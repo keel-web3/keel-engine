@@ -395,6 +395,30 @@ function trees(): string[] {
   return out;
 }
 
+function bakeStore(): string[] {
+  const designs = [
+    { key: "unit", clips: [{ name: "idle", frames: 2 }, { name: "walk", frames: 3, loop: true }], height: 1.8, radius: 0.4 },
+    { key: "unit", clips: [{ name: "ignored", frames: 9 }], height: 9, radius: 9 },
+    { key: "barrel", clips: [{ name: "rest", frames: 1 }], height: 1, radius: 0.5, symmetric: true },
+    { key: "é|ü", clips: [{ name: "a b", frames: 1 }], height: 2.25, radius: 1.125 },
+  ];
+  const out = [line("store.box", [u(3), u(5000)]), line("store.camera-size", [u(4), u(2000)])];
+  for (const o of [{ pixelsPerMetre: 24 }, { pixelsPerMetre: 0.1, directions: 3, pitch: 0.03125 }, { pixelsPerMetre: 12.5, directions: 16, pitch: 1e-5, style: "s" }]) out.push(line("store.plan", [s(JSON.stringify(designs)), s(JSON.stringify(o))]));
+  for (const [k, pitch] of [[24, 0.6], [1e21, 0.03125], [1.5e-7, -0.00005], [3, 0.00015], [0.1, 2.00005], [7, 0], [7, -0]]) out.push(line("store.key", [s("d"), s("c"), u(1), u(2), u(8), d(k!), d(pitch!), s("st")]));
+  for (const [seed, count, size, pad, pow2, spread] of [[1, 200, 512, 1, 0, 40], [2, 600, 256, 1, 1, 30], [3, 80, 2048, 0, 0, 400], [4, 300, 64, 2, 1, 20], [5, 0, 64, 1, 0, 1], [6, 1, 64, 1, 1, 1]]) out.push(line("store.atlas", [u(seed!), u(count!), u(size!), u(pad!), u(pow2!), u(spread!)]));
+  for (const [seed, count, size, pages, pad] of [[1, 3000, 256, 2, 1], [2, 3000, 128, 4, 0], [3, 800, 2048, 16, 1], [4, 3000, 64, 1, 2]]) out.push(line("store.shelf", [u(seed!), u(count!), u(size!), u(pages!), u(pad!)]));
+  for (const seed of [1, 2, 3]) out.push(line("store.queue", [u(seed), u(2500)]));
+  for (const [seed, o] of [[1, {}], [2, { frame: 16.6, margin: 2, floor: 1, ceiling: 9, loading: 25 }]] as const) out.push(line("store.budget", [u(seed), u(3000), s(JSON.stringify(o))]));
+  out.push(line("bake.host.camera", [u(7), u(4000)]));
+  const world = { boxes: [{ c: [1, 2, 3], h: [0.5, 0.01, 1], yaw: 0.5 }], wedges: [{ c: [0, 0, 0], h: [0.2, 0.2, 0.02] }], capsules: [{ a: [0, 0, 0], b: [0, 1, 0], r: 0.015 }] };
+  for (const eps of [0, 0.02, -1, 0.3]) out.push(line("store.thinned", [s(JSON.stringify(world)), d(eps)]));
+  for (const c of [[], [[255, 0, 255]], [[255, 0, 255], [0, 2, 1], [1, 1, 1]], [[300, -1, 255.5]]]) out.push(line("store.key-colour", [s(JSON.stringify(c))]));
+  out.push(line("store.trim", [u(9), u(300)]));
+  for (const [seed, count, heights, size, pad, pow2] of [[1, 60, 0, 256, 1, 0], [2, 60, 1, 256, 1, 1], [3, 200, 1, 128, 0, 0], [4, 1, 0, 64, 1, 1]]) out.push(line("store.cache", [u(seed!), u(count!), u(heights!), u(size!), u(pad!), u(pow2!)]));
+  for (const o of [{}, { margin: 4 }, { distance: 12.5, compensate: false, sun: [1, 2, 0.25] }, { style: { dither: 0.5, screen: "hatch", outline: true }, fx: [{ kind: "halo", r: 1.5 }] }]) out.push(line("store.style-key", [s(JSON.stringify(o))]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -419,6 +443,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
+  { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
 ];
 
 const check = process.argv.includes("--check");

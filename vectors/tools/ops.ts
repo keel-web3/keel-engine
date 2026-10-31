@@ -6,6 +6,7 @@ import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, ram
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
+import { BAKE_STORE_OPS } from "./bake-store-ops.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
@@ -90,8 +91,9 @@ export const OPS: Record<string, Op> = {
   ...RETRO_OPS,
   ...PHYSICS_OPS,
   ...ROAD_OPS,
+  ...BAKE_STORE_OPS,
   ...TREE_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.)/;
+export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.)/;

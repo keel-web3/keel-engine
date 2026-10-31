@@ -133,6 +133,13 @@
    "sha256": "aefb185e261f5c34bb4aa248a765884b9e088a24c5e72e0e4997bfcfc3f6839d",
    "cases": 12,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-store",
+   "file": "suites/bake-store.vec",
+   "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",
+   "cases": 45,
+   "ts": "darwin-arm64"
   }
  ]
 }

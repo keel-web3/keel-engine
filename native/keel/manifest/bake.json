@@ -87,5 +87,25 @@
    "mesh": "PartMesh.parts",
    "particles": "ParticleView.part (2000 + emitter at that level)"
   }
+ },
+ "systems": {
+  "store": {
+   "sources": [
+    "plan.ts",
+    "atlas.ts",
+    "shelf.ts",
+    "queue.ts",
+    "budget.ts",
+    "cache.ts",
+    "bake.ts (CPU half)"
+   ],
+   "header": "keel/sprite_store.hpp",
+   "parts": null,
+   "why": "Bookkeeping over baked sprites: a sprite is one job, addressed by its job key, with no parts of its own.",
+   "alone": "plan_bake lists every job; bake_camera and trim_sprite take one job or picture",
+   "shared": "SpriteCache holds one shared_ptr per key",
+   "save": "encode_bake and decode_bake; vector store.cache",
+   "steps": "BakeQueue::take, a slice at a time; ShelfAtlas places one sprite at a time"
+  }
  }
 }

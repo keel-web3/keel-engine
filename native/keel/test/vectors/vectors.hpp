@@ -44,6 +44,8 @@ void add_tree_ops(Table& table);
 void add_road_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
+/** Bake's plans, atlases, queue, budget and cache: vectors/tools/bake-store-ops.ts, op for op. */
+void add_bake_store_ops(Table& table);
 
 }  // namespace keel::vectors
 
