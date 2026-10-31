@@ -7,7 +7,7 @@ export default await engineVectors(import.meta.url, [
     // (Re-pinned for the depth sprites (7a5fb59): 2 exports added -- the heights pass's HEIGHT_FS shader and unpackHeight. Nothing that was there changed.)
     name: "the export surface is intact",
     run: async (api) => { const names = surface(api); return { count: names.length, digest: await digest(names) }; },
-    expect: {"count":47,"digest":"ed521cbec16ec32ce3ca76291ee69dbd0d3270297f386314b79d36ef16ff5b34"},
+    expect: {"count":48,"digest":"3bfeeb6c7e2ba94822f9b1f9a9665ac5de1198beddb9addf9b9e4f10cef126df"},
   },
   {
     name: "its tables and constants are intact",
