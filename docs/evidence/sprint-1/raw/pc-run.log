@@ -1,0 +1,47 @@
+=== clang x64, public and private
+86
+dmath-table          4398 cases     4398 pass      0 fail
+dmath-built          8877 cases     8877 pass      0 fail
+js-math               107 cases      107 pass      0 fail
+rng                   500 cases      500 pass      0 fail
+colour               3161 cases     3161 pass      0 fail
+codec                  27 cases       27 pass      0 fail
+sf-gen                 13 cases       13 pass      0 fail
+sf-paint               15 cases       15 pass      0 fail
+sf-scene                6 cases        6 pass      0 fail
+sf-sculpt               3 cases        3 pass      0 fail
+x86_64 clang Clang 19.0.0git (https:/github.com/llvm/llvm-project 7cfffe74eeb68fbb3fb9706ac7071f8caeeb6520): 10 suites, 17107 cases, 0 failed
+clang exit 0
+=== clang x64, public only
+dmath-table          4398 cases     4398 pass      0 fail
+dmath-built          8877 cases     8877 pass      0 fail
+js-math               107 cases      107 pass      0 fail
+rng                   500 cases      500 pass      0 fail
+colour               3161 cases     3161 pass      0 fail
+codec                  27 cases       27 pass      0 fail
+x86_64 clang Clang 19.0.0git (https:/github.com/llvm/llvm-project 7cfffe74eeb68fbb3fb9706ac7071f8caeeb6520): 6 suites, 17070 cases, 0 failed
+public exit 0
+=== msvc x64, public only
+dmath-table          4398 cases     4398 pass      0 fail
+dmath-built          8877 cases     8877 pass      0 fail
+js-math               107 cases      107 pass      0 fail
+rng                   500 cases      500 pass      0 fail
+colour               3161 cases     3161 pass      0 fail
+codec                  27 cases       27 pass      0 fail
+x86_64 msvc: 6 suites, 17070 cases, 0 failed
+msvc exit 0
+=== typescript on PC node, public suites
+v24.13.0
+=== pc-built wasm, public and private
+dmath-table          4398 cases     4398 pass      0 fail
+dmath-built          8877 cases     8877 pass      0 fail
+js-math               107 cases      107 pass      0 fail
+rng                   500 cases      500 pass      0 fail
+colour               3161 cases     3161 pass      0 fail
+codec                  27 cases       27 pass      0 fail
+sf-gen                 13 cases       13 pass      0 fail
+sf-paint               15 cases       15 pass      0 fail
+sf-scene                6 cases        6 pass      0 fail
+sf-sculpt               3 cases        3 pass      0 fail
+wasm32 emscripten Clang 19.0.0git (https:/github.com/llvm/llvm-project 7cfffe74eeb68fbb3fb9706ac7071f8caeeb6520): 10 suites, 17107 cases, 0 failed
+pcwasm exit 0
