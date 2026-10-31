@@ -8,7 +8,7 @@
 #include <limits>
 
 #include "keel/dmath.hpp"
-#include "js_math.hpp"
+#include "keel/js_math.hpp"
 
 namespace keel {
 namespace {

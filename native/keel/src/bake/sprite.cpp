@@ -23,7 +23,7 @@
 #include <cstring>
 #include <limits>
 
-#include "js_math.hpp"
+#include "keel/js_math.hpp"
 #include "keel/curl.hpp"
 #include "keel/dmath.hpp"
 #include "keel/jsmath.hpp"

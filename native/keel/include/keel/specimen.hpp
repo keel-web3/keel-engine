@@ -32,6 +32,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -128,5 +129,7 @@ struct CompiledObject {
 };
 /** compileObject(program, seed, detail): the baked object at a level (the whole program by default). */
 CompiledObject compile_object(const Program& program, std::string_view seed, int max_detail = kMaxDetail);
+/** The one shared copy of that object: the same program, seed and level give the same pointer for as long as anyone holds it. */
+std::shared_ptr<const CompiledObject> shared_object(const Program& program, std::string_view seed, int max_detail = kMaxDetail);
 
 }  // namespace keel

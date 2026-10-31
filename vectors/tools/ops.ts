@@ -6,6 +6,7 @@ import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, ram
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
+import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
@@ -77,6 +78,7 @@ export const OPS: Record<string, Op> = {
   "json.canonical": ([text]) => [s(canonicalJson(JSON.parse(sOf(text!))))],
   ...SPECIMEN_OPS,
   ...LOOK_OPS,
+  ...ELEVATION_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */

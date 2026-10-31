@@ -75,6 +75,9 @@
     ],
     "default": 0
    }
-  ]
+  ],
+  "shared": "shared_object, keyed by canonical program, seed and detail",
+  "save": "Every result is float32 and uint32 arrays",
+  "steps": "Not yet: compile_object runs whole, but a part or frame can be asked for alone"
  }
 }

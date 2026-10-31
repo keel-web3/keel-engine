@@ -3,6 +3,12 @@
 // are the same code.
 #include "keel/specimen.hpp"
 
+#include <map>
+#include <mutex>
+
+#include "keel/codec.hpp"
+#include "keel/json.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -12,7 +18,7 @@
 #include "keel/jsmath.hpp"
 #include "keel/patterns.hpp"
 #include "keel/rng.hpp"
-#include "js_math.hpp"
+#include "keel/js_math.hpp"
 
 namespace keel {
 namespace {
@@ -400,6 +406,21 @@ CompiledObject compile_object(const Program& program, std::string_view seed, int
   }
   out.radius = radius;
   return out;
+}
+
+std::shared_ptr<const CompiledObject> shared_object(const Program& program, std::string_view seed, int max_detail) {
+  static std::mutex lock;
+  static std::map<std::string, std::weak_ptr<const CompiledObject>> held;
+  const std::string key = json::canonical(program_to_json(program)) + '\0' + std::string(seed) + '\0' + std::to_string(max_detail);
+  {
+    const std::lock_guard<std::mutex> guard(lock);
+    if (auto hit = held[key].lock()) return hit;
+  }
+  auto made = std::make_shared<const CompiledObject>(compile_object(program, seed, max_detail));
+  const std::lock_guard<std::mutex> guard(lock);
+  if (auto raced = held[key].lock()) return raced;
+  held[key] = made;
+  return made;
 }
 
 }  // namespace keel

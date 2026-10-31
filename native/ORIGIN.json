@@ -603,7 +603,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen.ts",
    "verbatim": false,
-   "sha256": "acf0a3c99070ae8e0494b793fe9ba69831ab6432302eeb1e674be5317c9d53f3"
+   "sha256": "d4c909ed34c87d8f0e4ce53d424ba4cf3b6c5fb92b569dc6e3dcd01df44c189d"
   },
   {
    "path": "native/keel/include/keel/specimen_read.hpp",
@@ -1074,7 +1074,7 @@
    "sha256": "98edd684107f541023e306fef6c0dfb7b69ff4445d70cf13c1840a1aa7226dcb"
   },
   {
-   "path": "native/keel/src/bake/js_math.hpp",
+   "path": "native/keel/include/keel/js_math.hpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/js_math.hpp",
@@ -1096,8 +1096,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen-matter.ts",
-   "verbatim": true,
-   "sha256": "c671343198accfdec3eafdf7cd01f9fe7c5118796aee46bbb4d01532c1331882"
+   "verbatim": false,
+   "sha256": "4cbad4b64902a237d45056dfa1708e2519ec4d77f9b750413f6afa20d2a1b228"
   },
   {
    "path": "native/keel/src/bake/mesh.cpp",
@@ -1109,8 +1109,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/mesh.ts",
-   "verbatim": true,
-   "sha256": "31c5a4094f87d57eda3c2810c8a65ae651fa61f7be52c7fc8909b341564eb31f"
+   "verbatim": false,
+   "sha256": "7c38b7ac112ea85b421756219ba71d26b8e5e87e665f4150830ad08959a641a0"
   },
   {
    "path": "native/keel/src/particles/particles.cpp",
@@ -1149,7 +1149,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen.ts",
    "verbatim": false,
-   "sha256": "58c526395dfa735952e6c318ec269ade20382f19e349cb3b2761918cd54ea78c"
+   "sha256": "d4099778ab18210374dc6e58c2e0a8dccf579c9e5869bf74972d1b612d9b133d"
   },
   {
    "path": "native/keel/src/bake/sprite.cpp",
@@ -1161,8 +1161,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen-sprite.ts",
-   "verbatim": true,
-   "sha256": "36cfe853aaf8ddd793709ae5006a578d4369b32fca3fcfada12fd1de0a51fed1"
+   "verbatim": false,
+   "sha256": "1a2b6182ce7edbdb54f347b3c53da9e19ee71708e3bf9deefdd725b1813b800d"
   },
   {
    "path": "native/tools/meshpass/gen-shaders.mjs",
@@ -1200,14 +1200,23 @@
   "native/cmake/sdl3.cmake",
   "native/gpu/CMakeLists.txt",
   "native/keel/CMakeLists.txt",
+  "native/keel/include/keel/elevation.hpp",
+  "native/keel/include/keel/noise.hpp",
   "native/keel/manifest/bake.json",
   "native/keel/manifest/codec.json",
   "native/keel/manifest/core.json",
+  "native/keel/manifest/elevation.json",
   "native/keel/manifest/entity.json",
   "native/keel/manifest/particles.json",
+  "native/keel/src/core/noise.cpp",
+  "native/keel/src/elevation/grid.cpp",
+  "native/keel/src/elevation/raycast.cpp",
+  "native/keel/src/elevation/shape.cpp",
   "native/keel/test/CMakeLists.txt",
+  "native/keel/test/size/one_ground.cpp",
   "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/core_ops.cpp",
+  "native/keel/test/vectors/elevation_ops.cpp",
   "native/keel/test/vectors/look_ops.cpp",
   "native/keel/test/vectors/main.cpp",
   "native/keel/test/vectors/specimen_ops.cpp",

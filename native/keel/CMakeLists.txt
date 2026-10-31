@@ -5,6 +5,7 @@
 #   keel_entity     packages/entity: rigs and posed skeletons
 #   keel_particles  packages/particles: the particle pool and closed-form motion
 #   keel_bake       packages/bake: look meshes, look tables, specimens, matter, sprites
+#   keel_elevation  packages/elevation: the height field, hills, road grading, levelling, raycast
 #   keel            all of them, for a whole-engine build only
 #
 # keel_module(name DEPS ...) is the only place a dependency is stated. Each one must be in that module's `needs` in
@@ -31,6 +32,7 @@ keel_module(codec)
 keel_module(entity DEPS core)
 keel_module(particles DEPS core)
 keel_module(bake DEPS core codec entity particles)
+keel_module(elevation DEPS core)
 
 add_library(keel INTERFACE)
-target_link_libraries(keel INTERFACE keel_bake keel_particles keel_entity keel_codec keel_core)
+target_link_libraries(keel INTERFACE keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)

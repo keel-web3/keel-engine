@@ -11,7 +11,7 @@
 #include "keel/jsmath.hpp"
 #include "keel/particles.hpp"
 #include "keel/rng.hpp"
-#include "js_math.hpp"
+#include "keel/js_math.hpp"
 
 namespace keel {
 

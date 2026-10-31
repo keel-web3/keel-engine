@@ -59,6 +59,10 @@ export const SPECIMEN_OPS: Record<string, Op> = {
   "specimen.compile": compile,
   "specimen.compile-matter": compile,
   "specimen.part": partOfWhole,
+  "specimen.shared": ([program, seed]) => {
+    const p = readSpecimen(parsed(program!)) as SpecimenProgram;
+    return [u(compileObject(p, sOf(seed!)) === compileObject(p, sOf(seed!)) ? 1 : 0)];
+  },
   "particles.motion": ([p0, v0, vinf, drag, curl, gravity, tau, period]) => {
     const out = new Float64Array(6);
     motionAt(parsed(p0!) as never, parsed(v0!) as never, parsed(vinf!) as never, dOf(drag!), dOf(curl!), dOf(gravity!), dOf(tau!), dOf(period!), out);

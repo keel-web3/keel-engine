@@ -143,6 +143,11 @@ void add_specimen_ops(Table& t) {
     const PartMesh m = part_at(program, s_of(in.at(1)), static_cast<int>(u(in.at(3))), static_cast<double>(u(in.at(4))) / kMotionFrames, static_cast<int>(u(in.at(2))));
     return Tokens{u(m.positions.size() / 3), hex(m.positions), hex(m.normals), hex(m.attrs), hex(m.bodies)};
   };
+  t["specimen.shared"] = [](const Tokens& in) {
+    const Program program = read_specimen(program_from_json(parsed(in.at(0))));
+    const auto a = shared_object(program, s_of(in.at(1))), b = shared_object(program, s_of(in.at(1)));
+    return Tokens{u(a.get() == b.get() ? 1 : 0)};
+  };
   t["particles.motion"] = [](const Tokens& in) {
     const MotionSample m = motion_at(v3(parsed(in.at(0))), v3(parsed(in.at(1))), v3(parsed(in.at(2))), d(in.at(3)), d(in.at(4)), d(in.at(5)), d(in.at(6)), d(in.at(7)));
     return Tokens{d(m.p[0]), d(m.p[1]), d(m.p[2]), d(m.v[0]), d(m.v[1]), d(m.v[2])};

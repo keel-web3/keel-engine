@@ -167,6 +167,7 @@ function specimen(): string[] {
     for (const seed of SEEDS) for (const detail of [0, 1, 2]) out.push(line("specimen.compile", [text, s(seed), u(detail)]));
     for (const index of [0, 1]) for (const frame of [0, 5, 11]) out.push(line("specimen.part", [text, s("0x5eed"), u(2), u(index), u(frame)]));
   }
+  out.push(line("specimen.shared", [s(JSON.stringify(programs().find((p) => p.name === "finish-metal")!.program)), s("0x5eed")]));
   const good = programs().find((p) => p.name === "finish-matte")!.program;
   const bad: Array<Record<string, unknown>> = [{ ...good, hue: 400 }, { ...good, version: 3 }, { ...good, parts: [] }, { ...good, joints: [{ name: "Bad", parent: "root", pivot: [0, 0, 0] }] }, { ...good, materials: [] }, { ...good, motion: { action: "x", period: 1, tracks: [] } }];
   for (const b of bad) out.push(line("specimen.read", [s(JSON.stringify(b))]));
@@ -240,6 +241,30 @@ function sprites(): string[] {
   return out;
 }
 
+function elevation(): string[] {
+  const probes = Array.from({ length: 40 }, (_, i) => [-130 + i * 7.3, -90 + ((i * 37) % 200)]);
+  const rays = Array.from({ length: 24 }, (_, i) => { const a = i * 0.5, l = Math.sqrt(1 + 0.09); return [Math.cos(a) * 40, 60, Math.sin(a) * 40, -Math.cos(a) / l * 0.8, -0.6, -Math.sin(a) / l * 0.6, 400, i % 3]; });
+  const boxes = [[0, 0, 20, 10, 1, 0], [30, -20, 15, 40, 0.8, 0.6], [-200, 300, 5, 5, 0, 1]];
+  const road = { xs: [-120, -40, 10, 90, 130], zs: [-80, -30, 20, 25, 100] };
+  const cases: Array<Record<string, unknown>> = [
+    { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "keel-hills", amplitude: 18, scale: 180, octaves: 4, slice: 8192 } },
+    { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "keel-hills", amplitude: 18, scale: 180, octaves: 4, slice: 37 } },
+    { grid: [-150, -120, 4, 80, 64, 2.5], hills: { seed: 77, amplitude: 40, slice: 1000 } },
+    { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "ключ", amplitude: 9, scale: 90, octaves: 6, slice: 500 } },
+    { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "\u{1f30a}", amplitude: 9, slice: 500 } },
+    { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "shaped", amplitude: 22, scale: 200, slice: 8192 }, lock: true, shapes: [
+      { kind: "disc", x: 10, z: 20, r: 14, blend: 12 },
+      { kind: "corridor", ...road, half: 6, blend: 10, maxGrade: 0.08, ends: [null, null] },
+      { kind: "rect", x: -60, z: 50, width: 30, depth: 18, yaw: 0.6, blend: 8 },
+      { kind: "corridor", xs: [10, 30, 40], zs: [20, -40, -100], half: 4, blend: 8, maxGrade: 0.12, smoothing: 20, ends: [3, null], endFlat: [14, 0] },
+      { kind: "disc", x: 40, z: -100, r: 9, height: 12, blend: 5 },
+      { kind: "corridor", xs: [40, -20, -100], zs: [-100, -90, -60], half: 3, blend: 6, maxGrade: 0.02, ends: [12, 40], endFlat: [9, 5] },
+    ] },
+    { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "nolock", amplitude: 12, slice: 8192 }, shapes: [{ kind: "corridor", ...road, half: 2, blend: 0, maxGrade: 0.05, ends: [null, null] }, { kind: "rect", x: 0, z: 0, width: 10, depth: 40, yaw: -2.2, height: -5, blend: 0 }] },
+  ];
+  return cases.map((c) => line("elevation.build", [s(JSON.stringify({ ...c, probes, rays, boxes }))]));
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -252,6 +277,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "specimen-matter", ts: "darwin-arm64", cases: specimenMatter },
   { name: "looks", ts: "any", cases: looks },
   { name: "sprites", ts: "darwin-arm64", cases: sprites },
+  { name: "elevation", ts: "any", cases: elevation },
 ];
 
 const check = process.argv.includes("--check");

@@ -1,6 +1,6 @@
 # The shared vector runner: every suite in ../../../vectors, plus any a plug-in adds, through one executable and one ctest case.
-add_executable(keel_vectors vectors/main.cpp vectors/core_ops.cpp vectors/specimen_ops.cpp vectors/look_ops.cpp)
-target_link_libraries(keel_vectors PRIVATE keel_bake keel_particles keel_entity keel_codec keel_core)
+add_executable(keel_vectors vectors/main.cpp vectors/core_ops.cpp vectors/specimen_ops.cpp vectors/look_ops.cpp vectors/elevation_ops.cpp)
+target_link_libraries(keel_vectors PRIVATE keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)
 target_include_directories(keel_vectors PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 get_property(_plugin_ops GLOBAL PROPERTY KEEL_PLUGIN_OPS)
@@ -26,7 +26,11 @@ add_test(NAME keel_vectors COMMAND keel_vectors ${_args})
 # One object alone: what a single generated thing costs when it links only its own modules. tools/native-size.mjs reports it.
 add_executable(keel_one_object size/one_object.cpp)
 target_link_libraries(keel_one_object PRIVATE keel_bake)
+add_executable(keel_one_ground size/one_ground.cpp)
+target_link_libraries(keel_one_ground PRIVATE keel_elevation)
 if(EMSCRIPTEN)
-  target_link_options(keel_one_object PRIVATE -sENVIRONMENT=node)
-  set_target_properties(keel_one_object PROPERTIES SUFFIX ".cjs")
+  foreach(one keel_one_object keel_one_ground)
+    target_link_options(${one} PRIVATE -sENVIRONMENT=node)
+    set_target_properties(${one} PROPERTIES SUFFIX ".cjs")
+  endforeach()
 endif()
