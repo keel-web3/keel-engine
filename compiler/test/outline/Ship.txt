@@ -29,7 +29,8 @@ kind Ship
   let shield_share = shield / design.shield.capacity
   always shield in 0..design.shield.capacity
   always heat in 0..1
-  always speed <= limit * 1.01
+  always flight.cruise_held()
+  always flight.assist_held(hands, home)
   join Ships { flight, team, shield, spheres: data.spheres }
   rule fly
   rule recharge

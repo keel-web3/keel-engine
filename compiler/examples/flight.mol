@@ -18,6 +18,8 @@ const CRUISE_GAIN: f64 = 0.8
 const ASSIST_GAIN: f64 = 2.5
 const RATE_GAIN: f64 = 8
 const SECONDS: f64 = 1 / TICK
+// How far past the limit assist can ask for: the throttle's whole limit and a quarter on each side.
+const ASK_TOP: f64 = sqrt(1 + 2 * 0.25 * 0.25)
 
 // A place in a frame: sx * SECTOR + l.x, with l kept within half a sector.
 type Position {
@@ -99,6 +101,8 @@ type Flight {
   cruise_speed: f64
   cruising: bool
   grounded: bool
+  under: f64
+  was_speed: f64
 }
 
 // What a ship last read about where it is.
@@ -324,7 +328,22 @@ fn step(f: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num,
   let drift = if stopped { drive.drift + here.up * -closing } else { drive.drift }
   let rebased = followed(origin, lifted, drift)
   let world = world_of(rebased.origin, rebased.offset)
-  return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, f.attitude, spin, rebased.origin, rebased.offset, rebased.drift, offset(world_of(origin, lifted), before), here.place, here.up, if low { spec.clearance } else { here.altitude }, here.limit, if stopped { max(f.impact, -closing) } else { f.impact }, drive.speed, drive.cruising, low)
+  return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, f.attitude, spin, rebased.origin, rebased.offset, rebased.drift, offset(world_of(origin, lifted), before), here.place, here.up, if low { spec.clearance } else { here.altitude }, here.limit, if stopped { max(f.impact, -closing) } else { f.impact }, drive.speed, drive.cruising, low, seen.limit, sqrt(dot(v, v)))
+}
+
+// `limit` is read after the move, so it isn't a ceiling on `speed`. Two things are true instead.
+// Supercruise never outruns the limit it flew under, which is `under`, not the newer `limit`:
+// a straight dive at the limit ends 300/299 over it.
+fn cruise_held(f: Flight) -> bool {
+  return !f.cruising or f.cruise_speed <= f.under
+}
+
+// Assist steers at the limit and brakes towards it, with a lag while the limit falls, and it has no say
+// with assist off. Above all it can ask for, it only slows: speed gains nothing but gravity.
+fn assist_held(f: Flight, hands: Stick, home: Home) -> bool {
+  let over = f.was_speed > f.under * ASK_TOP
+  let pull = length(gravity(home, f.place))
+  return !hands.assist or f.cruising or !over or length(f.velocity) <= f.was_speed + pull * SECONDS
 }
 
 // A ship set down at a place, with the clock untouched.
@@ -333,7 +352,7 @@ fn placed(at: Position, velocity: Vec3, attitude: Quat, threshold: f64, speed: f
   let rebased = followed(start, offset(at, ZERO), velocity)
   let seen = look_at(rebased.origin, rebased.offset, spec, home, false, cap)
   let world = world_of(rebased.origin, rebased.offset)
-  return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, attitude, Vec3(0, 0, 0), rebased.origin, rebased.offset, rebased.drift, Vec3(0, 0, 0), seen.place, seen.up, seen.altitude, seen.limit, 0, 0, false, false)
+  return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, attitude, Vec3(0, 0, 0), rebased.origin, rebased.offset, rebased.drift, Vec3(0, 0, 0), seen.place, seen.up, seen.altitude, seen.limit, 0, 0, false, false, seen.limit, sqrt(dot(velocity, velocity)))
 }
 
 // The place to draw for a frame: back from the newest tick by the part of a tick not yet spent.

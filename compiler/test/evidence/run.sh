@@ -96,6 +96,7 @@ clang++ $flags -I"$out/gen" -I"$out/fly" -I"$here/.." "$here/flight_compare.cpp"
 line="$("$out/fly/native" "$out/fly/flight-replay.bin")"
 echo "      $line"
 same "compiled fly rule against TS, native" "$(echo "$line" | cut -d' ' -f1)" "$ts"
+same "every always line holds over the whole replay" "$(echo "$line" | sed 's/.*always-failed //')" "0"
 same "hand C++ against TS, native" "$(echo "$line" | cut -d' ' -f2)" "$ts"
 (cd "$out/fly" && emcc $flags -I"$out/gen" -I"$out/fly" -I"$here/.." "$here/flight_compare.cpp" -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -o flight.cjs) || fail "flight emcc"
 line="$(cd "$out/fly" && node flight.cjs flight-replay.bin)"
@@ -121,6 +122,20 @@ plant "cruise floor" 's/CRUISE_FLOOR: f64 = 150000/CRUISE_FLOOR: f64 = 151000/'
 plant "landing" 's/let stopped = low and closing < 0/let stopped = low and closing < -1/'
 plant "sector size" 's/SECTOR: f64 = 16777216/SECTOR: f64 = 8388608/'
 plant "mass lock floor" 's/let asked = hands.cruise and cap == inf/let asked = hands.cruise/'
+
+# Each law has to fail when what it states is broken, or the zero above proves nothing.
+law_plant() {
+  rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
+  cp "$compiler"/examples/*.mol "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
+  sed -i '' "$2" "$out/plant/src/flight.mol"
+  cmp -s "$out/plant/src/flight.mol" "$compiler/examples/flight.mol" && { fail "plant $1 changed nothing"; return; }
+  "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" --partial --keep-all > /dev/null 2>&1 || fail "build plant $1"
+  clang++ $flags -I"$out/plant/gen" -I"$out/fly" -I"$here/.." "$here/flight_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
+  got="$("$out/plant/run" "$out/fly/flight-replay.bin" | sed 's/.*always-failed //')"
+  if [ "$got" != "0" ]; then pass "planted $1 breaks the law, $got times"; else fail "planted $1 broke no law"; fi
+}
+law_plant "cruise outruns its limit" 's/let next = if eased > limit { limit } else { eased }/let next = eased/'
+law_plant "assist asks past its top" 's/clamp(hands.throttle + hands.surge, -0.25, 1) \* limit, -local.z/clamp(hands.throttle + hands.surge, -0.25, 1) * limit * 1.3, -local.z/'
 
 # Parts: one gun alone against the gun in the whole ship and the real generator, and everything the hierarchy can ask.
 mkdir -p "$out/parts/gun" "$out/parts/gun2" "$out/parts/fleet" "$out/parts/w"
