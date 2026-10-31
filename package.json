@@ -48,7 +48,7 @@
     "vectors:check": "node vectors/tools/generate.ts --check && node vectors/tools/run.ts",
     "native:vectors": "cmake -S native -B native/build/engine -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build native/build/engine --target keel_vectors && native/build/engine/keel/test/keel_vectors --vectors vectors",
     "wasm:vectors": "emcmake cmake -S native -B native/build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build native/build/wasm --target keel_vectors && node native/build/wasm/keel/test/keel_vectors.cjs --vectors vectors",
-    "gate:foundations": "npm run repo:size && npm run native:origin && npm run vectors:check && npm run native:vectors && node tools/check-native-modules.mjs native/build/engine && npm run wasm:vectors",
+    "gate:foundations": "npm run repo:size && npm run native:origin && npm run vectors:check && npm run native:vectors && node tools/check-native-modules.mjs native/build/engine && node tools/test-native-modules.mjs native/build/engine && npm run wasm:vectors",
     "gates:test": "node --test tools/test/repo-gates.test.mjs",
     "plugins": "node tools/plugins.mjs",
     "test:plugins": "node --test packages/plugins/test/*.test.mjs packages/react/test/*.test.mjs"
