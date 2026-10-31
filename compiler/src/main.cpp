@@ -16,6 +16,7 @@
 #include "format.hpp"
 #include "json.hpp"
 #include "lower_cpp.hpp"
+#include "melt.hpp"
 #include "outline.hpp"
 #include "parser.hpp"
 #include "project.hpp"
@@ -34,6 +35,9 @@ const char* const kHelp =
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest\n"
     "molten why PATH [FILE] [--json]            what a path like ship(seed: 7).gun[0].art reaches\n"
+    "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]\n"
+    "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
+    "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 struct Args {
@@ -46,6 +50,8 @@ struct Args {
   bool check = false;
   bool partial = false;
   bool keep_all = false;
+  bool strict = false;
+  std::string module, lang, proved;
   std::string bad;
   std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
 };
@@ -59,6 +65,10 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--keep-all") a.keep_all = true;
+    else if (s == "--strict") a.strict = true;
+    else if (s == "--module" && i + 1 < argc) a.module = argv[++i];
+    else if (s == "--lang" && i + 1 < argc) a.lang = argv[++i];
+    else if (s == "--proved" && i + 1 < argc) a.proved = argv[++i];
     else if (s == "--target" && i + 1 < argc) a.target = argv[++i];
     else if (s == "--emcc" && i + 1 < argc) a.emcc = argv[++i];
     else if (s == "-o" && i + 1 < argc) a.out = argv[++i];
@@ -404,6 +414,22 @@ int run_build(const Args& a) {
   return report(skipped, a.json, "warning", true);
 }
 
+int run_melt(const Args& a) {
+  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (a.plain.empty() || a.module.empty() || a.out.empty()) return usage("melt reads files, and needs --module and -o", a.json);
+  MeltArgs in{a.plain, a.module, a.lang, a.out, a.proved};
+  MeltResult out = melt(in);
+  if (!out.error.empty()) return tool_error(out.error_code, "<melt>", out.error, a.json);
+  if (a.strict && !out.refused.empty()) {
+    std::vector<std::pair<Diagnostic, std::string>> items;
+    for (size_t i = 0; i < out.refused.size(); i += 1) items.emplace_back(out.refused[i], out.refused_files[i]);
+    return report(items, a.json, "error", false);
+  }
+  if (a.json) std::fputs(out.json.c_str(), stdout);
+  else std::puts(out.summary.c_str());
+  return 0;
+}
+
 Decl* find_recipe(Project& project, const std::string& name, Module*& home) {
   for (auto& m : project.modules) {
     for (DeclP& d : m->decls) {
@@ -600,6 +626,7 @@ int main(int argc, char** argv) {
   if (command == "build") return run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);
+  if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
 }

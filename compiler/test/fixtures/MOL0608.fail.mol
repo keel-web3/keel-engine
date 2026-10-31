@@ -1,0 +1,3 @@
+// run: melt --lang pascal {file} --module melted.one -o {out}
+// expect: MOL0608 line 1
+double twice(double x) { return x + x; }

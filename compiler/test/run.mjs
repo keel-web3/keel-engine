@@ -220,6 +220,51 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   }
 }
 
+// --- melt: each function comes out one of three ways, and a function never comes out changed. ---
+
+{
+  const folder = join(scratch, 'melt')
+  mkdirSync(folder)
+  const source = join(folder, 'small.cpp')
+  writeFileSync(source, `namespace n {
+struct P { double x, y; std::vector<float> rows; };
+enum class Kind { box, wedge };
+double gap(double a, double b, double c) { return a - (b - c); }
+double soft(double v) {
+  double h = v < 0 ? 0 : v;
+  h = h * h;
+  if (h > 1) h = 1;
+  return h;
+}
+double row(const P& p, int i) { return p.x + p.rows[i]; }
+double total(double n) { double s = 0; for (int i = 0; i < 3; ++i) s += n; return s; }
+template <class T> T same(T v) { return v; }
+void clear(P& p) { p.x = 0; }
+}
+`)
+  const melted = (...more) => molten('melt', source, '--module', 'melted.small', '-o', join(folder, 'out'), '--json', ...more)
+  const first = melted()
+  check('melt runs', first.code === 0, first.out)
+  const report = JSON.parse(first.out)
+  const status = Object.fromEntries(report.functions.map((f) => [f.name, f.status]))
+  check('melt: converted, wrapped and refused', JSON.stringify(status) === JSON.stringify({ gap: 'converted', soft: 'converted', row: 'converted', total: 'wrapped', same: 'refused', clear: 'refused' }), JSON.stringify(status))
+  check('melt: every function out says why', report.functions.every((f) => (f.status === 'converted') === !f.reason))
+  const mol = readFileSync(join(folder, 'out/small.mol'), 'utf8')
+  check('melt keeps the brackets the source has', mol.includes('return a - (b - c)'), mol)
+  check('melt gives a later value of a local its own let', mol.includes('let h_2 = h * h') && mol.includes('let h_3 = if h_2 > 1 { 1 } else { h_2 }'), mol)
+  check('melt reads a float as a double where C++ does', mol.includes('p.x + f64(p.rows[i])'), mol)
+  check('melt keeps the names of types and fields', mol.includes('type P {') && mol.includes('type Kind = box | wedge'), mol)
+  check('melt wraps behind a typed interface', readFileSync(join(folder, 'out/stubs.mol'), 'utf8').includes('stub fn total(n: f64) -> f64'))
+  check('melt repeats exactly', melted().out === first.out)
+  const list = join(folder, 'proved.txt')
+  writeFileSync(list, 'gap\n')
+  const proved = JSON.parse(melted('--proved', list).out)
+  const after = Object.fromEntries(proved.functions.map((f) => [f.name, f.status]))
+  check('melt: only what a vector holds is matched', after.gap === 'matched' && after.soft === 'wrapped', JSON.stringify(after))
+  const built = molten('check', join(folder, 'out/small.mol'))
+  check('what melt writes checks', built.code === 0, built.out)
+}
+
 // --- Evidence. ---
 
 if (!fast) {

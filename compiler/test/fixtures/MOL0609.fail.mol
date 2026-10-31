@@ -1,0 +1,3 @@
+// run: melt --lang ts {file} --module melted.one -o {out} --strict
+// expect: MOL0609 line 3
+export function* twice(x: number): Generator<number> { yield x + x; }

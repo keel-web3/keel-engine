@@ -56,6 +56,9 @@ const planted = [
   ['runtime_header.cpp', 'if (at < rows.size() && keys[rows[at]] == sent.first) land(rows[at], sent.second);', 'if (at < rows.size()) land(rows[at], sent.second);', 'a send to a gone row lands on another'],
   ['runtime_header.cpp', 'ends.erase(std::unique(ends.begin(), ends.end()), ends.end());', '', 'a row ended twice takes another with it'],
   ['lower_wasm.cpp', 'BigInt(x.part_digest_high(i) >>> 0)', 'BigInt(x.part_digest_high(i))', 'a part digest comes back signed'],
+  ['melt.cpp', 'if (v.prec < parent || (right && v.prec == parent) || bits', 'if (v.prec < parent || bits', 'melt drops a right-hand pair of brackets'],
+  ['melt.cpp', 'if (a == "flexf" && b == "f32") return "f64";', '', 'melt reads float op 0.5 as a float'],
+  ['melt.cpp', 'std::string text = fresh(name);\n    lines_.push_back(indent() + "let " + text + " = " + v.text);\n    names_[name] = {text, old.type};\n  }\n\n  std::vector', 'names_[name] = {old.text, old.type};\n  }\n\n  std::vector', 'melt loses a later value of a local'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')

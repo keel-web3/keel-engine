@@ -306,6 +306,14 @@ world_plant "think every 7" 's/rule think every 6 when/rule think every 7 when/'
 world_plant "a struck bolt stays" '/send struck.key hit/{n;d;}'
 world_plant "fire spawns nothing" '/spawn Bolt {/d'
 
+# melt: Sprint 2's functions in Molten, under Sprint 2's own runner and suites.
+if MOLTEN_BIN="$molten" node "$compiler/test/melt/prove.mjs" > "$out/melt.log" 2>&1; then
+  pass "melt: $(tail -1 "$out/melt.log")"
+else
+  grep -E '^FAIL|Error' "$out/melt.log" | head -5
+  fail "melt gate"
+fi
+
 # Not silent: without --partial these must fail, and write nothing.
 mkdir -p "$out/strict"
 if "$molten" build --target cpp "$compiler/examples/planet.mol" -o "$out/strict" > /dev/null; then fail "a build with unlowered pieces succeeded"; else pass "unlowered pieces fail a plain build"; fi
