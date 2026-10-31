@@ -60,7 +60,8 @@ class Checker {
   void check_parts(Decl& recipe);
   void check_entry(Decl& d);
   void check_lose(Stmt& s);
-  Decl* recipe_of_kind(Decl& kind);
+  void check_wear(Decl& m);
+  Decl* recipe_of_art(Decl& art);
   Module* used_module(const std::string& short_name);
   bool known_namespace(const std::string& name) const;
   void note_read(Decl* d);

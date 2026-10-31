@@ -723,7 +723,6 @@ class Lowering {
         break;
       case SK::Lose:
         out += pad(depth) + lose_text(s) + "\n";
-        pending_writes_.insert("parts");
         break;
       default:
         throw Unsupported{"this statement has no C++ yet"};
@@ -1326,42 +1325,26 @@ class Lowering {
     return slash == std::string::npos ? "" : path.substr(0, slash + 1);
   }
 
-  // `lose gun[1]`: the row's own part changes sit in `parts`, beside the shared art. Children go with it, through `on`.
+  // `lose gun[1]`: the kind's wear line says which art names the part and how the row's own changes take it.
   std::string lose_text(const Stmt& s) {
-    if (cur_kind_ == nullptr) throw Unsupported{"lose outside a kind"};
-    Decl* parts_art = nullptr;
-    Decl* parts_recipe = nullptr;
-    std::string model;
-    const Type* model_type = nullptr;
+    Decl& wear = *s.wear;
+    Decl* art = nullptr;
+    Decl* var = nullptr;
     for (DeclP& m : cur_kind_->members) {
-      if (m->kind != DK::Art || m->value->type == nullptr || m->value->type->kind != TK::Recipe) continue;
-      Decl* recipe = m->value->type->decl;
-      for (DeclP& p : recipe->members) {
-        if (p->kind == DK::Part) { parts_art = m.get(); parts_recipe = recipe; }
-        if (p->kind == DK::Identity && p->vtype->kind == TK::Struct) {
-          for (DeclP& f : p->vtype->decl->members) {
-            if (f->name == "damage") { model = m->name + "_damage"; model_type = f->vtype; }
-          }
-        }
-      }
+      if (m->kind == DK::Art && m->name == wear.name) art = m.get();
+      if (m->kind == DK::Var && m->name == wear.bind) var = m.get();
     }
-    Decl* state = nullptr;
-    for (DeclP& m : cur_kind_->members) {
-      if (m->kind == DK::Var && m->name == "parts") state = m.get();
-    }
-    if (parts_art == nullptr || state == nullptr || model_type == nullptr) throw Unsupported{"lose needs an art with parts, and one whose identity has `damage`"};
+    Decl* recipe = art->value->type->decl;
     const Type* id = nullptr;
-    for (DeclP& p : parts_recipe->members) {
+    for (DeclP& p : recipe->members) {
       if (p->kind == DK::Identity) id = p->vtype;
     }
     cpp_type(id);
     std::string path = cpp_string(s.name);
     if (s.a->kind == EK::Index) path = "std::string(" + path + ") + \"[\" + std::to_string(" + expr(*s.a->kids[1], 0) + ") + \"]\"";
-    Module* home = home_[state->vtype->decl];
-    uses(home);
-    uses(home_[parts_recipe]);
+    pending_writes_.insert(cpp_name(var->name, false));
     // A seed may have no wing[3], and then there's nothing to lose.
-    return "if (int32_t part = mol::number_of(" + decl_type_name_any(*parts_recipe) + "_recipe::rows(" + column(parts_art->name, id) + "), " + path + "); part >= 0) " + column("parts", state->vtype) + " = " + namespace_of(home->name) + "::lost(" + column(model, model_type) + ", " + column("parts", state->vtype) + ", part);";
+    return "if (int32_t part = mol::number_of(" + decl_type_name_any(*recipe) + "_recipe::rows(" + column(art->name, id) + "), " + path + "); part >= 0) " + column(cpp_name(var->name, false), var->vtype) + " = " + as(*wear.value, var->vtype, 0) + ";";
   }
 
   void piece_rule(Decl& kind, Decl& rule, const std::string& table) {

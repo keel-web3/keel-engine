@@ -100,6 +100,7 @@ struct Stmt : Trivia {
   bool has_else = false;
   bool else_is_if = false;  // else_block holds one If, printed as `else if`.
   std::vector<FieldInit> fields;  // send, spawn
+  Decl* wear = nullptr;  // checker: lose: the kind's `wear` line
 };
 
 enum class DK {
@@ -107,7 +108,7 @@ enum class DK {
   Module, Use, Const, TypeStruct, TypeEnum, Fn, Recipe, Event, Face, Kind, Space, State, Screen, Always, Vector, Target, StubModule,
   // Members.
   Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
-  Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry,
+  Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
 };
 
 struct Param {
@@ -163,7 +164,7 @@ struct Decl : Trivia {
   std::vector<std::string> names;   // enum members
   std::vector<KeepLimit> keeps;     // keep
   std::vector<Tab> tabs;            // tabs
-  std::string bind;                 // each's name
+  std::string bind;                 // each's name, wear's var
   ExprP key;                        // each's key
   ExprP off;                        // button off
   bool back = false;                // button back

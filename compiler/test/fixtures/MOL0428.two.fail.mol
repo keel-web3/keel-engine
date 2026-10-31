@@ -1,0 +1,26 @@
+// expect: MOL0428 line 25
+module fixture
+type Damage {
+  blows: i32
+}
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed))
+}
+recipe box(seed: u32) {
+  identity = seed
+  part lid = art(identity)
+  level full = art(identity)
+}
+recipe plain(seed: u32) {
+  identity = seed
+  level full = art(identity)
+}
+kind Crate {
+  tier core
+  key id: u32
+  in seed: u32
+  art look = box(seed)
+  var parts: Damage = Damage(0)
+  wear look: parts = Damage(part)
+  wear look: parts = Damage(part + 1)
+}

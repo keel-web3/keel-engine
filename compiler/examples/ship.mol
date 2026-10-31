@@ -58,6 +58,7 @@ kind Ship {
 
   var flight: Flight = start
   var parts: Damage = damage.intact()
+  wear design: parts = damage.lost(data.damage, parts, part)
   var shield: num = design.shield.capacity
   var shield_wait: i32 = 0
   var heat: num = 0

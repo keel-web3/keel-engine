@@ -18,7 +18,7 @@ bool allowed(const std::string& word, Scope scope) {
     case Scope::Target:
       return false;
     case Scope::Kind:
-      return in({"key", "tier", "in", "art", "var", "let", "always", "join", "rule", "on", "draw", "show", "home", "spawn"});
+      return in({"key", "tier", "in", "art", "var", "let", "always", "join", "rule", "on", "draw", "show", "home", "spawn", "wear"});
     case Scope::Recipe:
       return in({"identity", "level", "part"});
     case Scope::Space:
@@ -36,7 +36,7 @@ bool allowed(const std::string& word, Scope scope) {
 bool known_member(const std::string& word) {
   static const char* const words[] = {"key",   "tier",  "in",    "art",  "var",    "let",  "always", "join",  "rule", "on",     "draw",  "show",  "home",
                                       "spawn", "identity", "level", "part", "cells", "keep", "item", "action", "pause", "title", "note", "tabs",  "table", "list",
-                                      "alert", "button", "text", "each", "column"};
+                                      "alert", "button", "text", "each", "column", "wear"};
   for (const char* w : words) {
     if (word == w) return true;
   }
@@ -279,6 +279,16 @@ DeclP Parser::member_keyword(const std::string& word, Scope scope) {
     DeclP d = make_decl(DK::Always);
     d->value = expression();
     d->span = d->value->span;
+    return d;
+  }
+  if (word == "wear") {
+    DeclP d = make_decl(DK::Wear);
+    d->name = expect_ident("the art this wears");
+    d->span = join(d->span, prev().span);
+    expect(":", "wear reads `wear art: var = value`");
+    d->bind = expect_ident("the var that holds the wear");
+    expect("=", "wear reads `wear art: var = value`");
+    d->value = expression();
     return d;
   }
   if (word == "join") {

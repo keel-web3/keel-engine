@@ -43,11 +43,11 @@ const planted = [
   ['check_stmt.cpp', 'if (fact != path && fact.rfind(path + ".", 0) != 0) kept.push_back(fact);', 'kept.push_back(fact);', 'a write keeps stale none checks'],
   ['check_decl.cpp', 'if (e->kind == EK::Name && e->text == s.a->text) return;', '', 'rule fly looks like a copy'],
   ['reach.cpp', 'if (d.entry_tag ? tagged : under) {', 'if (true) {', 'a gun alone builds every part'],
-  ['reach.cpp', 'if (d->kind == DK::Fn && d->name == "lost") decl(*d);', '', 'a lose loses its model'],
+  ['reach.cpp', 'if (s.kind == SK::Lose) decl(*s.wear);', '', 'a lose loses its model'],
   ['reach.cpp', 'out_.partial.insert(d.entry_kind);', '', 'a rule alone builds the kind'],
   ['runtime_header.cpp', 'std::stable_sort(out.begin(), out.end(), [](const Part& a, const Part& b) { return a.number < b.number; });', '', 'parts lose their numbering'],
   ['lower_cpp.cpp', 'for (DeclP& m : kind.members) {\n      if (only && !kept(*m)) continue;', 'for (DeclP& m : kind.members) {', 'a path keeps other rules'],
-  ['lower_cpp.cpp', '"::lost(" + column(model, model_type)', '"::with(" + column(model, model_type)', 'lose stops following the tree'],
+  ['lower_cpp.cpp', '" = " + as(*wear.value, var->vtype, 0) + ";";', '" = " + column(cpp_name(var->name, false), var->vtype) + ";";', 'lose stops running its wear line'],
   ['runtime_header.cpp', 'if (p.number == number) return p.path;', 'if (p.number == number + 1) return p.path;', 'a hit finds the wrong path'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
 ]

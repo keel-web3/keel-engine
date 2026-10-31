@@ -22,6 +22,7 @@ kind Wreck {
   art data = hull_data(seed, role, 1)
 
   var parts: Damage = damage.intact()
+  wear design: parts = damage.lost(data.damage, parts, part)
   var struck: i32 = -1
 
   let integrity = damage.integrity(data.damage, parts)

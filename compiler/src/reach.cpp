@@ -13,7 +13,7 @@ namespace {
 
 class Walk {
  public:
-  Walk(Project& project, Reached& out) : project_(project), out_(out) {}
+  explicit Walk(Reached& out) : out_(out) {}
 
   void type(const Type* t) {
     if (t == nullptr) return;
@@ -34,14 +34,7 @@ class Walk {
   }
 
   void stmt(const Stmt& s) {
-    // `lose` lowers to the damage model's `lost`, which no expression names.
-    if (s.kind == SK::Lose) {
-      for (auto& m : project_.modules) {
-        for (const DeclP& d : m->decls) {
-          if (d->kind == DK::Fn && d->name == "lost") decl(*d);
-        }
-      }
-    }
+    if (s.kind == SK::Lose) decl(*s.wear);
     expr(s.a.get());
     expr(s.b.get());
     block(s.then_block);
@@ -134,7 +127,6 @@ class Walk {
   const std::set<const Decl*>& seen() const { return seen_; }
 
  private:
-  Project& project_;
   Reached& out_;
   std::set<const Decl*> seen_;
   std::set<const Decl*> whole_;
@@ -145,7 +137,7 @@ class Walk {
 Reached reach_from(Project& project, Module& entry, bool all) {
   Reached out;
   out.entry = &entry;
-  Walk walk(project, out);
+  Walk walk(out);
   for (DeclP& d : entry.decls) out.entries = out.entries || d->kind == DK::Entry;
   for (DeclP& d : entry.decls) {
     if (d->kind == DK::Entry) {

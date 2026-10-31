@@ -34,6 +34,7 @@ kind Box {
   art look = box(seed)
 
   var parts: Damage = damage.intact()
+  wear look: parts = damage.lost(look.damage, parts, part)
   var weight: num = 1
 
   rule shed when weight < 0.5 {

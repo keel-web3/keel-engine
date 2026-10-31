@@ -137,6 +137,18 @@ for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs', 'damage', 'shi
   check('a build reports errors in files it uses', r.code === 1 && diagnostics(r)?.some((d) => d.code === 'MOL0110' && d.file.endsWith('world.mol')), `${r.code} ${r.out.slice(0, 200)}`)
 }
 
+// `lose` runs the kind's wear line. No name is special: this kind calls its var `marks` and has no damage model.
+{
+  const out = join(scratch, 'wear')
+  const built = molten('build', '--target', 'cpp', join(fixtures, 'MOL0424.pass.mol'), '-o', out)
+  check('a wear line under any name lowers', built.code === 0, built.out)
+  const text = readFileSync(join(out, 'fixture.hpp'), 'utf8')
+  check('lose runs the wear line', text.includes('t.marks[r] = Damage{mol::add(t.marks[r].blows, part)};'), text.slice(0, 200))
+  writeFileSync(join(out, 'use.cpp'), '#include "fixture.hpp"\nint main() {}\n')
+  const compiled = spawnSync('clang++', ['-std=c++20', '-fsyntax-only', `-I${out}`, join(out, 'use.cpp')], { encoding: 'utf8' })
+  check('that output compiles', compiled.status === 0, compiled.stderr.slice(0, 300))
+}
+
 // --- fmt. ---
 
 for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {

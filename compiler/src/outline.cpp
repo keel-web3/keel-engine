@@ -23,6 +23,7 @@ const char* kind_name(DK kind) {
     case DK::State: return "state";
     case DK::Screen: return "screen";
     case DK::Always: return "always";
+    case DK::Wear: return "wear";
     case DK::Vector: return "vector";
     case DK::Target: return "target";
     case DK::StubModule: return "stub module";

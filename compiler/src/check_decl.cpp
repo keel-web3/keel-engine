@@ -381,16 +381,42 @@ void Checker::check_parts(Decl& d) {
   }
 }
 
-Decl* Checker::recipe_of_kind(Decl& kind) {
-  for (DeclP& m : kind.members) {
-    if (m->kind != DK::Art || !m->value || m->value->kind != EK::Call) continue;
-    auto it = recipes_.find(m->value->kids[0]->text);
-    if (it == recipes_.end()) continue;
-    for (DeclP& p : it->second->members) {
-      if (p->kind == DK::Part) return it->second;
-    }
+Decl* Checker::recipe_of_art(Decl& art) {
+  if (art.kind != DK::Art || !art.value || art.value->kind != EK::Call || art.value->kids[0]->kind != EK::Name) return nullptr;
+  auto it = recipes_.find(art.value->kids[0]->text);
+  if (it == recipes_.end()) return nullptr;
+  for (DeclP& p : it->second->members) {
+    if (p->kind == DK::Part) return it->second;
   }
   return nullptr;
+}
+
+// One line says how this kind keeps lost parts: which art gives the paths, which var holds the wear, and how.
+void Checker::check_wear(Decl& m) {
+  if (c_.owner == nullptr || c_.owner->kind != DK::Kind) {
+    d_.add(Code::MOL0428, m.span, "wear belongs in a kind");
+    return;
+  }
+  for (DeclP& other : c_.owner->members) {
+    if (other->kind == DK::Wear && other.get() != &m && other->span.line < m.span.line) {
+      d_.add(Code::MOL0428, m.span, c_.owner->name + " already has a wear line, so `lose` means one thing");
+      return;
+    }
+  }
+  Decl* art = find_in(c_.owner, m.name);
+  if (art == nullptr || recipe_of_art(*art) == nullptr) {
+    d_.add(Code::MOL0428, m.span, "`" + m.name + "` isn't an art from a recipe with parts");
+    return;
+  }
+  Decl* var = find_in(c_.owner, m.bind);
+  if (var == nullptr || var->kind != DK::Var) {
+    d_.add(Code::MOL0428, m.span, "`" + m.bind + "` isn't a var of " + c_.owner->name);
+    return;
+  }
+  push_scope();
+  declare_local("part", t_.i32(), true, m.span);
+  expect(*m.value, member_type(*var));
+  pop_scope();
 }
 
 void Checker::check_lose(Stmt& s) {
@@ -398,11 +424,17 @@ void Checker::check_lose(Stmt& s) {
     d_.add(Code::MOL0424, s.span, "lose runs in a rule or on of a kind");
     return;
   }
-  Decl* recipe = recipe_of_kind(*c_.owner);
-  if (recipe == nullptr || find_in(c_.owner, "parts") == nullptr) {
-    d_.add(Code::MOL0424, s.span, c_.owner->name + " needs an art with parts, and `var parts: Damage`");
+  Decl* wear = nullptr;
+  for (DeclP& m : c_.owner->members) {
+    if (m->kind == DK::Wear && wear == nullptr) wear = m.get();
+  }
+  Decl* art = wear != nullptr ? find_in(c_.owner, wear->name) : nullptr;
+  Decl* recipe = art != nullptr ? recipe_of_art(*art) : nullptr;
+  if (recipe == nullptr) {
+    d_.add(Code::MOL0424, s.span, c_.owner->name + " needs a line such as `wear design: parts = damage.lost(data.damage, parts, part)`");
     return;
   }
+  s.wear = wear;
   Expr* path = s.a.get();
   Expr* index = nullptr;
   if (path->kind == EK::Index) {
@@ -697,6 +729,7 @@ void Checker::check_member(Decl& m) {
       c_.where = saved;
       break;
     }
+    case DK::Wear: check_wear(m); break;
     case DK::Join: check_join(m); break;
     case DK::Rule: check_rule(m); break;
     case DK::On: check_on(m); break;

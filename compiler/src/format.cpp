@@ -308,6 +308,8 @@ std::string format_header(const Decl& d) {
       return "screen " + d.name + (d.cond ? " when " + format_expr(*d.cond) : "");
     case DK::Always:
       return "always " + format_expr(*d.value);
+    case DK::Wear:
+      return "wear " + d.name + ": " + d.bind + " = " + format_expr(*d.value);
     case DK::Vector:
       return "vector " + d.name + " " + d.label + " = " + format_expr(*d.value);
     case DK::Target:
