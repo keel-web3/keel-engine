@@ -1,0 +1,170 @@
+// Writes vectors/suites/*.vec and vectors/manifest.json from the TypeScript engine, or with --check says whether they're current.
+//
+//   node vectors/tools/generate.ts           on Apple silicon: the js.* suite pins that host's Math, see ../README.md
+//   node vectors/tools/generate.ts --check
+//
+// Inputs are fixed here; every output comes from ops.ts, so a suite can't record anything the engine doesn't compute. Numbers are
+// IEEE bit patterns, never decimal text.
+
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, "..");
+const line = (op: string, input: Tokens): string => `${op} ${input.join(" ")} = ${OPS[op]!(input).join(" ")}`;
+
+/** dmath-table.txt: fdlibm's own outputs, compiled without contraction. It is the reference, so its expected values are kept. */
+function dmathTable(): string[] {
+  const text = readFileSync(join(ROOT, "..", "packages", "core", "test", "dmath-table.txt"), "utf8");
+  const out: string[] = [];
+  for (const row of text.split("\n")) {
+    if (!row || row.startsWith("#")) continue;
+    const [fn, ins, want] = row.split(/\s+/) as [string, string, string];
+    const args = ins.split(",").map((h) => d(Buffer.from(h, "hex").readDoubleBE()));
+    let expected = d(Buffer.from(want, "hex").readDoubleBE());
+    // C says 1 for these; ECMAScript, which the engine follows, says NaN. dmath.test.ts applies the same rule.
+    if (fn === "pow" && Math.abs(dOf(args[0]!)) === 1 && !Number.isFinite(dOf(args[1]!))) expected = "d:nan";
+    out.push(`dmath.${fn} ${args.join(" ")} = ${expected}`);
+  }
+  return out;
+}
+
+function dmathBuilt(): string[] {
+  let state = 0x3c6ef372;
+  const u32 = (): number => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state; };
+  const unit = (): number => (u32() * 2 ** 21 + (u32() >>> 11)) / 2 ** 53;
+  const logU = (lo: number, hi: number): number => (unit() < 0.5 ? -1 : 1) * 2 ** (lo + (hi - lo) * unit());
+  const out: string[] = [];
+  const put = (fn: string, ...args: number[]): void => { out.push(line(`dmath.${fn}`, args.map(d))); };
+  const many = (fn: string, n: number, gen: () => number): void => { for (let i = 0; i < n; i += 1) put(fn, gen()); };
+  const special = [0, -0, 1, -1, 0.5, -0.5, 2, 3, 10, Math.PI, -Math.PI, 1e-300, 5e-324, 2.2250738585072014e-308, 1e300, Number.MAX_VALUE, Infinity, -Infinity, Number.NaN];
+  for (const fn of ["asin", "acos", "log2", "cbrt"]) for (const x of special) put(fn, x);
+  many("asin", 450, () => unit() * 2 - 1);
+  many("acos", 450, () => unit() * 2 - 1);
+  many("asin", 50, () => logU(-60, 0));
+  many("acos", 50, () => logU(-60, 0));
+  many("log2", 300, () => Math.abs(logU(-1074, 1023)));
+  many("log2", 100, () => 0.5 + unit());
+  for (let k = -1074; k <= 1023; k += 1) put("log2", 2 ** k);
+  many("cbrt", 400, () => logU(-1074, 1023));
+  many("cbrt", 100, () => (unit() - 0.5) * 2000);
+  put("hypot", Infinity, Number.NaN);
+  put("hypot", 1, Number.NaN);
+  put("hypot", -0, -0);
+  for (let i = 0; i < 400; i += 1) put("hypot", (unit() - 0.5) * 20, (unit() - 0.5) * 20, (unit() - 0.5) * 20);
+  for (let i = 0; i < 200; i += 1) put("hypot", logU(-300, 300), logU(-300, 300));
+  for (let i = 0; i < 200; i += 1) put("hypot", logU(-300, 300), logU(-300, 300), logU(-300, 300));
+  for (const fn of ["sin", "cos", "tan"]) { many(fn, 500, () => (unit() - 0.5) * 4 * Math.PI); many(fn, 100, () => logU(-30, 40)); }
+  many("atan", 300, () => logU(-30, 30));
+  for (let i = 0; i < 500; i += 1) put("atan2", (unit() - 0.5) * 20, (unit() - 0.5) * 20);
+  many("exp", 300, () => (unit() - 0.5) * 60);
+  many("log", 300, () => Math.abs(logU(-200, 200)));
+  many("log10", 300, () => Math.abs(logU(-200, 200)));
+  for (let i = 0; i < 300; i += 1) put("pow", unit() * 4, (unit() - 0.5) * 12);
+  for (let i = 0; i < 100; i += 1) put("pow", (unit() - 0.5) * 4, 3);
+  for (let i = 0; i < 100; i += 1) put("pow", unit(), 1 / 2.4);
+  return out;
+}
+
+const SWEEPS: Array<[string, number, [number, number], [number, number]?]> = [
+  ["sin", 0x9e3779b9, [-64, 64]], ["sin", 0x85ebca6b, [-1e6, 1e6]], ["sin", 0x2545f491, [-1e300, 1e300]],
+  ["cos", 0xc2b2ae35, [-64, 64]], ["cos", 0x68e31da4, [-1e9, 1e9]], ["cos", 0x27d4eb2f, [-0.01, 0.01]],
+  ["exp", 0x165667b1, [-40, 4]], ["exp", 0x7feb352d, [-760, 720]],
+  ["pow", 0xd3a2646c, [0, 1.5], [-3, 30]], ["pow22", 0xfd7046c5, [0, 1]], ["pow0.75", 0xb55a4f09, [0, 1]],
+  ["atan2", 0x6a09e667, [-2, 2], [-2, 2]], ["atan2", 0xbb67ae85, [-1e3, 1e3], [-1e-3, 1e-3]],
+  ["pow-round", 0x3c6ef372, [-4, 4], [-400, 400]],
+];
+
+function jsMath(): string[] {
+  if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("the js-math suite pins Node on Apple silicon: generate it there");
+  const out: string[] = SWEEPS.map(([fn, seed, range, range2]) => line("js.sweep", [s(fn), u(seed), u(200_000), d(range[0]), d(range[1]), d(range2?.[0] ?? 0), d(range2?.[1] ?? 0)]));
+  for (const x of [0, -0, Infinity, -Infinity, Number.NaN, 1e-310, -1e-310, 1e-30, Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI, (3 * Math.PI) / 4, (2 ** 19 * Math.PI) / 2, 1e22, -1e22, 1.7976931348623157e308]) {
+    out.push(line("js.sin", [d(x)]), line("js.cos", [d(x)]));
+  }
+  for (const x of [0, -0, 1, -1, Infinity, -Infinity, Number.NaN, 709.78, 709.79, -745.1, -745.2, 1e-300, 0.5 * Math.LN2, 1.5 * Math.LN2]) out.push(line("js.exp", [d(x)]));
+  for (const [x, y] of [[1, Number.NaN], [-1, Infinity], [1, -Infinity], [Number.NaN, 0], [0, -1], [-0, -1], [-0, -2], [-8, 1 / 3], [-2, 3], [-2, 4], [2, -1074], [2, -1075], [2, 1023], [0.5, 0.5], [4, 0.5], [-4, 0.5], [Infinity, -0.5], [-Infinity, 3], [-Infinity, -3], [1.0000001, 1e10], [0.9999999, 1e10], [3, 2], [-3, 2], [1e-310, 2], [1e-310, 0.75]] as const) {
+    out.push(line("js.pow", [d(x), d(y)]));
+  }
+  for (const [y, x] of [[0, 0], [-0, 0], [0, -0], [-0, -0], [1, 0], [-1, -0], [Infinity, Infinity], [Infinity, -Infinity], [-Infinity, Infinity], [-Infinity, -Infinity], [1, Infinity], [1, -Infinity], [-1, -Infinity], [Infinity, 1], [Number.NaN, 1], [1, Number.NaN], [1e300, 1e-300], [-1e-300, -1e300], [1e-300, -1e300], [3, 1]] as const) {
+    out.push(line("js.atan2", [d(y), d(x)]));
+  }
+  return out;
+}
+
+function rng(): string[] {
+  const out: string[] = [];
+  const raw = ["0x2a", "2A", "0x5eed", "deadbeef", `0x${"f".repeat(64)}`, "0"];
+  const tokens: Array<[number, string]> = [[0, "keel:abc"], [3, "keel:3ae9ef9d"], [12345, "nocturnes-v0"], [0, ""]];
+  const seeds: string[] = [];
+  const answer = (op: string, input: Tokens): string => { const row = line(op, input); seeds.push(row.split(" = ")[1]!); return row; };
+  for (const r of raw) out.push(answer("rng.normalize", [s(r)]));
+  for (const [t, c] of tokens) out.push(answer("rng.token", [u(t), s(c)]));
+  for (const seed of seeds) {
+    for (let slot = 0; slot < 40; slot += 1) out.push(line("rng.at", [seed, u(slot)]));
+    for (const slot of [100, 1000, 65535, 70000]) out.push(line("rng.at", [seed, u(slot)]));
+    out.push(line("rng.sub", [seed, u(5), u(12)]), line("rng.stream", [seed, u(0), u(12)]));
+    out.push(line("rng.between", [seed, u(31), u(6), d(0.92), d(1.08)]));
+    out.push(line("rng.derive", [seed, s("vectors")]), line("rng.derive_n", [seed, u(7)]));
+  }
+  return out;
+}
+
+function colour(): string[] {
+  const out: string[] = [];
+  for (let L = 0; L <= 1.0001; L += 0.0625) {
+    for (const C of [0, 0.012, 0.045, 0.1, 0.15, 0.25, 0.4]) {
+      for (let h = -30; h < 400; h += 23) out.push(line("colour.oklch", [d(L), d(C), d(h)]));
+    }
+  }
+  for (const finish of ["matte", "cloth", "leather", "metal", "glow"]) {
+    for (const hue of [0, 37.5, 85, 120, 195, 250, 285, 300, 359]) {
+      for (const [chroma, light, span] of [[0.012, 0.82, 0.4], [0.1, 0.6, 0.4], [0.15, 0.47, 0.5], [0.2, 0.3, 0.12], [0.06, 0.92, 0.6]] as const) {
+        for (const len of [1, 3, 5, 8]) out.push(line("colour.ramp", [d(hue), d(chroma), d(light), d(span), s(finish), u(len)]));
+      }
+    }
+  }
+  return out;
+}
+
+function codec(): string[] {
+  const texts = ["", "abc", "a".repeat(55), "a".repeat(56), "a".repeat(64), "a".repeat(1000), "héllo wörld", "ключ", "\u{1f30a} keel"];
+  const documents = [
+    "null", "true", "0", "-0", "1.5", "1e21", "1e-7", "123456789012345680000", "0.1", "[]", "{}", "\"\"", "\"a\\\"b\\\\c\\n\\u0001\"", "\"héllo\"",
+    "{\"b\":1,\"a\":[1,2,{\"z\":null,\"y\":true}],\"c\":\"text\"}", "{\"aa\":1,\"a\":2,\"B\":3,\"é\":4}", "[[[[1.25]]]]", "{\"n\":-1.7976931348623157e308,\"m\":5e-324}",
+  ];
+  return [...texts.map((t) => line("sha256", [s(t)])), ...documents.map((t) => line("json.canonical", [s(t)]))];
+}
+
+const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
+  { name: "dmath-table", ts: "any", cases: dmathTable },
+  { name: "dmath-built", ts: "any", cases: dmathBuilt },
+  { name: "js-math", ts: "darwin-arm64", cases: jsMath },
+  { name: "rng", ts: "any", cases: rng },
+  { name: "colour", ts: "any", cases: colour },
+  { name: "codec", ts: "any", cases: codec },
+];
+
+const check = process.argv.includes("--check");
+const manifest = { format: "keel-vectors@1", suites: [] as unknown[] };
+let stale = 0;
+mkdirSync(join(ROOT, "suites"), { recursive: true });
+for (const suite of SUITES) {
+  const rows = suite.cases();
+  if (suite.ts === "any" && rows.some((r) => ARM64_ONLY.test(r))) throw new Error(`${suite.name}: host-bound op in a suite marked any`);
+  const text = `# keel-vectors@1 suite=${suite.name}\n${rows.join("\n")}\n`;
+  const file = `suites/${suite.name}.vec`;
+  manifest.suites.push({ name: suite.name, file, sha256: createHash("sha256").update(text).digest("hex"), cases: rows.length, ts: suite.ts });
+  if (check) {
+    const same = readFileSync(join(ROOT, file), "utf8") === text;
+    if (!same) stale += 1;
+    console.log(`${suite.name}: ${same ? "current" : "STALE"} (${rows.length} cases)`);
+  } else {
+    writeFileSync(join(ROOT, file), text);
+    console.log(`${suite.name}: ${rows.length} cases`);
+  }
+}
+if (!check) writeFileSync(join(ROOT, "manifest.json"), `${JSON.stringify(manifest, null, 1)}\n`);
+process.exit(stale ? 1 : 0);
