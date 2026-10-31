@@ -69,6 +69,8 @@ ENTRY(MOL0414, "wrong spawn fields", "A spawn gives the key and every `in` field
 ENTRY(MOL0415, "join doesn't match face", "A join gives every field of its face, once, with the face's type.", "Match the face's fields.", false)
 ENTRY(MOL0416, "self outside a row", "`self` is the current row, so it only exists inside a kind.", "Remove self, or move the line into a kind.", false)
 ENTRY(MOL0417, "return outside a fn", "Rules, events and actions finish by reaching their end.", "Remove the return.", false)
+ENTRY(MOL0418, "hidden write through a call", "A call that changes its argument has to say so where it's called, so one search for `mut` finds every write.", "Write `mut` before that argument, on a value this code may write.", true)
+ENTRY(MOL0419, "mut with no write", "`mut` means this call changes this argument, and only a stub fn can. A fn is pure.", "Remove `mut`, or return the new value and assign it.", false)
 
 // Tiers, targets and art.
 ENTRY(MOL0501, "missing tier", "A kind or screen has no parent, so it has to say how much it matters.", "Add `tier core`, `tier feature` or `tier detail`.", false)
@@ -83,7 +85,9 @@ ENTRY(MOL0509, "space needs cells and keep", "A space only makes what's near, so
 
 // Tools.
 ENTRY(MOL0601, "not lowered yet", "This piece has no C++ lowering in this compiler, and it's never dropped silently.", "Lower only supported pieces, or pass --partial to get the rest with this list.", false)
-ENTRY(MOL0602, "unknown build target", "This compiler lowers to one build target today.", "Use --target cpp.", false)
+ENTRY(MOL0602, "unknown build target", "This compiler lowers to C++ and to WASM through it.", "Use --target cpp or --target wasm.", false)
 ENTRY(MOL0603, "can't read file", "The compiler couldn't open this path.", "Check the path.", false)
 ENTRY(MOL0604, "bad command line", "This isn't a form the tool accepts.", "Run `molten help`.", false)
 ENTRY(MOL0605, "outline name not found", "No declaration in this project has that name.", "Check the spelling, or pass the right folder.", false)
+ENTRY(MOL0606, "bad vector file", "A vector file holds golden cases for one piece, so its shape has to match that piece exactly.", "Regenerate the file from the original, or fix the case the message names.", false)
+ENTRY(MOL0607, "wasm compiler failed", "--target wasm runs emcc over the C++ output, so it needs emcc to run and succeed.", "Install emcc, or pass --emcc PATH. The message has its output.", false)

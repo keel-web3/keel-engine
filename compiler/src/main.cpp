@@ -1,8 +1,10 @@
 // The molten command line.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -23,14 +25,16 @@ const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
-    "molten build --target cpp FILE -o DIR [--partial] [--json]\n"
-    "                                           C++ output; --partial keeps going past pieces with no lowering\n"
+    "molten build --target cpp|wasm FILE -o DIR [--partial] [--emcc PATH] [--json]\n"
+    "                                           C++ output, or WASM through emcc with a thin loader;\n"
+    "                                           --partial keeps going past pieces with no lowering\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 struct Args {
   std::vector<std::string> plain;
   std::string target;
   std::string out;
+  std::string emcc = "emcc";
   bool json = false;
   bool write = false;
   bool check = false;
@@ -47,6 +51,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--target" && i + 1 < argc) a.target = argv[++i];
+    else if (s == "--emcc" && i + 1 < argc) a.emcc = argv[++i];
     else if (s == "-o" && i + 1 < argc) a.out = argv[++i];
     else if (s.rfind("-", 0) == 0) a.bad = s;
     else a.plain.push_back(s);
@@ -165,9 +170,29 @@ int run_outline(const Args& a) {
   return 0;
 }
 
+std::string shell_quote(const std::string& s) {
+  std::string out = "'";
+  for (char c : s) {
+    if (c == '\'') out += "'\\''";
+    else out += c;
+  }
+  return out + "'";
+}
+
+// Runs emcc from the output folder with relative names, so the wasm holds no absolute path.
+int run_emcc(const std::string& emcc, const std::string& dir, const std::string& name, std::string& output) {
+  std::string command = "cd " + shell_quote(dir) + " && " + shell_quote(emcc) + " -std=c++20 -O2 -ffp-contract=off -fno-exceptions --no-entry -sSTANDALONE_WASM -sFILESYSTEM=0 -sSTACK_SIZE=1048576 " +
+                        shell_quote(name + ".wasm.cpp") + " -o " + shell_quote(name + ".wasm") + " 2>&1";
+  FILE* pipe = popen(command.c_str(), "r");
+  if (pipe == nullptr) return -1;
+  char buffer[512];
+  while (std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
+  return pclose(pipe);
+}
+
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.target != "cpp") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
+  if (a.target != "cpp" && a.target != "wasm") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Project project;
   Diagnostics diags;
@@ -178,24 +203,56 @@ int run_build(const Args& a) {
   for (auto& m : project.modules) {
     if (project.files[m->file].requested) module = m.get();
   }
-  LoweredCpp lowered = lower_cpp(project, *module);
-  Diagnostics not_lowered;
-  for (const NotLowered& n : lowered.skipped) not_lowered.add(Code::MOL0601, n.span, n.piece + ": " + n.reason);
-  std::vector<std::pair<Diagnostic, std::string>> skipped;
-  for (const Diagnostic& d : not_lowered.all()) skipped.emplace_back(d, project.files[module->file].path);
-  if (!skipped.empty() && !a.partial) return report(skipped, a.json, "error", false);
-  std::string header = lowered.header;
-  if (!skipped.empty()) {
-    std::string note = "// Partial build. These pieces have no C++ yet:\n";
-    for (const NotLowered& n : lowered.skipped) note += "//   line " + std::to_string(n.span.line) + ", " + n.piece + ": " + n.reason + "\n";
-    size_t first_line = header.find("#pragma once");
-    header.insert(first_line, note);
+
+  // The requested module, then every real module it reaches.
+  std::vector<Module*> order = {module};
+  std::map<Module*, LoweredCpp> lowered;
+  for (size_t i = 0; i < order.size(); i += 1) {
+    lowered[order[i]] = lower_cpp(project, *order[i]);
+    for (Module* used : lowered[order[i]].uses) {
+      if (std::find(order.begin(), order.end(), used) == order.end()) order.push_back(used);
+    }
   }
+  std::vector<std::pair<Diagnostic, std::string>> problems;
+  std::vector<std::pair<Diagnostic, std::string>> skipped;
+  for (Module* m : order) {
+    Diagnostics found;
+    for (const LowerProblem& p : lowered[m].problems) found.add(p.code, p.span, p.message);
+    for (const Diagnostic& d : found.all()) problems.emplace_back(d, project.files[m->file].path);
+    Diagnostics not_lowered;
+    for (const NotLowered& n : lowered[m].skipped) not_lowered.add(Code::MOL0601, n.span, n.piece + ": " + n.reason);
+    for (const Diagnostic& d : not_lowered.all()) skipped.emplace_back(d, project.files[m->file].path);
+  }
+  if (!problems.empty()) return report(problems, a.json, "error", false);
+  if (!skipped.empty() && !a.partial) return report(skipped, a.json, "error", false);
+
   std::error_code ec;
   std::filesystem::create_directories(a.out, ec);
   std::filesystem::path dir(a.out);
-  std::ofstream(dir / (module->short_name + ".hpp"), std::ios::binary) << header;
   std::ofstream(dir / "molten.hpp", std::ios::binary) << kRuntimeHeader;
+  for (Module* m : order) {
+    std::string header = lowered[m].header;
+    if (!lowered[m].skipped.empty()) {
+      std::string note = "// Partial build. These pieces have no C++ yet:\n";
+      for (const NotLowered& n : lowered[m].skipped) note += "//   line " + std::to_string(n.span.line) + ", " + n.piece + ": " + n.reason + "\n";
+      header.insert(header.find("#pragma once"), note);
+    }
+    std::ofstream(dir / (m->short_name + ".hpp"), std::ios::binary) << header;
+    if (!lowered[m].check.empty()) std::ofstream(dir / (m->short_name + ".check.cpp"), std::ios::binary) << lowered[m].check;
+  }
+  if (a.target == "wasm") {
+    LoweredWasm wasm = lower_wasm(project, *module, !lowered[module].check.empty());
+    {
+      std::ofstream(dir / (module->short_name + ".wasm.cpp"), std::ios::binary) << wasm.exports_cpp;
+      std::ofstream(dir / (module->short_name + ".mjs"), std::ios::binary) << wasm.loader;
+    }
+    std::string output;
+    int status = run_emcc(a.emcc, a.out, module->short_name, output);
+    if (status != 0) {
+      if (output.size() > 2000) output = output.substr(output.size() - 2000);
+      return tool_error(Code::MOL0607, "<command line>", a.emcc + " failed: " + output, a.json);
+    }
+  }
   return report(skipped, a.json, "warning", true);
 }
 

@@ -1,0 +1,350 @@
+// One ship's flight, from packages/flight/src/index.ts, packages/frames/src/index.ts and the
+// rigid-body maths in packages/vehicle. Same maths, same bits. The TS keeps this in closures and
+// changes it in place. Here a Flight is plain data, and step returns the next one.
+
+module space.flight
+
+use space.terrain
+
+const SECTOR: f64 = 16777216
+const SPEED_PER_METRE: f64 = 0.4
+const CRUISE_PER_METRE: f64 = SPEED_PER_METRE
+const CRUISE_TOP: f64 = 2.998e11
+const CRUISE_FLOOR: f64 = 150000
+const CRUISE_RESPONSE: f64 = 1.6
+const BRAKE_GAIN: f64 = 8
+const COMBAT_SPEED: f64 = 600
+const CRUISE_GAIN: f64 = 0.8
+const ASSIST_GAIN: f64 = 2.5
+const RATE_GAIN: f64 = 8
+const SECONDS: f64 = 1 / TICK
+
+// A place in a frame: sx * SECTOR + l.x, with l kept within half a sector.
+type Position {
+  sx: i32
+  sy: i32
+  sz: i32
+  l: Vec3
+}
+
+type Quat {
+  x: f64
+  y: f64
+  z: f64
+  w: f64
+}
+
+type Spec {
+  forward: f64
+  reverse: f64
+  lateral: f64
+  vertical: f64
+  rate: Vec3
+  spin: Vec3
+  ground_speed: f64
+  top_speed: f64
+  clearance: f64
+}
+
+type Stick {
+  pitch: num
+  yaw: num
+  roll: num
+  surge: num
+  sway: num
+  heave: num
+  throttle: num
+  assist: bool
+  cruise: bool
+}
+
+// A body the ship can't fly through, from the home body's middle.
+type Near {
+  at: Vec3
+  radius: f64
+}
+
+// The world a ship flies round. `land` is none where there's no ground to stand on.
+type Home {
+  gm: f64
+  radius: f64
+  land: Body?
+  count: i32
+  bodies: [Near; 16]
+}
+
+// A floating origin: it carries the speed and the far part of the place, so the ship integrates small numbers.
+type Origin {
+  at: Position
+  velocity: Vec3
+  threshold: f64
+  speed: f64
+}
+
+type Flight {
+  at: Vec3
+  velocity: Vec3
+  attitude: Quat
+  last: Quat
+  spin: Vec3
+  origin: Origin
+  offset: Vec3
+  drift: Vec3
+  moved: Vec3
+  place: Vec3
+  up: Vec3
+  altitude: f64
+  limit: f64
+  impact: f64
+  cruise_speed: f64
+  cruising: bool
+  grounded: bool
+}
+
+// What a ship last read about where it is.
+type Look {
+  place: Vec3
+  up: Vec3
+  altitude: f64
+  limit: f64
+}
+
+type Cruised {
+  drift: Vec3
+  speed: f64
+  cruising: bool
+}
+
+// A ship and its origin after a rebase.
+type Followed {
+  origin: Origin
+  offset: Vec3
+  drift: Vec3
+}
+
+// Where to draw a ship between two ticks.
+type View {
+  at: Position
+  attitude: Quat
+  velocity: Vec3
+}
+
+const ZERO: Position = Position(0, 0, 0, Vec3(0, 0, 0))
+const NOSE: Vec3 = Vec3(0, 0, -1)
+
+fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
+  return if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+fn dot(a: Vec3, b: Vec3) -> f64 {
+  return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+fn rotate(q: Quat, v: Vec3) -> Vec3 {
+  let tx = 2 * (q.y * v.z - q.z * v.y)
+  let ty = 2 * (q.z * v.x - q.x * v.z)
+  let tz = 2 * (q.x * v.y - q.y * v.x)
+  return Vec3(v.x + q.w * tx + (q.y * tz - q.z * ty), v.y + q.w * ty + (q.z * tx - q.x * tz), v.z + q.w * tz + (q.x * ty - q.y * tx))
+}
+
+fn unrotate(q: Quat, v: Vec3) -> Vec3 {
+  return rotate(Quat(-q.x, -q.y, -q.z, q.w), v)
+}
+
+// An angular velocity, in the frame, applied for some seconds and renormalised.
+fn integrate(q: Quat, w: Vec3, seconds: f64) -> Quat {
+  let h = 0.5 * seconds
+  let nx = q.x + h * (w.x * q.w + w.y * q.z - w.z * q.y)
+  let ny = q.y + h * (w.y * q.w + w.z * q.x - w.x * q.z)
+  let nz = q.z + h * (w.z * q.w + w.x * q.y - w.y * q.x)
+  let ns = q.w + h * (-w.x * q.x - w.y * q.y - w.z * q.z)
+  let size = sqrt(nx * nx + ny * ny + nz * nz + ns * ns)
+  let l = if size > 0 { size } else { 1 }
+  return Quat(nx / l, ny / l, nz / l, ns / l)
+}
+
+fn sectors_in(l: f64) -> f64 {
+  return round(l / SECTOR)
+}
+
+fn sector_after(s: i32, n: f64) -> i32 {
+  return if n != 0 { i32(f64(s) + n) } else { s }
+}
+
+fn local_after(l: f64, n: f64) -> f64 {
+  return if n != 0 { l - n * SECTOR } else { l }
+}
+
+// Moves whole sectors out of the local part.
+fn normalised(p: Position) -> Position {
+  let nx = sectors_in(p.l.x)
+  let ny = sectors_in(p.l.y)
+  let nz = sectors_in(p.l.z)
+  return Position(sector_after(p.sx, nx), sector_after(p.sy, ny), sector_after(p.sz, nz), Vec3(local_after(p.l.x, nx), local_after(p.l.y, ny), local_after(p.l.z, nz)))
+}
+
+fn position_at(at: Vec3) -> Position {
+  return normalised(Position(0, 0, 0, at))
+}
+
+// a - b in metres. The sectors subtract first, so nearby far-out places lose nothing.
+fn offset(a: Position, b: Position) -> Vec3 {
+  return Vec3((f64(a.sx) - f64(b.sx)) * SECTOR + (a.l.x - b.l.x), (f64(a.sy) - f64(b.sy)) * SECTOR + (a.l.y - b.l.y), (f64(a.sz) - f64(b.sz)) * SECTOR + (a.l.z - b.l.z))
+}
+
+fn shift(p: Position, d: Vec3) -> Position {
+  return normalised(Position(p.sx, p.sy, p.sz, p.l + d))
+}
+
+fn world_of(origin: Origin, p: Vec3) -> Position {
+  return normalised(Position(origin.at.sx, origin.at.sy, origin.at.sz, origin.at.l + p))
+}
+
+// Rebases onto the ship if it has strayed past the thresholds. A rebase changes the numbers, never the motion.
+fn followed(origin: Origin, p: Vec3, v: Vec3) -> Followed {
+  let far = max(max(abs(p.x), abs(p.y)), abs(p.z)) > origin.threshold
+  let fast = max(max(abs(v.x), abs(v.y)), abs(v.z)) > origin.speed
+  let at = if far { shift(origin.at, p) } else { origin.at }
+  let velocity = if fast { origin.velocity + v } else { origin.velocity }
+  return Followed(Origin(at, velocity, origin.threshold, origin.speed), if far { p - p } else { p }, if fast { v - v } else { v })
+}
+
+// How fast assist may go at a height over the ground.
+fn speed_limit(spec: Spec, altitude: f64) -> f64 {
+  return clamp(altitude * SPEED_PER_METRE, spec.ground_speed, spec.top_speed)
+}
+
+// How fast supercruise may go this far from the nearest surface.
+fn cruise_limit(clearance: f64) -> f64 {
+  return clamp(clearance * CRUISE_PER_METRE, 1000, CRUISE_TOP)
+}
+
+fn gravity(home: Home, at: Vec3) -> Vec3 {
+  let r2 = at.x * at.x + at.y * at.y + at.z * at.z
+  let k = -home.gm / (r2 * sqrt(r2))
+  return at * k
+}
+
+fn surface_under(home: Home, up: Vec3) -> f64 {
+  return if home.land { terrain.surface_at(up, home.land) } else { 0 }
+}
+
+fn gap_to(body: Near, at: Vec3) -> f64 {
+  return length(body.at - at) - body.radius
+}
+
+fn nearest_from(home: Home, at: Vec3, i: i32) -> f64 {
+  if i == home.count {
+    return inf
+  }
+  return min(gap_to(home.bodies[i], at), nearest_from(home, at, i + 1))
+}
+
+// Metres to the nearest surface of anything. With no bodies listed, the height over the ground.
+fn clearance_at(home: Home, at: Vec3, altitude: f64) -> f64 {
+  return if home.count > 0 { nearest_from(home, at, 0) } else { altitude }
+}
+
+fn look_at(origin: Origin, p: Vec3, spec: Spec, home: Home, cruising: bool, cap: num) -> Look {
+  let place = offset(world_of(origin, p), ZERO)
+  let r = sqrt(place.x * place.x + place.y * place.y + place.z * place.z)
+  let up = Vec3(place.x / r, place.y / r, place.z / r)
+  let altitude = r - home.radius - surface_under(home, up)
+  let limit = if cruising { cruise_limit(clearance_at(home, place, altitude)) } else { min(speed_limit(spec, altitude), cap) }
+  return Look(place, up, altitude, limit)
+}
+
+// One axis runs to its asked-for rate, or under plain torque with assist off.
+fn spin_axis(raw: f64, spin: f64, rate: f64, torque: f64, assist: bool, turn: f64) -> f64 {
+  let reach = torque * turn
+  let accel = if assist { clamp((raw * rate - spin) * RATE_GAIN, -reach, reach) } else { raw * reach }
+  return clamp(spin + accel * SECONDS, -rate, rate)
+}
+
+fn assist_axis(want: f64, have: f64, pull: f64, hi: f64, lo: f64, reach: f64) -> f64 {
+  return clamp((want - have) * ASSIST_GAIN - pull, -max(lo, reach), max(hi, reach))
+}
+
+// Assist spends thrust to reach what the stick asks for, holding against gravity.
+fn assisted(local: Vec3, g: Vec3, hands: Stick, spec: Spec, limit: f64) -> Vec3 {
+  let speed = sqrt(dot(local, local))
+  let reach = max(max(0, speed - COMBAT_SPEED) * CRUISE_GAIN, (speed - limit) * BRAKE_GAIN)
+  let x = assist_axis(hands.sway * limit * 0.25, local.x, g.x, spec.lateral, spec.lateral, reach)
+  let y = assist_axis(hands.heave * limit * 0.25, local.y, g.y, spec.vertical, spec.vertical, reach)
+  let z = -assist_axis(clamp(hands.throttle + hands.surge, -0.25, 1) * limit, -local.z, -g.z, spec.forward, spec.reverse, reach)
+  return Vec3(x, y, z)
+}
+
+// With assist off the stick is plain thrust, and nothing damps anything.
+fn unassisted(hands: Stick, spec: Spec) -> Vec3 {
+  let drive = if hands.surge < 0 { hands.surge } else { max(hands.throttle, hands.surge) }
+  return Vec3(hands.sway * spec.lateral, hands.heave * spec.vertical, -drive * (if drive > 0 { spec.forward } else { spec.reverse }))
+}
+
+fn thrust_drift(f: Flight, attitude: Quat, hands: Stick, spec: Spec, home: Home, limit: f64, place: Vec3, thrust: num) -> Vec3 {
+  let grav = gravity(home, place)
+  let local = unrotate(attitude, f.origin.velocity + f.drift)
+  let g = unrotate(attitude, grav)
+  let a = if hands.assist { assisted(local, g, hands, spec, limit) } else { unassisted(hands, spec) }
+  let world = rotate(attitude, a * thrust)
+  return f.drift + (world + grav) * SECONDS
+}
+
+// The drive's own motion: along the nose, at a speed under the limit.
+fn cruise_drift(f: Flight, attitude: Quat, hands: Stick, spec: Spec, limit: f64, speed: f64) -> Cruised {
+  let nose = rotate(attitude, NOSE)
+  if limit <= CRUISE_FLOOR * CRUISE_PER_METRE {
+    return Cruised(nose * min(speed, spec.top_speed) - f.origin.velocity, speed, false)
+  }
+  let want = min(limit, max(0, hands.throttle) * limit)
+  let eased = speed + (want - speed) * min(1, CRUISE_RESPONSE * SECONDS)
+  let next = if eased > limit { limit } else { eased }
+  return Cruised(nose * next - f.origin.velocity, next, true)
+}
+
+// One tick. `thrust` and `turn` are what damage has left of the drives. `cap` is a limit from outside, such as mass lock.
+fn step(f: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num, cap: num) -> Flight {
+  let spin = Vec3(spin_axis(hands.pitch, f.spin.x, spec.rate.x, spec.spin.x, hands.assist, turn), spin_axis(-hands.yaw, f.spin.y, spec.rate.y, spec.spin.y, hands.assist, turn), spin_axis(-hands.roll, f.spin.z, spec.rate.z, spec.spin.z, hands.assist, turn))
+  let attitude = integrate(f.attitude, rotate(f.attitude, spin), SECONDS)
+  let asked = hands.cruise and cap == inf
+  let starts = asked and !f.cruising and !f.grounded and clearance_at(home, f.place, f.altitude) > CRUISE_FLOOR * 1.5
+  let going = asked and (f.cruising or starts)
+  let v = f.origin.velocity + f.drift
+  let speed = if starts { sqrt(dot(v, v)) } else { f.cruise_speed }
+  let seen = if starts { look_at(f.origin, f.offset, spec, home, true, cap) } else { Look(f.place, f.up, f.altitude, f.limit) }
+  let drive = if going { cruise_drift(f, attitude, hands, spec, seen.limit, speed) } else { Cruised(thrust_drift(f, attitude, hands, spec, home, seen.limit, seen.place, thrust), speed, false) }
+  let before = world_of(f.origin, f.offset)
+  let moved = f.offset + drive.drift * SECONDS
+  let origin = Origin(shift(f.origin.at, f.origin.velocity * SECONDS), f.origin.velocity, f.origin.threshold, f.origin.speed)
+  let here = look_at(origin, moved, spec, home, drive.cruising, cap)
+  let low = !(here.altitude >= spec.clearance)
+  let lifted = if low { moved + here.up * (spec.clearance - here.altitude) } else { moved }
+  let closing = dot(origin.velocity + drive.drift, here.up)
+  let stopped = low and closing < 0
+  let drift = if stopped { drive.drift + here.up * -closing } else { drive.drift }
+  let rebased = followed(origin, lifted, drift)
+  let world = world_of(rebased.origin, rebased.offset)
+  return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, f.attitude, spin, rebased.origin, rebased.offset, rebased.drift, offset(world_of(origin, lifted), before), here.place, here.up, if low { spec.clearance } else { here.altitude }, here.limit, if stopped { max(f.impact, -closing) } else { f.impact }, drive.speed, drive.cruising, low)
+}
+
+// A ship set down at a place, with the clock untouched.
+fn placed(at: Position, velocity: Vec3, attitude: Quat, threshold: f64, speed: f64, spec: Spec, home: Home, cap: num) -> Flight {
+  let start = Origin(ZERO, Vec3(0, 0, 0), threshold, speed)
+  let rebased = followed(start, offset(at, ZERO), velocity)
+  let seen = look_at(rebased.origin, rebased.offset, spec, home, false, cap)
+  let world = world_of(rebased.origin, rebased.offset)
+  return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, attitude, Vec3(0, 0, 0), rebased.origin, rebased.offset, rebased.drift, Vec3(0, 0, 0), seen.place, seen.up, seen.altitude, seen.limit, 0, 0, false, false)
+}
+
+// The place to draw for a frame: back from the newest tick by the part of a tick not yet spent.
+fn view(f: Flight, debt: f64) -> View {
+  let back = 1 - debt
+  let at = shift(world_of(f.origin, f.offset), Vec3(-f.moved.x * back, -f.moved.y * back, -f.moved.z * back))
+  let s = if f.last.x * f.attitude.x + f.last.y * f.attitude.y + f.last.z * f.attitude.z + f.last.w * f.attitude.w < 0 { -back } else { back }
+  let x = f.last.x * s + f.attitude.x * debt
+  let y = f.last.y * s + f.attitude.y * debt
+  let z = f.last.z * s + f.attitude.z * debt
+  let w = f.last.w * s + f.attitude.w * debt
+  let k = 1 / sqrt(x * x + y * y + z * z + w * w)
+  return View(at, Quat(x * k, y * k, z * k, w * k), f.origin.velocity + f.drift)
+}

@@ -82,9 +82,15 @@ void Checker::check_top(Decl& d) {
       break;
     case DK::Vector: {
       Expr& v = *d.value;
-      if (v.kind != EK::Name || c_.module == nullptr || module_names_.count(c_.module->short_name + "." + v.text) == 0) {
-        d_.add(Code::MOL0201, v.span, "a vector names a fn or const in this module");
+      bool found = v.kind == EK::Name && c_.module != nullptr && module_names_.count(c_.module->short_name + "." + v.text) != 0;
+      // `name.level` is one level of a recipe.
+      if (v.kind == EK::Field && v.kids[0]->kind == EK::Name) {
+        auto recipe = recipes_.find(v.kids[0]->text);
+        if (recipe != recipes_.end()) {
+          for (DeclP& m : recipe->second->members) found = found || (m->kind == DK::Level && m->name == v.text);
+        }
       }
+      if (!found) d_.add(Code::MOL0201, v.span, "a vector names a fn or const in this module, or a recipe's level");
       break;
     }
     default:
@@ -112,6 +118,7 @@ void Checker::check_fn(Decl& d) {
   for (Param& p : d.params) {
     const Type* type = param_type(p);
     if (d.stub) continue;
+    if (p.is_mut) d_.add(Code::MOL0419, p.span, "a fn is pure, so `" + p.name + "` can't be `mut`. Only a stub can change its argument");
     if (!seen.insert(p.name).second) {
       d_.add(Code::MOL0202, p.span, "`" + p.name + "` is already a parameter");
       continue;
@@ -160,6 +167,7 @@ void Checker::check_levels(Decl& d) {
 }
 
 void Checker::check_recipe(Decl& d) {
+  no_mut(d);
   banned_decl(d.name, d.span);
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
@@ -184,6 +192,7 @@ void Checker::check_recipe(Decl& d) {
 }
 
 void Checker::check_space(Decl& d) {
+  no_mut(d);
   banned_decl(d.name, d.span);
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
@@ -254,7 +263,14 @@ void Checker::check_rule(Decl& m) {
   rule_only_copies(m);
 }
 
+void Checker::no_mut(Decl& d) {
+  for (Param& p : d.params) {
+    if (p.is_mut) d_.add(Code::MOL0419, p.span, "only a stub fn can take `mut`");
+  }
+}
+
 void Checker::check_on(Decl& m) {
+  no_mut(m);
   auto event = events_.find(m.name);
   if (event == events_.end()) {
     d_.add(Code::MOL0208, m.span, "`" + m.name + "` isn't an event");
@@ -275,6 +291,7 @@ void Checker::check_on(Decl& m) {
 }
 
 void Checker::check_action(Decl& m) {
+  no_mut(m);
   Where saved = c_.where;
   c_.where = Where::Action;
   push_scope();
@@ -413,7 +430,7 @@ void Checker::check_button(Decl& m) {
   Where saved = c_.where;
   c_.where = Where::Action;
   if (m.target) {
-    assign(*m.target, *m.value, m.span);
+    assign(*m.target, m.value.get(), m.span);
     default_type(*m.value);
   } else {
     const Type* type = check(*m.value);

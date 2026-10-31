@@ -1,0 +1,6 @@
+// run: build --target cpp {file} -o {out}
+module fixture
+fn twice(x: f64) -> f64 {
+  return x + x
+}
+vector twice_cases "cases.json" = twice

@@ -40,7 +40,8 @@ void Checker::block(Block& b) {
   pop_scope();
 }
 
-void Checker::assign(Expr& target, Expr& value, const Span& span) {
+// `value` is null for a `mut` argument: the same write rules, with the new value coming from the call.
+void Checker::assign(Expr& target, Expr* value, const Span& span) {
   // Find the root of `a.b[c].d`.
   Expr* root = &target;
   bool direct = true;
@@ -52,17 +53,17 @@ void Checker::assign(Expr& target, Expr& value, const Span& span) {
   bool in_write_place = c_.where == Where::Rule || c_.where == Where::On || c_.where == Where::Action;
   if (c_.where == Where::Fn) {
     d_.add(Code::MOL0402, span, "a fn is pure, so it can't write");
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   if (root->kind == EK::Self) {
     d_.add(Code::MOL0110, root->span, "write the field by its name, without self");
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   if (root->kind != EK::Name) {
     d_.add(Code::MOL0301, target.span, "this can't be written to");
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   const std::string& name = root->text;
@@ -75,7 +76,7 @@ void Checker::assign(Expr& target, Expr& value, const Span& span) {
     } else {
       d_.add(Code::MOL0401, target.span, "`" + name + "` is a let");
     }
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   if (states_.count(name) != 0 && !direct) {
@@ -90,22 +91,22 @@ void Checker::assign(Expr& target, Expr& value, const Span& span) {
       d_.add(Code::MOL0402, target.span, "state `" + name + "` is written in its own on and action, or a screen's action: send it an event");
     } else {
       const Type* type = check(target);
-      expect(value, type);
+      if (value != nullptr) expect(*value, type);
       return;
     }
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   if (kinds_.count(name) != 0 || faces_.count(name) != 0) {
     d_.add(Code::MOL0402, target.span, "`" + name + "` is written only inside it: send an event");
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   Decl* member = find_member(name);
   if (member == nullptr) {
     const Type* type = check(target);
     if (type->kind != TK::Error) d_.add(Code::MOL0410, target.span, "`" + format_expr(target) + "` can't be written");
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   switch (member->kind) {
@@ -115,29 +116,29 @@ void Checker::assign(Expr& target, Expr& value, const Span& span) {
         const Type* row = type->kind == TK::Optional ? type->elem : type;
         if (row->kind == TK::Row && !direct) {
           d_.add(Code::MOL0403, target.span, "`" + name + "` is another row: send it an event");
-          settled(value);
+          if (value != nullptr) settled(*value);
           return;
         }
       }
       d_.add(Code::MOL0401, target.span, "`" + name + "` is a let");
-      settled(value);
+      if (value != nullptr) settled(*value);
       return;
     case DK::Key:
     case DK::In:
     case DK::Art:
       d_.add(Code::MOL0410, target.span, "`" + name + "` is fixed at spawn");
-      settled(value);
+      if (value != nullptr) settled(*value);
       return;
     case DK::Var:
       break;
     default:
       d_.add(Code::MOL0410, target.span, "`" + name + "` can't be written");
-      settled(value);
+      if (value != nullptr) settled(*value);
       return;
   }
   if (!in_write_place) {
     d_.add(Code::MOL0402, target.span, "`" + name + "` is written only in a rule or on of its own kind");
-    settled(value);
+    if (value != nullptr) settled(*value);
     return;
   }
   const Type* type = check(target);
@@ -150,7 +151,7 @@ void Checker::assign(Expr& target, Expr& value, const Span& span) {
   size_t count = kept.size();
   bool changed = count != c_.facts.size();
   if (type->kind != TK::Error && target.unwrap) type = t_.optional(type);
-  expect(value, type);
+  if (value != nullptr) expect(*value, type);
   if (changed) c_.facts = std::move(kept);
 }
 
@@ -312,7 +313,7 @@ void Checker::statement(Stmt& s) {
       break;
     }
     case SK::Assign:
-      assign(*s.a, *s.b, s.span);
+      assign(*s.a, s.b.get(), s.span);
       default_type(*s.b);
       break;
     case SK::Send:

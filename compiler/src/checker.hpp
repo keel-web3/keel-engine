@@ -93,13 +93,15 @@ class Checker {
   const Type* call_builtin(Expr& e, const std::string& name, const Type* want);
   const Type* call_query(Expr& e, const Type* base, const std::string& method);
   const Type* call_decl(Expr& e, Decl& target, size_t skip_params, Ref ref);
+  Decl* type_fn(const Type& type, const std::string& method, const Span& span);
+  const Type* build_value(Expr& e, const std::string& name);
   void check_args(Expr& call, std::vector<Param>& params, size_t skip_params);
   bool arg_count(Expr& e, size_t count, const std::string& name);
 
   // Statements (check_stmt.cpp).
   void block(Block& b);
   void statement(Stmt& s);
-  void assign(Expr& target, Expr& value, const Span& span);
+  void assign(Expr& target, Expr* value, const Span& span);
   void send(Stmt& s);
   void spawn_fields(const Span& span, const std::string& kind, std::vector<FieldInit>& fields);
   bool event_fields(Stmt& s, Decl& event, bool to_row);
@@ -108,6 +110,7 @@ class Checker {
   void pop_scope();
   bool returns_always(const Block& b) const;
   ExprP shorthand(const FieldInit& f);
+
 
   // Declarations (check_decl.cpp).
   void check_module(Module& m);
@@ -122,6 +125,7 @@ class Checker {
   void check_const(Decl& d);
   void check_member(Decl& m);
   void check_rule(Decl& m);
+  void no_mut(Decl& d);
   void check_on(Decl& m);
   void check_action(Decl& m);
   void check_draw(Decl& m);
@@ -144,6 +148,7 @@ class Checker {
   std::map<std::string, Decl*> stub_fns_, stub_consts_;
   std::map<std::string, Decl*> module_names_;  // terrain.hash
   std::map<std::string, Module*> modules_;     // By short name.
+  std::map<Decl*, Module*> decl_home_;         // Which module declared a type.
   std::set<std::string> stub_modules_;
   std::set<std::string> stub_namespaces_;
   std::map<std::string, Decl*> target_cuts_;

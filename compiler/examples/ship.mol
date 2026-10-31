@@ -44,7 +44,7 @@ kind Ship {
   var heat: num = 0
   var target: Id? = none
   var orders: Stick = stick.idle
-  var ready: [i32; 8] = zeros
+  var ready: [i64; 8] = zeros
 
   let engines = damage.role_health(design.damage, parts, engine)
   let wings = damage.role_health(design.damage, parts, wing)
@@ -52,7 +52,8 @@ kind Ship {
   let speed = length(flight.velocity)
   let hostiles = Ships.near(flight.at, 15000).where(team != self.team)
   let locked = hostiles.count > 0
-  let limit = min(flight.speed_limit(design.spec, home.altitude(flight)), if locked { 600 } else { inf })
+  let cap = if locked { 600 } else { inf }
+  let limit = flight.limit
   let prey = Ships.get(target)
   let firing = if player { input.fire } else { prey != none }
   let shield_share = shield / design.shield.capacity
@@ -64,7 +65,7 @@ kind Ship {
   join Ships { flight, team, shield, spheres: design.spheres }
 
   rule fly {
-    flight = flight.step(hands, design.spec, home, thrust: 0.25 + 0.75 * engines, turn: 0.4 + 0.6 * wings, limit: limit)
+    flight = flight.step(hands, design.spec, home, thrust: 0.25 + 0.75 * engines, turn: 0.4 + 0.6 * wings, cap: cap)
   }
 
   rule recharge {

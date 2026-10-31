@@ -57,6 +57,7 @@ class Types {
   const Type* vec3() const { return vec3_; }
   const Type* any() const { return any_; }
   const Type* i32() const { return i32_; }
+  const Type* i64() const { return i64_; }
   const Type* num() const { return num_; }
   const Type* f64() const { return f64_; }
 
@@ -83,6 +84,7 @@ class Types {
   const Type* vec3_;
   const Type* any_;
   const Type* i32_;
+  const Type* i64_;
   const Type* num_;
   const Type* f64_;
 };

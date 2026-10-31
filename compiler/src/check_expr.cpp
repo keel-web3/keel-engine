@@ -66,6 +66,9 @@ void Checker::settle(Expr& e, const Type* type) {
   }
   bool real_inside = type->kind == TK::Float;
   e.type = type;
+  if (e.kind == EK::Name && e.ref == Ref::Builtin && e.text == "tick" && type->kind == TK::Int && type->bits < 64) {
+    d_.add(Code::MOL0310, e.span, "`tick` doesn't fit in " + type->name + ": it would wrap. Use i64, or write the conversion if that's meant");
+  }
   switch (e.kind) {
     case EK::Int:
       if (!real_inside) literal_range(e, type);
@@ -95,9 +98,18 @@ void Checker::settle(Expr& e, const Type* type) {
   }
 }
 
+// tick is an i64 unless something wider or real asks otherwise, so an unsettled sum with it in is too.
+static bool mentions_tick(const Expr& e) {
+  if (e.kind == EK::Name && e.ref == Ref::Builtin && e.text == "tick") return true;
+  for (const ExprP& kid : e.kids) {
+    if (mentions_tick(*kid)) return true;
+  }
+  return false;
+}
+
 void Checker::default_type(Expr& e) {
   if (e.type == nullptr) return;
-  if (e.type->kind == TK::IntLit) settle(e, t_.i32());
+  if (e.type->kind == TK::IntLit) settle(e, mentions_tick(e) ? t_.i64() : t_.i32());
   if (e.type->kind == TK::FloatLit) settle(e, t_.num());
 }
 

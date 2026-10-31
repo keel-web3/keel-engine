@@ -4,6 +4,24 @@ module space.terrain
 
 const OCTAVES: i32 = 25
 
+// Ground a settlement levelled: a unit direction, the height it stands at, and how far out it's
+// level and then back to the land. From packages/planet/src/key.ts.
+type Flat {
+  x: f64
+  y: f64
+  z: f64
+  height: f64
+  inner: f64
+  outer: f64
+}
+
+type Body {
+  seed: u32
+  radius: f64
+  dry: bool
+  flat: Flat?
+}
+
 fn amplitude(i: i32) -> f64 {
   return 3200 * product(k in 0..i, if k < 12 { 0.7 } else { 0.52 })
 }
@@ -52,9 +70,30 @@ fn noise(x: f64, y: f64, z: f64, seed: u32) -> f64 {
   return mix(mix(a, b, v), mix(c, d, v), w)
 }
 
-fn height_at(at: Vec3, radius: f64, seed: u32) -> f64 {
+// The first `octaves` of the height. All of them is height_at. Fewer is what a far patch shows.
+fn height_to(octaves: i32, at: Vec3, radius: f64, seed: u32) -> f64 {
   let p = at * radius
-  return sum(i in 0..OCTAVES, amplitude(i) * noise(p.x * frequency(i) + 0.5, p.y * frequency(i) + 0.5, p.z * frequency(i) + 0.5, seed + u32(i) * 0x9e3779b9))
+  return sum(i in 0..octaves, amplitude(i) * noise(p.x * frequency(i) + 0.5, p.y * frequency(i) + 0.5, p.z * frequency(i) + 0.5, seed + u32(i) * 0x9e3779b9))
+}
+
+fn height_at(at: Vec3, radius: f64, seed: u32) -> f64 {
+  return height_to(OCTAVES, at, radius, seed)
+}
+
+// A height as a settlement left it: level inside, the land's own past the ring, a smooth ramp between.
+fn levelled(h: f64, at: Vec3, radius: f64, flat: Flat) -> f64 {
+  let dx = at.x - flat.x
+  let dy = at.y - flat.y
+  let dz = at.z - flat.z
+  let d = sqrt(dx * dx + dy * dy + dz * dz) * radius
+  if d >= flat.outer {
+    return h
+  }
+  if d <= flat.inner {
+    return flat.height
+  }
+  let t = (flat.outer - d) / (flat.outer - flat.inner)
+  return h + (flat.height - h) * (t * t * (3 - 2 * t))
 }
 
 fn ground_at(at: Vec3, body: Body) -> f64 {
@@ -71,6 +110,18 @@ always noise(any, any, any, any) in -1..1
 always abs(height_at(unit, any, any)) <= HEIGHT_BOUND
 
 vector height_home "vectors/height.json" = height_at
+
+// One place's height as content: each level is the same ground with fewer octaves, from
+// displayHeights in height.ts, which takes the octaves a patch of that size can show.
+recipe height(at: Vec3, radius: f64, seed: u32) {
+  identity = HEIGHT_BOUND
+  level full = height_to(OCTAVES, at, radius, seed)
+  level near = height_to(14, at, radius, seed)
+  level far = height_to(6, at, radius, seed)
+}
+
+vector height_near "vectors/height_near.json" = height.near
+vector height_far "vectors/height_far.json" = height.far
 
 // A world's ground: six faces, four children each. The engine picks the cells.
 space ground(body: Body) {

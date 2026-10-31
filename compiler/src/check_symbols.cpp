@@ -41,6 +41,7 @@ void Checker::collect_module(Module& m) {
       case DK::TypeEnum:
         if (t_.builtin(d.name) != nullptr) d_.add(Code::MOL0202, d.span, "`" + d.name + "` is a built-in type");
         declare(types_, d);
+        decl_home_[&d] = &m;
         break;
       case DK::Event: declare(events_, d); break;
       case DK::Face: declare(faces_, d); break;

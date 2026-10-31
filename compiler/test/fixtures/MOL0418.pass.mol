@@ -1,0 +1,13 @@
+module stubs
+stub type Ledger
+stub fn trade.arrive(mut ledger: Ledger) -> i32
+kind A {
+  tier core
+  key id: u32
+  var ledger: Ledger = trade.new_ledger()
+  rule r {
+    let done = trade.arrive(mut ledger)
+    let same = done
+  }
+}
+stub fn trade.new_ledger() -> Ledger

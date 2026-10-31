@@ -63,7 +63,7 @@ Types::Types() {
   integer("i8", 8, true);
   integer("i16", 16, true);
   i32_ = integer("i32", 32, true);
-  integer("i64", 64, true);
+  i64_ = integer("i64", 64, true);
   real("f32", 1);
   num_ = real("num", 2);
   f64_ = real("f64", 3);

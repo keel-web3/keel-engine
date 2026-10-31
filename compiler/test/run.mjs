@@ -106,7 +106,7 @@ for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && 
 // --- The four M0 files, byte for byte. ---
 
 const examples = join(compiler, 'examples')
-for (const file of ['terrain', 'ship', 'dock', 'stubs']) {
+for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs']) {
   const r = molten('check', join(examples, `${file}.mol`), '--json')
   check(`${file}.mol checks clean`, r.code === 0, r.out)
 }
@@ -117,7 +117,7 @@ for (const file of ['terrain', 'ship', 'dock', 'stubs']) {
   check('planet.mol is clean', r.code === 0, r.out)
   const folder = join(scratch, 'planet-broken')
   mkdirSync(folder)
-  for (const file of readdirSync(examples)) {
+  for (const file of readdirSync(examples).filter((f) => f.endsWith('.mol'))) {
     const text = readFileSync(join(examples, file), 'utf8')
     writeFileSync(join(folder, file), file === 'planet.mol' ? text.replace('draw town_art(land) at', 'draw town_art(body) at') : text)
   }
@@ -127,7 +127,7 @@ for (const file of ['terrain', 'ship', 'dock', 'stubs']) {
 
 // --- fmt. ---
 
-for (const file of ['terrain', 'ship', 'planet', 'dock', 'stubs']) {
+for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs']) {
   const r = molten('fmt', join(examples, `${file}.mol`), '--check')
   check(`${file}.mol is already formatted`, r.code === 0, r.out)
 }

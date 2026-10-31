@@ -15,7 +15,7 @@ state game {
   let day = ledger.day + tick / DAY
 
   on dock_at(e) {
-    said = trade.arrive(ledger, e.place, day)
+    said = trade.arrive(mut ledger, e.place, day)
     docked = e.place
   }
 
@@ -59,11 +59,11 @@ screen Dock when game.docked != none {
   button "Undock" = game.undock back
 
   action buy(offer: Offer, tons: i32) {
-    game.said = trade.deal(game.ledger, place, offer.good, tons, game.day)
+    game.said = trade.deal(mut game.ledger, place, offer.good, tons, game.day)
   }
 
   action take(mission: Mission) {
-    game.said = trade.accept(game.ledger, mission)
+    game.said = trade.accept(mut game.ledger, mission)
   }
 }
 

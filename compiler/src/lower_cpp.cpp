@@ -6,6 +6,7 @@
 
 #include "format.hpp"
 #include "types.hpp"
+#include "vector_file.hpp"
 
 namespace molten {
 
@@ -16,6 +17,10 @@ enum Prec { kTernary = 3, kOr = 4, kAnd = 5, kBitOr = 6, kBitXor = 7, kBitAnd = 
 
 struct Unsupported {
   std::string reason;
+};
+
+struct BadVector {
+  std::string why;
 };
 
 std::string cpp_name(const std::string& name, bool in_rule) {
@@ -39,6 +44,8 @@ std::string namespace_of(const std::string& module) {
   return out;
 }
 
+bool has_upper_start(const std::string& s) { return !s.empty() && s[0] >= 'A' && s[0] <= 'Z'; }
+
 std::string wrap_if(bool needed, const std::string& text) { return needed ? "(" + text + ")" : text; }
 
 class Lowering {
@@ -55,20 +62,27 @@ class Lowering {
     for (DeclP& d : module_.decls) {
       if (d->kind == DK::Const) piece_const(*d);
       if (d->kind == DK::Fn) piece_fn(*d);
+      if (d->kind == DK::TypeStruct && !d->stub) piece_type(*d);
+      if (d->kind == DK::TypeEnum) piece_type(*d);
+      if (d->kind == DK::Face) piece_face(*d);
+    }
+    for (DeclP& d : module_.decls) {
+      if (d->kind == DK::Recipe) piece_recipe(*d);
+      if (d->kind == DK::Space) piece_space(*d);
       if (d->kind == DK::Kind) piece_kind(*d);
-      if (d->kind == DK::Always) skip(d->span, "always " + format_expr(*d->value), "always lines are tested, and that test isn't built yet");
-      if (d->kind == DK::Vector) skip(d->span, "vector " + d->name, "vectors aren't checked by build yet");
-      if (d->kind == DK::Space) skip(d->span, "space " + d->name, "spaces need the engine's cell and streaming calls");
-      if (d->kind == DK::Recipe) skip(d->span, "recipe " + d->name, "recipes need the engine's art calls");
+      if (d->kind == DK::Always) piece_always(*d);
+      if (d->kind == DK::Vector) piece_vector(*d);
       if (d->kind == DK::Event) skip(d->span, "event " + d->name, "events have no queue in C++ yet");
-      if (d->kind == DK::Face) skip(d->span, "face " + d->name, "faces have no C++ yet");
       if (d->kind == DK::State) skip(d->span, "state " + d->name, "states have no C++ yet");
       if (d->kind == DK::Screen) skip(d->span, "screen " + d->name, "screens have no C++ yet");
       if (d->kind == DK::Target) skip(d->span, "target " + d->name, "this build has no cut for that target");
     }
     LoweredCpp out;
     out.header = header(source);
+    if (!checks_.empty()) out.check = check_file(source);
     out.skipped = skipped_;
+    out.problems = problems_;
+    out.uses = std::vector<Module*>(uses_.begin(), uses_.end());
     return out;
   }
 
@@ -83,11 +97,19 @@ class Lowering {
     auto it = home_.find(&d);
     if (it == home_.end()) throw Unsupported{"type `" + d.name + "` isn't top level"};
     Module* home = it->second;
-    return home == &module_ ? d.name : namespace_of(home->name) + "::" + d.name;
+    return home == &module_ && !qualify_ ? d.name : namespace_of(home->name) + "::" + d.name;
+  }
+
+  bool is_stubs(const Module* m) const { return m->name == "stubs"; }
+
+  // A piece from another real module means including its header.
+  void uses(Module* home) {
+    if (home != &module_ && !is_stubs(home)) uses_.insert(home);
   }
 
   void need_type(Decl& d) {
-    if (d.members.empty() && d.kind == DK::TypeStruct) throw Unsupported{"`" + d.name + "` is a stub with no fields"};
+    uses(home_[&d]);
+    if (home_[&d] != &module_ && !is_stubs(home_[&d])) return;
     if (std::find(needed_types_.begin(), needed_types_.end(), &d) != needed_types_.end()) return;
     for (DeclP& f : d.members) {
       if (f->vtype != nullptr) cpp_type(f->vtype);
@@ -98,6 +120,8 @@ class Lowering {
   std::string cpp_type(const Type* t) {
     switch (t->kind) {
       case TK::Bool: return "bool";
+      case TK::Text: return "std::string";
+      case TK::List: return "std::vector<" + cpp_type(t->elem) + ">";
       case TK::Int: return (t->is_signed ? "int" : "uint") + std::to_string(t->bits) + "_t";
       case TK::Float: return t->rank == 1 ? "float" : "double";
       case TK::Vec3: return "mol::Vec3";
@@ -113,8 +137,10 @@ class Lowering {
     }
   }
 
-  std::string param_decl(const Type* t, const std::string& name) {
+  std::string param_decl(const Type* t, const std::string& name, bool is_mut = false) {
     std::string type = cpp_type(t);
+    if (is_mut) return type + "& " + name;
+    if (t->kind == TK::List || t->kind == TK::Text) return "const " + type + "& " + name;
     if (t->kind == TK::Struct || t->kind == TK::Optional || t->kind == TK::Array) return "const " + type + "& " + name;
     return type + " " + name;
   }
@@ -138,6 +164,7 @@ class Lowering {
   // `e` as a value of `want`, adding a conversion where its own type differs.
   std::string as(const Expr& e, const Type* want, int parent) {
     if (e.type == want || want == nullptr || !is_numeric(want) || !is_numeric(e.type)) return expr(e, parent);
+    if (cpp_type(want) == cpp_type(e.type)) return expr(e, parent);  // num and f64 are one C++ type.
     return cpp_type(want) + "(" + expr(e, 0) + ")";
   }
 
@@ -150,16 +177,21 @@ class Lowering {
     switch (e.ref) {
       case Ref::Local:
       case Ref::Param:
+        if (in_recipe_ && e.text == "identity") return "identity()";
         return cpp_name(e.text, in_rule_);
       case Ref::Const:
-        if (e.decl == nullptr || home_[e.decl] != &module_) throw Unsupported{"reads `" + e.text + "` from another module"};
-        return cpp_name(e.text, false);
+        return const_name(e);
+      case Ref::Stub:
+        return stub_const(*e.decl);
       case Ref::Enum:
         cpp_type(e.type);
         return decl_type_name(*e.type->decl) + "::" + e.text;
       case Ref::Member:
+        if (e.decl == nullptr && !row_face_.empty()) return row_face_ + "." + cpp_name(e.text, false) + "[i]";
         return member_read(e);
       case Ref::Builtin:
+        if (e.text == "any") return "sample.any<" + cpp_type(e.type) + ">()";
+        if (e.text == "unit") return "sample.direction()";
         if (e.text == "TICK") return is_int(e.type) ? cpp_type(e.type) + "(mol::TICK)" : "mol::TICK";
         if (e.text == "inf") return "mol::inf";
         if (e.text == "tick") {
@@ -172,9 +204,18 @@ class Lowering {
     }
   }
 
+  std::string const_name(const Expr& e) {
+    if (e.decl == nullptr) throw Unsupported{"reads a const with no declaration"};
+    Module* home = home_[e.decl];
+    if (home == &module_) return cpp_name(e.decl->name, false);
+    uses(home);
+    return namespace_of(home->name) + "::" + cpp_name(e.decl->name, false);
+  }
+
   std::string column(const std::string& name, const Type* type) {
     if (!in_rule_) throw Unsupported{"a row field outside a rule"};
     std::string cpp = cpp_type(type);
+    read_columns_.insert(name);
     if (std::find_if(rule_columns_.begin(), rule_columns_.end(), [&](const auto& c) { return c.first == name; }) == rule_columns_.end()) {
       rule_columns_.emplace_back(name, cpp);
     }
@@ -190,10 +231,91 @@ class Lowering {
       case DK::Key:
         return column(cpp_name(e.text, false), m->vtype);
       case DK::Let:
-        throw Unsupported{"reads let `" + e.text + "`, and lets aren't lowered yet"};
+        return let_read(*m);
+      case DK::Art:
+        throw Unsupported{"reads the whole of art `" + e.text + "`"};
       default:
         throw Unsupported{"reads `" + e.text + "` whole"};
     }
+  }
+
+  // A let becomes a local at the top of the loop. It's the value at the start of this row's rule,
+  // so a read after this rule has written something it reads would be stale, and that's refused.
+  std::string let_read(Decl& m) {
+    std::string name = cpp_name(m.name, true);
+    auto it = hoisted_.find(&m);
+    if (it == hoisted_.end()) {
+      std::set<std::string> outer = std::move(read_columns_);
+      read_columns_.clear();
+      int saved = indent_;
+      indent_ = 2;
+      bool query = m.vtype->kind == TK::Query;
+      std::string value = query ? query_rows(*m.value) : as(*m.value, m.vtype, 0);
+      indent_ = saved;
+      std::string type = query ? "mol::Rows" : cpp_type(m.vtype);
+      prelude_ += pad(2) + "const " + type + " " + name + " = " + value + ";\n";
+      it = hoisted_.emplace(&m, read_columns_).first;
+      read_columns_ = std::move(outer);
+    }
+    for (const std::string& column : it->second) {
+      read_columns_.insert(column);
+      if (written_.count(column) != 0) throw Unsupported{"reads let `" + m.name + "` after writing `" + column + "`, which it reads"};
+    }
+    return name;
+  }
+
+  // A query is the row numbers it holds. `near` and `where` run over last tick's face.
+  std::string query_rows(const Expr& e) {
+    if (e.kind == EK::Name && e.ref == Ref::Member && e.decl != nullptr && e.decl->kind == DK::Let) return let_read(*e.decl);
+    if (e.kind != EK::Call || e.ref != Ref::Method) throw Unsupported{"`" + format_expr(e) + "` isn't a query lowered yet"};
+    const Expr& callee = *e.kids[0];
+    const Expr& base = *callee.kids[0];
+    if (callee.text == "near") {
+      if (base.kind != EK::Name || base.ref != Ref::Face || base.decl == nullptr) throw Unsupported{"near runs on a face"};
+      std::string face = face_param(*base.decl);
+      std::string place = face_place(*base.decl);
+      return "mol::near(" + face + ".count, [&](size_t i) { return " + face + "." + place + "; }, " + as(*e.kids[1], project_.types->vec3(), 0) + ", " + as(*e.kids[2], project_.types->num(), 0) + ")";
+    }
+    if (callee.text == "where") {
+      if (query_face_.count(&base) == 0) query_face_[&base] = query_base(base);
+      std::string saved = row_face_;
+      row_face_ = query_face_[&base];
+      std::string test = expr(*e.kids[1], 0);
+      row_face_ = saved;
+      return "mol::where(" + query_rows(base) + ", [&](size_t i) { return " + test + "; })";
+    }
+    throw Unsupported{"query `" + callee.text + "` isn't lowered yet"};
+  }
+
+  // The face a query reads, found by walking back to Ships.near(...).
+  std::string query_base(const Expr& e) {
+    const Expr* at = &e;
+    while (at->kind == EK::Call) at = at->kids[0]->kids[0].get();
+    if (at->kind == EK::Name && at->ref == Ref::Face) return face_param(*at->decl);
+    if (at->kind == EK::Name && at->ref == Ref::Member && at->decl != nullptr && at->decl->kind == DK::Let) return query_base(*at->decl->value);
+    throw Unsupported{"can't tell which face this query reads"};
+  }
+
+  std::string face_param(Decl& face) {
+    if (home_[&face] != &module_) throw Unsupported{"reads face `" + face.name + "` from another module"};
+    std::string name;
+    for (char c : face.name) name += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    if (std::find(rule_faces_.begin(), rule_faces_.end(), &face) == rule_faces_.end()) rule_faces_.push_back(&face);
+    return name;
+  }
+
+  // Where a row of a face is: its `at` field, or the `at` of its first field that has one.
+  std::string face_place(Decl& face) {
+    for (DeclP& f : face.members) {
+      if (f->name == "at" && f->vtype->kind == TK::Vec3) return "at[i]";
+    }
+    for (DeclP& f : face.members) {
+      if (f->vtype->kind != TK::Struct) continue;
+      for (DeclP& inner : f->vtype->decl->members) {
+        if (inner->name == "at" && inner->vtype != nullptr && inner->vtype->kind == TK::Vec3) return f->name + "[i].at";
+      }
+    }
+    throw Unsupported{"face `" + face.name + "` has no `at` to say where a row is"};
   }
 
   // design.shield.capacity is fixed at spawn, so it's a flat column: design_shield_capacity.
@@ -213,13 +335,21 @@ class Lowering {
   std::string call_args(const Expr& e) {
     const std::vector<Param>& params = e.decl->params;
     std::vector<std::string> args(params.size());
+    size_t skip = e.receiver ? 1 : 0;
+    if (e.receiver) args[0] = expr(*e.kids[0]->kids[0], 0);
     for (size_t i = 1; i < e.kids.size(); i += 1) {
-      size_t slot = i - 1;
+      size_t slot = i - 1 + skip;
       const std::string& named = e.arg_names[i - 1];
       if (!named.empty()) {
         for (size_t k = 0; k < params.size(); k += 1) {
           if (params[k].name == named) slot = k;
         }
+      }
+      if (e.arg_mut[i - 1]) {
+        args[slot] = expr(*e.kids[i], 0);
+        std::string path = root_column(*e.kids[i]);
+        if (!path.empty()) pending_writes_.insert(path);
+        continue;
       }
       args[slot] = as(*e.kids[i], params[slot].resolved, 0);
     }
@@ -236,13 +366,23 @@ class Lowering {
         if (is_float(x.type) && is_int(e.type)) return "mol::to_int<" + type + ">(" + as(x, project_.types->f64(), 0) + ")";
         return type + "(" + expr(x, 0) + ")";
       }
-      case Ref::Fn:
-        if (e.decl == nullptr || home_[e.decl] != &module_) throw Unsupported{"calls `" + format_expr(*e.kids[0]) + "` from another module"};
-        return cpp_name(e.kids[0]->text, false) + "(" + call_args(e) + ")";
+      case Ref::Fn: {
+        Module* home = home_[e.decl];
+        uses(home);
+        std::string name = cpp_name(e.decl->name, false);
+        return (home == &module_ ? name : namespace_of(home->name) + "::" + name) + "(" + call_args(e) + ")";
+      }
+      case Ref::Build: {
+        if (e.decl == nullptr) {
+          std::string out = "mol::Vec3{";
+          for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + as(*e.kids[i], project_.types->f64(), 0);
+          return out + "}";
+        }
+        return cpp_type(e.type) + "{" + call_args(e) + "}";
+      }
       case Ref::Stub: {
-        if (e.decl->name.find('.') != std::string::npos) throw Unsupported{"calls the stub `" + e.decl->name + "`"};
         for (const Param& p : e.decl->params) {
-          if (p.resolved != nullptr) cpp_type(p.resolved);
+          if (p.resolved != nullptr && p.resolved->kind != TK::Any) cpp_type(p.resolved);
         }
         need_stub(*e.decl);
         return decl_stub_name(*e.decl) + "(" + call_args(e) + ")";
@@ -254,11 +394,32 @@ class Lowering {
     }
   }
 
-  std::string decl_stub_name(const Decl& d) { return namespace_of(home_[&d]->name) + "::" + d.name; }
+  // `ships.design` is stubs::ships::design. `Home.dock`, a stub on a type, is stubs::Home_dock.
+  std::string stub_space(const Decl& d) {
+    size_t dot = d.name.find('.');
+    std::string space = namespace_of(home_[&d]->name);
+    if (dot == std::string::npos || has_upper_start(d.name)) return space;
+    return space + "::" + d.name.substr(0, dot);
+  }
+
+  std::string stub_short(const Decl& d) {
+    size_t dot = d.name.find('.');
+    if (dot == std::string::npos) return cpp_name(d.name, false);
+    if (has_upper_start(d.name)) return d.name.substr(0, dot) + "_" + d.name.substr(dot + 1);
+    return cpp_name(d.name.substr(dot + 1), false);
+  }
+
+  std::string decl_stub_name(const Decl& d) { return stub_space(d) + "::" + stub_short(d); }
 
   void need_stub(Decl& d) {
+    d.vtype = d.vtype != nullptr ? d.vtype : project_.types->void_type();
     cpp_type(d.vtype);
     if (std::find(needed_stubs_.begin(), needed_stubs_.end(), &d) == needed_stubs_.end()) needed_stubs_.push_back(&d);
+  }
+
+  std::string stub_const(Decl& d) {
+    need_stub(d);
+    return decl_stub_name(d);
   }
 
   std::string builtin(const Expr& e) {
@@ -383,12 +544,22 @@ class Lowering {
         return literal(e);
       case EK::Bool:
         return e.text;
+      case EK::None:
+        return "std::nullopt";
       case EK::Name:
         return name_expr(e);
       case EK::Field: {
+        if (e.ref == Ref::Stub) return stub_const(*e.decl);
+        if (e.ref == Ref::Const) return const_name(e);
         std::string path;
         if (art_path(e, path)) return column(path, e.type);
+        if (e.kids[0]->kind == EK::Self) return member_read(e);
+        if (e.kids[0]->type != nullptr && e.kids[0]->type->kind == TK::Query && e.text == "count") return "int32_t(" + query_rows(*e.kids[0]) + ".size())";
         return expr(*e.kids[0], kPrimary) + "." + cpp_name(e.text, false);
+      }
+      case EK::InRange: {
+        const Type* shared = wider(e.kids[0]->type, wider(e.kids[1]->type, e.kids[2]->type));
+        return "mol::in_range<" + cpp_type(shared) + ">(" + as(*e.kids[0], shared, 0) + ", " + as(*e.kids[1], shared, 0) + ", " + as(*e.kids[2], shared, 0) + ")";
       }
       case EK::Index:
         return expr(*e.kids[0], kPrimary) + "[" + expr(*e.kids[1], 0) + "]";
@@ -422,7 +593,20 @@ class Lowering {
     for (const StmtP& s : b.stmts) stmt(*s, depth, out);
   }
 
+  // The column at the root of a written path, a.b[c].d, or nothing if it isn't one.
+  std::string root_column(const Expr& e) {
+    const Expr* root = &e;
+    while (root->kind == EK::Field || root->kind == EK::Index || root->kind == EK::Paren) root = root->kids[0].get();
+    return root->kind == EK::Name && root->ref == Ref::Member ? cpp_name(root->text, false) : "";
+  }
+
   void stmt(const Stmt& s, int depth, std::string& out) {
+    stmt_body(s, depth, out);
+    written_.insert(pending_writes_.begin(), pending_writes_.end());
+    pending_writes_.clear();
+  }
+
+  void stmt_body(const Stmt& s, int depth, std::string& out) {
     indent_ = depth;
     switch (s.kind) {
       case SK::Let:
@@ -433,6 +617,7 @@ class Lowering {
         break;
       case SK::Assign:
         out += pad(depth) + expr(*s.a, 0) + " = " + as(*s.b, s.a->type, 0) + ";\n";
+        pending_writes_.insert(root_column(*s.a));
         break;
       case SK::If:
         out += pad(depth) + "if (" + test(*s.a, 0) + ") {\n";
@@ -497,8 +682,7 @@ class Lowering {
       in_rule_ = false;
       current_ret_ = d.vtype;
       std::string ret = cpp_type(d.vtype);
-      std::string params;
-      for (size_t i = 0; i < d.params.size(); i += 1) params += (i > 0 ? ", " : "") + param_decl(d.params[i].resolved, cpp_name(d.params[i].name, false));
+      std::string params = param_list(d, false);
       std::string sig = "inline " + ret + " " + cpp_name(d.name, false) + "(" + params + ")";
       std::string body;
       block(d.body, 1, body);
@@ -509,47 +693,360 @@ class Lowering {
     }
   }
 
+  std::string param_list(const Decl& d, bool names_stub) {
+    std::string out;
+    int any = 0;
+    for (size_t i = 0; i < d.params.size(); i += 1) {
+      const Param& p = d.params[i];
+      out += i > 0 ? ", " : "";
+      if (p.resolved->kind == TK::Any) {
+        out += "const T" + std::to_string(any++) + "& " + cpp_name(p.name, false);
+      } else {
+        out += param_decl(p.resolved, cpp_name(p.name, false), p.is_mut);
+      }
+    }
+    (void)names_stub;
+    return out;
+  }
+
+  void piece_type(Decl& d) {
+    try {
+      need_type(d);
+    } catch (const Unsupported& u) {
+      skip(d.span, "type " + d.name, u.reason);
+    }
+  }
+
+  void piece_face(Decl& face) {
+    std::string out = "// The rows of face " + face.name + " as they stood at the end of last tick. From " + source_line(face) + ".\n";
+    out += "struct " + face.name + "Face {\n";
+    try {
+      for (DeclP& f : face.members) out += "  std::vector<" + cpp_type(f->vtype) + "> " + cpp_name(f->name, false) + ";\n";
+      faces_ += out + "  size_t count = 0;\n};\n\n";
+    } catch (const Unsupported& u) {
+      skip(face.span, "face " + face.name, u.reason);
+    }
+  }
+
+  // Members of a recipe or space, each a call on a plain struct of its key.
+  std::string key_fields(Decl& d) {
+    std::string out;
+    for (const Param& p : d.params) out += "  " + cpp_type(p.resolved) + " " + cpp_name(p.name, false) + ";\n";
+    return out;
+  }
+
+  std::string level_fn(const std::string& name, const Expr& value) {
+    indent_ = 1;
+    return "  " + cpp_type(value.type) + " " + cpp_name(name, false) + "() const { return " + expr(value, 0) + "; }\n";
+  }
+
+  void piece_recipe(Decl& d) {
+    try {
+      in_recipe_ = true;
+      std::string out = "// recipe " + d.name + ". From " + source_line(d) + ". A pure function of its key: identity, then levels, richest first.\n";
+      out += "struct " + d.name + "_recipe {\n" + key_fields(d);
+      for (DeclP& m : d.members) {
+        if (m->kind == DK::Identity) out += level_fn("identity", *m->value);
+      }
+      for (DeclP& m : d.members) {
+        if (m->kind == DK::Level) out += level_fn(m->name, *m->value);
+      }
+      in_recipe_ = false;
+      recipes_ += out + "};\n\n";
+    } catch (const Unsupported& u) {
+      in_recipe_ = false;
+      skip(d.span, "recipe " + d.name, u.reason);
+    }
+  }
+
+  void piece_space(Decl& d) {
+    try {
+      std::string out = "// space " + d.name + ". From " + source_line(d) + ". The engine picks the cells, and only those near what's looking exist.\n";
+      out += "struct " + d.name + "_space {\n" + key_fields(d);
+      for (DeclP& m : d.members) {
+        if (m->kind == DK::Keep) {
+          for (const KeepLimit& limit : m->keeps) out += "  static constexpr int32_t keep_" + limit.target + " = " + limit.count + ";\n";
+        }
+      }
+      for (DeclP& m : d.members) {
+        if (m->kind == DK::Cells) out += level_fn("cells", *m->value);
+        if (m->kind == DK::Level) out += level_fn(m->name, *m->value);
+        if (m->kind == DK::Item) {
+          std::string params;
+          for (size_t i = 0; i < m->params.size(); i += 1) params += (i > 0 ? ", " : "") + param_decl(m->params[i].resolved, cpp_name(m->params[i].name, false));
+          indent_ = 1;
+          out += "  " + cpp_type(m->value->type) + " " + cpp_name(m->name, false) + "(" + params + ") const { return " + expr(*m->value, 0) + "; }\n";
+        }
+      }
+      recipes_ += out + "};\n\n";
+    } catch (const Unsupported& u) {
+      skip(d.span, "space " + d.name, u.reason);
+    }
+  }
+
   void piece_kind(Decl& kind) {
     std::string table = kind.name + "s";
+    std::string always;
     for (DeclP& m : kind.members) {
       if (m->kind == DK::Rule) {
         piece_rule(kind, *m, table);
         continue;
       }
+      if (m->kind == DK::Join) {
+        piece_join(kind, *m, table);
+        continue;
+      }
+      if (m->kind == DK::Always) {
+        always += row_always(kind, *m, table);
+        continue;
+      }
       std::string id = kind.name + "." + (m->name.empty() ? format_header(*m) : m->name);
       if (m->kind == DK::On) skip(m->span, id, "events have no queue in C++ yet");
       if (m->kind == DK::Draw || m->kind == DK::Show) skip(m->span, kind.name + ": " + format_header(*m), "draw and show need the renderer");
-      if (m->kind == DK::Join) skip(m->span, kind.name + ": " + format_header(*m), "faces have no C++ yet");
-      if (m->kind == DK::Always) skip(m->span, kind.name + ": " + format_header(*m), "always lines are tested, and that test isn't built yet");
       if (m->kind == DK::Home) skip(m->span, id, "home calls have no C++ yet");
       if (m->kind == DK::SpawnEach) skip(m->span, kind.name + ": " + format_header(*m), "spawn has no C++ yet");
     }
+    if (!always.empty()) {
+      rules_ += "// The always lines of " + kind.name + ", one row at a time. A replay runs this each tick.\n";
+      rules_ += "inline void always_" + kind.name + "(const " + table + "& t, mol::Report& report) {\n" + always + "}\n\n";
+    }
+  }
+
+  void start_row() {
+    in_rule_ = true;
+    uses_tick_ = false;
+    rule_columns_.clear();
+    rule_faces_.clear();
+    prelude_.clear();
+    hoisted_.clear();
+    written_.clear();
+    pending_writes_.clear();
+    read_columns_.clear();
+    query_face_.clear();
+  }
+
+  void finish_row(const std::string& table) {
+    auto& columns = tables_[table];
+    for (const auto& c : rule_columns_) {
+      if (std::find(columns.begin(), columns.end(), c) == columns.end()) columns.push_back(c);
+    }
+    if (std::find(table_order_.begin(), table_order_.end(), table) == table_order_.end()) table_order_.push_back(table);
+  }
+
+  void piece_join(Decl& kind, Decl& join, const std::string& table) {
+    std::string id = kind.name + ": " + format_header(join);
+    try {
+      start_row();
+      Decl* face = nullptr;
+      for (const auto& m : project_.modules) {
+        for (DeclP& d : m->decls) {
+          if (d->kind == DK::Face && d->name == join.name) face = d.get();
+        }
+      }
+      if (face == nullptr || home_[face] != &module_) throw Unsupported{"the face is in another module"};
+      std::string body;
+      indent_ = 2;
+      for (FieldInit& f : join.fields) {
+        std::string name = cpp_name(f.name, false);
+        std::string value = f.value ? expr(*f.value, 0) : column(name, field_type(*face, f.name));
+        body += pad(2) + "out." + name + ".push_back(" + value + ");\n";
+      }
+      if (uses_tick_) throw Unsupported{"a join can't read the tick yet"};
+      std::string text = "// join " + join.name + ". From " + source_line(join) + ". Taken at the end of a tick, so reads can't depend on rule order.\n";
+      text += "inline " + join.name + "Face snapshot(const " + table + "& t) {\n  " + join.name + "Face out;\n";
+      text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + body + "  }\n  out.count = t.count;\n  return out;\n}\n\n";
+      rules_ += text;
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(join.span, id, u.reason);
+    }
+    in_rule_ = false;
+  }
+
+  const Type* field_type(Decl& face, const std::string& name) {
+    for (DeclP& f : face.members) {
+      if (f->name == name) return f->vtype;
+    }
+    throw Unsupported{"no field `" + name + "`"};
+  }
+
+  std::string row_always(Decl& kind, Decl& line, const std::string& table) {
+    std::string id = kind.name + ": " + format_header(line);
+    std::string out;
+    try {
+      start_row();
+      indent_ = 2;
+      std::string test = expr(*line.value, 0);
+      if (uses_tick_) throw Unsupported{"this always line reads the tick"};
+      std::string text = source_line(line) + " always " + format_expr(*line.value);
+      out = "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + pad(2) + "report.check(" + test + ", " + cpp_string(text) + ", r);\n  }\n";
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(line.span, id, u.reason);
+    }
+    in_rule_ = false;
+    return out;
+  }
+
+  std::string cpp_string(const std::string& s) {
+    std::string out = "\"";
+    for (char c : s) {
+      if (c == '"' || c == '\\') out += '\\';
+      out += c;
+    }
+    return out + "\"";
+  }
+
+  bool uses_samples(const Expr& e) {
+    if (e.kind == EK::Name && e.ref == Ref::Builtin && (e.text == "any" || e.text == "unit")) return true;
+    for (const ExprP& kid : e.kids) {
+      if (uses_samples(*kid)) return true;
+    }
+    return false;
+  }
+
+  // An always line with no row: run over seeded samples when it says `any`, otherwise once.
+  void piece_always(Decl& d) {
+    std::string id = "always " + format_expr(*d.value);
+    try {
+      global_ = false;
+      indent_ = 2;
+      std::string test = expr(*d.value, 0);
+      std::string name = "always_" + std::to_string(checks_.size() + 1);
+      std::string text = source_line(d) + " " + id;
+      std::string out = "// " + id + ". From " + source_line(d) + ".\n";
+      out += "inline void " + name + "(mol::Report& report) {\n  mol::Sample sample{" + std::to_string(d.span.line) + "};\n";
+      out += "  for (uint64_t i = 0; i < " + std::string(uses_samples(*d.value) ? "kSamples" : "1") + "; i += 1) {\n";
+      out += pad(2) + "report.check(" + test + ", " + cpp_string(text) + ", i);\n  }\n}\n\n";
+      checks_.push_back({name, out});
+    } catch (const Unsupported& u) {
+      skip(d.span, id, u.reason);
+    }
+  }
+
+  // A literal in a case, of the C++ type that `t` lowers to.
+  std::string case_value(const VectorValue& v, const Type* t, const std::string& where) {
+    auto bad = [&](const std::string& why) { throw BadVector{where + ": " + why}; };
+    if (t->kind == TK::Float) {
+      if (v.kind != VectorValue::Text || !hex_bits(v.text)) bad("a real number is its bits, as a \"0x...\" string of 16 digits");
+      if (t->rank == 1) bad("f32 vectors aren't supported yet");
+      return "mol::bits(" + v.text + "ull)";
+    }
+    if (t->kind == TK::Int) {
+      if (v.kind != VectorValue::Number) bad("an integer is a plain number");
+      return cpp_type(t) + "(" + v.text + (t->is_signed ? "" : "u") + ")";
+    }
+    if (t->kind == TK::Bool) {
+      if (v.kind != VectorValue::Bool) bad("expected true or false");
+      return v.text;
+    }
+    if (t->kind == TK::Vec3) {
+      if (v.kind != VectorValue::List || v.items.size() != 3) bad("a Vec3 is a list of three");
+      return "mol::Vec3{" + case_value(v.items[0], project_.types->f64(), where) + ", " + case_value(v.items[1], project_.types->f64(), where) + ", " + case_value(v.items[2], project_.types->f64(), where) + "}";
+    }
+    throw Unsupported{"a vector can't hold " + t->name + " yet"};
+  }
+
+  void piece_vector(Decl& d) {
+    std::string id = "vector " + d.name;
+    std::string path = strip_quotes(d.label);
+    std::string file = dir_of(project_.files[module_.file].path) + path;
+    std::vector<const Param*> params;
+    const Type* out_type = nullptr;
+    std::string call;
+    const Expr& v = *d.value;
+    try {
+      if (v.kind == EK::Field) {
+        Decl* recipe = nullptr;
+        for (DeclP& m : module_.decls) {
+          if (m->kind == DK::Recipe && m->name == v.kids[0]->text) recipe = m.get();
+        }
+        if (recipe == nullptr) throw Unsupported{"the recipe is in another module"};
+        std::string args;
+        for (size_t i = 0; i < recipe->params.size(); i += 1) {
+          params.push_back(&recipe->params[i]);
+          args += (i > 0 ? ", " : "") + std::string("c.a") + std::to_string(i);
+        }
+        for (DeclP& m : recipe->members) {
+          if (m->kind == DK::Level && m->name == v.text) out_type = m->value->type;
+        }
+        call = recipe->name + "_recipe{" + args + "}." + cpp_name(v.text, false) + "()";
+      } else {
+        Decl* fn = nullptr;
+        for (DeclP& m : module_.decls) {
+          if ((m->kind == DK::Fn || m->kind == DK::Const) && m->name == v.text) fn = m.get();
+        }
+        if (fn == nullptr) throw Unsupported{"it names something this module doesn't lower"};
+        std::string args;
+        for (size_t i = 0; i < fn->params.size(); i += 1) {
+          params.push_back(&fn->params[i]);
+          args += (i > 0 ? ", " : "") + std::string("c.a") + std::to_string(i);
+        }
+        out_type = fn->vtype;
+        call = cpp_name(fn->name, false) + (fn->kind == DK::Fn ? "(" + args + ")" : "");
+      }
+      VectorFile vectors;
+      std::string error;
+      if (!read_vector_file(file, vectors, error)) {
+        problems_.push_back({vectors.missing ? Code::MOL0603 : Code::MOL0606, d.span, id + ", " + path + ": " + error});
+        return;
+      }
+      if (vectors.cases.empty()) {
+        problems_.push_back({Code::MOL0606, d.span, id + ", " + path + ": it has no cases, so it checks nothing"});
+        return;
+      }
+      std::string fields;
+      for (size_t i = 0; i < params.size(); i += 1) fields += "    " + cpp_type(params[i]->resolved) + " a" + std::to_string(i) + ";\n";
+      fields += "    " + cpp_type(out_type) + " out;\n";
+      std::string rows;
+      for (size_t c = 0; c < vectors.cases.size(); c += 1) {
+        const VectorCase& one = vectors.cases[c];
+        std::string where = "case " + std::to_string(c);
+        if (one.in.size() != params.size()) throw BadVector{where + ": it has " + std::to_string(one.in.size()) + " inputs, and this takes " + std::to_string(params.size())};
+        std::string row = "    {";
+        for (size_t i = 0; i < params.size(); i += 1) row += case_value(one.in[i], params[i]->resolved, where) + ", ";
+        rows += row + case_value(one.out, out_type, where) + "},\n";
+      }
+      std::string name = "vector_" + d.name;
+      std::string out = "// vector " + d.name + ": " + std::to_string(vectors.cases.size()) + " cases from " + path + ". From " + source_line(d) + ".\n";
+      out += "inline void " + name + "(mol::Report& report) {\n  struct Case {\n" + fields + "  };\n  static const Case cases[] = {\n" + rows + "  };\n";
+      out += "  for (uint64_t i = 0; i < " + std::to_string(vectors.cases.size()) + "; i += 1) {\n    const Case& c = cases[i];\n";
+      out += "    report.check(mol::same(" + call + ", c.out), " + cpp_string(source_line(d) + " vector " + d.name + ", case") + ", i);\n  }\n}\n\n";
+      checks_.push_back({name, out});
+    } catch (const BadVector& bad) {
+      problems_.push_back({Code::MOL0606, d.span, id + ", " + path + ": " + bad.why});
+    } catch (const Unsupported& u) {
+      skip(d.span, id, u.reason);
+    }
+  }
+
+  std::string strip_quotes(const std::string& s) { return s.size() >= 2 ? s.substr(1, s.size() - 2) : s; }
+
+  std::string dir_of(const std::string& path) {
+    size_t slash = path.rfind('/');
+    return slash == std::string::npos ? "" : path.substr(0, slash + 1);
   }
 
   void piece_rule(Decl& kind, Decl& rule, const std::string& table) {
     std::string id = kind.name + "." + rule.name;
     try {
-      in_rule_ = true;
-      uses_tick_ = false;
-      rule_columns_.clear();
+      start_row();
       if (rule.every) throw Unsupported{"`every` isn't lowered yet"};
-      std::string body;
+      std::string cond;
       if (rule.cond) {
         indent_ = 2;
-        body += pad(2) + "if (!(" + test(*rule.cond, 0) + ")) continue;\n";
+        cond = pad(2) + "if (!(" + test(*rule.cond, 0) + ")) continue;\n";
       }
+      std::string body;
       block(rule.body, 2, body);
       std::string params = table + "& t";
+      for (Decl* face : rule_faces_) params += ", const " + face->name + "Face& " + face_param(*face);
       if (uses_tick_) params += ", int64_t tick";
       std::string text = "// rule " + rule.name + ". From " + source_line(rule) + ", " + id + ".\n";
       text += "inline void " + rule.name + "(" + params + ") {\n";
-      text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + body + "  }\n}\n\n";
+      text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n}\n\n";
       rules_ += text;
-      auto& columns = tables_[table];
-      for (const auto& c : rule_columns_) {
-        if (std::find(columns.begin(), columns.end(), c) == columns.end()) columns.push_back(c);
-      }
-      if (std::find(table_order_.begin(), table_order_.end(), table) == table_order_.end()) table_order_.push_back(table);
+      finish_row(table);
     } catch (const Unsupported& u) {
       skip(rule.span, id, u.reason);
     }
@@ -559,7 +1056,9 @@ class Lowering {
   std::string struct_text(Decl& d) {
     std::string guard = "MOLTEN_TYPE_" + d.name;
     std::string out = "#ifndef " + guard + "\n#define " + guard + "\n";
-    if (d.kind == DK::TypeEnum) {
+    if (d.kind == DK::TypeStruct && d.members.empty()) {
+      out += "// stub type " + d.name + ": the engine's own value, carried here as a handle.\nstruct " + d.name + " {\n  uint64_t handle = 0;\n};\n";
+    } else if (d.kind == DK::TypeEnum) {
       out += "enum class " + d.name + " {";
       for (size_t i = 0; i < d.names.size(); i += 1) out += (i > 0 ? ", " : " ") + cpp_name(d.names[i], false);
       out += " };\n";
@@ -571,25 +1070,59 @@ class Lowering {
     return out + "#endif\n";
   }
 
+  // Stubs sit in their own namespace, so every type they name is written in full.
+  std::string stub_text(Decl& d) {
+    qualify_ = true;
+    std::string text = stub_line(d);
+    qualify_ = false;
+    return text;
+  }
+
+  std::string stub_line(Decl& d) {
+    if (d.kind == DK::Const) {
+      return "// stub " + d.name + ": the engine must provide this.\nextern " + cpp_type(d.vtype) + " " + stub_short(d) + ";\n";
+    }
+    int any = 0;
+    for (const Param& p : d.params) any += p.resolved->kind == TK::Any ? 1 : 0;
+    std::string prefix;
+    if (any > 0) {
+      prefix = "template <";
+      for (int i = 0; i < any; i += 1) prefix += (i > 0 ? ", class T" : "class T") + std::to_string(i);
+      prefix += ">\n";
+    }
+    return "// stub " + d.name + ": the engine must provide this. It's declared in stubs.mol and has no body here.\n" + prefix + cpp_type(d.vtype) + " " + stub_short(d) + "(" + param_list(d, true) + ");\n";
+  }
+
+  std::string in_namespace(const std::string& space, const std::string& text) { return "namespace " + space + " {\n\n" + text + "\n}  // namespace " + space + "\n\n"; }
+
   std::string header(const std::string& source) {
     std::string out = "// Generated by molten from " + source + ". Change the source, not this file.\n";
-    out += "// Build with -ffp-contract=off. molten.hpp says why.\n#pragma once\n#include \"molten.hpp\"\n\n";
+    out += "// Build with -ffp-contract=off. molten.hpp says why.\n#pragma once\n#include \"molten.hpp\"\n";
+    for (Module* m : uses_) out += "#include \"" + m->short_name + ".hpp\"\n";
+    out += "\n";
 
-    // Types live in the module that declared them. Group them by that module, in order of first need.
+    // Types live in the module that declared them, each after the types it holds. Stubs follow, and they can read any type.
+    std::string space;
+    std::string run;
+    auto flush = [&]() {
+      if (!run.empty()) out += in_namespace(space, run);
+      run.clear();
+    };
+    for (Decl* d : needed_types_) {
+      std::string home = namespace_of(home_[d]->name);
+      if (home != space) flush();
+      space = home;
+      run += struct_text(*d);
+    }
+    flush();
     std::vector<std::string> spaces;
     std::map<std::string, std::string> by_space;
-    auto add = [&](const std::string& space, const std::string& text) {
-      if (by_space.count(space) == 0) spaces.push_back(space);
-      by_space[space] += text;
-    };
-    for (Decl* d : needed_types_) add(namespace_of(home_[d]->name), struct_text(*d));
     for (Decl* d : needed_stubs_) {
-      std::string params;
-      for (size_t i = 0; i < d->params.size(); i += 1) params += (i > 0 ? ", " : "") + param_decl(d->params[i].resolved, cpp_name(d->params[i].name, false));
-      std::string ret = cpp_type(d->vtype);
-      add(namespace_of(home_[d]->name), "// stub " + d->name + ": the engine must provide this. It's declared in stubs.mol and has no body yet.\n" + ret + " " + d->name + "(" + params + ");\n");
+      std::string home = stub_space(*d);
+      if (by_space.count(home) == 0) spaces.push_back(home);
+      by_space[home] += stub_text(*d);
     }
-    for (const std::string& space : spaces) out += "namespace " + space + " {\n\n" + by_space[space] + "\n}  // namespace " + space + "\n\n";
+    for (const std::string& name : spaces) out += in_namespace(name, by_space[name]);
 
     std::string ns = namespace_of(module_.name);
     out += "namespace " + ns + " {\n\n";
@@ -599,10 +1132,26 @@ class Lowering {
       for (const auto& c : tables_[table]) out += "  std::vector<" + c.second + "> " + c.first + ";\n";
       out += "  size_t count = 0;\n};\n\n";
     }
+    out += faces_;
     if (!prototypes_.empty()) out += prototypes_ + "\n";
     for (Decl* d : const_order()) out += consts_[d] + "\n";
-    out += fns_ + rules_;
+    out += fns_ + recipes_ + rules_;
     out += "}  // namespace " + ns + "\n";
+    return out;
+  }
+
+  // Vectors and always lines. MOLTEN_NO_MAIN leaves the entry point out, for the WASM exports.
+  std::string check_file(const std::string& source) {
+    std::string ns = namespace_of(module_.name);
+    std::string out = "// Generated by molten from " + source + ": its vectors and always lines. Change the source, not this file.\n";
+    out += "#include \"" + module_.short_name + ".hpp\"\n\nnamespace " + ns + " {\n\n";
+    out += "#ifndef MOLTEN_SAMPLES\n#define MOLTEN_SAMPLES 4096\n#endif\ninline constexpr uint64_t kSamples = MOLTEN_SAMPLES;\n\n";
+    for (const auto& c : checks_) out += c.second;
+    out += "inline void check_all(mol::Report& report) {\n";
+    for (const auto& c : checks_) out += "  " + c.first + "(report);\n";
+    out += "}\n\n}  // namespace " + ns + "\n\n";
+    out += "#ifndef MOLTEN_NO_MAIN\n#include <cstdio>\n\nint main() {\n  static mol::Report report;\n  " + ns + "::check_all(report);\n";
+    out += "  std::fputs(report.text, stdout);\n  std::printf(\"%d checks, %d failed\\n\", report.checks, report.failures);\n  return report.failures == 0 ? 0 : 1;\n}\n#endif\n";
     return out;
   }
 
@@ -629,8 +1178,18 @@ class Lowering {
   std::vector<NotLowered> skipped_;
   std::vector<Decl*> needed_types_;
   std::vector<Decl*> needed_stubs_;
+  std::set<Module*> uses_;
   std::map<Decl*, std::string> consts_;
-  std::string prototypes_, fns_, rules_;
+  std::string prototypes_, fns_, rules_, recipes_, faces_, prelude_;
+  std::vector<std::pair<std::string, std::string>> checks_;
+  std::vector<LowerProblem> problems_;
+  std::map<const Decl*, std::set<std::string>> hoisted_;
+  std::set<std::string> written_, pending_writes_, read_columns_;
+  std::vector<Decl*> rule_faces_;
+  std::map<const Expr*, std::string> query_face_;
+  std::string row_face_;
+  bool in_recipe_ = false;
+  bool qualify_ = false;
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> tables_;
   std::vector<std::string> table_order_;
   std::vector<std::pair<std::string, std::string>> rule_columns_;

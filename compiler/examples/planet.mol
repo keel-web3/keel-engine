@@ -39,7 +39,7 @@ kind Planet {
   let place = universe.place_at(body, tick / TICK)
   let land = body.land
 
-  home altitude(f) = length(f.at) - terrain.surface_at(unit(f.at), land)
+  home altitude(f) = length(f.at) - land.radius - terrain.surface_at(unit(f.at), land)
   home dock(f) = docks.at(body, f)
 
   draw space ground(land) at place

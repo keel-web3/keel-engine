@@ -6,12 +6,13 @@ namespace {
 
 std::string pad(int depth) { return std::string(static_cast<size_t>(depth) * 2, ' '); }
 
-std::string join_exprs(const std::vector<ExprP>& kids, const std::vector<std::string>& names, size_t from) {
+std::string join_exprs(const std::vector<ExprP>& kids, const std::vector<std::string>& names, const std::vector<bool>& written, size_t from) {
   std::string out;
   for (size_t i = from; i < kids.size(); i += 1) {
     if (i > from) out += ", ";
     const std::string& name = names[i - from];
     if (!name.empty()) out += name + ": ";
+    if (written[i - from]) out += "mut ";
     out += format_expr(*kids[i]);
   }
   return out;
@@ -32,7 +33,7 @@ std::string param_list(const std::vector<Param>& params) {
   std::string out;
   for (size_t i = 0; i < params.size(); i += 1) {
     if (i > 0) out += ", ";
-    out += params[i].name;
+    out += (params[i].is_mut ? "mut " : "") + params[i].name;
     if (params[i].type) out += ": " + format_type(*params[i].type);
   }
   return out;
@@ -235,7 +236,7 @@ std::string format_expr(const Expr& e) {
     case EK::Index:
       return format_expr(*e.kids[0]) + "[" + format_expr(*e.kids[1]) + "]";
     case EK::Call:
-      return format_expr(*e.kids[0]) + "(" + join_exprs(e.kids, e.arg_names, 1) + ")";
+      return format_expr(*e.kids[0]) + "(" + join_exprs(e.kids, e.arg_names, e.arg_mut, 1) + ")";
     case EK::Unary:
       return e.text + format_expr(*e.kids[0]);
     case EK::Binary:

@@ -55,7 +55,20 @@ void Checker::check_args(Expr& call, std::vector<Param>& params, size_t skip) {
       }
     }
     filled[slot] = true;
-    expect(arg, param_type(params[slot + skip]));
+    Param& param = params[slot + skip];
+    bool marked = call.arg_mut[i - 1];
+    if (param.is_mut && !marked) {
+      d_.add(Code::MOL0418, arg.span, "`" + param.name + "` is changed by this call: write `mut " + format_expr(arg) + "`");
+      settled(arg);
+    } else if (!param.is_mut && marked) {
+      d_.add(Code::MOL0419, arg.span, "`" + param.name + "` isn't changed by this call, so it takes no `mut`");
+      settled(arg);
+    } else if (marked) {
+      assign(arg, nullptr, arg.span);
+      if (arg.type != nullptr) coerce(arg, arg.type, param_type(param));
+    } else {
+      expect(arg, param_type(param));
+    }
   }
   for (size_t k = 0; k < count; k += 1) {
     if (!filled[k]) {
@@ -68,7 +81,11 @@ void Checker::check_args(Expr& call, std::vector<Param>& params, size_t skip) {
 const Type* Checker::call_decl(Expr& e, Decl& target, size_t skip, Ref ref) {
   e.ref = ref;
   e.decl = &target;
+  e.receiver = skip == 1;
   note_read(&target);
+  if (skip == 1 && target.params[0].is_mut) {
+    d_.add(Code::MOL0418, e.kids[0]->span, "`" + target.params[0].name + "` is changed by this call, so call it as a fn with `mut` on that argument");
+  }
   check_args(e, target.params, skip);
   if (target.kind == DK::Recipe) return t_.of_decl(TK::Recipe, &target);
   if (target.kind == DK::Space) return t_.of_decl(TK::Space, &target);
@@ -210,6 +227,43 @@ const Type* Checker::call_query(Expr& e, const Type* base, const std::string& me
   return t_.error();
 }
 
+// A fn in the module that declares a type, taking that type first, reads as value.fn(...).
+Decl* Checker::type_fn(const Type& type, const std::string& method, const Span& span) {
+  if (type.kind != TK::Struct || decl_home_.count(type.decl) == 0) return nullptr;
+  Module* home = decl_home_[type.decl];
+  auto it = module_names_.find(home->short_name + "." + method);
+  if (it == module_names_.end() || it->second->kind != DK::Fn || it->second->params.empty()) return nullptr;
+  if (param_type(it->second->params[0]) != &type) return nullptr;
+  if (home != c_.module && used_module(home->short_name) == nullptr) {
+    d_.add(Code::MOL0204, span, "add `use` for module `" + home->short_name + "`");
+    return nullptr;
+  }
+  return it->second;
+}
+
+// A type's name called with its fields builds one: Vec3(x, y, z), Flight(at: a, ...).
+const Type* Checker::build_value(Expr& e, const std::string& name) {
+  e.ref = Ref::Build;
+  if (name == "Vec3") {
+    if (!arg_count(e, 3, name)) return t_.error();
+    for (size_t i = 1; i < e.kids.size(); i += 1) expect(*e.kids[i], t_.f64());
+    return t_.vec3();
+  }
+  Decl& type = *types_[name];
+  if (type.params.empty()) {
+    for (DeclP& field : type.members) {
+      Param p;
+      p.span = field->span;
+      p.name = field->name;
+      p.resolved = decl_type(*field);
+      type.params.push_back(std::move(p));
+    }
+  }
+  e.decl = &type;
+  check_args(e, type.params, 0);
+  return t_.of_decl(TK::Struct, &type);
+}
+
 const Type* Checker::call_field(Expr& e) {
   Expr& callee = *e.kids[0];
   Expr& base = *callee.kids[0];
@@ -240,6 +294,7 @@ const Type* Checker::call_field(Expr& e) {
   }
   if (type->kind == TK::Query) return call_query(e, type, method);
   if (Decl* stub = stub_fn(type->name + "." + method)) return call_decl(e, *stub, 1, Ref::Stub);
+  if (Decl* fn = type_fn(*type, method, base.span); fn != nullptr) return call_decl(e, *fn, 1, Ref::Fn);
   d_.add(Code::MOL0201, callee.span, type->name + " has no fn `" + method + "`");
   return t_.error();
 }
@@ -269,6 +324,8 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
     }
     return cast;
   }
+  if (name == "Vec3") return build_value(e, name);
+  if (auto it = types_.find(name); it != types_.end() && it->second->kind == DK::TypeStruct && !it->second->members.empty()) return build_value(e, name);
   if (Decl* m = find_member(name); m != nullptr && m->kind == DK::Action) return call_decl(e, *m, 0, Ref::Action);
   if (c_.module != nullptr) {
     auto it = module_names_.find(c_.module->short_name + "." + name);

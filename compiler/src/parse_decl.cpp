@@ -154,6 +154,8 @@ void Parser::params(Decl& d, bool types_required) {
   while (!is(")")) {
     Param p;
     p.span = cur().span;
+    p.is_mut = is_word("mut") && next_token().kind == Tok::Ident;
+    if (p.is_mut) advance();
     p.name = expect_ident("a parameter name");
     if (accept(":")) {
       p.type = type_ref();

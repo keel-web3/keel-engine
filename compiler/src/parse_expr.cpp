@@ -180,14 +180,19 @@ void Parser::call_args(Expr& call) {
       arrow->span = join(span, arrow->kids[0]->span);
       call.kids.push_back(std::move(arrow));
       call.arg_names.emplace_back();
+      call.arg_mut.push_back(false);
     } else {
       if (cur().kind == Tok::Ident && next_token().text == ":") {
         name = cur().text;
         advance();
         advance();
       }
+      // `mut` is a word only here and before a parameter, so it needs a name after it.
+      bool is_mut = is_word("mut") && next_token().kind == Tok::Ident;
+      if (is_mut) advance();
       call.kids.push_back(expression());
       call.arg_names.push_back(name);
+      call.arg_mut.push_back(is_mut);
     }
     if (!accept(",")) break;
   }

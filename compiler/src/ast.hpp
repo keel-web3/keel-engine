@@ -48,7 +48,7 @@ enum class EK {
 };
 
 // What a name turned out to be. The lowering reads this, and it never looks names up again.
-enum class Ref { Unknown, Local, Param, Member, Const, Fn, Builtin, Cast, Stub, Enum, State, Face, Recipe, Space, Action, Method };
+enum class Ref { Unknown, Local, Param, Member, Const, Fn, Builtin, Cast, Stub, Enum, State, Face, Recipe, Space, Action, Method, Build };
 
 struct Expr {
   EK kind = EK::Name;
@@ -57,10 +57,12 @@ struct Expr {
   std::string bind;
   std::vector<ExprP> kids;
   std::vector<std::string> arg_names;
+  std::vector<bool> arg_mut;  // Lines up with arg_names: written `mut x`, so this call may change x.
   std::vector<ExprP> parts;
 
   const Type* type = nullptr;  // checker
   bool unwrap = false;         // checker: a checked optional read as its value
+  bool receiver = false;       // checker: a call written value.name(...), passing the value first
   Ref ref = Ref::Unknown;      // checker
   Decl* decl = nullptr;        // checker
 };
@@ -112,6 +114,7 @@ struct Param {
   Span span;
   std::string name;
   TypeRefP type;  // Null when the form leaves it out: `on hit(h)`, `home altitude(f)`, `item patch(cell)`.
+  bool is_mut = false;  // `mut name: T`: the call changes this argument. Only a stub can say so.
   const Type* resolved = nullptr;
 };
 
