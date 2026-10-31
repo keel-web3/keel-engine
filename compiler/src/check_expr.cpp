@@ -86,7 +86,7 @@ void Checker::settle(Expr& e, const Type* type) {
       settle(*e.kids[2], type);
       break;
     case EK::Fold:
-      settle(*e.kids[2], type);
+      if (e.text != "list" && e.text != "join") settle(*e.kids[2], type);
       break;
     case EK::Call:
       for (size_t i = 1; i < e.kids.size(); i += 1) {
@@ -766,9 +766,23 @@ const Type* Checker::check_fold(Expr& e, const Type* want) {
   const Type* index = range_of(*e.kids[0], *e.kids[1]);
   push_scope();
   declare_local(e.bind, index, false, e.span);
-  const Type* type = check(*e.kids[2], want);
+  bool builds = e.text == "list" || e.text == "join";
+  const Type* inner = nullptr;
+  if (builds && want != nullptr && want->kind == TK::List) inner = e.text == "list" ? want->elem : want;
+  const Type* type = check(*e.kids[2], builds ? inner : want);
+  if (builds) default_type(*e.kids[2]);
+  type = builds ? e.kids[2]->type : type;
   pop_scope();
-  if (type->kind != TK::Error && !is_numeric(type)) {
+  if (type->kind == TK::Error) return type;
+  if (e.text == "list") return t_.list(type);
+  if (e.text == "join") {
+    if (type->kind != TK::List) {
+      d_.add(Code::MOL0301, e.kids[2]->span, "join needs a list each time round, and this is " + type->name);
+      return t_.error();
+    }
+    return type;
+  }
+  if (!is_numeric(type)) {
     d_.add(Code::MOL0301, e.kids[2]->span, e.text + " needs numbers, and this is " + type->name);
     return t_.error();
   }

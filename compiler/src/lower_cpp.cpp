@@ -437,7 +437,37 @@ class Lowering {
     return "mol::" + name + "(" + expr(*e.kids[1], 0) + ")";
   }
 
+  // list, join, least and most: a loop that builds, each pass in order, so a fold's result is one value.
+  std::string build_fold(const Expr& e) {
+    std::string acc = "total_" + std::to_string(fold_depth_) + "_";
+    std::string type = cpp_type(e.type);
+    std::string index_type = cpp_type(e.kids[0]->type);
+    std::string var = cpp_name(e.bind, in_rule_);
+    fold_depth_ += 1;
+    int inner_indent = indent_ + 1;
+    int saved = indent_;
+    indent_ = inner_indent + 1;
+    std::string body = e.text == "list" || e.text == "join" ? expr(*e.kids[2], 0) : as(*e.kids[2], e.type, 0);
+    indent_ = saved;
+    fold_depth_ -= 1;
+    std::string start = e.text == "least" ? "mol::inf" : e.text == "most" ? "-mol::inf" : "";
+    std::string step;
+    if (e.text == "list") step = acc + ".push_back(" + body + ");";
+    if (e.text == "join") step = "{ auto part_ = " + body + "; " + acc + ".insert(" + acc + ".end(), part_.begin(), part_.end()); }";
+    if (e.text == "least") step = acc + " = mol::min(" + acc + ", " + body + ");";
+    if (e.text == "most") step = acc + " = mol::max(" + acc + ", " + body + ");";
+    std::string out = global_ ? "[] {\n" : "[&] {\n";
+    out += pad(inner_indent) + type + " " + acc + (start.empty() ? "" : " = " + start) + ";\n";
+    out += pad(inner_indent) + "for (" + index_type + " " + var + " = " + expr(*e.kids[0], 0) + "; " + var + " < " + expr(*e.kids[1], kCompare + 1) + "; " + var + " += 1) {\n";
+    out += pad(inner_indent + 1) + step + "\n";
+    out += pad(inner_indent) + "}\n";
+    out += pad(inner_indent) + "return " + acc + ";\n";
+    out += pad(indent_) + "}()";
+    return out;
+  }
+
   std::string fold(const Expr& e, const std::string& seed) {
+    if (e.text != "sum" && e.text != "product") return build_fold(e);
     std::string acc = fold_depth_ == 0 ? "total_" : "total_" + std::to_string(fold_depth_) + "_";
     std::string type = cpp_type(e.type);
     std::string index_type = cpp_type(e.kids[0]->type);
@@ -555,6 +585,7 @@ class Lowering {
         if (art_path(e, path)) return column(path, e.type);
         if (e.kids[0]->kind == EK::Self) return member_read(e);
         if (e.kids[0]->type != nullptr && e.kids[0]->type->kind == TK::Query && e.text == "count") return "int32_t(" + query_rows(*e.kids[0]) + ".size())";
+        if (e.kids[0]->type != nullptr && (e.kids[0]->type->kind == TK::List || e.kids[0]->type->kind == TK::Array) && e.text == "count") return "int32_t(" + expr(*e.kids[0], kPrimary) + ".size())";
         return expr(*e.kids[0], kPrimary) + "." + cpp_name(e.text, false);
       }
       case EK::InRange: {

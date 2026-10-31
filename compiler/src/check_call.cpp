@@ -7,7 +7,7 @@ namespace molten {
 namespace {
 
 bool is_builtin_fn(const std::string& name) {
-  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "abs", "min", "max", "mix", "length", "unit", "wrap"};
+  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "abs", "min", "max", "mix", "length", "unit", "wrap"};
   for (const char* n : names) {
     if (name == n) return true;
   }
@@ -106,6 +106,11 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     }
     return type;
   };
+  if (name == "dcos") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    expect(*e.kids[1], t_.f64());
+    return t_.f64();
+  }
   if (name == "floor" || name == "ceil" || name == "sqrt") {
     if (!arg_count(e, 1, name)) return t_.error();
     const Type* type = real(*e.kids[1], number_want);

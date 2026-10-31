@@ -155,6 +155,81 @@ template <class T> inline bool same(T a, T b) requires std::is_integral_v<T> { r
 inline bool same(Vec3 a, Vec3 b) { return same(a.x, b.x) && same(a.y, b.y) && same(a.z, b.z); }
 
 // What the vectors and always lines found. Plain text, so it works in a WASM with no libc output.
+// The engine's exact cosine, from packages/core/src/dmath.ts (fdlibm's s_cos.c), for |x| up to 2^19 * pi/2.
+// A bigger angle stops, since nothing here needs fdlibm's long reduction.
+inline int32_t hi_word(double x) { return int32_t(std::bit_cast<uint64_t>(x) >> 32); }
+inline double from_hi(uint32_t hi) { return std::bit_cast<double>(uint64_t(hi) << 32); }
+inline double k_sin(double x, double y) {
+  int32_t ix = hi_word(x) & 0x7fffffff;
+  if (ix < 0x3e400000) return x;
+  double z = x * x, v = z * x;
+  double r = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)));
+  return x - ((z * (0.5 * y - v * r) - y) - v * -1.66666666666666324348e-01);
+}
+inline double k_cos(double x, double y) {
+  int32_t ix = hi_word(x) & 0x7fffffff;
+  if (ix < 0x3e400000) return 1;
+  double z = x * x;
+  double r = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11)))));
+  if (ix < 0x3fd33333) return 1 - (0.5 * z - (z * r - x * y));
+  double qx = ix > 0x3fe90000 ? 0.28125 : from_hi(uint32_t(ix - 0x00200000));
+  double hz = 0.5 * z - qx, a = 1 - qx;
+  return a - (hz - (z * r - x * y));
+}
+inline int rem_pio2(double x, double& y0, double& y1) {
+  static const int32_t hw[32] = {0x3ff921fb, 0x400921fb, 0x4012d97c, 0x401921fb, 0x401f6a7a, 0x4022d97c, 0x4025fdbb, 0x402921fb, 0x402c463a, 0x402f6a7a, 0x4031475c, 0x4032d97c,
+    0x40346b9c, 0x4035fdbb, 0x40378fdb, 0x403921fb, 0x403ab41b, 0x403c463a, 0x403dd85a, 0x403f6a7a, 0x40407e4c, 0x4041475c, 0x4042106c, 0x4042d97c,
+    0x4043a28c, 0x40446b9c, 0x404534ac, 0x4045fdbb, 0x4046c6cb, 0x40478fdb, 0x404858eb, 0x404921fb};
+  const double p1 = 1.57079632673412561417e+00, p1t = 6.07710050650619224932e-11, p2 = 6.07710050630396597660e-11, p2t = 2.02226624879595063154e-21;
+  const double p3 = 2.02226624871116645580e-21, p3t = 8.47842766036889956997e-32;
+  int32_t hx = hi_word(x), ix = hx & 0x7fffffff;
+  if (ix <= 0x3fe921fb) { y0 = x; y1 = 0; return 0; }
+  if (ix < 0x4002d97c) {
+    if (hx > 0) {
+      double z = x - p1;
+      if (ix != 0x3ff921fb) { y0 = z - p1t; y1 = (z - y0) - p1t; }
+      else { z -= p2; y0 = z - p2t; y1 = (z - y0) - p2t; }
+      return 1;
+    }
+    double z = x + p1;
+    if (ix != 0x3ff921fb) { y0 = z + p1t; y1 = (z - y0) + p1t; }
+    else { z += p2; y0 = z + p2t; y1 = (z - y0) + p2t; }
+    return -1;
+  }
+  if (ix > 0x413921fb) __builtin_trap();
+  double t = std::fabs(x);
+  int32_t n = int32_t(t * 6.36619772367581382433e-01 + 0.5);
+  double fn = n, r = t - fn * p1, w = fn * p1t;
+  if (n < 32 && ix != hw[n - 1]) {
+    y0 = r - w;
+  } else {
+    int32_t j = ix >> 20;
+    y0 = r - w;
+    int32_t i = j - ((hi_word(y0) >> 20) & 0x7ff);
+    if (i > 16) {
+      t = r; w = fn * p2; r = t - w; w = fn * p2t - ((t - r) - w); y0 = r - w;
+      i = j - ((hi_word(y0) >> 20) & 0x7ff);
+      if (i > 49) { t = r; w = fn * p3; r = t - w; w = fn * p3t - ((t - r) - w); y0 = r - w; }
+    }
+  }
+  y1 = (r - y0) - w;
+  if (hx < 0) { y0 = -y0; y1 = -y1; return -n; }
+  return n;
+}
+inline double dcos(double x) {
+  int32_t ix = hi_word(x) & 0x7fffffff;
+  if (ix <= 0x3fe921fb) return k_cos(x, 0);
+  if (ix >= 0x7ff00000) return x - x;
+  double a = 0, b = 0;
+  int n = rem_pio2(x, a, b);
+  switch (n & 3) {
+    case 0: return k_cos(a, b);
+    case 1: return -k_sin(a, b);
+    case 2: return -k_cos(a, b);
+    default: return k_sin(a, b);
+  }
+}
+
 struct Report {
   int checks = 0;
   int failures = 0;

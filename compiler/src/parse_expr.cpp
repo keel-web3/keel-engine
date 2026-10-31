@@ -222,12 +222,12 @@ ExprP Parser::if_expr() {
 ExprP Parser::fold(const Token& word) {
   // The name and the opening bracket are already consumed.
   ExprP e = make(EK::Fold, word.span, word.text);
-  e->bind = expect_ident("the loop name in sum or product");
-  if (!accept_word("in")) fail(Code::MOL0110, cur().span, "sum and product read `sum(i in 0..n, value)`");
+  e->bind = expect_ident("the loop name in this fold");
+  if (!accept_word("in")) fail(Code::MOL0110, cur().span, "a fold reads `sum(i in 0..n, value)`");
   e->kids.push_back(binary_level(kCompareLevel + 1));
   expect("..", "a range is low..high");
   e->kids.push_back(binary_level(kCompareLevel + 1));
-  expect(",", "sum and product read `sum(i in 0..n, value)`");
+  expect(",", "a fold reads `sum(i in 0..n, value)`");
   e->kids.push_back(expression());
   expect(")", "a call closes with )");
   e->span = join(word.span, prev().span);
@@ -325,7 +325,7 @@ ExprP Parser::primary() {
   }
   if (t.text == "else" || t.text == "in" || t.text == "and" || t.text == "or" || t.text == "xor") unexpected("an expression");
   advance();
-  if ((t.text == "sum" || t.text == "product") && is("(")) {
+  if ((t.text == "sum" || t.text == "product" || t.text == "list" || t.text == "join" || t.text == "least" || t.text == "most") && is("(")) {
     advance();
     return fold(t);
   }
