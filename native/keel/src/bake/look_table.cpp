@@ -31,7 +31,7 @@ double key_number(double v) {
 constexpr const char* kPatterns[] = {"none", "stripes", "bands", "spots", "checks", "camo", "gradient", "trim", "windows"};
 constexpr const char* kScreens[] = {"style", "none", "bayer2", "bayer4", "bayer8", "chunky", "lines", "diagonal", "hatch", "ign", "checker", "weave", "halftone", "coarseDot"};
 constexpr const char* kSheens[] = {"none", "side", "top", "glass"};
-constexpr const char* kWalls[] = {"none", "brick", "panel", "corrugated", "siding", "stucco", "glass", "stone"};
+constexpr const char* kWalls[] = {"none", "brick", "panel", "corrugated", "siding", "stucco", "glass", "stone", "barrier"};
 constexpr const char* kFinishes[] = {"matte", "cloth", "leather", "metal", "glow"};
 constexpr const char* kRoles[] = {"skin", "fur", "furAlt", "hair", "cloth", "clothAlt", "accent", "dark", "blush", "eye", "primary", "secondary", "trim", "detail", "glow", "metal"};
 

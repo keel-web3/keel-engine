@@ -28,6 +28,8 @@ std::string s_of(std::string_view token);
 void add_core_ops(Table& table);
 /** packages/bake and the modules under it: vectors/tools/specimen-ops.ts, op for op. */
 void add_specimen_ops(Table& table);
+/** Look tables, screens and sprites: vectors/tools/look-ops.ts, op for op. */
+void add_look_ops(Table& table);
 
 }  // namespace keel::vectors
 

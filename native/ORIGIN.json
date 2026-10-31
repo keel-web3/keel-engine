@@ -472,8 +472,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/looks.ts",
-   "verbatim": true,
-   "sha256": "72eb78725394efe75ebf14ea8e600e9b926bc6acc21575484e92d2961d0eb4de"
+   "verbatim": false,
+   "sha256": "36c2c4abe24a994751a6ac3df5220524870dbd12060c5a5ccc836687cec7fc22"
   },
   {
    "path": "native/keel/include/keel/matter.hpp",
@@ -1057,8 +1057,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/looks.ts",
-   "verbatim": true,
-   "sha256": "7e203d133603b8a4b79432998072e4737204baa838e27e95ee8eba692361f184"
+   "verbatim": false,
+   "sha256": "96966f1897a8786ba6f02b4d935176464f4b0ed8c293108013b3f0326d1743e6"
   },
   {
    "path": "native/keel/src/core/rng.cpp",
@@ -1208,6 +1208,7 @@
   "native/keel/test/CMakeLists.txt",
   "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/core_ops.cpp",
+  "native/keel/test/vectors/look_ops.cpp",
   "native/keel/test/vectors/main.cpp",
   "native/keel/test/vectors/specimen_ops.cpp",
   "native/keel/test/vectors/vectors.hpp"

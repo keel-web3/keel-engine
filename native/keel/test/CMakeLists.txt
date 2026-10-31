@@ -1,5 +1,5 @@
 # The shared vector runner: every suite in ../../../vectors, plus any a plug-in adds, through one executable and one ctest case.
-add_executable(keel_vectors vectors/main.cpp vectors/core_ops.cpp vectors/specimen_ops.cpp)
+add_executable(keel_vectors vectors/main.cpp vectors/core_ops.cpp vectors/specimen_ops.cpp vectors/look_ops.cpp)
 target_link_libraries(keel_vectors PRIVATE keel_bake keel_particles keel_entity keel_codec keel_core)
 target_include_directories(keel_vectors PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 

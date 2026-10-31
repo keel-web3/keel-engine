@@ -162,6 +162,7 @@ int main(int argc, char** argv) {
   Table table;
   keel::vectors::add_core_ops(table);
   keel::vectors::add_specimen_ops(table);
+  keel::vectors::add_look_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
 #endif

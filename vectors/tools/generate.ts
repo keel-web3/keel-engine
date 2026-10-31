@@ -201,6 +201,45 @@ function mesh(): string[] {
   return out;
 }
 
+const LOOK_NONE = { kind: "none", freq: 1, angle: 0, width: 4, shift: 0, ink: null };
+const role = (hue: number, chroma: number, light: number, span: number, finish: string, pattern: Record<string, unknown> = {}) => ({ hue, chroma, light, span, finish, pattern: { ...LOOK_NONE, ...pattern } });
+
+function looks(): string[] {
+  const details = ["none", "brick", "panel", "corrugated", "siding", "stucco", "glass", "stone", "barrier"];
+  const screens = ["style", "none", "bayer2", "bayer4", "bayer8", "chunky", "lines", "diagonal", "hatch", "ign", "checker", "weave", "halftone", "coarseDot"];
+  const kinds = ["stripes", "bands", "spots", "checks", "camo", "gradient", "trim", "windows"];
+  const finishes = ["matte", "cloth", "leather", "metal", "glow"];
+  const decal = (w: number, h: number, k: number) => ({ width: w, height: h, texels: Array.from({ length: w * h }, (_, i) => [(i * k) % 5, 128 + ((i * 3) % 32), (i * 7) % 256, 255]).flat() });
+  const towers = details.map((material, k) => ({ look: role(25 + k * 40, 0.06, 0.5, 0.45, "matte", { kind: "windows", freq: 4 + (k % 5), angle: k % 6, width: 7 + (k % 6) }), ink: role(55, 0.12, 0.78, 0.3, "glow"), detail: { material, ...(k % 2 ? { grime: 0.3 + 0.1 * k } : {}), ...(k % 3 ? { foot: 0.2 * k } : {}), edge: k % 2 === 0, scale: [1, 2, 0.5, 4][k % 4] } }));
+  const swatches = Array.from({ length: 32 }, (_, n) => {
+    const base = { look: role((n * 47) % 360, 0.12, 0.55, 0.5, finishes[n % 5]!), ink: null };
+    if (n < 14) return { ...base, screen: screens[n], ...(n % 3 ? { dither: 0.25 * (n % 9) } : {}) };
+    if (n < 22) return { ...base, look: role(n * 11, 0.1, 0.5, 0.4, "matte", { kind: kinds[n - 14], freq: 2 + (n % 4), angle: n % 8, width: 2 + (n % 5), shift: n % 2 ? -2 : 2 }), ink: n % 2 ? role(200, 0.1, 0.4, 0.3, "matte") : null };
+    if (n < 25) return { ...base, sheen: ["side", "top", "glass"][n - 22], mirror: 0.1 * n - 2 };
+    if (n === 25) return { ...base, space: "body" };
+    if (n < 29) return { ...base, decal: { decal: decal(5 + n, 3 + (n % 4), n), rect: [0.1, 0.2, 0.9 - 0.1 * (n % 2), 1.2], flipU: n % 2 === 0, flipV: n === 27, inks: [role(10, 0.18, 0.5, 0.4, "matte"), role(200, 0.15, 0.6, 0.4, "matte")] } };
+    if (n === 29) return null;
+    return { ...base, screen: screens[n % 14], mirror: 3 };
+  });
+  const calls = [{ add: towers }, { add: swatches }, { ramp: role(240, 0.012, 0.93, 0.3, "matte") }, { add: towers }, { add: swatches.slice(0, 7) }, { add: [] }, { ramp: role(-0, 0.104, 0.6, 0.5, "metal") }];
+  const out = [5, 6].map((n) => line("look.table", [u(n), s(JSON.stringify(calls))]));
+  const named = { order: ["primary", "accent", "dark", "glow"], roles: { primary: role(210, 0.12, 0.5, 0.4, "matte", { kind: "stripes", freq: 2, angle: 1, width: 2, shift: 0, ink: "accent" }), accent: role(30, 0.15, 0.6, 0.4, "metal"), dark: role(280, 0.05, 0.25, 0.3, "leather"), glow: role(60, 0.2, 0.8, 0.3, "glow") } };
+  out.push(line("look.roles", [s(JSON.stringify(named))]));
+  return out;
+}
+
+function sprites(): string[] {
+  const out = ["bayer2", "bayer4", "bayer8", "chunky", "halftone", "coarseDot", "lines", "diagonal", "hatch", "stipple", "ign", "checker", "weave"].map((id) => line("screen.tile", [s(id)]));
+  for (const { program } of programs()) {
+    const text = s(JSON.stringify(program));
+    for (const size of [32, 64]) out.push(line("sprite.framing", [text, s("0x5eed"), u(size)]));
+    for (const [size, phase, view, views, look] of [[32, 0, 0, 16, "full"], [32, 7, 5, 16, "full"], [64, 5, 3, 16, "full"], [32, 2, 4, 16, "noshadows"], [32, 2, 4, 16, "nocast"], [32, 6, 3, 8, "full"]] as const) {
+      out.push(line("sprite.draw", [text, s("0x5eed"), u(size), u(phase), u(view), u(views), s(look)]));
+    }
+  }
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -211,6 +250,8 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "mesh", ts: "any", cases: mesh },
   { name: "specimen", ts: "any", cases: specimen },
   { name: "specimen-matter", ts: "darwin-arm64", cases: specimenMatter },
+  { name: "looks", ts: "any", cases: looks },
+  { name: "sprites", ts: "darwin-arm64", cases: sprites },
 ];
 
 const check = process.argv.includes("--check");

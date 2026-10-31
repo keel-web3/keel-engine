@@ -42,7 +42,7 @@ enum class PaintScreen : std::uint8_t { style, none, bayer2, bayer4, bayer8, chu
 /** looks.ts PAINT_SHEENS. */
 enum class PaintSheen : std::uint8_t { none, side, top, glass };
 /** looks.ts WALL_DETAILS. */
-enum class WallMaterial : std::uint8_t { none, brick, panel, corrugated, siding, stucco, glass, stone };
+enum class WallMaterial : std::uint8_t { none, brick, panel, corrugated, siding, stucco, glass, stone, barrier };
 /** core look.ts LOOK_ROLES, in order (roleIndex). */
 enum class LookRole : std::uint8_t { skin, fur, fur_alt, hair, cloth, cloth_alt, accent, dark, blush, eye, primary, secondary, trim, detail, glow, metal };
 

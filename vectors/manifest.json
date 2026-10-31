@@ -63,6 +63,20 @@
    "sha256": "dbb82e02dc2c3a56be9996c24090faf469e4e929b893ba2132425eba4cb15583",
    "cases": 55,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "looks",
+   "file": "suites/looks.vec",
+   "sha256": "c4435526955a1788b4950caf57a757b8cd7ce87b5b04f402bc13a590da4ff76c",
+   "cases": 3,
+   "ts": "any"
+  },
+  {
+   "name": "sprites",
+   "file": "suites/sprites.vec",
+   "sha256": "2259ea4b1271b3d8b5a31b7c8ba96b0ebf36edb8b83b241d05a27b77503117c6",
+   "cases": 269,
+   "ts": "darwin-arm64"
   }
  ]
 }

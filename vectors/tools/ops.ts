@@ -6,6 +6,7 @@ import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, ram
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
+import { LOOK_OPS } from "./look-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 
@@ -75,7 +76,8 @@ export const OPS: Record<string, Op> = {
   sha256: ([text]) => [s(createHash("sha256").update(sOf(text!), "utf8").digest("hex"))],
   "json.canonical": ([text]) => [s(canonicalJson(JSON.parse(sOf(text!))))],
   ...SPECIMEN_OPS,
+  ...LOOK_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(js\.|specimen\.compile-matter |particles\.)/;
+export const ARM64_ONLY = /^(js\.|specimen\.compile-matter |particles\.|sprite\.|screen\.)/;

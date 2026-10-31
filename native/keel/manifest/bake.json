@@ -45,6 +45,36 @@
    "function": "part_at",
    "vector": "specimen.part"
   },
-  "lowerLevels": "Detail levels delete entries and specimen_parts renumbers what's left, so an index holds at one level only. No map back to full-level paths yet."
+  "lowerLevels": "Detail levels delete entries and specimen_parts renumbers what's left, so an index holds at one level only. No map back to full-level paths yet.",
+  "args": [
+   {
+    "name": "type",
+    "type": "Program",
+    "note": "a specimen's type is its program, read by read_specimen"
+   },
+   {
+    "name": "seed",
+    "type": "string",
+    "default": null
+   },
+   {
+    "name": "detail",
+    "type": "int",
+    "range": [
+     0,
+     2
+    ],
+    "default": 2
+   },
+   {
+    "name": "at",
+    "type": "double",
+    "range": [
+     0,
+     1
+    ],
+    "default": 0
+   }
+  ]
  }
 }
