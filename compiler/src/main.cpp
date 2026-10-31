@@ -421,8 +421,10 @@ int run_melt(const Args& a) {
   MeltResult out = melt(in);
   if (!out.error.empty()) return tool_error(out.error_code, "<melt>", out.error, a.json);
   if (a.strict && !out.refused.empty()) {
+    Diagnostics diags;
+    for (const Diagnostic& d : out.refused) diags.add(d.code, d.span, d.message);
     std::vector<std::pair<Diagnostic, std::string>> items;
-    for (size_t i = 0; i < out.refused.size(); i += 1) items.emplace_back(out.refused[i], out.refused_files[i]);
+    for (const Diagnostic& d : diags.all()) items.emplace_back(d, out.refused_files[&d - diags.all().data()]);
     return report(items, a.json, "error", false);
   }
   if (a.json) std::fputs(out.json.c_str(), stdout);
