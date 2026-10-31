@@ -2,7 +2,7 @@
 
 module space.fleet
 
-use space.ship
+use space.hull
 use space.ships
 
 show ship()

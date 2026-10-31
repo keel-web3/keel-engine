@@ -1,0 +1,11 @@
+module fix.art
+
+fn mesh(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed))
+}
+
+recipe box(seed: u32) {
+  identity = seed
+  part lid = mesh(identity)
+  level full = mesh(identity)
+}

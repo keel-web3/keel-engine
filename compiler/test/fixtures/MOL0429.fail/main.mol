@@ -1,0 +1,8 @@
+// expect: MOL0429 line 8
+module fix.main
+
+use fix.art
+use fix.one
+use fix.two
+
+show box(seed: 1).rule.settle

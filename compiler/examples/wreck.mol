@@ -4,7 +4,7 @@
 module space.wreck
 
 use space.damage
-use space.ship
+use space.hull
 use space.ships
 
 event blow { energy: f64, at: Vec3 }

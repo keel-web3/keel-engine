@@ -312,6 +312,23 @@ std::string shared_report(const Project& project, const std::vector<Module*>& or
   return out + (first ? "" : "\n  ") + "],\n  \"saved\": " + std::to_string(saved) + "\n}\n";
 }
 
+// The entry module, then every real module it reaches: through what it includes, and through a kind that
+// a path joined to its recipe, which nothing in the entry's own code names.
+void lower_all(Project& project, const Reached& reached, std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered) {
+  for (size_t i = 0; i < order.size(); i += 1) {
+    lowered[order[i]] = lower_cpp(project, *order[i], reached);
+    for (Module* used : lowered[order[i]].uses) {
+      if (std::find(order.begin(), order.end(), used) == order.end()) order.push_back(used);
+    }
+    if (i + 1 != order.size()) continue;
+    for (auto& m : project.modules) {
+      for (DeclP& d : m->decls) {
+        if (d->kind == DK::Kind && reached.keep.count(d.get()) != 0 && std::find(order.begin(), order.end(), m.get()) == order.end()) order.push_back(m.get());
+      }
+    }
+  }
+}
+
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   if (a.target != "cpp" && a.target != "wasm") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
@@ -330,12 +347,7 @@ int run_build(const Args& a) {
   Reached reached = reach_from(project, *module, a.keep_all);
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
-  for (size_t i = 0; i < order.size(); i += 1) {
-    lowered[order[i]] = lower_cpp(project, *order[i], reached);
-    for (Module* used : lowered[order[i]].uses) {
-      if (std::find(order.begin(), order.end(), used) == order.end()) order.push_back(used);
-    }
-  }
+  lower_all(project, reached, order, lowered);
   std::vector<std::pair<Diagnostic, std::string>> problems;
   std::vector<std::pair<Diagnostic, std::string>> skipped;
   for (Module* m : order) {
@@ -490,7 +502,16 @@ int run_why(const Args& a) {
     }
   }
   std::filesystem::path entry = dir / "why_entry.mol";
-  std::ofstream(entry, std::ios::binary) << std::string(kModuleWord) + " why.entry\n\nuse " + name + "\n\nshow " + a.plain[0] + "\n";
+  // The path is read as this file reads it, so its `use` lines come too.
+  std::string uses = "use " + name + "\n";
+  {
+    std::string line;
+    std::stringstream in(base);
+    while (std::getline(in, line)) {
+      if (line.rfind("use ", 0) == 0) uses += line + "\n";
+    }
+  }
+  std::ofstream(entry, std::ios::binary) << std::string(kModuleWord) + " why.entry\n\n" + uses + "\nshow " + a.plain[0] + "\n";
   Project project;
   Diagnostics diags;
   if (load_project({entry.string()}, project, diags)) check_project(project, diags);

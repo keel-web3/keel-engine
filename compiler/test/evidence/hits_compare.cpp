@@ -32,10 +32,10 @@ int main() {
   for (int i = 0; i < 30; i += 1) {
     uint32_t seed = uint32_t(i + 1) * 0x9e3779b1u;
     for (auto role : roles) {
-      ship::ship_recipe shape{seed, role, 1};
-      ship::hull_data_recipe hull{seed, role, 1};
+      hull::ship_recipe shape{seed, role, 1};
+      hull::hull_data_recipe hull{seed, role, 1};
       auto data = hull.identity();
-      auto rows = ship::ship_recipe::rows(shape.identity());
+      auto rows = hull::ship_recipe::rows(shape.identity());
       wreck::Wrecks t;
       t.count = 1;
       t.data_damage.push_back(data.damage);
@@ -79,13 +79,13 @@ int main() {
   printf("sparse %ld of %ld\n", kept, full);
 
   // Two hulls of one key: one pointer, and wear stays on its own row.
-  ship::ship_recipe one{7u, roles[1], 1}, two{7u, roles[1], 1};
+  hull::ship_recipe one{7u, roles[1], 1}, two{7u, roles[1], 1};
   auto a = one.shared(), b = two.shared();
   uint64_t before = 0;
   for (const auto& p : *a) before ^= p.digest;
   wreck::Wrecks t;
   t.count = 2;
-  auto data = ship::hull_data_recipe{7u, roles[1], 1}.identity();
+  auto data = hull::hull_data_recipe{7u, roles[1], 1}.identity();
   for (int k = 0; k < 2; k += 1) {
     t.data_damage.push_back(data.damage);
     t.data_spheres.push_back(data.spheres);

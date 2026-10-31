@@ -106,7 +106,7 @@ for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && 
 // --- The four M0 files, byte for byte. ---
 
 const examples = join(compiler, 'examples')
-for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
+for (const file of ['terrain', 'flight', 'ship', 'hull', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
   const r = molten('check', join(examples, `${file}.mol`), '--json')
   check(`${file}.mol checks clean`, r.code === 0, r.out)
 }
@@ -166,7 +166,7 @@ for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs', 'damage', 'shi
 
 // --- fmt. ---
 
-for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
+for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
   const r = molten('fmt', join(examples, `${file}.mol`), '--check')
   check(`${file}.mol is already formatted`, r.code === 0, r.out)
 }

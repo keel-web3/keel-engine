@@ -49,6 +49,7 @@ const planted = [
   ['lower_cpp.cpp', 'for (DeclP& m : kind.members) {\n      if (only && !kept(*m)) continue;', 'for (DeclP& m : kind.members) {', 'a path keeps other rules'],
   ['lower_cpp.cpp', '" = " + as(*wear.value, var->vtype, 0) + ";";', '" = " + column(cpp_name(var->name, false), var->vtype) + ";";', 'lose stops running its wear line'],
   ['runtime_header.cpp', 'if (p.number == number) return p.path;', 'if (p.number == number + 1) return p.path;', 'a hit finds the wrong path'],
+  ['check_decl.cpp', 'd.entry_kind = kind_of_recipe(*recipe, d);', '', 'a recipe stops joining its kind'],
   ['types.cpp', 'std::to_string(reinterpret_cast<uintptr_t>(decl))', 'decl->name', 'two modules share one Look'],
   ['lower_cpp.cpp', '"MOLTEN_TYPE_" + dotless(home_[&d]->name) + "_" + d.name', '"MOLTEN_TYPE_" + d.name', 'the second Look loses its struct'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],

@@ -2,7 +2,7 @@
 
 module space.gun
 
-use space.ship
+use space.hull
 use space.ships
 
 show ship(seed: 7, role: fighter).gun[0]

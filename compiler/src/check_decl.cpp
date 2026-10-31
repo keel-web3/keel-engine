@@ -390,6 +390,29 @@ Decl* Checker::recipe_of_art(Decl& art) {
   return nullptr;
 }
 
+// A kind joins a recipe through its own `art` line, in this file's module or one it uses. Nothing is joined
+// by name, so a recipe and its kind can sit in separate modules.
+Decl* Checker::kind_of_recipe(Decl& recipe, Decl& entry) {
+  Module* here = decl_home_[&entry];
+  Decl* found = nullptr;
+  for (auto& [name, same] : kinds_) {
+    for (Decl* kind : same) {
+      Module* home = decl_home_[kind];
+      if (home != here && !uses_module(*here, *home)) continue;
+      for (DeclP& m : kind->members) {
+        if (m->kind != DK::Art || !m->value || m->value->kind != EK::Call || m->value->kids[0]->kind != EK::Name) continue;
+        if (named(recipes_, m->value->kids[0]->text, m->value->span) != &recipe) continue;
+        if (found != nullptr && found != kind) {
+          d_.add(Code::MOL0429, entry.value->span, "`" + recipe.name + "` is worn by both " + found->name + " and " + kind->name);
+          return found;
+        }
+        found = kind;
+      }
+    }
+  }
+  return found;
+}
+
 // One line says how this kind keeps lost parts: which art gives the paths, which var holds the wear, and how.
 void Checker::check_wear(Decl& m) {
   if (c_.owner == nullptr || c_.owner->kind != DK::Kind) {
@@ -466,13 +489,7 @@ void Checker::check_entry(Decl& d) {
     return;
   }
   d.entry_recipe = recipe;
-  for (auto& [name, same] : kinds_) {
-    std::string low = name;
-    low[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(low[0])));
-    for (Decl* kind : same) {
-      if (low == recipe->name && decl_home_[kind] == decl_home_[recipe]) d.entry_kind = kind;
-    }
-  }
+  d.entry_kind = kind_of_recipe(*recipe, d);
   d.entry_args.assign(recipe->params.size(), nullptr);
   d.entry_each.assign(recipe->params.size(), false);
   for (size_t i = 1; i < e->kids.size(); i += 1) {
@@ -527,7 +544,7 @@ void Checker::check_entry(Decl& d) {
         if (m->name == d.entry_tail_name && ((d.entry_tail == "rule" && m->kind == DK::Rule) || (d.entry_tail == "var" && m->kind == DK::Var))) found = true;
       }
     }
-    if (!found) d_.add(Code::MOL0420, d.value->span, "`" + d.entry_tail_name + "` isn't a " + d.entry_tail + " of " + recipe->name);
+    if (!found) d_.add(Code::MOL0420, d.value->span, "`" + d.entry_tail_name + "` isn't a " + d.entry_tail + " of " + recipe->name + (d.entry_kind == nullptr ? ": no kind this file uses has an art from it" : ""));
   }
   if (path.empty()) {
     if (d.target) d_.add(Code::MOL0425, d.target->span, "`where` filters a part path or a tag");

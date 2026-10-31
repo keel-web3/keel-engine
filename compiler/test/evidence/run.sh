@@ -141,7 +141,7 @@ law_plant "assist asks past its top" 's/clamp(hands.throttle + hands.surge, -0.2
 mkdir -p "$out/parts/gun" "$out/parts/gun2" "$out/parts/fleet" "$out/parts/w"
 "$molten" build --target cpp "$compiler/examples/gun.mol" -o "$out/parts/gun" --partial > /dev/null 2>&1 || fail "build gun"
 (cd "$out/other" && "$molten" build --target cpp gun.mol -o ../parts/gun2 --partial > /dev/null 2>&1) || fail "build gun, twice"
-for f in gun.hpp ship.hpp ships.hpp gun.module.json ship.parts.json ships.module.json shared.json; do
+for f in gun.hpp hull.hpp ships.hpp gun.module.json ship.parts.json ships.module.json shared.json; do
   same "$f byte-identical across builds" "$(hash "$out/parts/gun/$f")" "$(hash "$out/parts/gun2/$f")"
 done
 "$molten" build --target cpp "$compiler/examples/fleet.mol" -o "$out/parts/fleet" --partial > /dev/null 2>&1 || fail "build fleet"
@@ -161,7 +161,7 @@ if [ "$whole" -gt 0 ]; then pass "whole ships hold gun[0] ($whole lines)"; else 
 for other in hull_aft hull_mid wing_of nacelle_of fin_of pod_of bridge_of; do
   if grep -q "$other" "$out/parts/gun/"*.hpp; then fail "gun build holds $other"; fi
 done
-if [ "$(grep -c 'part_' "$out/parts/gun/ship.hpp")" -le 3 ]; then pass "gun build holds one part's code"; else fail "gun build holds other parts"; fi
+if [ "$(grep -c 'part_' "$out/parts/gun/hull.hpp")" -le 3 ]; then pass "gun build holds one part's code"; else fail "gun build holds other parts"; fi
 gun="$(cut -d' ' -f3 "$out/parts/gun.ts")"
 cli="$("$molten" parts ship "$compiler/examples/ship.mol" --seed 7 --role fighter --json)"
 if echo "$cli" | grep -q "\"path\":\"gun\[0\]\".*\"digest\":\"$gun\""; then pass "molten parts gives that gun's digest"; else fail "molten parts: $gun not found"; fi
@@ -226,26 +226,26 @@ cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/paths/"
 cp -R "$compiler/examples/vectors" "$out/paths/vectors"
 ask() {
   rm -rf "$out/paths/o"; mkdir -p "$out/paths/o"
-  printf 'module space.q\n\nuse %s\n\nshow %s\n' "$1" "$2" > "$out/paths/q.mol"
+  printf 'module space.q\n\nuse %s\nuse %s\n\nshow %s\n' "$1" "$(if [ "$1" = space.ship ]; then echo space.hull; else echo space.damage; fi)" "$2" > "$out/paths/q.mol"
   "$molten" build --target cpp "$out/paths/q.mol" -o "$out/paths/o" --partial > /dev/null 2>&1 || fail "build $2"
 }
 holds() { if grep -q "$2" "$out/paths/o/$1"; then pass "$3 holds $2"; else fail "$3 lacks $2"; fi; }
 lacks() { if grep -q "$2" "$out/paths/o/$1"; then fail "$3 holds $2"; else pass "$3 has no $2"; fi; }
 ask space.ship 'ship(seed: 7, role: fighter).art'
-holds ship.hpp 'part_gun' 'ship .art'
+holds hull.hpp 'part_gun' 'ship .art'
 ask space.ship 'ship(seed: 7, role: fighter).rule.cool'
 holds ship.hpp 'inline void cool' 'ship .rule.cool'
 lacks ship.hpp 'inline void fly' 'ship .rule.cool'
-lacks ship.hpp 'part_gun' 'ship .rule.cool'
+lacks hull.hpp 'part_gun' 'ship .rule.cool'
 ask space.ship 'ship(seed: 7, role: fighter).var.heat'
 holds ship.hpp 'std::vector<double> heat' 'ship .var.heat'
 lacks ship.hpp 'std::vector<double> shield' 'ship .var.heat'
 ask space.ship 'ship(seed: 7, role: fighter).gun[0].art'
-holds ship.hpp 'part_gun' '.gun[0].art'
-lacks ship.hpp 'part_wing' '.gun[0].art'
+holds hull.hpp 'part_gun' '.gun[0].art'
+lacks hull.hpp 'part_wing' '.gun[0].art'
 ask space.ship 'ship(seed: 7, role: fighter).gun[0].var.health'
 holds q.hpp 'mol::Part' '.gun[0].var.health'
-lacks ship.hpp 'part_wing' '.gun[0].var.health'
+lacks hull.hpp 'part_wing' '.gun[0].var.health'
 ask space.crate 'box(seed: 3).lid.rule.shed'
 holds crate.hpp 'inline void shed' 'crate .lid.rule.shed'
 lacks crate.hpp 'inline void settle' 'crate .lid.rule.shed'

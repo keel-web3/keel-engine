@@ -43,8 +43,8 @@ int main() {
   mol::Select s;
   s.path = "gun";
   s.index = 1;
-  auto whole = space::ship::ship_recipe{7u, ShipRole::gunship, 1.5}.parts(s);
-  auto plain = space::ship::ship_recipe{7u, ShipRole::gunship, 1.0}.parts(s);
+  auto whole = space::hull::ship_recipe{7u, ShipRole::gunship, 1.5}.parts(s);
+  auto plain = space::hull::ship_recipe{7u, ShipRole::gunship, 1.0}.parts(s);
   printf("arg %zu %d %d\n", arg.size(), arg[0].digest == whole[0].digest, arg[0].digest != plain[0].digest);
   line("where", show_5());
 #endif
