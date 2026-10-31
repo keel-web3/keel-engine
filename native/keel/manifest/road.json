@@ -1,0 +1,89 @@
+{
+ "id": "keel/road",
+ "deps": [
+  "core"
+ ],
+ "parts": {
+  "recipe": "graph",
+  "identity": "road_graph: nodes and which roads join them",
+  "list": [
+   {
+    "path": "<class>[n]",
+    "kind": "road or bridge",
+    "tags": [
+     "structure"
+    ],
+    "on": "its nodes a and b",
+    "source": "graph edges, n counted within a class",
+    "id": "FieldChunk.edge and RoadAt.edge: the edge id"
+   }
+  ],
+  "table": "road_parts(graph): name, kind, id, nodes, samples",
+  "alone": {
+   "function": "RoadField::chunk",
+   "vector": "road.chunks",
+   "note": "The vector asks for chunks in reverse in C++: same bytes as the TS order"
+  },
+  "lowerLevels": "No levels: a field has one resolution, and FieldWindow chooses its own",
+  "args": [
+   {
+    "name": "points",
+    "type": "double[][2]",
+    "note": "control points in metres"
+   },
+   {
+    "name": "closed",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "name": "per",
+    "type": "int",
+    "default": 40,
+    "range": "> 0"
+   },
+   {
+    "name": "smooth",
+    "type": "int",
+    "default": 4,
+    "range": ">= 0"
+   },
+   {
+    "name": "class",
+    "type": "RoadClass"
+   },
+   {
+    "name": "half",
+    "type": "double",
+    "note": "at least the class's minimum"
+   },
+   {
+    "name": "lanes",
+    "type": "int"
+   },
+   {
+    "name": "one_way",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "name": "bridge",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "name": "tpm",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "reach",
+    "type": "double",
+    "default": 34
+   }
+  ],
+  "shared": "A Path and a RoadGraph are held by shared pointer; RoadField::chunk gives the same pointer once made",
+  "save": "save_path and save_chunk; vector road.path and road.chunks go through them",
+  "steps": "FieldWindowSteps runs a road per step"
+ }
+}

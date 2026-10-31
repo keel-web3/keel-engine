@@ -354,6 +354,29 @@ function physics(): string[] {
   return out;
 }
 
+function roads(): string[] {
+  const ring = { xs: [0, 60, 90, 60, 0, -60, -90, -60], zs: [-70, -60, 0, 60, 70, 60, 0, -60], closed: true };
+  const bend = { xs: [-120, -40, 0, 30, 120], zs: [20, 26, 0, -40, -44] };
+  const paths = [ring, bend, { ...bend, per: 12, smooth: 0 }, { xs: [0, 300], zs: [0, 0] }, { xs: [0, 40, 40, 0], zs: [0, 0, 40, 40], closed: true, per: 8, smooth: 9 }];
+  const graphs = [
+    { nodes: [{ id: 0, x: 0, z: -70 }], edges: [{ a: 0, b: 0, cls: "arterial", path: ring }] },
+    { nodes: [{ id: 3, x: -120, z: 20 }, { id: 8, x: 120, z: -44 }, { id: 9, x: 0, z: 0 }, { id: 1, x: 0, z: 90 }, { id: 2, x: 0, z: -90 }], edges: [
+      { a: 3, b: 8, cls: "street", path: bend }, { a: 9, b: 1, cls: "alley", path: { xs: [0, 0], zs: [0, 90] }, half: 3, oneWay: true }, { a: 9, b: 2, cls: "freeway", path: { xs: [0, 8, 0], zs: [0, -40, -90] }, lanes: 4, bridge: true }, { a: 9, b: 3, cls: "ramp", path: { xs: [0, -120], zs: [0, 20] } },
+    ] },
+  ];
+  const out: string[] = [];
+  for (const p of paths) out.push(line("road.path", [s(JSON.stringify(p)), u(3), u(600)]));
+  for (const g of graphs) {
+    const text = s(JSON.stringify(g));
+    out.push(line("road.graph", [text]), line("road.parts", [text]), line("road.at", [text, u(5), u(4000)]));
+    for (const list of ["0,0;-1,0;0,-1;-1,-1;2,1", "-2,-1;1,0"]) out.push(line("road.chunks", [text, s(list)]));
+    for (const [x0, z0, w, h, tpm, reach] of [[-130, -100, 260, 200, 1, 34], [-20, -20, 80, 60, 2, 12], [-40, -30, 90, 40, 0.5, 34]]) {
+      out.push(line("road.window", [text, d(x0!), d(z0!), u(w!), u(h!), d(tpm!), d(reach!)]));
+    }
+  }
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -376,6 +399,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "screens", ts: "darwin-arm64", cases: screens },
   { name: "retro", ts: "any", cases: retro },
   { name: "physics", ts: "any", cases: physics },
+  { name: "road", ts: "any", cases: roads },
 ];
 
 const check = process.argv.includes("--check");

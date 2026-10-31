@@ -34,6 +34,7 @@ keel_module(particles DEPS core codec)
 keel_module(bake DEPS core codec entity particles)
 keel_module(elevation DEPS core)
 keel_module(physics DEPS core)
+keel_module(road DEPS core)
 
 add_library(keel INTERFACE)
-target_link_libraries(keel INTERFACE keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)
+target_link_libraries(keel INTERFACE keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)

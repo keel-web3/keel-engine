@@ -119,6 +119,13 @@
    "sha256": "de7a9f4da89e9a44ac8e002e3aa0edf0bf6fa330bf00a1492674362571f54ad2",
    "cases": 21,
    "ts": "any"
+  },
+  {
+   "name": "road",
+   "file": "suites/road.vec",
+   "sha256": "20e6f827b08921bcd7963b23a3cedd2eaa6f77a94635a4714fa45d07e2864e17",
+   "cases": 21,
+   "ts": "any"
   }
  ]
 }
