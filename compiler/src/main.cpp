@@ -9,6 +9,7 @@
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
+#include "outline.hpp"
 #include "parser.hpp"
 #include "project.hpp"
 
@@ -19,6 +20,7 @@ namespace {
 const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
+    "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 struct Args {
@@ -137,6 +139,23 @@ int run_fmt(const Args& a) {
   return 0;
 }
 
+int run_outline(const Args& a) {
+  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("outline takes a name and an optional path", a.json);
+  std::string path = a.plain.size() == 2 ? a.plain[1] : ".";
+  Project project;
+  Diagnostics diags;
+  if (!load_project({path}, project, diags)) return report(visible(project, diags), a.json, "error", false);
+  check_project(project, diags);  // Fills in inferred types. An outline still works on a file with errors.
+  std::string file;
+  const Decl* d = find_declaration(project, a.plain[0], file);
+  if (d == nullptr) {
+    Diagnostic missing{Code::MOL0605, Span{}, "nothing here is named `" + a.plain[0] + "`"};
+    return report({{missing, path}}, a.json, "error", false);
+  }
+  std::fputs((a.json ? outline_json(*d, file) : outline_text(*d)).c_str(), stdout);
+  return 0;
+}
+
 int run_codes(const Args& a) {
   if (a.json) {
     std::string out = "[";
@@ -164,6 +183,7 @@ int main(int argc, char** argv) {
   Args args = parse_args(argc, argv);
   if (command == "check") return run_check(args);
   if (command == "fmt") return run_fmt(args);
+  if (command == "outline") return run_outline(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
 }
