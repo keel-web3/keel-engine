@@ -17,6 +17,9 @@
     "ai/*/src",
     "ai/*/test",
     "systems/*/src",
-    "systems/*/test"
+    "systems/*/test",
+    "vectors/tools/*.ts",
+    "recipes/**/*.ts",
+    "compiler/**/*.ts"
   ]
 }
