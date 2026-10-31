@@ -1,0 +1,574 @@
+{
+  "schema": "keel-engine-sprint0-digests@1",
+  "engineCommit": "a9668f9a2774e97089c3352b7bc2804171ea1145",
+  "keelSdkCommit": "f06fd46",
+  "toolchain": {
+    "esbuild-engine": "0.25.12",
+    "esbuild-builder": "0.28.2",
+    "node": "22.22.1 on this Mac, 22.23.2 on yuna-mbp",
+    "platform": "darwin-arm64"
+  },
+  "moduleCount": 56,
+  "modules": [
+    {
+      "id": "ai/herd",
+      "version": "1.0.0",
+      "outputDigest": "0x454d800ee2a5c245ca77ecc0239272a274229f5af578d9f4202f54e77cc6e2c5",
+      "byteLength": 7467,
+      "sourceDigest": "0x4e335ca3f8d3bf470cb0703977a31bdc39b48b060090a2ee8f8843f59e94a423",
+      "recipeDigest": "0x261db9573782f318e71b0f273ed12a71076ffcd51f34086ada8e52722b1480b1",
+      "receiptDigest": "0x32753bee3459d5a06ff3e42865184c41b1148827e4dfaa3d423083bf4f7e4742",
+      "vectorsSha256": "0x6f62a6b0b24cae190433dbf3dc584c6b36135e0e36503dbeded6b5ac6f15ef62"
+    },
+    {
+      "id": "ai/wander",
+      "version": "1.0.0",
+      "outputDigest": "0x476f8a0c02e2c5adb2d3b0f19259f42e3ef91a3d755d68128255709a92053690",
+      "byteLength": 6508,
+      "sourceDigest": "0x10fcc099a8fca5ba6598a7852334938c3cb3569acc8898cf219dcda631f8546d",
+      "recipeDigest": "0x3efeeb8813a6586a8525c978b16f477ba9919ff250c82775a3377701593a25af",
+      "receiptDigest": "0x6a407949f9addb8a69c5f71c68f787ab3884c8f3ebbdb65342d2ad86ac1a79c8",
+      "vectorsSha256": "0xd61ac20426ac50c23dcb95a9c01d546595ea58bb9c9b8c0cf3d7615350bb3201"
+    },
+    {
+      "id": "keel/ads",
+      "version": "0.1.0",
+      "outputDigest": "0x8f235fb37993ed9b19275ac75d7dcd916cc7beac6c7d34b20eb032eb1e6ea72c",
+      "byteLength": 8890,
+      "sourceDigest": "0x1eac30e70b85e49d886b697ae1ae6b35376997b858c1cf919393cfc8dc1c49f8",
+      "recipeDigest": "0x159575952b7e7bd01377c6a96f7a4d808215b2e99c3a33c66629d36a5879c0bc",
+      "receiptDigest": "0x232c95b5c9bc67e82a258fe9de6f48c23c918610dc6117afaae5b2d3fcf9039b",
+      "vectorsSha256": "0xbb8d2368f9b97843d90b8a1d38dae02a549ab18e17102f01da1b99c3a6a32a7c"
+    },
+    {
+      "id": "keel/alchemy",
+      "version": "0.1.0",
+      "outputDigest": "0x9dc8d27093dd6195b461ae527b1ece8797f89b0e1aca962ddd0209c31249d38a",
+      "byteLength": 16555,
+      "sourceDigest": "0x1e24eb5155c8d4ddc857657d694558c5216ed12a9b795a1e6f5bd4efe5a31c40",
+      "recipeDigest": "0x49009414f53c583b07e675bdb1a515bb5d53b388108196d9bfe9ebbf5cbd5ae5",
+      "receiptDigest": "0xfa23a64006774452ad631de523568ef342545d1d4ef46192e46a45f01210c333",
+      "vectorsSha256": "0xd97424e1ffcdb79cdc3978db6963e9d4792db8e26f7acf08b1d92336ca91748e"
+    },
+    {
+      "id": "keel/architecture",
+      "version": "0.1.0",
+      "outputDigest": "0xfddb26937e6f49ab4744a965591a73eb7b78d7ed37c544737d40f05376978a6d",
+      "byteLength": 126031,
+      "sourceDigest": "0xa135b4dca120c2fa08ed3d9c5c28bdd6542c658b3ee9e844fdc0b22ae8a49c7b",
+      "recipeDigest": "0x25500ece448d34a8c33d8a695264cf566e9fa9f2786464929d3cf0725f577759",
+      "receiptDigest": "0x1d60c5e319a65e06755edf430cbab997d007efe74014d088c67a329c07b04a13",
+      "vectorsSha256": "0x3fc2067cfa7f1df1b29c21f07dd99ffc433fe0c2340e89d1899db3ef38f86fe1"
+    },
+    {
+      "id": "keel/arena",
+      "version": "0.1.0",
+      "outputDigest": "0xe4f7bf7920831ea5ff1f7a055d4b8ef5ffd4dd5672eb8c0fa887f2949996cb94",
+      "byteLength": 7356,
+      "sourceDigest": "0x086829178406329ba952e8570d1a9ea3f1d645fa27a4addabad369886d0e068d",
+      "recipeDigest": "0xbe422165c32ce04e4b4f1c8a57bcf0ece74fa6fea435ff5f374363b222f5f2ca",
+      "receiptDigest": "0x841bda5eb8072a0ccef85f1c4d54f238e8730cf4bc8dd03065457a807d85377d",
+      "vectorsSha256": "0x14df353c6805d2c35f8fcb34d09cdaa700097af1c7c763d9f10dedb1a7780f03"
+    },
+    {
+      "id": "keel/audio",
+      "version": "0.1.0",
+      "outputDigest": "0x5838da8000ee1d1733f930c2d60e41f9f6e21aa251243647f5c106e9284e46ff",
+      "byteLength": 156455,
+      "sourceDigest": "0x7c798ba116896b6649b40229522b4889e57bd7e40951a2d69cf1a2013153ad98",
+      "recipeDigest": "0x2269faaad77efe3a4219b7ddeac042e3f818af5291a70d1ba959f104a4855494",
+      "receiptDigest": "0x2742e58d1cc920fa8a3a202210e50efa6f58426b00941e53d8d0491f537c2345",
+      "vectorsSha256": "0xa3f4a1a1496028e912a1bc46ea60f7fe23003e85c2b79bd0809f62bf0f9f239f"
+    },
+    {
+      "id": "keel/bake",
+      "version": "0.1.2",
+      "outputDigest": "0x452af03b2d9300005ffa0c1f63d490085e38b0839fd15769286a70f455874c3f",
+      "byteLength": 320096,
+      "sourceDigest": "0x8b23e7ddf85efd731c49dd12b208c3955b7530b90378e7e3de1f6ec4cec908ff",
+      "recipeDigest": "0xa8eed85ee8ac54f969f40b082f5e72cb49ba08393e89a5c6bfc4805b3ff206ce",
+      "receiptDigest": "0x0e9b5b96126bc66b0d3f76801c0030eef5170a43e10ae2b538a7d8eccb9d6fd6",
+      "vectorsSha256": "0x13c13a6322ae0df6708cd96fd9a325a70f36c29fd49cf6cec1a8b5abd73849cf"
+    },
+    {
+      "id": "keel/biome",
+      "version": "0.1.0",
+      "outputDigest": "0x68b92705c5d78229efabead49f5c9778bee1e6058dfb08a68e7853255bf4a959",
+      "byteLength": 38772,
+      "sourceDigest": "0x778113eda75dc9e4e37ceb54d9c8f87b2437ad424cac0789c0376756c2d8ccf0",
+      "recipeDigest": "0xc85c20dbd35dc01a54fcf8fff5b2f9bb415148e2a7985cd3f8bbf4caab2f016e",
+      "receiptDigest": "0xc947c53a7ebbc84c4a97ae0dcab1ee08424ca3ab223e89441f5b15825564609b",
+      "vectorsSha256": "0xc8fb00f7de1780c6d7b62657ae5b7af167e09a1d9eefbacc32fd5175ca5ac7eb"
+    },
+    {
+      "id": "keel/builder",
+      "version": "0.1.1",
+      "outputDigest": "0xb748769a085b7cc477db585340e124d3182192025107fcb30f8171fab12eeae8",
+      "byteLength": 134667,
+      "sourceDigest": "0x3ad0fa3e34c68cf751b4a0e572ac45fd964519076673c8b42914893243252e57",
+      "recipeDigest": "0x53d4f3b496fe666f4d7bd47d8d414c6e6b3c1ffb52f2c705d657579a29678193",
+      "receiptDigest": "0xa6233c620c55e4b1d93dddff154785107184765e400363cdad490244e412a782",
+      "vectorsSha256": "0x146fed2537293a92966df8bb3c088625ef7ee976ae7f7c1ef7f2a52b9f77f342"
+    },
+    {
+      "id": "keel/camera",
+      "version": "0.1.0",
+      "outputDigest": "0xd8792e0b3dce565ce9f18f900bcaa622105f03f87ba193590a3cfd62af3b8b40",
+      "byteLength": 17838,
+      "sourceDigest": "0x3a91e46607ef75b157b5ba989dc85ef3df00e2bf3791050285abf0b226afde5b",
+      "recipeDigest": "0x59a4cd403580f4e3f183d005d10b5c2b164853996391b0a7d28e5cc39488ac34",
+      "receiptDigest": "0x94a0e37be3395260bcc1e972b2f11d5f0cec66e263efee76b7ab43bc86c7b621",
+      "vectorsSha256": "0xcebaa0be273f385e53ed1e722b82ead6eecf4a55ba0e4b51de6d318c96ea1676"
+    },
+    {
+      "id": "keel/capture",
+      "version": "0.1.0",
+      "outputDigest": "0xf86c21101f71e7dd38497d002d90521331ca29b0adaaa194eb077d2b3771715c",
+      "byteLength": 11662,
+      "sourceDigest": "0xfe8d80fa20275651bd04801755038f4edffb66ec7ee7e4f526b0bfa3472bd0b5",
+      "recipeDigest": "0xc2044241e84942b645614c9ff396765f53804faac6b4282b001e62760ad4d00d",
+      "receiptDigest": "0xf2b8dbc6fdb6a5f85ac15c49249292b52908aefc35da8acfcc030112d99d137c",
+      "vectorsSha256": "0xa379f1126c29e192f0cc4f5e68093e8e4da6df834e6c3cf04bbbb9119ff72144"
+    },
+    {
+      "id": "keel/city",
+      "version": "0.1.1",
+      "outputDigest": "0x4b29e6edce488d15bcb16dc231dd35c295807054c8568b030da82feb2236397c",
+      "byteLength": 93897,
+      "sourceDigest": "0xc8f7524f4ae4027664aa54ce0dc1fbca9c9bdb5a8b92c3f5528eccccfc32683e",
+      "recipeDigest": "0xea64fa79210c1e85117ad1af5623018f4833813ccc734d45f7c0c5952503e7a9",
+      "receiptDigest": "0xc005e67848b650f0aa5e6e9428e62f97cbadc841020eb918c5a8059966fd8d98",
+      "vectorsSha256": "0xc5ac179af15b1eafcda26198b9a51b9137f1a05585802eefad399bbdeec7cf29"
+    },
+    {
+      "id": "keel/codec",
+      "version": "0.1.1",
+      "outputDigest": "0xf3f1336528df69a1bd7bafa3021a3364439c47bd36c58e155aefbb3b83f422e9",
+      "byteLength": 131911,
+      "sourceDigest": "0x3546eea08410b6b88188924b29c36b352962f55fa6fe18e22b8a925d0d86d6a6",
+      "recipeDigest": "0xadc30c6e42fc1d0735da3d2639dc74ef9ec4d693e1926c2da16759cd971335f6",
+      "receiptDigest": "0x7e8f91c1b442e22f1d32892e2d41b4c7f63b8cc7830a9cfe8b431237b918035c",
+      "vectorsSha256": "0x05b0460300169028ba299043b2f1040268e05c9f26af5359ee8f10df63e879c3"
+    },
+    {
+      "id": "keel/controls",
+      "version": "0.1.0",
+      "outputDigest": "0x17347082298dbb1b9ac0d6ab3b23070a0779e5d7e1db532e46c85e168bbcfa47",
+      "byteLength": 31557,
+      "sourceDigest": "0xb240c04411086f0c0a41626c4128020d88288e30f04001adb0952a57ebafeef1",
+      "recipeDigest": "0x7920cabb8f6bc2ad630ea0a4c22fe7d544f3868290fa3a5f11a50e1c46b7e79f",
+      "receiptDigest": "0xae91bf582cf9ab94c19eeecc015ae227409b6a88e1ad9a00a32414f2796d8850",
+      "vectorsSha256": "0x6b13d0cbcf0cbaad7a0277448d90f7a66a0034a5a6c6c7e2741c0194ff3a0af8"
+    },
+    {
+      "id": "keel/core",
+      "version": "0.1.0",
+      "outputDigest": "0x26917a5e04cc4f567b93613154a82d0e1a17e899cfdd7fcb38d1413975b5fb5b",
+      "byteLength": 64290,
+      "sourceDigest": "0x41c08db003f284b1a907340ae4ca8766032af80c04ac54e48777d7cb8644727b",
+      "recipeDigest": "0x22fe42e7c3b21e3be8e88452732d901ffbe9b25f3dce7710336437bf64ff0caf",
+      "receiptDigest": "0x06ad487d4180b776eb53b0034847e1a32bfa4b5ed52292c079211e6fdd9f3dd0",
+      "vectorsSha256": "0xda069857d9639266440f5f348c56fa2e856fe6b2ec9b6c21709b5439b54534f8"
+    },
+    {
+      "id": "keel/decal",
+      "version": "0.1.0",
+      "outputDigest": "0x102afe25792220b0a295c2facc3f71fc7fc422e45d55fc9c1c7af4609ba29972",
+      "byteLength": 9564,
+      "sourceDigest": "0xa360decd2408a564ef4e17bff3c90247b60e7ac4852686297c8a7d20efa93dac",
+      "recipeDigest": "0xc628f6a4010921fec4259c5198a94ea5528babec838d382c68c5d11b3303bfeb",
+      "receiptDigest": "0xa19d218cd2e475f5f83d4625291148c5457080550f83ba1c578bd6131fbd08d9",
+      "vectorsSha256": "0xe54721179771919595109b56a433361ea4e9aa70de14b2ad3144b5f3dc8b552c"
+    },
+    {
+      "id": "keel/driver",
+      "version": "0.1.0",
+      "outputDigest": "0xe52702ecbcbbc71d70e894fa5f8d180480d51dc2aaa412269eab90a6c7e04953",
+      "byteLength": 7577,
+      "sourceDigest": "0x48eb66bb31c30b88e40f5c8f1c315f429d85ae998e00548e3d341ddc33c226e5",
+      "recipeDigest": "0x3f72946d97e39dafb720121dda05e65583f189538e26123b86a62065308442b7",
+      "receiptDigest": "0x27ee60aa12d4aa4945b50e51c04a97a75117e910c006cc7c4ccdc9cfbfe6a82e",
+      "vectorsSha256": "0x9794bfa929adbabfeeccc44a0f6e42dfc7bec9518ab2bc245b75bbff439e3e18"
+    },
+    {
+      "id": "keel/elevation",
+      "version": "0.1.0",
+      "outputDigest": "0xc2d07e39bfcb321e99c403053d4aad951fbdd5602b5cfdbb13facb4ace17264c",
+      "byteLength": 18552,
+      "sourceDigest": "0xd367eb63bbf02092417c5fa4a5584057ed39f07d7a20243448d5476efe53003d",
+      "recipeDigest": "0x28c57dc829f5ad4a3dfe05c0836a0724de593df303262cb270e2771ba02f1925",
+      "receiptDigest": "0x40de7623265600baef32058c00d08a28a0ee4e2125fffd4d431202527c74a015",
+      "vectorsSha256": "0x20f25b31d152838fe0add4a9faa4cf2e32067f388841bc9e202d0790cbd7be48"
+    },
+    {
+      "id": "keel/entity",
+      "version": "0.1.0",
+      "outputDigest": "0xd8a7df7490eb67c19bb7d79592fb0d4ecce2cb56e0ec4347c13bffa65068a4ee",
+      "byteLength": 61419,
+      "sourceDigest": "0x98fe3c7896556b21dec337803e0ff04ae0f421decd2c0a91fd7602ed247cfe80",
+      "recipeDigest": "0x6cbd2759c540e08db48de169026be778a8172f1c5fb08c138ae54b078f7ccf96",
+      "receiptDigest": "0xd032d138fd554564f8392bab035578d3a54c18bbb29f4ac65884848f6a42381a",
+      "vectorsSha256": "0x89d10950af8a5d0f0422538d8f43c0b4261b980dcdcef7078902eebcd83d66ab"
+    },
+    {
+      "id": "keel/flora",
+      "version": "0.1.0",
+      "outputDigest": "0x6ce9bcf5f64728707cfcf31f44ab29fd0daf423fe85dc5a4b6737fad90f0f92f",
+      "byteLength": 61191,
+      "sourceDigest": "0xbcd6066777e4741ab9252aeb9cbe5e62a65eb16477dafe104385b178ec43d986",
+      "recipeDigest": "0x88186549abe9babdf2d57611a3a28b031cbd9e675f6ee247146cc6224e29acbd",
+      "receiptDigest": "0x76c68b89116f0f3a7dc2a99d98a14cc65483ca62b7885024d390f12143139e59",
+      "vectorsSha256": "0xe4fa06f9e739a03341676d0b607aa57381a25006dcae722a9fa378f198422b2f"
+    },
+    {
+      "id": "keel/handheld",
+      "version": "0.1.0",
+      "outputDigest": "0x565a6217ab211e71a7f91b34265221c10ab46ed1a3d9c53bb1788b31f510d396",
+      "byteLength": 35899,
+      "sourceDigest": "0x5656a3876e9b3af597f34d0a38607152f4bc5ed9a57ba15f41e5276f880b05ef",
+      "recipeDigest": "0x9948bca1d0e178d173fe09e4bb376530b190a0b91e32b672e6b42c5ea2782456",
+      "receiptDigest": "0xe6ba9875420ca4cf3f8552e058ec4335f17f4c2cafb94ccbc6ce085666038063",
+      "vectorsSha256": "0xb4da8571a8dca26c3c67390fb8a6680ec0430a84c94e0a15af7fc957c67c9237"
+    },
+    {
+      "id": "keel/import",
+      "version": "0.1.0",
+      "outputDigest": "0xafd860d0f003d63dd0b9b87dfd6791f6fea63a474e68a06244c1fe8da0cd03d1",
+      "byteLength": 115700,
+      "sourceDigest": "0x65f1209edfed88aea09dfe450b3e4efddad716ad8d7257eca25d30dee73e9206",
+      "recipeDigest": "0x8fcfcaaac8388261969f857e8b766df0bed53d9039af727eb245a1668cf276b6",
+      "receiptDigest": "0x9be5a93876158f74e33dc4d8965ad366b40f4def8b57353fc7821bb082f84926",
+      "vectorsSha256": "0xb9bbe8ef894cdd05a1e8f742f96d599d3831c5ba1cdd9c4c436bdb6d6fbafbd1"
+    },
+    {
+      "id": "keel/input",
+      "version": "0.1.0",
+      "outputDigest": "0x50c4d7f76a7545c88d3749b894cc02a4fb4b064d44bea5b0c4d971e5a1fb3c44",
+      "byteLength": 6865,
+      "sourceDigest": "0xfc74b149868157d391ec62590cb95cc549b6bada55b0219206bbc6336d36f539",
+      "recipeDigest": "0xe1e48f0c7e659e54e01766dde383e6aea7bed1ea1787f3cee5da3926b2fda531",
+      "receiptDigest": "0xcfd55968192265f00efacaa376d5c4dc61320503eac25022a11064b71420acab",
+      "vectorsSha256": "0xba1a96101ac3474c9373eeb016d68a0d574a4cf8f82ebd9957a50b6f98805e52"
+    },
+    {
+      "id": "keel/level",
+      "version": "0.1.0",
+      "outputDigest": "0xf3e962ffa16f9ae5a802fbf23b122b0391eb2c1b584d593b261f5f9a5c405f27",
+      "byteLength": 65385,
+      "sourceDigest": "0xf16ae44110036d50274756e3d726e2cfe8923746d4aa03ecfe1717319ec97d7a",
+      "recipeDigest": "0x18a6bb73c54aec31c0f861846dbfa9ac7f8ee01edf71b7098cb7802a1dae8733",
+      "receiptDigest": "0x072723f904a03e5490908d301f1003637f6b6097650bab21fdc67f722c06a4f5",
+      "vectorsSha256": "0x030077a2015e683451619dcf3e104c4901e9eb813decb047c37c75e1a8fad9cb"
+    },
+    {
+      "id": "keel/lit",
+      "version": "0.1.0",
+      "outputDigest": "0x0370049da9847977b225035bda3c7986082be0097d3270406da237f81cd1f735",
+      "byteLength": 423740,
+      "sourceDigest": "0x7ed068df30d1666970a06b0c0c7f272d9538de7c1f804f189af70263c8cbc344",
+      "recipeDigest": "0xea9200c67f45a1489d2041d2bb93b2276f34675a4b953bdfcc1f6c0d3ad44cb3",
+      "receiptDigest": "0x647147aafc0b9f95c3859d069c7a57a6d7e4cbce4582d8ed5c2a34fbbca7f6e1",
+      "vectorsSha256": "0xb866411397ae55a18db396fc569220715dc2ddb56943cb67a12e16c2f5ecbb67"
+    },
+    {
+      "id": "keel/lod",
+      "version": "0.1.0",
+      "outputDigest": "0x353d73f5db52a18f3ce616fd3ceec92242be1bb4bde1024556307cb3db50b05b",
+      "byteLength": 6210,
+      "sourceDigest": "0x82f5312b519aff51fef5e91f6f9f8b1d23cd09cde8c229e43b21d2b9def7dbc6",
+      "recipeDigest": "0x67b16db61824f79e1007ff10dc1249bbb032a726854e7b7d05cbe62f57ee3f72",
+      "receiptDigest": "0x65e1a64611f74ba5119ea7d385b66508e15e98246a667a2e3cd5ace7c7a51c94",
+      "vectorsSha256": "0xc77171d1b8b621c07189839a7b61313c4a6afa9eb0eb29d21fc9cb8a0e72bc7b"
+    },
+    {
+      "id": "keel/materials",
+      "version": "0.1.0",
+      "outputDigest": "0xfbecf5306627d3b227de69a9ef4b7ba1459488192fea7e633714afd57374bfce",
+      "byteLength": 45649,
+      "sourceDigest": "0x65c63baa26248329d09142534ba4e6bb97b28dceb1ae034e97e3bb7216e1519e",
+      "recipeDigest": "0x5713976e0dc4a29cfffe674fb6d2914f39655835ec6e980ac4031165db1396ff",
+      "receiptDigest": "0x5f721a57a9b4f5e861293f727a345c5ce5ec809d8f9f1eb678fd0185f827b069",
+      "vectorsSha256": "0x280220b55ad7af5d193a85925bb0e629d4a9f17dab10f111b3cc482f1984433f"
+    },
+    {
+      "id": "keel/object",
+      "version": "0.1.0",
+      "outputDigest": "0xe18953bee04683efd12644cb7934adae8b406aecf3ad5fee67093af626eb8d8d",
+      "byteLength": 41197,
+      "sourceDigest": "0xef2b8ed606b72d97f18fc690ea979b67ec1dafdd518b0359ded683243871558c",
+      "recipeDigest": "0x2a631a7e6661401a4b30da4d0ec904053af9df46ba41f9f2c071a79e13bd9c51",
+      "receiptDigest": "0xeadb3c7acc3b533941dd008eeee0d4a1ff0cef74ff6210b04a2441984b5c0e18",
+      "vectorsSha256": "0x49bb57957b3b6f34c56638003b60f293136d4a74fc2f10fc8e859b83ccada413"
+    },
+    {
+      "id": "keel/particles",
+      "version": "0.1.1",
+      "outputDigest": "0x41a22cdd526ef0c38e5d7f5856d594119a91b3bd9d189c0851290a0396feb171",
+      "byteLength": 81586,
+      "sourceDigest": "0x75c23baaecd3d57c18828c5b223d34519153491cfc5d104085f751a2ecac9c85",
+      "recipeDigest": "0xdd944c2a3e1bdaf3877f853b9a96895fd6dace164af7268a1473fe1e10ef102e",
+      "receiptDigest": "0x8db60261969ffb08e2699c0cfbe2e6bf14e0ee67b8fe2f3b931a50f85e3b268c",
+      "vectorsSha256": "0xda523fa10756ef4d71f75ce3e9ef6f4bcccbce9e5c9e37ed731a9c5ee95a3e15"
+    },
+    {
+      "id": "keel/physics",
+      "version": "0.1.0",
+      "outputDigest": "0xc56cc170335a1adc429dfc4c7b3f92aab15db1423412b6f065cc2246fdc02d1c",
+      "byteLength": 10443,
+      "sourceDigest": "0xedb061630df01d02d0fee1ae3b91717c695c0c060df45f2fecd4d799ec67acc6",
+      "recipeDigest": "0x054a1420daeaccf531451a4067c9c5a07c5d82dc883af253f32a9c4cb2f2c742",
+      "receiptDigest": "0x0c9aed2f750a1dab144ed813d75d8129516f277152cbe7f48546325ea73a49b3",
+      "vectorsSha256": "0xa90fa536f3a36a754633d35c4ac122f1cdf90a4ae840ac2438efaee350415624"
+    },
+    {
+      "id": "keel/pipeline",
+      "version": "0.1.0",
+      "outputDigest": "0xa8c8175cc530880299f005b66029816e72d0eced1a199c2ba3ec9585d7722fc0",
+      "byteLength": 5046,
+      "sourceDigest": "0x806e99f69ca30f9c8b72b54133b1d80a9ff55479e97b6e712b16cefa035011d5",
+      "recipeDigest": "0x555341bb2fe1c4ac7de5d7a4d0efff68c020f6a3a96de77a3fc84a0479894a65",
+      "receiptDigest": "0x884426c6da21da930db14c8edd4441af731d983eb207c088224f94cc3ac5a38f",
+      "vectorsSha256": "0x156615de844bc85ea091d6d85a9f45fe0059d2330fc9e948271e118f1b8aa69b"
+    },
+    {
+      "id": "keel/proof",
+      "version": "0.1.0",
+      "outputDigest": "0x8ebe7aaa449b416f2e2b045b1ef776497e2a635f7bf34959b9624ffc9faf70a5",
+      "byteLength": 13680,
+      "sourceDigest": "0x2aac1a297382fefc49a5aad5f387c6c08bfe3196449379a1ae67aedca6fefe82",
+      "recipeDigest": "0xa5013002c50025b6fc34b737ee5e59dbfaa8f4643fb6083e93e1dc726fc5d8f3",
+      "receiptDigest": "0x97e2a4d810c344b4b9bfd0f76c63a38de6d2d3b47872e35db174aa1539812d1b",
+      "vectorsSha256": "0x4c7834b2071ce86bb667038d4bc51dbae578bf1ddeaca0d6b9502ca82824921e"
+    },
+    {
+      "id": "keel/render",
+      "version": "0.1.0",
+      "outputDigest": "0x094d69e1d9589b7e53a237148907a8940068826f0e98bd4a0f10c981dd09226f",
+      "byteLength": 69558,
+      "sourceDigest": "0x42b92150def4d24f03dba396b85cf9fb771c39a94103c3fb4af42205007f4491",
+      "recipeDigest": "0x7fbd5124d9d2073f2b71a93abf7e248a652bac0e0e024093829535aabbbe1de2",
+      "receiptDigest": "0x994103d69aea808a1b1cf618abd24b6b8fdb729eeac01b85359dfc4d8ef83160",
+      "vectorsSha256": "0xa327b077db8bd5bdc182a053d3976566b422acda1e9271324edf65675d35f74d"
+    },
+    {
+      "id": "keel/replay",
+      "version": "0.1.0",
+      "outputDigest": "0x5da35aceb7a85e2812fb8aca0a5eff3ec64cd2f58ae2ceff929cc69d2266c4d7",
+      "byteLength": 7309,
+      "sourceDigest": "0xa7307401d0d5e9a88360a14e0e27c0492d706a1d9b2eddeafe6fce89a4596b6d",
+      "recipeDigest": "0xe54041d1aed9903b3b3313b95e912216bdd399e2e70062cedf9cb2737657e6fb",
+      "receiptDigest": "0x3799077f2cb254fcd5b7306413cb90634cf69affb62ef38530c6d4a2a9c10d97",
+      "vectorsSha256": "0xc89a97b1429a8fb0d475419de1523a2bfaf6ecca9ec4fdb8dccdeb6a960c1149"
+    },
+    {
+      "id": "keel/road",
+      "version": "0.1.1",
+      "outputDigest": "0x538a23c8f9a7636f26eb8690d7ff51146cb2774482c8e3851d7a05d01f335f94",
+      "byteLength": 12023,
+      "sourceDigest": "0x801f62b2dbf754e74f8bcb05ee233c9392c7182ec0a39cfe0d5b1e03b16e0d83",
+      "recipeDigest": "0x64b8e83ab32c9c3ce3c817dd1e7be65098f184c5bf53c31da800e724c24ac457",
+      "receiptDigest": "0x3e68edcd86c229ac1b8c92456f99194ab2e985c82d7d9f4a9de1c10c8bafec28",
+      "vectorsSha256": "0x95f647f709cf42ef10cd725e364f4f45e18cbfdf073f542cabc063922f40660d"
+    },
+    {
+      "id": "keel/runtime",
+      "version": "0.1.0",
+      "outputDigest": "0x791d5664c0153904e96b1135ba06e883b779255a42364e323e1d767c8dab2f21",
+      "byteLength": 10389,
+      "sourceDigest": "0x5246607b4d39e6c02a91b480dbd05a9ff424d9118724efc1d8ef290112892ff6",
+      "recipeDigest": "0x48f01b84b9e196f62533a42dfe833c400efa99261c62060ae85154573dc00471",
+      "receiptDigest": "0x9844747bcfba8698a5b76e444ed5872c2f8b0aee2432fc6c8bb64163b8a7756d",
+      "vectorsSha256": "0xbcd07e674227228f73d177026b326ad888410205a2b3a1b356d5f8200afbc477"
+    },
+    {
+      "id": "keel/scene",
+      "version": "0.1.0",
+      "outputDigest": "0x35ddc860ac6a08ccc2425e1ea062651b8b00c6060a225efc836bf08a4e2cd718",
+      "byteLength": 30317,
+      "sourceDigest": "0x43fbb27710a155f3c2ff5a544e6324bbb247765565ec65b4dc95edcfce177b95",
+      "recipeDigest": "0xbfe8893af4ee6fee4027162981b7cb5fb7ba4803afbf020e194d5708f03e8e57",
+      "receiptDigest": "0xde6ea57f47db57c925f2fcd26a992f89dfeff347d477b5b28593ae148a9cdeb1",
+      "vectorsSha256": "0xace408f584fce13a3ec7fbcb644fc6a5941135d0575a128703e3687683b69ac8"
+    },
+    {
+      "id": "keel/studio",
+      "version": "0.1.0",
+      "outputDigest": "0xce36630bb340218ab0b08f963ccff07f059fb912ebc9a0ab4fbff2eff5a91f42",
+      "byteLength": 62007,
+      "sourceDigest": "0xed9e2b96b3299a143c84ff22764ab44440bf072b17c372bac37d62d6a7b1c88e",
+      "recipeDigest": "0xa2bfde2000607a73182f65d35ecc34d1b4fda8197b1d5555b7531a2bad508cf6",
+      "receiptDigest": "0xc4518418b57ed16aac72d6c807defa9d04000dac69991523004ebf7f50e2beb4",
+      "vectorsSha256": "0x94856d36d07c74c363bc886426db2af5c6d356b2c3c8d7d5e372804ee10797b6"
+    },
+    {
+      "id": "keel/targets",
+      "version": "0.1.0",
+      "outputDigest": "0x31a5c36ed554d1f662f2bc9f5cf3b3aefc7eb46b9fad240cb37ba1f9ee22d36c",
+      "byteLength": 3401,
+      "sourceDigest": "0x2095824460404f2323cbb7d159b2c4d2ffd1b5b290dd6c4be8c0b80be540c5ee",
+      "recipeDigest": "0x4c363193e56c9042ab1a6c581541183a23c08d1ea26458e40526c5e4aebd49da",
+      "receiptDigest": "0x7be28a89ff9c0234646a734d71d8e4851e47b99ac7ea7092fca3655d35c9ca26",
+      "vectorsSha256": "0x65a87c920b410f4004d78f15f25f171b1d3600798b0b30e10d56eadd8e27e365"
+    },
+    {
+      "id": "keel/terrain",
+      "version": "0.1.0",
+      "outputDigest": "0x3e08ae83b78df24ff7dca002b40fadb1a005792171b47abdc61d4742e797d306",
+      "byteLength": 138178,
+      "sourceDigest": "0xaa3d79810fe951ba38a40d5a7fc37076a99751c56e96611a113b670d38d0c7a2",
+      "recipeDigest": "0x21760b4e0c2cd97a811c731862424d0e5fb33a975dd3ed096a0bc7a55fdbe958",
+      "receiptDigest": "0x236f56b4193d5bc05f8839f0564cc65e5cb6f325b4d2d8ee69d680d26af4caaa",
+      "vectorsSha256": "0xe04852637fb79d9f7c1782011eea874c58f61121c34467b0bf3a2f85e29bac62"
+    },
+    {
+      "id": "keel/tiles",
+      "version": "0.1.0",
+      "outputDigest": "0xeaa5d38a9e319b3c4ff3c37a36d0c7323426b09a60496e80f871f2923176357c",
+      "byteLength": 18840,
+      "sourceDigest": "0xe2a2ef2efb57eff4651ccc8e462a50b1c8ea083b18275b08d1d5669983ec260a",
+      "recipeDigest": "0xe2c940457a5d032721e9f40d2f7f70b1b32828a6328b15949f1c19acae8d5bd3",
+      "receiptDigest": "0x26723ed3e60ea47cb21cd5dd6404ea7f18a1580c078e35d6daec723f19f11e40",
+      "vectorsSha256": "0x6a6cda57bace5f1acb4b66525e375004796fe077b5527b0dccb9236f37376201"
+    },
+    {
+      "id": "keel/tree-mechanics",
+      "version": "0.1.0",
+      "outputDigest": "0x530a82fb6a145d1a1809d0b6cf25a69c0edbcd81c8f9e62aba2d1d180e8745a5",
+      "byteLength": 15340,
+      "sourceDigest": "0xca446787ee68a19984bf3f41990ee9080b6120fd14c07bf743649c7dedde4c41",
+      "recipeDigest": "0x62b768b378ef8d0c7ce35f82fc6426a231ae0c6e3b9596ddd3c16b86fef55998",
+      "receiptDigest": "0xc112f5c81157a88aeb3279f7c212e91427a08d363fc9cfc76d8521556d91353b",
+      "vectorsSha256": "0x949e5025e1965f6451b2c1e38f78a1911f4f0463788835ae2ed3ee0b1d7c57e9"
+    },
+    {
+      "id": "keel/ui",
+      "version": "0.1.0",
+      "outputDigest": "0xc2cf40eee3487a032d618b7adb1e452e8b397c17b13da176a6cf50d9d2cc80ba",
+      "byteLength": 188864,
+      "sourceDigest": "0x8bf5b5ac2db53805f9a391be182c7fe83433cb87d46640ccaf1a09f277bf5abd",
+      "recipeDigest": "0x304885a293c0cc2d9e2f55fdaf2ff2d5a43a7a18b648344583661f8edd641e78",
+      "receiptDigest": "0x01f8ade675c3349bc8e70de36c7c3e017b5ce5923cbdf27a333467038bffcf92",
+      "vectorsSha256": "0xb831671e3fdab5ea4cd3fb3185f4941bdbe134680439b3600356922c6e331d84"
+    },
+    {
+      "id": "keel/vehicle",
+      "version": "0.1.0",
+      "outputDigest": "0x5d0ad975b1d8ef27cf7289342a34db3f07e88ce1d3408a06e8b09a714e368fbd",
+      "byteLength": 24140,
+      "sourceDigest": "0x85c6421c31f9402bc38eb9c594d0ce1c0f5a64a06333854a6bb5cad363989e25",
+      "recipeDigest": "0x6ebc01db8f5bea452a04099e220aee52614ee387a1b2271bb6e81f661f0061d0",
+      "receiptDigest": "0xc1a1f6721693e83f46574c4a6faa036e206a38048e60d704a73d1cb8e276e4c2",
+      "vectorsSha256": "0xf1f0cb54b9c8e2c0c1f83f83c804b387a7112cbf970119b10ee35cbb33701615"
+    },
+    {
+      "id": "keel/view",
+      "version": "0.1.0",
+      "outputDigest": "0xbe69e2a71b7d7eae9ba6acec272cd4a0129b1c6b1d735150751ba85ec86875d7",
+      "byteLength": 15055,
+      "sourceDigest": "0xda1934d8b1416263baa184b6bcef781c3d128c2dca9a736686b2fe0fc27a1a29",
+      "recipeDigest": "0x5243f3398da8e5fce203408bec286890d3272603ab0409a9faf61ef8b291bdf6",
+      "receiptDigest": "0x4b577a60811510985df3481893b744dcb41e76a8d6f7b84fc2f63a0ec2061f64",
+      "vectorsSha256": "0xe702e95be3c6c3a4532202013d44266a144536bf79fb487f51a95b9cd8e09f2f"
+    },
+    {
+      "id": "keel/world",
+      "version": "0.1.0",
+      "outputDigest": "0x9ca42a90b20a30390e910eadbb92af4644c601b03238a50fff35bfd128c77607",
+      "byteLength": 31920,
+      "sourceDigest": "0x07f74279f74fb11a316f717ef7da0726c0aa288fccb92bf2473ce6b92a69e9bf",
+      "recipeDigest": "0xe243235f6f3b4c93ebbdccecf626d2373d89b35407929bacd2b42c2177ea5b65",
+      "receiptDigest": "0x90c9218e57c9655fee9c307bb0c3fa03bddf5cae5d65deea4fdbea26fdc29f91",
+      "vectorsSha256": "0xfdaa957d225ca882eec975d517bf9311e7840f844a4d5ad1f4f0bab1603cf7c8"
+    },
+    {
+      "id": "keel/worldgen",
+      "version": "0.1.1",
+      "outputDigest": "0xc4f9ed5fd5160a9a03387cc4c6e618b2c2e7a07c19848a968859ea67d66b5bc1",
+      "byteLength": 223253,
+      "sourceDigest": "0x87faae260af02725fb8f6f59d4a1f3b206f24029690d688ebd266d873d165f81",
+      "recipeDigest": "0xdb44ac6fe552f6201c4ba0ea199c5f62dc535d0104a5c9a5644132fe326ee6ec",
+      "receiptDigest": "0xafb29bddf9a377536a8f015236f072627365f9aeda27464b53addcf680a26851",
+      "vectorsSha256": "0x98dcf47c83b67745299515d79a04d51442c2122733358aa2a1e0b9bb488bd7cc"
+    },
+    {
+      "id": "packs/animals",
+      "version": "1.0.0",
+      "outputDigest": "0x102ae7111f6ab2d2e25baff69e6ee12f16b5763d4dfde49013adb8e4fa52f58a",
+      "byteLength": 8207,
+      "sourceDigest": "0xc9968d9baaa7288b6b16c99b308a391b14300ea22a44be40c77b3efdf9c0d1af",
+      "recipeDigest": "0x878536c711519cb0b8303b8c69c9360bb7c1e69a07391d65b0c826739d0d295d",
+      "receiptDigest": "0x55ce7f4d524d0f3acf870d4557503c1041b65e510f66cb118b4fb3a825279e78",
+      "vectorsSha256": "0xac631622da45acab99ea0109c44a854c59c2fa249ce5b46f7379d2b00e231cf8"
+    },
+    {
+      "id": "packs/buildings",
+      "version": "1.0.1",
+      "outputDigest": "0x2f241bec9e119e2421864217dd575433b9e0c51d9c6a69e67bc368bbb44f903c",
+      "byteLength": 103655,
+      "sourceDigest": "0x1fc4f8582e0220897ca1737674f584e8938c9197941ad8149037b9a711c725a0",
+      "recipeDigest": "0x4aa21f7b41f31e185d7beffd35290f52a469919368b9efaeafbcd789721f1e0f",
+      "receiptDigest": "0x2fbc0e925b5ea301b5463323a0e807f8d41b8fa1e0c6744c5ed9a9793566db16",
+      "vectorsSha256": "0xe11a1a6a1f9642602f1da5f0246d52bce4470f09382352038c3e46e50bbcf251"
+    },
+    {
+      "id": "packs/cloth",
+      "version": "1.0.0",
+      "outputDigest": "0x35e5e06707c3b7fc67e8c109ad1d600468062250f25c5a242e6dec1640f3b75a",
+      "byteLength": 30476,
+      "sourceDigest": "0xf2f0ba552b1faff2f7707db0e69e139c467d1decc1e364703c38a695ec4460c8",
+      "recipeDigest": "0xfa8c4a22b1d899553cec23cf857be3bc165aba50faf8b1ccf35ca08df99138e7",
+      "receiptDigest": "0x664f7b0707140aef754d1d4abad21ddc2a338670a7fb8cd7b2a2e5b5c55a4b67",
+      "vectorsSha256": "0x5520ae093c8249c581a972e6104d383dc8f47d794823ed632f6a7df68de10dd1"
+    },
+    {
+      "id": "packs/creatures",
+      "version": "1.0.0",
+      "outputDigest": "0xc2d43857263d25bf6fec5b75c304db32fa4f2f60b1131d34242e4fe777100045",
+      "byteLength": 40573,
+      "sourceDigest": "0x59beb0e88c9f7ba1b4361b37eafc48461c4c8c58486e8d2bed91f22eabd5b453",
+      "recipeDigest": "0x000d7b9a7f0cb025cc4cdadfaebd9f63200364a555102a9cb671fc1366bddee9",
+      "receiptDigest": "0xea53234df6b722b4f775a6d4b931803a65744bd06dd2188d839e2401b8f5d981",
+      "vectorsSha256": "0x161b05b5e3bd29ad26051d4ce92ca5dde3bf11ca4b9895c8030a0d972deaec19"
+    },
+    {
+      "id": "packs/dungeon",
+      "version": "1.0.0",
+      "outputDigest": "0x36629505cfa0b0c55068e97362feae5977957ac0c97b98a07dc7d916f619b75d",
+      "byteLength": 67420,
+      "sourceDigest": "0xbff7b46600ebf646585a386ddc756ba4533d13bac70253415b8599057c63bad5",
+      "recipeDigest": "0xbf8c2a6156e1b7742e67e5fe42a8b06a6fdad0262c925abb41edb7015fd8a3aa",
+      "receiptDigest": "0x988a61f64f4df2ca2174e6ab054cfda903e6a371e28caa8b87656eb0e11451ab",
+      "vectorsSha256": "0x0ca97ca3bdac07a2c7e14db89597550963bdd5ad4a09ea382784935f2264c660"
+    },
+    {
+      "id": "packs/foliage",
+      "version": "1.0.0",
+      "outputDigest": "0x486d6bd8d5d64b0faf029df3f111a96db1cf80c6b9a84484d581721396d4c6de",
+      "byteLength": 36807,
+      "sourceDigest": "0xb649798e2c5def3c50f13c1f2a2e40f0fe765ce4206babf755ed2a21b60db79b",
+      "recipeDigest": "0x4aed10e22bd56820cb2d903331a18a0e735631c5ec541aa9afe697075b6628d1",
+      "receiptDigest": "0x0b57ff73276856725ac1e4d35a44e94475d4668d263bb9e0b3687c42afcbe64f",
+      "vectorsSha256": "0xe648a06893901e63cbc2f0e10431a5996b58ed12e22a8430b7fa4183fdfa9b04"
+    },
+    {
+      "id": "packs/humans",
+      "version": "1.0.0",
+      "outputDigest": "0x0eedc0141f2833a32d3510a86b001dd863334535756a2fb8fcec5abe3e391506",
+      "byteLength": 4495,
+      "sourceDigest": "0xc4cd3cd2510fb88ea4c9a517dda001ce5c669cf1b4280240e8bdb68186c36587",
+      "recipeDigest": "0x433c104bb841b7b8afc24d7ab6b79b81f45805e31ecea9c9231a57c75d7d8b01",
+      "receiptDigest": "0xe18209f74f543c67fa78e38be362e90fdef9a90df8a08461ba08282a87c4c8c6",
+      "vectorsSha256": "0xada26aac56a5c05cc29635286f4398d272fc0a3c390c40f8b54fd3e6f8c28d69"
+    },
+    {
+      "id": "packs/vehicles",
+      "version": "1.0.2",
+      "outputDigest": "0xe23c2e323cf84aa3b8316fe9f15c1c24d783d540402ef01cf17803b3d017e6db",
+      "byteLength": 189162,
+      "sourceDigest": "0x95e17139b3163e69794a9d262bc8d59d496c6d960f0c39522a3941df474e0db4",
+      "recipeDigest": "0xda3b3074cbe99abba9ee3eecd1919893119c0a4fc7824c22c27ad83f12708a91",
+      "receiptDigest": "0xd67df55fa3f19f146f98ac25acad133b8486f67c551442f7b337ab8fb86a6df4",
+      "vectorsSha256": "0xd41e0db11d8a9d4a3453cf2a37e121d1e7659d26dbf694300a77f0312bd2379d"
+    }
+  ]
+}

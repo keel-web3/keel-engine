@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: install/remove is idempotent and preserves other entries; traversal and symlink escapes rejected
+ok 1 - install/remove is idempotent and preserves other entries; traversal and symlink escapes rejected
+  ---
+  duration_ms: 26.183667
+  type: 'test'
+  ...
+# Subtest: server rendering retains the exact initial external-store snapshot
+ok 2 - server rendering retains the exact initial external-store snapshot
+  ---
+  duration_ms: 8.543625
+  type: 'test'
+  ...
+# Subtest: real React Strict Mode binds one engine API, canonical GL pixels, probes and teardown
+ok 3 - real React Strict Mode binds one engine API, canonical GL pixels, probes and teardown
+  ---
+  duration_ms: 6665.968916
+  type: 'test'
+  ...
+# Subtest: React hosts can bundle canonical runtime APIs and compose transforms with one shared React import
+ok 4 - React hosts can bundle canonical runtime APIs and compose transforms with one shared React import
+  ---
+  duration_ms: 76.878334
+  type: 'test'
+  ...
+# Subtest: React plugin exposes four object schemas, exact canonical theme, plans and additive scaffold
+ok 5 - React plugin exposes four object schemas, exact canonical theme, plans and additive scaffold
+  ---
+  duration_ms: 41.430542
+  type: 'test'
+  ...
+# Subtest: React theme is exactly canonical keel/ui and deterministic tokens preserve ramps
+ok 6 - React theme is exactly canonical keel/ui and deterministic tokens preserve ramps
+  ---
+  duration_ms: 18.493375
+  type: 'test'
+  ...
+# Subtest: store has stable hydration snapshot and unsubscribes; clock pauses, seeks and cleans pending frames
+ok 7 - store has stable hydration snapshot and unsubscribes; clock pauses, seeks and cleans pending frames
+  ---
+  duration_ms: 0.453042
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7491.033541

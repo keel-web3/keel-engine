@@ -1,0 +1,5 @@
+
+> keel-engine@0.1.1 typecheck
+> tsc -p tsconfig.json
+
+npm run typecheck  16.06s user 0.81s system 167% cpu 10.102 total

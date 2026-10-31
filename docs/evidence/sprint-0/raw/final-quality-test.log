@@ -1,0 +1,50 @@
+
+> keel-engine@0.1.1 quality:test
+> node --test tools/test/quality-audit.test.mjs
+
+TAP version 13
+# Subtest: file roles give entries and features smaller budgets than engine libraries
+ok 1 - file roles give entries and features smaller budgets than engine libraries
+  ---
+  duration_ms: 1.279416
+  type: 'test'
+  ...
+# Subtest: audit warns on long modules, overlong functions and oversized argument lists
+ok 2 - audit warns on long modules, overlong functions and oversized argument lists
+  ---
+  duration_ms: 24.663875
+  type: 'test'
+  ...
+# Subtest: nested helpers use the internal argument limit inside exported functions
+ok 3 - nested helpers use the internal argument limit inside exported functions
+  ---
+  duration_ms: 1.546542
+  type: 'test'
+  ...
+# Subtest: audit applies filename conventions and directory limits while ignoring generated outputs and sibling projects
+ok 4 - audit applies filename conventions and directory limits while ignoring generated outputs and sibling projects
+  ---
+  duration_ms: 39.873709
+  type: 'test'
+  ...
+# Subtest: scan roots, path roles and thresholds can be supplied by a repository profile
+ok 5 - scan roots, path roles and thresholds can be supplied by a repository profile
+  ---
+  duration_ms: 2.283291
+  type: 'test'
+  ...
+# Subtest: repository profiles can exclude an exact generated source artifact
+ok 6 - repository profiles can exclude an exact generated source artifact
+  ---
+  duration_ms: 1.872875
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 452.129792
