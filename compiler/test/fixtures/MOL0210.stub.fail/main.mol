@@ -1,0 +1,8 @@
+// expect: MOL0210 line 5
+module main
+
+fn f() -> i32 {
+  return engine.count()
+}
+
+use space.other

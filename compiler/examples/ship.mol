@@ -4,6 +4,8 @@
 module space.ship
 
 use space.flight
+use stubs
+use space.dock
 use space.damage
 use space.weapons
 

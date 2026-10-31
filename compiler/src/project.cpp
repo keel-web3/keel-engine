@@ -1,8 +1,10 @@
 #include "project.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 
 #include "parser.hpp"
@@ -21,53 +23,90 @@ std::vector<std::string> mol_files(const fs::path& dir) {
   for (const auto& entry : fs::directory_iterator(dir, ec)) {
     if (entry.path().extension() == ".mol") out.push_back(entry.path().string());
   }
+  std::sort(out.begin(), out.end());
   return out;
+}
+
+// The module a file declares, without parsing it: comments and blanks, then the module line.
+std::string module_line(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  std::string line;
+  const std::string word = std::string(kModuleWord) + " ";
+  while (std::getline(in, line)) {
+    if (line.empty() || line.rfind("//", 0) == 0) continue;
+    if (line.rfind(word, 0) != 0) return "";
+    return line.substr(word.size());
+  }
+  return "";
+}
+
+bool read_file(const std::string& path, bool requested, Project& project, Diagnostics& diags) {
+  SourceFile source;
+  source.path = path;
+  source.requested = requested;
+  std::ifstream in(path, std::ios::binary);
+  int index = static_cast<int>(project.files.size());
+  if (!in) {
+    project.files.push_back(source);
+    Span span;
+    span.file = index;
+    diags.add(Code::MOL0603, span, "can't open " + path);
+    return false;
+  }
+  std::stringstream buffer;
+  buffer << in.rdbuf();
+  source.text = buffer.str();
+  project.files.push_back(std::move(source));
+  auto module = parse_module(project.files.back().text, index, diags);
+  if (!module) return false;
+  project.modules.push_back(std::move(module));
+  return true;
 }
 
 }  // namespace
 
 bool load_project(const std::vector<std::string>& paths, Project& project, Diagnostics& diags) {
   std::map<std::string, bool> wanted;
+  std::vector<fs::path> folders;
   for (const std::string& path : paths) {
     std::error_code ec;
     if (fs::is_directory(path, ec)) {
       for (const std::string& file : mol_files(path)) wanted[file] = true;
+      folders.push_back(path);
       continue;
     }
     wanted[path] = true;
     fs::path dir = fs::path(path).parent_path();
-    if (dir.empty()) dir = ".";
-    if (fs::exists(dir / "stubs.mol", ec)) {
-      for (const std::string& file : mol_files(dir)) {
-        std::string same = dir == "." && fs::path(path).parent_path().empty() ? base_name(file) : file;
-        if (wanted.count(same) == 0) wanted[same] = false;
-      }
-    }
+    folders.push_back(dir.empty() ? fs::path(".") : dir);
   }
   bool ok = true;
-  for (const auto& [path, requested] : wanted) {
-    SourceFile source;
-    source.path = path;
-    source.requested = requested;
-    std::ifstream in(path, std::ios::binary);
-    int index = static_cast<int>(project.files.size());
-    if (!in) {
-      project.files.push_back(source);
-      Span span;
-      span.file = index;
-      diags.add(Code::MOL0603, span, "can't open " + path);
-      ok = false;
-      continue;
+  std::set<std::string> have;
+  for (const auto& [path, requested] : wanted) ok = read_file(path, requested, project, diags) && ok;
+  for (const auto& m : project.modules) have.insert(m->name);
+
+  // `use` is what brings a module in. The folder is only where to look for it.
+  std::map<std::string, std::string> by_name;
+  bool scanned = false;
+  for (size_t i = 0; i < project.modules.size(); i += 1) {
+    std::vector<std::string> names;
+    for (const DeclP& d : project.modules[i]->decls) {
+      if (d->kind == DK::Use) names.push_back(d->name);
     }
-    std::stringstream buffer;
-    buffer << in.rdbuf();
-    source.text = buffer.str();
-    project.files.push_back(std::move(source));
-    auto module = parse_module(project.files.back().text, index, diags);
-    if (module) {
-      project.modules.push_back(std::move(module));
-    } else {
-      ok = false;
+    for (const std::string& name : names) {
+      if (have.count(name) != 0) continue;
+      if (!scanned) {
+        scanned = true;
+        for (const fs::path& dir : folders) {
+          for (const std::string& file : mol_files(dir)) {
+            std::string found = module_line(file);
+            if (!found.empty()) by_name.emplace(found, file);
+          }
+        }
+      }
+      auto it = by_name.find(name);
+      if (it == by_name.end()) continue;
+      have.insert(name);
+      ok = read_file(it->second, false, project, diags) && ok;
     }
   }
   project.types = std::make_unique<Types>();

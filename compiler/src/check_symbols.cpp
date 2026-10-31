@@ -34,14 +34,15 @@ void Checker::declare(std::map<std::string, Decl*>& table, Decl& d) {
 }
 
 void Checker::collect_module(Module& m) {
+  file_module_[m.file] = &m;
   for (DeclP& dp : m.decls) {
     Decl& d = *dp;
+    decl_home_[&d] = &m;
     switch (d.kind) {
       case DK::TypeStruct:
       case DK::TypeEnum:
         if (t_.builtin(d.name) != nullptr) d_.add(Code::MOL0202, d.span, "`" + d.name + "` is a built-in type");
         declare(types_, d);
-        decl_home_[&d] = &m;
         break;
       case DK::Event: declare(events_, d); break;
       case DK::Face: declare(faces_, d); break;
@@ -85,8 +86,10 @@ const Type* Checker::resolve(const TypeRef& ref) {
   } else if (const Type* builtin = t_.builtin(ref.name)) {
     out = builtin;
   } else if (auto it = types_.find(ref.name); it != types_.end()) {
+    reach(*it->second, ref.span);
     out = t_.of_decl(it->second->kind == DK::TypeEnum ? TK::Enum : TK::Struct, it->second);
   } else if (auto face = faces_.find(ref.name); face != faces_.end()) {
+    reach(*face->second, ref.span);
     out = t_.of_decl(TK::Row, face->second);
   } else {
     d_.add(Code::MOL0207, ref.span, "`" + ref.name + "` isn't a type");
@@ -202,9 +205,22 @@ const Type* Checker::member_type(Decl& m) {
   }
 }
 
-Decl* Checker::stub_fn(const std::string& name) {
+Decl* Checker::stub_fn(const std::string& name, const Span& at) {
   auto it = stub_fns_.find(name);
-  return it == stub_fns_.end() ? nullptr : it->second;
+  if (it == stub_fns_.end()) return nullptr;
+  reach(*it->second, at);
+  return it->second;
+}
+
+// A name in another module is reachable only through a `use` in the file that names it.
+void Checker::reach(Decl& d, const Span& at) {
+  auto home = decl_home_.find(&d);
+  auto here = file_module_.find(at.file);
+  if (home == decl_home_.end() || here == file_module_.end() || home->second == here->second) return;
+  for (DeclP& line : here->second->decls) {
+    if (line->kind == DK::Use && line->name == home->second->name) return;
+  }
+  d_.add(Code::MOL0210, at, "`" + d.name + "` is in " + home->second->name + ", and this file has no `use " + home->second->name + "`");
 }
 
 Module* Checker::used_module(const std::string& short_name) {

@@ -9,7 +9,7 @@ namespace {
 
 const char* kind_name(DK kind) {
   switch (kind) {
-    case DK::Module: return "module";
+    case DK::Module: return kModuleWord;
     case DK::Use: return "use";
     case DK::Const: return "const";
     case DK::TypeStruct:

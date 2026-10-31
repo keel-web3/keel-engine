@@ -345,6 +345,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
     return t_.of_decl(TK::Struct, s->second);
   }
   if (auto f = faces_.find(name); f != faces_.end()) {
+    reach(*f->second, e.span);
     if (c_.where == Where::Fn) {
       d_.add(Code::MOL0318, e.span, "pure code can't read rows");
       return t_.error();
@@ -354,6 +355,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
     return t_.of_decl(TK::Query, f->second);
   }
   if (auto s = stub_consts_.find(name); s != stub_consts_.end()) {
+    reach(*s->second, e.span);
     e.ref = Ref::Stub;
     e.decl = s->second;
     return decl_type(*s->second);
@@ -417,6 +419,7 @@ const Type* Checker::check_field(Expr& e) {
     if (banned_use(base.text, base.span, false) || banned_use(e.text, e.span, true)) return t_.error();
     std::string full = base.text + "." + e.text;
     if (auto it = stub_consts_.find(full); it != stub_consts_.end()) {
+      reach(*it->second, e.span);
       e.ref = Ref::Stub;
       e.decl = it->second;
       return decl_type(*it->second);

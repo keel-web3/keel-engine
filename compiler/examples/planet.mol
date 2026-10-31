@@ -4,6 +4,7 @@
 module space.planet
 
 use space.terrain
+use stubs
 use space.universe
 
 recipe town_art(body: Body) {
@@ -61,4 +62,15 @@ kind System {
   draw sun(system.star)
 
   spawn Planet each system.bodies { address: it.address, body: it }
+}
+
+// A world's ground: six faces, four children each. The engine picks the cells.
+space ground(body: Body) {
+  cells cube_tree
+  keep desktop 1500, phone 900, n64 64, gbc 0
+  item patch(cell) = bake_patch(body, cell)
+  level full = patches
+  level card = bake_card(body, size: 512)
+  level disc = to_disc(body, size: 32)
+  level badge = to_tiles(body, size: 16, colours: 4)
 }

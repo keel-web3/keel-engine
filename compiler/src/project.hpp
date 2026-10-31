@@ -1,5 +1,5 @@
-// What's being compiled. A folder holding stubs.mol is one project, and all its .mol files
-// share their names. A lone file is its own project. Every file is read in sorted order.
+// What's being compiled: the files named, then every module they reach through `use`. A file's
+// folder is only where a used module is looked for. Nothing is shared by sitting in the same folder.
 #pragma once
 #include <memory>
 #include <string>

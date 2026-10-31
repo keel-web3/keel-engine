@@ -1,0 +1,7 @@
+module main
+
+use space.other
+
+fn make() -> Thing {
+  return Thing(1)
+}

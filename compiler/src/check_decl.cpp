@@ -322,10 +322,12 @@ void Checker::check_draw(Decl& m) {
         d_.add(Code::MOL0201, e.span, "`" + name + "` isn't a space");
         return;
       }
+      reach(*it->second, e.span);
       e.type = call_decl(e, *it->second, 0, Ref::Space);
     } else if (auto it = recipes_.find(name); it != recipes_.end() && m.kind == DK::Draw) {
+      reach(*it->second, e.span);
       e.type = call_decl(e, *it->second, 0, Ref::Recipe);
-    } else if (Decl* stub = stub_fn(prefix + name)) {
+    } else if (Decl* stub = stub_fn(prefix + name, e.span)) {
       e.type = call_decl(e, *stub, 0, Ref::Stub);
     } else {
       d_.add(Code::MOL0201, e.span, "`" + std::string(prefix) + name + "` isn't declared");
@@ -376,7 +378,7 @@ void Checker::check_join(Decl& m) {
 }
 
 void Checker::check_home(Decl& m) {
-  Decl* stub = stub_fn("Home." + m.name);
+  Decl* stub = stub_fn("Home." + m.name, m.span);
   if (stub == nullptr) {
     d_.add(Code::MOL0201, m.span, "`Home." + m.name + "` isn't declared");
     return;

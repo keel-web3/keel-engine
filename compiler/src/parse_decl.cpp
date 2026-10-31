@@ -335,10 +335,10 @@ DeclP Parser::declaration(Scope scope) {
 }
 
 DeclP Parser::top_keyword(const std::string& word, bool stub) {
-  if (stub && word != "fn" && word != "type" && word != "const" && word != "module") {
-    fail(Code::MOL0110, cur().span, "stub declares a fn, type, const or module");
+  if (stub && word != "fn" && word != "type" && word != "const" && word != kModuleWord) {
+    fail(Code::MOL0110, cur().span, std::string("stub declares a fn, type, const or ") + kModuleWord);
   }
-  if (word == "module") {
+  if (word == kModuleWord) {
     advance();
     DeclP d = make_decl(stub ? DK::StubModule : DK::Module);
     d->stub = stub;

@@ -4,6 +4,8 @@
 module space.dock
 
 use space.trade
+use stubs
+use space.ship
 
 const DAY: i64 = 600 * TICK
 

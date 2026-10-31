@@ -4,6 +4,10 @@
 
 module stubs
 
+use space.flight
+use space.terrain
+use space.ship
+
 stub module space.damage
 stub module space.weapons
 stub module space.trade

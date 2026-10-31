@@ -122,14 +122,3 @@ recipe height(at: Vec3, radius: f64, seed: u32) {
 
 vector height_near "vectors/height_near.json" = height.near
 vector height_far "vectors/height_far.json" = height.far
-
-// A world's ground: six faces, four children each. The engine picks the cells.
-space ground(body: Body) {
-  cells cube_tree
-  keep desktop 1500, phone 900, n64 64, gbc 0
-  item patch(cell) = bake_patch(body, cell)
-  level full = patches
-  level card = bake_card(body, size: 512)
-  level disc = to_disc(body, size: 32)
-  level badge = to_tiles(body, size: 16, colours: 4)
-}

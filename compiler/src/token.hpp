@@ -7,6 +7,9 @@
 
 namespace molten {
 
+// The keyword that opens a file. It may be renamed, so this is the only place it's spelled.
+inline constexpr const char* kModuleWord = "module";
+
 enum class Tok { Ident, Int, Float, Str, Punct, Newline, End };
 
 struct Token {

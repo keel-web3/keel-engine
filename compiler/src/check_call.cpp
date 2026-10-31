@@ -269,11 +269,11 @@ const Type* Checker::call_field(Expr& e) {
   Expr& base = *callee.kids[0];
   const std::string& method = callee.text;
   // A stub const and a stub namespace can share a word, such as `trees` and `trees.of`.
-  bool stub_value_namespace = base.kind == EK::Name && stub_consts_.count(base.text) != 0 && stub_fn(base.text + "." + method) != nullptr;
+  bool stub_value_namespace = base.kind == EK::Name && stub_consts_.count(base.text) != 0 && stub_fn(base.text + "." + method, e.span) != nullptr;
   if (base.kind == EK::Name && (stub_value_namespace || !bound_value(base.text))) {
     if (banned_use(base.text, base.span, false) || banned_use(method, callee.span, true)) return t_.error();
     std::string full = base.text + "." + method;
-    if (Decl* stub = stub_fn(full)) return call_decl(e, *stub, 0, Ref::Stub);
+    if (Decl* stub = stub_fn(full, e.span)) return call_decl(e, *stub, 0, Ref::Stub);
     if (modules_.count(base.text) != 0) {
       if (used_module(base.text) == nullptr) {
         d_.add(Code::MOL0204, base.span, "add `use` for module `" + base.text + "`");
@@ -293,7 +293,7 @@ const Type* Checker::call_field(Expr& e) {
     return t_.error();
   }
   if (type->kind == TK::Query) return call_query(e, type, method);
-  if (Decl* stub = stub_fn(type->name + "." + method)) return call_decl(e, *stub, 1, Ref::Stub);
+  if (Decl* stub = stub_fn(type->name + "." + method, e.span)) return call_decl(e, *stub, 1, Ref::Stub);
   if (Decl* fn = type_fn(*type, method, base.span); fn != nullptr) return call_decl(e, *fn, 1, Ref::Fn);
   d_.add(Code::MOL0201, callee.span, type->name + " has no fn `" + method + "`");
   return t_.error();
@@ -325,7 +325,7 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
     return cast;
   }
   if (name == "Vec3") return build_value(e, name);
-  if (auto it = types_.find(name); it != types_.end() && it->second->kind == DK::TypeStruct && !it->second->members.empty()) return build_value(e, name);
+  if (auto it = types_.find(name); it != types_.end() && it->second->kind == DK::TypeStruct && !it->second->members.empty()) { reach(*it->second, e.span); return build_value(e, name); }
   if (Decl* m = find_member(name); m != nullptr && m->kind == DK::Action) return call_decl(e, *m, 0, Ref::Action);
   if (c_.module != nullptr) {
     auto it = module_names_.find(c_.module->short_name + "." + name);
@@ -335,9 +335,9 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
       return t_.error();
     }
   }
-  if (auto it = recipes_.find(name); it != recipes_.end()) return call_decl(e, *it->second, 0, Ref::Recipe);
-  if (auto it = spaces_.find(name); it != spaces_.end()) return call_decl(e, *it->second, 0, Ref::Space);
-  if (Decl* stub = stub_fn(name)) return call_decl(e, *stub, 0, Ref::Stub);
+  if (auto it = recipes_.find(name); it != recipes_.end()) { reach(*it->second, e.span); return call_decl(e, *it->second, 0, Ref::Recipe); }
+  if (auto it = spaces_.find(name); it != spaces_.end()) { reach(*it->second, e.span); return call_decl(e, *it->second, 0, Ref::Space); }
+  if (Decl* stub = stub_fn(name, e.span)) return call_decl(e, *stub, 0, Ref::Stub);
   if (is_builtin_fn(name)) return call_builtin(e, name, want);
   d_.add(Code::MOL0201, callee.span, "`" + name + "` isn't declared");
   return t_.error();

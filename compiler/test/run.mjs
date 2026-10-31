@@ -122,7 +122,7 @@ for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs']) {
     writeFileSync(join(folder, file), file === 'planet.mol' ? text.replace('draw town_art(land) at', 'draw town_art(body) at') : text)
   }
   const found = diagnostics(molten('check', folder, '--json')) ?? []
-  check('passing `body` to town_art is a type error', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 50, JSON.stringify(found))
+  check('passing `body` to town_art is a type error', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 51, JSON.stringify(found))
 }
 
 // --- fmt. ---

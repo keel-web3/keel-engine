@@ -55,7 +55,8 @@ class Checker {
   const Type* member_type(Decl& m);
   const Type* infer(Decl& m);
   Ctx ctx_for(Decl* owner, Decl* cut, Module* module);
-  Decl* stub_fn(const std::string& name);
+  Decl* stub_fn(const std::string& name, const Span& at);
+  void reach(Decl& d, const Span& at);
   Module* used_module(const std::string& short_name);
   bool known_namespace(const std::string& name) const;
   void note_read(Decl* d);
@@ -146,6 +147,7 @@ class Checker {
 
   std::map<std::string, Decl*> types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
   std::map<std::string, Decl*> stub_fns_, stub_consts_;
+  std::map<int, Module*> file_module_;
   std::map<std::string, Decl*> module_names_;  // terrain.hash
   std::map<std::string, Module*> modules_;     // By short name.
   std::map<Decl*, Module*> decl_home_;         // Which module declared a type.

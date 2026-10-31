@@ -229,6 +229,7 @@ void Checker::send(Stmt& s) {
 
 void Checker::spawn_fields(const Span& span, const std::string& kind_name, std::vector<FieldInit>& fields) {
   auto kind = kinds_.find(kind_name);
+  if (kind != kinds_.end()) reach(*kind->second, span);
   if (kind == kinds_.end()) {
     d_.add(Code::MOL0201, span, "`" + kind_name + "` isn't a kind");
     return;
