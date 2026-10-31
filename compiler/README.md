@@ -1,6 +1,6 @@
 # Molten compiler
 
-C++20 with no third-party dependencies. `docs/MOLTEN.md` in keel-space is the language. `examples/` holds exact copies of the M0 files.
+C++20 with no third-party dependencies. `docs/MOLTEN.md` in keel-space is the language. `examples/` began as the M0 files and now carries what M2 changed.
 
 ```bash
 compiler/build.sh                 # or: cmake -S compiler -B compiler/build/cmake && cmake --build compiler/build/cmake
@@ -12,11 +12,13 @@ node compiler/test/mutants.mjs    # proves each test fails when what it guards i
 molten check PATH... [--json]
 molten fmt FILE [--write | --check]
 molten outline NAME [PATH] [--json]
-molten build --target cpp FILE -o DIR [--partial] [--json]
+molten build --target cpp|wasm FILE -o DIR [--partial] [--keep-all] [--emcc PATH] [--json]
+molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]
+molten why PATH FILE [--json]
 molten codes [--json]
 ```
 
-A folder with a `stubs.mol` in it is one project, and its files share names. A lone file stands alone.
+Files reach each other only through `use`. A build holds only what its entry reaches: its `show` lines, or everything in the file when it has none. `--keep-all` keeps the rest, for a host that calls in by name. Each build writes `<recipe>.parts.json`, `<module>.module.json` (a `keel-engine-link@1`) and `shared.json`. Top-level type, recipe, kind and event names are one table across a project, so they can't repeat.
 
 | To change | Look in |
 | --- | --- |
@@ -25,6 +27,8 @@ A folder with a `stubs.mol` in it is one project, and its files share names. A l
 | Types and names | `src/check_*.cpp` |
 | Who can write what | `Checker::assign` in `src/check_stmt.cpp` |
 | C++ output | `src/lower_cpp.cpp`, `src/runtime_header.cpp` |
+| What a build keeps | `src/reach.cpp` |
+| Manifests | `src/main.cpp`, `recipe_manifest` in `src/lower_cpp.cpp` |
 | A missing engine name | `examples/stubs.mol` |
 
 A new code needs `CODE.pass.mol` and `CODE.fail.mol`. A fail fixture starts with `// expect: CODE line N`, and `// run: ...` replaces `check` where the code comes from another command.

@@ -235,6 +235,8 @@ ask space.crate 'box(seed: 3).lid.rule.shed'
 holds crate.hpp 'inline void shed' 'crate .lid.rule.shed'
 lacks crate.hpp 'inline void settle' 'crate .lid.rule.shed'
 lacks crate.hpp 'part_handle' 'crate .lid.rule.shed'
+printf '#include "crate.hpp"\nint main() {}\n' > "$out/paths/o/compiles.cpp"
+if clang++ $flags -fsyntax-only -I"$out/paths/o" "$out/paths/o/compiles.cpp"; then pass "a path to a rule that loses a part compiles alone"; else fail "a path to a rule that loses a part doesn't compile"; fi
 ask space.crate 'box(seed: 3).lid.var.health'
 lacks crate.hpp 'part_handle' 'crate .lid.var.health'
 cat >> "$out/paths/world.mol" <<'PLANT'
