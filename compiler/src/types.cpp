@@ -1,0 +1,118 @@
+#include "types.hpp"
+
+#include <cstdint>
+
+namespace molten {
+
+const Type* Types::add(Type t) {
+  all_.push_back(std::make_unique<Type>(std::move(t)));
+  return all_.back().get();
+}
+
+const Type* Types::intern(const std::string& key, Type t) {
+  auto it = made_.find(key);
+  if (it != made_.end()) return it->second;
+  const Type* made = add(std::move(t));
+  made_[key] = made;
+  return made;
+}
+
+Types::Types() {
+  auto simple = [&](TK kind, const char* name) {
+    Type t;
+    t.kind = kind;
+    t.name = name;
+    return add(t);
+  };
+  auto integer = [&](const char* name, int bits, bool is_signed) {
+    Type t;
+    t.kind = TK::Int;
+    t.name = name;
+    t.bits = bits;
+    t.is_signed = is_signed;
+    const Type* made = add(t);
+    names_[name] = made;
+    return made;
+  };
+  auto real = [&](const char* name, int rank) {
+    Type t;
+    t.kind = TK::Float;
+    t.name = name;
+    t.rank = rank;
+    const Type* made = add(t);
+    names_[name] = made;
+    return made;
+  };
+  error_ = simple(TK::Error, "<error>");
+  void_ = simple(TK::Void, "nothing");
+  bool_ = simple(TK::Bool, "bool");
+  text_ = simple(TK::Text, "text");
+  int_lit_ = simple(TK::IntLit, "integer");
+  float_lit_ = simple(TK::FloatLit, "number");
+  none_lit_ = simple(TK::NoneLit, "none");
+  vec3_ = simple(TK::Vec3, "Vec3");
+  any_ = simple(TK::Any, "any");
+  names_["bool"] = bool_;
+  names_["text"] = text_;
+  names_["Vec3"] = vec3_;
+  names_["any"] = any_;
+  integer("u8", 8, false);
+  integer("u16", 16, false);
+  integer("u32", 32, false);
+  integer("u64", 64, false);
+  integer("i8", 8, true);
+  integer("i16", 16, true);
+  i32_ = integer("i32", 32, true);
+  integer("i64", 64, true);
+  real("f32", 1);
+  num_ = real("num", 2);
+  f64_ = real("f64", 3);
+}
+
+const Type* Types::builtin(const std::string& name) const {
+  auto it = names_.find(name);
+  return it == names_.end() ? nullptr : it->second;
+}
+
+const Type* Types::optional(const Type* elem) {
+  Type t;
+  t.kind = TK::Optional;
+  t.name = elem->name + "?";
+  t.elem = elem;
+  return intern(t.name, t);
+}
+
+const Type* Types::array(const Type* elem, long size) {
+  Type t;
+  t.kind = TK::Array;
+  t.name = "[" + elem->name + "; " + std::to_string(size) + "]";
+  t.elem = elem;
+  t.size = size;
+  return intern(t.name, t);
+}
+
+const Type* Types::list(const Type* elem) {
+  Type t;
+  t.kind = TK::List;
+  t.name = "[" + elem->name + "]";
+  t.elem = elem;
+  return intern(t.name, t);
+}
+
+const Type* Types::of_decl(TK kind, Decl* decl) {
+  Type t;
+  t.kind = kind;
+  t.name = decl->name;
+  t.decl = decl;
+  return intern(std::to_string(static_cast<int>(kind)) + ":" + decl->name, t);
+}
+
+bool widens_to(const Type* from, const Type* to) {
+  if (from == to) return true;
+  if (from->kind == TK::Float && to->kind == TK::Float) return from->rank <= to->rank;
+  if (from->kind != TK::Int || to->kind != TK::Int) return false;
+  if (from->is_signed == to->is_signed) return from->bits <= to->bits;
+  return !from->is_signed && from->bits < to->bits;
+}
+
+}  // namespace molten

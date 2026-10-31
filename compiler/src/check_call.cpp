@@ -1,0 +1,289 @@
+// Calls: conversions, built-ins, fns, recipes, spaces, stubs, methods and queries.
+#include "checker.hpp"
+#include "format.hpp"
+
+namespace molten {
+
+namespace {
+
+bool is_builtin_fn(const std::string& name) {
+  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "abs", "min", "max", "mix", "length", "unit", "wrap"};
+  for (const char* n : names) {
+    if (name == n) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool Checker::arg_count(Expr& e, size_t count, const std::string& name) {
+  if (e.kids.size() - 1 == count) return true;
+  d_.add(Code::MOL0304, e.span, name + " takes " + std::to_string(count) + " argument" + (count == 1 ? "" : "s"));
+  return false;
+}
+
+void Checker::check_args(Expr& call, std::vector<Param>& params, size_t skip) {
+  size_t count = params.size() - skip;
+  std::vector<bool> filled(count, false);
+  bool named = false;
+  for (size_t i = 1; i < call.kids.size(); i += 1) {
+    Expr& arg = *call.kids[i];
+    const std::string& name = call.arg_names[i - 1];
+    size_t slot = i - 1;
+    if (name.empty()) {
+      if (named) {
+        d_.add(Code::MOL0304, arg.span, "positional arguments come before named ones");
+        return;
+      }
+      if (slot >= count) {
+        d_.add(Code::MOL0304, arg.span, "too many arguments: this takes " + std::to_string(count));
+        return;
+      }
+    } else {
+      named = true;
+      slot = count;
+      for (size_t k = 0; k < count; k += 1) {
+        if (params[k + skip].name == name) slot = k;
+      }
+      if (slot == count) {
+        d_.add(Code::MOL0304, arg.span, "no parameter is named `" + name + "`");
+        return;
+      }
+      if (filled[slot]) {
+        d_.add(Code::MOL0304, arg.span, "`" + name + "` is given twice");
+        return;
+      }
+    }
+    filled[slot] = true;
+    expect(arg, param_type(params[slot + skip]));
+  }
+  for (size_t k = 0; k < count; k += 1) {
+    if (!filled[k]) {
+      d_.add(Code::MOL0304, call.span, "missing argument `" + params[k + skip].name + "`");
+      return;
+    }
+  }
+}
+
+const Type* Checker::call_decl(Expr& e, Decl& target, size_t skip, Ref ref) {
+  e.ref = ref;
+  e.decl = &target;
+  note_read(&target);
+  check_args(e, target.params, skip);
+  if (target.kind == DK::Recipe) return t_.of_decl(TK::Recipe, &target);
+  if (target.kind == DK::Space) return t_.of_decl(TK::Space, &target);
+  if (target.ret) return resolve(*target.ret);
+  return t_.void_type();
+}
+
+const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* want) {
+  e.ref = Ref::Builtin;
+  e.text = name;
+  const Type* number_want = want != nullptr && is_float(want) ? want : nullptr;
+  auto real = [&](Expr& arg, const Type* pass) {
+    const Type* type = check(arg, pass);
+    if (type->kind == TK::Error) return type;
+    if (!is_float(type) && type->kind != TK::IntLit) {
+      d_.add(Code::MOL0301, arg.span, name + " needs a real number, and this is " + type->name);
+      return t_.error();
+    }
+    return type;
+  };
+  if (name == "floor" || name == "ceil" || name == "sqrt") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    const Type* type = real(*e.kids[1], number_want);
+    if (is_flex(type)) {
+      settle(*e.kids[1], t_.num());
+      return t_.num();
+    }
+    return type;
+  }
+  if (name == "round") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    const Type* type = real(*e.kids[1], nullptr);
+    if (type->kind == TK::Error) return type;
+    default_type(*e.kids[1]);
+    return t_.int_lit();
+  }
+  if (name == "abs") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    const Type* type = check(*e.kids[1], want);
+    if (type->kind != TK::Error && !is_numeric(type)) {
+      d_.add(Code::MOL0301, e.kids[1]->span, "abs needs a number");
+      return t_.error();
+    }
+    return type;
+  }
+  if (name == "min" || name == "max") {
+    if (!arg_count(e, 2, name)) return t_.error();
+    const Type* pass = want != nullptr && is_numeric(want) ? want : nullptr;
+    const Type* a = check(*e.kids[1], pass);
+    const Type* b = check(*e.kids[2], is_flex(a) || !is_numeric(a) ? pass : a);
+    if (a->kind == TK::Error || b->kind == TK::Error) return t_.error();
+    if (!is_numeric(a) || !is_numeric(b)) {
+      d_.add(Code::MOL0301, e.span, name + " needs numbers");
+      return t_.error();
+    }
+    return join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+  }
+  if (name == "mix") {
+    if (!arg_count(e, 3, name)) return t_.error();
+    const Type* pass = number_want;
+    const Type* a = real(*e.kids[1], pass);
+    const Type* b = real(*e.kids[2], is_flex(a) ? pass : a);
+    const Type* c = real(*e.kids[3], is_flex(a) ? pass : a);
+    if (a->kind == TK::Error || b->kind == TK::Error || c->kind == TK::Error) return t_.error();
+    const Type* joined = join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+    if (joined->kind == TK::Error) return joined;
+    if (is_flex(joined)) {
+      joined = number_want != nullptr ? number_want : t_.num();
+      settle(*e.kids[1], joined);
+      settle(*e.kids[2], joined);
+    }
+    if (is_flex(c)) {
+      settle(*e.kids[3], joined);
+    } else if (!widens_to(c, joined) && !widens_to(joined, c)) {
+      d_.add(Code::MOL0302, e.kids[3]->span, c->name + " and " + joined->name + " don't mix");
+    }
+    return joined;
+  }
+  if (name == "length" || name == "unit") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    expect(*e.kids[1], t_.vec3());
+    return name == "length" ? t_.num() : t_.vec3();
+  }
+  // wrap(value, count) keeps an integer inside 0..count.
+  if (!arg_count(e, 2, name)) return t_.error();
+  const Type* a = check(*e.kids[1]);
+  const Type* b = check(*e.kids[2], is_flex(a) ? nullptr : a);
+  if (a->kind == TK::Error || b->kind == TK::Error) return t_.error();
+  if (!is_int(a) || !is_int(b)) {
+    d_.add(Code::MOL0301, e.span, "wrap needs integers");
+    return t_.error();
+  }
+  return join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+}
+
+const Type* Checker::call_query(Expr& e, const Type* base, const std::string& method) {
+  Decl* face = base->decl;
+  e.ref = Ref::Method;
+  if (method == "near") {
+    if (!arg_count(e, 2, "near")) return t_.error();
+    expect(*e.kids[1], t_.vec3());
+    expect(*e.kids[2], t_.num());
+    return base;
+  }
+  if (method == "where") {
+    if (!arg_count(e, 1, "where")) return t_.error();
+    Decl* saved = c_.row_face;
+    c_.row_face = face;
+    condition(*e.kids[1]);
+    c_.row_face = saved;
+    return base;
+  }
+  if (method == "get") {
+    if (!arg_count(e, 1, "get")) return t_.error();
+    auto id = types_.find("Id");
+    const Type* want = id != types_.end() ? t_.optional(t_.of_decl(TK::Struct, id->second)) : nullptr;
+    if (want != nullptr) {
+      expect(*e.kids[1], want);
+    } else {
+      settled(*e.kids[1]);
+    }
+    return t_.optional(t_.of_decl(TK::Row, face));
+  }
+  if (method == "first") {
+    if (!arg_count(e, 1, "first")) return t_.error();
+    Expr& arg = *e.kids[1];
+    if (arg.kind != EK::Arrow) {
+      d_.add(Code::MOL0304, arg.span, "first takes a test, such as `s => s.team == 1`");
+      return t_.error();
+    }
+    push_scope();
+    declare_local(arg.bind, t_.of_decl(TK::Row, face), false, arg.span);
+    condition(*arg.kids[0]);
+    pop_scope();
+    arg.type = t_.void_type();
+    return t_.optional(t_.of_decl(TK::Row, face));
+  }
+  d_.add(Code::MOL0206, e.span, "a query has near, where, first, get and count");
+  return t_.error();
+}
+
+const Type* Checker::call_field(Expr& e) {
+  Expr& callee = *e.kids[0];
+  Expr& base = *callee.kids[0];
+  const std::string& method = callee.text;
+  // A stub const and a stub namespace can share a word, such as `trees` and `trees.of`.
+  bool stub_value_namespace = base.kind == EK::Name && stub_consts_.count(base.text) != 0 && stub_fn(base.text + "." + method) != nullptr;
+  if (base.kind == EK::Name && (stub_value_namespace || !bound_value(base.text))) {
+    if (banned_use(base.text, base.span, false) || banned_use(method, callee.span, true)) return t_.error();
+    std::string full = base.text + "." + method;
+    if (Decl* stub = stub_fn(full)) return call_decl(e, *stub, 0, Ref::Stub);
+    if (modules_.count(base.text) != 0) {
+      if (used_module(base.text) == nullptr) {
+        d_.add(Code::MOL0204, base.span, "add `use` for module `" + base.text + "`");
+        return t_.error();
+      }
+      auto it = module_names_.find(full);
+      if (it != module_names_.end() && it->second->kind == DK::Fn) return call_decl(e, *it->second, 0, Ref::Fn);
+    }
+    d_.add(Code::MOL0201, callee.span, "`" + full + "` isn't declared");
+    return t_.error();
+  }
+  const Type* type = check(base);
+  if (type->kind == TK::Error) return type;
+  if (banned_use(method, callee.span, true)) return t_.error();
+  if (type->kind == TK::Optional) {
+    d_.add(Code::MOL0306, base.span, "`" + format_expr(base) + "` may be none");
+    return t_.error();
+  }
+  if (type->kind == TK::Query) return call_query(e, type, method);
+  if (Decl* stub = stub_fn(type->name + "." + method)) return call_decl(e, *stub, 1, Ref::Stub);
+  d_.add(Code::MOL0201, callee.span, type->name + " has no fn `" + method + "`");
+  return t_.error();
+}
+
+const Type* Checker::check_call(Expr& e, const Type* want) {
+  Expr& callee = *e.kids[0];
+  if (callee.kind == EK::Field) return call_field(e);
+  if (callee.kind != EK::Name) {
+    d_.add(Code::MOL0314, callee.span, "only a name can be called");
+    return t_.error();
+  }
+  const std::string& name = callee.text;
+  if (banned_use(name, callee.span, false)) return t_.error();
+  for (const Local& l : c_.locals) {
+    if (l.name == name) {
+      d_.add(Code::MOL0314, callee.span, "`" + name + "` is a value");
+      return t_.error();
+    }
+  }
+  if (const Type* cast = t_.builtin(name); cast != nullptr && is_numeric(cast)) {
+    e.ref = Ref::Cast;
+    if (!arg_count(e, 1, name)) return t_.error();
+    const Type* from = settled(*e.kids[1]);
+    if (from->kind != TK::Error && !is_numeric(from)) {
+      d_.add(Code::MOL0317, e.kids[1]->span, "can't convert " + from->name + " to " + name);
+      return t_.error();
+    }
+    return cast;
+  }
+  if (Decl* m = find_member(name); m != nullptr && m->kind == DK::Action) return call_decl(e, *m, 0, Ref::Action);
+  if (c_.module != nullptr) {
+    auto it = module_names_.find(c_.module->short_name + "." + name);
+    if (it != module_names_.end() && it->second->kind == DK::Fn) return call_decl(e, *it->second, 0, Ref::Fn);
+    if (it != module_names_.end()) {
+      d_.add(Code::MOL0314, callee.span, "`" + name + "` is a const");
+      return t_.error();
+    }
+  }
+  if (auto it = recipes_.find(name); it != recipes_.end()) return call_decl(e, *it->second, 0, Ref::Recipe);
+  if (auto it = spaces_.find(name); it != spaces_.end()) return call_decl(e, *it->second, 0, Ref::Space);
+  if (Decl* stub = stub_fn(name)) return call_decl(e, *stub, 0, Ref::Stub);
+  if (is_builtin_fn(name)) return call_builtin(e, name, want);
+  d_.add(Code::MOL0201, callee.span, "`" + name + "` isn't declared");
+  return t_.error();
+}
+
+}  // namespace molten

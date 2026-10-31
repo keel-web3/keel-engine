@@ -1,0 +1,229 @@
+// Every name the M0 examples use that doesn't exist yet in this shape. Nothing here is real:
+// a `stub` line says "the engine must provide this", so a missing name stays visible.
+// The shapes are the smallest that make the examples check. M2 onwards replaces them.
+
+module stubs
+
+stub module space.flight
+stub module space.damage
+stub module space.weapons
+stub module space.trade
+stub module space.universe
+
+// Height, from packages/planet/src/key.ts.
+type Flat {
+  x: f64
+  y: f64
+  z: f64
+  height: f64
+  inner: f64
+  outer: f64
+}
+
+type Body {
+  seed: u32
+  radius: f64
+  dry: bool
+  flat: Flat?
+}
+
+stub fn levelled(h: f64, at: Vec3, radius: f64, flat: Flat) -> f64
+
+// Spaces and art levels.
+stub type Cell
+stub type Cells
+stub type Items
+stub type Art
+
+stub const cube_tree: Cells
+stub const sectors_around: Cells
+stub const wood_cells: Cells
+stub const patches: Items
+stub const trees: Items
+
+stub fn bake_patch(body: Body, cell: Cell) -> Art
+stub fn bake_card(body: Body, size: i32) -> Art
+stub fn to_disc(body: Body, size: i32) -> Art
+stub fn to_tiles(source: any, size: i32, colours: i32) -> Art
+
+// Ships and their designs.
+stub type Id
+stub type Quat
+stub type Mesh
+stub type Spheres
+stub type Spec
+stub type Bound
+stub type Thrusters
+stub type DamageModel
+stub type Damage
+stub type Place {
+  name: text
+  over: text
+}
+
+type ShipRole = fighter | trader | station
+type Detail = full | low
+type PartRole = engine | wing
+type Flag = mass_lock
+
+type ShieldDesign {
+  capacity: num
+  regen: num
+  delay: num
+}
+
+type Hardpoint {
+  index: u8
+  at: Vec3
+  weapon: WeaponId
+}
+
+type ShipDesign {
+  damage: DamageModel
+  shield: ShieldDesign
+  spec: Spec
+  spheres: Spheres
+  hardpoints: [Hardpoint]
+  thrusters: Thrusters
+  bound: Bound
+}
+
+stub fn ships.design(seed: u32, role: ShipRole) -> ShipDesign
+stub fn ships.mesh(identity: ShipDesign, detail: Detail) -> Art
+stub fn ships.sprite(identity: ShipDesign, size: i32) -> Art
+stub fn ships.tiles(identity: ShipDesign, size: i32, colours: i32) -> Art
+
+// Flight. The largest risk in M0: today's flight changes itself, so this needs a pure step.
+type Flight {
+  at: Vec3
+  velocity: Vec3
+  attitude: Quat
+}
+
+stub type Home
+type Stick {
+  throttle: num
+}
+
+stub const home: Home
+stub const stick.idle: Stick
+stub const input.stick: Stick
+stub const input.fire: bool
+stub const input.dock: bool
+
+stub fn Home.altitude(on: Home, f: Flight) -> f64
+stub fn Home.dock(on: Home, f: Flight) -> Place?
+stub fn Flight.speed_limit(on: Flight, spec: Spec, altitude: f64) -> num
+stub fn Flight.step(on: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num, limit: num) -> Flight
+stub fn pilot.stick(flight: Flight, prey: Ships?, near: any) -> Stick
+
+// Damage and weapons.
+stub type WeaponId
+type Weapon {
+  kind: WeaponKind
+  period: num
+  heat: num
+  speed: num
+  life: num
+  energy: f32
+  shields: f32
+  hull: f32
+}
+
+type WeaponKind = laser | cannon
+
+stub fn damage.intact(model: DamageModel) -> Damage
+stub fn damage.role_health(model: DamageModel, parts: Damage, role: PartRole) -> num
+stub fn damage.apply(model: DamageModel, parts: Damage, amount: num, at: Vec3) -> Damage
+stub fn weapons.of(id: WeaponId) -> Weapon
+stub fn weapons.aim(flight: Flight, at: Vec3, prey: Ships?, weapon: Weapon) -> Vec3?
+stub fn spheres_hit(at: Vec3, step: Vec3, ship: Ships) -> bool
+
+// Worlds and systems.
+stub type SystemAddress
+stub type BodyAddress
+stub type Air
+stub type Clouds
+stub type Rings
+stub type Surface
+stub type Star
+stub type Settlement
+
+type AirData {
+  clouds: Clouds
+}
+
+type GeneratedBody {
+  address: BodyAddress
+  seed: u32
+  land: Body
+  air: AirData?
+  rings: Rings?
+  surface: Surface?
+}
+
+type SystemData {
+  star: Star
+  bodies: [GeneratedBody]
+}
+
+stub fn universe.generate(address: SystemAddress) -> SystemData
+stub fn universe.place_at(body: GeneratedBody, seconds: num) -> Vec3
+stub fn universe.list_sector(at: SystemAddress, sector: Cell) -> Art
+stub fn universe.sky_cube(at: SystemAddress, size: i32) -> Art
+stub fn settlement.of(body: Body) -> Settlement
+stub fn town.mesh(identity: Settlement, detail: Detail) -> Art
+stub fn trees.of(body: Body, cell: Cell) -> Art
+stub fn docks.at(body: GeneratedBody, f: Flight) -> Place?
+
+// Trade, from packages/trade.
+stub type Ledger {
+  day: num
+  credits: i32
+  hold: i32
+  cargo: [i32]
+}
+
+stub type Good {
+  id: i32
+  name: text
+}
+
+stub type Offer {
+  good: Good
+  stock: i32
+  buy: i32
+  sell: i32
+}
+
+stub type Mission {
+  id: i32
+}
+
+type Tab = market | jobs
+
+stub fn trade.new_ledger() -> Ledger
+stub fn trade.arrive(ledger: Ledger, place: Place, day: num) -> text
+stub fn trade.market_of(place: Place, day: num) -> [Offer]
+stub fn trade.board_at(place: Place, day: num, ledger: Ledger) -> [Mission]
+stub fn trade.used(ledger: Ledger) -> i32
+stub fn trade.describe(mission: Mission) -> text
+stub fn trade.deal(ledger: Ledger, place: Place, good: Good, tons: i32, day: num) -> text
+stub fn trade.accept(ledger: Ledger, mission: Mission) -> text
+
+// What draw and show can put on screen.
+stub fn draw.mesh(art: any, at: Vec3, turn: Quat, wear: Damage) -> Art
+stub fn draw.plume(thrusters: Thrusters, thrust: num) -> Art
+stub fn draw.bubble(bound: Bound, strength: num) -> Art
+stub fn draw.bar(value: num) -> Art
+stub fn draw.glow(at: Vec3, kind: WeaponKind) -> Art
+stub fn draw.sprite(art: any, at: Vec3) -> Art
+stub fn draw.air(air: AirData) -> Art
+stub fn draw.clouds(clouds: Clouds, seed: u32) -> Art
+stub fn draw.rings(rings: Rings) -> Art
+stub fn draw.sky(stars: any) -> Art
+stub fn draw.sun(star: Star) -> Art
+stub fn show.readout(value: num) -> Art
+stub fn show.bar(value: num) -> Art
+stub fn show.flag(flag: Flag) -> Art
+stub fn show.marker(at: Vec3) -> Art

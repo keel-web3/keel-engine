@@ -168,6 +168,7 @@ struct Decl : Trivia {
   int visit = 0;                // checker: 0 new, 1 working, 2 done
   std::vector<Decl*> reads;     // checker: const and fn this piece reads
   Decl* owner = nullptr;        // checker: the kind, state or screen this member is in
+  Decl* cut = nullptr;          // checker: the target cut this member came from
 };
 
 struct Module {

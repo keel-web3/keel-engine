@@ -92,6 +92,7 @@ class Lexer {
     c.blank_before = blank_;
     out_.comments.push_back(c);
     blank_ = false;
+    line_start_ = false;
     advance(length);
   }
 

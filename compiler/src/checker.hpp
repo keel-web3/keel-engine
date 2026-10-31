@@ -1,0 +1,156 @@
+// The checker's shared state. Its methods live in the check_*.cpp files.
+#pragma once
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "ast.hpp"
+#include "diag.hpp"
+#include "project.hpp"
+#include "types.hpp"
+
+namespace molten {
+
+enum class Where { Value, Fn, Rule, On, Action, Always };
+
+struct Local {
+  std::string name;
+  const Type* type;
+  bool is_param;
+};
+
+// Everything about the place being checked. Lazily worked-out lets save and restore it.
+struct Ctx {
+  Module* module = nullptr;
+  Decl* owner = nullptr;  // kind, state, screen, recipe or space
+  Decl* cut = nullptr;    // the target cut, inside one
+  Decl* piece = nullptr;  // the const or fn whose reads are being recorded
+  Decl* row_face = nullptr;  // inside `.where(...)`, the face whose columns are in scope
+  Where where = Where::Value;
+  bool sim = true;  // false inside a screen
+  std::vector<Local> locals;
+  std::vector<size_t> scopes;
+  std::vector<std::string> facts;  // Paths known not to be none.
+};
+
+class Checker {
+ public:
+  Checker(Project& project, Diagnostics& diags) : p_(project), d_(diags), t_(*project.types) {}
+  void run();
+
+ private:
+  // Symbols (check_symbols.cpp).
+  void collect();
+  void collect_module(Module& m);
+  void declare(std::map<std::string, Decl*>& table, Decl& d);
+  void declare_group(std::map<std::string, Decl*>& table, Decl& d);
+  const Type* resolve(const TypeRef& ref);
+  const Type* param_type(Param& p);
+  const Type* decl_type(Decl& d);
+  void banned_decl(const std::string& name, const Span& span);
+  bool banned_use(const std::string& name, const Span& span, bool field);
+  Decl* find_member(const std::string& name) const;
+  Decl* find_in(Decl* block, const std::string& name) const;
+  const Type* member_type(Decl& m);
+  const Type* infer(Decl& m);
+  Ctx ctx_for(Decl* owner, Decl* cut, Module* module);
+  Decl* stub_fn(const std::string& name);
+  Module* used_module(const std::string& short_name);
+  bool known_namespace(const std::string& name) const;
+  void note_read(Decl* d);
+  void const_cycles();
+
+  // Expressions (check_expr.cpp).
+  const Type* check(Expr& e, const Type* want = nullptr);
+  const Type* expect(Expr& e, const Type* want);  // check, then require the type
+  void coerce(Expr& e, const Type* have, const Type* want);
+  void settle(Expr& e, const Type* type);
+  const Type* settled(Expr& e, const Type* want = nullptr);  // check, then give flexible numbers a default
+  void default_type(Expr& e);
+  void condition(Expr& e);
+  const Type* apply_facts(Expr& e, const Type* type);
+  const Type* check_name(Expr& e, const Type* want);
+  const Type* check_field(Expr& e);
+  const Type* field_of(Expr& e, const Type* base);
+  const Type* check_index(Expr& e);
+  const Type* check_binary(Expr& e, const Type* want);
+  const Type* check_arith(Expr& e, const Type* want);
+  const Type* check_bits(Expr& e, const Type* want);
+  const Type* check_power(Expr& e, const Type* want);
+  const Type* check_equal(Expr& e);
+  const Type* check_order(Expr& e);
+  const Type* check_if(Expr& e, const Type* want);
+  const Type* check_fold(Expr& e, const Type* want);
+  const Type* join_numbers(Expr& l, Expr& r, const Span& span, const Type* want);
+  const Type* range_of(Expr& low, Expr& high);
+  void literal_range(Expr& e, const Type* type);
+  bool bound_value(const std::string& name) const;
+
+  // Calls (check_call.cpp).
+  const Type* check_call(Expr& e, const Type* want);
+  const Type* call_field(Expr& e);
+  const Type* call_builtin(Expr& e, const std::string& name, const Type* want);
+  const Type* call_query(Expr& e, const Type* base, const std::string& method);
+  const Type* call_decl(Expr& e, Decl& target, size_t skip_params, Ref ref);
+  void check_args(Expr& call, std::vector<Param>& params, size_t skip_params);
+  bool arg_count(Expr& e, size_t count, const std::string& name);
+
+  // Statements (check_stmt.cpp).
+  void block(Block& b);
+  void statement(Stmt& s);
+  void assign(Expr& target, Expr& value, const Span& span);
+  void send(Stmt& s);
+  void spawn_fields(const Span& span, const std::string& kind, std::vector<FieldInit>& fields);
+  bool event_fields(Stmt& s, Decl& event, bool to_row);
+  void declare_local(const std::string& name, const Type* type, bool is_param, const Span& span);
+  void push_scope() { c_.scopes.push_back(c_.locals.size()); }
+  void pop_scope();
+  bool returns_always(const Block& b) const;
+  ExprP shorthand(const FieldInit& f);
+
+  // Declarations (check_decl.cpp).
+  void check_module(Module& m);
+  void check_top(Decl& d);
+  void check_kind(Decl& d);
+  void check_state(Decl& d);
+  void check_screen(Decl& d);
+  void check_recipe(Decl& d);
+  void check_space(Decl& d);
+  void check_target(Decl& d);
+  void check_fn(Decl& d);
+  void check_const(Decl& d);
+  void check_member(Decl& m);
+  void check_rule(Decl& m);
+  void check_on(Decl& m);
+  void check_action(Decl& m);
+  void check_draw(Decl& m);
+  void check_table(Decl& m);
+  void check_button(Decl& m);
+  void check_join(Decl& m);
+  void check_home(Decl& m);
+  void check_tier(Decl& d);
+  void check_levels(Decl& d);
+  void unique_members(Decl& d);
+  void rule_only_copies(Decl& m);
+  void pool_or_lod(const std::string& name, const Span& span);
+
+  Project& p_;
+  Diagnostics& d_;
+  Types& t_;
+  Ctx c_;
+
+  std::map<std::string, Decl*> types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
+  std::map<std::string, Decl*> stub_fns_, stub_consts_;
+  std::map<std::string, Decl*> module_names_;  // terrain.hash
+  std::map<std::string, Module*> modules_;     // By short name.
+  std::set<std::string> stub_modules_;
+  std::set<std::string> stub_namespaces_;
+  std::map<std::string, Decl*> target_cuts_;
+};
+
+// Facts a condition proves about paths, when it's true or when it's false.
+void facts_of(const Expr& cond, bool truth, std::vector<std::string>& out);
+std::string path_of(const Expr& e);
+
+}  // namespace molten
