@@ -1,0 +1,9 @@
+// expect: MOL0211 line 7
+module fix.main
+
+use fix.left
+use fix.right
+
+fn read(l: Look) -> i32 {
+  return 1
+}

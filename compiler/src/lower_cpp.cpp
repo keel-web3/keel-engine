@@ -1135,12 +1135,7 @@ class Lowering {
     std::string id = kind.name + ": " + format_header(join);
     try {
       start_row();
-      Decl* face = nullptr;
-      for (const auto& m : project_.modules) {
-        for (DeclP& d : m->decls) {
-          if (d->kind == DK::Face && d->name == join.name) face = d.get();
-        }
-      }
+      Decl* face = join.join_face;
       if (face == nullptr || home_[face] != &module_) throw Unsupported{"the face is in another module"};
       std::string body;
       indent_ = 2;
@@ -1375,7 +1370,7 @@ class Lowering {
   }
 
   std::string struct_text(Decl& d) {
-    std::string guard = "MOLTEN_TYPE_" + d.name;
+    std::string guard = "MOLTEN_TYPE_" + dotless(home_[&d]->name) + "_" + d.name;
     std::string out = "#ifndef " + guard + "\n#define " + guard + "\n";
     if (d.kind == DK::TypeStruct && d.members.empty()) {
       out += "// stub type " + d.name + ": the engine's own value, carried here as a handle.\nstruct " + d.name + " {\n  uint64_t handle = 0;\n};\n";

@@ -18,7 +18,7 @@ molten why PATH FILE [--json]
 molten codes [--json]
 ```
 
-Files reach each other only through `use`. A build holds only what its entry reaches: its `show` lines, or everything in the file when it has none. `--keep-all` keeps the rest, for a host that calls in by name. Each build writes `<recipe>.parts.json`, `<module>.module.json` (a `keel-engine-link@1`) and `shared.json`. Top-level type, recipe, kind and event names are one table across a project, so they can't repeat.
+Files reach each other only through `use`. A build holds only what its entry reaches: its `show` lines, or everything in the file when it has none. `--keep-all` keeps the rest, for a host that calls in by name. Each build writes `<recipe>.parts.json`, `<module>.module.json` (a `keel-engine-link@1`) and `shared.json`. Type, recipe, kind and event names are per module: a file sees its own and those of the modules it uses, and a name in two used modules is MOL0211.
 
 | To change | Look in |
 | --- | --- |

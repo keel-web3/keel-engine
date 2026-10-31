@@ -353,6 +353,11 @@ int run_build(const Args& a) {
   std::filesystem::create_directories(a.out, ec);
   std::filesystem::path dir(a.out);
   std::ofstream(dir / "molten.hpp", std::ios::binary) << kRuntimeHeader;
+  // Recipe names are per module, so two can meet in one build. Then their files carry the module too.
+  std::map<std::string, int> manifest_users;
+  for (Module* m : order) {
+    for (const auto& [name, text] : lowered[m].manifests) manifest_users[name] += 1;
+  }
   for (Module* m : order) {
     std::string header = lowered[m].header;
     if (!lowered[m].skipped.empty()) {
@@ -362,7 +367,7 @@ int run_build(const Args& a) {
     }
     std::ofstream(dir / (m->short_name + ".hpp"), std::ios::binary) << header;
     if (!lowered[m].check.empty()) std::ofstream(dir / (m->short_name + ".check.cpp"), std::ios::binary) << lowered[m].check;
-    for (const auto& [name, text] : lowered[m].manifests) std::ofstream(dir / name, std::ios::binary) << text;
+    for (const auto& [name, text] : lowered[m].manifests) std::ofstream(dir / (manifest_users[name] > 1 ? m->short_name + "." + name : name), std::ios::binary) << text;
     std::ofstream(dir / (m->short_name + ".module.json"), std::ios::binary) << module_link(*m, lowered[m], header);
   }
   std::string shared = shared_report(project, order, reached, lowered);

@@ -28,9 +28,51 @@ void Checker::run() {
   const_cycles();
 }
 
-void Checker::declare(std::map<std::string, Decl*>& table, Decl& d) {
-  auto [it, added] = table.emplace(d.name, &d);
-  if (!added) d_.add(Code::MOL0202, d.span, "`" + d.name + "` is already declared");
+void Checker::declare(NameTable& table, Decl& d) {
+  std::vector<Decl*>& same = table[d.name];
+  for (Decl* other : same) {
+    if (decl_home_[other] == decl_home_[&d]) {
+      d_.add(Code::MOL0202, d.span, "`" + d.name + "` is already declared in this module");
+      return;
+    }
+  }
+  same.push_back(&d);
+}
+
+bool Checker::uses_module(Module& from, Module& home) const {
+  for (DeclP& line : from.decls) {
+    if (line->kind == DK::Use && line->name == home.name) return true;
+  }
+  return false;
+}
+
+// Names are per module. A file sees its own, then those of the modules it uses. Two used modules with the
+// same name are refused where it's read, because a name means one thing. A name only in a module this file
+// doesn't use comes back too, so that reach() can say which `use` is missing.
+Decl* Checker::named(const NameTable& table, const std::string& name, const Span& at) {
+  auto it = table.find(name);
+  if (it == table.end()) return nullptr;
+  auto here = file_module_.find(at.file);
+  if (here == file_module_.end()) return it->second[0];
+  Decl* used = nullptr;
+  for (Decl* d : it->second) {
+    Module* home = decl_home_[d];
+    if (home == here->second) return d;
+    if (!uses_module(*here->second, *home)) continue;
+    if (used != nullptr) {
+      d_.add(Code::MOL0211, at, "`" + name + "` is in both " + decl_home_[used]->name + " and " + home->name);
+      return used;
+    }
+    used = d;
+  }
+  if (used != nullptr) return used;
+  reach(*it->second[0], at);
+  return it->second[0];
+}
+
+Decl* Checker::any_named(const NameTable& table, const std::string& name) const {
+  auto it = table.find(name);
+  return it == table.end() ? nullptr : it->second[0];
 }
 
 void Checker::collect_module(Module& m) {
@@ -55,7 +97,8 @@ void Checker::collect_module(Module& m) {
       case DK::Fn:
       case DK::Const:
         if (d.stub) {
-          declare(d.kind == DK::Fn ? stub_fns_ : stub_consts_, d);
+          auto [stub, fresh] = (d.kind == DK::Fn ? stub_fns_ : stub_consts_).emplace(d.name, &d);
+          if (!fresh) d_.add(Code::MOL0202, d.span, "`" + d.name + "` is already declared");
           size_t dot = d.name.find('.');
           if (dot != std::string::npos) stub_namespaces_.insert(d.name.substr(0, dot));
         } else {
@@ -85,12 +128,10 @@ const Type* Checker::resolve(const TypeRef& ref) {
     out = ref.size.empty() ? t_.list(elem) : t_.array(elem, std::stol(ref.size, nullptr, 0));
   } else if (const Type* builtin = t_.builtin(ref.name)) {
     out = builtin;
-  } else if (auto it = types_.find(ref.name); it != types_.end()) {
-    reach(*it->second, ref.span);
-    out = t_.of_decl(it->second->kind == DK::TypeEnum ? TK::Enum : TK::Struct, it->second);
-  } else if (auto face = faces_.find(ref.name); face != faces_.end()) {
-    reach(*face->second, ref.span);
-    out = t_.of_decl(TK::Row, face->second);
+  } else if (Decl* type = named(types_, ref.name, ref.span)) {
+    out = t_.of_decl(type->kind == DK::TypeEnum ? TK::Enum : TK::Struct, type);
+  } else if (Decl* face = named(faces_, ref.name, ref.span)) {
+    out = t_.of_decl(TK::Row, face);
   } else {
     d_.add(Code::MOL0207, ref.span, "`" + ref.name + "` isn't a type");
     return t_.error();

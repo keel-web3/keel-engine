@@ -149,6 +149,21 @@ for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs', 'damage', 'shi
   check('that output compiles', compiled.status === 0, compiled.stderr.slice(0, 300))
 }
 
+// Names are per module: the same type, event, recipe and kind in two modules, in one build.
+{
+  const folder = join(fixtures, 'MOL0211.pass')
+  const out = join(scratch, 'names')
+  const built = molten('build', '--target', 'cpp', join(folder, 'main.mol'), '-o', out, '--keep-all')
+  check('two modules with the same names build together', built.code === 0, built.out)
+  check('each recipe keeps its own manifest', existsSync(join(out, 'left.box.parts.json')) && existsSync(join(out, 'right.box.parts.json')))
+  writeFileSync(join(out, 'use.cpp'), '#include "left.hpp"\n#include "right.hpp"\nint main() {\n  fix::left::Crates a; fix::right::Crates b; fix::left::Look l{1u}; fix::right::Look r{uint64_t(2)};\n  fix::left::ping p{}; p.n = 1; fix::right::ping q{}; q.n = 1.5;\n  a.hits.push_back(0); b.hits.push_back(0); a.count = b.count = 1;\n  fix::left::on_ping(a, 0, p); fix::right::on_ping(b, 0, q);\n  return a.hits[0] == 1 && b.hits[0] == 1.5 && sizeof(l) != sizeof(r) ? 0 : 1;\n}\n')
+  const exe = join(out, 'use')
+  const compile = spawnSync('clang++', ['-std=c++20', `-I${out}`, join(out, 'use.cpp'), '-DMOLTEN_STUBS', '-o', exe], { encoding: 'utf8' })
+  check('that output compiles, with both of each', compile.status === 0, compile.stderr.slice(0, 400))
+  if (compile.status === 0) check('each handler is its own', spawnSync(exe).status === 0)
+  check('a whole folder checks, with a Look in two modules', molten('check', examples, '--json').code === 0)
+}
+
 // --- fmt. ---
 
 for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {

@@ -31,6 +31,7 @@ ENTRY(MOL0207, "unknown type", "Every type has to be declared.", "Declare it wit
 ENTRY(MOL0208, "unknown event", "`send` and `on` must name a declared event.", "Declare it with `event`, or fix the spelling.", false)
 ENTRY(MOL0209, "stub outside stubs", "Missing engine names live in one plain file, so they stay easy to find.", "Move this line to the module named stubs.", false)
 ENTRY(MOL0210, "name reached without use", "`use` is the only way to reach another module, so one file's dependencies show at its top and a build can hold only what it reaches.", "Add `use` for the module the message names.", true)
+ENTRY(MOL0211, "name in two used modules", "Names are per module, and a name means one thing, so a file can't reach it in two modules at once.", "Rename one of them, or stop using one of the modules here.", false)
 
 // Types.
 ENTRY(MOL0301, "type mismatch", "This value's type isn't the one needed here.", "Change the value, or the declared type.", false)

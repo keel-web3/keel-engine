@@ -205,8 +205,8 @@ const Type* Checker::call_query(Expr& e, const Type* base, const std::string& me
   }
   if (method == "get") {
     if (!arg_count(e, 1, "get")) return t_.error();
-    auto id = types_.find("Id");
-    const Type* want = id != types_.end() ? t_.optional(t_.of_decl(TK::Struct, id->second)) : nullptr;
+    Decl* id = any_named(types_, "Id");
+    const Type* want = id != nullptr ? t_.optional(t_.of_decl(TK::Struct, id)) : nullptr;
     if (want != nullptr) {
       expect(*e.kids[1], want);
     } else {
@@ -254,7 +254,7 @@ const Type* Checker::build_value(Expr& e, const std::string& name) {
     for (size_t i = 1; i < e.kids.size(); i += 1) expect(*e.kids[i], t_.f64());
     return t_.vec3();
   }
-  Decl& type = *types_[name];
+  Decl& type = *named(types_, name, e.span);
   if (type.params.empty()) {
     for (DeclP& field : type.members) {
       Param p;
@@ -330,7 +330,7 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
     return cast;
   }
   if (name == "Vec3") return build_value(e, name);
-  if (auto it = types_.find(name); it != types_.end() && it->second->kind == DK::TypeStruct && !it->second->members.empty()) { reach(*it->second, e.span); return build_value(e, name); }
+  if (Decl* type = named(types_, name, e.span); type != nullptr && type->kind == DK::TypeStruct && !type->members.empty()) return build_value(e, name);
   if (Decl* m = find_member(name); m != nullptr && m->kind == DK::Action) return call_decl(e, *m, 0, Ref::Action);
   if (c_.module != nullptr) {
     auto it = module_names_.find(c_.module->short_name + "." + name);
@@ -340,8 +340,8 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
       return t_.error();
     }
   }
-  if (auto it = recipes_.find(name); it != recipes_.end()) { reach(*it->second, e.span); return call_decl(e, *it->second, 0, Ref::Recipe); }
-  if (auto it = spaces_.find(name); it != spaces_.end()) { reach(*it->second, e.span); return call_decl(e, *it->second, 0, Ref::Space); }
+  if (Decl* recipe = named(recipes_, name, e.span)) return call_decl(e, *recipe, 0, Ref::Recipe);
+  if (Decl* space = named(spaces_, name, e.span)) return call_decl(e, *space, 0, Ref::Space);
   if (Decl* stub = stub_fn(name, e.span)) return call_decl(e, *stub, 0, Ref::Stub);
   if (is_builtin_fn(name)) return call_builtin(e, name, want);
   d_.add(Code::MOL0201, callee.span, "`" + name + "` isn't declared");

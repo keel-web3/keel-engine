@@ -335,24 +335,23 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
       return t_.error();
     }
   }
-  if (auto s = states_.find(name); s != states_.end()) {
+  if (Decl* s = named(states_, name, e.span)) {
     if (c_.where == Where::Fn) {
       d_.add(Code::MOL0318, e.span, "pure code can't read state `" + name + "`");
       return t_.error();
     }
     e.ref = Ref::State;
-    e.decl = s->second;
-    return t_.of_decl(TK::Struct, s->second);
+    e.decl = s;
+    return t_.of_decl(TK::Struct, s);
   }
-  if (auto f = faces_.find(name); f != faces_.end()) {
-    reach(*f->second, e.span);
+  if (Decl* f = named(faces_, name, e.span)) {
     if (c_.where == Where::Fn) {
       d_.add(Code::MOL0318, e.span, "pure code can't read rows");
       return t_.error();
     }
     e.ref = Ref::Face;
-    e.decl = f->second;
-    return t_.of_decl(TK::Query, f->second);
+    e.decl = f;
+    return t_.of_decl(TK::Query, f);
   }
   if (auto s = stub_consts_.find(name); s != stub_consts_.end()) {
     reach(*s->second, e.span);
@@ -360,10 +359,10 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
     e.decl = s->second;
     return decl_type(*s->second);
   }
-  if (auto s = spaces_.find(name); s != spaces_.end()) {
+  if (Decl* s = named(spaces_, name, e.span)) {
     e.ref = Ref::Space;
-    e.decl = s->second;
-    return t_.of_decl(TK::Space, s->second);
+    e.decl = s;
+    return t_.of_decl(TK::Space, s);
   }
   if (screens_.count(name) != 0) {
     if (c_.sim) {
@@ -498,8 +497,7 @@ const Type* Checker::field_of(Expr& e, const Type* base) {
     }
     case TK::Row: {
       if (name == "key") {
-        auto it = types_.find("Id");
-        if (it != types_.end()) return t_.of_decl(TK::Struct, it->second);
+        if (Decl* id = any_named(types_, "Id")) return t_.of_decl(TK::Struct, id);
         return t_.int_lit();
       }
       for (DeclP& m : base->decl->members) {

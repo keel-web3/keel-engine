@@ -36,6 +36,9 @@ struct Ctx {
 
 class Checker {
  public:
+  // Per name, every declaration of it, one per module at most. named() picks the one a file can reach.
+  using NameTable = std::map<std::string, std::vector<Decl*>>;
+
   Checker(Project& project, Diagnostics& diags) : p_(project), d_(diags), t_(*project.types) {}
   void run();
 
@@ -43,8 +46,10 @@ class Checker {
   // Symbols (check_symbols.cpp).
   void collect();
   void collect_module(Module& m);
-  void declare(std::map<std::string, Decl*>& table, Decl& d);
-  void declare_group(std::map<std::string, Decl*>& table, Decl& d);
+  void declare(NameTable& table, Decl& d);
+  Decl* named(const NameTable& table, const std::string& name, const Span& at);
+  Decl* any_named(const NameTable& table, const std::string& name) const;
+  bool uses_module(Module& from, Module& home) const;
   const Type* resolve(const TypeRef& ref);
   const Type* param_type(Param& p);
   const Type* decl_type(Decl& d);
@@ -150,7 +155,7 @@ class Checker {
   Types& t_;
   Ctx c_;
 
-  std::map<std::string, Decl*> types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
+  NameTable types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
   std::map<std::string, Decl*> stub_fns_, stub_consts_;
   std::map<int, Module*> file_module_;
   std::map<std::string, Decl*> module_names_;  // terrain.hash

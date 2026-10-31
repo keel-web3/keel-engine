@@ -80,7 +80,7 @@ void Checker::assign(Expr& target, Expr* value, const Span& span) {
     return;
   }
   if (states_.count(name) != 0 && !direct) {
-    Decl* state = states_[name];
+    Decl* state = named(states_, name, target.span);
     bool home = c_.owner == state || (c_.owner != nullptr && c_.owner->kind == DK::Screen && c_.where == Where::Action);
     Expr* first = &target;
     while (first->kids[0].get() != root) first = first->kids[0].get();
@@ -194,48 +194,50 @@ void Checker::send(Stmt& s) {
   if (c_.where != Where::Rule && c_.where != Where::On) {
     d_.add(Code::MOL0411, s.span, "send runs only in a rule or on");
   }
-  auto event = events_.find(s.name);
-  if (event == events_.end()) {
+  Decl* event = named(events_, s.name, s.span);
+  if (event == nullptr) {
     d_.add(Code::MOL0208, s.span, "`" + s.name + "` isn't an event");
     return;
   }
+  s.event = event;
   bool to_row = true;
   bool handled = false;
   if (s.a->kind == EK::Name && states_.count(s.a->text) != 0) {
     to_row = false;
-    Decl* state = states_[s.a->text];
+    Decl* state = named(states_, s.a->text, s.a->span);
     s.a->ref = Ref::State;
     s.a->decl = state;
     for (DeclP& m : state->members) {
-      if (m->kind == DK::On && m->name == s.name) handled = true;
+      if (m->kind == DK::On && m->name == s.name) handled = handled || named(events_, m->name, m->span) == event;
     }
   } else {
-    auto id = types_.find("Id");
+    Decl* id = any_named(types_, "Id");
     const Type* type = settled(*s.a);
     if (type->kind == TK::Error) return;
-    if (id != types_.end() && type != t_.of_decl(TK::Struct, id->second)) {
+    if (id != nullptr && type != t_.of_decl(TK::Struct, id)) {
       d_.add(Code::MOL0301, s.a->span, "a send targets a state or a row's key, and this is " + type->name);
       return;
     }
-    for (auto& [name, kind] : kinds_) {
-      for (DeclP& m : kind->members) {
-        if (m->kind == DK::On && m->name == s.name) handled = true;
+    for (auto& [name, same] : kinds_) {
+      for (Decl* kind : same) {
+        for (DeclP& m : kind->members) {
+          if (m->kind == DK::On && m->name == s.name) handled = handled || named(events_, m->name, m->span) == event;
+        }
       }
     }
   }
   if (!handled) d_.add(Code::MOL0412, s.span, "nothing has `on " + s.name + "` there");
-  event_fields(s, *event->second, to_row);
+  event_fields(s, *event, to_row);
 }
 
 void Checker::spawn_fields(const Span& span, const std::string& kind_name, std::vector<FieldInit>& fields) {
-  auto kind = kinds_.find(kind_name);
-  if (kind != kinds_.end()) reach(*kind->second, span);
-  if (kind == kinds_.end()) {
+  Decl* kind = named(kinds_, kind_name, span);
+  if (kind == nullptr) {
     d_.add(Code::MOL0201, span, "`" + kind_name + "` isn't a kind");
     return;
   }
   std::map<std::string, Decl*> needed;
-  for (DeclP& m : kind->second->members) {
+  for (DeclP& m : kind->members) {
     if (m->kind == DK::Key || m->kind == DK::In) needed[m->name] = m.get();
   }
   std::map<std::string, bool> given;

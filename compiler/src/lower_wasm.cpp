@@ -121,6 +121,10 @@ class Exports {
 
   std::string helper(const Type* t) {
     std::string out;
+    if (t->decl != nullptr && home_.count(t->decl) != 0) {
+      for (char c : home_[t->decl]->name + "_") out += c == '.' ? '_' : c;
+    }
+    if (t->elem != nullptr) out += helper(t->elem) + "_of_";
     for (char c : t->name) out += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? c : '_';
     return out;
   }

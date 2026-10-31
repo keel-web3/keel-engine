@@ -104,7 +104,8 @@ const Type* Types::of_decl(TK kind, Decl* decl) {
   t.kind = kind;
   t.name = decl->name;
   t.decl = decl;
-  return intern(std::to_string(static_cast<int>(kind)) + ":" + decl->name, t);
+  // By declaration, not by name: two modules can each have their own `Look`.
+  return intern(std::to_string(static_cast<int>(kind)) + ":" + std::to_string(reinterpret_cast<uintptr_t>(decl)), t);
 }
 
 bool widens_to(const Type* from, const Type* to) {

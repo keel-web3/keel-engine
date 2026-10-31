@@ -88,9 +88,8 @@ void Checker::check_top(Decl& d) {
       bool found = v.kind == EK::Name && c_.module != nullptr && module_names_.count(c_.module->short_name + "." + v.text) != 0;
       // `name.level` is one level of a recipe.
       if (v.kind == EK::Field && v.kids[0]->kind == EK::Name) {
-        auto recipe = recipes_.find(v.kids[0]->text);
-        if (recipe != recipes_.end()) {
-          for (DeclP& m : recipe->second->members) found = found || (m->kind == DK::Level && m->name == v.text);
+        if (Decl* recipe = named(recipes_, v.kids[0]->text, v.span)) {
+          for (DeclP& m : recipe->members) found = found || (m->kind == DK::Level && m->name == v.text);
         }
       }
       if (!found) d_.add(Code::MOL0201, v.span, "a vector names a fn or const in this module, or a recipe's level");
@@ -226,9 +225,9 @@ void Checker::check_space(Decl& d) {
       }
     } else if (m->kind == DK::Item) {
       push_scope();
-      auto cell = types_.find("Cell");
+      Decl* cell = any_named(types_, "Cell");
       for (Param& p : m->params) {
-        p.resolved = p.type ? param_type(p) : (cell != types_.end() ? t_.of_decl(TK::Struct, cell->second) : t_.any());
+        p.resolved = p.type ? param_type(p) : (cell != nullptr ? t_.of_decl(TK::Struct, cell) : t_.any());
         declare_local(p.name, p.resolved, true, p.span);
       }
       settled(*m->value);
@@ -281,8 +280,8 @@ void Checker::no_mut(Decl& d) {
 
 void Checker::check_on(Decl& m) {
   no_mut(m);
-  auto event = events_.find(m.name);
-  if (event == events_.end()) {
+  Decl* event = named(events_, m.name, m.span);
+  if (event == nullptr) {
     d_.add(Code::MOL0208, m.span, "`" + m.name + "` isn't an event");
     return;
   }
@@ -290,7 +289,7 @@ void Checker::check_on(Decl& m) {
     d_.add(Code::MOL0304, m.span, "on takes one name for the event");
     return;
   }
-  m.params[0].resolved = t_.of_decl(TK::Struct, event->second);
+  m.params[0].resolved = t_.of_decl(TK::Struct, event);
   Where saved = c_.where;
   c_.where = Where::On;
   push_scope();
@@ -383,10 +382,10 @@ void Checker::check_parts(Decl& d) {
 
 Decl* Checker::recipe_of_art(Decl& art) {
   if (art.kind != DK::Art || !art.value || art.value->kind != EK::Call || art.value->kids[0]->kind != EK::Name) return nullptr;
-  auto it = recipes_.find(art.value->kids[0]->text);
-  if (it == recipes_.end()) return nullptr;
-  for (DeclP& p : it->second->members) {
-    if (p->kind == DK::Part) return it->second;
+  Decl* recipe = named(recipes_, art.value->kids[0]->text, art.value->span);
+  if (recipe == nullptr) return nullptr;
+  for (DeclP& p : recipe->members) {
+    if (p->kind == DK::Part) return recipe;
   }
   return nullptr;
 }
@@ -461,20 +460,18 @@ void Checker::check_entry(Decl& d) {
   }
   std::reverse(chain.begin(), chain.end());
   Decl* recipe = nullptr;
-  if (e->kind == EK::Call && e->kids[0]->kind == EK::Name) {
-    auto it = recipes_.find(e->kids[0]->text);
-    if (it != recipes_.end()) recipe = it->second;
-  }
+  if (e->kind == EK::Call && e->kids[0]->kind == EK::Name) recipe = named(recipes_, e->kids[0]->text, e->span);
   if (recipe == nullptr) {
     d_.add(Code::MOL0425, d.value->span, "`" + format_expr(*d.value) + "` isn't a recipe and a key");
     return;
   }
-  reach(*recipe, e->span);
   d.entry_recipe = recipe;
-  for (auto& [name, kind] : kinds_) {
+  for (auto& [name, same] : kinds_) {
     std::string low = name;
     low[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(low[0])));
-    if (low == recipe->name && decl_home_[kind] == decl_home_[recipe]) d.entry_kind = kind;
+    for (Decl* kind : same) {
+      if (low == recipe->name && decl_home_[kind] == decl_home_[recipe]) d.entry_kind = kind;
+    }
   }
   d.entry_args.assign(recipe->params.size(), nullptr);
   d.entry_each.assign(recipe->params.size(), false);
@@ -573,16 +570,14 @@ void Checker::check_draw(Decl& m) {
     }
     const std::string& name = e.kids[0]->text;
     if (m.draw_space) {
-      auto it = spaces_.find(name);
-      if (it == spaces_.end()) {
+      Decl* space = named(spaces_, name, e.span);
+      if (space == nullptr) {
         d_.add(Code::MOL0201, e.span, "`" + name + "` isn't a space");
         return;
       }
-      reach(*it->second, e.span);
-      e.type = call_decl(e, *it->second, 0, Ref::Space);
-    } else if (auto it = recipes_.find(name); it != recipes_.end() && m.kind == DK::Draw) {
-      reach(*it->second, e.span);
-      e.type = call_decl(e, *it->second, 0, Ref::Recipe);
+      e.type = call_decl(e, *space, 0, Ref::Space);
+    } else if (Decl* recipe = m.kind == DK::Draw ? named(recipes_, name, e.span) : nullptr) {
+      e.type = call_decl(e, *recipe, 0, Ref::Recipe);
     } else if (Decl* stub = stub_fn(prefix + name, e.span)) {
       e.type = call_decl(e, *stub, 0, Ref::Stub);
     } else {
@@ -595,15 +590,16 @@ void Checker::check_draw(Decl& m) {
 }
 
 void Checker::check_join(Decl& m) {
-  auto face = faces_.find(m.name);
-  if (face == faces_.end()) {
+  Decl* face = named(faces_, m.name, m.span);
+  if (face == nullptr) {
     d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't a face");
     return;
   }
+  m.join_face = face;
   std::set<std::string> given;
   for (FieldInit& f : m.fields) {
     Decl* field = nullptr;
-    for (DeclP& candidate : face->second->members) {
+    for (DeclP& candidate : face->members) {
       if (candidate->name == f.name) field = candidate.get();
     }
     if (field == nullptr) {
@@ -625,7 +621,7 @@ void Checker::check_join(Decl& m) {
       return;
     }
   }
-  for (DeclP& field : face->second->members) {
+  for (DeclP& field : face->members) {
     if (given.count(field->name) == 0) {
       d_.add(Code::MOL0415, m.span, "missing field `" + field->name + "`");
       return;
@@ -832,13 +828,13 @@ void Checker::check_target(Decl& d) {
     return;
   }
   for (DeclP& piece : d.members) {
-    std::string id = d.name + "." + piece->name;
+    std::string id = (c_.module != nullptr ? c_.module->name + "." : "") + d.name + "." + piece->name;
     auto [it, added] = target_cuts_.emplace(id, piece.get());
     if (!added) d_.add(Code::MOL0202, piece->span, "`" + piece->name + "` already has a cut for " + d.name);
     Decl* base = nullptr;
-    if (piece->kind == DK::Kind && kinds_.count(piece->name) != 0) base = kinds_[piece->name];
-    if (piece->kind == DK::Screen && screens_.count(piece->name) != 0) base = screens_[piece->name];
-    if (piece->kind == DK::State && states_.count(piece->name) != 0) base = states_[piece->name];
+    if (piece->kind == DK::Kind) base = named(kinds_, piece->name, piece->span);
+    if (piece->kind == DK::Screen) base = named(screens_, piece->name, piece->span);
+    if (piece->kind == DK::State) base = named(states_, piece->name, piece->span);
     if (base == nullptr) {
       d_.add(Code::MOL0508, piece->span, "there's no such piece to cut: `" + piece->name + "`");
       continue;

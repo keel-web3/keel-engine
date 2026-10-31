@@ -101,6 +101,7 @@ struct Stmt : Trivia {
   bool else_is_if = false;  // else_block holds one If, printed as `else if`.
   std::vector<FieldInit> fields;  // send, spawn
   Decl* wear = nullptr;  // checker: lose: the kind's `wear` line
+  Decl* event = nullptr;  // checker: send
 };
 
 enum class DK {
@@ -179,6 +180,7 @@ struct Decl : Trivia {
   std::string entry_tail_name;      // checker: show: the rule's or var's name
   Expr* entry_index = nullptr;      // checker: show: gun[0]'s 0
   Decl* entry_recipe = nullptr;     // checker: show
+  Decl* join_face = nullptr;        // checker: join: the face it fills
   Decl* entry_kind = nullptr;       // checker: show: the kind joined to the recipe by name
   bool entry_tag = false;           // checker: show: entry_path names a tag, not a path
   const Type* vtype = nullptr;  // checker: this member's value type

@@ -1,0 +1,16 @@
+module fix.main
+
+use fix.left
+use fix.right
+use stubs
+
+type Mine {
+  seed: u32
+}
+
+// Each file reads its own, and its names stay out of the other's way.
+fn own(m: Mine) -> [f32] {
+  let a = left.art(m.seed)
+  let b = right.art(m.seed)
+  return if a.count > b.count { a } else { b }
+}
