@@ -30,7 +30,7 @@ No tolerance exists. A case passes when every output token matches.
 
 ## Adding a suite
 
-1. Add the op to `tools/ops.ts` and `native/keel/test/vectors/core_ops.cpp`.
+1. Add the op to an ops file in `tools/` and its twin in `native/keel/test/vectors/`.
 2. Add the inputs to `tools/generate.ts`. Outputs come from the op, so a suite can't record what the engine doesn't compute.
 3. Run `node vectors/tools/generate.ts` and commit the result. Regenerate only when the engine changed on purpose.
 
@@ -44,7 +44,13 @@ No tolerance exists. A case passes when every output token matches.
 | `rng` | `core` seeds, rolls and streams |
 | `colour` | `oklch` and `rampColours` |
 | `codec` | sha256 and `canonicalJson` |
+| `mesh` | `lookMesh`, `mergeMeshes`, `worldsBounds` |
+| `specimen` | Packing, `readSpecimen` and its refusals, `compileObject` without matter, and one part alone against the whole |
+| `specimen-matter` | `compileObject` with emitters and dynamics, and `motionAt`. Pins Apple silicon |
+| `looks` | `createLookTable` and `paintRoles` |
+| `sprites` | `SCREENS`, `spriteFraming`, `specimenSprite`. Pins Apple silicon |
+| `elevation` | Hills in any slice size, shaping, sampling, raycast |
 
-`js-math` pins one host on purpose. V8 fuses multiply-adds on arm64 and not on x64, and `keel::jsmath` reproduces the arm64 result everywhere. So it's generated on Apple silicon, and TypeScript on another host reports it as skipped. Every C++ and WebAssembly build still has to pass it.
+`js-math`, `specimen-matter` and `sprites` pin one host on purpose. V8 fuses multiply-adds on arm64 and not on x64, and `keel::jsmath` reproduces the arm64 result everywhere. So it's generated on Apple silicon, and TypeScript on another host reports it as skipped. Every C++ and WebAssembly build still has to pass it.
 
 No suite may carry game data. The `rng` tokens and every other input here are written in `tools/generate.ts`.
