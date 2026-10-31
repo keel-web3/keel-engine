@@ -144,4 +144,9 @@ std::string item_hash(std::string_view concept_, std::string_view name, std::str
 /** Whether `s` is UTF-8 a JavaScript string could have come from (no malformed bytes, no surrogate code points). */
 bool well_formed_utf8(std::string_view s);
 
+/** toBase64: the URL-safe alphabet, no padding. */
+std::string to_base64(std::span<const std::uint8_t> bytes);
+/** fromBase64. Throws CodecError on a letter outside the alphabet. */
+std::vector<std::uint8_t> from_base64(std::string_view text);
+
 }  // namespace keel

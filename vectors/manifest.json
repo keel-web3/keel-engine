@@ -109,8 +109,8 @@
   {
    "name": "retro",
    "file": "suites/retro.vec",
-   "sha256": "821c62129e8316bd5042b598d2e883a5cb88de67b7f3c47abd98a8a21075f0a8",
-   "cases": 79,
+   "sha256": "048d69ba80aae5a79c63556632dde1f8b94acf719209bb5d835c7b8d7758302f",
+   "cases": 107,
    "ts": "any"
   }
  ]

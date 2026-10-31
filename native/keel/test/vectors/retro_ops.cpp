@@ -5,7 +5,9 @@
 #include <string>
 #include <vector>
 
+#include "keel/codec.hpp"
 #include "keel/retro.hpp"
+#include "keel/schema.hpp"
 #include "keel/sha256.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
@@ -72,6 +74,20 @@ Bytes joined(const std::vector<Bytes>& list) {
 }  // namespace
 
 void add_retro_ops(Table& t) {
+  t["codec.base64"] = [](const Tokens& in) {
+    Draw r = drawer(static_cast<std::uint32_t>(u(in.at(0))));
+    const std::string text = to_base64(bytes_of(r, u(in.at(1))));
+    return Tokens{s(text), sha(from_base64(text))};
+  };
+  // The answer carries both schemas: the writer's and reader's bytes are outputs to the TS and inputs here, so the op replays them.
+  t["codec.compat-of"] = [](const Tokens& in) {
+    const auto type = [](const std::string& text) { return schema::decode_schema(from_base64(text)); };
+    const schema::Compatibility c = schema::compatibility(type(s_of(in.at(0))), type(s_of(in.at(1))));
+    std::string problems, warnings;
+    for (const std::string& x : c.problems) problems += (problems.empty() ? "" : "\n") + x;
+    for (const std::string& x : c.warnings) warnings += (warnings.empty() ? "" : "\n") + x;
+    return Tokens{u(c.ok ? 1 : 0), s(problems), s(warnings)};
+  };
   t["codec.columns"] = [](const Tokens& in) {
     Draw r = drawer(static_cast<std::uint32_t>(u(in.at(0))));
     const int stride = static_cast<int>(u(in.at(1)));

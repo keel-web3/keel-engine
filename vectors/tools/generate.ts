@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compatInputs } from "./retro-ops.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -329,6 +330,8 @@ function retro(): string[] {
   for (let seed = 1; seed <= 40; seed += 1) out.push(line("retro.frame", [u(seed)]));
   for (const [seed, count, views, anchor] of [[1, 16, 4, 4], [2, 32, 8, 2], [3, 24, 1, 3], [4, 16, 0, 0], [5, 40, 0, 0]]) out.push(line("retro.clip", [u(seed!), u(count!), u(views!), u(anchor!)]));
   for (const views of [8, 16]) out.push(line("retro.asset", [u(views + 1), u(views)]));
+  for (const count of [0, 1, 2, 3, 4, 200]) out.push(line("codec.base64", [u(7), u(count)]));
+  for (const [a, b] of compatInputs()) out.push(line("codec.compat-of", [s(a!), s(b!)]));
   for (const [seed, rest, turn] of [[1, 3, 8], [2, 0, 12], [3, 7, 0], [4, 12, 24]]) out.push(line("retro.ctx", [u(seed!), u(rest!), u(turn!)]));
   return out;
 }

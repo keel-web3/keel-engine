@@ -3,10 +3,11 @@
 
 import { createHash } from "node:crypto";
 import { ctxModelId, decodeCtxClip, decodeCtxModel, decodeFloat32Runs, decodeRetroAssetFrame, decodeRetroClipFrame, decodeRetroFrame, encodeCtxClip, encodeCtxModel, encodeFloat32Runs, encodeRetroAsset, encodeRetroClip, encodeRetroClipAdaptive, encodeRetroFrame, packBankRecords, trainCtxModel } from "../../packages/codec/src/index.ts";
+import { compatibility, decodeSchema, encodeSchema, fromBase64, t, toBase64 } from "../../packages/codec/src/index.ts";
 import type { CtxFrame } from "../../packages/codec/src/index.ts";
 import { decodeByteColumns, encodeByteColumns } from "../../packages/codec/src/byte-columns.ts";
 import { drawer, sha } from "./maths-ops.ts";
-import { s, u, uOf, type Op } from "./tokens.ts";
+import { s, sOf, u, uOf, type Op } from "./tokens.ts";
 
 function bytesOf(r: () => number, n: number): Uint8Array {
   const out = new Uint8Array(n);
@@ -47,7 +48,32 @@ const joined = (list: ArrayLike<number>[]): Uint8Array => {
 };
 const framesHash = (list: CtxFrame[]): string => s(createHash("sha256").update(joined(list.map((f) => f.tiles))).update(list.map((f) => f.mask).join(",")).digest("hex"));
 
+const compatCases = (): Array<[string, unknown, unknown]> => {
+  const base = t.struct({ a: t.uint(8), b: t.string(), c: t.array(t.fixed(0, 1, 0.25)) });
+  const open = t.extend(t.struct({ a: t.bool() }, { open: true }), { b: t.optional(t.uint(3)) });
+  const named = t.enum(["x", "y", "z"], { capacity: 8 }), grown = t.enum(["x", "y", "z", "w"], { capacity: 8 });
+  return [
+    ["same", base, base], ["bits", t.uint(8), t.uint(9)], ["kinds", t.uint(8), t.bool()], ["grid", t.fixed(0, 1, 0.25), t.fixed(0, 2, 0.5)],
+    ["fields", base, t.struct({ a: t.uint(8), b: t.string() })], ["fieldType", base, t.struct({ a: t.uint(7), b: t.string(), c: t.array(t.fixed(0, 1, 0.5)) })],
+    ["ext", open, t.struct({ a: t.bool() }, { open: true })], ["enum", grown, named], ["enum2", named, grown], ["enum3", t.enum(["a", "b"]), t.enum(["a", "b", "c", "d", "e"])],
+    ["enumValue", t.enum(["a", "b"]), t.enum(["a", "c"])], ["other", t.enum(["a"], { capacity: 4, other: true }), t.enum(["a"], { capacity: 8, other: true })],
+    ["union", t.union("k", { a: t.struct({ x: t.uint(4) }), b: t.struct({}) }, { capacity: 4 }), t.union("k", { a: t.struct({ x: t.uint(4) }) }, { capacity: 4 })],
+    ["unionTag", t.union("k", { a: t.struct({}) }), t.union("j", { a: t.struct({}) })], ["map", t.map(t.string(), t.uint(8)), t.map(t.string(), t.uint(9))],
+    ["tuple", t.tuple([t.uint(1), t.bool()]), t.tuple([t.uint(1)])], ["alt", t.alt([t.uint(4), t.string()]), t.alt([t.uint(4), t.bool()])],
+    ["default", t.default(t.uint(4), 1), t.default(t.uint(4), 2)], ["optional", t.optional(t.uint(4)), t.optional(t.uint(5))], ["fixedArray", t.array(t.uint(4), { length: 3 }), t.array(t.uint(4), { length: 4 })],
+    ["varuint", t.varuint(), t.varuint({ k: 3 })], ["named", t.named("a", t.uint(4), { version: 1, doc: "doc" }), t.named("b", t.uint(4), { version: 2, doc: "other" })],
+  ];
+};
+
+export const compatInputs = (): string[][] => compatCases().map(([, a, b]) => [toBase64(encodeSchema(a as never)), toBase64(encodeSchema(b as never))]);
+
 export const RETRO_OPS: Record<string, Op> = {
+  "codec.base64": ([seed, count]) => { const raw = bytesOf(drawer(uOf(seed!)), uOf(count!)), text = toBase64(raw); return [s(text), sha(fromBase64(text))]; },
+  // A schema goes in as its own bytes, so a case can be read back by both sides.
+  "codec.compat-of": ([a, b]) => {
+    const c = compatibility(decodeSchema(fromBase64(sOf(a!))) as never, decodeSchema(fromBase64(sOf(b!))) as never);
+    return [u(c.ok ? 1 : 0), s(c.problems.join("\n")), s(c.warnings.join("\n"))];
+  },
   "codec.columns": ([seed, stride, rows, signed]) => {
     const r = drawer(uOf(seed!)), raw = bytesOf(r, uOf(stride!) * uOf(rows!)), e = encodeByteColumns(raw, uOf(stride!), uOf(signed!) === 1), back = decodeByteColumns(e, uOf(stride!), uOf(signed!) === 1);
     return [sha(raw), sha(e), sha(back)];

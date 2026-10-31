@@ -381,8 +381,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/codec/src/codec.ts",
-   "verbatim": true,
-   "sha256": "de6351d141523eaf7c7131f2df84d1c48f0da7c04da36e440ebfd5ccb628e7f9"
+   "verbatim": false,
+   "sha256": "8d5e2108f45d45c0e48f01669081287963abc31cc99547aeae3f39aeee5f6481"
   },
   {
    "path": "native/keel/include/keel/colour.hpp",
@@ -576,8 +576,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/codec/src/schema.ts",
-   "verbatim": true,
-   "sha256": "39232b33b8f899fe0d6dc94be3b3d7b22aa3f0de29cfc0ce8d2d30508a3fc5dc"
+   "verbatim": false,
+   "sha256": "263334ffbc3a6f019c435ad23716b0dd5120ea95147360db098193efd841da2b"
   },
   {
    "path": "native/keel/include/keel/sha256.hpp",
@@ -1219,6 +1219,7 @@
   "native/keel/src/bake/object_save.cpp",
   "native/keel/src/bake/parts.cpp",
   "native/keel/src/codec/columns.cpp",
+  "native/keel/src/codec/evolve.cpp",
   "native/keel/src/codec/retro.cpp",
   "native/keel/src/codec/retro_ctx.cpp",
   "native/keel/src/core/gif.cpp",

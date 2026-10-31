@@ -157,4 +157,14 @@ std::string schema_id(const Type& type);
 /** shortId: the id's first 8 hex digits (a document header carries these 4 bytes). */
 std::string short_id(const Type& type);
 
+// ---------------------------------------------------------------- evolution (evolve.ts)
+
+struct Compatibility {
+  /** Data written with `writer` decodes with `reader`. */
+  bool ok = true;
+  std::vector<std::string> problems, warnings;
+};
+/** Can data written with `writer` be read with `reader`? */
+Compatibility compatibility(const Type& writer, const Type& reader);
+
 }  // namespace keel::schema
