@@ -1,6 +1,7 @@
 // The molten command line.
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -9,6 +10,7 @@
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
+#include "lower_cpp.hpp"
 #include "outline.hpp"
 #include "parser.hpp"
 #include "project.hpp"
@@ -21,6 +23,8 @@ const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
+    "molten build --target cpp FILE -o DIR [--partial] [--json]\n"
+    "                                           C++ output; --partial keeps going past pieces with no lowering\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 struct Args {
@@ -156,6 +160,43 @@ int run_outline(const Args& a) {
   return 0;
 }
 
+int run_build(const Args& a) {
+  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (a.target != "cpp") {
+    Diagnostic d{Code::MOL0602, Span{}, "`" + a.target + "` isn't a build target"};
+    return report({{d, "<command line>"}}, a.json, "error", false);
+  }
+  if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
+  Project project;
+  Diagnostics diags;
+  if (load_project(a.plain, project, diags)) check_project(project, diags);
+  auto items = visible(project, diags);
+  if (!items.empty()) return report(items, a.json, "error", false);
+  Module* module = nullptr;
+  for (auto& m : project.modules) {
+    if (project.files[m->file].requested) module = m.get();
+  }
+  LoweredCpp lowered = lower_cpp(project, *module);
+  std::vector<std::pair<Diagnostic, std::string>> skipped;
+  for (const NotLowered& n : lowered.skipped) {
+    skipped.push_back({Diagnostic{Code::MOL0601, n.span, n.piece + ": " + n.reason}, project.files[module->file].path});
+  }
+  if (!skipped.empty() && !a.partial) return report(skipped, a.json, "error", false);
+  std::string header = lowered.header;
+  if (!skipped.empty()) {
+    std::string note = "// Partial build. These pieces have no C++ yet:\n";
+    for (const NotLowered& n : lowered.skipped) note += "//   line " + std::to_string(n.span.line) + ", " + n.piece + ": " + n.reason + "\n";
+    size_t first_line = header.find("#pragma once");
+    header.insert(first_line, note);
+  }
+  std::error_code ec;
+  std::filesystem::create_directories(a.out, ec);
+  std::filesystem::path dir(a.out);
+  std::ofstream(dir / (module->short_name + ".hpp"), std::ios::binary) << header;
+  std::ofstream(dir / "molten.hpp", std::ios::binary) << kRuntimeHeader;
+  return report(skipped, a.json, "warning", true);
+}
+
 int run_codes(const Args& a) {
   if (a.json) {
     std::string out = "[";
@@ -184,6 +225,7 @@ int main(int argc, char** argv) {
   if (command == "check") return run_check(args);
   if (command == "fmt") return run_fmt(args);
   if (command == "outline") return run_outline(args);
+  if (command == "build") return run_build(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
 }
