@@ -278,6 +278,15 @@ function maths(): string[] {
   for (const kind of ["sphere", "box", "torus", "cylinder", "capsule", "capsuleBall", "hex", "smin", "polygon", "lathe", "planes"]) for (const seed of [2, 11]) out.push(line("maths.sdf", [s(kind), u(seed), u(20_000)]));
   for (const text of ["", "a", "keel", "héllo wörld", "ключ", "\u{1f338} blossom", "x".repeat(300)]) out.push(line("maths.fnv", [s(text)]), line("maths.tag", [s(text), s("hull")]));
   for (const seed of [0, 1, 0x5eed, 4294967295]) out.push(line("maths.mulberry", [u(seed), u(1000)]));
+  for (const [width, height, colours, frames, seed, loop, once] of [[16, 16, 4, 1, 1, 0, false], [64, 48, 32, 12, 2, 0, false], [64, 48, 20, 12, 3, 3, true], [128, 128, 32, 8, 4, 0, false], [200, 150, 33, 6, 5, 0, false], [96, 96, 255, 5, 6, 1, false], [64, 32, 2, 30, 7, 0, false]] as const) {
+    out.push(line("gif.encode", [s(JSON.stringify({ width, height, colours, frames, seed, loop, once }))]));
+  }
+  let word = 11;
+  const colours = Array.from({ length: 300 }, () => [0, 0, 0].map(() => { word = (Math.imul(word, 1103515245) + 12345) & 0x7fffffff; return (word >> 8) & 255; }));
+  const text = s(JSON.stringify(colours)), few = s(JSON.stringify(colours.slice(0, 12)));
+  for (const id of ["native", "8-bit", "16-bit", "32-bit", "64-bit", "game-boy", "game-boy-color", "chromatic"]) out.push(line("target.profile", [s(id)]), line("target.adapt", [text, s(id)]), line("target.adapt", [few, s(id)]));
+  out.push(line("target.555", [text]));
+  for (const limit of [1, 2, 4, 16, 64, 299, 300, 400]) out.push(line("target.reduce", [text, u(limit)]));
   return out;
 }
 

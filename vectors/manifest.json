@@ -88,8 +88,8 @@
   {
    "name": "maths",
    "file": "suites/maths.vec",
-   "sha256": "5439627001cf06ba6259c3de259b0710aec71726a99eeaceca4dc56b27c52de3",
-   "cases": 52,
+   "sha256": "ad49c438d68a13dca8c41ccf8b31932e86b75f607f807142e5206111c37b4077",
+   "cases": 92,
    "ts": "any"
   },
   {

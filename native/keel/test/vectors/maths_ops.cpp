@@ -8,10 +8,13 @@
 #include <vector>
 
 #include "keel/curl.hpp"
+#include "keel/gif.hpp"
 #include "keel/hash.hpp"
+#include "keel/json.hpp"
 #include "keel/noise.hpp"
 #include "keel/sdf.hpp"
 #include "keel/sha256.hpp"
+#include "keel/targets.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
 
@@ -66,6 +69,46 @@ double sdf(const std::string& kind, Draw& r) {
   return sd_planes(c(v[0]), c(v[1]), c(v[2]), kPlanes);
 }
 
+std::vector<std::array<double, 3>> colours_of(const json::Value& v) {
+  std::vector<std::array<double, 3>> out;
+  for (const json::Value& c : v.as_array()) out.push_back({c[0].as_number(), c[1].as_number(), c[2].as_number()});
+  return out;
+}
+std::string rows(const std::vector<Rgb>& list) {
+  std::string out;
+  for (const Rgb& c : list) out += std::to_string(c[0]) + "," + std::to_string(c[1]) + "," + std::to_string(c[2]) + ";";
+  return out;
+}
+
+/** A case's frames from its seed: most of a frame held, a patch redrawn, so delta boxes and merged frames both get used. */
+Tokens gif(const Tokens& in) {
+  const json::Value c = json::parse(s_of(in.at(0)));
+  const int w = static_cast<int>(c["width"].as_number()), h = static_cast<int>(c["height"].as_number()), colours = static_cast<int>(c["colours"].as_number());
+  const auto n = static_cast<std::size_t>(w * h);
+  Draw r = drawer(static_cast<std::uint32_t>(c["seed"].as_number()));
+  std::vector<std::array<std::uint8_t, 3>> palette;
+  for (int i = 0; i < colours; ++i) {
+    const auto a = take<3>(r);
+    palette.push_back({static_cast<std::uint8_t>(std::floor(a[0] * 256)), static_cast<std::uint8_t>(std::floor(a[1] * 256)), static_cast<std::uint8_t>(std::floor(a[2] * 256))});
+  }
+  const json::Value* once = c.find("once");
+  GifWriter writer(w, h, palette, static_cast<int>(c["loop"].as_number()), once && once->as_bool());
+  std::vector<std::uint8_t> pixels(n);
+  for (std::uint8_t& p : pixels) p = static_cast<std::uint8_t>(std::floor(r() * colours));
+  for (int frame = 0; frame < static_cast<int>(c["frames"].as_number()); ++frame) {
+    if (r() > 0.3) {
+      const auto a = take<4>(r);
+      const int x0 = static_cast<int>(std::floor(a[0] * w)), y0 = static_cast<int>(std::floor(a[1] * h)), bw = static_cast<int>(std::floor(a[2] * 12)), bh = static_cast<int>(std::floor(a[3] * 12));
+      for (int y = y0; y < h && y < y0 + bh; ++y) {
+        for (int x = x0; x < w && x < x0 + bw; ++x) pixels[static_cast<std::size_t>(y * w + x)] = static_cast<std::uint8_t>(std::floor(r() * colours));
+      }
+    }
+    writer.add(pixels, 1 + static_cast<int>(std::floor(r() * 6)));
+  }
+  const std::vector<std::uint8_t> file = writer.finish();
+  return {u(file.size()), s(sha256_hex(file))};
+}
+
 }  // namespace
 
 void add_maths_ops(Table& t) {
@@ -88,6 +131,22 @@ void add_maths_ops(Table& t) {
     for (int i = 0; i < 256; ++i) out[static_cast<std::size_t>(i)] = srgb8_to_linear(i);
     return Tokens{sha_doubles(out)};
   };
+  t["gif.encode"] = gif;
+  t["target.profile"] = [](const Tokens& in) {
+    const TargetProfile& p = target_profile(s_of(in.at(0)));
+    return Tokens{s(p.id), s(p.label), s(p.kind), u(static_cast<unsigned long long>(p.width)), u(static_cast<unsigned long long>(p.height)), u(static_cast<unsigned long long>(p.palette_limit)), u(static_cast<unsigned long long>(p.channel_bits)), u(static_cast<unsigned long long>(p.screen)), d(p.dither), s(p.hardware)};
+  };
+  t["target.555"] = [](const Tokens& in) {
+    std::string out;
+    for (const std::array<double, 3>& c : colours_of(json::parse(s_of(in.at(0))))) {
+      const int w = rgb555(c);
+      const Rgb back = from_rgb555(w);
+      out += std::to_string(w) + ":" + std::to_string(back[0]) + "," + std::to_string(back[1]) + "," + std::to_string(back[2]) + ";";
+    }
+    return Tokens{s(out)};
+  };
+  t["target.reduce"] = [](const Tokens& in) { return Tokens{s(rows(reduce_colours(colours_of(json::parse(s_of(in.at(0)))), static_cast<int>(u(in.at(1))))))}; };
+  t["target.adapt"] = [](const Tokens& in) { return Tokens{s(rows(adapt_target_palette(colours_of(json::parse(s_of(in.at(0)))), s_of(in.at(1)))))}; };
   t["maths.fnv"] = [](const Tokens& in) { const std::string x = s_of(in.at(0)); return Tokens{u(fnv1a32(x)), d(fnv1a32_signed(x))}; };
   t["maths.tag"] = [](const Tokens& in) { return Tokens{u(seed_tag_hash(s_of(in.at(0)), s_of(in.at(1))))}; };
   t["maths.mulberry"] = [](const Tokens& in) {
