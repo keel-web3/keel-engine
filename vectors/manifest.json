@@ -126,6 +126,13 @@
    "sha256": "20e6f827b08921bcd7963b23a3cedd2eaa6f77a94635a4714fa45d07e2864e17",
    "cases": 21,
    "ts": "any"
+  },
+  {
+   "name": "tree-mechanics",
+   "file": "suites/tree-mechanics.vec",
+   "sha256": "aefb185e261f5c34bb4aa248a765884b9e088a24c5e72e0e4997bfcfc3f6839d",
+   "cases": 12,
+   "ts": "darwin-arm64"
   }
  ]
 }

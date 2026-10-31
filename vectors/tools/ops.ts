@@ -12,6 +12,7 @@ import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
 import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
+import { TREE_OPS } from "./tree-ops.ts";
 import { SCREEN_OPS } from "./screen-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
@@ -89,7 +90,8 @@ export const OPS: Record<string, Op> = {
   ...RETRO_OPS,
   ...PHYSICS_OPS,
   ...ROAD_OPS,
+  ...TREE_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.)/;
+export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.)/;

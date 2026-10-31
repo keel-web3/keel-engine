@@ -21,20 +21,22 @@ const problems = [];
 const fail = (code, module, why, fix) => problems.push(`${code} ${module}: ${why} Fix: ${fix}`);
 
 const cmake = readFileSync(join(ROOT, "native/keel/CMakeLists.txt"), "utf8");
-const declared = new Map([...cmake.matchAll(/^keel_module\((\w+)(?: DEPS ([\w ]+))?\)/gm)].map((m) => [m[1], (m[2] ?? "").split(" ").filter(Boolean)]));
+const declared = new Map([...cmake.matchAll(/^keel_module\(([\w-]+)(?: DEPS ([\w -]+))?\)/gm)].map((m) => [m[1], (m[2] ?? "").split(" ").filter(Boolean)]));
 const files = new Set(readdirSync(join(ROOT, "native/keel/manifest")).map((f) => f.replace(".json", "")));
 for (const f of files) if (!declared.has(f)) fail("KM001", f, "a manifest with no library.", "add keel_module or remove the manifest.");
 
+const hostMath = new Set();
 for (const [name, deps] of declared) {
   if (!files.has(name)) { fail("KM002", name, "no manifest.", `add native/keel/manifest/${name}.json.`); continue; }
   const manifest = JSON.parse(readFileSync(join(ROOT, "native/keel/manifest", `${name}.json`), "utf8"));
+  if (manifest.hostMath) hostMath.add(name);
   const tsPath = join(ROOT, "packages", name, "src/module.ts");
   if (!existsSync(tsPath)) { fail("KM003", name, "no TS module of that name.", "name the library after its package."); continue; }
   const ts = readFileSync(tsPath, "utf8");
   if (!ts.includes(`"${manifest.id}"`)) fail("KM004", name, `TS module doesn't declare ${manifest.id}.`, "copy the id from module.ts.");
   const needs = [...(ts.match(/needs:\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"keel\/([\w-]+)@/g)].map((m) => m[1]);
   if ([...deps].sort().join() !== [...manifest.deps].sort().join()) fail("KM005", name, `CMake says [${deps}], the manifest [${manifest.deps}].`, "make them equal.");
-  for (const d of deps) if (!needs.includes(d)) fail("KM006", name, `links ${d}, not in its needs [${needs}].`, "drop the dependency, or change the TS module first.");
+  for (const d of deps) if (!needs.includes(d) && !(d === "core" && manifest.hostMath)) fail("KM006", name, `links ${d}, not in its needs [${needs}].`, "drop the dependency, or change the TS module first.");
   for (const n of needs) if (declared.has(n) && !deps.includes(n)) fail("KM011", name, `needs ${n}, which has a library, and doesn't link it.`, "add it to DEPS.");
   const owed = needs.filter((n) => !declared.has(n));
   if (owed.length) console.log(`${name}: needs with no C++ library yet: ${owed.join(", ")}`);
@@ -56,6 +58,8 @@ if (build) {
     const other = [...declared.keys()].filter((n) => !reach(name).has(n));
     for (const sym of symbols(name, "-u")) {
       const owner = other.find((n) => defined.get(n).has(sym));
+      // (hostMath: what the TS has from its JS host, core's maths and nothing else of core.)
+      if (hostMath.has(name) && defined.get("core").has(sym) && !/keel6jsmath|keel6dhypot/.test(sym)) { fail("KM012", name, `takes ${sym} from core, past the host maths its manifest allows.`, "use only keel::jsmath and dhypot, or change the TS module's needs."); break; }
       if (owner && !inside.has(sym)) { fail("KM010", name, `reaches ${owner} (${sym}) without declaring it.`, "add the dependency or remove the call."); break; }
     }
   }

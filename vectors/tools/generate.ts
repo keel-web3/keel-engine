@@ -377,6 +377,24 @@ function roads(): string[] {
   return out;
 }
 
+function trees(): string[] {
+  const small = { seed: 11, trunk: 5, limbs: 3, twigs: 2 };
+  const big = { seed: 29, trunk: 8, limbs: 4, twigs: 3, leaves: true };
+  const scenes = [
+    { tree: small, script: [{ steps: 90, wind: 0.3 }] },
+    { tree: big, script: [{ steps: 30 }, { steps: 120, wind: 0.8, dir: 1.2 }, { steps: 60, wind: 0.2, foliage: 0.4 }] },
+    { tree: small, options: { pliancy: 2.5, sail: 1.6, woodSail: 1.3, limp: 0.2, creep: 0.4, damping: 0.03, band: [0.4, 2.2], maxBend: 0.2 }, script: [{ steps: 200, wind: 0.9, dt: 0.03 }, { steps: 60, dt: 0.016 }] },
+    { tree: big, options: { breaks: { cooldown: 0.5, most: 6, lieFor: 1, rotFor: 2 }, gale: 70, wood: { strength: 3e5 }, groundRadius: 4, ground: -0.2 }, script: [{ steps: 400, wind: 1, dir: 0.4, dt: 0.02 }, { steps: 200, wind: 0.1, dt: 0.05 }] },
+    { tree: small, options: { wood: { strength: 2e5, deadStrength: 0.3 }, snowDepth: 0.5, snowDensity: 400 }, script: [{ steps: 200, snow: 1, foliage: 0.7, loads: [{ node: 9, mass: 300 }, { node: -1, mass: 9 }, { node: 12, mass: 0 }] }, { steps: 200, loads: [{ node: 20, mass: 900 }], dt: 0.03 }] },
+    { tree: big, options: { breaks: { live: false, most: 30 }, gale: 60, wood: { strength: 4e5 } }, script: [{ steps: 10, wind: 0.2 }, { storm: { seed: 7 }, wind: 1, dir: 2.2, at: 100 }, { steps: 90, wind: 0.1 }, { storm: { gust: 2, seed: 8 }, wind: 1, snow: 0.5, at: 200 }, { steps: 60 }, { heal: true }, { steps: 40, wind: 0.5 }] },
+    { tree: big, options: { breaks: false, seed: 77, leafPerTip: 3, leafArea: 0.03, leafMass: 0.01 }, script: [{ steps: 40, wind: 1 }, { frame: 1, steps: 40, wind: 1 }, { frame: 2, steps: 40, wind: 0.6 }, { dt: 0, wind: 0.5 }] },
+  ];
+  const out: string[] = [];
+  for (const [e, a] of [[0, 0], [1.5, 3], [12.25, -8], [100, 40], [3000.5, 0.1]]) out.push(line("tree.gust", [d(e!), d(a!)]));
+  for (const scene of scenes) out.push(line("tree.scene", [s(JSON.stringify(scene))]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -400,6 +418,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "retro", ts: "any", cases: retro },
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
+  { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
 ];
 
 const check = process.argv.includes("--check");
