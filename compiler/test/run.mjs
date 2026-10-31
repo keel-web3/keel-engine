@@ -111,19 +111,18 @@ for (const file of ['terrain', 'ship', 'dock', 'stubs']) {
   check(`${file}.mol checks clean`, r.code === 0, r.out)
 }
 
-// planet.mol has one real type mistake from M0. The check holds it to exactly that one.
+// planet.mol passes `land`, a GeneratedBody's surface, not the body, to town_art. Passing `body` is a type error.
 {
   const r = molten('check', join(examples, 'planet.mol'), '--json')
-  const found = diagnostics(r) ?? []
-  check('planet.mol has exactly its one known mistake', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 50, r.out)
-  const folder = join(scratch, 'planet-fixed')
+  check('planet.mol is clean', r.code === 0, r.out)
+  const folder = join(scratch, 'planet-broken')
   mkdirSync(folder)
   for (const file of readdirSync(examples)) {
     const text = readFileSync(join(examples, file), 'utf8')
-    writeFileSync(join(folder, file), file === 'planet.mol' ? text.replace('draw town_art(body) at', 'draw town_art(land) at') : text)
+    writeFileSync(join(folder, file), file === 'planet.mol' ? text.replace('draw town_art(land) at', 'draw town_art(body) at') : text)
   }
-  const fixed = molten('check', folder, '--json')
-  check('planet.mol is clean with `town_art(land)`', fixed.code === 0, fixed.out)
+  const found = diagnostics(molten('check', folder, '--json')) ?? []
+  check('passing `body` to town_art is a type error', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 50, JSON.stringify(found))
 }
 
 // --- fmt. ---

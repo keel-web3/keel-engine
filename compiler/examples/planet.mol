@@ -47,7 +47,7 @@ kind Planet {
   draw clouds(body.air.clouds, body.seed) at place when body.air tier detail rank 1
   draw rings(body.rings) at place when body.rings tier detail rank 2
   draw space wood(land) at place when body.surface tier detail rank 3
-  draw town_art(body) at place when body.surface tier feature
+  draw town_art(land) at place when body.surface tier feature
 }
 
 kind System {
