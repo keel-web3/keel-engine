@@ -304,7 +304,7 @@ test("quantize: random shade buffers through NOCTURNES' quantize source and the 
 // NOCTURNES' render.js again, from a data: URL, with one line added that
 // copies each shade buffer before it is quantized. (Its imports point at the
 // same NOCTURNES files, so it shares their state.)
-const CAPTURE_AT = "      frames.push({ pixels: quantize(buf, null, undefined, t), delay: g.delay });";
+const CAPTURE_AT = "      frames.push({ pixels: DP ? quantizeRoles(buf, null, undefined, t) : quantize(buf, null, undefined, t), delay: g.delay });";
 const hook = globalThis as { __KEEL_CAPTURE?: Captured[] | undefined };
 async function capturingRenderer(): Promise<NRender> {
   assert.equal(renderSrc.split(CAPTURE_AT).length, 2, "render.js's loop quantize line moved: update the capture hook");
