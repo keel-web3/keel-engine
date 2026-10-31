@@ -10,6 +10,8 @@ namespace molten {
 
 struct ParseStop {};
 
+inline constexpr int kCompareLevel = 2;  // Where comparison sits in binary_level.
+
 // Where a member is being parsed, which decides what's allowed.
 enum class Scope { Top, Target, Kind, Recipe, Space, State, Screen, Table };
 

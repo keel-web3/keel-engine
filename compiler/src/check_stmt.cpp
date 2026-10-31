@@ -324,6 +324,9 @@ void Checker::statement(Stmt& s) {
       if (c_.where != Where::Rule && c_.where != Where::On) d_.add(Code::MOL0411, s.span, "spawn runs only in a rule or on");
       spawn_fields(s.span, s.name, s.fields);
       break;
+    case SK::Lose:
+      check_lose(s);
+      break;
     case SK::End:
       if ((c_.where != Where::Rule && c_.where != Where::On) || c_.owner == nullptr || c_.owner->kind != DK::Kind) {
         d_.add(Code::MOL0411, s.span, "end runs only in a rule or on of a kind");

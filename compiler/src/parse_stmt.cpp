@@ -86,6 +86,10 @@ StmtP Parser::statement() {
       s->span = cur().span;
       s->name = expect_ident("the event name after the send target");
       field_inits(s->fields);
+    } else if (t.kind == Tok::Ident && t.text == "lose") {
+      advance();
+      s->kind = SK::Lose;
+      s->a = postfix();
     } else if (t.kind == Tok::Ident && t.text == "spawn") {
       advance();
       s->kind = SK::Spawn;

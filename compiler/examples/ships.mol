@@ -5,9 +5,8 @@
 module space.ships
 
 use space.flight
+use space.damage
 
-// What a part does for its owner, from the TS's role strings.
-type Role = hull | bridge | reactor | shield | wing | weapon | engine | cargo
 type ShipRole = fighter | gunship | freighter
 type WeaponKind = pulse | slug | turret
 
@@ -31,6 +30,7 @@ type Hardpoint {
   at: Vec3
   root: Vec3
   weapon: WeaponKind
+  index: u8
 }
 
 type Thruster {
@@ -53,22 +53,10 @@ type HitSphere {
   r: f64
 }
 
-type PartSpec {
-  role: Role
-  lo: Vec3
-  hi: Vec3
-  tough: f64
-  parent: i32
-  hangs: bool
-  vital: bool
-  weight: f64
-  solid: bool
-}
-
 type Shield {
-  capacity: f64
-  regen: f64
-  delay: f64
+  capacity: num
+  regen: num
+  delay: num
 }
 
 type Colours {
@@ -238,7 +226,7 @@ fn design(seed: u32, role: ShipRole, size: f64) -> Design {
   let colours = Colours(hsl(hue, span(d, n4 + 1, 0.06, 0.2), span(d, n4 + 2, 0.32, 0.5)), hsl_turned(hue + span(d, n4 + 3, 0.3, 0.6), span(d, n4 + 4, 0.35, 0.6), span(d, n4 + 5, 0.28, 0.42)), hsl(pick_of_four(d, n4 + 6, 0.55, 0.58, 0.08, 0.95), 0.85, 0.62))
   let mass = length * if role == fighter { 1200 } else if role == gunship { 5200 } else { 9000 }
   let capacity = if role == fighter { 5000 } else if role == gunship { 20000 } else { 14000 }
-  return Design(seed, role, big, length, wide, tall, sides, wing_span, sweep, nacelles, fin_count, f64(tough), wing_y + wing_span * tip_right, wing_y + wing_span * tip_left, weapon_right, weapon_left, turrets, pods, wings, hulls, list(s in 0..thrusters.count, Piece(thrusters[s].part, s, thrusters[s].mount)), fins, cargo, join(k in 0..2, if k == 0 { side_guns } else { turret_points }), thrusters, colours, mass, Shield(f64(capacity), f64(capacity) * 0.035, 6), flight_of(role, length * 0.4))
+  return Design(seed, role, big, length, wide, tall, sides, wing_span, sweep, nacelles, fin_count, f64(tough), wing_y + wing_span * tip_right, wing_y + wing_span * tip_left, weapon_right, weapon_left, turrets, pods, wings, hulls, list(s in 0..thrusters.count, Piece(thrusters[s].part, s, thrusters[s].mount)), fins, cargo, join(k in 0..2, if k == 0 { side_guns } else { turret_points }), thrusters, colours, mass, Shield(num(capacity), num(capacity) * 0.035, 6), flight_of(role, length * 0.4))
 }
 
 fn hsl_turned(h: f64, s: f64, l: f64) -> Vec3 {
@@ -250,7 +238,7 @@ fn gun_point(s: i32, each_side: i32, big: f64, length: f64, wide: f64, tall: f64
   let gx = (wide + wing_span * 0.55) * f64(sign)
   let gy = (y + tip_y) * 0.5 - tall * 0.05
   let gz = length * 0.02
-  return Hardpoint(6 + s * each_side + 1, 6 + s * each_side, Vec3(gx, gy, gz - length * 0.14), Vec3(gx, gy, gz), weapon)
+  return Hardpoint(6 + s * each_side + 1, 6 + s * each_side, Vec3(gx, gy, gz - length * 0.14), Vec3(gx, gy, gz), weapon, u8(s))
 }
 
 fn turret_point(k: i32, count: i32, from: i32, length: f64, tall: f64) -> Hardpoint {
@@ -258,7 +246,7 @@ fn turret_point(k: i32, count: i32, from: i32, length: f64, tall: f64) -> Hardpo
   let z = mid + ((f64(k) + 0.5) / f64(count)) * (aft_of(length) - mid)
   let top = wrap(k, 2) == 0
   let y = (if top { 1 } else { -1 }) * tall * 0.95
-  return Hardpoint(from + k, if top { 1 } else { 0 }, Vec3(0, y * 1.2, z), Vec3(0, y, z), turret)
+  return Hardpoint(from + k, if top { 1 } else { 0 }, Vec3(0, y * 1.2, z), Vec3(0, y, z), turret, u8(k + 2))
 }
 
 fn side_engine(s: i32, each_side: i32, length: f64, wide: f64, tall: f64, wing_span: f64) -> Thruster {
@@ -603,4 +591,75 @@ fn ship_bound(parts: [PartSpec]) -> f64 {
 
 fn length_of(p: Vec3) -> f64 {
   return sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+}
+
+// What identity leaves out, so a part alone doesn't build the rest: everything that reads every part.
+type ShipData {
+  damage: DamageModel
+  spheres: [HitSphere]
+  bound: f64
+}
+
+fn ship_data(seed: u32, role: ShipRole, size: f64) -> ShipData {
+  let d = design(seed, role, size)
+  let parts = specs(d)
+  return ShipData(DamageModel(parts, seed, d.big * 2.2, d.big * 7, 1000), all_spheres(parts), ship_bound(parts))
+}
+
+// The first sphere a point is inside, as a part number, or -1 for a miss.
+fn part_at(spheres: [HitSphere], at: Vec3, i: i32) -> i32 {
+  if i >= spheres.count {
+    return -1
+  }
+  let s = spheres[i]
+  let d = at - s.at
+  return if d.x * d.x + d.y * d.y + d.z * d.z < s.r * s.r { s.part } else { part_at(spheres, at, i + 1) }
+}
+
+fn art_hull_aft(d: Design) -> [f32] {
+  return packed(hull_aft(d), 0)
+}
+
+fn art_hull_mid(d: Design) -> [f32] {
+  return packed(hull_mid(d), 1)
+}
+
+fn art_hull_fore(d: Design) -> [f32] {
+  return packed(hull_fore(d), 2)
+}
+
+fn art_bridge(d: Design) -> [f32] {
+  return packed(bridge_of(d), 3)
+}
+
+fn art_reactor(d: Design) -> [f32] {
+  return packed(reactor_of(d), 4)
+}
+
+fn art_shield(d: Design) -> [f32] {
+  return packed(shield_of(d), 5)
+}
+
+fn art_wing(d: Design, it: Piece) -> [f32] {
+  return packed(wing_of(d, it), it.part)
+}
+
+fn art_gun(d: Design, it: Hardpoint) -> [f32] {
+  return packed(gun_of(d, it), it.part)
+}
+
+fn art_nacelle(d: Design, it: Piece) -> [f32] {
+  return packed(nacelle_of(d, it), it.part)
+}
+
+fn art_engine(d: Design, it: Thruster) -> [f32] {
+  return packed(engine_of(d, it), it.part)
+}
+
+fn art_fin(d: Design, it: Piece) -> [f32] {
+  return packed(fin_of(d, it), it.part)
+}
+
+fn art_pod(d: Design, it: Piece) -> [f32] {
+  return packed(pod_of(d, it), it.part)
 }

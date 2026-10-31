@@ -1,10 +1,9 @@
 // run: build --target cpp {file} -o {out}
-// expect: MOL0601 line 8
+// expect: MOL0601 line 6
 module fixture
-event hit { a: i32 }
 kind A {
-  tier core
   key id: u32
-  on hit(h) {
+  rule often every 6 {
   }
+  tier core
 }

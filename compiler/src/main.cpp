@@ -1,4 +1,7 @@
 // The molten command line.
+#include <cstdint>
+#include <functional>
+#include <unistd.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -28,6 +31,8 @@ const char* const kHelp =
     "molten build --target cpp|wasm FILE -o DIR [--partial] [--emcc PATH] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering\n"
+    "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest\n"
+    "molten why PATH [FILE] [--json]            what a path like ship(seed: 7).gun[0].art reaches\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 struct Args {
@@ -40,6 +45,7 @@ struct Args {
   bool check = false;
   bool partial = false;
   std::string bad;
+  std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
 };
 
 Args parse_args(int argc, char** argv) {
@@ -53,6 +59,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--target" && i + 1 < argc) a.target = argv[++i];
     else if (s == "--emcc" && i + 1 < argc) a.emcc = argv[++i];
     else if (s == "-o" && i + 1 < argc) a.out = argv[++i];
+    else if (s.rfind("--", 0) == 0 && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
     else a.plain.push_back(s);
   }
@@ -190,6 +197,106 @@ int run_emcc(const std::string& emcc, const std::string& dir, const std::string&
   return pclose(pipe);
 }
 
+// SHA-256, for a module's digest: the catalog pins sha256 of a module's bytes.
+std::string sha256(const std::string& text) {
+  static const uint32_t k[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+  uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+  std::string m = text;
+  uint64_t bits = uint64_t(text.size()) * 8;
+  m += static_cast<char>(0x80);
+  while (m.size() % 64 != 56) m += static_cast<char>(0);
+  for (int i = 7; i >= 0; i -= 1) m += static_cast<char>((bits >> (i * 8)) & 255);
+  auto rot = [](uint32_t x, int n) { return (x >> n) | (x << (32 - n)); };
+  for (size_t at = 0; at < m.size(); at += 64) {
+    uint32_t w[64];
+    for (int i = 0; i < 16; i += 1) {
+      const unsigned char* p = reinterpret_cast<const unsigned char*>(m.data()) + at + size_t(i) * 4;
+      w[i] = uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+    }
+    for (int i = 16; i < 64; i += 1) {
+      uint32_t s0 = rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ (w[i - 15] >> 3), s1 = rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ (w[i - 2] >> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t v[8];
+    std::copy(h, h + 8, v);
+    for (int i = 0; i < 64; i += 1) {
+      uint32_t s1 = rot(v[4], 6) ^ rot(v[4], 11) ^ rot(v[4], 25), ch = (v[4] & v[5]) ^ (~v[4] & v[6]), t1 = v[7] + s1 + ch + k[i] + w[i];
+      uint32_t s0 = rot(v[0], 2) ^ rot(v[0], 13) ^ rot(v[0], 22), maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]), t2 = s0 + maj;
+      v[7] = v[6]; v[6] = v[5]; v[5] = v[4]; v[4] = v[3] + t1; v[3] = v[2]; v[2] = v[1]; v[1] = v[0]; v[0] = t1 + t2;
+    }
+    for (int i = 0; i < 8; i += 1) h[i] += v[i];
+  }
+  char out[65];
+  for (int i = 0; i < 8; i += 1) std::snprintf(out + i * 8, 9, "%08x", h[i]);
+  return out;
+}
+
+std::string enum_path(const Project& project, const Type* t) {
+  for (const auto& m : project.modules) {
+    for (const DeclP& d : m->decls) {
+      if (d.get() == t->decl) {
+        std::string ns = m->name;
+        size_t dot;
+        while ((dot = ns.find('.')) != std::string::npos) ns.replace(dot, 1, "::");
+        return ns + "::" + t->decl->name;
+      }
+    }
+  }
+  return t->decl->name;
+}
+
+std::string module_id(const Module& m) {
+  std::string id = m.name;
+  std::replace(id.begin(), id.end(), '.', '/');
+  return id;
+}
+
+// One module as the TS catalog sees one: packages/*/keel/link.json, keel-engine-link@1 around keel-engine-module@1.
+std::string module_link(const Module& m, const LoweredCpp& lowered, const std::string& header) {
+  std::string needs;
+  for (const Module* used : lowered.uses) needs += (needs.empty() ? "\n      " : ",\n      ") + json_string(module_id(*used) + "@^0.1");
+  std::string provides;
+  for (const DeclP& d : m.decls) {
+    if (d->kind == DK::Recipe || d->kind == DK::Kind || d->kind == DK::Fn) {
+      if (d->stub) continue;
+      provides += (provides.empty() ? "\n      " : ",\n      ") + json_string(d->name);
+    }
+  }
+  std::string vectors;
+  for (const DeclP& d : m.decls) {
+    if (d->kind == DK::Vector) vectors += (vectors.empty() ? "\n      " : ",\n      ") + json_string(d->name);
+  }
+  std::string out = "{\n  \"schema\": \"keel-engine-link@1\",\n  \"manifest\": {\n    \"schema\": \"keel-engine-module@1\",\n    \"id\": " + json_string(module_id(m)) + ",\n    \"version\": \"0.1.0\",\n    \"kind\": \"runtime\",\n";
+  out += "    \"needs\": [" + needs + (needs.empty() ? "" : "\n    ") + "],\n    \"title\": " + json_string("Molten " + m.name) + ",\n    \"description\": \"\",\n    \"provides\": [" + provides + (provides.empty() ? "" : "\n    ") + "],\n    \"compatible\": [],\n    \"phase\": \"runtime\",\n    \"weight\": -1000,\n";
+  out += "    \"vectors\": [" + vectors + (vectors.empty() ? "" : "\n    ") + "],\n    \"digest\": " + json_string("sha256:" + sha256(header)) + "\n  },\n  \"imports\": {},\n  \"manifests\": {}\n}\n";
+  return out;
+}
+
+// What several modules in this build use: one copy each, and the bytes that saved.
+std::string shared_report(const Project& project, const std::vector<Module*>& order, const Reached& reached, std::map<Module*, LoweredCpp>& lowered) {
+  (void)project;
+  (void)reached;
+  std::string out = "{\n  \"schema\": \"molten-shared@1\",\n  \"shared\": [";
+  bool first = true;
+  uint64_t saved = 0;
+  for (Module* m : order) {
+    int users = 0;
+    for (Module* other : order) {
+      if (other != m && std::find(lowered[other].uses.begin(), lowered[other].uses.end(), m) != lowered[other].uses.end()) users += 1;
+    }
+    if (users < 2) continue;
+    uint64_t bytes = lowered[m].header.size();
+    saved += bytes * uint64_t(users - 1);
+    out += std::string(first ? "\n" : ",\n") + "    {\"module\": " + json_string(m->name) + ", \"users\": " + std::to_string(users) + ", \"bytes\": " + std::to_string(bytes) + ", \"saved\": " + std::to_string(bytes * uint64_t(users - 1)) + "}";
+    first = false;
+  }
+  return out + (first ? "" : "\n  ") + "],\n  \"saved\": " + std::to_string(saved) + "\n}\n";
+}
+
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   if (a.target != "cpp" && a.target != "wasm") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
@@ -205,10 +312,11 @@ int run_build(const Args& a) {
   }
 
   // The requested module, then every real module it reaches.
+  Reached reached = reach_from(project, *module);
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   for (size_t i = 0; i < order.size(); i += 1) {
-    lowered[order[i]] = lower_cpp(project, *order[i]);
+    lowered[order[i]] = lower_cpp(project, *order[i], reached);
     for (Module* used : lowered[order[i]].uses) {
       if (std::find(order.begin(), order.end(), used) == order.end()) order.push_back(used);
     }
@@ -239,7 +347,11 @@ int run_build(const Args& a) {
     }
     std::ofstream(dir / (m->short_name + ".hpp"), std::ios::binary) << header;
     if (!lowered[m].check.empty()) std::ofstream(dir / (m->short_name + ".check.cpp"), std::ios::binary) << lowered[m].check;
+    for (const auto& [name, text] : lowered[m].manifests) std::ofstream(dir / name, std::ios::binary) << text;
+    std::ofstream(dir / (m->short_name + ".module.json"), std::ios::binary) << module_link(*m, lowered[m], header);
   }
+  std::string shared = shared_report(project, order, reached, lowered);
+  std::ofstream(dir / "shared.json", std::ios::binary) << shared;
   if (a.target == "wasm") {
     LoweredWasm wasm = lower_wasm(project, *module, !lowered[module].check.empty());
     {
@@ -254,6 +366,158 @@ int run_build(const Args& a) {
     }
   }
   return report(skipped, a.json, "warning", true);
+}
+
+Decl* find_recipe(Project& project, const std::string& name, Module*& home) {
+  for (auto& m : project.modules) {
+    for (DeclP& d : m->decls) {
+      if (d->kind == DK::Recipe && d->name == name) {
+        home = m.get();
+        return d.get();
+      }
+    }
+  }
+  return nullptr;
+}
+
+// Sizes and digests come from running the recipe, so this builds a small program, runs it and removes it.
+int run_parts(const Args& a) {
+  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("parts takes a recipe, an optional path and --seed N", a.json);
+  std::string path = a.plain.size() == 2 ? a.plain[1] : ".";
+  Project project;
+  Diagnostics diags;
+  if (load_project({path}, project, diags)) check_project(project, diags);
+  auto items = visible(project, diags);
+  if (!items.empty()) return report(items, a.json, "error", false);
+  Module* home = nullptr;
+  Decl* recipe = find_recipe(project, a.plain[0], home);
+  if (recipe == nullptr) return tool_error(Code::MOL0605, path, "no recipe is named `" + a.plain[0] + "`", a.json);
+  std::string args;
+  for (Param& p : recipe->params) {
+    std::string value;
+    for (const auto& [name, given] : a.named) {
+      if (name == p.name) value = given;
+    }
+    if (value.empty() && p.fallback) value = format_expr(*p.fallback);
+    if (value.empty()) return usage(a.plain[0] + " needs --" + p.name, a.json);
+    if (p.resolved->kind == TK::Enum) value = home->short_name + "_enum_" + value;
+    args += (args.empty() ? "" : ", ") + value;
+  }
+  Reached reached = reach_from(project, *home);
+  reached.keep.insert(recipe);
+  std::vector<Module*> order = {home};
+  std::map<Module*, LoweredCpp> lowered;
+  for (size_t i = 0; i < order.size(); i += 1) {
+    lowered[order[i]] = lower_cpp(project, *order[i], reached);
+    for (Module* used : lowered[order[i]].uses) {
+      if (std::find(order.begin(), order.end(), used) == order.end()) order.push_back(used);
+    }
+  }
+  std::error_code ec;
+  std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / ("molten-parts-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(dir, ec);
+  std::ofstream(dir / "molten.hpp", std::ios::binary) << kRuntimeHeader;
+  for (Module* m : order) std::ofstream(dir / (m->short_name + ".hpp"), std::ios::binary) << lowered[m].header;
+  std::string ns = home->name;
+  size_t dot;
+  while ((dot = ns.find('.')) != std::string::npos) ns.replace(dot, 1, "::");
+  std::string enums;
+  for (Param& p : recipe->params) {
+    if (p.resolved->kind != TK::Enum) continue;
+    for (const std::string& n : p.resolved->decl->names) enums += "#define " + home->short_name + "_enum_" + n + " " + enum_path(project, p.resolved) + "::" + n + "\n";
+  }
+  std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main() {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
+  main_text += "  for (const auto& p : rows) {\n    std::printf(\"%s\\n{\\\"path\\\":\\\"%s\\\",\\\"kind\\\":\\\"%s\\\",\\\"number\\\":%d,\\\"parent\\\":%d,\\\"size\\\":%llu,\\\"digest\\\":\\\"%016llx\\\",\\\"tags\\\":[\", first ? \"\" : \",\", p.path.c_str(), p.kind.c_str(), p.number, p.parent, (unsigned long long)p.size, (unsigned long long)p.digest);\n";
+  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]}\\n\");\n}\n";
+  std::ofstream(dir / "run.cpp", std::ios::binary) << main_text;
+  std::string command = "cd " + shell_quote(dir.string()) + " && clang++ -std=c++20 -O1 -ffp-contract=off run.cpp -o run 2>&1 && ./run";
+  FILE* pipe = popen(command.c_str(), "r");
+  std::string output;
+  char buffer[4096];
+  while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
+  int status = pipe != nullptr ? pclose(pipe) : -1;
+  std::filesystem::remove_all(dir, ec);
+  if (status != 0) return tool_error(Code::MOL0601, path, "parts couldn't run " + a.plain[0] + ": " + output.substr(0, 1500), a.json);
+  std::fputs(output.c_str(), stdout);
+  return 0;
+}
+
+// `why` takes a path, the same one a `show` line takes, and says what it reaches and where that is.
+int run_why(const Args& a) {
+  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("why takes a path and an optional file", a.json);
+  std::string source = a.plain.size() == 2 ? a.plain[1] : "";
+  if (source.empty()) return usage("why needs the file that uses the recipe", a.json);
+  std::string base;
+  {
+    std::ifstream in(source, std::ios::binary);
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    base = buffer.str();
+  }
+  std::error_code ec;
+  std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / ("molten-why-" + std::to_string(::getpid()));
+  std::filesystem::path real = std::filesystem::absolute(source, ec).parent_path();
+  std::filesystem::create_directories(dir, ec);
+  for (const auto& entry : std::filesystem::directory_iterator(real, ec)) {
+    if (entry.path().extension() == ".mol") std::filesystem::copy_file(entry.path(), dir / entry.path().filename(), std::filesystem::copy_options::overwrite_existing, ec);
+  }
+  std::string name;
+  {
+    std::string line;
+    std::stringstream in(base);
+    while (std::getline(in, line)) {
+      if (line.rfind(std::string(kModuleWord) + " ", 0) == 0) name = line.substr(std::strlen(kModuleWord) + 1);
+    }
+  }
+  std::filesystem::path entry = dir / "why_entry.mol";
+  std::ofstream(entry, std::ios::binary) << std::string(kModuleWord) + " why.entry\n\nuse " + name + "\n\nshow " + a.plain[0] + "\n";
+  Project project;
+  Diagnostics diags;
+  if (load_project({entry.string()}, project, diags)) check_project(project, diags);
+  auto items = visible(project, diags);
+  if (!items.empty()) {
+    std::filesystem::remove_all(dir, ec);
+    return report(items, a.json, "error", false);
+  }
+  Module* module = nullptr;
+  for (auto& m : project.modules) {
+    if (project.files[m->file].requested) module = m.get();
+  }
+  Decl* show = nullptr;
+  for (DeclP& d : module->decls) {
+    if (d->kind == DK::Entry) show = d.get();
+  }
+  Reached reached = reach_from(project, *module);
+  std::vector<std::string> lines;
+  for (auto& m : project.modules) {
+    if (m.get() == module) continue;
+    std::function<void(Decl&, const std::string&)> visit = [&](Decl& d, const std::string& prefix) {
+      if (reached.keep.count(&d) != 0 && !d.name.empty()) lines.push_back(prefix + d.name + " " + base_name(project.files[m->file].path) + ":" + std::to_string(d.span.line));
+    };
+    for (DeclP& d : m->decls) {
+      if (d->kind == DK::Use || d->kind == DK::Module) continue;
+      visit(*d, m->name + ".");
+      if (d->kind == DK::Kind) {
+        for (DeclP& k : d->members) {
+          if (k->kind == DK::Rule || k->kind == DK::Var) visit(*k, m->name + "." + d->name + ".");
+        }
+      }
+    }
+  }
+  for (const auto& entry_parts : reached.parts) {
+    for (const Decl* p : entry_parts.second) lines.push_back("part " + p->name + " :" + std::to_string(p->span.line));
+  }
+  std::sort(lines.begin(), lines.end());
+  std::filesystem::remove_all(dir, ec);
+  if (a.json) {
+    std::string out = "{\"path\":" + json_string(a.plain[0]) + ",\"recipe\":" + json_string(show->entry_recipe->name) + ",\"tail\":" + json_string(show->entry_tail) + ",\"reaches\":[";
+    for (size_t i = 0; i < lines.size(); i += 1) out += (i > 0 ? "," : "") + json_string(lines[i]);
+    std::fputs((out + "]}\n").c_str(), stdout);
+  } else {
+    std::printf("%s\n", a.plain[0].c_str());
+    for (const std::string& line : lines) std::printf("  %s\n", line.c_str());
+  }
+  return 0;
 }
 
 int run_codes(const Args& a) {
@@ -285,6 +549,8 @@ int main(int argc, char** argv) {
   if (command == "fmt") return run_fmt(args);
   if (command == "outline") return run_outline(args);
   if (command == "build") return run_build(args);
+  if (command == "parts") return run_parts(args);
+  if (command == "why") return run_why(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
 }

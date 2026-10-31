@@ -162,6 +162,14 @@ void Parser::params(Decl& d, bool types_required) {
     } else if (types_required) {
       unexpected("`: type` after the parameter name");
     }
+    if (d.kind == DK::Recipe) {
+      if (accept_word("in")) {
+        p.low = binary_level(kCompareLevel + 1);
+        expect("..", "a range is low..high");
+        p.high = binary_level(kCompareLevel + 1);
+      }
+      if (accept("=")) p.fallback = binary_level(kCompareLevel + 1);
+    }
     d.params.push_back(std::move(p));
     if (!accept(",")) break;
   }
@@ -251,6 +259,7 @@ DeclP Parser::block_decl(DK kind, Scope scope) {
   d->name = expect_ident("a name");
   d->span = join(d->span, prev().span);
   if (is("(")) params(*d, true);
+  if (is_word("from")) fail(Code::MOL0601, cur().span, "`from` is reserved for starting from a recipe, and it isn't lowered yet");
   members(*d, scope);
   return d;
 }
@@ -346,6 +355,7 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
     d->span = join(d->span, prev().span);
     return d;
   }
+  if (word == "from") fail(Code::MOL0601, cur().span, "`from` is reserved for starting from a recipe, and it isn't lowered yet");
   if (word == "use") {
     advance();
     DeclP d = make_decl(DK::Use);
@@ -360,6 +370,18 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
   if (word == "event") { advance(); return event_decl(); }
   if (word == "face") { advance(); return face_decl(); }
   if (word == "recipe") { advance(); return block_decl(DK::Recipe, Scope::Recipe); }
+  if (word == "show") {
+    advance();
+    DeclP d = make_decl(DK::Entry);
+    d->value = postfix();
+    if (accept_word("where")) {
+      d->bind = expect_ident("a value's name after where");
+      expect("=", "where reads `where kind = pulse`");
+      d->target = postfix();
+    }
+    d->span = join(d->span, prev().span);
+    return d;
+  }
   if (word == "kind") { advance(); return block_decl(DK::Kind, Scope::Kind); }
   if (word == "space") { advance(); return block_decl(DK::Space, Scope::Space); }
   if (word == "state") { advance(); return block_decl(DK::State, Scope::State); }

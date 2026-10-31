@@ -1,0 +1,8 @@
+// One gun, with nothing else of the ship. A part alone is the same bits as that part in the whole ship.
+
+module space.gun
+
+use space.ship
+use space.ships
+
+show ship(seed: 7, role: fighter).gun[0]

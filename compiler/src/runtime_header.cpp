@@ -9,6 +9,12 @@ const char* const kRuntimeHeader = R"RUNTIME(// molten.hpp: what generated Molte
 #pragma once
 #pragma STDC FP_CONTRACT OFF
 #include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <map>
+#include <memory>
+#include <tuple>
+#include <utility>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -229,6 +235,88 @@ inline double dcos(double x) {
     default: return k_sin(a, b);
   }
 }
+
+// One part of one thing: what a manifest lists, and the bytes once it's built.
+struct Part {
+  std::string path, base, kind = "generated", parent_path;
+  int32_t index = -1, number = -1, parent = -1;
+  std::vector<std::string> tags;
+  std::vector<std::pair<std::string, std::string>> values;
+  std::function<std::vector<float>()> make;
+  std::vector<float> art;
+  uint64_t size = 0, digest = 0;
+};
+inline uint64_t fnv(const void* data, size_t bytes) {
+  uint64_t h = 0xcbf29ce484222325ull;
+  const unsigned char* p = static_cast<const unsigned char*>(data);
+  for (size_t i = 0; i < bytes; i += 1) { h ^= p[i]; h *= 0x100000001b3ull; }
+  return h;
+}
+// What a path asks for: a part, a branch of them, a tag, or a value. Empty asks for all of it.
+struct Select {
+  std::string path, value_name, value;
+  bool tag = false;
+  int32_t index = -1;
+  bool wants(const Part& p) const {
+    if (!path.empty()) {
+      if (tag) {
+        if (std::find(p.tags.begin(), p.tags.end(), path) == p.tags.end()) return false;
+      } else if (p.base != path && p.base.rfind(path + ".", 0) != 0) {
+        return false;
+      }
+    }
+    if (index >= 0 && p.index != index) return false;
+    if (!value_name.empty()) {
+      bool found = false;
+      for (const auto& v : p.values) found = found || (v.first == value_name && v.second == value);
+      if (!found) return false;
+    }
+    return true;
+  }
+};
+inline std::string text_of(double v) { char b[40]; std::snprintf(b, sizeof(b), "%.17g", v); return b; }
+inline std::string text_of(int64_t v) { return std::to_string(v); }
+inline std::string text_of(int32_t v) { return std::to_string(v); }
+inline std::string text_of(bool v) { return v ? "true" : "false"; }
+inline std::string text_of(const std::string& v) { return v; }
+inline std::string text_of(std::initializer_list<const char*> names, int v) { return *(names.begin() + v); }
+inline std::vector<Part> finish(std::vector<Part> rows, const Select& s, bool art) {
+  std::vector<Part> out;
+  for (Part& p : rows) {
+    if (!s.wants(p)) continue;
+    if (art && p.make) {
+      p.art = p.make();
+      p.size = p.art.size() * sizeof(float);
+      p.digest = fnv(p.art.data(), p.size);
+    }
+    p.make = nullptr;
+    out.push_back(std::move(p));
+  }
+  std::stable_sort(out.begin(), out.end(), [](const Part& a, const Part& b) { return a.number < b.number; });
+  return out;
+}
+inline int32_t number_of(const std::vector<Part>& rows, const std::string& path) {
+  for (const Part& p : rows) {
+    if (p.path == path) return p.number;
+  }
+  return -1;
+}
+// What generated things share. The same key gives the same pointer, and nothing here is ever written again.
+template <class Key, class Value>
+class Shared {
+ public:
+  template <class Make>
+  std::shared_ptr<const Value> get(const Key& key, Make make) {
+    auto it = held_.find(key);
+    if (it != held_.end()) return it->second;
+    auto made = std::make_shared<const Value>(make());
+    held_.emplace(key, made);
+    return made;
+  }
+  size_t size() const { return held_.size(); }
+ private:
+  std::map<Key, std::shared_ptr<const Value>> held_;
+};
 
 struct Report {
   int checks = 0;

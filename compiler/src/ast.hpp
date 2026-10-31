@@ -87,7 +87,7 @@ struct Block {
   std::vector<Comment> closing;
 };
 
-enum class SK { Let, Return, If, For, Assign, Send, Spawn, End };
+enum class SK { Let, Return, If, For, Assign, Send, Spawn, End, Lose };
 
 struct Stmt : Trivia {
   SK kind = SK::End;
@@ -107,7 +107,7 @@ enum class DK {
   Module, Use, Const, TypeStruct, TypeEnum, Fn, Recipe, Event, Face, Kind, Space, State, Screen, Always, Vector, Target, StubModule,
   // Members.
   Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
-  Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField,
+  Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry,
 };
 
 struct Param {
@@ -115,6 +115,8 @@ struct Param {
   std::string name;
   TypeRefP type;  // Null when the form leaves it out: `on hit(h)`, `home altitude(f)`, `item patch(cell)`.
   bool is_mut = false;  // `mut name: T`: the call changes this argument. Only a stub can say so.
+  ExprP low, high;      // A recipe argument's range: `age: f64 in 0..90`.
+  ExprP fallback;       // A recipe argument's default: `= 30`.
   const Type* resolved = nullptr;
 };
 
@@ -167,6 +169,17 @@ struct Decl : Trivia {
   bool back = false;                // button back
   bool cut_none = false;            // table none, list none
 
+  // part: name is the path, key its `each` list, value its code, label its file, names its tags,
+  // fields its plain values, target its `on`. show: value is the path, bind and target its `where`.
+  std::vector<Expr*> entry_args;    // checker: show: one per recipe parameter, null where it's left open
+  std::vector<bool> entry_each;     // checker: show: this argument takes every value
+  std::vector<std::string> entry_path;  // checker: show: the part path, tag or nothing
+  std::string entry_tail;           // checker: show: art, rule, var, or nothing
+  std::string entry_tail_name;      // checker: show: the rule's or var's name
+  Expr* entry_index = nullptr;      // checker: show: gun[0]'s 0
+  Decl* entry_recipe = nullptr;     // checker: show
+  Decl* entry_kind = nullptr;       // checker: show: the kind joined to the recipe by name
+  bool entry_tag = false;           // checker: show: entry_path names a tag, not a path
   const Type* vtype = nullptr;  // checker: this member's value type
   int visit = 0;                // checker: 0 new, 1 working, 2 done
   std::vector<Decl*> reads;     // checker: const and fn this piece reads

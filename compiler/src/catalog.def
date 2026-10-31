@@ -70,6 +70,13 @@ ENTRY(MOL0414, "wrong spawn fields", "A spawn gives the key and every `in` field
 ENTRY(MOL0415, "join doesn't match face", "A join gives every field of its face, once, with the face's type.", "Match the face's fields.", false)
 ENTRY(MOL0416, "self outside a row", "`self` is the current row, so it only exists inside a kind.", "Remove self, or move the line into a kind.", false)
 ENTRY(MOL0417, "return outside a fn", "Rules, events and actions finish by reaching their end.", "Remove the return.", false)
+ENTRY(MOL0420, "no such part", "A path, `on` or `lose` has to name a part of that recipe, or a tag one of its parts has, so one name means the same thing in builds, tools and rules.", "Run `molten parts` to list them, and fix the path.", false)
+ENTRY(MOL0421, "part declared twice", "A path names one part, in the manifest and at runtime, so it can only be declared once in a recipe.", "Rename one of them.", false)
+ENTRY(MOL0422, "part isn't a mesh", "The manifest weighs and digests a part's bytes, so generated art has to be a [f32] of packed vertices.", "Return the packed list, or use `file` for a part made elsewhere.", false)
+ENTRY(MOL0423, "part value isn't plain", "A part's values go in the manifest, so they have to be numbers, words or enum members a tool can read without running a game.", "Use a plain value, or move this into identity.", false)
+ENTRY(MOL0424, "lose needs parts", "`lose` changes one row's `parts` var through its art, so the kind needs an art from a recipe with parts, and `var parts: Damage`.", "Add them, or remove the `lose`.", false)
+ENTRY(MOL0425, "show needs a recipe", "A top-level `show` is a recipe and a key, with optional parts after it, so a build knows exactly what it holds.", "Write it as `show ship(seed: 7).gun[0]`.", false)
+ENTRY(MOL0426, "each needs an enum", "`each` fills an argument with one of every value, so the argument needs a known list of values.", "Pass one value, or leave the argument open.", false)
 ENTRY(MOL0418, "hidden write through a call", "A call that changes its argument has to say so where it's called, so one search for `mut` finds every write.", "Write `mut` before that argument, on a value this code may write.", true)
 ENTRY(MOL0419, "mut with no write", "`mut` means this call changes this argument, and only a stub fn can. A fn is pure.", "Remove `mut`, or return the new value and assign it.", false)
 

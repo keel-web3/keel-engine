@@ -1,6 +1,6 @@
 // Replays the recorded sticks through the compiled `fly` rule and the hand-written flight, side by side.
 // Prints two digests of every tick of every ship, in the order flight-replay.mjs takes them. The engine names
-// `fly` calls are the replay's: the recorded stick, and the recorded wear of each hull.
+// `fly` calls are the replay's: the recorded stick. Each hull's wear is real Damage, set to the recorded value.
 // Build with -DGEN=... the folder of ship.hpp, and -I the folder of flight-world.inc.
 #include <bit>
 #include <cstdio>
@@ -16,13 +16,6 @@ namespace space::ship {}
 using space::flight::Flight;
 namespace stubs { space::flight::Home home; }
 namespace stubs::input { space::flight::Stick stick; }
-static double wear[ROWS][2];
-namespace stubs::damage {
-double role_health(const stubs::DamageModel&, const stubs::Damage& parts, stubs::PartRole role) {
-  return wear[parts.handle][role == stubs::PartRole::engine ? 0 : 1];
-}
-}
-
 struct Digest {
   uint64_t h = 0xcbf29ce484222325ull;
   void word(uint64_t w) { for (int i = 0; i < 64; i += 8) { h ^= (w >> i) & 255; h *= 0x100000001b3ull; } }
@@ -59,9 +52,13 @@ int main(int argc, char** argv) {
     compiled.player.push_back(row.player);
     compiled.orders.push_back({});
     compiled.design_spec.push_back(spec);
-    compiled.design_damage.push_back({});
-    compiled.design_spheres.push_back({});
-    compiled.parts.push_back({r});
+    space::damage::DamageModel model;
+    model.parts.resize(2);
+    model.parts[0].role = space::damage::Role::engine;
+    model.parts[1].role = space::damage::Role::wing;
+    compiled.data_damage.push_back(model);
+    compiled.data_spheres.push_back({});
+    compiled.parts.push_back({});
     compiled.flight.push_back(space::flight::placed(space::flight::position_at({row.at[0], row.at[1], row.at[2]}), {row.velocity[0], row.velocity[1], row.velocity[2]}, {row.attitude[0], row.attitude[1], row.attitude[2], row.attitude[3]}, row.threshold, row.speed, spec, home, mol::inf));
     compiled.shield.push_back(0);
     compiled.heat.push_back(0);
@@ -100,7 +97,7 @@ int main(int argc, char** argv) {
       const double* s = &sticks[(t * ROWS + r) * COLUMNS];
       space::flight::Stick stick{s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7] != 0, s[8] != 0};
       if (ROW[r].player) stubs::input::stick = stick; else compiled.orders[r] = stick;
-      wear[r][0] = s[9]; wear[r][1] = s[10];
+      compiled.parts[r].changed = {{0, s[9], 0}, {1, s[10], 0}};
       caps[r] = mol::inf;
       for (size_t k = 0; k < ROWS; k += 1) {
         if (ROW[k].team == ROW[r].team) continue;

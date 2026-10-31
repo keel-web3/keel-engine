@@ -1,6 +1,9 @@
 #include "lower_cpp.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <set>
 
@@ -48,9 +51,39 @@ bool has_upper_start(const std::string& s) { return !s.empty() && s[0] >= 'A' &&
 
 std::string wrap_if(bool needed, const std::string& text) { return needed ? "(" + text + ")" : text; }
 
+struct FileFacts {
+  uint64_t size = 0;
+  uint64_t digest = 0;
+};
+
+// A part from a file: its bytes are weighed here, and nothing imports them yet.
+FileFacts file_facts(const Project& project, const Module& module, const Decl& part, std::vector<LowerProblem>& problems) {
+  FileFacts out;
+  std::string name = part.label.substr(1, part.label.size() - 2);
+  std::string source = project.files[module.file].path;
+  size_t slash = source.rfind('/');
+  std::string path = slash == std::string::npos ? name : source.substr(0, slash + 1) + name;
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    problems.push_back({Code::MOL0603, part.span, "can't open " + name});
+    return out;
+  }
+  std::stringstream buffer;
+  buffer << in.rdbuf();
+  std::string bytes = buffer.str();
+  uint64_t h = 0xcbf29ce484222325ull;
+  for (unsigned char c : bytes) {
+    h ^= c;
+    h *= 0x100000001b3ull;
+  }
+  out.size = bytes.size();
+  out.digest = h;
+  return out;
+}
+
 class Lowering {
  public:
-  Lowering(const Project& project, Module& module) : project_(project), module_(module) {
+  Lowering(const Project& project, Module& module, const Reached& reached) : project_(project), module_(module), reached_(reached) {
     for (const auto& m : project.modules) {
       for (const DeclP& d : m->decls) home_[d.get()] = m.get();
     }
@@ -60,6 +93,7 @@ class Lowering {
     std::string source = base_name(project_.files[module_.file].path);
     source_ = source;
     for (DeclP& d : module_.decls) {
+      if (!kept(*d)) continue;
       if (d->kind == DK::Const) piece_const(*d);
       if (d->kind == DK::Fn) piece_fn(*d);
       if (d->kind == DK::TypeStruct && !d->stub) piece_type(*d);
@@ -67,12 +101,13 @@ class Lowering {
       if (d->kind == DK::Face) piece_face(*d);
     }
     for (DeclP& d : module_.decls) {
+      if (d->kind == DK::Entry) piece_entry(*d);
+      if (!kept(*d)) continue;
       if (d->kind == DK::Recipe) piece_recipe(*d);
       if (d->kind == DK::Space) piece_space(*d);
       if (d->kind == DK::Kind) piece_kind(*d);
       if (d->kind == DK::Always) piece_always(*d);
       if (d->kind == DK::Vector) piece_vector(*d);
-      if (d->kind == DK::Event) skip(d->span, "event " + d->name, "events have no queue in C++ yet");
       if (d->kind == DK::State) skip(d->span, "state " + d->name, "states have no C++ yet");
       if (d->kind == DK::Screen) skip(d->span, "screen " + d->name, "screens have no C++ yet");
       if (d->kind == DK::Target) skip(d->span, "target " + d->name, "this build has no cut for that target");
@@ -83,10 +118,30 @@ class Lowering {
     out.skipped = skipped_;
     out.problems = problems_;
     out.uses = std::vector<Module*>(uses_.begin(), uses_.end());
+    for (DeclP& d : module_.decls) {
+      if (d->kind == DK::Recipe && kept(*d) && has_parts(*d)) out.manifests.emplace_back(d->name + ".parts.json", recipe_manifest(project_, module_, *d, out.problems));
+    }
     return out;
   }
 
  private:
+  bool kept(const Decl& d) const {
+    if (d.kind == DK::Always || d.kind == DK::Vector) return !reached_.entries && &module_ == reached_.entry;
+    return reached_.keep.count(&d) != 0;
+  }
+
+  bool kept_part(Decl& recipe, const Decl& part) const {
+    auto it = reached_.parts.find(&recipe);
+    return it == reached_.parts.end() || it->second.count(&part) != 0;
+  }
+
+  static bool has_parts(const Decl& d) {
+    for (const DeclP& m : d.members) {
+      if (m->kind == DK::Part) return true;
+    }
+    return false;
+  }
+
   void skip(const Span& span, const std::string& piece, const std::string& reason) { skipped_.push_back({span, piece, reason}); }
 
   std::string pad(int depth) const { return std::string(static_cast<size_t>(depth) * 2, ' '); }
@@ -113,6 +168,9 @@ class Lowering {
     if (std::find(needed_types_.begin(), needed_types_.end(), &d) != needed_types_.end()) return;
     for (DeclP& f : d.members) {
       if (f->vtype != nullptr) cpp_type(f->vtype);
+    }
+    for (Param& p : d.params) {
+      if (p.resolved != nullptr) cpp_type(p.resolved);
     }
     needed_types_.push_back(&d);
   }
@@ -177,6 +235,7 @@ class Lowering {
     switch (e.ref) {
       case Ref::Local:
       case Ref::Param:
+        if (in_part_ && e.text == "identity") return "identity_";
         if (in_recipe_ && e.text == "identity") return "identity()";
         return cpp_name(e.text, in_rule_);
       case Ref::Const:
@@ -656,6 +715,10 @@ class Lowering {
         indent_ = depth;
         if_tail(s, depth, out);
         break;
+      case SK::Lose:
+        out += pad(depth) + lose_text(s) + "\n";
+        pending_writes_.insert("parts");
+        break;
       default:
         throw Unsupported{"this statement has no C++ yet"};
     }
@@ -780,14 +843,183 @@ class Lowering {
         if (m->kind == DK::Identity) out += level_fn("identity", *m->value);
       }
       for (DeclP& m : d.members) {
-        if (m->kind == DK::Level) out += level_fn(m->name, *m->value);
+        if (m->kind == DK::Level && reached_.parts.count(&d) == 0) out += level_fn(m->name, *m->value);
       }
+      if (has_parts(d)) out += parts_text(d);
       in_recipe_ = false;
       recipes_ += out + "};\n\n";
     } catch (const Unsupported& u) {
       in_recipe_ = false;
       skip(d.span, "recipe " + d.name, u.reason);
     }
+  }
+
+  std::string enum_text(const Type* t, const std::string& value) {
+    std::string names;
+    for (const std::string& n : t->decl->names) names += (names.empty() ? "\"" : ", \"") + n + "\"";
+    return "mol::text_of({" + names + "}, int(" + value + "))";
+  }
+
+  // One row of the manifest, with its art left as something to make.
+  std::string part_row(Decl& d, Decl& m, int declared, const std::string& pad_text) {
+    std::string out = pad_text + "mol::Part p;\n";
+    out += pad_text + "p.base = " + cpp_string(m.name) + ";\n";
+    out += pad_text + (m.key ? "p.index = int32_t(i);\n" + pad_text + "p.path = " + cpp_string(m.name) + " + std::string(\"[\") + std::to_string(i) + \"]\";\n" : "p.path = " + cpp_string(m.name) + ";\n");
+    std::string number = std::to_string(declared);
+    for (FieldInit& f : m.fields) {
+      if (f.name == "number" && f.value) number = expr(*f.value, 0);
+    }
+    out += pad_text + "p.number = int32_t(" + number + ");\n";
+    for (const std::string& tag : m.names) out += pad_text + "p.tags.push_back(" + cpp_string(tag) + ");\n";
+    for (FieldInit& f : m.fields) {
+      if (f.name == "number" || !f.value) continue;
+      std::string value = expr(*f.value, 0);
+      if (f.value->type->kind == TK::Enum) value = enum_text(f.value->type, value);
+      else if (f.value->type->kind == TK::Text) value = "mol::text_of(" + value + ")";
+      else if (is_float(f.value->type)) value = "mol::text_of(double(" + value + "))";
+      else value = "mol::text_of(int64_t(" + value + "))";
+      out += pad_text + "p.values.emplace_back(" + cpp_string(f.name) + ", " + value + ");\n";
+    }
+    if (m.target) {
+      std::string path = format_expr(*m.target);
+      bool named = false;
+      for (DeclP& other : d.members) named = named || (other->kind == DK::Part && other->name == path);
+      if (named) {
+        out += pad_text + "p.parent_path = " + cpp_string(path) + ";\n";
+        for (DeclP& other : d.members) {
+          if (other->kind != DK::Part || other->name != path) continue;
+          for (FieldInit& f : other->fields) {
+            if (f.name == "number" && f.value) out += pad_text + "p.parent = int32_t(" + expr(*f.value, 0) + ");\n";
+          }
+        }
+      } else {
+        out += pad_text + "p.parent = int32_t(" + expr(*m.target, 0) + ");\n";
+      }
+    }
+    if (m.value) {
+      out += pad_text + "p.make = [identity_" + std::string(m.key ? ", it" : "") + "] { return part_" + dotless(m.name) + "(identity_" + (m.key ? ", it" : "") + "); };\n";
+    } else {
+      FileFacts file = file_facts(project_, module_, m, problems_);
+      out += pad_text + "p.kind = \"file\";\n" + pad_text + "p.size = " + std::to_string(file.size) + ";\n" + pad_text + "p.digest = " + std::to_string(file.digest) + "ull;\n";
+    }
+    out += pad_text + "out.push_back(std::move(p));\n";
+    return out;
+  }
+
+  static std::string dotless(std::string s) {
+    std::replace(s.begin(), s.end(), '.', '_');
+    return s;
+  }
+
+  std::string parts_text(Decl& d) {
+    const Type* id = nullptr;
+    for (DeclP& m : d.members) {
+      if (m->kind == DK::Identity) id = m->vtype;
+    }
+    std::string id_type = cpp_type(id);
+    std::string fns;
+    std::string rows;
+    int declared = 0;
+    in_part_ = true;
+    for (DeclP& m : d.members) {
+      if (m->kind != DK::Part) continue;
+      int number = declared;
+      declared += 1;
+      if (!kept_part(d, *m)) continue;
+      if (m->value) {
+        indent_ = 1;
+        std::string it = m->key ? ", " + param_decl(m->key->type->elem, "it") : "";
+        fns += "  static " + cpp_type(m->value->type) + " part_" + dotless(m->name) + "(const " + id_type + "& identity_" + it + ") { return " + expr(*m->value, 0) + "; }\n";
+      }
+      indent_ = 2;
+      if (m->key) {
+        rows += "    {\n      const auto& list_ = " + expr(*m->key, 0) + ";\n      for (size_t i = 0; i < list_.size(); i += 1) {\n        const auto& it = list_[i];\n";
+        rows += part_row(d, *m, number, "        ") + "      }\n    }\n";
+      } else {
+        rows += "    {\n" + part_row(d, *m, number, "      ") + "    }\n";
+      }
+    }
+    in_part_ = false;
+    std::string out = fns;
+    out += "  // Every part, with its art not built yet. Identity always runs, so a part alone is the same bits.\n";
+    out += "  static std::vector<mol::Part> rows(const " + id_type + "& identity_) {\n    std::vector<mol::Part> out;\n" + rows + "    return out;\n  }\n";
+    out += "  std::vector<mol::Part> parts(const mol::Select& select = {}) const { return mol::finish(rows(identity()), select, true); }\n";
+    if (reached_.parts.count(&d) == 0) {
+      std::string key_type;
+      std::string key;
+      for (Param& p : d.params) {
+        key_type += (key_type.empty() ? "" : ", ") + cpp_type(p.resolved);
+        key += (key.empty() ? "" : ", ") + cpp_name(p.name, false);
+      }
+      out += "  // The same key gives the same pointer, so a fleet of one ship holds one ship's art.\n";
+      out += "  std::shared_ptr<const std::vector<mol::Part>> shared() const {\n    static mol::Shared<std::tuple<" + key_type + ">, std::vector<mol::Part>> held;\n";
+      out += "    return held.get({" + key + "}, [&] { return parts(); });\n  }\n";
+    }
+    return out;
+  }
+
+  // A `show` line, as a function of whatever it leaves open.
+  void piece_entry(Decl& d) {
+    Decl& recipe = *d.entry_recipe;
+    int number = entries_++;
+    std::string name = "show_" + std::to_string(number);
+    try {
+      if (d.entry_tail == "anim" || d.entry_tail == "sound") throw Unsupported{"`." + d.entry_tail + "` is reserved, and nothing in this slice has one"};
+      std::string type = decl_type_name_any(recipe) + "_recipe";
+      std::string open;
+      std::string body;
+      std::string args;
+      std::string close;
+      int depth = 1;
+      for (size_t i = 0; i < recipe.params.size(); i += 1) {
+        Param& p = recipe.params[i];
+        std::string pname = cpp_name(p.name, false);
+        args += (i > 0 ? ", " : "");
+        if (d.entry_each[i]) {
+          std::string en = cpp_type(p.resolved);
+          body += pad(depth) + "for (" + en + " " + pname + " : {";
+          for (size_t n = 0; n < p.resolved->decl->names.size(); n += 1) body += (n > 0 ? ", " : "") + en + "::" + p.resolved->decl->names[n];
+          body += "}) {\n";
+          close = pad(depth) + "}\n" + close;
+          depth += 1;
+          args += pname;
+        } else if (d.entry_args[i] != nullptr) {
+          args += as(*d.entry_args[i], p.resolved, 0);
+        } else if (p.fallback) {
+          args += as(*p.fallback, p.resolved, 0);
+        } else {
+          open += (open.empty() ? "" : ", ") + param_decl(p.resolved, pname);
+          args += pname;
+        }
+      }
+      if (d.entry_tail == "rule") {
+        rules_note_ += "// show line " + std::to_string(d.span.line) + " asks for rule " + d.entry_tail_name + ", which is here.\n";
+        return;
+      }
+      std::string select = "mol::Select s;\n";
+      if (!d.entry_path.empty()) {
+        select += "  s.path = " + cpp_string(d.entry_path[0]) + ";\n";
+        if (d.entry_tag) select += "  s.tag = true;\n";
+        if (d.entry_path.size() > 1) select += "  s.value_name = " + cpp_string(d.entry_path[1]) + ";\n  s.value = " + cpp_string(d.entry_path[2]) + ";\n";
+      }
+      if (d.entry_index != nullptr) select += "  s.index = int32_t(" + expr(*d.entry_index, 0) + ");\n";
+      if (d.entry_tail == "var" && d.entry_tail_name == "health") {
+        uses_part_health_ = true;
+        entries_text_ += "// " + format_header(d) + "\ninline std::vector<mol::Part> " + name + "(" + open + ") {\n  " + select + "  const " + type + " r{" + args + "};\n  return mol::finish(" + type + "::rows(r.identity()), s, false);\n}\n\n";
+        return;
+      }
+      entries_text_ += "// " + format_header(d) + "\ninline std::vector<mol::Part> " + name + "(" + open + ") {\n  " + select + "  std::vector<mol::Part> out;\n";
+      entries_text_ += body + pad(depth) + "{ auto got = " + type + "{" + args + "}.parts(s); out.insert(out.end(), got.begin(), got.end()); }\n" + close + "  return out;\n}\n\n";
+    } catch (const Unsupported& u) {
+      skip(d.span, "show line", u.reason);
+    }
+  }
+
+  std::string decl_type_name_any(const Decl& d) {
+    auto it = home_.find(&d);
+    if (it == home_.end()) throw Unsupported{"`" + d.name + "` isn't top level"};
+    uses(it->second);
+    return it->second == &module_ ? d.name : namespace_of(it->second->name) + "::" + d.name;
   }
 
   void piece_space(Decl& d) {
@@ -832,7 +1064,7 @@ class Lowering {
         continue;
       }
       std::string id = kind.name + "." + (m->name.empty() ? format_header(*m) : m->name);
-      if (m->kind == DK::On) skip(m->span, id, "events have no queue in C++ yet");
+      if (m->kind == DK::On) piece_on(kind, *m, table);
       if (m->kind == DK::Draw || m->kind == DK::Show) skip(m->span, kind.name + ": " + format_header(*m), "draw and show need the renderer");
       if (m->kind == DK::Home) skip(m->span, id, "home calls have no C++ yet");
       if (m->kind == DK::SpawnEach) skip(m->span, kind.name + ": " + format_header(*m), "spawn has no C++ yet");
@@ -841,6 +1073,26 @@ class Lowering {
       rules_ += "// The always lines of " + kind.name + ", one row at a time. A replay runs this each tick.\n";
       rules_ += "inline void always_" + kind.name + "(const " + table + "& t, mol::Report& report) {\n" + always + "}\n\n";
     }
+  }
+
+  // An event's handler for one row, called with the event. `send` has no queue yet, so a caller runs it.
+  void piece_on(Decl& kind, Decl& on, const std::string& table) {
+    std::string id = kind.name + ".on " + on.name;
+    cur_kind_ = &kind;
+    try {
+      start_row();
+      std::string event = cpp_type(on.params[0].resolved);
+      std::string body;
+      block(on.body, 1, body);
+      std::string params = table + "& t, size_t r, const " + event + "& " + cpp_name(on.params[0].name, true);
+      for (Decl* face : rule_faces_) params += ", const " + face->name + "Face& " + face_param(*face);
+      if (uses_tick_) params += ", int64_t tick";
+      rules_ += "// on " + on.name + ". From " + source_line(on) + ", " + id + ".\ninline void on_" + on.name + "(" + params + ") {\n" + prelude_ + body + "}\n\n";
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(on.span, id, u.reason);
+    }
+    in_rule_ = false;
   }
 
   void start_row() {
@@ -1058,8 +1310,46 @@ class Lowering {
     return slash == std::string::npos ? "" : path.substr(0, slash + 1);
   }
 
+  // `lose gun[1]`: the row's own part changes sit in `parts`, beside the shared art. Children go with it, through `on`.
+  std::string lose_text(const Stmt& s) {
+    if (cur_kind_ == nullptr) throw Unsupported{"lose outside a kind"};
+    Decl* parts_art = nullptr;
+    Decl* parts_recipe = nullptr;
+    std::string model;
+    const Type* model_type = nullptr;
+    for (DeclP& m : cur_kind_->members) {
+      if (m->kind != DK::Art || m->value->type == nullptr || m->value->type->kind != TK::Recipe) continue;
+      Decl* recipe = m->value->type->decl;
+      for (DeclP& p : recipe->members) {
+        if (p->kind == DK::Part) { parts_art = m.get(); parts_recipe = recipe; }
+        if (p->kind == DK::Identity && p->vtype->kind == TK::Struct) {
+          for (DeclP& f : p->vtype->decl->members) {
+            if (f->name == "damage") { model = m->name + "_damage"; model_type = f->vtype; }
+          }
+        }
+      }
+    }
+    Decl* state = nullptr;
+    for (DeclP& m : cur_kind_->members) {
+      if (m->kind == DK::Var && m->name == "parts") state = m.get();
+    }
+    if (parts_art == nullptr || state == nullptr || model_type == nullptr) throw Unsupported{"lose needs an art with parts, and one whose identity has `damage`"};
+    const Type* id = nullptr;
+    for (DeclP& p : parts_recipe->members) {
+      if (p->kind == DK::Identity) id = p->vtype;
+    }
+    cpp_type(id);
+    std::string path = cpp_string(s.name);
+    if (s.a->kind == EK::Index) path = "std::string(" + path + ") + \"[\" + std::to_string(" + expr(*s.a->kids[1], 0) + ") + \"]\"";
+    Module* home = home_[state->vtype->decl];
+    uses(home);
+    uses(home_[parts_recipe]);
+    return column("parts", state->vtype) + " = " + namespace_of(home->name) + "::lost(" + column(model, model_type) + ", " + column("parts", state->vtype) + ", mol::number_of(" + decl_type_name_any(*parts_recipe) + "_recipe::rows(" + column(parts_art->name, id) + "), " + path + "));";
+  }
+
   void piece_rule(Decl& kind, Decl& rule, const std::string& table) {
     std::string id = kind.name + "." + rule.name;
+    cur_kind_ = &kind;
     try {
       start_row();
       if (rule.every) throw Unsupported{"`every` isn't lowered yet"};
@@ -1096,6 +1386,9 @@ class Lowering {
     } else {
       out += "struct " + d.name + " {\n";
       for (DeclP& f : d.members) out += "  " + cpp_type(f->vtype) + " " + cpp_name(f->name, false) + "{};\n";
+      if (d.kind == DK::Event) {
+        for (Param& p : d.params) out += "  " + cpp_type(p.resolved) + " " + cpp_name(p.name, false) + "{};\n";
+      }
       out += "};\n";
     }
     return out + "#endif\n";
@@ -1167,6 +1460,7 @@ class Lowering {
     if (!prototypes_.empty()) out += prototypes_ + "\n";
     for (Decl* d : const_order()) out += consts_[d] + "\n";
     out += fns_ + recipes_ + rules_;
+    out += entries_text_ + rules_note_;
     out += "}  // namespace " + ns + "\n";
     return out;
   }
@@ -1220,6 +1514,13 @@ class Lowering {
   std::map<const Expr*, std::string> query_face_;
   std::string row_face_;
   bool in_recipe_ = false;
+  bool in_part_ = false;
+  Decl* cur_kind_ = nullptr;
+  int entries_ = 0;
+  bool uses_part_health_ = false;
+  std::string entries_text_;
+  std::string rules_note_;
+  const Reached& reached_;
   bool qualify_ = false;
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> tables_;
   std::vector<std::string> table_order_;
@@ -1234,6 +1535,59 @@ class Lowering {
 
 }  // namespace
 
-LoweredCpp lower_cpp(const Project& project, Module& module) { return Lowering(project, module).run(); }
+namespace {
+
+std::string jq(const std::string& s) {
+  std::string out = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') out += '\\';
+    out += c;
+  }
+  return out + "\"";
+}
+
+}  // namespace
+
+// What a recipe holds, for any seed: its arguments and its parts. Sizes and digests of generated parts
+// depend on the seed, so `molten parts` gives those. Room is left for what a listing will need later.
+std::string recipe_manifest(const Project& project, const Module& module, Decl& recipe, std::vector<LowerProblem>& problems) {
+  std::string out = "{\n  \"schema\": \"molten-recipe@1\",\n  \"id\": " + jq(module.name + "/" + recipe.name) + ",\n  \"args\": [";
+  bool first = true;
+  for (const Param& p : recipe.params) {
+    std::string type = p.resolved != nullptr ? p.resolved->name : "";
+    std::string range = "null";
+    if (p.low) range = "[" + jq(format_expr(*p.low)) + ", " + jq(format_expr(*p.high)) + "]";
+    if (p.resolved != nullptr && p.resolved->kind == TK::Enum) {
+      range = "[";
+      for (size_t i = 0; i < p.resolved->decl->names.size(); i += 1) range += (i > 0 ? ", " : "") + jq(p.resolved->decl->names[i]);
+      range += "]";
+    }
+    out += std::string(first ? "\n" : ",\n") + "    {\"name\": " + jq(p.name) + ", \"type\": " + jq(type) + ", \"range\": " + range + ", \"default\": " + (p.fallback ? jq(format_expr(*p.fallback)) : "null") + "}";
+    first = false;
+  }
+  out += "\n  ],\n  \"tags\": [],\n  \"author\": null,\n  \"licence\": null,\n  \"origin\": null,\n  \"previews\": [],\n  \"levels\": [";
+  std::string levels;
+  for (const DeclP& m : recipe.members) {
+    if (m->kind == DK::Level) levels += (levels.empty() ? "" : ", ") + jq(m->name);
+  }
+  out += levels + "],\n  \"parts\": [";
+  first = true;
+  for (const DeclP& m : recipe.members) {
+    if (m->kind != DK::Part) continue;
+    std::string tags;
+    for (const std::string& tag : m->names) tags += (tags.empty() ? "" : ", ") + jq(tag);
+    std::string values;
+    for (const FieldInit& f : m->fields) {
+      if (f.value && f.name != "number") values += (values.empty() ? "" : ", ") + jq(f.name) + ": " + jq(format_expr(*f.value));
+    }
+    FileFacts file;
+    if (!m->value) file = file_facts(project, module, *m, problems);
+    out += std::string(first ? "\n" : ",\n") + "    {\"path\": " + jq(m->name) + ", \"each\": " + (m->key ? jq(format_expr(*m->key)) : "null") + ", \"kind\": " + (m->value ? "\"generated\"" : "\"file\"") + ", \"tags\": [" + tags + "], \"values\": {" + values + "}, \"parent\": " + (m->target ? jq(format_expr(*m->target)) : "null") + ", \"levels\": [" + levels + "], \"size\": " + (m->value ? "null" : std::to_string(file.size)) + ", \"digest\": " + (m->value ? "null" : jq(std::to_string(file.digest))) + "}";
+    first = false;
+  }
+  return out + "\n  ]\n}\n";
+}
+
+LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached) { return Lowering(project, module, reached).run(); }
 
 }  // namespace molten

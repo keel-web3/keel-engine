@@ -1,6 +1,8 @@
 // Declarations and their members.
 #include <set>
 
+#include <algorithm>
+
 #include "checker.hpp"
 #include "format.hpp"
 
@@ -44,6 +46,7 @@ void Checker::check_top(Decl& d) {
     case DK::Const: check_const(d); break;
     case DK::Fn: check_fn(d); break;
     case DK::Recipe: check_recipe(d); break;
+    case DK::Entry: check_entry(d); break;
     case DK::Kind: check_kind(d); break;
     case DK::State: check_state(d); break;
     case DK::Screen: check_screen(d); break;
@@ -185,6 +188,13 @@ void Checker::check_recipe(Decl& d) {
     }
   }
   if (!identity) d_.add(Code::MOL0507, d.span, d.name + " has no identity");
+  for (Param& p : d.params) {
+    const Type* type = param_type(p);
+    if (p.low) expect(*p.low, type);
+    if (p.high) expect(*p.high, type);
+    if (p.fallback) expect(*p.fallback, type);
+  }
+  check_parts(d);
   check_levels(d);
   for (DeclP& m : d.members) {
     if (m->kind == DK::Level) settled(*m->value);
@@ -299,6 +309,203 @@ void Checker::check_action(Decl& m) {
   block(m.body);
   pop_scope();
   c_.where = saved;
+}
+
+// A part path as written: `hull.aft`, or nothing if this isn't one.
+static std::string path_text(const Expr& e) {
+  if (e.kind == EK::Name) return e.text;
+  if (e.kind != EK::Field) return "";
+  std::string base = path_text(*e.kids[0]);
+  return base.empty() ? "" : base + "." + e.text;
+}
+
+static bool under(const std::string& path, const std::string& prefix) { return path == prefix || path.rfind(prefix + ".", 0) == 0; }
+
+void Checker::check_parts(Decl& d) {
+  std::set<std::string> paths;
+  for (DeclP& m : d.members) {
+    if (m->kind == DK::Part && !paths.insert(m->name).second) d_.add(Code::MOL0421, m->span, "`" + m->name + "` is already a part of " + d.name);
+  }
+  for (DeclP& m : d.members) {
+    if (m->kind != DK::Part) continue;
+    m->owner = &d;
+    push_scope();
+    if (m->key) {
+      const Type* list = settled(*m->key);
+      if (list->kind != TK::List && list->kind != TK::Error) d_.add(Code::MOL0301, m->key->span, "`each` needs a list, and this is " + list->name);
+      if (list->kind == TK::List) declare_local("it", list->elem, false, m->key->span);
+    }
+    if (m->value) {
+      const Type* art = settled(*m->value);
+      if (art->kind != TK::Error && (art->kind != TK::List || art->elem->name != "f32")) d_.add(Code::MOL0422, m->value->span, "`" + m->name + "` is " + art->name + ", and a part's art is [f32]");
+    }
+    for (FieldInit& f : m->fields) {
+      if (!f.value) continue;
+      const Type* value = settled(*f.value);
+      if (value->kind != TK::Error && !is_numeric(value) && value->kind != TK::Enum && value->kind != TK::Bool && value->kind != TK::Text) d_.add(Code::MOL0423, f.value->span, "`" + f.name + "` is " + value->name);
+    }
+    if (m->target) {
+      std::string path = path_text(*m->target);
+      bool named = !path.empty() && paths.count(path) != 0;
+      if (!named) {
+        bool local = false;
+        const Expr* root = m->target.get();
+        while (root->kind == EK::Field) root = root->kids[0].get();
+        local = root->kind == EK::Name && root->text == "it" && m->key;
+        if (!local) {
+          d_.add(Code::MOL0420, m->target->span, "`" + format_expr(*m->target) + "` isn't a part of " + d.name);
+        } else {
+          const Type* number = settled(*m->target);
+          if (number->kind != TK::Error && !is_int(number)) d_.add(Code::MOL0420, m->target->span, "`on` takes a part's path or its number, and this is " + number->name);
+        }
+      }
+    }
+    pop_scope();
+  }
+}
+
+Decl* Checker::recipe_of_kind(Decl& kind) {
+  for (DeclP& m : kind.members) {
+    if (m->kind != DK::Art || !m->value || m->value->kind != EK::Call) continue;
+    auto it = recipes_.find(m->value->kids[0]->text);
+    if (it == recipes_.end()) continue;
+    for (DeclP& p : it->second->members) {
+      if (p->kind == DK::Part) return it->second;
+    }
+  }
+  return nullptr;
+}
+
+void Checker::check_lose(Stmt& s) {
+  if (c_.owner == nullptr || c_.owner->kind != DK::Kind || (c_.where != Where::Rule && c_.where != Where::On)) {
+    d_.add(Code::MOL0424, s.span, "lose runs in a rule or on of a kind");
+    return;
+  }
+  Decl* recipe = recipe_of_kind(*c_.owner);
+  if (recipe == nullptr || find_in(c_.owner, "parts") == nullptr) {
+    d_.add(Code::MOL0424, s.span, c_.owner->name + " needs an art with parts, and `var parts: Damage`");
+    return;
+  }
+  Expr* path = s.a.get();
+  Expr* index = nullptr;
+  if (path->kind == EK::Index) {
+    index = path->kids[1].get();
+    path = path->kids[0].get();
+  }
+  std::string name = path_text(*path);
+  bool found = false;
+  for (DeclP& p : recipe->members) {
+    if (p->kind == DK::Part && under(p->name, name) && p->name == name) found = true;
+  }
+  if (!found) d_.add(Code::MOL0420, s.a->span, "`" + format_expr(*s.a) + "` isn't a part of " + recipe->name);
+  if (index != nullptr) settled(*index);
+  s.name = name;
+}
+
+void Checker::check_entry(Decl& d) {
+  // Walk down to the call: what's after it is a path.
+  std::vector<Expr*> chain;
+  Expr* e = d.value.get();
+  while (e->kind == EK::Field || e->kind == EK::Index) {
+    chain.push_back(e);
+    e = e->kids[0].get();
+  }
+  std::reverse(chain.begin(), chain.end());
+  Decl* recipe = nullptr;
+  if (e->kind == EK::Call && e->kids[0]->kind == EK::Name) {
+    auto it = recipes_.find(e->kids[0]->text);
+    if (it != recipes_.end()) recipe = it->second;
+  }
+  if (recipe == nullptr) {
+    d_.add(Code::MOL0425, d.value->span, "`" + format_expr(*d.value) + "` isn't a recipe and a key");
+    return;
+  }
+  reach(*recipe, e->span);
+  d.entry_recipe = recipe;
+  for (auto& [name, kind] : kinds_) {
+    std::string low = name;
+    low[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(low[0])));
+    if (low == recipe->name && decl_home_[kind] == decl_home_[recipe]) d.entry_kind = kind;
+  }
+  d.entry_args.assign(recipe->params.size(), nullptr);
+  d.entry_each.assign(recipe->params.size(), false);
+  for (size_t i = 1; i < e->kids.size(); i += 1) {
+    const std::string& name = i - 1 < e->arg_names.size() ? e->arg_names[i - 1] : std::string();
+    size_t at = recipe->params.size();
+    for (size_t k = 0; k < recipe->params.size(); k += 1) {
+      if (name.empty() ? k == i - 1 : recipe->params[k].name == name) at = k;
+    }
+    if (at == recipe->params.size()) {
+      d_.add(Code::MOL0304, e->kids[i]->span, recipe->name + " has no argument `" + name + "`");
+      continue;
+    }
+    const Type* want = param_type(recipe->params[at]);
+    if (e->kids[i]->kind == EK::Name && e->kids[i]->text == "each") {
+      if (want->kind != TK::Enum) d_.add(Code::MOL0426, e->kids[i]->span, "`" + recipe->params[at].name + "` is " + want->name);
+      d.entry_each[at] = true;
+      continue;
+    }
+    expect(*e->kids[i], want);
+    d.entry_args[at] = e->kids[i].get();
+  }
+  size_t step = 0;
+  std::string path;
+  for (; step < chain.size(); step += 1) {
+    Expr* link = chain[step];
+    if (link->kind == EK::Index) {
+      settled(*link->kids[1]);
+      d.entry_index = link->kids[1].get();
+      continue;
+    }
+    const std::string& word = link->text;
+    if (word == "art" || word == "rule" || word == "var") {
+      d.entry_tail = word;
+      break;
+    }
+    if (word == "anim" || word == "sound") {
+      d.entry_tail = word;
+      return;
+    }
+    path = path.empty() ? word : path + "." + word;
+  }
+  if (d.entry_tail == "rule" || d.entry_tail == "var") {
+    if (step + 1 >= chain.size() || chain[step + 1]->kind != EK::Field) {
+      d_.add(Code::MOL0420, d.value->span, "`." + d.entry_tail + "` needs a name after it");
+      return;
+    }
+    d.entry_tail_name = chain[step + 1]->text;
+    bool part_var = !path.empty() && d.entry_tail == "var" && d.entry_tail_name == "health";
+    bool found = part_var;
+    if (d.entry_kind != nullptr && !part_var) {
+      for (DeclP& m : d.entry_kind->members) {
+        if (m->name == d.entry_tail_name && ((d.entry_tail == "rule" && m->kind == DK::Rule) || (d.entry_tail == "var" && m->kind == DK::Var))) found = true;
+      }
+    }
+    if (!found) d_.add(Code::MOL0420, d.value->span, "`" + d.entry_tail_name + "` isn't a " + d.entry_tail + " of " + recipe->name);
+  }
+  if (path.empty()) {
+    if (d.target) d_.add(Code::MOL0425, d.target->span, "`where` filters a part path or a tag");
+    return;
+  }
+  bool any = false;
+  for (DeclP& m : recipe->members) {
+    if (m->kind != DK::Part) continue;
+    if (under(m->name, path)) any = true;
+    if (std::find(m->names.begin(), m->names.end(), path) != m->names.end()) {
+      any = true;
+      d.entry_tag = true;
+    }
+  }
+  if (!any) d_.add(Code::MOL0420, d.value->span, "`" + path + "` isn't a part or tag of " + recipe->name);
+  d.entry_path = {path};
+  if (d.target) {
+    for (DeclP& m : recipe->members) {
+      if (m->kind != DK::Part) continue;
+      if (m->key) continue;
+    }
+    d.entry_path.push_back(d.bind);
+    d.entry_path.push_back(format_expr(*d.target));
+  }
 }
 
 void Checker::check_draw(Decl& m) {

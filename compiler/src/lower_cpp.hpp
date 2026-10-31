@@ -1,5 +1,8 @@
 // Lowers one checked module to a readable C++ header. Pieces with no lowering are listed, never dropped silently.
 #pragma once
+#include <map>
+#include <set>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -30,9 +33,20 @@ struct LoweredCpp {
   std::vector<NotLowered> skipped;
   std::vector<LowerProblem> problems;
   std::vector<Module*> uses;  // Real modules this one includes.
+  std::vector<std::pair<std::string, std::string>> manifests;  // One file name and its JSON per recipe with parts.
 };
 
-LoweredCpp lower_cpp(const Project& project, Module& module);
+// What a build holds: every piece its entry reaches. Everything else is left out of the output.
+struct Reached {
+  std::set<const Decl*> keep;
+  std::map<const Decl*, std::set<const Decl*>> parts;  // Per recipe that was asked for only in part.
+  bool entries = false;  // The entry has `show` lines, so nothing else in it is a root.
+  Module* entry = nullptr;
+};
+
+Reached reach_from(Project& project, Module& entry);
+LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached);
+std::string recipe_manifest(const Project& project, const Module& module, Decl& recipe, std::vector<LowerProblem>& problems);
 
 // The exports and the thin JS loader for --target wasm.
 struct LoweredWasm {

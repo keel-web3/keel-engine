@@ -35,6 +35,8 @@ std::string param_list(const std::vector<Param>& params) {
     if (i > 0) out += ", ";
     out += (params[i].is_mut ? "mut " : "") + params[i].name;
     if (params[i].type) out += ": " + format_type(*params[i].type);
+    if (params[i].low) out += " in " + format_expr(*params[i].low) + ".." + format_expr(*params[i].high);
+    if (params[i].fallback) out += " = " + format_expr(*params[i].fallback);
   }
   return out;
 }
@@ -120,6 +122,9 @@ class Writer {
         break;
       case SK::Spawn:
         line(s, depth, "spawn " + s.name + " " + field_list(s.fields));
+        break;
+      case SK::Lose:
+        line(s, depth, "lose " + format_expr(*s.a));
         break;
       case SK::End:
         line(s, depth, "end");
@@ -280,6 +285,15 @@ std::string format_header(const Decl& d) {
       return std::string(d.stub ? "stub " : "") + "fn " + d.name + params + " -> " + format_type(*d.ret);
     case DK::Recipe:
       return "recipe " + d.name + params;
+    case DK::Part: {
+      std::string out = "part " + d.name + (d.key ? "[each " + format_expr(*d.key) + "]" : "") + " = " + (d.value ? format_expr(*d.value) : "file " + d.label);
+      for (const std::string& tag : d.names) out += " tag " + tag;
+      if (!d.fields.empty()) out += " " + field_list(d.fields);
+      if (d.target) out += " on " + format_expr(*d.target);
+      return out;
+    }
+    case DK::Entry:
+      return "show " + format_expr(*d.value) + (d.target ? " where " + d.bind + " = " + format_expr(*d.target) : "");
     case DK::Event:
       return "event " + d.name + " { " + param_list(d.params) + " }";
     case DK::Face:

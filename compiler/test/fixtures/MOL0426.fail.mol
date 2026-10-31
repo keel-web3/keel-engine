@@ -1,0 +1,13 @@
+// expect: MOL0426 line 13
+module fixture
+type Face = top | bottom
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed))
+}
+recipe box(seed: u32, side: Face = top) {
+  identity = seed
+  part lid = art(identity) tag cover { size: 2 }
+  part rim = art(identity) tag cover on lid
+  level full = art(identity)
+}
+show box(seed: each)

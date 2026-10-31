@@ -22,7 +22,6 @@ const Level kLevels[] = {
     {{"+", "-", nullptr}},
     {{"*", "/", nullptr}},
 };
-const int kCompareLevel = 2;
 const int kLevelCount = 9;
 
 struct Banned {

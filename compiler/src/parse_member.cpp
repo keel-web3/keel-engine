@@ -20,7 +20,7 @@ bool allowed(const std::string& word, Scope scope) {
     case Scope::Kind:
       return in({"key", "tier", "in", "art", "var", "let", "always", "join", "rule", "on", "draw", "show", "home", "spawn"});
     case Scope::Recipe:
-      return in({"identity", "level"});
+      return in({"identity", "level", "part"});
     case Scope::Space:
       return in({"cells", "keep", "item", "level"});
     case Scope::State:
@@ -35,7 +35,7 @@ bool allowed(const std::string& word, Scope scope) {
 
 bool known_member(const std::string& word) {
   static const char* const words[] = {"key",   "tier",  "in",    "art",  "var",    "let",  "always", "join",  "rule", "on",     "draw",  "show",  "home",
-                                      "spawn", "identity", "level", "cells", "keep", "item", "action", "pause", "title", "note", "tabs",  "table", "list",
+                                      "spawn", "identity", "level", "part", "cells", "keep", "item", "action", "pause", "title", "note", "tabs",  "table", "list",
                                       "alert", "button", "text", "each", "column"};
   for (const char* w : words) {
     if (word == w) return true;
@@ -230,6 +230,30 @@ DeclP Parser::member_keyword(const std::string& word, Scope scope) {
     return d;
   }
   if (word == "level") return named_value(DK::Level);
+  if (word == "part") {
+    DeclP d = make_decl(DK::Part);
+    d->span = cur().span;
+    d->name = dotted_name("a part path");
+    if (accept("[")) {
+      if (!accept_word("each")) fail(Code::MOL0110, cur().span, "a part's list reads `part gun[each list] = value`");
+      d->key = expression();
+      expect("]", "a part's list closes with ]");
+    }
+    d->span = join(d->span, prev().span);
+    expect("=", "a part reads `part path = value`");
+    if (is_word("from")) fail(Code::MOL0601, cur().span, "`from` is reserved for swapping a part in, and it isn't lowered yet");
+    if (is_word("file") && next_token().kind == Tok::Str) {
+      advance();
+      d->label = cur().text;
+      advance();
+    } else {
+      d->value = expression();
+    }
+    while (accept_word("tag")) d->names.push_back(expect_ident("a tag"));
+    if (is("{")) field_inits(d->fields);
+    if (accept_word("on")) d->target = postfix();
+    return d;
+  }
   if (word == "identity") {
     DeclP d = make_decl(DK::Identity);
     expect("=", "identity reads `identity = value`");

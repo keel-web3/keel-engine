@@ -57,6 +57,10 @@ class Checker {
   Ctx ctx_for(Decl* owner, Decl* cut, Module* module);
   Decl* stub_fn(const std::string& name, const Span& at);
   void reach(Decl& d, const Span& at);
+  void check_parts(Decl& recipe);
+  void check_entry(Decl& d);
+  void check_lose(Stmt& s);
+  Decl* recipe_of_kind(Decl& kind);
   Module* used_module(const std::string& short_name);
   bool known_namespace(const std::string& name) const;
   void note_read(Decl* d);

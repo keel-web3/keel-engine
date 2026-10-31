@@ -6,9 +6,10 @@ module stubs
 
 use space.flight
 use space.terrain
+use space.damage
+use space.ships
 use space.ship
 
-stub module space.damage
 stub module space.weapons
 stub module space.trade
 stub module space.universe
@@ -32,48 +33,13 @@ stub fn to_tiles(source: any, size: i32, colours: i32) -> Art
 
 // Ships and their designs.
 stub type Id
-stub type Mesh
-stub type Spheres
-stub type Bound
-stub type Thrusters
-stub type DamageModel
-stub type Damage
 stub type Place {
   name: text
   over: text
 }
 
-type ShipRole = fighter | trader | station
 type Detail = full | low
-type PartRole = engine | wing
 type Flag = mass_lock
-
-type ShieldDesign {
-  capacity: num
-  regen: num
-  delay: num
-}
-
-type Hardpoint {
-  index: u8
-  at: Vec3
-  weapon: WeaponId
-}
-
-type ShipDesign {
-  damage: DamageModel
-  shield: ShieldDesign
-  spec: Spec
-  spheres: Spheres
-  hardpoints: [Hardpoint]
-  thrusters: Thrusters
-  bound: Bound
-}
-
-stub fn ships.design(seed: u32, role: ShipRole) -> ShipDesign
-stub fn ships.mesh(identity: ShipDesign, detail: Detail) -> Art
-stub fn ships.sprite(identity: ShipDesign, size: i32) -> Art
-stub fn ships.tiles(identity: ShipDesign, size: i32, colours: i32) -> Art
 
 // What the flight rule reads from the engine.
 stub const home: Home
@@ -87,7 +53,7 @@ stub fn Home.dock(on: Home, f: Flight) -> Place?
 stub fn pilot.stick(flight: Flight, prey: Ships?, near: any) -> Stick
 
 // Damage and weapons.
-stub type WeaponId
+
 type Weapon {
   kind: WeaponKind
   period: num
@@ -99,12 +65,7 @@ type Weapon {
   hull: f32
 }
 
-type WeaponKind = laser | cannon
-
-stub fn damage.intact(model: DamageModel) -> Damage
-stub fn damage.role_health(model: DamageModel, parts: Damage, role: PartRole) -> num
-stub fn damage.apply(model: DamageModel, parts: Damage, amount: num, at: Vec3) -> Damage
-stub fn weapons.of(id: WeaponId) -> Weapon
+stub fn weapons.of(id: WeaponKind) -> Weapon
 stub fn weapons.aim(flight: Flight, at: Vec3, prey: Ships?, weapon: Weapon) -> Vec3?
 stub fn spheres_hit(at: Vec3, step: Vec3, ship: Ships) -> bool
 
@@ -182,8 +143,8 @@ stub fn trade.accept(mut ledger: Ledger, mission: Mission) -> text
 
 // What draw and show can put on screen.
 stub fn draw.mesh(art: any, at: Vec3, turn: Quat, wear: Damage) -> Art
-stub fn draw.plume(thrusters: Thrusters, thrust: num) -> Art
-stub fn draw.bubble(bound: Bound, strength: num) -> Art
+stub fn draw.plume(thrusters: [Thruster], thrust: num) -> Art
+stub fn draw.bubble(bound: f64, strength: num) -> Art
 stub fn draw.bar(value: num) -> Art
 stub fn draw.glow(at: Vec3, kind: WeaponKind) -> Art
 stub fn draw.sprite(art: any, at: Vec3) -> Art
