@@ -13,3 +13,6 @@ packages/*/tools/dist/
 
 # Rust build output (zk proofs)
 zk/**/target/
+
+# Molten compiler build output
+compiler/build/
