@@ -34,6 +34,8 @@ void add_look_ops(Table& table);
 void add_maths_ops(Table& table);
 /** Screens, quantize and the depth plan: vectors/tools/screen-ops.ts, op for op. */
 void add_screen_ops(Table& table);
+/** Byte layouts and cartridge codecs: vectors/tools/retro-ops.ts, op for op. */
+void add_retro_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 

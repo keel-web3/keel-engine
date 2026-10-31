@@ -105,6 +105,13 @@
    "sha256": "eb4f3501f4af4b7f2f836ad888469cf5f2cfce5d9cc357e94ed0ec414f39e038",
    "cases": 156,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "retro",
+   "file": "suites/retro.vec",
+   "sha256": "821c62129e8316bd5042b598d2e883a5cb88de67b7f3c47abd98a8a21075f0a8",
+   "cases": 79,
+   "ts": "any"
   }
  ]
 }

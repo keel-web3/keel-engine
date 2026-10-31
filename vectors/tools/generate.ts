@@ -321,6 +321,18 @@ function screens(): string[] {
   return out;
 }
 
+function retro(): string[] {
+  const out: string[] = [];
+  for (const seed of [1, 2]) for (const [stride, rows] of [[1, 500], [4, 300], [12, 120], [32, 40]]) for (const signed of [0, 1]) out.push(line("codec.columns", [u(seed), u(stride!), u(rows!), u(signed)]));
+  for (const seed of [3, 4, 5]) for (const [stride, rows] of [[4, 500], [12, 400], [32, 300]]) out.push(line("codec.float-runs", [u(seed), u(stride!), u(rows!)]));
+  for (const [seed, count, bank] of [[1, 8, 64], [2, 40, 256], [3, 100, 1024]]) out.push(line("codec.banks", [u(seed!), u(count!), u(bank!)]));
+  for (let seed = 1; seed <= 40; seed += 1) out.push(line("retro.frame", [u(seed)]));
+  for (const [seed, count, views, anchor] of [[1, 16, 4, 4], [2, 32, 8, 2], [3, 24, 1, 3], [4, 16, 0, 0], [5, 40, 0, 0]]) out.push(line("retro.clip", [u(seed!), u(count!), u(views!), u(anchor!)]));
+  for (const views of [8, 16]) out.push(line("retro.asset", [u(views + 1), u(views)]));
+  for (const [seed, rest, turn] of [[1, 3, 8], [2, 0, 12], [3, 7, 0], [4, 12, 24]]) out.push(line("retro.ctx", [u(seed!), u(rest!), u(turn!)]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -341,6 +353,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "maths", ts: "any", cases: maths },
   { name: "maths-host", ts: "darwin-arm64", cases: mathsHost },
   { name: "screens", ts: "darwin-arm64", cases: screens },
+  { name: "retro", ts: "any", cases: retro },
 ];
 
 const check = process.argv.includes("--check");
