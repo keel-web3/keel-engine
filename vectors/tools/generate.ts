@@ -272,6 +272,19 @@ function elevation(): string[] {
   return cases.flatMap((c) => ["elevation.build", "elevation.saved"].map((op) => line(op, [s(JSON.stringify({ ...c, probes, rays, boxes }))])));
 }
 
+function maths(): string[] {
+  const out: string[] = [];
+  for (const kind of ["hash2", "hash3", "vnoise2", "wrap", "fbm2", "loop"]) for (const seed of [1, 7]) out.push(line("maths.noise", [s(kind), u(seed), u(20_000)]));
+  for (const kind of ["sphere", "box", "torus", "cylinder", "capsule", "capsuleBall", "hex", "smin", "polygon", "lathe", "planes"]) for (const seed of [2, 11]) out.push(line("maths.sdf", [s(kind), u(seed), u(20_000)]));
+  for (const text of ["", "a", "keel", "héllo wörld", "ключ", "\u{1f338} blossom", "x".repeat(300)]) out.push(line("maths.fnv", [s(text)]), line("maths.tag", [s(text), s("hull")]));
+  for (const seed of [0, 1, 0x5eed, 4294967295]) out.push(line("maths.mulberry", [u(seed), u(1000)]));
+  return out;
+}
+
+function mathsHost(): string[] {
+  return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -285,6 +298,8 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "looks", ts: "any", cases: looks },
   { name: "sprites", ts: "darwin-arm64", cases: sprites },
   { name: "elevation", ts: "any", cases: elevation },
+  { name: "maths", ts: "any", cases: maths },
+  { name: "maths-host", ts: "darwin-arm64", cases: mathsHost },
 ];
 
 const check = process.argv.includes("--check");

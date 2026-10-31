@@ -84,6 +84,20 @@
    "sha256": "71e187d8be966d0a5800993765a9ebfca8ba56299e1963303d37b53cc0bbbf03",
    "cases": 14,
    "ts": "any"
+  },
+  {
+   "name": "maths",
+   "file": "suites/maths.vec",
+   "sha256": "5439627001cf06ba6259c3de259b0710aec71726a99eeaceca4dc56b27c52de3",
+   "cases": 52,
+   "ts": "any"
+  },
+  {
+   "name": "maths-host",
+   "file": "suites/maths-host.vec",
+   "sha256": "719414ce19feea200ced37bb32c4155f6de94765046e65932c5aba29c9763cb3",
+   "cases": 3,
+   "ts": "darwin-arm64"
   }
  ]
 }

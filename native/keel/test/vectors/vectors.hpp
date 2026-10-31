@@ -30,6 +30,8 @@ void add_core_ops(Table& table);
 void add_specimen_ops(Table& table);
 /** Look tables, screens and sprites: vectors/tools/look-ops.ts, op for op. */
 void add_look_ops(Table& table);
+/** The rest of packages/core: vectors/tools/maths-ops.ts, op for op. */
+void add_maths_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 
