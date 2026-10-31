@@ -1,9 +1,6 @@
 // run: build --target cpp {file} -o {out}
-// expect: MOL0601 line 6
+// expect: MOL0601 line 4
 module fixture
-kind A {
-  key id: u32
-  rule often every 6 {
-  }
-  tier core
+fn label(n: i32) -> text {
+  return "number {n}"
 }

@@ -9,6 +9,7 @@ const char* const kRuntimeHeader = R"RUNTIME(// molten.hpp: what generated Molte
 #pragma once
 #pragma STDC FP_CONTRACT OFF
 #include <algorithm>
+#include <compare>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -150,6 +151,61 @@ template <class Test> inline Rows where(const Rows& rows, Test test) {
     if (test(i)) out.push_back(i);
   }
   return out;
+}
+
+// One row of a face: the face as it stood at the end of last tick, and which row.
+template <class Face> struct Row {
+  const Face* face = nullptr;
+  size_t i = 0;
+};
+
+template <class Face, class Key> inline std::optional<Row<Face>> get_row(const Face& face, const std::optional<Key>& key) {
+  if (!key) return std::nullopt;
+  for (size_t i = 0; i < face.count; i += 1) {
+    if (face.key[i] == *key) return Row<Face>{&face, i};
+  }
+  return std::nullopt;
+}
+
+template <class Face, class Test> inline std::optional<Row<Face>> first_row(const Face& face, const Rows& rows, Test test) {
+  for (size_t i : rows) {
+    Row<Face> row{&face, i};
+    if (test(row)) return row;
+  }
+  return std::nullopt;
+}
+
+// What was sent last tick lands now: in key order, and in sent order within a key. A send to a row that
+// has ended lands nowhere.
+template <class Key, class Event, class Land> inline void deliver(std::vector<std::pair<Key, Event>>& queue, const std::vector<Key>& keys, Land land) {
+  std::stable_sort(queue.begin(), queue.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<size_t> rows(keys.size());
+  for (size_t i = 0; i < rows.size(); i += 1) rows[i] = i;
+  std::sort(rows.begin(), rows.end(), [&](size_t a, size_t b) { return keys[a] < keys[b]; });
+  size_t at = 0;
+  for (const auto& sent : queue) {
+    while (at < rows.size() && keys[rows[at]] < sent.first) at += 1;
+    if (at < rows.size() && keys[rows[at]] == sent.first) land(rows[at], sent.second);
+  }
+}
+
+// Rows stop in place, so the ones left keep their order. `ends` is sorted with no repeats.
+template <class T> inline void erase_rows(std::vector<T>& column, const std::vector<size_t>& ends) {
+  size_t kept = 0, next = 0;
+  for (size_t i = 0; i < column.size(); i += 1) {
+    if (next < ends.size() && ends[next] == i) {
+      next += 1;
+      continue;
+    }
+    if (kept != i) column[kept] = std::move(column[i]);
+    kept += 1;
+  }
+  column.resize(kept);
+}
+
+inline void settle_ends(std::vector<size_t>& ends) {
+  std::sort(ends.begin(), ends.end());
+  ends.erase(std::unique(ends.begin(), ends.end()), ends.end());
 }
 
 // Exact bits, for golden vectors.

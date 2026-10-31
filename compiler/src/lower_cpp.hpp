@@ -27,7 +27,34 @@ struct LowerProblem {
   std::string message;
 };
 
+// What the tick needs from one module, for world.hpp. Each text is a line of C++ reading `w`.
+struct WorldOn {
+  Decl* event = nullptr;
+  std::string keys;  // The key column to find the row by, or empty for a state.
+  std::string call;  // Reads r_ and e_.
+};
+
+struct WorldQueue {
+  Decl* event = nullptr;
+  std::string name;  // The Outbox field.
+};
+
+struct WorldParts {
+  std::vector<std::string> members;
+  std::vector<std::string> start;
+  std::vector<std::string> pauses;
+  std::vector<WorldOn> ons;
+  std::vector<WorldQueue> queues;
+  std::vector<std::string> rules;
+  std::vector<std::string> apply;
+  std::vector<std::string> faces;
+  std::vector<std::string> draws;
+  std::string box;  // This module's Outbox type, or empty.
+  std::string box_name;
+};
+
 struct LoweredCpp {
+  WorldParts world;
   std::string header;
   std::string check;  // The vectors and always lines, as a program. Empty when the module has neither.
   std::vector<NotLowered> skipped;
@@ -57,5 +84,8 @@ struct LoweredWasm {
 };
 
 LoweredWasm lower_wasm(const Project& project, Module& module, bool has_check);
+
+// world.hpp: every table, face and queue of a build, and one tick over them. Empty when nothing has a rule.
+std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
 
 }  // namespace molten

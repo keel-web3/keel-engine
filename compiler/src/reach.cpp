@@ -35,6 +35,7 @@ class Walk {
 
   void stmt(const Stmt& s) {
     if (s.kind == SK::Lose) decl(*s.wear);
+    if (s.kind == SK::Spawn && s.event != nullptr) decl(*s.event);
     expr(s.a.get());
     expr(s.b.get());
     block(s.then_block);

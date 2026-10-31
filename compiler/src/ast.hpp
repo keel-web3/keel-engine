@@ -101,7 +101,7 @@ struct Stmt : Trivia {
   bool else_is_if = false;  // else_block holds one If, printed as `else if`.
   std::vector<FieldInit> fields;  // send, spawn
   Decl* wear = nullptr;  // checker: lose: the kind's `wear` line
-  Decl* event = nullptr;  // checker: send
+  Decl* event = nullptr;  // checker: send, or the kind of a spawn
 };
 
 enum class DK {

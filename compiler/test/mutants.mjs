@@ -52,6 +52,10 @@ const planted = [
   ['check_decl.cpp', 'd.entry_kind = kind_of_recipe(*recipe, d);', '', 'a recipe stops joining its kind'],
   ['types.cpp', 'std::to_string(reinterpret_cast<uintptr_t>(decl))', 'decl->name', 'two modules share one Look'],
   ['lower_cpp.cpp', '"MOLTEN_TYPE_" + dotless(home_[&d]->name) + "_" + d.name', '"MOLTEN_TYPE_" + d.name', 'the second Look loses its struct'],
+  ['runtime_header.cpp', 'std::stable_sort(queue.begin(), queue.end(), [](const auto& a, const auto& b) { return a.first < b.first; });', '', 'sends land as sent, not in key order'],
+  ['runtime_header.cpp', 'if (at < rows.size() && keys[rows[at]] == sent.first) land(rows[at], sent.second);', 'if (at < rows.size()) land(rows[at], sent.second);', 'a send to a gone row lands on another'],
+  ['runtime_header.cpp', 'ends.erase(std::unique(ends.begin(), ends.end()), ends.end());', '', 'a row ended twice takes another with it'],
+  ['lower_wasm.cpp', 'BigInt(x.part_digest_high(i) >>> 0)', 'BigInt(x.part_digest_high(i))', 'a part digest comes back signed'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')

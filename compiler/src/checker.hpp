@@ -115,7 +115,7 @@ class Checker {
   void statement(Stmt& s);
   void assign(Expr& target, Expr* value, const Span& span);
   void send(Stmt& s);
-  void spawn_fields(const Span& span, const std::string& kind, std::vector<FieldInit>& fields);
+  Decl* spawn_fields(const Span& span, const std::string& kind, std::vector<FieldInit>& fields);
   bool event_fields(Stmt& s, Decl& event, bool to_row);
   void declare_local(const std::string& name, const Type* type, bool is_param, const Span& span);
   void push_scope() { c_.scopes.push_back(c_.locals.size()); }

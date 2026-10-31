@@ -20,6 +20,8 @@ molten codes [--json]
 
 Files reach each other only through `use`. A build holds only what its entry reaches: its `show` lines, or everything in the file when it has none. `--keep-all` keeps the rest, for a host that calls in by name. Each build writes `<recipe>.parts.json`, `<module>.module.json` (a `keel-engine-link@1`) and `shared.json`. Type, recipe, kind and event names are per module: a file sees its own and those of the modules it uses, and a name in two used modules is MOL0211.
 
+A build with nothing left unlowered also writes `molten_world.hpp`: every table, face and queue, `start`, `step` and `draw`. A tick is: pause check, last tick's sends land in key order, rules in file order, ends and spawns apply, faces are taken. `--target wasm` adds a `show_N` export for each `show` line, whose open arguments are what the JS passes, and the loader hands back the list of parts.
+
 | To change | Look in |
 | --- | --- |
 | An error code | `src/catalog.def`, plus its fixtures in `test/fixtures/` |

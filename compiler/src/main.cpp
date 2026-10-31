@@ -312,8 +312,8 @@ std::string shared_report(const Project& project, const std::vector<Module*>& or
   return out + (first ? "" : "\n  ") + "],\n  \"saved\": " + std::to_string(saved) + "\n}\n";
 }
 
-// The entry module, then every real module it reaches: through what it includes, and through a kind that
-// a path joined to its recipe, which nothing in the entry's own code names.
+// The entry module, then every real module it reaches: through what it includes, through a kind that a path
+// joined to its recipe, and through a state that a send names. Neither of those last two is included from here.
 void lower_all(Project& project, const Reached& reached, std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered) {
   for (size_t i = 0; i < order.size(); i += 1) {
     lowered[order[i]] = lower_cpp(project, *order[i], reached);
@@ -323,7 +323,7 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
     if (i + 1 != order.size()) continue;
     for (auto& m : project.modules) {
       for (DeclP& d : m->decls) {
-        if (d->kind == DK::Kind && reached.keep.count(d.get()) != 0 && std::find(order.begin(), order.end(), m.get()) == order.end()) order.push_back(m.get());
+        if ((d->kind == DK::Kind || d->kind == DK::State) && reached.keep.count(d.get()) != 0 && std::find(order.begin(), order.end(), m.get()) == order.end()) order.push_back(m.get());
       }
     }
   }
@@ -384,6 +384,10 @@ int run_build(const Args& a) {
   }
   std::string shared = shared_report(project, order, reached, lowered);
   std::ofstream(dir / "shared.json", std::ios::binary) << shared;
+  if (reached.partial.empty() && skipped.empty()) {
+    std::string world = world_header(order, lowered);
+    if (!world.empty()) std::ofstream(dir / "molten_world.hpp", std::ios::binary) << world;
+  }
   if (a.target == "wasm") {
     LoweredWasm wasm = lower_wasm(project, *module, !lowered[module].check.empty());
     {

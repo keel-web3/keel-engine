@@ -139,12 +139,12 @@ law_plant "assist asks past its top" 's/clamp(hands.throttle + hands.surge, -0.2
 
 # Parts: one gun alone against the gun in the whole ship and the real generator, and everything the hierarchy can ask.
 mkdir -p "$out/parts/gun" "$out/parts/gun2" "$out/parts/fleet" "$out/parts/w"
-"$molten" build --target cpp "$compiler/examples/gun.mol" -o "$out/parts/gun" --partial > /dev/null 2>&1 || fail "build gun"
-(cd "$out/other" && "$molten" build --target cpp gun.mol -o ../parts/gun2 --partial > /dev/null 2>&1) || fail "build gun, twice"
+"$molten" build --target cpp "$compiler/examples/gun.mol" -o "$out/parts/gun" > /dev/null || fail "build gun, with nothing left unlowered"
+(cd "$out/other" && "$molten" build --target cpp gun.mol -o ../parts/gun2 > /dev/null) || fail "build gun, twice"
 for f in gun.hpp hull.hpp ships.hpp gun.module.json ship.parts.json ships.module.json shared.json; do
   same "$f byte-identical across builds" "$(hash "$out/parts/gun/$f")" "$(hash "$out/parts/gun2/$f")"
 done
-"$molten" build --target cpp "$compiler/examples/fleet.mol" -o "$out/parts/fleet" --partial > /dev/null 2>&1 || fail "build fleet"
+"$molten" build --target cpp "$compiler/examples/fleet.mol" -o "$out/parts/fleet" > /dev/null || fail "build fleet, with nothing left unlowered"
 clang++ $flags -DGUN -I"$out/parts/gun" "$here/parts_compare.cpp" -o "$out/parts/gun.run" || fail "gun compile"
 clang++ $flags -I"$out/parts/fleet" "$here/parts_compare.cpp" -o "$out/parts/fleet.run" || fail "fleet compile"
 node --experimental-strip-types --no-warnings "$here/parts-expected.mjs" gun > "$out/parts/gun.ts"
@@ -156,6 +156,11 @@ same "the hierarchy against TS, native, $(wc -l < "$out/parts/fleet.ts" | tr -d 
 (cd "$out/parts/w" && emcc $flags -DGUN -I"$out/parts/gun" "$here/parts_compare.cpp" -o gun.cjs && emcc $flags -I"$out/parts/fleet" "$here/parts_compare.cpp" -o fleet.cjs) || fail "parts emcc"
 same "gun alone against TS, wasm" "$(node "$out/parts/w/gun.cjs" | shasum -a 256 | cut -d' ' -f1)" "$(hash "$out/parts/gun.ts")"
 same "the hierarchy against TS, wasm" "$(node "$out/parts/w/fleet.cjs" | shasum -a 256 | cut -d' ' -f1)" "$(hash "$out/parts/fleet.ts")"
+# The same parts, asked for from JS through the wasm build's own show exports.
+"$molten" build --target wasm "$compiler/examples/gun.mol" -o "$out/parts/wg" > /dev/null || fail "build gun wasm"
+"$molten" build --target wasm "$compiler/examples/fleet.mol" -o "$out/parts/wf" > /dev/null || fail "build fleet wasm"
+same "show_0 of the gun, wasm export against TS" "$(node "$here/show-wasm.mjs" "$out/parts/wg" gun)" "$(cat "$out/parts/gun.ts")"
+same "show exports with arguments open, against TS" "$(node "$here/show-wasm.mjs" "$out/parts/wf" fleet | shasum -a 256 | cut -d' ' -f1)" "$(grep -E '^(every|one-role|one-seed)' "$out/parts/fleet.ts" | shasum -a 256 | cut -d' ' -f1)"
 whole="$(grep -E '^one-seed|^every' "$out/parts/fleet.ts" | grep -c 'gun\[0\]')"
 if [ "$whole" -gt 0 ]; then pass "whole ships hold gun[0] ($whole lines)"; else fail "no whole ship has a gun"; fi
 for other in hull_aft hull_mid wing_of nacelle_of fin_of pod_of bridge_of; do
@@ -275,9 +280,35 @@ why="$("$molten" why 'ship(seed: 7, role: fighter).gun[0].art' "$compiler/exampl
 if echo "$why" | grep -q 'art_gun' && ! echo "$why" | grep -q 'art_wing'; then pass "molten why takes a path"; else fail "molten why: $why"; fi
 if "$molten" why 'ship(seed: 7, role: fighter).anim.spin' "$compiler/examples/ship.mol" --json | grep -q MOL0601; then pass "molten why says .anim isn't lowered"; else fail "molten why .anim"; fi
 
+# The whole ship, with no --partial: molten_world.hpp holds the tick, and the queue, every, spawn and end run in it.
+mkdir -p "$out/game" "$out/game2"
+"$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/game" > /dev/null || fail "ship.mol builds without --partial"
+"$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/game2" > /dev/null || fail "ship.mol, twice"
+same "molten_world.hpp byte-identical across builds" "$(hash "$out/game/molten_world.hpp")" "$(hash "$out/game2/molten_world.hpp")"
+clang++ $flags -I"$out/game" "$here/world_compare.cpp" -o "$out/game/run" || fail "world compile"
+(cd "$out/game" && emcc $flags -I. "$here/world_compare.cpp" -o world.cjs) || fail "world emcc"
+"$out/game/run" > "$out/game/native"
+node "$out/game/world.cjs" > "$out/game/wasm"
+same "the world's asserts hold" "$(tail -1 "$out/game/native")" "world held"
+same "deliver: key order, sent order, no row" "$(grep deliver "$out/game/native")" "deliver 12 14 21 3 "
+same "the world's digest, native against wasm" "$(head -1 "$out/game/native")" "$(head -1 "$out/game/wasm")"
+pass "world: $(head -1 "$out/game/native")"
+world_plant() {
+  rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
+  cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
+  sed -i '' "$2" "$out/plant/src/ship.mol"
+  cmp -s "$out/plant/src/ship.mol" "$compiler/examples/ship.mol" && { fail "plant $1 changed nothing"; return; }
+  "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" > /dev/null 2>&1 || fail "build plant $1"
+  clang++ $flags -I"$out/plant/gen" "$here/world_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
+  if [ "$("$out/plant/run" | tail -1)" != "world held" ]; then pass "planted $1 breaks the world"; else fail "planted $1 survived the world"; fi
+}
+world_plant "think every 7" 's/rule think every 6 when/rule think every 7 when/'
+world_plant "a struck bolt stays" '/send struck.key hit/{n;d;}'
+world_plant "fire spawns nothing" '/spawn Bolt {/d'
+
 # Not silent: without --partial these must fail, and write nothing.
 mkdir -p "$out/strict"
-if "$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/strict" > /dev/null; then fail "a build with unlowered pieces succeeded"; else pass "unlowered pieces fail a plain build"; fi
+if "$molten" build --target cpp "$compiler/examples/planet.mol" -o "$out/strict" > /dev/null; then fail "a build with unlowered pieces succeeded"; else pass "unlowered pieces fail a plain build"; fi
 if [ -z "$(ls -A "$out/strict")" ]; then pass "the failed build wrote nothing"; else fail "the failed build wrote files"; fi
 
 echo

@@ -48,6 +48,7 @@ int main(int argc, char** argv) {
   for (size_t r = 0; r < ROWS; r += 1) {
     const Row& row = ROW[r];
     auto spec = spec_of(row);
+    compiled.id.push_back({uint64_t(r)});
     compiled.team.push_back(uint8_t(row.team));
     compiled.player.push_back(row.player);
     compiled.orders.push_back({});

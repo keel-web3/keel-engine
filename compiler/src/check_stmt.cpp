@@ -178,9 +178,8 @@ bool Checker::event_fields(Stmt& s, Decl& event, bool to_row) {
       return false;
     }
     given[f.name] = true;
-    ExprP made;
-    if (!f.value) made = shorthand(f);
-    expect(f.value ? *f.value : *made, param_type(*it->second));
+    if (!f.value) f.value = shorthand(f);
+    expect(*f.value, param_type(*it->second));
   }
   for (Param& p : event.params) {
     if (given[p.name] || (to_row && p.name == "id")) continue;
@@ -230,11 +229,11 @@ void Checker::send(Stmt& s) {
   event_fields(s, *event, to_row);
 }
 
-void Checker::spawn_fields(const Span& span, const std::string& kind_name, std::vector<FieldInit>& fields) {
+Decl* Checker::spawn_fields(const Span& span, const std::string& kind_name, std::vector<FieldInit>& fields) {
   Decl* kind = named(kinds_, kind_name, span);
   if (kind == nullptr) {
     d_.add(Code::MOL0201, span, "`" + kind_name + "` isn't a kind");
-    return;
+    return nullptr;
   }
   std::map<std::string, Decl*> needed;
   for (DeclP& m : kind->members) {
@@ -245,23 +244,23 @@ void Checker::spawn_fields(const Span& span, const std::string& kind_name, std::
     auto it = needed.find(f.name);
     if (it == needed.end()) {
       d_.add(Code::MOL0414, f.span, kind_name + " has no key or in field `" + f.name + "`");
-      return;
+      return kind;
     }
     if (given[f.name]) {
       d_.add(Code::MOL0414, f.span, "`" + f.name + "` is given twice");
-      return;
+      return kind;
     }
     given[f.name] = true;
-    ExprP made;
-    if (!f.value) made = shorthand(f);
-    expect(f.value ? *f.value : *made, decl_type(*it->second));
+    if (!f.value) f.value = shorthand(f);
+    expect(*f.value, decl_type(*it->second));
   }
   for (auto& [name, decl] : needed) {
     if (!given[name]) {
       d_.add(Code::MOL0414, span, "missing field `" + name + "`");
-      return;
+      return kind;
     }
   }
+  return kind;
 }
 
 void Checker::statement(Stmt& s) {
@@ -324,7 +323,7 @@ void Checker::statement(Stmt& s) {
       break;
     case SK::Spawn:
       if (c_.where != Where::Rule && c_.where != Where::On) d_.add(Code::MOL0411, s.span, "spawn runs only in a rule or on");
-      spawn_fields(s.span, s.name, s.fields);
+      s.event = spawn_fields(s.span, s.name, s.fields);
       break;
     case SK::Lose:
       check_lose(s);
