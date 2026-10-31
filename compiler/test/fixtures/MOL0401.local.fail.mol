@@ -1,0 +1,10 @@
+// expect: MOL0401 line 8
+module fixture
+kind A {
+  tier core
+  key id: u32
+  rule r {
+    let a = 1
+    a = a + 1
+  }
+}

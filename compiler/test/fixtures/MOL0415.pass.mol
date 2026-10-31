@@ -1,0 +1,14 @@
+// pass: no diagnostics
+module fixture
+face Rows {
+  team: u8
+  size: i32
+}
+
+kind A {
+  tier core
+  key id: u32
+  var team: u8 = 0
+  var size: i32 = 0
+  join Rows { team, size }
+}

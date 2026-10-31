@@ -1,0 +1,5 @@
+// expect: MOL0407 line 3
+module fixture
+fn f(deltaTime: f64) -> f64 {
+  return 1
+}

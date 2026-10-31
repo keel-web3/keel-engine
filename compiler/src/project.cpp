@@ -1,6 +1,5 @@
 #include "project.hpp"
 
-#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -22,7 +21,6 @@ std::vector<std::string> mol_files(const fs::path& dir) {
   for (const auto& entry : fs::directory_iterator(dir, ec)) {
     if (entry.path().extension() == ".mol") out.push_back(entry.path().string());
   }
-  std::sort(out.begin(), out.end());
   return out;
 }
 

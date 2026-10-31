@@ -1,0 +1,3 @@
+// pass: no diagnostics
+module fixture
+const S: text = "a {1 + 1} b"

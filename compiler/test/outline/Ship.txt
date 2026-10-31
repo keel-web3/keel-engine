@@ -1,0 +1,47 @@
+kind Ship
+  key id: Id
+  tier core
+  in seed: u32
+  in role: ShipRole
+  in team: u8
+  in start: Flight
+  in player: bool
+  art design = ship_art(seed, role)
+  var flight: Flight = start
+  var parts: Damage = damage.intact(design.damage)
+  var shield: num = design.shield.capacity
+  var shield_wait: i32 = 0
+  var heat: num = 0
+  var target: Id? = none
+  var orders: Stick = stick.idle
+  var ready: [i32; 8] = zeros
+  let engines = damage.role_health(design.damage, parts, engine)
+  let wings = damage.role_health(design.damage, parts, wing)
+  let hands = if player { input.stick } else { orders }
+  let speed = length(flight.velocity)
+  let hostiles = Ships.near(flight.at, 15000).where(team != self.team)
+  let locked = hostiles.count > 0
+  let limit = min(flight.speed_limit(design.spec, home.altitude(flight)), if locked { 600 } else { inf })
+  let prey = Ships.get(target)
+  let firing = if player { input.fire } else { prey != none }
+  let shield_share = shield / design.shield.capacity
+  always shield in 0..design.shield.capacity
+  always heat in 0..1
+  always speed <= limit * 1.01
+  join Ships { flight, team, shield, spheres: design.spheres }
+  rule fly
+  rule recharge
+  rule cool
+  rule think every 6 when !player
+  rule ask_dock when player and input.dock
+  rule fire when firing and heat < 1
+  on hit(h)
+  draw mesh(design, at: flight.at, turn: flight.attitude, wear: parts)
+  draw plume(design.thrusters, thrust: hands.throttle * engines) tier detail rank 2
+  draw bubble(design.bound, strength: shield_share) when shield > 0 tier feature else bar(shield_share)
+  show readout(speed) when player
+  show readout(limit) when player
+  show bar(shield_share) when player
+  show bar(heat) when player
+  show flag(mass_lock) when player and locked
+  show marker(prey.flight.at) when player and prey != none

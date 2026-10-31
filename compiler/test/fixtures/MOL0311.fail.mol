@@ -1,0 +1,5 @@
+// expect: MOL0311 line 4
+module fixture
+fn f(a: i32) -> bool {
+  return a == none
+}

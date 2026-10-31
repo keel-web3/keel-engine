@@ -1,0 +1,5 @@
+// expect: MOL0207 line 3
+module fixture
+fn f(p: Nope) -> i32 {
+  return 1
+}

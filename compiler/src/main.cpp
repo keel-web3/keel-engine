@@ -82,10 +82,16 @@ int report(const std::vector<std::pair<Diagnostic, std::string>>& items, bool js
   return ok ? 0 : 1;
 }
 
-int usage(const std::string& message, bool json) {
-  Diagnostic d{Code::MOL0604, Span{}, message};
-  return report({{d, "<command line>"}}, json, "error", false);
+// One diagnostic with no source position, for problems with the command itself.
+int tool_error(Code code, const std::string& where, const std::string& message, bool json) {
+  Diagnostics diags;
+  diags.add(code, Span{}, message);
+  std::vector<std::pair<Diagnostic, std::string>> items;
+  for (const Diagnostic& d : diags.all()) items.emplace_back(d, where);
+  return report(items, json, "error", false);
 }
+
+int usage(const std::string& message, bool json) { return tool_error(Code::MOL0604, "<command line>", message, json); }
 
 std::vector<std::pair<Diagnostic, std::string>> visible(const Project& project, Diagnostics& diags) {
   diags.sort();
@@ -153,8 +159,7 @@ int run_outline(const Args& a) {
   std::string file;
   const Decl* d = find_declaration(project, a.plain[0], file);
   if (d == nullptr) {
-    Diagnostic missing{Code::MOL0605, Span{}, "nothing here is named `" + a.plain[0] + "`"};
-    return report({{missing, path}}, a.json, "error", false);
+    return tool_error(Code::MOL0605, path, "nothing here is named `" + a.plain[0] + "`", a.json);
   }
   std::fputs((a.json ? outline_json(*d, file) : outline_text(*d)).c_str(), stdout);
   return 0;
@@ -162,10 +167,7 @@ int run_outline(const Args& a) {
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.target != "cpp") {
-    Diagnostic d{Code::MOL0602, Span{}, "`" + a.target + "` isn't a build target"};
-    return report({{d, "<command line>"}}, a.json, "error", false);
-  }
+  if (a.target != "cpp") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Project project;
   Diagnostics diags;
@@ -177,10 +179,10 @@ int run_build(const Args& a) {
     if (project.files[m->file].requested) module = m.get();
   }
   LoweredCpp lowered = lower_cpp(project, *module);
+  Diagnostics not_lowered;
+  for (const NotLowered& n : lowered.skipped) not_lowered.add(Code::MOL0601, n.span, n.piece + ": " + n.reason);
   std::vector<std::pair<Diagnostic, std::string>> skipped;
-  for (const NotLowered& n : lowered.skipped) {
-    skipped.push_back({Diagnostic{Code::MOL0601, n.span, n.piece + ": " + n.reason}, project.files[module->file].path});
-  }
+  for (const Diagnostic& d : not_lowered.all()) skipped.emplace_back(d, project.files[module->file].path);
   if (!skipped.empty() && !a.partial) return report(skipped, a.json, "error", false);
   std::string header = lowered.header;
   if (!skipped.empty()) {

@@ -1,0 +1,10 @@
+// expect: MOL0205 line 6
+module fixture
+fn f(x: i32) -> i32 {
+  let y = x
+  if y > 0 {
+    let y = 2
+    return y
+  }
+  return y
+}

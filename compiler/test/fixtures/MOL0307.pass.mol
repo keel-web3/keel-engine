@@ -1,0 +1,5 @@
+// pass: no diagnostics
+module fixture
+fn f(a: f64) -> f64 {
+  return a ^ 2
+}

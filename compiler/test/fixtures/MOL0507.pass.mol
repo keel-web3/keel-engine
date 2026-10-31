@@ -1,0 +1,6 @@
+// pass: no diagnostics
+module fixture
+recipe r(seed: u32) {
+  identity = seed
+  level full = seed
+}

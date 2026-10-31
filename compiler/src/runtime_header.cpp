@@ -5,7 +5,9 @@ namespace molten {
 
 const char* const kRuntimeHeader = R"RUNTIME(// molten.hpp: what generated Molten C++ calls. Written by `molten build`. Do not edit.
 // Build with -ffp-contract=off, so a * b + c is never fused and every backend gets the same bits.
+// The pragma is a second guard for clang. Compilers that ignore it still need the flag.
 #pragma once
+#pragma STDC FP_CONTRACT OFF
 #include <array>
 #include <cmath>
 #include <cstddef>

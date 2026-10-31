@@ -1,0 +1,9 @@
+// expect: MOL0505 line 7
+module fixture
+const CELLS: i32 = 0
+
+space s(seed: u32) {
+  cells CELLS
+  keep desktop 10, phone 5, n64 1
+  level full = seed
+}

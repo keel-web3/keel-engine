@@ -1,0 +1,4 @@
+// run: build --target rust {file} -o {out}
+// expect: MOL0602
+module fixture
+const A: i32 = 1

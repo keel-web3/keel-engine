@@ -1,0 +1,4 @@
+// expect: MOL0118
+module fixture
+kind A {
+  tier core

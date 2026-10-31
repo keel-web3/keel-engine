@@ -1,0 +1,12 @@
+// run: build --target cpp {file} -o {out}
+// pass: no diagnostics
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var heat: f64 = 0
+
+  rule cool {
+    heat = heat - 1
+  }
+}

@@ -1,0 +1,4 @@
+// pass: no diagnostics
+module stubs
+use space.nothing
+stub module space.nothing

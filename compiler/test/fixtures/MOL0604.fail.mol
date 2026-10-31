@@ -1,0 +1,4 @@
+// run: fmt
+// expect: MOL0604
+module fixture
+const A: i32 = 1

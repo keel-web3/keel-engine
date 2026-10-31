@@ -1,12 +1,12 @@
 #!/bin/bash
 # The step 7 evidence. Nothing here is hard-coded except the digest M0 published, which is what's being matched.
-# Usage: test/evidence/run.sh [path to the real height.ts]
+# Usage: test/evidence/run.sh [path to a height.ts, default the pinned copy]
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 compiler="$(cd "$here/../.." && pwd)"
 out="$compiler/build/evidence"
-molten="$compiler/build/molten"
-height="${1:-${MOLTEN_HEIGHT_TS:-}}"
+molten="${MOLTEN_BIN:-$compiler/build/molten}"
+height="${1:-$here/height.ts}"
 want=63733b08a9694f78
 flags="-std=c++20 -O2 -ffp-contract=off"
 fails=0
@@ -33,6 +33,10 @@ done
 same "native binary byte-identical" "$(hash "$out/n1/compare")" "$(hash "$out/n2/compare")"
 native="$("$out/n1/compare")"
 same "native digest is the M0 digest" "$native" "$want"
+
+# The guard in molten.hpp: a build that forgets the flag still gets the right bits on clang.
+clang++ -std=c++20 -O2 -I"$out" -I"$here" "$here/compare.cpp" -o "$out/n1/no_flag" || fail "no-flag compile"
+same "digest without the flag, under clang" "$("$out/n1/no_flag")" "$want"
 
 # WASM, twice.
 if command -v emcc > /dev/null; then

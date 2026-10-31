@@ -1,0 +1,3 @@
+// expect: MOL0111 line 3
+module fixture
+use space.other as other

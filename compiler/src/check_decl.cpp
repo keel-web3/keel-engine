@@ -99,6 +99,7 @@ void Checker::check_const(Decl& d) {
   }
   banned_decl(d.name, d.span);
   c_.piece = &d;
+  c_.where = Where::Fn;  // A const is pure, like a fn.
   expect(*d.value, decl_type(d));
   c_.piece = nullptr;
 }
@@ -162,6 +163,7 @@ void Checker::check_recipe(Decl& d) {
   banned_decl(d.name, d.span);
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
+  c_.where = Where::Fn;  // A recipe is a pure function of its key.
   bool identity = false;
   for (DeclP& m : d.members) {
     m->owner = &d;
@@ -185,6 +187,7 @@ void Checker::check_space(Decl& d) {
   banned_decl(d.name, d.span);
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
+  c_.where = Where::Fn;  // A space is what follows from its key.
   bool has_cells = false;
   bool has_keep = false;
   for (DeclP& m : d.members) {

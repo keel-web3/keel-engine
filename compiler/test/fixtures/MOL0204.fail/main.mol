@@ -1,0 +1,4 @@
+// expect: MOL0204 line 4
+module main
+
+const A: i32 = other.B

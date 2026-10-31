@@ -289,8 +289,11 @@ void Parser::members(Decl& d, Scope scope) {
       f->type = type_ref();
       static_cast<Trivia&>(*f) = std::move(trivia);
       close_item(*f);
-      accept(",");
-      end_line();
+      if (accept(",")) {
+        skip_newlines();
+      } else {
+        end_line();
+      }
       d.members.push_back(std::move(f));
       continue;
     }

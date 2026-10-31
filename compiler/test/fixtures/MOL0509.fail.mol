@@ -1,0 +1,5 @@
+// expect: MOL0509 line 3
+module fixture
+space s(seed: u32) {
+  level full = seed
+}

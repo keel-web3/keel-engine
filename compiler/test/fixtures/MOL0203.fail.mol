@@ -1,0 +1,3 @@
+// expect: MOL0203 line 3
+module fixture
+use space.nothing

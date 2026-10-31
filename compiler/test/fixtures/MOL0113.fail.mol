@@ -1,0 +1,2 @@
+// expect: MOL0113 line 2
+const A: i32 = 1

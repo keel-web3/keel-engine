@@ -1,0 +1,5 @@
+// pass: no diagnostics
+module fixture
+fn f(a: i32?) -> bool {
+  return a == none
+}

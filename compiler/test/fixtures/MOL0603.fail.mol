@@ -1,0 +1,4 @@
+// run: check {file}.missing
+// expect: MOL0603
+module fixture
+const A: i32 = 1

@@ -1,0 +1,3 @@
+// expect: MOL0106 line 3
+module fixture
+/* why */

@@ -1,0 +1,3 @@
+// pass: no diagnostics
+module stubs
+stub fn f() -> i32

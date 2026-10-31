@@ -1,0 +1,10 @@
+// run: build --target cpp {file} -o {out}
+// expect: MOL0601 line 8
+module fixture
+event hit { a: i32 }
+kind A {
+  tier core
+  key id: u32
+  on hit(h) {
+  }
+}

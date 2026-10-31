@@ -1,0 +1,72 @@
+// A test must fail before the fix. This builds the compiler once for each code with that code silenced,
+// and that code's fixtures must then fail. A code that survives has a test that proves nothing.
+// Usage: node compiler/test/mutants.mjs
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const compiler = resolve(here, '..')
+const dir = join(compiler, 'build/mutants')
+rmSync(dir, { recursive: true, force: true })
+mkdirSync(join(dir, 'obj'), { recursive: true })
+const flags = ['-std=c++20', '-O0']
+const sources = readdirSync(join(compiler, 'src')).filter((f) => f.endsWith('.cpp'))
+for (const file of sources) {
+  if (file === 'diag.cpp') continue
+  execFileSync('clang++', [...flags, '-c', join(compiler, 'src', file), '-o', join(dir, 'obj', `${file}.o`)])
+}
+const objects = sources.filter((f) => f !== 'diag.cpp').map((f) => join(dir, 'obj', `${f}.o`))
+const real = join(compiler, 'build/molten')
+const codes = JSON.parse(execFileSync(real, ['codes', '--json'], { encoding: 'utf8' })).map((c) => c.code)
+let survived = 0
+for (const code of codes) {
+  const exe = join(dir, 'molten')
+  execFileSync('clang++', [...flags, `-DMOLTEN_SILENCE=${code}`, join(compiler, 'src/diag.cpp'), ...objects, '-o', exe])
+  const run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe, '--only', code], { encoding: 'utf8' })
+  if (run.status === 0) {
+    survived += 1
+    console.log(`SURVIVED  ${code}`)
+  }
+}
+console.log(`${codes.length - survived} of ${codes.length} silenced codes were caught`)
+
+// Silencing proves a diagnostic is tested. These break real behaviour, on a copy of one source file.
+const planted = [
+  ['lower_cpp.cpp', 'if (r.kind == EK::Fold && ((op == "*"', 'if (false && r.kind == EK::Fold && ((op == "*"', 'a * product(...) stops being a chain'],
+  ['lower_cpp.cpp', 'if (t->kind == TK::Int && t->is_signed) {\n      const char* fn', 'if (false) {\n      const char* fn', 'signed arithmetic stops wrapping safely'],
+  ['lower_cpp.cpp', 'std::string source = base_name(project_.files[module_.file].path);', 'std::string source = project_.files[module_.file].path;', 'output depends on where the source sits'],
+  ['runtime_header.cpp', 'return a + t * (b - a);', 'return (1 - t) * a + t * b;', 'mix changes form, and so its bits'],
+  ['runtime_header.cpp', 'return T(U(a) + U(b));', 'return T(a + b);', 'add overflows as C++ signed'],
+  ['runtime_header.cpp', 'double whole = std::trunc(x);', 'double whole = std::floor(x + 0.5);', 'conversion rounds instead of truncating'],
+  ['check_stmt.cpp', 'if (fact != path && fact.rfind(path + ".", 0) != 0) kept.push_back(fact);', 'kept.push_back(fact);', 'a write keeps stale none checks'],
+  ['check_decl.cpp', 'if (e->kind == EK::Name && e->text == s.a->text) return;', '', 'rule fly looks like a copy'],
+  ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
+]
+const { readFileSync, writeFileSync } = await import('node:fs')
+execFileSync('clang++', [...flags, '-c', join(compiler, 'src/diag.cpp'), '-o', join(dir, 'obj/diag.cpp.o')])
+let missed = 0
+for (const [file, find, replace, what] of planted) {
+  const text = readFileSync(join(compiler, 'src', file), 'utf8')
+  if (!text.includes(find)) {
+    missed += 1
+    console.log(`STALE  ${what}: the planted text is gone`)
+    continue
+  }
+  const copy = join(dir, file)
+  writeFileSync(copy, text.replace(find, replace))
+  const exe = join(dir, 'planted')
+  const others = sources.filter((f) => f !== file).map((f) => join(dir, 'obj', `${f}.o`))
+  execFileSync('clang++', [...flags, `-I${join(compiler, 'src')}`, copy, ...others, '-o', exe])
+  const run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe], { encoding: 'utf8' })
+  if (run.status === 0) {
+    missed += 1
+    console.log(`SURVIVED  ${what}`)
+  } else {
+    const first = run.stdout.split('\n').find((l) => l.startsWith('FAIL')) ?? ''
+    console.log(`caught  ${what}\n        ${first.slice(0, 110)}`)
+  }
+}
+rmSync(dir, { recursive: true, force: true })
+process.exit(survived + missed === 0 ? 0 : 1)

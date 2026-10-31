@@ -1,0 +1,6 @@
+// expect: MOL0105 line 3
+module fixture
+fn f(a: i32, // why
+  b: i32) -> i32 {
+  return a
+}

@@ -1,0 +1,7 @@
+// expect: MOL0202 line 6
+module fixture
+recipe r(seed: u32) {
+  identity = seed
+  level full = seed
+  level full = seed
+}

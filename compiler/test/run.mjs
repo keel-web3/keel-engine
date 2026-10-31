@@ -1,0 +1,194 @@
+// The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
+// `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const compiler = resolve(here, '..')
+const args = process.argv.slice(2)
+const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
+const only = flag('--only')
+const bin = flag('--bin') ?? join(compiler, 'build/molten')
+const fast = args.includes('--fast')
+const scratch = join(compiler, 'build/test')
+let failed = 0
+let passed = 0
+const fail = (name, why) => { failed += 1; console.log(`FAIL  ${name}: ${why}`) }
+const ok = (name) => { passed += 1; if (only) console.log(`pass  ${name}`) }
+const check = (name, condition, why = 'not as expected') => (condition ? ok(name) : fail(name, why))
+
+function molten(...argv) {
+  const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: compiler })
+  return { code: r.status, out: r.stdout, err: r.stderr }
+}
+
+function diagnostics(result) {
+  try {
+    return JSON.parse(result.out).diagnostics ?? null
+  } catch {
+    return null
+  }
+}
+
+if (!flag('--bin')) execFileSync(join(compiler, 'build.sh'), { stdio: 'inherit' })
+rmSync(scratch, { recursive: true, force: true })
+mkdirSync(scratch, { recursive: true })
+
+// --- One pass and one fail fixture per code, and nothing left over. ---
+
+const catalog = JSON.parse(molten('codes', '--json').out)
+const codes = catalog.map((c) => c.code)
+const fixtures = join(here, 'fixtures')
+
+// Each code has one .pass and one .fail. `CODE.name.fail.mol` files add more ways to trip the same code.
+const extraFails = (code) => readdirSync(fixtures).filter((f) => f.startsWith(`${code}.`) && f.endsWith('.fail.mol') && f !== `${code}.fail.mol`).map((f) => f.slice(0, -'.mol'.length))
+
+function runFixture(name, entry, path) {
+  const text = readFileSync(entry, 'utf8')
+  const run = text.match(/^\/\/ run: (.*)$/m)?.[1]
+  const argv = run
+    ? run.replaceAll('{file}', path).replaceAll('{out}', join(scratch, name)).split(' ').filter(Boolean)
+    : ['check', path]
+  return { text, result: molten(...argv, '--json') }
+}
+
+for (const code of only ? [only] : codes) {
+  for (const name of [`${code}.pass`, `${code}.fail`, ...extraFails(code)]) {
+    const side = name.endsWith('.pass') ? 'pass' : 'fail'
+    const file = join(fixtures, `${name}.mol`)
+    const folder = join(fixtures, name)
+    const entry = existsSync(file) ? file : join(folder, 'main.mol')
+    if (!existsSync(entry)) {
+      fail(name, 'no fixture')
+      continue
+    }
+    const { text, result } = runFixture(name, entry, entry)
+    const found = diagnostics(result)
+    if (found === null) {
+      // Plain output from a command that succeeded, such as fmt or outline, isn't JSON.
+      check(name, side === 'pass' && result.code === 0, `not JSON: ${result.out.slice(0, 80)}`)
+      continue
+    }
+    if (side === 'pass') {
+      const errors = found.filter((d) => d.severity === 'error')
+      check(name, result.code === 0 && errors.length === 0 && found.length === 0, JSON.stringify(found.map((d) => d.code)))
+      continue
+    }
+    const want = text.match(/^\/\/ expect: (MOL\d+)(?: line (\d+))?$/m)
+    if (want === null || want[1] !== code) {
+      fail(name, 'the fixture has no matching expect line')
+      continue
+    }
+    const hits = found.filter((d) => d.code === code)
+    const others = found.filter((d) => d.code !== code)
+    check(name + ' fails', result.code !== 0, 'exit code 0')
+    check(name + ' reports it', hits.length > 0, JSON.stringify(found.map((d) => `${d.code}:${d.span.line}`)))
+    check(name + ' reports only it', others.length === 0, JSON.stringify(others.map((d) => `${d.code}:${d.span.line}`)))
+    if (want[2]) check(name + ' on its line', hits.some((d) => d.span.line === Number(want[2])), JSON.stringify(hits.map((d) => d.span.line)))
+    for (const d of hits) check(name + ' is complete', d.why && d.fix && typeof d.safe === 'boolean' && d.span.line > 0 && d.message, JSON.stringify(d))
+  }
+}
+
+if (only) {
+  console.log(failed === 0 ? 'passed' : 'failed')
+  process.exit(failed === 0 ? 0 : 1)
+}
+
+for (const entry of readdirSync(fixtures)) {
+  const code = entry.split('.')[0]
+  check(`fixture ${entry} belongs to a code`, codes.includes(code))
+}
+check('catalog codes are unique', new Set(codes).size === codes.length)
+for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && c.fix)
+
+// --- The four M0 files, byte for byte. ---
+
+const examples = join(compiler, 'examples')
+for (const file of ['terrain', 'ship', 'dock', 'stubs']) {
+  const r = molten('check', join(examples, `${file}.mol`), '--json')
+  check(`${file}.mol checks clean`, r.code === 0, r.out)
+}
+
+// planet.mol has one real type mistake from M0. The check holds it to exactly that one.
+{
+  const r = molten('check', join(examples, 'planet.mol'), '--json')
+  const found = diagnostics(r) ?? []
+  check('planet.mol has exactly its one known mistake', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 50, r.out)
+  const folder = join(scratch, 'planet-fixed')
+  mkdirSync(folder)
+  for (const file of readdirSync(examples)) {
+    const text = readFileSync(join(examples, file), 'utf8')
+    writeFileSync(join(folder, file), file === 'planet.mol' ? text.replace('draw town_art(body) at', 'draw town_art(land) at') : text)
+  }
+  const fixed = molten('check', folder, '--json')
+  check('planet.mol is clean with `town_art(land)`', fixed.code === 0, fixed.out)
+}
+
+// --- fmt. ---
+
+for (const file of ['terrain', 'ship', 'planet', 'dock', 'stubs']) {
+  const r = molten('fmt', join(examples, `${file}.mol`), '--check')
+  check(`${file}.mol is already formatted`, r.code === 0, r.out)
+}
+{
+  const messy = join(here, 'format/messy.mol')
+  const expected = readFileSync(join(here, 'format/messy.expected.mol'), 'utf8')
+  const once = molten('fmt', messy).out
+  check('fmt gives the expected bytes', once === expected, once)
+  const copy = join(scratch, 'formatted.mol')
+  writeFileSync(copy, once)
+  check('fmt is idempotent', molten('fmt', copy).out === once)
+  const comments = (text) => text.split('\n').filter((l) => l.includes('//')).length
+  check('fmt keeps every comment', comments(readFileSync(messy, 'utf8')) === comments(once))
+  check('fmt refuses a file that does not parse', molten('fmt', join(fixtures, 'MOL0110.fail.mol')).code !== 0)
+}
+
+// --- outline. ---
+
+{
+  const text = molten('outline', 'Ship', examples).out
+  check('outline matches its snapshot', text === readFileSync(join(here, 'outline/Ship.txt'), 'utf8'), text)
+  const json = JSON.parse(molten('outline', 'Ship', examples, '--json').out)
+  check('outline --json names the kind', json.kind === 'kind' && json.name === 'Ship' && json.file.endsWith('ship.mol'))
+  const shield = json.members.find((m) => m.name === 'shield_share')
+  check('outline --json gives inferred types', shield?.type === 'num', JSON.stringify(shield))
+  const body = JSON.stringify(json)
+  check('outline has no rule bodies', !body.includes('shield_wait - 1') && !text.includes('spawn Bolt'))
+}
+
+// --- check --json is the same bytes every time. ---
+
+{
+  const a = molten('check', join(examples, 'planet.mol'), '--json').out
+  const b = molten('check', join(examples, 'planet.mol'), '--json').out
+  check('check --json repeats exactly', a === b)
+}
+
+// --- Lowered semantics, compiled and run under the undefined behaviour sanitizer. ---
+
+{
+  const out = join(scratch, 'lower')
+  mkdirSync(out)
+  const built = molten('build', '--target', 'cpp', join(here, 'lower/numbers.mol'), '-o', join(out, 'gen'))
+  check('numbers.mol lowers in full', built.code === 0, built.out)
+  const exe = join(out, 'numbers')
+  const compile = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-fsanitize=undefined', '-fno-sanitize-recover=undefined', `-I${out}`, join(here, 'lower/numbers.cpp'), '-o', exe], { encoding: 'utf8' })
+  check('numbers compiles', compile.status === 0, compile.stderr)
+  if (compile.status === 0) {
+    const run = spawnSync(exe, { encoding: 'utf8' })
+    check('numbers behave as Molten says', run.status === 0, run.stdout + run.stderr)
+  }
+}
+
+// --- Evidence. ---
+
+if (!fast) {
+  const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: bin } })
+  console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
+  check('evidence', r.status === 0, r.stderr.slice(0, 400))
+}
+
+console.log(`${passed} passed, ${failed} failed`)
+process.exit(failed === 0 ? 0 : 1)

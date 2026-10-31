@@ -1,0 +1,4 @@
+// run: outline Nope {file}
+// expect: MOL0605
+module fixture
+const A: i32 = 1

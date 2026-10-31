@@ -1,0 +1,13 @@
+// expect: MOL0415 line 12
+module fixture
+face Rows {
+  team: u8
+  size: i32
+}
+
+kind A {
+  tier core
+  key id: u32
+  var team: u8 = 0
+  join Rows { team }
+}

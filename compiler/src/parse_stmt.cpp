@@ -55,6 +55,7 @@ StmtP Parser::statement() {
   StmtP s;
   const Token t = cur();
   reject_unsupported_word();
+  if (t.kind == Tok::Ident && t.text == "var") fail(Code::MOL0111, t.span, "`var` is a stored field: declare it on a kind, state or screen");
   if (t.kind == Tok::Ident && t.text == "if") {
     s = if_stmt();
   } else {

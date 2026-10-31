@@ -1,0 +1,4 @@
+// pass: no diagnostics
+module fixture
+target gbc {
+}

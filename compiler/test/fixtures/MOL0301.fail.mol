@@ -1,0 +1,3 @@
+// expect: MOL0301 line 3
+module fixture
+const A: bool = 1

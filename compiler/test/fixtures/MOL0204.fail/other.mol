@@ -1,0 +1,3 @@
+module space.other
+
+const B: i32 = 1

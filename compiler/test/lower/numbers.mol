@@ -1,0 +1,89 @@
+// The number rules a backend has to get exactly right. numbers.cpp runs these.
+
+module test.numbers
+
+const SMALL: u8 = 250
+const LIMIT: i32 = 2147483647
+
+fn add_i32(a: i32, b: i32) -> i32 {
+  return a + b
+}
+
+fn mul_i32(a: i32, b: i32) -> i32 {
+  return a * b
+}
+
+fn neg_i32(a: i32) -> i32 {
+  return -a
+}
+
+fn add_u8(a: u8, b: u8) -> u8 {
+  return a + b
+}
+
+fn mul_u32(a: u32, b: u32) -> u32 {
+  return a * b
+}
+
+fn shift_left(a: i32, n: i32) -> i32 {
+  return a << n
+}
+
+fn shift_right(a: i32) -> i32 {
+  return a >> 4
+}
+
+fn real_divide(a: i32, b: i32) -> num {
+  return a / b
+}
+
+fn to_u32(x: f64) -> u32 {
+  return u32(x)
+}
+
+fn rounded(x: f64) -> i32 {
+  return round(x)
+}
+
+fn lowest(a: f64, b: f64) -> f64 {
+  return min(a, b)
+}
+
+fn power(x: f64, n: i32) -> f64 {
+  return x ^ n
+}
+
+fn chain(a: f64, n: i32) -> f64 {
+  return a * product(k in 0..n, 0.7)
+}
+
+fn apart(a: f64, n: i32) -> f64 {
+  let p = product(k in 0..n, 0.7)
+  return a * p
+}
+
+fn added(a: i32, n: i32) -> i32 {
+  return a + sum(k in 0..n, k)
+}
+
+fn looped(a: i32) -> i32 {
+  return wrap(a, 8)
+}
+
+fn checked(a: f64?) -> f64 {
+  if a != none {
+    return a
+  }
+  return 0
+}
+
+kind Cell {
+  tier core
+  key id: u32
+  in rate: f64
+  var heat: f64 = 0
+
+  rule warm when rate > 0 {
+    heat = heat + rate
+  }
+}

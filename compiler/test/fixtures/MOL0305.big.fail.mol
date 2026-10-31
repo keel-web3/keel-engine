@@ -1,0 +1,6 @@
+// expect: MOL0305 line 4
+module fixture
+fn f() -> i32 {
+  let a = 3000000000
+  return a
+}

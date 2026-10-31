@@ -1,0 +1,5 @@
+// expect: MOL0314 line 4
+module fixture
+fn f(a: i32) -> i32 {
+  return a(1)
+}

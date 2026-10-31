@@ -49,7 +49,7 @@ ENTRY(MOL0314, "not callable", "Only a fn, recipe, space, action or conversion c
 ENTRY(MOL0315, "not indexable", "Only arrays and lists can be indexed, and only by an integer.", "Index a list with an integer.", false)
 ENTRY(MOL0316, "not iterable", "`for` and `each` walk a list or array.", "Loop over a list.", false)
 ENTRY(MOL0317, "bad conversion", "Conversions work between number types only.", "Convert a number, or remove the conversion.", false)
-ENTRY(MOL0318, "fn isn't pure", "A fn is B = f(A), so it can't read the tick, rows or state.", "Pass the value in as a parameter.", false)
+ENTRY(MOL0318, "pure code reads the world", "A fn, const, recipe or space is B = f(A), so it can't read the tick, rows or state.", "Pass the value in as a parameter.", false)
 
 // The model.
 ENTRY(MOL0401, "write to let", "A let is an equation, so its value always comes from what it reads.", "Change what it reads, or make it a var with a rule.", false)

@@ -17,6 +17,10 @@ const std::vector<CatalogEntry>& catalog() {
 const CatalogEntry& catalog_entry(Code code) { return catalog()[static_cast<size_t>(code)]; }
 
 void Diagnostics::add(Code code, const Span& span, std::string message) {
+#ifdef MOLTEN_SILENCE
+  // Only for test/mutants.mjs, which proves each code's fixture fails without it.
+  if (code == Code::MOLTEN_SILENCE) return;
+#endif
   items_.push_back({code, span, std::move(message)});
 }
 

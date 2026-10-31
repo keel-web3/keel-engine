@@ -325,7 +325,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
   }
   if (auto s = states_.find(name); s != states_.end()) {
     if (c_.where == Where::Fn) {
-      d_.add(Code::MOL0318, e.span, "a fn can't read state `" + name + "`");
+      d_.add(Code::MOL0318, e.span, "pure code can't read state `" + name + "`");
       return t_.error();
     }
     e.ref = Ref::State;
@@ -334,7 +334,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
   }
   if (auto f = faces_.find(name); f != faces_.end()) {
     if (c_.where == Where::Fn) {
-      d_.add(Code::MOL0318, e.span, "a fn can't read rows");
+      d_.add(Code::MOL0318, e.span, "pure code can't read rows");
       return t_.error();
     }
     e.ref = Ref::Face;
@@ -361,7 +361,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
   }
   if (name == "tick") {
     if (c_.where == Where::Fn) {
-      d_.add(Code::MOL0318, e.span, "a fn can't read the tick");
+      d_.add(Code::MOL0318, e.span, "pure code can't read the tick");
       return t_.error();
     }
     e.ref = Ref::Builtin;

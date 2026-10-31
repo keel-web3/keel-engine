@@ -1,0 +1,6 @@
+// expect: MOL0111 line 4
+module fixture
+fn f() -> i32 {
+  var a: i32 = 1
+  return a
+}

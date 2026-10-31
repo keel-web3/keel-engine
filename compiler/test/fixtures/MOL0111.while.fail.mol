@@ -1,0 +1,8 @@
+// expect: MOL0111 line 4
+module fixture
+fn f(a: i32) -> i32 {
+  while a > 0 {
+    return a
+  }
+  return 0
+}

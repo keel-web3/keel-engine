@@ -1,0 +1,5 @@
+// expect: MOL0318 line 4
+module fixture
+fn f() -> i32 {
+  return i32(tick)
+}

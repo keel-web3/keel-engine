@@ -1,0 +1,18 @@
+// pass: no diagnostics
+module fixture
+event hit { a: i32 }
+state game {
+  var a: i32 = 0
+
+  on hit(h) {
+    a = a + h.a
+  }
+}
+
+kind A {
+  tier core
+  key id: u32
+  rule r {
+    send game hit { a: 1 }
+  }
+}

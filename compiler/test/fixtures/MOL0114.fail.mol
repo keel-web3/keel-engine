@@ -1,0 +1,7 @@
+// expect: MOL0114 line 6
+module fixture
+kind A {
+  tier core
+  key id: u32
+  title "x"
+}

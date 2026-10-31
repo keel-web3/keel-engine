@@ -1,0 +1,6 @@
+// pass: no diagnostics
+module fixture
+// why
+fn f(a: i32, b: i32) -> i32 {
+  return a + b
+}
