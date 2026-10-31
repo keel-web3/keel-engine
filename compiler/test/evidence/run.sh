@@ -20,10 +20,10 @@ mkdir -p "$out/gen" "$out/gen2" "$out/n1" "$out/n2" "$out/w1" "$out/w2" "$out/ot
 
 # Compiler output: two builds, one of them from a different folder and a different copy of the source.
 "$molten" build --target cpp "$compiler/examples/terrain.mol" -o "$out/gen" > /dev/null || fail "build terrain without --partial"
-"$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/gen" --partial > /dev/null || fail "build ship"
-cp "$compiler"/examples/*.mol "$out/other/"
+"$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/gen" --partial --keep-all > /dev/null || fail "build ship"
+cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/other/"
 cp -R "$compiler/examples/vectors" "$out/other/vectors"
-(cd "$out/other" && "$molten" build --target cpp terrain.mol -o ../gen2 > /dev/null && "$molten" build --target cpp ship.mol -o ../gen2 --partial > /dev/null) || fail "second build"
+(cd "$out/other" && "$molten" build --target cpp terrain.mol -o ../gen2 > /dev/null && "$molten" build --target cpp ship.mol -o ../gen2 --partial --keep-all > /dev/null) || fail "second build"
 same "terrain.hpp byte-identical across builds" "$(hash "$out/gen/terrain.hpp")" "$(hash "$out/gen2/terrain.hpp")"
 same "ship.hpp byte-identical across builds" "$(hash "$out/gen/ship.hpp")" "$(hash "$out/gen2/ship.hpp")"
 
@@ -111,7 +111,7 @@ plant() {
   cp "$compiler"/examples/*.mol "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
   sed -i '' "$2" "$out/plant/src/flight.mol"
   cmp -s "$out/plant/src/flight.mol" "$compiler/examples/flight.mol" && { fail "plant $1 changed nothing"; return; }
-  "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" --partial > /dev/null 2>&1 || fail "build plant $1"
+  "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" --partial --keep-all > /dev/null 2>&1 || fail "build plant $1"
   clang++ $flags -I"$out/plant/gen" -I"$out/fly" -I"$here/.." "$here/flight_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
   got="$("$out/plant/run" "$out/fly/flight-replay.bin" | cut -d' ' -f1)"
   if [ "$got" != "$ts" ]; then pass "planted $1 moves the replay"; else fail "planted $1 survived the replay"; fi
@@ -121,6 +121,142 @@ plant "cruise floor" 's/CRUISE_FLOOR: f64 = 150000/CRUISE_FLOOR: f64 = 151000/'
 plant "landing" 's/let stopped = low and closing < 0/let stopped = low and closing < -1/'
 plant "sector size" 's/SECTOR: f64 = 16777216/SECTOR: f64 = 8388608/'
 plant "mass lock floor" 's/let asked = hands.cruise and cap == inf/let asked = hands.cruise/'
+
+# Parts: one gun alone against the gun in the whole ship and the real generator, and everything the hierarchy can ask.
+mkdir -p "$out/parts/gun" "$out/parts/gun2" "$out/parts/fleet" "$out/parts/w"
+"$molten" build --target cpp "$compiler/examples/gun.mol" -o "$out/parts/gun" --partial > /dev/null 2>&1 || fail "build gun"
+(cd "$out/other" && "$molten" build --target cpp gun.mol -o ../parts/gun2 --partial > /dev/null 2>&1) || fail "build gun, twice"
+for f in gun.hpp ship.hpp ships.hpp gun.module.json ship.parts.json ships.module.json shared.json; do
+  same "$f byte-identical across builds" "$(hash "$out/parts/gun/$f")" "$(hash "$out/parts/gun2/$f")"
+done
+"$molten" build --target cpp "$compiler/examples/fleet.mol" -o "$out/parts/fleet" --partial > /dev/null 2>&1 || fail "build fleet"
+clang++ $flags -DGUN -I"$out/parts/gun" "$here/parts_compare.cpp" -o "$out/parts/gun.run" || fail "gun compile"
+clang++ $flags -I"$out/parts/fleet" "$here/parts_compare.cpp" -o "$out/parts/fleet.run" || fail "fleet compile"
+node --experimental-strip-types --no-warnings "$here/parts-expected.mjs" gun > "$out/parts/gun.ts"
+node --experimental-strip-types --no-warnings "$here/parts-expected.mjs" > "$out/parts/fleet.ts"
+"$out/parts/gun.run" > "$out/parts/gun.native"
+"$out/parts/fleet.run" > "$out/parts/fleet.native"
+same "gun alone against TS, native" "$(hash "$out/parts/gun.native")" "$(hash "$out/parts/gun.ts")"
+same "the hierarchy against TS, native, $(wc -l < "$out/parts/fleet.ts" | tr -d ' ') lines" "$(hash "$out/parts/fleet.native")" "$(hash "$out/parts/fleet.ts")"
+(cd "$out/parts/w" && emcc $flags -DGUN -I"$out/parts/gun" "$here/parts_compare.cpp" -o gun.cjs && emcc $flags -I"$out/parts/fleet" "$here/parts_compare.cpp" -o fleet.cjs) || fail "parts emcc"
+same "gun alone against TS, wasm" "$(node "$out/parts/w/gun.cjs" | shasum -a 256 | cut -d' ' -f1)" "$(hash "$out/parts/gun.ts")"
+same "the hierarchy against TS, wasm" "$(node "$out/parts/w/fleet.cjs" | shasum -a 256 | cut -d' ' -f1)" "$(hash "$out/parts/fleet.ts")"
+whole="$(grep -E '^one-seed|^every' "$out/parts/fleet.ts" | grep -c 'gun\[0\]')"
+if [ "$whole" -gt 0 ]; then pass "whole ships hold gun[0] ($whole lines)"; else fail "no whole ship has a gun"; fi
+for other in hull_aft hull_mid wing_of nacelle_of fin_of pod_of bridge_of; do
+  if grep -q "$other" "$out/parts/gun/"*.hpp; then fail "gun build holds $other"; fi
+done
+if [ "$(grep -c 'part_' "$out/parts/gun/ship.hpp")" -le 3 ]; then pass "gun build holds one part's code"; else fail "gun build holds other parts"; fi
+gun="$(cut -d' ' -f3 "$out/parts/gun.ts")"
+cli="$("$molten" parts ship "$compiler/examples/ship.mol" --seed 7 --role fighter --json)"
+if echo "$cli" | grep -q "\"path\":\"gun\[0\]\".*\"digest\":\"$gun\""; then pass "molten parts gives that gun's digest"; else fail "molten parts: $gun not found"; fi
+
+# Hits: the same blows on real ships, against the real damage model, and lost parts down the real parent tree.
+mkdir -p "$out/hits"
+"$molten" build --target cpp "$compiler/examples/wreck.mol" -o "$out/hits" > /dev/null || fail "build wreck, with nothing left unlowered"
+clang++ $flags -I"$out/hits" "$here/hits_compare.cpp" -o "$out/hits/run" || fail "hits compile"
+(cd "$out/hits" && emcc $flags -I. "$here/hits_compare.cpp" -o hits.cjs) || fail "hits emcc"
+node --experimental-strip-types --no-warnings "$here/hits-expected.mjs" > "$out/hits/ts"
+"$out/hits/run" > "$out/hits/native"
+node "$out/hits/hits.cjs" > "$out/hits/wasm"
+same "hits against TS, native" "$(head -2 "$out/hits/native")" "$(cat "$out/hits/ts")"
+same "hits against TS, wasm" "$(head -2 "$out/hits/wasm")" "$(cat "$out/hits/ts")"
+same "two hulls: one pointer, wear on its own row, art untouched" "$(tail -1 "$out/hits/native")" "shared 1 1 0 1"
+same "the same in wasm" "$(tail -1 "$out/hits/wasm")" "shared 1 1 0 1"
+
+# Each planted change has to move the hits, or the hits prove nothing.
+hit_plant() {
+  rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
+  cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
+  sed -i '' "$2" "$out/plant/src/damage.mol"
+  cmp -s "$out/plant/src/damage.mol" "$compiler/examples/damage.mol" && { fail "plant $1 changed nothing"; return; }
+  "$molten" build --target cpp "$out/plant/src/wreck.mol" -o "$out/plant/gen" > /dev/null 2>&1 || fail "build plant $1"
+  clang++ $flags -I"$out/plant/gen" "$here/hits_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
+  if [ "$("$out/plant/run" | head -2)" != "$(cat "$out/hits/ts")" ]; then pass "planted $1 moves the hits"; else fail "planted $1 survived the hits"; fi
+}
+hit_plant "hang level" 's/HANG: f64 = 0.45/HANG: f64 = 0.46/'
+hit_plant "off stays at the part" 's/let next = if m.parts\[i\].parent == part { lost(m, s, i) } else { s }/let next = s/'
+hit_plant "blow counter" 's/s.blows + 1, s.dead/s.blows + 2, s.dead/'
+
+# One planet from its seed, alone, and the same planet inside the game.
+mkdir -p "$out/world/one" "$out/world/game"
+"$molten" build --target cpp "$compiler/examples/one_planet.mol" -o "$out/world/one" > /dev/null || fail "build one planet"
+"$molten" build --target cpp "$compiler/examples/game.mol" -o "$out/world/game" --partial > /dev/null 2>&1 || fail "build game"
+if grep -lE 'universe|Ships|ShipRole|Bolt|flight' "$out/world/one/"*.hpp; then fail "the planet build holds game systems"; else pass "the planet build holds no universe, ship or flight"; fi
+same "the planet build is these headers" "$(cd "$out/world/one" && ls *.hpp | tr '\n' ' ')" "molten.hpp one_planet.hpp terrain.hpp world.hpp "
+planet="$(node --experimental-strip-types --no-warnings "$here/planet-expected.mjs")"
+clang++ -std=c++20 -Os -ffp-contract=off -I"$out/world/one" "$here/planet_compare.cpp" -o "$out/world/one/run" || fail "planet compile"
+clang++ $flags -DGAME -I"$out/world/game" "$here/planet_compare.cpp" -o "$out/world/game/run" || fail "game compile"
+(cd "$out/world/one" && emcc -std=c++20 -Os -ffp-contract=off -I. "$here/planet_compare.cpp" -o planet.cjs) || fail "planet emcc"
+same "one planet against height.ts, native" "$("$out/world/one/run")" "$planet"
+same "one planet against height.ts, wasm" "$(node "$out/world/one/planet.cjs")" "$planet"
+same "that planet inside the game" "$("$out/world/game/run")" "$planet"
+pass "planet size: native $(wc -c < "$out/world/one/run" | tr -d ' ') bytes, wasm $(wc -c < "$out/world/one/planet.wasm" | tr -d ' ') bytes"
+
+# One copy: two modules use one ship type.
+mkdir -p "$out/copy/pair" "$out/copy/alpha"
+"$molten" build --target cpp "$compiler/examples/pair.mol" -o "$out/copy/pair" > /dev/null || fail "build pair"
+"$molten" build --target cpp "$compiler/examples/alpha.mol" -o "$out/copy/alpha" > /dev/null || fail "build alpha"
+if grep -q '"space.ships", "users": 2' "$out/copy/pair/shared.json"; then pass "shared.json says two users of space.ships"; else fail "shared.json: $(cat "$out/copy/pair/shared.json")"; fi
+clang++ $flags -DPAIR -I"$out/copy/pair" -c "$here/share_compare.cpp" -o "$out/copy/pair.o" || fail "pair compile"
+clang++ $flags -I"$out/copy/alpha" -c "$here/share_compare.cpp" -o "$out/copy/alpha.o" || fail "alpha compile"
+ships_in() { nm "$1" | c++filt | grep -c 'space::ships::' ; }
+same "ships symbols, one user and two" "$(ships_in "$out/copy/alpha.o")" "$(ships_in "$out/copy/pair.o")"
+a="$(wc -c < "$out/copy/alpha.o" | tr -d ' ')"; b="$(wc -c < "$out/copy/pair.o" | tr -d ' ')"
+if [ "$((b - a))" -lt "$((a / 4))" ]; then pass "a second user adds $((b - a)) bytes to $a"; else fail "a second user adds $((b - a)) bytes to $a"; fi
+
+# Paths, and a build holds only what its entry reaches.
+mkdir -p "$out/paths"
+cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/paths/"
+cp -R "$compiler/examples/vectors" "$out/paths/vectors"
+ask() {
+  rm -rf "$out/paths/o"; mkdir -p "$out/paths/o"
+  printf 'module space.q\n\nuse %s\n\nshow %s\n' "$1" "$2" > "$out/paths/q.mol"
+  "$molten" build --target cpp "$out/paths/q.mol" -o "$out/paths/o" --partial > /dev/null 2>&1 || fail "build $2"
+}
+holds() { if grep -q "$2" "$out/paths/o/$1"; then pass "$3 holds $2"; else fail "$3 lacks $2"; fi; }
+lacks() { if grep -q "$2" "$out/paths/o/$1"; then fail "$3 holds $2"; else pass "$3 has no $2"; fi; }
+ask space.ship 'ship(seed: 7, role: fighter).art'
+holds ship.hpp 'part_gun' 'ship .art'
+ask space.ship 'ship(seed: 7, role: fighter).rule.cool'
+holds ship.hpp 'inline void cool' 'ship .rule.cool'
+lacks ship.hpp 'inline void fly' 'ship .rule.cool'
+lacks ship.hpp 'part_gun' 'ship .rule.cool'
+ask space.ship 'ship(seed: 7, role: fighter).var.heat'
+holds ship.hpp 'std::vector<double> heat' 'ship .var.heat'
+lacks ship.hpp 'std::vector<double> shield' 'ship .var.heat'
+ask space.ship 'ship(seed: 7, role: fighter).gun[0].art'
+holds ship.hpp 'part_gun' '.gun[0].art'
+lacks ship.hpp 'part_wing' '.gun[0].art'
+ask space.ship 'ship(seed: 7, role: fighter).gun[0].var.health'
+holds q.hpp 'mol::Part' '.gun[0].var.health'
+lacks ship.hpp 'part_wing' '.gun[0].var.health'
+ask space.crate 'box(seed: 3).lid.rule.shed'
+holds crate.hpp 'inline void shed' 'crate .lid.rule.shed'
+lacks crate.hpp 'inline void settle' 'crate .lid.rule.shed'
+lacks crate.hpp 'part_handle' 'crate .lid.rule.shed'
+ask space.crate 'box(seed: 3).lid.var.health'
+lacks crate.hpp 'part_handle' 'crate .lid.var.health'
+cat >> "$out/paths/world.mol" <<'PLANT'
+
+fn planted_fn() -> i32 {
+  return 1
+}
+
+recipe planted_recipe(seed: u32) {
+  identity = seed
+  level full = planted_fn()
+}
+PLANT
+printf 'module space.planted\n\nfn planted_module() -> i32 {\n  return 2\n}\n' > "$out/paths/planted.mol"
+printf 'module space.q\n\nuse space.world\nuse space.planted\n\nshow planet(seed: 0x51f2)\n' > "$out/paths/q.mol"
+rm -rf "$out/paths/o"; mkdir -p "$out/paths/o"
+"$molten" build --target cpp "$out/paths/q.mol" -o "$out/paths/o" > /dev/null 2>&1 || fail "build planted"
+for plant in planted_fn planted_recipe planted_module; do lacks world.hpp "$plant" "a build"; done
+if ls "$out/paths/o" | grep -q planted; then fail "the unused module left a file"; else pass "the unused module left no file"; fi
+why="$("$molten" why 'ship(seed: 7, role: fighter).gun[0].art' "$compiler/examples/ship.mol")"
+if echo "$why" | grep -q 'art_gun' && ! echo "$why" | grep -q 'art_wing'; then pass "molten why takes a path"; else fail "molten why: $why"; fi
+if "$molten" why 'ship(seed: 7, role: fighter).anim.spin' "$compiler/examples/ship.mol" --json | grep -q MOL0601; then pass "molten why says .anim isn't lowered"; else fail "molten why .anim"; fi
 
 # Not silent: without --partial these must fail, and write nothing.
 mkdir -p "$out/strict"

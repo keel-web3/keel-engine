@@ -321,6 +321,22 @@ static std::string path_text(const Expr& e) {
 
 static bool under(const std::string& path, const std::string& prefix) { return path == prefix || path.rfind(prefix + ".", 0) == 0; }
 
+namespace {
+
+const Expr* reads_param(const Expr& e, const Decl& recipe) {
+  if (e.kind == EK::Name) {
+    for (const Param& p : recipe.params) {
+      if (p.name == e.text) return &e;
+    }
+  }
+  for (const ExprP& k : e.kids) {
+    if (const Expr* found = k ? reads_param(*k, recipe) : nullptr) return found;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
 void Checker::check_parts(Decl& d) {
   std::set<std::string> paths;
   for (DeclP& m : d.members) {
@@ -336,6 +352,7 @@ void Checker::check_parts(Decl& d) {
       if (list->kind == TK::List) declare_local("it", list->elem, false, m->key->span);
     }
     if (m->value) {
+      if (const Expr* key = reads_param(*m->value, d)) d_.add(Code::MOL0427, key->span, "`" + key->text + "` is a key of " + d.name + ", and part `" + m->name + "` is made from identity alone");
       const Type* art = settled(*m->value);
       if (art->kind != TK::Error && (art->kind != TK::List || art->elem->name != "f32")) d_.add(Code::MOL0422, m->value->span, "`" + m->name + "` is " + art->name + ", and a part's art is [f32]");
     }

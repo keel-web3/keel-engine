@@ -1,8 +1,10 @@
 // What a build holds. A walk from its entry over what the checker resolved, so a piece nothing reaches
 // can't reach the output on any target.
 #include <algorithm>
+#include <iterator>
 
 #include "lower_cpp.hpp"
+#include "project.hpp"
 #include "types.hpp"
 
 namespace molten {
@@ -11,7 +13,7 @@ namespace {
 
 class Walk {
  public:
-  explicit Walk(Reached& out) : out_(out) {}
+  Walk(Project& project, Reached& out) : project_(project), out_(out) {}
 
   void type(const Type* t) {
     if (t == nullptr) return;
@@ -32,6 +34,14 @@ class Walk {
   }
 
   void stmt(const Stmt& s) {
+    // `lose` lowers to the damage model's `lost`, which no expression names.
+    if (s.kind == SK::Lose) {
+      for (auto& m : project_.modules) {
+        for (const DeclP& d : m->decls) {
+          if (d->kind == DK::Fn && d->name == "lost") decl(*d);
+        }
+      }
+    }
     expr(s.a.get());
     expr(s.b.get());
     block(s.then_block);
@@ -114,13 +124,17 @@ class Walk {
     if (d.entry_tail.empty() && d.entry_path.empty()) decl(*d.entry_kind);
     if (d.entry_tail == "rule" || d.entry_tail == "var") {
       out_.keep.insert(d.entry_kind);
+      out_.partial.insert(d.entry_kind);
       for (const DeclP& m : d.entry_kind->members) {
         if (m->name == d.entry_tail_name) decl(*m);
       }
     }
   }
 
+  const std::set<const Decl*>& seen() const { return seen_; }
+
  private:
+  Project& project_;
   Reached& out_;
   std::set<const Decl*> seen_;
   std::set<const Decl*> whole_;
@@ -128,11 +142,10 @@ class Walk {
 
 }  // namespace
 
-Reached reach_from(Project& project, Module& entry) {
-  (void)project;
+Reached reach_from(Project& project, Module& entry, bool all) {
   Reached out;
   out.entry = &entry;
-  Walk walk(out);
+  Walk walk(project, out);
   for (DeclP& d : entry.decls) out.entries = out.entries || d->kind == DK::Entry;
   for (DeclP& d : entry.decls) {
     if (d->kind == DK::Entry) {
@@ -141,6 +154,15 @@ Reached reach_from(Project& project, Module& entry) {
       walk.decl(*d);
     }
   }
+  if (all) {
+    for (auto& m : project.modules) {
+      for (DeclP& d : m->decls) {
+        if (d->kind != DK::Use && d->kind != DK::Module && d->kind != DK::Entry) walk.decl(*d);
+      }
+    }
+  }
+  std::set<const Decl*> whole = walk.seen();
+  for (auto it = out.partial.begin(); it != out.partial.end();) it = whole.count(*it) != 0 ? out.partial.erase(it) : std::next(it);
   return out;
 }
 

@@ -1,0 +1,9 @@
+// One ship type, used from here and from beta.mol.
+
+module space.alpha
+
+use space.ships
+
+fn guns(seed: u32) -> i32 {
+  return ships.design(seed, fighter, 1).hardpoints.count
+}

@@ -301,6 +301,13 @@ inline int32_t number_of(const std::vector<Part>& rows, const std::string& path)
   }
   return -1;
 }
+// A hit gives a number, from the spheres. This is the path that number has.
+inline std::string path_of(const std::vector<Part>& rows, int32_t number) {
+  for (const Part& p : rows) {
+    if (p.number == number) return p.path;
+  }
+  return "";
+}
 // What generated things share. The same key gives the same pointer, and nothing here is ever written again.
 template <class Key, class Value>
 class Shared {

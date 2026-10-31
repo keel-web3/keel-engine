@@ -56,6 +56,12 @@ struct FileFacts {
   uint64_t digest = 0;
 };
 
+std::string hex64(uint64_t value) {
+  char text[17];
+  std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(value));
+  return text;
+}
+
 // A part from a file: its bytes are weighed here, and nothing imports them yet.
 FileFacts file_facts(const Project& project, const Module& module, const Decl& part, std::vector<LowerProblem>& problems) {
   FileFacts out;
@@ -185,7 +191,7 @@ class Lowering {
       case TK::Vec3: return "mol::Vec3";
       case TK::Struct:
       case TK::Enum:
-        if (t->decl->kind != DK::TypeStruct && t->decl->kind != DK::TypeEnum) throw Unsupported{"`" + t->name + "` has no C++ type yet"};
+        if (t->decl->kind != DK::TypeStruct && t->decl->kind != DK::TypeEnum && t->decl->kind != DK::Event) throw Unsupported{"`" + t->name + "` has no C++ type yet"};
         need_type(*t->decl);
         return decl_type_name(*t->decl);
       case TK::Optional: return "std::optional<" + cpp_type(t->elem) + ">";
@@ -992,8 +998,8 @@ class Lowering {
           args += pname;
         }
       }
-      if (d.entry_tail == "rule") {
-        rules_note_ += "// show line " + std::to_string(d.span.line) + " asks for rule " + d.entry_tail_name + ", which is here.\n";
+      if (d.entry_tail == "rule" || (d.entry_tail == "var" && d.entry_tail_name != "health")) {
+        rules_note_ += "// show line " + std::to_string(d.span.line) + " asks for " + d.entry_tail + " " + d.entry_tail_name + ", which is here.\n";
         return;
       }
       std::string select = "mol::Select s;\n";
@@ -1050,7 +1056,17 @@ class Lowering {
   void piece_kind(Decl& kind) {
     std::string table = kind.name + "s";
     std::string always;
+    bool only = reached_.partial.count(&kind) != 0;
     for (DeclP& m : kind.members) {
+      if (only && !kept(*m)) continue;
+      if (only && m->kind == DK::Var) {
+        cur_kind_ = &kind;
+        start_row();
+        column(m->name, m->vtype);
+        finish_row(table);
+        in_rule_ = false;
+        continue;
+      }
       if (m->kind == DK::Rule) {
         piece_rule(kind, *m, table);
         continue;
@@ -1344,7 +1360,8 @@ class Lowering {
     Module* home = home_[state->vtype->decl];
     uses(home);
     uses(home_[parts_recipe]);
-    return column("parts", state->vtype) + " = " + namespace_of(home->name) + "::lost(" + column(model, model_type) + ", " + column("parts", state->vtype) + ", mol::number_of(" + decl_type_name_any(*parts_recipe) + "_recipe::rows(" + column(parts_art->name, id) + "), " + path + "));";
+    // A seed may have no wing[3], and then there's nothing to lose.
+    return "if (int32_t part = mol::number_of(" + decl_type_name_any(*parts_recipe) + "_recipe::rows(" + column(parts_art->name, id) + "), " + path + "); part >= 0) " + column("parts", state->vtype) + " = " + namespace_of(home->name) + "::lost(" + column(model, model_type) + ", " + column("parts", state->vtype) + ", part);";
   }
 
   void piece_rule(Decl& kind, Decl& rule, const std::string& table) {
@@ -1503,7 +1520,10 @@ class Lowering {
   std::vector<NotLowered> skipped_;
   std::vector<Decl*> needed_types_;
   std::vector<Decl*> needed_stubs_;
-  std::set<Module*> uses_;
+  struct ByName {
+    bool operator()(const Module* a, const Module* b) const { return a->name < b->name; }
+  };
+  std::set<Module*, ByName> uses_;  // By name, so the output doesn't follow where things sit in memory.
   std::map<Decl*, std::string> consts_;
   std::string prototypes_, fns_, rules_, recipes_, faces_, prelude_;
   std::vector<std::pair<std::string, std::string>> checks_;
@@ -1582,7 +1602,7 @@ std::string recipe_manifest(const Project& project, const Module& module, Decl& 
     }
     FileFacts file;
     if (!m->value) file = file_facts(project, module, *m, problems);
-    out += std::string(first ? "\n" : ",\n") + "    {\"path\": " + jq(m->name) + ", \"each\": " + (m->key ? jq(format_expr(*m->key)) : "null") + ", \"kind\": " + (m->value ? "\"generated\"" : "\"file\"") + ", \"tags\": [" + tags + "], \"values\": {" + values + "}, \"parent\": " + (m->target ? jq(format_expr(*m->target)) : "null") + ", \"levels\": [" + levels + "], \"size\": " + (m->value ? "null" : std::to_string(file.size)) + ", \"digest\": " + (m->value ? "null" : jq(std::to_string(file.digest))) + "}";
+    out += std::string(first ? "\n" : ",\n") + "    {\"path\": " + jq(m->name) + ", \"each\": " + (m->key ? jq(format_expr(*m->key)) : "null") + ", \"kind\": " + (m->value ? "\"generated\"" : "\"file\"") + ", \"tags\": [" + tags + "], \"values\": {" + values + "}, \"parent\": " + (m->target ? jq(format_expr(*m->target)) : "null") + ", \"levels\": [" + levels + "], \"size\": " + (m->value ? "null" : std::to_string(file.size)) + ", \"digest\": " + (m->value ? "null" : jq(hex64(file.digest))) + "}";
     first = false;
   }
   return out + "\n  ]\n}\n";

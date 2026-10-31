@@ -132,7 +132,7 @@ fn blow_on(m: DamageModel, s: Damage, energy: f64, at: Vec3, reach: f64, i: i32)
 }
 
 // One blow of `energy` joules at a point in the thing's own axes.
-fn applied(m: DamageModel, s: Damage, energy: num, at: Vec3) -> Damage {
+fn applied(m: DamageModel, s: Damage, energy: f64, at: Vec3) -> Damage {
   if !(energy > 0) or s.dead {
     return s
   }

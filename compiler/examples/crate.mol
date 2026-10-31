@@ -1,0 +1,46 @@
+// A small thing with a path to everything: parts, one of them from a file, a rule that loses a part, and a var.
+
+module space.crate
+
+use space.damage
+
+type BoxLook {
+  seed: u32
+  damage: DamageModel
+}
+
+fn spec(parent: i32) -> PartSpec {
+  return PartSpec(hull, Vec3(0, 0, 0), Vec3(1, 1, 1), 1, parent, false, false, 1, true)
+}
+
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..3, f32(seed + u32(i)))
+}
+
+recipe box(seed: u32) {
+  identity = BoxLook(seed, DamageModel(list(i in 0..3, spec(i - 1)), seed, 1, 1, 1))
+  part lid = art(identity.seed) tag top { number: 0 }
+  part handle = art(identity.seed + 9) tag top { number: 1 } on lid
+  part sticker = file "crate.bin" tag skin { number: 2 } on handle
+  level full = art(seed)
+}
+
+kind Box {
+  key id: u32
+  tier core
+
+  in seed: u32
+
+  art look = box(seed)
+
+  var parts: Damage = damage.intact()
+  var weight: num = 1
+
+  rule shed when weight < 0.5 {
+    lose lid
+  }
+
+  rule settle {
+    weight = weight * 0.5
+  }
+}

@@ -1,0 +1,10 @@
+// Two modules, one ship type, one copy of its code.
+
+module space.pair
+
+use space.alpha
+use space.beta
+
+fn guns(seed: u32) -> i32 {
+  return alpha.guns(seed) + beta.guns(seed)
+}

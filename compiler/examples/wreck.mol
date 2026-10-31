@@ -1,0 +1,47 @@
+// A hull that only takes damage, for the replay in test/evidence/hits_compare.cpp. A shot finds its part from the
+// spheres, the blow wears what's near, and losing a part loses what hangs from it through `on`.
+
+module space.wreck
+
+use space.damage
+use space.ship
+use space.ships
+
+event blow { energy: f64, at: Vec3 }
+event shoot_gun { gun: i32 }
+event cut { keep: bool }
+
+kind Wreck {
+  key id: u64
+  tier core
+
+  in seed: u32
+  in role: ShipRole
+
+  art design = ship(seed, role, 1)
+  art data = hull_data(seed, role, 1)
+
+  var parts: Damage = damage.intact()
+  var struck: i32 = -1
+
+  let integrity = damage.integrity(data.damage, parts)
+
+  always integrity in 0..1
+
+  rule rot when parts.blows == 1000 {
+    lose hull.mid
+  }
+
+  on blow(b) {
+    struck = ships.part_at(data.spheres, b.at, 0)
+    parts = damage.applied(data.damage, parts, b.energy, b.at)
+  }
+
+  on shoot_gun(s) {
+    lose gun[s.gun]
+  }
+
+  on cut(c) {
+    lose wing[0]
+  }
+}

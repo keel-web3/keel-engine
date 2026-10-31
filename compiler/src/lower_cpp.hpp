@@ -38,13 +38,15 @@ struct LoweredCpp {
 
 // What a build holds: every piece its entry reaches. Everything else is left out of the output.
 struct Reached {
+  std::set<const Decl*> partial;  // Kinds asked for by one rule or one var: only those members exist.
   std::set<const Decl*> keep;
   std::map<const Decl*, std::set<const Decl*>> parts;  // Per recipe that was asked for only in part.
   bool entries = false;  // The entry has `show` lines, so nothing else in it is a root.
   Module* entry = nullptr;
 };
 
-Reached reach_from(Project& project, Module& entry);
+// `all` keeps everything loaded, for a host or a test that calls in by name.
+Reached reach_from(Project& project, Module& entry, bool all = false);
 LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached);
 std::string recipe_manifest(const Project& project, const Module& module, Decl& recipe, std::vector<LowerProblem>& problems);
 

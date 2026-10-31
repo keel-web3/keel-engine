@@ -77,6 +77,7 @@ ENTRY(MOL0423, "part value isn't plain", "A part's values go in the manifest, so
 ENTRY(MOL0424, "lose needs parts", "`lose` changes one row's `parts` var through its art, so the kind needs an art from a recipe with parts, and `var parts: Damage`.", "Add them, or remove the `lose`.", false)
 ENTRY(MOL0425, "show needs a recipe", "A top-level `show` is a recipe and a key, with optional parts after it, so a build knows exactly what it holds.", "Write it as `show ship(seed: 7).gun[0]`.", false)
 ENTRY(MOL0426, "each needs an enum", "`each` fills an argument with one of every value, so the argument needs a known list of values.", "Pass one value, or leave the argument open.", false)
+ENTRY(MOL0427, "part reads the key", "A part is made from the identity, so one seed's identity is enough to make any part alone.", "Put what it needs in identity and read it from there.", false)
 ENTRY(MOL0418, "hidden write through a call", "A call that changes its argument has to say so where it's called, so one search for `mut` finds every write.", "Write `mut` before that argument, on a value this code may write.", true)
 ENTRY(MOL0419, "mut with no write", "`mut` means this call changes this argument, and only a stub fn can. A fn is pure.", "Remove `mut`, or return the new value and assign it.", false)
 

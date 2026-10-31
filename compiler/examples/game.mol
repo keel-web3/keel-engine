@@ -1,0 +1,9 @@
+// The whole game as far as it is written, so a planet can be read from inside it.
+
+module space.game
+
+use space.ship
+use space.world
+
+show ship()
+show planet(seed: 0x51f2)

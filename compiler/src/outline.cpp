@@ -57,6 +57,8 @@ const char* kind_name(DK kind) {
     case DK::Level: return "level";
     case DK::Identity: return "identity";
     case DK::FaceField: return "field";
+    case DK::Part: return "part";
+    case DK::Entry: return "show";
   }
   return "";
 }

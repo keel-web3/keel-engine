@@ -106,7 +106,7 @@ for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && 
 // --- The four M0 files, byte for byte. ---
 
 const examples = join(compiler, 'examples')
-for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs']) {
+for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
   const r = molten('check', join(examples, `${file}.mol`), '--json')
   check(`${file}.mol checks clean`, r.code === 0, r.out)
 }
@@ -125,9 +125,21 @@ for (const file of ['terrain', 'flight', 'ship', 'dock', 'stubs']) {
   check('passing `body` to town_art is a type error', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 51, JSON.stringify(found))
 }
 
+// A build stands on the files it loads, so an error in one of them is reported, not hidden behind a crash.
+{
+  const folder = join(scratch, 'broken-use')
+  mkdirSync(folder)
+  for (const file of readdirSync(examples).filter((f) => f.endsWith('.mol'))) {
+    const text = readFileSync(join(examples, file), 'utf8')
+    writeFileSync(join(folder, file), file === 'world.mol' ? text.replace('fn along(n: i32) -> f64 {', 'fn along(n: i32) -> f64 { let') : text)
+  }
+  const r = molten('build', '--target', 'cpp', join(folder, 'one_planet.mol'), '-o', join(scratch, 'broken-use-out'), '--json')
+  check('a build reports errors in files it uses', r.code === 1 && diagnostics(r)?.some((d) => d.code === 'MOL0110' && d.file.endsWith('world.mol')), `${r.code} ${r.out.slice(0, 200)}`)
+}
+
 // --- fmt. ---
 
-for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs']) {
+for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
   const r = molten('fmt', join(examples, `${file}.mol`), '--check')
   check(`${file}.mol is already formatted`, r.code === 0, r.out)
 }
@@ -184,7 +196,7 @@ for (const file of ['terrain', 'flight', 'ship', 'planet', 'dock', 'stubs']) {
 // --- Evidence. ---
 
 if (!fast) {
-  const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: bin } })
+  const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })
   console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
   check('evidence', r.status === 0, r.stderr.slice(0, 400))
 }

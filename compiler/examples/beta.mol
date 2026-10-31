@@ -1,0 +1,9 @@
+// The other user of the ship type in alpha.mol.
+
+module space.beta
+
+use space.ships
+
+fn guns(seed: u32) -> i32 {
+  return ships.design(seed, gunship, 1).hardpoints.count
+}

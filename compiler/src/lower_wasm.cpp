@@ -17,7 +17,7 @@ struct Stop {
 
 class Exports {
  public:
-  Exports(const Project& project, Module& module, bool has_check) : project_(project), module_(module), has_check_(has_check) {
+  Exports(const Project& project, Module& module, bool has_check) : module_(module), has_check_(has_check) {
     for (const auto& m : project.modules) {
       for (const DeclP& d : m->decls) home_[d.get()] = m.get();
     }
@@ -237,7 +237,6 @@ class Exports {
     return false;
   }
 
-  const Project& project_;
   Module& module_;
   bool has_check_;
   std::map<const Decl*, Module*> home_;

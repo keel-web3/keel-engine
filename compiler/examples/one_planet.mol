@@ -1,0 +1,7 @@
+// One planet and nothing else: the entry a viewer of that planet needs.
+
+module space.one_planet
+
+use space.world
+
+show planet(seed: 0x51f2)

@@ -30,7 +30,8 @@ const char* const kHelp =
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten build --target cpp|wasm FILE -o DIR [--partial] [--emcc PATH] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
-    "                                           --partial keeps going past pieces with no lowering\n"
+    "                                           --partial keeps going past pieces with no lowering;\n"
+    "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest\n"
     "molten why PATH [FILE] [--json]            what a path like ship(seed: 7).gun[0].art reaches\n"
     "molten codes [--json]                      the diagnostics catalog\n";
@@ -44,6 +45,7 @@ struct Args {
   bool write = false;
   bool check = false;
   bool partial = false;
+  bool keep_all = false;
   std::string bad;
   std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
 };
@@ -56,6 +58,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--write") a.write = true;
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
+    else if (s == "--keep-all") a.keep_all = true;
     else if (s == "--target" && i + 1 < argc) a.target = argv[++i];
     else if (s == "--emcc" && i + 1 < argc) a.emcc = argv[++i];
     else if (s == "-o" && i + 1 < argc) a.out = argv[++i];
@@ -111,6 +114,18 @@ std::vector<std::pair<Diagnostic, std::string>> visible(const Project& project, 
   for (const Diagnostic& d : diags.all()) {
     size_t file = static_cast<size_t>(d.span.file);
     if (file < project.files.size() && project.files[file].requested) out.emplace_back(d, project.files[file].path);
+    if (project.files.empty()) out.emplace_back(d, "<none>");
+  }
+  return out;
+}
+
+// A build stands on every file it loads, so an error in any of them stops it, and says where.
+std::vector<std::pair<Diagnostic, std::string>> all_errors(const Project& project, Diagnostics& diags) {
+  diags.sort();
+  std::vector<std::pair<Diagnostic, std::string>> out;
+  for (const Diagnostic& d : diags.all()) {
+    size_t file = static_cast<size_t>(d.span.file);
+    if (file < project.files.size()) out.emplace_back(d, project.files[file].path);
     if (project.files.empty()) out.emplace_back(d, "<none>");
   }
   return out;
@@ -304,7 +319,7 @@ int run_build(const Args& a) {
   Project project;
   Diagnostics diags;
   if (load_project(a.plain, project, diags)) check_project(project, diags);
-  auto items = visible(project, diags);
+  auto items = all_errors(project, diags);
   if (!items.empty()) return report(items, a.json, "error", false);
   Module* module = nullptr;
   for (auto& m : project.modules) {
@@ -312,7 +327,7 @@ int run_build(const Args& a) {
   }
 
   // The requested module, then every real module it reaches.
-  Reached reached = reach_from(project, *module);
+  Reached reached = reach_from(project, *module, a.keep_all);
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   for (size_t i = 0; i < order.size(); i += 1) {
@@ -387,7 +402,7 @@ int run_parts(const Args& a) {
   Project project;
   Diagnostics diags;
   if (load_project({path}, project, diags)) check_project(project, diags);
-  auto items = visible(project, diags);
+  auto items = all_errors(project, diags);
   if (!items.empty()) return report(items, a.json, "error", false);
   Module* home = nullptr;
   Decl* recipe = find_recipe(project, a.plain[0], home);
@@ -474,7 +489,7 @@ int run_why(const Args& a) {
   Project project;
   Diagnostics diags;
   if (load_project({entry.string()}, project, diags)) check_project(project, diags);
-  auto items = visible(project, diags);
+  auto items = all_errors(project, diags);
   if (!items.empty()) {
     std::filesystem::remove_all(dir, ec);
     return report(items, a.json, "error", false);
@@ -486,6 +501,10 @@ int run_why(const Args& a) {
   Decl* show = nullptr;
   for (DeclP& d : module->decls) {
     if (d->kind == DK::Entry) show = d.get();
+  }
+  if (show->entry_tail == "anim" || show->entry_tail == "sound") {
+    std::filesystem::remove_all(dir, ec);
+    return tool_error(Code::MOL0601, a.plain[0], "`." + show->entry_tail + "` is reserved, and nothing has one yet", a.json);
   }
   Reached reached = reach_from(project, *module);
   std::vector<std::string> lines;
