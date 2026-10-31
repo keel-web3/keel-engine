@@ -1,0 +1,15 @@
+# Finds SDL 3.4 for keel_gpu. SDL stays out of this repository for the archive cap: point KEEL_SDL_SOURCE (or SDL3_SOURCE_DIR in
+# the environment) at a source tree and it builds statically here, or leave both unset to use an installed SDL3.
+set(KEEL_SDL_SOURCE "$ENV{SDL3_SOURCE_DIR}" CACHE PATH "SDL 3.4 source tree")
+if(KEEL_SDL_SOURCE)
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+  add_subdirectory("${KEEL_SDL_SOURCE}" "${CMAKE_BINARY_DIR}/SDL" EXCLUDE_FROM_ALL)
+  set(KEEL_SDL_TARGET SDL3::SDL3-static)
+else()
+  find_package(SDL3 3.2 CONFIG REQUIRED)
+  set(KEEL_SDL_TARGET SDL3::SDL3)
+endif()

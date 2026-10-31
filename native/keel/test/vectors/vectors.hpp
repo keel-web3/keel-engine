@@ -1,0 +1,35 @@
+// The shared vector runner's interface. A vector file (format: vectors/README.md) is lines of `op in... = out...`, every token
+// typed text, so comparing a case is comparing strings; an op takes the input tokens and returns the output tokens.
+#pragma once
+
+#include <functional>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace keel::vectors {
+
+using Tokens = std::vector<std::string>;
+using Op = std::function<Tokens(const Tokens&)>;
+using Table = std::map<std::string, Op>;
+
+/** `d:` plus a double's bits as 16 big-endian hex digits; every NaN is `d:nan`, because JavaScript cannot see its payload. */
+std::string d(double x);
+double d(std::string_view token);
+/** `u:` plus a decimal unsigned integer. */
+std::string u(unsigned long long x);
+unsigned long long u(std::string_view token);
+/** `s:` plus percent-encoded UTF-8: letters, digits and `-_.:` pass through. */
+std::string s(std::string_view text);
+std::string s_of(std::string_view token);
+
+/** The public engine's ops. */
+void add_core_ops(Table& table);
+
+}  // namespace keel::vectors
+
+#ifdef KEEL_HAS_PLUGIN_OPS
+/** Defined by a plug-in (native/cmake/plugin.cmake). */
+void keel_plugin_ops(keel::vectors::Table& table);
+#endif

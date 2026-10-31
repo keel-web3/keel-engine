@@ -1,0 +1,20 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "engine",
+      "displayName": "KEEL engine and vector runner, any host",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/engine",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "wasm",
+      "displayName": "KEEL engine and vector runner as WebAssembly, run under Node (use emcmake)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/wasm",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ]
+}

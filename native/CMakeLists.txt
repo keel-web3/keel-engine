@@ -1,0 +1,47 @@
+# KEEL native: the KEEL engine in C++20, held to the TypeScript engine by the shared vectors in ../vectors.
+#
+#   keel       the engine, no platform code: deterministic math, seeds, colour, the bit codec, specimen programs, meshes, rigs,
+#              matter, particles. See keel/CMakeLists.txt.
+#   keel_gpu   the live mesh renderer on SDL3's GPU layer (Metal, Vulkan, D3D12). Off unless KEEL_BUILD_GPU is on.
+#
+# Private code plugs in from a companion checkout: see README.md and cmake/plugin.cmake.
+cmake_minimum_required(VERSION 3.20)
+project(keel_native VERSION 0.1.0 LANGUAGES C CXX)
+
+option(KEEL_BUILD_TESTS "Build the shared vector runner" ON)
+option(KEEL_BUILD_GPU "Build keel_gpu (needs SDL3)" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Bit-exact floating point everywhere, not just in keel: a fused multiply-add rounds once instead of twice, and the TypeScript
+# engine (and the golden vectors) never fuse. This must hold for every translation unit that inlines keel headers.
+if(MSVC)
+  add_compile_options(/fp:precise /utf-8)
+else()
+  add_compile_options(-ffp-contract=off -fno-fast-math)
+endif()
+# KEEL's JSON reader throws, and WebAssembly builds turn exceptions off unless asked.
+if(EMSCRIPTEN)
+  add_compile_options(-fexceptions)
+  add_link_options(-fexceptions)
+endif()
+
+include(cmake/plugin.cmake)
+
+add_subdirectory(keel)
+
+if(KEEL_BUILD_GPU)
+  include(cmake/sdl3.cmake)
+  add_subdirectory(gpu)
+endif()
+
+keel_load_plugin()
+
+if(KEEL_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(keel/test)
+endif()

@@ -1,0 +1,24 @@
+# The shared vector runner: every suite in ../../../vectors, plus any a plug-in adds, through one executable and one ctest case.
+add_executable(keel_vectors vectors/main.cpp vectors/core_ops.cpp)
+target_link_libraries(keel_vectors PRIVATE keel_codec keel_core)
+target_include_directories(keel_vectors PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+get_property(_plugin_ops GLOBAL PROPERTY KEEL_PLUGIN_OPS)
+get_property(_plugin_vectors GLOBAL PROPERTY KEEL_PLUGIN_VECTORS)
+if(_plugin_ops)
+  target_link_libraries(keel_vectors PRIVATE ${_plugin_ops})
+  target_compile_definitions(keel_vectors PRIVATE KEEL_HAS_PLUGIN_OPS=1)
+endif()
+
+if(EMSCRIPTEN)
+  # Node's own file system, so the same command reads the same files. Stack for the deep JSON suites.
+  target_link_options(keel_vectors PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=2MB -sENVIRONMENT=node -sEXIT_RUNTIME=1)
+  # .cjs: the repository's package.json says type module, and Emscripten's Node loader is CommonJS.
+  set_target_properties(keel_vectors PROPERTIES SUFFIX ".cjs")
+endif()
+
+set(_args --vectors "${CMAKE_CURRENT_SOURCE_DIR}/../../../vectors")
+foreach(dir ${_plugin_vectors})
+  list(APPEND _args --vectors "${dir}")
+endforeach()
+add_test(NAME keel_vectors COMMAND keel_vectors ${_args})
