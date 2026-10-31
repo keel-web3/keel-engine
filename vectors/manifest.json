@@ -112,6 +112,13 @@
    "sha256": "048d69ba80aae5a79c63556632dde1f8b94acf719209bb5d835c7b8d7758302f",
    "cases": 107,
    "ts": "any"
+  },
+  {
+   "name": "physics",
+   "file": "suites/physics.vec",
+   "sha256": "de7a9f4da89e9a44ac8e002e3aa0edf0bf6fa330bf00a1492674362571f54ad2",
+   "cases": 21,
+   "ts": "any"
   }
  ]
 }

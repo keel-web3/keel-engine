@@ -36,6 +36,8 @@ void add_maths_ops(Table& table);
 void add_screen_ops(Table& table);
 /** Byte layouts and cartridge codecs: vectors/tools/retro-ops.ts, op for op. */
 void add_retro_ops(Table& table);
+/** packages/physics: vectors/tools/physics-ops.ts, op for op. */
+void add_physics_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 

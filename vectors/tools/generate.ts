@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { COURSE, SKIM, YARD, slab } from "../../packages/physics/test/fixtures.ts";
 import { compatInputs } from "./retro-ops.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 
@@ -336,6 +337,23 @@ function retro(): string[] {
   return out;
 }
 
+function physics(): string[] {
+  const clean = (w: unknown): string => s(JSON.stringify(w));
+  const ramps = {
+    boxes: [slab(-12, 12, -12, 30, 0), { kind: "wedge", c: [0, 0.8, 8], h: [3, 0.8, 3], yaw: 0, lo: 0 }, { kind: "wedge", c: [-5, 1, 14], h: [2, 1, 2.2], yaw: 2.2, lo: 0.2 }, { c: [0, 0.8, 3.7], h: [3, 0.8, 1.3] }, { kind: "wedge", c: [6, 2, 4], h: [2, 2, 1], yaw: 0.6 }, { c: [8, 3, 12], h: [0.4, 3, 6], yaw: 0.2 }],
+    wedges: [{ kind: "wedge", c: [0, 0.6, 20], h: [4, 0.6, 3], yaw: Math.PI }], rails: [[[-8, 1.2, 2], [-8, 1.6, 12], [-4, 1.4, 20]], [[1, 1, 1]]], waterY: -2, spawn: [0, 0.5, 0],
+  };
+  const out = [
+    line("physics.run", [clean(COURSE), s("course"), u(0), u(4000), clean({})]), line("physics.run", [clean(YARD), s("wander"), u(1), u(4000), clean({})]),
+    line("physics.run", [clean(YARD), s("wander"), u(2), u(4000), clean({ runSpeed: 12, jump: 10, wallMin: 3 })]), line("physics.run", [clean(YARD), s("wander"), u(3), u(4000), clean({ gravity: 12, railSnap: 0.9, radius: 0.56 })]),
+    line("physics.run", [clean(SKIM), s("skim"), u(0), u(1000), clean({})]), line("physics.run", [clean(SKIM), s("wander"), u(7), u(3000), clean({ skimMin: 4 })]),
+  ];
+  for (const seed of [4, 5, 6, 8]) out.push(line("physics.run", [clean(ramps), s("wander"), u(seed), u(4000), clean({})]));
+  out.push(line("physics.saved", [clean(YARD), s("wander"), u(1), u(4000), clean({})]), line("physics.saved", [clean(ramps), s("wander"), u(4), u(4000), clean({})]), line("physics.saved", [clean(COURSE), s("course"), u(0), u(4000), clean({})]));
+  for (const seed of [1, 2]) for (const op of ["physics.box", "physics.wedge", "physics.rail", "physics.frame"]) out.push(line(op, [u(seed), u(20_000)]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -357,6 +375,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "maths-host", ts: "darwin-arm64", cases: mathsHost },
   { name: "screens", ts: "darwin-arm64", cases: screens },
   { name: "retro", ts: "any", cases: retro },
+  { name: "physics", ts: "any", cases: physics },
 ];
 
 const check = process.argv.includes("--check");

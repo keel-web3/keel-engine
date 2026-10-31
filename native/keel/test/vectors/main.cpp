@@ -167,6 +167,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_maths_ops(table);
   keel::vectors::add_screen_ops(table);
   keel::vectors::add_retro_ops(table);
+  keel::vectors::add_physics_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
 #endif
