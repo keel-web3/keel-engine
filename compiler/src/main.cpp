@@ -1,11 +1,15 @@
 // The molten command line.
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "check.hpp"
+#include "format.hpp"
 #include "json.hpp"
+#include "parser.hpp"
 #include "project.hpp"
 
 using namespace molten;
@@ -14,6 +18,7 @@ namespace {
 
 const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
+    "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 struct Args {
@@ -97,6 +102,41 @@ int run_check(const Args& a) {
   return report(items, a.json, "error", items.empty());
 }
 
+int run_fmt(const Args& a) {
+  if (!a.bad.empty() || a.plain.size() != 1) return usage("fmt takes one file", a.json);
+  std::ifstream in(a.plain[0], std::ios::binary);
+  Project project;
+  SourceFile source;
+  source.path = a.plain[0];
+  source.requested = true;
+  project.files.push_back(source);
+  Diagnostics diags;
+  if (!in) {
+    diags.add(Code::MOL0603, Span{}, "can't open " + a.plain[0]);
+    return report(visible(project, diags), a.json, "error", false);
+  }
+  std::stringstream buffer;
+  buffer << in.rdbuf();
+  std::string text = buffer.str();
+  in.close();
+  auto module = parse_module(text, 0, diags);
+  if (!module) return report(visible(project, diags), a.json, "error", false);
+  std::string out = format_module(*module);
+  if (a.check) {
+    if (out != text) {
+      std::printf("%s isn't formatted\n", a.plain[0].c_str());
+      return 1;
+    }
+    return 0;
+  }
+  if (a.write) {
+    std::ofstream(a.plain[0], std::ios::binary) << out;
+    return 0;
+  }
+  std::fputs(out.c_str(), stdout);
+  return 0;
+}
+
 int run_codes(const Args& a) {
   if (a.json) {
     std::string out = "[";
@@ -123,6 +163,7 @@ int main(int argc, char** argv) {
   std::string command = argv[1];
   Args args = parse_args(argc, argv);
   if (command == "check") return run_check(args);
+  if (command == "fmt") return run_fmt(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
 }
