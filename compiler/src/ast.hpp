@@ -1,0 +1,181 @@
+// The syntax tree. One Expr, one Stmt and one Decl shape, with a kind on each.
+// The parser fills the syntax. The checker fills the fields marked "checker".
+#pragma once
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "span.hpp"
+#include "token.hpp"
+
+namespace molten {
+
+struct Type;
+struct Decl;
+struct Expr;
+struct Stmt;
+using ExprP = std::unique_ptr<Expr>;
+using StmtP = std::unique_ptr<Stmt>;
+using DeclP = std::unique_ptr<Decl>;
+
+// Comments and spacing that belong to one line item, so `fmt` loses nothing.
+struct Trivia {
+  std::vector<Comment> leading;
+  std::string trailing;
+  bool blank_before = false;
+  bool blank_after_comments = false;
+};
+
+enum class EK {
+  Int,      // text is the spelling
+  Float,    // text is the spelling
+  Str,      // text is the spelling with quotes; parts hold interpolations
+  Bool,     // text is true or false
+  None,
+  Self,
+  Name,     // text
+  Field,    // kids[0].text
+  Index,    // kids[0][kids[1]]
+  Call,     // kids[0](kids[1..]); arg_names lines up with the arguments
+  Unary,    // text is - or !
+  Binary,   // text is the operator
+  If,       // kids: condition, then, else
+  Paren,    // kids[0], kept because the author wrote it
+  Fold,     // text is sum or product; bind; kids: low, high, body
+  InRange,  // kids: value, low, high
+  Arrow,    // bind => kids[0]
+};
+
+// What a name turned out to be. The lowering reads this, and it never looks names up again.
+enum class Ref { Unknown, Local, Param, Member, Const, Fn, Builtin, Cast, Stub, Enum, State, Face, Recipe, Space, Action, Method };
+
+struct Expr {
+  EK kind = EK::Name;
+  Span span;
+  std::string text;
+  std::string bind;
+  std::vector<ExprP> kids;
+  std::vector<std::string> arg_names;
+  std::vector<ExprP> parts;
+
+  const Type* type = nullptr;  // checker
+  bool unwrap = false;         // checker: a checked optional read as its value
+  Ref ref = Ref::Unknown;      // checker
+  Decl* decl = nullptr;        // checker
+};
+
+struct TypeRef {
+  Span span;
+  std::string name;  // Empty for arrays and lists.
+  std::unique_ptr<TypeRef> elem;
+  std::string size;  // Array length spelling, empty for a list.
+  bool optional = false;
+};
+using TypeRefP = std::unique_ptr<TypeRef>;
+
+struct FieldInit {
+  Span span;
+  std::string name;
+  ExprP value;  // Null for the shorthand `{ place }`, until the checker needs it.
+};
+
+struct Block {
+  std::vector<StmtP> stmts;
+  std::vector<Comment> closing;
+};
+
+enum class SK { Let, Return, If, For, Assign, Send, Spawn, End };
+
+struct Stmt : Trivia {
+  SK kind = SK::End;
+  Span span;
+  std::string name;  // let name, for name, send event, spawn kind
+  ExprP a;           // let value, return value, if condition, for list, assign target, send target
+  ExprP b;           // assign value
+  Block then_block;  // if body, for body
+  Block else_block;
+  bool has_else = false;
+  bool else_is_if = false;  // else_block holds one If, printed as `else if`.
+  std::vector<FieldInit> fields;  // send, spawn
+};
+
+enum class DK {
+  // Top level.
+  Module, Use, Const, TypeStruct, TypeEnum, Fn, Recipe, Event, Face, Kind, Space, State, Screen, Always, Vector, Target, StubModule,
+  // Members.
+  Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
+  Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField,
+};
+
+struct Param {
+  Span span;
+  std::string name;
+  TypeRefP type;  // Null when the form leaves it out: `on hit(h)`, `home altitude(f)`, `item patch(cell)`.
+  const Type* resolved = nullptr;
+};
+
+struct Tab {
+  std::string name;
+  std::string label;
+};
+
+struct KeepLimit {
+  Span span;
+  std::string target;
+  std::string count;
+};
+
+struct Decl : Trivia {
+  DK kind = DK::Module;
+  Span span;
+  std::string name;
+  bool stub = false;
+  bool has_params = false;
+
+  std::vector<Param> params;  // fn, recipe, space, event, type, on, action, home, item
+  TypeRefP type;              // const, var, in, key, face field
+  TypeRefP ret;               // fn
+  ExprP value;                // const, var, let, art, always, level, identity, title, button action...
+  ExprP target;               // button's `at = ...` left side
+  ExprP cond;                 // when
+  ExprP every;                // rule every N
+  Block body;                 // fn, rule, on, action
+  std::vector<DeclP> members; // kind, screen, state, recipe, space, target, table, list
+  std::vector<Comment> closing;
+
+  // Clauses on draw and show.
+  bool draw_space = false;
+  ExprP at;
+  std::string tier;
+  Span tier_span;
+  std::string rank;
+  ExprP else_value;
+
+  std::string save;                 // var ... save "name", with quotes
+  std::string label;                // column, button, vector path: spelling with quotes
+  std::vector<FieldInit> fields;    // join, spawn each
+  std::vector<std::string> names;   // enum members
+  std::vector<KeepLimit> keeps;     // keep
+  std::vector<Tab> tabs;            // tabs
+  std::string bind;                 // each's name
+  ExprP key;                        // each's key
+  ExprP off;                        // button off
+  bool back = false;                // button back
+  bool cut_none = false;            // table none, list none
+
+  const Type* vtype = nullptr;  // checker: this member's value type
+  int visit = 0;                // checker: 0 new, 1 working, 2 done
+  std::vector<Decl*> reads;     // checker: const and fn this piece reads
+  Decl* owner = nullptr;        // checker: the kind, state or screen this member is in
+};
+
+struct Module {
+  std::string name;   // space.terrain
+  std::string short_name;  // terrain
+  std::vector<DeclP> decls;
+  std::vector<Comment> closing;  // Comments after the last declaration.
+  int file = 0;
+};
+
+}  // namespace molten

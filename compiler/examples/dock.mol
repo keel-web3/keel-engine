@@ -1,0 +1,86 @@
+// The dock screen and the books, from game/flow.ts. packages/trade's rules stay pure.
+// The save is the state's own job, and a pad or finger moves through what's on screen.
+
+module space.dock
+
+use space.trade
+
+const DAY: i64 = 600 * TICK
+
+state game {
+  var ledger: Ledger = trade.new_ledger() save "keel-space"
+  var docked: Place? = none
+  var said: text = ""
+
+  let day = ledger.day + tick / DAY
+
+  on dock_at(e) {
+    said = trade.arrive(ledger, e.place, day)
+    docked = e.place
+  }
+
+  action undock {
+    docked = none
+  }
+
+  pause when docked != none
+}
+
+screen Dock when game.docked != none {
+  tier core
+
+  let place = game.docked
+  var tab: Tab = market
+  let market = trade.market_of(place, game.day)
+  let board = trade.board_at(place, game.day, game.ledger)
+
+  title place.name
+  note "{place.over} · day {floor(game.day)} · {game.ledger.credits} cr · hold {trade.used(game.ledger)} of {game.ledger.hold} t"
+  tabs tab { market "Market", jobs "Missions" }
+
+  table market when tab == market {
+    each offer in market key offer.good.id
+    column "Good" = offer.good.name
+    column "Stock" = offer.stock
+    column "Buy" = offer.buy
+    column "Sell" = offer.sell
+    column "Hold" = game.ledger.cargo[offer.good.id]
+    button "Buy" = buy(offer, 1)
+    button "Sell" = buy(offer, -1) off game.ledger.cargo[offer.good.id] == 0
+  }
+
+  list board when tab == jobs tier feature {
+    each mission in board key mission.id
+    text trade.describe(mission)
+    button "Take" = take(mission)
+  }
+
+  alert game.said
+  button "Undock" = game.undock back
+
+  action buy(offer: Offer, tons: i32) {
+    game.said = trade.deal(game.ledger, place, offer.good, tons, game.day)
+  }
+
+  action take(mission: Mission) {
+    game.said = trade.accept(game.ledger, mission)
+  }
+}
+
+// 20 x 18 tiles can't hold eight columns, so GBC shows one good at a time.
+target gbc {
+  screen Dock {
+    var at: i32 = 0
+    let offer = market[at]
+
+    table none
+    list none
+    text offer.good.name
+    text "BUY {offer.buy} SELL {offer.sell}"
+    text "HOLD {game.ledger.cargo[offer.good.id]} {game.ledger.credits}C"
+    button "<" = at = wrap(at - 1, market.count)
+    button "BUY" = buy(offer, 1)
+    button "SELL" = buy(offer, -1)
+    button ">" = at = wrap(at + 1, market.count)
+  }
+}

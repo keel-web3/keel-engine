@@ -1,0 +1,160 @@
+// The ship, from packages/combat, packages/ships and game/fleet.ts. There's no update
+// and no object per ship. Ship is a table, and each rule is one loop over it.
+
+module space.ship
+
+use space.flight
+use space.damage
+use space.weapons
+
+recipe ship_art(seed: u32, role: ShipRole) {
+  identity = ships.design(seed, role)
+  level full = ships.mesh(identity, detail: full)
+  level low = ships.mesh(identity, detail: low)
+  level sprite = ships.sprite(identity, size: 64)
+  level tiles = ships.tiles(identity, size: 16, colours: 4)
+}
+
+event hit { id: Id, energy: f32, shields: f32, hull: f32, at: Vec3, by: Id }
+event dock_at { place: Place }
+
+face Ships {
+  flight: Flight
+  team: u8
+  shield: num
+  spheres: Spheres
+}
+
+kind Ship {
+  key id: Id
+  tier core
+
+  in seed: u32
+  in role: ShipRole
+  in team: u8
+  in start: Flight
+  in player: bool
+
+  art design = ship_art(seed, role)
+
+  var flight: Flight = start
+  var parts: Damage = damage.intact(design.damage)
+  var shield: num = design.shield.capacity
+  var shield_wait: i32 = 0
+  var heat: num = 0
+  var target: Id? = none
+  var orders: Stick = stick.idle
+  var ready: [i32; 8] = zeros
+
+  let engines = damage.role_health(design.damage, parts, engine)
+  let wings = damage.role_health(design.damage, parts, wing)
+  let hands = if player { input.stick } else { orders }
+  let speed = length(flight.velocity)
+  let hostiles = Ships.near(flight.at, 15000).where(team != self.team)
+  let locked = hostiles.count > 0
+  let limit = min(flight.speed_limit(design.spec, home.altitude(flight)), if locked { 600 } else { inf })
+  let prey = Ships.get(target)
+  let firing = if player { input.fire } else { prey != none }
+  let shield_share = shield / design.shield.capacity
+
+  always shield in 0..design.shield.capacity
+  always heat in 0..1
+  always speed <= limit * 1.01
+
+  join Ships { flight, team, shield, spheres: design.spheres }
+
+  rule fly {
+    flight = flight.step(hands, design.spec, home, thrust: 0.25 + 0.75 * engines, turn: 0.4 + 0.6 * wings, limit: limit)
+  }
+
+  rule recharge {
+    if shield_wait > 0 {
+      shield_wait = shield_wait - 1
+    } else {
+      shield = min(design.shield.capacity, shield + design.shield.regen / TICK)
+    }
+  }
+
+  rule cool {
+    heat = max(0, heat - 0.2 / TICK)
+  }
+
+  rule think every 6 when !player {
+    orders = pilot.stick(flight, prey, hostiles)
+  }
+
+  rule ask_dock when player and input.dock {
+    let place = home.dock(flight)
+    if place != none {
+      send game dock_at { place }
+    }
+  }
+
+  rule fire when firing and heat < 1 {
+    for h in design.hardpoints {
+      let weapon = weapons.of(h.weapon)
+      let aim = weapons.aim(flight, h.at, prey, weapon)
+      if tick >= ready[h.index] and aim != none {
+        ready[h.index] = tick + round(weapon.period * TICK)
+        heat = min(1, heat + weapon.heat)
+        spawn Bolt { key: tick * 64 + h.index, owner: id, weapon, at: flight.at, velocity: flight.velocity, aim, born: tick }
+      }
+    }
+  }
+
+  on hit(h) {
+    let soaked = min(shield, h.energy * h.shields)
+    let left = h.energy - soaked / h.shields
+    shield = shield - soaked
+    shield_wait = round(design.shield.delay * TICK)
+    if left > 0 {
+      parts = damage.apply(design.damage, parts, left * h.hull, h.at)
+    }
+  }
+
+  draw mesh(design, at: flight.at, turn: flight.attitude, wear: parts)
+  draw plume(design.thrusters, thrust: hands.throttle * engines) tier detail rank 2
+  draw bubble(design.bound, strength: shield_share) when shield > 0 tier feature else bar(shield_share)
+
+  show readout(speed) when player
+  show readout(limit) when player
+  show bar(shield_share) when player
+  show bar(heat) when player
+  show flag(mass_lock) when player and locked
+  show marker(prey.flight.at) when player and prey != none
+}
+
+// A bolt has no var. Where it is comes from when it was fired.
+kind Bolt {
+  key key: u64
+  tier core
+
+  in owner: Id
+  in weapon: Weapon
+  in at: Vec3
+  in velocity: Vec3
+  in aim: Vec3
+  in born: i64
+
+  let age = (tick - born) / TICK
+  let place = at + (velocity + aim * weapon.speed) * age
+  let step = (velocity + aim * weapon.speed) / TICK
+  let struck = Ships.near(place, 256).first(s => s.key != owner and spheres_hit(place, step, s))
+
+  rule expire when age >= weapon.life {
+    end
+  }
+
+  rule strike when struck != none {
+    send struck.key hit { energy: weapon.energy, shields: weapon.shields, hull: weapon.hull, at: place, by: owner }
+    end
+  }
+
+  draw glow(place, weapon.kind)
+}
+
+target gbc {
+  kind Ship {
+    draw sprite(design, at: flight.at)
+  }
+}
