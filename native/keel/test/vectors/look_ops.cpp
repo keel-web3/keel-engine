@@ -85,19 +85,41 @@ void push_texture(Tokens& out, const T& t) {
   out.push_back(u(static_cast<unsigned long long>(t.height)));
 }
 
-Tokens table(const Tokens& in) {
+LookTable table_of(const Tokens& in, Tokens* returned) {
   LookTable t(static_cast<int>(u(in.at(0))));
-  Tokens out;
   const Value calls = parsed(in.at(1));
   for (const Value& c : calls.as_array()) {
     if (const Value* add = c.find("add")) {
       LayerPaint layer;
       for (const Value& v : add->as_array()) layer.push_back(slot_of(v));
-      out.push_back(u(static_cast<unsigned long long>(t.add(layer))));
+      const int at = t.add(layer);
+      if (returned) returned->push_back(u(static_cast<unsigned long long>(at)));
     } else {
-      out.push_back(u(static_cast<unsigned long long>(t.ramp(role_of(c["ramp"])))));
+      const int at = t.ramp(role_of(c["ramp"]));
+      if (returned) returned->push_back(u(static_cast<unsigned long long>(at)));
     }
   }
+  return t;
+}
+
+Tokens one_texture(const Tokens& in) {
+  const LookTable t = table_of(in, nullptr);
+  const std::string name = s_of(in.at(2));
+  Tokens out;
+  const auto words = [&](const LookTextures::Words& x) { push_texture(out, x); out.push_back(sha(x.data)); };
+  const auto rgba = [&](const LookTextures::Rgba8& x) { push_texture(out, x); out.push_back(sha(x.rgba)); };
+  if (name == "palette") rgba(t.palette());
+  else if (name == "decals") rgba(t.decal_texture());
+  else if (name == "looks") words(t.texture());
+  else if (name == "paints") words(t.paint_texture());
+  else if (name == "places") words(t.place_texture());
+  else throw std::runtime_error("no texture " + name);
+  return out;
+}
+
+Tokens table(const Tokens& in) {
+  Tokens out;
+  const LookTable t = table_of(in, &out);
   for (const int n : {t.count(), t.colours(), t.ramps(), t.paints(), t.decals(), t.placements(), t.version()}) out.push_back(u(static_cast<unsigned long long>(n)));
   const auto palette = t.palette();
   push_texture(out, palette);
@@ -144,6 +166,7 @@ Program program_of(const std::string& token) { return read_specimen(program_from
 
 void add_look_ops(Table& t) {
   t["look.table"] = table;
+  t["look.texture"] = one_texture;
   t["look.roles"] = roles;
   t["screen.tile"] = [](const Tokens& in) {
     const ScreenId id = must(screen_named(s_of(in.at(0))), "screen");

@@ -129,6 +129,30 @@ struct CompiledObject {
 };
 /** compileObject(program, seed, detail): the baked object at a level (the whole program by default). */
 CompiledObject compile_object(const Program& program, std::string_view seed, int max_detail = kMaxDetail);
+/** compile_object a frame at a time: same bits however it's cut up, and the program runs in the caller's time. */
+class CompileSteps {
+ public:
+  CompileSteps(const Program& program, std::string_view seed, int max_detail = kMaxDetail);
+  /** Builds one more frame. False once none are left. */
+  bool step();
+  double progress() const { return static_cast<double>(frame_) / kMotionFrames; }
+  /** Frames the object. Call once, after the last step. */
+  CompiledObject finish();
+
+ private:
+  Program program_;
+  std::string seed_;
+  V3 scale_{};
+  std::vector<RestPart> rest_;
+  CompiledObject out_;
+  std::vector<double> matter_bounds_;
+  int frame_ = 0;
+};
+
+/** The object as plain bytes, and back with the same bits. */
+std::vector<std::uint8_t> save_object(const CompiledObject& object);
+CompiledObject load_object(std::span<const std::uint8_t> bytes);
+
 /** The one shared copy of that object: the same program, seed and level give the same pointer for as long as anyone holds it. */
 std::shared_ptr<const CompiledObject> shared_object(const Program& program, std::string_view seed, int max_detail = kMaxDetail);
 

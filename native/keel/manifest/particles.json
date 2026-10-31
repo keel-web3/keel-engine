@@ -1,7 +1,8 @@
 {
  "id": "keel/particles",
  "deps": [
-  "core"
+  "core",
+  "codec"
  ],
  "parts": null,
  "why": "A pool of identical live particles: a particle is state, not a labelled piece. The owning specimen's emitter is the part."

@@ -22,6 +22,10 @@ struct HeightGrid {
   std::vector<float> data;
 };
 
+/** The grid as plain bytes, and back with the same bits. */
+std::vector<std::uint8_t> save_grid(const HeightGrid& g);
+HeightGrid load_grid(std::span<const std::uint8_t> bytes);
+
 /** A flat grid at `height`. Throws std::range_error without a positive cell and at least 2 x 2 cells. */
 HeightGrid create_grid(double x0, double z0, double cell, int w, int h, double height = 0);
 /** A grid covering a world rectangle at `cell` m. */

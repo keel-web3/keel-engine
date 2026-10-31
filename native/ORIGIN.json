@@ -511,8 +511,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/particles/src/pool.ts",
-   "verbatim": true,
-   "sha256": "9bc05b23b2647324483eec19a3d9a8daaca14d1f5522515eacd60dc46c386503"
+   "verbatim": false,
+   "sha256": "f7103af92f7c61d8a4712c64064996884be7bf3a96fc21e2448c9325b08da00f"
   },
   {
    "path": "native/keel/include/keel/patterns.hpp",
@@ -603,7 +603,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen.ts",
    "verbatim": false,
-   "sha256": "d4c909ed34c87d8f0e4ce53d424ba4cf3b6c5fb92b569dc6e3dcd01df44c189d"
+   "sha256": "981af46f463628aaf97e97a87546c09bea13096a52aec32f970b12072c9a905d"
   },
   {
    "path": "native/keel/include/keel/specimen_read.hpp",
@@ -1149,7 +1149,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen.ts",
    "verbatim": false,
-   "sha256": "d4099778ab18210374dc6e58c2e0a8dccf579c9e5869bf74972d1b612d9b133d"
+   "sha256": "351c7d549afce2e7ae92178aeea4dff8806f810eabb31c22c609aacfd465cabc"
   },
   {
    "path": "native/keel/src/bake/sprite.cpp",
@@ -1202,12 +1202,16 @@
   "native/keel/CMakeLists.txt",
   "native/keel/include/keel/elevation.hpp",
   "native/keel/include/keel/noise.hpp",
+  "native/keel/include/keel/parts.hpp",
+  "native/keel/include/keel/plain.hpp",
   "native/keel/manifest/bake.json",
   "native/keel/manifest/codec.json",
   "native/keel/manifest/core.json",
   "native/keel/manifest/elevation.json",
   "native/keel/manifest/entity.json",
   "native/keel/manifest/particles.json",
+  "native/keel/src/bake/object_save.cpp",
+  "native/keel/src/bake/parts.cpp",
   "native/keel/src/core/noise.cpp",
   "native/keel/src/elevation/grid.cpp",
   "native/keel/src/elevation/raycast.cpp",

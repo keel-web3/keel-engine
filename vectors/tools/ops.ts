@@ -82,4 +82,4 @@ export const OPS: Record<string, Op> = {
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(js\.|specimen\.compile-matter |particles\.|sprite\.|screen\.)/;
+export const ARM64_ONLY = /^(js\.|specimen\.compile-matter|particles\.|sprite\.|screen\.)/;

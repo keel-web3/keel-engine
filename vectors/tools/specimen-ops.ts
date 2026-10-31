@@ -2,7 +2,7 @@
 // Arrays are sha256 of their little-endian bytes, the same bytes on every host.
 
 import { createHash } from "node:crypto";
-import { compileObject, lookMesh, mergeMeshes, readSpecimen, specimenParts, worldsBounds, type SpecimenProgram } from "../../packages/bake/src/index.ts";
+import { compileObject, expandPrimitivePattern, lookMesh, mergeMeshes, readSpecimen, specimenAtDetail, specimenParts, worldsBounds, type SpecimenPart, type SpecimenProgram } from "../../packages/bake/src/index.ts";
 import { SPECIMEN_PROGRAM_NATIVE, decode, encode, encodeSchema, schemaId } from "../../packages/codec/src/index.ts";
 import { motionAt } from "../../packages/particles/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
@@ -42,6 +42,39 @@ function partOfWhole([program, seed, detail, index, frame]: Tokens): Tokens {
   return [u(at.length), s(hex(pick(m.positions, 3))), s(hex(pick(m.normals, 3))), s(hex(pick(m.attrs, 4))), s(hex(pick(m.bodies, 3)))];
 }
 
+/** The part table's rule, written again here so the C++ is held to it. The level map is proved: each level part must be its full part. */
+function manifest([program, level]: Tokens): Tokens {
+  const p = readSpecimen(parsed(program!)) as SpecimenProgram, L = uOf(level!) as 0 | 1 | 2, seen = new Map<string, number>();
+  const name = (joint: string, finish: string | undefined, kind: string): string => {
+    const stem = `${joint}.${finish ? `${finish}.` : ""}${kind}`, n = seen.get(stem) ?? 0;
+    seen.set(stem, n + 1);
+    return `${stem}[${n}]`;
+  };
+  const finish = (m: number | undefined): string | undefined => p.materials?.[m ?? 0]?.finish;
+  const plain = (part: SpecimenPart): string => { const { detail: _, ...rest } = part; return canonicalJson(rest); };
+  const whole: Array<{ part: SpecimenPart; tier: number }> = [...p.parts.map((part) => ({ part, tier: part.detail ?? 0 }))];
+  for (const q of p.patterns ?? []) for (const part of expandPrimitivePattern(q)) whole.push({ part, tier: Math.max(q.detail ?? 0, q.part.detail ?? 0) });
+  const atLevel = specimenParts(specimenAtDetail(p, L)), mesh = compileObject(p, "0x5eed", L).meshes[0]!;
+  const out: string[] = [];
+  let id = 0;
+  whole.forEach(({ part, tier }, full) => {
+    const path = name(part.joint ?? "root", finish(part.material), part.kind);
+    if (tier > L) return;
+    if (plain(atLevel[id]!) !== plain(part)) throw new Error(`level part ${id} isn't full part ${full}`);
+    let vertices = 0, indices = 0;
+    for (let v = 0; v < mesh.parts.length; v += 1) if (mesh.parts[v] === id) vertices += 1;
+    for (let i = 0; i < mesh.indices.length; i += 3) if (mesh.parts[mesh.indices[i]!] === id) indices += 3;
+    out.push(`${path}|structure|${id}|${full}|${tier}|${vertices}|${indices}`);
+    id += 1;
+  });
+  if (id !== atLevel.length) throw new Error("level map misses parts");
+  let level_ = 0;
+  (p.dynamics ?? []).forEach((e, n) => { const path = name(e.joint, finish(e.material), e.kind), tier = e.detail ?? 0; if (tier <= L) out.push(`${path}|matter|${1000 + level_++}|${1000 + n}|${tier}|-1|-1`); });
+  level_ = 0;
+  (p.emitters ?? []).forEach((e, n) => { const path = name(e.joint, undefined, e.kind), tier = e.detail ?? 0; if (tier <= L) out.push(`${path}|effect|${2000 + level_++}|${2000 + n}|${tier}|-1|-1`); });
+  return out.map(s);
+}
+
 export const SPECIMEN_OPS: Record<string, Op> = {
   "specimen.schema": () => [s(schemaId(SPECIMEN_PROGRAM_NATIVE)), s(hex(encodeSchema(SPECIMEN_PROGRAM_NATIVE)))],
   "specimen.pack": ([program]) => {
@@ -58,6 +91,9 @@ export const SPECIMEN_OPS: Record<string, Op> = {
   },
   "specimen.compile": compile,
   "specimen.compile-matter": compile,
+  "specimen.saved": compile,
+  "specimen.compile-matter.saved": compile,
+  "specimen.manifest": manifest,
   "specimen.part": partOfWhole,
   "specimen.shared": ([program, seed]) => {
     const p = readSpecimen(parsed(program!)) as SpecimenProgram;

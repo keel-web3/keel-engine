@@ -14,6 +14,14 @@ function decals(layer: Paint[]): never {
   return layer.map((p) => (p?.decal ? { ...p, decal: { ...p.decal, decal: { ...p.decal.decal, texels: new Uint8Array(p.decal.decal.texels) } } } : p)) as never;
 }
 
+/** One texture alone: the C++ asks for that one and no other. */
+function oneTexture([ramp, calls, name]: Tokens): Tokens {
+  const t = createLookTable({ rampLength: uOf(ramp!) });
+  for (const c of parsed(calls!) as Array<{ add?: Paint[]; ramp?: never }>) { if (c.add) t.add(decals(c.add)); else t.ramp(c.ramp!); }
+  const pick = { palette: () => t.palette(), looks: () => t.texture(), paints: () => t.paintTexture(), places: () => t.placeTexture(), decals: () => t.decalTexture() }[sOf(name!)]!;
+  return texture(pick());
+}
+
 function table([ramp, calls]: Tokens): Tokens {
   const t = createLookTable({ rampLength: uOf(ramp!) });
   const returned = (parsed(calls!) as Array<{ add?: Paint[]; ramp?: never }>).map((c) => u(c.add ? t.add(decals(c.add)) : t.ramp(c.ramp!)));
@@ -24,6 +32,7 @@ const lookOf = (name: string) => (name === "noshadows" ? { ...SPRITE_LOOK, shado
 
 export const LOOK_OPS: Record<string, Op> = {
   "look.table": table,
+  "look.texture": oneTexture,
   "look.roles": ([look]) => {
     const t = createLookTable({ rampLength: 5 });
     return [u(t.add(paintRoles(parsed(look!) as never))), ...texture(t.paintTexture()), ...texture(t.texture())];

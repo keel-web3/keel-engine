@@ -3,7 +3,8 @@
 //   node tools/check-native-modules.mjs [build-dir]
 //
 //   manifest  native/keel/manifest/<module>.json has the TS id, and parts, or `why` it has none
-//   deps      CMake's DEPS equal the manifest's, and each is in that module's `needs` in packages/<module>/src/module.ts
+//   deps      CMake's DEPS equal the manifest's, each is in that module's `needs` in packages/<module>/src/module.ts, and every need
+//             that has a library is linked. A need with no library yet is printed as owed.
 //   link      with a build dir: every undefined symbol of libkeel_<module>.a resolves inside the module and its deps
 //   alone     a module with parts names the function and the vector that build one part alone, and that vector exists
 //
@@ -34,6 +35,9 @@ for (const [name, deps] of declared) {
   const needs = [...(ts.match(/needs:\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"keel\/([\w-]+)@/g)].map((m) => m[1]);
   if ([...deps].sort().join() !== [...manifest.deps].sort().join()) fail("KM005", name, `CMake says [${deps}], the manifest [${manifest.deps}].`, "make them equal.");
   for (const d of deps) if (!needs.includes(d)) fail("KM006", name, `links ${d}, not in its needs [${needs}].`, "drop the dependency, or change the TS module first.");
+  for (const n of needs) if (declared.has(n) && !deps.includes(n)) fail("KM011", name, `needs ${n}, which has a library, and doesn't link it.`, "add it to DEPS.");
+  const owed = needs.filter((n) => !declared.has(n));
+  if (owed.length) console.log(`${name}: needs with no C++ library yet: ${owed.join(", ")}`);
   if (manifest.parts === null && !manifest.why) fail("KM007", name, "no parts and no reason.", "add parts, or `why`.");
   if (manifest.parts) {
     const alone = manifest.parts.alone;

@@ -8,6 +8,7 @@
 #include "keel/json.hpp"
 #include "keel/mesh.hpp"
 #include "keel/particles.hpp"
+#include "keel/parts.hpp"
 #include "keel/patterns.hpp"
 #include "keel/schema.hpp"
 #include "keel/sha256.hpp"
@@ -85,9 +86,7 @@ Tokens mesh_tokens(const LookMesh& m) {
   return {u(m.positions.size() / 3), u(m.indices.size()), hex(m.positions), hex(m.normals), hex(m.attrs), hex(m.bodies), hex(m.indices)};
 }
 
-Tokens compile(const Tokens& in) {
-  const Program program = read_specimen(program_from_json(parsed(in.at(0))));
-  const CompiledObject o = compile_object(program, s_of(in.at(1)), static_cast<int>(u(in.at(2))));
+Tokens object_tokens(const CompiledObject& o) {
   std::vector<std::vector<float>> ps, ns, as, bs, pid, vols;
   std::vector<std::vector<std::uint32_t>> ix;
   for (const PartMesh& m : o.meshes) {
@@ -118,6 +117,26 @@ Tokens compile(const Tokens& in) {
   return {d(o.center[0]), d(o.center[1]), d(o.center[2]), d(o.radius), u(o.meshes[0].positions.size() / 3), joined(ps), joined(ns), joined(as), joined(bs), joined(ix), joined(pid), hex(bones), hex(particles), s(sha256_hex(ramps)), joined(vols)};
 }
 
+CompiledObject compiled(const Tokens& in) {
+  return compile_object(read_specimen(program_from_json(parsed(in.at(0)))), s_of(in.at(1)), static_cast<int>(u(in.at(2))));
+}
+Tokens compile(const Tokens& in) { return object_tokens(compiled(in)); }
+/** A frame at a time, then through save and load: the answer must be compile's. */
+Tokens saved(const Tokens& in) {
+  CompileSteps steps(read_specimen(program_from_json(parsed(in.at(0)))), s_of(in.at(1)), static_cast<int>(u(in.at(2))));
+  while (steps.step()) {
+  }
+  return object_tokens(load_object(save_object(steps.finish())));
+}
+
+Tokens manifest(const Tokens& in) {
+  Tokens out;
+  for (const PartEntry& e : specimen_manifest(read_specimen(program_from_json(parsed(in.at(0)))), static_cast<int>(u(in.at(1))))) {
+    out.push_back(s(e.path + "|" + e.tag + "|" + std::to_string(e.id) + "|" + std::to_string(e.full_id) + "|" + std::to_string(e.detail) + "|" + std::to_string(e.vertices) + "|" + std::to_string(e.indices)));
+  }
+  return out;
+}
+
 }  // namespace
 
 void add_specimen_ops(Table& t) {
@@ -138,6 +157,9 @@ void add_specimen_ops(Table& t) {
   };
   t["specimen.compile"] = compile;
   t["specimen.compile-matter"] = compile;
+  t["specimen.saved"] = saved;
+  t["specimen.compile-matter.saved"] = saved;
+  t["specimen.manifest"] = manifest;
   t["specimen.part"] = [](const Tokens& in) {
     const Program program = read_specimen(program_from_json(parsed(in.at(0))));
     const PartMesh m = part_at(program, s_of(in.at(1)), static_cast<int>(u(in.at(3))), static_cast<double>(u(in.at(4))) / kMotionFrames, static_cast<int>(u(in.at(2))));

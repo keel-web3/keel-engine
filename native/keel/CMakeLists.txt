@@ -30,7 +30,7 @@ endfunction()
 keel_module(core)
 keel_module(codec)
 keel_module(entity DEPS core)
-keel_module(particles DEPS core)
+keel_module(particles DEPS core codec)
 keel_module(bake DEPS core codec entity particles)
 keel_module(elevation DEPS core)
 

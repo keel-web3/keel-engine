@@ -23,7 +23,7 @@ std::vector<double> numbers(const Value& v) {
 }
 double at(const Value& v, std::size_t i) { return v[i].as_number(); }
 
-Tokens build(const Tokens& in) {
+Tokens build(const Tokens& in, bool saved) {
   const Value c = json::parse(s_of(in.at(0)));
   const std::vector<double> ga = numbers(c["grid"]);
   HeightGrid g = create_grid(ga[0], ga[1], ga[2], static_cast<int>(ga[3]), static_cast<int>(ga[4]), ga[5]);
@@ -68,6 +68,7 @@ Tokens build(const Tokens& in) {
       }
     }
   }
+  if (saved) g = load_grid(save_grid(g));
   const Elevation e = elevation_of(g);
   std::vector<double> probes, rays, boxes;
   for (const Value& p : c["probes"].as_array()) {
@@ -85,6 +86,9 @@ Tokens build(const Tokens& in) {
 
 }  // namespace
 
-void add_elevation_ops(Table& t) { t["elevation.build"] = build; }
+void add_elevation_ops(Table& t) {
+  t["elevation.build"] = [](const Tokens& in) { return build(in, false); };
+  t["elevation.saved"] = [](const Tokens& in) { return build(in, true); };
+}
 
 }  // namespace keel::vectors

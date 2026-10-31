@@ -9,8 +9,7 @@ const sha = (a: Uint8Array | Float32Array | Float64Array): string => s(createHas
 type Shape = { kind: string; x?: number; z?: number; r?: number; width?: number; depth?: number; yaw?: number; height?: number; blend: number; xs?: number[]; zs?: number[]; half?: number; maxGrade?: number; smoothing?: number; ends?: [number | null, number | null]; endFlat?: [number, number] };
 type Case = { grid: [number, number, number, number, number, number]; hills: { seed: string | number; amplitude: number; scale?: number; octaves?: number; slice: number }; lock?: boolean; shapes?: Shape[]; probes: [number, number][]; rays: number[][]; boxes: number[][] };
 
-export const ELEVATION_OPS: Record<string, Op> = {
-  "elevation.build": ([text]) => {
+const build: Op = ([text]) => {
     const c = JSON.parse(sOf(text!)) as Case, g = createGrid(...c.grid);
     const steps = addHillsSteps(g, c.hills.seed, { amplitude: c.hills.amplitude, ...(c.hills.scale ? { scale: c.hills.scale } : {}), ...(c.hills.octaves ? { octaves: c.hills.octaves } : {}) }, c.hills.slice);
     while (!steps.next().done);
@@ -29,5 +28,7 @@ export const ELEVATION_OPS: Record<string, Op> = {
     const rays = c.rays.map((r) => raycast(e, r[0]!, r[1]!, r[2]!, r[3]!, r[4]!, r[5]!, r[6]!, r[7]!));
     const boxes = c.boxes.flatMap((b) => rangeUnder(g, b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!));
     return [sha(g.data), sha(lock ?? new Uint8Array()), d(e.min), d(e.max), d(e.slope), sha(new Float64Array(made)), sha(new Float64Array(probes)), sha(new Float64Array(rays)), sha(new Float64Array(boxes))];
-  },
 };
+
+// The C++ saves its grid and reloads it before reading anything back: the same answer is the test.
+export const ELEVATION_OPS: Record<string, Op> = { "elevation.build": build, "elevation.saved": build };

@@ -53,22 +53,22 @@
   {
    "name": "specimen",
    "file": "suites/specimen.vec",
-   "sha256": "2825076fb8e583f4dfcee859114289d2bbb037c28031985937f6abdf6109352d",
-   "cases": 216,
+   "sha256": "50c60cfb77d978ffa0115443f1bc1f128245f0822acac09f256a3bded92f1955",
+   "cases": 324,
    "ts": "any"
   },
   {
    "name": "specimen-matter",
    "file": "suites/specimen-matter.vec",
-   "sha256": "dbb82e02dc2c3a56be9996c24090faf469e4e929b893ba2132425eba4cb15583",
-   "cases": 55,
+   "sha256": "ce8d48b01479729c7f9724865b31ebe3d9690a4f1fad6633d6b4b178c7ce3246",
+   "cases": 75,
    "ts": "darwin-arm64"
   },
   {
    "name": "looks",
    "file": "suites/looks.vec",
-   "sha256": "c4435526955a1788b4950caf57a757b8cd7ce87b5b04f402bc13a590da4ff76c",
-   "cases": 3,
+   "sha256": "b8c910c9c0e9e9947053eb3380c39354a0009f63a70f9fbc43be0f61b8ae8710",
+   "cases": 8,
    "ts": "any"
   },
   {
@@ -81,8 +81,8 @@
   {
    "name": "elevation",
    "file": "suites/elevation.vec",
-   "sha256": "ddd1714c54e476c632ed1b9b2b79512fcf1ee4836a18fad4c3ce070dd7fc37de",
-   "cases": 7,
+   "sha256": "71e187d8be966d0a5800993765a9ebfca8ba56299e1963303d37b53cc0bbbf03",
+   "cases": 14,
    "ts": "any"
   }
  ]

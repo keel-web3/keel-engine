@@ -11,41 +11,44 @@
   "identity": "object_scale, skeleton_at",
   "list": [
    {
-    "path": "part[i]",
+    "path": "<joint>.<finish>.<kind>[n]",
     "kind": "mesh",
     "tags": [
      "structure"
     ],
     "on": "its joint",
     "source": "specimen_parts order, patterns expanded",
-    "id": "PartMesh.parts: i"
+    "id": "PartMesh.parts: i",
+    "id_path": "part[i]"
    },
    {
-    "path": "dynamic[n]",
+    "path": "<joint>.<finish>.<kind>[n]",
     "kind": "mesh",
     "tags": [
      "matter"
     ],
     "on": "its joint",
     "source": "program.dynamics",
-    "id": "PartMesh.parts: 1000 + n"
+    "id": "PartMesh.parts: 1000 + n",
+    "id_path": "dynamic[n]"
    },
    {
-    "path": "emitter[n]",
+    "path": "<joint>.<kind>[n]",
     "kind": "particles",
     "tags": [
      "effect"
     ],
     "on": "its joint",
     "source": "program.emitters",
-    "id": null
+    "id": null,
+    "id_path": "emitter[n]"
    }
   ],
   "alone": {
    "function": "part_at",
    "vector": "specimen.part"
   },
-  "lowerLevels": "Detail levels delete entries and specimen_parts renumbers what's left, so an index holds at one level only. No map back to full-level paths yet.",
+  "lowerLevels": "specimen_manifest gives each part at a level its id there and its id in the whole; vector specimen.manifest proves level parts equal full parts through that map",
   "args": [
    {
     "name": "type",
@@ -77,7 +80,12 @@
    }
   ],
   "shared": "shared_object, keyed by canonical program, seed and detail",
-  "save": "Every result is float32 and uint32 arrays",
-  "steps": "Not yet: compile_object runs whole, but a part or frame can be asked for alone"
+  "save": "save_object and load_object; every result is float32 and uint32 arrays; vectors specimen.saved and specimen.compile-matter.saved",
+  "steps": "CompileSteps runs one frame per step; the saved vectors use it",
+  "table": "specimen_manifest(program, level): name, kind, tag, joint, id at that level, id in the whole, detail tier, and vertices and indices for meshes",
+  "ids_kept_by": {
+   "mesh": "PartMesh.parts",
+   "particles": "ParticleView.part (2000 + emitter at that level)"
+  }
  }
 }

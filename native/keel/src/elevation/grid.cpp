@@ -5,6 +5,7 @@
 
 #include "keel/elevation.hpp"
 #include "keel/js_math.hpp"
+#include "keel/plain.hpp"
 
 namespace keel {
 
@@ -15,6 +16,29 @@ HeightGrid create_grid(double x0, double z0, double cell, int w, int h, double h
 
 HeightGrid grid_over(double x0, double z0, double width, double depth, double cell) {
   return create_grid(x0, z0, cell, static_cast<int>(js::max(2, std::ceil(width / cell) + 1)), static_cast<int>(js::max(2, std::ceil(depth / cell) + 1)));
+}
+
+std::vector<std::uint8_t> save_grid(const HeightGrid& g) {
+  PlainWriter w;
+  w.value(g.x0);
+  w.value(g.z0);
+  w.value(g.cell);
+  w.value(g.w);
+  w.value(g.h);
+  w.array(g.data);
+  return w.take();
+}
+
+HeightGrid load_grid(std::span<const std::uint8_t> bytes) {
+  PlainReader r(bytes);
+  HeightGrid g;
+  g.x0 = r.value<double>();
+  g.z0 = r.value<double>();
+  g.cell = r.value<double>();
+  g.w = r.value<int>();
+  g.h = r.value<int>();
+  g.data = r.array<float>();
+  return g;
 }
 
 double sample(const HeightGrid& g, double x, double z) {

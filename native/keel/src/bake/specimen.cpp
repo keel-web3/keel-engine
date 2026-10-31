@@ -335,7 +335,7 @@ std::vector<ParticleView> particles_at(const Program& program, std::string_view 
       }
       for (const ParticleView& v : pool.list()) {
         const double q = age / life, envelope = js::min(1, q / .12, (1 - q) / .12);
-        output.push_back({v.p, v.size * envelope, v.ramp, v.light * envelope});
+        output.push_back({v.p, v.size * envelope, v.ramp, v.light * envelope, 2000 + static_cast<int>(id)});
       }
     }
   }
@@ -368,24 +368,30 @@ PartMesh part_at(const Program& source, std::string_view seed, int index, double
   return out;
 }
 
-CompiledObject compile_object(const Program& program, std::string_view seed, int max_detail) {
-  if (program_detail(program) > max_detail) return compile_object(program_at_detail(program, max_detail), seed);
-  const V3 scale = object_scale(program, seed);
+CompileSteps::CompileSteps(const Program& program, std::string_view seed, int max_detail)
+    : program_(program_detail(program) > max_detail ? program_at_detail(program, max_detail) : program), seed_(seed), scale_(object_scale(program_, seed)) {
   LookMeshOptions options;
   options.around = 10;
   options.rings = 3;
-  const std::vector<RestPart> rest = rest_parts(program, scale, options);
-  CompiledObject out;
-  std::vector<double> matter_bounds;
-  for (int frame = 0; frame < kMotionFrames; ++frame) {
-    const double at = static_cast<double>(frame) / kMotionFrames;
-    PosedFrame f = frame_at(program, seed, scale, rest, at);
-    for (const auto& p : f.points) push3(matter_bounds, p);
-    out.skeletons.push_back(std::move(f.skeleton));
-    out.volumes.push_back(std::move(f.volumes));
-    out.meshes.push_back(std::move(f.mesh));
-    out.particles.push_back(particles_at(program, seed, scale, at));
-  }
+  rest_ = rest_parts(program_, scale_, options);
+}
+
+bool CompileSteps::step() {
+  if (frame_ >= kMotionFrames) return false;
+  const double at = static_cast<double>(frame_) / kMotionFrames;
+  PosedFrame f = frame_at(program_, seed_, scale_, rest_, at);
+  for (const auto& p : f.points) push3(matter_bounds_, p);
+  out_.skeletons.push_back(std::move(f.skeleton));
+  out_.volumes.push_back(std::move(f.volumes));
+  out_.meshes.push_back(std::move(f.mesh));
+  out_.particles.push_back(particles_at(program_, seed_, scale_, at));
+  frame_ += 1;
+  return frame_ < kMotionFrames;
+}
+
+CompiledObject CompileSteps::finish() {
+  CompiledObject out = std::move(out_);
+  const std::vector<double>& matter_bounds = matter_bounds_;
   // One camera for every phase and every direction. Animated geometry never auto-centres or zooms.
   std::vector<double> all;
   for (const LookMesh& m : out.meshes) all.insert(all.end(), m.positions.begin(), m.positions.end());
@@ -406,6 +412,13 @@ CompiledObject compile_object(const Program& program, std::string_view seed, int
   }
   out.radius = radius;
   return out;
+}
+
+CompiledObject compile_object(const Program& program, std::string_view seed, int max_detail) {
+  CompileSteps steps(program, seed, max_detail);
+  while (steps.step()) {
+  }
+  return steps.finish();
 }
 
 std::shared_ptr<const CompiledObject> shared_object(const Program& program, std::string_view seed, int max_detail) {

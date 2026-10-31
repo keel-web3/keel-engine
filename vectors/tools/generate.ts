@@ -167,6 +167,11 @@ function specimen(): string[] {
     for (const seed of SEEDS) for (const detail of [0, 1, 2]) out.push(line("specimen.compile", [text, s(seed), u(detail)]));
     for (const index of [0, 1]) for (const frame of [0, 5, 11]) out.push(line("specimen.part", [text, s("0x5eed"), u(2), u(index), u(frame)]));
   }
+  for (const { program } of programs()) {
+    const text = s(JSON.stringify(program));
+    for (const level of [0, 1, 2]) out.push(line("specimen.manifest", [text, u(level)]));
+    if (!moving(program)) out.push(line("specimen.saved", [text, s("0x5eed"), u(2)]));
+  }
   out.push(line("specimen.shared", [s(JSON.stringify(programs().find((p) => p.name === "finish-metal")!.program)), s("0x5eed")]));
   const good = programs().find((p) => p.name === "finish-matte")!.program;
   const bad: Array<Record<string, unknown>> = [{ ...good, hue: 400 }, { ...good, version: 3 }, { ...good, parts: [] }, { ...good, joints: [{ name: "Bad", parent: "root", pivot: [0, 0, 0] }] }, { ...good, materials: [] }, { ...good, motion: { action: "x", period: 1, tracks: [] } }];
@@ -179,6 +184,7 @@ function specimenMatter(): string[] {
   for (const { program } of programs()) {
     if (!moving(program)) continue;
     for (const seed of SEEDS) out.push(line("specimen.compile-matter", [s(JSON.stringify(program)), s(seed), u(2)]));
+    out.push(line("specimen.compile-matter.saved", [s(JSON.stringify(program)), s("9"), u(1)]));
   }
   for (const [drag, curl, gravity] of [[0, 0, 9.8], [0.8, 0, 0], [0.5, 1.7, 0], [0, 2.2, 1], [1.5, -0.6, 3]] as const) {
     for (const tau of [0, 0.37, 2.5]) out.push(line("particles.motion", [s("[0.1,0.2,0.3]"), s("[1,2,-0.5]"), s("[0.2,-1,0.1]"), d(drag), d(curl), d(gravity), d(tau), d(2)]));
@@ -224,6 +230,7 @@ function looks(): string[] {
   });
   const calls = [{ add: towers }, { add: swatches }, { ramp: role(240, 0.012, 0.93, 0.3, "matte") }, { add: towers }, { add: swatches.slice(0, 7) }, { add: [] }, { ramp: role(-0, 0.104, 0.6, 0.5, "metal") }];
   const out = [5, 6].map((n) => line("look.table", [u(n), s(JSON.stringify(calls))]));
+  for (const texture of ["palette", "looks", "paints", "places", "decals"]) out.push(line("look.texture", [u(6), s(JSON.stringify(calls)), s(texture)]));
   const named = { order: ["primary", "accent", "dark", "glow"], roles: { primary: role(210, 0.12, 0.5, 0.4, "matte", { kind: "stripes", freq: 2, angle: 1, width: 2, shift: 0, ink: "accent" }), accent: role(30, 0.15, 0.6, 0.4, "metal"), dark: role(280, 0.05, 0.25, 0.3, "leather"), glow: role(60, 0.2, 0.8, 0.3, "glow") } };
   out.push(line("look.roles", [s(JSON.stringify(named))]));
   return out;
@@ -262,7 +269,7 @@ function elevation(): string[] {
     ] },
     { grid: [-150, -120, 4, 80, 64, 0], hills: { seed: "nolock", amplitude: 12, slice: 8192 }, shapes: [{ kind: "corridor", ...road, half: 2, blend: 0, maxGrade: 0.05, ends: [null, null] }, { kind: "rect", x: 0, z: 0, width: 10, depth: 40, yaw: -2.2, height: -5, blend: 0 }] },
   ];
-  return cases.map((c) => line("elevation.build", [s(JSON.stringify({ ...c, probes, rays, boxes }))]));
+  return cases.flatMap((c) => ["elevation.build", "elevation.saved"].map((op) => line(op, [s(JSON.stringify({ ...c, probes, rays, boxes }))])));
 }
 
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [

@@ -40,6 +40,7 @@ struct ParticleView {
   double size = 0;
   std::string ramp;
   double light = 0;
+  int part = -1;  // the emitter's id (keel/parts.hpp): 2000 + n, or -1 outside a specimen
 };
 
 struct EmitOptions {
