@@ -2461,7 +2461,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/handheld/test/vectors.mjs",
-        "sha256": "0xb4da8571a8dca26c3c67390fb8a6680ec0430a84c94e0a15af7fc957c67c9237"
+        "sha256": "0xb290f2505779057e942cd5c36967dfd6699b381939f93cb14d51250eb6b42ea4"
       },
       "deployments": [],
       "deployed": false
@@ -4492,7 +4492,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/studio/test/vectors.mjs",
-        "sha256": "0x94856d36d07c74c363bc886426db2af5c6d356b2c3c8d7d5e372804ee10797b6"
+        "sha256": "0xd8ab3d2f22e84eeddaf52d30c65ed8e0b7e81b8a370c80702c57fb1713d32c4d"
       },
       "deployments": [],
       "deployed": false

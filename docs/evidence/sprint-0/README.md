@@ -1,15 +1,15 @@
 # Sprint 0 evidence
 
-Result: **the gate is not met.** `modules:test` fails on 3 vectors in keel/studio and keel/handheld. See `vector-audit.md`.
+Result: **gate met, with one gap: no Linux run.** The owner accepted the current output for the 3 unexplained vectors in keel/studio and keel/handheld on 2026-10-31. See `vector-audit.md`.
 
-All final results are at a9668f9 on this Mac (arm64, Node 22.22.1), with keel-sdk beside it at f06fd46 plus uncommitted work from another session.
+Results are at a9668f9 on this Mac (arm64, Node 22.22.1), with keel-sdk beside it at f06fd46 plus uncommitted work from another session. modules:test and modules:check were rerun after the owner accepted the 3 vectors.
 
 | Gate | Result | Counts |
 | --- | --- | --- |
 | typecheck | Pass | 0 errors |
 | tests | Pass | 1,987: 1,923 pass, 0 fail, 64 skip |
 | modules:check | Pass | Pipeline files and catalog current |
-| modules:test | **Fail** | 54 of 56 modules pass, 3 vectors fail |
+| modules:test | Pass | 56 of 56 modules, 227 vectors, after the owner accepted 3 |
 | modules:reproduce | Pass | 56 modules, identical digests on both builds |
 
 Not gates, but recorded:

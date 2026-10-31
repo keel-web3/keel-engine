@@ -50,3 +50,15 @@ The handheld table digest also moved later on purpose (f9f0034, d-pad span 22.4 
 ## x64 check
 
 Every vector was also run from readable source on the Windows PC (x64, Node 24.13.0), against a9668f9. The only mismatches were the 3 above. keel/runtime could not run in that probe, and scene's `angles` vector showed a probe artifact only (NaN against null), so neither result is meaningful. This is not a gate run: it skips the minified bytes.
+
+## Owner decision
+
+On 2026-10-31 the owner chose to accept current output for all three. No cause was found, so this records today's values; it doesn't explain the old ones.
+
+| Module | Vector | New value |
+| --- | --- | --- |
+| keel/studio | tables and constants | `aef85d131202307d6adcc3a7e88f16c6c6da2e96bf09b9256ca599e7a675b513` |
+| keel/handheld | tables and constants | `8d5c5f2bb1856e053d87688b33f0a0117df50716f00bf682c1459ffd776411ee` |
+| keel/handheld | triangle counts | `[8757,19883]` |
+
+Both the readable build and the shipped bytes gave these values. `modules:test` then passed 56 of 56 modules and 227 vectors, and `modules:check` passed after reindexing. All 56 output digests still match `module-digests.json`. The catalog changed only in the digests of the two vector files.
