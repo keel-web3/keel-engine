@@ -3260,7 +3260,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/lit/test/vectors.mjs",
-        "sha256": "0xaf8fb32da7bdfaea2ddc60673ce8e0be64196832afb76ea5adc127c8276a0900"
+        "sha256": "0xb866411397ae55a18db396fc569220715dc2ddb56943cb67a12e16c2f5ecbb67"
       },
       "deployments": [],
       "deployed": false
@@ -3408,7 +3408,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/materials/test/vectors.mjs",
-        "sha256": "0x9d7bbf9d52dc4ed6fe792bf9f6ee6a3cd8d844621c6d504f944c8702bed1037b"
+        "sha256": "0x280220b55ad7af5d193a85925bb0e629d4a9f17dab10f111b3cc482f1984433f"
       },
       "deployments": [],
       "deployed": false
@@ -4814,7 +4814,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/tree-mechanics/test/vectors.mjs",
-        "sha256": "0xadba931c4137bf91ec07ad89fd13fb80ee00390816e0794fb11b2540ee3b5d3b"
+        "sha256": "0x949e5025e1965f6451b2c1e38f78a1911f4f0463788835ae2ed3ee0b1d7c57e9"
       },
       "deployments": [],
       "deployed": false

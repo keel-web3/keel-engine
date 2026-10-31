@@ -19,7 +19,7 @@ export default await engineVectors(import.meta.url, [
       const a = paintMaterialAtlas({ size: 96, pixels: 16, seed: 7 });
       return { bytes: a.rgba.length, digest: await digest(Array.from(a.rgba)) };
     },
-    expect: {"count":28,"digest":"05d55aa5cfd93e23695b484f88012bcd90804381b758f629fd46419e3b70d67f"},
+    expect: {"bytes":36864,"digest":"ae34e848282797ca0d10fbfede75ca561b3ac87b99532389db0f85ba15151641"},
   },
   {
     name: "pixel art scaled up is read at its own resolution",

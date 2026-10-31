@@ -35,6 +35,6 @@ export default await engineVectors(import.meta.url, [
       g.computeBoundingBox();
       return { vertices: g.getAttribute("position").count, triangles: g.getIndex().count / 3, min: g.boundingBox.min.toArray(), max: g.boundingBox.max.toArray(), digest: await digest(Array.from(g.getAttribute("position").array)) };
     },
-    expect: {"count":113,"digest":"38d783ff2788407771ab5bc4df0dc168d466e81f0e3b0d9c23388ec228f76c09"},
+    expect: {"vertices":94,"triangles":104,"min":[-1,-2,-3],"max":[1,2,3],"digest":"09fcfd8adb6effc20d2a5dc8d195c6e3a0b556704e517bd31509181fd858c62d"},
   },
 ]);
