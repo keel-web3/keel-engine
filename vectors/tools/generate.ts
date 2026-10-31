@@ -281,6 +281,37 @@ function maths(): string[] {
   return out;
 }
 
+const COLOURS = [null, [0, 0, 0], [12, 20, 40], [60, 80, 120], [120, 140, 170], [200, 210, 220], [255, 255, 255], [40, 10, 10], [120, 30, 20], [220, 90, 40], [250, 200, 120], [10, 40, 20], [30, 110, 60], [180, 240, 160], [255, 120, 200], [90, 0, 140]];
+const RAMPS = { key: [1, 5], accent: [6, 4], outside: [11, 3], accent2: [13, 3] };
+const ROLES = [
+  { band: "near", family: "wood" }, { band: "near", family: "wood", side: "shade" }, { band: "near", family: "metal", side: "edge" }, { band: "near", family: "organic" }, { band: "near", family: "organic", side: "shade" },
+  { band: "mid", family: "stone" }, { band: "mid", family: "cloth", side: "shade" }, { band: "mid", family: "glow" }, { band: "far", family: "sky" }, { band: "far", family: "fog" }, { band: "far", family: "stone", side: "shade" },
+  { band: "near", family: "glass", side: "shade" }, { band: "near", family: "cloth", object: "7", part: "hem" }, { band: "mid", family: "wood", object: "door" },
+];
+const PLANS = [
+  { seed: "scene-7" }, { seed: "scene-8", steps: { near: 5, mid: 4 } }, { seed: "x", steps: { far: 3 }, bias: { near: 1, far: 2 } }, { seed: "calm", variety: 0 }, { seed: "half", variety: 0.4, shade: "hatch" },
+  { seed: "plain", shade: false, edge: false, aerial: false },
+  { seed: "ov", overrides: { all: { contrast: 0.9 }, bands: { far: { steps: 4.4, flat: 3 } }, families: { wood: { id: "weave", gamma: 1.3 } }, sides: { edge: { solid: false, scale: 2.4 } }, objects: { door: { phase: [3, 5], bias: 1 } }, parts: { "7/hem": { id: "hatch", pivot: 0.3 } } } },
+];
+
+function screens(): string[] {
+  const out = [line("screen.index", [u(9), u(40_000)]), line("screen.pairs", []), line("screen.solid", [u(4), u(20_000)]), line("screen.lums", [s(JSON.stringify(COLOURS))])];
+  for (const id of ["bayer2", "bayer4", "bayer8", "chunky", "halftone", "coarseDot", "lines", "diagonal", "hatch", "stipple", "ign", "checker", "weave"]) {
+    out.push(line("screen.measure", [s(id)]));
+    for (const [w, h] of [[32, 32], [64, 200], [128, 128], [320, 240]]) out.push(line("screen.target", [u(w!), u(h!), s(id)]));
+  }
+  for (const family of ["ordered", "dot", "line", "noise", "pattern"]) for (const [w, h] of [[48, 48], [49, 200], [128, 128], [129, 129]]) out.push(line("screen.target", [u(w!), u(h!), s(family)]));
+  for (const accent of [0, 1, 2, 3]) for (const share of [999, 0, 1, 8, 16, 31, 32]) out.push(line("screen.accent", [u(accent), u(share)]));
+  for (const m of ["glass", "brass", "oak", "plastic", "bone", "wool", "fire", "ice-cream", "Tinfoil", "", "ROSEWOOD", "pcb", "memfoam", "nothing"]) out.push(line("screen.family", [s(m)]));
+  const layers = [{ id: "stipple", steps: 5, bias: 0 }, { id: "bayer4", steps: 6, bias: 1 }, { id: "halftone", steps: 7, bias: 0 }, { id: "ign", steps: 5, bias: 2 }, { id: "diagonal", steps: 4, bias: 0 }];
+  for (const seed of [1, 2]) for (const [t, region] of [[0, undefined], [0.37, [4, 3, 40, 22]]] as const) out.push(line("screen.quantize", [s(JSON.stringify({ width: 48, height: 32, seed, t, ...(region ? { region } : {}), ramps: RAMPS, colours: COLOURS, screens: layers }))]));
+  for (const plan of PLANS) {
+    out.push(line("screen.plan", [s(JSON.stringify({ plan, roles: ROLES }))]));
+    for (const moved of [false, true]) out.push(line("screen.depth", [s(JSON.stringify({ width: 48, height: 32, seed: 3, t: 0.25, ramps: RAMPS, colours: COLOURS, plan, roles: ROLES, moved }))]));
+  }
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -300,6 +331,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "elevation", ts: "any", cases: elevation },
   { name: "maths", ts: "any", cases: maths },
   { name: "maths-host", ts: "darwin-arm64", cases: mathsHost },
+  { name: "screens", ts: "darwin-arm64", cases: screens },
 ];
 
 const check = process.argv.includes("--check");

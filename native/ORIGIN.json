@@ -420,8 +420,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/dither.ts",
-   "verbatim": true,
-   "sha256": "1feee1d66a1972f8a9f8c98aeb105e3ae87d3b3f250c76227a3da66da76c623b"
+   "verbatim": false,
+   "sha256": "a148dd2e6075862b79de6bb14ce3fe39952bac3c126a4f9d03ba6e8ed0a0aa07"
   },
   {
    "path": "native/keel/include/keel/dmath.hpp",
@@ -797,8 +797,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/dither.ts",
-   "verbatim": true,
-   "sha256": "8ea077353ca405ddc0ac034d21471197712e5e7033e924ce6b9b8c828b9122c6"
+   "verbatim": false,
+   "sha256": "f4c4fab030b04c71445c720ee8510bf6d2b0db9ccb50310d594e966942aa0a1d"
   },
   {
    "path": "native/keel/src/core/dmath.cpp",
@@ -1205,6 +1205,7 @@
   "native/keel/include/keel/noise.hpp",
   "native/keel/include/keel/parts.hpp",
   "native/keel/include/keel/plain.hpp",
+  "native/keel/include/keel/quantize.hpp",
   "native/keel/include/keel/sdf.hpp",
   "native/keel/manifest/bake.json",
   "native/keel/manifest/codec.json",
@@ -1216,6 +1217,7 @@
   "native/keel/src/bake/parts.cpp",
   "native/keel/src/core/hash.cpp",
   "native/keel/src/core/noise.cpp",
+  "native/keel/src/core/quantize.cpp",
   "native/keel/src/core/sdf.cpp",
   "native/keel/src/elevation/grid.cpp",
   "native/keel/src/elevation/raycast.cpp",
@@ -1227,7 +1229,9 @@
   "native/keel/test/vectors/elevation_ops.cpp",
   "native/keel/test/vectors/look_ops.cpp",
   "native/keel/test/vectors/main.cpp",
+  "native/keel/test/vectors/maths_draw.hpp",
   "native/keel/test/vectors/maths_ops.cpp",
+  "native/keel/test/vectors/screen_ops.cpp",
   "native/keel/test/vectors/specimen_ops.cpp",
   "native/keel/test/vectors/vectors.hpp"
  ]

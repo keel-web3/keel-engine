@@ -4,11 +4,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <set>
+#include <stdexcept>
+#include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "keel/colour.hpp"
 #include "keel/dmath.hpp"
+#include "keel/js_math.hpp"
 #include "keel/jsmath.hpp"
 
 namespace keel {
@@ -221,6 +229,188 @@ std::optional<ScreenId> screen_named(std::string_view name) {
 }
 
 const std::array<std::uint8_t, 4096>& blue_noise() { return kBlueNoise; }
+
+int screen_index(double light, int x, int y, const LayerScreen& screen, int ramp_len, std::span<const float> lums) {
+  const int steps = screen.steps;
+  const double v = (light < 0 ? 0 : light > 1 ? 1 : light) * (steps - 1);
+  const double base = std::floor(v);
+  const double threshold = screen_at(screen.id, x, y);
+  const auto entry = [&](double q) {
+    const double at = js_round((q / (steps - 1)) * (ramp_len - 1 - screen.bias)) + (q > 0 ? screen.bias : 0);
+    return at < 0 ? 0 : at >= ramp_len ? ramp_len - 1 : static_cast<int>(at);
+  };
+  double f = v - base;
+  if (!lums.empty() && f > 0 && base < steps - 1) {
+    const double L0 = lums[static_cast<std::size_t>(entry(base))], L1 = lums[static_cast<std::size_t>(entry(base + 1))];
+    if (L1 > L0 + 1e-6) {
+      const double Lt = L0 + f * (L1 - L0);
+      f = (jsmath::pow(Lt, 3) - jsmath::pow(L0, 3)) / (jsmath::pow(L1, 3) - jsmath::pow(L0, 3));
+    }
+  }
+  return entry(base + (f > threshold ? 1 : 0));
+}
+
+namespace {
+
+// dither.ts SCREEN_KIND, in ScreenId order: family and grain.
+constexpr std::array<std::pair<ScreenFamily, int>, kScreenCount> kKinds = {{{ScreenFamily::ordered, 1},
+                                                                            {ScreenFamily::ordered, 1},
+                                                                            {ScreenFamily::ordered, 1},
+                                                                            {ScreenFamily::ordered, 3},
+                                                                            {ScreenFamily::dot, 2},
+                                                                            {ScreenFamily::dot, 3},
+                                                                            {ScreenFamily::line, 2},
+                                                                            {ScreenFamily::line, 2},
+                                                                            {ScreenFamily::line, 2},
+                                                                            {ScreenFamily::noise, 1},
+                                                                            {ScreenFamily::noise, 1},
+                                                                            {ScreenFamily::pattern, 3},
+                                                                            {ScreenFamily::pattern, 3}}};
+struct Pair { ScreenId a, b; int score; };
+constexpr Pair kPairs[] = {{ScreenId::halftone, ScreenId::bayer4, 4}, {ScreenId::halftone, ScreenId::bayer8, 3}, {ScreenId::coarse_dot, ScreenId::bayer8, 4},
+                           {ScreenId::coarse_dot, ScreenId::bayer4, 3}, {ScreenId::hatch, ScreenId::stipple, 4}, {ScreenId::lines, ScreenId::halftone, 4},
+                           {ScreenId::diagonal, ScreenId::ign, 3}, {ScreenId::chunky, ScreenId::bayer8, 3}, {ScreenId::chunky, ScreenId::bayer4, 2},
+                           {ScreenId::hatch, ScreenId::bayer8, 3}, {ScreenId::weave, ScreenId::bayer8, 2}, {ScreenId::checker, ScreenId::stipple, 0},
+                           {ScreenId::halftone, ScreenId::coarse_dot, 1}};
+// KIND_PAIRS as a table: it's symmetric, by family in enum order.
+constexpr int kKindPairs[5][5] = {{1, 3, 2, 2, 1}, {3, 1, 3, 2, 1}, {2, 3, 0, 2, 0}, {2, 2, 2, 0, 1}, {1, 1, 0, 1, 0}};
+// TARGET_SCREENS by family, then band.
+constexpr ScreenId kTarget[5][3] = {{ScreenId::bayer2, ScreenId::bayer4, ScreenId::bayer8},
+                                    {ScreenId::bayer2, ScreenId::halftone, ScreenId::halftone},
+                                    {ScreenId::bayer2, ScreenId::lines, ScreenId::hatch},
+                                    {ScreenId::ign, ScreenId::stipple, ScreenId::stipple},
+                                    {ScreenId::checker, ScreenId::bayer4, ScreenId::weave}};
+constexpr int kTargetSteps[3] = {3, 5, 7};
+// SCREEN_MIN_BAND, in ScreenId order.
+constexpr Band kMinBand[kScreenCount] = {Band::tiny, Band::small, Band::large, Band::large, Band::small, Band::large, Band::small,
+                                         Band::small, Band::large, Band::small, Band::tiny, Band::tiny, Band::large};
+constexpr std::string_view kFamilies[5] = {"ordered", "dot", "line", "noise", "pattern"};
+constexpr std::string_view kBands[3] = {"tiny", "small", "large"};
+
+/** Number.prototype.toFixed: of the two nearest decimals, the larger on an exact tie, which printf's even-digit rule isn't. */
+std::string to_fixed(double x, int digits) {
+  char exact[512];
+  std::snprintf(exact, sizeof exact, "%.*f", digits + 60, std::fabs(x));
+  std::string text(exact);
+  const std::size_t cut = text.find('.') + static_cast<std::size_t>(digits) + 1;
+  const bool up = text[cut] >= '5';
+  text.resize(cut);
+  if (up) {
+    int i = static_cast<int>(text.size()) - 1;
+    for (; i >= 0; --i) {
+      if (text[static_cast<std::size_t>(i)] == '.') continue;
+      if (text[static_cast<std::size_t>(i)] == '9') { text[static_cast<std::size_t>(i)] = '0'; continue; }
+      ++text[static_cast<std::size_t>(i)];
+      break;
+    }
+    if (i < 0) text.insert(0, "1");
+  }
+  return (x < 0 && text.find_first_not_of("0.") != std::string::npos ? "-" : "") + text;
+}
+double fixed(double x, int digits) { return std::strtod(to_fixed(x, digits).c_str(), nullptr); }
+
+}  // namespace
+
+std::string_view name_of(ScreenFamily family) { return kFamilies[static_cast<int>(family)]; }
+std::string_view name_of(Band band) { return kBands[static_cast<int>(band)]; }
+
+int screen_pair(ScreenId a, ScreenId b) {
+  if (a == b) return 0;
+  for (const Pair& p : kPairs) {
+    if ((p.a == a && p.b == b) || (p.a == b && p.b == a)) return p.score;
+  }
+  const auto [ka, ga] = kKinds[static_cast<std::size_t>(a)];
+  const auto [kb, gb] = kKinds[static_cast<std::size_t>(b)];
+  if (ga == 3 && gb == 3) return 0;
+  return kKindPairs[static_cast<int>(ka)][static_cast<int>(kb)];
+}
+
+Band band_of(double width, double height) {
+  const double side = js::min(width, height);
+  return side <= 48 ? Band::tiny : side <= 128 ? Band::small : Band::large;
+}
+
+TargetScreen screen_for_target(double width, double height, std::string_view preference) {
+  const Band band = band_of(width, height);
+  const int b = static_cast<int>(band);
+  ScreenFamily family;
+  ScreenId id;
+  if (const auto named = screen_named(preference)) {
+    family = kKinds[static_cast<std::size_t>(*named)].first;
+    id = static_cast<int>(kMinBand[static_cast<std::size_t>(*named)]) <= b ? *named : kTarget[static_cast<int>(family)][b];
+  } else {
+    int f = 0;
+    while (f < 5 && kFamilies[f] != preference) ++f;
+    if (f == 5) throw std::invalid_argument("Unknown screen or family: " + std::string(preference));
+    family = static_cast<ScreenFamily>(f);
+    id = kTarget[f][b];
+  }
+  return {{id, kTargetSteps[b], 0}, family, band};
+}
+
+ScreenMeasure measure_screen(ScreenId id, int T) {
+  std::vector<double> vals;
+  std::set<std::string> levels;
+  std::array<int, 16> bins{};
+  for (int y = 0; y < T; ++y) {
+    for (int x = 0; x < T; ++x) {
+      const double v = screen_at(id, x, y);
+      vals.push_back(v);
+      levels.insert(to_fixed(v, 4));
+      ++bins[static_cast<std::size_t>(js::min(15.0, std::floor(v * 16)))];
+    }
+  }
+  ScreenMeasure m;
+  m.levels = static_cast<int>(levels.size());
+  m.max_bin = static_cast<double>(*std::max_element(bins.begin(), bins.end())) / static_cast<double>(vals.size());
+  double sum = 0;
+  for (const double v : vals) sum += v;
+  const double mean = sum / static_cast<double>(vals.size());
+  double spread = 0;
+  for (const double v : vals) spread += jsmath::pow(v - mean, 2);
+  double varr = spread / static_cast<double>(vals.size());
+  if (varr == 0) varr = 1;
+  const auto corr = [&](int dx, int dy) {
+    double acc = 0;
+    int n = 0;
+    for (int y = 0; y < T - 8; ++y) {
+      for (int x = 8; x < T - 8; ++x) {
+        acc += (screen_at(id, x, y) - mean) * (screen_at(id, x + dx, y + dy) - mean);
+        ++n;
+      }
+    }
+    return acc / n / varr;
+  };
+  struct Shift { double r; int dx, dy; };
+  std::vector<Shift> shifts;
+  double r_max = -std::numeric_limits<double>::infinity();
+  for (int dy = 0; dy <= 8; ++dy) {
+    for (int dx = -8; dx <= 8; ++dx) {
+      if (dy > 0 || dx > 0) {
+        shifts.push_back({corr(dx, dy), dx, dy});
+        r_max = js::max(r_max, shifts.back().r);
+      }
+    }
+  }
+  const Shift* best = nullptr;
+  double reach = 0;
+  for (const Shift& s : shifts) {
+    if (s.r <= r_max - 0.02) continue;
+    const double h = dhypot(s.dx, s.dy);
+    if (!best || h < reach) { best = &s; reach = h; }
+  }
+  const double angle = std::fmod((jsmath::atan2(best->dy, best->dx) * 180) / 3.141592653589793 + 180, 180.0);
+  m.period = fixed(reach, 2);
+  m.angle = fixed(angle, 1);
+  m.r = fixed(best->r, 2);
+  constexpr int kUnit[4][3] = {{0, 1, 0}, {45, 1, 1}, {90, 0, 1}, {135, -1, 1}};
+  double unit[4], top = -std::numeric_limits<double>::infinity();
+  for (int i = 0; i < 4; ++i) { unit[i] = corr(kUnit[i][1], kUnit[i][2]); top = js::max(top, unit[i]); }
+  for (int i = 0; i < 4; ++i) {
+    if (unit[i] > top - 0.02) m.lines.push_back(kUnit[i][0]);
+  }
+  return m;
+}
 
 double screen_at(ScreenId id, int x, int y) {
   switch (id) {

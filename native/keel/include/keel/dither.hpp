@@ -19,7 +19,9 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
+#include <vector>
 
 namespace keel {
 
@@ -34,6 +36,41 @@ std::optional<ScreenId> screen_named(std::string_view name);
 
 /** SCREENS[id].at(x, y): the threshold in 0..1 at pixel (x, y). */
 double screen_at(ScreenId id, int x, int y);
+
+/** A layer screen: which map, how many tone steps on the ramp, and where the steps sit. */
+struct LayerScreen {
+  ScreenId id = ScreenId::bayer4;
+  int steps = 2;
+  int bias = 0;
+};
+
+enum class ScreenFamily : std::uint8_t { ordered, dot, line, noise, pattern };
+enum class Band : std::uint8_t { tiny, small, large };
+std::string_view name_of(ScreenFamily family);
+std::string_view name_of(Band band);
+
+/** A screen chosen for a target: a layer screen, and why. */
+struct TargetScreen {
+  LayerScreen screen;
+  ScreenFamily family = ScreenFamily::ordered;
+  Band band = Band::large;
+};
+
+/** screenIndex: a ramp index in [0, ramp_len). `lums` (null or empty for none) mixes two tones in light; its `**` is keel::jsmath's. */
+int screen_index(double light, int x, int y, const LayerScreen& screen, int ramp_len, std::span<const float> lums = {});
+/** How well two screens sit in one picture: 0 (never) .. 4. */
+int screen_pair(ScreenId a, ScreenId b);
+Band band_of(double width, double height);
+/** `preference` is a family or a screen's name, default "ordered". Throws on anything else. */
+TargetScreen screen_for_target(double width, double height, std::string_view preference = "ordered");
+
+/** What measureScreen finds in a map, taken from the map rather than its label. */
+struct ScreenMeasure {
+  int levels = 0;
+  double max_bin = 0, period = 0, angle = 0, r = 0;
+  std::vector<int> lines;
+};
+ScreenMeasure measure_screen(ScreenId id, int tile = 24);
 
 /** The stipple's blue-noise tile: byte (y & 63) * 64 + (x & 63); stipple's threshold is (byte + 0.5) / 256. */
 const std::array<std::uint8_t, 4096>& blue_noise();

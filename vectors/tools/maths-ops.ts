@@ -8,7 +8,7 @@ import { d, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 export const sha = (a: Uint8Array | Float32Array | Float64Array): string => s(createHash("sha256").update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest("hex"));
 
 /** The same xorshift as ops.ts's `draws`; a value in -4..4 unless the case wants 0..1. */
-function drawer(seed: number): () => number {
+export function drawer(seed: number): () => number {
   let x = seed >>> 0;
   return () => {
     x ^= x << 13; x >>>= 0;

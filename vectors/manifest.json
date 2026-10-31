@@ -98,6 +98,13 @@
    "sha256": "719414ce19feea200ced37bb32c4155f6de94765046e65932c5aba29c9763cb3",
    "cases": 3,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "screens",
+   "file": "suites/screens.vec",
+   "sha256": "eb4f3501f4af4b7f2f836ad888469cf5f2cfce5d9cc357e94ed0ec414f39e038",
+   "cases": 156,
+   "ts": "darwin-arm64"
   }
  ]
 }

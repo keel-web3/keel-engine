@@ -9,6 +9,7 @@ import { canonicalJson } from "../../packages/replay/src/run.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
+import { SCREEN_OPS } from "./screen-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 
@@ -81,6 +82,7 @@ export const OPS: Record<string, Op> = {
   ...LOOK_OPS,
   ...ELEVATION_OPS,
   ...MATHS_OPS,
+  ...SCREEN_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */

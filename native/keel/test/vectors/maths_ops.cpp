@@ -12,30 +12,14 @@
 #include "keel/noise.hpp"
 #include "keel/sdf.hpp"
 #include "keel/sha256.hpp"
+#include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
 
 namespace keel::vectors {
 namespace {
 
-using Draw = std::function<double()>;
-
-Draw drawer(std::uint32_t seed) {
-  return [x = seed]() mutable {
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    return x / 4294967296.0;
-  };
-}
 std::string sha_doubles(const std::vector<double>& a) {
   return s(sha256_hex(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(a.data()), a.size() * sizeof(double))));
-}
-// Calls take their arguments in order: C++ doesn't promise that inside one argument list, so each is drawn into a name first.
-template <std::size_t N>
-std::array<double, N> take(Draw& r) {
-  std::array<double, N> v{};
-  for (double& x : v) x = r();
-  return v;
 }
 double c(double r) { return (r - 0.5) * 8; }
 int whole(double r, double n) { return static_cast<int>(std::floor(r * n)); }
