@@ -42,6 +42,27 @@
    "sha256": "74580eece42106d20e0fc332b75c4c363378ca855c744c30d295e3259235173d",
    "cases": 27,
    "ts": "any"
+  },
+  {
+   "name": "mesh",
+   "file": "suites/mesh.vec",
+   "sha256": "5a9acc4075e40529665f33dff477d95ff1104e3ba30b2963f18d3787813ef097",
+   "cases": 13,
+   "ts": "any"
+  },
+  {
+   "name": "specimen",
+   "file": "suites/specimen.vec",
+   "sha256": "e07855bf2775d8268a0a0fdd9393d01bf2e4e1e6c74138033bfa1b22bcea423f",
+   "cases": 215,
+   "ts": "any"
+  },
+  {
+   "name": "specimen-matter",
+   "file": "suites/specimen-matter.vec",
+   "sha256": "dbb82e02dc2c3a56be9996c24090faf469e4e929b893ba2132425eba4cb15583",
+   "cases": 55,
+   "ts": "darwin-arm64"
   }
  ]
 }

@@ -336,6 +336,32 @@ std::vector<ParticleView> particles_at(const Program& program, std::string_view 
   return output;
 }
 
+PartMesh part_at(const Program& source, std::string_view seed, int index, double at, int max_detail) {
+  const Program program = program_at_detail(source, max_detail);
+  const V3 scale = object_scale(program, seed);
+  const std::vector<Part> parts = specimen_parts(program);
+  const Part& part = parts.at(static_cast<std::size_t>(index));
+  const std::string joint = part.joint.value_or("root");
+  const Skeleton skel = skeleton_at(program, scale, at);
+  const PosedBone& bone = skel.bone(joint);
+  const V3 pivot = scaled(pivot_of(program, joint), scale);
+  const LookMeshOptions options{.around = 10, .rings = 3};
+  const LookMesh m = look_mesh(world_of(std::span<const Part>(&part, 1), scale), options);
+  PartMesh out;
+  std::vector<double> ps, ns;
+  for (std::size_t v = 0; v + 2 < m.positions.size(); v += 3) {
+    push3(ps, bone_to_world(bone, {m.positions[v] - pivot[0], m.positions[v + 1] - pivot[1], m.positions[v + 2] - pivot[2]}));
+    push3(ns, apply3(bone.m, {m.normals[v], m.normals[v + 1], m.normals[v + 2]}));
+  }
+  out.positions.assign(ps.begin(), ps.end());
+  out.normals.assign(ns.begin(), ns.end());
+  out.attrs = m.attrs;
+  out.bodies = m.bodies;
+  out.indices = m.indices;
+  out.parts.assign(m.positions.size() / 3, static_cast<float>(index));
+  return out;
+}
+
 CompiledObject compile_object(const Program& program, std::string_view seed, int max_detail) {
   if (program_detail(program) > max_detail) return compile_object(program_at_detail(program, max_detail), seed);
   const V3 scale = object_scale(program, seed);
@@ -366,7 +392,7 @@ CompiledObject compile_object(const Program& program, std::string_view seed, int
   out.center = {(bounds[0] + bounds[3]) / 2, (bounds[1] + bounds[4]) / 2, (bounds[2] + bounds[5]) / 2};
   double radius = .05;
   for (int angle = 0; angle < 16; ++angle) {
-    const double c = jsmath::cos(angle * kPi / 8), s = jsmath::sin(angle * kPi / 8);
+    const double c = dcos(angle * kPi / 8), s = dsin(angle * kPi / 8);
     for (std::size_t i = 0; i + 2 < all.size(); i += 3) {
       const double x = all[i] - out.center[0], y = all[i + 1] - out.center[1], z = all[i + 2] - out.center[2];
       radius = js::max(radius, std::fabs(x * c + z * s), std::fabs(y * .98 - (-x * s + z * c) * .2));

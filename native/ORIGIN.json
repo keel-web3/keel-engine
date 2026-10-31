@@ -602,8 +602,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen.ts",
-   "verbatim": true,
-   "sha256": "9993fa78df3196de247c56f63994db0d09cae5b1f1c06ccaf4472e544f60fe73"
+   "verbatim": false,
+   "sha256": "acf0a3c99070ae8e0494b793fe9ba69831ab6432302eeb1e674be5317c9d53f3"
   },
   {
    "path": "native/keel/include/keel/specimen_read.hpp",
@@ -671,7 +671,7 @@
    "sha256": "cf58a527779a353a275984903df734f9cc9aaa39c4dfff1eebac62095a918284"
   },
   {
-   "path": "native/keel/src/codec/patterns.cpp",
+   "path": "native/keel/src/bake/patterns.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/codec/patterns.cpp",
@@ -723,7 +723,7 @@
    "sha256": "73e9f2c5b62391b42586df13668652ef4cf69634997b4b3f5c4dfb97d077e675"
   },
   {
-   "path": "native/keel/src/codec/specimen_read.cpp",
+   "path": "native/keel/src/bake/specimen_read.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/codec/specimen_read.cpp",
@@ -1048,7 +1048,7 @@
    "sha256": "a55aea6f9ca73b37145c823981127ac67fa3b800da13d97ed39770374184db9b"
   },
   {
-   "path": "native/keel/src/core/look_table.cpp",
+   "path": "native/keel/src/bake/look_table.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/core/look_table.cpp",
@@ -1074,7 +1074,7 @@
    "sha256": "98edd684107f541023e306fef6c0dfb7b69ff4445d70cf13c1840a1aa7226dcb"
   },
   {
-   "path": "native/keel/src/specimen/js_math.hpp",
+   "path": "native/keel/src/bake/js_math.hpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/js_math.hpp",
@@ -1087,7 +1087,7 @@
    "sha256": "4780d8c5b33a23f6da432375331829435392cb977b247ce005399da9147429cb"
   },
   {
-   "path": "native/keel/src/specimen/matter.cpp",
+   "path": "native/keel/src/bake/matter.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/matter.cpp",
@@ -1100,7 +1100,7 @@
    "sha256": "c671343198accfdec3eafdf7cd01f9fe7c5118796aee46bbb4d01532c1331882"
   },
   {
-   "path": "native/keel/src/specimen/mesh.cpp",
+   "path": "native/keel/src/bake/mesh.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/mesh.cpp",
@@ -1113,7 +1113,7 @@
    "sha256": "31c5a4094f87d57eda3c2810c8a65ae651fa61f7be52c7fc8909b341564eb31f"
   },
   {
-   "path": "native/keel/src/specimen/particles.cpp",
+   "path": "native/keel/src/particles/particles.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/particles.cpp",
@@ -1126,7 +1126,7 @@
    "sha256": "3afea42fa40ff58759e6d97ac0ced266ea7500a871ec75113ab4829ca955ccd0"
   },
   {
-   "path": "native/keel/src/specimen/rig.cpp",
+   "path": "native/keel/src/entity/rig.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/rig.cpp",
@@ -1139,7 +1139,7 @@
    "sha256": "c37fce05bfffbc1e337cc7a386fd5a3aba12b9c0bfe0bc2aacc2d91c91d5542a"
   },
   {
-   "path": "native/keel/src/specimen/specimen.cpp",
+   "path": "native/keel/src/bake/specimen.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/specimen.cpp",
@@ -1148,11 +1148,11 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen.ts",
-   "verbatim": true,
-   "sha256": "45e0c96c9fe35502119f07117a704982059d58bc6bd00afdf350fdd4b97e40f7"
+   "verbatim": false,
+   "sha256": "58c526395dfa735952e6c318ec269ade20382f19e349cb3b2761918cd54ea78c"
   },
   {
-   "path": "native/keel/src/specimen/sprite.cpp",
+   "path": "native/keel/src/bake/sprite.cpp",
    "source": {
     "repo": "rictus",
     "path": "native/keel/src/specimen/sprite.cpp",
@@ -1200,9 +1200,16 @@
   "native/cmake/sdl3.cmake",
   "native/gpu/CMakeLists.txt",
   "native/keel/CMakeLists.txt",
+  "native/keel/manifest/bake.json",
+  "native/keel/manifest/codec.json",
+  "native/keel/manifest/core.json",
+  "native/keel/manifest/entity.json",
+  "native/keel/manifest/particles.json",
   "native/keel/test/CMakeLists.txt",
+  "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/core_ops.cpp",
   "native/keel/test/vectors/main.cpp",
+  "native/keel/test/vectors/specimen_ops.cpp",
   "native/keel/test/vectors/vectors.hpp"
  ]
 }

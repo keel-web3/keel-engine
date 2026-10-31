@@ -1,0 +1,6 @@
+{
+ "id": "keel/core",
+ "deps": [],
+ "parts": null,
+ "why": "Exact maths, seeds and colour: functions, not generated things, so nothing to target."
+}

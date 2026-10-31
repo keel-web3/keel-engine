@@ -12,7 +12,7 @@ Every build passes `-ffp-contract=off`, because a fused multiply-add rounds once
 
 | Folder | What |
 | --- | --- |
-| `keel/` | `keel_core`, `keel_codec` and `keel_specimen`: no platform code |
+| `keel/` | One library per TS module, see `keel/CMakeLists.txt`: no platform code |
 | `gpu/` | `keel_gpu`, the mesh pass on SDL3. Build with `-DKEEL_BUILD_GPU=ON` |
 | `tools/` | Shader generators |
 | `cmake/plugin.cmake` | The plug-in interface |

@@ -114,6 +114,10 @@ PosedFrame frame_at(const Program& program, std::string_view seed, const V3& sca
 /** Emitter particles at `at` (particlesAt), world space. */
 std::vector<ParticleView> particles_at(const Program& program, std::string_view seed, const V3& scale, double at, int max_detail = kMaxDetail);
 
+/** One part alone at `at`: only its own mesh is built, with the same bits as that part in frame_at. Identity (scale and skeleton)
+ *  always runs. `index` is the part's place in specimen_parts at this detail. Indices count from the part's first vertex. */
+PartMesh part_at(const Program& program, std::string_view seed, int index, double at, int max_detail = kMaxDetail);
+
 struct CompiledObject {
   std::vector<PartMesh> meshes;                       // kMotionFrames posed meshes, with part indices
   std::vector<std::vector<ParticleView>> particles;   // per frame

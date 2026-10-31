@@ -138,6 +138,69 @@ function codec(): string[] {
   return [...texts.map((t) => line("sha256", [s(t)])), ...documents.map((t) => line("json.canonical", [s(t)]))];
 }
 
+/** Public programs: bake's own test fixtures, plus one of every finish, emitter and matter flow, so no suite carries game data. */
+function programs(): Array<{ name: string; program: Record<string, unknown> }> {
+  const golden = JSON.parse(readFileSync(join(ROOT, "..", "packages", "bake", "test", "specimen-detail.golden.json"), "utf8")) as { programs: Array<{ concept: string; program: Record<string, unknown> }> };
+  const out = golden.programs.map((p) => ({ name: p.concept, program: p.program }));
+  const key = (at: number, z: number) => ({ at, rot: [0, 0, z], off: [0, 0, 0] });
+  const base = (i: number, extra: Record<string, unknown>) => ({
+    version: 2, hue: (i * 47) % 360, variation: 0.04, materials: [{ finish: "matte", screen: "auto", pattern: "none" }],
+    joints: [{ name: "arm", parent: "root", pivot: [0, 0.4, 0] }],
+    parts: [{ kind: "box", c: [0, 0.2, 0], h: [0.2, 0.2, 0.2], yaw: 0.3, lo: 0.1, tone: 1, material: 0, joint: "root" }, { kind: "capsule", a: [0, 0.4, 0], b: [0.3, 0.5, 0], r: 0.05, tone: 0, material: 0, joint: "arm" }, { kind: "wedge", c: [0.3, 0.5, 0], h: [0.05, 0.08, 0.06], yaw: -0.4, lo: 0.2, tone: 2, material: 0, joint: "arm" }],
+    motion: { action: "Sweep", period: 1.6, tracks: [i % 2 ? { joint: "arm", keys: [key(0, 0), key(0.5, Math.PI), key(1, Math.PI * 2)], easing: "linear" } : { joint: "arm", keys: [key(0, 0), key(0.5, 0.4), key(1, 0)], easing: "smooth" }] }, emitters: [], dynamics: [], ...extra,
+  });
+  ["matte", "wood", "leaf", "water", "glass", "metal", "glow", "vapor"].forEach((finish, i) => out.push({ name: `finish-${finish}`, program: base(i, { materials: [{ finish, screen: "bayer4", pattern: "grain" }] }) }));
+  ["ember", "smoke", "rain", "splash", "spark", "dust", "bubble"].forEach((kind, i) => out.push({ name: `emitter-${kind}`, program: base(i, { emitters: [{ kind, joint: "arm", at: [0.2, 0.5, 0], velocity: [0, 0.2, 0], count: 2, spread: 0.1 }] }) }));
+  ["fall", "pour", "jet", "viscous", "molten", "wave"].forEach((flow, i) => out.push({ name: `liquid-${flow}`, program: base(i, { dynamics: [{ kind: "liquid", joint: "root", at: [0, 0.2, 0], size: 0.5, material: 0, flow }] }) }));
+  for (const kind of ["combustion", "vapor"]) out.push({ name: `matter-${kind}`, program: base(3, { dynamics: [{ kind, joint: "arm", at: [0.2, 0.4, 0], size: 0.4, material: 0 }] }) });
+  return out;
+}
+const moving = (p: Record<string, unknown>): boolean => ((p.emitters as unknown[] | undefined)?.length ?? 0) + ((p.dynamics as unknown[] | undefined)?.length ?? 0) > 0;
+const SEEDS = ["0x5eed", "9"];
+
+function specimen(): string[] {
+  const out = [line("specimen.schema", [])];
+  for (const { program } of programs()) {
+    const text = s(JSON.stringify(program));
+    out.push(line("specimen.pack", [text]), line("specimen.read", [text]));
+    if (moving(program)) continue;
+    for (const seed of SEEDS) for (const detail of [0, 1, 2]) out.push(line("specimen.compile", [text, s(seed), u(detail)]));
+    for (const index of [0, 1]) for (const frame of [0, 5, 11]) out.push(line("specimen.part", [text, s("0x5eed"), u(2), u(index), u(frame)]));
+  }
+  const good = programs().find((p) => p.name === "finish-matte")!.program;
+  const bad: Array<Record<string, unknown>> = [{ ...good, hue: 400 }, { ...good, version: 3 }, { ...good, parts: [] }, { ...good, joints: [{ name: "Bad", parent: "root", pivot: [0, 0, 0] }] }, { ...good, materials: [] }, { ...good, motion: { action: "x", period: 1, tracks: [] } }];
+  for (const b of bad) out.push(line("specimen.read", [s(JSON.stringify(b))]));
+  return out;
+}
+
+function specimenMatter(): string[] {
+  const out: string[] = [];
+  for (const { program } of programs()) {
+    if (!moving(program)) continue;
+    for (const seed of SEEDS) out.push(line("specimen.compile-matter", [s(JSON.stringify(program)), s(seed), u(2)]));
+  }
+  for (const [drag, curl, gravity] of [[0, 0, 9.8], [0.8, 0, 0], [0.5, 1.7, 0], [0, 2.2, 1], [1.5, -0.6, 3]] as const) {
+    for (const tau of [0, 0.37, 2.5]) out.push(line("particles.motion", [s("[0.1,0.2,0.3]"), s("[1,2,-0.5]"), s("[0.2,-1,0.1]"), d(drag), d(curl), d(gravity), d(tau), d(2)]));
+  }
+  return out;
+}
+
+function mesh(): string[] {
+  const worlds = [
+    { boxes: [{ c: [0.1, 0.2, -0.3], h: [0.4, 0.25, 0.3], yaw: 0.7, mat: 2 }, { c: [-0.5, 0, 0.2], h: [0.2, 0.3, 0.45], yaw: -1.3, lo: 0.25, mat: 1, kind: "wedge" }],
+      wedges: [{ c: [0, 0.5, 0], h: [0.3, 0.2, 0.4], yaw: 0, lo: 0, mat: 3 }, { c: [0.3, -0.2, 0.1], h: [0.25, 0.15, 0.2], yaw: 2.5, lo: 0.99, mat: 4 }, { c: [0.6, 0.1, -0.4], h: [0.3, 0.3, 0.25], yaw: 0.4, lo: 0.3, top: [-0.4, 0.6], mat: 5 }, { c: [-0.2, 0.3, 0.6], h: [0.35, 0.2, 0.3], yaw: -0.2, lo: 0.5, skin: 0.05, top: [0.8, -0.9], mat: 6 }],
+      capsules: [{ a: [0, 0, 0], b: [0, 0.8, 0.1], r: 0.12, mat: 7 }, { a: [0.2, 0.1, 0.3], b: [0.2, 0.1, 0.3], r: 0.2, mat: 8 }, { a: [-0.4, 0.2, 0.1], b: [0.5, -0.3, 0.6], r: 0.05, mat: 9 }] },
+    { capsules: [{ a: [0, 0, 0], b: [1, 0, 0], r: 0.4 }, { a: [0, 0.5, 0], b: [0.02, 0.5, 0.01], r: 0.01 }, { a: [0.3, 0.3, 0.3], b: [0.3, 1.3, 0.3], r: 0.003 }] },
+    { boxes: [{ c: [0, 0, 0], h: [1, 0.5, 0.25] }], wedges: [{ c: [0, 1, 0], h: [0.5, 0.5, 0.5], yaw: Math.PI / 3, lo: 0.1, skin: 0.3 }] },
+  ];
+  const options = [{}, { around: 7, rings: 2, chordError: 0.01 }, { around: 16, rings: 4, bounds: [-2, -1, -1.5, 2, 1.5, 1] }];
+  const out: string[] = [];
+  for (const w of worlds) for (const o of options) out.push(line("mesh.look", [s(JSON.stringify(w)), s(JSON.stringify(o))]));
+  out.push(line("mesh.merge", [s(JSON.stringify(worlds))]));
+  for (const o of options) out.push(line("mesh.bounds", [s(JSON.stringify(worlds)), s(JSON.stringify(o))]));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -145,6 +208,9 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "rng", ts: "any", cases: rng },
   { name: "colour", ts: "any", cases: colour },
   { name: "codec", ts: "any", cases: codec },
+  { name: "mesh", ts: "any", cases: mesh },
+  { name: "specimen", ts: "any", cases: specimen },
+  { name: "specimen-matter", ts: "darwin-arm64", cases: specimenMatter },
 ];
 
 const check = process.argv.includes("--check");

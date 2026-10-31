@@ -26,6 +26,8 @@ std::string s_of(std::string_view token);
 
 /** The public engine's ops. */
 void add_core_ops(Table& table);
+/** packages/bake and the modules under it: vectors/tools/specimen-ops.ts, op for op. */
+void add_specimen_ops(Table& table);
 
 }  // namespace keel::vectors
 

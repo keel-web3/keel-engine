@@ -1,0 +1,8 @@
+{
+ "id": "keel/entity",
+ "deps": [
+  "core"
+ ],
+ "parts": null,
+ "why": "Models and rigs wait on the Shardfall decision. Only pose_skeleton's solver is here, and it makes no thing of its own."
+}

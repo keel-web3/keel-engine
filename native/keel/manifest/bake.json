@@ -1,0 +1,50 @@
+{
+ "id": "keel/bake",
+ "deps": [
+  "core",
+  "codec",
+  "entity",
+  "particles"
+ ],
+ "parts": {
+  "recipe": "specimen",
+  "identity": "object_scale, skeleton_at",
+  "list": [
+   {
+    "path": "part[i]",
+    "kind": "mesh",
+    "tags": [
+     "structure"
+    ],
+    "on": "its joint",
+    "source": "specimen_parts order, patterns expanded",
+    "id": "PartMesh.parts: i"
+   },
+   {
+    "path": "dynamic[n]",
+    "kind": "mesh",
+    "tags": [
+     "matter"
+    ],
+    "on": "its joint",
+    "source": "program.dynamics",
+    "id": "PartMesh.parts: 1000 + n"
+   },
+   {
+    "path": "emitter[n]",
+    "kind": "particles",
+    "tags": [
+     "effect"
+    ],
+    "on": "its joint",
+    "source": "program.emitters",
+    "id": null
+   }
+  ],
+  "alone": {
+   "function": "part_at",
+   "vector": "specimen.part"
+  },
+  "lowerLevels": "Detail levels delete entries and specimen_parts renumbers what's left, so an index holds at one level only. No map back to full-level paths yet."
+ }
+}

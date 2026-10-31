@@ -6,23 +6,10 @@ import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, ram
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
-export type Tokens = string[];
-export type Op = (input: Tokens) => Tokens;
+import { SPECIMEN_OPS } from "./specimen-ops.ts";
+import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 
-export function d(x: number): string {
-  if (Number.isNaN(x)) return "d:nan";
-  const b = Buffer.alloc(8);
-  b.writeDoubleBE(x);
-  return `d:${b.toString("hex")}`;
-}
-export function dOf(token: string): number {
-  return token === "d:nan" ? Number.NaN : Buffer.from(token.slice(2), "hex").readDoubleBE();
-}
-export const u = (x: number | bigint): string => `u:${x}`;
-export const uOf = (token: string): number => Number(token.slice(2));
-export const s = (text: string): string =>
-  `s:${[...Buffer.from(text, "utf8")].map((b) => (/[A-Za-z0-9\-_.:]/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : `%${b.toString(16).toUpperCase().padStart(2, "0")}`)).join("")}`;
-export const sOf = (token: string): string => Buffer.from(token.slice(2).replace(/%([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16))), "latin1").toString("utf8");
+export { d, dOf, s, sOf, u, uOf, type Op, type Tokens };
 
 /** The sweeps' inputs: a 32-bit xorshift, each draw u turned into u / 2^32. */
 function draws(seed: number, n: number): Float64Array {
@@ -87,7 +74,8 @@ export const OPS: Record<string, Op> = {
   },
   sha256: ([text]) => [s(createHash("sha256").update(sOf(text!), "utf8").digest("hex"))],
   "json.canonical": ([text]) => [s(canonicalJson(JSON.parse(sOf(text!))))],
+  ...SPECIMEN_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^js\./;
+export const ARM64_ONLY = /^(js\.|specimen\.compile-matter |particles\.)/;

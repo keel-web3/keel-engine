@@ -1,0 +1,6 @@
+{
+ "id": "keel/codec",
+ "deps": [],
+ "parts": null,
+ "why": "The bit codec: a format, not a generated thing."
+}
