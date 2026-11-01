@@ -15,7 +15,7 @@ namespace molten {
 
 namespace {
 
-const char* const kWsl = "ssh -o ConnectTimeout=8 windows wsl -d libdragon -u root -- ";
+const char* const kWsl = "ssh -n -o ConnectTimeout=8 windows wsl -d libdragon -u root -- ";
 
 std::string plat_of(const TargetProfile& t) { return t.machine.count("plat") != 0 ? t.machine.at("plat") : t.id; }
 
@@ -28,6 +28,25 @@ bool pc_ready(const TargetProfile& t, const Pack*, std::string& why) {
 }
 
 // What each console's make is, and what it leaves.
+// Ubuntu's mipsel linker adds a stack header at address 0, which sends the SDK's elf2x to 2 GB. This writes the same
+// PS-X EXE from the one loaded segment.
+const char* const kMakeExe = R"PY(import struct, sys
+elf = open(sys.argv[1], 'rb').read()
+entry, phoff = struct.unpack_from('<II', elf, 24)
+size, count = struct.unpack_from('<HH', elf, 42)
+for i in range(count):
+    kind, off, vaddr, _, filesz = struct.unpack_from('<IIIII', elf, phoff + i * size)
+    if kind == 1:
+        body = elf[off:off + filesz]
+        body += bytes(-len(body) % 2048)
+        head = bytearray(2048)
+        head[0:8] = b'PS-X EXE'
+        struct.pack_into('<IIII', head, 16, entry, 0, vaddr, len(body))
+        struct.pack_into('<II', head, 48, 0x801FFFF0, 0)
+        open(sys.argv[2], 'wb').write(bytes(head) + body)
+        break
+)PY";
+
 struct Recipe {
   const char* makefile;
   const char* artifact;
@@ -49,6 +68,19 @@ game.z64: N64_ROM_TITLE="Molten"
 -include $(wildcard $(BUILD_DIR)/*.d)
 )MK", "game.z64", "build/game.elf", "/opt/libdragon/bin/mips64-elf-size"};
   }
+  if (plat == "ps1") {
+    return {R"MK(cmake_minimum_required(VERSION 3.21)
+set(CMAKE_TOOLCHAIN_FILE /opt/psn00bsdk/lib/libpsn00b/cmake/sdk.cmake)
+set(PSN00BSDK_TC /usr)
+set(PSN00BSDK_TARGET mipsel-linux-gnu)
+project(game LANGUAGES C CXX ASM)
+add_executable(game game.c rt.c plat.c sheets.c)
+set_target_properties(game PROPERTIES PSN00BSDK_TARGET_TYPE EXECUTABLE_GPREL)
+target_link_libraries(game PRIVATE ${PSN00BSDK_EXECUTABLE_LINK_LIBRARIES})
+target_link_options(game PRIVATE -T${PSN00BSDK_LDSCRIPTS}/exe.ld)
+target_compile_options(game PRIVATE -Os -w)
+)MK", "build/game.exe", "build/game.elf", "/usr/bin/mipsel-linux-gnu-size"};
+  }
   return {"", "", "", ""};
 }
 
@@ -63,14 +95,16 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
   fs::path dir = out;
   const std::string plat = plat_of(t);
   Recipe r = recipe_of(plat);
-  std::ofstream(dir / "Makefile", std::ios::binary) << r.makefile;
+  std::ofstream(dir / (plat == "ps1" ? "CMakeLists.txt" : "Makefile"), std::ios::binary) << r.makefile;
+  if (plat == "ps1") std::ofstream(dir / "mkexe.py", std::ios::binary) << kMakeExe;
   std::string remote = "/tmp/molten-" + plat + "-" + std::to_string(::getpid());
-  std::string script = "#!/bin/bash\ncd " + remote + "\nexport N64_INST=/opt/libdragon\nmake -j8 2>&1 | tail -40\ntest -f " + r.artifact + " || exit 1\n" + r.size + " " + r.elf + " | tail -1 > size.txt\n";
+  std::string script = "#!/bin/bash\ncd " + remote + "\nexport N64_INST=/opt/libdragon\n" + (plat == "ps1" ? "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -20\ncmake --build build 2>&1 | tail -30\npython3 mkexe.py build/game.elf build/game.exe\n" : "make -j8 2>&1 | tail -40\n") + "test -f " + r.artifact + " || exit 1\ntest $(stat -c %s " + r.artifact + ") -lt 67108864 || { echo the image is far too big; exit 1; }\n" + r.size + " " + r.elf + " | tail -1 > size.txt\n";
   std::ofstream(dir / "build.sh", std::ios::binary) << script;
   std::string w = kWsl;
   int status = 0;
   run_shell(w + "mkdir -p " + remote, status);
-  std::string send = "tar --no-mac-metadata --no-xattrs -C " + shell_quote(dir.string()) + " -cf - --exclude=build --exclude=game.z64 . | " + w + "tar -xf - -C " + remote + " 2>&1";
+  std::string receive = w.substr(0, 4) + w.substr(7);  // This one reads its standard input, so no -n.
+  std::string send = "tar --no-mac-metadata --no-xattrs -C " + shell_quote(dir.string()) + " -cf - --exclude=build --exclude=game.z64 . | " + receive + "tar -xf - -C " + remote + " 2>&1";
   std::string output = run_shell("COPYFILE_DISABLE=1 " + send, status);
   if (status != 0) return tool_error(Code::MOL0601, entry, "couldn't send this to the PC: " + output.substr(0, 400), a.json);
   output = run_shell(w + "bash " + remote + "/build.sh 2>&1", status);
@@ -80,6 +114,7 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
     return tool_error(Code::MOL0601, entry, t.toolchain.name + " couldn't build this: " + output.substr(output.size() > 1800 ? output.size() - 1800 : 0), a.json);
   }
   run_shell(w + "tar -cf - -C " + remote + " " + r.artifact + " size.txt | tar -xf - -C " + shell_quote(dir.string()), status);
+  (void)status;
   int ignored = 0;
   run_shell(w + "rm -rf " + remote, ignored);
   if (status != 0) return tool_error(Code::MOL0601, entry, "couldn't bring the image back", a.json);
@@ -94,16 +129,21 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
 
 const Builder* early_builder(const TargetProfile& t) {
   static const Builder libdragon{"libdragon and Tiny3D", pc_ready, pc_compile};
+  static const Builder psn00b{"PSn00bSDK", pc_ready, pc_compile};
   if (t.builder == "libdragon") return &libdragon;
+  if (t.builder == "psn00bsdk") return &psn00b;
   return nullptr;
 }
 
 std::string early_plat_source(const std::string& plat) {
-  return plat == "n64" ? kPlatN64 : "";
+  if (plat == "n64") return kPlatN64;
+  if (plat == "ps1") return kPlatPs1;
+  return "";
 }
 
 std::string early_defines(const std::string& plat) {
   if (plat == "n64") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 262\n";
+  if (plat == "ps1") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 263\n#define PLAT_FRONT >\n";
   return "";
 }
 

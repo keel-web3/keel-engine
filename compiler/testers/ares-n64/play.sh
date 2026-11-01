@@ -5,9 +5,10 @@ set -eu
 rom=$1; out=$2; name=$3; frames=$4
 remote=/tmp/molten-n64-$$
 wsl() { ssh -o ConnectTimeout=8 windows wsl -d libdragon -u root -- "$@"; }
-wsl mkdir -p "$remote"
-trap 'wsl rm -rf "$remote"' EXIT
+noin() { wsl "$@" < /dev/null; }
+noin mkdir -p "$remote"
+trap 'noin rm -rf "$remote"' EXIT
 wsl tee "$remote/rom" < "$rom" > /dev/null
-wsl /root/work/tools/ares/ares_n64_tester "$remote/rom" "$remote/$name" "$frames"
-wsl cat "$remote/$name.sav" > "$out/$name.sav"
-wsl cat "$remote/$name.ppm" > "$out/$name.ppm"
+noin /root/work/tools/ares/ares_n64_tester "$remote/rom" "$remote/$name" "$frames"
+noin cat "$remote/$name.sav" > "$out/$name.sav"
+noin cat "$remote/$name.ppm" > "$out/$name.ppm"

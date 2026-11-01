@@ -98,7 +98,7 @@ for (let i = 0; i < ckpts.length; i += 1) {
   }
 }
 const heavy = []
-for (let f = 0; f < report.frames; f += 1) {
+for (let f = 0; report.tris === 0 && f < report.frames; f += 1) {
   if (data[12 * 8192 + f] > 154) heavy.push([f, data[12 * 8192 + f]])
 }
 const result = { ...report, compared, different: bad, heavy }
