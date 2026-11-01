@@ -211,13 +211,15 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 - Target workspace with lockstep panes and one input log.
 - Run scenarios on targets by tier, with budgets as checks, and nightly runs on `yuna-mbp` and the PC.
-- All nine Molten changes in the design doc's Targets section, including one joined `fix` and `fit --replay`.
+- All ten Molten changes in the design doc's Targets section, including one joined `fix` and `fit --replay`.
 - Add `board`, `screen`, `limit`, `layer` and `overflow`, if decision 9 is yes.
 - Link SameBoy. Run ares and mGBA as processes. MesenCE stays an optional install.
 - The tier and survival table.
+- Big view of any system's result, with pixel grid, palette and budget.
+- The two scope choices on every edit, picking by colour or hex, and agent requests limited to that scope.
 - Build the Gradius-style NES example.
 
-**Gate:** the NES example builds by rules. Clicking any cut piece names the rule that cut it. Changing a rule by hand or by agent rebuilds only what it should. Replays match on every shared field within a replay group, and other panes compare by frame only. The target gate results stay as measured or better.
+**Gate:** the NES example builds by rules. Clicking any cut piece names the rule that cut it. Recolour one seed's fins by hex on NES alone: only that NES result changes, and every other system and seed keeps its digest. An agent asked to change that selection can't write outside it. Changing a rule by hand or by agent rebuilds only what it should. Replays match on every shared field within a replay group, and other panes compare by frame only. The target gate results stay as measured or better.
 
 ### E10. Blender
 
@@ -306,7 +308,7 @@ This session didn't change these.
 
 | Where | Change |
 | --- | --- |
-| `keel-space/docs/MOLTEN.md` | `scenario`, `expect`, `sometimes`, `scene`, `place`, `situation`, one `fix` with target scope, `file`, `derive`, `agent` and `blender` levels |
+| `keel-space/docs/MOLTEN.md` | `scenario`, `expect`, `sometimes`, `fix` by colour, `dither` and key, `scene`, `place`, `situation`, one `fix` with target scope, `file`, `derive`, `agent` and `blender` levels |
 | `keel-space/docs/TARGETS.md` | `board`, `screen`, `limit`, `layer`, `overflow`. Check each emulator's licence and status |
 | `keel-space/docs/ENGINE-CONVERSION-SPRINT.md` | Point its Editor section here |
 | `keel-space/docs/STATUS.md` | Add the editor track |

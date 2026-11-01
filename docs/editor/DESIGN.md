@@ -481,6 +481,40 @@ Where others are better today: `fit` sees static budgets, but NES failures happe
 - **Fit.** Kept, lowered, dropped, with each piece's cost and a stable path. Rows click through to the part.
 - **Special cases.** Any path can get a fix for a console, store, phone class or one device, by agent or by hand, in Molten or the user's own code.
 
+### One thing on one system
+
+Click any version of a thing in Recipe or Targets, such as the NES sprite or the Game Boy tiles, and it fills the view. It's the real result for that system, with a pixel grid, its palette, and its budget. Every edit starts right there.
+
+**Each edit answers two questions, next to the button.**
+
+| Question | Choices | Writes |
+| --- | --- | --- |
+| Which systems? | **This system**, a group you pick, or tick **All** | A `fix` in that target, a `fix` in a target list, or the recipe itself |
+| Which things? | **This one** (this seed), **every one of this kind**, or **everything with this colour** | The same `fix`, on that key, path or colour |
+
+- This system is the default whenever you're looking at one, so an edit can't spread by accident.
+- Before you apply, the panel shows how many things and systems change, and the new budget for each.
+- Art edits stay in the replay group. A change to rules says it will leave the group first, as it does today.
+
+**Picking by colour.** Say this instance has pink fins.
+
+1. Click a fin, use the eyedropper, or type a hex such as `#ff5f79`.
+2. Every matching pixel lights up, and the list names the parts: `ship.fin[0]`, `ship.fin[1]`.
+3. Change the colour, change the dithering, redraw it, or ask an agent.
+
+On a system with a fixed palette, a hex snaps to the nearest colour the machine has, and the panel says which. The debug sidecar and part ids link pixels to parts.
+
+**Asking an agent.** The prompt box opens on the selection, so "less dither on these fins" needs nothing else. The agent gets the path, the pixels, the system and the two answers above, and it can write only inside them. The result comes back before and after, with the budget, stamped agent-made, through the normal review.
+
+Hand-drawn pixels burn that level for that system alone. Other systems stay generative.
+
+```
+target nes {
+  fix ship.fin.art colours: { #ff5f79 = #e40058 } dither: none    // proposed
+  fix ship.fin.art key seed: 7 style: flat                        // proposed: this one only
+}
+```
+
 ### Worked example: a Gradius-style NES cut
 
 The real game fits CNROM: 32 KiB of code, four 8 KiB CHR banks, no line interrupt. How its status bar worked isn't confirmed. Budget for a line, assuming 16-pixel-wide metasprites: ship 2, each option 2, enemy 2. Ship and two options is 6, an enemy makes 8, and one bullet makes 9 of 8. That fits why options fell from 4 to 2, though no source states the sum.
@@ -540,6 +574,7 @@ target nes {
 7. A debug sidecar per build: OAM slot, tile, bank and ROM range to part path. Write Mesen labels too.
 8. `see --target --tick --pane truth`, and `molten run --target x`.
 9. Join the two `fix` systems. Read the target list from profiles.
+10. `fix` by colour, with `dither`, and on one key as well as a whole path.
 
 `TARGETS.md` should also record that MesenCE continues Mesen under nesdev-org, and which NES board comes first.
 
