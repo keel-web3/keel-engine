@@ -178,6 +178,44 @@ The source is plain `.mol` files. There's no project database and no binary grap
 
 Unreal's lesson is the warning: Blueprints are binary, so a conflict means losing a side. Molten text can't do that.
 
+### Writing code
+
+You can edit code inside the editor, or send it to your own IDE. Unity, Unreal and Godot all offer a choice like this [from memory]. KEEL treats both as equal: the same smarts in each, and the same live result on save.
+
+**Inside the editor.** A full code panel, not a text box.
+
+- Monaco, the editor inside VS Code, including its diff view. It's heavy [from memory], but the shell is Electron already. CodeMirror is the fallback if E6 shows it's too slow.
+- Tabs, split views, search across files, and the file tree. Any text file opens. Molten gets the full smarts.
+- Select a ship in Scene and the code jumps to it. Put the cursor on a part and Scene selects it.
+- Errors show as you type, with the stable `MOL` code and its fix. The fix is one click where it's safe.
+- Hover shows the type, the live value, and where the value came from.
+
+**In your own IDE.** A setting per person, stored outside the project.
+
+| Choice | Opens with |
+| --- | --- |
+| VS Code, Cursor | `code --goto file:line:col`, `cursor --goto file:line:col` |
+| Zed, Sublime | `zed file:line:col`, `subl file:line:col` |
+| JetBrains | `idea --line N file`, or that IDE's own command |
+| Neovim | A command you set, using your terminal |
+| Anything else | Your own program and arguments, with `{file}`, `{line}`, `{col}` |
+
+Check each command on E5's real install, since these are from memory. Arguments go straight to the program, never through a shell, so a file name can't run anything.
+
+- **Open in IDE** sits on every path, error, test step and agent change. It opens the exact line. For an agent's work it opens that agent's own copy, so you never edit the wrong branch by mistake.
+- **Show in KEEL** goes the other way, from a command in the IDE: the part under your cursor is selected in the editor.
+- With the panel set to outside mode, double-clicking code opens your IDE instead.
+
+**One language server.** `molten lsp` runs on the `molten serve` daemon from E1, and the code panel uses it too. So errors, jump to definition, find uses, rename, hover, completion, outline and format on save match everywhere. VS Code and Cursor get an extension. Zed, Neovim and JetBrains connect to the same server. There's no language server today, so this is new work.
+
+**Saving from outside.** The file watcher picks up the save, and the change goes through the normal live reload.
+
+- Agents, teammates and outside saves all land in the code panel with the sweep. Your own typing never animates.
+- If a file changes while you have unsaved edits in the panel, nothing is overwritten. You get a diff and pick.
+- The language server knows what's unsaved in your IDE. So a click in the editor that would touch that file warns you first.
+
+**Debugging.** Later, after E6. A debug adapter lets the code panel and outside IDEs share breakpoints on a tick and a row, stepping over a replay, so a stop can be repeated exactly. `why`, `step` and `snapshot` already hold most of the data.
+
 ### Workspaces
 
 Named layouts stored as data, so an agent can open the right view for you.
@@ -185,6 +223,7 @@ Named layouts stored as data, so an agent can open the right view for you.
 | Workspace | Purpose |
 | --- | --- |
 | Scene | Scene tree, viewport, inspector, timeline |
+| Code | File tree, code, errors, and the live game beside it |
 | Flow | Graph with live previews, and the same thing in code beside it |
 | Recipe | One thing's parts, levels, seeds and sources |
 | Targets | Target list, side-by-side panes, fit table |

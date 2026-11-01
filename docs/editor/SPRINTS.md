@@ -106,8 +106,9 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Add edit operations that change source by path, not by text search.
 - Fix `molten parts box crate.mol` (`compiler/src/main.cpp:509`). [private]
 - Expose the same calls through MCP.
+- Add `molten lsp` on the daemon: errors with `MOL` codes and fixes, jump to definition, find uses, rename, hover, completion, outline, format on save.
 
-**Gate:** change one value by path and get a formatted, checked file back in under 50 ms, with no change anywhere else in the file. Every field in `parts` has a span.
+**Gate:** change one value by path and get a formatted, checked file back in under 50 ms, with no change anywhere else in the file. Every field in `parts` has a span. VS Code and one other editor show the same errors from `molten lsp` as `molten check` on every tracked `.mol` file.
 
 ### E2. Core and shell
 
@@ -149,8 +150,10 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Scene tree, inspector, field states, drag to place.
 - Situations panel, replay timeline.
 - First-run project.
+- Your IDE setting and **Open in IDE** at the exact line, on Mac, Windows and Linux.
+- VS Code and Cursor extension with **Show in KEEL**. Publishing it to a store needs the owner's approval. [private]
 
-**Gate:** a person with no code builds a small scene by clicking, plays it, and undoes every step. Every field shows where its value came from. Moving one thing changes one line in the file. **This is the first usable editor.**
+**Gate:** a person with no code builds a small scene by clicking, plays it, and undoes every step. Every field shows where its value came from. Moving one thing changes one line in the file. A coder opens a part in VS Code, saves a change, and sees it in the running game within the speed table. **This is the first usable editor.**
 
 ### E5T. Objects and test bench
 
@@ -171,10 +174,12 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 - Node graph on a GPU or canvas surface, from flat arrays.
 - Live values on wires.
-- Code editor beside it, with shared selection.
+- Code workspace: Monaco on `molten lsp`, with tabs, splits, search across files and diff.
+- Shared selection between code, Scene and Flow.
+- Safe handling when a file changes during unsaved edits, and a warning when a click touches a file unsaved in an IDE.
 - Code node for anything the graph can't show.
 
-**Gate:** round-trip every tracked `.mol` file through Flow (327 today) with no byte changed that wasn't edited. Edit in Click, Flow and Code in turn with no loss. A 5,000-node graph holds its frame target.
+**Gate:** round-trip every tracked `.mol` file through Flow (327 today) with no byte changed that wasn't edited. Edit in Click, Flow and Code in turn with no loss. A 5,000-node graph holds its frame target. Typing in the largest tracked `.mol` file holds the frame target. Changing a file from outside during unsaved edits loses nothing, in a scripted test.
 
 ### E7. Recipe
 
