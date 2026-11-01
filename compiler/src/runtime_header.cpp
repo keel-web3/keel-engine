@@ -343,6 +343,25 @@ inline double dcos(double x) {
   }
 }
 
+inline double dsin(double x) {
+  int32_t ix = hi_word(x) & 0x7fffffff;
+  if (ix <= 0x3fe921fb) {
+    if (ix < 0x3e400000) return x;
+    double z = x * x, v = z * x;
+    double r = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)));
+    return x + v * (-1.66666666666666324348e-01 + z * r);
+  }
+  if (ix >= 0x7ff00000) return x - x;
+  double a = 0, b = 0;
+  int n = rem_pio2(x, a, b);
+  switch (n & 3) {
+    case 0: return k_sin(a, b);
+    case 1: return k_cos(a, b);
+    case 2: return -k_sin(a, b);
+    default: return -k_cos(a, b);
+  }
+}
+
 // One part of one thing: what a manifest lists, and the bytes once it's built.
 struct Part {
   std::string path, base, kind = "generated", parent_path;

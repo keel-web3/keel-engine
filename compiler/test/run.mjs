@@ -2,6 +2,7 @@
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -655,6 +656,23 @@ if (!fast) {
   const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })
   console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
   check('evidence', r.status === 0, r.stderr.slice(0, 400))
+}
+
+{
+  const list = JSON.parse(spawnSync(bin, ['targets', '--json'], { encoding: 'utf8' }).stdout).targets
+  check('browser has its builder', list.find((t) => t.id === 'browser')?.builder === 'browser' && list.find((t) => t.id === 'browser')?.present === 'here')
+  const dir = mkdtempSync(join(tmpdir(), 'molten-ts-'))
+  const r = spawnSync(bin, ['build', '--target', 'ts', join(here, 'ts/maths.mol'), '-o', dir, '--partial', '--keep-all'], { encoding: 'utf8', env: { ...process.env, MOLTEN_PATH: join(here, '../examples') } })
+  check('--target ts builds the maths', r.status === 0 && existsSync(join(dir, 'game.ts')), r.stdout + r.stderr)
+  rmSync(dir, { recursive: true, force: true })
+  const e = spawnSync(bin, ['try', 'x.mol', '--engine', 'ts'], { encoding: 'utf8' })
+  check('--engine ts refuses what it can\'t run', e.status !== 0 && e.stdout.concat(e.stderr).includes('--engine ts'))
+}
+
+if (!fast) {
+  const r = spawnSync(join(here, 'ts/gate.sh'), [join(tmpdir(), `molten-ts-gate-${process.pid}`)], { encoding: 'utf8' })
+  console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
+  check('C++, WASM and TS agree', r.status === 0, r.stderr.slice(0, 400))
 }
 
 console.log(`${passed} passed, ${failed} failed`)

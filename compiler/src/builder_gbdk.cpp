@@ -142,13 +142,19 @@ int pack_compile(const std::string& dir, const std::string& entry, const TargetP
   return -1;
 }
 
+// The browser needs no toolchain: Molten writes the page itself.
+bool browser_ready(const TargetProfile&, const Pack*, std::string&) { return true; }
+int browser_compile(const std::string&, const std::string&, const TargetProfile&, const Pack*, Compiled&, const Args&) { return -1; }
+
 }  // namespace
 
 const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   static const Builder gbdk{"GBDK", gbdk_ready, gbdk_compile};
   static const Builder packed{"pack", pack_ready, pack_compile};
   if (pack != nullptr && !pack->builder_cmd.empty()) return &packed;
+  static const Builder browser{"browser", browser_ready, browser_compile};
   if (t.builder == "gbdk") return &gbdk;
+  if (t.builder == "browser") return &browser;
   return early_builder(t);
 }
 

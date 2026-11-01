@@ -17,6 +17,9 @@ mkdir -p "$out"
 rom=$(built "$("$molten" build --target "$target" "$entry" -o "$out/full" --replay "$replay" --json)")
 frames=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).frames)" "$replay")
 sh "$tester" "$rom" "$out" full "$frames"
+case "$tester" in
+  */chrome/play.sh) node "$here/ts/replay-compare.mjs" "$out/full.json" "$replay"; exit ;;
+esac
 # The pictures are wanted whichever way this goes, and the gate's result stands after them.
 status=0
 node "$here/replay_compare.mjs" "$out/full" "$out/full.sav" "$replay" "$molten" || status=$?

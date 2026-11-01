@@ -24,6 +24,7 @@
 #include "target.hpp"
 #include "targets.hpp"
 #include "tiles16.hpp"
+#include "lower_ts.hpp"
 
 using namespace molten;
 
@@ -33,7 +34,7 @@ static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
-    "molten build --target cpp|wasm|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
@@ -83,7 +84,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -366,6 +367,7 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (a.target == "ts") return run_build_ts(a);
   if (a.target != "cpp" && a.target != "wasm") {
     const TargetProfile* t = target_list().find(a.target);
     return t != nullptr && t->cls == "tiles-16" ? run_build_tiles16(a) : run_build_target(a);
@@ -597,6 +599,9 @@ int main(int argc, char** argv) {
   }
   std::string command = argv[1];
   Args args = parse_args(argc, argv);
+  run_on_ts = args.opt("engine") == "ts";
+  if (run_on_ts && command != "replay" && command != "step") return usage("--engine ts runs replay and step: try, why and probes read C++ internals", args.json);
+  if (run_on_ts && (!args.opt("save").empty() || !args.opt("before").empty())) return usage("--engine ts has no saves yet", args.json);
   if (command == "check") return run_check(args);
   if (command == "fmt") return run_fmt(args);
   if (command == "outline") return run_outline(args);

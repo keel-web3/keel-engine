@@ -1,13 +1,13 @@
 {
   "format": "keel-target@1",
-  "id": "web-native",
+  "id": "browser",
   "label": "Browser native",
   "route": "offchain",
   "generate": "first_run",
   "forms": [
     "js"
   ],
-  "builder": "none",
+  "builder": "browser",
   "maxBytes": null,
   "limits": [],
   "judgedOn": [
@@ -18,7 +18,7 @@
   "class": "browser",
   "lane": "open",
   "toolchain": {
-    "name": "Molten to plain JS, with M7",
+    "name": "Molten to plain JS",
     "host": "here"
   },
   "tester": "chrome",
