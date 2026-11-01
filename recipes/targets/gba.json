@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "devkitarm",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -18,9 +18,25 @@
   "class": "tiles-16",
   "lane": "open",
   "toolchain": {
-    "name": "devkitARM, libgba or libtonc",
-    "host": "pc"
+    "name": "devkitARM, libgba",
+    "host": "pc",
+    "version": "gcc 16.1.0, image sha256:15b79ce7",
+    "env": "DEVKITPRO",
+    "probe": "/root/work/tools/t16/dkarm/root/opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc"
   },
   "tester": "mgba",
-  "proven": []
+  "proven": [
+    "replay on mgba 0.10.5, 2026-11-01"
+  ],
+  "budgets": {
+    "rom": 33554432,
+    "ram": 32768,
+    "tiles": 1024,
+    "sprites": 128,
+    "palettes": 16,
+    "lines": 228
+  },
+  "machine": {
+    "plat": "gba"
+  }
 }

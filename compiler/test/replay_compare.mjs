@@ -99,14 +99,14 @@ for (let i = 0; i < ckpts.length; i += 1) {
 }
 // A machine with a scanline register reports lines. One without reports idle counts, against an empty frame's.
 const budget = cut.lines ?? 154
-const costAt = cut.costAt ?? 12 * 8192
+const costAt = cut.costAt ?? cut.costsAt ?? 12 * 8192
 const idleFull = cut.idle ? u16(20) : 0
 const lines = (cost) => (cut.idle ? Math.ceil(budget * Math.max(0, 1 - (cost * 4) / idleFull)) : cost)
 if (cut.idle) report.mostLines = Math.ceil(budget * Math.max(0, 1 - report.mostLines / idleFull))
 const heavy = []
 for (let f = 0; f < report.frames; f += 1) {
   const cost = lines(data[costAt + f])
-  if (cost > budget) heavy.push([f, cost])
+  if (cost > (cut.idle ? budget : Math.min(budget, 255))) heavy.push([f, cost])
 }
 const result = { ...report, budget, ...(u16(24) === 65535 ? {} : { framesPerTick: data[22] + 1, elapsed: u16(24) }), ...(cut.idle ? { idleFull } : {}), compared, different: bad, heavy }
 writeFileSync(join(dir, 'report.json'), JSON.stringify(result, null, 2) + '\n')
