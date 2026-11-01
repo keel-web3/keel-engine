@@ -1175,7 +1175,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "reads GLSL from packages/bake and packages/particles",
    "verbatim": false,
-   "sha256": "5a89c12c07460e5de0e9755dc2d44843e03eae67d0d451c2acf58795e6757e0d",
+   "sha256": "cbd48e2ce43bf5d7938f93caf6ae4ed508fe233e928425b7c833e0c6fe7eff30",
    "note": "CRUCIBLE sky removed; reads packages/ directly"
   },
   {
@@ -1200,7 +1200,18 @@
   "native/cmake/sdl3.cmake",
   "native/gpu/CMakeLists.txt",
   "native/gpu/include/keel/gpu/gfx.hpp",
-  "native/gpu/include/keel/gpu/gfx_gl.hpp native/gpu/include/keel/gpu/gfx_sdl.hpp native/gpu/shaders_gles/exact.glsl native/gpu/src/generated/gles_text.inc native/gpu/src/gfx_gl.cpp native/gpu/src/gfx_sdl.cpp native/gpu/src/gl_table.hpp native/gpu/src/gles_text.cpp native/gpu/src/gles_text.hpp native/gpu/src/mesh_pass_gles.cpp native/gpu/test/gfx_smoke.cpp native/gpu/test/gles_check.cpp native/tools/meshpass/compile-gles.mjs native/tools/meshpass/gles.mjs",
+  "native/gpu/include/keel/gpu/gfx_gl.hpp",
+  "native/gpu/include/keel/gpu/gfx_sdl.hpp",
+  "native/gpu/shaders_gles/exact.glsl",
+  "native/gpu/src/generated/gles_text.inc",
+  "native/gpu/src/gfx_gl.cpp",
+  "native/gpu/src/gfx_sdl.cpp",
+  "native/gpu/src/gl_table.hpp",
+  "native/gpu/src/gles_text.cpp",
+  "native/gpu/src/gles_text.hpp",
+  "native/gpu/src/mesh_pass_gles.cpp",
+  "native/gpu/test/gfx_smoke.cpp",
+  "native/gpu/test/gles_check.cpp",
   "native/keel/CMakeLists.txt",
   "native/keel/include/keel/architecture.hpp",
   "native/keel/include/keel/architecture_catalogue.hpp",
@@ -1532,6 +1543,8 @@
   "native/keel/test/vectors/world_ops.cpp",
   "native/keel/test/vectors/worldgen_ops.cpp",
   "native/tools/bake-hybrid-schema.ts",
-  "native/tools/bake-shaders.ts"
+  "native/tools/bake-shaders.ts",
+  "native/tools/meshpass/compile-gles.mjs",
+  "native/tools/meshpass/gles.mjs"
  ]
 }
