@@ -668,6 +668,36 @@ Warp is the base, themed as KEEL Studio. The editor uses Warp at compact density
 - **First run:** a running world, not an empty scene. Starters and a prompt. Every empty panel states one next action with a button.
 - **Keyboard:** mouse-complete and keyboard-complete. Pick shortcuts once, with Unity and Unreal keymaps offered. Blender's keymap fight shows the cost of changing later.
 
+## Feel at home on each system
+
+The inside of the editor looks like KEEL everywhere. The frame around it, and how it behaves, follows the computer it's on. The rule is to use the system's own piece wherever one exists, and never draw a fake one.
+
+| Thing | Mac | Windows | Linux |
+| --- | --- | --- | --- |
+| Close, minimise, maximise | Red, yellow, green dots, top left | `-`, box, `x`, top right | Follow the user's desktop. They can move them, so use the system's own title bar |
+| Menus | In Mac's bar at the top of the screen | Inside the window | Inside the window |
+| Main shortcut key | Cmd | Ctrl | Ctrl |
+| Redo | Cmd+Shift+Z | Ctrl+Y and Ctrl+Shift+Z | Ctrl+Shift+Z and Ctrl+Y |
+| Settings | KEEL menu, Cmd+comma | File menu, Ctrl+comma | Edit or app menu, Ctrl+comma |
+| OK and Cancel order | Cancel, then OK on the right | OK, then Cancel | Follow the desktop: GNOME like Mac, KDE like Windows |
+| Closing the last window | App keeps running | App quits | App quits |
+| Snap and full screen | Green dot, full-screen spaces | Hover maximise for Snap Layouts | The desktop's own snapping |
+| Open and save dialogs | Mac's own | Windows' own | The desktop's own, through its portal |
+| Show a file | Reveal in Finder | Show in Explorer | Open containing folder |
+| Scrolling | Trackpad momentum, pinch to zoom, thin bars that fade | Mouse wheel steps, visible bars | Follow the desktop |
+| Text and shortcuts on screen | Key symbols such as ⌘ and ⇧ | Words such as Ctrl+Shift | Words such as Ctrl+Shift |
+| Install | Signed `.dmg`, app in Applications | Signed installer, Start menu | AppImage and `.deb` first, Flatpak later |
+
+The Mac and Windows rows are from memory of each system's guidelines, so check them against Apple's and Microsoft's guides in E2. Linux has no single design, and GNOME and KDE differ, so the rule there is to follow the desktop rather than copy one look.
+
+Electron supports most of this: native Mac menus and window dots, the Windows title bar overlay that keeps Snap Layouts, and system dialogs. Three pieces are ours to build:
+
+- **One action table.** Each command lists its label and shortcut per system, so menus, tooltips and the command palette all agree.
+- **One dialog part** that orders its buttons for the system.
+- **A system setting in Weft and Warp,** so panels can adapt without separate code.
+
+Unity and Unreal keymaps stay optional, on top of each system's defaults.
+
 ## What to avoid
 
 | Trap | From |

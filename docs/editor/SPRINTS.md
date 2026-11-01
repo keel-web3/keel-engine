@@ -111,10 +111,11 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - `keel-editor@1`: JSON-RPC, shared memory ring, Arrow tables.
 - `keel` CLI as a thin client.
 - Electron shell, docking, menus, keyboard map, palette.
+- System behaviour from the design doc: real window controls, one action table, one dialog part, per-system shortcuts.
 - Build `editor-perf` and the `ref-1m` fixture.
 - Editor kit, in Weft or on top of it: compact density, dock, tree, virtual table.
 
-**Gate:** open a project and undo 1,000 commands from the UI and CLI with matching state. `editor-perf` runs on `yuna-mbp` and reports a baseline. A 1M-row table holds its frame target.
+**Gate:** open a project and undo 1,000 commands from the UI and CLI with matching state. `editor-perf` runs on `yuna-mbp` and reports a baseline. A 1M-row table holds its frame target. The design doc's system table passes row by row on Mac and Windows, and a Linux build runs with the system's title bar.
 
 ### E3. Viewport
 
@@ -249,6 +250,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E17. Ship
 
+- Run the system table again on real Mac, Windows, GNOME and KDE machines.
 - Signed installers for Mac, Windows and Linux. Test Linux on real hardware, on both of its display systems (X11 and Wayland).
 - Accessibility pass on all panels.
 - Docs, starter projects, and an hour-one test.
@@ -262,6 +264,7 @@ Weft needs these before the sprint shown. Details: [research/weft-warp.md](resea
 | Need | By |
 | --- | --- |
 | Small dock, virtual tree, small graph, for the test | E0 |
+| A system setting for Mac, Windows and Linux, including dialog order | E2 |
 | Denser stop, about 22 px rows | E2 |
 | Full dock, tree, virtual table | E2 |
 | Sweep off for rows and fields | E2 |
@@ -295,6 +298,6 @@ This session didn't change these.
 
 - Whether the editor is open source, paid or hosted. Needed before E8.
 - Windows host: confirmed 2026-11-01, an i9-13900K with 192 GB, an RTX 3080 Ti and Intel UHD 770. It has no CMake or standalone clang yet.
-- Linux desktops need a real machine by E17, because WSL on the PC doesn't prove real Linux graphics.
+- Linux is supported at launch. Linux desktops need a real machine by E17, because WSL on the PC doesn't prove real Linux graphics.
 - The low PC gate can use the PC's UHD 770 for graphics, but its CPU and memory aren't low, so E17 still needs a real low machine for a full claim.
 - The 8-bit tick rate, NES board and name of the shared `gbc` cut, from the target work.

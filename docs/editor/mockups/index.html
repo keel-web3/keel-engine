@@ -50,6 +50,16 @@ img{display:block}.px{image-rendering:pixelated}
 .btn.ghost{background:none}
 .who{display:flex}.who i{width:20px;height:20px;border-radius:50%;margin-left:-4px;display:grid;place-items:center;font:500 8px var(--mono);font-style:normal;border:1.5px solid var(--surf)}
 
+/* each system's own frame */
+.wc{display:none;align-items:center;flex:none}
+[data-os=mac] .wc.mac{display:flex;gap:8px;margin-right:12px}.wc.mac i{width:12px;height:12px;border-radius:50%}
+[data-os=win] .wc.win{display:flex;align-self:stretch;margin-right:-8px}.wc.win b{width:42px;display:grid;place-items:center;font:400 12px var(--mono);color:var(--tx2)}.wc.win b:hover{background:var(--raise)}.wc.win b:last-child:hover{background:#c42b1c;color:#fff}
+[data-os=lin] .wc.lin{display:flex;gap:6px;margin-left:8px}.wc.lin b{width:16px;height:16px;border-radius:50%;background:var(--raise);display:grid;place-items:center;font:400 10px var(--mono);color:var(--tx)}
+[data-os=mac] .menu .mi{display:none}
+.osn{display:none;color:var(--tx3);font-size:11px}[data-os=mac] .osn{display:block}
+.keys{font:400 10.5px var(--mono);color:var(--tx3);margin-right:10px}
+.oss{display:flex;gap:1px}.oss button{padding:0 6px;font:inherit;color:var(--tx3)}.oss button[aria-pressed=true]{color:var(--tx);box-shadow:inset 0 -1.5px 0 var(--ac2)}
+[data-os=mac] .acts,[data-os=lin] .acts{flex-direction:row-reverse}
 /* docks */
 .view{min-height:0;min-width:0;display:none;background:var(--line);gap:1px}
 .view.on{display:grid}
@@ -196,9 +206,9 @@ img{display:block}.px{image-rendering:pixelated}
 
 <div class="app">
  <div class="menu">
-  <span class="mark"><img src="assets/keel-wordmark.png" alt="KEEL"></span>
-  <button class="mi">File</button><button class="mi">Edit</button><button class="mi">Scene</button><button class="mi">Build</button><button class="mi">Agents</button><button class="mi">Window</button><button class="mi">Help</button>
-  <span class="sp"></span><span class="save">orbit-run · checkpoint 41 · saved</span>
+  <span class="wc mac" aria-hidden="true"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span><span class="mark"><img src="assets/keel-wordmark.png" alt="KEEL"></span>
+  <button class="mi">File</button><button class="mi">Edit</button><button class="mi">Scene</button><button class="mi">Build</button><button class="mi">Agents</button><button class="mi">Window</button><button class="mi">Help</button><span class="osn">Menus are in Mac's top bar</span>
+  <span class="sp"></span><span class="keys" id="keys"></span><span class="save">orbit-run · checkpoint 41 · saved</span><span class="wc win" aria-hidden="true"><b>–</b><b>□</b><b>×</b></span><span class="wc lin" aria-hidden="true"><b>–</b><b>□</b><b>×</b></span>
  </div>
  <div class="tools">
   <div class="tabs" role="tablist" id="tabs"></div><span class="sp"></span>
@@ -289,7 +299,7 @@ img{display:block}.px{image-rendering:pixelated}
   <div class="pane"><div class="ph"><b>Make the engines feel hotter</b><span class="sp"></span><span class="dim">drag to compare</span></div>
    <div class="ba" id="ba"><div class="fr"><img class="on" src="assets/native-fight.jpg" alt="Before"></div>
     <div class="aft" id="aft"><div class="fr" style="--h:.9"><img class="on" src="assets/native-fight.jpg" alt="After"><div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div><div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div><div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div></div></div><i class="div" id="bad"></i><span class="lab" style="left:6px">Before</span><span class="lab" style="right:6px">After</span></div>
-   <div class="pb" id="steps"></div><div style="padding:6px 8px;display:flex;gap:4px;border-top:1px solid var(--line);background:var(--sunk)"><button class="btn pri">Keep</button><button class="btn">Undo</button><button class="btn ghost">Try again…</button></div></div>
+   <div class="pb" id="steps"></div><div class="acts" style="padding:6px 8px;display:flex;gap:4px;border-top:1px solid var(--line);background:var(--sunk)"><button class="btn pri">Keep</button><button class="btn">Undo</button><button class="btn ghost">Try again…</button></div></div>
   <div class="pane"><div class="ph"><b>Allowed</b></div><div class="pb"><div id="perm"></div><div class="sec" style="padding-top:12px"><span>Usage today</span><span>sample</span></div><div class="f"><span class="l">Own login</span><span class="v">Claude, Codex</span></div><div class="meter"><i style="width:38%"></i></div><p class="note">Agents run through your own command-line login. The editor never holds your key.</p></div></div>
  </section>
 
@@ -307,7 +317,7 @@ img{display:block}.px{image-rendering:pixelated}
  <!-- PLAN -->
  <section class="view plan" id="v-plan"><div class="pw" id="pw"></div></section>
 
- <div class="bar"><span><i>●</i> Live session</span><span><b>Compile</b> 38 ms</span><span><b>Fit</b> 4 of 8 pass</span><span class="sp"></span><span>Mockup · real frames from the test-bed game · editor timings are sample figures</span></div>
+ <div class="bar"><span><i>●</i> Live session</span><span><b>Compile</b> 38 ms</span><span><b>Fit</b> 4 of 8 pass</span><span class="sp"></span><span class="oss" id="oss" aria-label="Show system"></span><span>Mockup · real frames from the test-bed game · editor timings are sample figures</span></div>
 </div>
 
 <script src="warp/warp-sweep.js"></script>
@@ -411,6 +421,10 @@ $('#pw').innerHTML=`<div style="display:grid;gap:10px"><span class="mocknote">TH
 /* every action button is a stock Warp frame button; same build as Warp's specimens */
 const CORN='<i></i><i></i><i></i><i></i>',FRAME=`<span data-part="frame-corners" aria-hidden="true">${CORN}</span><span data-part="sweep-corners" aria-hidden="true">${CORN}</span><span data-part="sweep-outline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>`;
 function fancy(root=document){$$('.btn:not([data-scope])',root).forEach(b=>{b.dataset.scope='button';b.dataset.emphasis='frame';b.dataset.tone=b.classList.contains('pri')?'accent':'neutral';b.dataset.sweep='';const l=document.createElement('span');l.dataset.part='sweep-label';l.append(...b.childNodes);const c=l.cloneNode(true);c.dataset.part='sweep-content';c.setAttribute('aria-hidden','true');b.innerHTML=FRAME;b.append(l,c)});window.warpSweep&&warpSweep.init(root)}
+const OS=[['mac','Mac','⌘K Search'],['win','Windows','Ctrl+K Search'],['lin','Linux','Ctrl+K Search']];
+function setOS(o){document.documentElement.dataset.os=o;$('#keys').textContent=OS.find(x=>x[0]===o)[2];$$('#oss button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o===o))}
+OS.forEach(([o,n])=>{const b=h('button','',n);b.dataset.o=o;b.onclick=()=>setOS(o);$('#oss').append(b)});
+setOS(/Mac/i.test(navigator.platform)?'mac':/Win/i.test(navigator.platform)?'win':'lin');
 fancy();new MutationObserver(m=>m.forEach(x=>x.addedNodes.forEach(n=>n.nodeType===1&&fancy(n)))).observe(document.querySelector('.app'),{childList:true,subtree:true});
 go((location.hash||'#scene').slice(1));draw();addEventListener('load',()=>{draw();at(.5,.5)});
 </script>
