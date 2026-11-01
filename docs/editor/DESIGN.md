@@ -547,7 +547,7 @@ The compiler gives an honest base for this. `check` at 30 ms needs no incrementa
 
 ### Measured targets
 
-All proposed from the anchors in the research, none measured on KEEL. Molten compile time and generator cost could move the reload and thumbnail rows. M3 Pro is the nightly gate host, since this Mac is shared. UHD 770 is a stand-in for a low PC, and no such machine is confirmed.
+All proposed from the anchors in the research, none measured on KEEL. Molten compile time and generator cost could move the reload and thumbnail rows. M3 Pro is the nightly gate host, since this Mac is shared. UHD 770 is on the owner's PC, so it can stand in for low-end graphics, though that PC's CPU and memory are far from low.
 
 | Metric | M4 Max | M3 Pro | UHD 770 |
 | --- | --- | --- | --- |
@@ -690,6 +690,6 @@ Warp is the base, themed as KEEL Studio. The editor uses Warp at compact density
 - Nothing here ran. All targets are proposals. The mockup's target budgets are measured gate results, and its editor timings are samples.
 - The mockup uses frames and `ship.mol` lines from the private test-bed game [private]. Remove or replace them before any public push.
 - Several research claims rest on search excerpts or memory, and each note marks them. Blender's own docs refused reads.
-- No Windows or Wayland host is confirmed for testing. `windows` was last seen offline.
+- Windows testing uses the owner's PC, confirmed online 2026-11-01 with an RTX 3080 Ti and UHD 770. It still needs CMake and clang. No real Linux machine is confirmed.
 - Figures from vendors are claims. Editor startup and memory comparisons are weak.
 - This doc reads `from`, `fix` and `screen` as they stand at `968be99`, plus the pipeline and M7 branches. Those keep moving.

@@ -91,9 +91,9 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Build a small node graph and virtual list in Weft, so the agent tasks in gates 10 and 11 can run.
 - Test a shared texture from a separate viewport process on Mac, Windows and Linux.
 - Run the spike's 13 gates from `research/ui-stack.md`.
-- Find a Windows and a Wayland test host. If none exists, the pick is provisional for that system, the plan says so, and E3 can't pass there.
+- Use the owner's Windows PC (`ssh windows`) as the Windows host. Install CMake and clang there, and check Visual Studio's C++ tools first. Linux runs through the fallback path only, and stays provisional until E17.
 
-**Gate:** the owner uses both and picks a shell. Hard gates 3, 4, 5, 9, 10 and 11 pass on every host available, or the pick changes. If Weft fails and Electron passes, React goes on `@weft/ui-core`.
+**Gate:** the owner uses both and picks a shell. Hard gates 3, 4, 5, 9, 10 and 11 pass on Mac and Windows, or the pick changes. Linux results are recorded but don't decide the pick. If Weft fails and Electron passes, React goes on `@weft/ui-core`.
 
 ### E1. Compiler service
 
@@ -123,7 +123,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Gizmos and overlays.
 - Bridge Molten output to the renderer.
 
-**Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. It adds no more than one frame over a native window, measured. No Windows or Wayland host means no pass there.
+**Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. It adds no more than one frame over a native window, measured. Mac and Windows must pass. Linux has a working fallback.
 
 ### E4. Live play
 
@@ -249,7 +249,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E17. Ship
 
-- Signed installers for Mac, Windows and Linux.
+- Signed installers for Mac, Windows and Linux. Test Linux on real hardware, on both of its display systems (X11 and Wayland).
 - Accessibility pass on all panels.
 - Docs, starter projects, and an hour-one test.
 
@@ -294,6 +294,7 @@ This session didn't change these.
 ## Still open
 
 - Whether the editor is open source, paid or hosted. Needed before E8.
-- No Windows or Wayland test host is confirmed, and E0 needs one.
-- The low PC is a stand-in. E17 needs a real one.
+- Windows host: confirmed 2026-11-01, an i9-13900K with 192 GB, an RTX 3080 Ti and Intel UHD 770. It has no CMake or standalone clang yet.
+- Linux desktops need a real machine by E17, because WSL on the PC doesn't prove real Linux graphics.
+- The low PC gate can use the PC's UHD 770 for graphics, but its CPU and memory aren't low, so E17 still needs a real low machine for a full claim.
 - The 8-bit tick rate, NES board and name of the shared `gbc` cut, from the target work.
