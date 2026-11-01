@@ -25,7 +25,7 @@ inline void take(const Value& o, std::string_view key, std::optional<double>& ou
   if (const Value* v = o.find(key)) out = v->is_number() ? std::optional<double>(v->as_number()) : std::nullopt;
 }
 inline Vec3 vec3(const Value& v) { return {v[std::size_t{0}].as_number(), v[1].as_number(), v[2].as_number()}; }
-inline inline void take_rail(const Value& o, RailOptions& r, bool* given) {
+inline void take_rail(const Value& o, RailOptions& r, bool* given) {
   if (const Value* keys = o.find("keys")) {
     r.keys.clear();
     if (given) *given = true;

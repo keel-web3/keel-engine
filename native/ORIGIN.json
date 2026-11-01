@@ -512,7 +512,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/particles/src/pool.ts",
    "verbatim": false,
-   "sha256": "f7103af92f7c61d8a4712c64064996884be7bf3a96fc21e2448c9325b08da00f"
+   "sha256": "db8397ebc9e9e7b772d0046f98759b4a65ec85fb4e771a49aef1dc61748349fd"
   },
   {
    "path": "native/keel/include/keel/patterns.hpp",
@@ -1122,8 +1122,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/particles/src/pool.ts",
-   "verbatim": true,
-   "sha256": "3afea42fa40ff58759e6d97ac0ced266ea7500a871ec75113ab4829ca955ccd0"
+   "verbatim": false,
+   "sha256": "0fb1717d1c08f524422a187a774601ecf8e6ae9ca7adecd8150b192626888cb5"
   },
   {
    "path": "native/keel/src/entity/rig.cpp",
@@ -1255,6 +1255,7 @@
   "native/keel/include/keel/tree_growth.hpp",
   "native/keel/include/keel/tree_mechanics.hpp",
   "native/keel/include/keel/tree_render.hpp",
+  "native/keel/include/keel/world.hpp",
   "native/keel/include/keel/world_settings.hpp",
   "native/keel/manifest/architecture.json",
   "native/keel/manifest/bake.json",
@@ -1438,6 +1439,7 @@
   "native/keel/src/world/config.cpp",
   "native/keel/src/world/settings.cpp",
   "native/keel/src/world/streams.cpp",
+  "native/keel/src/world/world.cpp",
   "native/keel/test/CMakeLists.txt",
   "native/keel/test/size/one_ground.cpp",
   "native/keel/test/size/one_object.cpp",
