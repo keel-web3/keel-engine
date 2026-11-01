@@ -2,6 +2,7 @@
 #pragma once
 
 #include <string_view>
+#include <vector>
 
 namespace keel::gpu {
 
@@ -13,5 +14,6 @@ struct EmbeddedShaderView {
 };
 
 const EmbeddedShaderView* find_shader(std::string_view name);
+std::vector<std::string_view> embedded_shader_names();
 
 }  // namespace keel::gpu

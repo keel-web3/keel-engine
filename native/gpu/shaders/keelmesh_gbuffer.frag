@@ -23,6 +23,74 @@ layout(std140, set = 3, binding = 0) uniform KeelUniforms {
   float uOwner;  // offset 1984
 };
 layout(set = 2, binding = 0) uniform sampler2D uShadow;
+#define KOVER(f) vec2 f(vec2 v) { return vec2(f(v.x), f(v.y)); } vec3 f(vec3 v) { return vec3(f(v.x), f(v.y), f(v.z)); } vec4 f(vec4 v) { return vec4(f(v.x), f(v.y), f(v.z), f(v.w)); }
+
+float kreduce(float x, out int q) {
+  float n = floor(x * 6.3661980629e-01 + 0.5);
+  q = int(n - 4.0 * floor(n * 0.25));
+  return ((x - n * 1.5707702637e+00) - n * 2.6063062251e-05) - n * 6.0771006283e-11;
+}
+
+float ksinp(float r) { float z = r * r; return r + r * z * (-1.6666667163e-01 + z * (8.3333337680e-03 + z * (-1.9841270114e-04 + z * 2.7557314297e-06))); }
+
+float kcosp(float r) { float z = r * r; return 1.0 - 0.5 * z + z * z * (4.1666667908e-02 + z * (-1.3888889225e-03 + z * 2.4801587642e-05)); }
+
+float ksin(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? ksinp(r) : q == 1 ? kcosp(r) : q == 2 ? -ksinp(r) : -kcosp(r);
+}
+KOVER(ksin)
+
+float kinversesqrt(float x) {
+  if (!(x > 0.0)) return 0.0;
+  float h = 0.5 * x, y = uintBitsToFloat(0x5f3759dfu - (floatBitsToUint(x) >> 1));
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  return y;
+}
+KOVER(kinversesqrt)
+
+float ksqrt(float x) { return x * kinversesqrt(x); }
+KOVER(ksqrt)
+
+float klength(float v) { return abs(v); }
+float klength(vec2 v) { return ksqrt(dot(v, v)); }
+float klength(vec3 v) { return ksqrt(dot(v, v)); }
+float klength(vec4 v) { return ksqrt(dot(v, v)); }
+
+vec2 knormalize(vec2 v) { return v * kinversesqrt(dot(v, v)); }
+vec3 knormalize(vec3 v) { return v * kinversesqrt(dot(v, v)); }
+vec4 knormalize(vec4 v) { return v * kinversesqrt(dot(v, v)); }
+
+float katan(float v) {
+  float s = v < 0.0 ? -1.0 : 1.0, x = abs(v), hi = 0.0, lo = 0.0;
+  bool reduced = true;
+  if (x < 0.4375) reduced = false;
+  else if (x < 0.6875) { hi = 4.6364760399e-01; lo = 5.0121582440e-09; x = (2.0 * x - 1.0) / (2.0 + x); }
+  else if (x < 1.1875) { hi = 7.8539812565e-01; lo = 3.7748947079e-08; x = (x - 1.0) / (x + 1.0); }
+  else if (x < 2.4375) { hi = 9.8279368877e-01; lo = 3.4473217170e-08; x = (x - 1.5) / (1.0 + 1.5 * x); }
+  else { hi = 1.5707962513e+00; lo = 7.5497894159e-08; x = -1.0 / x; }
+  float z = x * x, w = z * z;
+  float a = z * (3.3333334327e-01 + w * (1.4285714924e-01 + w * (9.0908870101e-02 + w * (6.6610731184e-02 + w * (4.9768779427e-02 + w * 1.6285819933e-02)))));
+  float b = w * (-2.0000000298e-01 + w * (-1.1111110449e-01 + w * (-7.6918758452e-02 + w * (-5.8335702866e-02 + w * -3.6531571299e-02))));
+  float r = reduced ? hi - ((x * (a + b) - lo) - x) : x - x * (a + b);
+  return s * r;
+}
+KOVER(katan)
+
+float katan2(float y, float x) {
+  if (x == 0.0) return y == 0.0 ? 0.0 : y > 0.0 ? 1.5707963268 : -1.5707963268;
+  float t = katan(abs(y) / abs(x));
+  if (x < 0.0) t = 3.1415926536 - t;
+  return y < 0.0 ? -t : t;
+}
+
+vec4 ktexnearest(sampler2D s, vec2 uv) {
+  ivec2 n = textureSize(s, 0);
+  return texelFetch(s, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n - 1), 0);
+}
 layout(location = 0) in vec3 vW;
 layout(location = 1) in vec3 vN;
 layout(location = 2) in vec3 vAttr;
@@ -34,9 +102,8 @@ layout(location = 7) in float vFacade;
 layout(location=0) out vec4 gA;
 layout(location=1) out uvec4 gB;
 layout(location=2) out ivec4 gC;
-layout(location=3) out vec4 gD;       // the surface's normal (octahedral), and its place in the whole thing
+layout(location=3) out vec4 gD;
 float bayer4(ivec2 p) { int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0; }
-// (An integer hash, 0..1: the same on every GPU, where sin() of a big number isn't.)
 float cellHash(uvec2 v) {
   v = v * 1664525u + 1013904223u;
   v.x += v.y * 1664525u; v.y += v.x * 1664525u;
@@ -45,12 +112,9 @@ float cellHash(uvec2 v) {
   v ^= v >> 16u;
   return float(v.x & 65535u) / 65536.0;
 }
-
 float cardHash(vec3 p) { uvec3 v = uvec3(ivec3(floor(p)) + ivec3(8192)); v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; return float(v.x & 65535u) / 65536.0; }
-// (Positive inside, negative out; the lattice roughens it at the edge.)
 float cardShape(int kind, float seed, float a, float t) {
   if (kind == 0 || kind == 3) {
-    // Grass (seven blades) or reeds (four, taller and thinner): tapering spikes, each its own height and lean.
     int n = kind == 0 ? 7 : 4;
     float w0 = kind == 0 ? 0.075 : 0.045, best = -1.0;
     for (int i = 0; i < 7; i++) {
@@ -60,32 +124,29 @@ float cardShape(int kind, float seed, float a, float t) {
       float lean = (cardHash(vec3(fi, seed, 2.0)) - 0.5) * 0.5;
       float c = (fi + 0.5) / float(n) + (cardHash(vec3(fi, seed, 3.0)) - 0.5) * 0.6 / float(n);
       float w = w0 * (1.0 - t / h);
-      if (kind == 3 && t > h - 0.18 && t < h - 0.02) w = w0 * 1.6;   // (a reed's seed head)
+      if (kind == 3 && t > h - 0.18 && t < h - 0.02) w = w0 * 1.6;
       if (t < h) best = max(best, (w - abs(a - c - lean * t * t)) / w0);
     }
     return best;
   }
   vec2 q = vec2(a - 0.5, t - 0.45);
   if (kind == 1) {
-    // A bush: a lumpy dome, flat where it sits.
-    float ang = atan(q.y, q.x);
-    float r = 0.44 + 0.05 * sin(ang * 5.0 + seed) + 0.04 * sin(ang * 9.0 - seed * 1.7);
-    return (r - length(q * vec2(1.0, 1.1))) / 0.12 - (t < 0.04 ? 1.0 : 0.0);
+    float ang = katan2(q.y, q.x);
+    float r = 0.44 + 0.05 * ksin(ang * 5.0 + seed) + 0.04 * ksin(ang * 9.0 - seed * 1.7);
+    return (r - klength(q * vec2(1.0, 1.1))) / 0.12 - (t < 0.04 ? 1.0 : 0.0);
   }
-  // Leafy: a canopy of five overlapping clumps.
   float best = -1.0;
   for (int i = 0; i < 5; i++) {
     float fi = float(i);
     vec2 c = vec2(0.22 + 0.56 * cardHash(vec3(fi, seed, 4.0)), 0.3 + 0.5 * cardHash(vec3(fi, seed, 5.0)));
     float r = 0.16 + 0.12 * cardHash(vec3(fi, seed, 6.0));
-    best = max(best, (r - length(vec2(a, t) - c)) / 0.1);
+    best = max(best, (r - klength(vec2(a, t) - c)) / 0.1);
   }
   return best;
 }
 bool cardKeep(int kind, float seed, float a, float t) {
   float d = cardShape(kind, seed, a, t);
   if (kind == 1 || kind == 2) {
-    // (Leaf texels: holes near the edge, a ragged rim.)
     vec3 cell = vec3(floor(a * 12.0), floor(t * 12.0), seed);
     d += (cardHash(cell) - 0.5) * (kind == 2 ? 1.3 : 0.9);
   }
@@ -98,23 +159,17 @@ bool cardCut(vec3 attr) {
   return !cardKeep(int(mod(id, 4.0)), floor(id / 4.0), clamp(a, 0.0, 1.0), clamp(t, 0.0, 1.0));
 }
 void main() {
-  // A crossed card's cutout (cards.ts): what isn't blade or leaf is never drawn, so what's behind shows through.
   if (cardCut(vAttr)) discard;
-  // The two car versions share the same body coordinates. A soft dithered edge makes the old car
-  // dissolve behind the new one instead of popping or cross-fading the whole silhouette at once.
   if (uWipe.x >= 0.0) {
     float edge = smoothstep(uWipe.x - 0.08, uWipe.x + 0.08, clamp(vBody.z, 0.0, 1.0));
     float keep = uWipe.y > 0.5 ? edge : 1.0 - edge;
     if (bayer4(ivec2(gl_FragCoord.xy)) >= keep) discard;
   }
-  // (A dithered fade keeps the pixels whose screen is under it; a negative fade keeps exactly the others -- two draws
-  // cross-fading with t and -(1 - t) partition the pixels between them, no gap and no pixel drawn twice.)
   if (uFx.z < 0.0) { if (bayer4(ivec2(gl_FragCoord.xy)) < 1.0 + uFx.z) discard; }
   else if (uFx.z < 0.999 && bayer4(ivec2(gl_FragCoord.xy)) >= uFx.z) discard;
-  vec3 n = normalize(vN);
+  vec3 n = knormalize(vN);
   if (dot(n, uForward) > 0.0) n = -n;
   float diff = max(dot(n, uSun), 0.0);
-  // The sun's own shadow: what it cannot see from where it stands -- a car's roof over its cabin, a car over the one beside it.
   if (uShadowK > 0.0 && diff > 0.0) {
     vec4 sp = uShadowMat * vec4(vW, 1.0);
     vec3 q = sp.xyz / sp.w * 0.5 + 0.5;
@@ -124,7 +179,7 @@ void main() {
       float lit = 0.0;
       for (int i = 0; i < 4; i++) {
         vec2 o = (i == 0 ? vec2(-0.5, -0.5) : i == 1 ? vec2(0.5, -0.5) : i == 2 ? vec2(-0.5, 0.5) : vec2(0.5, 0.5)) * tx;
-        lit += texture(uShadow, q.xy + o).r + bias >= q.z ? 0.25 : 0.0;
+        lit += ktexnearest(uShadow, q.xy + o).r + bias >= q.z ? 0.25 : 0.0;
       }
       diff *= mix(1.0, lit, uShadowK);
     }
@@ -132,25 +187,21 @@ void main() {
   float L = (uFx.w + 0.1 * n.y + 0.5 * diff) * uFx.x;
   float tint = 0.0; int tintId = 0;
   for (int i = 0; i < uLightCount; i++) {
-    if (uLightOwner[i] > 0.5 && abs(uLightOwner[i] - uOwner) < 0.5) continue;  // (a car's own headlights don't light it)
+    if (uLightOwner[i] > 0.5 && abs(uLightOwner[i] - uOwner) < 0.5) continue;
     vec3 to = uLightPos[i].xyz - vW;
-    float dist = length(to);
+    float dist = klength(to);
     float r = uLightPos[i].w;
     if (dist >= r) continue;
     vec3 l = to / max(dist, 1e-4);
     float att = 1.0 - dist / r; att *= att;
     float cone = 1.0;
-    if (dot(uLightDir[i].xyz, uLightDir[i].xyz) > 0.0) cone = smoothstep(uLightDir[i].w, mix(uLightDir[i].w, 1.0, 0.5), dot(-l, normalize(uLightDir[i].xyz)));
+    if (dot(uLightDir[i].xyz, uLightDir[i].xyz) > 0.0) cone = smoothstep(uLightDir[i].w, mix(uLightDir[i].w, 1.0, 0.5), dot(-l, knormalize(uLightDir[i].xyz)));
     float lit = uLightI[i] * att * cone * (0.35 + 0.65 * max(dot(n, l), 0.0));
     L += lit;
-    // (A coloured light: the strongest one over this pixel wins its ramp -- the paint keeps its shade, not its colour.)
     if (uLightTint[i] > 0.5 && lit > tint) { tint = lit; tintId = int(uLightTint[i] + 0.5); }
   }
   int slot = int(vAttr.x + 0.5);
   L += uFx.y + uSlotGlow[slot];
-  // A facade grid (mesh.ts gridUv: u below 0): its cell resolved HERE, at full precision, and packed into the two
-  // surface bytes -- where in the cell (a 16th each way, the high nibbles) and one draw for the cell (the low nibbles)
-  // that the "windows" pattern lights it by. Whole floors go lit or dark together now and then (an office at night).
   vec2 suv = clamp(vAttr.yz, 0.0, 1.0);
   int grid = 0;
   float fine = -1.0;
@@ -164,14 +215,10 @@ void main() {
     ivec2 fq = ivec2(min(f * 16.0, vec2(15.0)));
     suv = vec2(float(fq.x * 16 + (q >> 4)), float(fq.y * 16 + (q & 15))) / 255.0;
     grid = 256;
-    // (For a wall's material detail -- looks.ts WallDetail: the cell's 256ths, whose high nibbles are the bytes above,
-    // their low nibbles in the body channel; and how far above its foot, in quarter metres (31: far, or unknown).)
     ivec2 f256 = ivec2(min(f * 256.0, vec2(255.0)));
     fine = float((f256.x & 15) * 16 + (f256.y & 15)) / 255.0;
     grid |= (vFacade < 0.0 ? 31 : min(31, int(vFacade * 4.0))) << 10;
   }
-  // A crossed card: its own surface coordinate (across, up), rooted -- dark at its foot, lit at its tips -- and each
-  // tuft a touch lighter or darker than the next. (Bit 10 off a grid marks it: its ink is softer.)
   int card = 0;
   if (vAttr.z < -0.5) {
     float id = floor((vAttr.y + 0.5) * 0.5), up = clamp(-vAttr.z - 1.0, 0.0, 1.0);
@@ -181,22 +228,14 @@ void main() {
   }
   gA = vec4(float(slot + 1) / 255.0, clamp(L, 0.0, 1.0), suv);
   gB = uvec4(uint(uLook + 1), (uint(uDraw) << 16u) | uint(int(vPart + 0.5) & 65535), floatBitsToUint(vScene), floatBitsToUint(vView));
-  // (The tint's ramp and this thing's pixel size share a channel: the ramp in the low five bits, the size above them.)
-  // (Bit 8 of the tint's strength marks a facade grid's packed surface bytes, and bit 9 that this draw wears the
-  // style's markFilter -- both read by the paint pass, both clear of the strength's own eight bits.)
-  // (And above them both, in bits 10-14, how much of the weather's snow it takes: none without weather.)
   gC = ivec4(uAnchor, tintId + max(1, uChunk) * 32 + (int(clamp(uSnowK, 0.0, 1.0) * 31.0 + 0.5) << 10), int(clamp(tint, 0.0, 1.0) * 255.0) | grid | card | (uMarked == 1 ? 512 : 0));
-  // Body space, by the face it is on: a top or an end reads ACROSS the thing, mirrored about its middle (so a stripe
-  // is centred and the same on both halves); a side reads along it. Panels meet, so a stripe runs from nose to tail.
   vec3 b = clamp(vBody, 0.0, 1.0);
   vec3 an = abs(n);
   vec2 buv = an.y >= an.x && an.y >= an.z ? vec2(abs(b.x - 0.5) * 2.0, b.z)
            : an.x >= an.z ? vec2(b.z, b.y)
            : vec2(abs(b.x - 0.5) * 2.0, b.y);
-  // (The normal, octahedral: two channels do for the reflection, and the other two carry body space.)
   vec3 on = n / max(abs(n.x) + abs(n.y) + abs(n.z), 1e-5);
   vec2 oct = on.z >= 0.0 ? on.xy : (1.0 - abs(on.yx)) * vec2(on.x >= 0.0 ? 1.0 : -1.0, on.y >= 0.0 ? 1.0 : -1.0);
-  // (A facade grid's body channel carries its height instead -- 0 at the street, 1 at 96 m -- for its wall's shading.)
   if (grid != 0) buv.y = clamp(vW.y / 96.0, 0.0, 1.0);
   if (fine >= 0.0) buv.x = fine;
   gD = vec4(oct * 0.5 + 0.5, buv);

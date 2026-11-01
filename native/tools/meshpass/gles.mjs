@@ -36,7 +36,7 @@ export function bannedLists() {
   return new Set([...bake, ...inexact, ...lit]);
 }
 
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, "");
+export const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, "");
 
 /** The arguments of the call whose "(" is at `open`: [end index past ")", top-level comma positions]. */
 function callSpan(s, open) {
@@ -66,7 +66,7 @@ function rewriteCalls(s, name, fn) {
   return out + s.slice(at);
 }
 
-function exactMaths(s) {
+export function exactMaths(s) {
   // sin hashes first, while their sin is still there.
   s = rewriteCalls(s, "fract", (args) => {
     const hash = /^sin\s*\(([\s\S]*)\)\s*\*\s*43758\.5453$/.exec(args[0]);
@@ -90,7 +90,7 @@ function exactMaths(s) {
 }
 
 /** The sections of exact.glsl a text reaches, in the file's order. */
-function exactFor(text, sections) {
+export function exactFor(text, sections) {
   const need = new Set();
   const scan = (t) => {
     for (const m of t.matchAll(/\b(?:k[a-z0-9]+|KOVER)\b/g)) {
@@ -105,7 +105,7 @@ function exactFor(text, sections) {
   return [...sections].filter(([n]) => need.has(n)).map(([, body]) => body).join("\n");
 }
 
-function parseExact() {
+export function parseExact() {
   const lines = stripComments(readFileSync(join(native, "gpu", "shaders_gles", "exact.glsl"), "utf8").replace(/^\/\/@ (\w+)$/gm, "@@$1")).split("\n");
   const sections = new Map();
   let current = null;
@@ -115,6 +115,14 @@ function parseExact() {
     if (current && l.trim()) sections.set(current, `${sections.get(current)}${l.trimEnd()}\n`);
   }
   return sections;
+}
+
+export function noDerivatives(s) {
+  for (const f of ["dFdx", "dFdy", "fwidth"]) if (new RegExp(`\\b${f}\\s*\\(`).test(s)) throw new Error(`${f}: needs an analytic replacement`);
+}
+export function noneBanned(glsl, banned) {
+  for (const m of glsl.matchAll(/(?<![\w.])(\w+)[ \t]*\(/g))
+    if (banned.has(m[1]) && !ALLOWED.has(m[1])) throw new Error(`${m[1]} survived the translation`);
 }
 
 function translate(src, stage, layout, sections, banned) {
@@ -136,7 +144,7 @@ function translate(src, stage, layout, sections, banned) {
   const inst = stage === "vert" ? "kv" : "kf", blockName = stage === "vert" ? "KeelVertex" : "KeelFragment";
   for (const f of block) s = s.replace(new RegExp(`(?<![\\w.])${f.name}\\b`, "g"), `${inst}.${f.name}`);
   s = exactMaths(s);
-  for (const f of ["dFdx", "dFdy", "fwidth"]) if (new RegExp(`\\b${f}\\s*\\(`).test(s)) throw new Error(`${f}: needs an analytic replacement`);
+  noDerivatives(s);
   const { fields, size } = layout(block);
   const head = ["#version 300 es", "precision highp float;", "precision highp int;", "precision highp sampler2D;", "precision highp sampler2DArray;", "precision highp usampler2D;", "precision highp isampler2D;"];
   if (stage === "vert" && !/\binvariant\s+gl_Position\b/.test(s)) head.push("invariant gl_Position;");
@@ -148,12 +156,13 @@ function translate(src, stage, layout, sections, banned) {
   samplers.forEach((t) => head.push(`uniform ${t.type} ${t.name};`));
   const body = s.replace(/[ \t]+$/gm, "").replace(/\n{2,}/g, "\n").replace(/^\n+/, "");
   const glsl = `${head.join("\n")}\n${exactFor(body, sections)}${body}`;
-  for (const m of glsl.matchAll(/(?<![\w.])(\w+)[ \t]*\(/g))
-    if (banned.has(m[1]) && !ALLOWED.has(m[1])) throw new Error(`${m[1]} survived the translation`);
+  noneBanned(glsl, banned);
   return { glsl, fields, size, samplers: samplers.map((t) => t.name) };
 }
 
-const SPRITE_VS = `#version 300 es
+// A specimen sprite (keel/sprite.hpp) placed in the picture after the meshes: one quad at a whole-pixel rectangle, at its anchor's depth
+// (aPos: ndc x, ndc y, depth 0..1), and a texel of it is one picture pixel. Transparent texels aren't drawn and leave the depth alone.
+export const SPRITE_VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec2 aUv;
 out vec2 vUv;
@@ -162,7 +171,7 @@ void main() {
   gl_Position = vec4(aPos.xy, aPos.z * 2.0 - 1.0, 1.0);
 }
 `;
-const SPRITE_FS = `#version 300 es
+export const SPRITE_FS = `#version 300 es
 in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 uniform sampler2D sprite;
@@ -177,7 +186,6 @@ void main() {
 export function glesSet(sources, layout) {
   const sections = parseExact(), banned = bannedLists();
   const list = sources.filter(([name]) => !name.endsWith("_gl")).map(([name, stage, src]) => [name, stage, src]);
-  list.push(["sprite", "vert", SPRITE_VS], ["sprite", "frag", SPRITE_FS]);
   return list.map(([name, stage, src]) => ({ id: `keelmesh_${name}_${stage}`, stage, ...translate(src, stage, layout, sections, banned) }));
 }
 /** The programs MeshPass links. */

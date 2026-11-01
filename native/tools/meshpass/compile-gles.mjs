@@ -1,4 +1,4 @@
-// Compiles the live GLSL ES 3.00 shaders in a real browser: no glslc exists, so WebGL2 is the compiler. For every shader and program:
+// Compiles the live GLSL ES 3.00 shaders in a real browser, with WebGL2 as the compiler. For every shader and program:
 // compile, link, and each std140 member's offset as the driver lays it out against the generated table (the table's block size is the
 // driver's rounded up to a vec4, which set_uniforms may bind). Also runs the functions of
 // exact.glsl on the GPU and compares them with JavaScript's Math.

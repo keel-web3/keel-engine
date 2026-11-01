@@ -29,8 +29,8 @@ if(KEEL_SDL_TARGET)
   keel_gpu_warnings(keel_gpu)
 endif()
 
-# gles_check: fails if a live shader calls a banned built-in.
-add_executable(keel_gles_check "${_gpu}/test/gles_check.cpp")
+# gles_check: fails if a shader, live or embedded, calls a banned built-in.
+add_executable(keel_gles_check "${_gpu}/test/gles_check.cpp" "${_gpu}/src/shaders.cpp")
 target_include_directories(keel_gles_check PRIVATE "${_gpu}/src")
 target_link_libraries(keel_gles_check PRIVATE keel_gpu_gl keel_bake keel_lit)
 

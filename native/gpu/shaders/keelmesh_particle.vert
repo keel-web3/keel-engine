@@ -21,21 +21,74 @@ layout(set = 0, binding = 1) uniform sampler2D uT1;
 layout(set = 0, binding = 2) uniform sampler2D uT2;
 layout(set = 0, binding = 3) uniform sampler2D uT3;
 layout(set = 0, binding = 4) uniform sampler2D uStyles;
-layout(location=0) in vec2 aCorner;           // 0..1 quad corner
-layout(location = 0) flat out vec4 vLook;                          // ramp base, ramp length, lightness, alpha
-layout(location = 1) flat out vec4 vShape;                         // quad length (px), sprite, sprite scale, shade
-layout(location = 2) flat out float vStreak;
-layout(location = 3) flat out float vSoft;                         // the rim over which a round particle's dither thins (0..1 of its radius)
-layout(location = 4) out vec2 vLocal;                              // pixels within the quad
+invariant gl_Position;
+#define KOVER(f) vec2 f(vec2 v) { return vec2(f(v.x), f(v.y)); } vec3 f(vec3 v) { return vec3(f(v.x), f(v.y), f(v.z)); } vec4 f(vec4 v) { return vec4(f(v.x), f(v.y), f(v.z), f(v.w)); }
 
+float kreduce(float x, out int q) {
+  float n = floor(x * 6.3661980629e-01 + 0.5);
+  q = int(n - 4.0 * floor(n * 0.25));
+  return ((x - n * 1.5707702637e+00) - n * 2.6063062251e-05) - n * 6.0771006283e-11;
+}
+
+float ksinp(float r) { float z = r * r; return r + r * z * (-1.6666667163e-01 + z * (8.3333337680e-03 + z * (-1.9841270114e-04 + z * 2.7557314297e-06))); }
+
+float kcosp(float r) { float z = r * r; return 1.0 - 0.5 * z + z * z * (4.1666667908e-02 + z * (-1.3888889225e-03 + z * 2.4801587642e-05)); }
+
+float ksin(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? ksinp(r) : q == 1 ? kcosp(r) : q == 2 ? -ksinp(r) : -kcosp(r);
+}
+KOVER(ksin)
+
+float kcos(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? kcosp(r) : q == 1 ? -ksinp(r) : q == 2 ? -kcosp(r) : ksinp(r);
+}
+KOVER(kcos)
+
+float kinversesqrt(float x) {
+  if (!(x > 0.0)) return 0.0;
+  float h = 0.5 * x, y = uintBitsToFloat(0x5f3759dfu - (floatBitsToUint(x) >> 1));
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  return y;
+}
+KOVER(kinversesqrt)
+
+float ksqrt(float x) { return x * kinversesqrt(x); }
+KOVER(ksqrt)
+
+float klength(float v) { return abs(v); }
+float klength(vec2 v) { return ksqrt(dot(v, v)); }
+float klength(vec3 v) { return ksqrt(dot(v, v)); }
+float klength(vec4 v) { return ksqrt(dot(v, v)); }
+
+float kexp(float x) {
+  if (x < -87.0) return 0.0;
+  if (x > 88.0) return uintBitsToFloat(0x7f7fffffu);
+  float k = floor(x * 1.4426950216 + 0.5);
+  float hi = x - k * 6.9314575195e-01, lo = k * 1.4286067653e-06, r = hi - lo, z = r * r;
+  float c = r - z * (1.6666667163e-01 + z * (-2.7777778450e-03 + z * (6.6137559770e-05 + z * (-1.6533901999e-06 + z * 4.1381369442e-08))));
+  float y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi);
+  return y * uintBitsToFloat(uint(int(k) + 127) << 23u);
+}
+KOVER(kexp)
+layout(location=0) in vec2 aCorner;
+layout(location = 0) flat out vec4 vLook;
+layout(location = 1) flat out vec4 vShape;
+layout(location = 2) flat out float vStreak;
+layout(location = 3) flat out float vSoft;
+layout(location = 4) out vec2 vLocal;
 void motion(vec3 p0, vec3 v0, vec3 vi, float d, float c, float g, float tau, float tStop, out vec3 p, out vec3 v) {
   bool frozen = tau >= tStop;
   float t = frozen ? tStop : tau;
   vec2 h, u;
   if (d == 0.0 && c == 0.0) { h = p0.xz + v0.xz * t; u = v0.xz; }
   else {
-    float ed = exp(-d * t);
-    vec2 E = ed * vec2(cos(c * t), sin(c * t));
+    float ed = kexp(-d * t);
+    vec2 E = ed * vec2(kcos(c * t), ksin(c * t));
     float a = E.x - 1.0, b = E.y;
     vec2 A = vec2(-a * d + b * c, -a * c - b * d) / (d * d + c * c);
     vec2 w = v0.xz - vi.xz;
@@ -43,12 +96,11 @@ void motion(vec3 p0, vec3 v0, vec3 vi, float d, float c, float g, float tau, flo
     u = vi.xz + vec2(w.x * E.x - w.y * E.y, w.x * E.y + w.y * E.x);
   }
   float y, vy;
-  if (d > 0.0) { float ed = exp(-d * t); y = p0.y + vi.y * t + (v0.y - vi.y) * (1.0 - ed) / d; vy = vi.y + (v0.y - vi.y) * ed; }
+  if (d > 0.0) { float ed = kexp(-d * t); y = p0.y + vi.y * t + (v0.y - vi.y) * (1.0 - ed) / d; vy = vi.y + (v0.y - vi.y) * ed; }
   else { y = p0.y + v0.y * t - 0.5 * g * t * t; vy = v0.y - g * t; }
   p = vec3(h.x, y, h.y);
   v = frozen ? vec3(0.0) : vec3(u.x, vy, u.y);
 }
-
 float curlLat(ivec3 i, uint s) {
   uint h = (uint(i.x) * 0x8da6b343u) ^ (uint(i.y) * 0xd8163841u) ^ (uint(i.z) * 0xcb1ab31fu) ^ s;
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
@@ -65,7 +117,7 @@ vec3 curlGrad(vec3 x, uint s) {
 }
 vec3 curlNoiseN(vec3 p, float t, int octaves) {
   float th = t / 4096.0 * 6.283185307;
-  p += vec3(228.1645 * cos(th), 0.0, 228.1645 * sin(th));
+  p += vec3(228.1645 * kcos(th), 0.0, 228.1645 * ksin(th));
   vec3 a = vec3(0.0), b = vec3(0.0);
   float f = 1.0, w = 1.0;
   for (int k = 0; k < 2; k++) {
@@ -95,8 +147,6 @@ void keel_main() {
   vec4 k3 = texelFetch(uStyles, ivec2(35, st), 0);
   vec3 p, vel;
   motion(s0.xyz, s1.xyz, s2.xyz, k3.x, k3.y, k3.z, uNow - s0.w, s2.w, p, vel);
-  // Curl noise (pool.ts turbSlot): carried off the path by the flow field, growing in over the first second;
-  // negative, faded toward the ground so what lands still lands.
   if (k3.w != 0.0) {
     float tk = abs(k3.w) * age / (age + 0.5);
     if (k3.w < 0.0) tk *= clamp(p.y * 2.0, 0.0, 1.0);
@@ -105,7 +155,6 @@ void keel_main() {
   uint rb = uint(s3.y + 0.5);
   float r1 = float(rb) / 255.0;
   float r2 = float((rb * 151u + 71u) & 255u) / 255.0;
-  // (Perspective: a particle's pixels a metre are its distance's -- and one behind the eye isn't drawn.)
   float pz = dot(p - uEye, uForward);
   if (uPersp > 0.5 && pz < uClip.x) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float K = uPersp > 0.5 ? uSize.y * 0.5 / (pz * uTan) : uK;
@@ -118,16 +167,12 @@ void keel_main() {
   float scale = 1.0;
   float w = px;
   vSoft = k2.z;
-  // (A puff is drawn round at every size -- a pixel-art disc with a soft, dithered rim -- never its 8x8 mask
-  // scaled up: past 8 px that turns into a block of square texels.)
   if (abs(sprite - 2.0) < 0.5) sprite = 0.0;
-  // (A sprite needs room to read: from 4 px it's drawn at a whole-number scale of its 8 texels; smaller, a speck.)
   if (sprite > 0.5 && px >= 4.0) { scale = max(1.0, floor(px / 8.0 + 0.5)); w = 8.0 * scale; } else sprite = 0.0;
   vec2 vs = vec2(dot(vel, uRight), -dot(vel, uUp)) * K * k2.x;
-  float len = length(vs);
+  float len = klength(vs);
   vec2 pix;
   if (len > w) {
-    // A streak: from its head (the particle) back along its screen velocity, w pixels wide.
     vec2 ax = vs / len;
     vec2 side = vec2(-ax.y, ax.x);
     vec2 head = floor(sp) + 0.5;
@@ -143,11 +188,8 @@ void keel_main() {
     vShape = vec4(w, sprite, scale, k1.w);
   }
   vec2 ndc = vec2(pix.x / uSize.x * 2.0 - 1.0, 1.0 - pix.y / uSize.y * 2.0);
-  // Depth from the ground point under it, as a sprite's from its anchor (nearer the camera: smaller).
   vec3 g = vec3(p.x, 0.0, p.z) - uCenter;
   float depth = clamp(0.5 + (dot(g, uForward) - k2.y) / uDepthRange, 0.0, 1.0);
-  // (Perspective: the dungeon renderer's near..far mapping -- or, asked for, keel/bake's one depth contract (project.ts):
-  // linear forward distance from the eye over the range, 0.5 at the eye, the same as the meshes and the ground write.)
   float zc = uPersp > 0.5
     ? (uContract > 0.5 ? clamp(0.5 + (pz - k2.y) / uClip.y, 0.0, 1.0) * 2.0 - 1.0 : clamp(2.0 * (pz - k2.y - uClip.x) / (uClip.y - uClip.x) - 1.0, -1.0, 1.0))
     : depth * 2.0 - 1.0;

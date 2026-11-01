@@ -7,6 +7,8 @@
 //              samplers -> their own bindings in declaration order (vertex set 0, fragment set 2): WebGL's texture units
 //   varyings   vertex outs numbered in order, fragment ins matched by name; a lone fragment out -> location 0
 //   built-ins  gl_VertexID -> gl_VertexIndex
+//   maths      Pixels Level 1, the same as the live set: gles.mjs's exactMaths and native/gpu/shaders_gles/exact.glsl, highp, invariant
+//              gl_Position. So SDL's SPIR-V and MSL run the same sequence of steps as GLSL ES, and no banned built-in survives
 //   clip       every vertex shader ends by flipping clip y and mapping GL's -w..w depth onto 0..w. With both, a target's
 //              memory rows, gl_FragCoord, texelFetch coordinates, the shadow map's texels and the window depth are exactly
 //              WebGL's -- the G-buffer is laid out row for row as the browser lays it out
@@ -20,15 +22,14 @@
 //   node native/tools/meshpass/gen-shaders.mjs --check    fails when the engine's shaders moved since the last generation
 //
 //   node native/tools/meshpass/gen-shaders.mjs --gles     writes ONLY the live GLSL ES 3.00 set (gles.mjs): generated/gles_text.inc and
-//                                                         mesh_pass_gles.cpp. The SDL set above can't be recompiled (no glslc), so
-//                                                         its files stay stale and untouched. --check works with it too;
-//                                                         --dump <dir> also writes each shader to a file (native/tools/meshpass/compile-gles.mjs)
+//                                                         mesh_pass_gles.cpp. --check works with it too; --dump <dir> also writes
+//                                                         each shader to a file (native/tools/meshpass/compile-gles.mjs)
 
 import { build } from "esbuild";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GLES_PROGRAMS, glesSet, glesTable, glesTextInc } from "./gles.mjs";
+import { bannedLists, exactFor, exactMaths, GLES_PROGRAMS, glesSet, glesTable, glesTextInc, noDerivatives, noneBanned, parseExact, SPRITE_FS, SPRITE_VS, stripComments } from "./gles.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..", "..");
@@ -124,13 +125,15 @@ function mainSpan(src) {
 }
 
 const varyingSets = new Map(); // vertex shader -> (varying name -> location)
+const exactSections = parseExact(), banned = bannedLists();
 
 function translate(src, { stage, final = false, pair }) {
   if (!varyingSets.has(pair)) varyingSets.set(pair, new Map());
   const varyings = varyingSets.get(pair);
   if (!src.startsWith("#version 300 es")) throw new Error("not GLSL ES 3.00");
-  let s = src.replace(/^#version 300 es\n/, "");
+  let s = stripComments(src.replace(/^#version 300 es\n/, ""));
   s = s.replace(/precision\s+(lowp|mediump|highp)\s+\w+\s*;[ \t]*/g, "");
+  s = s.replace(/\b(lowp|mediump)\b/g, "highp");
   // (Several uniform statements on one line: one a line, so each is read below.)
   s = s.replace(/;[ \t]*uniform\b/g, ";\nuniform");
   const block = [], samplers = [];
@@ -160,6 +163,8 @@ function translate(src, { stage, final = false, pair }) {
     return all;
   });
   s = s.replace(/\bgl_VertexID\b/g, "gl_VertexIndex").replace(/\bgl_InstanceID\b/g, "gl_InstanceIndex");
+  s = exactMaths(s);
+  noDerivatives(s);
   // The engine's main() is kept whole (early returns and all) as keel_main(); main() wraps it.
   if (stage === "vert") {
     mainSpan(s);
@@ -185,7 +190,11 @@ function translate(src, { stage, final = false, pair }) {
   }
   samplers.forEach((t, i) => head.push(`layout(set = ${stage === "vert" ? 0 : 2}, binding = ${i}) uniform ${t.type} ${t.name};`));
   if (final && stage === "frag") head.push("vec4 kFragCoord;  // WebGL's gl_FragCoord (bottom-up), for a pass that writes the caller's target");
-  return { glsl: `${head.join("\n")}\n${s.replace(/^\n+/, "")}`, fields, size, samplers: samplers.map((t) => t.name) };
+  if (stage === "vert" && !/\binvariant\s+gl_Position\b/.test(s)) head.push("invariant gl_Position;");
+  const body = s.replace(/[ \t]+$/gm, "").replace(/\n{2,}/g, "\n").replace(/^\n+/, "");
+  const glsl = `${head.join("\n")}\n${exactFor(body, exactSections)}${body}`;
+  noneBanned(glsl, banned);
+  return { glsl, fields, size, samplers: samplers.map((t) => t.name) };
 }
 
 // ---------------------------------------------------------------- the passes
@@ -210,6 +219,9 @@ const SOURCES = [
   // (The same two vertex shaders for a picture laid out as WebGL's -- MeshTarget::bottom_up: y flipped like the G-buffer's.)
   ["volume_gl", "vert", S.VOLUME_VS, false, "volumes.ts VOLUME_VS, for a bottom-up picture"],
   ["particle_gl", "vert", S.PARTICLE_VS, false, "@keel-engine/particles gpu-shaders.ts PARTICLE_VS, for a bottom-up picture"],
+  // (Keeps its y whatever the target: its rectangle is already in the target's rows.)
+  ["sprite", "vert", SPRITE_VS, true, "native/tools/meshpass/gles.mjs SPRITE_VS"],
+  ["sprite", "frag", SPRITE_FS, false, "native/tools/meshpass/gles.mjs SPRITE_FS"],
 ];
 
 if (process.argv.includes("--gles")) {
@@ -234,11 +246,11 @@ if (process.argv.includes("--gles")) {
 
 const out = [];
 // (Which vertex shader each fragment shader runs behind: their varyings are numbered together.)
-const PAIR = { gbuffer: "mesh", shadow: "mesh", volume: "volume", particle: "particle" };
+const PAIR = { gbuffer: "mesh", shadow: "mesh", volume: "volume", particle: "particle", sprite: "sprite" };
 for (const [name, stage, src, final, what] of SOURCES) {
   const t = translate(src, { stage, final, pair: stage === "vert" ? name : PAIR[name] ?? "fullscreen" });
   const file = `keelmesh_${name}.${stage}`;
-  emit(join(shaderDir, file), `${t.glsl.replace("#version 450\n", `#version 450\n// Generated by native/tools/meshpass/gen-shaders.mjs from @keel-engine/bake ${what}. Do not edit.\n`)}`);
+  emit(join(shaderDir, file), `${t.glsl.replace("#version 450\n", `#version 450\n// Generated by native/tools/meshpass/gen-shaders.mjs from ${what.startsWith("native/") ? "" : "@keel-engine/bake "}${what}. Do not edit.\n`)}`);
   out.push({ id: `keelmesh_${name}_${stage}`, stage, ...t });
 }
 

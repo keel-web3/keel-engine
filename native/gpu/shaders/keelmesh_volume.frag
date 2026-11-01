@@ -20,6 +20,52 @@ layout(std140, set = 3, binding = 0) uniform KeelUniforms {
 };
 layout(set = 2, binding = 0) uniform sampler2D uPalette;
 vec4 kFragCoord;  // WebGL's gl_FragCoord (bottom-up), for a pass that writes the caller's target
+#define KOVER(f) vec2 f(vec2 v) { return vec2(f(v.x), f(v.y)); } vec3 f(vec3 v) { return vec3(f(v.x), f(v.y), f(v.z)); } vec4 f(vec4 v) { return vec4(f(v.x), f(v.y), f(v.z), f(v.w)); }
+
+float kreduce(float x, out int q) {
+  float n = floor(x * 6.3661980629e-01 + 0.5);
+  q = int(n - 4.0 * floor(n * 0.25));
+  return ((x - n * 1.5707702637e+00) - n * 2.6063062251e-05) - n * 6.0771006283e-11;
+}
+
+float ksinp(float r) { float z = r * r; return r + r * z * (-1.6666667163e-01 + z * (8.3333337680e-03 + z * (-1.9841270114e-04 + z * 2.7557314297e-06))); }
+
+float kcosp(float r) { float z = r * r; return 1.0 - 0.5 * z + z * z * (4.1666667908e-02 + z * (-1.3888889225e-03 + z * 2.4801587642e-05)); }
+
+float ksin(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? ksinp(r) : q == 1 ? kcosp(r) : q == 2 ? -ksinp(r) : -kcosp(r);
+}
+KOVER(ksin)
+
+float kcos(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? kcosp(r) : q == 1 ? -ksinp(r) : q == 2 ? -kcosp(r) : ksinp(r);
+}
+KOVER(kcos)
+
+float kinversesqrt(float x) {
+  if (!(x > 0.0)) return 0.0;
+  float h = 0.5 * x, y = uintBitsToFloat(0x5f3759dfu - (floatBitsToUint(x) >> 1));
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  return y;
+}
+KOVER(kinversesqrt)
+
+float ksqrt(float x) { return x * kinversesqrt(x); }
+KOVER(ksqrt)
+
+float klength(float v) { return abs(v); }
+float klength(vec2 v) { return ksqrt(dot(v, v)); }
+float klength(vec3 v) { return ksqrt(dot(v, v)); }
+float klength(vec4 v) { return ksqrt(dot(v, v)); }
+
+vec2 knormalize(vec2 v) { return v * kinversesqrt(dot(v, v)); }
+vec3 knormalize(vec3 v) { return v * kinversesqrt(dot(v, v)); }
+vec4 knormalize(vec4 v) { return v * kinversesqrt(dot(v, v)); }
 layout(location = 0) in vec2 vOff;
 layout(location = 1) flat in vec4 vP;
 layout(location = 2) flat in vec4 vK;
@@ -40,9 +86,7 @@ float vnoise(vec3 p) {
   float n001 = hash13(i + vec3(0, 0, 1)), n101 = hash13(i + vec3(1, 0, 1)), n011 = hash13(i + vec3(0, 1, 1)), n111 = hash13(i + vec3(1, 1, 1));
   return mix(mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y), mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
 }
-// (Two octaves is enough at these sizes: a third never reaches a pixel.)
 float fbm(vec3 p) { return vnoise(p) * 0.65 + vnoise(p * 2.3) * 0.35; }
-
 float curlLat(ivec3 i, uint s) {
   uint h = (uint(i.x) * 0x8da6b343u) ^ (uint(i.y) * 0xd8163841u) ^ (uint(i.z) * 0xcb1ab31fu) ^ s;
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
@@ -59,7 +103,7 @@ vec3 curlGrad(vec3 x, uint s) {
 }
 vec3 curlNoiseN(vec3 p, float t, int octaves) {
   float th = t / 4096.0 * 6.283185307;
-  p += vec3(228.1645 * cos(th), 0.0, 228.1645 * sin(th));
+  p += vec3(228.1645 * kcos(th), 0.0, 228.1645 * ksin(th));
   vec3 a = vec3(0.0), b = vec3(0.0);
   float f = 1.0, w = 1.0;
   for (int k = 0; k < 2; k++) {
@@ -74,44 +118,35 @@ vec3 curlNoise(vec3 p, float t) { return curlNoiseN(p, t, 2); }
 vec4 pal(int i) { return texelFetch(uPalette, ivec2(i % uPaletteRow, i / uPaletteRow), 0); }
 void keel_main() {
   float r = vP.w;
-  float h = length(vOff);
+  float h = klength(vOff);
   if (h > r) discard;
   int kind = int(vK.x + 0.5);
   float seed = vK.y, age = clamp(vK.z, 0.0, 1.0);
-  // The ball the ray crosses: in at the near face, out at the far one.
-  float half0 = sqrt(max(r * r - h * h, 0.0));
+  float half0 = ksqrt(max(r * r - h * h, 0.0));
   vec3 ro = vP.xyz + uRight * vOff.x + uUp * vOff.y - uForward * half0;
   float step = (2.0 * half0) / float(max(uSteps, 2));
-  // Smoke and dust climb and shear as they age; fire and nitro are drawn up and eaten from the top.
   vec3 drift = kind == 1 ? vec3(0.0, -2.6, 0.0) : kind == 3 ? vec3(0.0, -3.4, 0.0) : vec3(0.35, -0.8, 0.2);
   float freq = (kind == 1 || kind == 3) ? 3.4 / max(r, 0.05) : 2.1 / max(r, 0.05);
-  // Curl noise warps the billows: one sample a pixel (its line of sight through the ball), in eddies about the
-  // ball's own size, growing as it ages -- so wisps curl round each other instead of scrolling past as one sheet.
   vec3 warp = kind == 4 ? vec3(0.0) : curlNoiseN((uRight * vOff.x + uUp * vOff.y) / max(r, 0.05) * 0.8 + seed * 3.17, uTime, 1) * (0.6 + 1.4 * age);
   float dens = 0.0, lit = 0.0;
   for (int i = 0; i < 16; i++) {
     if (i >= uSteps) break;
     vec3 p = ro + uForward * (step * (float(i) + 0.5));
     vec3 q = p - vP.xyz;
-    float rad = length(q) / r;
+    float rad = klength(q) / r;
     if (rad > 1.0) continue;
-    // (Its shape: a ball that thins toward the edge -- fire and nitro narrow toward the top as they burn out.)
     float shape = 1.0 - rad * rad;
     if (kind == 1 || kind == 3) shape *= clamp(1.0 - (q.y / r) * 0.8 - age * 0.5, 0.0, 1.0) * 1.4;
-    // (A glow -- a lamp's bloom, a neon halo -- is a smooth ball, brightest at its heart: no billowing.)
     float d = kind == 4 ? shape * 0.8 : max(0.0, (fbm(q * freq + warp + drift * uTime * (0.6 + 0.4 * fract(seed)) + seed * 7.13) - 0.42) * 2.1) * shape;
     dens += d;
-    // A puff's own light: the sun on the side it comes from (smoke, dust) or its heat at its heart (fire, nitro).
-    lit += d * ((kind == 1 || kind == 3 || kind == 4) ? clamp(1.1 - rad * 1.3, 0.0, 1.0) : clamp(0.45 + 0.55 * dot(normalize(q + 1e-4), uSun), 0.0, 1.0));
+    lit += d * ((kind == 1 || kind == 3 || kind == 4) ? clamp(1.1 - rad * 1.3, 0.0, 1.0) : clamp(0.45 + 0.55 * dot(knormalize(q + 1e-4), uSun), 0.0, 1.0));
   }
   if (dens <= 0.0) discard;
   lit /= dens;
   dens *= step * 5.0;
-  // It fades as it goes: thinner and (smoke, dust) dimmer; fire and nitro cool up their ramp instead.
   float fade = 1.0 - age;
   dens *= (kind == 1 || kind == 3 || kind == 4) ? fade * fade : fade;
   float cover = clamp(dens * (0.5 + uDensity), 0.0, 1.5);
-  // Pixel art has no alpha: a puff's thin parts take a dithered share of the pixels, the thick parts all of them.
   ivec2 fp = ivec2(kFragCoord.xy);
   if (cover < bayer(fp, uScreen == 0 ? 4 : uScreen)) discard;
   int len = max(int(vR.x + 0.5), 1);
@@ -119,7 +154,6 @@ void keel_main() {
   float x = L * float(len - 1) + (bayer(fp, uScreen == 0 ? 4 : uScreen) - 0.5) * 0.9;
   int idx = clamp(int(floor(x + 0.5)), 0, len - 1);
   outColor = vec4(pal(int(vK.w + 0.5) + idx).rgb, 1.0);
-  // Its depth: the point the ray meets it at, in the scene's own convention (a car in front of it stays in front).
   vec3 hit = ro;
   vec3 dv = hit - uCenter;
   float cp = max(uUp.y, 1e-4);

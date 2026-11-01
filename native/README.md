@@ -20,11 +20,13 @@ Every build passes `-ffp-contract=off`, because a fused multiply-add rounds once
 
 ## Live shaders
 
-`keel_gpu_gl` runs GLSL ES 3.00 text, compiled by the browser or the driver, and it follows Pixels Level 1: no banned built-in, `highp` everywhere, `invariant gl_Position`. The set is generated from the engine's own strings, with its maths in `gpu/shaders_gles/exact.glsl`. SDL GPU keeps its embedded SPIR-V and MSL: no `glslc` exists here, so they stay as they are.
+`keel_gpu_gl` runs GLSL ES 3.00 text, compiled by the browser or the driver, and it follows Pixels Level 1: no banned built-in, `highp` everywhere, `invariant gl_Position`. The set is generated from the engine's own strings, with its maths in `gpu/shaders_gles/exact.glsl`. SDL GPU embeds SPIR-V and MSL built from the same strings and the same `exact.glsl`, so it follows the same rules. `keel_gles_check` reads both sets as the GPU gets them.
 
 ```bash
 node native/tools/meshpass/gen-shaders.mjs --gles --dump <dir>    # regenerate; --check fails if it's out of date
-<build>/gpu/keel_gles_check                                       # fails on a banned built-in, and on a planted one it can't find
+node native/tools/meshpass/gen-shaders.mjs                        # the SDL set's GLSL 450 and its table
+node native/tools/shaders.mjs                                     # compiles it to SPIR-V and MSL (glslc, spirv-cross), writes shaders.inc
+<build>/gpu/keel_gles_check                                       # fails on a banned built-in in either set, and on a planted one it can't find
 node native/tools/meshpass/compile-gles.mjs <dir>                 # compile and link in a real browser, std140 offsets, maths against Math
 
 # one real frame on each backend

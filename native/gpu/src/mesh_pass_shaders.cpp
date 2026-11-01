@@ -98,7 +98,7 @@ constexpr UniformField k_keelmesh_paint_frag_fields[] = {
     {"uIdBase", UniformType::i1, 0, 824, 0},
     {"kFlip", UniformType::f2, 0, 832, 0},
 };
-constexpr const char* k_keelmesh_paint_frag_samplers[] = {"uPages", "uGA", "uGB", "uGC", "uGD", "uWxMap", "uLooks", "uPaints", "uPalette", "uPlaces", "uDecals", "uHeights"};
+constexpr const char* k_keelmesh_paint_frag_samplers[] = {"uPages", "uWallArt", "uGA", "uGB", "uGC", "uGD", "uWxMap", "uLooks", "uPaints", "uPalette", "uPlaces", "uDecals", "uHeights"};
 constexpr UniformField k_keelmesh_bloom_frag_fields[] = {
     {"uReach", UniformType::i1, 0, 0, 0},
     {"uRows", UniformType::i1, 0, 4, 0},
@@ -219,12 +219,20 @@ constexpr UniformField k_keelmesh_particle_gl_vert_fields[] = {
     {"uContract", UniformType::f1, 0, 120, 0},
 };
 constexpr const char* k_keelmesh_particle_gl_vert_samplers[] = {"uT0", "uT1", "uT2", "uT3", "uStyles"};
+constexpr UniformField k_keelmesh_sprite_vert_fields[] = {
+    {"", UniformType::f1, 0, 0, 0},
+};
+constexpr const char* k_keelmesh_sprite_vert_samplers[] = {nullptr};
+constexpr UniformField k_keelmesh_sprite_frag_fields[] = {
+    {"", UniformType::f1, 0, 0, 0},
+};
+constexpr const char* k_keelmesh_sprite_frag_samplers[] = {"sprite"};
 constexpr ShaderReflection kShaders[] = {
     {"keelmesh_mesh_vert", 352, k_keelmesh_mesh_vert_fields, 17, k_keelmesh_mesh_vert_samplers, 1},
     {"keelmesh_fullscreen_vert", 0, k_keelmesh_fullscreen_vert_fields, 0, k_keelmesh_fullscreen_vert_samplers, 0},
     {"keelmesh_gbuffer_frag", 2000, k_keelmesh_gbuffer_frag_fields, 20, k_keelmesh_gbuffer_frag_samplers, 1},
     {"keelmesh_shadow_frag", 0, k_keelmesh_shadow_frag_fields, 0, k_keelmesh_shadow_frag_samplers, 0},
-    {"keelmesh_paint_frag", 848, k_keelmesh_paint_frag_fields, 40, k_keelmesh_paint_frag_samplers, 12},
+    {"keelmesh_paint_frag", 848, k_keelmesh_paint_frag_fields, 40, k_keelmesh_paint_frag_samplers, 13},
     {"keelmesh_bloom_frag", 16, k_keelmesh_bloom_frag_fields, 3, k_keelmesh_bloom_frag_samplers, 3},
     {"keelmesh_bloom_cached_frag", 16, k_keelmesh_bloom_cached_frag_fields, 3, k_keelmesh_bloom_cached_frag_samplers, 5},
     {"keelmesh_bloom_vertical_frag", 16, k_keelmesh_bloom_vertical_frag_fields, 2, k_keelmesh_bloom_vertical_frag_samplers, 3},
@@ -238,6 +246,8 @@ constexpr ShaderReflection kShaders[] = {
     {"keelmesh_particle_frag", 16, k_keelmesh_particle_frag_fields, 1, k_keelmesh_particle_frag_samplers, 2},
     {"keelmesh_volume_gl_vert", 176, k_keelmesh_volume_gl_vert_fields, 12, k_keelmesh_volume_gl_vert_samplers, 0},
     {"keelmesh_particle_gl_vert", 128, k_keelmesh_particle_gl_vert_fields, 14, k_keelmesh_particle_gl_vert_samplers, 5},
+    {"keelmesh_sprite_vert", 0, k_keelmesh_sprite_vert_fields, 0, k_keelmesh_sprite_vert_samplers, 0},
+    {"keelmesh_sprite_frag", 0, k_keelmesh_sprite_frag_fields, 0, k_keelmesh_sprite_frag_samplers, 1},
 };
 }  // namespace
 

@@ -6,6 +6,21 @@ layout(std140, set = 3, binding = 0) uniform KeelUniforms {
 layout(set = 2, binding = 0) uniform sampler2D uPalette;
 layout(set = 2, binding = 1) uniform sampler2D uSprites;
 vec4 kFragCoord;  // WebGL's gl_FragCoord (bottom-up), for a pass that writes the caller's target
+#define KOVER(f) vec2 f(vec2 v) { return vec2(f(v.x), f(v.y)); } vec3 f(vec3 v) { return vec3(f(v.x), f(v.y), f(v.z)); } vec4 f(vec4 v) { return vec4(f(v.x), f(v.y), f(v.z), f(v.w)); }
+
+float kinversesqrt(float x) {
+  if (!(x > 0.0)) return 0.0;
+  float h = 0.5 * x, y = uintBitsToFloat(0x5f3759dfu - (floatBitsToUint(x) >> 1));
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  return y;
+}
+KOVER(kinversesqrt)
+
+float ksqrt(float x) { return x * kinversesqrt(x); }
+KOVER(ksqrt)
 layout(location = 0) flat in vec4 vLook;
 layout(location = 1) flat in vec4 vShape;
 layout(location = 2) flat in float vStreak;
@@ -15,13 +30,13 @@ layout(location = 0) out vec4 outColor;
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 float bayer(ivec2 p) { return (BAYER[(p.x & 3) + (p.y & 3) * 4] + 0.5) / 16.0; }
 void keel_main() {
-  ivec2 fp = ivec2(kFragCoord.xy);          // (the screen is anchored to the picture: a moving puff doesn't drag its dither)
+  ivec2 fp = ivec2(kFragCoord.xy);
   float light = vLook.z;
   float alpha = vLook.w;
   vec2 q = floor(vLocal);
   float w = vShape.x;
   if (vStreak > 0.5) {
-    alpha *= 0.3 + 0.7 * (vLocal.x / w);      // (the tail thins toward where it was)
+    alpha *= 0.3 + 0.7 * (vLocal.x / w);
     light *= 0.75 + 0.25 * (vLocal.x / w);
   } else if (vShape.y > 0.5) {
     ivec2 t = ivec2(q / vShape.z);
@@ -32,9 +47,9 @@ void keel_main() {
     vec2 c = q + 0.5 - w * 0.5;
     float r = w * 0.5;
     float d2 = dot(c, c);
-    if (d2 > r * r - r * 0.3) discard; // (a pixel-art disc: 3 px is a plus, 4 a rounded square)
+    if (d2 > r * r - r * 0.3) discard;
     light = clamp(light - vShape.w * 0.3 * (dot(c / r, vec2(0.7071)) + 0.35), 0.0, 1.0);
-    if (vSoft > 0.0) alpha *= clamp((1.0 - sqrt(d2) / r) / vSoft, 0.0, 1.0); // (the rim thins: a puff, not a coin)
+    if (vSoft > 0.0) alpha *= clamp((1.0 - ksqrt(d2) / r) / vSoft, 0.0, 1.0);
   }
   if (alpha < 1.0 && alpha <= bayer(fp)) discard;
   float n = vLook.y;

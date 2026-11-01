@@ -211,7 +211,7 @@ class GfxSdl final : public Gfx {
   }
 
   Program create_program(std::string_view, std::string_view, std::string* error) override {
-    say(error, "the SDL backend can't compile GLSL ES text: there is no glslc. Use the GL backend, or embedded_program");
+    say(error, "the SDL backend can't compile GLSL ES text at run time. Use the GL backend, or embedded_program");
     return nullptr;
   }
   Program embedded_program(std::string_view vertex_name, std::string_view fragment_name, std::string* error) override {
@@ -433,8 +433,6 @@ class GfxSdl final : public Gfx {
     SDL_GPUShaderCreateInfo info{};
     info.stage = stage;
     info.num_samplers = r ? static_cast<Uint32>(r->sampler_count) : 0;
-    // (The sprite's fragment shader isn't in the generated table, and it has one sampler.)
-    if (!r && name == "keelmesh_sprite_frag") info.num_samplers = 1;
     info.num_uniform_buffers = r && r->field_count ? 1 : 0;
     std::string msl;
     if (format_ == SDL_GPU_SHADERFORMAT_MSL) {

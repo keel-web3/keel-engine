@@ -43,28 +43,147 @@ layout(std140, set = 3, binding = 0) uniform KeelUniforms {
   vec2 kFlip;  // offset 832
 };
 layout(set = 2, binding = 0) uniform sampler2DArray uPages;
-layout(set = 2, binding = 1) uniform sampler2D uGA;
-layout(set = 2, binding = 2) uniform usampler2D uGB;
-layout(set = 2, binding = 3) uniform isampler2D uGC;
-layout(set = 2, binding = 4) uniform sampler2D uGD;
-layout(set = 2, binding = 5) uniform sampler2D uWxMap;
-layout(set = 2, binding = 6) uniform usampler2D uLooks;
-layout(set = 2, binding = 7) uniform usampler2D uPaints;
-layout(set = 2, binding = 8) uniform sampler2D uPalette;
-layout(set = 2, binding = 9) uniform usampler2D uPlaces;
-layout(set = 2, binding = 10) uniform sampler2D uDecals;
-layout(set = 2, binding = 11) uniform sampler2DArray uHeights;
+layout(set = 2, binding = 1) uniform sampler2DArray uWallArt;
+layout(set = 2, binding = 2) uniform sampler2D uGA;
+layout(set = 2, binding = 3) uniform usampler2D uGB;
+layout(set = 2, binding = 4) uniform isampler2D uGC;
+layout(set = 2, binding = 5) uniform sampler2D uGD;
+layout(set = 2, binding = 6) uniform sampler2D uWxMap;
+layout(set = 2, binding = 7) uniform usampler2D uLooks;
+layout(set = 2, binding = 8) uniform usampler2D uPaints;
+layout(set = 2, binding = 9) uniform sampler2D uPalette;
+layout(set = 2, binding = 10) uniform usampler2D uPlaces;
+layout(set = 2, binding = 11) uniform sampler2D uDecals;
+layout(set = 2, binding = 12) uniform sampler2DArray uHeights;
 vec4 kFragCoord;  // WebGL's gl_FragCoord (bottom-up), for a pass that writes the caller's target
+#define KOVER(f) vec2 f(vec2 v) { return vec2(f(v.x), f(v.y)); } vec3 f(vec3 v) { return vec3(f(v.x), f(v.y), f(v.z)); } vec4 f(vec4 v) { return vec4(f(v.x), f(v.y), f(v.z), f(v.w)); }
+
+float kreduce(float x, out int q) {
+  float n = floor(x * 6.3661980629e-01 + 0.5);
+  q = int(n - 4.0 * floor(n * 0.25));
+  return ((x - n * 1.5707702637e+00) - n * 2.6063062251e-05) - n * 6.0771006283e-11;
+}
+
+float ksinp(float r) { float z = r * r; return r + r * z * (-1.6666667163e-01 + z * (8.3333337680e-03 + z * (-1.9841270114e-04 + z * 2.7557314297e-06))); }
+
+float kcosp(float r) { float z = r * r; return 1.0 - 0.5 * z + z * z * (4.1666667908e-02 + z * (-1.3888889225e-03 + z * 2.4801587642e-05)); }
+
+float ksin(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? ksinp(r) : q == 1 ? kcosp(r) : q == 2 ? -ksinp(r) : -kcosp(r);
+}
+KOVER(ksin)
+
+float kcos(float x) {
+  int q; float r = kreduce(x, q);
+  return q == 0 ? kcosp(r) : q == 1 ? -ksinp(r) : q == 2 ? -kcosp(r) : ksinp(r);
+}
+KOVER(kcos)
+
+float kinversesqrt(float x) {
+  if (!(x > 0.0)) return 0.0;
+  float h = 0.5 * x, y = uintBitsToFloat(0x5f3759dfu - (floatBitsToUint(x) >> 1));
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  return y;
+}
+KOVER(kinversesqrt)
+
+float ksqrt(float x) { return x * kinversesqrt(x); }
+KOVER(ksqrt)
+
+float klength(float v) { return abs(v); }
+float klength(vec2 v) { return ksqrt(dot(v, v)); }
+float klength(vec3 v) { return ksqrt(dot(v, v)); }
+float klength(vec4 v) { return ksqrt(dot(v, v)); }
+
+vec2 knormalize(vec2 v) { return v * kinversesqrt(dot(v, v)); }
+vec3 knormalize(vec3 v) { return v * kinversesqrt(dot(v, v)); }
+vec4 knormalize(vec4 v) { return v * kinversesqrt(dot(v, v)); }
+
+float kexp(float x) {
+  if (x < -87.0) return 0.0;
+  if (x > 88.0) return uintBitsToFloat(0x7f7fffffu);
+  float k = floor(x * 1.4426950216 + 0.5);
+  float hi = x - k * 6.9314575195e-01, lo = k * 1.4286067653e-06, r = hi - lo, z = r * r;
+  float c = r - z * (1.6666667163e-01 + z * (-2.7777778450e-03 + z * (6.6137559770e-05 + z * (-1.6533901999e-06 + z * 4.1381369442e-08))));
+  float y = 1.0 - ((lo - (r * c) / (2.0 - c)) - hi);
+  return y * uintBitsToFloat(uint(int(k) + 127) << 23u);
+}
+KOVER(kexp)
+
+float klogm(float x, out float k) {
+  uint b = floatBitsToUint(x), m = (b & 0x007fffffu) | 0x3f800000u;
+  int e = int(b >> 23u) - 127;
+  float f = uintBitsToFloat(m);
+  if (f > 1.4142135) { f = f * 0.5; e = e + 1; }
+  k = float(e);
+  return f;
+}
+
+float klog1(float f) {
+  float s = f / (2.0 + f), z = s * s;
+  float r = z * (6.6666668653e-01 + z * (4.0000000596e-01 + z * (2.8571429849e-01 + z * (2.2222198546e-01 + z * (1.8183572590e-01 + z * (1.5313838422e-01 + z * 1.4798198640e-01))))));
+  float h = 0.5 * f * f;
+  return f - (h - s * (h + r));
+}
+
+float klog(float x) {
+  if (!(x > 0.0)) return -1.0e30;
+  float k, m = klogm(x, k), f = m - 1.0;
+  return k * 6.9313812256e-01 + (klog1(f) + k * 9.0580006145e-06);
+}
+KOVER(klog)
+
+float klog2(float x) {
+  if (!(x > 0.0)) return -1.0e30;
+  float k, m = klogm(x, k);
+  return k + klog1(m - 1.0) * 1.4426950216;
+}
+KOVER(klog2)
+
+float kpow(float x, float y) {
+  if (y == 0.0) return 1.0;
+  if (!(x > 0.0)) return 0.0;
+  return kexp(y * klog(x));
+}
+
+float khash(float x) {
+  uint v = floatBitsToUint(x == 0.0 ? 0.0 : x);
+  v = v * 1664525u + 1013904223u;
+  v ^= v >> 16u;
+  v = v * 1664525u + 1013904223u;
+  v ^= v >> 16u;
+  return float(v & 65535u) / 65536.0;
+}
+
+vec4 ktexlinear(sampler2D s, vec2 uv) {
+  ivec2 n = textureSize(s, 0), m = n - 1;
+  vec2 p = uv * vec2(n) - 0.5, g = floor(p), f = p - g;
+  ivec2 a = ivec2(g);
+  vec4 c00 = texelFetch(s, clamp(a, ivec2(0), m), 0), c10 = texelFetch(s, clamp(a + ivec2(1, 0), ivec2(0), m), 0);
+  vec4 c01 = texelFetch(s, clamp(a + ivec2(0, 1), ivec2(0), m), 0), c11 = texelFetch(s, clamp(a + ivec2(1, 1), ivec2(0), m), 0);
+  return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
+
+vec4 ktexarray(sampler2DArray s, vec3 t) {
+  ivec2 n = textureSize(s, 0).xy, m = n - 1;
+  int l = int(floor(t.z + 0.5));
+  vec2 p = t.xy * vec2(n) - 0.5, g = floor(p), f = p - g;
+  ivec2 a = ivec2(g);
+  vec4 c00 = texelFetch(s, ivec3(clamp(a, ivec2(0), m), l), 0), c10 = texelFetch(s, ivec3(clamp(a + ivec2(1, 0), ivec2(0), m), l), 0);
+  vec4 c01 = texelFetch(s, ivec3(clamp(a + ivec2(0, 1), ivec2(0), m), l), 0), c11 = texelFetch(s, ivec3(clamp(a + ivec2(1, 1), ivec2(0), m), l), 0);
+  return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
 vec2 vAnchor;
 vec3 vUv; int vLook; vec2 vDepth; vec4 vDS; int vId;
 layout(location = 0) out vec4 outColor;
 vec4 idColour() { int id = vId + uIdBase + 1; return vec4(float(id & 255) / 255.0, float((id >> 8) & 255) / 255.0, float((id >> 16) & 255) / 255.0, 1.0); }
-
-// Depth sprites (keel/bake depth.ts): the depth of the point a texel shows, from its pixel and its height.
 float spriteTexelDepth(float anchorDepth, float anchorB, float fragB, float y, float cp, float sp, float kappa) {
   return anchorDepth + (cp * (fragB - anchorB) - kappa * y) / max(sp, 0.05);
 }
-// The texel's depth (0..1): the point it shows (its height), or its instance's when it has none.
 float texelZ(ivec3 at, float fallback) {
   if (uHeightOn == 0) return fallback;
   vec2 hb = texelFetch(uHeights, at, 0).rg * 255.0;
@@ -74,7 +193,6 @@ float texelZ(ivec3 at, float fallback) {
   float fragB = (kFragCoord.y - uSize.y * 0.5) / uK;
   return clamp(0.5 + (spriteTexelDepth(vDS.x, vDS.y, fragB, y, uDS.x, uDS.y, uDS.z) - uDS.w) / uDepthRange, 0.0, 1.0);
 }
-
 float bayer(ivec2 p, int n) {
   if (n == 2) { int m[4] = int[4](0, 2, 3, 1); return (float(m[(p.y & 1) * 2 + (p.x & 1)]) + 0.5) / 4.0; }
   if (n == 4) { int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); return (float(m[(p.y & 3) * 4 + (p.x & 3)]) + 0.5) / 16.0; }
@@ -84,7 +202,6 @@ float bayer(ivec2 p, int n) {
   int b = m4[(q.y >> 2) * 4 + (q.x >> 2)];
   return (float(a * 4 + (b & 3)) + 0.5) / 64.0;
 }
-// A paint's own screen (looks.ts PAINT_SCREENS: 1 none, 2..4 Bayer, then core's SCREENS as the shader can draw them).
 float tri1(float v) { return 1.0 - abs(2.0 * fract(v) - 1.0); }
 float screenAt(ivec2 p, int id) {
   float x = float(p.x), y = float(p.y);
@@ -99,37 +216,32 @@ float screenAt(ivec2 p, int id) {
   if (id == 9) return fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y));
   if (id == 10) return ((p.x + p.y) & 1) == 1 ? 0.3 : 0.7;
   if (id == 11) return ((((p.x >> 1) + (p.y >> 1)) & 1) == 1 ? tri1(x / 4.0) : tri1(y / 4.0)) * 0.94 + 0.03;
-  if (id == 12) { float u = (x + y) / 6.0, v = (x - y) / 6.0; return clamp((2.0 - cos(6.2831853 * u) - cos(6.2831853 * v)) / 4.0, 0.0, 1.0) * 0.85 + bayer(p, 4) * 0.15; }
-  if (id == 13) return (cos((x + y) / 6.0 * 3.1415927) * cos((x - y) / 6.0 * 3.1415927) + 1.0) * 0.5;
+  if (id == 12) { float u = (x + y) / 6.0, v = (x - y) / 6.0; return clamp((2.0 - kcos(6.2831853 * u) - kcos(6.2831853 * v)) / 4.0, 0.0, 1.0) * 0.85 + bayer(p, 4) * 0.15; }
+  if (id == 13) return (kcos((x + y) / 6.0 * 3.1415927) * kcos((x - y) / 6.0 * 3.1415927) + 1.0) * 0.5;
   return uScreen == 0 ? 0.5 : bayer(p, uScreen);
 }
 vec4 pal(int i) { return texelFetch(uPalette, ivec2(i % 4096, i / 4096), 0); }
 uint paintOf(int look, int slot) { uvec4 t = texelFetch(uLooks, ivec2((look % 512) * 8 + slot / 4, look / 512), 0); int k = slot & 3; return k == 0 ? t.x : k == 1 ? t.y : k == 2 ? t.z : t.w; }
 uvec4 placeTexel(int i, int k) { return texelFetch(uPlaces, ivec2((i % 1024) * 4 + k, i / 1024), 0); }
 uvec4 paintTexel(uint p, int k) { int i = int(p); return texelFetch(uPaints, ivec2((i % 2048) * 2 + k, i / 2048), 0); }
-float hash12(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash12(vec2 p) { return khash(dot(p, vec2(127.1, 311.7))); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
-// matte, cloth (softer), leather, metal (hard, glinting at the top), glow (lifted)
 float finish(int f, float s) {
   if (f == 1) return 0.08 + 0.9 * s;
-  if (f == 2) return pow(max(s, 0.0), 0.9);
+  if (f == 2) return kpow(max(s, 0.0), 0.9);
   if (f == 3) return clamp((s - 0.42) * 1.9 + 0.5, 0.0, 1.0);
   if (f == 4) return 0.45 + 0.6 * s;
   return s;
 }
-// none, stripes, bands, spots, checks, camo, gradient (not a mask), trim
 float marks(int kind, vec2 uv, float freq, float ang, float w) {
-  if (kind == 1) { float a = ang * 0.3926991; return step(fract(dot(uv, vec2(cos(a), sin(a) * 0.5)) * freq * 2.0), w); }
+  if (kind == 1) { float a = ang * 0.3926991; return step(fract(dot(uv, vec2(kcos(a), ksin(a) * 0.5)) * freq * 2.0), w); }
   if (kind == 2) return step(fract(uv.y * freq), w);
-  if (kind == 3) { vec2 g = uv * vec2(freq * 4.0, freq * 2.0); vec2 c = floor(g); vec2 f = fract(g) - 0.5; return hash12(c) > 0.4 && length(f) < w * 0.7 ? 1.0 : 0.0; }
+  if (kind == 3) { vec2 g = uv * vec2(freq * 4.0, freq * 2.0); vec2 c = floor(g); vec2 f = fract(g) - 0.5; return hash12(c) > 0.4 && klength(f) < w * 0.7 ? 1.0 : 0.0; }
   if (kind == 4) return mod(floor(uv.x * freq * 4.0) + floor(uv.y * freq * 2.0), 2.0);
   if (kind == 5) return step(1.0 - w * 0.9, vnoise(uv * vec2(freq * 4.0 + 3.0, freq * 2.0 + 2.0)));
   if (kind == 7) return uv.y < w * 0.08 || uv.y > 1.0 - w * 0.08 ? 1.0 : 0.0;
   return 0.0;
 }
-// "windows" (on a facade grid's packed bytes: mesh.ts): 0 wall, 1 a dark pane, 2 a lit one. The window's type is the
-// pattern's angle (0 punched, 1 tall, 2 ribbon, 3 curtain wall, 4 arched, 5 boarded), its fill the width, the lit
-// share the freq -- each cell lit or not by its own draw, so no two buildings in one look light alike.
 int windowAt(vec2 bytes, int type, float fill, float share, out float r) {
   int bu = int(bytes.x * 255.0 + 0.5), bv = int(bytes.y * 255.0 + 0.5);
   vec2 f = (vec2(float(bu >> 4), float(bv >> 4)) + 0.5) / 16.0;
@@ -144,14 +256,12 @@ int windowAt(vec2 bytes, int type, float fill, float share, out float r) {
   if (!pane) return 0;
   return type != 5 && r < share ? 2 : 1;
 }
-// (A facade pixel's place in its cell, in 256ths: the packed bytes' high nibbles, the body channel's low ones -- MESH_GFS.)
 vec2 facadeF(ivec2 q) {
   vec4 a = texelFetch(uGA, q, 0);
   int lo = int(texelFetch(uGD, q, 0).z * 255.0 + 0.5);
   int bu = int(a.b * 255.0 + 0.5), bv = int(a.a * 255.0 + 0.5);
   return (vec2(float((bu >> 4) * 16 + (lo >> 4)), float((bv >> 4) * 16 + (lo & 15))) + 0.5) / 256.0;
 }
-// (A neighbour on a facade of the same draw and part: its coordinate means the same as this pixel's.)
 bool facadeSame(ivec2 q, uint who) {
   ivec2 sz = textureSize(uGB, 0);
   if (q.x < 0 || q.y < 0 || q.x >= sz.x || q.y >= sz.y) return false;
@@ -159,16 +269,14 @@ bool facadeSame(ivec2 q, uint who) {
   return o.x != 0u && o.y == who && (texelFetch(uGC, q, 0).w & 256) != 0;
 }
 float wrapD(float d) { d = abs(d); return min(d, 1.0 - d); }
-// (n lines a cell, halved while a step is under three pixels: cpp is cells a pixel.)
 float latticeN(float n, float cpp) { for (int i = 0; i < 7; i++) { if (n * cpp <= 0.34 || n <= 1.0) break; n *= 0.5; } return n; }
 float latIdx(float f, float n, float off) { return mod(floor(f * n + off), n); }
-// (A cell's own seeded value from 0..1 on a lattice that wraps with the cell, so neighbouring cells meet seamlessly.)
 float pnoise(vec2 f, float per) {
   vec2 g = f * per, i = floor(g), t = fract(g); t = t * t * (3.0 - 2.0 * t);
   vec2 j = mod(i + 1.0, per); i = mod(i, per);
   return mix(mix(hash12(i), hash12(vec2(j.x, i.y)), t.x), mix(hash12(vec2(i.x, j.y)), hash12(j), t.x), t.y);
 }
-float wallDetail(uint D, ivec2 fp, int chunk, uint who, vec4 c, int gw, int pane, int wtype, float wfill) {
+vec2 wallDetail(uint D, ivec2 fp, int chunk, uint who, vec4 c, int gw, int pane, int wtype, float wfill) {
   int mat = int(D & 15u);
   float grime = float((D >> 4u) & 15u) / 15.0, footK = float((D >> 8u) & 15u) / 15.0;
   float sc = ((D >> 13u) & 3u) == 1u ? 2.0 : ((D >> 13u) & 3u) == 2u ? 0.5 : ((D >> 13u) & 3u) == 3u ? 4.0 : 1.0;
@@ -176,57 +284,55 @@ float wallDetail(uint D, ivec2 fp, int chunk, uint who, vec4 c, int gw, int pane
   ivec2 qR = fp + ivec2(chunk, 0), qD = fp - ivec2(0, chunk), qU = fp + ivec2(0, chunk);
   bool hR = facadeSame(qR, who), hD = facadeSame(qD, who), hU = facadeSame(qU, who);
   vec2 FR = hR ? facadeF(qR) : F, FD = hD ? facadeF(qD) : F, FU = hU ? facadeF(qU) : F;
-  // (Cells a pixel, across and up: how fine a lattice this wall can show here.)
   float cx = hR ? max(wrapD(FR.x - F.x), 0.25 * wrapD(FR.y - F.y)) : 0.05;
   float cy = hD ? max(wrapD(FD.y - F.y), 0.25 * wrapD(FD.x - F.x)) : hU ? wrapD(FU.y - F.y) : 0.05;
   int bu = int(c.b * 255.0 + 0.5), bv = int(c.a * 255.0 + 0.5);
   float cellR = float((bu & 15) * 16 + (bv & 15));
-  float x = 0.0;
+  float x = 0.0, growth = 0.0;
   bool wall = pane == 0;
   if (mat == 1 || mat == 7) {
-    // Brick in running bond (courses, head joints half a brick over on every other course), or stone in big ashlar blocks.
     float ny = latticeN((mat == 1 ? 16.0 : 4.0) * sc, cy), nx = latticeN((mat == 1 ? 8.0 : 3.0) * sc, cx);
     float course = latIdx(F.y, ny, 0.0), off = mod(course, 2.0) * 0.5, brick = latIdx(F.x, nx, off);
     bool bed = hD && latIdx(FD.y, ny, 0.0) != course;
     bool head = hR && latIdx(FR.x, nx, off) != brick && latIdx(FR.y, ny, 0.0) == course;
     float h = hash12(vec2(brick + cellR * 17.0, course + cellR * 3.0));
-    // (A brick's own shade fades as the bricks shrink toward three pixels: far, the bond reads; the speckle doesn't.)
     float big = smoothstep(3.0, 8.0, 1.0 / max(ny * cy, 1e-4));
     if (wall) x += bed || head ? (mat == 1 ? -0.95 : -0.85) : ((h - 0.5) * (mat == 1 ? 0.8 : 0.25) - (mat == 1 && h > 0.92 ? 0.45 : 0.0)) * big;
   } else if (mat == 2) {
-    // Precast concrete: two panels a bay, one a storey, their seams dark; form-tie dots in rows; each panel its own pour.
     float nx = latticeN(2.0 * sc, cx), ny = latticeN(sc, cy);
     float px_ = latIdx(F.x, nx, 0.0), py_ = latIdx(F.y, ny, 0.0);
     bool seam = (hD && latIdx(FD.y, ny, 0.0) != py_) || (hR && latIdx(FR.x, nx, 0.0) != px_);
     float tx = nx * 3.0, ty = ny * 2.0;
     bool tie = tx * cx <= 0.25 && ty * cy <= 0.25 && hR && hD && latIdx(FR.x, tx, 0.5) != latIdx(F.x, tx, 0.5) && latIdx(FD.y, ty, 0.5) != latIdx(F.y, ty, 0.5);
     if (wall) x += seam ? -1.0 : tie ? -0.75 : (hash12(vec2(px_ + cellR, py_ * 7.0 + cellR)) - 0.5) * 0.5 + 0.15 * (fract(F.y * ny) - 0.5);
+  } else if (mat == 8) {
+    float age = hash12(vec2(cellR, 53.0));
+    float tile = age < 0.4 ? 0.0 : age < 0.72 ? 1.0 : age < 0.88 ? 2.0 : 3.0;
+    vec2 uv = vec2(mod(cellR, 2.0) < 1.0 ? F.x : 1.0 - F.x, 1.0 - F.y);
+    float level = clamp(klog2(max(max(cx * 256.0, cy * 128.0), 1.0)), 0.0, 8.0);
+    vec2 art = ktexarray(uWallArt, vec3(clamp(uv, vec2(0.002), vec2(0.998)), tile)).rg;
+    growth = art.g;
+    x += growth > 0.45 ? (art.r - 0.33) * 12.0 : (art.r - 0.58) * 6.0;
   } else if (mat == 3) {
-    // Corrugated sheet: vertical ribs, a dark valley line between each and a lit crest; a lap every storey.
     float nr = latticeN(24.0 * sc, cx), ny = latticeN(sc, cy);
     float rib = latIdx(F.x, nr, 0.0);
     bool valley = hR && latIdx(FR.x, nr, 0.0) != rib;
     bool lap = hD && latIdx(FD.y, ny, 0.0) != latIdx(F.y, ny, 0.0);
     if (wall) x += lap ? -0.8 : valley ? -0.75 : fract(F.x * nr) < 0.5 ? 0.3 : 0.0;
   } else if (mat == 4) {
-    // Lap siding: a shadow line under every board, each board lit toward its lower edge.
     float ny = latticeN(12.0 * sc, cy);
     bool lap = hD && latIdx(FD.y, ny, 0.0) != latIdx(F.y, ny, 0.0);
     if (wall) x += lap ? -0.95 : 0.4 * (0.5 - fract(F.y * ny));
   } else if (mat == 5) {
-    // Stucco: a blotchy render, and fine pits where the wall is near enough to show them.
     float n = pnoise(F, 5.0) * 0.65 + pnoise(F + 0.37, 11.0) * 0.35;
     if (wall) x += (n - 0.5) * 0.75 - (48.0 * max(cx, cy) <= 0.5 && hash12(floor(F * 48.0) + cellR) > 0.93 ? 0.5 : 0.0);
   } else if (mat == 6) {
-    // A curtain wall: mullions down the middle of each bay and a transom across each storey, through glass and all.
     float nx = latticeN(2.0 * sc, cx), ny = latticeN(sc, cy);
     bool mullion = hR && latIdx(FR.x, nx, 0.0) != latIdx(F.x, nx, 0.0);
     bool transom = hD && latIdx(FD.y, ny, 0.0) != latIdx(F.y, ny, 0.0);
     if (mullion || transom) x -= pane == 2 ? 1.6 : 1.0;
     else if (wall) x += 0.25;
   }
-  // Sills: a lit ledge under each window and rain streaks running down from it, their length each column's own. (The
-  // window's own test, windowAt, asked of this column just above the sill: the ledge and streaks sit under real glass.)
   if (wtype >= 0 && wtype != 3 && wall) {
     float sill = wtype == 1 ? 0.12 : wtype == 4 ? 0.1 : wtype == 2 ? 0.34 : 0.24, rr;
     vec2 probe = vec2(float(int(F.x * 16.0) * 16 + (bu & 15)), float((int(sill * 16.0) + 1) * 16 + (bv & 15))) / 255.0;
@@ -239,13 +345,11 @@ float wallDetail(uint D, ivec2 fp, int chunk, uint who, vec4 c, int gw, int pane
       }
     }
   }
-  // The foot: a dark contact band where the wall meets what it stands on, and grime rising a few metres off it.
   int footQ = (gw >> 10) & 31;
   if (footQ < 31) {
     float d = float(footQ) * 0.25;
     x -= footK * (d < 0.25 ? 1.5 : d < 0.5 ? 1.0 : d < 1.0 ? 0.5 : 0.0) + grime * 0.6 * max(0.0, 1.0 - d / 6.0);
   }
-  // The coping: where the wall turns onto its own roof (the pixel above is this thing's top face), one lit pixel.
   if (((D >> 12u) & 1u) != 0u && !hU) {
     ivec2 sz = textureSize(uGB, 0);
     if (qU.y < sz.y) {
@@ -253,7 +357,7 @@ float wallDetail(uint D, ivec2 fp, int chunk, uint who, vec4 c, int gw, int pane
       if (o.x != 0u && o.y == who && (texelFetch(uGC, qU, 0).w & 256) == 0) x += 1.3;
     }
   }
-  return x;
+  return vec2(x, growth);
 }
 void plainPaint(int look, int slot, float shade, out int rbase, out int rlen, out float rx) {
   uint pp = paintOf(look, slot);
@@ -266,9 +370,6 @@ void plainPaint(int look, int slot, float shade, out int rbase, out int rlen, ou
 void keel_main() {
   ivec2 fp = ivec2(kFragCoord.xy);
   ivec2 gsz = textureSize(uGB, 0);
-  // A thing drawn at its OWN pixel size (MeshDraw.chunk): every picture pixel in a cell reads the cell's middle, so it
-  // lands as one fat pixel -- shade, surface, depth and all. A pixel the thing missed looks at the coarsest cell it
-  // could belong to, so a chunky thing's edge stays chunky instead of being eaten away.
   ivec4 gc = texelFetch(uGC, fp, 0);
   int chunk = max(1, (gc.z >> 5) & 31);
   if (chunk == 1 && uChunkMax > 1) {
@@ -284,12 +385,10 @@ void keel_main() {
   vec4 fA = marked && uGKind > 0 ? uG0 : uF0;
   vec4 fB = marked && uGKind > 0 ? uG1 : uF1;
   vec4 fC = marked && uGKind > 0 ? uG2 : uF2;
-  // A ghost's rows slip sideways now and then: the whole pixel is read from along the row, so what it finds -- shade,
-  // surface, depth, part -- is consistent, and the silhouette tears rather than smearing.
   if (fKind == 2 && fC.x > 0.0) {
     float row = floor(float(fp.y) / max(float(chunk), 1.0));
     float t = floor(uTime * max(fC.y, 0.001) * 6.0);
-    float h = fract(sin(row * 12.9898 + t * 78.233) * 43758.5453);
+    float h = khash(row * 12.9898 + t * 78.233);
     if (h > 0.86) {
       int sh = int(floor((fract(h * 37.0) - 0.5) * 2.0 * fC.x)) * chunk;
       ivec2 q = ivec2(clamp(fp.x + sh, 0, gsz.x - 1), fp.y);
@@ -302,7 +401,7 @@ void keel_main() {
   vAnchor = vec2(gc.xy);
   float myZ = uintBitsToFloat(gb.w);
   bool meshEdge = false;
-  bool meshRim = false;   // (an edge against NOTHING: the silhouette, which a ghost keeps when its middle has gone)
+  bool meshRim = false;
   int inkR = max(1, int(fB.y));
   for (int k = 0; k < 8; k++) {
     if (k >= 4 && inkR < 2) break;
@@ -314,11 +413,9 @@ void keel_main() {
     if (ob.x == 0u) { meshEdge = true; meshRim = true; }
     else if (ob.y != gb.y && uintBitsToFloat(ob.w) > myZ + uGap) meshEdge = true;
   }
-  // The ghost: its middle dithers away to whatever stands behind it, its silhouette holds. The shape reads at a
-  // glance and the picture behind shows through it -- a thing that is there without pretending to be known.
   if (fKind == 2) {
     float keep = meshRim ? max(fA.x, fA.y) : fA.x;
-    float breath = fC.y > 0.0 ? 0.82 + 0.18 * sin(uTime * fC.y * 6.2831853) : 1.0;
+    float breath = fC.y > 0.0 ? 0.82 + 0.18 * ksin(uTime * fC.y * 6.2831853) : 1.0;
     if (bayer(fp / chunk, 4) >= keep * breath) discard;
   }
   int r = int(c.r * 255.0 + 0.5);
@@ -327,10 +424,9 @@ void keel_main() {
   int slot = s - 1;
   bool edge = meshEdge;
   vec4 gd = texelFetch(uGD, fp, 0);
-  // (A texel behind its split point -- the socket -- sits a hair behind the body it's on; the rest a hair in front.)
   gl_FragDepth = uintBitsToFloat(gb.z);
   uint p = paintOf(vLook, slot);
-  if (p == 0u) discard;                // (nothing painted: a look that doesn't know this slot)
+  if (p == 0u) discard;
   uvec4 A = paintTexel(p - 1u, 0);
   uvec4 B = paintTexel(p - 1u, 1);
   int base = int(A.x);
@@ -342,14 +438,8 @@ void keel_main() {
     float tm = fA.y;
     lit = lit < tm ? lit / tm * 0.5 : 0.5 + (lit - tm) / max(1.0 - tm, 1e-3) * 0.5;
     celBand = min(floor(lit * fA.x), fA.x - 1.0);
-    // The floor: banding drops a face the sun never reaches -- the back of a car -- onto ONE entry, and at 0 that
-    // entry is the bottom of the ramp, which is black whatever the paint. The bands span floor..1 instead, so an
-    // unlit red panel stays dark red and the picture keeps its colour where the light stops.
     t = fC.x + (1.0 - fC.x) * (celBand / max(fA.x - 1.0, 1.0));
   } else if (fKind == 2) {
-    // A ghost is drained toward the TOP of its ramp, its silhouette higher still: what survives keeps its paint's hue
-    // but none of its shape -- a bright, flat, lit-from-nowhere shell rather than a dark smudge. (A thing that is not
-    // yet known should read as absent, not as badly lit.)
     t = mix(t, meshRim ? 0.96 : 0.58, fA.z);
   }
   int kind = int(A.z & 15u);
@@ -362,18 +452,15 @@ void keel_main() {
       vec2 co = gd.xy * 2.0 - 1.0;
       vec3 cn = vec3(co, 1.0 - abs(co.x) - abs(co.y));
       if (cn.z < 0.0) cn = vec3((1.0 - abs(cn.yx)) * vec2(cn.x >= 0.0 ? 1.0 : -1.0, cn.y >= 0.0 ? 1.0 : -1.0), cn.z);
-      if (abs(dot(normalize(cn), uMirrorAxes[2])) < fB.w) x += fB.x;
+      if (abs(dot(knormalize(cn), uMirrorAxes[2])) < fB.w) x += fB.x;
     }
   }
-  // A ghost drained toward a palette entry of its own (filters.ts GhostParams.entry) leaves its ramp entirely.
   if (fKind == 2 && fA.w >= 0.0) { base = int(fA.w); len = 1; x = 0.0; }
   if (kind == 6) x += (0.5 - c.a) * 2.0 * float(int(A.w) - 8);
   else if (kind == 8) {
     float wr, wallLift = (0.22 - gd.w) * 2.2;
     int w = windowAt(c.ba, int((A.z >> 8u) & 15u), float((A.z >> 12u) & 15u) / 15.0, float((A.z >> 4u) & 15u) / 15.0, wr);
     wPane = w; wType = int((A.z >> 8u) & 15u); wFill = float((A.z >> 12u) & 15u) / 15.0;
-    // (Lit: the ink's ramp, bright whatever the light -- warm or cool by the cell. Dark: the wall's own darkest glass,
-    // a touch lighter at the top of the pane. Boarded: the ink's ramp at the wall's shade -- plywood.)
     if (w == 2 && B.y > 0u) { base = int(B.x); len = max(int(B.y), 1); x = (0.5 + 0.5 * fract(wr * 13.0)) * float(len - 1); }
     else if (w >= 1 && int((A.z >> 8u) & 15u) == 5 && B.y > 0u) { base = int(B.x); len = max(int(B.y), 1); x = t * float(len - 1); }
     else if (w >= 1) x = min(x - 1.0, 0.3 * float(len - 1));
@@ -383,10 +470,8 @@ void keel_main() {
     if (B.y > 0u) { base = int(B.x); len = max(int(B.y), 1); x = t * float(len - 1); }
     else x += float(int(A.w) - 8);
   }
-  if ((A.z >> 16u) != 0u && (gc.w & 256) != 0) x += wallDetail(A.z >> 16u, fp, chunk, gb.y, c, gc.w, wPane, wType, wFill);
-  // (Where the dither screens are read: the picture's pixel, or the sprite's own -- its anchor subtracted, y flipped to match.)
+  if ((A.z >> 16u) != 0u && (gc.w & 256) != 0) { vec2 wd = wallDetail(A.z >> 16u, fp, chunk, gb.y, c, gc.w, wPane, wType, wFill); if (wd.y > 0.45 && B.y > 0u) { base = int(B.x); len = max(int(B.y), 1); x = t * float(len - 1) + wd.x; } else x += wd.x; }
   ivec2 dp = (uDitherAnchor == 1 ? ivec2(fp.x - int(vAnchor.x), fp.y + int(vAnchor.y)) : fp) / chunk;
-  // A decal stamped on the part (looks.ts): its texel at this surface coordinate, if the rect holds it -- an ink's ramp, lit by the part's shade.
   int place = int(B.w >> 4u) - 1;
   if (place >= 0) {
     uvec4 P0 = placeTexel(place, 0), P1 = placeTexel(place, 1), P2 = placeTexel(place, 2), P3 = placeTexel(place, 3);
@@ -405,34 +490,28 @@ void keel_main() {
       }
     }
   }
-  // Its clear coat: a horizon across a side panel, the sky on a top one, a streak across glass.
   int sheen = int((B.w >> 1u) & 7u);
   if (sheen == 1) {
-    float hz = 0.5 + 0.06 * sin(c.b * 9.42);
+    float hz = 0.5 + 0.06 * ksin(c.b * 9.42);
     x += c.a > hz ? 0.3 : -0.35;
     if (abs(c.a - hz) < 0.03) x -= 0.9;
   } else if (sheen == 2) x += 0.25 * (c.a - 0.35);
   else if (sheen == 3) {
-    // (Glass: a clean tint, lighter toward its top, and one crisp diagonal reflection band.)
     float st = fract((c.b * 0.6 + c.a) * 0.9);
     x += 0.8 * (c.a - 0.5);
     if (st > 0.3 && st < 0.42) x += 1.6;
   }
-  // What it mirrors: the reflected ray marched across the picture (the view is orthographic, so its way is a straight
-  // line in pixels and in depth). What it meets is read at ITS paint's ramp, and dithered in by how mirrored this is.
   float mirrorK = float((B.z >> 17u) & 15u) / 15.0;
-  // Only these dither cells can display a reflection; don't trace rays for discarded cells.
   if (mirrorK > 0.02 && uMirrorK.y > 0.0 && bayer(fp / chunk, 4) < mirrorK) {
-    // (The normal came back octahedral: two channels, unfolded here.)
     vec2 oc = gd.xy * 2.0 - 1.0;
     vec3 nrm = vec3(oc, 1.0 - abs(oc.x) - abs(oc.y));
     if (nrm.z < 0.0) nrm = vec3((1.0 - abs(nrm.yx)) * vec2(nrm.x >= 0.0 ? 1.0 : -1.0, nrm.y >= 0.0 ? 1.0 : -1.0), nrm.z);
-    nrm = normalize(nrm);
+    nrm = knormalize(nrm);
     vec3 rd = reflect(uMirrorAxes[2], nrm);
-    vec2 vel = vec2(dot(rd, uMirrorAxes[0]), -dot(rd, uMirrorAxes[1])) * uMirrorK.x;  // (pixels a metre, y down)
+    vec2 vel = vec2(dot(rd, uMirrorAxes[0]), -dot(rd, uMirrorAxes[1])) * uMirrorK.x;
     float dz = dot(rd, uMirrorAxes[2]);
-    float vl = max(length(vel), 1e-3);
-    float stepM = max(1.5, uMirrorK.y / 48.0) / vl;   // (the whole reach, in 48 steps)
+    float vl = max(klength(vel), 1e-3);
+    float stepM = max(1.5, uMirrorK.y / 48.0) / vl;
     float rayZ = uintBitsToFloat(gb.w);
     ivec2 gsz2 = textureSize(uGB, 0);
     int hitLook = -1, hitSlot = 0; float hitShade = 0.0;
@@ -454,12 +533,9 @@ void keel_main() {
     if (hitLook >= 0 && hitSlot >= 0) {
       int rb, rl; float rx;
       plainPaint(hitLook, hitSlot, hitShade, rb, rl, rx);
-      // (Pixel art has no blending: the mirrored colour takes a dithered share of the pixels.)
       if (rb >= 0 && bayer(fp / chunk, 4) < mirrorK) { base = rb; len = rl; x = rx; }
     }
   }
-  // A coloured light over it: its ramp instead of the paint's, at the pixel's own shade -- dithered in by how strong it is.
-  // (gc.z packs the tint id in its low five bits, the draw's pixel size and its snow above them: the id alone.)
   int tintId = gc.z & 31;
   if (tintId > 0 && (gc.w & 255) > 0) {
     float lit = float(gc.w & 255) / 255.0;
@@ -473,25 +549,23 @@ void keel_main() {
     vec2 wo = gd.xy * 2.0 - 1.0;
     vec3 wn = vec3(wo, 1.0 - abs(wo.x) - abs(wo.y));
     if (wn.z < 0.0) wn = vec3((1.0 - abs(wn.yx)) * vec2(wn.x >= 0.0 ? 1.0 : -1.0, wn.y >= 0.0 ? 1.0 : -1.0), wn.z);
-    wn = normalize(wn);
+    wn = knormalize(wn);
     vec2 wndc = (vec2(fp) + 0.5) / uSize * 2.0 - 1.0;
     float wvz = uintBitsToFloat(gb.w);
     vec3 wpt = uWxPersp == 1 ? uCenter + (uForward + wndc.x * uFogRay.x * uRight + wndc.y * uFogRay.y * uUp) * wvz
                              : uCenter + uRight * ((float(fp.x) + 0.5 - uSize.x * 0.5) / uK) + uUp * ((float(fp.y) + 0.5 - uSize.y * 0.5) / uK) + uForward * wvz;
     float snowD = uWxAmt.x, wetD = uWxAmt.y;
     if (uWxMapOn == 1) {
-      vec4 m = texture(uWxMap, (wpt.xz - uWxBox.xy) / (uWxBox.zw - uWxBox.xy));
+      vec4 m = ktexlinear(uWxMap, (wpt.xz - uWxBox.xy) / (uWxBox.zw - uWxBox.xy));
       float y = wpt.y;
       float s01 = y <= uWxAlt.x ? m.r : y <= uWxAlt.y ? mix(m.r, m.g, (y - uWxAlt.x) / (uWxAlt.y - uWxAlt.x)) : y <= uWxAlt.z ? mix(m.g, m.b, (y - uWxAlt.y) / (uWxAlt.z - uWxAlt.y)) : m.b;
       snowD *= s01; wetD *= m.a;
     }
     snowD *= float((gc.z >> 10) & 31) / 31.0;
     bool lit = int(A.y >> 8u) == 4 || wPane == 2;
-    // (A crossed card -- a tuft, a bush, a tree's crown -- takes no snow here: foliage wears its season in its own paint.)
     bool card = (gc.w & 1280) == 1024;
     bool snowed = false;
     if (snowD > 0.003 && !lit && !card && uWxRamp.y > 0) {
-      // (A flat top is white from a dusting up; the deeper it lies, the steeper the faces it holds on.)
       float need = 0.9 - min(snowD * 2.5, 1.0) * 0.5;
       float cover = clamp((wn.y - need) / 0.12, 0.0, 1.0) * clamp(snowD * 12.0, 0.0, 1.0);
       float n = vnoise(wpt.xz * 2.3 + wpt.y * 0.7) * 0.7 + bayer(fp / chunk, 4) * 0.3;
@@ -502,19 +576,17 @@ void keel_main() {
       }
     }
     if (!snowed && wetD > 0.01 && !lit) {
-      // Wet: a shade darker, a sheen where it's seen at a glance, and the rain running down a wall in thin streaks.
       x -= wetD * 0.9;
-      vec3 vdir = uWxPersp == 1 ? normalize(wpt - uCenter) : uForward;
-      float glance = pow(1.0 - abs(dot(vdir, wn)), 4.0);
+      vec3 vdir = uWxPersp == 1 ? knormalize(wpt - uCenter) : uForward;
+      float glance = kpow(1.0 - abs(dot(vdir, wn)), 4.0);
       if (bayer(fp / chunk, 4) < glance * wetD * 1.2) x += 1.6;
       if (abs(wn.y) < 0.4 && uWxAmt.z > 0.0) {
-        float col = floor(dot(wpt.xz, normalize(vec2(-wn.z, wn.x) + 1e-5)) * 4.0);
+        float col = floor(dot(wpt.xz, knormalize(vec2(-wn.z, wn.x) + 1e-5)) * 4.0);
         float h = hash12(vec2(col, 3.1));
         if (h < 0.35 * uWxAmt.z) { float ph = fract(wpt.y * 0.35 + uWxAmt.w * (0.6 + h) + h * 9.0); if (ph < 0.1) x += 1.1; }
       }
     }
   }
-  // (The paint's own screen and reach, or the draw call's.)
   int scr = int(B.z & 255u);
   uint reach = (B.z >> 8u) & 255u;
   float th = scr == 0 ? (uScreen == 0 ? 0.0 : bayer(dp, uScreen) - 0.5) : screenAt(dp, scr) - 0.5;
@@ -525,7 +597,7 @@ void keel_main() {
   outColor = uIds == 1 ? idColour() : vec4(pal(base + idx).rgb, 1.0);
   if (uFog.w > 0.0 && uIds == 0) {
     vec2 ndc = (vec2(fp) + 0.5) / uSize * 2.0 - 1.0;
-    float dist = uintBitsToFloat(gb.w) * length(vec3(ndc * uFogRay, 1.0));
+    float dist = uintBitsToFloat(gb.w) * klength(vec3(ndc * uFogRay, 1.0));
     float f = clamp((dist - uFogRange.x) / max(uFogRange.y - uFogRange.x, 1e-3), 0.0, 1.0) * uFog.w;
     float q = clamp(floor(f * uFogRange.z + bayer(fp / chunk, 4)) / uFogRange.z, 0.0, 1.0);
     outColor.rgb = mix(outColor.rgb, uFog.rgb, q);

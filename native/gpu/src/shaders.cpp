@@ -22,4 +22,10 @@ const EmbeddedShaderView* find_shader(std::string_view name) {
   return nullptr;
 }
 
+std::vector<std::string_view> embedded_shader_names() {
+  std::vector<std::string_view> out;
+  for (const auto& s : kEmbeddedShaders) out.push_back(s.name);
+  return out;
+}
+
 }  // namespace keel::gpu

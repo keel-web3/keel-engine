@@ -14,16 +14,16 @@ layout(std140, set = 1, binding = 0) uniform KeelUniforms {
   mat4 uProj;  // offset 96
   float uTanH;  // offset 160
 };
+invariant gl_Position;
 layout(location=0) in vec2 aCorner;
-layout(location=1) in vec4 aPos;     // x, y, z, radius
-layout(location=2) in vec4 aKind;    // kind, seed, age, ramp base
-layout(location=3) in vec2 aRamp;    // ramp length, light
-layout(location = 0) out vec2 vOff;                        // metres from the puff's centre, across the picture
-layout(location = 1) flat out vec4 vP;                     // centre (xyz), radius
-layout(location = 2) flat out vec4 vK;                     // kind, seed, age, ramp base
-layout(location = 3) flat out vec2 vR;                     // ramp length, light
+layout(location=1) in vec4 aPos;
+layout(location=2) in vec4 aKind;
+layout(location=3) in vec2 aRamp;
+layout(location = 0) out vec2 vOff;
+layout(location = 1) flat out vec4 vP;
+layout(location = 2) flat out vec4 vK;
+layout(location = 3) flat out vec2 vR;
 void keel_main() {
-  // (A puff swells as it ages, so the quad it needs grows with it.)
   float grow = 1.0 + aKind.z * (aKind.x < 0.5 ? 1.1 : 0.35);
   float r = aPos.w * grow;
   vec2 off = (aCorner * 2.0 - 1.0) * r;
@@ -33,7 +33,6 @@ void keel_main() {
   vec3 d = aPos.xyz - uCenter;
   float fd = dot(d, uForward);
   if (uPersp == 1) {
-    // The puff's centre through the camera, its quad sized by the pixels a metre at ITS distance.
     vec4 c = uProj * vec4(aPos.xyz, 1.0);
     if (fd < 0.1) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     float kd = uSize.y * 0.5 / (fd * uTanH);

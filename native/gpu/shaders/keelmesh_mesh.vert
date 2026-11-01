@@ -23,8 +23,8 @@ layout(set = 0, binding = 0) uniform sampler2D uParts;
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNorm;
 layout(location=2) in vec4 aAttr;
-layout(location=3) in vec3 aBody;    // where the vertex is in the WHOLE thing (0..1 each way)
-layout(location=4) in float aFacade; // metres above its facade face's foot (LookMesh.facade; -1: none -- the unbound default)
+layout(location=3) in vec3 aBody;
+layout(location=4) in float aFacade;
 layout(location = 0) out vec3 vW;
 layout(location = 1) out vec3 vN;
 layout(location = 2) out vec3 vAttr;
@@ -33,6 +33,9 @@ layout(location = 4) flat out float vPart;
 layout(location = 5) out float vScene;
 layout(location = 6) out float vView;
 layout(location = 7) out float vFacade;
+invariant gl_Position;
+invariant vW; invariant vN; invariant vAttr; invariant vBody; invariant vPart;
+invariant vScene; invariant vView; invariant vFacade;
 void keel_main() {
   vec3 lp = aPos, ln = aNorm;
   vFacade = aFacade;
@@ -55,8 +58,6 @@ void keel_main() {
   float cp = max(uUp.y, 1e-4);
   float gd = uGround == 1 ? cp * (w.x * uForward.x / cp + w.z * uForward.z / cp) - dot(uCenter, uForward) : fd;
   vScene = clamp(0.5 + (gd - uTie) / uDepthRange, 0.0, 1.0);
-  // (Perspective moves the CLIP position only: vScene and vView above are the same linear forward distance either
-  // way, so the G-buffer, the paint pass and everything that composites against it read depth one way -- project.ts.)
   gl_Position = uShadowPass == 1 ? uShadowMat * vec4(w, 1.0)
     : uPersp == 1 ? uProj * vec4(w, 1.0)
     : vec4(px * 2.0 / uSize, clamp(0.5 + fd / uClipRange, 0.0, 1.0) * 2.0 - 1.0, 1.0);

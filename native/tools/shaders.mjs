@@ -1,6 +1,6 @@
 // Compiles native/gpu/shaders/*.{vert,frag} (GLSL 450) for every SDL GPU backend KEEL native uses, and embeds the results:
 //
-//   SPIR-V (Vulkan: Android, Linux, Steam Deck, Windows)   glslc, from the Android NDK's shader-tools or the Vulkan SDK
+//   SPIR-V (Vulkan: Android, Linux, Steam Deck, Windows)   glslc: Homebrew's shaderc, the Android NDK's shader-tools or the Vulkan SDK
 //   MSL 2.1 (Metal: macOS, iOS)                             spirv-cross from the SPIR-V, bindings kept as written
 //
 //   node native/tools/shaders.mjs        writes native/gpu/src/generated/shaders.inc (checked in, so builds need neither tool)
@@ -28,7 +28,7 @@ function find(name, candidates) {
 }
 const ndk = join(homedir(), "Library", "Android", "sdk", "ndk");
 const ndkGlslc = existsSync(ndk) ? readdirSync(ndk).sort().reverse().map((v) => join(ndk, v, "shader-tools", "darwin-x86_64", "glslc")) : [];
-const glslc = find("glslc", [process.env.GLSLC, ...ndkGlslc, process.env.VULKAN_SDK && join(process.env.VULKAN_SDK, "bin", "glslc")]);
+const glslc = find("glslc", [process.env.GLSLC, "/opt/homebrew/bin/glslc", ...ndkGlslc, process.env.VULKAN_SDK && join(process.env.VULKAN_SDK, "bin", "glslc")]);
 const spirvCross = find("spirv-cross", [process.env.SPIRV_CROSS, "/opt/homebrew/bin/spirv-cross"]);
 
 const tmp = mkdtempSync(join(tmpdir(), "keel-shaders-"));

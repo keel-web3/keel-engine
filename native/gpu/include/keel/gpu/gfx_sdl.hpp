@@ -9,7 +9,7 @@
 
 namespace keel::gpu {
 
-/** `device` must outlive the Gfx. It runs the embedded SPIR-V and MSL; there is no glslc, so create_program refuses text. */
+/** `device` must outlive the Gfx. It runs the embedded SPIR-V and MSL, compiled ahead of time; create_program refuses text. */
 std::unique_ptr<Gfx> make_sdl_gfx(SDL_GPUDevice* device);
 /** A texture this backend doesn't own, such as a swapchain's, as a Gfx texture. destroy() forgets it and leaves the SDL texture alone. */
 Texture sdl_wrap_texture(Gfx& gfx, SDL_GPUTexture* texture, SDL_GPUTextureFormat format, int width, int height);

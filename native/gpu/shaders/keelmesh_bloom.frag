@@ -9,6 +9,26 @@ layout(set = 2, binding = 0) uniform sampler2D uGA;
 layout(set = 2, binding = 1) uniform usampler2D uGB;
 layout(set = 2, binding = 2) uniform sampler2D uBloom;
 vec4 kFragCoord;  // WebGL's gl_FragCoord (bottom-up), for a pass that writes the caller's target
+#define KOVER(f) vec2 f(vec2 v) { return vec2(f(v.x), f(v.y)); } vec3 f(vec3 v) { return vec3(f(v.x), f(v.y), f(v.z)); } vec4 f(vec4 v) { return vec4(f(v.x), f(v.y), f(v.z), f(v.w)); }
+
+float kinversesqrt(float x) {
+  if (!(x > 0.0)) return 0.0;
+  float h = 0.5 * x, y = uintBitsToFloat(0x5f3759dfu - (floatBitsToUint(x) >> 1));
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  y = y * (1.5 - h * y * y);
+  return y;
+}
+KOVER(kinversesqrt)
+
+float ksqrt(float x) { return x * kinversesqrt(x); }
+KOVER(ksqrt)
+
+float klength(float v) { return abs(v); }
+float klength(vec2 v) { return ksqrt(dot(v, v)); }
+float klength(vec3 v) { return ksqrt(dot(v, v)); }
+float klength(vec4 v) { return ksqrt(dot(v, v)); }
 layout(location = 0) out vec4 outColor;
 float bayer4(ivec2 p) {
   int i = (p.x & 3) + (p.y & 3) * 4;
@@ -32,22 +52,19 @@ void keel_main() {
     if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) continue;
     vec4 b = burnAt(q);
     if (b.a <= 0.0) continue;
-    float d = length(vec2(dx, dy)) / float(uReach + 1);
+    float d = klength(vec2(dx, dy)) / float(uReach + 1);
     float w = b.a * (1.0 - d) * (1.0 - d);
-    glow += w * 0.22;   // (every burning pixel near adds: a big lamp glows more than a dot)
-    if (max(abs(dx), abs(dy)) <= 1 && (dx != 0 || dy != 0)) inside += 1.0 / 8.0;   // (how deep in its own lamp this is)
+    glow += w * 0.22;
+    if (max(abs(dx), abs(dy)) <= 1 && (dx != 0 || dy != 0)) inside += 1.0 / 8.0;
     if (w > best) { best = w; colour = b.rgb; core = dx == 0 && dy == 0; }
   }
   if (best <= 0.0) discard;
-  // The lamp itself burns: its own colour, brighter than any paint, at its rim -- and white-hot where it's deepest in
-  // (a lit lamp is a light source, shaded from within, not a tint laid over the lens). It replaces what's there.
   if (core) {
     vec3 rim = min(vec3(1.0), colour * 1.25 + 0.05);
     float heart = inside * inside * best;
     outColor = vec4(mix(rim, vec3(1.0, 0.93, 0.86), 0.7 * heart), 1.0);
     return;
   }
-  // Round it, light ADDED in its colour, strongest near the lamp and falling away; the faint tail dithered off.
   float k = min(1.0, max(best, glow));
   if (k < bayer4(fp) * 0.35) discard;
   outColor = vec4(colour * k * 0.85, 0.0);

@@ -1,7 +1,7 @@
 // keel::gpu::Gfx: the thin drawing interface keel_gpu's passes sit on. It names no SDL and no GL, so a pass written on it runs on
 // both backends, and a WebAssembly build pulls no SDL.
 //
-//   SDL GPU   gfx_sdl.hpp, make_sdl_gfx(device): Metal, Vulkan, D3D12. Embedded SPIR-V and MSL only: no glslc exists, so
+//   SDL GPU   gfx_sdl.hpp, make_sdl_gfx(device): Metal, Vulkan, D3D12. Embedded SPIR-V and MSL only, compiled ahead of time, so
 //             create_program refuses GLSL text with a clear error.
 //   GL        gfx_gl.hpp, make_gl_gfx(get_proc): WebGL2 under emscripten; the same code on desktop GL natively. GLSL ES 3.00 text
 //             is compiled by the driver or the browser.
@@ -171,7 +171,7 @@ class Gfx {
 
   /**
    * Compiles and links GLSL ES 3.00 text: each stage begins `#version 300 es`. GL only: the SDL backend returns null with a message,
-   * because there is no glslc to compile it. A compile or link failure returns null, with the driver's log in `error`.
+   * because its shaders are compiled ahead of time. A compile or link failure returns null, with the driver's log in `error`.
    *
    *   Uniforms: std140 blocks named KeelVertex and KeelFragment, the blocks set_uniforms writes. No loose non-sampler uniforms.
    *     layout(std140) uniform KeelVertex { mat4 uClip; vec3 uEye; } v;
