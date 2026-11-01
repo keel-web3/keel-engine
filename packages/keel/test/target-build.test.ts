@@ -130,3 +130,22 @@ test("target.generate_pack_is_built_ahead_and_ships_in_an_envelope", async (t) =
     assert.equal(got.results[0]!.from, "pack");
   } finally { rmSync(out, { recursive: true }); }
 });
+
+// KEEL_BASELINE_DIR is a checkout of an earlier commit, run by hand before a release of the format: it's what proves "byte-identical", and a later module change will rightly differ from a pin.
+test("onchain.plan_document_and_catalog_match_a_baseline_checkout", async (t) => {
+  const base = process.env.KEEL_BASELINE_DIR;
+  if (!base) return t.skip("set KEEL_BASELINE_DIR");
+  const a = scratch(), b = scratch();
+  try {
+    const cli = (cwd: string, out: string) => {
+      const project = join(cwd, "packages/keel/test/fixtures/hello");
+      for (const args of [["document", "fixtures/hello", "--project", project, "--out", out], ["document", "fixtures/hello", "--project", project, "--out", join(out, "dev"), "--dev"], ["plan", "--out", join(out, "plan")]])
+        execFileSync(process.execPath, [join(cwd, "packages/keel/src/cli.ts"), ...args], { cwd, stdio: "pipe" });
+    };
+    cli(base, a);
+    cli(root, b);
+    for (const file of ["documents/fixtures/hello/index.html", "documents/fixtures/hello/report.json", "dev/documents/fixtures/hello/index.html", "dev/documents/fixtures/hello/report.json", "plan/publish-plan.json"])
+      assert.ok(readFileSync(join(a, file)).equals(readFileSync(join(b, file))), file);
+    assert.ok(readFileSync(join(base, "catalog/catalog.json")).equals(readFileSync(join(root, "catalog/catalog.json"))));
+  } finally { rmSync(a, { recursive: true }); rmSync(b, { recursive: true }); }
+});

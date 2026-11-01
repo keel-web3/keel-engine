@@ -34,6 +34,16 @@ emcmake cmake -S native -B <wasm> -G Ninja -DCMAKE_BUILD_TYPE=Release -DKEEL_BUI
 cmake --build <wasm> --target gfx_smoke && node native/tools/meshpass/compile-gles.mjs --page <wasm>/gpu/gfx_smoke.html --out <dir>
 ```
 
+## Generation
+
+`generate/` is when things get made: paths, `prepare`, `fix`, target profiles, the cache, packs, and `file` and `derive` level sources. `docs/ENVELOPE.md` has the formats and `recipes/targets/` the profiles.
+
+```sh
+npm run native:generate     # build and run keel_generate_test
+keel_generate_tool get --target recipes/targets/web.json --cache out/cache "hills(seed: 7)"
+node tools/test-generate-web.mjs <wasm build>/generate <native build>/generate/keel_generate_tool   # real browser storage
+```
+
 ## Origin
 
 `keel-engine` is public and MIT. A file enters `native/` only with an entry in `ORIGIN.json` naming its source commit, its licence and the public code it descends from. `npm run native:origin` fails on anything else, and also on private formats, includes of private modules and KILN code, across `native/`, `vectors/`, `recipes/` and `compiler/`. Run it before any push. With `KEEL_PRIVATE_DIR` set it also refuses any file the companion holds.
