@@ -67,6 +67,7 @@ for (const k of spec.kernels) {
   const made = await k.make(js, glue, kp);
   const a = await made.runJs(), b = await made.runWasm();
   const equal = canonBytes(a).equals(canonBytes(b));
+  const checked = made.check ? await made.check() : 0;
   // Warm up both, then size the batch so a round takes MIN_MS on the slower form.
   let n = 1, tJs = 0, tWasm = 0;
   for (;;) { tJs = syncTimed(made.runJs, n); tWasm = syncTimed(made.runWasm, n); if (Math.max(tJs, tWasm) >= MIN_MS || n > 1 << 24) break; n *= 2; }
@@ -77,6 +78,6 @@ for (const k of spec.kernels) {
     if (made.inner) { const c = now(); made.inner(n); in1.push((now() - c) / n); }
   }
   const jsMs = median(js1), wasmMs = median(wasm1), innerMs = made.inner ? median(in1) : null;
-  out.push({ name: k.name, workload: k.workload, equal, hash: hash(a), batch: n, jsUs: jsMs * 1e3, wasmUs: wasmMs * 1e3, innerUs: innerMs === null ? null : innerMs * 1e3, spreadJs: (Math.max(...js1) - Math.min(...js1)) / jsMs, spreadWasm: (Math.max(...wasm1) - Math.min(...wasm1)) / wasmMs });
+  out.push({ name: k.name, workload: k.workload, equal, checked, hash: hash(a), batch: n, jsUs: jsMs * 1e3, wasmUs: wasmMs * 1e3, innerUs: innerMs === null ? null : innerMs * 1e3, spreadJs: (Math.max(...js1) - Math.min(...js1)) / jsMs, spreadWasm: (Math.max(...wasm1) - Math.min(...wasm1)) / wasmMs });
 }
 console.log(JSON.stringify({ id: spec.id, startMs, nopNs: nopRuns[3], kernels: out, sink: nopSum > 0 }));

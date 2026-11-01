@@ -1,5 +1,6 @@
 export default {
   id: "keel/lod",
+  suites: ["lod"],
   kernels: [{
     name: "boxDistance",
     workload: "one point to one box",

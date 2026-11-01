@@ -13,7 +13,11 @@ KP_EXPORT void kp_box_prepare(double px, double py, double pz, double ax, double
   p = {px, py, pz}; lo = {ax, ay, az}; hi = {bx, by, bz};
 }
 KP_EXPORT double kp_box_repeat(int n) {
-  volatile double sink = 0;
-  for (int i = 0; i < n; i += 1) sink = keel::lod::box_distance(p, lo, hi);
-  return sink;
+  double sum = 0;
+  for (int i = 0; i < n; i += 1) {
+    // A new point each turn, or the compiler lifts the call out of the loop.
+    p[0] = i * 1e-9;
+    sum += keel::lod::box_distance(p, lo, hi);
+  }
+  return sum;
 }

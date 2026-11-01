@@ -1,5 +1,6 @@
 export default {
   id: "keel/elevation",
+  suites: ["elevation"],
   kernels: [{
     name: "addHills",
     workload: "256 by 256 grid, 4 octaves",
