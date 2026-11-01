@@ -54,7 +54,7 @@ export const BAKE_VIEW_OPS: Record<string, Op> = {
   "bake.host.projection": ([seed, count]) => {
     const r = drawer(uOf(seed!)), out: number[] = [];
     for (let i = 0; i < uOf(count!); i += 1) {
-      const p = projectionFrom(r), q = v3(r, 80), yaw = r() * 7, a = axesOf({ kind: "ortho", center: [0, 0, 0], yaw, pitch: r() });
+      const p = projectionFrom(r), q = v3(r, 80), yaw = r() * 7, a = axesOf({ kind: "ortho", center: [0, 0, 0], yaw, pitch: r() } as never);
       out.push(...nums(p), ...p.project(q), ...p.anchorPixel(q), ...defaultMeshSun(p), ...defaultMeshSun(p, yaw), ...a.right, ...a.up, ...a.forward);
     }
     return [sha(f64(out))];

@@ -31,7 +31,7 @@ export const ROAD_OPS: Record<string, Op> = {
   },
   "road.graph": ([text]) => {
     const g = graphOf(text!);
-    return [s(g.at.map((a) => a.join(",")).join(";")), sha(f64(g.bounds as number[])), s(g.edges.map((e) => `${e.id}|${e.a}|${e.b}|${e.cls}|${d(e.half)}|${e.lanes}|${e.oneWay ? 1 : 0}|${e.bridge ? 1 : 0}`).join(";"))];
+    return [s(g.at.map((a) => a.join(",")).join(";")), sha(f64([...g.bounds])), s(g.edges.map((e) => `${e.id}|${e.a}|${e.b}|${e.cls}|${d(e.half)}|${e.lanes}|${e.oneWay ? 1 : 0}|${e.bridge ? 1 : 0}`).join(";"))];
   },
   // The name rule, worked out again here.
   "road.parts": ([text]) => {

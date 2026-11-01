@@ -50,7 +50,7 @@ const ARR = (...a: number[]): number[] => a;
 const LN = (start: Vector3, end: Vector3) => ({ start, end, delta: (t: Vector3) => t.subVectors(end, start) });
 const TR = (a: Vector3, b: Vector3, c: Vector3) => ({ a, b, c });
 
-const SWEEPS: Record<string, (r: R) => void> = {
+const SWEEPS: Record<string, (r: R, P?: unknown) => void> = {
   "lit.math.vector2": (r, P) => {
     const u = v2(r);
     const w = v2(r);

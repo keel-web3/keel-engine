@@ -95,7 +95,7 @@ export const BAKE_STORE_OPS: Record<string, Op> = {
   },
   "store.thinned": ([world, eps]) => {
     const w = thinned(JSON.parse(sOf(world!)), dOf(eps!));
-    return [s(JSON.stringify([(w.boxes ?? []).map((b) => [...b.c, ...b.h, b.yaw ?? 0]), (w.wedges ?? []).map((b) => [...b.c, ...b.h]), (w.capsules ?? []).map((c) => [...(c.a as number[]), ...(c.b as number[]), c.r])]))];
+    return [s(JSON.stringify([(w.boxes ?? []).map((b) => [...Array.from(b.c), ...Array.from(b.h), b.yaw ?? 0]), (w.wedges ?? []).map((b) => [...Array.from(b.c), ...Array.from(b.h)]), (w.capsules ?? []).map((c) => [...(c.a as number[]), ...(c.b as number[]), c.r])]))];
   },
   "store.key-colour": ([colours]) => [u(keyColourFor(JSON.parse(sOf(colours!))))],
   "store.trim": ([seed, count]) => {

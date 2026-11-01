@@ -88,7 +88,7 @@ export const BAKE_MESH_OPS: Record<string, Op> = {
   },
   "bake.host.mesh.solids": ([seed, n]) => {
     const r = drawer(uOf(seed!)), out: number[] = [];
-    for (let i = 0; i < uOf(n!); i += 1) { const w = drawWorld(r, 1 + int(r, 5), int(r, 3), int(r, 5)); out.push(worldError(w), solidSize(w.boxes[0]!)); if (w.capsules[0]) out.push(solidSize(w.capsules[0])); }
+    for (let i = 0; i < uOf(n!); i += 1) { const w = drawWorld(r, 1 + int(r, 5), int(r, 3), int(r, 5)); out.push(worldError(w), solidSize(w.boxes![0]!)); if (w.capsules![0]) out.push(solidSize(w.capsules![0])); }
     out.push(worldError({}));
     return [sha(f64(out))];
   },
@@ -96,8 +96,8 @@ export const BAKE_MESH_OPS: Record<string, Op> = {
     const r = drawer(uOf(seed!)), P: { solids: unknown[] }[] = [];
     for (let i = 0; i < uOf(plans!); i += 1) {
       const solids: unknown[] = [], w = drawWorld(r, 3 + int(r, 30), 0, 3 + int(r, 10), 3);
-      for (const b of w.boxes) { const lod = int(r, 4), l = int(r, 2), up = r() * 12; solids.push({ lod, layer: l, box: { ...b, c: [b.c[0]!, (b.c[1] as number) + up, b.c[2]!] } }); }
-      for (const c of w.capsules) { const lod = int(r, 4), l = int(r, 2), up = r() * 12; solids.push({ lod, layer: l, capsule: { ...c, a: [c.a[0]!, (c.a[1] as number) + up, c.a[2]!] } }); }
+      for (const b of w.boxes!) { const lod = int(r, 4), l = int(r, 2), up = r() * 12; solids.push({ lod, layer: l, box: { ...b, c: [b.c[0]!, (b.c[1] as number) + up, b.c[2]!] } }); }
+      for (const c of w.capsules!) { const lod = int(r, 4), l = int(r, 2), up = r() * 12; solids.push({ lod, layer: l, capsule: { ...c, a: [c.a[0]!, (c.a[1] as number) + up, c.a[2]!] } }); }
       P.push({ solids });
     }
     const out: number[] = [];

@@ -95,7 +95,7 @@ export const BAKE_PORTRAIT_OPS: Record<string, Op> = {
       const c = (): [number, number, number] => { const L = r(), C = r() * 0.3, h = r() * 360; return [L, C, h]; };
       const dark = c(), fur = c(), furAlt = c(), cloth = c(), clothAlt = c(), accent = c(), blush = c(), hair = c(), n = 2 + int(r, 6);
       const p = entityPalette({ colours: { dark, fur, furAlt, cloth, clothAlt, accent, blush, hair } } as never, n);
-      for (const x of p.palette.colours) out.push(...x);
+      for (const x of p.palette.colours) out.push(...Array.from(x));
       ramps += Object.entries(p.palette.ramps).map(([k, v]) => `${k}${v[0]}.${v[1]}`).join() + p.materials.map((m) => `${m.ramp}${m.light ?? ""}`).join();
     }
     return [sha(f64(out)), s(ramps)];

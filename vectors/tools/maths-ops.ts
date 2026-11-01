@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { adaptTargetPalette, createMulberry32, encodeGif, fromRgb555, reduceColours, rgb555, targetProfile, curlNoise, fbm2, fnv1a32, fnv1a32Signed, hash2, hash3, loopFbm2, profile, sdBox, sdCapsule, sdCylinder, sdEllipsoid, sdHexPrism, sdLathe, sdPlanes, sdPolygon, sdSphere, sdTorus, seedTagHash, smin, srgb8ToLinear, vnoise2, wrapNoise2 } from "../../packages/core/src/index.ts";
 import { d, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 
-export const sha = (a: Uint8Array | Float32Array | Float64Array): string => s(createHash("sha256").update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest("hex"));
+export const sha = (a: ArrayBufferView): string => s(createHash("sha256").update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest("hex"));
 
 /** The same xorshift as ops.ts's `draws`; a value in -4..4 unless the case wants 0..1. */
 export function drawer(seed: number): () => number {
@@ -75,9 +75,9 @@ export const MATHS_OPS: Record<string, Op> = {
   "target.555": ([list]) => [s((JSON.parse(sOf(list!)) as number[][]).map((c) => { const w = rgb555(c), b = fromRgb555(w); return `${w}:${b[0]},${b[1]},${b[2]};`; }).join(""))],
   "target.reduce": ([list, limit]) => [s(rows(reduceColours(JSON.parse(sOf(list!)), uOf(limit!))))],
   "target.adapt": ([list, target]) => [s(rows(adaptTargetPalette(JSON.parse(sOf(list!)), sOf(target!) as never)))],
-  "maths.noise": ([kind, seed, count]) => sweep(seed, count, NOISE[sOf(kind!)]!),
-  "maths.sdf": ([kind, seed, count]) => sweep(seed, count, SDF[sOf(kind!)]!),
-  "maths.host.ellipsoid": ([seed, count]) => sweep(seed, count, (r) => sdEllipsoid(c(r), c(r), c(r), 0.1 + r() * 2, 0.1 + r() * 2, 0.1 + r() * 2)),
+  "maths.noise": ([kind, seed, count]) => sweep(seed!, count!, NOISE[sOf(kind!)]!),
+  "maths.sdf": ([kind, seed, count]) => sweep(seed!, count!, SDF[sOf(kind!)]!),
+  "maths.host.ellipsoid": ([seed, count]) => sweep(seed!, count!, (r) => sdEllipsoid(c(r), c(r), c(r), 0.1 + r() * 2, 0.1 + r() * 2, 0.1 + r() * 2)),
   "maths.host.curl": ([seed, count]) => {
     const r = drawer(uOf(seed!)), out = new Float64Array(uOf(count!) * 3);
     for (let i = 0; i < uOf(count!); i += 1) curlNoise(c(r), c(r), c(r), r() * 100, out, i * 3);
