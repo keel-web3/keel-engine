@@ -676,6 +676,12 @@ const PlantDef& plant_def(std::string_view kind) {
   return it->second;
 }
 
+const PlantDef* find_plant(std::string_view kind) {
+  Catalogue& c = catalogue();
+  const auto it = c.defs.find(kind);
+  return it == c.defs.end() ? nullptr : &it->second;
+}
+
 void define_plant(const std::string& kind, PlantDef def) {
   Catalogue& c = catalogue();
   const std::lock_guard guard(c.lock);

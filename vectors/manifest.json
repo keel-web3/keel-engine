@@ -177,6 +177,13 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "biome",
+   "file": "suites/biome.vec",
+   "sha256": "a663d484ac54a358a4bee6d773b19c5c50a3be1c0e042678070f0c168e8dc0b5",
+   "cases": 497,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

@@ -1,0 +1,154 @@
+{
+  "id": "keel/biome",
+  "deps": [
+    "core",
+    "flora",
+    "lit",
+    "tiles"
+  ],
+  "hostMath": "The TS has Math from its JS host and needs only lit, tiles and flora. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+  "parts": {
+    "recipe": "a spec is plain data; compose_biome makes the land, then each ground layer, tree rule and plant rule, then the cover and the vines; a Biome stages that",
+    "identity": "A spec and its options fix a composition. The land's heights and cells are the identity every layer stands on and they always run; trees and bearing rules lend boughs to hanging rules, and a rule's plants lend rocks to the vines",
+    "list": [
+      {
+        "path": "ground.<name>",
+        "kind": "ground layer",
+        "tags": [
+          "land"
+        ],
+        "on": "BiomeComposition.cells",
+        "source": "BiomeSpec.ground, by name",
+        "id": "the layer's index, a byte per cell"
+      },
+      {
+        "path": "shells",
+        "kind": "ground shells",
+        "tags": [
+          "land"
+        ],
+        "on": "the surface's geometry",
+        "source": "BiomeSpec.ground[].shell",
+        "id": "the ground layer's index in the shell's cells"
+      },
+      {
+        "path": "trees.<species>",
+        "kind": "tree rule",
+        "tags": [
+          "trees"
+        ],
+        "on": "BiomeComposition.trees",
+        "source": "BiomeSpec.trees",
+        "id": "the rule's index; a TreePlace keeps its species"
+      },
+      {
+        "path": "plants.<kind>[n]",
+        "kind": "plant rule",
+        "tags": [
+          "plants"
+        ],
+        "on": "BiomeComposition.plants, ending at ruleEnds[n]",
+        "source": "BiomeSpec.plants",
+        "id": "the rule's index; a placement's kind and index carry on as flora's plant parts"
+      },
+      {
+        "path": "cover",
+        "kind": "foliage cards",
+        "tags": [
+          "cover"
+        ],
+        "on": "BiomeComposition.cover",
+        "source": "BiomeSpec.cover",
+        "id": "the placement's index, the instance's own"
+      },
+      {
+        "path": "vines",
+        "kind": "vine paths",
+        "tags": [
+          "plants"
+        ],
+        "on": "BiomeComposition.vines",
+        "source": "BiomeSpec.vines",
+        "id": "the path's index; flora's vine parts under it"
+      },
+      {
+        "path": "water",
+        "kind": "water plane",
+        "tags": [
+          "land"
+        ],
+        "on": "the stage",
+        "source": "BiomeSpec.water",
+        "id": "one part"
+      }
+    ],
+    "table": "biome_parts: names and ids from the spec, apart from the data, and on BiomeComposition.parts. The names are the TS's own: a layer's name, a species, a kind.",
+    "alone": {
+      "function": "BiomeSteps::alone",
+      "vector": "biome.part",
+      "note": "alone runs the land, what the part stands on and the part, no other rule. The vector holds it to the slice of the whole in C++, and to a TS biome whose every other rule grows on no ground. The TS can't have a hanging rule without the rules that lend it boughs, so that case reads them together."
+    },
+    "lowerLevels": "A biome has no levels of its own; its plants have flora's, and each level maps back to a placement through PlantLevel.ids.",
+    "args": [
+      {
+        "name": "id",
+        "type": "string",
+        "note": "biome_ids, or one added by define_biome"
+      },
+      {
+        "name": "size",
+        "type": "double",
+        "default": 48,
+        "note": "metres on a side"
+      },
+      {
+        "name": "cell",
+        "type": "double",
+        "default": 0.5,
+        "note": "metres"
+      },
+      {
+        "name": "seed",
+        "type": "double",
+        "default": 1
+      },
+      {
+        "name": "detail",
+        "type": "double",
+        "default": 1
+      },
+      {
+        "name": "thick",
+        "type": "double",
+        "default": 1
+      },
+      {
+        "name": "reach",
+        "type": "double",
+        "default": 1
+      },
+      {
+        "name": "layers",
+        "type": "double",
+        "default": 12,
+        "note": "ground shells; 0 is none"
+      },
+      {
+        "name": "shadows",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "treeHeight",
+        "type": "function",
+        "note": "a composition asked for with one isn't shared; its answers end up in the plants"
+      }
+    ],
+    "shared": "shared_biome: same id and options, same pointer while anyone holds it. Foliage comes through shared_foliage_atlas, plant shapes through shared_plant. Nothing is cached past its last holder.",
+    "save": "save_biome and load_biome are plain bytes: spec, options, heights, cells and every layer. biome.whole and biome.part read a stage built from loaded bytes.",
+    "steps": "BiomeSteps: the land, then a ground layer, a tree rule or a plant rule a step, then cover and vines. Drained it's compose_biome, and biome.whole reads a stage built that way. A stage is built from a finished composition at once; its plants build level by level as flora's do.",
+    "prepare": "PlantField::needed and prepare through Biome::plants: biome.whole reads a stage prepared ahead the same as one built by the view.",
+    "textures": "The ground and water are shaders run by the GPU, so that picture is live, and everything they read is exact: heights, cells, ramps, patches, uniforms and the motion texture. The cover's atlas is exact.",
+    "notes": "The stage's water is a lit::ShaderPatch, as tiles' and flora's are; a renderer applies it. Biome::update takes bodies and wind as the TS does."
+  }
+}

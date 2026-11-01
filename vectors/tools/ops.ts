@@ -32,6 +32,7 @@ import { LOD_OPS } from "./lod-ops.ts";
 import { MATERIALS_OPS } from "./materials-ops.ts";
 import { TILES_OPS } from "./tiles-ops.ts";
 import { FLORA_OPS } from "./flora-ops.ts";
+import { BIOME_OPS } from "./biome-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { SCREEN_OPS } from "./screen-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
@@ -131,7 +132,8 @@ export const OPS: Record<string, Op> = {
   ...LOD_OPS,
   ...TILES_OPS,
   ...FLORA_OPS,
+  ...BIOME_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.|materials\.|tiles\.|flora\.)/;
+export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.|materials\.|tiles\.|flora\.|biome\.)/;

@@ -19,6 +19,7 @@
 #include "keel/jsmath.hpp"
 #include "keel/lit_shader.hpp"
 #include "keel/sha256.hpp"
+#include "vectors/flora_tokens.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
 
@@ -163,6 +164,8 @@ std::string uniform_text(const UniformValue& value) {
   return std::to_string(static_cast<int>(t->image()->width)) + "x" + std::to_string(static_cast<int>(t->image()->height)) + ":" + sha(t->image()->data->bytes);
 }
 
+}  // namespace
+
 Tokens patched(const ShaderPatch& patch, const LitMaterial& material) {
   std::map<std::string, const UniformValue*> all;
   for (const auto& [key, value] : patch.uniforms) all[key] = &value.value;
@@ -174,6 +177,8 @@ Tokens patched(const ShaderPatch& patch, const LitMaterial& material) {
   for (const auto& [key, value] : material.defines) defines += (defines.empty() ? "" : ",") + key;
   return {sha_text(patched_vertex(patch, shader_vertex_text("lit"))), sha_text(patched_fragment(patch, shader_fragment_text("lit"))), sha_text(uniforms), s(patch.cacheKey), s(defines), d(material.roughness), s(material.side), u(material.userData.at("voxelDitherKeep") == "true" ? 1 : 0)};
 }
+
+namespace {
 
 void extend(Tokens& out, const Tokens& more) { out.insert(out.end(), more.begin(), more.end()); }
 
@@ -315,6 +320,8 @@ Tokens plant_field_tokens(const Value& c, bool prepared) {
   return out;
 }
 
+}  // namespace
+
 Tokens flora_mesh_tokens(const FloraMesh* m) {
   if (m == nullptr) return {u(0)};
   const Geometry& g = *m->mesh->geometry;
@@ -332,6 +339,8 @@ Tokens flora_mesh_tokens(const FloraMesh* m) {
   extend(out, patched(m->patch, *m->material));
   return out;
 }
+
+namespace {
 
 Surface surface_named(const std::string& name) {
   if (name == "sphere") return [](double x, double y, double z) { return dhypot(x, y, z) - 1; };

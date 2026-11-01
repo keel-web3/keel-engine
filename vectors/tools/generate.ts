@@ -22,6 +22,7 @@ import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 
 import { R180 } from "../../packages/lit/src/constants.ts";
 import { PLANT_KINDS } from "../../packages/flora/src/plants.ts";
+import { BIOME_IDS, BIOMES, PLANTER_SOILS } from "../../packages/biome/src/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -746,6 +747,29 @@ function flora(): string[] {
   return out;
 }
 
+function biome(): string[] {
+  const ids = [...BIOME_IDS];
+  const out = [line("biome.ids", []), line("biome.errors", []), line("biome.shared", []), line("biome.noise", [u(5), u(2000)])];
+  for (const [kind, amp, scale] of [["plain", 1.2, 18], ["hills", 5, 30], ["ridges", 9, 40], ["dunes", 3, 14], ["hummocks", 0.8, 6], ["terraces", 4, 22], ["crags", 12, 28]] as const) out.push(line("biome.relief", [s(kind), d(amp), d(scale), u(9), u(1000)]));
+  for (const id of ids) out.push(line("biome.spec", [s(id)]));
+  for (const [t, r] of [[-20, 100], [0, 30], [5, 900], [14, 700], [27, 80], [27, 2600], [15, 1500], [40, 0], [-5, 0.2]]) out.push(line("biome.climate", [d(t!), d(r!)]));
+  for (const m of [...Object.keys(PLANTER_SOILS), "nope"]) out.push(line("biome.soil", [s(m)]));
+  const small = (id: string, more: object = {}): string => JSON.stringify({ id, size: 12, cell: 1, seed: 3, layers: 4, detail: 0.5, ...more });
+  ids.forEach((id, i) => {
+    const c = small(id);
+    out.push(line("biome.parts", [s(c)]), line("biome.steps", [s(c)]));
+    out.push(line("biome.whole", [s(c), s(["whole", "steps", "saved", "prepared"][i % 4]!)]));
+    const spec = BIOMES[id]!;
+    const count = spec.ground.length + (spec.ground.some((l) => l.shell) ? 1 : 0) + (spec.trees?.length ?? 0) + spec.plants.length + (spec.cover ? 1 : 0) + (spec.vines ? 1 : 0) + (spec.water ? 1 : 0);
+    for (let part = 0; part < count; part += 1) out.push(line("biome.part", [s(JSON.stringify({ ...(JSON.parse(c) as object), part }))]));
+  });
+  for (const id of ["oasis", "bamboo"]) for (const made of ["whole", "steps", "saved", "prepared"]) out.push(line("biome.whole", [s(small(id, { size: 21, cell: 0.75, seed: 8, thick: 1.5, reach: 0.6, shadows: false, tall: 7 })), s(made)]));
+  for (const id of ids.slice(0, 6)) out.push(line("biome.update", [s(small(id, { frames: [{ time: 0.1, dt: 0.1, view: [1, 2, 3] }, { time: 0.2, dt: 0.1, wind: 1.4, direction: 2, bodies: [{ x: 1, z: 1, radius: 1 }], impact: { x: -1, z: 0, radius: 2 } }, { time: 0.4, dt: 0.2, view: [30, 2, 3] }] }))]));
+  for (const [id, soil] of [[ids[0], "soil"], [ids[3], "sand"], [ids[7], "stone"], [ids[9], "gem"], [ids[11], "ice"], [ids[12], "fire"], [ids[14], "unreal"], ["oasis", "soil"], ["bamboo", "soil"]]) out.push(line("biome.plot", [s(JSON.stringify({ id, soil, round: 1.5, height: 0.4, seed: 2 }))]), line("biome.plot", [s(JSON.stringify({ id, soil, round: 0.7, height: 0, scale: 0.3, thick: 6, detail: 0.5 }))]));
+  out.push(line("biome.define", []));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -772,6 +796,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "lod", ts: "any", cases: () => lodCases(line) },
   { name: "tiles", ts: "darwin-arm64", cases: tiles },
   { name: "flora", ts: "darwin-arm64", cases: flora },
+  { name: "biome", ts: "darwin-arm64", cases: biome },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

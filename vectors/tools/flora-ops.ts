@@ -117,7 +117,7 @@ function uniformText(v: unknown): string {
   return [o.x, o.y, o.z, o.w].filter((c): c is number => c !== undefined).map(d).join(",");
 }
 
-function patched(material: unknown): string[] {
+export function patched(material: unknown): string[] {
   const m = material as { onCompile: unknown; customProgramCacheKey: () => string; defines: Record<string, string>; roughness: number; side: string; userData: Record<string, unknown> };
   const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: LIBRARY.lit.vertexShader, fragmentShader: LIBRARY.lit.fragmentShader };
   (m.onCompile as (x: typeof shader) => void)(shader);
@@ -144,7 +144,7 @@ function plantFieldTokens(c: PlantFieldJson): string[] {
 
 type FloraFieldJson = Grown & { atlas: { kinds?: FloraKind[]; variants?: number; cell?: [number, number]; seed?: number }; field: Omit<FloraFieldSpec, "atlas" | "motion">; motion?: FloraMotionSpec; pushers?: { x: number; z: number; radius: number; strength?: number }[]; wind?: [number, number]; time?: number; grow?: number; again?: Grown };
 
-function floraMesh(mesh: { geometry: unknown; count: number; instanceMatrix: { array: Float32Array }; material: unknown; castShadow: boolean; name: string } | null): string[] {
+export function floraMesh(mesh: { geometry: unknown; count: number; instanceMatrix: { array: Float32Array }; material: unknown; castShadow: boolean; name: string } | null): string[] {
   if (mesh === null) return [u(0)];
   const g = mesh.geometry as Geo, n = mesh.count;
   const count = (name: string): Uint8Array => { const a = attr(g, name); return bytesOf((a.array as unknown as Float32Array).subarray(0, n * a.itemSize)); };

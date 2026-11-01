@@ -250,6 +250,8 @@ struct PlantDef {
 /** The catalogue's own kinds, as PLANT_KINDS: one define_plant adds is reached by name. */
 const std::vector<std::string>& plant_kinds();
 const PlantDef& plant_def(std::string_view kind);
+/** The kind's def, or null: `PLANTS[kind]`. */
+const PlantDef* find_plant(std::string_view kind);
 /** Adds a kind, or replaces one, for every field built after. */
 void define_plant(const std::string& kind, PlantDef def);
 

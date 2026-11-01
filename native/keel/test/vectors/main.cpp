@@ -190,6 +190,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_lod_ops(table);
   keel::vectors::add_tiles_ops(table);
   keel::vectors::add_flora_ops(table);
+  keel::vectors::add_biome_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
 #endif
