@@ -79,7 +79,7 @@ Paths: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].flight.at`, `Ship.recharge`, 
 | `see Ship --replay RUN [--frame N]` | a table as a map |
 | `diff PATH [FILE] --before OLD_FILE --seed N` | parts and pixels changed from an older copy |
 | `diff --replay RUN --before OLD_ENTRY` | the first frame two versions split, and which values |
-| `fit ENTRY --target T [--budget BYTES]` | kept, lowered, dropped |
+| `fit ENTRY --target gbc [--budget SPRITES]` | kept, lowered, dropped, real costs |\n| `build --target gbc ENTRY -o DIR [--replay R]` | a ROM of its `target gbc` cut |
 
 `diff` exits 3 when they differ.
 

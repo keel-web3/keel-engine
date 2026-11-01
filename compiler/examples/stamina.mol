@@ -1,0 +1,121 @@
+// One real piece of Egress in Molten: stamina's begin, cost, spend and tick. The rules are egress/src/core/eg_stamina.c's
+// and the proof is test/stamina_compare.c, which runs that file beside this one's C. Its HUD meter stays in Egress.
+
+module egress.stamina
+
+use stubs
+
+const WAIT: u8 = 24
+const PULSE: u8 = 4
+const REFILL: u8 = 2
+
+const LUNGE: u8 = 4
+const DODGE: u8 = 1
+const PARRY: u8 = 10
+const CHARGED: u8 = 9
+const BPOWER: u8 = 13
+
+const SIDE: u8 = 1
+const BACK: u8 = 2
+
+event begin { seed: u32 }
+
+fn base_cost(move: u8) -> u8 {
+  if move == 1 or move == 9 {
+    return if move == 1 { 24 } else { 20 }
+  }
+  if move == 2 {
+    return 1
+  }
+  if move == 4 or move == 13 {
+    return 18
+  }
+  if move == 5 {
+    return 8
+  }
+  if move == 6 or move == 11 {
+    return 10
+  }
+  if move == 7 {
+    return 14
+  }
+  return if move == 10 { 12 } else { 0 }
+}
+
+fn weapon_cost(c: u8, weapon: u8) -> u8 {
+  if weapon == 1 {
+    return c + 3
+  }
+  if weapon == 3 {
+    return c - 2
+  }
+  return if weapon == 4 { c + 2 } else { c }
+}
+
+fn cost(move: u8, evade: u8, level: u8, weapon: u8) -> u8 {
+  if move >= 14 {
+    return 0
+  }
+  if move == DODGE {
+    return if evade == SIDE { 12 } else if evade == BACK { 16 } else { 24 }
+  }
+  let base = base_cost(move)
+  let c = if move == CHARGED or move == BPOWER { base + min(level, 3) * 6 } else { base }
+  if c != 0 and move >= LUNGE and move != PARRY {
+    return weapon_cost(c, weapon)
+  }
+  return c
+}
+
+fn bits(pad: u8, at: u8, width: u8) -> u8 {
+  return (pad >> at) & width
+}
+
+// The pad here is a test's word: bit 7 busy, bit 6 spend, then a move, a level and a weapon read off the low bits.
+target gbc {
+  kind Stamina whole {
+    key id: u8
+    tier core
+    keep gbc 1
+
+    in vigor: u8
+
+    var cap: u8 = 100 + min(vigor, 4) * 4
+    var value: u8 = cap
+    var wait: u8 = 0
+    var pulse: u8 = 0
+
+    let pad = input.pad
+    let busy = bits(pad, 7, 1) == 1
+    let price = cost(bits(pad, 0, 15), bits(pad, 4, 3), bits(pad, 1, 3), bits(pad, 3, 7))
+
+    rule spend when bits(pad, 6, 1) == 1 and price <= value and price != 0 {
+      value = value - price
+      wait = WAIT
+      pulse = 0
+    }
+
+    rule rest when busy {
+      wait = WAIT
+      pulse = 0
+    }
+
+    rule regain when !busy and wait == 0 and value < cap {
+      pulse = pulse + 1
+      if pulse == PULSE {
+        pulse = 0
+        value = if cap - value < REFILL { cap } else { value + REFILL }
+      }
+    }
+
+    rule settle when !busy and wait > 0 {
+      wait = wait - 1
+    }
+  }
+
+  state run whole {
+    on begin(b) {
+      spawn Stamina { id: 0, vigor: 3 }
+    }
+  }
+}

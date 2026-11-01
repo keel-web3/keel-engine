@@ -16,7 +16,8 @@ enum class Fitted { Kept, Lowered, Dropped };
 struct CPiece {
   std::string path, tier, lowers_to, symbol;
   int rank = 0;
-  int sprites = 0;  // Hardware sprites one row of it uses.
+  int sprites = 0;       // Hardware sprites one row of it uses.
+  int else_sprites = 0;  // The same of its `else`.
   const Decl* line = nullptr;
 };
 

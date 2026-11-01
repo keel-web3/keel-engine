@@ -330,9 +330,9 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const map = json('see', 'Ship', '--replay', run)
   check('see maps a table by where it is, not its input', map.field === 'flight.at' && map.count === 6, JSON.stringify(map))
   const fit = join(fixtures, 'MOL0513.pass.mol')
-  const cut = json('fit', fit, '--target', 'gbc', '--budget', '170')
+  const cut = json('fit', fit, '--target', 'desktop', '--budget', '170')
   check('fit drops the lowest rank first', cut.lowered.length === 1 && cut.lowered[0].rank === 1 && cut.kept.length === 2, JSON.stringify(cut.lowered))
-  check('fit with room keeps all', json('fit', fit, '--target', 'gbc', '--budget', '999').lowered.length === 0)
+  check('fit with room keeps all', json('fit', fit, '--target', 'desktop', '--budget', '999').lowered.length === 0)
   const shipFit = json('fit', entry, '--target', 'phone')
   check('fit names what stays wrapped', shipFit.wrapped.length > 0 && shipFit.reachesSmallTargets === false)
   const engine = spawnSync('node', ['--no-warnings', join(here, 'protocol/compare.ts'), bin], { encoding: 'utf8' })
@@ -450,6 +450,71 @@ void clear(P& p) { p.x = 0; }
 }
 
 // --- Evidence. ---
+
+// --- A target's real build: fit from GBDK's own numbers, and the cut's C held to its C++. ---
+
+const gbdk = process.env.GBDK_HOME ?? join(process.env.HOME ?? '', '.cache/gbdk-4.5.0')
+if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
+  const game = join(compiler, 'examples/gbc_game.mol')
+  const play = join(compiler, 'examples/gbc_play.replay.json')
+  const fit = JSON.parse(molten('fit', game, '--target', 'gbc', '--json').out)
+  const limit = (name) => fit.limits.find((l) => l.name === name)
+  check('gbc fit measures the build', /GBDK/.test(fit.unit) && limit('rom').used > 8000 && limit('wram').used > 500 && limit('tiles').used > 56, fit.unit)
+  check('gbc fit is inside its budgets', fit.limits.every((l) => l.used === null || l.used <= l.budget))
+  check('gbc fit keeps everything with room', fit.kept.length === 8 && fit.dropped.length === 0 && fit.lowered.length === 0)
+  check('gbc budgets are the hardware', limit('sprites').budget === 40 && limit('rom').budget === 1900000 && limit('lines').budget === 154)
+  const tight = JSON.parse(molten('fit', game, '--target', 'gbc', '--budget', '20', '--json').out)
+  check('a tight fit drops detail first', tight.dropped[0]?.tier === 'detail' && tight.dropped[0]?.rank === 1 && tight.kept.some((p) => p.tier === 'feature'), JSON.stringify(tight.dropped))
+  const tighter = JSON.parse(molten('fit', game, '--target', 'gbc', '--budget', '19', '--json').out)
+  check('else lowers a feature', tighter.lowered.length === 1 && tighter.lowered[0].else !== undefined, JSON.stringify(tighter.lowered))
+  check('core not fitting is an error', diagnostics(molten('fit', game, '--target', 'gbc', '--budget', '4', '--json'))?.[0]?.code === 'MOL0512')
+  check('n64 fit says what it stands on', /stand-in/.test(JSON.parse(molten('fit', game, '--target', 'n64', '--cut', 'gbc', '--json').out).unit))
+  const measured = join(scratch, 'measured.json')
+  writeFileSync(measured, '{"mostLines":150}\n')
+  const lines = JSON.parse(molten('fit', game, '--target', 'gbc', '--measured', measured, '--json').out).limits.find((l) => l.name === 'lines')
+  check('fit takes a measured tick', lines.used === 150 && lines.room === 4)
+
+  const held = molten('replay', play)
+  check('the cut replays natively', held.code === 0 && /digest/.test(held.out), held.out + held.err)
+  const out = join(scratch, 'gbc')
+  const built = JSON.parse(molten('build', '--target', 'gbc', game, '-o', out, '--replay', play, '--json').out)
+  check('a GBC ROM builds', built.ok === true && built.romBytes === 32768, JSON.stringify(built))
+  const rom = readFileSync(built.rom)
+  check('ROM header is CGB only, MBC5 with battery RAM', rom[0x143] === 0xC0 && rom[0x147] === 0x1B && rom[0x149] === 4)
+  const manifest = JSON.parse(readFileSync(join(out, 'cut.json'), 'utf8'))
+  const player = manifest.sheets.find((x) => x.name === 'player')
+  check('a sheet is eight views, deduped', player.views === 8 && player.tiles > 0 && player.tiles < player.before, JSON.stringify(player))
+  check('a sheet has real ship in it', /[1-9]/.test(readFileSync(join(out, 'sheets.h'), 'utf8').split('sheet_map')[0]))
+  const bad = molten('build', '--target', 'gbc', game, '-o', out, '--replay', join(compiler, 'examples/ship.replay.json'), '--json')
+  check('a replay of the wrong game is refused', bad.code !== 0)
+
+  const host = join(scratch, 'gbc-host')
+  mkdirSync(host, { recursive: true })
+  for (const f of ['game.c', 'replay.h']) writeFileSync(join(host, f), readFileSync(join(out, f)))
+  for (const f of ['rt.h', 'main.c']) writeFileSync(join(host, f), readFileSync(join(here, 'gbc_host', f)))
+  const cc = spawnSync('clang', ['-std=c11', '-w', '-fpack-struct=1', 'main.c', '-o', 'run'], { cwd: host, encoding: 'utf8' })
+  check('the cut C builds on the host', cc.status === 0, cc.stderr.slice(0, 400))
+  spawnSync(join(host, 'run'), [join(host, 'host.sav')])
+  const same = spawnSync('node', [join(here, 'gbc_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
+  const compared = same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : {}
+  check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
+
+  const stamina = join(scratch, 'stamina')
+  const made = molten('build', '--target', 'gbc', join(compiler, 'examples/stamina.mol'), '-o', stamina, '--json')
+  check('stamina builds for gbc', made.code === 0, made.out)
+  const egress = '/Users/ravonus/dev/egress/src/core'
+  if (existsSync(egress)) {
+    const dir = join(stamina, 'host')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'game.c'), readFileSync(join(stamina, 'game.c')))
+    writeFileSync(join(dir, 'rt.h'), readFileSync(join(here, 'stamina/host/rt.h')))
+    writeFileSync(join(dir, 'compare.c'), readFileSync(join(here, 'stamina/compare.c')))
+    const c = spawnSync('clang', ['-std=c11', '-w', `-I${egress}`, '-DEG_BANKED=', 'compare.c', join(egress, 'eg_stamina.c'), '-o', 'compare'], { cwd: dir, encoding: 'utf8' })
+    const r = spawnSync(join(dir, 'compare'), { encoding: 'utf8' })
+    const result = c.status === 0 && r.status === 0 ? JSON.parse(r.stdout) : {}
+    check('stamina in Molten equals Egress C', result.wrong === 0 && result.checked > 300000, c.stderr.slice(0, 300) + r.stdout)
+  }
+}
 
 if (!fast) {
   const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })

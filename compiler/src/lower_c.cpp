@@ -168,6 +168,8 @@ class CLower {
         fields += "  " + field_decl(t, m->name, m->span) + ";\n";
         info.columns.push_back({m->name, t->name.empty() ? "bytes" : t->name, size_of(t)});
       }
+      if (fields.empty()) fields = "  uint8_t empty;\n";
+      if (info.columns.empty()) info.columns.push_back({"empty", "u8", 1});
       tables_ += "struct " + kind.name + "_row {\n" + fields + "};\n";
       if (info.state) tables_ += "static struct " + kind.name + "_row s_" + kind.name + ";\n\n";
       else tables_ += "static struct " + kind.name + "_row t_" + kind.name + "[" + std::to_string(info.keep) + "];\nstatic uint8_t n_" + kind.name + ";\n\n";
@@ -392,7 +394,8 @@ class CLower {
         auto it = plan_.find(m.get());
         Fitted fitted = it == plan_.end() ? Fitted::Kept : it->second;
         const Expr* value = fitted == Fitted::Lowered && m->else_value ? m->else_value.get() : m->value.get();
-        piece.sprites = sprites_of(*value);
+        piece.sprites = sprites_of(*m->value);
+        if (m->else_value) piece.else_sprites = sprites_of(*m->else_value);
         pieces_.push_back(piece);
         if (fitted == Fitted::Dropped) return;
         cur_ = &kind;

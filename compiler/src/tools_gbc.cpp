@@ -36,6 +36,18 @@ struct Profile {
   long long lines = 154;     // One frame of scanlines per tick, at double speed, as both games run.
 };
 
+// An N64 cart and console, from the hardware. Its C has no toolchain here yet, so its bytes are the GBC build's.
+Profile n64_profile() {
+  Profile p;
+  p.rom = 32 * 1024 * 1024;
+  p.wram = 4 * 1024 * 1024;
+  p.tiles = 4096 / 32;     // TMEM: 4 KB, so a 16 x 16 tile at 4 bits, 128 of them loaded at once.
+  p.sprites = 1000;        // A rectangle count that holds 60 Hz on the RDP; a planning figure, not measured here.
+  p.palettes = 16;         // TMEM's palette half.
+  p.lines = 0;
+  return p;
+}
+
 struct Sheet {
   std::string name;
   int views = 1;
@@ -456,12 +468,12 @@ int plan_fit(const std::string& entry, Project& project, const Profile& profile,
   long long used = sprites;
   for (size_t i = 0; i < queue.size() && used > budget; i += 1) {
     CPiece& p = *queue[i];
-    long long cost = keeps_of(all.lowered, p.path) * p.sprites;
-    if (cost == 0) continue;
-    if (i + 1 < queue.size() && queue[i + 1]->tier == p.tier && queue[i + 1]->rank == p.rank && used - cost <= budget) out.tie = p.path + " and " + queue[i + 1]->path;
+    long long keep = keeps_of(all.lowered, p.path);
     bool lowered = !p.lowers_to.empty();
-    used -= cost;
-    if (lowered) used += keeps_of(all.lowered, p.path) * 1;
+    long long saves = keep * (p.sprites - (lowered ? p.else_sprites : 0));
+    if (saves <= 0) continue;
+    if (i + 1 < queue.size() && queue[i + 1]->tier == p.tier && queue[i + 1]->rank == p.rank && used - saves <= budget) out.tie = p.path + " and " + queue[i + 1]->path;
+    used -= saves;
     out.plan[p.line] = lowered ? Fitted::Lowered : Fitted::Dropped;
   }
   out.limits = {
@@ -523,10 +535,13 @@ int run_fit_target(const Args& a) {
   out.set("target") = json_text(a.target);
   Project project;
   int code = 0;
-  if (!load_cut(entry, a.target, project, a, code)) return code;
-  if (a.target != "gbc") return tool_error(Code::MOL0602, entry, "no real fit for " + a.target + " here yet", a.json);
+  // A target can borrow another's cut until it has its own: `fit --target n64 --cut gbc`.
+  std::string cut = a.opt("cut", a.target);
+  if (!load_cut(entry, cut, project, a, code)) return code;
+  bool n64 = a.target == "n64";
+  Profile profile = n64 ? n64_profile() : Profile{};
   Planned planned;
-  code = plan_fit(entry, project, Profile{}, a, planned);
+  code = plan_fit(entry, project, profile, a, planned);
   if (code != -1) return code;
   if (!planned.tie.empty()) return tool_error(Code::MOL0513, entry, planned.tie + " tie at the line for " + a.target, a.json);
   bool over = false;
@@ -541,7 +556,9 @@ int run_fit_target(const Args& a) {
     bool core = first.rfind("sprites", 0) == 0;
     return tool_error(core ? Code::MOL0512 : Code::MOL0517, entry, first, a.json);
   }
-  out.set("unit") = json_text("measured on the build: bytes from GBDK's map, the rest as named");
+  out.set("cut") = json_text(cut);
+  if (n64) out.set("rom").kind = JsonValue::Null;
+  out.set("unit") = json_text(n64 ? "a stand-in: bytes of the SM83 build, because no MIPS toolchain is set up; budgets are the N64's own" : "measured on the build: bytes from GBDK's map, the rest as named");
   JsonValue& limits = out.set("limits");
   limits.kind = JsonValue::Arr;
   for (const Limit& l : planned.limits) {
@@ -555,18 +572,18 @@ int run_fit_target(const Args& a) {
   }
   JsonValue cycles;
   cycles.set("name") = json_text("lines");
-  cycles.set("budget") = json_number(Profile{}.lines);
+  cycles.set("budget") = json_number(profile.lines);
   cycles.set("how") = json_text("scanlines a tick and draw take, the worst of an emulator replay");
   if (!a.opt("measured").empty()) {
     JsonValue measured;
     if (!parse_json(read_file(a.opt("measured")), measured)) return tool_error(Code::MOL0602, a.opt("measured"), "this isn't JSON", a.json);
     cycles.set("used") = json_number(measured.num("mostLines"));
-    cycles.set("room") = json_number(Profile{}.lines - measured.num("mostLines"));
+    cycles.set("room") = json_number(profile.lines - measured.num("mostLines"));
   } else {
     cycles.set("used");
     cycles.set("note") = json_text("unmeasured: pass --measured with a replay's report");
   }
-  limits.items.push_back(cycles);
+  if (!n64) limits.items.push_back(cycles);
   for (const char* state : {"kept", "lowered", "dropped"}) {
     JsonValue& list = out.set(state);
     list.kind = JsonValue::Arr;

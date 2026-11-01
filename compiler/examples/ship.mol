@@ -314,7 +314,7 @@ target gbc {
 
     art look = ship(seed, role, 1)
 
-    draw sheet(look, at_x, at_y, 0)
+    draw sheet(look, at_x, at_y, 0) tier feature rank 3 else spot(at_x, at_y, 1)
   }
 
   state game whole {

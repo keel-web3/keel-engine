@@ -307,7 +307,7 @@ std::string format_header(const Decl& d) {
     case DK::State:
       return "state " + d.name + (d.whole ? " whole" : "");
     case DK::Screen:
-      return "screen " + d.name + (d.cond ? " when " + format_expr(*d.cond) : "");
+      return "screen " + d.name + (d.whole ? " whole" : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
     case DK::Always:
       return "always " + format_expr(*d.value);
     case DK::Wear:

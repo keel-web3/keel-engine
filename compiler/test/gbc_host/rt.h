@@ -1,0 +1,50 @@
+// A cut with no machine behind it: the same numbers as the cartridge's runtime, and its report in a file.
+// test/gbc_compare.mjs reads that file as it reads a cartridge's battery RAM.
+#ifndef MOLTEN_RT_H
+#define MOLTEN_RT_H
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define MOLTEN_QUEUE 8
+#define MOLTEN_STUB(name, ...) static void name(__VA_ARGS__) {}
+static uint8_t input_pad;
+static uint32_t w_tick;
+static uint8_t overflowed;
+static uint8_t saved[1 << 17];
+static size_t saved_at = 32;
+static void rt_overflow(uint8_t what) { overflowed |= (uint8_t)(1 << what); }
+static void rt_save(const void* from, uint16_t size) {
+  memcpy(saved + saved_at, from, size);
+  saved_at += size;
+}
+static const int16_t quarter_sine[65] = {0,6,13,19,25,31,38,44,50,56,62,68,74,80,86,92,98,104,109,115,121,126,132,137,142,147,152,157,162,167,172,177,181,185,190,194,198,202,206,209,213,216,220,223,226,229,231,234,237,239,241,243,245,247,248,250,251,252,253,254,255,255,256,256,256};
+static int16_t rt_sin8(uint8_t a) {
+  uint8_t q = a & 63;
+  int16_t v = (a & 64) ? quarter_sine[64 - q] : quarter_sine[q];
+  return (a & 128) ? (int16_t)-v : v;
+}
+static int16_t rt_cos8(uint8_t a) { return rt_sin8((uint8_t)(a + 64)); }
+static int16_t rt_min(int16_t a, int16_t b) { return a < b ? a : b; }
+static int16_t rt_max(int16_t a, int16_t b) { return a > b ? a : b; }
+static int16_t rt_abs(int16_t a) { return a < 0 ? (int16_t)-a : a; }
+static uint16_t rt_umin(uint16_t a, uint16_t b) { return a < b ? a : b; }
+static uint16_t rt_umax(uint16_t a, uint16_t b) { return a > b ? a : b; }
+static int16_t rt_wrap(int16_t a, int16_t n) {
+  int16_t m = a % n;
+  return m < 0 ? (int16_t)(m + n) : m;
+}
+static int16_t rt_qmul8(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * b) >> 8); }
+static int16_t rt_qmul4(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * b) >> 4); }
+static int16_t rt_qdiv8(int16_t a, int16_t b) { return b == 0 ? 0 : (int16_t)(((int32_t)a * 256) / b); }
+static int16_t rt_qdiv4(int16_t a, int16_t b) { return b == 0 ? 0 : (int16_t)(((int32_t)a * 16) / b); }
+MOLTEN_STUB(rt_draw_begin, void)
+MOLTEN_STUB(rt_draw_end, void)
+MOLTEN_STUB(rt_draw_sheet, uint8_t s, int16_t x, int16_t y, uint8_t v)
+MOLTEN_STUB(rt_draw_spot, int16_t x, int16_t y, uint8_t l)
+MOLTEN_STUB(rt_show_camera, int16_t x, int16_t y)
+MOLTEN_STUB(rt_show_meter, uint8_t a, int16_t v, int16_t t)
+MOLTEN_STUB(rt_screen, uint8_t on)
+MOLTEN_STUB(rt_line, uint8_t y)
+MOLTEN_STUB(rt_text, const char* s)
+MOLTEN_STUB(rt_number, uint16_t v)
+#endif

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 
 #include "format.hpp"
 
@@ -169,6 +170,10 @@ void fix_art(Project& project, Decl& fix, const std::vector<std::string>& words,
     d.add(Code::MOL0515, fix.span, "`" + sprite.view + "` isn't a view");
     return;
   }
+  if (sprite.size != 16 || sprite.colours != 3) {
+    d.add(Code::MOL0515, fix.span, "a sheet is 16 pixels and 3 colours so far, the shape a two-sprite ship takes");
+    return;
+  }
   if (root->kind != EK::Call) {
     d.add(Code::MOL0515, fix.span, "a sheet is made at build time, so name its key: `" + words[0] + "(seed: 7, ...)`");
     return;
@@ -211,6 +216,23 @@ const std::string& active_target() { return active(); }
 
 void apply_target(Project& project, const std::string& target, Diagnostics& diags) {
   project.target = target;
+  // Stubs reach back into the game for its types, so going through them doesn't make a module part of this build.
+  std::set<Module*> ours;
+  std::vector<Module*> walk;
+  for (auto& m : project.modules) {
+    if (project.files[size_t(m->file)].requested) walk.push_back(m.get());
+  }
+  while (!walk.empty()) {
+    Module* at = walk.back();
+    walk.pop_back();
+    if (!ours.insert(at).second) continue;
+    for (DeclP& d : at->decls) {
+      if (d->kind != DK::Use) continue;
+      for (auto& m : project.modules) {
+        if (m->name == d->name && m->name != "stubs") walk.push_back(m.get());
+      }
+    }
+  }
   // Blocks come off first, so a cut can find what it cuts in any module.
   std::vector<DeclP> fixes;
   std::vector<std::pair<Module*, DeclP>> pieces;
@@ -221,7 +243,7 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
         kept.push_back(std::move(d));
         continue;
       }
-      if (d->name != target) continue;
+      if (d->name != target || ours.count(m.get()) == 0) continue;
       project.cut = true;
       for (DeclP& piece : d->members) {
         if (piece->kind == DK::Fix) fixes.push_back(std::move(piece));

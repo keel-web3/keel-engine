@@ -1,0 +1,27 @@
+// run: build --target gbc {file} -o {out}
+// expect: MOL0516
+module stubs
+
+event begin { seed: u32 }
+
+stub const input.pad: u8
+
+target gbc {
+  kind Row whole {
+    key id: u8
+    tier core
+    keep gbc 2
+
+    var v: f64 = 0
+
+    rule step {
+      v = v + 1
+    }
+  }
+
+  state run whole {
+    on begin(b) {
+      spawn Row { id: 0 }
+    }
+  }
+}
