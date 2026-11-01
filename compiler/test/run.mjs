@@ -237,6 +237,7 @@ double soft(double v) {
   return h;
 }
 double row(const P& p, int i) { return p.x + p.rows[i]; }
+double half(const P& p, int i) { return p.rows[i] * 0.5; }
 double total(double n) { double s = 0; for (int i = 0; i < 3; ++i) s += n; return s; }
 template <class T> T same(T v) { return v; }
 void clear(P& p) { p.x = 0; }
@@ -247,12 +248,13 @@ void clear(P& p) { p.x = 0; }
   check('melt runs', first.code === 0, first.out)
   const report = JSON.parse(first.out)
   const status = Object.fromEntries(report.functions.map((f) => [f.name, f.status]))
-  check('melt: converted, wrapped and refused', JSON.stringify(status) === JSON.stringify({ gap: 'converted', soft: 'converted', row: 'converted', total: 'wrapped', same: 'refused', clear: 'refused' }), JSON.stringify(status))
+  check('melt: converted, wrapped and refused', JSON.stringify(status) === JSON.stringify({ gap: 'converted', soft: 'converted', row: 'converted', half: 'converted', total: 'wrapped', same: 'refused', clear: 'refused' }), JSON.stringify(status))
   check('melt: every function out says why', report.functions.every((f) => (f.status === 'converted') === !f.reason))
   const mol = readFileSync(join(folder, 'out/small.mol'), 'utf8')
   check('melt keeps the brackets the source has', mol.includes('return a - (b - c)'), mol)
   check('melt gives a later value of a local its own let', mol.includes('let h_2 = h * h') && mol.includes('let h_3 = if h_2 > 1 { 1 } else { h_2 }'), mol)
   check('melt reads a float as a double where C++ does', mol.includes('p.x + f64(p.rows[i])'), mol)
+  check('melt keeps a float op double in double', mol.includes('f64(p.rows[i]) * 0.5'), mol)
   check('melt keeps the names of types and fields', mol.includes('type P {') && mol.includes('type Kind = box | wedge'), mol)
   check('melt wraps behind a typed interface', readFileSync(join(folder, 'out/stubs.mol'), 'utf8').includes('stub fn total(n: f64) -> f64'))
   check('melt repeats exactly', melted().out === first.out)
