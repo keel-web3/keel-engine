@@ -13,6 +13,11 @@
 #include "keel/colour.hpp"
 #include "keel/dmath.hpp"
 
+// MSVC 14.29's optimiser loses doubles held across a co_yield here: the steps report wrong progress, or NaN.
+#ifdef _MSC_VER
+#pragma optimize("", off)
+#endif
+
 namespace keel {
 
 using arch::Steps; using arch::Placer; using arch::Hook; using arch::HookedPiece; using arch::Lamp; using arch::GantryBoard; using arch::kInf; using arch::num; using arch::fixed1; using arch::placer_at; using arch::add_box; using arch::wire; using arch::pylon; using arch::steel_pole; using arch::utility_pole; using arch::gantry; using arch::rail_run; using arch::wall_panel; using arch::billboard; using arch::radio_mast; using arch::traffic_sign; using arch::traffic_camera; using arch::hook_at; using arch::lamp; using arch::tree; using arch::furniture; using arch::signal; using arch::signpost;

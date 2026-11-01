@@ -288,7 +288,16 @@ Node& SunLight::copy(const Node& source, bool) {
   return *this;
 }
 
-Mesh::Mesh() : Mesh(std::make_shared<Geometry>(), MaterialPtr(std::make_shared<FlatMaterial>())) {}
+namespace {
+// Each on its own line: argument order is the compiler's, and MSVC goes right to left.
+Mesh::Defaults mesh_defaults() {
+  GeometryPtr geometry = std::make_shared<Geometry>();
+  MaterialSlot material = MaterialPtr(std::make_shared<FlatMaterial>());
+  return {std::move(geometry), std::move(material)};
+}
+}  // namespace
+Mesh::Mesh() : Mesh(mesh_defaults()) {}
+Mesh::Mesh(Defaults made) : Mesh(std::move(made.first), std::move(made.second)) {}
 Mesh::Mesh(GeometryPtr geometry_, MaterialSlot material_) : geometry(std::move(geometry_)), material(std::move(material_)) {
   type = "Mesh";
   Mesh::updateMorphTargets();
@@ -368,7 +377,8 @@ Instances::Instances(GeometryPtr geometry_, MaterialSlot material_, double count
   count = count_;
   for (int i = 0; i < count_; i++) setMatrixAt(i, _identity);
 }
-Instances::Instances(double count_) : Instances(std::make_shared<Geometry>(), MaterialPtr(std::make_shared<FlatMaterial>()), count_) {}
+Instances::Instances(double count_) : Instances(mesh_defaults(), count_) {}
+Instances::Instances(Defaults made, double count_) : Instances(std::move(made.first), std::move(made.second), count_) {}
 void Instances::computeBoundingBox() {
   if (!boundingBox) boundingBox = Box3();
   if (!geometry->boundingBox) geometry->computeBoundingBox();

@@ -548,6 +548,9 @@ class Mesh : public Node {
   double count = 1;
   Mesh();
   Mesh(GeometryPtr geometry, MaterialSlot material);
+  /** The default geometry and material, made in that order: their ids count. */
+  using Defaults = std::pair<GeometryPtr, MaterialSlot>;
+  explicit Mesh(Defaults made);
   bool isMesh() const override { return true; }
   GeometryPtr nodeGeometry() const override { return geometry; }
   Node& copy(const Node& source, bool recursive = true) override;
@@ -584,6 +587,7 @@ class Instances : public Mesh {
   std::optional<Sphere> boundingSphere;
   Instances(GeometryPtr geometry, MaterialSlot material, double count);
   explicit Instances(double count = 0);
+  Instances(Defaults made, double count);
   bool isInstancedMesh() const override { return true; }
   std::optional<Box3>* ownBoundingBox() override { return &boundingBox; }
   std::optional<Sphere>* ownBoundingSphere() override { return &boundingSphere; }
