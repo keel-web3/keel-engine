@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Publishes one work to Sepolia through the SDK's creator compiler, one transaction at a time.
-//   node tools/wasm-onchain/publish.mjs <dual|wasm-only> --dry             compile only, reads the chain, sends nothing
-//   node tools/wasm-onchain/publish.mjs <dual|wasm-only> --fork <url>      send to a local fork, by impersonation
+//   node tools/wasm-onchain/publish.mjs <work> --dry                       compile only, reads the chain, sends nothing. Works: dual, wasm-only, textures, textures-int
+//   node tools/wasm-onchain/publish.mjs <work> --fork <url>                send to a local fork, by impersonation
 //   KEEL_DEPLOYER_PK=... node tools/wasm-onchain/publish.mjs <work>        send to Sepolia
 // Every send: chain id checked, gas estimated live, receipt status checked, line logged. Any failure stops the run; a failed call is never resent.
 import {appendFileSync,existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';import {createHash} from 'node:crypto';import {createRequire} from 'node:module';import path from 'node:path';import {pathToFileURL} from 'node:url';
@@ -11,19 +11,20 @@ const {KEEL_BUNDLED_NETWORK_INDEX}=await import(pathToFileURL(path.join(SDK,'net
 const need=createRequire(path.join(SDK,'../package.json')),{createPublicClient,createWalletClient,http}=await import(pathToFileURL(need.resolve('viem')).href),{privateKeyToAccount}=await import(pathToFileURL(need.resolve('viem/accounts')).href),{sepolia}=await import(pathToFileURL(need.resolve('viem/chains')).href);
 const CHAIN_ID=11155111,OWNER='0x5E2a993c132A6869b9e636D139E1Ba698F7918F0',SEND_RPC=process.env.SEND_RPC??'https://ethereum-sepolia-rpc.publicnode.com',MAX_TX_GAS=60_000_000n;
 const work=process.argv[2],dry=process.argv.includes('--dry'),forkAt=process.argv.indexOf('--fork'),fork=forkAt<0?null:process.argv[forkAt+1];
-if(!['dual','wasm-only'].includes(work))throw Error('dual or wasm-only');
+const WORKS={dual:['KEEL Parts, dual','KPD','keel/materials as a dual module: its JavaScript, with kernels from one shared WASM object. A testnet proof.','sprint-5'],'wasm-only':['KEEL Parts, WASM only','KPW','The same WASM object with no module JavaScript. A testnet proof.','sprint-5'],textures:['KEEL Parts, textures','KPT','keel/materials textures painted inside WASM, with no module JavaScript. Pixels equal the dual token. A testnet proof.','wasm-textures'],'textures-int':['KEEL Parts, integer textures','KPI','keel/materials textures painted in integer maths inside WASM, with no module JavaScript. A testnet proof.','wasm-textures']};
+if(!WORKS[work])throw Error(`The work is one of ${Object.keys(WORKS).join(', ')}`);
 const DIR=path.join(ROOT,'out/wasm-onchain',work),CHAIN=path.join(DIR,fork?'fork':'sepolia');mkdirSync(CHAIN,{recursive:true});
-const LOG=fork?path.join(CHAIN,'transactions.jsonl'):path.join(ROOT,'docs/evidence/sprint-5/transactions.jsonl');mkdirSync(path.dirname(LOG),{recursive:true});
+const LOG=fork?path.join(CHAIN,'transactions.jsonl'):path.join(ROOT,'docs/evidence',WORKS[work][3],'transactions.jsonl');mkdirSync(path.dirname(LOG),{recursive:true});
 const resources=JSON.parse(readFileSync(path.join(DIR,'resources.json'),'utf8')).map((r)=>({id:r.id,aliases:r.aliases,role:r.role,mediaType:r.mediaType,bytes:new Uint8Array(readFileSync(path.join(DIR,r.file)))}));
 const poster=new Uint8Array(readFileSync(path.join(DIR,'poster.png')));
-const title=work==='dual'?'KEEL Parts, dual':'KEEL Parts, WASM only',description=work==='dual'?'keel/materials as a dual module: its JavaScript, with kernels from one shared WASM object. A testnet proof.':'The same WASM object with no module JavaScript. A testnet proof.';
+const [title,symbol,description]=WORKS[work];
 const sourceRevision=`0x${createHash('sha256').update(Buffer.concat([...resources.map((r)=>r.bytes),poster])).digest('hex')}`;
 // A fork compiles from the live chain too, so it must start from the block the plan saw.
 const pool=createKeelRpcPool({rpcUrls:['https://sepolia.gateway.tenderly.co','https://ethereum-sepolia-public.nodies.app','https://1rpc.io/sepolia',SEND_RPC],chainId:CHAIN_ID,minIntervalMs:250,timeoutMs:30000});
 const compile=async()=>{const gasPrice=BigInt(await pool.request({method:'eth_gasPrice',params:[]}));
   const compiled=await compileKeelCreatorPreparedPublication({pool,index:KEEL_BUNDLED_NETWORK_INDEX,selection:{chainId:CHAIN_ID},publication:{resources,poster:{bytes:poster,mediaType:'image/png'},description},
     identity:{id:`keel-part-${work}`,actorId:'keel-engine-sprint-5',owner:OWNER,sourceRevision,settingsRevision:'inline-compact-default'},
-    collection:{name:title,symbol:work==='dual'?'KPD':'KPW',royaltyReceiver:OWNER,royaltyBps:0n,metadataDigest:`0x${createHash('sha256').update(description).digest('hex')}`},recipient:OWNER,
+    collection:{name:title,symbol,royaltyReceiver:OWNER,royaltyBps:0n,metadataDigest:`0x${createHash('sha256').update(description).digest('hex')}`},recipient:OWNER,
     gas:{maximumTransactionGas:MAX_TX_GAS,maximumReadGas:60_000_000n,collectionOverheadGas:100_000n,maximumTokenUriBytes:2_000_000,gasPrice:`0x${(gasPrice*3n+1n).toString(16)}`}});
   const calls=compiled.journal.steps.map((s)=>({phase:s.phase,to:s.call.to,data:s.call.data,value:(s.call.value??0n).toString()}));
   return {sourceRevision,collection:compiled.journal.collection??null,calls,summary:{sourceBytes:compiled.sourceBytes,newStoredBytes:compiled.newStoredBytes,reusedStoredBytes:compiled.reusedStoredBytes,platformFee:compiled.platformFee,completeTokenURIBytes:compiled.completeTokenURIBytes,expectedTokenURISha256:compiled.expectedTokenURISha256,journalKeys:Object.keys(compiled.journal).join(',')}};};

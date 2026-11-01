@@ -1,0 +1,11 @@
+#!/usr/bin/env node
+// Paints the same options in the module's TypeScript and in each built part, and counts the pixels that differ. Node only: browsers are bench.mjs.
+//   node tools/wasm-textures/check-node.mjs <part.wasm> [more parts]
+import {createHash} from 'node:crypto';import {readFileSync} from 'node:fs';
+import {paintProceduralAtlas} from '../../packages/materials/src/index.ts';
+const sets=[{families:['bark','foliage','autumn','snow'],size:256,seed:7,columns:6,pixels:16},{families:['bark','foliage','autumn','blossom','snow'],size:1024,seed:1,columns:6,pixels:32,variance:0.5},{families:['foliage','snow'],size:2048,seed:3,columns:8,pixels:32,variance:0.9},{families:['blossom'],size:512,seed:12345,columns:4,pixels:64,variance:0.2}];
+for(let s=100;s<140;s+=1)sets.push({families:['bark','foliage','autumn','blossom','snow'],size:192,seed:s,columns:6,pixels:16,variance:(s%10)/10});
+const sha=(b)=>createHash('sha256').update(b).digest('hex').slice(0,12);
+const start=async(file)=>{const m=await WebAssembly.compile(readFileSync(file)),imports={};for(const r of WebAssembly.Module.imports(m))(imports[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(m,imports)).exports;x._initialize?.();return x;};
+const paint=(x,o)=>{const t=new TextEncoder().encode(o.families.join(',')),at=x.kp_alloc(t.length);new Uint8Array(x.memory.buffer).set(t,at);if(!x.kp_paint(at,t.length,o.columns,o.pixels,o.size,o.seed,o.variance??0.5))throw Error(new TextDecoder().decode(new Uint8Array(x.memory.buffer,x.kp_error_ptr(),x.kp_error_len())));x.kp_free(at);const w=x.kp_atlas_width(),h=x.kp_atlas_height();return new Uint8Array(x.memory.buffer,x.kp_atlas_rgba(),w*h*4).slice();};
+for(const file of process.argv.slice(2)){const x=await start(file);let same=0,moved=0,total=0,worst=0;for(const o of sets){const a=paintProceduralAtlas(o).rgba,b=paint(x,o);if(a.length!==b.length)throw Error('sizes differ');let d=0;for(let i=0;i<a.length;i+=1)if(a[i]!==b[i])d+=1;total+=a.length;moved+=d;if(d===0)same+=1;worst=Math.max(worst,d);}console.log(JSON.stringify({file:file.split('/').pop(),sets:sets.length,identical:same,bytesDiffer:moved,ofBytes:total,worstSet:worst,sample:sha(paint(x,sets[0]))}));}
