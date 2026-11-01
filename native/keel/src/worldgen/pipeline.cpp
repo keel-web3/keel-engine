@@ -617,7 +617,7 @@ void stage_town(StageContext& ctx) {
 }
 
 void stage_level(StageContext& ctx) {
-  const auto [a, b, c, d] = ctx.bounds;
+  const int a = ctx.bounds[0], b = ctx.bounds[1], c = ctx.bounds[2], d = ctx.bounds[3];
   const int w = c - a, h = d - b;
   const std::string tpl = text_of(ctx.param("template", "valley"), "valley"), biome = text_of(ctx.param("biome", "temperate"), "temperate");
   level::GenerateOptions go;
