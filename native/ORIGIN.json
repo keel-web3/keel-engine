@@ -1205,6 +1205,7 @@
   "native/keel/include/keel/bake_draw.hpp",
   "native/keel/include/keel/bake_indexed.hpp",
   "native/keel/include/keel/bake_portrait.hpp",
+  "native/keel/include/keel/bake_shaders.hpp",
   "native/keel/include/keel/bake_shapes.hpp",
   "native/keel/include/keel/bake_stream.hpp",
   "native/keel/include/keel/bake_view.hpp",
@@ -1243,6 +1244,8 @@
   "native/keel/src/bake/parts.cpp",
   "native/keel/src/bake/plan.cpp",
   "native/keel/src/bake/portrait.cpp",
+  "native/keel/src/bake/shaders.cpp",
+  "native/keel/src/bake/shaders.inc",
   "native/keel/src/bake/shapes.cpp",
   "native/keel/src/bake/stages.cpp",
   "native/keel/src/bake/stream.cpp",
@@ -1275,6 +1278,7 @@
   "native/keel/test/vectors/bake_indexed_ops.cpp",
   "native/keel/test/vectors/bake_mesh_ops.cpp",
   "native/keel/test/vectors/bake_portrait_ops.cpp",
+  "native/keel/test/vectors/bake_shaders_ops.cpp",
   "native/keel/test/vectors/bake_store_ops.cpp",
   "native/keel/test/vectors/bake_stream_ops.cpp",
   "native/keel/test/vectors/bake_view_ops.cpp",
@@ -1291,6 +1295,7 @@
   "native/keel/test/vectors/screen_ops.cpp",
   "native/keel/test/vectors/specimen_ops.cpp",
   "native/keel/test/vectors/tree_ops.cpp",
-  "native/keel/test/vectors/vectors.hpp"
+  "native/keel/test/vectors/vectors.hpp",
+  "native/tools/bake-shaders.ts"
  ]
 }

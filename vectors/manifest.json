@@ -196,6 +196,13 @@
    "sha256": "c9138c8f114a373b65230d3983f8867e0cc5de31cb382c977bd79c2909086a8c",
    "cases": 187,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-shaders",
+   "file": "suites/bake-shaders.vec",
+   "sha256": "fdc383e9c718f5d48fcac6245b8c6c913a9d0163fde98fc6ce8f8ea86abdbc24",
+   "cases": 30,
+   "ts": "any"
   }
  ]
 }

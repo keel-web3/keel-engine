@@ -6,6 +6,7 @@
 // Inputs are fixed here; every output comes from ops.ts, so a suite can't record anything the engine doesn't compute. Numbers are
 // IEEE bit patterns, never decimal text.
 
+import { BAKE_SHADERS } from "./bake-shaders-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -496,6 +497,10 @@ function bakeDraw(): string[] {
   return out;
 }
 
+function bakeShaders(): string[] {
+  return [line("shaders.names", []), line("shaders.instanced", []), ...Object.keys(BAKE_SHADERS).sort().map((name) => line("shaders.one", [s(name)]))];
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -529,6 +534,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-art", ts: "any", cases: bakeArt },
   { name: "bake-mesh", ts: "darwin-arm64", cases: bakeMesh },
   { name: "bake-draw", ts: "darwin-arm64", cases: bakeDraw },
+  { name: "bake-shaders", ts: "any", cases: bakeShaders },
 ];
 
 const check = process.argv.includes("--check");

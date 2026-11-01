@@ -60,6 +60,8 @@ void add_bake_art_ops(Table& table);
 void add_bake_mesh_ops(Table& table);
 /** Bake's draw plan: vectors/tools/bake-draw-ops.ts, op for op. */
 void add_bake_draw_ops(Table& table);
+/** Bake's shaders as data: vectors/tools/bake-shaders-ops.ts, op for op. */
+void add_bake_shaders_ops(Table& table);
 
 }  // namespace keel::vectors
 
