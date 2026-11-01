@@ -1,19 +1,22 @@
-// drawMeshes (@keel-engine/bake draw-mesh.ts) and its bloom (bloom.ts) on SDL3's GPU layer, step for step. Each block below
-// names the TypeScript it ports; the uniforms are set by name exactly where the TypeScript sets them (Program mirrors a
+// drawMeshes (@keel-engine/bake draw-mesh.ts) and its bloom (bloom.ts) on keel::gpu::Gfx, step for step. Each block below
+// names the TypeScript it ports; the uniforms are set by name exactly where the TypeScript sets them (Uniforms mirrors a
 // WebGL program: one value a name, written into whichever stage's std140 block declares it).
 //
-// WebGL -> SDL GPU:
-//   framebuffers / texture units   render passes / sampler bindings in declaration order (gen-shaders.mjs)
-//   texSubImage between draws      one copy pass before the frame's render passes (poses, the bloom table, the weather map)
+// WebGL -> Gfx:
+//   framebuffers / texture units   render passes / sampler slots in declaration order (gen-shaders.mjs)
+//   texSubImage between draws      uploads before the frame's render passes (poses, the bloom table, the weather map)
 //   gl.vertexAttrib1f(4, -1)       the facade channel interleaved into the mesh, -1 where a mesh has none
-//   scissor (GL, bottom-left)      the same numbers on the G-buffer-side targets (laid out as WebGL's); flipped on the target
+//   scissor (GL, bottom-left)      the same numbers on the G-buffer-side targets (laid out as WebGL's); on a target shown top row
+//                                  first (SDL only) it flips
+//
+// On SDL the embedded shaders flip clip y and remap depth (gen-shaders.mjs) and the reflection is mesh_pass_shaders.cpp. On GL the
+// shaders are WebGL's own, with no flip or remap, every target is bottom-up, and the reflection is mesh_pass_gles.cpp.
 
 #include "keel/gpu/mesh_pass.hpp"
-#include "shaders.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -30,41 +33,6 @@ using detail::kMeshSlots;
 using Bounds = std::array<double, 6>;
 
 constexpr int kVertexFloats = 14;  // position 3, normal 3, attr 4, body 3, facade 1
-/**
- * WebGL's arithmetic: glslc -O fuses `a * b + c` into an explicit fma() (spirv-opt), which fixes ONE rounding where
- * WebGL's GLSL leaves the choice to the driver. The engine's hashes -- fract(sin(x) * 43758.5453) -- turn a last-bit
- * difference into a different pixel, so every fma(x, y, z) in the MSL becomes ((x) * (y) + (z)) and Metal's compiler treats
- * it as it treats ANGLE's. (native/tools/shaders.mjs compiles the keelmesh shaders without -O now: this is a guard.)
- */
-std::string unfuse(const std::string& msl) {
-  std::string out;
-  out.reserve(msl.size() + msl.size() / 8);
-  size_t i = 0;
-  while (i < msl.size()) {
-    const bool call = msl.compare(i, 4, "fma(") == 0 && (i == 0 || (!std::isalnum(static_cast<unsigned char>(msl[i - 1])) && msl[i - 1] != '_' && msl[i - 1] != ':'));
-    if (!call) {
-      out += msl[i++];
-      continue;
-    }
-    // The three arguments: top-level commas inside the balanced parentheses.
-    size_t j = i + 4, depth = 0;
-    std::vector<std::string> args(1);
-    for (; j < msl.size(); j++) {
-      const char c = msl[j];
-      if (c == '(' || c == '[' || c == '{') depth++;
-      if ((c == ')' || c == ']' || c == '}') && depth-- == 0) break;
-      if (c == ',' && depth == 0) args.emplace_back();
-      else args.back() += c;
-    }
-    if (args.size() != 3 || j >= msl.size()) {
-      out += msl[i++];
-      continue;
-    }
-    out += "((" + unfuse(args[0]) + ") * (" + unfuse(args[1]) + ") + (" + unfuse(args[2]) + "))";
-    i = j + 1;
-  }
-  return out;
-}
 constexpr double kInf = std::numeric_limits<double>::infinity();
 
 /** JavaScript's Math.round (half up, toward +infinity). */
@@ -313,10 +281,10 @@ std::vector<std::uint8_t> particle_sprite_atlas() {
 
 }  // namespace
 
-// ---------------------------------------------------------------- a WebGL program's uniforms, as SDL blocks
+// ---------------------------------------------------------------- a WebGL program's uniforms, as std140 blocks
 
 namespace detail {
-struct Program {
+struct Uniforms {
   const ShaderReflection* vs = nullptr;
   const ShaderReflection* fs = nullptr;
   std::vector<std::uint8_t> vblock, fblock;
@@ -324,8 +292,9 @@ struct Program {
     const UniformField* v = nullptr;
     const UniformField* f = nullptr;
   };
-  Program() = default;
-  Program(const char* v, const char* f) : vs(mesh_shader(v)), fs(mesh_shader(f)) {
+  Uniforms() = default;
+  /** The tables are the backend's: the embedded set's on SDL, the live set's on GL. */
+  Uniforms(bool live, const char* v, const char* f) : vs(live ? gles_mesh_shader(v) : mesh_shader(v)), fs(live ? gles_mesh_shader(f) : mesh_shader(f)) {
     if (vs) vblock.assign(static_cast<size_t>(vs->block_size), 0);
     if (fs) fblock.assign(static_cast<size_t>(fs->block_size), 0);
   }
@@ -374,24 +343,32 @@ struct Program {
     for (int e = 0; e < count; e++)
       for (int c = 0; c < width; c++) write(l, e, c, v[e * width + c]);
   }
-  void push(SDL_GPUCommandBuffer* cmd) const {
-    if (!vblock.empty() && vs->field_count) SDL_PushGPUVertexUniformData(cmd, 0, vblock.data(), static_cast<Uint32>(vblock.size()));
-    if (!fblock.empty() && fs->field_count) SDL_PushGPUFragmentUniformData(cmd, 0, fblock.data(), static_cast<Uint32>(fblock.size()));
+  void push(Gfx& gfx) const {
+    if (!vblock.empty() && vs->field_count) gfx.set_uniforms(Stage::vertex, vblock.data(), vblock.size());
+    if (!fblock.empty() && fs->field_count) gfx.set_uniforms(Stage::fragment, fblock.data(), fblock.size());
   }
 };
 }  // namespace detail
 
-using detail::Program;
+using detail::Uniforms;
 
 // ---------------------------------------------------------------- GPU state
 
 struct MeshPass::Gpu {
-  SDL_GPUDevice* device = nullptr;
-  SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_INVALID;
+  Gfx* gfx = nullptr;
+  bool live = false;  // the GL backend's live shaders and reflection
+
+  explicit Gpu(Gfx& g)
+      : gfx(&g), live(g.backend() == Backend::gl), gprog(live, "keelmesh_mesh_vert", "keelmesh_gbuffer_frag"), sprog(live, "keelmesh_mesh_vert", "keelmesh_shadow_frag"),
+        cprog(live, "keelmesh_fullscreen_vert", "keelmesh_paint_frag"), bloom_direct(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_frag"),
+        bloom_cached(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_cached_frag"), bloom_vertical(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_vertical_frag"),
+        bloom_emission(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_emission_frag"), bloom_reduce(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_reduce_frag"),
+        bloom_mask(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_mask_frag"), bloom_horizontal(live, "keelmesh_fullscreen_vert", "keelmesh_bloom_horizontal_frag"),
+        vprog(live, "keelmesh_volume_vert", "keelmesh_volume_frag"), pprog(live, "keelmesh_particle_vert", "keelmesh_particle_frag") {}
 
   struct Mesh {
-    SDL_GPUBuffer* vertices = nullptr;
-    SDL_GPUBuffer* indices = nullptr;
+    Buffer vertices = nullptr;
+    Buffer indices = nullptr;
     int count = 0;
     double lo[3]{}, hi[3]{};
     Bounds bounds{};
@@ -403,290 +380,179 @@ struct MeshPass::Gpu {
   std::vector<int> free_ids;
 
   // The look table (setLooks), and stand-ins for the samplers a pass declares but never reads.
-  SDL_GPUTexture *palette = nullptr, *looks = nullptr, *paints = nullptr, *places = nullptr, *decals = nullptr;
-  SDL_GPUTexture *dummy_float = nullptr, *dummy_array = nullptr, *dummy_r8 = nullptr;
-  SDL_GPUSampler *nearest = nullptr, *linear = nullptr;
+  Texture palette = nullptr, looks = nullptr, paints = nullptr, places = nullptr, decals = nullptr;
+  Texture dummy_float = nullptr, dummy_array = nullptr, dummy_r8 = nullptr;
+  Sampler nearest = nullptr, linear = nullptr;
 
   // Pass 1's G-buffer (createSizeCache(2)): RGBA8, RGBA32UI, RGBA16I, RGBA8 and depth.
   struct GBuffer {
     int w = 0, h = 0;
-    SDL_GPUTexture *ga = nullptr, *gb = nullptr, *gc = nullptr, *gd = nullptr, *depth = nullptr;
+    Texture ga = nullptr, gb = nullptr, gc = nullptr, gd = nullptr, depth = nullptr;
   };
   std::vector<GBuffer> gbuffers;  // most recent last
-  SDL_GPUTexture* smap = nullptr;
+  Texture smap = nullptr;
   int ssize = 0;
-  std::vector<std::pair<SDL_GPUTexture*, int>> poses;  // (texture, rows) pool
-  SDL_GPUTexture* wx_map = nullptr;
+  std::vector<std::pair<Texture, int>> poses;  // (texture, rows) pool
+  Texture wx_map = nullptr;
   const std::uint8_t* wx_key = nullptr;
   std::uint64_t wx_version = ~0ull;
   int wx_w = 0, wx_h = 0;
   // The target's depth when the caller brings none.
-  SDL_GPUTexture* own_depth = nullptr;
+  Texture own_depth = nullptr;
   int own_w = 0, own_h = 0;
-  SDL_GPUTextureFormat own_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+  Format own_format = Format::none;
 
   // Bloom (bloom.ts): its table, and the cached path's targets (createSizeCache(2) each).
-  SDL_GPUTexture* bloom_table = nullptr;
+  Texture bloom_table = nullptr;
   int bloom_rows = 0;
   struct BloomTargets {
     int w = 0, h = 0;
-    SDL_GPUTexture *emission = nullptr, *mask = nullptr, *reduced = nullptr, *best = nullptr, *energy = nullptr;
+    Texture emission = nullptr, mask = nullptr, reduced = nullptr, best = nullptr, energy = nullptr;
     int mw = 0, mh = 0, rw = 0, rh = 0;
   };
   std::vector<BloomTargets> bloom_targets;
 
   // Programs: the uniforms each WebGL program carries.
-  Program gprog{"keelmesh_mesh_vert", "keelmesh_gbuffer_frag"};
-  Program sprog{"keelmesh_mesh_vert", "keelmesh_shadow_frag"};
-  Program cprog{"keelmesh_fullscreen_vert", "keelmesh_paint_frag"};
-  Program bloom_direct{"keelmesh_fullscreen_vert", "keelmesh_bloom_frag"};
-  Program bloom_cached{"keelmesh_fullscreen_vert", "keelmesh_bloom_cached_frag"};
-  Program bloom_vertical{"keelmesh_fullscreen_vert", "keelmesh_bloom_vertical_frag"};
-  Program bloom_emission{"keelmesh_fullscreen_vert", "keelmesh_bloom_emission_frag"};
-  Program bloom_reduce{"keelmesh_fullscreen_vert", "keelmesh_bloom_reduce_frag"};
-  Program bloom_mask{"keelmesh_fullscreen_vert", "keelmesh_bloom_mask_frag"};
-  Program bloom_horizontal{"keelmesh_fullscreen_vert", "keelmesh_bloom_horizontal_frag"};
-  Program vprog{"keelmesh_volume_vert", "keelmesh_volume_frag"};
-  Program pprog{"keelmesh_particle_vert", "keelmesh_particle_frag"};
+  Uniforms gprog, sprog, cprog, bloom_direct, bloom_cached, bloom_vertical, bloom_emission, bloom_reduce, bloom_mask, bloom_horizontal, vprog, pprog;
 
   // Volumes and particles: the quad's corners, the volumes' instances, the particle renderer's own textures.
-  SDL_GPUBuffer* corners = nullptr;
-  SDL_GPUBuffer* volume_buffer = nullptr;
-  Uint32 volume_capacity = 0;
-  SDL_GPUTexture* particle_state[4] = {};
+  Buffer corners = nullptr;
+  Buffer volume_buffer = nullptr;
+  std::size_t volume_capacity = 0;
+  Texture particle_state[4] = {};
   int state_rows = 0;
-  SDL_GPUTexture *particle_styles = nullptr, *particle_palette = nullptr, *sprites = nullptr;
+  Texture particle_styles = nullptr, particle_palette = nullptr, sprites = nullptr;
   std::vector<std::uint8_t> particle_palette_bytes;
   std::map<std::string, std::array<int, 2>> particle_ramps;
   bool particle_palette_dirty = true;
 
   // Pipelines: fixed ones, and the target-format ones by (colour format, depth format).
-  SDL_GPUGraphicsPipeline *shadow_pipe = nullptr, *gbuffer_pipe = nullptr, *emission_pipe = nullptr, *reduce_pipe = nullptr, *mask_pipe = nullptr, *horizontal_pipe = nullptr;
+  Pipeline shadow_pipe = nullptr, gbuffer_pipe = nullptr, emission_pipe = nullptr, reduce_pipe = nullptr, mask_pipe = nullptr, horizontal_pipe = nullptr;
   struct TargetPipes {
-    SDL_GPUTextureFormat colour, depth;
-    SDL_GPUGraphicsPipeline *paint = nullptr, *bloom = nullptr, *cached = nullptr, *vertical = nullptr;
-    SDL_GPUGraphicsPipeline *volume = nullptr, *particle = nullptr, *volume_gl = nullptr, *particle_gl = nullptr;
-    SDL_GPUGraphicsPipeline* sprite = nullptr;
+    Format colour, depth;
+    Pipeline paint = nullptr, bloom = nullptr, cached = nullptr, vertical = nullptr;
+    Pipeline volume = nullptr, particle = nullptr, volume_gl = nullptr, particle_gl = nullptr;
+    Pipeline sprite = nullptr;
   };
-  SDL_GPUBuffer* sprite_buffer = nullptr;
-  Uint32 sprite_capacity = 0;
-  SDL_GPUSampler* sprite_sampler = nullptr;
+  Buffer sprite_buffer = nullptr;
+  std::size_t sprite_capacity = 0;
   // The picture for picture() / present(), laid out as WebGL's.
-  SDL_GPUTexture *pic_colour = nullptr, *pic_depth = nullptr;
+  Texture pic_colour = nullptr, pic_depth = nullptr;
   int pic_w = 0, pic_h = 0;
   std::vector<TargetPipes> target_pipes;
   bool broken = false;
+  std::map<std::pair<std::string, std::string>, Program> programs;
 
-  SDL_GPUShader* shader(const char* name, SDL_GPUShaderStage stage) {
-    const detail::ShaderReflection* r = detail::mesh_shader(name);
-    if (const EmbeddedShaderView* found = find_shader(name)) {
-      const EmbeddedShaderView& s = *found;
-      SDL_GPUShaderCreateInfo info{};
-      info.stage = stage;
-      info.num_samplers = r ? static_cast<Uint32>(r->sampler_count) : 0;
-      info.num_uniform_buffers = r && r->field_count ? 1 : 0;
-      std::string msl;
-      if (format == SDL_GPU_SHADERFORMAT_MSL) {
-        // (WebGL's arithmetic: see unfuse.)
-        msl = unfuse(s.msl);
-        info.code = reinterpret_cast<const Uint8*>(msl.c_str());
-        info.code_size = msl.size();
-        info.entrypoint = "main0";
-      } else {
-        info.code = s.spv;
-        info.code_size = s.spv_size;
-        info.entrypoint = "main";
-      }
-      info.format = format;
-      SDL_GPUShader* out = SDL_CreateGPUShader(device, &info);
-      if (!out) SDL_Log("keel mesh pass: shader %s: %s", name, SDL_GetError());
-      return out;
-    }
-    SDL_Log("keel mesh pass: no embedded shader %s (run native/tools/meshpass/gen-shaders.mjs, then native/tools/shaders.mjs)", name);
-    return nullptr;
+  /** The two stages' embedded program, once. */
+  Program program(const char* vsn, const char* fsn) {
+    auto key = std::make_pair(std::string(vsn), std::string(fsn));
+    if (auto it = programs.find(key); it != programs.end()) return it->second;
+    std::string error;
+    Program p = gfx->embedded_program(vsn, fsn, &error);
+    if (!p) std::fprintf(stderr, "keel mesh pass: %s + %s: %s\n", vsn, fsn, error.c_str());
+    programs[key] = p;
+    return p;
   }
 
-  SDL_GPUTexture* texture(SDL_GPUTextureFormat fmt, int w, int h, SDL_GPUTextureUsageFlags usage, int layers = 1, bool array = false) {
-    SDL_GPUTextureCreateInfo ti{};
-    ti.type = array ? SDL_GPU_TEXTURETYPE_2D_ARRAY : SDL_GPU_TEXTURETYPE_2D;
-    ti.format = fmt;
-    ti.usage = usage;
-    ti.width = static_cast<Uint32>(std::max(1, w));
-    ti.height = static_cast<Uint32>(std::max(1, h));
-    ti.layer_count_or_depth = static_cast<Uint32>(layers);
-    ti.num_levels = 1;
-    SDL_GPUTexture* t = SDL_CreateGPUTexture(device, &ti);
-    if (!t) SDL_Log("keel mesh pass: texture: %s", SDL_GetError());
+  Texture texture(Format fmt, int w, int h, unsigned use, int layers = 1, bool array = false) {
+    TextureDesc d;
+    d.format = fmt, d.width = std::max(1, w), d.height = std::max(1, h), d.layers = layers, d.array = array, d.use = use;
+    std::string error;
+    Texture t = gfx->create_texture(d, &error);
+    if (!t) std::fprintf(stderr, "keel mesh pass: texture: %s\n", error.c_str());
     return t;
   }
-  void release(SDL_GPUTexture*& t) {
-    if (t) SDL_ReleaseGPUTexture(device, t);
+  void release(Texture& t) {
+    gfx->destroy(t);
     t = nullptr;
   }
+  void release(Buffer& b) {
+    gfx->destroy(b);
+    b = nullptr;
+  }
+  Buffer vertex_buffer(std::size_t bytes, BufferUse use = BufferUse::vertex) { return gfx->create_buffer(use, bytes); }
 
-  /** One-off upload (setMesh, setLooks): its own command buffer, as Renderer::upload does. */
+  /** What setMesh, setLooks and a frame hand to the GPU, before any render pass. */
   struct Upload {
-    SDL_GPUTexture* texture = nullptr;
-    SDL_GPUBuffer* buffer = nullptr;
+    Texture texture = nullptr;
+    Buffer buffer = nullptr;
     const void* data = nullptr;
-    Uint32 bytes = 0;
+    std::size_t bytes = 0;
     int w = 0, h = 0;
   };
   void upload(const std::vector<Upload>& items) {
-    Uint32 total = 0;
-    for (const auto& u : items) total += (u.bytes + 15u) & ~15u;
-    if (!total) return;
-    SDL_GPUTransferBufferCreateInfo tbi{};
-    tbi.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    tbi.size = total;
-    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(device, &tbi);
-    auto* p = static_cast<std::uint8_t*>(SDL_MapGPUTransferBuffer(device, tb, false));
-    Uint32 at = 0;
-    std::vector<Uint32> offsets;
-    for (const auto& u : items) {
-      std::memcpy(p + at, u.data, u.bytes);
-      offsets.push_back(at);
-      at += (u.bytes + 15u) & ~15u;
-    }
-    SDL_UnmapGPUTransferBuffer(device, tb);
-    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
-    for (size_t i = 0; i < items.size(); i++) copy_item(copy, tb, offsets[i], items[i]);
-    SDL_EndGPUCopyPass(copy);
-    SDL_SubmitGPUCommandBuffer(cmd);
-    SDL_ReleaseGPUTransferBuffer(device, tb);
-  }
-  static void copy_item(SDL_GPUCopyPass* copy, SDL_GPUTransferBuffer* tb, Uint32 offset, const Upload& u) {
-    if (u.texture) {
-      SDL_GPUTextureTransferInfo src{tb, offset, static_cast<Uint32>(u.w), static_cast<Uint32>(u.h)};
-      SDL_GPUTextureRegion dst{};
-      dst.texture = u.texture, dst.w = static_cast<Uint32>(u.w), dst.h = static_cast<Uint32>(u.h), dst.d = 1;
-      SDL_UploadToGPUTexture(copy, &src, &dst, false);
-    } else {
-      SDL_GPUTransferBufferLocation from{tb, offset};
-      SDL_GPUBufferRegion to{u.buffer, 0, u.bytes};
-      SDL_UploadToGPUBuffer(copy, &from, &to, false);
+    for (const Upload& u : items) {
+      if (u.texture) gfx->update_texture(u.texture, {0, 0, 0, u.w, u.h}, u.data);
+      else if (u.buffer) gfx->update_buffer(u.buffer, u.data, u.bytes);
     }
   }
 
   // ---- pipelines
 
-  SDL_GPUGraphicsPipeline* pipeline(const char* vsn, const char* fsn, std::initializer_list<SDL_GPUTextureFormat> colours, std::optional<SDL_GPUTextureFormat> depth,
-                                    bool blend, bool mesh_input, int instanced = 0) {
-    SDL_GPUShader* vs = shader(vsn, SDL_GPU_SHADERSTAGE_VERTEX);
-    SDL_GPUShader* fs = shader(fsn, SDL_GPU_SHADERSTAGE_FRAGMENT);
-    if (!vs || !fs) {
-      if (vs) SDL_ReleaseGPUShader(device, vs);
-      if (fs) SDL_ReleaseGPUShader(device, fs);
-      return nullptr;
-    }
-    SDL_GPUVertexBufferDescription buf{0, kVertexFloats * sizeof(float), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
-    SDL_GPUVertexAttribute attrs[5] = {
-        {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0},
-        {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 12},
-        {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 24},
-        {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 40},
-        {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, 52},
-    };
-    SDL_GPUGraphicsPipelineCreateInfo pi{};
-    pi.vertex_shader = vs;
-    pi.fragment_shader = fs;
+  Pipeline pipeline(const char* vsn, const char* fsn, std::initializer_list<Format> colours, std::optional<Format> depth, bool blend, bool mesh_input, int instanced = 0) {
+    Program program_ = program(vsn, fsn);
+    if (!program_) return nullptr;
+    PipelineDesc pi;
+    pi.program = program_;
     if (mesh_input) {
-      pi.vertex_input_state.vertex_buffer_descriptions = &buf;
-      pi.vertex_input_state.num_vertex_buffers = 1;
-      pi.vertex_input_state.vertex_attributes = attrs;
-      pi.vertex_input_state.num_vertex_attributes = 5;
+      pi.layouts = {{kVertexFloats * sizeof(float), false}};
+      pi.attributes = {{0, 0, VertexFormat::float3, 0}, {1, 0, VertexFormat::float3, 12}, {2, 0, VertexFormat::float4, 24}, {3, 0, VertexFormat::float3, 40}, {4, 0, VertexFormat::float1, 52}};
     }
     // Instanced quads (a TRIANGLE_STRIP of four corners): the volumes (corners, then an instance a volume) and the particles.
-    SDL_GPUVertexBufferDescription quad[2] = {{0, 8, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}, {1, kVolumeFloats * sizeof(float), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
-    SDL_GPUVertexAttribute quad_attrs[4] = {
-        {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 0},
-        {1, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 0},
-        {2, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 16},
-        {3, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 32},
-    };
     if (instanced) {
-      pi.vertex_input_state.vertex_buffer_descriptions = quad;
-      pi.vertex_input_state.num_vertex_buffers = instanced == 2 ? 2 : 1;
-      pi.vertex_input_state.vertex_attributes = quad_attrs;
-      pi.vertex_input_state.num_vertex_attributes = instanced == 2 ? 4 : 1;
-    }
-    pi.primitive_type = instanced ? SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-    pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;  // gl.disable(gl.CULL_FACE)
-    pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    pi.depth_stencil_state.enable_depth_test = depth.has_value();
-    pi.depth_stencil_state.enable_depth_write = depth.has_value();
-    pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;  // gl.depthFunc(gl.LEQUAL)
-    std::vector<SDL_GPUColorTargetDescription> ct;
-    for (SDL_GPUTextureFormat f : colours) {
-      SDL_GPUColorTargetBlendState b{};
-      if (blend) {  // gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-        b.enable_blend = true;
-        b.src_color_blendfactor = b.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-        b.dst_color_blendfactor = b.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-        b.color_blend_op = b.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+      pi.layouts = {{8, false}};
+      pi.attributes = {{0, 0, VertexFormat::float2, 0}};
+      if (instanced == 2) {
+        pi.layouts.push_back({kVolumeFloats * sizeof(float), true});
+        pi.attributes.insert(pi.attributes.end(), {{1, 1, VertexFormat::float4, 0}, {2, 1, VertexFormat::float4, 16}, {3, 1, VertexFormat::float2, 32}});
       }
-      ct.push_back({f, b});
     }
-    pi.target_info.color_target_descriptions = ct.data();
-    pi.target_info.num_color_targets = static_cast<Uint32>(ct.size());
-    pi.target_info.has_depth_stencil_target = depth.has_value();
-    pi.target_info.depth_stencil_format = depth.value_or(SDL_GPU_TEXTUREFORMAT_D32_FLOAT);
-    SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(device, &pi);
-    if (!p) SDL_Log("keel mesh pass: pipeline %s: %s", fsn, SDL_GetError());
-    SDL_ReleaseGPUShader(device, vs);
-    SDL_ReleaseGPUShader(device, fs);
+    pi.topology = instanced ? Topology::triangle_strip : Topology::triangles;
+    pi.cull = Cull::none;  // gl.disable(gl.CULL_FACE)
+    pi.depth_test = pi.depth_write = depth.has_value();
+    pi.depth_compare = Compare::less_equal;  // gl.depthFunc(gl.LEQUAL)
+    pi.blend = blend ? Blend::premultiplied : Blend::none;  // gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    pi.colours.assign(colours.begin(), colours.end());
+    pi.depth = depth.value_or(Format::none);
+    std::string error;
+    Pipeline p = gfx->create_pipeline(pi, &error);
+    if (!p) std::fprintf(stderr, "keel mesh pass: pipeline %s: %s\n", fsn, error.c_str());
     return p;
   }
 
   bool fixed_pipelines() {
     if (shadow_pipe) return true;
     if (broken) return false;
-    const auto D32 = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    const auto D32 = Format::depth32f;
     shadow_pipe = pipeline("keelmesh_mesh_vert", "keelmesh_shadow_frag", {}, D32, false, true);
-    gbuffer_pipe = pipeline("keelmesh_mesh_vert", "keelmesh_gbuffer_frag",
-                            {SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R32G32B32A32_UINT, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_INT, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM}, D32,
-                            false, true);
-    emission_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_emission_frag", {SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM}, std::nullopt, false, false);
-    reduce_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_reduce_frag", {SDL_GPU_TEXTUREFORMAT_R8_UNORM}, std::nullopt, false, false);
-    mask_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_mask_frag", {SDL_GPU_TEXTUREFORMAT_R8_UNORM}, std::nullopt, false, false);
-    horizontal_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_horizontal_frag", {SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R8_UNORM}, std::nullopt, false, false);
+    gbuffer_pipe = pipeline("keelmesh_mesh_vert", "keelmesh_gbuffer_frag", {Format::rgba8, Format::rgba32ui, Format::rgba16i, Format::rgba8}, D32, false, true);
+    emission_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_emission_frag", {Format::rgba8}, std::nullopt, false, false);
+    reduce_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_reduce_frag", {Format::r8}, std::nullopt, false, false);
+    mask_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_mask_frag", {Format::r8}, std::nullopt, false, false);
+    horizontal_pipe = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_horizontal_frag", {Format::rgba8, Format::r8}, std::nullopt, false, false);
     broken = !shadow_pipe || !gbuffer_pipe || !emission_pipe || !reduce_pipe || !mask_pipe || !horizontal_pipe;
     return !broken;
   }
 
   /** The sprites' pipeline: (ndc x, ndc y, depth, u, v) a vertex, depth tested and written, no blending. */
-  SDL_GPUGraphicsPipeline* sprite_pipeline(SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth) {
-    SDL_GPUShader* vs = shader("keelmesh_sprite_vert", SDL_GPU_SHADERSTAGE_VERTEX);
-    SDL_GPUShader* fs = shader("keelmesh_sprite_frag", SDL_GPU_SHADERSTAGE_FRAGMENT);
-    if (!vs || !fs) {
-      if (vs) SDL_ReleaseGPUShader(device, vs);
-      if (fs) SDL_ReleaseGPUShader(device, fs);
-      return nullptr;
-    }
-    SDL_GPUVertexBufferDescription buf{0, 5 * sizeof(float), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
-    SDL_GPUVertexAttribute attrs[2] = {{0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0}, {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 12}};
-    SDL_GPUGraphicsPipelineCreateInfo pi{};
-    pi.vertex_shader = vs, pi.fragment_shader = fs;
-    pi.vertex_input_state.vertex_buffer_descriptions = &buf, pi.vertex_input_state.num_vertex_buffers = 1;
-    pi.vertex_input_state.vertex_attributes = attrs, pi.vertex_input_state.num_vertex_attributes = 2;
-    pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-    pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-    pi.depth_stencil_state.enable_depth_test = true, pi.depth_stencil_state.enable_depth_write = true;
-    pi.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
-    SDL_GPUColorTargetDescription ct{colour, {}};
-    pi.target_info.color_target_descriptions = &ct, pi.target_info.num_color_targets = 1;
-    pi.target_info.has_depth_stencil_target = true, pi.target_info.depth_stencil_format = depth;
-    SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(device, &pi);
-    if (!p) SDL_Log("keel mesh pass: sprite pipeline: %s", SDL_GetError());
-    SDL_ReleaseGPUShader(device, vs);
-    SDL_ReleaseGPUShader(device, fs);
+  Pipeline sprite_pipeline(Format colour, Format depth) {
+    Program program_ = program("keelmesh_sprite_vert", "keelmesh_sprite_frag");
+    if (!program_) return nullptr;
+    PipelineDesc pi;
+    pi.program = program_;
+    pi.layouts = {{5 * sizeof(float), false}};
+    pi.attributes = {{0, 0, VertexFormat::float3, 0}, {1, 0, VertexFormat::float2, 12}};
+    pi.depth_test = pi.depth_write = true;
+    pi.depth_compare = Compare::less_equal;
+    pi.colours = {colour};
+    pi.depth = depth;
+    std::string error;
+    Pipeline p = gfx->create_pipeline(pi, &error);
+    if (!p) std::fprintf(stderr, "keel mesh pass: sprite pipeline: %s\n", error.c_str());
     return p;
   }
 
-  TargetPipes* target_pipelines(SDL_GPUTextureFormat colour, SDL_GPUTextureFormat depth) {
+  TargetPipes* target_pipelines(Format colour, Format depth) {
     for (auto& t : target_pipes)
       if (t.colour == colour && t.depth == depth) return t.paint ? &t : nullptr;
     TargetPipes t{colour, depth};
@@ -696,8 +562,9 @@ struct MeshPass::Gpu {
     t.vertical = pipeline("keelmesh_fullscreen_vert", "keelmesh_bloom_vertical_frag", {colour}, std::nullopt, true, false);
     t.volume = pipeline("keelmesh_volume_vert", "keelmesh_volume_frag", {colour}, depth, false, false, 2);
     t.particle = pipeline("keelmesh_particle_vert", "keelmesh_particle_frag", {colour}, depth, false, false, 1);
-    t.volume_gl = pipeline("keelmesh_volume_gl_vert", "keelmesh_volume_frag", {colour}, depth, false, false, 2);
-    t.particle_gl = pipeline("keelmesh_particle_gl_vert", "keelmesh_particle_frag", {colour}, depth, false, false, 1);
+    // (The "_gl" variants exist for SDL's clip flip alone: the live shaders are already WebGL's.)
+    t.volume_gl = live ? t.volume : pipeline("keelmesh_volume_gl_vert", "keelmesh_volume_frag", {colour}, depth, false, false, 2);
+    t.particle_gl = live ? t.particle : pipeline("keelmesh_particle_gl_vert", "keelmesh_particle_frag", {colour}, depth, false, false, 1);
     t.sprite = sprite_pipeline(colour, depth);
     if (!t.volume || !t.particle || !t.volume_gl || !t.particle_gl || !t.sprite) t.paint = nullptr;
     if (!t.bloom || !t.cached || !t.vertical) t.paint = nullptr;
@@ -717,16 +584,16 @@ struct MeshPass::Gpu {
       }
     if (gbuffers.size() >= 2) {
       GBuffer& old = gbuffers.front();
-      for (SDL_GPUTexture** t : {&old.ga, &old.gb, &old.gc, &old.gd, &old.depth}) release(*t);
+      for (Texture* t : {&old.ga, &old.gb, &old.gc, &old.gd, &old.depth}) release(*t);
       gbuffers.erase(gbuffers.begin());
     }
-    const auto target = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    const unsigned target = use_colour_target | use_sampled;
     GBuffer g{w, h};
-    g.ga = texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w, h, target);
-    g.gb = texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_UINT, w, h, target);
-    g.gc = texture(SDL_GPU_TEXTUREFORMAT_R16G16B16A16_INT, w, h, target);
-    g.gd = texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w, h, target);
-    g.depth = texture(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, w, h, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+    g.ga = texture(Format::rgba8, w, h, target);
+    g.gb = texture(Format::rgba32ui, w, h, target);
+    g.gc = texture(Format::rgba16i, w, h, target);
+    g.gd = texture(Format::rgba8, w, h, target);
+    g.depth = texture(Format::depth32f, w, h, use_depth_target);
     gbuffers.push_back(g);
     return gbuffers.back();
   }
@@ -741,82 +608,74 @@ struct MeshPass::Gpu {
       }
     if (bloom_targets.size() >= 2) {
       BloomTargets& old = bloom_targets.front();
-      for (SDL_GPUTexture** t : {&old.emission, &old.mask, &old.reduced, &old.best, &old.energy}) release(*t);
+      for (Texture* t : {&old.emission, &old.mask, &old.reduced, &old.best, &old.energy}) release(*t);
       bloom_targets.erase(bloom_targets.begin());
     }
-    const auto target = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    const unsigned target = use_colour_target | use_sampled;
     BloomTargets b{w, h};
     b.mw = (w + kBloomTile - 1) / kBloomTile, b.mh = (h + kBloomTile - 1) / kBloomTile;
     b.rw = (w + kBloomReduce - 1) / kBloomReduce, b.rh = (h + kBloomReduce - 1) / kBloomReduce;
-    b.emission = texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w, h, target);
-    b.mask = texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, b.mw, b.mh, target);
-    b.reduced = texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, b.rw, b.rh, target);
-    b.best = texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w, h, target);
-    b.energy = texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, w, h, target);
+    b.emission = texture(Format::rgba8, w, h, target);
+    b.mask = texture(Format::r8, b.mw, b.mh, target);
+    b.reduced = texture(Format::r8, b.rw, b.rh, target);
+    b.best = texture(Format::rgba8, w, h, target);
+    b.energy = texture(Format::r8, w, h, target);
     bloom_targets.push_back(b);
     return bloom_targets.back();
   }
 
-  SDL_GPUTextureSamplerBinding bind(SDL_GPUTexture* t, bool linear_filter = false) const { return {t, linear_filter ? linear : nearest}; }
+  struct Bind {
+    Texture texture;
+    Sampler sampler;
+  };
+  Bind bind(Texture t, bool linear_filter = false) const { return {t, linear_filter ? linear : nearest}; }
 };
 
 // ---------------------------------------------------------------- setup
 
-MeshPass::MeshPass(SDL_GPUDevice* device) : g_(new Gpu) {
-  g_->device = device;
-  const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device);
-  g_->format = (formats & SDL_GPU_SHADERFORMAT_MSL) ? SDL_GPU_SHADERFORMAT_MSL : SDL_GPU_SHADERFORMAT_SPIRV;
-  SDL_GPUSamplerCreateInfo si{};
-  si.min_filter = si.mag_filter = SDL_GPU_FILTER_NEAREST;
-  si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-  si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-  g_->nearest = SDL_CreateGPUSampler(device, &si);
-  si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
-  g_->linear = SDL_CreateGPUSampler(device, &si);
-  g_->dummy_float = g_->texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT, 4, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  g_->dummy_array = g_->texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER, 1, true);
-  g_->dummy_r8 = g_->texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1, 1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+MeshPass::MeshPass(Gfx& gfx) : g_(new Gpu(gfx)) {
+  g_->nearest = gfx.create_sampler({Filter::nearest, Wrap::clamp});
+  g_->linear = gfx.create_sampler({Filter::linear, Wrap::clamp});
+  g_->dummy_float = g_->texture(Format::rgba32f, 4, 1, use_sampled);
+  g_->dummy_array = g_->texture(Format::rgba8, 1, 1, use_sampled, 1, true);
+  g_->dummy_r8 = g_->texture(Format::rgba8, 1, 1, use_sampled);
   const float zeros[16] = {};
   const std::uint8_t zero4[4] = {};
   // The instanced quad's corners (gpu.ts, sprites.ts: [0, 0, 1, 0, 0, 1, 1, 1]) and the particle sprites (palette.ts).
   static const float quad[8] = {0, 0, 1, 0, 0, 1, 1, 1};
-  SDL_GPUBufferCreateInfo bi{};
-  bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-  bi.size = sizeof quad;
-  g_->corners = SDL_CreateGPUBuffer(device, &bi);
+  g_->corners = g_->vertex_buffer(sizeof quad);
   const std::vector<std::uint8_t> atlas = particle_sprite_atlas();
-  g_->sprites = g_->texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, 6 * detail::kSpriteCell, detail::kSpriteCell, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  g_->upload({{g_->dummy_float, nullptr, zeros, sizeof zeros, 4, 1}, {g_->dummy_r8, nullptr, zero4, 4, 1, 1}, {nullptr, g_->corners, quad, sizeof quad},
-              {g_->sprites, nullptr, atlas.data(), static_cast<Uint32>(atlas.size()), 6 * detail::kSpriteCell, detail::kSpriteCell}});
+  g_->sprites = g_->texture(Format::r8, 6 * detail::kSpriteCell, detail::kSpriteCell, use_sampled);
+  g_->upload({{g_->dummy_float, nullptr, zeros, sizeof zeros, 4, 1}, {g_->dummy_r8, nullptr, zero4, 4, 1, 1}, {g_->dummy_array, nullptr, zero4, 4, 1, 1}, {nullptr, g_->corners, quad, sizeof quad},
+              {g_->sprites, nullptr, atlas.data(), atlas.size(), 6 * detail::kSpriteCell, detail::kSpriteCell}});
 }
 
 MeshPass::~MeshPass() {
   Gpu& g = *g_;
-  SDL_WaitForGPUIdle(g.device);
+  g.gfx->finish();
   for (auto& m : g.meshes) {
-    if (m.vertices) SDL_ReleaseGPUBuffer(g.device, m.vertices);
-    if (m.indices) SDL_ReleaseGPUBuffer(g.device, m.indices);
+    g.gfx->destroy(m.vertices);
+    g.gfx->destroy(m.indices);
   }
-  for (SDL_GPUTexture** t : {&g.palette, &g.looks, &g.paints, &g.places, &g.decals, &g.dummy_float, &g.dummy_array, &g.dummy_r8, &g.smap, &g.wx_map, &g.own_depth, &g.bloom_table})
+  for (Texture* t : {&g.palette, &g.looks, &g.paints, &g.places, &g.decals, &g.dummy_float, &g.dummy_array, &g.dummy_r8, &g.smap, &g.wx_map, &g.own_depth, &g.bloom_table})
     g.release(*t);
   for (auto& b : g.gbuffers)
-    for (SDL_GPUTexture** t : {&b.ga, &b.gb, &b.gc, &b.gd, &b.depth}) g.release(*t);
+    for (Texture* t : {&b.ga, &b.gb, &b.gc, &b.gd, &b.depth}) g.release(*t);
   for (auto& b : g.bloom_targets)
-    for (SDL_GPUTexture** t : {&b.emission, &b.mask, &b.reduced, &b.best, &b.energy}) g.release(*t);
+    for (Texture* t : {&b.emission, &b.mask, &b.reduced, &b.best, &b.energy}) g.release(*t);
   for (auto& p : g.poses) g.release(p.first);
-  for (SDL_GPUTexture** t : {&g.particle_state[0], &g.particle_state[1], &g.particle_state[2], &g.particle_state[3], &g.particle_styles, &g.particle_palette, &g.sprites,
-                             &g.pic_colour, &g.pic_depth})
+  for (Texture* t : {&g.particle_state[0], &g.particle_state[1], &g.particle_state[2], &g.particle_state[3], &g.particle_styles, &g.particle_palette, &g.sprites, &g.pic_colour, &g.pic_depth})
     g.release(*t);
-  if (g.sprite_sampler) SDL_ReleaseGPUSampler(g.device, g.sprite_sampler);
-  for (SDL_GPUBuffer* b : {g.corners, g.volume_buffer, g.sprite_buffer})
-    if (b) SDL_ReleaseGPUBuffer(g.device, b);
-  for (SDL_GPUGraphicsPipeline* p : {g.shadow_pipe, g.gbuffer_pipe, g.emission_pipe, g.reduce_pipe, g.mask_pipe, g.horizontal_pipe})
-    if (p) SDL_ReleaseGPUGraphicsPipeline(g.device, p);
-  for (auto& t : g.target_pipes)
-    for (SDL_GPUGraphicsPipeline* p : {t.paint, t.bloom, t.cached, t.vertical, t.volume, t.particle, t.volume_gl, t.particle_gl})
-      if (p) SDL_ReleaseGPUGraphicsPipeline(g.device, p);
-  if (g.nearest) SDL_ReleaseGPUSampler(g.device, g.nearest);
-  if (g.linear) SDL_ReleaseGPUSampler(g.device, g.linear);
+  for (Buffer b : {g.corners, g.volume_buffer, g.sprite_buffer}) g.gfx->destroy(b);
+  for (Pipeline p : {g.shadow_pipe, g.gbuffer_pipe, g.emission_pipe, g.reduce_pipe, g.mask_pipe, g.horizontal_pipe}) g.gfx->destroy(p);
+  for (auto& t : g.target_pipes) {
+    for (Pipeline p : {t.paint, t.bloom, t.cached, t.vertical, t.volume, t.particle, t.sprite}) g.gfx->destroy(p);
+    if (!g.live)
+      for (Pipeline p : {t.volume_gl, t.particle_gl}) g.gfx->destroy(p);
+  }
+  for (auto& [key, p] : g.programs) g.gfx->destroy(p);
+  g.gfx->destroy(g.nearest);
+  g.gfx->destroy(g.linear);
   delete g_;
 }
 
@@ -830,8 +689,8 @@ void MeshPass::remove_mesh(std::string_view key) {
   auto it = g.keys.find(std::string(key));
   if (it == g.keys.end()) return;
   Gpu::Mesh& m = g.meshes[static_cast<size_t>(it->second)];
-  if (m.vertices) SDL_ReleaseGPUBuffer(g.device, m.vertices);
-  if (m.indices) SDL_ReleaseGPUBuffer(g.device, m.indices);
+  g.gfx->destroy(m.vertices);
+  g.gfx->destroy(m.indices);
   m = Gpu::Mesh{};
   g.free_ids.push_back(it->second);
   g.keys.erase(it);
@@ -844,8 +703,8 @@ int MeshPass::set_mesh(std::string_view key, const LookMesh& mesh) {
   const int had = mesh_id(key);
   if (had >= 0) {
     Gpu::Mesh& m = g.meshes[static_cast<size_t>(had)];
-    if (m.vertices) SDL_ReleaseGPUBuffer(g.device, m.vertices);
-    if (m.indices) SDL_ReleaseGPUBuffer(g.device, m.indices);
+    g.gfx->destroy(m.vertices);
+    g.gfx->destroy(m.indices);
     m = Gpu::Mesh{};
   }
   const size_t n = mesh.positions.size() / 3;
@@ -879,14 +738,9 @@ int MeshPass::set_mesh(std::string_view key, const LookMesh& mesh) {
   }
   m.bounds = {m.lo[0], m.lo[1], m.lo[2], m.hi[0], m.hi[1], m.hi[2]};
   m.count = static_cast<int>(mesh.indices.size());
-  SDL_GPUBufferCreateInfo bi{};
-  bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-  bi.size = static_cast<Uint32>(v.size() * sizeof(float));
-  m.vertices = SDL_CreateGPUBuffer(g.device, &bi);
-  bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
-  bi.size = static_cast<Uint32>(mesh.indices.size() * 4);
-  m.indices = SDL_CreateGPUBuffer(g.device, &bi);
-  g.upload({{nullptr, m.vertices, v.data(), static_cast<Uint32>(v.size() * sizeof(float))}, {nullptr, m.indices, mesh.indices.data(), static_cast<Uint32>(mesh.indices.size() * 4)}});
+  m.vertices = g.vertex_buffer(v.size() * sizeof(float));
+  m.indices = g.vertex_buffer(mesh.indices.size() * 4, BufferUse::index);
+  g.upload({{nullptr, m.vertices, v.data(), v.size() * sizeof(float)}, {nullptr, m.indices, mesh.indices.data(), mesh.indices.size() * 4}});
   m.live = true;
   int id = had;
   if (id < 0) {
@@ -902,19 +756,19 @@ int MeshPass::set_mesh(std::string_view key, const LookMesh& mesh) {
 void MeshPass::set_looks(const LookSet& L) {
   // sprites.ts setLooks: the palette RGBA8; looks, paints, places RGBA32UI; decals RGBA8 (no decals: one place, one texel of nothing).
   Gpu& g = *g_;
-  for (SDL_GPUTexture** t : {&g.palette, &g.looks, &g.paints, &g.places, &g.decals}) g.release(*t);
+  for (Texture* t : {&g.palette, &g.looks, &g.paints, &g.places, &g.decals}) g.release(*t);
   static const std::vector<std::uint32_t> no_places(16, 0);
   static const std::vector<std::uint8_t> no_decal(4, 0);
   const auto places_w = L.places ? L.places->width : 4, places_h = L.places ? L.places->height : 1;
   const auto& places = L.places ? L.places->data : no_places;
   const auto decals_w = L.decals ? L.decals->width : 1, decals_h = L.decals ? L.decals->height : 1;
   const auto& decals = L.decals ? L.decals->rgba : no_decal;
-  g.palette = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, L.palette.width, L.palette.height, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  g.looks = g.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_UINT, L.looks.width, L.looks.height, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  g.paints = g.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_UINT, L.paints.width, L.paints.height, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  g.places = g.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_UINT, places_w, places_h, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  g.decals = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, decals_w, decals_h, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-  auto bytes = [](int w, int h, int texel) { return static_cast<Uint32>(w * h * texel); };
+  g.palette = g.texture(Format::rgba8, L.palette.width, L.palette.height, use_sampled);
+  g.looks = g.texture(Format::rgba32ui, L.looks.width, L.looks.height, use_sampled);
+  g.paints = g.texture(Format::rgba32ui, L.paints.width, L.paints.height, use_sampled);
+  g.places = g.texture(Format::rgba32ui, places_w, places_h, use_sampled);
+  g.decals = g.texture(Format::rgba8, decals_w, decals_h, use_sampled);
+  auto bytes = [](int w, int h, int texel) { return static_cast<std::size_t>(w * h * texel); };
   g.upload({
       {g.palette, nullptr, L.palette.rgba.data(), bytes(L.palette.width, L.palette.height, 4), L.palette.width, L.palette.height},
       {g.looks, nullptr, L.looks.data.data(), bytes(L.looks.width, L.looks.height, 16), L.looks.width, L.looks.height},
@@ -926,15 +780,17 @@ void MeshPass::set_looks(const LookSet& L) {
 
 // ---------------------------------------------------------------- drawMeshes
 
-bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const MeshView& view, std::span<const MeshDraw> input, const MeshStyle& style) {
+bool MeshPass::draw(const MeshTarget& target, const MeshView& view, std::span<const MeshDraw> input, const MeshStyle& style) {
   Gpu& g = *g_;
   const int W = target.width, H = target.height;
-  if (!cmd || !target.colour || W < 1 || H < 1) return false;
+  if (!target.colour || W < 1 || H < 1) return false;
   if (!g.fixed_pipelines()) return false;
-  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : SDL_GPU_TEXTUREFORMAT_D32_FLOAT);
+  Gfx& gfx = *g.gfx;
+  const bool bottom_up = target.bottom_up || gfx.bottom_up();
+  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : Format::depth32f);
   if (!tp) return false;
   if (!g.palette || !g.looks || !g.paints) {
-    SDL_Log("keel mesh pass: set_looks first.");
+    std::fprintf(stderr, "keel mesh pass: set_looks first.\n");
     return false;
   }
   // One projection either way: a pixel view resolves to the orthographic one with the range it always had.
@@ -989,18 +845,11 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     stats_.triangles = stats_.shadow_triangles = 0;
     stats_.shadow_drawn = stats_.bloom_pixels = 0;
     if (style.clear) {
-      SDL_GPUColorTargetInfo ct{};
-      ct.texture = target.colour;
-      ct.clear_color = {static_cast<float>((*style.clear)[0]), static_cast<float>((*style.clear)[1]), static_cast<float>((*style.clear)[2]), static_cast<float>(style.clear_alpha)};
-      ct.load_op = SDL_GPU_LOADOP_CLEAR;
-      ct.store_op = SDL_GPU_STOREOP_STORE;
-      SDL_GPUDepthStencilTargetInfo dt{};
-      SDL_GPUTexture* depth = target.depth;
-      if (depth) {
-        dt.texture = depth, dt.clear_depth = 1, dt.load_op = SDL_GPU_LOADOP_CLEAR, dt.store_op = SDL_GPU_STOREOP_STORE;
-        dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-      }
-      SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd, &ct, 1, depth ? &dt : nullptr));
+      PassDesc pd;
+      pd.colours = {{target.colour, 0, true, {static_cast<float>((*style.clear)[0]), static_cast<float>((*style.clear)[1]), static_cast<float>((*style.clear)[2]), static_cast<float>(style.clear_alpha)}}};
+      if (target.depth) pd.depth = DepthAttachment{target.depth, true, 1, true};
+      gfx.begin_pass(pd);
+      gfx.end_pass();
     }
     return true;
   }
@@ -1054,7 +903,7 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
 
   // ---- the frame's uploads, before any render pass: poses (one texture each), the bloom table, the weather map.
   std::vector<Gpu::Upload> uploads;
-  std::unordered_map<const float*, SDL_GPUTexture*> pose_tex;
+  std::unordered_map<const float*, Texture> pose_tex;
   size_t pose_next = 0;
   auto pose_for = [&](const MeshDraw& d) {
     auto it = pose_tex.find(d.parts.data());
@@ -1065,9 +914,9 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     if (!slot.first || slot.second < rows) {
       g.release(slot.first);
       slot.second = std::max(64, rows * 2);
-      slot.first = g.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT, 4, slot.second, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+      slot.first = g.texture(Format::rgba32f, 4, slot.second, use_sampled);
     }
-    uploads.push_back({slot.first, nullptr, d.parts.data(), static_cast<Uint32>(rows * 64), 4, rows});
+    uploads.push_back({slot.first, nullptr, d.parts.data(), static_cast<std::size_t>(rows * 64), 4, rows});
     pose_tex.emplace(d.parts.data(), slot.first);
     return slot.first;
   };
@@ -1093,55 +942,31 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     if (!g.bloom_table || g.bloom_rows < nrows) {
       g.release(g.bloom_table);
       g.bloom_rows = std::max(nrows, 16);
-      g.bloom_table = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, kMeshSlots, g.bloom_rows, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+      g.bloom_table = g.texture(Format::rgba8, kMeshSlots, g.bloom_rows, use_sampled);
     }
-    uploads.push_back({g.bloom_table, nullptr, bloom_data.data(), static_cast<Uint32>(bloom_data.size()), kMeshSlots, nrows});
+    uploads.push_back({g.bloom_table, nullptr, bloom_data.data(), static_cast<std::size_t>(bloom_data.size()), kMeshSlots, nrows});
   }
   const auto& wx = style.weather;
   if (wx && wx->map && (wx->map->data.data() != g.wx_key || wx->map->version != g.wx_version)) {
     if (!g.wx_map || g.wx_w != wx->map->width || g.wx_h != wx->map->height) {
       g.release(g.wx_map);
-      g.wx_map = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, wx->map->width, wx->map->height, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+      g.wx_map = g.texture(Format::rgba8, wx->map->width, wx->map->height, use_sampled);
       g.wx_w = wx->map->width, g.wx_h = wx->map->height;
     }
-    uploads.push_back({g.wx_map, nullptr, wx->map->data.data(), static_cast<Uint32>(wx->map->width * wx->map->height * 4), wx->map->width, wx->map->height});
+    uploads.push_back({g.wx_map, nullptr, wx->map->data.data(), static_cast<std::size_t>(wx->map->width * wx->map->height * 4), wx->map->width, wx->map->height});
     g.wx_key = wx->map->data.data(), g.wx_version = wx->map->version;
   }
-  if (!uploads.empty()) {
-    Uint32 total = 0;
-    for (const auto& u : uploads) total += (u.bytes + 15u) & ~15u;
-    SDL_GPUTransferBufferCreateInfo tbi{};
-    tbi.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    tbi.size = total;
-    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(g.device, &tbi);
-    auto* p = static_cast<std::uint8_t*>(SDL_MapGPUTransferBuffer(g.device, tb, false));
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
-    Uint32 at = 0;
-    for (const auto& u : uploads) {
-      std::memcpy(p + at, u.data, u.bytes);
-      at += (u.bytes + 15u) & ~15u;
-    }
-    SDL_UnmapGPUTransferBuffer(g.device, tb);
-    at = 0;
-    for (const auto& u : uploads) {
-      Gpu::copy_item(copy, tb, at, u);
-      at += (u.bytes + 15u) & ~15u;
-    }
-    SDL_EndGPUCopyPass(copy);
-    SDL_ReleaseGPUTransferBuffer(g.device, tb);
-  }
+  g.upload(uploads);
 
-  auto bind_mesh = [&](SDL_GPURenderPass* pass, const Gpu::Mesh& m) {
-    SDL_GPUBufferBinding vb{m.vertices, 0};
-    SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-    SDL_GPUBufferBinding ib{m.indices, 0};
-    SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+  auto bind_mesh = [&](const Gpu::Mesh& m) {
+    gfx.bind_vertex_buffer(0, m.vertices);
+    gfx.bind_index_buffer(m.indices);
   };
-  auto draw_range = [&](SDL_GPURenderPass* pass, const MeshDraw& d, const Gpu::Mesh& m) {
+  auto draw_range = [&](const MeshDraw& d, const Gpu::Mesh& m) {
     // (A range draws that stretch of the indices only: a level's prefix, or a fading delta.)
     const int off = d.range ? (*d.range)[0] : 0, cnt = d.range ? (*d.range)[1] : m.count;
     const int count = std::max(0, std::min(cnt, m.count - off));
-    if (count > 0) SDL_DrawGPUIndexedPrimitives(pass, static_cast<Uint32>(count), 1, static_cast<Uint32>(off), 0, 0);
+    if (count > 0) gfx.draw_indexed(count, 1, off);
     return count;
   };
 
@@ -1151,16 +976,15 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     sun_mat = shadow->matrix;
     if (!g.smap || g.ssize != size) {
       g.release(g.smap);
-      g.smap = g.texture(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, size, size, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+      g.smap = g.texture(Format::depth32f, size, size, use_depth_target | use_sampled);
       g.ssize = size;
     }
-    SDL_GPUDepthStencilTargetInfo dt{};
-    dt.texture = g.smap, dt.clear_depth = 1, dt.load_op = SDL_GPU_LOADOP_CLEAR, dt.store_op = SDL_GPU_STOREOP_STORE;
-    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &dt);
-    SDL_BindGPUGraphicsPipeline(pass, g.shadow_pipe);
-    Program& S = g.sprog;
-    static const auto shadow_pass = S.loc("uShadowPass"), shadow_mat = S.loc("uShadowMat"), model = S.loc("uModel"), posed_loc = S.loc("uPosed");
+    PassDesc pd;
+    pd.depth = DepthAttachment{g.smap, true, 1, true};
+    gfx.begin_pass(pd);
+    gfx.bind_pipeline(g.shadow_pipe);
+    Uniforms& S = g.sprog;
+    const auto shadow_pass = S.loc("uShadowPass"), shadow_mat = S.loc("uShadowMat"), model = S.loc("uModel"), posed_loc = S.loc("uPosed");
     S.i(shadow_pass, {1});
     S.mat4(shadow_mat, sun_mat.data());
     for (int c : shadow->casters) {
@@ -1168,30 +992,27 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
       const Gpu::Mesh* m = mesh_of(d.mesh);
       if (!m || d.fade <= 0) continue;
       S.mat4(model, d.matrix.data());
-      SDL_GPUTextureSamplerBinding parts = g.bind(g.dummy_float);
+      Gpu::Bind parts = g.bind(g.dummy_float);
       if (d.parts.size() >= 16) parts.texture = pose_tex[d.parts.data()], S.i(posed_loc, {1});
       else S.i(posed_loc, {0});
-      SDL_BindGPUVertexSamplers(pass, 0, &parts, 1);
-      S.push(cmd);
-      bind_mesh(pass, *m);
-      stats_.shadow_triangles += draw_range(pass, d, *m) / 3.0;
+      gfx.bind_texture(Stage::vertex, 0, parts.texture, parts.sampler);
+      S.push(gfx);
+      bind_mesh(*m);
+      stats_.shadow_triangles += draw_range(d, *m) / 3.0;
     }
-    SDL_EndGPURenderPass(pass);
+    gfx.end_pass();
   }
 
   // ---- pass 1: the G-buffer
   {
-    SDL_GPUColorTargetInfo ct[4]{};
-    SDL_GPUTexture* gtex[4] = {M.ga, M.gb, M.gc, M.gd};
-    for (int i = 0; i < 4; i++) ct[i].texture = gtex[i], ct[i].clear_color = {0, 0, 0, 0}, ct[i].load_op = SDL_GPU_LOADOP_CLEAR, ct[i].store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPUDepthStencilTargetInfo dt{};
-    dt.texture = M.depth, dt.clear_depth = 1, dt.load_op = SDL_GPU_LOADOP_CLEAR, dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
-    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, ct, 4, &dt);
-    SDL_BindGPUGraphicsPipeline(pass, g.gbuffer_pipe);
-    Program& G = g.gprog;
-    static const struct {
-      Program::Loc center, right, up, forward, k, depth, tie, clip_range, size, ground, persp, proj, sun, shadow_pass, shadow_k, shadow_mat, light_count, light_pos, light_dir, light_i,
+    PassDesc pd;
+    for (Texture t : {M.ga, M.gb, M.gc, M.gd}) pd.colours.push_back({t, 0, true, {0, 0, 0, 0}});
+    pd.depth = DepthAttachment{M.depth, true, 1, false};
+    gfx.begin_pass(pd);
+    gfx.bind_pipeline(g.gbuffer_pipe);
+    Uniforms& G = g.gprog;
+    const struct {
+      Uniforms::Loc center, right, up, forward, k, depth, tie, clip_range, size, ground, persp, proj, sun, shadow_pass, shadow_k, shadow_mat, light_count, light_pos, light_dir, light_i,
           light_tint, light_owner, model, snap, anchor, look, draw, owner, chunk, marked, snow_k, wipe, fx, slot_glow, posed;
     } u = [&] {
       auto l = [&](const char* n) { return g.gprog.loc(n); };
@@ -1218,8 +1039,8 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     G.f(u.shadow_k, {shadow ? shadow_k : 0});
     if (shadow) G.mat4(u.shadow_mat, sun_mat.data());
     // (Without a shadow this frame uShadowK is 0 and the map is never read: any 2D texture fills the binding.)
-    SDL_GPUTextureSamplerBinding shadow_bind = g.bind(g.smap ? g.smap : g.dummy_r8);
-    SDL_BindGPUFragmentSamplers(pass, 0, &shadow_bind, 1);
+    const Gpu::Bind shadow_bind = g.bind(g.smap ? g.smap : g.dummy_r8);
+    gfx.bind_texture(Stage::fragment, 0, shadow_bind.texture, shadow_bind.sampler);
     const int nl = std::min<int>(kMeshLights, static_cast<int>(style.lights.size()));
     float light_pos[kMeshLights * 4]{}, light_dir[kMeshLights * 4]{}, light_i[kMeshLights]{}, light_tint[kMeshLights]{}, light_owner[kMeshLights]{};
     for (int i = 0; i < nl; i++) {
@@ -1270,42 +1091,38 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
       float glow[kMeshSlots]{};
       for (size_t j = 0; j < std::min<size_t>(kMeshSlots, d.glow.size()); j++) glow[j] = d.glow[j];
       G.fv(u.slot_glow, 1, glow, kMeshSlots);
-      SDL_GPUTextureSamplerBinding parts = g.bind(g.dummy_float);
+      Gpu::Bind parts = g.bind(g.dummy_float);
       if (d.parts.size() >= 16) parts.texture = pose_tex[d.parts.data()], G.i(u.posed, {1});
       else G.i(u.posed, {0});
-      SDL_BindGPUVertexSamplers(pass, 0, &parts, 1);
-      G.push(cmd);
-      bind_mesh(pass, *m);
-      triangles += draw_range(pass, d, *m) / 3.0;
+      gfx.bind_texture(Stage::vertex, 0, parts.texture, parts.sampler);
+      G.push(gfx);
+      bind_mesh(*m);
+      triangles += draw_range(d, *m) / 3.0;
     }
     stats_.triangles = triangles;
-    SDL_EndGPURenderPass(pass);
+    gfx.end_pass();
   }
 
   // ---- pass 2: paint the G-buffer through the looks, into the target
-  SDL_GPUTexture* depth = target.depth;
+  Texture depth = target.depth;
   bool clear_depth = style.clear.has_value();
   if (!depth) {
-    if (!g.own_depth || g.own_w != W || g.own_h != H || g.own_format != SDL_GPU_TEXTUREFORMAT_D32_FLOAT) {
+    if (!g.own_depth || g.own_w != W || g.own_h != H || g.own_format != Format::depth32f) {
       g.release(g.own_depth);
-      g.own_depth = g.texture(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, W, H, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
-      g.own_w = W, g.own_h = H, g.own_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+      g.own_depth = g.texture(Format::depth32f, W, H, use_depth_target);
+      g.own_w = W, g.own_h = H, g.own_format = Format::depth32f;
       clear_depth = true;
     }
     depth = g.own_depth;
   }
   {
-    SDL_GPUColorTargetInfo ct{};
-    ct.texture = target.colour;
-    ct.load_op = style.clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-    if (style.clear) ct.clear_color = {static_cast<float>((*style.clear)[0]), static_cast<float>((*style.clear)[1]), static_cast<float>((*style.clear)[2]), static_cast<float>(style.clear_alpha)};
-    ct.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPUDepthStencilTargetInfo dt{};
-    dt.texture = depth, dt.clear_depth = 1, dt.load_op = clear_depth ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD, dt.store_op = SDL_GPU_STOREOP_STORE;
-    dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-    SDL_BindGPUGraphicsPipeline(pass, tp->paint);
-    Program& U = g.cprog;
+    PassDesc pd;
+    pd.colours = {{target.colour, 0, style.clear.has_value(), {}}};
+    if (style.clear) pd.colours[0].clear_colour = {static_cast<float>((*style.clear)[0]), static_cast<float>((*style.clear)[1]), static_cast<float>((*style.clear)[2]), static_cast<float>(style.clear_alpha)};
+    pd.depth = DepthAttachment{depth, clear_depth, 1, true};
+    gfx.begin_pass(pd);
+    gfx.bind_pipeline(tp->paint);
+    Uniforms& U = g.cprog;
     auto l = [&](const char* n) { return U.loc(n); };
     U.f(l("uCenter"), {ctr[0], ctr[1], ctr[2]});
     U.f(l("uRight"), {right[0], right[1], right[2]});
@@ -1361,14 +1178,15 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     U.fv(l("uMirrorAxes"), 3, axes, 3);
     // (How far a reflection is followed: far enough to find the car beside you.)
     U.f(l("uMirrorK"), {k, style.mirror.value_or(260)});
-    U.f(l("kFlip"), {target.bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
+    U.f(l("kFlip"), {bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
     // Samplers, by the names the paint shader declares (WebGL's texture units).
-    std::vector<SDL_GPUTextureSamplerBinding> sb(static_cast<size_t>(U.fs->sampler_count), g.bind(g.dummy_r8));
-    auto put = [&](const char* name, SDL_GPUTexture* t, bool lin = false) {
+    std::vector<Gpu::Bind> sb(static_cast<size_t>(U.fs->sampler_count), g.bind(g.dummy_r8));
+    auto put = [&](const char* name, Texture t, bool lin = false) {
       const int at = U.sampler(name, false);
       if (at >= 0) sb[static_cast<size_t>(at)] = g.bind(t, lin);
     };
     put("uPages", g.dummy_array);
+    put("uWallArt", g.dummy_array);
     put("uHeights", g.dummy_array);
     put("uPalette", g.palette);
     put("uLooks", g.looks);
@@ -1380,10 +1198,10 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
     put("uGC", M.gc);
     put("uGD", M.gd);
     put("uWxMap", wx && wx->map && g.wx_map ? g.wx_map : g.dummy_r8, true);
-    SDL_BindGPUFragmentSamplers(pass, 0, sb.data(), static_cast<Uint32>(sb.size()));
-    U.push(cmd);
-    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-    SDL_EndGPURenderPass(pass);
+    for (size_t i = 0; i < sb.size(); i++) gfx.bind_texture(Stage::fragment, static_cast<int>(i), sb[i].texture, sb[i].sampler);
+    U.push(gfx);
+    gfx.draw(3);
+    gfx.end_pass();
   }
 
   // ---- pass 3: bloom (bloom.ts), bounded to the emitting meshes plus the kernel's reach
@@ -1412,29 +1230,28 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
   const int radius = static_cast<int>(std::max(0.0, std::min<double>(kBloomReach, js_round(reach))));
   const bool separable = style.bloom_separable && style.bloom_cache && radius > 1 && w * h >= 4096;
   const bool cache = style.bloom_cache && radius > 1 && w * h >= 4096;
-  auto fullscreen = [&](SDL_GPUTexture* into, SDL_GPUTexture* also, SDL_GPUGraphicsPipeline* pipe, Program& P, std::initializer_list<std::pair<const char*, SDL_GPUTexture*>> textures,
-                        SDL_Rect scissor) {
-    SDL_GPUColorTargetInfo ct[2]{};
-    ct[0].texture = into, ct[0].load_op = SDL_GPU_LOADOP_LOAD, ct[0].store_op = SDL_GPU_STOREOP_STORE;
-    ct[1].texture = also, ct[1].load_op = SDL_GPU_LOADOP_LOAD, ct[1].store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, ct, also ? 2 : 1, nullptr);
-    SDL_BindGPUGraphicsPipeline(pass, pipe);
-    SDL_SetGPUScissor(pass, &scissor);
-    std::vector<SDL_GPUTextureSamplerBinding> sb(static_cast<size_t>(P.fs->sampler_count), g.bind(g.dummy_r8));
+  auto fullscreen = [&](Texture into, Texture also, Pipeline pipe, Uniforms& P, std::initializer_list<std::pair<const char*, Texture>> textures, std::array<int, 4> scissor) {
+    PassDesc pd;
+    pd.colours = {{into}};
+    if (also) pd.colours.push_back({also});
+    gfx.begin_pass(pd);
+    gfx.bind_pipeline(pipe);
+    gfx.set_scissor(scissor[0], scissor[1], scissor[2], scissor[3]);
+    std::vector<Gpu::Bind> sb(static_cast<size_t>(P.fs->sampler_count), g.bind(g.dummy_r8));
     for (const auto& [name, t] : textures) {
       const int at = P.sampler(name, false);
       if (at >= 0) sb[static_cast<size_t>(at)] = g.bind(t);
     }
-    if (!sb.empty()) SDL_BindGPUFragmentSamplers(pass, 0, sb.data(), static_cast<Uint32>(sb.size()));
-    P.push(cmd);
-    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-    SDL_EndGPURenderPass(pass);
+    for (size_t i = 0; i < sb.size(); i++) gfx.bind_texture(Stage::fragment, static_cast<int>(i), sb[i].texture, sb[i].sampler);
+    P.push(gfx);
+    gfx.draw(3);
+    gfx.end_pass();
   };
-  auto rows = [&](Program& P) {
+  auto rows = [&](Uniforms& P) {
     P.i(P.loc("uRows"), {nrows});
     P.i(P.loc("uReach"), {radius});
   };
-  SDL_GPUTexture *emission = nullptr, *mask = nullptr, *best = nullptr, *energy = nullptr;
+  Texture emission = nullptr, mask = nullptr, best = nullptr, energy = nullptr;
   if (cache) {
     Gpu::BloomTargets& T = g.bloom_targets_for(W, H);
     emission = T.emission, mask = T.mask, best = T.best, energy = T.energy;
@@ -1457,12 +1274,12 @@ bool MeshPass::draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const M
       fullscreen(T.mask, nullptr, g.mask_pipe, g.bloom_mask, {{"uEmission", T.reduced}}, {tx, ty, tr - tx, tt - ty});
     }
   }
-  Program& P = separable ? g.bloom_vertical : cache ? g.bloom_cached : g.bloom_direct;
+  Uniforms& P = separable ? g.bloom_vertical : cache ? g.bloom_cached : g.bloom_direct;
   rows(P);
-  P.f(P.loc("kFlip"), {target.bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
+  P.f(P.loc("kFlip"), {bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
   // (Premultiplied: a lamp's own pixel replaces what's there, its glow is added. No depth: the G-buffer knows what is in front.
   // The target is shown top row first, so the GL scissor flips.)
-  const SDL_Rect final_scissor = rect ? SDL_Rect{x, target.bottom_up ? y : H - (y + h), w, h} : SDL_Rect{0, 0, W, H};
+  const std::array<int, 4> final_scissor = rect ? std::array<int, 4>{x, bottom_up ? y : H - (y + h), w, h} : std::array<int, 4>{0, 0, W, H};
   fullscreen(target.colour, nullptr, separable ? tp->vertical : cache ? tp->cached : tp->bloom, P,
              {{"uGA", M.ga}, {"uGB", M.gb}, {"uBloom", g.bloom_table}, {"uEmission", emission}, {"uMask", mask}, {"uHorizontal", best}, {"uEnergy", energy}}, final_scissor);
   return true;
@@ -1483,20 +1300,15 @@ Projection projection_for(const MeshView& view, int W, int H, double* view_yaw) 
 
 }  // namespace
 
-bool MeshPass::draw_sprites(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, std::span<const SpriteDraw> sprites, double range) {
+bool MeshPass::draw_sprites(const MeshTarget& target, std::span<const SpriteDraw> sprites, double range) {
   Gpu& g = *g_;
   if (sprites.empty()) return true;
   const int W = target.width, H = target.height;
-  if (!cmd || !target.colour || W < 1 || H < 1 || !g.fixed_pipelines()) return false;
-  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : SDL_GPU_TEXTUREFORMAT_D32_FLOAT);
-  SDL_GPUTexture* depth = target.depth ? target.depth : g.own_depth;
+  if (!target.colour || W < 1 || H < 1 || !g.fixed_pipelines()) return false;
+  Gfx& gfx = *g.gfx;
+  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : Format::depth32f);
+  Texture depth = target.depth ? target.depth : g.own_depth;
   if (!tp || !tp->sprite || !depth) return false;
-  if (!g.sprite_sampler) {
-    SDL_GPUSamplerCreateInfo si{};
-    si.min_filter = si.mag_filter = SDL_GPU_FILTER_NEAREST, si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-    si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    g.sprite_sampler = SDL_CreateGPUSampler(g.device, &si);
-  }
   // Six vertices a sprite: whole-pixel corners in ndc (the picture's rows as the particles lay them), its depth, its texels.
   std::vector<float> v;
   v.reserve(sprites.size() * 30);
@@ -1504,63 +1316,50 @@ bool MeshPass::draw_sprites(SDL_GPUCommandBuffer* cmd, const MeshTarget& target,
     const float x0 = std::floor(s.x), y0 = std::floor(s.y), x1 = x0 + s.w, y1 = y0 + s.h;
     const float z = static_cast<float>(std::clamp(0.5 + s.depth / range, 0.0, 1.0));
     auto nx = [&](float x) { return x / static_cast<float>(W) * 2.f - 1.f; };
-    auto ny = [&](float y) { return target.bottom_up ? y / static_cast<float>(H) * 2.f - 1.f : 1.f - y / static_cast<float>(H) * 2.f; };
+    // (Picture rows to clip y. Only SDL's bottom-up picture has its clip y upside down: GL's clip space is the picture's.)
+    auto ny = [&](float y) { return target.bottom_up && !gfx.bottom_up() ? y / static_cast<float>(H) * 2.f - 1.f : 1.f - y / static_cast<float>(H) * 2.f; };
     const float q[6][4] = {{x0, y0, 0, 0}, {x1, y0, 1, 0}, {x1, y1, 1, 1}, {x0, y0, 0, 0}, {x1, y1, 1, 1}, {x0, y1, 0, 1}};
     for (const auto& c : q) v.insert(v.end(), {nx(c[0]), ny(c[1]), z, c[2], c[3]});
   }
-  const Uint32 bytes = static_cast<Uint32>(v.size() * sizeof(float));
+  const std::size_t bytes = v.size() * sizeof(float);
   if (g.sprite_capacity < bytes) {
-    if (g.sprite_buffer) SDL_ReleaseGPUBuffer(g.device, g.sprite_buffer);
-    SDL_GPUBufferCreateInfo bi{};
-    bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-    bi.size = std::max<Uint32>(bytes, 64 * 30 * sizeof(float));
-    g.sprite_buffer = SDL_CreateGPUBuffer(g.device, &bi);
-    g.sprite_capacity = bi.size;
+    g.release(g.sprite_buffer);
+    g.sprite_capacity = std::max<std::size_t>(bytes, 64 * 30 * sizeof(float));
+    g.sprite_buffer = g.vertex_buffer(g.sprite_capacity);
   }
-  {
-    SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, bytes, 0};
-    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(g.device, &tbi);
-    std::memcpy(SDL_MapGPUTransferBuffer(g.device, tb, false), v.data(), bytes);
-    SDL_UnmapGPUTransferBuffer(g.device, tb);
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
-    Gpu::copy_item(copy, tb, 0, {nullptr, g.sprite_buffer, nullptr, bytes});
-    SDL_EndGPUCopyPass(copy);
-    SDL_ReleaseGPUTransferBuffer(g.device, tb);
-  }
-  SDL_GPUColorTargetInfo ct{};
-  ct.texture = target.colour, ct.load_op = SDL_GPU_LOADOP_LOAD, ct.store_op = SDL_GPU_STOREOP_STORE;
-  SDL_GPUDepthStencilTargetInfo dt{};
-  dt.texture = depth, dt.load_op = SDL_GPU_LOADOP_LOAD, dt.store_op = SDL_GPU_STOREOP_STORE;
-  dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-  SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-  SDL_BindGPUGraphicsPipeline(pass, tp->sprite);
-  SDL_GPUBufferBinding vb{g.sprite_buffer, 0};
-  SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+  gfx.update_buffer(g.sprite_buffer, v.data(), bytes);
+  PassDesc pd;
+  pd.colours = {{target.colour}};
+  pd.depth = DepthAttachment{depth, false, 1, true};
+  gfx.begin_pass(pd);
+  gfx.bind_pipeline(tp->sprite);
+  gfx.bind_vertex_buffer(0, g.sprite_buffer);
   for (std::size_t i = 0; i < sprites.size(); i++) {
     if (!sprites[i].texture) continue;
-    SDL_GPUTextureSamplerBinding tex{sprites[i].texture, g.sprite_sampler};
-    SDL_BindGPUFragmentSamplers(pass, 0, &tex, 1);
-    SDL_DrawGPUPrimitives(pass, 6, 1, static_cast<Uint32>(i * 6), 0);
+    gfx.bind_texture(Stage::fragment, 0, sprites[i].texture, g.nearest);
+    gfx.draw(6, 1, static_cast<int>(i * 6));
   }
-  SDL_EndGPURenderPass(pass);
+  gfx.end_pass();
   return true;
 }
 
-bool MeshPass::draw_volumes(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const MeshView& view, std::span<const float> volumes, const VolumeStyle& style) {
+bool MeshPass::draw_volumes(const MeshTarget& target, const MeshView& view, std::span<const float> volumes, const VolumeStyle& style) {
   Gpu& g = *g_;
   const int count = static_cast<int>(volumes.size() / kVolumeFloats);
   if (count <= 0) return true;  // (sprites.ts: if (!volumes.count) return)
   const int W = target.width, H = target.height;
-  if (!cmd || !target.colour || W < 1 || H < 1 || !g.fixed_pipelines()) return false;
-  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : SDL_GPU_TEXTUREFORMAT_D32_FLOAT);
+  if (!target.colour || W < 1 || H < 1 || !g.fixed_pipelines()) return false;
+  Gfx& gfx = *g.gfx;
+  const bool bottom_up = target.bottom_up || gfx.bottom_up();
+  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : Format::depth32f);
   if (!tp) return false;
   if (!g.palette) {
-    SDL_Log("keel mesh pass: set_looks first.");
+    std::fprintf(stderr, "keel mesh pass: set_looks first.\n");
     return false;
   }
-  SDL_GPUTexture* depth = target.depth ? target.depth : g.own_depth;
+  Texture depth = target.depth ? target.depth : g.own_depth;
   if (!depth) {
-    SDL_Log("keel mesh pass: draw_volumes needs the target's depth (or a draw() first)");
+    std::fprintf(stderr, "keel mesh pass: draw_volumes needs the target's depth (or a draw() first)\n");
     return false;
   }
   double view_yaw = 0;
@@ -1570,33 +1369,19 @@ bool MeshPass::draw_volumes(SDL_GPUCommandBuffer* cmd, const MeshTarget& target,
   double sl = std::hypot(s0[0], s0[1], s0[2]);
   if (!(sl != 0)) sl = 1;
   // The instances, before the render pass.
-  const Uint32 bytes = static_cast<Uint32>(count * kVolumeFloats * sizeof(float));
+  const std::size_t bytes = static_cast<std::size_t>(count) * kVolumeFloats * sizeof(float);
   if (g.volume_capacity < bytes) {
-    if (g.volume_buffer) SDL_ReleaseGPUBuffer(g.device, g.volume_buffer);
-    SDL_GPUBufferCreateInfo bi{};
-    bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-    bi.size = std::max<Uint32>(bytes, 512 * kVolumeFloats * sizeof(float));
-    g.volume_buffer = SDL_CreateGPUBuffer(g.device, &bi);
-    g.volume_capacity = bi.size;
+    g.release(g.volume_buffer);
+    g.volume_capacity = std::max<std::size_t>(bytes, 512 * kVolumeFloats * sizeof(float));
+    g.volume_buffer = g.vertex_buffer(g.volume_capacity);
   }
-  {
-    SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, bytes, 0};
-    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(g.device, &tbi);
-    std::memcpy(SDL_MapGPUTransferBuffer(g.device, tb, false), volumes.data(), bytes);
-    SDL_UnmapGPUTransferBuffer(g.device, tb);
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
-    Gpu::copy_item(copy, tb, 0, {nullptr, g.volume_buffer, nullptr, bytes});
-    SDL_EndGPUCopyPass(copy);
-    SDL_ReleaseGPUTransferBuffer(g.device, tb);
-  }
-  SDL_GPUColorTargetInfo ct{};
-  ct.texture = target.colour, ct.load_op = SDL_GPU_LOADOP_LOAD, ct.store_op = SDL_GPU_STOREOP_STORE;
-  SDL_GPUDepthStencilTargetInfo dt{};
-  dt.texture = depth, dt.load_op = SDL_GPU_LOADOP_LOAD, dt.store_op = SDL_GPU_STOREOP_STORE;
-  dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-  SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-  SDL_BindGPUGraphicsPipeline(pass, target.bottom_up ? tp->volume_gl : tp->volume);
-  Program& V = g.vprog;
+  gfx.update_buffer(g.volume_buffer, volumes.data(), bytes);
+  PassDesc pd;
+  pd.colours = {{target.colour}};
+  pd.depth = DepthAttachment{depth, false, 1, true};
+  gfx.begin_pass(pd);
+  gfx.bind_pipeline(bottom_up ? tp->volume_gl : tp->volume);
+  Uniforms& V = g.vprog;
   auto l = [&](const char* n) { return V.loc(n); };
   V.f(l("uCenter"), {proj.origin[0], proj.origin[1], proj.origin[2]});
   V.f(l("uRight"), {proj.right[0], proj.right[1], proj.right[2]});
@@ -1616,14 +1401,13 @@ bool MeshPass::draw_volumes(SDL_GPUCommandBuffer* cmd, const MeshTarget& target,
   V.i(l("uScreen"), {static_cast<int>(style.screen.value_or(4))});
   V.i(l("uSteps"), {static_cast<int>(std::max(2.0, std::min(16.0, style.steps.value_or(8))))});
   V.i(l("uPaletteRow"), {detail::kPaletteRow});
-  V.f(l("kFlip"), {target.bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
-  SDL_GPUTextureSamplerBinding palette = g.bind(g.palette);
-  SDL_BindGPUFragmentSamplers(pass, 0, &palette, 1);
-  V.push(cmd);
-  SDL_GPUBufferBinding vb[2] = {{g.corners, 0}, {g.volume_buffer, 0}};
-  SDL_BindGPUVertexBuffers(pass, 0, vb, 2);
-  SDL_DrawGPUPrimitives(pass, 4, static_cast<Uint32>(count), 0, 0);
-  SDL_EndGPURenderPass(pass);
+  V.f(l("kFlip"), {bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
+  gfx.bind_texture(Stage::fragment, 0, g.palette, g.nearest);
+  V.push(gfx);
+  gfx.bind_vertex_buffer(0, g.corners);
+  gfx.bind_vertex_buffer(1, g.volume_buffer);
+  gfx.draw(4, count);
+  gfx.end_pass();
   return true;
 }
 
@@ -1641,16 +1425,18 @@ void MeshPass::set_particle_palette(std::span<const std::array<std::uint8_t, 3>>
   g.particle_palette_dirty = true;
 }
 
-bool MeshPass::draw_particles(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const ParticleCamera& cam, const ParticleFrame& frame) {
+bool MeshPass::draw_particles(const MeshTarget& target, const ParticleCamera& cam, const ParticleFrame& frame) {
   Gpu& g = *g_;
   if (frame.count <= 0) return true;  // (gpu.ts: if (pool.highWater === 0) return)
   const int W = target.width, H = target.height;
-  if (!cmd || !target.colour || W < 1 || H < 1 || !g.fixed_pipelines()) return false;
-  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : SDL_GPU_TEXTUREFORMAT_D32_FLOAT);
+  if (!target.colour || W < 1 || H < 1 || !g.fixed_pipelines()) return false;
+  Gfx& gfx = *g.gfx;
+  const bool bottom_up = target.bottom_up || gfx.bottom_up();
+  Gpu::TargetPipes* tp = g.target_pipelines(target.format, target.depth ? target.depth_format : Format::depth32f);
   if (!tp) return false;
-  SDL_GPUTexture* depth = target.depth ? target.depth : g.own_depth;
+  Texture depth = target.depth ? target.depth : g.own_depth;
   if (!depth || g.particle_palette_bytes.empty()) {
-    SDL_Log("keel mesh pass: draw_particles needs the target's depth (or a draw() first) and set_particle_palette");
+    std::fprintf(stderr, "keel mesh pass: draw_particles needs the target's depth (or a draw() first) and set_particle_palette\n");
     return false;
   }
   // The style table, each style's ramp filled from the palette (syncStyles); the state, a texel a slot (the rows path).
@@ -1666,7 +1452,7 @@ bool MeshPass::draw_particles(SDL_GPUCommandBuffer* cmd, const MeshTarget& targe
   if (g.state_rows < rows) {
     for (auto*& t : g.particle_state) {
       g.release(t);
-      t = g.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT, detail::kStateWidth, rows, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+      t = g.texture(Format::rgba32f, detail::kStateWidth, rows, use_sampled);
     }
     g.state_rows = rows;
   }
@@ -1677,41 +1463,25 @@ bool MeshPass::draw_particles(SDL_GPUCommandBuffer* cmd, const MeshTarget& targe
       for (int c = 0; c < 4; c++) state[static_cast<std::size_t>(k)][static_cast<std::size_t>(i * 4 + c)] = frame.slots[static_cast<std::size_t>(i * 16 + k * 4 + c)];
   }
   if (!g.particle_styles)
-    g.particle_styles = g.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT, detail::kStyleWidth, detail::kMaxStyles, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    g.particle_styles = g.texture(Format::rgba32f, detail::kStyleWidth, detail::kMaxStyles, use_sampled);
   const int prows = static_cast<int>(g.particle_palette_bytes.size() / (256 * 4));
   std::vector<Gpu::Upload> uploads;
   for (int k = 0; k < 4; k++)
-    uploads.push_back({g.particle_state[k], nullptr, state[static_cast<std::size_t>(k)].data(), static_cast<Uint32>(state[static_cast<std::size_t>(k)].size() * 4), detail::kStateWidth, rows});
-  uploads.push_back({g.particle_styles, nullptr, styles.data(), static_cast<Uint32>(styles.size() * 4), detail::kStyleWidth, detail::kMaxStyles});
+    uploads.push_back({g.particle_state[k], nullptr, state[static_cast<std::size_t>(k)].data(), static_cast<std::size_t>(state[static_cast<std::size_t>(k)].size() * 4), detail::kStateWidth, rows});
+  uploads.push_back({g.particle_styles, nullptr, styles.data(), static_cast<std::size_t>(styles.size() * 4), detail::kStyleWidth, detail::kMaxStyles});
   if (g.particle_palette_dirty) {
     g.release(g.particle_palette);
-    g.particle_palette = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 256, prows, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    uploads.push_back({g.particle_palette, nullptr, g.particle_palette_bytes.data(), static_cast<Uint32>(g.particle_palette_bytes.size()), 256, prows});
+    g.particle_palette = g.texture(Format::rgba8, 256, prows, use_sampled);
+    uploads.push_back({g.particle_palette, nullptr, g.particle_palette_bytes.data(), static_cast<std::size_t>(g.particle_palette_bytes.size()), 256, prows});
     g.particle_palette_dirty = false;
   }
-  {
-    Uint32 total = 0;
-    for (const auto& u : uploads) total += (u.bytes + 15u) & ~15u;
-    SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, total, 0};
-    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(g.device, &tbi);
-    auto* p = static_cast<std::uint8_t*>(SDL_MapGPUTransferBuffer(g.device, tb, false));
-    Uint32 at = 0;
-    for (const auto& u : uploads) std::memcpy(p + at, u.data, u.bytes), at += (u.bytes + 15u) & ~15u;
-    SDL_UnmapGPUTransferBuffer(g.device, tb);
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
-    at = 0;
-    for (const auto& u : uploads) Gpu::copy_item(copy, tb, at, u), at += (u.bytes + 15u) & ~15u;
-    SDL_EndGPUCopyPass(copy);
-    SDL_ReleaseGPUTransferBuffer(g.device, tb);
-  }
-  SDL_GPUColorTargetInfo ct{};
-  ct.texture = target.colour, ct.load_op = SDL_GPU_LOADOP_LOAD, ct.store_op = SDL_GPU_STOREOP_STORE;
-  SDL_GPUDepthStencilTargetInfo dt{};
-  dt.texture = depth, dt.load_op = SDL_GPU_LOADOP_LOAD, dt.store_op = SDL_GPU_STOREOP_STORE;
-  dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-  SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-  SDL_BindGPUGraphicsPipeline(pass, target.bottom_up ? tp->particle_gl : tp->particle);
-  Program& P = g.pprog;
+  g.upload(uploads);
+  PassDesc pd;
+  pd.colours = {{target.colour}};
+  pd.depth = DepthAttachment{depth, false, 1, true};
+  gfx.begin_pass(pd);
+  gfx.bind_pipeline(bottom_up ? tp->particle_gl : tp->particle);
+  Uniforms& P = g.pprog;
   auto l = [&](const char* n) { return P.loc(n); };
   const Vec3d eye = cam.eye ? *cam.eye : cam.center;
   P.f(l("uCenter"), {cam.center[0], cam.center[1], cam.center[2]});
@@ -1728,22 +1498,21 @@ bool MeshPass::draw_particles(SDL_GPUCommandBuffer* cmd, const MeshTarget& targe
   P.f(l("uDepthRange"), {std::max(W, H) / cam.pixels_per_metre * 4});
   P.f(l("uNow"), {frame.now});
   P.f(l("uFlow"), {frame.flow});
-  P.f(l("kFlip"), {target.bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
-  std::vector<SDL_GPUTextureSamplerBinding> vs(static_cast<std::size_t>(P.vs->sampler_count), g.bind(g.dummy_float));
+  P.f(l("kFlip"), {bottom_up ? 0.0 : 1.0, static_cast<double>(H)});
+  std::vector<Gpu::Bind> vs(static_cast<std::size_t>(P.vs->sampler_count), g.bind(g.dummy_float));
   const char* state_names[4] = {"uT0", "uT1", "uT2", "uT3"};
   for (int k = 0; k < 4; k++)
     if (const int at = P.sampler(state_names[k], true); at >= 0) vs[static_cast<std::size_t>(at)] = g.bind(g.particle_state[k]);
   if (const int at = P.sampler("uStyles", true); at >= 0) vs[static_cast<std::size_t>(at)] = g.bind(g.particle_styles);
-  SDL_BindGPUVertexSamplers(pass, 0, vs.data(), static_cast<Uint32>(vs.size()));
-  std::vector<SDL_GPUTextureSamplerBinding> fs(static_cast<std::size_t>(P.fs->sampler_count), g.bind(g.dummy_r8));
+  for (std::size_t i = 0; i < vs.size(); i++) gfx.bind_texture(Stage::vertex, static_cast<int>(i), vs[i].texture, vs[i].sampler);
+  std::vector<Gpu::Bind> fs(static_cast<std::size_t>(P.fs->sampler_count), g.bind(g.dummy_r8));
   if (const int at = P.sampler("uPalette", false); at >= 0) fs[static_cast<std::size_t>(at)] = g.bind(g.particle_palette);
   if (const int at = P.sampler("uSprites", false); at >= 0) fs[static_cast<std::size_t>(at)] = g.bind(g.sprites);
-  SDL_BindGPUFragmentSamplers(pass, 0, fs.data(), static_cast<Uint32>(fs.size()));
-  P.push(cmd);
-  SDL_GPUBufferBinding vb{g.corners, 0};
-  SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-  SDL_DrawGPUPrimitives(pass, 4, static_cast<Uint32>(frame.count), 0, 0);
-  SDL_EndGPURenderPass(pass);
+  for (std::size_t i = 0; i < fs.size(); i++) gfx.bind_texture(Stage::fragment, static_cast<int>(i), fs[i].texture, fs[i].sampler);
+  P.push(gfx);
+  gfx.bind_vertex_buffer(0, g.corners);
+  gfx.draw(4, frame.count);
+  gfx.end_pass();
   return true;
 }
 
@@ -1752,24 +1521,21 @@ MeshTarget MeshPass::picture(int width, int height) {
   if (!g.pic_colour || g.pic_w != width || g.pic_h != height) {
     g.release(g.pic_colour);
     g.release(g.pic_depth);
-    g.pic_colour = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, width, height, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    g.pic_depth = g.texture(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, width, height, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    g.pic_colour = g.texture(Format::rgba8, width, height, use_colour_target | use_sampled);
+    g.pic_depth = g.texture(Format::depth32f, width, height, use_depth_target | use_sampled);
     g.pic_w = width, g.pic_h = height;
   }
   MeshTarget t;
   t.colour = g.pic_colour, t.depth = g.pic_depth, t.width = width, t.height = height, t.bottom_up = true;
-  t.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, t.depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+  t.format = Format::rgba8, t.depth_format = Format::depth32f;
   return t;
 }
 
-void MeshPass::present(SDL_GPUCommandBuffer* cmd, const MeshTarget& picture, SDL_GPUTexture* into) {
-  SDL_GPUBlitInfo b{};
-  b.source.texture = picture.colour, b.source.w = static_cast<Uint32>(picture.width), b.source.h = static_cast<Uint32>(picture.height);
-  b.destination.texture = into, b.destination.w = static_cast<Uint32>(picture.width), b.destination.h = static_cast<Uint32>(picture.height);
-  b.load_op = SDL_GPU_LOADOP_DONT_CARE;
-  b.flip_mode = SDL_FLIP_VERTICAL;
-  b.filter = SDL_GPU_FILTER_NEAREST;
-  SDL_BlitGPUTexture(cmd, &b);
+void MeshPass::present(const MeshTarget& picture, Texture into) {
+  // (A picture is laid out as WebGL's: SDL's targets are shown top row first, GL's are WebGL's too.)
+  g_->gfx->blit(picture.colour, into, !g_->gfx->bottom_up());
 }
+
+bool MeshPass::read(const MeshTarget& target, std::vector<std::uint8_t>& out) { return g_->gfx->read_rgba8(target.colour, out, target.bottom_up || g_->gfx->bottom_up()); }
 
 }  // namespace keel::gpu

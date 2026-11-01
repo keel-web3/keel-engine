@@ -1,5 +1,5 @@
-// KEEL's live mesh renderer -- @keel-engine/bake drawMeshes (draw-mesh.ts), the renderer REDLINE races on -- on SDL3's GPU
-// layer. The same passes, the same uniforms and the same shader math (its GLSL is generated from the engine's own strings:
+// KEEL's live mesh renderer -- @keel-engine/bake drawMeshes (draw-mesh.ts), the renderer REDLINE races on -- on keel::gpu::Gfx,
+// so on SDL3's GPU layer and on GL. The same passes, the same uniforms and the same shader math (its GLSL is generated from the engine's own strings:
 // native/tools/meshpass/gen-shaders.mjs):
 //
 //   cull      the frustum keeps what the shot can see (cull.ts); a draw's LOD mesh stands in below a quarter pixel
@@ -11,16 +11,19 @@
 //             mirrors, tints, fog, filters, weather -- and the contract depth, for whatever composites after
 //   pass 3    bloom: light off the parts that burn, in their own shape (bloom.ts)
 //
-//   keel::gpu::MeshPass pass(device);
+//   keel::gpu::MeshPass pass(gfx);
 //   int car = pass.set_mesh("car", mesh);                 // a LookMesh, kept on the GPU
 //   pass.set_looks(looks);                                // a LookTable's textures (looks.ts)
-//   pass.draw(cmd, target, keel::gpu::projection_of(shot, w, h), draws, style);   // outside any render pass
+//   gfx.begin_frame();
+//   pass.draw(target, keel::gpu::projection_of(shot, w, h), draws, style);       // outside any render pass
+//   gfx.end_frame();
 //
-// Orientation: the target comes out top row first, as SDL shows it. Internally every intermediate target is laid out row for
-// row as WebGL lays it out, so the G-buffer arithmetic is the browser's to the texel.
+// Orientation: on SDL a target comes out top row first, as SDL shows it, unless it's bottom_up. On GL every target is bottom-up,
+// as WebGL's own. Internally every intermediate target is laid out row for row as WebGL lays it out, so the G-buffer arithmetic is
+// the browser's to the texel.
 #pragma once
 
-#include <SDL3/SDL.h>
+#include "keel/gpu/gfx.hpp"
 
 #include <array>
 #include <cstdint>
@@ -224,16 +227,16 @@ struct MeshStats {
  * in the browser. Without one the pass keeps its own (cleared with `clear`, kept between calls otherwise, as a canvas's is).
  */
 struct MeshTarget {
-  SDL_GPUTexture* colour = nullptr;
-  SDL_GPUTextureFormat format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-  SDL_GPUTexture* depth = nullptr;
-  SDL_GPUTextureFormat depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+  Texture colour = nullptr;
+  Format format = Format::rgba8;
+  Texture depth = nullptr;
+  Format depth_format = Format::depth32f;
   int width = 0, height = 0;
   /**
    * Its rows are WebGL's (bottom row first) rather than SDL's. Every pass then rasterizes exactly as the browser's canvas
    * does, down to which pixel a primitive's edge through a pixel centre lands on (a particle streak's head row): drawn in
    * the other orientation, a top edge becomes a bottom one and the rasterizer's top-left rule keeps the other pixel.
-   * MeshPass::picture() makes one and present() shows it, flipped, in a target.
+   * MeshPass::picture() makes one and present() shows it in a target. On GL every target is one, whatever this says.
    */
   bool bottom_up = false;
 };
@@ -289,18 +292,20 @@ struct ShaderReflection {
   const char* const* samplers;
   int sampler_count;
 };
-/** The generated layout of one keelmesh_* shader (src/mesh_pass_shaders.cpp), or nullptr. */
+/** The generated layout of one embedded keelmesh_* shader (src/mesh_pass_shaders.cpp), or nullptr. */
 const ShaderReflection* mesh_shader(std::string_view name);
+/** The same for the live GLSL ES 3.00 set (src/mesh_pass_gles.cpp): its own layouts, with no kFlip. */
+const ShaderReflection* gles_mesh_shader(std::string_view name);
 inline constexpr int kMeshSlots = 32, kMeshLights = 16, kBloomReach = 6, kBloomTile = 16, kBloomReduce = 4;
 inline constexpr int kCurveSamples = 32, kMaxStyles = 256, kStyleWidth = kCurveSamples + 4, kSpriteCell = 8, kStateWidth = 1024, kPaletteRow = 4096;
 inline constexpr double kFlowPeriod = 4096;
-struct Program;
+struct Uniforms;
 }  // namespace detail
 
 class MeshPass {
  public:
-  /** Builds the pipelines lazily per target format. `device` must outlive the pass. */
-  explicit MeshPass(SDL_GPUDevice* device);
+  /** Builds the pipelines lazily per target format. `gfx` must outlive the pass. */
+  explicit MeshPass(Gfx& gfx);
   MeshPass(const MeshPass&) = delete;
   MeshPass& operator=(const MeshPass&) = delete;
   ~MeshPass();
@@ -314,26 +319,28 @@ class MeshPass {
   void set_looks(const LookSet& looks);
 
   /**
-   * drawMeshes. Records its copy pass and render passes into `cmd`, so it must be called outside any render or copy pass.
+   * drawMeshes. Records its uploads and render passes into the open frame, so it must be called outside any render pass.
    * Returns false (and logs) when it cannot draw (no looks yet, a pipeline failed).
    */
-  bool draw(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const MeshView& view, std::span<const MeshDraw> draws, const MeshStyle& style = {});
+  bool draw(const MeshTarget& target, const MeshView& view, std::span<const MeshDraw> draws, const MeshStyle& style = {});
 
   /**
    * drawVolumes: puffs of smoke, fire and dust ray-marched through curl-warped noise, cut to the look palette's ramps through
    * the dither screen, depth-tested against (and writing) the target's depth -- after draw(), as KEEL draws them.
    */
-  bool draw_volumes(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const MeshView& view, std::span<const float> volumes, const VolumeStyle& style = {});
+  bool draw_volumes(const MeshTarget& target, const MeshView& view, std::span<const float> volumes, const VolumeStyle& style = {});
 
   /** The particle renderer's palette (setPalette): colours (r, g, b bytes) and ramps by name (base, length). */
   void set_particle_palette(std::span<const std::array<std::uint8_t, 3>> colours, std::span<const std::pair<std::string, std::array<int, 2>>> ramps);
   /** createParticleRenderer's draw: every slot as a pixel-art speck, disc, sprite or streak, depth-tested -- after draw(). */
-  bool draw_particles(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, const ParticleCamera& camera, const ParticleFrame& frame);
+  bool draw_particles(const MeshTarget& target, const ParticleCamera& camera, const ParticleFrame& frame);
 
   /** A picture owned by the pass, laid out as WebGL's (bottom_up): draw a frame's passes into it, then present() it. */
   MeshTarget picture(int width, int height);
-  /** Shows a bottom-up picture in a target of the same size (a vertical-flip blit), outside any render pass. */
-  void present(SDL_GPUCommandBuffer* cmd, const MeshTarget& picture, SDL_GPUTexture* into);
+  /** Shows a bottom-up picture in a target of the same size (on SDL a vertical-flip blit), outside any render pass. */
+  void present(const MeshTarget& picture, Texture into);
+  /** A target's colour in memory: R, G, B, A bytes, the picture's top row first. Waits for the GPU. */
+  bool read(const MeshTarget& target, std::vector<std::uint8_t>& out);
 
   /**
    * Pixel sprites (a specimen drawn by keel/sprite.hpp, the cartridge's art compiler) placed after draw() as KEEL places its
@@ -342,11 +349,11 @@ class MeshPass {
    * depth), tested against and writing the target's depth. Transparent texels are skipped. Outside any render pass.
    */
   struct SpriteDraw {
-    SDL_GPUTexture* texture = nullptr;
+    Texture texture = nullptr;
     float x = 0, y = 0, w = 0, h = 0;
     double depth = 0;
   };
-  bool draw_sprites(SDL_GPUCommandBuffer* cmd, const MeshTarget& target, std::span<const SpriteDraw> sprites, double range = 1000);
+  bool draw_sprites(const MeshTarget& target, std::span<const SpriteDraw> sprites, double range = 1000);
 
   const MeshStats& stats() const { return stats_; }
 

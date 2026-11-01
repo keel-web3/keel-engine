@@ -2,14 +2,15 @@
 #
 #   keel       the engine, no platform code: deterministic math, seeds, colour, the bit codec, specimen programs, meshes, rigs,
 #              matter, particles. See keel/CMakeLists.txt.
-#   keel_gpu   the live mesh renderer on SDL3's GPU layer (Metal, Vulkan, D3D12). Off unless KEEL_BUILD_GPU is on.
+#   keel_gpu   the live mesh renderer: keel_gpu_core on keel::gpu::Gfx, keel_gpu with SDL3's GPU layer (Metal, Vulkan, D3D12),
+#              keel_gpu_gl with GL (WebGL2, desktop GL). Off unless KEEL_BUILD_GPU is on. Under emscripten it needs no SDL.
 #
 # Private code plugs in from a companion checkout: see README.md and cmake/plugin.cmake.
 cmake_minimum_required(VERSION 3.20)
 project(keel_native VERSION 0.1.0 LANGUAGES C CXX)
 
 option(KEEL_BUILD_TESTS "Build the shared vector runner" ON)
-option(KEEL_BUILD_GPU "Build keel_gpu (needs SDL3)" OFF)
+option(KEEL_BUILD_GPU "Build keel_gpu (needs SDL3 natively, nothing under emscripten)" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,7 +36,9 @@ include(cmake/plugin.cmake)
 add_subdirectory(keel)
 
 if(KEEL_BUILD_GPU)
-  include(cmake/sdl3.cmake)
+  if(NOT EMSCRIPTEN)
+    include(cmake/sdl3.cmake)
+  endif()
   add_subdirectory(gpu)
 endif()
 
