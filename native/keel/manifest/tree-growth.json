@@ -1,0 +1,128 @@
+{
+ "id": "keel/tree-growth",
+ "deps": [
+  "core"
+ ],
+ "source": {
+  "repo": "https://github.com/Ravonus/keel-modules",
+  "file": "modules/keel-web3/generative/tree-growth/src/index.ts",
+  "needs": []
+ },
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": {
+  "recipe": "species, seed",
+  "identity": "GrowInput: species or mix, seed, node budget",
+  "list": [
+   {
+    "path": "trunk",
+    "kind": "trunk",
+    "tags": [
+     "structure"
+    ],
+    "on": "the ground",
+    "source": "internodes of order 0",
+    "id": "node_parts: 0"
+   },
+   {
+    "path": "limb[b]",
+    "kind": "limb, or frond on a palm",
+    "tags": [
+     "structure"
+    ],
+    "on": "the trunk",
+    "source": "sectors' main limbs: a node a higher order than its parent, on the trunk",
+    "id": "node_parts: its base node"
+   },
+   {
+    "path": "limb[b].branch[c]",
+    "kind": "branch",
+    "tags": [
+     "structure"
+    ],
+    "on": "the limb or branch it leaves",
+    "source": "sectors' side branches",
+    "id": "node_parts: its base node"
+   },
+   {
+    "path": "<part>.leaf[i], .blossom[i], .fruit[i]",
+    "kind": "leaf, blossom, fruit",
+    "tags": [
+     "leaf"
+    ],
+    "on": "its node",
+    "source": "LeafSlots",
+    "id": "the slot's index"
+   },
+   {
+    "path": "root[i]",
+    "kind": "root",
+    "tags": [
+     "structure"
+    ],
+    "on": "the trunk foot",
+    "source": "model.roots",
+    "id": "its index"
+   }
+  ],
+  "table": "tree_parts(model, slots): path, kind, id, base, nodes",
+  "alone": {
+   "function": "tree_limb",
+   "vector": "tree-growth.limb",
+   "note": "Same bits as cut from the whole. The tree is still simulated: buds compete for light through one shadow grid, so a limb has no growth of its own to run. tree_limb goes through shared_tree, so that's once per arguments"
+  },
+  "lowerLevels": "tree-render's rungs keep node and slot ids in their part arrays; node_parts maps those to the limb or branch",
+  "args": [
+   {
+    "name": "species",
+    "type": "string",
+    "default": "cherry",
+    "note": "20 ids; anything else grows a cherry"
+   },
+   {
+    "name": "seed",
+    "type": "u32",
+    "default": 0
+   },
+   {
+    "name": "max_nodes",
+    "type": "double",
+    "default": 4800,
+    "range": "64..6000"
+   },
+   {
+    "name": "mix",
+    "type": "map<string,double>",
+    "note": "a hybrid; replaces species"
+   },
+   {
+    "name": "age",
+    "type": "cycle_at(model, age_years, lifespan_years)",
+    "note": "gives the cycle tree_frame takes"
+   },
+   {
+    "name": "cycle",
+    "type": "double",
+    "range": "0..cycles"
+   },
+   {
+    "name": "ground",
+    "type": "double",
+    "default": 0
+   },
+   {
+    "name": "grand",
+    "type": "double or nothing",
+    "note": "grand: true is 1"
+   },
+   {
+    "name": "sag",
+    "type": "double",
+    "default": 6e-06,
+    "note": "bend_frame"
+   }
+  ],
+  "shared": "shared_tree: the same arguments give the same pointer while anyone holds it",
+  "save": "save_tree and load_tree: every model in the suite goes through them before it's read",
+  "steps": "TreeGrower: one growth cycle a step, saved and loaded mid-way in tree-growth.steps"
+ }
+}

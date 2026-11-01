@@ -9,6 +9,9 @@
 //   alone     a module with parts names the function and the vector that build one part alone, and that vector exists
 //
 // A module with no packages/<module>/src/module.ts, or an error code in the output, fails: a check that can't run isn't a pass.
+// The one exception is a public module whose TS lives in keel-modules: its manifest's `source` names the file, that file's sha256
+// must be pinned in vectors/keel-modules.json, and `source.needs` stands for the module.ts line. With that repo beside this one
+// (KEEL_MODULES_DIR, or a keel-modules folder above) the file's keel.module.json must give the same id and license MIT.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -25,16 +28,36 @@ const declared = new Map([...cmake.matchAll(/^keel_module\(([\w-]+)(?: DEPS ([\w
 const files = new Set(readdirSync(join(ROOT, "native/keel/manifest")).map((f) => f.replace(".json", "")));
 for (const f of files) if (!declared.has(f)) fail("KM001", f, "a manifest with no library.", "add keel_module or remove the manifest.");
 
+const pins = JSON.parse(readFileSync(join(ROOT, "vectors/keel-modules.json"), "utf8")).files;
+const modulesRepo = (() => {
+  if (process.env.KEEL_MODULES_DIR) return process.env.KEEL_MODULES_DIR;
+  for (let at = ROOT; ; at = dirname(at)) {
+    if (existsSync(join(at, "keel-modules/modules"))) return join(at, "keel-modules");
+    if (dirname(at) === at) return null;
+  }
+})();
+
 const hostMath = new Set();
 for (const [name, deps] of declared) {
   if (!files.has(name)) { fail("KM002", name, "no manifest.", `add native/keel/manifest/${name}.json.`); continue; }
   const manifest = JSON.parse(readFileSync(join(ROOT, "native/keel/manifest", `${name}.json`), "utf8"));
   if (manifest.hostMath) hostMath.add(name);
   const tsPath = join(ROOT, "packages", name, "src/module.ts");
-  if (!existsSync(tsPath)) { fail("KM003", name, "no TS module of that name.", "name the library after its package."); continue; }
-  const ts = readFileSync(tsPath, "utf8");
-  if (!ts.includes(`"${manifest.id}"`)) fail("KM004", name, `TS module doesn't declare ${manifest.id}.`, "copy the id from module.ts.");
-  const needs = [...(ts.match(/needs:\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"keel\/([\w-]+)@/g)].map((m) => m[1]);
+  let needs;
+  if (manifest.source) {
+    if (!pins[manifest.source.file]) { fail("KM013", name, `${manifest.source.file} isn't pinned.`, "add it to vectors/keel-modules.json."); continue; }
+    const meta = modulesRepo ? join(modulesRepo, dirname(dirname(manifest.source.file)), "keel.module.json") : null;
+    if (meta && existsSync(meta)) {
+      const info = JSON.parse(readFileSync(meta, "utf8"));
+      if (`keel/${info.id}` !== manifest.id || info.license !== "MIT") fail("KM013", name, `keel.module.json says ${info.id}, ${info.license}.`, "the id must match and the license be MIT.");
+    }
+    needs = manifest.source.needs;
+  } else {
+    if (!existsSync(tsPath)) { fail("KM003", name, "no TS module of that name.", "name the library after its package."); continue; }
+    const ts = readFileSync(tsPath, "utf8");
+    if (!ts.includes(`"${manifest.id}"`)) fail("KM004", name, `TS module doesn't declare ${manifest.id}.`, "copy the id from module.ts.");
+    needs = [...(ts.match(/needs:\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"keel\/([\w-]+)@/g)].map((m) => m[1]);
+  }
   if ([...deps].sort().join() !== [...manifest.deps].sort().join()) fail("KM005", name, `CMake says [${deps}], the manifest [${manifest.deps}].`, "make them equal.");
   for (const d of deps) if (!needs.includes(d) && !(d === "core" && manifest.hostMath)) fail("KM006", name, `links ${d}, not in its needs [${needs}].`, "drop the dependency, or change the TS module first.");
   for (const n of needs) if (declared.has(n) && !deps.includes(n)) fail("KM011", name, `needs ${n}, which has a library, and doesn't link it.`, "add it to DEPS.");

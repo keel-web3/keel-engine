@@ -182,6 +182,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_city_ops(table);
   keel::vectors::add_architecture_ops(table);
   keel::vectors::add_tree_ops(table);
+  keel::vectors::add_tree_growth_ops(table);
   keel::vectors::add_lit_ops(table);
   keel::vectors::add_lit_geo_ops(table);
   keel::vectors::add_lit_scene_ops(table);

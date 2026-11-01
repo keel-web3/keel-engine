@@ -447,7 +447,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
    "verbatim": false,
-   "sha256": "2fc06d3af9d356ff1ad80ec4b90ed5e10bbfa55c83a7818361de46400f7a1dc3"
+   "sha256": "40d53f50f5a1936538abc0986027f5d5ba0e1007556cdfd8163529c555ffef2f"
   },
   {
    "path": "native/keel/include/keel/json.hpp",
@@ -1045,7 +1045,7 @@
    "licence": "MIT, with Sun fdlibm and V8 BSD notices kept in the file, see NOTICE",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
    "verbatim": false,
-   "sha256": "7ca66da8a8421b7b206b1b2eb89eedd2a7682faf25c45eb8d2161870696b62e9"
+   "sha256": "4cfe9c0c865574a8456605b288b7eaae85c1c1287ab7c769a5527d4b9990e33b"
   },
   {
    "path": "native/keel/src/bake/look_table.cpp",
@@ -1233,6 +1233,8 @@
   "native/keel/include/keel/sdf.hpp",
   "native/keel/include/keel/sprite_store.hpp",
   "native/keel/include/keel/targets.hpp",
+  "native/keel/include/keel/tree_fit.hpp",
+  "native/keel/include/keel/tree_growth.hpp",
   "native/keel/include/keel/tree_mechanics.hpp",
   "native/keel/manifest/architecture.json",
   "native/keel/manifest/bake.json",
@@ -1245,6 +1247,7 @@
   "native/keel/manifest/particles.json",
   "native/keel/manifest/physics.json",
   "native/keel/manifest/road.json",
+  "native/keel/manifest/tree-growth.json",
   "native/keel/manifest/tree-mechanics.json",
   "native/keel/src/architecture/build.hpp",
   "native/keel/src/architecture/business.cpp",
@@ -1342,6 +1345,10 @@
   "native/keel/src/road/field.cpp",
   "native/keel/src/road/graph.cpp",
   "native/keel/src/road/path.cpp",
+  "native/keel/src/tree-growth/grow.cpp",
+  "native/keel/src/tree-growth/grow_detail.hpp",
+  "native/keel/src/tree-growth/pose.cpp",
+  "native/keel/src/tree-growth/species.cpp",
   "native/keel/src/tree-mechanics/mechanics.cpp",
   "native/keel/test/CMakeLists.txt",
   "native/keel/test/size/one_ground.cpp",
@@ -1374,6 +1381,8 @@
   "native/keel/test/vectors/road_ops.cpp",
   "native/keel/test/vectors/screen_ops.cpp",
   "native/keel/test/vectors/specimen_ops.cpp",
+  "native/keel/test/vectors/tree_growth_ops.cpp",
+  "native/keel/test/vectors/tree_growth_ops.hpp",
   "native/keel/test/vectors/tree_ops.cpp",
   "native/keel/test/vectors/vectors.hpp",
   "native/tools/bake-hybrid-schema.ts",

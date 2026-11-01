@@ -2,6 +2,7 @@
 //
 //   node vectors/tools/generate.ts           on Apple silicon: the js.* suite pins that host's Math, see ../README.md
 //   node vectors/tools/generate.ts --check
+//   node vectors/tools/generate.ts --follow  also moves the pin to the keel-modules found, see keel-modules.ts
 //
 // Inputs are fixed here; every output comes from ops.ts, so a suite can't record anything the engine doesn't compute. Numbers are
 // IEEE bit patterns, never decimal text.
@@ -17,7 +18,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COURSE, SKIM, YARD, slab } from "../../packages/physics/test/fixtures.ts";
 import { compatInputs } from "./retro-ops.ts";
+import { SOURCE_STATE, writePin } from "./keel-modules.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
+import { TREE_GROWTH_CASES } from "./tree-growth-cases.ts";
 
 import { R180 } from "../../packages/lit/src/constants.ts";
 
@@ -619,7 +622,7 @@ function litShader(): string[] {
   return out;
 }
 
-const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
+const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[]; source?: "keel-modules" }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
   { name: "js-math", ts: "darwin-arm64", cases: jsMath },
@@ -641,6 +644,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "city", ts: "any", cases: cities },
   { name: "architecture", ts: "any", cases: architecture },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
+  { name: "tree-growth", ts: "darwin-arm64", cases: () => TREE_GROWTH_CASES(line), source: "keel-modules" },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
@@ -663,14 +667,22 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
 
 const check = process.argv.includes("--check");
 const manifest = { format: "keel-vectors@1", suites: [] as unknown[] };
+const committed = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as { suites: Array<{ name: string }> };
 let stale = 0;
 mkdirSync(join(ROOT, "suites"), { recursive: true });
 for (const suite of SUITES) {
+  // A suite whose TypeScript isn't here stays exactly as committed: see keel-modules.ts. It's kept, not checked, and says which.
+  if (suite.source && SOURCE_STATE !== "here") {
+    const kept = committed.suites.find((entry) => entry.name === suite.name);
+    if (kept) manifest.suites.push(kept);
+    console.log(`${suite.name}: kept as committed, not checked (${suite.source} source ${SOURCE_STATE})`);
+    continue;
+  }
   const rows = suite.cases();
   if (suite.ts === "any" && rows.some((r) => ARM64_ONLY.test(r))) throw new Error(`${suite.name}: host-bound op in a suite marked any`);
   const text = `# keel-vectors@1 suite=${suite.name}\n${rows.join("\n")}\n`;
   const file = `suites/${suite.name}.vec`;
-  manifest.suites.push({ name: suite.name, file, sha256: createHash("sha256").update(text).digest("hex"), cases: rows.length, ts: suite.ts });
+  manifest.suites.push({ name: suite.name, file, sha256: createHash("sha256").update(text).digest("hex"), cases: rows.length, ts: suite.ts, ...(suite.source ? { source: suite.source } : {}) });
   if (check) {
     const same = readFileSync(join(ROOT, file), "utf8") === text;
     if (!same) stale += 1;
@@ -681,4 +693,5 @@ for (const suite of SUITES) {
   }
 }
 if (!check) writeFileSync(join(ROOT, "manifest.json"), `${JSON.stringify(manifest, null, 1)}\n`);
+if (!check && process.argv.includes("--follow")) writePin();
 process.exit(stale ? 1 : 0);

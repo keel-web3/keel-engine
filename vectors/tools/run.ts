@@ -8,16 +8,18 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SOURCE_STATE } from "./keel-modules.ts";
 import { OPS } from "./ops.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const manifest = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as { suites: Array<{ name: string; file: string; sha256: string; cases: number; ts: string }> };
+const manifest = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as { suites: Array<{ name: string; file: string; sha256: string; cases: number; ts: string; source?: string }> };
 const host = `${process.platform}-${process.arch}`;
 let failed = 0, cases = 0;
 for (const suite of manifest.suites) {
   const text = readFileSync(join(ROOT, suite.file), "utf8");
   if (createHash("sha256").update(text).digest("hex") !== suite.sha256) throw new Error(`${suite.name}: file isn't the manifest's`);
   if (suite.ts !== "any" && suite.ts !== host) { console.log(`${suite.name}: skipped, pins ${suite.ts}`); continue; }
+  if (suite.source && SOURCE_STATE !== "here") { console.log(`${suite.name}: skipped, ${suite.source} source ${SOURCE_STATE}`); continue; }
   let passed = 0, count = 0;
   for (const row of text.split("\n")) {
     if (!row || row.startsWith("#")) continue;

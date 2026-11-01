@@ -149,6 +149,14 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "tree-growth",
+   "file": "suites/tree-growth.vec",
+   "sha256": "3a6d7ad86d4a934b1b91285321db0929fbad57c1f7c092b2730bd1ab1020032a",
+   "cases": 1349,
+   "ts": "darwin-arm64",
+   "source": "keel-modules"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",
