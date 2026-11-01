@@ -590,13 +590,14 @@ int run_step(const Args& a) {
 namespace {
 
 // One line, and whether it holds. Prints only under text; the JSON goes out whole at the end.
-Diagnostic run_diag(Code code, const std::string& message) {
-  Diagnostic d;
-  d.code = code;
-  d.span.line = 1;
-  d.span.col = 1;
-  d.message = message;
-  return d;
+// One failed run line. It goes through Diagnostics, as every other error does.
+void add_item(Items& items, Code code, const std::string& message, const std::string& file) {
+  Diagnostics found;
+  Span span;
+  span.line = 1;
+  span.col = 1;
+  found.add(code, span, message);
+  for (const Diagnostic& d : found.all()) items.emplace_back(d, file);
 }
 
 Code broken_code(const std::string& line) {
@@ -648,9 +649,9 @@ int run_replay(const Args& a) {
   }
   Items items;
   for (const std::string& line : v.broken) {
-    items.emplace_back(run_diag(broken_code(line), line), file);
+    add_item(items, broken_code(line), line, file);
   }
-  if (!v.repeats) items.emplace_back(run_diag(Code::MOL0613, "the digest differs at " + v.differs_at + " on the same source"), file);
+  if (!v.repeats) add_item(items, Code::MOL0613, "the digest differs at " + v.differs_at + " on the same source", file);
   if (a.json) {
     JsonValue out;
     out.set("replay") = json_text(file);
@@ -712,7 +713,7 @@ int run_test(const Args& a) {
     JsonValue replay;
     std::string why;
     if (!load_replay(file, replay, why)) {
-      items.emplace_back(run_diag(Code::MOL0614, why), file);
+      add_item(items, Code::MOL0614, why, file);
       continue;
     }
     if (base_name(replay_entry(file, replay)) != base_name(entry)) continue;
@@ -720,7 +721,7 @@ int run_test(const Args& a) {
     JsonValue line;
     line.set("replay") = json_text(base_name(file));
     if (!judge(slice, file, replay, v)) {
-      items.emplace_back(run_diag(Code::MOL0614, v.bad), file);
+      add_item(items, Code::MOL0614, v.bad, file);
       line.set("status") = json_text("bad");
       results.items.push_back(line);
       continue;
@@ -729,21 +730,21 @@ int run_test(const Args& a) {
     std::string status = "held";
     if (!v.broken.empty()) {
       status = "failed";
-      items.emplace_back(run_diag(broken_code(v.broken[0]), v.broken[0]), file);
+      add_item(items, broken_code(v.broken[0]), v.broken[0], file);
     } else if (before == nullptr) {
       status = "never failed";
-      items.emplace_back(run_diag(Code::MOL0616, "this replay was never seen to fail, so it proves nothing yet"), file);
+      add_item(items, Code::MOL0616, "this replay was never seen to fail, so it proves nothing yet", file);
     } else if (before->str("source") == slice.source) {
       status = "not fixed";
-      items.emplace_back(run_diag(Code::MOL0616, "it's marked as failing on this very source, and now it passes, so a run doesn't repeat"), file);
+      add_item(items, Code::MOL0616, "it's marked as failing on this very source, and now it passes, so a run doesn't repeat", file);
     } else {
       held += 1;
     }
-    if (!v.repeats) items.emplace_back(run_diag(Code::MOL0613, "the digest differs at " + v.differs_at + " on the same source"), file);
+    if (!v.repeats) add_item(items, Code::MOL0613, "the digest differs at " + v.differs_at + " on the same source", file);
     line.set("status") = json_text(status);
     results.items.push_back(line);
   }
-  if (files.empty()) items.emplace_back(run_diag(Code::MOL0616, "no *.replay.json beside this entry, so nothing is proved yet"), entry);
+  if (files.empty()) add_item(items, Code::MOL0616, "no *.replay.json beside this entry, so nothing is proved yet", entry);
   bool ok = items.empty();
   if (a.json) {
     JsonValue out;
