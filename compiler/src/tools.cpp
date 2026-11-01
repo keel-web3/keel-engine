@@ -115,6 +115,10 @@ int build_slice(const std::string& entry, bool json, Slice& out) {
   if (has_host) files["host.hpp"] = host;
   std::string all;
   for (const auto& [name, text] : files) all += name + "\n" + text + "\n";
+  // The evidence compiles these same files with emcc.
+  if (const char* keep = std::getenv("MOLTEN_RUN_SOURCE"); keep != nullptr && *keep != 0) {
+    for (const auto& [name, text] : files) std::ofstream(fs::path(keep) / name, std::ios::binary) << text;
+  }
   std::string key = sha256(all).substr(0, 24);
   fs::path dir = cache_dir() / key;
   out.entry = entry;
@@ -241,6 +245,10 @@ bool lookup(const JsonValue& snap, const std::string& path, JsonValue& out, std:
   if (rest.empty()) {
     if (row >= 0) out = row_of(row);
     else out = *table;
+    return true;
+  }
+  if (rest == "count" && row < 0) {
+    out = json_number(count);
     return true;
   }
   std::string first = rest.substr(0, rest.find('.'));
@@ -576,6 +584,11 @@ Diagnostic run_diag(Code code, const std::string& message) {
   return d;
 }
 
+Code broken_code(const std::string& line) {
+  bool expected = line.find(", and ") != std::string::npos || line.find(", under ") != std::string::npos || line.find(", over ") != std::string::npos || line.rfind("expect ", 0) == 0;
+  return expected ? Code::MOL0617 : Code::MOL0615;
+}
+
 }  // namespace
 
 int run_replay(const Args& a) {
@@ -605,8 +618,7 @@ int run_replay(const Args& a) {
   }
   Items items;
   for (const std::string& line : v.broken) {
-    bool expected = line.find(", and ") != std::string::npos || line.find(", under ") != std::string::npos || line.find(", over ") != std::string::npos || line.rfind("expect ", 0) == 0;
-    items.emplace_back(run_diag(expected ? Code::MOL0617 : Code::MOL0615, line), file);
+    items.emplace_back(run_diag(broken_code(line), line), file);
   }
   if (!v.repeats) items.emplace_back(run_diag(Code::MOL0613, "the digest differs at " + v.differs_at + " on the same source"), file);
   if (a.json) {
@@ -685,7 +697,7 @@ int run_test(const Args& a) {
     std::string status = "held";
     if (!v.broken.empty()) {
       status = "failed";
-      items.emplace_back(run_diag(Code::MOL0615, v.broken[0]), file);
+      items.emplace_back(run_diag(broken_code(v.broken[0]), v.broken[0]), file);
     } else if (before == nullptr) {
       status = "never failed";
       items.emplace_back(run_diag(Code::MOL0616, "this replay was never seen to fail, so it proves nothing yet"), file);

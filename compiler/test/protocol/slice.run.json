@@ -1,0 +1,1 @@
+{"schema":"molten-replay@1","entry":"slice.mol","seed":7,"frames":90,"inputs":[{"frame":10,"send":"bump","to":2,"value":{"by":3}},{"frame":40,"send":"bump","to":1,"value":{"by":-1}},{"frame":40,"send":"bump","to":2,"value":{"by":4}},{"frame":60,"spawn":"Count","value":{"id":3,"rate":1.5}}]}

@@ -469,7 +469,7 @@ int see_run(const Args& a) {
   // At most 24 points in text: the picture holds the rest.
   size_t stride = std::max<size_t>(1, values.size() / 24);
   std::string lines;
-  for (size_t i = 0; i < values.size(); i += stride) {
+  for (size_t i = 0; i < values.size(); i = i + stride < values.size() || i + 1 == values.size() ? i + stride : values.size() - 1) {
     char number[48];
     std::snprintf(number, sizeof(number), "%.6g", values[i]);
     JsonValue row;

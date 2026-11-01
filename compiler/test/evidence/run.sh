@@ -285,8 +285,8 @@ mkdir -p "$out/game" "$out/game2"
 "$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/game" > /dev/null || fail "ship.mol builds without --partial"
 "$molten" build --target cpp "$compiler/examples/ship.mol" -o "$out/game2" > /dev/null || fail "ship.mol, twice"
 same "molten_world.hpp byte-identical across builds" "$(hash "$out/game/molten_world.hpp")" "$(hash "$out/game2/molten_world.hpp")"
-clang++ $flags -I"$out/game" "$here/world_compare.cpp" -o "$out/game/run" || fail "world compile"
-(cd "$out/game" && emcc $flags -I. "$here/world_compare.cpp" -o world.cjs) || fail "world emcc"
+clang++ $flags -I"$out/game" -I"$compiler/examples" "$here/world_compare.cpp" -o "$out/game/run" || fail "world compile"
+(cd "$out/game" && emcc $flags -I. -I"$compiler/examples" "$here/world_compare.cpp" -o world.cjs) || fail "world emcc"
 "$out/game/run" > "$out/game/native"
 node "$out/game/world.cjs" > "$out/game/wasm"
 same "the world's asserts hold" "$(tail -1 "$out/game/native")" "world held"
@@ -299,12 +299,36 @@ world_plant() {
   sed -i '' "$2" "$out/plant/src/ship.mol"
   cmp -s "$out/plant/src/ship.mol" "$compiler/examples/ship.mol" && { fail "plant $1 changed nothing"; return; }
   "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" > /dev/null 2>&1 || fail "build plant $1"
-  clang++ $flags -I"$out/plant/gen" "$here/world_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
+  clang++ $flags -I"$out/plant/gen" -I"$compiler/examples" "$here/world_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
   if [ "$("$out/plant/run" | tail -1)" != "world held" ]; then pass "planted $1 breaks the world"; else fail "planted $1 survived the world"; fi
 }
 world_plant "think every 7" 's/rule think every 6 when/rule think every 7 when/'
 world_plant "a struck bolt stays" '/send struck.key hit/{n;d;}'
 world_plant "fire spawns nothing" '/spawn Bolt {/d'
+
+# A run file is the same world: the hand loop above, against what molten step plays, and against a WASM of that program.
+run="$compiler/examples/six_ships.run.json"
+"$molten" replay "$run" > "$out/game/replay" || fail "six ships replay"
+same "a replay repeats, on this source" "$("$molten" replay "$run")" "$(cat "$out/game/replay")"
+"$molten" snapshot --replay "$run" --json > "$out/game/snapshot.json"
+node -e '
+  const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
+  const t = Object.fromEntries(s.tables.map((x) => [x.name, x]))
+  const c = t.Ship.columns
+  for (let r = 0; r < t.Ship.count; r += 1) console.log("row", r, c.flight[r].at[0], c.heat[r], c.shield[r])
+  console.log("bolts", t.Bolt.count, "tick", s.tick)
+' "$out/game/snapshot.json" > "$out/game/from-run"
+grep -E '^(row|bolts) ' "$out/game/native" | node -e '
+  for (const l of require("fs").readFileSync(0, "utf8").trim().split("\n")) console.log(l.split(" ").map((w) => (/^[-0-9.e+]+$/.test(w) ? String(Number(w)) : w)).join(" "))
+' > "$out/game/from-hand"
+same "molten replay against the hand loop, every ship, as bits" "$(cat "$out/game/from-run")" "$(cat "$out/game/from-hand")"
+mkdir -p "$out/game/runsrc"
+MOLTEN_RUN_SOURCE="$out/game/runsrc" "$molten" replay "$run" > /dev/null
+(cd "$out/game/runsrc" && emcc $flags -I. -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8mb game.cpp -o game.cjs) || fail "run emcc"
+node "$out/game/runsrc/game.cjs" "$run" 601 | grep '"schema"' > "$out/game/wasm-snap"
+"$molten" snapshot --replay "$run" --json > "$out/game/native-snap"
+same "the same run in WASM, same digest and tables" "$(hash "$out/game/wasm-snap")" "$(hash "$out/game/native-snap")"
+pass "run: $(grep -o '"digest":"[0-9a-f]*"' "$out/game/wasm-snap" | head -1) in native and WASM"
 
 # melt: Sprint 2's functions in Molten, under Sprint 2's own runner and suites.
 if MOLTEN_BIN="$molten" node "$compiler/test/melt/prove.mjs" > "$out/melt.log" 2>&1; then

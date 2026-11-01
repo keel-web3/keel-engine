@@ -129,6 +129,7 @@ const JsonValue* JsonValue::find(const std::string& name) const {
 
 JsonValue& JsonValue::set(const std::string& name) {
   kind = Obj;
+  if (fields.capacity() == 0) fields.reserve(32);  // A reference from set stays good while a report fills in.
   for (auto& f : fields) {
     if (f.first == name) return f.second;
   }

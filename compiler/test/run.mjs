@@ -210,6 +210,94 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   }
 }
 
+// --- A run is a seed and inputs: the same file gives the same tables and ticks. ---
+
+{
+  const folder = join(scratch, 'runs')
+  mkdirSync(folder, { recursive: true })
+  const slice = join(folder, 'slice.mol')
+  const base = readFileSync(join(here, 'protocol/slice.mol'), 'utf8')
+  writeFileSync(slice, base)
+  const run = join(folder, 'a.run.json')
+  const json = (...argv) => JSON.parse(molten(...argv, '--json').out)
+  const stepped = json('step', slice, '--ticks', '30', '--seed', '9', '--save', run, '--input', '{"send":"bump","to":2,"value":{"by":5}}')
+  check('step keeps the run in a file', existsSync(run) && JSON.parse(readFileSync(run, 'utf8')).frames === 30)
+  const first = json('snapshot', '--replay', run)
+  const second = json('snapshot', '--replay', run)
+  check('a run gives the same bytes twice', JSON.stringify(first) === JSON.stringify(second) && first.digest === stepped.digest, first.digest)
+  check('a snapshot has every table', first.tables.map((t) => t.name).join() === 'Count,game' && first.tables[0].columns.hits[1] === 5, JSON.stringify(first.tables))
+  check('a snapshot has lets', first.lets.Count[1].twice === first.tables[0].columns.n[1] * 2)
+  check('the seed reaches the game', first.tables[1].columns.seed[0] === 9)
+  check('replay holds', molten('replay', run).code === 0)
+  const other = json('step', slice, '--ticks', '30', '--seed', '10')
+  check('another seed is another digest', other.digest !== first.digest)
+  check('a run steps on from its file', json('step', '--replay', run, '--ticks', '5').frame === 35)
+  check('a path into a snapshot', json('snapshot', '--replay', run, 'Count[1].hits').value === 5)
+  check('a frame before the end', json('snapshot', '--replay', run, '--frame', '12').tick === 12)
+
+  // Rows and order: a planted change of each kind gives its own first frame.
+  const old = join(folder, 'old')
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, 'slice.mol'), base)
+  writeFileSync(slice, base.replace('hits = hits + b.by', 'hits = hits + b.by + 1'))
+  const late = join(folder, 'b.run.json')
+  writeFileSync(late, JSON.stringify({ schema: 'molten-replay@1', entry: 'slice.mol', seed: 1, frames: 12, inputs: [{ frame: 7, send: 'bump', to: 1, value: { by: 2 } }] }))
+  const split = spawnSync(bin, ['diff', '--replay', late, '--before', join(old, 'slice.mol'), '--json'], { encoding: 'utf8', cwd: compiler })
+  const told = JSON.parse(split.stdout)
+  check('diff finds the first frame two versions split', told.firstFrame === 8 && told.changes[0].column === 'hits' && told.changes[0].before === 2 && told.changes[0].now === 3 && split.status === 3, split.stdout.slice(0, 300))
+  const same = spawnSync(bin, ['diff', '--replay', late, '--before', slice, '--json'], { encoding: 'utf8', cwd: compiler })
+  check('diff of a thing with itself is the same', same.status === 0 && JSON.parse(same.stdout).same === true, same.stdout.slice(0, 200))
+  writeFileSync(slice, base)
+
+  // A test must have failed before: same source can't count, and failing now can't pass.
+  const proof = join(folder, 'one.replay.json')
+  writeFileSync(proof, JSON.stringify({ schema: 'molten-replay@1', entry: 'slice.mol', seed: 1, frames: 3, inputs: [], expect: [{ frame: 3, path: 'Count[0].hits', equals: 1 }] }))
+  check('mark-fail records the failure', diagnostics(molten('replay', proof, '--mark-fail', '--json')).some((d) => d.code === 'MOL0617'))
+  const unfixed = diagnostics(molten('test', slice, '--json')) ?? []
+  check('test refuses the source it failed on', unfixed.some((d) => d.code === 'MOL0616' || d.code === 'MOL0617'), JSON.stringify(unfixed))
+  writeFileSync(slice, base.replace('var hits: i32 = 0', 'var hits: i32 = 1'))
+  const fixed = molten('test', slice, '--json')
+  check('test passes once it was fixed', fixed.code === 0, fixed.out.slice(0, 300))
+  writeFileSync(slice, base)
+}
+
+{
+  const entry = join(examples, 'ship.mol')
+  const run = join(examples, 'six_ships.run.json')
+  const json = (...argv) => JSON.parse(molten(...argv, '--json').out)
+  const impact = json('impact', 'Ship.shield', entry)
+  const spots = (list) => list.map((s) => s.in).join()
+  check('impact finds both writes', spots(impact.writes) === 'Ship.recharge,Ship.hit', spots(impact.writes))
+  check('impact finds a join shorthand', impact.reads.some((s) => s.kind === 'join'), spots(impact.reads))
+  check('impact follows a let to its readers', impact.through.some((t) => t.via === 'Ship.shield_share' && t.reads.some((s) => s.kind === 'show')), JSON.stringify(impact.through.map((t) => t.via)))
+  const why = json('why', 'Ship.cap', '--replay', run, '--frame', '300', '--row', '1')
+  check('why gives the chain with real numbers', why.chain.value === 600 && why.chain.reads[0].name === 'locked' && why.chain.reads[0].value === true && why.chain.reads[0].reads[0].value === 3, JSON.stringify(why).slice(0, 300))
+  const explain = json('explain', 'Ship.recharge', entry)
+  check('explain sets the source by its C++', explain.source.includes('rule recharge') && explain.cpp.includes('inline void recharge('), JSON.stringify(explain).slice(0, 200))
+  check('explain knows a code', json('explain', 'MOL0302').title === 'numbers don\'t mix')
+  const one = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry)
+  const again = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry)
+  const png = readFileSync(one.image)
+  check('see draws the same pixels twice', one.pixels === again.pixels && one.triangles === 20 && one.coverage > 0, JSON.stringify(one))
+  check('see writes a PNG', png.subarray(1, 4).toString() === 'PNG')
+  const front = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry, '--view', 'front')
+  check('a view is a different picture', front.pixels !== one.pixels)
+  const graph = json('see', 'Ship.shield', '--replay', run, '--row', '1')
+  check('see graphs a value over a run', graph.series.length >= 12 && graph.series[0].value === 5000 && graph.series.at(-1).value === 4680, JSON.stringify(graph.series.slice(0, 2)))
+  const map = json('see', 'Ship', '--replay', run)
+  check('see maps a table by where it is, not its input', map.field === 'flight.at' && map.count === 6, JSON.stringify(map))
+  const fit = join(fixtures, 'MOL0513.pass.mol')
+  const cut = json('fit', fit, '--target', 'gbc', '--budget', '170')
+  check('fit drops the lowest rank first', cut.lowered.length === 1 && cut.lowered[0].rank === 1 && cut.kept.length === 2, JSON.stringify(cut.lowered))
+  check('fit with room keeps all', json('fit', fit, '--target', 'gbc', '--budget', '999').lowered.length === 0)
+  const shipFit = json('fit', entry, '--target', 'phone')
+  check('fit names what stays wrapped', shipFit.wrapped.length > 0 && shipFit.reachesSmallTargets === false)
+  const engine = spawnSync('node', ['--no-warnings', join(here, 'protocol/compare.ts'), bin], { encoding: 'utf8' })
+  check('game_snapshot fits a TS engine, to the byte', engine.status === 0, engine.stdout.slice(0, 400))
+  const planted = spawnSync('node', ['--no-warnings', join(here, 'protocol/compare.ts'), bin, '--plant'], { encoding: 'utf8' })
+  check('that comparison sees one bit of a real change', planted.status === 1, planted.stdout.slice(0, 200))
+}
+
 // --- outline. ---
 
 {

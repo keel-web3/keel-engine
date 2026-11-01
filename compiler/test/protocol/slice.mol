@@ -1,0 +1,35 @@
+// One small game, played by the C++ the compiler writes and by the hand TS engine beside it.
+module fixture
+
+event begin { seed: u32 }
+event bump { by: i32 }
+
+kind Count {
+  key id: u32
+  tier core
+
+  in rate: f64
+
+  var n: f64 = 0
+  var hits: i32 = 0
+
+  let twice = n * 2
+
+  rule climb {
+    n = n + rate
+  }
+
+  on bump(b) {
+    hits = hits + b.by
+  }
+}
+
+state game {
+  var seed: u32 = 0
+
+  on begin(e) {
+    seed = e.seed
+    spawn Count { id: 1, rate: 0.1 }
+    spawn Count { id: 2, rate: 0.3 }
+  }
+}
