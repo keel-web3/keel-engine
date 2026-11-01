@@ -183,6 +183,33 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('fmt refuses a file that does not parse', molten('fmt', join(fixtures, 'MOL0110.fail.mol')).code !== 0)
 }
 
+// --- AGENTS.md: small, current, and every error it lists is what the compiler flags. ---
+
+{
+  const text = molten('agents').out
+  check('AGENTS.md is at most 8 KB', Buffer.byteLength(text) <= 8192, String(Buffer.byteLength(text)))
+  check('AGENTS.md is generated', text === readFileSync(join(compiler, 'AGENTS.md'), 'utf8'), 'run molten agents -o AGENTS.md')
+  const listed = JSON.parse(molten('agents', '--json').out).errors
+  check('AGENTS.md lists errors', listed.length >= 20, String(listed.length))
+  for (const { code, line } of listed) {
+    const entry = join(fixtures, `${code}.fail.mol`)
+    const { text: source, result } = runFixture(`${code}.fail`, entry, entry)
+    const hits = (diagnostics(result) ?? []).filter((d) => d.code === code)
+    const lines = source.split('\n')
+    check(`AGENTS.md ${code}: its bad line is the flagged line`, hits.some((d) => lines[d.span.line - 1].trim() === line), JSON.stringify([line, hits.map((d) => lines[d.span.line - 1])]))
+    check(`AGENTS.md ${code} is in the table`, text.includes(`| ${code} | \`${line}\` |`))
+  }
+  const sample = text.split('```')[1]
+  const file = join(scratch, 'agents-sample.mol')
+  writeFileSync(file, sample)
+  const r = molten('check', file, '--json')
+  check('AGENTS.md: its language sample checks', r.code === 0, r.out.slice(0, 400))
+  for (const { 1: command } of text.matchAll(/^\| `([a-z]+)[ `]/gm)) {
+    const help = spawnSync(bin, ['help'], { encoding: 'utf8' }).stdout
+    check(`AGENTS.md command ${command} exists`, help.includes(`molten ${command} `))
+  }
+}
+
 // --- outline. ---
 
 {
@@ -268,8 +295,8 @@ void clear(P& p) { p.x = 0; }
   {
     const ts = join(folder, 'loop.ts')
     writeFileSync(ts, 'export function turns(n: number): number { let s = 0; for (let i = 0; i < n; i += 1) s += i * 3; return s; }\n')
-    const out = molten('melt', ts, '--module', 'melted.loop', '-o', join(folder, 'loop'), '--json')
-    const text = readFileSync(join(folder, 'loop/loop.mol'), 'utf8')
+    const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
+    const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
     check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
     check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
   }

@@ -1,0 +1,26 @@
+// run: test {file}
+// pass: no diagnostics
+module fixture
+
+event begin { seed: u32 }
+
+kind Count {
+  key id: u32
+  tier core
+
+  var n: i32 = 0
+
+
+  rule climb {
+    n = n + 1
+  }
+}
+
+state game {
+  var seed: u32 = 0
+
+  on begin(e) {
+    seed = e.seed
+    spawn Count { id: 1 }
+  }
+}

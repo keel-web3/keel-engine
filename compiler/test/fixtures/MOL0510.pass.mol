@@ -1,0 +1,9 @@
+module fixture
+
+fn table_sin(a: f64) -> f64 {
+  return a
+}
+
+shader glow(a: f64) -> f64 {
+  return table_sin(a)
+}

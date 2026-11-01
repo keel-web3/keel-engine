@@ -10,50 +10,10 @@
 using namespace space;
 
 namespace stubs {
-flight::Home home;
-long dock_asks = 0, thinks = 0;
-std::optional<Place> Home_dock(const flight::Home&, const flight::Flight&) { dock_asks += 1; return Place{"Ring", "Home"}; }
-bool spheres_hit(mol::Vec3 at, mol::Vec3, const mol::Row<ship::ShipsFace>& s) {
-  const mol::Vec3 d = s.face->flight[s.i].at - at;
-  return flight::dot(d, d) < 40.0 * 40.0;
-}
 namespace input { flight::Stick stick; bool dock = false, fire = false; }
-namespace stick { flight::Stick idle; }
-namespace pilot {
-template <class T> flight::Stick stick(const flight::Flight&, const std::optional<mol::Row<ship::ShipsFace>>&, const T& near) {
-  thinks += 1;
-  flight::Stick s;
-  s.throttle = near.empty() ? 0.25 : 0.5;
-  s.assist = true;
-  return s;
 }
-}
-namespace weapons {
-Weapon of(ships::WeaponKind kind) { return {kind, 0.5, 0.01, 1200, 2, 40, 1, 1}; }
-std::optional<mol::Vec3> aim(const flight::Flight& f, mol::Vec3, const std::optional<mol::Row<ship::ShipsFace>>& prey, const Weapon&) {
-  if (!prey.has_value()) return std::nullopt;
-  const mol::Vec3 d = prey->face->flight[prey->i].at - f.at;
-  return d / mol::length(d);
-}
-}
-namespace trade {
-Ledger new_ledger() { return {}; }
-std::string arrive(Ledger& ledger, const Place& place, double day) { ledger.day = day; ledger.credits += 1; return "at " + place.name; }
-}
-namespace draw {
-long calls = 0;
-template <class T0> Art mesh(const T0&, mol::Vec3, const flight::Quat&, const damage::Damage&) { calls += 1; return {}; }
-Art plume(const std::vector<ships::Thruster>&, double) { calls += 1; return {}; }
-Art bubble(double, double) { calls += 1; return {}; }
-Art glow(mol::Vec3, ships::WeaponKind) { calls += 1; return {}; }
-}
-namespace show {
-Art readout(double) { draw::calls += 1; return {}; }
-Art bar(double) { draw::calls += 1; return {}; }
-Art flag(Flag) { draw::calls += 1; return {}; }
-Art marker(mol::Vec3) { draw::calls += 1; return {}; }
-}
-}
+
+#include "ship.host.hpp"
 
 struct Digest {
   uint64_t h = 0xcbf29ce484222325ull;
@@ -94,9 +54,8 @@ static void add_ship(molten_world::World& w, uint64_t id, uint8_t team, bool pla
   n.team = team;
   n.player = player;
   n.start = flying(x);
+  if (hunts) n.hunting = stubs::Id{id ^ 1};  // Each ship hunts the one across from it.
   ship::spawn_Ship(w.space_ship_Ships, n);
-  auto& t = w.space_ship_Ships;
-  if (hunts) t.target[t.count - 1] = stubs::Id{id ^ 1};  // Each ship hunts the one across from it.
 }
 
 // `deliver`, alone: key order, sent order inside a key, and a key with no row lands nowhere.
@@ -218,6 +177,18 @@ int main() {
     dock::action_undock(q.space_dock_games);
     molten_world::step(q);
     expect("undocked, it runs", long(q.tick), long(at) + 1);
+  }
+
+  // The run in examples/six_ships.run.json, by this loop. Input lands between ticks, so faces are taken before the first.
+  {
+    static molten_world::World q;
+    molten_world::start(q);
+    stubs::input::fire = true;
+    for (uint64_t i = 0; i < 6; i += 1) add_ship(q, i, uint8_t(i & 1), i == 0, 500000 + double(i) * 300, true);
+    q.space_ship_ShipsFace = ship::snapshot(q.space_ship_Ships);
+    for (int tick = 0; tick < ticks; tick += 1) molten_world::step(q);
+    for (size_t r = 0; r < q.space_ship_Ships.count; r += 1) std::printf("row %zu %.17g %.17g %.17g\n", r, q.space_ship_Ships.flight[r].at.x, q.space_ship_Ships.heat[r], q.space_ship_Ships.shield[r]);
+    std::printf("bolts %zu tick %lld\n", q.space_ship_Bolts.count, static_cast<long long>(q.tick));
   }
 
   molten_world::draw(w);

@@ -1,4 +1,5 @@
 // Declarations and their members.
+#include <functional>
 #include <set>
 
 #include <algorithm>
@@ -134,9 +135,34 @@ void Checker::check_fn(Decl& d) {
     c_.piece = &d;
     block(d.body);
     if (ret->kind != TK::Void && !returns_always(d.body)) d_.add(Code::MOL0308, d.span, "`" + d.name + "` can reach its end without returning");
+    if (d.shader) check_shader(d);
     c_.piece = nullptr;
   }
   pop_scope();
+}
+
+// The render levels: exact maths at every level, and whole numbers at the top two.
+void Checker::check_shader(Decl& d) {
+  if (d.level < 1 || d.level > 3) d_.add(Code::MOL0511, d.span, "`" + d.name + "` says level " + std::to_string(d.level) + ", and the levels are 1, 2 and 3");
+  bool integers = d.level >= 2 && d.level <= 3;
+  auto real = [](const Type* t) { return t != nullptr && is_float(t); };
+  std::function<void(Expr*)> expr = [&](Expr* e) {
+    if (e == nullptr) return;
+    if (integers && real(e->type)) {
+      d_.add(Code::MOL0511, e->span, "level " + std::to_string(d.level) + " is integers all the way, and this is a real number");
+      integers = false;
+    }
+    for (ExprP& k : e->kids) expr(k.get());
+  };
+  std::function<void(Block&)> walk = [&](Block& b) {
+    for (StmtP& s : b.stmts) {
+      expr(s->a.get());
+      expr(s->b.get());
+      walk(s->then_block);
+      walk(s->else_block);
+    }
+  };
+  walk(d.body);
 }
 
 void Checker::unique_members(Decl& d) {

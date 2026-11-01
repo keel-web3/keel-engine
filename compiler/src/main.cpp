@@ -20,12 +20,13 @@
 #include "outline.hpp"
 #include "parser.hpp"
 #include "project.hpp"
+#include "tools.hpp"
 
 using namespace molten;
 
-namespace {
+namespace molten {
 
-const char* const kHelp =
+static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
@@ -34,27 +35,26 @@ const char* const kHelp =
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest\n"
-    "molten why PATH [FILE] [--json]            what a path like ship(seed: 7).gun[0].art reaches\n"
+    "molten why PATH [FILE] [--replay F --frame N --row N] [--json]\n"
+    "                                           the chain behind a value, with real numbers from a run;\n"
+    "                                           or what a recipe path like ship(seed: 7).gun[0] reaches\n"
+    "molten snapshot [ENTRY | --replay F] [--frame N] [--level L] [--json]   every table and let at one frame\n"
+    "molten step [ENTRY] [--replay F] [--ticks N] [--seed N] [--set input.x=V] [--input JSON] [--save F] [--json]\n"
+    "                                           play on from a run and keep it, as a file of seed and inputs\n"
+    "molten replay FILE [--to N] [--mark-fail] [--update] [--json]   same tables and ticks, or it says where they split\n"
+    "molten test ENTRY [--json]                 every .replay.json beside it, each must have failed before\n"
+    "molten see PATH [FILE] [--seed N --ARG V] | --replay F [--row N] [--frame N] [-o PNG] [--json]\n"
+    "                                           a part as a picture, a value over a run as a graph, a table as a map\n"
+    "molten diff PATH [FILE] --before OLD [--seed N] | diff --replay F --before OLD_ENTRY [--json]\n"
+    "                                           what changed from an older copy: parts, pixels, or the first frame that split\n"
+    "molten impact PATH [FILE] [--json]         everything that reads and writes this, through lets and faces\n"
+    "molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]   source beside its C++, or what a code means\n"
+    "molten fit ENTRY --target T [--budget BYTES] [--json]   what's kept, lowered and dropped for a target\n"
+    "molten agents [-o FILE] [--check FILE]     the guide for agents, generated from this compiler\n"
     "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]\n"
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "molten codes [--json]                      the diagnostics catalog\n";
-
-struct Args {
-  std::vector<std::string> plain;
-  std::string target;
-  std::string out;
-  std::string emcc = "emcc";
-  bool json = false;
-  bool write = false;
-  bool check = false;
-  bool partial = false;
-  bool keep_all = false;
-  bool strict = false;
-  std::string module, lang, proved;
-  std::string bad;
-  std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
-};
 
 Args parse_args(int argc, char** argv) {
   Args a;
@@ -72,7 +72,14 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--target" && i + 1 < argc) a.target = argv[++i];
     else if (s == "--emcc" && i + 1 < argc) a.emcc = argv[++i];
     else if (s == "-o" && i + 1 < argc) a.out = argv[++i];
-    else if (s.rfind("--", 0) == 0 && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
+    else if (s == "--mark-fail") a.mark_fail = true;
+    else if (s == "--update") a.update = true;
+    else if (s == "--check") a.check = true;
+    else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
+    else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
+    else if ((s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
+    else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
     else a.plain.push_back(s);
   }
@@ -445,25 +452,19 @@ Decl* find_recipe(Project& project, const std::string& name, Module*& home) {
 }
 
 // Sizes and digests come from running the recipe, so this builds a small program, runs it and removes it.
-int run_parts(const Args& a) {
-  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("parts takes a recipe, an optional path and --seed N", a.json);
-  std::string path = a.plain.size() == 2 ? a.plain[1] : ".";
-  Project project;
-  Diagnostics diags;
-  if (load_project({path}, project, diags)) check_project(project, diags);
-  auto items = all_errors(project, diags);
-  if (!items.empty()) return report(items, a.json, "error", false);
-  Module* home = nullptr;
-  Decl* recipe = find_recipe(project, a.plain[0], home);
-  if (recipe == nullptr) return tool_error(Code::MOL0605, path, "no recipe is named `" + a.plain[0] + "`", a.json);
+// Builds and runs a recipe's parts in a program of their own, and hands back the JSON it prints.
+// Given art_file, each part's vertices go there too, each behind its count.
+int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, const std::vector<std::pair<std::string, std::string>>& named, const std::string& name, const std::string& path, bool json, const std::string& art_file, std::string& output) {
+  Module* home = &home_module;
+  Decl* recipe = &recipe_decl;
   std::string args;
   for (Param& p : recipe->params) {
     std::string value;
-    for (const auto& [name, given] : a.named) {
-      if (name == p.name) value = given;
+    for (const auto& [arg, given] : named) {
+      if (arg == p.name) value = given;
     }
     if (value.empty() && p.fallback) value = format_expr(*p.fallback);
-    if (value.empty()) return usage(a.plain[0] + " needs --" + p.name, a.json);
+    if (value.empty()) return usage(name + " needs --" + p.name, json);
     if (p.resolved->kind == TK::Enum) value = home->short_name + "_enum_" + value;
     args += (args.empty() ? "" : ", ") + value;
   }
@@ -490,110 +491,38 @@ int run_parts(const Args& a) {
     if (p.resolved->kind != TK::Enum) continue;
     for (const std::string& n : p.resolved->decl->names) enums += "#define " + home->short_name + "_enum_" + n + " " + enum_path(project, p.resolved) + "::" + n + "\n";
   }
+  std::string dump;
+  if (!art_file.empty()) dump = "  FILE* art = std::fopen(" + json_string(art_file) + ", \"wb\");\n  for (const auto& p : rows) { uint32_t n = uint32_t(p.art.size()); std::fwrite(&n, 4, 1, art); std::fwrite(p.art.data(), 4, n, art); }\n  std::fclose(art);\n";
   std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main() {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
   main_text += "  for (const auto& p : rows) {\n    std::printf(\"%s\\n{\\\"path\\\":\\\"%s\\\",\\\"kind\\\":\\\"%s\\\",\\\"number\\\":%d,\\\"parent\\\":%d,\\\"size\\\":%llu,\\\"digest\\\":\\\"%016llx\\\",\\\"tags\\\":[\", first ? \"\" : \",\", p.path.c_str(), p.kind.c_str(), p.number, p.parent, (unsigned long long)p.size, (unsigned long long)p.digest);\n";
-  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]}\\n\");\n}\n";
+  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]}\\n\");\n" + dump + "}\n";
   std::ofstream(dir / "run.cpp", std::ios::binary) << main_text;
   std::string command = "cd " + shell_quote(dir.string()) + " && clang++ -std=c++20 -O1 -ffp-contract=off run.cpp -o run 2>&1 && ./run";
   FILE* pipe = popen(command.c_str(), "r");
-  std::string output;
+  output.clear();
   char buffer[4096];
   while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
   int status = pipe != nullptr ? pclose(pipe) : -1;
   std::filesystem::remove_all(dir, ec);
-  if (status != 0) return tool_error(Code::MOL0601, path, "parts couldn't run " + a.plain[0] + ": " + output.substr(0, 1500), a.json);
-  std::fputs(output.c_str(), stdout);
+  if (status != 0) return tool_error(Code::MOL0601, path, "parts couldn't run " + name + ": " + output.substr(0, 1500), json);
   return 0;
 }
 
-// `why` takes a path, the same one a `show` line takes, and says what it reaches and where that is.
-int run_why(const Args& a) {
-  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("why takes a path and an optional file", a.json);
-  std::string source = a.plain.size() == 2 ? a.plain[1] : "";
-  if (source.empty()) return usage("why needs the file that uses the recipe", a.json);
-  std::string base;
-  {
-    std::ifstream in(source, std::ios::binary);
-    std::stringstream buffer;
-    buffer << in.rdbuf();
-    base = buffer.str();
-  }
-  std::error_code ec;
-  std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / ("molten-why-" + std::to_string(::getpid()));
-  std::filesystem::path real = std::filesystem::absolute(source, ec).parent_path();
-  std::filesystem::create_directories(dir, ec);
-  for (const auto& entry : std::filesystem::directory_iterator(real, ec)) {
-    if (entry.path().extension() == ".mol") std::filesystem::copy_file(entry.path(), dir / entry.path().filename(), std::filesystem::copy_options::overwrite_existing, ec);
-  }
-  std::string name;
-  {
-    std::string line;
-    std::stringstream in(base);
-    while (std::getline(in, line)) {
-      if (line.rfind(std::string(kModuleWord) + " ", 0) == 0) name = line.substr(std::strlen(kModuleWord) + 1);
-    }
-  }
-  std::filesystem::path entry = dir / "why_entry.mol";
-  // The path is read as this file reads it, so its `use` lines come too.
-  std::string uses = "use " + name + "\n";
-  {
-    std::string line;
-    std::stringstream in(base);
-    while (std::getline(in, line)) {
-      if (line.rfind("use ", 0) == 0) uses += line + "\n";
-    }
-  }
-  std::ofstream(entry, std::ios::binary) << std::string(kModuleWord) + " why.entry\n\n" + uses + "\nshow " + a.plain[0] + "\n";
+int run_parts(const Args& a) {
+  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("parts takes a recipe, an optional path and --seed N", a.json);
+  std::string path = a.plain.size() == 2 ? a.plain[1] : ".";
   Project project;
   Diagnostics diags;
-  if (load_project({entry.string()}, project, diags)) check_project(project, diags);
+  if (load_project({path}, project, diags)) check_project(project, diags);
   auto items = all_errors(project, diags);
-  if (!items.empty()) {
-    std::filesystem::remove_all(dir, ec);
-    return report(items, a.json, "error", false);
-  }
-  Module* module = nullptr;
-  for (auto& m : project.modules) {
-    if (project.files[m->file].requested) module = m.get();
-  }
-  Decl* show = nullptr;
-  for (DeclP& d : module->decls) {
-    if (d->kind == DK::Entry) show = d.get();
-  }
-  if (show->entry_tail == "anim" || show->entry_tail == "sound") {
-    std::filesystem::remove_all(dir, ec);
-    return tool_error(Code::MOL0601, a.plain[0], "`." + show->entry_tail + "` is reserved, and nothing has one yet", a.json);
-  }
-  Reached reached = reach_from(project, *module);
-  std::vector<std::string> lines;
-  for (auto& m : project.modules) {
-    if (m.get() == module) continue;
-    std::function<void(Decl&, const std::string&)> visit = [&](Decl& d, const std::string& prefix) {
-      if (reached.keep.count(&d) != 0 && !d.name.empty()) lines.push_back(prefix + d.name + " " + base_name(project.files[m->file].path) + ":" + std::to_string(d.span.line));
-    };
-    for (DeclP& d : m->decls) {
-      if (d->kind == DK::Use || d->kind == DK::Module) continue;
-      visit(*d, m->name + ".");
-      if (d->kind == DK::Kind) {
-        for (DeclP& k : d->members) {
-          if (k->kind == DK::Rule || k->kind == DK::Var) visit(*k, m->name + "." + d->name + ".");
-        }
-      }
-    }
-  }
-  for (const auto& entry_parts : reached.parts) {
-    for (const Decl* p : entry_parts.second) lines.push_back("part " + p->name + " :" + std::to_string(p->span.line));
-  }
-  std::sort(lines.begin(), lines.end());
-  std::filesystem::remove_all(dir, ec);
-  if (a.json) {
-    std::string out = "{\"path\":" + json_string(a.plain[0]) + ",\"recipe\":" + json_string(show->entry_recipe->name) + ",\"tail\":" + json_string(show->entry_tail) + ",\"reaches\":[";
-    for (size_t i = 0; i < lines.size(); i += 1) out += (i > 0 ? "," : "") + json_string(lines[i]);
-    std::fputs((out + "]}\n").c_str(), stdout);
-  } else {
-    std::printf("%s\n", a.plain[0].c_str());
-    for (const std::string& line : lines) std::printf("  %s\n", line.c_str());
-  }
+  if (!items.empty()) return report(items, a.json, "error", false);
+  Module* home = nullptr;
+  Decl* recipe = find_recipe(project, a.plain[0], home);
+  if (recipe == nullptr) return tool_error(Code::MOL0605, path, "no recipe is named `" + a.plain[0] + "`", a.json);
+  std::string output;
+  int code = recipe_program(project, *home, *recipe, a.named, a.plain[0], path, a.json, "", output);
+  if (code != 0) return code;
+  std::fputs(output.c_str(), stdout);
   return 0;
 }
 
@@ -613,7 +542,7 @@ int run_codes(const Args& a) {
   return 0;
 }
 
-}  // namespace
+}  // namespace molten
 
 int main(int argc, char** argv) {
   if (argc < 2 || std::strcmp(argv[1], "help") == 0) {
@@ -628,6 +557,16 @@ int main(int argc, char** argv) {
   if (command == "build") return run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);
+  if (command == "snapshot") return run_snapshot(args);
+  if (command == "step") return run_step(args);
+  if (command == "replay") return run_replay(args);
+  if (command == "test") return run_test(args);
+  if (command == "see") return run_see(args);
+  if (command == "diff") return run_diff(args);
+  if (command == "impact") return run_impact(args);
+  if (command == "explain") return run_explain(args);
+  if (command == "fit") return run_fit(args);
+  if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);

@@ -6,6 +6,7 @@ kind Ship
   in team: u8
   in start: Flight
   in player: bool
+  in hunting: Id?
   art design = ship(seed, role, 1)
   art data = hull_data(seed, role, 1)
   var flight: Flight = start
@@ -14,7 +15,7 @@ kind Ship
   var shield: num = design.shield.capacity
   var shield_wait: i32 = 0
   var heat: num = 0
-  var target: Id? = none
+  var target: Id? = hunting
   var orders: Stick = stick.idle
   var ready: [i64; 8] = zeros
   let engines = damage.role_health(data.damage, parts, engine)

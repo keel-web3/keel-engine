@@ -183,7 +183,7 @@ DeclP Parser::make_decl(DK kind) {
   return d;
 }
 
-DeclP Parser::fn_decl(bool stub) {
+DeclP Parser::fn_decl(bool stub, bool shader) {
   DeclP d = make_decl(DK::Fn);
   d->stub = stub;
   d->name = stub ? dotted_name("a fn name") : expect_ident("a fn name");
@@ -191,6 +191,13 @@ DeclP Parser::fn_decl(bool stub) {
   params(*d, true);
   expect("->", "a fn declares its result: `fn f(x: i32) -> i32`");
   d->ret = type_ref();
+  if (shader) {
+    d->shader = true;
+    if (accept_word("level")) {
+      d->level = std::atoi(cur().text.c_str());
+      advance();
+    }
+  }
   if (!stub) block(d->body);
   return d;
 }
@@ -372,6 +379,7 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
   if (word == "const") { advance(); return const_decl(stub); }
   if (word == "type") { advance(); return type_decl(stub); }
   if (word == "fn") { advance(); return fn_decl(stub); }
+  if (word == "shader" && !stub) { advance(); return fn_decl(false, true); }
   if (word == "event") { advance(); return event_decl(); }
   if (word == "face") { advance(); return face_decl(); }
   if (word == "recipe") { advance(); return block_decl(DK::Recipe, Scope::Recipe); }

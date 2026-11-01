@@ -149,6 +149,7 @@ class Checker {
   void check_home(Decl& m);
   void check_tier(Decl& d);
   void check_levels(Decl& d);
+  void check_shader(Decl& d);
   void unique_members(Decl& d);
   void rule_only_copies(Decl& m);
   void pool_or_lod(const std::string& name, const Span& span);

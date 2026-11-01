@@ -39,7 +39,30 @@ struct WorldQueue {
   std::string name;  // The Outbox field.
 };
 
+// A table as the tools see it: its real name, and each stored field. `lets` is a call taking `v`, or empty.
+struct WorldTable {
+  std::string name, module, member;
+  std::vector<std::string> columns;
+  std::string lets;
+};
+
+struct WorldInput {
+  std::string name, space, field, type;  // input.fire, its C++ namespace, name and type.
+};
+
+// What a run can do from outside. Each `body` is C++ reading `w` and `j`, the JSON of the input.
+struct WorldEntry {
+  std::string name, body;
+};
+
 struct WorldParts {
+  std::vector<WorldTable> tables;
+  std::vector<WorldInput> inputs;
+  std::vector<std::string> stubs;   // Names the engine must provide for this build.
+  std::vector<std::string> always;  // Calls reading `w` and `report_`.
+  std::vector<WorldEntry> sends, spawns, actions;
+  std::string begin;                // The handler of `event begin`, reading `w` and `e_`.
+  std::vector<std::pair<std::string, size_t>> costs;  // tool builds: a piece's path and the C++ it became, in bytes.
   std::vector<std::string> members;
   std::vector<std::string> start;
   std::vector<std::string> pauses;
@@ -69,6 +92,7 @@ struct Reached {
   std::set<const Decl*> keep;
   std::map<const Decl*, std::set<const Decl*>> parts;  // Per recipe that was asked for only in part.
   bool entries = false;  // The entry has `show` lines, so nothing else in it is a root.
+  bool tools = false;    // A build for snapshot, step and replay: every stored field is a column, and every struct can be walked.
   Module* entry = nullptr;
 };
 
@@ -87,5 +111,11 @@ LoweredWasm lower_wasm(const Project& project, Module& module, bool has_check);
 
 // world.hpp: every table, face and queue of a build, and one tick over them. Empty when nothing has a rule.
 std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
+
+// molten_game.hpp: game_snapshot, game_step and how a run reaches into the world. Needs a build with `tools`.
+std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
+
+// The parts of molten_run.hpp that don't change from build to build.
+extern const char* const kRunHeader;
 
 }  // namespace molten

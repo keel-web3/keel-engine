@@ -1,4 +1,5 @@
 // Calls: conversions, built-ins, fns, recipes, spaces, stubs, methods and queries.
+#include <set>
 #include "checker.hpp"
 #include "format.hpp"
 
@@ -312,6 +313,11 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
     return t_.error();
   }
   const std::string& name = callee.text;
+  static const std::set<std::string> gpu_only = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "exp", "exp2", "log", "log2", "sqrt", "inversesqrt", "dFdx", "dFdy", "fwidth", "texture", "textureLod", "textureGrad", "noise"};
+  if (c_.piece != nullptr && c_.piece->shader && gpu_only.count(name) != 0) {
+    d_.add(Code::MOL0510, callee.span, "`" + name + "` differs between GPUs: use an exact one of your own, or a table");
+    return t_.error();
+  }
   if (banned_use(name, callee.span, false)) return t_.error();
   for (const Local& l : c_.locals) {
     if (l.name == name) {

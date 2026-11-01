@@ -1,0 +1,1 @@
+{"schema":"molten-replay@1","entry":"main.mol","seed":1,"frames":3,"inputs":[],"expect":[{"frame":3,"path":"Count[0].n","equals":9}]}

@@ -139,6 +139,8 @@ struct Decl : Trivia {
   Span span;
   std::string name;
   bool stub = false;
+  bool shader = false;   // A fn the GPU runs, held to the render levels.
+  int level = 1;
   bool has_params = false;
 
   std::vector<Param> params;  // fn, recipe, space, event, type, on, action, home, item

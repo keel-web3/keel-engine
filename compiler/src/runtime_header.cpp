@@ -396,10 +396,13 @@ struct Report {
       put(one);
     }
   }
+  const char* table = "";  // Which table is being checked, for a replay.
+  void (*on_fail)(Report&, const char*, uint64_t) = nullptr;
   void check(bool ok, const char* what, uint64_t which) {
     checks += 1;
     if (ok) return;
     failures += 1;
+    if (on_fail != nullptr) on_fail(*this, what, which);
     put(what);
     put(" failed at ");
     put(which);

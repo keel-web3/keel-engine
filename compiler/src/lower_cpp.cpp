@@ -122,6 +122,7 @@ class Lowering {
       if (d->kind == DK::Kind && kept(*d) && reached_.partial.count(d.get()) == 0) piece_apply(*d, d->name + "s");
     }
     fill_world();
+    if (reached_.tools) note_stubs();
     LoweredCpp out;
     out.header = header(source);
     if (!checks_.empty()) out.check = check_file(source);
@@ -530,6 +531,19 @@ class Lowering {
     if (std::find(needed_stubs_.begin(), needed_stubs_.end(), &d) == needed_stubs_.end()) needed_stubs_.push_back(&d);
   }
 
+  // `stub const input.fire: bool` is what a player holds, so a run sets it. Any other stub is the host's to provide.
+  void note_stubs() {
+    for (Decl* d : needed_stubs_) {
+      if (d->kind == DK::Const && d->name.rfind("input.", 0) == 0) {
+        qualify_ = true;
+        world_.inputs.push_back({d->name, stub_space(*d), stub_short(*d), cpp_type(d->vtype)});
+        qualify_ = false;
+      } else {
+        world_.stubs.push_back(d->name);
+      }
+    }
+  }
+
   std::string stub_const(Decl& d) {
     need_stub(d);
     return decl_stub_name(d);
@@ -929,6 +943,7 @@ class Lowering {
 
   void piece_fn(Decl& d) {
     if (d.stub) return;
+    if (d.shader) return skip(d.span, "shader " + d.name, "a shader is checked, but nothing lowers one yet");
     try {
       in_rule_ = false;
       current_ret_ = d.vtype;
@@ -939,6 +954,7 @@ class Lowering {
       block(d.body, 1, body);
       prototypes_ += sig + ";\n";
       fns_ += "// fn " + d.name + ". From " + source_line(d) + ".\n" + sig + " {\n" + body + "}\n\n";
+      world_.costs.emplace_back("fn " + d.name, sig.size() + body.size());
     } catch (const Unsupported& u) {
       skip(d.span, "fn " + d.name, u.reason);
     }
@@ -1020,6 +1036,7 @@ class Lowering {
       if (has_parts(d)) out += parts_text(d);
       in_recipe_ = false;
       recipes_ += out + "};\n\n";
+      world_.costs.emplace_back("recipe " + d.name, out.size());
     } catch (const Unsupported& u) {
       in_recipe_ = false;
       skip(d.span, "recipe " + d.name, u.reason);
@@ -1221,7 +1238,6 @@ class Lowering {
 
   void piece_kind(Decl& kind) {
     std::string table = kind.name + "s";
-    std::string always;
     bool only = reached_.partial.count(&kind) != 0;
     for (DeclP& m : kind.members) {
       if (only && !kept(*m)) continue;
@@ -1241,25 +1257,95 @@ class Lowering {
         piece_join(kind, *m, table);
         continue;
       }
-      if (m->kind == DK::Always) {
-        always += row_always(kind, *m, table);
-        continue;
-      }
+      if (m->kind == DK::Always) continue;
       std::string id = kind.name + "." + (m->name.empty() ? format_header(*m) : m->name);
       if (m->kind == DK::On) piece_on(kind, *m, table);
       if (m->kind == DK::Home) skip(m->span, id, "home calls have no C++ yet");
       if (m->kind == DK::SpawnEach) skip(m->span, kind.name + ": " + format_header(*m), "spawn has no C++ yet");
     }
     if (!only) {
+      if (reached_.tools) piece_columns(kind, table);
       piece_draws(kind, table);
       piece_spawn(kind, table);
       if (std::find(table_order_.begin(), table_order_.end(), table) == table_order_.end()) table_order_.push_back(table);
+      if (reached_.tools) piece_lets(kind, table);
     }
-    if (!always.empty()) {
-      rules_ += "// The always lines of " + kind.name + ", one row at a time. A replay runs this each tick.\n";
-      rules_ += "inline void always_" + kind.name + "(const " + table + "& t, mol::Report& report) {\n" + always + "}\n\n";
-    }
+    piece_always_lines(kind, table, only);
   }
+
+  // The always lines of a kind share one row, so a let two of them read is worked out once.
+  void piece_always_lines(Decl& kind, const std::string& table, bool only) {
+    cur_kind_ = &kind;
+    start_row();
+    std::string body;
+    for (DeclP& m : kind.members) {
+      if (m->kind != DK::Always || (only && !kept(*m))) continue;
+      std::string id = kind.name + ": " + format_header(*m);
+      try {
+        indent_ = 2;
+        std::string test = expr(*m->value, 0);
+        body += pad(2) + "report.check(" + test + ", " + cpp_string(source_line(*m) + " always " + format_expr(*m->value)) + ", r);\n";
+      } catch (const Unsupported& u) {
+        skip(m->span, id, u.reason);
+      }
+    }
+    if (!body.empty()) {
+      rules_ += "// The always lines of " + kind.name + ", one row at a time. A replay runs this each tick.\n";
+      rules_ += "inline void always_" + kind.name + "(const " + table + "& t, mol::Report& report" + row_params() + ") {\n  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + body + "  }\n}\n\n";
+      world_.always.push_back("report_.table = " + cpp_string(kind.name) + "; " + namespace_of(module_.name) + "::always_" + kind.name + "(w." + world_name() + table + ", report_" + world_args() + ");");
+      finish_row(table);
+    }
+    in_rule_ = false;
+  }
+
+  // Every stored field is a column in a tool build, read or not, and the tools see them by their real names.
+  void piece_columns(Decl& kind, const std::string& table) {
+    cur_kind_ = &kind;
+    start_row();
+    WorldTable t;
+    t.name = kind.name;
+    t.module = module_.name;
+    t.member = world_name() + table;
+    for (DeclP& m : kind.members) {
+      if (m->kind != DK::Key && m->kind != DK::In && m->kind != DK::Var) continue;
+      try {
+        column(cpp_name(m->name, false), m->vtype);
+        t.columns.push_back(cpp_name(m->name, false));
+      } catch (const Unsupported& u) {
+        skip(m->span, kind.name + "." + m->name, u.reason);
+      }
+    }
+    finish_row(table);
+    in_rule_ = false;
+    world_.tables.push_back(std::move(t));
+  }
+
+  // Each let of a row, worked out from the table as it stands, for `molten why` and a snapshot's lets.
+  void piece_lets(Decl& kind, const std::string& table) {
+    cur_kind_ = &kind;
+    start_row();
+    std::string body;
+    for (DeclP& m : kind.members) {
+      if (m->kind != DK::Let) continue;
+      try {
+        indent_ = 2;
+        std::string value = let_read(*m);
+        if (m->vtype->kind == TK::Query) value = "int64_t(" + value + ".size())";
+        body += pad(2) + "v.let(" + cpp_string(m->name) + ", " + value + ");\n";
+      } catch (const Unsupported&) {
+        body += pad(2) + "// let " + m->name + " can't be read here.\n";
+      }
+    }
+    if (body.find("v.let") != std::string::npos) {
+      rules_ += "// Each let of " + kind.name + ", by row.\ntemplate <class V> inline void lets_" + kind.name + "(const " + table + "& t" + row_params() + ", V& v) {\n  for (size_t r = 0; r < t.count; r += 1) {\n    v.row(r);\n" + prelude_ + body + "  }\n}\n\n";
+      for (WorldTable& t : world_.tables) {
+        if (t.name == kind.name) t.lets = namespace_of(module_.name) + "::lets_" + kind.name + "(w." + world_name() + table + world_args() + ", v);";
+      }
+      finish_row(table);
+    }
+    in_rule_ = false;
+  }
+
 
   // Draw and show are plain calls into the engine, one row at a time, off a table that doesn't change here.
   // A target's fitter decides what `tier` and `else` take out. This build is the whole list.
@@ -1277,6 +1363,7 @@ class Lowering {
         std::string line = expr(*m->value, 0) + ";";
         if (m->else_value) line += "  // tier " + m->tier + ", else " + format_expr(*m->else_value);
         body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
+        world_.costs.emplace_back(kind.name + ": " + format_header(*m), line.size() + cond.size());
       } catch (const Unsupported& u) {
         skip(m->span, kind.name + ": " + format_header(*m), u.reason);
       }
@@ -1339,8 +1426,19 @@ class Lowering {
         body = inputs + arts + prelude_ + vars;
         if (tables_[table].size() == before) break;
       }
-      news_ += state ? "" : "// What a spawn of " + kind.name + " gives.\nstruct " + kind.name + "New {\n" + fields + "};\n\n";
+      std::string walk;
+      if (reached_.tools && !state) {
+        walk = "template <class V> void mol_fields(" + kind.name + "New& s, V& v) {\n";
+        for (DeclP& m : kind.members) {
+          if (m->kind == DK::Key || m->kind == DK::In) walk += "  v.field(" + cpp_string(m->name) + ", s." + cpp_name(m->name, false) + ");\n";
+        }
+        walk += "}\n\n";
+      }
+      news_ += state ? "" : "// What a spawn of " + kind.name + " gives.\nstruct " + kind.name + "New {\n" + fields + "};\n\n" + walk;
       spawns_ += "// Starts a row of " + kind.name + ".\ninline void spawn_" + kind.name + "(" + table + "& t" + (state ? "" : ", const " + kind.name + "New& n") + ") {\n  const size_t r = t.count;\n  (void)r;\n" + body + "  t.count += 1;\n}\n\n";
+      if (!state) {
+        world_.spawns.push_back({kind.name, namespace_of(module_.name) + "::" + kind.name + "New n{};\n    mol::from_json(j, n);\n    " + namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ", n);"});
+      }
       if (state) world_.start.push_back(namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ");");
     } catch (const Unsupported& u) {
       if (state || spawned_.count(kind.name) != 0) skip(kind.span, id, u.reason);
@@ -1378,8 +1476,10 @@ class Lowering {
       if (m->kind == DK::Action) piece_action(state, *m, table);
       if (m->kind == DK::Pause) piece_pause(state, *m, table);
     }
+    if (reached_.tools) piece_columns(state, table);
     piece_spawn(state, table);
     if (std::find(table_order_.begin(), table_order_.end(), table) == table_order_.end()) table_order_.push_back(table);
+    if (reached_.tools) piece_lets(state, table);
   }
 
   void piece_action(Decl& state, Decl& action, const std::string& table) {
@@ -1393,6 +1493,16 @@ class Lowering {
       block(action.body, 1, body);
       params += row_params();
       rules_ += "// action " + action.name + ". From " + source_line(action) + ": the host calls this.\ninline void action_" + action.name + "(" + params + ") {\n  const size_t r = 0;\n" + prelude_ + body + "}\n\n";
+      {
+        std::string call, args;
+        qualify_ = true;
+        for (Param& p : action.params) {
+          call += cpp_type(p.resolved) + " " + cpp_name(p.name, true) + "{};\n    mol::from_json(j.at(" + cpp_string(p.name) + "), " + cpp_name(p.name, true) + ");\n    ";
+          args += ", " + cpp_name(p.name, true);
+        }
+        qualify_ = false;
+        world_.actions.push_back({state.name + "." + action.name, call + namespace_of(module_.name) + "::action_" + action.name + "(w." + world_name() + table + args + world_args() + ");"});
+      }
       finish_row(table);
     } catch (const Unsupported& u) {
       skip(action.span, id, u.reason);
@@ -1444,6 +1554,23 @@ class Lowering {
       if (!keys.empty()) keys = keys.substr(0, keys.find("t.")) + keys.substr(keys.find("t.") + 2, keys.find("[r]") - keys.find("t.") - 2);
       std::string call = namespace_of(module_.name) + "::on_" + on.name + "(w." + world_name() + table + ", " + (keys.empty() ? "0" : "r_") + ", e_" + world_args() + ");";
       world_.ons.push_back({on.params[0].resolved->decl, keys, call});
+      {
+        qualify_ = true;
+        std::string event_type = cpp_type(on.params[0].resolved);
+        qualify_ = false;
+        bool has_id = false;
+        for (const Param& p : on.params[0].resolved->decl->params) has_id = has_id || p.name == "id";
+        std::string body_text = event_type + " e_{};\n    mol::from_json(j.at(\"value\"), e_);\n    ";
+        if (keys.empty()) {
+          body_text += call;
+          if (on.name == "begin") world_.begin = "{\n    " + event_type + " e_{};\n    mol::set_seed(e_, seed);\n    " + call + "\n  }";
+        } else {
+          body_text += "decltype(" + keys + ")::value_type to_{};\n    mol::from_json(j.at(\"to\"), to_);\n    ";
+          if (has_id) body_text += "e_.id = to_;\n    ";
+          body_text += "std::vector<std::pair<decltype(to_), " + event_type + ">> q_{{to_, e_}};\n    mol::deliver(q_, " + keys + ", [&](size_t r_, const auto& e_) { " + call + " });";
+        }
+        world_.sends.push_back({on.name, body_text});
+      }
       finish_row(table);
     } catch (const Unsupported& u) {
       skip(on.span, id, u.reason);
@@ -1525,24 +1652,6 @@ class Lowering {
       if (f->name == name) return f->vtype;
     }
     throw Unsupported{"no field `" + name + "`"};
-  }
-
-  std::string row_always(Decl& kind, Decl& line, const std::string& table) {
-    std::string id = kind.name + ": " + format_header(line);
-    std::string out;
-    try {
-      start_row();
-      indent_ = 2;
-      std::string test = expr(*line.value, 0);
-      if (uses_tick_) throw Unsupported{"this always line reads the tick"};
-      std::string text = source_line(line) + " always " + format_expr(*line.value);
-      out = "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + pad(2) + "report.check(" + test + ", " + cpp_string(text) + ", r);\n  }\n";
-      finish_row(table);
-    } catch (const Unsupported& u) {
-      skip(line.span, id, u.reason);
-    }
-    in_rule_ = false;
-    return out;
   }
 
   std::string cpp_string(const std::string& s) {
@@ -1728,6 +1837,7 @@ class Lowering {
       text += "inline void " + rule.name + "(" + params + ") {\n";
       text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n}\n\n";
       rules_ += text;
+      world_.costs.emplace_back(id, text.size());
       finish_row(table);
     } catch (const Unsupported& u) {
       skip(rule.span, id, u.reason);
@@ -1752,7 +1862,24 @@ class Lowering {
       }
       out += "};\n";
     }
+    if (reached_.tools) out += walker(d);
     return out + "#endif\n";
+  }
+
+  // How the tools walk a value of this type: to JSON, to a digest and back from an input.
+  std::string walker(Decl& d) {
+    if (d.kind == DK::TypeEnum) {
+      std::string names;
+      for (const std::string& n : d.names) names += (names.empty() ? "\"" : ", \"") + n + "\"";
+      return "inline std::vector<std::string> mol_names(" + d.name + "*) { return {" + names + "}; }\n";
+    }
+    std::string out = "template <class V> void mol_fields(" + d.name + "& s, V& v) {\n  (void)s;\n  (void)v;\n";
+    if (d.kind == DK::TypeStruct && d.members.empty()) out += "  v.handle(s.handle);\n";
+    for (DeclP& f : d.members) out += "  v.field(" + cpp_string(f->name) + ", s." + cpp_name(f->name, false) + ");\n";
+    if (d.kind == DK::Event) {
+      for (Param& p : d.params) out += "  v.field(" + cpp_string(p.name) + ", s." + cpp_name(p.name, false) + ");\n";
+    }
+    return out + "}\n";
   }
 
   // Stubs sit in their own namespace, so every type they name is written in full.
@@ -2015,6 +2142,64 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
     for (const std::string& line : lowered[m].world.draws) out += "  " + line + "\n";
   }
   return out + "}\n\n}  // namespace molten_world\n";
+}
+
+std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered) {
+  std::string out = "// Generated by molten: game_snapshot and game_step for this build. Change the source, not this file.\n#pragma once\n#include \"molten_world.hpp\"\n#include \"molten_run.hpp\"\n\n";
+  std::set<std::string> defined;
+  std::vector<WorldInput> inputs;
+  for (Module* m : order) {
+    for (const WorldInput& i : lowered[m].world.inputs) {
+      if (defined.insert(i.name).second) inputs.push_back(i);
+    }
+  }
+  for (const WorldInput& i : inputs) out += "namespace " + i.space + " {\n" + i.type + " " + i.field + "{};\n}\n";
+  out += "\nnamespace molten_game {\n\nusing molten_world::World;\n\n// Every table, by its real name, in one fixed order.\ntemplate <class V> inline void tables(World& w, V& v) {\n";
+  for (Module* m : order) {
+    for (const WorldTable& t : lowered[m].world.tables) {
+      out += "  {\n    auto& t = w." + t.member + ";\n    v.table(" + jq(t.name) + ", " + jq(t.module) + ", t.count);\n";
+      for (const std::string& c : t.columns) {
+        std::string shown = c;
+        if (!shown.empty() && shown.back() == '_') shown.pop_back();
+        out += "    v.column(" + jq(shown) + ", t." + c + ");\n";
+      }
+      out += "  }\n";
+    }
+  }
+  out += "}\n\ntemplate <class V> inline void lets(World& w, V& v) {\n  (void)w;\n  (void)v;\n";
+  for (Module* m : order) {
+    for (const WorldTable& t : lowered[m].world.tables) {
+      if (!t.lets.empty()) out += "  v.lets_of(" + jq(t.name) + ");\n  " + t.lets + "\n";
+    }
+  }
+  out += "}\n\n// What a tick does after its rules, for inputs that land between ticks.\ninline void settle(World& w) {\n  (void)w;\n";
+  for (Module* m : order) {
+    for (const std::string& line : lowered[m].world.apply) out += "  " + line + "\n";
+    for (const std::string& line : lowered[m].world.faces) out += "  " + line + "\n";
+  }
+  out += "}\n\ninline void check_always(World& w, mol::Report& report_) {\n  (void)w;\n  (void)report_;\n";
+  for (Module* m : order) {
+    for (const std::string& line : lowered[m].world.always) out += "  " + line + "\n";
+  }
+  out += "}\n\n// The run's seed, to whatever handles `event begin`.\ninline void begin(World& w, uint32_t seed) {\n  (void)w;\n  (void)seed;\n";
+  for (Module* m : order) {
+    if (!lowered[m].world.begin.empty()) out += "  " + lowered[m].world.begin + "\n";
+  }
+  out += "}\n\ninline bool set_input(const std::string& name, const mol::Json& j) {\n  (void)j;\n";
+  for (const WorldInput& i : inputs) out += "  if (name == " + jq(i.name) + ") {\n    mol::from_json(j, " + i.space + "::" + i.field + ");\n    return true;\n  }\n";
+  out += "  return false;\n}\n\n";
+  auto entries = [&](const char* fn, std::vector<WorldEntry> WorldParts::*list) {
+    out += std::string("inline bool ") + fn + "(World& w, const std::string& name, const mol::Json& j) {\n  (void)w;\n  (void)j;\n";
+    for (Module* m : order) {
+      for (const WorldEntry& e : lowered[m].world.*list) out += "  if (name == " + jq(e.name) + ") {\n    " + e.body + "\n    return true;\n  }\n";
+    }
+    out += "  return false;\n}\n\n";
+  };
+  entries("do_send", &WorldParts::sends);
+  entries("do_spawn", &WorldParts::spawns);
+  entries("do_action", &WorldParts::actions);
+  out += "}  // namespace molten_game\n";
+  return out;
 }
 
 LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached) { return Lowering(project, module, reached).run(); }

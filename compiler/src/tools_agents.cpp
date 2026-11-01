@@ -1,0 +1,191 @@
+// AGENTS.md comes from here. Each bad line in kBad is the line the compiler flags in that code's fixture,
+// and test/run.mjs holds them to it, so the guide can't drift from the compiler.
+#include <cstdio>
+#include <fstream>
+
+#include "tools.hpp"
+
+namespace molten {
+
+namespace {
+
+struct Bad {
+  const char* code;
+  const char* line;
+  const char* fix;
+};
+
+const Bad kBad[] = {
+    {"MOL0110", "const A i32 = 1", "`const A: i32 = 1`"},
+    {"MOL0111", "class Ship {", "`kind Ship {`"},
+    {"MOL0112", "return a && b", "`a and b`, `a or b`, `!a`"},
+    {"MOL0201", "const A: i32 = B", "the name doesn't exist: `molten outline`"},
+    {"MOL0301", "const A: bool = 1", "the types differ"},
+    {"MOL0302", "return a + b", "`f64(a) + b`: numbers never mix on their own"},
+    {"MOL0303", "if a {", "`if a > 0 {`"},
+    {"MOL0305", "const A: u8 = 300", "it doesn't fit"},
+    {"MOL0308", "fn f(a: i32) -> i32 {", "return on every path"},
+    {"MOL0309", "let one = two + 1", "lets can't read each other in a circle"},
+    {"MOL0311", "return a == none", "only `T?` can be none"},
+    {"MOL0401", "b = b + 1", "only a rule in its kind writes a var"},
+    {"MOL0402", "game.said = game.said + 1", "`send` to the owner"},
+    {"MOL0403", "prey.team = 1", "`send prey.key hit { ... }`"},
+    {"MOL0405", "return clock()", "time is `tick`"},
+    {"MOL0406", "return random()", "randomness comes from a seed"},
+    {"MOL0407", "rule update {", "name what it does"},
+    {"MOL0410", "a = a + 1", "`let` never changes: use `var` or `fold`"},
+    {"MOL0412", "send game hit { a: 1 }", "declare the event on that kind"},
+    {"MOL0414", "spawn B { id: 1 }", "give every `in`"},
+    {"MOL0501", "kind A {", "say `tier core`, `feature` or `detail`"},
+    {"MOL0510", "return sin(a)", "use your own exact maths in a shader"},
+};
+
+const char kTop[] = R"(# Molten, for agents
+
+Molten is a game language: tables of things, rules on a fixed tick, and art from a seed. You change `.mol` files, and the compiler tells you everything else. Don't read the compiler or the C++ it writes: every question below has a command. Add `--json` to any command for the whole answer.
+
+## The loop
+
+1. `molten check FILE` after every edit. Its error says what's wrong, why and how to fix it.
+2. `molten replay RUN.run.json` plays a bug report: a seed and inputs, the same tables and ticks every time.
+3. `molten why Ship.cap --replay RUN --frame 300 --row 1` shows the chain behind a value, with its real numbers.
+4. Fix the source, then `molten replay RUN` again. `molten test ENTRY` must pass before you're done.
+
+A run breaks an `always` line (MOL0615) or an `expect` line (MOL0617) and names the frame and row. Start from that frame, not from the first line of the file.
+
+## Commands
+
+Paths are the same everywhere: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `Ship.recharge`, `gun.barrel`, `ship(seed: 7, role: fighter).gun[0]`. FILE is the entry `.mol`, or a folder; without one it's the current folder.
+
+| Command | Answers |
+| --- | --- |
+| `check FILE` | is it valid |
+| `fmt FILE --write` | one format |
+| `outline NAME [FILE]` | a declaration's shape, no bodies |
+| `parts RECIPE [FILE] --seed N` | what a recipe holds: path, tags, digest |
+| `step ENTRY --ticks N [--seed N] [--set input.fire=true] [--input JSON] --save RUN.run.json` | play and keep it |
+| `step --replay RUN --ticks N [--set ...]` | play on, added to the file |
+| `snapshot --replay RUN [PATH] [--frame N]` | every table and let, or one path |
+| `replay RUN` | same tables and ticks; `--update` restamps after a change you meant |
+| `replay RUN --mark-fail` | record that it fails here, before you fix it |
+| `test ENTRY` | every `*.replay.json` beside it failed once and holds now |
+| `why PATH [FILE] [--replay RUN --frame N --row N]` | the chain behind a value; for a recipe path, what it reaches |
+| `impact PATH [FILE]` | every read and write, through lets and faces; run it before you change a field |
+| `explain PATH [FILE]` | source beside its C++ |
+| `explain MOLxxxx` | what a code means |
+| `explain FILE.hpp:LINE` | the Molten behind a C++ line |
+| `see PATH [FILE] --seed N [--view iso|front|side|top] [-o PNG]` | a part as a picture, and a pixel digest |
+| `see Ship.heat --replay RUN --row N` | a value over a run, as a graph and as numbers |
+| `see Ship --replay RUN [--frame N]` | a table as a map |
+| `diff PATH [FILE] --before OLD_FILE --seed N` | parts and pixels changed from an older copy |
+| `diff --replay RUN --before OLD_ENTRY` | the first frame two versions split, and which values |
+| `fit ENTRY --target T [--budget BYTES]` | kept, lowered, dropped |
+
+`diff` exits 3 when they differ. To compare with the old code, copy the folder before you edit it.
+
+A run file: `{"schema":"molten-replay@1","entry":"ship.mol","seed":7,"frames":600,"inputs":[...],"expect":[...]}`. An input lands before its frame: `{"frame":10,"set":"input.fire","value":true}`, `{"frame":10,"send":"hit","to":3,"value":{...}}`, `{"frame":0,"spawn":"Ship","value":{...}}`, `{"frame":5,"action":"game.undock","value":{}}`. An expect: `{"frame":600,"path":"Ship[1].shield","equals":4200}`, or `atLeast`, `atMost`. To prove a fix: write `NAME.replay.json` beside the entry, `replay --mark-fail` before fixing, then `test` after. A stub the engine owns goes in `ENTRY.host.hpp` beside the entry.
+
+## The language
+
+```
+module demo                       // one per file
+                                  // `use other.module`: nothing is global
+
+const RATE: num = 1
+type Hit { energy: f64 }          // a value
+type Mode = idle | hunt           // an enum
+event hit { energy: num }         // a message
+
+face Ships {                      // what other kinds may read
+  shield: num
+}
+
+fn twice(a: f64) -> f64 {         // pure: no state, no clock, no random
+  return a * 2
+}
+
+kind Ship {                       // a table
+  key id: u32                     // its row key
+  tier core                       // core, feature or detail
+  in seed: u32                    // given when it spawns, fixed after
+  var shield: num = 100           // written only by this kind's rules and handlers
+  let share = shield / 100        // worked out each tick, never stored
+  join Ships { shield }           // publishes to the face
+  always shield in 0..100         // checked after every tick of every run
+
+  rule recharge when shield < 100 {   // runs every tick, in file order
+    shield = min(100, shield + RATE)
+  }
+  on hit(h) {                     // last tick's sends land before rules
+    shield = shield - h.energy
+    end                           // this row goes after the tick
+  }
+}
+```
+
+- One tick: sends land in key order, rules run in file order, ends and spawns apply, faces are taken. A write is seen at once inside its rule, by other kinds only through a face, a tick later.
+- To change another row, `send KEY event { ... }`. To add one, `spawn Kind { ... }`.
+- A loop with state in a `fn`: `fold(i in 0..n, s = 0, s + i)`. Make a long step a named fn. `for x in list { }` walks; nothing else loops.
+- `T?` is optional: `none`, `if x != none`. `num` is a world number; `f64` and `i32` are exact.
+- `every 6` on a rule runs it each 6th tick. `tick` is the clock. `input.fire` and `input.stick` are the player's.
+- `recipe r(seed: u32) { part hull = ... tag armour }` is art from a key. `shader f(a: i32) -> i32 level 2 { }` is checked for the render levels: 1 is exact maths, 2 and 3 whole numbers.
+
+## Errors you'll hit
+
+Each bad line here is tested against the compiler.
+
+| Code | Bad line | Do |
+| --- | --- | --- |
+)";
+
+const char kEnd[] = R"(
+There are more: `molten codes`, and `molten explain CODE` for any of them.
+)";
+
+std::string guide() {
+  std::string out = kTop;
+  for (const Bad& b : kBad) {
+    if (*b.line == 0) continue;
+    out += "| " + std::string(b.code) + " | `" + b.line + "` | " + b.fix + " |\n";
+  }
+  return out + kEnd;
+}
+
+}  // namespace
+
+int run_agents(const Args& a) {
+  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  std::string text = guide();
+  if (text.size() > 8192) return tool_error(Code::MOL0604, "<agents>", "the guide is " + std::to_string(text.size()) + " bytes, and its limit is 8192", a.json);
+  if (a.json) {
+    std::string out = "[";
+    bool first = true;
+    for (const Bad& b : kBad) {
+      if (*b.line == 0) continue;
+      out += std::string(first ? "" : ",") + "{\"code\":\"" + b.code + "\",\"line\":";
+      std::string quoted;
+      for (const char* c = b.line; *c != 0; c += 1) {
+        if (*c == '"' || *c == '\\') quoted += '\\';
+        quoted += *c;
+      }
+      out += "\"" + quoted + "\"}";
+      first = false;
+    }
+    std::printf("{\"bytes\":%zu,\"errors\":%s]}\n", text.size(), out.c_str());
+    return 0;
+  }
+  if (a.check) {
+    bool ok = false;
+    std::string have = read_file(a.plain.empty() ? "AGENTS.md" : a.plain[0], &ok);
+    if (!ok || have != text) return tool_error(Code::MOL0603, "AGENTS.md", "AGENTS.md is stale: run `molten agents -o AGENTS.md`", a.json);
+    return 0;
+  }
+  if (!a.out.empty()) {
+    std::ofstream(a.out, std::ios::binary) << text;
+    return 0;
+  }
+  std::fputs(text.c_str(), stdout);
+  return 0;
+}
+
+}  // namespace molten

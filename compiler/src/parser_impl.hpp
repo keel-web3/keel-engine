@@ -75,7 +75,7 @@ class Parser {
   DeclP member_keyword(const std::string& word, Scope scope);
   void members(Decl& d, Scope scope);
   DeclP make_decl(DK kind);
-  DeclP fn_decl(bool stub);
+  DeclP fn_decl(bool stub, bool shader = false);
   DeclP type_decl(bool stub);
   DeclP const_decl(bool stub);
   DeclP event_decl();

@@ -283,6 +283,7 @@ std::string format_header(const Decl& d) {
       return out;
     }
     case DK::Fn:
+      if (d.shader) return "shader " + d.name + params + " -> " + format_type(*d.ret) + (d.level != 1 ? " level " + std::to_string(d.level) : "");
       return std::string(d.stub ? "stub " : "") + "fn " + d.name + params + " -> " + format_type(*d.ret);
     case DK::Recipe:
       return "recipe " + d.name + params;

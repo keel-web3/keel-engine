@@ -94,6 +94,10 @@ ENTRY(MOL0506, "missing art level", "Levels run richest first, so a recipe or sp
 ENTRY(MOL0507, "recipe has no identity", "A seed gives identity, and every level reads that same identity.", "Add `identity = ...`.", false)
 ENTRY(MOL0508, "cut has no base", "A target cut changes a piece that already exists, and only a kind, screen or state can be cut.", "Fix the name, or declare the piece.", false)
 ENTRY(MOL0509, "space needs cells and keep", "A space only makes what's near, so it has to say how cells are found and how many stay.", "Add `cells` and `keep` lines.", false)
+ENTRY(MOL0510, "banned built-in in a shader", "A GPU's own sin, pow or derivative differs from card to card, so a shader uses KEEL's exact maths and works derivatives out from the formula.", "Use a Molten fn of exact maths, or write the derivative out.", false)
+ENTRY(MOL0511, "bad shader level", "A shader declares its level, 1, 2 or 3, and level 2 and 3 shade in integers, so a real number has no place in them.", "Write `level 1`, `level 2` or `level 3`, and shade in integers at 2 and 3.", false)
+ENTRY(MOL0512, "core doesn't fit", "core is never dropped, so a target that can't hold it can't take this game as written.", "Make it smaller, cut it for this target, or give it another tier.", false)
+ENTRY(MOL0513, "a tie decides what fits", "Two pieces of one tier and rank sit at the line, and a fixed rule can't choose between them.", "Give them different ranks.", false)
 
 // Tools.
 ENTRY(MOL0601, "not lowered yet", "This piece has no C++ lowering in this compiler, and it's never dropped silently.", "Lower only supported pieces, or pass --partial to get the rest with this list.", false)
@@ -106,3 +110,10 @@ ENTRY(MOL0607, "wasm compiler failed", "--target wasm runs emcc over the C++ out
 ENTRY(MOL0608, "melt can't read this language", "melt reads C++ and TypeScript.", "Name a .cpp, .hpp or .ts file, or pass --lang cpp or --lang ts.", false)
 ENTRY(MOL0609, "melt refused a function", "A function with no typed interface can't come over at all, so --strict stops on it.", "Do what the message says, or leave off --strict.", false)
 ENTRY(MOL0610, "melt wrote a file that doesn't check", "What melt writes goes through the checker. A function that fails stays wrapped, so this is a type or a constant that didn't.", "Rename what the message names.", false)
+ENTRY(MOL0611, "run needs a host", "A slice runs with no engine behind it, so whatever its stubs name has to come from a file beside it.", "Write those names in ENTRY.host.hpp beside the entry, or stop using them.", false)
+ENTRY(MOL0612, "run didn't compile", "What the tools built for this slice didn't compile, which means the host file or this compiler is wrong, not the Molten.", "Fix the host file. If there's none, report it: the message has the compiler's output.", false)
+ENTRY(MOL0613, "replay doesn't repeat", "Same source, same seed and same inputs have to give the same bytes, or a replay proves nothing.", "Find what reads something outside the tick: the message gives the first frame that differs.", false)
+ENTRY(MOL0614, "bad replay file", "A replay is molten-replay@1: its entry, seed, frames and inputs, and each input names something the build has.", "Make it again with `molten step`, or fix what the message names.", false)
+ENTRY(MOL0615, "a run broke an always", "An always line says what stays true, and a replay holds it on every row after every tick.", "Fix the rule that broke it. `molten snapshot` shows that row at that frame.", false)
+ENTRY(MOL0616, "a test must fail before the fix", "A test that never failed proves nothing, so a replay counts as a test only after it failed on the code it's fixing.", "Run `molten replay FILE --mark-fail` on the broken code, then fix it.", false)
+ENTRY(MOL0617, "a run missed what it expected", "A replay's expect lines say what a path holds at a frame, and this one held something else.", "Fix the code, or the expect line if it's wrong.", false)
