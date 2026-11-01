@@ -260,6 +260,10 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('test passes once it was fixed', fixed.code === 0, fixed.out.slice(0, 300))
   writeFileSync(slice, base)
   const pinned = join(folder, 'pin.replay.json')
+  const bare = join(folder, 'bare.replay.json')
+  writeFileSync(bare, JSON.stringify({ schema: 'molten-replay@1', entry: 'slice.mol', seed: 1, frames: 3, inputs: [] }))
+  const unstamped = spawnSync(bin, ['replay', bare], { encoding: 'utf8', cwd: compiler })
+  check('a replay with no digest says it pins nothing, not that the source changed', /no digest stamped/.test(unstamped.stdout) && !/source changed/.test(unstamped.stdout), unstamped.stdout.slice(0, 300))
   const pin = spawnSync(bin, ['replay', late, '--expect', 'Count[0].hits=9', '--save', pinned, '--json'], { encoding: 'utf8', cwd: compiler })
   check('--expect pins a value in a new file, and leaves the run alone', pin.status !== 0 && JSON.parse(readFileSync(pinned, 'utf8')).expect[0].equals === 9 && JSON.parse(readFileSync(late, 'utf8')).expect === undefined, pin.stdout.slice(0, 300))
 }

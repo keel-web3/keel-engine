@@ -282,6 +282,21 @@ bool lookup(const JsonValue& snap, const std::string& path, JsonValue& out, std:
     while (!left.empty()) {
       std::string step = left.substr(0, left.find('.'));
       left = step.size() < left.size() ? left.substr(step.size() + 1) : "";
+      if (step == "count" && v.kind == JsonValue::Arr) { v = json_number(static_cast<long long>(v.items.size())); continue; }
+      size_t open = step.find('[');
+      if (open != std::string::npos) {
+        // Into a list, as ledger.missions[0].reward.
+        long long at = std::strtoll(step.c_str() + open + 1, nullptr, 10);
+        step = step.substr(0, open);
+        const JsonValue* list = v.find(step);
+        if (list == nullptr || at < 0 || size_t(at) >= list->items.size()) {
+          why = list == nullptr ? "no field `" + step + "`" : step + " has " + std::to_string(list->items.size()) + " items";
+          return JsonValue{};
+        }
+        JsonValue copy = list->items[size_t(at)];
+        v = copy;
+        continue;
+      }
       const JsonValue* next = v.find(step);
       if (step == "x" && v.kind == JsonValue::Arr && v.items.size() == 3) { JsonValue copy = v.items[0]; v = copy; continue; }
       if (step == "y" && v.kind == JsonValue::Arr && v.items.size() == 3) { JsonValue copy = v.items[1]; v = copy; continue; }
@@ -683,6 +698,8 @@ int run_replay(const Args& a) {
     out.set("digest") = json_text(v.ran.done.str("digest"));
     out.set("sourceChanged").kind = JsonValue::Bool;
     out.set("sourceChanged").yes = replay.str("source") != slice.source;
+    out.set("stamped").kind = JsonValue::Bool;
+    out.set("stamped").yes = !replay.str("digest").empty();
     out.set("failures") = json_number(v.ran.done.num("failures"));
     out.set("firstFailure");
     if (!v.ran.always.empty()) out.set("firstFailure") = v.ran.always[0];
@@ -698,7 +715,8 @@ int run_replay(const Args& a) {
   }
   if (items.empty()) {
     std::printf("%s holds: %s frames, tick %s, digest %s\n", file.c_str(), v.ran.done.str("frames").c_str(), v.ran.done.str("tick").c_str(), v.ran.done.str("digest").c_str());
-    if (replay.str("source") != slice.source) std::puts("The source changed since this file's digest, so only its always and expect lines were held. It proves no more than that.");
+    if (replay.str("digest").empty()) std::puts("This file has no digest stamped, so it pins nothing: only its always and expect lines were held. `replay FILE --update` stamps this run.");
+    else if (replay.str("source") != slice.source) std::puts("The source changed since this file's digest, so only its always and expect lines were held. It proves no more than that.");
     if (expect_lines(replay).empty()) std::puts("This run has no expect lines: add one for what the bug report says.");
     return 0;
   }
