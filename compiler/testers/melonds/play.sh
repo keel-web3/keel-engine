@@ -12,3 +12,4 @@ wsl tee "$remote/rom" < "$rom" > /dev/null
 noin /root/work/tools/melonds/melonds_tester "$remote/rom" "$remote/$name" "$frames"
 noin cat "$remote/$name.sav" > "$out/$name.sav"
 noin cat "$remote/$name.ppm" > "$out/$name.ppm"
+test -s "$out/$name.sav" && test -s "$out/$name.ppm"
