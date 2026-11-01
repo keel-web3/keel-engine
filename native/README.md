@@ -13,10 +13,26 @@ Every build passes `-ffp-contract=off`, because a fused multiply-add rounds once
 | Folder | What |
 | --- | --- |
 | `keel/` | One library per TS module, see `keel/CMakeLists.txt`: no platform code |
-| `gpu/` | `keel_gpu`, the mesh pass on SDL3. Build with `-DKEEL_BUILD_GPU=ON` |
+| `gpu/` | The mesh pass on `keel::gpu::Gfx`. Build with `-DKEEL_BUILD_GPU=ON`: `keel_gpu_core` (no SDL, no GL), `keel_gpu` (adds SDL GPU), `keel_gpu_gl` (adds WebGL2 and desktop GL) |
 | `tools/` | Shader generators |
 | `cmake/plugin.cmake` | The plug-in interface |
 | `ORIGIN.json` | Where every file here came from |
+
+## Live shaders
+
+`keel_gpu_gl` runs GLSL ES 3.00 text, compiled by the browser or the driver, and it follows Pixels Level 1: no banned built-in, `highp` everywhere, `invariant gl_Position`. The set is generated from the engine's own strings, with its maths in `gpu/shaders_gles/exact.glsl`. SDL GPU keeps its embedded SPIR-V and MSL: no `glslc` exists here, so they stay as they are.
+
+```bash
+node native/tools/meshpass/gen-shaders.mjs --gles --dump <dir>    # regenerate; --check fails if it's out of date
+<build>/gpu/keel_gles_check                                       # fails on a banned built-in, and on a planted one it can't find
+node native/tools/meshpass/compile-gles.mjs <dir>                 # compile and link in a real browser, std140 offsets, maths against Math
+
+# one real frame on each backend
+cmake -S native -B <build> -G Ninja -DKEEL_BUILD_GPU=ON -DKEEL_BUILD_GFX_SMOKE=ON -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/sdl3
+cmake --build <build> --target gfx_smoke && <build>/gpu/gfx_smoke --out <dir>
+emcmake cmake -S native -B <wasm> -G Ninja -DCMAKE_BUILD_TYPE=Release -DKEEL_BUILD_GPU=ON -DKEEL_BUILD_GFX_SMOKE=ON
+cmake --build <wasm> --target gfx_smoke && node native/tools/meshpass/compile-gles.mjs --page <wasm>/gpu/gfx_smoke.html --out <dir>
+```
 
 ## Origin
 
