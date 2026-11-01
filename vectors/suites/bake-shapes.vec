@@ -1,0 +1,10 @@
+# keel-vectors@1 suite=bake-shapes
+shape.slots s:%5B%22head%22%2C%22forearm.L%22%2C%22tail.tip%22%2C%22tail%22%2C%22upper.FL%22%2C%22lower%22%2C%22nope%22%2C%22metal%22%2C%22secondary%22%2C%22clothAlt%22%2C%22trim%22%2C%22dark%22%2C%22primary%22%2C%22furAlt%22%2C%22hair%22%2C%22%22%5D = u:28 s:head%2Csnout%2Cnose%2Ceye%2Cear%2CinnerEar%2Chair%2Cneck%2Cchest%2Chips%2CupperArm%2Cforearm%2Chand%2Cthigh%2Cshin%2Cfoot%2Ctail%2CtailTip%2Chood%2Cpack%2Caccessory%2Cantler%2Cbrow%2Cbody%2ClegUpper%2ClegLower%2Cpaw%2Ccollar%2Cworn.primary%2Cworn.secondary%2Cworn.trim%2Cworn.dark s:primary%2Csecondary%2Ctrim%2Cdark s:accent%3D8%2Cblush%3D9%2Ccloth%3D7%2CclothAlt%3D12%2Cdark%3D3%2Cfur%3D6%2CfurAlt%3D11%2Chair%3D13 u:0 u:28 u:0 u:11 u:28 u:0 u:17 u:28 u:0 u:16 u:28 u:0 u:24 u:28 u:0 u:25 u:28 u:0 u:20 u:28 u:0 u:20 u:31 u:15 u:20 u:29 u:11 u:20 u:29 u:5 u:20 u:30 u:12 u:20 u:31 u:7 u:20 u:28 u:10 u:20 u:28 u:2 u:6 u:30 u:3 u:20 u:28 u:0 s:idle:6%2Cwalk:8%2Crun:8 s:idle:6%2Cwalk:8%2Ctrot:8%2Cgallop:8 s:idle:6%2Cwalk:8%2Crun:8%2Cattack:8 s:idle:6%2Cwalk:8%2Ctrot:8%2Cgallop:8%2Cattack:8
+shape.hash s: = s:811c9dc5-60c887d6
+shape.hash s:a = s:e40c292c277d10ff
+shape.hash s:keel = s:da7b74cc6680ae91
+shape.hash s:%C3%A9%7C%C3%BC = s:96b321bcd399bf37
+shape.hash s:%F0%9F%98%80%20x = s:1049ec909076c15f
+shape.maths u:1 u:4000 = s:9a5b41f758b0cb1823c6b0bf72d3a5e9e0288ffc83b263ae6a9fbbbff750bf81
+shape.socket u:2 u:3000 = s:0cf1866ed23b02049a940c98107b1bfc445c036a8fcc97c56f2582bb942815be
+shape.attribute u:3 u:500 = s:c884e21e85879821eeefac149a9065770395b532bb501281cc07a651fcb1dd22

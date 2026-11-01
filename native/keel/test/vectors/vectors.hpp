@@ -52,6 +52,8 @@ void add_bake_view_ops(Table& table);
 void add_bake_indexed_ops(Table& table);
 /** Bake's sprite stream: vectors/tools/bake-stream-ops.ts, op for op. */
 void add_bake_stream_ops(Table& table);
+/** Bake's shapes (what needs no rig) and portraits: vectors/tools/bake-portrait-ops.ts, op for op. */
+void add_bake_portrait_ops(Table& table);
 
 }  // namespace keel::vectors
 

@@ -157,6 +157,33 @@
    "shared": "none: one stream per game, its sprites live in one ShelfAtlas",
    "save": "not saved: every sprite can be baked again from its job",
    "steps": "begin, update, take, put: the stream's own frame"
+  },
+  "shapes": {
+   "sources": [
+    "shapes.ts (slots, direction axes, socket classes, attributeShape from given pieces)",
+    "entity-design.ts (contentHash, clips, frameOf, entityPalette)"
+   ],
+   "header": "keel/bake_shapes.hpp",
+   "parts": null,
+   "why": "bodyShape and entityDesign wait on keel/entity's skins, clips and sockets: models and rigs stay out.",
+   "ids": "a capsule's mat is its slot index, BODY_SLOTS the table apart",
+   "alone": "attribute_shape makes one attribute",
+   "shared": "one BakeWorld per attribute shape, handed out by shared_ptr",
+   "save": "plain data",
+   "textures": "none"
+  },
+  "portrait": {
+   "sources": [
+    "portrait.ts"
+   ],
+   "header": "keel/bake_portrait.hpp",
+   "parts": null,
+   "why": "A portrait's masks are its slots' roles; the subject's parts belong to its design.",
+   "ids": "head_slots over body_slots",
+   "alone": "portrait_plan is one subject; sheet is one (design, look); draw_portrait is one frame",
+   "shared": "sheet hands back the same pointer per (design, look)",
+   "save": "not saved: a sheet repaints from its sprites and table",
+   "textures": "exact: painted on the CPU, the layer shader's rules, held to the bit"
   }
  }
 }

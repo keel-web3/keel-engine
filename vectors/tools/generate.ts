@@ -452,6 +452,19 @@ function bakeStream(): string[] {
   return out;
 }
 
+function bakeShapes(): string[] {
+  const out = [line("shape.slots", [s(JSON.stringify(["head", "forearm.L", "tail.tip", "tail", "upper.FL", "lower", "nope", "metal", "secondary", "clothAlt", "trim", "dark", "primary", "furAlt", "hair", ""]))])];
+  for (const t of ["", "a", "keel", "é|ü", "😀 x"]) out.push(line("shape.hash", [s(t)]));
+  out.push(line("shape.maths", [u(1), u(4000)]), line("shape.socket", [u(2), u(3000)]), line("shape.attribute", [u(3), u(500)]));
+  return out;
+}
+
+function bakePortrait(): string[] {
+  const out = [line("bake.host.entity-palette", [u(1), u(300)]), line("bake.host.portrait-paint", [u(2), u(120)]), line("bake.host.portrait-plan", [u(3), u(2000)]), line("bake.host.head-of", [u(4), u(2000)])];
+  for (let i = 0; i < 30; i += 1) out.push(line("bake.host.portrait", [u(1000 + i), u(i % 3 === 2 ? 40 : 60), u(i % 3 === 2 ? 32 : 56)]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -480,6 +493,8 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
   { name: "bake-stream", ts: "any", cases: bakeStream },
+  { name: "bake-shapes", ts: "any", cases: bakeShapes },
+  { name: "bake-portrait", ts: "darwin-arm64", cases: bakePortrait },
 ];
 
 const check = process.argv.includes("--check");

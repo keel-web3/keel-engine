@@ -161,6 +161,20 @@
    "sha256": "13c21ffcab049900e1db4b6f1a29d29721e5b3668195ed5a2d09a560bd551651",
    "cases": 30,
    "ts": "any"
+  },
+  {
+   "name": "bake-shapes",
+   "file": "suites/bake-shapes.vec",
+   "sha256": "7f084bb435ecc557f759736f01de85ab3cc3e33c61645518d252a0c4a96decfb",
+   "cases": 9,
+   "ts": "any"
+  },
+  {
+   "name": "bake-portrait",
+   "file": "suites/bake-portrait.vec",
+   "sha256": "8e9580db9ab92f54c74e1f6c8031b540dec2455714f6d4c2692c26fa310765bb",
+   "cases": 34,
+   "ts": "darwin-arm64"
   }
  ]
 }
