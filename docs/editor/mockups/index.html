@@ -174,6 +174,14 @@ img{display:block}.px{image-rendering:pixelated}
 .mx td{height:23px;border-bottom:1px solid color-mix(in oklab,var(--line) 55%,transparent);text-align:center;padding:0}.mx td button{width:100%;height:22px;font:500 10px var(--mono)}.mx td button:hover{background:var(--raise)}.mx td button[aria-selected=true]{box-shadow:inset 0 0 0 1px var(--ac)}
 .K{color:var(--ac2)}.L{color:var(--am)}.D{color:var(--bad)}.O{color:var(--tm)}.tierh td{font:500 10px var(--mono);color:var(--tx3);padding-top:6px;text-transform:uppercase;letter-spacing:.08em;border:0}
 
+/* tests */
+.tt{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;height:30px;padding-inline:8px;width:100%;text-align:left}.tt:hover{background:var(--raise)}.tt[aria-selected=true]{background:var(--acs);box-shadow:inset 1.5px 0 0 var(--ac)}.tt small{display:block;color:var(--tx3);font-size:10.5px}
+.ok{color:var(--ac2)}.no{color:var(--bad)}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line);flex:none}
+.fs{background:var(--surf);text-align:left;position:relative}.fs:hover{background:var(--raise)}.fs img{width:100%;aspect-ratio:16/9;object-fit:cover}.fs[aria-selected=true]{box-shadow:inset 0 0 0 1.5px var(--ac2)}.fs.bad[aria-selected=true]{box-shadow:inset 0 0 0 1.5px var(--bad)}.fs span{display:block;padding:4px 7px 1px;font-weight:500}.fs small{display:block;padding:0 7px 5px;font:400 10px var(--mono);color:var(--tx3)}
+.rt{width:100%;border-collapse:collapse;font-size:11.5px}.rt th{font:500 10px var(--mono);color:var(--tx3);text-align:left;padding:4px 8px;position:sticky;top:0;background:var(--surf);border-bottom:1px solid var(--line)}.rt td{padding:0 8px;height:24px;border-bottom:1px solid color-mix(in oklab,var(--line) 55%,transparent);white-space:nowrap}.rt tr{cursor:default}.rt tbody tr:hover{background:var(--raise)}.rt tr[aria-selected=true]{background:var(--acs)}
+.pip{display:inline-grid;grid-auto-flow:column;gap:2px}.pip i{width:7px;height:7px;background:var(--ac);border-radius:1px}.pip i.x{background:var(--bad)}.pip i.n{background:var(--line2)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-block:1px solid var(--line);margin:4px 0}.cmp div{background:var(--sunk);padding:6px 8px}.cmp b{display:block;font:400 18px var(--mono)}.cmp small{color:var(--tx3)}
 /* agents, team, plan */
 .step{display:grid;grid-template-columns:16px 1fr auto;gap:7px;padding:6px 10px;border-bottom:1px solid color-mix(in oklab,var(--line) 55%,transparent);align-items:start}.step i{width:7px;height:7px;margin:4px;border-radius:50%;background:var(--line2)}.step.ok i{background:var(--ac)}.step.now i{background:var(--am)}.step small{display:block;color:var(--tx3);font-size:10.5px}
 .ba{position:relative;height:260px;flex:none;overflow:hidden;background:#000;container-type:size;touch-action:none;border-bottom:1px solid var(--line)}.ba .fr{pointer-events:none}.ba .aft{position:absolute;inset:0;overflow:hidden}.ba .div{position:absolute;top:0;bottom:0;width:1px;background:var(--tx)}.ba .lab{position:absolute;top:6px;font:500 10px var(--mono);background:oklch(.135 .005 80 / .85);padding:1px 5px}
@@ -194,6 +202,7 @@ img{display:block}.px{image-rendering:pixelated}
 #v-flow{grid-template-columns:minmax(0,1fr) 400px}
 #v-recipe{grid-template-columns:200px minmax(0,1fr) 292px}
 #v-targets{grid-template-columns:minmax(0,1fr) 400px}
+#v-tests{grid-template-columns:232px minmax(0,1fr) 300px}
 #v-agents{grid-template-columns:220px minmax(0,1fr) 280px}
 #v-team{grid-template-columns:minmax(0,1fr) 340px}
 @media (max-width:1000px){
@@ -277,9 +286,14 @@ img{display:block}.px{image-rendering:pixelated}
   <div class="pane"><div class="ph"><b id="ptitle">Engine pod</b><span class="dim">click a part</span><span class="sp"></span><span class="mono dim3">level full</span></div>
    <div class="ship"><div class="shipi" id="shipi"><img src="assets/ship.jpg" alt="The real ship, from a game frame"></div></div>
    <div class="levels" id="levels"></div></div>
-  <div class="pane"><div class="ph"><b>This part</b></div><div class="pb">
+  <div class="pane"><div class="ph"><b>This object</b><span class="sp"></span><span class="st live">live sandbox</span></div><div class="pb">
     <div class="sec"><span>How it's made</span></div><div class="seg" id="mseg"></div><p class="note" id="mnote"></p>
     <div class="sec"><span>Seeds</span><span>sample colours</span></div><div class="seeds" id="seeds"></div>
+    <div class="sec" style="padding-top:10px"><span>Animations</span><span>sample</span></div><div id="anims"></div>
+    <div class="f"><span class="l">Time</span><span class="v"><span class="rail"><i id="animr" style="width:0"></i></span><span id="animt">0.00 s</span></span><button class="btn ghost" id="animp" style="height:18px">Play</button></div>
+    <div class="sec" style="padding-top:10px"><span>Take it out</span></div>
+    <div style="display:flex;gap:4px;padding:2px 8px 6px;flex-wrap:wrap"><button class="btn pri" id="burnb">Burn into game</button><button class="btn" id="dlb">Download 3D model</button><button class="btn ghost" data-go="tests">Test it</button></div>
+    <p class="note" id="outn" style="padding-top:0">Burn saves this seed as game data. Download gives a GLB file. Neither touches the recipe.</p>
     <div class="sec" style="padding-top:10px"><span>Round trip</span></div>
     <div class="f"><span class="l">Blender</span><span class="v dim">not sent yet</span><button class="btn ghost" style="height:18px">Open</button></div>
     <div class="f"><span class="l">Stored size</span><span class="v">recipe only</span><span class="st seed">sample</span></div>
@@ -291,6 +305,26 @@ img{display:block}.px{image-rendering:pixelated}
   <div class="pane"><div class="scrub"><b style="font-weight:500">Lockstep</b><div class="fseg" id="fseg"></div><span class="dim">Same replay, 600 frames. 4,953 fields compared, 0 different.</span></div><div class="tgrid" id="tgrid"></div></div>
   <div class="pane"><div class="ph"><b>What survives</b><span class="sp"></span><span class="st seed">sample rules</span></div><div class="pb"><table class="mx" id="mx"></table>
    <div class="sec" style="padding-top:12px"><span id="whyh">Why</span></div><p class="note" id="why"></p><div style="padding:0 8px 10px;display:flex;gap:4px"><button class="btn">Ask target agent</button><button class="btn ghost">Change by hand</button></div></div></div>
+ </section>
+
+ <!-- TESTS -->
+ <section class="view" id="v-tests">
+  <div class="pane"><div class="ph"><b>Test ladder</b><span class="sp"></span><span class="dim3">cheap to costly</span></div><div class="pb" id="ladder"></div><div class="prompt"><input aria-label="Describe a test" placeholder="Describe a test"><button class="btn" type="button">Make</button></div></div>
+  <div class="pane"><div class="scrub"><button class="btn pri" id="runt">Run affected</button><span class="dim" id="runs">14 of 2,431 tests touch your last change</span><span class="sp" style="flex:1"></span><span class="mono dim3">sample figures</span></div>
+   <div class="ph"><b id="stitle">dock_buys_fuel</b><span class="dim">scenario · 4 steps</span><span class="sp"></span><span class="dim3">click a step</span></div>
+   <div class="strip" id="strip"></div>
+   <div class="pb"><table class="rt"><thead><tr><th></th><th>Test</th><th>Kind</th><th>Time</th><th>Targets</th><th>By</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="pane"><div class="ph"><b>Why it failed</b></div><div class="pb">
+    <div class="sec"><span id="wstep">Step 4 · Buy fuel</span></div>
+    <div class="cmp"><div><small>Expected credits</small><b class="ok">1,274</b></div><div><small>Got</small><b class="no">1,390</b></div></div>
+    <p class="note" id="wnote">Buying fuel changed the hold but not the credits.</p>
+    <div class="sec"><span>Trail</span></div><div id="trail"></div>
+    <div class="sec" style="padding-top:10px"><span>This test</span></div>
+    <div class="f"><span class="l">Failed first</span><span class="v">yes</span><span class="st agent">proved</span></div>
+    <div class="f"><span class="l">Written by</span><span class="v">Rae</span><span class="st edit">person</span></div>
+    <div class="f"><span class="l">Replay</span><span class="v">saved</span><span class="st seed">0 flakes</span></div>
+    <div style="display:flex;gap:4px;padding:8px;flex-wrap:wrap"><button class="btn pri">Ask agent to fix</button><button class="btn" id="ovp">Open in Scene</button></div>
+   </div></div>
  </section>
 
  <!-- AGENTS -->
@@ -327,11 +361,11 @@ const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nul
 const sweep=e=>{if(!e)return;e.classList.remove('swp');void e.offsetWidth;e.classList.add('swp');setTimeout(()=>e.classList.remove('swp'),2000)};
 
 /* tabs */
-const V=[['scene','Scene','1'],['flow','Flow','2'],['recipe','Recipe','3'],['targets','Targets','4'],['agents','Agents','5'],['team','Team','6'],['plan','Plan','7']];
+const V=[['scene','Scene','1'],['flow','Flow','2'],['recipe','Recipe','3'],['targets','Targets','4'],['tests','Tests','5'],['agents','Agents','6'],['team','Team','7'],['plan','Plan','8']];
 V.forEach(([id,n,k])=>{const b=h('button','tab',`${n}<kbd>${k}</kbd>`);b.setAttribute('role','tab');b.dataset.v=id;b.onclick=()=>go(id);$('#tabs').append(b)});
 function go(id){if(!V.some(v=>v[0]===id))id='scene';$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+id));$$('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.v===id));try{history.replaceState(null,'','#'+id)}catch(e){}if(id==='flow')draw()}
 addEventListener('keydown',e=>{if(e.target.matches('input'))return;const v=V[+e.key-1];if(v)go(v[0])});
-$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
 
 /* scene tree + situations */
 const G={ship:'<path d="M6 1l1.2 4L11 8l-3.5-.6L6 11 4.5 7.4 1 8l3.8-3z" fill="currentColor"/>',grp:'<path d="M1 3h10M1 6h10M1 9h10" stroke="currentColor"/>',ball:'<circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor"/>',scr:'<rect x="1.5" y="2.5" width="9" height="7" fill="none" stroke="currentColor"/>'};
@@ -387,6 +421,13 @@ P.forEach((p,i)=>{const r=h('button','row',`<span class="t">${p[1]}</span><span 
 [0,40,110,170,210,280].forEach((d,i)=>{const b=h('button','sd',`<img src="assets/ship.jpg" alt="" style="filter:hue-rotate(${d}deg) saturate(${i?1.8:1})"><span>0x${(0x3A91+i*417).toString(16).toUpperCase()}</span>`);b.setAttribute('aria-selected',i===0);b.setAttribute('aria-label','Seed option '+(i+1));b.onclick=()=>$$('.sd').forEach(x=>x.setAttribute('aria-selected',x===b));$('#seeds').append(b)});
 part(0);
 
+/* one object, alive on its own */
+const AN=[['Idle',2],['Bank left',.8],['Fire',.4],['Dock',3.2]];let ai=0,ap=0,at0=0;
+AN.forEach(([n,d],i)=>{const r=h('button','row',`<span class="t">${n}</span><span class="n">${d.toFixed(1)} s</span>`);r.setAttribute('aria-selected',i===0);r.onclick=()=>{ai=i;$$('#anims .row').forEach(x=>x.setAttribute('aria-selected',x===r))};$('#anims').append(r)});
+$('#animp').onclick=()=>{ap=!ap;at0=performance.now();$$('[data-part=sweep-label],[data-part=sweep-content]',$('#animp')).forEach(x=>x.textContent=ap?'Stop':'Play')};
+setInterval(()=>{if(!ap)return;const d=AN[ai][1],t=((performance.now()-at0)/1000)%d;$('#animr').style.width=t/d*100+'%';$('#animt').textContent=t.toFixed(2)+' s';$('#shipi img').style.transform=`rotate(${Math.sin(t/d*6.28)*(ai===1?7:1.5)}deg) translateY(${Math.sin(t/d*6.28)*4}px)`},33);
+$('#burnb').onclick=()=>{mode('Burned');$('#outn').textContent='Burned this seed into the game. Undo brings the recipe back.'};
+$('#dlb').onclick=()=>{$('#outn').textContent='In the real editor this saves player_ship_0x3A91.glb. The mockup has no file to give.'};
 /* targets: budgets are measured results from the target gates */
 const F=[90,340,540];let fi=1;
 const T=[['Game Boy Color','gb','135 of 154 lines',135/154,'Pass','','SameBoy',1],['Game Boy','gb','274 of 154 lines',1,'Over budget','b','SameBoy',1],['NES','nes','No idle time left',1,'Over budget','b','ares',1],['Master System','sms','No idle time left',1,'Over budget','b','ares',1],['Game Gear','gg','No idle time left',1,'Over budget','b','ares',1],['GBA','gba','8 of 228 lines',8/228,'Pass','','mGBA',2],['Mega Drive','md','77 of 262 lines',77/262,'Pass','','ares',2],['SNES','snes','257 of 262 lines',257/262,'Pass, 5 lines spare','w','ares',2],['PS1','ps1','Early 3D',0,'No gate shown','n','',3],['N64','n64','Early 3D',0,'No gate shown','n','',3],['DS','ds','Early 3D',0,'No gate shown','n','',3]];
@@ -399,6 +440,13 @@ $('#mx').innerHTML=`<thead><tr><th>Piece</th>${Tt.map(t=>`<th>${t}</th>`).join('
 function why(r,c){const b=$(`#mx [data-r="${r}"][data-c="${c}"]`);$$('#mx button').forEach(x=>x.setAttribute('aria-selected',x===b));$('#whyh').textContent=`${MX[r][0]} on ${Tt[c]}: ${b.textContent}`;$('#why').textContent=MX[r][2]}
 $('#mx').onclick=e=>{const b=e.target.closest('button');b&&why(+b.dataset.r,+b.dataset.c)};why(1,0);
 
+/* tests */
+[['Maths','pure values, 1,204','1.2 s','1,204','ok'],['Scripts','agent and tool flows, 96','4 s','96','ok'],['Scenarios','small sandboxes, 86','0.9 s','85','no'],['Situations','forks of real play, 41','2 s','41','ok'],['Replays','whole runs, 12','18 s','12','ok'],['Targets','emulators, 96','3 min','92','no'],['Bots','random play, nightly','1 h','all','ok']].forEach(([t,s,d,n,c],i)=>{const b=h('button','tt',`<span>${t}<small>${s}</small></span><span class="mono dim3">${d}</span><span class="mono ${c}">${c==='ok'?'✓':'×'}</span>`);b.setAttribute('aria-selected',i===2);b.onclick=()=>$$('#ladder .tt').forEach(x=>x.setAttribute('aria-selected',x===b));$('#ladder').append(b)});
+const ST=[['Start at Earth','assets/native-fight.jpg','tick 0 · a91f','Scenario started in 40 µs from a clean copy.'],['Fly to station','assets/native-station.jpg','tick 180 · 22c0','Ship reached the dock ring on time.'],['Dock','assets/native-dock.jpg','tick 240 · 7e13','Market opened with fuel at 116.'],['Buy fuel','assets/native-dock.jpg','tick 241 · 7e13','Buying fuel changed the hold but not the credits.']];
+ST.forEach(([t,s,x,n],i)=>{const b=h('button','fs'+(i===3?' bad':''),`<img src="${s}" alt=""><span class="${i===3?'no':''}">${i+1}. ${t}</span><small>${x}</small>`);b.setAttribute('aria-selected',i===3);b.onclick=()=>{$$('.fs').forEach(z=>z.setAttribute('aria-selected',z===b));$('#wstep').textContent=`Step ${i+1} · ${t}`;$('#wnote').textContent=n};$('#strip').append(b)});
+[['no','dock_buys_fuel','Scenario','41 µs','ooox','Rae'],['ok','bolt_hits_shield','Scenario','12 µs','oooo','Art agent'],['ok','pirate_gives_up','Scenario','88 µs','ooon','You'],['ok','heat_stays_0_to_1','Maths','3 µs','oooo','Art agent'],['no','nes_market_budget','Target','2.1 s','xnnn','Target agent'],['ok','fight_over_earth','Replay','3.2 s','oooo','You']].forEach(([c,t,k,d,p,w],i)=>{const r=h('tr','',`<td class="${c}">${c==='ok'?'✓':'×'}</td><td class="mono">${t}</td><td class="dim">${k}</td><td class="mono dim">${d}</td><td><span class="pip">${[...p].map(x=>`<i class="${x==='x'?'x':x==='n'?'n':''}"></i>`).join('')}</span></td><td class="dim">${w}</td>`);r.setAttribute('aria-selected',i===0);r.onclick=()=>{$$('#rows tr').forEach(x=>x.setAttribute('aria-selected',x===r));$('#stitle').textContent=t};$('#rows').append(r)});
+[['buy_good','rule'],['ledger.credits','unchanged at tick 241'],['price(fuel)','116']].forEach(([a,b])=>$('#trail').append(h('div','f',`<span class="l mono">${a}</span><span class="v dim" style="font-family:var(--sans);grid-column:2/4">${b}</span>`)));
+$('#ovp').onclick=()=>{go('scene');scrub(.86)};$('#runt').onclick=()=>{let n=0;const t=setInterval(()=>{n+=2;$('#runs').textContent=`${Math.min(n,14)} of 14 run, 1 failed`;if(n>=14)clearInterval(t)},70)};
 /* agents */
 [['Art agent','Making engines hotter','var(--ac)'],['Target agent','Waiting: NES over budget','var(--am)'],['Gameplay agent','Idle','var(--line2)'],['Test agent','Replays passed','var(--line2)']].forEach(([a,s,c],i)=>{const b=h('button','row',`<span class="dot" style="background:${c}"></span><span class="t">${a}<small style="display:block;color:var(--tx3);font-size:10.5px">${s}</small></span>`);b.style.height='36px';b.setAttribute('aria-selected',i===0);b.onclick=()=>$$('#roster .row').forEach(x=>x.setAttribute('aria-selected',x===b));$('#roster').append(b)});
 [['ok','Read ship_art and the heat rule','2 files','4 s'],['ok','Changed Engine heat to 0.90','Live, 42 ms','1 s'],['ok','Replayed Fight over Earth','Heat stayed under its limit','6 s'],['ok','Checked every target','Fit results did not change','9 s'],['now','Waiting for you','Keep, undo or try again','']].forEach(([c,t,s,d])=>$('#steps').append(h('div','step '+c,`<i></i><div>${t}<small>${s}</small></div><span class="mono dim3">${d}</span>`)));
@@ -411,7 +459,7 @@ ba.onpointerdown=e=>{bd=1;ba.setPointerCapture(e.pointerId);bs(e)};ba.onpointerm
 [['Team','NES always gets 3 pirates at most'],['Team','Station art stays burned'],['You','Prefer hotter engine colours']].forEach(([a,t])=>$('#mem').append(h('div','f',`<span class="l">${a}</span><span class="v" style="font-family:var(--sans);font-size:12px;grid-column:2/4">${t}</span>`)));
 
 /* plan */
-const SP=[['E0','Decisions and the look test','Owner picks the shell after using Weft and Qt side by side'],['E1','Compiler service','Edit one value through molten serve, with spans, in under 50 ms'],['E2','Core and shell','Every action is a command; undo, CLI and speed tests work'],['E3','Viewport','Live picture in the shell at target speed on Mac and Windows'],['E4','Live play','Change a value while playing, no restart; scrub any replay'],['E5','Scene and inspector','Build a scene by clicking; every field shows where it came from'],['E6','Flow','Click, Flow and Code edit one source without loss'],['E7','Recipe','Find one part, change it, burn it or keep it generative'],['E8','Agents in the editor','Prompt from any selection, watch it live, keep or undo'],['E9','Targets','Lockstep replay; NES example built and explained by rules'],['E10','Blender','Round trip one part and keep its link to the recipe'],['E11','KEEL UI','One UI model for standard and generative screens'],['E12','Git','Checkpoints, merge driver and large files'],['E13','Live together','Cursors and shared edits, tested with lost connections'],['E14','Memory','Personal and team memory, searchable, plain files'],['E15','Safety','Agent limits and sandbox pass a break-in test'],['E16','Bridge','Share agents, only after each provider\'s terms are checked'],['E17','Ship','Installers, Windows and Linux, first-hour test']];
+const SP=[['E0','Decisions and the look test','Owner picks the shell after using Weft and Qt side by side'],['E1','Compiler service','Edit one value through molten serve, with spans, in under 50 ms'],['E2','Core and shell','Every action is a command; undo, CLI and speed tests work'],['E3','Viewport','Live picture in the shell at target speed on Mac and Windows'],['E4','Live play','Change a value while playing, no restart; scrub any replay'],['E5','Scene and inspector','Build a scene by clicking; every field shows where it came from'],['E5T','Test bench','Small sandbox starts in under 100 µs; every failure opens as a picture trail'],['E6','Flow','Click, Flow and Code edit one source without loss'],['E7','Recipe','Find one part, change it, burn it or keep it generative'],['E8','Agents in the editor','Prompt from any selection, watch it live, keep or undo'],['E9','Targets','Lockstep replay; NES example built and explained by rules'],['E10','Blender','Round trip one part and keep its link to the recipe'],['E11','KEEL UI','One UI model for standard and generative screens'],['E12','Git','Checkpoints, merge driver and large files'],['E13','Live together','Cursors and shared edits, tested with lost connections'],['E14','Memory','Personal and team memory, searchable, plain files'],['E15','Safety','Agent limits and sandbox pass a break-in test'],['E16','Bridge','Share agents, only after each provider\'s terms are checked'],['E17','Ship','Installers, Windows and Linux, first-hour test']];
 $('#pw').innerHTML=`<div style="display:grid;gap:10px"><span class="mocknote">THE RECOMMENDATION</span><h1>Native where it counts. Electron for the panels, in Weft and Warp.</h1><p>The engine, viewport, compiler and scene data run as <b>native C++</b>. Electron only draws the panels around them. The panels should look like a tool, not a website, so they stay docked and dense.</p></div>
 <div><h2>What runs where</h2><div class="stack">${[['Panels','Weft and Warp, dense mode. Graph and timeline can draw on the GPU.','Electron'],['Protocol','One command system. The CLI and agents use the same doors.','keel-editor@1'],['Core','Scenes, undo, history, compiler service, caches.','Native C++'],['Viewport','KEEL\'s own renderer, in its own process.','Native C++'],['Live session','The running game, patched as agents write.','V8, then native'],['Agents','Your own Claude or Codex login, run as a separate program.','Your login']].map(([a,b,c])=>`<div class="lyr"><b>${a}</b><span>${b}</span><em class="ac">${c}</em></div>`).join('')}</div></div>
 <div style="display:grid;gap:8px"><h2>Will Electron be judged?</h2><p>By some engine people, yes. Most people judge slow apps. So speed targets are hard gates in every sprint, and the first week tests Weft against Qt on feel. <b>Colours and spacing are plain data</b> and panels are thin, so the shell can be swapped later without touching the engine.</p>

@@ -19,6 +19,8 @@ KEEL's editor is a click-first game editor where you can watch agents work on th
 | Generation | Every piece of art shows one of five states: seeded, pinned, burned, edited or agent-made | None |
 | Blender | Your own Blender opens beside the editor, and parts go back and forth through an add-on | None |
 | Targets | Every machine runs the same play-through side by side, and each cut explains itself | None |
+| Tests | People and agents test in small sandboxes that start from a memory copy, and every failure opens as a picture trail | Normal unit tests only |
+| Objects | Any recipe, animation or part opens alone as a live game object | A plain asset preview |
 | UI system | One way to make screens: what's on it, how it looks and how it reaches each machine are separate choices | None |
 | Live editing together | Shared cursors and edits through a small server you can run yourself, using the Loro library | Automerge 3 library |
 | Git | Live changes are logged, then saved as normal git commits | Git only |
@@ -43,6 +45,7 @@ Each has a recommendation, so work can start on the default if you don't object.
 | 10 | Is a screen reader required at launch? | Yes for panels, which the web stack gives free. Not for the viewport | It rules stacks in or out |
 | 11 | Does the relay need to be private from itself on day one? | No. Self-hostable first, sealed mode later | Sealed mode costs a lot |
 | 12 | Shell, by feel: Electron with Weft, or Qt? | Electron with Weft, unless Qt clearly feels better in E0 | Only you can judge whether it feels native enough |
+| 13 | Add scenarios to Molten, so a test is a Molten file? | Yes | Molten language design |
 
 Open from the target work, not new here: the 8-bit tick rate, the NES board, and the name of the shared `gbc` cut. The NES example below doesn't depend on a tick rate, and E9 can't start until these are settled.
 
@@ -526,6 +529,102 @@ Test of the model: one `.mol` screen on pixel layer, DOM and tiles gives the sam
 - A Screens view in Flow: edit a screen by click, pick a skin from a seed grid or `plain`, and see it on every target at once.
 - `fit` checks each screen. Too many lines or an unsupported character is an error that names a `whole` cut.
 
+## Objects and sandboxes
+
+**Everything is a game object.** A recipe, an animation, a part or a whole ship opens alone and runs as it would in the game. Molten already builds only what an entry reaches, and one object gives the same bits alone as in the game, so this is the same system with a smaller entry.
+
+From that one view you can:
+
+- Play its animations and scrub them.
+- Change its seed, or try a value, and see it at once.
+- See every level, from full 3D down to tiles.
+- Burn it into the game, or keep it generative.
+- Download it: GLB for 3D, PNG for sprites and tiles, with its recipe path and seed in the file's extras.
+- Send it to Blender, ask an agent, or turn what you're looking at into a test.
+
+The same sandbox runs objects and tests, so there's one thing to make fast.
+
+## Testing
+
+Research with sources: [game-testing](research/game-testing.md). Factorio and Minecraft use the same core idea as KILN's lab: a tiny world, scripted inputs, a check and a state hash. KILN's `thruages` lab is a good small example: each scenario saves a picture strip and a hash per step [private]. We take the idea, not the code.
+
+### Have today
+
+`molten test` runs replays that must have failed before. `replay --expect`, `step`, `snapshot`, `always`, `vector`, `why` and `impact` exist too. So this builds on real tools. What's missing is a small starting world, batches, a viewer and a sandbox built for speed.
+
+### The ladder
+
+Each rung costs more and proves more. Run the cheapest one that can catch the bug. Times are proposed targets on the M3 Pro, none measured.
+
+| Rung | What it is | Written by | Target time |
+| --- | --- | --- | --- |
+| Maths | Pure values, vectors, ranges | Code, or a table of inputs and outputs | Microseconds |
+| Scripts | Steps through tools or panels | Script, or recorded clicks | Seconds |
+| Scenarios | A tiny world, scripted inputs, checks | Clicks, agents or Molten | Under 1 ms for most |
+| Situations | A fork of a real moment in play, asking "what if" | One click on the timeline | Milliseconds |
+| Replays | Whole recorded runs, compared by hash | Recorded play | Seconds |
+| Targets | The same tests on emulators, plus budgets | Automatic, by tier | Seconds to minutes |
+| Bots | Random and guided play, overnight | Automatic | Hours |
+
+### A scenario
+
+This syntax is a proposal.
+
+```
+scenario dock_buys_fuel {
+  start market_run
+  do buy(fuel, 3)
+  expect ship.credits == 1274
+  within 10 ticks
+}
+```
+
+A person makes one without code: pause anywhere, press **Make test**, click a field in the inspector and choose **Expect this**.
+
+### Why it can be very fast
+
+1. **Build only what it reaches.** The compiler already drops anything the entry doesn't reach, so a scenario with one ship doesn't carry the game.
+2. **Reset by memory copy.** The world is flat tables, so a clean start is one copy, and many tests share a start. Reset should cost less than the test. Nobody has published this measured for column tables, so E5T measures it.
+3. **Fork, don't replay.** A situation copies a saved moment rather than replaying up to it.
+4. **Run only what changed.** `impact` picks the tests a change can reach. Results are cached by the digest of the code each test reaches, so an unchanged test never reruns.
+5. **Many worlds per core.** Workers run batches with no shared state.
+6. **Later, many worlds in one table.** Rules are loops, so a world id on each row could run thousands of sandboxes in a single loop. Reads such as `Ships.near` must respect it. It's an experiment, not a promise.
+7. **Exact work counts.** Tests can check ops, rows and bytes per tick. Those counts are the same on every machine and free of timing noise. Frame time claims still need whole-scene runs on real devices.
+
+### Finding bugs nobody wrote a test for
+
+- **Where did two runs split?** Run C++, WASM and JS on one tape, and report the first tick, table, row and column that differ, with both frames.
+- **Random play that shrinks.** Random inputs hunt for a broken `always`. A failure shrinks to the shortest input tape and is saved as a permanent test.
+- **Explore by snapshot.** Keep a tree of saved moments and push into new ones, with no machine learning. A `sometimes` check proves a state can be reached at all, such as "a player can afford the warp drive".
+- **Count everything.** A tiny scenario can run every possible input, and pin the count of end states.
+- **Test the tests.** Change one line of a rule on purpose, and check that a test notices. Run this on changed lines only.
+
+Golden images are left out for logic, because hashes are cheaper and sharper. Curiosity bots are left out too, because snapshot search costs less here.
+
+### Target pipelines
+
+- Every test is tagged by what it covers, so `tier core` pieces must pass on every target.
+- A scenario can run on any target whose cut holds its pieces. `build --target gbc --replay` already puts a replay in a ROM, and an emulator save state gives the same fast start.
+- Target tests add budgets: lines per frame, sprites per line, ROM and RAM.
+- Heavier rungs run as a nightly job on `yuna-mbp` and the PC, with no GitHub Actions.
+
+### The test viewer
+
+The Tests workspace shows the ladder, a run bar and a results table.
+
+- **Failures are pictures.** Each step shows a frame and a hash. Click one to see expected against got, and the `why` trail back to the rule.
+- **Open in Scene.** Any step opens in the viewport at that tick, ready to scrub or change.
+- **Coverage on the graph.** Flow can tint rules by whether a test reaches them.
+- **Live.** Affected tests run after each save, and results sweep in as they land.
+- **Flakes are bugs.** The engine is deterministic, so a test that changes its result is reported as a real fault.
+
+### Agents and trust
+
+- Agents use the same `keel test --json`, and every failure gives a path, tick and replay.
+- An agent's new test must fail first, as `molten test` already requires.
+- Changing an expected value is shown to a person, and is never mixed silently with a code fix.
+- An agent gets a failure, a replay and `why`, so it can fix without reading the whole game.
+
 ## Performance
 
 Research: [performance](research/performance.md). Five rules: draw only what's on screen and keep data as flat bytes. Never let input wait, and drop stale work. Name every derived result by its content, and keep nothing you can't rebuild. Recompute only what changed, and stop when a result comes out the same. A number with no gate will rot.
@@ -717,6 +816,7 @@ Unity and Unreal keymaps stay optional, on top of each system's defaults.
 
 ## Unknowns
 
+- Nobody has published sandbox reset times for column tables, so the testing speed targets are guesses until E5T.
 - Nothing here ran. All targets are proposals. The mockup's target budgets are measured gate results, and its editor timings are samples.
 - The mockup uses frames and `ship.mol` lines from the private test-bed game [private]. Remove or replace them before any public push.
 - Several research claims rest on search excerpts or memory, and each note marks them. Blender's own docs refused reads.

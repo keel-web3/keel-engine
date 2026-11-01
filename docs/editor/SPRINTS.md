@@ -29,7 +29,8 @@ A person with no code can open a running game, click any part, change it by hand
 E0 decisions, look test
  └─ E1 compiler service
      └─ E2 core and shell
-         └─ E3 viewport ── E4 live play ── E5 scene ─┬─ E6 flow
+         └─ E3 viewport ── E4 live play ── E5 scene ─┬─ E5T objects and tests
+                                                     ├─ E6 flow
                                                      ├─ E7 recipe ── E10 Blender
                                                      ├─ E8 agents ─┬─ E9 targets
                                                      │             ├─ E14 memory
@@ -40,7 +41,7 @@ E0 decisions, look test
  E17 ship needs all of the above that are in the release
 ```
 
-After E5, E6, E7, E8, E11 and E12 can run side by side if they don't touch the same files. **First usable editor: E5. First version that shows the idea: E8.**
+After E5, E5T, E6, E7, E11 and E12 can run side by side, and E8 follows E5T if they don't touch the same files. **First usable editor: E5. First version that shows the idea: E8.**
 
 ## Speed table
 
@@ -57,6 +58,8 @@ Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E1
 | Hot reload, one module, p99 | 1000 ms | 350 ms p50 | E4 |
 | Graph 5,000 nodes, pan, frame p99 | 8.33 ms | 8.33 ms | E6 |
 | Seed thumbnail, p99 | 130 ms | 40 ms p50 | E7 |
+| Sandbox reset, one ship | 100 µs, proposed | 20 µs | E5T |
+| Small scenario, whole run | 1 ms, proposed | 100 µs | E5T |
 | Live edit, one person to another, p99 | 250 ms, proposed | 100 ms | E13 |
 
 ## Sprints
@@ -69,9 +72,10 @@ Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E1
 | E3 | Viewport | E2 | L |
 | E4 | Live play | E3, `sprint/molten-m7` merged [private] | L |
 | E5 | Scene and inspector | E4 | L |
+| E5T | Objects and test bench | E5 | L |
 | E6 | Flow and three doors | E5 | L |
 | E7 | Recipe | E5. Agent-made and edited states arrive with E8 and E10 | L |
-| E8 | Agents in the editor | E5 | L |
+| E8 | Agents in the editor | E5T | L |
 | E9 | Targets | E5, E8, `sprint/target-pipeline` merged [private], open target choices settled | L |
 | E10 | Blender | E7 | M |
 | E11 | KEEL UI | E5 | L |
@@ -148,6 +152,21 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 **Gate:** a person with no code builds a small scene by clicking, plays it, and undoes every step. Every field shows where its value came from. Moving one thing changes one line in the file. **This is the first usable editor.**
 
+### E5T. Objects and test bench
+
+- Open any recipe, animation or part alone as a live object.
+- Animation player, seed change, levels, burn, and download as GLB or PNG.
+- Add `scenario`, `expect` and `sometimes` to Molten, if decision 13 is yes.
+- Sandbox runner: sliced builds, memory-copy reset, situation forks, worker batches.
+- Tests workspace: ladder, results, picture trail per step, Open in Scene.
+- **Make test** and **Expect this** by clicking.
+- `impact`-based runs, with results cached by digest.
+- First-divergence report across C++, WASM and JS.
+- Random play that shrinks to a saved replay.
+- Measure the reset and record the result. Try many worlds in one table as a timed experiment.
+
+**Gate:** a person with no code makes a scenario by clicking, watches it fail, and opens the failing step in Scene. One-ship sandboxes reset in under 100 µs and a small scenario finishes in under 1 ms on the M3 Pro, or the owner sets new numbers from the measurements. Changing one rule reruns only tests it can reach. A seeded bug is found by random play and shrunk to under 50 ticks. A downloaded GLB opens in Blender and keeps its recipe path.
+
 ### E6. Flow and three doors
 
 - Node graph on a GPU or canvas surface, from flat arrays.
@@ -182,6 +201,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 ### E9. Targets
 
 - Target workspace with lockstep panes and one input log.
+- Run scenarios on targets by tier, with budgets as checks, and nightly runs on `yuna-mbp` and the PC.
 - All nine Molten changes in the design doc's Targets section, including one joined `fix` and `fit --replay`.
 - Add `board`, `screen`, `limit`, `layer` and `overflow`, if decision 9 is yes.
 - Link SameBoy. Run ares and mGBA as processes. MesenCE stays an optional install.
@@ -277,7 +297,7 @@ This session didn't change these.
 
 | Where | Change |
 | --- | --- |
-| `keel-space/docs/MOLTEN.md` | `scene`, `place`, `situation`, one `fix` with target scope, `file`, `derive`, `agent` and `blender` levels |
+| `keel-space/docs/MOLTEN.md` | `scenario`, `expect`, `sometimes`, `scene`, `place`, `situation`, one `fix` with target scope, `file`, `derive`, `agent` and `blender` levels |
 | `keel-space/docs/TARGETS.md` | `board`, `screen`, `limit`, `layer`, `overflow`. Check each emulator's licence and status |
 | `keel-space/docs/ENGINE-CONVERSION-SPRINT.md` | Point its Editor section here |
 | `keel-space/docs/STATUS.md` | Add the editor track |
