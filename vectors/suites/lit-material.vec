@@ -1,0 +1,9 @@
+# keel-vectors@1 suite=lit-material
+lit.material.defaults u:3 u:1 = s:b4676e1822d448e3557bb19265e7fd983a09da9b9460bb27cd05b3ed419b3cb5
+lit.material.defaults u:3266489909 u:1 = s:c3f62fd78b5ff83be6f0f507387d01170a1e95f87a299f0e8ebdf4b0f0d8bf31
+lit.material.values u:3 u:20 = s:e90a56f2f62e7068575f038e18236eacddf1116b0262a870d8bc69f10a446e21
+lit.material.values u:3266489909 u:20 = s:3f88f12ce83d4f0371c34541efa2330c9488e91988e11abdbee13da3320b9a14
+lit.material.alphatest u:3 u:20 = s:e99e2b6371f4be1382769bf3947a83de191f48989be7b20502b0489d9f341156
+lit.material.alphatest u:3266489909 u:20 = s:8993c51a682039ac1d978c9d2ee5c1061590d95dc6b81bbd0ff2143b5dc4fda9
+lit.material.custom u:3 u:10 = s:aeafe901dd7b8e16cd1fae443e8c17b07cb744fd26d62b99a644fb1a1fd9e1b2
+lit.material.custom u:3266489909 u:10 = s:28b53e8dfc1da059ddb1f5af223efd8f9ec312a2b5ceed702ba5d0747a66c866

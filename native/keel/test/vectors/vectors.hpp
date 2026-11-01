@@ -46,6 +46,7 @@ void add_road_ops(Table& table);
 void add_lit_ops(Table& table);
 /** packages/lit's core and geometry: vectors/tools/lit-geo-ops.ts, op for op. */
 void add_lit_geo_ops(Table& table);
+void add_lit_scene_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 

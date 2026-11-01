@@ -154,6 +154,27 @@
    "sha256": "e6651e71f368309b15be0139a51d6d791fd6a81fa136fee9d4ac7a20eac34cb5",
    "cases": 50,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-texture",
+   "file": "suites/lit-texture.vec",
+   "sha256": "bfcd63b4af8af1091f379e5e2f6ca6acd40bbbf4113979d6812dfdf00a9e5ed2",
+   "cases": 12,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-material",
+   "file": "suites/lit-material.vec",
+   "sha256": "171323ae45f8f4eda4014a89501c69ba626cd71b5f751fa33177cda8838039f0",
+   "cases": 8,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-scene",
+   "file": "suites/lit-scene.vec",
+   "sha256": "ce06c218ac8a5eea98797ee2d67b7e9985c21131327fe3f0b8125f479b2354fe",
+   "cases": 14,
+   "ts": "darwin-arm64"
   }
  ]
 }

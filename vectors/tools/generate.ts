@@ -438,6 +438,15 @@ function litGeometry(): string[] {
   return out;
 }
 
+function litSweeps(prefix: string, rows: ReadonlyArray<readonly [string, number]>): string[] {
+  const out: string[] = [];
+  for (const [name, count] of rows) for (const seed of [3, 0xc2b2ae35]) out.push(line(`lit.${prefix}.${name}`, [u(seed), u(count)]));
+  return out;
+}
+const litTexture = (): string[] => litSweeps("texture", [["transform", 100], ["clone", 20], ["data", 10], ["depth", 20], ["target", 20], ["uniforms", 10]]);
+const litMaterial = (): string[] => litSweeps("material", [["defaults", 1], ["values", 20], ["alphatest", 20], ["custom", 10]]);
+const litScene = (): string[] => litSweeps("scene", [["perspective", 40], ["ortho", 40], ["lights", 30], ["mesh", 30], ["billboard", 30], ["instances", 30], ["stage", 20]]);
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -461,6 +470,9 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "lit-math", ts: "darwin-arm64", cases: litMath },
   { name: "lit-core", ts: "darwin-arm64", cases: litCore },
   { name: "lit-geometry", ts: "darwin-arm64", cases: litGeometry },
+  { name: "lit-texture", ts: "darwin-arm64", cases: litTexture },
+  { name: "lit-material", ts: "darwin-arm64", cases: litMaterial },
+  { name: "lit-scene", ts: "darwin-arm64", cases: litScene },
 ];
 
 const check = process.argv.includes("--check");

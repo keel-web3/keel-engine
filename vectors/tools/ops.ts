@@ -9,6 +9,7 @@ import { canonicalJson } from "../../packages/replay/src/run.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LIT_OPS } from "./lit-ops.ts";
 import { LIT_GEO_OPS } from "./lit-geo-ops.ts";
+import { LIT_SCENE_OPS } from "./lit-scene-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
@@ -95,7 +96,8 @@ export const OPS: Record<string, Op> = {
   ...TREE_OPS,
   ...LIT_OPS,
   ...LIT_GEO_OPS,
+  ...LIT_SCENE_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.)/;
+export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.)/;
