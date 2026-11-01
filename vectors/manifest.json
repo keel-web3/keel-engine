@@ -258,8 +258,8 @@
   {
    "name": "worldgen",
    "file": "suites/worldgen.vec",
-   "sha256": "140638b49810353aef312d445719b1f012dc5401da45ae04ea96bfb77e8707ad",
-   "cases": 244,
+   "sha256": "4848b2a5ca8d8c3623ccb4ac76224a0d3ba26bcb0041698f3b7b25281498ac7c",
+   "cases": 314,
    "ts": "darwin-arm64"
   },
   {

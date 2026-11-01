@@ -3,7 +3,9 @@
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 import { terrainTypes, createTerrain } from "../../packages/terrain/src/index.ts";
 import { CELL, CRAWL_ACTS, CRAWL_THEMES, DUNGEON_PROP_RULES, buildDungeonScene, crawlPalette, crawlRamp, createFog, dressDungeon, generateRunner, lightMask, walkableAt, DEFAULT_ACTS, DEFAULT_BIOMES, DUNGEON_TILES, ROOM_TEMPLATES, TEMPLATE_PROPS, THEMES, TOWN_TILES, checkDungeon, distances, dungeonLayers, edgeTiles, generateDungeon, overlappingModel, solveWfc, tiledModel, wfcDungeonCells, wfcTown, wrapYaw, FOLIAGE_LAYERS, ORES, STRUCTURES, blit, createBiomePainter, createBiomeTable, createLayers, createOverworld, cropLayers, drawLayersFor, fbm, foliageProfile, groundTypeAt, hash01, hashLayers, hashU32, noiseField, reskin, rng, scatterIn, seasonPaletteFor, seedOf, simplex2, stampStructure, toTerrain, writeTerrain } from "../../packages/worldgen/src/index.ts";
-import type { FoliageLayer, NoiseSpec, OverworldParams, TileLayers } from "../../packages/worldgen/src/index.ts";
+import { BIOME_TABLE, ROOM_TEMPLATES_SCHEMA, TILESET_RULES, WORLD_RECIPE, chooseTemplates, createWorldBaker, createWorldStream, decodeBiomes, decodeRecipe, decodeRooms, decodeTileset, defineRecipe, defineWorldPack, encodeBiomes, encodeRecipe, encodeRooms, encodeTileset, generateWorldLevel, interiorRecipe, maskBounds, maskFn, runPipeline, stageKinds, stageOf, worldOptions, worldPackManifest, worldSurface } from "../../packages/worldgen/src/index.ts";
+import type { FoliageLayer, MaskSpec, NoiseSpec, OverworldParams, TileLayers, WorldBaker, WorldMap, WorldPack } from "../../packages/worldgen/src/index.ts";
+import { encodeSchema, schemaId } from "../../packages/codec/src/index.ts";
 import { drawer, sha } from "./maths-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 
@@ -208,6 +210,137 @@ Object.assign(WORLDGEN_OPS, {
   },
 } as Record<string, Op>);
 
+const mapOut = (m: WorldMap): Tokens => [...layersOut(m), digest(m.things), digest(m.regions), digest(m.meta)];
+const VIEW = (v: { yaw: number; pitch: number; k: number; center: [number, number, number]; width: number; height: number }) => ({ yaw: v.yaw, pitch: v.pitch, pixelsPerMetre: v.k, center: v.center, width: v.width, height: v.height });
+const bakedOut = (b: WorldBaker): Tokens => b.layers().flatMap((x) => [s(x.key), sha(x.layer.data as unknown as Uint8Array), d(x.chunk), d(x.k)]);
+const bakerStats = (b: WorldBaker): Tokens => { const st = b.stats; return [u(st.generated), u(st.baked), u(st.queued), u(st.layers), u(st.painted)]; };
+const failure = (f: () => void): string => { try { f(); return "ok"; } catch (e) { return (e as Error).message; } };
+
+Object.assign(WORLDGEN_OPS, {
+  "worldgen.recipe": ([json]) => {
+    const r = defineRecipe(parsed(json!));
+    const bytes = encodeRecipe(r);
+    return [digest(r), sha(bytes), digest(decodeRecipe(bytes))];
+  },
+  "worldgen.recipe_bad": ([json]) => [s(failure(() => defineRecipe(parsed(json!))))],
+  "worldgen.schema": () => [BIOME_TABLE, WORLD_RECIPE, TILESET_RULES, ROOM_TEMPLATES_SCHEMA].flatMap((x) => [sha(encodeSchema(x as never)), s(schemaId(x as never))]),
+  "worldgen.codec": ([tileset]) => {
+    const a = encodeBiomes(DEFAULT_BIOMES), b = encodeRooms(ROOM_TEMPLATES), c = encodeTileset(parsed(tileset!));
+    return [sha(a), digest(decodeBiomes(a)), sha(b), digest(decodeRooms(b)), sha(c), digest(decodeTileset(c))];
+  },
+  "worldgen.mask": ([recipe, mask, seed, a, b, c, e]) => {
+    const m = runPipeline(defineRecipe(parsed(recipe!)));
+    const spec = parsed<MaskSpec>(mask!);
+    const box = [uOf(a!), uOf(b!), uOf(c!), uOf(e!)].map(Number) as [number, number, number, number];
+    const f = maskFn(spec, sOf(seed!), m, createBiomeTable());
+    const bits: number[] = [];
+    for (let j = box[1]; j < box[3]; j += 1) for (let i = box[0]; i < box[2]; i += 1) bits.push(f(i, j) ? 1 : 0);
+    return [sha(Uint8Array.from(bits)), ...maskBounds(spec, box).map((x) => d(x))];
+  },
+  "worldgen.stages": () => [...stageKinds().map((x) => s(x)), ...stageKinds().map((x) => s(stageOf(x)!.describe)), ...stageKinds().map((x) => u(stageOf(x)!.local ? 1 : 0))],
+  "worldgen.templates": ([pick]) => chooseTemplates(ROOM_TEMPLATES, parsed(pick!)).map((t) => s(t.id)),
+  "worldgen.pipeline": ([json]) => mapOut(runPipeline(defineRecipe(parsed(json!)))),
+  "worldgen.region": ([json]) => {
+    const m = runPipeline(defineRecipe(parsed(json!)));
+    return m.regions.flatMap((r) => [s(r.id), ...layersOut(cropLayers(m, r.rect[0], r.rect[1], r.rect[2] - r.rect[0], r.rect[3] - r.rect[1], m.types))]);
+  },
+  "worldgen.stream": ([json, n]) => {
+    const st = createWorldStream(defineRecipe(parsed(json!)));
+    const out: Tokens = [u(st.chunkSize)];
+    for (let k = 0; k < Number(uOf(n!)); k += 1) {
+      const c = st.chunk(k - 1, 1 - k);
+      out.push(...mapOut(c.layers), digest(c.things));
+    }
+    return out;
+  },
+  "worldgen.world_level": ([json, players]) => {
+    const r = generateWorldLevel(defineRecipe(parsed(json!)), { players: Number(uOf(players!)) });
+    const doc = JSON.parse(JSON.stringify(r.level.toDocument())) as Record<string, unknown>;
+    return [...mapOut(r.map), ...Object.keys(doc).flatMap((k) => [s(k), digest(doc[k])])];
+  },
+  "worldgen.surface": ([json]) => {
+    const m = runPipeline(defineRecipe(parsed(json!)));
+    const r = worldSurface(m);
+    return [s(r.palette.key), s(r.surface.key ?? "")];
+  },
+  "worldgen.interior": ([id, data, act, size]) => [digest(interiorRecipe({ id: sOf(id!), ...(parsed(data!) === null ? {} : { data: parsed(data!) }) }, { act: parsed(act!), size: dOf(size!) }))],
+  "worldgen.pack": ([json]) => {
+    const p = parsed<Parameters<typeof defineWorldPack>[0]>(json!);
+    let pack: WorldPack;
+    try { pack = defineWorldPack(p); } catch (e) { return [s((e as Error).message)]; }
+    const m = worldPackManifest(pack, { title: "A title" });
+    const o = worldOptions([pack]);
+    return [s("ok"), ...pack.contracts().map((x) => s(x)), digest({ id: m.id, version: m.version, kind: m.kind, needs: m.needs, provides: m.provides, title: m.title }), digest(o.biomes.map((b) => b.id)), digest(o.acts.map((a) => a.id)), digest(o.templates.map((t) => t.id)), digest(o.tilesets)];
+  },
+  "worldgen.baker": ([json, view, floor]) => {
+    const v = parsed<{ yaw: number; pitch: number; k: number; center: [number, number, number]; width: number; height: number }>(view!);
+    const f = parsed<number | null>(floor!);
+    const stream = createWorldStream(defineRecipe(parsed(json!)));
+    const b = createWorldBaker({ stream, floor: f, prefetch: 0 });
+    const planned = b.plan(VIEW(v));
+    const out: Tokens = [digest(planned), ...bakerStats(b), ...bakedOut(b)];
+    b.bake(1e9);
+    out.push(u(b.ready ? 1 : 0), ...bakerStats(b), ...bakedOut(b));
+    const c = planned[0]!, size = stream.chunkSize;
+    const tiles: Array<[number, number]> = [];
+    for (let q = 0; q < 6; q += 1) tiles.push([c[0] * size + q + 3, c[1] * size + 5]);
+    const touched = b.paint(tiles, "desert");
+    out.push(digest(touched), d(b.biomeAt(tiles[0]![0], tiles[0]![1])), d(b.biomeAt(c[0] * size + 20, c[1] * size + 20)), u(b.ready ? 1 : 0));
+    b.bake(1e9);
+    out.push(u(b.ready ? 1 : 0), ...bakerStats(b), ...bakedOut(b));
+    const again = b.chunk(c[0], c[1]);
+    out.push(u(again.version), u(again.hash), ...layersOut(again.layers), digest(again.things));
+    return out;
+  },
+} as Record<string, Op>);
+
+const RECIPES: unknown[] = [
+  { seed: "plain", width: 48, depth: 40, stages: [{ id: "land", use: "overworld@1" }] },
+  { seed: "act", width: 48, depth: 40, act: "embers", stages: [{ id: "land", use: "overworld@1", params: { relief: 1.3 } }, { id: "dry", use: "biome@1", params: { biome: "desert" }, mask: { kind: "rect", rect: [4, 4, 30, 30], feather: 3 } }, { id: "lush", use: "foliage@1", params: { density: { between: [0.5, 2] } } }] },
+  { seed: "crypt", width: 72, depth: 60, stages: [{ id: "land", use: "overworld@1" }, { id: "deep", use: "dungeon@1", params: { algorithm: "bsp", rooms: { int: [6, 12] }, theme: { pick: ["crypt", "mine"] } }, mask: { kind: "rect", rect: [6, 6, 60, 50] } }], pins: [{ rect: [10, 10, 14, 14], height: 3, type: "rock", water: null, biome: "desert" }, { rect: [0, 0, 3, 3], water: 4 }], locks: "scene/deep.rooms=7" },
+  { seed: "pick", width: 64, depth: 64, stages: [{ id: "deep", use: "dungeon@1", params: { templates: ["pillar*", "shrine"] }, mask: { kind: "circle", at: [32, 32], r: 26, feather: 3 } }] },
+  { seed: "cave", width: 64, depth: 48, stages: [{ id: "land", use: "overworld@1" }, { id: "hole", use: "cave@1", params: { fill: 0.44, theme: "crypt", biome: "swamp" }, mask: { kind: "and", masks: [{ kind: "rect", rect: [8, 8, 56, 40] }, { kind: "noise", freq: 0.06, threshold: 0.35 }] } }] },
+  { seed: "town", width: 60, depth: 60, stages: [{ id: "land", use: "overworld@1" }, { id: "hamlet", use: "town@1", params: { road: "road" }, mask: { kind: "rect", rect: [12, 12, 44, 44] } }] },
+  { seed: "level", width: 64, depth: 64, stages: [{ id: "war", use: "level@1", params: { template: "valley", biome: "temperate", players: 2, towns: 2, worldBiome: "plains", lift: 2 } }] },
+];
+const BAD_RECIPES: unknown[] = [
+  { seed: "a", width: 8, depth: 8, stages: [] },
+  { seed: "a", width: 8, depth: 8, stages: [{ id: "x", use: "overworld@1" }, { id: "x", use: "biome@1" }] },
+  { seed: "a", width: 8, depth: 8, stages: [{ id: "x", use: "overworld" }] },
+  { seed: "a", width: 8, depth: 8, stages: [{ id: "x", use: "Over@1" }] },
+];
+const MASKS: unknown[] = [
+  { kind: "all" }, { kind: "rect", rect: [5, 6, 30, 28] }, { kind: "rect", rect: [5, 6, 30, 28], feather: 4 }, { kind: "circle", at: [20, 20], r: 12 }, { kind: "circle", at: [20, 20], r: 12, feather: 3 },
+  { kind: "noise", freq: 0.08, threshold: 0.5 }, { kind: "noise", freq: 0.08, threshold: 0.45, seed: "own" }, { kind: "biome", biomes: ["plains", "forest", "nowhere"] }, { kind: "height", min: 2, max: 8 }, { kind: "height", min: 4 },
+  { kind: "not", mask: { kind: "rect", rect: [2, 2, 9, 9] } }, { kind: "and", masks: [{ kind: "rect", rect: [0, 0, 30, 30] }, { kind: "circle", at: [28, 28], r: 8.5 }] }, { kind: "or", masks: [{ kind: "rect", rect: [0, 0, 4, 4] }, { kind: "height", max: 1 }] },
+];
+const PICKS: unknown[] = ["all", "engine", "pillar*", ["shrine", "crypt-row"], null, "nothing-at-all", 7];
+const PACKS: unknown[] = [
+  { id: "packs/wild", version: "1.2.0", biomes: [{ ...DEFAULT_BIOMES[0], id: "ashland" }, { ...DEFAULT_BIOMES[1] }], tilesets: [{ id: "moss-set", layout: "wang16", tile: 16, materials: [{ type: "grass", at: [0, 0] }] }], rooms: [{ id: "hut", roles: ["room"], rows: ["###", "#.D", "###"] }], acts: [{ ...DEFAULT_ACTS[0], id: "wilds" }] },
+  { id: "packs/bad", version: "1.0.0", biomes: [{ ...DEFAULT_BIOMES[0], id: "Bad Id" }] },
+  { id: "packs/bad", version: "1.0.0", biomes: [DEFAULT_BIOMES[0], DEFAULT_BIOMES[0]] },
+  { id: "packs/bad", version: "1.0.0", biomes: [{ ...DEFAULT_BIOMES[0], ground: [] }] },
+  { id: "packs/bad", version: "1.0.0", tilesets: [{ id: "x_y", layout: "wang16", tile: 16, materials: [] }] },
+  { id: "packs/bad", version: "1.0.0", rooms: [{ id: "uneven", roles: ["room"], rows: ["###", "#D"] }] },
+  { id: "packs/bad", version: "1.0.0", rooms: [{ id: "no-door", roles: ["room"], rows: ["###", "#.#"] }] },
+];
+export function pipelineCases(line: (name: string, input: Tokens) => string): string[] {
+  const str = (v: unknown): string => s(JSON.stringify(v));
+  const out: string[] = [line("worldgen.schema", []), line("worldgen.stages", []), line("worldgen.codec", [str({ id: "moss-set", layout: "blob47", tile: 16, materials: [{ type: "grass", at: [0, 0], variants: 2 }, { type: "dirt", at: [8, 0], over: "grass" }] })])];
+  for (const r of RECIPES) out.push(line("worldgen.recipe", [str(r)]), line("worldgen.pipeline", [str(r)]), line("worldgen.region", [str(r)]));
+  for (const r of BAD_RECIPES) out.push(line("worldgen.recipe_bad", [str(r)]));
+  for (const m of MASKS) out.push(line("worldgen.mask", [str(RECIPES[0]), str(m), s("mask-seed"), u(0), u(0), u(44), u(36)]));
+  for (const p of PICKS) out.push(line("worldgen.templates", [str(p)]));
+  for (const r of [RECIPES[0], RECIPES[1], { seed: "far", width: 0, depth: 0, chunk: 24, stages: [{ id: "land", use: "overworld@1" }, { id: "deep", use: "dungeon@1", mask: { kind: "rect", rect: [-20, -20, 30, 30] } }, { id: "lush", use: "foliage@1" }] }]) out.push(line("worldgen.stream", [str(r), u(3)]));
+  for (const [r, n] of [[RECIPES[2], 0], [RECIPES[5], 0], [RECIPES[0], 2], [RECIPES[6], 0]] as const) out.push(line("worldgen.world_level", [str(r), u(n)]));
+  out.push(line("worldgen.surface", [str(RECIPES[0])]), line("worldgen.surface", [str(RECIPES[2])]));
+  for (const [id, data, act, size] of [["cave-1", null, null, 72], ["cave-2", { seed: "x", rooms: 6 }, "embers", 40], ["cave-3", { seed: 9, rooms: "14" }, null, 33], ["cave-é", { rooms: true }, null, 64]] as const) out.push(line("worldgen.interior", [s(id), str(data), str(act), d(size)]));
+  for (const p of PACKS) out.push(line("worldgen.pack", [str(p)]));
+  const view = { yaw: 0.78, pitch: 0.6, k: 4, center: [30, 0, 30], width: 40, height: 30 };
+  out.push(line("worldgen.baker", [str({ seed: "bake", width: 0, depth: 0, chunk: 16, stages: [{ id: "land", use: "overworld@1" }] }), str(view), str(null)]), line("worldgen.baker", [str({ seed: "bake2", width: 0, depth: 0, chunk: 16, stages: [{ id: "land", use: "overworld@1" }] }), str({ ...view, k: 2.5, yaw: 0 }), str(2)]));
+  return out;
+}
+
 const PARAMS: OverworldParams[] = [{}, { scale: 0.5, land: 0.3, relief: 1.4 }, { only: "desert", caves: false }, { biomes: DEFAULT_ACTS[2]!.biomes, ores: false, ramps: false }, { rivers: 2.4, lakes: 3, structures: false }];
 
 export function worldgenCases(line: (op: string, tokens: string[]) => string): string[] {
@@ -258,6 +391,7 @@ export function worldgenCases(line: (op: string, tokens: string[]) => string): s
   }
   const RP = [{}, { legs: 20 }, { width: 3, hallReach: 3 }, { legs: 8, length: [6, 10], halls: 0.8, forks: 1 }, { legs: 14, loops: 0.6 }, { legs: 10, loops: 1, loop: { out: 7, length: [14, 16] }, width: 1 }, { size: [80, 80], legs: 30, hallReach: 1 }];
   RP.forEach((p, i) => { for (const th of ["crypt", "ruin"]) out.push(line("worldgen.runner", [s(`run-${i}-${th}`), str(p), s(th)])); });
+  out.push(...pipelineCases(line));
   out.push(line("worldgen.room", [s("rooms-alone"), u(72), u(54), str({})]), line("worldgen.room", [s("rooms-bsp"), u(72), u(54), str({ algorithm: "bsp" })]));
   return out;
 }

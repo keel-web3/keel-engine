@@ -2,7 +2,9 @@
 // load before they're hashed, so an answer that matches shows both.
 #include <algorithm>
 #include <cmath>
+#include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -11,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "keel/codec.hpp"
 #include "keel/json.hpp"
 #include "keel/sha256.hpp"
 #include "keel/terrain_palette.hpp"
@@ -18,6 +21,7 @@
 #include "keel/worldgen_crawl.hpp"
 #include "keel/worldgen_dungeon.hpp"
 #include "keel/worldgen_overworld.hpp"
+#include "keel/worldgen_pipeline.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
 
@@ -142,6 +146,46 @@ Tokens scene_out(const DungeonDressing& S, bool all) {
 }
 Value mask_head(const LightMask& m) { return Value(json::Array{m.size, m.x0, m.z0}); }
 
+
+Tokens map_out(const WorldMap& original) {
+  const WorldMap m = world_map_of(to_json(original), original.types);
+  Tokens out = layers_out(m);
+  json::Array things, regions;
+  for (const WorldThing& t : m.things) things.push_back(to_json(t));
+  for (const MapRegion& r : m.regions) regions.push_back(to_json(r));
+  out.push_back(digest(Value(std::move(things))));
+  out.push_back(digest(Value(std::move(regions))));
+  out.push_back(digest(m.meta));
+  return out;
+}
+std::string bytes_sha(std::span<const std::uint8_t> b) { return s(sha256_hex(b)); }
+std::string failure(const std::function<void()>& f) {
+  try {
+    f();
+    return "ok";
+  } catch (const std::exception& e) {
+    return e.what();
+  }
+}
+Tokens baked_out(const WorldBaker& b) {
+  Tokens out;
+  for (const WorldLayerToDraw& x : b.layers()) {
+    out.push_back(s(x.key));
+    out.push_back(sha(x.layer->data()));
+    out.push_back(d(x.chunk));
+    out.push_back(d(x.k));
+  }
+  return out;
+}
+Tokens baker_stats(const WorldBaker& b) {
+  const WorldBakerStats st = b.stats();
+  return {u(st.generated), u(st.baked), u(st.queued), u(st.layers), u(st.painted)};
+}
+Value tiles_json(const std::vector<std::array<int, 2>>& list) {
+  json::Array a;
+  for (const auto& [x, y] : list) a.push_back(Value(json::Array{Value(x), Value(y)}));
+  return Value(std::move(a));
+}
 }  // namespace
 
 void add_worldgen_ops(Table& t) {
@@ -628,6 +672,190 @@ void add_worldgen_ops(Table& t) {
     o.seed = s_of(in.at(0));
     Tokens out{digest(to_json(R))};
     add(out, scene_out(dress_dungeon(R.dungeon, crawl_theme(s_of(in.at(2))), o), false));
+    return out;
+  };
+  t["worldgen.recipe"] = [](const Tokens& in) {
+    const WorldRecipe r = define_recipe(parsed(in.at(0)));
+    const std::vector<std::uint8_t> bytes = encode_recipe(r.json);
+    return Tokens{digest(r.json), sha(bytes), digest(decode_recipe(bytes))};
+  };
+  t["worldgen.recipe_bad"] = [](const Tokens& in) { return Tokens{s(failure([&] { define_recipe(parsed(in.at(0))); }))}; };
+  t["worldgen.schema"] = [](const Tokens&) {
+    Tokens out;
+    for (const schema::Type* x : {&biome_table_schema(), &world_recipe_schema(), &tileset_rules_schema(), &room_templates_schema()}) {
+      out.push_back(sha(schema::encode_schema(*x)));
+      out.push_back(s(schema::schema_id(*x)));
+    }
+    return out;
+  };
+  t["worldgen.codec"] = [](const Tokens& in) {
+    json::Array biomes, rooms;
+    for (const BiomeDef& b : default_biomes()) biomes.push_back(b.json);
+    for (const RoomTemplate& r : room_templates()) rooms.push_back(to_json(r));
+    const Value bv(std::move(biomes)), rv(std::move(rooms));
+    const auto a = encode_biomes(bv), b = encode_rooms(rv), c = encode_tileset(parsed(in.at(0)));
+    return Tokens{sha(a), digest(decode_biomes(a)), sha(b), digest(decode_rooms(b)), sha(c), digest(decode_tileset(c))};
+  };
+  t["worldgen.mask"] = [](const Tokens& in) {
+    const WorldMap m = run_pipeline(define_recipe(parsed(in.at(0))));
+    const Value spec = parsed(in.at(1));
+    const Rect box{static_cast<int>(u(in.at(3))), static_cast<int>(u(in.at(4))), static_cast<int>(u(in.at(5))), static_cast<int>(u(in.at(6)))};
+    const MaskFn f = mask_fn(spec, s_of(in.at(2)), m, *default_biome_table());
+    std::vector<std::uint8_t> bits;
+    for (int j = box[1]; j < box[3]; ++j)
+      for (int i = box[0]; i < box[2]; ++i) bits.push_back(f(i, j) ? 1 : 0);
+    Tokens out{sha(bits)};
+    for (const int x : mask_bounds(spec, box)) out.push_back(d(x));
+    return out;
+  };
+  t["worldgen.stages"] = [](const Tokens&) {
+    Tokens out;
+    for (const std::string& x : stage_kinds()) out.push_back(s(x));
+    for (const std::string& x : stage_kinds()) out.push_back(s(stage_of(x)->describe));
+    for (const std::string& x : stage_kinds()) out.push_back(u(stage_of(x)->local ? 1 : 0));
+    return out;
+  };
+  t["worldgen.templates"] = [](const Tokens& in) {
+    Tokens out;
+    for (const RoomTemplate* r : choose_templates(template_pool(std::nullopt), parsed(in.at(0)))) out.push_back(s(r->id));
+    return out;
+  };
+  t["worldgen.pipeline"] = [](const Tokens& in) {
+    const WorldRecipe r = define_recipe(parsed(in.at(0)));
+    PipelineSteps steps(r);
+    std::size_t n = 0;
+    while (!steps.done()) {
+      if (steps.next() != r.stages.at(n).id) throw std::runtime_error("a step ran out of order");
+      n += 1;
+    }
+    const WorldMap m = steps.take();
+    const std::shared_ptr<const WorldMap> one = shared_world(r), two = shared_world(r);
+    if (one != two) throw std::runtime_error("one recipe made two worlds");
+    if (map_out(*one) != map_out(m)) throw std::runtime_error("stepped and whole differ");
+    return map_out(m);
+  };
+  t["worldgen.region"] = [](const Tokens& in) {
+    const WorldMap m = run_pipeline(define_recipe(parsed(in.at(0))));
+    Tokens out;
+    for (const MapRegion& r : m.regions) {
+      out.push_back(s(r.id));
+      add(out, layers_out(region_alone(m, r.id)));
+    }
+    return out;
+  };
+  t["worldgen.stream"] = [](const Tokens& in) {
+    const int n = static_cast<int>(u(in.at(1)));
+    const WorldRecipe r = define_recipe(parsed(in.at(0)));
+    WorldStream st(r);
+    std::vector<WorldChunk> got;
+    for (int k = n - 1; k >= 0; --k) got.push_back(st.chunk(k - 1, 1 - k));
+    Tokens out{u(st.chunk_size())};
+    for (int k = n - 1; k >= 0; --k) {
+      const WorldChunk& c = got[static_cast<std::size_t>(k)];
+      add(out, map_out(c.layers));
+      json::Array things;
+      for (const WorldThing& x : c.things) things.push_back(to_json(x));
+      out.push_back(digest(Value(std::move(things))));
+    }
+    return out;
+  };
+  t["worldgen.world_level"] = [](const Tokens& in) {
+    WorldLevelOptions o;
+    o.players = static_cast<int>(u(in.at(1)));
+    const WorldLevel r = generate_world_level(define_recipe(parsed(in.at(0))), o);
+    Tokens out = map_out(r.map);
+    const Value doc = r.level->to_document();
+    for (const auto& [key, x] : doc.as_object()) {
+      out.push_back(s(key));
+      out.push_back(digest(x));
+    }
+    return out;
+  };
+  t["worldgen.surface"] = [](const Tokens& in) {
+    const WorldMap m = run_pipeline(define_recipe(parsed(in.at(0))));
+    const WorldSurface r = world_surface(m, *default_biome_table());
+    return Tokens{s(r.palette.key), s(r.surface.key)};
+  };
+  t["worldgen.interior"] = [](const Tokens& in) {
+    const Value act = parsed(in.at(2));
+    return Tokens{digest(interior_recipe(s_of(in.at(0)), parsed(in.at(1)), act.is_null() ? std::nullopt : std::optional<std::string>(act.as_string()), d(in.at(3))))};
+  };
+  t["worldgen.pack"] = [](const Tokens& in) {
+    const Value v = parsed(in.at(0));
+    WorldPack p;
+    p.id = v["id"].as_string();
+    p.version = v["version"].as_string();
+    if (const Value* x = v.find("biomes"))
+      for (const Value& b : x->as_array()) p.biomes.push_back(biome_of(b));
+    if (const Value* x = v.find("tilesets"))
+      for (const Value& b : x->as_array()) p.tilesets.push_back(b);
+    if (const Value* x = v.find("rooms"))
+      for (const Value& b : x->as_array()) p.rooms.push_back(room_template_of(b));
+    if (const Value* x = v.find("acts"))
+      for (const Value& b : x->as_array()) p.acts.push_back(act_of(b));
+    try {
+      p = define_world_pack(std::move(p));
+    } catch (const std::exception& e) {
+      return Tokens{s(e.what())};
+    }
+    const std::array<WorldPack, 1> packs{p};
+    const WorldContent o = world_options(packs);
+    Tokens out{s("ok")};
+    for (const std::string& x : p.contracts()) out.push_back(s(x));
+    out.push_back(digest(world_pack_manifest(p, "A title")));
+    json::Array a, b, c, ts;
+    for (const BiomeDef& x : *o.options.biomes) a.emplace_back(x.id);
+    for (const ActDef& x : *o.options.acts) b.emplace_back(x.id);
+    for (const RoomTemplate& x : *o.options.templates) c.emplace_back(x.id);
+    for (const Value& x : o.tilesets) ts.push_back(x);
+    out.push_back(digest(Value(std::move(a))));
+    out.push_back(digest(Value(std::move(b))));
+    out.push_back(digest(Value(std::move(c))));
+    out.push_back(digest(Value(std::move(ts))));
+    return out;
+  };
+  t["worldgen.baker"] = [](const Tokens& in) {
+    const Value v = parsed(in.at(1)), f = parsed(in.at(2));
+    terrain::PlanView view;
+    view.yaw = v["yaw"].as_number();
+    view.pitch = v["pitch"].as_number();
+    view.pixels_per_metre = v["k"].as_number();
+    view.center = {v["center"][std::size_t{0}].as_number(), v["center"][std::size_t{1}].as_number(), v["center"][std::size_t{2}].as_number()};
+    view.width = v["width"].as_number();
+    view.height = v["height"].as_number();
+    WorldBakerOptions o;
+    o.stream = std::make_shared<WorldStream>(define_recipe(parsed(in.at(0))));
+    if (f.is_number()) o.floor = f.as_number();
+    o.prefetch = 0;
+    const int size = o.stream->chunk_size();
+    WorldBaker b(std::move(o));
+    const std::vector<std::array<int, 2>> planned = b.plan(view);
+    Tokens out{digest(tiles_json(planned))};
+    add(out, baker_stats(b));
+    add(out, baked_out(b));
+    b.bake(1e9);
+    out.push_back(u(b.ready() ? 1 : 0));
+    add(out, baker_stats(b));
+    add(out, baked_out(b));
+    const std::array<int, 2> c = planned.at(0);
+    std::vector<std::array<int, 2>> tiles;
+    for (int q = 0; q < 6; ++q) tiles.push_back({c[0] * size + q + 3, c[1] * size + 5});
+    const std::vector<std::array<int, 2>> touched = b.paint(tiles, "desert");
+    out.push_back(digest(tiles_json(touched)));
+    out.push_back(d(b.biome_at(tiles[0][0], tiles[0][1])));
+    out.push_back(d(b.biome_at(c[0] * size + 20, c[1] * size + 20)));
+    out.push_back(u(b.ready() ? 1 : 0));
+    b.bake(1e9);
+    out.push_back(u(b.ready() ? 1 : 0));
+    add(out, baker_stats(b));
+    add(out, baked_out(b));
+    WorldChunkState& again = b.chunk(c[0], c[1]);
+    out.push_back(u(static_cast<unsigned long long>(again.version)));
+    out.push_back(u(again.hash));
+    add(out, layers_out(again.layers));
+    json::Array things;
+    for (const WorldThing& x : again.things) things.push_back(to_json(x));
+    out.push_back(digest(Value(std::move(things))));
     return out;
   };
   t["worldgen.profile"] = [](const Tokens& in) { return Tokens{s(foliage_profile(s_of(in.at(0)), s_of(in.at(1))))}; };

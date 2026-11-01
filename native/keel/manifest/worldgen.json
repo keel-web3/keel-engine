@@ -1,6 +1,162 @@
 {
  "id": "keel/worldgen",
- "deps": ["core", "bake", "codec", "terrain", "world", "level"],
- "depsWithoutLibrary": {"runtime": "no C++ library to link; only its module shape is used"},
- "parts": {"recipe": "in progress", "list": []}
+ "deps": [
+  "core",
+  "bake",
+  "codec",
+  "terrain",
+  "world",
+  "level"
+ ],
+ "depsWithoutLibrary": {
+  "runtime": "no C++ library to link; only defineManifest's module shape is used, so world_pack_manifest gives its fields as a document"
+ },
+ "parts": {
+  "recipe": "A world is a WorldRecipe: a seed, stages (use, seed, params, mask), pins over every stage, lock text. run_pipeline runs the stages over one map; WorldStream runs the local ones per chunk and caches bounded regions, so an infinite overworld gives the same tiles in any order",
+  "identity": "The recipe fixes a world; each stage seeds from its own name; a chunk is fixed by cx,cz and the recipe, a region by its stage, a room by its seed and id",
+  "list": [
+   {
+    "path": "chunks.<cx>,<cz>",
+    "kind": "chunk",
+    "on": "WorldStream::chunk, Overworld::block",
+    "source": "pipeline.ts, overworld.ts",
+    "id": "chunk coordinates; map.zone per tile holds the stage (index + 1), 200 and up for roads and pins"
+   },
+   {
+    "path": "regions.<id>",
+    "kind": "region",
+    "tags": [
+     "dungeon",
+     "town"
+    ],
+    "on": "WorldMap::regions",
+    "source": "pipeline.ts stages dungeon and town",
+    "id": "the stage's id"
+   },
+   {
+    "path": "stages.<id>",
+    "kind": "stage",
+    "on": "WorldRecipe::stages",
+    "source": "pipeline.ts",
+    "id": "the stage's index + 1 in map.zone"
+   },
+   {
+    "path": "structures.<id>",
+    "kind": "structure",
+    "on": "Overworld::structures_near",
+    "source": "structures.ts",
+    "id": "the placed structure's id"
+   },
+   {
+    "path": "rooms.<id>",
+    "kind": "room",
+    "on": "Dungeon::rooms",
+    "source": "dungeon.ts",
+    "id": "Room.id"
+   },
+   {
+    "path": "dressed.<id>",
+    "kind": "room",
+    "on": "DungeonDressing::rooms",
+    "source": "dungeon-dress.ts",
+    "id": "room_part_name(id)"
+   },
+   {
+    "path": "scene.<part>",
+    "kind": "mesh part",
+    "on": "DungeonScene",
+    "source": "dungeon-scene.ts",
+    "id": "a part per quad; scene_part names it"
+   },
+   {
+    "path": "things.<id>",
+    "kind": "reference",
+    "on": "WorldMap::things",
+    "source": "map.ts",
+    "id": "a pack and object by name; nothing built"
+   }
+  ],
+  "table": "Stage, region, room and structure names are the recipe's and the module's own, in lists apart from the tiles; every tile holds only numbers",
+  "alone": {
+   "function": "region_alone",
+   "vector": "worldgen.region",
+   "note": "Each part from the same seed gives the same bits as that part in the whole. Also room_alone (worldgen.room), Overworld::structure_alone (worldgen.structure), dressed_room_alone (worldgen.dressed room cases), scene_part, and WorldStream::chunk asked for in reverse (worldgen.stream)."
+  },
+  "lowerLevels": "map.zone maps a tile to its stage; a scene quad's part maps to its room or corridor; a WorldThing names its stage in its id",
+  "args": [
+   {
+    "name": "seed",
+    "type": "string",
+    "default": null
+   },
+   {
+    "name": "width",
+    "type": "int",
+    "default": null,
+    "range": [
+     0,
+     16777215
+    ]
+   },
+   {
+    "name": "depth",
+    "type": "int",
+    "default": null,
+    "range": [
+     0,
+     16777215
+    ]
+   },
+   {
+    "name": "chunk",
+    "type": "int",
+    "default": 32,
+    "range": [
+     1,
+     511
+    ]
+   },
+   {
+    "name": "tileSize",
+    "type": "double",
+    "default": 2
+   },
+   {
+    "name": "stepHeight",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "act",
+    "type": "act id or null",
+    "default": null
+   },
+   {
+    "name": "stages",
+    "type": "list of {id, use, seed, params, mask}",
+    "default": null
+   },
+   {
+    "name": "pins",
+    "type": "list of {rect, height, type, water, biome}",
+    "default": []
+   },
+   {
+    "name": "locks",
+    "type": "lock text",
+    "default": ""
+   }
+  ],
+  "shared": "shared_world, shared_block, shared_dungeon, shared_dressing and shared_scene give one object for the same args while someone holds it",
+  "save": "to_json and world_map_of for a map; save_layers and load_layers for tiles; encode_recipe, encode_biomes, encode_tileset, encode_rooms; every vector goes through them",
+  "steps": "PipelineSteps runs a stage at a time, BlockSteps, DungeonSteps and DressSteps a lap at a time, ChunkBakeJob slices a chunk's bake in WorldBaker",
+  "prepare": "WorldBaker::plan and bake make one chunk at a time; WorldStream::chunk one chunk; room_alone one room",
+  "textures": "None here but the ground, which WorldBaker bakes through keel/terrain, exact per vector. Colour is the terrain palette's",
+  "owed": {
+   "on": "keel/runtime, and the browser",
+   "createDungeonRenderer": "dungeon-gl.ts and its two shader files: draws through a WebGL context, so it can't be held headless; DungeonScene and light_mask are its plain inputs",
+   "module.ts manifest": "defineManifest is keel/runtime's; the four schemas it declares are ported and their ids held by worldgen.schema"
+  },
+  "notes": "Nothing here reaches keel/object: things are named references. WorldBaker's budget is real time, as in the TS, so a partial bake can stop at a different slice; vectors bake to the end. biome_surface_key keeps the biome table's authored key order, which terrain::SurfaceBiome loses. A structure placement's cache ignores params, as the TS's does."
+ }
 }
