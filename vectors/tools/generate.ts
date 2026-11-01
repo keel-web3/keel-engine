@@ -1,4 +1,3 @@
-import { drawer } from "./maths-ops.ts";
 // Writes vectors/suites/*.vec and vectors/manifest.json from the TypeScript engine, or with --check says whether they're current.
 //
 //   node vectors/tools/generate.ts           on Apple silicon: the js.* suite pins that host's Math, see ../README.md
@@ -17,6 +16,7 @@ import { lodCases } from "./lod-ops.ts";
 import { cameraCases } from "./camera-ops.ts";
 import { worldRuntimeCases, worldSettingCases } from "./world-ops.ts";
 import { levelCases } from "./level-ops.ts";
+import { worldgenCases } from "./worldgen-ops.ts";
 import { drawer } from "./maths-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -858,6 +858,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "world-settings", ts: "darwin-arm64", cases: () => worldSettingCases(line) },
   { name: "world-runtime", ts: "darwin-arm64", cases: () => worldRuntimeCases(line) },
   { name: "level", ts: "darwin-arm64", cases: () => levelCases(line) },
+  { name: "worldgen", ts: "darwin-arm64", cases: () => worldgenCases(line) },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

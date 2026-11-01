@@ -1,0 +1,150 @@
+// The TypeScript side of packages/worldgen: what native/keel/test/vectors/worldgen_ops.cpp is held to.
+
+import { canonicalJson } from "../../packages/replay/src/run.ts";
+import { terrainTypes, createTerrain } from "../../packages/terrain/src/index.ts";
+import { DEFAULT_ACTS, DEFAULT_BIOMES, FOLIAGE_LAYERS, ORES, STRUCTURES, blit, createBiomePainter, createBiomeTable, createLayers, createOverworld, cropLayers, drawLayersFor, fbm, foliageProfile, groundTypeAt, hash01, hashLayers, hashU32, noiseField, reskin, rng, scatterIn, seasonPaletteFor, seedOf, simplex2, stampStructure, toTerrain, writeTerrain } from "../../packages/worldgen/src/index.ts";
+import type { FoliageLayer, NoiseSpec, OverworldParams, TileLayers } from "../../packages/worldgen/src/index.ts";
+import { drawer, sha } from "./maths-ops.ts";
+import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
+
+const text = (v: unknown): Uint8Array => new TextEncoder().encode(canonicalJson(JSON.parse(JSON.stringify(v))));
+const digest = (v: unknown): string => sha(text(v));
+const parsed = <T>(token: string): T => JSON.parse(sOf(token)) as T;
+const f64 = (a: readonly number[]): Float64Array => new Float64Array(a);
+function layerBytes(L: TileLayers): Uint8Array {
+  const parts = [L.height, L.type, L.water, L.flags, L.dir, L.biome, L.light, L.under, L.ore, L.zone];
+  return Buffer.concat(parts.map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)));
+}
+const layersOut = (L: TileLayers): Tokens => [sha(layerBytes(L)), u(hashLayers(L, L.i0, L.j0, L.i0 + L.w, L.j0 + L.d))];
+const placedJson = (st: ReturnType<ReturnType<typeof createOverworld>["structuresIn"]>[number]): unknown => ({ id: st.id, ci: st.ci, cj: st.cj, level: st.level, biome: st.biome, seed: st.seed, rect: st.rect, tiles: st.plan.tiles.length, things: st.things });
+const NOISES: NoiseSpec[] = [
+  { freq: 0.013 }, { freq: 1 / 70, octaves: 5, gain: 0.45, lacunarity: 1.9 }, { freq: 0.2, octaves: 2, ridged: true }, { freq: 0.05, kind: "value", octaves: 4 },
+  { freq: 1 / 320, octaves: 4, warp: { freq: 1 / 200, amp: 60 } }, { freq: 0.02, warp: { freq: 0.01, amp: 9, octaves: 3 } },
+];
+
+export const WORLDGEN_OPS: Record<string, Op> = {
+  "worldgen.seed": ([seed, label]) => [d(seedOf(sOf(seed!), sOf(label!))), d(seedOf(Number(sOf(seed!)) || 7.5, sOf(label!)))],
+  "worldgen.noise": ([seed, count]) => {
+    const r = drawer(uOf(seed!)), out: number[] = [], n = uOf(count!);
+    for (let k = 0; k < n; k += 1) {
+      const x = (r() - 0.5) * 4000, z = (r() - 0.5) * 4000, sd = Math.floor(r() * 4294967296) | 0;
+      out.push(hashU32(Math.floor(x), Math.floor(z), sd), simplex2(x, z, sd));
+      for (const spec of NOISES) out.push(fbm(spec, x, z, sd), noiseField(sd, spec)(x, z));
+    }
+    return [sha(f64(out))];
+  },
+  "worldgen.rng": ([seed, count]) => {
+    const R = rng(uOf(seed!) | 0), out: number[] = [], list = Array.from({ length: 20 }, (_, i) => i);
+    for (let k = 0; k < uOf(count!); k += 1) out.push(R.f(), R.int(-3, 40), R.between(-1, 9), R.chance(0.4) ? 1 : 0, R.pick(list), R.weighted(list, (x) => (x % 3) - 0.5));
+    return [sha(f64(out)), sha(f64(R.shuffle(list)))];
+  },
+  "worldgen.data": () => {
+    const table = createBiomeTable();
+    return [digest(DEFAULT_BIOMES), digest(DEFAULT_ACTS), digest(table.surfaceBiomes()), digest(STRUCTURES.map((x) => ({ id: x.id, spacing: x.spacing, separation: x.separation, radius: x.radius, salt: x.salt, biomes: x.biomes ?? null, maxRelief: x.maxRelief, chance: x.chance }))), s(ORES.join(",")), s(FOLIAGE_LAYERS.join(",")), s([0.5, 2.5, 3, 7].map((k) => drawLayersFor(k).join(",")).join(";"))];
+  },
+  "worldgen.table": ([seed, count, act]) => {
+    const table = createBiomeTable(), r = drawer(uOf(seed!)), out: number[] = [];
+    const a = sOf(act!), allowed = a ? table.allowedFor(DEFAULT_ACTS.find((x) => x.id === a)!.biomes) : null;
+    for (let k = 0; k < uOf(count!); k += 1) {
+      const c = { temperature: r() * 2 - 1, humidity: r() * 2 - 1, continentalness: r() * 2 - 1, erosion: r() * 2 - 1, weirdness: r() * 2 - 1 };
+      const h = k % 3 === 0 ? null : Math.floor(r() * 14) - 2;
+      const n = table.nearest(c, h, allowed);
+      out.push(n.first, n.second, n.edge);
+      for (const kind of ["ocean", "beach", "shore", "river", "underground"] as const) out.push(table.ofKind(kind, c.temperature, allowed));
+    }
+    return [sha(f64(out))];
+  },
+  "worldgen.layers": ([seed, params, i0, j0, w, h]) => {
+    const o = createOverworld(sOf(seed!), { params: parsed<OverworldParams>(params!) });
+    const L = o.block(uOf(i0!) - 1000, uOf(j0!) - 1000, uOf(w!), uOf(h!));
+    const a = createLayers(L.i0 + 3, L.j0 - 2, 12, 9, o.types, { fill: "sand", level: 2 });
+    const n = blit(L, a, (k) => k % 3 !== 1);
+    const c = cropLayers(L, L.i0 + 2, L.j0 + 1, 7, 6, o.types);
+    const t = toTerrain(L, { chunk: 8 });
+    const t2 = createTerrain({ width: 20, depth: 16, chunk: 8, types: o.types });
+    return [...layersOut(a), u(n), ...layersOut(c), sha(t.height), sha(t.type), sha(t.water), sha(t.flags), sha(t.dir), u(writeTerrain(L, t2)), sha(t2.height), sha(t2.type), sha(t2.water), sha(t2.flags), sha(t2.dir), u(t2.version), u(writeTerrain(L, t2, (k) => k % 2 === 0))];
+  },
+  "worldgen.column": ([seed, params, n]) => {
+    const o = createOverworld(sOf(seed!), { params: parsed<OverworldParams>(params!) }), r = drawer(77), out: number[] = [];
+    for (let k = 0; k < uOf(n!); k += 1) {
+      const c = o.column(Math.floor(r() * 3000) - 1500, Math.floor(r() * 3000) - 1500);
+      out.push(c.climate.temperature, c.climate.humidity, c.climate.continentalness, c.climate.erosion, c.climate.weirdness, c.raw, c.height, c.water, c.biome, c.type, c.river, c.edge);
+    }
+    return [sha(f64(out))];
+  },
+  "worldgen.block": ([seed, params, i0, j0, w, h]) => {
+    const o = createOverworld(sOf(seed!), { params: parsed<OverworldParams>(params!) });
+    const a = uOf(i0!) - 1000, b = uOf(j0!) - 1000, W = uOf(w!), H = uOf(h!);
+    return [...layersOut(o.block(a, b, W, H)), digest(o.thingsIn(a, b, a + W, b + H)), digest(o.structuresIn(a, b, a + W, b + H).map(placedJson)), s("columns,smooth,structures,steep,ores,ramps,caves,crop")];
+  },
+  // Chunks one at a time, each with its own hash: the C++ asks in reverse, so the same bits show order doesn't matter.
+  "worldgen.chunks": ([seed, params, list, size]) => {
+    const o = createOverworld(sOf(seed!), { params: parsed<OverworldParams>(params!) }), out: string[] = [], n = uOf(size!);
+    for (const c of sOf(list!).split(";")) { const [a, b] = c.split(",").map(Number); out.push(...layersOut(o.block(a! * n, b! * n, n, n))); }
+    return out;
+  },
+  // One structure alone is the block round it: the first one standing in the area.
+  "worldgen.structure": ([seed, params, kind, i0, j0, i1, j1]) => {
+    const o = createOverworld(sOf(seed!), { params: parsed<OverworldParams>(params!) });
+    const st = o.structuresIn(uOf(i0!) - 2000, uOf(j0!) - 2000, uOf(i1!) - 2000, uOf(j1!) - 2000).find((x) => x.def.id === sOf(kind!));
+    if (!st) return [s("none")];
+    const [a, b, c, e] = st.rect, L = o.block(a, b, c - a, e - b);
+    const m = createLayers(a, b, c - a, e - b, o.types);
+    stampStructure(st, m, o.types, o.table);
+    return [s(st.id), digest(placedJson(st)), ...layersOut(L), ...layersOut(m)];
+  },
+  "worldgen.scatter": ([seed, params, i0, j0, w, h, opts]) => {
+    const o = createOverworld(sOf(seed!), { params: parsed<OverworldParams>(params!) });
+    const q = parsed<{ layers?: FoliageLayer[]; density?: number; tileSize?: number; swap?: string; exclude?: boolean }>(opts!);
+    const a = uOf(i0!) - 1000, b = uOf(j0!) - 1000, W = uOf(w!), H = uOf(h!), ts = q.tileSize ?? 2;
+    const L = o.block(a - 4, b - 4, W + 8, H + 8);
+    const swap = q.swap ? o.table.index(q.swap) : null;
+    return [digest(scatterIn(L, [a * ts, b * ts, (a + W) * ts, (b + H) * ts], { seed: sOf(seed!), table: o.table, types: o.types, tileSize: ts, ...(q.layers ? { layers: q.layers } : {}), ...(q.density !== undefined ? { density: q.density } : {}), ...(q.exclude ? { exclude: (i, j) => (i + j) % 5 === 0 } : {}), ...(swap !== null ? { biomeOf: (i, _j, bm) => (i % 2 ? swap : bm) } : {}) }))];
+  },
+  "worldgen.reskin": ([seed, i0, j0, w, h, to, keep]) => {
+    const o = createOverworld(sOf(seed!)), L = o.block(uOf(i0!) - 1000, uOf(j0!) - 1000, uOf(w!), uOf(h!));
+    const n = reskin(L, o.table, o.types, sOf(to!), (i, j) => (i ^ j) % 7 !== 3, { keepPaved: uOf(keep!) === 1 });
+    return [u(n), ...layersOut(L), u(groundTypeAt(o.table, o.types, o.table.index(sOf(to!)), 12, -9, 4242))];
+  },
+  "worldgen.paint": ([seed, biome, steps, rate]) => {
+    const o = createOverworld(sOf(seed!), { params: { only: "plains", land: 1, rivers: 0, lakes: 0, structures: false } }), L = o.block(0, 0, 48, 40);
+    const t = toTerrain(L, { chunk: 8 }), map = L.biome.slice();
+    const p = createBiomePainter({ terrain: t, biome: map, table: o.table, seed: "paint-1" });
+    const tiles = Array.from({ length: 30 }, (_, i) => 20 * 48 + 10 + i);
+    const c0 = p.paint(tiles, sOf(biome!));
+    const taken = p.spread(sOf(biome!), { steps: uOf(steps!), rate: dOf(rate!) });
+    const more = p.spread(sOf(biome!), { steps: 2, seeds: [5, 900], limit: 40 });
+    return [s(c0.join(",")), s(taken.join(",")), s(more.join(",")), u(p.count(sOf(biome!))), sha(map), sha(t.type)];
+  },
+  "worldgen.season": ([season]) => {
+    const p = seasonPaletteFor(terrainTypes(), createBiomeTable(), sOf(season!));
+    return [sha(f64(p.colours.flat() as number[])), s(p.key), u(p.colours.length)];
+  },
+  "worldgen.profile": ([biome, season]) => [s(foliageProfile(sOf(biome!), sOf(season!)))],
+};
+
+const PARAMS: OverworldParams[] = [{}, { scale: 0.5, land: 0.3, relief: 1.4 }, { only: "desert", caves: false }, { biomes: DEFAULT_ACTS[2]!.biomes, ores: false, ramps: false }, { rivers: 2.4, lakes: 3, structures: false }];
+
+export function worldgenCases(line: (op: string, tokens: string[]) => string): string[] {
+  const out: string[] = [];
+  const str = (o: unknown): string => s(JSON.stringify(o));
+  for (const [a, b] of [["world-1", "temperature"], ["7", ""], ["日本", "ü"]]) out.push(line("worldgen.seed", [s(a!), s(b!)]));
+  out.push(line("worldgen.noise", [u(17), u(800)]), line("worldgen.rng", [u(0), u(300)]), line("worldgen.rng", [u(99), u(300)]), line("worldgen.data", []));
+  for (const a of ["", "act1", "act3", "act4"]) out.push(line("worldgen.table", [u(5), u(1500), s(a)]));
+  out.push(line("worldgen.layers", [s("w1"), str({}), u(1000), u(1000), u(24), u(20)]));
+  PARAMS.forEach((p, i) => {
+    out.push(line("worldgen.column", [s(`col-${i}`), str(p), u(1500)]));
+    out.push(line("worldgen.block", [s(`blk-${i}`), str(p), u(900 + i * 37), u(1100 - i * 53), u(96), u(80)]));
+  });
+  for (const list of ["0,0;-1,0;0,-1;2,1", "-3,4;-3,5;-2,4"]) out.push(line("worldgen.chunks", [s("chunky"), str({}), s(list), u(32)]));
+  for (const k of ["village", "ruin", "entrance"]) out.push(line("worldgen.structure", [s("structures-1"), str({}), s(k), u(1600), u(1600), u(2600), u(2600)]));
+  out.push(line("worldgen.scatter", [s("scat-1"), str({}), u(1000), u(1000), u(40), u(40), str({})]));
+  out.push(line("worldgen.scatter", [s("scat-2"), str({ only: "forest" }), u(980), u(1020), u(48), u(32), str({ density: 1.6, exclude: true })]));
+  out.push(line("worldgen.scatter", [s("scat-3"), str({ only: "jungle" }), u(1100), u(900), u(30), u(30), str({ layers: ["shrub", "grass"], tileSize: 1.5, swap: "alien" })]));
+  out.push(line("worldgen.scatter", [s("scat-4"), str({}), u(1200), u(1200), u(60), u(50), str({ layers: ["canopy"] })]));
+  out.push(line("worldgen.reskin", [s("skin-1"), u(1000), u(1000), u(48), u(40), s("corruption"), u(1)]), line("worldgen.reskin", [s("skin-2"), u(900), u(1100), u(48), u(40), s("mountains"), u(0)]));
+  out.push(line("worldgen.paint", [s("painter"), s("corruption"), u(6), d(0.5)]), line("worldgen.paint", [s("painter-2"), s("swamp"), u(3), d(0.9)]));
+  for (const x of ["spring", "autumn", "winter"]) out.push(line("worldgen.season", [s(x)]));
+  for (const [b, x] of [["savanna", "winter"], ["beach", "winter"], ["tundra", "winter"], ["forest", "autumn"], ["forest", "nope"], ["desert", "summer"]]) out.push(line("worldgen.profile", [s(b!), s(x!)]));
+  return out;
+}
