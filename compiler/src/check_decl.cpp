@@ -694,6 +694,7 @@ void Checker::check_home(Decl& m) {
     d_.add(Code::MOL0201, m.span, "`Home." + m.name + "` isn't declared");
     return;
   }
+  m.home_stub = stub;
   if (m.params.size() + 1 != stub->params.size()) {
     d_.add(Code::MOL0304, m.span, "`Home." + m.name + "` takes " + std::to_string(stub->params.size() - 1) + " parameter(s)");
     return;

@@ -341,7 +341,7 @@ fi
 
 # Not silent: without --partial these must fail, and write nothing.
 mkdir -p "$out/strict"
-if "$molten" build --target cpp "$compiler/examples/planet.mol" -o "$out/strict" > /dev/null; then fail "a build with unlowered pieces succeeded"; else pass "unlowered pieces fail a plain build"; fi
+if "$molten" build --target cpp "$compiler/test/each/unlowered.mol" -o "$out/strict" > /dev/null 2>&1; then fail "a build with unlowered pieces succeeded"; else pass "unlowered pieces fail a plain build"; fi
 if [ -z "$(ls -A "$out/strict")" ]; then pass "the failed build wrote nothing"; else fail "the failed build wrote files"; fi
 
 echo

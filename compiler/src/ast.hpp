@@ -162,6 +162,7 @@ struct Decl : Trivia {
   std::string rank;
   ExprP else_value;
 
+  Decl* home_stub = nullptr;        // checker: home: the `Home.name` stub it answers
   std::string save;                 // var ... save "name", with quotes
   std::string label;                // column, button, vector path: spelling with quotes
   std::vector<FieldInit> fields;    // join, spawn each

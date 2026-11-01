@@ -49,6 +49,11 @@ struct Vec3 {
   double x = 0, y = 0, z = 0;
 };
 
+// Where a `draw ... at place` line draws. The engine reads it inside a stub, and defines these two for a space's cells and a recipe's levels.
+inline Vec3 drawn_at{};
+template <class Space> void draw_space(const Space& space, const Vec3& at);
+template <class Recipe> void draw_recipe(const Recipe& recipe, const Vec3& at);
+
 inline Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 inline Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 inline Vec3 operator-(Vec3 a) { return {-a.x, -a.y, -a.z}; }

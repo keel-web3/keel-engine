@@ -28,7 +28,7 @@ space wood(body: Body) {
   cells wood_cells
   keep desktop 26000, phone 6000, n64 0, gbc 0
   item tree(cell) = trees.of(body, cell)
-  level full = trees
+  level full = tree_items
 }
 
 kind Planet {

@@ -374,6 +374,19 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const built = molten('build', '--target', 'cpp', join(here, 'lower/numbers.mol'), '-o', join(out, 'gen'))
   check('numbers.mol lowers in full', built.code === 0, built.out)
   const exe = join(out, 'numbers')
+  {
+    // A planet: home, draw space and spawn each are all C++ now, with no --partial, and what it writes compiles.
+    const planet = join(out, 'planet')
+    const whole = molten('build', '--target', 'cpp', join(here, '../examples/planet.mol'), '-o', planet)
+    check('planet.mol builds without --partial', whole.code === 0 && !/Partial build/.test(readFileSync(join(planet, 'planet.hpp'), 'utf8')), whole.out.slice(0, 400))
+    writeFileSync(join(planet, 'all.cpp'), '#include "molten_world.hpp"\nint main() {}\n')
+    const typed = spawnSync('clang++', ['-std=c++20', '-fsyntax-only', '-w', `-I${planet}`, join(planet, 'all.cpp')], { encoding: 'utf8' })
+    check('planet.mol\'s C++ compiles', typed.status === 0, typed.stderr.slice(0, 400))
+  }
+  {
+    const each = spawnSync(bin, ['replay', join(here, 'each/each.replay.json'), '--json'], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: join(here, '../examples') } })
+    check('spawn each makes one row per item, once, from its row', each.status === 0, each.stdout.slice(0, 500))
+  }
   const compile = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-fsanitize=undefined', '-fno-sanitize-recover=undefined', `-I${out}`, join(here, 'lower/numbers.cpp'), '-o', exe], { encoding: 'utf8' })
   check('numbers compiles', compile.status === 0, compile.stderr)
   if (compile.status === 0) {

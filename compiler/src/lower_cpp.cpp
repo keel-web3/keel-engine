@@ -538,6 +538,8 @@ class Lowering {
       }
       case Ref::Builtin:
         return builtin(e);
+      case Ref::Space:
+        return decl_type_name_any(*e.decl) + "_space{" + call_args(e) + "}";
       case Ref::Method:
         return row_query(e);
       default:
@@ -1363,8 +1365,8 @@ class Lowering {
       if (m->kind == DK::Always) continue;
       std::string id = kind.name + "." + (m->name.empty() ? format_header(*m) : m->name);
       if (m->kind == DK::On) piece_on(kind, *m, table);
-      if (m->kind == DK::Home) skip(m->span, id, "home calls have no C++ yet");
-      if (m->kind == DK::SpawnEach) skip(m->span, kind.name + ": " + format_header(*m), "spawn has no C++ yet");
+      if (m->kind == DK::Home) piece_home(kind, *m, table);
+      if (m->kind == DK::SpawnEach) piece_spawn_each(kind, *m, table);
     }
     if (!only) {
       if (reached_.tools) piece_columns(kind, table);
@@ -1374,6 +1376,55 @@ class Lowering {
       if (reached_.tools) piece_lets(kind, table);
     }
     piece_always_lines(kind, table, only);
+  }
+
+  // `home name(f) = value` is what a row answers for whoever has it as home. It reads the row, so a host asks by table and row.
+  void piece_home(Decl& kind, Decl& m, const std::string& table) {
+    std::string id = kind.name + "." + m.name;
+    cur_kind_ = &kind;
+    try {
+      start_row();
+      Decl* stub = m.home_stub;
+      if (stub == nullptr) throw Unsupported{"no `Home." + m.name + "` is declared"};
+      std::string params;
+      for (const Param& p : m.params) params += ", " + param_decl(p.resolved, cpp_name(p.name, true));
+      indent_ = 1;
+      std::string value = as(*m.value, stub->vtype, 0);
+      rules_ += "// home " + m.name + ". From " + source_line(m) + ", " + id + ".\ninline " + cpp_type(stub->vtype) + " home_" + kind.name + "_" + m.name + "(const " + table + "& t" + row_params() + ", size_t r" + params + ") {\n" + prelude_ + "  return " + value + ";\n}\n\n";
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(m.span, id, u.reason);
+    }
+    in_rule_ = false;
+  }
+
+  // A member `spawn K each list` runs once for a row, on the first tick it's there. A column remembers that it ran.
+  void piece_spawn_each(Decl& kind, Decl& m, const std::string& table) {
+    std::string id = kind.name + ": " + format_header(m);
+    cur_kind_ = &kind;
+    try {
+      start_row();
+      std::string flag = "spawned_" + m.name;
+      std::string done = column(flag, project_.types->bool_type());
+      Stmt one;
+      one.kind = SK::Spawn;
+      one.name = m.name;
+      one.span = m.span;
+      one.fields = std::move(m.fields);
+      indent_ = 3;
+      std::string list = expr(*m.value, 0);
+      std::string body = pad(2) + "for (const auto& " + cpp_name("it", true) + " : " + list + ") {\n";
+      spawn_stmt(one, 3, body);
+      body += pad(2) + "}\n" + pad(2) + done + " = true;\n";
+      m.fields = std::move(one.fields);
+      std::string name = "spawn_each_" + kind.name + "_" + m.name;
+      world_.rules.push_back(namespace_of(module_.name) + "::" + name + "(w." + world_name() + table + world_args() + ");");
+      rules_ += "// spawn " + m.name + " each. From " + source_line(m) + ".\ninline void " + name + "(" + table + "& t" + row_params() + ") {\n  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + pad(2) + "if (" + done + ") continue;\n" + body + "  }\n}\n\n";
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(m.span, id, u.reason);
+    }
+    in_rule_ = false;
   }
 
   // The always lines of a kind share one row, so a let two of them read is worked out once.
@@ -1450,6 +1501,16 @@ class Lowering {
   }
 
 
+  // A stub is a call. A space or a recipe is a value the engine is handed, to pick cells or levels from. `at` is where, and a stub reads it from mol::drawn_at.
+  std::string draw_line(const Decl& m) {
+    const Expr& e = *m.value;
+    std::string at = m.at ? as(*m.at, project_.types->vec3(), 0) : "mol::Vec3{}";
+    if (e.ref == Ref::Stub) return m.at ? "mol::drawn_at = " + at + ", " + expr(e, 0) + ", mol::drawn_at = mol::Vec3{}" : expr(e, 0);
+    if (e.ref == Ref::Space) return "mol::draw_space(" + decl_type_name_any(*e.decl) + "_space{" + call_args(e) + "}, " + at + ")";
+    if (e.ref == Ref::Recipe) return "mol::draw_recipe(" + decl_type_name_any(*e.decl) + "_recipe{" + call_args(e) + "}, " + at + ")";
+    throw Unsupported{"this draw isn't an engine call yet"};
+  }
+
   // Draw and show are plain calls into the engine, one row at a time, off a table that doesn't change here.
   // A target's fitter decides what `tier` and `else` take out. This build is the whole list.
   void piece_draws(Decl& kind, const std::string& table) {
@@ -1459,10 +1520,9 @@ class Lowering {
     for (DeclP& m : kind.members) {
       if (m->kind != DK::Draw && m->kind != DK::Show) continue;
       try {
-        if (m->value->ref != Ref::Stub) throw Unsupported{"this draw isn't an engine call yet"};
         indent_ = 2;
         std::string cond = m->cond ? test(*m->cond, 0) : "";
-        std::string line = expr(*m->value, 0) + ";";
+        std::string line = draw_line(*m) + ";";
         if (m->else_value) line += "  // tier " + m->tier + ", else " + format_expr(*m->else_value);
         body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
         world_.costs.emplace_back(kind.name + ": " + format_header(*m), line.size() + cond.size());
@@ -1592,6 +1652,7 @@ class Lowering {
               arts += "  t." + c.first + ".push_back(" + made + (whole ? "" : art_fields_[c.first]) + ");\n";
             }
           }
+          if (m->kind == DK::SpawnEach && has_column(columns, "spawned_" + m->name)) inputs += "  t.spawned_" + m->name + ".push_back(false);\n";
           if (m->kind == DK::Var && has_column(columns, name)) {
             indent_ = 1;
             vars += "  t." + name + ".push_back(" + as(*m->value, m->vtype, 0) + ");\n";

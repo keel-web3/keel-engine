@@ -24,7 +24,7 @@ stub const cube_tree: Cells
 stub const sectors_around: Cells
 stub const wood_cells: Cells
 stub const patches: Items
-stub const trees: Items
+stub const tree_items: Items
 
 stub fn bake_patch(body: Body, cell: Cell) -> Art
 stub fn bake_card(body: Body, size: i32) -> Art
