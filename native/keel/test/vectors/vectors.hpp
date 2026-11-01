@@ -42,6 +42,7 @@ void add_physics_ops(Table& table);
 void add_tree_ops(Table& table);
 /** keel-modules' tree-growth: vectors/tools/tree-growth-ops.ts, op for op. */
 void add_tree_growth_ops(Table& table);
+void add_tree_render_ops(Table& table);
 /** packages/road: vectors/tools/road-ops.ts, op for op. */
 void add_road_ops(Table& table);
 /** packages/city: vectors/tools/city-ops.ts, op for op. */

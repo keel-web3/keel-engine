@@ -23,6 +23,15 @@
 
 namespace keel {
 
+namespace tree {
+/** `values[index] ?? 0`: out of range reads as 0, -1 included. */
+template <class T>
+double at(const std::vector<T>& values, int index) {
+  return index >= 0 && static_cast<std::size_t>(index) < values.size() ? static_cast<double>(values[static_cast<std::size_t>(index)]) : 0.0;
+}
+inline int at(const std::vector<int>& values, int index) { return index >= 0 && static_cast<std::size_t>(index) < values.size() ? values[static_cast<std::size_t>(index)] : 0; }
+}  // namespace tree
+
 struct PhenologySpec {
   std::array<double, 2> leaf{}, color{}, drop{};
   double drop_max = 0;

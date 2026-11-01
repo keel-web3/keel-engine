@@ -1,4 +1,4 @@
-// What tree-growth's files share: its small vector maths and `values[index] ?? 0`.
+// What tree-growth's files share: its small vector maths.
 #pragma once
 
 #include <cmath>
@@ -19,12 +19,6 @@ struct Vec {
 inline double clamp01(double value) { return js::min(1, js::max(0, value)); }
 inline double ramp(double value, double start, double end) { return clamp01((value - start) / js::max(end - start, 1e-6)); }
 inline double smooth(double value) { return value * value * (3 - 2 * value); }
-/** Out of range reads as 0, as `values[index] ?? 0`; -1 included. */
-template <class T>
-double at(const std::vector<T>& values, int index) {
-  return index >= 0 && static_cast<std::size_t>(index) < values.size() ? static_cast<double>(values[static_cast<std::size_t>(index)]) : 0.0;
-}
-inline int at(const std::vector<int>& values, int index) { return index >= 0 && static_cast<std::size_t>(index) < values.size() ? values[static_cast<std::size_t>(index)] : 0; }
 
 inline Vec add(const Vec& a, const Vec& b, double scale = 1) { return {a.x + b.x * scale, a.y + b.y * scale, a.z + b.z * scale}; }
 inline double length_of(const Vec& a) { return dhypot(a.x, a.y, a.z); }

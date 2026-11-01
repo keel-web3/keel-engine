@@ -1,0 +1,148 @@
+{
+ "id": "keel/tree-render",
+ "deps": [
+  "core",
+  "lit",
+  "tree-growth"
+ ],
+ "source": {
+  "repo": "https://github.com/Ravonus/keel-modules",
+  "file": "modules/keel-web3/render/tree-render/src/index.ts",
+  "needs": [
+   "lit",
+   "tree-growth"
+  ]
+ },
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": {
+  "recipe": "model, frame, draw",
+  "identity": "A tree's parts are tree-growth's; a level is its frame, RungSpec, trunk colours and leaf scale",
+  "list": [
+   {
+    "path": "wood[node]",
+    "kind": "wood",
+    "tags": [
+     "structure"
+    ],
+    "on": "tree-growth's node",
+    "source": "poseWood; bakeWood",
+    "id": "the node; a TreeInstances wood instance, a BakedPiece's id and node"
+   },
+   {
+    "path": "root[i].piece[p]",
+    "kind": "root",
+    "tags": [
+     "structure"
+    ],
+    "on": "the trunk foot",
+    "source": "poseRoots, rootPath",
+    "id": "wood instance count + i * 18 + p"
+   },
+   {
+    "path": "shard[i][k]",
+    "kind": "shard",
+    "tags": [
+     "detail"
+    ],
+    "on": "a root's break in the planter",
+    "source": "rootShards",
+    "id": "shards instance i * 8 + k"
+   },
+   {
+    "path": "leaf[slot]",
+    "kind": "blade, or sprig, leaflet or lump by habit and form",
+    "tags": [
+     "surface"
+    ],
+    "on": "tree-growth's leaf slot",
+    "source": "poseLeaves; bakeLeaves. The TS calls a leaf card a blade; 'cards' there are the GL impostors, not ported",
+    "id": "the slot; BakedPiece id, with its node"
+   },
+   {
+    "path": "flower[slot], fruit[slot]",
+    "kind": "flower, fruit",
+    "tags": [
+     "surface"
+    ],
+    "on": "tree-growth's blossom and fruit slots",
+    "source": "poseOrnaments",
+    "id": "the slot"
+   },
+   {
+    "path": "snow[node]",
+    "kind": "snow",
+    "tags": [
+     "surface"
+    ],
+    "on": "a level limb",
+    "source": "poseSnow",
+    "id": "the node"
+   },
+   {
+    "path": "clump[m]",
+    "kind": "clump",
+    "tags": [
+     "surface"
+    ],
+    "on": "the crown",
+    "source": "bakeClumps: masses across limbs, so no limb has one",
+    "id": "BakedPiece id; node -1"
+   }
+  ],
+  "table": "tree_growth's tree_parts names limbs; here the arrays are by node and slot",
+  "alone": {
+   "function": "baked_limb, pose_limb",
+   "vector": "tree-render.bake-limb",
+   "note": "Same bits as cut from the whole, and only that limb's pieces are worked. Crown shade reads the whole crown, so it's still measured over all of it. Clumps cross limbs and aren't in a limb"
+  },
+  "lowerLevels": "Instances are indexed by node and slot, and BakedPiece carries its node: tree_growth's node_parts takes either to its limb.",
+  "args": [
+   {
+    "name": "cycle",
+    "type": "double",
+    "range": "0..cycles",
+    "note": "age: tree_growth's cycle_at gives it; a TreeFrame carries it here"
+   },
+   {
+    "name": "skin",
+    "type": "TreeSkin or nothing",
+    "note": "a crown's three colours and a leaf size"
+   },
+   {
+    "name": "colors",
+    "type": "TreeColors",
+    "note": "three of each, darkest first"
+   },
+   {
+    "name": "features",
+    "type": "string",
+    "default": "",
+    "note": "tree_features' plugin text"
+   },
+   {
+    "name": "form",
+    "type": "smooth or voxel",
+    "default": "smooth"
+   },
+   {
+    "name": "ground",
+    "type": "TreeGround",
+    "default": "y 0, radius 4.4"
+   },
+   {
+    "name": "seed",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "level",
+    "type": "int",
+    "range": "0..2",
+    "note": "forest_rung"
+   }
+  ],
+  "shared": "tree_shapes, species_blade, shared_baked: one pointer while anyone holds it",
+  "save": "save_baked and load_baked: every level in the suite goes through them before it's read. Poses are derived a frame at a time and aren't saved",
+  "steps": "TreeBaker: a level baked 97 pieces a step in tree-render.bake"
+ }
+}

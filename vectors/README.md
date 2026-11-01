@@ -54,3 +54,7 @@ No tolerance exists. A case passes when every output token matches.
 `js-math`, `specimen-matter` and `sprites` pin one host on purpose. V8 fuses multiply-adds on arm64 and not on x64, and `keel::jsmath` reproduces the arm64 result everywhere. So it's generated on Apple silicon, and TypeScript on another host reports it as skipped. Every C++ and WebAssembly build still has to pass it.
 
 No suite may carry game data. The `rng` tokens and every other input here are written in `tools/generate.ts`.
+
+## Suites from keel-modules
+
+`tree-growth` and `tree-render` are generated from the public MIT repo keel-modules, which isn't copied here. `keel-modules.json` pins the source files' sha256. Regenerating these two suites is optional: their `.vec` files are committed as generated, and C++ runs them on every host. With the repo found (`KEEL_MODULES_DIR`, or `keel-modules` in any folder above) at the pinned bytes, `generate.ts` and `run.ts` treat them like any suite. Without it, or at other bytes, `generate.ts` says they're kept as committed, not checked, and `run.ts` skips them. `generate.ts --follow` moves the pin to what it finds.

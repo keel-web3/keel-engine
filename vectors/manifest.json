@@ -157,6 +157,14 @@
    "source": "keel-modules"
   },
   {
+   "name": "tree-render",
+   "file": "suites/tree-render.vec",
+   "sha256": "da05a96518589a580c859832cf8bcca5329e372cac1d5891a264be98d0eefae6",
+   "cases": 414,
+   "ts": "darwin-arm64",
+   "source": "keel-modules"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

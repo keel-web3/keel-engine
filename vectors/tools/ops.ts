@@ -30,6 +30,7 @@ import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { TREE_GROWTH_OPS } from "./tree-growth-ops.ts";
+import { TREE_RENDER_OPS } from "./tree-render-ops.ts";
 import { SCREEN_OPS } from "./screen-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
@@ -121,6 +122,7 @@ export const OPS: Record<string, Op> = {
   ...ARCHITECTURE_OPS,
   ...TREE_OPS,
   ...TREE_GROWTH_OPS,
+  ...TREE_RENDER_OPS,
   ...LIT_OPS,
   ...LIT_GEO_OPS,
   ...LIT_SCENE_OPS,

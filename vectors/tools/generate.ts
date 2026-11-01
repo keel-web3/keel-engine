@@ -21,6 +21,7 @@ import { compatInputs } from "./retro-ops.ts";
 import { SOURCE_STATE, writePin } from "./keel-modules.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 import { TREE_GROWTH_CASES } from "./tree-growth-cases.ts";
+import { TREE_RENDER_CASES } from "./tree-render-cases.ts";
 
 import { R180 } from "../../packages/lit/src/constants.ts";
 
@@ -645,6 +646,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "architecture", ts: "any", cases: architecture },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "tree-growth", ts: "darwin-arm64", cases: () => TREE_GROWTH_CASES(line), source: "keel-modules" },
+  { name: "tree-render", ts: "darwin-arm64", cases: () => TREE_RENDER_CASES(line), source: "keel-modules" },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
