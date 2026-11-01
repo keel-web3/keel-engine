@@ -2,7 +2,7 @@
 // Tokens are typed text (format: ../README.md), so a case is compared as strings on every host.
 
 import { createHash } from "node:crypto";
-import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, rampColours, seedFromToken, stream } from "../../packages/core/src/index.ts";
+import { buildPalette, cmax, hueName, makePalette, DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, rampColours, seedFromToken, stream } from "../../packages/core/src/index.ts";
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
@@ -95,6 +95,17 @@ export const OPS: Record<string, Op> = {
     const sub = createRoll(sOf(seed!)).sub(uOf(slot!));
     return Array.from({ length: uOf(n!) }, () => u(sub.next()));
   },
+  "palette.oklch": ([L, C, h]) => oklch(dOf(L!), dOf(C!), dOf(h!)).map(u),
+  "palette.cmax": ([L, h]) => [d(cmax(dOf(L!), dOf(h!)))],
+  "palette.hue-name": ([h]) => [s(hueName(dOf(h!)))],
+  "palette.make": ([seed, slot, scheme, how, hue]) => {
+    const st = stream(createRoll(sOf(seed!)), uOf(slot!)), name = sOf(scheme!);
+    const h = makePalette(st, { ...(name ? { scheme: name } : {}), ...(sOf(how!) === "hue" ? { hue: dOf(hue!) } : {}) });
+    const rampText = (r: { hues: number[]; chroma: number; lift: number; top: number; gamma: number; shift: number; coolTop?: boolean }): string => [...r.hues.map(d), ...[r.chroma, r.lift, r.top, r.gamma, r.shift].map(d), r.coolTop ? "1" : "0"].join(",");
+    const p = buildPalette(h), r = h.ramps, slots = p.ramps;
+    const slotText = (n: string, x: { base: number; len: number }): string => `${n}:${x.base}:${x.len};`;
+    return [s(h.scheme), d(h.hue), u(h.hues), s(h.name), s(h.accentName), s(rampText(r.key)), s(rampText(r.accent)), s(r.outside ? rampText(r.outside) : ""), s(r.accent2 ? rampText(r.accent2) : ""), s(p.colours.map((c) => `${c.join(",")};`).join("")), s(slotText("key", slots.key) + slotText("accent", slots.accent) + (slots.outside ? slotText("outside", slots.outside) : "") + (slots.accent2 ? slotText("accent2", slots.accent2) : ""))];
+  },
   "rng.stream": (input) => streamValues(input, (st) => st.f()),
   "rng.between": (input) => streamValues(input, (st) => st.between(dOf(input[3]!), dOf(input[4]!))),
   "rng.derive": ([seed, label]) => [s(deriveSeed(sOf(seed!), sOf(label!)))],
@@ -142,4 +153,4 @@ export const OPS: Record<string, Op> = {
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|tree-growth\.|tree-render\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.|terrain\.(?:shader|ground|baker|gpu)|materials\.|tiles\.|flora\.|biome\.)/;
+export const ARM64_ONLY = /^(palette\.|bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|tree-growth\.|tree-render\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.|terrain\.(?:shader|ground|baker|gpu)|materials\.|tiles\.|flora\.|biome\.)/;

@@ -15,7 +15,11 @@ using Lin = std::array<double, 3>;
 
 double clamp(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
 
-Lin oklab_to_linear(double L, double a, double b) {
+}  // namespace
+
+double js_round(double x) { return jsmath::round(x); }
+
+std::array<double, 3> oklab_to_linear(double L, double a, double b) {
   const double l_ = L + 0.3963377774 * a + 0.2158037573 * b;
   const double m_ = L - 0.1055613458 * a - 0.0638541728 * b;
   const double s_ = L - 0.0894841775 * a - 1.291485548 * b;
@@ -29,25 +33,22 @@ Lin oklab_to_linear(double L, double a, double b) {
   };
 }
 
-bool in_gamut(const Lin& rgb) {
+bool in_gamut(const std::array<double, 3>& rgb) {
   for (double c : rgb)
     if (!(c >= -0.0005 && c <= 1.0005)) return false;
   return true;
 }
 
-int encode(double c) {
+int encode_srgb(double c) {
   const double v = clamp(c, 0, 1);
   return static_cast<int>(js_round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * dpow(v, 1 / 2.4) - 0.055)));
 }
 
-}  // namespace
-
-double js_round(double x) { return jsmath::round(x); }
 
 RGB oklch(double L, double C, double hue_deg) {
   const double h = (hue_deg * kPi) / 180;
   const double ch = dcos(h), sh = dsin(h);
-  Lin rgb = oklab_to_linear(L, C * ch, C * sh);
+  auto rgb = oklab_to_linear(L, C * ch, C * sh);
   if (!in_gamut(rgb)) {
     double lo = 0, hi = C;
     for (int step = 0; step < 18; ++step) {
@@ -57,7 +58,7 @@ RGB oklch(double L, double C, double hue_deg) {
     }
     rgb = oklab_to_linear(L, lo * ch, lo * sh);
   }
-  return {encode(rgb[0]), encode(rgb[1]), encode(rgb[2])};
+  return {encode_srgb(rgb[0]), encode_srgb(rgb[1]), encode_srgb(rgb[2])};
 }
 
 std::vector<RGB> ramp_colours(const RoleRamp& r, double len) {

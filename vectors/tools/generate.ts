@@ -1,3 +1,4 @@
+import { drawer } from "./maths-ops.ts";
 // Writes vectors/suites/*.vec and vectors/manifest.json from the TypeScript engine, or with --check says whether they're current.
 //
 //   node vectors/tools/generate.ts           on Apple silicon: the js.* suite pins that host's Math, see ../README.md
@@ -107,6 +108,17 @@ function jsMath(): string[] {
   }
   for (const [y, x] of [[0, 0], [-0, 0], [0, -0], [-0, -0], [1, 0], [-1, -0], [Infinity, Infinity], [Infinity, -Infinity], [-Infinity, Infinity], [-Infinity, -Infinity], [1, Infinity], [1, -Infinity], [-1, -Infinity], [Infinity, 1], [Number.NaN, 1], [1, Number.NaN], [1e300, 1e-300], [-1e-300, -1e300], [1e-300, -1e300], [3, 1]] as const) {
     out.push(line("js.atan2", [d(y), d(x)]));
+  }
+  return out;
+}
+
+function palettes(): string[] {
+  const out: string[] = [];
+  const r = drawer(0x7a11);
+  for (let i = 0; i < 300; i += 1) { const a = r() * 1.1, b = r() * 0.4, c = (r() - 0.5) * 800; out.push(line("palette.oklch", [d(a), d(b), d(c)]), line("palette.cmax", [d(a), d(c)]), line("palette.hue-name", [d(c)])); }
+  for (let i = 0; i < 400; i += 1) out.push(line("palette.make", [s((0x5eed00 + i).toString(16)), u(i % 7), s(""), s(""), d(0)]));
+  for (const name of ["Monochrome", "Nocturne", "Duotone", "Split", "Triad", "Two Worlds", "Neon Noir", "Spectrum", "Prism", "Nothing"]) {
+    for (let i = 0; i < 20; i += 1) out.push(line("palette.make", [s((0xf0ce00 + i).toString(16)), u(1), s(name), s("hue"), d(i * 18.5)]));
   }
   return out;
 }
@@ -780,6 +792,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
   { name: "js-math", ts: "darwin-arm64", cases: jsMath },
   { name: "rng", ts: "any", cases: rng },
+  { name: "palette", ts: "darwin-arm64", cases: palettes },
   { name: "colour", ts: "any", cases: colour },
   { name: "codec", ts: "any", cases: codec },
   { name: "mesh", ts: "any", cases: mesh },

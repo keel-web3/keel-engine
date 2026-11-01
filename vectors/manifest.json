@@ -30,6 +30,13 @@
    "ts": "any"
   },
   {
+   "name": "palette",
+   "file": "suites/palette.vec",
+   "sha256": "d1224d7b50de032e4ff04e56a876fe14eba6c682a2e82fdb4c5d1a0dd60408c7",
+   "cases": 1500,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "colour",
    "file": "suites/colour.vec",
    "sha256": "a02b368e57301ca04f4fd6bbb6a027fe69a0e55ca12552267919ce41bcf7701a",

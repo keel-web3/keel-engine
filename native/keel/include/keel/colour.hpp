@@ -20,6 +20,10 @@ using RGB = std::array<int, 3>;
 
 /** OKLCH -> sRGB bytes, pulling chroma in (18 bisection steps) until the colour exists in sRGB. hue in degrees. */
 RGB oklch(double L, double C, double hue_deg);
+/** The steps of oklch, for palette.hpp. */
+std::array<double, 3> oklab_to_linear(double L, double a, double b);
+bool in_gamut(const std::array<double, 3>& rgb);
+int encode_srgb(double c);
 
 /** A look's finish (look.ts FINISHES, in order): how the ramp bends. Not the specimen material Finish (program.hpp). */
 enum class LookFinish : std::uint8_t { matte, cloth, leather, metal, glow };

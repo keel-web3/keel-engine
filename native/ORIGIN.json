@@ -394,8 +394,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/look.ts",
-   "verbatim": true,
-   "sha256": "d22a9b89a4ff75aee3c358308baa2447d6c1f06b9eaed23f881a56c4aad3d6d3"
+   "verbatim": false,
+   "sha256": "4429d0630cc859b2064b2ea06b27de1665060536327174123534fcd4ee571695"
   },
   {
    "path": "native/keel/include/keel/curl.hpp",
@@ -772,7 +772,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/look.ts",
    "verbatim": false,
-   "sha256": "06888ce90b5e8ff0474af9504512665acdc1517ab2717ec4e9e1999c22f9987e"
+   "sha256": "9e45cf2ad4c7a9b459998e6edcbdb4f0448074e59485ad2357dcd41a111d1f9b"
   },
   {
    "path": "native/keel/src/core/curl.cpp",
@@ -1230,6 +1230,7 @@
   "native/keel/include/keel/lod.hpp",
   "native/keel/include/keel/materials.hpp",
   "native/keel/include/keel/noise.hpp",
+  "native/keel/include/keel/palette.hpp",
   "native/keel/include/keel/parts.hpp",
   "native/keel/include/keel/physics.hpp",
   "native/keel/include/keel/plain.hpp",
@@ -1335,6 +1336,7 @@
   "native/keel/src/core/gif.cpp",
   "native/keel/src/core/hash.cpp",
   "native/keel/src/core/noise.cpp",
+  "native/keel/src/core/palette.cpp",
   "native/keel/src/core/quantize.cpp",
   "native/keel/src/core/sdf.cpp",
   "native/keel/src/core/targets.cpp",

@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "keel/colour.hpp"
+#include "keel/palette.hpp"
 #include "keel/dmath.hpp"
 #include "keel/jsmath.hpp"
 #include "keel/json.hpp"
@@ -158,6 +159,35 @@ void add_rng(Table& t) {
     Tokens out;
     for (unsigned long long i = 0, n = u(in.at(2)); i < n; ++i) out.push_back(u(sub.next()));
     return out;
+  };
+  t["palette.oklch"] = [](const Tokens& in) { const RGB c = oklch(d(in.at(0)), d(in.at(1)), d(in.at(2))); return Tokens{u(static_cast<unsigned long long>(c[0])), u(static_cast<unsigned long long>(c[1])), u(static_cast<unsigned long long>(c[2]))}; };
+  t["palette.cmax"] = [](const Tokens& in) { return Tokens{d(cmax(d(in.at(0)), d(in.at(1))))}; };
+  t["palette.hue-name"] = [](const Tokens& in) { return Tokens{s(hue_name(d(in.at(0))))}; };
+  t["palette.make"] = [](const Tokens& in) {
+    Stream st = stream(create_roll(s_of(in.at(0))), static_cast<std::uint32_t>(u(in.at(1))));
+    PaletteForce force;
+    if (!s_of(in.at(2)).empty()) force.scheme = s_of(in.at(2));
+    if (s_of(in.at(3)) == "hue") force.hue = d(in.at(4));
+    const Harmony h = make_palette(st, force);
+    const auto ramp_text = [](const RampSpec& r) {
+      std::string out;
+      for (const double v : r.hues) out += d(v) + ",";
+      for (const double v : {r.chroma, r.lift, r.top, r.gamma, r.shift}) out += d(v) + ",";
+      return out + (r.cool_top ? "1" : "0");
+    };
+    const Palette p = build_palette(h.ramps);
+    std::string colours, slots;
+    for (const RGB& c : p.colours) colours += std::to_string(c[0]) + "," + std::to_string(c[1]) + "," + std::to_string(c[2]) + ";";
+    const auto slot = [](const char* n, const RampSlot& r) { return std::string(n) + ":" + std::to_string(r.base) + ":" + std::to_string(r.len) + ";"; };
+    slots = slot("key", p.key) + slot("accent", p.accent);
+    if (p.outside) slots += slot("outside", *p.outside);
+    if (p.accent2) slots += slot("accent2", *p.accent2);
+    // A ramp alone is the whole's unless an accent was pushed apart afterwards; the key never is.
+    const std::vector<RGB> alone = palette_ramp(h.ramps, RampName::key);
+    for (std::size_t i = 0; i < alone.size(); ++i) {
+      if (alone[i] != p.colours[static_cast<std::size_t>(p.key.base) + i]) throw std::runtime_error("a ramp alone isn't the whole's");
+    }
+    return Tokens{s(h.scheme), d(h.hue), u(static_cast<unsigned long long>(h.hues)), s(h.name), s(h.accent_name), s(ramp_text(h.ramps.key)), s(ramp_text(h.ramps.accent)), s(h.ramps.outside ? ramp_text(*h.ramps.outside) : ""), s(h.ramps.accent2 ? ramp_text(*h.ramps.accent2) : ""), s(colours), s(slots)};
   };
   t["rng.stream"] = [](const Tokens& in) { return stream_values(in, false); };
   t["rng.between"] = [](const Tokens& in) { return stream_values(in, true); };
