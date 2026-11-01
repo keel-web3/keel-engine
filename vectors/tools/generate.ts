@@ -399,6 +399,19 @@ function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
 
+function cities(): string[] {
+  const out: string[] = [];
+  const neon = { seed: "neon" }, wants = [{ kind: "speedway", name: "Neon Oval", halfL: 80, halfD: 40, road: "arterial" }, { kind: "plaza", name: "Old Square", halfL: 40, halfD: 30, districts: ["oldtown", "midtown"] }];
+  const specs = [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }, { seed: "marked", wants }, { seed: "linked", size: 2400, edges: [{ trait: "ocean", bearing: 1.1 }], links: [{ bearing: 1.1, bridge: true }, { bearing: 4, bridge: false }] }];
+  for (const [seed, size, world, x, z] of [["neon", 1500, "", 0, 0], ["ridge", 2200, "", 0, 0], ["cell", 1500, "atlas", 3, -2], ["delta", 900, "atlas", -1, 0]] as const) out.push(line("city.site", [s(seed), d(size), s(world), d(x), d(z), u(600)]));
+  for (const spec of specs) {
+    const text = s(JSON.stringify(spec));
+    out.push(line("city.whole", [text]), line("city.streets", [text]), line("city.parts", [text]));
+    out.push(line("city.blocks", [text, s("0,3,17,40")]), line("city.lot", [text, s("3:1:0")]), line("city.lot", [text, s("17:0:0")]));
+  }
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -418,6 +431,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "retro", ts: "any", cases: retro },
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
+  { name: "city", ts: "any", cases: cities },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
 ];
 

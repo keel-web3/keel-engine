@@ -1,0 +1,111 @@
+{
+ "id": "keel/city",
+ "deps": [
+  "core",
+  "elevation",
+  "road"
+ ],
+ "parts": {
+  "recipe": "city",
+  "identity": "plan_city: the site, the road network, blocks, districts and landmarks. A lot is never cut before it, and no block reads another",
+  "list": [
+   {
+    "path": "road.<class>[n]",
+    "kind": "road or bridge",
+    "tags": [
+     "structure"
+    ],
+    "on": "its nodes",
+    "source": "keel_road's road_parts over the city's own graph: reused, never copied",
+    "id": "the edge id"
+   },
+   {
+    "path": "district[n]",
+    "kind": "core, midtown, oldtown, industrial, docks, strip or suburb",
+    "tags": [
+     "area"
+    ],
+    "on": "city",
+    "source": "districts_of",
+    "id": "3000000 + n"
+   },
+   {
+    "path": "block[n]",
+    "kind": "block",
+    "tags": [
+     "area"
+    ],
+    "on": "district[n]",
+    "source": "blocks_of",
+    "id": "1000000 + n"
+   },
+   {
+    "path": "block[n].lot[block:k:row]",
+    "kind": "tower, block, shop, garage or yard",
+    "tags": [
+     "lot"
+    ],
+    "on": "block[n]",
+    "source": "lots_of_block; the key is the TS key",
+    "id": "2000000 + its index in City.lots"
+   },
+   {
+    "path": "landmark.<kind>[n]",
+    "kind": "the want's kind",
+    "tags": [
+     "landmark"
+    ],
+    "on": "block[n]",
+    "source": "claim_landmarks",
+    "id": "4000000 + n"
+   }
+  ],
+  "table": "city_parts(city): path, kind, tag, on, id",
+  "alone": {
+   "function": "lots_of_block",
+   "vector": "city.blocks",
+   "note": "Cut from the plan alone, in reverse in C++, against that block's lots in the whole city. lot_alone is city.lot"
+  },
+  "lowerLevels": "No levels: a city's parts are data, and its plan has one resolution",
+  "args": [
+   {
+    "name": "seed",
+    "type": "string"
+   },
+   {
+    "name": "size",
+    "type": "double",
+    "default": 1500,
+    "range": "> 0, metres"
+   },
+   {
+    "name": "cell",
+    "type": "CellRef | null",
+    "default": null,
+    "note": "its place in a world grid"
+   },
+   {
+    "name": "wants",
+    "type": "LandmarkWant[]",
+    "default": []
+   },
+   {
+    "name": "bridges",
+    "type": "int",
+    "note": "absent: the seed decides"
+   },
+   {
+    "name": "edges",
+    "type": "SiteEdge[]",
+    "note": "in place of the seed's own"
+   },
+   {
+    "name": "links",
+    "type": "CityLink[]"
+   }
+  ],
+  "shared": "shared_city gives the same pointer for the same arguments. A city holds one RoadGraph and one RoadField by shared pointer",
+  "save": "save_city and load_city; vector city.whole goes through them",
+  "steps": "The city itself is one call, under a frame in the TS too"
+ }
+}

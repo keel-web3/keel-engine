@@ -1,0 +1,86 @@
+// The TypeScript side of packages/city: what native/keel/test/vectors/city_ops.cpp is held to. A city goes in as text; what comes
+// out is digests of flat doubles and text, the same order on both sides.
+
+import { generateCity, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
+import type { City, CellRef, CityOptions, EdgeTrait, Lot, LandmarkWant, DistrictKind } from "../../packages/city/src/index.ts";
+import type { RoadClass } from "../../packages/road/src/index.ts";
+import { createHash } from "node:crypto";
+import { drawer, sha } from "./maths-ops.ts";
+import { d, dOf, s, sOf, u, uOf, type Op } from "./tokens.ts";
+
+export interface CitySpec { seed: string; size?: number; cell?: CellRef; wants?: LandmarkWant[]; bridges?: number; edges?: { trait: EdgeTrait; bearing: number }[]; links?: { bearing: number; bridge: boolean }[] }
+
+const CLASSES: readonly RoadClass[] = ["highway", "arterial", "street", "alley", "ramp", "freeway"];
+const USES = ["tower", "block", "shop", "garage", "yard"];
+const KINDS: readonly DistrictKind[] = ["core", "midtown", "oldtown", "industrial", "docks", "strip", "suburb"];
+const f64 = (a: readonly number[]): Float64Array => new Float64Array(a);
+const shaOf = (a: readonly number[]): string => sha(f64(a));
+const shaText = (t: string): string => s(createHash("sha256").update(t).digest("hex"));
+
+export const optionsOf = (o: CitySpec): CityOptions => ({ ...(o.bridges !== undefined ? { bridges: o.bridges } : {}), ...(o.edges ? { edges: o.edges } : {}), ...(o.links ? { links: o.links } : {}) });
+export const cityOf = (text: string): City => { const o = JSON.parse(sOf(text)) as CitySpec; return generateCity(o.seed, o.size ?? 1500, o.cell ?? null, o.wants ?? [], optionsOf(o)); };
+
+function lotNumbers(l: Lot, out: number[]): void {
+  out.push(l.obb.x, l.obb.z, l.obb.hw, l.obb.hd, l.obb.yaw, l.height[0], l.height[1], USES.indexOf(l.use), l.frontage, l.block, l.district, l.fronts.length);
+  for (const f of l.fronts) out.push(f.edge, f.face, CLASSES.indexOf(f.cls));
+}
+const lotText = (l: Lot): string => `${l.key}|${l.left ?? "-"}|${l.right ?? "-"};`;
+const lotsOut = (lots: readonly Lot[]): string[] => { const out: number[] = []; for (const l of lots) lotNumbers(l, out); return [u(lots.length), shaOf(out), shaText(lots.map(lotText).join(""))]; };
+
+function cityOut(c: City): string[] {
+  const g = c.graph, nodes: number[] = [], edges: number[] = [], lattice: number[] = [], blocks: number[] = [], districts: number[] = [], marks: number[] = [];
+  let markText = "";
+  for (const n of g.nodes) nodes.push(n.id, n.x, n.z);
+  for (const e of g.edges) { edges.push(e.a, e.b, CLASSES.indexOf(e.cls), e.half, e.lanes, e.oneWay ? 1 : 0, e.bridge ? 1 : 0, e.path.length); edges.push(...e.path.x, ...e.path.z, ...e.path.yaw, ...e.path.curve); }
+  for (const [k, id] of c.lattice) { const [i, j] = k.split(",").map(Number); lattice.push(i!, j!, id); }
+  for (const b of c.blocks) { blocks.push(b.id, b.cell[0], b.cell[1], b.corners.length); for (const q of b.corners) blocks.push(q[0], q[1]); }
+  for (const t of c.districts) districts.push(t.id, KINDS.indexOf(t.kind), t.density, t.wealth, t.decay, t.hues.length, ...t.hues, t.blocks.length, ...t.blocks);
+  for (const m of c.landmarks) { markText += `${m.kind}|${m.name};`; marks.push(m.obb.x, m.obb.z, m.obb.hw, m.obb.hd, m.obb.yaw, m.block, m.gate.edge, m.gate.x, m.gate.z, m.gate.yaw); }
+  return [u(g.nodes.length), u(g.edges.length), shaOf(nodes), shaOf(edges), shaOf(lattice), shaOf(blocks), shaOf(districts), shaOf(marks), shaText(markText), shaOf(c.portals), ...lotsOut(c.lots)];
+}
+
+export const CITY_OPS: Record<string, Op> = {
+  "city.site": ([seed, size, world, cx, cz, points]) => {
+    const w = sOf(world!), cell = w ? { world: w, x: dOf(cx!), z: dOf(cz!) } : null, site = citySite(sOf(seed!), dOf(size!), cell), r = drawer(uOf(points!)), near: number[] = [], out: string[] = [];
+    const nums = [site.size, site.core, site.yaw, site.spacing];
+    let traits = "";
+    for (const e of site.edges) { traits += `${e.trait};`; nums.push(e.bearing); }
+    const gates: number[] = [];
+    let sides = "";
+    for (const g of cell ? gatesOf(cell, site.size) : []) { gates.push(g.x, g.z); sides += `${g.side};`; }
+    for (let i = 0; i < uOf(points!); i += 1) {
+      const x = (r() - 0.5) * site.size * 2, z = (r() - 0.5) * site.size * 2, g = groundAt(site, x, z);
+      near.push(g.height);
+      out.push(g.biome);
+    }
+    const c = climateOf(site), a = climateAltitude(c);
+    return [shaOf(nums), s(traits), shaOf(gates), s(sides), s(c), d(a.conifersAbove), d(a.treeline), shaOf(near), shaText(out.join(";")), d(cityReach(site)), d(portalRadius(site, 1.25))];
+  },
+  "city.whole": ([text]) => cityOut(cityOf(text!)),
+  "city.streets": ([text]) => {
+    const o = JSON.parse(sOf(text!)) as CitySpec, net = layRoads(citySite(o.seed, o.size ?? 1500, o.cell ?? null, optionsOf(o)), optionsOf(o)), cells: number[] = [];
+    for (const [k, st] of net.streets) { const [i, j] = k.split(",").map(Number); cells.push(i!, j!, st ? (st.along === "i" ? 1 : 2) : 0, st ? st.from : -1, st ? st.to : -1); }
+    return [shaOf(cells)];
+  },
+  // One block's lots, as that block's lots in the whole. C++ cuts each alone, in reverse.
+  "city.blocks": ([text, list]) => {
+    const c = cityOf(text!);
+    return sOf(list!).split(",").map(Number).flatMap((b) => lotsOut(c.lots.filter((l) => l.block === b)));
+  },
+  "city.lot": ([text, key]) => {
+    const c = cityOf(text!), lot = c.lots.filter((l) => l.key === sOf(key!));
+    return lotsOut(lot);
+  },
+  // The name rule, worked out again here.
+  "city.parts": ([text]) => {
+    const c = cityOf(text!), seen: Record<string, number> = {}, lines: string[] = [];
+    for (const e of c.graph.edges) { const n = seen[e.cls] ?? 0; seen[e.cls] = n + 1; lines.push(`road.${e.cls}[${n}]|${e.bridge ? "bridge" : "road"}|structure|node[${e.a}],node[${e.b}]|${e.id}`); }
+    for (const t of c.districts) lines.push(`district[${t.id}]|${t.kind}|area|city|${3000000 + t.id}`);
+    const of = new Map<number, number>();
+    for (const t of c.districts) for (const b of t.blocks) of.set(b, t.id);
+    for (const b of c.blocks) lines.push(`block[${b.id}]|block|area|district[${of.get(b.id)}]|${1000000 + b.id}`);
+    c.lots.forEach((l, i) => lines.push(`block[${l.block}].lot[${l.key}]|${l.use}|lot|block[${l.block}]|${2000000 + i}`));
+    c.landmarks.forEach((m, i) => lines.push(`landmark.${m.kind}[${i}]|${m.kind}|landmark|block[${m.block}]|${4000000 + i}`));
+    return [u(lines.length), shaText(lines.join("\n"))];
+  },
+};

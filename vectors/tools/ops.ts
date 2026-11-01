@@ -6,6 +6,7 @@ import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, ram
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
+import { CITY_OPS } from "./city-ops.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
@@ -90,6 +91,7 @@ export const OPS: Record<string, Op> = {
   ...RETRO_OPS,
   ...PHYSICS_OPS,
   ...ROAD_OPS,
+  ...CITY_OPS,
   ...TREE_OPS,
 };
 

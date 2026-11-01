@@ -1,0 +1,231 @@
+// The ops behind packages/city: vectors/tools/city-ops.ts, op for op. A city comes back through save and load before it's digested,
+// and a block's lots are cut alone, in reverse, so an answer that matches shows those too.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "keel/city.hpp"
+#include "keel/json.hpp"
+#include "keel/sha256.hpp"
+#include "vectors/maths_draw.hpp"
+#include "vectors/vectors.hpp"
+
+namespace keel::vectors {
+namespace {
+
+using json::Value;
+
+template <class T>
+std::string sha(const std::vector<T>& a) {
+  return s(sha256_hex(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(a.data()), a.size() * sizeof(T))));
+}
+std::string sha_text(const std::string& t) { return s(sha256_hex(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(t.data()), t.size()))); }
+double cls_n(RoadClass c) { return static_cast<double>(c); }
+
+struct Spec {
+  std::string seed;
+  double size = 1500;
+  std::optional<CellRef> cell;
+  std::vector<LandmarkWant> wants;
+  CityOptions options;
+};
+EdgeTrait trait_named(const std::string& n) {
+  for (int i = 0; i < 5; ++i) {
+    if (name_of(static_cast<EdgeTrait>(i)) == n) return static_cast<EdgeTrait>(i);
+  }
+  throw std::runtime_error("no trait " + n);
+}
+DistrictKind district_named(const std::string& n) {
+  for (int i = 0; i < 7; ++i) {
+    if (name_of(static_cast<DistrictKind>(i)) == n) return static_cast<DistrictKind>(i);
+  }
+  throw std::runtime_error("no district " + n);
+}
+Spec spec_of(const std::string& token) {
+  const Value o = json::parse(s_of(token));
+  Spec out;
+  out.seed = o["seed"].as_string();
+  if (const Value* v = o.find("size")) out.size = v->as_number();
+  if (const Value* v = o.find("cell")) out.cell = CellRef{(*v)["world"].as_string(), (*v)["x"].as_number(), (*v)["z"].as_number()};
+  if (const Value* v = o.find("wants")) {
+    for (const Value& w : v->as_array()) {
+      LandmarkWant x;
+      x.kind = w["kind"].as_string();
+      x.name = w["name"].as_string();
+      x.half_l = w["halfL"].as_number();
+      x.half_d = w["halfD"].as_number();
+      if (const Value* r = w.find("road")) x.road = *road_class_named(r->as_string());
+      if (const Value* ds = w.find("districts")) {
+        std::vector<DistrictKind> list;
+        for (const Value& k : ds->as_array()) list.push_back(district_named(k.as_string()));
+        x.districts = std::move(list);
+      }
+      out.wants.push_back(std::move(x));
+    }
+  }
+  if (const Value* v = o.find("bridges")) out.options.bridges = static_cast<int>(v->as_number());
+  if (const Value* v = o.find("edges")) {
+    std::vector<SiteEdge> list;
+    for (const Value& e : v->as_array()) list.push_back({trait_named(e["trait"].as_string()), e["bearing"].as_number()});
+    out.options.edges = std::move(list);
+  }
+  if (const Value* v = o.find("links")) {
+    std::vector<CityLink> list;
+    for (const Value& e : v->as_array()) list.push_back({e["bearing"].as_number(), e["bridge"].as_bool()});
+    out.options.links = std::move(list);
+  }
+  return out;
+}
+CityPlan plan_of(const Spec& o) { return plan_city(o.seed, o.size, o.cell, o.wants, o.options); }
+std::shared_ptr<const City> city_of(const std::string& token) {
+  const Spec o = spec_of(token);
+  auto made = shared_city(o.seed, o.size, o.cell, o.wants, o.options);
+  if (made != shared_city(o.seed, o.size, o.cell, o.wants, o.options)) throw std::runtime_error("a city asked for twice isn't one copy");
+  return std::make_shared<const City>(load_city(save_city(*made)));
+}
+
+void lot_numbers(const Lot& l, std::vector<double>& out) {
+  for (const double n : {l.obb.x, l.obb.z, l.obb.hw, l.obb.hd, l.obb.yaw, l.height[0], l.height[1], static_cast<double>(l.use), static_cast<double>(l.frontage), static_cast<double>(l.block), static_cast<double>(l.district),
+                         static_cast<double>(l.fronts.size())}) {
+    out.push_back(n);
+  }
+  for (const LotFront& f : l.fronts) {
+    out.push_back(f.edge);
+    out.push_back(f.face);
+    out.push_back(cls_n(f.cls));
+  }
+}
+Tokens lots_out(std::span<const Lot> lots) {
+  std::vector<double> out;
+  std::string text;
+  for (const Lot& l : lots) {
+    lot_numbers(l, out);
+    text += l.key + "|" + l.left.value_or("-") + "|" + l.right.value_or("-") + ";";
+  }
+  return {u(lots.size()), sha(out), sha_text(text)};
+}
+Tokens city_out(const City& c) {
+  const RoadGraph& g = c.graph();
+  const CityPlan& p = *c.plan;
+  std::vector<double> nodes, edges, lattice, blocks, districts, marks, portals;
+  std::string mark_text;
+  for (const RoadNode& n : g.nodes) {
+    nodes.push_back(n.id);
+    nodes.push_back(n.x);
+    nodes.push_back(n.z);
+  }
+  for (const RoadEdge& e : g.edges) {
+    for (const double n : {static_cast<double>(e.a), static_cast<double>(e.b), cls_n(e.cls), e.half, static_cast<double>(e.lanes), e.one_way ? 1.0 : 0.0, e.bridge ? 1.0 : 0.0, static_cast<double>(e.path->length)}) edges.push_back(n);
+    for (const std::vector<double>* a : {&e.path->x, &e.path->z, &e.path->yaw, &e.path->curve}) edges.insert(edges.end(), a->begin(), a->end());
+  }
+  for (const LatticeNode& l : p.net->lattice) {
+    lattice.push_back(l.i);
+    lattice.push_back(l.j);
+    lattice.push_back(l.node);
+  }
+  for (const Block& b : p.blocks) {
+    for (const double n : {static_cast<double>(b.id), static_cast<double>(b.cell[0]), static_cast<double>(b.cell[1]), static_cast<double>(b.corners.size())}) blocks.push_back(n);
+    for (const auto& q : b.corners) {
+      blocks.push_back(q[0]);
+      blocks.push_back(q[1]);
+    }
+  }
+  for (const District& t : p.districts) {
+    for (const double n : {static_cast<double>(t.id), static_cast<double>(t.kind), t.density, t.wealth, t.decay, static_cast<double>(t.hues.size())}) districts.push_back(n);
+    districts.insert(districts.end(), t.hues.begin(), t.hues.end());
+    districts.push_back(static_cast<double>(t.blocks.size()));
+    districts.insert(districts.end(), t.blocks.begin(), t.blocks.end());
+  }
+  for (const Landmark& m : p.landmarks) {
+    mark_text += m.kind + "|" + m.name + ";";
+    for (const double n : {m.obb.x, m.obb.z, m.obb.hw, m.obb.hd, m.obb.yaw, static_cast<double>(m.block), static_cast<double>(m.gate.edge), m.gate.x, m.gate.z, m.gate.yaw}) marks.push_back(n);
+  }
+  portals.assign(p.net->portals.begin(), p.net->portals.end());
+  Tokens out{u(g.nodes.size()), u(g.edges.size()), sha(nodes), sha(edges), sha(lattice), sha(blocks), sha(districts), sha(marks), sha_text(mark_text), sha(portals)};
+  for (std::string& t : lots_out(c.lots)) out.push_back(std::move(t));
+  return out;
+}
+
+}  // namespace
+
+void add_city_ops(Table& t) {
+  t["city.site"] = [](const Tokens& in) {
+    const std::string world = s_of(in.at(2));
+    std::optional<CellRef> cell;
+    if (!world.empty()) cell = CellRef{world, d(in.at(3)), d(in.at(4))};
+    const CitySite site = city_site(s_of(in.at(0)), d(in.at(1)), cell);
+    Draw r = drawer(static_cast<std::uint32_t>(u(in.at(5))));
+    std::vector<double> nums{site.size, site.core, site.yaw, site.spacing}, gates, near;
+    std::string traits, sides, biomes;
+    for (const SiteEdge& e : site.edges) {
+      traits += std::string(name_of(e.trait)) + ";";
+      nums.push_back(e.bearing);
+    }
+    if (cell) {
+      constexpr std::string_view names[] = {"west", "east", "south", "north"};
+      for (const Gate& g : gates_of(*cell, site.size)) {
+        gates.push_back(g.x);
+        gates.push_back(g.z);
+        sides += std::string(names[static_cast<int>(g.side)]) + ";";
+      }
+    }
+    for (unsigned long long i = 0; i < u(in.at(5)); ++i) {
+      const auto v = take<2>(r);
+      const Ground g = ground_at(site, (v[0] - 0.5) * site.size * 2, (v[1] - 0.5) * site.size * 2);
+      near.push_back(g.height);
+      biomes += (i ? ";" : "") + std::string(name_of(g.biome));
+    }
+    const Climate c = climate_of(site);
+    const ClimateAltitude a = climate_altitude(c);
+    return Tokens{sha(nums), s(traits), sha(gates), s(sides), s(name_of(c)), d(a.conifers_above), d(a.treeline), sha(near), sha_text(biomes), d(city_reach(site)), d(portal_radius(site, 1.25))};
+  };
+  t["city.whole"] = [](const Tokens& in) { return city_out(*city_of(in.at(0))); };
+  t["city.streets"] = [](const Tokens& in) {
+    const Spec o = spec_of(in.at(0));
+    const Network net = lay_roads(city_site(o.seed, o.size, o.cell, o.options), o.options);
+    std::vector<double> cells;
+    for (const LatticeCell& c : net.streets) {
+      cells.push_back(c.i);
+      cells.push_back(c.j);
+      cells.push_back(c.street ? (c.street->along == 'i' ? 1 : 2) : 0);
+      cells.push_back(c.street ? c.street->from : -1);
+      cells.push_back(c.street ? c.street->to : -1);
+    }
+    return Tokens{sha(cells)};
+  };
+  t["city.blocks"] = [](const Tokens& in) {
+    const CityPlan plan = plan_of(spec_of(in.at(0)));
+    std::vector<int> ids;
+    const std::string text = s_of(in.at(1));
+    for (std::size_t at = 0; at < text.size();) {
+      const std::size_t end = std::min(text.find(',', at), text.size());
+      ids.push_back(std::stoi(text.substr(at, end - at)));
+      at = end + 1;
+    }
+    std::vector<Tokens> made(ids.size());
+    for (std::size_t i = ids.size(); i-- > 0;) made[i] = lots_out(lots_of_block(plan, ids[i]));
+    Tokens out;
+    for (const Tokens& m : made) out.insert(out.end(), m.begin(), m.end());
+    return out;
+  };
+  t["city.lot"] = [](const Tokens& in) {
+    const auto lot = lot_alone(plan_of(spec_of(in.at(0))), s_of(in.at(1)));
+    std::vector<Lot> one;
+    if (lot) one.push_back(*lot);
+    return lots_out(one);
+  };
+  t["city.parts"] = [](const Tokens& in) {
+    std::string text;
+    const auto parts = city_parts(*city_of(in.at(0)));
+    for (std::size_t i = 0; i < parts.size(); ++i) text += (i ? "\n" : "") + parts[i].path + "|" + parts[i].kind + "|" + parts[i].tag + "|" + parts[i].on + "|" + std::to_string(parts[i].id);
+    return Tokens{u(parts.size()), sha_text(text)};
+  };
+}
+
+}  // namespace keel::vectors

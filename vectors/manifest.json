@@ -128,6 +128,13 @@
    "ts": "any"
   },
   {
+   "name": "city",
+   "file": "suites/city.vec",
+   "sha256": "81e90d025c79cc19b4c08537a955d195627934714e63192faddf4b44326de953",
+   "cases": 34,
+   "ts": "any"
+  },
+  {
    "name": "tree-mechanics",
    "file": "suites/tree-mechanics.vec",
    "sha256": "aefb185e261f5c34bb4aa248a765884b9e088a24c5e72e0e4997bfcfc3f6839d",
