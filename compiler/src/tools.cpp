@@ -342,7 +342,9 @@ struct Verdict {
 bool judge(const Slice& slice, const std::string& file, const JsonValue& replay, Verdict& v) {
   std::vector<long long> at;
   std::vector<JsonValue> expects = expect_lines(replay);
-  for (const JsonValue& e : expects) at.push_back(e.num("frame"));
+  for (const JsonValue& e : expects) {
+    if (e.find("see") == nullptr) at.push_back(e.num("frame"));
+  }
   if (!play(slice, file, at, v.ran)) {
     v.bad = v.ran.done.str("bad").empty() ? "the run stopped: " + v.ran.raw.substr(0, 400) : v.ran.done.str("bad");
     return false;
@@ -356,7 +358,20 @@ bool judge(const Slice& slice, const std::string& file, const JsonValue& replay,
     if (v.first.empty()) v.first = a.str("what");
     if (v.broken.size() < 8) v.broken.push_back(line);
   }
+  if (v.ran.done.num("failures") > 8) v.broken.push_back("frame " + v.ran.always[0].str("frame") + " on: " + std::to_string(v.ran.done.num("failures")) + " always failures in all, and these are the first 8");
   for (const JsonValue& e : expects) {
+    if (e.find("see") != nullptr) {
+      std::string pixels, error;
+      if (!see_pixels(slice.entry, e.str("see"), e.str("view").empty() ? "iso" : e.str("view"), pixels, error)) {
+        v.bad = "expect see " + e.str("see") + ": " + error;
+        return false;
+      }
+      if (pixels != e.str("pixels")) {
+        if (v.first.empty()) v.first = "expect see " + e.str("see");
+        v.broken.push_back(e.str("see") + " draws pixels " + pixels + ", and " + e.str("pixels") + " was expected");
+      }
+      continue;
+    }
     const JsonValue* snap = nullptr;
     for (const JsonValue& s : v.ran.snapshots) {
       if (s.num("frame", -1) == e.num("frame")) snap = &s;
@@ -594,10 +609,25 @@ Code broken_code(const std::string& line) {
 int run_replay(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   if (a.plain.size() != 1) return usage("replay takes one file", a.json);
-  const std::string& file = a.plain[0];
+  std::string file = a.plain[0];
   JsonValue replay;
   std::string why;
   if (!load_replay(file, replay, why)) return tool_error(Code::MOL0614, file, why, a.json);
+  // --expect 'Ship[2].shield=4200' --save NAME.replay.json: the run again, holding it to what a report says.
+  if (!a.opt("expect").empty()) {
+    size_t eq = a.opt("expect").find('=');
+    if (eq == std::string::npos) return usage("--expect takes PATH=VALUE, as Ship[2].shield=4200", a.json);
+    JsonValue line;
+    line.set("frame") = json_number(std::strtoll(a.opt("frame", replay.str("frames")).c_str(), nullptr, 10));
+    line.set("path") = json_text(a.opt("expect").substr(0, eq));
+    JsonValue value;
+    if (!parse_json(a.opt("expect").substr(eq + 1), value)) value = json_text(a.opt("expect").substr(eq + 1));
+    line.set("equals") = value;
+    if (replay.find("expect") == nullptr) replay.set("expect").kind = JsonValue::Arr;
+    replay.set("expect").items.push_back(line);
+    file = a.opt("save", file);
+    std::ofstream(file, std::ios::binary) << write_json(replay, true) << "\n";
+  }
   Slice slice;
   int code = build_slice(replay_entry(file, replay), a.json, slice);
   if (code != -1) return code;
@@ -648,6 +678,8 @@ int run_replay(const Args& a) {
   }
   if (items.empty()) {
     std::printf("%s holds: %s frames, tick %s, digest %s\n", file.c_str(), v.ran.done.str("frames").c_str(), v.ran.done.str("tick").c_str(), v.ran.done.str("digest").c_str());
+    if (replay.str("source") != slice.source) std::puts("The source changed since this file's digest, so only its always and expect lines were held. It proves no more than that.");
+    if (expect_lines(replay).empty()) std::puts("This run has no expect lines: add one for what the bug report says.");
     return 0;
   }
   if (a.mark_fail) std::printf("marked %s as failing on this code\n", file.c_str());
@@ -711,6 +743,7 @@ int run_test(const Args& a) {
     line.set("status") = json_text(status);
     results.items.push_back(line);
   }
+  if (files.empty()) items.emplace_back(run_diag(Code::MOL0616, "no *.replay.json beside this entry, so nothing is proved yet"), entry);
   bool ok = items.empty();
   if (a.json) {
     JsonValue out;
@@ -729,7 +762,6 @@ int run_test(const Args& a) {
   } else {
     for (const JsonValue& r : results.items) std::printf("%s: %s\n", r.str("replay").c_str(), r.str("status").c_str());
     for (const auto& item : items) std::printf("%s: %s: %s\n", item.second.c_str(), catalog_entry(item.first.code).name, item.first.message.c_str());
-    if (files.empty()) std::puts("no replays beside this entry");
   }
   return ok ? 0 : 1;
 }

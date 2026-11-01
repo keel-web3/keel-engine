@@ -46,23 +46,25 @@ Molten is a game language: tables of things, rules on a fixed tick, and art from
 
 ## The loop
 
-1. `molten check FILE` after every edit. Its error says what's wrong, why and how to fix it.
-2. `molten replay RUN.run.json` plays a bug report: a seed and inputs, the same tables and ticks every time.
-3. `molten why Ship.cap --replay RUN --frame 300 --row 1` shows the chain behind a value, with its real numbers.
-4. Fix the source, then `molten replay RUN` again. `molten test ENTRY` must pass before you're done.
+The entry is the file a run's `entry` names, or the one the report names. Other files are modules it uses.
 
-A run breaks an `always` line (MOL0615) or an `expect` line (MOL0617) and names the frame and row. Start from that frame, not from the first line of the file.
+1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says the game is wrong, pin what the report says, in a new file beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' --save NAME.replay.json`, then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `{"see":"PATH","pixels":"HEX"}` to its `expect` list, and mark it the same way.
+2. `molten why 'Ship.heat' --replay RUN --frame 300 --row 1` gives the chain behind a value with real numbers, who writes it, the fns they call and every constant on the way. `why NAME` gives a constant and its readers. `snapshot` plays to any frame, so try a fix and look. `see Ship.heat --replay RUN` graphs it. Find the first frame it goes wrong.
+3. `molten impact PATH` before you change a shared thing. `molten check ENTRY` after every edit. Quote paths: `'Ship[1]'`.
+4. `molten test ENTRY` must pass, and it fails with no replay. After a change you meant, `replay RUN --update` restamps the old run's digest.
+
+A run breaks an `always` line (MOL0615) or an `expect` line (MOL0617) and names the frame and row. `replay` is quiet about what no line checks.
 
 ## Commands
 
-Paths are the same everywhere: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `Ship.recharge`, `gun.barrel`, `ship(seed: 7, role: fighter).gun[0]`. FILE is the entry `.mol`, or a folder; without one it's the current folder.
+Paths are the same everywhere: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].flight.at`, `Ship.recharge`, `gun.barrel`, `ship(seed: 7, role: fighter).gun[0]`. FILE is the entry `.mol`, or a folder; without one it's the current folder.
 
 | Command | Answers |
 | --- | --- |
 | `check FILE` | is it valid |
 | `fmt FILE --write` | one format |
 | `outline NAME [FILE]` | a declaration's shape, no bodies |
-| `parts RECIPE [FILE] --seed N` | what a recipe holds: path, tags, digest |
+| `parts RECIPE [FILE] --seed N --ARG V` | what a recipe holds: path, tags, digest; give every argument it takes |
 | `step ENTRY --ticks N [--seed N] [--set input.fire=true] [--input JSON] --save RUN.run.json` | play and keep it |
 | `step --replay RUN --ticks N [--set ...]` | play on, added to the file |
 | `snapshot --replay RUN [PATH] [--frame N]` | every table and let, or one path |
@@ -127,7 +129,7 @@ kind Ship {                       // a table
 - To change another row, `send KEY event { ... }`. To add one, `spawn Kind { ... }`.
 - A loop with state in a `fn`: `fold(i in 0..n, s = 0, s + i)`. Make a long step a named fn. `for x in list { }` walks; nothing else loops.
 - `T?` is optional: `none`, `if x != none`. `num` is a world number; `f64` and `i32` are exact.
-- `every 6` on a rule runs it each 6th tick. `tick` is the clock. `input.fire` and `input.stick` are the player's.
+- `every 6` on a rule runs it each 6th tick. `tick` is the clock, and `TICK` ticks make a second. `input.fire` and `input.stick` are the player's.
 - `recipe r(seed: u32) { part hull = ... tag armour }` is art from a key. `shader f(a: i32) -> i32 level 2 { }` is checked for the render levels: 1 is exact maths, 2 and 3 whole numbers.
 
 ## Errors you'll hit

@@ -72,6 +72,8 @@ const planted = [
   ['tools_ask.cpp', 'std::stable_sort(these.begin(), these.end(), [](const Piece* x, const Piece* y) { return x->rank < y->rank; });', '', 'fit stops ranking'],
   ['tools_ask.cpp', 'if (holder.kind == DK::Join && !f.value && parent == owner && f.name == target.name) {', 'if (false) {', 'impact misses a join shorthand'],
   ['tools_ask.cpp', 'if (hit && through != nullptr && d.kind == DK::Let) through->emplace_back(&d, parent);', '', 'impact stops at a let'],
+  ['tools.cpp', 'if (pixels != e.str("pixels")) {', 'if (false) {', 'a replay stops holding art'],
+  ['tools_ask.cpp', 'for (size_t i = 0; i < queue.size() && i < 256; i += 1) into.decl(*queue[i]);', '', 'why stops at the first fn'],
   ['check_decl.cpp', 'if (integers && real(e->type)) {', 'if (false) {', 'a level 2 shader takes real numbers'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
 ]

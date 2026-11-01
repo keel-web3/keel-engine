@@ -413,7 +413,7 @@ namespace {
 struct WhyNode {
   std::string name, kind, equation, value, at;
   std::vector<WhyNode> reads;
-  std::vector<std::string> writers;
+  std::vector<std::string> writers, calls, consts;
 };
 
 void why_node(Project& project, Decl& d, Decl* owner, const JsonValue* row, std::set<Decl*> path, WhyNode& out) {
@@ -428,6 +428,26 @@ void why_node(Project& project, Decl& d, Decl* owner, const JsonValue* row, std:
   }
   if (d.kind == DK::Var || d.kind == DK::In || d.kind == DK::Key) {
     for (const Site& s : write_sites(project, d, owner)) out.writers.push_back(s.in + " " + s.at + ": " + s.line);
+    // What those writers lean on: the fns they call, and each constant on the way, with its value.
+    std::vector<Decl*> queue;
+    std::set<Decl*> seen;
+    Walker into;
+    into.on_expr = [&](Expr& e) {
+      if (e.decl != nullptr && (e.decl->kind == DK::Fn || e.decl->kind == DK::Const) && !e.decl->stub && seen.insert(e.decl).second) queue.push_back(e.decl);
+    };
+    if (owner != nullptr) {
+      for (DeclP& m : owner->members) {
+        if (m->kind != DK::Rule && m->kind != DK::On) continue;
+        bool writes = false;
+        for (const Site& s : write_sites(project, d, owner)) writes = writes || s.in == owner->name + "." + m->name;
+        if (writes) into.decl(*m);
+      }
+    }
+    for (size_t i = 0; i < queue.size() && i < 256; i += 1) into.decl(*queue[i]);
+    for (Decl* k : queue) {
+      if (k->kind == DK::Fn) out.calls.push_back(k->name + " " + where_of(project, *k));
+      else out.consts.push_back(k->name + " = " + (k->value ? format_expr(*k->value) : "?") + " " + where_of(project, *k));
+    }
     if (d.kind != DK::Var) return;
   }
   if (d.value == nullptr) return;
@@ -467,6 +487,12 @@ JsonValue why_json(const WhyNode& n) {
     w.kind = JsonValue::Arr;
     for (const std::string& s : n.writers) w.items.push_back(json_text(s));
   }
+  for (const auto& [name, list] : {std::pair<const char*, const std::vector<std::string>*>{"calls", &n.calls}, {"consts", &n.consts}}) {
+    if (list->empty()) continue;
+    JsonValue& w = v.set(name);
+    w.kind = JsonValue::Arr;
+    for (const std::string& s : *list) w.items.push_back(json_text(s));
+  }
   if (!n.reads.empty()) {
     JsonValue& r = v.set("reads");
     r.kind = JsonValue::Arr;
@@ -483,6 +509,12 @@ void why_text(const WhyNode& n, int depth) {
   if (!n.equation.empty()) std::printf("   [%s]", n.equation.c_str());
   std::printf("  %s\n", n.at.c_str());
   for (const std::string& w : n.writers) std::printf("%s   written by %s\n", std::string(size_t(depth) * 2, ' ').c_str(), w.c_str());
+  if (!n.calls.empty()) {
+    std::printf("%s   through", std::string(size_t(depth) * 2, ' ').c_str());
+    for (const std::string& c : n.calls) std::printf(" %s;", c.c_str());
+    std::puts("");
+  }
+  for (const std::string& c : n.consts) std::printf("%s   const %s\n", std::string(size_t(depth) * 2, ' ').c_str(), c.c_str());
   for (const WhyNode& k : n.reads) why_text(k, depth + 1);
 }
 
@@ -611,12 +643,33 @@ int run_why(const Args& a) {
   Diagnostics diags;
   if (load_project({where}, project, diags)) check_project(project, diags);
   Found found;
+  if (path.find('(') == std::string::npos && find_path(project, path, found) && found.owner == nullptr && found.decl->kind == DK::Const && !found.decl->stub) {
+    JsonValue out;
+    out.set("path") = json_text(path);
+    out.set("value") = json_text(found.decl->value ? format_expr(*found.decl->value) : "");
+    out.set("at") = json_text(where_of(project, *found.decl));
+    out.set("reads") = sites_json(read_sites(project, *found.decl, nullptr, nullptr));
+    if (a.json) {
+      std::puts(write_json(out).c_str());
+    } else {
+      std::printf("%s = %s  %s\n", path.c_str(), out.str("value").c_str(), out.str("at").c_str());
+      for (const JsonValue& v : out.find("reads")->items) std::printf("  read by %s %s: %s\n", v.str("in").c_str(), v.str("at").c_str(), v.str("line").c_str());
+    }
+    return 0;
+  }
   bool member = path.find('(') == std::string::npos && find_path(project, path, found) && found.owner != nullptr && found.decl->kind != DK::Rule;
   if (!member) {
     if (path.find('(') != std::string::npos) return why_recipe(a);
     Found plain;
     if (find_path(project, path, plain) && plain.decl->kind == DK::Recipe) return why_recipe(a);
-    return tool_error(Code::MOL0605, where, "nothing here is named `" + path + "`, or it isn't a value of a kind", a.json);
+    if (find_path(project, path, plain) && !plain.decl->members.empty()) {
+      std::string names;
+      for (const DeclP& m : plain.decl->members) {
+        if (m->kind == DK::Var || m->kind == DK::Let || m->kind == DK::In) names += (names.empty() ? "" : ", ") + m->name;
+      }
+      return tool_error(Code::MOL0605, where, "`" + path + "` is a whole kind. Ask for a value of it: " + names + ". `molten snapshot --replay FILE " + path + "` shows every row", a.json);
+    }
+    return tool_error(Code::MOL0605, where, "nothing here is named `" + path + "`", a.json);
   }
   JsonValue row;
   bool have_row = false;

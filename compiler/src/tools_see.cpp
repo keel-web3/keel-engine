@@ -635,6 +635,28 @@ int diff_recipe(const Args& a) {
 
 }  // namespace
 
+bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error) {
+  Args quiet;
+  quiet.json = true;
+  RecipePath wanted = read_recipe_path(path, {});
+  RecipeRun run;
+  fflush(stdout);
+  int saved = dup(1);
+  FILE* null = std::freopen("/dev/null", "w", stdout);
+  int code = recipe_rows(entry, wanted, quiet, run);
+  fflush(stdout);
+  dup2(saved, 1);
+  close(saved);
+  (void)null;
+  if (code != 0) {
+    error = "that path doesn't draw";
+    return false;
+  }
+  Mesh info;
+  pixels = hex16(fnv_bytes(draw_mesh(run.art, view, 320, info).rgb));
+  return true;
+}
+
 int run_see(const Args& a) {
   if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("see takes a path, as gun.barrel or Ship.heat with --replay FILE", a.json);
   return a.opt("replay").empty() ? see_recipe(a) : see_run(a);

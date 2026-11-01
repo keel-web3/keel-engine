@@ -74,6 +74,8 @@ int recipe_program(Project& project, Module& home, Decl& recipe, const std::vect
 Decl* find_recipe(Project& project, const std::string& name, Module*& home);
 bool lookup(const JsonValue& snap, const std::string& path, JsonValue& out, std::string& error);
 
+bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error);
+
 // Finding a thing by its path.
 struct Found {
   Module* module = nullptr;

@@ -259,6 +259,9 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const fixed = molten('test', slice, '--json')
   check('test passes once it was fixed', fixed.code === 0, fixed.out.slice(0, 300))
   writeFileSync(slice, base)
+  const pinned = join(folder, 'pin.replay.json')
+  const pin = spawnSync(bin, ['replay', late, '--expect', 'Count[0].hits=9', '--save', pinned, '--json'], { encoding: 'utf8', cwd: compiler })
+  check('--expect pins a value in a new file, and leaves the run alone', pin.status !== 0 && JSON.parse(readFileSync(pinned, 'utf8')).expect[0].equals === 9 && JSON.parse(readFileSync(late, 'utf8')).expect === undefined, pin.stdout.slice(0, 300))
 }
 
 {
@@ -282,6 +285,21 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('see writes a PNG', png.subarray(1, 4).toString() === 'PNG')
   const front = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry, '--view', 'front')
   check('a view is a different picture', front.pixels !== one.pixels)
+  const folder = join(scratch, 'seeing')
+  mkdirSync(folder, { recursive: true })
+  for (const f of readdirSync(examples)) if (f.endsWith('.mol') || f.endsWith('.bin') || f.endsWith('.hpp')) writeFileSync(join(folder, f), readFileSync(join(examples, f)))
+  rmSync(join(folder, 'vectors'), { recursive: true, force: true })
+  execFileSync('cp', ['-R', join(examples, 'vectors'), join(folder, 'vectors')])
+  const art = join(folder, 'gun.replay.json')
+  const expect = (pixels) => writeFileSync(art, JSON.stringify({ schema: 'molten-replay@1', entry: 'ship.mol', seed: 1, frames: 0, inputs: [], expect: [{ see: 'ship(seed: 7, role: fighter).gun[0]', pixels }] }))
+  expect(one.pixels)
+  check('a replay can pin art', molten('replay', art).code === 0, molten('replay', art).out.slice(0, 200))
+  expect('0000000000000000')
+  check('art that differs fails the replay', diagnostics(molten('replay', art, '--json')).some((d) => d.code === 'MOL0617'))
+  const known = json('why', 'ASSIST_GAIN', entry)
+  check('why gives a constant and who reads it', known.value === '2.5' && known.reads.some((r) => r.in === 'assist_axis'), JSON.stringify(known).slice(0, 200))
+  const deep = json('why', 'Ship.speed', '--replay', run, '--frame', '300', '--row', '1').chain.reads[0]
+  check('why walks a writer down to its constants', deep.calls.some((c) => c.startsWith('assist_axis')) && deep.consts.some((c) => c.startsWith('ASSIST_GAIN = 2.5')), JSON.stringify(deep).slice(0, 300))
   const graph = json('see', 'Ship.shield', '--replay', run, '--row', '1')
   check('see graphs a value over a run', graph.series.length >= 12 && graph.series[0].value === 5000 && graph.series.at(-1).value === 4680, JSON.stringify(graph.series.slice(0, 2)))
   const map = json('see', 'Ship', '--replay', run)

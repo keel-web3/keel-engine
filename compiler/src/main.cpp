@@ -41,7 +41,7 @@ static const char* const kHelp =
     "molten snapshot [ENTRY | --replay F] [--frame N] [--level L] [--json]   every table and let at one frame\n"
     "molten step [ENTRY] [--replay F] [--ticks N] [--seed N] [--set input.x=V] [--input JSON] [--save F] [--json]\n"
     "                                           play on from a run and keep it, as a file of seed and inputs\n"
-    "molten replay FILE [--to N] [--mark-fail] [--update] [--json]   same tables and ticks, or it says where they split\n"
+    "molten replay FILE [--expect PATH=VALUE --save F] [--mark-fail] [--update] [--json]   same tables and ticks, or it says where they split\n"
     "molten test ENTRY [--json]                 every .replay.json beside it, each must have failed before\n"
     "molten see PATH [FILE] [--seed N --ARG V] | --replay F [--row N] [--frame N] [-o PNG] [--json]\n"
     "                                           a part as a picture, a value over a run as a graph, a table as a map\n"
@@ -77,7 +77,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
