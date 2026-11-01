@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "libdragon",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -22,15 +22,20 @@
     "host": "pc",
     "probe": "/opt/libdragon/bin/mips64-elf-gcc"
   },
-  "tester": "ares",
+  "tester": "ares-n64",
   "proven": [],
   "budgets": {
     "rom": 33554432,
     "ram": 4194304,
+    "texture": 65536,
+    "tris": 3000,
+    "lines": 262,
     "tiles": 128,
     "sprites": 1000,
-    "palettes": 16,
-    "lines": 0
+    "palettes": 16
   },
-  "borrow": "gbc"
+  "borrow": "gbc",
+  "machine": {
+    "plat": "n64"
+  }
 }

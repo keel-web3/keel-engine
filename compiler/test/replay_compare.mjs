@@ -12,7 +12,7 @@ if (data.toString('latin1', 0, 4) !== 'MOLT') {
   console.error('the ROM never finished its replay: no report in battery RAM')
   process.exit(1)
 }
-const report = { frames: u16(4), checkpointBytes: u16(6), checkpoints: u16(8), mostLines: u16(10), overruns: u16(12), overflow: data[14], worstFrame: u16(16), mostStepLines: u16(18) }
+const report = { frames: u16(4), checkpointBytes: u16(6), checkpoints: u16(8), mostLines: u16(10), overruns: u16(12), overflow: data[14], worstFrame: u16(16), mostStepLines: u16(18), tris: u16(20), nearDraws: u16(22), farDraws: u16(24), sheetDraws: u16(26) }
 
 const read = (at, size, type) => {
   if (type === 'bytes' || type.startsWith('[')) return Array.from(data.subarray(at, at + size))

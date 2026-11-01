@@ -164,3 +164,8 @@ stub fn draw.sheet(art: any, x: q4, y: q4, view: u8) -> Art
 stub fn draw.spot(x: q4, y: q4, look: u8) -> Art
 stub fn show.camera(x: q4, y: q4) -> Art
 stub fn show.meter(at: u8, value: q8, top: q8) -> Art
+
+// What the early 3D class's cut draws. Height joins the plane, and a model says its whole heading.
+stub fn draw.model(art: any, x: q4, y: q4, z: q4, heading: u8) -> Art
+stub fn draw.point(x: q4, y: q4, z: q4, look: u8) -> Art
+stub fn show.follow(x: q4, y: q4, z: q4, heading: u8) -> Art
