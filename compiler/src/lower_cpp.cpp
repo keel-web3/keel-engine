@@ -260,6 +260,7 @@ class Lowering {
       return t->rank == 1 ? text + "f" : text;
     }
     if (t->kind != TK::Int) throw Unsupported{"a literal of type " + t->name};
+    if (t->frac > 0) return "int16_t(" + std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + ")";
     if (t->bits == 32) return t->is_signed ? e.text : e.text + "u";
     return cpp_type(t) + "(" + e.text + ")";
   }
@@ -381,6 +382,7 @@ class Lowering {
   // A query is the row numbers it holds. `near` and `where` run over last tick's face.
   std::string query_rows(const Expr& e) {
     if (e.kind == EK::Name && e.ref == Ref::Member && e.decl != nullptr && e.decl->kind == DK::Let) return let_read(*e.decl);
+    if (e.kind == EK::Name && e.ref == Ref::Face && e.decl != nullptr) return "mol::every(" + face_param(*e.decl) + ".count)";
     if (e.kind != EK::Call || e.ref != Ref::Method) throw Unsupported{"`" + format_expr(e) + "` isn't a query lowered yet"};
     const Expr& callee = *e.kids[0];
     const Expr& base = *callee.kids[0];
@@ -486,6 +488,11 @@ class Lowering {
         const Expr& x = *e.kids[1];
         std::string type = cpp_type(e.type);
         if (is_float(x.type) && is_int(e.type)) return "mol::to_int<" + type + ">(" + as(x, project_.types->f64(), 0) + ")";
+        if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
+          // Between scales: up wraps, down floors. Both sides are arithmetic shifts on the raw value.
+          int by = e.type->frac - x.type->frac;
+          return by > 0 ? type + "(mol::add(int32_t(" + expr(x, 0) + ") * " + std::to_string(1 << by) + ", 0))" : type + "(int32_t(" + expr(x, 0) + ") >> " + std::to_string(-by) + ")";
+        }
         return type + "(" + expr(x, 0) + ")";
       }
       case Ref::Fn: {
@@ -711,6 +718,9 @@ class Lowering {
         if (safe_left) return wrap_if(kShift < parent, expr(l, kShift) + " " + op + " " + as(r, project_.types->i32(), kShift + 1));
       }
       return std::string(op == "<<" ? "mol::shl(" : "mol::shr(") + as(l, t, 0) + ", " + as(r, project_.types->i32(), 0) + ")";
+    }
+    if (t->kind == TK::Int && t->frac > 0 && (op == "*" || op == "/")) {
+      return std::string(op == "*" ? "mol::qmul(" : "mol::qdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
     }
     // + - * /
     if (t->kind == TK::Vec3) {
@@ -1517,6 +1527,7 @@ class Lowering {
       if (m->kind == DK::On) piece_on(state, *m, table);
       if (m->kind == DK::Action) piece_action(state, *m, table);
       if (m->kind == DK::Pause) piece_pause(state, *m, table);
+      if (m->kind == DK::Rule) piece_rule(state, *m, table);
     }
     if (reached_.tools) piece_columns(state, table);
     piece_spawn(state, table);
@@ -1883,7 +1894,7 @@ class Lowering {
       probe_piece_.clear();
       if (reached_.probe && reached_.tools) prelude_ = "    molp::row(\"" + kind.name + "\", \"" + id + "\", r);\n" + prelude_;
       std::string params = table + "& t" + row_params();
-      world_.rules.push_back(namespace_of(module_.name) + "::" + rule.name + "(w." + world_name() + table + world_args() + ");");
+      (rule.paused ? world_.paused : world_.rules).push_back(namespace_of(module_.name) + "::" + rule.name + "(w." + world_name() + table + world_args() + ");");
       std::string text = "// rule " + rule.name + ". From " + source_line(rule) + ", " + id + ".\n";
       text += "inline void " + rule.name + "(" + params + ") {\n";
       text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n" + (reached_.probe && reached_.tools ? "  molp::stop();\n" : "") + "}\n\n";
@@ -2165,7 +2176,13 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   }
   out += "}\n\n// One tick: last tick's sends land, every rule runs, ends and spawns apply, and each face is taken.\ninline void step(World& w) {\n";
   for (Module* m : order) {
-    for (const std::string& line : lowered[m].world.pauses) out += "  if (" + line + ") return;\n";
+    for (const std::string& line : lowered[m].world.pauses) {
+      std::string run;
+      for (Module* other : order) {
+        for (const std::string& paused : lowered[other].world.paused) run += "    " + paused + "\n";
+      }
+      out += run.empty() ? "  if (" + line + ") return;\n" : "  if (" + line + ") {\n" + run + "    return;\n  }\n";
+    }
   }
   for (Module* m : order) {
     if (!lowered[m].world.box.empty()) out += "  std::swap(w." + lowered[m].world.box_name + "in, w." + lowered[m].world.box_name + "out);\n";

@@ -3,6 +3,7 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ast.hpp"
@@ -17,7 +18,18 @@ struct SourceFile {
   bool requested = false;  // Named on the command line, so its diagnostics are reported.
 };
 
+// `fix PATH.art view: eight`: a recipe at one key, as a sheet of sprites made at build time.
+struct SpriteFix {
+  Span span;
+  std::string recipe, view, style, name;
+  int size = 16, colours = 3;
+  std::vector<std::pair<std::string, std::string>> args;  // Named argument, as written.
+};
+
 struct Project {
+  std::string target;        // The target applied, or empty.
+  bool cut = false;          // Some module has a block for it.
+  std::vector<SpriteFix> sprites;
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
   std::unique_ptr<Types> types;

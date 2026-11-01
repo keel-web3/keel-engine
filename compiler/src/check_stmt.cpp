@@ -213,7 +213,14 @@ void Checker::send(Stmt& s) {
     Decl* id = any_named(types_, "Id");
     const Type* type = settled(*s.a);
     if (type->kind == TK::Error) return;
-    if (id != nullptr && type != t_.of_decl(TK::Struct, id)) {
+    // A kind keyed by a small number takes sends by that number.
+    bool key_type = false;
+    for (auto& [name, same] : kinds_) {
+      for (Decl* kind : same) {
+        for (DeclP& m : kind->members) key_type = key_type || (m->kind == DK::Key && m->vtype == type && type->kind == TK::Int);
+      }
+    }
+    if (id != nullptr && type != t_.of_decl(TK::Struct, id) && !key_type) {
       d_.add(Code::MOL0301, s.a->span, "a send targets a state or a row's key, and this is " + type->name);
       return;
     }

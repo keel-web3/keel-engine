@@ -1,4 +1,4 @@
-// run: fit {file} --target gbc --budget 100000
+// run: fit {file} --target desktop --budget 100000
 // pass: no diagnostics
 module fixture
 

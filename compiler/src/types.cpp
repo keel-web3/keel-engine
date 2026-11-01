@@ -64,6 +64,17 @@ Types::Types() {
   integer("i16", 16, true);
   i32_ = integer("i32", 32, true);
   i64_ = integer("i64", 64, true);
+  auto fixed = [&](const char* name, int frac) {
+    Type t;
+    t.kind = TK::Int;
+    t.name = name;
+    t.bits = 16;
+    t.is_signed = true;
+    t.frac = frac;
+    names_[name] = add(t);
+  };
+  fixed("q8", 8);
+  fixed("q4", 4);
   real("f32", 1);
   num_ = real("num", 2);
   f64_ = real("f64", 3);
@@ -112,6 +123,7 @@ bool widens_to(const Type* from, const Type* to) {
   if (from == to) return true;
   if (from->kind == TK::Float && to->kind == TK::Float) return from->rank <= to->rank;
   if (from->kind != TK::Int || to->kind != TK::Int) return false;
+  if (from->frac != to->frac) return false;
   if (from->is_signed == to->is_signed) return from->bits <= to->bits;
   return !from->is_signed && from->bits < to->bits;
 }

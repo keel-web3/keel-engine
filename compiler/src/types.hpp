@@ -39,6 +39,7 @@ struct Type {
   int bits = 0;
   bool is_signed = false;
   int rank = 0;
+  int frac = 0;  // Fixed point: an Int whose raw value counts 1/2^frac. 0 for a plain integer.
   const Type* elem = nullptr;
   long size = 0;
   Decl* decl = nullptr;

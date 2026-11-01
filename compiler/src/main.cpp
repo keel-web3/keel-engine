@@ -21,6 +21,7 @@
 #include "parser.hpp"
 #include "project.hpp"
 #include "tools.hpp"
+#include "target.hpp"
 
 using namespace molten;
 
@@ -79,7 +80,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -152,11 +153,23 @@ std::vector<std::pair<Diagnostic, std::string>> all_errors(const Project& projec
 
 int run_check(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.plain.empty()) return usage("check needs a file or folder", a.json);
+  std::vector<std::string> paths = a.plain.empty() ? std::vector<std::string>{"."} : a.plain;
   Project project;
   Diagnostics diags;
-  if (load_project(a.plain, project, diags)) check_project(project, diags);
-  auto items = visible(project, diags);
+  set_active_target(a.target);
+  if (load_project(paths, project, diags)) check_project(project, diags);
+  auto items = a.target.empty() ? visible(project, diags) : all_errors(project, diags);
+  // A cut is only what it becomes, so each target in the source is played through and checked too.
+  if (a.target.empty() && items.empty()) {
+    for (const std::string& target : targets_in(project)) {
+      set_active_target(target);
+      Project cut;
+      Diagnostics found;
+      if (load_project(paths, cut, found)) check_project(cut, found);
+      for (auto& item : all_errors(cut, found)) items.push_back(item);
+    }
+    set_active_target("");
+  }
   return report(items, a.json, "error", items.empty());
 }
 
@@ -350,6 +363,7 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (a.target == "gbc" || a.target == "n64") return run_build_target(a);
   if (a.target != "cpp" && a.target != "wasm") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Project project;
@@ -491,9 +505,11 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
   }
   std::string dump;
   dump = "  if (argc > 1) {\n  FILE* art = std::fopen(argv[1], \"wb\");\n  for (const auto& p : rows) { uint32_t n = uint32_t(p.art.size()); std::fwrite(&n, 4, 1, art); std::fwrite(p.art.data(), 4, n, art); }\n  std::fclose(art);\n  }\n";
+  // A sheet takes its palette from the recipe, so colours come out with the art when an identity holds them.
+  std::string colours = "{ auto id_ = " + ns + "::" + recipe->name + "_recipe{" + args + "}.identity();\n    if constexpr (requires { id_.colours.hull; }) {\n      const mol::Vec3 c_[3] = {id_.colours.hull, id_.colours.trim, id_.colours.glow};\n      std::printf(\",\\\"colours\\\":[\");\n      for (int i = 0; i < 3; i += 1) std::printf(\"%s%.6f,%.6f,%.6f\", i > 0 ? \",\" : \"\", c_[i].x, c_[i].y, c_[i].z);\n      std::printf(\"]\");\n    }\n  }\n";
   std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main(int argc, char** argv) {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
   main_text += "  for (const auto& p : rows) {\n    std::printf(\"%s\\n{\\\"path\\\":\\\"%s\\\",\\\"kind\\\":\\\"%s\\\",\\\"number\\\":%d,\\\"parent\\\":%d,\\\"size\\\":%llu,\\\"digest\\\":\\\"%016llx\\\",\\\"tags\\\":[\", first ? \"\" : \",\", p.path.c_str(), p.kind.c_str(), p.number, p.parent, (unsigned long long)p.size, (unsigned long long)p.digest);\n";
-  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]}\\n\");\n" + dump + "}\n";
+  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]\");\n  " + colours + "  std::printf(\"}\\n\");\n" + dump + "}\n";
   // Kept by what it was made from, so looking again costs no compile.
   std::string all = main_text;
   for (Module* m : order) all += lowered[m].header;

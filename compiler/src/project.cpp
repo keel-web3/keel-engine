@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "parser.hpp"
+#include "target.hpp"
 
 namespace molten {
 
@@ -110,6 +111,7 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
     }
   }
   project.types = std::make_unique<Types>();
+  if (ok && !active_target().empty()) apply_target(project, active_target(), diags);
   return ok;
 }
 

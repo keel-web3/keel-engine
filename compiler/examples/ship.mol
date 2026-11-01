@@ -10,6 +10,7 @@ use stubs
 use space.dock
 use space.damage
 use space.weapons
+use space.small
 
 event hit { id: Id, energy: f32, shields: f32, hull: f32, at: Vec3, by: Id }
 event dock_at { place: Place }
@@ -154,8 +155,223 @@ kind Bolt {
   draw glow(place, weapon.kind)
 }
 
+// Fly, fight and dock on a Game Boy Color: a top-down ring of space, a pad, and the same names. It has its own rules, so
+// it replays against its own C++, not the full game. The ships are the real recipes, as eight views each.
 target gbc {
-  kind Ship {
-    draw sprite(design, at: flight.at)
+  event hit { id: u8, energy: q8, by: u8 }
+  event killed { by: u8 }
+  event dock_at { at: u8 }
+  event begin { seed: u32 }
+
+  face Ships {
+    who: u8
+    x: q4
+    y: q4
+    team: u8
+  }
+
+  kind Ship whole {
+    key id: u8
+    tier core
+    keep gbc 4
+
+    in seed: u32
+    in role: ShipRole
+    in team: u8
+    in player: bool
+    in start_x: q4
+    in start_y: q4
+
+    art design = ship(seed, role, 1)
+
+    var x: q4 = start_x
+    var y: q4 = start_y
+    var vx: q8 = 0
+    var vy: q8 = 0
+    var heading: u8 = 0
+    var shield: q8 = 12
+    var ready: u8 = 0
+    var shots: u8 = 0
+    var last: u8 = 0
+
+    let pad = if player { input.pad } else { 0 }
+    let prey = Ships.first(s => s.team != team)
+    let burning = small.held(pad, small.UP)
+    let top = if player { small.TOP_SPEED } else { small.HUNT_SPEED }
+    let firing = if player { small.held(pad, small.A) } else { prey != none and abs(small.turn_to(heading, prey.x - x, prey.y - y)) < 4 }
+
+    join Ships { who: id, x, y, team }
+
+    rule steer when player {
+      if small.held(pad, small.LEFT) {
+        heading = heading - small.TURN
+      }
+      if small.held(pad, small.RIGHT) {
+        heading = heading + small.TURN
+      }
+    }
+
+    rule hunt every 2 when !player and prey != none {
+      if small.turn_to(heading, prey.x - x, prey.y - y) > 0 {
+        heading = heading + small.TURN
+      } else {
+        heading = heading - small.TURN
+      }
+    }
+
+    rule thrust when burning or !player {
+      vx = small.clamp8(vx + cos8(heading) * small.THRUST, top)
+      vy = small.clamp8(vy + sin8(heading) * small.THRUST, top)
+    }
+
+    rule fly {
+      x = small.wrapped(x + q4(vx))
+      y = small.wrapped(y + q4(vy))
+    }
+
+    rule cool when ready > 0 {
+      ready = ready - 1
+    }
+
+    rule fire when firing and ready == 0 {
+      ready = small.RELOAD
+      shots = shots + 1
+      spawn Bolt { key: id * 16 + wrap(shots, 16), owner: id, x0: x, y0: y, dx: cos8(heading) * small.BOLT_SPEED, dy: sin8(heading) * small.BOLT_SPEED }
+    }
+
+    rule ask_dock when player {
+      if small.tapped(pad, last, small.B) and small.near(x, 500, small.DOCK_RANGE) and small.near(y, 500, small.DOCK_RANGE) {
+        send game dock_at { at: 0 }
+      }
+      last = pad
+    }
+
+    on hit(h) {
+      shield = shield - h.energy
+      if shield <= 0 {
+        send game killed { by: h.by }
+        if player {
+          shield = 12
+        } else {
+          end
+        }
+      }
+    }
+
+    draw sheet(design, x, y, small.view_of(heading))
+    draw spot(x - q4(vx) * 4, y - q4(vy) * 4, 1) when burning tier detail rank 1
+    draw spot(x, y, 2) when shield < 4 tier feature rank 2 else spot(x, y, 3)
+
+    show camera(x, y) when player
+    show meter(0, shield, 12) when player
+    show meter(1, q8(ready), q8(small.RELOAD)) when player tier detail rank 2
+  }
+
+  kind Bolt whole {
+    key key: u8
+    tier core
+    keep gbc 6
+
+    in owner: u8
+    in x0: q4
+    in y0: q4
+    in dx: q8
+    in dy: q8
+
+    var x: q4 = x0
+    var y: q4 = y0
+    var age: u8 = 0
+
+    let struck = Ships.first(s => s.who != owner and small.near(s.x, x, small.HIT_BOX) and small.near(s.y, y, small.HIT_BOX))
+
+    rule go {
+      x = small.wrapped(x + q4(dx))
+      y = small.wrapped(y + q4(dy))
+      age = age + 1
+    }
+
+    rule expire when age >= small.BOLT_LIFE {
+      end
+    }
+
+    rule strike when struck != none and age < small.BOLT_LIFE {
+      send struck.who hit { energy: 3, by: owner }
+      end
+    }
+
+    draw spot(x, y, 0)
+  }
+
+  kind Station whole {
+    key id: u8
+    tier core
+    keep gbc 1
+
+    in seed: u32
+    in role: ShipRole
+    in at_x: q4
+    in at_y: q4
+
+    art look = ship(seed, role, 1)
+
+    draw sheet(look, at_x, at_y, 0)
+  }
+
+  state game whole {
+    var credits: u16 = 100
+    var cargo: [u8; 4] = zeros
+    var kills: u8 = 0
+    var docked: bool = false
+    var item: u8 = 0
+    var last: u8 = 0
+
+    pause when docked
+
+    on begin(b) {
+      spawn Ship { id: 0, seed: 7, role: fighter, team: 0, player: true, start_x: 460, start_y: 500 }
+      spawn Ship { id: 1, seed: 11, role: gunship, team: 1, player: false, start_x: 600, start_y: 420 }
+      spawn Station { id: 0, seed: 21, role: freighter, at_x: 500, at_y: 500 }
+    }
+
+    on dock_at(e) {
+      docked = true
+      item = 0
+      last = input.pad
+    }
+
+    on killed(k) {
+      if k.by == 0 {
+        credits = credits + 40
+        kills = kills + 1
+        spawn Ship { id: kills + 1, seed: 11, role: gunship, team: 1, player: false, start_x: 300, start_y: 700 }
+      }
+    }
+
+    rule browse paused {
+      let pad = input.pad
+      if small.tapped(pad, last, small.RIGHT) {
+        item = small.slide(item, small.GOODS, 1)
+      }
+      if small.tapped(pad, last, small.LEFT) {
+        item = small.slide(item, small.GOODS, small.GOODS - 1)
+      }
+      let cost = u16(small.price(item, kills))
+      if small.tapped(pad, last, small.A) and credits >= cost and trade_used(cargo) < small.HOLD {
+        credits = credits - cost
+        cargo[item] = cargo[item] + 1
+      }
+      if small.tapped(pad, last, small.UP) and cargo[item] > 0 {
+        credits = credits + cost
+        cargo[item] = cargo[item] - 1
+      }
+      if small.tapped(pad, last, small.B) {
+        docked = false
+      }
+      last = pad
+    }
+  }
+
+  fn trade_used(hold: [u8; 4]) -> u8 {
+    return hold[0] + hold[1] + hold[2] + hold[3]
   }
 }

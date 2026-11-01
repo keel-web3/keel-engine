@@ -1,4 +1,4 @@
-// run: fit {file} --target gbc --budget 170
+// run: fit {file} --target desktop --budget 170
 // pass: no diagnostics
 module stubs
 

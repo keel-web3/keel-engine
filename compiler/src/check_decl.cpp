@@ -871,6 +871,8 @@ void Checker::check_target(Decl& d) {
     return;
   }
   for (DeclP& piece : d.members) {
+    // A fix and a whole cut mean something only once applied: `check` plays each target through for them.
+    if (piece->kind == DK::Fix || piece->whole || (piece->kind != DK::Kind && piece->kind != DK::Screen && piece->kind != DK::State)) continue;
     std::string id = (c_.module != nullptr ? c_.module->name + "." : "") + d.name + "." + piece->name;
     auto [it, added] = target_cuts_.emplace(id, piece.get());
     if (!added) d_.add(Code::MOL0202, piece->span, "`" + piece->name + "` already has a cut for " + d.name);

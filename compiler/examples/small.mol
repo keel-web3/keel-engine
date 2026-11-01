@@ -1,0 +1,71 @@
+// The space game's numbers for small hardware: whole-turn angles, fixed-point speeds and a market with no text to keep.
+// These are this cut's own rules, so a replay matches between its C++ and its cartridge, not with the full game.
+
+module space.small
+
+const THRUST: q8 = 0.0625
+const TOP_SPEED: q8 = 2
+const HUNT_SPEED: q8 = 1
+const TURN: u8 = 4
+const BOLT_SPEED: q8 = 4
+const BOLT_LIFE: u8 = 40
+const RELOAD: u8 = 16
+const HIT_BOX: q4 = 8
+const DOCK_RANGE: q4 = 20
+const WORLD: q4 = 1000
+const GOODS: u8 = 4
+const HOLD: u8 = 8
+
+const RIGHT: u8 = 0
+const LEFT: u8 = 1
+const UP: u8 = 2
+const DOWN: u8 = 3
+const A: u8 = 4
+const B: u8 = 5
+const START: u8 = 7
+
+fn held(pad: u8, button: u8) -> bool {
+  return wrap(pad >> button, 2) == 1
+}
+
+fn tapped(pad: u8, last: u8, button: u8) -> bool {
+  return held(pad, button) and !held(last, button)
+}
+
+// Eight views, each centred on its heading.
+fn view_of(heading: u8) -> u8 {
+  return (heading + 16) >> 5
+}
+
+fn clamp8(v: q8, top: q8) -> q8 {
+  return max(-top, min(top, v))
+}
+
+// A place stays in the world by wrapping at its edges.
+fn wrapped(v: q4) -> q4 {
+  if v < 0 {
+    return v + WORLD
+  }
+  return if v >= WORLD { v - WORLD } else { v }
+}
+
+fn near(a: q4, b: q4, reach: q4) -> bool {
+  let gap = a - b
+  return gap < reach and gap > -reach
+}
+
+// Which way to turn to face a point: the sign of the cross of the nose and the way there.
+fn turn_to(heading: u8, dx: q4, dy: q4) -> q8 {
+  let ax = q8(max(-64, min(64, dx)))
+  let ay = q8(max(-64, min(64, dy)))
+  return cos8(heading) * ay - sin8(heading) * ax
+}
+
+fn price(good: u8, day: u8) -> u8 {
+  let swing = wrap((day + good) * 7, 13)
+  return 20 + good * 12 + swing
+}
+
+fn slide(at: u8, top: u8, by: u8) -> u8 {
+  return wrap(at + by, top)
+}

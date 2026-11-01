@@ -52,6 +52,11 @@ std::string read_file(const std::string& path, bool* ok = nullptr);
 // molten.cpp text for a run: game_snapshot, game_step and main.
 extern const char* const kRunMain;
 
+// A recipe at one key: its triangles, and its hull, trim and glow colours if it has them.
+int recipe_mesh(const std::string& where, const std::string& name, const std::vector<std::pair<std::string, std::string>>& args, const Args& a, std::vector<float>& art, std::vector<double>& colours);
+int run_build_target(const Args& a);
+int run_fit_target(const Args& a);
+
 // A compiled slice, ready to play replay files.
 struct Slice {
   std::string entry;   // The .mol file.

@@ -6,6 +6,7 @@ module space.dock
 use space.trade
 use stubs
 use space.ship
+use space.small
 
 const DAY: i64 = 600 * TICK
 
@@ -69,20 +70,27 @@ screen Dock when game.docked != none {
   }
 }
 
-// 20 x 18 tiles can't hold eight columns, so GBC shows one good at a time.
+// 20 x 18 tiles can't hold eight columns, so GBC shows one good at a time, and the pad moves through it.
 target gbc {
-  screen Dock {
-    var at: i32 = 0
-    let offer = market[at]
+  fn good_name(i: u8) -> text {
+    if i == 0 {
+      return "ORE"
+    }
+    if i == 1 {
+      return "FOOD"
+    }
+    return if i == 2 { "TOOLS" } else { "GEMS" }
+  }
 
-    table none
-    list none
-    text offer.good.name
-    text "BUY {offer.buy} SELL {offer.sell}"
-    text "HOLD {game.ledger.cargo[offer.good.id]} {game.ledger.credits}C"
-    button "<" = at = wrap(at - 1, market.count)
-    button "BUY" = buy(offer, 1)
-    button "SELL" = buy(offer, -1)
-    button ">" = at = wrap(at + 1, market.count)
+  screen Dock whole when game.docked {
+    tier core
+
+    text "STATION DOCK"
+    text "{good_name(game.item)}"
+    text "BUY {small.price(game.item, game.kills)}"
+    text "HOLD {game.cargo[game.item]}"
+    text "{game.credits} CR"
+    text "A BUY  UP SELL"
+    text "LR GOOD  B OUT"
   }
 }

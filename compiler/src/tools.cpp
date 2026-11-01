@@ -1,5 +1,6 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
 #include "tools.hpp"
+#include "target.hpp"
 
 #include <unistd.h>
 
@@ -166,6 +167,8 @@ bool play(const Slice& slice, const std::string& replay_file, const std::vector<
 }
 
 std::string replay_entry(const std::string& replay_file, const JsonValue& replay) {
+  // A replay of a cut plays that cut, so a target's rules run here as well as on its hardware.
+  set_active_target(replay.str("target"));
   fs::path dir = fs::path(replay_file).parent_path();
   std::string entry = replay.str("entry");
   return dir.empty() ? entry : (dir / entry).string();
@@ -625,11 +628,20 @@ int run_replay(const Args& a) {
     JsonValue line;
     line.set("frame") = json_number(std::strtoll(a.opt("frame", replay.str("frames")).c_str(), nullptr, 10));
     line.set("path") = json_text(a.opt("expect").substr(0, eq));
-    JsonValue value;
-    if (!parse_json(a.opt("expect").substr(eq + 1), value)) value = json_text(a.opt("expect").substr(eq + 1));
-    line.set("equals") = value;
-    if (replay.find("expect") == nullptr) replay.set("expect").kind = JsonValue::Arr;
-    replay.set("expect").items.push_back(line);
+    if (a.opt("expect").rfind("see:", 0) == 0) {
+      // A part's pixels, as `see` prints them.
+      JsonValue art;
+      art.set("see") = json_text(a.opt("expect").substr(4, eq - 4));
+      art.set("pixels") = json_text(a.opt("expect").substr(eq + 1));
+      if (replay.find("expect") == nullptr) replay.set("expect").kind = JsonValue::Arr;
+      replay.set("expect").items.push_back(art);
+    } else {
+      JsonValue value;
+      if (!parse_json(a.opt("expect").substr(eq + 1), value)) value = json_text(a.opt("expect").substr(eq + 1));
+      line.set("equals") = value;
+      if (replay.find("expect") == nullptr) replay.set("expect").kind = JsonValue::Arr;
+      replay.set("expect").items.push_back(line);
+    }
     file = a.opt("save", file);
     std::ofstream(file, std::ios::binary) << write_json(replay, true) << "\n";
   }
@@ -695,8 +707,19 @@ int run_replay(const Args& a) {
 // The test gate: the slice checks, its vectors hold, and each replay beside it failed once and holds now.
 int run_test(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.plain.size() != 1) return usage("test takes an entry .mol", a.json);
-  const std::string& entry = a.plain[0];
+  if (a.plain.size() > 1) return usage("test takes an entry .mol", a.json);
+  std::string entry = a.plain.empty() ? "" : a.plain[0];
+  if (entry.empty()) {
+    // The entry a replay here names.
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(".", ec)) {
+      std::string name = e.path().filename().string();
+      if (name.size() < 12 || name.compare(name.size() - 12, 12, ".replay.json") != 0) continue;
+      JsonValue r;
+      if (parse_json(read_file(e.path().string()), r) && !r.str("entry").empty()) entry = r.str("entry");
+    }
+    if (entry.empty()) return usage("test takes an entry .mol, or a folder with a replay in it", a.json);
+  }
   Slice slice;
   int code = build_slice(entry, a.json, slice);
   if (code != -1) return code;

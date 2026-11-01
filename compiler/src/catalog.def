@@ -99,6 +99,11 @@ ENTRY(MOL0511, "bad shader level", "A shader declares its level, 1, 2 or 3, and 
 ENTRY(MOL0512, "core doesn't fit", "core is never dropped, so a target that can't hold it can't take this game as written.", "Make it smaller, cut it for this target, or give it another tier.", false)
 ENTRY(MOL0513, "a tie decides what fits", "Two pieces of one tier and rank sit at the line, and a fixed rule can't choose between them.", "Give them different ranks.", false)
 
+ENTRY(MOL0514, "fix has nothing to fix", "A `fix` names a path that exists: a recipe's art or level, or a rule of a kind, so a typo can't make a fix that never applies.", "Fix the path: `fix ship.art view: eight` or `fix Ship.rule.fly = my.step(flight)`.", false)
+ENTRY(MOL0515, "bad view", "`view` is one, four, eight, sixteen, top or side, and a build-time sheet needs its key pinned, because a cartridge can't run a recipe.", "Use one of them, and give every argument: `fix ship(seed: 7, role: fighter).art view: eight`.", false)
+ENTRY(MOL0516, "this doesn't reach the target", "This target has no such thing: a small target has no real numbers, lists of unknown length or text you can keep, and nothing is approximated silently.", "Use q8, q4 or whole numbers, fixed arrays and rows, or cut this piece for the target.", false)
+ENTRY(MOL0517, "over budget", "The profile says what the hardware holds, and this build holds more of it with nothing left to drop.", "Make it smaller, or give what's left a tier and an else.", false)
+
 // Tools.
 ENTRY(MOL0601, "not lowered yet", "This piece has no C++ lowering in this compiler, and it's never dropped silently.", "Lower only supported pieces, or pass --partial to get the rest with this list.", false)
 ENTRY(MOL0602, "unknown build target", "This compiler lowers to C++ and to WASM through it.", "Use --target cpp or --target wasm.", false)

@@ -15,6 +15,12 @@ namespace molten {
 extern const char* const kRuntimeHeader;
 extern const char* const kProbeHeader;
 
+// A fixed-point literal as its raw value: nearest, with halves away from zero. Every backend bakes this one number.
+inline long fixed_raw(double value, int frac) {
+  double scaled = value * double(1L << frac);
+  return long(scaled < 0 ? scaled - 0.5 : scaled + 0.5);
+}
+
 struct NotLowered {
   Span span;
   std::string piece;
@@ -70,6 +76,7 @@ struct WorldParts {
   std::vector<WorldOn> ons;
   std::vector<WorldQueue> queues;
   std::vector<std::string> rules;
+  std::vector<std::string> paused;  // Rules that run while the game is paused, and only then.
   std::vector<std::string> apply;
   std::vector<std::string> faces;
   std::vector<std::string> draws;

@@ -41,7 +41,8 @@ std::vector<std::string> play_all(const Slice& slice, const std::string& file, l
     std::vector<FILE*> pipes;
     size_t end = std::min(tries.size(), at + width);
     for (size_t i = at; i < end; i += 1) {
-      std::string command = "(MOLTEN_TRY=" + shell_quote(tries[i]) + " " + shell_quote(slice.exe) + " " + shell_quote(file) + " " + std::to_string(frame) + ") 2>/dev/null";
+      // The shell's own word about a crash goes too: a trial value that crashes is an answer, counted below.
+      std::string command = "exec 2>/dev/null; MOLTEN_TRY=" + shell_quote(tries[i]) + " " + shell_quote(slice.exe) + " " + shell_quote(file) + " " + std::to_string(frame);
       pipes.push_back(popen(command.c_str(), "r"));
     }
     for (size_t i = at; i < end; i += 1) {
@@ -119,6 +120,25 @@ int try_run(const Args& a) {
   std::string now = first[0];
   double want = 0, have = 0;
   bool solving = !want_text.empty() && number_of(want_text, want) && number_of(now, have);
+  // --set plays that change and says what it gives. Searching is for when nothing's been chosen.
+  if (!a.sets.empty()) {
+    JsonValue out;
+    out.set("path") = json_text(path);
+    out.set("frame") = json_number(frame);
+    JsonValue parsed;
+    parse_json(now, parsed);
+    out.set("value") = parsed;
+    bool hit = false;
+    if (!want_text.empty()) {
+      hit = solving ? have == want || std::abs(have - want) <= std::abs(want) * 1e-12 : want_text == now;
+      out.set("want") = json_text(want_text);
+      out.set("matches").kind = JsonValue::Bool;
+      out.set("matches").yes = hit;
+    }
+    if (a.json) std::puts(write_json(out).c_str());
+    else std::printf("%s at frame %lld with %s: %s%s\n", path.c_str(), frame, fixed.c_str(), now.c_str(), want_text.empty() ? "" : hit ? ", as wanted" : ", not as wanted");
+    return 0;
+  }
   // Numbers repeat when a piece is lowered twice. One place, one trial.
   std::vector<const ProbeNumber*> numbers;
   std::set<std::string> seen;
@@ -136,7 +156,9 @@ int try_run(const Args& a) {
   }
   std::vector<std::string> moved = play_all(slice, file, frame, path, tries);
   std::vector<Result> results;
+  size_t crashed = 0;
   for (size_t i = 0; i < numbers.size(); i += 1) {
+    crashed += moved[i].empty();
     if (moved[i].empty() || moved[i] == now) continue;
     Result r;
     r.number = numbers[i];
@@ -216,6 +238,7 @@ int try_run(const Args& a) {
     out.set("matches").yes = want_text == now;
   }
   out.set("tried") = json_number(static_cast<long long>(numbers.size()));
+  out.set("crashed") = json_number(static_cast<long long>(crashed));
   JsonValue& list = out.set("numbers");
   list.kind = JsonValue::Arr;
   for (const Result& r : results) {
@@ -240,6 +263,7 @@ int try_run(const Args& a) {
   }
   std::printf("%s at frame %lld: %s%s%s\n", path.c_str(), frame, now.c_str(), want_text.empty() ? "" : ", want ", want_text.c_str());
   std::printf("%zu of %zu numbers move it", results.size(), numbers.size());
+  if (crashed > 0) std::printf(" (%zu stopped the run when changed, and aren't listed)", crashed);
   if (solving) std::printf(", most likely first");
   std::puts(":");
   size_t shown = 0;

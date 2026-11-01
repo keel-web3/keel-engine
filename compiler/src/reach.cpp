@@ -147,6 +147,12 @@ Reached reach_from(Project& project, Module& entry, bool all) {
       walk.decl(*d);
     }
   }
+  // A cut is its own game, whatever file it's built from: its whole pieces are the roots.
+  for (auto& m : project.modules) {
+    for (DeclP& d : m->decls) {
+      if (d->whole) walk.decl(*d);
+    }
+  }
   if (all) {
     for (auto& m : project.modules) {
       for (DeclP& d : m->decls) {

@@ -647,6 +647,12 @@ void why_text(const WhyNode& n, int depth) {
   for (const WhyNode& k : n.reads) why_text(k, depth + 1);
 }
 
+void strip_lists(WhyNode& n) {
+  n.calls.clear();
+  n.consts.clear();
+  for (WhyNode& k : n.reads) strip_lists(k);
+}
+
 // `why` on a recipe path: what a show line of that path would reach. It needs the file that uses the recipe, and finds it.
 int why_recipe(const Args& a) {
   std::string source = a.plain.size() == 2 ? a.plain[1] : "";
@@ -874,6 +880,8 @@ int run_why(const Args& a) {
   } else {
     if (frame >= 0) std::printf("frame %lld, row %lld\n", frame, row_number);
     if (!note.empty()) std::puts(note.c_str());
+    // The fns below say more than a list of names would.
+    if (!inside.empty()) strip_lists(root);
     why_text(root, 0);
     if (!shown.empty()) std::printf("inside %s (--depth N, --into FN for more):\n", inside_of.c_str());
     for (const CallNode* c : shown) call_text(*c, depth, 1);
@@ -1000,6 +1008,7 @@ int run_explain(const Args& a) {
 int run_fit(const Args& a) {
   if (!a.bad.empty() || a.plain.empty()) return usage("fit takes an entry .mol, --target and an optional --budget BYTES", a.json);
   std::string target = a.target.empty() ? "desktop" : a.target;
+  if (target == "gbc" || target == "n64") return run_fit_target(a);
   static const std::set<std::string> targets = {"desktop", "phone", "n64", "gbc", "browser", "web", "chain", "steam", "apple", "android", "switch", "server"};
   if (targets.count(target) == 0) return tool_error(Code::MOL0504, "<command line>", "`" + target + "` isn't a target", a.json);
   Project project;

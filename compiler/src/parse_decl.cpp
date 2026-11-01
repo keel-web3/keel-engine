@@ -271,6 +271,7 @@ DeclP Parser::block_decl(DK kind, Scope scope) {
   d->name = expect_ident("a name");
   d->span = join(d->span, prev().span);
   if (is("(")) params(*d, true);
+  if (kind == DK::Kind || kind == DK::State) d->whole = accept_word("whole");
   if (is_word("from")) fail(Code::MOL0601, cur().span, "`from` is reserved for starting from a recipe, and it isn't lowered yet");
   members(*d, scope);
   return d;
@@ -280,6 +281,7 @@ DeclP Parser::screen_decl() {
   DeclP d = make_decl(DK::Screen);
   d->name = expect_ident("a screen name");
   d->span = join(d->span, prev().span);
+  d->whole = accept_word("whole");
   if (accept_word("when")) d->cond = expression();
   members(*d, Scope::Screen);
   return d;
@@ -401,6 +403,22 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
   if (word == "screen") { advance(); return screen_decl(); }
   if (word == "vector") { advance(); return vector_decl(); }
   if (word == "target") { advance(); return block_decl(DK::Target, Scope::Target); }
+  if (word == "fix") {
+    advance();
+    DeclP d = make_decl(DK::Fix);
+    d->value = postfix();
+    if (accept("=")) d->target = expression();
+    while (cur().kind == Tok::Ident) {
+      FieldInit option;
+      option.span = cur().span;
+      option.name = expect_ident("an option");
+      expect(":", "an option reads `size: 16`");
+      option.value = postfix();
+      d->fields.push_back(std::move(option));
+    }
+    d->span = join(d->span, prev().span);
+    return d;
+  }
   if (word == "always") {
     advance();
     DeclP d = make_decl(DK::Always);

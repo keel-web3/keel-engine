@@ -53,6 +53,11 @@ void facts_of(const Expr& cond, bool truth, std::vector<std::string>& out) {
 void Checker::literal_range(Expr& e, const Type* type) {
   if (type->kind != TK::Int) return;
   errno = 0;
+  if (type->frac > 0) {
+    double scaled = std::strtod(e.text.c_str(), nullptr) * double(1 << type->frac);
+    if (scaled > 32767 || scaled < -32768) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
+    return;
+  }
   unsigned long long value = std::strtoull(e.text.c_str(), nullptr, 0);
   unsigned long long max = type->is_signed ? (1ull << (type->bits - 1)) - 1 : (type->bits == 64 ? ~0ull : (1ull << type->bits) - 1);
   if (errno != 0 || value > max) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
@@ -60,12 +65,13 @@ void Checker::literal_range(Expr& e, const Type* type) {
 
 void Checker::settle(Expr& e, const Type* type) {
   if (e.type == nullptr || !is_flex(e.type) || is_flex(type)) return;
-  if (e.type->kind == TK::FloatLit && type->kind == TK::Int) {
+  if (e.type->kind == TK::FloatLit && type->kind == TK::Int && type->frac == 0) {
     d_.add(Code::MOL0301, e.span, "this is a real number, and " + type->name + " is needed here");
     return;
   }
   bool real_inside = type->kind == TK::Float;
   e.type = type;
+  if (e.kind == EK::Float) literal_range(e, type);
   if (e.kind == EK::Name && e.ref == Ref::Builtin && e.text == "tick" && type->kind == TK::Int && type->bits < 64) {
     d_.add(Code::MOL0310, e.span, "`tick` doesn't fit in " + type->name + ": it would wrap. Use i64, or write the conversion if that's meant");
   }
@@ -193,7 +199,7 @@ const Type* Checker::check(Expr& e, const Type* want) {
       return e.type;
     case EK::Float:
       e.type = t_.float_lit();
-      if (want_number && number_want->kind == TK::Float) settle(e, number_want);
+      if (want_number && (number_want->kind == TK::Float || number_want->frac > 0)) settle(e, number_want);
       return e.type;
     case EK::Str:
       for (ExprP& part : e.parts) settled(*part);
@@ -616,6 +622,7 @@ const Type* Checker::check_arith(Expr& e, const Type* want) {
   if (e.text != "/" || joined->kind == TK::Error) return joined;
   // Integers divide as real numbers: tick / TICK is seconds, not whole seconds.
   if (is_flex(joined)) return t_.float_lit();
+  if (joined->frac > 0) return joined;
   return is_int(joined) ? t_.num() : joined;
 }
 

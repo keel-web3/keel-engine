@@ -30,6 +30,19 @@ const char* const kRuntimeHeader = R"RUNTIME(// molten.hpp: what generated Molte
 namespace mol {
 
 inline constexpr double TICK = 120;
+
+// Fixed point. q8 is 8.8 and q4 is 12.4, held as int16_t. A product floors, and a quotient truncates, as the
+// cartridge's C does: both go through 32 bits, and the result wraps to 16.
+inline int16_t qmul(int16_t a, int16_t b, int frac) { return int16_t(uint16_t(uint32_t((int32_t(a) * int32_t(b)) >> frac))); }
+inline int16_t qdiv(int16_t a, int16_t b, int frac) { return b == 0 ? int16_t(0) : int16_t(uint16_t(uint32_t((int32_t(a) * (int32_t(1) << frac)) / int32_t(b)))); }
+// A quarter sine in q8, 0 to 64 of a 256-step turn. One table, so every backend gets the same bits.
+inline constexpr int16_t kQuarterSine[65] = {0,6,13,19,25,31,38,44,50,56,62,68,74,80,86,92,98,104,109,115,121,126,132,137,142,147,152,157,162,167,172,177,181,185,190,194,198,202,206,209,213,216,220,223,226,229,231,234,237,239,241,243,245,247,248,250,251,252,253,254,255,255,256,256,256};
+inline int16_t sin8(uint8_t a) {
+  uint8_t q = a & 63;
+  int16_t v = (a & 64) ? kQuarterSine[64 - q] : kQuarterSine[q];
+  return (a & 128) ? int16_t(-v) : v;
+}
+inline int16_t cos8(uint8_t a) { return sin8(uint8_t(a + 64)); }
 inline constexpr double inf = std::numeric_limits<double>::infinity();
 
 struct Vec3 {
@@ -165,6 +178,12 @@ template <class Face, class Key> inline std::optional<Row<Face>> get_row(const F
     if (face.key[i] == *key) return Row<Face>{&face, i};
   }
   return std::nullopt;
+}
+
+inline Rows every(size_t count) {
+  Rows out(count);
+  for (size_t i = 0; i < count; i += 1) out[i] = i;
+  return out;
 }
 
 template <class Face, class Test> inline std::optional<Row<Face>> first_row(const Face& face, const Rows& rows, Test test) {

@@ -1,4 +1,4 @@
-// run: fit {file} --target gbc --budget 10
+// run: fit {file} --target desktop --budget 10
 // expect: MOL0512
 module fixture
 

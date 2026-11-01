@@ -301,11 +301,11 @@ std::string format_header(const Decl& d) {
     case DK::Face:
       return "face " + d.name;
     case DK::Kind:
-      return "kind " + d.name;
+      return "kind " + d.name + (d.whole ? " whole" : "");
     case DK::Space:
       return "space " + d.name + params;
     case DK::State:
-      return "state " + d.name;
+      return "state " + d.name + (d.whole ? " whole" : "");
     case DK::Screen:
       return "screen " + d.name + (d.cond ? " when " + format_expr(*d.cond) : "");
     case DK::Always:
@@ -316,6 +316,12 @@ std::string format_header(const Decl& d) {
       return "vector " + d.name + " " + d.label + " = " + format_expr(*d.value);
     case DK::Target:
       return "target " + d.name;
+    case DK::Fix: {
+      std::string out = "fix " + format_expr(*d.value);
+      if (d.target) out += " = " + format_expr(*d.target);
+      for (const FieldInit& f : d.fields) out += " " + f.name + ": " + format_expr(*f.value);
+      return out;
+    }
     case DK::Key:
       return "key " + d.name + ": " + format_type(*d.type);
     case DK::Tier:
@@ -333,7 +339,7 @@ std::string format_header(const Decl& d) {
     case DK::Join:
       return "join " + d.name + " " + field_list(d.fields);
     case DK::Rule:
-      return "rule " + d.name + (d.every ? " every " + format_expr(*d.every) : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
+      return "rule " + d.name + (d.paused ? " paused" : "") + (d.every ? " every " + format_expr(*d.every) : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
     case DK::On:
       return "on " + d.name + params;
     case DK::Draw:

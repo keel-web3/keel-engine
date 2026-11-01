@@ -18,13 +18,13 @@ bool allowed(const std::string& word, Scope scope) {
     case Scope::Target:
       return false;
     case Scope::Kind:
-      return in({"key", "tier", "in", "art", "var", "let", "always", "join", "rule", "on", "draw", "show", "home", "spawn", "wear"});
+      return in({"key", "tier", "in", "art", "var", "let", "always", "join", "rule", "on", "draw", "show", "home", "spawn", "wear", "keep"});
     case Scope::Recipe:
       return in({"identity", "level", "part"});
     case Scope::Space:
       return in({"cells", "keep", "item", "level"});
     case Scope::State:
-      return in({"var", "let", "on", "action", "pause"});
+      return in({"var", "let", "on", "action", "pause", "rule"});
     case Scope::Screen:
       return in({"tier", "var", "let", "title", "note", "tabs", "table", "list", "alert", "button", "action", "text"});
     case Scope::Table:
@@ -58,6 +58,7 @@ DeclP Parser::rule_decl() {
   DeclP d = make_decl(DK::Rule);
   d->name = expect_ident("a rule name");
   d->span = join(d->span, prev().span);
+  d->paused = accept_word("paused");
   if (accept_word("every")) d->every = expression();
   if (accept_word("when")) d->cond = expression();
   block(d->body);

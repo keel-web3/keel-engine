@@ -109,7 +109,7 @@ enum class DK {
   // Top level.
   Module, Use, Const, TypeStruct, TypeEnum, Fn, Recipe, Event, Face, Kind, Space, State, Screen, Always, Vector, Target, StubModule,
   // Members.
-  Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
+  Fix, Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
 };
 
@@ -173,7 +173,10 @@ struct Decl : Trivia {
   ExprP off;                        // button off
   bool back = false;                // button back
   bool cut_none = false;            // table none, list none
+  bool whole = false;               // a target cut that replaces the piece, not part of it
+  bool paused = false;              // rule ... paused: it runs while the game is paused, and only then
 
+  // fix: value is the path, target what replaces it, fields its options.
   // part: name is the path, key its `each` list, value its code, label its file, names its tags,
   // fields its plain values, target its `on`. show: value is the path, bind and target its `where`.
   std::vector<Expr*> entry_args;    // checker: show: one per recipe parameter, null where it's left open

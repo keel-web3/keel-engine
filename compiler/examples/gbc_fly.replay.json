@@ -1,0 +1,1 @@
+{"schema":"molten-replay@1","entry":"gbc_game.mol","target":"gbc","seed":7,"frames":240,"inputs":[{"frame":10,"set":"input.pad","value":4},{"frame":60,"set":"input.pad","value":5},{"frame":90,"set":"input.pad","value":20},{"frame":200,"set":"input.pad","value":0}]}
