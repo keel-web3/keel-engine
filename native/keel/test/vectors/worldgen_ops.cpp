@@ -15,6 +15,7 @@
 #include "keel/sha256.hpp"
 #include "keel/terrain_palette.hpp"
 #include "keel/worldgen.hpp"
+#include "keel/worldgen_dungeon.hpp"
 #include "keel/worldgen_overworld.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
@@ -99,6 +100,24 @@ std::string joined(const List& list) {
     out += std::to_string(x);
   }
   return out;
+}
+
+Tokens wfc_out(const WfcResult& r) { return {sha(r.grid), u(r.ok ? 1 : 0), s(r.reason), u(static_cast<unsigned long long>(r.contradictions)), u(static_cast<unsigned long long>(r.backtracks)), u(static_cast<unsigned long long>(r.decisions))}; }
+Value tile_json(const WfcTile& t) {
+  Value v(json::Object{});
+  json::Array edges, rows;
+  for (const std::string& e : t.edges) edges.emplace_back(e);
+  for (const std::string& r : t.rows) rows.emplace_back(r);
+  v.set("name", t.name);
+  v.set("weight", t.weight);
+  v.set("edges", Value(std::move(edges)));
+  v.set("rows", Value(std::move(rows)));
+  return v;
+}
+Value tiles_json(const std::vector<WfcTile>& list) {
+  json::Array a;
+  for (const WfcTile& t : list) a.push_back(tile_json(t));
+  return Value(std::move(a));
 }
 
 }  // namespace
@@ -374,6 +393,116 @@ void add_worldgen_ops(Table& t) {
     for (const auto& c : p.colours)
       for (const auto x : c) flat.push_back(x);
     return Tokens{sha(flat), s(p.key), u(static_cast<unsigned long long>(p.colours.size()))};
+  };
+  t["worldgen.wfc.tiles"] = [](const Tokens&) {
+    const std::vector<WfcPattern> p{{"a", {"ab", "cd"}, 2, true}, {"b", {"aa", "aa"}, 3, true}};
+    return Tokens{digest(tiles_json(dungeon_tiles())), digest(tiles_json(town_tiles())), digest(tiles_json(edge_tiles(p)))};
+  };
+  t["worldgen.wfc.tiled"] = [](const Tokens& in) {
+    WfcOptions o;
+    o.width = static_cast<int>(u(in.at(1)));
+    o.height = static_cast<int>(u(in.at(2)));
+    o.seed = seed_of(s_of(in.at(0)), "wfc");
+    if (u(in.at(3))) o.steps = static_cast<int>(u(in.at(3)));
+    return wfc_out(solve_wfc(tiled_model(u(in.at(4)) ? town_tiles() : dungeon_tiles()), o));
+  };
+  t["worldgen.wfc.overlap"] = [](const Tokens& in) {
+    std::vector<std::uint8_t> list;
+    std::stringstream parts(s_of(in.at(1)));
+    std::string item;
+    while (std::getline(parts, item, ',')) list.push_back(static_cast<std::uint8_t>(std::stoi(item)));
+    OverlapOptions oo;
+    oo.N = static_cast<int>(u(in.at(4)));
+    oo.symmetry = static_cast<int>(u(in.at(5)));
+    oo.periodic = u(in.at(6)) == 1;
+    const WfcModel m = overlapping_model(list, static_cast<int>(u(in.at(2))), static_cast<int>(u(in.at(3))), oo);
+    std::string names;
+    for (std::size_t i = 0; i < m.names.size(); ++i) names += (i ? "," : "") + m.names[i];
+    json::Array patterns;
+    for (const auto& p : m.patterns) {
+      json::Array one;
+      for (const std::uint8_t x : p) one.emplace_back(static_cast<int>(x));
+      patterns.emplace_back(std::move(one));
+    }
+    WfcOptions o;
+    o.width = static_cast<int>(u(in.at(7)));
+    o.height = static_cast<int>(u(in.at(8)));
+    o.seed = seed_of(s_of(in.at(0)), "wfc");
+    Tokens out{u(static_cast<unsigned long long>(m.count)), s(names), sha(m.weights), digest(Value(std::move(patterns)))};
+    add(out, wfc_out(solve_wfc(m, o)));
+    return out;
+  };
+  t["worldgen.wfc.fail"] = [](const Tokens& in) {
+    const std::vector<WfcTile> list{{"a", 1, {"x", "y", "z", "w"}, {}}, {"b", 1, {"p", "q", "r", "s"}, {}}};
+    WfcOptions a;
+    a.width = 4;
+    a.height = 4;
+    a.seed = 3;
+    Tokens out = wfc_out(solve_wfc(tiled_model(list), a));
+    WfcOptions b;
+    b.width = 12;
+    b.height = 9;
+    b.seed = seed_of(s_of(in.at(0)), "wfc");
+    b.steps = 5;
+    b.constrain = [](int x, int y) -> std::optional<std::vector<int>> {
+      if (x == 0 && y == 0) return std::vector<int>{1};
+      return std::nullopt;
+    };
+    add(out, wfc_out(solve_wfc(tiled_model(town_tiles()), b)));
+    return out;
+  };
+  t["worldgen.wfc.dungeon"] = [](const Tokens& in) { return Tokens{sha(wfc_dungeon_cells(s_of(in.at(0)), static_cast<int>(u(in.at(1))), static_cast<int>(u(in.at(2)))))}; };
+  t["worldgen.wfc.town"] = [](const Tokens& in) {
+    const WfcTown town = wfc_town(s_of(in.at(0)), static_cast<int>(u(in.at(1))), static_cast<int>(u(in.at(2))));
+    std::string plan;
+    for (std::size_t i = 0; i < town.plan.size(); ++i) plan += (i ? "/" : "") + town.plan[i];
+    Tokens out{s(plan)};
+    add(out, wfc_out(town.result));
+    return out;
+  };
+  t["worldgen.data2"] = [](const Tokens&) {
+    Value props(json::Object{});
+    for (const char c : std::string("bsatwcuxyhizlqknmgfv")) props.set(std::string(1, c), template_prop(c));
+    Value th(json::Object{});
+    for (const auto& [name, x] : themes()) th.set(name, to_json(x));
+    return Tokens{digest(json_list(room_templates())), digest(props), digest(th)};
+  };
+  t["worldgen.yaw"] = [](const Tokens& in) {
+    Draw r = drawer(static_cast<std::uint32_t>(u(in.at(0))));
+    std::vector<double> out;
+    for (unsigned long long k = 0, n = u(in.at(1)); k < n; ++k) out.push_back(wrap_yaw((r() - 0.5) * 40));
+    return Tokens{sha(out)};
+  };
+  t["worldgen.dungeon"] = [](const Tokens& in) {
+    const int W = static_cast<int>(u(in.at(1))), H = static_cast<int>(u(in.at(2)));
+    const Value params = parsed(in.at(3));
+    const auto first = shared_dungeon(s_of(in.at(0)), W, H, params);
+    if (first != shared_dungeon(s_of(in.at(0)), W, H, params)) throw std::runtime_error("two pointers for one dungeon");
+    DungeonSteps steps(s_of(in.at(0)), W, H, dungeon_params_of(params));
+    while (!steps.done()) steps.next();
+    const Dungeon stepped = steps.take();
+    if (json::canonical(to_json(stepped)) != json::canonical(to_json(*first))) throw std::runtime_error("steps aren't the whole");
+    const Dungeon x = dungeon_of(to_json(*first));  // (Saved and reloaded.)
+    LayerOptions lo;
+    lo.i0 = 3;
+    lo.j0 = -2;
+    lo.level = 2;
+    lo.theme = &theme_named(s_of(in.at(4)));
+    lo.biome = 4;
+    const DungeonLayers dl = dungeon_layers(x, *terrain::default_terrain_table(), lo);
+    Tokens out{digest(to_json(x)), digest(to_json(check_dungeon(x))), sha(distances(x.cells, W, H, x.start))};
+    add(out, layers_out(dl.layers));
+    add(out, {digest(json_list(dl.things)), s(json::number_text(x.stats["attempt"].as_number()))});
+    return out;
+  };
+  t["worldgen.room"] = [](const Tokens& in) {
+    const Dungeon x = generate_dungeon(s_of(in.at(0)), static_cast<int>(u(in.at(1))), static_cast<int>(u(in.at(2))), dungeon_params_of(parsed(in.at(3))));
+    Tokens out;
+    for (const Room& r : x.rooms) {
+      out.push_back(u(static_cast<unsigned long long>(r.id)));
+      add(out, layers_out(room_alone(x, *terrain::default_terrain_table(), r.id)));
+    }
+    return out;
   };
   t["worldgen.profile"] = [](const Tokens& in) { return Tokens{s(foliage_profile(s_of(in.at(0)), s_of(in.at(1))))}; };
 }

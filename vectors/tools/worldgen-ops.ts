@@ -2,7 +2,7 @@
 
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 import { terrainTypes, createTerrain } from "../../packages/terrain/src/index.ts";
-import { DEFAULT_ACTS, DEFAULT_BIOMES, FOLIAGE_LAYERS, ORES, STRUCTURES, blit, createBiomePainter, createBiomeTable, createLayers, createOverworld, cropLayers, drawLayersFor, fbm, foliageProfile, groundTypeAt, hash01, hashLayers, hashU32, noiseField, reskin, rng, scatterIn, seasonPaletteFor, seedOf, simplex2, stampStructure, toTerrain, writeTerrain } from "../../packages/worldgen/src/index.ts";
+import { DEFAULT_ACTS, DEFAULT_BIOMES, DUNGEON_TILES, ROOM_TEMPLATES, TEMPLATE_PROPS, THEMES, TOWN_TILES, checkDungeon, distances, dungeonLayers, edgeTiles, generateDungeon, overlappingModel, solveWfc, tiledModel, wfcDungeonCells, wfcTown, wrapYaw, FOLIAGE_LAYERS, ORES, STRUCTURES, blit, createBiomePainter, createBiomeTable, createLayers, createOverworld, cropLayers, drawLayersFor, fbm, foliageProfile, groundTypeAt, hash01, hashLayers, hashU32, noiseField, reskin, rng, scatterIn, seasonPaletteFor, seedOf, simplex2, stampStructure, toTerrain, writeTerrain } from "../../packages/worldgen/src/index.ts";
 import type { FoliageLayer, NoiseSpec, OverworldParams, TileLayers } from "../../packages/worldgen/src/index.ts";
 import { drawer, sha } from "./maths-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
@@ -123,6 +123,43 @@ export const WORLDGEN_OPS: Record<string, Op> = {
   "worldgen.profile": ([biome, season]) => [s(foliageProfile(sOf(biome!), sOf(season!)))],
 };
 
+type D = ReturnType<typeof generateDungeon>;
+const dungeonJson = (x: D): unknown => ({ ...x, cells: Array.from(x.cells) });
+const themeOf = (name: string): (typeof THEMES)[string] => THEMES[name]!;
+const wfcOut = (r: ReturnType<typeof solveWfc>): Tokens => [sha(r.grid), u(r.ok ? 1 : 0), s(r.reason), u(r.contradictions), u(r.backtracks), u(r.decisions)];
+
+Object.assign(WORLDGEN_OPS, {
+  "worldgen.wfc.tiles": () => [digest(DUNGEON_TILES), digest(TOWN_TILES), digest(edgeTiles([{ name: "a", rows: ["ab", "cd"], weight: 2 }, { name: "b", rows: ["aa", "aa"], weight: 3 }]))],
+  "worldgen.wfc.tiled": ([seed, w, h, steps, town]) => {
+    const tiles = uOf(town!) ? TOWN_TILES : DUNGEON_TILES;
+    return wfcOut(solveWfc(tiledModel(tiles), { width: uOf(w!), height: uOf(h!), seed: seedOf(sOf(seed!), "wfc"), ...(uOf(steps!) ? { steps: uOf(steps!) } : {}) }));
+  },
+  "worldgen.wfc.overlap": ([seed, sample, sw, sh, n, sym, periodic, w, h]) => {
+    const list = Uint8Array.from(sOf(sample!).split(",").map(Number));
+    const m = overlappingModel(list, uOf(sw!), uOf(sh!), { N: uOf(n!), symmetry: uOf(sym!) as 1 | 2 | 4 | 8, periodic: uOf(periodic!) === 1 });
+    return [u(m.count), s(m.names.join(",")), sha(f64(Array.from(m.weights))), digest(m.patterns.map((p) => Array.from(p))), ...wfcOut(solveWfc(m, { width: uOf(w!), height: uOf(h!), seed: seedOf(sOf(seed!), "wfc") }))];
+  },
+  "worldgen.wfc.fail": ([seed]) => {
+    // (Two tiles that can't touch: impossible, and a budget too small to finish.)
+    const bad = tiledModel([{ name: "a", weight: 1, edges: ["x", "y", "z", "w"] }, { name: "b", weight: 1, edges: ["p", "q", "r", "s"] }]);
+    const tight = solveWfc(tiledModel(TOWN_TILES), { width: 12, height: 9, seed: seedOf(sOf(seed!), "wfc"), steps: 5, constrain: (x, y) => (x === 0 && y === 0 ? [1] : null) });
+    return [...wfcOut(solveWfc(bad, { width: 4, height: 4, seed: 3 })), ...wfcOut(tight)];
+  },
+  "worldgen.wfc.dungeon": ([seed, w, d]) => [sha(wfcDungeonCells(sOf(seed!), uOf(w!), uOf(d!)))],
+  "worldgen.wfc.town": ([seed, w, d]) => { const t = wfcTown(sOf(seed!), uOf(w!), uOf(d!)); return [s(t.plan.join("/")), ...wfcOut(t.result)]; },
+  "worldgen.data2": () => [digest(ROOM_TEMPLATES), digest(TEMPLATE_PROPS), digest(THEMES)],
+  "worldgen.yaw": ([seed, n]) => { const r = drawer(uOf(seed!)), out: number[] = []; for (let k = 0; k < uOf(n!); k += 1) out.push(wrapYaw((r() - 0.5) * 40)); return [sha(f64(out))]; },
+  "worldgen.dungeon": ([seed, w, h, params, theme]) => {
+    const W = uOf(w!), H = uOf(h!), x = generateDungeon(sOf(seed!), W, H, parsed(params!));
+    const dl = dungeonLayers(x, terrainTypes(), { i0: 3, j0: -2, level: 2, theme: themeOf(sOf(theme!)), biome: 4, tileSize: 2 });
+    return [digest(dungeonJson(x)), digest(checkDungeon(x)), sha(distances(x.cells, W, H, x.start)), ...layersOut(dl.layers), digest(dl.things), s(String(x.stats["attempt"]))];
+  },
+  "worldgen.room": ([seed, w, h, params]) => {
+    const x = generateDungeon(sOf(seed!), uOf(w!), uOf(h!), parsed(params!)), dl = dungeonLayers(x, terrainTypes());
+    return x.rooms.flatMap((r) => [u(r.id), ...layersOut(cropLayers(dl.layers, r.x, r.y, r.w, r.h, terrainTypes()))]);
+  },
+} as Record<string, Op>);
+
 const PARAMS: OverworldParams[] = [{}, { scale: 0.5, land: 0.3, relief: 1.4 }, { only: "desert", caves: false }, { biomes: DEFAULT_ACTS[2]!.biomes, ores: false, ramps: false }, { rivers: 2.4, lakes: 3, structures: false }];
 
 export function worldgenCases(line: (op: string, tokens: string[]) => string): string[] {
@@ -146,5 +183,16 @@ export function worldgenCases(line: (op: string, tokens: string[]) => string): s
   out.push(line("worldgen.paint", [s("painter"), s("corruption"), u(6), d(0.5)]), line("worldgen.paint", [s("painter-2"), s("swamp"), u(3), d(0.9)]));
   for (const x of ["spring", "autumn", "winter"]) out.push(line("worldgen.season", [s(x)]));
   for (const [b, x] of [["savanna", "winter"], ["beach", "winter"], ["tundra", "winter"], ["forest", "autumn"], ["forest", "nope"], ["desert", "summer"]]) out.push(line("worldgen.profile", [s(b!), s(x!)]));
+  const DP = [{}, { rooms: 14 }, { rooms: 6, boss: false }, { algorithm: "bsp" }, { algorithm: "bsp", rooms: 12, minLeaf: 11, loops: 0.6, boss: false }, { algorithm: "cave" }, { algorithm: "cave", fill: 0.41, steps: 3 }, { algorithm: "drunkard" }, { algorithm: "drunkard", coverage: 0.5, boss: false }, { algorithm: "wfc" }, { algorithm: "wfc", wfcSteps: 40 }, { templates: ROOM_TEMPLATES.filter((t) => t.id !== "pool" && t.id !== "crypt-row"), tries: 2 }];
+  out.push(line("worldgen.wfc.tiles", []), line("worldgen.data2", []), line("worldgen.yaw", [u(4), u(400)]), line("worldgen.wfc.fail", [s("f")]));
+  for (const [sd, w, h, st, t] of [["a", 12, 9, 0, 0], ["b", 20, 14, 0, 0], ["c", 10, 10, 30, 0], ["d", 14, 12, 0, 1], ["e", 8, 8, 0, 1]] as const) out.push(line("worldgen.wfc.tiled", [s(sd), u(w), u(h), u(st), u(t)]));
+  const sample = "0,0,0,0,0,0,1,1,1,0,0,1,0,1,0,0,1,1,1,0,0,0,0,0,0";
+  for (const [n, sym, per, seedName] of [[3, 8, 1, "x"], [2, 2, 1, "y"], [2, 4, 0, "z"], [3, 1, 0, "q"]] as const) out.push(line("worldgen.wfc.overlap", [s(seedName), s(sample), u(5), u(5), u(n), u(sym), u(per), u(12), u(10)]));
+  for (const [sd, w, h] of [["cells-1", 48, 36], ["cells-2", 72, 54]] as const) out.push(line("worldgen.wfc.dungeon", [s(sd), u(w), u(h)]), line("worldgen.wfc.town", [s(sd), u(w), u(h)]));
+  DP.forEach((p, i) => {
+    for (const [q, th] of [[0, "crypt"], [1, "hell"], [2, "ice"]] as const) out.push(line("worldgen.dungeon", [s(`dg-${i}-${q}`), u(q === 2 ? 64 : 72), u(q === 2 ? 64 : 54), str(p), s(th)]));
+  });
+  out.push(line("worldgen.dungeon", [s("tiny"), u(24), u(18), str({}), s("tomb")]), line("worldgen.dungeon", [s("tiny"), u(24), u(18), str({ tries: 1, algorithm: "bsp" }), s("tomb")]));
+  out.push(line("worldgen.room", [s("rooms-alone"), u(72), u(54), str({})]), line("worldgen.room", [s("rooms-bsp"), u(72), u(54), str({ algorithm: "bsp" })]));
   return out;
 }
