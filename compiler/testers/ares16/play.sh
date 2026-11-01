@@ -5,7 +5,7 @@
 set -eu
 rom=$1; out=$2; name=$3; frames=$4
 case "$rom" in *.md) system=md ;; *.sfc) system=snes ;; *) echo "ares16 tester: what is $rom?" >&2; exit 2 ;; esac
-remote=/tmp/molten-gate-$$
+remote=/root/work/tools/t16/run/gate-$$
 wsl() { ssh windows "wsl -d libdragon -u root -- bash -c \"$1\""; }
 wsl "mkdir -p $remote"
 trap 'wsl "rm -rf $remote"' EXIT

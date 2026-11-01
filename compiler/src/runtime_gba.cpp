@@ -31,7 +31,6 @@ void hw_sprite(uint8_t i, int16_t x, int16_t y, uint16_t tile, uint8_t pal);
 void hw_sprites_end(uint8_t count);
 void hw_scroll(int16_t x, int16_t y);
 void hw_save(uint16_t at, uint8_t v);
-void hw_flush_save(void);
 #endif
 )RT";
 
@@ -130,7 +129,6 @@ void hw_scroll(int16_t x, int16_t y) {
 }
 
 void hw_save(uint16_t at, uint8_t v) { SAVE_RAM[at] = v; }
-void hw_flush_save(void) {}
 )RT";
 
 }  // namespace molten

@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
     pak->setAttribute("region", "NTSC");
     pak->setAttribute("board", "MOLTEN-LOROM");
     host.system_pak->append("boards.bml", {(const u8*)kBoards, sizeof(kBoards) - 1});
+    ares::SuperFamicom::option("Pixel Accuracy", "true");
     if(!ares::SuperFamicom::load(root, "[Nintendo] Super Famicom (NTSC)")) exit(3);
   }
   if(auto port = root->find<ares::Node::Port>("Cartridge Slot")) {

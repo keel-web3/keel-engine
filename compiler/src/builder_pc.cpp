@@ -40,6 +40,7 @@ void read_gnu_sizes(const std::string& dir, Compiled& c) {
 const Builder* tiles16_builder(const std::string& name) {
   if (name == "devkitarm") return devkitarm_builder();
   if (name == "sgdk") return sgdk_builder();
+  if (name == "pvsneslib") return pvsneslib_builder();
   return nullptr;
 }
 
@@ -67,7 +68,7 @@ int pc_tool_run(const char* env, const std::string& dir, const std::string& scri
     output = run_shell("cd " + shell_quote(dir) + " && sh build.sh 2>&1", status);
     return status;
   }
-  std::string remote = "/tmp/molten-build-" + std::to_string(::getpid());
+  std::string remote = "/root/work/tools/t16/run/build-" + std::to_string(::getpid());
   std::string local_tar = (fs::path(dir) / ".back.tar").string();
   // The list stays short of what build.sh made last time, so a folder that's built twice doesn't send its ROM.
   std::string send = "tar cf - -C " + shell_quote(dir) + " --exclude=.back.tar . | " + on_pc("mkdir -p " + remote + " ; tar xf - -C " + remote);

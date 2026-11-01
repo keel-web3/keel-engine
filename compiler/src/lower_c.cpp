@@ -847,7 +847,7 @@ class CLower {
       case EK::Call:
         return call(e);
       case EK::Unary:
-        if (e.text == "!") return "(!" + test(*e.kids[0]) + ")";
+        if (e.text == "!") return project_.not_as_compare ? "(" + test(*e.kids[0]) + " == 0)" : "(!" + test(*e.kids[0]) + ")";
         return "(" + ctype(e.type, e.span) + ")(-" + as(*e.kids[0], e.type) + ")";
       case EK::Binary:
         return binary(e);

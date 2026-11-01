@@ -381,10 +381,10 @@ std::string sheets_header(const std::string& machine, std::vector<Sheet>& sheets
   out += "#define SPRITE_COUNT " + std::to_string(sprites.size()) + "\n#define OBJ_BYTES " + std::to_string(objects.size()) + "\n#define GROUND_TILES " + std::to_string(tiles.size()) + "\n#define PALETTES " + std::to_string(palettes.size()) + "\n";
   out += "static const uint8_t obj_tiles[] = {\n" + bytes_text(objects) + "};\n";
   out += "static const uint8_t ground_tiles[] = {\n" + bytes_text(ground) + "};\n";
-  out += "static const uint16_t sprite_tile[] = {" + tile_of + "};\n";
-  out += "static const uint16_t sheet_first[] = {" + (first.empty() ? std::string("0") : first) + "};\n";
-  out += "static const uint8_t sheet_views[] = {" + (views.empty() ? std::string("1") : views) + "};\n";
-  out += "static const uint8_t sheet_pal[] = {" + (pal_of.empty() ? std::string("0") : pal_of) + "};\n";
+  out += "const uint16_t sprite_tile[] = {" + tile_of + "};\n";
+  out += "const uint16_t sheet_first[] = {" + (first.empty() ? std::string("0") : first) + "};\n";
+  out += "const uint8_t sheet_views[] = {" + (views.empty() ? std::string("1") : views) + "};\n";
+  out += "const uint8_t sheet_pal[] = {" + (pal_of.empty() ? std::string("0") : pal_of) + "};\n";
   out += "static const uint16_t palettes[][16] = {\n" + pal + "};\n";
   out += "static const uint16_t far_map[1024] = {\n" + star_map(0xACE1, kTileStar16, ground_base, 16) + "};\n";
   out += "static const uint16_t near_map[1024] = {\n" + star_map(0x3C7B, kTileStar16 + 2, ground_base, 32) + "};\n";
@@ -449,6 +449,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   std::error_code ec;
   fs::create_directories(dir, ec);
   const std::string machine = machine_of(job.target);
+  project.not_as_compare = machine == "snes";
   b.lowered = lower_c(project, plan);
   if (!b.lowered.problems.empty()) {
     Diagnostics found;
@@ -474,6 +475,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   std::ofstream(dir / "rt.c", std::ios::binary) << kTiles16Runtime;
   std::ofstream(dir / "hw.h", std::ios::binary) << hw.header;
   std::ofstream(dir / "hw.c", std::ios::binary) << hw.source;
+  if (*hw.assembly != 0) std::ofstream(dir / "hw.asm", std::ios::binary) << hw.assembly;
   std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(machine, sheets, hw.ground_base, b.counts);
   std::ofstream(dir / "replay.h", std::ios::binary) << replay_header(replay, frames, stride);
   std::ofstream(dir / "main.c", std::ios::binary) << "#include \"rt.h\"\n#include \"sheets.h\"\n#include \"replay.h\"\n#include \"game.c\"\n#include \"hw.c\"\n#include \"rt.c\"\n";

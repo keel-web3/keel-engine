@@ -3,7 +3,7 @@
 # mGBA's own core with no window, on the PC in WSL distro libdragon. A replay is built into the ROM.
 set -eu
 rom=$1; out=$2; name=$3; frames=$4
-remote=/tmp/molten-gate-$$
+remote=/root/work/tools/t16/run/gate-$$
 wsl() { ssh windows "wsl -d libdragon -u root -- bash -c \"$1\""; }
 wsl "mkdir -p $remote"
 trap 'wsl "rm -rf $remote"' EXIT

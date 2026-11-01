@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "pvsneslib",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -18,9 +18,25 @@
   "class": "tiles-16",
   "lane": "open",
   "toolchain": {
-    "name": "PVSnesLib, or llvm-mos if it fits",
-    "host": "pc"
+    "name": "PVSnesLib",
+    "host": "pc",
+    "version": "4.6.0",
+    "env": "PVSNESLIB_HOME",
+    "probe": "/root/work/tools/t16/pvsneslib/pvsneslib/devkitsnes/bin/816-tcc"
   },
-  "tester": "ares",
-  "proven": []
+  "tester": "ares16",
+  "proven": [
+    "replay on ares v148, 2026-11-01"
+  ],
+  "budgets": {
+    "rom": 4194304,
+    "ram": 131072,
+    "tiles": 512,
+    "sprites": 128,
+    "palettes": 8,
+    "lines": 262
+  },
+  "machine": {
+    "plat": "snes"
+  }
 }

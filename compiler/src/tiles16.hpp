@@ -15,6 +15,7 @@ const int kCostsAt16 = 24576;
 struct Machine16 {
   const char* header;
   const char* source;
+  const char* assembly;  // Hand-written parts, or empty.
   int ground_base;  // The tile number the ground's tile 0 lands on.
 };
 Machine16 tiles16_machine(const std::string& plat);

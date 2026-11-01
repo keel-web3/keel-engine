@@ -28,6 +28,7 @@ struct SpriteFix {
 
 struct Project {
   std::string target;        // The target applied, or empty.
+  bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
   std::vector<SpriteFix> sprites;
   std::vector<SourceFile> files;
