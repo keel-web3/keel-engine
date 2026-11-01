@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <sstream>
 #include <unistd.h>
 
 #include "tiles16.hpp"
@@ -20,6 +21,27 @@ const char* const kWsl = "ssh -o ConnectTimeout=8 windows wsl -d libdragon -u ro
 std::string on_pc(const std::string& line) { return kWsl + std::string("bash -c ") + shell_quote("\"" + line + "\""); }
 
 }  // namespace
+
+void read_gnu_sizes(const std::string& dir, Compiled& c) {
+  std::ifstream size(fs::path(dir) / "game.size");
+  long long text = 0, data = 0, bss = 0;
+  size >> text >> data >> bss;
+  c.rom = text + data;
+  c.ram = data + bss;
+  std::ifstream symbols(fs::path(dir) / "game.sym");
+  std::string line;
+  while (std::getline(symbols, line)) {
+    std::istringstream row(line);
+    std::string at, bytes, type, name;
+    if (row >> at >> bytes >> type >> name) c.symbol_bytes[name] = std::strtoll(bytes.c_str(), nullptr, 16);
+  }
+}
+
+const Builder* tiles16_builder(const std::string& name) {
+  if (name == "devkitarm") return devkitarm_builder();
+  if (name == "sgdk") return sgdk_builder();
+  return nullptr;
+}
 
 bool pc_tool_ready(const char* env, const std::string& probe, std::string& why) {
   if (const char* here = std::getenv(env)) {

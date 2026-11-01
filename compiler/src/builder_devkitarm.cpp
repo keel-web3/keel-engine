@@ -1,7 +1,5 @@
 // The devkitARM builder, for the GBA: thumb code in ROM, libgba, and a header gbafix writes.
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 
 #include "tiles16.hpp"
 
@@ -28,27 +26,15 @@ int dkarm_compile(const std::string& out, const std::string& entry, const Target
   if (pc_tool_run("DEVKITPRO", out, script, output) != 0) return tool_error(Code::MOL0601, entry, "devkitARM couldn't build this: " + output.substr(0, 1800), a.json);
   fs::path dir = out;
   c.artifact = (dir / "game.gba").string();
-  std::ifstream size(dir / "game.size");
-  long long text = 0, data = 0, bss = 0;
-  size >> text >> data >> bss;
-  c.rom = text + data;
-  c.ram = data + bss;
-  std::ifstream symbols(dir / "game.sym");
-  std::string line;
-  while (std::getline(symbols, line)) {
-    std::istringstream row(line);
-    std::string at, bytes, type, name;
-    if (row >> at >> bytes >> type >> name) c.symbol_bytes[name] = std::strtoll(bytes.c_str(), nullptr, 16);
-  }
+  read_gnu_sizes(out, c);
   return -1;
 }
 
 }  // namespace
 
-const Builder* tiles16_builder(const std::string& name) {
+const Builder* devkitarm_builder() {
   static const Builder dkarm{"devkitARM", dkarm_ready, dkarm_compile};
-  if (name == "devkitarm") return &dkarm;
-  return nullptr;
+  return &dkarm;
 }
 
 }  // namespace molten

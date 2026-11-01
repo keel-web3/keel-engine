@@ -29,6 +29,11 @@ const Builder* tiles16_builder(const std::string& name);
 // build.sh there, and brings back everything it wrote. `found` says whether `probe` is there to run.
 bool pc_tool_ready(const char* env, const std::string& probe, std::string& why);
 int pc_tool_run(const char* env, const std::string& dir, const std::string& script, std::string& output);
+// Sizes from what a GNU toolchain's build.sh left: game.size from `size`, game.sym from `nm -S`.
+void read_gnu_sizes(const std::string& dir, Compiled& c);
+const Builder* devkitarm_builder();
+const Builder* sgdk_builder();
+const Builder* pvsneslib_builder();
 
 int run_build_tiles16(const Args& a);
 int run_fit_tiles16(const Args& a);

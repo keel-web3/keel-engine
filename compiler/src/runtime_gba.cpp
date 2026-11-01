@@ -133,9 +133,4 @@ void hw_save(uint16_t at, uint8_t v) { SAVE_RAM[at] = v; }
 void hw_flush_save(void) {}
 )RT";
 
-Machine16 tiles16_machine(const std::string& plat) {
-  (void)plat;
-  return {kGbaHeader, kGbaSource, 0};
-}
-
 }  // namespace molten
