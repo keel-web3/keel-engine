@@ -28,6 +28,7 @@ import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
 import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
+import { TERRAIN_OPS } from "./terrain-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { SCREEN_OPS } from "./screen-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
@@ -106,6 +107,7 @@ export const OPS: Record<string, Op> = {
   ...RETRO_OPS,
   ...PHYSICS_OPS,
   ...ROAD_OPS,
+  ...TERRAIN_OPS,
   ...BAKE_STORE_OPS,
   ...BAKE_VIEW_OPS,
   ...BAKE_INDEXED_OPS,

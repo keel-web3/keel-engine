@@ -128,6 +128,13 @@
    "ts": "any"
   },
   {
+   "name": "terrain",
+   "file": "suites/terrain.vec",
+   "sha256": "1268e5cdd17586f7da02fc79ffe320901e4d8a68fed3ea4f38d24a89eef31d9d",
+   "cases": 18,
+   "ts": "any"
+  },
+  {
    "name": "city",
    "file": "suites/city.vec",
    "sha256": "f6528a23a8bd855cf0090521eb249b4c7b0079239322d80eade55e7a29b1c953",
