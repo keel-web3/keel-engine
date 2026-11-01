@@ -14,17 +14,25 @@ const bytes = readFileSync(join(pkg, "dist", shipped), "utf8");
 const { overrides } = await import(pathToFileURL(gluePath).href);
 const vectors = (await import(pathToFileURL(join(pkg, "test/vectors.mjs")).href)).default;
 const canon = (await import(pathToFileURL(resolve("packages/keel/src/vectors.ts")).href)).canonical;
-const engine = globalThis.KEEL_ENGINE;
-const define = engine.define.bind(engine);
 let replaced = [];
-engine.define = (manifest, factory) => define(manifest, async (ctx) => {
-  const api = await factory(ctx);
-  const kp = await startPart(readFileSync(wasmPath));
-  const made = overrides(kp, api);
+const wrap = async (api) => {
+  const made = overrides(await startPart(readFileSync(wasmPath)), api);
   replaced = Object.keys(made);
   return { ...api, ...made };
-});
-vm.runInThisContext(bytes);
+};
+const engine = globalThis.KEEL_ENGINE;
+if (engine) {
+  const define = engine.define.bind(engine);
+  engine.define = (manifest, factory) => define(manifest, async (ctx) => wrap(await factory(ctx)));
+  vm.runInThisContext(bytes);
+} else {
+  // keel/runtime is the engine itself: its bytes put the engine on the page, and vectors read the api from there.
+  vm.runInThisContext(bytes);
+  const page = globalThis.KEEL_ENGINE, get = page.get.bind(page), self = "keel/runtime";
+  await page.start?.();
+  const api = await wrap(get(self));
+  page.get = (id) => (id === self ? api : get(id));
+}
 const failures = [];
 for (const v of vectors) {
   let got;
