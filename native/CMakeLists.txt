@@ -38,7 +38,9 @@ add_subdirectory(keel)
 add_subdirectory(exact)
 
 if(KEEL_BUILD_GPU)
-  if(NOT EMSCRIPTEN)
+  # Off where there's no SDL: the GL backend alone, which is all a WebAssembly build uses too.
+  option(KEEL_GPU_SDL "Build keel_gpu's SDL backend" ON)
+  if(NOT EMSCRIPTEN AND KEEL_GPU_SDL)
     include(cmake/sdl3.cmake)
   endif()
   add_subdirectory(gpu)
