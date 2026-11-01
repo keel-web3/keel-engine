@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>keel/materials, dual</title>
+<style>html,body{margin:0;height:100%;background:#0d1016;color:#d9dee7;font:12px/1.5 ui-monospace,monospace}#view{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:contain}#status{position:absolute;left:8px;bottom:8px;margin:0;padding:6px 8px;background:#0d1016cc;white-space:pre-wrap}</style>
+</head><body><canvas id="view" width="128" height="128"></canvas><pre id="status">starting</pre>
+<script type="module">
+import {overrides,startPart} from "keel://module/materials-glue.js";
+const content=globalThis.__KEEL_CONTENT__,status=document.getElementById("status"),proof=globalThis.__part={work:"dual",state:"starting",frames:0};
+const text=(id)=>new TextDecoder().decode(content.bytes(id));
+const fail=(error)=>{proof.state="failed";proof.error=String(error?.message??error);status.textContent="failed: "+proof.error;};
+const hex=(bytes)=>"0x"+[...bytes].map((b)=>b.toString(16).padStart(2,"0")).join("");
+const sha=async(bytes)=>crypto.subtle?hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))):null;
+const script=(id)=>{const tag=document.createElement("script");tag.textContent=text(id);document.head.append(tag);};
+const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+// A worker gets the same object: compiled there, with nothing crossing but bytes.
+const inWorker=(wasm,width,height,rgba,toWidth,toHeight)=>new Promise((resolve)=>{
+  const source=`onmessage=async({data:{wasm,width,height,rgba,toWidth,toHeight}})=>{try{const m=await WebAssembly.compile(wasm),i={};for(const r of WebAssembly.Module.imports(m))(i[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(m,i)).exports;x._initialize?.();const at=x.kp_alloc(rgba.length);new Uint8Array(x.memory.buffer).set(rgba,at);if(!x.kp_resample(at,width,height,toWidth,toHeight))throw new Error("resample refused");postMessage({rgba:new Uint8Array(x.memory.buffer,x.kp_resized(),toWidth*toHeight*4).slice()});}catch(e){postMessage({error:String(e)});}};`;
+  const url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+  let worker;const done=(value)=>{worker?.terminate();URL.revokeObjectURL(url);resolve(value);};
+  try{worker=new Worker(url);worker.onmessage=({data})=>done(data);worker.onerror=(e)=>done({error:e.message||"worker error"});worker.postMessage({wasm:wasm.slice(),width,height,rgba,toWidth,toHeight});setTimeout(()=>done({error:"worker timed out"}),15000);}
+  catch(e){done({error:String(e)});}
+});
+(async()=>{
+  const parts=JSON.parse(text("envelope.json")),expected=JSON.parse(text("expected.json")),wasm=content.bytes("materials.wasm");
+  proof.wasmBytes=wasm.length;proof.instantiate=typeof WebAssembly.instantiate;
+  const checks=[["js","main","keel-materials.js"],["js","wasm-glue","materials-glue.js"],["wasm","kernels","materials.wasm"]];
+  proof.parts={};for(const [form,name,id] of checks){const digest=await sha(content.bytes(id)),want=parts.parts[form].find((p)=>p.name===name).digest;proof.parts[name]=digest===null?"shell checked":digest===want;if(digest!==null&&digest!==want)throw new Error("part "+name+" differs from its envelope");}
+  script("keel-runtime.js");script("keel-materials.js");await KEEL_ENGINE.start();
+  const js=KEEL_ENGINE.get("keel/materials"),kp=await startPart(wasm),api={...js,...overrides(kp,js)};
+  const atlas=js.paintProceduralAtlas(expected.atlas),crop=(x,y)=>{const size=96,rgba=new Uint8Array(size*size*4);for(let row=0;row<size;row+=1)rgba.set(atlas.rgba.subarray((((y+row)%(atlas.height-1))*atlas.width+(x%(atlas.width-size)))*4,(((y+row)%(atlas.height-1))*atlas.width+(x%(atlas.width-size))+size)*4),row*size*4);return {width:size,height:size,rgba};};
+  // Bits first: the kernels, the module's JavaScript and what Node got from the same bytes.
+  const first=crop(0,0),byWasm=api.resampleArea(first,48,48),byJs=js.resampleArea(first,48,48),cutWasm=api.quantize(byWasm.rgba,expected.colours),cutJs=js.quantize(byJs.rgba,expected.colours);
+  proof.bits={resample:same(byWasm.rgba,byJs.rgba),palette:same(cutWasm.palette,cutJs.palette),indices:same(cutWasm.indices,cutJs.indices)};
+  proof.vector={resample:(await sha(byWasm.rgba))===expected.resample||(crypto.subtle?false:"no digest here"),indices:(await sha(cutWasm.indices))===expected.indices||(crypto.subtle?false:"no digest here")};
+  const worker=await inWorker(wasm,first.width,first.height,first.rgba,48,48);proof.worker=worker.error?{ok:false,error:worker.error}:{ok:same(worker.rgba,byWasm.rgba)};
+  const context=document.getElementById("view").getContext("2d"),picture=context.createImageData(128,128);
+  proof.state="playing";let spent=0;
+  const frame=(now)=>{try{
+    const started=performance.now(),source=crop(Math.floor(now/40)&1023,Math.floor(now/90)&1023),small=api.resampleArea(source,128,128),{palette,indices}=api.quantize(small.rgba,expected.colours),step=4;
+    for(let i=0;i<indices.length;i+=1){const p=indices[i]*step;picture.data[i*4]=palette[p];picture.data[i*4+1]=palette[p+1];picture.data[i*4+2]=palette[p+2];picture.data[i*4+3]=255;}
+    context.putImageData(picture,0,0);spent+=performance.now()-started;proof.frames+=1;proof.msPerFrame=spent/proof.frames;
+    if(proof.frames%30===1)status.textContent=`keel/materials dual, ${wasm.length} bytes of WASM\nframes ${proof.frames}, ${proof.msPerFrame.toFixed(2)} ms\nbits ${Object.values(proof.bits).every(Boolean)?"equal to JS":"DIFFER"}, worker ${proof.worker.ok?"ok":"no"}`;
+    requestAnimationFrame(frame);
+  }catch(e){fail(e);}};
+  requestAnimationFrame(frame);
+})().catch(fail);
+</script></body></html>
