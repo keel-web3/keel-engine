@@ -16,6 +16,8 @@ if (!program) { console.error(`no ${browser} here`); process.exit(2) }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.bin': 'application/octet-stream' }
 mkdirSync(out, { recursive: true })
 const profile = mkdtempSync(join(tmpdir(), 'molten-browser-'))
+// A fresh Firefox profile would otherwise update the installed browser while it runs.
+if (browser === 'firefox') writeFileSync(join(profile, 'user.js'), 'user_pref("app.update.disabledForTesting", true);\nuser_pref("app.update.auto", false);\nuser_pref("app.update.staging.enabled", false);\nuser_pref("browser.shell.checkDefaultBrowser", false);\n')
 let child
 const finish = (code, text) => {
   if (text) console.log(text)
