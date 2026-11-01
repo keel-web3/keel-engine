@@ -255,6 +255,21 @@
     "vector": "bake.host.mesh.steps, bake.host.mesh.layered"
    },
    "textures": "none"
+  },
+  "draw": {
+   "sources": [
+    "draw-mesh.ts (everything before a GL call)",
+    "mesh-instances.ts (compatibleMeshInstances, MESH_INSTANCE_LIMIT)",
+    "bloom.ts (hasBloom, BLOOM_REACH)"
+   ],
+   "header": "keel/bake_draw.hpp",
+   "parts": null,
+   "why": "A frame's plan: a list of draw calls with no structure of its own. Part ids belong to the meshes it points at.",
+   "alone": "plan_mesh_draw takes any single draw",
+   "shared": "meshes by key in MeshTable; a draw's matrix and bloom by reference",
+   "save": "not saved: planned every frame",
+   "textures": "none",
+   "held": "vectors run the real TS mesh pass against a recording GL and compare every shadow and G-buffer call, the instance table and the stats"
   }
  }
 }

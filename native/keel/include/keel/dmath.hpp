@@ -24,6 +24,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 
 namespace keel {
 
@@ -51,6 +52,8 @@ double dhypot(double a, double b);
 /** Math.hypot(a, b, c) to the bit (not dhypot(dhypot(a, b), c): the three squares are summed together). */
 double dhypot(double a, double b, double c);
 /** |v| of a vec3: dhypot of its three components. */
+/** Math.hypot of any number of arguments, to the bit. */
+double dhypot(std::span<const double> v);
 inline double dlen(const std::array<double, 3>& v) { return dhypot(v[0], v[1], v[2]); }
 
 /** JavaScript's Math.PI. */

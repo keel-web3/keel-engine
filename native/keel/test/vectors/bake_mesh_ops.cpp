@@ -56,6 +56,12 @@ BakeWorld draw_world(Draw& r, int boxes, int wedges, int capsules, double far = 
   }
   return w;
 }
+}  // namespace
+
+BakeWorld draw_bake_world(Draw& r, int boxes, int wedges, int capsules, double far) { return draw_world(r, boxes, wedges, capsules, far); }
+
+namespace {
+
 std::string digest(const LookMesh& m) {
   std::string out = hex(m.positions) + " " + hex(m.normals) + " " + hex(m.attrs) + " " + hex(m.bodies) + " " + hex(m.indices) + " " + (m.facade ? hex(*m.facade) : "-") + " ";
   if (const CapsuleShaderData* c = m.capsule_shader.get()) out += hex(c->a) + "/" + hex(c->b) + "/" + hex(std::vector<double>(c->bounds.begin(), c->bounds.end())) + "/" + std::to_string(c->capsules);

@@ -7,6 +7,7 @@ import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
 import { BAKE_ART_OPS } from "./bake-art-ops.ts";
+import { BAKE_DRAW_OPS } from "./bake-draw-ops.ts";
 import { BAKE_MESH_OPS } from "./bake-mesh-ops.ts";
 import { BAKE_INDEXED_OPS } from "./bake-indexed-ops.ts";
 import { BAKE_PORTRAIT_OPS } from "./bake-portrait-ops.ts";
@@ -104,6 +105,7 @@ export const OPS: Record<string, Op> = {
   ...BAKE_PORTRAIT_OPS,
   ...BAKE_ART_OPS,
   ...BAKE_MESH_OPS,
+  ...BAKE_DRAW_OPS,
   ...TREE_OPS,
 };
 

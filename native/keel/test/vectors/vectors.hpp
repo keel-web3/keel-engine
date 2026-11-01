@@ -58,6 +58,8 @@ void add_bake_portrait_ops(Table& table);
 void add_bake_art_ops(Table& table);
 /** Bake's mesh detail: vectors/tools/bake-mesh-ops.ts, op for op. */
 void add_bake_mesh_ops(Table& table);
+/** Bake's draw plan: vectors/tools/bake-draw-ops.ts, op for op. */
+void add_bake_draw_ops(Table& table);
 
 }  // namespace keel::vectors
 

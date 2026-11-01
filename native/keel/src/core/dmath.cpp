@@ -142,4 +142,24 @@ double dhypot(double a, double b, double c) {
   return std::sqrt(sum) * max;
 }
 
+double dhypot(std::span<const double> v) {
+  double max = 0;
+  bool nan = false;
+  for (const double a : v) {
+    const double x = std::fabs(a);
+    if (x == kInf) return kInf;
+    if (std::isnan(x)) nan = true;
+    else if (x > max) max = x;
+  }
+  if (nan) return kNaN;
+  if (max == 0) return 0;
+  double sum = 0, comp = 0;
+  for (const double a : v) {
+    const double n = std::fabs(a) / max, summand = n * n - comp, pre = sum + summand;
+    comp = (pre - sum) - summand;
+    sum = pre;
+  }
+  return std::sqrt(sum) * max;
+}
+
 }  // namespace keel

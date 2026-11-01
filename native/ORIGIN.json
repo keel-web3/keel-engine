@@ -433,8 +433,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/dmath.ts",
-   "verbatim": true,
-   "sha256": "1362bfac6b400859e3cf72a9e136b1ffbf0af690d5b292d2b534dffd059cebbe"
+   "verbatim": false,
+   "sha256": "18e4160f10492af35ac5ba3bbf983d7b9a0f62406f553b0c5e21f4738a85ca9a"
   },
   {
    "path": "native/keel/include/keel/jsmath.hpp",
@@ -810,8 +810,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/dmath.ts",
-   "verbatim": true,
-   "sha256": "81b40f0bb5881293784d2ad84d29f086ed5b2056516d76bb3d8dce4697d69e05"
+   "verbatim": false,
+   "sha256": "08a133b6051c0501f1ea5d194d9a8ae21fc955e9201f840021cb030d89961cda"
   },
   {
    "path": "native/keel/src/core/fdlibm_e_atan2.c",
@@ -1202,6 +1202,7 @@
   "native/keel/CMakeLists.txt",
   "native/keel/include/keel/bake_art.hpp",
   "native/keel/include/keel/bake_detail.hpp",
+  "native/keel/include/keel/bake_draw.hpp",
   "native/keel/include/keel/bake_indexed.hpp",
   "native/keel/include/keel/bake_portrait.hpp",
   "native/keel/include/keel/bake_shapes.hpp",
@@ -1234,6 +1235,7 @@
   "native/keel/src/bake/art.cpp",
   "native/keel/src/bake/atlas.cpp",
   "native/keel/src/bake/bake.cpp",
+  "native/keel/src/bake/draw_plan.cpp",
   "native/keel/src/bake/indexed.cpp",
   "native/keel/src/bake/lod_bounds.cpp",
   "native/keel/src/bake/mesh_detail.cpp",
@@ -1269,6 +1271,7 @@
   "native/keel/test/size/one_ground.cpp",
   "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/bake_art_ops.cpp",
+  "native/keel/test/vectors/bake_draw_ops.cpp",
   "native/keel/test/vectors/bake_indexed_ops.cpp",
   "native/keel/test/vectors/bake_mesh_ops.cpp",
   "native/keel/test/vectors/bake_portrait_ops.cpp",

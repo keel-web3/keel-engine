@@ -489,6 +489,13 @@ function bakeMesh(): string[] {
   return out;
 }
 
+function bakeDraw(): string[] {
+  const out = [line("bake.host.draw.rules", [u(21), u(4000)])];
+  const flags = [0, 2, 4, 6, 3, 512 | 2, 512 | 2 | 4, 512 | 3, 8, 16, 8 | 4, 16 | 4, 32, 64, 64 | 4, 128, 256, 1024, 1024 | 4, 2048, 4096, 4096 | 4, 8192, 16384, 128 | 512 | 2, 8 | 512 | 2, 32768 | 2, 32768, 32768 | 512 | 2, 32768 | 4, 32768 | 128];
+  flags.forEach((bits, i) => { for (const count of [12, 60, 240]) for (const seed of [1, 2]) out.push(line("bake.host.draw.plan", [u(100 + i * 10 + seed), u(bits), u(count)])); });
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -521,6 +528,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-portrait", ts: "darwin-arm64", cases: bakePortrait },
   { name: "bake-art", ts: "any", cases: bakeArt },
   { name: "bake-mesh", ts: "darwin-arm64", cases: bakeMesh },
+  { name: "bake-draw", ts: "darwin-arm64", cases: bakeDraw },
 ];
 
 const check = process.argv.includes("--check");
