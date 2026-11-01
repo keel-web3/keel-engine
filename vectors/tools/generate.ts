@@ -22,6 +22,7 @@ import { SOURCE_STATE, writePin } from "./keel-modules.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 import { TREE_GROWTH_CASES } from "./tree-growth-cases.ts";
 import { TREE_RENDER_CASES } from "./tree-render-cases.ts";
+import { TERRAIN_SUITES } from "./terrain-ops.ts";
 
 import { R180 } from "../../packages/lit/src/constants.ts";
 
@@ -642,6 +643,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "retro", ts: "any", cases: retro },
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
+  ...TERRAIN_SUITES.map((x) => ({ name: x.name, ts: x.ts, cases: () => x.cases(line) })),
   { name: "city", ts: "any", cases: cities },
   { name: "architecture", ts: "any", cases: architecture },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },

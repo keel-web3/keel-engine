@@ -128,6 +128,20 @@
    "ts": "any"
   },
   {
+   "name": "terrain-ground",
+   "file": "suites/terrain-ground.vec",
+   "sha256": "a4f71dc519a2115c7d282be82588b6a71de648e1c7fa1e27884cda698e33ac2b",
+   "cases": 15,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "terrain",
+   "file": "suites/terrain.vec",
+   "sha256": "46baff6a1cba2f80af332508218a8b0cb63f23b09427551116fba33e51dd25fc",
+   "cases": 23,
+   "ts": "any"
+  },
+  {
    "name": "city",
    "file": "suites/city.vec",
    "sha256": "f6528a23a8bd855cf0090521eb249b4c7b0079239322d80eade55e7a29b1c953",

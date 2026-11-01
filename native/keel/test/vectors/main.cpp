@@ -169,6 +169,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_retro_ops(table);
   keel::vectors::add_physics_ops(table);
   keel::vectors::add_road_ops(table);
+  keel::vectors::add_terrain_ops(table);
   keel::vectors::add_bake_store_ops(table);
   keel::vectors::add_bake_view_ops(table);
   keel::vectors::add_bake_indexed_ops(table);
