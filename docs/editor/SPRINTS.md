@@ -219,9 +219,11 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Extensions: manifest, sandboxed panels, new tools and agent tools. Ask before running a project's code.
 - Map workspace from `outline` and `impact`, with agent notes.
 - Quiet, Ask first and Open modes, enforced by the broker, with suggestion cards.
+- Buttons as data, bound to a command, situation, test or prompt.
+- Ask an agent to arrange a layout, add a button or make a small UI, shown as a preview first, personal by default.
 - A list of everything agents added, and Reset to default.
 
-**Gate:** two games of different kinds run in the same editor, and a search of the editor's code finds neither game's words. An agent writes a working panel through the public API alone. In Quiet mode, a test asks an agent for one small change, and writes outside that change become cards. Undo removes every agent addition, and Reset to default keeps the game. An extension can't reach a key or raise a limit.
+**Gate:** two games of different kinds run in the same editor, and a search of the editor's code finds neither game's words. An agent writes a working panel through the public API alone. In Quiet mode, a test asks an agent for one small change, and writes outside that change become cards. Asked for a playtest layout and a button, an agent shows a preview, and nothing moves until it's accepted. Undo removes every agent addition, and Reset to default keeps the game. An extension can't reach a key or raise a limit.
 
 ### E9. Targets
 
@@ -271,8 +273,11 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Relay anyone can run, forwarding sealed bytes. Hosted paid relay comes later, with the owner's approval.
 - Measure how often direct links fail, and how many peers a room holds.
 - Cursors, selection, presence.
+- Pick the link by what's happening, with the priority order and a TCP fallback.
+- Chat, mic, camera and shared screen as dockable panels that float and minimise.
+- Watch a run through inputs and digests, in a real viewport pane, with video as the fallback.
 
-**Gate:** three people and one agent edit together for an hour with dropped connections, and all end with the same bytes. Latency meets the speed table. Two free users on different networks join with no KEEL relay. Blocking the direct link gives a clear message, not a silent failure. The relay can be run by anyone with one command, and a capture of its traffic shows no readable project data.
+**Gate:** three people and one agent edit together for an hour with dropped connections, and all end with the same bytes. Latency meets the speed table. Two free users on different networks join with no KEEL relay. Blocking the direct link gives a clear message, not a silent failure. Mic stays clear while a large asset transfers. Watching a 10-minute run uses far less bandwidth than video and ends on the same digest. A minimised video panel decodes nothing, and calls don't break the speed table. The relay can be run by anyone with one command, and a capture of its traffic shows no readable project data.
 
 ### E14. Memory
 

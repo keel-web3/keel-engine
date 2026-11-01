@@ -789,6 +789,17 @@ Agents can shape the editor to the user's game as they go, in small steps. Norma
 - Everything an agent added shows in one list, with who added it and why, and each item undoes in one step.
 - No mode gets past the safety limits.
 
+### Asking an agent to shape the editor
+
+You can ask an agent to organise things or make something new. "Tidy my panels for a playtest", "add a button that runs this situation", "make a layout for tuning enemies".
+
+- **Layouts:** arrange panels, or save a named workspace.
+- **Buttons:** add one anywhere, bound to a command, a situation, a test or a prompt. It's plain data, so it's easy to change.
+- **Situations:** make a new starting point from what's on screen.
+- **New UI:** a view, a panel or a small flow, using Warp, so it matches.
+
+Asking is what allows it, for that one job. The change shows as a preview first, and nothing moves until you accept. It's one undo. You choose whether it's only yours or for the whole project, and the default is only yours.
+
 ## Performance
 
 Research: [performance](research/performance.md). Five rules: draw only what's on screen and keep data as flat bytes. Never let input wait, and drop stale work. Name every derived result by its content, and keep nothing you can't rebuild. Recompute only what changed, and stop when a result comes out the same. A number with no gate will rot.
@@ -863,7 +874,7 @@ Research: [collab-memory-harness](research/collab-memory-harness.md), [bridge-an
 - **No one online means no live copy.** Git holds the lasting copy, so a room needs nothing kept on a server. Someone joining late catches up from any peer.
 - Backstitch for Godot is the warning: Automerge merges scrambled property order and broke loading. A merge must output what the loader expects, and plain text with a canonical formatter avoids most of that. Measure on real edit traces first.
 
-**How people connect.** WebRTC-style direct links, encrypted end to end [from memory], through `libdatachannel` or Electron's own WebRTC, chosen in E13.
+**How people connect.** WebRTC direct links, encrypted end to end [from memory]. Electron's own WebRTC, in a helper process, because it already brings mic and video and never blocks the panels.
 
 | Way | Who | KEEL pays for |
 | --- | --- | --- |
@@ -877,6 +888,32 @@ Research: [collab-memory-harness](research/collab-memory-harness.md), [bridge-an
 - Relays never read a project. They hold sealed bytes, and peers compact and check them.
 - Every peer sends to every other, so a direct room gets heavy as it grows. Set the free room size from E13's measurements. Six is a guess.
 - Pricing is the owner's call later. Nothing free depends on the paid relay.
+
+**Picking the right link.** WebRTC can send reliably, like TCP, or fast and lossy, like UDP. KEEL picks by what's happening.
+
+| What's happening | Sent | Why |
+| --- | --- | --- |
+| Edits, chat | Reliable, in order | Nothing can be lost |
+| Cursors, cameras, selection | Fast, newest wins | An old cursor is worthless |
+| Mic | Audio track, fast | A late word is worse than a lost one |
+| Camera, shared screen | Video track, only while on | It's the heaviest thing here |
+| Watching someone play | Inputs and digests, reliable | The game is deterministic, so your machine runs the same game |
+| Files, assets | Reliable, by hash, lowest priority | They wait while anyone is talking or playing |
+
+- **Watching a run is exact.** You see the real game at full quality for a tiny part of video's bandwidth. You can scrub, or fork the moment into a situation. Digests show if your copy drifts.
+- **Video is only the fallback,** when a viewer lacks the build, or for a real device or console.
+- When the network is tight, the order is mic, then play, edits, cursors, video, files.
+- If fast links are blocked, everything runs over TCP through a relay. Edits stay fine, and voice gets worse, and the editor says so.
+- Mic and camera are off until you click them, with a clear on-air mark. Sharing a screen shows what's visible first. Agents get no audio or video unless a person turns that on.
+- Direct voice works for a small room. Group video needs a media server, so it joins the paid relay, or a LiveKit server you run yourself.
+
+**In the editor.** Calls are panels, not a separate app.
+
+- People, Chat, Voice, each video and each Watch view are normal docked panels. Move, stack, float to a second monitor, or minimise to a small strip along the edge.
+- A Watch view is a real viewport pane, the same kind Targets uses.
+- Video never sits over the live viewport. It docks beside it, or floats in its own window, like every other panel.
+- A minimised panel keeps the call going, but stops decoding video, so it costs almost nothing. Hidden panes draw nothing.
+- Voice controls stay in the bottom bar, with a shortcut to mute and optional push to talk.
 
 ### Git
 
