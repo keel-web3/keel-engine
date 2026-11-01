@@ -1,0 +1,299 @@
+# KEEL Editor sprints
+
+Status: proposal for the owner, 2026-11-01. Nothing is built. Design: [DESIGN.md](DESIGN.md). Mockups: [mockups/index.html](mockups/index.html). Sprint numbers use `E` so they don't clash with `ENGINE-CONVERSION-SPRINT.md`.
+
+**Private note.** This plan names private and unreleased code, tagged [private]. Editor code stays private until the owner says otherwise. Weft is the owner's own repo, and this plan only requests changes to it.
+
+## The brief
+
+KEEL needs an editor like Unity and Unreal, built around seeing what agents are doing, live if you want. Most users won't code, so it's click-first with drag flows, and code stays one click away. You can change any output by prompting from that spot.
+
+## Goal
+
+A person with no code can open a running game, click any part, change it by hand or by prompt, watch agents work, check it on every target, and share it with a team.
+
+## Rules for every sprint
+
+1. **Every sprint ends in something a person can use,** with a gate that can fail.
+2. **Speed is a gate, not a clean-up.** `editor-perf` runs from E2 on. A sprint fails if any metric in the speed table is more than 10% worse than E2's baseline, or misses the pass line for a metric that sprint owns.
+3. **Every action is a command** from E2 on. Panels, the CLI and agents use the same ones.
+4. **Tested on a real build.** Gates run on a release build, not a dev server.
+5. **Heavy jobs check `uptime`.** Over a load of about 40, use `yuna-mbp`. Refused perf runs aren't passes.
+6. **No GitHub Actions.** Gates run locally, on `yuna-mbp` or on the Windows PC.
+7. **Commit locally.** Push or publish only with the owner's approval.
+8. **Design is reviewed on real screens.** A sprint with UI ends with the owner using it, not reading about it.
+
+## Order
+
+```
+E0 decisions, look test
+ └─ E1 compiler service
+     └─ E2 core and shell
+         └─ E3 viewport ── E4 live play ── E5 scene ─┬─ E6 flow
+                                                     ├─ E7 recipe ── E10 Blender
+                                                     ├─ E8 agents ─┬─ E9 targets
+                                                     │             ├─ E14 memory
+                                                     │             └─ E15 safety
+                                                     ├─ E11 KEEL UI
+                                                     └─ E12 git ── E13 live together
+ E16 bridge needs E13, E15 and a terms check
+ E17 ship needs all of the above that are in the release
+```
+
+After E5, E6, E7, E8, E11 and E12 can run side by side if they don't touch the same files. **First usable editor: E5. First version that shows the idea: E8.**
+
+## Speed table
+
+Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E17 if a goal is missed. Figures are from the design doc, for the M3 Pro gate host.
+
+| Metric | Pass line | Goal | Owned from |
+| --- | --- | --- | --- |
+| Cold start with a project open | 2.5 s | 1.2 s | E2 |
+| Idle memory, all processes | 500 MB | 400 MB | E2 |
+| 1M-row scroll, frame p99 | 8.33 ms | 8.33 ms | E2 |
+| Panel open, p99 | 66 ms | 20 ms p50 | E2 |
+| Viewport added lag | 1 frame | 1 frame | E3 |
+| Hot reload, one value, p99 | 400 ms | 150 ms p50 | E4 |
+| Hot reload, one module, p99 | 1000 ms | 350 ms p50 | E4 |
+| Graph 5,000 nodes, pan, frame p99 | 8.33 ms | 8.33 ms | E6 |
+| Seed thumbnail, p99 | 130 ms | 40 ms p50 | E7 |
+| Live edit, one person to another, p99 | 250 ms, proposed | 100 ms | E13 |
+
+## Sprints
+
+| Sprint | Name | Needs | Size |
+| --- | --- | --- | --- |
+| E0 | Decisions and the look test | Nothing | M |
+| E1 | Compiler service | E0 | M |
+| E2 | Core and shell | E1 | L |
+| E3 | Viewport | E2 | L |
+| E4 | Live play | E3, `sprint/molten-m7` merged [private] | L |
+| E5 | Scene and inspector | E4 | L |
+| E6 | Flow and three doors | E5 | L |
+| E7 | Recipe | E5. Agent-made and edited states arrive with E8 and E10 | L |
+| E8 | Agents in the editor | E5 | L |
+| E9 | Targets | E5, E8, `sprint/target-pipeline` merged [private], open target choices settled | L |
+| E10 | Blender | E7 | M |
+| E11 | KEEL UI | E5 | L |
+| E12 | Git | E5 | M |
+| E13 | Live together | E5, E12 | L |
+| E14 | Memory | E8 | M |
+| E15 | Safety | E8 | M |
+| E16 | Bridge | E13, E15, terms | M |
+| E17 | Ship | The rest | L |
+
+Sizes are guesses: S under a week, M one to two weeks, L two to four, with agents doing most of the building.
+
+### E0. Decisions and the look test
+
+- Get the 12 owner decisions in the design doc, or accept the defaults.
+- Build the same inspector, timeline, small dock and virtual tree in Electron with Weft and in Qt, on a stand-in viewport. Weft takes React's place in the spike plan, with `@weft/ui-core` as its look.
+- Build a small node graph and virtual list in Weft, so the agent tasks in gates 10 and 11 can run.
+- Test a shared texture from a separate viewport process on Mac, Windows and Linux.
+- Run the spike's 13 gates from `research/ui-stack.md`.
+- Find a Windows and a Wayland test host. If none exists, the pick is provisional for that system, the plan says so, and E3 can't pass there.
+
+**Gate:** the owner uses both and picks a shell. Hard gates 3, 4, 5, 9, 10 and 11 pass on every host available, or the pick changes. If Weft fails and Electron passes, React goes on `@weft/ui-core`.
+
+### E1. Compiler service
+
+- Add `molten serve`: a daemon with watch mode.
+- Add spans, levels, args and cost per part to `parts`.
+- Add edit operations that change source by path, not by text search.
+- Fix `molten parts box crate.mol` (`compiler/src/main.cpp:509`). [private]
+- Expose the same calls through MCP.
+
+**Gate:** change one value by path and get a formatted, checked file back in under 50 ms, with no change anywhere else in the file. Every field in `parts` has a span.
+
+### E2. Core and shell
+
+- C++ Core: commands, undo, op log, caches.
+- `keel-editor@1`: JSON-RPC, shared memory ring, Arrow tables.
+- `keel` CLI as a thin client.
+- Electron shell, docking, menus, keyboard map, palette.
+- Build `editor-perf` and the `ref-1m` fixture.
+- Editor kit, in Weft or on top of it: compact density, dock, tree, virtual table.
+
+**Gate:** open a project and undo 1,000 commands from the UI and CLI with matching state. `editor-perf` runs on `yuna-mbp` and reports a baseline. A 1M-row table holds its frame target.
+
+### E3. Viewport
+
+- Viewport process on `keel_gpu`, with the surface path from E0 on Mac and Windows, and Linux behind a fallback.
+- Async readback for picking from the part ids in the G-buffer.
+- Gizmos and overlays.
+- Bridge Molten output to the renderer.
+
+**Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. It adds no more than one frame over a native window, measured. No Windows or Wayland host means no pass there.
+
+### E4. Live play
+
+- Run the live session on Molten's JS output (M7). [private]
+- Tiers: number patch, part rebuild, function swap, column copy, restart by replay.
+- Keyframes for scrubbing.
+- Situations as named replay starts.
+
+- Lower shaders, or show how a shader edit reaches the screen without them, since shaders aren't lowered to JS today.
+
+**Gate:** in a real rendered scene with no restart, change a number, swap a rule, and add a field. Each meets the speed table, and a shader change has a working path. Scrub a 10-minute replay and land on the exact tick. A patch changes a replay digest only when it should.
+
+**If it fails:** add sprint E4b before E5: native code swap, shipping a compiler with the editor. The owner decides on the size cost.
+
+### E5. Scene and inspector
+
+- Add `scene`, `place`, `situation`, `from` and scene-level overrides to Molten, as decisions 7 and 8 land.
+- Scene tree, inspector, field states, drag to place.
+- Situations panel, replay timeline.
+- First-run project.
+
+**Gate:** a person with no code builds a small scene by clicking, plays it, and undoes every step. Every field shows where its value came from. Moving one thing changes one line in the file. **This is the first usable editor.**
+
+### E6. Flow and three doors
+
+- Node graph on a GPU or canvas surface, from flat arrays.
+- Live values on wires.
+- Code editor beside it, with shared selection.
+- Code node for anything the graph can't show.
+
+**Gate:** round-trip every tracked `.mol` file through Flow (327 today) with no byte changed that wasn't edited. Edit in Click, Flow and Code in turn with no loss. A 5,000-node graph holds its frame target.
+
+### E7. Recipe
+
+- Click into a recipe from any part.
+- Three states first: seeded, pinned, burned. Agent-made arrives in E8 and edited in E10.
+- Seed grid with fresh thumbnails, and cost for each choice.
+- `file` and `derive` as level syntax. `agent` in E8, `blender` in E10.
+- `keel_part` extras and digests.
+
+**Gate:** find one part of a unit, change it, and either burn it or keep it generative. Both give the expected digests. A stale burned part is flagged when its recipe changes. Seed thumbnails meet their target.
+
+### E8. Agents in the editor
+
+- Run Claude, Codex and others as their own CLI, under the user's login.
+- Prompt from any selection, with its path attached.
+- Agent timeline, world marks, before and after, keep or undo.
+- Basic broker and permissions.
+- A shadow checkpoint before each agent turn.
+- `agent` level and the agent-made state.
+- Live view of an agent's copy, which is a git worktree until E13.
+
+**Gate:** select a ship, ask for a change, watch it appear live, then keep it or undo it. One undo removes the whole change. Pausing an agent stops it within a second. Two agents never share one worktree. Restoring a shadow checkpoint brings back everything on disk, including what a shell command changed.
+
+### E9. Targets
+
+- Target workspace with lockstep panes and one input log.
+- All nine Molten changes in the design doc's Targets section, including one joined `fix` and `fit --replay`.
+- Add `board`, `screen`, `limit`, `layer` and `overflow`, if decision 9 is yes.
+- Link SameBoy. Run ares and mGBA as processes. MesenCE stays an optional install.
+- The tier and survival table.
+- Build the Gradius-style NES example.
+
+**Gate:** the NES example builds by rules. Clicking any cut piece names the rule that cut it. Changing a rule by hand or by agent rebuilds only what it should. Replays match on every shared field within a replay group, and other panes compare by frame only. The target gate results stay as measured or better.
+
+### E10. Blender
+
+- Spike first, on a real Blender.
+- GPL add-on in its own repo, over files, with a small verb list.
+- Send a part out and back, with `blender` as a level and the edited state.
+- Rebase when the recipe changes.
+
+**Gate:** send one part to Blender, change it, bring it back, change the recipe, and get a clear rebase choice. The link to the recipe survives. Nothing runs if Blender isn't installed.
+
+### E11. KEEL UI
+
+- Fix the bugs found in `research/keel-ui-audit.md`.
+- Skins, including a plain cheap skin.
+- `screen` to `ScreenDoc`, then presenters per target.
+- Screen editor.
+
+**Gate:** one screen renders on native, web and one 8-bit target, in generative and plain skins, from one source. It works with a keyboard and a controller. The plain skin is smaller than the generative skin on every target, and the design doc gets the measured figure.
+
+### E12. Git
+
+- Checkpoints as normal git commits, from the op log.
+- Merge driver for Molten files and manifests.
+- Large files in LFS, with a size check.
+
+**Gate:** two branches that change the same scene merge cleanly, or show a clear choice with both pictures. No checkpoint has holes: restoring any of them gives the same digest.
+
+### E13. Live together
+
+- Loro text per file, last-writer-wins for manifests. Needs decision 4.
+- Thin relay, self-hostable.
+- Cursors, selection, presence.
+
+**Gate:** three people and one agent edit together for an hour with dropped connections, and all end with the same bytes. Latency meets the speed table. The relay can be run by anyone with one command.
+
+### E14. Memory
+
+- Markdown memory in git, personal and team.
+- Rebuildable SQLite index with FTS5 and `sqlite-vec`.
+- Review before a note becomes team memory.
+
+**Gate:** delete the index, rebuild it, and get the same results. A wrong note can be traced to who wrote it and removed. No LangChain unless a real need appears.
+
+### E15. Safety
+
+- Harden the broker and sandbox.
+- Taint for content read from outside.
+- Limits on spend, files, network and computer control.
+
+**Gate:** a break-in test passes, with prompts hidden in a page, a file and a code comment. An agent can't reach a key, push, publish or leave its limits. The owner reviews the result.
+
+### E16. Bridge
+
+- Check each provider's terms in writing first, and stop if they say no.
+- Share agents and usage on the Technomancy wire, with Agorix's sharing model. [private]
+- Team API keys first.
+
+**Gate:** a teammate uses a shared agent within set limits, and usage is correct for each person. Turning sharing off stops it at once. No secret leaves its owner's machine.
+
+### E17. Ship
+
+- Signed installers for Mac, Windows and Linux.
+- Accessibility pass on all panels.
+- Docs, starter projects, and an hour-one test.
+
+**Gate:** a new person installs it, makes a change and plays it in under 10 minutes on each system. All pass lines hold, and the owner has accepted any missed goal, including on the low PC. No test passes only on this Mac.
+
+## Requests to Weft
+
+Weft needs these before the sprint shown. Details: [research/weft-warp.md](research/weft-warp.md).
+
+| Need | By |
+| --- | --- |
+| Small dock, virtual tree, small graph, for the test | E0 |
+| Denser stop, about 22 px rows | E2 |
+| Full dock, tree, virtual table | E2 |
+| Sweep off for rows and fields | E2 |
+| Full node graph on a surface | E6 |
+| Code editor binding | E6 |
+
+## Changes wanted elsewhere
+
+This session didn't change these.
+
+| Where | Change |
+| --- | --- |
+| `keel-space/docs/MOLTEN.md` | `scene`, `place`, `situation`, one `fix` with target scope, `file`, `derive`, `agent` and `blender` levels |
+| `keel-space/docs/TARGETS.md` | `board`, `screen`, `limit`, `layer`, `overflow`. Check each emulator's licence and status |
+| `keel-space/docs/ENGINE-CONVERSION-SPRINT.md` | Point its Editor section here |
+| `keel-space/docs/STATUS.md` | Add the editor track |
+
+## Risks
+
+| Risk | What happens | Answer |
+| --- | --- | --- |
+| Weft stays young | Panels stall | React on `@weft/ui-core`. E0 decides |
+| Electron feels slow or looks webby | Users judge it | Speed gates, dense design, GPU panels, Qt as the way out |
+| Mac shared textures fail | No separate viewport process | Tested in E0. A small native add-on, or the viewport moves in-process |
+| JS live session fails on rendering | Slow reloads | E4 tests it. E4b swaps native code and ships a compiler |
+| Three doors lose data | Trust is gone | Code nodes, and the E6 round-trip gate |
+| Provider terms change | Harness or bridge breaks | API keys as fallback |
+| Scope | 18 sprints is a lot | E5 and E8 are stopping points that still work |
+
+## Still open
+
+- Whether the editor is open source, paid or hosted. Needed before E8.
+- No Windows or Wayland test host is confirmed, and E0 needs one.
+- The low PC is a stand-in. E17 needs a real one.
+- The 8-bit tick rate, NES board and name of the shared `gbc` cut, from the target work.

@@ -1,0 +1,416 @@
+<meta charset="utf-8">
+<script>document.documentElement.dataset.theme="dark";document.documentElement.dataset.expression="quiet";document.documentElement.dataset.density="compact"</script>
+<title>KEEL Editor Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="warp/warp.css">
+<link rel="stylesheet" href="warp/warp-components.css">
+<style>
+/* The customisation test: stock Warp CSS and sweep code, re-themed from KEEL Studio's tokens. Studio's fonts, hexes and 2px corners. */
+@font-face{font-family:"Keel Text";src:url(assets/fonts/StratusText-Regular.woff2) format("woff2");font-display:swap;unicode-range:U+30-39,U+41-5A,U+61-7A}
+@font-face{font-family:"Keel Display";src:url(assets/fonts/StratusTitle-Regular.woff2) format("woff2");font-display:swap}
+:root,[data-expression]{--warp-seed-accent-h:272;--warp-seed-accent-c:.2;--warp-ref-neutral-h:265;--warp-ref-neutral-c:.01;
+ --warp-font-sans:"Keel Text","Noto Sans",system-ui,sans-serif;--warp-font-display:"Keel Display","Keel Text",system-ui,sans-serif;--warp-font-mono:"DM Mono",ui-monospace,monospace;
+ --warp-color-sweep:#8d9bff;--warp-frame-corner:5px;--warp-frame-weight:1.5px;--warp-frame-stroke:2}
+:root{color-scheme:dark;
+ --page:#0c0d10;--sunk:#08090b;--surf:#15171b;--raise:#1b1e23;
+ --line:#2a2e35;--line2:#3b404a;--tx:#f2f3f5;--tx2:#a0a6b1;--tx3:#7b818c;
+ --ac:#4553e6;--ac2:#8d9bff;--acs:#4553e62e;--sw:#8d9bff;--onac:#fff;
+ --tm:#ff5f79;--tms:#ff5f792e;--am:#ffd479;--ams:#ffd4792e;--bad:#ff704d;--bads:#ff704d2e;
+ --sans:"Keel Text","Noto Sans",system-ui,sans-serif;--title:"Keel Display","Keel Text",system-ui,sans-serif;--mono:"DM Mono",ui-monospace,"SF Mono",Menlo,monospace;
+ --ease:cubic-bezier(.65,0,.35,1)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--tx);font:400 12px/1.35 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden;font-feature-settings:"tnum","cv11"}
+button,input{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:default}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+img{display:block}.px{image-rendering:pixelated}
+.mono{font-family:var(--mono);font-size:11px}.dim{color:var(--tx2)}.dim3{color:var(--tx3)}.ac{color:var(--ac2)}
+.app{height:100dvh;display:grid;grid-template-rows:28px 34px minmax(0,1fr) 22px;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+
+/* menu bar + tool bar */
+.menu{display:flex;align-items:center;gap:2px;padding-inline:8px;background:var(--sunk);border-bottom:1px solid var(--line);min-width:0;overflow:hidden}
+.mark{display:flex;align-items:center;margin-right:12px}.mark img{height:13px;width:auto}
+.menu .mi{padding:3px 7px;color:var(--tx2);border-radius:2px;white-space:nowrap}.menu .mi:hover{background:var(--raise);color:var(--tx)}
+.menu .sp{flex:1}
+.save{color:var(--tx3);font:400 11px var(--mono);white-space:nowrap}
+.tools{display:flex;align-items:stretch;background:var(--surf);border-bottom:1px solid var(--line);min-width:0;overflow-x:auto;scrollbar-width:none}
+.tabs{display:flex;align-items:stretch}
+.tab{position:relative;padding-inline:13px;color:var(--tx2);font:400 11px var(--sans);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.tab:hover{color:var(--tx)}
+.tab[aria-selected=true]{color:var(--tx);background:var(--page)}
+.tab[aria-selected=true]::after{content:"";position:absolute;inset:0 0 auto;height:1.5px;background:var(--ac)}
+.tab kbd{font:400 10px var(--mono);color:var(--tx3);margin-left:6px}
+.tools .sp{flex:1;min-width:12px}
+.tg{display:flex;align-items:center;gap:6px;padding-inline:10px;border-left:1px solid var(--line);white-space:nowrap}
+.btn{min-block-size:0;height:22px;padding-inline:10px;border-radius:2px;font:800 10px/1 var(--sans);letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;background:var(--raise);color:var(--tx)}
+.btn.pri{background:var(--ac);color:var(--onac)}
+.btn.ghost{background:none}
+.who{display:flex}.who i{width:20px;height:20px;border-radius:50%;margin-left:-4px;display:grid;place-items:center;font:500 8px var(--mono);font-style:normal;border:1.5px solid var(--surf)}
+
+/* docks */
+.view{min-height:0;min-width:0;display:none;background:var(--line);gap:1px}
+.view.on{display:grid}
+.pane{background:var(--surf);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.ph{height:24px;flex:none;display:flex;align-items:center;gap:6px;padding-inline:8px;background:var(--sunk);border-bottom:1px solid var(--line);color:var(--tx2);font-weight:500;white-space:nowrap}
+.ph b{font-weight:500;color:var(--tx)}.ph .sp{flex:1}
+.pb{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.sec{padding:6px 8px 3px;font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);display:flex;justify-content:space-between}
+
+/* sweep: Warp's signature, used only for what someone else changed */
+.swp{position:relative}
+.swp::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 1px var(--sw);background:color-mix(in oklab,var(--acs) 45%,transparent);clip-path:inset(0 100% 0 0);animation:swp 1900ms var(--ease) forwards}
+@keyframes swp{0%{clip-path:inset(0 100% 0 0);opacity:1}32%{clip-path:inset(0 0 0 0);opacity:1}70%{opacity:1}100%{clip-path:inset(0 0 0 0);opacity:0}}
+@media (prefers-reduced-motion:reduce){.swp::after{animation:none;clip-path:none;opacity:.5}}
+
+/* tree */
+.row{display:flex;align-items:center;gap:6px;height:22px;padding-inline:8px;width:100%;text-align:left;white-space:nowrap;color:var(--tx)}
+.row:hover{background:var(--raise)}
+.row[aria-selected=true]{background:var(--acs);box-shadow:inset 1.5px 0 0 var(--ac)}
+.row .g{width:12px;height:12px;flex:none;color:var(--tx3)}.row .t{flex:1;overflow:hidden;text-overflow:ellipsis}
+.row .n{font:400 10.5px var(--mono);color:var(--tx3)}
+.dot{width:6px;height:6px;border-radius:50%;flex:none}
+.sit{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:5px 8px;width:100%;text-align:left;align-items:center}
+.sit:hover{background:var(--raise)}.sit img{width:62px;height:35px;object-fit:cover;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.sit[aria-selected=true]{background:var(--acs)}.sit[aria-selected=true] img{box-shadow:0 0 0 1px var(--ac)}
+.sit small{display:block;font-size:10.5px;color:var(--tx3)}
+
+/* viewport */
+.vp{position:relative;background:#05070a;overflow:hidden;container-type:size;min-height:0;min-width:0}
+.fr{position:absolute;left:50%;top:50%;width:max(100cqw,177.78cqh);aspect-ratio:16/9;transform:translate(-50%,-50%)}
+.fr img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .16s linear}.fr img.on{opacity:1}
+.heat{position:absolute;border-radius:50%;mix-blend-mode:screen;pointer-events:none;background:radial-gradient(closest-side,oklch(.82 .17 55) 0%,oklch(.6 .2 35 / .55) 42%,transparent 100%);opacity:var(--h,.1);transition:opacity .5s}
+.sel{--ac:#8d9bff;position:absolute;left:27%;top:52.5%;width:46.5%;height:30%;
+ background:linear-gradient(var(--ac),var(--ac)) 0 0/11px 1.5px,linear-gradient(var(--ac),var(--ac)) 0 0/1.5px 11px,linear-gradient(var(--ac),var(--ac)) 100% 0/11px 1.5px,linear-gradient(var(--ac),var(--ac)) 100% 0/1.5px 11px,linear-gradient(var(--ac),var(--ac)) 0 100%/11px 1.5px,linear-gradient(var(--ac),var(--ac)) 0 100%/1.5px 11px,linear-gradient(var(--ac),var(--ac)) 100% 100%/11px 1.5px,linear-gradient(var(--ac),var(--ac)) 100% 100%/1.5px 11px;background-repeat:no-repeat}
+.tag{position:absolute;font:500 10px var(--mono);padding:1px 5px;background:var(--ac);color:#0c0d10;white-space:nowrap;border-radius:1px}
+.sel .tag{left:0;top:-17px}
+.mk{position:absolute;font:400 10px var(--mono);color:var(--tx);background:oklch(.135 .005 80 / .8);padding:1px 4px;white-space:nowrap;border-left:1.5px solid var(--bad)}
+.cur{position:absolute;left:0;top:0;transition:transform .9s var(--ease);pointer-events:none;z-index:3}
+.cur svg{display:block}.cur span{position:absolute;left:12px;top:13px;font:500 10px var(--sans);padding:1px 5px;border-radius:1px;white-space:nowrap}
+.hud{position:absolute;left:8px;top:8px;display:flex;gap:1px;z-index:3}
+.hud button{height:22px;padding-inline:7px;background:oklch(.135 .005 80 / .86);color:var(--tx2);font:400 10.5px var(--mono)}
+.hud button[aria-pressed=true]{color:var(--tx);box-shadow:inset 0 -1.5px 0 var(--ac)}
+.stat{position:absolute;right:8px;top:8px;z-index:3;font:400 10.5px var(--mono);color:var(--tx2);text-align:right;line-height:1.5;background:oklch(.135 .005 80 / .86);padding:3px 7px}
+.stat b{font-weight:500;color:var(--ac2)}
+.ask{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(520px,calc(100% - 20px));background:var(--surf);box-shadow:0 0 0 1px var(--line2),5px 6px 0 #f4f0e850;z-index:4;border-radius:2px}
+.ask form{display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;height:30px}
+.ask input{flex:1;min-width:0;background:none;border:0;outline:0}.ask input::placeholder{color:var(--tx3)}
+.chips{display:flex;gap:4px;padding:0 6px 6px;overflow:hidden}
+.chip{height:20px;padding-inline:6px;border:1px solid var(--line);border-radius:2px;color:var(--tx2);white-space:nowrap;font-size:11px}.chip:hover{color:var(--tx);border-color:var(--line2)}
+
+/* inspector */
+.f{display:grid;grid-template-columns:92px 1fr auto;gap:6px;align-items:center;min-height:24px;padding-inline:8px}
+.f:hover{background:var(--raise)}.f .l{color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f .v{font:400 11px var(--mono);display:flex;align-items:center;gap:6px;min-width:0}
+.rail{position:relative;flex:1;height:3px;background:var(--line);min-width:30px}.rail i{position:absolute;inset:0 auto 0 0;background:var(--tx3);transition:width .5s}.f.ag .rail i{background:var(--ac)}
+.st{font:500 9.5px var(--mono);padding:0 3px;border-radius:1px;letter-spacing:.02em;white-space:nowrap}
+.st.live{color:var(--tm)}.st.seed{color:var(--tx3)}.st.pin{color:var(--am)}.st.burn{color:var(--bad)}.st.edit{color:var(--tx)}.st.agent{color:var(--ac2)}
+.ident{padding:8px;display:grid;gap:2px;border-bottom:1px solid var(--line)}.ident h2{font:400 15px var(--title);letter-spacing:-.01em}
+.doors{display:flex;margin-top:6px;border:1px solid var(--line);border-radius:2px;width:max-content}.doors button{padding:2px 9px;color:var(--tx2)}.doors button+button{border-left:1px solid var(--line)}.doors button:hover,.doors .on{color:var(--tx);background:var(--raise)}
+.feed li{display:grid;grid-template-columns:42px 1fr;gap:6px;padding:4px 8px;border-bottom:1px solid color-mix(in oklab,var(--line) 55%,transparent)}
+.feed time{font:400 10px var(--mono);color:var(--tx3);padding-top:1px}.feed small{display:block;color:var(--tx3);font-size:10.5px}
+.feed .wait{display:flex;gap:4px;margin-top:4px}
+.prompt{display:flex;align-items:center;gap:5px;padding:4px;border-top:1px solid var(--line);background:var(--sunk)}.prompt input{flex:1;min-width:0;height:22px;padding-inline:6px;background:var(--surf);border:1px solid var(--line);border-radius:2px;outline:0}.prompt input:focus{border-color:var(--sw)}
+
+/* timeline */
+.tlb{display:grid;grid-template-columns:62px 1fr;min-height:0;flex:1}
+.lanes{display:grid;grid-auto-rows:1fr;border-right:1px solid var(--line);font:400 10px var(--mono);color:var(--tx3)}.lanes span{display:flex;align-items:center;padding-left:8px;border-bottom:1px solid var(--line)}
+.track{position:relative;display:grid;grid-auto-rows:1fr;background:var(--sunk);touch-action:none}.track>div{position:relative;border-bottom:1px solid var(--line)}
+.ev{position:absolute;top:3px;bottom:3px;min-width:2px;background:var(--line2)}.ev.a{background:var(--ac)}.ev.t{background:var(--tm)}.ev.s{background:color-mix(in oklab,var(--tx3) 45%,transparent);display:flex;align-items:center;padding-inline:4px;color:var(--tx);font-size:10px;overflow:hidden;white-space:nowrap}
+.ph-line{position:absolute;top:0;bottom:0;width:1px;background:var(--tx);z-index:2;pointer-events:none}.ph-line::before{content:"";position:absolute;left:-4px;top:0;border:4px solid transparent;border-top:5px solid var(--tx)}
+
+/* status */
+.bar{display:flex;align-items:center;gap:14px;padding-inline:8px;background:var(--sunk);border-top:1px solid var(--line);font:400 10.5px var(--mono);color:var(--tx3);white-space:nowrap;overflow:hidden}.bar .sp{flex:1}.bar b{font-weight:500;color:var(--tx2)}.bar i{font-style:normal;color:var(--ac2)}
+
+/* flow */
+.graph{position:relative;background:var(--page);overflow:auto;min-height:0}
+.gin{position:relative;width:980px;height:560px}
+.gin svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.gin path{fill:none;stroke:var(--line2);stroke-width:1.25}.gin path.on{stroke:var(--ac);stroke-dasharray:4 5;animation:dash .9s linear infinite}@keyframes dash{to{stroke-dashoffset:-9}}
+.node{position:absolute;width:172px;background:var(--surf);box-shadow:0 0 0 1px var(--line);border-radius:2px;user-select:none;touch-action:none}.node:hover{box-shadow:0 0 0 1px var(--line2)}
+.node[aria-selected=true]{box-shadow:0 0 0 1px var(--ac)}
+.nh{display:flex;gap:6px;align-items:center;height:22px;padding-inline:7px;border-bottom:1px solid var(--line);font:500 10px var(--mono);color:var(--tx3)}.nh .sp{flex:1}
+.nb{padding:5px 7px 6px}.nb b{font-weight:500;display:block}.nb span{font:400 11px var(--mono);color:var(--tx2)}
+.nb img{width:100%;height:56px;object-fit:cover;margin-top:5px}
+.tierc{color:var(--ac2)}.tierf{color:var(--tm)}
+.code{font:400 11.5px/19px var(--mono);padding:6px 0;white-space:pre;tab-size:2}
+.cl{display:grid;grid-template-columns:32px 1fr;padding-right:10px}.cl s{text-decoration:none;color:var(--tx3);text-align:right;padding-right:10px}.cl.hit{background:var(--acs);box-shadow:inset 1.5px 0 0 var(--ac)}
+.k{color:var(--ac2)}.c{color:var(--tx3)}
+
+/* recipe */
+.ship{position:relative;flex:1;min-height:0;background:#10151b;overflow:hidden;display:grid;place-items:center;container-type:size}
+.shipi{position:relative;width:min(92cqw,calc(92cqh*2.696));aspect-ratio:1240/460}.shipi img{width:100%;height:100%;object-fit:contain}
+.hot{position:absolute;width:13px;height:13px;margin:-6px;border-radius:50%;border:1.5px solid var(--tx);background:oklch(.135 .005 80 / .6)}.hot:hover{border-color:var(--ac)}.hot[aria-selected=true]{background:var(--ac);border-color:var(--ac)}
+.hot span{position:absolute;left:17px;top:-3px;font:500 10px var(--mono);white-space:nowrap;background:oklch(.135 .005 80 / .82);padding:1px 4px}
+.levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+.lv{background:var(--surf);padding:6px 8px;text-align:left}.lv:hover{background:var(--raise)}.lv[aria-selected=true]{background:var(--acs)}
+.lv div{height:62px;background:#07090c;display:grid;place-items:center;overflow:hidden;margin-bottom:5px}.lv img{width:100%;height:62px;object-fit:contain}.lv small{display:block;color:var(--tx3);font:400 10px var(--mono)}
+.seeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line)}
+.sd{background:#10151b;position:relative;aspect-ratio:2/1;overflow:hidden}.sd img{width:100%;height:100%;object-fit:cover}.sd span{position:absolute;left:3px;bottom:2px;font:400 9.5px var(--mono);color:var(--tx);background:oklch(.135 .005 80 / .75);padding:0 3px}.sd[aria-selected=true]{outline:1.5px solid var(--ac);outline-offset:-1.5px}
+.seg{display:grid;grid-template-columns:repeat(5,1fr);margin:4px 8px;border:1px solid var(--line);border-radius:2px}.seg button{padding:3px 0;color:var(--tx2);font-size:11px;text-align:center}.seg button+button{border-left:1px solid var(--line)}.seg button:hover{color:var(--tx)}.seg .on{background:var(--acs);color:var(--ac2)}
+.note{padding:4px 8px 8px;color:var(--tx2);line-height:1.45}
+
+/* targets */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:1px;background:var(--line);overflow:auto;align-content:start;flex:1;min-height:0}
+.tc{background:var(--surf);text-align:left;display:flex;flex-direction:column}.tc:hover{background:var(--raise)}.tc[aria-selected=true]{box-shadow:inset 0 0 0 1px var(--ac)}
+.tc .im{aspect-ratio:4/3;background:#000;overflow:hidden;display:grid;place-items:center}.tc img{width:100%;height:100%;object-fit:contain}
+.tc .m{padding:5px 7px 6px;display:grid;gap:3px}.tc .nm{display:flex;justify-content:space-between;font-weight:500}
+.bud{height:3px;background:var(--line);position:relative}.bud i{position:absolute;inset:0 auto 0 0;background:var(--ac)}.bud i.w{background:var(--am)}.bud i.b{background:var(--bad)}
+.pass{font:500 10px var(--mono);color:var(--ac2)}.pass.b{color:var(--bad)}.pass.n{color:var(--tx3)}
+.scrub{display:flex;align-items:center;gap:8px;padding:4px 8px;border-bottom:1px solid var(--line);background:var(--sunk);flex-wrap:wrap}.fseg{display:flex;border:1px solid var(--line);border-radius:2px}.fseg button{padding:2px 8px;font:400 11px var(--mono);color:var(--tx2)}.fseg button+button{border-left:1px solid var(--line)}.fseg .on{background:var(--acs);color:var(--ac2)}
+.mx{width:100%;border-collapse:collapse;font-size:11.5px}.mx th{font:500 10px var(--mono);color:var(--tx3);text-align:center;padding:4px 2px;position:sticky;top:0;background:var(--surf);border-bottom:1px solid var(--line)}.mx th:first-child,.mx td:first-child{text-align:left;padding-left:8px;white-space:nowrap}
+.mx td{height:23px;border-bottom:1px solid color-mix(in oklab,var(--line) 55%,transparent);text-align:center;padding:0}.mx td button{width:100%;height:22px;font:500 10px var(--mono)}.mx td button:hover{background:var(--raise)}.mx td button[aria-selected=true]{box-shadow:inset 0 0 0 1px var(--ac)}
+.K{color:var(--ac2)}.L{color:var(--am)}.D{color:var(--bad)}.O{color:var(--tm)}.tierh td{font:500 10px var(--mono);color:var(--tx3);padding-top:6px;text-transform:uppercase;letter-spacing:.08em;border:0}
+
+/* agents, team, plan */
+.step{display:grid;grid-template-columns:16px 1fr auto;gap:7px;padding:6px 10px;border-bottom:1px solid color-mix(in oklab,var(--line) 55%,transparent);align-items:start}.step i{width:7px;height:7px;margin:4px;border-radius:50%;background:var(--line2)}.step.ok i{background:var(--ac)}.step.now i{background:var(--am)}.step small{display:block;color:var(--tx3);font-size:10.5px}
+.ba{position:relative;height:260px;flex:none;overflow:hidden;background:#000;container-type:size;touch-action:none;border-bottom:1px solid var(--line)}.ba .fr{pointer-events:none}.ba .aft{position:absolute;inset:0;overflow:hidden}.ba .div{position:absolute;top:0;bottom:0;width:1px;background:var(--tx)}.ba .lab{position:absolute;top:6px;font:500 10px var(--mono);background:oklch(.135 .005 80 / .85);padding:1px 5px}
+.perm{display:grid;grid-template-columns:1fr auto;align-items:center;padding:3px 8px;min-height:24px}.lvl{display:flex;border:1px solid var(--line);border-radius:2px}.lvl button{padding:1px 6px;font-size:10.5px;color:var(--tx3)}.lvl .on{background:var(--raise);color:var(--tx)}
+.meter{margin:4px 8px 8px;height:4px;background:var(--line);position:relative}.meter i{position:absolute;inset:0 auto 0 0;background:var(--ac)}
+.view.plan{background:var(--page);overflow:auto}.view.plan.on{display:block}
+.pw{max-width:1040px;margin-inline:auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+.pw h1{font:400 34px/1.08 var(--title);letter-spacing:-.03em;text-wrap:balance;max-width:24ch}.pw h2{font:500 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);margin-bottom:8px}
+.pw p{font-size:13.5px;line-height:1.55;color:var(--tx2);max-width:68ch}.pw p b{color:var(--tx);font-weight:500}
+.stack{display:grid;gap:1px;background:var(--line);border:1px solid var(--line)}.lyr{display:grid;grid-template-columns:110px 1fr auto;gap:12px;background:var(--surf);padding:9px 10px;align-items:center}.lyr b{font-weight:500}.lyr span{color:var(--tx2);min-width:0}.lyr em{font:500 10px var(--mono);font-style:normal}
+.tbl{width:100%;border-collapse:collapse}.tbl th{font:500 10px var(--mono);text-align:left;color:var(--tx3);padding:4px 8px;border-bottom:1px solid var(--line)}.tbl td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12px}.tbl td:first-child{font:500 11px var(--mono);color:var(--ac2);white-space:nowrap}.tbl td:nth-child(3){color:var(--tx2)}
+.scroll{overflow-x:auto}
+.mocknote{color:var(--tx3);font:400 10.5px var(--mono)}
+
+/* layouts */
+#v-scene{grid-template-columns:232px minmax(0,1fr) 292px;grid-template-rows:minmax(0,1fr) 112px}
+#v-scene .left{grid-row:1/3}#v-scene .vp{grid-column:2;grid-row:1}#v-scene .right{grid-column:3;grid-row:1/3}#v-scene .tl{grid-column:2;grid-row:2}
+#v-flow{grid-template-columns:minmax(0,1fr) 400px}
+#v-recipe{grid-template-columns:200px minmax(0,1fr) 292px}
+#v-targets{grid-template-columns:minmax(0,1fr) 400px}
+#v-agents{grid-template-columns:220px minmax(0,1fr) 280px}
+#v-team{grid-template-columns:minmax(0,1fr) 340px}
+@media (max-width:1000px){
+ body{overflow:auto}.app{height:auto;min-height:100dvh;grid-template-rows:28px 34px auto 22px}
+ .view.on{display:flex;flex-direction:column;gap:1px}.pane{max-height:none}.view.plan.on{display:block}
+ .vp{height:56vw;min-height:240px;flex:none}#v-scene .vp{order:-1}.graph{height:420px;flex:none}.pb{overflow:visible}.graph.pb{overflow:auto}.tgrid{overflow:visible}.ship{min-height:220px;height:44vw;flex:none}
+ .menu .mi{display:none}.tl{height:112px;flex:none}.lyr{grid-template-columns:1fr}
+}
+</style>
+
+<div class="app">
+ <div class="menu">
+  <span class="mark"><img src="assets/keel-wordmark.png" alt="KEEL"></span>
+  <button class="mi">File</button><button class="mi">Edit</button><button class="mi">Scene</button><button class="mi">Build</button><button class="mi">Agents</button><button class="mi">Window</button><button class="mi">Help</button>
+  <span class="sp"></span><span class="save">orbit-run · checkpoint 41 · saved</span>
+ </div>
+ <div class="tools">
+  <div class="tabs" role="tablist" id="tabs"></div><span class="sp"></span>
+  <div class="tg"><span class="dim">Target</span><button class="btn ghost">Native</button></div>
+  <div class="tg"><button class="btn pri">▶ Play</button><button class="btn ghost">Replay</button></div>
+  <div class="tg"><span class="who" style="padding-left:4px"><i style="background:var(--acs);color:var(--ac2)">AI</i><i style="background:var(--tms);color:var(--tm)">RA</i><i style="background:var(--raise)">YOU</i></span></div>
+ </div>
+
+ <!-- SCENE -->
+ <section class="view" id="v-scene">
+  <div class="pane left">
+   <div class="ph"><b>Scene</b><span class="sp"></span><span class="mono dim3">8</span></div>
+   <div class="pb" style="flex:1.1" id="tree"></div>
+   <div class="ph"><b>Situations</b><span class="sp"></span><button class="dim">+ New</button></div>
+   <div class="pb" style="flex:1" id="sits"></div>
+  </div>
+  <div class="vp" id="vp">
+   <div class="fr" id="fr">
+    <img src="assets/native-fight.jpg" alt="The player's ship flying over Earth, a real KEEL frame" class="on" data-f="fight">
+    <img src="assets/native-station.jpg" alt="The ship approaching the station" data-f="station">
+    <img src="assets/native-dock.jpg" alt="The station market screen" data-f="dock">
+    <div id="ovl">
+     <div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div><div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div><div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div>
+     <div class="sel" id="sel"><span class="tag">Player ship · Interceptor</span></div>
+     <span class="mk" style="left:50.5%;top:40%">Station · 645 m</span><span class="mk" style="left:14.5%;top:50%">Pirate 2 · patrol</span>
+    </div>
+   </div>
+   <div class="cur" id="c1"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--ac)" stroke="#000" stroke-width=".7"/></svg><span style="background:var(--ac);color:var(--onac)">Art agent</span></div>
+   <div class="cur" id="c2" style="transform:translate(18cqw,20cqh);transition-duration:2.6s"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--tm)" stroke="#000" stroke-width=".7"/></svg><span style="background:var(--tm);color:#0c0d10">Rae</span></div>
+   <div class="hud"><button aria-pressed="true">Lit</button><button>Wire</button><button>Heat</button><button>Parts</button></div>
+   <div class="stat"><b>120 fps</b> · 8.1 ms<br>Live · hot patch 42 ms</div>
+   <div class="ask"><form id="askf"><span class="ac mono">✦</span><input id="ask" aria-label="Ask about the selected ship" placeholder="Change this ship…"><span class="mono dim3">Player ship</span><button class="btn" type="submit">Ask</button></form>
+    <div class="chips"><button class="chip" data-a="Hotter engines">Hotter engines</button><button class="chip" data-a="Slimmer wings">Slimmer wings</button><button class="chip" data-a="Show me 8 options">Show me 8 options</button><button class="chip" data-a="Open the recipe">Open the recipe</button></div></div>
+  </div>
+  <div class="pane right">
+   <div class="ph"><b>Inspector</b><span class="sp"></span><span class="mono dim3">Ship</span></div>
+   <div class="pb" style="flex:1.25">
+    <div class="ident"><h2>Player ship</h2><span class="dim">kind <span class="mono">Ship</span> · tier <span class="mono ac">core</span> · must survive every target</span>
+     <div class="doors"><button class="on">Click</button><button data-go="flow">Flow</button><button data-go="flow">Code</button></div></div>
+    <div class="sec"><span>Live</span><span>replay</span></div><div id="flive"></div>
+    <div class="sec"><span>Tuning</span></div><div id="ftune"></div>
+    <div class="sec"><span>Art</span></div><div id="fart"></div>
+   </div>
+   <div class="ph"><span class="dot" style="background:var(--ac)"></span><b>Art agent</b><span class="dim">working</span><span class="sp"></span><button id="stop" class="btn ghost" style="height:18px">Pause</button></div>
+   <ul class="pb feed" id="feed" style="flex:1" aria-live="polite"></ul>
+   <form class="prompt" id="pf"><input id="pi" aria-label="Talk to the art agent" placeholder="Talk to this agent"><button class="btn" type="submit">Send</button></form>
+  </div>
+  <div class="pane tl">
+   <div class="ph"><b>Replay</b><span class="mono dim" id="tc">00:00.00</span><span class="sp"></span><span class="dim3">drag to scrub</span></div>
+   <div class="tlb"><div class="lanes"><span>Game</span><span>Agents</span><span>Team</span></div>
+    <div class="track" id="trk"><div><span class="ev s" style="left:0;width:44%">Fight over Earth</span><span class="ev s" style="left:44.3%;width:28%">Approach</span><span class="ev s" style="left:72.6%;width:27.4%">Docked</span></div>
+     <div id="evA"></div><div id="evT"><span class="ev t" style="left:18%;width:2px"></span><span class="ev t" style="left:61%;width:2px"></span><span class="ev t" style="left:63%;width:2px"></span></div><i class="ph-line" id="ph"></i></div></div>
+  </div>
+ </section>
+
+ <!-- FLOW -->
+ <section class="view" id="v-flow">
+  <div class="pane"><div class="ph"><b>Flow</b><span class="dim">Ship › rules</span><span class="sp"></span><span class="dim3">drag nodes · click one to find its code</span></div><div class="graph pb"><div class="gin" id="gin"><svg id="wires" aria-hidden="true"></svg></div></div></div>
+  <div class="pane"><div class="ph"><b>Code</b><span class="mono dim">ship.mol</span><span class="sp"></span><span class="st seed">same source</span></div><div class="pb"><div class="code" id="code"></div></div>
+   <form class="prompt"><input aria-label="Ask about this rule" placeholder="Ask about Ship.fly"><button class="btn" type="button">Ask</button></form></div>
+ </section>
+
+ <!-- RECIPE -->
+ <section class="view" id="v-recipe">
+  <div class="pane"><div class="ph"><b>ship_art</b><span class="sp"></span><span class="mono dim3">recipe</span></div><div class="pb" id="parts"></div></div>
+  <div class="pane"><div class="ph"><b id="ptitle">Engine pod</b><span class="dim">click a part</span><span class="sp"></span><span class="mono dim3">level full</span></div>
+   <div class="ship"><div class="shipi" id="shipi"><img src="assets/ship.jpg" alt="The real ship, from a game frame"></div></div>
+   <div class="levels" id="levels"></div></div>
+  <div class="pane"><div class="ph"><b>This part</b></div><div class="pb">
+    <div class="sec"><span>How it's made</span></div><div class="seg" id="mseg"></div><p class="note" id="mnote"></p>
+    <div class="sec"><span>Seeds</span><span>sample colours</span></div><div class="seeds" id="seeds"></div>
+    <div class="sec" style="padding-top:10px"><span>Round trip</span></div>
+    <div class="f"><span class="l">Blender</span><span class="v dim">not sent yet</span><button class="btn ghost" style="height:18px">Open</button></div>
+    <div class="f"><span class="l">Stored size</span><span class="v">recipe only</span><span class="st seed">sample</span></div>
+   </div><form class="prompt"><input aria-label="Ask about this part" placeholder="Ask about this part"><button class="btn" type="button">Ask</button></form></div>
+ </section>
+
+ <!-- TARGETS -->
+ <section class="view" id="v-targets">
+  <div class="pane"><div class="scrub"><b style="font-weight:500">Lockstep</b><div class="fseg" id="fseg"></div><span class="dim">Same replay, 600 frames. 4,953 fields compared, 0 different.</span></div><div class="tgrid" id="tgrid"></div></div>
+  <div class="pane"><div class="ph"><b>What survives</b><span class="sp"></span><span class="st seed">sample rules</span></div><div class="pb"><table class="mx" id="mx"></table>
+   <div class="sec" style="padding-top:12px"><span id="whyh">Why</span></div><p class="note" id="why"></p><div style="padding:0 8px 10px;display:flex;gap:4px"><button class="btn">Ask target agent</button><button class="btn ghost">Change by hand</button></div></div></div>
+ </section>
+
+ <!-- AGENTS -->
+ <section class="view" id="v-agents">
+  <div class="pane"><div class="ph"><b>Agents</b></div><div class="pb" id="roster"></div></div>
+  <div class="pane"><div class="ph"><b>Make the engines feel hotter</b><span class="sp"></span><span class="dim">drag to compare</span></div>
+   <div class="ba" id="ba"><div class="fr"><img class="on" src="assets/native-fight.jpg" alt="Before"></div>
+    <div class="aft" id="aft"><div class="fr" style="--h:.9"><img class="on" src="assets/native-fight.jpg" alt="After"><div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div><div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div><div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div></div></div><i class="div" id="bad"></i><span class="lab" style="left:6px">Before</span><span class="lab" style="right:6px">After</span></div>
+   <div class="pb" id="steps"></div><div style="padding:6px 8px;display:flex;gap:4px;border-top:1px solid var(--line);background:var(--sunk)"><button class="btn pri">Keep</button><button class="btn">Undo</button><button class="btn ghost">Try again…</button></div></div>
+  <div class="pane"><div class="ph"><b>Allowed</b></div><div class="pb"><div id="perm"></div><div class="sec" style="padding-top:12px"><span>Usage today</span><span>sample</span></div><div class="f"><span class="l">Own login</span><span class="v">Claude, Codex</span></div><div class="meter"><i style="width:38%"></i></div><p class="note">Agents run through your own command-line login. The editor never holds your key.</p></div></div>
+ </section>
+
+ <!-- TEAM -->
+ <section class="view" id="v-team">
+  <div class="vp"><div class="fr"><img class="on" src="assets/native-station.jpg" alt="The station, shared view"></div>
+   <div class="cur" style="transform:translate(46cqw,62cqh)"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--tm)" stroke="#000" stroke-width=".7"/></svg><span style="background:var(--tm);color:#0c0d10">Rae · moving dock ring</span></div>
+   <div class="cur" style="transform:translate(66cqw,14cqh)"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--ac)" stroke="#000" stroke-width=".7"/></svg><span style="background:var(--ac);color:var(--onac)">Art agent · station panels</span></div>
+   <div class="stat">3 people here · relay 18 ms</div></div>
+  <div class="pane"><div class="ph"><b>Checkpoints</b><span class="sp"></span><span class="dim3">live changes roll up into git</span></div><div class="pb" style="flex:1.2" id="chk"></div>
+   <div class="ph"><b>Memory</b></div><div class="pb" style="flex:1" id="mem"></div>
+   <div class="ph"><b>Bridge</b></div><div class="pb" style="flex:.55"><div class="f"><span class="l">Rae's agent</span><span class="v dim">shared with you</span><button class="btn ghost" style="height:18px">Use</button></div><p class="note">Sharing waits for a check of each provider's terms.</p></div></div>
+ </section>
+
+ <!-- PLAN -->
+ <section class="view plan" id="v-plan"><div class="pw" id="pw"></div></section>
+
+ <div class="bar"><span><i>●</i> Live session</span><span><b>Compile</b> 38 ms</span><span><b>Fit</b> 4 of 8 pass</span><span class="sp"></span><span>Mockup · real frames from the test-bed game · editor timings are sample figures</span></div>
+</div>
+
+<script src="warp/warp-sweep.js"></script>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.innerHTML=x;return e};
+const sweep=e=>{if(!e)return;e.classList.remove('swp');void e.offsetWidth;e.classList.add('swp');setTimeout(()=>e.classList.remove('swp'),2000)};
+
+/* tabs */
+const V=[['scene','Scene','1'],['flow','Flow','2'],['recipe','Recipe','3'],['targets','Targets','4'],['agents','Agents','5'],['team','Team','6'],['plan','Plan','7']];
+V.forEach(([id,n,k])=>{const b=h('button','tab',`${n}<kbd>${k}</kbd>`);b.setAttribute('role','tab');b.dataset.v=id;b.onclick=()=>go(id);$('#tabs').append(b)});
+function go(id){if(!V.some(v=>v[0]===id))id='scene';$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+id));$$('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.v===id));try{history.replaceState(null,'','#'+id)}catch(e){}if(id==='flow')draw()}
+addEventListener('keydown',e=>{if(e.target.matches('input'))return;const v=V[+e.key-1];if(v)go(v[0])});
+$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+
+/* scene tree + situations */
+const G={ship:'<path d="M6 1l1.2 4L11 8l-3.5-.6L6 11 4.5 7.4 1 8l3.8-3z" fill="currentColor"/>',grp:'<path d="M1 3h10M1 6h10M1 9h10" stroke="currentColor"/>',ball:'<circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor"/>',scr:'<rect x="1.5" y="2.5" width="9" height="7" fill="none" stroke="currentColor"/>'};
+[['Player ship','ship','',1,'var(--ac)'],['Pirates','grp','3'],['Station','ball',''],['Earth','ball','recipe'],['Bolts','grp','112'],['Stars','grp','recipe'],['Flight HUD','scr',''],['Market','scr','']].forEach(([t,g,n,s,d],i)=>{const b=h('button','row',`<svg class="g" viewBox="0 0 12 12" aria-hidden="true">${G[g]}</svg><span class="t">${t}</span>${d?`<span class="dot" style="background:${d}"></span>`:''}<span class="n">${n}</span>`);b.setAttribute('aria-selected',!!s);b.onclick=()=>{$$('#tree .row').forEach(x=>x.setAttribute('aria-selected',x===b));$('#sel').hidden=i!==0};$('#tree').append(b)});
+const S=[['Fight over Earth','Starts 00:00','assets/native-fight.jpg',.2],['Approach the station','Starts 02:32','assets/native-station.jpg',.58],['Docked, buying fuel','Starts 04:12','assets/native-dock.jpg',.86]];
+S.forEach(([t,u,src,p])=>{const b=h('button','sit',`<img src="${src}" alt=""><span>${t}<small>${u}</small></span>`);b.onclick=()=>scrub(p);$('#sits').append(b)});
+function scrub(p){p=Math.max(0,Math.min(1,p));$('#ph').style.left=p*100+'%';const f=p<.44?'fight':p<.726?'station':'dock';$$('#fr img').forEach(i=>i.classList.toggle('on',i.dataset.f===f));$('#ovl').hidden=f==='dock';$$('#sits .sit').forEach((b,i)=>b.setAttribute('aria-selected',i===(f==='fight'?0:f==='station'?1:2)));const s=p*347,m=s/60|0;$('#tc').textContent=`0${m}:${(s%60).toFixed(2).padStart(5,'0')}`}
+const trk=$('#trk');let dr=0;const tp=e=>{const r=trk.getBoundingClientRect();scrub((e.clientX-r.left)/r.width)};
+trk.onpointerdown=e=>{dr=1;trk.setPointerCapture(e.pointerId);tp(e)};trk.onpointermove=e=>dr&&tp(e);trk.onpointerup=()=>dr=0;scrub(.2);
+
+/* inspector */
+const fr=(l,v,st,tx,cls='',rail)=>`<div class="f ${cls}" data-k="${l}"><span class="l">${l}</span><span class="v">${rail!=null?`<span class="rail"><i style="width:${rail}%"></i></span>`:''}<span class="val">${v}</span></span><span class="st ${st}">${tx}</span></div>`;
+$('#flive').innerHTML=fr('Speed','50 m/s','live','live')+fr('Altitude','902 km','live','live')+fr('Shield','100%','live','live','',100)+fr('Hull','100%','live','live','',100);
+$('#ftune').innerHTML=fr('Engine heat','0.60','seed','seeded','',60)+fr('Thrust floor','0.25','pin','pinned','',25)+fr('Speed cap','600','edit','edited','',60);
+$('#fart').innerHTML=fr('Recipe','ship_art','seed','seeded')+fr('Seed','0x3A91','pin','pinned')+fr('Role','Interceptor','seed','seeded')+fr('Hull texture','38 KB','burn','burned');
+
+/* the live agent loop: one change, end to end */
+const fr$=$('#fr'),c1=$('#c1'),feed=$('#feed');let paused=0,clock=9;
+const at=(x,y)=>{const r=$('#vp').getBoundingClientRect(),f=fr$.getBoundingClientRect();c1.style.transform=`translate(${f.left-r.left+f.width*x}px,${f.top-r.top+f.height*y}px)`};
+function log(t,s,w){const n=clock++;const li=h('li','',`<time>03:${String(n%60).padStart(2,'0')}</time><div>${t}${s?`<small>${s}</small>`:''}${w?'<div class="wait"><button class="btn pri" data-r="k" style="height:20px">Keep</button><button class="btn" data-r="u" style="height:20px">Undo</button></div>':''}</div>`);feed.append(li);feed.scrollTop=1e5;sweep(li);const e=h('span','ev a');e.style.cssText=`left:${(clock*4.3)%96}%;width:2px`;$('#evA').append(e);return li}
+function setHeat(v,by){fr$.style.setProperty('--h',((v-.5)*1.4).toFixed(2));const f=$('.f[data-k="Engine heat"]');$('.val',f).textContent=v.toFixed(2);$('.rail i',f).style.width=v*100+'%';const st=$('.st',f);st.className='st '+(by?'agent':'seed');st.textContent=by?'agent':'seeded';f.classList.toggle('ag',!!by);if(by)sweep(f)}
+const script=[[.5,.66,()=>log('Reading ship_art','Found the engine pods and the heat value')],[.435,.655,()=>{setHeat(.75,1);log('Engine heat 0.60 → 0.75','Hot patch, 42 ms. No restart.')}],[.565,.655,()=>{setHeat(.9,1);log('Engine heat 0.75 → 0.90')}],[.5,.76,()=>log('Replayed Fight over Earth','Heat stays under its limit')],[.66,.3,()=>log('Checked the small targets','NES and Game Boy ignore this value')],[.5,.6,()=>log('Done. Keep this?','Press Keep, Undo, or tell it what to change',1)]];
+let si=0,wait=0;function tick(){if(paused||wait||!$('#v-scene').classList.contains('on'))return;const[x,y,f]=script[si];at(x,y);setTimeout(f,700);si++;if(si>=script.length){si=0;wait=1;setTimeout(()=>{if(wait)reset()},9000)}}
+function reset(){wait=0;setHeat(.6,0);feed.innerHTML=''}
+feed.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;const k=b.dataset.r==='k';b.parentNode.remove();log(k?'You kept it':'You undid it',k?'Saved in checkpoint 42':'Back to 0.60');if(!k)setHeat(.6,0);setTimeout(reset,3500)};
+$('#stop').onclick=e=>{paused=!paused;$$('[data-part=sweep-label],[data-part=sweep-content]',e.currentTarget).forEach(x=>x.textContent=paused?'Resume':'Pause')};
+const say=t=>{if(!t)return;log(`You: ${t}`,'Sent to Art agent')};
+$('#pf').onsubmit=e=>{e.preventDefault();say($('#pi').value);$('#pi').value=''};$('#askf').onsubmit=e=>{e.preventDefault();say($('#ask').value||'Change this ship');$('#ask').value=''};
+$$('.chip').forEach(b=>b.onclick=()=>b.dataset.a==='Open the recipe'?go('recipe'):say(b.dataset.a));
+setTimeout(()=>at(.5,.5),100);setInterval(tick,2300);setTimeout(tick,500);
+setInterval(()=>{$('#c2').style.transform=`translate(${10+Math.random()*30}cqw,${12+Math.random()*30}cqh)`},3000);
+let liv=0;setInterval(()=>{liv=(liv+1)%20;const f=$('.f[data-k="Speed"] .val');if(f)f.textContent=(50+Math.round(Math.sin(liv/3)*6))+' m/s'},500);
+
+/* flow */
+const N={input:[20,70,'in','Player input','stick · fire'],hands:[205,70,'let','hands','stick 0.71'],fly:[395,100,'rule','Ship.fly','1 row · 0.4 µs','core'],flight:[590,70,'var','flight','902 km · 50 m/s'],speed:[785,70,'let','speed','50'],lim:[785,190,'always','speed ≤ limit','holds'],hit:[20,260,'event','hit','none this tick'],parts:[205,260,'var','parts','intact'],eng:[395,260,'let','engines','1.00'],rec:[205,420,'rule','Ship.recharge','1 row','feature'],sh:[395,420,'var','shield','100%'],art:[590,300,'recipe','ship_art','level full']};
+const W=[['input','hands'],['hands','fly'],['fly','flight'],['flight','speed'],['speed','lim'],['hit','parts'],['parts','eng'],['eng','fly'],['rec','sh'],['eng','art']];
+const gin=$('#gin'),wires=$('#wires');const CODE=[['c','// The ship. Each rule is one loop over the table.'],['',''],['','kind Ship {'],['','  key id: Id'],['','  tier core'],['',''],['','  art design = ship_art(seed, role)'],['',''],['','  var flight: Flight = start'],['','  var parts: Damage = damage.intact(design.damage)'],['','  var shield: num = design.shield.capacity'],['','  var heat: num = 0'],['',''],['','  let engines = damage.role_health(design.damage, parts, engine)'],['','  let hands = if player { input.stick } else { orders }'],['','  let speed = length(flight.velocity)'],['',''],['','  always heat in 0..1'],['','  always speed <= limit * 1.01'],['',''],['','  rule fly {'],['','    flight = flight.step(hands, design.spec, home,'],['','      thrust: 0.25 + 0.75 * engines, …)'],['','  }'],['',''],['','  rule recharge { … }'],['','}']];
+const LN={input:14,hands:14,fly:20,flight:8,speed:15,lim:18,hit:9,parts:9,eng:13,rec:25,sh:10,art:6};
+$('#code').innerHTML=CODE.map(([c,t],i)=>`<div class="cl" data-l="${i}"><s>${i+1}</s><span class="${c}">${t.replace(/</g,'&lt;').replace(/\b(kind|tier|art|var|let|always|rule|key)\b/g,c?'$1':'<span class="k">$1</span>')||' '}</span></div>`).join('');
+function pick(id){$$('.node').forEach(n=>n.setAttribute('aria-selected',n.dataset.id===id));$$('.cl').forEach(c=>c.classList.toggle('hit',+c.dataset.l===LN[id]||(id==='fly'&&(+c.dataset.l===21||+c.dataset.l===22))));const c=$(`.cl[data-l="${LN[id]}"]`);if(c)c.scrollIntoView({block:'nearest'})}
+Object.entries(N).forEach(([id,[x,y,k,t,v,tier]])=>{const n=h('div','node',`<div class="nh"><span>${k}</span><span class="sp"></span>${tier?`<span class="${tier==='core'?'tierc':'tierf'}">${tier}</span>`:''}</div><div class="nb"><b>${t}</b><span>${v}</span>${id==='art'?'<img src="assets/ship.jpg" alt="">':''}</div>`);n.dataset.id=id;n.style.left=x+'px';n.style.top=y+'px';n.tabIndex=0;
+ let d=null;n.onpointerdown=e=>{d=[e.clientX,e.clientY,N[id][0],N[id][1]];n.setPointerCapture(e.pointerId);pick(id)};n.onpointermove=e=>{if(!d)return;N[id][0]=d[2]+e.clientX-d[0];N[id][1]=d[3]+e.clientY-d[1];n.style.left=N[id][0]+'px';n.style.top=N[id][1]+'px';draw()};n.onpointerup=()=>d=null;n.onfocus=()=>pick(id);gin.append(n)});
+function draw(){const pos=id=>{const e=$(`.node[data-id=${id}]`);return{x:N[id][0],y:N[id][1],w:e.offsetWidth||172,h:e.offsetHeight||60}};wires.innerHTML=W.map(([a,b])=>{const A=pos(a),B=pos(b),x1=A.x+A.w,y1=A.y+A.h/2,x2=B.x,y2=B.y+B.h/2,c=Math.max(40,Math.abs(x2-x1)/2);return`<path class="${a==='eng'&&b==='fly'||a==='hands'||b==='flight'?'on':''}" d="M${x1} ${y1}C${x1+c} ${y1} ${x2-c} ${y2} ${x2} ${y2}"/>`}).join('')}
+
+/* recipe */
+const P=[['pod','Engine pod',35.5,35,'Pinned'],['fin','Fins',44,25,'Seeded'],['wing','Wings',84,57,'Seeded'],['hull','Hull',50,58,'Burned'],['flame','Thrust flame',50,87,'Agent'],['gun','Cannons',70,28,'Edited']];
+const MODE={Seeded:'Made by the recipe for any seed. Nothing stored.',Pinned:'The recipe still makes it, but this seed is locked.',Burned:'Saved as real data. It no longer changes with the seed.',Edited:'Saved after a change by hand or in Blender.',Agent:'An agent made this. It stays marked until you keep it.'};
+function part(i){const p=P[i];$('#ptitle').textContent=p[1];$$('#parts .row').forEach((b,j)=>b.setAttribute('aria-selected',j===i));$$('.hot').forEach((b,j)=>b.setAttribute('aria-selected',j===i));mode(p[4])}
+function mode(m){$$('#mseg button').forEach(b=>b.classList.toggle('on',b.textContent===m));$('#mnote').textContent=MODE[m]}
+Object.keys(MODE).forEach(m=>{const b=h('button','',m);b.onclick=()=>mode(m);$('#mseg').append(b)});
+P.forEach((p,i)=>{const r=h('button','row',`<span class="t">${p[1]}</span><span class="n">${p[4].toLowerCase()}</span>`);r.onclick=()=>part(i);$('#parts').append(r);const d=h('button','hot',`<span>${p[1]}</span>`);d.style.cssText=`left:${p[2]}%;top:${p[3]}%`;d.setAttribute('aria-label',p[1]);d.onclick=()=>part(i);$('#shipi').append(d)});
+[['full','assets/ship.jpg','Native, web'],['low','assets/lv-low.png','N64, PS1'],['sprite','assets/lv-sprite.png','DS, 16-bit'],['tiles','assets/lv-tiles.png','NES, Game Boy']].forEach(([l,s,u],i)=>{const b=h('button','lv',`<div><img class="${i?'px':''}" src="${s}" alt="${l} level"></div>${l}<small>${u}</small>`);b.setAttribute('aria-selected',i===0);b.onclick=()=>$$('.lv').forEach(x=>x.setAttribute('aria-selected',x===b));$('#levels').append(b)});
+[0,40,110,170,210,280].forEach((d,i)=>{const b=h('button','sd',`<img src="assets/ship.jpg" alt="" style="filter:hue-rotate(${d}deg) saturate(${i?1.8:1})"><span>0x${(0x3A91+i*417).toString(16).toUpperCase()}</span>`);b.setAttribute('aria-selected',i===0);b.setAttribute('aria-label','Seed option '+(i+1));b.onclick=()=>$$('.sd').forEach(x=>x.setAttribute('aria-selected',x===b));$('#seeds').append(b)});
+part(0);
+
+/* targets: budgets are measured results from the target gates */
+const F=[90,340,540];let fi=1;
+const T=[['Game Boy Color','gb','135 of 154 lines',135/154,'Pass','','SameBoy',1],['Game Boy','gb','274 of 154 lines',1,'Over budget','b','SameBoy',1],['NES','nes','No idle time left',1,'Over budget','b','ares',1],['Master System','sms','No idle time left',1,'Over budget','b','ares',1],['Game Gear','gg','No idle time left',1,'Over budget','b','ares',1],['GBA','gba','8 of 228 lines',8/228,'Pass','','mGBA',2],['Mega Drive','md','77 of 262 lines',77/262,'Pass','','ares',2],['SNES','snes','257 of 262 lines',257/262,'Pass, 5 lines spare','w','ares',2],['PS1','ps1','Early 3D',0,'No gate shown','n','',3],['N64','n64','Early 3D',0,'No gate shown','n','',3],['DS','ds','Early 3D',0,'No gate shown','n','',3]];
+function src(t){const f=F[fi];return t[7]===1?`assets/target-${t[1]}-${f}.png`:t[7]===2?`assets/${t[1]}-${f===540?540:330}.png`:`assets/${t[1]}.png`}
+function grid(){$('#tgrid').innerHTML='';T.forEach(t=>{const b=h('button','tc',`<div class="im"><img class="px" src="${src(t)}" alt="${t[0]} frame"></div><div class="m"><span class="nm">${t[0]}<span class="mono dim3">${t[6]}</span></span><span class="dim">${t[2]}</span><div class="bud"><i class="${t[5]}" style="width:${t[3]*100}%"></i></div><span class="pass ${t[5]==='w'?'':t[5]}">${t[4]}</span></div>`);b.onclick=()=>$$('.tc').forEach(x=>x.setAttribute('aria-selected',x===b));$('#tgrid').append(b)})}
+F.forEach((f,i)=>{const b=h('button',i===fi?'on':'',f);b.onclick=()=>{fi=i;$$('#fseg button').forEach((x,j)=>x.classList.toggle('on',j===i));grid()};$('#fseg').append(b)});grid();
+const Tt=['NES','GB','SNES','N64','Native'],MX=[['core'],['Ship.fly','KKKKK','Tagged core. If it can\'t fit, the build stops with an error. It never drops quietly.'],['Fire and hits','KKKKK','Tagged core, so it is the same in every build. Replays must match.'],['Dock and trade','KKKKK','The rules stay. Each target draws its own screen.'],['feature'],['Pirate patrols','LLKKK','Small targets keep 3 pirates at once. The rule is the same, the count is lower.'],['Market goods','LLKKK','9 goods on large targets, 4 on the smallest. An agent can change the pick.'],['Heat and glow','DDKKK','The rule stays where it fits. NES and Game Boy drop the glow.'],['detail'],['Earth surface','OOOKK','Each small target draws its own Earth. Own art, same place in the game.'],['Station inside','DDDLK','Only on 3D targets. Lower detail on N64.'],['Sound','OOOOK','Own music for each sound chip.']];
+const LBL={K:'keep',L:'lower',D:'drop',O:'own'};
+$('#mx').innerHTML=`<thead><tr><th>Piece</th>${Tt.map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>`+MX.map((r,i)=>r.length===1?`<tr class="tierh"><td colspan="6">${r[0]}</td></tr>`:`<tr><td>${r[0]}</td>${[...r[1]].map((c,j)=>`<td><button class="${c}" data-r="${i}" data-c="${j}">${LBL[c]}</button></td>`).join('')}</tr>`).join('')+'</tbody>';
+function why(r,c){const b=$(`#mx [data-r="${r}"][data-c="${c}"]`);$$('#mx button').forEach(x=>x.setAttribute('aria-selected',x===b));$('#whyh').textContent=`${MX[r][0]} on ${Tt[c]}: ${b.textContent}`;$('#why').textContent=MX[r][2]}
+$('#mx').onclick=e=>{const b=e.target.closest('button');b&&why(+b.dataset.r,+b.dataset.c)};why(1,0);
+
+/* agents */
+[['Art agent','Making engines hotter','var(--ac)'],['Target agent','Waiting: NES over budget','var(--am)'],['Gameplay agent','Idle','var(--line2)'],['Test agent','Replays passed','var(--line2)']].forEach(([a,s,c],i)=>{const b=h('button','row',`<span class="dot" style="background:${c}"></span><span class="t">${a}<small style="display:block;color:var(--tx3);font-size:10.5px">${s}</small></span>`);b.style.height='36px';b.setAttribute('aria-selected',i===0);b.onclick=()=>$$('#roster .row').forEach(x=>x.setAttribute('aria-selected',x===b));$('#roster').append(b)});
+[['ok','Read ship_art and the heat rule','2 files','4 s'],['ok','Changed Engine heat to 0.90','Live, 42 ms','1 s'],['ok','Replayed Fight over Earth','Heat stayed under its limit','6 s'],['ok','Checked every target','Fit results did not change','9 s'],['now','Waiting for you','Keep, undo or try again','']].forEach(([c,t,s,d])=>$('#steps').append(h('div','step '+c,`<i></i><div>${t}<small>${s}</small></div><span class="mono dim3">${d}</span>`)));
+[['Change values','Allow'],['Change code','Ask'],['Run tests','Allow'],['Open apps','Ask'],['Use the mouse','Never'],['Push or publish','Never']].forEach(([t,v])=>{const d=h('div','perm',`<span>${t}</span><span class="lvl">${['Allow','Ask','Never'].map(x=>`<button class="${x===v?'on':''}">${x}</button>`).join('')}</span>`);d.onclick=e=>{if(e.target.tagName==='BUTTON')$$('button',d).forEach(b=>b.classList.toggle('on',b===e.target))};$('#perm').append(d)});
+const ba=$('#ba');let bd=0;const bs=e=>{const r=ba.getBoundingClientRect(),p=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));$('#aft').style.clipPath=`inset(0 0 0 ${p*100}%)`;$('#bad').style.left=p*100+'%'};
+ba.onpointerdown=e=>{bd=1;ba.setPointerCapture(e.pointerId);bs(e)};ba.onpointermove=e=>bd&&bs(e);ba.onpointerup=()=>bd=0;$('#aft').style.clipPath='inset(0 0 0 50%)';$('#bad').style.left='50%';
+
+/* team */
+[['42','Hotter engines','Art agent','now'],['41','Dock ring moved','Rae','4 min'],['40','Pirate patrol rule','You','22 min'],['39','NES market cut','Target agent','1 h']].forEach(([n,t,w,a])=>$('#chk').append(h('div','step ok',`<i></i><div>${t}<small>${w}</small></div><span class="mono dim3">${n} · ${a}</span>`)));
+[['Team','NES always gets 3 pirates at most'],['Team','Station art stays burned'],['You','Prefer hotter engine colours']].forEach(([a,t])=>$('#mem').append(h('div','f',`<span class="l">${a}</span><span class="v" style="font-family:var(--sans);font-size:12px;grid-column:2/4">${t}</span>`)));
+
+/* plan */
+const SP=[['E0','Decisions and the look test','Owner picks the shell after using Weft and Qt side by side'],['E1','Compiler service','Edit one value through molten serve, with spans, in under 50 ms'],['E2','Core and shell','Every action is a command; undo, CLI and speed tests work'],['E3','Viewport','Live picture in the shell at target speed on Mac and Windows'],['E4','Live play','Change a value while playing, no restart; scrub any replay'],['E5','Scene and inspector','Build a scene by clicking; every field shows where it came from'],['E6','Flow','Click, Flow and Code edit one source without loss'],['E7','Recipe','Find one part, change it, burn it or keep it generative'],['E8','Agents in the editor','Prompt from any selection, watch it live, keep or undo'],['E9','Targets','Lockstep replay; NES example built and explained by rules'],['E10','Blender','Round trip one part and keep its link to the recipe'],['E11','KEEL UI','One UI model for standard and generative screens'],['E12','Git','Checkpoints, merge driver and large files'],['E13','Live together','Cursors and shared edits, tested with lost connections'],['E14','Memory','Personal and team memory, searchable, plain files'],['E15','Safety','Agent limits and sandbox pass a break-in test'],['E16','Bridge','Share agents, only after each provider\'s terms are checked'],['E17','Ship','Installers, Windows and Linux, first-hour test']];
+$('#pw').innerHTML=`<div style="display:grid;gap:10px"><span class="mocknote">THE RECOMMENDATION</span><h1>Native where it counts. Electron for the panels, in Weft and Warp.</h1><p>The engine, viewport, compiler and scene data run as <b>native C++</b>. Electron only draws the panels around them. The panels should look like a tool, not a website, so they stay docked and dense.</p></div>
+<div><h2>What runs where</h2><div class="stack">${[['Panels','Weft and Warp, dense mode. Graph and timeline can draw on the GPU.','Electron'],['Protocol','One command system. The CLI and agents use the same doors.','keel-editor@1'],['Core','Scenes, undo, history, compiler service, caches.','Native C++'],['Viewport','KEEL\'s own renderer, in its own process.','Native C++'],['Live session','The running game, patched as agents write.','V8, then native'],['Agents','Your own Claude or Codex login, run as a separate program.','Your login']].map(([a,b,c])=>`<div class="lyr"><b>${a}</b><span>${b}</span><em class="ac">${c}</em></div>`).join('')}</div></div>
+<div style="display:grid;gap:8px"><h2>Will Electron be judged?</h2><p>By some engine people, yes. Most people judge slow apps. So speed targets are hard gates in every sprint, and the first week tests Weft against Qt on feel. <b>Colours and spacing are plain data</b> and panels are thin, so the shell can be swapped later without touching the engine.</p>
+<p><b>The bigger risk is Weft.</b> It's version 0.0.0, and Warp has no docking, tree, big table or node graph yet. In the evals, React, Solid and Weft all passed every hidden test, so it isn't cheaper for agents yet. If Weft misses the first test, React can sit on Warp's core and keep the same look.</p></div>
+<div><h2>Sprints</h2><div class="scroll"><table class="tbl"><thead><tr><th></th><th>Sprint</th><th>Gate</th></tr></thead><tbody>${SP.map(s=>`<tr><td>${s[0]}</td><td>${s[1]}</td><td>${s[2]}</td></tr>`).join('')}</tbody></table></div></div>`;
+
+/* every action button is a stock Warp frame button; same build as Warp's specimens */
+const CORN='<i></i><i></i><i></i><i></i>',FRAME=`<span data-part="frame-corners" aria-hidden="true">${CORN}</span><span data-part="sweep-corners" aria-hidden="true">${CORN}</span><span data-part="sweep-outline" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>`;
+function fancy(root=document){$$('.btn:not([data-scope])',root).forEach(b=>{b.dataset.scope='button';b.dataset.emphasis='frame';b.dataset.tone=b.classList.contains('pri')?'accent':'neutral';b.dataset.sweep='';const l=document.createElement('span');l.dataset.part='sweep-label';l.append(...b.childNodes);const c=l.cloneNode(true);c.dataset.part='sweep-content';c.setAttribute('aria-hidden','true');b.innerHTML=FRAME;b.append(l,c)});window.warpSweep&&warpSweep.init(root)}
+fancy();new MutationObserver(m=>m.forEach(x=>x.addedNodes.forEach(n=>n.nodeType===1&&fancy(n)))).observe(document.querySelector('.app'),{childList:true,subtree:true});
+go((location.hash||'#scene').slice(1));draw();addEventListener('load',()=>{draw();at(.5,.5)});
+</script>
