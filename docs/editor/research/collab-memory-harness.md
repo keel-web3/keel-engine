@@ -59,6 +59,8 @@ Lesson: a relay need not read your data, if peers do the work.
 - **End-to-end encryption.** Live Share shows the shape [13]. A sealed relay cannot compact, checkpoint or search, so clients must. Keyhive is not ready [34]. A simple project key, wrapped per member and rotated on removal, is feasible. Removed members keep what they already read. It needs an outside security review before any claim is made.
 - **Trust.** Being in a room is not a capability to run things. Terminal sharing and agent grants must be separate from edit access [9][10].
 ### Recommendation
+**Owner change after this research:** peer to peer first, with a paid relay as fallback. `DESIGN.md` wins where they differ.
+
 **Use Loro for text and file tree behind a small C shim. Use per-property last-writer-wins for manifests. Run a thin self-hostable relay that gives a server order and stores opaque batches.** Peers work offline. Reconnect merges. Presence goes on a separate ephemeral channel. Gate it first: replay real Molten edit traces and record memory, load time and merge time. Encrypted relay ships as a later mode.
 
 **Second choice:** Automerge 3 through automerge-c. It has a ready C API and a game-editor precedent in Backstitch. Pick it if the Rust shim for Loro costs too much.

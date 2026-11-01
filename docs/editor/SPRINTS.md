@@ -266,10 +266,13 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 ### E13. Live together
 
 - Loro text per file, last-writer-wins for manifests. Needs decision 4.
-- Thin relay, self-hostable.
+- Peer-to-peer rooms: same network, direct, and pasted invite, all encrypted.
+- Tiny introduction service, if decision 14 is yes. It carries addresses only.
+- Relay anyone can run, forwarding sealed bytes. Hosted paid relay comes later, with the owner's approval.
+- Measure how often direct links fail, and how many peers a room holds.
 - Cursors, selection, presence.
 
-**Gate:** three people and one agent edit together for an hour with dropped connections, and all end with the same bytes. Latency meets the speed table. The relay can be run by anyone with one command.
+**Gate:** three people and one agent edit together for an hour with dropped connections, and all end with the same bytes. Latency meets the speed table. Two free users on different networks join with no KEEL relay. Blocking the direct link gives a clear message, not a silent failure. The relay can be run by anyone with one command, and a capture of its traffic shows no readable project data.
 
 ### E14. Memory
 

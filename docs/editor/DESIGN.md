@@ -22,7 +22,7 @@ KEEL's editor is a click-first game editor where you can watch agents work on th
 | Tests | People and agents test in small sandboxes that start from a memory copy, and every failure opens as a picture trail | Normal unit tests only |
 | Objects | Any recipe, animation or part opens alone as a live game object | A plain asset preview |
 | UI system | One way to make screens: what's on it, how it looks and how it reaches each machine are separate choices | None |
-| Live editing together | Shared cursors and edits through a small server you can run yourself, using the Loro library | Automerge 3 library |
+| Live editing together | Peer to peer and free, using the Loro library. Paying customers get a hosted relay as a fallback | Automerge 3 library |
 | Git | Live changes are logged, then saved as normal git commits | Git only |
 | Memory | Plain text notes kept in git, with a search index that can be rebuilt. No LangChain | Same notes, a different index |
 | Open editor | Any game. Labels, views and a public extension API, with agents quiet unless you ask | Fixed tools |
@@ -44,7 +44,8 @@ Each has a recommendation, so work can start on the default if you don't object.
 | 8 | Add scenes, placed things and saved situations to Molten? | Yes | Molten language design |
 | 9 | Add cartridge boards, screen regions and limits to target files? | Yes | Molten language design |
 | 10 | Is a screen reader required at launch? | Yes for panels, which the web stack gives free. Not for the viewport | It rules stacks in or out |
-| 11 | Does the relay need to be private from itself on day one? | No. Self-hostable first, sealed mode later | Sealed mode costs a lot |
+| 11 | Does the relay need to be private from itself on day one? | Yes. It forwards sealed bytes and peers do the rest | Changed by peer to peer: a relay that only forwards has little to give up |
+| 14 | Keep a tiny free service that only introduces peers? | Yes, with rate limits. If its cost grows, fall back to pasted invites | It's the one thing free users would need from KEEL |
 | 12 | Shell, by feel: Electron with Weft, or Qt? | Electron with Weft, unless Qt clearly feels better in E0 | Only you can judge whether it feels native enough |
 | 13 | Add scenarios to Molten, so a test is a Molten file? | Yes | Molten language design |
 
@@ -853,13 +854,29 @@ Research: [collab-memory-harness](research/collab-memory-harness.md), [bridge-an
 ### Live editing
 
 - **Text:** one Loro text per Molten file, behind a small C shim. Eg-walker's shape suits this: one person typing most of the time, with real branches.
-- **Manifests:** last-writer-wins per key, ordered by a server, as Figma does. Different properties can't conflict.
+- **Manifests:** last-writer-wins per key, ordered by a logical clock instead of a server. Different properties can't conflict.
 - **Binaries:** never in the op log. By content hash, with LFS locks shown as presence.
-- **Relay:** thin and self-hostable, one append-only log per document. Peers work offline and merge on reconnect. Text sync is cheap: 10 writers is about 1.3 GB out over 8 hours by arithmetic. Voice and assets are the real bandwidth.
+- **Connection:** peer to peer by default, and KEEL hosts nothing for free users beyond the introduction below. See the table. Peers work offline and merge on reconnect. Text sync is cheap: 10 writers is about 1.3 GB out over 8 hours by arithmetic. Voice and assets are the real bandwidth.
 - **Presence** stays out of the log: cursor, selection, camera, open file. Follow mode tracks a person's camera, and any input stops it.
 - **Agents appear as participants,** with a badge, a cursor and a named owner.
 - **Being in a room isn't a right to run things.** Terminal access and agent grants are separate.
+- **No one online means no live copy.** Git holds the lasting copy, so a room needs nothing kept on a server. Someone joining late catches up from any peer.
 - Backstitch for Godot is the warning: Automerge merges scrambled property order and broke loading. A merge must output what the loader expects, and plain text with a canonical formatter avoids most of that. Measure on real edit traces first.
+
+**How people connect.** WebRTC-style direct links, encrypted end to end [from memory], through `libdatachannel` or Electron's own WebRTC, chosen in E13.
+
+| Way | Who | KEEL pays for |
+| --- | --- | --- |
+| Same network | Free | Nothing. Peers find each other locally |
+| Direct over the internet | Free | The tiny introduction only: addresses, a few KB, rate limited |
+| Pasted invite | Free | Nothing. Works if the introduction is down or removed |
+| Your own relay | Free | Nothing. One command, on your own machine |
+| Hosted relay | Paying customers | Traffic and a kept copy of sealed batches, so a room survives when everyone's offline |
+
+- Some networks block direct links. Free users then get a plain message and the choices: run a relay, use another network, or work through git. Measure how often this happens in E13.
+- Relays never read a project. They hold sealed bytes, and peers compact and check them.
+- Every peer sends to every other, so a direct room gets heavy as it grows. Set the free room size from E13's measurements. Six is a guess.
+- Pricing is the owner's call later. Nothing free depends on the paid relay.
 
 ### Git
 
