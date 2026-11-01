@@ -199,6 +199,62 @@
    "shared": "the host keeps one atlas per renderer: same bytes every call",
    "save": "not saved: regenerated",
    "textures": "exact, generated"
+  },
+  "mesh": {
+   "sources": [
+    "mesh.ts (facade, steps, matrices, pose)",
+    "capsule-shader-mesh.ts",
+    "lod-mesh.ts",
+    "solid-lod.ts",
+    "shader-mesh-detail.ts",
+    "mesh-detail.ts",
+    "mesh-pool.ts",
+    "cards.ts",
+    "cloud-lobe.ts"
+   ],
+   "header": "keel/mesh.hpp, keel/bake_detail.hpp",
+   "parts": "a mesh's part ids (attrs[3]) are its solids in look_mesh order; shader candidates and layered meshes keep them",
+   "alone": {
+    "function": "prefix_mesh, coarse_layer_mesh",
+    "vector": "bake.host.mesh.layered"
+   },
+   "args": {
+    "around": {
+     "type": "int",
+     "default": 12,
+     "range": [
+      4,
+      64
+     ]
+    },
+    "rings": {
+     "type": "int",
+     "default": 3,
+     "range": [
+      1,
+      16
+     ]
+    },
+    "chord_error": {
+     "type": "number",
+     "default": 0,
+     "range": [
+      0,
+      1
+     ]
+    },
+    "shader_lod": {
+     "type": "bool",
+     "default": true
+    }
+   },
+   "shared": "the owner holds keys (MeshHolder, MeshPool): one geometry key serves many transforms, a hit never generates",
+   "save": "not saved: plain arrays regenerated from the recipe",
+   "steps": {
+    "function": "LookMeshSteps, LayeredMeshSteps",
+    "vector": "bake.host.mesh.steps, bake.host.mesh.layered"
+   },
+   "textures": "none"
   }
  }
 }

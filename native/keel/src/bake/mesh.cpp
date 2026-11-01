@@ -1,10 +1,12 @@
 // keel/mesh.hpp: mesh.ts's Builder, face, boxMesh, wedgeMesh, capsuleTemplate, capsuleMesh, appendWorld, lookMesh, meshBounds,
 // worldsBounds, bodySpace, mergeMeshes, and clean-triangles.ts -- in the TypeScript's operation order, so every double rounds
 // the same way before it becomes a float32.
+#include "keel/bake_detail.hpp"
 #include "keel/mesh.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <limits>
 
 #include "keel/dmath.hpp"
@@ -22,13 +24,13 @@ using js::max;
 using js::min;
 
 struct Builder {
-  std::vector<double> p, n, a;
+  std::vector<double> p, n, a, f;
   std::vector<std::uint32_t> i;
   int part = 0;
-  bool bounds_only = false;
+  bool bounds_only = false, grid = false;
   Bounds bounds{kInf, kInf, kInf, -kInf, -kInf, -kInf};
 
-  std::uint32_t vert(const D3& pos, const D3& nrm, int slot, double u, double v) {
+  std::uint32_t vert(const D3& pos, const D3& nrm, int slot, double u, double v, double foot = -1) {
     if (bounds_only) {
       // Match the uploaded float32 positions exactly.
       for (int k = 0; k < 3; ++k) {
@@ -44,6 +46,8 @@ struct Builder {
     a.push_back(u);
     a.push_back(v);
     a.push_back(part);
+    f.push_back(foot);
+    if (foot >= 0) grid = true;
     return static_cast<std::uint32_t>(p.size() / 3 - 1);
   }
   void quad(std::uint32_t qa, std::uint32_t qb, std::uint32_t qc, std::uint32_t qd) {
@@ -64,6 +68,13 @@ std::array<double, 2> face_uv(int axis, const D3& l, const D3& h) {
   return {max(0, min(1, f[0] * 0.5 + 0.5)), max(0, min(1, f[1] * 0.5 + 0.5))};
 }
 
+// A side face's metric coordinate: cells along the face and up it, offset. u = -(1 + cells across) is the G-buffer's cue.
+std::array<double, 2> grid_uv(int axis, const D3& l, const D3& h, const std::array<double, 4>& g) {
+  const double along = axis == 0 ? l[2] + h[2] : l[0] + h[0];
+  const double u = along / max(0.1, g[0]) + g[2], v = (l[1] + h[1]) / max(0.1, g[1]) + g[3];
+  return {-1 - max(0, u), v};
+}
+
 // A convex polygon face (local corners, counter-clockwise from outside) with a flat normal.
 template <std::size_t N>
 void face(Builder& B, const BakeBox& box, const std::array<D3, N>& corners, const D3& local_normal, int axis, const Rotation& rotation) {
@@ -71,6 +82,7 @@ void face(Builder& B, const BakeBox& box, const std::array<D3, N>& corners, cons
   const D3& c = box.c;
   const D3& h = box.h;
   const D3 n = B.bounds_only ? D3{} : turn(rotation, local_normal[0], local_normal[1], local_normal[2]);
+  const std::array<double, 4>* grid = box.grid && axis != 1 && !box.wedge ? &*box.grid : nullptr;
   std::array<std::uint32_t, N> ids{};
   for (std::size_t k = 0; k < N; ++k) {
     const D3& l = corners[k];
@@ -80,8 +92,8 @@ void face(Builder& B, const BakeBox& box, const std::array<D3, N>& corners, cons
       ids[k] = B.vert(pos, n, slot, 0, 0);
       continue;
     }
-    const auto uv = face_uv(axis, l, h);
-    ids[k] = B.vert(pos, n, slot, uv[0], uv[1]);
+    const auto uv = grid ? grid_uv(axis, l, h, *grid) : face_uv(axis, l, h);
+    ids[k] = B.vert(pos, n, slot, uv[0], uv[1], grid ? max(0, l[1] + h[1]) : -1);
   }
   if (!B.bounds_only)
     for (std::size_t k = 1; k + 1 < N; ++k) B.i.insert(B.i.end(), {ids[0], ids[k], ids[k + 1]});
@@ -234,16 +246,71 @@ std::vector<float> to_float(const std::vector<T>& v) {
 
 }  // namespace
 
-LookMesh look_mesh(const BakeWorld& world, const LookMeshOptions& options) {
-  Builder B;
-  append_world(B, world, options.around, options.rings, options.chord_error);
+namespace {
+
+LookMesh finish_mesh(const Builder& B, const LookMeshOptions& options) {
   LookMesh mesh;
   mesh.positions = to_float(B.p);
   mesh.attrs = to_float(B.a);
   mesh.normals = to_float(B.n);
   mesh.bodies = body_space(mesh.positions, options.bounds ? *options.bounds : mesh_bounds(mesh.positions));
   mesh.indices = clean_triangles(mesh.positions, B.i, mesh.attrs);
+  if (B.grid) mesh.facade = to_float(B.f);
   return mesh;
+}
+
+}  // namespace
+
+LookMesh look_mesh(const BakeWorld& world, const LookMeshOptions& options) {
+  Builder B;
+  append_world(B, world, options.around, options.rings, options.chord_error);
+  return automatic_shader_detail(world, finish_mesh(B, options), options);
+}
+
+struct LookMeshSteps::State {
+  BakeWorld world;
+  LookMeshOptions options;
+  Builder B;
+  std::size_t kind = 0, at = 0;
+  int count = 0;
+  bool last = false, finished = false;
+  LookMesh mesh;
+};
+
+LookMeshSteps::LookMeshSteps(const BakeWorld& world, const LookMeshOptions& options) : state_(std::make_unique<State>()) {
+  state_->world = world;
+  state_->options = options;
+}
+LookMeshSteps::~LookMeshSteps() = default;
+LookMeshSteps::LookMeshSteps(LookMeshSteps&&) noexcept = default;
+bool LookMeshSteps::done() const { return state_->finished; }
+LookMesh LookMeshSteps::mesh() { return std::move(state_->mesh); }
+bool LookMeshSteps::step() {
+  State& s = *state_;
+  if (s.finished) return false;
+  if (s.last) {
+    s.mesh = automatic_shader_detail(s.world, finish_mesh(s.B, s.options), s.options);
+    s.finished = true;
+    return false;
+  }
+  for (;;) {
+    const std::size_t size = s.kind == 0 ? s.world.boxes.size() : s.kind == 1 ? s.world.wedges.size() : s.world.capsules.size();
+    if (s.at >= size) {
+      s.at = 0;
+      if (++s.kind == 3) {
+        s.last = true;
+        return true;
+      }
+      continue;
+    }
+    BakeWorld one;
+    if (s.kind == 0) one.boxes.push_back(s.world.boxes[s.at]);
+    else if (s.kind == 1) one.wedges.push_back(s.world.wedges[s.at]);
+    else one.capsules.push_back(s.world.capsules[s.at]);
+    s.at += 1;
+    append_world(s.B, one, s.options.around, s.options.rings, s.options.chord_error);
+    if (++s.count % 32 == 0) return true;
+  }
 }
 
 Bounds mesh_bounds(std::span<const float> positions) {
@@ -274,7 +341,10 @@ std::vector<float> body_space(std::span<const float> positions, const Bounds& b)
 
 LookMesh merge_meshes(std::span<const LookMesh> meshes) {
   std::size_t nv = 0, ni = 0;
+  bool grid = false;
   for (const LookMesh& m : meshes) {
+    if (m.capsule_shader) throw std::invalid_argument("Prepare shader detail from the combined recipe, before meshing");
+    if (m.facade) grid = true;
     nv += m.positions.size() / 3;
     ni += m.indices.size();
   }
@@ -284,6 +354,7 @@ LookMesh merge_meshes(std::span<const LookMesh> meshes) {
   out.attrs.resize(nv * 4);
   out.bodies.resize(nv * 3);
   out.indices.resize(ni);
+  if (grid) out.facade = std::vector<float>(nv, -1.0f);
   std::size_t v = 0, i = 0;
   double part = 0;
   for (const LookMesh& m : meshes) {
@@ -292,6 +363,7 @@ LookMesh merge_meshes(std::span<const LookMesh> meshes) {
     std::copy(m.normals.begin(), m.normals.end(), out.normals.begin() + static_cast<std::ptrdiff_t>(v * 3));
     std::copy(m.bodies.begin(), m.bodies.end(), out.bodies.begin() + static_cast<std::ptrdiff_t>(v * 3));
     std::copy(m.attrs.begin(), m.attrs.end(), out.attrs.begin() + static_cast<std::ptrdiff_t>(v * 4));
+    if (m.facade) std::copy(m.facade->begin(), m.facade->end(), out.facade->begin() + static_cast<std::ptrdiff_t>(v));
     double top = 0;
     for (std::size_t k = 0; k < n; ++k) {
       out.attrs[(v + k) * 4 + 3] = static_cast<float>(m.attrs[k * 4 + 3] + part);
@@ -316,6 +388,98 @@ std::vector<std::uint32_t> clean_triangles(std::span<const float> positions, std
     const std::uint32_t a = indices[i], b = indices[i + 1], c = indices[i + 2];
     if (equal(a, b) || equal(b, c) || equal(c, a)) continue;
     out.insert(out.end(), {a, b, c});
+  }
+  return out;
+}
+
+namespace {
+
+using M3 = std::array<double, 9>;
+M3 mul33(const M3& a, const M3& b) {
+  M3 o{};
+  for (std::size_t c = 0; c < 3; ++c) for (std::size_t r = 0; r < 3; ++r) for (std::size_t k = 0; k < 3; ++k) o[c * 3 + r] += a[k * 3 + r] * b[c * 3 + k];
+  return o;
+}
+D3 apply3(const M3& m, const D3& v) { return {m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]}; }
+D3 norm3(const D3& v) {
+  const double l = or_one(dhypot(v[0], v[1], v[2]));
+  return {v[0] / l, v[1] / l, v[2] / l};
+}
+// A frame about an axis, column-major [axis, e1, e2]: the surface coordinate's frame.
+M3 frame_of(const D3& ax) {
+  const D3 e1 = norm3(std::fabs(ax[1]) < 0.9 ? cross(ax, {0, 1, 0}) : cross(ax, {1, 0, 0}));
+  const D3 e2 = cross(ax, e1);
+  return {ax[0], ax[1], ax[2], e1[0], e1[1], e1[2], e2[0], e2[1], e2[2]};
+}
+M3 yaw33(double yaw) {
+  const double c = dcos(yaw), s = dsin(yaw);
+  return {c, 0, -s, 0, 1, 0, s, 0, c};
+}
+void put_matrix(std::vector<float>& out, std::size_t i, const M3& r, const D3& t) {
+  const std::array<double, 16> m{r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, t[0], t[1], t[2], 1};
+  for (std::size_t k = 0; k < 16; ++k) out[i * 16 + k] = static_cast<float>(m[k]);
+}
+
+}  // namespace
+
+std::array<float, 16> mesh_matrix(const MeshPlace& p) {
+  // An angle of exactly +0 needs no trig: dcos(+0) is 1, dsin(+0) is +0.
+  const auto plus_zero = [](double a) { return a == 0 && !std::signbit(a); };
+  const double cy = plus_zero(p.yaw) ? 1 : dcos(p.yaw), sy = plus_zero(p.yaw) ? 0 : dsin(p.yaw);
+  const double cp = plus_zero(p.pitch) ? 1 : dcos(p.pitch), sp = plus_zero(p.pitch) ? 0 : dsin(p.pitch);
+  const double cr = plus_zero(p.roll) ? 1 : dcos(p.roll), sr = plus_zero(p.roll) ? 0 : dsin(p.roll);
+  const M3 ry{cy, 0, -sy, 0, 1, 0, sy, 0, cy}, rx{1, 0, 0, 0, cp, sp, 0, -sp, cp}, rz{cr, sr, 0, -sr, cr, 0, 0, 0, 1};
+  const M3 R = mul33(mul33(ry, rx), rz);
+  std::array<float, 16> o{};
+  for (std::size_t c = 0; c < 3; ++c) for (std::size_t r = 0; r < 3; ++r) o[c * 4 + r] = static_cast<float>(R[c * 3 + r] * p.scale);
+  o[12] = static_cast<float>(p.x);
+  o[13] = static_cast<float>(p.y);
+  o[14] = static_cast<float>(p.z);
+  o[15] = 1;
+  return o;
+}
+
+std::array<float, 16> mul_matrix(std::span<const float> a, std::span<const float> b) {
+  std::array<float, 16> o{};
+  for (std::size_t c = 0; c < 4; ++c) for (std::size_t r = 0; r < 4; ++r) {
+    double s = 0;
+    for (std::size_t k = 0; k < 4; ++k) s += static_cast<double>(a[k * 4 + r]) * static_cast<double>(b[c * 4 + k]);
+    o[c * 4 + r] = static_cast<float>(s);
+  }
+  return o;
+}
+
+std::vector<float> pose_matrices(const BakeWorld& rest, const BakeWorld& posed) {
+  std::vector<const BakeBox*> A, B;
+  for (const BakeBox& x : rest.boxes) A.push_back(&x);
+  for (const BakeBox& x : rest.wedges) A.push_back(&x);
+  for (const BakeBox& x : posed.boxes) B.push_back(&x);
+  for (const BakeBox& x : posed.wedges) B.push_back(&x);
+  const auto& ca = rest.capsules;
+  const auto& cb = posed.capsules;
+  std::vector<float> out((A.size() + ca.size()) * 16);
+  for (std::size_t i = 0; i < A.size(); ++i) {
+    const BakeBox& a = *A[i];
+    const BakeBox& b = i < B.size() ? *B[i] : a;
+    // A box: turned from its rest yaw to its posed one, stretched by its half extents, about its centre.
+    const M3 s{b.h[0] / max(1e-4, a.h[0]), 0, 0, 0, b.h[1] / max(1e-4, a.h[1]), 0, 0, 0, b.h[2] / max(1e-4, a.h[2])};
+    const M3 R = mul33(mul33(yaw33(b.yaw), s), yaw33(-a.yaw));
+    const D3 t = apply3(R, a.c);
+    put_matrix(out, i, R, {b.c[0] - t[0], b.c[1] - t[1], b.c[2] - t[2]});
+  }
+  for (std::size_t i = 0; i < ca.size(); ++i) {
+    const BakeCapsule& a = ca[i];
+    const BakeCapsule& b = i < cb.size() ? cb[i] : a;
+    const D3 av{a.b[0] - a.a[0], a.b[1] - a.a[1], a.b[2] - a.a[2]}, bv{b.b[0] - b.a[0], b.b[1] - b.a[1], b.b[2] - b.a[2]};
+    const double la = dhypot(av[0], av[1], av[2]), lb = dhypot(bv[0], bv[1], bv[2]);
+    const M3 F0 = frame_of(la > 1e-6 ? norm3(av) : D3{0, 1, 0}), F1 = frame_of(lb > 1e-6 ? norm3(bv) : D3{0, 1, 0});
+    // Along the axis: how much longer it is; across it: how much fatter.
+    const double fat = b.r / max(1e-4, a.r);
+    const M3 S{la > 1e-6 ? lb / la : 1, 0, 0, 0, fat, 0, 0, 0, fat};
+    const M3 F0t{F0[0], F0[3], F0[6], F0[1], F0[4], F0[7], F0[2], F0[5], F0[8]};
+    const M3 R = mul33(mul33(F1, S), F0t);
+    const D3 t = apply3(R, a.a);
+    put_matrix(out, A.size() + i, R, {b.a[0] - t[0], b.a[1] - t[1], b.a[2] - t[2]});
   }
   return out;
 }

@@ -12,6 +12,7 @@
 #include "keel/json.hpp"
 #include "keel/js_math.hpp"
 #include "keel/sha256.hpp"
+#include "vectors/bake_world.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
 
@@ -30,31 +31,8 @@ V3d v3(Draw& r, double k) {
   const double a = (r() - 0.5) * k, b = (r() - 0.5) * k, c = (r() - 0.5) * k;
   return {a, b, c};
 }
-V3d vec(const Value& a) { return {a[0].as_number(), a[1].as_number(), a[2].as_number()}; }
-double num(const Value& v, std::string_view k, double fallback = 0) {
-  const Value* x = v.find(k);
-  return x ? x->as_number() : fallback;
-}
-BakeBox box_of(const Value& b) {
-  BakeBox x;
-  x.c = vec(b["c"]);
-  x.h = vec(b["h"]);
-  x.yaw = num(b, "yaw");
-  x.mat = static_cast<int>(num(b, "mat"));
-  x.lo = num(b, "lo");
-  x.skin = num(b, "skin");
-  if (const Value* t = b.find("top")) x.top = std::array<double, 2>{(*t)[0].as_number(), (*t)[1].as_number()};
-  if (const Value* k = b.find("kind")) x.wedge = k->as_string() == "wedge";
-  return x;
-}
-BakeWorld world_of_json(const std::string& text) {
-  const Value w = json::parse(text);
-  BakeWorld out;
-  if (const Value* a = w.find("boxes")) for (const Value& b : a->as_array()) out.boxes.push_back(box_of(b));
-  if (const Value* a = w.find("wedges")) for (const Value& b : a->as_array()) out.wedges.push_back(box_of(b));
-  if (const Value* a = w.find("capsules")) for (const Value& c : a->as_array()) { BakeCapsule x; x.a = vec(c["a"]); x.b = vec(c["b"]); x.r = c["r"].as_number(); x.mat = static_cast<int>(num(c, "mat")); out.capsules.push_back(x); }
-  return out;
-}
+double num(const Value& v, std::string_view k, double fallback = 0) { return world_num(v, k, fallback); }
+BakeWorld world_of_json(const std::string& text) { return world_of_text(text); }
 std::vector<double> world_nums(const BakeWorld& w) {
   std::vector<double> out;
   const auto boxes = [&](const std::vector<BakeBox>& list) {

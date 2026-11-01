@@ -471,6 +471,24 @@ function bakeArt(): string[] {
   return out;
 }
 
+function bakeMesh(): string[] {
+  const out: string[] = [];
+  const shapes = [[1, 3, 2, 4], [2, 0, 0, 40], [3, 20, 4, 0], [4, 40, 10, 40], [5, 80, 0, 3]] as const;
+  shapes.forEach(([seed, b, w, c], i) => {
+    const args = [u(seed), u(b), u(w), u(c)];
+    for (const [around, rings] of [[12, 3], [16, 4], [6, 1]] as const) for (const chord of [0, 0.02]) for (const lod of [1, 0]) out.push(line("bake.host.mesh.look", [...args, u(around), u(rings), d(chord), u(lod)]), line("bake.host.mesh.steps", [...args, u(around), u(rings), d(chord), u(lod)]));
+    for (const e of [1e-4, 0.01, 0.2]) out.push(line("bake.host.mesh.capsule-shader", [...args, u(12 + i * 2), u(3), d(e)]));
+    out.push(line("bake.host.mesh.pose", args), line("bake.host.mesh.report", args), line("bake.host.mesh.prepare", [...args, d(0.03)]));
+  });
+  for (const seed of [6, 7, 8]) {
+    out.push(line("bake.host.mesh.merge", [u(seed), u(5)]), line("bake.host.mesh.merge-refuses", [u(seed)]), line("bake.host.mesh.layered", [u(seed), u(4), u(2)]), line("bake.host.mesh.pool", [u(seed)]));
+    out.push(line("bake.host.mesh.solid-lod", [u(seed), u(40), u(0)]), line("bake.host.mesh.solid-lod", [u(seed), u(40), u(1)]));
+    out.push(line("bake.host.mesh.cards", [u(seed), u(300), u(2)]), line("bake.host.mesh.cards", [u(seed), u(300), u(3)]));
+  }
+  out.push(line("bake.host.mesh.matrix", [u(9), u(2000)]), line("bake.host.mesh.capsule-error", [u(10), u(4000)]), line("bake.host.mesh.solids", [u(11), u(200)]), line("bake.host.mesh.cloud", [u(12), u(40)]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -502,6 +520,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-shapes", ts: "any", cases: bakeShapes },
   { name: "bake-portrait", ts: "darwin-arm64", cases: bakePortrait },
   { name: "bake-art", ts: "any", cases: bakeArt },
+  { name: "bake-mesh", ts: "darwin-arm64", cases: bakeMesh },
 ];
 
 const check = process.argv.includes("--check");
