@@ -9,7 +9,10 @@ use space.terrain
 const SECTOR: f64 = 16777216
 const SPEED_PER_METRE: f64 = 0.4
 const CRUISE_PER_METRE: f64 = SPEED_PER_METRE
-const CRUISE_TOP: f64 = 2.998e11
+// TRAVEL.md's two top speeds, hard limits both. The owner hasn't settled either number, so each lives here once.
+const NORMAL_TOP: f64 = 20000
+const WARP_TOP: f64 = 2.998e11
+const CRUISE_TOP: f64 = WARP_TOP
 const CRUISE_FLOOR: f64 = 150000
 const CRUISE_RESPONSE: f64 = 1.6
 const BRAKE_GAIN: f64 = 8
@@ -306,11 +309,19 @@ fn cruise_drift(f: Flight, attitude: Quat, hands: Stick, spec: Spec, limit: f64,
   return Cruised(nose * next - f.origin.velocity, next, true)
 }
 
+// Nothing goes over the top speed of the mode it's in, whatever way it got there: TRAVEL.md, rule 1.
+fn held_to(drift: Vec3, carried: Vec3, top: f64) -> Vec3 {
+  let v = carried + drift
+  let speed = sqrt(dot(v, v))
+  return if speed > top { v * (top / speed) - carried } else { drift }
+}
+
 // One tick. `thrust` and `turn` are what damage has left of the drives. `cap` is a limit from outside, such as mass lock.
-fn step(f: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num, cap: num) -> Flight {
+// `warp` says a gate or a rare drive allows it: without one a ship can't start supercruise, and falls out of it.
+fn step(f: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num, cap: num, warp: bool) -> Flight {
   let spin = Vec3(spin_axis(hands.pitch, f.spin.x, spec.rate.x, spec.spin.x, hands.assist, turn), spin_axis(-hands.yaw, f.spin.y, spec.rate.y, spec.spin.y, hands.assist, turn), spin_axis(-hands.roll, f.spin.z, spec.rate.z, spec.spin.z, hands.assist, turn))
   let attitude = integrate(f.attitude, rotate(f.attitude, spin), SECONDS)
-  let asked = hands.cruise and cap == inf
+  let asked = hands.cruise and cap == inf and warp
   let starts = asked and !f.cruising and !f.grounded and clearance_at(home, f.place, f.altitude) > CRUISE_FLOOR * 1.5
   let going = asked and (f.cruising or starts)
   let v = f.origin.velocity + f.drift
@@ -318,14 +329,15 @@ fn step(f: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num,
   let seen = if starts { look_at(f.origin, f.offset, spec, home, true, cap) } else { Look(f.place, f.up, f.altitude, f.limit) }
   let drive = if going { cruise_drift(f, attitude, hands, spec, seen.limit, speed) } else { Cruised(thrust_drift(f, attitude, hands, spec, home, seen.limit, seen.place, thrust), speed, false) }
   let before = world_of(f.origin, f.offset)
-  let moved = f.offset + drive.drift * SECONDS
+  let driven = held_to(drive.drift, f.origin.velocity, if drive.cruising { WARP_TOP } else { NORMAL_TOP })
+  let moved = f.offset + driven * SECONDS
   let origin = Origin(shift(f.origin.at, f.origin.velocity * SECONDS), f.origin.velocity, f.origin.threshold, f.origin.speed)
   let here = look_at(origin, moved, spec, home, drive.cruising, cap)
   let low = !(here.altitude >= spec.clearance)
   let lifted = if low { moved + here.up * (spec.clearance - here.altitude) } else { moved }
-  let closing = dot(origin.velocity + drive.drift, here.up)
+  let closing = dot(origin.velocity + driven, here.up)
   let stopped = low and closing < 0
-  let drift = if stopped { drive.drift + here.up * -closing } else { drive.drift }
+  let drift = if stopped { driven + here.up * -closing } else { driven }
   let rebased = followed(origin, lifted, drift)
   let world = world_of(rebased.origin, rebased.offset)
   return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, f.attitude, spin, rebased.origin, rebased.offset, rebased.drift, offset(world_of(origin, lifted), before), here.place, here.up, if low { spec.clearance } else { here.altitude }, here.limit, if stopped { max(f.impact, -closing) } else { f.impact }, drive.speed, drive.cruising, low, seen.limit, sqrt(dot(v, v)))
@@ -336,6 +348,11 @@ fn step(f: Flight, hands: Stick, spec: Spec, home: Home, thrust: num, turn: num,
 // a straight dive at the limit ends 300/299 over it.
 fn cruise_held(f: Flight) -> bool {
   return !f.cruising or f.cruise_speed <= f.under
+}
+
+// The hard limit: a whole-tick law. Rounding can leave it one part in a billion over.
+fn top_held(f: Flight) -> bool {
+  return length(f.velocity) <= (if f.cruising { WARP_TOP } else { NORMAL_TOP }) * 1.000000001
 }
 
 // Assist steers at the limit and brakes towards it, with a lag while the limit falls, and it has no say

@@ -302,6 +302,9 @@ export function createShip({ origin, spec, gravity, ground, clearance }: ShipOpt
       }
       if (cruising && !input.cruise) cruising = false;
       if (cruising) cruise(input); else thrust(input);
+      // TRAVEL.md, rule 1. This line and the next two are the only change from the game: this copy is a twin of the new law, and the real game stays as it was.
+      { const u = origin.velocityOf(body, vel) as V3, top = cruising ? 2.998e11 : 20000, speed = Math.sqrt(dot(u, u));
+        if (speed > top) for (let i = 0; i < 3; i += 1) body.v[i] = u[i]! * (top / speed) - origin.velocity[i]!; }
       origin.worldOf(body, before);
       for (let i = 0; i < 3; i += 1) body.p[i] = body.p[i]! + body.v[i]! * DT;
       origin.advance(DT);

@@ -316,7 +316,7 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('try --set changes a number with no edit', nudged.value !== asIs.value, String(nudged.value))
   const found = json('try', `Ship[1].speed=${nudged.value}`, '--replay', run, '--frame', '300')
   const best = found.numbers.find((n) => n.exact)
-  check('try finds the number and value behind a wanted result', best?.number === 'flight.mol:18:26' && best.solved === '2', JSON.stringify(found.numbers.slice(0, 3)).slice(0, 400))
+  check('try finds the number and value behind a wanted result', best?.number === 'flight.mol:21:26' && best.solved === '2', JSON.stringify(found.numbers.slice(0, 3)).slice(0, 400))
   const gunPath = 'ship(seed: 7, role: fighter).gun[0]'
   const gun = json('try', gunPath, examples)
   check('try says which numbers move a part', gun.numbers.length > 4 && gun.numbers.every((n) => n.parts.includes('gun[0]')), JSON.stringify(gun.numbers.slice(0, 2)).slice(0, 300))

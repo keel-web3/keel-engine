@@ -40,7 +40,7 @@ for (let t = 0; t < world.ticks; t += 1) {
       const x = worlds[k][0] - worlds[n][0], y = worlds[k][1] - worlds[n][1], z = worlds[k][2] - worlds[n][2]
       return x * x + y * y + z * z < 15000 * 15000
     })
-    return flight.step(row.f, hands, row.spec, home, 0.25 + 0.75 * data[base + 9], 0.4 + 0.6 * data[base + 10], lock ? 600 : Infinity)
+    return flight.step(row.f, hands, row.spec, home, 0.25 + 0.75 * data[base + 9], 0.4 + 0.6 * data[base + 10], lock ? 600 : Infinity, true)
   })
   rows.forEach((row, n) => {
     const f = next[n], o = f.origin, sectors = [o.at.sx, o.at.sy, o.at.sz]

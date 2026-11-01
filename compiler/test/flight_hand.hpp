@@ -165,6 +165,12 @@ struct Ship {
     }
     altitude = spec.clearance;
   }
+  // TRAVEL.md, rule 1. The compiled rule's `held_to`.
+  void heldToTop() {
+    V3 u = velocityOf();
+    double top = cruising ? 2.998e11 : 20000, speed = std::sqrt(dot(u, u));
+    if (speed > top) for (int i = 0; i < 3; i += 1) v[i] = u[i] * (top / speed) - originVelocity[i];
+  }
   void tick(Stick input) {
     steer(input);
     if (cap != std::numeric_limits<double>::infinity()) input.cruise = false;
@@ -174,6 +180,7 @@ struct Ship {
     }
     if (cruising && !input.cruise) cruising = false;
     if (cruising) cruise(input); else thrust(input);
+    heldToTop();
     Position before = worldOf();
     for (int i = 0; i < 3; i += 1) p[i] = p[i] + v[i] * DT;
     shift(originAt, V3{{originVelocity[0] * DT, originVelocity[1] * DT, originVelocity[2] * DT}});

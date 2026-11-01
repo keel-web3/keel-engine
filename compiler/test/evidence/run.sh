@@ -135,6 +135,7 @@ law_plant() {
   if [ "$got" != "0" ]; then pass "planted $1 breaks the law, $got times"; else fail "planted $1 broke no law"; fi
 }
 law_plant "cruise outruns its limit" 's/let next = if eased > limit { limit } else { eased }/let next = eased/'
+law_plant "a ship outruns the hard top" 's/let driven = held_to(.*$/let driven = drive.drift/'
 law_plant "assist asks past its top" 's/clamp(hands.throttle + hands.surge, -0.25, 1) \* limit, -local.z/clamp(hands.throttle + hands.surge, -0.25, 1) * limit * 1.3, -local.z/'
 
 # Parts: one gun alone against the gun in the whole ship and the real generator, and everything the hierarchy can ask.

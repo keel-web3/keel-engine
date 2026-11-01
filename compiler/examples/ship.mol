@@ -54,6 +54,7 @@ kind Ship {
   let locked = hostiles.count > 0
   let cap = if locked { 600 } else { inf }
   let limit = flight.limit
+  let warp = true
   let prey = Ships.get(target)
   let firing = if player { input.fire } else { prey != none }
   let shield_share = shield / design.shield.capacity
@@ -61,12 +62,13 @@ kind Ship {
   always shield in 0..design.shield.capacity
   always heat in 0..1
   always flight.cruise_held()
+  always flight.top_held()
   always flight.assist_held(hands, home)
 
   join Ships { flight, team, shield, spheres: data.spheres }
 
   rule fly {
-    flight = flight.step(hands, design.spec, home, thrust: 0.25 + 0.75 * engines, turn: 0.4 + 0.6 * wings, cap: cap)
+    flight = flight.step(hands, design.spec, home, thrust: 0.25 + 0.75 * engines, turn: 0.4 + 0.6 * wings, cap: cap, warp: warp)
   }
 
   rule recharge {
