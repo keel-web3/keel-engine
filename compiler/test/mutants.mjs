@@ -1,6 +1,6 @@
 // A test must fail before the fix. This builds the compiler once for each code with that code silenced,
 // and that code's fixtures must then fail. A code that survives has a test that proves nothing.
-// Usage: node compiler/test/mutants.mjs
+// Usage: node compiler/test/mutants.mjs [--fast-only] [--plants='what|what'] [--skip-codes]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -21,7 +21,7 @@ const objects = sources.filter((f) => f !== 'diag.cpp').map((f) => join(dir, 'ob
 const real = join(compiler, 'build/molten')
 const codes = JSON.parse(execFileSync(real, ['codes', '--json'], { encoding: 'utf8' })).map((c) => c.code)
 let survived = 0
-for (const code of codes) {
+for (const code of process.argv.includes('--skip-codes') ? [] : codes) {
   const exe = join(dir, 'molten')
   execFileSync('clang++', [...flags, `-DMOLTEN_SILENCE=${code}`, join(compiler, 'src/diag.cpp'), ...objects, '-o', exe])
   const run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe, '--only', code], { encoding: 'utf8' })
@@ -80,7 +80,10 @@ const planted = [
 const { readFileSync, writeFileSync } = await import('node:fs')
 execFileSync('clang++', [...flags, '-c', join(compiler, 'src/diag.cpp'), '-o', join(dir, 'obj/diag.cpp.o')])
 let missed = 0
+const fastOnly = process.argv.includes('--fast-only')  // For a machine with no emcc.
+const pick = process.argv.find((a) => a.startsWith('--plants='))?.slice(9).split('|')
 for (const [file, find, replace, what] of planted) {
+  if (pick && !pick.includes(what)) continue
   const text = readFileSync(join(compiler, 'src', file), 'utf8')
   if (!text.includes(find)) {
     missed += 1
@@ -92,7 +95,13 @@ for (const [file, find, replace, what] of planted) {
   const exe = join(dir, 'planted')
   const others = sources.filter((f) => f !== file).map((f) => join(dir, 'obj', `${f}.o`))
   execFileSync('clang++', [...flags, `-I${join(compiler, 'src')}`, copy, ...others, '-o', exe])
-  const run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe], { encoding: 'utf8' })
+  // Most plants fall to the fast tests. Those that don't go to the evidence too, which needs emcc.
+  let run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe, '--fast'], { encoding: 'utf8' })
+  if (run.status === 0 && fastOnly) {
+    console.log(`NEEDS-EVIDENCE  ${what}`)
+    continue
+  }
+  if (run.status === 0) run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe], { encoding: 'utf8' })
   if (run.status === 0) {
     missed += 1
     console.log(`SURVIVED  ${what}`)
