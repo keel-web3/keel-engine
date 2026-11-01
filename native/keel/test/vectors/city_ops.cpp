@@ -220,6 +220,77 @@ void add_city_ops(Table& t) {
     if (lot) one.push_back(*lot);
     return lots_out(one);
   };
+  t["city.junctions"] = [](const Tokens& in) {
+    const auto c = city_of(in.at(0));
+    const Streets st(*c->plan->net);
+    const RoadGraph& g = c->graph();
+    std::vector<double> j, cross, at;
+    const auto arm = [](const JunctionArm* a, std::vector<double>& out) {
+      if (!a) {
+        out.push_back(-1);
+        return;
+      }
+      for (const double n : {static_cast<double>(a->edge), a->at_start ? 1.0 : 0.0, cls_n(a->cls), a->half, a->dx, a->dz, static_cast<double>(a->group), a->box, a->crossing ? (*a->crossing)[0] : -1, a->crossing ? (*a->crossing)[1] : -1, a->stop.value_or(-1), a->sight}) out.push_back(n);
+    };
+    for (const Junction& q : st.junctions()) {
+      for (const double n : {static_cast<double>(q.node), q.x, q.z, q.reach, static_cast<double>(q.arms.size()), static_cast<double>(q.corners.size())}) j.push_back(n);
+      for (const JunctionArm& a : q.arms) arm(&a, j);
+      for (const JunctionCorner& k : q.corners) {
+        j.push_back(k.a);
+        j.push_back(k.b);
+        j.push_back(k.r);
+      }
+    }
+    for (const Crossing& q : st.crossings()) {
+      for (const double n : {static_cast<double>(q.edge), static_cast<double>(q.node), q.at_start ? 1.0 : 0.0, q.from, q.to}) cross.push_back(n);
+    }
+    const auto points = static_cast<std::uint32_t>(u(in.at(1)));
+    Draw r = drawer(points);
+    for (std::uint32_t i = 0; i < points; ++i) {
+      const double a = r(), b = r(), x = g.bounds[0] + (g.bounds[2] - g.bounds[0]) * a, z = g.bounds[1] + (g.bounds[3] - g.bounds[1]) * b;
+      const auto q = st.at(x, z);
+      if (!q) {
+        at.push_back(-1);
+        at.push_back(st.kerb_at(x, z, std::nullopt));
+        continue;
+      }
+      for (const double n : {static_cast<double>(q->road.edge), q->road.d, q->road.s, q->road.half, q->road.curve, cls_n(q->cls), q->kerb, q->kerb_w, q->slab_w, q->box ? 1.0 : 0.0, q->crossing ? 1.0 : 0.0, q->near_crossing ? 1.0 : 0.0, q->stop ? 1.0 : 0.0, q->sight ? 1.0 : 0.0, static_cast<double>(q->node), q->to_junction}) at.push_back(n);
+      arm(q->arm ? &*q->arm : nullptr, at);
+    }
+    return Tokens{u(st.junctions().size()), sha(j), sha(cross), sha(at)};
+  };
+  t["city.height"] = [](const Tokens& in) {
+    const auto c = city_of(in.at(0));
+    const double cell = d(in.at(1));
+    // A piece at a time, then through save and load: what's digested is what came back.
+    CityHeightSteps steps(c, cell);
+    int stretches = 0;
+    while (steps.step()) ++stretches;
+    const auto drained = steps.finish();
+    if (stretches < 4 || steps.progress() != 1) throw std::runtime_error("the ground took no steps");
+    if (height_of(c, cell) != height_of(c, cell)) throw std::runtime_error("a city's ground asked for twice isn't one copy");
+    const CityHeight h = load_height(save_height(*drained), *c);
+    if (save_height(h) != save_height(*height_of(c, cell))) throw std::runtime_error("steps and whole differ");
+    const RoadGraph& g = c->graph();
+    const auto points = static_cast<std::uint32_t>(u(in.at(2)));
+    Draw r = drawer(points);
+    std::vector<double> got, prof, pads;
+    for (std::uint32_t i = 0; i < points; ++i) {
+      const double a = r(), b = r(), e = r(), x = g.bounds[0] + (g.bounds[2] - g.bounds[0]) * a, z = g.bounds[1] + (g.bounds[3] - g.bounds[1]) * b;
+      const int edge = static_cast<int>(std::floor(e * static_cast<double>(g.edges.size())));
+      const auto under = h.under(x, z, 6 + e * 10, 4 + a * 8, b * 6);
+      for (const double n : {h.height_at(x, z), h.natural(x, z), h.pavement_at(x, z), h.pavement_at(x, z, edge), h.road_at(edge, e * (g.edges[static_cast<std::size_t>(edge)].path->length - 1)), under[0], under[1]}) got.push_back(n);
+    }
+    for (std::size_t i = 0; i < g.edges.size(); ++i) {
+      const double L = g.edges[i].path->length - 1;
+      const int id = static_cast<int>(i);
+      prof.push_back(h.road_at(id, 0));
+      prof.push_back(h.road_at(id, L / 3));
+      prof.push_back(h.road_at(id, L));
+    }
+    for (const Lot& l : c->lots) pads.push_back(h.pad(l));
+    return Tokens{d(h.grid.x0), d(h.grid.z0), u(static_cast<std::size_t>(h.grid.w)), u(static_cast<std::size_t>(h.grid.h)), sha(h.grid.data), d(h.min), d(h.max), d(h.slope), sha(got), sha(prof), sha(pads)};
+  };
   t["city.parts"] = [](const Tokens& in) {
     std::string text;
     const auto parts = city_parts(*city_of(in.at(0)));

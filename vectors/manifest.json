@@ -130,8 +130,8 @@
   {
    "name": "city",
    "file": "suites/city.vec",
-   "sha256": "81e90d025c79cc19b4c08537a955d195627934714e63192faddf4b44326de953",
-   "cases": 34,
+   "sha256": "64a5d7b4148579d898a34637732f216f221a2581aa8f15fa3bad76c69d4c9572",
+   "cases": 42,
    "ts": "any"
   },
   {

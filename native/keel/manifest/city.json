@@ -107,5 +107,6 @@
   "shared": "shared_city gives the same pointer for the same arguments. A city holds one RoadGraph and one RoadField by shared pointer",
   "save": "save_city and load_city; vector city.whole goes through them",
   "steps": "The city itself is one call, under a frame in the TS too"
- }
+ },
+ "steps": "plan_city, lots and generate_city are one call each. The ground is CityHeightSteps: bounded rows, batches of hills, a road, a few blocks or lots a step, held at the vector level by city.height, which drains it and compares it to the whole"
 }

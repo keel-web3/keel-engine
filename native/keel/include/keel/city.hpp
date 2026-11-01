@@ -317,9 +317,8 @@ class Streets {
     std::vector<std::vector<double>> lines;
   };
   struct Ends {
-    int start = -1, end = -1, s_node = -1, e_node = -1;
-    const JunctionArm* start_arm = nullptr;
-    const JunctionArm* end_arm = nullptr;
+    int s_node = -1, e_node = -1;
+    std::optional<JunctionArm> start_arm, end_arm;
   };
   double group(const Shape& s, int g, double x, double z) const;
   double fillet(const Shape& s, double x, double z) const;

@@ -1,9 +1,9 @@
 // The TypeScript side of packages/city: what native/keel/test/vectors/city_ops.cpp is held to. A city goes in as text; what comes
 // out is digests of flat doubles and text, the same order on both sides.
 
-import { generateCity, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
+import { generateCity, streetsOf, crossingsOf, heightOf, cityHeightSteps, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
 import type { City, CellRef, CityOptions, EdgeTrait, Lot, LandmarkWant, DistrictKind } from "../../packages/city/src/index.ts";
-import type { RoadClass } from "../../packages/road/src/index.ts";
+import type { RoadClass, RoadAt } from "../../packages/road/src/index.ts";
 import { createHash } from "node:crypto";
 import { drawer, sha } from "./maths-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op } from "./tokens.ts";
@@ -70,6 +70,37 @@ export const CITY_OPS: Record<string, Op> = {
   "city.lot": ([text, key]) => {
     const c = cityOf(text!), lot = c.lots.filter((l) => l.key === sOf(key!));
     return lotsOut(lot);
+  },
+  // Junctions as they're built, the crossings, and the streets read at scattered points.
+  "city.junctions": ([text, points]) => {
+    const c = cityOf(text!), st = streetsOf(c.graph), j: number[] = [], cross: number[] = [], at: number[] = [], [x0, z0, x1, z1] = c.graph.bounds, r = drawer(uOf(points!));
+    const arm = (a: { edge: number; atStart: boolean; cls: RoadClass; half: number; dx: number; dz: number; group: number; box: number; crossing: readonly [number, number] | null; stop: number | null; sight: number } | null, out: number[]): void => {
+      if (!a) { out.push(-1); return; }
+      out.push(a.edge, a.atStart ? 1 : 0, CLASSES.indexOf(a.cls), a.half, a.dx, a.dz, a.group, a.box, a.crossing ? a.crossing[0] : -1, a.crossing ? a.crossing[1] : -1, a.stop ?? -1, a.sight);
+    };
+    for (const q of st.junctions) { j.push(q.node, q.x, q.z, q.reach, q.arms.length, q.corners.length); for (const a of q.arms) arm(a, j); for (const k of q.corners) j.push(k.a, k.b, k.r); }
+    for (const q of crossingsOf(c.graph)) cross.push(q.edge, q.node, q.atStart ? 1 : 0, q.from, q.to);
+    for (let i = 0; i < uOf(points!); i += 1) {
+      const a = r(), b = r(), x = x0 + (x1 - x0) * a, z = z0 + (z1 - z0) * b, q = st.at(x, z);
+      if (!q) { at.push(-1, st.kerbAt(x, z, null)); continue; }
+      const f = q as RoadAt;
+      at.push(f.edge, f.d, f.s, f.half, f.curve, CLASSES.indexOf(q.cls), q.kerb, q.kerbW, q.slabW, q.box ? 1 : 0, q.crossing ? 1 : 0, q.nearCrossing ? 1 : 0, q.stop ? 1 : 0, q.sight ? 1 : 0, q.node, q.toJunction);
+      arm(q.arm, at);
+    }
+    return [u(st.junctions.length), shaOf(j), shaOf(cross), shaOf(at)];
+  },
+  // The ground: its grids, the roads' profiles, the pads, and every reading at scattered points. C++ drains it in steps, saves and reloads it.
+  "city.height": ([text, cell, points]) => {
+    const c = cityOf(text!), h = heightOf(c, dOf(cell!)), [x0, z0, x1, z1] = c.graph.bounds, r = drawer(uOf(points!)), got: number[] = [], prof: number[] = [], pads: number[] = [];
+    const steps = cityHeightSteps(c, dOf(cell!));
+    for (;;) { if (steps.next().done) break; }
+    for (let i = 0; i < uOf(points!); i += 1) {
+      const a = r(), b = r(), e = r(), x = x0 + (x1 - x0) * a, z = z0 + (z1 - z0) * b, edge = Math.floor(e * c.graph.edges.length), [lo, hi] = h.under(x, z, 6 + e * 10, 4 + a * 8, b * 6);
+      got.push(h.heightAt(x, z), h.natural(x, z), h.pavementAt(x, z), h.pavementAt(x, z, edge), h.roadAt(edge, e * (c.graph.edges[edge]!.path.length - 1)), lo, hi);
+    }
+    for (let i = 0; i < c.graph.edges.length; i += 1) { const e = c.graph.edges[i]!, L = e.path.length - 1; prof.push(h.roadAt(i, 0), h.roadAt(i, L / 3), h.roadAt(i, L)); }
+    for (const l of c.lots) pads.push(h.pad(l));
+    return [d(h.grid.x0), d(h.grid.z0), u(h.grid.w), u(h.grid.h), sha(h.grid.data), d(h.elevation.min), d(h.elevation.max), d(h.elevation.slope), shaOf(got), shaOf(prof), shaOf(pads)];
   },
   // The name rule, worked out again here.
   "city.parts": ([text]) => {

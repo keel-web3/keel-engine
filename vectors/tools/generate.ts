@@ -408,7 +408,9 @@ function cities(): string[] {
     const text = s(JSON.stringify(spec));
     out.push(line("city.whole", [text]), line("city.streets", [text]), line("city.parts", [text]));
     out.push(line("city.blocks", [text, s("0,3,17,40")]), line("city.lot", [text, s("3:1:0")]), line("city.lot", [text, s("17:0:0")]));
+    out.push(line("city.junctions", [text, u(800)]));
   }
+  for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "marked", wants }]) out.push(line("city.height", [s(JSON.stringify(spec)), d(4), u(400)]));
   return out;
 }
 
