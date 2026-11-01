@@ -8,6 +8,7 @@ import { canonicalJson } from "../../packages/replay/src/run.ts";
 
 import { BAKE_ART_OPS } from "./bake-art-ops.ts";
 import { BAKE_DRAW_OPS } from "./bake-draw-ops.ts";
+import { BAKE_HYBRID_OPS } from "./bake-hybrid-ops.ts";
 import { BAKE_MESH_OPS } from "./bake-mesh-ops.ts";
 import { BAKE_SHADERS_OPS } from "./bake-shaders-ops.ts";
 import { BAKE_INDEXED_OPS } from "./bake-indexed-ops.ts";
@@ -108,6 +109,7 @@ export const OPS: Record<string, Op> = {
   ...BAKE_MESH_OPS,
   ...BAKE_DRAW_OPS,
   ...BAKE_SHADERS_OPS,
+  ...BAKE_HYBRID_OPS,
   ...TREE_OPS,
 };
 

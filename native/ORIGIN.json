@@ -1203,6 +1203,7 @@
   "native/keel/include/keel/bake_art.hpp",
   "native/keel/include/keel/bake_detail.hpp",
   "native/keel/include/keel/bake_draw.hpp",
+  "native/keel/include/keel/bake_hybrid.hpp",
   "native/keel/include/keel/bake_indexed.hpp",
   "native/keel/include/keel/bake_portrait.hpp",
   "native/keel/include/keel/bake_shaders.hpp",
@@ -1237,6 +1238,8 @@
   "native/keel/src/bake/atlas.cpp",
   "native/keel/src/bake/bake.cpp",
   "native/keel/src/bake/draw_plan.cpp",
+  "native/keel/src/bake/hybrid.cpp",
+  "native/keel/src/bake/hybrid_schema.inc",
   "native/keel/src/bake/indexed.cpp",
   "native/keel/src/bake/lod_bounds.cpp",
   "native/keel/src/bake/mesh_detail.cpp",
@@ -1275,6 +1278,7 @@
   "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/bake_art_ops.cpp",
   "native/keel/test/vectors/bake_draw_ops.cpp",
+  "native/keel/test/vectors/bake_hybrid_ops.cpp",
   "native/keel/test/vectors/bake_indexed_ops.cpp",
   "native/keel/test/vectors/bake_mesh_ops.cpp",
   "native/keel/test/vectors/bake_portrait_ops.cpp",
@@ -1296,6 +1300,7 @@
   "native/keel/test/vectors/specimen_ops.cpp",
   "native/keel/test/vectors/tree_ops.cpp",
   "native/keel/test/vectors/vectors.hpp",
+  "native/tools/bake-hybrid-schema.ts",
   "native/tools/bake-shaders.ts"
  ]
 }

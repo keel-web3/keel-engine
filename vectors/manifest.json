@@ -193,8 +193,8 @@
   {
    "name": "bake-draw",
    "file": "suites/bake-draw.vec",
-   "sha256": "c9138c8f114a373b65230d3983f8867e0cc5de31cb382c977bd79c2909086a8c",
-   "cases": 187,
+   "sha256": "db047f4058de2395f05d1128bd46148944c9397cd61a917b451e6c280abf5c83",
+   "cases": 189,
    "ts": "darwin-arm64"
   },
   {
@@ -202,6 +202,13 @@
    "file": "suites/bake-shaders.vec",
    "sha256": "fdc383e9c718f5d48fcac6245b8c6c913a9d0163fde98fc6ce8f8ea86abdbc24",
    "cases": 30,
+   "ts": "any"
+  },
+  {
+   "name": "bake-hybrid",
+   "file": "suites/bake-hybrid.vec",
+   "sha256": "76e44b6944c270b3a9b9f9d1abf1196e46902f6193fd69c5c85effb3cb3178be",
+   "cases": 11,
    "ts": "any"
   }
  ]

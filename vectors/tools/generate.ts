@@ -6,6 +6,7 @@
 // Inputs are fixed here; every output comes from ops.ts, so a suite can't record anything the engine doesn't compute. Numbers are
 // IEEE bit patterns, never decimal text.
 
+import { drawnRecord } from "./bake-hybrid-ops.ts";
 import { BAKE_SHADERS } from "./bake-shaders-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -491,7 +492,7 @@ function bakeMesh(): string[] {
 }
 
 function bakeDraw(): string[] {
-  const out = [line("bake.host.draw.rules", [u(21), u(4000)])];
+  const out = [line("bake.host.draw.rules", [u(21), u(4000)]), line("bake.host.draw.bloom", [u(22), u(3000)]), line("bake.host.draw.caches", [u(23), u(2000)])];
   const flags = [0, 2, 4, 6, 3, 512 | 2, 512 | 2 | 4, 512 | 3, 8, 16, 8 | 4, 16 | 4, 32, 64, 64 | 4, 128, 256, 1024, 1024 | 4, 2048, 4096, 4096 | 4, 8192, 16384, 128 | 512 | 2, 8 | 512 | 2, 32768 | 2, 32768, 32768 | 512 | 2, 32768 | 4, 32768 | 128];
   flags.forEach((bits, i) => { for (const count of [12, 60, 240]) for (const seed of [1, 2]) out.push(line("bake.host.draw.plan", [u(100 + i * 10 + seed), u(bits), u(count)])); });
   return out;
@@ -499,6 +500,15 @@ function bakeDraw(): string[] {
 
 function bakeShaders(): string[] {
   return [line("shaders.names", []), line("shaders.instanced", []), ...Object.keys(BAKE_SHADERS).sort().map((name) => line("shaders.one", [s(name)]))];
+}
+
+function bakeHybrid(): string[] {
+  const out = [line("bake.hybrid.schema", [])];
+  for (const [seed, count, keep] of [[1, 40, 10], [2, 300, 299], [3, 1000, 1], [4, 12, 12], [5, 5000, 2500]] as const) {
+    const text = s(drawnRecord(seed, count));
+    out.push(line("bake.hybrid.record", [text, u(keep)]), line("bake.hybrid.refuses", [text, u(count + 1)]));
+  }
+  return out;
 }
 
 function mathsHost(): string[] {
@@ -535,6 +545,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-mesh", ts: "darwin-arm64", cases: bakeMesh },
   { name: "bake-draw", ts: "darwin-arm64", cases: bakeDraw },
   { name: "bake-shaders", ts: "any", cases: bakeShaders },
+  { name: "bake-hybrid", ts: "any", cases: bakeHybrid },
 ];
 
 const check = process.argv.includes("--check");

@@ -1,5 +1,7 @@
 # keel-vectors@1 suite=bake-draw
 bake.host.draw.rules u:21 u:4000 = s:367b1a92580714c96396f3d4c6e3304cc81a5455dcaf5a6c458150124478284e
+bake.host.draw.bloom u:22 u:3000 = s:a1b45f74feefe7cb1c3bf62a0919bb9901c6380a02c687d7d92a3367bead50df s:19668fc0716677c3663472672ccaa10a19d2715774e87775fec0941678bd6900 s:deee07812fa6bfcf5cdaab0a5c64fd13cbfa6d0ddfc5dbb0783f366df5585ac1
+bake.host.draw.caches u:23 u:2000 = s:1dd709aa4428c408fea15cf15c67c72fad72b7fcc538007f6296ae83f690a530
 bake.host.draw.plan u:101 u:0 u:12 = s:597d591ff325f151296d300a88def53d4ce47c1ad297850bb00a8673837f13ad u:21 u:0 u:0 u:0
 bake.host.draw.plan u:102 u:0 u:12 = s:f9cd575a80a9421c87501aabe088742b1dd7b2132a89265fa10434d97629fbee u:7 u:0 u:0 u:2
 bake.host.draw.plan u:101 u:0 u:60 = s:d1d9f189ba36641505a4ba9ccf38e6d04056072a4c393bce61f7cd281a1518e7 u:58 u:0 u:0 u:0

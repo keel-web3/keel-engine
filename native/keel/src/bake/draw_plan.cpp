@@ -328,6 +328,47 @@ bool compatible_mesh_instances(const MeshDraw& a, const MeshDraw& b) {
   return !a.parts && !b.parts && !a.range && !b.range && !a.region_land_batch && !b.region_land_batch && a.glow == b.glow && a.owner.value_or(0) == b.owner.value_or(0) && a.light.value_or(1) == b.light.value_or(1) && a.flash.value_or(0) == b.flash.value_or(0) && a.fade.value_or(1) == b.fade.value_or(1) && a.fade_invert == b.fade_invert && a.chunk.value_or(1) == b.chunk.value_or(1) && a.marked == b.marked && a.snow.value_or(1) == b.snow.value_or(1) && (a.wipe ? (*a.wipe)[0] : -1) == (b.wipe ? (*b.wipe)[0] : -1) && (a.wipe ? (*a.wipe)[1] : 0) == (b.wipe ? (*b.wipe)[1] : 0);
 }
 
+BloomPlan plan_bloom(const BloomPlanInput& in) {
+  constexpr double tile = 16, reduce = 4;
+  BloomPlan P;
+  bool any = false;
+  for (const auto& row : in.rows) any = any || (row && has_bloom(*row));
+  if (!(in.reach > 0) || !any || (in.rect && ((*in.rect)[2] == 0 || (*in.rect)[3] == 0))) return P;
+  const std::size_t n = in.rows.size(), slots = static_cast<std::size_t>(kSlots);
+  std::vector<std::uint8_t> table(n * slots * 4, 0);
+  for (std::size_t i = 0; i < n; i += 1) {
+    if (!in.rows[i]) continue;
+    const std::vector<double>& row = *in.rows[i];
+    for (std::size_t s = 0; s < slots && s * 4 + 3 < row.size(); s += 1) for (std::size_t c = 0; c < 4; c += 1) table[(i * slots + s) * 4 + c] = static_cast<std::uint8_t>(max(0.0, min(255.0, js_round(row[s * 4 + c] * 255))));
+  }
+  const std::array<double, 4> full{0, 0, in.width, in.height}, r = in.rect ? *in.rect : full, c = in.clip ? *in.clip : full;
+  const double x = max(r[0], c[0]), y = max(r[1], c[1]), w = max(0.0, min(r[0] + r[2], c[0] + c[2]) - x), h = max(0.0, min(r[1] + r[3], c[1] + c[3]) - y);
+  P.table = std::move(table);
+  P.rows = n;
+  if (w == 0 || h == 0) return P;
+  P.draws = true;
+  P.area = {x, y, w, h};
+  P.scissored = in.rect.has_value() || in.clip.has_value();
+  const double radius = max(0.0, min(static_cast<double>(kBloomReach), js_round(in.reach)));
+  P.radius = radius;
+  P.separable = in.separable && in.cache && radius > 1 && w * h >= 4096;
+  P.cached = in.cache && radius > 1 && w * h >= 4096;
+  if (P.cached) {
+    const double tx = std::floor(x / tile), ty = std::floor(y / tile), tr = std::ceil((x + w) / tile), tt = std::ceil((y + h) / tile), step = P.separable ? 1 : reduce;
+    const double sx = max(0.0, std::floor((tx * tile - radius) / step) * step), sy = max(0.0, std::floor((ty * tile - radius) / step) * step);
+    const double ex = min(in.width, std::ceil((tr * tile + radius) / step) * step), ey = min(in.height, std::ceil((tt * tile + radius) / step) * step);
+    P.emission = {sx, sy, ex - sx, ey - sy};
+    P.mask_size = {std::ceil(in.width / tile), std::ceil(in.height / tile)};
+    if (P.separable) P.horizontal = {x, sy, w, min(in.height, y + h + radius) - sy};
+    else {
+      P.reduced_size = {std::ceil(in.width / reduce), std::ceil(in.height / reduce)};
+      P.reduction = {sx / reduce, sy / reduce, std::ceil(ex / reduce) - sx / reduce, std::ceil(ey / reduce) - sy / reduce};
+      P.mask = {tx, ty, tr - tx, tt - ty};
+    }
+  }
+  return P;
+}
+
 int MeshTable::upload(const LookMesh& mesh) {
   Geometry g;
   g.count = static_cast<double>(mesh.indices.size());

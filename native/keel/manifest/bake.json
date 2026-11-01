@@ -260,7 +260,10 @@
    "sources": [
     "draw-mesh.ts (everything before a GL call)",
     "mesh-instances.ts (compatibleMeshInstances, MESH_INSTANCE_LIMIT)",
-    "bloom.ts (hasBloom, BLOOM_REACH)"
+    "bloom.ts (hasBloom, BLOOM_REACH)",
+    "bloom.ts (row table, filter choice, scissors)",
+    "size-cache.ts",
+    "target-cache.ts"
    ],
    "header": "keel/bake_draw.hpp",
    "parts": null,
@@ -354,6 +357,24 @@
      "inexact": "sqrt:1,length:2,normalize:1"
     }
    }
+  },
+  "hybrid": {
+   "sources": [
+    "hybrid.ts (recordBytes, readRecord, recordPrefix)"
+   ],
+   "header": "keel/bake_hybrid.hpp",
+   "parts": null,
+   "why": "A stored document; its pieces are the schema's fields.",
+   "alone": {
+    "function": "record_prefix",
+    "vector": "bake.hybrid.record"
+   },
+   "shared": "the caller holds the bytes",
+   "save": {
+    "function": "record_bytes, read_record",
+    "vector": "bake.hybrid.record"
+   },
+   "textures": "none"
   }
  }
 }

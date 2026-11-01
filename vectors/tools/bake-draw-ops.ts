@@ -3,15 +3,19 @@
 
 import { capsuleShaderMesh, lookMesh, meshMatrix, pixelView, projectionOf, shotOfView } from "../../packages/bake/src/index.ts";
 import type { MeshDraw, Projection } from "../../packages/bake/src/index.ts";
-import { hasBloom } from "../../packages/bake/src/bloom.ts";
+import { createBloomPass, hasBloom } from "../../packages/bake/src/bloom.ts";
 import { createMeshPass } from "../../packages/bake/src/draw-mesh.ts";
 import { compatibleMeshInstances } from "../../packages/bake/src/mesh-instances.ts";
+import { createSizeCache } from "../../packages/bake/src/size-cache.ts";
+import { createTargetCache } from "../../packages/bake/src/target-cache.ts";
 import { drawWorld } from "./bake-mesh-ops.ts";
 import { drawer, sha } from "./maths-ops.ts";
-import { u, uOf, type Op } from "./tokens.ts";
+import { s, u, uOf, type Op } from "./tokens.ts";
+import { createHash } from "node:crypto";
 
 const f64 = (a: ArrayLike<number>): Float64Array => Float64Array.from(a as number[]);
 const int = (r: () => number, n: number): number => Math.floor(r() * n);
+const text = (t: string): string => s(createHash("sha256").update(t).digest("hex"));
 type Rec = Record<string, number[]>;
 
 function recordingGl(out: number[]) {
@@ -88,7 +92,61 @@ function drawsOf(r: () => number, n: number, spread: number, runs: boolean): Mes
   return draws as unknown as MeshDraw[];
 }
 
+/** Every scissor and picked program of the real bloom pass, and its row table. */
+function bloomCalls(rows: readonly (ArrayLike<number> | undefined)[], w: number, h: number, reach: number, rect: readonly [number, number, number, number] | undefined, clip: readonly number[] | undefined, cache: boolean | undefined, separable: boolean | undefined): { numbers: number[]; table: Uint8Array; programs: string } {
+  const numbers: number[] = [], programs: string[] = [];
+  let table = new Uint8Array(0), scissor = !!clip;
+  const gl = new Proxy({} as Record<string, unknown>, { get(_, k: string) {
+    if (k[0]! >= "A" && k[0]! <= "Z") return k;
+    switch (k) {
+      case "getParameter": return (p: string) => (p === "SCISSOR_BOX" ? clip : null);
+      case "isEnabled": return () => scissor;
+      case "enable": return (x: string) => { if (x === "SCISSOR_TEST") scissor = true; };
+      case "disable": return (x: string) => { if (x === "SCISSOR_TEST") scissor = false; };
+      case "scissor": return (a: number, b: number, c: number, d: number) => numbers.push(a, b, c, d);
+      case "uniform1i": return (l: { name: string }, v: number) => { if (l.name === "uReach") numbers.push(v); };
+      case "getUniformLocation": return (_p: unknown, name: string) => ({ name });
+      case "useProgram": return (p: { what: string }) => programs.push(p.what);
+      case "texImage2D": return (...a: unknown[]) => { if (a[8] instanceof Uint8Array) table = a[8].slice(); };
+      default: return () => ({});
+    }
+  } }) as unknown as WebGL2RenderingContext;
+  createBloomPass(gl, (_v, _f, what) => ({ what }) as unknown as WebGLProgram).draw({}, {}, rows, w, h, reach, rect, cache, separable);
+  return { numbers, table, programs: programs.join(",") };
+}
+
 export const BAKE_DRAW_OPS: Record<string, Op> = {
+  "bake.host.draw.bloom": ([seed, count]) => {
+    const r = drawer(uOf(seed!)), out: number[] = [], names: string[] = [], bytes: number[] = [];
+    for (let i = 0; i < uOf(count!); i += 1) {
+      const n = 1 + int(r, 4), rows: (Float64Array | undefined)[] = [];
+      for (let q = 0; q < n; q += 1) {
+        const none = r() < 0.2, lit = r() < 0.7, size = int(r, 170), row = new Float64Array(size);
+        for (let k = 0; k < size; k += 1) row[k] = (k & 3) === 3 && !lit ? r() * 0.001 : r() * 1.4 - 0.2;
+        rows.push(none ? undefined : row);
+      }
+      const w = 32 + int(r, 400), h = 32 + int(r, 300), reach = r() * 8 - 0.5, hasRect = r() < 0.7, x = int(r, w), y = int(r, h), rw = int(r, w), rh = int(r, h), hasClip = r() < 0.3, cx = int(r, w), cy = int(r, h), cw = int(r, w), ch = int(r, h), cacheOff = r() < 0.2, sep = r() < 0.5;
+      const c = bloomCalls(rows, w, h, reach, hasRect ? [x, y, rw, rh] : undefined, hasClip ? [cx, cy, cw, ch] : undefined, cacheOff ? false : undefined, sep);
+      out.push(c.numbers.length, ...c.numbers);
+      bytes.push(...c.table);
+      names.push(c.programs);
+    }
+    return [sha(f64(out)), sha(Uint8Array.from(bytes)), text(names.join("|"))];
+  },
+  "bake.host.draw.caches": ([seed, count]) => {
+    const r = drawer(uOf(seed!)), log: number[] = [];
+    let made = 0;
+    const create = (w: number, h: number): number => { made += 1; log.push(1, w, h, made); return made; }, dispose = (v: number): void => { log.push(2, v); };
+    const a = createSizeCache(2, create, dispose), b = createTargetCache(2, create, dispose);
+    for (let i = 0; i < uOf(count!); i += 1) {
+      const w = 10 + int(r, 3), h = 10 + int(r, 3), pw = 10 + int(r, 2), ph = 10 + int(r, 2);
+      log.push(a(w, h), b.get(w, h, pw, ph));
+      const st = b.stats();
+      log.push(st.workspaces, st.pixels);
+    }
+    return [sha(f64(log))];
+  },
+
   "bake.host.draw.plan": ([seed, flags, count]) => {
     const r = drawer(uOf(seed!)), bits = uOf(flags!), out: number[] = [], W = 640, H = 360;
     const { gl, state } = recordingGl(out);

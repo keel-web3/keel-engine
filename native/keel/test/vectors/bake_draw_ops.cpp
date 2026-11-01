@@ -136,6 +136,93 @@ std::vector<MeshDraw> draws_of(Draw& r, int n, double spread, bool runs) {
 }  // namespace
 
 void add_bake_draw_ops(Table& t) {
+  t["bake.host.draw.bloom"] = [](const Tokens& in) -> Tokens {
+    Draw r = drawer(static_cast<std::uint32_t>(u(in[0])));
+    std::vector<double> out;
+    std::vector<std::uint8_t> bytes;
+    std::string names;
+    for (unsigned long long i = 0; i < u(in[1]); i += 1) {
+      const int n = 1 + drawn(r, 4);
+      std::vector<std::shared_ptr<const std::vector<double>>> rows;
+      for (int q = 0; q < n; q += 1) {
+        const bool none = r() < 0.2, lit = r() < 0.7;
+        const int size = drawn(r, 170);
+        auto row = std::make_shared<std::vector<double>>(static_cast<std::size_t>(size));
+        for (int k = 0; k < size; k += 1) (*row)[static_cast<std::size_t>(k)] = (k & 3) == 3 && !lit ? r() * 0.001 : r() * 1.4 - 0.2;
+        rows.push_back(none ? nullptr : row);
+      }
+      const int w = 32 + drawn(r, 400), h = 32 + drawn(r, 300);
+      const double reach = r() * 8 - 0.5;
+      const bool has_rect = r() < 0.7;
+      const int x = drawn(r, w), y = drawn(r, h), rw = drawn(r, w), rh = drawn(r, h);
+      const bool has_clip = r() < 0.3;
+      const int cx = drawn(r, w), cy = drawn(r, h), cw = drawn(r, w), ch = drawn(r, h);
+      const bool cache_off = r() < 0.2, sep = r() < 0.5;
+      BloomPlanInput p;
+      p.rows = rows;
+      p.width = w;
+      p.height = h;
+      p.reach = reach;
+      if (has_rect) p.rect = std::array<double, 4>{static_cast<double>(x), static_cast<double>(y), static_cast<double>(rw), static_cast<double>(rh)};
+      if (has_clip) p.clip = std::array<double, 4>{static_cast<double>(cx), static_cast<double>(cy), static_cast<double>(cw), static_cast<double>(ch)};
+      p.cache = !cache_off;
+      p.separable = sep;
+      const BloomPlan b = plan_bloom(p);
+      std::vector<double> calls;
+      std::string programs;
+      const auto rect = [&](const std::array<double, 4>& q) { calls.insert(calls.end(), q.begin(), q.end()); };
+      if (b.draws) {
+        if (b.cached) {
+          rect(b.emission);
+          programs = "Bloom emission,";
+          if (b.separable) {
+            rect(b.horizontal);
+            calls.push_back(b.radius);
+            programs += "Bloom horizontal,Bloom vertical";
+          } else {
+            rect(b.reduction);
+            rect(b.mask);
+            calls.push_back(b.radius);
+            programs += "Bloom occupancy reduction,Bloom tile mask,Bloom cached";
+          }
+        } else programs = "Bloom direct";
+        calls.push_back(b.radius);
+        if (b.scissored) rect(b.area);
+        if (p.clip) rect(*p.clip);
+      }
+      out.push_back(static_cast<double>(calls.size()));
+      out.insert(out.end(), calls.begin(), calls.end());
+      bytes.insert(bytes.end(), b.table.begin(), b.table.end());
+      names += (i ? "|" : "") + programs;
+    }
+    return {sha(out), sha(bytes), s(sha256_hex(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(names.data()), names.size())))};
+  };
+  t["bake.host.draw.caches"] = [](const Tokens& in) -> Tokens {
+    Draw r = drawer(static_cast<std::uint32_t>(u(in[0])));
+    std::vector<double> log;
+    double made = 0;
+    const auto create = [&](double w, double h) {
+      made += 1;
+      for (const double v : {1.0, w, h, made}) log.push_back(v);
+      return made;
+    };
+    const auto dispose = [&](double& v) {
+      log.push_back(2);
+      log.push_back(v);
+    };
+    SizeCache<double> a(2, create, dispose);
+    TargetCache<double> b(2, create, dispose);
+    for (unsigned long long i = 0; i < u(in[1]); i += 1) {
+      const double w = 10 + drawn(r, 3), h = 10 + drawn(r, 3), pw = 10 + drawn(r, 2), ph = 10 + drawn(r, 2);
+      const double x = a.get(w, h), y = b.get(w, h, pw, ph);
+      log.push_back(x);
+      log.push_back(y);
+      const auto st = b.stats();
+      log.push_back(st.workspaces);
+      log.push_back(st.pixels);
+    }
+    return {sha(log)};
+  };
   t["bake.host.draw.plan"] = [](const Tokens& in) -> Tokens {
     Draw r = drawer(static_cast<std::uint32_t>(u(in[0])));
     const unsigned long long bits = u(in[1]);

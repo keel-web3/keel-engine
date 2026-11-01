@@ -5,9 +5,12 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -124,5 +127,129 @@ struct MeshPlan {
 };
 MeshPlan plan_mesh_draw(const MeshTable& table, const Projection& view, std::span<const MeshDraw> draws, const MeshPlanStyle& style, double width, double height);
 MeshPlan plan_mesh_draw(const MeshTable& table, const PixelView& view, std::span<const MeshDraw> draws, const MeshPlanStyle& style, double width, double height);
+
+/** What bloom.ts works out before its passes: the table of rows, which filter runs, and where each pass is scissored. */
+struct BloomPlanInput {
+  std::span<const std::shared_ptr<const std::vector<double>>> rows;
+  double width = 0, height = 0, reach = 0;
+  std::optional<std::array<double, 4>> rect, clip;  // clip: the target's own scissor, kept
+  bool cache = true, separable = false;
+};
+struct BloomPlan {
+  bool draws = false;  // false: no pass at all
+  std::vector<std::uint8_t> table;  // a row a draw, a texel a slot, 4 bytes a texel
+  std::size_t rows = 0;
+  bool cached = false, separable = false, scissored = false;
+  double radius = 0;
+  std::array<double, 4> area{};  // x, y, w, h
+  std::array<double, 4> emission{}, horizontal{}, reduction{}, mask{};  // the cached passes' scissors
+  std::array<double, 2> mask_size{}, reduced_size{};
+};
+BloomPlan plan_bloom(const BloomPlanInput& input);
+
+/** Bounded workspace reuse, by size: size-cache.ts. `T` is whatever a renderer keeps per size. */
+template <class T>
+class SizeCache {
+ public:
+  using Create = std::function<T(double, double)>;
+  using Dispose = std::function<void(T&)>;
+  SizeCache(std::size_t capacity, Create create, Dispose dispose) : capacity_(capacity), create_(std::move(create)), dispose_(std::move(dispose)) {}
+  T& get(double width, double height) {
+    for (std::size_t i = 0; i < entries_.size(); i += 1) if (entries_[i].width == width && entries_[i].height == height) {
+      Entry moved = std::move(entries_[i]);
+      entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(i));
+      entries_.push_back(std::move(moved));
+      return entries_.back().value;
+    }
+    if (entries_.size() >= capacity_ && !entries_.empty()) {
+      dispose_(entries_.front().value);
+      entries_.erase(entries_.begin());
+    }
+    entries_.push_back({width, height, create_(width, height)});
+    return entries_.back().value;
+  }
+
+ private:
+  struct Entry {
+    double width, height;
+    T value;
+  };
+  std::size_t capacity_;
+  Create create_;
+  Dispose dispose_;
+  std::vector<Entry> entries_;  // oldest first
+};
+
+/** One current canvas workspace plus a bounded few for mirrors, bakes and exports: target-cache.ts. */
+template <class T>
+class TargetCache {
+ public:
+  using Create = std::function<T(double, double)>;
+  using Dispose = std::function<void(T&)>;
+  TargetCache(int capacity, Create create, Dispose dispose) : capacity_(capacity), create_(std::move(create)), dispose_(std::move(dispose)) {
+    if (capacity < 1) throw std::range_error("At least one auxiliary workspace is required");
+  }
+  T& get(double width, double height, double primary_width, double primary_height) {
+    if (!has_key_ || primary_width != key_w_ || primary_height != key_h_) {
+      if (primary_) dispose_(primary_->value);
+      primary_.reset();
+      key_w_ = primary_width;
+      key_h_ = primary_height;
+      has_key_ = true;
+    }
+    if (width == key_w_ && height == key_h_) {
+      if (!primary_) {
+        const std::size_t at = find(width, height);
+        if (at < auxiliary_.size()) {
+          primary_ = std::move(auxiliary_[at]);
+          auxiliary_.erase(auxiliary_.begin() + static_cast<std::ptrdiff_t>(at));
+        } else primary_ = Target{width, height, create_(width, height)};
+      }
+      return primary_->value;
+    }
+    const std::size_t at = find(width, height);
+    std::optional<Target> target;
+    if (at < auxiliary_.size()) {
+      target = std::move(auxiliary_[at]);
+      auxiliary_.erase(auxiliary_.begin() + static_cast<std::ptrdiff_t>(at));
+    } else {
+      // Release before allocating: even transient residency respects the limit.
+      if (static_cast<int>(auxiliary_.size()) >= capacity_) {
+        dispose_(auxiliary_.front().value);
+        auxiliary_.erase(auxiliary_.begin());
+      }
+      target = Target{width, height, create_(width, height)};
+    }
+    auxiliary_.push_back(std::move(*target));
+    return auxiliary_.back().value;
+  }
+  struct Stats {
+    double workspaces = 0, pixels = 0;
+  };
+  Stats stats() const {
+    Stats s;
+    if (primary_) s.pixels = primary_->width * primary_->height;
+    for (const Target& q : auxiliary_) s.pixels += q.width * q.height;
+    s.workspaces = static_cast<double>(auxiliary_.size()) + (primary_ ? 1 : 0);
+    return s;
+  }
+
+ private:
+  struct Target {
+    double width, height;
+    T value;
+  };
+  std::size_t find(double width, double height) const {
+    for (std::size_t i = 0; i < auxiliary_.size(); i += 1) if (auxiliary_[i].width == width && auxiliary_[i].height == height) return i;
+    return auxiliary_.size();
+  }
+  int capacity_;
+  Create create_;
+  Dispose dispose_;
+  bool has_key_ = false;
+  double key_w_ = 0, key_h_ = 0;
+  std::optional<Target> primary_;
+  std::vector<Target> auxiliary_;  // oldest first
+};
 
 }  // namespace keel
