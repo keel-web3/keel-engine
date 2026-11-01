@@ -10,8 +10,8 @@ extern const char* const kEarlyHeader;
 extern const char* const kEarlyCommon;
 extern const char* const kPlatN64;
 extern const char* const kPlatPs1;
-extern const char* const kPlatSaturn;
 extern const char* const kPlatDs;
+extern const char* const kPlatSaturn;
 
 // The console's own files for a built folder: its runtime and its Makefile or build script.
 std::string early_plat_source(const std::string& plat);

@@ -48,15 +48,17 @@ for i in range(count):
 )PY";
 
 struct Recipe {
-  const char* makefile;
+  const char* file;       // The build file's name, and its text.
+  const char* text;
+  const char* steps;      // Shell lines that make the image.
   const char* artifact;
   const char* elf;
-  const char* size;  // The binutils `size` for it.
+  const char* size;       // The binutils `size` for it.
 };
 
 Recipe recipe_of(const std::string& plat) {
   if (plat == "n64") {
-    return {R"MK(BUILD_DIR=build
+    return {"Makefile", R"MK(BUILD_DIR=build
 T3D_INST=/root/tiny3d
 include $(N64_INST)/include/n64.mk
 include $(T3D_INST)/t3d.mk
@@ -66,10 +68,10 @@ all: game.z64
 $(BUILD_DIR)/game.elf: $(src:%.c=$(BUILD_DIR)/%.o)
 game.z64: N64_ROM_TITLE="Molten"
 -include $(wildcard $(BUILD_DIR)/*.d)
-)MK", "game.z64", "build/game.elf", "/opt/libdragon/bin/mips64-elf-size"};
+)MK", "export N64_INST=/opt/libdragon\nmake -j8 2>&1 | tail -40\n", "game.z64", "build/game.elf", "/opt/libdragon/bin/mips64-elf-size"};
   }
   if (plat == "ps1") {
-    return {R"MK(cmake_minimum_required(VERSION 3.21)
+    return {"CMakeLists.txt", R"MK(cmake_minimum_required(VERSION 3.21)
 set(CMAKE_TOOLCHAIN_FILE /opt/psn00bsdk/lib/libpsn00b/cmake/sdk.cmake)
 set(PSN00BSDK_TC /usr)
 set(PSN00BSDK_TARGET mipsel-linux-gnu)
@@ -79,9 +81,18 @@ set_target_properties(game PROPERTIES PSN00BSDK_TARGET_TYPE EXECUTABLE_GPREL)
 target_link_libraries(game PRIVATE ${PSN00BSDK_EXECUTABLE_LINK_LIBRARIES})
 target_link_options(game PRIVATE -T${PSN00BSDK_LDSCRIPTS}/exe.ld)
 target_compile_options(game PRIVATE -Os -w)
-)MK", "build/game.exe", "build/game.elf", "/usr/bin/mipsel-linux-gnu-size"};
+)MK", "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -20\ncmake --build build 2>&1 | tail -30\npython3 mkexe.py build/game.elf build/game.exe\n", "build/game.exe", "build/game.elf", "/usr/bin/mipsel-linux-gnu-size"};
   }
-  return {"", "", "", ""};
+  if (plat == "ds") {
+    return {"build.mk", "", R"SH(export WONDERFUL_TOOLCHAIN=/opt/wonderful BLOCKSDS=/opt/wonderful/thirdparty/blocksds/core
+mkdir -p source include
+mv game.c rt.c plat.c sheets.c source/
+cp rt.h sheets.h replay.h source/
+sed -e 's/^NAME.*/NAME := game/' -e 's/^GAME_TITLE.*/GAME_TITLE := Molten/' $BLOCKSDS/sys/default_makefiles/rom_arm9/Makefile > Makefile
+make -j8 2>&1 | grep -E 'error|Error|warning: impl|undefined' | head -30
+)SH", "game.nds", "build/game.elf", "/opt/wonderful/toolchain/gcc-arm-none-eabi/bin/arm-none-eabi-size"};
+  }
+  return {"", "", "", "", "", ""};
 }
 
 long long field_of(const std::string& line, int at) {
@@ -95,10 +106,10 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
   fs::path dir = out;
   const std::string plat = plat_of(t);
   Recipe r = recipe_of(plat);
-  std::ofstream(dir / (plat == "ps1" ? "CMakeLists.txt" : "Makefile"), std::ios::binary) << r.makefile;
+  std::ofstream(dir / r.file, std::ios::binary) << r.text;
   if (plat == "ps1") std::ofstream(dir / "mkexe.py", std::ios::binary) << kMakeExe;
   std::string remote = "/tmp/molten-" + plat + "-" + std::to_string(::getpid());
-  std::string script = "#!/bin/bash\ncd " + remote + "\nexport N64_INST=/opt/libdragon\n" + (plat == "ps1" ? "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release 2>&1 | tail -20\ncmake --build build 2>&1 | tail -30\npython3 mkexe.py build/game.elf build/game.exe\n" : "make -j8 2>&1 | tail -40\n") + "test -f " + r.artifact + " || exit 1\ntest $(stat -c %s " + r.artifact + ") -lt 67108864 || { echo the image is far too big; exit 1; }\n" + r.size + " " + r.elf + " | tail -1 > size.txt\n";
+  std::string script = std::string("#!/bin/bash\ncd ") + remote + "\n" + r.steps + "test -f " + r.artifact + " || exit 1\ntest $(stat -c %s " + r.artifact + ") -lt 67108864 || { echo the image is far too big; exit 1; }\n" + r.size + " " + r.elf + " | tail -1 > size.txt\n";
   std::ofstream(dir / "build.sh", std::ios::binary) << script;
   std::string w = kWsl;
   int status = 0;
@@ -130,20 +141,24 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
 const Builder* early_builder(const TargetProfile& t) {
   static const Builder libdragon{"libdragon and Tiny3D", pc_ready, pc_compile};
   static const Builder psn00b{"PSn00bSDK", pc_ready, pc_compile};
+  static const Builder blocks{"BlocksDS", pc_ready, pc_compile};
   if (t.builder == "libdragon") return &libdragon;
   if (t.builder == "psn00bsdk") return &psn00b;
+  if (t.builder == "blocksds") return &blocks;
   return nullptr;
 }
 
 std::string early_plat_source(const std::string& plat) {
   if (plat == "n64") return kPlatN64;
   if (plat == "ps1") return kPlatPs1;
+  if (plat == "ds") return kPlatDs;
   return "";
 }
 
 std::string early_defines(const std::string& plat) {
   if (plat == "n64") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 262\n";
   if (plat == "ps1") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 263\n#define PLAT_FRONT >\n";
+  if (plat == "ds") return "#define PLAT_W 256\n#define PLAT_H 192\n#define PLAT_FOCAL 137\n#define PLAT_LINES 263\n";
   return "";
 }
 

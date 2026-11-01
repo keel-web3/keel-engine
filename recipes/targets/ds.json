@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "blocksds",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,19 @@
   "lane": "open",
   "toolchain": {
     "name": "BlocksDS",
-    "host": "pc"
+    "host": "pc",
+    "probe": "/opt/wonderful/thirdparty/blocksds/core/version.txt"
   },
   "tester": "melonds",
-  "proven": []
+  "proven": [],
+  "machine": {
+    "plat": "ds"
+  },
+  "budgets": {
+    "rom": 33554432,
+    "ram": 3670016,
+    "texture": 131072,
+    "tris": 2048,
+    "lines": 263
+  }
 }
