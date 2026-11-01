@@ -7,6 +7,7 @@ import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
 import { BAKE_STORE_OPS } from "./bake-store-ops.ts";
+import { BAKE_VIEW_OPS } from "./bake-view-ops.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
@@ -34,7 +35,7 @@ function draws(seed: number, n: number): Float64Array {
 }
 
 const SWEEP: Record<string, (a: number, b: number) => number> = {
-  sin: (a) => Math.sin(a), cos: (a) => Math.cos(a), exp: (a) => Math.exp(a), pow: (a, b) => Math.pow(a, b),
+  sin: (a) => Math.sin(a), tan: (a) => Math.tan(a), cos: (a) => Math.cos(a), exp: (a) => Math.exp(a), pow: (a, b) => Math.pow(a, b),
   pow22: (a) => Math.pow(a, 22), "pow0.75": (a) => Math.pow(a, 0.75), "pow-round": (a, b) => Math.pow(a, Math.round(b)), atan2: (a, b) => Math.atan2(a, b),
 };
 
@@ -62,7 +63,7 @@ export const OPS: Record<string, Op> = {
   "dmath.atan2": binary(DMATH.atan2),
   "dmath.pow": binary(DMATH.pow),
   "dmath.hypot": (input) => [d(dhypot(...(input.map(dOf) as [number, number])))],
-  "js.sin": unary(Math.sin), "js.cos": unary(Math.cos), "js.exp": unary(Math.exp),
+  "js.sin": unary(Math.sin), "js.tan": unary(Math.tan), "js.cos": unary(Math.cos), "js.exp": unary(Math.exp),
   "js.pow": binary(Math.pow), "js.atan2": binary(Math.atan2),
   "js.sweep": jsSweep,
   "rng.normalize": ([v]) => [s(normalizeSeed(sOf(v!)))],
@@ -92,6 +93,7 @@ export const OPS: Record<string, Op> = {
   ...PHYSICS_OPS,
   ...ROAD_OPS,
   ...BAKE_STORE_OPS,
+  ...BAKE_VIEW_OPS,
   ...TREE_OPS,
 };
 

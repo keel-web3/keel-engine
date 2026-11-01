@@ -140,6 +140,13 @@
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",
    "cases": 45,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-view",
+   "file": "suites/bake-view.vec",
+   "sha256": "17e170ab1691a9b68b527f32c965db4bb6be1b60e09679ef98ffab8d3f5fc41b",
+   "cases": 46,
+   "ts": "darwin-arm64"
   }
  ]
 }

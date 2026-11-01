@@ -446,8 +446,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
-   "verbatim": true,
-   "sha256": "33ac930d2b74bc00465c399599b58a73cd932fb606fee22838ef48073a659973"
+   "verbatim": false,
+   "sha256": "99878786395f8069ece481e970207b7d0425e4f92d5b98796764e8fb56a05325"
   },
   {
    "path": "native/keel/include/keel/json.hpp",
@@ -1044,8 +1044,8 @@
    },
    "licence": "MIT, with Sun fdlibm and V8 BSD notices kept in the file, see NOTICE",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
-   "verbatim": true,
-   "sha256": "a55aea6f9ca73b37145c823981127ac67fa3b800da13d97ed39770374184db9b"
+   "verbatim": false,
+   "sha256": "168761bce6c4b1c933b1d1eddd305914378858f17cfcaeaeb8e65c28a081b081"
   },
   {
    "path": "native/keel/src/bake/look_table.cpp",
@@ -1200,6 +1200,7 @@
   "native/cmake/sdl3.cmake",
   "native/gpu/CMakeLists.txt",
   "native/keel/CMakeLists.txt",
+  "native/keel/include/keel/bake_view.hpp",
   "native/keel/include/keel/elevation.hpp",
   "native/keel/include/keel/frame.hpp",
   "native/keel/include/keel/gif.hpp",
@@ -1226,9 +1227,11 @@
   "native/keel/manifest/tree-mechanics.json",
   "native/keel/src/bake/atlas.cpp",
   "native/keel/src/bake/bake.cpp",
+  "native/keel/src/bake/lod_bounds.cpp",
   "native/keel/src/bake/object_save.cpp",
   "native/keel/src/bake/parts.cpp",
   "native/keel/src/bake/plan.cpp",
+  "native/keel/src/bake/view.cpp",
   "native/keel/src/codec/columns.cpp",
   "native/keel/src/codec/evolve.cpp",
   "native/keel/src/codec/retro.cpp",
@@ -1253,6 +1256,7 @@
   "native/keel/test/size/one_ground.cpp",
   "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/bake_store_ops.cpp",
+  "native/keel/test/vectors/bake_view_ops.cpp",
   "native/keel/test/vectors/core_ops.cpp",
   "native/keel/test/vectors/elevation_ops.cpp",
   "native/keel/test/vectors/look_ops.cpp",

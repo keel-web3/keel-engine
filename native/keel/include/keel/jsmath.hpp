@@ -32,5 +32,7 @@ double pow(double x, double y);
 double atan2(double y, double x);
 /** Math.atan. */
 double atan(double x);
+/** Math.tan. */
+double tan(double x);
 
 }  // namespace keel::jsmath

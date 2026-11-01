@@ -419,6 +419,18 @@ function bakeStore(): string[] {
   return out;
 }
 
+function bakeView(): string[] {
+  const out: string[] = [];
+  for (const [seed, lo, hi] of [[1, -4, 4], [2, -1e-3, 1e-3], [3, -1e6, 1e6], [4, 1, 1.6]] as const) out.push(line("js.sweep", [s("tan"), u(seed), u(400_000), d(lo), d(hi), d(0), d(0)]));
+  for (const x of [0, -0, 1e-300, 2 ** -29, -(2 ** -29), 0.6744, 0.7, Math.PI / 4, Math.PI / 2, 1.5, 1e22, Infinity, Number.NaN]) out.push(line("js.tan", [d(x)]));
+  for (const seed of [1, 2]) out.push(line("view.pixel", [u(seed), u(2000)]), line("bake.host.projection", [u(seed), u(3000)]), line("bake.host.cull", [u(seed), u(600)]), line("view.parts", [u(seed), u(3000)]), line("bake.host.lod", [u(seed), u(6000)]), line("view.shadow", [u(seed), u(2000)]), line("view.fx", [u(seed), u(5000)]));
+  for (const [seed, cell, cap] of [[1, 4, 64], [2, 1.5, 512], [3, 16, 4096], [4, 0.25, 32]] as const) out.push(line("view.grid", [u(seed), u(5000), s(String(cell)), u(cap)]));
+  const filters: unknown[] = ["soft", "toon", "comic", "ghost", "wraith", "off", { kind: "cel" }, { kind: "ghost" }, { kind: "cel", cel: { bands: 12.6, terminator: 2, hardness: -1, specular: 99, rim: -1, rimWidth: 3, floor: 2, fill: 0.5, ink: 9, inkEntry: 70000 } }, { kind: "ghost", ghost: { body: 2, edge: -3, drain: 0.25, entry: 12.5, glitch: 99, rate: 99, ink: 0, inkEntry: -9 } }];
+  for (const f of filters) out.push(line("view.filter", [s(JSON.stringify(f))]));
+  out.push(line("view.filter-off", []));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -444,6 +456,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "road", ts: "any", cases: roads },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
+  { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
 ];
 
 const check = process.argv.includes("--check");

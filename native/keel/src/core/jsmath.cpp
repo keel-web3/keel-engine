@@ -363,7 +363,69 @@ inline double kernel_sin(double x, double y, int iy) {
   return x - fma(-v, S1, fma(z, fma(half, y, -(v * r)), -y));  // FMA x3
 }
 
+inline double kernel_tan(double x, double y, int iy) {
+  static constexpr double T[] = {3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762260521377e-02, 2.18694882948595424599e-02, 8.86323982359930005737e-03,
+                                 3.59207910759131235356e-03, 1.45620945432529025516e-03, 5.88041240820264096874e-04, 2.46463134818469906812e-04, 7.81794442939557092300e-05,
+                                 7.14072491382608190305e-05, -1.85586374855275456654e-05, 2.59073051863633712884e-05};
+  constexpr double one = 1.0, pio4 = 7.85398163397448278999e-01, pio4lo = 3.06161699786838301793e-17;
+  double z, r, v, w, s;
+  const std::int32_t hx = high_word(x), ix = hx & 0x7FFFFFFF;
+  if (ix < 0x3E300000) {
+    if (static_cast<int>(x) == 0) {
+      const auto bits = std::bit_cast<std::uint64_t>(x);
+      const auto low = static_cast<std::uint32_t>(bits);
+      if (((static_cast<std::uint32_t>(ix) | low) | static_cast<std::uint32_t>(iy + 1)) == 0) return one / std::fabs(x);
+      if (iy == 1) return x;
+      w = x + y;
+      z = std::bit_cast<double>(std::bit_cast<std::uint64_t>(w) & 0xFFFFFFFF00000000ull);
+      v = y - (z - x);
+      const double a = -1.0 / w;
+      const double t = std::bit_cast<double>(std::bit_cast<std::uint64_t>(a) & 0xFFFFFFFF00000000ull);
+      s = fma(t, z, 1.0);  // FMA
+      return fma(a, fma(t, v, s), t);  // FMA x2
+    }
+  }
+  if (ix >= 0x3FE59428) {
+    if (hx < 0) {
+      x = -x;
+      y = -y;
+    }
+    z = pio4 - x;
+    w = pio4lo - y;
+    x = z + w;
+    y = 0.0;
+  }
+  z = x * x;
+  w = z * z;
+  r = fma(w, fma(w, fma(w, fma(w, fma(w, T[11], T[9]), T[7]), T[5]), T[3]), T[1]);  // FMA x5
+  v = z * fma(w, fma(w, fma(w, fma(w, fma(w, T[12], T[10]), T[8]), T[6]), T[4]), T[2]);  // FMA x5
+  s = z * x;
+  r = fma(z, fma(s, r + v, y), y);  // FMA x2
+  r = fma(T[0], s, r);  // FMA
+  w = x + r;
+  if (ix >= 0x3FE59428) {
+    v = iy;
+    return static_cast<double>(1 - ((hx >> 30) & 2)) * (v - 2.0 * (x - (w * w / (w + v) - r)));
+  }
+  if (iy == 1) return w;
+  z = std::bit_cast<double>(std::bit_cast<std::uint64_t>(w) & 0xFFFFFFFF00000000ull);
+  v = r - (z - x);
+  const double a = -1.0 / w;
+  const double t = std::bit_cast<double>(std::bit_cast<std::uint64_t>(a) & 0xFFFFFFFF00000000ull);
+  s = fma(t, z, 1.0);  // FMA
+  return fma(a, fma(t, v, s), t);  // FMA x2
+}
+
 }  // namespace
+
+double tan(double x) {
+  double y[2], z = 0.0;
+  const std::int32_t ix = high_word(x) & 0x7FFFFFFF;
+  if (ix <= 0x3FE921FB) return kernel_tan(x, z, 1);
+  if (ix >= 0x7FF00000) return x - x;
+  const std::int32_t n = rem_pio2(x, y);
+  return kernel_tan(y[0], y[1], 1 - ((n & 1) << 1));
+}
 
 double sin(double x) {
   double y[2], z = 0.0;

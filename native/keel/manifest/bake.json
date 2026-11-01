@@ -106,6 +106,26 @@
    "shared": "SpriteCache holds one shared_ptr per key",
    "save": "encode_bake and decode_bake; vector store.cache",
    "steps": "BakeQueue::take, a slice at a time; ShelfAtlas places one sprite at a time"
+  },
+  "view": {
+   "sources": [
+    "view.ts",
+    "project.ts",
+    "cull.ts",
+    "draw-bounds.ts",
+    "screen-bounds.ts",
+    "mesh-lod.ts",
+    "shader-lod.ts",
+    "shadow-mesh-lod.ts",
+    "shadow-view.ts",
+    "grid.ts",
+    "fx.ts",
+    "filters.ts"
+   ],
+   "header": "keel/bake_view.hpp",
+   "parts": null,
+   "why": "Maths over a view or a box: nothing generated, so nothing to name.",
+   "textures": "none"
   }
  }
 }

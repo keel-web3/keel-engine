@@ -84,6 +84,7 @@ std::vector<double> draws(std::uint32_t seed, std::size_t n) {
 
 double js_sweep_call(const std::string& fn, double a, double b) {
   if (fn == "sin") return jsmath::sin(a);
+  if (fn == "tan") return jsmath::tan(a);
   if (fn == "cos") return jsmath::cos(a);
   if (fn == "exp") return jsmath::exp(a);
   if (fn == "pow") return jsmath::pow(a, b);
@@ -140,6 +141,7 @@ void add_dmath(Table& t) {
 
 void add_js(Table& t) {
   t["js.sin"] = unary(jsmath::sin);
+  t["js.tan"] = unary(jsmath::tan);
   t["js.cos"] = unary(jsmath::cos);
   t["js.exp"] = unary(jsmath::exp);
   t["js.pow"] = binary(jsmath::pow);
