@@ -1199,6 +1199,7 @@
   "native/cmake/plugin.cmake",
   "native/cmake/sdl3.cmake",
   "native/gpu/CMakeLists.txt",
+  "native/gpu/include/keel/gpu/gfx.hpp",
   "native/keel/CMakeLists.txt",
   "native/keel/include/keel/architecture.hpp",
   "native/keel/include/keel/architecture_catalogue.hpp",
