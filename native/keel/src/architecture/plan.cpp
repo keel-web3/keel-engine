@@ -1,4 +1,5 @@
 // plan.ts: a lot's building, planned. approaches.ts and site-access.ts: its ways in and its beds. city.ts: every lot, by block.
+#include <stdexcept>
 #include <algorithm>
 #include <map>
 #include <mutex>

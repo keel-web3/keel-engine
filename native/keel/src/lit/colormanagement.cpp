@@ -1,4 +1,5 @@
 // colorManagement, ported from packages/lit/src/math/ColorManagement.ts: r180 (MIT, see packages/lit/NOTICE).
+#include <stdexcept>
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {

@@ -1,4 +1,5 @@
 // Vector4, ported from packages/lit/src/math/Vector4.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
+#include <stdexcept>
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {

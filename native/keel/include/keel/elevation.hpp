@@ -5,6 +5,7 @@
 // A HeightGrid is plain data: a save is x0, z0, cell, w, h and the bytes of `data`, and reloading it gives the same bits.
 #pragma once
 
+#include <stdexcept>
 #include <array>
 #include <cstdint>
 #include <functional>

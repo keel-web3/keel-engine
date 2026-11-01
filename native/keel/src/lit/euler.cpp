@@ -121,6 +121,7 @@ Euler& Euler::setFromRotationMatrix(const Matrix4& m, std::optional<EulerOrder> 
       break;
 
     default:
+    break;
   }
 
   this->_order = order;

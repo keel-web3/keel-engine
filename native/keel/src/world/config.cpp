@@ -1,4 +1,5 @@
 // packages/world/src/config.ts, in its order.
+#include <stdexcept>
 #include <algorithm>
 #include <cmath>
 #include <set>

@@ -1,4 +1,5 @@
 // mathUtils, ported from packages/lit/src/math/mathUtils.ts: r180 (MIT, see packages/lit/NOTICE).
+#include <stdexcept>
 #include <cstdio>
 
 #include "keel/lit_math.hpp"

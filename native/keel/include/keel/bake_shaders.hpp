@@ -5,6 +5,7 @@
 // the list is what must go before they pass `molten check`. They are carried unchanged so that vectors can hold them.
 #pragma once
 
+#include <stdexcept>
 #include <span>
 #include <string>
 #include <string_view>

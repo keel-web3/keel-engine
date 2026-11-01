@@ -11,6 +11,7 @@
 // C++ strings here are UTF-8; they are decoded to code units first, so non-ASCII text hashes the same as in the TypeScript.
 #pragma once
 
+#include <stdexcept>
 #include <array>
 #include <cmath>
 #include <cstdint>

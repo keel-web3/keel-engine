@@ -1,4 +1,5 @@
 // packages/worldgen/src/swap.ts.
+#include <limits>
 #include <algorithm>
 #include <array>
 #include <cmath>

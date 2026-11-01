@@ -154,6 +154,7 @@ Quaternion& Quaternion::setFromEuler(const Euler& euler, bool update) {
       break;
 
     default:
+    break;
   }
 
   if (update == true) this->_changed();

@@ -1,4 +1,5 @@
 // The forest's baked levels: a grown tree cut down to one mesh a level, and where its trees stand.
+#include <stdexcept>
 #include <cmath>
 #include <map>
 #include <mutex>

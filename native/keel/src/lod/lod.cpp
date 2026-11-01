@@ -1,4 +1,5 @@
 // packages/lod/src: error.ts, grid.ts, queue.ts and select.ts. Math.max and min, sqrt and floor only, so nothing from core.
+#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <map>

@@ -473,7 +473,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/looks.ts",
    "verbatim": false,
-   "sha256": "36c2c4abe24a994751a6ac3df5220524870dbd12060c5a5ccc836687cec7fc22"
+   "sha256": "e3c4ea070be3aa54695403374924f8cf2372493af4f73c6b8cf82c5423116fb7"
   },
   {
    "path": "native/keel/include/keel/matter.hpp",
@@ -550,8 +550,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/entity/src/rig.ts",
-   "verbatim": true,
-   "sha256": "e232d46074cc3cb01113bbdfc83593f3a6481ec88cdc18e5064793ef3db06fad"
+   "verbatim": false,
+   "sha256": "c45eeef9ee5a981c47696bc1531b7111fa63f779560dca47587abc6a523c9989"
   },
   {
    "path": "native/keel/include/keel/rng.hpp",
@@ -563,8 +563,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/rng.ts",
-   "verbatim": true,
-   "sha256": "5ae06a8684a3e8ba83268a710ff114df009020c11794cd702cbf9314d04d38c8"
+   "verbatim": false,
+   "sha256": "3fe72a5f3494eb19c8ded33ea59c956da0b600b6affaf740c3fffeab95b41ec7"
   },
   {
    "path": "native/keel/include/keel/schema.hpp",
@@ -758,8 +758,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/codec/src/codec.ts",
-   "verbatim": true,
-   "sha256": "81f6aadc84a811901e42d1d5115b9f3868ab74268e289ade1d60927c26c338a8"
+   "verbatim": false,
+   "sha256": "07c39980efdd41df1615de584e57982e8fc2b305b3ea1f7f965d8b57582f88c9"
   },
   {
    "path": "native/keel/src/core/colour.cpp",

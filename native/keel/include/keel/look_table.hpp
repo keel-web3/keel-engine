@@ -14,6 +14,7 @@
 // paint they belong to -- so the same sequence of add() calls gives the same textures to the byte (tools/vectors/looks.ts).
 #pragma once
 
+#include <stdexcept>
 #include <array>
 #include <cstdint>
 #include <map>

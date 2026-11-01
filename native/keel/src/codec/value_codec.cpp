@@ -6,6 +6,7 @@
 // Error paths follow the TypeScript's: struct fields and array items add their label and no bit; tuple items, union bodies,
 // alt branches, map entries, extension fields, runs, lz items and a delta's first item go through rd(), which also places an
 // error that has no bit yet at the bit the field started.
+#include <stdexcept>
 #include <algorithm>
 #include <bit>
 #include <cmath>

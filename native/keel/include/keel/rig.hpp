@@ -7,6 +7,7 @@
 // so a posed bone matches it to the bit (native/vectors/meshes.json's frames[].bones).
 #pragma once
 
+#include <stdexcept>
 #include <array>
 #include <optional>
 #include <span>

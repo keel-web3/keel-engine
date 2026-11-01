@@ -205,7 +205,7 @@ function runScene(scene: Scene, table: Table | null): { log: string[]; bytes: Ui
   const note = (ent: WorldEntity): void => {
     if (!table) return;
     const spec = ent.spec;
-    table.built[canonicalJson(ent.make)] = { quadruped: spec.plan === "quadruped", shoulderH: spec.body.shoulderH ?? 0, bodyR: spec.body.bodyR ?? 0, height: ent.size.height, radius: ent.size.radius };
+    table.built[canonicalJson(ent.make)] = { quadruped: spec.plan === "quadruped", shoulderH: (spec.body as { shoulderH?: number }).shoulderH ?? 0, bodyR: (spec.body as { bodyR?: number }).bodyR ?? 0, height: ent.size.height, radius: ent.size.radius };
   };
   const placed = (spec: PlacedSpec, inst: ObjectInstance): void => { if (table) table.objects[spec.id] = objectData(inst); };
   const options = (o: Record<string, unknown>): Record<string, unknown> => { if (table) table.natural[`${String(o["seed"] ?? "")}|${String(o["id"])}|${String(o["kind"] ?? "animal")}`] = null; return o; };
@@ -274,7 +274,7 @@ function runScene(scene: Scene, table: Table | null): { log: string[]; bytes: Ui
         case "explain": { const e = w.explain(a, b ? { id: b, tags: [] } : null); say("explain", { value: e.value ?? null, layer: e.layer ?? null, effective: e.effective ?? null, rule: e.rule ?? null }); break; }
         case "player": w.player = a; break;
         case "focus": w.focus = a; break;
-        case "place": { const spec = scene.later![a]!; const { def, ...rest } = spec; placed(spec, w.place(defineObject(def), rest as never)); break; }
+        case "place": { const spec = scene.later![a]!; const { def, ...rest } = spec; placed(spec, w.place(defineObject(def), rest as never) as unknown as ObjectInstance); break; }
         case "hold": w.entities.get(a)!.hold = b; break;
         case "freeze": w.entities.get(a)!.frozen = b; break;
         case "key": w.input.key(a, b); break;
