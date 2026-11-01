@@ -65,7 +65,7 @@ std::string now_digest(const Project& project, const std::string& host) {
 
 }  // namespace
 
-int build_slice(const std::string& entry, bool json, Slice& out) {
+int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
   Project project;
   Diagnostics diags;
   if (load_project({entry}, project, diags)) check_project(project, diags);
@@ -78,9 +78,11 @@ int build_slice(const std::string& entry, bool json, Slice& out) {
   if (module == nullptr) return tool_error(Code::MOL0603, entry, "can't read " + entry, json);
   Reached reached = reach_from(project, *module, false);
   reached.tools = true;
+  reached.probe = probe;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   lower_all(project, reached, order, lowered);
+  for (Module* m : order) out.numbers.insert(out.numbers.end(), lowered[m].numbers.begin(), lowered[m].numbers.end());
   Items problems;
   std::set<std::string> stubs;
   for (Module* m : order) {
@@ -109,7 +111,8 @@ int build_slice(const std::string& entry, bool json, Slice& out) {
   files["molten_world.hpp"] = world;
   files["molten_game.hpp"] = game_header(order, lowered);
   for (Module* m : order) files[m->short_name + ".hpp"] = lowered[m].header;
-  std::string main_text = "#include \"molten_game.hpp\"\n";
+  std::string main_text = std::string(probe ? "#define MOLTEN_PROBE 1\n" : "") + "#include \"molten_game.hpp\"\n";
+  if (probe) files["molten_probe.hpp"] = kProbeHeader;
   if (has_host) main_text += "#include \"host.hpp\"\n";
   files["game.cpp"] = main_text + kRunMain;
   if (has_host) files["host.hpp"] = host;
@@ -144,8 +147,8 @@ int build_slice(const std::string& entry, bool json, Slice& out) {
   return -1;
 }
 
-bool play(const Slice& slice, const std::string& replay_file, const std::vector<long long>& at, Ran& out) {
-  std::string command = shell_quote(slice.exe) + " " + shell_quote(replay_file);
+bool play(const Slice& slice, const std::string& replay_file, const std::vector<long long>& at, Ran& out, const std::string& env) {
+  std::string command = env + (env.empty() ? "" : " ") + shell_quote(slice.exe) + " " + shell_quote(replay_file);
   for (long long f : at) command += " " + std::to_string(f);
   int status = shell(command + " 2>&1", out.raw);
   std::stringstream in(out.raw);
@@ -156,6 +159,7 @@ bool play(const Slice& slice, const std::string& replay_file, const std::vector<
     std::string type = v.str("type");
     if (type == "always") out.always.push_back(v);
     else if (type == "done") out.done = v;
+    else if (type == "trace") out.trace = std::move(v);
     else if (v.find("schema") != nullptr) out.snapshots.push_back(std::move(v));
   }
   return status == 0 && out.done.find("frames") != nullptr;

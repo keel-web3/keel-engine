@@ -301,6 +301,30 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('why gives a constant and who reads it', known.value === '2.5' && known.reads.some((r) => r.in === 'assist_axis'), JSON.stringify(known).slice(0, 200))
   const deep = json('why', 'Ship.speed', '--replay', run, '--frame', '300', '--row', '1').chain.reads[0]
   check('why walks a writer down to its constants', deep.calls.some((c) => c.startsWith('assist_axis')) && deep.consts.some((c) => c.startsWith('ASSIST_GAIN = 2.5')), JSON.stringify(deep).slice(0, 300))
+  const inside = json('why', 'Ship.flight', '--replay', run, '--frame', '300', '--row', '1', '--into', 'assist_axis', '--depth', '1').inside
+  check('why reaches into a fn, with its arguments', inside.length === 1 && inside[0].fn === 'assist_axis' && typeof inside[0].args.have === 'number' && typeof inside[0].returns === 'number', JSON.stringify(inside).slice(0, 300))
+  const opened = json('why', 'Ship.flight', '--replay', run, '--frame', '300', '--row', '1', '--depth', '1').inside
+  const stepped = opened.find((c) => c.fn === 'step')
+  check('why shows a let in a fn, beside its source', stepped?.body.some((b) => b.let === 'spin' && b.source.startsWith('let spin') && b.value.length === 3), JSON.stringify(stepped?.body?.[0]).slice(0, 300))
+  const table = json('why', 'Ship.design', '--replay', run, '--row', '1', '--into', 'flight_of', '--depth', '1').inside
+  check('why opens the fn that made a row\'s art', table[0]?.returns?.forward === 90, JSON.stringify(table).slice(0, 300))
+  const wrongRow = json('why', 'Ship.flight', '--replay', run, '--frame', '300', '--row', '0', '--into', 'assist_axis', '--depth', '1').inside
+  check('why traces the row it was asked about', JSON.stringify(wrongRow) !== JSON.stringify(inside), JSON.stringify(wrongRow).slice(0, 200))
+  const asIs = json('try', 'Ship[1].speed', '--replay', run, '--frame', '300')
+  check('try leaves a value as a plain build gives it', asIs.value === json('snapshot', '--replay', run, 'Ship[1].speed', '--frame', '300').value, JSON.stringify(asIs).slice(0, 200))
+  const nudged = json('try', 'Ship[1].speed', '--replay', run, '--frame', '300', '--set', 'ASSIST_GAIN=2')
+  check('try --set changes a number with no edit', nudged.value !== asIs.value, String(nudged.value))
+  const found = json('try', `Ship[1].speed=${nudged.value}`, '--replay', run, '--frame', '300')
+  const best = found.numbers.find((n) => n.exact)
+  check('try finds the number and value behind a wanted result', best?.number === 'flight.mol:18:26' && best.solved === '2', JSON.stringify(found.numbers.slice(0, 3)).slice(0, 400))
+  const gunPath = 'ship(seed: 7, role: fighter).gun[0]'
+  const gun = json('try', gunPath, examples)
+  check('try says which numbers move a part', gun.numbers.length > 4 && gun.numbers.every((n) => n.parts.includes('gun[0]')), JSON.stringify(gun.numbers.slice(0, 2)).slice(0, 300))
+  const wide = gun.numbers.find((n) => n.written.length <= 4 && Number(n.written) > 0)
+  const shifted = json('try', gunPath, examples, '--set', `${wide.number}=${Number(wide.written) * 1.5}`)
+  check('try --set changes art with no edit', shifted.pixels !== gun.pixels, shifted.pixels)
+  const gives = json('try', gunPath, examples, '--pixels', shifted.pixels)
+  check('try finds the number behind wanted pixels', gives.gives.some((g) => g.number === wide.number && Number(g.value) === Number(wide.written) * 1.5), JSON.stringify(gives.gives).slice(0, 300))
   const graph = json('see', 'Ship.shield', '--replay', run, '--row', '1')
   check('see graphs a value over a run', graph.series.length >= 12 && graph.series[0].value === 5000 && graph.series.at(-1).value === 4680, JSON.stringify(graph.series.slice(0, 2)))
   const map = json('see', 'Ship', '--replay', run)

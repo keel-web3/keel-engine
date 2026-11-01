@@ -1,21 +1,20 @@
 # Molten, for agents
 
-Molten is a game language: tables of things, rules on a fixed tick, and art from a seed. You change `.mol` files, and the compiler tells you everything else. Don't read the compiler or the C++ it writes: every question below has a command. Add `--json` to any command for the whole answer.
+Molten is a game language: tables of things, rules on a fixed tick, art from a seed. You change `.mol` files. Don't read the compiler or its C++: every question below has a command. `--json` gives the whole answer.
 
 ## The loop
 
-The entry is the file a run's `entry` names, or the one the report names. Other files are modules it uses.
+1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says it's wrong, pin the report in a new file beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' [--frame N] --save NAME.replay.json` then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `"expect":[{"see":"PATH","pixels":"HEX"}]` to the file, and mark it the same way. `see` also gives the bounds, in the model's units.
+2. `molten why 'Ship.heat' --replay RUN --frame 300 --row 1` gives the chain behind a value with real numbers, who writes it, and what each fn got and worked out on that frame: `--into FN` opens one, `--depth N` goes deeper. `why Ship.design --replay RUN --row 1` shows the fns that made its art. `see Ship.heat --replay RUN` graphs a value. Find the first frame it goes wrong.
+3. Which number? Don't guess, and don't edit. `molten try 'Ship[1].speed=214.6' --replay RUN --frame 300` tries every number in the build and says which give that value. For art: `molten try 'ship(seed: 7, role: fighter).fin' --pixels HEX`. `--set NUMBER=VALUE` plays one change: NUMBER is a const or `flight.mol:18:26`.
+4. `molten impact PATH` before you change a shared thing. `molten check ENTRY` after every edit. Quote paths: `'Ship[1]'`.
+5. `molten test ENTRY` must pass, and it fails with no replay. Edit a replay after marking it and it needs `--update`. After a change you meant, `replay RUN --update` restamps the old run's digest.
 
-1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says the game is wrong, pin what the report says, in a new file beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' [--frame N] --save NAME.replay.json` (the last frame unless you say), then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `"expect":[{"see":"PATH","pixels":"HEX"}]` to the file, and mark it the same way. `see` also gives the bounds, in the model's units.
-2. `molten why 'Ship.heat' --replay RUN --frame 300 --row 1` gives the chain behind a value with real numbers, who writes it, the fns they call and every constant on the way. `why NAME` gives a constant and its readers. `snapshot` plays to any frame, so try a fix and look. `see Ship.heat --replay RUN` graphs it. Find the first frame it goes wrong.
-3. `molten impact PATH` before you change a shared thing. `molten check ENTRY` after every edit. Quote paths: `'Ship[1]'`.
-4. `molten test ENTRY` must pass, and it fails with no replay. Edit a replay after marking it and it needs `--update`. After a change you meant, `replay RUN --update` restamps the old run's digest.
-
-A run breaks an `always` line (MOL0615) or an `expect` line (MOL0617) and names the frame and row. `replay` is quiet about what no line checks.
+A run breaks an `always` (MOL0615) or an `expect` (MOL0617) and names the frame and row. `replay` says nothing about what no line checks.
 
 ## Commands
 
-Paths are the same everywhere: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].flight.at`, `Ship.recharge`, `gun.barrel`, `ship(seed: 7, role: fighter).gun[0]`. FILE is the entry `.mol`, or a folder; without one it's the current folder.
+Paths: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].flight.at`, `Ship.recharge`, `gun.barrel`, `ship(seed: 7, role: fighter).gun[0]`. FILE is an entry `.mol` or a folder, the current one by default.
 
 | Command | Answers |
 | --- | --- |
@@ -29,11 +28,11 @@ Paths are the same everywhere: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].fligh
 | `replay RUN` | same tables and ticks; `--update` restamps after a change you meant |
 | `replay RUN --mark-fail` | record that it fails here, before you fix it |
 | `test ENTRY` | every `*.replay.json` beside it failed once and holds now |
-| `why PATH [FILE] [--replay RUN --frame N --row N]` | the chain behind a value; for a recipe path, what it reaches |
+| `why PATH [FILE] [--replay RUN --frame N --row N --into FN --depth N]` | the chain behind a value, into its fns; for a recipe path, what it reaches |
+| `try PATH=VALUE --replay RUN [--frame N] [--set N=V]` | which number gives that value |
+| `try RECIPE_PATH [FILE] [--pixels HEX] [--set N=V]` | which numbers move this art, and which value gives those pixels |
 | `impact PATH [FILE]` | every read and write, through lets and faces; run it before you change a field |
-| `explain PATH [FILE]` | source beside its C++ |
-| `explain MOLxxxx` | what a code means |
-| `explain FILE.hpp:LINE` | the Molten behind a C++ line |
+| `explain PATH`, `explain MOLxxxx`, `explain FILE.hpp:LINE` | source beside its C++; a code; the Molten behind a line |
 | `see PATH [FILE] --seed N [--view iso|front|side|top] [-o PNG]` | a part as a picture, and a pixel digest |
 | `see Ship.heat --replay RUN --row N` | a value over a run, as a graph and as numbers |
 | `see Ship --replay RUN [--frame N]` | a table as a map |
@@ -41,15 +40,14 @@ Paths are the same everywhere: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].fligh
 | `diff --replay RUN --before OLD_ENTRY` | the first frame two versions split, and which values |
 | `fit ENTRY --target T [--budget BYTES]` | kept, lowered, dropped |
 
-`diff` exits 3 when they differ. To compare with the old code, copy the folder before you edit it.
+`diff` exits 3 when they differ.
 
-A run file: `{"schema":"molten-replay@1","entry":"ship.mol","seed":7,"frames":600,"inputs":[...],"expect":[...]}`. An input lands before its frame: `{"frame":10,"set":"input.fire","value":true}`, `{"frame":10,"send":"hit","to":3,"value":{...}}`, `{"frame":0,"spawn":"Ship","value":{...}}`, `{"frame":5,"action":"game.undock","value":{}}`. An expect: `{"frame":600,"path":"Ship[1].shield","equals":4200}`, or `atLeast`, `atMost`. To prove a fix: write `NAME.replay.json` beside the entry, `replay --mark-fail` before fixing, then `test` after. A stub the engine owns goes in `ENTRY.host.hpp` beside the entry.
+A run file: `{"schema":"molten-replay@1","entry":"ship.mol","seed":7,"frames":600,"inputs":[...],"expect":[...]}`. An input lands before its frame: `{"frame":10,"set":"input.fire","value":true}`, `{"frame":10,"send":"hit","to":3,"value":{...}}`, `{"frame":0,"spawn":"Ship","value":{...}}`, `{"frame":5,"action":"game.undock","value":{}}`. An expect: `{"frame":600,"path":"Ship[1].shield","equals":4200}`, or `atLeast`, `atMost`. A stub the engine owns goes in `ENTRY.host.hpp` beside the entry.
 
 ## The language
 
 ```
 module demo                       // one per file
-                                  // `use other.module`: nothing is global
 
 const RATE: num = 1
 type Hit { energy: f64 }          // a value
@@ -102,7 +100,6 @@ Each bad line here is tested against the compiler.
 | MOL0201 | `const A: i32 = B` | the name doesn't exist: `molten outline` |
 | MOL0301 | `const A: bool = 1` | the types differ |
 | MOL0302 | `return a + b` | `f64(a) + b`: numbers never mix on their own |
-| MOL0303 | `if a {` | `if a > 0 {` |
 | MOL0305 | `const A: u8 = 300` | it doesn't fit |
 | MOL0308 | `fn f(a: i32) -> i32 {` | return on every path |
 | MOL0309 | `let one = two + 1` | lets can't read each other in a circle |
@@ -119,4 +116,4 @@ Each bad line here is tested against the compiler.
 | MOL0501 | `kind A {` | say `tier core`, `feature` or `detail` |
 | MOL0510 | `return sin(a)` | use your own exact maths in a shader |
 
-There are more: `molten codes`, and `molten explain CODE` for any of them.
+More: `molten codes`, `molten explain CODE`.

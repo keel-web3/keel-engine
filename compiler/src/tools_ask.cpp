@@ -503,6 +503,135 @@ JsonValue why_json(const WhyNode& n) {
 
 std::string shorter(const std::string& s) { return s.size() > 60 ? s.substr(0, 57) + "..." : s; }
 
+// What happened inside the fns behind a value, from a probe build's events. Each call holds its arguments, lets and calls in order.
+struct CallNode {
+  std::string fn, file, ret;
+  int line = 0;
+  std::vector<std::pair<std::string, std::string>> args;
+  struct Item {
+    std::string name, value, source;
+    int child = -1;
+  };
+  std::vector<Item> items;
+  std::vector<CallNode> calls;
+};
+
+std::string line_of(const Project& project, const std::string& file, int line) {
+  for (const SourceFile& f : project.files) {
+    if (base_name(f.path) != file) continue;
+    Span span;
+    span.file = int(&f - project.files.data());
+    span.line = line;
+    return source_line(project, span);
+  }
+  return "";
+}
+
+// One rule's events, as a list of top-level calls.
+std::vector<CallNode> trace_calls(const Project& project, const JsonValue& trace, const std::set<std::string>& rules) {
+  std::vector<CallNode> out;
+  std::vector<CallNode> stack;
+  bool wanted = false;
+  const JsonValue* events = trace.find("events");
+  if (events == nullptr) return out;
+  for (const JsonValue& e : events->items) {
+    std::string t = e.str("t");
+    if (t == "rule") {
+      wanted = rules.empty() || rules.count(e.str("name")) != 0;
+      continue;
+    }
+    if (!wanted) continue;
+    if (t == "call") {
+      CallNode n;
+      n.fn = e.str("fn");
+      n.file = e.str("file");
+      n.line = int(e.num("line"));
+      stack.push_back(std::move(n));
+    } else if (t == "end" && !stack.empty()) {
+      CallNode n = std::move(stack.back());
+      stack.pop_back();
+      if (stack.empty()) {
+        out.push_back(std::move(n));
+      } else {
+        CallNode::Item item;
+        item.child = int(stack.back().calls.size());
+        stack.back().items.push_back(item);
+        stack.back().calls.push_back(std::move(n));
+      }
+    } else if (t == "arg" && !stack.empty()) {
+      stack.back().args.emplace_back(e.str("name"), write_json(*e.find("value")));
+    } else if (t == "let" && !stack.empty()) {
+      CallNode::Item item;
+      item.name = e.str("name");
+      item.value = write_json(*e.find("value"));
+      item.source = line_of(project, stack.back().file, int(e.num("line")));
+      stack.back().items.push_back(item);
+    } else if (t == "ret" && !stack.empty()) {
+      stack.back().ret = write_json(*e.find("value"));
+    }
+  }
+  return out;
+}
+
+const CallNode* find_call(const std::vector<CallNode>& list, const std::string& fn) {
+  for (const CallNode& c : list) {
+    if (c.fn == fn) return &c;
+    if (const CallNode* hit = find_call(c.calls, fn)) return hit;
+  }
+  return nullptr;
+}
+
+JsonValue call_json(const CallNode& n, int depth) {
+  JsonValue v;
+  v.set("fn") = json_text(n.fn);
+  v.set("at") = json_text(n.file + ":" + std::to_string(n.line));
+  JsonValue& args = v.set("args");
+  args.kind = JsonValue::Obj;
+  for (const auto& [name, value] : n.args) {
+    JsonValue parsed;
+    parse_json(value, parsed);
+    args.set(name) = parsed;
+  }
+  if (!n.ret.empty()) {
+    JsonValue parsed;
+    parse_json(n.ret, parsed);
+    v.set("returns") = parsed;
+  }
+  if (depth <= 0) return v;
+  JsonValue& body = v.set("body");
+  body.kind = JsonValue::Arr;
+  for (const CallNode::Item& item : n.items) {
+    if (item.child >= 0) {
+      body.items.push_back(call_json(n.calls[size_t(item.child)], depth - 1));
+      continue;
+    }
+    JsonValue line;
+    line.set("let") = json_text(item.name);
+    JsonValue parsed;
+    parse_json(item.value, parsed);
+    line.set("value") = parsed;
+    line.set("source") = json_text(item.source);
+    body.items.push_back(line);
+  }
+  return v;
+}
+
+void call_text(const CallNode& n, int depth, int indent) {
+  std::string pad(size_t(indent) * 2, ' ');
+  std::printf("%s%s(", pad.c_str(), n.fn.c_str());
+  bool first = true;
+  for (const auto& [name, value] : n.args) {
+    std::printf("%s%s=%s", first ? "" : ", ", name.c_str(), shorter(value).c_str());
+    first = false;
+  }
+  std::printf(") -> %s  %s:%d\n", shorter(n.ret).c_str(), n.file.c_str(), n.line);
+  if (depth <= 0) return;
+  for (const CallNode::Item& item : n.items) {
+    if (item.child >= 0) call_text(n.calls[size_t(item.child)], depth - 1, indent + 1);
+    else std::printf("%s  %s = %s   [%s]\n", pad.c_str(), item.name.c_str(), shorter(item.value).c_str(), item.source.c_str());
+  }
+}
+
 void why_text(const WhyNode& n, int depth) {
   std::printf("%s%s", std::string(size_t(depth) * 2, ' ').c_str(), depth > 0 ? "<- " : "");
   std::printf("%s%s%s", n.name.c_str(), n.value.empty() ? "" : " = ", shorter(n.value).c_str());
@@ -699,6 +828,36 @@ int run_why(const Args& a) {
   }
   WhyNode root;
   why_node(project, *found.decl, found.owner, have_row ? &row : nullptr, {}, root);
+  // Inside the fns: a probe build plays the same run, and tells what each fn got for this row on this frame.
+  std::vector<CallNode> inside;
+  std::string inside_of;
+  if (have_row && !found.decl->name.empty()) {
+    Slice probe;
+    int code = build_slice(replay_entry(file, replay), a.json, probe, true);
+    if (code != -1) return code;
+    Ran traced;
+    std::string env = "MOLTEN_TRACE=" + shell_quote(found.owner->name + " " + std::to_string(row_number) + " " + std::to_string(frame));
+    if (play(probe, file, {}, traced, env)) {
+      std::set<std::string> rules;
+      if (found.decl->kind == DK::Art) rules.insert(found.owner->name + "." + found.decl->name);
+      else if (found.decl->kind == DK::Var || found.decl->kind == DK::In) {
+        for (const Site& s : write_sites(project, *found.decl, found.owner)) rules.insert(s.in);
+      }
+      inside = trace_calls(project, traced.trace, rules);
+      inside_of = rules.empty() ? "everything that row ran on this frame" : "";
+      for (const std::string& r : rules) inside_of += (inside_of.empty() ? "" : ", ") + r;
+    }
+  }
+  int depth = int(std::strtol(a.opt("depth", "2").c_str(), nullptr, 10));
+  std::vector<const CallNode*> shown;
+  std::string into = a.opt("into");
+  if (!into.empty()) {
+    const CallNode* hit = find_call(inside, into);
+    if (hit != nullptr) shown.push_back(hit);
+    else note += (note.empty() ? "" : " ") + ("no call of `" + into + "` ran here");
+  } else {
+    for (const CallNode& c : inside) shown.push_back(&c);
+  }
   if (a.json) {
     JsonValue out;
     out.set("path") = json_text(path);
@@ -708,11 +867,16 @@ int run_why(const Args& a) {
     }
     if (!note.empty()) out.set("note") = json_text(note);
     out.set("chain") = why_json(root);
+    JsonValue& calls = out.set("inside");
+    calls.kind = JsonValue::Arr;
+    for (const CallNode* c : shown) calls.items.push_back(call_json(*c, depth));
     std::puts(write_json(out).c_str());
   } else {
     if (frame >= 0) std::printf("frame %lld, row %lld\n", frame, row_number);
     if (!note.empty()) std::puts(note.c_str());
     why_text(root, 0);
+    if (!shown.empty()) std::printf("inside %s (--depth N, --into FN for more):\n", inside_of.c_str());
+    for (const CallNode* c : shown) call_text(*c, depth, 1);
   }
   return 0;
 }

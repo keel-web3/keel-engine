@@ -127,6 +127,7 @@ class Lowering {
     out.header = header(source);
     if (!checks_.empty()) out.check = check_file(source);
     out.world = world_;
+    out.numbers = numbers_;
     out.skipped = skipped_;
     out.problems = problems_;
     out.uses = std::vector<Module*>(uses_.begin(), uses_.end());
@@ -225,6 +226,31 @@ class Lowering {
   // --- Expressions ---
 
   std::string literal(const Expr& e) {
+    std::string plain = literal_plain(e);
+    if (!reached_.probe) return plain;
+    std::string file = base_name(project_.files[size_t(e.span.file)].path);
+    std::string key = file + ":" + std::to_string(e.span.line) + ":" + std::to_string(e.span.col);
+    std::string in = probe_piece_.empty() ? "const" : probe_piece_;
+    numbers_.push_back({key, e.text, in, e.type->name, source_text(e.span), std::strtod(e.text.c_str(), nullptr)});
+    if (e.text.rfind("0x", 0) == 0) numbers_.back().value = double(std::stoull(e.text, nullptr, 16));
+    return "molp::num<" + cpp_type(e.type) + ">(\"" + key + "\", " + plain + ")";
+  }
+
+  std::string source_text(const Span& span) {
+    const std::string& text = project_.files[size_t(span.file)].text;
+    size_t from = 0;
+    for (int line = 1; line < span.line; line += 1) {
+      size_t next = text.find('\n', from);
+      if (next == std::string::npos) return "";
+      from = next + 1;
+    }
+    size_t to = text.find('\n', from);
+    std::string out = text.substr(from, to == std::string::npos ? std::string::npos : to - from);
+    size_t start = out.find_first_not_of(' ');
+    return start == std::string::npos ? "" : out.substr(start);
+  }
+
+  std::string literal_plain(const Expr& e) {
     const Type* t = e.type;
     if (t == nullptr) throw Unsupported{"an untyped literal"};
     if (t->kind == TK::Float) {
@@ -806,9 +832,11 @@ class Lowering {
     switch (s.kind) {
       case SK::Let:
         out += pad(depth) + "const " + cpp_type(s.a->type) + " " + cpp_name(s.name, in_rule_) + " = " + expr(*s.a, 0) + ";\n";
+        if (reached_.probe && reached_.tools && in_fn_) out += pad(depth) + "t_.let(\"" + s.name + "\", " + std::to_string(s.span.line) + ", " + cpp_name(s.name, in_rule_) + ");\n";
         break;
       case SK::Return:
-        out += pad(depth) + "return " + as(*s.a, current_ret_, 0) + ";\n";
+        if (reached_.probe && reached_.tools && in_fn_) out += pad(depth) + "return t_.ret(" + cpp_type(current_ret_) + "(" + as(*s.a, current_ret_, 0) + "));\n";
+        else out += pad(depth) + "return " + as(*s.a, current_ret_, 0) + ";\n";
         break;
       case SK::Assign:
         out += pad(depth) + expr(*s.a, 0) + " = " + as(*s.b, s.a->type, 0) + ";\n";
@@ -921,8 +949,10 @@ class Lowering {
     try {
       global_ = true;
       indent_ = 0;
-      bool plain = !has_call(*d.value);
+      bool plain = !has_call(*d.value) && !reached_.probe;
+      probe_piece_ = "const " + d.name;
       std::string value = as(*d.value, d.vtype, 0);
+      probe_piece_.clear();
       global_ = false;
       std::string type = cpp_type(d.vtype);
       consts_[&d] = "// const " + d.name + ". From " + source_line(d) + ".\n" + (plain ? "inline constexpr " : "inline const ") + type + " " + cpp_name(d.name, false) + " = " + value + ";\n";
@@ -951,7 +981,15 @@ class Lowering {
       std::string params = param_list(d, false);
       std::string sig = "inline " + ret + " " + cpp_name(d.name, false) + "(" + params + ")";
       std::string body;
+      probe_piece_ = "fn " + d.name;
+      if (reached_.probe && reached_.tools) {
+        in_fn_ = true;
+        body = "  molp::Fn t_(\"" + d.name + "\", \"" + base_name(project_.files[size_t(d.span.file)].path) + "\", " + std::to_string(d.span.line) + ");\n";
+        for (const Param& p : d.params) body += "  t_.arg(\"" + p.name + "\", " + cpp_name(p.name, false) + ");\n";
+      }
       block(d.body, 1, body);
+      in_fn_ = false;
+      probe_piece_.clear();
       prototypes_ += sig + ";\n";
       fns_ += "// fn " + d.name + ". From " + source_line(d) + ".\n" + sig + " {\n" + body + "}\n\n";
       world_.costs.emplace_back("fn " + d.name, sig.size() + body.size());
@@ -1025,6 +1063,7 @@ class Lowering {
   void piece_recipe(Decl& d) {
     try {
       in_recipe_ = true;
+      probe_piece_ = "recipe " + d.name;
       std::string out = "// recipe " + d.name + ". From " + source_line(d) + ". A pure function of its key: identity, then levels, richest first.\n";
       out += "struct " + d.name + "_recipe {\n" + key_fields(d);
       for (DeclP& m : d.members) {
@@ -1035,6 +1074,7 @@ class Lowering {
       }
       if (has_parts(d)) out += parts_text(d);
       in_recipe_ = false;
+      probe_piece_.clear();
       recipes_ += out + "};\n\n";
       world_.costs.emplace_back("recipe " + d.name, out.size());
     } catch (const Unsupported& u) {
@@ -1411,7 +1451,9 @@ class Lowering {
                 if (m->value->type == nullptr || m->value->type->kind != TK::Recipe) throw Unsupported{"art `" + m->name + "` isn't from a recipe"};
                 indent_ = 1;
                 made = name + "_art_";
+                if (reached_.probe && reached_.tools) arts += "  molp::spawn(\"" + kind.name + "\", \"" + kind.name + "." + m->name + "\", r);\n";
                 arts += "  const auto " + made + " = " + decl_type_name_any(*m->value->type->decl) + "_recipe{" + call_args(*m->value) + "}.identity();\n";
+                if (reached_.probe && reached_.tools) arts += "  molp::stop();\n";
               }
               arts += "  t." + c.first + ".push_back(" + made + (whole ? "" : art_fields_[c.first]) + ");\n";
             }
@@ -1544,7 +1586,13 @@ class Lowering {
       start_row();
       std::string event = cpp_type(on.params[0].resolved);
       std::string body;
+      probe_piece_ = id;
       block(on.body, 1, body);
+      probe_piece_.clear();
+      if (reached_.probe && reached_.tools) {
+        prelude_ = "  molp::row(\"" + kind.name + "\", \"" + id + "\", r);\n" + prelude_;
+        body += "  molp::stop();\n";
+      }
       std::string params = table + "& t, size_t r, const " + event + "& " + cpp_name(on.params[0].name, true) + row_params();
       rules_ += "// on " + on.name + ". From " + source_line(on) + ", " + id + ".\ninline void on_" + on.name + "(" + params + ") {\n" + prelude_ + body + "}\n\n";
       std::string keys;
@@ -1830,12 +1878,15 @@ class Lowering {
         cond += pad(2) + "if (!(" + test(*rule.cond, 0) + ")) continue;\n";
       }
       std::string body;
+      probe_piece_ = "rule " + id;
       block(rule.body, 2, body);
+      probe_piece_.clear();
+      if (reached_.probe && reached_.tools) prelude_ = "    molp::row(\"" + kind.name + "\", \"" + id + "\", r);\n" + prelude_;
       std::string params = table + "& t" + row_params();
       world_.rules.push_back(namespace_of(module_.name) + "::" + rule.name + "(w." + world_name() + table + world_args() + ");");
       std::string text = "// rule " + rule.name + ". From " + source_line(rule) + ", " + id + ".\n";
       text += "inline void " + rule.name + "(" + params + ") {\n";
-      text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n}\n\n";
+      text += "  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n" + (reached_.probe && reached_.tools ? "  molp::stop();\n" : "") + "}\n\n";
       rules_ += text;
       world_.costs.emplace_back(id, text.size());
       finish_row(table);
@@ -1910,6 +1961,7 @@ class Lowering {
   std::string header(const std::string& source) {
     std::string out = "// Generated by molten from " + source + ". Change the source, not this file.\n";
     out += "// Build with -ffp-contract=off. molten.hpp says why.\n#pragma once\n#include \"molten.hpp\"\n";
+    if (reached_.probe) out += "#include \"molten_probe.hpp\"\n";
     for (Module* m : uses_) out += "#include \"" + m->short_name + ".hpp\"\n";
     out += "\n";
 
@@ -1993,6 +2045,9 @@ class Lowering {
   const Project& project_;
   Module& module_;
   std::string source_;
+  std::string probe_piece_;
+  bool in_fn_ = false;
+  std::vector<ProbeNumber> numbers_;
   std::map<const Decl*, Module*> home_;
   std::vector<NotLowered> skipped_;
   std::vector<Decl*> needed_types_;

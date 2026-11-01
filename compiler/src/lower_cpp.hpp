@@ -13,6 +13,7 @@
 namespace molten {
 
 extern const char* const kRuntimeHeader;
+extern const char* const kProbeHeader;
 
 struct NotLowered {
   Span span;
@@ -76,7 +77,18 @@ struct WorldParts {
   std::string box_name;
 };
 
+// One number in the source, as a probe build knows it.
+struct ProbeNumber {
+  std::string key;   // file:line:col, what `try` calls it.
+  std::string text;  // As written.
+  std::string in;    // The piece it stands in.
+  std::string kind;  // f64, i32 and the like.
+  std::string line;  // Its line of source.
+  double value = 0;
+};
+
 struct LoweredCpp {
+  std::vector<ProbeNumber> numbers;
   WorldParts world;
   std::string header;
   std::string check;  // The vectors and always lines, as a program. Empty when the module has neither.
@@ -93,6 +105,7 @@ struct Reached {
   std::map<const Decl*, std::set<const Decl*>> parts;  // Per recipe that was asked for only in part.
   bool entries = false;  // The entry has `show` lines, so nothing else in it is a root.
   bool tools = false;    // A build for snapshot, step and replay: every stored field is a column, and every struct can be walked.
+  bool probe = false;    // A build for `why` and `try`: each number can be changed by name at run time, and each fn says what it saw.
   Module* entry = nullptr;
 };
 

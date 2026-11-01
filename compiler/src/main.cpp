@@ -35,7 +35,9 @@ static const char* const kHelp =
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest\n"
-    "molten why PATH [FILE] [--replay F --frame N --row N] [--json]\n"
+    "molten why PATH [FILE] [--replay F --frame N --row N --depth N --into FN] [--json]\n"
+    "molten try PATH=VALUE --replay F [--frame N] [--set NUMBER=VALUE] [--json]\n"
+    "molten try RECIPE_PATH [FILE] [--pixels HEX] [--set NUMBER=VALUE] [--json]\n"
     "                                           the chain behind a value, with real numbers from a run;\n"
     "                                           or what a recipe path like ship(seed: 7).gun[0] reaches\n"
     "molten snapshot [ENTRY | --replay F] [--frame N] [--level L] [--json]   every table and let at one frame\n"
@@ -77,9 +79,9 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
-    else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
-    else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
+    else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
     else a.plain.push_back(s);
   }
@@ -470,6 +472,7 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
   }
   Reached reached = reach_from(project, *home);
   reached.keep.insert(recipe);
+  reached.probe = recipe_probe.on;
   std::vector<Module*> order = {home};
   std::map<Module*, LoweredCpp> lowered;
   for (size_t i = 0; i < order.size(); i += 1) {
@@ -494,6 +497,8 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
   // Kept by what it was made from, so looking again costs no compile.
   std::string all = main_text;
   for (Module* m : order) all += lowered[m].header;
+  recipe_probe.numbers.clear();
+  for (Module* m : order) recipe_probe.numbers.insert(recipe_probe.numbers.end(), lowered[m].numbers.begin(), lowered[m].numbers.end());
   std::error_code ec;
   std::filesystem::path root = std::filesystem::temp_directory_path(ec) / "molten-run";
   std::filesystem::path dir = root / ("parts-" + sha256(all).substr(0, 24));
@@ -503,6 +508,7 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
     std::filesystem::path work = root / ("parts." + std::to_string(::getpid()));
     std::filesystem::create_directories(work, ec);
     std::ofstream(work / "molten.hpp", std::ios::binary) << kRuntimeHeader;
+    if (recipe_probe.on) std::ofstream(work / "molten_probe.hpp", std::ios::binary) << kProbeHeader;
     for (Module* m : order) std::ofstream(work / (m->short_name + ".hpp"), std::ios::binary) << lowered[m].header;
     std::ofstream(work / "run.cpp", std::ios::binary) << main_text;
     std::string command = "cd " + shell_quote(work.string()) + " && clang++ -std=c++20 -O1 -ffp-contract=off run.cpp -o run 2>&1";
@@ -518,6 +524,7 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
     if (ec) std::filesystem::remove_all(work, ec);
   }
   output.clear();
+  recipe_probe.exe = exe;
   FILE* pipe = popen((shell_quote(exe) + (art_file.empty() ? "" : " " + shell_quote(art_file))).c_str(), "r");
   char buffer[4096];
   while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
@@ -575,6 +582,7 @@ int main(int argc, char** argv) {
   if (command == "build") return run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);
+  if (command == "try") return run_try(args);
   if (command == "snapshot") return run_snapshot(args);
   if (command == "step") return run_step(args);
   if (command == "replay") return run_replay(args);

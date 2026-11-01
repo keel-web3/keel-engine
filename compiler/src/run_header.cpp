@@ -435,6 +435,9 @@ inline void apply_input(Game& g, const mol::Json& j) {
 
 inline void one_frame(Game& g, const std::vector<const mol::Json*>& inputs) {
   for (const mol::Json* j : inputs) apply_input(g, *j);
+#ifdef MOLTEN_PROBE
+  molp::frame_now = g.frame + 1;
+#endif
   molten_world::step(g.w);
   g.frame += 1;
   static mol::Report report;
@@ -497,11 +500,145 @@ int main(int argc, char** argv) {
   std::string counts;
   mol::TablesJson none;
   (void)none;
+#ifdef MOLTEN_PROBE
+  molp::dump();
+#endif
   std::printf("{\"type\":\"done\",\"frames\":%lld,\"tick\":%lld,\"digest\":\"%s\",\"failures\":%ld,\"checkpoints\":{%s}", (long long)game.frame, (long long)game.w.tick, digest_of(game).c_str(), game.failures, checkpoints.c_str());
   if (!game.bad.empty()) std::printf(",\"bad\":%s", mol::text_json(game.bad).c_str());
   std::puts("}");
   return 0;
 }
+)RUNTIME";
+
+// molten_probe.hpp: what a build for `why` and `try` adds. A number can change by name, and a fn says what it saw.
+const char* const kProbeHeader = R"RUNTIME(// molten_probe.hpp: numbers by name, and a trace of one row's fns. Written by the molten tools. Do not edit.
+#pragma once
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <string>
+#include "molten.hpp"
+
+namespace mol {
+template <class T> void to_json(std::string& out, const T& x);
+}
+
+namespace molp {
+
+// MOLTEN_TRY is key=value;key=value. Nothing else reads it.
+inline const std::map<std::string, double>& tries() {
+  static const std::map<std::string, double> table = [] {
+    std::map<std::string, double> out;
+    const char* text = std::getenv("MOLTEN_TRY");
+    std::string all = text == nullptr ? "" : text;
+    size_t at = 0;
+    while (at < all.size()) {
+      size_t end = all.find(';', at);
+      std::string one = all.substr(at, end == std::string::npos ? std::string::npos : end - at);
+      size_t eq = one.find('=');
+      if (eq != std::string::npos) out[one.substr(0, eq)] = std::strtod(one.c_str() + eq + 1, nullptr);
+      if (end == std::string::npos) break;
+      at = end + 1;
+    }
+    return out;
+  }();
+  return table;
+}
+
+template <class T> inline T num(const char* key, T written) {
+  const auto& table = tries();
+  if (table.empty()) return written;
+  auto hit = table.find(key);
+  return hit == table.end() ? written : T(hit->second);
+}
+
+struct Want {
+  bool on = false;
+  std::string table;
+  size_t row = 0;
+  long long frame = 0;
+};
+
+inline const Want& want() {
+  static const Want w = [] {
+    Want out;
+    const char* text = std::getenv("MOLTEN_TRACE");
+    if (text == nullptr) return out;
+    char table[128] = {0};
+    unsigned long long row = 0;
+    long long frame = 0;
+    if (std::sscanf(text, "%127s %llu %lld", table, &row, &frame) == 3) {
+      out.on = true;
+      out.table = table;
+      out.row = size_t(row);
+      out.frame = frame;
+    }
+    return out;
+  }();
+  return w;
+}
+
+inline long long frame_now = 0;
+inline bool tracing = false;
+inline std::string log;
+inline size_t events = 0;
+
+inline void event(const std::string& text) {
+  if (events > 200000) return;
+  log += (events == 0 ? "" : ",") + text;
+  events += 1;
+}
+
+inline void row(const char* table, const char* id, size_t r) {
+  const Want& w = want();
+  tracing = w.on && r == w.row && frame_now == w.frame && w.table == table;
+  if (tracing) event(std::string("{\"t\":\"rule\",\"name\":\"") + id + "\"}");
+}
+
+inline void spawn(const char* table, const char* id, size_t r) {
+  const Want& w = want();
+  tracing = w.on && r == w.row && w.table == table;
+  if (tracing) event(std::string("{\"t\":\"rule\",\"name\":\"") + id + "\"}");
+}
+
+inline void stop() { tracing = false; }
+
+inline void dump() {
+  if (want().on) std::printf("{\"type\":\"trace\",\"events\":[%s]}\n", log.c_str());
+}
+
+// One call of a fn. Its arguments and lets go out only while the row asked for is running.
+struct Fn {
+  bool on;
+  Fn(const char* name, const char* file, int line) : on(tracing) {
+    if (on) event(std::string("{\"t\":\"call\",\"fn\":\"") + name + "\",\"file\":\"" + file + "\",\"line\":" + std::to_string(line) + "}");
+  }
+  ~Fn() {
+    if (on) event("{\"t\":\"end\"}");
+  }
+  template <class T> void arg(const char* name, const T& x) {
+    if (!on) return;
+    std::string text;
+    mol::to_json(text, x);
+    event(std::string("{\"t\":\"arg\",\"name\":\"") + name + "\",\"value\":" + text + "}");
+  }
+  template <class T> void let(const char* name, int line, const T& x) {
+    if (!on) return;
+    std::string text;
+    mol::to_json(text, x);
+    event(std::string("{\"t\":\"let\",\"name\":\"") + name + "\",\"line\":" + std::to_string(line) + ",\"value\":" + text + "}");
+  }
+  template <class T> T ret(const T& x) {
+    if (on) {
+      std::string text;
+      mol::to_json(text, x);
+      event("{\"t\":\"ret\",\"value\":" + text + "}");
+    }
+    return x;
+  }
+};
+
+}  // namespace molp
 )RUNTIME";
 
 }  // namespace molten

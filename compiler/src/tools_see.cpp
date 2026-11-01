@@ -257,6 +257,32 @@ struct RecipeRun {
   std::vector<float> art;
 };
 
+// A recipe program's output into the parts a path asked for.
+bool read_rows(const std::string& output, const std::string& data, const RecipePath& path, RecipeRun& out, std::string* names = nullptr) {
+  JsonValue all;
+  if (!parse_json(output, all)) return false;
+  out.parts.kind = JsonValue::Arr;
+  size_t at = 0;
+  const JsonValue* rows = all.find("parts");
+  for (size_t i = 0; rows != nullptr && i < rows->items.size(); i += 1) {
+    if (at + 4 > data.size()) return false;
+    uint32_t n = 0;
+    std::memcpy(&n, data.data() + at, 4);
+    at += 4;
+    if (part_matches(rows->items[i].str("path"), path.part)) {
+      out.parts.items.push_back(rows->items[i]);
+      size_t from = out.art.size();
+      out.art.resize(from + n);
+      std::memcpy(out.art.data() + from, data.data() + at, size_t(n) * 4);
+    }
+    at += size_t(n) * 4;
+  }
+  if (out.parts.items.empty() && names != nullptr) {
+    for (size_t i = 0; rows != nullptr && i < rows->items.size() && i < 24; i += 1) *names += (i > 0 ? ", " : "") + rows->items[i].str("path");
+  }
+  return true;
+}
+
 int recipe_rows(const std::string& where, const RecipePath& path, const Args& a, RecipeRun& out) {
   Project project;
   Diagnostics diags;
@@ -271,28 +297,11 @@ int recipe_rows(const std::string& where, const RecipePath& path, const Args& a,
   std::string output;
   int code = recipe_program(project, *home, *recipe, path.args, path.name, where, a.json, file.string(), output);
   if (code != 0) return code;
-  JsonValue all;
-  parse_json(output, all);
   std::string data = read_file(file.string());
   fs::remove(file, ec);
-  out.parts.kind = JsonValue::Arr;
-  size_t at = 0;
-  const JsonValue* rows = all.find("parts");
-  for (size_t i = 0; rows != nullptr && i < rows->items.size(); i += 1) {
-    uint32_t n = 0;
-    std::memcpy(&n, data.data() + at, 4);
-    at += 4;
-    if (part_matches(rows->items[i].str("path"), path.part)) {
-      out.parts.items.push_back(rows->items[i]);
-      size_t from = out.art.size();
-      out.art.resize(from + n);
-      std::memcpy(out.art.data() + from, data.data() + at, size_t(n) * 4);
-    }
-    at += size_t(n) * 4;
-  }
+  std::string names;
+  read_rows(output, data, path, out, &names);
   if (out.parts.items.empty()) {
-    std::string names;
-    for (size_t i = 0; rows != nullptr && i < rows->items.size() && i < 24; i += 1) names += (i > 0 ? ", " : "") + rows->items[i].str("path");
     return tool_error(Code::MOL0605, where, "`" + path.part + "` isn't a part of " + path.name + ": it has " + names, a.json);
   }
   return 0;
@@ -652,6 +661,138 @@ int diff_recipe(const Args& a) {
 }
 
 }  // namespace
+
+namespace {
+
+std::string number_text(double v) {
+  char b[64];
+  std::snprintf(b, sizeof(b), "%.10g", v);
+  return b;
+}
+
+std::string box_text(const std::vector<float>& art) {
+  std::string out;
+  const char* axis[3] = {"x", "y", "z"};
+  for (size_t k = 0; k < 3; k += 1) {
+    float lo = 1e30f, hi = -1e30f;
+    for (size_t i = k; i < art.size(); i += kStride) {
+      lo = std::min(lo, art[i]);
+      hi = std::max(hi, art[i]);
+    }
+    char b[96];
+    std::snprintf(b, sizeof(b), "%s%s %.5g..%.5g", k > 0 ? " " : "", axis[k], double(lo), double(hi));
+    out += b;
+  }
+  return out;
+}
+
+}  // namespace
+
+RecipeProbe recipe_probe;
+
+// `try` on art: which number moves this part, and which value gives the pixels a report names. Nothing is edited.
+int try_art(const Args& a) {
+  std::string where = project_path(a.plain, 1);
+  RecipePath path = read_recipe_path(a.plain[0], a.named);
+  recipe_probe.on = true;
+  std::string view = a.opt("view", "iso");
+  RecipeRun base;
+  int code = recipe_rows(where, path, a, base);
+  recipe_probe.on = false;
+  if (code != 0) return code;
+  std::error_code ec;
+  fs::path file = fs::temp_directory_path(ec) / ("molten-try-" + std::to_string(::getpid()) + ".bin");
+  auto run = [&](const std::string& env, RecipeRun& out) {
+    std::string output;
+    FILE* pipe = popen(("(" + env + " " + shell_quote(recipe_probe.exe) + " " + shell_quote(file.string()) + ") 2>/dev/null").c_str(), "r");
+    char buffer[4096];
+    while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
+    if (pipe == nullptr || pclose(pipe) != 0) return false;
+    return read_rows(output, read_file(file.string()), path, out);
+  };
+  auto pixels_of = [&](const RecipeRun& r) {
+    Mesh info;
+    return hex16(fnv_bytes(draw_mesh(r.art, view, 320, info).rgb));
+  };
+  std::string fixed;
+  for (const std::string& s : a.sets) fixed += (fixed.empty() ? "" : ";") + resolve_set(s, recipe_probe.numbers);
+  if (!fixed.empty()) {
+    base = RecipeRun{};
+    if (!run("MOLTEN_TRY=" + shell_quote(fixed), base)) return tool_error(Code::MOL0601, where, "those values stop the recipe running", a.json);
+  }
+  std::string now = pixels_of(base), want = a.opt("pixels");
+  JsonValue out;
+  out.set("path") = json_text(a.plain[0]);
+  out.set("pixels") = json_text(now);
+  out.set("bounds") = json_text(box_text(base.art));
+  out.set("matches").kind = JsonValue::Bool;
+  out.set("matches").yes = !want.empty() && want == now;
+  JsonValue& list = out.set("numbers");
+  list.kind = JsonValue::Arr;
+  JsonValue& hits = out.set("gives");
+  hits.kind = JsonValue::Arr;
+  std::set<std::string> seen;
+  size_t tried = 0;
+  for (const ProbeNumber& n : recipe_probe.numbers) {
+    if (!seen.insert(n.key).second) continue;
+    tried += 1;
+    double trial = n.value == 0 ? 0.1 : n.value * 1.25;
+    RecipeRun moved;
+    std::string prefix = fixed.empty() ? "" : fixed + ";";
+    if (!run("MOLTEN_TRY=" + shell_quote(prefix + n.key + "=" + number_text(trial)), moved)) continue;
+    std::string got = pixels_of(moved);
+    if (got == now) continue;
+    std::string changed;
+    for (size_t i = 0; i < moved.parts.items.size() && i < base.parts.items.size(); i += 1) {
+      if (moved.parts.items[i].str("digest") != base.parts.items[i].str("digest")) changed += (changed.empty() ? "" : ", ") + moved.parts.items[i].str("path");
+    }
+    JsonValue v;
+    v.set("number") = json_text(n.key);
+    v.set("written") = json_text(n.text);
+    v.set("in") = json_text(n.in);
+    v.set("line") = json_text(n.line);
+    v.set("at1.25x") = json_text(box_text(moved.art));
+    v.set("parts") = json_text(changed);
+    list.items.push_back(v);
+    if (want.empty() || n.kind == "bool") continue;
+    // Two figures either side of what's written: round numbers are what people type.
+    std::set<double> values;
+    double top = n.value == 0 ? 1 : std::abs(n.value);
+    for (double k = 0.1; k <= 8.0001; k += k < 1 ? 0.05 : k < 2 ? 0.1 : k < 4 ? 0.25 : 0.5) {
+      char b[32];
+      std::snprintf(b, sizeof(b), "%.2g", top * k);
+      double value = std::strtod(b, nullptr);
+      values.insert(n.value < 0 ? -value : value);
+      std::snprintf(b, sizeof(b), "%.3g", top * k);
+      value = std::strtod(b, nullptr);
+      values.insert(n.value < 0 ? -value : value);
+    }
+    for (double value : values) {
+      RecipeRun scan;
+      if (!run("MOLTEN_TRY=" + shell_quote(prefix + n.key + "=" + number_text(value)), scan)) continue;
+      if (pixels_of(scan) != want) continue;
+      JsonValue h;
+      h.set("number") = json_text(n.key);
+      h.set("written") = json_text(n.text);
+      h.set("value") = json_text(number_text(value));
+      h.set("in") = json_text(n.in);
+      h.set("line") = json_text(n.line);
+      hits.items.push_back(h);
+      break;
+    }
+  }
+  fs::remove(file, ec);
+  out.set("tried") = json_number(static_cast<long long>(tried));
+  if (a.json) {
+    std::puts(write_json(out).c_str());
+    return 0;
+  }
+  std::printf("%s: pixels %s, %s%s\n", a.plain[0].c_str(), now.c_str(), out.str("bounds").c_str(), want.empty() ? "" : want == now ? ", as wanted" : ", not as wanted");
+  for (const JsonValue& h : hits.items) std::printf("  gives %s: %s %s = %s  (%s) [%s]\n", want.c_str(), h.str("number").c_str(), h.str("written").c_str(), h.str("value").c_str(), h.str("in").c_str(), h.str("line").c_str());
+  std::printf("%zu of %zu numbers move it:\n", list.items.size(), tried);
+  for (const JsonValue& v : list.items) std::printf("  %s %s  (%s)  x1.25: %s  parts: %s  [%s]\n", v.str("number").c_str(), v.str("written").c_str(), v.str("in").c_str(), v.str("at1.25x").c_str(), v.str("parts").c_str(), v.str("line").c_str());
+  return 0;
+}
 
 bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error) {
   Args quiet;

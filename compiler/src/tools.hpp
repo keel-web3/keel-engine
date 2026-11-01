@@ -57,22 +57,34 @@ struct Slice {
   std::string entry;   // The .mol file.
   std::string exe;
   std::string source;  // sha256 of every source it was built from.
+  std::vector<ProbeNumber> numbers;  // A probe build: every number it can change.
 };
 
 // Reports its own errors, and returns -1 when it could carry on, or the exit code when it couldn't.
-int build_slice(const std::string& entry, bool json, Slice& out);
+int build_slice(const std::string& entry, bool json, Slice& out, bool probe = false);
 
 struct Ran {
   std::vector<JsonValue> snapshots;
   std::vector<JsonValue> always;
   JsonValue done;
+  JsonValue trace;
   std::string raw;
 };
-bool play(const Slice& slice, const std::string& replay_file, const std::vector<long long>& at, Ran& out);
+// `env` goes before the command, as MOLTEN_TRY='a=1'.
+bool play(const Slice& slice, const std::string& replay_file, const std::vector<long long>& at, Ran& out, const std::string& env = "");
 
 int recipe_program(Project& project, Module& home, Decl& recipe, const std::vector<std::pair<std::string, std::string>>& named, const std::string& name, const std::string& path, bool json, const std::string& art_file, std::string& output);
 Decl* find_recipe(Project& project, const std::string& name, Module*& home);
 bool lookup(const JsonValue& snap, const std::string& path, JsonValue& out, std::string& error);
+
+// A recipe build with its numbers open to change, for `try`.
+struct RecipeProbe {
+  bool on = false;
+  std::string exe;
+  std::vector<ProbeNumber> numbers;
+};
+extern RecipeProbe recipe_probe;
+std::string resolve_set(const std::string& set, const std::vector<ProbeNumber>& numbers);
 
 bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error);
 
@@ -94,6 +106,7 @@ int run_snapshot(const Args& a);
 int run_step(const Args& a);
 int run_replay(const Args& a);
 int run_test(const Args& a);
+int run_try(const Args& a);
 int run_see(const Args& a);
 int run_diff(const Args& a);
 int run_impact(const Args& a);
