@@ -16,6 +16,8 @@ import { BAKE_PORTRAIT_OPS } from "./bake-portrait-ops.ts";
 import { BAKE_STORE_OPS } from "./bake-store-ops.ts";
 import { BAKE_STREAM_OPS } from "./bake-stream-ops.ts";
 import { BAKE_VIEW_OPS } from "./bake-view-ops.ts";
+import { CITY_OPS } from "./city-ops.ts";
+import { ARCHITECTURE_OPS } from "./architecture-ops.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
@@ -110,6 +112,8 @@ export const OPS: Record<string, Op> = {
   ...BAKE_DRAW_OPS,
   ...BAKE_SHADERS_OPS,
   ...BAKE_HYBRID_OPS,
+  ...CITY_OPS,
+  ...ARCHITECTURE_OPS,
   ...TREE_OPS,
 };
 

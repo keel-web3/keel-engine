@@ -8,6 +8,8 @@
 
 import { drawnRecord } from "./bake-hybrid-ops.ts";
 import { BAKE_SHADERS } from "./bake-shaders-ops.ts";
+import { CITY_CATALOGUE } from "../../packs/buildings/src/city/index.ts";
+import { CITY_STREETS } from "../../packs/buildings/src/city/street.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -516,6 +518,50 @@ function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
 
+function architecture(): string[] {
+  const out = [line("architecture.catalogues", [s(JSON.stringify(CITY_CATALOGUE)), s(JSON.stringify(CITY_STREETS))])];
+  const neon = s(JSON.stringify({ seed: "neon" })), harbour = s(JSON.stringify({ seed: "harbour", size: 1800, bridges: 2 })), marked = s(JSON.stringify({ seed: "marked", wants: [{ kind: "plaza", name: "Old Square", halfL: 40, halfD: 30, districts: ["oldtown", "midtown"] }] }));
+  const flat = d(0), ground = d(4);
+  for (const [city, cell] of [[neon, flat], [neon, ground], [harbour, flat], [harbour, ground], [marked, ground]] as const) {
+    out.push(line("architecture.city", [city, cell, u(0)]));
+    out.push(line("architecture.streets", [city, cell, s("{}")]));
+    out.push(line("architecture.parts", [city, cell]));
+  }
+  out.push(line("architecture.city", [neon, ground, u(3)]), line("architecture.city", [harbour, flat, u(2)]));
+  out.push(line("architecture.lot", [neon, ground, u(0), s("3:1:0")]), line("architecture.lot", [neon, flat, u(2), s("17:0:0")]), line("architecture.lot", [harbour, ground, u(1), s("3:1:0")]));
+  for (const block of [0, 3, 17, 35]) out.push(line("architecture.block", [neon, ground, u(0), u(block)]));
+  out.push(line("architecture.block", [harbour, flat, u(0), u(3)]));
+  const grid = { driveways: [{ x: 120, z: -80, fx: 0, fz: 1 }, { x: -60, z: 40, fx: 1, fz: 0, length: 30, halfWidth: 4 }], substations: [{ x: 300, z: -200 }, { x: 40, z: 90 }], feeds: [{ x: 900, z: 400 }] };
+  out.push(line("architecture.streets", [neon, flat, s(JSON.stringify(grid))]), line("architecture.streets", [harbour, ground, s(JSON.stringify({ substations: grid.substations }))]));
+  out.push(line("architecture.paint", [neon]), line("architecture.paint", [harbour]));
+  out.push(line("architecture.signs", [u(220)]), line("architecture.protection", [u(600)]), line("architecture.guards", [u(160), u(0)]), line("architecture.guards", [u(160), u(1)]));
+  return out;
+}
+
+const PLOW_SPECS: object[] = [{ seed: "polar", size: 1200 }, { seed: "ridge", size: 1500 }, { seed: "neon" }];
+function cities(): string[] {
+  const out: string[] = [];
+  const neon = { seed: "neon" }, wants = [{ kind: "speedway", name: "Neon Oval", halfL: 80, halfD: 40, road: "arterial" }, { kind: "plaza", name: "Old Square", halfL: 40, halfD: 30, districts: ["oldtown", "midtown"] }];
+  const specs = [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }, { seed: "marked", wants }, { seed: "linked", size: 2400, edges: [{ trait: "ocean", bearing: 1.1 }], links: [{ bearing: 1.1, bridge: true }, { bearing: 4, bridge: false }] }];
+  for (const [seed, size, world, x, z] of [["neon", 1500, "", 0, 0], ["ridge", 2200, "", 0, 0], ["cell", 1500, "atlas", 3, -2], ["delta", 900, "atlas", -1, 0]] as const) out.push(line("city.site", [s(seed), d(size), s(world), d(x), d(z), u(600)]));
+  for (const spec of specs) {
+    const text = s(JSON.stringify(spec));
+    out.push(line("city.whole", [text]), line("city.streets", [text]), line("city.parts", [text]));
+    out.push(line("city.blocks", [text, s("0,3,17,40")]), line("city.lot", [text, s("3:1:0")]), line("city.lot", [text, s("17:0:0")]));
+    out.push(line("city.junctions", [text, u(800)]));
+  }
+  for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "marked", wants }]) out.push(line("city.height", [s(JSON.stringify(spec)), d(4), u(400)]));
+  for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }]) out.push(line("city.weather", [s(JSON.stringify(spec)), u(120), d(3)]));
+  for (const spec of PLOW_SPECS) out.push(line("city.plows", [s(JSON.stringify(spec)), d(270), d(300), u(40)]));
+  for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }, { seed: "polar", size: 1200 }, { seed: "ridge", size: 1500 }]) out.push(line("city.region", [s(JSON.stringify(spec)), u(300)]));
+  for (const [seed, places] of [["redline:world:2", 0], ["atlas", 3], ["webbed", 9], ["two", 2]] as const) {
+    out.push(line("city.world", [s(seed), u(places), u(300)]));
+    out.push(line("city.place", [s(seed), u(places), u(1)]));
+  }
+  out.push(line("city.place-region", [s("atlas"), u(3), u(1), u(200)]));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -535,6 +581,8 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "retro", ts: "any", cases: retro },
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
+  { name: "city", ts: "any", cases: cities },
+  { name: "architecture", ts: "any", cases: architecture },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },

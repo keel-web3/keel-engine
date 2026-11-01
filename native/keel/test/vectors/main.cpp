@@ -179,6 +179,8 @@ int main(int argc, char** argv) {
   keel::vectors::add_bake_draw_ops(table);
   keel::vectors::add_bake_shaders_ops(table);
   keel::vectors::add_bake_hybrid_ops(table);
+  keel::vectors::add_city_ops(table);
+  keel::vectors::add_architecture_ops(table);
   keel::vectors::add_tree_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
