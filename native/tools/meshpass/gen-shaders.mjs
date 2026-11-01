@@ -18,11 +18,17 @@
 //                                                  native/gpu/src/mesh_pass_shaders.cpp (the blocks' std140 layout)
 //   then: node native/tools/shaders.mjs            (compiles every shader in the folder to SPIR-V + MSL)
 //   node native/tools/meshpass/gen-shaders.mjs --check    fails when the engine's shaders moved since the last generation
+//
+//   node native/tools/meshpass/gen-shaders.mjs --gles     writes ONLY the live GLSL ES 3.00 set (gles.mjs): generated/gles_text.inc and
+//                                                         mesh_pass_gles.cpp. The SDL set above can't be recompiled (no glslc), so
+//                                                         its files stay stale and untouched. --check works with it too;
+//                                                         --dump <dir> also writes each shader to a file (native/tools/meshpass/compile-gles.mjs)
 
 import { build } from "esbuild";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GLES_PROGRAMS, glesSet, glesTable, glesTextInc } from "./gles.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..", "..");
@@ -205,6 +211,26 @@ const SOURCES = [
   ["volume_gl", "vert", S.VOLUME_VS, false, "volumes.ts VOLUME_VS, for a bottom-up picture"],
   ["particle_gl", "vert", S.PARTICLE_VS, false, "@keel-engine/particles gpu-shaders.ts PARTICLE_VS, for a bottom-up picture"],
 ];
+
+if (process.argv.includes("--gles")) {
+  const set = glesSet(SOURCES, layout);
+  emit(join(here, "..", "..", "gpu", "src", "generated", "gles_text.inc"), glesTextInc(set));
+  emit(join(here, "..", "..", "gpu", "src", "mesh_pass_gles.cpp"), glesTable(set));
+  const dump = process.argv.indexOf("--dump");
+  if (dump > 0) {
+    const dir = process.argv[dump + 1];
+    mkdirSync(dir, { recursive: true });
+    for (const s of set) writeFileSync(join(dir, `${s.id}.glsl`), s.glsl);
+    writeFileSync(join(dir, "set.json"), JSON.stringify({ programs: GLES_PROGRAMS, shaders: set }));
+  }
+  if (check && stale.length) {
+    console.error(`the live GLES shaders changed: node native/tools/meshpass/gen-shaders.mjs --gles\n  ${stale.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.log(`${check ? "checked" : "wrote"} ${set.length} GLES shaders, ${GLES_PROGRAMS.length} programs`);
+  for (const s of set) console.log(`  ${s.id}: ${s.glsl.length} chars, block ${s.fields.length ? s.size : 0} bytes, ${s.fields.length} uniforms, samplers [${s.samplers.join(", ")}]`);
+  process.exit(0);
+}
 
 const out = [];
 // (Which vertex shader each fragment shader runs behind: their varyings are numbered together.)

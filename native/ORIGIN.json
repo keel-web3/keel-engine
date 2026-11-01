@@ -1200,6 +1200,9 @@
   "native/cmake/sdl3.cmake",
   "native/gpu/CMakeLists.txt",
   "native/gpu/include/keel/gpu/gfx.hpp",
+  "native/gpu/shaders_gles/exact.glsl",
+  "native/gpu/src/generated/gles_text.inc",
+  "native/gpu/src/mesh_pass_gles.cpp",
   "native/keel/CMakeLists.txt",
   "native/keel/include/keel/architecture.hpp",
   "native/keel/include/keel/architecture_catalogue.hpp",
@@ -1531,6 +1534,7 @@
   "native/keel/test/vectors/world_ops.cpp",
   "native/keel/test/vectors/worldgen_ops.cpp",
   "native/tools/bake-hybrid-schema.ts",
-  "native/tools/bake-shaders.ts"
+  "native/tools/bake-shaders.ts",
+  "native/tools/meshpass/gles.mjs"
  ]
 }
