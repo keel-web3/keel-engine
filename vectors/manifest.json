@@ -224,6 +224,55 @@
    "sha256": "76e44b6944c270b3a9b9f9d1abf1196e46902f6193fd69c5c85effb3cb3178be",
    "cases": 11,
    "ts": "any"
+  },
+  {
+   "name": "lit-math",
+   "file": "suites/lit-math.vec",
+   "sha256": "61ee40edc4a9040b89dea6cdfc87da5db82e81b7775313f3a6a0f2121f6517af",
+   "cases": 164,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-core",
+   "file": "suites/lit-core.vec",
+   "sha256": "6a76cdf8e75c20f3d309af3d3220283cffc3e21a2df915e4c7c2c7531c11eb5a",
+   "cases": 142,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-geometry",
+   "file": "suites/lit-geometry.vec",
+   "sha256": "e6651e71f368309b15be0139a51d6d791fd6a81fa136fee9d4ac7a20eac34cb5",
+   "cases": 50,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-texture",
+   "file": "suites/lit-texture.vec",
+   "sha256": "bfcd63b4af8af1091f379e5e2f6ca6acd40bbbf4113979d6812dfdf00a9e5ed2",
+   "cases": 12,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-material",
+   "file": "suites/lit-material.vec",
+   "sha256": "171323ae45f8f4eda4014a89501c69ba626cd71b5f751fa33177cda8838039f0",
+   "cases": 8,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-scene",
+   "file": "suites/lit-scene.vec",
+   "sha256": "ce06c218ac8a5eea98797ee2d67b7e9985c21131327fe3f0b8125f479b2354fe",
+   "cases": 14,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-shader",
+   "file": "suites/lit-shader.vec",
+   "sha256": "d5af00a9880c0c10c462f36526823be0c95a79c47f8b3f0a803bea194166c5f0",
+   "cases": 129,
+   "ts": "darwin-arm64"
   }
  ]
 }

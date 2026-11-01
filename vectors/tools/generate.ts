@@ -562,6 +562,8 @@ function cities(): string[] {
     out.push(line("city.place", [s(seed), u(places), u(1)]));
   }
   out.push(line("city.place-region", [s("atlas"), u(3), u(1), u(200)]));
+  return out;
+}
 function litMath(): string[] {
   const out: string[] = [];
   for (const [name, count] of [["vector2", 300], ["vector3", 300], ["vector4", 300], ["quaternion", 300], ["euler", 300], ["matrix3", 300], ["matrix4", 200], ["sphere", 300], ["plane", 300], ["box3", 300], ["ray", 300], ["frustum", 300], ["color", 300]] as const) {
