@@ -23,7 +23,7 @@ struct Box2 {
   double x0 = 0, x1 = 0, z0 = 0, z1 = 0;
 };
 
-Plan plan_of(const Build& b, const Solid& s) {
+Plan plan_of(const Build& b, const BuildingSolid& s) {
   const double y = b.frame.y;
   if (const SolidBox* B = s.box()) {
     const auto f = to_frame(b, B->c[0], B->c[2]);
@@ -39,7 +39,7 @@ Plan plan_of(const Build& b, const Solid& s) {
 bool overlaps(const Box2& p, const Box2& q, double pad = 0) { return p.x0 < q.x1 + pad && q.x0 < p.x1 + pad && p.z0 < q.z1 + pad && q.z0 < p.z1 + pad; }
 Box2 box_of(const Plan& p) { return {p.x0, p.x1, p.z0, p.z1}; }
 
-Solid lifted(Solid s, double dy) {
+BuildingSolid lifted(BuildingSolid s, double dy) {
   if (auto* B = std::get_if<SolidBox>(&s.shape)) B->c[1] = B->c[1] + dy;
   else {
     auto* C = std::get_if<SolidCapsule>(&s.shape);
@@ -49,7 +49,7 @@ Solid lifted(Solid s, double dy) {
   return s;
 }
 
-Solid stand(Solid s, double foot) {
+BuildingSolid stand(BuildingSolid s, double foot) {
   if (auto* B = std::get_if<SolidBox>(&s.shape)) {
     const double top = B->c[1] + B->h[1];
     if (top - foot < 0.2) return s;
@@ -90,7 +90,7 @@ PlaneFit plane_fit(const SolidBox& B, const CityHeight& height) {
   return {m, ax, az, low, off};
 }
 
-Solid slab_on(const Build& b, Solid s, const SolidBox& B, const CityHeight& height) {
+BuildingSolid slab_on(const Build& b, BuildingSolid s, const SolidBox& B, const CityHeight& height) {
   const double y = b.frame.y, yaw = B.yaw, w = B.h[0], d = B.h[2], cx = B.c[0], cz = B.c[2];
   const PlaneFit p = plane_fit(B, height);
   const double y0 = B.c[1] - B.h[1] - y, t = 2 * B.h[1];
@@ -114,18 +114,18 @@ Solid slab_on(const Build& b, Solid s, const SolidBox& B, const CityHeight& heig
   return s;
 }
 
-std::vector<Solid> slabs_on(const Build& b, const Solid& s, const SolidBox& B, const CityHeight& height) {
+std::vector<BuildingSolid> slabs_on(const Build& b, const BuildingSolid& s, const SolidBox& B, const CityHeight& height) {
   const double w = B.h[0], d = B.h[2], nx = js::max(1, std::ceil((2 * w) / kTile)), nz = js::max(1, std::ceil((2 * d) / kTile));
   if ((nx == 1 && nz == 1) || plane_fit(B, height).off <= kPlanar) return {slab_on(b, s, B, height)};
   const double yaw = B.yaw, c = dcos(yaw), sn = dsin(yaw);
-  std::vector<Solid> out;
+  std::vector<BuildingSolid> out;
   for (double i = 0; i < nx; i += 1) {
     for (double j = 0; j < nz; j += 1) {
       const double u = -w + (w / nx) * (2 * i + 1), v = -d + (d / nz) * (2 * j + 1);
       SolidBox piece = B;
       piece.c = {B.c[0] + u * c + v * sn, B.c[1], B.c[2] - u * sn + v * c};
       piece.h = {w / nx, B.h[1], d / nz};
-      Solid t = s;
+      BuildingSolid t = s;
       t.shape = piece;
       out.push_back(slab_on(b, t, piece, height));
     }
@@ -223,9 +223,9 @@ void settle(Build& b, const CityHeight& height) {
     Plan p;
   };
   std::vector<Free> free;
-  std::vector<Solid> pieces;
+  std::vector<BuildingSolid> pieces;
   for (std::size_t k = 0; k < b.solids.size(); ++k) {
-    const Solid& s = b.solids[k];
+    const BuildingSolid& s = b.solids[k];
     if (s.kept) continue;
     const Plan p = plan_of(b, s);
     const SolidBox* B = s.box();
@@ -234,7 +234,7 @@ void settle(Build& b, const CityHeight& height) {
       bool under = false;
       for (const Box2& q : built) under = under || (cx > q.x0 && cx < q.x1 && cz > q.z0 && cz < q.z1);
       if (!under) {
-        std::vector<Solid> slabs = slabs_on(b, s, *B, height);
+        std::vector<BuildingSolid> slabs = slabs_on(b, s, *B, height);
         b.solids[k] = slabs[0];
         pieces.insert(pieces.end(), slabs.begin() + 1, slabs.end());
         continue;
@@ -294,7 +294,7 @@ void settle(Build& b, const CityHeight& height) {
   for (std::size_t n = 0; n < free.size(); ++n) {
     const Plan& p = free[n].p;
     const Group& g = groups[group_at.at(find(static_cast<int>(n)))];
-    Solid s = lifted(b.solids[free[n].k], g.dy);
+    BuildingSolid s = lifted(b.solids[free[n].k], g.dy);
     const double cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2;
     const bool post = js::max(p.x1 - p.x0, p.z1 - p.z0) <= 0.9 && p.y1 - p.y0 >= 1 && p.y0 < 0.1;
     if (post) s = stand(std::move(s), ground(cx, cz) + y + p.y0 - 0.02);

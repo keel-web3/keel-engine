@@ -307,8 +307,8 @@ double traffic_sign_radius(TrafficSignKind kind, double variant) {
   return (kind == TrafficSignKind::one_way || kind == TrafficSignKind::parking) && std::fmod(arch::sign_variant(variant), 4) == 3 ? .44 : .12;
 }
 
-std::vector<Solid> traffic_sign_solids(TrafficSignKind kind, double limit, double x, double y, double z, double yaw, const TrafficSignOptions& options) {
-  std::vector<Solid> solids;
+std::vector<BuildingSolid> traffic_sign_solids(TrafficSignKind kind, double limit, double x, double y, double z, double yaw, const TrafficSignOptions& options) {
+  std::vector<BuildingSolid> solids;
   std::vector<PlantSpot> plants;
   std::vector<AdSlotSpec> ads;
   const Draws D("traffic", std::string(name_of(kind)) + ":" + arch::num(x) + ":" + arch::num(z));

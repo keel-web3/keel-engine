@@ -100,7 +100,7 @@ void add_box(Placer& b, int lod, double x, double y, double z, double w, double 
     box.has_grid = true;
     box.grid = {B.bay, B.storey, grid_u(B) + (x - w - (B.site.x - B.site.hw)) / B.bay, grid_v(B) + (y - h) / B.storey};
   }
-  b.solids.push_back(Solid{lod, slot.layer, box, false});
+  b.solids.push_back(BuildingSolid{lod, slot.layer, box, false});
   if (slot.layer == 0) b.top = js::max(b.top, y + h);
 }
 
@@ -114,7 +114,7 @@ void add_capsule(Placer& b, int lod, const std::array<double, 3>& a, const std::
   cap.b = to_world(b, e[0], e[1], e[2]);
   cap.r = r;
   cap.mat = slot.index;
-  b.solids.push_back(Solid{lod, slot.layer, cap, false});
+  b.solids.push_back(BuildingSolid{lod, slot.layer, cap, false});
   if (slot.layer == 0) b.top = js::max(b.top, a[1] + r, e[1] + r);
 }
 
@@ -123,7 +123,7 @@ Placer sub_placer(const Placer& p, double x, double z, double turn) {
   return Placer{p.emit_solids, p.D, Frame{w[0], w[2], p.frame.yaw + turn, 0, 0, w[1]}, p.solids, p.plants, p.ads, 0, false};
 }
 
-Placer placer_at(const Draws& D, double x, double z, double yaw, std::vector<Solid>& solids, std::vector<PlantSpot>& plants, std::vector<AdSlotSpec>& ads, double y) {
+Placer placer_at(const Draws& D, double x, double z, double yaw, std::vector<BuildingSolid>& solids, std::vector<PlantSpot>& plants, std::vector<AdSlotSpec>& ads, double y) {
   return Placer{true, D, Frame{x, z, yaw, 0, 0, y}, solids, plants, ads, 0, false};
 }
 

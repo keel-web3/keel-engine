@@ -80,9 +80,9 @@ void solid_capsule(const SolidCapsule& c, N& n) {
   n.push_back(c.r);
   n.push_back(c.mat);
 }
-void solids_out(const std::vector<Solid>& solids, N& n) {
+void solids_out(const std::vector<BuildingSolid>& solids, N& n) {
   n.push_back(static_cast<double>(solids.size()));
-  for (const Solid& q : solids) {
+  for (const BuildingSolid& q : solids) {
     n.push_back(q.lod);
     n.push_back(q.layer);
     if (const SolidBox* b = q.box()) solid_box(*b, n);
@@ -223,12 +223,12 @@ Tokens streets_out(const StreetPlan& p) {
   for (auto& x : digest(n, t)) out.push_back(std::move(x));
   return out;
 }
-void role_out(const RoleLook& r, N& n, T& t) {
+void role_out(const FacadeLook& r, N& n, T& t) {
   t.push_back(r.finish);
   t.push_back(r.pattern.kind);
   n.insert(n.end(), {r.hue, r.chroma, r.light, r.span, r.pattern.freq, r.pattern.angle, r.pattern.width, r.pattern.shift});
 }
-void paint_out(const LayerPaint& p, N& n, T& t) {
+void paint_out(const FacadeLayer& p, N& n, T& t) {
   for (float f : p.bloom) n.push_back(f);
   for (const auto& q : p.paint) {
     n.push_back(q ? 1 : 0);

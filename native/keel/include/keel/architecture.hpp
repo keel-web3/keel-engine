@@ -138,7 +138,7 @@ struct MaterialPattern {
   std::string kind;
   double freq = 0, angle = 0, width = 0;
 };
-struct WallDetail {
+struct FacadeDetail {
   std::string material;
   std::optional<double> grime, foot, scale;
   std::optional<bool> edge;
@@ -157,7 +157,7 @@ struct MaterialSpec {
   std::optional<std::string> screen;
   std::optional<double> dither;
   std::optional<MaterialPattern> pattern;
-  std::optional<WallDetail> detail;
+  std::optional<FacadeDetail> detail;
   std::optional<MaterialInk> detail_ink;
 };
 struct LookSpec {
@@ -274,7 +274,7 @@ struct SolidCapsule {
   double r = 0;
   int mat = 0;
 };
-struct Solid {
+struct BuildingSolid {
   int lod = 0, layer = 0;
   std::variant<SolidBox, SolidCapsule> shape;
   /** Keeps the level it was placed at (foundations.ts keepLevel). Working state of a build, not saved. */
@@ -386,7 +386,7 @@ struct BuildingPlan {
   std::string key, archetype = "none";
   Condition condition = Condition::pristine;
   AnySlot wall = S::concreteLight;
-  std::vector<Solid> solids;
+  std::vector<BuildingSolid> solids;
   std::vector<Obb> footprint;
   double height = 0;
   std::optional<double> base, foot;
@@ -526,31 +526,31 @@ PlanWorld block_world(std::span<const BuildingPlan> plans, int lod = 0, int laye
 
 // ---- paint.ts
 
-struct PatternLook {
+struct FacadePattern {
   std::string kind;
   double freq = 1, angle = 0, width = 4, shift = 0;
 };
-struct RoleLook {
+struct FacadeLook {
   double hue = 0, chroma = 0, light = 0, span = 0;
   std::string finish;
-  PatternLook pattern;
+  FacadePattern pattern;
 };
-struct SlotPaint {
-  RoleLook look;
-  std::optional<RoleLook> ink;
+struct FacadePaint {
+  FacadeLook look;
+  std::optional<FacadeLook> ink;
   std::string screen;
   double dither = 0;
   std::optional<double> mirror;
-  std::optional<WallDetail> detail;
+  std::optional<FacadeDetail> detail;
 };
-struct LayerPaint {
-  std::array<std::optional<SlotPaint>, 32> paint{};
+struct FacadeLayer {
+  std::array<std::optional<FacadePaint>, 32> paint{};
   std::vector<float> bloom = std::vector<float>(32 * 4, 0.0f);
 };
 DistrictLook look_of(const Catalogue& cat, const District& district, double variant);
 double block_variant(const Catalogue& cat, std::string_view seed, const District& district, int block);
-LayerPaint district_paint(const Catalogue& cat, const DistrictLook& look, bool night = true);
-LayerPaint street_paint(const StreetCatalogue& sc, const DistrictLook& look, bool night = true);
+FacadeLayer district_paint(const Catalogue& cat, const DistrictLook& look, bool night = true);
+FacadeLayer street_paint(const StreetCatalogue& sc, const DistrictLook& look, bool night = true);
 
 // ---- road-safety.ts
 
@@ -575,7 +575,7 @@ struct TrafficSignOptions {
   std::optional<double> variant;
   std::optional<int> direction;
 };
-std::vector<Solid> traffic_sign_solids(TrafficSignKind kind, double limit = 50, double x = 0, double y = 0, double z = 0, double yaw = 0, const TrafficSignOptions& options = {});
+std::vector<BuildingSolid> traffic_sign_solids(TrafficSignKind kind, double limit = 50, double x = 0, double y = 0, double z = 0, double yaw = 0, const TrafficSignOptions& options = {});
 double traffic_sign_radius(TrafficSignKind kind, double variant);
 
 // ---- street/plan.ts
@@ -583,7 +583,7 @@ double traffic_sign_radius(TrafficSignKind kind, double variant);
 struct StreetChunk {
   std::string key;
   int district = 0;
-  std::vector<Solid> solids;
+  std::vector<BuildingSolid> solids;
 };
 struct PropPart {
   std::string chunk;

@@ -17,15 +17,15 @@ struct Ramp {
   double hue = 0, chroma = 0, light = 0, span = 0;
   std::string finish;
 };
-const PatternLook kNone{"none", 1, 0, 4, 0};
-RoleLook role(const Ramp& m, const PatternLook& pattern = kNone) { return {m.hue, m.chroma, m.light, m.span, m.finish, pattern}; }
+const FacadePattern kNone{"none", 1, 0, 4, 0};
+FacadeLook role(const Ramp& m, const FacadePattern& pattern = kNone) { return {m.hue, m.chroma, m.light, m.span, m.finish, pattern}; }
 
-RoleLook lit_ink(bool warm, const DistrictLook& look) {
+FacadeLook lit_ink(bool warm, const DistrictLook& look) {
   return warm ? role({58 + 20 * look.warm, 0.11, 0.8, 0.25, "glow"}) : role({205 - 30 * look.warm, 0.05, 0.84, 0.2, "glow"});
 }
 
 struct Slotted {
-  SlotPaint paint;
+  FacadePaint paint;
   std::optional<std::array<double, 4>> bloom;
 };
 
@@ -39,9 +39,9 @@ Slotted slot_paint(const MaterialSpec& m, const DistrictLook& look, bool night, 
     shown.chroma = base.chroma * 0.6;
   }
   const std::optional<double> mirror = m.mirror && *m.mirror != 0 ? m.mirror : std::nullopt;
-  const auto detail_of = [&]() -> std::optional<WallDetail> {
+  const auto detail_of = [&]() -> std::optional<FacadeDetail> {
     if (!m.detail) return std::nullopt;
-    WallDetail d = *m.detail;
+    FacadeDetail d = *m.detail;
     d.grime = js::min(1, d.grime.value_or(0.4) + 0.45 * look.dirt);
     return d;
   };
@@ -51,18 +51,18 @@ Slotted slot_paint(const MaterialSpec& m, const DistrictLook& look, bool night, 
     for (std::size_t i = 0; i < kWindowTypes.size(); ++i) {
       if (kWindowTypes[i] == w.type) type = static_cast<double>(i);
     }
-    const PatternLook pattern{"windows", night ? q15(w.share * look.share) : 0, type, q15(w.fill), 0};
-    const RoleLook ink = w.type == "boarded" ? role({50, 0.05, 0.42, 0.25, "matte"}) : lit_ink(w.warm, look);
-    return {SlotPaint{role(base, pattern), ink, m.screen.value_or("bayer4"), m.dither.value_or(0.9), mirror, detail_of()}, std::nullopt};
+    const FacadePattern pattern{"windows", night ? q15(w.share * look.share) : 0, type, q15(w.fill), 0};
+    const FacadeLook ink = w.type == "boarded" ? role({50, 0.05, 0.42, 0.25, "matte"}) : lit_ink(w.warm, look);
+    return {FacadePaint{role(base, pattern), ink, m.screen.value_or("bayer4"), m.dither.value_or(0.9), mirror, detail_of()}, std::nullopt};
   }
   if (m.pattern) {
-    const PatternLook pattern{m.pattern->kind, m.pattern->freq, m.pattern->angle, m.pattern->width, 0};
-    const RoleLook ink = role({next.value_or(base.hue + 150), 0.16, 0.62, 0.25, "matte"});
-    return {SlotPaint{role(shown, pattern), ink, "bayer4", 0.4, std::nullopt, std::nullopt}, std::nullopt};
+    const FacadePattern pattern{m.pattern->kind, m.pattern->freq, m.pattern->angle, m.pattern->width, 0};
+    const FacadeLook ink = role({next.value_or(base.hue + 150), 0.16, 0.62, 0.25, "matte"});
+    return {FacadePaint{role(shown, pattern), ink, "bayer4", 0.4, std::nullopt, std::nullopt}, std::nullopt};
   }
-  std::optional<RoleLook> ink;
+  std::optional<FacadeLook> ink;
   if (m.detail_ink) ink = role({m.detail_ink->hue, m.detail_ink->chroma, m.detail_ink->light, m.detail_ink->span, m.detail_ink->finish});
-  SlotPaint paint{role(shown), ink, lit ? "none" : m.screen.value_or("bayer4"), lit ? 0 : m.dither.value_or(0.8), mirror, detail_of()};
+  FacadePaint paint{role(shown), ink, lit ? "none" : m.screen.value_or("bayer4"), lit ? 0 : m.dither.value_or(0.8), mirror, detail_of()};
   std::optional<std::array<double, 4>> bloom;
   if (lit && night && m.bloom && *m.bloom != 0) {
     const RGB c = oklch(js::min(0.85, base.light + 0.05), base.chroma, base.hue);
@@ -71,8 +71,8 @@ Slotted slot_paint(const MaterialSpec& m, const DistrictLook& look, bool night, 
   return {std::move(paint), bloom};
 }
 
-LayerPaint layer_paint(const std::array<std::optional<MaterialSpec>, 32>& materials, const DistrictLook& look, bool night) {
-  LayerPaint out;
+FacadeLayer layer_paint(const std::array<std::optional<MaterialSpec>, 32>& materials, const DistrictLook& look, bool night) {
+  FacadeLayer out;
   const std::size_t n = look.hues.size();
   std::size_t ni = 0;
   for (std::size_t i = 0; i < 32; ++i) {
@@ -120,8 +120,8 @@ double block_variant(const Catalogue& cat, std::string_view seed, const District
   return std::floor(Draws(seed, "looks").u("variant", block) * static_cast<double>(cat.looks[static_cast<std::size_t>(district.kind)].size()));
 }
 
-LayerPaint district_paint(const Catalogue& cat, const DistrictLook& look, bool night) { return layer_paint(cat.materials, look, night); }
-LayerPaint street_paint(const StreetCatalogue& sc, const DistrictLook& look, bool night) { return layer_paint(sc.materials, look, night); }
+FacadeLayer district_paint(const Catalogue& cat, const DistrictLook& look, bool night) { return layer_paint(cat.materials, look, night); }
+FacadeLayer street_paint(const StreetCatalogue& sc, const DistrictLook& look, bool night) { return layer_paint(sc.materials, look, night); }
 
 std::optional<GuardSpec> road_protection(double drop, double curve, bool major) {
   if (!std::isfinite(drop + curve) || drop < 1.2 || (drop < 3 && std::fabs(curve) < .018)) return std::nullopt;

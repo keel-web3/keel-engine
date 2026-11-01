@@ -143,7 +143,7 @@ MaterialSpec material_of(const Value& v) {
   m.dither = number_at(v, "dither");
   if (const Value* p = v.find("pattern")) m.pattern = MaterialPattern{(*p)["kind"].as_string(), (*p)["freq"].as_number(), (*p)["angle"].as_number(), (*p)["width"].as_number()};
   if (const Value* d = v.find("detail")) {
-    WallDetail w;
+    FacadeDetail w;
     w.material = (*d)["material"].as_string();
     w.grime = number_at(*d, "grime");
     w.foot = number_at(*d, "foot");

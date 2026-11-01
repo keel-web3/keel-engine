@@ -146,7 +146,7 @@ struct Spot {
 };
 struct ChunkBuild {
   int district = 0;
-  std::vector<Solid> solids;
+  std::vector<BuildingSolid> solids;
 };
 struct Part {
   std::string key;
@@ -200,7 +200,7 @@ class StreetPlanner {
     const auto it = block_district_.find(best);
     return city_.plan->districts[static_cast<std::size_t>(it == block_district_.end() ? 0 : it->second)];
   }
-  std::vector<Solid>& chunk_at(double x, double z) {
+  std::vector<BuildingSolid>& chunk_at(double x, double z) {
     const std::string key = chunk_key(x, z);
     auto it = chunks_.find(key);
     if (it == chunks_.end()) {
@@ -440,7 +440,7 @@ class StreetPlanner {
     for (const auto& pr : pairs(a, b)) wire(wp, lod, pr[0], pr[1], span * P.sag, 3, 0.045);
   }
   Spot trial(const Draws& D, double x, double z, double yaw, const InfraPower& P) const {
-    std::vector<Solid> solids;
+    std::vector<BuildingSolid> solids;
     std::vector<PlantSpot> plants;
     std::vector<AdSlotSpec> ads;
     Placer pl = placer_at(D, x, z, yaw, solids, plants, ads, y_at(x, z));

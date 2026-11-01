@@ -3,6 +3,7 @@
 // and accent2, and palette_ramp builds one alone.
 #pragma once
 
+#include "keel/quantize.hpp"
 #include <array>
 #include <optional>
 #include <string>
@@ -24,9 +25,6 @@ struct RampSpec {
 struct PaletteRamps {
   RampSpec key, accent;
   std::optional<RampSpec> outside, accent2;
-};
-struct RampSlot {
-  int base = 0, len = 0;
 };
 struct Palette {
   std::vector<RGB> colours;

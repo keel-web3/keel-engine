@@ -51,8 +51,8 @@ AnySlot get_slot(R& r) {
   return s;
 }
 
-void put_solids(W& w, const std::vector<Solid>& a) {
-  list(w, a, [&](const Solid& s) {
+void put_solids(W& w, const std::vector<BuildingSolid>& a) {
+  list(w, a, [&](const BuildingSolid& s) {
     w.value<std::int32_t>(s.lod);
     w.value<std::int32_t>(s.layer);
     if (const SolidBox* b = s.box()) {
@@ -75,9 +75,9 @@ void put_solids(W& w, const std::vector<Solid>& a) {
     }
   });
 }
-std::vector<Solid> get_solids(R& r) {
-  return list<Solid>(r, [&] {
-    Solid s;
+std::vector<BuildingSolid> get_solids(R& r) {
+  return list<BuildingSolid>(r, [&] {
+    BuildingSolid s;
     s.lod = r.value<std::int32_t>();
     s.layer = r.value<std::int32_t>();
     if (r.value<std::uint8_t>() == 0) {

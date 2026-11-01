@@ -54,7 +54,7 @@ struct Placer {
   bool emit_solids = true;
   Draws D;
   Frame frame;
-  std::vector<Solid>& solids;
+  std::vector<BuildingSolid>& solids;
   std::vector<PlantSpot>& plants;
   std::vector<AdSlotSpec>& ads;
   double top = 0;
@@ -63,7 +63,7 @@ struct Placer {
 
 /** What a build makes: held apart so that a copy of the Build (a raised deck) writes to the same place. */
 struct BuildOut {
-  std::vector<Solid> solids;
+  std::vector<BuildingSolid> solids;
   std::vector<PlantSpot> plants;
   std::vector<AdSlotSpec> ads;
   std::vector<BuildingActivityArea> activity_areas;
@@ -104,7 +104,7 @@ std::array<double, 3> to_world(const Placer& b, double x, double y, double z);
 void add_box(Placer& b, int lod, double x, double y, double z, double w, double h, double d, AnySlot slot, const BoxOptions& o = {});
 void add_capsule(Placer& b, int lod, const std::array<double, 3>& a, const std::array<double, 3>& e, double r, AnySlot slot);
 Placer sub_placer(const Placer& p, double x, double z, double turn = 0);
-Placer placer_at(const Draws& D, double x, double z, double yaw, std::vector<Solid>& solids, std::vector<PlantSpot>& plants, std::vector<AdSlotSpec>& ads, double y = 0);
+Placer placer_at(const Draws& D, double x, double z, double yaw, std::vector<BuildingSolid>& solids, std::vector<PlantSpot>& plants, std::vector<AdSlotSpec>& ads, double y = 0);
 void add_plant(Placer& p, PlantKind kind, double x, double y, double z, double scale, double seed);
 void add_ad(Placer& p, std::string id, AdKind kind, double x, double y, double z, double w, double h);
 void add_mass(Build& b, const Mass& m, int lod = 2);

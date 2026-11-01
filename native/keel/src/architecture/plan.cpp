@@ -359,7 +359,7 @@ void with_approaches(BuildingPlan& plan, const City& city, const Lot& lot, const
         box.h = {half_width, 0.015, length / (2 * n) + 0.01};
         box.yaw = yaw;
         box.mat = S::concreteLight.index;
-        plan.solids.push_back(Solid{1, 0, box, false});
+        plan.solids.push_back(BuildingSolid{1, 0, box, false});
       }
     }
     if (static_cast<int>(plan.solids.size()) > from) plan.parts.push_back({"approach", from, static_cast<int>(plan.solids.size())});
@@ -412,7 +412,7 @@ void with_site_access(BuildingPlan& plan, const City& city, const Lot& lot, cons
             box.h = {0.9, 0.018, length / (2 * n) + 0.01};
             box.yaw = yaw;
             box.mat = S::concreteLight.index;
-            plan.solids.push_back(Solid{1, 0, box, false});
+            plan.solids.push_back(BuildingSolid{1, 0, box, false});
           }
         }
       }
@@ -468,7 +468,7 @@ void with_site_access(BuildingPlan& plan, const City& city, const Lot& lot, cons
     box.h = half;
     box.yaw = f.yaw;
     box.mat = slot.index;
-    plan.solids.push_back(Solid{1, 1, box, false});
+    plan.solids.push_back(BuildingSolid{1, 1, box, false});
   };
   double n = 0;
   for (double side : {-1.0, 1.0}) {
@@ -608,7 +608,7 @@ std::shared_ptr<const std::vector<BlockPlan>> plans_of(const Planning& p) {
 PlanWorld block_world(std::span<const BuildingPlan> plans, int lod, int layer) {
   PlanWorld w;
   for (const BuildingPlan& p : plans) {
-    for (const Solid& s : p.solids) {
+    for (const BuildingSolid& s : p.solids) {
       if (s.lod < lod || s.layer != layer) continue;
       if (const SolidBox* b = s.box()) {
         w.boxes.push_back(*b);
