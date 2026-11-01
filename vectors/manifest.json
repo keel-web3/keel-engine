@@ -144,8 +144,8 @@
   {
    "name": "envelope",
    "file": "suites/envelope.vec",
-   "sha256": "7ae97938e1fe1b256f055feaef1c6f6de059a034151a76713f3d77b1070e8ded",
-   "cases": 9,
+   "sha256": "b68dcd6d84b244b7c82d79da9c01c0dba486f6cfebe673f52b83bd32cd64c199",
+   "cases": 11,
    "ts": "any"
   },
   {

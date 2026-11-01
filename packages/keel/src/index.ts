@@ -9,10 +9,11 @@ export { buildVerifiedModule, dependencyOrder, localEngineModules, prepareModule
 export type { BuildOptions, GitHubVerification, ModuleTest, PrepareOptions, PreparedModule, VerifiedModule } from "./pipeline.ts";
 export { ENGINE_CATALOG_FILE, ENGINE_CATALOG_SCHEMA, buildCatalog, catalogEntry, catalogText, writeCatalog } from "./catalog.ts";
 export type { EngineCatalog, EngineCatalogEntry, EngineDeployment, IndexOptions } from "./catalog.ts";
-export { ENGINE_CATALOG_V2_FILE, ENGINE_CATALOG_V2_SCHEMA, catalogV2Text, envelopeOfEntry, upgradeCatalog } from "./catalog-v2.ts";
-export type { EngineCatalogEntryV2, EngineCatalogV2 } from "./catalog-v2.ts";
+export { ENGINE_CATALOG_V2_FILE, ENGINE_CATALOG_V2_SCHEMA, ENGINE_DUAL_FILE, ENGINE_DUAL_SCHEMA, catalogV2Text, dualEnvelope, envelopeOfEntry, upgradeCatalog } from "./catalog-v2.ts";
+export type { DualModule, DualPart, DualParts, EngineCatalogEntryV2, EngineCatalogV2 } from "./catalog-v2.ts";
 export { ENGINE_ERRORS, EngineError } from "./engine-errors.ts";
 export * from "./envelope.ts";
+export { startKernels } from "./dual.ts";
 export { generateKey } from "./generate-key.ts";
 export { DEFAULT_TARGET, TARGET_FORMAT, checkTarget, loadTarget, requireOnchainRoute, targetIds } from "./target.ts";
 export type { TargetProfile } from "./target.ts";

@@ -57,6 +57,11 @@ export function canonical(value: unknown): string {
 export const allParts = (e: Envelope): Array<{ form: EnvelopeForm; part: EnvelopePart }> =>
   ENVELOPE_FORMS.flatMap((form) => (e.parts[form] ?? []).map((part) => ({ form, part })));
 
+/** A wasm part named this holds kernels, not a whole module: it runs over the js `main` part and needs it. */
+export const KERNELS_PART = "kernels";
+/** The js part that joins kernels to `main`. Sorts after it, and goes when the kernels do. */
+export const GLUE_PART = "wasm-glue";
+
 export function checkEnvelope(value: unknown): Envelope {
   const e = value as Envelope;
   if (e === null || typeof e !== "object" || e.schema !== ENVELOPE_SCHEMA) throw new EngineError("ENV101");
@@ -67,6 +72,7 @@ export function checkEnvelope(value: unknown): Envelope {
     if (typeof part.name !== "string" || !/^0x[0-9a-f]{64}$/.test(part.digest) || !Number.isSafeInteger(part.bytes) || part.bytes < 0) throw new EngineError("ENV105", `${form}/${part.name}`);
     if (typeof e.sources[part.digest] !== "string") throw new EngineError("ENV108", `${form}/${part.name}`);
   }
+  if (e.parts.wasm?.some((p) => p.name === KERNELS_PART) && !(e.parts.js?.some((p) => p.name === "main") && e.parts.js.some((p) => p.name === GLUE_PART))) throw new EngineError("ENV109", e.id);
   return e;
 }
 
@@ -154,6 +160,7 @@ export async function decodeEnvelope(file: Uint8Array): Promise<{ envelope: Enve
 export function stripEnvelope(e: Envelope, keep: readonly EnvelopeForm[]): Envelope {
   const parts: Partial<Record<EnvelopeForm, readonly EnvelopePart[]>> = {};
   for (const form of keep) if (e.parts[form]?.length) parts[form] = e.parts[form];
+  if (!keep.includes("wasm") && parts.js) parts.js = parts.js.filter((p) => p.name !== GLUE_PART);
   const sources = Object.fromEntries(ENVELOPE_FORMS.flatMap((f) => parts[f] ?? []).map((p) => [p.digest, e.sources[p.digest]!]));
   return checkEnvelope({ ...e, parts, sources });
 }

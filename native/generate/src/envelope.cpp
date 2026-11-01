@@ -44,6 +44,12 @@ Envelope parse_envelope_manifest(std::string_view text) {
       const json::Value* bound = m["sources"].find(part.digest);
       if (bound == nullptr) fail("ENV108", part.form + "/" + part.name);
     }
+    // A kernels part runs over the module's JavaScript, joined by its glue.
+    const auto has = [&](std::string_view form, std::string_view name) {
+      for (const EnvelopePart& part : out.parts) if (part.form == form && part.name == name) return true;
+      return false;
+    };
+    if (has("wasm", "kernels") && !(has("js", "main") && has("js", "wasm-glue"))) fail("ENV109", out.id);
   } catch (const json::Error& e) {
     fail("ENV105", e.what());
   }

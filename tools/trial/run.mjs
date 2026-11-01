@@ -30,18 +30,33 @@ if (coldForm) {
   const t0 = now();
   const js = await setup();
   const t1 = now();
-  let kp = null, glue = null;
-  if (coldForm === "wasm") {
-    kp = await startPart(readFileSync(wasmPath));
-    glue = (await import(pathToFileURL(gluePath).href)).overrides(kp, js);
-  }
+  // The JavaScript form starts the part too, because a kernel's set-up may use it, but only the WebAssembly form is charged for that.
+  const t = now();
+  const kp = await startPart(readFileSync(wasmPath));
+  const glue = (await import(pathToFileURL(gluePath).href)).overrides(kp, js);
   const t2 = now();
   const k = spec.kernels.find((x) => x.name === coldKernel);
-  const made = await k.make(js, glue ?? js, kp ?? { x: new Proxy({}, { get: () => () => 0 }), text: () => [0, 0] });
+  const made = await k.make(js, glue, kp);
   const t3 = now();
   const r = coldForm === "wasm" ? await made.runWasm() : await made.runJs();
   const t4 = now();
-  console.log(JSON.stringify({ importMs: t1 - t0, startMs: t2 - t1, firstMs: t4 - t3, hash: hash(r) }));
+  console.log(JSON.stringify({ importMs: t1 - t0, startMs: coldForm === "wasm" ? t2 - t : 0, firstMs: t4 - t3, hash: hash(r) }));
+  process.exit(0);
+}
+
+if (rest[0] === "--verify") {
+  // A trimmed part has lost its repeat entries. A kernel's set-up may still prepare one, so those calls do nothing here.
+  const names = rest[1].split("|"), js = await setup(), kp = await startPart(readFileSync(wasmPath));
+  const real = kp.x;
+  kp.x = new Proxy(real, { get: (t, k) => t[k] ?? (() => 0) });
+  const glue = (await import(pathToFileURL(gluePath).href)).overrides(kp, js);
+  const out = [];
+  for (const k of spec.kernels.filter((x) => names.includes(x.name))) {
+    const made = await k.make(js, glue, kp);
+    const a = await made.runJs(), b = await made.runWasm();
+    out.push({ name: k.name, equal: canonBytes(a).equals(canonBytes(b)), checked: made.check ? await made.check() : 0 });
+  }
+  console.log(JSON.stringify(out));
   process.exit(0);
 }
 

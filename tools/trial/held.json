@@ -1,0 +1,43 @@
+{
+  "modules": {
+    "object": "Models wait on the owner's decision, and it has no C++ library. `world`, `level` and `builder` owe it, see Sprint 2's list.",
+    "scene": "Models wait on the owner's decision, and it has no C++ library. Sprint 2 lists it as owed by `entity` and `world`.",
+    "entity": "Rigs wait on the owner's decision. Its C++ library holds only what `bake` needs, and animation has no vectors."
+  },
+  "outside": {
+    "packs": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried.",
+    "ai": "Not one of the 46. Small steering loops over a body contract. No kernel tried."
+  },
+  "limits": {
+    "physics.createCharacter step": "copies the world once, where TS reads boxes live",
+    "level.generateLevel": "terrain.version comes back 0, and report times are 0",
+    "flora.motion frame": "a body list refilled in place while asleep wakes it, unlike TS",
+    "view.terrainChunkMesh": "asks material once per type and part, not once per tile"
+  },
+  "exports": {
+    "builder.greedyBoxes": [
+      "greedyGrid",
+      "greedyBoxes"
+    ],
+    "studio.loft": [
+      "loft",
+      "slab",
+      "triangulate"
+    ],
+    "replay.createHasher f64s": [
+      "createHasher"
+    ],
+    "worldgen.overworld.block": [
+      "createOverworld"
+    ],
+    "world.namedStream.f": [
+      "namedStream"
+    ],
+    "proof.keccak256 seed": [
+      "keccak256"
+    ],
+    "proof.keccak256 4k": [
+      "keccak256"
+    ]
+  }
+}

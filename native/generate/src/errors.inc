@@ -7,6 +7,7 @@ E(ENV105, "The envelope file is malformed.", "Write it again with encodeEnvelope
 E(ENV106, "A stripped envelope must keep its id, version and contract.", "Strip with stripEnvelope, which changes only the parts.")
 E(ENV107, "The envelope names a part whose bytes are missing.", "Pass every part's bytes, or strip the envelope to what you have.")
 E(ENV108, "Every part needs an entry in sources.", "Add the digest of what built it.")
+E(ENV109, "A kernels part runs over its module's JavaScript, and that or its glue is missing.", "Keep the js main and wasm-glue parts, or strip the wasm form.")
 E(GEN201, "This isn't a path.", "Write thing(type: oak, seed: 7).part[2].art.level[low].")
 E(GEN202, "Nothing generates this path.", "Add a source for the thing, or fix the name.")
 E(GEN203, "This prepare line can't be read.", "Write `<path> generate: first_run [pool] [pool: bytes] [texture: exact]`.")

@@ -23,7 +23,7 @@ import type { EngineCatalog, EngineCatalogEntry } from "./catalog.ts";
 import { ENGINE_CATALOG_V2_SCHEMA, envelopeOfEntry } from "./catalog-v2.ts";
 import type { EngineCatalogEntryV2 } from "./catalog-v2.ts";
 import { EngineError } from "./engine-errors.ts";
-import { allParts, checkEnvelope, pickForm } from "./envelope.ts";
+import { allParts, checkEnvelope, GLUE_PART, KERNELS_PART, pickForm } from "./envelope.ts";
 import type { Envelope, EnvelopeForm } from "./envelope.ts";
 
 export const ENGINE_RELEASE_SCHEMA = "keel-engine-module-catalog@1";
@@ -133,6 +133,34 @@ export async function resolveEnvelopePart(entry: EngineCatalogEntry, order: read
   const bytes = await read(part.digest, form, part.name);
   if ((await sha256(bytes)) !== part.digest) throw new EngineError("ENV103", `${entry.id} ${form}/${part.name}`);
   return { id: entry.id, form, digest: part.digest, bytes };
+}
+
+export interface ResolvedRun {
+  readonly id: string;
+  readonly form: EnvelopeForm;
+  /** The module's JavaScript, when the form runs on it. */
+  readonly js?: Uint8Array;
+  /** Set together when kernels replace some of the JavaScript's exports. */
+  readonly glue?: Uint8Array;
+  readonly kernels?: Uint8Array;
+  /** A whole form's bytes, when it needs nothing else. */
+  readonly bytes?: Uint8Array;
+}
+
+/** Everything a host needs to run a module in its load order, each part checked. resolveEnvelopePart gives one part; a kernels form needs three. */
+export async function resolveEnvelopeRun(entry: EngineCatalogEntry, order: readonly string[], read: PartReader): Promise<ResolvedRun> {
+  const envelope = envelopeOf(entry);
+  const form = pickForm(envelope, order);
+  const fetch = async (from: EnvelopeForm, name: string) => {
+    const part = envelope.parts[from]?.find((p) => p.name === name);
+    if (!part) throw new EngineError("ENV107", `${from}/${name}`);
+    const bytes = await read(part.digest, from, part.name);
+    if ((await sha256(bytes)) !== part.digest) throw new EngineError("ENV103", `${entry.id} ${from}/${part.name}`);
+    return bytes;
+  };
+  if (form === "wasm" && envelope.parts.wasm!.some((p) => p.name === KERNELS_PART)) return { id: entry.id, form, js: await fetch("js", "main"), glue: await fetch("js", GLUE_PART), kernels: await fetch("wasm", KERNELS_PART) };
+  if (form === "js") return { id: entry.id, form, js: await fetch("js", "main") };
+  return { id: entry.id, form, bytes: (await resolveEnvelopePart(entry, order, read)).bytes };
 }
 
 /** (a) The release record for a pinned version, read from chain and checked against the pin's digest. */

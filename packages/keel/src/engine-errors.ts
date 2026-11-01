@@ -12,6 +12,7 @@ export const ENGINE_ERRORS: readonly EngineErrorRow[] = [
   { code: "ENV106", why: "A stripped envelope must keep its id, version and contract.", fix: "Strip with stripEnvelope, which changes only the parts." },
   { code: "ENV107", why: "The envelope names a part whose bytes are missing.", fix: "Pass every part's bytes, or strip the envelope to what you have." },
   { code: "ENV108", why: "Every part needs an entry in sources.", fix: "Add the digest of what built it." },
+  { code: "ENV109", why: "A kernels part runs over its module's JavaScript, and that or its glue is missing.", fix: "Keep the js main and wasm-glue parts, or strip the wasm form." },
   { code: "GEN201", why: "This isn't a path.", fix: "Write thing(type: oak, seed: 7).part[2].art.level[low]." },
   { code: "GEN202", why: "Nothing generates this path.", fix: "Add a source for the thing, or fix the name." },
   { code: "GEN203", why: "This prepare line can't be read.", fix: "Write `<path> generate: first_run [pool] [pool: bytes] [texture: exact]`." },

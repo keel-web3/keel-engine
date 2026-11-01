@@ -45,6 +45,8 @@ export const ENVELOPE_FILES: readonly string[] = [
   kenv("keel/assets", [{ form: "assets", name: "pack", bytes: art }, { form: "assets", name: "palette", bytes: rom }]),
   kenv("keel/native", [{ form: "native", name: "gbc", bytes: rom }, { form: "native", name: "n64", bytes: art }]),
   kenv("keel/shared", [{ form: "assets", name: "a", bytes: art }, { form: "assets", name: "b", bytes: art }]),
+  kenv("keel/kernels", [{ form: "js", name: "main", bytes: js }, { form: "js", name: "wasm-glue", bytes: art }, { form: "wasm", name: "kernels", bytes: wasm }]),
+  kenv("keel/kernels-alone", [{ form: "wasm", name: "kernels", bytes: wasm }]),
   tampered,
   new Uint8Array(3),
 ].map(hex);

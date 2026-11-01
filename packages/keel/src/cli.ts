@@ -38,7 +38,8 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { buildCatalog, catalogText, writeCatalog, ENGINE_CATALOG_FILE } from "./catalog.ts";
-import { catalogV2Text, ENGINE_CATALOG_V2_FILE, upgradeCatalog } from "./catalog-v2.ts";
+import { catalogV2Text, ENGINE_CATALOG_V2_FILE, ENGINE_DUAL_FILE, upgradeCatalog } from "./catalog-v2.ts";
+import type { DualParts } from "./catalog-v2.ts";
 import { formatKb as kb, parseCliArgs, runOutputCommand, takeCliFlag } from "./cli-commands.ts";
 import { buildVerifiedModule, dependencyOrder, prepareModule, staleFiles, testVerifiedModule, verifyFromGitHub, writeModuleFiles } from "./pipeline.ts";
 import type { VerifiedModule } from "./pipeline.ts";
@@ -111,15 +112,17 @@ export async function run(argv: readonly string[], { engineRoot = ENGINE_ROOT, c
       const { readFileSync } = await import("node:fs");
       const version = (JSON.parse(readFileSync(join(engineRoot, "package.json"), "utf8")) as { version: string }).version;
       const catalog = await buildCatalog(await buildAll(), { revision, version });
+      const dualFile = join(engineRoot, ENGINE_DUAL_FILE);
+      const duals = existsSync(dualFile) ? (JSON.parse(readFileSync(dualFile, "utf8")) as DualParts) : undefined;
       if (check) {
         const file = join(engineRoot, ENGINE_CATALOG_FILE);
         if (!existsSync(file) || readFileSync(file, "utf8") !== catalogText(catalog)) throw new Error(`${ENGINE_CATALOG_FILE} is not what the modules index to: run \`node packages/keel/src/cli.ts index\`.`);
         console.log(`${ENGINE_CATALOG_FILE} is current.`);
         const fileV2 = join(engineRoot, ENGINE_CATALOG_V2_FILE);
-        if (!existsSync(fileV2) || readFileSync(fileV2, "utf8") !== catalogV2Text(upgradeCatalog(catalog))) throw new Error(`${ENGINE_CATALOG_V2_FILE} is not what the modules index to: run \`node packages/keel/src/cli.ts index\`.`);
+        if (!existsSync(fileV2) || readFileSync(fileV2, "utf8") !== catalogV2Text(upgradeCatalog(catalog, duals))) throw new Error(`${ENGINE_CATALOG_V2_FILE} is not what the modules index to: run \`node packages/keel/src/cli.ts index\`.`);
       } else {
         console.log(`Wrote ${writeCatalog(engineRoot, catalog)}: ${catalog.modules.length} modules, ${catalog.modules.filter((m) => m.verified).length} verified.`);
-        writeFileSync(join(engineRoot, ENGINE_CATALOG_V2_FILE), catalogV2Text(upgradeCatalog(catalog)));
+        writeFileSync(join(engineRoot, ENGINE_CATALOG_V2_FILE), catalogV2Text(upgradeCatalog(catalog, duals)));
       }
       break;
     }
