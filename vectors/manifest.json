@@ -135,6 +135,20 @@
    "ts": "any"
   },
   {
+   "name": "generate",
+   "file": "suites/generate.vec",
+   "sha256": "83825a03e3a31bdd3b57c48fb364060668f5c7533975c42119a302fa87d00977",
+   "cases": 9,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "envelope",
+   "file": "suites/envelope.vec",
+   "sha256": "7ae97938e1fe1b256f055feaef1c6f6de059a034151a76713f3d77b1070e8ded",
+   "cases": 9,
+   "ts": "any"
+  },
+  {
    "name": "terrain",
    "file": "suites/terrain.vec",
    "sha256": "46baff6a1cba2f80af332508218a8b0cb63f23b09427551116fba33e51dd25fc",

@@ -25,6 +25,7 @@ Tokens are typed, so a case is compared as strings on every host:
 | `d:3ff0000000000000` | A double's bits, big-endian. Every NaN is `d:nan` |
 | `u:42` | An unsigned integer |
 | `s:a%20b` | Percent-encoded UTF-8. Letters, digits and `-_.:` pass through |
+| `x:00ff` | Bytes as lower-case hex |
 
 No tolerance exists. A case passes when every output token matches.
 
@@ -50,6 +51,8 @@ No tolerance exists. A case passes when every output token matches.
 | `looks` | `createLookTable` and `paintRoles` |
 | `sprites` | `SCREENS`, `spriteFraming`, `specimenSprite`. Pins Apple silicon |
 | `elevation` | Hills in any slice size, shaping, sampling, raycast |
+| `generate` | Cache keys, and plants and atlases through `live`, `first_run` and `build` against flora's own ops. Pins Apple silicon |
+| `envelope` | `.kenv` files of every form, a refused tampered part, and `.glb` parts against `packages/import` |
 
 `js-math`, `specimen-matter` and `sprites` pin one host on purpose. V8 fuses multiply-adds on arm64 and not on x64, and `keel::jsmath` reproduces the arm64 result everywhere. So it's generated on Apple silicon, and TypeScript on another host reports it as skipped. Every C++ and WebAssembly build still has to pass it.
 

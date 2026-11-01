@@ -199,6 +199,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_world_ops(table);
   keel::vectors::add_level_ops(table);
   keel::vectors::add_worldgen_ops(table);
+  keel::vectors::add_generate_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
 #endif
