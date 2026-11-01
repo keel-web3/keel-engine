@@ -665,6 +665,31 @@ function materials(): string[] {
   return out;
 }
 
+function tiles(): string[] {
+  const out = [line("tiles.systems", []), line("tiles.a2", [])];
+  const grid = { width: 14, depth: 11, materials: ["sand", "dirt", "grass", "path"], seed: 7, edits: 30 };
+  out.push(line("tiles.grid", [s(JSON.stringify(grid))]), line("tiles.grid", [s(JSON.stringify({ width: 1, depth: 3, materials: ["a"], seed: 2, edits: 4 }))]), line("tiles.grid", [s(JSON.stringify({ width: 9, depth: 9, materials: ["a", "b"], seed: 3, edits: 0 }))]));
+  const paints = [{}, { tile: 8, seed: 5, rough: 0.3, grow: 0.1, round: 0.2, rim: false, shadow: 0 }, { tile: 5, seed: 2.5, rough: 0, grow: -0.05, round: 1, shadow: 3 }];
+  for (const system of ["blob47", "wang16", "cardinal16", "dual16"]) {
+    out.push(line("tiles.parts", [s(system)]));
+    for (const p of paints) {
+      const t = s(JSON.stringify(p));
+      out.push(line("tiles.atlas", [s(system), t]), line("tiles.steps", [s(system), t]), line("tiles.shared", [s(system), t]));
+      for (const i of [0, 7, 15]) out.push(line("tiles.tile", [s(system), u(i), t]));
+    }
+  }
+  out.push(line("tiles.import", [u(1), u(96), u(96), s("rpgmaker-a2"), u(16), u(1), u(0), u(2), s("")]), line("tiles.import", [u(2), u(64), u(64), s("wang16"), u(8), u(0), u(4), u(1), s("3,2,1,0,4,5,6,7,8,9,10,11,12,13,15,14")]), line("tiles.import", [u(3), u(128), u(32), s("dual16"), u(8), u(0), u(0), u(2), s("")]), line("tiles.import", [u(4), u(160), u(60), s("blob47"), u(10), u(0), u(0), u(1), s("")]));
+  const ramp = ["#2b1d0e", "#4a3216", "#6b4c24", "#94703c"], green = ["#16361a", "#245226", "#3d7a34", "#62a34a"];
+  const blend = { sand: { ramp, pattern: "speckle", scale: 2 }, dirt: { ramp, rough: 0.6, shadow: 5, rim: false }, grass: { ramp: green, pattern: "tufts", rough: 0.3, shadow: 2 }, path: { ramp, pattern: "cobble", scale: 3 } };
+  const tiled = { sand: { ramp }, dirt: { ramp, system: "blob47", atlas: { tile: 8 } }, grass: { ramp: green, system: "dual16", atlas: { tile: 8, seed: 3 }, pattern: "ripple" }, path: { ramp, system: "cardinal16", atlas: { tile: 8, rim: false } } };
+  for (const surface of [
+    { grid, materials: blend },
+    { grid, materials: tiled, cell: 2, origin: [-5, 3], texels: 8.4, height: 1.5, clip: 9, roughness: 0.5 },
+    { grid, materials: blend, cell: 0.5, height: "drawn", texels: 4, clip: 2 },
+  ]) out.push(line("tiles.surface", [s(JSON.stringify(surface))]));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -689,6 +714,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "materials", ts: "darwin-arm64", cases: materials },
   { name: "lod", ts: "any", cases: () => lodCases(line) },
+  { name: "tiles", ts: "darwin-arm64", cases: tiles },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

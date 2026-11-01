@@ -163,6 +163,13 @@
    "ts": "any"
   },
   {
+   "name": "tiles",
+   "file": "suites/tiles.vec",
+   "sha256": "7be87e10617246aa8754703e15c4b172acb37a78613198dada3efe25f1933a86",
+   "cases": 88,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",
