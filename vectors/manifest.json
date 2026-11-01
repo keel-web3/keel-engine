@@ -214,6 +214,13 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "input",
+   "file": "suites/input.vec",
+   "sha256": "0ccbfd5bbf017777d739fd95189853160f96000192b424294cd5c006a4a2619f",
+   "cases": 11,
+   "ts": "any"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

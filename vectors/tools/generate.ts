@@ -13,6 +13,7 @@ import { CITY_CATALOGUE } from "../../packs/buildings/src/city/index.ts";
 import { CITY_STREETS } from "../../packs/buildings/src/city/street.ts";
 import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
 import { lodCases } from "./lod-ops.ts";
+import { drawer } from "./maths-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -775,6 +776,37 @@ function biome(): string[] {
   return out;
 }
 
+function input(): string[] {
+  const keys = ["w", "W", " ", "space", "SPACE", "spacebar", "shift", "Shift", "arrowup", "ArrowUp", "UP", "left", "KeyW", "keyw", "ShiftRight", "ShiftLeft", "q", "", { code: "KeyD" }, { key: "a" }, { key: "x", code: "KeyS" }, { key: "a", code: "KeyQ" }, { code: "" }, {}];
+  const out = [line("input.keys", []), line("input.code", [s(JSON.stringify(keys))])];
+  for (const [idle, start, dt, reals] of [[6, "autopilot", 1 / 120, "0010000"], [2 / 60, "player", 1 / 60, "000100"], [1, "autopilot", 0.25, "1000t0000g10000"]] as const) out.push(line("input.arbiter", [d(idle), s(start), d(dt), s(reals)]));
+  const script = (seed: number, count: number): unknown[] => {
+    const r = drawer(seed), list: unknown[] = [];
+    const held = ["w", "ArrowDown", "KeyA", "d", " ", "Shift", "ShiftRight", "ArrowLeft", "Meta", "ControlLeft", "AltRight", "Tab"];
+    const event = (i: number): unknown => (i < 4 ? held[i] : i < 8 ? { key: held[i], code: "" } : i === 8 ? { key: "Meta", code: "MetaLeft" } : i === 9 ? { key: "a", code: "KeyA", ctrlKey: true } : i === 10 ? { key: "w", code: "KeyW", metaKey: true } : { key: "d", code: "KeyD", altKey: true });
+    for (let n = 0; n < count; n += 1) {
+      const events = Math.floor(r() * 4);
+      for (let e = 0; e < events; e += 1) {
+        const k = Math.floor(r() * 8), a = (r() - 0.5) * 900, b = (r() - 0.5) * 900;
+        if (k === 0) list.push(["key", event(Math.floor(r() * 12)), r() < 0.6]);
+        else if (k === 1) list.push(["look", a, b]);
+        else if (k === 2) list.push(["touch", a / 10, b / 10]);
+        else if (k === 3) list.push(["stick", a / 450, b / 450]);
+        else if (k === 4 && r() < 0.2) list.push(["tap"]);
+        else if (k === 5) list.push(["pad", r() < 0.2 ? null : { axes: [a / 450, b / 450, b / 300, a / 500].slice(0, Math.floor(r() * 5)), buttons: [r() < 0.5 ? 1 : 0.2, 0, 0, 0, 0, { pressed: r() < 0.5 }, 0, 0, 0, 0, null, { pressed: true }].slice(0, Math.floor(r() * 13)) }]);
+        else if (k === 6 && r() < 0.05) list.push(["blur"]);
+      }
+      list.push(["sample", r() < 0.5 ? 1 / 120 : 1 / 60, (r() - 0.5) * 7]);
+    }
+    return list;
+  };
+  for (const [seed, options, count] of [[3, {}, 400], [4, { invertY: true, sensitivity: 0.004, lookSpeed: 3, deadzone: 0.3, idle: 0.5, start: "player", touchSensitivity: 0.01, maxMouse: 50 }, 600], [5, { idle: 0.05 }, 300]] as const) {
+    const text = s(JSON.stringify(script(seed, count)));
+    out.push(line("input.run", [s(JSON.stringify(options)), text, u(0)]), line("input.run", [s(JSON.stringify(options)), text, u(Math.floor(count / 2))]));
+  }
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[]; source?: "keel-modules" }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -805,6 +837,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "tiles", ts: "darwin-arm64", cases: tiles },
   { name: "flora", ts: "darwin-arm64", cases: flora },
   { name: "biome", ts: "darwin-arm64", cases: biome },
+  { name: "input", ts: "any", cases: input },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

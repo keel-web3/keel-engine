@@ -34,6 +34,7 @@ import { MATERIALS_OPS } from "./materials-ops.ts";
 import { TILES_OPS } from "./tiles-ops.ts";
 import { FLORA_OPS } from "./flora-ops.ts";
 import { BIOME_OPS } from "./biome-ops.ts";
+import { INPUT_OPS } from "./input-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { TREE_GROWTH_OPS } from "./tree-growth-ops.ts";
 import { TREE_RENDER_OPS } from "./tree-render-ops.ts";
@@ -139,6 +140,7 @@ export const OPS: Record<string, Op> = {
   ...TILES_OPS,
   ...FLORA_OPS,
   ...BIOME_OPS,
+  ...INPUT_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */

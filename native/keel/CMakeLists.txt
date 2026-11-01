@@ -11,6 +11,7 @@
 #   keel_tree-mechanics  packages/tree-mechanics: a tree's wood under wind, snow and weight
 
 #   keel_tree-growth  keel-modules' tree-growth: trees grown from a seed, posed at any age
+#   keel_input      packages/input: devices to one step's intents, and the arbiter
 #   keel            all of them, for a whole-engine build only
 #
 # keel_module(name DEPS ...) is the only place a dependency is stated. Each one must be in that module's `needs` in
@@ -52,7 +53,8 @@ keel_module(biome DEPS core flora lit tiles)
 keel_module(city DEPS core elevation road)
 keel_module(architecture DEPS city core road)
 keel_module(terrain DEPS core physics bake)
+keel_module(input DEPS core)
 
 add_library(keel INTERFACE)
 
-target_link_libraries(keel INTERFACE keel_architecture keel_city keel_lit keel_tree-render keel_tree-growth keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core keel_terrain keel_biome keel_flora keel_tiles keel_lod keel_materials)
+target_link_libraries(keel INTERFACE keel_architecture keel_city keel_lit keel_tree-render keel_tree-growth keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core keel_terrain keel_biome keel_flora keel_tiles keel_lod keel_materials keel_input)
