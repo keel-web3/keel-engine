@@ -1022,6 +1022,7 @@ bool MeshPass::draw(const MeshTarget& target, const MeshView& view, std::span<co
     for (Texture t : {M.ga, M.gb, M.gc, M.gd}) pd.colours.push_back({t, 0, true, {0, 0, 0, 0}});
     pd.depth = DepthAttachment{M.depth, true, 1, false};
     gfx.begin_pass(pd);
+    if (style.before_meshes) style.before_meshes(gfx);
     gfx.bind_pipeline(g.gbuffer_pipe);
     Uniforms& G = g.gprog;
     const struct {
