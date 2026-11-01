@@ -112,8 +112,8 @@ test("target.overlay_adds_a_games_own_lines_to_one_target", async () => {
 });
 
 test("target.generate_pack_is_built_ahead_and_ships_in_an_envelope", async (t) => {
-  const tool = join(root, "native/build/env/generate/keel_generate_tool");
-  if (!existsSync(tool)) return t.skip("no native tool built");
+  const tool = ["engine", "env"].map((d) => join(root, "native/build", d, "generate/keel_generate_tool")).find((f) => existsSync(f));
+  if (!tool) return t.skip("no native tool built");
   const out = scratch();
   try {
     const overlay = join(out, "prepare.json");

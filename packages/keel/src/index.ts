@@ -21,6 +21,7 @@ export type { TargetBuild, TargetBuildOptions } from "./target-build.ts";
 export { publishPlan, publishPlanText } from "./plan.ts";
 export type { ModulePublication, PublishPlan } from "./plan.ts";
 export * from "./resolver.ts";
+export { sha256 } from "./resolver.ts";
 export type { WorkspaceModule } from "./workspace.ts";
 export { bundleModule } from "./bundle.ts";
 export type { BundledModule, BundleOptions } from "./bundle.ts";

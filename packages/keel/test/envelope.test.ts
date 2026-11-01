@@ -104,8 +104,8 @@ test("env.strip_keeps_the_contract", async () => {
 });
 
 test("env.cpp_reads_what_ts_writes", async (t) => {
-  const tool = join(root, "native/build/env/generate/keel_generate_tool");
-  if (!existsSync(tool)) return t.skip("no native tool built");
+  const tool = ["engine", "env"].map((d) => join(root, "native/build", d, "generate/keel_generate_tool")).find((f) => existsSync(f));
+  if (!tool) return t.skip("no native tool built");
   const dir = mkdtempSync(join(tmpdir(), "keel-kenv-"));
   try {
     const { envelope, blobs } = await makeEnvelope({ id: "keel/x", version: "1.0.0", contract, parts: [part("js", "j"), part("wasm", "w"), part("assets", "a", "pack")] });
