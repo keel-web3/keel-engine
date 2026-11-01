@@ -1,0 +1,19 @@
+{
+  "format": "keel-target@1",
+  "id": "switch",
+  "label": "Switch",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "platform rules",
+    "private pack"
+  ],
+  "judgedOn": [
+    "certification rules"
+  ]
+}

@@ -9,6 +9,15 @@ export { buildVerifiedModule, dependencyOrder, localEngineModules, prepareModule
 export type { BuildOptions, GitHubVerification, ModuleTest, PrepareOptions, PreparedModule, VerifiedModule } from "./pipeline.ts";
 export { ENGINE_CATALOG_FILE, ENGINE_CATALOG_SCHEMA, buildCatalog, catalogEntry, catalogText, writeCatalog } from "./catalog.ts";
 export type { EngineCatalog, EngineCatalogEntry, EngineDeployment, IndexOptions } from "./catalog.ts";
+export { ENGINE_CATALOG_V2_FILE, ENGINE_CATALOG_V2_SCHEMA, catalogV2Text, envelopeOfEntry, upgradeCatalog } from "./catalog-v2.ts";
+export type { EngineCatalogEntryV2, EngineCatalogV2 } from "./catalog-v2.ts";
+export { ENGINE_ERRORS, EngineError } from "./engine-errors.ts";
+export * from "./envelope.ts";
+export { generateKey } from "./generate-key.ts";
+export { DEFAULT_TARGET, TARGET_FORMAT, checkTarget, loadTarget, requireOnchainRoute, targetIds } from "./target.ts";
+export type { TargetProfile } from "./target.ts";
+export { buildForTarget } from "./target-build.ts";
+export type { TargetBuild, TargetBuildOptions } from "./target-build.ts";
 export { publishPlan, publishPlanText } from "./plan.ts";
 export type { ModulePublication, PublishPlan } from "./plan.ts";
 export * from "./resolver.ts";

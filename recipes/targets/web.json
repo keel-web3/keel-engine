@@ -1,0 +1,19 @@
+{
+  "format": "keel-target@1",
+  "id": "web",
+  "label": "Web",
+  "route": "offchain",
+  "generate": "first_run",
+  "forms": [
+    "wasm",
+    "js"
+  ],
+  "builder": "document",
+  "maxBytes": null,
+  "limits": [],
+  "judgedOn": [
+    "download",
+    "start time",
+    "frame rate"
+  ]
+}

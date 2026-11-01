@@ -1,0 +1,18 @@
+{
+  "format": "keel-target@1",
+  "id": "server",
+  "label": "Server",
+  "route": "offchain",
+  "generate": "live",
+  "forms": [
+    "native",
+    "wasm"
+  ],
+  "builder": "cmake-native",
+  "maxBytes": null,
+  "limits": [],
+  "judgedOn": [
+    "instance capacity",
+    "tick cost"
+  ]
+}

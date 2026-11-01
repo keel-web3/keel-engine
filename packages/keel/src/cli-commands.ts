@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { bundleModule } from "./bundle.ts";
 import { buildGameDocument, closureOf, keelAudioScripts } from "./document.ts";
 import { buildVerifiedModule } from "./pipeline.ts";
+import { DEFAULT_TARGET } from "./target.ts";
 import type { readWorkspace } from "./workspace.ts";
 
 type Workspace = Awaited<ReturnType<typeof readWorkspace>>;
@@ -19,6 +20,12 @@ interface CliArgs {
   readonly command: string | undefined;
   readonly id: string | undefined;
   readonly out: string;
+  /** --target, default on chain. */
+  readonly target: string;
+  readonly native: string | undefined;
+  readonly buildDir: string | undefined;
+  readonly generateTool: string | undefined;
+  readonly overlay: string | undefined;
 }
 
 export function takeCliFlag(args: string[], name: string): string[] {
@@ -38,12 +45,23 @@ export function parseCliArgs(argv: readonly string[], { engineRoot, cwd }: { eng
   const entryExport = takeCliFlag(args, "--entry")[0] ?? "main";
   const revision = takeCliFlag(args, "--revision")[0] ?? null;
   const chainId = Number(takeCliFlag(args, "--chain-id")[0] ?? 11155111);
+  const target = takeCliFlag(args, "--target")[0] ?? DEFAULT_TARGET;
+  const native = takeCliFlag(args, "--native")[0];
+  const buildDir = takeCliFlag(args, "--build-dir")[0];
+  const generateTool = takeCliFlag(args, "--generate-tool")[0];
+  const overlay = takeCliFlag(args, "--overlay")[0];
   const dev = args.includes("--dev");
   const check = args.includes("--check");
   const minify = !args.includes("--readable");
   const [command, id] = args.filter((a) => !a.startsWith("--"));
   const out = outFlag ? resolve(cwd, outFlag) : join(projects[0] ?? engineRoot, "out");
-  return { args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out };
+  return {
+    args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out, target,
+    native,
+    buildDir: buildDir ? resolve(cwd, buildDir) : undefined,
+    generateTool: generateTool ? resolve(cwd, generateTool) : undefined,
+    overlay: overlay ? resolve(cwd, overlay) : undefined,
+  };
 }
 
 export const formatKb = (n: number): string => `${(n / 1024).toFixed(1)} KB`;

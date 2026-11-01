@@ -1,0 +1,18 @@
+{
+  "format": "keel-target@1",
+  "id": "gbc",
+  "label": "Game Boy Color",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ]
+}
