@@ -46,6 +46,12 @@ void add_road_ops(Table& table);
 void add_city_ops(Table& table);
 /** packages/architecture: vectors/tools/architecture-ops.ts, op for op. */
 void add_architecture_ops(Table& table);
+/** packages/lit: vectors/tools/lit-ops.ts, op for op. */
+void add_lit_ops(Table& table);
+/** packages/lit's core and geometry: vectors/tools/lit-geo-ops.ts, op for op. */
+void add_lit_geo_ops(Table& table);
+void add_lit_scene_ops(Table& table);
+void add_lit_shader_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 /** Bake's plans, atlases, queue, budget and cache: vectors/tools/bake-store-ops.ts, op for op. */

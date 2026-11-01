@@ -10,6 +10,7 @@ import { drawnRecord } from "./bake-hybrid-ops.ts";
 import { BAKE_SHADERS } from "./bake-shaders-ops.ts";
 import { CITY_CATALOGUE } from "../../packs/buildings/src/city/index.ts";
 import { CITY_STREETS } from "../../packs/buildings/src/city/street.ts";
+import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,6 +18,8 @@ import { fileURLToPath } from "node:url";
 import { COURSE, SKIM, YARD, slab } from "../../packages/physics/test/fixtures.ts";
 import { compatInputs } from "./retro-ops.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
+
+import { R180 } from "../../packages/lit/src/constants.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -559,6 +562,58 @@ function cities(): string[] {
     out.push(line("city.place", [s(seed), u(places), u(1)]));
   }
   out.push(line("city.place-region", [s("atlas"), u(3), u(1), u(200)]));
+function litMath(): string[] {
+  const out: string[] = [];
+  for (const [name, count] of [["vector2", 300], ["vector3", 300], ["vector4", 300], ["quaternion", 300], ["euler", 300], ["matrix3", 300], ["matrix4", 200], ["sphere", 300], ["plane", 300], ["box3", 300], ["ray", 300], ["frustum", 300], ["color", 300]] as const) {
+    for (const seed of [1, 0x9e3779b9, 0x85ebca6b]) out.push(line(`lit.math.${name}`, [u(seed), u(count)]));
+  }
+  for (const [fn, seed, lo, hi] of [["asin", 11, -1, 1], ["asin", 12, -1e-3, 1e-3], ["asin", 13, 0.9, 1], ["acos", 14, -1, 1], ["acos", 15, -0.6, 0.6], ["acos", 16, 0.4, 1], ["tan", 17, -0.8, 0.8], ["tan", 18, -6.4, 6.4], ["tan", 19, -1e6, 1e6], ["log", 20, 0, 1], ["log", 21, 0.9, 1.1], ["log", 22, 0, 1e6], ["log", 23, 0, 1e-300]] as const) {
+    out.push(line("lit.math.host", [s(fn), u(seed), u(200000), s(String(lo)), s(String(hi))]));
+  }
+  for (const fn of ["asin", "acos", "tan", "log"]) for (const x of ["0", "-0", "1", "-1", "2", "-2", "0.5", "-0.5", "Infinity", "-Infinity", "NaN", "1e-300", "5e-324", "1.5707963267948966", "1e300"]) out.push(line("lit.math.host1", [s(fn), s(x)]));
+  for (const seed of [3, 5, 8]) out.push(line("lit.math.utils", [u(seed), u(500)]));
+  for (const text of ["rgb(255,0,0)", "rgb(300, 12 , 7)", "rgba(10,20,30,0.5)", "rgb(100%,0%,50%)", "rgba(120%, 5%, 7%, 0.2)", "hsl(120,50%,50%)", "hsla(10.5,33%,75.25%,0.5)", "#ff0", "#FF8000", "#12345", "red", "RebeccaPurple", "nosuch", "cmyk(1,2)", "rgb(1,2)", " "]) for (const space of [0, 1, 2]) out.push(line("lit.math.style", [s(text), u(space)]));
+  out.push(line("lit.math.management", []));
+  return out;
+}
+
+function litCore(): string[] {
+  const out: string[] = [];
+  for (const [name, count] of [["attribute", 200], ["layers", 200], ["emitter", 20], ["geometry", 60], ["node", 100], ["bounds", 40]] as const) {
+    for (const seed of [2, 0x9e3779b9]) out.push(line(`lit.core.${name}`, [u(seed), u(count)]));
+  }
+  for (const [table, rows] of Object.entries(R180)) for (const name of Object.keys(rows)) out.push(line("lit.core.r180", [s(table), s(name)]));
+  for (const seed of [1, 9]) out.push(line("lit.core.uuid", [u(seed)]));
+  return out;
+}
+
+function litGeometry(): string[] {
+  const out: string[] = [];
+  for (const [name, count] of [["curves2", 200], ["curves3", 200], ["paths", 60], ["earcut", 300], ["primitives", 30], ["polyhedra", 10], ["sweeps", 30], ["shapes", 30]] as const) {
+    for (const seed of [4, 0x85ebca6b]) out.push(line(`lit.geometry.${name}`, [u(seed), u(count)]));
+  }
+  for (const [kind, parts] of [["box", ["px", "nx", "py", "ny", "pz", "nz"]], ["cylinder", ["side", "top", "bottom"]], ["cone", ["side", "bottom"]], ["extrude", ["caps", "walls"]]] as const) {
+    for (const name of parts) for (const seed of [6, 7]) out.push(line("lit.geometry.part", [s(kind), u(seed), s(name)]));
+  }
+  for (const kind of ["box", "sphere", "cylinder", "torus"]) for (const seed of [8, 12]) out.push(line("lit.geometry.saved", [s(kind), u(seed)]));
+  return out;
+}
+
+function litSweeps(prefix: string, rows: ReadonlyArray<readonly [string, number]>): string[] {
+  const out: string[] = [];
+  for (const [name, count] of rows) for (const seed of [3, 0xc2b2ae35]) out.push(line(`lit.${prefix}.${name}`, [u(seed), u(count)]));
+  return out;
+}
+const litTexture = (): string[] => litSweeps("texture", [["transform", 100], ["clone", 20], ["data", 10], ["depth", 20], ["target", 20], ["uniforms", 10]]);
+const litMaterial = (): string[] => litSweeps("material", [["defaults", 1], ["values", 20], ["alphatest", 20], ["custom", 10]]);
+const litScene = (): string[] => litSweeps("scene", [["perspective", 40], ["ortho", 40], ["lights", 30], ["mesh", 30], ["billboard", 30], ["instances", 30], ["stage", 20]]);
+
+function litShader(): string[] {
+  const out = litSweeps("shader", [["build", 400], ["order", 200], ["lights", 100]]);
+  for (const name of LIT_SHADER_NAMES.chunks) out.push(line("lit.shader.chunk", [s(name)]));
+  for (const name of LIT_SHADER_NAMES.prefixes) out.push(line("lit.shader.prefix", [s(name)]));
+  for (const name of LIT_SHADER_NAMES.programs) for (const op of ["program", "uniforms", "banned"]) out.push(line(`lit.shader.${op}`, [s(name)]));
+  out.push(line("lit.shader.tree", []));
   return out;
 }
 
@@ -595,6 +650,13 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-draw", ts: "darwin-arm64", cases: bakeDraw },
   { name: "bake-shaders", ts: "any", cases: bakeShaders },
   { name: "bake-hybrid", ts: "any", cases: bakeHybrid },
+  { name: "lit-math", ts: "darwin-arm64", cases: litMath },
+  { name: "lit-core", ts: "darwin-arm64", cases: litCore },
+  { name: "lit-geometry", ts: "darwin-arm64", cases: litGeometry },
+  { name: "lit-texture", ts: "darwin-arm64", cases: litTexture },
+  { name: "lit-material", ts: "darwin-arm64", cases: litMaterial },
+  { name: "lit-scene", ts: "darwin-arm64", cases: litScene },
+  { name: "lit-shader", ts: "darwin-arm64", cases: litShader },
 ];
 
 const check = process.argv.includes("--check");

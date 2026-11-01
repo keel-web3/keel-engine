@@ -19,6 +19,10 @@ import { BAKE_VIEW_OPS } from "./bake-view-ops.ts";
 import { CITY_OPS } from "./city-ops.ts";
 import { ARCHITECTURE_OPS } from "./architecture-ops.ts";
 import { ELEVATION_OPS } from "./elevation-ops.ts";
+import { LIT_OPS } from "./lit-ops.ts";
+import { LIT_GEO_OPS } from "./lit-geo-ops.ts";
+import { LIT_SCENE_OPS } from "./lit-scene-ops.ts";
+import { LIT_SHADER_OPS } from "./lit-shader-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
@@ -115,7 +119,12 @@ export const OPS: Record<string, Op> = {
   ...CITY_OPS,
   ...ARCHITECTURE_OPS,
   ...TREE_OPS,
+  ...LIT_OPS,
+  ...LIT_GEO_OPS,
+  ...LIT_SCENE_OPS,
+  ...LIT_SHADER_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
 export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.)/;
+export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.)/;
