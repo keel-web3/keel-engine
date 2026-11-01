@@ -240,6 +240,9 @@ double row(const P& p, int i) { return p.x + p.rows[i]; }
 double half(const P& p, int i) { return p.rows[i] * 0.5; }
 double half_left(const P& p, int i) { return 0.5 * p.rows[i]; }
 double total(double n) { double s = 0; for (int i = 0; i < 3; ++i) s += n; return s; }
+double walk(double x, int n) { double s = 0, a = 1; for (int i = 0; i < n; ++i) { s += a * x; a *= 0.5; x = x + i; } return s + a; }
+double stop(double n) { double s = 0; for (int i = 0; i < 3; ++i) { if (s > n) break; s += 1; } return s; }
+double twos(double n) { double s = 0; for (int i = 0; i < 6; i += 2) s += n; return s; }
 template <class T> T same(T v) { return v; }
 void clear(P& p) { p.x = 0; }
 }
@@ -249,16 +252,27 @@ void clear(P& p) { p.x = 0; }
   check('melt runs', first.code === 0, first.out)
   const report = JSON.parse(first.out)
   const status = Object.fromEntries(report.functions.map((f) => [f.name, f.status]))
-  check('melt: converted, wrapped and refused', JSON.stringify(status) === JSON.stringify({ gap: 'converted', soft: 'converted', row: 'converted', half: 'converted', half_left: 'converted', total: 'wrapped', same: 'refused', clear: 'refused' }), JSON.stringify(status))
+  check('melt: converted, wrapped and refused', JSON.stringify(status) === JSON.stringify({ gap: 'converted', soft: 'converted', row: 'converted', half: 'converted', half_left: 'converted', total: 'converted', walk: 'converted', stop: 'wrapped', twos: 'wrapped', same: 'refused', clear: 'refused' }), JSON.stringify(status))
   check('melt: every function out says why', report.functions.every((f) => (f.status === 'converted') === !f.reason))
   const mol = readFileSync(join(folder, 'out/small.mol'), 'utf8')
   check('melt keeps the brackets the source has', mol.includes('return a - (b - c)'), mol)
   check('melt gives a later value of a local its own let', mol.includes('let h_2 = h * h') && mol.includes('let h_3 = if h_2 > 1 { 1 } else { h_2 }'), mol)
   check('melt reads a float as a double where C++ does', mol.includes('p.x + f64(p.rows[i])'), mol)
   check('melt keeps a float op double in double', mol.includes('f64(p.rows[i]) * 0.5') && mol.includes('0.5 * f64(p.rows[i])'), mol)
+  check('melt turns a loop into a fold', mol.includes('fold(i in 0..3, carried = s, total_turn(carried, i, n))'), mol)
+  check('melt carries every value a turn changes, parameters too', mol.includes('type walk_carried {\n  s: f64\n  a: f64\n  x: f64\n}') && mol.includes('let x_2 = turns_2.x') && mol.includes('fold(i in 0..n, carried = walk_carried(s, a, x), walk_turn(carried, i))'), mol)
+  check('melt reads what a loop left, not what it started with', mol.includes('return s_2 + a_2'), mol)
   check('melt keeps the names of types and fields', mol.includes('type P {') && mol.includes('type Kind = box | wedge'), mol)
-  check('melt wraps behind a typed interface', readFileSync(join(folder, 'out/stubs.mol'), 'utf8').includes('stub fn total(n: f64) -> f64'))
+  check('melt wraps behind a typed interface', readFileSync(join(folder, 'out/stubs.mol'), 'utf8').includes('stub fn stop(n: f64) -> f64'))
   check('melt repeats exactly', melted().out === first.out)
+  {
+    const ts = join(folder, 'loop.ts')
+    writeFileSync(ts, 'export function turns(n: number): number { let s = 0; for (let i = 0; i < n; i += 1) s += i * 3; return s; }\n')
+    const out = molten('melt', ts, '--module', 'melted.loop', '-o', join(folder, 'loop'), '--json')
+    const text = readFileSync(join(folder, 'loop/loop.mol'), 'utf8')
+    check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
+  }
   const list = join(folder, 'proved.txt')
   writeFileSync(list, 'gap\n')
   const proved = JSON.parse(melted('--proved', list).out)
@@ -266,6 +280,15 @@ void clear(P& p) { p.x = 0; }
   check('melt: only what a vector holds is matched', after.gap === 'matched' && after.soft === 'wrapped', JSON.stringify(after))
   const built = molten('check', join(folder, 'out/small.mol'))
   check('what melt writes checks', built.code === 0, built.out)
+  // The fold gives what the loop gave: both compiled, the original beside the melted one.
+  melted()
+  const gen = join(folder, 'gen')
+  const lowered = molten('build', '--target', 'cpp', join(folder, 'out/small.mol'), '-o', gen, '--partial', '--keep-all')
+  check('what melt writes lowers', lowered.code === 0, lowered.out)
+  writeFileSync(join(folder, 'same.cpp'), `#include "small.hpp"\n#include <cstdio>\nnamespace o { double walk(double x, int n) { double s = 0, a = 1; for (int i = 0; i < n; ++i) { s += a * x; a *= 0.5; x = x + i; } return s + a; } }\nint main() { for (int n = -1; n < 40; n += 1) for (double x : {0.0, 1.5, -7.25}) if (o::walk(x, n) != melted::small::walk(x, n)) { std::printf("%d %g\\n", n, x); return 1; } }\n`)
+  const same = spawnSync('clang++', ['-std=c++20', '-ffp-contract=off', '-DMOLTEN_STUBS', `-I${gen}`, join(folder, 'same.cpp'), '-o', join(folder, 'same')], { encoding: 'utf8' })
+  check('the fold compiles', same.status === 0, same.stderr.slice(0, 300))
+  if (same.status === 0) check('the fold gives what the loop gave', spawnSync(join(folder, 'same')).status === 0)
 }
 
 // --- Evidence. ---

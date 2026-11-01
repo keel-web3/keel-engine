@@ -59,6 +59,11 @@ const planted = [
   ['melt.cpp', 'if (v.prec < parent || (right && v.prec == parent) || bits', 'if (v.prec < parent || bits', 'melt drops a right-hand pair of brackets'],
   ['melt.cpp', 'if (a == "flexf" && b == "f32") return "f64";', '', 'melt reads float op 0.5 as a float'],
   ['melt.cpp', 'std::string text = fresh(name);\n    lines_.push_back(indent() + "let " + text + " = " + v.text);\n    names_[name] = {text, old.type};\n  }\n\n  std::vector', 'names_[name] = {old.text, old.type};\n  }\n\n  std::vector', 'melt loses a later value of a local'],
+  ['lower_cpp.cpp', 'out += pad(inner_indent + 1) + acc + " = " + body + ";\\n";', 'out += pad(inner_indent + 1) + acc + " = " + acc + ";\\n";', 'a fold stops carrying'],
+  ['lower_cpp.cpp', 'return decl_type_name(*e.type->decl) + "::none";', 'return "std::nullopt";', 'an enum member none reads as no value'],
+  ['check_expr.cpp', 'if (has_none_member(want)) {', 'if (false) {', 'none stops naming a member'],
+  ['melt.cpp', 'if ((writes_at(t_, k) || bumped) && std::find(carried.begin(), carried.end(), w.text) == carried.end()) carried.push_back(w.text);', 'if (carried.empty() && (writes_at(t_, k) || bumped)) carried.push_back(w.text);', 'melt loses a value a turn changes'],
+  ['melt.cpp', 'std::string high = is_int(limit.type) ? limit.text : "i32(ceil(" + limit.text + "))";', 'std::string high = is_int(limit.type) ? limit.text : "i32(" + limit.text + ")";', 'melt cuts a fractional limit short'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')

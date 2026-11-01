@@ -152,6 +152,7 @@ struct Fn {
   std::string status;
   std::string reason, fix;
   std::vector<std::string> lines;  // The body, in Molten.
+  std::string helpers;  // What its loops need: a type for what's carried, and a fn for one turn.
   std::set<std::string> calls;
   int first_line = 0, last_line = 0;  // In the Molten file.
 };
@@ -160,7 +161,7 @@ struct Const {
   std::string name, type, value;
 };
 
-const char* const LOOP_FIX = "Write it as sum(i in 0..n, ...) or product(...), or as a rule over a table: a fn's lets don't change.";
+const char* const LOOP_FIX = "Count up by one from a start to a limit that doesn't change, with no break or return inside: that's a fold.";
 
 class Reader {
  public:
@@ -1363,6 +1364,7 @@ class Body {
         Val k = ternary();
         need("]");
         if (v.type.empty() || v.type[0] != '[') throw Stay{"a " + v.type + " is indexed", "Index a list or an array."};
+        if (whole_.count(k.text) != 0) k = {whole_.at(k.text), "i32", 100};
         if (!is_int(k.type)) throw Stay{"a list is indexed by a number that may not be whole", "Index by an integer."};
         size_t semi = v.type.find(';');
         std::string elem = semi == std::string::npos ? v.type.substr(1, v.type.size() - 2) : v.type.substr(1, semi - 1);
@@ -1555,6 +1557,8 @@ class Body {
 
   void emit_let(const std::string& name, Val v) {
     if (v.type == "flexi" || v.type == "flexf") v = cast(v, f_.ts || v.type == "flexf" ? "f64" : "i32");
+    // A bare number takes its type from where it's read, and a let has no such place, so it says it.
+    if (!v.text.empty() && v.text.find_first_not_of("0123456789.") == std::string::npos && v.type != "i32") v = cast(v, v.type);
     if (!seen_.insert(name).second) {
       std::string text = fresh(name);
       lines_.push_back(indent() + "let " + text + " = " + v.text);
@@ -1646,7 +1650,7 @@ class Body {
     if (op != "=" && op != "+=" && op != "-=" && op != "*=" && op != "/=" && op != "^=") throw Stay{"a call or step stands alone, so it's for its effect", "A fn is pure: use what it returns."};
     i_ += 1;
     Val v = ternary();
-    need(";");
+    if (!fake_semicolon_) need(";");
     Name old = names_.at(name);
     if (op != "=") {
       const std::string sym = op.substr(0, 1);
@@ -1727,6 +1731,250 @@ class Body {
     }
   }
 
+  // Where the bracket that closes the one at `open` is, in `open` to f_.body_to.
+  size_t closing(size_t open, const std::string& left, const std::string& right) const {
+    int depth = 0;
+    for (size_t k = open; k < f_.body_to; k += 1) {
+      if (t_[k].kind == Token::Text) continue;
+      if (t_[k].text == left) depth += 1;
+      if (t_[k].text == right && --depth == 0) return k;
+    }
+    throw Stay{"part of it doesn't read as Molten: a bracket doesn't close", "Split the line into plain steps."};
+  }
+
+  static bool writes_at(const Tokens& t, size_t k) {
+    static const std::set<std::string> ops = {"=", "+=", "-=", "*=", "/=", "^=", "|=", "&=", "<<=", ">>=", "%=", "++", "--"};
+    return k + 1 < t.size() && t[k + 1].kind != Token::Text && ops.count(t[k + 1].text) != 0;
+  }
+
+  // `for (int i = a; i < b; ++i) { ... }` becomes a fold, with one fn for one turn. Whatever a turn changes is carried, in a
+  // type when that's more than one value. `j = i` beside the count, as a polygon walks its edges, is carried the same way.
+  void for_statement() {
+    if (in_branch_ > 0) throw Stay{"a loop sits in a branch", LOOP_FIX};
+    if (in_turn_) throw Stay{"a loop sits inside a loop", LOOP_FIX};
+    i_ += 1;
+    size_t open = i_;
+    need("(");
+    size_t close = closing(open, "(", ")");
+    static const std::set<std::string> count_words = {"let", "var", "int", "unsigned", "long", "std", "::", "size_t", "uint32_t", "int32_t", "uint64_t", "int64_t"};
+    while (count_words.count(at().text) != 0 && !is("=", 1)) i_ += 1;
+    if (i_ == open + 1 || !is("=", 1)) throw Stay{"its loop doesn't start by naming a count", LOOP_FIX};
+    std::string count = at().text;
+    i_ += 1;
+    need("=");
+    Val low = ternary();
+    if (!is_int(low.type) && low.text != "0") throw Stay{"its count doesn't start whole", LOOP_FIX};
+    std::vector<std::pair<std::string, Val>> extra;
+    while (accept(",")) {
+      std::string name = at().text;
+      i_ += 1;
+      need("=");
+      extra.emplace_back(name, ternary());
+    }
+    need(";");
+    if (!is(count) || !is("<", 1)) throw Stay{"its loop doesn't stop at `" + count + " < a limit`", LOOP_FIX};
+    i_ += 2;
+    size_t limit_from = i_;
+    Val limit = ternary();
+    size_t limit_to = i_;
+    need(";");
+    size_t step_from = i_;
+    while (i_ < close) i_ += 1;
+    size_t step_to = i_;
+    bool counted = false;
+    std::vector<std::pair<size_t, size_t>> extra_steps;
+    for (size_t k = step_from; k < step_to;) {
+      size_t end = k;
+      int depth = 0;
+      while (end < step_to && !(depth == 0 && t_[end].text == ",")) {
+        if (t_[end].text == "(") depth += 1;
+        if (t_[end].text == ")") depth -= 1;
+        end += 1;
+      }
+      bool plain = (end - k == 2 && ((t_[k].text == "++" && t_[k + 1].text == count) || (t_[k].text == count && t_[k + 1].text == "++")));
+      bool by_one = end - k == 3 && t_[k].text == count && t_[k + 1].text == "+=" && t_[k + 2].text == "1";
+      if (plain || by_one) {
+        counted = true;
+      } else {
+        bool known = false;
+        for (const auto& e : extra) known = known || e.first == t_[k].text;
+        if (!known) throw Stay{"its loop doesn't count up by one", LOOP_FIX};
+        extra_steps.emplace_back(k, end);
+      }
+      k = end + 1;
+    }
+    if (!counted) throw Stay{"its loop doesn't count up by one", LOOP_FIX};
+    need(")");
+    size_t body_from = i_, body_to;
+    if (is("{")) {
+      body_to = closing(i_, "{", "}");
+      body_from += 1;
+    } else {
+      int depth = 0;
+      for (body_to = i_; body_to < f_.body_to; body_to += 1) {
+        const std::string& s = t_[body_to].text;
+        if (s == "(" || s == "{") depth += 1;
+        if (s == ")" || s == "}") depth -= 1;
+        if (s == ";" && depth == 0) {
+          body_to += 1;
+          break;
+        }
+      }
+    }
+    size_t after = t_[body_to].text == "}" && is("{") ? body_to + 1 : body_to;
+
+    // What a turn writes and what it reads.
+    std::vector<std::string> carried;
+    std::set<std::string> read;
+    auto scan = [&](size_t from, size_t to) {
+      for (size_t k = from; k < to; k += 1) {
+        const Token& w = t_[k];
+        if (w.kind == Token::Text) continue;
+        if (w.text == "return" || w.text == "break" || w.text == "continue") throw Stay{"it leaves its loop early, with `" + w.text + "`", LOOP_FIX};
+        if (w.text == "for" || w.text == "while" || w.text == "do") throw Stay{"a loop sits inside a loop", LOOP_FIX};
+        if (w.kind != Token::Word || names_.count(w.text) == 0 || (k > 0 && (t_[k - 1].text == "." || t_[k - 1].text == "->"))) continue;
+        if (k > 0 && (t_[k - 1].kind == Token::Word || t_[k - 1].text == ">" || t_[k - 1].text == "&") && writes_at(t_, k) && t_[k - 1].text != "return") throw Stay{"a local in a turn hides `" + w.text + "`", LOOP_FIX};
+        read.insert(w.text);
+        bool bumped = k > 0 && (t_[k - 1].text == "++" || t_[k - 1].text == "--");
+        if ((writes_at(t_, k) || bumped) && std::find(carried.begin(), carried.end(), w.text) == carried.end()) carried.push_back(w.text);
+      }
+    };
+    scan(body_from, body_to);
+    if (names_.count(count) != 0) throw Stay{"its count hides a name", LOOP_FIX};
+    for (const auto& e : extra) {
+      if (names_.count(e.first) != 0) throw Stay{"its second count hides a name", LOOP_FIX};
+      carried.push_back(e.first);
+    }
+    if (carried.empty()) throw Stay{"it loops and changes nothing", LOOP_FIX};
+    for (size_t k = limit_from; k < limit_to; k += 1) {
+      if (t_[k].kind == Token::Word && std::find(carried.begin(), carried.end(), t_[k].text) != carried.end()) throw Stay{"a loop's limit changes as it runs", LOOP_FIX};
+    }
+
+    // One turn, as its own fn.
+    std::string count_type = !is_int(limit.type) ? "i32" : limit.type == "flexi" ? "i32" : limit.type;
+    turns_ += 1;
+    std::string suffix = turns_ == 1 ? "" : std::to_string(turns_);
+    std::string base = f_.name;
+    std::replace(base.begin(), base.end(), '.', '_');
+    std::string state_type = base + "_carried" + suffix, turn_fn = base + "_turn" + suffix;
+    bool single = carried.size() == 1;
+    auto outer_names = names_;
+    auto outer_lines = std::move(lines_);
+    auto outer_seen = seen_;
+    auto outer_whole = whole_;
+    auto type_of_carried = [&](const std::string& name) {
+      for (const auto& e : extra) {
+        if (e.first != name) continue;
+        const Val& v = e.second;
+        return v.type == "flexi" || v.type == "flexf" ? std::string(f_.ts || v.type == "flexf" ? "f64" : "i32") : v.type;
+      }
+      return outer_names.at(name).type;
+    };
+    std::string head = "fn " + turn_fn + "(carried: " + (single ? type_of_carried(carried[0]) : state_type) + ", " + count + ": " + count_type;
+    std::string args = "carried, " + count;
+    std::map<std::string, Name> inner;
+    seen_ = {"carried", count};
+    for (const std::string& name : read) {
+      if (std::find(carried.begin(), carried.end(), name) != carried.end()) continue;
+      head += ", " + name + ": " + outer_names.at(name).type;
+      args += ", " + outer_names.at(name).text;
+      inner[name] = {name, outer_names.at(name).type};
+      seen_.insert(name);
+    }
+    for (const auto& s : extra_steps) {
+      size_t mark = i_;
+      i_ = s.first;
+      scan(s.first, s.second);
+      i_ = mark;
+    }
+    for (const std::string& name : read) {
+      if (inner.count(name) != 0 || std::find(carried.begin(), carried.end(), name) != carried.end()) continue;
+      head += ", " + name + ": " + outer_names.at(name).type;
+      args += ", " + outer_names.at(name).text;
+      inner[name] = {name, outer_names.at(name).type};
+      seen_.insert(name);
+    }
+    for (const std::string& name : carried) inner[name] = {single ? "carried" : "carried." + name, type_of_carried(name)};
+    if (f_.ts) {
+      inner[count] = {"f64(" + count + ")", "f64"};  // JS numbers: `o * 31` stays a double, and indexes by the whole count.
+      whole_["f64(" + count + ")"] = count;
+    } else {
+      inner[count] = {count, count_type};
+    }
+    for (const auto& e : extra) {
+      if (is_float(type_of_carried(e.first))) whole_[inner[e.first].text] = "i32(" + inner[e.first].text + ")";
+    }
+    names_ = std::move(inner);
+    lines_.clear();
+    in_turn_ = true;
+    int outer_depth = depth_;
+    depth_ = 1;
+    size_t outer_to = f_.body_to;
+    f_.body_to = body_to;
+    i_ = body_from;
+    while (i_ < body_to) statement();
+    for (const auto& s : extra_steps) {
+      f_.body_to = s.second;
+      i_ = s.first;
+      fake_semicolon_ = true;
+      assignment();
+      fake_semicolon_ = false;
+    }
+    f_.body_to = outer_to;
+    in_turn_ = false;
+    depth_ = outer_depth;
+    std::string back;
+    if (single) {
+      back = names_.at(carried[0]).text;
+    } else {
+      back = state_type + "(";
+      for (size_t k = 0; k < carried.size(); k += 1) back += (k > 0 ? ", " : "") + names_.at(carried[k]).text;
+      back += ")";
+    }
+    std::string text = "\n" + head + ") -> " + (single ? type_of_carried(carried[0]) : state_type) + " {\n";
+    for (const std::string& l : lines_) text += l + "\n";
+    text += "  return " + back + "\n}\n";
+    if (!single) {
+      std::string type = "\ntype " + state_type + " {\n";
+      for (const std::string& name : carried) type += "  " + name + ": " + type_of_carried(name) + "\n";
+      f_.helpers += type + "}\n";
+    }
+    f_.helpers += text;
+    names_ = std::move(outer_names);
+    lines_ = std::move(outer_lines);
+    seen_ = std::move(outer_seen);
+    whole_ = std::move(outer_whole);
+
+    // The fold, and each value as it stands after the last turn.
+    std::string start;
+    for (size_t k = 0; k < carried.size(); k += 1) {
+      const std::string& name = carried[k];
+      std::string value;
+      for (const auto& e : extra) {
+        if (e.first == name) value = as(e.second, type_of_carried(name)).text;
+      }
+      if (value.empty()) value = names_.at(name).text;
+      start += (k > 0 ? ", " : "") + value;
+    }
+    if (!single) start = state_type + "(" + start + ")";
+    std::string high = is_int(limit.type) ? limit.text : "i32(ceil(" + limit.text + "))";
+    std::string from = low.text;
+    std::string result = fresh("turns");
+    lines_.push_back(indent() + "let " + result + " = fold(" + count + " in " + from + ".." + high + ", carried = " + start + ", " + turn_fn + "(" + args + "))");
+    for (const std::string& name : carried) {
+      bool outer = names_.count(name) != 0;
+      if (!outer) continue;
+      if (single) {
+        names_[name] = {result, names_.at(name).type};
+      } else {
+        std::string after_name = fresh(name);
+        lines_.push_back(indent() + "let " + after_name + " = " + result + "." + name);
+        names_[name] = {after_name, names_.at(name).type};
+      }
+    }
+    i_ = after;
+  }
+
   void statement() {
     if (accept(";")) return;
     if (is("{")) {
@@ -1748,7 +1996,11 @@ class Body {
       if_statement();
       return;
     }
-    if (is("for") || is("while") || is("do")) throw Stay{"it loops, changing state from turn to turn", LOOP_FIX};
+    if (is("for")) {
+      for_statement();
+      return;
+    }
+    if (is("while") || is("do")) throw Stay{"it loops, changing state from turn to turn", LOOP_FIX};
     if (is("switch") || is("try") || is("throw") || is("yield") || is("break") || is("continue")) throw Stay{"it uses `" + at().text + "`", "Molten has no such step: use an if."};
     if (f_.ts && (is("const") || is("let") || is("var"))) {
       ts_local();
@@ -1772,6 +2024,10 @@ class Body {
   std::set<std::string> seen_;
   std::map<std::string, std::string> branch_writes_;
   std::vector<std::string> lines_;
+  std::map<std::string, std::string> whole_;  // A value known to be whole, and how to index by it.
+  int turns_ = 0;
+  bool in_turn_ = false;
+  bool fake_semicolon_ = false;  // A step in a for's head has no `;` of its own.
 };
 
 // --- Output. ---
@@ -1821,7 +2077,7 @@ std::string render(const std::string& module, const std::vector<std::string>& fi
       continue;
     }
     if (f->status == "matched" || f->status == "converted") {
-      text = "\nfn " + signature(*f) + " {\n";
+      text = f->helpers + "\nfn " + signature(*f) + " {\n";
       for (const std::string& l : f->lines) text += l + "\n";
       text += "}\n";
     } else {
@@ -1968,6 +2224,7 @@ MeltResult melt(const MeltArgs& args) {
           f->reason = "it calls `" + name + "`, which is private to its file and stays there";
           f->fix = "Bring that helper over first.";
           f->lines.clear();
+          f->helpers.clear();
           moved = true;
         }
       }
@@ -2007,6 +2264,7 @@ MeltResult melt(const MeltArgs& args) {
           f->reason = "Molten won't take it, " + said;
           f->fix = "See that diagnostic.";
           f->lines.clear();
+          f->helpers.clear();
           moved = true;
         }
       }
