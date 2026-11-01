@@ -97,7 +97,11 @@ for (let i = 0; i < ckpts.length; i += 1) {
     }
   }
 }
-const result = { ...report, compared, different: bad }
+const heavy = []
+for (let f = 0; f < report.frames; f += 1) {
+  if (data[12 * 8192 + f] > 154) heavy.push([f, data[12 * 8192 + f]])
+}
+const result = { ...report, compared, different: bad, heavy }
 writeFileSync(join(dir, 'report.json'), JSON.stringify(result, null, 2) + '\n')
 console.log(JSON.stringify(result))
 process.exit(bad === 0 && report.overflow === 0 ? 0 : 1)

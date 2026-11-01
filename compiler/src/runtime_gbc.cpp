@@ -122,7 +122,34 @@ static int32_t product(int16_t a, int16_t b) {
   return negative ? (int32_t)(0 - out) : (int32_t)out;
 }
 
-int16_t rt_qmul8(int16_t a, int16_t b) { return (int16_t)(product(a, b) >> 8); }
+// A q8 product is hot, and needs only sixteen bits of it and whether the low byte was clear.
+int16_t rt_qmul8(int16_t a, int16_t b) {
+  uint8_t negative = 0, ah, al, bh, bl;
+  uint16_t ua = (uint16_t)a, ub = (uint16_t)b, low, out;
+  if (a < 0) {
+    ua = (uint16_t)(0 - ua);
+    negative = 1;
+  }
+  if (b < 0) {
+    ub = (uint16_t)(0 - ub);
+    negative ^= 1;
+  }
+  al = (uint8_t)ua;
+  ah = (uint8_t)(ua >> 8);
+  bl = (uint8_t)ub;
+  bh = (uint8_t)(ub >> 8);
+  low = mul8(al, bl);
+  out = (uint8_t)(low >> 8);
+  if (bh != 0) out = (uint16_t)(out + mul8(al, bh));
+  if (ah != 0) {
+    out = (uint16_t)(out + mul8(ah, bl));
+    if (bh != 0) out = (uint16_t)(out + (mul8(ah, bh) << 8));
+  }
+  if (!negative) return (int16_t)out;
+  out = (uint16_t)(0 - out);
+  if ((uint8_t)low != 0) out -= 1;  // The floor, as >> gives it.
+  return (int16_t)out;
+}
 int16_t rt_qmul4(int16_t a, int16_t b) { return (int16_t)(product(a, b) >> 4); }
 int16_t rt_qdiv8(int16_t a, int16_t b) { return b == 0 ? 0 : (int16_t)(((int32_t)a * 256) / (int32_t)b); }
 int16_t rt_qdiv4(int16_t a, int16_t b) { return b == 0 ? 0 : (int16_t)(((int32_t)a * 16) / (int32_t)b); }
@@ -259,7 +286,8 @@ static void load_stars(void) {
 // --- Window text. It's the top layer: one row in flight, all of it docked. ---
 
 static uint8_t text_shadow[18][20];
-static uint8_t text_y, text_x, screen_on;
+static uint8_t text_y, text_x, screen_on, text_live, last_line;
+static uint8_t line_turn = 2;
 // A whole screen of text arrives over a few frames, because VRAM writes wait for the LCD.
 static uint8_t writes_left;
 
@@ -270,16 +298,22 @@ static void put_tile(uint8_t x, uint8_t y, uint8_t tile) {
   set_win_tile_xy(x, y, tile);
 }
 
+// One line of a screen each frame, in turn, so a screen never costs a tick its budget.
 void rt_line(uint8_t y) {
-  while (text_x < 20 && text_y != 0) {
-    put_tile(text_x, text_y, T_BLANK);
-    text_x += 1;
+  if (text_live) {
+    while (text_x < 20) {
+      put_tile(text_x, text_y, T_BLANK);
+      text_x += 1;
+    }
   }
+  text_live = (uint8_t)(y == line_turn);
   text_y = y;
   text_x = 1;
+  if (y > last_line) last_line = y;
 }
 
 void rt_text(const char* s) {
+  if (!text_live) return;
   while (*s != 0 && text_x < 20) {
     char c = *s;
     uint8_t tile = T_BLANK;
@@ -294,6 +328,7 @@ void rt_text(const char* s) {
 void rt_number(uint16_t v) {
   char buffer[6];
   uint8_t at = 5;
+  if (!text_live) return;
   buffer[5] = 0;
   do {
     at -= 1;
@@ -314,8 +349,7 @@ void rt_screen(uint8_t on) {
     }
   }
   rt_line(0);
-  text_y = 0;
-  text_x = 20;
+  line_turn = line_turn >= last_line ? 2 : (uint8_t)(line_turn + 1);
 }
 
 // --- Sprites ---
@@ -442,9 +476,14 @@ void main(void) {
     }
     molten_draw();
     {
-      uint8_t ly = LY_REG;
+      // Read together: a VBlank between the two reads would count a frame that didn't pass.
+      uint8_t ly, now;
+      do {
+        now = (uint8_t)sys_time;
+        ly = LY_REG;
+      } while (now != (uint8_t)sys_time);
       uint16_t lines = (uint16_t)(ly >= 144 ? ly - 144 : ly + 10);
-      uint8_t passed = (uint8_t)((uint8_t)sys_time - last_time);
+      uint8_t passed = (uint8_t)(now - last_time);
       if (passed != 0) {
         lines = (uint16_t)(lines + (uint16_t)passed * 154);
         overruns += 1;
@@ -453,6 +492,11 @@ void main(void) {
         most_lines = lines;
         most_frame = frame;
       }
+#ifdef MOLTEN_FRAMES
+      // Each frame's cost, by frame, in the last RAM banks: which ticks are heavy is the report's real use.
+      SWITCH_RAM((uint8_t)(12 + (frame >> 13)));
+      *((volatile uint8_t*)(0xA000 + (frame & 0x1FFF))) = (uint8_t)(lines > 255 ? 255 : lines);
+#endif
     }
 #ifdef MOLTEN_FRAMES
     frame += 1;
