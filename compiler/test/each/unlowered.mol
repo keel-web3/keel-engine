@@ -8,5 +8,5 @@ kind Far {
   key id: u32
   tier core
 
-  spawn Rock each moons() { id: it.id, mass: it.mass }
+  spawn Rock each each.moons() { id: it.id, mass: it.mass }
 }
