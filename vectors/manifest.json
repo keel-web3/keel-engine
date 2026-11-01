@@ -154,6 +154,13 @@
    "sha256": "7a32a35892ab747568c83e99f48671f3241787e499be9cf02655608aa63cb0c2",
    "cases": 34,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-stream",
+   "file": "suites/bake-stream.vec",
+   "sha256": "13c21ffcab049900e1db4b6f1a29d29721e5b3668195ed5a2d09a560bd551651",
+   "cases": 30,
+   "ts": "any"
   }
  ]
 }

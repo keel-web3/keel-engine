@@ -144,6 +144,19 @@
    "shared": "IndexedDesign.pose hands back one shared_ptr per frame of a wrapped clip",
    "save": "Worlds and sprites are plain data; sprites save through encode_bake",
    "textures": "exact: soft_bake is CPU only; the GPU indexed bake is the host's and live"
+  },
+  "stream": {
+   "sources": [
+    "stream.ts"
+   ],
+   "header": "keel/bake_stream.hpp",
+   "parts": null,
+   "why": "A scheduler over designs: it makes nothing of its own, so it has no parts.",
+   "ids": "a slot is an integer over design, clip, frame and direction",
+   "alone": "the host bakes one job at a time: take(1), put",
+   "shared": "none: one stream per game, its sprites live in one ShelfAtlas",
+   "save": "not saved: every sprite can be baked again from its job",
+   "steps": "begin, update, take, put: the stream's own frame"
   }
  }
 }

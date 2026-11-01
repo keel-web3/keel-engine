@@ -172,6 +172,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_bake_store_ops(table);
   keel::vectors::add_bake_view_ops(table);
   keel::vectors::add_bake_indexed_ops(table);
+  keel::vectors::add_bake_stream_ops(table);
   keel::vectors::add_tree_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);

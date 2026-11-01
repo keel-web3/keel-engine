@@ -445,6 +445,13 @@ function bakeIndexed(): string[] {
   return out;
 }
 
+function bakeStream(): string[] {
+  const out = [line("stream.tier", [u(1), u(4000)])];
+  for (const l of [[], [8, 8], [0, 1], [2, 1], [1]]) out.push(line("stream.ladder", [s(JSON.stringify(l))]));
+  for (let i = 0; i < 24; i += 1) out.push(line("stream.play", [u(100 + i), u(300), u(i % 3 === 0 ? 256 * 256 * 4 : i % 3 === 1 ? 128 * 128 * 4 * 2 : 1 << 22), u(i % 3 === 0 ? 256 : i % 3 === 1 ? 128 : 512)]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -472,6 +479,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
+  { name: "bake-stream", ts: "any", cases: bakeStream },
 ];
 
 const check = process.argv.includes("--check");
