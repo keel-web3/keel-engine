@@ -11,7 +11,7 @@ import type { EnvelopeForm } from "./envelope.ts";
 export const TARGET_FORMAT = "keel-target@1";
 export const DEFAULT_TARGET = "onchain";
 const MODES = ["live", "first_run", "build"];
-const BUILDERS = ["onchain", "document", "cmake-wasm", "cmake-native", "gbdk", "devkitarm", "sgdk", "pvsneslib", "pack", "none"];
+const BUILDERS = ["onchain", "document", "cmake-wasm", "cmake-native", "gbdk", "devkitarm", "sgdk", "pvsneslib", "libdragon", "psn00bsdk", "yaul", "blocksds", "browser", "pack", "none"];
 /** Molten's own builders: `molten build --target`, not this one. */
 export const MOLTEN_BUILDERS = ["gbdk", "devkitarm", "sgdk", "pvsneslib", "libdragon", "psn00bsdk", "yaul", "blocksds", "browser", "pack"];
 
