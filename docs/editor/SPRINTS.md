@@ -122,6 +122,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - System behaviour from the design doc: real window controls, one action table, one dialog part, per-system shortcuts.
 - Build `editor-perf` and the `ref-1m` fixture.
 - Editor kit, in Weft or on top of it: compact density, dock, tree, virtual table.
+- Custom cursor set for the panels, with the system cursor setting.
 
 **Gate:** open a project and undo 1,000 commands from the UI and CLI with matching state. `editor-perf` runs on `yuna-mbp` and reports a baseline. A 1M-row table holds its frame target. The design doc's system table passes row by row on Mac and Windows, and a Linux build runs with the system's title bar.
 
@@ -130,9 +131,10 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Viewport process on `keel_gpu`, with the surface path from E0 on Mac and Windows, and Linux behind a fallback.
 - Async readback for picking from the part ids in the G-buffer.
 - Gizmos and overlays.
+- Viewport cursors, set by the OS, matching the panels across the join.
 - Bridge Molten output to the renderer.
 
-**Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. It adds no more than one frame over a native window, measured. Mac and Windows must pass. Linux has a working fallback.
+**Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. Cursors stay sharp at every display scale, add no lag over a system cursor, and never flicker when crossing from panel to viewport. It adds no more than one frame over a native window, measured. Mac and Windows must pass. Linux has a working fallback.
 
 ### E4. Live play
 

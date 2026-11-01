@@ -927,6 +927,15 @@ Warp is the base, themed as KEEL Studio. The editor uses Warp at compact density
 - **Colour:** Studio's near-black neutrals, `#4553e6` for fills and `#8d9bff` for text and sweeps, through Warp's tokens. Neutral chrome, so scene colour reads true. Colour is never the only signal, and every state also has a mark or word. Agent hues stay apart from state hues.
 - **Motion:** 0 ms under the hand. 50 ms hover, 100 ms menus, 150 ms panels, 200 ms docking, Warp's sweep for an agent or teammate change arriving, shortened if it distracts. Motion never delays input. Reduced motion turns wires to static marks.
 - **Icons:** Lucide, plus our own for seed, pin, fix, recipe, cook and agent, with labels on by default.
+- **Cursors:** our own full set, in the KEEL look, for everything in the editor.
+  - Basics: pointer, hand, text, wait, not allowed, resize in each direction, dock and drag.
+  - Viewport: orbit, pan, zoom, move, rotate, scale, pivot, snap.
+  - Tools: select, eyedropper, pixel pencil, fill, node wire, scrub.
+  - Each tool shows what a click will do, such as a small + when adding.
+  - They're real system cursors, set by the OS, in both the panels and the native viewport. A drawn cursor that follows the mouse would lag, so we never use one.
+  - Each has 1x, 2x and 3x images and follows the system's cursor size. A setting switches back to system cursors, for people who need them.
+  - Teammates and agents appear as coloured cursors drawn in the view, with a name, and never replace yours.
+  - Extensions can add their own, and a game's own in-game cursors stay separate.
 - **First run:** a running world, not an empty scene. Starters and a prompt. Every empty panel states one next action with a button.
 - **Keyboard:** mouse-complete and keyboard-complete. Pick shortcuts once, with Unity and Unreal keymaps offered. Blender's keymap fight shows the cost of changing later.
 
