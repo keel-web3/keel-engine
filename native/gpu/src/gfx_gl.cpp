@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <tuple>
+#include <vector>
 
 #include "gl_table.hpp"
 #include "gles_text.hpp"
@@ -26,6 +29,7 @@ EM_JS(char*, keel_webgl_renderer, (), {
 #endif
 
 namespace keel::gpu {
+
 namespace {
 
 using detail::GlTable;
@@ -155,12 +159,7 @@ class GfxGl final : public Gfx {
     gl.GenFramebuffers(1, &fbo_);
     gl.GenFramebuffers(1, &read_fbo_);
     gl.GenFramebuffers(1, &draw_fbo_);
-    gl.GenBuffers(1, &ubo_);
-    gl.BindBuffer(GL_UNIFORM_BUFFER, ubo_);
-    gl.BufferData(GL_UNIFORM_BUFFER, kUboBytes, nullptr, GL_DYNAMIC_DRAW);
-    GLint align = 256;
-    gl.GetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align);
-    ubo_align_ = std::max(align, 16);
+    gl.GenBuffers(2, ubos_);
     gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     gl.PixelStorei(GL_PACK_ALIGNMENT, 1);
     gl.FrontFace(GL_CCW);
@@ -170,7 +169,7 @@ class GfxGl final : public Gfx {
     gl.DeleteFramebuffers(1, &fbo_);
     gl.DeleteFramebuffers(1, &read_fbo_);
     gl.DeleteFramebuffers(1, &draw_fbo_);
-    gl.DeleteBuffers(1, &ubo_);
+    gl.DeleteBuffers(2, ubos_);
   }
 
   Backend backend() const override { return Backend::gl; }
@@ -200,6 +199,8 @@ class GfxGl final : public Gfx {
   }
   void destroy(Buffer buffer) override {
     if (!buffer) return;
+    forget_vaos([id = of<GlBuffer>(buffer)->id](const VaoKey& k) { return std::get<1>(k) == id; });
+    if (index_id_ == of<GlBuffer>(buffer)->id) index_id_ = 0;
     gl.DeleteBuffers(1, &of<GlBuffer>(buffer)->id);
     delete of<GlBuffer>(buffer);
   }
@@ -321,6 +322,7 @@ class GfxGl final : public Gfx {
   void destroy(Pipeline pipeline) override {
     if (!pipeline) return;
     if (pipeline_ == of<GlPipeline>(pipeline)) pipeline_ = nullptr;
+    forget_vaos([p = of<GlPipeline>(pipeline)](const VaoKey& k) { return std::get<0>(k) == p; });
     gl.DeleteVertexArrays(1, &of<GlPipeline>(pipeline)->vao);
     delete of<GlPipeline>(pipeline);
   }
@@ -406,16 +408,12 @@ class GfxGl final : public Gfx {
     }
   }
   void set_uniforms(Stage stage, const void* data, std::size_t bytes) override {
-    // (The ring: each block gets its own stretch, so the driver never waits on one a queued draw still reads.)
-    std::size_t at = (ubo_at_ + static_cast<std::size_t>(ubo_align_) - 1) / static_cast<std::size_t>(ubo_align_) * static_cast<std::size_t>(ubo_align_);
-    gl.BindBuffer(GL_UNIFORM_BUFFER, ubo_);
-    if (at + bytes > kUboBytes) {
-      gl.BufferData(GL_UNIFORM_BUFFER, kUboBytes, nullptr, GL_DYNAMIC_DRAW);
-      at = 0;
-    }
-    gl.BufferSubData(GL_UNIFORM_BUFFER, static_cast<GLintptr>(at), static_cast<GLsizeiptr>(bytes), data);
-    gl.BindBufferRange(GL_UNIFORM_BUFFER, stage == Stage::vertex ? 0 : 1, ubo_, static_cast<GLintptr>(at), static_cast<GLsizeiptr>(bytes));
-    ubo_at_ = at + bytes;
+    // (Fresh storage a block, by stage, never a write into one buffer queued draws still read. A ring of offsets stalled the driver: on the slice's 280-draw frame it took
+    // desktop GL on an M4 Max from 3.4 ms to 27, and Chrome from 5.8 to 240. A ring's wrap also pulled the other stage's block out from under its binding.)
+    const int index = stage == Stage::vertex ? 0 : 1;
+    gl.BindBuffer(GL_UNIFORM_BUFFER, ubos_[index]);
+    gl.BufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(bytes), data, GL_STREAM_DRAW);
+    gl.BindBufferRange(GL_UNIFORM_BUFFER, static_cast<GLuint>(index), ubos_[index], 0, static_cast<GLsizeiptr>(bytes));
   }
   bool bind_texture(std::string_view name, Texture texture, Sampler sampler) override {
     for (const auto& [known, unit] : pipeline_->program->names)
@@ -428,6 +426,21 @@ class GfxGl final : public Gfx {
   }
   void bind_vertex_buffer(int slot, Buffer buffer, std::size_t offset) override {
     const PipelineDesc& d = pipeline_->desc;
+    // (One slot, the common case: a vertex array per buffer, so a scene of many meshes doesn't respecify attributes a draw.)
+    if (d.layouts.size() == 1) {
+      const VaoKey key{pipeline_, of<GlBuffer>(buffer)->id, offset};
+      const auto found = vaos_.find(key);
+      if (found != vaos_.end()) {
+        gl.BindVertexArray(found->second);
+        gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_id_);
+        return;
+      }
+      GLuint vao = 0;
+      gl.GenVertexArrays(1, &vao);
+      gl.BindVertexArray(vao);
+      gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_id_);
+      vaos_.emplace(key, vao);
+    }
     gl.BindBuffer(GL_ARRAY_BUFFER, of<GlBuffer>(buffer)->id);
     const VertexLayout& layout = d.layouts[static_cast<std::size_t>(slot)];
     for (const VertexAttribute& a : d.attributes) {
@@ -449,7 +462,8 @@ class GfxGl final : public Gfx {
     }
   }
   void bind_index_buffer(Buffer buffer, IndexType type, std::size_t offset) override {
-    gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, of<GlBuffer>(buffer)->id);
+    index_id_ = of<GlBuffer>(buffer)->id;
+    gl.BindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_id_);
     index_type_ = type == IndexType::u16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
     index_size_ = type == IndexType::u16 ? 2 : 4;
     index_offset_ = offset;
@@ -504,7 +518,6 @@ class GfxGl final : public Gfx {
   }
 
  private:
-  static constexpr std::size_t kUboBytes = 1 << 20;
 
   void bind_for_update(const GlBuffer& b) {
     // (An index buffer binds into the vertex array that's bound: none, here, so a pipeline's isn't disturbed.)
@@ -549,12 +562,24 @@ class GfxGl final : public Gfx {
     gl.BindTexture(t.target, t.id);
     gl.BindSampler(static_cast<GLuint>(unit), of<GlSampler>(sampler)->id);
   }
+  template <typename F>
+  void forget_vaos(F matches) {
+    for (auto it = vaos_.begin(); it != vaos_.end();) {
+      if (matches(it->first)) {
+        gl.DeleteVertexArrays(1, &it->second);
+        it = vaos_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
   GLenum mode() const { return pipeline_->desc.topology == Topology::triangle_strip ? GL_TRIANGLE_STRIP : GL_TRIANGLES; }
 
   GlTable gl;
-  GLuint fbo_ = 0, read_fbo_ = 0, draw_fbo_ = 0, ubo_ = 0;
-  GLint ubo_align_ = 256;
-  std::size_t ubo_at_ = 0;
+  GLuint fbo_ = 0, read_fbo_ = 0, draw_fbo_ = 0, ubos_[2] = {0, 0};
+  using VaoKey = std::tuple<const GlPipeline*, GLuint, std::size_t>;
+  std::map<VaoKey, GLuint> vaos_;
+  GLuint index_id_ = 0;
   int attached_colours_ = 0;
   GlTexture default_{};
   const GlPipeline* pipeline_ = nullptr;

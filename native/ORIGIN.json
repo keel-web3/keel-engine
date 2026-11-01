@@ -14,7 +14,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/draw-mesh.ts",
    "verbatim": false,
-   "sha256": "958a8f965da3061649236d9189ce8cdf3f54e88633e5b894dbdc6687b2ff1d82",
+   "sha256": "70ea0674de89dc6bf4870d28caec1e4d6fe603b3e457d224054d12856f1a98b5",
    "note": "CRUCIBLE sky removed (SkyStyle, draw_sky)"
   },
   {
@@ -302,7 +302,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/draw-mesh.ts",
    "verbatim": false,
-   "sha256": "ad4c51ce244eadf023e38e4bf4431ca41756e99cbb87bb397a3b9a87560cd4f2",
+   "sha256": "d857f43fbab8a4f010c6ea1fc80a7ed85c93cd9014834bdceffe2bbbf4938042",
    "note": "CRUCIBLE sky removed"
   },
   {

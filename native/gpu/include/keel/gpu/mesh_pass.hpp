@@ -185,6 +185,8 @@ struct MeshWeather {
 struct ShadowStyle {
   std::optional<double> strength, size;
   bool cull = true;
+  /** Fit the map to what lies within this many metres of the view's origin, not to all that's shown: at planet scale one map over the whole cut has texels a kilometre wide. Beyond it nothing is shadowed. */
+  std::optional<double> reach;
 };
 
 /** MeshStyle (with LayerStyle's screen, dither, outline, ditherAnchor, clear, depth, tie, ids, idBase). */

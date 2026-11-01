@@ -894,7 +894,20 @@ bool MeshPass::draw(const MeshTarget& target, const MeshView& view, std::span<co
   std::optional<ShadowFit> shadow;
   std::vector<ShadowBox> shown_boxes, submitted_boxes;
   if (shadow_k > 0) {
-    for (size_t i = 0; i < shown.size(); i++) shown_boxes.push_back({static_cast<int>(i), shown[i]->matrix.data(), bounds_for(*shown[i]).bounds});
+    for (size_t i = 0; i < shown.size(); i++) {
+      const auto b = bounds_for(*shown[i]).bounds;
+      if (sh->reach) {
+        // (Nearest a box's sphere comes to the origin. Rotation and scale barely matter to this; the matrix's translation and the box's size do.)
+        const float* m = shown[i]->matrix.data();
+        double d2 = 0, r2 = 0;
+        for (int a = 0; a < 3; a++) {
+          const double c = m[12 + a] + m[a] * (b[0] + b[3]) * .5 + m[4 + a] * (b[1] + b[4]) * .5 + m[8 + a] * (b[2] + b[5]) * .5 - proj.origin[static_cast<size_t>(a)];
+          d2 += c * c, r2 += (b[a + 3] - b[a]) * (b[a + 3] - b[a]) * .25;
+        }
+        if (std::sqrt(d2) - std::sqrt(r2) > *sh->reach) continue;
+      }
+      shown_boxes.push_back({static_cast<int>(i), shown[i]->matrix.data(), b});
+    }
     for (size_t i = 0; i < submitted.size(); i++) submitted_boxes.push_back({static_cast<int>(i), submitted[i]->matrix.data(), bounds_for(*submitted[i]).bounds});
     shadow = shadow_view(shown_boxes, submitted_boxes, s0, size, !sh || sh->cull);
   }
