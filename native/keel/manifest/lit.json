@@ -1,0 +1,7 @@
+{
+ "id": "keel/lit",
+ "deps": ["core"],
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": null,
+ "why": "Being filled in folder by folder."
+}

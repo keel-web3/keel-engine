@@ -446,8 +446,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
-   "verbatim": true,
-   "sha256": "33ac930d2b74bc00465c399599b58a73cd932fb606fee22838ef48073a659973"
+   "verbatim": false,
+   "sha256": "2fc06d3af9d356ff1ad80ec4b90ed5e10bbfa55c83a7818361de46400f7a1dc3"
   },
   {
    "path": "native/keel/include/keel/json.hpp",
@@ -771,8 +771,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/core/src/look.ts",
-   "verbatim": true,
-   "sha256": "8fea6ada0508499644274eed09ecfabe45e7ef5c4c29bd08c064cb995e0b6327"
+   "verbatim": false,
+   "sha256": "06888ce90b5e8ff0474af9504512665acdc1517ab2717ec4e9e1999c22f9987e"
   },
   {
    "path": "native/keel/src/core/curl.cpp",
@@ -1044,8 +1044,8 @@
    },
    "licence": "MIT, with Sun fdlibm and V8 BSD notices kept in the file, see NOTICE",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
-   "verbatim": true,
-   "sha256": "a55aea6f9ca73b37145c823981127ac67fa3b800da13d97ed39770374184db9b"
+   "verbatim": false,
+   "sha256": "3cd0f869dd0b638fbadcb33924c80f06a85d9f664c298a1cec83915078facaf8"
   },
   {
    "path": "native/keel/src/bake/look_table.cpp",
@@ -1204,6 +1204,7 @@
   "native/keel/include/keel/frame.hpp",
   "native/keel/include/keel/gif.hpp",
   "native/keel/include/keel/hash.hpp",
+  "native/keel/include/keel/lit_math.hpp",
   "native/keel/include/keel/noise.hpp",
   "native/keel/include/keel/parts.hpp",
   "native/keel/include/keel/physics.hpp",
@@ -1219,6 +1220,7 @@
   "native/keel/manifest/core.json",
   "native/keel/manifest/elevation.json",
   "native/keel/manifest/entity.json",
+  "native/keel/manifest/lit.json",
   "native/keel/manifest/particles.json",
   "native/keel/manifest/physics.json",
   "native/keel/manifest/road.json",
@@ -1239,6 +1241,21 @@
   "native/keel/src/elevation/grid.cpp",
   "native/keel/src/elevation/raycast.cpp",
   "native/keel/src/elevation/shape.cpp",
+  "native/keel/src/lit/box3.cpp",
+  "native/keel/src/lit/color.cpp",
+  "native/keel/src/lit/colormanagement.cpp",
+  "native/keel/src/lit/euler.cpp",
+  "native/keel/src/lit/frustum.cpp",
+  "native/keel/src/lit/mathutils.cpp",
+  "native/keel/src/lit/matrix3.cpp",
+  "native/keel/src/lit/matrix4.cpp",
+  "native/keel/src/lit/plane.cpp",
+  "native/keel/src/lit/quaternion.cpp",
+  "native/keel/src/lit/ray.cpp",
+  "native/keel/src/lit/sphere.cpp",
+  "native/keel/src/lit/vector2.cpp",
+  "native/keel/src/lit/vector3.cpp",
+  "native/keel/src/lit/vector4.cpp",
   "native/keel/src/physics/character.cpp",
   "native/keel/src/physics/solids.cpp",
   "native/keel/src/road/field.cpp",
@@ -1250,6 +1267,7 @@
   "native/keel/test/size/one_object.cpp",
   "native/keel/test/vectors/core_ops.cpp",
   "native/keel/test/vectors/elevation_ops.cpp",
+  "native/keel/test/vectors/lit_ops.cpp",
   "native/keel/test/vectors/look_ops.cpp",
   "native/keel/test/vectors/main.cpp",
   "native/keel/test/vectors/maths_draw.hpp",

@@ -133,6 +133,13 @@
    "sha256": "aefb185e261f5c34bb4aa248a765884b9e088a24c5e72e0e4997bfcfc3f6839d",
    "cases": 12,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-math",
+   "file": "suites/lit-math.vec",
+   "sha256": "61ee40edc4a9040b89dea6cdfc87da5db82e81b7775313f3a6a0f2121f6517af",
+   "cases": 164,
+   "ts": "darwin-arm64"
   }
  ]
 }

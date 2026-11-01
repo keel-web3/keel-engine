@@ -7,6 +7,7 @@ import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
 import { ELEVATION_OPS } from "./elevation-ops.ts";
+import { LIT_OPS } from "./lit-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
@@ -91,7 +92,8 @@ export const OPS: Record<string, Op> = {
   ...PHYSICS_OPS,
   ...ROAD_OPS,
   ...TREE_OPS,
+  ...LIT_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.)/;
+export const ARM64_ONLY = /^(js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.)/;

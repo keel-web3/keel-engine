@@ -9,7 +9,7 @@
 // (keel::dsin and friends) rounds Math.sin differently in 1 call of 170, Math.atan2 1 of 600, Math.exp 1 of 2000 (and V8's pow
 // is its own variant: 1 of 22); Apple's libm (std::) in 1 of 23 down to 1 of 6.
 //
-// WHAT. V8 12.4's ieee754.cc sin, cos, exp, atan2 (with atan, the kernels and the pi/2 reductions) and pow, ported line for
+// WHAT. V8 12.4's ieee754.cc sin, cos, tan, asin, acos, exp, log, atan2 (with atan, the kernels and the pi/2 reductions) and pow, ported line for
 // line, with std::fma written exactly where clang contracts on arm64 (found from its IR: each fused site is commented). The
 // rest of KEEL builds with contraction off, so these give the arm64 V8's bits on every CPU and compiler: an x64 Steam build
 // draws what the Apple silicon Mac drew. (Node on x64 itself rounds a few calls the other way: it has no FMA in its baseline.)
@@ -32,5 +32,15 @@ double pow(double x, double y);
 double atan2(double y, double x);
 /** Math.atan. */
 double atan(double x);
+/** Math.tan. */
+double tan(double x);
+/** Math.asin. */
+double asin(double x);
+/** Math.acos. */
+double acos(double x);
+/** Math.log. */
+double log(double x);
+/** Math.round: the integer above on a tie, and -0 from a negative that rounds to zero. */
+double round(double x);
 
 }  // namespace keel::jsmath

@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "keel/dmath.hpp"
+#include "keel/jsmath.hpp"
 
 namespace keel {
 namespace {
@@ -41,12 +42,7 @@ int encode(double c) {
 
 }  // namespace
 
-double js_round(double x) {
-  if (!std::isfinite(x)) return x;
-  const double f = std::floor(x);
-  const double r = (x - f >= 0.5) ? f + 1 : f;  // x - floor(x) is exact
-  return (r == 0 && (x < 0 || std::signbit(x))) ? -0.0 : r;
-}
+double js_round(double x) { return jsmath::round(x); }
 
 RGB oklch(double L, double C, double hue_deg) {
   const double h = (hue_deg * kPi) / 180;

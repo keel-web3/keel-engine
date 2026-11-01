@@ -1,4 +1,4 @@
-// keel/jsmath.hpp: V8 12.4's src/base/ieee754.cc (sin, cos, exp, atan, atan2, pow and what they call), with every
+// keel/jsmath.hpp: V8 12.4's src/base/ieee754.cc (sin, cos, tan, asin, acos, exp, log, atan, atan2, pow and what they call), with every
 // multiply-add clang fuses on arm64 written as std::fma ("FMA" marks each; the operand order is clang's fmuladd's).
 //
 // ====================================================
@@ -363,7 +363,209 @@ inline double kernel_sin(double x, double y, int iy) {
   return x - fma(-v, S1, fma(z, fma(half, y, -(v * r)), -y));  // FMA x3
 }
 
+inline double kernel_tan(double x, double y, int iy) {
+  static constexpr double one = 1.0, pio4 = 7.85398163397448278999e-01, pio4lo = 3.06161699786838301793e-17,
+                          T[] = {3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762260521377e-02, 2.18694882948595424599e-02, 8.86323982359930005737e-03,
+                                 3.59207910759131235356e-03, 1.45620945432529025516e-03, 5.88041240820264096874e-04, 2.46463134818469906812e-04, 7.81794442939557092300e-05,
+                                 7.14072491382608190305e-05, -1.85586374855275456654e-05, 2.59073051863633712884e-05};
+  double z, r, v, w, s;
+  std::int32_t hx = high_word(x), ix = hx & 0x7FFFFFFF;
+  if (ix < 0x3E300000) {
+    if (static_cast<int>(x) == 0) {
+      const std::uint32_t low = low_word(x);
+      if (((static_cast<std::uint32_t>(ix) | low) | static_cast<std::uint32_t>(iy + 1)) == 0) return one / std::fabs(x);
+      if (iy == 1) return x;
+      double a, t;
+      z = w = x + y;
+      set_low_word(z, 0);
+      v = y - (z - x);
+      t = a = -one / w;
+      set_low_word(t, 0);
+      s = fma(t, z, one);  // FMA
+      return fma(a, fma(t, v, s), t);  // FMA x2
+    }
+  }
+  if (ix >= 0x3FE59428) {
+    if (hx < 0) {
+      x = -x;
+      y = -y;
+    }
+    z = pio4 - x;
+    w = pio4lo - y;
+    x = z + w;
+    y = 0.0;
+  }
+  z = x * x;
+  w = z * z;
+  r = fma(w, fma(w, fma(w, fma(w, fma(w, T[11], T[9]), T[7]), T[5]), T[3]), T[1]);  // FMA x5
+  v = z * fma(w, fma(w, fma(w, fma(w, fma(w, T[12], T[10]), T[8]), T[6]), T[4]), T[2]);  // FMA x5
+  s = z * x;
+  r = fma(z, fma(s, r + v, y), y);  // FMA x2
+  r = fma(T[0], s, r);  // FMA (r += T[0] * s)
+  w = x + r;
+  if (ix >= 0x3FE59428) {
+    v = iy;
+    return (1 - ((hx >> 30) & 2)) * fma(-2.0, x - (w * w / (w + v) - r), v);  // FMA
+  }
+  if (iy == 1) return w;
+  double a, t;
+  z = w;
+  set_low_word(z, 0);
+  v = r - (z - x);
+  t = a = -1.0 / w;
+  set_low_word(t, 0);
+  s = fma(t, z, 1.0);  // FMA
+  return fma(a, fma(t, v, s), t);  // FMA x2
+}
+
+constexpr double kPio2Hi = 1.57079632679489655800e+00, kPio2Lo = 6.12323399573676603587e-17, kPio4Hi = 7.85398163397448278999e-01, kPS0 = 1.66666666666666657415e-01,
+                 kPS1 = -3.25565818622400915405e-01, kPS2 = 2.01212532134862925881e-01, kPS3 = -4.00555345006794114027e-02, kPS4 = 7.91534994289814532176e-04,
+                 kPS5 = 3.47933107596021167570e-05, kQS1 = -2.40339491173441421878e+00, kQS2 = 2.02094576023350569471e+00, kQS3 = -6.88283971605453293030e-01,
+                 kQS4 = 7.70381505559019352791e-02;
+// asin's and acos's two polynomials: p(z) in full, and q(z).
+inline double arc_p(double z) { return z * fma(z, fma(z, fma(z, fma(z, fma(z, kPS5, kPS4), kPS3), kPS2), kPS1), kPS0); }  // FMA x5
+inline double arc_q(double z) { return fma(z, fma(z, fma(z, fma(z, kQS4, kQS3), kQS2), kQS1), 1.0); }  // FMA x4
+
 }  // namespace
+
+double round(double x) {
+  if (!std::isfinite(x)) return x;
+  const double f = std::floor(x);
+  const double r = (x - f >= 0.5) ? f + 1 : f;  // x - floor(x) is exact
+  return (r == 0 && (x < 0 || std::signbit(x))) ? -0.0 : r;
+}
+
+double tan(double x) {
+  double y[2], z = 0.0;
+  std::int32_t n, ix = high_word(x) & 0x7FFFFFFF;
+  if (ix <= 0x3FE921FB) return kernel_tan(x, z, 1);
+  if (ix >= 0x7FF00000) return x - x;
+  n = rem_pio2(x, y);
+  return kernel_tan(y[0], y[1], 1 - ((n & 1) << 1));
+}
+
+double asin(double x) {
+  double t = 0, w, p, q, c, r, s;
+  const std::int32_t hx = high_word(x), ix = hx & 0x7FFFFFFF;
+  if (ix >= 0x3FF00000) {
+    if (((static_cast<std::uint32_t>(ix - 0x3FF00000)) | low_word(x)) == 0) return fma(x, kPio2Hi, x * kPio2Lo);  // FMA
+    return kNaN;
+  }
+  if (ix < 0x3FE00000) {
+    if (ix < 0x3E400000) return x;
+    t = x * x;
+    p = arc_p(t);
+    q = arc_q(t);
+    w = p / q;
+    return fma(x, w, x);  // FMA
+  }
+  w = 1.0 - std::fabs(x);
+  t = w * 0.5;
+  p = arc_p(t);
+  q = arc_q(t);
+  s = std::sqrt(t);
+  if (ix >= 0x3FEF3333) {
+    w = p / q;
+    t = kPio2Hi - fma(2.0, fma(s, w, s), -kPio2Lo);  // FMA x2
+  } else {
+    w = s;
+    set_low_word(w, 0);
+    c = fma(-w, w, t) / (s + w);  // FMA
+    r = p / q;
+    p = fma(2.0 * s, r, -fma(-2.0, c, kPio2Lo));  // FMA x2
+    q = fma(-2.0, w, kPio4Hi);  // FMA
+    t = kPio4Hi - (p - q);
+  }
+  return hx > 0 ? t : -t;
+}
+
+double acos(double x) {
+  constexpr double pi = 3.14159265358979311600e+00;
+  double z, p, q, r, w, s, c, df;
+  const std::int32_t hx = high_word(x), ix = hx & 0x7FFFFFFF;
+  if (ix >= 0x3FF00000) {
+    if (((static_cast<std::uint32_t>(ix - 0x3FF00000)) | low_word(x)) == 0) return hx > 0 ? 0.0 : fma(2.0, kPio2Lo, pi);
+    return kNaN;
+  }
+  if (ix < 0x3FE00000) {
+    if (ix <= 0x3C600000) return kPio2Hi + kPio2Lo;
+    z = x * x;
+    p = arc_p(z);
+    q = arc_q(z);
+    r = p / q;
+    return kPio2Hi - (x - fma(-x, r, kPio2Lo));  // FMA
+  }
+  if (hx < 0) {
+    z = (1.0 + x) * 0.5;
+    p = arc_p(z);
+    q = arc_q(z);
+    s = std::sqrt(z);
+    r = p / q;
+    w = fma(r, s, -kPio2Lo);  // FMA
+    return fma(-2.0, s + w, pi);  // FMA
+  }
+  z = (1.0 - x) * 0.5;
+  s = std::sqrt(z);
+  df = s;
+  set_low_word(df, 0);
+  c = fma(-df, df, z) / (s + df);  // FMA
+  p = arc_p(z);
+  q = arc_q(z);
+  r = p / q;
+  w = fma(r, s, c);  // FMA
+  return 2.0 * (df + w);
+}
+
+double log(double x) {
+  static constexpr double ln2_hi = 6.93147180369123816490e-01, ln2_lo = 1.90821492927058770002e-10, two54 = 1.80143985094819840000e+16,
+                          Lg1 = 6.666666666666735130e-01, Lg2 = 3.999999999940941908e-01, Lg3 = 2.857142874366239149e-01, Lg4 = 2.222219843214978396e-01,
+                          Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01, Lg7 = 1.479819860511658591e-01;
+  double hfsq, f, s, z, R, w, t1, t2, dk;
+  std::int32_t k = 0, hx = high_word(x), i, j;
+  const std::uint32_t lx = low_word(x);
+  if (hx < 0x00100000) {
+    if (((static_cast<std::uint32_t>(hx) & 0x7FFFFFFF) | lx) == 0) return -std::numeric_limits<double>::infinity();
+    if (hx < 0) return kNaN;
+    k -= 54;
+    x *= two54;
+    hx = high_word(x);
+  }
+  if (hx >= 0x7FF00000) return x + x;
+  k += (hx >> 20) - 1023;
+  hx &= 0x000FFFFF;
+  i = (hx + 0x95F64) & 0x100000;
+  set_high_word(x, hx | (i ^ 0x3FF00000));
+  k += (i >> 20);
+  f = x - 1.0;
+  if ((0x000FFFFF & (2 + hx)) < 3) {
+    if (f == 0.0) {
+      if (k == 0) return 0.0;
+      dk = static_cast<double>(k);
+      return fma(dk, ln2_hi, dk * ln2_lo);  // FMA
+    }
+    R = (f * f) * fma(-0.33333333333333333, f, 0.5);  // FMA
+    if (k == 0) return f - R;
+    dk = static_cast<double>(k);
+    return fma(dk, ln2_hi, -(fma(-dk, ln2_lo, R) - f));  // FMA x2
+  }
+  s = f / (2.0 + f);
+  dk = static_cast<double>(k);
+  z = s * s;
+  i = hx - 0x6147A;
+  w = z * z;
+  j = 0x6B851 - hx;
+  t1 = w * fma(w, fma(w, Lg6, Lg4), Lg2);  // FMA x2
+  t2 = z * fma(w, fma(w, fma(w, Lg7, Lg5), Lg3), Lg1);  // FMA x3
+  i |= j;
+  R = t2 + t1;
+  if (i > 0) {
+    hfsq = (0.5 * f) * f;
+    if (k == 0) return f - fma(-s, hfsq + R, hfsq);  // FMA
+    return fma(dk, ln2_hi, -((hfsq - fma(s, hfsq + R, dk * ln2_lo)) - f));  // FMA x2
+  }
+  if (k == 0) return fma(-s, f - R, f);  // FMA
+  return fma(dk, ln2_hi, -(fma(s, f - R, -(dk * ln2_lo)) - f));  // FMA x2
+}
 
 double sin(double x) {
   double y[2], z = 0.0;

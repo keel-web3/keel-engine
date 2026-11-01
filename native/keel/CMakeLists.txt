@@ -9,6 +9,7 @@
 #   keel_physics    packages/physics: solids and the character
 #   keel_road       packages/road: paths, graphs and fields
 #   keel_tree-mechanics  packages/tree-mechanics: a tree's wood under wind, snow and weight
+#   keel_lit        packages/lit: maths, geometry, the scene, materials and textures as data, and the shaders as text
 #   keel            all of them, for a whole-engine build only
 #
 # keel_module(name DEPS ...) is the only place a dependency is stated. Each one must be in that module's `needs` in
@@ -39,6 +40,7 @@ keel_module(elevation DEPS core)
 keel_module(physics DEPS core)
 keel_module(road DEPS core)
 keel_module(tree-mechanics DEPS core)
+keel_module(lit DEPS core)
 
 add_library(keel INTERFACE)
-target_link_libraries(keel INTERFACE keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)
+target_link_libraries(keel INTERFACE keel_lit keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)

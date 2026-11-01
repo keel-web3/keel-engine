@@ -399,6 +399,21 @@ function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
 
+function litMath(): string[] {
+  const out: string[] = [];
+  for (const [name, count] of [["vector2", 300], ["vector3", 300], ["vector4", 300], ["quaternion", 300], ["euler", 300], ["matrix3", 300], ["matrix4", 200], ["sphere", 300], ["plane", 300], ["box3", 300], ["ray", 300], ["frustum", 300], ["color", 300]] as const) {
+    for (const seed of [1, 0x9e3779b9, 0x85ebca6b]) out.push(line(`lit.math.${name}`, [u(seed), u(count)]));
+  }
+  for (const [fn, seed, lo, hi] of [["asin", 11, -1, 1], ["asin", 12, -1e-3, 1e-3], ["asin", 13, 0.9, 1], ["acos", 14, -1, 1], ["acos", 15, -0.6, 0.6], ["acos", 16, 0.4, 1], ["tan", 17, -0.8, 0.8], ["tan", 18, -6.4, 6.4], ["tan", 19, -1e6, 1e6], ["log", 20, 0, 1], ["log", 21, 0.9, 1.1], ["log", 22, 0, 1e6], ["log", 23, 0, 1e-300]] as const) {
+    out.push(line("lit.math.host", [s(fn), u(seed), u(200000), s(String(lo)), s(String(hi))]));
+  }
+  for (const fn of ["asin", "acos", "tan", "log"]) for (const x of ["0", "-0", "1", "-1", "2", "-2", "0.5", "-0.5", "Infinity", "-Infinity", "NaN", "1e-300", "5e-324", "1.5707963267948966", "1e300"]) out.push(line("lit.math.host1", [s(fn), s(x)]));
+  for (const seed of [3, 5, 8]) out.push(line("lit.math.utils", [u(seed), u(500)]));
+  for (const text of ["rgb(255,0,0)", "rgb(300, 12 , 7)", "rgba(10,20,30,0.5)", "rgb(100%,0%,50%)", "rgba(120%, 5%, 7%, 0.2)", "hsl(120,50%,50%)", "hsla(10.5,33%,75.25%,0.5)", "#ff0", "#FF8000", "#12345", "red", "RebeccaPurple", "nosuch", "cmyk(1,2)", "rgb(1,2)", " "]) for (const space of [0, 1, 2]) out.push(line("lit.math.style", [s(text), u(space)]));
+  out.push(line("lit.math.management", []));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -419,6 +434,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
+  { name: "lit-math", ts: "darwin-arm64", cases: litMath },
 ];
 
 const check = process.argv.includes("--check");
