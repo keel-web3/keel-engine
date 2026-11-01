@@ -90,6 +90,11 @@ std::shared_ptr<const City> city_of(const std::string& token) {
   return std::make_shared<const City>(load_city(save_city(*made)));
 }
 
+}  // namespace
+/** The same city as city.* cases read, for architecture_ops.cpp. */
+std::shared_ptr<const City> city_for_vectors(const std::string& token) { return city_of(token); }
+namespace {
+
 template <class A>
 void add(std::vector<double>& out, const A& a) {
   for (const auto& v : a) out.push_back(static_cast<double>(v));

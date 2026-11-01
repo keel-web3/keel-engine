@@ -1,0 +1,111 @@
+{
+ "id": "keel/architecture",
+ "deps": [
+  "city",
+  "core",
+  "road"
+ ],
+ "parts": {
+  "recipe": "architecture",
+  "identity": "zoning_of: a city and catalogue's landmarks, commons and each lot's archetype. It always runs, once, because those are whole-city draws; after it no lot or block reads another. The roads are the city's RoadGraph through keel_road's Streets: read, never copied",
+  "list": [
+   {
+    "path": "block[n]",
+    "kind": "the district kind of its look",
+    "tags": [
+     "area"
+    ],
+    "on": "city",
+    "source": "block_alone",
+    "id": "kPartBlock + n"
+   },
+   {
+    "path": "block[n].lot[key]",
+    "kind": "its archetype",
+    "tags": [
+     "building"
+    ],
+    "on": "block[n]",
+    "source": "building_alone: plan_lot, with_approaches, with_site_access",
+    "id": "BuildingPlan.part, from the lot's own id; carried by each box and capsule in PlanWorld.box_parts and capsule_parts"
+   },
+   {
+    "path": "block[n].lot[key].<name>[i]",
+    "kind": "the TS name of a massing op or finishing function: BuildingPlan.parts",
+    "tags": [
+     "piece"
+    ],
+    "on": "its lot",
+    "source": "plan_lot: a run [from, to) of plan.solids",
+    "id": "the building's"
+   },
+   {
+    "path": "street.chunk[i]",
+    "kind": "chunk",
+    "tags": [
+     "street"
+    ],
+    "on": "city",
+    "source": "plan_streets, read by street_chunk",
+    "id": "kPartChunk + i"
+   },
+   {
+    "path": "street.prop[i]",
+    "kind": "lamp, bench, sign, pylon and the rest",
+    "tags": [
+     "prop"
+    ],
+    "on": "its chunk, or city where it has no run of solids",
+    "source": "plan_streets; StreetPlan.parts gives its run of its chunk's solids. A sign alone is traffic_sign_solids",
+    "id": "kPartProp + i"
+   }
+  ],
+  "table": "architecture_parts(blocks, streets): path, kind, tag, on, id",
+  "alone": {
+   "function": "building_alone",
+   "vector": "architecture.lot",
+   "note": "block_alone is architecture.block. architecture.city builds every block in reverse and a spread of lots alone, in C++, and compares bytes to the whole city's. The streets' pieces are placed in order, each keeping clear of those before it, so a chunk or prop can't be computed alone: it is read by name from the one plan. traffic_sign_solids is a true piece alone, architecture.signs"
+  },
+  "lowerLevels": "A solid carries the coarsest level it shows at. block_world and world_of take lod and layer, and box_parts and capsule_parts map each one back to its building",
+  "args": [
+   {
+    "name": "cat",
+    "type": "Catalogue",
+    "note": "data handed in; keel/architecture_catalogue.hpp reads it from JSON for a caller that links keel_codec"
+   },
+   {
+    "name": "city",
+    "type": "City"
+   },
+   {
+    "name": "height",
+    "type": "CityHeight | null",
+    "default": null,
+    "note": "null: flat ground"
+   },
+   {
+    "name": "resident_access_only",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "name": "activity_areas",
+    "type": "bool",
+    "default": false
+   },
+   {
+    "name": "sc",
+    "type": "StreetCatalogue"
+   },
+   {
+    "name": "grid",
+    "type": "StreetGrid",
+    "default": {},
+    "note": "driveways, substations and feeds"
+   }
+  ],
+  "shared": "zoning_of, plans_of and streets_of give the same pointer for the same arguments, and the catalogue reader one copy for one text. A street plan with a grid is the caller's data and isn't held. Each keeps its city, catalogue and ground alive by shared pointer",
+  "save": "save_plans, load_plans, save_streets, load_streets: plain bytes, no pointers. Vectors architecture.city and architecture.streets digest what came back through them",
+  "steps": "PlanCitySteps and PlanStreetsSteps stop where the TS's generators yield, with the same progress numbers: the vectors digest the numbers and drain them against the whole"
+ }
+}

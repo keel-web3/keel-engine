@@ -135,6 +135,13 @@
    "ts": "any"
   },
   {
+   "name": "architecture",
+   "file": "suites/architecture.vec",
+   "sha256": "3d0d9514c4ccf7eabb01475fe4fd606d5858ad1649f75994093464213b363a91",
+   "cases": 34,
+   "ts": "any"
+  },
+  {
    "name": "tree-mechanics",
    "file": "suites/tree-mechanics.vec",
    "sha256": "aefb185e261f5c34bb4aa248a765884b9e088a24c5e72e0e4997bfcfc3f6839d",

@@ -44,6 +44,8 @@ void add_tree_ops(Table& table);
 void add_road_ops(Table& table);
 /** packages/city: vectors/tools/city-ops.ts, op for op. */
 void add_city_ops(Table& table);
+/** packages/architecture: vectors/tools/architecture-ops.ts, op for op. */
+void add_architecture_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 
