@@ -149,6 +149,7 @@ int browser_compile(const std::string&, const std::string&, const TargetProfile&
 }  // namespace
 
 const Builder* android_builder();
+const Builder* ios_builder();
 
 const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   static const Builder gbdk{"GBDK", gbdk_ready, gbdk_compile};
@@ -158,6 +159,7 @@ const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   if (t.builder == "gbdk") return &gbdk;
   if (t.builder == "browser") return &browser;
   if (t.builder == "cmake-native" && t.id == "android") return android_builder();
+  if (t.builder == "cmake-native" && t.id == "ios") return ios_builder();
   return early_builder(t);
 }
 
