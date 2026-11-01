@@ -249,7 +249,7 @@ Object.assign(WORLDGEN_OPS, {
     const out: Tokens = [u(st.chunkSize)];
     for (let k = 0; k < Number(uOf(n!)); k += 1) {
       const c = st.chunk(k - 1, 1 - k);
-      out.push(...mapOut(c.layers), digest(c.things));
+      out.push(...mapOut(c.layers as WorldMap), digest(c.things));
     }
     return out;
   },
