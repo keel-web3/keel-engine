@@ -18,6 +18,7 @@
 #include "lower_c.hpp"
 #include "target.hpp"
 #include "targets.hpp"
+#include "lower_ts.hpp"
 #include "tools.hpp"
 
 namespace fs = std::filesystem;
@@ -411,6 +412,7 @@ int run_build_target(const Args& a) {
   if (target == nullptr) return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
   int code = target_gate(*target, list, a);
   if (code != -1) return code;
+  if (target->builder == "browser") return run_build_browser(a);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   std::string entry = a.plain[0];
   const std::string cut = find_class(target->cls)->cut;

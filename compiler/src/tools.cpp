@@ -1,5 +1,6 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
 #include "tools.hpp"
+#include "lower_ts.hpp"
 #include "target.hpp"
 
 #include <unistd.h>
@@ -105,6 +106,23 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
     std::string names;
     for (const std::string& s : stubs) names += (names.empty() ? "" : ", ") + s;
     return tool_error(Code::MOL0611, entry, "these need a host, in " + base_name(host_path) + ": " + names, json);
+  }
+  if (run_on_ts && !probe) {
+    LoweredTs ts = lower_ts(project, order, reached, base_name(entry), true);
+    Items refused;
+    for (auto& [m, n] : ts.skipped) {
+      Diagnostics found;
+      found.add(Code::MOL0601, n.span, n.piece + ": " + n.reason);
+      refused.emplace_back(found.all()[0], project.files[size_t(m->file)].path);
+    }
+    if (!refused.empty()) return report(refused, json, "error", false);
+    fs::path dir = cache_dir() / ("ts-" + sha256(ts.code + kTsRuntime + kTsRunMain).substr(0, 24));
+    std::string error;
+    if (!write_ts_run(ts, dir.string(), read_file((fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js")).string()), error)) return tool_error(Code::MOL0612, entry, error, json);
+    out.entry = entry;
+    out.exe = (dir / "run").string();
+    out.source = now_digest(project, host);
+    return -1;
   }
   std::string world = world_header(order, lowered);
   if (world.empty()) return tool_error(Code::MOL0601, entry, "this entry has no rules and no events, so there's nothing to run: try `molten parts` or `molten see`", json);
