@@ -1,5 +1,7 @@
 #include "keel/generate/engine.hpp"
 
+#include <iostream>
+
 #include <algorithm>
 
 #include "keel/generate/error.hpp"
@@ -161,6 +163,13 @@ std::optional<Got> Engine::find(const Resolved& r) {
       }
     }
     stats_.unprepared += 1;
+    // Slow, not broken: a load carries on live, and says why it's slow once.
+    const std::string path = path_text(r.request.path);
+    if (warned_.insert(path).second) {
+      const std::string line = "keel generate: " + path + " is `build` but not in the pack, so it generates live";
+      if (config_.warn) config_.warn(line);
+      else std::cerr << line << "\n";
+    }
   }
   return std::nullopt;
 }
@@ -267,6 +276,14 @@ void Engine::begin_load() {
   pool_.clear();
   alive_.clear();
   pooled_bytes_ = 0;
+}
+
+std::vector<std::string> Engine::missing_from_pack(const Pack& pack) const {
+  std::vector<std::string> out;
+  for (const std::string& path : ahead(Mode::build)) {
+    if (!pack.find(resolve(path).key)) out.push_back(path);
+  }
+  return out;
 }
 
 std::vector<std::string> Engine::ahead(Mode mode) const {

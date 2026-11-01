@@ -51,14 +51,14 @@ export { ENGINE_ROOT };
 
 export async function run(argv: readonly string[], { engineRoot = ENGINE_ROOT, cwd = process.cwd() } = {}): Promise<void> {
   const {
-    args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out, target, native, buildDir, generateTool, overlay,
+    args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out, target, native, buildDir, generateTool, pack, overlay,
   } = parseCliArgs(argv, { engineRoot, cwd });
   const profile = loadTarget(engineRoot, target);
   // (An off-chain build is its own route: the on-chain commands never see it, and the ones that lead to publishing refuse it.)
   if (profile.route !== "onchain") {
     if (command === "build" || command === "document") {
       const workspace = await readWorkspace(engineRoot, { projects });
-      const built = await buildForTarget({ engineRoot, target: profile, workspace, out, dev, minify, entryExport, ...(id ? { game: id } : {}), ...(native ? { native } : {}), ...(buildDir ? { buildDir } : {}), ...(generateTool ? { generateTool } : {}), ...(overlay ? { overlay } : {}) });
+      const built = await buildForTarget({ engineRoot, target: profile, workspace, out, dev, minify, entryExport, ...(id ? { game: id } : {}), ...(native ? { native } : {}), ...(buildDir ? { buildDir } : {}), ...(generateTool ? { generateTool } : {}), ...(pack ? { pack } : {}), ...(overlay ? { overlay } : {}) });
       console.log(`${profile.id}: ${built.report.name}, ${built.report.files.length} files, ${kb(built.report.totals.bytes)} (${kb(built.report.totals.gzip)} gzip, ${kb(built.report.totals.brotli)} brotli) -> ${built.dir}`);
       return;
     }

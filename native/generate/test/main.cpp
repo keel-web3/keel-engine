@@ -298,6 +298,28 @@ CASE("prepare.never_changes_bits") {
   REQUIRE(bare->resolve(kPaths[0]).key == hinted->resolve(kPaths[0]).key);
 });
 
+CASE("pack.a_build_path_it_lacks_warns_once_and_a_release_can_list_it") {
+  std::vector<std::string> said;
+  auto text = profile("live", R"("prepare":["foliage(seed: 7) generate: build"])");
+  Config config;
+  config.target = parse_target(text);
+  const Pack empty(write_pack({}));
+  config.pack = &empty;
+  config.warn = [&](const std::string& line) { said.push_back(line); };
+  Engine e(std::move(config));
+  add_flora_sources(e);
+  const Got first = e.get("foliage(seed: 7)");
+  e.begin_load();
+  const Got second = e.get("foliage(seed: 7)");
+  REQUIRE(first.from == From::generated);
+  REQUIRE(second.from == From::generated);
+  REQUIRE(said.size() == 1);
+  REQUIRE(said[0].find("foliage(") != std::string::npos);
+  REQUIRE(e.missing_from_pack(empty).size() == 1);
+  const Pack full(write_pack({{e.resolve("foliage(seed: 7)").key, *first.bytes}}));
+  REQUIRE(e.missing_from_pack(full).empty());
+});
+
 CASE("prepare.an_unprepared_piece_is_live") {
   auto e = engine_of(profile("build"));
   REQUIRE(e->get("hills(seed: 7)").from == From::generated);
@@ -418,10 +440,28 @@ CASE("fix.most_specific_wins") {
   REQUIRE(e->resolve("foliage(seed: 6).art.texture").request.arg("size") == "8");
 });
 
+CASE("fix.anim_and_camera_reach_the_engine") {
+  REQUIRE(parse_fix_line("sedan.anim.drive frames: 4 view: eight").args.at("frames") == "4");
+  REQUIRE(parse_fix_line("sedan.anim.drive view: top").args.at("view") == "top");
+  REQUIRE(parse_fix_line("sedan.camera view: side").args.at("view") == "side");
+  REQUIRE(parse_fix_line("game.camera = top_down").replace == "top_down");
+  test::refuses("GEN209", [] { parse_fix_line("sedan.anim.drive frames: 0"); });
+  test::refuses("GEN209", [] { parse_fix_line("sedan.anim.drive frames: lots"); });
+  test::refuses("GEN209", [] { parse_fix_line("sedan.anim.drive view: sideways"); });
+  test::refuses("GEN209", [] { parse_fix_line("sedan.camera frames: 4"); });
+  // A frame count changes the key, so a baked animation never answers for another.
+  auto plain = engine_of(profile("live"));
+  auto fixed = engine_of(profile("live", R"("fix":["foliage.anim.sway frames: 4"])"));
+  const Resolved a = plain->resolve("foliage(seed: 7).anim.sway"), b = fixed->resolve("foliage(seed: 7).anim.sway");
+  REQUIRE(b.request.arg("frames") == "4");
+  REQUIRE(a.key != b.key);
+});
+
 CASE("fix.refuses_what_needs_molten") {
-  test::refuses("GEN208", [] { parse_fix_line("sedan.anim.drive frames: 4"); });
   test::refuses("GEN208", [] { parse_fix_line("sedan.rule.steer = my.steer_grid"); });
-  test::refuses("GEN208", [] { parse_fix_line("game.camera = top_down"); });
+  test::refuses("GEN208", [] { parse_fix_line("sedan.sound.engine frames: 4"); });
+  test::refuses("GEN208", [] { parse_fix_line("game.rule.waves = my.waves"); });
+  test::refuses("GEN208", [] { parse_fix_line("game.art size: 8"); });
   test::refuses("GEN209", [] { parse_fix_line("sedan.art"); });
   test::refuses("GEN209", [] { parse_fix_line("sedan.art size"); });
 });
