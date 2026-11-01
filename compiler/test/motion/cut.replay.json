@@ -1,0 +1,1 @@
+{"schema":"molten-replay@1","entry":"motion.mol","target":"gbc","seed":1,"frames":3,"inputs":[],"expect":[{"frame":2,"path":"game[0].frames","equals":4},{"frame":2,"path":"game[0].views","equals":-1},{"frame":2,"path":"game[0].from_above","equals":true},{"frame":2,"path":"game[0].camera_view","equals":-2}]}

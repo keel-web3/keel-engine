@@ -53,6 +53,11 @@ struct WorldTable {
   std::string lets;
 };
 
+// A `var ... save "name"`: which store it lives in, and the C++ that reads it.
+struct WorldSave {
+  std::string store, name, column;
+};
+
 struct WorldInput {
   std::string name, space, field, type;  // input.fire, its C++ namespace, name and type.
 };
@@ -65,6 +70,7 @@ struct WorldEntry {
 struct WorldParts {
   std::vector<WorldTable> tables;
   std::vector<WorldInput> inputs;
+  std::vector<WorldSave> saves;
   std::vector<std::string> stubs;   // Names the engine must provide for this build.
   std::vector<std::string> always;  // Calls reading `w` and `report_`.
   std::vector<WorldEntry> sends, spawns, actions;

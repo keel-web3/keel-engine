@@ -107,7 +107,7 @@ struct Stmt : Trivia {
 
 enum class DK {
   // Top level.
-  Module, Use, Const, TypeStruct, TypeEnum, Fn, Recipe, Event, Face, Kind, Space, State, Screen, Always, Vector, Target, StubModule,
+  Module, Use, Const, Anim, TypeStruct, TypeEnum, Fn, Recipe, Event, Face, Kind, Space, State, Screen, Always, Vector, Target, StubModule,
   // Members.
   Fix, Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,

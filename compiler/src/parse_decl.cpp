@@ -397,6 +397,16 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
     d->span = join(d->span, prev().span);
     return d;
   }
+  if (word == "anim") {
+    advance();
+    DeclP d = make_decl(DK::Anim);
+    d->name = expect_ident("an animation name");
+    if (!accept_word("on")) fail(Code::MOL0110, cur().span, "an animation reads `anim name on thing { frames: 16, view: eight }`");
+    d->label = expect_ident("what it animates");
+    d->span = join(d->span, prev().span);
+    field_inits(d->fields);
+    return d;
+  }
   if (word == "kind") { advance(); return block_decl(DK::Kind, Scope::Kind); }
   if (word == "space") { advance(); return block_decl(DK::Space, Scope::Space); }
   if (word == "state") { advance(); return block_decl(DK::State, Scope::State); }

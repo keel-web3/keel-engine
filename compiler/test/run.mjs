@@ -387,6 +387,57 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
     const each = spawnSync(bin, ['replay', join(here, 'each/each.replay.json'), '--json'], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: join(here, '../examples') } })
     check('spawn each makes one row per item, once, from its row', each.status === 0, each.stdout.slice(0, 500))
   }
+  for (const name of ['plain', 'cut']) {
+    const held = spawnSync(bin, ['replay', join(here, `motion/${name}.replay.json`), '--json'], { encoding: 'utf8', cwd: compiler })
+    check(`fix on anim and camera: the ${name} build reads its own frames, view and camera`, held.status === 0, held.stdout.slice(0, 500))
+  }
+  for (const [name, line, code] of [['frames', 'fix Car.anim.drive frames: 0', 'MOL0515'], ['view', 'fix Car.anim.drive view: sideways', 'MOL0515'], ['name', 'fix Car.anim.nope frames: 4', 'MOL0514'], ['owner', 'fix Bus.anim.drive frames: 4', 'MOL0514'], ['field', 'fix Car.anim.drive speed: 4', 'MOL0514'], ['camera value', 'fix game.camera = sideways', 'MOL0'], ['camera owner', 'fix Car.camera view: top', 'MOL0514']]) {
+    const bad = join(out, 'motion_bad.mol')
+    writeFileSync(bad, readFileSync(join(here, 'motion/motion.mol'), 'utf8').replace(line.includes('camera') ? 'fix game.camera = top_down' : 'fix Car.anim.drive frames: 4 view: top', line))
+    const got = spawnSync(bin, ['build', '--target', 'gbc', bad, '-o', join(out, 'motion_bad'), '--json'], { encoding: 'utf8', cwd: compiler })
+    check(`a bad motion fix is refused: ${name}`, got.status !== 0 && got.stdout.includes(code), (got.stdout + got.stderr).slice(0, 300))
+  }
+  {
+    // Save and load through the real stores: a folder natively, localStorage in WASM. A bad save starts a new game.
+    const folder = join(out, 'save')
+    mkdirSync(folder, { recursive: true })
+    const made = spawnSync(bin, ['step', join(here, 'save/keep.mol'), '--ticks', '1', '--seed', '1', '--save', join(folder, 'x.json')], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_RUN_SOURCE: folder } })
+    check('save: the game is written', made.status === 0, (made.stdout + made.stderr).slice(0, 300))
+    const host = join(folder, 'keep')
+    const built = spawnSync('clang++', ['-std=c++20', '-O1', '-w', `-I${folder}`, join(here, 'save/keep.cpp'), '-o', host], { encoding: 'utf8' })
+    check('save: the host compiles', built.status === 0, built.stderr.slice(0, 600))
+    const store = join(folder, 'store')
+    const go = (mode) => spawnSync(host, [mode, store], { encoding: 'utf8' }).stdout.trim()
+    check('save: a first run has nothing to load', go('run') === '25 25 0', go.name)
+    const file = join(store, 'keep-test.save')
+    check('save: load brings back only what save names', go('load') === '26 1 1')
+    const good = readFileSync(file, 'utf8')
+    check('save: the file names its schema', JSON.parse(good).schema === 'molten-save@1')
+    writeFileSync(file, good.replace('"coins":26', '"coins":999'))
+    check('save: a changed file is refused', go('load') === '1 1 0')
+    writeFileSync(file, good.slice(0, good.length - 9))
+    check('save: a cut file is refused', go('load') === '1 1 0')
+    writeFileSync(file, good.replace('molten-save@1', 'molten-save@9'))
+    check('save: another schema is refused', go('load') === '1 1 0')
+    rmSync(store, { recursive: true, force: true })
+    writeFileSync(store, 'not a folder')
+    check('save: a store that can\'t write still plays', go('run') === '25 25 0')
+    if (spawnSync('emcc', ['--version'], { encoding: 'utf8' }).status === 0) {
+      const page = join(folder, 'keep.mjs')
+      const wasm = spawnSync('emcc', ['-std=c++20', '-O1', '-w', `-I${folder}`, join(here, 'save/keep.cpp'), '-sMODULARIZE', '-sEXPORT_ES6', '-sENVIRONMENT=node', '-sEXPORTED_FUNCTIONS=_main,_malloc', '-sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8', '-o', page], { encoding: 'utf8' })
+      check('save: the WASM host compiles', wasm.status === 0, wasm.stderr.slice(0, 600))
+      const script = `import make from ${JSON.stringify(page)}; const lines = []; const items = new Map(); const run = async () => { await make({ print: (l) => lines.push(l) }); };
+globalThis.localStorage = { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: (k) => items.delete(k) };
+await run(); await run();
+Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('blocked'); } });
+await run();
+console.log(JSON.stringify(lines));`
+      const script_file = join(folder, 'page.mjs')
+      writeFileSync(script_file, script)
+      const seen = spawnSync(process.execPath, [script_file], { encoding: 'utf8' })
+      check('save: localStorage keeps it, and a blocked store still plays', seen.stdout.trim() === '["25 25 0","50 25 1","25 25 0"]', (seen.stdout + seen.stderr).slice(0, 400))
+    }
+  }
   const compile = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-fsanitize=undefined', '-fno-sanitize-recover=undefined', `-I${out}`, join(here, 'lower/numbers.cpp'), '-o', exe], { encoding: 'utf8' })
   check('numbers compiles', compile.status === 0, compile.stderr)
   if (compile.status === 0) {

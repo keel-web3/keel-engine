@@ -61,6 +61,7 @@ bool read_file(const std::string& path, bool requested, Project& project, Diagno
   project.files.push_back(std::move(source));
   auto module = parse_module(project.files.back().text, index, diags);
   if (!module) return false;
+  expand_anims(*module, diags);
   project.modules.push_back(std::move(module));
   return true;
 }

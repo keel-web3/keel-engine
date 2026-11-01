@@ -1,0 +1,32 @@
+// A target's own frames, view and camera, read by a rule so a replay can see them.
+
+module test.motion
+
+type Camera = chase | top_down
+
+const CAMERA: Camera = chase
+const CAMERA_VIEW: i32 = 16
+
+anim drive on Car { frames: 16, view: eight }
+
+event begin { seed: u32 }
+
+state game {
+  var frames: i32 = 0
+  var views: i32 = 0
+  var from_above: bool = false
+  var camera_view: i32 = 0
+
+  rule read {
+    frames = drive_frames
+    views = drive_views
+    from_above = CAMERA == top_down
+    camera_view = CAMERA_VIEW
+  }
+}
+
+target gbc {
+  fix Car.anim.drive frames: 4 view: top
+  fix game.camera = top_down
+  fix game.camera view: side
+}

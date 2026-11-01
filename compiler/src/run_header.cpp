@@ -8,9 +8,16 @@ const char* const kRunHeader = R"RUNTIME(// molten_run.hpp: reading and writing 
 #pragma once
 #include <charconv>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <functional>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <unordered_map>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "molten.hpp"
 
 namespace mol {
@@ -458,6 +465,161 @@ inline std::string game_step(Game& g, const mol::Json& request) {
   }
   return game_snapshot(g);
 }
+
+// A host's place to keep text by name. Having none is fine: a sandboxed page can't keep, and the game still plays.
+class SaveStore {
+ public:
+  virtual ~SaveStore() = default;
+  virtual std::optional<std::string> read(const std::string& name) = 0;
+  virtual void write(const std::string& name, const std::string& text) = 0;
+  virtual void clear(const std::string& name) = 0;
+};
+
+struct SavedJson {
+  std::string out = "{";
+  std::string store;  // A build has one store: the compiler refuses a second name.
+  bool first = true;
+  template <class T> void var(const char* name_of_store, const char* name, const T& value) {
+    store = name_of_store;
+    out += (first ? "" : ",") + mol::text_json(name) + ":";
+    first = false;
+    mol::to_json(out, value);
+  }
+};
+
+struct SavedRead {
+  const mol::Json& vars;
+  bool whole = true;
+  std::vector<std::function<void()>> sets;
+  template <class T> void var(const char*, const char* name, T& value) {
+    if (!vars.has(name)) { whole = false; return; }
+    // Read into a copy, so a save that fails part way leaves the game as it was.
+    auto copy = std::make_shared<T>(value);
+    mol::from_json(vars.at(name), *copy);
+    sets.push_back([&value, copy] { value = *copy; });
+  }
+};
+
+inline std::string save_sum(const std::string& text) {
+  mol::Digest d;
+  d.text(text);
+  return mol::hex16(d.h);
+}
+
+// One file's text: what `save` keeps, and a sum over it so a damaged file is refused and not half read.
+inline std::string save_text(Game& g) {
+  SavedJson s;
+  saved(g.w, s);
+  std::string vars = s.out + "}";
+  return "{\"schema\":\"molten-save@1\",\"store\":" + mol::text_json(s.store) + ",\"sum\":\"" + save_sum(vars) + "\",\"vars\":" + vars + "}";
+}
+
+inline std::string save_name(Game& g) {
+  SavedJson s;
+  saved(g.w, s);
+  return s.store;
+}
+
+// True if the text was a good save of this game, and is now in it. False leaves the game alone: a bad save starts a new game, never a broken one.
+inline bool load_text(Game& g, const std::string& text) {
+  mol::JsonReader reader(text);
+  mol::Json j = reader.value();
+  if (reader.bad || !j.has("schema") || !j.has("vars") || !j.has("sum") || !j.has("store")) return false;
+  if (j.at("schema").text != "molten-save@1" || j.at("store").text != save_name(g)) return false;
+  size_t from = text.find("\"vars\":");
+  if (from == std::string::npos || text.empty() || text.back() != '}') return false;
+  if (save_sum(text.substr(from + 7, text.size() - from - 8)) != j.at("sum").text) return false;
+  SavedRead r{j.at("vars")};
+  saved(g.w, r);
+  if (!r.whole) return false;
+  for (auto& set : r.sets) set();
+  return true;
+}
+
+// A store for a host: writes only what changed.
+struct Keeper {
+  SaveStore* store = nullptr;
+  std::string last;
+  bool restore(Game& g) {
+    if (store == nullptr || save_name(g).empty()) return false;
+    std::optional<std::string> text = store->read(save_name(g));
+    if (!text || !load_text(g, *text)) return false;
+    last = *text;
+    return true;
+  }
+  void keep(Game& g) {
+    if (store == nullptr || save_name(g).empty()) return;
+    std::string now = save_text(g);
+    if (now == last) return;
+    store->write(save_name(g), now);
+    last = std::move(now);
+  }
+  void forget(Game& g) {
+    if (store != nullptr && !save_name(g).empty()) store->clear(save_name(g));
+    last.clear();
+  }
+};
+
+#ifdef __EMSCRIPTEN__
+// A page: localStorage, and any throw from it means nothing's kept. These run inside try, so a blocked store only reads as empty.
+EM_JS(char*, molten_store_read, (const char* name), {
+  try {
+    const value = localStorage.getItem(UTF8ToString(name));
+    if (value === null) return 0;
+    const size = lengthBytesUTF8(value) + 1, at = _malloc(size);
+    stringToUTF8(value, at, size);
+    return at;
+  } catch (e) { return 0; }
+});
+EM_JS(void, molten_store_write, (const char* name, const char* text), {
+  try { localStorage.setItem(UTF8ToString(name), UTF8ToString(text)); } catch (e) {}
+});
+EM_JS(void, molten_store_clear, (const char* name), {
+  try { localStorage.removeItem(UTF8ToString(name)); } catch (e) {}
+});
+class HostStore final : public SaveStore {
+ public:
+  explicit HostStore(std::string prefix) : prefix_(std::move(prefix)) {}
+  std::optional<std::string> read(const std::string& name) override {
+    char* at = molten_store_read((prefix_ + name).c_str());
+    if (at == nullptr) return std::nullopt;
+    std::string out = at;
+    std::free(at);
+    return out;
+  }
+  void write(const std::string& name, const std::string& text) override { molten_store_write((prefix_ + name).c_str(), text.c_str()); }
+  void clear(const std::string& name) override { molten_store_clear((prefix_ + name).c_str()); }
+ private:
+  std::string prefix_;
+};
+#else
+// A folder: one file a store, written beside itself and moved into place, so a crash mid-write leaves the last save.
+class HostStore final : public SaveStore {
+ public:
+  explicit HostStore(std::string folder) : folder_(std::move(folder)) {}
+  std::optional<std::string> read(const std::string& name) override {
+    std::ifstream in(path(name), std::ios::binary);
+    if (!in) return std::nullopt;
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    return buffer.str();
+  }
+  void write(const std::string& name, const std::string& text) override {
+    std::error_code ec;
+    std::filesystem::create_directories(folder_, ec);
+    const std::string temp = path(name) + ".new";
+    { std::ofstream(temp, std::ios::binary) << text; }
+    std::filesystem::rename(temp, path(name), ec);
+  }
+  void clear(const std::string& name) override {
+    std::error_code ec;
+    std::filesystem::remove(path(name), ec);
+  }
+ private:
+  std::string path(const std::string& name) const { return folder_ + "/" + name + ".save"; }
+  std::string folder_;
+};
+#endif
 
 }  // namespace molten_game
 

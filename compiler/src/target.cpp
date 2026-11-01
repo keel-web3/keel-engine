@@ -186,10 +186,95 @@ void fix_art(Project& project, Decl& fix, const std::vector<std::string>& words,
   project.sprites.push_back(sprite);
 }
 
+ExprP int_expr(const Span& span, long long value) {
+  ExprP e = std::make_unique<Expr>();
+  e->kind = EK::Int;
+  e->span = span;
+  e->text = std::to_string(std::llabs(value));
+  if (value >= 0) return e;
+  ExprP minus = std::make_unique<Expr>();
+  minus->kind = EK::Unary;
+  minus->span = span;
+  minus->text = "-";
+  minus->kids.push_back(std::move(e));
+  return minus;
+}
+
+// A view as a number a rule can read: how many angles, or -1 top, -2 side. 0 isn't a view.
+int view_number(const std::string& word) {
+  if (word == "one") return 1;
+  if (word == "four") return 4;
+  if (word == "eight") return 8;
+  if (word == "sixteen") return 16;
+  if (word == "top") return -1;
+  return word == "side" ? -2 : 0;
+}
+
+Decl* find_const(Project& project, const std::string& name) { return find_decl(project, DK::Const, name); }
+
+void fix_view(Decl& target, const FieldInit& f, Diagnostics& d) {
+  std::string word = format_expr(*f.value);
+  int view = view_number(word);
+  if (view == 0) d.add(Code::MOL0515, f.span, "`" + word + "` isn't a view");
+  else target.value = int_expr(f.span, view);
+}
+
+void fix_anim(Project& project, Decl& fix, const std::vector<std::string>& words, Diagnostics& d) {
+  auto at = std::find(words.begin(), words.end(), "anim");
+  if (at + 1 == words.end()) {
+    d.add(Code::MOL0514, fix.span, "`.anim` needs a name after it");
+    return;
+  }
+  Decl* anim = find_decl(project, DK::Anim, *(at + 1));
+  if (anim == nullptr || anim->label != words[0]) {
+    d.add(Code::MOL0514, fix.span, "no `anim " + *(at + 1) + " on " + words[0] + "` is declared");
+    return;
+  }
+  if (fix.fields.empty()) d.add(Code::MOL0514, fix.span, "an animation fix takes frames and view");
+  for (FieldInit& f : fix.fields) {
+    if (f.name == "frames") {
+      long long frames = std::strtoll(format_expr(*f.value).c_str(), nullptr, 10);
+      if (frames < 1) d.add(Code::MOL0515, f.span, "an animation has at least one frame");
+      else find_const(project, anim->name + "_frames")->value = int_expr(f.span, frames);
+    } else if (f.name == "view") {
+      fix_view(*find_const(project, anim->name + "_views"), f, d);
+    } else {
+      d.add(Code::MOL0514, f.span, "an animation fix takes frames and view");
+    }
+  }
+}
+
+// The game's camera is `const CAMERA` and `const CAMERA_VIEW`, so `= top_down` is checked like any value.
+void fix_camera(Project& project, Decl& fix, const std::vector<std::string>& words, Diagnostics& d) {
+  if (words[0] != "game") {
+    d.add(Code::MOL0514, fix.span, "a camera fix reads `fix game.camera = ...` or `fix game.camera view: top`");
+    return;
+  }
+  Decl* camera = find_const(project, "CAMERA");
+  if (camera == nullptr) {
+    d.add(Code::MOL0514, fix.span, "this game declares no `const CAMERA`");
+    return;
+  }
+  if (fix.target) camera->value = take_value(fix);
+  for (FieldInit& f : fix.fields) {
+    Decl* view = f.name == "view" ? find_const(project, "CAMERA_VIEW") : nullptr;
+    if (view == nullptr) d.add(Code::MOL0514, f.span, f.name == "view" ? "this game declares no `const CAMERA_VIEW`" : "a camera fix takes a value and view");
+    else fix_view(*view, f, d);
+  }
+}
+
 void apply_fix(Project& project, Decl& fix, Diagnostics& d) {
   std::vector<std::string> words = path_words(*fix.value);
-  if (std::find(words.begin(), words.end(), "anim") != words.end() || std::find(words.begin(), words.end(), "camera") != words.end() || std::find(words.begin(), words.end(), "texture") != words.end()) {
-    d.add(Code::MOL0601, fix.span, "`fix` on animation, cameras and textures isn't lowered yet");
+  if (std::find(words.begin(), words.end(), "anim") != words.end()) {
+    fix_anim(project, fix, words, d);
+    return;
+  }
+  if (std::find(words.begin(), words.end(), "camera") != words.end()) {
+    fix_camera(project, fix, words, d);
+    return;
+  }
+  if (std::find(words.begin(), words.end(), "texture") != words.end()) {
+    d.add(Code::MOL0601, fix.span, "`fix` on textures isn't lowered yet");
     return;
   }
   auto rule_at = std::find(words.begin(), words.end(), "rule");
@@ -210,6 +295,36 @@ void apply_fix(Project& project, Decl& fix, Diagnostics& d) {
 }
 
 }  // namespace
+
+void expand_anims(Module& module, Diagnostics& diags) {
+  std::vector<DeclP> made;
+  for (DeclP& a : module.decls) {
+    if (a->kind != DK::Anim) continue;
+    long long frames = 1;
+    int views = 1;
+    for (const FieldInit& f : a->fields) {
+      std::string word = f.value ? format_expr(*f.value) : "";
+      if (f.name == "frames") frames = std::strtoll(word.c_str(), nullptr, 10);
+      else if (f.name == "view") views = view_number(word);
+      else diags.add(Code::MOL0514, f.span, "an animation takes frames and view");
+    }
+    if (frames < 1 || views == 0) diags.add(Code::MOL0515, a->span, "an animation has at least one frame, and a view from one, four, eight, sixteen, top, side");
+    auto constant = [&](const std::string& name, long long value) {
+      DeclP c = std::make_unique<Decl>();
+      c->kind = DK::Const;
+      c->span = a->span;
+      c->name = name;
+      c->type = std::make_unique<TypeRef>();
+      c->type->span = a->span;
+      c->type->name = "i32";
+      c->value = int_expr(a->span, value);
+      made.push_back(std::move(c));
+    };
+    constant(a->name + "_frames", frames);
+    constant(a->name + "_views", views);
+  }
+  for (DeclP& c : made) module.decls.push_back(std::move(c));
+}
 
 void set_active_target(const std::string& name) { active() = name; }
 const std::string& active_target() { return active(); }

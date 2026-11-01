@@ -273,6 +273,11 @@ std::string format_header(const Decl& d) {
       return "stub module " + d.name;
     case DK::Use:
       return "use " + d.name;
+    case DK::Anim: {
+      std::string out = "anim " + d.name + " on " + d.label + " {";
+      for (size_t i = 0; i < d.fields.size(); i += 1) out += (i > 0 ? ", " : " ") + d.fields[i].name + ": " + format_expr(*d.fields[i].value);
+      return out + " }";
+    }
     case DK::Const:
       return std::string(d.stub ? "stub " : "") + "const " + d.name + ": " + format_type(*d.type) + (d.value ? " = " + format_expr(*d.value) : "");
     case DK::TypeStruct:

@@ -1715,6 +1715,10 @@ class Lowering {
       if (m->kind == DK::Rule) piece_rule(state, *m, table);
     }
     if (reached_.tools) piece_columns(state, table);
+    for (DeclP& m : state.members) {
+      if (m->kind == DK::Var && !m->save.empty() && !world_.saves.empty() && world_.saves[0].store != m->save.substr(1, m->save.size() - 2)) skip(m->span, state.name + "." + m->name, "a module saves to one name so far");
+      else if (m->kind == DK::Var && !m->save.empty()) world_.saves.push_back({m->save.substr(1, m->save.size() - 2), m->name, "w." + world_name() + table + "." + cpp_name(m->name, false) + "[0]"});
+    }
     piece_spawn(state, table);
     if (std::find(table_order_.begin(), table_order_.end(), table) == table_order_.end()) table_order_.push_back(table);
     if (reached_.tools) piece_lets(state, table);
@@ -2426,6 +2430,10 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
       }
       out += "  }\n";
     }
+  }
+  out += "}\n\n// What `save` keeps: state, not the running world. Rows start again from the game's own begin.\ntemplate <class V> inline void saved(World& w, V& v) {\n  (void)w;\n  (void)v;\n";
+  for (Module* m : order) {
+    for (const WorldSave& s : lowered[m].world.saves) out += "  v.var(" + jq(s.store) + ", " + jq(s.name) + ", " + s.column + ");\n";
   }
   out += "}\n\ntemplate <class V> inline void lets(World& w, V& v) {\n  (void)w;\n  (void)v;\n";
   for (Module* m : order) {
