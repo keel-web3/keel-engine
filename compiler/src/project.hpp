@@ -23,6 +23,7 @@ struct SpriteFix {
   Span span;
   std::string recipe, view, style, name;
   int size = 16, colours = 3;
+  int mesh = 0, far = 0;     // Triangles of its near and far mesh levels. 0 leaves only the sheet.
   std::vector<std::pair<std::string, std::string>> args;  // Named argument, as written.
 };
 

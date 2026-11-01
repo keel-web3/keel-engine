@@ -417,7 +417,7 @@ class CLower {
   int sprites_of(const Expr& e) {
     if (e.kind != EK::Call || e.decl == nullptr) return 0;
     if (e.decl->name == "draw.sheet") return 2;
-    if (e.decl->name == "draw.spot") return 1;
+    if (e.decl->name == "draw.spot" || e.decl->name == "draw.model" || e.decl->name == "draw.point") return 1;
     return 0;
   }
 
@@ -755,7 +755,7 @@ class CLower {
         return short_of(*e.decl) + "_" + e.decl->name + "(" + args + ")";
       }
       case Ref::Stub: {
-        static const std::set<std::string> known = {"draw.sheet", "draw.spot", "show.camera", "show.meter"};
+        static const std::set<std::string> known = {"draw.sheet", "draw.spot", "show.camera", "show.meter", "draw.model", "draw.point", "show.follow"};
         if (e.decl == nullptr || known.count(e.decl->name) == 0) throw Unreached{e.span, "stub `" + (e.decl != nullptr ? e.decl->name : e.text) + "` doesn't reach " + project_.target};
         std::string name = e.decl->name;
         std::replace(name.begin(), name.end(), '.', '_');

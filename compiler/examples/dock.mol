@@ -94,3 +94,28 @@ target gbc {
     text "LR GOOD  B OUT"
   }
 }
+
+// The early 3D class shows the dock as GBC does: one good at a time, over the paused scene.
+target n64 {
+  fn good_name(i: u8) -> text {
+    if i == 0 {
+      return "ORE"
+    }
+    if i == 1 {
+      return "FOOD"
+    }
+    return if i == 2 { "TOOLS" } else { "GEMS" }
+  }
+
+  screen Dock whole when game.docked {
+    tier core
+
+    text "STATION DOCK"
+    text "{good_name(game.item)}"
+    text "BUY {small.price(game.item, game.kills)}"
+    text "HOLD {game.cargo[game.item]}"
+    text "{game.credits} CR"
+    text "A BUY  UP SELL"
+    text "LR GOOD  B OUT"
+  }
+}

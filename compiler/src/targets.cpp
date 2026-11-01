@@ -33,7 +33,7 @@ const std::vector<TargetClass>& target_classes() {
   static const std::vector<TargetClass> classes = {
       {"tiles-8", "8-bit tiles", "gbc", "q8 and q4 fixed point, in 16 bits", "tiles, sprites and palettes, everything built ahead", "build", true},
       {"tiles-16", "16-bit tiles", "gbc", "q8 and q4 fixed point, in 16 bits", "the same, with 15 colours a sprite and more layers", "build", true},
-      {"early-3d", "Early 3D", "", "fixed point or weak float", "low-poly levels, small textures, an 8-view fallback", "build", false},
+      {"early-3d", "Early 3D", "n64", "q8 and q4 fixed point, in 16 bits", "mesh levels from the recipe, baked light, an 8-view fallback", "build", true},
       {"fixed-gpu", "Fixed GPU", "", "float", "baked lighting and palettes, no shaders", "build", false},
       {"early-shaders", "Early shaders", "", "float", "a small shader set per console", "build", false},
       {"modern-gpu", "Modern GPU", "", "float", "the C++ engine with keel_gpu", "first_run", false},

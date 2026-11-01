@@ -17,6 +17,12 @@ std::string& active() {
   return name;
 }
 
+// A console inside a class: the class's cut applies, then this block's fixes on top.
+std::string& overlay() {
+  static std::string name;
+  return name;
+}
+
 Decl* find_base(Project& project, const Decl& piece) {
   for (auto& m : project.modules) {
     for (DeclP& d : m->decls) {
@@ -161,8 +167,12 @@ void fix_art(Project& project, Decl& fix, const std::vector<std::string>& words,
       sprite.style = value;
     } else if (f.name == "as") {
       sprite.name = value;
+    } else if (f.name == "mesh") {
+      sprite.mesh = std::atoi(value.c_str());
+    } else if (f.name == "far") {
+      sprite.far = std::atoi(value.c_str());
     } else {
-      d.add(Code::MOL0514, f.span, "a sprite fix takes view, size, colours, style and as");
+      d.add(Code::MOL0514, f.span, "a sprite fix takes view, size, colours, style, as, mesh and far");
     }
   }
   static const char* const views[] = {"one", "four", "eight", "sixteen", "top", "side"};
@@ -170,8 +180,9 @@ void fix_art(Project& project, Decl& fix, const std::vector<std::string>& words,
     d.add(Code::MOL0515, fix.span, "`" + sprite.view + "` isn't a view");
     return;
   }
-  if (sprite.size != 16 || sprite.colours != 3) {
-    d.add(Code::MOL0515, fix.span, "a sheet is 16 pixels and 3 colours so far, the shape a two-sprite ship takes");
+  bool early_3d = project.target == "n64" || project.target == "ps1" || project.target == "saturn" || project.target == "ds";
+  if (early_3d ? (sprite.size != 16 && sprite.size != 32) || sprite.colours != 15 || sprite.far > sprite.mesh : sprite.size != 16 || sprite.colours != 3 || sprite.mesh != 0) {
+    d.add(Code::MOL0515, fix.span, early_3d ? "a sheet here is 16 or 32 pixels and 15 colours, and `far` is no more than `mesh`" : "a sheet is 16 pixels and 3 colours so far, the shape a two-sprite ship takes");
     return;
   }
   if (root->kind != EK::Call) {
@@ -183,6 +194,13 @@ void fix_art(Project& project, Decl& fix, const std::vector<std::string>& words,
     sprite.args.emplace_back(name, format_expr(*root->kids[i]));
   }
   if (sprite.name.empty()) sprite.name = "sheet" + std::to_string(project.sprites.size());
+  // A console's own fix takes the place of the class's fix for the same key.
+  for (SpriteFix& known : project.sprites) {
+    if (known.recipe == sprite.recipe && known.args == sprite.args) {
+      known = sprite;
+      return;
+    }
+  }
   project.sprites.push_back(sprite);
 }
 
@@ -327,6 +345,8 @@ void expand_anims(Module& module, Diagnostics& diags) {
 }
 
 void set_active_target(const std::string& name) { active() = name; }
+void set_active_fix(const std::string& name) { overlay() = name; }
+const std::string& active_fix() { return overlay(); }
 const std::string& active_target() { return active(); }
 
 void apply_target(Project& project, const std::string& target, Diagnostics& diags) {
@@ -358,7 +378,7 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
         kept.push_back(std::move(d));
         continue;
       }
-      if (d->name != target || ours.count(m.get()) == 0) continue;
+      if ((d->name != target && d->name != overlay()) || ours.count(m.get()) == 0) continue;
       project.cut = true;
       for (DeclP& piece : d->members) {
         if (piece->kind == DK::Fix) fixes.push_back(std::move(piece));

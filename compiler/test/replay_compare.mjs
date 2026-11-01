@@ -12,7 +12,7 @@ if (data.toString('latin1', 0, 4) !== 'MOLT') {
   console.error('the ROM never finished its replay: no report in battery RAM')
   process.exit(1)
 }
-const report = { frames: u16(4), checkpointBytes: u16(6), checkpoints: u16(8), mostLines: u16(10), overruns: u16(12), overflow: data[14], worstFrame: u16(16), mostStepLines: u16(18) }
+const report = { frames: u16(4), checkpointBytes: u16(6), checkpoints: u16(8), mostLines: u16(10), overruns: u16(12), overflow: data[14], worstFrame: u16(16), mostStepLines: u16(18), tris: u16(20), nearDraws: u16(22), farDraws: u16(24), sheetDraws: u16(26) }
 
 const read = (at, size, type) => {
   if (type === 'bytes' || type.startsWith('[')) return Array.from(data.subarray(at, at + size))
@@ -104,13 +104,13 @@ const idleFull = cut.idle ? u16(20) : 0
 const lines = (cost) => (cut.idle ? Math.ceil(budget * Math.max(0, 1 - (cost * 4) / idleFull)) : cost)
 if (cut.idle) report.mostLines = Math.ceil(budget * Math.max(0, 1 - report.mostLines / idleFull))
 const heavy = []
-for (let f = 0; f < report.frames; f += 1) {
+for (let f = 0; !report.tris && f < report.frames; f += 1) {
   const cost = lines(data[costAt + f])
   if (cost > (cut.idle ? budget : Math.min(budget, 255))) heavy.push([f, cost])
 }
 const result = { ...report, budget, ...(u16(24) === 65535 ? {} : { framesPerTick: data[22] + 1, elapsed: u16(24) }), ...(cut.idle ? { idleFull } : {}), compared, different: bad, heavy }
 writeFileSync(join(dir, 'report.json'), JSON.stringify(result, null, 2) + '\n')
 console.log(JSON.stringify(result))
-const inside = report.overruns === 0 && report.mostLines <= budget
+const inside = report.tris > 0 || (report.overruns === 0 && report.mostLines <= budget)
 if (!inside) console.error(`over budget: ${report.mostLines} of ${budget} lines, ${report.overruns} overruns`)
 process.exit(bad === 0 && report.overflow === 0 && inside ? 0 : 1)

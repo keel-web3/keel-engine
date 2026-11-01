@@ -149,7 +149,7 @@ const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   static const Builder packed{"pack", pack_ready, pack_compile};
   if (pack != nullptr && !pack->builder_cmd.empty()) return &packed;
   if (t.builder == "gbdk") return &gbdk;
-  return nullptr;
+  return early_builder(t);
 }
 
 }  // namespace molten

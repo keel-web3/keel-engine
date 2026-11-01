@@ -14,6 +14,7 @@
 #include <set>
 
 #include "check.hpp"
+#include "early3d.hpp"
 #include "format.hpp"
 #include "lower_c.hpp"
 #include "target.hpp"
@@ -474,6 +475,7 @@ int run_build_target(const Args& a) {
   if (target == nullptr) return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
   int code = target_gate(*target, list, a);
   if (code != -1) return code;
+  if (target->cls == "early-3d") return run_build_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   std::string entry = a.plain[0];
   const std::string cut = find_class(target->cls)->cut;
@@ -520,6 +522,10 @@ int run_fit_target(const Args& a) {
   const TargetList& list = target_list();
   const TargetProfile* target = list.find(a.target);
   if (target == nullptr) return tool_error(Code::MOL0504, "<command line>", "`" + a.target + "` isn't a target", a.json);
+  if (target->cls == "early-3d" && a.opt("cut").empty()) {
+    int gate = target_gate(*target, list, a);
+    return gate != -1 ? gate : run_fit_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
+  }
   // A target with budgets and no builder of its own measures on the one it names, and says so.
   const TargetProfile* measures = target->borrow.empty() ? target : list.find(target->borrow);
   int code = target_gate(*measures, list, a);

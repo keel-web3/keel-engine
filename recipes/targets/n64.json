@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "libdragon",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -20,17 +20,25 @@
   "toolchain": {
     "name": "libdragon and Tiny3D",
     "host": "pc",
-    "probe": "/opt/libdragon/bin/mips64-elf-gcc"
+    "probe": "/opt/libdragon/bin/mips64-elf-gcc",
+    "version": "libdragon preview f26e1c16, Tiny3D f2eccc39"
   },
-  "tester": "ares",
-  "proven": [],
+  "tester": "ares-n64",
+  "proven": [
+    "replay on ares v148, 2026-11-01"
+  ],
   "budgets": {
     "rom": 33554432,
     "ram": 4194304,
+    "texture": 65536,
+    "tris": 3000,
+    "lines": 262,
     "tiles": 128,
     "sprites": 1000,
-    "palettes": 16,
-    "lines": 0
+    "palettes": 16
   },
-  "borrow": "gbc"
+  "borrow": "gbc",
+  "machine": {
+    "plat": "n64"
+  }
 }
