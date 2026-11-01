@@ -24,3 +24,7 @@ One profile per target, `keel-target@1`. `packages/keel/src/target.ts` and `nati
 | `fix` | Lines of `<path> key: value` or `<path> = name(key: value)` |
 
 `onchain` lists only `js` until Sprint 5 proves a WASM member through the Inline audits.
+
+## `machine`
+
+Words for a class's builder and runtime, all optional. For `tiles-8` through GBDK: `plat` (the `RT_` define), `ext`, `lcc` (port), `link`, `cflags`, `colour` (`rgb555`, `mono`, `sms`, `gg`, `nes`), `flipx` and `flipy` (0 for none), `runs` (load tiles a sheet at a time), `hud` (sprites the runtime keeps), `idle` (the cost report is idle counts, not lines), `costAt` (file offset of the per-frame cost), `gamebss` (an area in cart RAM for `game.c`).

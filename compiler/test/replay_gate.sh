@@ -17,8 +17,11 @@ mkdir -p "$out"
 rom=$(built "$("$molten" build --target "$target" "$entry" -o "$out/full" --replay "$replay" --json)")
 frames=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).frames)" "$replay")
 sh "$tester" "$rom" "$out" full "$frames"
-node "$here/replay_compare.mjs" "$out/full" "$out/full.sav" "$replay" "$molten"
+# The pictures are wanted whichever way this goes, and the gate's result stands after them.
+status=0
+node "$here/replay_compare.mjs" "$out/full" "$out/full.sav" "$replay" "$molten" || status=$?
 for f in "$@"; do
   rom=$(built "$("$molten" build --target "$target" "$entry" -o "$out/at$f" --replay "$replay" --frames "$f" --json)")
   sh "$tester" "$rom" "$out" "at$f" "$f"
 done
+exit $status

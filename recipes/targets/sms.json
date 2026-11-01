@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "gbdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -25,5 +25,28 @@
     "probe": "~/.cache/gbdk-4.5.0/bin/lcc"
   },
   "tester": "ares",
-  "proven": []
+  "proven": [
+    "replay state on ares v148, 2026-11-01; not inside one frame yet"
+  ],
+  "budgets": {
+    "rom": 32752,
+    "ram": 8192,
+    "tiles": 256,
+    "sprites": 64,
+    "palettes": 4,
+    "lines": 262
+  },
+  "machine": {
+    "plat": "SMS",
+    "ext": "sms",
+    "lcc": "-mz80:sms",
+    "link": "-Wm-yoA -Wl-j -Wl-m",
+    "colour": "sms",
+    "flipx": "0",
+    "flipy": "0",
+    "runs": "1",
+    "hud": "8",
+    "idle": "1",
+    "costAt": "24576"
+  }
 }

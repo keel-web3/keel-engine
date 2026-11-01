@@ -609,7 +609,19 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const listed = JSON.parse(molten('targets', '--json').out).targets
   const row = (id) => listed.find((t) => t.id === id)
   check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
-  check('8-bit targets share a builder', ['gbc'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
+  check('8-bit targets share a builder', ['gb', 'gbc', 'nes', 'sms', 'gg'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
+  for (const [id, file] of [['gb', 'game.gb'], ['nes', 'game.nes'], ['sms', 'game.sms'], ['gg', 'game.gg']]) {
+    if (!row(id).present || row(id).present === 'no') continue
+    const dir = join(scratch, 'one-source-' + id)
+    const built = spawnSync(bin, ['build', '--target', id, game, '-o', dir, '--replay', play, '--json'], { encoding: 'utf8', cwd: compiler })
+    check(`one source builds for ${id}`, built.status === 0 && existsSync(join(dir, file)), built.stdout.slice(0, 300))
+  }
+  check('a NES cart is MMC1 with battery RAM', (() => {
+    const file = join(scratch, 'one-source-nes', 'game.nes')
+    if (!existsSync(file)) return true
+    const head = readFileSync(file)
+    return head.length === 16 + 32768 && head[6] === 0x12 && head[7] === 8 && head[10] === 0x90
+  })())
   check('licensed targets show locked', ['switch', 'switch2', 'ps4', 'ps5', 'xbox-one', 'xbox-series'].every((id) => row(id).locked === true))
   check('gbc says what proves it', row('gbc').proven.length > 0 && row('gba').proven.length === 0)
   const pack = join(here, 'standin_pack')

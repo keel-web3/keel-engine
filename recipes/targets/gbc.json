@@ -37,6 +37,9 @@
     "lines": 154
   },
   "machine": {
-    "plat": "gbc"
+    "plat": "GBC",
+    "ext": "gbc",
+    "lcc": "",
+    "link": "-Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yC -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000"
   }
 }

@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "gbdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -25,5 +25,22 @@
     "probe": "~/.cache/gbdk-4.5.0/bin/lcc"
   },
   "tester": "sameboy",
-  "proven": []
+  "proven": [
+    "replay state on sameboy, 2026-11-01; not inside one frame yet"
+  ],
+  "budgets": {
+    "rom": 1900000,
+    "ram": 8192,
+    "tiles": 256,
+    "sprites": 40,
+    "palettes": 2,
+    "lines": 154
+  },
+  "machine": {
+    "plat": "DMG",
+    "ext": "gb",
+    "lcc": "",
+    "link": "-Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000",
+    "colour": "mono"
+  }
 }

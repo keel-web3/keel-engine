@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "gbdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -25,5 +25,29 @@
     "probe": "~/.cache/gbdk-4.5.0/bin/lcc"
   },
   "tester": "ares",
-  "proven": []
+  "proven": [
+    "replay state on ares v148, 2026-11-01; not inside one frame yet"
+  ],
+  "budgets": {
+    "rom": 32768,
+    "ram": 5376,
+    "tiles": 256,
+    "sprites": 64,
+    "palettes": 3,
+    "lines": 262
+  },
+  "machine": {
+    "plat": "NES",
+    "ext": "nes",
+    "lcc": "-mmos6502:nes",
+    "link": "-Wm-yoA -Wl-j -Wl-m -Wl-b_CODE=0x8000 -Wl-b_GAME=0x6000",
+    "colour": "nes",
+    "flipx": "64",
+    "flipy": "128",
+    "hud": "8",
+    "idle": "1",
+    "costAt": "28672",
+    "cflags": "-Wf--no-zp-spill",
+    "gamebss": "_GAME"
+  }
 }
