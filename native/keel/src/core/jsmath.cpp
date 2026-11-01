@@ -23,7 +23,10 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <limits>
+
+#include "keel/dmath.hpp"
 
 namespace keel::jsmath {
 namespace {
@@ -382,24 +385,6 @@ inline double kernel_tan(double x, double y, int iy) {
       const double a = -1.0 / w;
       const double t = std::bit_cast<double>(std::bit_cast<std::uint64_t>(a) & 0xFFFFFFFF00000000ull);
       s = fma(t, z, 1.0);  // FMA
-  static constexpr double one = 1.0, pio4 = 7.85398163397448278999e-01, pio4lo = 3.06161699786838301793e-17,
-                          T[] = {3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762260521377e-02, 2.18694882948595424599e-02, 8.86323982359930005737e-03,
-                                 3.59207910759131235356e-03, 1.45620945432529025516e-03, 5.88041240820264096874e-04, 2.46463134818469906812e-04, 7.81794442939557092300e-05,
-                                 7.14072491382608190305e-05, -1.85586374855275456654e-05, 2.59073051863633712884e-05};
-  double z, r, v, w, s;
-  std::int32_t hx = high_word(x), ix = hx & 0x7FFFFFFF;
-  if (ix < 0x3E300000) {
-    if (static_cast<int>(x) == 0) {
-      const std::uint32_t low = low_word(x);
-      if (((static_cast<std::uint32_t>(ix) | low) | static_cast<std::uint32_t>(iy + 1)) == 0) return one / std::fabs(x);
-      if (iy == 1) return x;
-      double a, t;
-      z = w = x + y;
-      set_low_word(z, 0);
-      v = y - (z - x);
-      t = a = -one / w;
-      set_low_word(t, 0);
-      s = fma(t, z, one);  // FMA
       return fma(a, fma(t, v, s), t);  // FMA x2
     }
   }
@@ -430,32 +415,8 @@ inline double kernel_tan(double x, double y, int iy) {
   v = r - (z - x);
   const double a = -1.0 / w;
   const double t = std::bit_cast<double>(std::bit_cast<std::uint64_t>(a) & 0xFFFFFFFF00000000ull);
-  r = fma(T[0], s, r);  // FMA (r += T[0] * s)
-  w = x + r;
-  if (ix >= 0x3FE59428) {
-    v = iy;
-    return (1 - ((hx >> 30) & 2)) * fma(-2.0, x - (w * w / (w + v) - r), v);  // FMA
-  }
-  if (iy == 1) return w;
-  double a, t;
-  z = w;
-  set_low_word(z, 0);
-  v = r - (z - x);
-  t = a = -1.0 / w;
-  set_low_word(t, 0);
   s = fma(t, z, 1.0);  // FMA
   return fma(a, fma(t, v, s), t);  // FMA x2
-}
-
-}  // namespace
-
-double tan(double x) {
-  double y[2], z = 0.0;
-  const std::int32_t ix = high_word(x) & 0x7FFFFFFF;
-  if (ix <= 0x3FE921FB) return kernel_tan(x, z, 1);
-  if (ix >= 0x7FF00000) return x - x;
-  const std::int32_t n = rem_pio2(x, y);
-  return kernel_tan(y[0], y[1], 1 - ((n & 1) << 1));
 }
 
 constexpr double kPio2Hi = 1.57079632679489655800e+00, kPio2Lo = 6.12323399573676603587e-17, kPio4Hi = 7.85398163397448278999e-01, kPS0 = 1.66666666666666657415e-01,
@@ -555,6 +516,50 @@ double acos(double x) {
   w = fma(r, s, c);  // FMA
   return 2.0 * (df + w);
 }
+
+double log2(double x) {
+  static const double two54 = 1.80143985094819840000e+16, ivln2hi = 1.44269504072144627571e+00, ivln2lo = 1.67517131648865118103e-10;
+  static const double Lg1 = 6.666666666666735130e-01, Lg2 = 3.999999999940941908e-01, Lg3 = 2.857142874366239149e-01, Lg4 = 2.222219843214978396e-01, Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01, Lg7 = 1.479819860511658591e-01;
+  std::uint64_t bits;
+  std::memcpy(&bits, &x, 8);
+  std::int32_t hx = static_cast<std::int32_t>(bits >> 32), k = 0;
+  const std::uint32_t lx = static_cast<std::uint32_t>(bits);
+  if (hx < 0x00100000) {
+    if (((hx & 0x7fffffff) | lx) == 0) return -std::numeric_limits<double>::infinity();
+    if (hx < 0) return std::numeric_limits<double>::quiet_NaN();
+    k -= 54;
+    x *= two54;
+    std::memcpy(&bits, &x, 8);
+    hx = static_cast<std::int32_t>(bits >> 32);
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  if (hx == 0x3ff00000 && static_cast<std::uint32_t>(bits) == 0) return 0.0;
+  k += (hx >> 20) - 1023;
+  hx &= 0x000fffff;
+  const std::int32_t i = (hx + 0x95f64) & 0x100000;
+  bits = (bits & 0xffffffffULL) | (static_cast<std::uint64_t>(static_cast<std::uint32_t>(hx | (i ^ 0x3ff00000))) << 32);
+  std::memcpy(&x, &bits, 8);
+  k += (i >> 20);
+  const double y = static_cast<double>(k), f = x - 1.0, hfsq = 0.5 * f * f;
+  const double s = f / (2.0 + f), z = s * s, w2 = z * z;
+  const double t1 = w2 * fma(w2, fma(w2, Lg6, Lg4), Lg2);  // FMA x2
+  const double t2 = z * fma(w2, fma(w2, fma(w2, Lg7, Lg5), Lg3), Lg1);  // FMA x3
+  const double R = t2 + t1, r = s * (hfsq + R);
+  double hi = f - hfsq;
+  std::uint64_t hb;
+  std::memcpy(&hb, &hi, 8);
+  hb &= 0xffffffff00000000ULL;
+  std::memcpy(&hi, &hb, 8);
+  const double lo = (f - hi) - hfsq + r;
+  double val_hi = hi * ivln2hi;
+  double val_lo = fma(lo + hi, ivln2lo, lo * ivln2hi);  // FMA
+  const double w = y + val_hi;
+  val_lo += (y - w) + val_hi;
+  val_hi = w;
+  return val_lo + val_hi;
+}
+
+double cbrt(double x) { return dcbrt(x); }
 
 double log(double x) {
   static constexpr double ln2_hi = 6.93147180369123816490e-01, ln2_lo = 1.90821492927058770002e-10, two54 = 1.80143985094819840000e+16,

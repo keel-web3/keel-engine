@@ -40,6 +40,10 @@ double asin(double x);
 double acos(double x);
 /** Math.log. */
 double log(double x);
+/** Math.log2: V8's own, not dlog2 (133 of the integers to 7000 round differently). */
+double log2(double x);
+/** Math.cbrt: fdlibm's, which V8's is; 4 million draws on [0, 1) gave no bit apart from dcbrt. Only here so a hostMath module can have it. */
+double cbrt(double x);
 /** Math.round: the integer above on a tie, and -0 from a negative that rounds to zero. */
 double round(double x);
 
