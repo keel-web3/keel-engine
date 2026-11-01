@@ -5,9 +5,11 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "keel/js_number.hpp"
 #include "keel/json.hpp"
 #include "keel/sha256.hpp"
 #include "keel/noise.hpp"
@@ -15,6 +17,8 @@
 #include "keel/terrain_autotile.hpp"
 #include "keel/terrain_cliffs.hpp"
 #include "keel/terrain_colliders.hpp"
+#include "keel/terrain_ground.hpp"
+#include "keel/terrain_palette.hpp"
 #include "keel/terrain_path.hpp"
 #include "keel/terrain_water.hpp"
 #include "vectors/maths_draw.hpp"
@@ -588,6 +592,564 @@ Tokens sectors_op(const Tokens& in) {
   return out;
 }
 
+const std::vector<GroundPaletteOptions>& palettes() {
+  static const std::vector<GroundPaletteOptions> list = [] {
+    std::vector<GroundPaletteOptions> o(4);
+    o[1].ramp_length = 6;
+    o[1].biome = {12, 0.9, 1.05};
+    o[2].water_hue = 190;
+    o[2].water_chroma = 0.06;
+    o[3].materials = Materials{{"reed", {{0.3, 0.7}, 0.1, 100}}, {"wood", {{0.2, 0.6}, 0.05, 40}}};
+    return o;
+  }();
+  return list;
+}
+const std::vector<SurfaceBiome>& biomes3() {
+  static const std::vector<SurfaceBiome> list = [] {
+    std::vector<SurfaceBiome> b(3);
+    b[0].name = "meadow";
+    b[1].name = "savanna";
+    b[1].tint = Tint{-14, 0.8, 1.03};
+    PartColour dry;
+    dry.C = 0.09;
+    dry.h = 95;
+    b[1].colours = std::vector<std::pair<std::string, PartColour>>{{"grass", dry}};
+    b[1].decals = std::vector<std::pair<DecalKind, double>>{{DecalKind::flowers, 0}, {DecalKind::tufts, 1.4}};
+    b[1].petals = std::vector<double>{30, 70};
+    b[2].name = "bog";
+    b[2].tint = Tint{std::nullopt, std::nullopt, 0.85};
+    b[2].decals = std::vector<std::pair<DecalKind, double>>{{DecalKind::pebbles, 0.2}};
+    return b;
+  }();
+  return list;
+}
+std::vector<SurfaceBiome> plain_biome() {
+  SurfaceBiome b;
+  b.name = "plain";
+  return {b};
+}
+std::vector<GroundExtra> house() {
+  std::vector<GroundExtra> e(3);
+  e[0].c = {9, 3, 8};
+  e[0].h = {2, 1.5, 3};
+  e[0].yaw = 0.3;
+  e[0].mat = "plaster";
+  e[1].c = {9, 5.2, 8};
+  e[1].h = {2.2, 0.7, 3.2};
+  e[1].yaw = 0.3;
+  e[1].wedge = true;
+  e[1].lo = 0.2;
+  e[1].mat = "roof";
+  e[2].c = {14, 1, 5};
+  e[2].h = {1, 1, 1};
+  e[2].wedge = true;
+  e[2].mat = "stone";
+  return e;
+}
+std::vector<std::uint8_t> biome_of(const Terrain& t, const MapSpec& m) {
+  std::vector<std::uint8_t> b(t.height.size());
+  for (std::size_t k = 0; k < b.size(); k += 1) b[k] = static_cast<std::uint8_t>(std::floor(vnoise2(static_cast<double>(static_cast<int>(k) % t.width) * 0.07, std::floor(static_cast<double>(k) / t.width) * 0.07, m.seed + 9) * 3));
+  return b;
+}
+std::vector<std::uint8_t> light_of(const Terrain& t, const MapSpec& m) {
+  std::vector<std::uint8_t> b(t.height.size());
+  for (std::size_t k = 0; k < b.size(); k += 1) b[k] = static_cast<std::uint8_t>(std::floor(vnoise2(static_cast<double>(static_cast<int>(k) % t.width) * 0.2, std::floor(static_cast<double>(k) / t.width) * 0.2, m.seed + 10) * 255));
+  return b;
+}
+std::vector<GroundSurface> surfaces_of(const Terrain& t, const MapSpec& m) {
+  std::vector<GroundSurface> o(4);
+  o[0].biomes = biomes3();
+  o[0].biome = biome_of(t, m);
+  o[1].biomes = biomes3();
+  o[1].biome = o[0].biome;
+  o[1].light = light_of(t, m);
+  o[1].blend = {0.4, 0.12, 2, 0.3, 0.2, 0.6, 3};
+  o[1].macro = {40, 0.25, 0.4};
+  o[1].ao = 0.4;
+  o[1].ao_reach = 0.35;
+  o[1].height_shade = 0.03;
+  o[1].decals = true;
+  o[1].variants = 3;
+  o[2].biomes = plain_biome();
+  o[2].decals = false;
+  o[2].variants = 1;
+  o[2].ao = 0;
+  o[3].blend.warp = 0;
+  o[3].blend.rim = 0;
+  o[3].blend.dither = 0;
+  for (GroundSurface& x : o) x = ground_surface(std::move(x));
+  return o;
+}
+std::vector<std::string> palette_row(const GroundPalette& p) {
+  std::vector<double> flat;
+  for (const RGB& c : p.colours) flat.insert(flat.end(), c.begin(), c.end());
+  std::string ramps, cycles;
+  for (const auto& [name, r] : p.ramps) ramps += (ramps.empty() ? "" : ";") + name + ":" + std::to_string(r[0]) + "," + std::to_string(r[1]);
+  for (const CycleRange& c : p.cycles) cycles += (cycles.empty() ? "" : ";") + c.name + "," + std::to_string(c.base) + "," + std::to_string(c.length) + "," + js::number_text(c.speed);
+  return {sha(flat), sha_text(ramps), s(cycles), s(p.key)};
+}
+void append(Tokens& out, const std::vector<std::string>& row) { out.insert(out.end(), row.begin(), row.end()); }
+
+Tokens palette_op(const Tokens& in) {
+  const MapSpec m = parse_map(in.at(0));
+  Terrain t = world(m);
+  Tokens out;
+  const TerrainTable& types = *t.types;
+  const std::vector<SurfaceBiome>& B = biomes3();
+  for (const GroundPaletteOptions& o : palettes()) append(out, palette_row(ground_palette(types, o)));
+  for (const GroundPaletteOptions& o : palettes())
+    for (const char* name : {"spring", "summer", "autumn", "winter"}) {
+      SurfacePaletteOptions so;
+      static_cast<GroundPaletteOptions&>(so) = o;
+      so.season = season(name);
+      append(out, palette_row(surface_palette(types, B, so)));
+      out.push_back(s(surface_layout_key(types, B, o)));
+    }
+  GroundPaletteOptions six;
+  six.ramp_length = 6;
+  append(out, palette_row(season_palette(types, std::span<const SurfaceBiome>(B).first(2), season("winter"), six)));
+  out.push_back(s(hash_text("k\xc3\xa9" "el \xf0\x9f\x8c\xb3 ground")));
+  SurfacePaletteOptions so;
+  if (shared_surface_palette(t.types, B, so) != shared_surface_palette(t.types, B, so)) throw std::runtime_error("one palette for one set of arguments");
+  for (const GroundSurface& x : surfaces_of(t, m)) {
+    out.push_back(s(x.key));
+    out.push_back(s(surface_key(x)));
+    out.push_back(u(hash_biome(t, x.biome, 3, 2, 30, 20, x.light)));
+    out.push_back(u(hash_biome(t, x.biome, -4, -4, 900, 900)));
+  }
+  std::vector<double> rows;
+  const std::vector<double> weights{3, 1, 0.5};
+  for (const int seed : {0, 7, -41, 2147483000})
+    for (const int n : {1, 2, 3, 4, 5})
+      for (int j = -3; j < 12; j += 1)
+        for (int i = -3; i < 12; i += 1) {
+          rows.push_back(tile_variant(i, j, seed, n));
+          rows.push_back(tile_variant(i, j, seed, n, &weights));
+        }
+  out.push_back(sha(rows));
+  return out;
+}
+
+std::vector<std::uint8_t> atlas(int w, int h, bool wide) {
+  std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w * h * 4));
+  for (int y = 0; y < h; y += 1)
+    for (int x = 0; x < w; x += 1) {
+      const auto o = static_cast<std::size_t>(y * w + x) * 4;
+      rgba[o] = static_cast<std::uint8_t>(std::floor(hash2(x, y, 5) * (wide ? 32 : 6)) * (wide ? 8 : 40));
+      rgba[o + 1] = static_cast<std::uint8_t>(std::floor(hash2(x, y, 6) * (wide ? 32 : 5)) * (wide ? 8 : 50));
+      rgba[o + 2] = 30;
+      rgba[o + 3] = hash2(x, y, 7) < 0.1 ? 0 : 255;
+    }
+  return rgba;
+}
+TilesetLayout layout_of(const std::string& name) { return name == "blob47" ? TilesetLayout::blob47 : name == "wang16" ? TilesetLayout::wang16 : TilesetLayout::rpgmaker_a2; }
+std::shared_ptr<const Tileset> make_tileset(const std::string& name, bool wide) {
+  TilesetRules rules;
+  rules.id = "t" + name;
+  rules.layout = layout_of(name);
+  rules.tile = 8;
+  TilesetMaterial a, b;
+  a.type = "grass";
+  a.variants = 2;
+  b.type = "dirt";
+  b.at = {0, 6};
+  b.over = "grass";
+  rules.materials = {a, b};
+  const auto rgba = atlas(256, 128, wide);
+  return std::make_shared<const Tileset>(import_tileset({256, 128, rgba}, rules));
+}
+Tokens tileset_op(const Tokens& in) {
+  Tokens out;
+  std::vector<double> rows;
+  for (int k = 0; k < 256; k += 1) rows.push_back(wang_index(k));
+  for (int k = 0; k < 64; k += 1) {
+    const auto q = a2_quarter(k & 3, (k & 4) != 0, (k & 8) != 0, (k & 16) != 0);
+    rows.push_back(q[0]);
+    rows.push_back(q[1]);
+  }
+  out.push_back(sha(rows));
+  const std::string kind = s_of(in.at(0));
+  const auto base = ground_palette(TerrainTable(default_terrain_types()));
+  for (const bool wide : {false, true}) {
+    const auto x = make_tileset(kind, wide);
+    std::vector<double> flat;
+    for (const RGB& c : x->colours) flat.insert(flat.end(), c.begin(), c.end());
+    std::string names;
+    for (const std::string& n : x->materials) names += (names.empty() ? "" : ",") + n;
+    out.push_back(u(static_cast<unsigned long long>(x->colours.size())));
+    out.push_back(sha(flat));
+    out.push_back(s(x->ramp));
+    out.push_back(s(names));
+    append(out, palette_row(tileset_palette(base, *x)));
+    std::vector<double> list;
+    for (const std::string& type : x->materials)
+      for (int mask = 0; mask < 256; mask += 5)
+        for (const int v : {0, 1, -3}) {
+          const auto tile = x->tile_for(type, mask, v);
+          if (tile.empty()) list.push_back(-1);
+          list.insert(list.end(), tile.begin(), tile.end());
+        }
+    out.push_back(sha(list));
+    out.push_back(u(x->tile_for("nope", 0).empty() ? 1 : 0));
+  }
+  return out;
+}
+
+Tokens shader_op(const Tokens& in) {
+  const MapSpec m = parse_map(in.at(0));
+  Terrain t = world(m);
+  Draw r = drawer(static_cast<std::uint32_t>(u(in.at(1))));
+  std::vector<double> out;
+  const auto top = [&](int i, int j) {
+    const auto c = corner_levels(t, i, j);
+    return std::max({c[0], c[1], c[2], c[3]});
+  };
+  const auto one = plain_biome();
+  const std::array<GroundPalette, 4> pals{surface_palette(*t.types, biomes3()), surface_palette(*t.types, biomes3()), surface_palette(*t.types, one), surface_palette(*t.types, {})};
+  const auto list = surfaces_of(t, m);
+  for (std::size_t n = 0; n < list.size(); n += 1) {
+    const std::array<int, 2> origin = n % 2 ? std::array<int, 2>{3, 2} : std::array<int, 2>{0, 0};
+    SurfaceShaderInput si;
+    si.terrain = &t;
+    si.surface = &list[n];
+    si.palette = &pals[n];
+    si.origin = origin;
+    si.seed = m.seed;
+    si.k = 6;
+    si.top_of = top;
+    si.texture = [](TextureKind tex, double x, double z, double y) { return static_cast<int>(tex) * 0.01 + std::fmod(x * 0.1 + z * 0.2 + y * 0.3, 0.2); };
+    SurfaceShader sh(std::move(si));
+    SurfaceTexel o;
+    for (unsigned long long q = 0; q < u(in.at(2)); q += 1) {
+      const int i = draw_int(r, t.width), j = draw_int(r, t.depth), kk = t.index(i, j);
+      const double x = (i + origin[0] + r()) * t.tile_size, z = (j + origin[1] + r()) * t.tile_size, y = r() * 8, gx = std::floor(r() * 4000) - 2000, gy = std::floor(r() * 4000) - 2000, light = r();
+      sh.top(kk, x, y, z, gx, gy, light, o);
+      const Ramp side = sh.side(kk, t.type[static_cast<std::size_t>(kk)], x, z, gx, gy);
+      const MaterialAt at = sh.material_at(x, z, gx, gy);
+      for (const double v : {static_cast<double>(o.base), static_cast<double>(o.len), o.tv, o.exact ? 1.0 : 0.0, static_cast<double>(o.material), static_cast<double>(o.biome), static_cast<double>(side[0]), static_cast<double>(side[1]), sh.light_at(x, z), static_cast<double>(at.type), static_cast<double>(at.biome)}) out.push_back(v);
+    }
+    const MaterialAt off = sh.material_at(-500, -500, 1, 1);
+    out.push_back(off.type);
+    out.push_back(off.biome);
+  }
+  return {sha(out)};
+}
+
+struct Config {
+  GroundStyle style;
+  const GroundSurface* surface = nullptr;
+  const GroundPalette* palette = nullptr;
+  GroundView view;
+  std::vector<GroundExtra> extras;
+  std::array<int, 2> origin{0, 0};
+  std::optional<std::array<int, 4>> rect;
+};
+struct Configs {
+  std::vector<GroundSurface> S;
+  GroundPalette plain, full, one, none, tiled;
+  std::vector<Config> list;
+  Configs(const Terrain& t, const MapSpec& m) : S(surfaces_of(t, m)), plain(ground_palette(*t.types)), full(surface_palette(*t.types, biomes3())), one(surface_palette(*t.types, plain_biome())), none(surface_palette(*t.types, {})) {
+    const auto ts = make_tileset("blob47", false);
+    tiled = tileset_palette(plain, *ts);
+    GroundStyle pixel, s2, voxel3, voxel, s8, custom;
+    s2.screen = 2;
+    s2.dither = 0.5;
+    s2.outline = 1;
+    s2.gap = 0.3;
+    s2.decks = false;
+    voxel3.name = GroundStyleName::voxel;
+    voxel3.voxels = 3;
+    voxel.name = GroundStyleName::voxel;
+    s8.screen = 8;
+    custom.name = GroundStyleName::custom;
+    custom.id = "paint";
+    custom.paint = [](const TexelInfo& x) -> std::optional<PaintAnswer> {
+      if (x.kind == TexelKind::top && x.tile % 3 == 0) return PaintAnswer{"glass", (x.tile % 7) / 7.0};
+      if (x.kind == TexelKind::extra) return PaintAnswer{"stone", 0.5};
+      return std::nullopt;
+    };
+    list = {
+        {pixel, nullptr, &plain, {0.6, 0.7, 6}, {}, {0, 0}, std::nullopt},
+        {pixel, &S[0], &full, {-0.4, 0.6, 8}, house(), {0, 0}, std::nullopt},
+        {voxel3, &S[1], &full, {0, 0.9, 4}, {}, {0, 0}, std::nullopt},
+        {s2, &S[2], &one, {1.2, 0.5, 5}, {}, {0, 0}, std::nullopt},
+        {voxel, nullptr, &plain, {2.2, 0.65, 5}, house(), {0, 0}, std::nullopt},
+        {s8, nullptr, &plain, {0.6, 0.7, 3}, {}, {0, 0}, std::nullopt},
+        {custom, nullptr, &plain, {0.1, 0.8, 4}, house(), {0, 0}, std::nullopt},
+        {tileset_style(ts, t), nullptr, &tiled, {0.3, 0.7, 8}, {}, {0, 0}, std::nullopt},
+        {pixel, &S[3], &none, {0.6, 0.7, 6}, {}, {5, 7}, std::array<int, 4>{2, 3, 10, 9}},
+    };
+  }
+};
+ChunkBakeInput input_of(const Terrain& t, const AutoTiles& a, const Config& g, int c, int seed) {
+  ChunkBakeInput in;
+  in.terrain = &t;
+  in.auto_tiles = &a;
+  in.chunk = c;
+  in.view = g.view;
+  in.palette = g.palette;
+  in.style = &g.style;
+  in.extras = g.extras;
+  in.seed = seed;
+  in.surface = g.surface;
+  in.origin = g.origin;
+  in.rect = g.rect;
+  return in;
+}
+std::vector<std::string> layer_row(const GroundLayer& L) {
+  return {u(static_cast<unsigned long long>(L.w)), u(static_cast<unsigned long long>(L.h)), d(L.gx0), d(L.gy0), d(L.depth_ref), d(L.depth_step), sha(L.data()), u(static_cast<unsigned long long>(L.stats.faces)), u(static_cast<unsigned long long>(L.stats.texels)), u(static_cast<unsigned long long>(L.stats.covered))};
+}
+std::vector<double> axes_row(const GroundView& v, const Terrain& t, int c) {
+  const ViewAxes a = view_axes(v);
+  std::vector<double> o;
+  for (const V3* p : {&a.right, &a.up, &a.forward}) o.insert(o.end(), p->begin(), p->end());
+  for (const double x : {a.k, a.sy, a.cy, a.sp, a.cp}) o.push_back(x);
+  const V3 p{3.5, 2.25, -7};
+  const auto g = global_pixel(a, p);
+  o.insert(o.end(), g.begin(), g.end());
+  o.push_back(ground_depth(a, 3.5, -7));
+  const V3 s0 = sprite_position(a, p), s1 = sprite_position(a, p, 1.5);
+  o.insert(o.end(), s0.begin(), s0.end());
+  o.insert(o.end(), s1.begin(), s1.end());
+  for (const double x : {footprint_toward(a, 2, 3), footprint_toward(a, 2, 3, 0.7), depth_ref_of(t, c, a), depth_step_of(t)}) o.push_back(x);
+  return o;
+}
+Tokens ground_op(const Tokens& in) {
+  const MapSpec m = parse_map(in.at(0));
+  Terrain t = world(m);
+  AutoOptions ao;
+  ao.seed = m.seed;
+  const AutoTiles a = auto_tile(t, ao);
+  const int c = static_cast<int>(u(in.at(1)));
+  Configs configs(t, m);
+  Tokens out;
+  for (const Config& g : configs.list) {
+    const GroundLayer L = load_layer(save_layer(bake_chunk(input_of(t, a, g, c, m.seed))));
+    ComposeOptions co;
+    co.width = 300;
+    co.height = 200;
+    co.gx = std::floor(L.gx0) + 10;
+    co.gy = std::floor(L.gy0) + 6;
+    co.time = 1.7;
+    co.clear = {9, 8, 7};
+    const GroundLayer* one = &L;
+    const Composed P = compose_ground(std::span<const GroundLayer* const>(&one, 1), *g.palette, co);
+    out.push_back(s(ground_style_key(g.style)));
+    out.push_back(sha(axes_row(g.view, t, c)));
+    append(out, layer_row(L));
+    out.push_back(sha(P.rgba));
+    out.push_back(sha(P.depth));
+    out.push_back(sha(P.index));
+  }
+  return out;
+}
+// One part at a time, in steps, then put together: the same bytes as the whole, or this fails against the TypeScript's whole.
+Tokens ground_parts_op(const Tokens& in) {
+  const MapSpec m = parse_map(in.at(0));
+  Terrain t = world(m);
+  AutoOptions ao;
+  ao.seed = m.seed;
+  const AutoTiles a = auto_tile(t, ao);
+  Configs configs(t, m);
+  Config g = configs.list[1];
+  g.view.pixels_per_metre = 5;
+  ChunkBakeInput base = input_of(t, a, g, static_cast<int>(u(in.at(1))), m.seed);
+  base.key = "parts";
+  ChunkBakeJob job(base);
+  double progress = 0;
+  while (!job.step(7)) {
+    if (job.progress() <= progress) throw std::runtime_error("a step moved nothing");
+    progress = job.progress();
+  }
+  const GroundLayer whole = job.result();
+  if (shared_ground_layer(base) != shared_ground_layer(base)) throw std::runtime_error("one layer for one key");
+  auto put = whole.data();
+  std::fill(put.begin(), put.end(), std::uint8_t{0});
+  std::vector<std::uint8_t> kinds(9, 0);
+  for (const std::uint32_t id : whole.parts.ids) {
+    ChunkBakeInput one = base;
+    one.only = id;
+    const GroundLayer L = bake_chunk(one);
+    if (L.w != whole.w || L.h != whole.h || L.parts.ids.size() != 1 || L.parts.ids[0] != id) throw std::runtime_error("a part alone is not that part: " + whole.parts.path(id));
+    for (std::size_t o = 0; o < put.size(); o += 1) put[o] |= L.data()[o];
+    kinds[static_cast<std::size_t>(kind_of_part(id))] = 1;
+  }
+  if (!kinds[static_cast<std::size_t>(PartKind::top)]) throw std::runtime_error("no tops");
+  std::vector<std::string> row = layer_row(whole);
+  row[6] = sha(put);
+  Tokens out{u(job.done() ? 1 : 0), d(job.progress())};
+  append(out, row);
+  return out;
+}
+
+Tokens baker_op(const Tokens& in) {
+  const MapSpec m = parse_map(in.at(0));
+  Terrain t = world(m);
+  auto surface = std::make_shared<const GroundSurface>(surfaces_of(t, m)[0]);
+  auto palette = std::make_shared<const GroundPalette>(surface_palette(*t.types, biomes3()));
+  const double ts = t.tile_size;
+  GroundStyle style;
+  Tokens out;
+  const auto extras = [](int c) { return c == 0 ? house() : std::vector<GroundExtra>{}; };
+  GroundBakerOptions o;
+  o.terrain = &t;
+  o.palette = palette;
+  o.style = style;
+  o.surface = surface;
+  o.seed = m.seed;
+  o.floor = 2;
+  o.keep_scales = 1;
+  o.extras = extras;
+  o.extras_key = [extras](int c) { const auto e = extras(c); return extras_hash(e); };
+  GroundBaker baker(std::move(o));
+  const auto view = [&](double k) {
+    PlanView v;
+    v.yaw = 0.5;
+    v.pitch = 0.7;
+    v.pixels_per_metre = k;
+    v.center = {t.width * ts / 2, 0, t.depth * ts / 2};
+    v.width = 200;
+    v.height = 150;
+    return v;
+  };
+  const auto row = [&] {
+    const BakerStats st = baker.stats();
+    std::string keys;
+    std::vector<double> bytes;
+    bool first = true;
+    for (const LayerToDraw& l : baker.layers()) {
+      keys += (first ? "" : ";") + l.key + "!" + std::to_string(l.chunk) + "!" + js::number_text(l.k) + "!" + std::to_string(l.layer->w);
+      first = false;
+      bytes.insert(bytes.end(), l.layer->data().begin(), l.layer->data().end());
+    }
+    for (const std::string& x : {u(static_cast<unsigned long long>(st.baked)), u(static_cast<unsigned long long>(st.queued)), u(static_cast<unsigned long long>(st.layers)), d(st.bytes), u(baker.ready() ? 1 : 0), u(baker.covered() ? 1 : 0), sha_text(keys), sha(bytes)}) out.push_back(x);
+  };
+  out.push_back(u(static_cast<unsigned long long>(baker.bake_floor(view(2)))));
+  row();
+  out.push_back(s(joined(baker.plan(view(3)))));
+  row();
+  out.push_back(u(static_cast<unsigned long long>(baker.bake_units(1 << 28))));
+  row();
+  baker.plan(view(4));
+  row();
+  baker.bake(1e9);
+  row();
+  t.set_type(t.width / 2, t.depth / 2, "rock");
+  t.set_height(t.width / 2 + 1, t.depth / 2, 11);
+  baker.plan(view(4));
+  row();
+  while (baker.bake_units(5) || baker.queue().size()) {
+  }
+  baker.bake(1e9);
+  baker.plan(view(6));
+  row();
+  baker.bake(1e9);
+  row();
+  const PlanView v = view(3);
+  const int c = baker.plan(v)[0];
+  const std::string S = surface_chunk_key(t, c, surface.get());
+  const GroundJob j = ground_job(t, c, v, style, palette->key, "e", S);
+  const ViewAxes a = view_axes(v);
+  const auto rect = ground_rect_for(v, -2, 9);
+  ChunkBakeInput bi;
+  bi.terrain = &t;
+  bi.auto_tiles = &baker.auto_tiles();
+  bi.chunk = c;
+  bi.view = v;
+  bi.palette = palette.get();
+  bi.style = &style;
+  bi.seed = m.seed;
+  bi.surface = surface.get();
+  const GroundLayer L = bake_chunk(bi);
+  const auto sp = sprite_of_layer("k", L);
+  const GroundLayer back = layer_of_sprite(t, sp, c, v);
+  const auto ex = house();
+  for (const std::string& x : {s(ground_key(t, c, v, style, palette->key)), s(ground_key(t, c, v, style, palette->key, "e", S)), s(S), s(surface_chunk_key(t, c, nullptr)), s(j.key), s(j.design), u(static_cast<unsigned long long>(j.w)), u(static_cast<unsigned long long>(j.h)), u(j.hash), s(j.style), s(extras_hash(ex)), s(extras_hash({}))}) out.push_back(x);
+  std::vector<double> nums(rect.begin(), rect.end());
+  for (const double x : {tier_priority(BakeTier::main, 5), tier_priority(BakeTier::foreground, 2e9), tier_priority(BakeTier::background, -2e9), ground_priority(14, 0), ground_priority(14, 2), a.sy, sp->ax, sp->ay, back.gx0, back.gy0, back.depth_ref, back.depth_step}) nums.push_back(x);
+  out.push_back(sha(nums));
+  const auto near_row = [](const std::vector<ChunkNear>& list) {
+    std::vector<double> r;
+    for (const ChunkNear& x : list) {
+      r.push_back(x.chunk);
+      r.push_back(x.dist);
+      r.push_back(x.ring);
+    }
+    return sha(r);
+  };
+  out.push_back(near_row(chunks_in(t, rect, 1)));
+  out.push_back(near_row(chunks_in(t, {0, 0, 30, 40}, 0, std::array<double, 2>{3, 4})));
+  return out;
+}
+
+Tokens gpu_op(const Tokens& in) {
+  const MapSpec m = parse_map(in.at(0));
+  Terrain t = world(m);
+  AutoOptions ao;
+  ao.seed = m.seed;
+  const AutoTiles a = auto_tile(t, ao);
+  const auto S = surfaces_of(t, m);
+  const int c = static_cast<int>(u(in.at(1)));
+  Tokens out;
+  struct Row {
+    const GroundSurface* surface;
+    bool extras;
+    int seed;
+    bool decks;
+    std::array<int, 2> origin;
+    std::optional<std::array<int, 4>> rect;
+  };
+  for (const Row& g : {Row{nullptr, false, 0, true, {0, 0}, std::nullopt}, Row{&S[0], true, m.seed, true, {0, 0}, std::nullopt}, Row{&S[1], false, m.seed, false, {0, 0}, std::nullopt}, Row{&S[2], true, 3, true, {5, 7}, std::array<int, 4>{2, 3, 10, 9}}, Row{&S[3], false, -8, true, {32, 16}, std::nullopt}}) {
+    GpuChunkInput x;
+    x.terrain = &t;
+    x.auto_tiles = &a;
+    x.chunk = c;
+    x.rect = g.rect;
+    x.origin = g.origin;
+    x.surface = g.surface;
+    if (g.extras) x.extras = house();
+    x.decks = g.decks;
+    x.seed = g.seed;
+    const GpuChunkData D = load_gpu_chunk(save_gpu_chunk(gpu_chunk_data(x)));
+    const GpuTileData T = gpu_tile_data(x);
+    // Every part alone, in the whole's order: what is hashed below is the put-together mesh, not the whole.
+    std::vector<float> vertices;
+    std::vector<std::uint32_t> info;
+    for (std::size_t n = 0; n < D.part.size();) {
+      const std::uint32_t id = D.part[n];
+      const GpuChunkData one = gpu_part_mesh(x, id);
+      vertices.insert(vertices.end(), one.vertices.begin(), one.vertices.end());
+      info.insert(info.end(), one.info.begin(), one.info.end());
+      for (const std::string& name : one.materials)
+        if (std::find(D.materials.begin(), D.materials.end(), name) == D.materials.end()) throw std::runtime_error("a material the whole hasn't: " + name);
+      n += static_cast<std::size_t>(one.count);
+    }
+    GpuChunkInput moved = x;
+    moved.origin = {g.origin[0] + 64, g.origin[1] + 32};
+    moved.extras.clear();
+    x.extras.clear();
+    if (gpu_chunk_data(moved).part != gpu_chunk_data(x).part) throw std::runtime_error("a part's id moved with the origin");
+    std::vector<double> nums{static_cast<double>(D.tiles.tw), static_cast<double>(D.tiles.th), static_cast<double>(D.tiles.dw), static_cast<double>(D.tiles.dd), static_cast<double>(D.tiles.i0), static_cast<double>(D.tiles.j0), static_cast<double>(D.tiles.hash), static_cast<double>(T.hash), static_cast<double>(D.count)};
+    nums.insert(nums.end(), D.anchor.begin(), D.anchor.end());
+    nums.insert(nums.end(), D.size.begin(), D.size.end());
+    nums.insert(nums.end(), D.origin.begin(), D.origin.end());
+    nums.insert(nums.end(), D.rect.begin(), D.rect.end());
+    nums.insert(nums.end(), D.bounds.begin(), D.bounds.end());
+    std::string names, paths;
+    for (const std::string& n : D.materials) names += (names.empty() ? "" : ",") + n;
+    for (std::size_t n = 0; n < D.part.size(); n += 1) {
+      if (kind_of_part(D.part[n]) > PartKind::fall) continue;
+      paths += (paths.empty() ? "" : "\n") + D.parts.path(D.part[n]);
+    }
+    for (const std::string& v : {sha(vertices), sha(info), sha(D.tiles.texels), sha(nums), s(names), sha_text(paths)}) out.push_back(v);
+  }
+  GpuChunkInput bare;
+  bare.terrain = &t;
+  bare.chunk = c;
+  out.push_back(sha(gpu_tile_data(bare).texels));
+  return out;
+}
+
 }  // namespace
 
 void add_terrain_ops(Table& table) {
@@ -598,6 +1160,13 @@ void add_terrain_ops(Table& table) {
   table["terrain.bridges"] = bridges_op;
   table["terrain.colliders"] = colliders_op;
   table["terrain.path"] = path_op;
+  table["terrain.palette"] = palette_op;
+  table["terrain.tileset"] = tileset_op;
+  table["terrain.shader"] = shader_op;
+  table["terrain.ground"] = ground_op;
+  table["terrain.ground_parts"] = ground_parts_op;
+  table["terrain.baker"] = baker_op;
+  table["terrain.gpu"] = gpu_op;
   table["terrain.flow"] = flow_op;
   table["terrain.sectors"] = sectors_op;
 }

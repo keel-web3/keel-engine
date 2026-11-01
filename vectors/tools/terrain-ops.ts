@@ -1,6 +1,9 @@
 // The TypeScript side of packages/terrain: what native/keel/test/vectors/terrain_ops.cpp is held to.
 
 import { hash2, vnoise2 } from "../../packages/core/src/index.ts";
+import type { Vec3Like } from "../../packages/core/src/index.ts";
+import { GPU_TEXTURES, SEASONS, a2Quarter, bakeChunk, chunkBakeJob, chunksIn, composeGround, createGroundBaker, createSurfaceShader, depthRefOf, depthStepOf, extrasHash, footprintToward, globalPixel, gpuChunkData, gpuTileData, groundDepth, groundJob, groundKey, groundPalette, groundPriority, groundRectFor, groundStyleKey, groundSurface, hashBiome, hashText, importTileset, layerOfSprite, seasonPalette, spriteOfLayer, spritePosition, surfaceChunkKey, surfaceKey, surfaceLayoutKey, surfacePalette, tierPriority, tileVariant, tilesetPalette, tilesetStyle, viewAxes, wangIndex } from "../../packages/terrain/src/index.ts";
+import type { GroundExtra, GroundLayer, GroundPalette, GroundPaletteOptions, GroundStyle, GroundSurface, GroundView, SurfaceBiome, Tileset, TilesetLayout } from "../../packages/terrain/src/index.ts";
 import { AUTOTILE_RULES, BLOB47, FLAG, GOAL, MOVE_CLASSES, RAMP_YAW, TERRAIN_TYPES, UNREACHED, applyBridge, autoTile, blobIndex, buildPathGrid, buildSectors, clearance, createFlowCache, flowField, followField, pathGridOf, regions, steer, bridgePlacement, bridgeSpans, canRamp, cardinalIndex, carveRiver, chunkColliders, cliffFace, cliffFaces, collidersNear, cornerLevels, createTerrain, drain, edgeLevels, floodWater, hashTiles, layRamp, meets, neighbour, rampSites, reduceBlob, removeBridge, spanTiles, terrainColliders, terrainTypes, waterBodies, waterClass } from "../../packages/terrain/src/index.ts";
 import type { AutoRule, AutoTiles, BridgeSpan, ChunkColliders, CliffFace, MoveClass, PathGrid, Terrain, TerrainSpec } from "../../packages/terrain/src/index.ts";
 import { drawer, sha } from "./maths-ops.ts";
@@ -64,10 +67,179 @@ const RULES: readonly AutoRule[] = [
   { name: "f", shape: "blob47", self: "land", other: "overlay" },
 ];
 const spanRow = (b: BridgeSpan): number[] => [...b.from, ...b.to, b.axis, b.length, b.level, b.over === "water" ? 1 : 0, b.deep, b.joins ? 1 : 0, b.score];
-const solidRow = (c: { c: readonly number[]; h: readonly number[]; yaw?: number; mat: number | string; lo?: number }): number[] => [...c.c, ...c.h, c.yaw ?? 0, c.lo ?? 0, c.mat === "deck" ? -1 : c.mat as number];
+const solidRow = (c: { c: Vec3Like; h: Vec3Like; yaw?: number | undefined; mat?: number | string | undefined; lo?: number | undefined }): number[] => [c.c[0], c.c[1], c.c[2], c.h[0], c.h[1], c.h[2], c.yaw ?? 0, c.lo ?? 0, c.mat === "deck" ? -1 : c.mat as number];
 const collidersRow = (c: ChunkColliders): number[] => [c.chunk, c.version, ...c.boxes.flatMap(solidRow), -7, ...c.wedges.flatMap(solidRow), -8];
 
+const MATERIALS = { reed: { L: [0.3, 0.7], C: 0.1, h: 100 }, wood: { L: [0.2, 0.6], C: 0.05, h: 40 } } as const;
+const PALETTES: readonly GroundPaletteOptions[] = [{}, { rampLength: 6, biome: { hue: 12, chroma: 0.9, light: 1.05 } }, { water: { hue: 190, chroma: 0.06 } }, { materials: MATERIALS }];
+const BIOMES: readonly SurfaceBiome[] = [
+  { name: "meadow" },
+  { name: "savanna", tint: { hue: -14, chroma: 0.8, light: 1.03 }, colours: { grass: { C: 0.09, h: 95 } }, decals: { flowers: 0, tufts: 1.4 }, petals: [30, 70] },
+  { name: "bog", tint: { light: 0.85 }, decals: { pebbles: 0.2 } },
+];
+const HOUSE: readonly GroundExtra[] = [{ c: [9, 3, 8], h: [2, 1.5, 3], yaw: 0.3, mat: "plaster" }, { c: [9, 5.2, 8], h: [2.2, 0.7, 3.2], yaw: 0.3, kind: "wedge", lo: 0.2, mat: "roof" }, { c: [14, 1, 5], h: [1, 1, 1], kind: "wedge", mat: "stone" }];
+const biomeOf = (t: Terrain, m: Map): Uint8Array => { const b = new Uint8Array(t.width * t.depth); for (let k = 0; k < b.length; k += 1) b[k] = Math.floor(vnoise2((k % t.width) * 0.07, Math.floor(k / t.width) * 0.07, m.seed + 9) * 3); return b; };
+const lightOf = (t: Terrain, m: Map): Uint8Array => { const b = new Uint8Array(t.width * t.depth); for (let k = 0; k < b.length; k += 1) b[k] = Math.floor(vnoise2((k % t.width) * 0.2, Math.floor(k / t.width) * 0.2, m.seed + 10) * 255); return b; };
+const surfaces = (t: Terrain, m: Map): GroundSurface[] => {
+  const biome = biomeOf(t, m);
+  return [
+    groundSurface({ biomes: BIOMES, biome }),
+    groundSurface({ biomes: BIOMES, biome, light: lightOf(t, m), blend: { jitter: 0.4, precedence: 0.12, dither: 2, warp: 0.3, rim: 0.2, biomeJitter: 0.6, biomeDither: 3 }, macro: { size: 40, amount: 0.25, lush: 0.4 }, ao: 0.4, aoReach: 0.35, heightShade: 0.03, decals: true, variants: 3 }),
+    groundSurface({ biomes: [{ name: "plain" }], biome: null, decals: false, variants: 1, ao: 0 }),
+    groundSurface({ biomes: [], biome: null, blend: { dither: 0, warp: 0, rim: 0 } }),
+  ];
+};
+const paletteRow = (p: GroundPalette): string[] => [sha(f64(p.colours.flat())), sha(text(Object.entries(p.ramps).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([n, r]) => `${n}:${r[0]},${r[1]}`).join(";"))), s(p.cycles.map((c) => `${c.name},${c.base},${c.length},${c.speed}`).join(";")), s(p.key)];
+
+const atlas = (w: number, h: number, wide: boolean): Uint8Array => {
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+    const o = (y * w + x) * 4;
+    rgba[o] = Math.floor(hash2(x, y, 5) * (wide ? 32 : 6)) * (wide ? 8 : 40);
+    rgba[o + 1] = Math.floor(hash2(x, y, 6) * (wide ? 32 : 5)) * (wide ? 8 : 50);
+    rgba[o + 2] = 30;
+    rgba[o + 3] = hash2(x, y, 7) < 0.1 ? 0 : 255;
+  }
+  return rgba;
+};
+const tileset = (layout: TilesetLayout, wide: boolean): Tileset => importTileset({ width: 256, height: 128, rgba: atlas(256, 128, wide) }, { id: `t${layout}`, layout, tile: 8, materials: [{ type: "grass", at: [0, 0], variants: 2 }, { type: "dirt", at: [0, 6], over: "grass" }] });
+
+interface Config { style: GroundStyle; surface: GroundSurface | null; palette: GroundPalette; view: GroundView; extras: readonly GroundExtra[]; origin?: readonly [number, number]; rect?: readonly [number, number, number, number] }
+const configs = (t: Terrain, m: Map): Config[] => {
+  const S = surfaces(t, m), plain = groundPalette(t.types), full = surfacePalette(t.types, BIOMES), one = surfacePalette(t.types, [{ name: "plain" }]), none = surfacePalette(t.types, []), ts = tileset("blob47", false);
+  const paint: GroundStyle["paint"] = (x) => (x.kind === "top" && x.tile % 3 === 0 ? { ramp: "glass", t: (x.tile % 7) / 7 } : x.kind === "extra" ? { ramp: "stone", t: 0.5 } : null);
+  return [
+    { style: { name: "pixel" }, surface: null, palette: plain, view: { yaw: 0.6, pitch: 0.7, pixelsPerMetre: 6 }, extras: [] },
+    { style: { name: "pixel" }, surface: S[0]!, palette: full, view: { yaw: -0.4, pitch: 0.6, pixelsPerMetre: 8 }, extras: HOUSE },
+    { style: { name: "voxel", voxels: 3 }, surface: S[1]!, palette: full, view: { yaw: 0, pitch: 0.9, pixelsPerMetre: 4 }, extras: [] },
+    { style: { name: "pixel", screen: 2, dither: 0.5, outline: 1, gap: 0.3, decks: false }, surface: S[2]!, palette: one, view: { yaw: 1.2, pitch: 0.5, pixelsPerMetre: 5 }, extras: [] },
+    { style: { name: "voxel" }, surface: null, palette: plain, view: { yaw: 2.2, pitch: 0.65, pixelsPerMetre: 5 }, extras: HOUSE },
+    { style: { name: "pixel", screen: 8 }, surface: null, palette: plain, view: { yaw: 0.6, pitch: 0.7, pixelsPerMetre: 3 }, extras: [] },
+    { style: { name: "custom", id: "paint", paint }, surface: null, palette: plain, view: { yaw: 0.1, pitch: 0.8, pixelsPerMetre: 4 }, extras: HOUSE },
+    { style: tilesetStyle(ts, t), surface: null, palette: tilesetPalette(plain, ts), view: { yaw: 0.3, pitch: 0.7, pixelsPerMetre: 8 }, extras: [] },
+    { style: { name: "pixel" }, surface: S[3]!, palette: none, view: { yaw: 0.6, pitch: 0.7, pixelsPerMetre: 6 }, extras: [], origin: [5, 7], rect: [2, 3, 10, 9] },
+  ];
+};
+const layerRow = (L: GroundLayer): string[] => [u(L.w), u(L.h), d(L.gx0), d(L.gy0), d(L.depthRef), d(L.depthStep), sha(L.data), u(L.stats.faces), u(L.stats.texels), u(L.stats.covered)];
+const axesRow = (v: GroundView, t: Terrain, c: number): number[] => {
+  const a = viewAxes(v);
+  return [...a.right, ...a.up, ...a.forward, a.k, a.sy, a.cy, a.sp, a.cp, ...globalPixel(a, [3.5, 2.25, -7]), groundDepth(a, 3.5, -7), ...spritePosition(a, [3.5, 2.25, -7]), ...spritePosition(a, [3.5, 2.25, -7], [0, 0, 0], 1.5), footprintToward(a, 2, 3), footprintToward(a, 2, 3, 0.7), depthRefOf(t, c, a), depthStepOf(t)];
+};
+const meshPaths = (t: Terrain, c: number, info: Uint32Array, i0: number, j0: number): string => {
+  const names = ["n", "e", "s", "w"], out: string[] = [];
+  for (let n = 0; n < info.length; n += 2) {
+    const kind = info[n]! & 15, dir = (info[n]! >> 4) & 15, i = (info[n + 1]! & 0xffff) + i0, j = (info[n + 1]! >>> 16) + j0;
+    if (kind > 4) continue;
+    out.push(`chunk[${c}].tile[${i},${j}].${kind === 1 ? "top" : kind === 2 ? `side.${names[dir]}` : kind === 3 ? "water" : `fall.${names[dir]}`}`);
+  }
+  return sha(text(out.join("\n")));
+};
+
 export const TERRAIN_OPS: Record<string, Op> = {
+  "terrain.palette": ([map]) => {
+    const m = parse(map!), t = world(m), out: string[] = [];
+    for (const o of PALETTES) out.push(...paletteRow(groundPalette(t.types, o)));
+    for (const o of PALETTES) for (const name of Object.keys(SEASONS)) out.push(...paletteRow(surfacePalette(t.types, BIOMES, { ...o, season: SEASONS[name]! })), s(surfaceLayoutKey(t.types, BIOMES, o)));
+    out.push(...paletteRow(seasonPalette(t.types, BIOMES.slice(0, 2), SEASONS["winter"]!, { rampLength: 6 })), s(hashText("kéel \u{1f333} ground")));
+    const list = surfaces(t, m);
+    for (const x of list) out.push(s(x.key), s(surfaceKey(x)), u(hashBiome(t, x.biome, 3, 2, 30, 20, x.light ?? null)), u(hashBiome(t, x.biome, -4, -4, 900, 900)));
+    const rows: number[] = [];
+    for (const seed of [0, 7, -41, 2147483000]) for (const n of [1, 2, 3, 4, 5]) for (let j = -3; j < 12; j += 1) for (let i = -3; i < 12; i += 1) rows.push(tileVariant(i, j, seed, n), tileVariant(i, j, seed, n, [3, 1, 0.5]));
+    out.push(sha(f64(rows)));
+    return out;
+  },
+  "terrain.tileset": ([kind]) => {
+    const out: string[] = [], rows: number[] = [];
+    for (let k = 0; k < 256; k += 1) rows.push(wangIndex(k));
+    for (let k = 0; k < 64; k += 1) rows.push(...a2Quarter(k & 3, (k & 4) !== 0, (k & 8) !== 0, (k & 16) !== 0));
+    out.push(sha(f64(rows)));
+    const ts = tileset(sOf(kind!) as TilesetLayout, false), wide = tileset(sOf(kind!) as TilesetLayout, true);
+    for (const x of [ts, wide]) {
+      out.push(u(x.colours.length), sha(f64(x.colours.flat())), s(x.ramp), s(x.materials.join(",")), ...paletteRow(tilesetPalette(groundPalette(types), x)));
+      const list: number[] = [];
+      for (const type of x.materials) for (let mask = 0; mask < 256; mask += 5) for (const v of [0, 1, -3]) list.push(...(x.tileFor(type, mask, v) ?? [-1]));
+      out.push(sha(f64(list)), u(x.tileFor("nope", 0) === null ? 1 : 0));
+    }
+    return out;
+  },
+  "terrain.shader": ([map, seed, count]) => {
+    const m = parse(map!), t = world(m), r = drawer(uOf(seed!)), out: number[] = [];
+    const top = (i: number, j: number): number => Math.max(...cornerLevels(t, i, j));
+    const pals = [surfacePalette(t.types, BIOMES), surfacePalette(t.types, BIOMES), surfacePalette(t.types, [{ name: "plain" }]), surfacePalette(t.types, [])];
+    surfaces(t, m).forEach((surface, n) => {
+      const origin: [number, number] = n % 2 ? [3, 2] : [0, 0];
+      const sh = createSurfaceShader({ terrain: t, surface, palette: pals[n]!, origin, seed: m.seed, k: 6, topOf: top, texture: (tex, x, z, y) => GPU_TEXTURES.indexOf(tex) * 0.01 + (x * 0.1 + z * 0.2 + y * 0.3) % 0.2 });
+      const o = { base: 0, len: 1, tv: 0, exact: false, material: 0, biome: 0 };
+      for (let q = 0; q < uOf(count!); q += 1) {
+        const i = int(r, t.width), j = int(r, t.depth), kk = t.index(i, j);
+        const x = (i + origin[0] + r()) * t.tileSize, z = (j + origin[1] + r()) * t.tileSize, y = r() * 8, gx = Math.floor(r() * 4000) - 2000, gy = Math.floor(r() * 4000) - 2000, light = r();
+        sh.top(kk, x, y, z, gx, gy, light, o);
+        const side = sh.side(kk, t.type[kk]!, x, z, gx, gy), at = sh.materialAt(x, z, gx, gy);
+        out.push(o.base, o.len, o.tv, o.exact ? 1 : 0, o.material, o.biome, side[0], side[1], sh.lightAt(x, z), at.type, at.biome);
+      }
+      const off = sh.materialAt(-500, -500, 1, 1);
+      out.push(off.type, off.biome);
+    });
+    return [sha(f64(out))];
+  },
+  "terrain.ground": ([map, chunk]) => {
+    const m = parse(map!), t = world(m), a = autoTile(t, { seed: m.seed }), out: string[] = [], c = uOf(chunk!);
+    for (const g of configs(t, m)) {
+      const L = bakeChunk({ terrain: t, auto: a, chunk: c, view: g.view, palette: g.palette, style: g.style, extras: g.extras, seed: m.seed, ...(g.surface ? { surface: g.surface } : {}), ...(g.origin ? { origin: g.origin } : {}), ...(g.rect ? { rect: g.rect } : {}) });
+      const P = composeGround([L], g.palette, { width: 300, height: 200, gx: Math.floor(L.gx0) + 10, gy: Math.floor(L.gy0) + 6, time: 1.7, clear: [9, 8, 7] });
+      out.push(s(groundStyleKey(g.style)), sha(f64(axesRow(g.view, t, c))), ...layerRow(L), sha(P.rgba), sha(bytes(P.depth)), sha(bytes(P.index)));
+    }
+    return out;
+  },
+  "terrain.ground_parts": ([map, chunk]) => {
+    const m = parse(map!), t = world(m), g = configs(t, m)[1]!, job = chunkBakeJob({ terrain: t, auto: autoTile(t, { seed: m.seed }), chunk: uOf(chunk!), view: { ...g.view, pixelsPerMetre: 5 }, palette: g.palette, style: g.style, extras: g.extras, seed: m.seed, surface: g.surface! });
+    while (!job.step(Infinity));
+    return [u(job.done ? 1 : 0), d(job.progress), ...layerRow(job.result())];
+  },
+  "terrain.baker": ([map]) => {
+    const m = parse(map!), t = world(m), surface = surfaces(t, m)[0]!, ts = t.tileSize, palette = surfacePalette(t.types, BIOMES), style: GroundStyle = { name: "pixel" };
+    const out: string[] = [], extras = (c: number): readonly GroundExtra[] => (c === 0 ? HOUSE : []), extrasKey = (c: number): string => extrasHash(extras(c));
+    const baker = createGroundBaker({ terrain: t, palette, style, surface, seed: m.seed, floor: 2, keepScales: 1, extras, extrasKey });
+    const view = (k: number): GroundView & { center: [number, number, number]; width: number; height: number } => ({ yaw: 0.5, pitch: 0.7, pixelsPerMetre: k, center: [(t.width * ts) / 2, 0, (t.depth * ts) / 2], width: 200, height: 150 });
+    const row = (): void => {
+      const st = baker.stats;
+      out.push(u(st.baked), u(st.queued), u(st.layers), d(st.bytes), u(baker.ready ? 1 : 0), u(baker.covered ? 1 : 0), sha(text(baker.layers().map((l) => `${l.key}!${l.chunk}!${l.k}!${l.layer.w}`).join(";"))), sha(f64(baker.layers().flatMap((l) => [...l.layer.data]))));
+    };
+    out.push(u(baker.bakeFloor(view(2))));
+    row();
+    out.push(s(baker.plan(view(3)).join(",")));
+    row();
+    out.push(u(baker.bake(1e9)));
+    row();
+    baker.plan(view(4));
+    row();
+    baker.bake(1e9);
+    row();
+    t.setType(Math.floor(t.width / 2), Math.floor(t.depth / 2), "rock");
+    t.setHeight(Math.floor(t.width / 2) + 1, Math.floor(t.depth / 2), 11);
+    baker.plan(view(4));
+    row();
+    baker.bake(1e9);
+    baker.plan(view(6));
+    row();
+    baker.bake(1e9);
+    row();
+    const v = view(3), c = baker.plan(v)[0]!, S = surfaceChunkKey(t, c, surface), j = groundJob(t, c, v, style, palette.key, "e", S), a = viewAxes(v), rect = groundRectFor(v, -2, 9);
+    const L = bakeChunk({ terrain: t, auto: baker.auto, chunk: c, view: v, palette, style, seed: m.seed, surface }), sp = spriteOfLayer("k", L), back = layerOfSprite(t, sp, c, v);
+    out.push(s(groundKey(t, c, v, style, palette.key)), s(groundKey(t, c, v, style, palette.key, "e", S)), s(S), s(surfaceChunkKey(t, c, null)), s(j.key), s(j.design), u(j.w), u(j.h), u(j.hash), s(j.style), s(extrasHash(HOUSE)), s(extrasHash([])));
+    out.push(sha(f64([...rect, tierPriority("main", 5), tierPriority("foreground", 2e9), tierPriority("background", -2e9), groundPriority(14, 0), groundPriority(14, 2), a.sy, sp.ax, sp.ay, back.gx0, back.gy0, back.depthRef, back.depthStep])), sha(f64(chunksIn(t, rect, 1).flatMap((x) => [x.chunk, x.dist, x.ring]))), sha(f64(chunksIn(t, [0, 0, 30, 40], 0, [3, 4]).flatMap((x) => [x.chunk, x.dist, x.ring]))));
+    return out;
+  },
+  "terrain.gpu": ([map, chunk]) => {
+    const m = parse(map!), t = world(m), a = autoTile(t, { seed: m.seed }), S = surfaces(t, m), c = uOf(chunk!), out: string[] = [];
+    const list = [{ surface: null, extras: [] as readonly GroundExtra[], seed: 0 }, { surface: S[0]!, extras: HOUSE, seed: m.seed }, { surface: S[1]!, extras: [], seed: m.seed, decks: false }, { surface: S[2]!, extras: HOUSE, seed: 3, origin: [5, 7] as const, rect: [2, 3, 10, 9] as const }, { surface: S[3]!, extras: [], seed: -8, origin: [32, 16] as const }];
+    for (const g of list) {
+      const x = { terrain: t, auto: a, chunk: c, ...g }, D = gpuChunkData(x), T = gpuTileData(x), [i0, j0] = g.origin ?? [0, 0];
+      out.push(sha(bytes(D.vertices)), sha(bytes(D.info)), sha(bytes(D.tiles.texels)), sha(f64([D.tiles.tw, D.tiles.th, D.tiles.dw, D.tiles.dd, D.tiles.i0, D.tiles.j0, D.tiles.hash, T.hash, D.count, ...D.anchor, ...D.size, ...D.origin, ...D.rect, ...D.bounds])), s(D.materials.join(",")), meshPaths(t, c, D.info, D.tiles.i0 + i0, D.tiles.j0 + j0));
+    }
+    out.push(sha(bytes(gpuTileData({ terrain: t, chunk: c }).texels)));
+    return out;
+  },
   "terrain.cliffs": ([map, seed, count]) => {
     const m = parse(map!), t = hills(m), r = drawer(uOf(seed!)), out: number[] = [];
     const sites = rampSites(t), rows = sites.flatMap((x) => [x.i, x.j, x.dir, x.from]);
@@ -230,9 +402,11 @@ function grid(line: Line): string[] {
 }
 
 const MAPS: Map[] = [{ width: 64, depth: 48, chunk: 16, seed: 3 }, { width: 40, depth: 70, chunk: 8, tileSize: 1.5, stepHeight: 0.75, seed: 8 }];
+const SMALL: Map = { width: 20, depth: 20, chunk: 5, seed: 4 };
 const each = (line: Line, op: string, ...rest: string[]): string[] => MAPS.map((m) => line(op, [s(JSON.stringify(m)), ...rest]));
 
 /** The suites, with the cases fixed here: generate.ts writes them. */
 export const TERRAIN_SUITES: ReadonlyArray<{ name: string; ts: "any" | "darwin-arm64"; cases: (line: Line) => string[] }> = [
-  { name: "terrain", ts: "any", cases: (line) => [...grid(line), ...each(line, "terrain.cliffs", u(2), u(600)), ...each(line, "terrain.autotile", u(3), u(800)), ...each(line, "terrain.water"), ...each(line, "terrain.bridges", u(6)), ...each(line, "terrain.colliders", u(4), u(12)), ...each(line, "terrain.path"), ...each(line, "terrain.flow", u(5), u(200)), ...each(line, "terrain.sectors", u(6), u(60))] },
+  { name: "terrain", ts: "any", cases: (line) => [...grid(line), ...each(line, "terrain.cliffs", u(2), u(600)), ...each(line, "terrain.autotile", u(3), u(800)), ...each(line, "terrain.water"), ...each(line, "terrain.bridges", u(6)), ...each(line, "terrain.colliders", u(4), u(12)), ...each(line, "terrain.path"), ...each(line, "terrain.flow", u(5), u(200)), ...each(line, "terrain.sectors", u(6), u(60)), ...each(line, "terrain.palette"), ...["blob47", "wang16", "rpgmaker-a2"].map((k) => line("terrain.tileset", [s(k)]))] },
+  { name: "terrain-ground", ts: "darwin-arm64", cases: (line) => [...each(line, "terrain.shader", u(7), u(500)), ...each(line, "terrain.ground", u(0)), ...each(line, "terrain.ground", u(1)), ...[0, 1, 5].map((c) => line("terrain.ground_parts", [s(JSON.stringify(SMALL)), u(c)])), ...each(line, "terrain.baker"), ...each(line, "terrain.gpu", u(0)), ...each(line, "terrain.gpu", u(2))] },
 ];

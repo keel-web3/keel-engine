@@ -128,10 +128,17 @@
    "ts": "any"
   },
   {
+   "name": "terrain-ground",
+   "file": "suites/terrain-ground.vec",
+   "sha256": "a4f71dc519a2115c7d282be82588b6a71de648e1c7fa1e27884cda698e33ac2b",
+   "cases": 15,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "terrain",
    "file": "suites/terrain.vec",
-   "sha256": "1268e5cdd17586f7da02fc79ffe320901e4d8a68fed3ea4f38d24a89eef31d9d",
-   "cases": 18,
+   "sha256": "46baff6a1cba2f80af332508218a8b0cb63f23b09427551116fba33e51dd25fc",
+   "cases": 23,
    "ts": "any"
   },
   {
