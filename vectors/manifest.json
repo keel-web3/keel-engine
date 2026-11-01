@@ -221,6 +221,13 @@
    "ts": "any"
   },
   {
+   "name": "camera",
+   "file": "suites/camera.vec",
+   "sha256": "a4e4b3c43a89d3d882c094be5ce9f8f3e394d391884deb0faa62a7ed38646eab",
+   "cases": 34,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

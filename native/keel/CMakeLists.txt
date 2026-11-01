@@ -12,6 +12,7 @@
 
 #   keel_tree-growth  keel-modules' tree-growth: trees grown from a seed, posed at any age
 #   keel_input      packages/input: devices to one step's intents, and the arbiter
+#   keel_camera     packages/camera: the rigs, the camera and the car cameras
 #   keel            all of them, for a whole-engine build only
 #
 # keel_module(name DEPS ...) is the only place a dependency is stated. Each one must be in that module's `needs` in
@@ -54,7 +55,8 @@ keel_module(city DEPS core elevation road)
 keel_module(architecture DEPS city core road)
 keel_module(terrain DEPS core physics bake)
 keel_module(input DEPS core)
+keel_module(camera DEPS core physics)
 
 add_library(keel INTERFACE)
 
-target_link_libraries(keel INTERFACE keel_architecture keel_city keel_lit keel_tree-render keel_tree-growth keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core keel_terrain keel_biome keel_flora keel_tiles keel_lod keel_materials keel_input)
+target_link_libraries(keel INTERFACE keel_architecture keel_city keel_lit keel_tree-render keel_tree-growth keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core keel_terrain keel_biome keel_flora keel_tiles keel_lod keel_materials keel_input keel_camera)
