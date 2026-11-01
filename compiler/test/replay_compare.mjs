@@ -1,5 +1,5 @@
 // Holds a cartridge's replay to the same cut's native run: each checkpoint in battery RAM, field by field,
-// against the C++ snapshot of that frame. Usage: node gbc_compare.mjs CUT_DIR ROM.sav REPLAY MOLTEN
+// against the C++ snapshot of that frame. Usage: node replay_compare.mjs CUT_DIR ROM.sav REPLAY MOLTEN
 import { readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'

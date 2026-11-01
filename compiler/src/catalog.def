@@ -107,6 +107,8 @@ ENTRY(MOL0517, "over budget", "The profile says what the hardware holds, and thi
 // Tools.
 ENTRY(MOL0518, "word reserved in desktop GLSL", "A name that a driver reserves builds on one GPU and fails on another: `packed` passed on Metal and failed on Intel, so a shader can't use any of them.", "Rename it.", false)
 
+ENTRY(TGT304, "target has no builder yet", "Each target builds through one builder per toolchain, and this one's isn't written.", "Run `molten targets` to see what builds.", false)
+ENTRY(TGT306, "target is locked", "Licensed consoles build only from a private pack, kept out of this public repository.", "Set KEEL_TARGET_PACKS or KEEL_PRIVATE_DIR to where the pack is.", false)
 ENTRY(MOL0601, "not lowered yet", "This piece has no C++ lowering in this compiler, and it's never dropped silently.", "Lower only supported pieces, or pass --partial to get the rest with this list.", false)
 ENTRY(MOL0602, "unknown build target", "This compiler lowers to C++ and to WASM through it.", "Use --target cpp or --target wasm.", false)
 ENTRY(MOL0603, "can't read file", "The compiler couldn't open this path.", "Check the path.", false)

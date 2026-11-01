@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "xbox",
+  "label": "Original Xbox",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "fixed-gpu",
+  "lane": "open",
+  "toolchain": {
+    "name": "nxdk",
+    "host": "pc"
+  },
+  "tester": null,
+  "proven": []
+}

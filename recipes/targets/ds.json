@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "ds",
+  "label": "Nintendo DS",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "early-3d",
+  "lane": "open",
+  "toolchain": {
+    "name": "BlocksDS",
+    "host": "pc"
+  },
+  "tester": "melonds",
+  "proven": []
+}

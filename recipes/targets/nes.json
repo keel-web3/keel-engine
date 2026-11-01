@@ -1,0 +1,29 @@
+{
+  "format": "keel-target@1",
+  "id": "nes",
+  "label": "NES",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "tiles-8",
+  "lane": "open",
+  "toolchain": {
+    "name": "GBDK-2020",
+    "host": "here",
+    "version": "4.5.0",
+    "env": "GBDK_HOME",
+    "probe": "~/.cache/gbdk-4.5.0/bin/lcc"
+  },
+  "tester": "ares",
+  "proven": []
+}

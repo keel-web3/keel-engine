@@ -1,0 +1,29 @@
+{
+  "format": "keel-target@1",
+  "id": "windows",
+  "label": "Windows",
+  "route": "offchain",
+  "generate": "live",
+  "forms": [
+    "native",
+    "wasm",
+    "js"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "memory limits"
+  ],
+  "judgedOn": [
+    "steady frames",
+    "memory"
+  ],
+  "class": "modern-gpu",
+  "lane": "store",
+  "toolchain": {
+    "name": "MSVC or clang",
+    "host": "pc"
+  },
+  "tester": "pc",
+  "proven": []
+}

@@ -1,0 +1,16 @@
+{
+  "format": "keel-target@1",
+  "id": "switch",
+  "label": "Stand-in console",
+  "route": "offchain",
+  "generate": "build",
+  "forms": ["native"],
+  "builder": "pack",
+  "maxBytes": null,
+  "class": "tiles-8",
+  "lane": "licensed",
+  "toolchain": { "name": "The host's clang, standing in for an SDK", "host": "pack" },
+  "tester": "standin",
+  "proven": [],
+  "budgets": { "rom": 1000000, "ram": 1000000, "tiles": 4096, "sprites": 40, "palettes": 7, "lines": 154 }
+}

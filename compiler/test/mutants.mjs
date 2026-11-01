@@ -81,8 +81,8 @@ const planted = [
   ['lower_c.cpp', 'return by > 0 ? "(" + type + ")((uint16_t)(" + expr(x) + ") << " + std::to_string(by)', 'return by > 0 ? "(" + type + ")((uint16_t)(" + expr(x) + ") << " + std::to_string(by + 1)', 'q8 of q4 scales wrong in C'],
   ['runtime_header.cpp', '(int32_t(a) * int32_t(b)) >> frac', '(int32_t(a) * int32_t(b)) / (1 << frac)', 'a q8 product truncates'],
   ['target.cpp', 'm->name != "stubs"', 'true', 'stubs pull the game into a cut'],
-  ['tools_gbc.cpp', 'if (saves <= 0) continue;', '', 'a lowering that saves nothing counts'],
-  ['tools_gbc.cpp', 'if (hit == palettes.end()) palettes.push_back(s.palette);', 'palettes.push_back(s.palette);', 'sheets stop sharing palettes'],
+  ['class_tiles.cpp', 'if (saves <= 0) continue;', '', 'a lowering that saves nothing counts'],
+  ['class_tiles.cpp', 'if (hit == palettes.end()) palettes.push_back(s.palette);', 'palettes.push_back(s.palette);', 'sheets stop sharing palettes'],
   ['tools_ask.cpp', 'if (depth <= 0) return v;', '', 'why ignores --depth'],
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')

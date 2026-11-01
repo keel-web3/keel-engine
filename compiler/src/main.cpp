@@ -22,6 +22,7 @@
 #include "project.hpp"
 #include "tools.hpp"
 #include "target.hpp"
+#include "targets.hpp"
 
 using namespace molten;
 
@@ -31,7 +32,7 @@ static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
-    "molten build --target cpp|wasm|gbc FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten build --target cpp|wasm|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
@@ -57,6 +58,7 @@ static const char* const kHelp =
     "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]\n"
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
+    "molten targets [--check] [--json]           each target, its class, its toolchain and what's proven; --check looks on the PC\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -363,8 +365,7 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.target == "gbc" || a.target == "n64") return run_build_target(a);
-  if (a.target != "cpp" && a.target != "wasm") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
+  if (a.target != "cpp" && a.target != "wasm") return run_build_target(a);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Project project;
   Diagnostics diags;
@@ -608,6 +609,7 @@ int main(int argc, char** argv) {
   if (command == "impact") return run_impact(args);
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
+  if (command == "targets") return run_targets(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);

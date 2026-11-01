@@ -15,5 +15,15 @@
   "judgedOn": [
     "performance",
     "install size"
+  ],
+  "class": "modern-gpu",
+  "lane": "store",
+  "toolchain": {
+    "name": "CMake and clang",
+    "host": "here"
+  },
+  "tester": "native",
+  "proven": [
+    "replay natively on the Mac, M6"
   ]
 }

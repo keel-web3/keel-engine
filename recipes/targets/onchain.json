@@ -17,5 +17,13 @@
   "judgedOn": [
     "bytes",
     "plays from chain"
-  ]
+  ],
+  "class": "browser",
+  "lane": "open",
+  "toolchain": {
+    "name": "The on-chain route",
+    "host": "here"
+  },
+  "tester": "chrome",
+  "proven": []
 }

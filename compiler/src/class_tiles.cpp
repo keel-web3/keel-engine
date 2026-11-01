@@ -1,7 +1,6 @@
-// A target's real build and real fit: the cut as C, its sheets from the real recipes, GBDK's lcc, and what that cost.
-// Link flags, cart type and the 16 KB bank rule follow crucible.exe and egress. The palette packing below follows
-// packLosslessPalettes in keel-engine/packages/targets/src/cgb, and tile dedupe follows packages/capture/src/gameboy.ts.
-#include <sys/wait.h>
+// The 8-bit tiles class: a target's real build and real fit. The cut as C, its sheets from the real recipes, a builder,
+// and what that cost. The palette packing below follows packLosslessPalettes in keel-engine/packages/targets/src/cgb,
+// and tile dedupe follows packages/capture/src/gameboy.ts.
 #include <unistd.h>
 
 #include <algorithm>
@@ -18,6 +17,7 @@
 #include "format.hpp"
 #include "lower_c.hpp"
 #include "target.hpp"
+#include "targets.hpp"
 #include "tools.hpp"
 
 namespace fs = std::filesystem;
@@ -25,28 +25,6 @@ namespace fs = std::filesystem;
 namespace molten {
 
 namespace {
-
-// What the hardware holds. Numbers come from what crucible.exe and egress really do; see each line.
-struct Profile {
-  long long rom = 1900000;   // egress's ROM gate: MBC5 2 MiB, trimmed.
-  long long wram = 8192;     // GBDK's flat WRAM, banks 0 and 1. Both games keep the stack in it.
-  long long tiles = 256;     // One VRAM bank's worth, shared by window and sprites here; the second bank stays free.
-  long long sprites = 40;    // OAM. Ten on a line is the hardware's other limit.
-  long long palettes = 7;    // Eight sprite palettes, less the one for marks.
-  long long lines = 154;     // One frame of scanlines per tick, at double speed, as both games run.
-};
-
-// An N64 cart and console, from the hardware. Its C has no toolchain here yet, so its bytes are the GBC build's.
-Profile n64_profile() {
-  Profile p;
-  p.rom = 32 * 1024 * 1024;
-  p.wram = 4 * 1024 * 1024;
-  p.tiles = 4096 / 32;     // TMEM: 4 KB, so a 16 x 16 tile at 4 bits, 128 of them loaded at once.
-  p.sprites = 1000;        // A rectangle count that holds 60 Hz on the RDP; a planning figure, not measured here.
-  p.palettes = 16;         // TMEM's palette half.
-  p.lines = 0;
-  return p;
-}
 
 struct Sheet {
   std::string name;
@@ -245,80 +223,11 @@ std::string sheets_header(std::vector<Sheet>& sheets, long long& tile_count, lon
   return out;
 }
 
-std::string gbdk_home() {
-  if (const char* env = std::getenv("GBDK_HOME")) return env;
-  const char* home = std::getenv("HOME");
-  return std::string(home != nullptr ? home : "") + "/.cache/gbdk-4.5.0";
-}
-
 struct Built {
   LoweredC lowered;
-  long long tiles = 0, palettes = 0, rom = 0, wram = 0;
-  std::map<std::string, long long> symbol_bytes;
-  std::string rom_path;
-  bool compiled = false;
+  long long tiles = 0, palettes = 0;
+  Compiled machine;
 };
-
-std::string run_shell(const std::string& command, int& status) {
-  std::string out;
-  FILE* pipe = popen(command.c_str(), "r");
-  char buffer[4096];
-  while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) out += buffer;
-  status = pipe != nullptr ? pclose(pipe) : -1;
-  return out;
-}
-
-// Bytes per symbol from the .noi GBDK writes beside a ROM, each one up to the next symbol in its bank.
-void read_symbols(const std::string& noi, std::map<std::string, long long>& out) {
-  std::vector<std::pair<long long, std::string>> all;
-  std::ifstream in(noi);
-  std::string word, name, value;
-  while (in >> word >> name >> value) {
-    if (word != "DEF") continue;
-    long long at = std::strtoll(value.c_str(), nullptr, 16);
-    if (at >= 0x8000 && at < 0x10000) continue;
-    if (name.rfind("_", 0) == 0) all.emplace_back(at, name.substr(1));
-    else if (name.rfind("s__", 0) == 0 || name.rfind("l__", 0) == 0) all.emplace_back(at, "");
-  }
-  std::sort(all.begin(), all.end());
-  for (size_t i = 0; i + 1 < all.size(); i += 1) {
-    if (!all[i].second.empty()) out[all[i].second] = all[i + 1].first - all[i].first;
-  }
-}
-
-long long area_size(const std::string& map, const std::string& area) {
-  // The map's summary: _NAME then a base and a length, in hex.
-  size_t at = 0;
-  long long total = 0;
-  while ((at = map.find("\n" + area, at)) != std::string::npos) {
-    size_t line = at + 1;
-    size_t end = map.find('\n', line);
-    std::string text = map.substr(line, end - line);
-    at = end;
-    char name[64];
-    unsigned base = 0, size = 0;
-    if (std::sscanf(text.c_str(), "%63s %x %x", name, &base, &size) == 3 && area == name) total += size;
-  }
-  return total;
-}
-
-int compile(const fs::path& dir, const std::string& entry, Built& b, const Args& a) {
-  std::string lcc = gbdk_home() + "/bin/lcc";
-  if (!fs::exists(lcc)) return tool_error(Code::MOL0601, entry, "GBDK-2020 4.5.0 isn't at " + gbdk_home() + ": set GBDK_HOME", a.json);
-  std::string flags = "-c -Wa-l -Wf--disable-warning -Wf110 -Wf--disable-warning -Wf126";
-  std::string q = shell_quote(lcc);
-  std::string command = "cd " + shell_quote(dir.string()) + " && " + q + " " + flags + " -o game.o game.c 2>&1 && " + q + " " + flags + " -o rt.o rt.c 2>&1 && " + q + " -Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yC -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000 -o game.gbc game.o rt.o 2>&1";
-  int status = 0;
-  std::string output = run_shell(command, status);
-  if (status != 0) return tool_error(Code::MOL0601, entry, "GBDK couldn't build this: " + output.substr(0, 1800), a.json);
-  b.rom_path = (dir / "game.gbc").string();
-  read_symbols((dir / "game.noi").string(), b.symbol_bytes);
-  std::string map = read_file((dir / "game.map").string());
-  b.rom = area_size(map, "_CODE") + area_size(map, "_HOME") + area_size(map, "_BASE") + area_size(map, "_INITIALIZER") + area_size(map, "_LIT") + area_size(map, "_GSINIT") + area_size(map, "_GSFINAL");
-  b.wram = area_size(map, "_DATA") + area_size(map, "_BSS") + area_size(map, "_INITIALIZED");
-  b.compiled = true;
-  return -1;
-}
 
 std::string replay_header(const JsonValue* replay, int frames, int stride) {
   if (replay == nullptr) return "// No replay: the pad plays.\n";
@@ -336,7 +245,13 @@ std::string replay_header(const JsonValue* replay, int frames, int stride) {
   return out;
 }
 
-int build_cut(const std::string& entry, const fs::path& dir, Project& project, const std::map<const Decl*, Fitted>& plan, const JsonValue* replay, const Args& a, Built& b) {
+struct Job {
+  const TargetProfile& target;
+  const Pack* pack;
+  const Builder& builder;
+};
+
+int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Project& project, const std::map<const Decl*, Fitted>& plan, const JsonValue* replay, const Args& a, Built& b) {
   std::error_code ec;
   fs::create_directories(dir, ec);
   b.lowered = lower_c(project, plan);
@@ -356,8 +271,8 @@ int build_cut(const std::string& entry, const fs::path& dir, Project& project, c
   if (!a.opt("frames").empty()) frames = std::atoi(a.opt("frames").c_str());
   int stride = std::atoi(a.opt("stride", "8").c_str());
   std::ofstream(dir / "game.c", std::ios::binary) << "#define MOLTEN_SEED " << seed << "UL\n" << b.lowered.text;
-  std::ofstream(dir / "rt.h", std::ios::binary) << kGbcHeader;
-  std::ofstream(dir / "rt.c", std::ios::binary) << kGbcRuntime;
+  std::ofstream(dir / "rt.h", std::ios::binary) << kTilesHeader;
+  std::ofstream(dir / "rt.c", std::ios::binary) << kTilesRuntime;
   std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes);
   std::ofstream(dir / "replay.h", std::ios::binary) << replay_header(replay, frames, stride);
   JsonValue manifest;
@@ -395,7 +310,7 @@ int build_cut(const std::string& entry, const fs::path& dir, Project& project, c
     sheet_list.items.push_back(v);
   }
   std::ofstream(dir / "cut.json", std::ios::binary) << write_json(manifest, true) << "\n";
-  return compile(dir, entry, b, a);
+  return job.builder.compile(dir.string(), entry, job.target, job.pack, b.machine, a);
 }
 
 bool load_cut(const std::string& entry, const std::string& target, Project& project, const Args& a, int& code) {
@@ -437,12 +352,12 @@ long long keeps_of(const LoweredC& c, const std::string& path) {
   return 1;
 }
 
-int plan_fit(const std::string& entry, Project& project, const Profile& profile, const Args& a, Planned& out) {
+int plan_fit(const Job& job, const std::string& entry, Project& project, const std::map<std::string, long long>& budget_of, const Args& a, Planned& out) {
   fs::path dir = fs::temp_directory_path() / ("molten-fit-" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(dir, ec);
   Built all;
-  int code = build_cut(entry, dir, project, {}, nullptr, a, all);
+  int code = build_cut(job, entry, dir, project, {}, nullptr, a, all);
   if (code != -1) {
     fs::remove_all(dir, ec);
     return code;
@@ -452,10 +367,11 @@ int plan_fit(const std::string& entry, Project& project, const Profile& profile,
   long long sprites = 0;
   for (const CPiece& p : out.pieces) {
     sprites += keeps_of(all.lowered, p.path) * p.sprites;
-    auto hit = all.symbol_bytes.find(p.symbol);
-    out.bytes[p.line] = hit == all.symbol_bytes.end() ? 0 : hit->second;
+    auto hit = all.machine.symbol_bytes.find(p.symbol);
+    out.bytes[p.line] = hit == all.machine.symbol_bytes.end() ? 0 : hit->second;
   }
-  long long budget = a.opt("budget").empty() ? profile.sprites : std::strtoll(a.opt("budget").c_str(), nullptr, 10);
+  auto limit = [&](const char* name) { auto at = budget_of.find(name); return at == budget_of.end() ? 0LL : at->second; };
+  long long budget = a.opt("budget").empty() ? limit("sprites") : std::strtoll(a.opt("budget").c_str(), nullptr, 10);
   // Lowest rank of detail first, then feature, as every target does. A tie at the line is the author's to settle.
   std::vector<CPiece*> queue;
   for (const char* tier : {"detail", "feature"}) {
@@ -478,11 +394,11 @@ int plan_fit(const std::string& entry, Project& project, const Profile& profile,
     out.plan[p.line] = lowered ? Fitted::Lowered : Fitted::Dropped;
   }
   out.limits = {
-      {"rom", all.rom, profile.rom, "bytes, from the link map"},
-      {"wram", all.wram, profile.wram, "bytes of data and bss, from the link map"},
-      {"tiles", all.tiles + 56, profile.tiles, "tiles, with font and marks"},
+      {"rom", all.machine.rom, limit("rom"), "bytes, from the link map"},
+      {"wram", all.machine.ram, limit("ram"), "bytes of data and bss, from the link map"},
+      {"tiles", all.tiles + 56, limit("tiles"), "tiles, with font and marks"},
       {"sprites", used, budget, "hardware sprites, keep times what each row draws"},
-      {"palettes", all.palettes, profile.palettes, "sprite palettes"},
+      {"palettes", all.palettes, limit("palettes"), "sprite palettes"},
   };
   return -1;
 }
@@ -490,17 +406,23 @@ int plan_fit(const std::string& entry, Project& project, const Profile& profile,
 }  // namespace
 
 int run_build_target(const Args& a) {
-  if (a.target != "gbc") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` has a fit, and no build here yet", a.json);
+  const TargetList& list = target_list();
+  const TargetProfile* target = list.find(a.target);
+  if (target == nullptr) return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
+  int code = target_gate(*target, list, a);
+  if (code != -1) return code;
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   std::string entry = a.plain[0];
+  const std::string cut = find_class(target->cls)->cut;
+  const Pack* pack = list.pack_of(*target);
+  Job job{*target, pack, *builder_for(*target, pack)};
   Project project;
-  int code = 0;
-  if (!load_cut(entry, a.target, project, a, code)) return code;
+  if (!load_cut(entry, cut, project, a, code)) return code;
   JsonValue replay;
   bool has_replay = !a.opt("replay").empty();
   if (has_replay) {
     if (!parse_json(read_file(a.opt("replay")), replay)) return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't JSON", a.json);
-    if (replay.str("target") != a.target) return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't a replay of the " + a.target + " cut", a.json);
+    if (replay.str("target") != cut) return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't a replay of the " + cut + " cut", a.json);
     if (const JsonValue* inputs = replay.find("inputs")) {
       for (const JsonValue& j : inputs->items) {
         if (j.str("set") != "input.pad") return tool_error(Code::MOL0602, a.opt("replay"), "a cartridge's replay holds only input.pad", a.json);
@@ -508,41 +430,49 @@ int run_build_target(const Args& a) {
     }
   }
   Planned planned;
-  code = plan_fit(entry, project, Profile{}, a, planned);
+  code = plan_fit(job, entry, project, target->budgets, a, planned);
   if (code != -1) return code;
-  if (!planned.tie.empty()) return tool_error(Code::MOL0513, entry, planned.tie + " tie at the line for gbc", a.json);
+  if (!planned.tie.empty()) return tool_error(Code::MOL0513, entry, planned.tie + " tie at the line for " + a.target, a.json);
   for (const Limit& l : planned.limits) {
     if (l.used > l.budget) return tool_error(Code::MOL0517, entry, l.name + " is " + std::to_string(l.used) + " of " + std::to_string(l.budget) + " " + l.how, a.json);
   }
   Built built;
-  code = build_cut(entry, a.out, project, planned.plan, has_replay ? &replay : nullptr, a, built);
+  code = build_cut(job, entry, a.out, project, planned.plan, has_replay ? &replay : nullptr, a, built);
   if (code != -1) return code;
   JsonValue out;
   out.set("ok").kind = JsonValue::Bool;
   out.set("ok").yes = true;
-  out.set("rom") = json_text(built.rom_path);
-  out.set("romBytes") = json_number((long long)fs::file_size(built.rom_path));
-  out.set("usedBytes") = json_number(built.rom);
-  out.set("wram") = json_number(built.wram);
+  out.set("rom") = json_text(built.machine.artifact);
+  out.set("romBytes") = json_number((long long)fs::file_size(built.machine.artifact));
+  out.set("usedBytes") = json_number(built.machine.rom);
+  out.set("wram") = json_number(built.machine.ram);
   if (a.json) std::puts(write_json(out).c_str());
-  else std::printf("%s: %lld bytes used, %lld of WRAM\n", built.rom_path.c_str(), built.rom, built.wram);
+  else std::printf("%s: %lld bytes used, %lld of WRAM\n", built.machine.artifact.c_str(), built.machine.rom, built.machine.ram);
   return 0;
 }
 
 int run_fit_target(const Args& a) {
   if (!a.bad.empty() || a.plain.empty()) return usage("fit takes an entry .mol, --target and an optional --budget", a.json);
   std::string entry = a.plain[0];
+  const TargetList& list = target_list();
+  const TargetProfile* target = list.find(a.target);
+  if (target == nullptr) return tool_error(Code::MOL0504, "<command line>", "`" + a.target + "` isn't a target", a.json);
+  // A target with budgets and no builder of its own measures on the one it names, and says so.
+  const TargetProfile* measures = target->borrow.empty() ? target : list.find(target->borrow);
+  int code = target_gate(*measures, list, a);
+  if (code != -1) return code;
   JsonValue out;
   out.set("target") = json_text(a.target);
   Project project;
-  int code = 0;
   // A target can borrow another's cut until it has its own: `fit --target n64 --cut gbc`.
-  std::string cut = a.opt("cut", a.target);
+  const std::string class_cut = find_class(target->cls)->cut;
+  std::string cut = a.opt("cut", class_cut.empty() ? a.target : class_cut);
   if (!load_cut(entry, cut, project, a, code)) return code;
-  bool n64 = a.target == "n64";
-  Profile profile = n64 ? n64_profile() : Profile{};
+  bool stand_in = measures != target;
+  const Pack* pack = list.pack_of(*measures);
+  Job job{*measures, pack, *builder_for(*measures, pack)};
   Planned planned;
-  code = plan_fit(entry, project, profile, a, planned);
+  code = plan_fit(job, entry, project, target->budgets, a, planned);
   if (code != -1) return code;
   if (!planned.tie.empty()) return tool_error(Code::MOL0513, entry, planned.tie + " tie at the line for " + a.target, a.json);
   bool over = false;
@@ -558,8 +488,8 @@ int run_fit_target(const Args& a) {
     return tool_error(core ? Code::MOL0512 : Code::MOL0517, entry, first, a.json);
   }
   out.set("cut") = json_text(cut);
-  if (n64) out.set("rom").kind = JsonValue::Null;
-  out.set("unit") = json_text(n64 ? "a stand-in: bytes of the SM83 build, because no MIPS toolchain is set up; budgets are the N64's own" : "measured on the build: bytes from GBDK's map, the rest as named");
+  if (stand_in) out.set("rom").kind = JsonValue::Null;
+  out.set("unit") = json_text(stand_in ? "a stand-in: bytes of the " + measures->label + " build, because this target has no builder yet; budgets are its own" : "measured on the build: bytes from " + job.builder.name + "'s map, the rest as named");
   JsonValue& limits = out.set("limits");
   limits.kind = JsonValue::Arr;
   for (const Limit& l : planned.limits) {
@@ -573,18 +503,19 @@ int run_fit_target(const Args& a) {
   }
   JsonValue cycles;
   cycles.set("name") = json_text("lines");
-  cycles.set("budget") = json_number(profile.lines);
+  const long long lines = target->budgets.count("lines") != 0 ? target->budgets.at("lines") : 0;
+  cycles.set("budget") = json_number(lines);
   cycles.set("how") = json_text("scanlines a tick and draw take, the worst of an emulator replay");
   if (!a.opt("measured").empty()) {
     JsonValue measured;
     if (!parse_json(read_file(a.opt("measured")), measured)) return tool_error(Code::MOL0602, a.opt("measured"), "this isn't JSON", a.json);
     cycles.set("used") = json_number(measured.num("mostLines"));
-    cycles.set("room") = json_number(profile.lines - measured.num("mostLines"));
+    cycles.set("room") = json_number(lines - measured.num("mostLines"));
   } else {
     cycles.set("used");
     cycles.set("note") = json_text("unmeasured: pass --measured with a replay's report");
   }
-  if (!n64) limits.items.push_back(cycles);
+  if (!stand_in) limits.items.push_back(cycles);
   for (const char* state : {"kept", "lowered", "dropped"}) {
     JsonValue& list = out.set(state);
     list.kind = JsonValue::Arr;

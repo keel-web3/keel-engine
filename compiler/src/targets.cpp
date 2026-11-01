@@ -1,0 +1,281 @@
+// `molten targets`, and the files behind it: profiles, classes and packs.
+#include "targets.hpp"
+
+#include <sys/wait.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+#include <algorithm>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <sstream>
+
+namespace fs = std::filesystem;
+
+namespace molten {
+
+const std::vector<TargetClass>& target_classes() {
+  static const std::vector<TargetClass> classes = {
+      {"tiles-8", "8-bit tiles", "gbc", "q8 and q4 fixed point, in 16 bits", "tiles, sprites and palettes, everything built ahead", "build", true},
+      {"tiles-16", "16-bit tiles", "", "fixed point", "the same, with more layers and colours", "build", false},
+      {"early-3d", "Early 3D", "", "fixed point or weak float", "low-poly levels, small textures, an 8-view fallback", "build", false},
+      {"fixed-gpu", "Fixed GPU", "", "float", "baked lighting and palettes, no shaders", "build", false},
+      {"early-shaders", "Early shaders", "", "float", "a small shader set per console", "build", false},
+      {"modern-gpu", "Modern GPU", "", "float", "the C++ engine with keel_gpu", "first_run", false},
+      {"browser", "Browser", "", "float", "WASM on WebGL2, or Molten lowered to plain JS", "first_run", false},
+  };
+  return classes;
+}
+
+const TargetClass* find_class(const std::string& id) {
+  for (const TargetClass& c : target_classes()) {
+    if (c.id == id) return &c;
+  }
+  return nullptr;
+}
+
+namespace {
+
+std::string exe_path() {
+#ifdef __APPLE__
+  char path[PATH_MAX];
+  uint32_t size = sizeof(path);
+  if (_NSGetExecutablePath(path, &size) == 0) return path;
+#else
+  char path[PATH_MAX];
+  ssize_t n = ::readlink("/proc/self/exe", path, sizeof(path) - 1);
+  if (n > 0) return std::string(path, size_t(n));
+#endif
+  return "";
+}
+
+std::string targets_folder() {
+  if (const char* env = std::getenv("KEEL_TARGETS_DIR")) return env;
+  std::error_code ec;
+  fs::path at = fs::weakly_canonical(exe_path(), ec);
+  while (!at.empty() && at != at.parent_path()) {
+    at = at.parent_path();
+    if (fs::is_directory(at / "recipes" / "targets", ec)) return (at / "recipes" / "targets").string();
+  }
+  return "";
+}
+
+std::string word(const JsonValue& v, const char* name) { return v.str(name); }
+
+bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t) {
+  t.id = word(v, "id");
+  t.label = word(v, "label");
+  t.cls = word(v, "class");
+  t.lane = word(v, "lane");
+  t.builder = word(v, "builder");
+  t.tester = word(v, "tester");
+  t.pack = word(v, "pack");
+  t.borrow = word(v, "borrow");
+  t.source = file;
+  if (const JsonValue* tool = v.find("toolchain")) {
+    t.toolchain = {word(*tool, "name"), word(*tool, "host"), word(*tool, "version"), word(*tool, "env"), word(*tool, "probe")};
+  }
+  if (const JsonValue* budgets = v.find("budgets")) {
+    for (const auto& [name, value] : budgets->fields) t.budgets[name] = value.whole();
+  }
+  if (const JsonValue* machine = v.find("machine")) {
+    for (const auto& [name, value] : machine->fields) t.machine[name] = value.text;
+  }
+  if (const JsonValue* proven = v.find("proven")) {
+    for (const JsonValue& p : proven->items) t.proven.push_back(p.text);
+  }
+  return !t.id.empty() && find_class(t.cls) != nullptr;
+}
+
+std::vector<std::string> pack_roots() {
+  std::vector<std::string> out;
+  if (const char* env = std::getenv("KEEL_TARGET_PACKS")) {
+    std::stringstream list(env);
+    std::string one;
+    while (std::getline(list, one, ':')) {
+      if (!one.empty()) out.push_back(one);
+    }
+  }
+  if (const char* env = std::getenv("KEEL_PRIVATE_DIR")) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(fs::path(env) / "packs", ec)) out.push_back(entry.path().string());
+  }
+  return out;
+}
+
+void read_pack(const std::string& dir, TargetList& list) {
+  bool ok = false;
+  std::string text = read_file((fs::path(dir) / "pack.json").string(), &ok);
+  JsonValue v;
+  if (!ok) return;
+  if (!parse_json(text, v) || v.str("format") != "keel-target-pack@1") {
+    list.problem = dir + "/pack.json isn't keel-target-pack@1";
+    return;
+  }
+  Pack pack;
+  pack.id = v.str("id");
+  pack.dir = dir;
+  pack.builder_cmd = v.str("builder");
+  pack.tester_cmd = v.str("tester");
+  pack.gpu = v.str("gpu");
+  pack.platform = v.str("platform");
+  if (const JsonValue* targets = v.find("targets")) {
+    for (const JsonValue& file : targets->items) {
+      JsonValue p;
+      TargetProfile t;
+      std::string path = (fs::path(dir) / file.text).string();
+      if (!parse_json(read_file(path), p) || !read_profile(p, path, t)) {
+        list.problem = path + " isn't a profile with a known class";
+        continue;
+      }
+      t.pack = pack.id;
+      pack.targets.push_back(t.id);
+      // A pack's profile takes the public one's place, so a console's budgets stay in its pack.
+      bool replaced = false;
+      for (TargetProfile& known : list.targets) {
+        if (known.id == t.id) {
+          known = t;
+          replaced = true;
+        }
+      }
+      if (!replaced) list.targets.push_back(t);
+    }
+  }
+  list.packs.push_back(pack);
+}
+
+TargetList load_targets() {
+  TargetList list;
+  list.folder = targets_folder();
+  std::error_code ec;
+  std::vector<std::string> files;
+  for (const auto& entry : fs::directory_iterator(list.folder, ec)) {
+    if (entry.path().extension() == ".json") files.push_back(entry.path().string());
+  }
+  std::sort(files.begin(), files.end());
+  for (const std::string& file : files) {
+    JsonValue v;
+    TargetProfile t;
+    if (!parse_json(read_file(file), v) || !read_profile(v, file, t)) {
+      list.problem = file + " isn't a profile with a known class";
+      continue;
+    }
+    list.targets.push_back(t);
+  }
+  for (const std::string& dir : pack_roots()) read_pack(dir, list);
+  return list;
+}
+
+// Is this toolchain here? `host: pc` is the PC's WSL distro, and only --probe goes and looks.
+std::string tool_state(const TargetProfile& t, const TargetList& list, bool probe) {
+  const Pack* pack = list.pack_of(t);
+  const Builder* builder = builder_for(t, pack);
+  if (t.toolchain.host == "pack") return pack != nullptr ? "in the pack" : "needs the pack";
+  if (builder != nullptr) {
+    std::string why;
+    return builder->ready(t, pack, why) ? "here" : "missing";
+  }
+  if (t.toolchain.host == "pc" && !t.toolchain.probe.empty()) {
+    if (!probe) return "on the PC, unchecked";
+    int status = 0;
+    run_shell("ssh -o ConnectTimeout=5 windows wsl -d libdragon -- test -x " + shell_quote(t.toolchain.probe) + " 2>/dev/null", status);
+    return status == 0 ? "on the PC" : "not found on the PC";
+  }
+  if (t.builder != "none" && !t.builder.empty()) return "keel build";
+  if (t.toolchain.host == "here") return "here, no builder";
+  return "not set up";
+}
+
+}  // namespace
+
+const TargetProfile* TargetList::find(const std::string& id) const {
+  for (const TargetProfile& t : targets) {
+    if (t.id == id) return &t;
+  }
+  return nullptr;
+}
+
+const Pack* TargetList::pack_of(const TargetProfile& t) const {
+  for (const Pack& p : packs) {
+    if (p.id == t.pack) return &p;
+  }
+  return nullptr;
+}
+
+const TargetList& target_list() {
+  static const TargetList list = load_targets();
+  return list;
+}
+
+bool target_locked(const TargetProfile& t, const TargetList& list) { return t.lane == "licensed" && list.pack_of(t) == nullptr; }
+
+std::string run_shell(const std::string& command, int& status) {
+  std::string out;
+  FILE* pipe = popen(command.c_str(), "r");
+  char buffer[4096];
+  while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) out += buffer;
+  status = pipe != nullptr ? pclose(pipe) : -1;
+  return out;
+}
+
+int target_gate(const TargetProfile& t, const TargetList& list, const Args& a) {
+  if (target_locked(t, list)) return tool_error(Code::TGT306, t.source, t.label + " is locked: it builds only with its private pack", a.json);
+  const Pack* pack = list.pack_of(t);
+  const Builder* builder = builder_for(t, pack);
+  if (builder == nullptr) return tool_error(Code::TGT304, t.source, t.label + " has no builder yet", a.json);
+  std::string why;
+  if (!builder->ready(t, pack, why)) return tool_error(Code::MOL0601, t.source, why, a.json);
+  return -1;
+}
+
+int run_targets(const Args& a) {
+  const TargetList& list = target_list();
+  if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", "no target profiles found: set KEEL_TARGETS_DIR", a.json);
+  if (!list.problem.empty()) return tool_error(Code::MOL0603, list.problem, "a target file wouldn't read", a.json);
+  bool probe = a.opt("probe") == "yes" || a.check;
+  JsonValue out;
+  JsonValue& targets = out.set("targets");
+  targets.kind = JsonValue::Arr;
+  for (const TargetProfile& t : list.targets) {
+    const Pack* pack = list.pack_of(t);
+    JsonValue v;
+    bool locked = target_locked(t, list);
+    v.set("id") = json_text(t.id);
+    v.set("label") = json_text(t.label);
+    v.set("class") = json_text(t.cls);
+    v.set("lane") = json_text(t.lane);
+    v.set("builder") = json_text(builder_for(t, pack) != nullptr ? builder_for(t, pack)->name : "none");
+    v.set("toolchain") = json_text(t.toolchain.name);
+    v.set("present") = json_text(tool_state(t, list, probe));
+    v.set("tester") = json_text(t.tester);
+    if (pack != nullptr) {
+      v.set("pack") = json_text(pack->dir);
+      v.set("testerCmd") = json_text(pack->tester_cmd.empty() ? "" : (fs::path(pack->dir) / pack->tester_cmd).string());
+    }
+    v.set("locked").kind = JsonValue::Bool;
+    v.set("locked").yes = locked;
+    JsonValue& proven = v.set("proven");
+    proven.kind = JsonValue::Arr;
+    for (const std::string& p : t.proven) proven.items.push_back(json_text(p));
+    targets.items.push_back(v);
+  }
+  if (a.json) {
+    std::puts(write_json(out).c_str());
+    return 0;
+  }
+  std::printf("%-14s %-14s %-9s %-22s %s\n", "target", "class", "lane", "toolchain", "proven");
+  for (const JsonValue& v : targets.items) {
+    std::string proven;
+    for (const JsonValue& p : v.find("proven")->items) proven += (proven.empty() ? "" : "; ") + p.text;
+    if (proven.empty()) proven = "nothing yet";
+    std::string lane = v.find("locked")->yes ? "locked" : v.str("lane");
+    std::printf("%-14s %-14s %-9s %-22s %s\n", v.str("id").c_str(), v.str("class").c_str(), lane.c_str(), v.str("present").c_str(), proven.c_str());
+  }
+  return 0;
+}
+
+}  // namespace molten

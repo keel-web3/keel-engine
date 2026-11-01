@@ -1,0 +1,9 @@
+{
+  "format": "keel-target-pack@1",
+  "id": "standin",
+  "targets": ["switch.json"],
+  "builder": "build.sh",
+  "tester": "play.sh",
+  "gpu": "native",
+  "platform": "native"
+}

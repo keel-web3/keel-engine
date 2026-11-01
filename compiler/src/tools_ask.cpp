@@ -11,6 +11,7 @@
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
+#include "targets.hpp"
 #include "tools.hpp"
 
 namespace molten {
@@ -1008,7 +1009,10 @@ int run_explain(const Args& a) {
 int run_fit(const Args& a) {
   if (!a.bad.empty() || a.plain.empty()) return usage("fit takes an entry .mol, --target and an optional --budget BYTES", a.json);
   std::string target = a.target.empty() ? "desktop" : a.target;
-  if (target == "gbc" || target == "n64") return run_fit_target(a);
+  // A target with real budgets fits on them. The old names below are planning stand-ins.
+  if (const TargetProfile* t = target_list().find(target)) {
+    if (!t->budgets.empty() || find_class(t->cls)->shares_c) return run_fit_target(a);
+  }
   static const std::set<std::string> targets = {"desktop", "phone", "n64", "gbc", "browser", "web", "chain", "steam", "apple", "android", "switch", "server"};
   if (targets.count(target) == 0) return tool_error(Code::MOL0504, "<command line>", "`" + target + "` isn't a target", a.json);
   Project project;

@@ -19,7 +19,7 @@ import { EngineError } from "./engine-errors.ts";
 import { encodeEnvelope, envelopeDigest, envelopeForm, makeEnvelope, pickForm } from "./envelope.ts";
 import type { Envelope, PartInput } from "./envelope.ts";
 import { buildVerifiedModule } from "./pipeline.ts";
-import { checkTarget } from "./target.ts";
+import { checkTarget, MOLTEN_BUILDERS } from "./target.ts";
 import type { TargetProfile } from "./target.ts";
 import type { WorkspaceModule } from "./workspace.ts";
 
@@ -203,7 +203,7 @@ export async function buildForTarget(options: TargetBuildOptions): Promise<Targe
   const target = overlaid(options.target, options.overlay);
   if (target.route !== "offchain") throw new EngineError("TGT303", `${target.id} goes through the on-chain commands`);
   const name = options.native ?? options.game ?? "";
-  if (target.builder === "none") throw new EngineError("TGT304", target.id);
+  if (target.builder === "none" || MOLTEN_BUILDERS.includes(target.builder)) throw new EngineError("TGT304", target.builder === "none" ? target.id : `${target.id}: molten build --target ${target.id}`);
   if (!name) throw new EngineError("TGT304", `${target.id}: name a game, or pass --native <cmake target>`);
   const dir = join(options.out, "targets", target.id, safeName(name));
   rmSync(dir, { recursive: true, force: true });

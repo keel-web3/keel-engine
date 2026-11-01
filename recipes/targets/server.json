@@ -14,5 +14,13 @@
   "judgedOn": [
     "instance capacity",
     "tick cost"
-  ]
+  ],
+  "class": "modern-gpu",
+  "lane": "open",
+  "toolchain": {
+    "name": "CMake and clang",
+    "host": "here"
+  },
+  "tester": "native",
+  "proven": []
 }

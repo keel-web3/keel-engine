@@ -76,7 +76,7 @@ for (const code of only ? [only] : codes) {
       check(name, result.code === 0 && errors.length === 0 && found.length === 0, JSON.stringify(found.map((d) => d.code)))
       continue
     }
-    const want = text.match(/^\/\/ expect: (MOL\d+)(?: line (\d+))?$/m)
+    const want = text.match(/^\/\/ expect: ((?:MOL|TGT)\d+)(?: line (\d+))?$/m)
     if (want === null || want[1] !== code) {
       fail(name, 'the fixture has no matching expect line')
       continue
@@ -601,9 +601,25 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const cc = spawnSync('clang', ['-std=c11', '-w', '-fpack-struct=1', 'main.c', '-o', 'run'], { cwd: host, encoding: 'utf8' })
   check('the cut C builds on the host', cc.status === 0, cc.stderr.slice(0, 400))
   spawnSync(join(host, 'run'), [join(host, 'host.sav')])
-  const same = spawnSync('node', [join(here, 'gbc_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
+  const same = spawnSync('node', [join(here, 'replay_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
   const compared = same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : {}
   check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
+
+  // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
+  const listed = JSON.parse(molten('targets', '--json').out).targets
+  const row = (id) => listed.find((t) => t.id === id)
+  check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
+  check('8-bit targets share a builder', ['gbc'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
+  check('licensed targets show locked', ['switch', 'switch2', 'ps4', 'ps5', 'xbox-one', 'xbox-series'].every((id) => row(id).locked === true))
+  check('gbc says what proves it', row('gbc').proven.length > 0 && row('gba').proven.length === 0)
+  const pack = join(here, 'standin_pack')
+  const packed = (...args) => spawnSync(bin, args, { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
+  const unlocked = JSON.parse(packed('targets', '--json').stdout).targets.find((t) => t.id === 'switch')
+  check('a pack unlocks its target', unlocked.locked === false && unlocked.builder === 'pack', JSON.stringify(unlocked))
+  const packOut = join(scratch, 'pack')
+  const gated = spawnSync('sh', [join(here, 'replay_gate.sh'), 'switch', game, play, packOut], { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
+  const packReport = gated.status === 0 ? JSON.parse(gated.stdout.trim().split('\n').pop()) : {}
+  check('a stand-in pack passes the shared gate', packReport.different === 0 && packReport.compared > 4000, gated.stdout.slice(-300) + gated.stderr.slice(0, 400))
 
   const stamina = join(scratch, 'stamina')
   const made = molten('build', '--target', 'gbc', join(compiler, 'examples/stamina.mol'), '-o', stamina, '--json')

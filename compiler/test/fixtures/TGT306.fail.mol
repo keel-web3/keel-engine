@@ -1,0 +1,3 @@
+// run: build --target ps5 {file} -o {out}
+// expect: TGT306
+module tgt306

@@ -14,5 +14,23 @@
   ],
   "judgedOn": [
     "runs on the device"
-  ]
+  ],
+  "class": "early-3d",
+  "lane": "open",
+  "toolchain": {
+    "name": "libdragon and Tiny3D",
+    "host": "pc",
+    "probe": "/opt/libdragon/bin/mips64-elf-gcc"
+  },
+  "tester": "ares",
+  "proven": [],
+  "budgets": {
+    "rom": 33554432,
+    "ram": 4194304,
+    "tiles": 128,
+    "sprites": 1000,
+    "palettes": 16,
+    "lines": 0
+  },
+  "borrow": "gbc"
 }

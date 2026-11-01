@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "ps2",
+  "label": "PlayStation 2",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "fixed-gpu",
+  "lane": "open",
+  "toolchain": {
+    "name": "ps2sdk",
+    "host": "pc"
+  },
+  "tester": "pcsx2",
+  "proven": []
+}
