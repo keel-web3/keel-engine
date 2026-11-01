@@ -175,6 +175,13 @@
    "sha256": "8e9580db9ab92f54c74e1f6c8031b540dec2455714f6d4c2692c26fa310765bb",
    "cases": 34,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-art",
+   "file": "suites/bake-art.vec",
+   "sha256": "ea5744a9c6f8fc91a3bef077ab6732de9ad9752058c42cd3100e45fe94c93332",
+   "cases": 12,
+   "ts": "any"
   }
  ]
 }

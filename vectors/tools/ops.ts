@@ -6,6 +6,7 @@ import { DMATH, createRoll, deriveSeed, dcbrt, dhypot, normalizeSeed, oklch, ram
 import type { RoleLook } from "../../packages/core/src/index.ts";
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 
+import { BAKE_ART_OPS } from "./bake-art-ops.ts";
 import { BAKE_INDEXED_OPS } from "./bake-indexed-ops.ts";
 import { BAKE_PORTRAIT_OPS } from "./bake-portrait-ops.ts";
 import { BAKE_STORE_OPS } from "./bake-store-ops.ts";
@@ -100,6 +101,7 @@ export const OPS: Record<string, Op> = {
   ...BAKE_INDEXED_OPS,
   ...BAKE_STREAM_OPS,
   ...BAKE_PORTRAIT_OPS,
+  ...BAKE_ART_OPS,
   ...TREE_OPS,
 };
 

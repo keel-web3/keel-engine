@@ -184,6 +184,21 @@
    "shared": "sheet hands back the same pointer per (design, look)",
    "save": "not saved: a sheet repaints from its sprites and table",
    "textures": "exact: painted on the CPU, the layer shader's rules, held to the bit"
+  },
+  "art": {
+   "sources": [
+    "wall-art.ts",
+    "ground-art.ts",
+    "sprites.ts (instances)",
+    "population.ts (layerStream, unitFrame, idle tables)"
+   ],
+   "header": "keel/bake_art.hpp",
+   "parts": null,
+   "why": "Two fixed surface atlases and per-frame buffers: nothing named inside them.",
+   "alone": "wall_art_pixels and ground_art_pixels each make one atlas",
+   "shared": "the host keeps one atlas per renderer: same bytes every call",
+   "save": "not saved: regenerated",
+   "textures": "exact, generated"
   }
  }
 }

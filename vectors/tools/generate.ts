@@ -465,6 +465,12 @@ function bakePortrait(): string[] {
   return out;
 }
 
+function bakeArt(): string[] {
+  const out = [line("art.wall", []), line("art.ground", []), line("art.instances", [u(1), u(400)]), line("art.unit-frame", [u(2), u(4000)])];
+  for (const layer of ["body", "wear", "anim", "wear/beanie"]) for (const seed of ["42", "é x"]) out.push(line("art.stream", [s(seed), s(layer)]));
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -495,6 +501,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "bake-stream", ts: "any", cases: bakeStream },
   { name: "bake-shapes", ts: "any", cases: bakeShapes },
   { name: "bake-portrait", ts: "darwin-arm64", cases: bakePortrait },
+  { name: "bake-art", ts: "any", cases: bakeArt },
 ];
 
 const check = process.argv.includes("--check");

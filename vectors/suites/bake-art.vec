@@ -1,0 +1,13 @@
+# keel-vectors@1 suite=bake-art
+art.wall  = s:401d06d6cbbea41b9c3fc1a8a1c282f8aebf44aeb318154a0a5d74a91eec6d07
+art.ground  = s:4cab2bbd93dc1447afb161037c71f98633078488267764cd1828c3418518ad64
+art.instances u:1 u:400 = s:3b51d36160de341a4a6af4cd332310978fa561c1917327fe498df200db5bd97c
+art.unit-frame u:2 u:4000 = s:12722d173bac0578931ff9063c52347b356afbc34a006904422c5281debe2c46 s:calm%2Crestless%2Csleepy%2Calert s:c2e2bffcafbbb54fa3f5834d6d3374516167b34c656226adc397c6a95ffb4dac u:1
+art.stream s:42 s:body = s:7a92aa5d3d9271f84b523c50cb1f55aeee1b92aafb4db1553f44b3f906071b6b
+art.stream s:%C3%A9%20x s:body = s:cce8c8af1d107519bf2565461475778d2dd6f962d565290d4363fc67c34207bd
+art.stream s:42 s:wear = s:6086c6f9041aa02c06adfd57805198efbcbb0606996dce7b1a5ff271492ad169
+art.stream s:%C3%A9%20x s:wear = s:d98ac071b06a1f7a66975633874fe763255d9f888801e32febad6ab7d17bc8d9
+art.stream s:42 s:anim = s:2094789f4353813d41d02d34300d359228cfcf6e9eb8145f6abca726ce520db6
+art.stream s:%C3%A9%20x s:anim = s:11441e33cca800c62a9b48a6d39b98588bf4fb10b90b4e7b7d31e154faa8f6b6
+art.stream s:42 s:wear%2Fbeanie = s:095f19d2ac0023c779254dd7f326763274d6c987ce8758b84079a991c499c76e
+art.stream s:%C3%A9%20x s:wear%2Fbeanie = s:d66f3d24f76ee1323cc51a9f563eaa9a46734a494a29275df1f86a1569169745
