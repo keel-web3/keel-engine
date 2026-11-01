@@ -170,6 +170,13 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "flora",
+   "file": "suites/flora.vec",
+   "sha256": "0c8db105077f16603c0a1a905583e456648f96a8a07dacb3ead0f3a8a19e6801",
+   "cases": 576,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

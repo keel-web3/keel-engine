@@ -58,6 +58,8 @@ void add_materials_ops(Table& table);
 void add_lod_ops(Table& table);
 /** packages/tiles: vectors/tools/tiles-ops.ts, op for op. */
 void add_tiles_ops(Table& table);
+/** packages/flora: vectors/tools/flora-ops.ts, op for op. */
+void add_flora_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 /** Bake's plans, atlases, queue, budget and cache: vectors/tools/bake-store-ops.ts, op for op. */

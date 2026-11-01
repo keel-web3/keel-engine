@@ -21,6 +21,7 @@ import { compatInputs } from "./retro-ops.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 
 import { R180 } from "../../packages/lit/src/constants.ts";
+import { PLANT_KINDS } from "../../packages/flora/src/plants.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -690,6 +691,61 @@ function tiles(): string[] {
   return out;
 }
 
+function flora(): string[] {
+  const out = [line("flora.kinds", []), line("flora.errors", []), line("flora.atlas_shared", [])];
+  const atlases = [{}, { variants: 2, cell: [8, 8], seed: 5 }, { kinds: ["grass", "reed", "mushroom"], variants: 16, cell: [32, 48], seed: 2.5 }, { kinds: ["daisy"], variants: 1, cell: [64, 64], seed: 77777 }];
+  for (const a of atlases) {
+    const t = s(JSON.stringify(a));
+    out.push(line("flora.atlas", [t]), line("flora.atlas_steps", [t]), line("flora.cells", [t]));
+    out.push(line("flora.sprite", [t, u(0), u(0)]));
+  }
+  for (let k = 0; k < 11; k += 1) out.push(line("flora.sprite", [s(JSON.stringify({ variants: 3, seed: 11 })), u(k), u(k % 3)]));
+  for (const c of [{}, { aspect: 1, tilt: 0.3, rows: 5 }]) for (const planes of [1, 2, 3, 4]) {
+    const t = s(JSON.stringify(c));
+    out.push(line("flora.cards", [u(planes), t]));
+    for (let p = 0; p < planes; p += 1) out.push(line("flora.card", [u(planes), u(p), t]));
+  }
+  for (const c of [{}, { blades: 11, width: 0.1, spread: 0.3, bend: 0.5, segments: 5, seed: 99 }, { seed: 0 }]) {
+    const t = s(JSON.stringify(c));
+    out.push(line("flora.blades", [t]));
+    for (const b of [0, 3, 6]) out.push(line("flora.blade", [t, u(b)]));
+  }
+  const walk = { spec: { bounds: [-10, -8, 10, 12], cells: 32 }, script: [["step", 0.1], ["wind", 0.6, 1.1], ["time", 3.5], ["bodies", [{ x: 1, z: 2, radius: 3 }, { x: -2, z: 0, radius: 2, strength: 0.7, vx: 1.5, vz: -0.5 }]], ["step", 0.05], ["step", 0.2], ["step", 0.016], ["bodies", []], ["impact", { x: 3, z: 3, radius: 5, strength: 1.3 }], ["step", 0.1], ["impact", { x: -3, z: 1, radius: 4, direction: 0.8 }], ...Array.from({ length: 40 }, () => ["step", 0.05])] };
+  out.push(line("flora.motion", [s(JSON.stringify(walk))]), line("flora.motion", [s(JSON.stringify({ ...walk, spec: { bounds: [0, 0, 5, 5], cells: 8, stiffness: 60, damping: 1, coupling: 10, recovery: 0.2 } }))]));
+  out.push(line("flora.hash3", [u(3), u(4000)]));
+  for (const c of [{ bounds: [-5, -5, 5, 5], spacing: 0.5 }, { bounds: [0, 0, 20, 7], spacing: 0.7, seed: 12, jitter: 0.3, radius: 15 }, { bounds: [-3, 2, 9, 8], spacing: 0.25, seed: 5.5, limit: 40 }, { bounds: [0, 0, 2, 2], spacing: 3 }]) {
+    out.push(line("flora.scatter", [s(JSON.stringify(c))]), line("flora.scatter_steps", [s(JSON.stringify(c))]));
+  }
+  out.push(line("flora.pick", [s(JSON.stringify([["a", 1], ["b", 2.5], ["c", -1], ["d", 0.5]])), u(4)]), line("flora.pick", [s(JSON.stringify([["a", 0]])), u(5)]));
+  for (const kind of PLANT_KINDS.filter((k) => k !== "vector-plant")) {
+    out.push(line("flora.plant", [s(kind), d(1), d(1)]), line("flora.plant", [s(kind), d(4080218931), d(0.22)]));
+    for (const p of [0, 0.5, 1]) out.push(line("flora.part", [s(kind), d(7), d(0.7), d(p)]));
+  }
+  out.push(line("flora.plant_shared", []), line("flora.define", []));
+  const motion = { bounds: [-30, -30, 30, 30], cells: 16 };
+  const plants = { n: 60, seed: 3, area: 40, kinds: ["boxwood", "boulder", "poppy", "liana", "bunchgrass", "scree"], field: { variants: 2 }, motion, views: [[0, 3, 0], [0.1, 3, 0.1], [10, 2, 10], [40, 2, -30]], grow: 0.6 };
+  const crowd = { n: 450, seed: 8, area: 200, kinds: ["bunchgrass"], field: { variants: 1, detail: 0.5, reach: 0.5, seed: 17, shadows: false }, motion, views: [[0, 1, 0], [50, 1, 50]] };
+  for (const c of [plants, crowd]) out.push(line("flora.plants", [s(JSON.stringify(c))]), line("flora.plants_prepared", [s(JSON.stringify(c))]));
+  const lone = { n: 12, seed: 5, area: 8, kinds: ["boxwood"], field: { variants: 1, reach: 10 }, motion, views: [] };
+  for (const at of [0, 5, 11]) out.push(line("flora.instance", [s(JSON.stringify(lone)), u(at)]));
+  const fields = [
+    { n: 30, seed: 2, area: 12, kinds: ["grass", "daisy"], atlas: {}, field: {} },
+    { n: 30, seed: 4, area: 12, kinds: ["grass", "fern", "reed"], atlas: { variants: 2 }, field: { style: "both", planes: 3, normals: "volume", lod: { near: 4, band: 1 }, thin: { from: 5, to: 20, keep: 0.3 }, accent: "#123456", root: { shade: 0.5, height: 0.2 }, capacity: 20, castShadow: true, seed: 6 }, motion, pushers: [{ x: 1, z: 2, radius: 3 }, { x: 0, z: 0, radius: 1, strength: 0.5 }], wind: [0.7, 2.2], time: 9.5, grow: 0.5, again: { n: 10, seed: 7, area: 6, kinds: ["reed"] } },
+    { n: 5, seed: 6, area: 3, kinds: ["tall-grass"], atlas: {}, field: { style: "blades", normals: "card" }, wind: [0.2, -1], time: 1, grow: -1 },
+    { n: 3, seed: 9, area: 3, kinds: ["clover"], atlas: {}, field: { planes: 1, normals: "card", capacity: 8 } },
+  ];
+  for (const c of fields) out.push(line("flora.field", [s(JSON.stringify(c))]));
+  out.push(line("flora.shells", [s(JSON.stringify({ motion, width: 7, depth: 5, cell: 0.5, origin: [-1, 2], seed: 4, looks: [null, { kind: "fuzz", low: "#112233", high: "#445566" }, { kind: "cracks", scale: 12, height: 0.7, give: 0.2, low: "#654321", high: "#abcdef" }], layers: 8, height: 0.3, texels: 16, far: 25 }))]), line("flora.shells", [s(JSON.stringify({ motion, width: 3, depth: 3, cell: 1, origin: [0, 0], seed: 1, looks: [{ kind: "litter", low: "#000000", high: "#ffffff" }] }))]));
+  const crawls = [{ surface: "sphere", start: [1.1, 0, 0], steps: 30, seed: 3 }, { surface: "wall", start: [0, 0, 0.5], toward: [0.3, 1, 0], steps: 50, step: 0.06, wander: 0.8, gap: 0.03, seed: 9 }, { surface: "trunk", start: [0.5, 0, 0], steps: 17 }];
+  for (const c of crawls) out.push(line("flora.crawl", [s(JSON.stringify(c))]));
+  const vines = [{ motion, crawls, tint: "#3f7a34" }, { motion, crawls: crawls.slice(1), tint: "#6b8f3a", bloom: "#c94f7c", stem: "#222222", leaves: 2.2, leaf: [0.1, 0.03], blooms: 0.2, tendrils: 0.3, seed: 44, far: 10, reach: 0.4 }];
+  for (const v of vines) {
+    out.push(line("flora.vines", [s(JSON.stringify(v))]));
+    for (const p of [0, 0.31, 0.77, 1]) out.push(line("flora.vine_part", [s(JSON.stringify(v)), d(p)]));
+  }
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -715,6 +771,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "materials", ts: "darwin-arm64", cases: materials },
   { name: "lod", ts: "any", cases: () => lodCases(line) },
   { name: "tiles", ts: "darwin-arm64", cases: tiles },
+  { name: "flora", ts: "darwin-arm64", cases: flora },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

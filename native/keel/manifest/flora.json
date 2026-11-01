@@ -1,0 +1,186 @@
+{
+ "id": "keel/flora",
+ "deps": [
+  "core",
+  "lit"
+ ],
+ "hostMath": "The TS has Math from its JS host and needs only lit. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": {
+  "recipe": "a plant is a kind's recipe of tubes, leaves and lumps; a foliage field is sprites on cards or blades; a vine field is tubes, leaves and lumps along paths",
+  "identity": "A kind, a seed and a detail fix a plant, every draw in order; a placement list fixes a field",
+  "list": [
+   {
+    "path": "<kind>",
+    "kind": "plant",
+    "tags": [
+     "catalogue"
+    ],
+    "on": "a plant field's stand",
+    "source": "PLANTS, the catalogue of kinds",
+    "id": "the kind's name and the placement's index"
+   },
+   {
+    "path": "<kind>.tube[n]",
+    "kind": "tube",
+    "tags": [
+     "stem",
+     "cane",
+     "root"
+    ],
+    "on": "a plant or a vine field",
+    "source": "PlantBuilder.tube",
+    "id": "the part's id, in the order the recipe made it; aPlantPart per vertex"
+   },
+   {
+    "path": "<kind>.leaf[n]",
+    "kind": "leaf",
+    "tags": [
+     "leaf",
+     "petal",
+     "one card of a grass tuft"
+    ],
+    "on": "a plant or a vine field",
+    "source": "PlantBuilder.leaf",
+    "id": "the part's id; aPlantPart per vertex"
+   },
+   {
+    "path": "<kind>.lump[n]",
+    "kind": "lump",
+    "tags": [
+     "bloom",
+     "stone",
+     "berry"
+    ],
+    "on": "a plant or a vine field",
+    "source": "PlantBuilder.lump",
+    "id": "the part's id; aPlantPart per vertex"
+   },
+   {
+    "path": "card.plane[n]",
+    "kind": "card",
+    "tags": [
+     "foliage"
+    ],
+    "on": "a foliage field's cards",
+    "source": "crossCards",
+    "id": "n in aCardPart; the instance is the placement's index"
+   },
+   {
+    "path": "blade[n]",
+    "kind": "blade",
+    "tags": [
+     "foliage"
+    ],
+    "on": "a foliage field's blades",
+    "source": "bladeClump",
+    "id": "n in aCardPart; the instance is the placement's index"
+   },
+   {
+    "path": "sprite.<kind>[v]",
+    "kind": "sprite",
+    "tags": [
+     "atlas"
+    ],
+    "on": "the foliage atlas",
+    "source": "FLORA_KINDS",
+    "id": "the atlas cell"
+   }
+  ],
+  "table": "PlantShape.parts, VineField::parts and plant_part_name: names and ids, apart from the buffers. aPlantPart and aCardPart are in no TS buffer and no TS bit depends on them.",
+  "alone": {
+   "function": "plant_part",
+   "vector": "flora.part",
+   "note": "plant_part replays the recipe, every draw and every height, and keeps one part. The TS slices that part from the whole plant. Also: flora.sprite (paint_sprite), flora.card (cross_card), flora.blade (clump_blade), flora.vine_part (vine_part), flora.instance (plant_instance)."
+  },
+  "lowerLevels": "A plant's three levels are the same recipe at a thinner detail and another seed, so a leaf at one level is not a leaf at another. They map back at the plant: PlantLevel.ids gives the placement of every instance at every level. Each level's parts are its own table.",
+  "args": [
+   {
+    "name": "kind",
+    "type": "string",
+    "note": "PLANT_KINDS, or one added by define_plant"
+   },
+   {
+    "name": "seed",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "detail",
+    "type": "double",
+    "default": 1,
+    "range": [
+     0,
+     2
+    ],
+    "note": "a count is never below one"
+   },
+   {
+    "name": "variants",
+    "type": "double",
+    "default": 2
+   },
+   {
+    "name": "reach",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "atlas.variants",
+    "type": "int",
+    "default": 4,
+    "range": [
+     1,
+     16
+    ]
+   },
+   {
+    "name": "atlas.cell",
+    "type": "int[2]",
+    "default": [
+     16,
+     24
+    ],
+    "range": [
+     8,
+     64
+    ]
+   },
+   {
+    "name": "planes",
+    "type": "int",
+    "default": 2,
+    "range": [
+     1,
+     4
+    ]
+   },
+   {
+    "name": "style",
+    "type": "string",
+    "default": "cards",
+    "note": "cards, blades or both"
+   },
+   {
+    "name": "normals",
+    "type": "string",
+    "default": "ground",
+    "note": "ground, volume or card"
+   },
+   {
+    "name": "motion.cells",
+    "type": "int",
+    "default": 96,
+    "range": [
+     4,
+     512
+    ]
+   }
+  ],
+  "shared": "shared_plant and shared_foliage_atlas: same arguments, same pointer while anyone holds it. Every level of every plant field draws the one shape, its buffers shared and its instance buffers its own. A foliage field's cross_cards and blade_clump are built per field, as a handful of vertices with the field's instance attributes on them.",
+  "save": "save_plant, save_foliage_atlas, save_scatter, FloraMotion::save, PlantField::save, FloraField::save, GroundShells::save and VineField::save are plain bytes. A motion and an atlas are saved on their own and passed again, and each vector goes through them.",
+  "steps": "FoliageAtlasSteps paints a sprite a step and ScatterSteps a row a step. A plant is one recipe with no way to pause it, and is the unit of work; PlantField::needed and prepare build one level of one stand at a time.",
+  "textures": "Exact: the foliage atlas, the motion field's bytes, the shell cells and every patched program's text. Live: the pictures, as all of these run in a shader on the GPU. The shaders use sin as the TS's do.",
+  "prepare": "PlantField::needed lists what a view will draw that isn't built, and prepare builds one piece; the vector shows the setView then builds nothing and draws the same.",
+  "notes": "ShaderPatch holds each material's onCompile as data, and its shared uniforms are held in common as the TS's `{ value }` objects are; a renderer has to apply it. Colours are lit::Color values rather than the TS's any-representation."
+ }
+}

@@ -26,6 +26,9 @@ std::string patched_fragment(const ShaderPatch& patch, std::string_view text) {
 Uniform& patch_uniform(ShaderPatch& patch, std::string_view name) {
   for (auto& [key, value] : patch.uniforms)
     if (key == name) return value;
+  for (const auto& group : patch.shared)
+    for (auto& [key, value] : *group)
+      if (key == name) return value;
   throw std::runtime_error("No uniform " + std::string(name) + " in this patch.");
 }
 

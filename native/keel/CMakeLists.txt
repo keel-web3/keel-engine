@@ -12,6 +12,7 @@
 #   keel_materials  packages/materials: pixel-art surface atlases, painted or recombined from an exemplar
 #   keel_lod        packages/lod: level choice by screen-space error, tiles, the work queue
 #   keel_tiles      packages/tiles: tile grids, atlases and the surface drawn by keel/lit
+#   keel_flora      packages/flora: sprites, cards, plants, the motion field, shells and vines over keel/lit
 #   keel            all of them, for a whole-engine build only
 #
 # keel_module(name DEPS ...) is the only place a dependency is stated. Each one must be in that module's `needs` in
@@ -46,8 +47,9 @@ keel_module(lit DEPS core)
 keel_module(materials DEPS core)
 keel_module(lod)
 keel_module(tiles DEPS core lit)
+keel_module(flora DEPS core lit)
 keel_module(city DEPS core elevation road)
 keel_module(architecture DEPS city core road)
 
 add_library(keel INTERFACE)
-target_link_libraries(keel INTERFACE keel_tiles keel_lod keel_materials keel_architecture keel_city keel_lit keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)
+target_link_libraries(keel INTERFACE keel_flora keel_tiles keel_lod keel_materials keel_architecture keel_city keel_lit keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core)
