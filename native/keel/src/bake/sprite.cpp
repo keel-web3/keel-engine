@@ -19,6 +19,7 @@
 #include "keel/sprite.hpp"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -918,6 +919,58 @@ void specimen_sprite_at(const Program& program, std::string_view seed, const Spr
   pose.volumes = &posed.volumes;
   pose.phase = at * kFrames;
   raster_sprite(program, pose, framing, yaw, look, scratch, out);
+}
+
+SpecimenAudit audit_specimen(const Program& program, std::string_view seed, int size, const SpriteCamera& camera, int views) {
+  std::vector<double> areas;
+  std::set<std::vector<std::uint8_t>> phases;
+  std::vector<std::vector<std::uint8_t>> frames;
+  int x0 = size, x1 = -1, y0 = size, y1 = -1;
+  double moving = 0, outline = 0, body = 0;
+  for (int view = 0; view < views; view += 1) {
+    const SpriteView v = specimen_sprite(program, seed, 0, view, views, size, camera);
+    double a = 0;
+    for (std::size_t i = 0; i < v.pixels.size(); i += 1) if (v.pixels[i] != 0 && v.shades[i] == 0) a += 1;
+    areas.push_back(a);
+  }
+  for (int phase = 0; phase < kMotionFrames; phase += 1) {
+    const SpriteView v = specimen_sprite(program, seed, phase, 1, views, size, camera);
+    frames.push_back(v.pixels);
+    phases.insert(v.pixels);
+    for (std::size_t i = 0; i < v.pixels.size(); i += 1) {
+      if (v.pixels[i] != 0 && v.shades[i] == 0) {
+        const int x = static_cast<int>(i) % size, y = static_cast<int>(i) / size;
+        x0 = std::min(x0, x);
+        x1 = std::max(x1, x);
+        y0 = std::min(y0, y);
+        y1 = std::max(y1, y);
+        if (phase == 0) {
+          body += 1;
+          if (v.pixels[i] == 1) outline += 1;
+        }
+      }
+      if (v.pixels[i] != frames[0][i]) moving += 1;
+    }
+  }
+  const auto diff = [](const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
+    double n = 0;
+    for (std::size_t i = 0; i < a.size(); i += 1) if (a[i] != b[i]) n += 1;
+    return n;
+  };
+  double step = 0;
+  for (std::size_t i = 0; i + 1 < frames.size(); i += 1) step = std::max(step, diff(frames[i], frames[i + 1]));
+  const auto [least, most] = std::minmax_element(areas.begin(), areas.end());
+  SpecimenAudit a;
+  a.turn_ratio = *most != 0 ? *least / *most : 0;
+  a.thinnest_view = static_cast<double>(least - areas.begin());
+  a.fill_width = x1 >= x0 ? static_cast<double>(x1 - x0 + 1) / size : 0;
+  a.fill_height = y1 >= y0 ? static_cast<double>(y1 - y0 + 1) / size : 0;
+  a.unique_phases = static_cast<double>(phases.size());
+  a.moving_pixels = moving / kMotionFrames;
+  a.loop_closes = diff(frames.back(), frames.front()) <= step * 1.25 + 8;
+  a.outline_share = body != 0 ? outline / body : 0;
+  a.body_pixels = body;
+  return a;
 }
 
 }  // namespace keel

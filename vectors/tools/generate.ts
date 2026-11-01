@@ -245,6 +245,7 @@ function sprites(): string[] {
   for (const { program } of programs()) {
     const text = s(JSON.stringify(program));
     for (const size of [32, 64]) out.push(line("sprite.framing", [text, s("0x5eed"), u(size)]));
+    out.push(line("sprite.audit", [text, s("0x5eed")]));
     for (const [size, phase, view, views, look] of [[32, 0, 0, 16, "full"], [32, 7, 5, 16, "full"], [64, 5, 3, 16, "full"], [32, 2, 4, 16, "noshadows"], [32, 2, 4, 16, "nocast"], [32, 6, 3, 8, "full"]] as const) {
       out.push(line("sprite.draw", [text, s("0x5eed"), u(size), u(phase), u(view), u(views), s(look)]));
     }

@@ -1,7 +1,7 @@
 // The TypeScript side of the look and sprite ops: what native/keel/test/vectors/look_ops.cpp is held to.
 
 import { createHash } from "node:crypto";
-import { SPRITE_CAMERA, SPRITE_LOOK, compileObject, createLookTable, paintRoles, readSpecimen, specimenSprite, spriteFraming, type SpecimenProgram } from "../../packages/bake/src/index.ts";
+import { auditSpecimen, SPRITE_CAMERA, SPRITE_LOOK, compileObject, createLookTable, paintRoles, readSpecimen, specimenSprite, spriteFraming, type SpecimenProgram } from "../../packages/bake/src/index.ts";
 import { SCREENS } from "../../packages/core/src/index.ts";
 import { d, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
 
@@ -49,5 +49,9 @@ export const LOOK_OPS: Record<string, Op> = {
   "sprite.draw": ([program, seed, size, phase, view, views, look]) => {
     const v = specimenSprite(readSpecimen(parsed(program!)) as SpecimenProgram, sOf(seed!), uOf(phase!), uOf(view!), uOf(views!), uOf(size!), SPRITE_CAMERA, lookOf(sOf(look!)));
     return [sha(v.pixels), sha(v.shades)];
+  },
+  "sprite.audit": ([program, seed]) => {
+    const a = auditSpecimen(readSpecimen(parsed(program!)) as SpecimenProgram, sOf(seed!));
+    return [a.turnRatio, a.thinnestView, a.fill.width, a.fill.height, a.uniquePhases, a.movingPixels, a.loopCloses ? 1 : 0, a.outlineShare, a.bodyPixels].map(d);
   },
 };

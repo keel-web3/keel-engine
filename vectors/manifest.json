@@ -74,8 +74,8 @@
   {
    "name": "sprites",
    "file": "suites/sprites.vec",
-   "sha256": "2259ea4b1271b3d8b5a31b7c8ba96b0ebf36edb8b83b241d05a27b77503117c6",
-   "cases": 269,
+   "sha256": "617114382d615ab510cbbe78c3cf075b4c10290e7a8614f4e5637668c6ecd19b",
+   "cases": 301,
    "ts": "darwin-arm64"
   },
   {

@@ -156,6 +156,13 @@ SpriteFraming sprite_framing(const Program& program, const CompiledObject& compi
 SpriteFraming sprite_framing(const Program& program, const CompiledObject& compiled, int size = 32, const SpriteCamera& camera = kSpriteCamera,
                              int views = 16);
 
+/** Measured facts about a specimen's sprites, for validators (auditSpecimen). */
+struct SpecimenAudit {
+  double turn_ratio = 0, thinnest_view = 0, fill_width = 0, fill_height = 0, unique_phases = 0, moving_pixels = 0, outline_share = 0, body_pixels = 0;
+  bool loop_closes = false;
+};
+SpecimenAudit audit_specimen(const Program& program, std::string_view seed, int size = 32, const SpriteCamera& camera = kSpriteCamera, int views = 16);
+
 /**
  * specimenSprite(program, seed, phase, view, views, size, camera, look): one view of one motion phase in the clip's shared
  * camera. Compiles and frames on every call, as the TypeScript does without its caches; a live caller uses the overloads below.

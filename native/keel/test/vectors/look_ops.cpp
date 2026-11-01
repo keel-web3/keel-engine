@@ -188,6 +188,10 @@ void add_look_ops(Table& t) {
     const SpriteView v = specimen_sprite(program_of(in.at(0)), s_of(in.at(1)), static_cast<int>(u(in.at(3))), static_cast<int>(u(in.at(4))), static_cast<int>(u(in.at(5))), static_cast<int>(u(in.at(2))), kSpriteCamera, look);
     return Tokens{sha(v.pixels), sha(v.shades)};
   };
+  t["sprite.audit"] = [](const Tokens& in) {
+    const SpecimenAudit a = audit_specimen(program_of(in.at(0)), s_of(in.at(1)));
+    return Tokens{d(a.turn_ratio), d(a.thinnest_view), d(a.fill_width), d(a.fill_height), d(a.unique_phases), d(a.moving_pixels), d(a.loop_closes ? 1 : 0), d(a.outline_share), d(a.body_pixels)};
+  };
 }
 
 }  // namespace keel::vectors

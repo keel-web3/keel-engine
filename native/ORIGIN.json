@@ -628,8 +628,8 @@
    },
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen-sprite.ts",
-   "verbatim": true,
-   "sha256": "b035635a157034efa1e70dfbeae4a3f5e9dd36923cfeb2fd5ce06579fac7adea"
+   "verbatim": false,
+   "sha256": "dad623b6f8d2353a04c250e23916da53d97c060e02688ce41ae31fdb4201c94d"
   },
   {
    "path": "native/keel/src/codec/bits.cpp",
@@ -1162,7 +1162,7 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/specimen-sprite.ts",
    "verbatim": false,
-   "sha256": "1a2b6182ce7edbdb54f347b3c53da9e19ee71708e3bf9deefdd725b1813b800d"
+   "sha256": "444e14d911ebdd150b7c7e2dcf76efe6b7e33306a22bb1d9f9b986277a149811"
   },
   {
    "path": "native/tools/meshpass/gen-shaders.mjs",
