@@ -16,6 +16,7 @@
 // Everything a generator returns is plain data with save and load beside it. Height and region queries read plain data only.
 #pragma once
 
+#include <cmath>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -395,7 +396,7 @@ CityHeight load_height(std::span<const std::uint8_t> bytes, const City& city);
 // ---- weather.ts
 
 inline constexpr double kGameEpochMs = 1788220800000.0, kGameMinuteMs = 1000, kMinutesPerDay = 1440, kDaysPerYear = 360, kRoadSnow = 0.35;
-inline double game_minute_at(double ms) { return __builtin_floor((ms - kGameEpochMs) / kGameMinuteMs); }
+inline double game_minute_at(double ms) { return std::floor((ms - kGameEpochMs) / kGameMinuteMs); }
 
 enum class Season : std::uint8_t { spring, summer, autumn, winter };
 std::string_view name_of(Season s);
