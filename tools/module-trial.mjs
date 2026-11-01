@@ -136,7 +136,7 @@ async function report() {
     const here = ran[0], there = ran[1]?.kernels ? ran[1] : undefined;
     Object.assign(row, { oz: sized?.oz, o3: sized?.o3, glue: sized?.glue, nopNs: here?.nopNs, startMs: here?.startMs });
     const contract = v.contract[slug];
-    const contractOk = spec.id.startsWith("keel/tree-") ? null : !!contract && !contract.error && contract.failures.length === 0;
+    const contractOk = existsSync(join(root, "packages", slug, "test/vectors.mjs")) ? !!contract && !contract.error && contract.failures.length === 0 : null;
     const suitesOk = (spec.suites ?? []).every((s) => passed.get(s));
     const kept = [];
     for (const k of here?.kernels ?? []) {
@@ -155,7 +155,7 @@ async function report() {
     row.contractOk = contractOk;
     row.suitesOk = suitesOk;
     row.tried = (here?.kernels ?? []).map((k) => k.name);
-    row.decision = kept.length ? "dual" : "js";
+    row.decision = !kept.length ? "js" : m.output ? "dual" : "earns, no catalog entry";
     rows.push(row);
   }
   write("decisions.json", { rows, kernels: kernelRows, rule: { win: WIN } });
@@ -165,10 +165,11 @@ async function report() {
 
 function partsOf(slug) {
   const file = join(root, "native/keel/manifest", `${slug}.json`);
-  if (!existsSync(file)) return "no manifest";
+  if (!existsSync(file)) return "no C++ library, so no manifest";
   const m = JSON.parse(readFileSync(file, "utf8"));
-  if (!m.parts) return "none";
-  return Array.isArray(m.parts) ? m.parts.map((p) => (typeof p === "string" ? p : p.name ?? p.path ?? "?")).slice(0, 6).join(", ") + (m.parts.length > 6 ? ", ..." : "") : "see manifest";
+  if (!m.parts) return "none, by its manifest";
+  const list = (m.parts.list ?? []).map((p) => `\`${String(p.path).replaceAll("|", "/")}\``);
+  return list.length ? list.slice(0, 4).join(", ") + (list.length > 4 ? `, and ${list.length - 4} more` : "") : "whole recipe";
 }
 
 function render({ rows, kernelRows, main, other, b, v, duals }) {
@@ -186,24 +187,24 @@ function render({ rows, kernelRows, main, other, b, v, duals }) {
   lines.push(`- **Rule:** a kernel stays if its result equals TS to the bit, its module's contract vectors pass with the override in place, its shared suites pass under the parts' flags, it has no behaviour difference, and it is at least ${WIN} times faster warm on both machines. A module is dual if any kernel stays. No form wins on size: JS stays underneath, so a dual module is always larger than JS.`);
   lines.push("");
   const n = (d) => rows.filter((r) => r.decision === d).length;
-  lines.push("## Result", "", `${rows.filter((r) => r.id.startsWith("keel/") && !r.id.startsWith("keel/tree-g") && !r.id.startsWith("keel/tree-r")).length} catalog \`keel/\` modules, plus the two tree libraries outside the catalog and the 10 packs and AI that aren't in the plan's 46. ${n("dual")} dual, ${n("js")} stay JS, ${n("not converted")} not converted, ${n("not tried")} not tried.`, "");
+  lines.push("## Result", "", `${rows.filter((r) => r.id.startsWith("keel/") && !r.id.startsWith("keel/tree-g") && !r.id.startsWith("keel/tree-r")).length} catalog \`keel/\` modules, plus the two tree libraries outside the catalog and the 10 packs and AI that aren't in the plan's 46. ${n("dual")} dual, ${rows.filter((r) => r.decision === "js" && r.js).length} stay JS, ${n("not converted")} not converted, ${n("not tried")} not tried. Of the two tree libraries, one kernel earned its place and has no envelope to go in, and the other stays JS.`, "");
   lines.push("## Modules", "");
-  lines.push("| Module | JS raw | JS br | WASM -Oz raw | WASM -Oz br | WASM -O3 raw | WASM -O3 br | Glue br | Shipped part br | Dual adds br | Best kernel, speed | Nop ns | Contract | Stays | Kept | Parts |");
-  lines.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |");
+  lines.push("| Module | JS raw | JS br | WASM -Oz raw | WASM -Oz br | WASM -O3 raw | WASM -O3 br | Glue br | Shipped part br | Dual adds br | Best kernel, speed | Nop ns | Its boundary | Contract | Stays | Kept | Parts |");
+  lines.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- | --- | --- | --- |");
   for (const r of rows) {
     const ks = kernelRows.filter((k) => k.slug === r.slug).sort((a, b) => b.speed - a.speed);
     const best = ks[0] ? `${ks[0].name} ${ks[0].speed.toFixed(2)}x` : "-";
     const dual = dualOf(r.slug, r.id), sized = dual ? { w: sizes(readFileSync(join(root, dual.wasm.file))).brotli, g: sizes(readFileSync(join(root, dual.glue.file))).brotli } : null;
     const contract = r.contract ? (r.contract.error ? "error" : `${r.contract.vectors - r.contract.failures.length} of ${r.contract.vectors}`) : "-";
     const stays = r.decision === "dual" ? "**dual**" : r.decision === "js" ? "JS" : r.decision;
-    lines.push(`| ${r.id} | ${kb(r.js?.raw)} | ${kb(r.js?.brotli)} | ${kb(r.oz?.raw)} | ${kb(r.oz?.brotli)} | ${kb(r.o3?.raw)} | ${kb(r.o3?.brotli)} | ${kb(r.glue?.brotli)} | ${sized ? kb(sized.w) : "-"} | ${sized ? kb(sized.w + sized.g) : "-"} | ${best} | ${r.nopNs?.toFixed(1) ?? "-"} | ${contract} | ${stays} | ${r.kept?.join(", ") || (r.why ?? "-")} | ${r.slug && r.group !== "x" ? partsOf(r.slug) : "-"} |`);
+    lines.push(`| ${r.id} | ${kb(r.js?.raw)} | ${kb(r.js?.brotli)} | ${kb(r.oz?.raw)} | ${kb(r.oz?.brotli)} | ${kb(r.o3?.raw)} | ${kb(r.o3?.brotli)} | ${kb(r.glue?.brotli)} | ${sized ? kb(sized.w) : "-"} | ${sized ? kb(sized.w + sized.g) : "-"} | ${best} | ${r.nopNs?.toFixed(1) ?? "-"} | ${ks[0] ? fmt(ks[0].boundaryUs) : "-"} | ${contract} | ${stays} | ${r.kept?.join(", ") || r.why || (ks.find((k) => k.limit) ? `Held back: ${ks.find((k) => k.limit).limit}` : "No kernel reached the rule")} | ${r.id.startsWith("keel/") ? partsOf(r.slug) : "-"} |`);
   }
   lines.push("", "## Kernels", "");
   lines.push("| Module | Kernel | Workload | Equal | Extra inputs | JS | WASM -O3 | WASM -Oz | Inner | Boundary | Speed | Other machine | Cold JS ms | Cold WASM ms | Stays | Why not |");
   lines.push("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
   for (const k of kernelRows) {
     const why = k.earns ? "" : !k.equal ? "not equal" : k.limit ? k.limit : !k.wins ? (k.speed < WIN ? `under ${WIN}x` : `under ${WIN}x on the other machine`) : "vectors";
-    lines.push(`| ${k.slug} | ${k.name} | ${k.workload ?? ""} | ${k.equal ? "yes" : "**no**"} | ${kb(k.checked)} | ${fmt(k.jsUs)} | ${fmt(k.wasmUs)} | ${fmt(k.wasmOzUs)} | ${fmt(k.innerUs)} | ${fmt(k.boundaryUs)} | ${k.speed.toFixed(2)}x | ${k.speedOther?.toFixed(2) ?? "-"}x | ${k.cold.js?.toFixed(2) ?? "-"} | ${k.cold.wasm?.toFixed(2) ?? "-"} | ${k.earns ? "yes" : "no"} | ${why} |`);
+    lines.push(`| ${k.slug} | ${k.name} | ${k.workload ?? ""} | ${k.equal ? "yes" : "**no**"} | ${kb(k.checked)} | ${fmt(k.jsUs)} | ${fmt(k.wasmUs)} | ${fmt(k.wasmOzUs)} | ${fmt(k.innerUs)} | ${fmt(k.boundaryUs)} | ${k.speed.toFixed(2)}x | ${k.speedOther ? `${k.speedOther.toFixed(2)}x` : "-"} | ${k.cold.js?.toFixed(2) ?? "-"} | ${k.cold.wasm?.toFixed(2) ?? "-"} | ${k.earns ? "yes" : "no"} | ${why} |`);
   }
   lines.push("");
   const notes = join(root, "tools/trial/findings.md");

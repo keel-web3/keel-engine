@@ -1,0 +1,4325 @@
+{
+ "rows": [
+  {
+   "id": "ai/herd",
+   "slug": "herd",
+   "js": {
+    "raw": 7467,
+    "gzip": 3448,
+    "brotli": 3188
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. Small steering loops over a body contract. No kernel tried."
+  },
+  {
+   "id": "ai/wander",
+   "slug": "wander",
+   "js": {
+    "raw": 6508,
+    "gzip": 3044,
+    "brotli": 2819
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. Small steering loops over a body contract. No kernel tried."
+  },
+  {
+   "id": "keel/ads",
+   "slug": "ads",
+   "js": {
+    "raw": 8890,
+    "gzip": 4044,
+    "brotli": 3611
+   },
+   "oz": {
+    "raw": 7817,
+    "gzip": 3590,
+    "brotli": 3047
+   },
+   "o3": {
+    "raw": 8382,
+    "gzip": 3738,
+    "brotli": 3145
+   },
+   "glue": {
+    "raw": 1403,
+    "gzip": 724,
+    "brotli": 666
+   },
+   "nopNs": 2.335541499999991,
+   "startMs": 1.4509999999999934,
+   "kept": [],
+   "contract": {
+    "vectors": 3,
+    "failures": [],
+    "replaced": [
+     "pickSlot"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "pickSlot"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/alchemy",
+   "slug": "alchemy",
+   "js": {
+    "raw": 16555,
+    "gzip": 7015,
+    "brotli": 6361
+   },
+   "oz": {
+    "raw": 13563,
+    "gzip": 6105,
+    "brotli": 5190
+   },
+   "o3": {
+    "raw": 14599,
+    "gzip": 6488,
+    "brotli": 5481
+   },
+   "glue": {
+    "raw": 1879,
+    "gzip": 943,
+    "brotli": 870
+   },
+   "nopNs": 2.5653330000000096,
+   "startMs": 17.211250000000007,
+   "kept": [
+    "evalExpr"
+   ],
+   "contract": {
+    "vectors": 3,
+    "failures": [],
+    "replaced": [
+     "evalExpr"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "evalExpr"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/architecture",
+   "slug": "architecture",
+   "js": {
+    "raw": 126031,
+    "gzip": 48711,
+    "brotli": 42579
+   },
+   "oz": {
+    "raw": 46329,
+    "gzip": 27849,
+    "brotli": 25269
+   },
+   "o3": {
+    "raw": 61683,
+    "gzip": 30902,
+    "brotli": 27914
+   },
+   "glue": {
+    "raw": 2168,
+    "gzip": 1082,
+    "brotli": 993
+   },
+   "nopNs": 2.5168125000000003,
+   "startMs": 0.6190420000000074,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "trafficSignSolids",
+     "frameOf"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "frameOf",
+    "trafficSignSolids"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/arena",
+   "slug": "arena",
+   "js": {
+    "raw": 7356,
+    "gzip": 2816,
+    "brotli": 2547
+   },
+   "oz": {
+    "raw": 15079,
+    "gzip": 7213,
+    "brotli": 6183
+   },
+   "o3": {
+    "raw": 16611,
+    "gzip": 7662,
+    "brotli": 6462
+   },
+   "glue": {
+    "raw": 2343,
+    "gzip": 1157,
+    "brotli": 1071
+   },
+   "nopNs": 2.5703749999999985,
+   "startMs": 3.871333000000007,
+   "kept": [
+    "settlementTree",
+    "entrantsDigest"
+   ],
+   "contract": {
+    "vectors": 2,
+    "failures": [],
+    "replaced": [
+     "settlementTree",
+     "entrantsDigest"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "settlementTree",
+    "entrantsDigest"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/audio",
+   "slug": "audio",
+   "js": {
+    "raw": 156455,
+    "gzip": 59533,
+    "brotli": 51704
+   },
+   "oz": {
+    "raw": 23213,
+    "gzip": 11465,
+    "brotli": 10103
+   },
+   "o3": {
+    "raw": 28772,
+    "gzip": 12804,
+    "brotli": 11220
+   },
+   "glue": {
+    "raw": 1548,
+    "gzip": 774,
+    "brotli": 713
+   },
+   "nopNs": 2.6258959999999973,
+   "startMs": 0.7872500000000002,
+   "kept": [],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "partials",
+     "pluck"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "partials",
+    "pluck"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/bake",
+   "slug": "bake",
+   "js": {
+    "raw": 320096,
+    "gzip": 118926,
+    "brotli": 99984
+   },
+   "oz": {
+    "raw": 49152,
+    "gzip": 22867,
+    "brotli": 20158
+   },
+   "o3": {
+    "raw": 63709,
+    "gzip": 27298,
+    "brotli": 23029
+   },
+   "glue": {
+    "raw": 2994,
+    "gzip": 1323,
+    "brotli": 1213
+   },
+   "nopNs": 3.6878124999999926,
+   "startMs": 0.6465839999999901,
+   "kept": [
+    "lookMesh",
+    "poseMatrices"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "lookMesh",
+     "poseMatrices",
+     "mulMatrix"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "lookMesh",
+    "poseMatrices",
+    "mulMatrix"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/biome",
+   "slug": "biome",
+   "js": {
+    "raw": 38772,
+    "gzip": 12535,
+    "brotli": 10833
+   },
+   "oz": {
+    "raw": 17750,
+    "gzip": 8631,
+    "brotli": 7491
+   },
+   "o3": {
+    "raw": 19705,
+    "gzip": 8778,
+    "brotli": 7586
+   },
+   "glue": {
+    "raw": 1266,
+    "gzip": 650,
+    "brotli": 581
+   },
+   "nopNs": 2.579604500000002,
+   "startMs": 0.6433340000000101,
+   "kept": [],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "noise2",
+     "fbm",
+     "reliefHeight"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "reliefHeight land hills",
+    "reliefHeight land crags",
+    "fbm"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/builder",
+   "slug": "builder",
+   "js": {
+    "raw": 134667,
+    "gzip": 48024,
+    "brotli": 41867
+   },
+   "oz": {
+    "raw": 18006,
+    "gzip": 8305,
+    "brotli": 7146
+   },
+   "o3": {
+    "raw": 19673,
+    "gzip": 8447,
+    "brotli": 7223
+   },
+   "glue": {
+    "raw": 1720,
+    "gzip": 872,
+    "brotli": 797
+   },
+   "nopNs": 3.3004999999999995,
+   "startMs": 0.6767089999999882,
+   "kept": [
+    "greedyBoxes"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "greedyGrid",
+     "greedyBoxes"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "greedyBoxes"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/camera",
+   "slug": "camera",
+   "js": {
+    "raw": 17838,
+    "gzip": 7642,
+    "brotli": 6992
+   },
+   "oz": {
+    "raw": 37719,
+    "gzip": 17332,
+    "brotli": 14969
+   },
+   "o3": {
+    "raw": 49628,
+    "gzip": 20389,
+    "brotli": 17286
+   },
+   "glue": {
+    "raw": 2217,
+    "gzip": 1039,
+    "brotli": 968
+   },
+   "nopNs": 3.702978999999999,
+   "startMs": 0.6374159999999875,
+   "kept": [
+    "armPath",
+    "bonnetCrest"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "dirOf",
+     "armPath",
+     "bonnetCrest"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "dirOf",
+    "armPath",
+    "bonnetCrest"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/capture",
+   "slug": "capture",
+   "js": {
+    "raw": 11662,
+    "gzip": 5290,
+    "brotli": 4744
+   },
+   "oz": {
+    "raw": 50876,
+    "gzip": 21508,
+    "brotli": 18552
+   },
+   "o3": {
+    "raw": 67888,
+    "gzip": 27130,
+    "brotli": 22490
+   },
+   "glue": {
+    "raw": 2076,
+    "gzip": 1091,
+    "brotli": 991
+   },
+   "nopNs": 2.567354000000009,
+   "startMs": 1.3771660000000026,
+   "kept": [
+    "exportGameBoyBackground"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "exportGameBoyBackground"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "exportGameBoyBackground"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/city",
+   "slug": "city",
+   "js": {
+    "raw": 93897,
+    "gzip": 38379,
+    "brotli": 33825
+   },
+   "oz": {
+    "raw": 170534,
+    "gzip": 80130,
+    "brotli": 69755
+   },
+   "o3": {
+    "raw": 306372,
+    "gzip": 112358,
+    "brotli": 91436
+   },
+   "glue": {
+    "raw": 3637,
+    "gzip": 1688,
+    "brotli": 1549
+   },
+   "nopNs": 3.5812705000000022,
+   "startMs": 1.160334000000006,
+   "kept": [
+    "generateCityWorld"
+   ],
+   "contract": {
+    "vectors": 6,
+    "failures": [],
+    "replaced": [
+     "groundAt",
+     "generateCity",
+     "generateCityWorld"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "groundAt",
+    "generateCity",
+    "generateCityWorld"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/codec",
+   "slug": "codec",
+   "js": {
+    "raw": 131911,
+    "gzip": 47280,
+    "brotli": 41085
+   },
+   "oz": {
+    "raw": 199981,
+    "gzip": 86861,
+    "brotli": 73126
+   },
+   "o3": {
+    "raw": 359237,
+    "gzip": 129421,
+    "brotli": 101086
+   },
+   "glue": {
+    "raw": 2572,
+    "gzip": 1219,
+    "brotli": 1114
+   },
+   "nopNs": 2.578687500000001,
+   "startMs": 1.7759169999999926,
+   "kept": [
+    "encodeRetroClip"
+   ],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "sha256",
+     "decode",
+     "encodeRetroClip"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "sha256",
+    "decode",
+    "encodeRetroClip"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/controls",
+   "slug": "controls",
+   "js": {
+    "raw": 31557,
+    "gzip": 10831,
+    "brotli": 9650
+   },
+   "oz": {
+    "raw": 7729,
+    "gzip": 3472,
+    "brotli": 2918
+   },
+   "o3": {
+    "raw": 8001,
+    "gzip": 3509,
+    "brotli": 2931
+   },
+   "glue": {
+    "raw": 1154,
+    "gzip": 591,
+    "brotli": 533
+   },
+   "nopNs": 3.50318750000001,
+   "startMs": 13.760166999999996,
+   "kept": [],
+   "contract": {
+    "vectors": 3,
+    "failures": [],
+    "replaced": [
+     "stickValue"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "stickValue"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/core",
+   "slug": "core",
+   "js": {
+    "raw": 64290,
+    "gzip": 30165,
+    "brotli": 26585
+   },
+   "oz": {
+    "raw": 50400,
+    "gzip": 26144,
+    "brotli": 23155
+   },
+   "o3": {
+    "raw": 67932,
+    "gzip": 30584,
+    "brotli": 26173
+   },
+   "glue": {
+    "raw": 3005,
+    "gzip": 1483,
+    "brotli": 1381
+   },
+   "nopNs": 3.80631249999999,
+   "startMs": 1.4982499999999987,
+   "kept": [
+    "encodeGif"
+   ],
+   "contract": {
+    "vectors": 7,
+    "failures": [],
+    "replaced": [
+     "fbm2",
+     "createQuantizer",
+     "encodeGif"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "createQuantizer quantize",
+    "encodeGif",
+    "fbm2"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/decal",
+   "slug": "decal",
+   "js": {
+    "raw": 9564,
+    "gzip": 4292,
+    "brotli": 3830
+   },
+   "oz": {
+    "raw": 27220,
+    "gzip": 13886,
+    "brotli": 12184
+   },
+   "o3": {
+    "raw": 35208,
+    "gzip": 15814,
+    "brotli": 13673
+   },
+   "glue": {
+    "raw": 2287,
+    "gzip": 1076,
+    "brotli": 990
+   },
+   "nopNs": 2.391187500000001,
+   "startMs": 1.5475410000000096,
+   "kept": [
+    "rasterize",
+    "imageTexels"
+   ],
+   "contract": {
+    "vectors": 2,
+    "failures": [],
+    "replaced": [
+     "rasterize",
+     "imageTexels"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "rasterize",
+    "imageTexels"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/driver",
+   "slug": "driver",
+   "js": {
+    "raw": 7577,
+    "gzip": 3432,
+    "brotli": 3125
+   },
+   "oz": {
+    "raw": 29633,
+    "gzip": 13696,
+    "brotli": 11987
+   },
+   "o3": {
+    "raw": 34480,
+    "gzip": 14864,
+    "brotli": 12940
+   },
+   "glue": {
+    "raw": 4018,
+    "gzip": 1666,
+    "brotli": 1545
+   },
+   "nopNs": 2.6102499999999935,
+   "startMs": 1.9422089999999912,
+   "kept": [
+    "drive"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "drive",
+     "mistakeAt"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "drive",
+    "mistakeAt"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/elevation",
+   "slug": "elevation",
+   "js": {
+    "raw": 18552,
+    "gzip": 7644,
+    "brotli": 6792
+   },
+   "oz": {
+    "raw": 17475,
+    "gzip": 8363,
+    "brotli": 7252
+   },
+   "o3": {
+    "raw": 18256,
+    "gzip": 8466,
+    "brotli": 7277
+   },
+   "glue": {
+    "raw": 1309,
+    "gzip": 675,
+    "brotli": 621
+   },
+   "nopNs": 2.549333500000003,
+   "startMs": 1.3464579999999984,
+   "kept": [],
+   "contract": {
+    "vectors": 3,
+    "failures": [],
+    "replaced": [
+     "addHills"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "addHills"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/entity",
+   "slug": "entity",
+   "js": {
+    "raw": 61419,
+    "gzip": 22378,
+    "brotli": 19919
+   },
+   "decision": "not converted",
+   "why": "Rigs wait on the owner's decision. Its C++ library holds only what `bake` needs, and animation has no vectors."
+  },
+  {
+   "id": "keel/flora",
+   "slug": "flora",
+   "js": {
+    "raw": 61191,
+    "gzip": 22468,
+    "brotli": 19793
+   },
+   "oz": {
+    "raw": 328523,
+    "gzip": 124009,
+    "brotli": 101862
+   },
+   "o3": {
+    "raw": 469004,
+    "gzip": 156616,
+    "brotli": 124079
+   },
+   "glue": {
+    "raw": 3069,
+    "gzip": 1456,
+    "brotli": 1339
+   },
+   "nopNs": 2.856645999999998,
+   "startMs": 1.3705420000000004,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "plantGeometry",
+     "createFloraMotion"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "plantGeometry",
+    "motion frame",
+    "motion.at"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/handheld",
+   "slug": "handheld",
+   "js": {
+    "raw": 35899,
+    "gzip": 13521,
+    "brotli": 12041
+   },
+   "oz": {
+    "raw": 17567,
+    "gzip": 8208,
+    "brotli": 7131
+   },
+   "o3": {
+    "raw": 19936,
+    "gzip": 8377,
+    "brotli": 7201
+   },
+   "glue": {
+    "raw": 1918,
+    "gzip": 947,
+    "brotli": 881
+   },
+   "nopNs": 4.456228999999993,
+   "startMs": 20.413584,
+   "kept": [
+    "domeKey"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "domeKey"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "domeKey"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/import",
+   "slug": "import",
+   "js": {
+    "raw": 115700,
+    "gzip": 45094,
+    "brotli": 39388
+   },
+   "oz": {
+    "raw": 29570,
+    "gzip": 13459,
+    "brotli": 11681
+   },
+   "o3": {
+    "raw": 39219,
+    "gzip": 16438,
+    "brotli": 13511
+   },
+   "glue": {
+    "raw": 3316,
+    "gzip": 1557,
+    "brotli": 1443
+   },
+   "nopNs": 14.642292000000026,
+   "startMs": 3.0504169999999817,
+   "kept": [
+    "voxelize"
+   ],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "voxelize"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "voxelize"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/input",
+   "slug": "input",
+   "js": {
+    "raw": 6865,
+    "gzip": 3250,
+    "brotli": 2921
+   },
+   "oz": {
+    "raw": 26476,
+    "gzip": 12660,
+    "brotli": 11078
+   },
+   "o3": {
+    "raw": 33072,
+    "gzip": 14454,
+    "brotli": 12337
+   },
+   "glue": {
+    "raw": 3206,
+    "gzip": 1533,
+    "brotli": 1406
+   },
+   "nopNs": 3.603208499999994,
+   "startMs": 1.3114999999999952,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "codeOf",
+     "createInput"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "codeOf",
+    "sample"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/level",
+   "slug": "level",
+   "js": {
+    "raw": 65385,
+    "gzip": 23746,
+    "brotli": 21358
+   },
+   "oz": {
+    "raw": 318680,
+    "gzip": 139628,
+    "brotli": 116813
+   },
+   "o3": {
+    "raw": 652403,
+    "gzip": 229123,
+    "brotli": 177516
+   },
+   "glue": {
+    "raw": 2480,
+    "gzip": 1197,
+    "brotli": 1092
+   },
+   "nopNs": 3.78329149999999,
+   "startMs": 1.4125829999999837,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "canonical",
+     "generateLevel",
+     "encodeLevel"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "canonical",
+    "generateLevel",
+    "encodeLevel"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/lit",
+   "slug": "lit",
+   "js": {
+    "raw": 423740,
+    "gzip": 115338,
+    "brotli": 97075
+   },
+   "oz": {
+    "raw": 45467,
+    "gzip": 21590,
+    "brotli": 18834
+   },
+   "o3": {
+    "raw": 65158,
+    "gzip": 26870,
+    "brotli": 22570
+   },
+   "glue": {
+    "raw": 2088,
+    "gzip": 962,
+    "brotli": 896
+   },
+   "nopNs": 2.5923959999999937,
+   "startMs": 1.3217920000000163,
+   "kept": [],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "torus",
+     "earcut",
+     "Matrix4"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "torus",
+    "earcut",
+    "Matrix4.multiplyMatrices"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/lod",
+   "slug": "lod",
+   "js": {
+    "raw": 6210,
+    "gzip": 2789,
+    "brotli": 2546
+   },
+   "oz": {
+    "raw": 7896,
+    "gzip": 3586,
+    "brotli": 2993
+   },
+   "o3": {
+    "raw": 7884,
+    "gzip": 3572,
+    "brotli": 2969
+   },
+   "glue": {
+    "raw": 1036,
+    "gzip": 538,
+    "brotli": 481
+   },
+   "nopNs": 3.8131249999999994,
+   "startMs": 2.392125000000007,
+   "kept": [],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "boxDistance"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "boxDistance"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/materials",
+   "slug": "materials",
+   "js": {
+    "raw": 45649,
+    "gzip": 17459,
+    "brotli": 15539
+   },
+   "oz": {
+    "raw": 75841,
+    "gzip": 34746,
+    "brotli": 29847
+   },
+   "o3": {
+    "raw": 109671,
+    "gzip": 43895,
+    "brotli": 35825
+   },
+   "glue": {
+    "raw": 2234,
+    "gzip": 1021,
+    "brotli": 933
+   },
+   "nopNs": 2.6147080000000074,
+   "startMs": 12.58045899999999,
+   "kept": [
+    "quantize",
+    "resampleArea"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "paintProceduralAtlas",
+     "quantize",
+     "resampleArea"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "paintProceduralAtlas",
+    "quantize",
+    "resampleArea"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/object",
+   "slug": "object",
+   "js": {
+    "raw": 41197,
+    "gzip": 15284,
+    "brotli": 13818
+   },
+   "decision": "not converted",
+   "why": "Models wait on the owner's decision, and it has no C++ library. `world`, `level` and `builder` owe it, see Sprint 2's list."
+  },
+  {
+   "id": "keel/particles",
+   "slug": "particles",
+   "js": {
+    "raw": 81586,
+    "gzip": 27539,
+    "brotli": 23881
+   },
+   "oz": {
+    "raw": 36236,
+    "gzip": 17466,
+    "brotli": 15238
+   },
+   "o3": {
+    "raw": 45068,
+    "gzip": 19870,
+    "brotli": 17055
+   },
+   "glue": {
+    "raw": 4025,
+    "gzip": 1815,
+    "brotli": 1672
+   },
+   "nopNs": 3.830104000000006,
+   "startMs": 1.4211659999999995,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "motionAt",
+     "createParticles"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "createParticles frame",
+    "motionAt"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/physics",
+   "slug": "physics",
+   "js": {
+    "raw": 10443,
+    "gzip": 4451,
+    "brotli": 4056
+   },
+   "oz": {
+    "raw": 40285,
+    "gzip": 19067,
+    "brotli": 16671
+   },
+   "o3": {
+    "raw": 46552,
+    "gzip": 20701,
+    "brotli": 17836
+   },
+   "glue": {
+    "raw": 3641,
+    "gzip": 1815,
+    "brotli": 1653
+   },
+   "nopNs": 2.6323330000000027,
+   "startMs": 1.4587909999999908,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "boxDistance",
+     "createCharacter"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "createCharacter step",
+    "boxDistance"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/pipeline",
+   "slug": "pipeline",
+   "js": {
+    "raw": 5046,
+    "gzip": 2226,
+    "brotli": 2002
+   },
+   "oz": {
+    "raw": 22436,
+    "gzip": 10237,
+    "brotli": 8857
+   },
+   "o3": {
+    "raw": 35457,
+    "gzip": 13523,
+    "brotli": 11146
+   },
+   "glue": {
+    "raw": 1480,
+    "gzip": 714,
+    "brotli": 649
+   },
+   "nopNs": 2.5829789999999946,
+   "startMs": 17.82787499999999,
+   "kept": [],
+   "contract": {
+    "vectors": 1,
+    "failures": [],
+    "replaced": [
+     "canonicalJson"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "canonicalJson"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/proof",
+   "slug": "proof",
+   "js": {
+    "raw": 13680,
+    "gzip": 5947,
+    "brotli": 5375
+   },
+   "oz": {
+    "raw": 14220,
+    "gzip": 6455,
+    "brotli": 5460
+   },
+   "o3": {
+    "raw": 15567,
+    "gzip": 7202,
+    "brotli": 6029
+   },
+   "glue": {
+    "raw": 1093,
+    "gzip": 548,
+    "brotli": 500
+   },
+   "nopNs": 3.3916459999999944,
+   "startMs": 4.168000000000006,
+   "kept": [
+    "keccak256 seed",
+    "keccak256 4k"
+   ],
+   "contract": {
+    "vectors": 3,
+    "failures": [],
+    "replaced": [
+     "keccak256"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "keccak256 seed",
+    "keccak256 4k"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/render",
+   "slug": "render",
+   "js": {
+    "raw": 69558,
+    "gzip": 23891,
+    "brotli": 21106
+   },
+   "oz": {
+    "raw": 30799,
+    "gzip": 17609,
+    "brotli": 15477
+   },
+   "o3": {
+    "raw": 39243,
+    "gzip": 20272,
+    "brotli": 17368
+   },
+   "glue": {
+    "raw": 1160,
+    "gzip": 606,
+    "brotli": 546
+   },
+   "nopNs": 3.8291874999999895,
+   "startMs": 1.4399999999999977,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "screenTile"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "screenTile"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/replay",
+   "slug": "replay",
+   "js": {
+    "raw": 7309,
+    "gzip": 3380,
+    "brotli": 3070
+   },
+   "oz": {
+    "raw": 17025,
+    "gzip": 8134,
+    "brotli": 6942
+   },
+   "o3": {
+    "raw": 20560,
+    "gzip": 9192,
+    "brotli": 7701
+   },
+   "glue": {
+    "raw": 2425,
+    "gzip": 1118,
+    "brotli": 1036
+   },
+   "nopNs": 2.6207919999999945,
+   "startMs": 2.4167500000000075,
+   "kept": [
+    "transcriptNext",
+    "decodeTape",
+    "createHasher f64s"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "transcriptNext",
+     "decodeTape",
+     "createHasher"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "transcriptNext",
+    "decodeTape",
+    "createHasher f64s"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/road",
+   "slug": "road",
+   "js": {
+    "raw": 12023,
+    "gzip": 5417,
+    "brotli": 4854
+   },
+   "oz": {
+    "raw": 36310,
+    "gzip": 17587,
+    "brotli": 15396
+   },
+   "o3": {
+    "raw": 44944,
+    "gzip": 19901,
+    "brotli": 17188
+   },
+   "glue": {
+    "raw": 3068,
+    "gzip": 1404,
+    "brotli": 1298
+   },
+   "nopNs": 2.565229000000002,
+   "startMs": 1.3913749999999965,
+   "kept": [
+    "pathThrough",
+    "locate"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "pathThrough",
+     "fieldWindow",
+     "locate"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "fieldWindow",
+    "pathThrough",
+    "locate"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/runtime",
+   "slug": "runtime",
+   "js": {
+    "raw": 10389,
+    "gzip": 4006,
+    "brotli": 3620
+   },
+   "oz": {
+    "raw": 32725,
+    "gzip": 15386,
+    "brotli": 13443
+   },
+   "o3": {
+    "raw": 34722,
+    "gzip": 15832,
+    "brotli": 13648
+   },
+   "glue": {
+    "raw": 1348,
+    "gzip": 639,
+    "brotli": 597
+   },
+   "nopNs": 2.5750209999999996,
+   "startMs": 2.307124999999999,
+   "kept": [],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "satisfies"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "satisfies"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/scene",
+   "slug": "scene",
+   "js": {
+    "raw": 30317,
+    "gzip": 12592,
+    "brotli": 11257
+   },
+   "decision": "not converted",
+   "why": "Models wait on the owner's decision, and it has no C++ library. Sprint 2 lists it as owed by `entity` and `world`."
+  },
+  {
+   "id": "keel/studio",
+   "slug": "studio",
+   "js": {
+    "raw": 62007,
+    "gzip": 22083,
+    "brotli": 19515
+   },
+   "oz": {
+    "raw": 25899,
+    "gzip": 11934,
+    "brotli": 10329
+   },
+   "o3": {
+    "raw": 28367,
+    "gzip": 12639,
+    "brotli": 10846
+   },
+   "glue": {
+    "raw": 2757,
+    "gzip": 1237,
+    "brotli": 1148
+   },
+   "nopNs": 2.6119374999999962,
+   "startMs": 14.486834000000002,
+   "kept": [
+    "loft",
+    "transformMesh"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "loft",
+     "slab",
+     "triangulate",
+     "transformMesh"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "loft",
+    "transformMesh"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/targets",
+   "slug": "targets",
+   "js": {
+    "raw": 3401,
+    "gzip": 1549,
+    "brotli": 1357
+   },
+   "oz": {
+    "raw": 16334,
+    "gzip": 7488,
+    "brotli": 6432
+   },
+   "o3": {
+    "raw": 17192,
+    "gzip": 7579,
+    "brotli": 6441
+   },
+   "glue": {
+    "raw": 2493,
+    "gzip": 1227,
+    "brotli": 1108
+   },
+   "nopNs": 2.591124999999998,
+   "startMs": 0.5781670000000076,
+   "kept": [],
+   "contract": {
+    "vectors": 1,
+    "failures": [],
+    "replaced": [
+     "resolveTarget"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "resolveTarget"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/terrain",
+   "slug": "terrain",
+   "js": {
+    "raw": 138178,
+    "gzip": 50824,
+    "brotli": 43553
+   },
+   "oz": {
+    "raw": 41744,
+    "gzip": 19066,
+    "brotli": 16435
+   },
+   "o3": {
+    "raw": 54467,
+    "gzip": 22506,
+    "brotli": 18702
+   },
+   "glue": {
+    "raw": 3094,
+    "gzip": 1478,
+    "brotli": 1363
+   },
+   "nopNs": 2.325812500000012,
+   "startMs": 0.6434169999999995,
+   "kept": [
+    "flowField",
+    "autoTile"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "flowField",
+     "steer",
+     "autoTile"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "flowField",
+    "autoTile",
+    "steer"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/tiles",
+   "slug": "tiles",
+   "js": {
+    "raw": 18840,
+    "gzip": 7524,
+    "brotli": 6743
+   },
+   "oz": {
+    "raw": 30784,
+    "gzip": 15140,
+    "brotli": 13269
+   },
+   "o3": {
+    "raw": 38896,
+    "gzip": 17283,
+    "brotli": 14961
+   },
+   "glue": {
+    "raw": 2056,
+    "gzip": 1031,
+    "brotli": 951
+   },
+   "nopNs": 3.8227915000000077,
+   "startMs": 1.305624999999992,
+   "kept": [
+    "importTileAtlas"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "blobIndex",
+     "paintTileAtlas",
+     "importTileAtlas"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "paintTileAtlas",
+    "importTileAtlas",
+    "blobIndex"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/tree-mechanics",
+   "slug": "tree-mechanics",
+   "js": {
+    "raw": 15340,
+    "gzip": 6486,
+    "brotli": 5788
+   },
+   "oz": {
+    "raw": 59642,
+    "gzip": 27890,
+    "brotli": 24337
+   },
+   "o3": {
+    "raw": 80135,
+    "gzip": 33770,
+    "brotli": 27964
+   },
+   "glue": {
+    "raw": 3979,
+    "gzip": 1905,
+    "brotli": 1764
+   },
+   "nopNs": 2.644333500000009,
+   "startMs": 6.109875000000002,
+   "kept": [],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "gustAt",
+     "createTreeMechanics"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "update",
+    "gustAt"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/ui",
+   "slug": "ui",
+   "js": {
+    "raw": 188864,
+    "gzip": 70316,
+    "brotli": 61327
+   },
+   "oz": {
+    "raw": 20060,
+    "gzip": 9290,
+    "brotli": 8074
+   },
+   "o3": {
+    "raw": 21662,
+    "gzip": 9906,
+    "brotli": 8397
+   },
+   "glue": {
+    "raw": 1767,
+    "gzip": 863,
+    "brotli": 799
+   },
+   "nopNs": 2.6279789999999963,
+   "startMs": 0.5889999999999986,
+   "kept": [
+    "rasterize",
+    "crisp"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "rasterize",
+     "crisp"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "rasterize",
+    "crisp"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/vehicle",
+   "slug": "vehicle",
+   "js": {
+    "raw": 24140,
+    "gzip": 10692,
+    "brotli": 9672
+   },
+   "oz": {
+    "raw": 34269,
+    "gzip": 16062,
+    "brotli": 14222
+   },
+   "o3": {
+    "raw": 38290,
+    "gzip": 17599,
+    "brotli": 15448
+   },
+   "glue": {
+    "raw": 4371,
+    "gzip": 1755,
+    "brotli": 1610
+   },
+   "nopNs": 2.617750000000001,
+   "startMs": 2.2152909999999935,
+   "kept": [
+    "stepVehicle"
+   ],
+   "contract": {
+    "vectors": 5,
+    "failures": [],
+    "replaced": [
+     "stepVehicle"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "stepVehicle"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/view",
+   "slug": "view",
+   "js": {
+    "raw": 15055,
+    "gzip": 6695,
+    "brotli": 6074
+   },
+   "oz": {
+    "raw": 20765,
+    "gzip": 9784,
+    "brotli": 8491
+   },
+   "o3": {
+    "raw": 22010,
+    "gzip": 10094,
+    "brotli": 8727
+   },
+   "glue": {
+    "raw": 2024,
+    "gzip": 1049,
+    "brotli": 956
+   },
+   "nopNs": 3.329437499999983,
+   "startMs": 0.7880000000000109,
+   "kept": [],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "terrainRectMesh",
+     "terrainChunkMesh"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "terrainChunkMesh"
+   ],
+   "decision": "js"
+  },
+  {
+   "id": "keel/world",
+   "slug": "world",
+   "js": {
+    "raw": 31920,
+    "gzip": 12530,
+    "brotli": 11467
+   },
+   "oz": {
+    "raw": 62698,
+    "gzip": 34730,
+    "brotli": 31222
+   },
+   "o3": {
+    "raw": 97853,
+    "gzip": 42418,
+    "brotli": 36031
+   },
+   "glue": {
+    "raw": 1508,
+    "gzip": 720,
+    "brotli": 652
+   },
+   "nopNs": 2.5899794999999983,
+   "startMs": 0.7104580000000169,
+   "kept": [
+    "namedStream.f",
+    "worldSeed",
+    "parseLocks"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "worldSeed",
+     "namedStream",
+     "parseLocks"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "namedStream.f",
+    "worldSeed",
+    "parseLocks"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "keel/worldgen",
+   "slug": "worldgen",
+   "js": {
+    "raw": 223253,
+    "gzip": 78954,
+    "brotli": 68758
+   },
+   "oz": {
+    "raw": 220789,
+    "gzip": 100474,
+    "brotli": 86164
+   },
+   "o3": {
+    "raw": 360338,
+    "gzip": 141883,
+    "brotli": 114647
+   },
+   "glue": {
+    "raw": 2158,
+    "gzip": 1039,
+    "brotli": 949
+   },
+   "nopNs": 2.592000000000013,
+   "startMs": 1.978541000000007,
+   "kept": [
+    "overworld.block",
+    "generateDungeon"
+   ],
+   "contract": {
+    "vectors": 4,
+    "failures": [],
+    "replaced": [
+     "simplex2",
+     "createOverworld",
+     "generateDungeon"
+    ]
+   },
+   "contractOk": true,
+   "suitesOk": true,
+   "tried": [
+    "simplex2",
+    "overworld.block",
+    "generateDungeon"
+   ],
+   "decision": "dual"
+  },
+  {
+   "id": "packs/animals",
+   "slug": "animals",
+   "js": {
+    "raw": 8207,
+    "gzip": 3210,
+    "brotli": 2854
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/buildings",
+   "slug": "buildings",
+   "js": {
+    "raw": 103655,
+    "gzip": 31208,
+    "brotli": 26909
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/cloth",
+   "slug": "cloth",
+   "js": {
+    "raw": 30476,
+    "gzip": 9736,
+    "brotli": 8493
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/creatures",
+   "slug": "creatures",
+   "js": {
+    "raw": 40573,
+    "gzip": 14770,
+    "brotli": 13017
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/dungeon",
+   "slug": "dungeon",
+   "js": {
+    "raw": 67420,
+    "gzip": 19146,
+    "brotli": 16552
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/foliage",
+   "slug": "foliage",
+   "js": {
+    "raw": 36807,
+    "gzip": 11197,
+    "brotli": 9805
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/humans",
+   "slug": "humans",
+   "js": {
+    "raw": 4495,
+    "gzip": 1939,
+    "brotli": 1760
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "packs/vehicles",
+   "slug": "vehicles",
+   "js": {
+    "raw": 189162,
+    "gzip": 68328,
+    "brotli": 58931
+   },
+   "decision": "not tried",
+   "why": "Not one of the 46. A pack is generators and data for `bake`, `object` or `entity`, so it follows them. No kernel tried."
+  },
+  {
+   "id": "keel/tree-growth",
+   "slug": "tree-growth",
+   "js": null,
+   "oz": {
+    "raw": 113459,
+    "gzip": 41572,
+    "brotli": 35067
+   },
+   "o3": {
+    "raw": 167212,
+    "gzip": 51391,
+    "brotli": 42035
+   },
+   "glue": {
+    "raw": 3069,
+    "gzip": 1503,
+    "brotli": 1377
+   },
+   "nopNs": 2.586332999999996,
+   "startMs": 11.949958000000038,
+   "kept": [
+    "growTree"
+   ],
+   "contractOk": null,
+   "suitesOk": true,
+   "tried": [
+    "growTree",
+    "treeFrame",
+    "cycleAt"
+   ],
+   "decision": "earns, no catalog entry"
+  },
+  {
+   "id": "keel/tree-render",
+   "slug": "tree-render",
+   "js": null,
+   "oz": {
+    "raw": 28868,
+    "gzip": 14434,
+    "brotli": 12703
+   },
+   "o3": {
+    "raw": 34372,
+    "gzip": 15778,
+    "brotli": 13789
+   },
+   "glue": {
+    "raw": 2112,
+    "gzip": 933,
+    "brotli": 846
+   },
+   "nopNs": 3.8450624999999827,
+   "startMs": 5.247083000000032,
+   "kept": [],
+   "contractOk": null,
+   "suitesOk": true,
+   "tried": [
+    "crownShade",
+    "writeSegment",
+    "sway"
+   ],
+   "decision": "js"
+  }
+ ],
+ "kernels": [
+  {
+   "slug": "ads",
+   "name": "pickSlot",
+   "workload": "one ray against 64 slots",
+   "equal": true,
+   "checked": 4000,
+   "hash": "ca534503838c5727",
+   "batch": 65536,
+   "jsUs": 0.5103060455322259,
+   "wasmUs": 1.1859353485107436,
+   "innerUs": 0.12925846862793,
+   "spreadJs": 0.11886742912663449,
+   "spreadWasm": 0.04191838447088227,
+   "wasmOzUs": 1.194728210449216,
+   "cold": {
+    "js": 0.16262499999999136,
+    "wasm": 1.5545410000000004
+   },
+   "speed": 0.43029836843387,
+   "speedOther": 0.461300688873379,
+   "boundaryUs": 1.0566768798828137,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "alchemy",
+   "name": "evalExpr",
+   "workload": "one 32 node formula over eight variables",
+   "equal": true,
+   "checked": 649,
+   "hash": "37cb55aef1cff157",
+   "batch": 65536,
+   "jsUs": 1.6500651092529288,
+   "wasmUs": 0.5953299255371074,
+   "innerUs": 0.07229804992675906,
+   "spreadJs": 0.037273512905425986,
+   "spreadWasm": 0.22986137165543552,
+   "wasmOzUs": 0.6082413940429674,
+   "cold": {
+    "js": 0.08495800000000031,
+    "wasm": 20.31687500000001
+   },
+   "speed": 2.7716817826085896,
+   "speedOther": 2.69619454798704,
+   "boundaryUs": 0.5230318756103484,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "architecture",
+   "name": "frameOf",
+   "workload": "one lot with two fronts",
+   "equal": true,
+   "checked": 0,
+   "hash": "8b403e6bfbe8aa5f",
+   "batch": 524288,
+   "jsUs": 0.07856551742553694,
+   "wasmUs": 0.2169688549041749,
+   "innerUs": 0.003180900573730586,
+   "spreadJs": 0.016634912934044323,
+   "spreadWasm": 0.012201381598616936,
+   "wasmOzUs": 0.22259505462646473,
+   "cold": {
+    "js": 0.041958000000022366,
+    "wasm": 0.7031669999999792
+   },
+   "speed": 0.36210504710565805,
+   "speedOther": 0.1698312599213687,
+   "boundaryUs": 0.2137879543304443,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "architecture",
+   "name": "trafficSignSolids",
+   "workload": "one 'speed' sign, its pole, plate and digits",
+   "equal": true,
+   "checked": 2200,
+   "hash": "54e73d2b00023d6a",
+   "batch": 16384,
+   "jsUs": 4.179400085449231,
+   "wasmUs": 3.4246902465820126,
+   "innerUs": 1.7580312499999862,
+   "spreadJs": 0.041007492761147735,
+   "spreadWasm": 0.030446822209007185,
+   "wasmOzUs": 3.8070526123046844,
+   "cold": {
+    "js": 0.8289169999999899,
+    "wasm": 1.8079589999999826
+   },
+   "speed": 1.2203731679442984,
+   "speedOther": 1.080628441942609,
+   "boundaryUs": 1.6666589965820264,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "arena",
+   "name": "settlementTree",
+   "workload": "10,000 leaves",
+   "equal": true,
+   "checked": 234,
+   "hash": "ef1fdbf2aaae9e9b",
+   "batch": 4,
+   "jsUs": 24682.80199999998,
+   "wasmUs": 5635.323000000028,
+   "innerUs": 5436.572749999982,
+   "spreadJs": 0.09694123260398245,
+   "spreadWasm": 0.05651663622475531,
+   "wasmOzUs": 5679.91649999999,
+   "cold": {
+    "js": 31.95154199999999,
+    "wasm": 14.572583000000009
+   },
+   "speed": 4.380015484471762,
+   "speedOther": 6.465095958067788,
+   "boundaryUs": 198.75025000004553,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "arena",
+   "name": "entrantsDigest",
+   "workload": "10,000 entrants",
+   "equal": true,
+   "checked": 229,
+   "hash": "51fff0557629e495",
+   "batch": 2,
+   "jsUs": 45568.64600000017,
+   "wasmUs": 8805.583500000012,
+   "innerUs": 7107.062499999984,
+   "spreadJs": 0.09520343220204419,
+   "spreadWasm": 0.16741037093110178,
+   "wasmOzUs": 9796.395500000017,
+   "cold": {
+    "js": 57.35025000000002,
+    "wasm": 20.537416999999976
+   },
+   "speed": 5.174971766493397,
+   "speedOther": 6.881869870320759,
+   "boundaryUs": 1698.521000000028,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "audio",
+   "name": "partials",
+   "workload": "one piano note: 18 partials, 3.2 s at 44100",
+   "equal": true,
+   "checked": 248,
+   "hash": "07e67d0e55fefe98",
+   "batch": 16,
+   "jsUs": 6109.2525625000035,
+   "wasmUs": 6529.580750000008,
+   "innerUs": 6471.588562499988,
+   "spreadJs": 0.05028062915348113,
+   "spreadWasm": 0.0708737789175817,
+   "wasmOzUs": 7785.257812499993,
+   "cold": {
+    "js": 13.63066599999999,
+    "wasm": 14.995041
+   },
+   "speed": 0.9356270787370224,
+   "speedOther": 0.9732532429774413,
+   "boundaryUs": 57.99218750002001,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "audio",
+   "name": "pluck",
+   "workload": "one guitar note: Karplus-Strong, 2.6 s at 44100",
+   "equal": true,
+   "checked": 249,
+   "hash": "d5d2eb24eef547b2",
+   "batch": 256,
+   "jsUs": 442.8872070312515,
+   "wasmUs": 449.05599218749967,
+   "innerUs": 412.7905273437484,
+   "spreadJs": 0.024108273899624708,
+   "spreadWasm": 0.04206705883541728,
+   "wasmOzUs": 480.7545546875005,
+   "cold": {
+    "js": 1.9962919999999968,
+    "wasm": 1.7239580000000103
+   },
+   "speed": 0.9862627706487157,
+   "speedOther": 0.9712683229523694,
+   "boundaryUs": 36.26546484375126,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "bake",
+   "name": "lookMesh",
+   "workload": "30 boxes, 8 wedges, 60 capsules, around 12, rings 3, with its automatic shader detail",
+   "equal": true,
+   "checked": 235,
+   "hash": "9dc7bec4b532a75b",
+   "batch": 64,
+   "jsUs": 1321.896484374996,
+   "wasmUs": 593.016281249998,
+   "innerUs": 512.613921874994,
+   "spreadJs": 0.1948219990514346,
+   "spreadWasm": 0.027404443627990615,
+   "wasmOzUs": 783.3737031250009,
+   "cold": {
+    "js": 10.616375000000005,
+    "wasm": 3.238584000000003
+   },
+   "speed": 2.2291065627888282,
+   "speedOther": 2.0901937531731876,
+   "boundaryUs": 80.40235937500393,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "bake",
+   "name": "poseMatrices",
+   "workload": "the same 98 solids to a second pose",
+   "equal": true,
+   "checked": 0,
+   "hash": "3728a954d715c16b",
+   "batch": 2048,
+   "jsUs": 44.6268515624999,
+   "wasmUs": 16.175374511718577,
+   "innerUs": 5.501750000000083,
+   "spreadJs": 0.05847689355326431,
+   "spreadWasm": 0.09167572343266886,
+   "wasmOzUs": 24.874552246093806,
+   "cold": {
+    "js": 1.2959999999999923,
+    "wasm": 1.5414169999999956
+   },
+   "speed": 2.758937762471532,
+   "speedOther": 2.7259189206753405,
+   "boundaryUs": 10.673624511718494,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "bake",
+   "name": "mulMatrix",
+   "workload": "one float32 product, a draw's per-object call",
+   "equal": true,
+   "checked": 0,
+   "hash": "d5923fbecfc28537",
+   "batch": 262144,
+   "jsUs": 0.11944277954101593,
+   "wasmUs": 0.29172182083129705,
+   "innerUs": 0.015700660705563613,
+   "spreadJs": 0.04778241069458775,
+   "spreadWasm": 0.01917775689172326,
+   "wasmOzUs": 0.31392653656005937,
+   "cold": {
+    "js": 0.067875000000015,
+    "wasm": 0.7777090000000157
+   },
+   "speed": 0.4094406760544998,
+   "speedOther": 0.25273598345977766,
+   "boundaryUs": 0.2760211601257334,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "biome",
+   "name": "reliefHeight land hills",
+   "workload": "reliefHeight per cell over a 129 by 129 land, hills, one call a cell in both forms",
+   "equal": true,
+   "checked": 0,
+   "hash": "d09b569440826ffa",
+   "batch": 64,
+   "jsUs": 628.4459687500004,
+   "wasmUs": 1594.5299531249973,
+   "innerUs": 1569.4134062499998,
+   "spreadJs": 0.2535147338392409,
+   "spreadWasm": 0.3508752682278019,
+   "wasmOzUs": 3245.3059999999996,
+   "cold": {
+    "js": 3.8116249999999923,
+    "wasm": 3.4280419999999765
+   },
+   "speed": 0.3941261608277456,
+   "speedOther": 0.3798805516372944,
+   "boundaryUs": 25.11654687499754,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "biome",
+   "name": "reliefHeight land crags",
+   "workload": "reliefHeight per cell over a 129 by 129 land, crags, one call a cell in both forms",
+   "equal": true,
+   "checked": 0,
+   "hash": "14d37b92ee4508e8",
+   "batch": 8,
+   "jsUs": 2357.4687499999527,
+   "wasmUs": 9177.807250000002,
+   "innerUs": 8730.82812499996,
+   "spreadJs": 0.6928334681000531,
+   "spreadWasm": 0.09885882600117045,
+   "wasmOzUs": 11882.218749999993,
+   "cold": {
+    "js": 5.930457999999987,
+    "wasm": 10.992291999999992
+   },
+   "speed": 0.25686623022072647,
+   "speedOther": 0.18842532955345015,
+   "boundaryUs": 446.9791250000417,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "biome",
+   "name": "fbm",
+   "workload": "one 4 octave call",
+   "equal": true,
+   "checked": 0,
+   "hash": "5fd07709abb61d53",
+   "batch": 1048576,
+   "jsUs": 0.027374346733092907,
+   "wasmUs": 0.08840481472015357,
+   "innerUs": 0.07985862064361585,
+   "spreadJs": 0.1372975405624299,
+   "spreadWasm": 0.2602517884545845,
+   "wasmOzUs": 0.15493480491638248,
+   "cold": {
+    "js": 0.06295900000000643,
+    "wasm": 0.5708340000000192
+   },
+   "speed": 0.3096476907931622,
+   "speedOther": 0.2912524484755573,
+   "boundaryUs": 0.008546194076537728,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "builder",
+   "name": "greedyBoxes",
+   "workload": "a 64 by 16 by 64 walled yard, all six axis orders",
+   "equal": true,
+   "checked": 224,
+   "hash": "48f455d2584fafc5",
+   "batch": 8,
+   "jsUs": 10613.572874999989,
+   "wasmUs": 1908.775999999989,
+   "innerUs": 1321.0521249999942,
+   "spreadJs": 0.33632298397913557,
+   "spreadWasm": 0.38670069196176027,
+   "wasmOzUs": 2237.208375000023,
+   "cold": {
+    "js": 24.224041999999997,
+    "wasm": 5.839041000000009
+   },
+   "speed": 5.560407756069885,
+   "speedOther": 5.246873403780763,
+   "boundaryUs": 587.7238749999947,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "camera",
+   "name": "dirOf",
+   "workload": "one yaw and pitch",
+   "equal": true,
+   "checked": 0,
+   "hash": "afd12ae6d1823219",
+   "batch": 131072,
+   "jsUs": 0.0062052459716801026,
+   "wasmUs": 0.5057245941162111,
+   "innerUs": 0.10762214660644566,
+   "spreadJs": 0.1365269372729203,
+   "spreadWasm": 0.315604887728443,
+   "wasmOzUs": 0.516140617370606,
+   "cold": {
+    "js": 0.021874999999994316,
+    "wasm": 1.7721250000000026
+   },
+   "speed": 0.01227001028598224,
+   "speedOther": 0.014366670245958132,
+   "boundaryUs": 0.3981024475097654,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "camera",
+   "name": "armPath",
+   "workload": "one arm 8 m long through 65 solids and a floor, the world marshalled per call",
+   "equal": true,
+   "checked": 6000,
+   "hash": "3cb3c1a50449d77c",
+   "batch": 1024,
+   "jsUs": 86.31648730468756,
+   "wasmUs": 40.034790039062514,
+   "innerUs": 37.664022460937474,
+   "spreadJs": 0.03367158670020938,
+   "spreadWasm": 0.044808635067763135,
+   "wasmOzUs": 47.154785156250156,
+   "cold": {
+    "js": 2.1294170000000037,
+    "wasm": 2.1693750000000023
+   },
+   "speed": 2.1560369673593227,
+   "speedOther": 2.3090186916733093,
+   "boundaryUs": 2.37076757812504,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "camera",
+   "name": "bonnetCrest",
+   "workload": "one mesh of 19,200 triangles",
+   "equal": true,
+   "checked": 0,
+   "hash": "51835626b2d9ae71",
+   "batch": 16,
+   "jsUs": 6519.255250000015,
+   "wasmUs": 5061.205749999999,
+   "innerUs": 4700.76043749998,
+   "spreadJs": 0.08667793188493823,
+   "spreadWasm": 0.03424074144781873,
+   "wasmOzUs": 6668.927062499961,
+   "cold": {
+    "js": 12.860458999999992,
+    "wasm": 10.572749999999985
+   },
+   "speed": 1.2880834275508393,
+   "speedOther": 1.823717088126714,
+   "boundaryUs": 360.4453125000191,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "capture",
+   "name": "exportGameBoyBackground",
+   "workload": "a 320 by 288 scene to the 160 by 144 CGB background",
+   "equal": true,
+   "checked": 262,
+   "hash": "6570120ddc5d620c",
+   "batch": 4,
+   "jsUs": 16839.270749999967,
+   "wasmUs": 4011.864750000086,
+   "innerUs": 4076.249999999959,
+   "spreadJs": 0.18690251179671624,
+   "spreadWasm": 0.04146818508773343,
+   "wasmOzUs": 5814.260500000046,
+   "cold": {
+    "js": 36.245875,
+    "wasm": 8.153541000000004
+   },
+   "speed": 4.197367508463391,
+   "speedOther": 5.743471007823272,
+   "boundaryUs": 0,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "city",
+   "name": "groundAt",
+   "workload": "one point past the edge of a site that stays the same",
+   "equal": true,
+   "checked": 0,
+   "hash": "4e6c450ff1ba0219",
+   "batch": 524288,
+   "jsUs": 0.11776757240295399,
+   "wasmUs": 0.09563652801513689,
+   "innerUs": 0.062261503219604525,
+   "spreadJs": 0.04320113047192942,
+   "spreadWasm": 0.0382969382951492,
+   "wasmOzUs": 0.09997057914733881,
+   "cold": {
+    "js": 0.2024579999999787,
+    "wasm": 1.1282080000000292
+   },
+   "speed": 1.2314078610665822,
+   "speedOther": 0.9747389182624272,
+   "boundaryUs": 0.033375024795532365,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "city",
+   "name": "generateCity",
+   "workload": "the 1500 m city of 'neon', whole: roads, blocks, lots, districts",
+   "equal": true,
+   "checked": 8010,
+   "hash": "f501a4effb55ba09",
+   "batch": 2,
+   "jsUs": 37262.97900000009,
+   "wasmUs": 30587.83349999976,
+   "innerUs": 29226.228999999876,
+   "spreadJs": 0.1690249993163473,
+   "spreadWasm": 0.0545560050861418,
+   "wasmOzUs": 36780.25000000002,
+   "cold": {
+    "js": 79.58337499999999,
+    "wasm": 51.04612500000002
+   },
+   "speed": 1.2182287771378244,
+   "speedOther": 1.1477204077965433,
+   "boundaryUs": 1361.6044999998849,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "city",
+   "name": "generateCityWorld",
+   "workload": "the world of 'neon': its places and every link's road and deck",
+   "equal": true,
+   "checked": 0,
+   "hash": "da15272a365fb8af",
+   "batch": 64,
+   "jsUs": 1416.8430937500034,
+   "wasmUs": 684.203765625,
+   "innerUs": 600.3743437499907,
+   "spreadJs": 0.051057975963694074,
+   "spreadWasm": 0.053153504777612395,
+   "wasmOzUs": 951.351562499994,
+   "cold": {
+    "js": 14.351124999999996,
+    "wasm": 5.233208000000019
+   },
+   "speed": 2.07079113698791,
+   "speedOther": 2.0012009248730025,
+   "boundaryUs": 83.8294218750093,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "codec",
+   "name": "sha256",
+   "workload": "1 MiB",
+   "equal": true,
+   "checked": 0,
+   "hash": "1fd03ec4f2acf24c",
+   "batch": 16,
+   "jsUs": 5189.184874999995,
+   "wasmUs": 4346.658875000003,
+   "innerUs": 4299.4895625,
+   "spreadJs": 0.02299503734678468,
+   "spreadWasm": 0.01100821087552963,
+   "wasmOzUs": 4461.234375000004,
+   "cold": {
+    "js": 11.681708999999984,
+    "wasm": 7.074624999999969
+   },
+   "speed": 1.1938330161692277,
+   "speedOther": 1.235777308959396,
+   "boundaryUs": 47.16931250000289,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "codec",
+   "name": "decode",
+   "workload": "one specimen program document, the old-main golden",
+   "equal": true,
+   "checked": 3,
+   "hash": "74817be73bf2efaf",
+   "batch": 4096,
+   "jsUs": 5.083312988281241,
+   "wasmUs": 28.816040039062464,
+   "innerUs": 22.067504882812507,
+   "spreadJs": 0.0800584018730927,
+   "spreadWasm": 0.03800393965966358,
+   "wasmOzUs": 49.24584960937484,
+   "cold": {
+    "js": 1.5829999999999984,
+    "wasm": 2.231457999999975
+   },
+   "speed": 0.17640567480439368,
+   "speedOther": 0.16636769814649288,
+   "boundaryUs": 6.748535156249957,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "codec",
+   "name": "encodeRetroClip",
+   "workload": "64 frames of 256 bytes, 4 views",
+   "equal": true,
+   "checked": 0,
+   "hash": "d22f11030d523bcf",
+   "batch": 4,
+   "jsUs": 17245.52100000005,
+   "wasmUs": 6152.968750000127,
+   "innerUs": 6137.853999999834,
+   "spreadJs": 0.05253780097452451,
+   "spreadWasm": 0.03664389649307313,
+   "wasmOzUs": 10341.37499999997,
+   "cold": {
+    "js": 27.311042,
+    "wasm": 10.442041000000003
+   },
+   "speed": 2.8027967800096003,
+   "speedOther": 2.60439099672443,
+   "boundaryUs": 15.114750000293498,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "controls",
+   "name": "stickValue",
+   "workload": "one thumb position",
+   "equal": true,
+   "checked": 20000,
+   "hash": "26fc42beb6faabd9",
+   "batch": 2097152,
+   "jsUs": 0.011056125164031982,
+   "wasmUs": 0.04011376667022702,
+   "innerUs": 0.005324582576751724,
+   "spreadJs": 1.3225169954337437,
+   "spreadWasm": 0.3125658769331709,
+   "wasmOzUs": 0.040359735488891615,
+   "cold": {
+    "js": 0.055833000000006905,
+    "wasm": 18.26724999999999
+   },
+   "speed": 0.2756192220721568,
+   "speedOther": 0.3354586580860274,
+   "boundaryUs": 0.0347891840934753,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "core",
+   "name": "createQuantizer quantize",
+   "workload": "one 320 by 180 frame, five layers",
+   "equal": true,
+   "checked": 0,
+   "hash": "ff82c4ed1af48b68",
+   "batch": 1,
+   "jsUs": 13895.291000000043,
+   "wasmUs": 80871.083,
+   "innerUs": 79894.16699999993,
+   "spreadJs": 0.10786632680092727,
+   "spreadWasm": 0.08199416594928104,
+   "wasmOzUs": 81041.54200000016,
+   "cold": {
+    "js": 18.352958,
+    "wasm": 82.26345800000004
+   },
+   "speed": 0.17182026608942585,
+   "speedOther": 0.14283725564964408,
+   "boundaryUs": 976.9160000000702,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "core",
+   "name": "encodeGif",
+   "workload": "24 frames of 160 by 120, 32 colours",
+   "equal": true,
+   "checked": 0,
+   "hash": "c5375233e933da0a",
+   "batch": 16,
+   "jsUs": 6332.328125000004,
+   "wasmUs": 3502.3151249999955,
+   "innerUs": 3408.218750000003,
+   "spreadJs": 0.07109270139093314,
+   "spreadWasm": 0.044308477239044665,
+   "wasmOzUs": 4682.45837500001,
+   "cold": {
+    "js": 14.721833000000004,
+    "wasm": 7.682041999999996
+   },
+   "speed": 1.808040652823898,
+   "speedOther": 1.6668597631618602,
+   "boundaryUs": 94.09637499999235,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "core",
+   "name": "fbm2",
+   "workload": "one point, 3 octaves",
+   "equal": true,
+   "checked": 0,
+   "hash": "66d57739cd109d1f",
+   "batch": 2097152,
+   "jsUs": 0.05371584463119503,
+   "wasmUs": 0.050029853820800566,
+   "innerUs": 0.04011539602279644,
+   "spreadJs": 0.054359238184302085,
+   "spreadWasm": 0.0683535244230483,
+   "wasmOzUs": 0.09483762645721462,
+   "cold": {
+    "js": 0.11683299999999974,
+    "wasm": 3.681416999999996
+   },
+   "speed": 1.073675826109689,
+   "speedOther": 1.2836300218817107,
+   "boundaryUs": 0.009914457798004123,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "decal",
+   "name": "rasterize",
+   "workload": "two lines, 28 glyphs, every style, scale 4",
+   "equal": true,
+   "checked": 318,
+   "hash": "57a2a70b5418cc69",
+   "batch": 128,
+   "jsUs": 685.3284453125,
+   "wasmUs": 153.27799218749936,
+   "innerUs": 136.95019531250009,
+   "spreadJs": 0.13490860295874832,
+   "spreadWasm": 0.2548198399527551,
+   "wasmOzUs": 409.4716796874991,
+   "cold": {
+    "js": 4.4573330000000055,
+    "wasm": 2.761333999999991
+   },
+   "speed": 4.471147067702732,
+   "speedOther": 4.294155140988928,
+   "boundaryUs": 16.32779687499928,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "decal",
+   "name": "imageTexels",
+   "workload": "256 by 256 RGBA down to 64 by 64, four inks",
+   "equal": true,
+   "checked": 272,
+   "hash": "fda528e667c6154b",
+   "batch": 128,
+   "jsUs": 761.2350312500027,
+   "wasmUs": 336.28581250000167,
+   "innerUs": 316.15559375000043,
+   "spreadJs": 0.056180969239916535,
+   "spreadWasm": 0.07979805310699423,
+   "wasmOzUs": 351.02571875000166,
+   "cold": {
+    "js": 5.956125,
+    "wasm": 2.052041999999986
+   },
+   "speed": 2.2636549118467464,
+   "speedOther": 2.421591468416742,
+   "boundaryUs": 20.130218750001234,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "driver",
+   "name": "drive",
+   "workload": "one frame, with a mind, three cars of traffic, on a spline loop",
+   "equal": true,
+   "checked": 1510,
+   "hash": "3230c9701cb0d2cd",
+   "batch": 8192,
+   "jsUs": 13.620035766601562,
+   "wasmUs": 2.7855021972656155,
+   "innerUs": 2.6290588378906077,
+   "spreadJs": 0.05798099657027231,
+   "spreadWasm": 0.07172618898932365,
+   "wasmOzUs": 3.345692993164062,
+   "cold": {
+    "js": 0.5848330000000033,
+    "wasm": 3.3701660000000118
+   },
+   "speed": 4.889615876078523,
+   "speedOther": 5.8860999828363845,
+   "boundaryUs": 0.15644335937500786,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "driver",
+   "name": "mistakeAt",
+   "workload": "one roll, on a corner at speed",
+   "equal": true,
+   "checked": 4009,
+   "hash": "104d862d237b8003",
+   "batch": 1048576,
+   "jsUs": 0.05947613716125472,
+   "wasmUs": 0.05204780864715612,
+   "innerUs": 0.019162337303161615,
+   "spreadJs": 0.031118435346606885,
+   "spreadWasm": 0.04254152867658255,
+   "wasmOzUs": 0.06030007171630879,
+   "cold": {
+    "js": 0.09212499999998158,
+    "wasm": 1.8421670000000034
+   },
+   "speed": 1.1427212539236171,
+   "speedOther": 1.1529704858438947,
+   "boundaryUs": 0.032885471343994506,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "elevation",
+   "name": "addHills",
+   "workload": "256 by 256 grid, 4 octaves",
+   "equal": true,
+   "checked": 0,
+   "hash": "a3474fac2d78b406",
+   "batch": 16,
+   "jsUs": 4846.2109375,
+   "wasmUs": 4005.221312499998,
+   "innerUs": 3968.432312499999,
+   "spreadJs": 0.01414441372528825,
+   "spreadWasm": 0.0038764555785047897,
+   "wasmOzUs": 7957.9375,
+   "cold": {
+    "js": 8.904916,
+    "wasm": 6.999792000000014
+   },
+   "speed": 1.2099733221670763,
+   "speedOther": 1.3447678598995498,
+   "boundaryUs": 36.78899999999885,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "flora",
+   "name": "plantGeometry",
+   "workload": "the mangrove catalogue plant at detail 1",
+   "equal": true,
+   "checked": 788,
+   "hash": "83fc86172654114c",
+   "batch": 32,
+   "jsUs": 2242.5052187499973,
+   "wasmUs": 2189.0247499999946,
+   "innerUs": 2159.73828125,
+   "spreadJs": 0.029159059788698167,
+   "spreadWasm": 0.04773876757218118,
+   "wasmOzUs": 2455.2669374999996,
+   "cold": {
+    "js": 10.345250000000021,
+    "wasm": 9.588249000000019
+   },
+   "speed": 1.0244311850517007,
+   "speedOther": 0.975904848742916,
+   "boundaryUs": 29.286468749994583,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "flora",
+   "name": "motion frame",
+   "workload": "setBodies and step(1/60) of the 96 by 96 spring field, the bytes in the real texture",
+   "equal": true,
+   "checked": 0,
+   "hash": "d9a085c07d79b8a0",
+   "batch": 512,
+   "jsUs": 195.76277734375049,
+   "wasmUs": 124.53898242187478,
+   "innerUs": 122.97338867187513,
+   "spreadJs": 0.039858948383210524,
+   "spreadWasm": 0.03895095346886347,
+   "wasmOzUs": 175.51855468749977,
+   "cold": {
+    "js": 4.719209000000006,
+    "wasm": 1.9263750000000073
+   },
+   "speed": 1.5718996055436336,
+   "speedOther": 1.2907192168600037,
+   "boundaryUs": 1.5655937499996497,
+   "limit": "a body list refilled in place while asleep wakes it, unlike TS",
+   "wins": true,
+   "earns": false
+  },
+  {
+   "slug": "flora",
+   "name": "motion.at",
+   "workload": "one bend read, the small per-plant per-frame call",
+   "equal": true,
+   "checked": 0,
+   "hash": "1b94fb3e2cff1f45",
+   "batch": 2097152,
+   "jsUs": 0.006029109001159938,
+   "wasmUs": 0.03270232677459731,
+   "innerUs": 0.0017575621604915687,
+   "spreadJs": 0.010907739491068356,
+   "spreadWasm": 0.0333148687515186,
+   "wasmOzUs": 0.037596543788910156,
+   "cold": {
+    "js": 0.038792000000000826,
+    "wasm": 1.5092080000000294
+   },
+   "speed": 0.18436330364857287,
+   "speedOther": 0.16349984524914088,
+   "boundaryUs": 0.030944764614105738,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "handheld",
+   "name": "domeKey",
+   "workload": "one A button at the solo level of detail: radius 4.75, 56 segments, bevel 7",
+   "equal": true,
+   "checked": 251,
+   "hash": "606f7d2f6d1218e7",
+   "batch": 1024,
+   "jsUs": 139.4501142578124,
+   "wasmUs": 39.543457031250064,
+   "innerUs": 11.399209960937462,
+   "spreadJs": 0.7393258917487681,
+   "spreadWasm": 0.9534172748039758,
+   "wasmOzUs": 97.77148437499994,
+   "cold": {
+    "js": 1.3951250000000073,
+    "wasm": 15.571999999999989
+   },
+   "speed": 3.526502858554045,
+   "speedOther": 2.3042740146750007,
+   "boundaryUs": 28.144247070312602,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "import",
+   "name": "voxelize",
+   "workload": "the module's statue STL, 56 voxels tall sizing to 1.4 m, flood fill",
+   "equal": true,
+   "checked": 258,
+   "hash": "94df0098b971e8c3",
+   "batch": 8,
+   "jsUs": 10112.229124999998,
+   "wasmUs": 6281.031250000013,
+   "innerUs": 3400.2603749999594,
+   "spreadJs": 0.23587312901199756,
+   "spreadWasm": 0.19454741209892615,
+   "wasmOzUs": 7947.635375000004,
+   "cold": {
+    "js": 48.472834000000006,
+    "wasm": 12.053416999999996
+   },
+   "speed": 1.6099631927480025,
+   "speedOther": 1.5624884576866067,
+   "boundaryUs": 2880.7708750000534,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "input",
+   "name": "codeOf",
+   "workload": "one key name to its code",
+   "equal": true,
+   "checked": 0,
+   "hash": "e0d1933872214325",
+   "batch": 262144,
+   "jsUs": 0.007756549835204966,
+   "wasmUs": 0.23319498443603523,
+   "innerUs": 0.016388416290283054,
+   "spreadJs": 0.16288920703102175,
+   "spreadWasm": 0.03489042635327996,
+   "wasmOzUs": 0.24241320419311524,
+   "cold": {
+    "js": 0.021790999999993232,
+    "wasm": 1.8201249999999902
+   },
+   "speed": 0.03326207831597925,
+   "speedOther": 0.017951911317558345,
+   "boundaryUs": 0.21680656814575217,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "input",
+   "name": "sample",
+   "workload": "one key, a mouse move, a pad of 4 axes and 11 buttons, then one sample",
+   "equal": true,
+   "checked": 12000,
+   "hash": "b9b1e43a428a9673",
+   "batch": 131072,
+   "jsUs": 0.4686365127563475,
+   "wasmUs": 0.68795426940918,
+   "innerUs": 0.12349351501464781,
+   "spreadJs": 0.018863079236715444,
+   "spreadWasm": 0.01992037576555756,
+   "wasmOzUs": 0.7730909957885737,
+   "cold": {
+    "js": 0.3969579999999979,
+    "wasm": 2.6099159999999983
+   },
+   "speed": 0.6812030008314591,
+   "speedOther": 0.43511560809620947,
+   "boundaryUs": 0.5644607543945322,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "level",
+   "name": "canonical",
+   "workload": "one point under wedges of 5",
+   "equal": true,
+   "checked": 0,
+   "hash": "6cfbb52565afef55",
+   "batch": 1048576,
+   "jsUs": 0.08464014530181874,
+   "wasmUs": 0.09490319156646704,
+   "innerUs": 0.038816292762755986,
+   "spreadJs": 2.4726505007654818,
+   "spreadWasm": 0.7619846929064437,
+   "wasmOzUs": 0.10209230613708489,
+   "cold": {
+    "js": 0.19533399999997414,
+    "wasm": 1.6031660000000159
+   },
+   "speed": 0.8918577331779153,
+   "speedOther": 0.6973902436605028,
+   "boundaryUs": 0.05608689880371105,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "level",
+   "name": "generateLevel",
+   "workload": "one 128 by 128 two-player level; both sides then take toDocument",
+   "equal": true,
+   "checked": 5024,
+   "hash": "7a7e3e56ff16f981",
+   "batch": 1,
+   "jsUs": 64820.24999999976,
+   "wasmUs": 17654.66699999979,
+   "innerUs": 12363.333999999668,
+   "spreadJs": 0.44399833385400017,
+   "spreadWasm": 0.1975610754935137,
+   "wasmOzUs": 26069.70799999999,
+   "cold": {
+    "js": 138.13162499999999,
+    "wasm": 35.00433399999997
+   },
+   "speed": 3.6715645783633604,
+   "speedOther": 3.8842237668103197,
+   "boundaryUs": 5291.333000000122,
+   "limit": "terrain.version comes back 0, and report times are 0",
+   "wins": true,
+   "earns": false
+  },
+  {
+   "slug": "level",
+   "name": "encodeLevel",
+   "workload": "one 128 by 128 level's document, packed",
+   "equal": true,
+   "checked": 0,
+   "hash": "456e2c33d023e754",
+   "batch": 8,
+   "jsUs": 728.4479999999576,
+   "wasmUs": 7496.885500000076,
+   "innerUs": 588.0677500000502,
+   "spreadJs": 0.5362211853145785,
+   "spreadWasm": 0.21948142665376877,
+   "wasmOzUs": 11910.24475000006,
+   "cold": {
+    "js": 7.399749999999983,
+    "wasm": 15.951333000000034
+   },
+   "speed": 0.09716675011242339,
+   "speedOther": 0.09293757762083277,
+   "boundaryUs": 6908.817750000026,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "lit",
+   "name": "torus",
+   "workload": "1 by 0.4, 64 radial by 256 tubular segments, 65 thousand floats",
+   "equal": true,
+   "checked": 0,
+   "hash": "4a945838e0a33817",
+   "batch": 8,
+   "jsUs": 1911.2551249999683,
+   "wasmUs": 11734.343749999993,
+   "innerUs": 11667.698000000002,
+   "spreadJs": 0.07793465040414652,
+   "spreadWasm": 0.03499831424318109,
+   "wasmOzUs": 12724.656249999982,
+   "cold": {
+    "js": 8.671166999999997,
+    "wasm": 15.81649999999999
+   },
+   "speed": 0.16287703562459294,
+   "speedOther": 0.16145018038012524,
+   "boundaryUs": 66.64574999999058,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "lit",
+   "name": "earcut",
+   "workload": "a polygon of 944 points with 12 holes",
+   "equal": true,
+   "checked": 0,
+   "hash": "253168f1d2f18199",
+   "batch": 512,
+   "jsUs": 221.02449609374997,
+   "wasmUs": 210.84391210937525,
+   "innerUs": 159.65388867187437,
+   "spreadJs": 0.06437418356714045,
+   "spreadWasm": 0.04456027958255851,
+   "wasmOzUs": 241.06787109374926,
+   "cold": {
+    "js": 3.368957999999992,
+    "wasm": 2.95095900000004
+   },
+   "speed": 1.048284932121225,
+   "speedOther": 0.8700575936613181,
+   "boundaryUs": 51.190023437500884,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "lit",
+   "name": "Matrix4.multiplyMatrices",
+   "workload": "one product of two affine matrices",
+   "equal": true,
+   "checked": 0,
+   "hash": "ab1cc83a0e49dbde",
+   "batch": 1048576,
+   "jsUs": 0.018393794059753943,
+   "wasmUs": 0.08731094932556191,
+   "innerUs": 0.012144843101502198,
+   "spreadJs": 0.04530402947724989,
+   "spreadWasm": 0.0400363766380039,
+   "wasmOzUs": 0.0879897279739382,
+   "cold": {
+    "js": 0.05620799999999804,
+    "wasm": 1.6739579999999705
+   },
+   "speed": 0.21066995837106098,
+   "speedOther": 0.19517825241743453,
+   "boundaryUs": 0.07516610622405971,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "lod",
+   "name": "boxDistance",
+   "workload": "one point to one box",
+   "equal": true,
+   "checked": 0,
+   "hash": "69f59c273b6e669a",
+   "batch": 4194304,
+   "jsUs": 0.013896852731704696,
+   "wasmUs": 0.01941645145416259,
+   "innerUs": 0.0057396492958068385,
+   "spreadJs": 0.08310082972157283,
+   "spreadWasm": 0.04297157978106067,
+   "wasmOzUs": 0.0207165777683258,
+   "cold": {
+    "js": 0.02512500000000273,
+    "wasm": 4.579582000000002
+   },
+   "speed": 0.715725670291078,
+   "speedOther": 0.6628925547276521,
+   "boundaryUs": 0.013676802158355752,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "materials",
+   "name": "paintProceduralAtlas",
+   "workload": "512 wide, four families, 6 by 6 cells of 16 pixels",
+   "equal": true,
+   "checked": 0,
+   "hash": "dd1ace8ebde04012",
+   "batch": 1,
+   "jsUs": 35358.000000000175,
+   "wasmUs": 178857.41699999972,
+   "innerUs": 178581.5,
+   "spreadJs": 0.06025864019458753,
+   "spreadWasm": 0.04060380677419911,
+   "wasmOzUs": 179016.208,
+   "cold": {
+    "js": 68.513416,
+    "wasm": 199.854625
+   },
+   "speed": 0.19768819539644938,
+   "speedOther": 0.1936383983186413,
+   "boundaryUs": 275.9169999997248,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "materials",
+   "name": "quantize",
+   "workload": "a 192 by 192 atlas to 16 colours",
+   "equal": true,
+   "checked": 0,
+   "hash": "54dd50327e56720a",
+   "batch": 4,
+   "jsUs": 16538.833249999923,
+   "wasmUs": 6478.20825000008,
+   "innerUs": 6437.27100000001,
+   "spreadJs": 0.05009107882504251,
+   "spreadWasm": 0.05342588361526726,
+   "wasmOzUs": 9126.239749999968,
+   "cold": {
+    "js": 23.948666000000003,
+    "wasm": 33.42254100000001
+   },
+   "speed": 2.5529949967260963,
+   "speedOther": 2.5274263958838272,
+   "boundaryUs": 40.93725000006998,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "materials",
+   "name": "resampleArea",
+   "workload": "512 by 512 to 128 by 128",
+   "equal": true,
+   "checked": 0,
+   "hash": "55c1024affb45cdd",
+   "batch": 16,
+   "jsUs": 3854.6171875000255,
+   "wasmUs": 816.4140624999732,
+   "innerUs": 778.9036249999981,
+   "spreadJs": 0.03551002754407474,
+   "spreadWasm": 0.008226447593790586,
+   "wasmOzUs": 1616.5624999999864,
+   "cold": {
+    "js": 7.1935,
+    "wasm": 21.362084000000024
+   },
+   "speed": 4.721399795217457,
+   "speedOther": 4.559671514833261,
+   "boundaryUs": 37.51043749997507,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "particles",
+   "name": "createParticles frame",
+   "workload": "emit 20, step and list a pool holding about 900 live particles, the draws from one seeded stream",
+   "equal": true,
+   "checked": 805,
+   "hash": "b8399f6db8d4c291",
+   "batch": 512,
+   "jsUs": 50.138507812500066,
+   "wasmUs": 147.9410800781249,
+   "innerUs": 115.01285742187494,
+   "spreadJs": 0.1577758269319256,
+   "spreadWasm": 0.04421309882485603,
+   "wasmOzUs": 162.8422851562501,
+   "cold": {
+    "js": 0.08020899999999642,
+    "wasm": 1.7306659999999852
+   },
+   "speed": 0.3389086235278454,
+   "speedOther": 0.3635293543450869,
+   "boundaryUs": 32.92822265624997,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "particles",
+   "name": "motionAt",
+   "workload": "one closed form sample with drag and turn",
+   "equal": true,
+   "checked": 0,
+   "hash": "f0c6ba6a5c719578",
+   "batch": 131072,
+   "jsUs": 0.09049892425537151,
+   "wasmUs": 0.5961872787475577,
+   "innerUs": 0.5058066101074239,
+   "spreadJs": 0.047673744665169195,
+   "spreadWasm": 0.044079185181706206,
+   "wasmOzUs": 0.6159559860229487,
+   "cold": {
+    "js": 0.09283300000001304,
+    "wasm": 1.2108750000000157
+   },
+   "speed": 0.151796134338001,
+   "speedOther": 0.13311842127718798,
+   "boundaryUs": 0.09038066864013383,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "physics",
+   "name": "createCharacter step",
+   "workload": "one second of game: 120 steps, 64 solids and a rail, the world made once",
+   "equal": true,
+   "checked": 2096,
+   "hash": "e225bb12e365d571",
+   "batch": 64,
+   "jsUs": 1763.7955781250002,
+   "wasmUs": 638.8072968750009,
+   "innerUs": 606.3066406250002,
+   "spreadJs": 0.03559993936017932,
+   "spreadWasm": 0.06308142564608862,
+   "wasmOzUs": 792.3157500000002,
+   "cold": {
+    "js": 15.388207999999992,
+    "wasm": 3.7406249999999943
+   },
+   "speed": 2.761076128518507,
+   "speedOther": 2.874145845804372,
+   "boundaryUs": 32.5006562500007,
+   "limit": "copies the world once, where TS reads boxes live",
+   "wins": true,
+   "earns": false
+  },
+  {
+   "slug": "physics",
+   "name": "boxDistance",
+   "workload": "one point to one turned box",
+   "equal": true,
+   "checked": 0,
+   "hash": "c54b28d0dd31134a",
+   "batch": 1048576,
+   "jsUs": 0.06300540733337415,
+   "wasmUs": 0.07455333137512199,
+   "innerUs": 0.021780292510986243,
+   "spreadJs": 0.06863910154757959,
+   "spreadWasm": 0.04570312231171557,
+   "wasmOzUs": 0.07641450595855707,
+   "cold": {
+    "js": 0.1665840000000003,
+    "wasm": 1.6069590000000034
+   },
+   "speed": 0.8451051907574272,
+   "speedOther": 0.7675150097027752,
+   "boundaryUs": 0.05277303886413574,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "pipeline",
+   "name": "canonicalJson",
+   "workload": "one stage identity: six modules, three inputs, options",
+   "equal": true,
+   "checked": 20023,
+   "hash": "d6a0b906678cba7e",
+   "batch": 8192,
+   "jsUs": 7.816233398437511,
+   "wasmUs": 9.749109863281259,
+   "innerUs": 5.1508281250000065,
+   "spreadJs": 0.059342063786268245,
+   "spreadWasm": 0.050663279204625176,
+   "wasmOzUs": 11.036188720703125,
+   "cold": {
+    "js": 0.16783399999999915,
+    "wasm": 22.86200000000001
+   },
+   "speed": 0.8017381594884192,
+   "speedOther": 0.9546948930909216,
+   "boundaryUs": 4.598281738281252,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "proof",
+   "name": "keccak256 seed",
+   "workload": "one 84 byte message",
+   "equal": true,
+   "checked": 1274,
+   "hash": "57c278db6a03df66",
+   "batch": 16384,
+   "jsUs": 5.476359069824216,
+   "wasmUs": 1.0328953857421872,
+   "innerUs": 0.6826528320312484,
+   "spreadJs": 0.03550119612034911,
+   "spreadWasm": 0.040627767320586906,
+   "wasmOzUs": 1.7191060180664075,
+   "cold": {
+    "js": 0.40204199999999446,
+    "wasm": 7.467208000000014
+   },
+   "speed": 5.301949399153504,
+   "speedOther": 4.575670034338356,
+   "boundaryUs": 0.3502425537109388,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "proof",
+   "name": "keccak256 4k",
+   "workload": "one 4096 byte message",
+   "equal": true,
+   "checked": 1274,
+   "hash": "847249f723200e22",
+   "batch": 512,
+   "jsUs": 162.28597070312478,
+   "wasmUs": 22.560953124999727,
+   "innerUs": 20.78409765625011,
+   "spreadJs": 0.012400647838848257,
+   "spreadWasm": 0.11076763573126842,
+   "wasmOzUs": 43.84993554687489,
+   "cold": {
+    "js": 5.5574160000000035,
+    "wasm": 7.588457999999989
+   },
+   "speed": 7.193223167654923,
+   "speedOther": 6.576445801644184,
+   "boundaryUs": 1.7768554687496163,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "render",
+   "name": "screenTile",
+   "workload": "all 13 screens at the 192 square tile",
+   "equal": true,
+   "checked": 256,
+   "hash": "6fe611c769b7a40d",
+   "batch": 8,
+   "jsUs": 5033.89575,
+   "wasmUs": 13068.984375000015,
+   "innerUs": 12948.057250000005,
+   "spreadJs": 0.04859245942866056,
+   "spreadWasm": 0.07325829402868234,
+   "wasmOzUs": 13597.833375000007,
+   "cold": {
+    "js": 7.481999999999999,
+    "wasm": 16.051001
+   },
+   "speed": 0.3851788023887659,
+   "speedOther": 0.3572018044152556,
+   "boundaryUs": 120.92712500000926,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "replay",
+   "name": "transcriptNext",
+   "workload": "one link over 120 input words",
+   "equal": true,
+   "checked": 260,
+   "hash": "8fcd8f4df564e558",
+   "batch": 8192,
+   "jsUs": 12.030924560546886,
+   "wasmUs": 2.906295776367196,
+   "innerUs": 2.449610473632818,
+   "spreadJs": 0.046142755850114306,
+   "spreadWasm": 0.05352284647733532,
+   "wasmOzUs": 3.0009409179687503,
+   "cold": {
+    "js": 0.39620800000000145,
+    "wasm": 4.8712090000000074
+   },
+   "speed": 4.139607764074609,
+   "speedOther": 4.978221118850777,
+   "boundaryUs": 0.4566853027343778,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "replay",
+   "name": "decodeTape",
+   "workload": "a tape of 2000 runs, as base64url",
+   "equal": true,
+   "checked": 819,
+   "hash": "bc02a2a18e7751e2",
+   "batch": 256,
+   "jsUs": 229.06494140625,
+   "wasmUs": 145.68928906250102,
+   "innerUs": 3.573078124999185,
+   "spreadJs": 0.027104366640023695,
+   "spreadWasm": 0.07700353207803991,
+   "wasmOzUs": 143.2043457031247,
+   "cold": {
+    "js": 1.9332089999999909,
+    "wasm": 5.708541000000011
+   },
+   "speed": 1.5722840222521826,
+   "speedOther": 1.630223988837336,
+   "boundaryUs": 142.11621093750182,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "replay",
+   "name": "createHasher f64s",
+   "workload": "a checksum over 256 doubles",
+   "equal": true,
+   "checked": 260,
+   "hash": "ab78694b3d664850",
+   "batch": 8192,
+   "jsUs": 12.357447265625044,
+   "wasmUs": 3.2360280761718485,
+   "innerUs": 2.6438242187499794,
+   "spreadJs": 0.06446894845956196,
+   "spreadWasm": 0.045555898325206824,
+   "wasmOzUs": 4.266316772460921,
+   "cold": {
+    "js": 0.20741600000000915,
+    "wasm": 4.876959000000014
+   },
+   "speed": 3.8187082975632394,
+   "speedOther": 4.1700902251834275,
+   "boundaryUs": 0.5922038574218691,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "road",
+   "name": "fieldWindow",
+   "workload": "512 by 512 texels over a city of 60 roads",
+   "equal": true,
+   "checked": 0,
+   "hash": "c648b99369e5639a",
+   "batch": 1,
+   "jsUs": 74785.58400000009,
+   "wasmUs": 49171.20799999998,
+   "innerUs": 48335.37500000012,
+   "spreadJs": 0.01767442238600671,
+   "spreadWasm": 0.018459318713507596,
+   "wasmOzUs": 58973.50000000006,
+   "cold": {
+    "js": 81.31016599999998,
+    "wasm": 52.050917
+   },
+   "speed": 1.5209222437650938,
+   "speedOther": 1.2404367992839116,
+   "boundaryUs": 835.8329999998605,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "road",
+   "name": "pathThrough",
+   "workload": "a closed 24 point circuit, about 2.5 km of samples",
+   "equal": true,
+   "checked": 0,
+   "hash": "b56fba19aeb71f80",
+   "batch": 256,
+   "jsUs": 334.0677109375001,
+   "wasmUs": 124.21142578124922,
+   "innerUs": 112.74804687499973,
+   "spreadJs": 0.02311702715020766,
+   "spreadWasm": 0.029436987243757064,
+   "wasmOzUs": 148.57063671875005,
+   "cold": {
+    "js": 4.071708000000001,
+    "wasm": 2.038749999999993
+   },
+   "speed": 2.6895087053089,
+   "speedOther": 2.28926210482082,
+   "boundaryUs": 11.463378906249488,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "road",
+   "name": "locate",
+   "workload": "one point near a 2.5 km path, with a hint",
+   "equal": true,
+   "checked": 0,
+   "hash": "886d2401af37f682",
+   "batch": 262144,
+   "jsUs": 0.3898663520813007,
+   "wasmUs": 0.1472198181152358,
+   "innerUs": 0.11018371582031256,
+   "spreadJs": 0.048275730819987636,
+   "spreadWasm": 0.046097753176310007,
+   "wasmOzUs": 0.19251998138427803,
+   "cold": {
+    "js": 0.21204199999999673,
+    "wasm": 1.5835420000000084
+   },
+   "speed": 2.648192050992307,
+   "speedOther": 2.261342509511289,
+   "boundaryUs": 0.03703610229492324,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "runtime",
+   "name": "satisfies",
+   "workload": "eight version and range pairs of the repository's forms",
+   "equal": true,
+   "checked": 61083,
+   "hash": "be205967b5657978",
+   "batch": 16384,
+   "jsUs": 4.40202838134765,
+   "wasmUs": 4.052441955566407,
+   "innerUs": 0.5091323852539076,
+   "spreadJs": 0.02315147548350259,
+   "spreadWasm": 0.05195091712114368,
+   "wasmOzUs": 4.453145385742194,
+   "cold": {
+    "js": 0.4002079999999921,
+    "wasm": 4.317290999999997
+   },
+   "speed": 1.0862656219667879,
+   "speedOther": 0.5405310859063022,
+   "boundaryUs": 3.5433095703124997,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "studio",
+   "name": "loft",
+   "workload": "a shell half: 4 cornered body at 14 steps a corner, 7 step round bevels, both caps",
+   "equal": true,
+   "checked": 432,
+   "hash": "6951d73598d08e26",
+   "batch": 256,
+   "jsUs": 261.4462890625,
+   "wasmUs": 83.82308203125,
+   "innerUs": 59.08968359375022,
+   "spreadJs": 0.038348370131594735,
+   "spreadWasm": 0.10385452358760051,
+   "wasmOzUs": 141.93473437499992,
+   "cold": {
+    "js": 4.0725419999999986,
+    "wasm": 19.587083000000007
+   },
+   "speed": 3.1190250075155967,
+   "speedOther": 2.6990068616829155,
+   "boundaryUs": 24.733398437499773,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "studio",
+   "name": "transformMesh",
+   "workload": "the same shell moved by a turn and a shift",
+   "equal": true,
+   "checked": 477,
+   "hash": "e47113327ee6d396",
+   "batch": 2048,
+   "jsUs": 49.41033935546879,
+   "wasmUs": 17.351338867187536,
+   "innerUs": 10.101888183593699,
+   "spreadJs": 0.03369819119276155,
+   "spreadWasm": 0.04413423608397605,
+   "wasmOzUs": 20.766011718750033,
+   "cold": {
+    "js": 0.8261660000000006,
+    "wasm": 18.972541000000007
+   },
+   "speed": 2.8476384291535464,
+   "speedOther": 2.4201690731176027,
+   "boundaryUs": 7.249450683593837,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "targets",
+   "name": "resolveTarget",
+   "workload": "one age against one device",
+   "equal": true,
+   "checked": 20768,
+   "hash": "5717e3f173fa816e",
+   "batch": 65536,
+   "jsUs": 0.5694154052734383,
+   "wasmUs": 1.4435723724365233,
+   "innerUs": 0.10615220642089598,
+   "spreadJs": 0.07278368735410574,
+   "spreadWasm": 0.06140160790505768,
+   "wasmOzUs": 1.4666550903320308,
+   "cold": {
+    "js": 0.19058300000000372,
+    "wasm": 1.067542000000003
+   },
+   "speed": 0.39444881056593967,
+   "speedOther": 0.26987309689968164,
+   "boundaryUs": 1.3374201660156273,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "terrain",
+   "name": "flowField",
+   "workload": "256 by 256 map, one goal",
+   "equal": true,
+   "checked": 0,
+   "hash": "cffde17064559bcf",
+   "batch": 16,
+   "jsUs": 5764.044249999984,
+   "wasmUs": 3324.1614374999954,
+   "innerUs": 3202.479124999996,
+   "spreadJs": 0.1318347031253263,
+   "spreadWasm": 0.08878022865278253,
+   "wasmOzUs": 3913.6431875,
+   "cold": {
+    "js": 14.186000000000035,
+    "wasm": 4.397207999999978
+   },
+   "speed": 1.733984452432296,
+   "speedOther": 1.4941120713291596,
+   "boundaryUs": 121.68231249999917,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "terrain",
+   "name": "autoTile",
+   "workload": "256 by 256 map, the default rules",
+   "equal": true,
+   "checked": 7,
+   "hash": "ce3147b4fc2bb992",
+   "batch": 1,
+   "jsUs": 97297.08299999993,
+   "wasmUs": 12078.625000000102,
+   "innerUs": 11588.583000000199,
+   "spreadJs": 0.1548765958379267,
+   "spreadWasm": 0.20421405582178898,
+   "wasmOzUs": 22689.87500000003,
+   "cold": {
+    "js": 106.67837499999996,
+    "wasm": 14.789166000000023
+   },
+   "speed": 8.055311179873463,
+   "speedOther": 7.7770249586742874,
+   "boundaryUs": 490.04199999990306,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "terrain",
+   "name": "steer",
+   "workload": "one unit's heading on the 256 by 256 field",
+   "equal": true,
+   "checked": 0,
+   "hash": "5aaf1e183f1faf12",
+   "batch": 2097152,
+   "jsUs": 0.03700145101547241,
+   "wasmUs": 0.046764035701751805,
+   "innerUs": 0.012282391071319603,
+   "spreadJs": 0.02959603154048797,
+   "spreadWasm": 0.02095244162738859,
+   "wasmOzUs": 0.053296744823455505,
+   "cold": {
+    "js": 0.09983299999998962,
+    "wasm": 0.7407089999999812
+   },
+   "speed": 0.7912373357051029,
+   "speedOther": 0.7541491648876436,
+   "boundaryUs": 0.0344816446304322,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tiles",
+   "name": "paintTileAtlas",
+   "workload": "blob47 at 32 texels a tile",
+   "equal": true,
+   "checked": 0,
+   "hash": "cf6affad02505ed1",
+   "batch": 1,
+   "jsUs": 15283.666999999923,
+   "wasmUs": 166628.66699999972,
+   "innerUs": 166281.12499999997,
+   "spreadJs": 0.040457110194817535,
+   "spreadWasm": 0.04520205397790039,
+   "wasmOzUs": 166620.50000000044,
+   "cold": {
+    "js": 17.828333000000015,
+    "wasm": 169.9645
+   },
+   "speed": 0.09172291464109203,
+   "speedOther": 0.0896173640467833,
+   "boundaryUs": 347.5419999997539,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tiles",
+   "name": "importTileAtlas",
+   "workload": "a 768 by 576 RPG Maker A2 sheet, 48 texels a tile, 4 variants",
+   "equal": true,
+   "checked": 0,
+   "hash": "d124bc1579fca34b",
+   "batch": 128,
+   "jsUs": 764.1614609374976,
+   "wasmUs": 308.349609375,
+   "innerUs": 142.83496093749903,
+   "spreadJs": 0.1048820394601915,
+   "spreadWasm": 0.47354132066507915,
+   "wasmOzUs": 1393.6210937499993,
+   "cold": {
+    "js": 2.153290999999996,
+    "wasm": 2.2530419999999935
+   },
+   "speed": 2.4782306761678465,
+   "speedOther": 2.773995406199205,
+   "boundaryUs": 165.51464843750097,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "tiles",
+   "name": "blobIndex",
+   "workload": "one neighbour mask",
+   "equal": true,
+   "checked": 0,
+   "hash": "4e07408562bedb8b",
+   "batch": 16777216,
+   "jsUs": 0.004933347344398512,
+   "wasmUs": 0.005685451149940496,
+   "innerUs": 0.0003512750267982618,
+   "spreadJs": 0.04833297921026613,
+   "spreadWasm": 0.04982954424296809,
+   "wasmOzUs": 0.007514506578445448,
+   "cold": {
+    "js": 0.01187500000000341,
+    "wasm": 1.5847510000000113
+   },
+   "speed": 0.8677143140083341,
+   "speedOther": 0.8619616223490018,
+   "boundaryUs": 0.005334176123142234,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tree-mechanics",
+   "name": "update",
+   "workload": "one step of a tree of 1652 internodes with 3304 leaves, wind, snow and a load, no breaks",
+   "equal": true,
+   "checked": 438,
+   "hash": "3ebffbe7a4bbc76f",
+   "batch": 32,
+   "jsUs": 703.9153437499976,
+   "wasmUs": 2713.5078124999977,
+   "innerUs": 2722.457031250002,
+   "spreadJs": 0.05450171542734407,
+   "spreadWasm": 0.10292211707055464,
+   "wasmOzUs": 2759.8802187499987,
+   "cold": {
+    "js": 13.321124999999995,
+    "wasm": 15.392749999999992
+   },
+   "speed": 0.2594115780715108,
+   "speedOther": 0.23781904689561034,
+   "boundaryUs": 0,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tree-mechanics",
+   "name": "gustAt",
+   "workload": "one call",
+   "equal": true,
+   "checked": 0,
+   "hash": "0e01ba7ef6f0b447",
+   "batch": 262144,
+   "jsUs": 0.004930973052978682,
+   "wasmUs": 0.2657235450744602,
+   "innerUs": 0.25461610412597785,
+   "spreadJs": 0.087805821487579,
+   "spreadWasm": 0.0747959816665557,
+   "wasmOzUs": 0.2783684730529798,
+   "cold": {
+    "js": 0.019417000000004236,
+    "wasm": 8.962458999999996
+   },
+   "speed": 0.018556778819117967,
+   "speedOther": 0.01866592333311604,
+   "boundaryUs": 0.011107440948482372,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "ui",
+   "name": "rasterize",
+   "workload": "a 64 pixel icon of 9 contours, 5 sub-scanlines",
+   "equal": true,
+   "checked": 272,
+   "hash": "369ccae31a6737ad",
+   "batch": 256,
+   "jsUs": 254.15250781249998,
+   "wasmUs": 72.3751640625001,
+   "innerUs": 68.67122265625002,
+   "spreadJs": 0.03738618615465281,
+   "spreadWasm": 0.042055604148561666,
+   "wasmOzUs": 71.21858984374984,
+   "cold": {
+    "js": 2.3310830000000067,
+    "wasm": 1.060292000000004
+   },
+   "speed": 3.511598365331852,
+   "speedOther": 3.775018080628771,
+   "boundaryUs": 3.703941406250081,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "ui",
+   "name": "crisp",
+   "workload": "the same icon's 64 by 64 coverage, with dropout control",
+   "equal": true,
+   "checked": 265,
+   "hash": "ef560fb8d77527fe",
+   "batch": 4096,
+   "jsUs": 28.29068994140621,
+   "wasmUs": 14.971750732421963,
+   "innerUs": 13.81423950195304,
+   "spreadJs": 0.04897939539621149,
+   "spreadWasm": 0.05947343117264078,
+   "wasmOzUs": 16.24884033203122,
+   "cold": {
+    "js": 0.5237089999999966,
+    "wasm": 0.8197089999999889
+   },
+   "speed": 1.889604659269508,
+   "speedOther": 1.7895962049516914,
+   "boundaryUs": 1.1575112304689235,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "vehicle",
+   "name": "stepVehicle",
+   "workload": "60 steps of the default coupe on FLAT, arcade 0.6",
+   "equal": true,
+   "checked": 11480,
+   "hash": "b383326214e884c5",
+   "batch": 64,
+   "jsUs": 1571.4615937500014,
+   "wasmUs": 191.20964062499723,
+   "innerUs": 150.67382812500085,
+   "spreadJs": 0.0297327999047698,
+   "spreadWasm": 0.14993629783149037,
+   "wasmOzUs": 326.39778125000163,
+   "cold": {
+    "js": 11.047792000000001,
+    "wasm": 3.504833000000005
+   },
+   "speed": 8.218526997976905,
+   "speedOther": 9.652855272927571,
+   "boundaryUs": 40.53581249999638,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "view",
+   "name": "terrainChunkMesh",
+   "workload": "one 32 by 32 chunk of a 64 by 64 bumpy map",
+   "equal": true,
+   "checked": 239,
+   "hash": "4953a48e0836b390",
+   "batch": 64,
+   "jsUs": 1651.1432343749989,
+   "wasmUs": 641.4485624999991,
+   "innerUs": 414.8867187499974,
+   "spreadJs": 0.03433305826823413,
+   "spreadWasm": 0.025409407827618753,
+   "wasmOzUs": 932.5240937499971,
+   "cold": {
+    "js": 5.983041000000014,
+    "wasm": 1.9600409999999897
+   },
+   "speed": 2.5740851736260635,
+   "speedOther": 2.3951942269039512,
+   "boundaryUs": 226.56184375000169,
+   "limit": "asks material once per type and part, not once per tile",
+   "wins": true,
+   "earns": false
+  },
+  {
+   "slug": "world",
+   "name": "namedStream.f",
+   "workload": "one draw from a stream made once",
+   "equal": true,
+   "checked": 4019,
+   "hash": "a9a03bfbb6c95925",
+   "batch": 1048576,
+   "jsUs": 0.11098436450958252,
+   "wasmUs": 0.03179454803466791,
+   "innerUs": 0.019105395317077632,
+   "spreadJs": 0.04707533862291395,
+   "spreadWasm": 0.023819730645797246,
+   "wasmOzUs": 0.03648177719116179,
+   "cold": {
+    "js": 0.04475000000002183,
+    "wasm": 0.7250829999999837
+   },
+   "speed": 3.4906728156213505,
+   "speedOther": 5.108266197955788,
+   "boundaryUs": 0.012689152717590281,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "world",
+   "name": "worldSeed",
+   "workload": "one text seed to bytes32",
+   "equal": true,
+   "checked": 0,
+   "hash": "1e68ce6396f3428e",
+   "batch": 65536,
+   "jsUs": 1.88799476623535,
+   "wasmUs": 0.6808694152832042,
+   "innerUs": 0.3858273773193338,
+   "spreadJs": 0.029238006047363416,
+   "spreadWasm": 0.07732734775273661,
+   "wasmOzUs": 0.7932332458496089,
+   "cold": {
+    "js": 0.08174999999999955,
+    "wasm": 0.9367499999999893
+   },
+   "speed": 2.772917572527543,
+   "speedOther": 2.1725950168305093,
+   "boundaryUs": 0.2950420379638704,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "world",
+   "name": "parseLocks",
+   "workload": "six locks of lock text, ~150 characters",
+   "equal": true,
+   "checked": 0,
+   "hash": "cc81845f554d51fc",
+   "batch": 8192,
+   "jsUs": 13.604075073242239,
+   "wasmUs": 6.607569458007778,
+   "innerUs": 3.3821970214843455,
+   "spreadJs": 0.09280808202225622,
+   "spreadWasm": 0.05130008458094984,
+   "wasmOzUs": 8.325286865234371,
+   "cold": {
+    "js": 0.11916700000000446,
+    "wasm": 2.3803340000000333
+   },
+   "speed": 2.05886221245171,
+   "speedOther": 2.476381744366539,
+   "boundaryUs": 3.2253724365234326,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "worldgen",
+   "name": "simplex2",
+   "workload": "one point",
+   "equal": true,
+   "checked": 0,
+   "hash": "21470c80def84270",
+   "batch": 4194304,
+   "jsUs": 0.02509437012672422,
+   "wasmUs": 0.02862361073493948,
+   "innerUs": 0.021778951168060404,
+   "spreadJs": 0.0481864831048697,
+   "spreadWasm": 0.0341510439388286,
+   "wasmOzUs": 0.053331116676330594,
+   "cold": {
+    "js": 0.0779590000000212,
+    "wasm": 1.5126670000000217
+   },
+   "speed": 0.8767017676107758,
+   "speedOther": 0.8731437363994233,
+   "boundaryUs": 0.006844659566879078,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "worldgen",
+   "name": "overworld.block",
+   "workload": "one 64 by 64 block, all stages, default params",
+   "equal": true,
+   "checked": 26,
+   "hash": "1cdaf033dbfc3653",
+   "batch": 4,
+   "jsUs": 22605.22925000009,
+   "wasmUs": 13161.416500000087,
+   "innerUs": 13131.041750000122,
+   "spreadJs": 0.052743603562434384,
+   "spreadWasm": 0.054552600778185675,
+   "wasmOzUs": 21348.30224999996,
+   "cold": {
+    "js": 49.66366700000003,
+    "wasm": 18.214
+   },
+   "speed": 1.717537717159847,
+   "speedOther": 1.778090370510753,
+   "boundaryUs": 30.37474999996448,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "worldgen",
+   "name": "generateDungeon",
+   "workload": "one 84 by 64 rooms dungeon",
+   "equal": true,
+   "checked": 0,
+   "hash": "644cc1abe76495fe",
+   "batch": 128,
+   "jsUs": 919.3518828124993,
+   "wasmUs": 337.1640625000012,
+   "innerUs": 239.27636718750023,
+   "spreadJs": 0.08502082407052271,
+   "spreadWasm": 0.03764935004749745,
+   "wasmOzUs": 444.0774687500024,
+   "cold": {
+    "js": 5.199833000000012,
+    "wasm": 4.784334000000001
+   },
+   "speed": 2.7267196746761706,
+   "speedOther": 2.9761130651353547,
+   "boundaryUs": 97.88769531250097,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "tree-growth",
+   "name": "growTree",
+   "workload": "an oak of up to 3000 internodes",
+   "equal": true,
+   "checked": 207,
+   "hash": "06589e48c607a81c",
+   "batch": 2,
+   "jsUs": 41818.64549999989,
+   "wasmUs": 31725.10399999999,
+   "innerUs": 31564.145999999935,
+   "spreadJs": 0.1711781171869816,
+   "spreadWasm": 0.13933235648337308,
+   "wasmOzUs": 31714.99999999992,
+   "cold": {
+    "js": 80.241625,
+    "wasm": 49.37454200000002
+   },
+   "speed": 1.3181562935144329,
+   "speedOther": null,
+   "boundaryUs": 160.9580000000533,
+   "wins": true,
+   "earns": true
+  },
+  {
+   "slug": "tree-growth",
+   "name": "treeFrame",
+   "workload": "one pose of that oak at cycle 90",
+   "equal": true,
+   "checked": 0,
+   "hash": "636e90943eb981ac",
+   "batch": 32,
+   "jsUs": 1677.8762812500077,
+   "wasmUs": 3697.8502499999877,
+   "innerUs": 3793.496093750008,
+   "spreadJs": 0.2500207619226002,
+   "spreadWasm": 0.22105679002280226,
+   "wasmOzUs": 3747.0364375000145,
+   "cold": {
+    "js": 6.03858299999996,
+    "wasm": 18.24054099999995
+   },
+   "speed": 0.45374370723909474,
+   "speedOther": null,
+   "boundaryUs": 0,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tree-growth",
+   "name": "cycleAt",
+   "workload": "one call",
+   "equal": true,
+   "checked": 0,
+   "hash": "177f868510620954",
+   "batch": 131072,
+   "jsUs": 0.07141971588134344,
+   "wasmUs": 0.7493149490356427,
+   "innerUs": 0.7082249374389671,
+   "spreadJs": 0.08760517566003777,
+   "spreadWasm": 0.08614927601769073,
+   "wasmOzUs": 0.7119909896850587,
+   "cold": {
+    "js": 0.06045800000003965,
+    "wasm": 16.258332999999993
+   },
+   "speed": 0.09531334717565633,
+   "speedOther": null,
+   "boundaryUs": 0.04109001159667558,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tree-render",
+   "name": "crownShade",
+   "workload": "every leaf slot of a 3000 internode oak, grown by the JavaScript tree-growth",
+   "equal": true,
+   "checked": 0,
+   "hash": "6fd646e8c95a8921",
+   "batch": 8,
+   "jsUs": 2652.7551249999988,
+   "wasmUs": 6918.395874999987,
+   "innerUs": 6957.885374999989,
+   "spreadJs": 0.3796858181548161,
+   "spreadWasm": 0.3193531477410566,
+   "wasmOzUs": 7444.236937499994,
+   "cold": {
+    "js": 13.465625000000045,
+    "wasm": 13.026707999999985
+   },
+   "speed": 0.3834350003858378,
+   "speedOther": null,
+   "boundaryUs": 0,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tree-render",
+   "name": "writeSegment",
+   "workload": "one wood instance",
+   "equal": true,
+   "checked": 0,
+   "hash": "8c7d8a44c3bffc72",
+   "batch": 1048576,
+   "jsUs": 0.06753496360778749,
+   "wasmUs": 0.09409177303314198,
+   "innerUs": 0.018091201782225938,
+   "spreadJs": 2.5371378503323685,
+   "spreadWasm": 2.4638377496994197,
+   "wasmOzUs": 0.10476756095886222,
+   "cold": {
+    "js": 0.10720800000001418,
+    "wasm": 4.744126000000051
+   },
+   "speed": 0.7177563078123698,
+   "speedOther": null,
+   "boundaryUs": 0.07600057125091604,
+   "wins": false,
+   "earns": false
+  },
+  {
+   "slug": "tree-render",
+   "name": "sway",
+   "workload": "one joint's wind offset",
+   "equal": true,
+   "checked": 0,
+   "hash": "f18c427654f41f11",
+   "batch": 32768,
+   "jsUs": 0.14955010986328343,
+   "wasmUs": 2.482334136962888,
+   "innerUs": 2.3188247680663854,
+   "spreadJs": 0.5713751653417173,
+   "spreadWasm": 0.1349722173131967,
+   "wasmOzUs": 2.506524414062489,
+   "cold": {
+    "js": 0.10108399999995754,
+    "wasm": 3.783040999999969
+   },
+   "speed": 0.06024576129233616,
+   "speedOther": null,
+   "boundaryUs": 0.16350936889650258,
+   "wins": false,
+   "earns": false
+  }
+ ],
+ "rule": {
+  "win": 1.25
+ }
+}

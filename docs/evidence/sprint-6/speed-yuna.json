@@ -1,0 +1,7375 @@
+{
+ "label": "yuna",
+ "host": "MacBook-Pro-3.local",
+ "cpu": "Apple M3 Pro",
+ "cores": 11,
+ "memoryGB": 18,
+ "node": "v22.23.2",
+ "startedLoad": [
+  3.94189453125,
+  5.01904296875,
+  5.12451171875
+ ],
+ "started": "2026-11-01T15:38:43.750Z",
+ "modules": {
+  "ads": {
+   "id": "keel/ads",
+   "startMs": 1.4509999999999934,
+   "nopNs": 2.335541499999991,
+   "kernels": [
+    {
+     "name": "pickSlot",
+     "workload": "one ray against 64 slots",
+     "equal": true,
+     "checked": 4000,
+     "hash": "ca534503838c5727",
+     "batch": 65536,
+     "jsUs": 0.5103060455322259,
+     "wasmUs": 1.1859353485107436,
+     "innerUs": 0.12925846862793,
+     "spreadJs": 0.11886742912663449,
+     "spreadWasm": 0.04191838447088227,
+     "wasmOzUs": 1.194728210449216,
+     "cold": {
+      "js": [
+       {
+        "importMs": 71.93295900000001,
+        "startMs": 0,
+        "firstMs": 0.16250000000000853,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 73.663167,
+        "startMs": 0,
+        "firstMs": 0.1729999999999876,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 71.17362499999999,
+        "startMs": 0,
+        "firstMs": 0.16337499999998784,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 64.30854199999999,
+        "startMs": 0,
+        "firstMs": 0.16029199999999832,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 73.036292,
+        "startMs": 0,
+        "firstMs": 0.16262499999999136,
+        "hash": "ca534503838c5727"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 72.610875,
+        "startMs": 0.5957919999999888,
+        "firstMs": 0.19487499999999613,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 70.83533299999999,
+        "startMs": 1.340999999999994,
+        "firstMs": 0.2185829999999953,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 72.66725,
+        "startMs": 1.342250000000007,
+        "firstMs": 0.21229099999999335,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 73.58837499999998,
+        "startMs": 1.3586670000000112,
+        "firstMs": 0.22266700000000128,
+        "hash": "ca534503838c5727"
+       },
+       {
+        "importMs": 72.983125,
+        "startMs": 0.6037910000000011,
+        "firstMs": 0.19558299999999917,
+        "hash": "ca534503838c5727"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 3.94189453125
+  },
+  "alchemy": {
+   "id": "keel/alchemy",
+   "startMs": 17.211250000000007,
+   "nopNs": 2.5653330000000096,
+   "kernels": [
+    {
+     "name": "evalExpr",
+     "workload": "one 32 node formula over eight variables",
+     "equal": true,
+     "checked": 649,
+     "hash": "37cb55aef1cff157",
+     "batch": 65536,
+     "jsUs": 1.6500651092529288,
+     "wasmUs": 0.5953299255371074,
+     "innerUs": 0.07229804992675906,
+     "spreadJs": 0.037273512905425986,
+     "spreadWasm": 0.22986137165543552,
+     "wasmOzUs": 0.6082413940429674,
+     "cold": {
+      "js": [
+       {
+        "importMs": 40.896916999999995,
+        "startMs": 0,
+        "firstMs": 0.09100000000000819,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 43.42858400000001,
+        "startMs": 0,
+        "firstMs": 0.08495800000000031,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 43.221708,
+        "startMs": 0,
+        "firstMs": 0.08554199999998957,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 43.411832999999994,
+        "startMs": 0,
+        "firstMs": 0.07954200000000355,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 36.48275000000001,
+        "startMs": 0,
+        "firstMs": 0.0836659999999938,
+        "hash": "37cb55aef1cff157"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 42.579958,
+        "startMs": 20.283457999999996,
+        "firstMs": 0.13750000000000284,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 43.538,
+        "startMs": 20.180958000000004,
+        "firstMs": 0.13591700000000628,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 41.6815,
+        "startMs": 19.888208000000006,
+        "firstMs": 0.15166699999998912,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 42.169416,
+        "startMs": 20.432208000000003,
+        "firstMs": 0.14033299999999826,
+        "hash": "37cb55aef1cff157"
+       },
+       {
+        "importMs": 40.695707999999996,
+        "startMs": 19.67604200000001,
+        "firstMs": 0.1379169999999874,
+        "hash": "37cb55aef1cff157"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.1865234375
+  },
+  "architecture": {
+   "id": "keel/architecture",
+   "startMs": 0.6190420000000074,
+   "nopNs": 2.5168125000000003,
+   "kernels": [
+    {
+     "name": "frameOf",
+     "workload": "one lot with two fronts",
+     "equal": true,
+     "checked": 0,
+     "hash": "8b403e6bfbe8aa5f",
+     "batch": 524288,
+     "jsUs": 0.07856551742553694,
+     "wasmUs": 0.2169688549041749,
+     "innerUs": 0.003180900573730586,
+     "spreadJs": 0.016634912934044323,
+     "spreadWasm": 0.012201381598616936,
+     "wasmOzUs": 0.22259505462646473,
+     "cold": {
+      "js": [
+       {
+        "importMs": 118.5655,
+        "startMs": 0,
+        "firstMs": 0.041958000000022366,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 118.228625,
+        "startMs": 0,
+        "firstMs": 0.04116700000000151,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 117.932083,
+        "startMs": 0,
+        "firstMs": 0.041667000000018106,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 117.707291,
+        "startMs": 0,
+        "firstMs": 0.044375000000002274,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 118.710041,
+        "startMs": 0,
+        "firstMs": 0.04224999999999568,
+        "hash": "8b403e6bfbe8aa5f"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 117.05087499999999,
+        "startMs": 0.6902919999999995,
+        "firstMs": 0.012874999999979764,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 118.54908400000001,
+        "startMs": 0.700000000000017,
+        "firstMs": 0.01345800000001418,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 109.946125,
+        "startMs": 0.7052500000000066,
+        "firstMs": 0.014499999999998181,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 119.92916699999998,
+        "startMs": 0.6769159999999772,
+        "firstMs": 0.011957999999992808,
+        "hash": "8b403e6bfbe8aa5f"
+       },
+       {
+        "importMs": 110.29475000000002,
+        "startMs": 0.6736669999999947,
+        "firstMs": 0.01187500000000341,
+        "hash": "8b403e6bfbe8aa5f"
+       }
+      ]
+     }
+    },
+    {
+     "name": "trafficSignSolids",
+     "workload": "one 'speed' sign, its pole, plate and digits",
+     "equal": true,
+     "checked": 2200,
+     "hash": "54e73d2b00023d6a",
+     "batch": 16384,
+     "jsUs": 4.179400085449231,
+     "wasmUs": 3.4246902465820126,
+     "innerUs": 1.7580312499999862,
+     "spreadJs": 0.041007492761147735,
+     "spreadWasm": 0.030446822209007185,
+     "wasmOzUs": 3.8070526123046844,
+     "cold": {
+      "js": [
+       {
+        "importMs": 114.579375,
+        "startMs": 0,
+        "firstMs": 0.832334000000003,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 110.79137499999999,
+        "startMs": 0,
+        "firstMs": 0.822874999999982,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 119.13237500000001,
+        "startMs": 0,
+        "firstMs": 0.8683749999999861,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 115.924833,
+        "startMs": 0,
+        "firstMs": 0.8289169999999899,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 118.352958,
+        "startMs": 0,
+        "firstMs": 0.8191669999999931,
+        "hash": "54e73d2b00023d6a"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 124.57087500000002,
+        "startMs": 0.9100420000000042,
+        "firstMs": 1.098084,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 117.687416,
+        "startMs": 0.6936669999999765,
+        "firstMs": 1.114292000000006,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 117.202041,
+        "startMs": 0.7370830000000126,
+        "firstMs": 1.1755830000000174,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 119.04145899999999,
+        "startMs": 0.6702920000000177,
+        "firstMs": 1.097834000000006,
+        "hash": "54e73d2b00023d6a"
+       },
+       {
+        "importMs": 118.956291,
+        "startMs": 0.6965419999999938,
+        "firstMs": 1.1029159999999933,
+        "hash": "54e73d2b00023d6a"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.17138671875
+  },
+  "arena": {
+   "id": "keel/arena",
+   "startMs": 3.871333000000007,
+   "nopNs": 2.5703749999999985,
+   "kernels": [
+    {
+     "name": "settlementTree",
+     "workload": "10,000 leaves",
+     "equal": true,
+     "checked": 234,
+     "hash": "ef1fdbf2aaae9e9b",
+     "batch": 4,
+     "jsUs": 24682.80199999998,
+     "wasmUs": 5635.323000000028,
+     "innerUs": 5436.572749999982,
+     "spreadJs": 0.09694123260398245,
+     "spreadWasm": 0.05651663622475531,
+     "wasmOzUs": 5679.91649999999,
+     "cold": {
+      "js": [
+       {
+        "importMs": 42.46783400000001,
+        "startMs": 0,
+        "firstMs": 31.95154199999999,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.170792000000006,
+        "startMs": 0,
+        "firstMs": 32.18325,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.344208,
+        "startMs": 0,
+        "firstMs": 31.993624999999994,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.093792,
+        "startMs": 0,
+        "firstMs": 31.928292,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.543792,
+        "startMs": 0,
+        "firstMs": 31.735790999999992,
+        "hash": "ef1fdbf2aaae9e9b"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 38.737125,
+        "startMs": 7.604832999999999,
+        "firstMs": 7.414541,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.551125,
+        "startMs": 7.150125000000003,
+        "firstMs": 7.350250000000003,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 41.76541700000001,
+        "startMs": 7.001458999999997,
+        "firstMs": 6.702832999999998,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.36220899999999,
+        "startMs": 7.0218750000000085,
+        "firstMs": 7.550708,
+        "hash": "ef1fdbf2aaae9e9b"
+       },
+       {
+        "importMs": 42.131625,
+        "startMs": 8.298082999999991,
+        "firstMs": 8.094375,
+        "hash": "ef1fdbf2aaae9e9b"
+       }
+      ]
+     }
+    },
+    {
+     "name": "entrantsDigest",
+     "workload": "10,000 entrants",
+     "equal": true,
+     "checked": 229,
+     "hash": "51fff0557629e495",
+     "batch": 2,
+     "jsUs": 45568.64600000017,
+     "wasmUs": 8805.583500000012,
+     "innerUs": 7107.062499999984,
+     "spreadJs": 0.09520343220204419,
+     "spreadWasm": 0.16741037093110178,
+     "wasmOzUs": 9796.395500000017,
+     "cold": {
+      "js": [
+       {
+        "importMs": 45.972125,
+        "startMs": 0,
+        "firstMs": 57.251542,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 41.946082999999994,
+        "startMs": 0,
+        "firstMs": 57.348791000000006,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 42.437000000000005,
+        "startMs": 0,
+        "firstMs": 57.35025000000002,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 41.922292000000006,
+        "startMs": 0,
+        "firstMs": 57.629707999999994,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 42.67770900000001,
+        "startMs": 0,
+        "firstMs": 58.952,
+        "hash": "51fff0557629e495"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 43.442459,
+        "startMs": 6.969583,
+        "firstMs": 13.11333399999998,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 41.701416,
+        "startMs": 7.326542000000003,
+        "firstMs": 13.243416999999994,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 38.097167,
+        "startMs": 6.477708000000007,
+        "firstMs": 13.461624999999998,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 42.284209000000004,
+        "startMs": 6.836332999999996,
+        "firstMs": 13.70108399999998,
+        "hash": "51fff0557629e495"
+       },
+       {
+        "importMs": 40.36574999999999,
+        "startMs": 7.865833000000009,
+        "firstMs": 12.977499999999992,
+        "hash": "51fff0557629e495"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.47119140625
+  },
+  "audio": {
+   "id": "keel/audio",
+   "startMs": 0.7872500000000002,
+   "nopNs": 2.6258959999999973,
+   "kernels": [
+    {
+     "name": "partials",
+     "workload": "one piano note: 18 partials, 3.2 s at 44100",
+     "equal": true,
+     "checked": 248,
+     "hash": "07e67d0e55fefe98",
+     "batch": 16,
+     "jsUs": 6109.2525625000035,
+     "wasmUs": 6529.580750000008,
+     "innerUs": 6471.588562499988,
+     "spreadJs": 0.05028062915348113,
+     "spreadWasm": 0.0708737789175817,
+     "wasmOzUs": 7785.257812499993,
+     "cold": {
+      "js": [
+       {
+        "importMs": 82.996667,
+        "startMs": 0,
+        "firstMs": 13.838707999999997,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 79.51833300000001,
+        "startMs": 0,
+        "firstMs": 13.303957999999994,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 83.085583,
+        "startMs": 0,
+        "firstMs": 13.50079100000002,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 81.208584,
+        "startMs": 0,
+        "firstMs": 13.63066599999999,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 82.568541,
+        "startMs": 0,
+        "firstMs": 13.704791999999998,
+        "hash": "07e67d0e55fefe98"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 82.335667,
+        "startMs": 0.5184169999999995,
+        "firstMs": 14.276083,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 76.62033299999999,
+        "startMs": 0.768416000000002,
+        "firstMs": 14.226624999999999,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 97.65183299999998,
+        "startMs": 1.8554169999999885,
+        "firstMs": 15.859499999999997,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 82.62691699999999,
+        "startMs": 0.5409160000000099,
+        "firstMs": 14.194290999999993,
+        "hash": "07e67d0e55fefe98"
+       },
+       {
+        "importMs": 81.237458,
+        "startMs": 0.8790000000000049,
+        "firstMs": 14.279124999999993,
+        "hash": "07e67d0e55fefe98"
+       }
+      ]
+     }
+    },
+    {
+     "name": "pluck",
+     "workload": "one guitar note: Karplus-Strong, 2.6 s at 44100",
+     "equal": true,
+     "checked": 249,
+     "hash": "d5d2eb24eef547b2",
+     "batch": 256,
+     "jsUs": 442.8872070312515,
+     "wasmUs": 449.05599218749967,
+     "innerUs": 412.7905273437484,
+     "spreadJs": 0.024108273899624708,
+     "spreadWasm": 0.04206705883541728,
+     "wasmOzUs": 480.7545546875005,
+     "cold": {
+      "js": [
+       {
+        "importMs": 79.072959,
+        "startMs": 0,
+        "firstMs": 2.2063339999999982,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 82.022,
+        "startMs": 0,
+        "firstMs": 1.9962919999999968,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 82.872959,
+        "startMs": 0,
+        "firstMs": 1.9659999999999798,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 76.22633300000001,
+        "startMs": 0,
+        "firstMs": 1.9271669999999972,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 79.525209,
+        "startMs": 0,
+        "firstMs": 2.3444999999999965,
+        "hash": "d5d2eb24eef547b2"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 86.77687499999999,
+        "startMs": 0.7700829999999996,
+        "firstMs": 0.9538750000000107,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 78.46837500000001,
+        "startMs": 0.4292920000000038,
+        "firstMs": 0.8736250000000041,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 81.24525,
+        "startMs": 0.7935000000000088,
+        "firstMs": 0.9580409999999944,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 81.76070899999999,
+        "startMs": 0.5375410000000045,
+        "firstMs": 0.9664580000000029,
+        "hash": "d5d2eb24eef547b2"
+       },
+       {
+        "importMs": 81.168291,
+        "startMs": 0.8233749999999986,
+        "firstMs": 1.0028329999999954,
+        "hash": "d5d2eb24eef547b2"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.24462890625
+  },
+  "bake": {
+   "id": "keel/bake",
+   "startMs": 0.6465839999999901,
+   "nopNs": 3.6878124999999926,
+   "kernels": [
+    {
+     "name": "lookMesh",
+     "workload": "30 boxes, 8 wedges, 60 capsules, around 12, rings 3, with its automatic shader detail",
+     "equal": true,
+     "checked": 235,
+     "hash": "9dc7bec4b532a75b",
+     "batch": 64,
+     "jsUs": 1321.896484374996,
+     "wasmUs": 593.016281249998,
+     "innerUs": 512.613921874994,
+     "spreadJs": 0.1948219990514346,
+     "spreadWasm": 0.027404443627990615,
+     "wasmOzUs": 783.3737031250009,
+     "cold": {
+      "js": [
+       {
+        "importMs": 150.874084,
+        "startMs": 0,
+        "firstMs": 10.513542000000001,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 154.703417,
+        "startMs": 0,
+        "firstMs": 10.70958300000001,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 150.83495799999997,
+        "startMs": 0,
+        "firstMs": 10.42183399999999,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 164.97275000000002,
+        "startMs": 0,
+        "firstMs": 11.290500000000009,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 152.016833,
+        "startMs": 0,
+        "firstMs": 10.616375000000005,
+        "hash": "9dc7bec4b532a75b"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 152.75799999999998,
+        "startMs": 0.7380420000000072,
+        "firstMs": 2.500541999999996,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 144.147292,
+        "startMs": 0.7475829999999917,
+        "firstMs": 2.550875000000019,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 153.182542,
+        "startMs": 0.7310410000000047,
+        "firstMs": 2.494957999999997,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 161.56004099999998,
+        "startMs": 0.7462079999999958,
+        "firstMs": 2.5351249999999936,
+        "hash": "9dc7bec4b532a75b"
+       },
+       {
+        "importMs": 156.360208,
+        "startMs": 0.6825840000000198,
+        "firstMs": 2.4621669999999938,
+        "hash": "9dc7bec4b532a75b"
+       }
+      ]
+     }
+    },
+    {
+     "name": "poseMatrices",
+     "workload": "the same 98 solids to a second pose",
+     "equal": true,
+     "checked": 0,
+     "hash": "3728a954d715c16b",
+     "batch": 2048,
+     "jsUs": 44.6268515624999,
+     "wasmUs": 16.175374511718577,
+     "innerUs": 5.501750000000083,
+     "spreadJs": 0.05847689355326431,
+     "spreadWasm": 0.09167572343266886,
+     "wasmOzUs": 24.874552246093806,
+     "cold": {
+      "js": [
+       {
+        "importMs": 152.87237499999998,
+        "startMs": 0,
+        "firstMs": 1.2959999999999923,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 153.15962499999998,
+        "startMs": 0,
+        "firstMs": 1.304708000000005,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 152.10904200000002,
+        "startMs": 0,
+        "firstMs": 1.2651659999999936,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 152.645333,
+        "startMs": 0,
+        "firstMs": 1.3393330000000105,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 153.33825,
+        "startMs": 0,
+        "firstMs": 1.2506250000000136,
+        "hash": "3728a954d715c16b"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 153.25091700000002,
+        "startMs": 0.6995829999999899,
+        "firstMs": 0.7860000000000014,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 152.92054199999998,
+        "startMs": 0.7376669999999876,
+        "firstMs": 0.7724580000000003,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 153.33016700000002,
+        "startMs": 0.7428329999999903,
+        "firstMs": 0.8009169999999983,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 158.127208,
+        "startMs": 0.7926249999999868,
+        "firstMs": 0.7703750000000014,
+        "hash": "3728a954d715c16b"
+       },
+       {
+        "importMs": 153.49879199999998,
+        "startMs": 0.7368749999999977,
+        "firstMs": 0.8045419999999979,
+        "hash": "3728a954d715c16b"
+       }
+      ]
+     }
+    },
+    {
+     "name": "mulMatrix",
+     "workload": "one float32 product, a draw's per-object call",
+     "equal": true,
+     "checked": 0,
+     "hash": "d5923fbecfc28537",
+     "batch": 262144,
+     "jsUs": 0.11944277954101593,
+     "wasmUs": 0.29172182083129705,
+     "innerUs": 0.015700660705563613,
+     "spreadJs": 0.04778241069458775,
+     "spreadWasm": 0.01917775689172326,
+     "wasmOzUs": 0.31392653656005937,
+     "cold": {
+      "js": [
+       {
+        "importMs": 157.8255,
+        "startMs": 0,
+        "firstMs": 0.07362499999999272,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 146.636833,
+        "startMs": 0,
+        "firstMs": 0.05908300000001532,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 146.96304099999998,
+        "startMs": 0,
+        "firstMs": 0.05891699999997968,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 171.956042,
+        "startMs": 0,
+        "firstMs": 0.0806660000000079,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 175.922125,
+        "startMs": 0,
+        "firstMs": 0.067875000000015,
+        "hash": "d5923fbecfc28537"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 153.008083,
+        "startMs": 0.6757080000000144,
+        "firstMs": 0.045833000000016,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 140.994875,
+        "startMs": 0.693916999999999,
+        "firstMs": 0.04504199999999514,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 146.88091699999998,
+        "startMs": 0.7770419999999945,
+        "firstMs": 0.04566600000001131,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 184.95891699999999,
+        "startMs": 0.8140420000000006,
+        "firstMs": 0.0448340000000087,
+        "hash": "d5923fbecfc28537"
+       },
+       {
+        "importMs": 156.899708,
+        "startMs": 0.7320840000000146,
+        "firstMs": 0.04562500000000114,
+        "hash": "d5923fbecfc28537"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.12841796875
+  },
+  "biome": {
+   "id": "keel/biome",
+   "startMs": 0.6433340000000101,
+   "nopNs": 2.579604500000002,
+   "kernels": [
+    {
+     "name": "reliefHeight land hills",
+     "workload": "reliefHeight per cell over a 129 by 129 land, hills, one call a cell in both forms",
+     "equal": true,
+     "checked": 0,
+     "hash": "d09b569440826ffa",
+     "batch": 64,
+     "jsUs": 628.4459687500004,
+     "wasmUs": 1594.5299531249973,
+     "innerUs": 1569.4134062499998,
+     "spreadJs": 0.2535147338392409,
+     "spreadWasm": 0.3508752682278019,
+     "wasmOzUs": 3245.3059999999996,
+     "cold": {
+      "js": [
+       {
+        "importMs": 116.833709,
+        "startMs": 0,
+        "firstMs": 3.6248329999999953,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 174.483708,
+        "startMs": 0,
+        "firstMs": 8.832125000000019,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 112.20412499999999,
+        "startMs": 0,
+        "firstMs": 3.8352920000000097,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 109.65533299999998,
+        "startMs": 0,
+        "firstMs": 3.8116249999999923,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 170.58266700000001,
+        "startMs": 0,
+        "firstMs": 3.7457919999999945,
+        "hash": "d09b569440826ffa"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 116.19191599999999,
+        "startMs": 0.5010420000000124,
+        "firstMs": 2.7312919999999963,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 126.254333,
+        "startMs": 0.5232910000000004,
+        "firstMs": 3.747667000000007,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 106.03899999999999,
+        "startMs": 0.5660829999999919,
+        "firstMs": 2.8054170000000056,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 126.025834,
+        "startMs": 0.8316250000000025,
+        "firstMs": 3.7014999999999816,
+        "hash": "d09b569440826ffa"
+       },
+       {
+        "importMs": 132.274666,
+        "startMs": 0.586749999999995,
+        "firstMs": 2.8412919999999815,
+        "hash": "d09b569440826ffa"
+       }
+      ]
+     }
+    },
+    {
+     "name": "reliefHeight land crags",
+     "workload": "reliefHeight per cell over a 129 by 129 land, crags, one call a cell in both forms",
+     "equal": true,
+     "checked": 0,
+     "hash": "14d37b92ee4508e8",
+     "batch": 8,
+     "jsUs": 2357.4687499999527,
+     "wasmUs": 9177.807250000002,
+     "innerUs": 8730.82812499996,
+     "spreadJs": 0.6928334681000531,
+     "spreadWasm": 0.09885882600117045,
+     "wasmOzUs": 11882.218749999993,
+     "cold": {
+      "js": [
+       {
+        "importMs": 122.05241699999999,
+        "startMs": 0,
+        "firstMs": 5.7054589999999905,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 117.62658299999998,
+        "startMs": 0,
+        "firstMs": 5.930457999999987,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 137.291834,
+        "startMs": 0,
+        "firstMs": 6.281167000000011,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 116.589709,
+        "startMs": 0,
+        "firstMs": 7.044792000000001,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 118.31275,
+        "startMs": 0,
+        "firstMs": 5.215583000000009,
+        "hash": "14d37b92ee4508e8"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 121.076833,
+        "startMs": 0.5155409999999847,
+        "firstMs": 10.515667000000008,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 112.672333,
+        "startMs": 0.49254199999998605,
+        "firstMs": 10.628208,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 124.43937499999998,
+        "startMs": 0.530541999999997,
+        "firstMs": 10.449959000000007,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 117.034875,
+        "startMs": 0.5106659999999863,
+        "firstMs": 10.381791000000021,
+        "hash": "14d37b92ee4508e8"
+       },
+       {
+        "importMs": 115.563792,
+        "startMs": 0.5292499999999905,
+        "firstMs": 10.463042000000002,
+        "hash": "14d37b92ee4508e8"
+       }
+      ]
+     }
+    },
+    {
+     "name": "fbm",
+     "workload": "one 4 octave call",
+     "equal": true,
+     "checked": 0,
+     "hash": "5fd07709abb61d53",
+     "batch": 1048576,
+     "jsUs": 0.027374346733092907,
+     "wasmUs": 0.08840481472015357,
+     "innerUs": 0.07985862064361585,
+     "spreadJs": 0.1372975405624299,
+     "spreadWasm": 0.2602517884545845,
+     "wasmOzUs": 0.15493480491638248,
+     "cold": {
+      "js": [
+       {
+        "importMs": 116.303583,
+        "startMs": 0,
+        "firstMs": 0.06516600000000494,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 119.26916600000001,
+        "startMs": 0,
+        "firstMs": 0.0609579999999994,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 127.98062499999999,
+        "startMs": 0,
+        "firstMs": 0.058667000000014013,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 109.06933400000001,
+        "startMs": 0,
+        "firstMs": 0.06295900000000643,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 115.101542,
+        "startMs": 0,
+        "firstMs": 0.06533300000000963,
+        "hash": "5fd07709abb61d53"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 117.961667,
+        "startMs": 0.4935419999999908,
+        "firstMs": 0.05704099999999812,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 123.47866699999999,
+        "startMs": 0.5154170000000136,
+        "firstMs": 0.0554170000000056,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 146.036375,
+        "startMs": 0.49824999999998454,
+        "firstMs": 0.054957999999999174,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 120.68358300000001,
+        "startMs": 0.7250840000000096,
+        "firstMs": 0.057999999999992724,
+        "hash": "5fd07709abb61d53"
+       },
+       {
+        "importMs": 129.7135,
+        "startMs": 0.5619579999999758,
+        "firstMs": 0.051333999999997104,
+        "hash": "5fd07709abb61d53"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.28759765625
+  },
+  "builder": {
+   "id": "keel/builder",
+   "startMs": 0.6767089999999882,
+   "nopNs": 3.3004999999999995,
+   "kernels": [
+    {
+     "name": "greedyBoxes",
+     "workload": "a 64 by 16 by 64 walled yard, all six axis orders",
+     "equal": true,
+     "checked": 224,
+     "hash": "48f455d2584fafc5",
+     "batch": 8,
+     "jsUs": 10613.572874999989,
+     "wasmUs": 1908.775999999989,
+     "innerUs": 1321.0521249999942,
+     "spreadJs": 0.33632298397913557,
+     "spreadWasm": 0.38670069196176027,
+     "wasmOzUs": 2237.208375000023,
+     "cold": {
+      "js": [
+       {
+        "importMs": 136.14775,
+        "startMs": 0,
+        "firstMs": 25.123959000000013,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 149.536167,
+        "startMs": 0,
+        "firstMs": 25.478458000000018,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 133.935,
+        "startMs": 0,
+        "firstMs": 24.224041999999997,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 124.74666699999999,
+        "startMs": 0,
+        "firstMs": 23.561084000000022,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 130.373084,
+        "startMs": 0,
+        "firstMs": 23.948916999999994,
+        "hash": "48f455d2584fafc5"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 144.651792,
+        "startMs": 0.7842909999999961,
+        "firstMs": 5.054750000000013,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 135.097375,
+        "startMs": 0.7364589999999964,
+        "firstMs": 4.936499999999995,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 132.299583,
+        "startMs": 0.5794169999999781,
+        "firstMs": 5.408874999999995,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 132.465666,
+        "startMs": 0.5536249999999825,
+        "firstMs": 5.306541999999979,
+        "hash": "48f455d2584fafc5"
+       },
+       {
+        "importMs": 132.13799999999998,
+        "startMs": 0.5479590000000201,
+        "firstMs": 5.221499999999992,
+        "hash": "48f455d2584fafc5"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.9619140625
+  },
+  "camera": {
+   "id": "keel/camera",
+   "startMs": 0.6374159999999875,
+   "nopNs": 3.702978999999999,
+   "kernels": [
+    {
+     "name": "dirOf",
+     "workload": "one yaw and pitch",
+     "equal": true,
+     "checked": 0,
+     "hash": "afd12ae6d1823219",
+     "batch": 131072,
+     "jsUs": 0.0062052459716801026,
+     "wasmUs": 0.5057245941162111,
+     "innerUs": 0.10762214660644566,
+     "spreadJs": 0.1365269372729203,
+     "spreadWasm": 0.315604887728443,
+     "wasmOzUs": 0.516140617370606,
+     "cold": {
+      "js": [
+       {
+        "importMs": 74.362542,
+        "startMs": 0,
+        "firstMs": 0.022165999999998576,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 76.03691699999999,
+        "startMs": 0,
+        "firstMs": 0.021666999999993664,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 77.721917,
+        "startMs": 0,
+        "firstMs": 0.01962500000000489,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 74.110584,
+        "startMs": 0,
+        "firstMs": 0.021874999999994316,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 78.144542,
+        "startMs": 0,
+        "firstMs": 0.023792000000000257,
+        "hash": "afd12ae6d1823219"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 72.887167,
+        "startMs": 1.4561250000000001,
+        "firstMs": 0.3160000000000025,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 70.548708,
+        "startMs": 1.3862499999999898,
+        "firstMs": 0.31041700000000105,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 72.55604199999999,
+        "startMs": 1.9971670000000046,
+        "firstMs": 0.309749999999994,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 75.24004199999999,
+        "startMs": 0.6855830000000083,
+        "firstMs": 0.29749999999999943,
+        "hash": "afd12ae6d1823219"
+       },
+       {
+        "importMs": 77.04404099999999,
+        "startMs": 1.5249999999999915,
+        "firstMs": 0.29333400000000154,
+        "hash": "afd12ae6d1823219"
+       }
+      ]
+     }
+    },
+    {
+     "name": "armPath",
+     "workload": "one arm 8 m long through 65 solids and a floor, the world marshalled per call",
+     "equal": true,
+     "checked": 6000,
+     "hash": "3cb3c1a50449d77c",
+     "batch": 1024,
+     "jsUs": 86.31648730468756,
+     "wasmUs": 40.034790039062514,
+     "innerUs": 37.664022460937474,
+     "spreadJs": 0.03367158670020938,
+     "spreadWasm": 0.044808635067763135,
+     "wasmOzUs": 47.154785156250156,
+     "cold": {
+      "js": [
+       {
+        "importMs": 75.696875,
+        "startMs": 0,
+        "firstMs": 2.1294170000000037,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 75.695333,
+        "startMs": 0,
+        "firstMs": 2.1257499999999965,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 74.163583,
+        "startMs": 0,
+        "firstMs": 2.7097089999999895,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 73.779167,
+        "startMs": 0,
+        "firstMs": 2.3654999999999973,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 78.22287499999999,
+        "startMs": 0,
+        "firstMs": 2.0912909999999982,
+        "hash": "3cb3c1a50449d77c"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 74.603625,
+        "startMs": 0.6603750000000019,
+        "firstMs": 0.6727910000000037,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 71.65283400000001,
+        "startMs": 1.3630420000000072,
+        "firstMs": 0.6708749999999952,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 75.70991599999999,
+        "startMs": 1.5030000000000001,
+        "firstMs": 0.6663750000000022,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 73.241417,
+        "startMs": 1.996583000000001,
+        "firstMs": 0.701791,
+        "hash": "3cb3c1a50449d77c"
+       },
+       {
+        "importMs": 74.974042,
+        "startMs": 1.462457999999998,
+        "firstMs": 0.7619169999999968,
+        "hash": "3cb3c1a50449d77c"
+       }
+      ]
+     }
+    },
+    {
+     "name": "bonnetCrest",
+     "workload": "one mesh of 19,200 triangles",
+     "equal": true,
+     "checked": 0,
+     "hash": "51835626b2d9ae71",
+     "batch": 16,
+     "jsUs": 6519.255250000015,
+     "wasmUs": 5061.205749999999,
+     "innerUs": 4700.76043749998,
+     "spreadJs": 0.08667793188493823,
+     "spreadWasm": 0.03424074144781873,
+     "wasmOzUs": 6668.927062499961,
+     "cold": {
+      "js": [
+       {
+        "importMs": 69.16487500000001,
+        "startMs": 0,
+        "firstMs": 12.835958999999988,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 72.972667,
+        "startMs": 0,
+        "firstMs": 13.342624999999998,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 75.052667,
+        "startMs": 0,
+        "firstMs": 12.457249999999988,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 76.751083,
+        "startMs": 0,
+        "firstMs": 12.860458999999992,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 76.3545,
+        "startMs": 0,
+        "firstMs": 12.89045800000001,
+        "hash": "51835626b2d9ae71"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 77.518792,
+        "startMs": 1.4689160000000072,
+        "firstMs": 9.180041000000017,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 73.842958,
+        "startMs": 1.449541999999994,
+        "firstMs": 8.86520800000001,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 77.772084,
+        "startMs": 1.955875000000006,
+        "firstMs": 9.137083000000004,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 75.29708300000001,
+        "startMs": 1.514458999999988,
+        "firstMs": 9.058290999999997,
+        "hash": "51835626b2d9ae71"
+       },
+       {
+        "importMs": 75.739834,
+        "startMs": 0.6632089999999948,
+        "firstMs": 8.643165999999994,
+        "hash": "51835626b2d9ae71"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.03466796875
+  },
+  "capture": {
+   "id": "keel/capture",
+   "startMs": 1.3771660000000026,
+   "nopNs": 2.567354000000009,
+   "kernels": [
+    {
+     "name": "exportGameBoyBackground",
+     "workload": "a 320 by 288 scene to the 160 by 144 CGB background",
+     "equal": true,
+     "checked": 262,
+     "hash": "6570120ddc5d620c",
+     "batch": 4,
+     "jsUs": 16839.270749999967,
+     "wasmUs": 4011.864750000086,
+     "innerUs": 4076.249999999959,
+     "spreadJs": 0.18690251179671624,
+     "spreadWasm": 0.04146818508773343,
+     "wasmOzUs": 5814.260500000046,
+     "cold": {
+      "js": [
+       {
+        "importMs": 65.07091700000001,
+        "startMs": 0,
+        "firstMs": 43.38270800000001,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 67.697334,
+        "startMs": 0,
+        "firstMs": 35.394334,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 69.61949999999999,
+        "startMs": 0,
+        "firstMs": 44.803458000000006,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 70.100291,
+        "startMs": 0,
+        "firstMs": 35.990707999999984,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 68.3745,
+        "startMs": 0,
+        "firstMs": 36.245875,
+        "hash": "6570120ddc5d620c"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 69.873458,
+        "startMs": 1.5426669999999945,
+        "firstMs": 6.553416999999996,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 66.36416600000001,
+        "startMs": 1.9791250000000105,
+        "firstMs": 6.790791000000013,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 71.373958,
+        "startMs": 1.3957920000000001,
+        "firstMs": 7.0369170000000025,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 67.788916,
+        "startMs": 1.6927909999999997,
+        "firstMs": 6.460750000000004,
+        "hash": "6570120ddc5d620c"
+       },
+       {
+        "importMs": 70.56008399999999,
+        "startMs": 1.4361669999999975,
+        "firstMs": 6.64666600000001,
+        "hash": "6570120ddc5d620c"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.8046875
+  },
+  "city": {
+   "id": "keel/city",
+   "startMs": 1.160334000000006,
+   "nopNs": 3.5812705000000022,
+   "kernels": [
+    {
+     "name": "groundAt",
+     "workload": "one point past the edge of a site that stays the same",
+     "equal": true,
+     "checked": 0,
+     "hash": "4e6c450ff1ba0219",
+     "batch": 524288,
+     "jsUs": 0.11776757240295399,
+     "wasmUs": 0.09563652801513689,
+     "innerUs": 0.062261503219604525,
+     "spreadJs": 0.04320113047192942,
+     "spreadWasm": 0.0382969382951492,
+     "wasmOzUs": 0.09997057914733881,
+     "cold": {
+      "js": [
+       {
+        "importMs": 101.812209,
+        "startMs": 0,
+        "firstMs": 0.2024579999999787,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 102.48108400000001,
+        "startMs": 0,
+        "firstMs": 0.1976669999999956,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 96.17787500000001,
+        "startMs": 0,
+        "firstMs": 0.21708300000000236,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 102.985083,
+        "startMs": 0,
+        "firstMs": 0.20095799999998576,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 99.60970900000001,
+        "startMs": 0,
+        "firstMs": 0.2058330000000126,
+        "hash": "4e6c450ff1ba0219"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 101.77541699999999,
+        "startMs": 1.1179160000000081,
+        "firstMs": 0.011374999999986812,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 104.77504099999999,
+        "startMs": 1.1155000000000257,
+        "firstMs": 0.012708000000003494,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 102.35374999999999,
+        "startMs": 1.1093339999999898,
+        "firstMs": 0.009540999999984479,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 99.75345899999999,
+        "startMs": 1.0519590000000107,
+        "firstMs": 0.009415999999987434,
+        "hash": "4e6c450ff1ba0219"
+       },
+       {
+        "importMs": 97.874125,
+        "startMs": 1.2279170000000192,
+        "firstMs": 0.010250000000013415,
+        "hash": "4e6c450ff1ba0219"
+       }
+      ]
+     }
+    },
+    {
+     "name": "generateCity",
+     "workload": "the 1500 m city of 'neon', whole: roads, blocks, lots, districts",
+     "equal": true,
+     "checked": 8010,
+     "hash": "f501a4effb55ba09",
+     "batch": 2,
+     "jsUs": 37262.97900000009,
+     "wasmUs": 30587.83349999976,
+     "innerUs": 29226.228999999876,
+     "spreadJs": 0.1690249993163473,
+     "spreadWasm": 0.0545560050861418,
+     "wasmOzUs": 36780.25000000002,
+     "cold": {
+      "js": [
+       {
+        "importMs": 103.49475,
+        "startMs": 0,
+        "firstMs": 77.82579199999998,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 102.375291,
+        "startMs": 0,
+        "firstMs": 76.99600000000001,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 101.529958,
+        "startMs": 0,
+        "firstMs": 80.06479200000001,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 103.601833,
+        "startMs": 0,
+        "firstMs": 79.58337499999999,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 93.252833,
+        "startMs": 0,
+        "firstMs": 79.97970799999999,
+        "hash": "f501a4effb55ba09"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 102.00662500000001,
+        "startMs": 1.0700420000000008,
+        "firstMs": 49.074084,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 101.025833,
+        "startMs": 1.0653330000000096,
+        "firstMs": 49.98079200000001,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 101.672875,
+        "startMs": 1.0474159999999983,
+        "firstMs": 51.75508300000001,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 97.658875,
+        "startMs": 1.145667000000003,
+        "firstMs": 50.19087499999998,
+        "hash": "f501a4effb55ba09"
+       },
+       {
+        "importMs": 103.516167,
+        "startMs": 1.1652910000000247,
+        "firstMs": 49.546291999999994,
+        "hash": "f501a4effb55ba09"
+       }
+      ]
+     }
+    },
+    {
+     "name": "generateCityWorld",
+     "workload": "the world of 'neon': its places and every link's road and deck",
+     "equal": true,
+     "checked": 0,
+     "hash": "da15272a365fb8af",
+     "batch": 64,
+     "jsUs": 1416.8430937500034,
+     "wasmUs": 684.203765625,
+     "innerUs": 600.3743437499907,
+     "spreadJs": 0.051057975963694074,
+     "spreadWasm": 0.053153504777612395,
+     "wasmOzUs": 951.351562499994,
+     "cold": {
+      "js": [
+       {
+        "importMs": 101.12279199999999,
+        "startMs": 0,
+        "firstMs": 14.584332999999987,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 100.49254099999999,
+        "startMs": 0,
+        "firstMs": 14.351124999999996,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 103.226417,
+        "startMs": 0,
+        "firstMs": 14.214249999999993,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 100.663917,
+        "startMs": 0,
+        "firstMs": 14.738041999999979,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 99.972459,
+        "startMs": 0,
+        "firstMs": 14.208167000000003,
+        "hash": "da15272a365fb8af"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 104.802417,
+        "startMs": 1.0586659999999881,
+        "firstMs": 4.429457999999983,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 95.910584,
+        "startMs": 1.2001669999999933,
+        "firstMs": 4.575499999999977,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 98.59675000000001,
+        "startMs": 1.0506249999999966,
+        "firstMs": 4.145250000000004,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 106.94099999999999,
+        "startMs": 1.0374579999999867,
+        "firstMs": 4.133915999999999,
+        "hash": "da15272a365fb8af"
+       },
+       {
+        "importMs": 102.5975,
+        "startMs": 1.0695830000000228,
+        "firstMs": 4.163624999999996,
+        "hash": "da15272a365fb8af"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.9755859375
+  },
+  "codec": {
+   "id": "keel/codec",
+   "startMs": 1.7759169999999926,
+   "nopNs": 2.578687500000001,
+   "kernels": [
+    {
+     "name": "sha256",
+     "workload": "1 MiB",
+     "equal": true,
+     "checked": 0,
+     "hash": "1fd03ec4f2acf24c",
+     "batch": 16,
+     "jsUs": 5189.184874999995,
+     "wasmUs": 4346.658875000003,
+     "innerUs": 4299.4895625,
+     "spreadJs": 0.02299503734678468,
+     "spreadWasm": 0.01100821087552963,
+     "wasmOzUs": 4461.234375000004,
+     "cold": {
+      "js": [
+       {
+        "importMs": 103.39820900000001,
+        "startMs": 0,
+        "firstMs": 11.681708999999984,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 110.267958,
+        "startMs": 0,
+        "firstMs": 12.172875000000005,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 69.06620799999999,
+        "startMs": 0,
+        "firstMs": 11.031958000000003,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 63.15508299999999,
+        "startMs": 0,
+        "firstMs": 11.032040999999992,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 96.33475000000001,
+        "startMs": 0,
+        "firstMs": 14.672459000000003,
+        "hash": "1fd03ec4f2acf24c"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 105.048417,
+        "startMs": 2.0664589999999805,
+        "firstMs": 4.256124999999997,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 96.42745799999999,
+        "startMs": 3.7914580000000058,
+        "firstMs": 4.88104100000001,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 65.948833,
+        "startMs": 1.8449169999999953,
+        "firstMs": 4.875083000000018,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 63.877374999999994,
+        "startMs": 2.2142499999999927,
+        "firstMs": 4.860374999999976,
+        "hash": "1fd03ec4f2acf24c"
+       },
+       {
+        "importMs": 96.56974999999998,
+        "startMs": 2.8589589999999987,
+        "firstMs": 4.9518329999999935,
+        "hash": "1fd03ec4f2acf24c"
+       }
+      ]
+     }
+    },
+    {
+     "name": "decode",
+     "workload": "one specimen program document, the old-main golden",
+     "equal": true,
+     "checked": 3,
+     "hash": "74817be73bf2efaf",
+     "batch": 4096,
+     "jsUs": 5.083312988281241,
+     "wasmUs": 28.816040039062464,
+     "innerUs": 22.067504882812507,
+     "spreadJs": 0.0800584018730927,
+     "spreadWasm": 0.03800393965966358,
+     "wasmOzUs": 49.24584960937484,
+     "cold": {
+      "js": [
+       {
+        "importMs": 100.74775,
+        "startMs": 0,
+        "firstMs": 1.6716669999999851,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 76.1595,
+        "startMs": 0,
+        "firstMs": 0.946249999999992,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 98.815292,
+        "startMs": 0,
+        "firstMs": 1.765625,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 89.476292,
+        "startMs": 0,
+        "firstMs": 1.406000000000006,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 100.75720899999999,
+        "startMs": 0,
+        "firstMs": 1.5829999999999984,
+        "hash": "74817be73bf2efaf"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 86.03058299999998,
+        "startMs": 2.082082999999983,
+        "firstMs": 0.14937499999999204,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 93.576875,
+        "startMs": 1.7137909999999863,
+        "firstMs": 0.08250000000001023,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 86.48166700000002,
+        "startMs": 2.712541999999985,
+        "firstMs": 0.8378329999999892,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 92.361792,
+        "startMs": 2.5395420000000115,
+        "firstMs": 0.08579199999999787,
+        "hash": "74817be73bf2efaf"
+       },
+       {
+        "importMs": 63.156874999999985,
+        "startMs": 1.7944999999999993,
+        "firstMs": 0.08412500000000023,
+        "hash": "74817be73bf2efaf"
+       }
+      ]
+     }
+    },
+    {
+     "name": "encodeRetroClip",
+     "workload": "64 frames of 256 bytes, 4 views",
+     "equal": true,
+     "checked": 0,
+     "hash": "d22f11030d523bcf",
+     "batch": 4,
+     "jsUs": 17245.52100000005,
+     "wasmUs": 6152.968750000127,
+     "innerUs": 6137.853999999834,
+     "spreadJs": 0.05253780097452451,
+     "spreadWasm": 0.03664389649307313,
+     "wasmOzUs": 10341.37499999997,
+     "cold": {
+      "js": [
+       {
+        "importMs": 65.11500000000001,
+        "startMs": 0,
+        "firstMs": 25.231415999999996,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 62.883708000000006,
+        "startMs": 0,
+        "firstMs": 24.506917000000016,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 69.35662500000001,
+        "startMs": 0,
+        "firstMs": 27.703124999999986,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 66.8695,
+        "startMs": 0,
+        "firstMs": 27.311042,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 70.43875,
+        "startMs": 0,
+        "firstMs": 28.258832999999996,
+        "hash": "d22f11030d523bcf"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 64.306375,
+        "startMs": 1.8485000000000014,
+        "firstMs": 8.188666999999995,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 65.31562500000001,
+        "startMs": 1.9700419999999923,
+        "firstMs": 8.001707999999994,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 65.46812499999999,
+        "startMs": 4.064334000000002,
+        "firstMs": 8.362000000000009,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 65.572625,
+        "startMs": 2.146540999999999,
+        "firstMs": 8.295500000000004,
+        "hash": "d22f11030d523bcf"
+       },
+       {
+        "importMs": 64.91137499999999,
+        "startMs": 2.270124999999993,
+        "firstMs": 8.25991599999999,
+        "hash": "d22f11030d523bcf"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.87939453125
+  },
+  "controls": {
+   "id": "keel/controls",
+   "startMs": 13.760166999999996,
+   "nopNs": 3.50318750000001,
+   "kernels": [
+    {
+     "name": "stickValue",
+     "workload": "one thumb position",
+     "equal": true,
+     "checked": 20000,
+     "hash": "26fc42beb6faabd9",
+     "batch": 2097152,
+     "jsUs": 0.011056125164031982,
+     "wasmUs": 0.04011376667022702,
+     "innerUs": 0.005324582576751724,
+     "spreadJs": 1.3225169954337437,
+     "spreadWasm": 0.3125658769331709,
+     "wasmOzUs": 0.040359735488891615,
+     "cold": {
+      "js": [
+       {
+        "importMs": 49.88487500000001,
+        "startMs": 0,
+        "firstMs": 0.055833000000006905,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 45.95462499999999,
+        "startMs": 0,
+        "firstMs": 0.055125000000003865,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 48.699250000000006,
+        "startMs": 0,
+        "firstMs": 0.054458000000011,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 41.88312500000001,
+        "startMs": 0,
+        "firstMs": 0.059208999999995626,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 45.567792,
+        "startMs": 0,
+        "firstMs": 0.05820900000000506,
+        "hash": "26fc42beb6faabd9"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 44.752958,
+        "startMs": 18.219875000000002,
+        "firstMs": 0.04737499999998818,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 38.231375,
+        "startMs": 20.457415999999995,
+        "firstMs": 0.04462499999999636,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 44.189875,
+        "startMs": 15.817625000000007,
+        "firstMs": 0.049167000000011285,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 41.817,
+        "startMs": 17.894042,
+        "firstMs": 0.049875000000000114,
+        "hash": "26fc42beb6faabd9"
+       },
+       {
+        "importMs": 44.924583,
+        "startMs": 18.713334000000003,
+        "firstMs": 0.04637499999999761,
+        "hash": "26fc42beb6faabd9"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.53076171875
+  },
+  "core": {
+   "id": "keel/core",
+   "startMs": 1.4982499999999987,
+   "nopNs": 3.80631249999999,
+   "kernels": [
+    {
+     "name": "createQuantizer quantize",
+     "workload": "one 320 by 180 frame, five layers",
+     "equal": true,
+     "checked": 0,
+     "hash": "ff82c4ed1af48b68",
+     "batch": 1,
+     "jsUs": 13895.291000000043,
+     "wasmUs": 80871.083,
+     "innerUs": 79894.16699999993,
+     "spreadJs": 0.10786632680092727,
+     "spreadWasm": 0.08199416594928104,
+     "wasmOzUs": 81041.54200000016,
+     "cold": {
+      "js": [
+       {
+        "importMs": 64.008167,
+        "startMs": 0,
+        "firstMs": 18.352958,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 65.415166,
+        "startMs": 0,
+        "firstMs": 20.300583999999986,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 66.00929099999999,
+        "startMs": 0,
+        "firstMs": 18.402833000000015,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 68.85725000000001,
+        "startMs": 0,
+        "firstMs": 17.28158400000001,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 60.584500000000006,
+        "startMs": 0,
+        "firstMs": 18.261124999999993,
+        "hash": "ff82c4ed1af48b68"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 63.768874999999994,
+        "startMs": 2.2118329999999986,
+        "firstMs": 83.70416599999999,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 67.349583,
+        "startMs": 2.0732500000000016,
+        "firstMs": 80.82954199999998,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 83.23433299999999,
+        "startMs": 3.68941700000002,
+        "firstMs": 78.57404100000002,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 66.27825000000001,
+        "startMs": 1.5961250000000007,
+        "firstMs": 77.61516599999999,
+        "hash": "ff82c4ed1af48b68"
+       },
+       {
+        "importMs": 63.725750000000005,
+        "startMs": 2.0186670000000078,
+        "firstMs": 78.72358400000002,
+        "hash": "ff82c4ed1af48b68"
+       }
+      ]
+     }
+    },
+    {
+     "name": "encodeGif",
+     "workload": "24 frames of 160 by 120, 32 colours",
+     "equal": true,
+     "checked": 0,
+     "hash": "c5375233e933da0a",
+     "batch": 16,
+     "jsUs": 6332.328125000004,
+     "wasmUs": 3502.3151249999955,
+     "innerUs": 3408.218750000003,
+     "spreadJs": 0.07109270139093314,
+     "spreadWasm": 0.044308477239044665,
+     "wasmOzUs": 4682.45837500001,
+     "cold": {
+      "js": [
+       {
+        "importMs": 70.046458,
+        "startMs": 0,
+        "firstMs": 14.277582999999993,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 65.10458299999999,
+        "startMs": 0,
+        "firstMs": 15.627083999999996,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 64.415167,
+        "startMs": 0,
+        "firstMs": 15.078624999999988,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 74.089,
+        "startMs": 0,
+        "firstMs": 14.68229199999999,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 62.405292,
+        "startMs": 0,
+        "firstMs": 14.721833000000004,
+        "hash": "c5375233e933da0a"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 63.102375,
+        "startMs": 2.130375000000001,
+        "firstMs": 5.551666999999995,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 65.158958,
+        "startMs": 3.443166000000005,
+        "firstMs": 5.535500000000013,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 74.244833,
+        "startMs": 1.764166000000003,
+        "firstMs": 5.758458000000019,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 64.328958,
+        "startMs": 2.6011250000000103,
+        "firstMs": 5.487667000000002,
+        "hash": "c5375233e933da0a"
+       },
+       {
+        "importMs": 62.784665999999994,
+        "startMs": 1.5913340000000034,
+        "firstMs": 5.5879170000000045,
+        "hash": "c5375233e933da0a"
+       }
+      ]
+     }
+    },
+    {
+     "name": "fbm2",
+     "workload": "one point, 3 octaves",
+     "equal": true,
+     "checked": 0,
+     "hash": "66d57739cd109d1f",
+     "batch": 2097152,
+     "jsUs": 0.05371584463119503,
+     "wasmUs": 0.050029853820800566,
+     "innerUs": 0.04011539602279644,
+     "spreadJs": 0.054359238184302085,
+     "spreadWasm": 0.0683535244230483,
+     "wasmOzUs": 0.09483762645721462,
+     "cold": {
+      "js": [
+       {
+        "importMs": 66.617792,
+        "startMs": 0,
+        "firstMs": 0.11166699999999707,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 56.46258400000001,
+        "startMs": 0,
+        "firstMs": 0.11541700000000787,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 65.6825,
+        "startMs": 0,
+        "firstMs": 0.12099999999999511,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 67.316584,
+        "startMs": 0,
+        "firstMs": 0.12212499999999693,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 66.31045900000001,
+        "startMs": 0,
+        "firstMs": 0.11683299999999974,
+        "hash": "66d57739cd109d1f"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 64.70308299999999,
+        "startMs": 4.31845899999999,
+        "firstMs": 0.04154200000000685,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 65.671042,
+        "startMs": 3.636916999999997,
+        "firstMs": 0.04449999999999932,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 64.721542,
+        "startMs": 1.8872500000000088,
+        "firstMs": 0.04824999999999591,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 64.29495800000001,
+        "startMs": 3.762749999999997,
+        "firstMs": 0.04462499999999636,
+        "hash": "66d57739cd109d1f"
+       },
+       {
+        "importMs": 70.009041,
+        "startMs": 1.776291999999998,
+        "firstMs": 0.04320800000000702,
+        "hash": "66d57739cd109d1f"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.40771484375
+  },
+  "decal": {
+   "id": "keel/decal",
+   "startMs": 1.5475410000000096,
+   "nopNs": 2.391187500000001,
+   "kernels": [
+    {
+     "name": "rasterize",
+     "workload": "two lines, 28 glyphs, every style, scale 4",
+     "equal": true,
+     "checked": 318,
+     "hash": "57a2a70b5418cc69",
+     "batch": 128,
+     "jsUs": 685.3284453125,
+     "wasmUs": 153.27799218749936,
+     "innerUs": 136.95019531250009,
+     "spreadJs": 0.13490860295874832,
+     "spreadWasm": 0.2548198399527551,
+     "wasmOzUs": 409.4716796874991,
+     "cold": {
+      "js": [
+       {
+        "importMs": 72.78508300000001,
+        "startMs": 0,
+        "firstMs": 4.085750000000004,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 75.97091599999999,
+        "startMs": 0,
+        "firstMs": 4.033957999999998,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 75.677708,
+        "startMs": 0,
+        "firstMs": 4.461917,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 81.371542,
+        "startMs": 0,
+        "firstMs": 4.657625000000024,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 91.40991699999998,
+        "startMs": 0,
+        "firstMs": 4.4573330000000055,
+        "hash": "57a2a70b5418cc69"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 73.639375,
+        "startMs": 2.0907089999999897,
+        "firstMs": 0.6706250000000011,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 78.120375,
+        "startMs": 2.1850000000000023,
+        "firstMs": 0.7228750000000019,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 83.227667,
+        "startMs": 2.6608750000000043,
+        "firstMs": 0.7262499999999932,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 74.30799999999999,
+        "startMs": 1.9122919999999937,
+        "firstMs": 0.7385829999999913,
+        "hash": "57a2a70b5418cc69"
+       },
+       {
+        "importMs": 72.366083,
+        "startMs": 1.0799580000000049,
+        "firstMs": 0.7297920000000033,
+        "hash": "57a2a70b5418cc69"
+       }
+      ]
+     }
+    },
+    {
+     "name": "imageTexels",
+     "workload": "256 by 256 RGBA down to 64 by 64, four inks",
+     "equal": true,
+     "checked": 272,
+     "hash": "fda528e667c6154b",
+     "batch": 128,
+     "jsUs": 761.2350312500027,
+     "wasmUs": 336.28581250000167,
+     "innerUs": 316.15559375000043,
+     "spreadJs": 0.056180969239916535,
+     "spreadWasm": 0.07979805310699423,
+     "wasmOzUs": 351.02571875000166,
+     "cold": {
+      "js": [
+       {
+        "importMs": 73.578125,
+        "startMs": 0,
+        "firstMs": 5.629750000000001,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 67.21104100000001,
+        "startMs": 0,
+        "firstMs": 6.071000000000012,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 67.96195900000001,
+        "startMs": 0,
+        "firstMs": 5.4809999999999945,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 72.457083,
+        "startMs": 0,
+        "firstMs": 5.956125,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 72.139208,
+        "startMs": 0,
+        "firstMs": 5.998000000000005,
+        "hash": "fda528e667c6154b"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 69.824667,
+        "startMs": 1.4425000000000097,
+        "firstMs": 1.286750000000012,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 62.524959,
+        "startMs": 0.7232499999999931,
+        "firstMs": 1.3287919999999929,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 75.237083,
+        "startMs": 1.3919169999999923,
+        "firstMs": 1.2937500000000028,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 73.241709,
+        "startMs": 0.6901660000000049,
+        "firstMs": 1.3043339999999972,
+        "hash": "fda528e667c6154b"
+       },
+       {
+        "importMs": 72.327166,
+        "startMs": 0.6842919999999992,
+        "firstMs": 1.285958000000008,
+        "hash": "fda528e667c6154b"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.96337890625
+  },
+  "driver": {
+   "id": "keel/driver",
+   "startMs": 1.9422089999999912,
+   "nopNs": 2.6102499999999935,
+   "kernels": [
+    {
+     "name": "drive",
+     "workload": "one frame, with a mind, three cars of traffic, on a spline loop",
+     "equal": true,
+     "checked": 1510,
+     "hash": "3230c9701cb0d2cd",
+     "batch": 8192,
+     "jsUs": 13.620035766601562,
+     "wasmUs": 2.7855021972656155,
+     "innerUs": 2.6290588378906077,
+     "spreadJs": 0.05798099657027231,
+     "spreadWasm": 0.07172618898932365,
+     "wasmOzUs": 3.345692993164062,
+     "cold": {
+      "js": [
+       {
+        "importMs": 2.3329579999999908,
+        "startMs": 0,
+        "firstMs": 0.5848330000000033,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.191500000000005,
+        "startMs": 0,
+        "firstMs": 0.6634999999999991,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.4399580000000185,
+        "startMs": 0,
+        "firstMs": 0.5762909999999977,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.2794580000000053,
+        "startMs": 0,
+        "firstMs": 0.6155830000000009,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.1442910000000097,
+        "startMs": 0,
+        "firstMs": 0.5805830000000043,
+        "hash": "3230c9701cb0d2cd"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 2.1277909999999878,
+        "startMs": 2.692292000000009,
+        "firstMs": 0.780541999999997,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.1942080000000033,
+        "startMs": 2.2959999999999923,
+        "firstMs": 0.8097919999999874,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.6182919999999967,
+        "startMs": 2.5430000000000064,
+        "firstMs": 0.8271660000000054,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.1283750000000055,
+        "startMs": 1.8128749999999911,
+        "firstMs": 0.7814159999999788,
+        "hash": "3230c9701cb0d2cd"
+       },
+       {
+        "importMs": 2.300290999999987,
+        "startMs": 2.711083000000002,
+        "firstMs": 0.820999999999998,
+        "hash": "3230c9701cb0d2cd"
+       }
+      ]
+     }
+    },
+    {
+     "name": "mistakeAt",
+     "workload": "one roll, on a corner at speed",
+     "equal": true,
+     "checked": 4009,
+     "hash": "104d862d237b8003",
+     "batch": 1048576,
+     "jsUs": 0.05947613716125472,
+     "wasmUs": 0.05204780864715612,
+     "innerUs": 0.019162337303161615,
+     "spreadJs": 0.031118435346606885,
+     "spreadWasm": 0.04254152867658255,
+     "wasmOzUs": 0.06030007171630879,
+     "cold": {
+      "js": [
+       {
+        "importMs": 2.132582999999997,
+        "startMs": 0,
+        "firstMs": 0.09212499999998158,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.0870829999999927,
+        "startMs": 0,
+        "firstMs": 0.08916699999998912,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.1858330000000024,
+        "startMs": 0,
+        "firstMs": 0.09500000000001307,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.2330419999999975,
+        "startMs": 0,
+        "firstMs": 0.094333000000006,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.0819170000000042,
+        "startMs": 0,
+        "firstMs": 0.087333000000001,
+        "hash": "104d862d237b8003"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 2.0755829999999946,
+        "startMs": 1.732875000000007,
+        "firstMs": 0.10929199999999639,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.2164169999999928,
+        "startMs": 1.712333000000001,
+        "firstMs": 0.11633400000000904,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.1963750000000033,
+        "startMs": 2.267832999999996,
+        "firstMs": 0.11633299999999736,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.2180000000000035,
+        "startMs": 2.34075,
+        "firstMs": 0.11087499999999295,
+        "hash": "104d862d237b8003"
+       },
+       {
+        "importMs": 2.2228330000000085,
+        "startMs": 1.6688330000000065,
+        "firstMs": 0.10995799999999178,
+        "hash": "104d862d237b8003"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 7.17431640625
+  },
+  "elevation": {
+   "id": "keel/elevation",
+   "startMs": 1.3464579999999984,
+   "nopNs": 2.549333500000003,
+   "kernels": [
+    {
+     "name": "addHills",
+     "workload": "256 by 256 grid, 4 octaves",
+     "equal": true,
+     "checked": 0,
+     "hash": "a3474fac2d78b406",
+     "batch": 16,
+     "jsUs": 4846.2109375,
+     "wasmUs": 4005.221312499998,
+     "innerUs": 3968.432312499999,
+     "spreadJs": 0.01414441372528825,
+     "spreadWasm": 0.0038764555785047897,
+     "wasmOzUs": 7957.9375,
+     "cold": {
+      "js": [
+       {
+        "importMs": 66.68062499999999,
+        "startMs": 0,
+        "firstMs": 9.015874999999994,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 72.587625,
+        "startMs": 0,
+        "firstMs": 8.933625000000006,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 73.62716699999999,
+        "startMs": 0,
+        "firstMs": 8.493749999999991,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 72.02225000000001,
+        "startMs": 0,
+        "firstMs": 8.904916,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 72.214792,
+        "startMs": 0,
+        "firstMs": 8.469540999999992,
+        "hash": "a3474fac2d78b406"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 71.944042,
+        "startMs": 1.350709000000009,
+        "firstMs": 5.6490830000000045,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 73.07525000000001,
+        "startMs": 1.4589169999999996,
+        "firstMs": 5.543624999999992,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 71.41529200000001,
+        "startMs": 1.3257499999999993,
+        "firstMs": 5.628874999999994,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 72.406167,
+        "startMs": 1.3273339999999934,
+        "firstMs": 5.659791999999996,
+        "hash": "a3474fac2d78b406"
+       },
+       {
+        "importMs": 72.153667,
+        "startMs": 1.8762909999999948,
+        "firstMs": 5.656374999999997,
+        "hash": "a3474fac2d78b406"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.98681640625
+  },
+  "flora": {
+   "id": "keel/flora",
+   "startMs": 1.3705420000000004,
+   "nopNs": 2.856645999999998,
+   "kernels": [
+    {
+     "name": "plantGeometry",
+     "workload": "the mangrove catalogue plant at detail 1",
+     "equal": true,
+     "checked": 788,
+     "hash": "83fc86172654114c",
+     "batch": 32,
+     "jsUs": 2242.5052187499973,
+     "wasmUs": 2189.0247499999946,
+     "innerUs": 2159.73828125,
+     "spreadJs": 0.029159059788698167,
+     "spreadWasm": 0.04773876757218118,
+     "wasmOzUs": 2455.2669374999996,
+     "cold": {
+      "js": [
+       {
+        "importMs": 108.87400000000001,
+        "startMs": 0,
+        "firstMs": 10.311083000000025,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 100.47895799999999,
+        "startMs": 0,
+        "firstMs": 11.314792000000011,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 105.517833,
+        "startMs": 0,
+        "firstMs": 9.540624999999977,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 98.817375,
+        "startMs": 0,
+        "firstMs": 12.302750000000003,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 106.417084,
+        "startMs": 0,
+        "firstMs": 10.345250000000021,
+        "hash": "83fc86172654114c"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 103.19479100000001,
+        "startMs": 1.828000000000003,
+        "firstMs": 8.320583,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 118.826459,
+        "startMs": 1.54608300000001,
+        "firstMs": 8.758667000000003,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 106.97245800000002,
+        "startMs": 1.3798339999999882,
+        "firstMs": 7.93504200000001,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 114.520708,
+        "startMs": 1.330207999999999,
+        "firstMs": 7.527709000000016,
+        "hash": "83fc86172654114c"
+       },
+       {
+        "importMs": 105.440125,
+        "startMs": 1.5523330000000044,
+        "firstMs": 8.035916000000014,
+        "hash": "83fc86172654114c"
+       }
+      ]
+     }
+    },
+    {
+     "name": "motion frame",
+     "workload": "setBodies and step(1/60) of the 96 by 96 spring field, the bytes in the real texture",
+     "equal": true,
+     "checked": 0,
+     "hash": "d9a085c07d79b8a0",
+     "batch": 512,
+     "jsUs": 195.76277734375049,
+     "wasmUs": 124.53898242187478,
+     "innerUs": 122.97338867187513,
+     "spreadJs": 0.039858948383210524,
+     "spreadWasm": 0.03895095346886347,
+     "wasmOzUs": 175.51855468749977,
+     "cold": {
+      "js": [
+       {
+        "importMs": 108.257291,
+        "startMs": 0,
+        "firstMs": 7.003541999999982,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 104.64,
+        "startMs": 0,
+        "firstMs": 4.627166000000017,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 111.08029199999999,
+        "startMs": 0,
+        "firstMs": 4.722624999999994,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 111.45712500000002,
+        "startMs": 0,
+        "firstMs": 4.719209000000006,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 110.41304200000002,
+        "startMs": 0,
+        "firstMs": 4.518957999999998,
+        "hash": "1d6eb2b045566d1c"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 117.6535,
+        "startMs": 1.3261250000000189,
+        "firstMs": 0.3708339999999737,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 116.93895799999999,
+        "startMs": 2.513542000000001,
+        "firstMs": 0.4107090000000255,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 99.726417,
+        "startMs": 1.5230420000000038,
+        "firstMs": 0.4033330000000035,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 104.91716699999998,
+        "startMs": 1.5413330000000087,
+        "firstMs": 0.4142909999999915,
+        "hash": "1d6eb2b045566d1c"
+       },
+       {
+        "importMs": 106.89683399999998,
+        "startMs": 1.3049579999999992,
+        "firstMs": 0.3830829999999992,
+        "hash": "1d6eb2b045566d1c"
+       }
+      ]
+     }
+    },
+    {
+     "name": "motion.at",
+     "workload": "one bend read, the small per-plant per-frame call",
+     "equal": true,
+     "checked": 0,
+     "hash": "1b94fb3e2cff1f45",
+     "batch": 2097152,
+     "jsUs": 0.006029109001159938,
+     "wasmUs": 0.03270232677459731,
+     "innerUs": 0.0017575621604915687,
+     "spreadJs": 0.010907739491068356,
+     "spreadWasm": 0.0333148687515186,
+     "wasmOzUs": 0.037596543788910156,
+     "cold": {
+      "js": [
+       {
+        "importMs": 99.25158400000001,
+        "startMs": 0,
+        "firstMs": 0.03220799999999713,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 104.236166,
+        "startMs": 0,
+        "firstMs": 0.03445899999999824,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 269.042958,
+        "startMs": 0,
+        "firstMs": 0.05916700000000219,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 102.500125,
+        "startMs": 0,
+        "firstMs": 0.038792000000000826,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 167.879875,
+        "startMs": 0,
+        "firstMs": 0.05529099999998266,
+        "hash": "1b94fb3e2cff1f45"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 102.26670899999999,
+        "startMs": 1.4610839999999996,
+        "firstMs": 0.04466700000000401,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 308.927166,
+        "startMs": 2.9956660000000284,
+        "firstMs": 0.14774999999997362,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 140.800792,
+        "startMs": 3.7767920000000004,
+        "firstMs": 0.09308300000000713,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 108.896083,
+        "startMs": 1.4462500000000205,
+        "firstMs": 0.06295800000000895,
+        "hash": "1b94fb3e2cff1f45"
+       },
+       {
+        "importMs": 121.345625,
+        "startMs": 1.4396249999999782,
+        "firstMs": 0.050707999999985987,
+        "hash": "1b94fb3e2cff1f45"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.66748046875
+  },
+  "handheld": {
+   "id": "keel/handheld",
+   "startMs": 20.413584,
+   "nopNs": 4.456228999999993,
+   "kernels": [
+    {
+     "name": "domeKey",
+     "workload": "one A button at the solo level of detail: radius 4.75, 56 segments, bevel 7",
+     "equal": true,
+     "checked": 251,
+     "hash": "606f7d2f6d1218e7",
+     "batch": 1024,
+     "jsUs": 139.4501142578124,
+     "wasmUs": 39.543457031250064,
+     "innerUs": 11.399209960937462,
+     "spreadJs": 0.7393258917487681,
+     "spreadWasm": 0.9534172748039758,
+     "wasmOzUs": 97.77148437499994,
+     "cold": {
+      "js": [
+       {
+        "importMs": 68.382042,
+        "startMs": 0,
+        "firstMs": 1.4117499999999836,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 54.124500000000005,
+        "startMs": 0,
+        "firstMs": 1.717583999999988,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 65.41650000000001,
+        "startMs": 0,
+        "firstMs": 0.7453749999999957,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 64.83729199999999,
+        "startMs": 0,
+        "firstMs": 1.3951250000000073,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 59.871917,
+        "startMs": 0,
+        "firstMs": 0.6900830000000013,
+        "hash": "606f7d2f6d1218e7"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 64.795875,
+        "startMs": 17.87641699999999,
+        "firstMs": 0.768792000000019,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 56.179041000000005,
+        "startMs": 16.763458,
+        "firstMs": 0.7320830000000029,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 59.24275000000001,
+        "startMs": 15.235208999999998,
+        "firstMs": 0.33679099999999096,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 60.857541999999995,
+        "startMs": 14.14725,
+        "firstMs": 0.3296670000000006,
+        "hash": "606f7d2f6d1218e7"
+       },
+       {
+        "importMs": 71.90275,
+        "startMs": 8.933917000000008,
+        "firstMs": 0.33995799999999576,
+        "hash": "606f7d2f6d1218e7"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.13720703125
+  },
+  "import": {
+   "id": "keel/import",
+   "startMs": 3.0504169999999817,
+   "nopNs": 14.642292000000026,
+   "kernels": [
+    {
+     "name": "voxelize",
+     "workload": "the module's statue STL, 56 voxels tall sizing to 1.4 m, flood fill",
+     "equal": true,
+     "checked": 258,
+     "hash": "94df0098b971e8c3",
+     "batch": 8,
+     "jsUs": 10112.229124999998,
+     "wasmUs": 6281.031250000013,
+     "innerUs": 3400.2603749999594,
+     "spreadJs": 0.23587312901199756,
+     "spreadWasm": 0.19454741209892615,
+     "wasmOzUs": 7947.635375000004,
+     "cold": {
+      "js": [
+       {
+        "importMs": 152.181166,
+        "startMs": 0,
+        "firstMs": 48.157208000000026,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 154.719,
+        "startMs": 0,
+        "firstMs": 48.472834000000006,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 150.468084,
+        "startMs": 0,
+        "firstMs": 48.744999999999976,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 150.25987500000002,
+        "startMs": 0,
+        "firstMs": 48.157208000000026,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 147.69575,
+        "startMs": 0,
+        "firstMs": 48.839957999999996,
+        "hash": "94df0098b971e8c3"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 153.188375,
+        "startMs": 0.6497499999999832,
+        "firstMs": 11.10333300000002,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 165.647541,
+        "startMs": 1.1057500000000005,
+        "firstMs": 11.868415999999996,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 147.454667,
+        "startMs": 0.7257079999999974,
+        "firstMs": 11.327708999999999,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 154.755958,
+        "startMs": 0.7281659999999874,
+        "firstMs": 11.816624999999988,
+        "hash": "94df0098b971e8c3"
+       },
+       {
+        "importMs": 154.757833,
+        "startMs": 0.8035840000000007,
+        "firstMs": 11.21550000000002,
+        "hash": "94df0098b971e8c3"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.6865234375
+  },
+  "input": {
+   "id": "keel/input",
+   "startMs": 1.3114999999999952,
+   "nopNs": 3.603208499999994,
+   "kernels": [
+    {
+     "name": "codeOf",
+     "workload": "one key name to its code",
+     "equal": true,
+     "checked": 0,
+     "hash": "e0d1933872214325",
+     "batch": 262144,
+     "jsUs": 0.007756549835204966,
+     "wasmUs": 0.23319498443603523,
+     "innerUs": 0.016388416290283054,
+     "spreadJs": 0.16288920703102175,
+     "spreadWasm": 0.03489042635327996,
+     "wasmOzUs": 0.24241320419311524,
+     "cold": {
+      "js": [
+       {
+        "importMs": 69.95583300000001,
+        "startMs": 0,
+        "firstMs": 0.021332999999998492,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 66.355833,
+        "startMs": 0,
+        "firstMs": 0.02462500000000034,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 69.682625,
+        "startMs": 0,
+        "firstMs": 0.024292000000002645,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 69.67099999999999,
+        "startMs": 0,
+        "firstMs": 0.02079100000000267,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 69.1225,
+        "startMs": 0,
+        "firstMs": 0.021790999999993232,
+        "hash": "e0d1933872214325"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 69.721959,
+        "startMs": 1.6301249999999925,
+        "firstMs": 0.18999999999999773,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 69.18229199999999,
+        "startMs": 1.6254999999999882,
+        "firstMs": 0.19454100000000096,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 67.171958,
+        "startMs": 0.8760419999999982,
+        "firstMs": 0.18316699999999742,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 70.345542,
+        "startMs": 2.594999999999999,
+        "firstMs": 0.18379199999999685,
+        "hash": "e0d1933872214325"
+       },
+       {
+        "importMs": 69.691708,
+        "startMs": 2.129249999999999,
+        "firstMs": 0.18245899999999438,
+        "hash": "e0d1933872214325"
+       }
+      ]
+     }
+    },
+    {
+     "name": "sample",
+     "workload": "one key, a mouse move, a pad of 4 axes and 11 buttons, then one sample",
+     "equal": true,
+     "checked": 12000,
+     "hash": "b9b1e43a428a9673",
+     "batch": 131072,
+     "jsUs": 0.4686365127563475,
+     "wasmUs": 0.68795426940918,
+     "innerUs": 0.12349351501464781,
+     "spreadJs": 0.018863079236715444,
+     "spreadWasm": 0.01992037576555756,
+     "wasmOzUs": 0.7730909957885737,
+     "cold": {
+      "js": [
+       {
+        "importMs": 66.49837500000001,
+        "startMs": 0,
+        "firstMs": 0.3772920000000113,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 69.434958,
+        "startMs": 0,
+        "firstMs": 0.41074999999999307,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 70.468583,
+        "startMs": 0,
+        "firstMs": 0.35200000000000387,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 65.373208,
+        "startMs": 0,
+        "firstMs": 0.3969579999999979,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 69.66762500000002,
+        "startMs": 0,
+        "firstMs": 0.41741700000000037,
+        "hash": "b9b1e43a428a9673"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 68.92949999999999,
+        "startMs": 2.8370000000000033,
+        "firstMs": 0.42424999999998647,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 74.314125,
+        "startMs": 2.188625000000002,
+        "firstMs": 0.42129099999999653,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 69.689042,
+        "startMs": 2.3261670000000123,
+        "firstMs": 0.4159580000000034,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 70.743084,
+        "startMs": 1.4707500000000095,
+        "firstMs": 0.38383400000000734,
+        "hash": "b9b1e43a428a9673"
+       },
+       {
+        "importMs": 70.857625,
+        "startMs": 1.5191250000000025,
+        "firstMs": 0.39124999999999943,
+        "hash": "b9b1e43a428a9673"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 7.390625
+  },
+  "level": {
+   "id": "keel/level",
+   "startMs": 1.4125829999999837,
+   "nopNs": 3.78329149999999,
+   "kernels": [
+    {
+     "name": "canonical",
+     "workload": "one point under wedges of 5",
+     "equal": true,
+     "checked": 0,
+     "hash": "6cfbb52565afef55",
+     "batch": 1048576,
+     "jsUs": 0.08464014530181874,
+     "wasmUs": 0.09490319156646704,
+     "innerUs": 0.038816292762755986,
+     "spreadJs": 2.4726505007654818,
+     "spreadWasm": 0.7619846929064437,
+     "wasmOzUs": 0.10209230613708489,
+     "cold": {
+      "js": [
+       {
+        "importMs": 214.42958399999998,
+        "startMs": 0,
+        "firstMs": 0.19204199999995808,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 203.783709,
+        "startMs": 0,
+        "firstMs": 0.19775000000001342,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 213.29358299999998,
+        "startMs": 0,
+        "firstMs": 0.17804200000000492,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 211.052708,
+        "startMs": 0,
+        "firstMs": 0.19983400000000984,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 208.02725,
+        "startMs": 0,
+        "firstMs": 0.19533399999997414,
+        "hash": "6cfbb52565afef55"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 208.993916,
+        "startMs": 1.451375000000013,
+        "firstMs": 0.1517910000000029,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 209.540333,
+        "startMs": 1.5580420000000004,
+        "firstMs": 0.15791699999999764,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 208.41075,
+        "startMs": 1.4460840000000132,
+        "firstMs": 0.14858300000000213,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 210.051542,
+        "startMs": 1.475750000000005,
+        "firstMs": 0.14758299999999736,
+        "hash": "6cfbb52565afef55"
+       },
+       {
+        "importMs": 208.81324999999998,
+        "startMs": 1.3947919999999954,
+        "firstMs": 0.15075000000001637,
+        "hash": "6cfbb52565afef55"
+       }
+      ]
+     }
+    },
+    {
+     "name": "generateLevel",
+     "workload": "one 128 by 128 two-player level; both sides then take toDocument",
+     "equal": true,
+     "checked": 5024,
+     "hash": "7a7e3e56ff16f981",
+     "batch": 1,
+     "jsUs": 64820.24999999976,
+     "wasmUs": 17654.66699999979,
+     "innerUs": 12363.333999999668,
+     "spreadJs": 0.44399833385400017,
+     "spreadWasm": 0.1975610754935137,
+     "wasmOzUs": 26069.70799999999,
+     "cold": {
+      "js": [
+       {
+        "importMs": 209.034625,
+        "startMs": 0,
+        "firstMs": 138.08849999999998,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 244.50925,
+        "startMs": 0,
+        "firstMs": 141.05512500000003,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 211.397084,
+        "startMs": 0,
+        "firstMs": 138.13162499999999,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 204.659875,
+        "startMs": 0,
+        "firstMs": 135.97470800000002,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 214.89125,
+        "startMs": 0,
+        "firstMs": 139.99370800000003,
+        "hash": "7a7e3e56ff16f981"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 209.051875,
+        "startMs": 1.5876250000000027,
+        "firstMs": 33.41670899999997,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 200.96087500000002,
+        "startMs": 1.3995419999999967,
+        "firstMs": 33.331625,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 202.756709,
+        "startMs": 1.4051669999999774,
+        "firstMs": 33.88816700000001,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 212.543,
+        "startMs": 1.4850000000000136,
+        "firstMs": 33.66783399999997,
+        "hash": "7a7e3e56ff16f981"
+       },
+       {
+        "importMs": 204.752209,
+        "startMs": 1.4360419999999863,
+        "firstMs": 33.20358299999998,
+        "hash": "7a7e3e56ff16f981"
+       }
+      ]
+     }
+    },
+    {
+     "name": "encodeLevel",
+     "workload": "one 128 by 128 level's document, packed",
+     "equal": true,
+     "checked": 0,
+     "hash": "456e2c33d023e754",
+     "batch": 8,
+     "jsUs": 728.4479999999576,
+     "wasmUs": 7496.885500000076,
+     "innerUs": 588.0677500000502,
+     "spreadJs": 0.5362211853145785,
+     "spreadWasm": 0.21948142665376877,
+     "wasmOzUs": 11910.24475000006,
+     "cold": {
+      "js": [
+       {
+        "importMs": 209.877583,
+        "startMs": 0,
+        "firstMs": 7.178832999999997,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 210.200166,
+        "startMs": 0,
+        "firstMs": 7.479499999999973,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 205.258959,
+        "startMs": 0,
+        "firstMs": 7.301040999999998,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 209.79583300000002,
+        "startMs": 0,
+        "firstMs": 7.409999999999968,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 210.402875,
+        "startMs": 0,
+        "firstMs": 7.399749999999983,
+        "hash": "456e2c33d023e754"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 212.61887499999997,
+        "startMs": 1.3862910000000284,
+        "firstMs": 14.572667000000024,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 210.708708,
+        "startMs": 1.7220830000000262,
+        "firstMs": 14.373249999999985,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 202.066958,
+        "startMs": 1.377666000000005,
+        "firstMs": 14.55604199999999,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 211.45529200000001,
+        "startMs": 1.4088750000000232,
+        "firstMs": 14.54245800000001,
+        "hash": "456e2c33d023e754"
+       },
+       {
+        "importMs": 209.18574999999998,
+        "startMs": 1.3883339999999862,
+        "firstMs": 14.544209000000023,
+        "hash": "456e2c33d023e754"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 7.41015625
+  },
+  "lit": {
+   "id": "keel/lit",
+   "startMs": 1.3217920000000163,
+   "nopNs": 2.5923959999999937,
+   "kernels": [
+    {
+     "name": "torus",
+     "workload": "1 by 0.4, 64 radial by 256 tubular segments, 65 thousand floats",
+     "equal": true,
+     "checked": 0,
+     "hash": "4a945838e0a33817",
+     "batch": 8,
+     "jsUs": 1911.2551249999683,
+     "wasmUs": 11734.343749999993,
+     "innerUs": 11667.698000000002,
+     "spreadJs": 0.07793465040414652,
+     "spreadWasm": 0.03499831424318109,
+     "wasmOzUs": 12724.656249999982,
+     "cold": {
+      "js": [
+       {
+        "importMs": 88.946583,
+        "startMs": 0,
+        "firstMs": 8.601541999999995,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 87.212667,
+        "startMs": 0,
+        "firstMs": 8.671166999999997,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 96.83450000000002,
+        "startMs": 0,
+        "firstMs": 8.653290999999996,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 100.86162499999999,
+        "startMs": 0,
+        "firstMs": 9.176292000000018,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 96.200167,
+        "startMs": 0,
+        "firstMs": 8.82733300000001,
+        "hash": "4a945838e0a33817"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 94.947709,
+        "startMs": 1.8675409999999886,
+        "firstMs": 14.32929200000001,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 93.91062500000001,
+        "startMs": 1.7895000000000039,
+        "firstMs": 14.026999999999987,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 91.92462499999999,
+        "startMs": 1.7495830000000012,
+        "firstMs": 14.07695799999999,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 89.833042,
+        "startMs": 1.6514999999999986,
+        "firstMs": 13.842083000000002,
+        "hash": "4a945838e0a33817"
+       },
+       {
+        "importMs": 93.674375,
+        "startMs": 1.5437919999999963,
+        "firstMs": 14.213833999999991,
+        "hash": "4a945838e0a33817"
+       }
+      ]
+     }
+    },
+    {
+     "name": "earcut",
+     "workload": "a polygon of 944 points with 12 holes",
+     "equal": true,
+     "checked": 0,
+     "hash": "253168f1d2f18199",
+     "batch": 512,
+     "jsUs": 221.02449609374997,
+     "wasmUs": 210.84391210937525,
+     "innerUs": 159.65388867187437,
+     "spreadJs": 0.06437418356714045,
+     "spreadWasm": 0.04456027958255851,
+     "wasmOzUs": 241.06787109374926,
+     "cold": {
+      "js": [
+       {
+        "importMs": 91.588,
+        "startMs": 0,
+        "firstMs": 3.832542000000018,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 95.135708,
+        "startMs": 0,
+        "firstMs": 3.368957999999992,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 93.788209,
+        "startMs": 0,
+        "firstMs": 3.366125000000011,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 96.76837499999999,
+        "startMs": 0,
+        "firstMs": 3.3827500000000157,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 91.56720899999999,
+        "startMs": 0,
+        "firstMs": 3.35745799999998,
+        "hash": "253168f1d2f18199"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 98.66975,
+        "startMs": 1.9126660000000015,
+        "firstMs": 1.120666,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 94.856167,
+        "startMs": 1.7614170000000229,
+        "firstMs": 1.1895420000000172,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 91.06170900000001,
+        "startMs": 1.3344999999999914,
+        "firstMs": 1.149833000000001,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 96.190958,
+        "startMs": 1.874291999999997,
+        "firstMs": 1.1637079999999855,
+        "hash": "253168f1d2f18199"
+       },
+       {
+        "importMs": 89.706875,
+        "startMs": 1.7934590000000128,
+        "firstMs": 1.105165999999997,
+        "hash": "253168f1d2f18199"
+       }
+      ]
+     }
+    },
+    {
+     "name": "Matrix4.multiplyMatrices",
+     "workload": "one product of two affine matrices",
+     "equal": true,
+     "checked": 0,
+     "hash": "ab1cc83a0e49dbde",
+     "batch": 1048576,
+     "jsUs": 0.018393794059753943,
+     "wasmUs": 0.08731094932556191,
+     "innerUs": 0.012144843101502198,
+     "spreadJs": 0.04530402947724989,
+     "spreadWasm": 0.0400363766380039,
+     "wasmOzUs": 0.0879897279739382,
+     "cold": {
+      "js": [
+       {
+        "importMs": 94.72837500000001,
+        "startMs": 0,
+        "firstMs": 0.05924999999999159,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 95.68641699999999,
+        "startMs": 0,
+        "firstMs": 0.056457999999992126,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 93.43308399999998,
+        "startMs": 0,
+        "firstMs": 0.05620799999999804,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 97.05220899999999,
+        "startMs": 0,
+        "firstMs": 0.055416000000008125,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 96.516625,
+        "startMs": 0,
+        "firstMs": 0.05604199999999082,
+        "hash": "ab1cc83a0e49dbde"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 89.310959,
+        "startMs": 0.6377919999999904,
+        "firstMs": 0.053208000000012134,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 96.108791,
+        "startMs": 1.6176249999999754,
+        "firstMs": 0.05633299999999508,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 94.97462500000002,
+        "startMs": 1.6801670000000115,
+        "firstMs": 0.056417000000010376,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 91.81875,
+        "startMs": 0.6021670000000086,
+        "firstMs": 0.054000000000002046,
+        "hash": "ab1cc83a0e49dbde"
+       },
+       {
+        "importMs": 96.82466699999999,
+        "startMs": 1.6537500000000023,
+        "firstMs": 0.05516699999998309,
+        "hash": "ab1cc83a0e49dbde"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 7.30224609375
+  },
+  "lod": {
+   "id": "keel/lod",
+   "startMs": 2.392125000000007,
+   "nopNs": 3.8131249999999994,
+   "kernels": [
+    {
+     "name": "boxDistance",
+     "workload": "one point to one box",
+     "equal": true,
+     "checked": 0,
+     "hash": "69f59c273b6e669a",
+     "batch": 4194304,
+     "jsUs": 0.013896852731704696,
+     "wasmUs": 0.01941645145416259,
+     "innerUs": 0.0057396492958068385,
+     "spreadJs": 0.08310082972157283,
+     "spreadWasm": 0.04297157978106067,
+     "wasmOzUs": 0.0207165777683258,
+     "cold": {
+      "js": [
+       {
+        "importMs": 35.690875,
+        "startMs": 0,
+        "firstMs": 0.026250000000004547,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.502165999999995,
+        "startMs": 0,
+        "firstMs": 0.022959000000000174,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.25379100000001,
+        "startMs": 0,
+        "firstMs": 0.02512500000000273,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.60958300000001,
+        "startMs": 0,
+        "firstMs": 0.02341600000001165,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.56462499999999,
+        "startMs": 0,
+        "firstMs": 0.02575000000000216,
+        "hash": "69f59c273b6e669a"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 35.782375,
+        "startMs": 4.322709000000003,
+        "firstMs": 0.0417500000000075,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.652041000000004,
+        "startMs": 4.5956250000000125,
+        "firstMs": 0.043416999999990935,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.405291000000005,
+        "startMs": 4.538291000000001,
+        "firstMs": 0.04129100000000108,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 35.27700000000001,
+        "startMs": 4.516666999999998,
+        "firstMs": 0.03691700000000253,
+        "hash": "69f59c273b6e669a"
+       },
+       {
+        "importMs": 33.752541,
+        "startMs": 4.556457999999992,
+        "firstMs": 0.04404099999999289,
+        "hash": "69f59c273b6e669a"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.505859375
+  },
+  "materials": {
+   "id": "keel/materials",
+   "startMs": 12.58045899999999,
+   "nopNs": 2.6147080000000074,
+   "kernels": [
+    {
+     "name": "paintProceduralAtlas",
+     "workload": "512 wide, four families, 6 by 6 cells of 16 pixels",
+     "equal": true,
+     "checked": 0,
+     "hash": "dd1ace8ebde04012",
+     "batch": 1,
+     "jsUs": 35358.000000000175,
+     "wasmUs": 178857.41699999972,
+     "innerUs": 178581.5,
+     "spreadJs": 0.06025864019458753,
+     "spreadWasm": 0.04060380677419911,
+     "wasmOzUs": 179016.208,
+     "cold": {
+      "js": [
+       {
+        "importMs": 37.176792000000006,
+        "startMs": 0,
+        "firstMs": 68.513416,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 44.182625,
+        "startMs": 0,
+        "firstMs": 68.46195900000001,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 45.43487499999999,
+        "startMs": 0,
+        "firstMs": 70.087583,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 44.845583000000005,
+        "startMs": 0,
+        "firstMs": 68.31645800000001,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 44.73316700000001,
+        "startMs": 0,
+        "firstMs": 68.701166,
+        "hash": "dd1ace8ebde04012"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 46.839417,
+        "startMs": 18.245500000000007,
+        "firstMs": 179.13991699999997,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 44.163084,
+        "startMs": 22.343542,
+        "firstMs": 179.913833,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 43.78191700000001,
+        "startMs": 19.854749999999996,
+        "firstMs": 181.770417,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 36.736292,
+        "startMs": 18.34724999999999,
+        "firstMs": 181.507375,
+        "hash": "dd1ace8ebde04012"
+       },
+       {
+        "importMs": 42.68254099999999,
+        "startMs": 16.319333,
+        "firstMs": 180.326542,
+        "hash": "dd1ace8ebde04012"
+       }
+      ]
+     }
+    },
+    {
+     "name": "quantize",
+     "workload": "a 192 by 192 atlas to 16 colours",
+     "equal": true,
+     "checked": 0,
+     "hash": "54dd50327e56720a",
+     "batch": 4,
+     "jsUs": 16538.833249999923,
+     "wasmUs": 6478.20825000008,
+     "innerUs": 6437.27100000001,
+     "spreadJs": 0.05009107882504251,
+     "spreadWasm": 0.05342588361526726,
+     "wasmOzUs": 9126.239749999968,
+     "cold": {
+      "js": [
+       {
+        "importMs": 43.959374999999994,
+        "startMs": 0,
+        "firstMs": 23.930458000000016,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 43.63875000000001,
+        "startMs": 0,
+        "firstMs": 23.948666000000003,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 49.172124999999994,
+        "startMs": 0,
+        "firstMs": 23.59545799999998,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 43.174333000000004,
+        "startMs": 0,
+        "firstMs": 24.185291999999976,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 42.72025000000001,
+        "startMs": 0,
+        "firstMs": 24.067709000000008,
+        "hash": "54dd50327e56720a"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 44.531166999999996,
+        "startMs": 21.834208000000004,
+        "firstMs": 11.690459000000004,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 36.881416,
+        "startMs": 21.839167000000003,
+        "firstMs": 11.735208,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 50.485959,
+        "startMs": 16.283583000000007,
+        "firstMs": 11.44904200000002,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 44.48624999999999,
+        "startMs": 21.051500000000004,
+        "firstMs": 11.63187499999998,
+        "hash": "54dd50327e56720a"
+       },
+       {
+        "importMs": 44.475667,
+        "startMs": 22.22304100000001,
+        "firstMs": 11.1995,
+        "hash": "54dd50327e56720a"
+       }
+      ]
+     }
+    },
+    {
+     "name": "resampleArea",
+     "workload": "512 by 512 to 128 by 128",
+     "equal": true,
+     "checked": 0,
+     "hash": "55c1024affb45cdd",
+     "batch": 16,
+     "jsUs": 3854.6171875000255,
+     "wasmUs": 816.4140624999732,
+     "innerUs": 778.9036249999981,
+     "spreadJs": 0.03551002754407474,
+     "spreadWasm": 0.008226447593790586,
+     "wasmOzUs": 1616.5624999999864,
+     "cold": {
+      "js": [
+       {
+        "importMs": 44.600125,
+        "startMs": 0,
+        "firstMs": 7.186167000000012,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 45.14500000000001,
+        "startMs": 0,
+        "firstMs": 7.1935,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 44.45462499999999,
+        "startMs": 0,
+        "firstMs": 7.266291999999993,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 48.21712500000001,
+        "startMs": 0,
+        "firstMs": 7.189374999999984,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 46.838875,
+        "startMs": 0,
+        "firstMs": 7.289583999999991,
+        "hash": "55c1024affb45cdd"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 44.489332999999995,
+        "startMs": 22.16758399999999,
+        "firstMs": 2.4495000000000005,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 66.019042,
+        "startMs": 18.849625000000003,
+        "firstMs": 2.4182500000000005,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 49.825584000000006,
+        "startMs": 17.798958,
+        "firstMs": 2.5217499999999973,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 43.811541000000005,
+        "startMs": 18.84400000000001,
+        "firstMs": 2.518084000000016,
+        "hash": "55c1024affb45cdd"
+       },
+       {
+        "importMs": 44.504000000000005,
+        "startMs": 20.847750000000005,
+        "firstMs": 2.453583000000009,
+        "hash": "55c1024affb45cdd"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.38525390625
+  },
+  "particles": {
+   "id": "keel/particles",
+   "startMs": 1.4211659999999995,
+   "nopNs": 3.830104000000006,
+   "kernels": [
+    {
+     "name": "createParticles frame",
+     "workload": "emit 20, step and list a pool holding about 900 live particles, the draws from one seeded stream",
+     "equal": true,
+     "checked": 805,
+     "hash": "b8399f6db8d4c291",
+     "batch": 512,
+     "jsUs": 50.138507812500066,
+     "wasmUs": 147.9410800781249,
+     "innerUs": 115.01285742187494,
+     "spreadJs": 0.1577758269319256,
+     "spreadWasm": 0.04421309882485603,
+     "wasmOzUs": 162.8422851562501,
+     "cold": {
+      "js": [
+       {
+        "importMs": 95.270042,
+        "startMs": 0,
+        "firstMs": 0.07216700000000742,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 99.113,
+        "startMs": 0,
+        "firstMs": 0.07012499999999022,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 94.503875,
+        "startMs": 0,
+        "firstMs": 0.08020899999999642,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 100.00133299999999,
+        "startMs": 0,
+        "firstMs": 0.10624999999998863,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 99.10804100000001,
+        "startMs": 0,
+        "firstMs": 0.08304200000000606,
+        "hash": "08dd05642b6ac9b8"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 93.32975,
+        "startMs": 0.7992919999999799,
+        "firstMs": 0.17558299999998894,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 90.855166,
+        "startMs": 2.435541999999998,
+        "firstMs": 0.15720799999999713,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 96.90570899999999,
+        "startMs": 2.2664170000000183,
+        "firstMs": 0.16558400000002393,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 99.060292,
+        "startMs": 1.5609159999999918,
+        "firstMs": 0.1697499999999934,
+        "hash": "08dd05642b6ac9b8"
+       },
+       {
+        "importMs": 105.052084,
+        "startMs": 0.9103329999999801,
+        "firstMs": 0.16595899999998664,
+        "hash": "08dd05642b6ac9b8"
+       }
+      ]
+     }
+    },
+    {
+     "name": "motionAt",
+     "workload": "one closed form sample with drag and turn",
+     "equal": true,
+     "checked": 0,
+     "hash": "f0c6ba6a5c719578",
+     "batch": 131072,
+     "jsUs": 0.09049892425537151,
+     "wasmUs": 0.5961872787475577,
+     "innerUs": 0.5058066101074239,
+     "spreadJs": 0.047673744665169195,
+     "spreadWasm": 0.044079185181706206,
+     "wasmOzUs": 0.6159559860229487,
+     "cold": {
+      "js": [
+       {
+        "importMs": 101.423666,
+        "startMs": 0,
+        "firstMs": 0.10575000000000045,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 101.13370800000001,
+        "startMs": 0,
+        "firstMs": 0.09283300000001304,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 92.441,
+        "startMs": 0,
+        "firstMs": 0.09079199999999332,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 95.523,
+        "startMs": 0,
+        "firstMs": 0.08804200000000151,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 97.12124999999999,
+        "startMs": 0,
+        "firstMs": 0.0983749999999759,
+        "hash": "f0c6ba6a5c719578"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 101.48012499999999,
+        "startMs": 1.771250000000009,
+        "firstMs": 0.3302089999999964,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 105.03416700000001,
+        "startMs": 0.8245420000000081,
+        "firstMs": 0.31616699999997877,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 113.04812499999998,
+        "startMs": 0.876499999999993,
+        "firstMs": 0.32662500000000705,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 96.375,
+        "startMs": 0.8796659999999861,
+        "firstMs": 0.33483300000000327,
+        "hash": "f0c6ba6a5c719578"
+       },
+       {
+        "importMs": 94.29875,
+        "startMs": 0.873250000000013,
+        "firstMs": 0.33762500000000273,
+        "hash": "f0c6ba6a5c719578"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.7373046875
+  },
+  "physics": {
+   "id": "keel/physics",
+   "startMs": 1.4587909999999908,
+   "nopNs": 2.6323330000000027,
+   "kernels": [
+    {
+     "name": "createCharacter step",
+     "workload": "one second of game: 120 steps, 64 solids and a rail, the world made once",
+     "equal": true,
+     "checked": 2096,
+     "hash": "e225bb12e365d571",
+     "batch": 64,
+     "jsUs": 1763.7955781250002,
+     "wasmUs": 638.8072968750009,
+     "innerUs": 606.3066406250002,
+     "spreadJs": 0.03559993936017932,
+     "spreadWasm": 0.06308142564608862,
+     "wasmOzUs": 792.3157500000002,
+     "cold": {
+      "js": [
+       {
+        "importMs": 69.07195899999999,
+        "startMs": 0,
+        "firstMs": 15.499666999999988,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 68.342375,
+        "startMs": 0,
+        "firstMs": 15.388207999999992,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 64.821416,
+        "startMs": 0,
+        "firstMs": 15.340958999999998,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 67.480084,
+        "startMs": 0,
+        "firstMs": 15.423124999999999,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 68.900333,
+        "startMs": 0,
+        "firstMs": 13.653624999999991,
+        "hash": "e225bb12e365d571"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 66.867667,
+        "startMs": 1.5391249999999985,
+        "firstMs": 2.201499999999996,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 63.756083000000004,
+        "startMs": 2.142083999999997,
+        "firstMs": 2.2071249999999907,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 68.433167,
+        "startMs": 1.4638340000000056,
+        "firstMs": 2.163708999999997,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 68.271,
+        "startMs": 2.024000000000001,
+        "firstMs": 2.1257910000000066,
+        "hash": "e225bb12e365d571"
+       },
+       {
+        "importMs": 63.274832999999994,
+        "startMs": 1.4982499999999987,
+        "firstMs": 2.152708000000004,
+        "hash": "e225bb12e365d571"
+       }
+      ]
+     }
+    },
+    {
+     "name": "boxDistance",
+     "workload": "one point to one turned box",
+     "equal": true,
+     "checked": 0,
+     "hash": "c54b28d0dd31134a",
+     "batch": 1048576,
+     "jsUs": 0.06300540733337415,
+     "wasmUs": 0.07455333137512199,
+     "innerUs": 0.021780292510986243,
+     "spreadJs": 0.06863910154757959,
+     "spreadWasm": 0.04570312231171557,
+     "wasmOzUs": 0.07641450595855707,
+     "cold": {
+      "js": [
+       {
+        "importMs": 63.268499999999996,
+        "startMs": 0,
+        "firstMs": 0.1665840000000003,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 59.306708,
+        "startMs": 0,
+        "firstMs": 0.1684580000000011,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 68.06183300000001,
+        "startMs": 0,
+        "firstMs": 0.16816699999999685,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 68.10849999999999,
+        "startMs": 0,
+        "firstMs": 0.1600830000000002,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 69.138625,
+        "startMs": 0,
+        "firstMs": 0.16400000000000148,
+        "hash": "c54b28d0dd31134a"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 59.427082999999996,
+        "startMs": 1.4474170000000015,
+        "firstMs": 0.10450000000000159,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 68.609125,
+        "startMs": 1.4748749999999973,
+        "firstMs": 0.10516700000000867,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 67.77425,
+        "startMs": 1.5669579999999996,
+        "firstMs": 0.10999999999999943,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 68.91650000000001,
+        "startMs": 2.4623749999999944,
+        "firstMs": 0.17579200000000128,
+        "hash": "c54b28d0dd31134a"
+       },
+       {
+        "importMs": 63.911667,
+        "startMs": 1.4919170000000008,
+        "firstMs": 0.11504200000000253,
+        "hash": "c54b28d0dd31134a"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.09765625
+  },
+  "pipeline": {
+   "id": "keel/pipeline",
+   "startMs": 17.82787499999999,
+   "nopNs": 2.5829789999999946,
+   "kernels": [
+    {
+     "name": "canonicalJson",
+     "workload": "one stage identity: six modules, three inputs, options",
+     "equal": true,
+     "checked": 20023,
+     "hash": "d6a0b906678cba7e",
+     "batch": 8192,
+     "jsUs": 7.816233398437511,
+     "wasmUs": 9.749109863281259,
+     "innerUs": 5.1508281250000065,
+     "spreadJs": 0.059342063786268245,
+     "spreadWasm": 0.050663279204625176,
+     "wasmOzUs": 11.036188720703125,
+     "cold": {
+      "js": [
+       {
+        "importMs": 38.668917,
+        "startMs": 0,
+        "firstMs": 0.16791700000000276,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 36.120375,
+        "startMs": 0,
+        "firstMs": 0.16787500000000932,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 30.084291999999998,
+        "startMs": 0,
+        "firstMs": 0.16587499999999977,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 30.339833000000006,
+        "startMs": 0,
+        "firstMs": 0.16783399999999915,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 39.552166,
+        "startMs": 0,
+        "firstMs": 0.16216699999999662,
+        "hash": "d6a0b906678cba7e"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 39.02675,
+        "startMs": 22.128583000000006,
+        "firstMs": 0.6489580000000075,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 29.910542000000007,
+        "startMs": 22.236084000000005,
+        "firstMs": 0.6638750000000044,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 38.740292000000004,
+        "startMs": 22.199083,
+        "firstMs": 0.6629170000000073,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 39.598625000000006,
+        "startMs": 21.890167000000005,
+        "firstMs": 0.65679200000001,
+        "hash": "d6a0b906678cba7e"
+       },
+       {
+        "importMs": 38.93887500000001,
+        "startMs": 22.339708,
+        "firstMs": 0.6457090000000107,
+        "hash": "d6a0b906678cba7e"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.841796875
+  },
+  "proof": {
+   "id": "keel/proof",
+   "startMs": 4.168000000000006,
+   "nopNs": 3.3916459999999944,
+   "kernels": [
+    {
+     "name": "keccak256 seed",
+     "workload": "one 84 byte message",
+     "equal": true,
+     "checked": 1274,
+     "hash": "57c278db6a03df66",
+     "batch": 16384,
+     "jsUs": 5.476359069824216,
+     "wasmUs": 1.0328953857421872,
+     "innerUs": 0.6826528320312484,
+     "spreadJs": 0.03550119612034911,
+     "spreadWasm": 0.040627767320586906,
+     "wasmOzUs": 1.7191060180664075,
+     "cold": {
+      "js": [
+       {
+        "importMs": 32.086417000000004,
+        "startMs": 0,
+        "firstMs": 0.3934590000000071,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 40.139791,
+        "startMs": 0,
+        "firstMs": 0.40204199999999446,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 38.457750000000004,
+        "startMs": 0,
+        "firstMs": 0.40937500000001137,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 39.98029199999999,
+        "startMs": 0,
+        "firstMs": 0.4105419999999924,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 40.066083,
+        "startMs": 0,
+        "firstMs": 0.3972089999999895,
+        "hash": "57c278db6a03df66"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 40.877875,
+        "startMs": 7.198875000000001,
+        "firstMs": 0.2931250000000034,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 38.70079199999999,
+        "startMs": 6.9119170000000025,
+        "firstMs": 0.29470899999999745,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 40.901458999999996,
+        "startMs": 6.60199999999999,
+        "firstMs": 0.29966699999999946,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 38.888707999999994,
+        "startMs": 7.667833000000002,
+        "firstMs": 0.301124999999999,
+        "hash": "57c278db6a03df66"
+       },
+       {
+        "importMs": 35.839333,
+        "startMs": 7.173708000000005,
+        "firstMs": 0.29350000000000875,
+        "hash": "57c278db6a03df66"
+       }
+      ]
+     }
+    },
+    {
+     "name": "keccak256 4k",
+     "workload": "one 4096 byte message",
+     "equal": true,
+     "checked": 1274,
+     "hash": "847249f723200e22",
+     "batch": 512,
+     "jsUs": 162.28597070312478,
+     "wasmUs": 22.560953124999727,
+     "innerUs": 20.78409765625011,
+     "spreadJs": 0.012400647838848257,
+     "spreadWasm": 0.11076763573126842,
+     "wasmOzUs": 43.84993554687489,
+     "cold": {
+      "js": [
+       {
+        "importMs": 31.6665,
+        "startMs": 0,
+        "firstMs": 5.564999999999998,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 40.335584,
+        "startMs": 0,
+        "firstMs": 5.4962090000000074,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 40.416833999999994,
+        "startMs": 0,
+        "firstMs": 5.5574160000000035,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 38.32995900000001,
+        "startMs": 0,
+        "firstMs": 5.589500000000001,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 40.256208,
+        "startMs": 0,
+        "firstMs": 5.537750000000003,
+        "hash": "847249f723200e22"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 39.853083000000005,
+        "startMs": 7.221457999999998,
+        "firstMs": 0.34662500000000307,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 40.170209,
+        "startMs": 7.242582999999996,
+        "firstMs": 0.3458749999999924,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 37.307,
+        "startMs": 7.8764170000000036,
+        "firstMs": 0.3488749999999925,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 37.102208000000005,
+        "startMs": 7.385582999999997,
+        "firstMs": 0.3388750000000016,
+        "hash": "847249f723200e22"
+       },
+       {
+        "importMs": 40.23820800000001,
+        "startMs": 7.097249999999988,
+        "firstMs": 0.3537499999999909,
+        "hash": "847249f723200e22"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.64453125
+  },
+  "render": {
+   "id": "keel/render",
+   "startMs": 1.4399999999999977,
+   "nopNs": 3.8291874999999895,
+   "kernels": [
+    {
+     "name": "screenTile",
+     "workload": "all 13 screens at the 192 square tile",
+     "equal": true,
+     "checked": 256,
+     "hash": "6fe611c769b7a40d",
+     "batch": 8,
+     "jsUs": 5033.89575,
+     "wasmUs": 13068.984375000015,
+     "innerUs": 12948.057250000005,
+     "spreadJs": 0.04859245942866056,
+     "spreadWasm": 0.07325829402868234,
+     "wasmOzUs": 13597.833375000007,
+     "cold": {
+      "js": [
+       {
+        "importMs": 74.352958,
+        "startMs": 0,
+        "firstMs": 7.494291000000004,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 70.897625,
+        "startMs": 0,
+        "firstMs": 7.481999999999999,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 72.18941699999999,
+        "startMs": 0,
+        "firstMs": 7.265291000000005,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 74.02325,
+        "startMs": 0,
+        "firstMs": 7.474665999999999,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 76.376,
+        "startMs": 0,
+        "firstMs": 7.548542000000012,
+        "hash": "6fe611c769b7a40d"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 73.579792,
+        "startMs": 1.3867910000000023,
+        "firstMs": 14.416749999999993,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 73.92108400000001,
+        "startMs": 1.3078330000000022,
+        "firstMs": 13.489541999999986,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 78.62270900000001,
+        "startMs": 1.3647500000000008,
+        "firstMs": 14.720459000000005,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 74.26483400000001,
+        "startMs": 1.316584000000006,
+        "firstMs": 14.734416999999993,
+        "hash": "6fe611c769b7a40d"
+       },
+       {
+        "importMs": 74.67854200000001,
+        "startMs": 1.3710419999999885,
+        "firstMs": 15.229292000000001,
+        "hash": "6fe611c769b7a40d"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.7529296875
+  },
+  "replay": {
+   "id": "keel/replay",
+   "startMs": 2.4167500000000075,
+   "nopNs": 2.6207919999999945,
+   "kernels": [
+    {
+     "name": "transcriptNext",
+     "workload": "one link over 120 input words",
+     "equal": true,
+     "checked": 260,
+     "hash": "8fcd8f4df564e558",
+     "batch": 8192,
+     "jsUs": 12.030924560546886,
+     "wasmUs": 2.906295776367196,
+     "innerUs": 2.449610473632818,
+     "spreadJs": 0.046142755850114306,
+     "spreadWasm": 0.05352284647733532,
+     "wasmOzUs": 3.0009409179687503,
+     "cold": {
+      "js": [
+       {
+        "importMs": 37.274542000000004,
+        "startMs": 0,
+        "firstMs": 0.4251250000000084,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 28.5995,
+        "startMs": 0,
+        "firstMs": 0.39449999999999363,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 37.617708,
+        "startMs": 0,
+        "firstMs": 0.39620800000000145,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 36.234959,
+        "startMs": 0,
+        "firstMs": 0.37187500000000284,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 36.965833,
+        "startMs": 0,
+        "firstMs": 0.3985829999999879,
+        "hash": "8fcd8f4df564e558"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 32.617,
+        "startMs": 4.506500000000003,
+        "firstMs": 0.36470900000000483,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 37.242083,
+        "startMs": 4.621957999999992,
+        "firstMs": 0.37404200000000287,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 36.904624999999996,
+        "startMs": 4.6412090000000035,
+        "firstMs": 0.3439999999999941,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 36.542875,
+        "startMs": 4.462291999999991,
+        "firstMs": 0.3771250000000066,
+        "hash": "8fcd8f4df564e558"
+       },
+       {
+        "importMs": 36.98195799999999,
+        "startMs": 4.4737499999999955,
+        "firstMs": 0.3573339999999945,
+        "hash": "8fcd8f4df564e558"
+       }
+      ]
+     }
+    },
+    {
+     "name": "decodeTape",
+     "workload": "a tape of 2000 runs, as base64url",
+     "equal": true,
+     "checked": 819,
+     "hash": "bc02a2a18e7751e2",
+     "batch": 256,
+     "jsUs": 229.06494140625,
+     "wasmUs": 145.68928906250102,
+     "innerUs": 3.573078124999185,
+     "spreadJs": 0.027104366640023695,
+     "spreadWasm": 0.07700353207803991,
+     "wasmOzUs": 143.2043457031247,
+     "cold": {
+      "js": [
+       {
+        "importMs": 37.110167,
+        "startMs": 0,
+        "firstMs": 2.005915999999999,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 28.46275,
+        "startMs": 0,
+        "firstMs": 1.8937920000000048,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 37.24916699999999,
+        "startMs": 0,
+        "firstMs": 1.9085000000000036,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 37.398459,
+        "startMs": 0,
+        "firstMs": 1.9332089999999909,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 37.245791,
+        "startMs": 0,
+        "firstMs": 1.9975000000000023,
+        "hash": "bc02a2a18e7751e2"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 36.44412500000001,
+        "startMs": 4.4352910000000065,
+        "firstMs": 1.2732500000000044,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 35.551416999999994,
+        "startMs": 4.697917000000004,
+        "firstMs": 1.2515420000000006,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 37.137333,
+        "startMs": 4.554667000000009,
+        "firstMs": 1.279083,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 37.61475,
+        "startMs": 4.395125000000007,
+        "firstMs": 1.2336250000000035,
+        "hash": "bc02a2a18e7751e2"
+       },
+       {
+        "importMs": 28.612541000000007,
+        "startMs": 4.320416999999992,
+        "firstMs": 1.2814580000000007,
+        "hash": "bc02a2a18e7751e2"
+       }
+      ]
+     }
+    },
+    {
+     "name": "createHasher f64s",
+     "workload": "a checksum over 256 doubles",
+     "equal": true,
+     "checked": 260,
+     "hash": "ab78694b3d664850",
+     "batch": 8192,
+     "jsUs": 12.357447265625044,
+     "wasmUs": 3.2360280761718485,
+     "innerUs": 2.6438242187499794,
+     "spreadJs": 0.06446894845956196,
+     "spreadWasm": 0.045555898325206824,
+     "wasmOzUs": 4.266316772460921,
+     "cold": {
+      "js": [
+       {
+        "importMs": 36.949125,
+        "startMs": 0,
+        "firstMs": 0.20587500000000603,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 28.696666999999998,
+        "startMs": 0,
+        "firstMs": 0.20999999999999375,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 36.995375,
+        "startMs": 0,
+        "firstMs": 0.21004100000000392,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 34.9295,
+        "startMs": 0,
+        "firstMs": 0.20741600000000915,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 36.363125,
+        "startMs": 0,
+        "firstMs": 0.20016700000000753,
+        "hash": "ab78694b3d664850"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 37.693166,
+        "startMs": 4.587167000000008,
+        "firstMs": 0.2897920000000056,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 37.037833,
+        "startMs": 4.609875000000002,
+        "firstMs": 0.2916670000000039,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 36.951667,
+        "startMs": 4.652583000000007,
+        "firstMs": 0.29908399999999347,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 34.539334000000004,
+        "startMs": 4.541250000000005,
+        "firstMs": 0.2713329999999985,
+        "hash": "ab78694b3d664850"
+       },
+       {
+        "importMs": 36.83574999999999,
+        "startMs": 4.239082999999994,
+        "firstMs": 0.294124999999994,
+        "hash": "ab78694b3d664850"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.71044921875
+  },
+  "road": {
+   "id": "keel/road",
+   "startMs": 1.3913749999999965,
+   "nopNs": 2.565229000000002,
+   "kernels": [
+    {
+     "name": "fieldWindow",
+     "workload": "512 by 512 texels over a city of 60 roads",
+     "equal": true,
+     "checked": 0,
+     "hash": "c648b99369e5639a",
+     "batch": 1,
+     "jsUs": 74785.58400000009,
+     "wasmUs": 49171.20799999998,
+     "innerUs": 48335.37500000012,
+     "spreadJs": 0.01767442238600671,
+     "spreadWasm": 0.018459318713507596,
+     "wasmOzUs": 58973.50000000006,
+     "cold": {
+      "js": [
+       {
+        "importMs": 77.114416,
+        "startMs": 0,
+        "firstMs": 81.714584,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 66.62537499999999,
+        "startMs": 0,
+        "firstMs": 81.31016599999998,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 72.580083,
+        "startMs": 0,
+        "firstMs": 81.057583,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 80.23750000000001,
+        "startMs": 0,
+        "firstMs": 81.08087499999999,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 74.835792,
+        "startMs": 0,
+        "firstMs": 81.93062499999999,
+        "hash": "c648b99369e5639a"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 67.070625,
+        "startMs": 1.5286669999999987,
+        "firstMs": 50.43312499999996,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 71.91850000000001,
+        "startMs": 1.433917000000008,
+        "firstMs": 50.61699999999999,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 67.859959,
+        "startMs": 1.5252499999999998,
+        "firstMs": 51.128083000000004,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 70.21995899999999,
+        "startMs": 1.4936669999999879,
+        "firstMs": 49.39950000000002,
+        "hash": "c648b99369e5639a"
+       },
+       {
+        "importMs": 61.627250000000004,
+        "startMs": 1.5829169999999948,
+        "firstMs": 50.827207999999985,
+        "hash": "c648b99369e5639a"
+       }
+      ]
+     }
+    },
+    {
+     "name": "pathThrough",
+     "workload": "a closed 24 point circuit, about 2.5 km of samples",
+     "equal": true,
+     "checked": 0,
+     "hash": "b56fba19aeb71f80",
+     "batch": 256,
+     "jsUs": 334.0677109375001,
+     "wasmUs": 124.21142578124922,
+     "innerUs": 112.74804687499973,
+     "spreadJs": 0.02311702715020766,
+     "spreadWasm": 0.029436987243757064,
+     "wasmOzUs": 148.57063671875005,
+     "cold": {
+      "js": [
+       {
+        "importMs": 70.466042,
+        "startMs": 0,
+        "firstMs": 4.006874999999994,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 70.53608299999999,
+        "startMs": 0,
+        "firstMs": 4.0994170000000025,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 71.513417,
+        "startMs": 0,
+        "firstMs": 4.074124999999995,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 66.314625,
+        "startMs": 0,
+        "firstMs": 4.071708000000001,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 70.47408300000001,
+        "startMs": 0,
+        "firstMs": 4.015833000000001,
+        "hash": "b56fba19aeb71f80"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 71.91275,
+        "startMs": 1.5040419999999983,
+        "firstMs": 0.47979100000000585,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 67.39775,
+        "startMs": 1.4822089999999974,
+        "firstMs": 0.48962500000000375,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 71.220584,
+        "startMs": 2.041000000000011,
+        "firstMs": 0.48279200000000344,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 71.45445799999999,
+        "startMs": 1.5911669999999987,
+        "firstMs": 0.49158400000000313,
+        "hash": "b56fba19aeb71f80"
+       },
+       {
+        "importMs": 70.062041,
+        "startMs": 1.5498329999999925,
+        "firstMs": 0.4889170000000007,
+        "hash": "b56fba19aeb71f80"
+       }
+      ]
+     }
+    },
+    {
+     "name": "locate",
+     "workload": "one point near a 2.5 km path, with a hint",
+     "equal": true,
+     "checked": 0,
+     "hash": "886d2401af37f682",
+     "batch": 262144,
+     "jsUs": 0.3898663520813007,
+     "wasmUs": 0.1472198181152358,
+     "innerUs": 0.11018371582031256,
+     "spreadJs": 0.048275730819987636,
+     "spreadWasm": 0.046097753176310007,
+     "wasmOzUs": 0.19251998138427803,
+     "cold": {
+      "js": [
+       {
+        "importMs": 70.552917,
+        "startMs": 0,
+        "firstMs": 0.21204199999999673,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 70.693,
+        "startMs": 0,
+        "firstMs": 0.21725000000000705,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 70.034042,
+        "startMs": 0,
+        "firstMs": 0.19933299999999576,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 69.775,
+        "startMs": 0,
+        "firstMs": 0.21120799999999917,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 71.187125,
+        "startMs": 0,
+        "firstMs": 0.21770899999999926,
+        "hash": "886d2401af37f682"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 67.68475000000001,
+        "startMs": 1.6604170000000096,
+        "firstMs": 0.009665999999995734,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 70.293542,
+        "startMs": 1.5931250000000006,
+        "firstMs": 0.012708000000003494,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 71.06,
+        "startMs": 1.573166999999998,
+        "firstMs": 0.01037500000001046,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 71.841,
+        "startMs": 1.5015840000000082,
+        "firstMs": 0.012124999999997499,
+        "hash": "886d2401af37f682"
+       },
+       {
+        "importMs": 69.205834,
+        "startMs": 1.5273750000000064,
+        "firstMs": 0.016334000000000515,
+        "hash": "886d2401af37f682"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.29345703125
+  },
+  "runtime": {
+   "id": "keel/runtime",
+   "startMs": 2.307124999999999,
+   "nopNs": 2.5750209999999996,
+   "kernels": [
+    {
+     "name": "satisfies",
+     "workload": "eight version and range pairs of the repository's forms",
+     "equal": true,
+     "checked": 61083,
+     "hash": "be205967b5657978",
+     "batch": 16384,
+     "jsUs": 4.40202838134765,
+     "wasmUs": 4.052441955566407,
+     "innerUs": 0.5091323852539076,
+     "spreadJs": 0.02315147548350259,
+     "spreadWasm": 0.05195091712114368,
+     "wasmOzUs": 4.453145385742194,
+     "cold": {
+      "js": [
+       {
+        "importMs": 34.650917,
+        "startMs": 0,
+        "firstMs": 0.4002079999999921,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 37.284875,
+        "startMs": 0,
+        "firstMs": 0.4107919999999865,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 37.11375000000001,
+        "startMs": 0,
+        "firstMs": 0.399667000000008,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 36.089708,
+        "startMs": 0,
+        "firstMs": 0.3974580000000003,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 37.176874999999995,
+        "startMs": 0,
+        "firstMs": 0.4064589999999981,
+        "hash": "be205967b5657978"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 35.093625,
+        "startMs": 4.221874999999997,
+        "firstMs": 0.19220799999999372,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 37.217625,
+        "startMs": 4.127415999999997,
+        "firstMs": 0.18987500000000068,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 36.360625,
+        "startMs": 4.449332999999996,
+        "firstMs": 0.17770799999999554,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 31.927333999999995,
+        "startMs": 3.6735419999999976,
+        "firstMs": 0.17712500000000375,
+        "hash": "be205967b5657978"
+       },
+       {
+        "importMs": 37.422833,
+        "startMs": 4.011333000000008,
+        "firstMs": 0.1874169999999964,
+        "hash": "be205967b5657978"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.2373046875
+  },
+  "studio": {
+   "id": "keel/studio",
+   "startMs": 14.486834000000002,
+   "nopNs": 2.6119374999999962,
+   "kernels": [
+    {
+     "name": "loft",
+     "workload": "a shell half: 4 cornered body at 14 steps a corner, 7 step round bevels, both caps",
+     "equal": true,
+     "checked": 432,
+     "hash": "6951d73598d08e26",
+     "batch": 256,
+     "jsUs": 261.4462890625,
+     "wasmUs": 83.82308203125,
+     "innerUs": 59.08968359375022,
+     "spreadJs": 0.038348370131594735,
+     "spreadWasm": 0.10385452358760051,
+     "wasmOzUs": 141.93473437499992,
+     "cold": {
+      "js": [
+       {
+        "importMs": 39.03600000000001,
+        "startMs": 0,
+        "firstMs": 4.478583,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 44.761540999999994,
+        "startMs": 0,
+        "firstMs": 4.082374999999999,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 43.288333,
+        "startMs": 0,
+        "firstMs": 4.053167000000002,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 45.095333999999994,
+        "startMs": 0,
+        "firstMs": 3.9962079999999958,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 43.11858300000001,
+        "startMs": 0,
+        "firstMs": 4.0725419999999986,
+        "hash": "6951d73598d08e26"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 43.235749999999996,
+        "startMs": 18.325874999999996,
+        "firstMs": 0.9872080000000096,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 43.913833000000004,
+        "startMs": 19.632333000000003,
+        "firstMs": 0.9775000000000063,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 43.943332999999996,
+        "startMs": 18.611999999999995,
+        "firstMs": 0.6388340000000028,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 43.072250000000004,
+        "startMs": 19.141374999999996,
+        "firstMs": 0.681207999999998,
+        "hash": "6951d73598d08e26"
+       },
+       {
+        "importMs": 44.201125000000005,
+        "startMs": 18.93100000000001,
+        "firstMs": 0.6560829999999953,
+        "hash": "6951d73598d08e26"
+       }
+      ]
+     }
+    },
+    {
+     "name": "transformMesh",
+     "workload": "the same shell moved by a turn and a shift",
+     "equal": true,
+     "checked": 477,
+     "hash": "e47113327ee6d396",
+     "batch": 2048,
+     "jsUs": 49.41033935546879,
+     "wasmUs": 17.351338867187536,
+     "innerUs": 10.101888183593699,
+     "spreadJs": 0.03369819119276155,
+     "spreadWasm": 0.04413423608397605,
+     "wasmOzUs": 20.766011718750033,
+     "cold": {
+      "js": [
+       {
+        "importMs": 58.907000000000004,
+        "startMs": 0,
+        "firstMs": 0.8005420000000072,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 43.35337500000001,
+        "startMs": 0,
+        "firstMs": 0.8157080000000008,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 43.428083,
+        "startMs": 0,
+        "firstMs": 0.8588750000000118,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 44.053459,
+        "startMs": 0,
+        "firstMs": 0.8261660000000006,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 44.419833000000004,
+        "startMs": 0,
+        "firstMs": 0.8312499999999972,
+        "hash": "e47113327ee6d396"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 44.343917,
+        "startMs": 17.717875000000006,
+        "firstMs": 0.17149999999999466,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 43.606457999999996,
+        "startMs": 18.799791,
+        "firstMs": 0.17275000000000773,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 34.796625,
+        "startMs": 19.187708,
+        "firstMs": 0.1657910000000129,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 38.768875,
+        "startMs": 19.052833000000007,
+        "firstMs": 0.16270900000000665,
+        "hash": "e47113327ee6d396"
+       },
+       {
+        "importMs": 45.772208,
+        "startMs": 18.439458000000002,
+        "firstMs": 0.17745899999999892,
+        "hash": "e47113327ee6d396"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.05810546875
+  },
+  "targets": {
+   "id": "keel/targets",
+   "startMs": 0.5781670000000076,
+   "nopNs": 2.591124999999998,
+   "kernels": [
+    {
+     "name": "resolveTarget",
+     "workload": "one age against one device",
+     "equal": true,
+     "checked": 20768,
+     "hash": "5717e3f173fa816e",
+     "batch": 65536,
+     "jsUs": 0.5694154052734383,
+     "wasmUs": 1.4435723724365233,
+     "innerUs": 0.10615220642089598,
+     "spreadJs": 0.07278368735410574,
+     "spreadWasm": 0.06140160790505768,
+     "wasmOzUs": 1.4666550903320308,
+     "cold": {
+      "js": [
+       {
+        "importMs": 31.282917000000005,
+        "startMs": 0,
+        "firstMs": 0.20399999999999352,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 27.157332999999994,
+        "startMs": 0,
+        "firstMs": 0.1693339999999921,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 35.75424999999999,
+        "startMs": 0,
+        "firstMs": 0.19058300000000372,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 32.884334,
+        "startMs": 0,
+        "firstMs": 0.20300000000000296,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 29.738374999999998,
+        "startMs": 0,
+        "firstMs": 0.18258400000000563,
+        "hash": "5717e3f173fa816e"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 32.58629199999999,
+        "startMs": 0.8142089999999911,
+        "firstMs": 0.272790999999998,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 32.594292,
+        "startMs": 0.7372499999999889,
+        "firstMs": 0.25637500000000557,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 40.131333,
+        "startMs": 1.0498750000000001,
+        "firstMs": 0.29691699999999344,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 29.946166999999996,
+        "startMs": 0.8060419999999908,
+        "firstMs": 0.2615000000000123,
+        "hash": "5717e3f173fa816e"
+       },
+       {
+        "importMs": 29.191541,
+        "startMs": 0.7222079999999949,
+        "firstMs": 0.26575000000001125,
+        "hash": "5717e3f173fa816e"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.9013671875
+  },
+  "terrain": {
+   "id": "keel/terrain",
+   "startMs": 0.6434169999999995,
+   "nopNs": 2.325812500000012,
+   "kernels": [
+    {
+     "name": "flowField",
+     "workload": "256 by 256 map, one goal",
+     "equal": true,
+     "checked": 0,
+     "hash": "cffde17064559bcf",
+     "batch": 16,
+     "jsUs": 5764.044249999984,
+     "wasmUs": 3324.1614374999954,
+     "innerUs": 3202.479124999996,
+     "spreadJs": 0.1318347031253263,
+     "spreadWasm": 0.08878022865278253,
+     "wasmOzUs": 3913.6431875,
+     "cold": {
+      "js": [
+       {
+        "importMs": 104.766917,
+        "startMs": 0,
+        "firstMs": 14.186000000000035,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 104.930417,
+        "startMs": 0,
+        "firstMs": 14.635707999999966,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 104.196875,
+        "startMs": 0,
+        "firstMs": 14.108000000000004,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 104.79516699999999,
+        "startMs": 0,
+        "firstMs": 14.141209000000003,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 103.82079200000001,
+        "startMs": 0,
+        "firstMs": 14.761708999999996,
+        "hash": "cffde17064559bcf"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 118.22333300000001,
+        "startMs": 0.7153749999999945,
+        "firstMs": 3.6818329999999833,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 103.72475,
+        "startMs": 0.7019170000000088,
+        "firstMs": 3.7864170000000286,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 105.26825,
+        "startMs": 0.6425000000000125,
+        "firstMs": 3.694000000000017,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 104.602,
+        "startMs": 0.6687080000000094,
+        "firstMs": 3.697125000000028,
+        "hash": "cffde17064559bcf"
+       },
+       {
+        "importMs": 104.16050000000001,
+        "startMs": 0.8331670000000031,
+        "firstMs": 3.6994589999999903,
+        "hash": "cffde17064559bcf"
+       }
+      ]
+     }
+    },
+    {
+     "name": "autoTile",
+     "workload": "256 by 256 map, the default rules",
+     "equal": true,
+     "checked": 7,
+     "hash": "ce3147b4fc2bb992",
+     "batch": 1,
+     "jsUs": 97297.08299999993,
+     "wasmUs": 12078.625000000102,
+     "innerUs": 11588.583000000199,
+     "spreadJs": 0.1548765958379267,
+     "spreadWasm": 0.20421405582178898,
+     "wasmOzUs": 22689.87500000003,
+     "cold": {
+      "js": [
+       {
+        "importMs": 103.79504100000001,
+        "startMs": 0,
+        "firstMs": 107.98624999999998,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 104.250792,
+        "startMs": 0,
+        "firstMs": 108.25208299999997,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 100.21679200000001,
+        "startMs": 0,
+        "firstMs": 105.208958,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 106.837292,
+        "startMs": 0,
+        "firstMs": 105.68033400000002,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 102.788583,
+        "startMs": 0,
+        "firstMs": 106.67837499999996,
+        "hash": "ce3147b4fc2bb992"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 104.02729199999999,
+        "startMs": 0.6679169999999885,
+        "firstMs": 14.140207999999973,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 103.65204200000001,
+        "startMs": 0.640041999999994,
+        "firstMs": 14.235000000000014,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 104.946917,
+        "startMs": 0.6953330000000051,
+        "firstMs": 13.586250000000007,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 104.71029200000001,
+        "startMs": 0.6754160000000127,
+        "firstMs": 14.032209000000023,
+        "hash": "ce3147b4fc2bb992"
+       },
+       {
+        "importMs": 104.92708300000001,
+        "startMs": 0.6693329999999946,
+        "firstMs": 14.119833000000028,
+        "hash": "ce3147b4fc2bb992"
+       }
+      ]
+     }
+    },
+    {
+     "name": "steer",
+     "workload": "one unit's heading on the 256 by 256 field",
+     "equal": true,
+     "checked": 0,
+     "hash": "5aaf1e183f1faf12",
+     "batch": 2097152,
+     "jsUs": 0.03700145101547241,
+     "wasmUs": 0.046764035701751805,
+     "innerUs": 0.012282391071319603,
+     "spreadJs": 0.02959603154048797,
+     "spreadWasm": 0.02095244162738859,
+     "wasmOzUs": 0.053296744823455505,
+     "cold": {
+      "js": [
+       {
+        "importMs": 101.209667,
+        "startMs": 0,
+        "firstMs": 0.09983299999998962,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 107.688292,
+        "startMs": 0,
+        "firstMs": 0.10025000000001683,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 104.018917,
+        "startMs": 0,
+        "firstMs": 0.09770799999995461,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 103.859208,
+        "startMs": 0,
+        "firstMs": 0.10283300000003237,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 104.16433299999998,
+        "startMs": 0,
+        "firstMs": 0.09758299999998599,
+        "hash": "5aaf1e183f1faf12"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 104.6375,
+        "startMs": 0.6622079999999926,
+        "firstMs": 0.06170900000000756,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 103.5295,
+        "startMs": 0.6659170000000074,
+        "firstMs": 0.0667079999999487,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 104.65220799999999,
+        "startMs": 0.7060419999999965,
+        "firstMs": 0.06437500000004093,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 104.24458400000002,
+        "startMs": 0.6763750000000073,
+        "firstMs": 0.06433399999997391,
+        "hash": "5aaf1e183f1faf12"
+       },
+       {
+        "importMs": 103.20679099999998,
+        "startMs": 0.7157500000000141,
+        "firstMs": 0.07533300000000054,
+        "hash": "5aaf1e183f1faf12"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 4.9091796875
+  },
+  "tiles": {
+   "id": "keel/tiles",
+   "startMs": 1.305624999999992,
+   "nopNs": 3.8227915000000077,
+   "kernels": [
+    {
+     "name": "paintTileAtlas",
+     "workload": "blob47 at 32 texels a tile",
+     "equal": true,
+     "checked": 0,
+     "hash": "cf6affad02505ed1",
+     "batch": 1,
+     "jsUs": 15283.666999999923,
+     "wasmUs": 166628.66699999972,
+     "innerUs": 166281.12499999997,
+     "spreadJs": 0.040457110194817535,
+     "spreadWasm": 0.04520205397790039,
+     "wasmOzUs": 166620.50000000044,
+     "cold": {
+      "js": [
+       {
+        "importMs": 102.653167,
+        "startMs": 0,
+        "firstMs": 16.88945799999999,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 89.946584,
+        "startMs": 0,
+        "firstMs": 17.815167000000002,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 93.28045800000001,
+        "startMs": 0,
+        "firstMs": 17.862666999999988,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 94.03958300000001,
+        "startMs": 0,
+        "firstMs": 17.828333000000015,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 98.05908300000002,
+        "startMs": 0,
+        "firstMs": 17.97066699999999,
+        "hash": "cf6affad02505ed1"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 97.921834,
+        "startMs": 0.5488750000000095,
+        "firstMs": 168.613084,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 97.195583,
+        "startMs": 1.2730829999999855,
+        "firstMs": 171.01120899999998,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 93.14224999999999,
+        "startMs": 1.3847920000000045,
+        "firstMs": 168.57970799999998,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 100.96799999999999,
+        "startMs": 1.4879160000000127,
+        "firstMs": 164.670375,
+        "hash": "cf6affad02505ed1"
+       },
+       {
+        "importMs": 96.85737499999999,
+        "startMs": 1.337666999999982,
+        "firstMs": 169.68045899999998,
+        "hash": "cf6affad02505ed1"
+       }
+      ]
+     }
+    },
+    {
+     "name": "importTileAtlas",
+     "workload": "a 768 by 576 RPG Maker A2 sheet, 48 texels a tile, 4 variants",
+     "equal": true,
+     "checked": 0,
+     "hash": "d124bc1579fca34b",
+     "batch": 128,
+     "jsUs": 764.1614609374976,
+     "wasmUs": 308.349609375,
+     "innerUs": 142.83496093749903,
+     "spreadJs": 0.1048820394601915,
+     "spreadWasm": 0.47354132066507915,
+     "wasmOzUs": 1393.6210937499993,
+     "cold": {
+      "js": [
+       {
+        "importMs": 98.909458,
+        "startMs": 0,
+        "firstMs": 2.156125000000003,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 97.10145899999998,
+        "startMs": 0,
+        "firstMs": 2.165707999999995,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 97.02658399999999,
+        "startMs": 0,
+        "firstMs": 2.0391250000000127,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 93.60108399999999,
+        "startMs": 0,
+        "firstMs": 2.139083999999997,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 98.742917,
+        "startMs": 0,
+        "firstMs": 2.153290999999996,
+        "hash": "d124bc1579fca34b"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 97.552458,
+        "startMs": 1.441834,
+        "firstMs": 0.8999159999999904,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 98.036625,
+        "startMs": 1.4199160000000006,
+        "firstMs": 0.872792000000004,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 98.34329100000001,
+        "startMs": 1.3700419999999838,
+        "firstMs": 0.8830000000000098,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 98.090417,
+        "startMs": 1.3237079999999821,
+        "firstMs": 0.9129159999999956,
+        "hash": "d124bc1579fca34b"
+       },
+       {
+        "importMs": 94.52345799999999,
+        "startMs": 1.3876670000000217,
+        "firstMs": 0.8209589999999878,
+        "hash": "d124bc1579fca34b"
+       }
+      ]
+     }
+    },
+    {
+     "name": "blobIndex",
+     "workload": "one neighbour mask",
+     "equal": true,
+     "checked": 0,
+     "hash": "4e07408562bedb8b",
+     "batch": 16777216,
+     "jsUs": 0.004933347344398512,
+     "wasmUs": 0.005685451149940496,
+     "innerUs": 0.0003512750267982618,
+     "spreadJs": 0.04833297921026613,
+     "spreadWasm": 0.04982954424296809,
+     "wasmOzUs": 0.007514506578445448,
+     "cold": {
+      "js": [
+       {
+        "importMs": 104.730291,
+        "startMs": 0,
+        "firstMs": 0.012040999999982205,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 92.43641699999999,
+        "startMs": 0,
+        "firstMs": 0.010832999999990989,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 104.45649999999999,
+        "startMs": 0,
+        "firstMs": 0.014416999999980362,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 97.486167,
+        "startMs": 0,
+        "firstMs": 0.01187500000000341,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 98.871792,
+        "startMs": 0,
+        "firstMs": 0.011083999999982552,
+        "hash": "4e07408562bedb8b"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 99.07004200000002,
+        "startMs": 0.6138750000000073,
+        "firstMs": 0.27029199999998355,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 96.14158400000001,
+        "startMs": 1.4091669999999965,
+        "firstMs": 0.27199999999999136,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 93.91254199999999,
+        "startMs": 1.318667000000005,
+        "firstMs": 0.2660840000000064,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 98.123375,
+        "startMs": 1.3941659999999843,
+        "firstMs": 0.2664999999999793,
+        "hash": "4e07408562bedb8b"
+       },
+       {
+        "importMs": 97.64041600000002,
+        "startMs": 0.6382079999999917,
+        "firstMs": 0.2666659999999865,
+        "hash": "4e07408562bedb8b"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 7.16064453125
+  },
+  "tree-growth": {
+   "error": "Error: keel-modules isn't reachable from this checkout\n    at pinned (file:///Users/chad/work/engine-trial/tools/trial/tree-growth.mjs:17:20)\n    at Object.load (file:///Users/chad/work/engine-trial/tools/trial/tree-growth.mjs:58:19)\n    at setup (file:///Users/chad/work/engine-trial/tools/trial/run.mjs:24:38)\n    at file:///Users/chad/work/engine-trial/tools/trial/run.mjs:47:18\n\nNode.js v22.23.2\n"
+  },
+  "tree-mechanics": {
+   "id": "keel/tree-mechanics",
+   "startMs": 6.109875000000002,
+   "nopNs": 2.644333500000009,
+   "kernels": [
+    {
+     "name": "update",
+     "workload": "one step of a tree of 1652 internodes with 3304 leaves, wind, snow and a load, no breaks",
+     "equal": true,
+     "checked": 438,
+     "hash": "3ebffbe7a4bbc76f",
+     "batch": 32,
+     "jsUs": 703.9153437499976,
+     "wasmUs": 2713.5078124999977,
+     "innerUs": 2722.457031250002,
+     "spreadJs": 0.05450171542734407,
+     "spreadWasm": 0.10292211707055464,
+     "wasmOzUs": 2759.8802187499987,
+     "cold": {
+      "js": [
+       {
+        "importMs": 37.715624999999996,
+        "startMs": 0,
+        "firstMs": 13.522958000000003,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 36.8525,
+        "startMs": 0,
+        "firstMs": 13.265833,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 36.307166,
+        "startMs": 0,
+        "firstMs": 13.321124999999995,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 28.045125,
+        "startMs": 0,
+        "firstMs": 13.424290999999997,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 37.767959,
+        "startMs": 0,
+        "firstMs": 13.244457999999995,
+        "hash": "8539a87b28a7dc5f"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 36.973583999999995,
+        "startMs": 8.774000000000001,
+        "firstMs": 7.012874999999994,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 36.786083999999995,
+        "startMs": 8.745792000000009,
+        "firstMs": 6.9435,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 36.22774999999999,
+        "startMs": 6.630041999999989,
+        "firstMs": 6.557749999999999,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 38.612167,
+        "startMs": 7.284500000000008,
+        "firstMs": 6.453082999999992,
+        "hash": "8539a87b28a7dc5f"
+       },
+       {
+        "importMs": 33.092292,
+        "startMs": 8.665042,
+        "firstMs": 6.727707999999993,
+        "hash": "8539a87b28a7dc5f"
+       }
+      ]
+     }
+    },
+    {
+     "name": "gustAt",
+     "workload": "one call",
+     "equal": true,
+     "checked": 0,
+     "hash": "0e01ba7ef6f0b447",
+     "batch": 262144,
+     "jsUs": 0.004930973052978682,
+     "wasmUs": 0.2657235450744602,
+     "innerUs": 0.25461610412597785,
+     "spreadJs": 0.087805821487579,
+     "spreadWasm": 0.0747959816665557,
+     "wasmOzUs": 0.2783684730529798,
+     "cold": {
+      "js": [
+       {
+        "importMs": 36.948541000000006,
+        "startMs": 0,
+        "firstMs": 0.020167000000000712,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 36.792291000000006,
+        "startMs": 0,
+        "firstMs": 0.018875000000008413,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 36.335457999999996,
+        "startMs": 0,
+        "firstMs": 0.019417000000004236,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 35.883125,
+        "startMs": 0,
+        "firstMs": 0.018541999999996506,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 37.008417,
+        "startMs": 0,
+        "firstMs": 0.022500000000007958,
+        "hash": "0e01ba7ef6f0b447"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 36.681,
+        "startMs": 8.901250000000005,
+        "firstMs": 0.24829199999999219,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 37.08691700000001,
+        "startMs": 8.238,
+        "firstMs": 0.25124999999999886,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 37.719042,
+        "startMs": 7.299291999999994,
+        "firstMs": 0.2342920000000106,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 32.26775,
+        "startMs": 8.974499999999992,
+        "firstMs": 0.23670799999999304,
+        "hash": "0e01ba7ef6f0b447"
+       },
+       {
+        "importMs": 35.948833,
+        "startMs": 8.716667000000001,
+        "firstMs": 0.24579199999999446,
+        "hash": "0e01ba7ef6f0b447"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.712890625
+  },
+  "tree-render": {
+   "error": "\nError: keel-modules isn't reachable from this checkout\n    at pinned (file:///Users/chad/work/engine-trial/tools/trial/tree-growth.mjs:17:20)\n    at Object.load (file:///Users/chad/work/engine-trial/tools/trial/tree-render.mjs:8:19)\n    at setup (file:///Users/chad/work/engine-trial/tools/trial/run.mjs:24:38)\n    at file:///Users/chad/work/engine-trial/tools/trial/run.mjs:47:18\n\nNode.js v22.23.2\n"
+  },
+  "ui": {
+   "id": "keel/ui",
+   "startMs": 0.5889999999999986,
+   "nopNs": 2.6279789999999963,
+   "kernels": [
+    {
+     "name": "rasterize",
+     "workload": "a 64 pixel icon of 9 contours, 5 sub-scanlines",
+     "equal": true,
+     "checked": 272,
+     "hash": "369ccae31a6737ad",
+     "batch": 256,
+     "jsUs": 254.15250781249998,
+     "wasmUs": 72.3751640625001,
+     "innerUs": 68.67122265625002,
+     "spreadJs": 0.03738618615465281,
+     "spreadWasm": 0.042055604148561666,
+     "wasmOzUs": 71.21858984374984,
+     "cold": {
+      "js": [
+       {
+        "importMs": 132.469583,
+        "startMs": 0,
+        "firstMs": 2.6249579999999924,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 105.41762500000002,
+        "startMs": 0,
+        "firstMs": 2.351541999999995,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 112.03754099999999,
+        "startMs": 0,
+        "firstMs": 2.2837920000000054,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 113.857958,
+        "startMs": 0,
+        "firstMs": 2.3310830000000067,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 112.71054099999999,
+        "startMs": 0,
+        "firstMs": 2.3157500000000084,
+        "hash": "369ccae31a6737ad"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 116.45000000000002,
+        "startMs": 0.6502499999999998,
+        "firstMs": 0.44170800000000554,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 109.09383299999999,
+        "startMs": 0.6329589999999996,
+        "firstMs": 0.4273330000000044,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 113.82720800000001,
+        "startMs": 0.6101250000000107,
+        "firstMs": 0.40391700000000696,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 112.72508400000001,
+        "startMs": 0.6362499999999898,
+        "firstMs": 0.406833000000006,
+        "hash": "369ccae31a6737ad"
+       },
+       {
+        "importMs": 114.763416,
+        "startMs": 0.6550000000000011,
+        "firstMs": 0.4068749999999852,
+        "hash": "369ccae31a6737ad"
+       }
+      ]
+     }
+    },
+    {
+     "name": "crisp",
+     "workload": "the same icon's 64 by 64 coverage, with dropout control",
+     "equal": true,
+     "checked": 265,
+     "hash": "ef560fb8d77527fe",
+     "batch": 4096,
+     "jsUs": 28.29068994140621,
+     "wasmUs": 14.971750732421963,
+     "innerUs": 13.81423950195304,
+     "spreadJs": 0.04897939539621149,
+     "spreadWasm": 0.05947343117264078,
+     "wasmOzUs": 16.24884033203122,
+     "cold": {
+      "js": [
+       {
+        "importMs": 113.5745,
+        "startMs": 0,
+        "firstMs": 0.5293749999999875,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 113.24491699999999,
+        "startMs": 0,
+        "firstMs": 0.5237089999999966,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 122.267291,
+        "startMs": 0,
+        "firstMs": 0.5151249999999834,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 107.16720900000001,
+        "startMs": 0,
+        "firstMs": 0.5307079999999758,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 113.036125,
+        "startMs": 0,
+        "firstMs": 0.5215000000000032,
+        "hash": "ef560fb8d77527fe"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 114.77812500000002,
+        "startMs": 0.6391249999999786,
+        "firstMs": 0.1805840000000103,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 111.88508300000001,
+        "startMs": 0.8752500000000225,
+        "firstMs": 0.1720420000000047,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 111.394209,
+        "startMs": 0.6560420000000136,
+        "firstMs": 0.155208000000016,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 111.21562500000002,
+        "startMs": 0.6387500000000159,
+        "firstMs": 0.15004100000001586,
+        "hash": "ef560fb8d77527fe"
+       },
+       {
+        "importMs": 117.481041,
+        "startMs": 0.8075000000000045,
+        "firstMs": 0.172458000000006,
+        "hash": "ef560fb8d77527fe"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.326171875
+  },
+  "vehicle": {
+   "id": "keel/vehicle",
+   "startMs": 2.2152909999999935,
+   "nopNs": 2.617750000000001,
+   "kernels": [
+    {
+     "name": "stepVehicle",
+     "workload": "60 steps of the default coupe on FLAT, arcade 0.6",
+     "equal": true,
+     "checked": 11480,
+     "hash": "b383326214e884c5",
+     "batch": 64,
+     "jsUs": 1571.4615937500014,
+     "wasmUs": 191.20964062499723,
+     "innerUs": 150.67382812500085,
+     "spreadJs": 0.0297327999047698,
+     "spreadWasm": 0.14993629783149037,
+     "wasmOzUs": 326.39778125000163,
+     "cold": {
+      "js": [
+       {
+        "importMs": 87.013041,
+        "startMs": 0,
+        "firstMs": 11.280584000000005,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 76.038125,
+        "startMs": 0,
+        "firstMs": 11.047792000000001,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 73.435583,
+        "startMs": 0,
+        "firstMs": 11.04058400000001,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 73.514583,
+        "startMs": 0,
+        "firstMs": 9.022707999999994,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 74.968042,
+        "startMs": 0,
+        "firstMs": 11.149833000000015,
+        "hash": "b383326214e884c5"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 94.36879199999998,
+        "startMs": 1.809375000000017,
+        "firstMs": 1.848667000000006,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 71.31058300000001,
+        "startMs": 1.7425420000000003,
+        "firstMs": 1.71904099999999,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 73.34283300000001,
+        "startMs": 1.659708000000009,
+        "firstMs": 1.6524579999999958,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 75.43758299999999,
+        "startMs": 1.7956250000000011,
+        "firstMs": 1.7092080000000038,
+        "hash": "b383326214e884c5"
+       },
+       {
+        "importMs": 75.904208,
+        "startMs": 2.288291000000001,
+        "firstMs": 1.828792000000007,
+        "hash": "b383326214e884c5"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.04833984375
+  },
+  "view": {
+   "id": "keel/view",
+   "startMs": 0.7880000000000109,
+   "nopNs": 3.329437499999983,
+   "kernels": [
+    {
+     "name": "terrainChunkMesh",
+     "workload": "one 32 by 32 chunk of a 64 by 64 bumpy map",
+     "equal": true,
+     "checked": 239,
+     "hash": "4953a48e0836b390",
+     "batch": 64,
+     "jsUs": 1651.1432343749989,
+     "wasmUs": 641.4485624999991,
+     "innerUs": 414.8867187499974,
+     "spreadJs": 0.03433305826823413,
+     "spreadWasm": 0.025409407827618753,
+     "wasmOzUs": 932.5240937499971,
+     "cold": {
+      "js": [
+       {
+        "importMs": 186.497417,
+        "startMs": 0,
+        "firstMs": 6.082124999999991,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 181.81679200000002,
+        "startMs": 0,
+        "firstMs": 5.761334000000005,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 176.611667,
+        "startMs": 0,
+        "firstMs": 5.983041000000014,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 173.98499999999999,
+        "startMs": 0,
+        "firstMs": 6.400082999999995,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 178.977084,
+        "startMs": 0,
+        "firstMs": 5.774624999999986,
+        "hash": "4953a48e0836b390"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 180.281333,
+        "startMs": 0.47620900000001143,
+        "firstMs": 1.3496660000000134,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 182.081791,
+        "startMs": 0.5803749999999752,
+        "firstMs": 1.3796660000000145,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 175.287916,
+        "startMs": 0.5795420000000036,
+        "firstMs": 1.4007080000000087,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 182.48033400000003,
+        "startMs": 0.5132499999999993,
+        "firstMs": 1.4520410000000084,
+        "hash": "4953a48e0836b390"
+       },
+       {
+        "importMs": 185.12687499999998,
+        "startMs": 0.5337499999999977,
+        "firstMs": 1.3369590000000073,
+        "hash": "4953a48e0836b390"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.04443359375
+  },
+  "world": {
+   "id": "keel/world",
+   "startMs": 0.7104580000000169,
+   "nopNs": 2.5899794999999983,
+   "kernels": [
+    {
+     "name": "namedStream.f",
+     "workload": "one draw from a stream made once",
+     "equal": true,
+     "checked": 4019,
+     "hash": "a9a03bfbb6c95925",
+     "batch": 1048576,
+     "jsUs": 0.11098436450958252,
+     "wasmUs": 0.03179454803466791,
+     "innerUs": 0.019105395317077632,
+     "spreadJs": 0.04707533862291395,
+     "spreadWasm": 0.023819730645797246,
+     "wasmOzUs": 0.03648177719116179,
+     "cold": {
+      "js": [
+       {
+        "importMs": 134.024292,
+        "startMs": 0,
+        "firstMs": 0.04812499999999886,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 125.57220800000002,
+        "startMs": 0,
+        "firstMs": 0.039917000000002645,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 137.81241699999998,
+        "startMs": 0,
+        "firstMs": 0.04475000000002183,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 136.091667,
+        "startMs": 0,
+        "firstMs": 0.04045799999997257,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 137.33575000000002,
+        "startMs": 0,
+        "firstMs": 0.04750000000001364,
+        "hash": "a9a03bfbb6c95925"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 137.532375,
+        "startMs": 0.707792000000012,
+        "firstMs": 0.030082999999990534,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 127.112292,
+        "startMs": 0.6902079999999842,
+        "firstMs": 0.025791999999995596,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 135.130208,
+        "startMs": 0.6957919999999831,
+        "firstMs": 0.029291000000000622,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 134.611333,
+        "startMs": 0.6707499999999982,
+        "firstMs": 0.027375000000006366,
+        "hash": "a9a03bfbb6c95925"
+       },
+       {
+        "importMs": 136.79075,
+        "startMs": 0.727499999999992,
+        "firstMs": 0.02487500000000864,
+        "hash": "a9a03bfbb6c95925"
+       }
+      ]
+     }
+    },
+    {
+     "name": "worldSeed",
+     "workload": "one text seed to bytes32",
+     "equal": true,
+     "checked": 0,
+     "hash": "1e68ce6396f3428e",
+     "batch": 65536,
+     "jsUs": 1.88799476623535,
+     "wasmUs": 0.6808694152832042,
+     "innerUs": 0.3858273773193338,
+     "spreadJs": 0.029238006047363416,
+     "spreadWasm": 0.07732734775273661,
+     "wasmOzUs": 0.7932332458496089,
+     "cold": {
+      "js": [
+       {
+        "importMs": 130.60625000000002,
+        "startMs": 0,
+        "firstMs": 0.08108400000000415,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 135.330833,
+        "startMs": 0,
+        "firstMs": 0.07458400000001575,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 136.854791,
+        "startMs": 0,
+        "firstMs": 0.08441700000000196,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 137.43625,
+        "startMs": 0,
+        "firstMs": 0.08174999999999955,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 136.524792,
+        "startMs": 0,
+        "firstMs": 0.08333300000001032,
+        "hash": "1e68ce6396f3428e"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 135.83129200000002,
+        "startMs": 0.6549590000000194,
+        "firstMs": 0.24433300000001168,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 130.70695899999998,
+        "startMs": 1.3330829999999878,
+        "firstMs": 0.35145800000000804,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 131.93841700000002,
+        "startMs": 0.699750000000023,
+        "firstMs": 0.24395799999999213,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 135.922375,
+        "startMs": 0.689249999999987,
+        "firstMs": 0.24750000000000227,
+        "hash": "1e68ce6396f3428e"
+       },
+       {
+        "importMs": 136.419625,
+        "startMs": 0.6842919999999992,
+        "firstMs": 0.23654100000001677,
+        "hash": "1e68ce6396f3428e"
+       }
+      ]
+     }
+    },
+    {
+     "name": "parseLocks",
+     "workload": "six locks of lock text, ~150 characters",
+     "equal": true,
+     "checked": 0,
+     "hash": "cc81845f554d51fc",
+     "batch": 8192,
+     "jsUs": 13.604075073242239,
+     "wasmUs": 6.607569458007778,
+     "innerUs": 3.3821970214843455,
+     "spreadJs": 0.09280808202225622,
+     "spreadWasm": 0.05130008458094984,
+     "wasmOzUs": 8.325286865234371,
+     "cold": {
+      "js": [
+       {
+        "importMs": 140.29425,
+        "startMs": 0,
+        "firstMs": 0.12941699999998946,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 134.68,
+        "startMs": 0,
+        "firstMs": 0.11704199999999787,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 135.053167,
+        "startMs": 0,
+        "firstMs": 0.1333750000000009,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 134.766209,
+        "startMs": 0,
+        "firstMs": 0.11845800000000395,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 136.44525000000002,
+        "startMs": 0,
+        "firstMs": 0.11916700000000446,
+        "hash": "cc81845f554d51fc"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 139.91558300000003,
+        "startMs": 0.7060000000000173,
+        "firstMs": 1.7136659999999893,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 136.308208,
+        "startMs": 0.6606669999999895,
+        "firstMs": 1.6885829999999942,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 136.114958,
+        "startMs": 0.6678330000000017,
+        "firstMs": 1.7060000000000173,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 132.687,
+        "startMs": 0.6854999999999905,
+        "firstMs": 1.703000000000003,
+        "hash": "cc81845f554d51fc"
+       },
+       {
+        "importMs": 136.34750000000003,
+        "startMs": 0.6454590000000167,
+        "firstMs": 1.7348750000000166,
+        "hash": "cc81845f554d51fc"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 6.17138671875
+  },
+  "worldgen": {
+   "id": "keel/worldgen",
+   "startMs": 1.978541000000007,
+   "nopNs": 2.592000000000013,
+   "kernels": [
+    {
+     "name": "simplex2",
+     "workload": "one point",
+     "equal": true,
+     "checked": 0,
+     "hash": "21470c80def84270",
+     "batch": 4194304,
+     "jsUs": 0.02509437012672422,
+     "wasmUs": 0.02862361073493948,
+     "innerUs": 0.021778951168060404,
+     "spreadJs": 0.0481864831048697,
+     "spreadWasm": 0.0341510439388286,
+     "wasmOzUs": 0.053331116676330594,
+     "cold": {
+      "js": [
+       {
+        "importMs": 237.27412499999997,
+        "startMs": 0,
+        "firstMs": 0.0779590000000212,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 230.682292,
+        "startMs": 0,
+        "firstMs": 0.07375000000001819,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 238.551416,
+        "startMs": 0,
+        "firstMs": 0.08445799999998371,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 234.843042,
+        "startMs": 0,
+        "firstMs": 0.07762499999995498,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 230.61545800000002,
+        "startMs": 0,
+        "firstMs": 0.08566600000000335,
+        "hash": "21470c80def84270"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 236.680791,
+        "startMs": 1.0316660000000297,
+        "firstMs": 0.20795900000001666,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 240.608917,
+        "startMs": 1.3015419999999835,
+        "firstMs": 0.2111250000000382,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 236.28170799999998,
+        "startMs": 1.2768330000000105,
+        "firstMs": 0.21316600000000108,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 233.93600000000004,
+        "startMs": 1.3590000000000373,
+        "firstMs": 0.21216599999996788,
+        "hash": "21470c80def84270"
+       },
+       {
+        "importMs": 238.90395900000001,
+        "startMs": 1.3886250000000473,
+        "firstMs": 0.21166600000003655,
+        "hash": "21470c80def84270"
+       }
+      ]
+     }
+    },
+    {
+     "name": "overworld.block",
+     "workload": "one 64 by 64 block, all stages, default params",
+     "equal": true,
+     "checked": 26,
+     "hash": "1cdaf033dbfc3653",
+     "batch": 4,
+     "jsUs": 22605.22925000009,
+     "wasmUs": 13161.416500000087,
+     "innerUs": 13131.041750000122,
+     "spreadJs": 0.052743603562434384,
+     "spreadWasm": 0.054552600778185675,
+     "wasmOzUs": 21348.30224999996,
+     "cold": {
+      "js": [
+       {
+        "importMs": 237.48437500000003,
+        "startMs": 0,
+        "firstMs": 49.66366700000003,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 238.33629200000001,
+        "startMs": 0,
+        "firstMs": 50.06062499999996,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 236.89529200000004,
+        "startMs": 0,
+        "firstMs": 49.19191699999999,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 239.412292,
+        "startMs": 0,
+        "firstMs": 49.423415999999975,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 235.8755,
+        "startMs": 0,
+        "firstMs": 49.74987500000003,
+        "hash": "1cdaf033dbfc3653"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 240.134542,
+        "startMs": 1.2429169999999772,
+        "firstMs": 16.991417000000013,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 237.049167,
+        "startMs": 1.240165999999988,
+        "firstMs": 16.97383400000001,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 237.04304199999996,
+        "startMs": 1.2485829999999964,
+        "firstMs": 16.883209000000022,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 239.962667,
+        "startMs": 1.2988750000000095,
+        "firstMs": 16.953208000000018,
+        "hash": "1cdaf033dbfc3653"
+       },
+       {
+        "importMs": 237.583834,
+        "startMs": 1.2396669999999972,
+        "firstMs": 16.904291999999998,
+        "hash": "1cdaf033dbfc3653"
+       }
+      ]
+     }
+    },
+    {
+     "name": "generateDungeon",
+     "workload": "one 84 by 64 rooms dungeon",
+     "equal": true,
+     "checked": 0,
+     "hash": "644cc1abe76495fe",
+     "batch": 128,
+     "jsUs": 919.3518828124993,
+     "wasmUs": 337.1640625000012,
+     "innerUs": 239.27636718750023,
+     "spreadJs": 0.08502082407052271,
+     "spreadWasm": 0.03764935004749745,
+     "wasmOzUs": 444.0774687500024,
+     "cold": {
+      "js": [
+       {
+        "importMs": 239.36287500000003,
+        "startMs": 0,
+        "firstMs": 5.206708000000049,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 229.601875,
+        "startMs": 0,
+        "firstMs": 5.132499999999993,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 238.73287500000004,
+        "startMs": 0,
+        "firstMs": 5.199833000000012,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 237.361708,
+        "startMs": 0,
+        "firstMs": 5.299459000000013,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 239.024,
+        "startMs": 0,
+        "firstMs": 5.171459000000027,
+        "hash": "644cc1abe76495fe"
+       }
+      ],
+      "wasm": [
+       {
+        "importMs": 238.28591699999998,
+        "startMs": 1.2592500000000086,
+        "firstMs": 3.5250839999999926,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 237.581709,
+        "startMs": 1.5020830000000274,
+        "firstMs": 3.800666999999976,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 238.8885,
+        "startMs": 1.2293750000000045,
+        "firstMs": 3.5634170000000154,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 235.38716699999998,
+        "startMs": 1.0493339999999876,
+        "firstMs": 3.73112500000002,
+        "hash": "644cc1abe76495fe"
+       },
+       {
+        "importMs": 238.597375,
+        "startMs": 1.0412079999999833,
+        "firstMs": 3.664332999999999,
+        "hash": "644cc1abe76495fe"
+       }
+      ]
+     }
+    }
+   ],
+   "sink": true,
+   "loadBefore": 5.615234375
+  }
+ },
+ "finishedLoad": [
+  5.41162109375,
+  5.71875,
+  5.4775390625
+ ],
+ "finished": "2026-11-01T15:47:37.184Z"
+}

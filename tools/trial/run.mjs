@@ -49,7 +49,8 @@ if (rest[0] === "--verify") {
   const names = rest[1].split("|"), js = await setup(), kp = await startPart(readFileSync(wasmPath));
   const real = kp.x;
   kp.x = new Proxy(real, { get: (t, k) => t[k] ?? (() => 0) });
-  const glue = (await import(pathToFileURL(gluePath).href)).overrides(kp, js);
+  // A trimmed glue has only what earned its place. A check may also use a neighbour, which is then JavaScript, as on a host.
+  const glue = { ...js, ...(await import(pathToFileURL(gluePath).href)).overrides(kp, js) };
   const out = [];
   for (const k of spec.kernels.filter((x) => names.includes(x.name))) {
     const made = await k.make(js, glue, kp);

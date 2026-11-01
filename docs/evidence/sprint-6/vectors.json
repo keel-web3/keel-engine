@@ -1,0 +1,359 @@
+{
+ "contract": {
+  "ads": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "pickSlot"
+   ]
+  },
+  "alchemy": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "evalExpr"
+   ]
+  },
+  "architecture": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "trafficSignSolids",
+    "frameOf"
+   ]
+  },
+  "arena": {
+   "vectors": 2,
+   "failures": [],
+   "replaced": [
+    "settlementTree",
+    "entrantsDigest"
+   ]
+  },
+  "audio": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "partials",
+    "pluck"
+   ]
+  },
+  "bake": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "lookMesh",
+    "poseMatrices",
+    "mulMatrix"
+   ]
+  },
+  "biome": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "noise2",
+    "fbm",
+    "reliefHeight"
+   ]
+  },
+  "builder": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "greedyGrid",
+    "greedyBoxes"
+   ]
+  },
+  "camera": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "dirOf",
+    "armPath",
+    "bonnetCrest"
+   ]
+  },
+  "capture": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "exportGameBoyBackground"
+   ]
+  },
+  "city": {
+   "vectors": 6,
+   "failures": [],
+   "replaced": [
+    "groundAt",
+    "generateCity",
+    "generateCityWorld"
+   ]
+  },
+  "codec": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "sha256",
+    "decode",
+    "encodeRetroClip"
+   ]
+  },
+  "controls": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "stickValue"
+   ]
+  },
+  "core": {
+   "vectors": 7,
+   "failures": [],
+   "replaced": [
+    "fbm2",
+    "createQuantizer",
+    "encodeGif"
+   ]
+  },
+  "decal": {
+   "vectors": 2,
+   "failures": [],
+   "replaced": [
+    "rasterize",
+    "imageTexels"
+   ]
+  },
+  "driver": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "drive",
+    "mistakeAt"
+   ]
+  },
+  "elevation": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "addHills"
+   ]
+  },
+  "flora": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "plantGeometry",
+    "createFloraMotion"
+   ]
+  },
+  "handheld": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "domeKey"
+   ]
+  },
+  "import": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "voxelize"
+   ]
+  },
+  "input": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "codeOf",
+    "createInput"
+   ]
+  },
+  "level": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "canonical",
+    "generateLevel",
+    "encodeLevel"
+   ]
+  },
+  "lit": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "torus",
+    "earcut",
+    "Matrix4"
+   ]
+  },
+  "lod": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "boxDistance"
+   ]
+  },
+  "materials": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "paintProceduralAtlas",
+    "quantize",
+    "resampleArea"
+   ]
+  },
+  "particles": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "motionAt",
+    "createParticles"
+   ]
+  },
+  "physics": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "boxDistance",
+    "createCharacter"
+   ]
+  },
+  "pipeline": {
+   "vectors": 1,
+   "failures": [],
+   "replaced": [
+    "canonicalJson"
+   ]
+  },
+  "proof": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "keccak256"
+   ]
+  },
+  "render": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "screenTile"
+   ]
+  },
+  "replay": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "transcriptNext",
+    "decodeTape",
+    "createHasher"
+   ]
+  },
+  "road": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "pathThrough",
+    "fieldWindow",
+    "locate"
+   ]
+  },
+  "runtime": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "satisfies"
+   ]
+  },
+  "studio": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "loft",
+    "slab",
+    "triangulate",
+    "transformMesh"
+   ]
+  },
+  "targets": {
+   "vectors": 1,
+   "failures": [],
+   "replaced": [
+    "resolveTarget"
+   ]
+  },
+  "terrain": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "flowField",
+    "steer",
+    "autoTile"
+   ]
+  },
+  "tiles": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "blobIndex",
+    "paintTileAtlas",
+    "importTileAtlas"
+   ]
+  },
+  "tree-mechanics": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "gustAt",
+    "createTreeMechanics"
+   ]
+  },
+  "ui": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "rasterize",
+    "crisp"
+   ]
+  },
+  "vehicle": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "stepVehicle"
+   ]
+  },
+  "view": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "terrainRectMesh",
+    "terrainChunkMesh"
+   ]
+  },
+  "world": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "worldSeed",
+    "namedStream",
+    "parseLocks"
+   ]
+  },
+  "worldgen": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "simplex2",
+    "createOverworld",
+    "generateDungeon"
+   ]
+  }
+ },
+ "suites": {
+  "exit": 0,
+  "tail": [
+   "lit-scene              14 cases       14 pass      0 fail",
+   "lit-shader            129 cases      129 pass      0 fail",
+   "wasm32 emscripten Clang 24.0.0git: 57 suites, 24518 cases, 0 failed"
+  ]
+ }
+}

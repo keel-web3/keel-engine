@@ -168,7 +168,8 @@ test("catalog.v2_keeps_every_v1_field_and_adds_an_envelope", async () => {
   const local = v1.modules.map((m) => ({ id: m.id, version: m.version, outputDigest: m.output.digest }));
   const [a, b] = await Promise.all([resolveEngineModules(v1, "all", { chainId: 1, local }), resolveEngineModules(v2 as unknown as EngineCatalog, "all", { chainId: 1, local })]);
   assert.deepEqual(a.map((m) => [m.id, m.digest, m.local]), b.map((m) => [m.id, m.digest, m.local]));
-  assert.equal(readFileSync(join(root, ENGINE_CATALOG_V2_FILE), "utf8"), catalogV2Text(v2));
+  // With the kernels that earned it added, which changes nothing above: dual.test.ts holds them to the bytes of @1.
+  assert.equal(readFileSync(join(root, ENGINE_CATALOG_V2_FILE), "utf8"), catalogV2Text(upgradeCatalog(v1, JSON.parse(readFileSync(join(root, "catalog/parts/index.json"), "utf8")))));
 });
 
 test("catalog.v2_refuses_an_envelope_naming_other_bytes", () => {

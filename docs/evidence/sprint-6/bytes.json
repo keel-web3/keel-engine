@@ -1,0 +1,1043 @@
+{
+ "floor": {
+  "oz": {
+   "raw": 7089,
+   "gzip": 3116,
+   "brotli": 2615
+  },
+  "o3": {
+   "raw": 7092,
+   "gzip": 3114,
+   "brotli": 2613
+  }
+ },
+ "modules": {
+  "ads": {
+   "id": "keel/ads",
+   "js": {
+    "raw": 8890,
+    "gzip": 4044,
+    "brotli": 3611
+   },
+   "oz": {
+    "raw": 7817,
+    "gzip": 3590,
+    "brotli": 3047
+   },
+   "o3": {
+    "raw": 8382,
+    "gzip": 3738,
+    "brotli": 3145
+   },
+   "glue": {
+    "raw": 1403,
+    "gzip": 724,
+    "brotli": 666
+   }
+  },
+  "alchemy": {
+   "id": "keel/alchemy",
+   "js": {
+    "raw": 16555,
+    "gzip": 7015,
+    "brotli": 6361
+   },
+   "oz": {
+    "raw": 13563,
+    "gzip": 6105,
+    "brotli": 5190
+   },
+   "o3": {
+    "raw": 14599,
+    "gzip": 6488,
+    "brotli": 5481
+   },
+   "glue": {
+    "raw": 1879,
+    "gzip": 943,
+    "brotli": 870
+   }
+  },
+  "architecture": {
+   "id": "keel/architecture",
+   "js": {
+    "raw": 126031,
+    "gzip": 48711,
+    "brotli": 42579
+   },
+   "oz": {
+    "raw": 46329,
+    "gzip": 27849,
+    "brotli": 25269
+   },
+   "o3": {
+    "raw": 61683,
+    "gzip": 30902,
+    "brotli": 27914
+   },
+   "glue": {
+    "raw": 2168,
+    "gzip": 1082,
+    "brotli": 993
+   }
+  },
+  "arena": {
+   "id": "keel/arena",
+   "js": {
+    "raw": 7356,
+    "gzip": 2816,
+    "brotli": 2547
+   },
+   "oz": {
+    "raw": 15079,
+    "gzip": 7213,
+    "brotli": 6183
+   },
+   "o3": {
+    "raw": 16611,
+    "gzip": 7662,
+    "brotli": 6462
+   },
+   "glue": {
+    "raw": 2343,
+    "gzip": 1157,
+    "brotli": 1071
+   }
+  },
+  "audio": {
+   "id": "keel/audio",
+   "js": {
+    "raw": 156455,
+    "gzip": 59533,
+    "brotli": 51704
+   },
+   "oz": {
+    "raw": 23213,
+    "gzip": 11465,
+    "brotli": 10103
+   },
+   "o3": {
+    "raw": 28772,
+    "gzip": 12804,
+    "brotli": 11220
+   },
+   "glue": {
+    "raw": 1548,
+    "gzip": 774,
+    "brotli": 713
+   }
+  },
+  "bake": {
+   "id": "keel/bake",
+   "js": {
+    "raw": 320096,
+    "gzip": 118926,
+    "brotli": 99984
+   },
+   "oz": {
+    "raw": 49152,
+    "gzip": 22867,
+    "brotli": 20158
+   },
+   "o3": {
+    "raw": 63709,
+    "gzip": 27298,
+    "brotli": 23029
+   },
+   "glue": {
+    "raw": 2994,
+    "gzip": 1323,
+    "brotli": 1213
+   }
+  },
+  "biome": {
+   "id": "keel/biome",
+   "js": {
+    "raw": 38772,
+    "gzip": 12535,
+    "brotli": 10833
+   },
+   "oz": {
+    "raw": 17750,
+    "gzip": 8631,
+    "brotli": 7491
+   },
+   "o3": {
+    "raw": 19705,
+    "gzip": 8778,
+    "brotli": 7586
+   },
+   "glue": {
+    "raw": 1266,
+    "gzip": 650,
+    "brotli": 581
+   }
+  },
+  "builder": {
+   "id": "keel/builder",
+   "js": {
+    "raw": 134667,
+    "gzip": 48024,
+    "brotli": 41867
+   },
+   "oz": {
+    "raw": 18006,
+    "gzip": 8305,
+    "brotli": 7146
+   },
+   "o3": {
+    "raw": 19673,
+    "gzip": 8447,
+    "brotli": 7223
+   },
+   "glue": {
+    "raw": 1720,
+    "gzip": 872,
+    "brotli": 797
+   }
+  },
+  "camera": {
+   "id": "keel/camera",
+   "js": {
+    "raw": 17838,
+    "gzip": 7642,
+    "brotli": 6992
+   },
+   "oz": {
+    "raw": 37719,
+    "gzip": 17332,
+    "brotli": 14969
+   },
+   "o3": {
+    "raw": 49628,
+    "gzip": 20389,
+    "brotli": 17286
+   },
+   "glue": {
+    "raw": 2217,
+    "gzip": 1039,
+    "brotli": 968
+   }
+  },
+  "capture": {
+   "id": "keel/capture",
+   "js": {
+    "raw": 11662,
+    "gzip": 5290,
+    "brotli": 4744
+   },
+   "oz": {
+    "raw": 50876,
+    "gzip": 21508,
+    "brotli": 18552
+   },
+   "o3": {
+    "raw": 67888,
+    "gzip": 27130,
+    "brotli": 22490
+   },
+   "glue": {
+    "raw": 2076,
+    "gzip": 1091,
+    "brotli": 991
+   }
+  },
+  "city": {
+   "id": "keel/city",
+   "js": {
+    "raw": 93897,
+    "gzip": 38379,
+    "brotli": 33825
+   },
+   "oz": {
+    "raw": 170534,
+    "gzip": 80130,
+    "brotli": 69755
+   },
+   "o3": {
+    "raw": 306372,
+    "gzip": 112358,
+    "brotli": 91436
+   },
+   "glue": {
+    "raw": 3637,
+    "gzip": 1688,
+    "brotli": 1549
+   }
+  },
+  "codec": {
+   "id": "keel/codec",
+   "js": {
+    "raw": 131911,
+    "gzip": 47280,
+    "brotli": 41085
+   },
+   "oz": {
+    "raw": 199981,
+    "gzip": 86861,
+    "brotli": 73126
+   },
+   "o3": {
+    "raw": 359237,
+    "gzip": 129421,
+    "brotli": 101086
+   },
+   "glue": {
+    "raw": 2572,
+    "gzip": 1219,
+    "brotli": 1114
+   }
+  },
+  "controls": {
+   "id": "keel/controls",
+   "js": {
+    "raw": 31557,
+    "gzip": 10831,
+    "brotli": 9650
+   },
+   "oz": {
+    "raw": 7729,
+    "gzip": 3472,
+    "brotli": 2918
+   },
+   "o3": {
+    "raw": 8001,
+    "gzip": 3509,
+    "brotli": 2931
+   },
+   "glue": {
+    "raw": 1154,
+    "gzip": 591,
+    "brotli": 533
+   }
+  },
+  "core": {
+   "id": "keel/core",
+   "js": {
+    "raw": 64290,
+    "gzip": 30165,
+    "brotli": 26585
+   },
+   "oz": {
+    "raw": 50400,
+    "gzip": 26144,
+    "brotli": 23155
+   },
+   "o3": {
+    "raw": 67932,
+    "gzip": 30584,
+    "brotli": 26173
+   },
+   "glue": {
+    "raw": 3005,
+    "gzip": 1483,
+    "brotli": 1381
+   }
+  },
+  "decal": {
+   "id": "keel/decal",
+   "js": {
+    "raw": 9564,
+    "gzip": 4292,
+    "brotli": 3830
+   },
+   "oz": {
+    "raw": 27220,
+    "gzip": 13886,
+    "brotli": 12184
+   },
+   "o3": {
+    "raw": 35208,
+    "gzip": 15814,
+    "brotli": 13673
+   },
+   "glue": {
+    "raw": 2287,
+    "gzip": 1076,
+    "brotli": 990
+   }
+  },
+  "driver": {
+   "id": "keel/driver",
+   "js": {
+    "raw": 7577,
+    "gzip": 3432,
+    "brotli": 3125
+   },
+   "oz": {
+    "raw": 29633,
+    "gzip": 13696,
+    "brotli": 11987
+   },
+   "o3": {
+    "raw": 34480,
+    "gzip": 14864,
+    "brotli": 12940
+   },
+   "glue": {
+    "raw": 4018,
+    "gzip": 1666,
+    "brotli": 1545
+   }
+  },
+  "elevation": {
+   "id": "keel/elevation",
+   "js": {
+    "raw": 18552,
+    "gzip": 7644,
+    "brotli": 6792
+   },
+   "oz": {
+    "raw": 17475,
+    "gzip": 8363,
+    "brotli": 7252
+   },
+   "o3": {
+    "raw": 18256,
+    "gzip": 8466,
+    "brotli": 7277
+   },
+   "glue": {
+    "raw": 1309,
+    "gzip": 675,
+    "brotli": 621
+   }
+  },
+  "flora": {
+   "id": "keel/flora",
+   "js": {
+    "raw": 61191,
+    "gzip": 22468,
+    "brotli": 19793
+   },
+   "oz": {
+    "raw": 328523,
+    "gzip": 124009,
+    "brotli": 101862
+   },
+   "o3": {
+    "raw": 469004,
+    "gzip": 156616,
+    "brotli": 124079
+   },
+   "glue": {
+    "raw": 3069,
+    "gzip": 1456,
+    "brotli": 1339
+   }
+  },
+  "handheld": {
+   "id": "keel/handheld",
+   "js": {
+    "raw": 35899,
+    "gzip": 13521,
+    "brotli": 12041
+   },
+   "oz": {
+    "raw": 17567,
+    "gzip": 8208,
+    "brotli": 7131
+   },
+   "o3": {
+    "raw": 19936,
+    "gzip": 8377,
+    "brotli": 7201
+   },
+   "glue": {
+    "raw": 1918,
+    "gzip": 947,
+    "brotli": 881
+   }
+  },
+  "import": {
+   "id": "keel/import",
+   "js": {
+    "raw": 115700,
+    "gzip": 45094,
+    "brotli": 39388
+   },
+   "oz": {
+    "raw": 29570,
+    "gzip": 13459,
+    "brotli": 11681
+   },
+   "o3": {
+    "raw": 39219,
+    "gzip": 16438,
+    "brotli": 13511
+   },
+   "glue": {
+    "raw": 3316,
+    "gzip": 1557,
+    "brotli": 1443
+   }
+  },
+  "input": {
+   "id": "keel/input",
+   "js": {
+    "raw": 6865,
+    "gzip": 3250,
+    "brotli": 2921
+   },
+   "oz": {
+    "raw": 26476,
+    "gzip": 12660,
+    "brotli": 11078
+   },
+   "o3": {
+    "raw": 33072,
+    "gzip": 14454,
+    "brotli": 12337
+   },
+   "glue": {
+    "raw": 3206,
+    "gzip": 1533,
+    "brotli": 1406
+   }
+  },
+  "level": {
+   "id": "keel/level",
+   "js": {
+    "raw": 65385,
+    "gzip": 23746,
+    "brotli": 21358
+   },
+   "oz": {
+    "raw": 318680,
+    "gzip": 139628,
+    "brotli": 116813
+   },
+   "o3": {
+    "raw": 652403,
+    "gzip": 229123,
+    "brotli": 177516
+   },
+   "glue": {
+    "raw": 2480,
+    "gzip": 1197,
+    "brotli": 1092
+   }
+  },
+  "lit": {
+   "id": "keel/lit",
+   "js": {
+    "raw": 423740,
+    "gzip": 115338,
+    "brotli": 97075
+   },
+   "oz": {
+    "raw": 45467,
+    "gzip": 21590,
+    "brotli": 18834
+   },
+   "o3": {
+    "raw": 65158,
+    "gzip": 26870,
+    "brotli": 22570
+   },
+   "glue": {
+    "raw": 2088,
+    "gzip": 962,
+    "brotli": 896
+   }
+  },
+  "lod": {
+   "id": "keel/lod",
+   "js": {
+    "raw": 6210,
+    "gzip": 2789,
+    "brotli": 2546
+   },
+   "oz": {
+    "raw": 7896,
+    "gzip": 3586,
+    "brotli": 2993
+   },
+   "o3": {
+    "raw": 7884,
+    "gzip": 3572,
+    "brotli": 2969
+   },
+   "glue": {
+    "raw": 1036,
+    "gzip": 538,
+    "brotli": 481
+   }
+  },
+  "materials": {
+   "id": "keel/materials",
+   "js": {
+    "raw": 45649,
+    "gzip": 17459,
+    "brotli": 15539
+   },
+   "oz": {
+    "raw": 75841,
+    "gzip": 34746,
+    "brotli": 29847
+   },
+   "o3": {
+    "raw": 109671,
+    "gzip": 43895,
+    "brotli": 35825
+   },
+   "glue": {
+    "raw": 2234,
+    "gzip": 1021,
+    "brotli": 933
+   }
+  },
+  "particles": {
+   "id": "keel/particles",
+   "js": {
+    "raw": 81586,
+    "gzip": 27539,
+    "brotli": 23881
+   },
+   "oz": {
+    "raw": 36236,
+    "gzip": 17466,
+    "brotli": 15238
+   },
+   "o3": {
+    "raw": 45068,
+    "gzip": 19870,
+    "brotli": 17055
+   },
+   "glue": {
+    "raw": 4025,
+    "gzip": 1815,
+    "brotli": 1672
+   }
+  },
+  "physics": {
+   "id": "keel/physics",
+   "js": {
+    "raw": 10443,
+    "gzip": 4451,
+    "brotli": 4056
+   },
+   "oz": {
+    "raw": 40285,
+    "gzip": 19067,
+    "brotli": 16671
+   },
+   "o3": {
+    "raw": 46552,
+    "gzip": 20701,
+    "brotli": 17836
+   },
+   "glue": {
+    "raw": 3641,
+    "gzip": 1815,
+    "brotli": 1653
+   }
+  },
+  "pipeline": {
+   "id": "keel/pipeline",
+   "js": {
+    "raw": 5046,
+    "gzip": 2226,
+    "brotli": 2002
+   },
+   "oz": {
+    "raw": 22436,
+    "gzip": 10237,
+    "brotli": 8857
+   },
+   "o3": {
+    "raw": 35457,
+    "gzip": 13523,
+    "brotli": 11146
+   },
+   "glue": {
+    "raw": 1480,
+    "gzip": 714,
+    "brotli": 649
+   }
+  },
+  "proof": {
+   "id": "keel/proof",
+   "js": {
+    "raw": 13680,
+    "gzip": 5947,
+    "brotli": 5375
+   },
+   "oz": {
+    "raw": 14220,
+    "gzip": 6455,
+    "brotli": 5460
+   },
+   "o3": {
+    "raw": 15567,
+    "gzip": 7202,
+    "brotli": 6029
+   },
+   "glue": {
+    "raw": 1093,
+    "gzip": 548,
+    "brotli": 500
+   }
+  },
+  "render": {
+   "id": "keel/render",
+   "js": {
+    "raw": 69558,
+    "gzip": 23891,
+    "brotli": 21106
+   },
+   "oz": {
+    "raw": 30799,
+    "gzip": 17609,
+    "brotli": 15477
+   },
+   "o3": {
+    "raw": 39243,
+    "gzip": 20272,
+    "brotli": 17368
+   },
+   "glue": {
+    "raw": 1160,
+    "gzip": 606,
+    "brotli": 546
+   }
+  },
+  "replay": {
+   "id": "keel/replay",
+   "js": {
+    "raw": 7309,
+    "gzip": 3380,
+    "brotli": 3070
+   },
+   "oz": {
+    "raw": 17025,
+    "gzip": 8134,
+    "brotli": 6942
+   },
+   "o3": {
+    "raw": 20560,
+    "gzip": 9192,
+    "brotli": 7701
+   },
+   "glue": {
+    "raw": 2425,
+    "gzip": 1118,
+    "brotli": 1036
+   }
+  },
+  "road": {
+   "id": "keel/road",
+   "js": {
+    "raw": 12023,
+    "gzip": 5417,
+    "brotli": 4854
+   },
+   "oz": {
+    "raw": 36310,
+    "gzip": 17587,
+    "brotli": 15396
+   },
+   "o3": {
+    "raw": 44944,
+    "gzip": 19901,
+    "brotli": 17188
+   },
+   "glue": {
+    "raw": 3068,
+    "gzip": 1404,
+    "brotli": 1298
+   }
+  },
+  "runtime": {
+   "id": "keel/runtime",
+   "js": {
+    "raw": 10389,
+    "gzip": 4006,
+    "brotli": 3620
+   },
+   "oz": {
+    "raw": 32725,
+    "gzip": 15386,
+    "brotli": 13443
+   },
+   "o3": {
+    "raw": 34722,
+    "gzip": 15832,
+    "brotli": 13648
+   },
+   "glue": {
+    "raw": 1348,
+    "gzip": 639,
+    "brotli": 597
+   }
+  },
+  "studio": {
+   "id": "keel/studio",
+   "js": {
+    "raw": 62007,
+    "gzip": 22083,
+    "brotli": 19515
+   },
+   "oz": {
+    "raw": 25899,
+    "gzip": 11934,
+    "brotli": 10329
+   },
+   "o3": {
+    "raw": 28367,
+    "gzip": 12639,
+    "brotli": 10846
+   },
+   "glue": {
+    "raw": 2757,
+    "gzip": 1237,
+    "brotli": 1148
+   }
+  },
+  "targets": {
+   "id": "keel/targets",
+   "js": {
+    "raw": 3401,
+    "gzip": 1549,
+    "brotli": 1357
+   },
+   "oz": {
+    "raw": 16334,
+    "gzip": 7488,
+    "brotli": 6432
+   },
+   "o3": {
+    "raw": 17192,
+    "gzip": 7579,
+    "brotli": 6441
+   },
+   "glue": {
+    "raw": 2493,
+    "gzip": 1227,
+    "brotli": 1108
+   }
+  },
+  "terrain": {
+   "id": "keel/terrain",
+   "js": {
+    "raw": 138178,
+    "gzip": 50824,
+    "brotli": 43553
+   },
+   "oz": {
+    "raw": 41744,
+    "gzip": 19066,
+    "brotli": 16435
+   },
+   "o3": {
+    "raw": 54467,
+    "gzip": 22506,
+    "brotli": 18702
+   },
+   "glue": {
+    "raw": 3094,
+    "gzip": 1478,
+    "brotli": 1363
+   }
+  },
+  "tiles": {
+   "id": "keel/tiles",
+   "js": {
+    "raw": 18840,
+    "gzip": 7524,
+    "brotli": 6743
+   },
+   "oz": {
+    "raw": 30784,
+    "gzip": 15140,
+    "brotli": 13269
+   },
+   "o3": {
+    "raw": 38896,
+    "gzip": 17283,
+    "brotli": 14961
+   },
+   "glue": {
+    "raw": 2056,
+    "gzip": 1031,
+    "brotli": 951
+   }
+  },
+  "tree-growth": {
+   "id": "keel-modules/tree-growth",
+   "js": null,
+   "oz": {
+    "raw": 113459,
+    "gzip": 41572,
+    "brotli": 35067
+   },
+   "o3": {
+    "raw": 167212,
+    "gzip": 51391,
+    "brotli": 42035
+   },
+   "glue": {
+    "raw": 3069,
+    "gzip": 1503,
+    "brotli": 1377
+   }
+  },
+  "tree-mechanics": {
+   "id": "keel/tree-mechanics",
+   "js": {
+    "raw": 15340,
+    "gzip": 6486,
+    "brotli": 5788
+   },
+   "oz": {
+    "raw": 59642,
+    "gzip": 27890,
+    "brotli": 24337
+   },
+   "o3": {
+    "raw": 80135,
+    "gzip": 33770,
+    "brotli": 27964
+   },
+   "glue": {
+    "raw": 3979,
+    "gzip": 1905,
+    "brotli": 1764
+   }
+  },
+  "tree-render": {
+   "id": "keel-modules/tree-render",
+   "js": null,
+   "oz": {
+    "raw": 28868,
+    "gzip": 14434,
+    "brotli": 12703
+   },
+   "o3": {
+    "raw": 34372,
+    "gzip": 15778,
+    "brotli": 13789
+   },
+   "glue": {
+    "raw": 2112,
+    "gzip": 933,
+    "brotli": 846
+   }
+  },
+  "ui": {
+   "id": "keel/ui",
+   "js": {
+    "raw": 188864,
+    "gzip": 70316,
+    "brotli": 61327
+   },
+   "oz": {
+    "raw": 20060,
+    "gzip": 9290,
+    "brotli": 8074
+   },
+   "o3": {
+    "raw": 21662,
+    "gzip": 9906,
+    "brotli": 8397
+   },
+   "glue": {
+    "raw": 1767,
+    "gzip": 863,
+    "brotli": 799
+   }
+  },
+  "vehicle": {
+   "id": "keel/vehicle",
+   "js": {
+    "raw": 24140,
+    "gzip": 10692,
+    "brotli": 9672
+   },
+   "oz": {
+    "raw": 34269,
+    "gzip": 16062,
+    "brotli": 14222
+   },
+   "o3": {
+    "raw": 38290,
+    "gzip": 17599,
+    "brotli": 15448
+   },
+   "glue": {
+    "raw": 4371,
+    "gzip": 1755,
+    "brotli": 1610
+   }
+  },
+  "view": {
+   "id": "keel/view",
+   "js": {
+    "raw": 15055,
+    "gzip": 6695,
+    "brotli": 6074
+   },
+   "oz": {
+    "raw": 20765,
+    "gzip": 9784,
+    "brotli": 8491
+   },
+   "o3": {
+    "raw": 22010,
+    "gzip": 10094,
+    "brotli": 8727
+   },
+   "glue": {
+    "raw": 2024,
+    "gzip": 1049,
+    "brotli": 956
+   }
+  },
+  "world": {
+   "id": "keel/world",
+   "js": {
+    "raw": 31920,
+    "gzip": 12530,
+    "brotli": 11467
+   },
+   "oz": {
+    "raw": 62698,
+    "gzip": 34730,
+    "brotli": 31222
+   },
+   "o3": {
+    "raw": 97853,
+    "gzip": 42418,
+    "brotli": 36031
+   },
+   "glue": {
+    "raw": 1508,
+    "gzip": 720,
+    "brotli": 652
+   }
+  },
+  "worldgen": {
+   "id": "keel/worldgen",
+   "js": {
+    "raw": 223253,
+    "gzip": 78954,
+    "brotli": 68758
+   },
+   "oz": {
+    "raw": 220789,
+    "gzip": 100474,
+    "brotli": 86164
+   },
+   "o3": {
+    "raw": 360338,
+    "gzip": 141883,
+    "brotli": 114647
+   },
+   "glue": {
+    "raw": 2158,
+    "gzip": 1039,
+    "brotli": 949
+   }
+  }
+ }
+}

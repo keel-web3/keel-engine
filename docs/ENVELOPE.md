@@ -17,11 +17,13 @@ A form with nothing in it is left out. `native` is one part per target, such as 
 
 | Form | Parts | For |
 | --- | --- | --- |
-| dual | `js` and `wasm` | Engine modules |
+| dual | `js` and `wasm` | Engine modules, see `docs/MODULE-TRIAL.md` |
 | js-only | `js` | Every module in catalog @1 |
 | wasm-only | `wasm` | Ports |
 | asset-only | `assets` | Sealed baked content, generated packs |
 | native-only | `native` | Handhelds, consoles |
+
+A dual module's `wasm` part is usually `kernels`, not a whole module. It holds the exports that earned a WASM form, and the rest of the module stays its JavaScript. So its envelope has three parts: `js/main`, the catalog's bytes, `js/wasm-glue`, which joins the two, and `wasm/kernels`. Kernels can't stand alone: an envelope with them and without both js parts is `ENV109`, and stripping to `js` drops the glue. `resolveEnvelopeRun` hands a host all three, each checked, and `startKernels` puts the overrides in place. Only exports the JavaScript already has can change.
 
 Load order comes from the target's `forms`: `web` is `wasm` then `js`. Stripping a form for a target keeps the contract. `checkStripped` refuses a strip that changes it.
 
@@ -31,7 +33,7 @@ Load order comes from the target's `forms`: `web` is `wasm` then `js`. Stripping
 
 ## Catalogs
 
-`catalog/catalog.json` stays `keel-engine-module-catalog@1`, byte for byte, and stays what `plan` publishes. `catalog/catalog-v2.json` is `@2`: every @1 field, plus `envelope` per module. `upgradeCatalog` makes one from the other and adds nothing else, so a v1 entry has a js-only envelope through `envelopeOf`. `parseEngineRelease` takes both, and refuses a @2 entry whose envelope names other bytes than its `output`. `resolveEnvelopePart(entry, order, read)` picks a part and checks it before handing it over.
+`catalog/catalog.json` stays `keel-engine-module-catalog@1`, byte for byte, and stays what `plan` publishes. `catalog/catalog-v2.json` is `@2`: every @1 field, plus `envelope` per module. `upgradeCatalog` makes one from the other, so a v1 entry has a js-only envelope through `envelopeOf`, and adds only the kernels listed in `catalog/parts/index.json`, whose bytes sit beside it. `node tools/module-trial.mjs dual --check` rebuilds them and compares. `parseEngineRelease` takes both, and refuses a @2 entry whose envelope names other bytes than its `output`. `resolveEnvelopePart(entry, order, read)` picks a part and checks it before handing it over.
 
 ## Generation
 
