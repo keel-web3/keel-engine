@@ -76,18 +76,17 @@
     {
       "id": "keel/camera",
       "kernels": [
-        "armPath",
-        "bonnetCrest"
+        "armPath"
       ],
       "wasm": {
         "file": "catalog/parts/camera.wasm",
-        "digest": "0x6dcb533e19ab56aff21d2d4e22926b7fd96916cbdbfecba1c668ea2184174dcd",
-        "bytes": 37503
+        "digest": "0xfe412ae94f33d5942298d547e2b32ec78af2f7b7821cea6ff2ef3f78297f7e1f",
+        "bytes": 31431
       },
       "glue": {
         "file": "catalog/parts/camera.glue.js",
-        "digest": "0xe8ce1b16a4b146502e3eefed353422fa0a91df7fe4f7d7aa589d631b5ad79c70",
-        "bytes": 2080
+        "digest": "0x9ed44a1f9df5c22b18c9792cf7dc449151ba5d3fcc57a07a3709735cad2c3d19",
+        "bytes": 1683
       },
       "source": "0x5c07c6ff2ecde060e851e8a52f90f51044f29e90f07491a3523f5fcb10c2b2b7"
     },
@@ -178,23 +177,6 @@
       "source": "0xda5b2560f78f82c60513524d2e9e309b5460993ac1301d83f88eb97702791d68"
     },
     {
-      "id": "keel/driver",
-      "kernels": [
-        "drive"
-      ],
-      "wasm": {
-        "file": "catalog/parts/driver.wasm",
-        "digest": "0xed615e77e7c74ca4998887997ead585cd2207b4beab28317047f049e49d4def7",
-        "bytes": 33679
-      },
-      "glue": {
-        "file": "catalog/parts/driver.glue.js",
-        "digest": "0x57319f62a932033525738062adaba29985b5a8f7ced483295ec4bec093327942",
-        "bytes": 4006
-      },
-      "source": "0x7343eb9d1dee114d685b1741c3587b6c4eac1aa9c2358b40be079f537efdb87c"
-    },
-    {
       "id": "keel/handheld",
       "kernels": [
         "domeKey"
@@ -210,23 +192,6 @@
         "bytes": 1918
       },
       "source": "0x4b1e073feb92431eb115a7338cf6289591789d9664ced663ca6972e78d6e86de"
-    },
-    {
-      "id": "keel/import",
-      "kernels": [
-        "voxelize"
-      ],
-      "wasm": {
-        "file": "catalog/parts/import.wasm",
-        "digest": "0x9d11a50e5f2558b7465f570c5a382bac59114b46704d558e3ad7486a15660c78",
-        "bytes": 38802
-      },
-      "glue": {
-        "file": "catalog/parts/import.glue.js",
-        "digest": "0x5a576e208ef1e1271602cbab407644c2ca0913f937b4b95d1e64d3aa23bb3d82",
-        "bytes": 3316
-      },
-      "source": "0x88c2a127c186b19cd6001b38400f7f1463caf17020f6d005b44d1794f10735fe"
     },
     {
       "id": "keel/materials",
@@ -305,18 +270,17 @@
       "kernels": [
         "loft",
         "slab",
-        "triangulate",
-        "transformMesh"
+        "triangulate"
       ],
       "wasm": {
         "file": "catalog/parts/studio.wasm",
-        "digest": "0x7f30423f850938f7860312b903a1c7ecd191f068ed08bb8018ce1d5a9233f007",
-        "bytes": 26210
+        "digest": "0x59300e6e16f446a94c11a33b4e4fdbbc14a18607d7428a70e8ba370a33cbd0d0",
+        "bytes": 24773
       },
       "glue": {
         "file": "catalog/parts/studio.glue.js",
-        "digest": "0x1cdc1fe655e12bec72c1dc21971d878a5cc02b294239e588c74553039d69c2ed",
-        "bytes": 2757
+        "digest": "0xfbfdae116aab1e3b24dbe4910b49919099f608332e00e89b42778cf82a4e3846",
+        "bytes": 2097
       },
       "source": "0xb1ee061f42b0c2a6e134571ff9d14fbce51a68e9fd43e66821c1ceb698da6e60"
     },
@@ -337,23 +301,6 @@
         "bytes": 2901
       },
       "source": "0x7a40e2cc740cb7cfc4c4026c90ac8295900eb9fa4ed435035dfa637d083a99bd"
-    },
-    {
-      "id": "keel/tiles",
-      "kernels": [
-        "importTileAtlas"
-      ],
-      "wasm": {
-        "file": "catalog/parts/tiles.wasm",
-        "digest": "0xe01633ad4cea3d4e9f2768768a9e15e1cf68d313eee67acf664fc0ea2cea4bbe",
-        "bytes": 22488
-      },
-      "glue": {
-        "file": "catalog/parts/tiles.glue.js",
-        "digest": "0xf4b5e7b029670cced1c9cc26fdc7ba8a4e0819a025e74cc9b444b994795b8a9c",
-        "bytes": 1758
-      },
-      "source": "0xddcf1636c3602545183d1072510a4d997b09309acf296ec69027f1117c6ccbae"
     },
     {
       "id": "keel/ui",
@@ -393,37 +340,34 @@
     {
       "id": "keel/world",
       "kernels": [
-        "namedStream",
-        "worldSeed",
         "parseLocks"
       ],
       "wasm": {
         "file": "catalog/parts/world.wasm",
-        "digest": "0xb1c96155bf8ed8f00ef1af5a21f44dba21e137e0927f5e5bb8cfeac93cb2f614",
-        "bytes": 96229
+        "digest": "0x37f6f06a46aeb76655ade57130c18e09ab030533cdd9319380f91dd846dff85f",
+        "bytes": 85018
       },
       "glue": {
         "file": "catalog/parts/world.glue.js",
-        "digest": "0x0469c790dc68818a4c673a3169a864056fe696fab3c0e248bd12231293403984",
-        "bytes": 1508
+        "digest": "0x27bf096c139a1a771f71038c73ee203df6fe58b530b1dbe91a4b1cf76f406419",
+        "bytes": 1197
       },
       "source": "0x5e48269941cf550e8420374965d601dfaecd1ce5f41054bd498a4e6e6c539704"
     },
     {
       "id": "keel/worldgen",
       "kernels": [
-        "createOverworld",
         "generateDungeon"
       ],
       "wasm": {
         "file": "catalog/parts/worldgen.wasm",
-        "digest": "0xb73ec268592da13bfee687fc98528cd871bacf1e865daf7d54ede779bb05af51",
-        "bytes": 355514
+        "digest": "0x47790a6fe1cf9f36b2ce882d8802cb60e4a1b4139eef8b747c52e17b0eb0496b",
+        "bytes": 281164
       },
       "glue": {
         "file": "catalog/parts/worldgen.glue.js",
-        "digest": "0x1c44094528e722684f5a65bbbaa2b1c4b88bcc762ddda8bcce591eb210f06637",
-        "bytes": 2119
+        "digest": "0x0ea46d4600a25c4097aef219be49fd35ea76cbd7c0c45ed284cff4e77334282e",
+        "bytes": 1424
       },
       "source": "0x4bbe6bef603ab3fbce07f349b7ddbf55adb0627b5e6dc2c45d8dcd566755a61c"
     }

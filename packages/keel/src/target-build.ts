@@ -20,6 +20,8 @@ import { encodeEnvelope, envelopeDigest, envelopeForm, makeEnvelope, pickForm } 
 import type { Envelope, PartInput } from "./envelope.ts";
 import { buildVerifiedModule } from "./pipeline.ts";
 import { checkTarget } from "./target.ts";
+import { dualParts, pagePartsFor, readWebParts } from "./web-parts.ts";
+import type { WebPart, WebPartsReport } from "./web-parts.ts";
 import type { TargetProfile } from "./target.ts";
 import type { WorkspaceModule } from "./workspace.ts";
 
@@ -43,6 +45,8 @@ export interface TargetBuildOptions {
   readonly dev?: boolean;
   readonly minify?: boolean;
   readonly entryExport?: string;
+  /** Leave dual modules' WebAssembly out of a page, so it runs JavaScript alone. */
+  readonly noParts?: boolean;
 }
 
 export interface BuiltFile { readonly path: string; readonly bytes: number; readonly gzip: number; readonly brotli: number; readonly sha256: string }
@@ -61,6 +65,8 @@ export interface TargetReport {
   readonly envelopes: ReadonlyArray<{ readonly id: string; readonly version: string; readonly form: string; readonly runs: string; readonly digest: string; readonly file: string }>;
   /** What the output reaches for, read from its bytes. Each list is empty for a page that needs no wallet, contract or RPC. */
   readonly reaches: { readonly wallet: readonly string[]; readonly contract: readonly string[]; readonly rpc: readonly string[] };
+  /** The WebAssembly parts a page carries, on a target whose forms lead with wasm. */
+  readonly parts?: WebPartsReport;
 }
 
 export interface TargetBuild { readonly dir: string; readonly report: TargetReport }
@@ -105,31 +111,46 @@ async function writeEnvelope(dir: string, id: string, envelope: Envelope, blobs:
   return { id, version: envelope.version, form: envelopeForm(envelope), runs, digest: await envelopeDigest(envelope), file };
 }
 
-async function moduleEnvelope(mod: WorkspaceModule, options: TargetBuildOptions) {
+async function moduleEnvelope(mod: WorkspaceModule, options: TargetBuildOptions, dual: ReadonlyMap<string, WebPart>, parts: { used: WebPart[]; skipped: Array<{ id: string; why: string }> }) {
   const { engineRoot, workspace, dev, minify } = options;
   const built = dev ? await bundleModule(mod, workspace, { minify: minify ?? true }) : await buildVerifiedModule(mod, workspace, engineRoot);
   const vectors = join(mod.dir, "test", "vectors.mjs");
+  const part = dual.get(mod.manifest.id);
+  // A part is proved against one module's bytes, and only those.
+  const paired = part && "outputDigest" in built && built.outputDigest === part.js;
+  if (part && paired) parts.used.push(part);
+  else if (part) parts.skipped.push({ id: part.id, why: dev ? "a dev build isn't the catalog's bytes" : "this module's bytes aren't the ones the catalog pairs with its part" });
   return makeEnvelope({
     id: mod.manifest.id,
     version: mod.manifest.version,
     contract: { exports: [...mod.manifest.provides], vectors: existsSync(vectors) ? sha(readFileSync(vectors)) : null },
-    parts: [{ form: "js", bytes: built.bytes, source: "sourceDigest" in built ? built.sourceDigest : "dev" }],
+    parts: [{ form: "js", bytes: built.bytes, source: "sourceDigest" in built ? built.sourceDigest : "dev" }, ...(part && paired ? dualParts(part) : [])],
   });
 }
 
-async function buildDocument(dir: string, options: TargetBuildOptions, target: TargetProfile): Promise<{ envelopes: TargetReport["envelopes"]; texts: string[] }> {
+async function buildDocument(dir: string, options: TargetBuildOptions, target: TargetProfile): Promise<{ envelopes: TargetReport["envelopes"]; texts: string[]; parts?: WebPartsReport }> {
   const { game, workspace, engineRoot, dev, minify, entryExport } = options;
   if (!game) throw new EngineError("TGT304", `${target.id} builds a page: name a game, or pass --native <cmake target>`);
-  const doc = await buildGameDocument(game, workspace, { minify: minify ?? true, engineRoot, modules: dev ? "dev" : "verified", ...(entryExport ? { entryExport } : {}) });
+  const wantsParts = target.forms[0] === "wasm" && !options.noParts;
+  const dual = wantsParts ? await readWebParts(engineRoot) : new Map<string, WebPart>();
+  const parts = { used: [] as WebPart[], skipped: [] as Array<{ id: string; why: string }> };
+  const made = [];
+  for (const mod of closureOf(game, workspace)) made.push({ mod, ...await moduleEnvelope(mod, options, dual, parts) });
+  const loaderRuns: string[] = [];
+  const doc = await buildGameDocument(game, workspace, {
+    minify: minify ?? true, engineRoot, modules: dev ? "dev" : "verified", ...(entryExport ? { entryExport } : {}),
+    pageParts: async (bundles) => { const page = await pagePartsFor(parts.used, bundles); loaderRuns.push(...page.loaderRuns); return page; },
+  });
   writeFileSync(join(dir, "index.html"), doc.html);
   const envelopes: Array<TargetReport["envelopes"][number]> = [];
   const texts = [new TextDecoder().decode(doc.html)];
-  for (const mod of closureOf(game, workspace)) {
-    const { envelope, blobs } = await moduleEnvelope(mod, options);
+  const wasm = new Set(parts.used.map((p) => p.wasm));
+  for (const { mod, envelope, blobs } of made) {
     envelopes.push(await writeEnvelope(dir, mod.manifest.id, envelope, blobs, target));
-    for (const bytes of blobs.values()) texts.push(new TextDecoder().decode(bytes));
+    // (Text search can't read a part, so only its glue is scanned: a part's imports are the glue's to answer.)
+    for (const bytes of blobs.values()) if (!wasm.has(bytes)) texts.push(new TextDecoder().decode(bytes));
   }
-  return { envelopes, texts };
+  return { envelopes, texts, ...(wantsParts ? { parts: { modules: parts.used.map((p) => ({ id: p.id, kernels: p.kernels, wasm: p.wasm.length, glue: p.glue.length })), skipped: parts.skipped, loaderRuns } } : {}) };
 }
 
 function cmake(engineRoot: string, build: string, name: string, wasm: boolean): void {
@@ -212,13 +233,14 @@ export async function buildForTarget(options: TargetBuildOptions): Promise<Targe
   const built = options.native
     ? await buildNative(dir, options, target, target.forms[0] === "wasm")
     : await buildDocument(dir, options, target);
+  const carried = (built as { parts?: WebPartsReport }).parts;
   const envelopes = [...built.envelopes, ...await packAhead(dir, options, target)];
   if (!options.buildDir) rmSync(join(dir, ".build"), { recursive: true, force: true });
   const files = measure(dir);
   const sum = (key: "bytes" | "gzip" | "brotli") => files.reduce((n, f) => n + f[key], 0);
   const report: TargetReport = {
     schema: "keel-target-build@1", target: target.id, route: "offchain", publishable: false, builder: target.builder, name, generate: target.generate,
-    files, totals: { bytes: sum("bytes"), gzip: sum("gzip"), brotli: sum("brotli") }, envelopes, reaches: reachesOf(built.texts),
+    files, totals: { bytes: sum("bytes"), gzip: sum("gzip"), brotli: sum("brotli") }, envelopes, reaches: reachesOf(built.texts), ...(carried ? { parts: carried } : {}),
   };
   writeFileSync(join(dir, "target-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   return { dir, report };

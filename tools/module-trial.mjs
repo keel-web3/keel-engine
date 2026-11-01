@@ -212,9 +212,21 @@ function render({ rows, kernelRows, main, other, b, v, duals }) {
   return lines.join("\n");
 }
 
+/** Sprint 6's decisions, less what browsers overturned (docs/evidence/web-parts/redecided.json). */
+function currentDecisions() {
+  const { rows } = read("decisions.json");
+  const { kernels } = JSON.parse(readFileSync(join(root, "docs/evidence/web-parts/redecided.json"), "utf8"));
+  return rows.map((r) => {
+    const gone = kernels[r.slug];
+    if (!gone) return r;
+    const kept = r.kept.filter((k) => !gone.includes(k));
+    return { ...r, kept, decision: kept.length ? r.decision : "js" };
+  });
+}
+
 async function dual() {
   const { trimGlue, exportsUsed, shrink } = await import(pathToFileURL(join(root, "tools/trial/trim.mjs")).href);
-  const { rows } = read("decisions.json");
+  const rows = currentDecisions();
   const held = JSON.parse(readFileSync(join(root, "tools/trial/held.json"), "utf8"));
   const exportsOf = (r) => [...new Set(r.kept.flatMap((k) => held.exports[`${r.slug}.${k}`] ?? [k]))];
   const dir = join(root, "catalog/parts");
@@ -252,7 +264,7 @@ async function dual() {
 
 /** The trimmed bytes in catalog/parts, not the trial's builds: contract vectors, and every kept kernel's equality and extra inputs. */
 function verify() {
-  const { rows } = read("decisions.json"), index = JSON.parse(readFileSync(dualFile, "utf8")), out = {};
+  const rows = currentDecisions(), index = JSON.parse(readFileSync(dualFile, "utf8")), out = {};
   for (const d of index.modules) {
     const slug = d.id.split("/")[1], r = rows.find((x) => x.id === d.id);
     const w = join(root, d.wasm.file), g = join(root, d.glue.file);
@@ -263,7 +275,7 @@ function verify() {
     if (bad) process.exitCode = 1;
     console.log(slug, bad ? `FAILED ${JSON.stringify(out[slug]).slice(0, 400)}` : "same", d.wasm.bytes, d.glue.bytes);
   }
-  write("verify.json", out);
+  writeFileSync(join(root, "docs/evidence/web-parts/verify.json"), `${JSON.stringify(out, null, 1)}\n`);
 }
 
 const [command, ...rest] = process.argv.slice(2);
