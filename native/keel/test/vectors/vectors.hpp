@@ -70,6 +70,8 @@ void add_biome_ops(Table& table);
 void add_input_ops(Table& table);
 /** packages/camera: vectors/tools/camera-ops.ts, op for op. */
 void add_camera_ops(Table& table);
+/** packages/world: vectors/tools/world-ops.ts, op for op. */
+void add_world_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 /** Bake's plans, atlases, queue, budget and cache: vectors/tools/bake-store-ops.ts, op for op. */

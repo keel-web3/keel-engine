@@ -1,0 +1,10 @@
+{
+ "id": "keel/world",
+ "deps": ["core", "physics", "camera", "input", "particles", "entity", "codec"],
+ "parts": null,
+ "why": "Being finished in the next commit",
+ "args": [],
+ "save": "",
+ "steps": "",
+ "shared": ""
+}

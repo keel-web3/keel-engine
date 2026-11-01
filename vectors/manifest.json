@@ -228,6 +228,13 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "world-settings",
+   "file": "suites/world-settings.vec",
+   "sha256": "fd62dde5d6ba8ed5cdfa7a0aa9b82d8cb7d7336a5eabe74187062d38e8871d0f",
+   "cases": 39,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

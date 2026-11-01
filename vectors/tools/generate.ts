@@ -14,6 +14,7 @@ import { CITY_STREETS } from "../../packs/buildings/src/city/street.ts";
 import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
 import { lodCases } from "./lod-ops.ts";
 import { cameraCases } from "./camera-ops.ts";
+import { worldSettingCases } from "./world-ops.ts";
 import { drawer } from "./maths-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -840,6 +841,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "biome", ts: "darwin-arm64", cases: biome },
   { name: "input", ts: "any", cases: input },
   { name: "camera", ts: "darwin-arm64", cases: () => cameraCases(line) },
+  { name: "world-settings", ts: "darwin-arm64", cases: () => worldSettingCases(line) },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
