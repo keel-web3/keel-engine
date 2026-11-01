@@ -105,6 +105,8 @@ ENTRY(MOL0516, "this doesn't reach the target", "This target has no such thing: 
 ENTRY(MOL0517, "over budget", "The profile says what the hardware holds, and this build holds more of it with nothing left to drop.", "Make it smaller, or give what's left a tier and an else.", false)
 
 // Tools.
+ENTRY(MOL0518, "word reserved in desktop GLSL", "A name that a driver reserves builds on one GPU and fails on another: `packed` passed on Metal and failed on Intel, so a shader can't use any of them.", "Rename it.", false)
+
 ENTRY(MOL0601, "not lowered yet", "This piece has no C++ lowering in this compiler, and it's never dropped silently.", "Lower only supported pieces, or pass --partial to get the rest with this list.", false)
 ENTRY(MOL0602, "unknown build target", "This compiler lowers to C++ and to WASM through it.", "Use --target cpp or --target wasm.", false)
 ENTRY(MOL0603, "can't read file", "The compiler couldn't open this path.", "Check the path.", false)

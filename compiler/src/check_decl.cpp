@@ -141,8 +141,23 @@ void Checker::check_fn(Decl& d) {
   pop_scope();
 }
 
-// The render levels: exact maths at every level, and whole numbers at the top two.
+// Reserved for future use in desktop GLSL 4.60 and GLSL ES 3.00, plus what is a keyword there and a fine name in Molten. A driver may take or refuse each.
+bool glsl_reserved(const std::string& name) {
+  static const std::set<std::string> words = {
+      "active", "asm", "attribute", "buffer", "cast", "centroid", "class", "coherent", "common", "const", "default", "discard", "do", "double", "dvec2", "dvec3", "dvec4", "enum", "extern", "external", "filter",
+      "fixed", "flat", "float", "for", "fvec2", "fvec3", "fvec4", "goto", "half", "highp", "hvec2", "hvec3", "hvec4", "image1D", "image2D", "image3D", "in", "inline", "inout", "input", "int", "interface", "invariant",
+      "layout", "long", "lowp", "mat2", "mat3", "mat4", "mediump", "namespace", "noinline", "noperspective", "out", "output", "packed", "partition", "patch", "precise", "precision", "public", "readonly", "resource",
+      "restrict", "return", "row_major", "sample", "sampler1D", "sampler2D", "sampler3D", "samplerCube", "shared", "short", "sizeof", "smooth", "static", "struct", "subroutine", "superp", "switch", "template", "this",
+      "typedef", "uint", "uniform", "union", "unsigned", "using", "varying", "vec2", "vec3", "vec4", "void", "volatile", "while", "writeonly"};
+  return words.count(name) != 0 || name.rfind("gl_", 0) == 0;
+}
+
+// The render levels: exact maths at every level, and whole numbers at the top two. Names a driver might refuse go too.
 void Checker::check_shader(Decl& d) {
+  if (glsl_reserved(d.name)) d_.add(Code::MOL0518, d.span, "`" + d.name + "` is reserved in desktop GLSL");
+  for (const Param& p : d.params) {
+    if (glsl_reserved(p.name)) d_.add(Code::MOL0518, p.span, "`" + p.name + "` is reserved in desktop GLSL");
+  }
   if (d.level < 1 || d.level > 3) d_.add(Code::MOL0511, d.span, "`" + d.name + "` says level " + std::to_string(d.level) + ", and the levels are 1, 2 and 3");
   bool integers = d.level >= 2 && d.level <= 3;
   auto real = [](const Type* t) { return t != nullptr && is_float(t); };
@@ -156,6 +171,7 @@ void Checker::check_shader(Decl& d) {
   };
   std::function<void(Block&)> walk = [&](Block& b) {
     for (StmtP& s : b.stmts) {
+      if (s->kind == SK::Let && glsl_reserved(s->name)) d_.add(Code::MOL0518, s->span, "`" + s->name + "` is reserved in desktop GLSL");
       expr(s->a.get());
       expr(s->b.get());
       walk(s->then_block);
