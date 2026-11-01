@@ -595,6 +595,9 @@ int main(int argc, char** argv) {
   }
   std::string command = argv[1];
   Args args = parse_args(argc, argv);
+  run_on_ts = args.opt("engine") == "ts";
+  if (run_on_ts && command != "replay" && command != "step") return usage("--engine ts runs replay and step: try, why and probes read C++ internals", args.json);
+  if (run_on_ts && (!args.opt("save").empty() || !args.opt("before").empty())) return usage("--engine ts has no saves yet", args.json);
   if (command == "check") return run_check(args);
   if (command == "fmt") return run_fmt(args);
   if (command == "outline") return run_outline(args);
@@ -604,7 +607,6 @@ int main(int argc, char** argv) {
   if (command == "try") return run_try(args);
   if (command == "snapshot") return run_snapshot(args);
   if (command == "step") return run_step(args);
-  run_on_ts = args.opt("engine") == "ts";
   if (command == "replay") return run_replay(args);
   if (command == "test") return run_test(args);
   if (command == "see") return run_see(args);

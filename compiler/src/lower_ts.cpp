@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -1934,7 +1933,7 @@ class Lowering {
         rows += row + case_value(one.out, out_type, where) + "],\n";
       }
       std::string name = prefix() + "vector_" + d.name;
-      std::string out = "// vector " + d.name + ": " + std::to_string(vectors.cases.size()) + " cases from " + path + ". From " + source_line(d) + ".\nfunction " + name + "(report" + any() + ") {\n  const cases" + any() + " = [\n" + rows + "  ]\n";
+      std::string out = "// vector " + d.name + ": " + std::to_string(vectors.cases.size()) + " cases from " + path + ". From " + source_line(d) + ".\nfunction " + name + "(report" + any() + ", samples_" + any() + ") {\n  const cases" + any() + " = [\n" + rows + "  ]\n";
       out += "  for (let i = 0; i < cases.length; i += 1) {\n    const c = cases[i]\n";
       out += "    report.check(M.same(" + call + ", c[" + std::to_string(params.size()) + "]), " + js_string(source_line(d) + " vector " + d.name + ", case") + ", i)\n  }\n}\n\n";
       checks_.push_back({name, out});
@@ -2019,6 +2018,21 @@ void visit_const(Whole& w, Decl* d, std::set<Decl*>& seen, std::vector<Decl*>& o
 
 std::string jq(const std::string& s) { return js_string(s); }
 
+std::string desc_of(Whole& w, const Type* t) {
+  switch (t->kind) {
+    case TK::Bool: return "M.bool";
+    case TK::Text: return "M.text";
+    case TK::Int: return std::string("M.") + (t->is_signed ? "i" : "u") + std::to_string(t->bits);
+    case TK::Float: return "M.real";
+    case TK::Vec3: return "M.vec3";
+    case TK::Row: return "M.row";
+    case TK::List: return "M.list(" + desc_of(w, t->elem) + ")";
+    case TK::Optional: return "M.opt(" + desc_of(w, t->elem) + ")";
+    case TK::Array: return "M.arr(" + desc_of(w, t->elem) + ", " + std::to_string(t->size) + ")";
+    default: return prefix_of(w.home[t->decl]->name) + t->decl->name + "$T";
+  }
+}
+
 }  // namespace
 
 LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, const Reached& reached, const std::string& entry_name, bool typed) {
@@ -2042,20 +2056,10 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   code += "\n// What the engine provides. A stub const is a slot here, and a stub fn a call, filled in by the host.\nexport const host" + any + " = {\n";
   for (Decl* d : whole.stubs) {
     if (d->kind == DK::Const && d->name.rfind("input.", 0) == 0) {
-      std::string type;
-      const Type* t = d->vtype;
-      std::function<std::string(const Type*)> walk = [&](const Type* x) -> std::string {
-        switch (x->kind) {
-          case TK::Bool: return "M.bool";
-          case TK::Text: return "M.text";
-          case TK::Int: return std::string("M.") + (x->is_signed ? "i" : "u") + std::to_string(x->bits);
-          case TK::Float: return "M.real";
-          case TK::Vec3: return "M.vec3";
-          case TK::Struct: case TK::Enum: return prefix_of(whole.home[x->decl]->name) + x->decl->name + "$T";
-          default: return "M.opt(M.real)";
-        }
-      };
-      code += "  " + jq(d->name) + ": M.zero(" + walk(t) + "),\n";
+      code += "  " + jq(d->name) + ": M.zero(" + desc_of(whole, d->vtype) + "),\n";
+    } else if (d->kind == DK::Fn) {
+      bool nothing = d->vtype->kind == TK::Void || d->vtype->kind == TK::Any;
+      code += "  " + jq(d->name) + ": () => " + (nothing ? "undefined" : "M.zero(" + desc_of(whole, d->vtype) + ")") + ",\n";
     }
   }
   code += "}\n\n";
@@ -2151,17 +2155,7 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   code += "}\n\nfunction set_input(name" + any + ", j" + any + ") {\n  if (!(name in host)) return false\n  host[name] = M.from_json(inputs[name], j, host[name])\n  return true\n}\n\n";
   std::string inputs;
   for (Decl* d : whole.stubs) {
-    if (d->kind == DK::Const && d->name.rfind("input.", 0) == 0) {
-      const Type* t = d->vtype;
-      std::string type;
-      if (t->kind == TK::Bool) type = "M.bool";
-      else if (t->kind == TK::Int) type = std::string("M.") + (t->is_signed ? "i" : "u") + std::to_string(t->bits);
-      else if (t->kind == TK::Float) type = "M.real";
-      else if (t->kind == TK::Vec3) type = "M.vec3";
-      else if (t->kind == TK::Struct || t->kind == TK::Enum) type = prefix_of(whole.home[t->decl]->name) + t->decl->name + "$T";
-      else type = "M.text";
-      inputs += "  " + jq(d->name) + ": " + type + ",\n";
-    }
+    if (d->kind == DK::Const && d->name.rfind("input.", 0) == 0) inputs += "  " + jq(d->name) + ": " + desc_of(whole, d->vtype) + ",\n";
   }
   code += "const inputs" + any + " = {\n" + inputs + "}\n\n";
   auto entries = [&](const char* fn, std::vector<Entry> World::*list, const char* arg) {
@@ -2287,7 +2281,7 @@ int run_build_browser(const Args& a) {
   fs::path host = fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js");
   bool has_host = false;
   std::string host_text = read_file(host.string(), &has_host);
-  std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : std::string("// No host beside the entry, so a frame is drawn by nothing.\nexport const attach = () => () => {}\n"));
+  std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : std::string(kTsHost));
   if (!a.opt("replay").empty()) {
     bool ok = false;
     std::string replay = read_file(a.opt("replay"), &ok);

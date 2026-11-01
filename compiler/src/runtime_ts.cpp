@@ -801,7 +801,7 @@ import { attach } from './host.js'
 const params = new URLSearchParams(location.search)
 const view = document.getElementById('view')
 const tell = document.getElementById('tell')
-const paint = attach(host, view)
+const paint = attach(host, view, game)
 const stops = (params.get('stops') ?? '').split(',').filter(Boolean).map(Number)
 const post = (path, body) => (params.has('report') ? fetch(path, { method: 'POST', body }) : Promise.resolve())
 
@@ -842,6 +842,36 @@ play().catch(async (e) => {
 </script>
 </body>
 </html>
+)RUNTIME";
+
+// What a page shows with no ENTRY.host.js beside the entry: a plan of every table's rows around the first one. A view to read a run by, not a renderer.
+const char* const kTsHost = R"RUNTIME(// host.js: the plain view. Written by the molten tools. Put ENTRY.host.js beside the entry to replace it.
+const place = (table, r) => table.at?.[r] ?? table.flight?.[r]?.at ?? null
+export function attach(host, canvas, game) {
+  const c = canvas.getContext('2d')
+  canvas.width = 1280
+  canvas.height = 720
+  const inks = ['#7fd4ff', '#ffb45c', '#8cf0a0', '#f58fb5', '#c9a6ff', '#e8e27a']
+  return (g) => {
+    c.fillStyle = '#05070c'
+    c.fillRect(0, 0, 1280, 720)
+    c.font = '14px monospace'
+    let centre = null, line = 0
+    game.tables.forEach(([name, , member], n) => {
+      const t = g.w[member]
+      centre ??= t.count > 0 ? place(t, 0) : null
+      c.fillStyle = inks[n % inks.length]
+      c.fillText(`${name} ${t.count}`, 12, 22 + line * 18)
+      line += 1
+      for (let r = 0; r < t.count; r += 1) {
+        const at = place(t, r)
+        if (at === null || centre === null) continue
+        const x = 640 + (at.x - centre.x) / 60, y = 360 + (at.z - centre.z) / 60
+        c.fillRect(x - 3, y - 3, 6, 6)
+      }
+    })
+  }
+}
 )RUNTIME";
 
 }  // namespace molten

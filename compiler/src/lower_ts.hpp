@@ -14,7 +14,8 @@ namespace molten {
 extern const char* const kTsRuntime;   // molten.js
 extern const char* const kTsRuntimeTypes;  // molten.d.ts
 extern const char* const kTsRunMain;   // run.mjs, which plays a replay file as the C++ main does
-extern const char* const kTsPage;      // index.html
+extern const char* const kTsPage;     // index.html
+extern const char* const kTsHost;     // host.js, the plain view
 
 struct LoweredTs {
   std::string code;

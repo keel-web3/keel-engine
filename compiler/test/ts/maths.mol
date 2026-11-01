@@ -1,0 +1,84 @@
+// What the three engines have to agree on to the bit. sweep.cpp and proof.js walk these over the same inputs.
+module maths
+
+fn sine(x: f64) -> f64 {
+  return dsin(x)
+}
+
+fn cosine(x: f64) -> f64 {
+  return dcos(x)
+}
+
+fn mul_add(a: f64, b: f64, c: f64) -> f64 {
+  return a * b + c
+}
+
+fn mul_sub(a: f64, b: f64, c: f64) -> f64 {
+  return c - a * b
+}
+
+fn single_mul_add(a: f32, b: f32, c: f32) -> f32 {
+  return a * b + c
+}
+
+fn rounded(x: f64) -> f64 {
+  return round(x)
+}
+
+fn floored(x: f64) -> f64 {
+  return floor(x)
+}
+
+fn ceiled(x: f64) -> f64 {
+  return ceil(x)
+}
+
+fn rooted(x: f64) -> f64 {
+  return sqrt(x)
+}
+
+fn cut32(x: f64) -> i32 {
+  return i32(x)
+}
+
+fn cut64(x: f64) -> i64 {
+  return i64(x)
+}
+
+fn wrapped(x: i32, count: i32) -> i32 {
+  return wrap(x, count)
+}
+
+fn mixed(a: f64, b: f64, t: f64) -> f64 {
+  return mix(a, b, t)
+}
+
+fn sine8(a: u8) -> q8 {
+  return sin8(a)
+}
+
+fn fixed_mul(a: q8, b: q8) -> q8 {
+  return a * b
+}
+
+fn int_mul(a: i32, b: i32) -> i32 {
+  return a * b
+}
+
+fn uint_mul(a: u32, b: u32) -> u32 {
+  return a * b
+}
+
+fn long_mul(a: i64, b: i64) -> i64 {
+  return a * b
+}
+
+fn shifted(a: u32, n: i32) -> u32 {
+  return (a << n) xor (a >> n)
+}
+
+vector sine_dmath "vectors/sin.json" = sine
+vector cosine_dmath "vectors/cos.json" = cosine
+vector not_fused "vectors/fma.json" = mul_add
+vector rounds_half_up "vectors/round.json" = rounded
+vector cuts_toward_zero "vectors/cut.json" = cut32
