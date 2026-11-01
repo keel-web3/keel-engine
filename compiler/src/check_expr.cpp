@@ -86,6 +86,7 @@ void Checker::settle(Expr& e, const Type* type) {
       settle(*e.kids[2], type);
       break;
     case EK::Fold:
+      if (e.text == "fold") settle(*e.kids[3], type);
       if (e.text != "list" && e.text != "join") settle(*e.kids[2], type);
       break;
     case EK::Call:
@@ -202,6 +203,11 @@ const Type* Checker::check(Expr& e, const Type* want) {
       type = t_.bool_type();
       break;
     case EK::None:
+      if (has_none_member(want)) {
+        e.ref = Ref::Enum;
+        type = want;
+        break;
+      }
       type = want != nullptr && want->kind == TK::Optional ? want : t_.none_lit();
       break;
     case EK::Self:
@@ -653,6 +659,12 @@ const Type* Checker::check_power(Expr& e, const Type* want) {
   return type;
 }
 
+// An enum may have a member called none. An optional of one still means "no value" by a bare none.
+bool Checker::has_none_member(const Type* t) const {
+  if (t == nullptr || t->kind != TK::Enum) return false;
+  return std::find(t->decl->names.begin(), t->decl->names.end(), "none") != t->decl->names.end();
+}
+
 const Type* Checker::check_equal(Expr& e) {
   Expr& l = *e.kids[0];
   Expr& r = *e.kids[1];
@@ -665,7 +677,8 @@ const Type* Checker::check_equal(Expr& e) {
     const Type* type = check(value);
     c_.facts = std::move(facts);
     none.type = type;
-    if (type->kind != TK::Optional && type->kind != TK::Error) d_.add(Code::MOL0311, value.span, type->name + " can't be none");
+    if (has_none_member(type)) none.ref = Ref::Enum;
+    else if (type->kind != TK::Optional && type->kind != TK::Error) d_.add(Code::MOL0311, value.span, type->name + " can't be none");
     return t_.bool_type();
   }
   const Type* a = check(l);
@@ -760,7 +773,32 @@ const Type* Checker::range_of(Expr& low, Expr& high) {
   return low.type;
 }
 
+// `fold(i in a..b, s = start, next)`: next is the value of s after turn i. It's one expression, so a turn with steps is a fn.
+const Type* Checker::check_carry(Expr& e, const Type* want) {
+  const Type* index = range_of(*e.kids[0], *e.kids[1]);
+  Expr& start = *e.kids[3];
+  const Type* state = check(start, want);
+  if (state->kind == TK::NoneLit) {
+    d_.add(Code::MOL0311, start.span, "a fold can't start as a bare none");
+    return t_.error();
+  }
+  if (is_flex(state)) {
+    if (want != nullptr && is_numeric(want)) settle(start, want);
+    else default_type(start);
+    state = start.type;
+  }
+  if (state->kind == TK::Error) return state;
+  push_scope();
+  declare_local(e.bind, index, false, e.span);
+  declare_local(e.acc, state, false, e.span);
+  expect(*e.kids[2], state);
+  default_type(*e.kids[2]);
+  pop_scope();
+  return state;
+}
+
 const Type* Checker::check_fold(Expr& e, const Type* want) {
+  if (e.text == "fold") return check_carry(e, want);
   const Type* index = range_of(*e.kids[0], *e.kids[1]);
   push_scope();
   declare_local(e.bind, index, false, e.span);

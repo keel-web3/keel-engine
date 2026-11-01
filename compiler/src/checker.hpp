@@ -94,6 +94,8 @@ class Checker {
   const Type* check_order(Expr& e);
   const Type* check_if(Expr& e, const Type* want);
   const Type* check_fold(Expr& e, const Type* want);
+  const Type* check_carry(Expr& e, const Type* want);
+  bool has_none_member(const Type* t) const;
   const Type* join_numbers(Expr& l, Expr& r, const Span& span, const Type* want);
   const Type* range_of(Expr& low, Expr& high);
   void literal_range(Expr& e, const Type* type);

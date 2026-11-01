@@ -254,6 +254,7 @@ std::string format_expr(const Expr& e) {
     case EK::Paren:
       return "(" + format_expr(*e.kids[0]) + ")";
     case EK::Fold:
+      if (e.text == "fold") return "fold(" + e.bind + " in " + format_expr(*e.kids[0]) + ".." + format_expr(*e.kids[1]) + ", " + e.acc + " = " + format_expr(*e.kids[3]) + ", " + format_expr(*e.kids[2]) + ")";
       return e.text + "(" + e.bind + " in " + format_expr(*e.kids[0]) + ".." + format_expr(*e.kids[1]) + ", " + format_expr(*e.kids[2]) + ")";
     case EK::InRange:
       return format_expr(*e.kids[0]) + " in " + format_expr(*e.kids[1]) + ".." + format_expr(*e.kids[2]);

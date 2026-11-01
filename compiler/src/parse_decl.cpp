@@ -216,8 +216,13 @@ DeclP Parser::type_decl(bool stub) {
   d->span = join(d->span, prev().span);
   if (accept("=")) {
     d->kind = DK::TypeEnum;
-    d->names.push_back(expect_ident("an enum member"));
-    while (accept("|")) d->names.push_back(expect_ident("an enum member"));
+    // `none` may name a member: where a value of this type is needed, a bare `none` is that member.
+    auto member = [&]() -> std::string {
+      if (accept_word("none")) return "none";
+      return expect_ident("an enum member");
+    };
+    d->names.push_back(member());
+    while (accept("|")) d->names.push_back(member());
     return d;
   }
   if (is("{")) {

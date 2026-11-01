@@ -42,7 +42,7 @@ enum class EK {
   Binary,   // text is the operator
   If,       // kids: condition, then, else
   Paren,    // kids[0], kept because the author wrote it
-  Fold,     // text is sum or product; bind; kids: low, high, body
+  Fold,     // text is sum, product, list, join, least, most or fold; bind; kids: low, high, body. fold adds acc and kids[3], its start
   InRange,  // kids: value, low, high
   Arrow,    // bind => kids[0]
 };
@@ -55,6 +55,7 @@ struct Expr {
   Span span;
   std::string text;
   std::string bind;
+  std::string acc;  // fold: the name of the value carried from turn to turn
   std::vector<ExprP> kids;
   std::vector<std::string> arg_names;
   std::vector<bool> arg_mut;  // Lines up with arg_names: written `mut x`, so this call may change x.

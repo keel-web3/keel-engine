@@ -227,7 +227,15 @@ ExprP Parser::fold(const Token& word) {
   expect("..", "a range is low..high");
   e->kids.push_back(binary_level(kCompareLevel + 1));
   expect(",", "a fold reads `sum(i in 0..n, value)`");
+  ExprP start;
+  if (word.text == "fold") {
+    e->acc = expect_ident("the name of what's carried, as in `fold(i in 0..n, s = start, next)`");
+    expect("=", "a fold reads `fold(i in 0..n, s = start, next)`");
+    start = expression();
+    expect(",", "a fold reads `fold(i in 0..n, s = start, next)`");
+  }
   e->kids.push_back(expression());
+  if (start) e->kids.push_back(std::move(start));
   expect(")", "a call closes with )");
   e->span = join(word.span, prev().span);
   return e;
@@ -324,7 +332,7 @@ ExprP Parser::primary() {
   }
   if (t.text == "else" || t.text == "in" || t.text == "and" || t.text == "or" || t.text == "xor") unexpected("an expression");
   advance();
-  if ((t.text == "sum" || t.text == "product" || t.text == "list" || t.text == "join" || t.text == "least" || t.text == "most") && is("(")) {
+  if ((t.text == "sum" || t.text == "product" || t.text == "list" || t.text == "join" || t.text == "least" || t.text == "most" || t.text == "fold") && is("(")) {
     advance();
     return fold(t);
   }

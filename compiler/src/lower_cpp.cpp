@@ -579,7 +579,32 @@ class Lowering {
     return out;
   }
 
+  // fold: one value, changed turn by turn inside the expression, so nothing outside it ever sees it change.
+  std::string carry_fold(const Expr& e) {
+    std::string type = cpp_type(e.type);
+    std::string index_type = cpp_type(e.kids[0]->type);
+    std::string var = cpp_name(e.bind, in_rule_);
+    std::string acc = cpp_name(e.acc, in_rule_);
+    fold_depth_ += 1;
+    int inner_indent = indent_ + 1;
+    int saved = indent_;
+    std::string start = as(*e.kids[3], e.type, 0);
+    indent_ = inner_indent + 1;
+    std::string body = as(*e.kids[2], e.type, 0);
+    indent_ = saved;
+    fold_depth_ -= 1;
+    std::string out = global_ ? "[] {\n" : "[&] {\n";
+    out += pad(inner_indent) + type + " " + acc + " = " + start + ";\n";
+    out += pad(inner_indent) + "for (" + index_type + " " + var + " = " + expr(*e.kids[0], 0) + "; " + var + " < " + expr(*e.kids[1], kCompare + 1) + "; " + var + " += 1) {\n";
+    out += pad(inner_indent + 1) + acc + " = " + body + ";\n";
+    out += pad(inner_indent) + "}\n";
+    out += pad(inner_indent) + "return " + acc + ";\n";
+    out += pad(indent_) + "}()";
+    return out;
+  }
+
   std::string fold(const Expr& e, const std::string& seed) {
+    if (e.text == "fold") return carry_fold(e);
     if (e.text != "sum" && e.text != "product") return build_fold(e);
     std::string acc = fold_depth_ == 0 ? "total_" : "total_" + std::to_string(fold_depth_) + "_";
     std::string type = cpp_type(e.type);
@@ -624,7 +649,7 @@ class Lowering {
     if (op == "and") return wrap_if(kAnd < parent, test(l, kAnd) + " && " + test(r, kAnd + 1));
     if (op == "or") return wrap_if(kOr < parent, test(l, kOr) + " || " + test(r, kOr + 1));
     if (op == "==" || op == "!=") {
-      if (r.kind == EK::None) return wrap_if(op == "==" && kUnary < parent, (op == "==" ? "!" : "") + expr(l, kPrimary) + ".has_value()");
+      if (r.kind == EK::None && r.ref != Ref::Enum) return wrap_if(op == "==" && kUnary < parent, (op == "==" ? "!" : "") + expr(l, kPrimary) + ".has_value()");
       const Type* shared = wider(l.type, r.type);
       return wrap_if(kEq < parent, as(l, shared, kEq) + " " + op + " " + as(r, shared, kEq + 1));
     }
@@ -691,6 +716,10 @@ class Lowering {
       case EK::Bool:
         return e.text;
       case EK::None:
+        if (e.ref == Ref::Enum) {
+          cpp_type(e.type);
+          return decl_type_name(*e.type->decl) + "::none";
+        }
         return "std::nullopt";
       case EK::Name:
         return name_expr(e);

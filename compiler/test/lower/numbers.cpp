@@ -41,6 +41,18 @@ int main() {
   }
   SAME(bits(chain(3200, 20)) != bits(apart(3200, 20)), true);
   SAME(added(5, 4), 11);
+  SAME(fib(0), int64_t(0));
+  SAME(fib(9), int64_t(34));
+  SAME(fib(90), int64_t(2880067194370816120));
+  SAME(tally(0, 1.5), 1.5);
+  SAME(tally(-3, 1.5), 1.5);  // A range that's empty runs no turn, as sum's does.
+  SAME(tally(3, 1), 12.0);    // (1 * 2 + 0) * 2 + 1 = 5, then 5 * 2 + 2: order is kept.
+  SAME(nested(4), 10);        // 1, 2, 3, 4: each inner fold starts over.
+  SAME(plain(Pattern::none), true);
+  SAME(plain(Pattern::stripes), false);
+  SAME(off() == Pattern::none, true);
+  SAME(maybe(std::nullopt), true);
+  SAME(maybe(Pattern::none), false);  // An optional's own none is "no value", not the member.
   SAME(looped(-1), 7);
   SAME(looped(9), 1);
   SAME(checked(std::optional<double>(2.5)), 2.5);

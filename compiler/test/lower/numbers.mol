@@ -66,6 +66,42 @@ fn added(a: i32, n: i32) -> i32 {
   return a + sum(k in 0..n, k)
 }
 
+// A running pair, one value changed turn by turn: fib(9) is 34, and a sum couldn't say it.
+type Pair {
+  a: i64
+  b: i64
+}
+
+fn turn(p: Pair) -> Pair {
+  return Pair(p.b, p.a + p.b)
+}
+
+fn fib(n: i32) -> i64 {
+  return fold(i in 0..n, p = Pair(0, 1), turn(p)).a
+}
+
+fn tally(n: i32, start: f64) -> f64 {
+  return fold(i in 0..n, t = start, t * 2 + f64(i))
+}
+
+fn nested(n: i32) -> i32 {
+  return fold(i in 0..n, t = 0, t + fold(k in 0..i, s = 1, s + 1))
+}
+
+type Pattern = none | stripes
+
+fn plain(p: Pattern) -> bool {
+  return p == none
+}
+
+fn off() -> Pattern {
+  return none
+}
+
+fn maybe(p: Pattern?) -> bool {
+  return p == none
+}
+
 fn looped(a: i32) -> i32 {
   return wrap(a, 8)
 }

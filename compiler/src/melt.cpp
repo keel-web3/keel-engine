@@ -316,7 +316,7 @@ class Reader {
       d.values.push_back(at().text);
       i_ += 1;
       if (is("=")) d.bad = "its names have set numbers";
-      static const std::set<std::string> words = {"if", "else", "in", "and", "or", "xor", "true", "false", "none", "self", "for", "let", "return", "type", "fn"};
+      static const std::set<std::string> words = {"if", "else", "in", "and", "or", "xor", "true", "false", "self", "for", "let", "return", "type", "fn"};
       if (words.count(d.values.back()) != 0) d.bad = "`" + d.values.back() + "` is a word in Molten, and a name out is a name in";
       while (!is(",") && !is("}") && !done()) i_ += 1;
       if (is(",")) i_ += 1;

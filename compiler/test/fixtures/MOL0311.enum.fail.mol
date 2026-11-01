@@ -1,0 +1,6 @@
+// expect: MOL0311 line 5
+module fixture
+type Pattern = plain | stripes
+fn f(p: Pattern) -> bool {
+  return p == none
+}
