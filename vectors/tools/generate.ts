@@ -619,6 +619,51 @@ function litShader(): string[] {
   return out;
 }
 
+function materials(): string[] {
+  const out: string[] = [];
+  const small = { families: ["bark", "foliage", "autumn", "blossom", "snow"], columns: 2, pixels: 16, size: 256, seed: 3, variance: 0.5 };
+  const atlases = [{}, small, { ...small, seed: 4294967296 + 9, variance: 0, size: 300 }, { ...small, columns: 3, pixels: 24, variance: 1, size: 512 }, { ...small, families: ["snow"], columns: 1, pixels: 8, size: 16 }, { families: ["foliage", "bark"], columns: 4, pixels: 9, size: 128, seed: 0, variance: 0.25, palettes: { bark: { ramp: ["#102030", "#405060", "#a0b0c0"], accent: ["#300000", "#ff0000"] } } }];
+  for (const o of atlases) {
+    const t = s(JSON.stringify(o));
+    out.push(line("materials.atlas", [t]));
+    const count = ((o as { families?: string[] }).families ?? ["bark", "foliage", "autumn", "snow"]).length;
+    for (let f = 0; f < count; f += 1) out.push(line("materials.family", [t, u(f)]), line("materials.cell", [t, u(f), u(f * 2 + 1)]));
+    out.push(line("materials.parts", [t]), line("materials.steps", [t]), line("materials.shared", [t]));
+  }
+  for (const f of ["bark", "foliage", "autumn", "blossom", "snow"]) for (const [p, c, v] of [[16, 2, 0.5], [9, 3, 0], [24, 1, 1]] as const) out.push(line("materials.field", [s(f), u(p), u(c), u(p + c), d(v)]));
+  for (const [seed, w, h, c, tw, th] of [[1, 64, 48, 8, 32, 24], [2, 40, 40, 16, 64, 64], [3, 33, 17, 256, 7, 5], [4, 16, 16, 2, 16, 16]] as const) out.push(line("materials.raster", [u(seed), u(w), u(h), u(c), u(tw), u(th)]));
+  for (const [seed, n, scale, side] of [[1, 9, 4, 32], [2, 5, 8, 32], [3, 17, 1, 16]] as const) out.push(line("materials.upsample", [u(seed), u(n), u(scale), u(side)]));
+  const albedo = { name: "albedo", colours: 12 }, wide = { name: "albedo", colours: 40 }, light = { name: "light", scale: 4 }, top = { name: "top", colours: 6, holes: 0.5 }, glow = { name: "glow", scale: 2 };
+  const lit = [{ layer: "albedo", blend: "base" }, { layer: "light", blend: "multiply" }];
+  const specs = [
+    { pixels: 16, columns: 3, blocks: 2, seed: 11, families: [
+      { name: "plates", layers: [albedo, light], compose: lit, recipe: [{ layer: "strips", band: 1 }, { layer: "lean", share: 0.4, target: "albedo" }], finish: { colours: 8, dither: "bayer4", amount: 0.35, clean: true } },
+      { name: "framed", layers: [wide, light], compose: lit, recipe: [{ layer: "cells", band: 1 }, { layer: "quilt", share: 0.5 }, { layer: "paint", painter: "snow", share: 0.5, target: "light" }], finish: { colours: 16, dither: "bayer8", amount: 1, clean: false } },
+      { name: "open", layers: [albedo, top, glow], compose: [{ layer: "albedo", blend: "base" }, { layer: "top", blend: "over", strength: 0.75 }, { layer: "glow", blend: "screen", strength: 0.5 }, { layer: "glow", blend: "add", strength: 0.25 }, { layer: "top", blend: "multiply" }], recipe: [{ layer: "cells" }, { layer: "paint", painter: "bark", share: 0.6 }, { layer: "paint", painter: "foliage", share: 0.4, target: "top" }, { layer: "strips", layers: ["top"] }] },
+      { name: "bare", layers: [top], compose: [{ layer: "top", blend: "base" }], recipe: [{ layer: "cells", band: 0, layers: ["top"] }], finish: { colours: 4, dither: "bayer2", amount: 0.5, clean: true, holes: true } },
+      { name: "flat", layers: [albedo], compose: [{ layer: "albedo", blend: "base" }], recipe: [{ layer: "lean", share: 1 }], finish: { colours: 2, dither: "none", amount: 0, clean: true } },
+    ] },
+    { pixels: 8, columns: 1, blocks: 1, seed: 12, families: [{ name: "one", layers: [albedo, light], compose: lit, recipe: [{ layer: "strips", band: 2 }, { layer: "cells" }, { layer: "quilt", share: 1 }] }] },
+  ];
+  for (const spec of specs) {
+    const t = s(JSON.stringify(spec));
+    for (const [size, seed, variance, plain] of [[128, 1, 0.5, 0], [64, 2, 1, 0], [96, 3, 0, 1], [128, 4294967295, 0.25, 1]] as const) out.push(line("materials.exemplar", [t, u(size), d(seed), d(variance), u(plain)]));
+    spec.families.forEach((_, f) => out.push(line("materials.exemplar.family", [t, d(5), d(0.75), u(f)])));
+  }
+  const four = { families: ["bark", "foliage", "autumn", "snow"], columns: 3, pixels: 16, size: 192, seed: 5, variance: 0.5 };
+  const sheets = [
+    { atlas: four, width: 576, height: 576, way: "nearest" },
+    { atlas: four, width: 353, height: 353, way: "area", noise: 12, seed: 6 },
+    { atlas: { ...four, families: ["foliage"], columns: 2 }, width: 128, height: 128, way: "area", holes: 8 },
+    { atlas: { ...four, families: ["autumn", "bark"], columns: 2 }, width: 220, height: 110, way: "area", noise: 24, seed: 7 },
+  ];
+  for (const sheet of sheets) out.push(line("materials.analyze", [s(JSON.stringify(sheet))]));
+  out.push(line("materials.distill", [s(JSON.stringify(sheets[0])), s("bark,foliage,autumn,snow")]), line("materials.distill", [s(JSON.stringify(sheets[1])), s("bark,foliage,autumn,snow")]), line("materials.distill", [s(JSON.stringify(sheets[2])), s("sprite")]));
+  out.push(line("materials.gauntlet", [s(JSON.stringify(four)), u(5), u(6)]), line("materials.gauntlet", [s(JSON.stringify(four)), u(5), u(5)]));
+  for (const [seed, count, sprite, knee, cell] of [[1, 40, 0, 0, 42.5], [2, 40, 0, 16, 40], [3, 40, 1, 0, 10], [4, 40, 1, 12, 64]] as const) out.push(line("materials.rules", [u(seed), u(count), u(sprite), u(knee), d(cell)]));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -641,6 +686,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "city", ts: "any", cases: cities },
   { name: "architecture", ts: "any", cases: architecture },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
+  { name: "materials", ts: "darwin-arm64", cases: materials },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

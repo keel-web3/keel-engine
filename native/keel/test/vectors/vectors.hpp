@@ -52,6 +52,8 @@ void add_lit_ops(Table& table);
 void add_lit_geo_ops(Table& table);
 void add_lit_scene_ops(Table& table);
 void add_lit_shader_ops(Table& table);
+/** packages/materials: vectors/tools/materials-ops.ts, op for op. */
+void add_materials_ops(Table& table);
 /** packages/elevation: vectors/tools/elevation-ops.ts, op for op. */
 void add_elevation_ops(Table& table);
 /** Bake's plans, atlases, queue, budget and cache: vectors/tools/bake-store-ops.ts, op for op. */

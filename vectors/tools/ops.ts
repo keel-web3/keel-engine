@@ -28,6 +28,7 @@ import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
 import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
+import { MATERIALS_OPS } from "./materials-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { SCREEN_OPS } from "./screen-ops.ts";
 import { SPECIMEN_OPS } from "./specimen-ops.ts";
@@ -123,7 +124,8 @@ export const OPS: Record<string, Op> = {
   ...LIT_GEO_OPS,
   ...LIT_SCENE_OPS,
   ...LIT_SHADER_OPS,
+  ...MATERIALS_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
-export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.)/;
+export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.|materials\.)/;

@@ -382,24 +382,6 @@ inline double kernel_tan(double x, double y, int iy) {
       const double a = -1.0 / w;
       const double t = std::bit_cast<double>(std::bit_cast<std::uint64_t>(a) & 0xFFFFFFFF00000000ull);
       s = fma(t, z, 1.0);  // FMA
-  static constexpr double one = 1.0, pio4 = 7.85398163397448278999e-01, pio4lo = 3.06161699786838301793e-17,
-                          T[] = {3.33333333333334091986e-01, 1.33333333333201242699e-01, 5.39682539762260521377e-02, 2.18694882948595424599e-02, 8.86323982359930005737e-03,
-                                 3.59207910759131235356e-03, 1.45620945432529025516e-03, 5.88041240820264096874e-04, 2.46463134818469906812e-04, 7.81794442939557092300e-05,
-                                 7.14072491382608190305e-05, -1.85586374855275456654e-05, 2.59073051863633712884e-05};
-  double z, r, v, w, s;
-  std::int32_t hx = high_word(x), ix = hx & 0x7FFFFFFF;
-  if (ix < 0x3E300000) {
-    if (static_cast<int>(x) == 0) {
-      const std::uint32_t low = low_word(x);
-      if (((static_cast<std::uint32_t>(ix) | low) | static_cast<std::uint32_t>(iy + 1)) == 0) return one / std::fabs(x);
-      if (iy == 1) return x;
-      double a, t;
-      z = w = x + y;
-      set_low_word(z, 0);
-      v = y - (z - x);
-      t = a = -one / w;
-      set_low_word(t, 0);
-      s = fma(t, z, one);  // FMA
       return fma(a, fma(t, v, s), t);  // FMA x2
     }
   }
@@ -430,32 +412,8 @@ inline double kernel_tan(double x, double y, int iy) {
   v = r - (z - x);
   const double a = -1.0 / w;
   const double t = std::bit_cast<double>(std::bit_cast<std::uint64_t>(a) & 0xFFFFFFFF00000000ull);
-  r = fma(T[0], s, r);  // FMA (r += T[0] * s)
-  w = x + r;
-  if (ix >= 0x3FE59428) {
-    v = iy;
-    return (1 - ((hx >> 30) & 2)) * fma(-2.0, x - (w * w / (w + v) - r), v);  // FMA
-  }
-  if (iy == 1) return w;
-  double a, t;
-  z = w;
-  set_low_word(z, 0);
-  v = r - (z - x);
-  t = a = -1.0 / w;
-  set_low_word(t, 0);
   s = fma(t, z, 1.0);  // FMA
   return fma(a, fma(t, v, s), t);  // FMA x2
-}
-
-}  // namespace
-
-double tan(double x) {
-  double y[2], z = 0.0;
-  const std::int32_t ix = high_word(x) & 0x7FFFFFFF;
-  if (ix <= 0x3FE921FB) return kernel_tan(x, z, 1);
-  if (ix >= 0x7FF00000) return x - x;
-  const std::int32_t n = rem_pio2(x, y);
-  return kernel_tan(y[0], y[1], 1 - ((n & 1) << 1));
 }
 
 constexpr double kPio2Hi = 1.57079632679489655800e+00, kPio2Lo = 6.12323399573676603587e-17, kPio4Hi = 7.85398163397448278999e-01, kPS0 = 1.66666666666666657415e-01,
