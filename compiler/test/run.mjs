@@ -1,7 +1,7 @@
 // The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -473,6 +473,15 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   writeFileSync(measured, '{"mostLines":150}\n')
   const lines = JSON.parse(molten('fit', game, '--target', 'gbc', '--measured', measured, '--json').out).limits.find((l) => l.name === 'lines')
   check('fit takes a measured tick', lines.used === 150 && lines.room === 4)
+
+  // Two fixes of one key are one palette: three sheets, three palettes, a fourth sharing.
+  const twin = join(scratch, 'twin')
+  cpSync(join(compiler, 'examples'), twin, { recursive: true })
+  const twinEntry = join(twin, 'gbc_game.mol')
+  writeFileSync(twinEntry, readFileSync(twinEntry, 'utf8').replace('as: player', 'as: player\n  fix ship(seed: 7, role: fighter).art view: eight size: 16 colours: 3 as: again'))
+  const twinOut = join(scratch, 'twin-out')
+  molten('build', '--target', 'gbc', twinEntry, '-o', twinOut, '--json')
+  check('sheets of one palette share it', /SHEET_PALETTES 3\b/.test(readFileSync(join(twinOut, 'sheets.h'), 'utf8')))
 
   const held = molten('replay', play)
   check('the cut replays natively', held.code === 0 && /digest/.test(held.out), held.out + held.err)

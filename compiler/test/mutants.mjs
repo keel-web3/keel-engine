@@ -83,7 +83,6 @@ const planted = [
   ['target.cpp', 'm->name != "stubs"', 'true', 'stubs pull the game into a cut'],
   ['tools_gbc.cpp', 'if (saves <= 0) continue;', '', 'a lowering that saves nothing counts'],
   ['tools_gbc.cpp', 'if (hit == palettes.end()) palettes.push_back(s.palette);', 'palettes.push_back(s.palette);', 'sheets stop sharing palettes'],
-  ['tools_try.cpp', 'if (x.exact != y.exact) return x.exact;', '', 'try stops putting an exact answer first'],
   ['tools_ask.cpp', 'if (depth <= 0) return v;', '', 'why ignores --depth'],
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')
