@@ -71,7 +71,11 @@ TerrainTable::TerrainTable(std::span<const TerrainTypeSpec> list) {
 }
 int TerrainTable::id(std::string_view name) const {
   const auto it = by_name_.find(name);
-  if (it == by_name_.end()) throw std::range_error("No terrain type \"" + std::string(name) + "\".");
+  if (it == by_name_.end()) {
+    std::string names;
+    for (const TerrainType& t : list_) names += (names.empty() ? "" : ", ") + t.name;
+    throw std::range_error("No terrain type \"" + std::string(name) + "\" (" + names + ").");
+  }
   return it->second;
 }
 int TerrainTable::id(int number) const {

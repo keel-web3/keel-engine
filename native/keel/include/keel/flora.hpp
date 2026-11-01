@@ -5,6 +5,7 @@
 // live; every table, buffer and patched program text they read is exact.
 #pragma once
 
+#include <limits>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -140,7 +141,7 @@ struct ScatterSpec {
   Bounds bounds{0, 0, 0, 0};
   double spacing = 1, seed = 1, jitter = 0.9;
   std::function<double(double, double)> density;
-  double limit = 1.0 / 0.0;
+  double limit = std::numeric_limits<double>::infinity();
 };
 double hash3(double a, double b, double c);
 std::vector<ScatterPoint> scatter(const ScatterSpec& spec);

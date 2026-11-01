@@ -193,4 +193,24 @@ std::vector<Rgb> adapt_target_palette(std::span<const std::array<double, 3>> inp
   return out;
 }
 
+double ramp_budget(double short_side) {
+  constexpr std::array<std::array<double, 2>, 6> budget{{{24, 4}, {32, 5}, {48, 6}, {64, 8}, {96, 11}, {128, 14}}};
+  for (const auto& [side, len] : budget)
+    if (short_side <= side) return len;
+  return std::numeric_limits<double>::infinity();
+}
+
+std::vector<std::size_t> ramp_indices_for_target(std::size_t len, double short_side) {
+  const double budget = ramp_budget(short_side), length = static_cast<double>(len);
+  const double keep = budget < length ? budget : length;
+  std::vector<std::size_t> out;
+  if (keep >= length) {
+    for (std::size_t i = 0; i < len; ++i) out.push_back(i);
+    return out;
+  }
+  if (keep <= 1) return {len - 1};
+  for (double i = 0; i < keep; i += 1) out.push_back(static_cast<std::size_t>(js_round((i * (length - 1)) / (keep - 1))));
+  return out;
+}
+
 }  // namespace keel

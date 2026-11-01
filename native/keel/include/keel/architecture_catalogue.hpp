@@ -31,7 +31,6 @@ inline constexpr std::array<std::string_view, 4> kLampKinds{"lantern", "arm", "m
 inline constexpr std::array<std::string_view, 4> kBayKinds{"garage", "tuning", "fire", "bus"};
 inline constexpr std::array<std::string_view, 5> kVehicleKinds{"car", "patrol", "ambulance", "truck", "bus"};
 inline constexpr std::array<DistrictKind, 7> kDistricts{DistrictKind::core, DistrictKind::midtown, DistrictKind::oldtown, DistrictKind::industrial, DistrictKind::docks, DistrictKind::strip, DistrictKind::suburb};
-inline 
 template <class E, std::size_t N>
 E named(const std::array<std::string_view, N>& names, std::string_view v) {
   for (std::size_t i = 0; i < N; ++i) {
@@ -180,7 +179,6 @@ Archetype archetype_of(const Value& v) {
   a.stoop = range_at(v, "stoop");
   return a;
 }
-inline 
 template <class T, class F>
 std::shared_ptr<const T> one_copy(std::string_view text, F&& parse) {
   static std::mutex lock;

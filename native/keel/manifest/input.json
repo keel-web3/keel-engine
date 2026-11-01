@@ -1,0 +1,25 @@
+{
+ "id": "keel/input",
+ "deps": [
+  "core"
+ ],
+ "parts": null,
+ "why": "Devices to one step's intents: it generates nothing to target. A key, a stick and the arbiter are state, not pieces of a thing.",
+ "args": [
+  {"name": "sensitivity", "type": "double", "default": 0.0025},
+  {"name": "invert_y", "type": "bool", "default": false},
+  {"name": "look_speed", "type": "double", "default": 2.8},
+  {"name": "deadzone", "type": "double", "default": 0.18, "range": "0..1"},
+  {"name": "idle", "type": "double", "default": 6, "note": "seconds; the world passes 8"},
+  {"name": "start", "type": "Driver", "default": "autopilot"},
+  {"name": "touch_sensitivity", "type": "double", "default": 0.006},
+  {"name": "touch_radius", "type": "double", "default": 48, "note": "read by attach only, kept with the options"},
+  {"name": "max_mouse", "type": "double", "default": 240}
+ ],
+ "save": "InputState is plain values; save_input and load_input, vector input.run reloads mid-run",
+ "steps": "sample() is one fixed step already",
+ "shared": "Nothing generated, so nothing to share",
+ "notPorted": {
+  "Input.attach": "DOM: listens on window, document and a canvas. Its keydown and keyup with the editable-field test, blur, visibilitychange, navigator.getGamepads polling, click and pointerlockchange with requestPointerLock, mousedown, mouseup, mousemove, touchstart, touchmove, touchend and touchcancel. A host calls key(), look(), touch_look(), stick(), tap(), pad() and blur() itself."
+ }
+}

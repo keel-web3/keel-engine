@@ -221,6 +221,41 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "input",
+   "file": "suites/input.vec",
+   "sha256": "0ccbfd5bbf017777d739fd95189853160f96000192b424294cd5c006a4a2619f",
+   "cases": 11,
+   "ts": "any"
+  },
+  {
+   "name": "camera",
+   "file": "suites/camera.vec",
+   "sha256": "a4e4b3c43a89d3d882c094be5ce9f8f3e394d391884deb0faa62a7ed38646eab",
+   "cases": 34,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "world-settings",
+   "file": "suites/world-settings.vec",
+   "sha256": "fd62dde5d6ba8ed5cdfa7a0aa9b82d8cb7d7336a5eabe74187062d38e8871d0f",
+   "cases": 39,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "world-runtime",
+   "file": "suites/world-runtime.vec",
+   "sha256": "c2a904a3edc948c2726dbea88e82b65b249a7320a54632d70ba035baab45335c",
+   "cases": 7,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "level",
+   "file": "suites/level.vec",
+   "sha256": "2eb88cba6cefa0748badd54cca22b7a229a5e32a1e813c40d5e46501242ad248",
+   "cases": 52,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

@@ -1,0 +1,135 @@
+{
+ "id": "keel/world",
+ "deps": [
+  "core",
+  "physics",
+  "camera",
+  "input",
+  "particles",
+  "entity",
+  "codec"
+ ],
+ "parts": {
+  "recipe": "A world is a fixed-step scene: a seed, a config of lockable settings, things spawned by id, and systems that run each step in order",
+  "identity": "The seed, config and spawn order fix a run. Each system has its own named stream, so one system's draws don't move another's",
+  "list": [
+   {
+    "path": "system.input",
+    "kind": "system",
+    "source": "World built-ins",
+    "id": "its index in the systems table"
+   },
+   {
+    "path": "system.control",
+    "kind": "system",
+    "source": "World built-ins",
+    "id": "its index in the systems table"
+   },
+   {
+    "path": "system.physics",
+    "kind": "system",
+    "source": "World built-ins",
+    "id": "its index in the systems table"
+   },
+   {
+    "path": "system.animation",
+    "kind": "system",
+    "source": "World built-ins",
+    "id": "its index in the systems table"
+   },
+   {
+    "path": "system.particles",
+    "kind": "system",
+    "source": "World built-ins",
+    "id": "its index in the systems table"
+   },
+   {
+    "path": "system.camera",
+    "kind": "system",
+    "source": "World built-ins",
+    "id": "its index in the systems table"
+   }
+  ],
+  "table": "World::systems() names the systems in run order, the TS's own names, apart from their state; a thing is targeted by its id and tags",
+  "alone": {
+   "function": "World::step_system",
+   "vector": "world.alone",
+   "note": "Runs one system's step with the others left as they are. The vector holds running every system apart in order to the same bits as a whole step, on both sides."
+  },
+  "lowerLevels": "An entity id reaches its character in physics through World; a part of an object keeps its id through add_object as data",
+  "args": [
+   {
+    "name": "seed",
+    "type": "string",
+    "default": "1"
+   },
+   {
+    "name": "width",
+    "type": "double",
+    "default": 128
+   },
+   {
+    "name": "height",
+    "type": "double",
+    "default": 128
+   },
+   {
+    "name": "step",
+    "type": "double",
+    "default": 0.008333333333333333,
+    "note": "1/120 s, the fixed step"
+   },
+   {
+    "name": "config",
+    "type": "object or lock text",
+    "default": {}
+   },
+   {
+    "name": "materials",
+    "type": "array",
+    "default": []
+   },
+   {
+    "name": "camera",
+    "type": "object",
+    "default": {}
+   },
+   {
+    "name": "input",
+    "type": "InputOptions",
+    "default": null
+   }
+  ],
+  "shared": "Nothing generated is kept here: a world is mutable run state, one per run. Its recipes and palettes are held by pointer from whoever made them",
+  "save": "World::snapshot and restore as plain JSON, snapshot_bytes and restore_bytes through the codec; vector world.scene saves and reloads mid-run and holds it to an unbroken run",
+  "steps": "advance runs fixed steps; step_system runs one system",
+  "prepare": "Nothing generative to prepare: sync_solids rebuilds the solids after generate and when objects change",
+  "textures": "None made here",
+  "owed": {
+   "on": "keel/object",
+   "world.place": "placeObject; add_object takes the placed data",
+   "Gen.piece": "buildPieceFrom, PIECE_KEYS",
+   "Gen.place": "placeObject, settle",
+   "Gen.fits": "placeObject, worldAabb",
+   "syncSolids": "worldColliders and worldRails, fed as data",
+   "bakeObjects": "inst.def.parts, fed as data",
+   "world.rests": "written only by Gen.place from settle; the C++ has no such field until that is ported"
+  },
+  "owedOnEntity": {
+   "why": "keel_entity holds only pose_skeleton and is linked. Models and rigs is out by the owner's decision, so these stay behind EntityGen and EntityAnim, and the vectors use a stand-in with anim stripped from the compare",
+   "functions": [
+    "entityOf",
+    "animator",
+    "posed",
+    "skinOf",
+    "animation system: anim step, hold, release",
+    "capsules",
+    "snapshot anim"
+   ]
+  },
+  "notes": "Edges not held by a vector: wedge colliders on split worlds, a spawn the entity refuses (its rewrapped error). Split-world rails are copied at creation where the TS reads them live. A non-number rule override and a prototype key in GAME_KEYS aren't reproduced."
+ },
+ "notPorted": {
+  "world.attach": "DOM: hands a canvas and window to Input.attach. A host calls the Input methods itself; see the input manifest"
+ }
+}

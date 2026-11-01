@@ -8,7 +8,11 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "keel/rng.hpp"
@@ -66,6 +70,48 @@ class Particles {
   std::size_t max_;
   Recipe recipe_;
   std::vector<ParticleState> pool_;
+};
+
+/** One live particle of a ParticlePool: plain data, its recipe by name. */
+struct PoolParticle {
+  std::string kind;
+  std::array<double, 3> p{}, v{};
+  double age = 0, life = 0, size = 0, light = 0;
+  std::string ramp;
+};
+
+/** The engine's recipes, in RECIPES' order: dust, spark, splash, mote. */
+std::vector<std::pair<std::string, Recipe>> base_recipes();
+
+/**
+ * createParticles itself: a pool that holds many recipes by name, which is how a world uses it. The Particles class above is that pool
+ * with one recipe, and the two emit the same draws.
+ */
+class ParticlePool {
+ public:
+  ParticlePool(double max, std::vector<std::pair<std::string, Recipe>> recipes, std::function<std::function<double()>()> stream = {});
+  double max = 600;
+  std::size_t count() const { return pool_.size(); }
+  struct Emit {
+    double count = 4;
+    std::function<double()> s;  // default: the pool's own stream
+    std::array<double, 3> vel{};
+    double spread = 1;
+    std::optional<std::string> ramp;
+  };
+  void emit(std::string_view kind, const std::array<double, 3>& at, const Emit& options);
+  void step(double dt);
+  std::vector<ParticleView> list(double size_scale = 1) const;
+  void clear() { pool_.clear(); }
+  const std::vector<PoolParticle>& save() const { return pool_; }
+  /** Every kind must be a recipe this pool knows. */
+  void load(std::vector<PoolParticle> list);
+
+ private:
+  const Recipe& recipe(std::string_view kind) const;
+  std::vector<std::pair<std::string, Recipe>> recipes_;
+  std::function<std::function<double()>()> stream_;
+  std::vector<PoolParticle> pool_;
 };
 
 /** Where motion_at puts a particle: position p and velocity v (zero once frozen) -- motionAt's out[0..2] and out[3..5]. */

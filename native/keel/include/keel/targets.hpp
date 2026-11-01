@@ -31,4 +31,9 @@ std::vector<Rgb> reduce_colours(std::span<const std::array<double, 3>> input, in
 /** Keeps ramp bases and palette indices valid: entries stay put and only their colours change. */
 std::vector<Rgb> adapt_target_palette(std::span<const std::array<double, 3>> input, std::string_view target);
 
+/** How many ramp entries a target with this short side can show (Infinity = no cut). packages/core/src/palette.ts rampBudget. */
+double ramp_budget(double short_side);
+/** The indices into a ramp of `len` kept at `short_side`: foot and top always, evenly between. */
+std::vector<std::size_t> ramp_indices_for_target(std::size_t len, double short_side);
+
 }  // namespace keel
