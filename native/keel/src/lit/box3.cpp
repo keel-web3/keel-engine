@@ -1,4 +1,4 @@
-// Box3, ported from packages/lit/src/math/Box3.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Box3, ported from packages/lit/src/math/Box3.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {

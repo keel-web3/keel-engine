@@ -140,6 +140,20 @@
    "sha256": "61ee40edc4a9040b89dea6cdfc87da5db82e81b7775313f3a6a0f2121f6517af",
    "cases": 164,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-core",
+   "file": "suites/lit-core.vec",
+   "sha256": "6a76cdf8e75c20f3d309af3d3220283cffc3e21a2df915e4c7c2c7531c11eb5a",
+   "cases": 142,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-geometry",
+   "file": "suites/lit-geometry.vec",
+   "sha256": "e6651e71f368309b15be0139a51d6d791fd6a81fa136fee9d4ac7a20eac34cb5",
+   "cases": 50,
+   "ts": "darwin-arm64"
   }
  ]
 }

@@ -253,6 +253,9 @@ for (const name of Object.keys(SWEEPS)) {
   };
 }
 
+export { Vector2, Vector3, Matrix3, Matrix4, Quaternion, Box3, generateUUID };
+export const reseed = (seed: number): void => reseedRandom(seed);
+
 export const LIT_OPS: Record<string, Op> = {
   ...lit,
   // Math's own, past core's jsmath suite: what the maths here reads from its host.

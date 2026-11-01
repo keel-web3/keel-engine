@@ -1,4 +1,4 @@
-// keel/lit's maths: packages/lit/src/math, three.js r180's math/ classes (MIT, see packages/lit/NOTICE) under KEEL's names. Value
+// keel/lit's maths: packages/lit/src/math, r180's math/ classes (MIT, see packages/lit/NOTICE) under KEEL's names. Value
 // types, one operation for each of r180's in r180's order: a reordered sum moves a vertex by an ulp. Angles go through keel::jsmath
 // (the TS has Math from its JS host), hypot does not appear, and nothing else of core is used: the module needs nothing.
 #pragma once
@@ -78,6 +78,8 @@ double normalize(double value, ArrayKind array);
 
 /** `x || 1`: 0 and NaN read as false. */
 inline double or1(double x) { return (x == 0 || x != x) ? 1 : x; }
+/** `x || 0`. */
+inline double or0(double x) { return x != x || x == 0 ? 0 : x; }
 /** JS ToInt32 and ToUint32, for the bitwise operators on numbers. */
 std::int32_t to_int32(double x);
 inline std::uint32_t to_uint32(double x) { return static_cast<std::uint32_t>(to_int32(x)); }
@@ -717,7 +719,7 @@ class Frustum {
   Frustum& set(const Plane& p0, const Plane& p1, const Plane& p2, const Plane& p3, const Plane& p4, const Plane& p5);
   Frustum& copy(const Frustum& frustum);
   Frustum& setFromProjectionMatrix(const Matrix4& m, CoordinateSystem coordinateSystem = CoordinateSystem::webgl, bool reversedDepth = false);
-  bool intersectsObject(const Node& object) const;
+  bool intersectsObject(Node& object) const;
   bool intersectsSprite(const Billboard& sprite) const;
   bool intersectsSphere(const Sphere& sphere) const;
   bool intersectsBox(const Box3& box) const;

@@ -1,4 +1,4 @@
-// Quaternion, ported from packages/lit/src/math/Quaternion.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Quaternion, ported from packages/lit/src/math/Quaternion.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {
@@ -224,7 +224,7 @@ Quaternion& Quaternion::setFromUnitVectors(const Vector3& vFrom, const Vector3& 
   // (both are taken to be normalized)
   double r = vFrom.dot(vTo) + 1.0;
 
-  if (r < 1e-8) { // (the epsilon is discussed in three.js #31286)
+  if (r < 1e-8) { // (the epsilon is discussed in upstream #31286)
     // (opposite vectors: any perpendicular axis)
     r = 0.0;
 

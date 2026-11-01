@@ -171,6 +171,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_road_ops(table);
   keel::vectors::add_tree_ops(table);
   keel::vectors::add_lit_ops(table);
+  keel::vectors::add_lit_geo_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
 #endif

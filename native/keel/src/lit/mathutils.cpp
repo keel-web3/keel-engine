@@ -1,4 +1,4 @@
-// mathUtils, ported from packages/lit/src/math/mathUtils.ts: three.js r180 (MIT, see packages/lit/NOTICE).
+// mathUtils, ported from packages/lit/src/math/mathUtils.ts: r180 (MIT, see packages/lit/NOTICE).
 #include <cstdio>
 
 #include "keel/lit_math.hpp"

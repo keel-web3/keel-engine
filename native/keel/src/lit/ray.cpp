@@ -1,4 +1,4 @@
-// Ray, ported from packages/lit/src/math/Ray.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Ray, ported from packages/lit/src/math/Ray.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {
@@ -171,7 +171,7 @@ Vector3* Ray::intersectSphere(const Sphere& sphere, Vector3& target) const {
 }
 
 bool Ray::intersectsSphere(const Sphere& sphere) const {
-  if (sphere.radius < 0.0) return false; // (an empty sphere, three.js #31187)
+  if (sphere.radius < 0.0) return false; // (an empty sphere, upstream #31187)
 
   return this->distanceSqToPoint(sphere.center) <= (sphere.radius * sphere.radius);
 }

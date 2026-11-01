@@ -1,4 +1,4 @@
-// Vector3, ported from packages/lit/src/math/Vector3.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Vector3, ported from packages/lit/src/math/Vector3.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {

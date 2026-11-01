@@ -1,4 +1,4 @@
-// Sphere, ported from packages/lit/src/math/Sphere.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Sphere, ported from packages/lit/src/math/Sphere.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {

@@ -8,6 +8,7 @@ import { canonicalJson } from "../../packages/replay/src/run.ts";
 
 import { ELEVATION_OPS } from "./elevation-ops.ts";
 import { LIT_OPS } from "./lit-ops.ts";
+import { LIT_GEO_OPS } from "./lit-geo-ops.ts";
 import { LOOK_OPS } from "./look-ops.ts";
 import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
@@ -93,6 +94,7 @@ export const OPS: Record<string, Op> = {
   ...ROAD_OPS,
   ...TREE_OPS,
   ...LIT_OPS,
+  ...LIT_GEO_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */

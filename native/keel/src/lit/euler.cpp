@@ -1,4 +1,4 @@
-// Euler, ported from packages/lit/src/math/Euler.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Euler, ported from packages/lit/src/math/Euler.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include "keel/lit_math.hpp"
 
 namespace keel::lit {

@@ -1,4 +1,4 @@
-// Color, ported from packages/lit/src/math/Color.ts: three.js r180 (MIT, see packages/lit/NOTICE), line for line.
+// Color, ported from packages/lit/src/math/Color.ts: r180 (MIT, see packages/lit/NOTICE), line for line.
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>

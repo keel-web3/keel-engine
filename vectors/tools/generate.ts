@@ -14,6 +14,8 @@ import { COURSE, SKIM, YARD, slab } from "../../packages/physics/test/fixtures.t
 import { compatInputs } from "./retro-ops.ts";
 import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 
+import { R180 } from "../../packages/lit/src/constants.ts";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 const line = (op: string, input: Tokens): string => `${op} ${input.join(" ")} = ${OPS[op]!(input).join(" ")}`;
@@ -414,6 +416,28 @@ function litMath(): string[] {
   return out;
 }
 
+function litCore(): string[] {
+  const out: string[] = [];
+  for (const [name, count] of [["attribute", 200], ["layers", 200], ["emitter", 20], ["geometry", 60], ["node", 100], ["bounds", 40]] as const) {
+    for (const seed of [2, 0x9e3779b9]) out.push(line(`lit.core.${name}`, [u(seed), u(count)]));
+  }
+  for (const [table, rows] of Object.entries(R180)) for (const name of Object.keys(rows)) out.push(line("lit.core.r180", [s(table), s(name)]));
+  for (const seed of [1, 9]) out.push(line("lit.core.uuid", [u(seed)]));
+  return out;
+}
+
+function litGeometry(): string[] {
+  const out: string[] = [];
+  for (const [name, count] of [["curves2", 200], ["curves3", 200], ["paths", 60], ["earcut", 300], ["primitives", 30], ["polyhedra", 10], ["sweeps", 30], ["shapes", 30]] as const) {
+    for (const seed of [4, 0x85ebca6b]) out.push(line(`lit.geometry.${name}`, [u(seed), u(count)]));
+  }
+  for (const [kind, parts] of [["box", ["px", "nx", "py", "ny", "pz", "nz"]], ["cylinder", ["side", "top", "bottom"]], ["cone", ["side", "bottom"]], ["extrude", ["caps", "walls"]]] as const) {
+    for (const name of parts) for (const seed of [6, 7]) out.push(line("lit.geometry.part", [s(kind), u(seed), s(name)]));
+  }
+  for (const kind of ["box", "sphere", "cylinder", "torus"]) for (const seed of [8, 12]) out.push(line("lit.geometry.saved", [s(kind), u(seed)]));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -435,6 +459,8 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "road", ts: "any", cases: roads },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "lit-math", ts: "darwin-arm64", cases: litMath },
+  { name: "lit-core", ts: "darwin-arm64", cases: litCore },
+  { name: "lit-geometry", ts: "darwin-arm64", cases: litGeometry },
 ];
 
 const check = process.argv.includes("--check");
