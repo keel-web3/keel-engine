@@ -20,10 +20,13 @@
   "toolchain": {
     "name": "BlocksDS",
     "host": "pc",
-    "probe": "/opt/wonderful/thirdparty/blocksds/core/version.txt"
+    "probe": "/opt/wonderful/thirdparty/blocksds/core/version.txt",
+    "version": "BlocksDS through Wonderful, gcc-arm-none-eabi 16.2"
   },
   "tester": "melonds",
-  "proven": [],
+  "proven": [
+    "replay on melonDS 1.1 with FreeBIOS, 2026-11-01"
+  ],
   "machine": {
     "plat": "ds"
   },

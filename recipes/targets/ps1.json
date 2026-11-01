@@ -24,7 +24,9 @@
     "probe": "/opt/psn00bsdk/bin/elf2x"
   },
   "tester": "pcsx-redux",
-  "proven": [],
+  "proven": [
+    "replay on PCSX-Redux 6187780c with OpenBIOS, 2026-11-01"
+  ],
   "machine": {
     "plat": "ps1"
   },

@@ -54,6 +54,7 @@ struct Recipe {
   const char* artifact;
   const char* elf;
   const char* size;       // The binutils `size` for it.
+  const char* also = "";  // Anything else the image needs beside it.
 };
 
 Recipe recipe_of(const std::string& plat) {
@@ -92,6 +93,27 @@ sed -e 's/^NAME.*/NAME := game/' -e 's/^GAME_TITLE.*/GAME_TITLE := Molten/' $BLO
 make -j8 2>&1 | grep -E 'error|Error|warning: impl|undefined' | head -30
 )SH", "game.nds", "build/game.elf", "/opt/wonderful/toolchain/gcc-arm-none-eabi/bin/arm-none-eabi-size"};
   }
+  if (plat == "saturn") {
+    return {"Makefile", R"MK(include $(YAUL_INSTALL_ROOT)/share/build.pre.mk
+SH_PROGRAM := game
+SH_SRCS := game.c rt.c plat.c sheets.c
+SH_LIBRARIES :=
+SH_CFLAGS += -Os -w -I.
+IP_VERSION := V1.000
+IP_RELEASE_DATE := 20261101
+IP_AREAS := JTUBKAEL
+IP_PERIPHERALS := JAMKST
+IP_TITLE := Molten
+IP_MASTER_STACK_ADDR := 0x06100000
+IP_SLAVE_STACK_ADDR := 0x06001E00
+IP_1ST_READ_ADDR := 0x06004000
+IP_1ST_READ_SIZE := 0
+include $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk
+)MK", R"SH(export YAUL_INSTALL_ROOT=/opt/yaul-tool-chain/sh2eb-elf YAUL_ARCH_SH_PREFIX=sh2eb-elf YAUL_ARCH_M68K_PREFIX=m68keb-elf YAUL_PROG_SH_PREFIX= YAUL_BUILD_ROOT=/root/work/tools/libyaul-b YAUL_BUILD=build YAUL_CDB=0 YAUL_OPTION_DEV_CARTRIDGE=0 YAUL_OPTION_BUILD_GDB=0 YAUL_OPTION_BUILD_ASSERT=1 YAUL_OPTION_MALLOC_IMPL=tlsf SILENT=1 MAKE_ISO_XORRISOFS=/usr/bin/xorrisofs
+mkdir -p cd
+make -j8 2>&1 | tail -30
+)SH", "game.iso", "build/game.elf", "/opt/yaul-tool-chain/sh2eb-elf/bin/sh2eb-elf-size", "game.cue"};
+  }
   return {"", "", "", "", "", ""};
 }
 
@@ -124,7 +146,7 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
     run_shell(w + "rm -rf " + remote, ignored);
     return tool_error(Code::MOL0601, entry, t.toolchain.name + " couldn't build this: " + output.substr(output.size() > 1800 ? output.size() - 1800 : 0), a.json);
   }
-  run_shell(w + "tar -cf - -C " + remote + " " + r.artifact + " size.txt | tar -xf - -C " + shell_quote(dir.string()), status);
+  run_shell(w + "tar -cf - -C " + remote + " " + r.artifact + " " + r.also + " size.txt | tar -xf - -C " + shell_quote(dir.string()), status);
   (void)status;
   int ignored = 0;
   run_shell(w + "rm -rf " + remote, ignored);
@@ -142,9 +164,11 @@ const Builder* early_builder(const TargetProfile& t) {
   static const Builder libdragon{"libdragon and Tiny3D", pc_ready, pc_compile};
   static const Builder psn00b{"PSn00bSDK", pc_ready, pc_compile};
   static const Builder blocks{"BlocksDS", pc_ready, pc_compile};
+  static const Builder yaul{"Yaul", pc_ready, pc_compile};
   if (t.builder == "libdragon") return &libdragon;
   if (t.builder == "psn00bsdk") return &psn00b;
   if (t.builder == "blocksds") return &blocks;
+  if (t.builder == "yaul") return &yaul;
   return nullptr;
 }
 
@@ -152,12 +176,14 @@ std::string early_plat_source(const std::string& plat) {
   if (plat == "n64") return kPlatN64;
   if (plat == "ps1") return kPlatPs1;
   if (plat == "ds") return kPlatDs;
+  if (plat == "saturn") return kPlatSaturn;
   return "";
 }
 
 std::string early_defines(const std::string& plat) {
   if (plat == "n64") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 262\n";
   if (plat == "ps1") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 263\n#define PLAT_FRONT >\n";
+  if (plat == "saturn") return "#define PLAT_W 320\n#define PLAT_H 224\n#define PLAT_FOCAL 160\n#define PLAT_LINES 263\n";
   if (plat == "ds") return "#define PLAT_W 256\n#define PLAT_H 192\n#define PLAT_FOCAL 137\n#define PLAT_LINES 263\n";
   return "";
 }
