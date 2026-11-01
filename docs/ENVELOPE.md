@@ -17,7 +17,7 @@ A form with nothing in it is left out. `native` is one part per target, such as 
 
 | Form | Parts | For |
 | --- | --- | --- |
-| dual | `js` and `wasm` | Engine modules, see `docs/MODULE-TRIAL.md` |
+| dual | `js` and `wasm` | Engine modules, see `docs/MODULE-TRIAL.md` and `docs/WEB-PARTS.md` |
 | js-only | `js` | Every module in catalog @1 |
 | wasm-only | `wasm` | Ports |
 | asset-only | `assets` | Sealed baked content, generated packs |

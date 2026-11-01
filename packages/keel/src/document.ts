@@ -125,6 +125,15 @@ export interface DocumentOptions extends BundleOptions, PrepareOptions {
   readonly background?: string;
   /** A shell already built (the KEEL desktop app has its canonical one): skips rebuilding it. */
   readonly shell?: Awaited<ReturnType<typeof buildKeelInlineShellFragments>>;
+  /** The off-chain web route's additions to a page (web-parts.ts). The on-chain route never passes this. */
+  readonly pageParts?: (bundles: readonly BundledModule[]) => Promise<PageParts>;
+}
+
+/** A page's own loader, the verified data it reads, and which of the page's modules travel as data for that loader to run. */
+export interface PageParts {
+  readonly fragments: readonly Awaited<ReturnType<typeof buildKeelInlineModuleFragment>>[];
+  readonly assets: ReadonlyArray<{ readonly id: string; readonly mediaType: string; readonly source: Uint8Array; readonly compression: "gzip" }>;
+  readonly loaderRuns: ReadonlySet<string>;
 }
 
 /** Only the small entry changes between game and site documents; their verified module bytes stay shared. */
@@ -158,18 +167,25 @@ export async function buildGameDocument(gameId: string, workspace: readonly Work
       decodedBytes: p.bytes, compression: compression(p.bytes), execution: "classic", phase: "runtime", weight: p.weight,
     }));
   }
+  const pageParts = await options.pageParts?.(bundles);
+  const stored = new Map<string, Awaited<ReturnType<typeof buildKeelInlineModuleFragment>>>();
   for (const b of bundles) {
-    fragments.push(await buildKeelInlineModuleFragment({
+    if (pageParts?.loaderRuns.has(b.manifest.id)) continue;
+    const fragment = await buildKeelInlineModuleFragment({
       moduleId: b.manifest.id, version: b.manifest.version, mediaType: "text/javascript",
       decodedBytes: b.bytes, compression: compression(b.bytes), execution: "classic", phase: b.manifest.phase, weight: b.manifest.weight,
-    }));
+    });
+    fragments.push(fragment);
+    stored.set(b.manifest.id, fragment);
   }
+  fragments.push(...(pageParts?.fragments ?? []));
   // The entry: start every module, then hand the page to the game.
   const shell = options.shell ?? await buildKeelInlineShellFragments({ repositoryRoot: sdkRoot() });
   const doc = await buildKeelInlineLocalDocument({
     shell,
     payloadStorage,
     modules: fragments,
+    ...(pageParts?.assets.length ? { assets: pageParts.assets } : {}),
     entry: { id: entryExport === "main" ? `${gameId}/entry` : `${gameId}/${entryExport}/entry`, mediaType: "text/javascript", source: new TextEncoder().encode(entry), compression: "none", ...(options.background ? { backgroundColor: options.background } : {}) },
   });
   const pages: ModuleReport[] = (options.pageScripts ?? []).map((p, index) => ({
@@ -177,7 +193,7 @@ export async function buildGameDocument(gameId: string, workspace: readonly Work
   }));
   const modules = [...pages, ...bundles.map((b, i) => ({
     id: b.manifest.id, version: b.manifest.version, kind: b.manifest.kind, phase: b.manifest.phase, weight: b.manifest.weight,
-    bytes: b.bytes.byteLength, stored: fragments[(options.pageScripts?.length ?? 0) + i]!.item.embedded!.storedIntegrity!.byteLength,
+    bytes: b.bytes.byteLength, stored: stored.get(b.manifest.id)?.item.embedded!.storedIntegrity!.byteLength ?? b.bytes.byteLength,
     ...(verified[i] ? { digest: verified[i]!.outputDigest } : {}),
   }))];
   return { html: doc.rootBytes, document: doc, modules, resolution, bundles, verified };

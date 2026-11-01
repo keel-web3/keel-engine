@@ -1,0 +1,400 @@
+{
+ "alchemy": {
+  "contract": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "evalExpr"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "evalExpr",
+    "equal": true,
+    "checked": 649
+   }
+  ]
+ },
+ "arena": {
+  "contract": {
+   "vectors": 2,
+   "failures": [],
+   "replaced": [
+    "settlementTree",
+    "entrantsDigest"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "settlementTree",
+    "equal": true,
+    "checked": 234
+   },
+   {
+    "name": "entrantsDigest",
+    "equal": true,
+    "checked": 229
+   }
+  ]
+ },
+ "bake": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "lookMesh",
+    "poseMatrices"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "lookMesh",
+    "equal": true,
+    "checked": 235
+   },
+   {
+    "name": "poseMatrices",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "builder": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "greedyGrid",
+    "greedyBoxes"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "greedyBoxes",
+    "equal": true,
+    "checked": 224
+   }
+  ]
+ },
+ "camera": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "armPath"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "armPath",
+    "equal": true,
+    "checked": 6000
+   }
+  ]
+ },
+ "capture": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "exportGameBoyBackground"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "exportGameBoyBackground",
+    "equal": true,
+    "checked": 262
+   }
+  ]
+ },
+ "city": {
+  "contract": {
+   "vectors": 6,
+   "failures": [],
+   "replaced": [
+    "generateCityWorld"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "generateCityWorld",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "codec": {
+  "contract": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "encodeRetroClip"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "encodeRetroClip",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "core": {
+  "contract": {
+   "vectors": 7,
+   "failures": [],
+   "replaced": [
+    "encodeGif"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "encodeGif",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "decal": {
+  "contract": {
+   "vectors": 2,
+   "failures": [],
+   "replaced": [
+    "rasterize",
+    "imageTexels"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "rasterize",
+    "equal": true,
+    "checked": 318
+   },
+   {
+    "name": "imageTexels",
+    "equal": true,
+    "checked": 272
+   }
+  ]
+ },
+ "handheld": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "domeKey"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "domeKey",
+    "equal": true,
+    "checked": 251
+   }
+  ]
+ },
+ "materials": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "quantize",
+    "resampleArea"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "quantize",
+    "equal": true,
+    "checked": 0
+   },
+   {
+    "name": "resampleArea",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "proof": {
+  "contract": {
+   "vectors": 3,
+   "failures": [],
+   "replaced": [
+    "keccak256"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "keccak256 seed",
+    "equal": true,
+    "checked": 1274
+   },
+   {
+    "name": "keccak256 4k",
+    "equal": true,
+    "checked": 1274
+   }
+  ]
+ },
+ "replay": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "transcriptNext",
+    "decodeTape",
+    "createHasher"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "transcriptNext",
+    "equal": true,
+    "checked": 260
+   },
+   {
+    "name": "decodeTape",
+    "equal": true,
+    "checked": 819
+   },
+   {
+    "name": "createHasher f64s",
+    "equal": true,
+    "checked": 260
+   }
+  ]
+ },
+ "road": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "pathThrough",
+    "locate"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "pathThrough",
+    "equal": true,
+    "checked": 0
+   },
+   {
+    "name": "locate",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "studio": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "loft",
+    "slab",
+    "triangulate"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "loft",
+    "equal": true,
+    "checked": 432
+   }
+  ]
+ },
+ "terrain": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "flowField",
+    "autoTile"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "flowField",
+    "equal": true,
+    "checked": 0
+   },
+   {
+    "name": "autoTile",
+    "equal": true,
+    "checked": 7
+   }
+  ]
+ },
+ "ui": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "rasterize",
+    "crisp"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "rasterize",
+    "equal": true,
+    "checked": 272
+   },
+   {
+    "name": "crisp",
+    "equal": true,
+    "checked": 265
+   }
+  ]
+ },
+ "vehicle": {
+  "contract": {
+   "vectors": 5,
+   "failures": [],
+   "replaced": [
+    "stepVehicle"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "stepVehicle",
+    "equal": true,
+    "checked": 11480
+   }
+  ]
+ },
+ "world": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "parseLocks"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "parseLocks",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ },
+ "worldgen": {
+  "contract": {
+   "vectors": 4,
+   "failures": [],
+   "replaced": [
+    "generateDungeon"
+   ]
+  },
+  "kernels": [
+   {
+    "name": "generateDungeon",
+    "equal": true,
+    "checked": 0
+   }
+  ]
+ }
+}
