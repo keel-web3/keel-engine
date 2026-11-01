@@ -1,0 +1,6 @@
+{
+ "id": "keel/worldgen",
+ "deps": ["core", "bake", "codec", "terrain", "world", "level"],
+ "depsWithoutLibrary": {"runtime": "no C++ library to link; only its module shape is used"},
+ "parts": {"recipe": "in progress", "list": []}
+}
