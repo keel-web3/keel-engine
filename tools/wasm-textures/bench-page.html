@@ -1,0 +1,59 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>texture bench</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; img-src data:">
+</head><body><pre id="log">starting</pre>
+<script type="module">
+import {paintProceduralAtlas} from "/parts/atlas.min.js";
+import {intPaint,isin} from "/parts/int-paint.min.js";
+const log=document.getElementById("log"),NAMES=["bark","foliage","autumn","blossom","snow"],say=(t)=>{log.textContent=t;};
+const hex=async(b)=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",b))].map((v)=>v.toString(16).padStart(2,"0")).join("").slice(0,16);
+const start=async(bytes)=>{const m=await WebAssembly.compile(bytes),i={};for(const r of WebAssembly.Module.imports(m))(i[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(m,i)).exports;x._initialize?.();return x;};
+const put=(x,f)=>{const t=new TextEncoder().encode(f.map((i)=>NAMES[i]).join(",")),at=x.kp_alloc(t.length);new Uint8Array(x.memory.buffer).set(t,at);return [at,t.length];};
+const kp=(x)=>(o)=>{const [at,n]=put(x,o.f),ok=x.kp_paint(at,n,o.columns,o.pixels,o.size,o.seed,o.variance);x.kp_free(at);if(!ok)throw Error("refused");return new Uint8Array(x.memory.buffer,x.kp_atlas_rgba(),x.kp_atlas_width()*x.kp_atlas_height()*4).slice();};
+const pack=(f)=>f.reduceRight((n,v)=>n*8+v,0),kt=(x)=>(o)=>{const at=x.kt_paint(pack(o.f),o.f.length,o.columns,o.pixels,o.size,o.seed,Math.round(o.variance*65536));if(!at)throw Error("refused");return new Uint8Array(x.memory.buffer,at,x.kt_width()*x.kt_height()*4).slice();};
+const load=async(name)=>new Uint8Array(await (await fetch(`/parts/${name}.wasm`)).arrayBuffer());
+const makers={
+  "js":async()=>(o)=>paintProceduralAtlas({families:o.f.map((i)=>NAMES[i]),size:o.size,seed:o.seed,columns:o.columns,pixels:o.pixels,variance:o.variance}).rgba,
+  "int-js":async()=>(o)=>intPaint(o.f,o.columns,o.pixels,o.size,o.seed,Math.round(o.variance*65536)).rgba,
+  "exact-wasm":async()=>kp(await start(await load("textures-exact"))),
+  "fdlibm-wasm":async()=>kp(await start(await load("textures-fdlibm"))),
+  "int-wasm":async()=>kt(await start(await load("textures-int"))),
+};
+const CONFIGS=[
+  {label:"tiny, one 8x8 cell",f:[0],columns:1,pixels:8,size:16,seed:7,variance:0.5,reps:15,minMs:30},
+  {label:"256 atlas, 192 art (token)",f:[0,1,2,4],columns:6,pixels:16,size:256,seed:7,variance:0.5,reps:15},
+  {label:"512 atlas, 192 art (trial)",f:[0,1,2,4],columns:6,pixels:16,size:512,seed:1,variance:0.5,reps:15},
+  {label:"1024 atlas, 384 art",f:[0,1,2,4],columns:6,pixels:32,size:1024,seed:1,variance:0.5,reps:9},
+  {label:"2048 atlas, 768 art",f:[0,1,2,4],columns:6,pixels:64,size:2048,seed:1,variance:0.5,reps:7},
+  {label:"4096 atlas, 1536 art",f:[0,1,2,4],columns:12,pixels:64,size:4096,seed:1,variance:0.5,reps:5},
+];
+const q=new URLSearchParams(location.search),cold=q.get("cold"),forms=Object.keys(makers),post=(kind,body)=>fetch(`/result?kind=${kind}`,{method:"POST",body:JSON.stringify(body)});
+const browser=navigator.userAgent;
+const median=(a)=>[...a].sort((x,y)=>x-y)[a.length>>1];
+(async()=>{
+  if(cold){
+    // A fresh page: compile and first paint of the 512 trial atlas, nothing warmed.
+    const o=CONFIGS[2],a=performance.now(),paint=await makers[cold](),b=performance.now();paint(o);const c=performance.now();
+    await post("cold",{browser,form:cold,startMs:b-a,firstMs:c-b});
+    const next=forms[forms.indexOf(cold)+1];location.href=next?`/?cold=${next}`:"/?done=1";return;
+  }
+  if(q.get("done")){say("done");await post("done",{});return;}
+  const paints={};for(const f of forms)paints[f]=await makers[f]();
+  const out=[],seeds=[];
+  // Bits first. Math.* differs by engine, so the module's JS can differ from itself between browsers.
+  const hashes={};for(const o of CONFIGS.slice(1,5)){hashes[o.label]={};for(const f of forms){hashes[o.label][f]=await hex(paints[f](o));}}
+  for(let s=100;s<140;s+=1){const o={f:[0,1,2,3,4],columns:6,pixels:16,size:192,seed:s,variance:(s%10)/10},js=paints.js(o),row={seed:s};for(const f of ["exact-wasm","fdlibm-wasm"]){const b=paints[f](o);let d=0;for(let i=0;i<js.length;i+=1)if(js[i]!==b[i])d+=1;row[f]=d;}seeds.push(row);}
+  for(const o of CONFIGS){
+    const times=Object.fromEntries(forms.map((f)=>[f,[]]));
+    for(let rep=0;rep<o.reps;rep+=1){say(`${o.label} ${rep+1}/${o.reps}`);for(let turn=0;turn<forms.length;turn+=1){const f=forms[(turn+rep)%forms.length];
+      if(o.minMs){let n=0;const a=performance.now();let b=a;while(b-a<o.minMs){paints[f](o);n+=1;b=performance.now();}times[f].push((b-a)/n);}
+      else{const a=performance.now();paints[f](o);times[f].push(performance.now()-a);}
+      await new Promise((r)=>setTimeout(r,0));}}
+    out.push({label:o.label,ms:Object.fromEntries(forms.map((f)=>[f,median(times[f].slice(Math.floor(times[f].length/3)))])),spread:Object.fromEntries(forms.map((f)=>{const t=[...times[f]].sort((x,y)=>x-y);return [f,[t[0],t[t.length-1]]];}))});
+  }
+  // A call and nothing else: what a tiny kernel pays to cross.
+  const x=await start(await load("textures-int-bench")),cross={};{const N=2e7;let sum=0;for(let k=0;k<3;k+=1){let a=performance.now();for(let i=0;i<N;i+=1)sum+=x.kt_width();cross.emptyCallNs=(performance.now()-a)/N*1e6;a=performance.now();for(let i=0;i<N;i+=1)sum+=x.kt_sin(i);cross.sinWasmNs=(performance.now()-a)/N*1e6;a=performance.now();for(let i=0;i<N;i+=1)sum+=isin(i);cross.sinJsNs=(performance.now()-a)/N*1e6;a=performance.now();for(let i=0;i<N;i+=1)sum+=Math.sin(i);cross.mathSinNs=(performance.now()-a)/N*1e6;}cross.sum=sum;}
+  await post("main",{browser,hashes,seeds,out,cross});
+  location.href=`/?cold=${forms[0]}`;
+})().catch((e)=>{say("failed: "+e.message);post("failed",{browser,error:String(e.stack??e)});});
+</script></body></html>

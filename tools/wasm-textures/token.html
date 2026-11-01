@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>keel/materials textures, WASM only</title>
+<style>html,body{margin:0;height:100%;background:#0d1016;color:#d9dee7;font:12px/1.5 ui-monospace,monospace}#view{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:contain}#status{position:absolute;left:8px;bottom:8px;margin:0;padding:6px 8px;background:#0d1016cc;white-space:pre-wrap}</style>
+</head><body><canvas id="view" width="128" height="128"></canvas><pre id="status">starting</pre>
+<script type="module">
+// No module JavaScript in this work. The textures are painted inside textures.wasm, and materials.wasm resamples and cuts them. This host passes bytes and fills a canvas.
+const content=globalThis.__KEEL_CONTENT__,status=document.getElementById("status"),proof=globalThis.__part={work:"textures",state:"starting",frames:0};
+const text=(id)=>new TextDecoder().decode(content.bytes(id));
+const fail=(error)=>{proof.state="failed";proof.error=String(error?.message??error);status.textContent="failed: "+proof.error;};
+const hex=(bytes)=>"0x"+[...bytes].map((b)=>b.toString(16).padStart(2,"0")).join("");
+const sha=async(bytes)=>crypto.subtle?hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))):null;
+const start=async(bytes)=>{const module=await WebAssembly.compile(bytes),imports={};for(const r of WebAssembly.Module.imports(module))(imports[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(module,imports)).exports;x._initialize?.();return x;};
+// One function, so the page and the worker paint with the same text.
+const paintIn=(x,o)=>{const m=()=>new Uint8Array(x.memory.buffer);if(x.kt_paint){const at=x.kt_paint(o.packed,o.count,o.columns,o.pixels,o.size,o.seed,o.varianceQ16);if(!at)throw new Error("paint refused");return {width:x.kt_width(),height:x.kt_height(),rgba:new Uint8Array(x.memory.buffer,at,x.kt_width()*x.kt_height()*4).slice()};}const t=new TextEncoder().encode(o.families),at=x.kp_alloc(t.length);m().set(t,at);const ok=x.kp_paint(at,t.length,o.columns,o.pixels,o.size,o.seed,o.variance);x.kp_free(at);if(!ok)throw new Error("paint refused");const w=x.kp_atlas_width(),h=x.kp_atlas_height();return {width:w,height:h,rgba:new Uint8Array(x.memory.buffer,x.kp_atlas_rgba(),w*h*4).slice()};};
+const inWorker=(wasm,options)=>new Promise((resolve)=>{
+  const source=`const paint=${paintIn.toString()};onmessage=async({data:{wasm,options}})=>{try{const m=await WebAssembly.compile(wasm),i={};for(const r of WebAssembly.Module.imports(m))(i[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(m,i)).exports;x._initialize?.();postMessage({rgba:paint(x,options).rgba});}catch(e){postMessage({error:String(e)});}};`;
+  const url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+  let worker;const done=(value)=>{worker?.terminate();URL.revokeObjectURL(url);resolve(value);};
+  try{worker=new Worker(url);worker.onmessage=({data})=>done(data);worker.onerror=(e)=>done({error:e.message||"worker error"});worker.postMessage({wasm:wasm.slice(),options});setTimeout(()=>done({error:"worker timed out"}),15000);}
+  catch(e){done({error:String(e)});}
+});
+const put=(k,bytes)=>{const at=k.kp_alloc(bytes.length);new Uint8Array(k.memory.buffer).set(bytes,at);return at;};
+const resample=(k,image,to)=>{const at=put(k,image.rgba),ok=k.kp_resample(at,image.width,image.height,to,to);k.kp_free(at);if(!ok)throw new Error("resample refused");return new Uint8Array(k.memory.buffer,k.kp_resized(),to*to*4).slice();};
+const quantize=(k,rgba,colours)=>{const at=put(k,rgba),ok=k.kp_quantize(at,rgba.length,colours);k.kp_free(at);if(!ok)throw new Error("quantize refused");return {palette:new Uint8Array(k.memory.buffer,k.kp_cut_palette(),k.kp_cut_palette_len()).slice(),indices:new Uint8Array(k.memory.buffer,k.kp_cut_indices(),k.kp_cut_indices_len()).slice()};};
+(async()=>{
+  const envelope=JSON.parse(text("envelope.json")),expected=JSON.parse(text("expected.json")),wasm=content.bytes("textures.wasm"),kernels=content.bytes("materials.wasm");
+  proof.generator=expected.generator;proof.wasmBytes=wasm.length;
+  if(envelope.parts.js)throw new Error("a wasm-only envelope has no js");
+  proof.parts={};for(const [name,bytes] of [["main",wasm],["resample",kernels]]){const digest=await sha(bytes),want=envelope.parts.wasm.find((p)=>p.name===name).digest;proof.parts[name]=digest===null?"shell checked":digest===want;if(digest!==null&&digest!==want)throw new Error("part "+name+" differs from its envelope");}
+  const x=await start(wasm),k=await start(kernels),began=performance.now(),atlas=paintIn(x,expected.atlas);proof.paintMs=performance.now()-began;
+  // The dual token's crop and timing, so a frame here is that token's frame.
+  const crop=(cx,cy)=>{const size=96,rgba=new Uint8Array(size*size*4);for(let row=0;row<size;row+=1)rgba.set(atlas.rgba.subarray((((cy+row)%(atlas.height-1))*atlas.width+(cx%(atlas.width-size)))*4,(((cy+row)%(atlas.height-1))*atlas.width+(cx%(atlas.width-size))+size)*4),row*size*4);return {width:size,height:size,rgba};};
+  const first=crop(0,0),small=resample(k,first,48),cut=quantize(k,small,expected.colours),no=crypto.subtle?false:"no digest here";
+  proof.vector={atlas:(await sha(atlas.rgba))===expected.rgba||no,resample:(await sha(small))===expected.resample||no,indices:(await sha(cut.indices))===expected.indices||no};
+  const worker=await inWorker(wasm,expected.atlas);proof.worker=worker.error?{ok:false,error:worker.error}:{ok:worker.rgba.length===atlas.rgba.length&&worker.rgba.every((v,i)=>v===atlas.rgba[i])};
+  const context=document.getElementById("view").getContext("2d"),picture=context.createImageData(128,128);
+  proof.state="playing";let spent=0;
+  const frame=(now)=>{try{
+    const started=performance.now(),{palette,indices}=quantize(k,resample(k,crop(Math.floor(now/40)&1023,Math.floor(now/90)&1023),128),expected.colours),step=4;
+    for(let i=0;i<indices.length;i+=1){const p=indices[i]*step;picture.data[i*4]=palette[p];picture.data[i*4+1]=palette[p+1];picture.data[i*4+2]=palette[p+2];picture.data[i*4+3]=255;}
+    context.putImageData(picture,0,0);spent+=performance.now()-started;proof.frames+=1;proof.msPerFrame=spent/proof.frames;
+    if(proof.frames%30===1)status.textContent=`keel/materials textures, WASM only (${expected.generator})\npainted in ${proof.paintMs.toFixed(1)} ms, ${wasm.length} bytes\nframes ${proof.frames}, ${proof.msPerFrame.toFixed(2)} ms, worker ${proof.worker.ok?"ok":"no"}`;
+    requestAnimationFrame(frame);
+  }catch(e){fail(e);}};
+  requestAnimationFrame(frame);
+})().catch(fail);
+</script></body></html>

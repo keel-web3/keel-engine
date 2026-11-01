@@ -1,0 +1,138 @@
+{
+ "textures": {
+  "source": [
+   {
+    "id": "index.html",
+    "bytes": 6612,
+    "brotli": 2370
+   },
+   {
+    "id": "textures.wasm",
+    "bytes": 81133,
+    "brotli": 27658
+   },
+   {
+    "id": "materials.wasm",
+    "bytes": 42401,
+    "brotli": 15220
+   },
+   {
+    "id": "envelope.json",
+    "bytes": 908,
+    "brotli": 432
+   },
+   {
+    "id": "expected.json",
+    "bytes": 377,
+    "brotli": 251
+   }
+  ],
+  "sourceBytes": 131431,
+  "newStoredBytes": 53337,
+  "reusedStoredBytes": 25600,
+  "platformFee": "0",
+  "completeTokenURIBytes": 268808,
+  "expectedTokenURISha256": "0x8ab0d50bdc7a3249407deed80aa009605be3d7de8d1b8e5b0726b20c77299c23",
+  "packs": [
+   {
+    "objectId": "0xef3db6e80785d82688fa625d092d32c04ee6cc91a0077ad42dc9b1851f2ec642",
+    "compressed": 2370,
+    "carried": 2994
+   },
+   {
+    "objectId": "0x0822e284f096c0d88d1d040c20a92f45d1e8dec444b6ade46cd72b9326bb3c93",
+    "compressed": 27658,
+    "carried": 34937
+   },
+   {
+    "objectId": "0xa97b9cc3601d316256e9f9fa3a9175787d6e096c1fdedaa9b0031dcc6f601ffe",
+    "compressed": 15220,
+    "carried": 19226
+   },
+   {
+    "objectId": "0x87b55b404b5dafb751e0527680fed195fb5fb4eab2c79396d1dbddfba8a13ee2",
+    "compressed": 432,
+    "carried": 546
+   },
+   {
+    "objectId": "0x6bbbb00961d60bf6c7ed098ad9afe62b43f4f558de1fe5c44a0cb86a03f2d1a9",
+    "compressed": 251,
+    "carried": 318
+   }
+  ],
+  "tokenUriBytes": 268808,
+  "htmlBytes": 253687,
+  "calls": 66,
+  "reverted": 0,
+  "forkGas": 29126395,
+  "largestForkGas": 5980243
+ },
+ "textures-int": {
+  "source": [
+   {
+    "id": "index.html",
+    "bytes": 6612,
+    "brotli": 2370
+   },
+   {
+    "id": "textures.wasm",
+    "bytes": 15631,
+    "brotli": 5987
+   },
+   {
+    "id": "materials.wasm",
+    "bytes": 42401,
+    "brotli": 15220
+   },
+   {
+    "id": "envelope.json",
+    "bytes": 859,
+    "brotli": 415
+   },
+   {
+    "id": "expected.json",
+    "bytes": 384,
+    "brotli": 248
+   }
+  ],
+  "sourceBytes": 65887,
+  "newStoredBytes": 24838,
+  "reusedStoredBytes": 22618,
+  "platformFee": "0",
+  "completeTokenURIBytes": 237321,
+  "expectedTokenURISha256": "0x89689ab2f9366911371980503ae89922461cab7a727144ffdb4f69427e2fbb39",
+  "packs": [
+   {
+    "objectId": "0xef3db6e80785d82688fa625d092d32c04ee6cc91a0077ad42dc9b1851f2ec642",
+    "compressed": 2370,
+    "carried": 2994
+   },
+   {
+    "objectId": "0x1fca540488f68c267e8f6ebd0d2e6169967f4f7fa6f6ba35c387f282cfb60d76",
+    "compressed": 5987,
+    "carried": 7563
+   },
+   {
+    "objectId": "0xa97b9cc3601d316256e9f9fa3a9175787d6e096c1fdedaa9b0031dcc6f601ffe",
+    "compressed": 15220,
+    "carried": 19226
+   },
+   {
+    "objectId": "0x8d662c614cdba809762bc61c8a456dc3e022e18cb81258e133b5d7becc6ed475",
+    "compressed": 415,
+    "carried": 525
+   },
+   {
+    "objectId": "0x61ffdcad6df6dd527703f5f86c552bff4d552f3f29088998d92dc5f8ccb893f8",
+    "compressed": 248,
+    "carried": 314
+   }
+  ],
+  "tokenUriBytes": 237321,
+  "htmlBytes": 226286,
+  "calls": 70,
+  "reverted": 0,
+  "forkGas": 18244443,
+  "largestForkGas": 1986616
+ }
+}

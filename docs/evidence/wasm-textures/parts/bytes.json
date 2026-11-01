@@ -1,0 +1,44 @@
+{
+ "textures-exact.wasm": {
+  "raw": 83968,
+  "brotli": 28495,
+  "carriedEstimate": 35996,
+  "sha256": "0x6e8084d8fa19e8763ce575554d8f73ca64083c21ebcc96aa49281156baedd245"
+ },
+ "textures-fdlibm.wasm": {
+  "raw": 81133,
+  "brotli": 27658,
+  "carriedEstimate": 34938,
+  "sha256": "0x894492a7f862631c7ed85445e2af397ac003a3421fd7adf83b651d40b954eecf"
+ },
+ "textures-int.wasm": {
+  "raw": 15631,
+  "brotli": 5987,
+  "carriedEstimate": 7563,
+  "sha256": "0x6aa196fd95ccc5e6a133af79dd4a5e8555d3fd6dca1df278c90e826f5444be8c"
+ },
+ "textures-int-oz.wasm": {
+  "raw": 15614,
+  "brotli": 6034,
+  "carriedEstimate": 7623,
+  "sha256": "0x630ad661ccf6fe5695bc3bfdbc4479658cddbb91b22f13d509933e118f2daca0"
+ },
+ "materials.wasm (catalog)": {
+  "raw": 42401,
+  "brotli": 15220,
+  "carriedEstimate": 19226,
+  "sha256": "0x9dadce385ce31f023242b2cf4e687751d9336df151c2ab6681ddde72adb20cf0"
+ },
+ "atlas JS, minified": {
+  "raw": 8006,
+  "brotli": 3506,
+  "carriedEstimate": 4429,
+  "sha256": "0xfe8bc061b0722075c335bffa48f23ed3354627e06c83b87a6700798a089bceba"
+ },
+ "integer JS, minified": {
+  "raw": 9174,
+  "brotli": 3873,
+  "carriedEstimate": 4893,
+  "sha256": "0x52bab9e62e30381224907d7f5932a3de10e6cc15106d069ff18260e88d90f4cf"
+ }
+}
