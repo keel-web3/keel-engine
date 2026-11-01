@@ -197,6 +197,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_input_ops(table);
   keel::vectors::add_camera_ops(table);
   keel::vectors::add_world_ops(table);
+  keel::vectors::add_level_ops(table);
 #ifdef KEEL_HAS_PLUGIN_OPS
   keel_plugin_ops(table);
 #endif

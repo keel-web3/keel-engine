@@ -1,0 +1,223 @@
+{
+ "id": "keel/level",
+ "deps": [
+  "core",
+  "world",
+  "codec",
+  "terrain"
+ ],
+ "depsWithoutLibrary": {
+  "runtime": "no C++ library to link; only its module shape is used",
+  "object": "no C++ library, see parts.owed"
+ },
+ "parts": {
+  "recipe": "A level is a terrain plus layers of plain data. generate_level rolls every choice through a Chooser, so a lock pins any of them and the rest re-roll around it",
+  "identity": "The seed, attempt and settings fix a level; each choice has its own stream",
+  "list": [
+   {
+    "path": "terrain",
+    "kind": "layer",
+    "on": "Level.terrain",
+    "id": "tile index; chunks through terrain"
+   },
+   {
+    "path": "things.<id>",
+    "kind": "layer",
+    "on": "Level.things",
+    "id": "the thing's id"
+   },
+   {
+    "path": "scatter.<id>",
+    "kind": "layer",
+    "on": "Level.scatter",
+    "id": "the region's id, carried by every ScatterInstance as region, with its rule index"
+   },
+   {
+    "path": "roads.<id>",
+    "kind": "layer",
+    "on": "Level.roads",
+    "id": "the road's id"
+   },
+   {
+    "path": "water.<id>",
+    "kind": "layer",
+    "on": "Level.water",
+    "id": "the feature's id"
+   },
+   {
+    "path": "spawns.<id>",
+    "kind": "layer",
+    "on": "Level.spawns",
+    "id": "the spawn's id"
+   },
+   {
+    "path": "markers.<id>",
+    "kind": "layer",
+    "on": "Level.markers",
+    "id": "the marker's id"
+   },
+   {
+    "path": "regions.<id>",
+    "kind": "layer",
+    "on": "Level.regions",
+    "id": "the region's id"
+   },
+   {
+    "path": "resources.<id>",
+    "kind": "layer",
+    "on": "Level.resources",
+    "id": "the resource's id"
+   }
+  ],
+  "table": "The layer names are the document's own fields, apart from their data; every entry carries its id",
+  "alone": {
+   "function": "expand_scatter",
+   "vector": "level.alone",
+   "note": "One scatter region expanded by itself. The TS side of the vector throws unless it is that region's run of expand_all; both sides then give the same digests."
+  },
+  "lowerLevels": "A ScatterInstance names its region and rule; an edit's change event names the terrain chunks and ids it touched",
+  "args": [
+   {
+    "name": "seed",
+    "type": "string",
+    "default": null
+   },
+   {
+    "name": "width",
+    "type": "int",
+    "default": null
+   },
+   {
+    "name": "depth",
+    "type": "int",
+    "default": null
+   },
+   {
+    "name": "players",
+    "type": "int",
+    "default": 2
+   },
+   {
+    "name": "team_size",
+    "type": "int",
+    "default": 1
+   },
+   {
+    "name": "tile_size",
+    "type": "double",
+    "default": 2
+   },
+   {
+    "name": "step_height",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "chunk",
+    "type": "int",
+    "default": 32
+   },
+   {
+    "name": "settings",
+    "type": "Settings or lock text",
+    "default": null
+   },
+   {
+    "name": "content",
+    "type": "ContentResolver",
+    "default": "placeholder_content"
+   },
+   {
+    "name": "id",
+    "type": "string",
+    "default": null
+   },
+   {
+    "name": "name",
+    "type": "string",
+    "default": null
+   },
+   {
+    "name": "attempt",
+    "type": "double",
+    "default": 0
+   },
+   {
+    "name": "world",
+    "type": "LevelWorld",
+    "default": null
+   }
+  ],
+  "shared": "A level is mutable and owned by its caller, so nothing generated is kept. biomes() and level_ops() are each one static table",
+  "save": "encode_level, decode_level and Level::of; vector level.document",
+  "steps": "LevelSteps runs generate_level's laps one at a time; vector level.steps holds it to the TS's stages and the whole result",
+  "prepare": "expand_scatter prepares one region",
+  "textures": "None made here",
+  "owed": {
+   "on": "keel/object",
+   "placeholderContent().resolve": "defineObject, buildPiece; with its helpers tree, plant, rock, house, bridge, roof, drawer",
+   "chainContent.resolve": "resolves through the same",
+   "groundSolids": "object solids",
+   "levelInstances": "object definitions",
+   "groundExtrasOf": "object definitions"
+  },
+  "notes": "generateLevel's report.ms times aren't kept: they aren't deterministic. Locked non-number choices aren't coerced. An op named after a prototype key such as constructor isn't reproduced. Undo history lives in the Level, not a WeakMap.",
+  "locks": [
+   {
+    "name": "level.template",
+    "type": "string",
+    "values": [
+     "island",
+     "valley",
+     "highlands",
+     "archipelago"
+    ]
+   },
+   {
+    "name": "level.biome",
+    "type": "string",
+    "values": "biome_names()"
+   },
+   {
+    "name": "level.symmetry",
+    "type": "string",
+    "values": "none, mirror, rot2, rot4, wedges by player count"
+   },
+   {
+    "name": "level.relief",
+    "type": "int",
+    "range": "3..6"
+   },
+   {
+    "name": "level.sea",
+    "type": "int",
+    "range": "-2..0 for valley and highlands, else 1..2"
+   },
+   {
+    "name": "level.baseRadius",
+    "type": "double",
+    "range": "0.55..0.72"
+   },
+   {
+    "name": "level.rivers",
+    "type": "int",
+    "range": "by template and symmetry"
+   },
+   {
+    "name": "level.lakes",
+    "type": "int",
+    "range": "0..3 without symmetry, else 0"
+   },
+   {
+    "name": "level.towns",
+    "type": "int",
+    "range": "by players"
+   },
+   {
+    "name": "level.foliage",
+    "type": "double",
+    "range": "0.7..1.2"
+   }
+  ]
+ }
+}

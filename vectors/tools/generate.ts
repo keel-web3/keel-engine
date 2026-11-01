@@ -15,6 +15,7 @@ import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
 import { lodCases } from "./lod-ops.ts";
 import { cameraCases } from "./camera-ops.ts";
 import { worldRuntimeCases, worldSettingCases } from "./world-ops.ts";
+import { levelCases } from "./level-ops.ts";
 import { drawer } from "./maths-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -843,6 +844,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "camera", ts: "darwin-arm64", cases: () => cameraCases(line) },
   { name: "world-settings", ts: "darwin-arm64", cases: () => worldSettingCases(line) },
   { name: "world-runtime", ts: "darwin-arm64", cases: () => worldRuntimeCases(line) },
+  { name: "level", ts: "darwin-arm64", cases: () => levelCases(line) },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
