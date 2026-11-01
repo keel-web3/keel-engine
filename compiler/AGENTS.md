@@ -6,10 +6,10 @@ Molten is a game language: tables of things, rules on a fixed tick, and art from
 
 The entry is the file a run's `entry` names, or the one the report names. Other files are modules it uses.
 
-1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says the game is wrong, pin what the report says, in a new file beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' --save NAME.replay.json`, then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `{"see":"PATH","pixels":"HEX"}` to its `expect` list, and mark it the same way.
+1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says the game is wrong, pin what the report says, in a new file beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' [--frame N] --save NAME.replay.json` (the last frame unless you say), then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `"expect":[{"see":"PATH","pixels":"HEX"}]` to the file, and mark it the same way. `see` also gives the bounds, in the model's units.
 2. `molten why 'Ship.heat' --replay RUN --frame 300 --row 1` gives the chain behind a value with real numbers, who writes it, the fns they call and every constant on the way. `why NAME` gives a constant and its readers. `snapshot` plays to any frame, so try a fix and look. `see Ship.heat --replay RUN` graphs it. Find the first frame it goes wrong.
 3. `molten impact PATH` before you change a shared thing. `molten check ENTRY` after every edit. Quote paths: `'Ship[1]'`.
-4. `molten test ENTRY` must pass, and it fails with no replay. After a change you meant, `replay RUN --update` restamps the old run's digest.
+4. `molten test ENTRY` must pass, and it fails with no replay. Edit a replay after marking it and it needs `--update`. After a change you meant, `replay RUN --update` restamps the old run's digest.
 
 A run breaks an `always` line (MOL0615) or an `expect` line (MOL0617) and names the frame and row. `replay` is quiet about what no line checks.
 

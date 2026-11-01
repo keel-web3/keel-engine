@@ -761,6 +761,7 @@ int run_test(const Args& a) {
     std::puts((text + ",\"diagnostics\":" + diags + "]}").c_str());
   } else {
     for (const JsonValue& r : results.items) std::printf("%s: %s\n", r.str("replay").c_str(), r.str("status").c_str());
+    std::printf("%zu of %zu replays proved\n", held, files.size());
     for (const auto& item : items) std::printf("%s: %s: %s\n", item.second.c_str(), catalog_entry(item.first.code).name, item.first.message.c_str());
   }
   return ok ? 0 : 1;

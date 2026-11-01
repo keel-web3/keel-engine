@@ -319,8 +319,26 @@ int see_recipe(const Args& a) {
   out.set("parts") = json_number(static_cast<long long>(run.parts.items.size()));
   out.set("triangles") = json_number(static_cast<long long>(info.triangles));
   out.set("coverage") = json_number(static_cast<long long>(lit * 100 / (size_t(im.w) * size_t(im.h))));
+  // Its size in the model's own units, so a report of "too short" can be read off.
+  JsonValue& box = out.set("bounds");
+  std::string text_box;
+  const char* axis[3] = {"x", "y", "z"};
+  for (size_t k = 0; k < 3; k += 1) {
+    float lo = 1e30f, hi = -1e30f;
+    for (size_t i = k; i < run.art.size(); i += kStride) {
+      lo = std::min(lo, run.art[i]);
+      hi = std::max(hi, run.art[i]);
+    }
+    char number[96];
+    std::snprintf(number, sizeof(number), "[%.6g,%.6g]", double(lo), double(hi));
+    JsonValue range;
+    parse_json(number, range);
+    box.set(axis[k]) = range;
+    std::snprintf(number, sizeof(number), " %s %.6g..%.6g (%.6g)", axis[k], double(lo), double(hi), double(hi - lo));
+    text_box += number;
+  }
   if (a.json) std::puts(write_json(out).c_str());
-  else std::printf("%s: %zu parts, %zu triangles, pixels %s\n%s\n", a.plain[0].c_str(), run.parts.items.size(), info.triangles, hex16(pixels).c_str(), image.c_str());
+  else std::printf("%s: %zu parts, %zu triangles, pixels %s\nbounds%s\n%s\n", a.plain[0].c_str(), run.parts.items.size(), info.triangles, hex16(pixels).c_str(), text_box.c_str(), image.c_str());
   return 0;
 }
 

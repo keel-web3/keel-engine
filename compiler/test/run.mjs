@@ -282,6 +282,7 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const again = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry)
   const png = readFileSync(one.image)
   check('see draws the same pixels twice', one.pixels === again.pixels && one.triangles === 20 && one.coverage > 0, JSON.stringify(one))
+  check('see gives the bounds', one.bounds.z[1] > one.bounds.z[0], JSON.stringify(one.bounds))
   check('see writes a PNG', png.subarray(1, 4).toString() === 'PNG')
   const front = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry, '--view', 'front')
   check('a view is a different picture', front.pixels !== one.pixels)

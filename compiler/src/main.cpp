@@ -478,11 +478,6 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
       if (std::find(order.begin(), order.end(), used) == order.end()) order.push_back(used);
     }
   }
-  std::error_code ec;
-  std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / ("molten-parts-" + std::to_string(::getpid()));
-  std::filesystem::create_directories(dir, ec);
-  std::ofstream(dir / "molten.hpp", std::ios::binary) << kRuntimeHeader;
-  for (Module* m : order) std::ofstream(dir / (m->short_name + ".hpp"), std::ios::binary) << lowered[m].header;
   std::string ns = home->name;
   size_t dot;
   while ((dot = ns.find('.')) != std::string::npos) ns.replace(dot, 1, "::");
@@ -492,18 +487,41 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
     for (const std::string& n : p.resolved->decl->names) enums += "#define " + home->short_name + "_enum_" + n + " " + enum_path(project, p.resolved) + "::" + n + "\n";
   }
   std::string dump;
-  if (!art_file.empty()) dump = "  FILE* art = std::fopen(" + json_string(art_file) + ", \"wb\");\n  for (const auto& p : rows) { uint32_t n = uint32_t(p.art.size()); std::fwrite(&n, 4, 1, art); std::fwrite(p.art.data(), 4, n, art); }\n  std::fclose(art);\n";
-  std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main() {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
+  dump = "  if (argc > 1) {\n  FILE* art = std::fopen(argv[1], \"wb\");\n  for (const auto& p : rows) { uint32_t n = uint32_t(p.art.size()); std::fwrite(&n, 4, 1, art); std::fwrite(p.art.data(), 4, n, art); }\n  std::fclose(art);\n  }\n";
+  std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main(int argc, char** argv) {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
   main_text += "  for (const auto& p : rows) {\n    std::printf(\"%s\\n{\\\"path\\\":\\\"%s\\\",\\\"kind\\\":\\\"%s\\\",\\\"number\\\":%d,\\\"parent\\\":%d,\\\"size\\\":%llu,\\\"digest\\\":\\\"%016llx\\\",\\\"tags\\\":[\", first ? \"\" : \",\", p.path.c_str(), p.kind.c_str(), p.number, p.parent, (unsigned long long)p.size, (unsigned long long)p.digest);\n";
   main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]}\\n\");\n" + dump + "}\n";
-  std::ofstream(dir / "run.cpp", std::ios::binary) << main_text;
-  std::string command = "cd " + shell_quote(dir.string()) + " && clang++ -std=c++20 -O1 -ffp-contract=off run.cpp -o run 2>&1 && ./run";
-  FILE* pipe = popen(command.c_str(), "r");
+  // Kept by what it was made from, so looking again costs no compile.
+  std::string all = main_text;
+  for (Module* m : order) all += lowered[m].header;
+  std::error_code ec;
+  std::filesystem::path root = std::filesystem::temp_directory_path(ec) / "molten-run";
+  std::filesystem::path dir = root / ("parts-" + sha256(all).substr(0, 24));
+  std::string exe = (dir / "run").string();
   output.clear();
+  if (!std::filesystem::exists(exe, ec)) {
+    std::filesystem::path work = root / ("parts." + std::to_string(::getpid()));
+    std::filesystem::create_directories(work, ec);
+    std::ofstream(work / "molten.hpp", std::ios::binary) << kRuntimeHeader;
+    for (Module* m : order) std::ofstream(work / (m->short_name + ".hpp"), std::ios::binary) << lowered[m].header;
+    std::ofstream(work / "run.cpp", std::ios::binary) << main_text;
+    std::string command = "cd " + shell_quote(work.string()) + " && clang++ -std=c++20 -O1 -ffp-contract=off run.cpp -o run 2>&1";
+    FILE* pipe = popen(command.c_str(), "r");
+    char buffer[4096];
+    while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
+    int status = pipe != nullptr ? pclose(pipe) : -1;
+    if (status != 0) {
+      std::filesystem::remove_all(work, ec);
+      return tool_error(Code::MOL0601, path, "parts couldn't build " + name + ": " + output.substr(0, 1500), json);
+    }
+    std::filesystem::rename(work, dir, ec);
+    if (ec) std::filesystem::remove_all(work, ec);
+  }
+  output.clear();
+  FILE* pipe = popen((shell_quote(exe) + (art_file.empty() ? "" : " " + shell_quote(art_file))).c_str(), "r");
   char buffer[4096];
   while (pipe != nullptr && std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
   int status = pipe != nullptr ? pclose(pipe) : -1;
-  std::filesystem::remove_all(dir, ec);
   if (status != 0) return tool_error(Code::MOL0601, path, "parts couldn't run " + name + ": " + output.substr(0, 1500), json);
   return 0;
 }
