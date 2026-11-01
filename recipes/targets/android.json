@@ -9,7 +9,7 @@
     "wasm",
     "js"
   ],
-  "builder": "none",
+  "builder": "cmake-native",
   "maxBytes": null,
   "limits": [
     "store limits",
@@ -24,8 +24,11 @@
   "lane": "store",
   "toolchain": {
     "name": "Android NDK, Vulkan through keel_gpu",
-    "host": "pc"
+    "host": "here",
+    "version": "NDK 28.2.13676358, SDL 3.4.18"
   },
   "tester": "android-emulator",
-  "proven": []
+  "proven": [
+    "replay on the Android emulator, 2026-11-01"
+  ]
 }

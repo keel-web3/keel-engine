@@ -381,6 +381,10 @@ inline std::string hex16(uint64_t v) {
 
 // game.cpp: game_snapshot, game_step and a main that plays a replay file. The same two calls stand in the TS engine.
 const char* const kRunMain = R"RUNTIME(
+#ifdef MOLTEN_SAVE_STORE
+#include "keel/platform/save.hpp"
+keel::platform::SaveStore& MOLTEN_SAVE_STORE();
+#endif
 namespace molten_game {
 
 struct Failure {
@@ -591,6 +595,32 @@ class HostStore final : public SaveStore {
   void clear(const std::string& name) override { molten_store_clear((prefix_ + name).c_str()); }
  private:
   std::string prefix_;
+};
+#elif defined(MOLTEN_SAVE_STORE)
+// A platform layer's store: the save's text in keel-save@1, in two slots, in pieces that fit a field.
+class HostStore final : public SaveStore {
+ public:
+  explicit HostStore(std::string) {}
+  std::optional<std::string> read(const std::string& name) override {
+    keel::platform::SaveSlots slots(MOLTEN_SAVE_STORE(), name);
+    const keel::platform::LoadResult got = slots.load();
+    if (!got.save) return std::nullopt;
+    std::string out;
+    for (int i = 0; const keel::platform::SaveField* field = got.save->find("molten." + std::to_string(i)); i += 1) out.append(field->bytes.begin(), field->bytes.end());
+    return out;
+  }
+  void write(const std::string& name, const std::string& text) override {
+    keel::platform::Save save;
+    save.name = name, save.version = 1;
+    for (size_t at = 0; at < text.size(); at += kPiece) save.set_text("molten." + std::to_string(at / kPiece), std::string_view(text).substr(at, kPiece));
+    keel::platform::SaveSlots(MOLTEN_SAVE_STORE(), name).write(std::move(save));
+  }
+  void clear(const std::string& name) override {
+    MOLTEN_SAVE_STORE().remove(name + ".0");
+    MOLTEN_SAVE_STORE().remove(name + ".1");
+  }
+ private:
+  static constexpr size_t kPiece = 60000;
 };
 #else
 // A folder: one file a store, written beside itself and moved into place, so a crash mid-write leaves the last save.

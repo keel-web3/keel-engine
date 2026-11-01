@@ -415,6 +415,8 @@ int run_build_target(const Args& a) {
   std::string entry = a.plain[0];
   const std::string cut = find_class(target->cls)->cut;
   const Pack* pack = list.pack_of(*target);
+  // A class with no cut of its own builds the whole game: nothing to fit, so its builder has it all.
+  if (cut.empty()) return build_app(*target, pack, entry, a);
   Job job{*target, pack, *builder_for(*target, pack)};
   Project project;
   if (!load_cut(entry, cut, project, a, code)) return code;
