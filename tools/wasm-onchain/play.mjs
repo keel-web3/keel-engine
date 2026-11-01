@@ -3,7 +3,7 @@
 //   node tools/wasm-onchain/play.mjs <token.html|url> <chrome|firefox|webkit> [shot.png] [seconds]
 import {createServer} from 'node:http';import {readFileSync} from 'node:fs';import {createRequire} from 'node:module';import os from 'node:os';
 const [target,browserName='chrome',shot,seconds='6']=process.argv.slice(2);
-const pw=createRequire(os.homedir()+'/.keel/keel-trailer/')('playwright'),isUrl=/^https?:/.test(target);
+const pw=createRequire((process.env.PLAYWRIGHT_ROOT??os.homedir()+'/.keel/keel-trailer')+'/')('playwright'),isUrl=/^https?:/.test(target);
 const server=isUrl?null:createServer((_,res)=>{res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(readFileSync(target));}).listen(0,'127.0.0.1');if(server)await new Promise((r)=>server.once('listening',r));
 const url=isUrl?target:`http://127.0.0.1:${server.address().port}/`,host=new URL(url).host;
 const browser=browserName==='firefox'?await pw.firefox.launch(process.env.FIREFOX_PATH?{executablePath:process.env.FIREFOX_PATH}:{}):browserName==='webkit'?await pw.webkit.launch():await pw.chromium.launch({channel:'chrome'});

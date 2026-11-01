@@ -43,14 +43,18 @@ const settle=async(i,call,hash,estimate,gas)=>{
   const receipt=await client.waitForTransactionReceipt({hash,timeout:600000}),line={work,index:i,purpose:call.phase,to:call.to,hash,estimate:String(estimate),gasLimit:String(gas),gasUsed:receipt.gasUsed.toString(),effectiveGasPrice:receipt.effectiveGasPrice?.toString(),feeWei:(receipt.gasUsed*(receipt.effectiveGasPrice??0n)).toString(),status:receipt.status,block:receipt.blockNumber.toString()};
   appendFileSync(LOG,JSON.stringify(line)+'\n');
   if(receipt.status!=='success'){writeFileSync(path.join(CHAIN,'FAILED'),`call ${i} ${call.phase} ${hash}`);throw Error(`Call ${i} (${call.phase}) reverted: ${hash}`);}
-  delete state.pending;state.nextIndex=i+1;save();console.log(`${i+1}/${plan.calls.length} ${call.phase} ${receipt.gasUsed} ${hash}`);
+  delete state.pending;state.nextIndex=i+1;state.block=receipt.blockNumber.toString();save();console.log(`${i+1}/${plan.calls.length} ${call.phase} ${receipt.gasUsed} ${hash}`);
 };
 if(state.pending){const {index,hash,estimate,gas}=state.pending;console.log(`checking the receipt of call ${index}: ${hash}`);await settle(index,plan.calls[index],hash,estimate,gas);}
 for(;state.nextIndex<plan.calls.length;){
   stopped();
   const i=state.nextIndex,call=plan.calls[i],id=await client.getChainId();
+  // Public RPCs are load balanced, and a node behind the last receipt estimates against old state: an object made a block ago reads as missing.
+  if(state.block)for(const started=Date.now();await client.getBlockNumber({cacheTime:0})<BigInt(state.block);await new Promise((r)=>setTimeout(r,2000)))if(Date.now()-started>120000)throw Error(`The RPC is still behind block ${state.block}. Nothing sent.`);
   if(id!==CHAIN_ID)throw Error(`Chain id is ${id}, not ${CHAIN_ID}. Nothing sent.`);
-  const estimate=await client.estimateGas({account:OWNER,to:call.to,data:call.data,value:BigInt(call.value)}),gas=estimate*115n/100n;
+  // An estimate sends nothing, so asking again is safe and may reach a node that has caught up. A revert that lasts stops the run with nothing sent.
+  let estimate;for(let attempt=1;estimate===undefined;attempt+=1){try{estimate=await client.estimateGas({account:OWNER,to:call.to,data:call.data,value:BigInt(call.value)});}catch(e){if(attempt>=5)throw e;console.log(`call ${i}: estimate ${attempt} refused, nothing sent`);await new Promise((r)=>setTimeout(r,12000));}}
+  const gas=estimate*115n/100n;
   if(gas>MAX_TX_GAS)throw Error(`Call ${i} (${call.phase}) wants ${gas} gas, over the ${MAX_TX_GAS} ceiling. Nothing sent.`);
   const block=await client.getBlock(),tip=await client.estimateMaxPriorityFeePerGas().catch(()=>1n),maxFeePerGas=block.baseFeePerGas*2n+tip;
   const hash=await wallet.sendTransaction({to:call.to,data:call.data,value:BigInt(call.value),gas,maxPriorityFeePerGas:tip,maxFeePerGas});
