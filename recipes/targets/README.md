@@ -8,7 +8,7 @@ One profile per target, `keel-target@1`. `packages/keel/src/target.ts` and `nati
 | `route` | `onchain` or `offchain`. Only `onchain` may use the on-chain route, and it's the default for `--target` |
 | `generate` | `live`, `first_run` or `build`: see "When things generate" in `MOLTEN.md` |
 | `forms` | Envelope forms this target runs, in load order. A form not listed is refused at build time |
-| `builder` | `onchain`, `document`, `cmake-wasm`, `cmake-native`, `gbdk`, `pack`, or `none` where the builder comes later |
+| `builder` | `onchain`, `document`, `cmake-wasm`, `cmake-native`, `gbdk`, `devkitarm`, `sgdk`, `pvsneslib`, `pack`, or `none` where the builder comes later |
 | `class` | A row of the class table in `TARGETS.md`: `tiles-8`, `tiles-16`, `early-3d`, `fixed-gpu`, `early-shaders`, `modern-gpu`, `browser`. `compiler/src/targets.cpp` holds the rules |
 | `lane` | `open`, `homebrew`, `store` or `licensed`. A licensed target is locked until its private pack is here |
 | `toolchain` | `name`, `host` (`here`, `pc`, `pack`), and `probe` and `version` once it's pinned |

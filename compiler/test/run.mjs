@@ -609,9 +609,10 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const listed = JSON.parse(molten('targets', '--json').out).targets
   const row = (id) => listed.find((t) => t.id === id)
   check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
+  check('16-bit targets each name their toolchain', row('gba').class === 'tiles-16' && row('gba').builder === 'devkitARM', JSON.stringify(row('gba')))
   check('8-bit targets share a builder', ['gbc'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
   check('licensed targets show locked', ['switch', 'switch2', 'ps4', 'ps5', 'xbox-one', 'xbox-series'].every((id) => row(id).locked === true))
-  check('gbc says what proves it', row('gbc').proven.length > 0 && row('gba').proven.length === 0)
+  check('gbc says what proves it', row('gbc').proven.length > 0 && row('ps2').proven.length === 0)
   const pack = join(here, 'standin_pack')
   const packed = (...args) => spawnSync(bin, args, { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
   const unlocked = JSON.parse(packed('targets', '--json').stdout).targets.find((t) => t.id === 'switch')

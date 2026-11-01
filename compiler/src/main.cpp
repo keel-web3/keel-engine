@@ -23,6 +23,7 @@
 #include "tools.hpp"
 #include "target.hpp"
 #include "targets.hpp"
+#include "tiles16.hpp"
 
 using namespace molten;
 
@@ -365,7 +366,10 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.target != "cpp" && a.target != "wasm") return run_build_target(a);
+  if (a.target != "cpp" && a.target != "wasm") {
+    const TargetProfile* t = target_list().find(a.target);
+    return t != nullptr && t->cls == "tiles-16" ? run_build_tiles16(a) : run_build_target(a);
+  }
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Project project;
   Diagnostics diags;

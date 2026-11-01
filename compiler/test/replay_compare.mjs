@@ -99,7 +99,8 @@ for (let i = 0; i < ckpts.length; i += 1) {
 }
 const heavy = []
 for (let f = 0; f < report.frames; f += 1) {
-  if (data[12 * 8192 + f] > 154) heavy.push([f, data[12 * 8192 + f]])
+  const cost = data[(cut.costsAt ?? 12 * 8192) + f]
+  if (cost > Math.min(cut.lines ?? 154, 255)) heavy.push([f, cost])
 }
 const result = { ...report, compared, different: bad, heavy }
 writeFileSync(join(dir, 'report.json'), JSON.stringify(result, null, 2) + '\n')

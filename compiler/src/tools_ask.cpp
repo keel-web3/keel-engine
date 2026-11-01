@@ -12,6 +12,7 @@
 #include "format.hpp"
 #include "json.hpp"
 #include "targets.hpp"
+#include "tiles16.hpp"
 #include "tools.hpp"
 
 namespace molten {
@@ -1011,6 +1012,7 @@ int run_fit(const Args& a) {
   std::string target = a.target.empty() ? "desktop" : a.target;
   // A target with real budgets fits on them. The old names below are planning stand-ins.
   if (const TargetProfile* t = target_list().find(target)) {
+    if (t->cls == "tiles-16") return run_fit_tiles16(a);
     if (!t->budgets.empty() || find_class(t->cls)->shares_c) return run_fit_target(a);
   }
   static const std::set<std::string> targets = {"desktop", "phone", "n64", "gbc", "browser", "web", "chain", "steam", "apple", "android", "switch", "server"};
