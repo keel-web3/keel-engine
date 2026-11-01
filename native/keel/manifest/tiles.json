@@ -1,0 +1,99 @@
+{
+ "id": "keel/tiles",
+ "deps": [
+  "core",
+  "lit"
+ ],
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": {
+  "recipe": "grid of materials over a surface; atlases of tiles",
+  "identity": "The grid: its cells say which material stands where, and a system's tile follows from a cell's neighbours",
+  "list": [
+   {
+    "path": "<material>",
+    "kind": "material",
+    "tags": [
+     "surface"
+    ],
+    "on": "the grid's cells",
+    "source": "the grid's materials, base first",
+    "id": "the material's index, as stored in each cell"
+   },
+   {
+    "path": "<system>.tile[n]",
+    "kind": "tile",
+    "tags": [
+     "atlas"
+    ],
+    "on": "its atlas",
+    "source": "SYSTEM_TILES: blob47, wang16, cardinal16, dual16",
+    "id": "n, the index a cell's neighbours pick"
+   }
+  ],
+  "table": "grid_parts(grid) and atlas_parts(atlas): names and ids, apart from the texels",
+  "alone": {
+   "function": "paint_tile",
+   "vector": "tiles.tile",
+   "note": "paint_tile paints one tile; the TS reads the same tile from its whole atlas"
+  },
+  "lowerLevels": "No levels: a tile surface has one mesh and the texel grid is its only resolution",
+  "args": [
+   {
+    "name": "system",
+    "type": "string",
+    "note": "blob47, wang16, cardinal16, dual16"
+   },
+   {
+    "name": "tile",
+    "type": "int",
+    "default": 16,
+    "range": [
+     4,
+     64
+    ]
+   },
+   {
+    "name": "seed",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "rough",
+    "type": "double",
+    "default": 0.12,
+    "range": [
+     0,
+     0.4
+    ]
+   },
+   {
+    "name": "grow",
+    "type": "double",
+    "default": 0
+   },
+   {
+    "name": "round",
+    "type": "double",
+    "default": 0.7,
+    "range": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "rim",
+    "type": "bool",
+    "default": true
+   },
+   {
+    "name": "shadow",
+    "type": "double",
+    "default": 1
+   }
+  ],
+  "shared": "shared_tile_atlas: same system and options, same pointer (tiles.shared). The blob table is one static",
+  "save": "TileGrid::save, save_tile_atlas and TileSurface::save, as plain bytes; a surface's clip is a function and is passed again on load. tiles.grid, tiles.atlas and tiles.surface go through them",
+  "steps": "TileAtlasSteps: one tile a step (tiles.steps). A grid paints whole, it being one loop over its cells",
+  "textures": "exact: atlases, cells, masks and tables to the bit. live: the fragment shader that reads them runs on the GPU, so its picture isn't held here; its text is, and its own patch adds sin:3 (pattern noise and waves) on top of the lit program, left as the TS has it"
+ }
+}

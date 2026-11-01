@@ -29,6 +29,11 @@ import { PHYSICS_OPS } from "./physics-ops.ts";
 import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
 import { TERRAIN_OPS } from "./terrain-ops.ts";
+import { LOD_OPS } from "./lod-ops.ts";
+import { MATERIALS_OPS } from "./materials-ops.ts";
+import { TILES_OPS } from "./tiles-ops.ts";
+import { FLORA_OPS } from "./flora-ops.ts";
+import { BIOME_OPS } from "./biome-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { TREE_GROWTH_OPS } from "./tree-growth-ops.ts";
 import { TREE_RENDER_OPS } from "./tree-render-ops.ts";
@@ -129,8 +134,14 @@ export const OPS: Record<string, Op> = {
   ...LIT_GEO_OPS,
   ...LIT_SCENE_OPS,
   ...LIT_SHADER_OPS,
+  ...MATERIALS_OPS,
+  ...LOD_OPS,
+  ...TILES_OPS,
+  ...FLORA_OPS,
+  ...BIOME_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
 export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|tree-growth\.|tree-render\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.)/;
 export const ARM64_ONLY = /^(terrain\.(?:shader|ground|baker|gpu)|bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.)/;
+export const ARM64_ONLY = /^(bake\.host\.|js\.|maths\.host\.|specimen\.compile-matter|particles\.|sprite\.|screen\.|tree\.|lit\.math\.|lit\.geometry\.|lit\.core\.|lit\.scene\.|lit\.texture\.|lit\.material\.|lit\.shader\.|materials\.|tiles\.|flora\.|biome\.)/;
