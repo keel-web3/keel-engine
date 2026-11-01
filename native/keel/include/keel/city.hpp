@@ -688,6 +688,8 @@ struct Region {
   std::vector<RegionRoad> roads;
   std::vector<RegionLine> lines, pipes;
   Airport airport;
+  /** Whether `airport` stands yet: settled_height reads it once it does. */
+  bool has_airport = false;
   /** dirt, drift, derby. */
   std::vector<Venue> venues;
   RallyStage rally;
@@ -719,6 +721,7 @@ struct Region {
   double settled_height(double x, double z) const;
   bool wet_at(double x, double z) const;
   double lake_r(const Lake& l, double x, double z) const;
+  void add_bucket(double x, double z, int id, int i);
 
  private:
   double ridged(double s, double x, double z, double scale) const;
@@ -726,6 +729,7 @@ struct Region {
   double corridor_at(double x, double z, double h) const;
 };
 
+inline constexpr int kPartSettlement = 5000000, kPartRegionRoad = 5100000, kPartSite = 5200000, kPartLine = 5300000, kPartPipe = 5400000, kPartVenue = 5500000, kPartRally = 5600000;
 Region city_region(const City& city, const RegionAround* around = nullptr);
 /** One copy of a city's region. */
 std::shared_ptr<const Region> region_of(std::shared_ptr<const City> city, const RegionAround* around = nullptr);

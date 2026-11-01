@@ -1,7 +1,8 @@
 // The TypeScript side of packages/city: what native/keel/test/vectors/city_ops.cpp is held to. A city goes in as text; what comes
 // out is digests of flat doubles and text, the same order on both sides.
 
-import { generateCity, calendarAt, weatherOf, plowsOf, roadSurfaceOf, SEASONS, streetsOf, crossingsOf, heightOf, cityHeightSteps, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
+import { generateCity, cityRegion, generateCityWorld, worldCity, regionAround, placeAt, calendarAt, weatherOf, plowsOf, roadSurfaceOf, SEASONS, streetsOf, crossingsOf, heightOf, cityHeightSteps, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
+import type { Region, CityWorld } from "../../packages/city/src/index.ts";
 import type { City, CellRef, CityOptions, EdgeTrait, Lot, LandmarkWant, DistrictKind } from "../../packages/city/src/index.ts";
 import type { RoadClass, RoadAt } from "../../packages/road/src/index.ts";
 import { createHash } from "node:crypto";
@@ -37,6 +38,64 @@ function cityOut(c: City): string[] {
   for (const t of c.districts) districts.push(t.id, KINDS.indexOf(t.kind), t.density, t.wealth, t.decay, t.hues.length, ...t.hues, t.blocks.length, ...t.blocks);
   for (const m of c.landmarks) { markText += `${m.kind}|${m.name};`; marks.push(m.obb.x, m.obb.z, m.obb.hw, m.obb.hd, m.obb.yaw, m.block, m.gate.edge, m.gate.x, m.gate.z, m.gate.yaw); }
   return [u(g.nodes.length), u(g.edges.length), shaOf(nodes), shaOf(edges), shaOf(lattice), shaOf(blocks), shaOf(districts), shaOf(marks), shaText(markText), shaOf(c.portals), ...lotsOut(c.lots)];
+}
+
+const LANDS = ["plains", "farmland", "hills", "mountains", "valley", "forest", "desert", "ocean", "sprawl"];
+const SETTLEMENTS = ["metro", "city", "town", "village", "industrial"];
+const ROADS = ["freeway", "road", "rail", "dirt"];
+const LINES = ["pylon", "pole", "pipe"];
+const PLACES = ["metro", "city", "suburb", "town", "industrial"];
+const TRAITS = ["ocean", "mountain", "river", "desert", "forest"];
+
+function regionOut(r: Region, points: number): string[] {
+  const nums: number[] = [r.edge, r.reach, r.sprawl, r.airport.x, r.airport.z, r.airport.y, r.airport.yaw, r.airport.length, r.airport.runways, r.airport.spacing, r.airport.tier], roads: number[] = [], lines: number[] = [], venues: number[] = [], sky: number[] = [r.sky.wind[0], r.sky.wind[1], r.sky.cover], at: number[] = [], rally: number[] = [];
+  let text = "";
+  const w = r.water;
+  for (const q of r.sectors) nums.push(q.bearing, LANDS.indexOf(q.land), q.backdrop, q.shore ?? -1);
+  nums.push(w.sea ? w.sea.bearing : -1, w.lakes.length);
+  for (const l of w.lakes) nums.push(l.x, l.z, l.r, l.level);
+  if (w.river) nums.push(w.river.width, w.river.level, ...w.river.x, ...w.river.z);
+  const town = (q: Region["settlements"][number]): void => { nums.push(SETTLEMENTS.indexOf(q.kind), q.x, q.z, q.y, q.r, q.top, q.place ?? -1); text += `${q.seed};`; };
+  for (const q of r.settlements) town(q);
+  if (r.industry) town(r.industry);
+  for (const q of r.sites) { nums.push(q.x, q.z, q.y, q.yaw, q.size, q.tier ?? -1); text += `${q.kind}|${q.seed};`; }
+  for (const q of r.roads) roads.push(ROADS.indexOf(q.kind), q.half, q.x.length, ...q.x, ...q.z, ...q.y, ...q.pier);
+  for (const q of [...r.lines, ...r.pipes]) lines.push(LINES.indexOf(q.kind), q.feed ? 1 : 0, q.x.length, ...q.x, ...q.z, ...q.y);
+  const course = (c: { closed: boolean; x: Float64Array; z: Float64Array; half: Float64Array; crest: Float64Array; jumps: readonly { i: number; h: number }[]; length: number }, out: number[]): void => {
+    out.push(c.closed ? 1 : 0, c.x.length, ...c.x, ...c.z, ...c.half, ...c.crest, c.length, c.jumps.length);
+    for (const j of c.jumps) out.push(j.i, j.h);
+  };
+  for (const v of [r.venues.dirt, r.venues.drift, r.venues.derby]) {
+    venues.push(v.x, v.z, v.y, v.yaw, v.hw, v.hd, v.gate.x, v.gate.z, v.gate.yaw, v.bowl ? v.bowl.v : -1, v.bowl ? v.bowl.hw : -1, v.bowl ? v.bowl.hd : -1, v.courses.length);
+    text += `${v.kind}|${v.seed}|${v.surface};`;
+    for (const c of v.courses) { course(c, venues); text += `${c.name}|${c.surface};`; }
+  }
+  course(r.rally, rally);
+  rally.push(...r.rally.y, r.rally.road, r.rally.start.x, r.rally.start.z, r.rally.start.yaw, r.rally.finish.x, r.rally.finish.z, r.rally.finish.yaw, ...r.rally.hairpins, r.rally.splashes.length);
+  for (const q of r.rally.splashes) rally.push(q.i0, q.i1);
+  for (const c of r.sky.clouds) sky.push(c.x, c.z, c.y, c.r, c.seed);
+  const draw = drawer(points);
+  for (let i = 0; i < points; i += 1) {
+    const a = draw(), b = draw(), x = (a - 0.5) * r.reach * 2, z = (b - 0.5) * r.reach * 2, g = r.ground(x, z);
+    at.push(r.heightAt(x, z), LANDS.indexOf(g.land), g.water ?? -1000, g.forest, g.rock, g.snow, g.sand, g.field);
+  }
+  const links: number[] = [...r.exits];
+  for (const l of r.links) links.push(l.link, l.road, l.portal);
+  return [shaOf(nums), shaText(text), shaOf(roads), shaOf(lines), shaOf(venues), shaOf(rally), shaOf(sky), shaOf(at), shaOf(links)];
+}
+
+const worldOf = (seed: string, places: number): CityWorld => generateCityWorld(seed, places > 0 ? { places } : {});
+function worldOut(w: CityWorld): string[] {
+  const nums: number[] = [], links: number[] = [];
+  let text = "";
+  for (const p of w.places) {
+    nums.push(p.id, PLACES.indexOf(p.kind), p.size, p.x, p.z, p.parent, p.depth, ...p.links, p.options.edges!.length);
+    text += `${p.seed};`;
+    for (const e of p.options.edges!) nums.push(TRAITS.indexOf(e.trait), e.bearing);
+    for (const l of p.options.links!) nums.push(l.bearing, l.bridge ? 1 : 0);
+  }
+  for (const l of w.links) links.push(l.id, l.kind === "bridge" ? 1 : 0, l.a, l.b, l.at[0], l.at[1], l.path.length, ...l.path.x, ...l.path.z, ...l.path.yaw, ...l.path.curve, ...l.y, l.seam, l.clearance);
+  return [u(w.places.length), u(w.links.length), shaOf(nums), shaText(text), shaOf(links)];
 }
 
 export const CITY_OPS: Record<string, Op> = {
@@ -133,6 +192,26 @@ export const CITY_OPS: Record<string, Op> = {
       }
     }
     return [u(p.fleet), d(shift), shaOf(legs), shaOf(where), shaOf(got), shaText(words)];
+  },
+  // The whole region. C++ reads it back through save and load, and asks for it twice, and builds each venue alone against it.
+  "city.region": ([text, points]) => regionOut(cityRegion(cityOf(text!)), uOf(points!)),
+  // The world's layout. C++ reads it back through save and load.
+  "city.world": ([seed, places, points]) => {
+    const w = worldOf(sOf(seed!), uOf(places!)), r = drawer(uOf(points!)), at: number[] = [];
+    for (let i = 0; i < uOf(points!); i += 1) { const a = r(), b = r(); at.push(placeAt(w, (a - 0.5) * 16000, (b - 0.5) * 16000)); }
+    return [...worldOut(w), shaOf(at)];
+  },
+  // One place alone, and what its region sees of the world: no other place is built.
+  "city.place": ([seed, places, place]) => {
+    const w = worldOf(sOf(seed!), uOf(places!)), c = worldCity(w, uOf(place!)), a = regionAround(w, uOf(place!)), nums: number[] = [], roads: number[] = [];
+    let text = "";
+    for (const p of a.places) { nums.push(p.place, SETTLEMENTS.indexOf(p.kind), p.x, p.z, p.r, p.land, p.top); text += `${p.seed};`; }
+    for (const q of a.roads) roads.push(q.link, q.portal, q.bridge ? 1 : 0, q.x.length, ...q.x, ...q.z, ...q.y);
+    return [...cityOut(c), shaOf(nums), shaText(text), shaOf(roads)];
+  },
+  "city.place-region": ([seed, places, place, points]) => {
+    const w = worldOf(sOf(seed!), uOf(places!));
+    return regionOut(cityRegion(worldCity(w, uOf(place!)), regionAround(w, uOf(place!))), uOf(points!));
   },
   // The name rule, worked out again here.
   "city.parts": ([text]) => {

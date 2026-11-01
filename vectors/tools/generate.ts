@@ -414,6 +414,12 @@ function cities(): string[] {
   for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "marked", wants }]) out.push(line("city.height", [s(JSON.stringify(spec)), d(4), u(400)]));
   for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }]) out.push(line("city.weather", [s(JSON.stringify(spec)), u(120), d(3)]));
   for (const spec of PLOW_SPECS) out.push(line("city.plows", [s(JSON.stringify(spec)), d(270), d(300), u(40)]));
+  for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }, { seed: "polar", size: 1200 }, { seed: "ridge", size: 1500 }]) out.push(line("city.region", [s(JSON.stringify(spec)), u(300)]));
+  for (const [seed, places] of [["redline:world:2", 0], ["atlas", 3], ["webbed", 9], ["two", 2]] as const) {
+    out.push(line("city.world", [s(seed), u(places), u(300)]));
+    out.push(line("city.place", [s(seed), u(places), u(1)]));
+  }
+  out.push(line("city.place-region", [s("atlas"), u(3), u(1), u(200)]));
   return out;
 }
 

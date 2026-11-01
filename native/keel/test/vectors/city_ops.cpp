@@ -90,6 +90,155 @@ std::shared_ptr<const City> city_of(const std::string& token) {
   return std::make_shared<const City>(load_city(save_city(*made)));
 }
 
+template <class A>
+void add(std::vector<double>& out, const A& a) {
+  for (const auto& v : a) out.push_back(static_cast<double>(v));
+}
+void course_out(const VenueCourse& c, std::vector<double>& out) {
+  out.push_back(c.closed ? 1 : 0);
+  out.push_back(static_cast<double>(c.x.size()));
+  add(out, c.x);
+  add(out, c.z);
+  add(out, c.half);
+  add(out, c.crest);
+  out.push_back(c.length);
+  out.push_back(static_cast<double>(c.jumps.size()));
+  for (const CourseJump& j : c.jumps) {
+    out.push_back(j.i);
+    out.push_back(j.h);
+  }
+}
+Tokens region_out(const Region& r, std::uint32_t points) {
+  std::vector<double> nums{r.edge, r.reach, r.sprawl, r.airport.x, r.airport.z, r.airport.y, r.airport.yaw, r.airport.length, static_cast<double>(r.airport.runways), r.airport.spacing, static_cast<double>(r.airport.tier)};
+  std::vector<double> roads, lines, venues, sky{r.sky.wind[0], r.sky.wind[1], r.sky.cover}, at, rally, links;
+  std::string text;
+  for (const RegionSector& q : r.sectors) {
+    nums.push_back(q.bearing);
+    nums.push_back(static_cast<double>(q.land));
+    nums.push_back(q.backdrop);
+    nums.push_back(q.shore.value_or(-1));
+  }
+  nums.push_back(r.sea ? r.sea->bearing : -1);
+  nums.push_back(static_cast<double>(r.lakes.size()));
+  for (const Lake& l : r.lakes) {
+    for (const double v : {l.x, l.z, l.r, l.level}) nums.push_back(v);
+  }
+  if (r.river) {
+    nums.push_back(r.river->width);
+    nums.push_back(r.river->level);
+    add(nums, r.river->x);
+    add(nums, r.river->z);
+  }
+  const auto town = [&](const Settlement& q) {
+    for (const double v : {static_cast<double>(q.kind), q.x, q.z, q.y, q.r, q.top, q.place ? static_cast<double>(*q.place) : -1.0}) nums.push_back(v);
+    text += q.seed + ";";
+  };
+  for (const Settlement& q : r.settlements) town(q);
+  if (r.industry) town(*r.industry);
+  for (const RegionSite& q : r.sites) {
+    for (const double v : {q.x, q.z, q.y, q.yaw, q.size, q.tier ? static_cast<double>(*q.tier) : -1.0}) nums.push_back(v);
+    text += std::string(name_of(q.kind)) + "|" + q.seed + ";";
+  }
+  for (const RegionRoad& q : r.roads) {
+    roads.push_back(static_cast<double>(q.kind));
+    roads.push_back(q.half);
+    roads.push_back(static_cast<double>(q.x.size()));
+    add(roads, q.x);
+    add(roads, q.z);
+    add(roads, q.y);
+    add(roads, q.pier);
+  }
+  const auto line = [&](const RegionLine& q) {
+    lines.push_back(static_cast<double>(q.kind));
+    lines.push_back(q.feed ? 1 : 0);
+    lines.push_back(static_cast<double>(q.x.size()));
+    add(lines, q.x);
+    add(lines, q.z);
+    add(lines, q.y);
+  };
+  for (const RegionLine& q : r.lines) line(q);
+  for (const RegionLine& q : r.pipes) line(q);
+  for (const Venue& v : r.venues) {
+    for (const double n : {v.x, v.z, v.y, v.yaw, v.hw, v.hd, v.gate.x, v.gate.z, v.gate.yaw, v.bowl ? v.bowl->v : -1.0, v.bowl ? v.bowl->hw : -1.0, v.bowl ? v.bowl->hd : -1.0, static_cast<double>(v.courses.size())}) venues.push_back(n);
+    text += std::string(name_of(v.kind)) + "|" + v.seed + "|" + std::string(name_of(v.surface)) + ";";
+    for (const VenueCourse& c : v.courses) {
+      course_out(c, venues);
+      text += std::string(name_of(c.name)) + "|" + std::string(name_of(c.surface)) + ";";
+    }
+  }
+  course_out(r.rally.course, rally);
+  add(rally, r.rally.y);
+  for (const double n : {static_cast<double>(r.rally.road), r.rally.start.x, r.rally.start.z, r.rally.start.yaw, r.rally.finish.x, r.rally.finish.z, r.rally.finish.yaw}) rally.push_back(n);
+  add(rally, r.rally.hairpins);
+  rally.push_back(static_cast<double>(r.rally.splashes.size()));
+  for (const Splash& q : r.rally.splashes) {
+    rally.push_back(q.i0);
+    rally.push_back(q.i1);
+  }
+  for (const RegionCloud& c : r.sky.clouds) {
+    for (const double n : {c.x, c.z, c.y, c.r, static_cast<double>(c.seed)}) sky.push_back(n);
+  }
+  Draw draw = drawer(points);
+  for (std::uint32_t i = 0; i < points; ++i) {
+    const double a = draw(), b = draw(), x = (a - 0.5) * r.reach * 2, z = (b - 0.5) * r.reach * 2;
+    const RegionGround g = r.ground(x, z);
+    for (const double n : {r.height_at(x, z), static_cast<double>(g.land), g.water.value_or(-1000), g.forest, g.rock, g.snow, g.sand, static_cast<double>(g.field)}) at.push_back(n);
+  }
+  add(links, r.exits);
+  for (const RegionLink& l : r.links) {
+    links.push_back(l.link);
+    links.push_back(l.road);
+    links.push_back(l.portal);
+  }
+  return {sha(nums), sha_text(text), sha(roads), sha(lines), sha(venues), sha(rally), sha(sky), sha(at), sha(links)};
+}
+/** Each venue's courses built alone, from its own draws and box: the same bits as the region's. */
+void venues_alone(const City& c, const Region& r) {
+  for (const Venue& v : r.venues) {
+    const VenueLayout layout = venue_layout(v.kind, Draws(c.site().seed, "venue|" + std::string(name_of(v.kind))));
+    if (layout.courses.size() != v.courses.size()) throw std::runtime_error("a venue alone has other courses");
+    for (std::size_t i = 0; i < v.courses.size(); ++i) {
+      const VenueCourse alone = place_course(layout.courses[i].name, layout.courses[i].surface, layout.courses[i].local, v.x, v.z, v.yaw);
+      if (alone.x != v.courses[i].x || alone.z != v.courses[i].z || alone.crest != v.courses[i].crest || alone.half != v.courses[i].half || alone.length != v.courses[i].length) throw std::runtime_error("a course alone differs from the region's");
+    }
+  }
+}
+CityWorld world_of(const std::string& seed, unsigned long long places) {
+  const CityWorld w = generate_city_world(seed, places > 0 ? std::optional<int>(static_cast<int>(places)) : std::nullopt);
+  return load_world(save_world(w));
+}
+void lot_numbers(const Lot& l, std::vector<double>& out);
+Tokens city_out(const City& c);
+Tokens world_out(const CityWorld& w) {
+  std::vector<double> nums, links;
+  std::string text;
+  for (const WorldPlace& p : w.places) {
+    for (const double v : {static_cast<double>(p.id), static_cast<double>(p.kind), p.size, p.x, p.z, static_cast<double>(p.parent), static_cast<double>(p.depth)}) nums.push_back(v);
+    add(nums, p.links);
+    nums.push_back(static_cast<double>(p.options.edges->size()));
+    text += p.seed + ";";
+    for (const SiteEdge& e : *p.options.edges) {
+      nums.push_back(static_cast<double>(e.trait));
+      nums.push_back(e.bearing);
+    }
+    for (const CityLink& l : *p.options.links) {
+      nums.push_back(l.bearing);
+      nums.push_back(l.bridge ? 1 : 0);
+    }
+  }
+  for (const WorldLink& l : w.links) {
+    for (const double v : {static_cast<double>(l.id), l.kind == LinkKind::bridge ? 1.0 : 0.0, static_cast<double>(l.a), static_cast<double>(l.b), static_cast<double>(l.at[0]), static_cast<double>(l.at[1]), static_cast<double>(l.path->length)}) links.push_back(v);
+    add(links, l.path->x);
+    add(links, l.path->z);
+    add(links, l.path->yaw);
+    add(links, l.path->curve);
+    add(links, l.y);
+    links.push_back(l.seam);
+    links.push_back(l.clearance);
+  }
+  return {u(w.places.size()), u(w.links.size()), sha(nums), sha_text(text), sha(links)};
+}
+
 void lot_numbers(const Lot& l, std::vector<double>& out) {
   for (const double n : {l.obb.x, l.obb.z, l.obb.hw, l.obb.hd, l.obb.yaw, l.height[0], l.height[1], static_cast<double>(l.use), static_cast<double>(l.frontage), static_cast<double>(l.block), static_cast<double>(l.district),
                          static_cast<double>(l.fronts.size())}) {
@@ -349,6 +498,56 @@ void add_city_ops(Table& t) {
       }
     }
     return Tokens{u(static_cast<unsigned long long>(p.fleet())), d(shift), sha(legs), sha(where), sha(got), sha_text(words)};
+  };
+  t["city.region"] = [](const Tokens& in) {
+    const auto c = city_of(in.at(0));
+    if (region_of(c) != region_of(c)) throw std::runtime_error("a city's region asked for twice isn't one copy");
+    const Region held = *region_of(c);
+    venues_alone(*c, held);
+    if (region_parts(held).empty()) throw std::runtime_error("a region with no parts");
+    return region_out(load_region(save_region(held)), static_cast<std::uint32_t>(u(in.at(1))));
+  };
+  t["city.world"] = [](const Tokens& in) {
+    const CityWorld w = world_of(s_of(in.at(0)), u(in.at(1)));
+    const auto points = static_cast<std::uint32_t>(u(in.at(2)));
+    Draw r = drawer(points);
+    std::vector<double> at;
+    for (std::uint32_t i = 0; i < points; ++i) {
+      const double a = r(), b = r();
+      at.push_back(place_at(w, (a - 0.5) * 16000, (b - 0.5) * 16000));
+    }
+    Tokens out = world_out(w);
+    out.push_back(sha(at));
+    return out;
+  };
+  t["city.place"] = [](const Tokens& in) {
+    const CityWorld w = world_of(s_of(in.at(0)), u(in.at(1)));
+    const int place = static_cast<int>(u(in.at(2)));
+    const City c = world_city(w, place);
+    const RegionAround a = region_around(w, place);
+    std::vector<double> nums, roads;
+    std::string text;
+    for (const AroundPlace& p : a.places) {
+      for (const double v : {static_cast<double>(p.place), static_cast<double>(p.kind), p.x, p.z, p.r, p.land, p.top}) nums.push_back(v);
+      text += p.seed + ";";
+    }
+    for (const AroundRoad& q : a.roads) {
+      for (const double v : {static_cast<double>(q.link), static_cast<double>(q.portal), q.bridge ? 1.0 : 0.0, static_cast<double>(q.x.size())}) roads.push_back(v);
+      add(roads, q.x);
+      add(roads, q.z);
+      add(roads, q.y);
+    }
+    Tokens out = city_out(c);
+    out.push_back(sha(nums));
+    out.push_back(sha_text(text));
+    out.push_back(sha(roads));
+    return out;
+  };
+  t["city.place-region"] = [](const Tokens& in) {
+    const CityWorld w = world_of(s_of(in.at(0)), u(in.at(1)));
+    const int place = static_cast<int>(u(in.at(2)));
+    const RegionAround a = region_around(w, place);
+    return region_out(load_region(save_region(city_region(world_city(w, place), &a))), static_cast<std::uint32_t>(u(in.at(3))));
   };
   t["city.parts"] = [](const Tokens& in) {
     std::string text;
