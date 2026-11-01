@@ -104,11 +104,14 @@ int pack_compile(const std::string& dir, const std::string& entry, const TargetP
 
 }  // namespace
 
+const Builder* ios_builder();
+
 const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   static const Builder gbdk{"GBDK", gbdk_ready, gbdk_compile};
   static const Builder packed{"pack", pack_ready, pack_compile};
   if (pack != nullptr && !pack->builder_cmd.empty()) return &packed;
   if (t.builder == "gbdk") return &gbdk;
+  if (t.builder == "cmake-native" && t.id == "ios") return ios_builder();
   return nullptr;
 }
 
