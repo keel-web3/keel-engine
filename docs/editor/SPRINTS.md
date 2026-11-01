@@ -267,7 +267,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 - Loro text per file, last-writer-wins for manifests. Needs decision 4.
 - Peer-to-peer rooms: same network, direct, and pasted invite, all encrypted.
-- Tiny introduction service, if decision 14 is yes. It carries addresses only.
+- Tiny introduction service, rate limited. It carries addresses only.
 - Relay anyone can run, forwarding sealed bytes. Hosted paid relay comes later, with the owner's approval.
 - Measure how often direct links fail, and how many peers a room holds.
 - Cursors, selection, presence.

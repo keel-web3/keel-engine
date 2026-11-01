@@ -45,7 +45,7 @@ Each has a recommendation, so work can start on the default if you don't object.
 | 9 | Add cartridge boards, screen regions and limits to target files? | Yes | Molten language design |
 | 10 | Is a screen reader required at launch? | Yes for panels, which the web stack gives free. Not for the viewport | It rules stacks in or out |
 | 11 | Does the relay need to be private from itself on day one? | Yes. It forwards sealed bytes and peers do the rest | Changed by peer to peer: a relay that only forwards has little to give up |
-| 14 | Keep a tiny free service that only introduces peers? | Yes, with rate limits. If its cost grows, fall back to pasted invites | It's the one thing free users would need from KEEL |
+| 14 | Keep a tiny free service that only introduces peers? | **Decided: yes,** with rate limits. If its cost grows, fall back to pasted invites | It's the one thing free users would need from KEEL |
 | 12 | Shell, by feel: Electron with Weft, or Qt? | Electron with Weft, unless Qt clearly feels better in E0 | Only you can judge whether it feels native enough |
 | 13 | Add scenarios to Molten, so a test is a Molten file? | Yes | Molten language design |
 
