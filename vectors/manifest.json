@@ -128,18 +128,18 @@
    "ts": "any"
   },
   {
-   "name": "terrain-ground",
-   "file": "suites/terrain-ground.vec",
-   "sha256": "a4f71dc519a2115c7d282be82588b6a71de648e1c7fa1e27884cda698e33ac2b",
-   "cases": 15,
-   "ts": "darwin-arm64"
-  },
-  {
    "name": "terrain",
    "file": "suites/terrain.vec",
    "sha256": "46baff6a1cba2f80af332508218a8b0cb63f23b09427551116fba33e51dd25fc",
    "cases": 23,
    "ts": "any"
+  },
+  {
+   "name": "terrain-ground",
+   "file": "suites/terrain-ground.vec",
+   "sha256": "a4f71dc519a2115c7d282be82588b6a71de648e1c7fa1e27884cda698e33ac2b",
+   "cases": 15,
+   "ts": "darwin-arm64"
   },
   {
    "name": "city",
@@ -177,6 +177,41 @@
    "cases": 414,
    "ts": "darwin-arm64",
    "source": "keel-modules"
+  },
+  {
+   "name": "materials",
+   "file": "suites/materials.vec",
+   "sha256": "ebcd4428b857005ab63ded9f233c31a14084c48d093381277b2d363fcf200c1a",
+   "cases": 117,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lod",
+   "file": "suites/lod.vec",
+   "sha256": "24422bd69da26aea1ce2b0b90336f667e17845317fff100215b3e0f4ed4be80d",
+   "cases": 12,
+   "ts": "any"
+  },
+  {
+   "name": "tiles",
+   "file": "suites/tiles.vec",
+   "sha256": "7be87e10617246aa8754703e15c4b172acb37a78613198dada3efe25f1933a86",
+   "cases": 88,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "flora",
+   "file": "suites/flora.vec",
+   "sha256": "0c8db105077f16603c0a1a905583e456648f96a8a07dacb3ead0f3a8a19e6801",
+   "cases": 576,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "biome",
+   "file": "suites/biome.vec",
+   "sha256": "a663d484ac54a358a4bee6d773b19c5c50a3be1c0e042678070f0c168e8dc0b5",
+   "cases": 497,
+   "ts": "darwin-arm64"
   },
   {
    "name": "bake-store",

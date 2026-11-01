@@ -627,7 +627,6 @@ function litShader(): string[] {
   return out;
 }
 
-const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[]; source?: "keel-modules" }> = [
 function materials(): string[] {
   const out: string[] = [];
   const small = { families: ["bark", "foliage", "autumn", "blossom", "snow"], columns: 2, pixels: 16, size: 256, seed: 3, variance: 0.5 };
@@ -776,7 +775,7 @@ function biome(): string[] {
   return out;
 }
 
-const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
+const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[]; source?: "keel-modules" }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
   { name: "js-math", ts: "darwin-arm64", cases: jsMath },
