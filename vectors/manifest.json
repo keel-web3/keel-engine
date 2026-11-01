@@ -175,6 +175,13 @@
    "sha256": "ce06c218ac8a5eea98797ee2d67b7e9985c21131327fe3f0b8125f479b2354fe",
    "cases": 14,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-shader",
+   "file": "suites/lit-shader.vec",
+   "sha256": "d5af00a9880c0c10c462f36526823be0c95a79c47f8b3f0a803bea194166c5f0",
+   "cases": 129,
+   "ts": "darwin-arm64"
   }
  ]
 }

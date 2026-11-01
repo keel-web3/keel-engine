@@ -6,6 +6,7 @@
 // Inputs are fixed here; every output comes from ops.ts, so a suite can't record anything the engine doesn't compute. Numbers are
 // IEEE bit patterns, never decimal text.
 
+import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -447,6 +448,15 @@ const litTexture = (): string[] => litSweeps("texture", [["transform", 100], ["c
 const litMaterial = (): string[] => litSweeps("material", [["defaults", 1], ["values", 20], ["alphatest", 20], ["custom", 10]]);
 const litScene = (): string[] => litSweeps("scene", [["perspective", 40], ["ortho", 40], ["lights", 30], ["mesh", 30], ["billboard", 30], ["instances", 30], ["stage", 20]]);
 
+function litShader(): string[] {
+  const out = litSweeps("shader", [["build", 400], ["order", 200], ["lights", 100]]);
+  for (const name of LIT_SHADER_NAMES.chunks) out.push(line("lit.shader.chunk", [s(name)]));
+  for (const name of LIT_SHADER_NAMES.prefixes) out.push(line("lit.shader.prefix", [s(name)]));
+  for (const name of LIT_SHADER_NAMES.programs) for (const op of ["program", "uniforms", "banned"]) out.push(line(`lit.shader.${op}`, [s(name)]));
+  out.push(line("lit.shader.tree", []));
+  return out;
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[] }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -473,6 +483,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "lit-texture", ts: "darwin-arm64", cases: litTexture },
   { name: "lit-material", ts: "darwin-arm64", cases: litMaterial },
   { name: "lit-scene", ts: "darwin-arm64", cases: litScene },
+  { name: "lit-shader", ts: "darwin-arm64", cases: litShader },
 ];
 
 const check = process.argv.includes("--check");

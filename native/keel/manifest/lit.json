@@ -1,7 +1,91 @@
 {
  "id": "keel/lit",
- "deps": ["core"],
+ "deps": [
+  "core"
+ ],
  "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
- "parts": null,
- "why": "Being filled in folder by folder."
+ "parts": {
+  "recipe": "generate",
+  "identity": "A geometry's kind and arguments; a shader's material, drawn object and ShaderArgs",
+  "list": [
+   {
+    "path": "box.px, box.nx, box.py, box.ny, box.pz, box.nz",
+    "kind": "face",
+    "tags": [
+     "geometry"
+    ],
+    "source": "the box's six groups",
+    "id": "group materialIndex; names in part_names, away from the bits"
+   },
+   {
+    "path": "cylinder.side, cylinder.top, cylinder.bottom, cone.side, cone.top, cone.bottom",
+    "kind": "surface",
+    "tags": [
+     "geometry"
+    ],
+    "source": "the generator's groups",
+    "id": "group materialIndex"
+   },
+   {
+    "path": "extrude.caps, extrude.walls",
+    "kind": "surface",
+    "tags": [
+     "geometry"
+    ],
+    "source": "the generator's groups",
+    "id": "group materialIndex"
+   },
+   {
+    "path": "shape.group<i>",
+    "kind": "shape",
+    "tags": [
+     "geometry"
+    ],
+    "source": "one group per shape in a list",
+    "id": "group materialIndex"
+   },
+   {
+    "path": "shader.flat, .lit, .toon, .billboard, .depth, .distance, .shadow",
+    "kind": "program",
+    "tags": [
+     "shader"
+    ],
+    "source": "the seven library programs; chunks by name beneath them",
+    "id": "program name; program_cache_key for one build"
+   }
+  ],
+  "table": "part_names(type), geometry_parts(geometry), shader_program_names(), shader_chunk_names()",
+  "alone": {
+   "function": "geometry_part",
+   "vector": "lit.geometry.part",
+   "note": "One group of a whole geometry, same vertices. build_shader makes one program alone, held by lit.shader.build. Geometry kinds with no groups (sphere, plane, ring, torus, lathe, tube, polyhedra) are one part"
+  },
+  "lowerLevels": "None here: lit draws what it is given and generates no levels of detail. A geometry's level is another call with lower segment args, and its part ids stay group materialIndex",
+  "args": [
+   {
+    "name": "kind",
+    "type": "string",
+    "note": "box, cylinder, cone, sphere, plane, ring, torus and the other kinds of generate()"
+   },
+   {
+    "name": "args",
+    "type": "double[]",
+    "note": "The kind's own, in its TS order, defaults as there; generators read them with arg(i, default)"
+   },
+   {
+    "name": "material",
+    "type": "Material",
+    "note": "Selects the program and its defines"
+   },
+   {
+    "name": "args",
+    "type": "ShaderArgs",
+    "note": "Everything else a program's text depends on: precision, tone mapping, fog, light and clip counts, shadow map type, extensions"
+   }
+  ],
+  "shared": "shared_geometry(kind, args): one pointer for the same arguments, held weakly. Texts live once in the library; build_shader's strings are fresh and the caller may share them by program_cache_key",
+  "save": "save_geometry, load_geometry: plain bytes, tested through lit.geometry.saved. Shaders are text, plain data already; materials and textures are records built from the same values, with no byte form in the TS",
+  "steps": "None: generators and build_shader finish in one call; nothing here spans frames. Large geometry can be split across calls by building parts",
+  "textures": "CPU-side records only. Texel bytes come from callers, so exact or live is the caller's flag; lit makes none itself"
+ }
 }

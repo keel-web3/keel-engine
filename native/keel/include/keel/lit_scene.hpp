@@ -175,6 +175,8 @@ class RenderTarget : public Emitter {
 using UniformValue = std::variant<std::monostate, double, bool, Color, Vector2, Vector3, Vector4, Matrix3, Matrix4, Quaternion, TexturePtr, std::vector<double>>;
 struct Uniform {
   UniformValue value;
+  /** The shape of a light struct list, as JSON; empty on the others. */
+  std::string properties;
 };
 using Uniforms = std::vector<std::pair<std::string, Uniform>>;
 /** r180's UniformsUtils.clone: values are copied, textures cloned, a render target's texture dropped. */
