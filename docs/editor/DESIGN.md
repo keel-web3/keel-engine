@@ -25,6 +25,7 @@ KEEL's editor is a click-first game editor where you can watch agents work on th
 | Live editing together | Shared cursors and edits through a small server you can run yourself, using the Loro library | Automerge 3 library |
 | Git | Live changes are logged, then saved as normal git commits | Git only |
 | Memory | Plain text notes kept in git, with a search index that can be rebuilt. No LangChain | Same notes, a different index |
+| Open editor | Any game. Labels, views and a public extension API, with agents quiet unless you ask | Fixed tools |
 | Agent harness | Claude, Codex and others run under your own login, inside KEEL's safety limits | API keys |
 
 ### Decisions for the owner
@@ -228,6 +229,7 @@ Named layouts stored as data, so an agent can open the right view for you.
 | Recipe | One thing's parts, levels, seeds and sources |
 | Targets | Target list, side-by-side panes, fit table |
 | Agents | Who's doing what, changes waiting, permissions |
+| Map | How the game's systems connect, with notes |
 | Team | Cursors, history, memory |
 
 Layout: hierarchy left, viewport centre, inspector right, time at the bottom. Panes don't overlap by default, and can float to a second monitor. One palette (⌘K) reaches every command, asset, node and doc, and shows the shortcut.
@@ -731,6 +733,60 @@ The Tests workspace shows the ladder, a run bar and a results table.
 - An agent's new test must fail first, as `molten test` already requires.
 - Changing an expected value is shown to a person, and is never mixed silently with a code fix.
 - An agent gets a failure, a replay and `why`, so it can fix without reading the whole game.
+
+## Any game, open by design
+
+**KEEL is for any game.** Ships, fins and the NES example are only examples. The engine and editor know no game's words. Panels work from what a project declares, so a puzzle game, a shooter and a farming sim each get an editor that fits.
+
+### Three layers of change
+
+Use the lightest one that works.
+
+| Layer | Changes | How it's stored |
+| --- | --- | --- |
+| Labels and layouts | Rename panels, tabs and groups, such as Scene to Levels. Save workspaces. Set the default view | Plain data in `.keel/`, in git |
+| Views | A table of every enemy, a custom inspector for a type, a quick sheet for tuning | Plain data, built from existing parts |
+| Extensions | New panels, tools, importers, overlays, gizmos, test kinds, target checks and agent tools | Code in `.keel/extensions/`, in git |
+
+A rename changes only what the editor shows. Paths in the source stay as they are, and hovering shows the real one. Renaming the code itself is a normal edit.
+
+### The extension API
+
+One public, versioned API, `keel-editor@1`, for people and agents alike. It's the same commands the panels and CLI use, so nothing is hidden from it.
+
+- An extension declares what it needs in a small manifest: files, network, commands.
+- Panels run sandboxed and use Warp, so they match the editor.
+- Every edit goes through commands, so it's logged, can be undone, and follows live editing.
+- Extensions come with the project, so the team gets them. A project from someone else asks before its code runs.
+- Extensions can't reach keys or raise an agent's limits.
+
+### New projects
+
+A new project opens with the default layout and a small running game, and it works with no setup. Nothing in it needs an agent. **Reset to default** is always one click, and it keeps your game.
+
+### The map
+
+Each project gets a Map: what the game's systems are, how they connect, and where to look. I'm reading "the web and map" as this.
+
+- The links come from real code through `outline` and `impact`, so they can't go stale.
+- Agents add short notes as they work, stored as plain Markdown beside team memory, and marked as agent notes.
+- Click anything on the Map to open it in Scene, Code or Tests.
+
+### Agents stay calm unless asked
+
+Agents can shape the editor to the user's game as they go, in small steps. Normal work must not turn into rebuilding the tools.
+
+| Mode | Agents may | When |
+| --- | --- | --- |
+| **Quiet** | Do the task asked. Add a Map note, a label, or one small view that helps it | The default |
+| **Ask first** | New extension code, new workspaces, moving or renaming what you already use, anything outside the task | They suggest it on a card, and you say yes or no |
+| **Open** | Rebuild tools and layout freely, inside the safety limits | Only when you ask. It ends with that task unless you turn it on for the project |
+
+- This also covers the game. An agent doesn't add features, redesign or tidy beyond the ask.
+- The broker enforces this from limits, not from an agent's good manners. A write outside the mode stops and becomes a card.
+- Agents never move a panel you're using. Layout changes wait until you accept them.
+- Everything an agent added shows in one list, with who added it and why, and each item undoes in one step.
+- No mode gets past the safety limits.
 
 ## Performance
 

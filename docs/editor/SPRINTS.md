@@ -33,6 +33,7 @@ E0 decisions, look test
                                                      ├─ E6 flow
                                                      ├─ E7 recipe ── E10 Blender
                                                      ├─ E8 agents ─┬─ E9 targets
+                                                     │             ├─ E8X open editor
                                                      │             ├─ E14 memory
                                                      │             └─ E15 safety
                                                      ├─ E11 KEEL UI
@@ -76,6 +77,7 @@ Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E1
 | E6 | Flow and three doors | E5 | L |
 | E7 | Recipe | E5. Agent-made and edited states arrive with E8 and E10 | L |
 | E8 | Agents in the editor | E5T | L |
+| E8X | Open editor | E8 | L |
 | E9 | Targets | E5, E8, `sprint/target-pipeline` merged [private], open target choices settled | L |
 | E10 | Blender | E7 | M |
 | E11 | KEEL UI | E5 | L |
@@ -115,6 +117,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - C++ Core: commands, undo, op log, caches.
 - `keel-editor@1`: JSON-RPC, shared memory ring, Arrow tables.
 - `keel` CLI as a thin client.
+- `.keel/` project data: labels and saved layouts.
 - Electron shell, docking, menus, keyboard map, palette.
 - System behaviour from the design doc: real window controls, one action table, one dialog part, per-system shortcuts.
 - Build `editor-perf` and the `ref-1m` fixture.
@@ -149,7 +152,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Add `scene`, `place`, `situation`, `from` and scene-level overrides to Molten, as decisions 7 and 8 land.
 - Scene tree, inspector, field states, drag to place.
 - Situations panel, replay timeline.
-- First-run project.
+- New project: default layout and a small running game, with no game's words built in.
 - Your IDE setting and **Open in IDE** at the exact line, on Mac, Windows and Linux.
 - VS Code and Cursor extension with **Show in KEEL**. Publishing it to a store needs the owner's approval. [private]
 
@@ -206,6 +209,17 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Live view of an agent's copy, which is a git worktree until E13.
 
 **Gate:** select a ship, ask for a change, watch it appear live, then keep it or undo it. One undo removes the whole change. Pausing an agent stops it within a second. Two agents never share one worktree. Restoring a shadow checkpoint brings back everything on disk, including what a shell command changed.
+
+### E8X. Open editor
+
+- Publish `keel-editor@1` as a versioned API, with docs.
+- Views as data: tables, inspectors and tuning sheets.
+- Extensions: manifest, sandboxed panels, new tools and agent tools. Ask before running a project's code.
+- Map workspace from `outline` and `impact`, with agent notes.
+- Quiet, Ask first and Open modes, enforced by the broker, with suggestion cards.
+- A list of everything agents added, and Reset to default.
+
+**Gate:** two games of different kinds run in the same editor, and a search of the editor's code finds neither game's words. An agent writes a working panel through the public API alone. In Quiet mode, a test asks an agent for one small change, and writes outside that change become cards. Undo removes every agent addition, and Reset to default keeps the game. An extension can't reach a key or raise a limit.
 
 ### E9. Targets
 
@@ -284,7 +298,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Run the system table again on real Mac, Windows, GNOME and KDE machines.
 - Signed installers for Mac, Windows and Linux. Test Linux on real hardware, on both of its display systems (X11 and Wayland).
 - Accessibility pass on all panels.
-- Docs, starter projects, and an hour-one test.
+- Docs, starter projects, extension docs, and an hour-one test.
 
 **Gate:** a new person installs it, makes a change and plays it in under 10 minutes on each system. All pass lines hold, and the owner has accepted any missed goal, including on the low PC. No test passes only on this Mac.
 
