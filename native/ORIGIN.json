@@ -1236,6 +1236,7 @@
   "native/keel/src/city/site.cpp",
   "native/keel/src/city/terrace.hpp",
   "native/keel/src/city/terraces.cpp",
+  "native/keel/src/city/weather.cpp",
   "native/keel/src/codec/columns.cpp",
   "native/keel/src/codec/evolve.cpp",
   "native/keel/src/codec/retro.cpp",

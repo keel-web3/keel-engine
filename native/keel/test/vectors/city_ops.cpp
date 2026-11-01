@@ -291,6 +291,65 @@ void add_city_ops(Table& t) {
     for (const Lot& l : c->lots) pads.push_back(h.pad(l));
     return Tokens{d(h.grid.x0), d(h.grid.z0), u(static_cast<std::size_t>(h.grid.w)), u(static_cast<std::size_t>(h.grid.h)), sha(h.grid.data), d(h.min), d(h.max), d(h.slope), sha(got), sha(prof), sha(pads)};
   };
+  t["city.weather"] = [](const Tokens& in) {
+    const auto c = city_of(in.at(0));
+    const Weather w(c->site());
+    const auto points = static_cast<std::uint32_t>(u(in.at(1)));
+    Draw r = drawer(points);
+    const auto& b = c->graph().bounds;
+    const double span = d(in.at(2)) * 518400;
+    std::vector<double> nums;
+    std::string words;
+    for (std::uint32_t i = 0; i < points; ++i) {
+      const double a = r(), f = r(), e = r(), t2 = r(), minute = std::floor((t2 - 0.25) * span), x = b[0] + (b[2] - b[0]) * a, z = b[1] + (b[3] - b[1]) * f, alt = e * 900 - 20;
+      const Calendar cal = calendar_at(minute);
+      const Sky k = w.sky(minute);
+      const AirNow n = w.now(x, z, alt, minute);
+      const Here h = w.at(x, z, alt, minute);
+      for (const double v : {cal.minute, cal.year, cal.day_of_year, cal.minute_of_day, static_cast<double>(cal.season), cal.year_phase, cal.season_phase, cal.sun, k.cover, k.rate, k.wind_dir, k.wind, k.gust, k.lightning, k.fog, k.temp, n.temp, n.rate, h.air.temp, h.air.rate, h.water, h.ice ? 1.0 : 0.0, h.snow}) nums.push_back(v);
+      words += std::string(name_of(cal.season)) + "|" + std::string(name_of(k.kind)) + "|" + std::string(name_of(n.precip)) + "|" + std::string(name_of(n.intensity)) + "|" + std::string(name_of(h.air.precip)) + "|" + std::string(name_of(h.air.intensity)) + "|" + std::string(name_of(w.surface_at(x, z, alt, minute))) + "|" + std::string(name_of(road_surface_of(h))) + ";";
+    }
+    return Tokens{s(name_of(w.climate())), sha(nums), sha_text(words)};
+  };
+  t["city.plows"] = [](const Tokens& in) {
+    const auto c = city_of(in.at(0));
+    const auto fleet = plows_for(c);
+    if (fleet != plows_for(c)) throw std::runtime_error("a city's plows asked for twice aren't one fleet");
+    const Plows& p = *fleet;
+    const RoadGraph& g = c->graph();
+    const auto points = static_cast<std::uint32_t>(u(in.at(3)));
+    Draw r = drawer(points);
+    std::vector<double> legs, where, got;
+    std::string words;
+    double shift = -1;
+    for (double k = d(in.at(1)); k < d(in.at(2)) && shift < 0; k += 1) {
+      if (!p.legs(k).empty()) shift = k;
+    }
+    if (shift >= 0) {
+      for (const PlowLeg& l : p.legs(shift)) {
+        for (const double v : {static_cast<double>(l.plow), static_cast<double>(l.edge), l.fwd ? 1.0 : 0.0, l.t0, l.t1}) legs.push_back(v);
+      }
+      const double first = p.legs(shift)[0].t0;
+      for (std::uint32_t i = 0; i < points; ++i) {
+        const double a = r(), b = r(), minute = first + a * (shift * 1440 + 1440 - first);
+        for (const PlowAt& q : p.at(minute)) {
+          for (const double v : {static_cast<double>(q.plow), static_cast<double>(q.edge), q.s, q.fwd ? 1.0 : 0.0, q.x, q.z, q.yaw}) where.push_back(v);
+        }
+        const int e = static_cast<int>(std::floor(b * static_cast<double>(g.edges.size())));
+        const Path& path = *g.edges[static_cast<std::size_t>(e)].path;
+        const double along = a * (path.length - 1);
+        const auto at = static_cast<std::size_t>(std::floor(along));
+        const double x = path.x[at], z = path.z[at];
+        const std::vector<double> ps = p.passes(e, along, minute);
+        const Here h = p.road(x, z, 10, minute);
+        got.push_back(static_cast<double>(ps.size()));
+        got.insert(got.end(), ps.begin(), ps.end());
+        for (const double v : {h.water, h.snow, h.ice ? 1.0 : 0.0, p.cleared(e, along, x, z, 10, minute)}) got.push_back(v);
+        words += std::string(name_of(p.surface_at(x, z, 10, minute))) + ";";
+      }
+    }
+    return Tokens{u(static_cast<unsigned long long>(p.fleet())), d(shift), sha(legs), sha(where), sha(got), sha_text(words)};
+  };
   t["city.parts"] = [](const Tokens& in) {
     std::string text;
     const auto parts = city_parts(*city_of(in.at(0)));

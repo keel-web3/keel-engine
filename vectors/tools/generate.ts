@@ -399,6 +399,7 @@ function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
 
+const PLOW_SPECS: object[] = [{ seed: "polar", size: 1200 }, { seed: "ridge", size: 1500 }, { seed: "neon" }];
 function cities(): string[] {
   const out: string[] = [];
   const neon = { seed: "neon" }, wants = [{ kind: "speedway", name: "Neon Oval", halfL: 80, halfD: 40, road: "arterial" }, { kind: "plaza", name: "Old Square", halfL: 40, halfD: 30, districts: ["oldtown", "midtown"] }];
@@ -411,6 +412,8 @@ function cities(): string[] {
     out.push(line("city.junctions", [text, u(800)]));
   }
   for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "marked", wants }]) out.push(line("city.height", [s(JSON.stringify(spec)), d(4), u(400)]));
+  for (const spec of [neon, { seed: "harbour", size: 1800, bridges: 2 }, { seed: "cell-city", size: 1500, cell: { world: "atlas", x: 2, z: -1 } }]) out.push(line("city.weather", [s(JSON.stringify(spec)), u(120), d(3)]));
+  for (const spec of PLOW_SPECS) out.push(line("city.plows", [s(JSON.stringify(spec)), d(270), d(300), u(40)]));
   return out;
 }
 

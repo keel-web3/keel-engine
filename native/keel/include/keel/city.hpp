@@ -22,11 +22,11 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -449,7 +449,6 @@ class Weather {
   Climate climate_;
   int seed_ = 0;
   double ox_ = 0, oz_ = 0;
-  mutable std::unordered_map<double, Sky> skies_;
 };
 RoadSurface road_surface_of(const Here& h);
 
@@ -489,9 +488,13 @@ class Plows {
   Weather weather_;
   int fleet_ = 0;
   std::vector<int> depots_;
+  // A shift is the same drive however often it's read, and legs() hands out a reference to it: kept for the fleet's life.
+  mutable std::mutex lock_;
   mutable std::map<double, std::optional<double>> callouts_;
   mutable std::map<double, Shift> shifts_;
 };
+/** One fleet for one city. */
+std::shared_ptr<const Plows> plows_for(const std::shared_ptr<const City>& city);
 
 // ---- venues.ts
 

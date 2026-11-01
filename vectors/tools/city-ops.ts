@@ -1,7 +1,7 @@
 // The TypeScript side of packages/city: what native/keel/test/vectors/city_ops.cpp is held to. A city goes in as text; what comes
 // out is digests of flat doubles and text, the same order on both sides.
 
-import { generateCity, streetsOf, crossingsOf, heightOf, cityHeightSteps, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
+import { generateCity, calendarAt, weatherOf, plowsOf, roadSurfaceOf, SEASONS, streetsOf, crossingsOf, heightOf, cityHeightSteps, gatesOf, climateAltitude, climateOf, groundAt, citySite, cityReach, portalRadius, layRoads } from "../../packages/city/src/index.ts";
 import type { City, CellRef, CityOptions, EdgeTrait, Lot, LandmarkWant, DistrictKind } from "../../packages/city/src/index.ts";
 import type { RoadClass, RoadAt } from "../../packages/road/src/index.ts";
 import { createHash } from "node:crypto";
@@ -101,6 +101,38 @@ export const CITY_OPS: Record<string, Op> = {
     for (let i = 0; i < c.graph.edges.length; i += 1) { const e = c.graph.edges[i]!, L = e.path.length - 1; prof.push(h.roadAt(i, 0), h.roadAt(i, L / 3), h.roadAt(i, L)); }
     for (const l of c.lots) pads.push(h.pad(l));
     return [d(h.grid.x0), d(h.grid.z0), u(h.grid.w), u(h.grid.h), sha(h.grid.data), d(h.elevation.min), d(h.elevation.max), d(h.elevation.slope), shaOf(got), shaOf(prof), shaOf(pads)];
+  },
+  // The sky, the air and the ground's memory at scattered places and minutes: `years` of minutes either side of the epoch.
+  "city.weather": ([text, points, years]) => {
+    const c = cityOf(text!), w = weatherOf(c.site), r = drawer(uOf(points!)), nums: number[] = [], [x0, z0, x1, z1] = c.graph.bounds;
+    let words = "";
+    const span = dOf(years!) * 518400;
+    for (let i = 0; i < uOf(points!); i += 1) {
+      const a = r(), b = r(), e = r(), t = r(), minute = Math.floor((t - 0.25) * span), x = x0 + (x1 - x0) * a, z = z0 + (z1 - z0) * b, alt = e * 900 - 20;
+      const cal = calendarAt(minute), k = w.sky(minute), n = w.now(x, z, alt, minute), h = w.at(x, z, alt, minute);
+      nums.push(cal.minute, cal.year, cal.dayOfYear, cal.minuteOfDay, SEASONS.indexOf(cal.season), cal.yearPhase, cal.seasonPhase, cal.sun, k.cover, k.rate, k.windDir, k.wind, k.gust, k.lightning, k.fog, k.temp, n.temp, n.rate, h.temp, h.rate, h.water, h.ice ? 1 : 0, h.snow);
+      words += `${cal.season}|${k.kind}|${n.precip}|${n.intensity}|${h.precip}|${h.intensity}|${w.surfaceAt(x, z, alt, minute)}|${roadSurfaceOf(h)};`;
+    }
+    return [s(w.climate), shaOf(nums), shaText(words)];
+  },
+  // The first snowy shift of the winters asked for: its legs, the plows on the road through it, passes, what they cleared, the road they left.
+  "city.plows": ([text, from, to, points]) => {
+    const c = cityOf(text!), p = plowsOf(c), legs: number[] = [], where: number[] = [], got: number[] = [], r = drawer(uOf(points!));
+    let words = "", shift = -1;
+    for (let k = dOf(from!); k < dOf(to!) && shift < 0; k += 1) if (p.legs(k).length) shift = k;
+    if (shift >= 0) {
+      for (const l of p.legs(shift)) legs.push(l.plow, l.edge, l.fwd ? 1 : 0, l.t0, l.t1);
+      const first = p.legs(shift)[0]!.t0;
+      for (let i = 0; i < uOf(points!); i += 1) {
+        const a = r(), b = r(), minute = first + a * (shift * 1440 + 1440 - first);
+        for (const q of p.at(minute)) where.push(q.plow, q.edge, q.s, q.fwd ? 1 : 0, q.x, q.z, q.yaw);
+        const e = Math.floor(b * c.graph.edges.length), path = c.graph.edges[e]!.path, along = a * (path.length - 1), x = path.x[Math.floor(along)]!, z = path.z[Math.floor(along)]!;
+        const ps = p.passes(e, along, minute), h = p.road(x, z, 10, minute);
+        got.push(ps.length, ...ps, h.water, h.snow, h.ice ? 1 : 0, p.cleared(e, along, x, z, 10, minute));
+        words += `${p.surfaceAt(x, z, 10, minute)};`;
+      }
+    }
+    return [u(p.fleet), d(shift), shaOf(legs), shaOf(where), shaOf(got), shaText(words)];
   },
   // The name rule, worked out again here.
   "city.parts": ([text]) => {
