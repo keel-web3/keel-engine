@@ -76,6 +76,15 @@ const planted = [
   ['tools_ask.cpp', 'for (size_t i = 0; i < queue.size() && i < 256; i += 1) into.decl(*queue[i]);', '', 'why stops at the first fn'],
   ['check_decl.cpp', 'if (integers && real(e->type)) {', 'if (false) {', 'a level 2 shader takes real numbers'],
   ['check_expr.cpp', 'return is_int(joined) ? t_.num() : joined;', 'return joined;', '/ stops being real division'],
+  ['lower_c.cpp', '"  if (ends_" + n + " != 0) {', '"  if (0 && ends_" + n + " != 0) {', 'a cut never ends a row'],
+  ['lower_c.cpp', 'out += "  qo ^= 1;\\n";', 'out += "";', 'a cut never lands a send'],
+  ['lower_c.cpp', 'return by > 0 ? "(" + type + ")((uint16_t)(" + expr(x) + ") << " + std::to_string(by)', 'return by > 0 ? "(" + type + ")((uint16_t)(" + expr(x) + ") << " + std::to_string(by + 1)', 'q8 of q4 scales wrong in C'],
+  ['runtime_header.cpp', '(int32_t(a) * int32_t(b)) >> frac', '(int32_t(a) * int32_t(b)) / (1 << frac)', 'a q8 product truncates'],
+  ['target.cpp', 'm->name != "stubs"', 'true', 'stubs pull the game into a cut'],
+  ['tools_gbc.cpp', 'if (saves <= 0) continue;', '', 'a lowering that saves nothing counts'],
+  ['tools_gbc.cpp', 'if (hit == palettes.end()) palettes.push_back(s.palette);', 'palettes.push_back(s.palette);', 'sheets stop sharing palettes'],
+  ['tools_try.cpp', 'if (x.exact != y.exact) return x.exact;', '', 'try stops putting an exact answer first'],
+  ['tools_ask.cpp', 'if (depth <= 0) return v;', '', 'why ignores --depth'],
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')
 execFileSync('clang++', [...flags, '-c', join(compiler, 'src/diag.cpp'), '-o', join(dir, 'obj/diag.cpp.o')])

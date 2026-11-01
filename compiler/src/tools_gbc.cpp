@@ -87,8 +87,9 @@ std::vector<uint8_t> top_view(const std::vector<float>& art, int size, int view,
     for (int k = 0; k < 3; k += 1) {
       const float* f = art.data() + (i + size_t(k)) * 8;
       double x = f[0], y = f[1], z = f[2];
-      sx[k] = (z * c - x * s) * scale + double(side) / 2.0;
-      sy[k] = (z * s + x * c) * scale + double(side) / 2.0;
+      // Body axes are the flight's: +x right, -z forward. View 0 flies toward +x on screen, as heading 0 does.
+      sx[k] = (-z * c - x * s) * scale + double(side) / 2.0;
+      sy[k] = (-z * s + x * c) * scale + double(side) / 2.0;
       h[k] = int64_t(y * 4096.0);
     }
     double area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sy[1] - sy[0]) * (sx[2] - sx[0]);
