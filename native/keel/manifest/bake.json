@@ -126,6 +126,24 @@
    "parts": null,
    "why": "Maths over a view or a box: nothing generated, so nothing to name.",
    "textures": "none"
+  },
+  "indexed": {
+   "sources": [
+    "indexed.ts (CPU half)",
+    "depth.ts",
+    "stages.ts",
+    "raycast.ts",
+    "soft.ts",
+    "sway.ts"
+   ],
+   "header": "keel/bake_indexed.hpp",
+   "parts": null,
+   "why": "A texel's slot is its part: a design's own parts are named where the design is made (shapes).",
+   "ids": "texel byte r: slot + 1",
+   "alone": "soft_bake takes one job; with_fall and with_stages make one frame at a time",
+   "shared": "IndexedDesign.pose hands back one shared_ptr per frame of a wrapped clip",
+   "save": "Worlds and sprites are plain data; sprites save through encode_bake",
+   "textures": "exact: soft_bake is CPU only; the GPU indexed bake is the host's and live"
   }
  }
 }

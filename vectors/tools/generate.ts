@@ -431,6 +431,20 @@ function bakeView(): string[] {
   return out;
 }
 
+function bakeIndexed(): string[] {
+  const body = { capsules: [{ a: [0, 0.2, 0], b: [0, 1.2, 0], r: 0.25, mat: 1 }, { a: [0.3, 0.9, 0.1], b: [0.7, 0.6, 0.3], r: 0.08, mat: 40 }, { a: [-0.4, 0.5, 0.2], b: [-0.4, 0.5, 0.2], r: 0.12 }], boxes: [{ c: [0, 1.5, 0], h: [0.2, 0.15, 0.18], yaw: 0.4, mat: 3 }, { c: [0.1, 0.1, 0.5], h: [0.3, 0.1, 0.2], yaw: 1.2, mat: 2, kind: "wedge", lo: 0.2 }] };
+  const house = { boxes: [{ c: [0, 1.5, 0], h: [2, 1.5, 1.5], yaw: 0.2, mat: 5 }, { c: [3, 0.5, 1], h: [0.5, 0.5, 0.5], mat: 6 }], wedges: [{ c: [0, 3.5, 0], h: [2, 0.5, 1.5], yaw: 0.2, lo: 0.1, mat: 7, top: [-0.5, 0.25] }, { c: [-3, 1, 0], h: [1, 1, 1], lo: 0.4, skin: 0.1, mat: 8 }], capsules: [{ a: [2, 0, -2], b: [2, 5, -2], r: 0.2, mat: 9 }] };
+  const empty = {};
+  const worlds = [body, house, empty].map((w) => s(JSON.stringify(w)));
+  const out = [line("indexed.codec", [u(1), u(5000)]), line("indexed.trim", [u(2), u(300)]), line("depth.view", [u(3), u(3000)]), line("depth.pick", [u(4), u(300)]), line("depth.layers", []), line("bake.host.sway", [u(5), u(5000)])];
+  for (const w of worlds) out.push(line("indexed.slot-world", [w]), line("stage.world", [w]), line("ray.world", [w, u(6), u(4000)]), line("bake.host.soft", [w, u(7), u(12)]));
+  for (const w of worlds.slice(0, 2)) {
+    for (const o of [{}, { way: "side", frames: 3.4, lie: 1.1 }, { clip: "die", from: "walk", frames: 1 }]) out.push(line("stage.fall", [w, s(JSON.stringify(o))]));
+    for (const o of [{ mechanic: "scaffold", scaffold: 2 }, { mechanic: "grow", scaffold: 1, accent: 3 }, { mechanic: "warp", scaffold: 4, accent: 5, clip: "up" }, { mechanic: "grow", scaffold: 1, fractions: [0.2, 0.5, 0.8, 0.9] }, { mechanic: "scaffold", scaffold: 0, fractions: [0.06, 0.42, 0.78], from: "walk" }]) out.push(line("stage.stages", [w, s(JSON.stringify(o))]));
+  }
+  return out;
+}
+
 function mathsHost(): string[] {
   return [line("maths.host.ellipsoid", [u(3), u(50_000)]), line("maths.host.curl", [u(5), u(20_000)]), line("maths.host.srgb", [])];
 }
@@ -457,6 +471,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
+  { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },
 ];
 
 const check = process.argv.includes("--check");

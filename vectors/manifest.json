@@ -147,6 +147,13 @@
    "sha256": "17e170ab1691a9b68b527f32c965db4bb6be1b60e09679ef98ffab8d3f5fc41b",
    "cases": 46,
    "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-indexed",
+   "file": "suites/bake-indexed.vec",
+   "sha256": "7a32a35892ab747568c83e99f48671f3241787e499be9cf02655608aa63cb0c2",
+   "cases": 34,
+   "ts": "darwin-arm64"
   }
  ]
 }
