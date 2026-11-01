@@ -6,7 +6,7 @@ Status: proposal for the owner, 2026-11-01. Nothing here is built. Sprint plan: 
 
 ## Summary
 
-KEEL's editor is a click-first game editor where you can watch agents work on the game itself, not in a chat scroll. Click anything in a running scene and you get its real path, such as `ship(seed: 7).gun[0]`. From there you can change one number, ask an agent, keep it generative, burn it to a file, or open it in Blender. Every click, drag, agent edit and hand edit lands in plain Molten files as one logged change, so people and agents always work on one source.
+KEEL's editor is a click-first game editor where you can watch agents work on the game itself, not in a chat scroll. Click anything in a running scene and you get its real path, such as `ship(seed: 7).gun[0]`. From there you can change one number, ask an agent, keep it generative, save it to a file, or open it in Blender. Every click, drag, agent edit and hand edit lands in plain Molten files as one logged change, so people and agents always work on one source.
 
 ### Recommendations
 
@@ -16,7 +16,7 @@ KEEL's editor is a click-first game editor where you can watch agents work on th
 | Editor model | Three doors onto one truth: Click, Flow, Code | None. This is the design |
 | Watching agents | A timeline of what each agent did, live marks on the game itself, a live view of each agent's copy, and before and after for every change | None |
 | Live reload | Changes appear in the running game with no restart, because the live game runs on JavaScript made from Molten, KEEL's game language | Native code swap, which ships a compiler |
-| Generation | Every piece of art shows one of five states: seeded, pinned, burned, edited or agent-made | None |
+| Generation | Every piece of art shows one of five states: seeded, pinned, saved, edited or agent-made | None |
 | Blender | Your own Blender opens beside the editor, and parts go back and forth through an add-on | None |
 | Targets | Every machine runs the same play-through side by side, and each cut explains itself | None |
 | Tests | People and agents test in small sandboxes that start from a memory copy, and every failure opens as a picture trail | Normal unit tests only |
@@ -358,19 +358,21 @@ Breadcrumb in the inspector: `space.ship › ship(seed: 7, role: fighter) › gu
 
 ### A piece's state
 
+The word is **Make model**, or **Make sprite** for 2D, because it says what you get. We don't say burn: on KEEL that means destroying a token.
+
 | State | Meaning | Writes |
 | --- | --- | --- |
 | Seeded | The recipe makes it for any seed | Nothing |
 | Pinned | One key or argument held. Still code | `seed: 7` |
-| Burned | This result saved as a file. The seed stops reaching it | `level full = file "..."` |
+| Saved | **Make model** or **Make sprite** saved this result as a file. The seed stops reaching it | `level full = file "..."` |
 | Edited | A delta over a base, or a Blender file | `level full = blender "..."` |
 | Agent-made | Your agent made it, you approved it | `level tiles = agent "..."` |
 
-Burning is per level and per part. A ship can keep a generated hull with one hand-made gun. Levels below a burned level re-derive in the engine.
+Making a model works per level and per part. A ship can keep a generated hull with one hand-made gun. Levels below a saved level re-derive in the engine.
 
-**`prepare` is not burning.** `prepare` moves when generation runs and never changes bits. Burning changes the source. The UI keeps them apart: **Speed** (prepare) sits under Cost, and **Burn** sits under Source. The manifest gives the cost, so the panel can say what's worth preparing.
+**`prepare` is not Make model.** `prepare` moves when generation runs and never changes bits. Make model changes the source. The UI keeps them apart: **Speed** (prepare) sits under Cost, and **Make model** sits under Source. The manifest gives the cost, so the panel can say what's worth preparing.
 
-An edited or burned level shows a stamp in every view, so you can always see what's generated, hand-made or agent-made.
+An edited or saved level shows a stamp in every view, so you can always see what's generated, hand-made or agent-made.
 
 ### Moving things in a recipe
 
@@ -394,7 +396,7 @@ Recipe has the full 3D tools of Scene. It's the same viewport and the same gizmo
 | --- | --- | --- |
 | A plain number in the recipe | That number | Every seed |
 | A sum or a random pick | An override on that path, for this key | This seed. **Every seed** is one click, shown only if the result can be written back to the recipe |
-| A burned or edited level | The saved part's transform | That part |
+| A saved or edited level | The saved part's transform | That part |
 
 - The panel shows which it is before you let go, and every change is one undo step and one line of source.
 - Mirrored parts stay mirrored: move `gun[0]` and `gun[1]` follows, unless you break the link.
@@ -506,7 +508,7 @@ On a system with a fixed palette, a hex snaps to the nearest colour the machine 
 
 **Asking an agent.** The prompt box opens on the selection, so "less dither on these fins" needs nothing else. The agent gets the path, the pixels, the system and the two answers above, and it can write only inside them. The result comes back before and after, with the budget, stamped agent-made, through the normal review.
 
-Hand-drawn pixels burn that level for that system alone. Other systems stay generative.
+Hand-drawn pixels save that level for that system alone. Other systems stay generative.
 
 ```
 target nes {
@@ -643,7 +645,7 @@ From that one view you can:
 - Play its animations and scrub them.
 - Change its seed, or try a value, and see it at once.
 - See every level, from full 3D down to tiles.
-- Burn it into the game, or keep it generative.
+- Make it a model or sprite in the game, or keep it generative.
 - Download it: GLB for 3D, PNG for sprites and tiles, with its recipe path and seed in the file's extras.
 - Send it to Blender, ask an agent, or turn what you're looking at into a test.
 

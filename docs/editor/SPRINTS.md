@@ -158,7 +158,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 ### E5T. Objects and test bench
 
 - Open any recipe, animation or part alone as a live object.
-- Animation player, seed change, levels, burn, and download as GLB or PNG.
+- Animation player, seed change, levels, Make model, and download as GLB or PNG.
 - Add `scenario`, `expect` and `sometimes` to Molten, if decision 13 is yes.
 - Sandbox runner: sliced builds, memory-copy reset, situation forks, worker batches.
 - Tests workspace: ladder, results, picture trail per step, Open in Scene.
@@ -184,7 +184,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 ### E7. Recipe
 
 - Click into a recipe from any part.
-- Three states first: seeded, pinned, burned. Agent-made arrives in E8 and edited in E10.
+- Three states first: seeded, pinned, saved. Agent-made arrives in E8 and edited in E10.
 - Seed grid with fresh thumbnails, and cost for each choice.
 - `file` and `derive` as level syntax. `agent` in E8, `blender` in E10.
 - `keel_part` extras and digests.
@@ -193,7 +193,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Write each drag to the recipe number or an override, and show which first.
 - Pose a paused animation, once Molten's `anim` storage is checked.
 
-**Gate:** find one part of a unit, change it, and either burn it or keep it generative. Both give the expected digests. Rotate a part with a gizmo: it changes one line, undoes in one step, and gives the same digest when repeated by typing the same numbers. A mirrored pair stays mirrored. A stale burned part is flagged when its recipe changes. Seed thumbnails meet their target.
+**Gate:** find one part of a unit, change it, and either make it a model or keep it generative. Both give the expected digests. Rotate a part with a gizmo: it changes one line, undoes in one step, and gives the same digest when repeated by typing the same numbers. A mirrored pair stays mirrored. A stale saved part is flagged when its recipe changes. Seed thumbnails meet their target.
 
 ### E8. Agents in the editor
 
