@@ -1,0 +1,4 @@
+# keel-vectors@1 suite=maths-host
+maths.host.ellipsoid u:3 u:50000 = s:859fbd1c0057a378e32b120fc3ca685e2093864cd9c31164c6e32f081bd8af18
+maths.host.curl u:5 u:20000 = s:bb450071b53cbe1ce045c9141cacd22179bae45cfb3a9379440ed6999237b7f3
+maths.host.srgb  = s:459e16bc947394b7a97258706899238352b130a10182d24f32390a927575db55

@@ -1,0 +1,174 @@
+{
+ "id": "keel/terrain",
+ "deps": [
+  "core",
+  "physics",
+  "bake"
+ ],
+ "parts": {
+  "recipe": "chunk",
+  "identity": "a chunk's tiles: hash_tiles over it and two tiles round, with the view, style, palette, extras and surface in ground_key",
+  "list": [
+   {
+    "path": "chunk[c].tile[i,j].top",
+    "kind": "ground patch",
+    "tags": [
+     "ground"
+    ],
+    "on": "its tile",
+    "source": "tile_faces",
+    "id": "part_id(top, 0, li, lj)"
+   },
+   {
+    "path": "chunk[c].tile[i,j].side.<n|e|s|w>",
+    "kind": "cliff face",
+    "tags": [
+     "ground"
+    ],
+    "on": "the tile's edge",
+    "source": "cliff_face",
+    "id": "part_id(side, dir, li, lj)"
+   },
+   {
+    "path": "chunk[c].tile[i,j].water",
+    "kind": "water surface",
+    "tags": [
+     "water"
+    ],
+    "on": "its tile",
+    "source": "tile_faces",
+    "id": "part_id(water, 0, li, lj)"
+   },
+   {
+    "path": "chunk[c].tile[i,j].fall.<n|e|s|w>",
+    "kind": "waterfall",
+    "tags": [
+     "water"
+    ],
+    "on": "the tile's edge",
+    "source": "tile_faces",
+    "id": "part_id(fall, dir, li, lj)"
+   },
+   {
+    "path": "chunk[c].tile[i,j].deck",
+    "kind": "bridge deck",
+    "tags": [
+     "bridge"
+    ],
+    "on": "its tile",
+    "source": "deck_solids",
+    "id": "part_id(deck, 0, li, lj)"
+   },
+   {
+    "path": "chunk[c].tile[i,j].rail[n]",
+    "kind": "bridge rail",
+    "tags": [
+     "bridge"
+    ],
+    "on": "its tile",
+    "source": "deck_solids",
+    "id": "part_id(deck, 1 + n, li, lj)"
+   },
+   {
+    "path": "chunk[c].tile[i,j].post[n]",
+    "kind": "bridge post",
+    "tags": [
+     "bridge"
+    ],
+    "on": "its tile",
+    "source": "deck_solids",
+    "id": "part_id(deck, 3 + n, li, lj)"
+   },
+   {
+    "path": "chunk[c].extra[n]",
+    "kind": "box or wedge baked in",
+    "tags": [
+     "extra"
+    ],
+    "on": "the chunk",
+    "source": "ChunkBakeInput.extras, n its place",
+    "id": "extra_part(n)"
+   },
+   {
+    "path": "chunk[c].<tufts|flowers|pebbles|leaves|bones>[cx,cy]",
+    "kind": "decal",
+    "tags": [
+     "decal"
+    ],
+    "on": "its cell of global pixels",
+    "source": "the surface shader; layers only: a mesh's decals are the host's fragment shader",
+    "id": "part_id(decal, DecalKind, cx - cx0, cy - cy0)"
+   }
+  ],
+  "table": "GroundParts: ids and path(id), apart from geometry, on GroundLayer.parts and GpuChunkData.parts",
+  "alone": {
+   "function": "bake_chunk with ChunkBakeInput.only; gpu_part_mesh",
+   "vector": "terrain.ground_parts",
+   "note": "terrain.ground_parts and terrain.gpu put every part made alone back together in C++ and hash that against the TypeScript's whole. A chunk alone is bake_chunk: terrain.ground asks for chunks by number."
+  },
+  "lowerLevels": "A layer at any scale, and a mesh, carry the same ids: GroundLayer.part_at(x, y) and GpuChunkData.part per vertex, and GroundParts.path(id) gives the full path. Colliders merged along a row map back through collider_tile.",
+  "args": [
+   {
+    "name": "view.yaw",
+    "type": "double",
+    "default": 0,
+    "note": "radians, frame convention"
+   },
+   {
+    "name": "view.pitch",
+    "type": "double",
+    "range": "(0, pi/2)",
+    "note": "radians below horizontal"
+   },
+   {
+    "name": "view.pixels_per_metre",
+    "type": "double",
+    "range": "> 0"
+   },
+   {
+    "name": "style",
+    "type": "GroundStyle",
+    "default": "pixel",
+    "note": "screen 0, 2, 4, 8; dither 0.9; outline 2; gap 0.45; voxels 4"
+   },
+   {
+    "name": "seed",
+    "type": "int",
+    "default": 0
+   },
+   {
+    "name": "surface",
+    "type": "GroundSurface",
+    "default": null
+   },
+   {
+    "name": "origin",
+    "type": "int[2]",
+    "default": [
+     0,
+     0
+    ]
+   },
+   {
+    "name": "rect",
+    "type": "int[4]",
+    "default": null
+   },
+   {
+    "name": "extras",
+    "type": "GroundExtra[]",
+    "default": []
+   },
+   {
+    "name": "only",
+    "type": "part id",
+    "default": null
+   }
+  ],
+  "shared": "shared_surface_palette and shared_ground_layer: one pointer for one set of arguments while someone holds it. GroundBaker keeps one layer a key, and the sprite cache holds that layer's own bytes.",
+  "save": "save_terrain, save_auto, save_colliders, save_path_grid, save_flow, save_layer, save_gpu_chunk: plain bytes, each reloaded by its vector",
+  "steps": "ChunkBakeJob.step(units): a face or a row of texels a unit, tested in terrain.ground_parts; GroundBaker.bake_units in terrain.baker",
+  "prepare": "Pure of the frame: bake_chunk and gpu_chunk_data for one chunk need only the terrain, so a host may run them ahead for one piece.",
+  "textures": "exact: palette indices and depths, no live pixels. The fragment shader that paints a GPU ground is the host's GL."
+ }
+}

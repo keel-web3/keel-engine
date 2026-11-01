@@ -1,0 +1,62 @@
+
+> keel-engine@0.1.1 modules:check
+> node packages/keel/src/cli.ts prepare --check && node packages/keel/src/cli.ts index --check
+
+Every engine module's pipeline files are current.
+  keel/runtime@0.1.0  keel-engine-runtime.min.js  10.1 KB  0x791d5664c0153904e96b1135ba06e883b779255a42364e323e1d767c8dab2f21  reproducible-build
+  keel/codec@0.1.1  keel-engine-codec.min.js  128.8 KB  0xf3f1336528df69a1bd7bafa3021a3364439c47bd36c58e155aefbb3b83f422e9  reproducible-build
+  keel/core@0.1.0  keel-engine-core.min.js  62.8 KB  0x26917a5e04cc4f567b93613154a82d0e1a17e899cfdd7fcb38d1413975b5fb5b  reproducible-build
+  keel/ads@0.1.0  keel-engine-ads.min.js  8.7 KB  0x8f235fb37993ed9b19275ac75d7dcd916cc7beac6c7d34b20eb032eb1e6ea72c  reproducible-build
+  keel/replay@0.1.0  keel-engine-replay.min.js  7.1 KB  0x5da35aceb7a85e2812fb8aca0a5eff3ec64cd2f58ae2ceff929cc69d2266c4d7  reproducible-build
+  keel/alchemy@0.1.0  keel-engine-alchemy.min.js  16.2 KB  0x9dc8d27093dd6195b461ae527b1ece8797f89b0e1aca962ddd0209c31249d38a  reproducible-build
+  keel/elevation@0.1.0  keel-engine-elevation.min.js  18.1 KB  0xc2d07e39bfcb321e99c403053d4aad951fbdd5602b5cfdbb13facb4ace17264c  reproducible-build
+  keel/road@0.1.1  keel-engine-road.min.js  11.7 KB  0x538a23c8f9a7636f26eb8690d7ff51146cb2774482c8e3851d7a05d01f335f94  reproducible-build
+  keel/city@0.1.1  keel-engine-city.min.js  91.7 KB  0x4b29e6edce488d15bcb16dc231dd35c295807054c8568b030da82feb2236397c  reproducible-build
+  keel/architecture@0.1.0  keel-engine-architecture.min.js  123.1 KB  0xfddb26937e6f49ab4744a965591a73eb7b78d7ed37c544737d40f05376978a6d  reproducible-build
+  keel/proof@0.1.0  keel-engine-proof.min.js  13.4 KB  0x8ebe7aaa449b416f2e2b045b1ef776497e2a635f7bf34959b9624ffc9faf70a5  reproducible-build
+  keel/arena@0.1.0  keel-engine-arena.min.js  7.2 KB  0xe4f7bf7920831ea5ff1f7a055d4b8ef5ffd4dd5672eb8c0fa887f2949996cb94  reproducible-build
+  keel/audio@0.1.0  keel-engine-audio.min.js  152.8 KB  0x5838da8000ee1d1733f930c2d60e41f9f6e21aa251243647f5c106e9284e46ff  reproducible-build
+  keel/render@0.1.0  keel-engine-render.min.js  67.9 KB  0x094d69e1d9589b7e53a237148907a8940068826f0e98bd4a0f10c981dd09226f  reproducible-build
+  keel/scene@0.1.0  keel-engine-scene.min.js  29.6 KB  0x35ddc860ac6a08ccc2425e1ea062651b8b00c6060a225efc836bf08a4e2cd718  reproducible-build
+  keel/entity@0.1.0  keel-engine-entity.min.js  60.0 KB  0xd8a7df7490eb67c19bb7d79592fb0d4ecce2cb56e0ec4347c13bffa65068a4ee  reproducible-build
+  keel/particles@0.1.1  keel-engine-particles.min.js  79.7 KB  0x41a22cdd526ef0c38e5d7f5856d594119a91b3bd9d189c0851290a0396feb171  reproducible-build
+  keel/bake@0.1.2  keel-engine-bake.min.js  312.6 KB  0x452af03b2d9300005ffa0c1f63d490085e38b0839fd15769286a70f455874c3f  reproducible-build
+  keel/lit@0.1.0  keel-engine-lit.min.js  413.8 KB  0x0370049da9847977b225035bda3c7986082be0097d3270406da237f81cd1f735  reproducible-build
+  keel/tiles@0.1.0  keel-engine-tiles.min.js  18.4 KB  0xeaa5d38a9e319b3c4ff3c37a36d0c7323426b09a60496e80f871f2923176357c  reproducible-build
+  keel/flora@0.1.0  keel-engine-flora.min.js  59.8 KB  0x6ce9bcf5f64728707cfcf31f44ab29fd0daf423fe85dc5a4b6737fad90f0f92f  reproducible-build
+  keel/biome@0.1.0  keel-engine-biome.min.js  37.9 KB  0x68b92705c5d78229efabead49f5c9778bee1e6058dfb08a68e7853255bf4a959  reproducible-build
+  keel/physics@0.1.0  keel-engine-physics.min.js  10.2 KB  0xc56cc170335a1adc429dfc4c7b3f92aab15db1423412b6f065cc2246fdc02d1c  reproducible-build
+  keel/object@0.1.0  keel-engine-object.min.js  40.2 KB  0xe18953bee04683efd12644cb7934adae8b406aecf3ad5fee67093af626eb8d8d  reproducible-build
+  keel/builder@0.1.1  keel-engine-builder.min.js  131.5 KB  0xb748769a085b7cc477db585340e124d3182192025107fcb30f8171fab12eeae8  reproducible-build
+  keel/camera@0.1.0  keel-engine-camera.min.js  17.4 KB  0xd8792e0b3dce565ce9f18f900bcaa622105f03f87ba193590a3cfd62af3b8b40  reproducible-build
+  keel/capture@0.1.0  keel-engine-capture.min.js  11.4 KB  0xf86c21101f71e7dd38497d002d90521331ca29b0adaaa194eb077d2b3771715c  reproducible-build
+  keel/controls@0.1.0  keel-engine-controls.min.js  30.8 KB  0x17347082298dbb1b9ac0d6ab3b23070a0779e5d7e1db532e46c85e168bbcfa47  reproducible-build
+  keel/decal@0.1.0  keel-engine-decal.min.js  9.3 KB  0x102afe25792220b0a295c2facc3f71fc7fc422e45d55fc9c1c7af4609ba29972  reproducible-build
+  keel/vehicle@0.1.0  keel-engine-vehicle.min.js  23.6 KB  0x5d0ad975b1d8ef27cf7289342a34db3f07e88ce1d3408a06e8b09a714e368fbd  reproducible-build
+  keel/driver@0.1.0  keel-engine-driver.min.js  7.4 KB  0xe52702ecbcbbc71d70e894fa5f8d180480d51dc2aaa412269eab90a6c7e04953  reproducible-build
+  keel/studio@0.1.0  keel-engine-studio.min.js  60.6 KB  0xce36630bb340218ab0b08f963ccff07f059fb912ebc9a0ab4fbff2eff5a91f42  reproducible-build
+  keel/handheld@0.1.0  keel-engine-handheld.min.js  35.1 KB  0x565a6217ab211e71a7f91b34265221c10ab46ed1a3d9c53bb1788b31f510d396  reproducible-build
+  keel/import@0.1.0  keel-engine-import.min.js  113.0 KB  0xafd860d0f003d63dd0b9b87dfd6791f6fea63a474e68a06244c1fe8da0cd03d1  reproducible-build
+  keel/input@0.1.0  keel-engine-input.min.js  6.7 KB  0x50c4d7f76a7545c88d3749b894cc02a4fb4b064d44bea5b0c4d971e5a1fb3c44  reproducible-build
+  keel/world@0.1.0  keel-engine-world.min.js  31.2 KB  0x9ca42a90b20a30390e910eadbb92af4644c601b03238a50fff35bfd128c77607  reproducible-build
+  keel/terrain@0.1.0  keel-engine-terrain.min.js  134.9 KB  0x3e08ae83b78df24ff7dca002b40fadb1a005792171b47abdc61d4742e797d306  reproducible-build
+  keel/level@0.1.0  keel-engine-level.min.js  63.9 KB  0xf3e962ffa16f9ae5a802fbf23b122b0391eb2c1b584d593b261f5f9a5c405f27  reproducible-build
+  keel/lod@0.1.0  keel-engine-lod.min.js  6.1 KB  0x353d73f5db52a18f3ce616fd3ceec92242be1bb4bde1024556307cb3db50b05b  reproducible-build
+  keel/materials@0.1.0  keel-engine-materials.min.js  44.6 KB  0xfbecf5306627d3b227de69a9ef4b7ba1459488192fea7e633714afd57374bfce  reproducible-build
+  keel/pipeline@0.1.0  keel-engine-pipeline.min.js  4.9 KB  0xa8c8175cc530880299f005b66029816e72d0eced1a199c2ba3ec9585d7722fc0  reproducible-build
+  keel/targets@0.1.0  keel-engine-targets.min.js  3.3 KB  0x31a5c36ed554d1f662f2bc9f5cf3b3aefc7eb46b9fad240cb37ba1f9ee22d36c  reproducible-build
+  keel/tree-mechanics@0.1.0  keel-engine-tree-mechanics.min.js  15.0 KB  0x530a82fb6a145d1a1809d0b6cf25a69c0edbcd81c8f9e62aba2d1d180e8745a5  reproducible-build
+  keel/ui@0.1.0  keel-engine-ui.min.js  184.4 KB  0xc2cf40eee3487a032d618b7adb1e452e8b397c17b13da176a6cf50d9d2cc80ba  reproducible-build
+  keel/view@0.1.0  keel-engine-view.min.js  14.7 KB  0xbe69e2a71b7d7eae9ba6acec272cd4a0129b1c6b1d735150751ba85ec86875d7  reproducible-build
+  keel/worldgen@0.1.1  keel-engine-worldgen.min.js  218.0 KB  0xc4f9ed5fd5160a9a03387cc4c6e618b2c2e7a07c19848a968859ea67d66b5bc1  reproducible-build
+  packs/animals@1.0.0  keel-engine-packs-animals.min.js  8.0 KB  0x102ae7111f6ab2d2e25baff69e6ee12f16b5763d4dfde49013adb8e4fa52f58a  reproducible-build
+  packs/buildings@1.0.1  keel-engine-packs-buildings.min.js  101.2 KB  0x2f241bec9e119e2421864217dd575433b9e0c51d9c6a69e67bc368bbb44f903c  reproducible-build
+  packs/cloth@1.0.0  keel-engine-packs-cloth.min.js  29.8 KB  0x35e5e06707c3b7fc67e8c109ad1d600468062250f25c5a242e6dec1640f3b75a  reproducible-build
+  packs/creatures@1.0.0  keel-engine-packs-creatures.min.js  39.6 KB  0xc2d43857263d25bf6fec5b75c304db32fa4f2f60b1131d34242e4fe777100045  reproducible-build
+  packs/dungeon@1.0.0  keel-engine-packs-dungeon.min.js  65.8 KB  0x36629505cfa0b0c55068e97362feae5977957ac0c97b98a07dc7d916f619b75d  reproducible-build
+  packs/foliage@1.0.0  keel-engine-packs-foliage.min.js  35.9 KB  0x486d6bd8d5d64b0faf029df3f111a96db1cf80c6b9a84484d581721396d4c6de  reproducible-build
+  packs/humans@1.0.0  keel-engine-packs-humans.min.js  4.4 KB  0x0eedc0141f2833a32d3510a86b001dd863334535756a2fb8fcec5abe3e391506  reproducible-build
+  packs/vehicles@1.0.2  keel-engine-packs-vehicles.min.js  184.7 KB  0xe23c2e323cf84aa3b8316fe9f15c1c24d783d540402ef01cf17803b3d017e6db  reproducible-build
+  ai/herd@1.0.0  keel-engine-ai-herd.min.js  7.3 KB  0x454d800ee2a5c245ca77ecc0239272a274229f5af578d9f4202f54e77cc6e2c5  reproducible-build
+  ai/wander@1.0.0  keel-engine-ai-wander.min.js  6.4 KB  0x476f8a0c02e2c5adb2d3b0f19259f42e3ef91a3d755d68128255709a92053690  reproducible-build
+catalog/catalog.json is current.

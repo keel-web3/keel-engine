@@ -1,0 +1,41 @@
+{
+ "id": "keel/physics",
+ "deps": [
+  "core"
+ ],
+ "parts": null,
+ "why": "A simulation of one body over solids it's given. It generates nothing to target; the solids belong to whoever built the world.",
+ "args": [
+  {
+   "name": "boxes, wedges",
+   "type": "Solid[]",
+   "note": "a box or a wedge turned about y"
+  },
+  {
+   "name": "rails",
+   "type": "Vec3[][]"
+  },
+  {
+   "name": "water_y",
+   "type": "double",
+   "default": 0
+  },
+  {
+   "name": "spawn",
+   "type": "Vec3",
+   "default": [
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "tuning",
+   "type": "Tuning",
+   "note": "25 numbers, each defaulting to TUNING"
+  }
+ ],
+ "save": "BodyState is plain values; save_body and load_body, vector physics.saved",
+ "steps": "step() is one fixed step already",
+ "shared": "Solids and rails are one CharacterWorld behind a shared pointer, however many bodies read it"
+}

@@ -1,0 +1,392 @@
+{
+ "format": "keel-vectors@1",
+ "suites": [
+  {
+   "name": "dmath-table",
+   "file": "suites/dmath-table.vec",
+   "sha256": "a3e9362ac24d974e717c503262d50db2ae0df27f1eb3136d8b3a56ce27eea015",
+   "cases": 4398,
+   "ts": "any"
+  },
+  {
+   "name": "dmath-built",
+   "file": "suites/dmath-built.vec",
+   "sha256": "4331f2e7db6c36200098b640ea8ed1275bb0e053430c31c985c6c3df9f2496f9",
+   "cases": 8877,
+   "ts": "any"
+  },
+  {
+   "name": "js-math",
+   "file": "suites/js-math.vec",
+   "sha256": "f42df5eb1b0de3b0f7cf791c0e229853f57f5dd568b4c274f483de0fe0815d97",
+   "cases": 107,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "rng",
+   "file": "suites/rng.vec",
+   "sha256": "5c79052c008b59526f3ee4a857113f5e9c6cbc7e0e305b1ee2e5320363381046",
+   "cases": 500,
+   "ts": "any"
+  },
+  {
+   "name": "palette",
+   "file": "suites/palette.vec",
+   "sha256": "d1224d7b50de032e4ff04e56a876fe14eba6c682a2e82fdb4c5d1a0dd60408c7",
+   "cases": 1500,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "colour",
+   "file": "suites/colour.vec",
+   "sha256": "a02b368e57301ca04f4fd6bbb6a027fe69a0e55ca12552267919ce41bcf7701a",
+   "cases": 3161,
+   "ts": "any"
+  },
+  {
+   "name": "codec",
+   "file": "suites/codec.vec",
+   "sha256": "74580eece42106d20e0fc332b75c4c363378ca855c744c30d295e3259235173d",
+   "cases": 27,
+   "ts": "any"
+  },
+  {
+   "name": "mesh",
+   "file": "suites/mesh.vec",
+   "sha256": "5a9acc4075e40529665f33dff477d95ff1104e3ba30b2963f18d3787813ef097",
+   "cases": 13,
+   "ts": "any"
+  },
+  {
+   "name": "specimen",
+   "file": "suites/specimen.vec",
+   "sha256": "50c60cfb77d978ffa0115443f1bc1f128245f0822acac09f256a3bded92f1955",
+   "cases": 324,
+   "ts": "any"
+  },
+  {
+   "name": "specimen-matter",
+   "file": "suites/specimen-matter.vec",
+   "sha256": "ce8d48b01479729c7f9724865b31ebe3d9690a4f1fad6633d6b4b178c7ce3246",
+   "cases": 75,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "looks",
+   "file": "suites/looks.vec",
+   "sha256": "b8c910c9c0e9e9947053eb3380c39354a0009f63a70f9fbc43be0f61b8ae8710",
+   "cases": 8,
+   "ts": "any"
+  },
+  {
+   "name": "sprites",
+   "file": "suites/sprites.vec",
+   "sha256": "617114382d615ab510cbbe78c3cf075b4c10290e7a8614f4e5637668c6ecd19b",
+   "cases": 301,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "elevation",
+   "file": "suites/elevation.vec",
+   "sha256": "71e187d8be966d0a5800993765a9ebfca8ba56299e1963303d37b53cc0bbbf03",
+   "cases": 14,
+   "ts": "any"
+  },
+  {
+   "name": "maths",
+   "file": "suites/maths.vec",
+   "sha256": "ad49c438d68a13dca8c41ccf8b31932e86b75f607f807142e5206111c37b4077",
+   "cases": 92,
+   "ts": "any"
+  },
+  {
+   "name": "maths-host",
+   "file": "suites/maths-host.vec",
+   "sha256": "719414ce19feea200ced37bb32c4155f6de94765046e65932c5aba29c9763cb3",
+   "cases": 3,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "screens",
+   "file": "suites/screens.vec",
+   "sha256": "eb4f3501f4af4b7f2f836ad888469cf5f2cfce5d9cc357e94ed0ec414f39e038",
+   "cases": 156,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "retro",
+   "file": "suites/retro.vec",
+   "sha256": "048d69ba80aae5a79c63556632dde1f8b94acf719209bb5d835c7b8d7758302f",
+   "cases": 107,
+   "ts": "any"
+  },
+  {
+   "name": "physics",
+   "file": "suites/physics.vec",
+   "sha256": "de7a9f4da89e9a44ac8e002e3aa0edf0bf6fa330bf00a1492674362571f54ad2",
+   "cases": 21,
+   "ts": "any"
+  },
+  {
+   "name": "road",
+   "file": "suites/road.vec",
+   "sha256": "20e6f827b08921bcd7963b23a3cedd2eaa6f77a94635a4714fa45d07e2864e17",
+   "cases": 21,
+   "ts": "any"
+  },
+  {
+   "name": "terrain",
+   "file": "suites/terrain.vec",
+   "sha256": "46baff6a1cba2f80af332508218a8b0cb63f23b09427551116fba33e51dd25fc",
+   "cases": 23,
+   "ts": "any"
+  },
+  {
+   "name": "terrain-ground",
+   "file": "suites/terrain-ground.vec",
+   "sha256": "a4f71dc519a2115c7d282be82588b6a71de648e1c7fa1e27884cda698e33ac2b",
+   "cases": 15,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "city",
+   "file": "suites/city.vec",
+   "sha256": "f6528a23a8bd855cf0090521eb249b4c7b0079239322d80eade55e7a29b1c953",
+   "cases": 62,
+   "ts": "any"
+  },
+  {
+   "name": "architecture",
+   "file": "suites/architecture.vec",
+   "sha256": "3d0d9514c4ccf7eabb01475fe4fd606d5858ad1649f75994093464213b363a91",
+   "cases": 34,
+   "ts": "any"
+  },
+  {
+   "name": "tree-mechanics",
+   "file": "suites/tree-mechanics.vec",
+   "sha256": "aefb185e261f5c34bb4aa248a765884b9e088a24c5e72e0e4997bfcfc3f6839d",
+   "cases": 12,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "tree-growth",
+   "file": "suites/tree-growth.vec",
+   "sha256": "3a6d7ad86d4a934b1b91285321db0929fbad57c1f7c092b2730bd1ab1020032a",
+   "cases": 1349,
+   "ts": "darwin-arm64",
+   "source": "keel-modules"
+  },
+  {
+   "name": "tree-render",
+   "file": "suites/tree-render.vec",
+   "sha256": "da05a96518589a580c859832cf8bcca5329e372cac1d5891a264be98d0eefae6",
+   "cases": 414,
+   "ts": "darwin-arm64",
+   "source": "keel-modules"
+  },
+  {
+   "name": "materials",
+   "file": "suites/materials.vec",
+   "sha256": "ebcd4428b857005ab63ded9f233c31a14084c48d093381277b2d363fcf200c1a",
+   "cases": 117,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lod",
+   "file": "suites/lod.vec",
+   "sha256": "24422bd69da26aea1ce2b0b90336f667e17845317fff100215b3e0f4ed4be80d",
+   "cases": 12,
+   "ts": "any"
+  },
+  {
+   "name": "tiles",
+   "file": "suites/tiles.vec",
+   "sha256": "7be87e10617246aa8754703e15c4b172acb37a78613198dada3efe25f1933a86",
+   "cases": 88,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "flora",
+   "file": "suites/flora.vec",
+   "sha256": "0c8db105077f16603c0a1a905583e456648f96a8a07dacb3ead0f3a8a19e6801",
+   "cases": 576,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "biome",
+   "file": "suites/biome.vec",
+   "sha256": "a663d484ac54a358a4bee6d773b19c5c50a3be1c0e042678070f0c168e8dc0b5",
+   "cases": 497,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "input",
+   "file": "suites/input.vec",
+   "sha256": "0ccbfd5bbf017777d739fd95189853160f96000192b424294cd5c006a4a2619f",
+   "cases": 11,
+   "ts": "any"
+  },
+  {
+   "name": "camera",
+   "file": "suites/camera.vec",
+   "sha256": "a4e4b3c43a89d3d882c094be5ce9f8f3e394d391884deb0faa62a7ed38646eab",
+   "cases": 34,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "world-settings",
+   "file": "suites/world-settings.vec",
+   "sha256": "fd62dde5d6ba8ed5cdfa7a0aa9b82d8cb7d7336a5eabe74187062d38e8871d0f",
+   "cases": 39,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "world-runtime",
+   "file": "suites/world-runtime.vec",
+   "sha256": "c2a904a3edc948c2726dbea88e82b65b249a7320a54632d70ba035baab45335c",
+   "cases": 7,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "level",
+   "file": "suites/level.vec",
+   "sha256": "2eb88cba6cefa0748badd54cca22b7a229a5e32a1e813c40d5e46501242ad248",
+   "cases": 52,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "worldgen",
+   "file": "suites/worldgen.vec",
+   "sha256": "4848b2a5ca8d8c3623ccb4ac76224a0d3ba26bcb0041698f3b7b25281498ac7c",
+   "cases": 314,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-store",
+   "file": "suites/bake-store.vec",
+   "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",
+   "cases": 45,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-view",
+   "file": "suites/bake-view.vec",
+   "sha256": "17e170ab1691a9b68b527f32c965db4bb6be1b60e09679ef98ffab8d3f5fc41b",
+   "cases": 46,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-indexed",
+   "file": "suites/bake-indexed.vec",
+   "sha256": "7a32a35892ab747568c83e99f48671f3241787e499be9cf02655608aa63cb0c2",
+   "cases": 34,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-stream",
+   "file": "suites/bake-stream.vec",
+   "sha256": "13c21ffcab049900e1db4b6f1a29d29721e5b3668195ed5a2d09a560bd551651",
+   "cases": 30,
+   "ts": "any"
+  },
+  {
+   "name": "bake-shapes",
+   "file": "suites/bake-shapes.vec",
+   "sha256": "7f084bb435ecc557f759736f01de85ab3cc3e33c61645518d252a0c4a96decfb",
+   "cases": 9,
+   "ts": "any"
+  },
+  {
+   "name": "bake-portrait",
+   "file": "suites/bake-portrait.vec",
+   "sha256": "8e9580db9ab92f54c74e1f6c8031b540dec2455714f6d4c2692c26fa310765bb",
+   "cases": 34,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-art",
+   "file": "suites/bake-art.vec",
+   "sha256": "ea5744a9c6f8fc91a3bef077ab6732de9ad9752058c42cd3100e45fe94c93332",
+   "cases": 12,
+   "ts": "any"
+  },
+  {
+   "name": "bake-mesh",
+   "file": "suites/bake-mesh.vec",
+   "sha256": "503a9aeaad4e8dec606d8fd5321cca9b471ef64e9cabc5f2068eb9cab221e0fa",
+   "cases": 178,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-draw",
+   "file": "suites/bake-draw.vec",
+   "sha256": "db047f4058de2395f05d1128bd46148944c9397cd61a917b451e6c280abf5c83",
+   "cases": 189,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "bake-shaders",
+   "file": "suites/bake-shaders.vec",
+   "sha256": "fdc383e9c718f5d48fcac6245b8c6c913a9d0163fde98fc6ce8f8ea86abdbc24",
+   "cases": 30,
+   "ts": "any"
+  },
+  {
+   "name": "bake-hybrid",
+   "file": "suites/bake-hybrid.vec",
+   "sha256": "76e44b6944c270b3a9b9f9d1abf1196e46902f6193fd69c5c85effb3cb3178be",
+   "cases": 11,
+   "ts": "any"
+  },
+  {
+   "name": "lit-math",
+   "file": "suites/lit-math.vec",
+   "sha256": "61ee40edc4a9040b89dea6cdfc87da5db82e81b7775313f3a6a0f2121f6517af",
+   "cases": 164,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-core",
+   "file": "suites/lit-core.vec",
+   "sha256": "6a76cdf8e75c20f3d309af3d3220283cffc3e21a2df915e4c7c2c7531c11eb5a",
+   "cases": 142,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-geometry",
+   "file": "suites/lit-geometry.vec",
+   "sha256": "e6651e71f368309b15be0139a51d6d791fd6a81fa136fee9d4ac7a20eac34cb5",
+   "cases": 50,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-texture",
+   "file": "suites/lit-texture.vec",
+   "sha256": "bfcd63b4af8af1091f379e5e2f6ca6acd40bbbf4113979d6812dfdf00a9e5ed2",
+   "cases": 12,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-material",
+   "file": "suites/lit-material.vec",
+   "sha256": "171323ae45f8f4eda4014a89501c69ba626cd71b5f751fa33177cda8838039f0",
+   "cases": 8,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-scene",
+   "file": "suites/lit-scene.vec",
+   "sha256": "ce06c218ac8a5eea98797ee2d67b7e9985c21131327fe3f0b8125f479b2354fe",
+   "cases": 14,
+   "ts": "darwin-arm64"
+  },
+  {
+   "name": "lit-shader",
+   "file": "suites/lit-shader.vec",
+   "sha256": "d5af00a9880c0c10c462f36526823be0c95a79c47f8b3f0a803bea194166c5f0",
+   "cases": 129,
+   "ts": "darwin-arm64"
+  }
+ ]
+}

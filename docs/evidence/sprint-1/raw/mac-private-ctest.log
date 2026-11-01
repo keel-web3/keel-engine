@@ -1,0 +1,49 @@
+Test project /tmp/claude-501/-Users-ravonus-dev-cherryblossom/2514a24e-1e1a-4b09-8374-216b6b39315e/scratchpad/m
+      Start  1: test_colour
+      Start  2: test_dmath
+      Start  3: test_looks
+      Start  4: test_rng
+      Start  5: test_catalogue
+ 1/19 Test  #1: test_colour ......................   Passed    0.24 sec
+      Start  6: test_json
+ 2/19 Test  #2: test_dmath .......................   Passed    0.43 sec
+      Start  7: test_patterns
+ 3/19 Test  #3: test_looks .......................   Passed    0.74 sec
+      Start  8: test_program
+ 4/19 Test  #4: test_rng .........................   Passed    0.83 sec
+      Start  9: test_schema
+ 5/19 Test  #5: test_catalogue ...................   Passed    1.06 sec
+      Start 10: test_sha256
+ 6/19 Test  #6: test_json ........................   Passed    1.03 sec
+      Start 11: test_specimen_read
+ 7/19 Test  #7: test_patterns ....................   Passed    1.07 sec
+      Start 12: test_detail
+ 8/19 Test #10: test_sha256 ......................   Passed    1.08 sec
+      Start 13: test_display_lift
+ 9/19 Test #11: test_specimen_read ...............   Passed    1.10 sec
+      Start 14: test_jsmath
+10/19 Test  #9: test_schema ......................   Passed    1.88 sec
+      Start 15: test_mesh
+11/19 Test #15: test_mesh ........................   Passed    0.49 sec
+      Start 16: test_specimen
+12/19 Test #14: test_jsmath ......................   Passed    1.07 sec
+      Start 17: test_sprite
+13/19 Test #12: test_detail ......................   Passed    2.40 sec
+      Start 18: test_ui
+14/19 Test #13: test_display_lift ................   Passed    1.88 sec
+      Start 19: keel_vectors
+15/19 Test #16: test_specimen ....................   Passed    1.09 sec
+16/19 Test #19: keel_vectors .....................   Passed    0.73 sec
+17/19 Test  #8: test_program .....................   Passed    5.70 sec
+18/19 Test #18: test_ui ..........................   Passed    6.01 sec
+19/19 Test #17: test_sprite ......................   Passed   39.57 sec
+
+100% tests passed, 0 tests failed out of 19
+
+Label Time Summary:
+codec       =  12.91 sec*proc (7 tests)
+core        =   2.24 sec*proc (4 tests)
+specimen    =  46.50 sec*proc (6 tests)
+ui          =   6.01 sec*proc (1 test)
+
+Total Test time (real) =  43.02 sec

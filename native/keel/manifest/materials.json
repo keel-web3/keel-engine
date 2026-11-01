@@ -1,0 +1,124 @@
+{
+ "id": "keel/materials",
+ "deps": [
+  "core"
+ ],
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": {
+  "recipe": "atlas: one block per family, each block a grid of cells",
+  "identity": "The options (families, columns, pixels, seed, variance) or the exemplar: a family and each cell follow from them",
+  "list": [
+   {
+    "path": "<family>",
+    "kind": "family",
+    "tags": [
+     "surface"
+    ],
+    "on": "its block in the atlas",
+    "source": "MATERIAL_FAMILIES, or the exemplar's own family names",
+    "id": "index in the atlas's families"
+   },
+   {
+    "path": "<family>.cell[n]",
+    "kind": "cell",
+    "tags": [
+     "surface"
+    ],
+    "on": "its family's block",
+    "source": "materialCell's slot, row by row",
+    "id": "family * cells + n"
+   },
+   {
+    "path": "<family>.<layer>",
+    "kind": "layer",
+    "tags": [
+     "exemplar"
+    ],
+    "on": "its exemplar family",
+    "source": "the exemplar's layer names: albedo, light, and any the author gives",
+    "id": "index within the family"
+   }
+  ],
+  "table": "material_parts(atlas) and exemplar_parts(exemplar): names and numeric ids, apart from the pixels",
+  "alone": {
+   "function": "paint_family",
+   "vector": "materials.family",
+   "note": "paint_family, paint_cell and recombine_family paint nothing else; materials.family, materials.cell and materials.exemplar.family compare them with the bytes read out of the TS's whole atlas"
+  },
+  "lowerLevels": "No levels: mipping an atlas is the renderer's, and art resolution is the only size kept",
+  "args": [
+   {
+    "name": "families",
+    "type": "string[]",
+    "default": [
+     "bark",
+     "foliage",
+     "autumn",
+     "snow"
+    ]
+   },
+   {
+    "name": "columns",
+    "type": "int",
+    "default": 6,
+    "range": [
+     1,
+     16
+    ]
+   },
+   {
+    "name": "pixels",
+    "type": "int",
+    "default": 16,
+    "range": [
+     8,
+     64
+    ]
+   },
+   {
+    "name": "size",
+    "type": "int",
+    "default": 512,
+    "range": [
+     16,
+     4096
+    ]
+   },
+   {
+    "name": "seed",
+    "type": "double",
+    "default": 1,
+    "note": "read as ToUint32"
+   },
+   {
+    "name": "variance",
+    "type": "double",
+    "default": 0.5,
+    "range": [
+     0,
+     1
+    ]
+   },
+   {
+    "name": "palettes",
+    "type": "map family -> ramp, accent",
+    "note": "overrides a family's palette"
+   },
+   {
+    "name": "exemplar",
+    "type": "MaterialExemplar",
+    "note": "recombine only"
+   },
+   {
+    "name": "unfinished",
+    "type": "bool",
+    "default": false,
+    "note": "recombine only: skip the pixel-art finish"
+   }
+  ],
+  "shared": "shared_procedural_atlas and shared_exemplar_atlas: same args, same pointer while anyone holds it (materials.shared)",
+  "save": "save_atlas/load_atlas for an atlas; an exemplar's plain form is its KMX2 bytes. Every vector atlas and exemplar passes through them",
+  "steps": "MaterialAtlasSteps and ExemplarAtlasSteps: one family a step, drained they are the whole (materials.steps; the atlas functions run on them)",
+  "textures": "exact: plain RGBA bytes on the CPU, no GPU work"
+ }
+}

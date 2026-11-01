@@ -22,6 +22,8 @@ import * as eDith from "../src/dither.ts";
 import * as eGif from "../src/gif.ts";
 import * as eQ from "../src/quantize.ts";
 import type { LayerScreen, PaletteSpec, QuantizeInput, QuantizeRamps, Region, RGB, Stream } from "../src/index.ts";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { NOCTURNES, counter, hasNocturnes, noct, noctUrl, rand } from "./reference.ts";
 
 // NOCTURNES' genome.js and render.js, as far as these tests read them.
@@ -304,13 +306,15 @@ test("quantize: random shade buffers through NOCTURNES' quantize source and the 
 // NOCTURNES' render.js again, from a data: URL, with one line added that
 // copies each shade buffer before it is quantized. (Its imports point at the
 // same NOCTURNES files, so it shares their state.)
-const CAPTURE_AT = "      frames.push({ pixels: quantize(buf, null, undefined, t), delay: g.delay });";
+const CAPTURE_AT = /^ *(?:frames\.push\(\{ pixels: |pixels = )DP \? quantizeRoles\(buf, null, undefined, t\) : quantize\(buf, null, undefined, t\).*$/gmu;
 const hook = globalThis as { __KEEL_CAPTURE?: Captured[] | undefined };
+const fromNocturnes = createRequire(noctUrl("render.js"));
 async function capturingRenderer(): Promise<NRender> {
-  assert.equal(renderSrc.split(CAPTURE_AT).length, 2, "render.js's loop quantize line moved: update the capture hook");
+  assert.equal(renderSrc.match(CAPTURE_AT)?.length, 1, "render.js's loop quantize line moved: update the capture hook");
   const src = renderSrc
-    .replace(/from "\.\/([a-z]+\.js)";/gu, (_, f: string) => `from ${JSON.stringify(noctUrl(f))};`)
-    .replace(CAPTURE_AT, `      globalThis.__KEEL_CAPTURE?.push({ L: buf.L.slice(), accent: buf.accent.slice(), layer: buf.layer.slice(), halo: buf.halo.slice(), cyc: buf.cyc.slice(), t });\n${CAPTURE_AT}`);
+    .replace(/from "\.\/([a-z-]+\.js)";/gu, (_, f: string) => `from ${JSON.stringify(noctUrl(f))};`)
+    .replace(/from "(@keel\/[^"]+)";/gu, (_, f: string) => `from ${JSON.stringify(pathToFileURL(fromNocturnes.resolve(f)).href)};`)
+    .replace(CAPTURE_AT, (line) => `      globalThis.__KEEL_CAPTURE?.push({ L: buf.L.slice(), accent: buf.accent.slice(), layer: buf.layer.slice(), halo: buf.halo.slice(), cyc: buf.cyc.slice(), t });\n${line}`);
   return (await import(`data:text/javascript;base64,${Buffer.from(src).toString("base64")}`)) as NRender;
 }
 

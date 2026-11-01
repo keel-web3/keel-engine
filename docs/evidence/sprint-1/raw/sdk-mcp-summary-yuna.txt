@@ -1,0 +1,6 @@
+not ok 960 - registered none module reuse reports every cost from exact authenticated return bytes
+not ok 1632 - pinned Tone and keel-audio digests match the committed artifact bytes exactly
+# tests 3344
+# pass 3251
+# fail 2
+# skipped 91

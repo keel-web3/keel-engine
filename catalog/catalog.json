@@ -523,7 +523,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/architecture/test/vectors.mjs",
-        "sha256": "0xd02ec1f2946d312e64db216ad91a2b7458c762a75a262e87860e7241054ef13a"
+        "sha256": "0x3fc2067cfa7f1df1b29c21f07dd99ffc433fe0c2340e89d1899db3ef38f86fe1"
       },
       "deployments": [],
       "deployed": false
@@ -725,7 +725,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/audio/test/vectors.mjs",
-        "sha256": "0x4ae342f005a17506317c5a27419b208054c4b72113bbe35fa15d03238238a38b"
+        "sha256": "0xa3f4a1a1496028e912a1bc46ea60f7fe23003e85c2b79bd0809f62bf0f9f239f"
       },
       "deployments": [],
       "deployed": false
@@ -1061,7 +1061,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/bake/test/vectors.mjs",
-        "sha256": "0x725e5595d244bf3e94c6c3f605c4339c602ef9e0b61bca65632482a23b6d1d74"
+        "sha256": "0x13c13a6322ae0df6708cd96fd9a325a70f36c29fd49cf6cec1a8b5abd73849cf"
       },
       "deployments": [],
       "deployed": false
@@ -1131,7 +1131,10 @@
       "receiptDigest": "0xc947c53a7ebbc84c4a97ae0dcab1ee08424ca3ab223e89441f5b15825564609b",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/biome/test/vectors.mjs",
+        "sha256": "0xc8fb00f7de1780c6d7b62657ae5b7af167e09a1d9eefbacc32fd5175ca5ac7eb"
+      },
       "deployments": [],
       "deployed": false
     },
@@ -1302,7 +1305,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/builder/test/vectors.mjs",
-        "sha256": "0x77e161a591cff35525ad41285d113495ba3e35d5e6354c37533027d8ae4a4c8f"
+        "sha256": "0x146fed2537293a92966df8bb3c088625ef7ee976ae7f7c1ef7f2a52b9f77f342"
       },
       "deployments": [],
       "deployed": false
@@ -1735,7 +1738,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/codec/test/vectors.mjs",
-        "sha256": "0x979b6408751a16db6beaf4d781d73e830a4020fbec3191b7bc28545d8673d411"
+        "sha256": "0x05b0460300169028ba299043b2f1040268e05c9f26af5359ee8f10df63e879c3"
       },
       "deployments": [],
       "deployed": false
@@ -1827,7 +1830,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/controls/test/vectors.mjs",
-        "sha256": "0xb3e1e2097bc2394197e50b2eaf5bb4d1259692d7f7710ea70feb6509a45a8d93"
+        "sha256": "0x6b13d0cbcf0cbaad7a0277448d90f7a66a0034a5a6c6c7e2741c0194ff3a0af8"
       },
       "deployments": [],
       "deployed": false
@@ -1947,7 +1950,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/core/test/vectors.mjs",
-        "sha256": "0x4846e4af49af8d4e5c63bf4fda99475f145f38cd79332c373e47435b40b648aa"
+        "sha256": "0xda069857d9639266440f5f348c56fa2e856fe6b2ec9b6c21709b5439b54534f8"
       },
       "deployments": [],
       "deployed": false
@@ -2375,7 +2378,10 @@
       "receiptDigest": "0x76c68b89116f0f3a7dc2a99d98a14cc65483ca62b7885024d390f12143139e59",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/flora/test/vectors.mjs",
+        "sha256": "0xe4fa06f9e739a03341676d0b607aa57381a25006dcae722a9fa378f198422b2f"
+      },
       "deployments": [],
       "deployed": false
     },
@@ -2455,7 +2461,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/handheld/test/vectors.mjs",
-        "sha256": "0xb4da8571a8dca26c3c67390fb8a6680ec0430a84c94e0a15af7fc957c67c9237"
+        "sha256": "0xb290f2505779057e942cd5c36967dfd6699b381939f93cb14d51250eb6b42ea4"
       },
       "deployments": [],
       "deployed": false
@@ -3252,7 +3258,10 @@
       "receiptDigest": "0x647147aafc0b9f95c3859d069c7a57a6d7e4cbce4582d8ed5c2a34fbbca7f6e1",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/lit/test/vectors.mjs",
+        "sha256": "0xb866411397ae55a18db396fc569220715dc2ddb56943cb67a12e16c2f5ecbb67"
+      },
       "deployments": [],
       "deployed": false
     },
@@ -3319,7 +3328,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/lod/test/vectors.mjs",
-        "sha256": "0xe9840e4d303b8306e80dccee83394f38c7d672a6727276409afa75a3c0c2fe45"
+        "sha256": "0xc77171d1b8b621c07189839a7b61313c4a6afa9eb0eb29d21fc9cb8a0e72bc7b"
       },
       "deployments": [],
       "deployed": false
@@ -3397,7 +3406,10 @@
       "receiptDigest": "0x5f721a57a9b4f5e861293f727a345c5ce5ec809d8f9f1eb678fd0185f827b069",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/materials/test/vectors.mjs",
+        "sha256": "0x280220b55ad7af5d193a85925bb0e629d4a9f17dab10f111b3cc482f1984433f"
+      },
       "deployments": [],
       "deployed": false
     },
@@ -3796,7 +3808,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/particles/test/vectors.mjs",
-        "sha256": "0x14120f4138b24c43f010022c1c34546d5781af413444bb6bf5f112bb5c255ad9"
+        "sha256": "0xda523fa10756ef4d71f75ce3e9ef6f4bcccbce9e5c9e37ed731a9c5ee95a3e15"
       },
       "deployments": [],
       "deployed": false
@@ -4108,7 +4120,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/render/test/vectors.mjs",
-        "sha256": "0x516f91a220b716a97b42d649a5b8eb198a716dbf452125854950c3fc001d6387"
+        "sha256": "0xa327b077db8bd5bdc182a053d3976566b422acda1e9271324edf65675d35f74d"
       },
       "deployments": [],
       "deployed": false
@@ -4254,7 +4266,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/road/test/vectors.mjs",
-        "sha256": "0xcce130f58c04c0fcb94a50d9325d9a48e845faa4205ff65959fe8e3942996eb5"
+        "sha256": "0x95f647f709cf42ef10cd725e364f4f45e18cbfdf073f542cabc063922f40660d"
       },
       "deployments": [],
       "deployed": false
@@ -4480,7 +4492,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/studio/test/vectors.mjs",
-        "sha256": "0x94856d36d07c74c363bc886426db2af5c6d356b2c3c8d7d5e372804ee10797b6"
+        "sha256": "0xd8ab3d2f22e84eeddaf52d30c65ed8e0b7e81b8a370c80702c57fb1713d32c4d"
       },
       "deployments": [],
       "deployed": false
@@ -4744,7 +4756,10 @@
       "receiptDigest": "0x26723ed3e60ea47cb21cd5dd6404ea7f18a1580c078e35d6daec723f19f11e40",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/tiles/test/vectors.mjs",
+        "sha256": "0x6a6cda57bace5f1acb4b66525e375004796fe077b5527b0dccb9236f37376201"
+      },
       "deployments": [],
       "deployed": false
     },
@@ -4777,11 +4792,11 @@
         },
         {
           "path": "packages/tree-mechanics/src/index.ts",
-          "sha256": "0x90a0176acf3ec4e41273e5cf3e944ec327296c34ba215d5e5c267afe6946fbb9"
+          "sha256": "0xc56a1e498b2f29df7c5f8e5dcb4d2c1c8c7c316036ffb3de38b7aa79f76109cc"
         },
         {
           "path": "packages/tree-mechanics/src/mechanics.ts",
-          "sha256": "0x025bed95a47d3a68b9da0ee7d3191a3ceab40ca41fa4cb076fe4bce6580e14b7"
+          "sha256": "0xb5e82c7c800da3fd6a32b2a5da7bdfd6f4e5b1a8d7b7aae6ebadffd5df4df4d8"
         }
       ],
       "build": {
@@ -4789,15 +4804,18 @@
         "external": []
       },
       "output": {
-        "digest": "0x2b09af41d9a816d0834838815a89b9007ceb654996a18ba51826bcab40d87c0b",
-        "byteLength": 13841
+        "digest": "0x530a82fb6a145d1a1809d0b6cf25a69c0edbcd81c8f9e62aba2d1d180e8745a5",
+        "byteLength": 15340
       },
-      "sourceDigest": "0x54c32380ee40f5dcc5057ed63b83739f957da8535d46c83588411c5d551b5b60",
-      "recipeDigest": "0xe8a27c501d9e4f3650e3db4f03a596960b464089214b0ce19be4ac7a5cb62d94",
-      "receiptDigest": "0x647d06fe3c9688ea9aab80fa571d0dd4dd88a81de01d5900b928094b704e020e",
+      "sourceDigest": "0xca446787ee68a19984bf3f41990ee9080b6120fd14c07bf743649c7dedde4c41",
+      "recipeDigest": "0x62b768b378ef8d0c7ce35f82fc6426a231ae0c6e3b9596ddd3c16b86fef55998",
+      "receiptDigest": "0xc112f5c81157a88aeb3279f7c212e91427a08d363fc9cfc76d8521556d91353b",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/tree-mechanics/test/vectors.mjs",
+        "sha256": "0x949e5025e1965f6451b2c1e38f78a1911f4f0463788835ae2ed3ee0b1d7c57e9"
+      },
       "deployments": [],
       "deployed": false
     },
@@ -5017,7 +5035,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/ui/test/vectors.mjs",
-        "sha256": "0x0e2ccda3d0acb02252e504173d83fd40595a3e57f791607f3e52d8b1714055d6"
+        "sha256": "0xb831671e3fdab5ea4cd3fb3185f4941bdbe134680439b3600356922c6e331d84"
       },
       "deployments": [],
       "deployed": false
@@ -5123,7 +5141,7 @@
       "verified": true,
       "vectors": {
         "path": "packages/vehicle/test/vectors.mjs",
-        "sha256": "0x35c1bf92a5fb56254a83e9d1d33c8939ef892bc4ffa96d3c9c715078ad3daa58"
+        "sha256": "0xf1f0cb54b9c8e2c0c1f83f83c804b387a7112cbf970119b10ee35cbb33701615"
       },
       "deployments": [],
       "deployed": false
@@ -5764,7 +5782,7 @@
       "verified": true,
       "vectors": {
         "path": "packs/buildings/test/vectors.mjs",
-        "sha256": "0xa2bcbb49ff13287a16569dc56c54b71af55fa7b55b0eea099dc921865e3d91bc"
+        "sha256": "0xe11a1a6a1f9642602f1da5f0246d52bce4470f09382352038c3e46e50bbcf251"
       },
       "deployments": [],
       "deployed": false
@@ -6625,7 +6643,7 @@
       "verified": true,
       "vectors": {
         "path": "packs/vehicles/test/vectors.mjs",
-        "sha256": "0xd0e1c86c71fb4b2d6666ff1d543b934edc364caa5e5deca13fcb0de9b086adda"
+        "sha256": "0xd41e0db11d8a9d4a3453cf2a37e121d1e7659d26dbf694300a77f0312bd2379d"
       },
       "deployments": [],
       "deployed": false

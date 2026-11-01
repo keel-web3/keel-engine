@@ -1,0 +1,140 @@
+{
+ "id": "keel/tree-mechanics",
+ "deps": [
+  "core"
+ ],
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": {
+  "recipe": "shape",
+  "identity": "TreeShape: which internode grows from which",
+  "list": [
+   {
+    "path": "limb[b], limb[b].limb[c]",
+    "kind": "limb",
+    "tags": [
+     "structure"
+    ],
+    "on": "the limb it rides, at the node it grows from",
+    "source": "chains of one branch order",
+    "id": "limb_of(node): the limb's base node"
+   }
+  ],
+  "table": "limb_parts(): path, base, parent base, order, nodes",
+  "alone": {
+   "function": "TreeMechanics::wood_path",
+   "vector": "tree.scene",
+   "note": "One node's wood out from the foot alone. Motion can't go alone: a limb rides its parent's. The tree's meshes are tree-growth's"
+  },
+  "lowerLevels": "None: this writes a pose over the tree's nodes, and a lower level maps to nodes by tree-growth's table when that module lands",
+  "args": [
+   {
+    "name": "wood",
+    "type": "WoodSpec"
+   },
+   {
+    "name": "gale",
+    "type": "double",
+    "default": 18,
+    "note": "m/s at wind 1"
+   },
+   {
+    "name": "drag",
+    "type": "double",
+    "default": 0.35
+   },
+   {
+    "name": "leaf_area",
+    "type": "double",
+    "default": 0.012
+   },
+   {
+    "name": "leaf_mass",
+    "type": "double",
+    "default": 0.004
+   },
+   {
+    "name": "leaf_per_tip",
+    "type": "double",
+    "default": 8
+   },
+   {
+    "name": "band",
+    "type": "double[2]",
+    "default": [
+     0.28,
+     3.2
+    ],
+    "note": "Hz"
+   },
+   {
+    "name": "damping",
+    "type": "double",
+    "default": 0.07
+   },
+   {
+    "name": "max_bend",
+    "type": "double",
+    "default": 0.6,
+    "note": "radians"
+   },
+   {
+    "name": "pliancy",
+    "type": "double",
+    "default": 1,
+    "range": ">= 0.001"
+   },
+   {
+    "name": "sail",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "wood_sail",
+    "type": "double",
+    "default": 1
+   },
+   {
+    "name": "limp",
+    "type": "double",
+    "default": 0.5
+   },
+   {
+    "name": "creep",
+    "type": "double",
+    "default": 0
+   },
+   {
+    "name": "snow_depth",
+    "type": "double",
+    "default": 0.06
+   },
+   {
+    "name": "snow_density",
+    "type": "double",
+    "default": 160
+   },
+   {
+    "name": "ground",
+    "type": "double",
+    "default": 0
+   },
+   {
+    "name": "ground_radius",
+    "type": "double",
+    "default": "infinity"
+   },
+   {
+    "name": "breaks",
+    "type": "BreakOptions or nothing"
+   },
+   {
+    "name": "seed",
+    "type": "u32",
+    "default": 1
+   }
+  ],
+  "shared": "The shape and every frame are held by shared pointer; a frame is known by its pointer, as the TS's object is",
+  "save": "save and load: the moving state as plain bytes, the frame passed again. tree.scene round-trips after every script entry",
+  "steps": "It is a stepper already: update is the step"
+ }
+}

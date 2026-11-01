@@ -11,6 +11,11 @@ out/
 .DS_Store
 packages/*/tools/dist/
 
+# Native build trees, and the output vector runs write. Source archives carry anything git would commit, so these must never count.
+native/build/
+native/out/
+vectors/out/
+
 # Rust build output (zk proofs)
 zk/**/target/
 

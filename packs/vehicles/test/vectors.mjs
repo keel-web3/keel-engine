@@ -6,12 +6,12 @@ export default await engineVectors(import.meta.url, [
   {
     name: "the export surface is intact",
     run: async (api) => { const names = surface(api); return { count: names.length, digest: await digest(names) }; },
-    expect: {"count":103,"digest":"e8d91f7dd81de108f0925afb5661fde957c86d56fa2e1cb38e79e58e285fc84f"},
+    expect: {"count":109,"digest":"224c3bdf7b28cfec3ab1ea22c65b4dfd899fc4c9694cbb8142b4c65556714416"},
   },
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "6b28761f994519b761a89f96d95cefa747f97f1552076691802e53f5a08d7c0b",
+    expect: "218c17610adc8c8b762308f79ec0e8fc5ff37ac6cbf88e106024dc04aa89c4d1",
   },
   {
     name: "a seed makes the same car, trait for trait",
@@ -38,7 +38,7 @@ export default await engineVectors(import.meta.url, [
       }),
       generateCar("vector:1").style,
     ],
-    expect: [["City Bus", 4, 11.75, "bus", "diesel", false], ["Fire Engine", 4, 10.1, "fire", "pumper", true], ["Ambulance", 4, 7.3, "ambulance", "type3", true], ["Police Cruiser", 4, 4.78, "police", "cruiser", true], ["Dump Truck", 6, 8.6, "dump", "tipper", true], "Bubble Hyper"],
+    expect: [["City Bus",4,11.75,"bus","diesel",false],["Fire Engine",4,10.1,"fire","pumper",true],["Ambulance",4,7.3,"ambulance","type3",true],["Police Cruiser",4,4.78,"police","cruiser",true],["Dump Truck",6,8.6,"dump","tipper",true],["Advertising Truck",4,6,"advertising","compact van LED",false],["Flatbed Truck",6,10.1,"flatbed","flatbed",false],["Long Flatbed Truck",6,14.8,"flatbed2","flatbed",false],["Compact Car Carrier",6,10.1,"carrier","compact double deck",false],"Bubble Hyper"],
   },
   {
     name: "beacons are dark without a phase, flash half against half with one, and touch no other car",

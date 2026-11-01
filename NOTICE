@@ -22,3 +22,21 @@ vendor/keel-audio-1.0.0.min.js
   keel-sdk scripts/build-keel-audio.mjs rebuilds it. The file is
   byte-identical to KEEL's registered "keel-audio" object
   (sha256 75cbdc41afc1636c4c5fd1c8a0508e2dbef2ed0d0af4c66c14149bdc8983efd3).
+
+native/keel/src/core/fdlibm_*
+  fdlibm 5.3, vendored from SDL 3.4.2 src/libm (uClibc's copy).
+  Copyright (C) 1993 by Sun Microsystems, Inc. Permission to use, copy, modify,
+  and distribute this software is freely granted, provided that this notice is
+  preserved. Each file keeps its notice.
+  fdlibm_math_libm.h carries SDL's zlib notice, Copyright (C) 1997-2026 Sam
+  Lantinga, which it keeps. native/keel/src/core/dmath.cpp and the KEEL edits to
+  these files are MIT.
+
+native/keel/src/core/jsmath.cpp
+  A port of V8 12.4 src/base/ieee754.cc, itself based on fdlibm. Keeps Sun's
+  notice above, and Copyright 2016 the V8 project authors, BSD-style licence:
+  https://github.com/v8/v8/blob/12.4-lkgr/LICENSE
+
+keel_gpu needs SDL 3.4 (zlib licence, https://libsdl.org), which is not in this
+repository. native/gpu/src/generated/shaders.inc embeds SPIR-V and MSL built from
+this repository's shaders.

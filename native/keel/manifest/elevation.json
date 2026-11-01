@@ -1,0 +1,42 @@
+{
+ "id": "keel/elevation",
+ "deps": [
+  "core"
+ ],
+ "parts": null,
+ "why": "One continuous surface every system reads: hills and shaping are passes over it, not pieces of it. A height field can't lose a piece, so targeting belongs to terrain, which owns tiles and cliffs.",
+ "args": [
+  {
+   "name": "seed",
+   "type": "string | int",
+   "default": null
+  },
+  {
+   "name": "amplitude",
+   "type": "double | f(x, z)",
+   "note": "metres"
+  },
+  {
+   "name": "scale",
+   "type": "double",
+   "default": 300
+  },
+  {
+   "name": "octaves",
+   "type": "int",
+   "default": 4
+  },
+  {
+   "name": "cell",
+   "type": "double",
+   "range": "> 0"
+  },
+  {
+   "name": "w, h",
+   "type": "int",
+   "range": ">= 2"
+  }
+ ],
+ "save": "HeightGrid is plain: five numbers and the float32 bytes",
+ "steps": "HillSteps"
+}

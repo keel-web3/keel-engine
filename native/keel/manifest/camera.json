@@ -1,0 +1,164 @@
+{
+ "id": "keel/camera",
+ "deps": [
+  "core",
+  "physics"
+ ],
+ "parts": {
+  "recipe": "rigs",
+  "identity": "none: rigs are built from the options",
+  "list": [
+   {
+    "path": "orbit",
+    "kind": "rig",
+    "tags": [
+     "view"
+    ],
+    "on": "the camera",
+    "source": "createCamera options",
+    "id": "RIG_PARTS index"
+   },
+   {
+    "path": "chase",
+    "kind": "rig",
+    "tags": [
+     "view"
+    ],
+    "on": "the camera",
+    "source": "createCamera options",
+    "id": "RIG_PARTS index"
+   },
+   {
+    "path": "first",
+    "kind": "rig",
+    "tags": [
+     "view"
+    ],
+    "on": "the camera",
+    "source": "createCamera options",
+    "id": "RIG_PARTS index"
+   },
+   {
+    "path": "frame",
+    "kind": "rig",
+    "tags": [
+     "view"
+    ],
+    "on": "the camera",
+    "source": "createCamera options",
+    "id": "RIG_PARTS index"
+   },
+   {
+    "path": "rail",
+    "kind": "rig",
+    "tags": [
+     "view"
+    ],
+    "on": "the camera",
+    "source": "createCamera options",
+    "id": "RIG_PARTS index"
+   },
+   {
+    "path": "fixed",
+    "kind": "rig",
+    "tags": [
+     "view"
+    ],
+    "on": "the camera",
+    "source": "createCamera options",
+    "id": "RIG_PARTS index"
+   }
+  ],
+  "table": "RIG_PARTS; rig_part(name) gives the id at runtime",
+  "alone": {
+   "function": "Rig::step",
+   "vector": "camera.alone"
+  }
+ },
+ "args": [
+  {
+   "name": "mode",
+   "type": "string",
+   "default": "orbit"
+  },
+  {
+   "name": "width",
+   "type": "double",
+   "default": 128
+  },
+  {
+   "name": "height",
+   "type": "double",
+   "default": 128
+  },
+  {
+   "name": "fov",
+   "type": "double|null",
+   "default": null
+  },
+  {
+   "name": "blend",
+   "type": "double",
+   "default": 0.3
+  },
+  {
+   "name": "fov_kick",
+   "type": "double",
+   "default": 0
+  },
+  {
+   "name": "kick_speeds",
+   "type": "[double, double]",
+   "default": [
+    6,
+    12
+   ]
+  },
+  {
+   "name": "hide_within",
+   "type": "double",
+   "default": 0.35
+  },
+  {
+   "name": "shake",
+   "type": "ShakeOptions",
+   "default": {
+    "max": 0.05,
+    "decay": 1.6
+   }
+  },
+  {
+   "name": "orbit",
+   "type": "OrbitOptions",
+   "default": "orbitRig's"
+  },
+  {
+   "name": "chase",
+   "type": "ChaseOptions",
+   "default": "chaseRig's"
+  },
+  {
+   "name": "first",
+   "type": "FirstOptions",
+   "default": "firstRig's"
+  },
+  {
+   "name": "frame",
+   "type": "FrameOptions",
+   "default": "frameRig's"
+  },
+  {
+   "name": "rail",
+   "type": "RailOptions",
+   "default": "railRig's"
+  },
+  {
+   "name": "fixed",
+   "type": "FixedOptions",
+   "default": "fixedRig's"
+  }
+ ],
+ "shared": "Nothing generated is kept: a camera holds its own state and reads the world it is handed",
+ "save": "Camera::save gives CameraState, plain data; save_camera and load_camera are bytes, camera_json.hpp is the TypeScript's JSON. CarCameraState through save_car_camera. Vectors camera.run and camera.car reload mid-run",
+ "steps": "Camera::step is one fixed step. CrestBuilder::add reads a run of triangles at a time; vector camera.crest shows the runs give the whole"
+}

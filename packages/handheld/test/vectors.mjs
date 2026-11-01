@@ -11,12 +11,12 @@ export default await engineVectors(import.meta.url, [
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "b8df2bbfde1e266eaf16224eda75d75926222b105498296e925e3f1c8e4ac1ff",
+    expect: "8d5c5f2bb1856e053d87688b33f0a0117df50716f00bf682c1459ffd776411ee",
   },
   {
     name: "both levels of detail build the same parts everywhere",
     run: ({ buildParts }) => ["grid", "solo"].map((d) => buildParts(d, true).parts.reduce((n, p) => n + p.mesh.indices.length / 3, 0)),
-    expect: [7258,18126],
+    expect: [8757,19883],
   },
   {
     name: "the face's hit map",

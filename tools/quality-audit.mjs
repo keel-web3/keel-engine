@@ -27,7 +27,7 @@ const SOURCE_EXTENSIONS = new Set([
   '.hh', '.hpp',
 ]);
 
-export const DEFAULT_SCAN_ROOTS = Object.freeze(['packages', 'packs', 'ai', 'systems', 'tools']);
+export const DEFAULT_SCAN_ROOTS = Object.freeze(['packages', 'packs', 'ai', 'systems', 'tools', 'native', 'compiler', 'recipes', 'vectors']);
 const IGNORED_DIRECTORIES = new Set([
   '.git', '.cache', '.next', '.turbo', 'node_modules', 'dist', 'build',
   'coverage', 'target', 'vendor', 'out', 'generated',

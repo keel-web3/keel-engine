@@ -1,0 +1,14 @@
+{
+ "id": "keel/core",
+ "deps": [],
+ "parts": null,
+ "why": "Exact maths, seeds and colour: functions, not generated things, so nothing to target.",
+ "palette": {
+  "parts": "ramps: key, accent, outside, accent2",
+  "alone": {
+   "function": "palette_ramp",
+   "vector": "palette.make checks the key ramp alone against the whole"
+  },
+  "note": "Accents can be pushed apart after all ramps are built, so an accent alone is the whole's only when no push happened"
+ }
+}

@@ -1,0 +1,380 @@
+{
+ "id": "keel/bake",
+ "deps": [
+  "core",
+  "codec",
+  "entity",
+  "particles"
+ ],
+ "parts": {
+  "recipe": "specimen",
+  "identity": "object_scale, skeleton_at",
+  "list": [
+   {
+    "path": "<joint>.<finish>.<kind>[n]",
+    "kind": "mesh",
+    "tags": [
+     "structure"
+    ],
+    "on": "its joint",
+    "source": "specimen_parts order, patterns expanded",
+    "id": "PartMesh.parts: i",
+    "id_path": "part[i]"
+   },
+   {
+    "path": "<joint>.<finish>.<kind>[n]",
+    "kind": "mesh",
+    "tags": [
+     "matter"
+    ],
+    "on": "its joint",
+    "source": "program.dynamics",
+    "id": "PartMesh.parts: 1000 + n",
+    "id_path": "dynamic[n]"
+   },
+   {
+    "path": "<joint>.<kind>[n]",
+    "kind": "particles",
+    "tags": [
+     "effect"
+    ],
+    "on": "its joint",
+    "source": "program.emitters",
+    "id": null,
+    "id_path": "emitter[n]"
+   }
+  ],
+  "alone": {
+   "function": "part_at",
+   "vector": "specimen.part"
+  },
+  "lowerLevels": "specimen_manifest gives each part at a level its id there and its id in the whole; vector specimen.manifest proves level parts equal full parts through that map",
+  "args": [
+   {
+    "name": "type",
+    "type": "Program",
+    "note": "a specimen's type is its program, read by read_specimen"
+   },
+   {
+    "name": "seed",
+    "type": "string",
+    "default": null
+   },
+   {
+    "name": "detail",
+    "type": "int",
+    "range": [
+     0,
+     2
+    ],
+    "default": 2
+   },
+   {
+    "name": "at",
+    "type": "double",
+    "range": [
+     0,
+     1
+    ],
+    "default": 0
+   }
+  ],
+  "shared": "shared_object, keyed by canonical program, seed and detail",
+  "save": "save_object and load_object; every result is float32 and uint32 arrays; vectors specimen.saved and specimen.compile-matter.saved",
+  "steps": "CompileSteps runs one frame per step; the saved vectors use it",
+  "table": "specimen_manifest(program, level): name, kind, tag, joint, id at that level, id in the whole, detail tier, and vertices and indices for meshes",
+  "ids_kept_by": {
+   "mesh": "PartMesh.parts",
+   "particles": "ParticleView.part (2000 + emitter at that level)"
+  }
+ },
+ "systems": {
+  "store": {
+   "sources": [
+    "plan.ts",
+    "atlas.ts",
+    "shelf.ts",
+    "queue.ts",
+    "budget.ts",
+    "cache.ts",
+    "bake.ts (CPU half)"
+   ],
+   "header": "keel/sprite_store.hpp",
+   "parts": null,
+   "why": "Bookkeeping over baked sprites: a sprite is one job, addressed by its job key, with no parts of its own.",
+   "alone": "plan_bake lists every job; bake_camera and trim_sprite take one job or picture",
+   "shared": "SpriteCache holds one shared_ptr per key",
+   "save": "encode_bake and decode_bake; vector store.cache",
+   "steps": "BakeQueue::take, a slice at a time; ShelfAtlas places one sprite at a time"
+  },
+  "view": {
+   "sources": [
+    "view.ts",
+    "project.ts",
+    "cull.ts",
+    "draw-bounds.ts",
+    "screen-bounds.ts",
+    "mesh-lod.ts",
+    "shader-lod.ts",
+    "shadow-mesh-lod.ts",
+    "shadow-view.ts",
+    "grid.ts",
+    "fx.ts",
+    "filters.ts"
+   ],
+   "header": "keel/bake_view.hpp",
+   "parts": null,
+   "why": "Maths over a view or a box: nothing generated, so nothing to name.",
+   "textures": "none"
+  },
+  "indexed": {
+   "sources": [
+    "indexed.ts (CPU half)",
+    "depth.ts",
+    "stages.ts",
+    "raycast.ts",
+    "soft.ts",
+    "sway.ts"
+   ],
+   "header": "keel/bake_indexed.hpp",
+   "parts": null,
+   "why": "A texel's slot is its part: a design's own parts are named where the design is made (shapes).",
+   "ids": "texel byte r: slot + 1",
+   "alone": "soft_bake takes one job; with_fall and with_stages make one frame at a time",
+   "shared": "IndexedDesign.pose hands back one shared_ptr per frame of a wrapped clip",
+   "save": "Worlds and sprites are plain data; sprites save through encode_bake",
+   "textures": "exact: soft_bake is CPU only; the GPU indexed bake is the host's and live"
+  },
+  "stream": {
+   "sources": [
+    "stream.ts"
+   ],
+   "header": "keel/bake_stream.hpp",
+   "parts": null,
+   "why": "A scheduler over designs: it makes nothing of its own, so it has no parts.",
+   "ids": "a slot is an integer over design, clip, frame and direction",
+   "alone": "the host bakes one job at a time: take(1), put",
+   "shared": "none: one stream per game, its sprites live in one ShelfAtlas",
+   "save": "not saved: every sprite can be baked again from its job",
+   "steps": "begin, update, take, put: the stream's own frame"
+  },
+  "shapes": {
+   "sources": [
+    "shapes.ts (slots, direction axes, socket classes, attributeShape from given pieces)",
+    "entity-design.ts (contentHash, clips, frameOf, entityPalette)"
+   ],
+   "header": "keel/bake_shapes.hpp",
+   "parts": null,
+   "why": "bodyShape and entityDesign wait on keel/entity's skins, clips and sockets: models and rigs stay out.",
+   "ids": "a capsule's mat is its slot index, BODY_SLOTS the table apart",
+   "alone": "attribute_shape makes one attribute",
+   "shared": "one BakeWorld per attribute shape, handed out by shared_ptr",
+   "save": "plain data",
+   "textures": "none"
+  },
+  "portrait": {
+   "sources": [
+    "portrait.ts"
+   ],
+   "header": "keel/bake_portrait.hpp",
+   "parts": null,
+   "why": "A portrait's masks are its slots' roles; the subject's parts belong to its design.",
+   "ids": "head_slots over body_slots",
+   "alone": "portrait_plan is one subject; sheet is one (design, look); draw_portrait is one frame",
+   "shared": "sheet hands back the same pointer per (design, look)",
+   "save": "not saved: a sheet repaints from its sprites and table",
+   "textures": "exact: painted on the CPU, the layer shader's rules, held to the bit"
+  },
+  "art": {
+   "sources": [
+    "wall-art.ts",
+    "ground-art.ts",
+    "sprites.ts (instances)",
+    "population.ts (layerStream, unitFrame, idle tables)"
+   ],
+   "header": "keel/bake_art.hpp",
+   "parts": null,
+   "why": "Two fixed surface atlases and per-frame buffers: nothing named inside them.",
+   "alone": "wall_art_pixels and ground_art_pixels each make one atlas",
+   "shared": "the host keeps one atlas per renderer: same bytes every call",
+   "save": "not saved: regenerated",
+   "textures": "exact, generated"
+  },
+  "mesh": {
+   "sources": [
+    "mesh.ts (facade, steps, matrices, pose)",
+    "capsule-shader-mesh.ts",
+    "lod-mesh.ts",
+    "solid-lod.ts",
+    "shader-mesh-detail.ts",
+    "mesh-detail.ts",
+    "mesh-pool.ts",
+    "cards.ts",
+    "cloud-lobe.ts"
+   ],
+   "header": "keel/mesh.hpp, keel/bake_detail.hpp",
+   "parts": "a mesh's part ids (attrs[3]) are its solids in look_mesh order; shader candidates and layered meshes keep them",
+   "alone": {
+    "function": "prefix_mesh, coarse_layer_mesh",
+    "vector": "bake.host.mesh.layered"
+   },
+   "args": {
+    "around": {
+     "type": "int",
+     "default": 12,
+     "range": [
+      4,
+      64
+     ]
+    },
+    "rings": {
+     "type": "int",
+     "default": 3,
+     "range": [
+      1,
+      16
+     ]
+    },
+    "chord_error": {
+     "type": "number",
+     "default": 0,
+     "range": [
+      0,
+      1
+     ]
+    },
+    "shader_lod": {
+     "type": "bool",
+     "default": true
+    }
+   },
+   "shared": "the owner holds keys (MeshHolder, MeshPool): one geometry key serves many transforms, a hit never generates",
+   "save": "not saved: plain arrays regenerated from the recipe",
+   "steps": {
+    "function": "LookMeshSteps, LayeredMeshSteps",
+    "vector": "bake.host.mesh.steps, bake.host.mesh.layered"
+   },
+   "textures": "none"
+  },
+  "draw": {
+   "sources": [
+    "draw-mesh.ts (everything before a GL call)",
+    "mesh-instances.ts (compatibleMeshInstances, MESH_INSTANCE_LIMIT)",
+    "bloom.ts (hasBloom, BLOOM_REACH)",
+    "bloom.ts (row table, filter choice, scissors)",
+    "size-cache.ts",
+    "target-cache.ts"
+   ],
+   "header": "keel/bake_draw.hpp",
+   "parts": null,
+   "why": "A frame's plan: a list of draw calls with no structure of its own. Part ids belong to the meshes it points at.",
+   "alone": "plan_mesh_draw takes any single draw",
+   "shared": "meshes by key in MeshTable; a draw's matrix and bloom by reference",
+   "save": "not saved: planned every frame",
+   "textures": "none",
+   "held": "vectors run the real TS mesh pass against a recording GL and compare every shadow and G-buffer call, the instance table and the stats"
+  },
+  "shaders": {
+   "sources": [
+    "paint-shader.ts",
+    "sprite-shaders.ts",
+    "sway.ts",
+    "volumes.ts",
+    "mesh.ts",
+    "capsule-shaders.ts",
+    "bloom.ts",
+    "draw-mesh.ts",
+    "depth.ts",
+    "mesh-instances.ts (string edits)"
+   ],
+   "header": "keel/bake_shaders.hpp",
+   "parts": null,
+   "why": "Text. Generated by native/tools/bake-shaders.ts; nothing named inside it.",
+   "alone": {
+    "function": "bake_shader",
+    "vector": "shaders.one"
+   },
+   "shared": "constant text",
+   "save": "not saved: part of the library",
+   "textures": "none",
+   "level": 1,
+   "pixels": "none of these pass Level 1 yet; below is what each still calls",
+   "built_ins": {
+    "BILLBOARD_FS": {
+     "banned": "sin:3,cos:5,pow:1",
+     "inexact": "length:1"
+    },
+    "BILLBOARD_VS": {
+     "banned": "",
+     "inexact": "length:1"
+    },
+    "BLOOM_FS": {
+     "banned": "",
+     "inexact": "length:1"
+    },
+    "CACHED_FS": {
+     "banned": "",
+     "inexact": "length:1"
+    },
+    "CAPSULE_GFS": {
+     "banned": "sin:2,atan:2",
+     "inexact": "sqrt:2,length:4,normalize:7"
+    },
+    "CAPSULE_VS": {
+     "banned": "",
+     "inexact": "length:1"
+    },
+    "FX_FS": {
+     "banned": "sin:3,cos:5,pow:1",
+     "inexact": "length:1"
+    },
+    "LAYER_FS": {
+     "banned": "sin:3,cos:5,pow:1",
+     "inexact": "length:1"
+    },
+    "MESH_FS": {
+     "banned": "sin:5,cos:5,pow:2,log2:1",
+     "inexact": "length:3,normalize:5"
+    },
+    "MESH_GFS": {
+     "banned": "sin:2,atan:1",
+     "inexact": "length:3,normalize:2"
+    },
+    "MESH_SHADOW_FS": {
+     "banned": "sin:2,atan:1",
+     "inexact": "length:2"
+    },
+    "SWAY_FS": {
+     "banned": "sin:3,cos:5,pow:2",
+     "inexact": "length:1"
+    },
+    "SWAY_VS": {
+     "banned": "sin:4",
+     "inexact": "length:1"
+    },
+    "VOLUME_FS": {
+     "banned": "sin:1,cos:1",
+     "inexact": "sqrt:1,length:2,normalize:1"
+    }
+   }
+  },
+  "hybrid": {
+   "sources": [
+    "hybrid.ts (recordBytes, readRecord, recordPrefix)"
+   ],
+   "header": "keel/bake_hybrid.hpp",
+   "parts": null,
+   "why": "A stored document; its pieces are the schema's fields.",
+   "alone": {
+    "function": "record_prefix",
+    "vector": "bake.hybrid.record"
+   },
+   "shared": "the caller holds the bytes",
+   "save": {
+    "function": "record_bytes, read_record",
+    "vector": "bake.hybrid.record"
+   },
+   "textures": "none"
+  }
+ }
+}

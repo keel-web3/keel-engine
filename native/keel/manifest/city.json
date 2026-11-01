@@ -1,0 +1,191 @@
+{
+ "id": "keel/city",
+ "deps": [
+  "core",
+  "elevation",
+  "road"
+ ],
+ "parts": {
+  "recipe": "city",
+  "identity": "plan_city: the site, the road network, blocks, districts and landmarks. A lot is never cut before it, and no block reads another",
+  "list": [
+   {
+    "path": "road.<class>[n]",
+    "kind": "road or bridge",
+    "tags": [
+     "structure"
+    ],
+    "on": "its nodes",
+    "source": "keel_road's road_parts over the city's own graph: reused, never copied",
+    "id": "the edge id"
+   },
+   {
+    "path": "district[n]",
+    "kind": "core, midtown, oldtown, industrial, docks, strip or suburb",
+    "tags": [
+     "area"
+    ],
+    "on": "city",
+    "source": "districts_of",
+    "id": "3000000 + n"
+   },
+   {
+    "path": "block[n]",
+    "kind": "block",
+    "tags": [
+     "area"
+    ],
+    "on": "district[n]",
+    "source": "blocks_of",
+    "id": "1000000 + n"
+   },
+   {
+    "path": "block[n].lot[block:k:row]",
+    "kind": "tower, block, shop, garage or yard",
+    "tags": [
+     "lot"
+    ],
+    "on": "block[n]",
+    "source": "lots_of_block; the key is the TS key",
+    "id": "2000000 + its index in City.lots"
+   },
+   {
+    "path": "landmark.<kind>[n]",
+    "kind": "the want's kind",
+    "tags": [
+     "landmark"
+    ],
+    "on": "block[n]",
+    "source": "claim_landmarks",
+    "id": "4000000 + n"
+   },
+   {
+    "path": "settlement[n]",
+    "kind": "metro, city, town, village or industrial",
+    "tags": [
+     "settlement"
+    ],
+    "on": "region",
+    "source": "city_region",
+    "id": "5000000 + n"
+   },
+   {
+    "path": "road[n]",
+    "kind": "freeway, road, rail or dirt",
+    "tags": [
+     "structure"
+    ],
+    "on": "region",
+    "source": "city_region",
+    "id": "5100000 + n"
+   },
+   {
+    "path": "site.<kind>[n]",
+    "kind": "the site's kind",
+    "tags": [
+     "site"
+    ],
+    "on": "region",
+    "source": "city_region",
+    "id": "5200000 + n"
+   },
+   {
+    "path": "line[n]",
+    "kind": "pylon or pole",
+    "tags": [
+     "line"
+    ],
+    "on": "region",
+    "source": "city_region",
+    "id": "5300000 + n"
+   },
+   {
+    "path": "pipe[n]",
+    "kind": "pipe",
+    "tags": [
+     "line"
+    ],
+    "on": "region",
+    "source": "city_region",
+    "id": "5400000 + n"
+   },
+   {
+    "path": "venue.<kind>",
+    "kind": "dirt, drift or derby",
+    "tags": [
+     "venue"
+    ],
+    "on": "region",
+    "source": "venue_layout, place_course",
+    "id": "5500000 + 10 * n"
+   },
+   {
+    "path": "venue.<kind>.<course>",
+    "kind": "oval, rally, skidpad or technical",
+    "tags": [
+     "course"
+    ],
+    "on": "venue.<kind>",
+    "source": "place_course",
+    "id": "5500000 + 10 * n + 1 + c"
+   },
+   {
+    "path": "rally.stage",
+    "kind": "stage",
+    "tags": [
+     "course"
+    ],
+    "on": "its road",
+    "source": "rally_controls, fillet_path, rally_profile",
+    "id": "5600000"
+   }
+  ],
+  "table": "city_parts(city): path, kind, tag, on, id. region_parts(region) likewise",
+  "alone": {
+   "function": "lots_of_block",
+   "vector": "city.blocks",
+   "note": "Cut from the plan alone, in reverse in C++, against that block's lots in the whole city. lot_alone is city.lot. A venue's courses alone from venue_layout and place_course: vector city.region compares them to the region's. One place of a world alone is world_city, vector city.place: the layout runs, no other place is built"
+  },
+  "lowerLevels": "No levels: a city's parts are data, and its plan has one resolution",
+  "args": [
+   {
+    "name": "seed",
+    "type": "string"
+   },
+   {
+    "name": "size",
+    "type": "double",
+    "default": 1500,
+    "range": "> 0, metres"
+   },
+   {
+    "name": "cell",
+    "type": "CellRef | null",
+    "default": null,
+    "note": "its place in a world grid"
+   },
+   {
+    "name": "wants",
+    "type": "LandmarkWant[]",
+    "default": []
+   },
+   {
+    "name": "bridges",
+    "type": "int",
+    "note": "absent: the seed decides"
+   },
+   {
+    "name": "edges",
+    "type": "SiteEdge[]",
+    "note": "in place of the seed's own"
+   },
+   {
+    "name": "links",
+    "type": "CityLink[]"
+   }
+  ],
+  "shared": "shared_city, height_of, region_of and plows_for give the same pointer for the same arguments. A city holds one RoadGraph and one RoadField by shared pointer, and Streets, CityHeight and Plows read those",
+  "save": "save_city, save_height, save_region, save_world and their loads; vectors city.whole, city.height, city.region and city.world go through them. Weather is a pure function of the site, with nothing to save",
+  "steps": "plan_city, lots, the region and the world are one call each. The ground is CityHeightSteps: bounded rows, batches of hills, a road, a few blocks or lots a step, held at the vector level by city.height, which drains it and compares it to the whole. A road grades whole in a step, where the TS can yield inside a long one"
+ }
+}
