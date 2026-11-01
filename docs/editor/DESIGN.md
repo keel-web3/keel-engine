@@ -372,6 +372,37 @@ Burning is per level and per part. A ship can keep a generated hull with one han
 
 An edited or burned level shows a stamp in every view, so you can always see what's generated, hand-made or agent-made.
 
+### Moving things in a recipe
+
+Recipe has the full 3D tools of Scene. It's the same viewport and the same gizmos, on one live object.
+
+**Looking.** None of this touches source.
+
+- Orbit, pan, zoom, turntable, and frame the selection.
+- Front, side, top and perspective, with wireframe, lighting and any level.
+- Keys come from a preset: Blender or Unity style.
+
+**Changing.** Select a part, or several, then:
+
+- Move, rotate and scale, in local or world space, around the part's pivot or the group's centre.
+- Snap to a grid, an angle or another part. Type an exact number in the inspector.
+- Move the pivot, mirror, duplicate, hide and delete.
+
+**Where a drag goes.** A recipe makes parts from numbers, so a drag has to land somewhere true.
+
+| The value comes from | The drag writes | Reaches |
+| --- | --- | --- |
+| A plain number in the recipe | That number | Every seed |
+| A sum or a random pick | An override on that path, for this key | This seed. **Every seed** is one click, shown only if the result can be written back to the recipe |
+| A burned or edited level | The saved part's transform | That part |
+
+- The panel shows which it is before you let go, and every change is one undo step and one line of source.
+- Mirrored parts stay mirrored: move `gun[0]` and `gun[1]` follows, unless you break the link.
+- Numbers are written exactly, so the same drag gives the same digest. Each target's fixed-point rules still apply.
+- Moving and sizing are here. Sculpting and vertex work go to Blender.
+
+**Posing.** Pause an animation and rotate a joint to change that pose. How it's stored depends on Molten's `anim`, so check that before E7.
+
 ### Seeds
 
 - Contact sheet of many seeds, drawn from a worker, nearest the viewport first, cancelled on scroll.

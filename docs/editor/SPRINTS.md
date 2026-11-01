@@ -188,8 +188,12 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Seed grid with fresh thumbnails, and cost for each choice.
 - `file` and `derive` as level syntax. `agent` in E8, `blender` in E10.
 - `keel_part` extras and digests.
+- Full 3D view in Recipe: orbit, views, and Blender or Unity keys.
+- Move, rotate, scale, snap, pivot, mirror and duplicate, using E3's gizmos.
+- Write each drag to the recipe number or an override, and show which first.
+- Pose a paused animation, once Molten's `anim` storage is checked.
 
-**Gate:** find one part of a unit, change it, and either burn it or keep it generative. Both give the expected digests. A stale burned part is flagged when its recipe changes. Seed thumbnails meet their target.
+**Gate:** find one part of a unit, change it, and either burn it or keep it generative. Both give the expected digests. Rotate a part with a gizmo: it changes one line, undoes in one step, and gives the same digest when repeated by typing the same numbers. A mirrored pair stays mirrored. A stale burned part is flagged when its recipe changes. Seed thumbnails meet their target.
 
 ### E8. Agents in the editor
 
