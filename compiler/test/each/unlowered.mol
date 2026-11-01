@@ -1,0 +1,12 @@
+// Spawning a kind from another module has no C++, so a plain build must say so and write nothing.
+
+module test.unlowered
+
+use test.each
+
+kind Far {
+  key id: u32
+  tier core
+
+  spawn Rock each each.moons() { id: it.id, mass: it.mass }
+}

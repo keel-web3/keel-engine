@@ -1,5 +1,7 @@
 #include "keel/generate/plan.hpp"
 
+#include <set>
+
 #include <algorithm>
 #include <charconv>
 
@@ -114,10 +116,14 @@ FixLine parse_fix_line(std::string_view text) {
   } catch (const Error&) {
     fail("GEN209", std::string(line));
   }
+  bool motion = false, camera = false;
   for (const Segment& s : out.selector.segments) {
-    if (s.name == "anim" || s.name == "rule" || s.name == "camera" || s.name == "sound") fail("GEN208", std::string(line));
+    if (s.name == "rule" || s.name == "sound") fail("GEN208", std::string(line));
+    motion = motion || s.name == "anim";
+    camera = camera || s.name == "camera";
   }
-  if (out.selector.thing == "game") fail("GEN208", std::string(line));
+  // `game` is behaviour, so only its camera can be reached from here.
+  if (out.selector.thing == "game" && !camera) fail("GEN208", std::string(line));
   std::string_view rest = trim(line.substr(end));
   if (rest.empty()) fail("GEN209", std::string(line));
   if (rest.front() == '=') {
@@ -139,6 +145,14 @@ FixLine parse_fix_line(std::string_view text) {
   for (auto& [key, value] : words_of(rest, "GEN209", line)) {
     if (value.empty()) fail("GEN209", std::string(line));
     out.args[key] = value;
+  }
+  // What animation and cameras can be told. The same words as Molten's, so a line means one thing in both.
+  if (motion || camera) {
+    for (const auto& [key, value] : out.args) {
+      static const std::set<std::string> views = {"one", "four", "eight", "sixteen", "top", "side"};
+      const bool frames = motion && key == "frames" && !value.empty() && value.find_first_not_of("0123456789") == std::string::npos && value != "0" && value.size() < 6;
+      if (!frames && !(key == "view" && views.count(value))) fail("GEN209", std::string(line));
+    }
   }
   return out;
 }

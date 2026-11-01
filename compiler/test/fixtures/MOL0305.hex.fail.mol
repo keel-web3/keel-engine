@@ -1,0 +1,3 @@
+// expect: MOL0305 line 3
+module fixture
+const A: i32 = 0x8da6b343

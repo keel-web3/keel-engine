@@ -90,6 +90,17 @@ int run(std::vector<std::string> args) {
     std::cout << json::canonical(json::Object{{"results", std::move(results)}, {"report", engine.report()}}) << "\n";
     return 0;
   }
+  if (command == "check-pack") {
+    if (!pack) fail("TGT305", "--pack");
+    const std::vector<std::string> missing = engine.missing_from_pack(*pack);
+    if (!missing.empty()) {
+      std::string all;
+      for (const std::string& path : missing) all += (all.empty() ? "" : ", ") + path;
+      fail("TGT305", all);
+    }
+    std::cout << json::canonical(json::Object{{"missing", 0.0}}) << "\n";
+    return 0;
+  }
   if (command == "pack") {
     if (out.empty()) fail("GEN206", "--out");
     std::map<std::string, Bytes> entries;

@@ -1,0 +1,4 @@
+// run: melt --lang cpp {file} --module melted.one -o {out}
+// pass: no diagnostics
+const double up = 1;
+double twice(double x) { return x + up; }

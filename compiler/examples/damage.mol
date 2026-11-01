@@ -1,0 +1,156 @@
+// Damage to anything made of parts, from packages/damage/src/index.ts. The same blows in the same order give the
+// same wear, and losing a part loses what hangs from it. Only parts that changed take memory: a fresh Damage is empty.
+
+module space.damage
+
+type Role = hull | bridge | reactor | shield | wing | weapon | engine | cargo
+
+type PartSpec {
+  role: Role
+  lo: Vec3
+  hi: Vec3
+  tough: f64
+  parent: i32
+  hangs: bool
+  vital: bool
+  weight: f64
+  solid: bool
+}
+
+type DamageModel {
+  parts: [PartSpec]
+  seed: u32
+  reach: f64
+  max_reach: f64
+  reference: f64
+}
+
+const ON: u8 = 0
+const HANGING: u8 = 1
+const OFF: u8 = 2
+const HANG: f64 = 0.45
+
+// One part that isn't as it was made.
+type Changed {
+  part: i32
+  health: f64
+  state: u8
+}
+
+type Damage {
+  changed: [Changed]
+  blows: i32
+  dead: bool
+}
+
+fn intact() -> Damage {
+  return Damage(list(i in 0..0, Changed(0, 1, ON)), 0, false)
+}
+
+fn found(s: Damage, part: i32, i: i32) -> i32 {
+  if i == s.changed.count {
+    return -1
+  }
+  return if s.changed[i].part == part { i } else { found(s, part, i + 1) }
+}
+
+fn health_of(s: Damage, part: i32) -> f64 {
+  let i = found(s, part, 0)
+  return if i < 0 { 1 } else { s.changed[i].health }
+}
+
+fn state_of(s: Damage, part: i32) -> u8 {
+  let i = found(s, part, 0)
+  return if i < 0 { ON } else { s.changed[i].state }
+}
+
+fn with(s: Damage, part: i32, health: f64, state: u8, dead: bool, blows: i32) -> Damage {
+  let at = found(s, part, 0)
+  let one = Changed(part, health, state)
+  if at < 0 {
+    return Damage(join(k in 0..2, if k == 0 { s.changed } else { list(n in 0..1, one) }), blows, dead)
+  }
+  return Damage(list(n in 0..s.changed.count, if n == at { one } else { s.changed[n] }), blows, dead)
+}
+
+fn mixed(a: u32, b: u32) -> u32 {
+  let h0 = (a xor b) * 0x9e3779b1
+  let h1 = (h0 xor (h0 >> 15)) * 0x85ebca6b
+  let h2 = (h1 xor (h1 >> 13)) * 0xc2b2ae35
+  return h2 xor (h2 >> 16)
+}
+
+fn gap(p: PartSpec, at: Vec3) -> f64 {
+  let dx = max(max(p.lo.x - at.x, 0), at.x - p.hi.x)
+  let dy = max(max(p.lo.y - at.y, 0), at.y - p.hi.y)
+  let dz = max(max(p.lo.z - at.z, 0), at.z - p.hi.z)
+  return sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+fn reach_of(m: DamageModel, energy: f64) -> f64 {
+  return min(m.max_reach, m.reach * sqrt(energy / m.reference))
+}
+
+// Off goes down the tree. Parts come after their parents, so one pass sees the whole branch.
+fn lost(m: DamageModel, s: Damage, part: i32) -> Damage {
+  if state_of(s, part) == OFF {
+    return s
+  }
+  let off = with(s, part, 0, OFF, s.dead or m.parts[part].vital, s.blows)
+  return children(m, off, part, part + 1)
+}
+
+fn children(m: DamageModel, s: Damage, part: i32, i: i32) -> Damage {
+  if i >= m.parts.count {
+    return s
+  }
+  let next = if m.parts[i].parent == part { lost(m, s, i) } else { s }
+  return children(m, next, part, i + 1)
+}
+
+fn blow_on(m: DamageModel, s: Damage, energy: f64, at: Vec3, reach: f64, i: i32) -> Damage {
+  if i >= m.parts.count {
+    return s
+  }
+  let state = state_of(s, i)
+  if state == OFF {
+    return blow_on(m, s, energy, at, reach, i + 1)
+  }
+  let p = m.parts[i]
+  let d = gap(p, at)
+  if d >= reach {
+    return blow_on(m, s, energy, at, reach, i + 1)
+  }
+  let k = 1 - d / reach
+  let roll = f64(mixed(mixed(m.seed, u32(s.blows)), u32(i))) / 4294967296
+  let health = max(0, health_of(s, i) - (energy * k * sqrt(k) * (0.75 + roll * 0.5)) / p.tough)
+  if health <= 0 {
+    return blow_on(m, lost(m, s, i), energy, at, reach, i + 1)
+  }
+  let hanging = state == ON and p.hangs and health < HANG
+  return blow_on(m, with(s, i, health, if hanging { HANGING } else { state }, s.dead, s.blows), energy, at, reach, i + 1)
+}
+
+// One blow of `energy` joules at a point in the thing's own axes.
+fn applied(m: DamageModel, s: Damage, energy: f64, at: Vec3) -> Damage {
+  if !(energy > 0) or s.dead {
+    return s
+  }
+  let counted = Damage(s.changed, s.blows + 1, s.dead)
+  return blow_on(m, counted, energy, at, reach_of(m, energy), 0)
+}
+
+// The mean health of the parts in a role: 1 when there are none, so a role nobody has costs nothing.
+fn role_health(m: DamageModel, s: Damage, role: Role) -> num {
+  let n = sum(i in 0..m.parts.count, if m.parts[i].role == role { 1 } else { 0 })
+  if n == 0 {
+    return 1
+  }
+  return num(sum(i in 0..m.parts.count, if m.parts[i].role == role { health_of(s, i) } else { 0 }) / f64(n))
+}
+
+fn integrity(m: DamageModel, s: Damage) -> f64 {
+  let all = sum(i in 0..m.parts.count, m.parts[i].weight)
+  let have = sum(i in 0..m.parts.count, m.parts[i].weight * health_of(s, i))
+  return if all > 0 { have / all } else { 0 }
+}

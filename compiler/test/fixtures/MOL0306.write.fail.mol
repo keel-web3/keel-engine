@@ -1,0 +1,13 @@
+// expect: MOL0306 line 11
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var a: i32? = none
+  var b: i32 = 0
+
+  rule r when a != none {
+    a = none
+    b = a
+  }
+}

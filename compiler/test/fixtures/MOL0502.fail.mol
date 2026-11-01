@@ -1,0 +1,6 @@
+// expect: MOL0502 line 4
+module fixture
+kind A {
+  tier major
+  key id: u32
+}

@@ -1,0 +1,3 @@
+module stubs
+
+stub fn outside.wind() -> f64

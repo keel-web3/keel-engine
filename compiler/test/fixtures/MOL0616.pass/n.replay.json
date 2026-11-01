@@ -1,0 +1,21 @@
+{
+  "schema": "molten-replay@1",
+  "entry": "main.mol",
+  "seed": 1,
+  "frames": 3,
+  "inputs": [],
+  "expect": [
+    {
+      "frame": 3,
+      "path": "Count[0].n",
+      "equals": 3
+    }
+  ],
+  "failed_before": {
+    "source": "4647e3905c21b4b3f6fa067a72d57e52a9b3d31f358ca2b0c248cc9bb969b8db",
+    "failure": "expect Count[0].n"
+  },
+  "digest": "a0485df3cbe7d39c",
+  "checkpoints": {},
+  "source": "4647e3905c21b4b3f6fa067a72d57e52a9b3d31f358ca2b0c248cc9bb969b8db"
+}

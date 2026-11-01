@@ -1,0 +1,379 @@
+// The ship, from packages/combat, packages/ships and game/fleet.ts. There's no update
+// and no object per ship. Ship is a table, and each rule is one loop over it.
+
+module space.ship
+
+use space.flight
+use space.hull
+use space.ships
+use stubs
+use space.dock
+use space.damage
+use space.weapons
+use space.small
+
+event hit { id: Id, energy: f32, shields: f32, hull: f32, at: Vec3, by: Id }
+event dock_at { place: Place }
+
+face Ships {
+  flight: Flight
+  team: u8
+  shield: num
+  spheres: [HitSphere]
+}
+
+kind Ship {
+  key id: Id
+  tier core
+
+  in seed: u32
+  in role: ShipRole
+  in team: u8
+  in start: Flight
+  in player: bool
+  in hunting: Id?
+
+  art design = ship(seed, role, 1)
+  art data = hull_data(seed, role, 1)
+
+  var flight: Flight = start
+  var parts: Damage = damage.intact()
+  wear design: parts = damage.lost(data.damage, parts, part)
+  var shield: num = design.shield.capacity
+  var shield_wait: i32 = 0
+  var heat: num = 0
+  var target: Id? = hunting
+  var orders: Stick = stick.idle
+  var ready: [i64; 8] = zeros
+
+  let engines = damage.role_health(data.damage, parts, engine)
+  let wings = damage.role_health(data.damage, parts, wing)
+  let hands = if player { input.stick } else { orders }
+  let speed = length(flight.velocity)
+  let hostiles = Ships.near(flight.at, 15000).where(team != self.team)
+  let locked = hostiles.count > 0
+  let cap = if locked { 600 } else { inf }
+  let limit = flight.limit
+  let warp = true
+  let prey = Ships.get(target)
+  let firing = if player { input.fire } else { prey != none }
+  let shield_share = shield / design.shield.capacity
+
+  always shield in 0..design.shield.capacity
+  always heat in 0..1
+  always flight.cruise_held()
+  always flight.top_held()
+  always flight.assist_held(hands, home)
+
+  join Ships { flight, team, shield, spheres: data.spheres }
+
+  rule fly {
+    flight = flight.step(hands, design.spec, home, thrust: 0.25 + 0.75 * engines, turn: 0.4 + 0.6 * wings, cap: cap, warp: warp)
+  }
+
+  rule recharge {
+    if shield_wait > 0 {
+      shield_wait = shield_wait - 1
+    } else {
+      shield = min(design.shield.capacity, shield + design.shield.regen / TICK)
+    }
+  }
+
+  rule cool {
+    heat = max(0, heat - 0.2 / TICK)
+  }
+
+  rule think every 6 when !player {
+    orders = pilot.stick(flight, prey, hostiles)
+  }
+
+  rule ask_dock when player and input.dock {
+    let place = home.dock(flight)
+    if place != none {
+      send game dock_at { place }
+    }
+  }
+
+  rule fire when firing and heat < 1 {
+    for h in design.hardpoints {
+      let weapon = weapons.of(h.weapon)
+      let aim = weapons.aim(flight, h.at, prey, weapon)
+      if tick >= ready[h.index] and aim != none {
+        ready[h.index] = tick + round(weapon.period * TICK)
+        heat = min(1, heat + weapon.heat)
+        spawn Bolt { key: tick * 64 + h.index, owner: id, weapon, at: flight.at, velocity: flight.velocity, aim, born: tick }
+      }
+    }
+  }
+
+  on hit(h) {
+    let soaked = min(shield, h.energy * h.shields)
+    let left = h.energy - soaked / h.shields
+    shield = shield - soaked
+    shield_wait = round(design.shield.delay * TICK)
+    if left > 0 {
+      parts = damage.applied(data.damage, parts, left * h.hull, h.at)
+    }
+  }
+
+  draw mesh(design, at: flight.at, turn: flight.attitude, wear: parts)
+  draw plume(design.thrusters, thrust: hands.throttle * engines) tier detail rank 2
+  draw bubble(data.bound, strength: shield_share) when shield > 0 tier feature else bar(shield_share)
+
+  show readout(speed) when player
+  show readout(limit) when player
+  show bar(shield_share) when player
+  show bar(heat) when player
+  show flag(mass_lock) when player and locked
+  show marker(prey.flight.at) when player and prey != none
+}
+
+// A bolt has no var. Where it is comes from when it was fired.
+kind Bolt {
+  key key: u64
+  tier core
+
+  in owner: Id
+  in weapon: Weapon
+  in at: Vec3
+  in velocity: Vec3
+  in aim: Vec3
+  in born: i64
+
+  let age = (tick - born) / TICK
+  let place = at + (velocity + aim * weapon.speed) * age
+  let step = (velocity + aim * weapon.speed) / TICK
+  let struck = Ships.near(place, 256).first(s => s.key != owner and spheres_hit(place, step, s))
+
+  rule expire when age >= weapon.life {
+    end
+  }
+
+  rule strike when struck != none {
+    send struck.key hit { energy: weapon.energy, shields: weapon.shields, hull: weapon.hull, at: place, by: owner }
+    end
+  }
+
+  draw glow(place, weapon.kind)
+}
+
+// Fly, fight and dock on a Game Boy Color: a top-down ring of space, a pad, and the same names. It has its own rules, so
+// it replays against its own C++, not the full game. The ships are the real recipes, as eight views each.
+target gbc {
+  event hit { id: u8, energy: q8, by: u8 }
+  event killed { by: u8 }
+  event dock_at { at: u8 }
+  event begin { seed: u32 }
+
+  face Ships {
+    who: u8
+    x: q4
+    y: q4
+    team: u8
+  }
+
+  kind Ship whole {
+    key id: u8
+    tier core
+    keep gbc 4
+
+    in seed: u32
+    in role: ShipRole
+    in team: u8
+    in player: bool
+    in start_x: q4
+    in start_y: q4
+
+    art design = ship(seed, role, 1)
+
+    var x: q4 = start_x
+    var y: q4 = start_y
+    var vx: q8 = 0
+    var vy: q8 = 0
+    var heading: u8 = 0
+    var shield: q8 = 12
+    var ready: u8 = 0
+    var shots: u8 = 0
+    var last: u8 = 0
+
+    let pad = if player { input.pad } else { 0 }
+    let prey = Ships.first(s => s.team != team)
+    let burning = small.held(pad, small.UP)
+    let top = if player { small.TOP_SPEED } else { small.HUNT_SPEED }
+    let firing = if player { small.held(pad, small.A) } else { prey != none and abs(small.turn_to(heading, prey.x - x, prey.y - y)) < 4 }
+
+    join Ships { who: id, x, y, team }
+
+    rule steer when player {
+      if small.held(pad, small.LEFT) {
+        heading = heading - small.TURN
+      }
+      if small.held(pad, small.RIGHT) {
+        heading = heading + small.TURN
+      }
+    }
+
+    rule hunt every 2 when !player and prey != none {
+      if small.turn_to(heading, prey.x - x, prey.y - y) > 0 {
+        heading = heading + small.TURN
+      } else {
+        heading = heading - small.TURN
+      }
+    }
+
+    rule thrust when burning or !player {
+      vx = small.clamp8(vx + cos8(heading) * small.THRUST, top)
+      vy = small.clamp8(vy + sin8(heading) * small.THRUST, top)
+    }
+
+    rule fly {
+      x = small.wrapped(x + q4(vx))
+      y = small.wrapped(y + q4(vy))
+    }
+
+    rule cool when ready > 0 {
+      ready = ready - 1
+    }
+
+    rule fire when firing and ready == 0 {
+      ready = small.RELOAD
+      shots = shots + 1
+      spawn Bolt { key: id * 16 + wrap(shots, 16), owner: id, x0: x, y0: y, dx: cos8(heading) * small.BOLT_SPEED, dy: sin8(heading) * small.BOLT_SPEED }
+    }
+
+    rule ask_dock when player {
+      if small.tapped(pad, last, small.B) and small.near(x, 500, small.DOCK_RANGE) and small.near(y, 500, small.DOCK_RANGE) {
+        send game dock_at { at: 0 }
+      }
+      last = pad
+    }
+
+    on hit(h) {
+      shield = shield - h.energy
+      if shield <= 0 {
+        send game killed { by: h.by }
+        if player {
+          shield = 12
+        } else {
+          end
+        }
+      }
+    }
+
+    draw sheet(design, x, y, small.view_of(heading))
+    draw spot(x - q4(vx) * 4, y - q4(vy) * 4, 1) when burning tier detail rank 1
+    draw spot(x, y, 2) when shield < 4 tier feature rank 2 else spot(x, y, 3)
+
+    show camera(x, y) when player
+    show meter(0, shield, 12) when player
+    show meter(1, q8(ready), q8(small.RELOAD)) when player tier detail rank 2
+  }
+
+  kind Bolt whole {
+    key key: u8
+    tier core
+    keep gbc 6
+
+    in owner: u8
+    in x0: q4
+    in y0: q4
+    in dx: q8
+    in dy: q8
+
+    var x: q4 = x0
+    var y: q4 = y0
+    var age: u8 = 0
+
+    let struck = Ships.first(s => s.who != owner and small.near(s.x, x, small.HIT_BOX) and small.near(s.y, y, small.HIT_BOX))
+
+    rule go {
+      x = small.wrapped(x + q4(dx))
+      y = small.wrapped(y + q4(dy))
+      age = age + 1
+    }
+
+    rule expire when age >= small.BOLT_LIFE {
+      end
+    }
+
+    rule strike when struck != none and age < small.BOLT_LIFE {
+      send struck.who hit { energy: 3, by: owner }
+      end
+    }
+
+    draw spot(x, y, 0)
+  }
+
+  kind Station whole {
+    key id: u8
+    tier core
+    keep gbc 1
+
+    in seed: u32
+    in role: ShipRole
+    in at_x: q4
+    in at_y: q4
+
+    art look = ship(seed, role, 1)
+
+    draw sheet(look, at_x, at_y, 0) tier feature rank 3 else spot(at_x, at_y, 1)
+  }
+
+  state game whole {
+    var credits: u16 = 100
+    var cargo: [u8; 4] = zeros
+    var kills: u8 = 0
+    var docked: bool = false
+    var item: u8 = 0
+    var last: u8 = 0
+
+    pause when docked
+
+    on begin(b) {
+      spawn Ship { id: 0, seed: 7, role: fighter, team: 0, player: true, start_x: 460, start_y: 500 }
+      spawn Ship { id: 1, seed: 11, role: gunship, team: 1, player: false, start_x: 600, start_y: 420 }
+      spawn Station { id: 0, seed: 21, role: freighter, at_x: 500, at_y: 500 }
+    }
+
+    on dock_at(e) {
+      docked = true
+      item = 0
+      last = input.pad
+    }
+
+    on killed(k) {
+      if k.by == 0 {
+        credits = credits + 40
+        kills = kills + 1
+        spawn Ship { id: kills + 1, seed: 11, role: gunship, team: 1, player: false, start_x: 300, start_y: 700 }
+      }
+    }
+
+    rule browse paused {
+      let pad = input.pad
+      if small.tapped(pad, last, small.RIGHT) {
+        item = small.slide(item, small.GOODS, 1)
+      }
+      if small.tapped(pad, last, small.LEFT) {
+        item = small.slide(item, small.GOODS, small.GOODS - 1)
+      }
+      let cost = u16(small.price(item, kills))
+      if small.tapped(pad, last, small.A) and credits >= cost and trade_used(cargo) < small.HOLD {
+        credits = credits - cost
+        cargo[item] = cargo[item] + 1
+      }
+      if small.tapped(pad, last, small.UP) and cargo[item] > 0 {
+        credits = credits + cost
+        cargo[item] = cargo[item] - 1
+      }
+      if small.tapped(pad, last, small.B) {
+        docked = false
+      }
+      last = pad
+    }
+  }
+
+  fn trade_used(hold: [u8; 4]) -> u8 {
+    return hold[0] + hold[1] + hold[2] + hold[3]
+  }
+}

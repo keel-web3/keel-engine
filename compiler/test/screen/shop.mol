@@ -1,0 +1,75 @@
+// A screen, a state read from a kind, an optional if, `closest`, text holes and code_at, all run by the tools.
+
+module screen.shop
+
+use screen.shared
+
+event begin { seed: u32 }
+
+face Crates {
+  who: u32
+  place: f64
+}
+
+kind Crate {
+  key id: u32
+  tier core
+
+  in place: f64
+
+  var nearest: u32 = 0
+  var picked: u32? = none
+
+  let top = game.stock
+  let found = Crates.closest(c => abs(c.place - place - 1))
+  let pick = if top > 1 { id } else { none }
+
+  join Crates { who: id, place }
+
+  rule look {
+    if found != none {
+      nearest = found.who
+    }
+    picked = pick
+  }
+}
+
+state game {
+  var stock: i32 = shared.twice(2)
+  var name: text = "Cargo"
+
+  let goods = list(n in 0..2, n)
+  let line = "{name} {stock} {code_at(name, 1)} {text_size(name)}"
+
+  on begin(b) {
+    spawn Crate { id: 1, place: 0 }
+    spawn Crate { id: 2, place: 1 }
+    spawn Crate { id: 3, place: 5 }
+  }
+
+  action buy(n: i32) {
+    stock = stock - n
+  }
+}
+
+screen Shop when game.stock > 0 {
+  tier core
+
+  title game.name
+  note game.line
+  text "Open"
+  button "Buy" = game.buy(1) off game.stock == 1
+
+  table goods {
+    each good in game.goods key good
+    column "Good" = good
+    button "Sell" = game.buy(good)
+  }
+
+  list goods {
+    each good in game.goods key good
+    text "Row {good}"
+  }
+
+  alert game.name
+}

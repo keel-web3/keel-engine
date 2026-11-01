@@ -1,0 +1,9 @@
+// expect: MOL0424 line 7
+module fixture
+kind Crate {
+  tier core
+  key id: u32
+  rule smash {
+    lose lid
+  }
+}

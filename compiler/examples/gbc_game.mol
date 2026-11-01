@@ -1,0 +1,14 @@
+// The space game on a Game Boy Color: fly, fight and dock. The cuts live beside what they cut, in ship.mol and dock.mol.
+// Build it with `molten build --target gbc gbc_game.mol`. Its sheets come from the real recipes.
+
+module space.gbc_game
+
+use space.hull
+use space.ship
+use space.dock
+
+target gbc {
+  fix ship(seed: 7, role: fighter).art view: eight size: 16 colours: 3 as: player
+  fix ship(seed: 11, role: gunship).art view: eight size: 16 colours: 3 as: pirate
+  fix ship(seed: 21, role: freighter).art view: one size: 16 colours: 3 as: station
+}

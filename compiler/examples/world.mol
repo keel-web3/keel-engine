@@ -1,0 +1,48 @@
+// One planet's ground from its seed: the smallest real planet there is. Six faces of heights from terrain.mol, which
+// is height.ts. Sky, seas, towns and woods stay in planet.mol, and none of it is needed to know the ground.
+
+module space.world
+
+use space.terrain
+
+const CELLS: i32 = 16
+
+type Globe {
+  seed: u32
+  radius: f64
+  faces: [i32]
+}
+
+fn along(n: i32) -> f64 {
+  return (f64(n) + 0.5) / f64(CELLS) * 2 - 1
+}
+
+fn cube(face: i32, u: f64, v: f64) -> Vec3 {
+  if face == 0 {
+    return Vec3(1, u, v)
+  }
+  if face == 1 {
+    return Vec3(-1, u, v)
+  }
+  if face == 2 {
+    return Vec3(u, 1, v)
+  }
+  if face == 3 {
+    return Vec3(u, -1, v)
+  }
+  return if face == 4 { Vec3(u, v, 1) } else { Vec3(u, v, -1) }
+}
+
+fn direction(face: i32, u: f64, v: f64) -> Vec3 {
+  return cube(face, u, v) / sqrt(u * u + v * v + 1)
+}
+
+fn heights(g: Globe, face: i32) -> [f32] {
+  return join(j in 0..CELLS, list(i in 0..CELLS, f32(terrain.height_at(direction(face, along(i), along(j)), g.radius, g.seed))))
+}
+
+recipe planet(seed: u32, radius: f64 in 1000..100000000 = 6371000) {
+  identity = Globe(seed, radius, list(f in 0..6, f))
+  part ground[each identity.faces] = heights(identity, it) tag surface
+  level full = join(f in 0..6, heights(identity, f))
+}

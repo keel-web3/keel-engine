@@ -1,0 +1,6 @@
+// run: build --target wasm {file} -o {out} --emcc /usr/bin/false
+// expect: MOL0607
+module fixture
+fn twice(x: f64) -> f64 {
+  return x + x
+}

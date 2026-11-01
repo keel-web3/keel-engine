@@ -1,0 +1,4 @@
+// expect: MOL0111 line 3
+module fixture
+class Ship {
+}

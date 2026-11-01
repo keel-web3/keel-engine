@@ -1,0 +1,15 @@
+// expect: MOL0402 line 13
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var heat: i32 = 0
+}
+
+screen Dock {
+  tier core
+
+  action cool {
+    A.heat = 0
+  }
+}

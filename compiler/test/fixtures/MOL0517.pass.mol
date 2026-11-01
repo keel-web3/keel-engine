@@ -1,0 +1,26 @@
+// run: fit {file} --target gbc
+module stubs
+
+event begin { seed: u32 }
+
+stub const input.pad: u8
+
+target gbc {
+  kind Row whole {
+    key id: u8
+    tier core
+    keep gbc 2
+
+    var v: u8 = 0
+    var big: [u8; 200] = zeros
+    rule step {
+      v = v + 1
+    }
+  }
+
+  state run whole {
+    on begin(b) {
+      spawn Row { id: 0 }
+    }
+  }
+}

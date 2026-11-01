@@ -1,0 +1,5 @@
+// pass: no diagnostics
+module fixture
+fn f(a: bool, b: bool) -> bool {
+  return a and b
+}

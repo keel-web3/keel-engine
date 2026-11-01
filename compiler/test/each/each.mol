@@ -1,0 +1,47 @@
+// A row that makes rows from a list, once, and answers what a home is asked.
+
+module test.each
+
+use space.flight
+use stubs
+
+type Moon {
+  id: u32
+  mass: f64
+}
+
+event begin { seed: u32 }
+
+fn moons() -> [Moon] {
+  return list(i in 0..3, Moon(u32(i) + 1, f64(i) + 1))
+}
+
+kind Rock {
+  key id: u32
+  tier core
+
+  in mass: f64
+
+  let heavy = mass * 2
+
+  home altitude(f) = heavy + f.limit
+}
+
+kind Home_star {
+  key id: u32
+  tier core
+
+  spawn Rock each moons() { id: it.id, mass: it.mass }
+}
+
+state game {
+  var ticks: i32 = 0
+
+  on begin(b) {
+    spawn Home_star { id: 0 }
+  }
+
+  rule count {
+    ticks = ticks + 1
+  }
+}

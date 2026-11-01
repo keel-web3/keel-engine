@@ -1,0 +1,29 @@
+// What a ship is made of, from packages/ships. A recipe doesn't need the kind that wears it:
+// `Ship` joins it through its own `art` lines, across a `use`.
+
+module space.hull
+
+use space.ships
+
+recipe ship(seed: u32, role: ShipRole, size: f64 in 0.5..2 = 1) {
+  identity = ships.design(seed, role, size)
+  part hull.aft = ships.art_hull_aft(identity) tag structure { number: 0 }
+  part hull.mid = ships.art_hull_mid(identity) tag structure { number: 1 } on hull.aft
+  part hull.fore = ships.art_hull_fore(identity) tag structure { number: 2 } on hull.mid
+  part bridge = ships.art_bridge(identity) tag structure { number: 3 } on hull.mid
+  part reactor = ships.art_reactor(identity) tag inner { number: 4 } on hull.aft
+  part shield = ships.art_shield(identity) tag inner { number: 5 } on hull.mid
+  part wing[each identity.wings] = ships.art_wing(identity, it) tag structure { number: it.part } on it.mount
+  part gun[each identity.hardpoints] = ships.art_gun(identity, it) tag weapon { kind: it.weapon, number: it.part } on it.mount
+  part nacelle[each identity.hulls] = ships.art_nacelle(identity, it) tag drive { number: it.part } on it.mount
+  part engine[each identity.thrusters] = ships.art_engine(identity, it) tag drive { number: it.part } on it.mount
+  part fin[each identity.fins] = ships.art_fin(identity, it) tag structure { number: it.part } on it.mount
+  part cargo[each identity.cargo] = ships.art_pod(identity, it) tag hold { number: it.part } on it.mount
+  level full = ships.whole_ship(identity)
+}
+
+// What reads every part: the damage model, the hit spheres and the bound.
+recipe hull_data(seed: u32, role: ShipRole, size: f64 in 0.5..2 = 1) {
+  identity = ships.ship_data(seed, role, size)
+  level full = identity.bound
+}

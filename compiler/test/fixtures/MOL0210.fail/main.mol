@@ -1,0 +1,8 @@
+// expect: MOL0210 line 6
+// Thing sits in this folder, and sitting in the same folder shares nothing.
+module main
+
+use space.bridge
+fn size(t: Thing) -> i32 {
+  return 1
+}

@@ -1,0 +1,13 @@
+// pass: no diagnostics
+module fixture
+face Rows {
+  team: u8
+}
+kind A {
+  tier core
+  key id: u32
+  in at: Vec3
+  var team: u8 = 0
+  join Rows { team }
+  let found = Rows.near(at, 10).first(s => s.team == 1)
+}

@@ -1,0 +1,6 @@
+// expect: MOL0204 line 6
+module main
+
+use space.bridge
+
+const A: i32 = other.B

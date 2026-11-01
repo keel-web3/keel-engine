@@ -1,0 +1,11 @@
+// pass: no diagnostics
+module fixture
+kind A {
+  tier core
+  key id: u32
+}
+
+target gbc {
+  kind A {
+  }
+}

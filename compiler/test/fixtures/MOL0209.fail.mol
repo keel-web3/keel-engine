@@ -1,0 +1,3 @@
+// expect: MOL0209 line 3
+module fixture
+stub fn f() -> i32

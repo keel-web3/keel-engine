@@ -1,0 +1,48 @@
+// A file in the wrong shape.
+
+module space.messy
+
+use space.stuff
+stub module space.stuff
+
+// Two comments.
+
+// The second, kept apart.
+const A: i32 = 1 + 2 * 3 // Trailing.
+type Pos {
+  x: f64
+  y: f64
+}
+type Mood = calm | angry
+fn twice(x: i32, y: i32) -> i32 {
+  let z = x * 2
+
+  if z > y {
+    return z
+  } else if z < y {
+    // Inside.
+    return y
+  } else {
+    return 0
+    // Last.
+  }
+}
+face Rows {
+  team: u8
+  size: i32
+}
+kind Thing {
+  tier core
+  key id: u32
+
+  in a: i32
+  var b: [i32; 4] = zeros
+  let c = if a > 0 { 1 } else { 2 }
+
+  rule r when a > 0 {
+    b[0] = b[0] + c
+  }
+  join Rows { team: 1, size: a }
+  // Before the close.
+}
+// The end.

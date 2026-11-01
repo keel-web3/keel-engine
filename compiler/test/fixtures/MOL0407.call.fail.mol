@@ -1,0 +1,5 @@
+// expect: MOL0407 line 4
+module fixture
+fn f() -> i32 {
+  return update()
+}

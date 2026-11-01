@@ -1,0 +1,18 @@
+// pass: no diagnostics
+module fixture
+state game {
+  var said: i32 = 0
+
+  on bump(e) {
+    said = said + e.by
+  }
+}
+
+event bump { by: i32 }
+kind A {
+  tier core
+  key id: u32
+  rule r {
+    send game bump { by: 1 }
+  }
+}

@@ -1,0 +1,10 @@
+// expect: MOL0427 line 8
+module fixture
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed))
+}
+recipe box(seed: u32) {
+  identity = seed
+  part lid = art(seed)
+  level full = art(identity)
+}

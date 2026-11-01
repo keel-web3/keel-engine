@@ -1,0 +1,4 @@
+// expect: MOL0202 line 4
+module fixture
+const A: i32 = 1
+const A: i32 = 2

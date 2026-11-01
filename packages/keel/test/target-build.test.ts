@@ -131,6 +131,24 @@ test("target.generate_pack_is_built_ahead_and_ships_in_an_envelope", async (t) =
   } finally { rmSync(out, { recursive: true }); }
 });
 
+test("target.release_refuses_a_pack_missing_build_paths_and_dev_warns", async (t) => {
+  const tool = ["engine", "env"].map((d) => join(root, "native/build", d, "generate/keel_generate_tool")).find((f) => existsSync(f));
+  if (!tool) return t.skip("no native tool built");
+  const out = scratch();
+  try {
+    const small = join(out, "small.json"), wide = join(out, "wide.json"), base = JSON.parse(readFileSync(join(root, "recipes/targets/web.json"), "utf8")) as Record<string, unknown>;
+    writeFileSync(small, JSON.stringify({ ...base, prepare: ["hills(seed: 1) generate: build"] }));
+    writeFileSync(wide, JSON.stringify({ prepare: ["hills(seed: 1..3) generate: build"] }));
+    const pack = join(out, "small.pack");
+    execFileSync(tool, ["pack", "--target", small, "--out", pack], { stdio: "pipe" });
+    const build = (extra: string[]) => run(["build", "fixtures/hello", "--target", "web", "--project", fixture, "--out", out, "--overlay", wide, "--generate-tool", tool, "--pack", pack, ...extra], { engineRoot: root, cwd: root });
+    await refuses("TGT305", () => quiet(() => build([])));
+    await quiet(() => build(["--dev"]));
+    assert.ok(existsSync(join(out, "targets", "web", "fixtures-hello", "generated.pack")));
+    await refuses("TGT305", () => quiet(() => run(["build", "fixtures/hello", "--target", "web", "--project", fixture, "--out", out, "--overlay", wide], { engineRoot: root, cwd: root })));
+  } finally { rmSync(out, { recursive: true }); }
+});
+
 // KEEL_BASELINE_DIR is a checkout of an earlier commit, run by hand before a release of the format: it's what proves "byte-identical", and a later module change will rightly differ from a pin.
 test("onchain.plan_document_and_catalog_match_a_baseline_checkout", async (t) => {
   const base = process.env.KEEL_BASELINE_DIR;

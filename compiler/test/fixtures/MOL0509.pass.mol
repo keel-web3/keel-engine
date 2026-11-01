@@ -1,0 +1,9 @@
+// pass: no diagnostics
+module fixture
+const CELLS: i32 = 0
+
+space s(seed: u32) {
+  cells CELLS
+  keep desktop 10, phone 5, n64 1, gbc 0
+  level full = seed
+}

@@ -1,0 +1,665 @@
+// Ships from a seed, from packages/ships/src/index.ts. The TS makes every part in one pass, drawing dice as it goes.
+// Here `design` draws all the dice first, so identity runs whole, and each part is a plain function of it.
+// Body axes are the flight's: +x right, +y up, -z forward. Same seed, same ship, to the bit.
+
+module space.ships
+
+use space.flight
+use space.damage
+
+type ShipRole = fighter | gunship | freighter
+type WeaponKind = pulse | slug | turret
+
+const HULL: f32 = 0
+const TRIM: f32 = 1
+const GLASS: f32 = 2
+const GLOW: f32 = 3
+const DARK: f32 = 4
+const PI2: f64 = 6.283185307179586
+
+// One vertex before it's packed. Boxes read these numbers, and a mesh holds them as f32.
+type Vertex {
+  at: Vec3
+  normal: Vec3
+  paint: f32
+}
+
+type Hardpoint {
+  part: i32
+  mount: i32
+  at: Vec3
+  root: Vec3
+  weapon: WeaponKind
+  index: u8
+}
+
+type Thruster {
+  part: i32
+  mount: i32
+  at: Vec3
+  radius: f64
+}
+
+// A part with a number in the TS's order, for the pieces that repeat. side is 0 right, 1 left.
+type Piece {
+  part: i32
+  side: i32
+  mount: i32
+}
+
+type HitSphere {
+  part: i32
+  at: Vec3
+  r: f64
+}
+
+type Shield {
+  capacity: num
+  regen: num
+  delay: num
+}
+
+type Colours {
+  hull: Vec3
+  trim: Vec3
+  glow: Vec3
+}
+
+// Everything the dice decide.
+type Design {
+  seed: u32
+  role: ShipRole
+  big: f64
+  length: f64
+  wide: f64
+  tall: f64
+  sides: i32
+  wing_span: f64
+  sweep: f64
+  nacelles: i32
+  fin_count: i32
+  tough: f64
+  tip_right: f64
+  tip_left: f64
+  weapon_right: WeaponKind
+  weapon_left: WeaponKind
+  turrets: i32
+  pods: i32
+  wings: [Piece]
+  hulls: [Piece]
+  engines: [Piece]
+  fins: [Piece]
+  cargo: [Piece]
+  hardpoints: [Hardpoint]
+  thrusters: [Thruster]
+  colours: Colours
+  mass: f64
+  shield: Shield
+  spec: Spec
+}
+
+fn mixed(a: u32, b: u32) -> u32 {
+  let h0 = (a xor b) * 0x9e3779b1
+  let h1 = (h0 xor (h0 >> 15)) * 0x85ebca6b
+  let h2 = (h1 xor (h1 >> 13)) * 0xc2b2ae35
+  return h2 xor (h2 >> 16)
+}
+
+// The dice are numbered, and each throw says which it is: they run in the TS's order.
+fn die(seed: u32, n: u32) -> f64 {
+  return f64(mixed(seed, n)) / 4294967296
+}
+
+fn span(seed: u32, n: u32, lo: f64, hi: f64) -> f64 {
+  return lo + (hi - lo) * die(seed, n)
+}
+
+fn whole(seed: u32, n: u32, lo: i32, hi: i32) -> i32 {
+  return lo + i32(floor(die(seed, n) * f64(hi - lo + 1)))
+}
+
+fn pick_of(seed: u32, n: u32, a: f64, b: f64, c: f64) -> f64 {
+  let i = floor(die(seed, n) * 3)
+  return if i == 0 { a } else if i == 1 { b } else { c }
+}
+
+fn pick_of_four(seed: u32, n: u32, a: f64, b: f64, c: f64, d: f64) -> f64 {
+  let i = floor(die(seed, n) * 4)
+  return if i == 0 { a } else if i == 1 { b } else if i == 2 { c } else { d }
+}
+
+fn dsin(x: f64) -> f64 {
+  return dcos(x - 1.5707963267948966)
+}
+
+fn hsl(h: f64, s: f64, l: f64) -> Vec3 {
+  let a = s * min(l, 1 - l)
+  return Vec3(hsl_part(0, h, a, l), hsl_part(8, h, a, l), hsl_part(4, h, a, l))
+}
+
+fn hsl_part(n: f64, h: f64, a: f64, l: f64) -> f64 {
+  let k = fract_12(n + h * 12)
+  return l - a * max(-1, min(k - 3, min(9 - k, 1)))
+}
+
+// (n + h * 12) % 12, for a number from 0 up to 24.
+fn fract_12(x: f64) -> f64 {
+  return if x >= 12 { x - 12 } else { x }
+}
+
+fn flight_of(role: ShipRole, clearance: f64) -> Spec {
+  if role == fighter {
+    return Spec(90, 60, 55, 60, Vec3(1.5, 1, 2.8), Vec3(7, 4.5, 11), 60, 460, clearance)
+  }
+  if role == gunship {
+    return Spec(42, 30, 24, 26, Vec3(0.8, 0.55, 1.3), Vec3(2.6, 1.8, 3.6), 60, 320, clearance)
+  }
+  return Spec(20, 14, 10, 10, Vec3(0.35, 0.25, 0.5), Vec3(0.9, 0.7, 1.2), 60, 240, clearance)
+}
+
+fn fore_of(length: f64) -> f64 {
+  return -length * 0.5
+}
+
+fn mid_of(length: f64) -> f64 {
+  return -length * 0.08
+}
+
+fn aft_of(length: f64) -> f64 {
+  return length * 0.28
+}
+
+fn tail_of(length: f64) -> f64 {
+  return length * 0.5
+}
+
+fn big_of(role: ShipRole) -> f64 {
+  return if role == fighter { 1 } else if role == gunship { 2.8 } else { 4.6 }
+}
+
+// The dice in the TS's order, then the numbers of the parts, also in its order.
+fn weapon_from(freight: bool, roll: f64) -> WeaponKind {
+  if freight {
+    return turret
+  }
+  return if roll < 0.75 { pulse } else { slug }
+}
+
+fn design(seed: u32, role: ShipRole, size: f64) -> Design {
+  let d = mixed(seed, if role == fighter { 1 } else if role == gunship { 2 } else { 3 })
+  let big = big_of(role) * size
+  let length = span(d, 1, 15, 22) * big
+  let wide = span(d, 2, 1.5, 2.1) * big * if role == freighter { 1.5 } else { 1 }
+  let tall = wide * span(d, 3, 0.62, 0.8)
+  let sides = i32(pick_of(d, 4, 6, 8, 8))
+  let wing_span = (if role == freighter { span(d, 5, 0.5, 0.8) } else { span(d, 5, 2.4, 3.8) }) * wide
+  let sweep = span(d, 6, 0.2, 0.9)
+  let nacelles = if role == fighter { i32(pick_of(d, 7, 0, 2, 2)) } else { 2 }
+  let after = if role == fighter { 8 } else { 7 }
+  let fin_count = whole(d, u32(after), 1, 2)
+  let tough = if role == fighter { 5200 } else if role == gunship { 26000 } else { 42000 }
+  let freight = role == freighter
+  let n1 = u32(after) + 1
+  let tip_right = span(d, n1, -0.05, 0.12)
+  let n2 = n1 + if freight { 1 } else { 2 }
+  let weapon_right = weapon_from(freight, die(d, n1 + 1))
+  let tip_left = span(d, n2, -0.05, 0.12)
+  let weapon_left = weapon_from(freight, die(d, n2 + 1))
+  let n3 = n2 + if freight { 1 } else { 2 }
+  let turrets = if role == gunship { whole(d, n3, 2, 4) } else if freight { 2 } else { 0 }
+  let n4 = n3 + if role == gunship { 1 } else { 0 }
+  let pods = if freight { 4 } else { 0 }
+  let each_side = if nacelles > 0 { 4 } else { 2 }
+  let main_engine = if nacelles > 0 { 0 } else { 1 }
+  let fins_at = 6 + 2 * each_side + main_engine
+  let turrets_from = fins_at + fin_count
+  let pods_from = turrets_from + turrets
+  let wings = list(s in 0..2, Piece(6 + s * each_side, s, 1))
+  let fins = list(k in 0..fin_count, Piece(fins_at + k, k, 0))
+  let cargo = list(k in 0..pods, Piece(pods_from + k, k, 1))
+  let hulls = list(s in 0..nacelles, Piece(6 + s * each_side + 2, s, 6 + s * each_side))
+  let wing_y = -tall * 0.2
+  let side_guns = list(s in 0..2, gun_point(s, each_side, big, length, wide, tall, wing_span, wing_y, wing_y + wing_span * if s == 0 { tip_right } else { tip_left }, if s == 0 { weapon_right } else { weapon_left }))
+  let turret_points = list(k in 0..turrets, turret_point(k, turrets, turrets_from, length, tall))
+  let thrusters = if nacelles > 0 { list(s in 0..2, side_engine(s, each_side, length, wide, tall, wing_span)) } else { list(k in 0..1, main_thruster(6 + 2 * each_side, length, wide, tall)) }
+  let hue = die(d, n4)
+  let colours = Colours(hsl(hue, span(d, n4 + 1, 0.06, 0.2), span(d, n4 + 2, 0.32, 0.5)), hsl_turned(hue + span(d, n4 + 3, 0.3, 0.6), span(d, n4 + 4, 0.35, 0.6), span(d, n4 + 5, 0.28, 0.42)), hsl(pick_of_four(d, n4 + 6, 0.55, 0.58, 0.08, 0.95), 0.85, 0.62))
+  let mass = length * if role == fighter { 1200 } else if role == gunship { 5200 } else { 9000 }
+  let capacity = if role == fighter { 5000 } else if role == gunship { 20000 } else { 14000 }
+  return Design(seed, role, big, length, wide, tall, sides, wing_span, sweep, nacelles, fin_count, f64(tough), wing_y + wing_span * tip_right, wing_y + wing_span * tip_left, weapon_right, weapon_left, turrets, pods, wings, hulls, list(s in 0..thrusters.count, Piece(thrusters[s].part, s, thrusters[s].mount)), fins, cargo, join(k in 0..2, if k == 0 { side_guns } else { turret_points }), thrusters, colours, mass, Shield(num(capacity), num(capacity) * 0.035, 6), flight_of(role, length * 0.4))
+}
+
+fn hsl_turned(h: f64, s: f64, l: f64) -> Vec3 {
+  return hsl(if h >= 1 { h - 1 } else { h }, s, l)
+}
+
+fn gun_point(s: i32, each_side: i32, big: f64, length: f64, wide: f64, tall: f64, wing_span: f64, y: f64, tip_y: f64, weapon: WeaponKind) -> Hardpoint {
+  let sign = if s == 0 { 1 } else { -1 }
+  let gx = (wide + wing_span * 0.55) * f64(sign)
+  let gy = (y + tip_y) * 0.5 - tall * 0.05
+  let gz = length * 0.02
+  return Hardpoint(6 + s * each_side + 1, 6 + s * each_side, Vec3(gx, gy, gz - length * 0.14), Vec3(gx, gy, gz), weapon, u8(s))
+}
+
+fn turret_point(k: i32, count: i32, from: i32, length: f64, tall: f64) -> Hardpoint {
+  let mid = mid_of(length)
+  let z = mid + ((f64(k) + 0.5) / f64(count)) * (aft_of(length) - mid)
+  let top = wrap(k, 2) == 0
+  let y = (if top { 1 } else { -1 }) * tall * 0.95
+  return Hardpoint(from + k, if top { 1 } else { 0 }, Vec3(0, y * 1.2, z), Vec3(0, y, z), turret, u8(k + 2))
+}
+
+fn side_engine(s: i32, each_side: i32, length: f64, wide: f64, tall: f64, wing_span: f64) -> Thruster {
+  let sign = f64(if s == 0 { 1 } else { -1 })
+  let nx = (wide + wing_span * 0.18) * sign
+  let ny = -tall * 0.2 + tall * 0.1
+  let nl = length * 0.34
+  let rn = wide * 0.34
+  let z0 = aft_of(length) - nl * 0.4
+  return Thruster(6 + s * each_side + 3, 6 + s * each_side + 2, Vec3(nx, ny, z0 + nl * 0.54), rn * 0.7)
+}
+
+fn main_thruster(part: i32, length: f64, wide: f64, tall: f64) -> Thruster {
+  return Thruster(part, 0, Vec3(0, 0, tail_of(length) + 0.3), wide * 0.55)
+}
+
+// --- Solids ---
+
+fn ring(z: f64, x: f64, y: f64, rx: f64, ry: f64, sides: i32) -> [Vec3] {
+  return list(k in 0..sides, ring_point(z, x, y, rx, ry, ((f64(k) + 0.5) / f64(sides)) * PI2))
+}
+
+fn ring_point(z: f64, x: f64, y: f64, rx: f64, ry: f64, a: f64) -> Vec3 {
+  return Vec3(x + dcos(a) * rx, y + dsin(a) * ry, z)
+}
+
+fn two(a: [Vec3], b: [Vec3]) -> [[Vec3]] {
+  return list(i in 0..2, if i == 0 { a } else { b })
+}
+
+fn three(a: [Vec3], b: [Vec3], c: [Vec3]) -> [[Vec3]] {
+  return list(i in 0..3, if i == 0 { a } else if i == 1 { b } else { c })
+}
+
+fn four(a: [Vec3], b: [Vec3], c: [Vec3], d: [Vec3]) -> [[Vec3]] {
+  return list(i in 0..4, if i == 0 { a } else if i == 1 { b } else if i == 2 { c } else { d })
+}
+
+fn centre(s: [Vec3]) -> Vec3 {
+  let n = f64(s.count)
+  return Vec3(sum(i in 0..s.count, s[i].x) / n, sum(i in 0..s.count, s[i].y) / n, sum(i in 0..s.count, s[i].z) / n)
+}
+
+fn tri(paint: f32, inside: Vec3, p: Vec3, q: Vec3, r: Vec3) -> [Vertex] {
+  let ux = q.x - p.x
+  let uy = q.y - p.y
+  let uz = q.z - p.z
+  let vx = r.x - p.x
+  let vy = r.y - p.y
+  let vz = r.z - p.z
+  let cx = uy * vz - uz * vy
+  let cy = uz * vx - ux * vz
+  let cz = ux * vy - uy * vx
+  let l = sqrt(cx * cx + cy * cy + cz * cz)
+  if l < 1e-9 {
+    return list(i in 0..0, Vertex(p, p, paint))
+  }
+  let nx = cx / l
+  let ny = cy / l
+  let nz = cz / l
+  let ox = (p.x + q.x + r.x) / 3 - inside.x
+  let oy = (p.y + q.y + r.y) / 3 - inside.y
+  let oz = (p.z + q.z + r.z) / 3 - inside.z
+  let flip = nx * ox + ny * oy + nz * oz < 0
+  let normal = if flip { Vec3(-nx, -ny, -nz) } else { Vec3(nx, ny, nz) }
+  let first = if flip { r } else { p }
+  let last = if flip { p } else { r }
+  return list(i in 0..3, Vertex(if i == 0 { first } else if i == 1 { q } else { last }, normal, paint))
+}
+
+fn quad(paint: f32, inside: Vec3, a: [Vec3], c: [Vec3], k: i32) -> [Vertex] {
+  let n = wrap(k + 1, a.count)
+  return join(i in 0..2, if i == 0 { tri(paint, inside, a[k], c[k], a[n]) } else { tri(paint, inside, a[n], c[k], c[n]) })
+}
+
+fn cap(paint: f32, inside: Vec3, end: [Vec3]) -> [Vertex] {
+  let c = centre(end)
+  return join(k in 0..end.count, tri(paint, inside, c, end[k], end[wrap(k + 1, end.count)]))
+}
+
+fn inside_of(sections: [[Vec3]]) -> Vec3 {
+  return centre(list(i in 0..sections.count, centre(sections[i])))
+}
+
+// A closed solid through its sections, in order. Each section has the same number of points.
+fn skin(paint: f32, sections: [[Vec3]]) -> [Vertex] {
+  let inside = inside_of(sections)
+  let last = sections.count - 1
+  let sides = join(s in 0..last, join(k in 0..sections[s].count, quad(paint, inside, sections[s], sections[s + 1], k)))
+  return join(i in 0..3, if i == 0 { sides } else if i == 1 { cap(paint, inside, sections[0]) } else { cap(paint, inside, sections[last]) })
+}
+
+fn diamond(x: f64, y: f64, z: f64, l: f64, t: f64) -> [Vec3] {
+  return list(i in 0..4, if i == 0 { Vec3(x, y, z - l / 2) } else if i == 1 { Vec3(x, y + t, z) } else if i == 2 { Vec3(x, y, z + l / 2) } else { Vec3(x, y - t, z) })
+}
+
+fn mirrored(s: [[Vec3]]) -> [[Vec3]] {
+  return list(i in 0..s.count, list(k in 0..s[i].count, Vec3(-s[i][k].x, s[i][k].y, s[i][k].z)))
+}
+
+fn nose(d: Design) -> [Vec3] {
+  return ring(fore_of(d.length), 0, -d.tall * 0.1, d.wide * 0.1, d.tall * 0.1, d.sides)
+}
+
+fn r1(d: Design) -> [Vec3] {
+  return ring(mid_of(d.length), 0, 0, d.wide * 0.8, d.tall * 0.8, d.sides)
+}
+
+fn r2(d: Design) -> [Vec3] {
+  return ring(aft_of(d.length), 0, 0.05 * d.tall, d.wide, d.tall, d.sides)
+}
+
+fn r3(d: Design) -> [Vec3] {
+  return ring(tail_of(d.length), 0, 0, d.wide * 0.72, d.tall * 0.72, d.sides)
+}
+
+// --- One function per part. A part's solid depends on identity and nothing else. ---
+
+fn hull_aft(d: Design) -> [Vertex] {
+  return skin(HULL, two(r2(d), r3(d)))
+}
+
+fn hull_mid(d: Design) -> [Vertex] {
+  return skin(HULL, two(r1(d), r2(d)))
+}
+
+fn hull_fore(d: Design) -> [Vertex] {
+  return skin(TRIM, three(nose(d), ring(fore_of(d.length) * 0.55, 0, -d.tall * 0.05, d.wide * 0.42, d.tall * 0.42, d.sides), r1(d)))
+}
+
+fn bridge_of(d: Design) -> [Vertex] {
+  let mid = mid_of(d.length)
+  return skin(GLASS, three(ring(mid - d.length * 0.17, 0, d.tall * 0.55, d.wide * 0.1, d.tall * 0.1, 6), ring(mid - d.length * 0.03, 0, d.tall * 0.82, d.wide * 0.42, d.tall * 0.34, 6), ring(mid + d.length * 0.1, 0, d.tall * 0.78, d.wide * 0.2, d.tall * 0.1, 6)))
+}
+
+fn reactor_of(d: Design) -> [Vertex] {
+  let aft = aft_of(d.length)
+  return skin(DARK, three(ring(aft - d.length * 0.12, 0, 0, d.wide * 0.5, d.tall * 0.5, 6), ring(aft, 0, 0, d.wide * 0.55, d.tall * 0.55, 6), ring(aft + d.length * 0.1, 0, 0, d.wide * 0.5, d.tall * 0.5, 6)))
+}
+
+fn shield_of(d: Design) -> [Vertex] {
+  let mid = mid_of(d.length)
+  return skin(DARK, two(ring(mid + d.length * 0.02, 0, 0, d.wide * 0.45, d.tall * 0.45, 6), ring(mid + d.length * 0.14, 0, 0, d.wide * 0.45, d.tall * 0.45, 6)))
+}
+
+fn wing_of(d: Design, it: Piece) -> [Vertex] {
+  let y = -d.tall * 0.2
+  let aft = aft_of(d.length)
+  let tip_z = aft + (tail_of(d.length) - aft) * d.sweep * 0.5
+  let tip_y = if it.side == 0 { d.tip_right } else { d.tip_left }
+  let root = d.wide * 0.6
+  let tip = d.wide + d.wing_span
+  let solids = two(diamond(root, y, d.length * 0.1, d.length * 0.46, d.tall * 0.2), diamond(tip, tip_y, tip_z, d.length * 0.14, d.tall * 0.2 * 0.35))
+  return skin(HULL, if it.side == 0 { solids } else { mirrored(solids) })
+}
+
+fn gun_of(d: Design, it: Hardpoint) -> [Vertex] {
+  let at = it.root
+  if it.mount >= 6 {
+    return skin(DARK, two(ring(at.z - d.length * 0.14, at.x, at.y, d.big * 0.13, d.big * 0.13, 5), ring(at.z + d.length * 0.06, at.x, at.y, d.big * 0.22, d.big * 0.22, 5)))
+  }
+  return skin(DARK, three(ring(at.z - d.big * 0.5, 0, at.y, d.big * 0.4, d.big * 0.3, 6), ring(at.z, 0, at.y * 1.1, d.big * 0.5, d.big * 0.35, 6), ring(at.z + d.big * 0.5, 0, at.y, d.big * 0.4, d.big * 0.3, 6)))
+}
+
+fn nacelle_of(d: Design, it: Piece) -> [Vertex] {
+  let s = f64(if it.side == 0 { 1 } else { -1 })
+  let nx = (d.wide + d.wing_span * 0.18) * s
+  let ny = -d.tall * 0.2 + d.tall * 0.1
+  let nl = d.length * 0.34
+  let rn = d.wide * 0.34
+  let z0 = aft_of(d.length) - nl * 0.4
+  return skin(TRIM, three(ring(z0 - nl * 0.5, nx, ny, rn * 0.4, rn * 0.4, 6), ring(z0, nx, ny, rn, rn, 6), ring(z0 + nl * 0.5, nx, ny, rn * 0.8, rn * 0.8, 6)))
+}
+
+fn engine_of(d: Design, it: Thruster) -> [Vertex] {
+  if it.mount == 0 {
+    let tail = tail_of(d.length)
+    return skin(GLOW, two(ring(tail, 0, 0, d.wide * 0.55, d.tall * 0.55, d.sides), ring(tail + 0.3, 0, 0, d.wide * 0.5, d.tall * 0.5, d.sides)))
+  }
+  let nl = d.length * 0.34
+  let rn = d.wide * 0.34
+  let z0 = aft_of(d.length) - nl * 0.4
+  let nx = it.at.x
+  let ny = it.at.y
+  return skin(GLOW, two(ring(z0 + nl * 0.5, nx, ny, rn * 0.7, rn * 0.7, 6), ring(z0 + nl * 0.54, nx, ny, rn * 0.62, rn * 0.62, 6)))
+}
+
+fn upright(x: f64, y: f64, z: f64, l: f64, t: f64) -> [Vec3] {
+  return list(i in 0..4, if i == 0 { Vec3(x, y, z - l / 2) } else if i == 1 { Vec3(x + t, y, z) } else if i == 2 { Vec3(x, y, z + l / 2) } else { Vec3(x - t, y, z) })
+}
+
+fn fin_of(d: Design, it: Piece) -> [Vertex] {
+  let side = if it.side > 0 { -1 } else { 1 }
+  let x = if d.fin_count == 1 { 0 } else { f64(side) * d.wide * 0.5 }
+  let thick = d.wide * 0.05
+  let aft = aft_of(d.length)
+  let tail = tail_of(d.length)
+  return skin(TRIM, two(upright(x, d.tall * 0.6, aft + (tail - aft) * 0.3, d.length * 0.26, thick), upright(x, d.tall * 2 + d.wide * 0.4, tail, d.length * 0.1, thick * 0.35)))
+}
+
+fn pod_of(d: Design, it: Piece) -> [Vertex] {
+  let s = f64(if wrap(it.side, 2) == 1 { -1 } else { 1 })
+  let z = mid_of(d.length) + f64(it.side >> 1) * d.length * 0.26
+  let x = (d.wide + d.wide * 0.62) * s
+  let r = d.wide * 0.62
+  return skin(TRIM, four(ring(z - d.length * 0.11, x, 0, r * 0.7, r * 0.7, 8), ring(z - d.length * 0.08, x, 0, r, r, 8), ring(z + d.length * 0.08, x, 0, r, r, 8), ring(z + d.length * 0.11, x, 0, r * 0.7, r * 0.7, 8)))
+}
+
+// --- The whole ship, part by part in the TS's order. ---
+
+fn part_count(d: Design) -> i32 {
+  return 6 + 2 * per_side(d) + (if d.nacelles > 0 { 0 } else { 1 }) + d.fin_count + d.turrets + d.pods
+}
+
+fn per_side(d: Design) -> i32 {
+  return if d.nacelles > 0 { 4 } else { 2 }
+}
+
+fn fins_from(d: Design) -> i32 {
+  return 6 + 2 * per_side(d) + if d.nacelles > 0 { 0 } else { 1 }
+}
+
+fn mesh_of(d: Design, i: i32) -> [Vertex] {
+  if i == 0 {
+    return hull_aft(d)
+  }
+  if i == 1 {
+    return hull_mid(d)
+  }
+  if i == 2 {
+    return hull_fore(d)
+  }
+  if i == 3 {
+    return bridge_of(d)
+  }
+  if i == 4 {
+    return reactor_of(d)
+  }
+  if i == 5 {
+    return shield_of(d)
+  }
+  let fins = fins_from(d)
+  if i < 6 + 2 * per_side(d) {
+    let s = i32(floor(f64(i - 6) / f64(per_side(d))))
+    let k = wrap(i - 6, per_side(d))
+    return if k == 0 { wing_of(d, d.wings[s]) } else if k == 1 { gun_of(d, d.hardpoints[s]) } else if k == 2 { nacelle_of(d, d.hulls[s]) } else { engine_of(d, d.thrusters[s]) }
+  }
+  if i < fins {
+    return engine_of(d, d.thrusters[0])
+  }
+  if i < fins + d.fin_count {
+    return fin_of(d, d.fins[i - fins])
+  }
+  if i < fins + d.fin_count + d.turrets {
+    return gun_of(d, d.hardpoints[2 + i - fins - d.fin_count])
+  }
+  return pod_of(d, d.cargo[i - fins - d.fin_count - d.turrets])
+}
+
+fn base_spec(d: Design, i: i32) -> PartSpec {
+  let t = d.tough
+  let at = Vec3(0, 0, 0)
+  if i < 6 {
+    return if i == 0 { PartSpec(hull, at, at, t * 1.1, -1, false, false, 5, true) } else if i == 1 { PartSpec(hull, at, at, t * 1.2, 0, false, false, 6, true) } else if i == 2 { PartSpec(hull, at, at, t * 0.7, 1, true, false, 3, true) } else if i == 3 { PartSpec(bridge, at, at, t * 0.35, 1, true, false, 1, true) } else if i == 4 { PartSpec(reactor, at, at, t * 1.6, 0, false, true, 4, false) } else { PartSpec(shield, at, at, t * 0.7, 1, false, false, 1, false) }
+  }
+  let fins = fins_from(d)
+  if i < 6 + 2 * per_side(d) {
+    let k = wrap(i - 6, per_side(d))
+    return if k == 0 { PartSpec(wing, at, at, t * 0.6, 1, true, false, 2, true) } else if k == 1 { PartSpec(weapon, at, at, t * 0.25, i - 1, false, false, 0.5, true) } else if k == 2 { PartSpec(engine, at, at, t * 0.5, i - 2, true, false, 1.5, true) } else { PartSpec(engine, at, at, t * 0.25, i - 1, false, false, 0.5, true) }
+  }
+  if i < fins {
+    return PartSpec(engine, at, at, t * 0.4, 0, false, false, 1, true)
+  }
+  if i < fins + d.fin_count {
+    return PartSpec(hull, at, at, t * 0.25, 0, true, false, 0.5, true)
+  }
+  if i < fins + d.fin_count + d.turrets {
+    return PartSpec(weapon, at, at, t * 0.2, d.hardpoints[2 + i - fins - d.fin_count].mount, false, false, 0.5, true)
+  }
+  return PartSpec(cargo, at, at, t * 0.5, 1, true, false, 2, true)
+}
+
+// The box of a mesh's corners, as far as the TS's: it takes in each triangle's points in turn.
+fn spec_of(d: Design, i: i32) -> PartSpec {
+  let m = mesh_of(d, i)
+  let s = base_spec(d, i)
+  let n = m.count
+  let lo = Vec3(least(k in 0..n, m[k].at.x), least(k in 0..n, m[k].at.y), least(k in 0..n, m[k].at.z))
+  let hi = Vec3(most(k in 0..n, m[k].at.x), most(k in 0..n, m[k].at.y), most(k in 0..n, m[k].at.z))
+  return PartSpec(s.role, lo, hi, s.tough, s.parent, s.hangs, s.vital, s.weight, s.solid)
+}
+
+fn specs(d: Design) -> [PartSpec] {
+  return list(i in 0..part_count(d), spec_of(d, i))
+}
+
+// Spheres along a part's longest side, for what hits it.
+fn spheres_of(i: i32, p: PartSpec) -> [HitSphere] {
+  if !p.solid {
+    return list(k in 0..0, HitSphere(i, p.lo, 0))
+  }
+  let hx = (p.hi.x - p.lo.x) / 2
+  let hy = (p.hi.y - p.lo.y) / 2
+  let hz = (p.hi.z - p.lo.z) / 2
+  let axis = if hx >= hy and hx >= hz { 0 } else if hy >= hz { 1 } else { 2 }
+  let along = if axis == 0 { hx } else if axis == 1 { hy } else { hz }
+  let a = if axis == 0 { hy } else { hx }
+  let b = if axis == 2 { hy } else { hz }
+  let r = max(max(a, b), along * 0.25)
+  let count = i32(min(5, max(1, ceil(along / max(0.5, r)))))
+  let c = Vec3((p.lo.x + p.hi.x) / 2, (p.lo.y + p.hi.y) / 2, (p.lo.z + p.hi.z) / 2)
+  let low = if axis == 0 { p.lo.x } else if axis == 1 { p.lo.y } else { p.lo.z }
+  let step = along / f64(count)
+  return list(k in 0..count, sphere_at(i, c, axis, low + (2 * along * (f64(k) + 0.5)) / f64(count), sqrt(r * r + step * step * 0.5)))
+}
+
+fn sphere_at(i: i32, c: Vec3, axis: i32, v: f64, r: f64) -> HitSphere {
+  return HitSphere(i, Vec3(if axis == 0 { v } else { c.x }, if axis == 1 { v } else { c.y }, if axis == 2 { v } else { c.z }), r)
+}
+
+fn all_spheres(parts: [PartSpec]) -> [HitSphere] {
+  return join(i in 0..parts.count, spheres_of(i, parts[i]))
+}
+
+// A mesh as it's held: x, y, z, nx, ny, nz, part, paint for each vertex, as f32.
+fn packed(m: [Vertex], number: i32) -> [f32] {
+  return join(k in 0..m.count, packed_one(m[k], number))
+}
+
+fn packed_one(v: Vertex, number: i32) -> [f32] {
+  return list(i in 0..8, f32(if i == 0 { v.at.x } else if i == 1 { v.at.y } else if i == 2 { v.at.z } else if i == 3 { v.normal.x } else if i == 4 { v.normal.y } else if i == 5 { v.normal.z } else if i == 6 { f64(number) } else { f64(v.paint) }))
+}
+
+fn whole_ship(d: Design) -> [f32] {
+  return join(i in 0..part_count(d), packed(mesh_of(d, i), i))
+}
+
+// The sphere round the whole thing.
+fn ship_bound(parts: [PartSpec]) -> f64 {
+  return most(i in 0..parts.count, max(length_of(parts[i].lo), length_of(parts[i].hi)))
+}
+
+fn length_of(p: Vec3) -> f64 {
+  return sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+}
+
+// What identity leaves out, so a part alone doesn't build the rest: everything that reads every part.
+type ShipData {
+  damage: DamageModel
+  spheres: [HitSphere]
+  bound: f64
+}
+
+fn ship_data(seed: u32, role: ShipRole, size: f64) -> ShipData {
+  let d = design(seed, role, size)
+  let parts = specs(d)
+  return ShipData(DamageModel(parts, seed, d.big * 2.2, d.big * 7, 1000), all_spheres(parts), ship_bound(parts))
+}
+
+// The first sphere a point is inside, as a part number, or -1 for a miss.
+fn part_at(spheres: [HitSphere], at: Vec3, i: i32) -> i32 {
+  if i >= spheres.count {
+    return -1
+  }
+  let s = spheres[i]
+  let d = at - s.at
+  return if d.x * d.x + d.y * d.y + d.z * d.z < s.r * s.r { s.part } else { part_at(spheres, at, i + 1) }
+}
+
+fn art_hull_aft(d: Design) -> [f32] {
+  return packed(hull_aft(d), 0)
+}
+
+fn art_hull_mid(d: Design) -> [f32] {
+  return packed(hull_mid(d), 1)
+}
+
+fn art_hull_fore(d: Design) -> [f32] {
+  return packed(hull_fore(d), 2)
+}
+
+fn art_bridge(d: Design) -> [f32] {
+  return packed(bridge_of(d), 3)
+}
+
+fn art_reactor(d: Design) -> [f32] {
+  return packed(reactor_of(d), 4)
+}
+
+fn art_shield(d: Design) -> [f32] {
+  return packed(shield_of(d), 5)
+}
+
+fn art_wing(d: Design, it: Piece) -> [f32] {
+  return packed(wing_of(d, it), it.part)
+}
+
+fn art_gun(d: Design, it: Hardpoint) -> [f32] {
+  return packed(gun_of(d, it), it.part)
+}
+
+fn art_nacelle(d: Design, it: Piece) -> [f32] {
+  return packed(nacelle_of(d, it), it.part)
+}
+
+fn art_engine(d: Design, it: Thruster) -> [f32] {
+  return packed(engine_of(d, it), it.part)
+}
+
+fn art_fin(d: Design, it: Piece) -> [f32] {
+  return packed(fin_of(d, it), it.part)
+}
+
+fn art_pod(d: Design, it: Piece) -> [f32] {
+  return packed(pod_of(d, it), it.part)
+}

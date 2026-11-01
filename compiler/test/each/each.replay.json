@@ -1,0 +1,1 @@
+{"schema":"molten-replay@1","entry":"each.mol","seed":1,"frames":5,"inputs":[],"expect":[{"frame":3,"path":"Rock.count","equals":3},{"frame":3,"path":"Rock[2].mass","equals":3},{"frame":4,"path":"Rock.count","equals":3}]}

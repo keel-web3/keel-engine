@@ -1,0 +1,14 @@
+module fix.one
+
+use fix.art
+
+kind Crate {
+  tier core
+  key id: u32
+  in seed: u32
+  art look = box(seed)
+  var weight: num = 1
+  rule settle {
+    weight = weight * 0.5
+  }
+}

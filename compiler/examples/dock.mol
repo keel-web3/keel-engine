@@ -1,0 +1,96 @@
+// The dock screen and the books, from game/flow.ts. packages/trade's rules stay pure.
+// The save is the state's own job, and a pad or finger moves through what's on screen.
+
+module space.dock
+
+use space.trade
+use stubs
+use space.ship
+use space.small
+
+const DAY: i64 = 600 * TICK
+
+state game {
+  var ledger: Ledger = trade.new_ledger() save "keel-space"
+  var docked: Place? = none
+  var said: text = ""
+
+  let day = ledger.day + tick / DAY
+
+  on dock_at(e) {
+    said = trade.arrive(mut ledger, e.place, day)
+    docked = e.place
+  }
+
+  action undock {
+    docked = none
+  }
+
+  pause when docked != none
+}
+
+screen Dock when game.docked != none {
+  tier core
+
+  let place = game.docked
+  var tab: Tab = market
+  let market = trade.market_of(place, game.day)
+  let board = trade.board_at(place, game.day, game.ledger)
+
+  title place.name
+  note "{place.over} · day {floor(game.day)} · {game.ledger.credits} cr · hold {trade.used(game.ledger)} of {game.ledger.hold} t"
+  tabs tab { market "Market", jobs "Missions" }
+
+  table market when tab == market {
+    each offer in market key offer.good.id
+    column "Good" = offer.good.name
+    column "Stock" = offer.stock
+    column "Buy" = offer.buy
+    column "Sell" = offer.sell
+    column "Hold" = game.ledger.cargo[offer.good.id]
+    button "Buy" = buy(offer, 1)
+    button "Sell" = buy(offer, -1) off game.ledger.cargo[offer.good.id] == 0
+  }
+
+  list board when tab == jobs tier feature {
+    each mission in board key mission.id
+    text trade.describe(mission)
+    button "Take" = take(mission)
+  }
+
+  alert game.said
+  button "Undock" = game.undock back
+
+  action buy(offer: Offer, tons: i32) {
+    game.said = trade.deal(mut game.ledger, place, offer.good, tons, game.day)
+  }
+
+  action take(mission: Mission) {
+    game.said = trade.accept(mut game.ledger, mission)
+  }
+}
+
+// 20 x 18 tiles can't hold eight columns, so GBC shows one good at a time, and the pad moves through it.
+target gbc {
+  fn good_name(i: u8) -> text {
+    if i == 0 {
+      return "ORE"
+    }
+    if i == 1 {
+      return "FOOD"
+    }
+    return if i == 2 { "TOOLS" } else { "GEMS" }
+  }
+
+  screen Dock whole when game.docked {
+    tier core
+
+    text "STATION DOCK"
+    text "{good_name(game.item)}"
+    text "BUY {small.price(game.item, game.kills)}"
+    text "HOLD {game.cargo[game.item]}"
+    text "{game.credits} CR"
+    text "A BUY  UP SELL"
+    text "LR GOOD  B OUT"
+  }
+}

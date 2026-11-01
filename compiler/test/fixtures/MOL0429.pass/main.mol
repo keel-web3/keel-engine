@@ -1,0 +1,6 @@
+module fix.main
+
+use fix.art
+use fix.one
+
+show box(seed: 1).rule.settle

@@ -1,0 +1,5 @@
+// expect: MOL0307 line 4
+module fixture
+fn f(a: f64) -> f64 {
+  return a ^ 0.5
+}

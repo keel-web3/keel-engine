@@ -1,0 +1,9 @@
+// expect: MOL0318 line 8
+module fixture
+state game {
+  var said: i32 = 0
+}
+
+fn f() -> i32 {
+  return game.said
+}

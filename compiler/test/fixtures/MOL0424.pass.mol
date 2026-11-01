@@ -1,0 +1,23 @@
+module fixture
+type Damage {
+  blows: i32
+}
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed))
+}
+recipe box(seed: u32) {
+  identity = seed
+  part lid = art(identity)
+  level full = art(identity)
+}
+kind Crate {
+  tier core
+  key id: u32
+  in seed: u32
+  art look = box(seed)
+  var marks: Damage = Damage(0)
+  wear look: marks = Damage(marks.blows + part)
+  rule smash {
+    lose lid
+  }
+}

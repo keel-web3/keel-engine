@@ -1,0 +1,15 @@
+// expect: MOL0402 line 13
+module fixture
+kind B {
+  tier core
+  key id: u32
+  var heat: i32 = 0
+}
+
+kind A {
+  tier core
+  key id: u32
+  rule r {
+    B.heat = 1
+  }
+}

@@ -1,0 +1,7 @@
+// A module only MOLTEN_PATH finds.
+
+module screen.shared
+
+fn twice(n: i32) -> i32 {
+  return n * 2
+}

@@ -1,0 +1,7 @@
+// expect: MOL0310 line 6
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var started: i32 = tick
+}

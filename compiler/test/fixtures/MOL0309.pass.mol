@@ -1,0 +1,8 @@
+// pass: no diagnostics
+module fixture
+kind A {
+  tier core
+  key id: u32
+  let one = 1
+  let two = one + 1
+}

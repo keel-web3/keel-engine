@@ -1,0 +1,16 @@
+// expect: MOL0408 line 14
+module fixture
+screen Dock {
+  tier core
+  var tab: i32 = 0
+}
+
+kind A {
+  tier core
+  key id: u32
+  var b: i32 = 0
+
+  rule r {
+    b = b + Dock.tab
+  }
+}

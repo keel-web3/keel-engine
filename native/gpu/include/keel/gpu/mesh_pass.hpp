@@ -26,6 +26,7 @@
 #include "keel/gpu/gfx.hpp"
 
 #include <array>
+#include <functional>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -196,6 +197,11 @@ struct MeshStyle {
   std::optional<std::array<double, 3>> clear;
   double clear_alpha = 1;  // the clear's alpha (0: a transparent picture, for a pass composited over another)
   bool depth_view = false;  // depth "view" (default "ground")
+  /**
+   * Run inside the G-buffer's pass before any mesh, for what's in front of the meshes but not drawn by this pass: draw it into the
+   * pass's depth (clip depth, as the projection gives it) with zeros in the four colours. Those pixels then have no mesh to paint or bloom.
+   */
+  std::function<void(Gfx&)> before_meshes;
   std::optional<double> tie;
   bool ids = false;
   double id_base = 0;

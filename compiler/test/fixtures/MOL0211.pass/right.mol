@@ -1,0 +1,28 @@
+module fix.right
+
+use stubs
+
+type Look {
+  seed: u64
+}
+
+event ping { id: Id, n: f64 }
+
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed + 1))
+}
+
+recipe box(seed: u32) {
+  identity = Look(u64(seed))
+  part lid = art(u32(identity.seed))
+  level full = art(u32(identity.seed))
+}
+
+kind Crate {
+  tier core
+  key id: u32
+  var hits: f64 = 0
+  on ping(p) {
+    hits = hits + p.n
+  }
+}

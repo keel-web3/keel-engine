@@ -1,0 +1,5 @@
+module space.other
+
+type Thing {
+  size: i32
+}

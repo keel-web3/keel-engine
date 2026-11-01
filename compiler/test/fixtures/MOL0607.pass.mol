@@ -1,0 +1,5 @@
+// run: build --target wasm {file} -o {out} --emcc /usr/bin/true
+module fixture
+fn twice(x: f64) -> f64 {
+  return x + x
+}

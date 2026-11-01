@@ -1,0 +1,7 @@
+// expect: MOL0518 line 5
+module fixture
+
+shader glow(a: i32) -> i32 level 2 {
+  let packed = a + 1
+  return packed
+}

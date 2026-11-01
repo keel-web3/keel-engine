@@ -1,0 +1,5 @@
+// expect: MOL0205 line 4
+module fixture
+fn f(n: i32) -> i32 {
+  return fold(i in 0..n, n = 0, n + i)
+}

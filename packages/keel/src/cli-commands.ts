@@ -25,6 +25,7 @@ interface CliArgs {
   readonly native: string | undefined;
   readonly buildDir: string | undefined;
   readonly generateTool: string | undefined;
+  readonly pack: string | undefined;
   readonly overlay: string | undefined;
 }
 
@@ -49,6 +50,7 @@ export function parseCliArgs(argv: readonly string[], { engineRoot, cwd }: { eng
   const native = takeCliFlag(args, "--native")[0];
   const buildDir = takeCliFlag(args, "--build-dir")[0];
   const generateTool = takeCliFlag(args, "--generate-tool")[0];
+  const pack = takeCliFlag(args, "--pack")[0];
   const overlay = takeCliFlag(args, "--overlay")[0];
   const dev = args.includes("--dev");
   const check = args.includes("--check");
@@ -60,6 +62,7 @@ export function parseCliArgs(argv: readonly string[], { engineRoot, cwd }: { eng
     native,
     buildDir: buildDir ? resolve(cwd, buildDir) : undefined,
     generateTool: generateTool ? resolve(cwd, generateTool) : undefined,
+    pack: pack ? resolve(cwd, pack) : undefined,
     overlay: overlay ? resolve(cwd, overlay) : undefined,
   };
 }

@@ -1,0 +1,4 @@
+// expect: MOL0504 line 3
+module fixture
+target xbox {
+}

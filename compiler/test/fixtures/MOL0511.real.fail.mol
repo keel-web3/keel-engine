@@ -1,0 +1,6 @@
+// expect: MOL0511 line 5
+module fixture
+
+shader glow(a: f64) -> f64 level 2 {
+  return a + 1
+}

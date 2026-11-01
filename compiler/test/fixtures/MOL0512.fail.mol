@@ -1,0 +1,20 @@
+// run: fit {file} --target desktop --budget 10
+// expect: MOL0512
+module fixture
+
+fn f(a: i32) -> i32 {
+  return a
+}
+
+event begin { seed: u32 }
+
+kind Count {
+  key id: u32
+  tier core
+
+  var n: i32 = 0
+
+  rule climb {
+    n = f(n)
+  }
+}

@@ -1,0 +1,20 @@
+// A count that's kept and one that isn't, for the save tests.
+
+module test.keep
+
+type Purse {
+  coins: i32
+  tags: [text]
+}
+
+event begin { seed: u32 }
+
+state game {
+  var purse: Purse = Purse(0, list(i in 0..2, "new")) save "keep-test"
+  var ticks: i32 = 0
+
+  rule earn {
+    purse = Purse(purse.coins + 1, purse.tags)
+    ticks = ticks + 1
+  }
+}

@@ -1,0 +1,9 @@
+// pass: no diagnostics
+module fixture
+event nope { a: i32 }
+kind A {
+  tier core
+  key id: u32
+  on nope(e) {
+  }
+}

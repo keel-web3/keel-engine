@@ -1,0 +1,8 @@
+// expect: MOL0419 line 7
+module fixture
+fn twice(x: i32) -> i32 {
+  return x + x
+}
+fn four(x: i32) -> i32 {
+  return twice(mut x)
+}

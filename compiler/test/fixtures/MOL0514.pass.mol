@@ -1,0 +1,20 @@
+module stubs
+
+event begin { seed: u32 }
+
+stub const input.pad: u8
+
+kind A {
+  tier core
+  key id: u32
+
+  var v: i32 = 0
+
+  rule grow {
+    v = v + 1
+  }
+}
+
+target gbc {
+  fix A.rule.grow = v + 2
+}

@@ -1,0 +1,6 @@
+// expect: MOL0518 line 4
+module fixture
+
+shader glow(common: i32) -> i32 level 2 {
+  return common
+}

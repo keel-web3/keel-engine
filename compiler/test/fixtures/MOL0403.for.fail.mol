@@ -1,0 +1,17 @@
+// expect: MOL0403 line 14
+module fixture
+face Rows {
+  team: u8
+}
+
+kind A {
+  tier core
+  key id: u32
+  in at: Vec3
+
+  rule r {
+    for s in Rows.near(at, 10) {
+      s.team = 1
+    }
+  }
+}

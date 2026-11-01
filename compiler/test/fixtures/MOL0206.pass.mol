@@ -1,0 +1,8 @@
+// pass: no diagnostics
+module fixture
+type P {
+  x: i32
+}
+fn f(p: P) -> i32 {
+  return p.x
+}

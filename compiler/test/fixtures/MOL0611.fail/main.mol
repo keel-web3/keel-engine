@@ -1,0 +1,24 @@
+// run: step {file} --ticks 1
+// expect: MOL0611
+module fixture
+
+use stubs
+
+event begin { seed: u32 }
+
+kind Count {
+  key id: u32
+  tier core
+
+  var n: f64 = 0
+
+  rule climb {
+    n = n + outside.wind()
+  }
+}
+
+state game {
+  on begin(e) {
+    spawn Count { id: 1 }
+  }
+}

@@ -1,0 +1,5 @@
+// expect: MOL0317 line 4
+module fixture
+fn f(a: bool) -> i32 {
+  return i32(a)
+}

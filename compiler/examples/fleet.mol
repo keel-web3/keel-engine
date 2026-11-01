@@ -1,0 +1,13 @@
+// One hierarchy: a path with arguments left open means all of them, and `each` means one of every value.
+
+module space.fleet
+
+use space.hull
+use space.ships
+
+show ship()
+show ship(role: fighter)
+show ship(seed: 7, role: gunship)
+show ship(role: each, seed: 7)
+show ship(seed: 7, role: gunship, size: 1.5).gun[1]
+show ship(seed: 7, role: gunship).weapon where kind = turret

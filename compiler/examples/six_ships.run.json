@@ -1,0 +1,352 @@
+{
+  "schema": "molten-replay@1",
+  "entry": "ship.mol",
+  "seed": 7,
+  "frames": 601,
+  "inputs": [
+    {
+      "frame": 0,
+      "set": "input.fire",
+      "value": true
+    },
+    {
+      "frame": 0,
+      "set": "input.stick",
+      "value": {
+        "assist": true
+      }
+    },
+    {
+      "frame": 0,
+      "spawn": "Ship",
+      "value": {
+        "id": 0,
+        "seed": 0,
+        "role": "fighter",
+        "team": 0,
+        "player": true,
+        "start": {
+          "at": [
+            500000,
+            0,
+            0
+          ],
+          "offset": [
+            500000,
+            0,
+            0
+          ],
+          "place": [
+            500000,
+            0,
+            0
+          ],
+          "up": [
+            1,
+            0,
+            0
+          ],
+          "altitude": 499999,
+          "attitude": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "last": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "origin": {
+            "threshold": 100000,
+            "speed": 100000
+          },
+          "limit": 800,
+          "under": 800
+        },
+        "hunting": 1
+      }
+    },
+    {
+      "frame": 0,
+      "spawn": "Ship",
+      "value": {
+        "id": 1,
+        "seed": 2654435761,
+        "role": "fighter",
+        "team": 1,
+        "player": false,
+        "start": {
+          "at": [
+            500300,
+            0,
+            0
+          ],
+          "offset": [
+            500300,
+            0,
+            0
+          ],
+          "place": [
+            500300,
+            0,
+            0
+          ],
+          "up": [
+            1,
+            0,
+            0
+          ],
+          "altitude": 500299,
+          "attitude": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "last": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "origin": {
+            "threshold": 100000,
+            "speed": 100000
+          },
+          "limit": 800,
+          "under": 800
+        },
+        "hunting": 0
+      }
+    },
+    {
+      "frame": 0,
+      "spawn": "Ship",
+      "value": {
+        "id": 2,
+        "seed": 1013904226,
+        "role": "fighter",
+        "team": 0,
+        "player": false,
+        "start": {
+          "at": [
+            500600,
+            0,
+            0
+          ],
+          "offset": [
+            500600,
+            0,
+            0
+          ],
+          "place": [
+            500600,
+            0,
+            0
+          ],
+          "up": [
+            1,
+            0,
+            0
+          ],
+          "altitude": 500599,
+          "attitude": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "last": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "origin": {
+            "threshold": 100000,
+            "speed": 100000
+          },
+          "limit": 800,
+          "under": 800
+        },
+        "hunting": 3
+      }
+    },
+    {
+      "frame": 0,
+      "spawn": "Ship",
+      "value": {
+        "id": 3,
+        "seed": 3668339987,
+        "role": "fighter",
+        "team": 1,
+        "player": false,
+        "start": {
+          "at": [
+            500900,
+            0,
+            0
+          ],
+          "offset": [
+            500900,
+            0,
+            0
+          ],
+          "place": [
+            500900,
+            0,
+            0
+          ],
+          "up": [
+            1,
+            0,
+            0
+          ],
+          "altitude": 500899,
+          "attitude": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "last": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "origin": {
+            "threshold": 100000,
+            "speed": 100000
+          },
+          "limit": 800,
+          "under": 800
+        },
+        "hunting": 2
+      }
+    },
+    {
+      "frame": 0,
+      "spawn": "Ship",
+      "value": {
+        "id": 4,
+        "seed": 2027808452,
+        "role": "fighter",
+        "team": 0,
+        "player": false,
+        "start": {
+          "at": [
+            501200,
+            0,
+            0
+          ],
+          "offset": [
+            501200,
+            0,
+            0
+          ],
+          "place": [
+            501200,
+            0,
+            0
+          ],
+          "up": [
+            1,
+            0,
+            0
+          ],
+          "altitude": 501199,
+          "attitude": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "last": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "origin": {
+            "threshold": 100000,
+            "speed": 100000
+          },
+          "limit": 800,
+          "under": 800
+        },
+        "hunting": 5
+      }
+    },
+    {
+      "frame": 0,
+      "spawn": "Ship",
+      "value": {
+        "id": 5,
+        "seed": 387276917,
+        "role": "fighter",
+        "team": 1,
+        "player": false,
+        "start": {
+          "at": [
+            501500,
+            0,
+            0
+          ],
+          "offset": [
+            501500,
+            0,
+            0
+          ],
+          "place": [
+            501500,
+            0,
+            0
+          ],
+          "up": [
+            1,
+            0,
+            0
+          ],
+          "altitude": 501499,
+          "attitude": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "last": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "origin": {
+            "threshold": 100000,
+            "speed": 100000
+          },
+          "limit": 800,
+          "under": 800
+        },
+        "hunting": 4
+      }
+    }
+  ],
+  "digest": "305c4cd391b95fed",
+  "checkpoints": {
+    "60": "72b133f694f1b1e0",
+    "120": "4761d6db2fc25d0f",
+    "180": "94011cbb0633c404",
+    "240": "1dd03397948f0e95",
+    "300": "9ed26b22c15b5b8e",
+    "360": "d81c7318d095b445",
+    "420": "0c06ed84fa43f437",
+    "480": "e9d6437008bd418d",
+    "540": "c8ba589347564f78",
+    "600": "7ebea839c05e7ef9"
+  },
+  "source": "a6f02ed521f449b34de4114ccf629efcb90cc7b4d28de5cbc8be6770f28626dd"
+}

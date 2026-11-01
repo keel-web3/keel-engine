@@ -1,0 +1,10 @@
+// expect: MOL0418 line 9
+module stubs
+stub type Ledger
+stub fn trade.arrive(mut ledger: Ledger) -> i32
+kind A {
+  tier core
+  key id: u32
+  in ledger: Ledger
+  rule r { let done = trade.arrive(ledger) }
+}

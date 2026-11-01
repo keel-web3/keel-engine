@@ -1,0 +1,5 @@
+module fixture
+
+shader glow(a: i32) -> i32 level 2 {
+  return a + 1
+}

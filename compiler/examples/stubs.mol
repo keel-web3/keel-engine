@@ -1,0 +1,166 @@
+// Every name the examples use that the engine has to provide. A `stub` line says "the engine
+// must provide this", so a missing name stays visible. Terrain and flight are real Molten now,
+// in terrain.mol and flight.mol. The rest keep the smallest shape that makes the examples check.
+
+module stubs
+
+use space.flight
+use space.terrain
+use space.damage
+use space.ships
+use space.ship
+
+stub module space.weapons
+stub module space.trade
+stub module space.universe
+
+// Spaces and art levels.
+stub type Cell
+stub type Cells
+stub type Items
+stub type Art
+
+stub const cube_tree: Cells
+stub const sectors_around: Cells
+stub const wood_cells: Cells
+stub const patches: Items
+stub const tree_items: Items
+
+stub fn bake_patch(body: Body, cell: Cell) -> Art
+stub fn bake_card(body: Body, size: i32) -> Art
+stub fn to_disc(body: Body, size: i32) -> Art
+stub fn to_tiles(source: any, size: i32, colours: i32) -> Art
+
+// Ships and their designs.
+stub type Id
+stub type Place {
+  name: text
+  over: text
+}
+
+type Detail = full | low
+type Flag = mass_lock
+
+// What the flight rule reads from the engine.
+stub const home: Home
+stub const stick.idle: Stick
+stub const input.stick: Stick
+stub const input.fire: bool
+stub const input.dock: bool
+
+stub fn Home.altitude(on: Home, f: Flight) -> f64
+stub fn Home.dock(on: Home, f: Flight) -> Place?
+stub fn pilot.stick(flight: Flight, prey: Ships?, near: any) -> Stick
+
+// Damage and weapons.
+
+type Weapon {
+  kind: WeaponKind
+  period: num
+  heat: num
+  speed: num
+  life: num
+  energy: f32
+  shields: f32
+  hull: f32
+}
+
+stub fn weapons.of(id: WeaponKind) -> Weapon
+stub fn weapons.aim(flight: Flight, at: Vec3, prey: Ships?, weapon: Weapon) -> Vec3?
+stub fn spheres_hit(at: Vec3, step: Vec3, ship: Ships) -> bool
+
+// Worlds and systems.
+stub type SystemAddress
+stub type BodyAddress
+stub type Air
+stub type Clouds
+stub type Rings
+stub type Surface
+stub type Star
+stub type Settlement
+
+type AirData {
+  clouds: Clouds
+}
+
+type GeneratedBody {
+  address: BodyAddress
+  seed: u32
+  land: Body
+  air: AirData?
+  rings: Rings?
+  surface: Surface?
+}
+
+type SystemData {
+  star: Star
+  bodies: [GeneratedBody]
+}
+
+stub fn universe.generate(address: SystemAddress) -> SystemData
+stub fn universe.place_at(body: GeneratedBody, seconds: num) -> Vec3
+stub fn universe.list_sector(at: SystemAddress, sector: Cell) -> Art
+stub fn universe.sky_cube(at: SystemAddress, size: i32) -> Art
+stub fn settlement.of(body: Body) -> Settlement
+stub fn town.mesh(identity: Settlement, detail: Detail) -> Art
+stub fn trees.of(body: Body, cell: Cell) -> Art
+stub fn docks.at(body: GeneratedBody, f: Flight) -> Place?
+
+// Trade, from packages/trade.
+stub type Ledger {
+  day: num
+  credits: i32
+  hold: i32
+  cargo: [i32]
+}
+
+stub type Good {
+  id: i32
+  name: text
+}
+
+stub type Offer {
+  good: Good
+  stock: i32
+  buy: i32
+  sell: i32
+}
+
+stub type Mission {
+  id: i32
+}
+
+type Tab = market | jobs
+
+stub fn trade.new_ledger() -> Ledger
+stub fn trade.arrive(mut ledger: Ledger, place: Place, day: num) -> text
+stub fn trade.market_of(place: Place, day: num) -> [Offer]
+stub fn trade.board_at(place: Place, day: num, ledger: Ledger) -> [Mission]
+stub fn trade.used(ledger: Ledger) -> i32
+stub fn trade.describe(mission: Mission) -> text
+stub fn trade.deal(mut ledger: Ledger, place: Place, good: Good, tons: i32, day: num) -> text
+stub fn trade.accept(mut ledger: Ledger, mission: Mission) -> text
+
+// What draw and show can put on screen.
+stub fn draw.mesh(art: any, at: Vec3, turn: Quat, wear: Damage) -> Art
+stub fn draw.plume(thrusters: [Thruster], thrust: num) -> Art
+stub fn draw.bubble(bound: f64, strength: num) -> Art
+stub fn draw.bar(value: num) -> Art
+stub fn draw.glow(at: Vec3, kind: WeaponKind) -> Art
+stub fn draw.sprite(art: any, at: Vec3) -> Art
+stub fn draw.air(air: AirData) -> Art
+stub fn draw.clouds(clouds: Clouds, seed: u32) -> Art
+stub fn draw.rings(rings: Rings) -> Art
+stub fn draw.sky(stars: any) -> Art
+stub fn draw.sun(star: Star) -> Art
+stub fn show.readout(value: f64) -> Art
+stub fn show.bar(value: num) -> Art
+stub fn show.flag(flag: Flag) -> Art
+stub fn show.marker(at: Vec3) -> Art
+
+// What a small target's cut reads and draws. A pad is one byte: right, left, up, down, A, B, select, start, low bit first.
+stub const input.pad: u8
+stub fn draw.sheet(art: any, x: q4, y: q4, view: u8) -> Art
+stub fn draw.spot(x: q4, y: q4, look: u8) -> Art
+stub fn show.camera(x: q4, y: q4) -> Art
+stub fn show.meter(at: u8, value: q8, top: q8) -> Art

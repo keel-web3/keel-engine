@@ -1,0 +1,5 @@
+// expect: MOL0406 line 4
+module fixture
+fn f() -> f64 {
+  return Math.random()
+}

@@ -1,0 +1,6 @@
+// expect: MOL0402 line 4
+module fixture
+fn f() -> i32 {
+  x = 1
+  return 0
+}

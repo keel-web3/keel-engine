@@ -1,0 +1,9 @@
+module fixture
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed))
+}
+recipe box(seed: u32) {
+  identity = seed
+  part lid = art(identity)
+  level full = art(identity)
+}

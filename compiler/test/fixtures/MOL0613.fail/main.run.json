@@ -1,0 +1,10 @@
+{
+  "schema": "molten-replay@1",
+  "entry": "main.mol",
+  "seed": 1,
+  "frames": 4,
+  "inputs": [],
+  "digest": "0000000000000000",
+  "checkpoints": {},
+  "source": "baa62df008d6c54da3ab1f876e005395633c1f952f01a26d2a3c959f077ab388"
+}

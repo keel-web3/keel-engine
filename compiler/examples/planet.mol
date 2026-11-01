@@ -1,0 +1,76 @@
+// A world and its sky, from game/system.ts, woods.ts and city.ts. Nothing here says
+// when to load or which level to draw. That comes from the spaces and the art levels.
+
+module space.planet
+
+use space.terrain
+use stubs
+use space.universe
+
+recipe town_art(body: Body) {
+  identity = settlement.of(body)
+  level full = town.mesh(identity, detail: full)
+  level low = town.mesh(identity, detail: low)
+  level tiles = to_tiles(identity, size: 8, colours: 4)
+}
+
+// Every star in a galaxy, about 3e11. Only the window exists.
+space stars(at: SystemAddress) {
+  cells sectors_around
+  keep desktop 120000, phone 30000, n64 256, gbc 40
+  item star(sector) = universe.list_sector(at, sector)
+  level full = universe.sky_cube(at, size: 96)
+  level low = universe.sky_cube(at, size: 64)
+  level tiles = to_tiles(at, size: 8, colours: 4)
+}
+
+space wood(body: Body) {
+  cells wood_cells
+  keep desktop 26000, phone 6000, n64 0, gbc 0
+  item tree(cell) = trees.of(body, cell)
+  level full = tree_items
+}
+
+kind Planet {
+  key address: BodyAddress
+  tier core
+
+  in body: GeneratedBody
+
+  let place = universe.place_at(body, tick / TICK)
+  let land = body.land
+
+  home altitude(f) = length(f.at) - land.radius - terrain.surface_at(unit(f.at), land)
+  home dock(f) = docks.at(body, f)
+
+  draw space ground(land) at place
+  draw air(body.air) at place when body.air tier feature
+  draw clouds(body.air.clouds, body.seed) at place when body.air tier detail rank 1
+  draw rings(body.rings) at place when body.rings tier detail rank 2
+  draw space wood(land) at place when body.surface tier detail rank 3
+  draw town_art(land) at place when body.surface tier feature
+}
+
+kind System {
+  key address: SystemAddress
+  tier core
+
+  art system = universe.generate(address)
+
+  draw sky(stars(address))
+  draw space stars(address) tier feature
+  draw sun(system.star)
+
+  spawn Planet each system.bodies { address: it.address, body: it }
+}
+
+// A world's ground: six faces, four children each. The engine picks the cells.
+space ground(body: Body) {
+  cells cube_tree
+  keep desktop 1500, phone 900, n64 64, gbc 0
+  item patch(cell) = bake_patch(body, cell)
+  level full = patches
+  level card = bake_card(body, size: 512)
+  level disc = to_disc(body, size: 32)
+  level badge = to_tiles(body, size: 16, colours: 4)
+}

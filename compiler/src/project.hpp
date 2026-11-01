@@ -1,0 +1,44 @@
+// What's being compiled: the files named, then every module they reach through `use`. A file's
+// folder is only where a used module is looked for. Nothing is shared by sitting in the same folder.
+#pragma once
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ast.hpp"
+#include "diag.hpp"
+#include "types.hpp"
+
+namespace molten {
+
+struct SourceFile {
+  std::string path;
+  std::string text;
+  bool requested = false;  // Named on the command line, so its diagnostics are reported.
+};
+
+// `fix PATH.art view: eight`: a recipe at one key, as a sheet of sprites made at build time.
+struct SpriteFix {
+  Span span;
+  std::string recipe, view, style, name;
+  int size = 16, colours = 3;
+  std::vector<std::pair<std::string, std::string>> args;  // Named argument, as written.
+};
+
+struct Project {
+  std::string target;        // The target applied, or empty.
+  bool cut = false;          // Some module has a block for it.
+  std::vector<SpriteFix> sprites;
+  std::vector<SourceFile> files;
+  std::vector<std::unique_ptr<Module>> modules;
+  std::unique_ptr<Types> types;
+};
+
+// Reads and parses. Returns false if a file couldn't be read or parsed, with that in `diags`.
+bool load_project(const std::vector<std::string>& paths, Project& project, Diagnostics& diags);
+
+// The file name without its folders. Output must not depend on where the project sits.
+std::string base_name(const std::string& path);
+
+}  // namespace molten

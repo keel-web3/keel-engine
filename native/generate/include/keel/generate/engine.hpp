@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <set>
 #include <map>
 #include <memory>
 #include <optional>
@@ -111,13 +112,17 @@ struct Config {
   TargetProfile target;
   /** May be null: first_run then means live. */
   Store* cache = nullptr;
-  /** May be null: build then means live. */
+  /** May be null: build then means live, with a warning. */
   const Pack* pack = nullptr;
+  /** Told once a path of a `build` piece the pack can't give. Null: stderr. */
+  std::function<void(const std::string&)> warn;
 };
 
 class Engine {
  public:
   explicit Engine(Config config);
+  /** Every `build` path the target names that the pack doesn't hold. A release build refuses these. */
+  std::vector<std::string> missing_from_pack(const Pack& pack) const;
   void add(std::string name, Source source);
   /** This build's engine digest. */
   static std::string_view built_digest();
@@ -165,6 +170,7 @@ class Engine {
   std::size_t pooled_bytes_ = 0;
   std::uint64_t clock_ = 0;
   Stats stats_;
+  std::set<std::string> warned_;
 };
 
 /** Many paths behind one progress bar, a few slices at a time. */

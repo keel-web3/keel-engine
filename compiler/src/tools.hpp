@@ -1,0 +1,123 @@
+// The commands agents ask: run a slice, read it and change it. Each answers with JSON under --json.
+#pragma once
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ast.hpp"
+#include "diag.hpp"
+#include "json_read.hpp"
+#include "lower_cpp.hpp"
+#include "project.hpp"
+
+namespace molten {
+
+struct Args {
+  std::vector<std::string> plain;
+  std::string target;
+  std::string out;
+  std::string emcc = "emcc";
+  bool json = false;
+  bool write = false;
+  bool check = false;
+  bool partial = false;
+  bool keep_all = false;
+  bool strict = false;
+  bool mark_fail = false;
+  bool update = false;
+  std::string module, lang, proved;
+  std::string bad;
+  std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
+  std::map<std::string, std::string> opts;                 // --replay FILE and the like.
+  std::vector<std::string> sets, inputs;                   // --set input.fire=true, --input '{...}'.
+  std::string opt(const std::string& name, const std::string& otherwise = "") const {
+    auto it = opts.find(name);
+    return it == opts.end() ? otherwise : it->second;
+  }
+};
+
+using Items = std::vector<std::pair<Diagnostic, std::string>>;
+
+int report(const Items& items, bool json, const char* severity, bool ok);
+int tool_error(Code code, const std::string& where, const std::string& message, bool json);
+int usage(const std::string& message, bool json);
+Items visible(const Project& project, Diagnostics& diags);
+Items all_errors(const Project& project, Diagnostics& diags);
+std::string shell_quote(const std::string& s);
+std::string sha256(const std::string& text);
+void lower_all(Project& project, const Reached& reached, std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
+std::string read_file(const std::string& path, bool* ok = nullptr);
+
+// molten.cpp text for a run: game_snapshot, game_step and main.
+extern const char* const kRunMain;
+
+// A recipe at one key: its triangles, and its hull, trim and glow colours if it has them.
+int recipe_mesh(const std::string& where, const std::string& name, const std::vector<std::pair<std::string, std::string>>& args, const Args& a, std::vector<float>& art, std::vector<double>& colours);
+int run_build_target(const Args& a);
+int run_fit_target(const Args& a);
+
+// A compiled slice, ready to play replay files.
+struct Slice {
+  std::string entry;   // The .mol file.
+  std::string exe;
+  std::string source;  // sha256 of every source it was built from.
+  std::vector<ProbeNumber> numbers;  // A probe build: every number it can change.
+};
+
+// Reports its own errors, and returns -1 when it could carry on, or the exit code when it couldn't.
+int build_slice(const std::string& entry, bool json, Slice& out, bool probe = false);
+
+struct Ran {
+  std::vector<JsonValue> snapshots;
+  std::vector<JsonValue> always;
+  JsonValue done;
+  JsonValue trace;
+  std::string raw;
+};
+// `env` goes before the command, as MOLTEN_TRY='a=1'.
+bool play(const Slice& slice, const std::string& replay_file, const std::vector<long long>& at, Ran& out, const std::string& env = "");
+
+int recipe_program(Project& project, Module& home, Decl& recipe, const std::vector<std::pair<std::string, std::string>>& named, const std::string& name, const std::string& path, bool json, const std::string& art_file, std::string& output);
+Decl* find_recipe(Project& project, const std::string& name, Module*& home);
+bool lookup(const JsonValue& snap, const std::string& path, JsonValue& out, std::string& error);
+
+// A recipe build with its numbers open to change, for `try`.
+struct RecipeProbe {
+  bool on = false;
+  std::string exe;
+  std::vector<ProbeNumber> numbers;
+};
+extern RecipeProbe recipe_probe;
+std::string resolve_set(const std::string& set, const std::vector<ProbeNumber>& numbers);
+
+bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error);
+
+// Finding a thing by its path.
+struct Found {
+  Module* module = nullptr;
+  Decl* decl = nullptr;   // What the path names.
+  Decl* owner = nullptr;  // The kind, state or type it's a member of.
+  long long row = -1;     // Ship[3]
+  std::vector<std::string> rest;  // Field names past the declaration, as flight.at.
+};
+bool find_path(Project& project, const std::string& path, Found& out);
+std::string where_of(const Project& project, const Decl& d);
+// The folder or file a command reads when none is named: a .mol path, or the current folder.
+std::string project_path(const std::vector<std::string>& plain, size_t index);
+std::string replay_entry(const std::string& replay_file, const JsonValue& replay);
+
+int run_snapshot(const Args& a);
+int run_step(const Args& a);
+int run_replay(const Args& a);
+int run_test(const Args& a);
+int run_try(const Args& a);
+int run_see(const Args& a);
+int run_diff(const Args& a);
+int run_impact(const Args& a);
+int run_explain(const Args& a);
+int run_fit(const Args& a);
+int run_agents(const Args& a);
+int run_why(const Args& a);
+
+}  // namespace molten

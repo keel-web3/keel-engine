@@ -1,0 +1,632 @@
+// The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
+// `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const compiler = resolve(here, '..')
+const args = process.argv.slice(2)
+const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
+const only = flag('--only')
+const bin = flag('--bin') ?? join(compiler, 'build/molten')
+const fast = args.includes('--fast')
+const scratch = join(compiler, 'build/test')
+let failed = 0
+let passed = 0
+const fail = (name, why) => { failed += 1; console.log(`FAIL  ${name}: ${why}`) }
+const ok = (name) => { passed += 1; if (only) console.log(`pass  ${name}`) }
+const check = (name, condition, why = 'not as expected') => (condition ? ok(name) : fail(name, why))
+
+function molten(...argv) {
+  const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: compiler })
+  return { code: r.status, out: r.stdout, err: r.stderr }
+}
+
+function diagnostics(result) {
+  try {
+    return JSON.parse(result.out).diagnostics ?? null
+  } catch {
+    return null
+  }
+}
+
+if (!flag('--bin')) execFileSync(join(compiler, 'build.sh'), { stdio: 'inherit' })
+rmSync(scratch, { recursive: true, force: true })
+mkdirSync(scratch, { recursive: true })
+
+// --- One pass and one fail fixture per code, and nothing left over. ---
+
+const catalog = JSON.parse(molten('codes', '--json').out)
+const codes = catalog.map((c) => c.code)
+const fixtures = join(here, 'fixtures')
+
+// Each code has one .pass and one .fail. `CODE.name.fail.mol` files add more ways to trip the same code.
+const extraFails = (code) => readdirSync(fixtures).filter((f) => f.startsWith(`${code}.`) && f.endsWith('.fail.mol') && f !== `${code}.fail.mol`).map((f) => f.slice(0, -'.mol'.length))
+
+function runFixture(name, entry, path) {
+  const text = readFileSync(entry, 'utf8')
+  const run = text.match(/^\/\/ run: (.*)$/m)?.[1]
+  const argv = run
+    ? run.replaceAll('{file}', path).replaceAll('{out}', join(scratch, name)).split(' ').filter(Boolean)
+    : ['check', path]
+  return { text, result: molten(...argv, '--json') }
+}
+
+for (const code of only ? [only] : codes) {
+  for (const name of [`${code}.pass`, `${code}.fail`, ...extraFails(code)]) {
+    const side = name.endsWith('.pass') ? 'pass' : 'fail'
+    const file = join(fixtures, `${name}.mol`)
+    const folder = join(fixtures, name)
+    const entry = existsSync(file) ? file : join(folder, 'main.mol')
+    if (!existsSync(entry)) {
+      fail(name, 'no fixture')
+      continue
+    }
+    const { text, result } = runFixture(name, entry, entry)
+    const found = diagnostics(result)
+    if (found === null) {
+      // Plain output from a command that succeeded, such as fmt or outline, isn't JSON.
+      check(name, side === 'pass' && result.code === 0, `not JSON: ${result.out.slice(0, 80)}`)
+      continue
+    }
+    if (side === 'pass') {
+      const errors = found.filter((d) => d.severity === 'error')
+      check(name, result.code === 0 && errors.length === 0 && found.length === 0, JSON.stringify(found.map((d) => d.code)))
+      continue
+    }
+    const want = text.match(/^\/\/ expect: (MOL\d+)(?: line (\d+))?$/m)
+    if (want === null || want[1] !== code) {
+      fail(name, 'the fixture has no matching expect line')
+      continue
+    }
+    const hits = found.filter((d) => d.code === code)
+    const others = found.filter((d) => d.code !== code)
+    check(name + ' fails', result.code !== 0, 'exit code 0')
+    check(name + ' reports it', hits.length > 0, JSON.stringify(found.map((d) => `${d.code}:${d.span.line}`)))
+    check(name + ' reports only it', others.length === 0, JSON.stringify(others.map((d) => `${d.code}:${d.span.line}`)))
+    if (want[2]) check(name + ' on its line', hits.some((d) => d.span.line === Number(want[2])), JSON.stringify(hits.map((d) => d.span.line)))
+    for (const d of hits) check(name + ' is complete', d.why && d.fix && typeof d.safe === 'boolean' && d.span.line > 0 && d.message, JSON.stringify(d))
+  }
+}
+
+if (only) {
+  console.log(failed === 0 ? 'passed' : 'failed')
+  process.exit(failed === 0 ? 0 : 1)
+}
+
+for (const entry of readdirSync(fixtures)) {
+  const code = entry.split('.')[0]
+  check(`fixture ${entry} belongs to a code`, codes.includes(code))
+}
+check('catalog codes are unique', new Set(codes).size === codes.length)
+for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && c.fix)
+
+// --- The four M0 files, byte for byte. ---
+
+const examples = join(compiler, 'examples')
+for (const file of ['terrain', 'flight', 'ship', 'hull', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
+  const r = molten('check', join(examples, `${file}.mol`), '--json')
+  check(`${file}.mol checks clean`, r.code === 0, r.out)
+}
+
+// planet.mol passes `land`, a GeneratedBody's surface, not the body, to town_art. Passing `body` is a type error.
+{
+  const r = molten('check', join(examples, 'planet.mol'), '--json')
+  check('planet.mol is clean', r.code === 0, r.out)
+  const folder = join(scratch, 'planet-broken')
+  mkdirSync(folder)
+  for (const file of readdirSync(examples).filter((f) => f.endsWith('.mol'))) {
+    const text = readFileSync(join(examples, file), 'utf8')
+    writeFileSync(join(folder, file), file === 'planet.mol' ? text.replace('draw town_art(land) at', 'draw town_art(body) at') : text)
+  }
+  const found = diagnostics(molten('check', folder, '--json')) ?? []
+  check('passing `body` to town_art is a type error', found.length === 1 && found[0].code === 'MOL0301' && found[0].span.line === 51, JSON.stringify(found))
+}
+
+// A build stands on the files it loads, so an error in one of them is reported, not hidden behind a crash.
+{
+  const folder = join(scratch, 'broken-use')
+  mkdirSync(folder)
+  for (const file of readdirSync(examples).filter((f) => f.endsWith('.mol'))) {
+    const text = readFileSync(join(examples, file), 'utf8')
+    writeFileSync(join(folder, file), file === 'world.mol' ? text.replace('fn along(n: i32) -> f64 {', 'fn along(n: i32) -> f64 { let') : text)
+  }
+  const r = molten('build', '--target', 'cpp', join(folder, 'one_planet.mol'), '-o', join(scratch, 'broken-use-out'), '--json')
+  check('a build reports errors in files it uses', r.code === 1 && diagnostics(r)?.some((d) => d.code === 'MOL0110' && d.file.endsWith('world.mol')), `${r.code} ${r.out.slice(0, 200)}`)
+}
+
+// `lose` runs the kind's wear line. No name is special: this kind calls its var `marks` and has no damage model.
+{
+  const out = join(scratch, 'wear')
+  const built = molten('build', '--target', 'cpp', join(fixtures, 'MOL0424.pass.mol'), '-o', out)
+  check('a wear line under any name lowers', built.code === 0, built.out)
+  const text = readFileSync(join(out, 'fixture.hpp'), 'utf8')
+  check('lose runs the wear line', text.includes('t.marks[r] = Damage{mol::add(t.marks[r].blows, part)};'), text.slice(0, 200))
+  writeFileSync(join(out, 'use.cpp'), '#include "fixture.hpp"\nint main() {}\n')
+  const compiled = spawnSync('clang++', ['-std=c++20', '-fsyntax-only', `-I${out}`, join(out, 'use.cpp')], { encoding: 'utf8' })
+  check('that output compiles', compiled.status === 0, compiled.stderr.slice(0, 300))
+}
+
+// Names are per module: the same type, event, recipe and kind in two modules, in one build.
+{
+  const folder = join(fixtures, 'MOL0211.pass')
+  const out = join(scratch, 'names')
+  const built = molten('build', '--target', 'cpp', join(folder, 'main.mol'), '-o', out, '--keep-all')
+  check('two modules with the same names build together', built.code === 0, built.out)
+  check('each recipe keeps its own manifest', existsSync(join(out, 'left.box.parts.json')) && existsSync(join(out, 'right.box.parts.json')))
+  writeFileSync(join(out, 'use.cpp'), '#include "left.hpp"\n#include "right.hpp"\nint main() {\n  fix::left::Crates a; fix::right::Crates b; fix::left::Look l{1u}; fix::right::Look r{uint64_t(2)};\n  fix::left::ping p{}; p.n = 1; fix::right::ping q{}; q.n = 1.5;\n  a.hits.push_back(0); b.hits.push_back(0); a.count = b.count = 1;\n  fix::left::on_ping(a, 0, p); fix::right::on_ping(b, 0, q);\n  return a.hits[0] == 1 && b.hits[0] == 1.5 && sizeof(l) != sizeof(r) ? 0 : 1;\n}\n')
+  const exe = join(out, 'use')
+  const compile = spawnSync('clang++', ['-std=c++20', `-I${out}`, join(out, 'use.cpp'), '-DMOLTEN_STUBS', '-o', exe], { encoding: 'utf8' })
+  check('that output compiles, with both of each', compile.status === 0, compile.stderr.slice(0, 400))
+  if (compile.status === 0) check('each handler is its own', spawnSync(exe).status === 0)
+  check('a whole folder checks, with a Look in two modules', molten('check', examples, '--json').code === 0)
+}
+
+// --- fmt. ---
+
+for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stubs', 'damage', 'ships', 'gun', 'fleet', 'wreck', 'crate', 'world', 'one_planet', 'game', 'alpha', 'beta', 'pair']) {
+  const r = molten('fmt', join(examples, `${file}.mol`), '--check')
+  check(`${file}.mol is already formatted`, r.code === 0, r.out)
+}
+{
+  const messy = join(here, 'format/messy.mol')
+  const expected = readFileSync(join(here, 'format/messy.expected.mol'), 'utf8')
+  const once = molten('fmt', messy).out
+  check('fmt gives the expected bytes', once === expected, once)
+  const copy = join(scratch, 'formatted.mol')
+  writeFileSync(copy, once)
+  check('fmt is idempotent', molten('fmt', copy).out === once)
+  const comments = (text) => text.split('\n').filter((l) => l.includes('//')).length
+  check('fmt keeps every comment', comments(readFileSync(messy, 'utf8')) === comments(once))
+  check('fmt refuses a file that does not parse', molten('fmt', join(fixtures, 'MOL0110.fail.mol')).code !== 0)
+}
+
+// --- AGENTS.md: small, current, and every error it lists is what the compiler flags. ---
+
+{
+  const text = molten('agents').out
+  check('AGENTS.md is at most 8 KB', Buffer.byteLength(text) <= 8192, String(Buffer.byteLength(text)))
+  check('AGENTS.md is generated', text === readFileSync(join(compiler, 'AGENTS.md'), 'utf8'), 'run molten agents -o AGENTS.md')
+  const listed = JSON.parse(molten('agents', '--json').out).errors
+  check('AGENTS.md lists errors', listed.length >= 20, String(listed.length))
+  for (const { code, line } of listed) {
+    const entry = join(fixtures, `${code}.fail.mol`)
+    const { text: source, result } = runFixture(`${code}.fail`, entry, entry)
+    const hits = (diagnostics(result) ?? []).filter((d) => d.code === code)
+    const lines = source.split('\n')
+    check(`AGENTS.md ${code}: its bad line is the flagged line`, hits.some((d) => lines[d.span.line - 1].trim() === line), JSON.stringify([line, hits.map((d) => lines[d.span.line - 1])]))
+    check(`AGENTS.md ${code} is in the table`, text.includes(`| ${code} | \`${line}\` |`))
+  }
+  const sample = text.split('```')[1]
+  const file = join(scratch, 'agents-sample.mol')
+  writeFileSync(file, sample)
+  const r = molten('check', file, '--json')
+  check('AGENTS.md: its language sample checks', r.code === 0, r.out.slice(0, 400))
+  for (const { 1: command } of text.matchAll(/^\| `([a-z]+)[ `]/gm)) {
+    const help = spawnSync(bin, ['help'], { encoding: 'utf8' }).stdout
+    check(`AGENTS.md command ${command} exists`, help.includes(`molten ${command} `))
+  }
+}
+
+// --- A run is a seed and inputs: the same file gives the same tables and ticks. ---
+
+{
+  const folder = join(scratch, 'runs')
+  mkdirSync(folder, { recursive: true })
+  const slice = join(folder, 'slice.mol')
+  const base = readFileSync(join(here, 'protocol/slice.mol'), 'utf8')
+  writeFileSync(slice, base)
+  const run = join(folder, 'a.run.json')
+  const json = (...argv) => JSON.parse(molten(...argv, '--json').out)
+  const stepped = json('step', slice, '--ticks', '30', '--seed', '9', '--save', run, '--input', '{"send":"bump","to":2,"value":{"by":5}}')
+  check('step keeps the run in a file', existsSync(run) && JSON.parse(readFileSync(run, 'utf8')).frames === 30)
+  const first = json('snapshot', '--replay', run)
+  const second = json('snapshot', '--replay', run)
+  check('a run gives the same bytes twice', JSON.stringify(first) === JSON.stringify(second) && first.digest === stepped.digest, first.digest)
+  check('a snapshot has every table', first.tables.map((t) => t.name).join() === 'Count,game' && first.tables[0].columns.hits[1] === 5, JSON.stringify(first.tables))
+  check('a snapshot has lets', first.lets.Count[1].twice === first.tables[0].columns.n[1] * 2)
+  check('the seed reaches the game', first.tables[1].columns.seed[0] === 9)
+  check('replay holds', molten('replay', run).code === 0)
+  const other = json('step', slice, '--ticks', '30', '--seed', '10')
+  check('another seed is another digest', other.digest !== first.digest)
+  check('a run steps on from its file', json('step', '--replay', run, '--ticks', '5').frame === 35)
+  check('a path into a snapshot', json('snapshot', '--replay', run, 'Count[1].hits').value === 5)
+  check('a frame before the end', json('snapshot', '--replay', run, '--frame', '12').tick === 12)
+
+  // Rows and order: a planted change of each kind gives its own first frame.
+  const old = join(folder, 'old')
+  mkdirSync(old, { recursive: true })
+  writeFileSync(join(old, 'slice.mol'), base)
+  writeFileSync(slice, base.replace('hits = hits + b.by', 'hits = hits + b.by + 1'))
+  const late = join(folder, 'b.run.json')
+  writeFileSync(late, JSON.stringify({ schema: 'molten-replay@1', entry: 'slice.mol', seed: 1, frames: 12, inputs: [{ frame: 7, send: 'bump', to: 1, value: { by: 2 } }] }))
+  const split = spawnSync(bin, ['diff', '--replay', late, '--before', join(old, 'slice.mol'), '--json'], { encoding: 'utf8', cwd: compiler })
+  const told = JSON.parse(split.stdout)
+  check('diff finds the first frame two versions split', told.firstFrame === 8 && told.changes[0].column === 'hits' && told.changes[0].before === 2 && told.changes[0].now === 3 && split.status === 3, split.stdout.slice(0, 300))
+  const same = spawnSync(bin, ['diff', '--replay', late, '--before', slice, '--json'], { encoding: 'utf8', cwd: compiler })
+  check('diff of a thing with itself is the same', same.status === 0 && JSON.parse(same.stdout).same === true, same.stdout.slice(0, 200))
+  writeFileSync(slice, base)
+
+  // A test must have failed before: same source can't count, and failing now can't pass.
+  const proof = join(folder, 'one.replay.json')
+  writeFileSync(proof, JSON.stringify({ schema: 'molten-replay@1', entry: 'slice.mol', seed: 1, frames: 3, inputs: [], expect: [{ frame: 3, path: 'Count[0].hits', equals: 1 }] }))
+  check('mark-fail records the failure', diagnostics(molten('replay', proof, '--mark-fail', '--json')).some((d) => d.code === 'MOL0617'))
+  const unfixed = diagnostics(molten('test', slice, '--json')) ?? []
+  check('test refuses the source it failed on', unfixed.some((d) => d.code === 'MOL0616' || d.code === 'MOL0617'), JSON.stringify(unfixed))
+  writeFileSync(slice, base.replace('var hits: i32 = 0', 'var hits: i32 = 1'))
+  const fixed = molten('test', slice, '--json')
+  check('test passes once it was fixed', fixed.code === 0, fixed.out.slice(0, 300))
+  writeFileSync(slice, base)
+  const pinned = join(folder, 'pin.replay.json')
+  const bare = join(folder, 'bare.replay.json')
+  writeFileSync(bare, JSON.stringify({ schema: 'molten-replay@1', entry: 'slice.mol', seed: 1, frames: 3, inputs: [] }))
+  const unstamped = spawnSync(bin, ['replay', bare], { encoding: 'utf8', cwd: compiler })
+  check('a replay with no digest says it pins nothing, not that the source changed', /no digest stamped/.test(unstamped.stdout) && !/source changed/.test(unstamped.stdout), unstamped.stdout.slice(0, 300))
+  const pin = spawnSync(bin, ['replay', late, '--expect', 'Count[0].hits=9', '--save', pinned, '--json'], { encoding: 'utf8', cwd: compiler })
+  check('--expect pins a value in a new file, and leaves the run alone', pin.status !== 0 && JSON.parse(readFileSync(pinned, 'utf8')).expect[0].equals === 9 && JSON.parse(readFileSync(late, 'utf8')).expect === undefined, pin.stdout.slice(0, 300))
+}
+
+{
+  const entry = join(examples, 'ship.mol')
+  const run = join(examples, 'six_ships.run.json')
+  const json = (...argv) => JSON.parse(molten(...argv, '--json').out)
+  const impact = json('impact', 'Ship.shield', entry)
+  const spots = (list) => list.map((s) => s.in).join()
+  check('impact finds both writes', spots(impact.writes) === 'Ship.recharge,Ship.hit', spots(impact.writes))
+  check('impact finds a join shorthand', impact.reads.some((s) => s.kind === 'join'), spots(impact.reads))
+  check('impact follows a let to its readers', impact.through.some((t) => t.via === 'Ship.shield_share' && t.reads.some((s) => s.kind === 'show')), JSON.stringify(impact.through.map((t) => t.via)))
+  const why = json('why', 'Ship.cap', '--replay', run, '--frame', '300', '--row', '1')
+  check('why gives the chain with real numbers', why.chain.value === 600 && why.chain.reads[0].name === 'locked' && why.chain.reads[0].value === true && why.chain.reads[0].reads[0].value === 3, JSON.stringify(why).slice(0, 300))
+  const explain = json('explain', 'Ship.recharge', entry)
+  check('explain sets the source by its C++', explain.source.includes('rule recharge') && explain.cpp.includes('inline void recharge('), JSON.stringify(explain).slice(0, 200))
+  check('explain knows a code', json('explain', 'MOL0302').title === 'numbers don\'t mix')
+  const one = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry)
+  const again = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry)
+  const png = readFileSync(one.image)
+  check('see draws the same pixels twice', one.pixels === again.pixels && one.triangles === 20 && one.coverage > 0, JSON.stringify(one))
+  check('see gives the bounds', one.bounds.z[1] > one.bounds.z[0], JSON.stringify(one.bounds))
+  check('see writes a PNG', png.subarray(1, 4).toString() === 'PNG')
+  const front = json('see', 'ship(seed: 7, role: fighter).gun[0]', entry, '--view', 'front')
+  check('a view is a different picture', front.pixels !== one.pixels)
+  const folder = join(scratch, 'seeing')
+  mkdirSync(folder, { recursive: true })
+  for (const f of readdirSync(examples)) if (f.endsWith('.mol') || f.endsWith('.bin') || f.endsWith('.hpp')) writeFileSync(join(folder, f), readFileSync(join(examples, f)))
+  rmSync(join(folder, 'vectors'), { recursive: true, force: true })
+  execFileSync('cp', ['-R', join(examples, 'vectors'), join(folder, 'vectors')])
+  const art = join(folder, 'gun.replay.json')
+  const expect = (pixels) => writeFileSync(art, JSON.stringify({ schema: 'molten-replay@1', entry: 'ship.mol', seed: 1, frames: 0, inputs: [], expect: [{ see: 'ship(seed: 7, role: fighter).gun[0]', pixels }] }))
+  expect(one.pixels)
+  check('a replay can pin art', molten('replay', art).code === 0, molten('replay', art).out.slice(0, 200))
+  expect('0000000000000000')
+  check('art that differs fails the replay', diagnostics(molten('replay', art, '--json')).some((d) => d.code === 'MOL0617'))
+  const known = json('why', 'ASSIST_GAIN', entry)
+  check('why gives a constant and who reads it', known.value === '2.5' && known.reads.some((r) => r.in === 'assist_axis'), JSON.stringify(known).slice(0, 200))
+  const deep = json('why', 'Ship.speed', '--replay', run, '--frame', '300', '--row', '1').chain.reads[0]
+  check('why walks a writer down to its constants', deep.calls.some((c) => c.startsWith('assist_axis')) && deep.consts.some((c) => c.startsWith('ASSIST_GAIN = 2.5')), JSON.stringify(deep).slice(0, 300))
+  const inside = json('why', 'Ship.flight', '--replay', run, '--frame', '300', '--row', '1', '--into', 'assist_axis', '--depth', '1').inside
+  check('why reaches into a fn, with its arguments', inside.length === 1 && inside[0].fn === 'assist_axis' && typeof inside[0].args.have === 'number' && typeof inside[0].returns === 'number', JSON.stringify(inside).slice(0, 300))
+  const opened = json('why', 'Ship.flight', '--replay', run, '--frame', '300', '--row', '1', '--depth', '1').inside
+  const stepped = opened.find((c) => c.fn === 'step')
+  check('why shows a let in a fn, beside its source', stepped?.body.some((b) => b.let === 'spin' && b.source.startsWith('let spin') && b.value.length === 3), JSON.stringify(stepped?.body?.[0]).slice(0, 300))
+  const table = json('why', 'Ship.design', '--replay', run, '--row', '1', '--into', 'flight_of', '--depth', '1').inside
+  check('why opens the fn that made a row\'s art', table[0]?.returns?.forward === 90, JSON.stringify(table).slice(0, 300))
+  const wrongRow = json('why', 'Ship.flight', '--replay', run, '--frame', '300', '--row', '0', '--into', 'assist_axis', '--depth', '1').inside
+  check('why traces the row it was asked about', JSON.stringify(wrongRow) !== JSON.stringify(inside), JSON.stringify(wrongRow).slice(0, 200))
+  const asIs = json('try', 'Ship[1].speed', '--replay', run, '--frame', '300')
+  check('try leaves a value as a plain build gives it', asIs.value === json('snapshot', '--replay', run, 'Ship[1].speed', '--frame', '300').value, JSON.stringify(asIs).slice(0, 200))
+  const nudged = json('try', 'Ship[1].speed', '--replay', run, '--frame', '300', '--set', 'ASSIST_GAIN=2')
+  check('try --set changes a number with no edit', nudged.value !== asIs.value, String(nudged.value))
+  const found = json('try', `Ship[1].speed=${nudged.value}`, '--replay', run, '--frame', '300')
+  const best = found.numbers.find((n) => n.exact)
+  check('try finds the number and value behind a wanted result', best?.number === 'flight.mol:21:26' && best.solved === '2', JSON.stringify(found.numbers.slice(0, 3)).slice(0, 400))
+  const gunPath = 'ship(seed: 7, role: fighter).gun[0]'
+  const gun = json('try', gunPath, examples)
+  check('try says which numbers move a part', gun.numbers.length > 4 && gun.numbers.every((n) => n.parts.includes('gun[0]')), JSON.stringify(gun.numbers.slice(0, 2)).slice(0, 300))
+  const wide = gun.numbers.find((n) => n.written.length <= 4 && Number(n.written) > 0)
+  const shifted = json('try', gunPath, examples, '--set', `${wide.number}=${Number(wide.written) * 1.5}`)
+  check('try --set changes art with no edit', shifted.pixels !== gun.pixels, shifted.pixels)
+  const gives = json('try', gunPath, examples, '--pixels', shifted.pixels)
+  check('try finds the number behind wanted pixels', gives.gives.some((g) => g.number === wide.number && Number(g.value) === Number(wide.written) * 1.5), JSON.stringify(gives.gives).slice(0, 300))
+  const graph = json('see', 'Ship.shield', '--replay', run, '--row', '1')
+  check('see graphs a value over a run', graph.series.length >= 12 && graph.series[0].value === 5000 && graph.series.at(-1).value === 4680, JSON.stringify(graph.series.slice(0, 2)))
+  const map = json('see', 'Ship', '--replay', run)
+  check('see maps a table by where it is, not its input', map.field === 'flight.at' && map.count === 6, JSON.stringify(map))
+  const fit = join(fixtures, 'MOL0513.pass.mol')
+  const cut = json('fit', fit, '--target', 'desktop', '--budget', '170')
+  check('fit drops the lowest rank first', cut.lowered.length === 1 && cut.lowered[0].rank === 1 && cut.kept.length === 2, JSON.stringify(cut.lowered))
+  check('fit with room keeps all', json('fit', fit, '--target', 'desktop', '--budget', '999').lowered.length === 0)
+  const shipFit = json('fit', entry, '--target', 'phone')
+  check('fit names what stays wrapped', shipFit.wrapped.length > 0 && shipFit.reachesSmallTargets === false)
+  const engine = spawnSync('node', ['--no-warnings', join(here, 'protocol/compare.ts'), bin], { encoding: 'utf8' })
+  check('game_snapshot fits a TS engine, to the byte', engine.status === 0, engine.stdout.slice(0, 400))
+  const planted = spawnSync('node', ['--no-warnings', join(here, 'protocol/compare.ts'), bin, '--plant'], { encoding: 'utf8' })
+  check('that comparison sees one bit of a real change', planted.status === 1, planted.stdout.slice(0, 200))
+}
+
+// --- outline. ---
+
+{
+  const text = molten('outline', 'Ship', examples).out
+  check('outline matches its snapshot', text === readFileSync(join(here, 'outline/Ship.txt'), 'utf8'), text)
+  const json = JSON.parse(molten('outline', 'Ship', examples, '--json').out)
+  check('outline --json names the kind', json.kind === 'kind' && json.name === 'Ship' && json.file.endsWith('ship.mol'))
+  const shield = json.members.find((m) => m.name === 'shield_share')
+  check('outline --json gives inferred types', shield?.type === 'num', JSON.stringify(shield))
+  const body = JSON.stringify(json)
+  check('outline has no rule bodies', !body.includes('shield_wait - 1') && !text.includes('spawn Bolt'))
+}
+
+// --- check --json is the same bytes every time. ---
+
+{
+  const a = molten('check', join(examples, 'planet.mol'), '--json').out
+  const b = molten('check', join(examples, 'planet.mol'), '--json').out
+  check('check --json repeats exactly', a === b)
+}
+
+// --- Lowered semantics, compiled and run under the undefined behaviour sanitizer. ---
+
+{
+  const out = join(scratch, 'lower')
+  mkdirSync(out)
+  const built = molten('build', '--target', 'cpp', join(here, 'lower/numbers.mol'), '-o', join(out, 'gen'))
+  check('numbers.mol lowers in full', built.code === 0, built.out)
+  const exe = join(out, 'numbers')
+  {
+    // A planet: home, draw space and spawn each are all C++ now, with no --partial, and what it writes compiles.
+    const planet = join(out, 'planet')
+    const whole = molten('build', '--target', 'cpp', join(here, '../examples/planet.mol'), '-o', planet)
+    check('planet.mol builds without --partial', whole.code === 0 && !/Partial build/.test(readFileSync(join(planet, 'planet.hpp'), 'utf8')), whole.out.slice(0, 400))
+    writeFileSync(join(planet, 'all.cpp'), '#include "molten_world.hpp"\nint main() {}\n')
+    const typed = spawnSync('clang++', ['-std=c++20', '-fsyntax-only', '-w', `-I${planet}`, join(planet, 'all.cpp')], { encoding: 'utf8' })
+    check('planet.mol\'s C++ compiles', typed.status === 0, typed.stderr.slice(0, 400))
+  }
+  {
+    const each = spawnSync(bin, ['replay', join(here, 'each/each.replay.json'), '--json'], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: join(here, '../examples') } })
+    check('spawn each makes one row per item, once, from its row', each.status === 0, each.stdout.slice(0, 500))
+  }
+  for (const name of ['plain', 'cut']) {
+    const held = spawnSync(bin, ['replay', join(here, `motion/${name}.replay.json`), '--json'], { encoding: 'utf8', cwd: compiler })
+    check(`fix on anim and camera: the ${name} build reads its own frames, view and camera`, held.status === 0, held.stdout.slice(0, 500))
+  }
+  for (const [name, line, code] of [['frames', 'fix Car.anim.drive frames: 0', 'MOL0515'], ['view', 'fix Car.anim.drive view: sideways', 'MOL0515'], ['name', 'fix Car.anim.nope frames: 4', 'MOL0514'], ['owner', 'fix Bus.anim.drive frames: 4', 'MOL0514'], ['field', 'fix Car.anim.drive speed: 4', 'MOL0514'], ['camera value', 'fix game.camera = sideways', 'MOL0'], ['camera owner', 'fix Car.camera view: top', 'MOL0514']]) {
+    const bad = join(out, 'motion_bad.mol')
+    writeFileSync(bad, readFileSync(join(here, 'motion/motion.mol'), 'utf8').replace(line.includes('camera') ? 'fix game.camera = top_down' : 'fix Car.anim.drive frames: 4 view: top', line))
+    const got = spawnSync(bin, ['build', '--target', 'gbc', bad, '-o', join(out, 'motion_bad'), '--json'], { encoding: 'utf8', cwd: compiler })
+    check(`a bad motion fix is refused: ${name}`, got.status !== 0 && got.stdout.includes(code), (got.stdout + got.stderr).slice(0, 300))
+  }
+  {
+    // Save and load through the real stores: a folder natively, localStorage in WASM. A bad save starts a new game.
+    const folder = join(out, 'save')
+    mkdirSync(folder, { recursive: true })
+    const made = spawnSync(bin, ['step', join(here, 'save/keep.mol'), '--ticks', '1', '--seed', '1', '--save', join(folder, 'x.json')], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_RUN_SOURCE: folder } })
+    check('save: the game is written', made.status === 0, (made.stdout + made.stderr).slice(0, 300))
+    const host = join(folder, 'keep')
+    const built = spawnSync('clang++', ['-std=c++20', '-O1', '-w', `-I${folder}`, join(here, 'save/keep.cpp'), '-o', host], { encoding: 'utf8' })
+    check('save: the host compiles', built.status === 0, built.stderr.slice(0, 600))
+    const store = join(folder, 'store')
+    const go = (mode) => spawnSync(host, [mode, store], { encoding: 'utf8' }).stdout.trim()
+    check('save: a first run has nothing to load', go('run') === '25 25 0', go.name)
+    const file = join(store, 'keep-test.save')
+    check('save: load brings back only what save names', go('load') === '26 1 1')
+    const good = readFileSync(file, 'utf8')
+    check('save: the file names its schema', JSON.parse(good).schema === 'molten-save@1')
+    writeFileSync(file, good.replace('"coins":26', '"coins":999'))
+    check('save: a changed file is refused', go('load') === '1 1 0')
+    writeFileSync(file, good.slice(0, good.length - 9))
+    check('save: a cut file is refused', go('load') === '1 1 0')
+    writeFileSync(file, good.replace('molten-save@1', 'molten-save@9'))
+    check('save: another schema is refused', go('load') === '1 1 0')
+    rmSync(store, { recursive: true, force: true })
+    writeFileSync(store, 'not a folder')
+    check('save: a store that can\'t write still plays', go('run') === '25 25 0')
+    if (spawnSync('emcc', ['--version'], { encoding: 'utf8' }).status === 0) {
+      const page = join(folder, 'keep.mjs')
+      const wasm = spawnSync('emcc', ['-std=c++20', '-O1', '-w', `-I${folder}`, join(here, 'save/keep.cpp'), '-sMODULARIZE', '-sEXPORT_ES6', '-sENVIRONMENT=node', '-sEXPORTED_FUNCTIONS=_main,_malloc', '-sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8', '-o', page], { encoding: 'utf8' })
+      check('save: the WASM host compiles', wasm.status === 0, wasm.stderr.slice(0, 600))
+      const script = `import make from ${JSON.stringify(page)}; const lines = []; const items = new Map(); const run = async () => { await make({ print: (l) => lines.push(l) }); };
+globalThis.localStorage = { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: (k) => items.delete(k) };
+await run(); await run();
+Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('blocked'); } });
+await run();
+console.log(JSON.stringify(lines));`
+      const script_file = join(folder, 'page.mjs')
+      writeFileSync(script_file, script)
+      const seen = spawnSync(process.execPath, [script_file], { encoding: 'utf8' })
+      check('save: localStorage keeps it, and a blocked store still plays', seen.stdout.trim() === '["25 25 0","50 25 1","25 25 0"]', (seen.stdout + seen.stderr).slice(0, 400))
+    }
+  }
+  const compile = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-fsanitize=undefined', '-fno-sanitize-recover=undefined', `-I${out}`, join(here, 'lower/numbers.cpp'), '-o', exe], { encoding: 'utf8' })
+  check('numbers compiles', compile.status === 0, compile.stderr)
+  if (compile.status === 0) {
+    const run = spawnSync(exe, { encoding: 'utf8' })
+    check('numbers behave as Molten says', run.status === 0, run.stdout + run.stderr)
+  }
+}
+
+
+// --- A screen on the engine, read from another kind, and a module found by MOLTEN_PATH. ---
+
+{
+  const entry = join(here, 'screen/shop.mol')
+  const env = { ...process.env, MOLTEN_PATH: join(here, 'screen/more') }
+  const tool = (...argv) => { const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: compiler, env }); return { code: r.status, out: r.stdout, err: r.stderr } }
+  check('a module outside the folder is unknown without MOLTEN_PATH', molten('check', entry, '--json').code !== 0)
+  const checked = tool('check', entry, '--json')
+  check('MOLTEN_PATH finds a module', checked.code === 0, checked.out.slice(0, 400))
+  const out = join(scratch, 'shop')
+  const built = tool('build', '--target', 'cpp', entry, '-o', out, '--keep-all', '--json')
+  check('the screen builds', built.code === 0, built.out.slice(0, 600))
+  const header = built.code === 0 ? readFileSync(join(out, 'shop.hpp'), 'utf8') : ''
+  check('a button names its action and is off when asked', header.includes('stubs::ui::button("Buy", !(') && header.includes('"game.buy"'), header.slice(0, 200))
+  check('a button has no quotes in its label', !header.includes('\\"Buy\\"'))
+  check('a table row ends', header.includes('stubs::ui::cell("Good"') && header.includes('stubs::ui::row();'))
+  const stepped = tool('step', entry, '--ticks', '4', '--seed', '1', '--save', join(scratch, 'shop.replay.json'), '--json')
+  check('it runs', stepped.code === 0, stepped.out.slice(0, 600))
+  const seen = JSON.parse(tool('snapshot', entry, '--frame', '2', '--json').out)
+  const crates = seen.tables.find((t) => t.name === 'Crate').columns
+  check('closest takes the row with the least, and an optional if holds a value', JSON.stringify(crates.nearest) === '[2,2,3]' && JSON.stringify(crates.picked) === '[1,2,3]', JSON.stringify(crates))
+  check('code_at, text_size and holes', seen.lets.game[0].line === 'Cargo 4 97 5', JSON.stringify(seen.lets))
+  const fix = join(scratch, 'rs')
+  mkdirSync(fix, { recursive: true })
+  spawnSync(bin, ['step', entry, '--ticks', '1', '--seed', '1', '--save', join(scratch, 'shop2.replay.json')], { encoding: 'utf8', cwd: compiler, env: { ...env, MOLTEN_RUN_SOURCE: fix } })
+  check('a state read is passed to the row', readFileSync(join(fix, 'shop.hpp'), 'utf8').includes('state_game'))
+}
+
+// --- melt: each function comes out one of three ways, and a function never comes out changed. ---
+
+{
+  const folder = join(scratch, 'melt')
+  mkdirSync(folder)
+  const source = join(folder, 'small.cpp')
+  writeFileSync(source, `namespace n {
+struct P { double x, y; std::vector<float> rows; };
+enum class Kind { box, wedge };
+double gap(double a, double b, double c) { return a - (b - c); }
+double soft(double v) {
+  double h = v < 0 ? 0 : v;
+  h = h * h;
+  if (h > 1) h = 1;
+  return h;
+}
+double row(const P& p, int i) { return p.x + p.rows[i]; }
+double half(const P& p, int i) { return p.rows[i] * 0.5; }
+double half_left(const P& p, int i) { return 0.5 * p.rows[i]; }
+double total(double n) { double s = 0; for (int i = 0; i < 3; ++i) s += n; return s; }
+double walk(double x, int n) { double s = 0, a = 1; for (int i = 0; i < n; ++i) { s += a * x; a *= 0.5; x = x + i; } return s + a; }
+double stop(double n) { double s = 0; for (int i = 0; i < 3; ++i) { if (s > n) break; s += 1; } return s; }
+double twos(double n) { double s = 0; for (int i = 0; i < 6; i += 2) s += n; return s; }
+template <class T> T same(T v) { return v; }
+void clear(P& p) { p.x = 0; }
+}
+`)
+  const melted = (...more) => molten('melt', source, '--module', 'melted.small', '-o', join(folder, 'out'), '--json', ...more)
+  const first = melted()
+  check('melt runs', first.code === 0, first.out)
+  const report = JSON.parse(first.out)
+  const status = Object.fromEntries(report.functions.map((f) => [f.name, f.status]))
+  check('melt: converted, wrapped and refused', JSON.stringify(status) === JSON.stringify({ gap: 'converted', soft: 'converted', row: 'converted', half: 'converted', half_left: 'converted', total: 'converted', walk: 'converted', stop: 'wrapped', twos: 'wrapped', same: 'refused', clear: 'refused' }), JSON.stringify(status))
+  check('melt: every function out says why', report.functions.every((f) => (f.status === 'converted') === !f.reason))
+  const mol = readFileSync(join(folder, 'out/small.mol'), 'utf8')
+  check('melt keeps the brackets the source has', mol.includes('return a - (b - c)'), mol)
+  check('melt gives a later value of a local its own let', mol.includes('let h_2 = h * h') && mol.includes('let h_3 = if h_2 > 1 { 1 } else { h_2 }'), mol)
+  check('melt reads a float as a double where C++ does', mol.includes('p.x + f64(p.rows[i])'), mol)
+  check('melt keeps a float op double in double', mol.includes('f64(p.rows[i]) * 0.5') && mol.includes('0.5 * f64(p.rows[i])'), mol)
+  check('melt turns a loop into a fold', mol.includes('fold(i in 0..3, carried = s, total_turn(carried, i, n))'), mol)
+  check('melt carries every value a turn changes, parameters too', mol.includes('type walk_carried {\n  s: f64\n  a: f64\n  x: f64\n}') && mol.includes('let x_2 = turns_2.x') && mol.includes('fold(i in 0..n, carried = walk_carried(s, a, x), walk_turn(carried, i))'), mol)
+  check('melt reads what a loop left, not what it started with', mol.includes('return s_2 + a_2'), mol)
+  check('melt keeps the names of types and fields', mol.includes('type P {') && mol.includes('type Kind = box | wedge'), mol)
+  check('melt wraps behind a typed interface', readFileSync(join(folder, 'out/stubs.mol'), 'utf8').includes('stub fn stop(n: f64) -> f64'))
+  check('melt repeats exactly', melted().out === first.out)
+  {
+    const ts = join(folder, 'loop.ts')
+    writeFileSync(ts, 'export function turns(n: number): number { let s = 0; for (let i = 0; i < n; i += 1) s += i * 3; return s; }\n')
+    const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
+    const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
+    check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
+  }
+  const list = join(folder, 'proved.txt')
+  writeFileSync(list, 'gap\n')
+  const proved = JSON.parse(melted('--proved', list).out)
+  const after = Object.fromEntries(proved.functions.map((f) => [f.name, f.status]))
+  check('melt: only what a vector holds is matched', after.gap === 'matched' && after.soft === 'wrapped', JSON.stringify(after))
+  const built = molten('check', join(folder, 'out/small.mol'))
+  check('what melt writes checks', built.code === 0, built.out)
+  // The fold gives what the loop gave: both compiled, the original beside the melted one.
+  melted()
+  const gen = join(folder, 'gen')
+  const lowered = molten('build', '--target', 'cpp', join(folder, 'out/small.mol'), '-o', gen, '--partial', '--keep-all')
+  check('what melt writes lowers', lowered.code === 0, lowered.out)
+  writeFileSync(join(folder, 'same.cpp'), `#include "small.hpp"\n#include <cstdio>\nnamespace o { double walk(double x, int n) { double s = 0, a = 1; for (int i = 0; i < n; ++i) { s += a * x; a *= 0.5; x = x + i; } return s + a; } }\nint main() { for (int n = -1; n < 40; n += 1) for (double x : {0.0, 1.5, -7.25}) if (o::walk(x, n) != melted::small::walk(x, n)) { std::printf("%d %g\\n", n, x); return 1; } }\n`)
+  const same = spawnSync('clang++', ['-std=c++20', '-ffp-contract=off', '-DMOLTEN_STUBS', `-I${gen}`, join(folder, 'same.cpp'), '-o', join(folder, 'same')], { encoding: 'utf8' })
+  check('the fold compiles', same.status === 0, same.stderr.slice(0, 300))
+  if (same.status === 0) check('the fold gives what the loop gave', spawnSync(join(folder, 'same')).status === 0)
+}
+
+// --- Evidence. ---
+
+// --- A target's real build: fit from GBDK's own numbers, and the cut's C held to its C++. ---
+
+const gbdk = process.env.GBDK_HOME ?? join(process.env.HOME ?? '', '.cache/gbdk-4.5.0')
+if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
+  const game = join(compiler, 'examples/gbc_game.mol')
+  const play = join(compiler, 'examples/gbc_play.replay.json')
+  const fit = JSON.parse(molten('fit', game, '--target', 'gbc', '--json').out)
+  const limit = (name) => fit.limits.find((l) => l.name === name)
+  check('gbc fit measures the build', /GBDK/.test(fit.unit) && limit('rom').used > 8000 && limit('wram').used > 500 && limit('tiles').used > 56, fit.unit)
+  check('gbc fit is inside its budgets', fit.limits.every((l) => l.used === null || l.used <= l.budget))
+  check('gbc fit keeps everything with room', fit.kept.length === 8 && fit.dropped.length === 0 && fit.lowered.length === 0)
+  check('gbc budgets are the hardware', limit('sprites').budget === 40 && limit('rom').budget === 1900000 && limit('lines').budget === 154)
+  const tight = JSON.parse(molten('fit', game, '--target', 'gbc', '--budget', '20', '--json').out)
+  check('a tight fit drops detail first', tight.dropped[0]?.tier === 'detail' && tight.dropped[0]?.rank === 1 && tight.kept.some((p) => p.tier === 'feature'), JSON.stringify(tight.dropped))
+  const tighter = JSON.parse(molten('fit', game, '--target', 'gbc', '--budget', '19', '--json').out)
+  check('else lowers a feature', tighter.lowered.length === 1 && tighter.lowered[0].else !== undefined, JSON.stringify(tighter.lowered))
+  check('core not fitting is an error', diagnostics(molten('fit', game, '--target', 'gbc', '--budget', '4', '--json'))?.[0]?.code === 'MOL0512')
+  check('n64 fit says what it stands on', /stand-in/.test(JSON.parse(molten('fit', game, '--target', 'n64', '--cut', 'gbc', '--json').out).unit))
+  const measured = join(scratch, 'measured.json')
+  writeFileSync(measured, '{"mostLines":150}\n')
+  const lines = JSON.parse(molten('fit', game, '--target', 'gbc', '--measured', measured, '--json').out).limits.find((l) => l.name === 'lines')
+  check('fit takes a measured tick', lines.used === 150 && lines.room === 4)
+
+  // Two fixes of one key are one palette: three sheets, three palettes, a fourth sharing.
+  const twin = join(scratch, 'twin')
+  cpSync(join(compiler, 'examples'), twin, { recursive: true })
+  const twinEntry = join(twin, 'gbc_game.mol')
+  writeFileSync(twinEntry, readFileSync(twinEntry, 'utf8').replace('as: player', 'as: player\n  fix ship(seed: 7, role: fighter).art view: eight size: 16 colours: 3 as: again'))
+  const twinOut = join(scratch, 'twin-out')
+  molten('build', '--target', 'gbc', twinEntry, '-o', twinOut, '--json')
+  check('sheets of one palette share it', /SHEET_PALETTES 3\b/.test(readFileSync(join(twinOut, 'sheets.h'), 'utf8')))
+
+  const held = molten('replay', play)
+  check('the cut replays natively', held.code === 0 && /digest/.test(held.out), held.out + held.err)
+  const out = join(scratch, 'gbc')
+  const built = JSON.parse(molten('build', '--target', 'gbc', game, '-o', out, '--replay', play, '--json').out)
+  check('a GBC ROM builds', built.ok === true && built.romBytes === 32768, JSON.stringify(built))
+  const rom = readFileSync(built.rom)
+  check('ROM header is CGB only, MBC5 with battery RAM', rom[0x143] === 0xC0 && rom[0x147] === 0x1B && rom[0x149] === 4)
+  const manifest = JSON.parse(readFileSync(join(out, 'cut.json'), 'utf8'))
+  const player = manifest.sheets.find((x) => x.name === 'player')
+  check('a sheet is eight views, deduped', player.views === 8 && player.tiles > 0 && player.tiles < player.before, JSON.stringify(player))
+  check('a sheet has real ship in it', /[1-9]/.test(readFileSync(join(out, 'sheets.h'), 'utf8').split('sheet_map')[0]))
+  const bad = molten('build', '--target', 'gbc', game, '-o', out, '--replay', join(compiler, 'examples/ship.replay.json'), '--json')
+  check('a replay of the wrong game is refused', bad.code !== 0)
+
+  const host = join(scratch, 'gbc-host')
+  mkdirSync(host, { recursive: true })
+  for (const f of ['game.c', 'replay.h']) writeFileSync(join(host, f), readFileSync(join(out, f)))
+  for (const f of ['rt.h', 'main.c']) writeFileSync(join(host, f), readFileSync(join(here, 'gbc_host', f)))
+  const cc = spawnSync('clang', ['-std=c11', '-w', '-fpack-struct=1', 'main.c', '-o', 'run'], { cwd: host, encoding: 'utf8' })
+  check('the cut C builds on the host', cc.status === 0, cc.stderr.slice(0, 400))
+  spawnSync(join(host, 'run'), [join(host, 'host.sav')])
+  const same = spawnSync('node', [join(here, 'gbc_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
+  const compared = same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : {}
+  check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
+
+  const stamina = join(scratch, 'stamina')
+  const made = molten('build', '--target', 'gbc', join(compiler, 'examples/stamina.mol'), '-o', stamina, '--json')
+  check('stamina builds for gbc', made.code === 0, made.out)
+  const egress = '/Users/ravonus/dev/egress/src/core'
+  if (existsSync(egress)) {
+    const dir = join(stamina, 'host')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'game.c'), readFileSync(join(stamina, 'game.c')))
+    writeFileSync(join(dir, 'rt.h'), readFileSync(join(here, 'stamina/host/rt.h')))
+    writeFileSync(join(dir, 'compare.c'), readFileSync(join(here, 'stamina/compare.c')))
+    const c = spawnSync('clang', ['-std=c11', '-w', `-I${egress}`, '-DEG_BANKED=', 'compare.c', join(egress, 'eg_stamina.c'), '-o', 'compare'], { cwd: dir, encoding: 'utf8' })
+    const r = spawnSync(join(dir, 'compare'), { encoding: 'utf8' })
+    const result = c.status === 0 && r.status === 0 ? JSON.parse(r.stdout) : {}
+    check('stamina in Molten equals Egress C', result.wrong === 0 && result.checked > 300000, c.stderr.slice(0, 300) + r.stdout)
+  }
+}
+
+if (!fast) {
+  const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })
+  console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
+  check('evidence', r.status === 0, r.stderr.slice(0, 400))
+}
+
+console.log(`${passed} passed, ${failed} failed`)
+process.exit(failed === 0 ? 0 : 1)

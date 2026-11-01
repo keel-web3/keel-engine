@@ -1,0 +1,6 @@
+// pass: no diagnostics
+module fixture
+kind Ship {
+  tier core
+  key id: u32
+}

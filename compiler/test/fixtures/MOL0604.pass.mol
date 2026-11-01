@@ -1,0 +1,4 @@
+// run: fmt {file}
+// pass: no diagnostics
+module fixture
+const A: i32 = 1

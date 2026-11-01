@@ -1,0 +1,15 @@
+// expect: MOL0414 line 13
+module fixture
+kind B {
+  tier core
+  key id: u32
+  in a: i32
+}
+
+kind A {
+  tier core
+  key id: u32
+  rule r {
+    spawn B { id: 1 }
+  }
+}

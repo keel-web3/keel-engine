@@ -1,0 +1,13 @@
+// pass: no diagnostics
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var heat: i32 = 0
+  var ready: [i32; 4] = zeros
+  rule walk {
+    for x in ready {
+      heat = heat + x
+    }
+  }
+}

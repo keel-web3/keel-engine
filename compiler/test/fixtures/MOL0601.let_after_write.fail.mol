@@ -1,0 +1,13 @@
+// run: build --target cpp {file} -o {out}
+// expect: MOL0601 line 9
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var x: f64 = 0
+  let doubled = x + x
+  rule r {
+    x = 1
+    x = doubled
+  }
+}

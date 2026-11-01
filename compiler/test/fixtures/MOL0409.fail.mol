@@ -1,0 +1,7 @@
+// expect: MOL0409 line 6
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var enemy_pool: i32 = 0
+}

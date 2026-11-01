@@ -1,0 +1,12 @@
+// expect: MOL0417 line 10
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var b: i32 = 0
+
+  rule r {
+    b = b + 1
+    return 1
+  }
+}

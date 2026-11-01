@@ -20,7 +20,7 @@ export const ENGINE_ERRORS: readonly EngineErrorRow[] = [
   { code: "GEN205", why: "An open seed can't be built ahead.", fix: "Pin the seed or a range, or use first_run or live." },
   { code: "GEN206", why: "The shipped pack is malformed.", fix: "Build it again with `keel_generate_tool pack`." },
   { code: "GEN207", why: "Not a generation mode.", fix: "Use live, on_load, first_run or build." },
-  { code: "GEN208", why: "The engine can't reach this fix path.", fix: "Use `whole` or `fix` in Molten for rules, animation and camera." },
+  { code: "GEN208", why: "The engine can't reach this fix path.", fix: "Use `whole` or `fix` in Molten for rules, sound and game. Only `anim` and `camera` fixes reach the engine." },
   { code: "GEN209", why: "This fix line can't be read.", fix: "Write `<path> key: value` or `<path> = name(key: value)`." },
   { code: "GEN210", why: "A file level's bytes don't match its digest.", fix: "Check the file in, then update the digest in the level table." },
   { code: "GEN211", why: "This file can't be read as a level.", fix: "Use a .glb with triangle meshes and no compression." },
@@ -30,6 +30,7 @@ export const ENGINE_ERRORS: readonly EngineErrorRow[] = [
   { code: "TGT302", why: "The target profile is malformed.", fix: "Match the fields in recipes/targets/README.md." },
   { code: "TGT303", why: "An off-chain build can't enter the publish path.", fix: "Rebuild through the on-chain route: --target onchain." },
   { code: "TGT304", why: "This target has no builder yet.", fix: "Its builder comes with Molten or Sprint 8." },
+  { code: "TGT305", why: "A release build's pack lacks a `build` path.", fix: "Build the pack from this target with `keel_generate_tool pack`, or use --dev to let it generate live." },
 ];
 
 /** Every refusal here has a stable code, one line of why, and a fix. */

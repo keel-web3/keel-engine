@@ -1,0 +1,8 @@
+// expect: MOL0503 line 7
+module stubs
+stub fn draw.bar(v: i32) -> i32
+kind A {
+  tier core
+  key id: u32
+  draw bar(1) tier detail else bar(0)
+}

@@ -10,7 +10,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { bundleModule } from "./bundle.ts";
@@ -36,6 +36,8 @@ export interface TargetBuildOptions {
   readonly buildDir?: string;
   /** keel_generate_tool, to make the pack `build` mode reads when the profile prepares anything at build time. */
   readonly generateTool?: string;
+  /** A pack built earlier, shipped as it is. It's held to the target like one built here. */
+  readonly pack?: string;
   /** A game's own { prepare, fix } lines, added to the target's. */
   readonly overlay?: string;
   readonly dev?: boolean;
@@ -173,9 +175,24 @@ async function buildNative(dir: string, options: TargetBuildOptions, target: Tar
 }
 
 async function packAhead(dir: string, options: TargetBuildOptions, target: TargetProfile): Promise<TargetReport["envelopes"]> {
-  if (!options.generateTool || !(target.prepare ?? []).some((line) => /generate:\s*build/.test(line))) return [];
+  if (!(target.prepare ?? []).some((line) => /generate:\s*build/.test(line))) return [];
+  if (!options.generateTool) {
+    // A shipped game with nothing to read generates at run time: fine for a dev build, not for a release.
+    if (!options.dev) throw new EngineError("TGT305", `${target.id} has build paths and no pack tool: pass the generate tool`);
+    console.warn(`keel build: ${target.id} has build paths and no pack, so they generate live`);
+    return [];
+  }
   const file = join(dir, "generated.pack");
-  execFileSync(options.generateTool, ["pack", "--target", join(dir, "target.json"), "--out", file], { stdio: "pipe" });
+  if (options.pack) copyFileSync(options.pack, file);
+  else execFileSync(options.generateTool, ["pack", "--target", join(dir, "target.json"), "--out", file], { stdio: "pipe" });
+  // What ships is held to the profile, however the pack got here.
+  try {
+    execFileSync(options.generateTool, ["check-pack", "--target", join(dir, "target.json"), "--pack", file], { stdio: "pipe" });
+  } catch (error) {
+    const said = String((error as { stderr?: unknown }).stderr ?? error);
+    if (!options.dev) throw new EngineError("TGT305", said.trim());
+    console.warn(`keel build: ${said.trim()}`);
+  }
   const { envelope, blobs } = await makeEnvelope({ id: `generated/${target.id}`, version: "0.0.0", contract: { exports: [], vectors: null }, parts: [{ form: "assets", name: "pack", bytes: new Uint8Array(readFileSync(file)), source: "keel_generate_tool" }] });
   const one = await writeEnvelope(dir, envelope.id, envelope, blobs, { ...target, forms: ["assets"] });
   return [one];
