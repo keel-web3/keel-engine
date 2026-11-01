@@ -11,6 +11,7 @@ import { BAKE_SHADERS } from "./bake-shaders-ops.ts";
 import { CITY_CATALOGUE } from "../../packs/buildings/src/city/index.ts";
 import { CITY_STREETS } from "../../packs/buildings/src/city/street.ts";
 import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
+import { lodCases } from "./lod-ops.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -687,6 +688,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "architecture", ts: "any", cases: architecture },
   { name: "tree-mechanics", ts: "darwin-arm64", cases: trees },
   { name: "materials", ts: "darwin-arm64", cases: materials },
+  { name: "lod", ts: "any", cases: () => lodCases(line) },
   { name: "bake-store", ts: "darwin-arm64", cases: bakeStore },
   { name: "bake-view", ts: "darwin-arm64", cases: bakeView },
   { name: "bake-indexed", ts: "darwin-arm64", cases: bakeIndexed },

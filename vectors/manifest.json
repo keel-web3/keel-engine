@@ -156,6 +156,13 @@
    "ts": "darwin-arm64"
   },
   {
+   "name": "lod",
+   "file": "suites/lod.vec",
+   "sha256": "24422bd69da26aea1ce2b0b90336f667e17845317fff100215b3e0f4ed4be80d",
+   "cases": 12,
+   "ts": "any"
+  },
+  {
    "name": "bake-store",
    "file": "suites/bake-store.vec",
    "sha256": "2eba24086b97526f05623a308eb9ae649c7c71aa57cbe18982010e88d09eaf66",

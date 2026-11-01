@@ -1,0 +1,6 @@
+{
+ "id": "keel/lod",
+ "deps": [],
+ "parts": null,
+ "why": "It chooses among levels other modules made and schedules their work: it generates nothing and has no parts of its own. Selector and queue state save as plain bytes (lod.select, lod.queue), and a queue is its own stepper."
+}

@@ -28,6 +28,7 @@ import { MATHS_OPS } from "./maths-ops.ts";
 import { PHYSICS_OPS } from "./physics-ops.ts";
 import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
+import { LOD_OPS } from "./lod-ops.ts";
 import { MATERIALS_OPS } from "./materials-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { SCREEN_OPS } from "./screen-ops.ts";
@@ -125,6 +126,7 @@ export const OPS: Record<string, Op> = {
   ...LIT_SCENE_OPS,
   ...LIT_SHADER_OPS,
   ...MATERIALS_OPS,
+  ...LOD_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */
