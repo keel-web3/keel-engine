@@ -32,4 +32,6 @@ A save lives in two entries of a store, `NAME.0` and `NAME.1`. `SaveSlots::write
 
 `keel::platform::SaveStore` is the store. A pack gives its console's. `keel/platform/platform.hpp` is the rest of the layer: users, controllers, achievements, online, and suspend and resume.
 
-Not built yet: Molten's `save` still writes `molten-save@1`, upgrade steps, the fit report, and the retro store in battery RAM.
+On a build with `MOLTEN_SAVE_STORE` set, such as Android, a Molten `save` goes through that store in `keel-save@1`: its `molten-save@1` text sits in fields `molten.0` up, in two slots.
+
+Not built yet: Molten's `save` as plain `keel-save@1` fields, upgrade steps, the fit report, and the retro store in battery RAM.

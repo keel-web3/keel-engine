@@ -75,6 +75,8 @@ struct Builder {
 };
 const Builder* builder_for(const TargetProfile& t, const Pack* pack);
 const Builder* early_builder(const TargetProfile& t);
+// A build with no cut: the builder takes the entry whole, and this reports what it made.
+int build_app(const TargetProfile& t, const Pack* pack, const std::string& entry, const Args& a);
 
 // Runs a shell line and hands back what it printed.
 std::string run_shell(const std::string& command, int& status);
