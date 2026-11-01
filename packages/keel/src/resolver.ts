@@ -20,6 +20,11 @@
 // computed and compared, against a digest the pin (and so the caller) chose.
 
 import type { EngineCatalog, EngineCatalogEntry } from "./catalog.ts";
+import { ENGINE_CATALOG_V2_SCHEMA, envelopeOfEntry } from "./catalog-v2.ts";
+import type { EngineCatalogEntryV2 } from "./catalog-v2.ts";
+import { EngineError } from "./engine-errors.ts";
+import { allParts, checkEnvelope, pickForm } from "./envelope.ts";
+import type { Envelope, EnvelopeForm } from "./envelope.ts";
 
 export const ENGINE_RELEASE_SCHEMA = "keel-engine-module-catalog@1";
 
@@ -87,18 +92,47 @@ export async function sha256(bytes: Uint8Array): Promise<string> {
   return `0x${hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)))}`;
 }
 
-/** Parse and check a release record (a catalog): its schema, and that every entry says what verified means. */
+/** Parse and check a release record (a catalog, @1 or @2): its schema, and that every entry says what verified means. */
 export function parseEngineRelease(value: unknown): EngineCatalog {
   const c = value as EngineCatalog;
-  if (c === null || typeof c !== "object" || c.schema !== ENGINE_RELEASE_SCHEMA || typeof c.version !== "string" || !Array.isArray(c.modules) || !Array.isArray(c.order)) {
+  const schema = (c as { schema?: string } | null)?.schema;
+  if (c === null || typeof c !== "object" || (schema !== ENGINE_RELEASE_SCHEMA && schema !== ENGINE_CATALOG_V2_SCHEMA) || typeof c.version !== "string" || !Array.isArray(c.modules) || !Array.isArray(c.order)) {
     throw new TypeError(`Not a KEEL engine release (${ENGINE_RELEASE_SCHEMA}).`);
   }
   for (const m of c.modules) {
     if (typeof m.id !== "string" || typeof m.version !== "string" || !/^0x[0-9a-f]{64}$/.test(m.output?.digest ?? "")) throw new TypeError(`Release entry ${String(m.id)} is malformed.`);
     // (The site's rule: a row claiming verified without a byte-proof disposition is dropped, not believed.)
     if (m.verified && m.disposition !== "reproducible-build" && m.disposition !== "exact-source-output") throw new TypeError(`${m.id} claims verified with disposition ${m.disposition}.`);
+    // (@2: the envelope's JS part is the entry's output, so the two can't name different bytes.)
+    if (schema === ENGINE_CATALOG_V2_SCHEMA) {
+      const e = checkEnvelope((m as EngineCatalogEntryV2).envelope);
+      if (e.id !== m.id || e.version !== m.version || (e.parts.js?.length && e.parts.js[0]!.digest !== m.output.digest)) throw new TypeError(`Release entry ${m.id}: its envelope names other bytes than its output.`);
+    }
   }
   return c;
+}
+
+/** A catalog entry's envelope: its own under @2, and what the entry already says under @1. */
+export const envelopeOf = (entry: EngineCatalogEntry): Envelope => (entry as Partial<EngineCatalogEntryV2>).envelope ?? envelopeOfEntry(entry);
+
+/** Reads a part by digest, from wherever a host keeps them. Trusted for nothing: every part is hashed here. */
+export type PartReader = (digest: string, form: EnvelopeForm, name: string) => Promise<Uint8Array>;
+
+export interface ResolvedPart {
+  readonly id: string;
+  readonly form: EnvelopeForm;
+  readonly digest: string;
+  readonly bytes: Uint8Array;
+}
+
+/** The part a host runs, in its load order (WASM, then JS, unless a target forces one). A part that doesn't hash to its digest is refused. */
+export async function resolveEnvelopePart(entry: EngineCatalogEntry, order: readonly string[], read: PartReader): Promise<ResolvedPart> {
+  const envelope = envelopeOf(entry);
+  const form = pickForm(envelope, order);
+  const { part } = allParts(envelope).find((p) => p.form === form)!;
+  const bytes = await read(part.digest, form, part.name);
+  if ((await sha256(bytes)) !== part.digest) throw new EngineError("ENV103", `${entry.id} ${form}/${part.name}`);
+  return { id: entry.id, form, digest: part.digest, bytes };
 }
 
 /** (a) The release record for a pinned version, read from chain and checked against the pin's digest. */

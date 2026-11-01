@@ -11,6 +11,12 @@
 //   plan [--chain-id <id>]    the publish dry run: sizes, chunks, calldata, gas estimates (no keys, no network)
 //   verify-origin --commit <sha>   every catalog module rebuilt from github.com/keel-web3/keel-engine at that commit
 //
+// Targets: --target <id> picks a profile in recipes/targets, and the default is onchain. With the default, nothing below changes: the same
+// commands, the same bytes, every gate. An off-chain target takes its own route, and `plan` and `index` refuse it:
+//   build [<game-id>] --target web|steam|server   a game document or a C++ target -> <out>/targets/<target>/<name>/ with target-report.json
+//                                                 --native <cmake-target>, --build-dir <dir>, --generate-tool <path>, --overlay <file>
+//   document <game-id> --target web               the same as build, by the name a game already uses
+//
 // Games:
 //   modules                   every module the build can see: id, version, kind, needs, where from
 //   module <id>               one module's bytes -> <out>/modules/<id>/<version>/module.js (+ manifest.json)
@@ -32,18 +38,32 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { buildCatalog, catalogText, writeCatalog, ENGINE_CATALOG_FILE } from "./catalog.ts";
+import { catalogV2Text, ENGINE_CATALOG_V2_FILE, upgradeCatalog } from "./catalog-v2.ts";
 import { formatKb as kb, parseCliArgs, runOutputCommand, takeCliFlag } from "./cli-commands.ts";
 import { buildVerifiedModule, dependencyOrder, prepareModule, staleFiles, testVerifiedModule, verifyFromGitHub, writeModuleFiles } from "./pipeline.ts";
 import type { VerifiedModule } from "./pipeline.ts";
 import { publishPlan, publishPlanText } from "./plan.ts";
+import { loadTarget, requireOnchainRoute } from "./target.ts";
+import { buildForTarget } from "./target-build.ts";
 import { ENGINE_ROOT, readWorkspace } from "./workspace.ts";
 
 export { ENGINE_ROOT };
 
 export async function run(argv: readonly string[], { engineRoot = ENGINE_ROOT, cwd = process.cwd() } = {}): Promise<void> {
   const {
-    args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out,
+    args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out, target, native, buildDir, generateTool, overlay,
   } = parseCliArgs(argv, { engineRoot, cwd });
+  const profile = loadTarget(engineRoot, target);
+  // (An off-chain build is its own route: the on-chain commands never see it, and the ones that lead to publishing refuse it.)
+  if (profile.route !== "onchain") {
+    if (command === "build" || command === "document") {
+      const workspace = await readWorkspace(engineRoot, { projects });
+      const built = await buildForTarget({ engineRoot, target: profile, workspace, out, dev, minify, entryExport, ...(id ? { game: id } : {}), ...(native ? { native } : {}), ...(buildDir ? { buildDir } : {}), ...(generateTool ? { generateTool } : {}), ...(overlay ? { overlay } : {}) });
+      console.log(`${profile.id}: ${built.report.name}, ${built.report.files.length} files, ${kb(built.report.totals.bytes)} (${kb(built.report.totals.gzip)} gzip, ${kb(built.report.totals.brotli)} brotli) -> ${built.dir}`);
+      return;
+    }
+    requireOnchainRoute(profile);
+  }
   const workspace = await readWorkspace(engineRoot, { projects });
   const engineModules = () => dependencyOrder(workspace.filter((w) => w.origin === "engine"));
   const buildAll = async (): Promise<VerifiedModule[]> => {
@@ -95,7 +115,12 @@ export async function run(argv: readonly string[], { engineRoot = ENGINE_ROOT, c
         const file = join(engineRoot, ENGINE_CATALOG_FILE);
         if (!existsSync(file) || readFileSync(file, "utf8") !== catalogText(catalog)) throw new Error(`${ENGINE_CATALOG_FILE} is not what the modules index to: run \`node packages/keel/src/cli.ts index\`.`);
         console.log(`${ENGINE_CATALOG_FILE} is current.`);
-      } else console.log(`Wrote ${writeCatalog(engineRoot, catalog)}: ${catalog.modules.length} modules, ${catalog.modules.filter((m) => m.verified).length} verified.`);
+        const fileV2 = join(engineRoot, ENGINE_CATALOG_V2_FILE);
+        if (!existsSync(fileV2) || readFileSync(fileV2, "utf8") !== catalogV2Text(upgradeCatalog(catalog))) throw new Error(`${ENGINE_CATALOG_V2_FILE} is not what the modules index to: run \`node packages/keel/src/cli.ts index\`.`);
+      } else {
+        console.log(`Wrote ${writeCatalog(engineRoot, catalog)}: ${catalog.modules.length} modules, ${catalog.modules.filter((m) => m.verified).length} verified.`);
+        writeFileSync(join(engineRoot, ENGINE_CATALOG_V2_FILE), catalogV2Text(upgradeCatalog(catalog)));
+      }
       break;
     }
     case "reproduce": {
@@ -138,7 +163,7 @@ export async function run(argv: readonly string[], { engineRoot = ENGINE_ROOT, c
       break;
     }
     default:
-      console.log("commands: prepare [--check] | build [--check] | test | index [--revision <sha>] [--check] | reproduce | verify-origin --commit <sha> | plan [--chain-id <id>] | modules | module <id> | document <game-id>   [--project <dir>]... [--out <dir>] [--entry <export>] [--dev] [--readable] [--audio|--no-audio]");
+      console.log("commands: prepare [--check] | build [--check] | test | index [--revision <sha>] [--check] | reproduce | verify-origin --commit <sha> | plan [--chain-id <id>] | modules | module <id> | document <game-id>   [--project <dir>]... [--out <dir>] [--entry <export>] [--dev] [--readable] [--audio|--no-audio] [--target <id>]");
   }
 }
 

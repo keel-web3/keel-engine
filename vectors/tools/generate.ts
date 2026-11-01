@@ -29,6 +29,8 @@ import { ARM64_ONLY, OPS, d, dOf, s, u, type Tokens } from "./ops.ts";
 import { TREE_GROWTH_CASES } from "./tree-growth-cases.ts";
 import { TREE_RENDER_CASES } from "./tree-render-cases.ts";
 import { TERRAIN_SUITES } from "./terrain-ops.ts";
+import { ENVELOPE_FILES, KEY_CASES, glbFixture } from "./generate-ops.ts";
+import { canonical } from "../../packages/keel/src/envelope.ts";
 
 import { R180 } from "../../packages/lit/src/constants.ts";
 import { PLANT_KINDS } from "../../packages/flora/src/plants.ts";
@@ -822,6 +824,18 @@ function input(): string[] {
   return out;
 }
 
+function generateSuite(): string[] {
+  const out: string[] = [];
+  for (const [path, args, engine] of KEY_CASES) out.push(line("generate.key", [s(path), s(canonical(args)), s(engine)]));
+  for (const [kind, seed, detail] of [["boxwood", 3, 1], ["boxwood", 3, 0.5], ["fern", 9, 0.25]] as const) out.push(line("generate.plant", [s(kind), d(seed), d(detail)]));
+  out.push(line("generate.atlas", [s(canonical({ seed: 7, variants: 2 }))]));
+  return out;
+}
+
+function envelopeSuite(): string[] {
+  return [...ENVELOPE_FILES.map((file) => line("envelope.read", [`x:${file}`])), line("levels.glb", [`x:${Buffer.from(glbFixture()).toString("hex")}`])];
+}
+
 const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => string[]; source?: "keel-modules" }> = [
   { name: "dmath-table", ts: "any", cases: dmathTable },
   { name: "dmath-built", ts: "any", cases: dmathBuilt },
@@ -842,6 +856,8 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "retro", ts: "any", cases: retro },
   { name: "physics", ts: "any", cases: physics },
   { name: "road", ts: "any", cases: roads },
+  { name: "generate", ts: "darwin-arm64", cases: generateSuite },
+  { name: "envelope", ts: "any", cases: envelopeSuite },
   ...TERRAIN_SUITES.map((x) => ({ name: x.name, ts: x.ts, cases: () => x.cases(line) })),
   { name: "city", ts: "any", cases: cities },
   { name: "architecture", ts: "any", cases: architecture },

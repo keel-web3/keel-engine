@@ -1,0 +1,21 @@
+{
+  "format": "keel-target@1",
+  "id": "onchain",
+  "label": "On chain",
+  "route": "onchain",
+  "generate": "build",
+  "forms": [
+    "js"
+  ],
+  "builder": "onchain",
+  "maxBytes": 2000000,
+  "limits": [
+    "2,000,000 bytes",
+    "chain read limits",
+    "every existing gate"
+  ],
+  "judgedOn": [
+    "bytes",
+    "plays from chain"
+  ]
+}

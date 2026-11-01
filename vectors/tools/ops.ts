@@ -39,6 +39,7 @@ import { CAMERA_OPS } from "./camera-ops.ts";
 import { WORLD_OPS } from "./world-ops.ts";
 import { LEVEL_OPS_VECTORS } from "./level-ops.ts";
 import { WORLDGEN_OPS } from "./worldgen-ops.ts";
+import { GENERATE_OPS } from "./generate-ops.ts";
 import { TREE_OPS } from "./tree-ops.ts";
 import { TREE_GROWTH_OPS } from "./tree-growth-ops.ts";
 import { TREE_RENDER_OPS } from "./tree-render-ops.ts";
@@ -160,6 +161,7 @@ export const OPS: Record<string, Op> = {
   ...WORLD_OPS,
   ...LEVEL_OPS_VECTORS,
   ...WORLDGEN_OPS,
+  ...GENERATE_OPS,
 };
 
 /** Ops the JavaScript host computes differently off Apple silicon, on purpose: see ../README.md. */

@@ -1,0 +1,23 @@
+{
+  "format": "keel-target@1",
+  "id": "ios",
+  "label": "iOS",
+  "route": "offchain",
+  "generate": "first_run",
+  "forms": [
+    "native",
+    "wasm",
+    "js"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "store limits",
+    "memory limits"
+  ],
+  "judgedOn": [
+    "steady frames",
+    "heat",
+    "memory"
+  ]
+}

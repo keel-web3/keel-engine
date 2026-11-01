@@ -1,6 +1,6 @@
 # Recipes
 
-Generators in the checked subset, and the target profiles in `targets/`. Empty for now: sprint 4 adds the profiles.
+Generators in the checked subset and the target profiles in `targets/`.
 
 A module can't import this folder, because recipe inputs ban `..`. Generated copies go into `packages/`.
 
