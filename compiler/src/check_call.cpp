@@ -8,7 +8,7 @@ namespace molten {
 namespace {
 
 bool is_builtin_fn(const std::string& name) {
-  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "abs", "min", "max", "mix", "length", "unit", "wrap", "sin8", "cos8"};
+  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "abs", "min", "max", "mix", "length", "unit", "wrap", "sin8", "cos8", "code_at", "text_size"};
   for (const char* n : names) {
     if (name == n) return true;
   }
@@ -107,6 +107,17 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     }
     return type;
   };
+  if (name == "text_size") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    expect(*e.kids[1], t_.text());
+    return t_.i32();
+  }
+  if (name == "code_at") {
+    if (!arg_count(e, 2, name)) return t_.error();
+    expect(*e.kids[1], t_.text());
+    expect(*e.kids[2], t_.i32());
+    return t_.i32();
+  }
   if (name == "dcos") {
     if (!arg_count(e, 1, name)) return t_.error();
     expect(*e.kids[1], t_.f64());
@@ -235,7 +246,21 @@ const Type* Checker::call_query(Expr& e, const Type* base, const std::string& me
     arg.type = t_.void_type();
     return t_.optional(t_.of_decl(TK::Row, face));
   }
-  d_.add(Code::MOL0206, e.span, "a query has near, where, first, get and count");
+  if (method == "closest") {
+    if (!arg_count(e, 1, "closest")) return t_.error();
+    Expr& arg = *e.kids[1];
+    if (arg.kind != EK::Arrow) {
+      d_.add(Code::MOL0304, arg.span, "closest takes a number, such as `s => length(s.at - at)`");
+      return t_.error();
+    }
+    push_scope();
+    declare_local(arg.bind, t_.of_decl(TK::Row, face), false, arg.span);
+    settled(*arg.kids[0]);
+    pop_scope();
+    arg.type = t_.void_type();
+    return t_.optional(t_.of_decl(TK::Row, face));
+  }
+  d_.add(Code::MOL0206, e.span, "a query has near, where, first, closest, get and count");
   return t_.error();
 }
 

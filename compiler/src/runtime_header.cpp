@@ -133,6 +133,21 @@ template <class T> inline T max(T a, T b) {
 template <class T> inline T mix(T a, T b, T t) { return a + t * (b - a); }
 
 // The integer in 0..count that's equal to value modulo count.
+// Text, as bytes. A code past the end is 0.
+inline int32_t code_at(const std::string& s, int32_t i) { return i >= 0 && size_t(i) < s.size() ? int32_t(uint8_t(s[size_t(i)])) : 0; }
+inline int32_t text_size(const std::string& s) { return int32_t(s.size()); }
+// A hole in a text. A whole number prints with no point, a real one to two places, the same on every backend.
+inline std::string shown(const std::string& s) { return s; }
+inline std::string shown(bool b) { return b ? "true" : "false"; }
+template <class T> requires std::is_integral_v<T> inline std::string shown(T v) { return std::to_string(v); }
+inline std::string shown(double v) {
+  char out[64];
+  if (std::fabs(v) < 9e15 && v == double(int64_t(v))) std::snprintf(out, sizeof out, "%lld", (long long)int64_t(v));
+  else std::snprintf(out, sizeof out, "%.2f", v);
+  return out;
+}
+inline std::string shown(float v) { return shown(double(v)); }
+
 template <class T> constexpr T wrap(T value, T count) {
   T left = value % count;
   return left < 0 ? T(left + count) : left;
@@ -192,6 +207,18 @@ template <class Face, class Test> inline std::optional<Row<Face>> first_row(cons
     if (test(row)) return row;
   }
   return std::nullopt;
+}
+
+// The row with the smallest number. A tie goes to the first.
+template <class Face, class Score> inline std::optional<Row<Face>> closest_row(const Face& face, const Rows& rows, Score score) {
+  std::optional<Row<Face>> best;
+  double least = 0;
+  for (size_t i : rows) {
+    Row<Face> row{&face, i};
+    const double s = score(row);
+    if (!best || s < least) best = row, least = s;
+  }
+  return best;
 }
 
 // What was sent last tick lands now: in key order, and in sent order within a key. A send to a row that
@@ -459,6 +486,17 @@ struct Sample {
 };
 
 }  // namespace mol
+
+// What a screen says to the engine. A build with a screen needs these from its host.
+namespace stubs::ui {
+void title(const std::string& line);
+void note(const std::string& line);
+void line(const std::string& line);
+void alert(const std::string& line);
+void cell(const std::string& name, const std::string& value);
+void button(const std::string& label, bool on, const std::string& action, std::vector<double> args);
+void row();
+}
 )RUNTIME";
 
 }  // namespace molten

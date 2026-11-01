@@ -77,7 +77,10 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
     if (project.files[size_t(m->file)].requested) module = m.get();
   }
   if (module == nullptr) return tool_error(Code::MOL0603, entry, "can't read " + entry, json);
-  Reached reached = reach_from(project, *module, false);
+  // An entry that holds only its `use`s and targets is a whole game: rules in other modules run it, so nothing is left out.
+  bool holds = false;
+  for (const auto& d : module->decls) holds = holds || (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target);
+  Reached reached = reach_from(project, *module, !holds);
   reached.tools = true;
   reached.probe = probe;
   std::vector<Module*> order = {module};
@@ -140,7 +143,7 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
   int status = shell("cd " + shell_quote(work.string()) + " && clang++ -std=c++20 -O1 -ffp-contract=off -w game.cpp -o run 2>&1", output);
   if (status != 0) {
     fs::remove_all(work, ec);
-    return tool_error(Code::MOL0612, entry, output.substr(0, 1800), json);
+    return tool_error(Code::MOL0612, entry, output.substr(0, 6000), json);
   }
   fs::rename(work, dir, ec);
   if (ec) fs::remove_all(work, ec);  // Another run made the same program first.

@@ -1,6 +1,7 @@
 #include "project.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -79,6 +80,13 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
     wanted[path] = true;
     fs::path dir = fs::path(path).parent_path();
     folders.push_back(dir.empty() ? fs::path(".") : dir);
+  }
+  // MOLTEN_PATH: more folders to look in, `:` between them, after the entry's own. A module found first stays.
+  if (const char* more = std::getenv("MOLTEN_PATH"); more != nullptr) {
+    std::stringstream list(more);
+    for (std::string dir; std::getline(list, dir, ':');) {
+      if (!dir.empty()) folders.push_back(dir);
+    }
   }
   bool ok = true;
   std::set<std::string> have;

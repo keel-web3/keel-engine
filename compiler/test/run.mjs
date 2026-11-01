@@ -378,6 +378,35 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   }
 }
 
+
+// --- A screen on the engine, read from another kind, and a module found by MOLTEN_PATH. ---
+
+{
+  const entry = join(here, 'screen/shop.mol')
+  const env = { ...process.env, MOLTEN_PATH: join(here, 'screen/more') }
+  const tool = (...argv) => { const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: compiler, env }); return { code: r.status, out: r.stdout, err: r.stderr } }
+  check('a module outside the folder is unknown without MOLTEN_PATH', molten('check', entry, '--json').code !== 0)
+  const checked = tool('check', entry, '--json')
+  check('MOLTEN_PATH finds a module', checked.code === 0, checked.out.slice(0, 400))
+  const out = join(scratch, 'shop')
+  const built = tool('build', '--target', 'cpp', entry, '-o', out, '--keep-all', '--json')
+  check('the screen builds', built.code === 0, built.out.slice(0, 600))
+  const header = built.code === 0 ? readFileSync(join(out, 'shop.hpp'), 'utf8') : ''
+  check('a button names its action and is off when asked', header.includes('stubs::ui::button("Buy", !(') && header.includes('"game.buy"'), header.slice(0, 200))
+  check('a button has no quotes in its label', !header.includes('\\"Buy\\"'))
+  check('a table row ends', header.includes('stubs::ui::cell("Good"') && header.includes('stubs::ui::row();'))
+  const stepped = tool('step', entry, '--ticks', '4', '--seed', '1', '--save', join(scratch, 'shop.replay.json'), '--json')
+  check('it runs', stepped.code === 0, stepped.out.slice(0, 600))
+  const seen = JSON.parse(tool('snapshot', entry, '--frame', '2', '--json').out)
+  const crates = seen.tables.find((t) => t.name === 'Crate').columns
+  check('closest takes the row with the least, and an optional if holds a value', JSON.stringify(crates.nearest) === '[2,2,3]' && JSON.stringify(crates.picked) === '[1,2,3]', JSON.stringify(crates))
+  check('code_at, text_size and holes', seen.lets.game[0].line === 'Cargo 4 97 5', JSON.stringify(seen.lets))
+  const fix = join(scratch, 'rs')
+  mkdirSync(fix, { recursive: true })
+  spawnSync(bin, ['step', entry, '--ticks', '1', '--seed', '1', '--save', join(scratch, 'shop2.replay.json')], { encoding: 'utf8', cwd: compiler, env: { ...env, MOLTEN_RUN_SOURCE: fix } })
+  check('a state read is passed to the row', readFileSync(join(fix, 'shop.hpp'), 'utf8').includes('state_game'))
+}
+
 // --- melt: each function comes out one of three ways, and a function never comes out changed. ---
 
 {

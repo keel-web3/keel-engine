@@ -710,7 +710,11 @@ void Checker::check_home(Decl& m) {
 void Checker::check_table(Decl& m) {
   check_tier(m);
   if (m.cut_none) return;
-  if (find_member(m.name) == nullptr) d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't a value on this screen");
+  bool on_state = false;
+  for (const auto& [name, list] : states_) {
+    for (Decl* state : list) on_state = on_state || find_in(state, m.name) != nullptr;
+  }
+  if (find_member(m.name) == nullptr && !on_state) d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't a value on this screen");
   size_t mark = c_.facts.size();
   if (m.cond) {
     condition(*m.cond);
@@ -745,6 +749,20 @@ void Checker::check_button(Decl& m) {
   if (m.target) {
     assign(*m.target, m.value.get(), m.span);
     default_type(*m.value);
+  } else if (Expr& v = *m.value; v.kind == EK::Call && v.kids[0]->kind == EK::Field && v.kids[0]->kids[0]->kind == EK::Name && states_.count(v.kids[0]->kids[0]->text) != 0) {
+    // `game.buy(1)`: an action of a state, with its arguments in order.
+    Decl* action = nullptr;
+    for (Decl* state : states_[v.kids[0]->kids[0]->text]) {
+      for (DeclP& a : state->members) {
+        if (a->kind == DK::Action && a->name == v.kids[0]->text) action = a.get();
+      }
+    }
+    if (action == nullptr) {
+      d_.add(Code::MOL0201, v.span, "`" + v.kids[0]->text + "` isn't an action of that state");
+    } else if (action->params.size() != v.kids.size() - 1) {
+      d_.add(Code::MOL0304, v.span, "`" + action->name + "` takes " + std::to_string(action->params.size()) + " arguments");
+    }
+    for (size_t i = 1; i < v.kids.size(); i += 1) settled(*v.kids[i]);
   } else {
     const Type* type = check(*m.value);
     if (type->kind != TK::Error && type->kind != TK::Void) d_.add(Code::MOL0301, m.value->span, "a button runs an action");

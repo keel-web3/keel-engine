@@ -115,7 +115,7 @@ class Lowering {
       if (d->kind == DK::Always) piece_always(*d);
       if (d->kind == DK::Vector) piece_vector(*d);
       if (d->kind == DK::State) piece_state(*d);
-      if (d->kind == DK::Screen) skip(d->span, "screen " + d->name, "screens have no C++ yet");
+      if (d->kind == DK::Screen) piece_screen(*d);
       if (d->kind == DK::Target) cuts_note_ += "// The cut for " + d->name + " is left out: this build isn't for that target.\n";
     }
     for (DeclP& d : module_.decls) {
@@ -328,6 +328,25 @@ class Lowering {
     return "t." + name + "[r]";
   }
 
+  // `game.ledger` read from outside the state: it's a one-row table, handed to the rule as a read-only argument, so a read sees what the state holds now.
+  std::string state_read(Decl& state, const Expr& e) {
+    Decl* m = nullptr;
+    for (DeclP& d : state.members) {
+      if (d->name == e.text && (d->kind == DK::Var || d->kind == DK::Let)) m = d.get();
+    }
+    if (m == nullptr) throw Unsupported{"`" + format_expr(e) + "` isn't a value of that state"};
+    if (cur_kind_ == &state) {
+      if (m->kind == DK::Let) return let_read(*m);
+      return column(cpp_name(e.text, false), m->vtype);
+    }
+    if (m->kind != DK::Var) throw Unsupported{"a state's let is read inside its own module's state and screens, so far"};
+    if (std::find(rule_states_.begin(), rule_states_.end(), &state) == rule_states_.end()) rule_states_.push_back(&state);
+    auto& columns = tables_[state.name + "s"];
+    std::pair<std::string, std::string> column_entry{cpp_name(e.text, false), cpp_type(m->vtype)};
+    if (std::find(columns.begin(), columns.end(), column_entry) == columns.end()) columns.push_back(column_entry);
+    return "state_" + state.name + "." + cpp_name(e.text, false) + "[0]";
+  }
+
   std::string member_read(const Expr& e) {
     Decl* m = e.decl;
     if (m == nullptr) throw Unsupported{"a query column"};
@@ -446,7 +465,8 @@ class Lowering {
     if (e.kind != EK::Field || !art_path(*e.kids[0], out)) return false;
     out += "_" + e.text;
     std::string base = art_dots(*e.kids[0]);
-    art_fields_[out] = base + "." + cpp_name(e.text, false);
+    bool length = e.text == "count" && e.kids[0]->type != nullptr && e.kids[0]->type->kind == TK::List;
+    art_fields_[out] = length ? base + ".size()" : base + "." + cpp_name(e.text, false);
     return true;
   }
 
@@ -538,6 +558,11 @@ class Lowering {
       const Type* row = e.type->elem;
       return "mol::first_row(" + query_base(base) + ", " + query_rows(base) + ", [&](const " + cpp_type(row) + "& " + cpp_name(arrow.bind, in_rule_) + ") { return " + test(*arrow.kids[0], 0) + "; })";
     }
+    if (callee.text == "closest") {
+      const Expr& arrow = *e.kids[1];
+      const Type* row = e.type->elem;
+      return "mol::closest_row(" + query_base(base) + ", " + query_rows(base) + ", [&](const " + cpp_type(row) + "& " + cpp_name(arrow.bind, in_rule_) + ") { return double(" + expr(*arrow.kids[0], 0) + "); })";
+    }
     throw Unsupported{"`" + callee.text + "` isn't a row query"};
   }
 
@@ -594,7 +619,29 @@ class Lowering {
       for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + as(*e.kids[i], t, 0);
       return out + ")";
     }
+    if (name == "code_at") return "mol::code_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
     return "mol::" + name + "(" + expr(*e.kids[1], 0) + ")";
+  }
+
+  // "a {b} c": runs of text and holes, joined. Each hole prints through mol::shown.
+  std::string text_with_holes(const Expr& e) {
+    std::string quoted = e.text.substr(1, e.text.size() - 2), out = "(std::string()", run;
+    size_t part = 0;
+    for (size_t i = 0; i < quoted.size(); i += 1) {
+      if (quoted[i] != '{') {
+        run += quoted[i];
+        continue;
+      }
+      size_t close = quoted.find('}', i);
+      if (part >= e.parts.size() || close == std::string::npos) throw Unsupported{"a hole in this text"};
+      if (!run.empty()) out += " + " + cpp_string(run);
+      run.clear();
+      out += " + mol::shown(" + expr(*e.parts[part], 0) + ")";
+      part += 1;
+      i = close;
+    }
+    if (!run.empty()) out += " + " + cpp_string(run);
+    return out + ")";
   }
 
   // list, join, least and most: a loop that builds, each pass in order, so a fold's result is one value.
@@ -761,7 +808,7 @@ class Lowering {
       case EK::Float:
         return literal(e);
       case EK::Str:
-        if (!e.parts.empty()) throw Unsupported{"text with holes has no C++ yet"};
+        if (!e.parts.empty()) return text_with_holes(e);
         return "std::string(" + e.text + ")";
       case EK::Bool:
         return e.text;
@@ -776,6 +823,7 @@ class Lowering {
       case EK::Field: {
         if (e.ref == Ref::Stub) return stub_const(*e.decl);
         if (e.ref == Ref::Const) return const_name(e);
+        if (e.kids[0]->kind == EK::Name && e.kids[0]->ref == Ref::State && e.kids[0]->decl != nullptr) return state_read(*e.kids[0]->decl, e);
         std::string path;
         if (art_path(e, path)) return column(path, e.type);
         if (e.kids[0]->kind == EK::Self) return member_read(e);
@@ -803,7 +851,12 @@ class Lowering {
       case EK::Binary:
         return binary(e, parent);
       case EK::If: {
-        std::string text = test(*e.kids[0], kTernary + 1) + " ? " + as(*e.kids[1], e.type, kTernary + 1) + " : " + as(*e.kids[2], e.type, kTernary);
+        // One arm `none` and the other a value: C++ needs both to name the optional.
+        bool optional = e.kids[1]->kind == EK::None || e.kids[2]->kind == EK::None;
+        const Expr& valued = *e.kids[e.kids[1]->kind == EK::None ? 2 : 1];
+        const std::string wrapped = optional ? "std::optional<" + cpp_type(valued.type) + ">" : "";
+        const auto arm = [&](const Expr& a, int level) { return a.kind == EK::None ? std::string("std::nullopt") : optional ? wrapped + "(" + as(a, valued.type, 0) + ")" : as(a, e.type, level); };
+        std::string text = test(*e.kids[0], kTernary + 1) + " ? " + arm(*e.kids[1], kTernary + 1) + " : " + arm(*e.kids[2], kTernary);
         return wrap_if(kTernary < parent || parent == kTernary + 1, text);
       }
       case EK::Paren: {
@@ -1406,7 +1459,6 @@ class Lowering {
     for (DeclP& m : kind.members) {
       if (m->kind != DK::Draw && m->kind != DK::Show) continue;
       try {
-        if (m->draw_space) throw Unsupported{"a draw of a space needs its cells"};
         if (m->value->ref != Ref::Stub) throw Unsupported{"this draw isn't an engine call yet"};
         indent_ = 2;
         std::string cond = m->cond ? test(*m->cond, 0) : "";
@@ -1425,6 +1477,78 @@ class Lowering {
       finish_row(table);
     }
     in_rule_ = false;
+  }
+
+  // A screen is plain lines into the engine's `ui`, off its module's state. A button names a state action and its whole-number arguments, so
+  // a click and a replay's input land in the same place. A list's each line walks; its rows and buttons sit inside the loop.
+  void piece_screen(Decl& screen) {
+    Decl* state = nullptr;
+    for (DeclP& d : module_.decls) {
+      if (d->kind == DK::State && state == nullptr) state = d.get();
+    }
+    try {
+      if (state == nullptr) throw Unsupported{"a screen reads its module's state"};
+      for (DeclP& m : screen.members) {
+        if (m->kind == DK::Let || m->kind == DK::Var || m->kind == DK::Action) throw Unsupported{"a screen's own let, var and action: put them on the state"};
+      }
+      std::string table = state->name + "s";
+      start_row();
+      cur_kind_ = state;
+      indent_ = 1;
+      std::string body = screen_lines(screen, 1);
+      std::string guard = screen.cond ? pad(1) + "if (!(" + test(*screen.cond, 0) + ")) return;\n" : "";
+      rules_ += "// What the screen " + screen.name + " shows. From " + source_line(screen) + ".\ninline void screen_" + screen.name + "(const " + table + "& t" + row_params() + ") {\n  const size_t r = 0;\n" + prelude_ + guard + body + "}\n\n";
+      world_.draws.push_back(namespace_of(module_.name) + "::screen_" + screen.name + "(w." + world_name() + table + world_args() + ");");
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(screen.span, "screen " + screen.name, u.reason);
+    }
+    in_rule_ = false;
+  }
+
+  static std::string unquoted(const std::string& s) { return s.size() >= 2 && s.front() == '"' && s.back() == '"' ? s.substr(1, s.size() - 2) : s; }
+  std::string screen_call(const char* name, const std::string& args) { return std::string("stubs::ui::") + name + "(" + args + ");\n"; }
+
+  std::string screen_lines(Decl& holder, int depth) {
+    std::string out;
+    indent_ = depth;
+    for (DeclP& m : holder.members) {
+      switch (m->kind) {
+        case DK::Title: out += pad(depth) + screen_call("title", expr(*m->value, 0)); break;
+        case DK::Note: out += pad(depth) + screen_call("note", expr(*m->value, 0)); break;
+        case DK::Text:
+          out += pad(depth) + screen_call("line", expr(*m->value, 0));
+          if (holder.kind == DK::Screen) out += pad(depth) + screen_call("row", "");
+          break;
+        case DK::Alert: out += pad(depth) + screen_call("alert", expr(*m->value, 0)); break;
+        case DK::Column: out += pad(depth) + screen_call("cell", cpp_string(unquoted(m->label)) + ", mol::shown(" + expr(*m->value, 0) + ")"); break;
+        case DK::Button: {
+          if (m->target || m->value->kind != EK::Call || m->value->kids[0]->kind != EK::Field) throw Unsupported{"a button calls a state's action: `button \"Buy\" = game.buy(1)`"};
+          std::string args = "{";
+          for (size_t i = 1; i < m->value->kids.size(); i += 1) args += (i > 1 ? ", " : "") + std::string("double(") + expr(*m->value->kids[i], 0) + ")";
+          std::string off = m->off ? test(*m->off, 0) : "false";
+          out += pad(depth) + screen_call("button", cpp_string(unquoted(m->label)) + ", !(" + off + "), " + cpp_string(format_expr(*m->value->kids[0])) + ", " + args + "}");
+          if (holder.kind == DK::Screen) out += pad(depth) + screen_call("row", "");
+          break;
+        }
+        case DK::Table:
+        case DK::List: {
+          std::string inner, head;
+          for (DeclP& k : m->members) {
+            if (k->kind != DK::Each) continue;
+            head = "for (const auto& " + cpp_name(k->bind, in_rule_) + " : " + expr(*k->value, 0) + ") {\n";
+          }
+          inner = screen_lines(*m, depth + (m->cond ? 2 : 1));
+          std::string row = screen_call("row", "");
+          if (m->cond) out += pad(depth) + "if (" + test(*m->cond, 0) + ") {\n" + pad(depth + 1) + head + inner + pad(depth + 2) + row + pad(depth + 1) + "}\n" + pad(depth) + "}\n";
+          else out += pad(depth) + head + inner + pad(depth + 1) + row + pad(depth) + "}\n";
+          indent_ = depth;
+          break;
+        }
+        default: break;
+      }
+    }
+    return out;
   }
 
   static bool has_column(const std::vector<std::pair<std::string, std::string>>& columns, const std::string& name) {
@@ -1641,6 +1765,7 @@ class Lowering {
   std::string row_params() {
     std::string out;
     for (Decl* face : rule_faces_) out += ", const " + face->name + "Face& " + face_param(*face);
+    for (Decl* state : rule_states_) out += ", const " + state->name + "s& state_" + state->name;
     if (uses_tick_) out += ", int64_t tick";
     if (uses_box_) out += ", Outbox& out_";
     return out;
@@ -1649,6 +1774,7 @@ class Lowering {
   std::string world_args() {
     std::string out;
     for (Decl* face : rule_faces_) out += ", w." + world_name() + face->name + "Face";
+    for (Decl* state : rule_states_) out += ", w." + world_name() + state->name + "s";
     if (uses_tick_) out += ", w.tick";
     if (uses_box_) out += ", w." + world_name() + "out";
     return out;
@@ -1662,6 +1788,7 @@ class Lowering {
     uses_box_ = false;
     rule_columns_.clear();
     rule_faces_.clear();
+    rule_states_.clear();
     prelude_.clear();
     hoisted_.clear();
     written_.clear();
@@ -2074,6 +2201,7 @@ class Lowering {
   std::map<const Decl*, std::set<std::string>> hoisted_;
   std::set<std::string> written_, pending_writes_, read_columns_;
   std::vector<Decl*> rule_faces_;
+  std::vector<Decl*> rule_states_;
   std::map<const Expr*, std::string> query_face_;
   std::string row_face_;
   bool in_recipe_ = false;

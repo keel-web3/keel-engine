@@ -1,6 +1,6 @@
 // run: build --target cpp {file} -o {out}
 // expect: MOL0601 line 4
 module fixture
-fn label(n: i32) -> text {
-  return "number {n}"
+shader glow(a: i32) -> i32 level 2 {
+  return a + 1
 }

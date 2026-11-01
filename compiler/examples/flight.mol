@@ -372,6 +372,32 @@ fn placed(at: Position, velocity: Vec3, attitude: Quat, threshold: f64, speed: f
   return Flight(offset(world, ZERO), rebased.origin.velocity + rebased.drift, attitude, attitude, Vec3(0, 0, 0), rebased.origin, rebased.offset, rebased.drift, Vec3(0, 0, 0), seen.place, seen.up, seen.altitude, seen.limit, 0, 0, false, false, seen.limit, sqrt(dot(velocity, velocity)))
 }
 
+// An attitude that looks along `forward` with `up` overhead, by Shepperd's method.
+fn facing(forward: Vec3, up: Vec3) -> Quat {
+  let f = unit(forward)
+  let x = unit(cross(f, up))
+  let y = cross(x, f)
+  let t = x.x + y.y - f.z
+  if t > 0 {
+    let s = sqrt(t + 1) * 2
+    return Quat((y.z + f.y) / s, (-f.x - x.z) / s, (x.y - y.x) / s, 0.25 * s)
+  }
+  if x.x > y.y and x.x > -f.z {
+    let s = sqrt(1 + x.x - y.y + f.z) * 2
+    return Quat(0.25 * s, (y.x + x.y) / s, (-f.x + x.z) / s, (y.z + f.y) / s)
+  }
+  if y.y > -f.z {
+    let s = sqrt(1 + y.y - x.x + f.z) * 2
+    return Quat((y.x + x.y) / s, 0.25 * s, (-f.y + y.z) / s, (-f.x - x.z) / s)
+  }
+  let s = sqrt(1 - f.z - x.x - y.y) * 2
+  return Quat((-f.x + x.z) / s, (-f.y + y.z) / s, 0.25 * s, (x.y - y.x) / s)
+}
+
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+  return Vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
 // The place to draw for a frame: back from the newest tick by the part of a tick not yet spent.
 fn view(f: Flight, debt: f64) -> View {
   let back = 1 - debt
