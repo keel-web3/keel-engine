@@ -11,10 +11,10 @@ const file = join(here, 'slice.run.json')
 const run = JSON.parse(readFileSync(file, 'utf8'))
 const plant = process.argv.includes('--plant')
 const engine = new SliceEngine(run.seed)
-if (plant) engine.rows[1].rate = 0.30000000000000004
+if (plant) engine.rows[1]!.rate = 0.30000000000000004
 let compared = 0
 for (let frame = 0; frame <= run.frames; frame += 10) {
-  const r = spawnSync(process.argv[2], ['snapshot', '--replay', file, '--frame', String(frame), '--json'], { encoding: 'utf8' })
+  const r = spawnSync(process.argv[2]!, ['snapshot', '--replay', file, '--frame', String(frame), '--json'], { encoding: 'utf8' })
   const cpp = r.stdout.trim()
   const ts = JSON.stringify(engine.game_snapshot()).replace('"engine":"ts"', '"engine":"cpp"')
   if (cpp !== ts) {

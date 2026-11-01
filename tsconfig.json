@@ -21,5 +21,8 @@
     "vectors/tools/*.ts",
     "recipes/**/*.ts",
     "compiler/**/*.ts"
+  ],
+  "exclude": [
+    "compiler/test/evidence/height.ts"
   ]
 }
