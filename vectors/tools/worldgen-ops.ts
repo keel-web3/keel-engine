@@ -2,7 +2,7 @@
 
 import { canonicalJson } from "../../packages/replay/src/run.ts";
 import { terrainTypes, createTerrain } from "../../packages/terrain/src/index.ts";
-import { DEFAULT_ACTS, DEFAULT_BIOMES, DUNGEON_TILES, ROOM_TEMPLATES, TEMPLATE_PROPS, THEMES, TOWN_TILES, checkDungeon, distances, dungeonLayers, edgeTiles, generateDungeon, overlappingModel, solveWfc, tiledModel, wfcDungeonCells, wfcTown, wrapYaw, FOLIAGE_LAYERS, ORES, STRUCTURES, blit, createBiomePainter, createBiomeTable, createLayers, createOverworld, cropLayers, drawLayersFor, fbm, foliageProfile, groundTypeAt, hash01, hashLayers, hashU32, noiseField, reskin, rng, scatterIn, seasonPaletteFor, seedOf, simplex2, stampStructure, toTerrain, writeTerrain } from "../../packages/worldgen/src/index.ts";
+import { CELL, CRAWL_ACTS, CRAWL_THEMES, DUNGEON_PROP_RULES, buildDungeonScene, crawlPalette, crawlRamp, createFog, dressDungeon, generateRunner, lightMask, walkableAt, DEFAULT_ACTS, DEFAULT_BIOMES, DUNGEON_TILES, ROOM_TEMPLATES, TEMPLATE_PROPS, THEMES, TOWN_TILES, checkDungeon, distances, dungeonLayers, edgeTiles, generateDungeon, overlappingModel, solveWfc, tiledModel, wfcDungeonCells, wfcTown, wrapYaw, FOLIAGE_LAYERS, ORES, STRUCTURES, blit, createBiomePainter, createBiomeTable, createLayers, createOverworld, cropLayers, drawLayersFor, fbm, foliageProfile, groundTypeAt, hash01, hashLayers, hashU32, noiseField, reskin, rng, scatterIn, seasonPaletteFor, seedOf, simplex2, stampStructure, toTerrain, writeTerrain } from "../../packages/worldgen/src/index.ts";
 import type { FoliageLayer, NoiseSpec, OverworldParams, TileLayers } from "../../packages/worldgen/src/index.ts";
 import { drawer, sha } from "./maths-ops.ts";
 import { d, dOf, s, sOf, u, uOf, type Op, type Tokens } from "./tokens.ts";
@@ -160,6 +160,54 @@ Object.assign(WORLDGEN_OPS, {
   },
 } as Record<string, Op>);
 
+type Dressed = ReturnType<typeof dressDungeon>;
+const dressJson = (S: Dressed): unknown => ({ ...S, cells: Array.from(S.cells), floor: Array.from(S.floor), decor: Array.from(S.decor), variant: Array.from(S.variant), roomOf: Array.from(S.roomOf), blocked: Array.from(S.blocked) });
+const dressOf = (seed: string, w: string, h: string, params: string, theme: string, opts: string): Dressed => dressDungeon(generateDungeon(sOf(seed), uOf(w), uOf(h), parsed(params)), sOf(theme), parsed(opts));
+const sceneOut = (S: Dressed, all: boolean): Tokens => {
+  const c = buildDungeonScene(S, { allFaces: all });
+  const walks: number[] = [];
+  for (let z = -1; z < c.d * c.tile + 1; z += 0.37) for (let x = -1; x < c.w * c.tile + 1; x += 0.37) walks.push(walkableAt(c, x, z) ? 1 : 0);
+  return [sha(c.fine), sha(c.height), sha(c.walk), sha(c.quads), u(c.count), digest(c.flames), digest(c.doors), digest(c.abyss), digest(c.stats), sha(Uint8Array.from(walks))];
+};
+
+Object.assign(WORLDGEN_OPS, {
+  "worldgen.crawl": () => [digest(CRAWL_THEMES), digest(CRAWL_ACTS), digest(DUNGEON_PROP_RULES), ...CRAWL_ACTS.map((id) => { const p = crawlPalette(CRAWL_THEMES[id]!); return sha(p.rgba); }), digest(crawlRamp({ h: 40, c: 0.1, L: [0.2, 0.8] }, 5))],
+  "worldgen.dress": ([seed, w, h, params, theme, opts]) => [digest(dressJson(dressOf(seed!, w!, h!, params!, theme!, opts!)))],
+  "worldgen.dress.room": ([seed, w, h, params, theme, opts]) => {
+    const S = dressOf(seed!, w!, h!, params!, theme!, opts!);
+    return S.rooms.flatMap((r) => [u(r.id), s(`room:${r.id}:${r.kind}`), digest({ room: r, props: S.props.filter((p) => p.room === r.id), lights: S.lights.filter((l) => l.prop >= 0 && S.props[l.prop]!.room === r.id) })]);
+  },
+  "worldgen.scene": ([seed, w, h, params, theme, opts, all]) => sceneOut(dressOf(seed!, w!, h!, params!, theme!, opts!), uOf(all!) === 1),
+  "worldgen.light": ([seed, w, h, params, theme]) => {
+    const S = dressOf(seed!, w!, h!, params!, theme!, s("{}")), c = buildDungeonScene(S);
+    const out: Tokens = [];
+    for (const L of S.lights.slice(0, 6)) { const m = lightMask(c, L.x, L.z, L.radius); out.push(digest([m.size, m.x0, m.z0]), sha(m.data.subarray(0, m.size * m.size))); }
+    const hero = lightMask(c, (S.start[0] + 0.5) * S.tile, (S.start[1] + 0.5) * S.tile, 4.6);
+    out.push(digest([hero.size, hero.x0, hero.z0]), sha(hero.data));
+    return out;
+  },
+  "worldgen.fog": ([seed, w, h, params, theme, radius, remembered]) => {
+    const S = dressOf(seed!, w!, h!, params!, theme!, s("{}"));
+    const F = createFog(S, { radius: uOf(radius!), remembered: uOf(remembered!) / 100 });
+    const out: Tokens = [];
+    const state = () => { out.push(sha(F.shown), sha(F.seen), u(F.counts.seen), u(F.counts.visible)); };
+    const middle = (c: readonly [number, number]): [number, number] => [(c[0] + 0.5) * S.tile, (c[1] + 0.5) * S.tile];
+    F.look(...middle(S.start)); state();
+    for (let t = 0; t < 12; t += 1) out.push(u(F.ease(0.05) ? 1 : 0));
+    state();
+    F.look(...middle(S.exit), (c) => S.cells[c] === CELL.LOCKED);
+    for (let t = 0; t < 6; t += 1) out.push(u(F.ease(0.4) ? 1 : 0));
+    state();
+    F.look(-5, -5); F.ease(1); state();
+    F.revealAll(); state();
+    return out;
+  },
+  "worldgen.runner": ([seed, params, theme]) => {
+    const R = generateRunner(sOf(seed!), parsed(params!));
+    return [digest({ ...R, dungeon: dungeonJson(R.dungeon) }), ...sceneOut(dressDungeon(R.dungeon, sOf(theme!), { seed: sOf(seed!) }), false)];
+  },
+} as Record<string, Op>);
+
 const PARAMS: OverworldParams[] = [{}, { scale: 0.5, land: 0.3, relief: 1.4 }, { only: "desert", caves: false }, { biomes: DEFAULT_ACTS[2]!.biomes, ores: false, ramps: false }, { rivers: 2.4, lakes: 3, structures: false }];
 
 export function worldgenCases(line: (op: string, tokens: string[]) => string): string[] {
@@ -193,6 +241,23 @@ export function worldgenCases(line: (op: string, tokens: string[]) => string): s
     for (const [q, th] of [[0, "crypt"], [1, "hell"], [2, "ice"]] as const) out.push(line("worldgen.dungeon", [s(`dg-${i}-${q}`), u(q === 2 ? 64 : 72), u(q === 2 ? 64 : 54), str(p), s(th)]));
   });
   out.push(line("worldgen.dungeon", [s("tiny"), u(24), u(18), str({}), s("tomb")]), line("worldgen.dungeon", [s("tiny"), u(24), u(18), str({ tries: 1, algorithm: "bsp" }), s("tomb")]));
+  const renamed = ["dungeon-library", "crypt-hall", "old-storeroom", "colonnade", "deep-cistern", "forge-floor"];
+  const furnished = { id: "furnished", roles: ["room"], rows: ["###########D###########", "#b.s.a.t.w.c.u.x.y.h.i#", "#.....................#", "D.z.l.q.k.n.m.g.f.v...D", "#T...................T#", "###########D###########"], weight: 4 };
+  const named = [...ROOM_TEMPLATES.map((t) => (t.roles.includes("room") && t.id !== "pool" ? { ...t, id: renamed[(t.id.length + (t.weight ?? 1)) % renamed.length]! } : t)), furnished];
+  const CASES: Array<[Record<string, unknown>, string]> = [[{}, "{}"], [{ algorithm: "bsp" }, "{}"], [{ algorithm: "cave" }, "{}"], [{ algorithm: "drunkard" }, "{}"], [{ algorithm: "wfc" }, "{}"], [{ rooms: 16, templates: named }, "{}"], [{ algorithm: "bsp", boss: false }, str({ density: 2 })], [{ rooms: 14 }, str({ seed: "elsewhere", density: 0.3, tile: 3 })], [{ templates: named, rooms: 14 }, str({ rules: { torch: { radius: 0.2, place: "wall", block: false, destructible: false, openable: false, light: null, back: true }, chest: { radius: 0.5, place: "wall", block: true, destructible: false, openable: true, light: null }, barrel: { radius: 0.4, place: "corner", block: true, destructible: false, openable: false, light: "crystal" } } })]];
+  CASES.forEach(([p, o], i) => {
+    const opts = o === "{}" ? str({}) : o;
+    for (const th of ["crypt", "cave", "forge", "ruin", "nope"]) {
+      const sd = `dress-${i}-${th}`;
+      out.push(line("worldgen.dress", [s(sd), u(84), u(64), str(p), s(th), opts]));
+      if (th !== "nope") out.push(line("worldgen.dress.room", [s(sd), u(84), u(64), str(p), s(th), opts]), line("worldgen.scene", [s(sd), u(84), u(64), str(p), s(th), opts, u(i % 2)]));
+    }
+  });
+  for (const th of ["crypt", "cave", "forge", "ruin"]) {
+    out.push(line("worldgen.light", [s(`light-${th}`), u(72), u(54), str({}), s(th)]), line("worldgen.fog", [s(`fog-${th}`), u(72), u(54), str({}), s(th), u(12), u(42)]), line("worldgen.fog", [s(`fog2-${th}`), u(60), u(50), str({ algorithm: "cave" }), s(th), u(7), u(30)]));
+  }
+  const RP = [{}, { legs: 20 }, { width: 3, hallReach: 3 }, { legs: 8, length: [6, 10], halls: 0.8, forks: 1 }, { legs: 14, loops: 0.6 }, { legs: 10, loops: 1, loop: { out: 7, length: [14, 16] }, width: 1 }, { size: [80, 80], legs: 30, hallReach: 1 }];
+  RP.forEach((p, i) => { for (const th of ["crypt", "ruin"]) out.push(line("worldgen.runner", [s(`run-${i}-${th}`), str(p), s(th)])); });
   out.push(line("worldgen.room", [s("rooms-alone"), u(72), u(54), str({})]), line("worldgen.room", [s("rooms-bsp"), u(72), u(54), str({ algorithm: "bsp" })]));
   return out;
 }

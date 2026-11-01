@@ -15,6 +15,8 @@ extern const char* const kBiomeText[];
 extern const std::size_t kBiomeTexts;
 extern const char* const kActText[];
 extern const std::size_t kActTexts;
+extern const char* const kCrawlThemeText[];
+extern const std::size_t kCrawlThemeTexts;
 
 /** JavaScript's x | 0. */
 std::int32_t to_int32(double x);

@@ -15,6 +15,7 @@
 #include "keel/sha256.hpp"
 #include "keel/terrain_palette.hpp"
 #include "keel/worldgen.hpp"
+#include "keel/worldgen_crawl.hpp"
 #include "keel/worldgen_dungeon.hpp"
 #include "keel/worldgen_overworld.hpp"
 #include "vectors/maths_draw.hpp"
@@ -119,6 +120,27 @@ Value tiles_json(const std::vector<WfcTile>& list) {
   for (const WfcTile& t : list) a.push_back(tile_json(t));
   return Value(std::move(a));
 }
+
+DungeonDressing dress_of(const Tokens& in, const Value& opts) {
+  const Dungeon x = generate_dungeon(s_of(in.at(0)), static_cast<int>(u(in.at(1))), static_cast<int>(u(in.at(2))), dungeon_params_of(parsed(in.at(3))));
+  return dress_dungeon(x, crawl_theme(s_of(in.at(4))), dress_options_of(opts));
+}
+Tokens scene_out(const DungeonDressing& S, bool all) {
+  const auto held = shared_scene(S, all);
+  if (held != shared_scene(S, all)) throw std::runtime_error("two pointers for one scene");
+  std::size_t quads = 0;
+  std::vector<std::int32_t> ids{-1};
+  for (const DressedRoom& r : S.rooms) ids.push_back(r.id);
+  for (const int id : ids) quads += scene_part(*held, id).size();
+  if (quads != held->quads.size()) throw std::runtime_error("parts aren't the whole");
+  const DungeonScene c = scene_of(json::parse(json::canonical(to_json(*held))));  // (Saved and reloaded.)
+  std::vector<std::uint8_t> walks;
+  for (double z = -1; z < c.d * c.tile + 1; z += 0.37)
+    for (double x = -1; x < c.w * c.tile + 1; x += 0.37) walks.push_back(walkable_at(c, x, z) ? 1 : 0);
+  const Value saved = to_json(c);
+  return {sha(c.fine), sha(c.height), sha(c.walk), sha(c.quads), u(static_cast<unsigned long long>(c.count)), digest(saved["flames"]), digest(saved["doors"]), digest(Value(c.abyss)), digest(c.stats), sha(walks)};
+}
+Value mask_head(const LightMask& m) { return Value(json::Array{m.size, m.x0, m.z0}); }
 
 }  // namespace
 
@@ -502,6 +524,110 @@ void add_worldgen_ops(Table& t) {
       out.push_back(u(static_cast<unsigned long long>(r.id)));
       add(out, layers_out(room_alone(x, *terrain::default_terrain_table(), r.id)));
     }
+    return out;
+  };
+  t["worldgen.crawl"] = [](const Tokens&) {
+    Value th(json::Object{});
+    for (const auto& [name, x] : crawl_themes()) th.set(name, to_json(x));
+    json::Array acts;
+    for (const std::string_view a : CRAWL_ACTS) acts.emplace_back(a);
+    Value rules(json::Object{});
+    for (const auto& [name, r] : dungeon_prop_rules()) {
+      Value v(json::Object{});
+      v.set("radius", r.radius);
+      v.set("place", r.place);
+      v.set("block", r.block);
+      v.set("destructible", r.destructible);
+      v.set("openable", r.openable);
+      v.set("light", r.light ? Value(*r.light) : Value());
+      if (r.back) v.set("back", true);
+      rules.set(name, std::move(v));
+    }
+    Tokens out{digest(th), digest(Value(std::move(acts))), digest(rules)};
+    for (const std::string_view a : CRAWL_ACTS) out.push_back(sha(crawl_palette(crawl_theme(a)).rgba));
+    json::Array ramp;
+    RampSpec spec;
+    spec.h = 40;
+    spec.c = 0.1;
+    spec.L = {0.2, 0.8};
+    for (const RGB& c : crawl_ramp(spec, 5)) ramp.emplace_back(json::Array{c[0], c[1], c[2]});
+    out.push_back(digest(Value(std::move(ramp))));
+    return out;
+  };
+  t["worldgen.dress"] = [](const Tokens& in) {
+    const Dungeon x = generate_dungeon(s_of(in.at(0)), static_cast<int>(u(in.at(1))), static_cast<int>(u(in.at(2))), dungeon_params_of(parsed(in.at(3))));
+    const Value opts = parsed(in.at(5));
+    const auto first = shared_dressing(x, s_of(in.at(4)), opts);
+    if (first != shared_dressing(x, s_of(in.at(4)), opts)) throw std::runtime_error("two pointers for one dressing");
+    DressSteps steps(x, crawl_theme(s_of(in.at(4))), dress_options_of(opts));
+    int ran = 0;
+    while (!steps.done()) {
+      steps.next();
+      ran += 1;
+    }
+    if (ran != static_cast<int>(first->rooms.size()) + 11) throw std::runtime_error("a dressing's steps are its stages and rooms");
+    const DungeonDressing stepped = steps.take();
+    if (json::canonical(to_json(stepped)) != json::canonical(to_json(*first))) throw std::runtime_error("steps aren't the whole");
+    const DungeonDressing back = dressing_of(to_json(*first));  // (Saved and reloaded.)
+    return Tokens{digest(to_json(back))};
+  };
+  t["worldgen.dress.room"] = [](const Tokens& in) {
+    const DungeonDressing S = dress_of(in, parsed(in.at(5)));
+    Tokens out;
+    for (const DressedRoom& r : S.rooms) {
+      out.push_back(u(static_cast<unsigned long long>(r.id)));
+      out.push_back(s(room_part_name(r)));
+      out.push_back(digest(dressed_room_alone(S, r.id)));
+    }
+    return out;
+  };
+  t["worldgen.scene"] = [](const Tokens& in) { return scene_out(dress_of(in, parsed(in.at(5))), u(in.at(6)) == 1); };
+  t["worldgen.light"] = [](const Tokens& in) {
+    const DungeonDressing S = dress_of(in, Value(json::Object{}));
+    const DungeonScene c = build_dungeon_scene(S);
+    Tokens out;
+    for (std::size_t n = 0; n < std::min<std::size_t>(6, S.lights.size()); ++n) {
+      const DressedLight& L = S.lights[n];
+      const LightMask m = light_mask(c, L.x, L.z, L.radius);
+      out.push_back(digest(mask_head(m)));
+      out.push_back(sha(m.data));
+    }
+    const LightMask hero = light_mask(c, (S.start[0] + 0.5) * S.tile, (S.start[1] + 0.5) * S.tile, 4.6);
+    out.push_back(digest(mask_head(hero)));
+    out.push_back(sha(hero.data));
+    return out;
+  };
+  t["worldgen.fog"] = [](const Tokens& in) {
+    const DungeonDressing S = dress_of(in, Value(json::Object{}));
+    Fog F(S, static_cast<double>(u(in.at(5))), static_cast<double>(u(in.at(6))) / 100);
+    Tokens out;
+    const auto state = [&] {
+      out.push_back(sha(F.shown));
+      out.push_back(sha(F.seen));
+      out.push_back(u(static_cast<unsigned long long>(F.seen_count)));
+      out.push_back(u(static_cast<unsigned long long>(F.visible_count)));
+    };
+    F.look((S.start[0] + 0.5) * S.tile, (S.start[1] + 0.5) * S.tile);
+    state();
+    for (int k = 0; k < 12; ++k) out.push_back(u(F.ease(0.05) ? 1 : 0));
+    state();
+    F.look((S.exit[0] + 0.5) * S.tile, (S.exit[1] + 0.5) * S.tile, [&S](int c) { return c >= 0 && static_cast<std::size_t>(c) < S.cells.size() && S.cells[static_cast<std::size_t>(c)] == kLocked; });
+    for (int k = 0; k < 6; ++k) out.push_back(u(F.ease(0.4) ? 1 : 0));
+    state();
+    F.look(-5, -5);
+    F.ease(1);
+    state();
+    F.reveal_all();
+    state();
+    return out;
+  };
+  t["worldgen.runner"] = [](const Tokens& in) {
+    const Runner made = generate_runner(s_of(in.at(0)), runner_params_of(parsed(in.at(1))));
+    const Runner R = runner_of(to_json(made));  // (Saved and reloaded.)
+    DressOptions o;
+    o.seed = s_of(in.at(0));
+    Tokens out{digest(to_json(R))};
+    add(out, scene_out(dress_dungeon(R.dungeon, crawl_theme(s_of(in.at(2))), o), false));
     return out;
   };
   t["worldgen.profile"] = [](const Tokens& in) { return Tokens{s(foliage_profile(s_of(in.at(0)), s_of(in.at(1))))}; };
