@@ -13,6 +13,7 @@ project(keel_native VERSION 0.1.0 LANGUAGES C CXX)
 
 option(KEEL_BUILD_TESTS "Build the shared vector runner" ON)
 option(KEEL_BUILD_GPU "Build keel_gpu (needs SDL3 natively, nothing under emscripten)" OFF)
+option(KEEL_WASM_PARTS "Build the standalone WebAssembly parts in parts/. Under emscripten only" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,7 +29,12 @@ else()
   add_compile_options(-ffp-contract=off -fno-fast-math)
 endif()
 # KEEL's JSON reader throws, and WebAssembly builds turn exceptions off unless asked.
-if(EMSCRIPTEN)
+if(EMSCRIPTEN AND KEEL_WASM_PARTS)
+  # Standalone parts have no JavaScript runtime to catch through, so exceptions are WebAssembly's own, and every file has the same optimisation.
+  set(KEEL_PARTS_OPT "-Oz" CACHE STRING "Optimisation for the WebAssembly parts: -Oz for size, -O3 for speed. The trial weighs both")
+  add_compile_options(${KEEL_PARTS_OPT} -flto -fwasm-exceptions)
+  add_link_options(${KEEL_PARTS_OPT} -flto -fwasm-exceptions)
+elseif(EMSCRIPTEN)
   add_compile_options(-fexceptions)
   add_link_options(-fexceptions)
 endif()
@@ -49,6 +55,10 @@ if(KEEL_BUILD_GPU)
 endif()
 
 keel_load_plugin()
+
+if(EMSCRIPTEN AND KEEL_WASM_PARTS)
+  add_subdirectory(parts)
+endif()
 
 if(KEEL_BUILD_TESTS)
   enable_testing()
