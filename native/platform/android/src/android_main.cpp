@@ -9,8 +9,10 @@
 //   --hold-at N               when playing, the replay waits at frame N for a touch
 //   --log-input               logs what touch and controllers hold, and each press
 // Everything it writes lands in the app's external files folder, where adb can read it.
+#include <vulkan/vulkan.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include <algorithm>
 #include <cmath>
@@ -55,8 +57,23 @@ void write_png(const std::string& name, gpu::Gfx& gfx, gpu::Texture picture, int
 
 double now_ms() { return SDL_GetTicksNS() / 1e6; }
 
+// Whether Android still gives the window a surface. Java takes it away (surfaceDestroyed) before the engine's thread hears the app is
+// going, and without waiting for it.
+bool has_surface(SDL_Window* window) { return SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr) != nullptr; }
+
+/** Whether the window has a swapchain now, and what the game wants kept when the app goes away. */
+struct Shown {
+  bool away = false;
+  long suspends = 0, resumes = 0;
+  platform::Game* keep = nullptr;
+};
+
 // Shows a picture. False when there's nowhere to show it: the app is going down or away.
+// Never asks SDL for a swapchain picture while the surface is gone. SDL 3.4.18 then tries to remake the Vulkan surface: it destroys the old
+// one, fails to make a new one, and keeps the dead handle, which the next release of the window destroys again. That aborted the release
+// APK with "FORTIFY: pthread_mutex_lock called on a destroyed mutex" when the activity went away in its first seconds.
 bool present(SDL_GPUDevice* device, SDL_Window* window, gpu::Gfx& gfx, gpu::Texture picture, SDL_GPUTextureFormat format) {
+  if (!has_surface(window)) return false;
   SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
   SDL_GPUTexture* swap = nullptr;
   Uint32 w = 0, h = 0;
@@ -312,39 +329,24 @@ int run_self_test() {
   return good ? 0 : 1;
 }
 
-int run_play(SDL_GPUDevice* device, SDL_Window* window, gpu::Gfx& gfx, platform::Game& game, SDL_GPUTextureFormat format, long hold_at, bool log_input) {
+int run_play(SDL_GPUDevice* device, SDL_Window* window, gpu::Gfx& gfx, platform::Game& game, SDL_GPUTextureFormat format, long hold_at, bool log_input, Shown& shown) {
   int w = 0, h = 0;
   SDL_GetWindowSizeInPixels(window, &w, &h);
   // Tall phones get a picture of at most 720 rows, scaled up to fit.
   const int rows = std::min(h, 720), cols = (w * rows / std::max(h, 1)) & ~1;
   Inputs inputs(cols, rows & ~1, log_input);
-  bool on = true, away = false;
-  long suspends = 0, resumes = 0;
+  bool on = true;
   double debt = 0;
   Uint64 then = SDL_GetTicksNS();
-  // The window's surface goes while the app is away, so the swapchain goes first: SDL's own path through a lost surface breaks a Vulkan rule.
-  the_platform->on_lifecycle([&](platform::Lifecycle state) {
-    if (state == platform::Lifecycle::suspending) {
-      game.keep();
-      SDL_WaitForGPUIdle(device);
-      SDL_ReleaseWindowFromGPUDevice(device, window);
-      away = true, suspends += 1;
-      SDL_Log("keel suspended %ld", suspends);
-    }
-    if (state == platform::Lifecycle::quitting) game.keep();
-    if (state == platform::Lifecycle::resumed) {
-      if (!SDL_ClaimWindowForGPUDevice(device, window)) SDL_Log("keel: %s", SDL_GetError());
-      away = false, resumes += 1;
-      then = SDL_GetTicksNS();
-      SDL_Log("keel resumed %ld", resumes);
-    }
-  });
+  long resumes = shown.resumes;
+  shown.keep = &game;
   while (on) {
     pump(on, &game, &inputs);
     const Uint64 now = SDL_GetTicksNS();
+    if (shown.resumes != resumes) then = now, resumes = shown.resumes;
     debt = std::min(debt + (now - then) / 1e9 * 60, 12.0);
     then = now;
-    if (away) {
+    if (shown.away) {
       SDL_Delay(16);
       continue;
     }
@@ -359,7 +361,61 @@ int run_play(SDL_GPUDevice* device, SDL_Window* window, gpu::Gfx& gfx, platform:
     present(device, window, gfx, game.picture(), format);
   }
   game.keep();
+  shown.keep = nullptr;
   return 0;
+}
+
+const char* vk_result_name(VkResult r) {
+  switch (r) {
+    case VK_ERROR_OUT_OF_HOST_MEMORY: return "VK_ERROR_OUT_OF_HOST_MEMORY";
+    case VK_ERROR_OUT_OF_DEVICE_MEMORY: return "VK_ERROR_OUT_OF_DEVICE_MEMORY";
+    case VK_ERROR_INITIALIZATION_FAILED: return "VK_ERROR_INITIALIZATION_FAILED";
+    case VK_ERROR_LAYER_NOT_PRESENT: return "VK_ERROR_LAYER_NOT_PRESENT";
+    case VK_ERROR_EXTENSION_NOT_PRESENT: return "VK_ERROR_EXTENSION_NOT_PRESENT";
+    case VK_ERROR_INCOMPATIBLE_DRIVER: return "VK_ERROR_INCOMPATIBLE_DRIVER";
+    default: return "another VkResult";
+  }
+}
+
+// Why SDL's GPU found no Vulkan device, asked of Vulkan itself, for a message a person can act on. SDL only says the driver is unsupported.
+std::string vulkan_why(const std::string& sdl_said) {
+  const auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+  if (gipa == nullptr) return "This device has no Vulkan, and the game needs Vulkan 1.1. (" + sdl_said + ")";
+  const auto create = reinterpret_cast<PFN_vkCreateInstance>(gipa(nullptr, "vkCreateInstance"));
+  if (create == nullptr) return "This device's Vulkan library can't make an instance. (" + sdl_said + ")";
+  Uint32 count = 0;
+  const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&count);
+  VkApplicationInfo app{};
+  app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+  app.apiVersion = VK_API_VERSION_1_0;
+  VkInstanceCreateInfo info{};
+  info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+  info.pApplicationInfo = &app;
+  info.enabledExtensionCount = count;
+  info.ppEnabledExtensionNames = extensions;
+  VkInstance instance = VK_NULL_HANDLE;
+  const VkResult made = create(&info, nullptr, &instance);
+  if (made == VK_ERROR_LAYER_NOT_PRESENT) {
+    return "Vulkan won't start: Android was told to load a Vulkan layer this APK doesn't carry. A release APK has no validation layer; clear "
+           "the gpu_debug_layers settings (adb shell settings delete global gpu_debug_layers), or build with KEEL_APK_DEBUG=1. (" + sdl_said + ")";
+  }
+  if (made != VK_SUCCESS) return std::string("Vulkan won't start here: vkCreateInstance gave ") + vk_result_name(made) + " (" + std::to_string(made) + "). (" + sdl_said + ")";
+  const auto destroy = reinterpret_cast<PFN_vkDestroyInstance>(gipa(instance, "vkDestroyInstance"));
+  const auto devices = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(gipa(instance, "vkEnumeratePhysicalDevices"));
+  const auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(gipa(instance, "vkGetPhysicalDeviceProperties"));
+  Uint32 found = 0;
+  if (devices != nullptr) devices(instance, &found, nullptr);
+  std::string why = "Vulkan starts, but has no GPU to give the game.";
+  if (found > 0 && properties != nullptr) {
+    std::vector<VkPhysicalDevice> list(found);
+    devices(instance, &found, list.data());
+    VkPhysicalDeviceProperties p{};
+    properties(list[0], &p);
+    why = std::string("Vulkan has ") + p.deviceName + " at Vulkan " + std::to_string(VK_API_VERSION_MAJOR(p.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(p.apiVersion)) +
+          ", but it lacks what SDL's GPU needs.";
+  }
+  if (destroy != nullptr) destroy(instance, nullptr);
+  return why + " (" + sdl_said + ")";
 }
 
 }  // namespace
@@ -398,23 +454,71 @@ int main(int argc, char** argv) {
   const char* external = SDL_GetAndroidExternalStoragePath();
   outbox = external != nullptr ? external : SDL_GetAndroidInternalStoragePath();
   the_platform = platform::make_android_platform();
+  const bool playing = !replay_run && bench == 0 && free_frames == 0 && !self_test;
+  SDL_Window* window = nullptr;
+  SDL_GPUDevice* device = nullptr;
+  bool claimed = false;
+  Shown shown;
+  std::unique_ptr<gpu::Gfx> gfx;
+  std::unique_ptr<platform::Game> game;
+  // Ends the run. The GPU lets go of the window only while Android still gives it a surface: once the activity is gone, its surface is too,
+  // and SDL's Vulkan path through a dead surface can abort. The process is ending, so what isn't let go goes with it.
+  const auto end_run = [&] {
+    the_platform->on_lifecycle({});
+    game.reset();
+    gfx.reset();
+    if (device != nullptr && (window == nullptr || has_surface(window) || !claimed || shown.away)) {
+      if (claimed && !shown.away) SDL_ReleaseWindowFromGPUDevice(device, window);
+      SDL_DestroyGPUDevice(device);
+    } else if (device != nullptr) {
+      SDL_Log("keel: the window's surface is gone, so the GPU device is left to the process's end");
+    }
+    if (window != nullptr) SDL_DestroyWindow(window);
+    the_platform.reset();
+    SDL_Quit();
+  };
+  // A run that can't start says why: in report.json and the log always, and to a player in a box, not by vanishing.
   const auto fail = [&](const std::string& why) {
     write_file("report.json", "{\"type\":\"failed\",\"why\":" + quoted(why) + "}\n");
-    SDL_Log("keel: %s", why.c_str());
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "keel: %s", why.c_str());
+    if (playing) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "This game can't start", why.c_str(), nullptr);
+    end_run();
     return 1;
   };
-  if (self_test) return run_self_test();
+  if (self_test) {
+    const int code = run_self_test();
+    end_run();
+    return code;
+  }
 
-  SDL_Window* window = SDL_CreateWindow("KEEL", 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_VULKAN);
-  if (window == nullptr) return fail(SDL_GetError());
+  window = SDL_CreateWindow("KEEL", 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_VULKAN);
+  if (window == nullptr) return fail(std::string("No window: ") + SDL_GetError());
   // Not SDL's debug mode: it refuses to make a sampled integer texture, and keel_gpu samples them with nearest, which Vulkan allows. A debug
   // APK gets the validation layer through Android's gpu_debug_layers settings instead, as the tester does.
-  SDL_GPUDevice* device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, "vulkan");
-  if (device == nullptr) return fail(SDL_GetError());
-  if (!SDL_ClaimWindowForGPUDevice(device, window)) return fail(SDL_GetError());
+  device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, "vulkan");
+  if (device == nullptr) return fail(vulkan_why(SDL_GetError()));
+  if (!SDL_ClaimWindowForGPUDevice(device, window)) return fail(std::string("Vulkan can't draw to the window: ") + SDL_GetError());
+  claimed = true;
+  // The window's surface goes while the app is away, so the swapchain goes first: SDL's own path through a lost surface breaks a Vulkan rule.
+  // Set before the game is made, so an app sent away while it loads still lets go in time.
+  the_platform->on_lifecycle([&](platform::Lifecycle state) {
+    if (state == platform::Lifecycle::suspending && !shown.away) {
+      if (shown.keep != nullptr) shown.keep->keep();
+      SDL_WaitForGPUIdle(device);
+      SDL_ReleaseWindowFromGPUDevice(device, window);
+      shown.away = true, shown.suspends += 1;
+      SDL_Log("keel suspended %ld", shown.suspends);
+    }
+    if (state == platform::Lifecycle::quitting && shown.keep != nullptr) shown.keep->keep();
+    if (state == platform::Lifecycle::resumed && shown.away) {
+      if (!SDL_ClaimWindowForGPUDevice(device, window)) SDL_Log("keel: %s", SDL_GetError());
+      shown.away = false, shown.resumes += 1;
+      SDL_Log("keel resumed %ld", shown.resumes);
+    }
+  });
   if (bench > 0) SDL_SetGPUSwapchainParameters(device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_WindowSupportsGPUPresentMode(device, window, SDL_GPU_PRESENTMODE_MAILBOX) ? SDL_GPU_PRESENTMODE_MAILBOX : SDL_GPU_PRESENTMODE_VSYNC);
   const SDL_GPUTextureFormat format = SDL_GetGPUSwapchainTextureFormat(device, window);
-  auto gfx = gpu::make_sdl_gfx(device);
+  gfx = gpu::make_sdl_gfx(device);
   gpu::sdl_use_text_shaders(*gfx, kTextShaders);
   SDL_Log("keel: %s", gfx->renderer().c_str());
 
@@ -426,18 +530,13 @@ int main(int argc, char** argv) {
   }
   if ((replay_run || bench > 0) && replay.empty()) return fail("this APK has no replay in it");
   if (free_frames > 0) replay.clear();
-  std::unique_ptr<platform::Game> game = keel_make_game(*gfx, replay);
+  game = keel_make_game(*gfx, replay);
   if (!game->ok()) return fail(game->error());
   int code = 0;
   if (free_frames > 0) code = run_free(*gfx, *game, free_frames, w, h);
   else if (replay_run) code = run_replay(*gfx, *game, shots, stop, keep_after, w, h);
   else if (bench > 0) code = run_bench(device, window, *gfx, *game, format, bench, from, w, h);
-  else code = run_play(device, window, *gfx, *game, format, hold_at, log_input);
-  game.reset();
-  gfx.reset();
-  SDL_ReleaseWindowFromGPUDevice(device, window);
-  SDL_DestroyGPUDevice(device);
-  SDL_DestroyWindow(window);
-  SDL_Quit();
+  else code = run_play(device, window, *gfx, *game, format, hold_at, log_input, shown);
+  end_run();
   return code;
 }
