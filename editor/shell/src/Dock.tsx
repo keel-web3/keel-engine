@@ -347,9 +347,12 @@ function titleDown(e: PointerEvent, area: Area) {
   })
 }
 
+/** The pane filling the main window, by id, as Unity's Maximize does; the rest of the layout waits behind it untouched. */
+let maxed = ''
+
 function paneEl(p: Pane, doc: Document) {
   const el = doc.createElement('div')
-  el.className = 'pane'
+  el.className = p.id === maxed ? 'pane max' : 'pane'
   el.dataset.slot = p.id
   el.dataset.leaf = 'pane'
   leaves.set(el, p)
@@ -429,9 +432,12 @@ function render(glide = false) {
   const was = new Map<string, Rect>()
   if (glide) for (const a of areas) for (const el of Array.from(a.host.querySelectorAll<HTMLElement>('.pane'))) was.set(a.name + el.dataset.slot, box(el))
   const scrolled = Array.from(panels.values()).flatMap((p) => Array.from(p.querySelectorAll<HTMLElement>('.pb'))).map((el) => ({ el, top: el.scrollTop }))
+  const holder = (n: Node | null): boolean => !!n && (n.kind === 'pane' ? n.id === maxed : n.kids.some(holder))
+  if (maxed && !holder(main.root)) maxed = ''
   for (const a of areas) {
     const doc = a.host.ownerDocument
     a.host.replaceChildren(...(a.root ? [build(a.root, doc)] : []))
+    a.host.classList.toggle('maxed', a === main && !!maxed)
     if (a.title) a.title.textContent = doc.title = a.root ? allTabs(a.root).join(', ') : ''
   }
   for (const s of scrolled) s.el.scrollTop = s.top
@@ -513,6 +519,18 @@ export function applyWorkspace(w: { view: string; root: unknown; floats?: SavedF
 }
 
 /** Brings a panel to the front, wherever it lives. One in no layout yet joins `beside`'s pane, as its new tab. */
+/** Makes the pane holding that panel fill the main window, or with null puts the layout back. */
+export function maximize(name: string | null) {
+  const holding = (n: Node | null): Pane | null => !n ? null : n.kind === 'pane' ? (n.tabs.includes(name ?? '') ? n : null) : n.kids.map(holding).find(Boolean) ?? null
+  const p = name ? holding(main.root) : null
+  if (name && !p) return false
+  if (p) p.active = name!
+  maxed = p?.id ?? ''
+  render()
+  return true
+}
+export const maximized = () => !!maxed
+
 export function revealPanel(name: string, beside?: string) {
   const holding = (tab: string) => (n: Node | null): Pane | null => !n ? null : n.kind === 'pane' ? (n.tabs.includes(tab) ? n : null) : n.kids.map(holding(tab)).find(Boolean) ?? null
   const show = (tab: string) => {

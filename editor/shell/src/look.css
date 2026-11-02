@@ -174,14 +174,14 @@
 .pt-add:not(:disabled):hover{background:var(--raise)}
 /* The game Play runs inside the editor, over the viewport's place. */
 .game{position:absolute;inset:0;z-index:5;background:#000;overflow:hidden}
-.game-swap{position:absolute;left:50%;top:2px;transform:translateX(-50%);z-index:6;display:flex;background:#000a;border-radius:2px}
+.game-swap{position:absolute;left:150px;top:2px;z-index:6;display:flex;background:#000a;border-radius:2px}
 .game-swap button{height:22px;padding:0 12px;background:none;color:var(--tx3);font:600 10px var(--sans);text-transform:uppercase;letter-spacing:.04em}
 .game-swap button[aria-selected=true]{color:var(--tx);background:var(--raise)}
 .game-pic{position:absolute;left:50%;top:calc(50% + 13px);transform:translate(-50%,-50%);display:block;outline:none;background:#000}
 .game-pic:focus{box-shadow:inset 0 0 0 1px var(--ac)}
 .game-idle{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx3);font-size:12px;pointer-events:none}
 .game-bar{position:absolute;left:0;right:0;top:0;height:26px;display:flex;align-items:center;gap:8px;padding:0 8px;background:var(--surf);border-bottom:1px solid var(--line);font-size:11px;z-index:1}
-.game-bar select{height:20px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
+.game-bar select{width:132px;height:20px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
 .game-bar button{width:24px;height:20px;background:none;color:var(--tx2)}
 .game-bar button:disabled{opacity:.35}
 /* Play, Pause and Step: one group, as in Unity. */
@@ -225,3 +225,10 @@
 .tape-bar .tape-word{width:auto;padding:0 8px;font:500 11px var(--sans)}
 .tape-bar .tape-word:disabled{opacity:.35}
 .tape-open{height:20px;max-width:180px;background:var(--raise);color:var(--tx2);border:0;border-radius:2px;font:500 11px var(--sans)}
+/* One pane maximized: the others hide, their sizes kept for when it comes back. */
+.maxed .kid:not(:has(.max)),.maxed .split{display:none}
+.maxed .kid:has(.max){flex-grow:1!important}
+.game-bar .game-word{width:auto;padding:0 7px;border-radius:2px;font:500 11px var(--sans)}
+.game-bar .game-word.on{background:var(--acs);color:var(--tx)}
+.pt-opt{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font:500 12px var(--sans)}
+.pt-opt .dim3{margin-left:auto;font-size:11px}

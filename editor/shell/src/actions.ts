@@ -7,7 +7,7 @@ import { redo, undo } from './core'
 import { openPalette } from './Palette'
 import { go, views } from './nav'
 import { openSettings } from './settings'
-import { busy, startBuild, startPlay, stepOnce, stopPlay, togglePause } from './Play'
+import { busy, startBuild, startPlay, stepOnce, stopPlay, toggleBig, togglePause } from './Play'
 import { ipc, overlay, setOverlay, status } from './store'
 
 export type Os = 'mac' | 'win' | 'lin'
@@ -75,6 +75,7 @@ export const actions: Action[] = [
   { id: 'build.pause', label: 'Pause', keys: mod('Shift+P'), run: togglePause },
   { id: 'build.step', label: 'Step one tick', keys: mod('Alt+P'), run: stepOnce },
   { id: 'build.build', label: 'Build and open', keys: mod('B'), run: () => { startBuild() } },
+  { id: 'build.maximize', label: 'Maximize the game', run: () => toggleBig() },
   { id: 'build.tests', label: 'Run affected tests', run: () => go('tests') },
   { id: 'agents.open', label: 'Open agents', run: () => go('agents') },
   { id: 'window.save', label: 'Save workspace…', run: saveNamed },
@@ -126,7 +127,7 @@ export function menuTemplate(on = os()) {
     { label: 'File', submenu: [it('file.open'), it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
     { label: 'Edit', submenu: [it('edit.undo'), it('edit.redo'), line, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, ...(on === 'lin' ? [line, it('settings')] : [])] },
     { label: 'Scene', submenu: [it('scene.overlay')] },
-    { label: 'Build', submenu: [it('build.play'), it('build.pause'), it('build.step'), it('build.build'), it('build.tests')] },
+    { label: 'Build', submenu: [it('build.play'), it('build.pause'), it('build.step'), it('build.build'), it('build.maximize'), it('build.tests')] },
     { label: 'Agents', submenu: [it('agents.open')] },
     { label: 'Window', submenu: [
       { role: 'minimize' }, { role: 'togglefullscreen' }, line,

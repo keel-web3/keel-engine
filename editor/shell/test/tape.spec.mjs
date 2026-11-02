@@ -84,3 +84,28 @@ test('a saved tape opens again and plays back to the same state', async () => {
   await page.getByTestId('play').click()
   await expect(page.getByTestId('game-tape')).toHaveCount(0)
 })
+
+test('Maximize on Play fills the window with the game, and Stop puts the layout back', async () => {
+  const tree = page.getByTestId('scene-tree')
+  await expect(tree).toBeVisible()
+  // Turned on from the Play menu, before anything plays. Over the viewport the menu is a window of its own.
+  const popped = app.waitForEvent('window', { timeout: 5000 }).catch(() => null)
+  await page.getByTestId('play-target').click()
+  const own = await popped
+  await (own ?? page).getByTestId('max-on-play').dispatchEvent('click') // a hidden test window can't take a real click
+  if (own) await own.close()
+  else await page.keyboard.press('Escape')
+  await page.getByTestId('play').click()
+  await expect(page.getByTestId('game-stats')).toBeVisible({ timeout: 7 * 60_000 })
+  await expect(page.getByTestId('game-max-on-play')).toHaveAttribute('aria-pressed', 'true')
+  await expect(tree).toBeHidden()
+  const game = await page.getByTestId('game').boundingBox()
+  const window = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  expect(game.width).toBeGreaterThan(window.width * 0.95)
+  await page.getByTestId('game-max').click()
+  await expect(tree).toBeVisible()
+  await page.getByTestId('game-max').click()
+  await expect(tree).toBeHidden()
+  await page.getByTestId('play').click()
+  await expect(tree).toBeVisible()
+})

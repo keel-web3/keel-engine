@@ -1,7 +1,7 @@
 // Live play: the Play button, and the dropdown of targets beside it. The main process builds and runs the game. [private]
 import { derived, state } from 'weft'
 import { render } from 'weft/dom'
-import { revealPanel } from './Dock'
+import { maximize, revealPanel } from './Dock'
 import { popover } from './popover'
 import { ipc, status } from './store'
 
@@ -18,8 +18,20 @@ export const play = state<{ id: string; state: string; message?: string; frames?
 const labelOf = (id: string) => list.value?.targets.find((t) => t.id === id)?.label ?? id
 export async function refresh() { list.value = await ipc.invoke('play-targets') }
 
+/** Maximize on Play, as in Unity: the game fills the window while it plays, and the layout comes back when it stops. */
+const remembered = () => { try { return localStorage.getItem('keel.game.maxOnPlay') === '1' } catch { return false } }
+export const maxOnPlay = state(remembered())
+export const big = state(false)
+export function setMaxOnPlay(on: boolean) {
+  maxOnPlay.value = on
+  try { localStorage.setItem('keel.game.maxOnPlay', on ? '1' : '0') } catch {}
+}
+export function toggleBig(on = !big.value) { big.value = on && maximize('Viewport') ; if (!on) maximize(null) }
+
 ipc.on('play-state', (_e: unknown, m: { id: string; state: string; message?: string; frames?: string | null }) => {
   play.value = m
+  if (m.state === 'playing' && m.frames && maxOnPlay.value) toggleBig(true)
+  else if ((m.state === 'stopped' || m.state === 'failed') && big.value) toggleBig(false)
   if (m.state !== 'playing') paused.value = false
   if (m.state === 'building') startedAt.value = Date.now()
   else if (startedAt.value) { took.value = (Date.now() - startedAt.value) / 1000; startedAt.value = 0 }
@@ -66,6 +78,7 @@ function Targets({ close }: { close: () => void }) {
   return (
     <div class="pt" data-testid="play-targets">
       {list.value?.error && <div class="pt-empty">{list.value.error}</div>}
+      <label class="pt-opt"><input type="checkbox" data-testid="max-on-play" checked={maxOnPlay.value} onChange={(e: Event) => setMaxOnPlay((e.currentTarget as HTMLInputElement).checked)} />Maximize on Play<span class="dim3">the game fills the window while it plays</span></label>
       <div class="pt-head">Play on</div>
       {on.value.length === 0 && <div class="pt-empty">No targets on. Turn one on below.</div>}
       {on.value.map((t) => (

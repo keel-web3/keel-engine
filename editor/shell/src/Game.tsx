@@ -1,6 +1,6 @@
 // The game Play runs inside the editor, in the viewport's place, drawn from the frames it hands over. Keys and clicks go back to it. [private]
 import { effect, onMount, state } from 'weft'
-import { play } from './Play'
+import { big, maxOnPlay, play, setMaxOnPlay, toggleBig } from './Play'
 import { ipc } from './store'
 import { tape } from './Tape'
 import { readback } from './Viewport'
@@ -87,6 +87,8 @@ export function Game() {
         </select>
         <span class="sp" />
         {inEditor() && <span class="mono dim3" data-testid="game-stats">{fps.value} fps · {shown.value}</span>}
+        <button class={`game-word${maxOnPlay.value ? ' on' : ''}`} title="Fill the window with the game whenever it plays" data-testid="game-max-on-play" aria-pressed={maxOnPlay.value} onClick={() => setMaxOnPlay(!maxOnPlay.value)}>Maximize on Play</button>
+        <button title={big.value ? 'Put the layout back' : 'Fill the window with the game'} data-testid="game-max" aria-pressed={big.value} onClick={() => toggleBig()}>{big.value ? '⤡' : '⤢'}</button>
         <button title="Full screen (Esc to leave)" data-testid="game-full" disabled={!inEditor()} onClick={() => box!.requestFullscreen()}>⛶</button>
       </div>
     </div>
