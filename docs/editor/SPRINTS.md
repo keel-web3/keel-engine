@@ -29,7 +29,7 @@ A person with no code can open a running game, click any part, change it by hand
 E0 decisions, look test
  └─ E1 compiler service
      └─ E2 core and shell
-         └─ E3 viewport ── E4 play/test ── E5 scene ─┬─ E5T objects and tests
+         └─ E3 viewport ── E4 live play ── E5 scene ─┬─ E5T objects and tests
                                                      ├─ E6 flow
                                                      ├─ E7 recipe ── E10 Blender
                                                      ├─ E8 agents ─┬─ E9 targets
@@ -71,7 +71,7 @@ Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E1
 | E1 | Compiler service | E0 | M |
 | E2 | Core and shell | E1 | L |
 | E3 | Viewport | E2 | L |
-| E4 | Play and test | E3, `sprint/molten-m7` merged [private] | L |
+| E4 | Live play | E3, `sprint/molten-m7` merged [private] | L |
 | E5 | Scene and inspector | E4 | L |
 | E5T | Objects and test bench | E5 | L |
 | E6 | Flow and three doors | E5 | L |
@@ -141,12 +141,12 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 **Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. Cursors stay sharp at every display scale, add no lag over a system cursor, and never flicker when crossing from panel to viewport. It adds no more than one frame over a native window, measured. Mac and Windows must pass. Linux has a working fallback.
 
-### E4. Play and test
+### E4. Live play
 
-Press play and the game runs where you choose, on the real engine. Molten is the source; nothing runs on JS made from it.
+A play button, as in Unity. Press it and the game runs on the real engine. Molten is the source; nothing runs on JS made from it.
 
-- Play in the viewport on the native engine, from the start or from a saved moment.
-- Pick where it plays from one menu, through the target pipeline: the viewport, an emulator opened for that target, or a connected phone that gets the build pushed to it. One of each kind here; E9 adds the rest.
+- The button plays on the default target. Its dropdown lists every target pipeline the project has enabled, and you can pick any of them or make one the default.
+- Targets: this computer (in the viewport, from the start or a saved moment), an emulator opened for a console target, or a connected phone that gets the build pushed to it. One of each kind here; E9 adds the rest.
 - Changes reach the running game with no restart where they can:
   - A number or other data: patched in the running game.
   - One recipe or part: rebuilt and swapped in by key.
@@ -155,7 +155,7 @@ Press play and the game runs where you choose, on the real engine. Molten is the
 - Logs, frame times and failures come back from every place the game plays.
 - A shader edit has a working path to the screen.
 
-**Gate:** in a real rendered scene, press play and it runs in the viewport. The same menu opens it in an emulator for one console target and on a connected phone. While it runs, change a number and it shows with no restart, within the speed table. Change a rule and add a field: the game comes back at the same tick with the same digest as a fresh run of the changed game. Drag back through a 10-minute run and land on the exact tick. Logs and frame times come back from all three places.
+**Gate:** in a real rendered scene, press play and it runs in the viewport. The dropdown runs it in an emulator for one console target and on a connected phone. While it runs, change a number and it shows with no restart, within the speed table. Change a rule and add a field: the game comes back at the same tick with the same digest as a fresh run of the changed game. Drag back through a 10-minute run and land on the exact tick. Logs and frame times come back from all three places.
 
 **If it fails:** add sprint E4b before E5: native code swap, shipping a compiler with the editor. The owner decides on the size cost.
 

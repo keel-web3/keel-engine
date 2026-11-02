@@ -15,7 +15,7 @@ KEEL's editor is a click-first game editor where you can watch agents work on th
 | UI stack | Native C++ core and viewport, with thin Electron panels in Weft and Warp | React on Warp's core, then Qt 6 panels on the same native core |
 | Editor model | Three doors onto one truth: Click, Flow, Code | None. This is the design |
 | Watching agents | A timeline of what each agent did, live marks on the game itself, a live view of each agent's copy, and before and after for every change | None |
-| Play and test | Play on the real engine in the viewport, an emulator or a connected phone. Changes reach the running game with no restart where they can | Native code swap, which ships a compiler |
+| Live play | A play button, as in Unity: play on the real engine in the viewport, an emulator or a connected phone. Changes reach the running game with no restart where they can | Native code swap, which ships a compiler |
 | Generation | Every piece of art shows one of five states: seeded, pinned, saved, edited or agent-made | None |
 | Blender | Your own Blender opens beside the editor, and parts go back and forth through an add-on | None |
 | Targets | Every machine runs the same play-through side by side, and each cut explains itself | None |
@@ -300,11 +300,11 @@ Nothing blocks. Compiles, cooks and agents run behind a working UI, with cancel.
 - Hierarchy has Local and Running tabs, as Godot does.
 - One time cursor drives the viewport, data, graph values and agent lanes.
 
-### Play and test
+### Live play
 
 Molten is the source. People write in Molten, or in C#, JS or another accepted language that the compiler turns into Molten. The game always runs on the real engine, never on JS made from Molten. The browser target is just one more place a game can go.
 
-Press play and pick where it runs, through the target pipeline: the viewport, an emulator for a target, or a connected phone that gets the build pushed to it.
+A play button, as in Unity. It plays on the default target, and its dropdown lists every target pipeline the project has enabled: this computer in the viewport, an emulator for a target, or a connected phone that gets the build pushed to it. Pick any of them, or make one the default.
 
 The engine audit says a code change costs 2.4 to 2.7 s through clang in the simple case, and up to 15 s in a whole game, and users won't have clang. So changes take the cheapest path that works:
 
