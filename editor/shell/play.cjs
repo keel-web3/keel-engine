@@ -10,6 +10,14 @@ const path = require('node:path')
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }
 const quiet = { targets: ['browser'], default: 'browser' }
 const privateDir = () => process.env.KEEL_PRIVATE_DIR || ''
+/** Calls `each` with every whole line a stream gives, then whatever is left when it ends. */
+function lines(stream, each) {
+  if (!stream) return
+  let rest = ''
+  stream.setEncoding('utf8')
+  stream.on('data', (d) => { const all = (rest + d).split(/\r?\n/); rest = all.pop(); for (const l of all) if (l.trim()) each(l) })
+  stream.on('end', () => { if (rest.trim()) each(rest); rest = '' })
+}
 
 // Emulators by builder. An env var names one directly; otherwise the usual places.
 const emulators = {
@@ -24,7 +32,7 @@ const emulators = {
   },
 }
 
-function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell }) {
+function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell, log = () => {} }) {
   let list = null // `molten targets`, read once
   let running = null // { id, stop }
   let run = 0 // a newer start makes an older build's result moot
@@ -32,11 +40,12 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
   const file = () => path.join(project(), 'play.json')
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
-  const molten = (args) => new Promise((resolve) => {
+  const molten = (args, from) => new Promise((resolve) => {
     const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: path.join(userData, 'play-tree') }
-    execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
+    const child = execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })
+    if (from) lines(child.stderr, (text) => log({ from, kind: 'build', text }))
   })
   const why = (r) => r.diagnostics?.[0]?.message || 'the build failed'
 
@@ -80,6 +89,16 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     return true
   }
 
+  // What a running game prints goes to the Console: stdout as it is, stderr as warnings, and how it ended.
+  function talk(child, id) {
+    lines(child.stdout, (text) => log({ from: id, kind: 'game', text }))
+    lines(child.stderr, (text) => log({ from: id, kind: 'warn', text }))
+    child.on('exit', (code, signal) => {
+      if (signal === 'SIGTERM' || signal === 'SIGKILL') log({ from: id, kind: 'info', text: 'Stopped' })
+      else log({ from: id, kind: code ? 'error' : 'info', text: signal ? `The game crashed (${signal})` : code ? `The game quit with code ${code}` : 'The game quit' })
+    })
+  }
+
   // A browser build plays in a window of its own, served over loopback because modules don't load from files.
   function inWindow(id, label, dir) {
     const server = http.createServer((req, res) => {
@@ -92,6 +111,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     w.setMenuBarVisibility(false)
     server.listen(0, '127.0.0.1', () => w.loadURL(`http://127.0.0.1:${server.address().port}/index.html`))
     w.on('page-title-updated', (e) => e.preventDefault())
+    w.webContents.on('console-message', (e) => log({ from: id, kind: e.level === 'error' ? 'error' : e.level === 'warning' ? 'warn' : 'game', text: e.message }))
     w.on('closed', () => { server.close(); if (running?.window === w) { running = null; tell({ id, state: 'stopped' }) } })
     return { id, window: w, stop: () => { if (!w.isDestroyed()) w.close(); server.close() } }
   }
@@ -100,7 +120,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     const e = emulators[builder]
     const exe = (e && (process.env[e.env] || (e.paths[process.platform] || []).find((p) => fs.existsSync(p))))
     if (!exe) return { error: `No ${e?.name ?? 'emulator'} found for this target. Install it, or pick another target.` }
-    const child = spawn(exe, [rom], { stdio: 'ignore' })
+    const child = spawn(exe, [rom], { stdio: ['ignore', 'pipe', 'pipe'] })
+    talk(child, id)
     const me = { id, stop: () => child.kill() }
     child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
     child.on('error', (err) => { if (running === me) { running = null; tell({ id, state: 'failed', message: `${e.name} wouldn't start: ${err.message}` }) } })
@@ -112,7 +133,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     if (!app.endsWith('.app')) return { error: 'The desktop build for this target runs on the PC, not here yet' }
     const bin = path.join(app, 'Contents', 'MacOS')
     const exe = path.join(bin, fs.readdirSync(bin)[0])
-    const child = spawn(exe, [], { stdio: 'ignore', env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live' } })
+    const child = spawn(exe, [], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live' } })
+    talk(child, id)
     const me = { id, stop: () => child.kill() }
     child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
     return me
@@ -125,8 +147,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     const exe = path.join(bin, fs.readdirSync(bin)[0])
     const frames = path.join(userData, 'play', `frames-${process.pid}`)
     fs.writeFileSync(frames, Buffer.alloc(64))
-    const child = spawn(exe, [], { stdio: ['pipe', 'ignore', 'inherit'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames } })
+    const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames } })
     child.stdin.on('error', () => {})
+    talk(child, id)
     const me = { id, frames, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }
     child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
     return me
@@ -151,12 +174,24 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     // The entry's own replay lets a build see every shader the game uses. It isn't played: the game starts fresh.
     const replay = entry.replace(/\.mol$/, '.replay.json')
     tell({ id, state: 'building' })
+    const began = Date.now()
+    log({ from: id, kind: 'info', text: `${build ? 'Building' : 'Building to play'} ${t.label} from ${path.basename(entry)}` })
     const dir = path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
-    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(fs.existsSync(replay) ? ['--replay', replay] : [])])
-    if (mine !== run) return { error: 'Stopped' }
-    if (!r.ok) { tell({ id, state: 'failed', message: why(r) }); return { error: why(r) } }
+    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(fs.existsSync(replay) ? ['--replay', replay] : [])], id)
+    if (mine !== run) { log({ from: id, kind: 'info', text: 'Build stopped' }); return { error: 'Stopped' } }
+    const took = ((Date.now() - began) / 1000).toFixed(1)
+    if (!r.ok) {
+      for (const d of r.diagnostics ?? [{ message: why(r) }]) {
+        log({ from: id, kind: 'error', text: d.message, code: d.code, at: d.file ? `${path.basename(d.file)}${d.span?.line ? `:${d.span.line}` : ''}` : '' })
+        if (d.fix) log({ from: id, kind: 'hint', text: d.fix })
+      }
+      log({ from: id, kind: 'error', text: `Build failed after ${took} s` })
+      tell({ id, state: 'failed', message: why(r) })
+      return { error: why(r) }
+    }
+    log({ from: id, kind: 'info', text: `Built in ${took} s: ${r.rom}` })
     const builder = list.find((x) => x.id === id).builder
     let got
     if (builder === 'browser') {
@@ -165,7 +200,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
       got = inWindow(id, t.label, dir)
     } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom) : onThisComputer(id, r.rom)
     else got = inEmulator(id, builder, r.rom)
-    if (got.error) { tell({ id, state: 'failed', message: got.error }); return got }
+    if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
     tell({ id, state: 'playing', frames: got.frames ?? null })
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }

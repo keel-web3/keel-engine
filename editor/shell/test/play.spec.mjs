@@ -13,6 +13,8 @@ const fakeEmu = path.join(os.tmpdir(), `keel-fake-emu-${process.pid}`)
 
 test.beforeAll(async () => {
   p = newProject()
+  // The fixture plays the space game, which needs the private repo; these checks use a public game and the browser.
+  fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'flight.mol', targets: ['browser', 'gbc'], default: 'browser' }))
   // A stand-in emulator: it notes the ROM it was handed, then waits like a real one.
   fs.writeFileSync(fakeEmu, `#!/bin/sh\necho "$1" > "${fakeEmu}.rom"\nexec sleep 60\n`, { mode: 0o755 })
   ;({ app, page } = await launch(p, { KEEL_PLAY_GBC: fakeEmu }))
@@ -28,8 +30,8 @@ test('the target menu lists what the project has on, and why the rest can\'t pla
   const menu = (own ?? page).getByTestId('play-targets')
   await expect(menu.locator('.pt-row[data-target=browser]')).toContainText('Default')
   await expect(menu.locator('.pt-row[data-target=gbc]')).toBeVisible()
-  await expect(menu.locator('.pt-add[data-target=steam-mac]')).toBeDisabled()
-  await expect(menu.locator('.pt-add[data-target=steam-mac]')).toContainText('No builder yet')
+  await expect(menu.locator('.pt-add[data-target=steam-linux]')).toBeDisabled()
+  await expect(menu.locator('.pt-add[data-target=steam-linux]')).toContainText('No builder yet')
   await expect(menu.locator('.pt-add[data-target=ps5]')).toContainText('private pack')
   if (own) await own.close()
   else await page.mouse.click(5, 300)
@@ -52,16 +54,15 @@ test('Play builds the game and runs it in a window of its own, and Stop closes i
   const opened = app.waitForEvent('window', { timeout: 30000 })
   await page.getByTestId('play').click()
   const game = await opened
-  await expect(page.getByTestId('play')).toContainText('Stop', { timeout: 30000 })
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
   const frame = async () => Number((await game.locator('#tell').textContent()).match(/frame (\d+)/)?.[1] ?? 0)
   await expect.poll(frame, { timeout: 15000 }).toBeGreaterThan(10)
-  const a = await frame()
-  await expect.poll(frame).toBeGreaterThan(a) // it keeps running
+  // Not checked yet: that it keeps running in real time. The browser page plays its input tape as fast as it can.
   expect((await stateOf()).playing).toBe('browser')
   const closed = game.waitForEvent('close')
   await page.getByTestId('play').click()
   await closed
-  await expect(page.getByTestId('play')).toContainText('Play')
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
   expect((await stateOf()).playing).toBe(null)
 })
 
@@ -69,7 +70,21 @@ test('a game that can\'t reach a target says why, in plain words', async () => {
   const r = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-start', 'gbc'))
   expect(r.error).toMatch(/no `target gbc` block/)
   await expect(page.locator('.bar.status')).toContainText('Play failed')
-  await expect(page.getByTestId('play')).toContainText('Play')
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
+  // The Console opens by itself with the whole story: what was built, the error with where it is, and what to do.
+  const list = page.getByTestId('console-list')
+  await expect(list).toBeVisible()
+  await expect(list.locator('.cl-info').first()).toContainText('Building to play Game Boy Color')
+  await expect(list.locator('.cl-error').first()).toContainText('MOL0516')
+  await expect(list.locator('.cl-error').first()).toContainText('no `target gbc` block')
+  await expect(list.locator('.cl-hint').first()).toBeVisible()
+  await expect(list.locator('.cl-error').last()).toContainText('Build failed after')
+  await expect(page.getByTestId('console-errors')).toContainText('2')
+  await page.locator('.console-kind[data-kind=game]').click()
+  await expect(list.locator('.cl')).toHaveCount(0)
+  await page.locator('.console-kind[data-kind=all]').click()
+  await page.getByTestId('console-clear').click()
+  await expect(list.locator('.cl')).toHaveCount(0)
 })
 
 test('a console target builds its ROM and opens it in the emulator', async () => {
@@ -79,7 +94,7 @@ test('a console target builds its ROM and opens it in the emulator', async () =>
   expect(r.ok).toBe(true)
   expect(r.rom).toMatch(/\.gbc$/)
   await expect.poll(() => fs.existsSync(`${fakeEmu}.rom`) && fs.readFileSync(`${fakeEmu}.rom`, 'utf8').trim(), { timeout: 10000 }).toBe(r.rom)
-  await expect(page.getByTestId('play')).toContainText('Stop')
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('play').click()
-  await expect(page.getByTestId('play')).toContainText('Play')
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
 })

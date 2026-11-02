@@ -192,3 +192,25 @@
 .play-note{min-width:0;padding-left:6px;color:var(--tx3);font:500 11px var(--sans)}
 .spin{width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* The Console: build output and the game's own lines. */
+.console{display:flex;flex-direction:column;height:100%;min-height:0}
+.console-bar{display:flex;align-items:center;gap:6px;height:26px;flex:none;padding:0 6px;border-bottom:1px solid var(--line);font:500 11px var(--sans)}
+.console-bar button{height:20px;padding:0 7px;border-radius:2px;background:none;color:var(--tx2)}
+.console-bar button:hover{background:var(--raise)}
+.console-kind[aria-pressed=true]{background:var(--raise);color:var(--tx)}
+.console-opt{display:flex;align-items:center;gap:4px;color:var(--tx2)}
+.console-list{flex:1;min-height:0;overflow:auto;padding:2px 0;font-size:11px;line-height:17px;user-select:text}
+.console-empty{padding:8px 10px;font-family:var(--sans)}
+.cl{display:flex;gap:8px;padding:0 8px;white-space:pre-wrap;word-break:break-word}
+.cl:hover{background:var(--raise)}
+.cl-t{flex:none;color:var(--tx3)}
+.cl-m{flex:none;width:8px;text-align:center;color:var(--tx3)}
+.cl-x{min-width:0;color:var(--tx)}
+.cl-x b{font-weight:600;color:var(--tx2)}
+.cl-x i{font-style:normal;color:var(--tx3)}
+.cl-info .cl-x,.cl-build .cl-x{color:var(--tx2)}
+.cl-warn .cl-m,.cl-warn .cl-x{color:var(--am)}
+.cl-error .cl-m,.cl-error .cl-x{color:var(--bad)}
+.cl-hint .cl-x{color:var(--tx2)}
+.bad{color:var(--bad)}
+.am{color:var(--am)}

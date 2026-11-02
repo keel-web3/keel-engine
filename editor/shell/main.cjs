@@ -301,7 +301,7 @@ ipcMain.handle('core-state', () => coreView())
 // Live play: the Play button and its target list.
 const play = makePlay({
   BrowserWindow, moltenExe, examples: path.join(__dirname, '..', '..', 'compiler', 'examples'), userData: app.getPath('userData'),
-  project: () => core.project, tell: (m) => toUi('play-state', m),
+  project: () => core.project, tell: (m) => toUi('play-state', m), log: (m) => toUi('play-log', { ...m, t: Date.now() }),
 })
 ipcMain.handle('play-targets', () => play.targets())
 ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })
