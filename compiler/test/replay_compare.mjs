@@ -102,6 +102,9 @@ for (let i = 0; i < ckpts.length; i += 1) {
 const budget = cut.lines ?? 154
 const costAt = cut.costAt ?? cut.costsAt ?? 12 * 8192
 const idleFull = cut.idle ? u16(20) : 0
+// Only an early 3D cut reports tris at offset 20, and its budget is early3d_gate.sh's. A tiles cut has its own lines budget, and
+// there offset 20 is something else (the empty frame's idle count on 8-bit, 0xFFFF on GBA), so it mustn't skip the budget.
+if (cut.lines !== undefined) report.tris = 0
 const lines = (cost) => (cut.idle ? Math.ceil(budget * Math.max(0, 1 - (cost * 4) / idleFull)) : cost)
 if (cut.idle) report.mostLines = Math.ceil(budget * Math.max(0, 1 - report.mostLines / idleFull))
 const heavy = []
