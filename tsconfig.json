@@ -24,6 +24,7 @@
   ],
   "exclude": [
     "compiler/test/evidence/height.ts",
-    "compiler/build"
+    "compiler/build",
+    "compiler/test/melt/numbers.ts"
   ]
 }
