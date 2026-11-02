@@ -49,11 +49,10 @@ function saveSettings(change) {
 
 // A system cursor over the native picture. The add-on can set an image but not clear one, so turning the
 // setting off in a running app shows the system's own cross. A fresh start never sets one at all.
-const macCross = '/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/HIServices.framework/Versions/A/Resources/cursors/cross/cursor.pdf'
 function applyCursors() {
   if (present) {
     if (settings.customCursors !== false) useCursor('cross', 16, 16)
-    else if (fs.existsSync(macCross)) present.cursor(macCross, 15, 15)
+    else present.cursor('', 0, 0)
   }
   if (mode === 'child' && vp) vp.kill() // the cursor is a start argument, and it comes straight back
 }

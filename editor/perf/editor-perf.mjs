@@ -53,9 +53,11 @@ if (load1() > loadLimit && !force) {
 
 /** The commit HEAD points at, read from .git without running git. */
 function commit() {
+  // A copy sent to another machine has no .git, so it says which commit it is.
+  if (process.env.KEEL_PERF_COMMIT) return process.env.KEEL_PERF_COMMIT
   try {
     let dir = here
-    while (!fs.existsSync(path.join(dir, '.git'))) dir = path.dirname(dir)
+    while (!fs.existsSync(path.join(dir, '.git')) && dir !== path.dirname(dir)) dir = path.dirname(dir)
     let git = path.join(dir, '.git')
     if (fs.statSync(git).isFile()) git = path.resolve(dir, fs.readFileSync(git, 'utf8').replace('gitdir:', '').trim())
     const head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim()

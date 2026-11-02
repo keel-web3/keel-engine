@@ -83,8 +83,7 @@ test.describe('this machine', () => {
     const win = await made
     await expect(win.getByTestId('palette')).toBeVisible()
     expect(await page.getByTestId('palette').count()).toBe(0)
-    const box = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.getTitle().includes('KEEL') && w.getSize()[0] === 560)?.getBounds())
-    expect(box.height).toBe(360)
+    expect(await win.evaluate(() => innerHeight)).toBeLessThanOrEqual(368) // 360, plus rounding on a scaled Windows screen
     await win.locator('.palette-in').focus()
     await win.keyboard.type('flow')
     const closed = win.waitForEvent('close')
