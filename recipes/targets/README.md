@@ -13,6 +13,7 @@ One profile per target, `keel-target@1`. `packages/keel/src/target.ts` and `nati
 | `lane` | `open`, `homebrew`, `store` or `licensed`. A licensed target is locked until its private pack is here |
 | `toolchain` | `name`, `host` (`here`, `pc`, `pack`), and `probe` and `version` once it's pinned |
 | `tester` | `testers/<name>/play.sh` in `compiler/`, or null if none is picked |
+| `testerFiles` | Files only the owner can supply, such as a BIOS, under `~/.keel/testers/` or `KEEL_TESTERS_DIR`. `molten targets` says yes or no and nothing else, and they never enter a build, a repo or a report |
 | `proven` | What has passed, in words. Empty until a gate passes |
 | `budgets` | What the machine holds: `rom`, `ram`, `tiles`, `sprites`, `palettes`, `lines` |
 | `machine` | What the class's runtime needs to know about this machine |

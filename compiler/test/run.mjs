@@ -668,6 +668,29 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
 
   // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
   const listed = JSON.parse(molten('targets', '--json').out).targets
+  // The tester folder is the owner's: a yes or no comes out, and nothing else about it.
+  {
+    const folder = join(scratch, 'testers')
+    const named = (env) => spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, ...env } })
+    mkdirSync(join(folder, 'ps2'), { recursive: true })
+    mkdirSync(join(folder, 'xbox'), { recursive: true })
+    const empty = JSON.parse(named({ KEEL_TESTERS_DIR: folder }).stdout).targets
+    check('a BIOS tester with no file is not ready', ['ps2', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
+    check('a target that needs no file says nothing', !('testerReady' in empty.find((t) => t.id === 'gbc')))
+    writeFileSync(join(folder, 'ps2', 'bios.bin'), 'x')
+    writeFileSync(join(folder, 'xbox', 'bios.bin'), 'x')
+    const some = named({ KEEL_TESTERS_DIR: folder })
+    const after = JSON.parse(some.stdout).targets
+    check('its file there makes it ready', after.find((t) => t.id === 'ps2').testerReady === true)
+    check('every file it needs has to be there', after.find((t) => t.id === 'xbox').testerReady === false)
+    check('only a yes or no leaves the tester folder', !some.stdout.includes('bios.bin') && !some.stdout.includes(folder))
+    const atHome = spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, KEEL_TESTERS_DIR: '', HOME: join(scratch, 'nobody') } })
+    check('the folder defaults to ~/.keel/testers', JSON.parse(atHome.stdout).targets.find((t) => t.id === 'ps2').testerReady === false)
+    mkdirSync(join(scratch, 'nobody/.keel/testers/ps2'), { recursive: true })
+    writeFileSync(join(scratch, 'nobody/.keel/testers/ps2/bios.bin'), 'x')
+    const home = spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, KEEL_TESTERS_DIR: '', HOME: join(scratch, 'nobody') } })
+    check('the home folder is read', JSON.parse(home.stdout).targets.find((t) => t.id === 'ps2').testerReady === true)
+  }
   const row = (id) => listed.find((t) => t.id === id)
   check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
   check('16-bit targets each name their toolchain', row('gba').class === 'tiles-16' && row('gba').builder === 'devkitARM', JSON.stringify(row('gba')))

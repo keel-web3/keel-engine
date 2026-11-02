@@ -24,6 +24,7 @@
     "probe": "/root/work/tools/fg/ps2dev/ee/bin/mips64r5900el-ps2-elf-gcc"
   },
   "tester": null,
+  "testerFiles": ["ps2/bios.bin"],
   "proven": [],
   "machine": {
     "plat": "ps2"

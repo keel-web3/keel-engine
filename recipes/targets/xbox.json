@@ -24,6 +24,7 @@
     "probe": "/root/work/tools/fg/nxdk/bin/nxdk-cc"
   },
   "tester": null,
+  "testerFiles": ["xbox/mcpx.bin", "xbox/bios.bin"],
   "proven": [],
   "machine": {
     "plat": "xbox"

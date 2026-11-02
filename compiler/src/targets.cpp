@@ -84,6 +84,9 @@ bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t)
   t.lane = word(v, "lane");
   t.builder = word(v, "builder");
   t.tester = word(v, "tester");
+  if (const JsonValue* files = v.find("testerFiles")) {
+    for (const JsonValue& file : files->items) t.tester_files.push_back(file.text);
+  }
   t.pack = word(v, "pack");
   t.borrow = word(v, "borrow");
   t.source = file;
@@ -201,6 +204,24 @@ std::string tool_state(const TargetProfile& t, const TargetList& list, bool prob
   return "not set up";
 }
 
+// ~/.keel/testers, or KEEL_TESTERS_DIR. It's the owner's own folder, and all that leaves it is yes or no:
+// nothing here copies these files, and no build, repo or report sees their names, paths or contents.
+fs::path testers_folder() {
+  if (const char* dir = std::getenv("KEEL_TESTERS_DIR"); dir != nullptr && *dir != 0) return dir;
+  const char* home = std::getenv("HOME");
+  return home == nullptr ? fs::path() : fs::path(home) / ".keel" / "testers";
+}
+
+bool tester_ready(const TargetProfile& t) {
+  fs::path folder = testers_folder();
+  if (folder.empty()) return false;
+  for (const std::string& file : t.tester_files) {
+    std::error_code ec;
+    if (!fs::is_regular_file(folder / file, ec) || fs::file_size(folder / file, ec) == 0 || ec) return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 const TargetProfile* TargetList::find(const std::string& id) const {
@@ -263,6 +284,10 @@ int run_targets(const Args& a) {
     v.set("toolchain") = json_text(t.toolchain.name);
     v.set("present") = json_text(tool_state(t, list, probe));
     v.set("tester") = json_text(t.tester);
+    if (!t.tester_files.empty()) {
+      v.set("testerReady").kind = JsonValue::Bool;
+      v.set("testerReady").yes = tester_ready(t);
+    }
     if (pack != nullptr) {
       v.set("pack") = json_text(pack->dir);
       v.set("testerCmd") = json_text(pack->tester_cmd.empty() ? "" : (fs::path(pack->dir) / pack->tester_cmd).string());
@@ -283,6 +308,7 @@ int run_targets(const Args& a) {
     std::string proven;
     for (const JsonValue& p : v.find("proven")->items) proven += (proven.empty() ? "" : "; ") + p.text;
     if (proven.empty()) proven = "nothing yet";
+    if (const JsonValue* ready = v.find("testerReady")) proven += ready->yes ? ", tester ready" : ", tester needs its file";
     std::string lane = v.find("locked")->yes ? "locked" : v.str("lane");
     std::printf("%-14s %-14s %-9s %-22s %s\n", v.str("id").c_str(), v.str("class").c_str(), lane.c_str(), v.str("present").c_str(), proven.c_str());
   }

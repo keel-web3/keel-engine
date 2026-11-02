@@ -34,6 +34,7 @@ struct TargetProfile {
   std::map<std::string, long long> budgets;
   std::map<std::string, std::string> machine;
   std::vector<std::string> proven;
+  std::vector<std::string> tester_files;  // What only the owner can supply, under the tester folder: a BIOS, never ours to hold.
   std::string source;  // The file it came from.
 };
 
