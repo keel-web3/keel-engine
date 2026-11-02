@@ -1086,21 +1086,28 @@ static void init_shader(void) {
   pb_end(p);
 }
 
+static void warm_up(void);
+
 void plat_init(void) {
   XVideoSetMode(640, 480, 32, REFRESH_DEFAULT);
   pb_init();
   pb_show_front_screen();
   SDL_Init(SDL_INIT_GAMECONTROLLER);
   init_shader();
+  // turn_tri has already dropped back faces, and pbkit's default would drop the rest.
+  uint32_t* p = pb_begin();
+  p = pb_push1(p, NV097_SET_CULL_FACE_ENABLE, 0);
+  pb_end(p);
   for (int i = 0; i < 2; i += 1) verts[i] = MmAllocateContiguousMemoryEx(sizeof(struct vert) * VERTS, 0, 0x3ffb000, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
   memset(viewport, 0, sizeof(viewport));
   viewport[0][0] = PLAT_W / 2.0f;
   viewport[1][1] = PLAT_H / -2.0f;
-  viewport[2][2] = 65536.0f;
+  viewport[2][2] = 16777215.0f;
   viewport[3][3] = 1.0f;
   viewport[3][0] = PLAT_W / 2.0f;
   viewport[3][1] = PLAT_H / 2.0f;
   QueryPerformanceFrequency(&rate);
+  warm_up();
 }
 
 void plat_wait(void) {
@@ -1133,6 +1140,10 @@ void plat_begin(void) {
   at_vert = 0;
   drawn = 0;
   z_on = 2;
+  // pbkit turns on depth from w. These vertices arrive with w at 1, so depth has to come from z.
+  p = pb_begin();
+  p = pb_push1(p, NV097_SET_CONTROL0, 0x00100001);
+  pb_end(p);
   p = pb_begin();
   p = pb_push1(p, NV097_SET_TRANSFORM_CONSTANT_LOAD, 96);
   pb_push(p++, NV097_SET_TRANSFORM_CONSTANT, 16);
@@ -1180,6 +1191,20 @@ static void put(float x, float y, float z, float r, float g, float b) {
   v->colour[1] = g;
   v->colour[2] = b;
   at_vert += 1;
+}
+
+// One frame of each draw state before the game starts, so the first real frame doesn't carry the cost of setting them up.
+static void warm_up(void) {
+  plat_begin();
+  depth(1);
+  put(0, 0, 0.5f, 0, 0, 0);
+  put(1, 0, 0.5f, 0, 0, 0);
+  put(0, 1, 0.5f, 0, 0, 0);
+  depth(0);
+  put(0, 0, 0, 0, 0, 0);
+  put(1, 0, 0, 0, 0, 0);
+  put(0, 1, 0, 0, 0, 0);
+  plat_end();
 }
 
 void plat_mesh(const struct rt_mesh* mesh, const int16_t m[9], const int32_t at[3]) {
@@ -1240,8 +1265,12 @@ void plat_end(void) {
 
 // The tester reads guest memory at a fixed physical page: this word says the report's done, the next its size, and the report follows.
 void plat_flush(const void* from, uint32_t size) {
-  volatile uint32_t* at = MmAllocateContiguousMemoryEx(size + 4096, 0x02000000, 0x02800000, 0, PAGE_READWRITE | PAGE_NOCACHE);
-  if (at == NULL || MmGetPhysicalAddress((void*)at) != 0x02000000) return;
+  static volatile uint32_t* at;
+  uint32_t space = (size + 8 + 4095) & ~4095u;
+  if (at != NULL) return;
+  // The range is exactly this size, because the kernel hands out memory from the top of whatever range it's given.
+  at = MmAllocateContiguousMemoryEx(space, 0x02000000, 0x02000000 + space - 1, 0, PAGE_READWRITE | PAGE_NOCACHE);
+  if (at == NULL) return;
   memcpy((void*)(at + 2), from, size);
   at[1] = size;
   at[0] = 0x4D4F4C54;
