@@ -28,11 +28,18 @@ test('the target menu lists what the project has on, and why the rest can\'t pla
   await page.getByTestId('play-target').click()
   const own = await popped
   const menu = (own ?? page).getByTestId('play-targets')
-  await expect(menu.locator('.pt-row[data-target=browser]')).toContainText('Default')
-  await expect(menu.locator('.pt-row[data-target=gbc]')).toBeVisible()
-  await expect(menu.locator('.pt-add[data-target=steam-linux]')).toBeDisabled()
-  await expect(menu.locator('.pt-add[data-target=steam-linux]')).toContainText('No builder yet')
-  await expect(menu.locator('.pt-add[data-target=ps5]')).toContainText('private pack')
+  await expect(menu.locator('.pm-row[data-target=browser]')).toContainText('Default')
+  await expect(menu.locator('.pm-row[data-target=gbc]')).toBeVisible()
+  await expect(menu.locator('.pm-add[data-target=steam-linux]')).toBeDisabled()
+  await expect(menu.locator('.pm-add[data-target=steam-linux]')).toContainText('No builder yet')
+  await expect(menu.locator('.pm-add[data-target=ps5]')).toContainText('private pack')
+  // A click lands on every control: nothing covers them, and no style elsewhere turns their clicks off.
+  const blocked = await menu.evaluate((root) => [...root.querySelectorAll('button, select, input')].filter((el) => el.getClientRects().length).flatMap((el) => {
+    el.scrollIntoView({ block: 'nearest' })
+    const r = el.getBoundingClientRect(), hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return hit === el || el.contains(hit) ? [] : [`${el.className || el.tagName} under ${hit?.className || hit?.tagName}`]
+  }))
+  expect(blocked).toEqual([])
   if (own) await own.close()
   else await page.mouse.click(5, 300)
 })
@@ -74,17 +81,17 @@ test('a game that can\'t reach a target says why, in plain words', async () => {
   // The Console opens by itself with the whole story: what was built, the error with where it is, and what to do.
   const list = page.getByTestId('console-list')
   await expect(list).toBeVisible()
-  await expect(list.locator('.cl-info').first()).toContainText('Building to play Game Boy Color')
-  await expect(list.locator('.cl-error').first()).toContainText('MOL0516')
-  await expect(list.locator('.cl-error').first()).toContainText('no `target gbc` block')
-  await expect(list.locator('.cl-hint').first()).toBeVisible()
-  await expect(list.locator('.cl-error').last()).toContainText('Build failed after')
+  await expect(list.locator('.con-info').first()).toContainText('Building to play Game Boy Color')
+  await expect(list.locator('.con-error').first()).toContainText('MOL0516')
+  await expect(list.locator('.con-error').first()).toContainText('no `target gbc` block')
+  await expect(list.locator('.con-hint').first()).toBeVisible()
+  await expect(list.locator('.con-error').last()).toContainText('Build failed after')
   await expect(page.getByTestId('console-errors')).toContainText('2')
   await page.locator('.console-kind[data-kind=game]').click()
-  await expect(list.locator('.cl')).toHaveCount(0)
+  await expect(list.locator('.con-line')).toHaveCount(0)
   await page.locator('.console-kind[data-kind=all]').click()
   await page.getByTestId('console-clear').click()
-  await expect(list.locator('.cl')).toHaveCount(0)
+  await expect(list.locator('.con-line')).toHaveCount(0)
 })
 
 test('a console target builds its ROM and opens it in the emulator', async () => {

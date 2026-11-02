@@ -82,7 +82,7 @@ function DevicePick({ t }: { t: Target }) {
     <optgroup label={name}>{ds.map((d) => <option key={d.id} value={d.id} disabled={!d.ready} title={d.why ?? ''}>{d.label} · {d.detail}{!d.ready && d.why ? ` (${d.why})` : ''}</option>)}</optgroup>
   )
   return (
-    <div class="pt-dev" data-target={t.id}>
+    <div class="pm-dev" data-target={t.id}>
       <span class="dim3">On</span>
       <select aria-label={`Device for ${t.label}`} data-testid={`device-${t.id}`} value={t.device ?? ''} onChange={(e: Event) => set({ id: t.id, device: (e.currentTarget as HTMLSelectElement).value || null })}>
         <option value="">{devices.value ? 'Automatic' : 'Looking…'}</option>
@@ -100,25 +100,25 @@ function Targets({ close }: { close: () => void }) {
   const on = derived(() => shown.value.filter((t) => t.on))
   const off = derived(() => shown.value.filter((t) => !t.on))
   return (
-    <div class="pt" data-testid="play-targets">
-      {list.value?.error && <div class="pt-empty">{list.value.error}</div>}
-      <label class="pt-opt"><input type="checkbox" data-testid="max-on-play" checked={maxOnPlay.value} onChange={(e: Event) => setMaxOnPlay((e.currentTarget as HTMLInputElement).checked)} />Maximize on Play<span class="dim3">the game fills the window while it plays</span></label>
-      <div class="pt-head">Play on</div>
-      {on.value.length === 0 && <div class="pt-empty">No targets on. Turn one on below.</div>}
+    <div class="pm" data-testid="play-targets">
+      {list.value?.error && <div class="pm-empty">{list.value.error}</div>}
+      <label class="pm-opt"><input type="checkbox" data-testid="max-on-play" checked={maxOnPlay.value} onChange={(e: Event) => setMaxOnPlay((e.currentTarget as HTMLInputElement).checked)} />Maximize on Play<span class="dim3">the game fills the window while it plays</span></label>
+      <div class="pm-head">Play on</div>
+      {on.value.length === 0 && <div class="pm-empty">No targets on. Turn one on below.</div>}
       {on.value.map((t) => (
         <>
-        <div key={t.id} class="pt-row" data-target={t.id} aria-disabled={!t.ready}>
-          <button class="pt-go" disabled={!t.ready} title={t.ready ? `Play on ${t.label}` : t.why} onClick={() => { close(); startPlay(t.id) }}>{t.label}</button>
-          <button class={`pt-def${t.id === list.value?.default ? ' is' : ''}`} title="Use for the Play button" onClick={() => set({ id: t.id, default: true })}>{t.id === list.value?.default ? 'Default' : 'Make default'}</button>
-          <button class="pt-off" title="Turn off" onClick={() => set({ id: t.id, on: false })}>×</button>
+        <div key={t.id} class="pm-row" data-target={t.id} aria-disabled={!t.ready}>
+          <button class="pm-go" disabled={!t.ready} title={t.ready ? `Play on ${t.label}` : t.why} onClick={() => { close(); startPlay(t.id) }}>{t.label}</button>
+          <button class={`pm-def${t.id === list.value?.default ? ' is' : ''}`} title="Use for the Play button" onClick={() => set({ id: t.id, default: true })}>{t.id === list.value?.default ? 'Default' : 'Make default'}</button>
+          <button class="pm-off" title="Turn off" onClick={() => set({ id: t.id, on: false })}>×</button>
         </div>
         {t.devices && t.ready && <DevicePick t={t} />}
         </>
       ))}
-      <div class="pt-head">Turn on</div>
-      <div class="pt-more">
+      <div class="pm-head">Turn on</div>
+      <div class="pm-more">
         {off.value.map((t) => (
-          <button key={t.id} class="pt-add" data-target={t.id} disabled={!t.ready} title={t.ready ? `Turn on ${t.label}` : t.why} onClick={() => set({ id: t.id, on: true })}>
+          <button key={t.id} class="pm-add" data-target={t.id} disabled={!t.ready} title={t.ready ? `Turn on ${t.label}` : t.why} onClick={() => set({ id: t.id, on: true })}>
             {t.label}{!t.ready && <span class="dim3"> · {t.why}</span>}
           </button>
         ))}

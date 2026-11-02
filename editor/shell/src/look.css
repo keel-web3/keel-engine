@@ -160,18 +160,18 @@
 .scroll{overflow-x:auto}
 .mocknote{color:var(--tx3);font:400 10.5px var(--mono)}
 /* Live play: the target dropdown. */
-.pt{display:flex;flex-direction:column;max-height:420px;font-size:12px}
-.pt-head{padding:8px 12px 4px;font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;letter-spacing:.04em}
-.pt-empty{padding:6px 12px;color:var(--tx3)}
-.pt-row{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 12px}
-.pt-row:hover{background:var(--raise)}
-.pt-go{flex:1;text-align:left;background:none;color:var(--tx);font:500 12px var(--sans);padding:0}
-.pt-go:disabled,.pt-add:disabled{color:var(--tx3);cursor:default!important}
-.pt-def{background:none;color:var(--tx3);font:500 10px var(--mono)}.pt-def.is{color:var(--ac)}
-.pt-off{background:none;color:var(--tx3);width:20px}
-.pt-more{overflow:auto;padding-bottom:6px}
-.pt-add{display:block;width:100%;text-align:left;height:24px;padding:0 12px;background:none;color:var(--tx);font:400 12px var(--sans)}
-.pt-add:not(:disabled):hover{background:var(--raise)}
+.pm{display:flex;flex-direction:column;max-height:420px;font-size:12px}
+.pm-head{padding:8px 12px 4px;font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;letter-spacing:.04em}
+.pm-empty{padding:6px 12px;color:var(--tx3)}
+.pm-row{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 12px}
+.pm-row:hover{background:var(--raise)}
+.pm-go{flex:1;text-align:left;background:none;color:var(--tx);font:500 12px var(--sans);padding:0}
+.pm-go:disabled,.pm-add:disabled{color:var(--tx3);cursor:default!important}
+.pm-def{background:none;color:var(--tx3);font:500 10px var(--mono)}.pm-def.is{color:var(--ac)}
+.pm-off{background:none;color:var(--tx3);width:20px}
+.pm-more{overflow:auto;padding-bottom:6px}
+.pm-add{display:block;width:100%;text-align:left;height:24px;padding:0 12px;background:none;color:var(--tx);font:400 12px var(--sans)}
+.pm-add:not(:disabled):hover{background:var(--raise)}
 /* The game Play runs inside the editor, over the viewport's place. */
 .game{position:absolute;inset:0;z-index:5;background:#000;overflow:hidden}
 .game-swap{position:absolute;left:150px;top:2px;z-index:6;display:flex;background:#000a;border-radius:2px}
@@ -201,19 +201,19 @@
 .console-opt{display:flex;align-items:center;gap:4px;color:var(--tx2)}
 .console-list{flex:1;min-height:0;overflow:auto;padding:2px 0;font-size:11px;line-height:17px;user-select:text}
 .console-empty{padding:8px 10px;font-family:var(--sans)}
-.cl{display:flex;gap:8px;padding:0 8px;white-space:pre-wrap;word-break:break-word}
-.cl:hover{background:var(--raise)}
-.cl-t{flex:none;color:var(--tx3)}
-.cl-m{flex:none;width:8px;text-align:center;color:var(--tx3)}
-.cl-x{min-width:0;color:var(--tx)}
-.cl-x b{font-weight:600;color:var(--tx2)}
-.cl-x i{font-style:normal;color:var(--tx3)}
-.cl-info .cl-x,.cl-build .cl-x{color:var(--tx2)}
-.cl-warn .cl-m,.cl-warn .cl-x{color:var(--am)}
-.cl-error .cl-m,.cl-error .cl-x{color:var(--bad)}
-.cl-hint .cl-x{color:var(--tx2)}
-.bad{color:var(--bad)}
-.am{color:var(--am)}
+.con-line{display:flex;gap:8px;padding:0 8px;white-space:pre-wrap;word-break:break-word}
+.con-line:hover{background:var(--raise)}
+.con-t{flex:none;color:var(--tx3)}
+.con-m{flex:none;width:8px;text-align:center;color:var(--tx3)}
+.con-x{min-width:0;color:var(--tx)}
+.con-x b{font-weight:600;color:var(--tx2)}
+.con-x i{font-style:normal;color:var(--tx3)}
+.con-info .con-x,.con-build .con-x{color:var(--tx2)}
+.con-warn .con-m,.con-warn .con-x{color:var(--am)}
+.con-error .con-m,.con-error .con-x{color:var(--bad)}
+.con-hint .con-x{color:var(--tx2)}
+.c-bad{color:var(--bad)}
+.c-am{color:var(--am)}
 /* The game's tape in the Replay panel: what's been played, and where the game is on it. */
 .tape{display:flex;flex-direction:column;flex:1;min-height:0}
 .tape-bar{display:flex;align-items:center;gap:8px;height:26px;flex:none;padding:0 6px;border-bottom:1px solid var(--line);font:500 11px var(--sans)}
@@ -230,8 +230,8 @@
 .maxed .kid:has(.max){flex-grow:1!important}
 .game-bar .game-word{width:auto;padding:0 7px;border-radius:2px;font:500 11px var(--sans)}
 .game-bar .game-word.on{background:var(--acs);color:var(--tx)}
-.pt-opt{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font:500 12px var(--sans)}
-.pt-opt .dim3{margin-left:auto;font-size:11px}
-.pt-dev{display:flex;align-items:center;gap:6px;padding:0 6px 4px 24px;font-size:11px}
-.pt-dev select{flex:1;min-width:0;height:22px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
-.pt-dev button{width:22px;height:22px;background:none;color:var(--tx2)}
+.pm-opt{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font:500 12px var(--sans)}
+.pm-opt .dim3{margin-left:auto;font-size:11px}
+.pm-dev{display:flex;align-items:center;gap:6px;padding:0 6px 4px 24px;font-size:11px}
+.pm-dev select{flex:1;min-width:0;height:22px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
+.pm-dev button{width:22px;height:22px;background:none;color:var(--tx2)}

@@ -52,7 +52,7 @@ test('playing records a tape, and dragging on it goes back and pauses there', as
 
 // The game's own state check, printed into the Console by `d`.
 const digest = async () => {
-  const lines = page.getByTestId('console-list').locator('.cl-game')
+  const lines = page.getByTestId('console-list').locator('.con-game')
   const before = await lines.count()
   await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'd'))
   await expect.poll(() => lines.count()).toBeGreaterThan(before)
@@ -92,7 +92,7 @@ test('Maximize on Play fills the window with the game, and Stop puts the layout 
   const popped = app.waitForEvent('window', { timeout: 5000 }).catch(() => null)
   await page.getByTestId('play-target').click()
   const own = await popped
-  await (own ?? page).getByTestId('max-on-play').dispatchEvent('click') // a hidden test window can't take a real click
+  await (own ?? page).getByTestId('max-on-play').check()
   if (own) await own.close()
   else await page.keyboard.press('Escape')
   await page.getByTestId('play').click()

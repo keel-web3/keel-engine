@@ -58,10 +58,10 @@ export function Console() {
       <div class="console-list mono" ref={list} data-testid="console-list">
         {shown.value.length === 0 && <div class="console-empty dim3">Build output and what the game prints show up here</div>}
         {shown.value.map((l, i) => (
-          <div key={i} class={`cl cl-${l.kind}`} data-kind={l.kind}>
-            <span class="cl-t">{clock(l.t)}</span>
-            <span class="cl-m">{mark[l.kind]}</span>
-            <span class="cl-x">{l.at && <b>{l.at} </b>}{l.code && <i>{l.code} </i>}{l.text}</span>
+          <div key={i} class={`con-line con-${l.kind}`} data-kind={l.kind}>
+            <span class="con-t">{clock(l.t)}</span>
+            <span class="con-m">{mark[l.kind]}</span>
+            <span class="con-x">{l.at && <b>{l.at} </b>}{l.code && <i>{l.code} </i>}{l.text}</span>
           </div>
         ))}
       </div>
@@ -72,8 +72,8 @@ export function Console() {
 export function ConsoleHead() {
   return (
     <>
-      {errors.value > 0 && <span class="mono bad" data-testid="console-errors">✕ {errors.value}</span>}
-      {warnings.value > 0 && <span class="mono am">! {warnings.value}</span>}
+      {errors.value > 0 && <span class="mono c-bad" data-testid="console-errors">✕ {errors.value}</span>}
+      {warnings.value > 0 && <span class="mono c-am">! {warnings.value}</span>}
     </>
   )
 }
