@@ -1,5 +1,5 @@
-// keel::platform::App: what a game gives a phone's app shell. One file beside the entry, ENTRY.app.cpp, defines make_app. The shell
-// owns the window, the device, touch, suspend and resume, and asks this for steps and pictures.
+// keel::platform::App: what a game gives an app shell, a phone's or a desktop's. One file beside the entry, ENTRY.app.cpp, defines
+// make_app. The shell owns the window, the device, input, suspend and resume, and asks this for steps and pictures.
 #pragma once
 
 #include <cstdint>
@@ -12,11 +12,13 @@
 
 namespace keel::platform {
 
-/** One on-screen button. Places are parts of the screen, 0 to 1 from the top left. */
+/** One on-screen button. Places are parts of the screen, 0 to 1 from the top left. On a desktop, `key` (an SDL key name, "Space")
+    and `pad` (an SDL gamepad button name, "a") hold it down instead; with neither on any button, a desktop draws the buttons. */
 struct TouchButton {
   std::string label;
   float x = 0, y = 0, width = 0, height = 0;
   std::uint32_t bit = 0;
+  std::string key, pad;
 };
 
 class App {

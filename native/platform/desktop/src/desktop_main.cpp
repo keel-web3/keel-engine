@@ -1,0 +1,413 @@
+// The desktop app shell: SDL's window on Metal (Mac) or Vulkan (Windows, Linux) through keel_gpu, keys and pads, and a built-in replay
+// when there is one. ESC, closing the window and the system's quit all keep the save and leave.
+//   KEEL_SHOTS=900,1500   PNGs of those frames, 1280 by 720, in KEEL_OUT
+//   KEEL_SNAPS=600,1200   molten snapshots of those frames, in KEEL_OUT
+//   KEEL_SNAP_START=1     a snapshot and a PNG of the first frame, as start.json and start.png, whatever the frame's number
+//   KEEL_PACE=live        a replay plays at 60 frames a second and draws each one, rather than as fast as it can
+//   KEEL_QUIT=1           leaves when the replay is done
+//   KEEL_NO_REPLAY=1      plays by hand, from the save, though a replay is in the build
+//   KEEL_OUT=DIR          where the report, stats and pictures go. Without it, only last-run.json, beside the saves
+//   KEEL_SAVE_DIR=DIR     saves here rather than in the player's own folder
+//   KEEL_PRESS=escape@N   for tests: after N frames drawn, puts ESC (or `close`, the window's close button) in SDL's event queue. The OS
+//                         doesn't send it, so this proves the shell's handling, not the key's path to it
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <psapi.h>
+#undef near  // windows.h's, which keel::exact::Camera uses as a name
+#undef far
+#else
+#include <sys/resource.h>
+#endif
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
+
+#include "keel/exact/raster.hpp"
+#include "keel/platform/desktop.hpp"
+#include "keel/platform/ios.hpp"
+
+using namespace keel::platform;
+namespace gpu = keel::gpu;
+namespace fs = std::filesystem;
+
+#ifndef KEEL_DESKTOP_PLATFORM
+#define KEEL_DESKTOP_PLATFORM "desktop"
+#endif
+#ifndef KEEL_DESKTOP_NAME
+#define KEEL_DESKTOP_NAME "KEEL"
+#endif
+
+namespace {
+
+std::set<long long> frames_in(const char* name) {
+  std::set<long long> out;
+  if (const char* text = std::getenv(name)) {
+    std::stringstream list(text);
+    for (std::string one; std::getline(list, one, ',');) out.insert(std::atoll(one.c_str()));
+  }
+  return out;
+}
+
+void write_text(const fs::path& path, const std::string& text) { std::ofstream(path, std::ios::binary) << text; }
+
+/** The most memory this process has held, in bytes. */
+long long peak_bytes() {
+#if defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS pmc{};
+  return K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc) ? (long long)pmc.PeakWorkingSetSize : 0;
+#else
+  rusage u{};
+  getrusage(RUSAGE_SELF, &u);
+#if defined(__APPLE__)
+  return (long long)u.ru_maxrss;
+#else
+  return (long long)u.ru_maxrss * 1024;
+#endif
+#endif
+}
+
+/** The half of a universal build that's running, and whether Rosetta is translating it. */
+std::string arch() {
+#if defined(__x86_64__) || defined(_M_X64)
+  std::string out = "x86_64";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+  std::string out = "arm64";
+#else
+  std::string out = "other";
+#endif
+#if defined(__APPLE__)
+  int translated = 0;
+  std::size_t size = sizeof translated;
+  if (sysctlbyname("sysctl.proc_translated", &translated, &size, nullptr, 0) == 0 && translated == 1) out += ", under Rosetta";
+#endif
+  return out;
+}
+
+double percentile(std::vector<double> v, double p) {
+  if (v.empty()) return 0;
+  std::sort(v.begin(), v.end());
+  return v[std::min(v.size() - 1, std::size_t(p * double(v.size())))];
+}
+
+std::string quoted(const std::string& s) {
+  std::string out = "\"";
+  for (char c : s) out += (c == '"' || c == '\\') ? std::string("\\") + c : std::string(1, c);
+  return out + "\"";
+}
+
+// Keys and pads, as the game's one pad. Arrows and the left stick steer; each of the game's buttons names its key and pad button.
+struct Input {
+  std::vector<TouchButton> buttons;
+  std::vector<SDL_Gamepad*> pads;
+  bool bound = false;   // Some button names a key or a pad button.
+  bool taken = false;   // Someone pressed something: the replay hands over.
+
+  Pad read() const {
+    Pad p;
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    p.left_x = float(keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT]);
+    p.left_y = float(keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP]);
+    for (const TouchButton& b : buttons) {
+      if (!b.key.empty()) {
+        const SDL_Scancode code = SDL_GetScancodeFromName(b.key.c_str());
+        if (code != SDL_SCANCODE_UNKNOWN && keys[code]) p.buttons |= b.bit;
+      }
+    }
+    for (SDL_Gamepad* g : pads) {
+      const auto axis = [&](SDL_GamepadAxis a) {
+        const float v = float(SDL_GetGamepadAxis(g, a)) / 32767.0f;
+        return std::abs(v) < 0.15f ? 0.0f : std::clamp(v, -1.0f, 1.0f);
+      };
+      if (p.left_x == 0) p.left_x = axis(SDL_GAMEPAD_AXIS_LEFTX);
+      if (p.left_y == 0) p.left_y = axis(SDL_GAMEPAD_AXIS_LEFTY);
+      p.right_x = axis(SDL_GAMEPAD_AXIS_RIGHTX), p.right_y = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+      for (const TouchButton& b : buttons) {
+        if (b.pad.empty()) continue;
+        const SDL_GamepadButton button = SDL_GetGamepadButtonFromString(b.pad.c_str());
+        if (button != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(g, button)) p.buttons |= b.bit;
+      }
+    }
+    return p;
+  }
+};
+
+// Mac's logout and Windows' shutdown can end the process before the loop comes round again, so the save lands inside the call.
+struct Shell {
+  App* app = nullptr;
+  DesktopPlatform* platform = nullptr;
+  bool kept = false;
+};
+
+bool SDLCALL watch(void* data, SDL_Event* e) {
+  Shell& s = *static_cast<Shell*>(data);
+  if (e->type == SDL_EVENT_TERMINATING && s.app != nullptr) {
+    s.platform->tell(Lifecycle::quitting);
+    s.app->keep();
+    s.kept = true;
+  }
+  return true;
+}
+
+}  // namespace
+
+int main(int, char**) {
+  SDL_SetHint(SDL_HINT_APP_NAME, KEEL_DESKTOP_NAME);
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    std::fprintf(stderr, "keel: %s\n", SDL_GetError());
+    return 1;
+  }
+  const std::string base = SDL_GetBasePath() != nullptr ? SDL_GetBasePath() : "";
+  std::string folder = std::getenv("KEEL_SAVE_DIR") != nullptr ? std::getenv("KEEL_SAVE_DIR") : desktop_save_folder("KEEL", KEEL_DESKTOP_NAME);
+  if (folder.empty()) folder = (fs::path(base) / "saves").string();
+  const fs::path out = std::getenv("KEEL_OUT") != nullptr ? fs::path(std::getenv("KEEL_OUT")) : fs::path();
+  const fs::path log_file = fs::path(folder).parent_path() / "last-run.json";
+  std::error_code ec;
+  fs::create_directories(folder, ec);
+  if (!out.empty()) fs::create_directories(out, ec);
+  const auto fail = [&](const std::string& why) {
+    std::fprintf(stderr, "keel: %s\n", why.c_str());
+    if (!out.empty()) write_text(out / "report.json", "{\"type\":\"done\",\"bad\":" + quoted(why) + "}\n");
+    write_text(log_file, "{\"bad\":" + quoted(why) + "}\n");
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, KEEL_DESKTOP_NAME, why.c_str(), nullptr);
+    return 1;
+  };
+
+#if defined(__APPLE__)
+  const SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_MSL;
+  const char* driver = "metal";
+  const SDL_WindowFlags api = SDL_WINDOW_METAL;
+#else
+  const SDL_GPUShaderFormat format = SDL_GPU_SHADERFORMAT_SPIRV;
+  const char* driver = "vulkan";
+  const SDL_WindowFlags api = SDL_WINDOW_VULKAN;
+#endif
+  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api);
+  if (window == nullptr) return fail(SDL_GetError());
+  SDL_GPUDevice* device = SDL_CreateGPUDevice(format, false, driver);
+  if (device == nullptr) return fail(std::string("no ") + driver + " device: " + SDL_GetError());
+  if (!SDL_ClaimWindowForGPUDevice(device, window)) return fail(SDL_GetError());
+  auto gfx = gpu::make_sdl_gfx(device);
+  gpu::sdl_use_ahead_shaders(*gfx, ahead_finder());
+
+  std::string replay;
+  if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
+    std::ifstream in(fs::path(base) / "replay.json", std::ios::binary);
+    replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  DesktopPlatform platform(KEEL_DESKTOP_PLATFORM, folder);
+  if (SteamCloud* cloud = platform.cloud()) std::fprintf(stderr, "keel: %s\n", cloud->why().c_str());
+  Shell shell;
+  shell.platform = &platform;
+  SDL_AddEventWatch(watch, &shell);
+  std::unique_ptr<App> app = make_app(*gfx, platform, replay);
+  if (!app->error().empty()) return fail(app->error());
+  shell.app = app.get();
+  const int loaded = platform.reads();
+
+  Input input;
+  input.buttons = app->buttons();
+  for (const TouchButton& b : input.buttons) input.bound = input.bound || !b.key.empty() || !b.pad.empty();
+  // A game that names no keys gets its touch buttons drawn, and the mouse as a finger.
+  TouchPad touch;
+  std::unique_ptr<TouchOverlay> overlay;
+  if (!input.bound && !input.buttons.empty()) {
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
+    touch.set_buttons(input.buttons);
+    overlay = std::make_unique<TouchOverlay>(*gfx);
+    if (!overlay->error.empty()) return fail(overlay->error);
+  }
+
+  const std::set<long long> shots = frames_in("KEEL_SHOTS"), snaps = frames_in("KEEL_SNAPS");
+  const bool live = std::getenv("KEEL_PACE") != nullptr && std::string(std::getenv("KEEL_PACE")) == "live";
+  const bool quit_when_done = std::getenv("KEEL_QUIT") != nullptr;
+  const auto picture_to = [&](const fs::path& file) {
+    const gpu::Texture picture = app->draw(1280, 720, true);
+    gfx->finish();
+    std::vector<std::uint8_t> rgba;
+    if (gfx->read_rgba8(picture, rgba, true)) {
+      const std::vector<std::uint8_t> png = keel::exact::png_of(rgba, 1280, 720);
+      std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+    }
+  };
+  const auto stops = [&] {
+    if (out.empty()) return;
+    const long long f = app->frame();
+    if (snaps.count(f) != 0) write_text(out / ("snap-" + std::to_string(f) + ".json"), app->snapshot());
+    if (shots.count(f) != 0) picture_to(out / ("game-" + std::to_string(f) + ".png"));
+  };
+  if (!out.empty() && std::getenv("KEEL_SNAP_START") != nullptr) {
+    write_text(out / "start.json", app->snapshot());
+    picture_to(out / "start.png");
+  }
+
+  using Clock = std::chrono::steady_clock;
+  const bool has_script = app->scripted();
+  bool reported = !has_script, running = true;
+  std::string quit_by = "replay done";
+  double debt = 0;
+  std::vector<double> frame_ms, draw_ms;
+  frame_ms.reserve(1 << 16), draw_ms.reserve(1 << 16);
+  auto then = Clock::now(), last_frame = Clock::now();
+  const auto stats = [&] {
+    std::ostringstream s;
+    double total = 0, worst = 0;
+    for (double ms : draw_ms) total += ms, worst = std::max(worst, ms);
+    s << "{\"renderer\":" << quoted(gfx->renderer()) << ",\"platform\":" << quoted(platform.name()) << ",\"framesDrawn\":" << draw_ms.size()
+      << ",\"drawMeanMs\":" << (draw_ms.empty() ? 0 : total / double(draw_ms.size())) << ",\"drawP50Ms\":" << percentile(draw_ms, 0.5) << ",\"drawP95Ms\":" << percentile(draw_ms, 0.95)
+      << ",\"drawWorstMs\":" << worst << ",\"frameP50Ms\":" << percentile(frame_ms, 0.5) << ",\"frameP95Ms\":" << percentile(frame_ms, 0.95) << ",\"frameWorstMs\":" << percentile(frame_ms, 1.0)
+      << ",\"over16ms\":" << std::count_if(frame_ms.begin(), frame_ms.end(), [](double ms) { return ms > 16.7; })
+      << ",\"over33ms\":" << std::count_if(frame_ms.begin(), frame_ms.end(), [](double ms) { return ms > 33.3; }) << ",\"peakBytes\":" << peak_bytes() << "}\n";
+    return s.str();
+  };
+  const auto report = [&] {
+    reported = true;
+    if (out.empty()) return;
+    write_text(out / "report.json", app->done_line() + "\n");
+    write_text(out / "stats.json", stats());
+  };
+  if (has_script) stops();
+  std::string press;
+  long long press_at = -1;
+  bool injected = false;
+  if (const char* text = std::getenv("KEEL_PRESS"); text != nullptr && std::strchr(text, '@') != nullptr) {
+    press = std::string(text, std::strchr(text, '@')), press_at = std::atoll(std::strchr(text, '@') + 1);
+  }
+  while (running) {
+    if (press_at >= 0 && (long long)draw_ms.size() == press_at) {
+      SDL_Event fake{};
+      if (press == "close") {
+        fake.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        fake.window.windowID = SDL_GetWindowID(window);
+      } else {
+        fake.type = SDL_EVENT_KEY_DOWN;
+        fake.key.windowID = SDL_GetWindowID(window), fake.key.scancode = SDL_SCANCODE_ESCAPE, fake.key.key = SDLK_ESCAPE, fake.key.down = true;
+      }
+      injected = SDL_PushEvent(&fake);
+      press_at = -1;
+    }
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+      if (e.type == SDL_EVENT_QUIT) running = false, quit_by = quit_by == "replay done" ? "quit" : quit_by;
+      else if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) running = false, quit_by = "window closed";
+      else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) running = false, quit_by = "escape";
+      else if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) input.taken = true;
+      else if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
+        if (SDL_Gamepad* g = SDL_OpenGamepad(e.gdevice.which)) input.pads.push_back(g);
+      } else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {
+        for (std::size_t i = 0; i < input.pads.size(); i += 1) {
+          if (SDL_GetGamepadID(input.pads[i]) != e.gdevice.which) continue;
+          SDL_CloseGamepad(input.pads[i]);
+          input.pads.erase(input.pads.begin() + std::ptrdiff_t(i));
+          break;
+        }
+      } else if (e.type == SDL_EVENT_WINDOW_MINIMIZED) {
+        platform.tell(Lifecycle::suspending);
+        app->keep();
+      } else if (e.type == SDL_EVENT_WINDOW_RESTORED) {
+        platform.tell(Lifecycle::resumed);
+      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && !overlay) {
+        const float density = SDL_GetWindowPixelDensity(window);
+        app->tap(int(e.button.x * density), int(e.button.y * density));
+      }
+      float x = 0, y = 0;
+      if (overlay && touch.feed(e, x, y)) {
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        app->tap(int(x * float(w & ~1)), int(y * float(h & ~1)));
+      }
+    }
+    if (!running) break;
+    Pad pad = overlay ? touch.pad() : input.read();
+    platform.set_pads({pad});
+    const bool handed = input.taken || touch.touched();
+    if (app->scripted() && !handed && !live) {
+      // As fast as it can, and a picture now and then so the window shows it's alive.
+      const auto until = Clock::now() + std::chrono::milliseconds(30);
+      while (app->scripted() && Clock::now() < until) {
+        app->step_script();
+        stops();
+      }
+    } else {
+      const auto now = Clock::now();
+      debt = std::min(debt + std::chrono::duration<double>(now - then).count() * 60.0, 12.0);
+      then = now;
+      for (; debt >= 1; debt -= 1) {
+        if (app->scripted() && !handed) {
+          app->step_script();
+          stops();
+        } else {
+          app->step_player(pad);
+        }
+      }
+    }
+    if (!reported && !app->scripted()) {
+      report();
+      if (quit_when_done) break;
+    }
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+    w &= ~1, h &= ~1;
+    if (w <= 0 || h <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) {
+      SDL_WaitEventTimeout(nullptr, 50);
+      then = Clock::now();
+      continue;
+    }
+    const auto start = Clock::now();
+    const gpu::Texture picture = app->draw(w, h, false);
+    if (overlay) overlay->draw(picture, w, h, touch.buttons(), touch.pad().buttons);
+    SDL_GPUCommandBuffer* frame = SDL_AcquireGPUCommandBuffer(device);
+    SDL_GPUTexture* chain = nullptr;
+    Uint32 cw = 0, ch = 0;
+    if (frame != nullptr && SDL_WaitAndAcquireGPUSwapchainTexture(frame, window, &chain, &cw, &ch) && chain != nullptr) {
+      gpu::sdl_use_command_buffer(*gfx, frame);
+      gpu::Texture target = gpu::sdl_wrap_texture(*gfx, chain, SDL_GetGPUSwapchainTextureFormat(device, window), int(cw), int(ch));
+      gfx->blit(picture, target, true, gpu::Filter::nearest);  // Row 0 is the picture's bottom, and the first row of a swapchain is its top.
+      gfx->destroy(target);
+      gpu::sdl_use_command_buffer(*gfx, nullptr);
+    }
+    if (frame != nullptr) SDL_SubmitGPUCommandBuffer(frame);
+    const auto end = Clock::now();
+    draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+    frame_ms.push_back(std::chrono::duration<double, std::milli>(end - last_frame).count());
+    last_frame = end;
+  }
+  // The save lands before anything closes. Then everything that holds a GPU object goes before the Gfx, and the Gfx before its device.
+  const int writes_before = platform.writes();
+  platform.tell(Lifecycle::quitting);
+  app->keep();
+  std::ostringstream log;
+  log << "{\"quitBy\":" << quoted(quit_by) << (injected ? ",\"injectedBy\":\"KEEL_PRESS\"" : "") << ",\"arch\":" << quoted(arch()) << ",\"platform\":" << quoted(platform.name()) << ",\"renderer\":" << quoted(gfx->renderer())
+      << ",\"savesFolder\":" << quoted(folder) << ",\"entriesReadAtStart\":" << loaded << ",\"entriesWritten\":" << platform.writes()
+      << ",\"writtenAtQuit\":" << (platform.writes() - writes_before) << ",\"frame\":" << app->frame() << ",\"stats\":" << stats() << "}\n";
+  write_text(log_file, log.str());
+  if (!out.empty()) write_text(out / "last-run.json", log.str());
+  overlay.reset();
+  shell.app = nullptr;
+  app.reset();
+  gfx.reset();
+  for (SDL_Gamepad* g : input.pads) SDL_CloseGamepad(g);
+  SDL_ReleaseWindowFromGPUDevice(device, window);
+  SDL_DestroyGPUDevice(device);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
+  return 0;
+}
