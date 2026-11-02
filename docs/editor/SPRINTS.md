@@ -143,7 +143,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E4. Live play
 
-A play button, as in Unity. Press it and the game runs on the real engine. Molten is the source; nothing runs on JS made from it.
+A play button, as in Unity. Press it and the game runs on the chosen target's engine: native C++ on a computer, and for the web WASM from the C++ (recommended) or the JS engine (supported, not recommended). Molten is always the source.
 
 - The button plays on the default target. Its dropdown lists every target pipeline the project has enabled, and you can pick any of them or make one the default.
 - Targets: this computer (in the viewport, from the start or a saved moment), an emulator opened for a console target, or a connected phone that gets the build pushed to it. One of each kind here; E9 adds the rest.

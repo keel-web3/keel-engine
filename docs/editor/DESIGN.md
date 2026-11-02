@@ -302,7 +302,7 @@ Nothing blocks. Compiles, cooks and agents run behind a working UI, with cancel.
 
 ### Live play
 
-Molten is the source. People write in Molten, or in C#, JS or another accepted language that the compiler turns into Molten. The game always runs on the real engine, never on JS made from Molten. The browser target is just one more place a game can go.
+Molten is the source. People write in Molten, or in C#, JS or another accepted language that the compiler turns into Molten. The game runs on whichever engine the chosen target uses. On a computer that is the native C++ engine. For the web, WASM built from the C++ is the recommended engine; the JS engine (Molten lowered to JS) is also a target you can pick, but not the recommended one.
 
 A play button, as in Unity. It plays on the default target, and its dropdown lists every target pipeline the project has enabled: this computer in the viewport, an emulator for a target, or a connected phone that gets the build pushed to it. Pick any of them, or make one the default.
 
