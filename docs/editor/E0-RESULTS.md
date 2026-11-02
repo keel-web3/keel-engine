@@ -9,7 +9,15 @@ Run 2026-11-01. Code is in `editor/e0/`, raw numbers in `editor/e0/results/raw/`
 - Both test shells run on Mac and Windows. To try them, see [the steps](../../editor/e0/README.md).
 - **Every hard gate passes except gate 11.** Windows gate 4 passes only on a stand-in check, explained below.
 - **Gate 11 failed.** Electron was not 30% better than Qt on the agent tasks. Qt was a little faster.
-- **My recommendation is Qt, unless Electron clearly feels better to you.** The pick is yours.
+- **My recommendation from the gates alone was Qt, unless Electron clearly felt better. It did, apart from docking, which is now rebuilt.** The pick is yours.
+
+## Owner's first try
+
+Electron felt better on smoothness, look, dropdowns and everything except docking, where dragging didn't work. Qt looked bland, but its windows and docking were excellent. The owner said Electron wins if its docking gets as fluid as Qt's.
+
+So the Electron dock was rebuilt after the gates. Panels now drag anywhere, split any pane, snap to the window edges, reorder, tear off into real windows and come back. Drop zones are drawn in a clear window, so they show over the viewport. UI tests pass 10 of 10 on Mac and Windows. **The gates below weren't rerun on the new dock, and the owner hasn't judged it yet.** Saved layouts are still E2.
+
+This outweighs the scoring below if the new dock holds up: the pick was always by feel.
 
 ## The two rules disagree
 

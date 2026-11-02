@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Dock</title>
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+#zone{position:fixed;display:none;box-sizing:border-box;background:#4553e62e;border:1.5px solid #8d9bff;border-radius:2px;transition:left 70ms ease-out,top 70ms ease-out,width 70ms ease-out,height 70ms ease-out}
+#chip{position:fixed;left:0;top:0;padding:4px 10px;background:#1b1e23;border:1px solid #3b404a;border-radius:2px;color:#f2f3f5;font:500 11px system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;box-shadow:0 4px 14px #0008;will-change:transform}
+</style></head>
+<body><div id="zone"></div><div id="chip"></div>
+<script>
+const { ipcRenderer } = require('electron')
+const zone = document.getElementById('zone'), chip = document.getElementById('chip')
+ipcRenderer.on('dock-paint', (_e, m) => {
+  chip.textContent = m.label
+  chip.style.transform = `translate(${m.x + 12}px,${m.y + 10}px)`
+  if (!m.rect) { zone.style.display = 'none'; return }
+  // Fresh zones appear where they are. Only moves between zones slide.
+  if (zone.style.display === 'none' || !zone.style.display) zone.style.transition = 'none'
+  zone.style.display = 'block'
+  zone.style.left = m.rect.x + 'px'; zone.style.top = m.rect.y + 'px'; zone.style.width = m.rect.w + 'px'; zone.style.height = m.rect.h + 'px'
+  zone.offsetWidth
+  zone.style.transition = ''
+})
+ipcRenderer.on('dock-clear', () => { zone.style.display = 'none'; chip.textContent = '' })
+</script>
+</body></html>

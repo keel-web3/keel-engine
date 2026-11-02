@@ -1,4 +1,5 @@
 import { onMount, state } from 'weft'
+import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
 
@@ -37,6 +38,8 @@ export function Viewport() {
   onMount(() => {
     const ro = new ResizeObserver(sendRect)
     ro.observe(box!)
+    // The dock can move this box without changing its size.
+    on(window, 'dock-moved' as any, sendRect)
     sendRect()
     const connected = (_e: unknown, m: { mode: string; reconnectMs: number; shm: string | null }) => {
       replay()

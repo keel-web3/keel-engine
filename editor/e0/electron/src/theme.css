@@ -16,11 +16,11 @@ button,input{font:inherit;color:inherit}
 [hidden]{display:none!important}
 .mono{font-family:var(--mono);font-size:11px}.dim{color:var(--tx2)}
 .app{height:100%;display:grid;grid-template-rows:minmax(0,1fr) 22px}
-.dock{display:grid;min-height:0;background:var(--line)}
-.c1{grid-area:1/1/4/2;min-height:0;min-width:0;display:flex}.s1{grid-area:1/2/4/3}
-.c2{grid-area:1/3/2/4;min-height:0;min-width:0;display:flex}.s2{grid-area:2/3/3/4}
-.c3{grid-area:3/3/4/4;min-height:0;min-width:0;display:flex}.s3{grid-area:1/4/4/5}
-.c4{grid-area:1/5/4/6;min-height:0;min-width:0;display:flex}
+.dock{display:flex;min-height:0;min-width:0;background:var(--line)}
+.dsplit{display:flex;flex:1 1 0;min-width:0;min-height:0}.dsplit.d-row{flex-direction:row}.dsplit.d-col{flex-direction:column}
+.kid{flex:1 1 0;min-width:0;min-height:0;display:flex;overflow:hidden}
+.dsplit>.split{flex:none}.dsplit.d-row>.split{width:1px;height:auto}.dsplit.d-col>.split{height:1px;width:auto}
+body.floating{height:100vh;display:flex}
 .split{position:relative;width:100%;height:100%;background:var(--line)}
 .split::after{content:"";position:absolute;inset:0}
 .split-x::after{inset:0 -3px;cursor:col-resize}.split-y::after{inset:-3px 0;cursor:row-resize}
@@ -29,6 +29,8 @@ button,input{font:inherit;color:inherit}
 .ph b{font-weight:500;color:var(--tx)}
 .tabstrip{padding:0;gap:0}
 .dtab{height:100%;padding-inline:12px;color:var(--tx2);font-size:11px;letter-spacing:.04em;text-transform:uppercase;position:relative}
+.dtab.lifted{opacity:.45}
+body.dragging,body.dragging *{cursor:grabbing!important}
 .dtab[aria-selected=true]{color:var(--tx);background:var(--surf)}
 .dtab[aria-selected=true]::after{content:"";position:absolute;inset:0 0 auto;height:1.5px;background:var(--ac)}
 .fill{flex:1;min-width:0;min-height:0;width:100%}

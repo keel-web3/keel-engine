@@ -19,7 +19,7 @@ const mode = env.KEEL_E0_VP_MODE || (process.platform === 'darwin' ? 'surface' :
 let port = Number(env.KEEL_E0_PORT || 47100 + (process.pid % 2000) * 2)
 const shm = path.join(os.tmpdir(), `keel-e0-frames-${process.pid}`)
 
-let win, popup, vp, sock, present, connected, killedAt = 0, buffer = ''
+let win, popup, overlay, overlayAt, vp, sock, present, connected, killedAt = 0, buffer = ''
 const waiting = new Map()
 let rid = 0
 
@@ -85,6 +85,11 @@ app.whenReady().then(() => {
     width: 1440, height: 900, show: false, backgroundColor: '#0c0d10', title: 'KEEL Editor test shell (Weft)',
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false },
   })
+  // Torn-off panels are real windows on this same page, so they keep their state.
+  win.webContents.setWindowOpenHandler(() => ({
+    action: 'allow',
+    overrideBrowserWindowOptions: { parent: win, backgroundColor: '#15171b', minWidth: 220, minHeight: 160, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } },
+  }))
   win.loadFile(path.join(__dirname, 'dist', 'index.html'))
   win.once('ready-to-show', () => { if (!hidden) env.KEEL_E0_NOFOCUS === '1' ? win.showInactive() : win.show() })
   ipcMain.once('ui-ready', (e, at) => {
@@ -129,6 +134,39 @@ ipcMain.on('popup-open', (_e, at) => {
   popup.on('closed', () => { popup = null; win.webContents.send('popup-closed') })
 })
 ipcMain.on('popup-pick', (_e, value) => { win.webContents.send('popup-pick', value); popup?.close() })
+
+// Drop zones must show over the viewport, so they're drawn in a clear window that lets the mouse through.
+function dockOverlay() {
+  overlay = new BrowserWindow({
+    parent: win, frame: false, transparent: true, hasShadow: false, focusable: false, resizable: false, show: false, skipTaskbar: true, enableLargerThanScreen: true,
+    webPreferences: { nodeIntegration: true, contextIsolation: false },
+  })
+  overlay.setIgnoreMouseEvents(true)
+  overlay.loadFile(path.join(__dirname, 'overlay.html'))
+  overlay.on('closed', () => { overlay = null })
+}
+ipcMain.on('dock-drag-start', (e) => {
+  const c = win.getContentBounds()
+  e.returnValue = { x: c.x, y: c.y }
+  if (hidden) return
+  if (!overlay) dockOverlay()
+  overlayAt = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds
+  overlay.setBounds(overlayAt)
+  overlay.showInactive()
+  overlay.moveTop()
+  // Coordinates arrive relative to the main window, the overlay covers the screen.
+  overlayAt = { x: c.x - overlayAt.x, y: c.y - overlayAt.y }
+})
+ipcMain.on('dock-drag', (_e, m) => {
+  if (!overlay || hidden) return
+  const o = overlayAt
+  overlay.webContents.send('dock-paint', { label: m.label, x: m.x + o.x, y: m.y + o.y, rect: m.rect && { ...m.rect, x: m.rect.x + o.x, y: m.rect.y + o.y } })
+})
+ipcMain.on('dock-drag-end', () => {
+  if (!overlay) return
+  overlay.webContents.send('dock-clear')
+  overlay.hide()
+})
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || hidden) app.quit() })
 app.on('before-quit', () => {
