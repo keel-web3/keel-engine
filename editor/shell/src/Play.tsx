@@ -1,6 +1,7 @@
 // Live play: the Play button, and the dropdown of targets beside it. The main process builds and runs the game. [private]
 import { derived, state } from 'weft'
 import { render } from 'weft/dom'
+import { revealPanel } from './Dock'
 import { popover } from './popover'
 import { ipc, status } from './store'
 
@@ -9,21 +10,29 @@ type List = { entry: string | null; default: string; playing: string | null; tar
 
 export const list = state<List | null>(null)
 /** What the play session is doing: building, playing, stopped or failed. */
-export const play = state<{ id: string; state: string; message?: string } | null>(null)
+export const play = state<{ id: string; state: string; message?: string; frames?: string | null } | null>(null)
 
 const labelOf = (id: string) => list.value?.targets.find((t) => t.id === id)?.label ?? id
 export async function refresh() { list.value = await ipc.invoke('play-targets') }
 
-ipc.on('play-state', (_e: unknown, m: { id: string; state: string; message?: string }) => {
+ipc.on('play-state', (_e: unknown, m: { id: string; state: string; message?: string; frames?: string | null }) => {
   play.value = m
   status.value = m.state === 'failed' ? `Play failed: ${m.message}` : m.state === 'building' ? `Building for ${labelOf(m.id)}` : m.state === 'playing' ? `Playing on ${labelOf(m.id)}` : 'Stopped'
 })
 
 ipc.on('play-list', (_e: unknown, l: List) => { list.value = l })
 
+/** Play runs the game inside the editor where the target can, in the Game panel beside the viewport. */
 export async function startPlay(id?: string) {
+  revealPanel('Game', 'Viewport')
   const r = await ipc.invoke('play-start', id)
   if (r?.error) status.value = `Can't play: ${r.error}`
+  refresh()
+}
+/** Build makes the target's own build and opens it: the app, the ROM in its emulator, the page. */
+export async function startBuild(id?: string) {
+  const r = await ipc.invoke('play-start', id, { build: true })
+  if (r?.error) status.value = `Can't build: ${r.error}`
   refresh()
 }
 export const stopPlay = () => ipc.invoke('play-stop')
@@ -74,7 +83,7 @@ export function PlayControls() {
       <div class="tg">
         {busy()
           ? <button class="btn pri" data-testid="play" onClick={stopPlay}>■ {play.value?.state === 'building' ? 'Building' : 'Stop'}</button>
-          : <button class="btn pri" data-testid="play" title={`Play on ${shownId.value ? labelOf(shownId.value) : 'the default target'}`} onClick={() => startPlay()}>▶ Play</button>}
+          : <><button class="btn pri" data-testid="play" title={`Play ${shownId.value ? labelOf(shownId.value) : 'the default target'} inside the editor`} onClick={() => startPlay()}>▶ Play</button><button class="btn ghost" data-testid="build" title={`Build for ${shownId.value ? labelOf(shownId.value) : 'the default target'} and open it`} onClick={() => startBuild()}>Build</button></>}
       </div>
     </>
   )

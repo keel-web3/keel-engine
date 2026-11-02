@@ -1,0 +1,65 @@
+// The Game panel: the game Play runs inside the editor, drawn from the frames it hands over. Keys and clicks go back to it. [private]
+import { effect, onMount } from 'weft'
+import { play } from './Play'
+import { ipc } from './store'
+import { readback } from './Viewport'
+
+// A browser key by where it sits, to SDL's scancode name, which is what a game's buttons name.
+const named: Record<string, string> = {
+  ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Space: 'Space', Enter: 'Return', Tab: 'Tab', Backspace: 'Backspace',
+  ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Left Alt', AltRight: 'Right Alt',
+  Comma: 'Comma', Period: 'Period', Slash: 'Slash', Semicolon: 'Semicolon', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+}
+const scancode = (code: string) => named[code] ?? (/^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5) : /^F\d+$/.test(code) ? code : '')
+const send = (line: string) => ipc.send('play-input', line)
+const held = new Set<string>()
+/** Lets go of every key, so nothing stays held when the game loses focus. */
+const release = () => { for (const n of held) send(`k 0 ${n}`); held.clear() }
+
+export function Game() {
+  let box: HTMLDivElement | undefined, canvas: HTMLCanvasElement | undefined
+  const size = () => {
+    const r = box!.getBoundingClientRect(), d = box!.ownerDocument.defaultView!.devicePixelRatio
+    if (r.width > 2 && r.height > 2) send(`s ${Math.round(r.width * d)} ${Math.round(r.height * d)}`)
+  }
+  onMount(() => {
+    let stop: (() => void) | null = null
+    const ro = new ResizeObserver(size)
+    ro.observe(box!)
+    effect(() => {
+      const p = play.value
+      stop?.()
+      stop = null
+      if (p?.state === 'playing' && (p as any).frames) {
+        stop = readback(canvas!, (p as any).frames)
+        size()
+        canvas!.focus()
+      }
+    })
+    return () => { stop?.(); ro.disconnect() }
+  })
+  // Escape stays the editor's: out of full screen, or away from the game. The game never sees it.
+  const key = (down: boolean) => (e: KeyboardEvent) => {
+    if (e.code === 'Escape') { if (down && box!.ownerDocument.fullscreenElement) box!.ownerDocument.exitFullscreen(); else if (down) canvas!.blur(); return }
+    const name = scancode(e.code)
+    if (!name || e.metaKey) return
+    e.preventDefault()
+    if (e.repeat) return
+    if (down) held.add(name)
+    else held.delete(name)
+    send(`k ${down ? 1 : 0} ${name}`)
+  }
+  const click = (e: PointerEvent) => {
+    canvas!.focus()
+    const r = canvas!.getBoundingClientRect()
+    send(`c ${((e.clientX - r.left) / r.width).toFixed(4)} ${((e.clientY - r.top) / r.height).toFixed(4)}`)
+  }
+  const inEditor = () => play.value?.state === 'playing' && !!(play.value as any).frames
+  return (
+    <div class="game" ref={box} data-testid="game">
+      <canvas ref={canvas} class="game-pic" tabIndex={0} data-testid="game-picture" onKeyDown={key(true)} onKeyUp={key(false)} onPointerUp={click} onBlur={release} />
+      {!inEditor() && <div class="game-idle">{play.value?.state === 'building' ? 'Building…' : 'Press Play to run the game here'}</div>}
+      {inEditor() && <button class="game-full" title="Full screen (Esc to leave)" data-testid="game-full" onClick={() => box!.requestFullscreen()}>⛶</button>}
+    </div>
+  )
+}

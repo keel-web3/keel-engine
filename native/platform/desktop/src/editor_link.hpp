@@ -1,0 +1,115 @@
+// The editor's Play: with KEEL_EDITOR_FRAMES set, the game draws for the KEEL editor instead of its own window. [private]
+// Frames go into that file: 16 words of header (frame number, width, height), then BGRA rows, top first, as the editor's
+// viewport writes them on Linux. Keys, clicks and size come in on stdin, a line each:
+//   k 1 Left     a key down by SDL scancode name (k 0 for up)
+//   c 0.5 0.25   a click, as a fraction of the picture
+//   s 1280 720   the size the editor shows it at
+// POSIX only for now: Windows keeps its own window.
+#pragma once
+#include <SDL3/SDL.h>
+
+#include <atomic>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
+
+namespace keel_editor {
+
+class Link {
+ public:
+  static Link* from_env() {
+#if defined(_WIN32)
+    return nullptr;
+#else
+    const char* file = std::getenv("KEEL_EDITOR_FRAMES");
+    return file != nullptr && *file != 0 ? new Link(file) : nullptr;
+#endif
+  }
+
+  /** What the game reads instead of SDL's own keyboard state. */
+  const bool* keys() const { return keys_; }
+  int width() const { return width_.load(); }
+  int height() const { return height_.load(); }
+  /** True once since the last call if a key went down, so a replay hands over as it does for real keys. */
+  bool pressed() { return pressed_.exchange(false); }
+  /** Clicks since the last call, as fractions of the picture. */
+  std::vector<std::pair<float, float>> clicks() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(clicks_, {});
+  }
+  bool gone() const { return gone_.load(); }
+
+  /** One frame, rows top first in RGBA. */
+  void show(const std::vector<std::uint8_t>& rgba, int w, int h) {
+#if !defined(_WIN32)
+    const std::size_t bytes = std::size_t(w) * std::size_t(h) * 4 + 64;
+    if (bytes != size_) {
+      if (mem_ != nullptr) munmap(mem_, size_);
+      mem_ = nullptr, size_ = 0;
+      const int fd = open(file_.c_str(), O_RDWR | O_CREAT, 0600);
+      if (fd < 0 || ftruncate(fd, off_t(bytes)) != 0) return;
+      void* m = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+      close(fd);
+      if (m == MAP_FAILED) return;
+      mem_ = static_cast<std::uint8_t*>(m), size_ = bytes;
+    }
+    std::uint8_t* out = mem_ + 64;
+    for (std::size_t i = 0, n = std::size_t(w) * std::size_t(h) * 4; i < n; i += 4) out[i] = rgba[i + 2], out[i + 1] = rgba[i + 1], out[i + 2] = rgba[i], out[i + 3] = 255;
+    auto* head = reinterpret_cast<volatile std::uint32_t*>(mem_);
+    head[1] = std::uint32_t(w), head[2] = std::uint32_t(h), head[0] = ++frame_;
+#else
+    (void)rgba, (void)w, (void)h;
+#endif
+  }
+
+ private:
+  explicit Link(std::string file) : file_(std::move(file)) {
+    std::thread([this] {
+      std::string kind;
+      while (std::cin >> kind) {
+        if (kind == "k") {
+          int down = 0;
+          std::string name;
+          std::cin >> down >> name;
+          const SDL_Scancode code = SDL_GetScancodeFromName(name.c_str());
+          if (code != SDL_SCANCODE_UNKNOWN) keys_[code] = down != 0;
+          if (down) pressed_ = true;
+        } else if (kind == "c") {
+          float x = 0, y = 0;
+          std::cin >> x >> y;
+          std::lock_guard<std::mutex> l(lock_);
+          clicks_.emplace_back(x, y);
+        } else if (kind == "s") {
+          int w = 0, h = 0;
+          std::cin >> w >> h;
+          if (w > 0 && h > 0) width_ = w & ~1, height_ = h & ~1;
+        }
+      }
+      gone_ = true;  // The editor closed the pipe: it's done with us.
+    }).detach();
+  }
+
+  std::string file_;
+  bool keys_[SDL_SCANCODE_COUNT] = {};
+  std::atomic<int> width_{1280}, height_{720};
+  std::atomic<bool> pressed_{false}, gone_{false};
+  std::mutex lock_;
+  std::vector<std::pair<float, float>> clicks_;
+  std::uint8_t* mem_ = nullptr;
+  std::size_t size_ = 0;
+  std::uint32_t frame_ = 0;
+};
+
+}  // namespace keel_editor

@@ -305,7 +305,8 @@ const play = makePlay({
 })
 ipcMain.handle('play-targets', () => play.targets())
 ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })
-ipcMain.handle('play-start', (_e, id) => play.start(id))
+ipcMain.handle('play-start', (_e, id, how) => play.start(id, how))
+ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
 ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
 // Chooses a project folder with the system's own dialog.

@@ -512,15 +512,21 @@ export function applyWorkspace(w: { view: string; root: unknown; floats?: SavedF
   go(w.view as View)
 }
 
-/** Brings a panel to the front, wherever it lives. */
-export function revealPanel(name: string) {
-  const find = (n: Node | null): Pane | null => !n ? null : n.kind === 'pane' ? (n.tabs.includes(name) ? n : null) : n.kids.map(find).find(Boolean) ?? null
-  const a = areas.find((x) => find(x.root))
-  if (a) { find(a.root)!.active = name; render(); a.win.focus(); return }
-  const v = views.find((id) => id !== shown && find(saved[id] ?? null))
-  if (!v) return
-  find(saved[v])!.active = name
-  go(v)
+/** Brings a panel to the front, wherever it lives. One in no layout yet joins `beside`'s pane, as its new tab. */
+export function revealPanel(name: string, beside?: string) {
+  const holding = (tab: string) => (n: Node | null): Pane | null => !n ? null : n.kind === 'pane' ? (n.tabs.includes(tab) ? n : null) : n.kids.map(holding(tab)).find(Boolean) ?? null
+  const show = (tab: string) => {
+    const find = holding(tab)
+    const a = areas.find((x) => find(x.root))
+    if (a) return { pane: find(a.root)!, go: () => { render(); a.win.focus() } }
+    const v = views.find((id) => id !== shown && find(saved[id] ?? null))
+    return v ? { pane: find(saved[v])!, go: () => go(v) } : null
+  }
+  const at = show(name) ?? (beside ? show(beside) : null)
+  if (!at) return
+  if (!at.pane.tabs.includes(name)) at.pane.tabs.push(name)
+  at.pane.active = name
+  at.go()
 }
 
 export const openWindows = () => areas.map((a) => a.win)

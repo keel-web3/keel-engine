@@ -118,7 +118,22 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     return me
   }
 
-  async function start(id) {
+  // Play inside the editor: the app draws into a file the Game panel reads, and takes keys and clicks on stdin.
+  function inEditor(id, app) {
+    if (!app.endsWith('.app')) return { error: 'This target can\'t play inside the editor yet: use Build' }
+    const bin = path.join(app, 'Contents', 'MacOS')
+    const exe = path.join(bin, fs.readdirSync(bin)[0])
+    const frames = path.join(userData, 'play', `frames-${process.pid}`)
+    fs.writeFileSync(frames, Buffer.alloc(64))
+    const child = spawn(exe, [], { stdio: ['pipe', 'ignore', 'inherit'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames } })
+    child.stdin.on('error', () => {})
+    const me = { id, frames, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }
+    child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
+    return me
+  }
+
+  /** Play runs inside the editor where the target can; Build (`build: true`) always makes the target's own build and opens it. */
+  async function start(id, { build = false } = {}) {
     stop()
     const mine = run
     const s = read()
@@ -148,15 +163,15 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
       // No input tape yet: the game runs on its own for an hour of ticks.
       if (!fs.existsSync(path.join(dir, 'replay.json'))) fs.writeFileSync(path.join(dir, 'replay.json'), JSON.stringify({ seed: 1, frames: 120 * 3600, inputs: [] }))
       got = inWindow(id, t.label, dir)
-    } else if (builder.startsWith('desktop')) got = onThisComputer(id, r.rom)
+    } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom) : onThisComputer(id, r.rom)
     else got = inEmulator(id, builder, r.rom)
     if (got.error) { tell({ id, state: 'failed', message: got.error }); return got }
     running = got
-    tell({ id, state: 'playing' })
-    return { ok: true, id, rom: r.rom }
+    tell({ id, state: 'playing', frames: got.frames ?? null })
+    return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
   }
 
-  return { targets, set, start, stop, window: () => running?.window ?? null }
+  return { targets, set, start, stop, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

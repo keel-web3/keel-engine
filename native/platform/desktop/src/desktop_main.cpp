@@ -41,6 +41,7 @@
 #include <sys/sysctl.h>
 #endif
 
+#include "editor_link.hpp"
 #include "keel/exact/raster.hpp"
 #include "keel/platform/desktop.hpp"
 #include "keel/platform/ios.hpp"
@@ -120,10 +121,11 @@ struct Input {
   std::vector<SDL_Gamepad*> pads;
   bool bound = false;   // Some button names a key or a pad button.
   bool taken = false;   // Someone pressed something: the replay hands over.
+  const bool* editor_keys = nullptr;  // Playing inside the KEEL editor: its keys, not this window's.
 
   Pad read() const {
     Pad p;
-    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const bool* keys = editor_keys != nullptr ? editor_keys : SDL_GetKeyboardState(nullptr);
     p.left_x = float(keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT]);
     p.left_y = float(keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP]);
     for (const TouchButton& b : buttons) {
@@ -200,7 +202,8 @@ int main(int, char**) {
   const char* driver = "vulkan";
   const SDL_WindowFlags api = SDL_WINDOW_VULKAN;
 #endif
-  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api);
+  keel_editor::Link* editor = keel_editor::Link::from_env();
+  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api | (editor != nullptr ? SDL_WINDOW_HIDDEN : 0));
   if (window == nullptr) return fail(SDL_GetError());
   SDL_GPUDevice* device = SDL_CreateGPUDevice(format, false, driver);
   if (device == nullptr) return fail(std::string("no ") + driver + " device: " + SDL_GetError());
@@ -225,6 +228,7 @@ int main(int, char**) {
 
   Input input;
   input.buttons = app->buttons();
+  if (editor != nullptr) input.editor_keys = editor->keys();
   for (const TouchButton& b : input.buttons) input.bound = input.bound || !b.key.empty() || !b.pad.empty();
   // A game that names no keys gets its touch buttons drawn, and the mouse as a finger.
   TouchPad touch;
@@ -335,6 +339,11 @@ int main(int, char**) {
         app->tap(int(x * float(w & ~1)), int(y * float(h & ~1)));
       }
     }
+    if (editor != nullptr) {
+      if (editor->gone()) running = false, quit_by = "editor closed";
+      if (editor->pressed()) input.taken = true;
+      for (const auto& [x, y] : editor->clicks()) app->tap(int(x * float(editor->width())), int(y * float(editor->height())));
+    }
     if (!running) break;
     Pad pad = overlay ? touch.pad() : input.read();
     platform.set_pads({pad});
@@ -366,6 +375,23 @@ int main(int, char**) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
     w &= ~1, h &= ~1;
+    if (editor != nullptr) {
+      // The editor shows it: read the picture back and hand it over, at about 60 a second.
+      const auto start = Clock::now();
+      const int ew = editor->width(), eh = editor->height();
+      const gpu::Texture picture = app->draw(ew, eh, false);
+      if (overlay) overlay->draw(picture, ew, eh, touch.buttons(), touch.pad().buttons);
+      gfx->finish();
+      std::vector<std::uint8_t> rgba;
+      if (gfx->read_rgba8(picture, rgba, true)) editor->show(rgba, ew, eh);
+      const auto end = Clock::now();
+      draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+      const double spare = 1000.0 / 60.0 - std::chrono::duration<double, std::milli>(end - last_frame).count();
+      if (spare > 0) SDL_DelayNS(Uint64(spare * 1e6));
+      frame_ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - last_frame).count());
+      last_frame = Clock::now();
+      continue;
+    }
     if (w <= 0 || h <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) {
       SDL_WaitEventTimeout(nullptr, 50);
       then = Clock::now();
