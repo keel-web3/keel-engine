@@ -8,6 +8,7 @@ Research, design and plan. Code so far: the E0 test in `editor/e0/`, and the rea
 | --- | --- |
 | [DESIGN.md](DESIGN.md) | Full design, led by the recommendations and owner decisions |
 | [SPRINTS.md](SPRINTS.md) | Sprint plan with order, gates and dependencies |
+| [PROTOCOL.md](PROTOCOL.md) | `keel-editor@1`, the contract between Core, shell and CLI |
 | [E0-RESULTS.md](E0-RESULTS.md) | Test shell gate results and the shell recommendation |
 | [mockups/index.html](mockups/index.html) | Clickable mockup. Serve the folder locally, since it loads `assets/` |
 | [research/](research/) | Research notes with sources |
