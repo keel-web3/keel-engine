@@ -35,6 +35,7 @@ function prune(n: Node, p: Pane): Node | null {
   if (n === p) return null
   if (n.kind !== 'split') return n
   const keep = n.kids.map((k, i) => ({ k: prune(k, p), g: n.grow[i] })).filter((e) => e.k)
+  if (!keep.length) return null
   if (keep.length === 1) return keep[0].k
   return { ...n, kids: keep.map((e) => e.k!), grow: keep.map((e) => e.g) }
 }
@@ -116,12 +117,39 @@ function dropTab(t: Target, tab: string, from: Pane, at: Point) {
   takeTab(from, tab)
   if (t.kind === 'tab' && t.pane === from && old < t.at) t.at--
   place(t, t.kind === 'tab' ? pane('', [tab]) : pane(`p${++nextId}`, [tab]))
-  render()
+  render(true)
 }
 
 function dockHome(tab: string) {
   const p = home.get(tab), a = p && areas.find((x) => x.root && hasPane(x.root, p))
   if (p && a) { p.tabs.push(tab); p.active = tab } else dockEdge(main, 'right', pane(`p${++nextId}`, [tab]))
+}
+
+/** Panels glide from where they were to where they landed, and the native picture rides along. */
+function settle(from: Map<string, Rect>) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const ms = 170, ease = 'cubic-bezier(.2,.8,.2,1)'
+  const runs: Animation[] = []
+  for (const a of areas) {
+    for (const el of Array.from(a.host.querySelectorAll<HTMLElement>('.pane'))) {
+      const was = from.get(a.name + el.dataset.slot), now = box(el)
+      if (!was) { runs.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: ease })); continue }
+      if (Math.abs(was.x - now.x) + Math.abs(was.y - now.y) + Math.abs(was.w - now.w) + Math.abs(was.h - now.h) < 2) continue
+      const go = `translate(${was.x - now.x}px,${was.y - now.y}px) scale(${was.w / now.w},${was.h / now.h})`
+      runs.push(el.animate([{ transform: go, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], { duration: ms, easing: ease }))
+    }
+    a.host.classList.add('settling')
+  }
+  let on = true
+  const follow = () => { moved(); if (on) requestAnimationFrame(follow) }
+  requestAnimationFrame(follow)
+  // A hidden window never draws a frame, so this ends on a timer and can't leave a panel out of place.
+  setTimeout(() => {
+    on = false
+    for (const r of runs) r.cancel()
+    for (const a of areas) a.host.classList.remove('settling')
+    moved()
+  }, ms + 20)
 }
 
 /** Sends everything in a floating window back to where it came from. */
@@ -158,16 +186,16 @@ function openFloat(add: Node, at: Point, size: { width: number; height: number }
   const area: Area = { name, root: add, host, win, title: label }
   areas.push(area)
   close.addEventListener('pointerdown', (e) => e.stopPropagation())
-  close.addEventListener('click', () => { dockAllHome(area); closeArea(area); render() })
+  close.addEventListener('click', () => { dockAllHome(area); closeArea(area); render(true) })
   title.addEventListener('pointerdown', (e) => titleDown(e, area))
   win.addEventListener('resize', moved)
   win.addEventListener('pagehide', () => {
     if (area.closing) return
     areas = areas.filter((x) => x !== area)
     dockAllHome(area)
-    render()
+    render(true)
   })
-  render()
+  render(true)
 }
 
 const edgeRect = (side: Side, b: Rect): Rect => {
@@ -186,6 +214,7 @@ const within = (p: Point, r: Rect) => p.x >= r.x && p.y >= r.y && p.x <= r.x + r
 /** What a drop at this point in an area would do. Null means nothing would change. */
 function hit(area: Area, p: Point, from: Pane | null): Target | null {
   const b = box(area.host), sole = from?.tabs.length === 1
+  const pull: Target = { kind: 'float', rect: { ...p, w: 0, h: 0 } } // dropped on its own panel: pull it out
   if (!area.root) return { kind: 'empty', area, rect: b }
   const strips = Array.from(area.host.querySelectorAll('.tabstrip'))
   const gaps: [number, Side][] = [[p.x - b.x, 'left'], [b.x + b.w - p.x, 'right'], [p.y - b.y, 'top'], [b.y + b.h - p.y, 'bottom']]
@@ -204,8 +233,9 @@ function hit(area: Area, p: Point, from: Pane | null): Target | null {
     const fx = (p.x - r.x) / r.w, fy = (p.y - r.y) / r.h
     const sides: [number, Side][] = [[fx, 'left'], [1 - fx, 'right'], [fy, 'top'], [1 - fy, 'bottom']]
     const side = sides.sort((m, n) => m[0] - n[0])[0]
-    if (side[0] < SIDE) return leaf === from && sole ? null : { kind: 'side', area, leaf, side: side[1], rect: sideRect(side[1], r) }
-    return leaf === from ? null : { kind: 'tab', pane: leaf, at: leaf.tabs.length, rect: r }
+    if (leaf === from && (sole || side[0] >= SIDE)) return pull
+    if (side[0] < SIDE) return { kind: 'side', area, leaf, side: side[1], rect: sideRect(side[1], r) }
+    return { kind: 'tab', pane: leaf, at: leaf.tabs.length, rect: r }
   }
   return null
 }
@@ -267,7 +297,8 @@ function tabDown(e: PointerEvent, tab: string, from: Pane) {
   let target: Target | null = null
   press(e, 'dragging', () => el.classList.add('lifted'), (_m, offset, p) => {
     target = targetAt(p, offset, from)
-    ipc.send('dock-drag', { x: p.x, y: p.y, label: tab, rect: target && target.kind !== 'float' ? target.rect : null })
+    const outline = target?.kind === 'float' ? { x: p.x - 60, y: p.y - 11, w: 320, h: 240 } : null
+    ipc.send('dock-drag', { x: p.x, y: p.y, label: tab, rect: outline ?? target?.rect ?? null, loose: !!outline })
   }, (m, live) => {
     el.classList.remove('lifted')
     const at = { x: m.screenX, y: m.screenY }
@@ -275,7 +306,7 @@ function tabDown(e: PointerEvent, tab: string, from: Pane) {
     const now = performance.now(), again = lastTap.tab === tab && now - lastTap.at < 350
     lastTap = again ? { tab: '', at: 0 } : { tab, at: now }
     if (!again) { from.active = tab; render(); return }
-    if (areaOf(from) !== main) { takeTab(from, tab); dockHome(tab); render() } else dropTab({ kind: 'float', rect: { x: 0, y: 0, w: 0, h: 0 } }, tab, from, at)
+    if (areaOf(from) !== main) { takeTab(from, tab); dockHome(tab); render(true) } else dropTab({ kind: 'float', rect: { x: 0, y: 0, w: 0, h: 0 } }, tab, from, at)
   })
 }
 
@@ -296,7 +327,7 @@ function titleDown(e: PointerEvent, area: Area) {
     area.root = null
     closeArea(area)
     place(target, tree)
-    render()
+    render(true)
   })
 }
 
@@ -361,6 +392,9 @@ function build(n: Node, doc: Document): HTMLElement {
   if (n.kind === 'pane') return paneEl(n, doc)
   const el = doc.createElement('div')
   el.className = `dsplit d-${n.dir}`
+  // Shares must add up to the whole, or a panel leaving would leave a blank gap.
+  const sum = n.grow.reduce((a, b) => a + b, 0)
+  n.grow = n.grow.map((g) => g / sum)
   n.kids.forEach((k, i) => {
     const kid = doc.createElement('div')
     kid.className = 'kid'
@@ -373,7 +407,9 @@ function build(n: Node, doc: Document): HTMLElement {
 }
 
 /** Moving a node resets its scroll, so scroll positions are carried across a rebuild. */
-function render() {
+function render(glide = false) {
+  const was = new Map<string, Rect>()
+  if (glide) for (const a of areas) for (const el of Array.from(a.host.querySelectorAll<HTMLElement>('.pane'))) was.set(a.name + el.dataset.slot, box(el))
   const scrolled = Array.from(panels.values()).flatMap((p) => Array.from(p.querySelectorAll<HTMLElement>('.pb'))).map((el) => ({ el, top: el.scrollTop }))
   for (const a of areas) {
     const doc = a.host.ownerDocument
@@ -384,6 +420,7 @@ function render() {
   const owner = areas.find((a) => a.root && allTabs(a.root).includes('Viewport'))
   if (owner && owner.name !== viewportIn) { viewportIn = owner.name; ipc.send('vp-host', owner.name) }
   moved()
+  if (glide) settle(was)
   const done = closing
   closing = []
   if (done.length) setTimeout(() => done.forEach((w) => w.close()), 60)

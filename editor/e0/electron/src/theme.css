@@ -37,6 +37,7 @@ body.moving,body.moving *{cursor:var(--c-grabbing)!important}
 .dock{display:flex;min-height:0;min-width:0;background:var(--line)}
 .dsplit{display:flex;flex:1 1 0;min-width:0;min-height:0}.dsplit.d-row{flex-direction:row}.dsplit.d-col{flex-direction:column}
 .kid{flex:1 1 0;min-width:0;min-height:0;display:flex;overflow:hidden}
+.settling .kid{overflow:visible}
 .dsplit>.split{flex:none}.dsplit.d-row>.split{width:1px;height:auto}.dsplit.d-col>.split{height:1px;width:auto}
 body.floating{height:100vh;display:flex;flex-direction:column;border:1px solid var(--line2)}
 .ftitle{height:22px;flex:none;display:flex;align-items:center;justify-content:space-between;padding-inline:8px 0;background:var(--page);color:var(--tx3);font:400 10.5px var(--mono);border-bottom:1px solid var(--line)}

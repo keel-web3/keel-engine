@@ -181,7 +181,7 @@ ipcMain.on('dock-drag-start', (e) => {
 ipcMain.on('dock-drag', (_e, m) => {
   if (!overlay || hidden) return
   const o = overlayAt
-  overlay.webContents.send('dock-paint', { label: m.label, x: m.x + o.x, y: m.y + o.y, rect: m.rect && { ...m.rect, x: m.rect.x + o.x, y: m.rect.y + o.y } })
+  overlay.webContents.send('dock-paint', { label: m.label, loose: m.loose, x: m.x + o.x, y: m.y + o.y, rect: m.rect && { ...m.rect, x: m.rect.x + o.x, y: m.rect.y + o.y } })
 })
 ipcMain.on('dock-drag-end', () => {
   useCursor('cross', 16, 16)

@@ -69,6 +69,7 @@ const dragTab = async (name, x, y) => {
   await page.mouse.move(b.x + b.width / 2 + 12, b.y + b.height / 2 + 12)
   await page.mouse.move(x, y, { steps: 4 })
   await page.mouse.up()
+  await page.waitForTimeout(250) // panels glide into place
 }
 
 test('tab docks beside the viewport and comes back', async () => {
@@ -155,6 +156,20 @@ test('viewport drags between panes and windows and keeps drawing', async () => {
 test('cursors are ours', async () => {
   const c = await page.getByRole('tab', { name: 'Graph' }).evaluate((e) => getComputedStyle(e).cursor)
   expect(c).toContain('image-set')
+})
+
+test('a drop on its own panel pulls the tab out, and the rest fill the gap', async () => {
+  const dock = await page.locator('.dock').boundingBox()
+  const i = await page.locator('[data-panel=Inspector]').boundingBox()
+  const titles = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()))
+  await dragTab('Inspector', i.x + i.width / 2, i.y + i.height / 2)
+  await expect.poll(titles).toContain('Inspector')
+  await expect(page.getByRole('tab', { name: 'Inspector' })).toHaveCount(0)
+  await page.waitForTimeout(300)
+  const edge = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.pane')].map((e) => e.getBoundingClientRect().right)))
+  expect(edge).toBeGreaterThan(dock.x + dock.width - 2)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Inspector').close())
+  await expect(page.getByRole('tab', { name: 'Inspector' })).toHaveCount(1)
 })
 
 test('viewport survives a kill', async () => {
