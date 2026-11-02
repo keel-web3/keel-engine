@@ -23,6 +23,7 @@
 #include "tools.hpp"
 #include "target.hpp"
 #include "targets.hpp"
+#include "target_tools.hpp"
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
 #include "numbers.hpp"
@@ -64,6 +65,8 @@ static const char* const kHelp =
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
     "molten targets [--check] [--json]           each target, its class, its toolchain and what's proven; --check looks on the PC\n"
+    "molten tools install|list|remove|update [TARGET] [--json]   a target's pinned toolchain and tester, in ~/.keel/tools or KEEL_TOOLS_DIR;\n"
+    "                                           build --target installs what's missing on first use; --json streams keel-tools@1\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -644,6 +647,7 @@ int main(int argc, char** argv) {
   if (command == "fit") return run_fit(args);
   if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
+  if (command == "tools") return run_tools(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);

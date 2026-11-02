@@ -36,5 +36,23 @@
     "texture": 4194304,
     "tris": 8000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "kallistios",
+      "role": "toolchain",
+      "name": "KallistiOS",
+      "version": "v2.2.2",
+      "host": "pc",
+      "gap": "KallistiOS is cloned by tag v2.2.2 and its dc-chain built on the PC, with no sha256"
+    },
+    {
+      "id": "flycast",
+      "role": "tester",
+      "name": "Flycast",
+      "version": "v2.7",
+      "host": "pc",
+      "gap": "Flycast is cloned by tag v2.7, with no commit or sha256 pinned"
+    }
+  ]
 }

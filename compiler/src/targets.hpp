@@ -2,6 +2,7 @@
 // A profile is recipes/targets/<id>.json. A pack is a folder a licensed console's code lives in, found through
 // KEEL_TARGET_PACKS (a colon list) and $KEEL_PRIVATE_DIR/packs. Nothing here names a console's SDK.
 #pragma once
+#include <filesystem>
 #include <map>
 #include <string>
 #include <vector>
@@ -28,6 +29,21 @@ struct Toolchain {
   std::string name, host, version, env, probe;
 };
 
+// One download a tool is made from, pinned by sha256. See `tools` in recipes/targets/README.md.
+struct ToolFile {
+  std::string url, sha256, unpack, into, as;
+  long long bytes = -1;  // -1 when upstream doesn't say before the download.
+  int strip = 0;
+  std::vector<std::string> pick;
+};
+
+// A target's toolchain or tester, pinned in its profile and installed on first use into the tools folder.
+struct ToolPin {
+  std::string id, role, name, version, host, check, env, build, gap, from;
+  std::vector<std::string> needs;  // Commands its build runs, such as make.
+  std::map<std::string, std::vector<ToolFile>> assets;  // By platform: darwin-arm64, linux-x64, or unix for any.
+};
+
 struct TargetProfile {
   std::string id, label, cls, lane, builder, tester, pack, borrow;
   Toolchain toolchain;
@@ -37,6 +53,7 @@ struct TargetProfile {
   int table_bits = 8;  // The least a table column takes: `tableBits`. More only costs bytes, and a test can hold a value wider this way.
   int word_bits = 32;  // What a range is held in by default: `wordBits`, or what its class has.
   std::vector<std::string> tester_files;  // What only the owner can supply, under the tester folder: a BIOS, never ours to hold.
+  std::vector<ToolPin> tools;             // What installs on first use: see target_tools.hpp.
   std::string source;  // The file it came from.
 };
 
@@ -60,6 +77,12 @@ const TargetList& target_list();
 
 // A licensed target with no pack here. It stays listed, and nothing builds.
 bool target_locked(const TargetProfile& t, const TargetList& list);
+
+// ~/.keel/testers, or KEEL_TESTERS_DIR: the owner's own files. Only yes or no, or a missing file's name from its profile,
+// ever leaves it.
+std::filesystem::path testers_folder();
+bool tester_ready(const TargetProfile& t);
+std::vector<std::string> missing_tester_files(const TargetProfile& t);
 
 // One machine's costs after a build, however it was built.
 struct Compiled {

@@ -36,5 +36,35 @@
     "texture": 67108864,
     "tris": 40000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "psl1ght",
+      "role": "toolchain",
+      "name": "ps3toolchain and PSL1GHT",
+      "version": "de85d7d5d1, 7e1bd96307",
+      "host": "pc",
+      "gap": "ps3toolchain is pinned by its full git commit (its own archive list pins gcc and binutils by sha256); PSL1GHT comes from a master tarball, unpinned"
+    },
+    {
+      "id": "rpcs3",
+      "role": "tester",
+      "name": "RPCS3",
+      "version": "0.0.43-20315",
+      "host": "pc",
+      "check": "rpcs3.AppImage",
+      "from": "the release AppImage, sha256 as testers/rpcs3/install.sh pins it, and GitHub's asset digest agrees. The owner's firmware is installed into it by testers/rpcs3/install.sh, not here",
+      "assets": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/RPCS3/rpcs3-binaries-linux/releases/download/build-f94e9f8647aeae07ea064dbafe407a41a922f485/rpcs3-v0.0.43-20315-f94e9f86_linux64.AppImage",
+            "sha256": "57b3b185e8e889875f2fa38f9a5904e1d63d85c711aaa1265bf01c0cd9cd47c1",
+            "bytes": 94109627,
+            "unpack": "appimage",
+            "as": "rpcs3.AppImage"
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -36,5 +36,23 @@
     "texture": 4194304,
     "tris": 14000,
     "lines": 240
-  }
+  },
+  "tools": [
+    {
+      "id": "devkitarm",
+      "role": "toolchain",
+      "name": "devkitARM",
+      "version": "Docker image devkitpro/devkitarm",
+      "host": "pc",
+      "gap": "devkitARM comes from devkitPro's Docker image, unpacked on the PC; only a short image digest is recorded, so nothing is pinned to install"
+    },
+    {
+      "id": "azahar",
+      "role": "tester",
+      "name": "Azahar",
+      "version": "2126.2",
+      "host": "pc",
+      "gap": "fixed-gpu-tools.sh downloads Azahar 2126.2's source with no sha256 check"
+    }
+  ]
 }

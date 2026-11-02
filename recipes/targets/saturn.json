@@ -35,5 +35,15 @@
     "texture": 393216,
     "tris": 900,
     "lines": 263
-  }
+  },
+  "tools": [
+    {
+      "id": "yaul",
+      "role": "toolchain",
+      "name": "Yaul",
+      "version": "6012f79f",
+      "host": "pc",
+      "gap": "Yaul is set up on the PC from short commit 6012f79f, with no sha256"
+    }
+  ]
 }

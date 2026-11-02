@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "target_tools.hpp"
 #include "targets.hpp"
 
 namespace fs = std::filesystem;
@@ -13,15 +14,18 @@ namespace molten {
 
 namespace {
 
-std::string gbdk_home() {
+// GBDK_HOME if it's set, then the copy `molten tools` installed, then the one crucible.exe's install-gbdk.sh puts in ~/.cache.
+std::string gbdk_home(const TargetProfile& t) {
   if (const char* env = std::getenv("GBDK_HOME")) return env;
+  std::string installed = installed_tool_dir(t, "toolchain");
+  if (!installed.empty()) return installed;
   const char* home = std::getenv("HOME");
   return std::string(home != nullptr ? home : "") + "/.cache/gbdk-4.5.0";
 }
 
-bool gbdk_ready(const TargetProfile&, const Pack*, std::string& why) {
-  if (fs::exists(gbdk_home() + "/bin/lcc")) return true;
-  why = "GBDK-2020 4.5.0 isn't at " + gbdk_home() + ": set GBDK_HOME";
+bool gbdk_ready(const TargetProfile& t, const Pack*, std::string& why) {
+  if (fs::exists(gbdk_home(t) + "/bin/lcc")) return true;
+  why = "GBDK-2020 4.5.0 isn't at " + gbdk_home(t) + ": `molten tools install " + t.id + "` installs it, or set GBDK_HOME";
   return false;
 }
 
@@ -86,7 +90,7 @@ std::string nes_rom(const std::string& ihx, const std::string& out) {
 
 int gbdk_compile(const std::string& out, const std::string& entry, const TargetProfile& t, const Pack*, Compiled& c, const Args& a) {
   fs::path dir = out;
-  std::string lcc = gbdk_home() + "/bin/lcc";
+  std::string lcc = gbdk_home(t) + "/bin/lcc";
   auto word = [&](const char* name) { auto at = t.machine.find(name); return at == t.machine.end() ? std::string() : at->second; };
   std::string port = word("lcc");
   std::string flags = port + (port.empty() ? "" : " ") + "-c -Wa-l -Wf--disable-warning -Wf110 -Wf--disable-warning -Wf126" + (word("cflags").empty() ? "" : " " + word("cflags"));

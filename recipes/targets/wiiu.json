@@ -36,5 +36,35 @@
     "texture": 33554432,
     "tris": 60000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "wut",
+      "role": "toolchain",
+      "name": "devkitPPC, wut and latte-assembler",
+      "version": "wut 1.9.1, decaf e6c528a20a",
+      "host": "pc",
+      "gap": "devkitPPC and wut come from a Docker image with no digest; decaf-emu is pinned by its full git commit, not an archive sha256"
+    },
+    {
+      "id": "cemu",
+      "role": "tester",
+      "name": "Cemu",
+      "version": "2.6",
+      "host": "pc",
+      "check": "Cemu.AppImage",
+      "from": "the release AppImage, sha256 as testers/cemu/install.sh pins it, and GitHub's asset digest agrees",
+      "assets": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage",
+            "sha256": "0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313",
+            "bytes": 61423960,
+            "unpack": "appimage",
+            "as": "Cemu.AppImage"
+          }
+        ]
+      }
+    }
+  ]
 }

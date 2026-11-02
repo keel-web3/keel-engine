@@ -36,5 +36,23 @@
     "texture": 4194304,
     "tris": 20000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "devkitppc",
+      "role": "toolchain",
+      "name": "devkitPPC",
+      "version": "Docker image devkitpro/devkitppc",
+      "host": "pc",
+      "gap": "devkitPPC comes from devkitPro's Docker image, unpacked on the PC, with no digest recorded"
+    },
+    {
+      "id": "dolphin",
+      "role": "tester",
+      "name": "Dolphin",
+      "version": "2609",
+      "host": "pc",
+      "gap": "Dolphin is cloned by tag 2609 (f84df02055, a short commit), with no sha256"
+    }
+  ]
 }

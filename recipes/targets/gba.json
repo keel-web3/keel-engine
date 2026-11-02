@@ -39,5 +39,41 @@
   },
   "machine": {
     "plat": "gba"
-  }
+  },
+  "tools": [
+    {
+      "id": "devkitarm",
+      "role": "toolchain",
+      "name": "devkitARM",
+      "version": "Docker image devkitpro/devkitarm",
+      "host": "pc",
+      "gap": "devkitARM comes from devkitPro's Docker image, unpacked on the PC; only a short image digest is recorded, so nothing is pinned to install"
+    },
+    {
+      "id": "mgba-tester",
+      "role": "tester",
+      "name": "mGBA tester",
+      "version": "0.10.5",
+      "host": "pc",
+      "check": "mgba_tester",
+      "needs": [
+        "cmake",
+        "gcc"
+      ],
+      "from": "mGBA 0.10.5's tag source, sha256 as testers/mgba/build.sh pins it, built as a static core with its cmake flags",
+      "assets": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/mgba-emu/mgba/archive/refs/tags/0.10.5.tar.gz",
+            "sha256": "91d6fbd32abcbdf030d58d3f562de25ebbc9d56040d513ff8e5c19bee9dacf14",
+            "bytes": 14358730,
+            "unpack": "tar.gz",
+            "strip": 1,
+            "into": "src"
+          }
+        ]
+      },
+      "build": "cmake -S src -B src/build -DBUILD_QT=OFF -DBUILD_SDL=OFF -DUSE_DEBUGGERS=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON && cmake --build src/build -j4 && sh \"$MOLTEN_TESTERS/mgba/build.sh\" src && mv src/mgba_tester . && rm -rf src"
+    }
+  ]
 }

@@ -28,5 +28,14 @@
   "tester": "mac-app",
   "proven": [
     "universal .app, opened with `open`: 21,460 frame replay, state matches native, on an Apple silicon Mac (yuna-mbp), arm64 and x86_64 under Rosetta, 2026-11-02"
+  ],
+  "tools": [
+    {
+      "id": "xcode",
+      "role": "toolchain",
+      "name": "Xcode",
+      "version": "26.3",
+      "gap": "Xcode comes from Apple, and KEEL can't install it"
+    }
   ]
 }
