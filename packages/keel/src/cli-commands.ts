@@ -15,6 +15,7 @@ interface CliArgs {
   readonly chainId: number;
   readonly dev: boolean;
   readonly check: boolean;
+  readonly noParts: boolean;
   readonly minify: boolean;
   readonly entryExport: string;
   readonly command: string | undefined;
@@ -54,11 +55,12 @@ export function parseCliArgs(argv: readonly string[], { engineRoot, cwd }: { eng
   const overlay = takeCliFlag(args, "--overlay")[0];
   const dev = args.includes("--dev");
   const check = args.includes("--check");
+  const noParts = args.includes("--no-parts");
   const minify = !args.includes("--readable");
   const [command, id] = args.filter((a) => !a.startsWith("--"));
   const out = outFlag ? resolve(cwd, outFlag) : join(projects[0] ?? engineRoot, "out");
   return {
-    args, projects, revision, chainId, dev, check, minify, entryExport, command, id, out, target,
+    args, projects, revision, chainId, dev, check, noParts, minify, entryExport, command, id, out, target,
     native,
     buildDir: buildDir ? resolve(cwd, buildDir) : undefined,
     generateTool: generateTool ? resolve(cwd, generateTool) : undefined,

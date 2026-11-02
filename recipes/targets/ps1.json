@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "psn00bsdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -18,9 +18,23 @@
   "class": "early-3d",
   "lane": "open",
   "toolchain": {
-    "name": "PSn00bSDK or nugget",
-    "host": "pc"
+    "name": "PSn00bSDK",
+    "host": "pc",
+    "version": "v0.24-18-g5d9aa2d",
+    "probe": "/opt/psn00bsdk/bin/elf2x"
   },
   "tester": "pcsx-redux",
-  "proven": []
+  "proven": [
+    "replay on PCSX-Redux 6187780c with OpenBIOS, 2026-11-01"
+  ],
+  "machine": {
+    "plat": "ps1"
+  },
+  "budgets": {
+    "rom": 1572864,
+    "ram": 1572864,
+    "texture": 65536,
+    "tris": 2500,
+    "lines": 263
+  }
 }

@@ -50,6 +50,7 @@ function meltAll(folder, proved) {
   for (const lang of ['cpp', 'ts']) {
     for (const [group, files] of Object.entries(groups[lang])) {
       const args = ['melt', ...files, '--module', `melted.${group}`, '-o', join(folder, lang, group)]
+      if (lang === 'cpp') args.push('--include', join(K, 'include'), '--include', join(K, 'include/keel'))
       if (proved) args.push('--proved', proved(lang, group))
       execFileSync(molten, args, { encoding: 'utf8' })
     }

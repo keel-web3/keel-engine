@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "nxdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,22 @@
   "lane": "open",
   "toolchain": {
     "name": "nxdk",
-    "host": "pc"
+    "host": "pc",
+    "version": "f8c52e4be6",
+    "probe": "/root/work/tools/fg/nxdk/bin/nxdk-cc"
   },
-  "tester": null,
-  "proven": []
+  "tester": "xemu",
+  "proven": [
+    "replay on xemu 0.8.139 with the owner's rav_4627 BIOS, 2026-11-01"
+  ],
+  "machine": {
+    "plat": "xbox"
+  },
+  "budgets": {
+    "rom": 671088640,
+    "ram": 52428800,
+    "texture": 8388608,
+    "tris": 20000,
+    "lines": 262
+  }
 }

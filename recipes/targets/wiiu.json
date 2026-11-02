@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "wut",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,22 @@
   "lane": "homebrew",
   "toolchain": {
     "name": "devkitPPC, wut",
-    "host": "pc"
+    "host": "pc",
+    "version": "wut 1.9.1, devkitPPC r51, from Docker image devkitpro/devkitppc; latte-assembler from decaf-emu e6c528a20a",
+    "probe": "/root/work/tools/es/decaf/build/obj/latte-assembler"
   },
   "tester": "cemu",
-  "proven": []
+  "proven": [
+    "replay on Cemu 2.6, OpenGL on llvmpipe, no Nintendo firmware or keys, 2026-11-02"
+  ],
+  "machine": {
+    "plat": "wiiu"
+  },
+  "budgets": {
+    "rom": 67108864,
+    "ram": 1073741824,
+    "texture": 33554432,
+    "tris": 60000,
+    "lines": 262
+  }
 }

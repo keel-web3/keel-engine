@@ -1,0 +1,223 @@
+{
+ "dual": {
+  "collection": "0xfFbA7Da7517cE05EE8F7716823D1B8504e25ee57",
+  "source": [
+   {
+    "id": "index.html",
+    "mediaType": "text/html",
+    "bytes": 5642,
+    "brotli": 2199
+   },
+   {
+    "id": "materials-glue.js",
+    "mediaType": "text/javascript",
+    "bytes": 1576,
+    "brotli": 667
+   },
+   {
+    "id": "keel-runtime.js",
+    "mediaType": "text/javascript",
+    "bytes": 10389,
+    "brotli": 3620
+   },
+   {
+    "id": "keel-materials.js",
+    "mediaType": "text/javascript",
+    "bytes": 45649,
+    "brotli": 15539
+   },
+   {
+    "id": "materials.wasm",
+    "mediaType": "application/wasm",
+    "bytes": 42401,
+    "brotli": 15220
+   },
+   {
+    "id": "envelope.json",
+    "mediaType": "application/json",
+    "bytes": 956,
+    "brotli": 411
+   },
+   {
+    "id": "expected.json",
+    "mediaType": "application/json",
+    "bytes": 273,
+    "brotli": 206
+   }
+  ],
+  "sourceBytes": 106886,
+  "newStoredBytes": 70716,
+  "reusedStoredBytes": 10,
+  "platformFee": "0",
+  "completeTokenURIBytes": 259983,
+  "expectedTokenURISha256": "0x6160523655bfa6da483b3ab23769cd0326ba52aa7025028169b22b7a3f9d02d4",
+  "packs": [
+   {
+    "objectId": "0x0e72b429c44982d3b86ed384fddccdd30b7b3c0eb69508a60156533f9ddd3a63",
+    "compressed": 2199,
+    "carried": 2778
+   },
+   {
+    "objectId": "0x00a8820310ebe8d98c2bf7dabcc8a312081432094056f04f8f621c89c6451cdc",
+    "compressed": 667,
+    "carried": 843
+   },
+   {
+    "objectId": "0x19568ef07efaf27336d3ef114d3c24a8dea87ceb1854407f7949e5be53ba03a3",
+    "compressed": 3620,
+    "carried": 4573
+   },
+   {
+    "objectId": "0x5a55dc4dc0da551dc0cc402d093edd3ba743fc274ba5e4cc3149e8ecddcfb0bd",
+    "compressed": 15539,
+    "carried": 19629
+   },
+   {
+    "objectId": "0xa97b9cc3601d316256e9f9fa3a9175787d6e096c1fdedaa9b0031dcc6f601ffe",
+    "compressed": 15220,
+    "carried": 19226
+   },
+   {
+    "objectId": "0xc575c2a6560cc3ef6f3de84ce7a4380e96b3ac6b3fbe281bd08903551c8e4bd5",
+    "compressed": 411,
+    "carried": 520
+   },
+   {
+    "objectId": "0xd2347e206b2118a9c69bcebc607fa74b146b3837bc603b28a215a1fb214eb6b1",
+    "compressed": 206,
+    "carried": 261
+   }
+  ],
+  "tokenUriBytes": 259983,
+  "htmlBytes": 245552,
+  "transactions": 106,
+  "gasUsed": 159783249,
+  "feeEth": 0.000075524428738332,
+  "phases": {
+   "upload": {
+    "count": 85,
+    "gas": 133854422
+   },
+   "validate": {
+    "count": 16,
+    "gas": 15657638
+   },
+   "create-collection": {
+    "count": 1,
+    "gas": 2328743
+   },
+   "bind": {
+    "count": 1,
+    "gas": 6866808
+   },
+   "mint-route": {
+    "count": 2,
+    "gas": 638039
+   },
+   "mint": {
+    "count": 1,
+    "gas": 437599
+   }
+  },
+  "failed": 0
+ },
+ "wasm-only": {
+  "collection": "0x56C7F8fa93c3E1290D30f4544e3030e4d03C9772",
+  "source": [
+   {
+    "id": "index.html",
+    "mediaType": "text/html",
+    "bytes": 5397,
+    "brotli": 1936
+   },
+   {
+    "id": "materials.wasm",
+    "mediaType": "application/wasm",
+    "bytes": 42401,
+    "brotli": 15220
+   },
+   {
+    "id": "envelope.json",
+    "mediaType": "application/json",
+    "bytes": 595,
+    "brotli": 316
+   },
+   {
+    "id": "expected.json",
+    "mediaType": "application/json",
+    "bytes": 184,
+    "brotli": 138
+   }
+  ],
+  "sourceBytes": 48577,
+  "newStoredBytes": 10379,
+  "reusedStoredBytes": 25600,
+  "platformFee": "0",
+  "completeTokenURIBytes": 225542,
+  "expectedTokenURISha256": "0xc4e354b5758ee3f09020f828e0be519b9d9edcb93d63da5ac5a7def6ba95dc5f",
+  "packs": [
+   {
+    "objectId": "0x2ad0e0f4db60c57d195ba6487077348c845ad03103e41cf63a214a12a0b8b100",
+    "compressed": 1936,
+    "carried": 2446
+   },
+   {
+    "objectId": "0xa97b9cc3601d316256e9f9fa3a9175787d6e096c1fdedaa9b0031dcc6f601ffe",
+    "compressed": 15220,
+    "carried": 19226
+   },
+   {
+    "objectId": "0x28d2aa1d2ed35185d284a1d8bb6eb061603056d0f6bece82b3ff1e201c02ca47",
+    "compressed": 316,
+    "carried": 400
+   },
+   {
+    "objectId": "0xc40a715fcfe6e2bfbbf4d879ec76d553e2d8d0f03fced9a0fecca1f325b93b46",
+    "compressed": 138,
+    "carried": 175
+   }
+  ],
+  "tokenUriBytes": 225542,
+  "htmlBytes": 216351,
+  "transactions": 52,
+  "gasUsed": 38416753,
+  "feeEth": 0.000018158433560201,
+  "phases": {
+   "upload": {
+    "count": 40,
+    "gas": 27553373
+   },
+   "validate": {
+    "count": 7,
+    "gas": 3061605
+   },
+   "create-collection": {
+    "count": 1,
+    "gas": 2328803
+   },
+   "bind": {
+    "count": 1,
+    "gas": 4397334
+   },
+   "mint-route": {
+    "count": 2,
+    "gas": 638039
+   },
+   "mint": {
+    "count": 1,
+    "gas": 437599
+   }
+  },
+  "failed": 0
+ },
+ "shared": {
+  "objects": [
+   {
+    "objectId": "0xa97b9cc3601d316256e9f9fa3a9175787d6e096c1fdedaa9b0031dcc6f601ffe",
+    "compressed": 15220,
+    "carried": 19226
+   }
+  ],
+  "note": "objects both tokens return, stored once"
+ }
+}

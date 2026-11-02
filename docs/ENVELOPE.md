@@ -17,13 +17,15 @@ A form with nothing in it is left out. `native` is one part per target, such as 
 
 | Form | Parts | For |
 | --- | --- | --- |
-| dual | `js` and `wasm` | Engine modules, see `docs/MODULE-TRIAL.md` |
+| dual | `js` and `wasm` | Engine modules, see `docs/MODULE-TRIAL.md` and `docs/WEB-PARTS.md` |
 | js-only | `js` | Every module in catalog @1 |
 | wasm-only | `wasm` | Ports |
 | asset-only | `assets` | Sealed baked content, generated packs |
 | native-only | `native` | Handhelds, consoles |
 
 A dual module's `wasm` part is usually `kernels`, not a whole module. It holds the exports that earned a WASM form, and the rest of the module stays its JavaScript. So its envelope has three parts: `js/main`, the catalog's bytes, `js/wasm-glue`, which joins the two, and `wasm/kernels`. Kernels can't stand alone: an envelope with them and without both js parts is `ENV109`, and stripping to `js` drops the glue. `resolveEnvelopeRun` hands a host all three, each checked, and `startKernels` puts the overrides in place. Only exports the JavaScript already has can change.
+
+A dual or wasm-only work can run from chain under the registered Inline shell today: `docs/WASM-ONCHAIN.md`. The `onchain` target's `forms` stay `js` until the owner decides otherwise.
 
 Load order comes from the target's `forms`: `web` is `wasm` then `js`. Stripping a form for a target keeps the contract. `checkStripped` refuses a strip that changes it.
 

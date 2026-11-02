@@ -1,0 +1,5 @@
+// expect: MOL0325 line 4
+module fixture
+fn f() -> q8 {
+  return 1 << 2
+}

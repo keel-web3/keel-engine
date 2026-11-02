@@ -12,7 +12,7 @@ if (data.toString('latin1', 0, 4) !== 'MOLT') {
   console.error('the ROM never finished its replay: no report in battery RAM')
   process.exit(1)
 }
-const report = { frames: u16(4), checkpointBytes: u16(6), checkpoints: u16(8), mostLines: u16(10), overruns: u16(12), overflow: data[14], worstFrame: u16(16), mostStepLines: u16(18) }
+const report = { frames: u16(4), checkpointBytes: u16(6), checkpoints: u16(8), mostLines: u16(10), overruns: u16(12), overflow: data[14], worstFrame: u16(16), mostStepLines: u16(18), tris: u16(20), nearDraws: u16(22), farDraws: u16(24), sheetDraws: u16(26) }
 
 const read = (at, size, type) => {
   if (type === 'bytes' || type.startsWith('[')) return Array.from(data.subarray(at, at + size))
@@ -25,7 +25,7 @@ const read = (at, size, type) => {
     const v = u16(at)
     return type === 'i16' || type === 'q8' || type === 'q4' ? (v > 32767 ? v - 65536 : v) : v
   }
-  if (size === 4) return data.readUInt32LE(at)
+  if (size === 4) return type === 'i32' ? data.readInt32LE(at) : data.readUInt32LE(at)
   return Array.from(data.subarray(at, at + size))
 }
 
@@ -82,6 +82,7 @@ for (let i = 0; i < ckpts.length; i += 1) {
     for (let r = 0; r < Math.min(rows.length, theirs.count); r += 1) {
       for (const col of t.columns) {
         if (col.type === 'sheet') continue
+        if (col.name === 'empty' && t.columns.length === 1) continue  // C has no empty struct, so a table of no fields keeps a byte.
         const mine = rows[r][col.name]
         const native = theirs.columns[col.name]?.[r]
         compared += 1
@@ -97,11 +98,20 @@ for (let i = 0; i < ckpts.length; i += 1) {
     }
   }
 }
+// A machine with a scanline register reports lines. One without reports idle counts, against an empty frame's.
+const budget = cut.lines ?? 154
+const costAt = cut.costAt ?? cut.costsAt ?? 12 * 8192
+const idleFull = cut.idle ? u16(20) : 0
+const lines = (cost) => (cut.idle ? Math.ceil(budget * Math.max(0, 1 - (cost * 4) / idleFull)) : cost)
+if (cut.idle) report.mostLines = Math.ceil(budget * Math.max(0, 1 - report.mostLines / idleFull))
 const heavy = []
-for (let f = 0; f < report.frames; f += 1) {
-  if (data[12 * 8192 + f] > 154) heavy.push([f, data[12 * 8192 + f]])
+for (let f = 0; !report.tris && f < report.frames; f += 1) {
+  const cost = lines(data[costAt + f])
+  if (cost > (cut.idle ? budget : Math.min(budget, 255))) heavy.push([f, cost])
 }
-const result = { ...report, compared, different: bad, heavy }
+const result = { ...report, budget, ...(u16(24) === 65535 ? {} : { framesPerTick: data[22] + 1, elapsed: u16(24) }), ...(cut.idle ? { idleFull } : {}), compared, different: bad, heavy }
 writeFileSync(join(dir, 'report.json'), JSON.stringify(result, null, 2) + '\n')
 console.log(JSON.stringify(result))
-process.exit(bad === 0 && report.overflow === 0 ? 0 : 1)
+const inside = report.tris > 0 || (report.overruns === 0 && report.mostLines <= budget)
+if (!inside) console.error(`over budget: ${report.mostLines} of ${budget} lines, ${report.overruns} overruns`)
+process.exit(bad === 0 && report.overflow === 0 && inside ? 0 : 1)

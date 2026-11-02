@@ -23,11 +23,13 @@ struct SpriteFix {
   Span span;
   std::string recipe, view, style, name;
   int size = 16, colours = 3;
+  int mesh = 0, far = 0;     // Triangles of its near and far mesh levels. 0 leaves only the sheet.
   std::vector<std::pair<std::string, std::string>> args;  // Named argument, as written.
 };
 
 struct Project {
   std::string target;        // The target applied, or empty.
+  bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
   std::vector<SpriteFix> sprites;
   std::vector<SourceFile> files;

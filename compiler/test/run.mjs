@@ -527,7 +527,24 @@ void clear(P& p) { p.x = 0; }
     const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
     const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
     check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
-    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n))'), text)
+  }
+  {
+    const bad = join(folder, 'bad.cpp')
+    writeFileSync(bad, `const double in = 1;\nconst unsigned long long K = 0xFFFF'FFFFULL;\nconst int OCT = 010;\ndouble reads(double x) { return x + in; }\nuint64_t mask(uint64_t a) { return a & K; }\nint eight() { return OCT; }\ndouble twice(double x) { return x + x; }\n`)
+    const out = JSON.parse(molten('melt', bad, '--module', 'melted.bad', '-o', join(folder, 'bad'), '--json').out)
+    const of = Object.fromEntries(out.functions.map((f) => [f.name, f.status]))
+    check('melt: one bad const takes only what reads it', of.reads === 'wrapped' && of.twice === 'converted' && of.mask === 'converted' && of.eight === 'converted', JSON.stringify(of))
+    const text = readFileSync(join(folder, 'bad/bad.mol'), 'utf8')
+    check('melt: a const comes out as its value', text.includes('const K: u64 = 4294967295') && text.includes('const OCT: i32 = 8'), text)
+  }
+  for (const [file, name] of [['numbers.cpp', 'c'], ['numbers.ts', 't']]) {
+    const out = JSON.parse(molten('melt', join(here, 'melt', file), '--module', `melted.${name}`, '-o', join(folder, `num_${name}`), '--json').out)
+    const differs = out.functions.filter((f) => /differs|stops early/.test(f.reason ?? ''))
+    check(`melt: ${file} agrees with its source`, out.verified && differs.length === 0, JSON.stringify(differs))
+    check(`melt: ${file} ran each converted fn`, out.functions.every((f) => f.status !== 'converted' || f.checked > 0), JSON.stringify(out.functions.filter((f) => !f.checked && f.status === 'converted').map((f) => [f.name, f.not_run])))
+    const off = JSON.parse(molten('melt', join(here, 'melt', file), '--module', `melted.${name}`, '-o', join(folder, `off_${name}`), '--json', '--no-verify').out)
+    check(`melt: --no-verify says so`, off.verified === false && off.functions.every((f) => f.checked === undefined))
   }
   const list = join(folder, 'proved.txt')
   writeFileSync(list, 'gap\n')
@@ -610,9 +627,22 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const listed = JSON.parse(molten('targets', '--json').out).targets
   const row = (id) => listed.find((t) => t.id === id)
   check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
-  check('8-bit targets share a builder', ['gbc'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
+  check('16-bit targets each name their toolchain', row('gba').class === 'tiles-16' && row('gba').builder === 'devkitARM', JSON.stringify(row('gba')))
+  check('8-bit targets share a builder', ['gb', 'gbc', 'nes', 'sms', 'gg'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
+  for (const [id, file] of [['gb', 'game.gb'], ['nes', 'game.nes'], ['sms', 'game.sms'], ['gg', 'game.gg']]) {
+    if (!row(id).present || row(id).present === 'no') continue
+    const dir = join(scratch, 'one-source-' + id)
+    const built = spawnSync(bin, ['build', '--target', id, game, '-o', dir, '--replay', play, '--json'], { encoding: 'utf8', cwd: compiler })
+    check(`one source builds for ${id}`, built.status === 0 && existsSync(join(dir, file)), built.stdout.slice(0, 300))
+  }
+  check('a NES cart is MMC1 with battery RAM', (() => {
+    const file = join(scratch, 'one-source-nes', 'game.nes')
+    if (!existsSync(file)) return true
+    const head = readFileSync(file)
+    return head.length === 16 + 32768 && head[6] === 0x12 && head[7] === 8 && head[10] === 0x90
+  })())
   check('licensed targets show locked', ['switch', 'switch2', 'ps4', 'ps5', 'xbox-one', 'xbox-series'].every((id) => row(id).locked === true))
-  check('gbc says what proves it', row('gbc').proven.length > 0 && row('gba').proven.length === 0)
+  check('gbc says what proves it', row('gbc').proven.length > 0 && row('saturn').proven.length === 0)
   const pack = join(here, 'standin_pack')
   const packed = (...args) => spawnSync(bin, args, { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
   const unlocked = JSON.parse(packed('targets', '--json').stdout).targets.find((t) => t.id === 'switch')
@@ -678,6 +708,13 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   check('no colours where the identity has none', held.colours === undefined)
   const nowhere = molten('parts', 'box', 'examples/crate.mol', '--seed', '1', '--art', join(scratch, 'no/such/dir/art'))
   check('parts --art says when it can\'t write', nowhere.code !== 0 && nowhere.out.includes("can't write"), nowhere.out.slice(0, 300))
+}
+
+// --- The numbers vectors, on every backend this machine has. ---
+
+if (!only) {
+  const r = spawnSync('node', [join(here, 'numbers/run.mjs'), '--bin', bin], { encoding: 'utf8' })
+  check('numbers vectors', r.status === 0, (r.stdout + r.stderr).slice(-600))
 }
 
 if (!fast) {

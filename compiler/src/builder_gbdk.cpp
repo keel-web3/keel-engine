@@ -59,20 +59,60 @@ long long area_size(const std::string& map, const std::string& area) {
   return total;
 }
 
-int gbdk_compile(const std::string& out, const std::string& entry, const TargetProfile&, const Pack*, Compiled& c, const Args& a) {
+// GBDK lays out a mapper 30 cart in banks. This one is a flat 32 KB on MMC1 with 32 KB of battery RAM and 8 KB of CHR
+// RAM, so the file is written from the linker's own output, with a NES 2.0 header.
+std::string nes_rom(const std::string& ihx, const std::string& out) {
+  std::ifstream in(ihx);
+  if (!in) return "no " + ihx;
+  std::string prg(0x8000, char(0xFF)), line;
+  auto byte = [&](size_t at) { return std::stoi(line.substr(at, 2), nullptr, 16); };
+  while (std::getline(in, line)) {
+    if (line.size() < 11 || line[0] != ':' || byte(7) != 0) continue;
+    int count = byte(1), address = byte(3) * 256 + byte(5);
+    for (int i = 0; i < count; i += 1) {
+      int at = address + i;
+      // The linker writes $C000 up at 0 and $8000 up at $4000, and a record over $C000 runs on past $8000.
+      int place = at < 0x4000 ? at + 0x4000 : at - 0x4000;
+      if (place >= 0x8000) return "NES code ran past 32 KB";
+      prg[size_t(place)] = char(byte(9 + size_t(i) * 2));
+    }
+  }
+  const char header[16] = {'N', 'E', 'S', 0x1A, 2, 0, 0x12, 0x08, 0, 0, char(0x90), 0x07, 0, 0, 0, 0};
+  std::ofstream file(out, std::ios::binary | std::ios::trunc);
+  file.write(header, sizeof(header));
+  file << prg;
+  return "";
+}
+
+int gbdk_compile(const std::string& out, const std::string& entry, const TargetProfile& t, const Pack*, Compiled& c, const Args& a) {
   fs::path dir = out;
   std::string lcc = gbdk_home() + "/bin/lcc";
-  std::string flags = "-c -Wa-l -Wf--disable-warning -Wf110 -Wf--disable-warning -Wf126";
+  auto word = [&](const char* name) { auto at = t.machine.find(name); return at == t.machine.end() ? std::string() : at->second; };
+  std::string port = word("lcc");
+  std::string flags = port + (port.empty() ? "" : " ") + "-c -Wa-l -Wf--disable-warning -Wf110 -Wf--disable-warning -Wf126" + (word("cflags").empty() ? "" : " " + word("cflags"));
   std::string q = shell_quote(lcc);
-  std::string command = "cd " + shell_quote(dir.string()) + " && " + q + " " + flags + " -o game.o game.c 2>&1 && " + q + " " + flags + " -o rt.o rt.c 2>&1 && " + q + " -Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yC -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000 -o game.gbc game.o rt.o 2>&1";
+  std::string rom = "game." + word("ext");
+  // A machine whose console RAM won't hold the game names an area of cart RAM for it. SDCC has no flag for that here,
+  // so it's done on the assembly, and only game.c moves: the runtime has to work while the cart's RAM is banked away.
+  std::string game = q + " " + flags + " -o game.o game.c 2>&1";
+  if (!word("gamebss").empty()) {
+    std::string to_asm = flags;
+    to_asm.replace(to_asm.find("-c "), 3, "-S ");
+    game = q + " " + to_asm + " -o game.asm game.c 2>&1 && sed 's/\\.area _BSS/.area " + word("gamebss") + "/' game.asm > game_far.asm && " + q + " " + flags + " -o game.o game_far.asm 2>&1";
+  }
+  std::string command = "cd " + shell_quote(dir.string()) + " && " + game + " && " + q + " " + flags + " -o rt.o rt.c 2>&1 && " + q + " " + port + (port.empty() ? "" : " ") + word("link") + " -o " + rom + " game.o rt.o 2>&1";
   int status = 0;
   std::string output = run_shell(command, status);
   if (status != 0) return tool_error(Code::MOL0601, entry, "GBDK couldn't build this: " + output.substr(0, 1800), a.json);
-  c.artifact = (dir / "game.gbc").string();
+  c.artifact = (dir / rom).string();
+  if (word("ext") == "nes") {
+    std::string why = nes_rom((dir / "game.ihx").string(), c.artifact);
+    if (!why.empty()) return tool_error(Code::MOL0601, entry, why, a.json);
+  }
   read_symbols((dir / "game.noi").string(), c.symbol_bytes);
   std::string map = read_file((dir / "game.map").string());
-  c.rom = area_size(map, "_CODE") + area_size(map, "_HOME") + area_size(map, "_BASE") + area_size(map, "_INITIALIZER") + area_size(map, "_LIT") + area_size(map, "_GSINIT") + area_size(map, "_GSFINAL");
-  c.ram = area_size(map, "_DATA") + area_size(map, "_BSS") + area_size(map, "_INITIALIZED");
+  c.rom = area_size(map, "_CODE") + area_size(map, "_HOME") + area_size(map, "_BASE") + area_size(map, "_INITIALIZER") + area_size(map, "_LIT") + area_size(map, "_GSINIT") + area_size(map, "_GSFINAL") + area_size(map, "_RODATA") + area_size(map, "_XINIT");
+  c.ram = area_size(map, "_DATA") + area_size(map, "_BSS") + area_size(map, "_INITIALIZED") + (word("gamebss").empty() ? 0 : area_size(map, word("gamebss")));
   return -1;
 }
 
@@ -108,6 +148,10 @@ int browser_compile(const std::string&, const std::string&, const TargetProfile&
 
 }  // namespace
 
+const Builder* android_builder();
+const Builder* ios_builder();
+const Builder* desktop_builder();
+
 const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   static const Builder gbdk{"GBDK", gbdk_ready, gbdk_compile};
   static const Builder packed{"pack", pack_ready, pack_compile};
@@ -115,7 +159,10 @@ const Builder* builder_for(const TargetProfile& t, const Pack* pack) {
   static const Builder browser{"browser", browser_ready, browser_compile};
   if (t.builder == "gbdk") return &gbdk;
   if (t.builder == "browser") return &browser;
-  return nullptr;
+  if (t.builder == "cmake-native" && t.id == "android") return android_builder();
+  if (t.builder == "cmake-native" && t.id == "ios") return ios_builder();
+  if (t.builder == "cmake-native" && (t.id == "steam-mac" || t.id == "windows" || t.id == "steam-windows")) return desktop_builder();
+  return early_builder(t);
 }
 
 }  // namespace molten

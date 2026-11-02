@@ -9,7 +9,7 @@
     "wasm",
     "js"
   ],
-  "builder": "none",
+  "builder": "cmake-native",
   "maxBytes": null,
   "limits": [
     "memory limits"
@@ -21,9 +21,12 @@
   "class": "modern-gpu",
   "lane": "store",
   "toolchain": {
-    "name": "One universal build, Apple silicon and Intel",
-    "host": "here"
+    "name": "Xcode, Metal through keel_gpu, one universal build",
+    "host": "here",
+    "version": "Xcode 26.3, SDL 3.4.18, macOS 13.3 and up, arm64 and x86_64"
   },
-  "tester": "both-macs",
-  "proven": []
+  "tester": "mac-app",
+  "proven": [
+    "universal .app, opened with `open`: 21,460 frame replay, state matches native, on an Apple silicon Mac (yuna-mbp), arm64 and x86_64 under Rosetta, 2026-11-02"
+  ]
 }

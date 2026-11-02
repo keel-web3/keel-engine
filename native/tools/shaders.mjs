@@ -49,8 +49,8 @@ for (const file of readdirSync(src).sort()) {
   lines.push(`inline constexpr unsigned char k_${id}_spv[] = {`);
   for (let i = 0; i < bytes.length; i += 24) lines.push(`  ${[...bytes.subarray(i, i + 24)].map((b) => `0x${b.toString(16).padStart(2, "0")}`).join(",")},`);
   lines.push("};");
-  // MSVC caps a string's length, and Windows runs the SPIR-V.
-  lines.push("#ifdef _MSC_VER", `inline constexpr char k_${id}_msl[] = "";`, "#else", `inline constexpr char k_${id}_msl[] = R"KEELMSL(${msl})KEELMSL";`, "#endif", "");
+  // MSL is Metal's, so only Apple builds hold it. MSVC also refuses a literal this long.
+  lines.push("#ifdef __APPLE__", `inline constexpr char k_${id}_msl[] = R"KEELMSL(${msl})KEELMSL";`, "#else", `inline constexpr char k_${id}_msl[] = "";`, "#endif", "");
   names.push(id);
 }
 lines.push("struct EmbeddedShader { const char* name; const unsigned char* spv; unsigned spv_size; const char* msl; };");

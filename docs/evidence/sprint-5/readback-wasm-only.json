@@ -1,0 +1,15 @@
+{
+ "work": "wasm-only",
+ "collection": "0x56C7F8fa93c3E1290D30f4544e3030e4d03C9772",
+ "block": 12043383,
+ "rpc": "ethereum-sepolia-rpc.publicnode.com",
+ "tokenUriBytes": 225542,
+ "tokenUriSha256": "0xc4e354b5758ee3f09020f828e0be519b9d9edcb93d63da5ac5a7def6ba95dc5f",
+ "readGas": 3537297,
+ "scheme": "data:application/json;charset=utf-8,",
+ "name": "KEEL Parts, WASM only #1",
+ "imageBytes": 2218,
+ "htmlBytes": 216351,
+ "keelSchema": "keel-inline-raw-percent-token-uri@1",
+ "locators": []
+}

@@ -104,6 +104,7 @@ class Lexer {
       while (std::isxdigit(static_cast<unsigned char>(peek(n)))) n += 1;
       if (n == 2) return fail(Code::MOL0103, here(2), "0x needs hex digits after it");
     } else {
+      if (peek() == '0' && digit(peek(1))) return fail(Code::MOL0328, here(2), "a number can't start with a 0 here: C reads it as octal and other languages don't");
       while (digit(peek(n))) n += 1;
       if (peek(n) == '.' && digit(peek(n + 1))) {
         kind = Tok::Float;
@@ -123,6 +124,8 @@ class Lexer {
     if (ident_char(peek(n))) {
       size_t m = n;
       while (ident_char(peek(m))) m += 1;
+      // A console may start with a digit, as `target 3ds` does.
+      if (!out_.tokens.empty() && out_.tokens.back().kind == Tok::Ident && out_.tokens.back().text == "target") return push(Tok::Ident, m);
       return fail(Code::MOL0103, here(static_cast<int>(m)), "`" + s_.substr(i_, m) + "` isn't a number");
     }
     push(kind, n);

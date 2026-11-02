@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "psl1ght",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,22 @@
   "lane": "homebrew",
   "toolchain": {
     "name": "PSL1GHT",
-    "host": "pc"
+    "host": "pc",
+    "version": "ps3toolchain de85d7d5d1 (gcc 13.2.0), PSL1GHT 7e1bd96307, NVIDIA Cg 3.1 for cgcomp",
+    "probe": "/root/work/tools/es/ps3dev/bin/cgcomp"
   },
   "tester": "rpcs3",
-  "proven": []
+  "proven": [
+    "replay on RPCS3 v0.0.43-20315, OpenGL on llvmpipe, the owner's own PS3 firmware, 2026-11-02"
+  ],
+  "machine": {
+    "plat": "ps3"
+  },
+  "budgets": {
+    "rom": 67108864,
+    "ram": 134217728,
+    "texture": 67108864,
+    "tris": 40000,
+    "lines": 262
+  }
 }

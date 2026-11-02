@@ -14,6 +14,7 @@
 #include <set>
 
 #include "check.hpp"
+#include "early3d.hpp"
 #include "format.hpp"
 #include "lower_c.hpp"
 #include "target.hpp"
@@ -139,12 +140,50 @@ std::array<uint8_t, 32> flipped(const std::array<uint8_t, 32>& t, bool x, bool y
   return out;
 }
 
-// The same half, or its mirror, shares a tile. Attr bits are the hardware's: 0x20 x, 0x40 y.
-int place_half(Sheet& sheet, const std::array<uint8_t, 32>& half, uint8_t& attr) {
+// What a machine does with a sheet. flip_x 0 means no flips at all, as on Sega's sprites.
+struct Look {
+  int flip_x = 0x20, flip_y = 0x40;
+  std::string colour = "rgb555";
+  bool runs = false;  // Tiles load a sheet at a time, each with its palette.
+};
+
+// Nearest of the NES's 64 colours, from the common 2C02 table.
+int nes_colour(int r, int g, int b) {
+  static const uint8_t table[64][3] = {
+      {84, 84, 84}, {0, 30, 116}, {8, 16, 144}, {48, 0, 136}, {68, 0, 100}, {92, 0, 48}, {84, 4, 0}, {60, 24, 0}, {32, 42, 0}, {8, 58, 0}, {0, 64, 0}, {0, 60, 0}, {0, 50, 60}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0},
+      {152, 150, 152}, {8, 76, 196}, {48, 50, 236}, {92, 30, 228}, {136, 20, 176}, {160, 20, 100}, {152, 34, 32}, {120, 60, 0}, {84, 90, 0}, {40, 114, 0}, {8, 124, 0}, {0, 118, 40}, {0, 102, 120}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0},
+      {236, 238, 236}, {76, 154, 236}, {120, 124, 236}, {176, 98, 236}, {228, 84, 236}, {236, 88, 180}, {236, 106, 100}, {212, 136, 32}, {160, 170, 0}, {116, 196, 0}, {76, 208, 32}, {56, 204, 108}, {56, 180, 204}, {60, 60, 60}, {0, 0, 0}, {0, 0, 0},
+      {236, 238, 236}, {168, 204, 236}, {188, 188, 236}, {212, 178, 236}, {236, 174, 236}, {236, 174, 212}, {236, 180, 176}, {228, 196, 144}, {204, 210, 120}, {180, 222, 120}, {168, 226, 144}, {152, 226, 180}, {160, 214, 228}, {160, 162, 160}, {0, 0, 0}, {0, 0, 0}};
+  int best = 0x0F;
+  long best_far = 1L << 40;
+  for (int i = 0; i < 64; i += 1) {
+    if ((i & 15) >= 13 && i != 0x0D) continue;
+    if (i == 0x0D) continue;  // The colour that upsets a TV.
+    long dr = r - table[i][0], dg = g - table[i][1], db = b - table[i][2];
+    long far = dr * dr + dg * dg + db * db;
+    if (far < best_far) {
+      best_far = far;
+      best = i;
+    }
+  }
+  return best;
+}
+
+// A machine's colour from RGB555.
+unsigned machine_colour(uint16_t c, const Look& look) {
+  int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+  if (look.colour == "sms") return unsigned((r >> 3) | ((g >> 3) << 2) | ((b >> 3) << 4));
+  if (look.colour == "gg") return unsigned((r >> 1) | ((g >> 1) << 4) | ((b >> 1) << 8));
+  if (look.colour == "nes") return unsigned(nes_colour(r * 255 / 31, g * 255 / 31, b * 255 / 31));
+  return c;
+}
+
+// The same half, or its mirror, shares a tile. Attr bits are the machine's.
+int place_half(Sheet& sheet, const std::array<uint8_t, 32>& half, uint8_t& attr, const Look& look) {
   for (size_t i = 0; i < sheet.tiles.size(); i += 1) {
-    for (int mirror = 0; mirror < 4; mirror += 1) {
+    for (int mirror = 0; mirror < (look.flip_x == 0 ? 1 : 4); mirror += 1) {
       if (flipped(half, (mirror & 1) != 0, (mirror & 2) != 0) == sheet.tiles[i]) {
-        attr = uint8_t(((mirror & 1) != 0 ? 0x20 : 0) | ((mirror & 2) != 0 ? 0x40 : 0));
+        attr = uint8_t(((mirror & 1) != 0 ? look.flip_x : 0) | ((mirror & 2) != 0 ? look.flip_y : 0));
         return int(i);
       }
     }
@@ -154,7 +193,7 @@ int place_half(Sheet& sheet, const std::array<uint8_t, 32>& half, uint8_t& attr)
   return int(sheet.tiles.size()) - 1;
 }
 
-int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& sheet) {
+int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& sheet, const Look& look) {
   std::vector<float> art;
   std::vector<double> colours;
   std::string saved = active_target();
@@ -174,7 +213,7 @@ int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& s
     std::array<uint8_t, 4> line{};
     for (int side = 0; side < 2; side += 1) {
       uint8_t attr = 0;
-      int tile = place_half(sheet, half_of(px, 16, side * 8), attr);
+      int tile = place_half(sheet, half_of(px, 16, side * 8), attr, look);
       line[size_t(side) * 2] = uint8_t(tile * 2);
       line[size_t(side) * 2 + 1] = attr;
     }
@@ -194,19 +233,24 @@ std::string bytes_text(const uint8_t* data, size_t size) {
   return out;
 }
 
-std::string sheets_header(std::vector<Sheet>& sheets, long long& tile_count, long long& palette_count) {
+std::string sheets_header(std::vector<Sheet>& sheets, long long& tile_count, long long& palette_count, const Look& look) {
   std::vector<std::array<uint16_t, 4>> palettes;
-  std::string tiles, map, at, views;
+  std::string tiles, map, at, views, runs;
   int tile_base = 0, map_base = 0;
   for (Sheet& s : sheets) {
+    if (look.colour != "rgb555") {
+      for (uint16_t& c : s.palette) c = uint16_t(machine_colour(c, look));
+    }
+    if (look.colour == "mono") s.palette = {};
     auto hit = std::find(palettes.begin(), palettes.end(), s.palette);
     s.palette_index = int(hit - palettes.begin());
     if (hit == palettes.end()) palettes.push_back(s.palette);
     for (const auto& t : s.tiles) tiles += bytes_text(t.data(), t.size());
+    runs += "{" + std::to_string(tile_base) + "," + std::to_string(s.tiles.size() * 2) + "," + std::to_string(s.palette_index) + "},\n";
     at += std::to_string(map_base) + ",";
     views += std::to_string(s.views) + ",";
     for (const auto& m : s.map) {
-      map += std::to_string(tile_base + m[0]) + "," + std::to_string(m[1] | s.palette_index) + "," + std::to_string(tile_base + m[2]) + "," + std::to_string(m[3] | s.palette_index) + ",\n";
+      map += std::to_string(tile_base + m[0]) + "," + std::to_string(look.runs ? 0 : m[1] | s.palette_index) + "," + std::to_string(tile_base + m[2]) + "," + std::to_string(look.runs ? 0 : m[3] | s.palette_index) + ",\n";
       map_base += 4;
     }
     tile_base += int(s.tiles.size()) * 2;
@@ -220,7 +264,8 @@ std::string sheets_header(std::vector<Sheet>& sheets, long long& tile_count, lon
   out += "static const uint8_t sheet_tiles[] = {\n" + (tiles.empty() ? std::string("0") : tiles) + "};\n";
   out += "static const uint8_t sheet_map[] = {\n" + (map.empty() ? std::string("0") : map) + "};\n";
   out += "static const uint16_t sheet_at[] = {" + (at.empty() ? std::string("0") : at) + "};\nstatic const uint8_t sheet_views[] = {" + (views.empty() ? std::string("1") : views) + "};\n";
-  out += "static const uint16_t sheet_pal[][4] = {\n" + (pal.empty() ? std::string("{0,0,0,0}") : pal) + "};\n";
+  out += std::string(look.colour == "rgb555" || look.colour == "mono" || look.colour == "gg" ? "static const uint16_t" : "static const uint8_t") + " sheet_pal[][4] = {\n" + (pal.empty() ? std::string("{0,0,0,0}") : pal) + "};\n";
+  if (look.runs) out += "#define SHEET_RUNS " + std::to_string(sheets.size()) + "\nstatic const uint8_t sheet_runs[][3] = {\n" + runs + "};\n";
   return out;
 }
 
@@ -252,6 +297,16 @@ struct Job {
   const Builder& builder;
 };
 
+Look look_of(const TargetProfile& t) {
+  Look look;
+  auto word = [&](const char* name) { auto at = t.machine.find(name); return at == t.machine.end() ? std::string() : at->second; };
+  if (!word("flipx").empty()) look.flip_x = std::atoi(word("flipx").c_str());
+  if (!word("flipy").empty()) look.flip_y = std::atoi(word("flipy").c_str());
+  if (!word("colour").empty()) look.colour = word("colour");
+  look.runs = word("runs") == "1";
+  return look;
+}
+
 int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Project& project, const std::map<const Decl*, Fitted>& plan, const JsonValue* replay, const Args& a, Built& b) {
   std::error_code ec;
   fs::create_directories(dir, ec);
@@ -264,7 +319,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   }
   std::vector<Sheet> sheets(project.sprites.size());
   for (size_t i = 0; i < sheets.size(); i += 1) {
-    int code = bake(entry, project.sprites[i], a, sheets[i]);
+    int code = bake(entry, project.sprites[i], a, sheets[i], look_of(job.target));
     if (code != -1) return code;
   }
   std::string seed = replay != nullptr ? std::to_string(replay->num("seed")) : "7";
@@ -274,13 +329,20 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   std::ofstream(dir / "game.c", std::ios::binary) << "#define MOLTEN_SEED " << seed << "UL\n" << b.lowered.text;
   std::ofstream(dir / "rt.h", std::ios::binary) << kTilesHeader;
   std::ofstream(dir / "rt.c", std::ios::binary) << kTilesRuntime;
-  std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes);
+  std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes, look_of(job.target));
+  auto plat = job.target.machine.find("plat");
+  std::ofstream(dir / "machine.h", std::ios::binary) << "#define RT_" << (plat == job.target.machine.end() ? std::string("HOST") : plat->second) << " 1\n" << (b.lowered.text.find("rt_wrap32(") != std::string::npos ? "#define RT_WRAP32 1\n" : "");
   std::ofstream(dir / "replay.h", std::ios::binary) << replay_header(replay, frames, stride);
   JsonValue manifest;
   manifest.set("schema") = json_text("molten-cut@1");
   manifest.set("entry") = json_text(base_name(entry));
   manifest.set("frames") = json_number(frames);
   manifest.set("stride") = json_number(stride);
+  auto word = [&](const char* name) { auto at = job.target.machine.find(name); return at == job.target.machine.end() ? 0LL : std::atoll(at->second.c_str()); };
+  if (word("costAt") != 0) manifest.set("costAt") = json_number(word("costAt"));
+  if (word("idle") != 0) manifest.set("idle").kind = JsonValue::Bool, manifest.set("idle").yes = true;
+  auto lines = job.target.budgets.find("lines");
+  if (lines != job.target.budgets.end()) manifest.set("lines") = json_number(lines->second);
   JsonValue& tables = manifest.set("tables");
   tables.kind = JsonValue::Arr;
   for (const CTable& t : b.lowered.tables) {
@@ -311,6 +373,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
     sheet_list.items.push_back(v);
   }
   std::ofstream(dir / "cut.json", std::ios::binary) << write_json(manifest, true) << "\n";
+  if (a.c_only) return -1;
   return job.builder.compile(dir.string(), entry, job.target, job.pack, b.machine, a);
 }
 
@@ -383,7 +446,9 @@ int plan_fit(const Job& job, const std::string& entry, Project& project, const s
     std::stable_sort(these.begin(), these.end(), [](const CPiece* x, const CPiece* y) { return x->rank < y->rank; });
     queue.insert(queue.end(), these.begin(), these.end());
   }
-  long long used = sprites;
+  // What the class's runtime draws for itself: meters, where a machine has no window for them.
+  auto hud = job.target.machine.find("hud");
+  long long used = sprites + (hud == job.target.machine.end() ? 0 : std::atoll(hud->second.c_str()));
   for (size_t i = 0; i < queue.size() && used > budget; i += 1) {
     CPiece& p = *queue[i];
     long long keep = keeps_of(all.lowered, p.path);
@@ -413,10 +478,13 @@ int run_build_target(const Args& a) {
   int code = target_gate(*target, list, a);
   if (code != -1) return code;
   if (target->builder == "browser") return run_build_browser(a);
+  if (target->cls == "early-3d" || target->cls == "fixed-gpu" || target->cls == "early-shaders") return run_build_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   std::string entry = a.plain[0];
   const std::string cut = find_class(target->cls)->cut;
   const Pack* pack = list.pack_of(*target);
+  // A class with no cut of its own builds the whole game: nothing to fit, so its builder has it all.
+  if (cut.empty()) return build_app(*target, pack, entry, a);
   Job job{*target, pack, *builder_for(*target, pack)};
   Project project;
   if (!load_cut(entry, cut, project, a, code)) return code;
@@ -441,6 +509,7 @@ int run_build_target(const Args& a) {
   Built built;
   code = build_cut(job, entry, a.out, project, planned.plan, has_replay ? &replay : nullptr, a, built);
   if (code != -1) return code;
+  if (a.c_only) return 0;
   JsonValue out;
   out.set("ok").kind = JsonValue::Bool;
   out.set("ok").yes = true;
@@ -459,6 +528,10 @@ int run_fit_target(const Args& a) {
   const TargetList& list = target_list();
   const TargetProfile* target = list.find(a.target);
   if (target == nullptr) return tool_error(Code::MOL0504, "<command line>", "`" + a.target + "` isn't a target", a.json);
+  if ((target->cls == "early-3d" || target->cls == "fixed-gpu" || target->cls == "early-shaders") && a.opt("cut").empty()) {
+    int gate = target_gate(*target, list, a);
+    return gate != -1 ? gate : run_fit_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
+  }
   // A target with budgets and no builder of its own measures on the one it names, and says so.
   const TargetProfile* measures = target->borrow.empty() ? target : list.find(target->borrow);
   int code = target_gate(*measures, list, a);

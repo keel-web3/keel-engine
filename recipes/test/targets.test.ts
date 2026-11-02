@@ -10,7 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const refuses = (code: string, work: () => unknown) => assert.throws(work, (e: unknown) => e instanceof EngineError && e.code === code);
 
 test("target.every_profile_in_the_plan_exists_and_reads", () => {
-  assert.deepEqual(targetIds(root), ["android", "gbc", "ios", "n64", "onchain", "server", "steam", "switch", "web"]);
+  assert.deepEqual(targetIds(root), ["3ds", "android", "browser", "dreamcast", "ds", "gamecube", "gb", "gba", "gbc", "gg", "ios", "md", "n64", "nes", "new3ds", "onchain", "ps1", "ps2", "ps3", "ps4", "ps5", "psp", "saturn", "server", "sms", "snes", "steam", "steam-linux", "steam-mac", "steam-windows", "switch", "switch2", "web", "wii", "wiiu", "windows", "xbox", "xbox-one", "xbox-series", "xbox360"]);
   for (const id of targetIds(root)) assert.equal(loadTarget(root, id).id, id);
 });
 
@@ -33,7 +33,7 @@ test("target.only_onchain_takes_the_onchain_route", () => {
 });
 
 test("target.refuses_unknown_and_malformed", () => {
-  refuses("TGT301", () => loadTarget(root, "dreamcast"));
+  refuses("TGT301", () => loadTarget(root, "no-such-target"));
   refuses("TGT301", () => loadTarget(root, "../package"));
   refuses("TGT302", () => checkTarget({ format: "other" }));
   refuses("TGT302", () => checkTarget({ ...loadTarget(root, "web"), forms: ["exe"] }));

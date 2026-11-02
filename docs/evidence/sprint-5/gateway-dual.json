@@ -1,0 +1,27 @@
+{
+ "work": "dual",
+ "collection": "0xfFbA7Da7517cE05EE8F7716823D1B8504e25ee57",
+ "direct": "0x6160523655bfa6da483b3ab23769cd0326ba52aa7025028169b22b7a3f9d02d4",
+ "routes": [
+  {
+   "name": "web3gateway.dev",
+   "error": "fetch failed"
+  },
+  {
+   "name": "w3link.io",
+   "status": 200,
+   "bytes": 259983,
+   "ms": 1109,
+   "sha256": "0x6160523655bfa6da483b3ab23769cd0326ba52aa7025028169b22b7a3f9d02d4",
+   "sameAsEthCall": true
+  },
+  {
+   "name": "w3link.io chain id",
+   "status": 200,
+   "bytes": 259983,
+   "ms": 1106,
+   "sha256": "0x6160523655bfa6da483b3ab23769cd0326ba52aa7025028169b22b7a3f9d02d4",
+   "sameAsEthCall": true
+  }
+ ]
+}

@@ -1,0 +1,468 @@
+{
+ "cold": [
+  {
+   "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+   "form": "js",
+   "startMs": 0.10000002384185791,
+   "firstMs": 52.29999998211861
+  },
+  {
+   "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+   "form": "int-js",
+   "startMs": 0,
+   "firstMs": 53.80000001192093
+  },
+  {
+   "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+   "form": "exact-wasm",
+   "startMs": 3.7000000178813934,
+   "firstMs": 138.2999999821186
+  },
+  {
+   "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+   "form": "fdlibm-wasm",
+   "startMs": 3.7000000178813934,
+   "firstMs": 29.299999982118607
+  },
+  {
+   "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+   "form": "int-wasm",
+   "startMs": 21.700000017881393,
+   "firstMs": 11.5
+  }
+ ],
+ "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+ "hashes": {
+  "256 atlas, 192 art (token)": {
+   "js": "ba044f01044ee411",
+   "int-js": "3ebfb4bf2247d5b2",
+   "exact-wasm": "ba044f01044ee411",
+   "fdlibm-wasm": "ba044f01044ee411",
+   "int-wasm": "3ebfb4bf2247d5b2"
+  },
+  "512 atlas, 192 art (trial)": {
+   "js": "bf7cec2be24ce94e",
+   "int-js": "1326d3fcd0280898",
+   "exact-wasm": "bf7cec2be24ce94e",
+   "fdlibm-wasm": "bf7cec2be24ce94e",
+   "int-wasm": "1326d3fcd0280898"
+  },
+  "1024 atlas, 384 art": {
+   "js": "5551a5811a973bae",
+   "int-js": "6d2b82b25c8016dc",
+   "exact-wasm": "5551a5811a973bae",
+   "fdlibm-wasm": "5551a5811a973bae",
+   "int-wasm": "6d2b82b25c8016dc"
+  },
+  "2048 atlas, 768 art": {
+   "js": "73d874f2b4e65dd9",
+   "int-js": "928bcda0d5000051",
+   "exact-wasm": "73d874f2b4e65dd9",
+   "fdlibm-wasm": "73d874f2b4e65dd9",
+   "int-wasm": "928bcda0d5000051"
+  }
+ },
+ "seeds": [
+  {
+   "seed": 100,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 101,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 102,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 103,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 104,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 105,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 106,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 107,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 108,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 109,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 110,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 111,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 112,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 113,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 114,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 115,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 116,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 117,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 118,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 119,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 120,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 121,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 122,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 123,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 124,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 125,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 126,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 127,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 128,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 129,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 130,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 131,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 132,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 133,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 134,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 135,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 136,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 137,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 138,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 139,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  }
+ ],
+ "out": [
+  {
+   "label": "tiny, one 8x8 cell",
+   "ms": {
+    "js": 0.072992700729927,
+    "int-js": 0.03428571428571429,
+    "exact-wasm": 0.019367333763718526,
+    "fdlibm-wasm": 0.015259409969481181,
+    "int-wasm": 0.008633093525179856
+   },
+   "spread": {
+    "js": [
+     0.06666666666666667,
+     0.09836065573770492
+    ],
+    "int-js": [
+     0.031185031185031187,
+     0.04665629860031104
+    ],
+    "exact-wasm": [
+     0.018337408312958436,
+     0.021413276231263382
+    ],
+    "fdlibm-wasm": [
+     0.01451378809869376,
+     0.017064846416382253
+    ],
+    "int-wasm": [
+     0.007358351729212656,
+     0.009505703422053232
+    ]
+   }
+  },
+  {
+   "label": "256 atlas, 192 art (token)",
+   "ms": {
+    "js": 45.900000005960464,
+    "int-js": 22,
+    "exact-wasm": 135.40000000596046,
+    "fdlibm-wasm": 28.700000017881393,
+    "int-wasm": 9.699999988079071
+   },
+   "spread": {
+    "js": [
+     43.30000001192093,
+     56.099999994039536
+    ],
+    "int-js": [
+     21,
+     39.89999997615814
+    ],
+    "exact-wasm": [
+     133.80000001192093,
+     143
+    ],
+    "fdlibm-wasm": [
+     28.30000001192093,
+     29
+    ],
+    "int-wasm": [
+     7.799999982118607,
+     9.900000005960464
+    ]
+   }
+  },
+  {
+   "label": "512 atlas, 192 art (trial)",
+   "ms": {
+    "js": 47.5,
+    "int-js": 23.400000005960464,
+    "exact-wasm": 137.40000000596046,
+    "fdlibm-wasm": 29.80000001192093,
+    "int-wasm": 10.5
+   },
+   "spread": {
+    "js": [
+     45.900000005960464,
+     49.400000005960464
+    ],
+    "int-js": [
+     21.400000005960464,
+     24.599999994039536
+    ],
+    "exact-wasm": [
+     134.90000000596046,
+     140.39999997615814
+    ],
+    "fdlibm-wasm": [
+     27.599999994039536,
+     32.29999998211861
+    ],
+    "int-wasm": [
+     8.5,
+     11
+    ]
+   }
+  },
+  {
+   "label": "1024 atlas, 384 art",
+   "ms": {
+    "js": 223.2999999821186,
+    "int-js": 87.80000001192093,
+    "exact-wasm": 523,
+    "fdlibm-wasm": 110.30000001192093,
+    "int-wasm": 39.80000001192093
+   },
+   "spread": {
+    "js": [
+     182.69999998807907,
+     238.7000000178814
+    ],
+    "int-js": [
+     84.30000001192093,
+     88.69999998807907
+    ],
+    "exact-wasm": [
+     514.2999999821186,
+     528.9000000059605
+    ],
+    "fdlibm-wasm": [
+     109.5,
+     111.69999998807907
+    ],
+    "int-wasm": [
+     37,
+     41.5
+    ]
+   }
+  },
+  {
+   "label": "2048 atlas, 768 art",
+   "ms": {
+    "js": 793.9000000059605,
+    "int-js": 338.19999998807907,
+    "exact-wasm": 2088.5999999940395,
+    "fdlibm-wasm": 437.39999997615814,
+    "int-wasm": 158.59999999403954
+   },
+   "spread": {
+    "js": [
+     766,
+     812.2999999821186
+    ],
+    "int-js": [
+     334.09999999403954,
+     339.09999999403954
+    ],
+    "exact-wasm": [
+     2042.6000000238419,
+     2158.5
+    ],
+    "fdlibm-wasm": [
+     434.60000002384186,
+     443.80000001192093
+    ],
+    "int-wasm": [
+     155.69999998807907,
+     163.90000000596046
+    ]
+   }
+  },
+  {
+   "label": "4096 atlas, 1536 art",
+   "ms": {
+    "js": 3276.699999988079,
+    "int-js": 1420.7999999821186,
+    "exact-wasm": 8521.699999988079,
+    "fdlibm-wasm": 1867.699999988079,
+    "int-wasm": 667.5999999940395
+   },
+   "spread": {
+    "js": [
+     3175.0999999940395,
+     3357.4000000059605
+    ],
+    "int-js": [
+     1389.1000000238419,
+     1557.2000000178814
+    ],
+    "exact-wasm": [
+     8451.300000011921,
+     8779.300000011921
+    ],
+    "fdlibm-wasm": [
+     1842.800000011921,
+     1893
+    ],
+    "int-wasm": [
+     664,
+     682.8000000119209
+    ]
+   }
+  }
+ ],
+ "cross": {
+  "emptyCallNs": 4.45,
+  "sinWasmNs": 4.815000000596046,
+  "sinJsNs": 9.170000000298023,
+  "mathSinNs": 36.614999999105926,
+  "sum": 2256967970.1157064
+ }
+}

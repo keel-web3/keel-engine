@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "yaul",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -18,9 +18,21 @@
   "class": "early-3d",
   "lane": "open",
   "toolchain": {
-    "name": "Yaul or Jo Engine",
-    "host": "pc"
+    "name": "Yaul",
+    "host": "pc",
+    "version": "libyaul 6012f79f",
+    "probe": "/opt/yaul-tool-chain/sh2eb-elf/bin/sh2eb-elf-gcc"
   },
   "tester": null,
-  "proven": []
+  "proven": [],
+  "machine": {
+    "plat": "saturn"
+  },
+  "budgets": {
+    "rom": 1048576,
+    "ram": 1048576,
+    "texture": 393216,
+    "tris": 900,
+    "lines": 263
+  }
 }

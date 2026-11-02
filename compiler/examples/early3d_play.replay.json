@@ -1,0 +1,1319 @@
+{
+  "schema": "molten-replay@1",
+  "entry": "early3d_game.mol",
+  "target": "n64",
+  "seed": 7,
+  "frames": 1800,
+  "inputs": [
+    {
+      "frame": 0,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 10,
+      "set": "input.pad",
+      "value": 4
+    },
+    {
+      "frame": 26,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 44,
+      "set": "input.pad",
+      "value": 32
+    },
+    {
+      "frame": 48,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 68,
+      "set": "input.pad",
+      "value": 1
+    },
+    {
+      "frame": 74,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 88,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 94,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 108,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 114,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 128,
+      "set": "input.pad",
+      "value": 1
+    },
+    {
+      "frame": 134,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 148,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 154,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 168,
+      "set": "input.pad",
+      "value": 4
+    },
+    {
+      "frame": 174,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 198,
+      "set": "input.pad",
+      "value": 32
+    },
+    {
+      "frame": 204,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 218,
+      "set": "input.pad",
+      "value": 86
+    },
+    {
+      "frame": 222,
+      "set": "input.pad",
+      "value": 85
+    },
+    {
+      "frame": 226,
+      "set": "input.pad",
+      "value": 82
+    },
+    {
+      "frame": 230,
+      "set": "input.pad",
+      "value": 81
+    },
+    {
+      "frame": 234,
+      "set": "input.pad",
+      "value": 82
+    },
+    {
+      "frame": 238,
+      "set": "input.pad",
+      "value": 81
+    },
+    {
+      "frame": 242,
+      "set": "input.pad",
+      "value": 80
+    },
+    {
+      "frame": 254,
+      "set": "input.pad",
+      "value": 81
+    },
+    {
+      "frame": 258,
+      "set": "input.pad",
+      "value": 80
+    },
+    {
+      "frame": 262,
+      "set": "input.pad",
+      "value": 81
+    },
+    {
+      "frame": 266,
+      "set": "input.pad",
+      "value": 80
+    },
+    {
+      "frame": 270,
+      "set": "input.pad",
+      "value": 81
+    },
+    {
+      "frame": 290,
+      "set": "input.pad",
+      "value": 80
+    },
+    {
+      "frame": 298,
+      "set": "input.pad",
+      "value": 81
+    },
+    {
+      "frame": 302,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 306,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 310,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 326,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 330,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 334,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 338,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 342,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 346,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 350,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 354,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 358,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 362,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 366,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 370,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 374,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 378,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 382,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 386,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 390,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 394,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 398,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 402,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 406,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 426,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 430,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 434,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 438,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 442,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 446,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 474,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 486,
+      "set": "input.pad",
+      "value": 150
+    },
+    {
+      "frame": 490,
+      "set": "input.pad",
+      "value": 149
+    },
+    {
+      "frame": 494,
+      "set": "input.pad",
+      "value": 150
+    },
+    {
+      "frame": 498,
+      "set": "input.pad",
+      "value": 149
+    },
+    {
+      "frame": 502,
+      "set": "input.pad",
+      "value": 150
+    },
+    {
+      "frame": 506,
+      "set": "input.pad",
+      "value": 149
+    },
+    {
+      "frame": 510,
+      "set": "input.pad",
+      "value": 150
+    },
+    {
+      "frame": 514,
+      "set": "input.pad",
+      "value": 149
+    },
+    {
+      "frame": 518,
+      "set": "input.pad",
+      "value": 150
+    },
+    {
+      "frame": 522,
+      "set": "input.pad",
+      "value": 149
+    },
+    {
+      "frame": 526,
+      "set": "input.pad",
+      "value": 148
+    },
+    {
+      "frame": 538,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 586,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 590,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 594,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 598,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 602,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 606,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 614,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 618,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 626,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 630,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 634,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 638,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 642,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 646,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 654,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 658,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 666,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 670,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 674,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 678,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 686,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 690,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 694,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 698,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 702,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 706,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 726,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 730,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 734,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 738,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 742,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 754,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 758,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 762,
+      "set": "input.pad",
+      "value": 146
+    },
+    {
+      "frame": 782,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 798,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 802,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 806,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 810,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 814,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 818,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 822,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 826,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 830,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 834,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 842,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 846,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 850,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 866,
+      "set": "input.pad",
+      "value": 149
+    },
+    {
+      "frame": 874,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 878,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 882,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 886,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 890,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 894,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 898,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 914,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 918,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 922,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 926,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 930,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 934,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 938,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 942,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 950,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 954,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 962,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 966,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 970,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 978,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 982,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 986,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 990,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 994,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 998,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1002,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1010,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1014,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1018,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1022,
+      "set": "input.pad",
+      "value": 0
+    },
+    {
+      "frame": 1034,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1058,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1062,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1070,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1074,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1090,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1094,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1098,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1102,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1110,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1114,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1118,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1122,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1154,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1158,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1162,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1166,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1170,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1174,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1186,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1194,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1198,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1202,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1206,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1210,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1214,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 1238,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1242,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1246,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1250,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1254,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1258,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1266,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1270,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1274,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1278,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1282,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1286,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1290,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1294,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1298,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1306,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1310,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1314,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1322,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1326,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1330,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1334,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1350,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1354,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1358,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1362,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1366,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1370,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1374,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1378,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1382,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 1390,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1430,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1434,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1438,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1442,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1446,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1450,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1454,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1458,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1486,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1490,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1494,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1498,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1502,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1506,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1510,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1514,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1518,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1522,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1538,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1546,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 1554,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1558,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1562,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1566,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1570,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 1614,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1622,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1626,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1630,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1638,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1642,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1658,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1662,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1666,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1670,
+      "set": "input.pad",
+      "value": 17
+    },
+    {
+      "frame": 1674,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1682,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 1686,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1690,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1694,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1698,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1702,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1706,
+      "set": "input.pad",
+      "value": 22
+    },
+    {
+      "frame": 1710,
+      "set": "input.pad",
+      "value": 21
+    },
+    {
+      "frame": 1714,
+      "set": "input.pad",
+      "value": 20
+    },
+    {
+      "frame": 1730,
+      "set": "input.pad",
+      "value": 16
+    },
+    {
+      "frame": 1750,
+      "set": "input.pad",
+      "value": 18
+    },
+    {
+      "frame": 1762,
+      "set": "input.pad",
+      "value": 0
+    }
+  ]
+}

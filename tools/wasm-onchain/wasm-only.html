@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>materials kernels, WASM only</title>
+<style>html,body{margin:0;height:100%;background:#10141a;color:#d9dee7;font:12px/1.5 ui-monospace,monospace}#view{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:contain}#status{position:absolute;left:8px;bottom:8px;margin:0;padding:6px 8px;background:#10141acc;white-space:pre-wrap}</style>
+</head><body><canvas id="view" width="128" height="128"></canvas><pre id="status">starting</pre>
+<script type="module">
+// No module JavaScript in this work. Everything drawn comes out of the WASM; this host only passes bytes in and copies them to the canvas.
+const content=globalThis.__KEEL_CONTENT__,status=document.getElementById("status"),proof=globalThis.__part={work:"wasm-only",state:"starting",frames:0};
+const text=(id)=>new TextDecoder().decode(content.bytes(id));
+const fail=(error)=>{proof.state="failed";proof.error=String(error?.message??error);status.textContent="failed: "+proof.error;};
+const hex=(bytes)=>"0x"+[...bytes].map((b)=>b.toString(16).padStart(2,"0")).join("");
+const sha=async(bytes)=>crypto.subtle?hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))):null;
+const start=async(bytes)=>{const module=await WebAssembly.compile(bytes),imports={};for(const r of WebAssembly.Module.imports(module))(imports[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(module,imports)).exports;x._initialize?.();return x;};
+const paint=(size,t)=>{const rgba=new Uint8Array(size*size*4);for(let y=0;y<size;y+=1)for(let x=0;x<size;x+=1){const i=(y*size+x)*4,v=(x*x+y*y+t*97)>>>4,w=((x^y)+t)&255;rgba[i]=v&255;rgba[i+1]=w;rgba[i+2]=(v+w)>>>1&255;rgba[i+3]=255;}return rgba;};
+const run=(x,rgba,size,to,colours)=>{const at=x.kp_alloc(rgba.length);new Uint8Array(x.memory.buffer).set(rgba,at);const ok=x.kp_resample(at,size,size,to,to);x.kp_free(at);if(!ok)throw new Error("resample refused");const small=new Uint8Array(x.memory.buffer,x.kp_resized(),to*to*4).slice(),next=x.kp_alloc(small.length);new Uint8Array(x.memory.buffer).set(small,next);const cut=x.kp_quantize(next,small.length,colours);x.kp_free(next);if(!cut)throw new Error("quantize refused");return {small,palette:new Uint8Array(x.memory.buffer,x.kp_cut_palette(),x.kp_cut_palette_len()).slice(),indices:new Uint8Array(x.memory.buffer,x.kp_cut_indices(),x.kp_cut_indices_len()).slice()};};
+const inWorker=(wasm,rgba,size,to)=>new Promise((resolve)=>{
+  const source=`onmessage=async({data:{wasm,rgba,size,to}})=>{try{const m=await WebAssembly.compile(wasm),i={};for(const r of WebAssembly.Module.imports(m))(i[r.module]??={})[r.name]=()=>{};const x=(await WebAssembly.instantiate(m,i)).exports;x._initialize?.();const at=x.kp_alloc(rgba.length);new Uint8Array(x.memory.buffer).set(rgba,at);if(!x.kp_resample(at,size,size,to,to))throw new Error("resample refused");postMessage({rgba:new Uint8Array(x.memory.buffer,x.kp_resized(),to*to*4).slice()});}catch(e){postMessage({error:String(e)});}};`;
+  const url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+  let worker;const done=(value)=>{worker?.terminate();URL.revokeObjectURL(url);resolve(value);};
+  try{worker=new Worker(url);worker.onmessage=({data})=>done(data);worker.onerror=(e)=>done({error:e.message||"worker error"});worker.postMessage({wasm:wasm.slice(),rgba,size,to});setTimeout(()=>done({error:"worker timed out"}),15000);}
+  catch(e){done({error:String(e)});}
+});
+(async()=>{
+  const envelope=JSON.parse(text("envelope.json")),expected=JSON.parse(text("expected.json")),wasm=content.bytes("materials.wasm");
+  proof.wasmBytes=wasm.length;
+  const digest=await sha(wasm);proof.parts={main:digest===null?"shell checked":digest===envelope.parts.wasm[0].digest};if(digest!==null&&digest!==envelope.parts.wasm[0].digest)throw new Error("part differs from its envelope");
+  if(envelope.parts.js)throw new Error("a wasm-only envelope has no js");
+  const x=await start(wasm),size=expected.size,first=run(x,paint(size,0),size,128,expected.colours);
+  proof.vector={resample:(await sha(first.small))===expected.resample||(crypto.subtle?false:"no digest here"),indices:(await sha(first.indices))===expected.indices||(crypto.subtle?false:"no digest here")};
+  const worker=await inWorker(wasm,paint(size,0),size,128);proof.worker=worker.error?{ok:false,error:worker.error}:{ok:worker.rgba.length===first.small.length&&worker.rgba.every((v,i)=>v===first.small[i])};
+  const context=document.getElementById("view").getContext("2d"),picture=context.createImageData(128,128);
+  proof.state="playing";let spent=0;
+  const frame=(now)=>{try{
+    const started=performance.now(),{palette,indices}=run(x,paint(size,Math.floor(now/30)),size,128,expected.colours),step=4;
+    for(let i=0;i<indices.length;i+=1){const p=indices[i]*step;picture.data[i*4]=palette[p];picture.data[i*4+1]=palette[p+1];picture.data[i*4+2]=palette[p+2];picture.data[i*4+3]=255;}
+    context.putImageData(picture,0,0);spent+=performance.now()-started;proof.frames+=1;proof.msPerFrame=spent/proof.frames;
+    if(proof.frames%30===1)status.textContent=`materials kernels, WASM only, ${wasm.length} bytes\nframes ${proof.frames}, ${proof.msPerFrame.toFixed(2)} ms, worker ${proof.worker.ok?"ok":"no"}`;
+    requestAnimationFrame(frame);
+  }catch(e){fail(e);}};
+  requestAnimationFrame(frame);
+})().catch(fail);
+</script></body></html>

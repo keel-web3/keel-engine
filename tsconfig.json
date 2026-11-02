@@ -23,6 +23,8 @@
     "compiler/**/*.ts"
   ],
   "exclude": [
-    "compiler/test/evidence/height.ts"
+    "compiler/test/evidence/height.ts",
+    "compiler/build",
+    "compiler/test/melt/numbers.ts"
   ]
 }

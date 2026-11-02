@@ -1,0 +1,34 @@
+// Rule: wrap by 0 and by -1 is 0, and wrap works at the type's width.
+module wrap_count
+
+fn wrap_u8(a: u8, n: u8) -> u8 {
+  return wrap(a, n)
+}
+
+fn wrap_i8(a: i8, n: i8) -> i8 {
+  return wrap(a, n)
+}
+
+fn wrap_u16(a: u16, n: u16) -> u16 {
+  return wrap(a, n)
+}
+
+fn wrap_i16(a: i16, n: i16) -> i16 {
+  return wrap(a, n)
+}
+
+fn wrap_u32(a: u32, n: u32) -> u32 {
+  return wrap(a, n)
+}
+
+fn wrap_i32(a: i32, n: i32) -> i32 {
+  return wrap(a, n)
+}
+
+fn wrap_u64(a: u64, n: u64) -> u64 {
+  return wrap(a, n)
+}
+
+fn wrap_i64(a: i64, n: i64) -> i64 {
+  return wrap(a, n)
+}

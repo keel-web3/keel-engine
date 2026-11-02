@@ -1,0 +1,468 @@
+{
+ "cold": [
+  {
+   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+   "form": "js",
+   "startMs": 0,
+   "firstMs": 44
+  },
+  {
+   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+   "form": "int-js",
+   "startMs": 0,
+   "firstMs": 45
+  },
+  {
+   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+   "form": "exact-wasm",
+   "startMs": 5,
+   "firstMs": 129
+  },
+  {
+   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+   "form": "fdlibm-wasm",
+   "startMs": 4,
+   "firstMs": 29
+  },
+  {
+   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+   "form": "int-wasm",
+   "startMs": 1,
+   "firstMs": 10
+  }
+ ],
+ "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15",
+ "hashes": {
+  "256 atlas, 192 art (token)": {
+   "js": "ba044f01044ee411",
+   "int-js": "3ebfb4bf2247d5b2",
+   "exact-wasm": "ba044f01044ee411",
+   "fdlibm-wasm": "ba044f01044ee411",
+   "int-wasm": "3ebfb4bf2247d5b2"
+  },
+  "512 atlas, 192 art (trial)": {
+   "js": "bf7cec2be24ce94e",
+   "int-js": "1326d3fcd0280898",
+   "exact-wasm": "bf7cec2be24ce94e",
+   "fdlibm-wasm": "bf7cec2be24ce94e",
+   "int-wasm": "1326d3fcd0280898"
+  },
+  "1024 atlas, 384 art": {
+   "js": "5551a5811a973bae",
+   "int-js": "6d2b82b25c8016dc",
+   "exact-wasm": "5551a5811a973bae",
+   "fdlibm-wasm": "5551a5811a973bae",
+   "int-wasm": "6d2b82b25c8016dc"
+  },
+  "2048 atlas, 768 art": {
+   "js": "73d874f2b4e65dd9",
+   "int-js": "928bcda0d5000051",
+   "exact-wasm": "73d874f2b4e65dd9",
+   "fdlibm-wasm": "73d874f2b4e65dd9",
+   "int-wasm": "928bcda0d5000051"
+  }
+ },
+ "seeds": [
+  {
+   "seed": 100,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 101,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 102,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 103,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 104,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 105,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 106,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 107,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 108,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 109,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 110,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 111,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 112,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 113,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 114,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 115,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 116,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 117,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 118,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 119,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 120,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 121,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 122,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 123,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 124,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 125,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 126,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 127,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 128,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 129,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 130,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 131,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 132,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 133,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 134,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 135,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 136,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 137,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 138,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  },
+  {
+   "seed": 139,
+   "exact-wasm": 0,
+   "fdlibm-wasm": 0
+  }
+ ],
+ "out": [
+  {
+   "label": "tiny, one 8x8 cell",
+   "ms": {
+    "js": 0.015915119363395226,
+    "int-js": 0.011337868480725623,
+    "exact-wasm": 0.00751503006012024,
+    "fdlibm-wasm": 0.00460546515198035,
+    "int-wasm": 0.004162619675315666
+   },
+   "spread": {
+    "js": [
+     0.01544004117344313,
+     0.017878426698450536
+    ],
+    "int-js": [
+     0.01028101439342015,
+     0.025817555938037865
+    ],
+    "exact-wasm": [
+     0.007304601899196494,
+     0.008361204013377926
+    ],
+    "fdlibm-wasm": [
+     0.0044444444444444444,
+     0.0051055139550714775
+    ],
+    "int-wasm": [
+     0.004018754186202277,
+     0.004582251412860852
+    ]
+   }
+  },
+  {
+   "label": "256 atlas, 192 art (token)",
+   "ms": {
+    "js": 27,
+    "int-js": 8,
+    "exact-wasm": 103,
+    "fdlibm-wasm": 18,
+    "int-wasm": 4
+   },
+   "spread": {
+    "js": [
+     26,
+     30
+    ],
+    "int-js": [
+     7,
+     18
+    ],
+    "exact-wasm": [
+     100,
+     116
+    ],
+    "fdlibm-wasm": [
+     18,
+     20
+    ],
+    "int-wasm": [
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "label": "512 atlas, 192 art (trial)",
+   "ms": {
+    "js": 27,
+    "int-js": 8,
+    "exact-wasm": 102,
+    "fdlibm-wasm": 18,
+    "int-wasm": 4
+   },
+   "spread": {
+    "js": [
+     26,
+     28
+    ],
+    "int-js": [
+     8,
+     9
+    ],
+    "exact-wasm": [
+     101,
+     105
+    ],
+    "fdlibm-wasm": [
+     18,
+     19
+    ],
+    "int-wasm": [
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "label": "1024 atlas, 384 art",
+   "ms": {
+    "js": 100,
+    "int-js": 27,
+    "exact-wasm": 397,
+    "fdlibm-wasm": 69,
+    "int-wasm": 14
+   },
+   "spread": {
+    "js": [
+     97,
+     103
+    ],
+    "int-js": [
+     26,
+     28
+    ],
+    "exact-wasm": [
+     390,
+     410
+    ],
+    "fdlibm-wasm": [
+     67,
+     70
+    ],
+    "int-wasm": [
+     13,
+     15
+    ]
+   }
+  },
+  {
+   "label": "2048 atlas, 768 art",
+   "ms": {
+    "js": 389,
+    "int-js": 97,
+    "exact-wasm": 1555,
+    "fdlibm-wasm": 260,
+    "int-wasm": 53
+   },
+   "spread": {
+    "js": [
+     367,
+     410
+    ],
+    "int-js": [
+     89,
+     101
+    ],
+    "exact-wasm": [
+     1517,
+     1648
+    ],
+    "fdlibm-wasm": [
+     258,
+     282
+    ],
+    "int-wasm": [
+     53,
+     56
+    ]
+   }
+  },
+  {
+   "label": "4096 atlas, 1536 art",
+   "ms": {
+    "js": 3244,
+    "int-js": 685,
+    "exact-wasm": 12199,
+    "fdlibm-wasm": 2132,
+    "int-wasm": 422
+   },
+   "spread": {
+    "js": [
+     1619,
+     3432
+    ],
+    "int-js": [
+     358,
+     692
+    ],
+    "exact-wasm": [
+     6286,
+     12518
+    ],
+    "fdlibm-wasm": [
+     1072,
+     2309
+    ],
+    "int-wasm": [
+     219,
+     447
+    ]
+   }
+  }
+ ],
+ "cross": {
+  "emptyCallNs": 1.4500000000000002,
+  "sinWasmNs": 2.1500000000000004,
+  "sinJsNs": 1.35,
+  "mathSinNs": 4.55,
+  "sum": 2256967970.1157064
+ }
+}

@@ -1,5 +1,6 @@
 // Lowers one checked module to a readable C++ header. Pieces with no lowering are listed, never dropped silently.
 #pragma once
+#include <cmath>
 #include <map>
 #include <set>
 #include <utility>
@@ -18,7 +19,9 @@ extern const char* const kProbeHeader;
 // A fixed-point literal as its raw value: nearest, with halves away from zero. Every backend bakes this one number.
 inline long fixed_raw(double value, int frac) {
   double scaled = value * double(1L << frac);
-  return long(scaled < 0 ? scaled - 0.5 : scaled + 0.5);
+  double whole = std::trunc(scaled);
+  if (std::fabs(scaled - whole) >= 0.5) whole += scaled < 0 ? -1 : 1;
+  return long(whole);
 }
 
 struct NotLowered {

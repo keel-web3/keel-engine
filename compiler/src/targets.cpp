@@ -14,17 +14,28 @@
 #include <filesystem>
 #include <sstream>
 
+#include "tiles16.hpp"
+
 namespace fs = std::filesystem;
 
 namespace molten {
 
+namespace {
+
+const Builder* builder_of(const TargetProfile& t, const Pack* pack) {
+  const Builder* own = tiles16_builder(t.builder);
+  return own != nullptr ? own : builder_for(t, pack);
+}
+
+}  // namespace
+
 const std::vector<TargetClass>& target_classes() {
   static const std::vector<TargetClass> classes = {
       {"tiles-8", "8-bit tiles", "gbc", "q8 and q4 fixed point, in 16 bits", "tiles, sprites and palettes, everything built ahead", "build", true},
-      {"tiles-16", "16-bit tiles", "", "fixed point", "the same, with more layers and colours", "build", false},
-      {"early-3d", "Early 3D", "", "fixed point or weak float", "low-poly levels, small textures, an 8-view fallback", "build", false},
-      {"fixed-gpu", "Fixed GPU", "", "float", "baked lighting and palettes, no shaders", "build", false},
-      {"early-shaders", "Early shaders", "", "float", "a small shader set per console", "build", false},
+      {"tiles-16", "16-bit tiles", "gbc", "q8 and q4 fixed point, in 16 bits", "the same, with 15 colours a sprite and more layers", "build", true},
+      {"early-3d", "Early 3D", "n64", "q8 and q4 fixed point, in 16 bits", "mesh levels from the recipe, baked light, an 8-view fallback", "build", true},
+      {"fixed-gpu", "Fixed GPU", "n64", "q8 and q4 fixed point for the game, the machine's own float or matrix unit for the camera", "denser mesh levels from the recipe, baked light and palettes, no shaders of its own", "build", true},
+      {"early-shaders", "Early shaders", "n64", "q8 and q4 fixed point for the game, float on the GPU for the camera", "the fixed GPU art, drawn by a small shader set per console from one shader source", "build", true},
       {"modern-gpu", "Modern GPU", "", "float", "the C++ engine with keel_gpu", "first_run", false},
       {"browser", "Browser", "", "float", "WASM on WebGL2, or Molten lowered to plain JS", "first_run", false},
   };
@@ -38,8 +49,6 @@ const TargetClass* find_class(const std::string& id) {
   return nullptr;
 }
 
-namespace {
-
 std::string exe_path() {
 #ifdef __APPLE__
   char path[PATH_MAX];
@@ -52,6 +61,8 @@ std::string exe_path() {
 #endif
   return "";
 }
+
+namespace {
 
 std::string targets_folder() {
   if (const char* env = std::getenv("KEEL_TARGETS_DIR")) return env;
@@ -173,14 +184,14 @@ TargetList load_targets() {
 // Is this toolchain here? `host: pc` is the PC's WSL distro, and only --probe goes and looks.
 std::string tool_state(const TargetProfile& t, const TargetList& list, bool probe) {
   const Pack* pack = list.pack_of(t);
-  const Builder* builder = builder_for(t, pack);
+  const Builder* builder = builder_of(t, pack);
   if (t.toolchain.host == "pack") return pack != nullptr ? "in the pack" : "needs the pack";
+  if (t.toolchain.host == "pc" && !t.toolchain.probe.empty() && !probe) return "on the PC, unchecked";
   if (builder != nullptr) {
     std::string why;
     return builder->ready(t, pack, why) ? "here" : "missing";
   }
   if (t.toolchain.host == "pc" && !t.toolchain.probe.empty()) {
-    if (!probe) return "on the PC, unchecked";
     int status = 0;
     run_shell("ssh -o ConnectTimeout=5 windows wsl -d libdragon -- test -x " + shell_quote(t.toolchain.probe) + " 2>/dev/null", status);
     return status == 0 ? "on the PC" : "not found on the PC";
@@ -225,7 +236,7 @@ std::string run_shell(const std::string& command, int& status) {
 int target_gate(const TargetProfile& t, const TargetList& list, const Args& a) {
   if (target_locked(t, list)) return tool_error(Code::TGT306, t.source, t.label + " is locked: it builds only with its private pack", a.json);
   const Pack* pack = list.pack_of(t);
-  const Builder* builder = builder_for(t, pack);
+  const Builder* builder = builder_of(t, pack);
   if (builder == nullptr) return tool_error(Code::TGT304, t.source, t.label + " has no builder yet", a.json);
   std::string why;
   if (!builder->ready(t, pack, why)) return tool_error(Code::MOL0601, t.source, why, a.json);
@@ -248,7 +259,7 @@ int run_targets(const Args& a) {
     v.set("label") = json_text(t.label);
     v.set("class") = json_text(t.cls);
     v.set("lane") = json_text(t.lane);
-    v.set("builder") = json_text(builder_for(t, pack) != nullptr ? builder_for(t, pack)->name : "none");
+    v.set("builder") = json_text(builder_of(t, pack) != nullptr ? builder_of(t, pack)->name : "none");
     v.set("toolchain") = json_text(t.toolchain.name);
     v.set("present") = json_text(tool_state(t, list, probe));
     v.set("tester") = json_text(t.tester);

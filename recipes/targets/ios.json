@@ -9,7 +9,7 @@
     "wasm",
     "js"
   ],
-  "builder": "none",
+  "builder": "cmake-native",
   "maxBytes": null,
   "limits": [
     "store limits",
@@ -24,8 +24,11 @@
   "lane": "store",
   "toolchain": {
     "name": "Xcode, Metal through keel_gpu",
-    "host": "here"
+    "host": "here",
+    "version": "Xcode 26.3, SDL 3.4.2, iOS 17 and up"
   },
   "tester": "ios-simulator",
-  "proven": []
+  "proven": [
+    "Simulator on Metal: 21,460 frame replay, state matches native"
+  ]
 }

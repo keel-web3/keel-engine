@@ -1,0 +1,53 @@
+// keel::platform::App: what a game gives an app shell, a phone's or a desktop's. One file beside the entry, ENTRY.app.cpp, defines
+// make_app. The shell owns the window, the device, input, suspend and resume, and asks this for steps and pictures.
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "keel/gpu/gfx.hpp"
+#include "keel/platform/platform.hpp"
+
+namespace keel::platform {
+
+/** One on-screen button. Places are parts of the screen, 0 to 1 from the top left. On a desktop, `key` (an SDL key name, "Space")
+    and `pad` (an SDL gamepad button name, "a") hold it down instead; with neither on any button, a desktop draws the buttons. */
+struct TouchButton {
+  std::string label;
+  float x = 0, y = 0, width = 0, height = 0;
+  std::uint32_t bit = 0;
+  std::string key, pad;
+};
+
+class App {
+ public:
+  virtual ~App() = default;
+  /** Empty when it's ready to run. */
+  virtual std::string error() const = 0;
+  virtual std::vector<TouchButton> buttons() const = 0;
+
+  /** A built-in replay is still playing. A touch hands the game to the player. */
+  virtual bool scripted() const = 0;
+  virtual void step_script() = 0;
+  virtual void step_player(const Pad& pad) = 0;
+  /** A tap in picture pixels, top row 0: a button of the game's own. */
+  virtual void tap(int x, int y) = 0;
+
+  /** Draws, and gives the picture: rgba8, row 0 at the bottom. `settle` loads everything first, for a picture that's kept. */
+  virtual gpu::Texture draw(int width, int height, bool settle) = 0;
+  /** Writes the save, however little time is left. */
+  virtual void keep() = 0;
+
+  virtual long long frame() const = 0;
+  /** The same snapshot `molten snapshot --json` gives. */
+  virtual std::string snapshot() = 0;
+  /** The same done line a molten run ends with, checkpoints and all. */
+  virtual std::string done_line() = 0;
+};
+
+/** Defined by the game. `replay` is empty when it's played by hand. */
+std::unique_ptr<App> make_app(gpu::Gfx& gfx, Platform& platform, const std::string& replay);
+
+}  // namespace keel::platform

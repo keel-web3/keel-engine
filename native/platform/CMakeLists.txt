@@ -12,3 +12,10 @@ if(KEEL_BUILD_TESTS)
     target_sources(keel_platform_test PRIVATE $<TARGET_OBJECTS:keel_pack_${pack_name}>)
   endforeach()
 endif()
+
+# A phone's app, or the build machine's half of one: molten's iOS builder sets KEEL_APP_GLUE. A desktop's app also sets KEEL_APP_DESKTOP.
+if(KEEL_APP_GLUE AND KEEL_APP_DESKTOP AND NOT KEEL_APP_CAPTURE)
+  add_subdirectory(desktop)
+elseif(KEEL_APP_GLUE)
+  add_subdirectory(ios)
+endif()

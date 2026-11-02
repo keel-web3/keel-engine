@@ -1,0 +1,15 @@
+{
+ "work": "dual",
+ "collection": "0xfFbA7Da7517cE05EE8F7716823D1B8504e25ee57",
+ "block": 12043320,
+ "rpc": "ethereum-sepolia-rpc.publicnode.com",
+ "tokenUriBytes": 259983,
+ "tokenUriSha256": "0x6160523655bfa6da483b3ab23769cd0326ba52aa7025028169b22b7a3f9d02d4",
+ "readGas": 4343689,
+ "scheme": "data:application/json;charset=utf-8,",
+ "name": "KEEL Parts, dual #1",
+ "imageBytes": 2218,
+ "htmlBytes": 245552,
+ "keelSchema": "keel-inline-raw-percent-token-uri@1",
+ "locators": []
+}

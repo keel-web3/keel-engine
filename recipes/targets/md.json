@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "sgdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -18,9 +18,25 @@
   "class": "tiles-16",
   "lane": "open",
   "toolchain": {
-    "name": "SGDK",
-    "host": "pc"
+    "name": "SGDK, gcc for m68k",
+    "host": "pc",
+    "version": "SGDK v2.11, GCC 13.3.0",
+    "env": "SGDK_HOME",
+    "probe": "/root/work/tools/t16/sgdk/lib/libmd.a"
   },
-  "tester": "ares",
-  "proven": []
+  "tester": "ares16",
+  "proven": [
+    "replay on ares v148, 2026-11-01"
+  ],
+  "budgets": {
+    "rom": 4194304,
+    "ram": 65536,
+    "tiles": 1024,
+    "sprites": 80,
+    "palettes": 4,
+    "lines": 262
+  },
+  "machine": {
+    "plat": "md"
+  }
 }

@@ -124,9 +124,10 @@ test("env.cpp_reads_what_ts_writes", async (t) => {
 // ---- old catalogs
 
 test("catalog.old_catalog_is_byte_identical_to_the_baseline", () => {
-  // sha256 of catalog/catalog.json at 0946b05, the branch point.
+  // sha256 of catalog/catalog.json at 0946b05, the branch point, with keel/render's
+  // recipe and receipt digests moved by the pinned gzip. Its output digest did not move.
   const sha = createHash("sha256").update(readFileSync(join(root, "catalog/catalog.json"))).digest("hex");
-  assert.equal(sha, "8ae6f25e73ab4e5728feeadce56fed525f07a88eb9e22b25137dcfba75af4e0d");
+  assert.equal(sha, "0259338c302ce0d1bcab22769d876243e0b7cf40e101f5a0677b6b0ded41bc0f");
 });
 
 test("catalog.old_catalog_resolves_unchanged", async () => {

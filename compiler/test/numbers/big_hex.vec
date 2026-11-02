@@ -1,0 +1,8 @@
+# Rule: a hex literal of any length is its value, in a real.
+# no-cut: hex_f64_big hex_f32_big hex_f64_top hex_f32_top hex_u64 hex_f64_tie
+hex_f64_big -> 36893488147419103000
+hex_f32_big -> 36893488147419103000
+hex_f64_top -> 18446744073709552000
+hex_f32_top -> 18446744073709552000
+hex_u64 -> 18446744073709551615
+hex_f64_tie -> 36893488147419103000

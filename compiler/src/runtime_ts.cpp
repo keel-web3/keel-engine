@@ -62,6 +62,16 @@ const big = (x) => (Math.abs(x) < Infinity ? BigInt(Math.trunc(x)) : 0n)
 const to_i64 = (x) => i(big(x))
 const to_u64 = (x) => u(big(x))
 
+// A 64-bit integer to f32 in one rounding, as float(x) is. Number(x) would round to a double first, and a double near a tie
+// of two floats rounds the wrong way. So keep 53 bits with the rest folded into the lowest, which leaves a tie as a tie or not.
+function f32_of(x) {
+  const negative = x < 0n, whole = negative ? -x : x, spare = whole.toString(2).length - 53
+  if (spare <= 0) return Math.fround(Number(x))
+  const by = BigInt(spare), top = whole >> by, kept = whole === top << by ? top : top | 1n
+  const out = Math.fround(Number(kept) * 2 ** spare)
+  return negative ? -out : out
+}
+
 // Rounds halves up, as molten.hpp does. Math.round gives -0 where this gives 0.
 function round(x) {
   const down = Math.floor(x)
@@ -102,7 +112,9 @@ function ipow(base, n, one, times) {
 
 const mix = (a, b, t) => a + t * (b - a)
 const mixf = (a, b, t) => Math.fround(a + Math.fround(t * Math.fround(b - a)))
+// A count of 0 gives 0. Generated code puts each answer through its type, which turns NaN and -0 into 0.
 function wrap(value, count) {
+  if (count === 0n) return 0n
   const left = value % count
   return left < 0 ? left + count : left
 }
@@ -114,10 +126,17 @@ const in_range = (x, low, high) => x >= low && x <= high
 const w16 = (x) => (x << 16) >> 16
 const qmul = (a, b, frac) => w16((a * b) >> frac)
 const qdiv = (a, b, frac) => (b === 0 ? 0 : w16(Math.trunc((a * (1 << frac)) / b)))
+// By value, as in molten.hpp: the nearest step, with halves away from zero.
+function to_fixed(x, frac) {
+  const scaled = x * (1 << frac)
+  if (!(Math.abs(scaled) < Infinity)) return 0
+  const whole = Math.trunc(scaled)
+  return w16(Math.abs(scaled - whole) >= 0.5 ? whole + (scaled < 0 ? -1 : 1) : whole)
+}
 const QUARTER_SINE = [0,6,13,19,25,31,38,44,50,56,62,68,74,80,86,92,98,104,109,115,121,126,132,137,142,147,152,157,162,167,172,177,181,185,190,194,198,202,206,209,213,216,220,223,226,229,231,234,237,239,241,243,245,247,248,250,251,252,253,254,255,255,256,256,256]
 function sin8(a) {
   const q = a & 63, v = a & 64 ? QUARTER_SINE[64 - q] : QUARTER_SINE[q]
-  return a & 128 ? -v : v
+  return a & 128 ? 0 - v : v
 }
 const cos8 = (a) => sin8((a + 64) & 255)
 
@@ -733,8 +752,8 @@ export class Player {
 
 export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
-  vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
-  qmul, qdiv, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
+  qmul, qdiv, to_fixed, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
   near, where, every, get_row, first_row, closest_row, deliver, settle_ends, erase_rows, with_item,
   bits, bits_of, same, part, select, finish, number_of, path_of, fnv, from_json, set_seed, Report, Sample, Digest,
   drawn_at: { x: 0, y: 0, z: 0 },

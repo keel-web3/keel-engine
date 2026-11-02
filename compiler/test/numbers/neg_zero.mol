@@ -1,0 +1,34 @@
+// Rule: no integer on the TS engine is ever -0.
+module neg_zero
+
+fn inv_wrap(a: i32, n: i32) -> f64 {
+  return 1 / f64(wrap(a, n))
+}
+
+fn inv_sin(a: u8) -> f64 {
+  return 1 / f64(sin8(a))
+}
+
+fn inv_cos(a: u8) -> f64 {
+  return 1 / f64(cos8(a))
+}
+
+fn wrap_i32(a: i32, n: i32) -> i32 {
+  return wrap(a, n)
+}
+
+fn wrap_i16(a: i16, n: i16) -> i16 {
+  return wrap(a, n)
+}
+
+fn wrap_i8(a: i8, n: i8) -> i8 {
+  return wrap(a, n)
+}
+
+fn sin_of(a: u8) -> i16 {
+  return i16(sin8(a))
+}
+
+fn cos_of(a: u8) -> i16 {
+  return i16(cos8(a))
+}

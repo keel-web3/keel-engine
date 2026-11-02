@@ -9,7 +9,7 @@
     "wasm",
     "js"
   ],
-  "builder": "none",
+  "builder": "cmake-native",
   "maxBytes": null,
   "limits": [
     "memory limits"
@@ -21,9 +21,12 @@
   "class": "modern-gpu",
   "lane": "store",
   "toolchain": {
-    "name": "MSVC or clang",
-    "host": "pc"
+    "name": "MSVC on the PC, Vulkan through keel_gpu",
+    "host": "pc",
+    "version": "MSVC 14.44 (Build Tools 2022), Windows SDK 10.0.26100, SDL 3.4.18"
   },
-  "tester": "pc",
-  "proven": []
+  "tester": "windows-pc",
+  "proven": [
+    "the PC, MSVC, Vulkan on an RTX 3080 Ti: 21,460 frame replay, state matches native, 2026-11-02"
+  ]
 }

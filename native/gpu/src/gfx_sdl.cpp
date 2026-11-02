@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <memory>
 
 #include "keel/gpu/mesh_pass.hpp"
@@ -68,6 +69,7 @@ struct SdlProgram {
   SDL_GPUShader* fs;
   const detail::ShaderReflection* vr;
   const detail::ShaderReflection* fr;
+  bool gl_layout = false;  // Text laid out as WebGL's: clip y is flipped in the SPIR-V, so its winding is too.
 };
 struct SdlPipeline {
   SDL_GPUGraphicsPipeline* pipeline;
@@ -143,8 +145,8 @@ class GfxSdl final : public Gfx {
     while (!reads_.empty()) forget(reads_.back());
   }
 
-  Backend backend() const override { return Backend::sdl; }
-  bool bottom_up() const override { return false; }
+  Backend backend() const override { return ahead_ ? Backend::gl : Backend::sdl; }
+  bool bottom_up() const override { return ahead_ != nullptr; }
   std::string renderer() const override { return std::string("SDL GPU ") + SDL_GetGPUDeviceDriver(device_); }
 
   Buffer create_buffer(BufferUse use, std::size_t bytes, std::string* error) override {
@@ -223,11 +225,25 @@ class GfxSdl final : public Gfx {
     delete of<SdlSampler>(sampler);
   }
 
-  Program create_program(std::string_view, std::string_view, std::string* error) override {
-    say(error, "the SDL backend can't compile GLSL ES text at run time. Use the GL backend, or embedded_program");
-    return nullptr;
+  Program create_program(std::string_view vertex_glsl, std::string_view fragment_glsl, std::string* error) override {
+    if (ahead_) return ahead_program(vertex_glsl, fragment_glsl, error);
+    const TextShader* vt = text_shader(vertex_glsl);
+    const TextShader* ft = text_shader(fragment_glsl);
+    if (!vt || !ft) {
+      say(error, shaders_of_text_.empty() ? "the SDL backend can't compile GLSL ES text at run time. Use the GL backend, embedded_program, or text shaders compiled ahead"
+                                          : "a GLSL ES text that wasn't compiled ahead: " + std::to_string(text_digest(!vt ? vertex_glsl : fragment_glsl)));
+      return nullptr;
+    }
+    SDL_GPUShader* vs = text_stage(*vt, SDL_GPU_SHADERSTAGE_VERTEX, error);
+    SDL_GPUShader* fs = vs ? text_stage(*ft, SDL_GPU_SHADERSTAGE_FRAGMENT, error) : nullptr;
+    if (!fs) {
+      if (vs) SDL_ReleaseGPUShader(device_, vs);
+      return nullptr;
+    }
+    return reinterpret_cast<Program>(new SdlProgram{vs, fs, reflection_of(*vt), reflection_of(*ft), true});
   }
   Program embedded_program(std::string_view vertex_name, std::string_view fragment_name, std::string* error) override {
+    if (ahead_) return ahead_program(vertex_name, fragment_name, error);
     SDL_GPUShader* vs = shader(vertex_name, SDL_GPU_SHADERSTAGE_VERTEX, error);
     SDL_GPUShader* fs = vs ? shader(fragment_name, SDL_GPU_SHADERSTAGE_FRAGMENT, error) : nullptr;
     if (!fs) {
@@ -259,8 +275,8 @@ class GfxSdl final : public Gfx {
     pi.vertex_input_state.num_vertex_attributes = static_cast<Uint32>(attributes.size());
     pi.primitive_type = d.topology == Topology::triangle_strip ? SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    pi.rasterizer_state.cull_mode = d.cull == Cull::none ? SDL_GPU_CULLMODE_NONE : d.cull == Cull::back ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_FRONT;
-    pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    pi.rasterizer_state.cull_mode = d.cull == Cull::none ? SDL_GPU_CULLMODE_NONE : (d.cull == Cull::back) != program->gl_layout ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_FRONT;
+    pi.rasterizer_state.front_face = ahead_ ? SDL_GPU_FRONTFACE_CLOCKWISE : SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     pi.depth_stencil_state.enable_depth_test = d.depth_test;
     pi.depth_stencil_state.enable_depth_write = d.depth_write;
     pi.depth_stencil_state.compare_op = sdl_compare(d.depth_compare);
@@ -309,6 +325,7 @@ class GfxSdl final : public Gfx {
   void finish() override { SDL_WaitForGPUIdle(device_); }
 
   void begin_pass(const PassDesc& pass) override {
+    if (ahead_ && !current()) begin_frame();  // GL has no frame to open, so a pass written for it may not.
     SDL_GPUColorTargetInfo ct[8]{};
     const int count = std::min<int>(8, static_cast<int>(pass.colours.size()));
     for (int i = 0; i < count; i++) {
@@ -476,8 +493,47 @@ class GfxSdl final : public Gfx {
   }
 
   SDL_GPUCommandBuffer* adopted_ = nullptr;
+  std::span<const TextShader> shaders_of_text_;
+  AheadFinder ahead_ = nullptr;
 
  private:
+  SDL_GPUShader* ahead_stage(std::string_view key, SDL_GPUShaderStage stage, const detail::ShaderReflection*& reflection, std::string* error) {
+    AheadShader found;
+    if (!ahead_(key, found)) return say(error, "a shader wasn't compiled ahead: " + std::string(key.substr(0, 80))), nullptr;
+    reflection = found.reflection;
+    SDL_GPUShaderCreateInfo info{};
+    info.stage = stage;
+    info.num_samplers = static_cast<Uint32>(found.reflection->sampler_count);
+    info.num_uniform_buffers = found.reflection->field_count ? 1 : 0;
+    std::string msl;
+    if (format_ == SDL_GPU_SHADERFORMAT_SPIRV) {
+      if (!found.spv) return say(error, "a shader was compiled ahead for Metal, and this device takes SPIR-V"), nullptr;
+      info.code = found.spv;
+      info.code_size = found.spv_size;
+      info.entrypoint = "main";
+    } else {
+      if (!found.msl) return say(error, "a shader was compiled ahead as SPIR-V, and this device takes MSL"), nullptr;
+      msl = unfuse(found.msl);
+      info.code = reinterpret_cast<const Uint8*>(msl.c_str());
+      info.code_size = msl.size();
+      info.entrypoint = "main0";
+    }
+    info.format = format_;
+    SDL_GPUShader* out = SDL_CreateGPUShader(device_, &info);
+    if (!out) say(error, SDL_GetError());
+    return out;
+  }
+  Program ahead_program(std::string_view vertex, std::string_view fragment, std::string* error) {
+    const detail::ShaderReflection* vr = nullptr;
+    const detail::ShaderReflection* fr = nullptr;
+    SDL_GPUShader* vs = ahead_stage(vertex, SDL_GPU_SHADERSTAGE_VERTEX, vr, error);
+    SDL_GPUShader* fs = vs ? ahead_stage(fragment, SDL_GPU_SHADERSTAGE_FRAGMENT, fr, error) : nullptr;
+    if (!fs) {
+      if (vs) SDL_ReleaseGPUShader(device_, vs);
+      return nullptr;
+    }
+    return reinterpret_cast<Program>(new SdlProgram{vs, fs, vr, fr});
+  }
   /** The open frame's or the caller's command buffer, or null. */
   SDL_GPUCommandBuffer* current() const { return adopted_ ? adopted_ : frame_; }
   /** Where a copy goes: the frame's, or one of its own, submitted at once by done(). */
@@ -530,7 +586,33 @@ class GfxSdl final : public Gfx {
     return out;
   }
 
+  const TextShader* text_shader(std::string_view text) const {
+    const std::uint64_t digest = text_digest(text);
+    for (const TextShader& s : shaders_of_text_)
+      if (s.digest == digest) return &s;
+    return nullptr;
+  }
+  SDL_GPUShader* text_stage(const TextShader& s, SDL_GPUShaderStage stage, std::string* error) {
+    if (format_ != SDL_GPU_SHADERFORMAT_SPIRV) return say(error, "text shaders are SPIR-V, and this device doesn't take it"), nullptr;
+    SDL_GPUShaderCreateInfo info{};
+    info.stage = stage;
+    info.num_samplers = static_cast<Uint32>(s.sampler_count);
+    info.num_uniform_buffers = s.uniforms ? 1 : 0;
+    info.code = s.spv;
+    info.code_size = s.spv_size;
+    info.entrypoint = "main";
+    info.format = format_;
+    SDL_GPUShader* out = SDL_CreateGPUShader(device_, &info);
+    if (!out) return say(error, SDL_GetError()), nullptr;
+    return out;
+  }
+  const detail::ShaderReflection* reflection_of(const TextShader& s) {
+    reflections_.push_back({"text", 0, nullptr, 0, s.samplers, s.sampler_count});
+    return &reflections_.back();
+  }
+
   SDL_GPUDevice* device_;
+  std::deque<detail::ShaderReflection> reflections_;
   SDL_GPUShaderFormat format_;
   SDL_GPUCommandBuffer* frame_ = nullptr;
   SDL_GPURenderPass* pass_ = nullptr;
@@ -547,5 +629,8 @@ Texture sdl_wrap_texture(Gfx&, SDL_GPUTexture* texture, SDL_GPUTextureFormat for
 }
 
 void sdl_use_command_buffer(Gfx& gfx, SDL_GPUCommandBuffer* cmd) { static_cast<GfxSdl&>(gfx).adopted_ = cmd; }
+
+void sdl_use_text_shaders(Gfx& gfx, std::span<const TextShader> shaders) { static_cast<GfxSdl&>(gfx).shaders_of_text_ = shaders; }
+void sdl_use_ahead_shaders(Gfx& gfx, AheadFinder find) { static_cast<GfxSdl&>(gfx).ahead_ = find; }
 
 }  // namespace keel::gpu

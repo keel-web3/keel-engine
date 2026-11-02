@@ -1,0 +1,27 @@
+{
+ "work": "wasm-only",
+ "collection": "0x56C7F8fa93c3E1290D30f4544e3030e4d03C9772",
+ "direct": "0xc4e354b5758ee3f09020f828e0be519b9d9edcb93d63da5ac5a7def6ba95dc5f",
+ "routes": [
+  {
+   "name": "web3gateway.dev",
+   "error": "fetch failed"
+  },
+  {
+   "name": "w3link.io",
+   "status": 200,
+   "bytes": 225542,
+   "ms": 1171,
+   "sha256": "0xc4e354b5758ee3f09020f828e0be519b9d9edcb93d63da5ac5a7def6ba95dc5f",
+   "sameAsEthCall": true
+  },
+  {
+   "name": "w3link.io chain id",
+   "status": 200,
+   "bytes": 225542,
+   "ms": 1249,
+   "sha256": "0xc4e354b5758ee3f09020f828e0be519b9d9edcb93d63da5ac5a7def6ba95dc5f",
+   "sameAsEthCall": true
+  }
+ ]
+}

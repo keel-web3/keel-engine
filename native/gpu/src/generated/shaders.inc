@@ -428,9 +428,7 @@ inline constexpr unsigned char k_keelmesh_bloom_frag_spv[] = {
   0xb8,0x01,0x00,0x00,0x24,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x93,0x01,0x00,0x00,0xb9,0x01,0x00,0x00,0xfd,0x00,0x01,0x00,
   0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -687,6 +685,8 @@ fragment main0_out main0(constant KeelUniforms& _194 [[buffer(0)]], texture2d<fl
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_bloom_cached_frag_spv[] = {
@@ -1094,9 +1094,7 @@ inline constexpr unsigned char k_keelmesh_bloom_cached_frag_spv[] = {
   0x93,0x01,0x00,0x00,0x94,0x01,0x00,0x00,0x95,0x01,0x00,0x00,0x24,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x70,0x01,0x00,0x00,
   0x96,0x01,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_cached_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_cached_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -1336,6 +1334,8 @@ fragment main0_out main0(constant KeelUniforms& _214 [[buffer(0)]], texture2d<fl
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_cached_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_bloom_emission_frag_spv[] = {
@@ -1440,9 +1440,7 @@ inline constexpr unsigned char k_keelmesh_bloom_emission_frag_spv[] = {
   0x0a,0x00,0x00,0x00,0x57,0x00,0x00,0x00,0x56,0x00,0x00,0x00,0x55,0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x19,0x00,0x00,0x00,
   0xfe,0x00,0x02,0x00,0x57,0x00,0x00,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_emission_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_emission_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -1496,6 +1494,8 @@ fragment main0_out main0(constant KeelUniforms& _72 [[buffer(0)]], texture2d<flo
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_emission_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_bloom_horizontal_frag_spv[] = {
@@ -1639,9 +1639,7 @@ inline constexpr unsigned char k_keelmesh_bloom_horizontal_frag_spv[] = {
   0x1e,0x00,0x00,0x00,0x1e,0x00,0x00,0x00,0x3d,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x85,0x00,0x00,0x00,0x89,0x00,0x00,0x00,
   0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_horizontal_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_horizontal_frag_msl[] = R"KEELMSL(#include <metal_stdlib>
 #include <simd/simd.h>
 
@@ -1706,6 +1704,8 @@ fragment main0_out main0(constant KeelUniforms& _52 [[buffer(0)]], texture2d<flo
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_horizontal_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_bloom_mask_frag_spv[] = {
@@ -1829,9 +1829,7 @@ inline constexpr unsigned char k_keelmesh_bloom_mask_frag_spv[] = {
   0x3a,0x00,0x00,0x00,0xf8,0x00,0x02,0x00,0x3c,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x6e,0x00,0x00,0x00,0x77,0x00,0x00,0x00,
   0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_mask_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_mask_frag_msl[] = R"KEELMSL(#include <metal_stdlib>
 #include <simd/simd.h>
 
@@ -1889,6 +1887,8 @@ fragment main0_out main0(constant KeelUniforms& _27 [[buffer(0)]], texture2d<flo
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_mask_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_bloom_reduce_frag_spv[] = {
@@ -1985,9 +1985,7 @@ inline constexpr unsigned char k_keelmesh_bloom_reduce_frag_spv[] = {
   0x3e,0x00,0x03,0x00,0x1f,0x00,0x00,0x00,0x5c,0x00,0x00,0x00,0xf9,0x00,0x02,0x00,0x20,0x00,0x00,0x00,0xf8,0x00,0x02,0x00,
   0x22,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x54,0x00,0x00,0x00,0x5d,0x00,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_reduce_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_reduce_frag_msl[] = R"KEELMSL(#include <metal_stdlib>
 #include <simd/simd.h>
 
@@ -2039,6 +2037,8 @@ fragment main0_out main0(texture2d<float> uEmission [[texture(0)]], sampler uEmi
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_reduce_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_bloom_vertical_frag_spv[] = {
@@ -2379,9 +2379,7 @@ inline constexpr unsigned char k_keelmesh_bloom_vertical_frag_spv[] = {
   0x50,0x00,0x07,0x00,0x3d,0x00,0x00,0x00,0x4c,0x01,0x00,0x00,0x49,0x01,0x00,0x00,0x4a,0x01,0x00,0x00,0x4b,0x01,0x00,0x00,
   0x4f,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x1d,0x01,0x00,0x00,0x4c,0x01,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_bloom_vertical_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_bloom_vertical_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -2592,6 +2590,8 @@ fragment main0_out main0(constant KeelUniforms& _99 [[buffer(0)]], texture2d<flo
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_bloom_vertical_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_fullscreen_vert_spv[] = {
@@ -2662,9 +2662,7 @@ inline constexpr unsigned char k_keelmesh_fullscreen_vert_spv[] = {
   0x2a,0x00,0x00,0x00,0x21,0x00,0x00,0x00,0x22,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x2a,0x00,0x00,0x00,0x28,0x00,0x00,0x00,
   0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_fullscreen_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_fullscreen_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -2698,6 +2696,8 @@ vertex main0_out main0(uint gl_VertexIndex [[vertex_id]])
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_fullscreen_vert_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_gbuffer_frag_spv[] = {
@@ -4376,9 +4376,7 @@ inline constexpr unsigned char k_keelmesh_gbuffer_frag_spv[] = {
   0xeb,0x03,0x00,0x00,0xec,0x03,0x00,0x00,0xed,0x03,0x00,0x00,0xee,0x03,0x00,0x00,0xa8,0x00,0x04,0x00,0x57,0x00,0x00,0x00,
   0xf0,0x03,0x00,0x00,0xef,0x03,0x00,0x00,0xfe,0x00,0x02,0x00,0xf0,0x03,0x00,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_gbuffer_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_gbuffer_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -5125,6 +5123,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _1029 
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_gbuffer_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_mesh_vert_spv[] = {
@@ -5484,9 +5484,7 @@ inline constexpr unsigned char k_keelmesh_mesh_vert_spv[] = {
   0x32,0x01,0x00,0x00,0x00,0x01,0x00,0x00,0x41,0x00,0x05,0x00,0x33,0x01,0x00,0x00,0x34,0x01,0x00,0x00,0xfa,0x00,0x00,0x00,
   0x38,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x34,0x01,0x00,0x00,0x32,0x01,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_mesh_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_mesh_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -5612,6 +5610,8 @@ vertex main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _29 [[bu
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_mesh_vert_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_paint_frag_spv[] = {
@@ -10946,9 +10946,7 @@ inline constexpr unsigned char k_keelmesh_paint_frag_spv[] = {
   0xda,0x15,0x00,0x00,0xdb,0x15,0x00,0x00,0xf9,0x00,0x02,0x00,0x91,0x15,0x00,0x00,0xf8,0x00,0x02,0x00,0x91,0x15,0x00,0x00,
   0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_paint_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_paint_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -13825,6 +13823,8 @@ fragment main0_out main0(constant KeelUniforms& _937 [[buffer(0)]], texture2d_ar
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_paint_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_particle_frag_spv[] = {
@@ -14178,9 +14178,7 @@ inline constexpr unsigned char k_keelmesh_particle_frag_spv[] = {
   0x5c,0x01,0x00,0x00,0x5d,0x01,0x00,0x00,0x5e,0x01,0x00,0x00,0x63,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x4f,0x01,0x00,0x00,
   0x5f,0x01,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_particle_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_particle_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -14364,6 +14362,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _354 [
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_particle_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_particle_vert_spv[] = {
@@ -15877,9 +15877,7 @@ inline constexpr unsigned char k_keelmesh_particle_vert_spv[] = {
   0x4e,0x06,0x00,0x00,0x2c,0x04,0x00,0x00,0xad,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x4e,0x06,0x00,0x00,0x4d,0x06,0x00,0x00,
   0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_particle_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_particle_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -16390,6 +16388,8 @@ vertex main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _1043 [[
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_particle_vert_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_particle_gl_vert_spv[] = {
@@ -17907,9 +17907,7 @@ inline constexpr unsigned char k_keelmesh_particle_gl_vert_spv[] = {
   0x2c,0x04,0x00,0x00,0xad,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x4e,0x06,0x00,0x00,0x4d,0x06,0x00,0x00,0xfd,0x00,0x01,0x00,
   0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_particle_gl_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_particle_gl_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -18422,6 +18420,8 @@ vertex main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _1043 [[
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_particle_gl_vert_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_shadow_frag_spv[] = {
@@ -19200,9 +19200,7 @@ inline constexpr unsigned char k_keelmesh_shadow_frag_spv[] = {
   0x5f,0x03,0x00,0x00,0xa8,0x00,0x04,0x00,0x3a,0x00,0x00,0x00,0x61,0x03,0x00,0x00,0x60,0x03,0x00,0x00,0xfe,0x00,0x02,0x00,
   0x61,0x03,0x00,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_shadow_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_shadow_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -19548,6 +19546,8 @@ fragment void main0(main0_in in [[stage_in]])
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_shadow_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_sprite_frag_spv[] = {
@@ -19622,9 +19622,7 @@ inline constexpr unsigned char k_keelmesh_sprite_frag_spv[] = {
   0x0c,0x00,0x00,0x00,0x28,0x00,0x00,0x00,0x27,0x00,0x00,0x00,0x26,0x00,0x00,0x00,0x02,0x00,0x00,0x00,0x17,0x00,0x00,0x00,
   0xfe,0x00,0x02,0x00,0x28,0x00,0x00,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_sprite_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_sprite_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -19663,6 +19661,8 @@ fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> sprite [[tex
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_sprite_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_sprite_vert_spv[] = {
@@ -19730,9 +19730,7 @@ inline constexpr unsigned char k_keelmesh_sprite_vert_spv[] = {
   0x15,0x00,0x00,0x00,0x17,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0x29,0x00,0x00,0x00,0x27,0x00,0x00,0x00,0xfd,0x00,0x01,0x00,
   0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_sprite_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_sprite_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -19773,6 +19771,8 @@ vertex main0_out main0(main0_in in [[stage_in]])
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_sprite_vert_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_volume_frag_spv[] = {
@@ -21155,9 +21155,7 @@ inline constexpr unsigned char k_keelmesh_volume_frag_spv[] = {
   0xb5,0x05,0x00,0x00,0x01,0x00,0x00,0x00,0x2b,0x00,0x00,0x00,0xb4,0x05,0x00,0x00,0x0a,0x01,0x00,0x00,0x99,0x00,0x00,0x00,
   0x3e,0x00,0x03,0x00,0xac,0x05,0x00,0x00,0xb5,0x05,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_volume_frag_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_volume_frag_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -21743,6 +21741,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _940 [
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_volume_frag_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_volume_vert_spv[] = {
@@ -21973,9 +21973,7 @@ inline constexpr unsigned char k_keelmesh_volume_vert_spv[] = {
   0x41,0x00,0x05,0x00,0x35,0x00,0x00,0x00,0xc5,0x00,0x00,0x00,0x76,0x00,0x00,0x00,0x4d,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,
   0xc5,0x00,0x00,0x00,0xc4,0x00,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_volume_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_volume_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -22075,6 +22073,8 @@ vertex main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _76 [[bu
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_volume_vert_msl[] = "";
 #endif
 
 inline constexpr unsigned char k_keelmesh_volume_gl_vert_spv[] = {
@@ -22309,9 +22309,7 @@ inline constexpr unsigned char k_keelmesh_volume_gl_vert_spv[] = {
   0x35,0x00,0x00,0x00,0xc5,0x00,0x00,0x00,0x76,0x00,0x00,0x00,0x4d,0x00,0x00,0x00,0x3e,0x00,0x03,0x00,0xc5,0x00,0x00,0x00,
   0xc4,0x00,0x00,0x00,0xfd,0x00,0x01,0x00,0x38,0x00,0x01,0x00,
 };
-#ifdef _MSC_VER
-inline constexpr char k_keelmesh_volume_gl_vert_msl[] = "";
-#else
+#ifdef __APPLE__
 inline constexpr char k_keelmesh_volume_gl_vert_msl[] = R"KEELMSL(#pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -22413,6 +22411,8 @@ vertex main0_out main0(main0_in in [[stage_in]], constant KeelUniforms& _76 [[bu
 }
 
 )KEELMSL";
+#else
+inline constexpr char k_keelmesh_volume_gl_vert_msl[] = "";
 #endif
 
 struct EmbeddedShader { const char* name; const unsigned char* spv; unsigned spv_size; const char* msl; };

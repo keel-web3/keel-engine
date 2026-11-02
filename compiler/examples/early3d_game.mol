@@ -1,0 +1,102 @@
+// The space game on the early 3D, fixed GPU and early shaders classes, from one source. The cuts live beside what they cut, in
+// ship.mol and dock.mol. Each ship is its real recipe. `mesh` and `far` are the triangles of its near and far levels,
+// `view` is the sprite fallback past them, and each console says what differs in a `fix` of its own.
+// Build it with `molten build --target n64 early3d_game.mol`.
+
+module space.early3d_game
+
+use space.hull
+use space.ship
+use space.dock
+
+target n64 {
+  fix ship(seed: 7, role: fighter).art mesh: 240 far: 64 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 200 far: 56 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 320 far: 96 view: eight size: 32 colours: 15 as: station
+}
+
+// The PS1 has no depth buffer, so the station keeps fewer triangles to sort.
+target ps1 {
+  fix ship(seed: 21, role: freighter).art mesh: 200 far: 64 view: eight size: 32 colours: 15 as: station
+}
+
+// VDP1 draws quads one at a time, so pirates are always eight views here, and only the station and player are meshes.
+target saturn {
+  fix ship(seed: 7, role: fighter).art mesh: 120 far: 40 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 0 far: 0 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 120 far: 40 view: eight size: 32 colours: 15 as: station
+}
+
+// The DS holds 2048 polygons a frame, and its screen is smaller, so far levels start sooner and cost less.
+target ds {
+  fix ship(seed: 21, role: freighter).art mesh: 240 far: 48 view: eight size: 32 colours: 15 as: station
+}
+
+// A fixed GPU turns vertices for itself, so these keep much more of the recipe. Past that it's the same game.
+target psp {
+  fix ship(seed: 7, role: fighter).art mesh: 700 far: 200 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 500 far: 160 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 900 far: 240 view: eight size: 32 colours: 15 as: station
+}
+
+target gamecube {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target wii {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target 3ds {
+  fix ship(seed: 7, role: fighter).art mesh: 700 far: 200 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 500 far: 160 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 900 far: 240 view: eight size: 32 colours: 15 as: station
+}
+
+target new3ds {
+  fix ship(seed: 7, role: fighter).art mesh: 1200 far: 300 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 800 far: 240 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1500 far: 400 view: eight size: 32 colours: 15 as: station
+}
+
+target dreamcast {
+  fix ship(seed: 7, role: fighter).art mesh: 700 far: 200 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 500 far: 160 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 900 far: 240 view: eight size: 32 colours: 15 as: station
+}
+
+target ps2 {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target xbox {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+// The early shaders consoles turn every vertex in a shader of their own. They keep the whole of each recipe a fixed GPU
+// keeps, so the class adds no game of its own: what differs is only how the GPU draws.
+target ps3 {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target xbox360 {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target wiiu {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}

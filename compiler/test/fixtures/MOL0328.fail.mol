@@ -1,0 +1,5 @@
+// expect: MOL0328 line 4
+module fixture
+fn eight() -> i32 {
+  return 010
+}

@@ -1,0 +1,9 @@
+// pass: no diagnostics
+module fixture
+fn f(x: q8) -> q8 {
+  return x * x
+}
+
+fn g(x: q8) -> i32 {
+  return i32(x) & 1
+}

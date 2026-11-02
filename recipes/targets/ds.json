@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "blocksds",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,22 @@
   "lane": "open",
   "toolchain": {
     "name": "BlocksDS",
-    "host": "pc"
+    "host": "pc",
+    "probe": "/opt/wonderful/thirdparty/blocksds/core/version.txt",
+    "version": "BlocksDS through Wonderful, gcc-arm-none-eabi 16.2"
   },
   "tester": "melonds",
-  "proven": []
+  "proven": [
+    "replay on melonDS 1.1 with FreeBIOS, 2026-11-01"
+  ],
+  "machine": {
+    "plat": "ds"
+  },
+  "budgets": {
+    "rom": 33554432,
+    "ram": 3670016,
+    "texture": 131072,
+    "tris": 2048,
+    "lines": 263
+  }
 }
