@@ -1,0 +1,9 @@
+// expect: MOL0320 line 8
+module fixture
+
+kind Ship {
+  key id: u32
+  tier core
+
+  var hp: int in 1..10 = 0
+}

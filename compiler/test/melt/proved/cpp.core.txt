@@ -1,3 +1,6 @@
+dacos
+dasin
+dhypot
 fade
 fbm2
 fbm2_turn

@@ -115,7 +115,7 @@ fn span(seed: u32, n: u32, lo: f64, hi: f64) -> f64 {
 }
 
 fn whole(seed: u32, n: u32, lo: i32, hi: i32) -> i32 {
-  return lo + i32(floor(die(seed, n) * f64(hi - lo + 1)))
+  return lo + i32(floor(die(seed, n) * f64(hi - lo + 1)), trunc)
 }
 
 fn pick_of(seed: u32, n: u32, a: f64, b: f64, c: f64) -> f64 {
@@ -191,15 +191,15 @@ fn design(seed: u32, role: ShipRole, size: f64) -> Design {
   let length = span(d, 1, 15, 22) * big
   let wide = span(d, 2, 1.5, 2.1) * big * if role == freighter { 1.5 } else { 1 }
   let tall = wide * span(d, 3, 0.62, 0.8)
-  let sides = i32(pick_of(d, 4, 6, 8, 8))
+  let sides = i32(pick_of(d, 4, 6, 8, 8), trunc)
   let wing_span = (if role == freighter { span(d, 5, 0.5, 0.8) } else { span(d, 5, 2.4, 3.8) }) * wide
   let sweep = span(d, 6, 0.2, 0.9)
-  let nacelles = if role == fighter { i32(pick_of(d, 7, 0, 2, 2)) } else { 2 }
+  let nacelles = if role == fighter { i32(pick_of(d, 7, 0, 2, 2), trunc) } else { 2 }
   let after = if role == fighter { 8 } else { 7 }
-  let fin_count = whole(d, u32(after), 1, 2)
+  let fin_count = whole(d, u32(after, wrap), 1, 2)
   let tough = if role == fighter { 5200 } else if role == gunship { 26000 } else { 42000 }
   let freight = role == freighter
-  let n1 = u32(after) + 1
+  let n1 = u32(after, wrap) + 1
   let tip_right = span(d, n1, -0.05, 0.12)
   let n2 = n1 + if freight { 1 } else { 2 }
   let weapon_right = weapon_from(freight, die(d, n1 + 1))
@@ -238,7 +238,7 @@ fn gun_point(s: i32, each_side: i32, big: f64, length: f64, wide: f64, tall: f64
   let gx = (wide + wing_span * 0.55) * f64(sign)
   let gy = (y + tip_y) * 0.5 - tall * 0.05
   let gz = length * 0.02
-  return Hardpoint(6 + s * each_side + 1, 6 + s * each_side, Vec3(gx, gy, gz - length * 0.14), Vec3(gx, gy, gz), weapon, u8(s))
+  return Hardpoint(6 + s * each_side + 1, 6 + s * each_side, Vec3(gx, gy, gz - length * 0.14), Vec3(gx, gy, gz), weapon, u8(s, wrap))
 }
 
 fn turret_point(k: i32, count: i32, from: i32, length: f64, tall: f64) -> Hardpoint {
@@ -246,7 +246,7 @@ fn turret_point(k: i32, count: i32, from: i32, length: f64, tall: f64) -> Hardpo
   let z = mid + ((f64(k) + 0.5) / f64(count)) * (aft_of(length) - mid)
   let top = wrap(k, 2) == 0
   let y = (if top { 1 } else { -1 }) * tall * 0.95
-  return Hardpoint(from + k, if top { 1 } else { 0 }, Vec3(0, y * 1.2, z), Vec3(0, y, z), turret, u8(k + 2))
+  return Hardpoint(from + k, if top { 1 } else { 0 }, Vec3(0, y * 1.2, z), Vec3(0, y, z), turret, u8(k + 2, wrap))
 }
 
 fn side_engine(s: i32, each_side: i32, length: f64, wide: f64, tall: f64, wing_span: f64) -> Thruster {
@@ -490,7 +490,7 @@ fn mesh_of(d: Design, i: i32) -> [Vertex] {
   }
   let fins = fins_from(d)
   if i < 6 + 2 * per_side(d) {
-    let s = i32(floor(f64(i - 6) / f64(per_side(d))))
+    let s = i32(floor(f64(i - 6) / f64(per_side(d))), trunc)
     let k = wrap(i - 6, per_side(d))
     return if k == 0 { wing_of(d, d.wings[s]) } else if k == 1 { gun_of(d, d.hardpoints[s]) } else if k == 2 { nacelle_of(d, d.hulls[s]) } else { engine_of(d, d.thrusters[s]) }
   }
@@ -556,7 +556,7 @@ fn spheres_of(i: i32, p: PartSpec) -> [HitSphere] {
   let a = if axis == 0 { hy } else { hx }
   let b = if axis == 2 { hy } else { hz }
   let r = max(max(a, b), along * 0.25)
-  let count = i32(min(5, max(1, ceil(along / max(0.5, r)))))
+  let count = i32(min(5, max(1, ceil(along / max(0.5, r)))), trunc)
   let c = Vec3((p.lo.x + p.hi.x) / 2, (p.lo.y + p.hi.y) / 2, (p.lo.z + p.hi.z) / 2)
   let low = if axis == 0 { p.lo.x } else if axis == 1 { p.lo.y } else { p.lo.z }
   let step = along / f64(count)
@@ -577,7 +577,7 @@ fn packed(m: [Vertex], number: i32) -> [f32] {
 }
 
 fn packed_one(v: Vertex, number: i32) -> [f32] {
-  return list(i in 0..8, f32(if i == 0 { v.at.x } else if i == 1 { v.at.y } else if i == 2 { v.at.z } else if i == 3 { v.normal.x } else if i == 4 { v.normal.y } else if i == 5 { v.normal.z } else if i == 6 { f64(number) } else { f64(v.paint) }))
+  return list(i in 0..8, f32(if i == 0 { v.at.x } else if i == 1 { v.at.y } else if i == 2 { v.at.z } else if i == 3 { v.normal.x } else if i == 4 { v.normal.y } else if i == 5 { v.normal.z } else if i == 6 { f64(number) } else { f64(v.paint) }, near))
 }
 
 fn whole_ship(d: Design) -> [f32] {

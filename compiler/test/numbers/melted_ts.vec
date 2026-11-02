@@ -1,5 +1,5 @@
 # Rule: melted code gives what its JS source gives.
-# no-cut: let_mul let_add ret_mul neg_zero neg_zero_let neg_zero_mul count_half count_big sep binlit octlit hexc big let_big mix3 round_half product_big
+# no-cut: let_mul let_add ret_mul neg_zero neg_zero_let neg_zero_mul count_half count_big sep binlit octlit hexc big let_big mix3 round_half product_big word_or word_unsigned word_bits word_shift word_sum word_imul word_clz word_fround word_trunc word_compare word_step
 let_mul -> 10000000000
 let_add -> 4000000000
 ret_mul -> 10000000000
@@ -111,3 +111,159 @@ product_big 300 -1 -> -300
 product_big 300 0.5 -> 150
 product_big 300 2.5 -> 750
 product_big 300 300 -> 90000
+word_or 0 -> 0
+word_or 1 -> 1
+word_or -1 -> -1
+word_or 0.5 -> 0
+word_or 2.5 -> 2
+word_or 300 -> 300
+word_unsigned 0 -> 0
+word_unsigned 1 -> 1
+word_unsigned -1 -> 4294967295
+word_unsigned 0.5 -> 0
+word_unsigned 2.5 -> 2
+word_unsigned 300 -> 300
+word_bits 0 0 -> 15
+word_bits 0 1 -> 14
+word_bits 0 -1 -> -16
+word_bits 0 0.5 -> 15
+word_bits 0 2.5 -> 13
+word_bits 0 300 -> 291
+word_bits 1 0 -> 15
+word_bits 1 1 -> 15
+word_bits 1 -1 -> -15
+word_bits 1 0.5 -> 15
+word_bits 1 2.5 -> 13
+word_bits 1 300 -> 291
+word_bits -1 0 -> 255
+word_bits -1 1 -> 255
+word_bits -1 -1 -> -1
+word_bits -1 0.5 -> 255
+word_bits -1 2.5 -> 255
+word_bits -1 300 -> 511
+word_bits 0.5 0 -> 15
+word_bits 0.5 1 -> 14
+word_bits 0.5 -1 -> -16
+word_bits 0.5 0.5 -> 15
+word_bits 0.5 2.5 -> 13
+word_bits 0.5 300 -> 291
+word_bits 2.5 0 -> 15
+word_bits 2.5 1 -> 14
+word_bits 2.5 -1 -> -14
+word_bits 2.5 0.5 -> 15
+word_bits 2.5 2.5 -> 15
+word_bits 2.5 300 -> 291
+word_bits 300 0 -> 47
+word_bits 300 1 -> 46
+word_bits 300 -1 -> -4
+word_bits 300 0.5 -> 47
+word_bits 300 2.5 -> 45
+word_bits 300 300 -> 303
+word_shift 0 0 -> 0
+word_shift 0 1 -> 0
+word_shift 0 -1 -> 0
+word_shift 0 0.5 -> 0
+word_shift 0 2.5 -> 0
+word_shift 0 300 -> 0
+word_shift 1 0 -> 9
+word_shift 1 1 -> 8
+word_shift 1 -1 -> 8
+word_shift 1 0.5 -> 9
+word_shift 1 2.5 -> 8
+word_shift 1 300 -> 8
+word_shift -1 0 -> 6
+word_shift -1 1 -> 6
+word_shift -1 -1 -> 6
+word_shift -1 0.5 -> 6
+word_shift -1 2.5 -> 6
+word_shift -1 300 -> 6
+word_shift 0.5 0 -> 0
+word_shift 0.5 1 -> 0
+word_shift 0.5 -1 -> 0
+word_shift 0.5 0.5 -> 0
+word_shift 0.5 2.5 -> 0
+word_shift 0.5 300 -> 0
+word_shift 2.5 0 -> 18
+word_shift 2.5 1 -> 17
+word_shift 2.5 -1 -> 16
+word_shift 2.5 0.5 -> 18
+word_shift 2.5 2.5 -> 16
+word_shift 2.5 300 -> 16
+word_shift 300 0 -> 2700
+word_shift 300 1 -> 2550
+word_shift 300 -1 -> 2400
+word_shift 300 0.5 -> 2700
+word_shift 300 2.5 -> 2475
+word_shift 300 300 -> 2400
+word_sum 0 -> 0
+word_sum 1 -> 2
+word_sum -1 -> -2
+word_sum 0.5 -> 0
+word_sum 2.5 -> 4
+word_sum 300 -> 600
+word_imul 0 0 -> 0
+word_imul 0 1 -> 0
+word_imul 0 -1 -> 0
+word_imul 0 0.5 -> 0
+word_imul 0 2.5 -> 0
+word_imul 0 300 -> 0
+word_imul 1 0 -> 0
+word_imul 1 1 -> 1
+word_imul 1 -1 -> -1
+word_imul 1 0.5 -> 0
+word_imul 1 2.5 -> 2
+word_imul 1 300 -> 300
+word_imul -1 0 -> 0
+word_imul -1 1 -> -1
+word_imul -1 -1 -> 1
+word_imul -1 0.5 -> 0
+word_imul -1 2.5 -> -2
+word_imul -1 300 -> -300
+word_imul 0.5 0 -> 0
+word_imul 0.5 1 -> 0
+word_imul 0.5 -1 -> 0
+word_imul 0.5 0.5 -> 0
+word_imul 0.5 2.5 -> 0
+word_imul 0.5 300 -> 0
+word_imul 2.5 0 -> 0
+word_imul 2.5 1 -> 2
+word_imul 2.5 -1 -> -2
+word_imul 2.5 0.5 -> 0
+word_imul 2.5 2.5 -> 4
+word_imul 2.5 300 -> 600
+word_imul 300 0 -> 0
+word_imul 300 1 -> 300
+word_imul 300 -1 -> -300
+word_imul 300 0.5 -> 0
+word_imul 300 2.5 -> 600
+word_imul 300 300 -> 90000
+word_clz 0 -> 32
+word_clz 1 -> 31
+word_clz -1 -> 0
+word_clz 0.5 -> 32
+word_clz 2.5 -> 30
+word_clz 300 -> 23
+word_fround 0 -> 0.1
+word_fround 1 -> 1.1
+word_fround -1 -> -0.9
+word_fround 0.5 -> 0.6
+word_fround 2.5 -> 2.6
+word_fround 300 -> 300.1
+word_trunc 0 -> inf
+word_trunc 1 -> 1
+word_trunc -1 -> -1
+word_trunc 0.5 -> inf
+word_trunc 2.5 -> 0.5
+word_trunc 300 -> 0.0033333333333333335
+word_compare 0 -> 0
+word_compare 1 -> 0
+word_compare -1 -> 1
+word_compare 0.5 -> 0
+word_compare 2.5 -> 0
+word_compare 300 -> 0
+word_step 0 -> 4
+word_step 1 -> 4
+word_step -1 -> 4294705156
+word_step 0.5 -> 4
+word_step 2.5 -> 12
+word_step 300 -> 1204

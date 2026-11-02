@@ -1,0 +1,6 @@
+// expect: MOL0319 line 5
+module fixture
+
+fn whole(x: f64) -> i32 {
+  return i32(x)
+}

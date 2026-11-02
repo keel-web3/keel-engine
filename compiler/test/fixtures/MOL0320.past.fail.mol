@@ -1,0 +1,6 @@
+// expect: MOL0320 line 5
+module fixture
+
+fn big(a: int in 0..0x7fffffffffffffff) -> i64 {
+  return i64(a + a, wrap)
+}

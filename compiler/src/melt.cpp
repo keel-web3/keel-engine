@@ -2,6 +2,7 @@
 // statements this pass takes. A body either reads to Molten whole, or the function stays as it is behind a `stub fn`.
 // Every name out is a name in; the only new ones are a local's later values, x_2, because Molten's let doesn't change.
 #include "melt.hpp"
+#include "numbers.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -741,6 +743,17 @@ class Reader {
       value = "-";
       i_ += 1;
     }
+    // std::numeric_limits<double>::infinity() is a word in Molten.
+    if (is("std") && is("numeric_limits", 2) && is("double", 4)) {
+      const std::string& what = at(7).text;
+      if (what == "infinity" || what == "quiet_NaN") {
+        c.type = "f64";
+        c.value = what == "infinity" ? "inf" : "nan";
+        consts.push_back(c);
+      }
+      skip_to_semicolon();
+      return;
+    }
     if (at().kind == Token::Number && is(";", 1)) {
       value += at().text;
       clean.push_back({Token::Done, "", 0});
@@ -1322,6 +1335,7 @@ struct Val {
   Wide whole = 0;
   double real = 0;
   std::string count = {};  // An i32 that says the same thing, for a list's length in JS.
+  bool spelled = false;  // Text with its own quotes, which a join can run into the next piece.
 };
 
 constexpr int kIf = 0, kOr = 10, kAnd = 20, kCompare = 30, kBits = 45, kAdd = 70, kMul = 80, kUnary = 90;
@@ -1441,6 +1455,8 @@ class Body {
     if (!is_number(a.type) || !is_number(b.type)) throw Stay{"`" + op + "` works on " + a.type + " and " + b.type, "Convert it in the source."};
     a = promote(a);
     b = promote(b);
+    a = js_number(a);  // A JS sum is on doubles, whatever `| 0` made its sides.
+    b = js_number(b);
     if (f_.ts && a.known && b.known) {  // JS does literal maths in f64, so it's done here, not left to an integer.
       return real_literal(op == "+" ? a.real + b.real : op == "-" ? a.real - b.real : op == "*" ? a.real * b.real : a.real / b.real);
     }
@@ -1470,8 +1486,53 @@ class Body {
     return whole_literal(wrap_to(r, type), type);
   }
 
+  Val js_number(const Val& v) { return f_.ts && int_type(v.type) ? as(v, "f64") : v; }
+
+  Val js_word(Wide value, const std::string& type) const {
+    Val out = whole_literal(value, type);
+    out.real = static_cast<double>(value);
+    return out;
+  }
+
+  // What JS's ToInt32 and ToUint32 do to a value. Reals are cut toward zero and wrap, and NaN and infinity give 0.
+  Val js_int32(const Val& v) {
+    if (v.known) {
+      if (!std::isfinite(v.real)) return js_word(0, "i32");
+      return js_word(wrap_to(static_cast<Wide>(std::fmod(std::trunc(v.real), 4294967296.0)), "i32"), "i32");
+    }
+    if (v.type == "i32") return v;
+    if (whole_.count(v.text) != 0) return {whole_.at(v.text), "i32", 100};
+    return {"i32(" + v.text + (is_float(v.type) ? ", trunc)" : ", wrap)"), "i32", 100};
+  }
+  Val js_uint32(const Val& v) {
+    if (v.type == "u32") return v;
+    Val whole = js_int32(v);
+    if (whole.known) return js_word(wrap_to(whole.whole, "u32"), "u32");
+    return {"u32(" + whole.text + ", wrap)", "u32", 100};
+  }
+
+  Val js_bits(const std::string& op, const std::string& out, const Val& a, const Val& b, int prec) {
+    if (!is_number(a.type) || !is_number(b.type)) throw Stay{"`" + op + "` works on " + a.type + " and " + b.type, "Convert it in the source."};
+    if (op == "<<" || op == ">>" || op == ">>>") {
+      Val x = op == ">>>" ? js_uint32(a) : js_int32(a), n = js_int32(b);
+      if (n.known) {
+        Wide count = n.whole & 31;
+        if (x.known) return js_word(wrap_to(op == "<<" ? x.whole * (Wide(1) << count) : x.whole >> count, x.type), x.type);
+        if (count == 0) return x;
+        return {x.type + "(" + wrap(x, 60, false) + " " + (op == ">>>" ? ">>" : op) + " " + decimal(count) + ", wrap)", x.type, 100};
+      }
+      if (x.known) x = cast(x, x.type);
+      return {x.type + "(" + wrap(x, 60, false) + " " + (op == ">>>" ? ">>" : op) + " (" + wrap(n, 50, false) + " & 31), wrap)", x.type, 100};
+    }
+    Val x = js_int32(a), y = js_int32(b);
+    if (x.known && y.known) return js_word(folded(op, x, y, "i32").whole, "i32");
+    if (op == "|" && y.known && y.whole == 0) return x;
+    if (op == "|" && x.known && x.whole == 0) return y;
+    return {wrap(x, prec, false) + " " + out + " " + wrap(y, prec, true), "i32", prec};
+  }
+
   Val bits(const std::string& op, const std::string& out, Val a, Val b, int prec) {
-    if (f_.ts) throw Stay{"a number is used as 32 bits", "Molten's numbers don't change type by operator: read it into a u32 first."};
+    if (f_.ts) return js_bits(op, out, a, b, prec);
     if (!is_int(a.type) || !is_int(b.type)) throw Stay{"`" + op + "` needs integers", "Convert it in the source."};
     bool shift = op == "<<" || op == ">>";
     if (shift) {
@@ -1503,8 +1564,8 @@ class Body {
     need(":");
     Val b = ternary();
     if (a.type != b.type && is_number(a.type) && is_number(b.type)) {
-      a = promote(a);
-      b = promote(b);
+      a = js_number(promote(a));
+      b = js_number(promote(b));
     }
     std::string type = a.type == b.type ? a.type : (is_number(a.type) && is_number(b.type) ? joined(a.type, b.type) : "");
     if (type.empty()) throw Stay{"the two sides of a ?: differ", "Make them one type."};
@@ -1592,8 +1653,8 @@ class Body {
     if (a.type == "text" || b.type == "text") throw Stay{"text is compared", "Compare an enum."};
     if (is_number(a.type) && is_number(b.type)) {
       if (a.type != b.type) {
-        a = promote(a);
-        b = promote(b);
+        a = js_number(promote(a));
+        b = js_number(promote(b));
       }
       std::string type = joined(a.type, b.type);
       if (type != "flexi" && type != "flexf") {
@@ -1610,7 +1671,6 @@ class Body {
     Val a = additive();
     while (is("<<") || is(">>") || is(">>>")) {
       std::string op = at().text;
-      if (op == ">>>") throw Stay{"a number is used as 32 bits", "Molten's numbers don't change type by operator: read it into a u32 first."};
       i_ += 1;
       a = bits(op, op, a, additive(), 60);
     }
@@ -1622,9 +1682,19 @@ class Body {
     while (is("+") || is("-")) {
       std::string op = at().text;
       i_ += 1;
-      a = binary(op, a, multiply(), kAdd);
+      Val b = multiply();
+      a = f_.ts && op == "+" && (a.type == "text" || b.type == "text") ? joined_text(a, b) : binary(op, a, b, kAdd);
     }
     return a;
+  }
+
+  // Two pieces of text, as one text with holes. A value stands in its hole as it is.
+  Val joined_text(const Val& a, const Val& b) {
+    if (a.type != "text" || b.type != "text") throw Stay{"a number joins text, and JS spells a number its own way", "Print it where it's shown."};
+    auto piece = [](const Val& v) { return v.spelled ? v.text.substr(1, v.text.size() - 2) : "{" + v.text + "}"; };
+    Val out{"\"" + piece(a) + piece(b) + "\"", "text", 100};
+    out.spelled = true;
+    return out;
   }
 
   Val multiply() {
@@ -1686,10 +1756,21 @@ class Body {
           v = cast({v.text + ".count", "i32", 100}, "u64");
         } else if (field == "data" && is("(") && is(")", 1) && !v.type.empty() && v.type[0] == '[') {
           i_ += 2;
-        } else if (field == "length" && f_.ts) {
+        } else if (field == "length" && f_.ts && v.type != "text") {
           std::string count = v.text + ".count";
           v = cast({count, "i32", 100}, "f64");
           v.count = count;
+        } else if (field == "length" && f_.ts && v.type == "text") {
+          std::string count = "utf16_size(" + v.text + ")";
+          v = cast({count, "i32", 100}, "f64");
+          v.count = count;
+        } else if (field == "charCodeAt" && f_.ts && v.type == "text" && is("(")) {
+          i_ += 1;
+          Val k = ternary();
+          need(")");
+          if (whole_.count(k.text) != 0) k = {whole_.at(k.text), "i32", 100};
+          if (!int_type(k.type) && k.type != "flexi") throw Stay{"text is read at a number that may not be whole", "Index by an integer."};
+          v = {"f64(utf16_at(" + v.text + ", " + as(k, "i32").text + "))", "f64", 100};
         } else if (is("(")) {
           throw Stay{"it calls a method, `" + field + "`", "Call a fn."};
         } else {
@@ -1726,6 +1807,23 @@ class Body {
       if (!accept(",")) break;
     }
     need(")");
+    if (name == "imul") {
+      if (args.size() != 2) throw Stay{"Math.imul takes two values", "Pass two."};
+      Val x = js_int32(args[0]), y = js_int32(args[1]);
+      if (x.known && y.known) return js_word(wrap_to(x.whole * y.whole, "i32"), "i32");
+      return {"i32(" + wrap(x, kMul, false) + " * " + wrap(y, kMul, true) + ", wrap)", "i32", 100};
+    }
+    if (name == "clz32" || name == "fround" || name == "trunc") {
+      if (args.size() != 1) throw Stay{"Math." + name + " takes one value", "Pass one."};
+      if (name == "clz32") {
+        Val x = js_uint32(args[0]);
+        return {"clz(" + (x.known ? cast(x, "u32").text : x.text) + ")", "i32", 100};
+      }
+      Val a = as_double(args[0]);
+      if (a.known) a = cast(a, "f64");
+      if (name == "fround") return {"f64(f32(" + a.text + ", near))", "f64", 100};
+      return {"if " + wrap(a, kCompare, false) + " < 0.0 { ceil(" + a.text + ") } else { floor(" + a.text + ") }", "f64", kIf};
+    }
     const std::string one = name == "sqrt" || name == "floor" || name == "ceil" || name == "abs" ? name : "";
     if (!one.empty()) {
       if (args.size() != 1) throw Stay{name + " takes one argument here", "Pass one."};
@@ -1780,7 +1878,14 @@ class Body {
       need(")");
       return v;
     }
-    if (t.kind == Token::Text) throw Stay{"it holds text", "Keep text out of a fn's maths."};
+    if (t.kind == Token::Text) {
+      static const std::regex plain("^[\"'`][A-Za-z0-9 |:_.,/-]*[\"'`]$");
+      if (!f_.ts || !std::regex_match(t.text, plain)) throw Stay{"it holds text", "Keep text out of a fn's maths."};
+      i_ += 1;
+      Val out{"\"" + t.text.substr(1, t.text.size() - 2) + "\"", "text", 100};
+      out.spelled = true;
+      return out;
+    }
     if (t.kind != Token::Word) throw Stay{"part of it doesn't read as Molten: `" + t.text + "`", "Split the line into plain steps."};
     if (t.text == "true" || t.text == "false") {
       i_ += 1;
@@ -1790,13 +1895,17 @@ class Body {
       i_ += 1;
       return {"inf", "f64", 100};
     }
+    if (t.text == "NaN" && f_.ts) {
+      i_ += 1;
+      return {"nan", "f64", 100};
+    }
     if (t.text == "function") throw Stay{"it makes a closure", "Molten has no closures: make it a fn."};
     if (t.text == "Math") {
       i_ += 1;
       need(".");
       std::string name = at().text;
       i_ += 1;
-      if (name == "sqrt" || name == "floor" || name == "ceil" || name == "abs" || name == "min" || name == "max") return call_math(name);
+      if (name == "sqrt" || name == "floor" || name == "ceil" || name == "abs" || name == "min" || name == "max" || name == "imul" || name == "clz32" || name == "fround" || name == "trunc") return call_math(name);
       throw Stay{"it calls Math." + name, "Molten has no " + name + " yet: keep this wrapped until it has one, with the same bits."};
     }
     if (t.text == "static_cast") {
@@ -1843,6 +1952,13 @@ class Body {
         Val v = ternary();
         need(")");
         return converted(v, name == "double" ? "f64" : name == "float" ? "f32" : "i32");
+      }
+      if (name == "std::isnan") {
+        need("(");
+        Val v = ternary();
+        need(")");
+        if (!is_float(v.type)) throw Stay{"it asks if a whole number is NaN", "Compare a real."};
+        return {wrap(v, kCompare, false) + " != " + wrap(v, kCompare, true), "bool", kCompare};
       }
       if (name.find("::") == std::string::npos && all_.count(name) != 0) return call_fn(name);
       throw Stay{"it calls `" + name + "`, which isn't in this melt", "Add its file to the melt, or give Molten the same function with the same bits."};
@@ -1962,14 +2078,16 @@ class Body {
     if (is("[") || is(".") || is("->")) throw Stay{"it writes into a list or a struct", "A fn is pure: return the new value."};
     std::string op = at().text;
     if (op == "++" || op == "--") throw Stay{"it counts a local up or down", LOOP_FIX};
-    if (op != "=" && op != "+=" && op != "-=" && op != "*=" && op != "/=" && op != "^=") throw Stay{"a call or step stands alone, so it's for its effect", "A fn is pure: use what it returns."};
+    bool js_word_op = f_.ts && (op == "|=" || op == "&=" || op == "<<=" || op == ">>=" || op == ">>>=");
+    if (op != "=" && op != "+=" && op != "-=" && op != "*=" && op != "/=" && op != "^=" && !js_word_op) throw Stay{"a call or step stands alone, so it's for its effect", "A fn is pure: use what it returns."};
     i_ += 1;
     Val v = ternary();
     if (!fake_semicolon_) need(";");
     Name old = names_.at(name);
     if (op != "=") {
       const std::string sym = op.substr(0, 1);
-      if (sym == "^") v = bits("^", "xor", {old.text, old.type, 100}, v, kBits);
+      if (js_word_op) v = js_bits(op.substr(0, op.size() - 1), op.substr(0, op.size() - 1), {old.text, old.type, 100}, v, op[0] == '|' ? 40 : 50);
+      else if (sym == "^") v = bits("^", "xor", {old.text, old.type, 100}, v, kBits);
       else v = binary(sym, {old.text, old.type, 100}, v, sym == "+" || sym == "-" ? kAdd : kMul);
     }
     v = as(v, old.type);
@@ -2322,6 +2440,10 @@ class Body {
       for_statement();
       return;
     }
+    if (!f_.ts && is("(") && is("void", 1) && is(")", 2) && at(3).kind == Token::Word && is(";", 4)) {
+      i_ += 5;  // `(void)x;` says a value goes unused, and does nothing.
+      return;
+    }
     if (is("while") || is("do")) throw Stay{"it loops, changing state from turn to turn", LOOP_FIX};
     if (is("switch") || is("try") || is("throw") || is("yield") || is("break") || is("continue")) throw Stay{"it uses `" + at().text + "`", "Molten has no such step: use an if."};
     if (f_.ts && (is("const") || is("let") || is("var"))) {
@@ -2487,6 +2609,19 @@ MeltResult melt(const MeltArgs& args) {
     reader.read(name, buffer.str(), lang == "ts");
   }
   reader.settle();
+  // A definition and its declaration can land overloads on one name. A count of arguments can't be called by mistake, so
+  // the first keeps the name. The same count could be.
+  for (Fn& a : reader.fns) {
+    for (Fn& b : reader.fns) {
+      if (&a >= &b || a.name != b.name || !a.has_body || !b.has_body || !a.status.empty() || !b.status.empty()) continue;
+      for (Fn* f : {&a, &b}) {
+        if (f == &a && a.params.size() != b.params.size()) continue;
+        f->status = "refused";
+        f->reason = "two functions share this name";
+        f->fix = "Give one its own name: a Molten name is one fn.";
+      }
+    }
+  }
   for (Const& a : reader.consts) {  // A Molten module has one of each name.
     for (const Const& b : reader.consts) {
       if (a.name == b.name && (a.type != b.type || a.value != b.value)) a.bad = "two consts share this name with different values";
@@ -2580,6 +2715,13 @@ MeltResult melt(const MeltArgs& args) {
       result.mol = render(args.module, names, reader, order, stubs);
       std::ofstream(out_path, std::ios::binary) << result.mol;
       std::ofstream(stub_path, std::ios::binary) << stubs;
+      // melt writes the plain conversions it has always written, and this says what each of them does.
+      if (rewrite_numbers(out_path.string()) != 0) {
+        std::ifstream again(out_path, std::ios::binary);
+        std::stringstream text;
+        text << again.rdbuf();
+        result.mol = text.str();
+      }
       Project project;
       Diagnostics diags;
       if (load_project({out_path.string()}, project, diags)) check_project(project, diags);

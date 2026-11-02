@@ -1,0 +1,23 @@
+module fixture
+
+kind Ship {
+  key id: u32
+  tier core
+
+  var hp: int in 0..1000 = 100
+  var top: int in 1.. = 1
+
+  rule hurt {
+    hp = clamp(hp - 255, 0, 1000)
+    top = max(top, 1)
+  }
+}
+
+fn half(x: int in 0..100) -> int in 0..50 {
+  return x >> 1
+}
+
+fn add(a: int in 0..9, b: int in 0..9) -> u8 {
+  let s = a + b
+  return u8(s * 2)
+}

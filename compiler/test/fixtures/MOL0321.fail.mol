@@ -1,0 +1,5 @@
+// expect: MOL0321 line 4
+module fixture
+fn sum(a: u8, b: u8) -> i32 {
+  return a + b
+}

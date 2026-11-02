@@ -1,0 +1,27 @@
+// run: replay test/fixtures/MOL0618.fail/main.run.json
+// expect: MOL0618
+module fixture
+
+event begin { seed: u32 }
+
+kind Count {
+  key id: u32
+  tier core
+
+  var n: i32 = 254
+  var low: u8 = 0
+
+  rule climb {
+    n = n + 1
+    low = u8(n, known)
+  }
+}
+
+state game {
+  var seed: u32 = 0
+
+  on begin(e) {
+    seed = e.seed
+    spawn Count { id: 1 }
+  }
+}

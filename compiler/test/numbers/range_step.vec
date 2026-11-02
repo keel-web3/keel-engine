@@ -1,0 +1,107 @@
+# Rule: `wraps` comes back round, `saturates` stops at the end, and a real with a step is a count of steps whose products round down.
+# no-cut: wraps_wide step_real step_int_wide
+wraps_up 9 0 -> 9
+wraps_up 9 1 -> 0
+wraps_up 0 -1 -> 9
+wraps_up 0 -30 -> 0
+wraps_up 9 30 -> 9
+wraps_up 5 -16 -> 9
+wraps_low 5 1 -> -5
+wraps_low -5 -1 -> 5
+wraps_low 5 0 -> 5
+wraps_low -5 0 -> -5
+wraps_wide 9223372036854775807 -> 9223372036854775807
+wraps_wide -9223372036854775808 -> -9223372036854775808
+wraps_one 7 -> 7
+wraps_one 8 -> 7
+wraps_one -2147483648 -> 7
+sat_up 9 1 -> 9
+sat_up 0 -1 -> 0
+sat_up 9 0 -> 9
+sat_up 0 0 -> 0
+sat_up 9 30 -> 9
+sat_up 0 -30 -> 0
+sat_low 5 1 -> 5
+sat_low -5 -1 -> -5
+sat_i32 2147483647 -> 100
+sat_i32 -2147483648 -> -100
+sat_i32 100 -> 100
+sat_i32 101 -> 100
+sat_i32 -101 -> -100
+wraps_then_read 9 1 -> 0
+wraps_literal -> 5
+sat_literal -> 0
+step_add 2048 -2048 -> 0
+step_add 2048 2048 -> 4096
+step_add -2048 -2048 -> -4096
+step_mul 256 256 -> 256
+step_mul 1 1 -> 0
+step_mul -1 1 -> -1
+step_mul 2048 2048 -> 16384
+step_mul -2048 2048 -> -16384
+step_mul 3 85 -> 0
+step_mul -3 85 -> -1
+step_mul_fine 1 1 -> 0
+step_mul_fine -1 1 -> -1
+step_mul_fine 8192 8192 -> 16384
+step_div 256 256 -> 256
+step_div -2048 1024 -> -512
+step_div 1 256 -> 1
+step_div -1 512 -> 0
+step_div 2048 256 -> 2048
+step_twice 3 -> 6
+step_wraps 256 1 -> 0
+step_wraps 256 0 -> 256
+step_wraps 128 128 -> 256
+step_wraps 128 129 -> 0
+step_sat 256 1 -> 256
+step_sat 256 256 -> 256
+step_sat 0 0 -> 0
+step_exact 256 -> 768
+step_real 128 -> 0.5
+step_real -1 -> -0.00390625
+step_real 2048 -> 8
+step_floor 128 -> 0
+step_floor -1 -> -1
+step_floor 2048 -> 8
+step_q8 -32768 -> -32768
+step_q8 32767 -> 32767
+q8_step -32768 -> -32768
+q8_step 32767 -> 32767
+q8_mul 256 256 -> 256
+q8_mul 32767 32767 -> -256
+q8_mul -32768 -32768 -> 0
+q8_mul 32767 -32768 -> 128
+q8_mul 3 85 -> 0
+q8_mul -3 85 -> -1
+shape_mul 256 256 -> 256
+shape_mul 32767 32767 -> -256
+shape_mul -32768 -32768 -> 0
+shape_mul 32767 -32768 -> 128
+shape_mul 3 85 -> 0
+shape_mul -3 85 -> -1
+step_near 383 -> 1
+step_near 384 -> 2
+step_near -384 -> -1
+step_near -385 -> -2
+step_near -383 -> -1
+step_ceil 1 -> 1
+step_ceil -1 -> 0
+step_trunc -1 -> 0
+step_trunc 255 -> 0
+step_round 128 -> 1
+step_round -128 -> 0
+step_clamp 25600 -> 100
+step_clamp -25600 -> -100
+step_to_q4 -1 -> -1
+step_to_q4 16 -> 1
+step_from_q4 3 -> 48
+step_int_wide 2048 -> 8
+step_int_wide -2048 -> -8
+edge_256 256 -> 256
+edge_256 0 -> 0
+edge_low -129 -> -129
+edge_low 0 -> 0
+between_add 300 10 -> 310
+between_add 0 0 -> 0
+accel_twice -> 32

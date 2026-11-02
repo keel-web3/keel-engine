@@ -1,0 +1,5 @@
+// expect: MOL0327 line 4
+module fixture
+fn big() -> f32 {
+  return 16777217
+}

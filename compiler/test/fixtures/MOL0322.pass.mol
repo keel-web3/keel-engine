@@ -1,0 +1,13 @@
+module fixture
+
+fn fits() -> i32 {
+  return 2000000000 + 147483647
+}
+
+fn wider() -> i64 {
+  return 2000000000 + 2000000000
+}
+
+fn meant() -> i32 {
+  return i32(2000000000 + 2000000000, wrap)
+}

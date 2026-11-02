@@ -26,9 +26,9 @@ fn wrap_i8(a: i8, n: i8) -> i8 {
 }
 
 fn sin_of(a: u8) -> i16 {
-  return i16(sin8(a))
+  return i16(sin8(a), floor)
 }
 
 fn cos_of(a: u8) -> i16 {
-  return i16(cos8(a))
+  return i16(cos8(a), floor)
 }

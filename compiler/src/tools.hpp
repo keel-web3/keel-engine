@@ -20,6 +20,7 @@ struct Args {
   std::string emcc = "emcc";
   bool json = false;
   bool write = false;
+  bool numbers = false;
   bool check = false;
   bool partial = false;
   bool keep_all = false;

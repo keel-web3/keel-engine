@@ -53,6 +53,22 @@ uint16_t rt_umin(uint16_t a, uint16_t b);
 uint16_t rt_umax(uint16_t a, uint16_t b);
 int16_t rt_wrap(int16_t a, int16_t n);
 int32_t rt_wrap32(int32_t a, int32_t n);
+uint32_t rt_udiv32(uint32_t a, uint32_t n);
+uint32_t rt_urem32(uint32_t a, uint32_t n);
+int32_t rt_div32(int32_t a, int32_t n);
+int32_t rt_rem32(int32_t a, int32_t n);
+int32_t rt_clz32(uint32_t x);
+uint32_t rt_rotl32(uint32_t x, uint8_t n, uint8_t width, uint32_t top);
+int32_t rt_wrap_range(int32_t v, int32_t low, int32_t span);
+int32_t rt_clamp32(int32_t v, int32_t lo, int32_t hi);
+int32_t rt_min32(int32_t a, int32_t b);
+int32_t rt_add32(int32_t a, int32_t b);
+int32_t rt_sub32(int32_t a, int32_t b);
+int32_t rt_max32(int32_t a, int32_t b);
+int32_t rt_step32(int32_t raw, uint8_t by, uint8_t how);
+int32_t rt_rdiv32(int32_t a, int32_t b);
+uint32_t rt_clampu32(uint32_t v, uint32_t hi);
+int16_t rt_step_down(int16_t raw, uint8_t by, uint8_t how);
 uint32_t rt_shl32(uint32_t a, uint8_t n);
 uint32_t rt_shr32(uint32_t a, uint8_t n);
 int32_t rt_sar32(int32_t a, uint8_t n);
@@ -95,6 +111,45 @@ int16_t rt_wrap(int16_t a, int16_t n) {
   int16_t m = (int16_t)(a % n);
   return m < 0 ? (int16_t)(m + n) : m;
 }
+int32_t rt_clamp32(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+int32_t rt_add32(int32_t a, int32_t b) { return a + b; }
+int32_t rt_sub32(int32_t a, int32_t b) { return a - b; }
+int32_t rt_min32(int32_t a, int32_t b) { return a < b ? a : b; }
+int32_t rt_max32(int32_t a, int32_t b) { return a > b ? a : b; }
+// As rt_step_down, for a value in a wider range.
+int32_t rt_step32(int32_t raw, uint8_t by, uint8_t how) {
+  int32_t down = rt_sar32(raw, by);
+  uint32_t rest = (uint32_t)raw & (rt_shl32(1, by) - 1u);
+  uint32_t half = rt_shl32(1, by - 1);
+  uint32_t top = (uint32_t)raw;
+  uint16_t high = (uint16_t)(top >> 16);  // 816-tcc gets `raw < 0` wrong here.
+  if (how == 1) return down + (rest != 0 ? 1 : 0);
+  if (how == 2) {
+    if ((high & 0x8000) == 0 || rest == 0) return down;
+    return down + 1;
+  }
+  if (how == 3) return down + (rest >= half ? 1 : 0);
+  return down + ((high & 0x8000) != 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0));
+}
+// Towards 0, 0 by 0, on magnitudes: SDCC's 32-bit division on an SM83 can't be trusted with a sign.
+int32_t rt_rdiv32(int32_t a, int32_t b) {
+  uint32_t x = a < 0 ? (uint32_t)0 - (uint32_t)a : (uint32_t)a, y = b < 0 ? (uint32_t)0 - (uint32_t)b : (uint32_t)b;
+  uint32_t q;
+  if (y == 0) return 0;
+  q = x / y;
+  return (a < 0) != (b < 0) ? (int32_t)((uint32_t)0 - q) : (int32_t)q;
+}
+uint32_t rt_clampu32(uint32_t v, uint32_t hi) { return v > hi ? hi : v; }
+// Raw fixed point down by `by` bits: 1 ceil, 2 trunc, 3 round, 4 near. A plain shift is floor.
+int16_t rt_step_down(int16_t raw, uint8_t by, uint8_t how) {
+  int16_t down = (int16_t)(raw >> by);
+  uint16_t rest = (uint16_t)raw & (uint16_t)((1u << by) - 1u);
+  uint16_t half = (uint16_t)(1u << (by - 1));
+  if (how == 1) return (int16_t)(down + (rest != 0 ? 1 : 0));
+  if (how == 2) return (int16_t)(down + (raw < 0 && rest != 0 ? 1 : 0));
+  if (how == 3) return (int16_t)(down + (rest >= half ? 1 : 0));
+  return (int16_t)(down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0)));
+}
 int32_t rt_wrap32(int32_t a, int32_t n) {
   if (n == 0 || n == -1) return 0;
   // On magnitudes: SDCC's 32-bit % on an SM83 gives the wrong sign for a negative count.
@@ -102,10 +157,62 @@ int32_t rt_wrap32(int32_t a, int32_t n) {
   if (left == 0 || a >= 0) return (int32_t)left;
   return (int32_t)((uint32_t)n - left);
 }
+uint32_t rt_magnitude(int32_t a) {
+  if (a < 0) return (uint32_t)0 - (uint32_t)a;
+  return (uint32_t)a;
+}
+// On magnitudes, for the same reason as rt_wrap32. A count of 0 gives 0, and the lowest value by -1 comes back round.
+uint32_t rt_udiv32(uint32_t a, uint32_t n) {
+  if (n == 0) return 0;
+  return a / n;
+}
+uint32_t rt_urem32(uint32_t a, uint32_t n) {
+  if (n == 0) return 0;
+  return a % n;
+}
+int32_t rt_div32(int32_t a, int32_t n) {
+  uint32_t q = rt_udiv32(rt_magnitude(a), rt_magnitude(n));
+  if (a < 0) q = (uint32_t)0 - q;
+  if (n < 0) q = (uint32_t)0 - q;
+  return (int32_t)q;
+}
+int32_t rt_rem32(int32_t a, int32_t n) {
+  uint32_t r = rt_urem32(rt_magnitude(a), rt_magnitude(n));
+  if (a < 0) r = (uint32_t)0 - r;
+  return (int32_t)r;
+}
+// A bit at a time: no 32-bit shift by a count, which some of these machines have no code for.
+int32_t rt_clz32(uint32_t x) {
+  int32_t n = 0;
+  if (x == 0) return 32;
+  while ((x & 0x80000000UL) == 0) {
+    x += x;
+    n += 1;
+  }
+  return n;
+}
+uint32_t rt_rotl32(uint32_t x, uint8_t n, uint8_t width, uint32_t top) {
+  n &= (uint8_t)(width - 1);
+  while (n != 0) {
+    uint8_t out = (x & top) != 0 ? 1 : 0;
+    x &= ~top;
+    x += x;
+    if (out) x |= 1;
+    n -= 1;
+  }
+  return x;
+}
+// Back round a range with its low end at `low`.
+int32_t rt_wrap_range(int32_t v, int32_t low, int32_t span) { return rt_wrap32(v - low, span) + low; }
 // 816-tcc has no shift of a 32-bit value by a count it can't see. A shift by a literal it does inline.
 uint32_t rt_shl32(uint32_t a, uint8_t n) { for (; n != 0; n -= 1) a = a << 1; return a; }
 uint32_t rt_shr32(uint32_t a, uint8_t n) { for (; n != 0; n -= 1) a = a >> 1; return a; }
-int32_t rt_sar32(int32_t a, uint8_t n) { for (; n != 0; n -= 1) a = a >> 1; return a; }
+// Its `>>` of a negative 32-bit value fills with zeros, so the sign is worked by hand.
+int32_t rt_sar32(int32_t a, uint8_t n) {
+  uint32_t v = a < 0 ? ~(uint32_t)a : (uint32_t)a;
+  for (; n != 0; n -= 1) v = v >> 1;
+  return a < 0 ? (int32_t)~v : (int32_t)v;
+}
 #ifndef HW_HAS_FAST_MATHS
 int16_t rt_qmul8(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * (int32_t)b) >> 8); }
 int16_t rt_qmul4(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * (int32_t)b) >> 4); }

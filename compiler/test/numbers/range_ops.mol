@@ -1,0 +1,42 @@
+// Rule: a range is worked out exactly, with no wrap at any machine width, and clamp stops at both ends.
+module range_ops
+
+fn range_sum(a: int in 0..4294967295, b: int in 0..4294967295) -> i64 {
+  return a + b
+}
+
+fn range_product(a: int in -4294967296..4294967296, b: int in 0..1048576) -> i64 {
+  return a * b
+}
+
+fn range_negate(a: int in -5000000000..5000000000) -> i64 {
+  return -a
+}
+
+fn range_shift(a: int in 0..1048575) -> i64 {
+  return a << 32
+}
+
+fn range_mixed(a: int in 0..255, b: i32) -> i64 {
+  return a + b
+}
+
+fn clamp_range(x: int in -1000..1000, low: int in -9..0, high: int in 1..9) -> i64 {
+  return clamp(x, low, high)
+}
+
+fn clamp_i32(x: i32, low: i32, high: i32) -> i32 {
+  return clamp(x, low, high)
+}
+
+fn clamp_u8(x: u8, low: u8, high: u8) -> u8 {
+  return clamp(x, low, high)
+}
+
+fn clamp_f64(x: f64, low: f64, high: f64) -> f64 {
+  return clamp(x, low, high)
+}
+
+fn range_narrow(a: int in 0..100, b: int in 0..100) -> u16 {
+  return u16((a + b) * 3)
+}

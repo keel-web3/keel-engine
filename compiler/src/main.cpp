@@ -25,6 +25,7 @@
 #include "targets.hpp"
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
+#include "numbers.hpp"
 
 using namespace molten;
 
@@ -32,7 +33,8 @@ namespace molten {
 
 static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
-    "molten fmt FILE [--write | --check]        one canonical format\n"
+    "molten numbers ENTRY [--target T] [--json]  what each fn can return; with a target, what holds each value\n"
+    "molten fmt FILE [--write | --check] [--numbers]   one canonical format; --numbers rewrites what the number rules refuse, keeping its result\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
@@ -70,6 +72,7 @@ Args parse_args(int argc, char** argv) {
     std::string s = argv[i];
     if (s == "--json") a.json = true;
     else if (s == "--write") a.write = true;
+    else if (s == "--numbers") a.numbers = true;
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--keep-all") a.keep_all = true;
@@ -198,6 +201,20 @@ int run_fmt(const Args& a) {
   buffer << in.rdbuf();
   std::string text = buffer.str();
   in.close();
+  if (a.numbers) {
+    // Keeps the file's layout: this only changes the numbers, and `fmt` alone does the rest.
+    int changes = rewrite_numbers(a.plain[0]);
+    std::ifstream again(a.plain[0], std::ios::binary);
+    std::stringstream after;
+    after << again.rdbuf();
+    if (!a.write) std::ofstream(a.plain[0], std::ios::binary) << text;
+    if (a.check) {
+      if (changes != 0) std::printf("%s has numbers to rewrite\n", a.plain[0].c_str());
+      return changes != 0 ? 1 : 0;
+    }
+    if (!a.write) std::fputs(after.str().c_str(), stdout);
+    return 0;
+  }
   auto module = parse_module(text, 0, diags);
   if (!module) return report(visible(project, diags), a.json, "error", false);
   std::string out = format_module(*module);
@@ -622,6 +639,7 @@ int main(int argc, char** argv) {
   if (command == "impact") return run_impact(args);
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
+  if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);

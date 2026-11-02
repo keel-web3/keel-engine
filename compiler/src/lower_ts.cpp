@@ -4,6 +4,10 @@
 // write to part of a struct or list makes a new one and everything else can share.
 #include "lower_ts.hpp"
 
+#include <regex>
+
+#include "runtime_dmath.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -308,7 +312,7 @@ class Lowering {
       return text;
     }
     if (t->kind != TK::Int) throw Unsupported{"a literal of type " + t->name};
-    if (t->frac > 0) return std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac));
+    if (t->frac > 0) return std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + (t->ranged ? "n" : "");
     return t->bits == 64 ? e.text + "n" : e.text;
   }
 
@@ -343,6 +347,12 @@ class Lowering {
   }
 
   std::string as(const Expr& e, const Type* want, int parent) {
+    if (want != nullptr && want->ranged && !want->write.empty() && written_past(e, want)) {
+      std::string v = e.type == want || wide(e.type) ? expr(e, 0) : convert(expr(e, kPrimary), e.type, project_.types->i64());
+      std::string low = exact_text(want->lo) + "n", high = exact_text(want->hi) + "n";
+      if (want->write == "wraps") return "M.wrap_range(" + v + ", " + low + ", " + high + ")";
+      return "M.bmin(M.bmax(" + v + ", " + low + "), " + high + ")";
+    }
     if (e.type == want || want == nullptr || !is_numeric(want) || !is_numeric(e.type)) return expr(e, parent);
     std::string same = convert("x", e.type, want);
     if (same == "x") return expr(e, parent);
@@ -380,6 +390,7 @@ class Lowering {
         if (e.text == "TICK" && e.type->frac > 0) return std::to_string(fixed_raw(120, e.type->frac));
         if (e.text == "TICK") return wide(e.type) ? "120n" : "120";
         if (e.text == "inf") return "Infinity";
+        if (e.text == "nan") return "NaN";
         if (e.text == "zeros") return "M.zero(" + ty(e.type) + ")";
         if (e.text == "tick") {
           uses_tick_ = true;
@@ -560,22 +571,89 @@ class Lowering {
     return out;
   }
 
+  bool saw_known_ = false;  // A tool build: this rule has a `known`, so its loop says which row it's on.
+
+  // Math.floor and friends need a number and give a whole one, so `to_int` keeps its one spelling.
+  std::string real_word(const Expr& e, const std::string& src) {
+    if (e.word == "floor") return "Math.floor(" + src + ")";
+    if (e.word == "ceil") return "Math.ceil(" + src + ")";
+    if (e.word == "round") return "M.round(" + src + ")";
+    return src;
+  }
+
+  std::string limit(long long v, bool big) { return std::to_string(v) + (big ? "n" : ""); }
+  std::string limit(const Type* t, bool high, bool big) {
+    Bounds b = bounds_of(t);
+    return exact_text(high ? b.hi : b.lo) + (big ? "n" : "");
+  }
+
+  // A conversion of `src`, a value of the type its argument has (a number, if that's real). `e.word` says what it does.
+  std::string cast_text(const Expr& e, const std::string& src) {
+    const Expr& x = *e.kids[1];
+    const Type* from = x.type;
+    const Type* to = e.type;
+    const std::string& word = e.word;
+    if (word == "bits") {
+      if (is_float(from)) {
+        std::string word_of = std::string(from->rank == 1 ? "M.f32_bits(" : "M.f64_bits(") + src + ")";
+        return wrapped(to, word_of);
+      }
+      if (is_float(to)) return std::string(to->rank == 1 ? "M.bits_f32(" : "M.bits_f64(") + src + ")";
+      return wrapped(to, src);
+    }
+    int by = to->frac - from->frac;
+    bool small_from = !wide(from);
+    if (word == "clamp") {
+      if (is_float(from)) {
+        if (to->frac > 0) return "M.clamp_fixed(" + src + ", " + std::to_string(to->frac) + ")";
+        return wide(to) ? "M.clamp_real64(" + src + ", " + limit(to, false, true) + ", " + limit(to, true, true) + ")" : "M.clamp_real(" + src + ", " + limit(to, false, false) + ", " + limit(to, true, false) + ")";
+      }
+      bool big = wide(to) || wide(from);
+      std::string value = src;
+      if (to->frac > 0 && from->frac == 0) {
+        // Whole numbers to steps, with the sum on BigInt where a number could round.
+        value = "(" + (wide(from) ? src : "BigInt(" + src + ")") + " * " + std::to_string(1 << to->frac) + "n)";
+        big = true;
+      } else if (by > 0) value = "(" + src + " * " + std::to_string(1 << by) + (wide(from) ? "n)" : ")");
+      else if (by < 0) value = "(" + src + " >> " + std::to_string(-by) + (wide(from) ? "n)" : ")");
+      std::string out = "M.clamp_int(" + value + ", " + limit(to, false, big) + ", " + limit(to, true, big) + ")";
+      if (wide(to)) return "BigInt(" + out + ")";
+      return big ? "Number(" + out + ")" : out;
+    }
+    if (is_float(from) && to->frac > 0) return "M.to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
+    if (is_float(from) && is_int(to)) return to_int(real_word(e, src), to);
+    if (from->frac > 0 && is_float(to) && wide(from)) return to->rank == 1 ? "Math.fround(M.f32_of(" + src + ") / " + std::to_string(1 << from->frac) + ")" : "(Number(" + src + ") / " + std::to_string(1 << from->frac) + ")";
+    if (from->frac > 0 && is_float(to)) return "(" + src + " / " + std::to_string(1 << from->frac) + ")";
+    if (by != 0 && is_int(to) && is_int(from) && from->ranged) {
+      if (by > 0) return convert("(" + src + " * " + std::to_string(1 << by) + "n)", project_.types->i64(), to);
+      static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+      auto hit = how.find(word);
+      std::string down = hit != how.end() ? "M.bstep_down(" + src + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")" : "(" + src + " >> " + std::to_string(-by) + "n)";
+      return convert(down, project_.types->i64(), to);
+    }
+    if (by != 0 && is_int(to) && is_int(from)) {
+      if (by > 0) return wrapped(to, (small_from ? src : convert(src, from, project_.types->i32())) + " * " + std::to_string(1 << by));
+      static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+      auto hit = how.find(word);
+      std::string down = hit != how.end() ? "M.step_down(" + src + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")" : src + " >> " + std::to_string(-by);
+      return wide(to) ? wrapped(to, "BigInt(" + down + ")") : wrapped(to, down);
+    }
+    return convert(src, from, to);
+  }
+
   std::string call_expr(const Expr& e) {
     switch (e.ref) {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
-        if (is_float(x.type) && e.type->frac > 0) return "M.to_fixed(" + as(x, project_.types->f64(), 0) + ", " + std::to_string(e.type->frac) + ")";
-        if (is_float(x.type) && is_int(e.type)) return to_int(as(x, project_.types->f64(), kPrimary), e.type);
-        if (x.type->frac > 0 && is_float(e.type)) return "(" + expr(x, kPrimary) + " / " + std::to_string(1 << x.type->frac) + ")";
-        if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
-          int by = e.type->frac - x.type->frac;
-          if (by > 0) return wrapped(e.type, (wide(x.type) ? convert(expr(x, kPrimary), x.type, project_.types->i32()) : expr(x, kMul)) + " * " + std::to_string(1 << by));
-          return wide(e.type) ? wrapped(e.type, "BigInt(" + expr(x, kPrimary) + " >> " + std::to_string(-by) + ")") : wrapped(e.type, expr(x, kPrimary) + " >> " + std::to_string(-by));
-        }
         if (x.type->kind == TK::Enum) return wide(e.type) ? "BigInt(" + expr(x, 0) + ")" : expr(x, 0);
         if (x.type->kind == TK::Bool) return wide(e.type) ? "(" + expr(x, kTernary + 1) + " ? 1n : 0n)" : "(" + expr(x, kTernary + 1) + " ? 1 : 0)";
         if (!is_numeric(e.type) || !is_numeric(x.type)) return expr(x, 0);
-        return convert(expr(x, kPrimary), x.type, e.type);
+        std::string src = is_float(x.type) ? as(x, project_.types->f64(), kPrimary) : expr(x, kPrimary);
+        if (e.word != "known" || !reached_.tools) return cast_text(e, src);
+        // In a run, a miss is reported. Shipped, it's the same conversion with no check.
+        saw_known_ = true;
+        const std::string& path = project_.files[size_t(e.span.file)].path;
+        return "((x_) => M.known(" + cast_text(e, "x_") + ", x_, " + std::to_string(x.type->frac) + ", " + std::to_string(e.type->frac) + ", " + js_string(path.substr(path.rfind('/') + 1) + ":" + std::to_string(e.span.line) + ": " + format_expr(e)) + "))(" + src + ")";
       }
       case Ref::Fn:
         return name_of(*e.decl) + "(" + call_args(e) + ")";
@@ -647,7 +725,6 @@ class Lowering {
     const Type* t = e.type;
     if (name == "round") {
       std::string inner = "M.round(" + as(*e.kids[1], project_.types->f64(), 0) + ")";
-      if (t->frac > 0) return "M.to_fixed(" + inner + ", " + std::to_string(t->frac) + ")";
       return is_int(t) ? to_int(inner, t) : convert(inner, project_.types->f64(), t);
     }
     if (name == "min" || name == "max") {
@@ -656,6 +733,11 @@ class Lowering {
       if (wide(t)) return std::string(name == "min" ? "M.bmin(" : "M.bmax(") + args + ")";
       return std::string(name == "min" ? "Math.min(" : "Math.max(") + args + ")";
     }
+    if (name == "clamp") {
+      std::string x = as(*e.kids[1], t, 0), low = as(*e.kids[2], t, 0), high = as(*e.kids[3], t, 0);
+      if (wide(t)) return "M.bmin(M.bmax(" + x + ", " + low + "), " + high + ")";
+      return "Math.min(Math.max(" + x + ", " + low + "), " + high + ")";
+    }
     if (name == "mix" || name == "wrap") {
       std::string args;
       for (size_t i = 1; i < e.kids.size(); i += 1) args += (i > 1 ? ", " : "") + as(*e.kids[i], t, 0);
@@ -663,7 +745,17 @@ class Lowering {
       // Through the type: a negative count can step past its lowest value, and `-5 % 5` is -0 in JS.
       return wrapped(t, "M.wrap(" + args + ")");
     }
+    if (name == "div" || name == "rem") return wrapped(t, "M." + name + "(" + as(*e.kids[1], t, 0) + ", " + as(*e.kids[2], t, 0) + ")");
+    if (name == "clz") return "M.clz(" + expr(*e.kids[1], 0) + ", " + std::to_string(e.kids[1]->type->bits) + ")";
+    if (name == "rotl") return wrapped(t, "M.rotl(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ", " + std::to_string(t->bits) + ")");
+    if (name == "datan2" || name == "dpow" || name == "dhypot") {
+      std::string out = "M." + name + "(";
+      for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + expr(*e.kids[i], 0);
+      return out + ")";
+    }
     if (name == "code_at") return "M.code_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
+    if (name == "utf16_at") return "M.utf16_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
+    if (name == "utf16_size") return "(" + expr(*e.kids[1], 0) + ").length";
     if (name == "floor") return real_call("Math.floor", e, t);
     if (name == "ceil") return real_call("Math.ceil", e, t);
     if (name == "sqrt") return real_call("Math.sqrt", e, t);
@@ -806,6 +898,7 @@ class Lowering {
       return "(" + a + (t->is_signed ? " >> " : " >>> ") + count + ")";
     }
     if (t->kind == TK::Int && t->frac > 0 && (op == "*" || op == "/")) {
+      if (t->ranged) return std::string(op == "*" ? "M.rmul(" : "M.rdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
       return std::string(op == "*" ? "M.qmul(" : "M.qdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
     }
     if (t->kind == TK::Vec3) {
@@ -2005,7 +2098,9 @@ class Lowering {
         cond += pad(2) + "if (!(" + test(*rule.cond, 0) + ")) continue\n";
       }
       std::string body;
+      saw_known_ = false;
       block(rule.body, 2, body);
+      if (saw_known_) prelude_ = pad(2) + "M.known_at(" + js_string(kind.name) + ", r)\n" + prelude_;
       std::string fn = prefix() + "rule_" + kind.name + "_" + rule.name;
       (rule.paused ? world.paused : world.rules).push_back(fn + "(w." + world_name() + table + world_args() + ")");
       rules_ += "// rule " + rule.name + ". From " + source_line(rule) + ", " + id + ".\nexport function " + fn + "(t" + any() + row_params() + ") {\n  for (let r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n}\n\n";
@@ -2222,12 +2317,22 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   return out;
 }
 
+// The rest of dmath is a few dozen KB of a file that may ship, so only a game that calls it carries it.
+std::string ts_runtime_for(const std::string& code) {
+  std::string out = kTsRuntime;
+  bool used = code.find("M.d") != std::string::npos && std::regex_search(code, std::regex("M\\.d(tan|atan2?|exp|log2?|log10|pow|cbrt|asin|acos|hypot)\\("));
+  auto put = [&](const std::string& mark, const std::string& text) { out.replace(out.find(mark), mark.size(), used ? text : ""); };
+  put("/*DMATH*/", MOLTEN_DMATH_JS);
+  put("/*DMATH-NAMES*/", MOLTEN_DMATH_NAMES);
+  return out;
+}
+
 bool write_ts_run(const LoweredTs& lowered, const std::string& dir, const std::string& host_js, std::string& error) {
   std::error_code ec;
   fs::create_directories(dir, ec);
   fs::path at(dir);
   std::ofstream(at / "game.ts", std::ios::binary) << lowered.code;
-  std::ofstream(at / "molten.js", std::ios::binary) << kTsRuntime;
+  std::ofstream(at / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
   std::ofstream(at / "molten.d.ts", std::ios::binary) << kTsRuntimeTypes;
   if (!host_js.empty()) std::ofstream(at / "host.js", std::ios::binary) << host_js;
   std::string main_text = kTsRunMain;
@@ -2310,7 +2415,7 @@ int run_build_browser(const Args& a) {
   std::error_code ec;
   fs::create_directories(dir, ec);
   std::ofstream(dir / "game.js", std::ios::binary) << lowered.code;
-  std::ofstream(dir / "molten.js", std::ios::binary) << kTsRuntime;
+  std::ofstream(dir / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
   std::ofstream(dir / "index.html", std::ios::binary) << kTsPage;
   fs::path host = fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js");
   bool has_host = false;

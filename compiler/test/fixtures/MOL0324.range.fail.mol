@@ -1,0 +1,6 @@
+// expect: MOL0324 line 5
+module fixture
+
+fn f(x: int in 0..100, n: int in 0..3) -> i64 {
+  return wrap(x, n)
+}

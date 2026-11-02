@@ -9,6 +9,12 @@
 
 namespace molten {
 
+// An exact whole number, wider than any value the language holds.
+__extension__ typedef __int128 Exact;
+std::string exact_text(Exact v);
+// A raw value of `frac` fraction bits, written as the number it is.
+std::string number_text(Exact raw, int frac);
+
 enum class TK {
   Error,     // Already reported. It matches anything, so one mistake gives one error.
   Void,
@@ -40,6 +46,11 @@ struct Type {
   bool is_signed = false;
   int rank = 0;
   int frac = 0;  // Fixed point: an Int whose raw value counts 1/2^frac. 0 for a plain integer.
+  // A range type: `int in lo..hi`, or a real with a step. lo and hi are raw values, and they're the whole of what it holds.
+  bool ranged = false;
+  Exact lo = 0, hi = 0;
+  std::string write;  // wraps or saturates: what a write outside the range does.
+  bool exact = false;  // Nothing written to it may have rounded.
   const Type* elem = nullptr;
   long size = 0;
   Decl* decl = nullptr;
@@ -68,6 +79,8 @@ class Types {
   const Type* array(const Type* elem, long size);
   const Type* list(const Type* elem);
   const Type* of_decl(TK kind, Decl* decl);
+  // One type for each range. `write` and `exact` belong to what's declared, so a sum's type has neither.
+  const Type* range(Exact lo, Exact hi, int frac = 0, const std::string& write = "", bool exact = false);
 
  private:
   const Type* add(Type t);
@@ -89,6 +102,13 @@ class Types {
   const Type* num_;
   const Type* f64_;
 };
+
+// The lowest and highest raw value something can hold, both included.
+struct Bounds {
+  Exact lo = 0;
+  Exact hi = 0;
+};
+Bounds bounds_of(const Type* t);  // An integer or fixed-point type.
 
 inline bool is_int(const Type* t) { return t->kind == TK::Int || t->kind == TK::IntLit; }
 inline bool is_float(const Type* t) { return t->kind == TK::Float || t->kind == TK::FloatLit; }

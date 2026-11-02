@@ -24,6 +24,7 @@
     "probe": "/opt/yaul-tool-chain/sh2eb-elf/bin/sh2eb-elf-gcc"
   },
   "tester": null,
+  "testerFiles": ["saturn/bios.bin"],
   "proven": [],
   "machine": {
     "plat": "saturn"

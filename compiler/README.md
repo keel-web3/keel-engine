@@ -10,7 +10,8 @@ node compiler/test/mutants.mjs    # proves each test fails when what it guards i
 
 ```bash
 molten check PATH... [--json]
-molten fmt FILE [--write | --check]
+molten fmt FILE [--write | --check] [--numbers]
+molten numbers ENTRY [--target T] [--json]
 molten outline NAME [PATH] [--json]
 molten build --target cpp|wasm FILE -o DIR [--partial] [--keep-all] [--emcc PATH] [--json]
 molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]
@@ -36,6 +37,8 @@ A build with nothing left unlowered also writes `molten_world.hpp`: every table,
 `melt` writes `DIR/NAME.mol`, a `stubs.mol` holding the typed interface of everything wrapped, and `NAME.melt.json`. What converts is only `converted` until `--proved` names it: `test/melt/prove.mjs` swaps each function for compiled Molten in Sprint 2's runner, keeps those its suites pass with and fail on when planted wrong, and that list is `test/melt/proved/`.
 
 A run is a seed and inputs, in a `molten-replay@1` file, so any bug report is a replay. `snapshot`, `step` and `replay` build the slice once with `Reached.tools`, which keeps every field as a column and adds walkers to JSON and to a digest, and play it in a program kept in the system temp folder by what it was made from. A `stub const input.*` is set from the run. Other stubs come from `ENTRY.host.hpp` beside the entry. `protocol/game.ts` is the same `game_snapshot` and `game_step` for the TS engine, and `test/protocol/` plays one slice through both, to the byte.
+
+`fmt --numbers` rewrites each bare conversion that can lose a value to the word that gives the result it gave before, such as `u8(x)` to `u8(x, wrap)`. `numbers` lists what each fn and value can hold; with `--target`, what holds it there, and what the sums in between cost. The rules are in `test/numbers`: each one is a `.mol` with a `.vec` of answers that every backend runs, `plants.mjs` breaks each one for `mutants.mjs`, and `lock.mjs` ties every line of the Numbers doc to them. `tools/dmath_gen.mjs` writes `src/runtime_dmath.hpp` from `packages/core/src/dmath.ts`.
 
 `AGENTS.md` is written by `molten agents` from `src/tools_agents.cpp`. Its bad lines are the lines the compiler flags in each code's fixture, and `test/run.mjs` holds them to that.
 

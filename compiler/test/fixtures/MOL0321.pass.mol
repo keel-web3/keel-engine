@@ -1,0 +1,14 @@
+// A sum at the width it ends up at, a sum that fits, and a wrap that says so.
+module fixture
+
+fn wide(a: u8, b: u8) -> i32 {
+  return i32(a) + b
+}
+
+fn fits(a: u8) -> i32 {
+  return (a & 15) + (a & 15)
+}
+
+fn meant(a: u8, b: u8) -> i32 {
+  return i32(a + b, wrap)
+}

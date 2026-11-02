@@ -18,6 +18,8 @@ struct Local {
   std::string name;
   const Type* type;
   bool is_param;
+  bool has_bounds = false;  // A let: what's known about the value it was given.
+  Bounds bounds;
 };
 
 // Everything about the place being checked. Lazily worked-out lets save and restore it.
@@ -112,6 +114,27 @@ class Checker {
   void check_args(Expr& call, std::vector<Param>& params, size_t skip_params);
   bool arg_count(Expr& e, size_t count, const std::string& name);
 
+  // Numbers (check_numbers.cpp).
+  const Type* check_cast(Expr& e, const Type* cast);
+  const Type* range_type(const TypeRef& ref);
+  void track_range(Expr& e, const Type*& type);
+  bool holds_range(const Type* t) const { return t != nullptr && t->kind == TK::Int && t->ranged; }
+  void note_return(const Expr& value);
+  bool rounds(const Expr& e) const;
+  void write_rules(Expr& e, const Type* want);
+  bool cast_is_exact(const Expr& x, const Type* to);
+  bool fold_int(const Expr& e, Exact& out, int depth = 0) const;
+  Bounds bounds(const Expr& e) const;
+  bool wraps_before_widening(const Expr& e, const Type* to) const;
+  void narrow_sum(const Expr& e, const Type* to);
+  void shift_count(const Expr& e, const Type* type);
+  bool literal_exact(const Expr& e, const Type* type) const;
+  void literal_held(const Expr& e, const Type* type);
+  void folded_fits(const Expr& e, const Type* type);
+  bool count_is_zero(const Expr& e) const;
+  void number_fix(const Span& span, const std::string& text);
+  void insert_before_close(const Span& call, const std::string& text);
+
   // Statements (check_stmt.cpp).
   void block(Block& b);
   void statement(Stmt& s);
@@ -158,6 +181,7 @@ class Checker {
   Diagnostics& d_;
   Types& t_;
   Ctx c_;
+  bool loose_literal_ = false;  // Settling the literal in a `near`: it's said how it rounds.
 
   NameTable types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
   std::map<std::string, Decl*> stub_fns_, stub_consts_;

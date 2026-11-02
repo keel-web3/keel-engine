@@ -1,0 +1,6 @@
+// expect: MOL0319 line 5
+module fixture
+
+fn narrow(x: i32) -> u8 {
+  return u8(x)
+}

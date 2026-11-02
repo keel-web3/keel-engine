@@ -1,0 +1,5 @@
+// expect: MOL0324 line 4
+module fixture
+fn zero(a: i32) -> i32 {
+  return div(a, 0)
+}

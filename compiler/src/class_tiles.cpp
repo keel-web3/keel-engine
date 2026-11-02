@@ -331,7 +331,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   std::ofstream(dir / "rt.c", std::ios::binary) << kTilesRuntime;
   std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes, look_of(job.target));
   auto plat = job.target.machine.find("plat");
-  std::ofstream(dir / "machine.h", std::ios::binary) << "#define RT_" << (plat == job.target.machine.end() ? std::string("HOST") : plat->second) << " 1\n" << (b.lowered.text.find("rt_wrap32(") != std::string::npos ? "#define RT_WRAP32 1\n" : "");
+  std::ofstream(dir / "machine.h", std::ios::binary) << "#define RT_" << (plat == job.target.machine.end() ? std::string("HOST") : plat->second) << " 1\n" << (b.lowered.text.find("rt_wrap32(") != std::string::npos || b.lowered.text.find("rt_div32(") != std::string::npos || b.lowered.text.find("rt_rem32(") != std::string::npos || b.lowered.text.find("rt_udiv32(") != std::string::npos || b.lowered.text.find("rt_urem32(") != std::string::npos || b.lowered.text.find("rt_clz32(") != std::string::npos || b.lowered.text.find("rt_rotl32(") != std::string::npos || b.lowered.text.find("rt_wrap_range(") != std::string::npos ? "#define RT_WRAP32 1\n" : "") << (b.lowered.text.find("rt_clamp") != std::string::npos || b.lowered.text.find("rt_step_down(") != std::string::npos || b.lowered.text.find("rt_step32(") != std::string::npos || b.lowered.text.find("rt_min32(") != std::string::npos || b.lowered.text.find("rt_max32(") != std::string::npos || b.lowered.text.find("rt_rdiv32(") != std::string::npos ? "#define RT_NUMBERS 1\n" : "");
   std::ofstream(dir / "replay.h", std::ios::binary) << replay_header(replay, frames, stride);
   JsonValue manifest;
   manifest.set("schema") = json_text("molten-cut@1");
@@ -608,9 +608,19 @@ int run_fit_target(const Args& a) {
       list.items.push_back(v);
     }
   }
+  std::vector<CBetween> sums = lower_c(project, planned.plan).between;
+  JsonValue& between = out.set("between");
+  between.kind = JsonValue::Arr;
+  for (const CBetween& c : sums) {
+    JsonValue v;
+    v.set("bits") = json_number(c.bits);
+    v.set("count") = json_number(c.count);
+    between.items.push_back(v);
+  }
   if (a.json) {
     std::puts(write_json(out).c_str());
   } else {
+    std::printf("in between: %s\n", between_text(sums).c_str());
     for (const JsonValue& l : out.find("limits")->items) std::printf("%-9s %s of %s %s\n", l.str("name").c_str(), l.find("used") != nullptr && l.find("used")->kind == JsonValue::Num ? l.find("used")->text.c_str() : "?", l.find("budget")->text.c_str(), l.str("how").c_str());
     std::printf("kept %zu, lowered %zu, dropped %zu\n", out.find("kept")->items.size(), out.find("lowered")->items.size(), out.find("dropped")->items.size());
     for (const char* state : {"lowered", "dropped"}) {

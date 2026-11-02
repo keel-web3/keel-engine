@@ -1,0 +1,6 @@
+// expect: MOL0322 line 4
+module fixture
+fn shifted() -> i32 {
+  let x = 1 << 33
+  return x
+}

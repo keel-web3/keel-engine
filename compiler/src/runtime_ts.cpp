@@ -118,15 +118,89 @@ function wrap(value, count) {
   const left = value % count
   return left < 0 ? left + count : left
 }
+// Toward zero. As BigInt there's no double on the way, and a number under 2^32 divides exactly enough for trunc.
+const div = (a, b) => (typeof a === 'bigint' ? (b === 0n ? 0n : a / b) : b === 0 ? 0 : Math.trunc(a / b))
+const rem = (a, b) => (typeof a === 'bigint' ? (b === 0n ? 0n : a % b) : b === 0 ? 0 : a % b)
+function clz(x, width) {
+  if (typeof x !== 'bigint') return Math.clz32(width === 32 ? x : x & ((1 << width) - 1)) - (32 - width)
+  const high = Number(BigInt.asUintN(32, x >> 32n)), low = Number(BigInt.asUintN(32, x))
+  return high !== 0 ? Math.clz32(high) : 32 + Math.clz32(low)
+}
+function rotl(x, count, width) {
+  const n = Number(BigInt.asUintN(8, BigInt(count))) & (width - 1)
+  if (typeof x === 'bigint') {
+    const u = BigInt.asUintN(64, x), by = BigInt(n)
+    return (u << by) | (u >> (64n - by))
+  }
+  const u = width === 32 ? x >>> 0 : x & ((1 << width) - 1)
+  return n === 0 ? u : (u << n) | (u >>> (width - n))
+}
+const word_view = new DataView(new ArrayBuffer(8))
+const f64_bits = (x) => (word_view.setFloat64(0, x), word_view.getBigUint64(0))
+const f32_bits = (x) => (word_view.setFloat32(0, x), word_view.getUint32(0))
+const bits_f64 = (x) => (word_view.setBigUint64(0, BigInt.asUintN(64, x)), word_view.getFloat64(0))
+const bits_f32 = (x) => (word_view.setUint32(0, x >>> 0), word_view.getFloat32(0))
+/*DMATH*/
 const bmin = (a, b) => (b < a ? b : a)
 const bmax = (a, b) => (b > a ? b : a)
 const in_range = (x, low, high) => x >= low && x <= high
 
 // Fixed point: q8 and q4, raw 16-bit integers.
 const w16 = (x) => (x << 16) >> 16
+const rmul = (a, b, frac) => i((a * b) >> BigInt(frac))
+const rdiv = (a, b, frac) => (b === 0n ? 0n : i((a * (1n << BigInt(frac))) / b))
+const wrap_range = (x, low, high) => {
+  const span = high - low + 1n, left = (x - low) % span
+  return left < 0n ? left + span + low : left + low
+}
 const qmul = (a, b, frac) => w16((a * b) >> frac)
 const qdiv = (a, b, frac) => (b === 0 ? 0 : w16(Math.trunc((a * (1 << frac)) / b)))
 // By value, as in molten.hpp: the nearest step, with halves away from zero.
+// A word on a conversion. Clamp stops at the type's ends where wrapping would come back round. NaN gives 0.
+const clamp_int = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x)
+function clamp_real(x, lo, hi) {
+  if (x !== x) return 0
+  const whole = Math.trunc(x) + 0
+  return whole <= lo ? lo : whole >= hi ? hi : whole
+}
+function clamp_real64(x, lo, hi) {
+  if (x !== x) return 0n
+  const whole = Math.trunc(x)
+  return whole <= Number(lo) ? lo : whole >= Number(hi) ? hi : BigInt(whole)
+}
+function clamp_fixed(x, frac) {
+  if (x !== x) return 0
+  const scaled = x * 2 ** frac
+  return scaled >= 32767 ? 32767 : scaled <= -32768 ? -32768 : to_fixed(x, frac)
+}
+// Raw fixed point down by `by` bits. how: 1 ceil, 2 trunc, 3 round, 4 near. floor is a plain shift, so it's not here.
+function bstep_down(raw, by, how) {
+  const n = BigInt(by), down = raw >> n, rest = raw - (down << n), half = 1n << (n - 1n)
+  if (how === 1) return down + (rest !== 0n ? 1n : 0n)
+  if (how === 2) return down + (raw < 0n && rest !== 0n ? 1n : 0n)
+  if (how === 3) return down + (rest >= half ? 1n : 0n)
+  return down + (raw < 0n ? (rest > half ? 1n : 0n) : (rest >= half ? 1n : 0n))
+}
+function step_down(raw, by, how) {
+  const down = raw >> by, rest = raw - down * 2 ** by, half = 2 ** (by - 1)
+  if (how === 1) return down + (rest !== 0 ? 1 : 0)
+  if (how === 2) return down + (raw < 0 && rest !== 0 ? 1 : 0)
+  if (how === 3) return down + (rest >= half ? 1 : 0)
+  return down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0))
+}
+// `known` in a run: the value has to survive the conversion. A shipped build doesn't come here.
+let known_table = '', known_row = 0
+const known_missed = []
+const known_at = (table, row) => { known_table = table; known_row = row }
+function known(out, from, from_frac, to_frac, where) {
+  let held
+  if (typeof out === 'number' && typeof from === 'number') held = from * 2 ** to_frac === out * 2 ** from_frac
+  else if (typeof from === 'number' && !Number.isInteger(from)) held = false
+  else held = BigInt(from) * (1n << BigInt(to_frac)) === BigInt(out) * (1n << BigInt(from_frac))
+  if (!held && known_missed.length < 64) known_missed.push({ table: known_table, what: 'a `known` broke at ' + where, row: known_row })
+  return out
+}
+
 function to_fixed(x, frac) {
   const scaled = x * (1 << frac)
   if (!(Math.abs(scaled) < Infinity)) return 0
@@ -148,6 +222,7 @@ function code_at(s, n) {
   const bytes = encoder.encode(s)
   return n >= 0 && n < bytes.length ? bytes[n] : 0
 }
+const utf16_at = (s, n) => (n >= 0 && n < s.length ? s.charCodeAt(n) : 0)
 const text_size = (s) => (plain(s) ? s.length : encoder.encode(s).length)
 
 // A hole in a text. A whole number prints with no point, a real one to two places, as printf's %.2f does: the exact
@@ -700,6 +775,11 @@ export function one_frame(g, inputs) {
   for (const j of inputs) apply_input(g, j)
   g.G.step(g.w)
   g.frame += 1
+  for (const k of known_missed) {
+    g.failures += 1
+    if (g.failed.length < 64) g.failed.push(k)
+  }
+  known_missed.length = 0
   const r = g.report
   r.checks = 0
   r.failures = 0
@@ -999,7 +1079,8 @@ export class Keeper {
 export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
   vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
-  qmul, qdiv, to_fixed, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  rmul, rdiv, wrap_range, qmul, qdiv, to_fixed, clamp_int, clamp_real, clamp_real64, clamp_fixed, step_down, bstep_down, known, known_at, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  utf16_at, div, rem, clz, rotl, f64_bits, f32_bits, bits_f64, bits_f32, /*DMATH-NAMES*/
   near, where, every, get_row, first_row, closest_row, deliver, settle_ends, erase_rows, with_item,
   bits, bits_of, same, part, select, finish, number_of, path_of, fnv, from_json, set_seed, Report, Sample, Digest,
   drawn_at: { x: 0, y: 0, z: 0 },

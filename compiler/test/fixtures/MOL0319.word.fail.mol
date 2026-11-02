@@ -1,0 +1,6 @@
+// expect: MOL0319 line 5
+module fixture
+
+fn wrong_word(x: i32) -> u8 {
+  return u8(x, near)
+}

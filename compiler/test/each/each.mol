@@ -13,7 +13,7 @@ type Moon {
 event begin { seed: u32 }
 
 fn moons() -> [Moon] {
-  return list(i in 0..3, Moon(u32(i) + 1, f64(i) + 1))
+  return list(i in 0..3, Moon(u32(i, wrap) + 1, f64(i) + 1))
 }
 
 kind Rock {

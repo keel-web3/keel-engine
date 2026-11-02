@@ -1,0 +1,6 @@
+// expect: MOL0320 line 5
+module fixture
+
+fn total(n: i32, a: int in 0..9) -> i64 {
+  return i64(sum(i in 0..n, a))
+}

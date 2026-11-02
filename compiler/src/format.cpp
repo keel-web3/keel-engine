@@ -222,6 +222,18 @@ std::string format_type(const TypeRef& t) {
     out += "]";
   } else {
     out = t.name;
+    if (t.low) {
+      out += " in " + format_expr(*t.low) + "..";
+      if (t.high) out += format_expr(*t.high);
+      if (t.step) {
+        std::string step = format_expr(*t.step);
+        for (size_t at; (at = step.find(" / ")) != std::string::npos;) step.replace(at, 3, "/");
+        for (size_t at; (at = step.find(" ^ ")) != std::string::npos;) step.replace(at, 3, "^");
+        out += " step " + step;
+      }
+      if (!t.write.empty()) out += " " + t.write;
+      if (t.exact) out += " exact";
+    }
   }
   return t.optional ? out + "?" : out;
 }
@@ -241,7 +253,7 @@ std::string format_expr(const Expr& e) {
     case EK::Index:
       return format_expr(*e.kids[0]) + "[" + format_expr(*e.kids[1]) + "]";
     case EK::Call:
-      return format_expr(*e.kids[0]) + "(" + join_exprs(e.kids, e.arg_names, e.arg_mut, 1) + ")";
+      return format_expr(*e.kids[0]) + "(" + join_exprs(e.kids, e.arg_names, e.arg_mut, 1) + (e.word.empty() ? "" : ", " + e.word) + ")";
     case EK::Unary:
       return e.text + format_expr(*e.kids[0]);
     case EK::Binary:

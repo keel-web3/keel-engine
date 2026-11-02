@@ -14,7 +14,7 @@ fn spec(parent: i32) -> PartSpec {
 }
 
 fn art(seed: u32) -> [f32] {
-  return list(i in 0..3, f32(seed + u32(i)))
+  return list(i in 0..3, f32(seed + u32(i, wrap), near))
 }
 
 recipe box(seed: u32) {

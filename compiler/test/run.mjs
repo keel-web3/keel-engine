@@ -184,6 +184,47 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('fmt refuses a file that does not parse', molten('fmt', join(fixtures, 'MOL0110.fail.mol')).code !== 0)
 }
 
+// --- fmt --numbers: what the number rules refuse, rewritten to keep its result. ---
+
+{
+  const folder = join(scratch, 'numbers-fmt')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, 'bare.mol')
+  writeFileSync(file, `module bare
+
+// A comment stays where it is.
+fn a(x: i32) -> u8 {
+  return u8(x)    // and so does this one
+}
+
+fn b(x: f64) -> i32 {
+  return i32(f64(u8(x * 2)) / 2)
+}
+
+fn c(x: q8) -> i32 {
+  return i32(x)
+}
+`)
+  check('a bare cast that can lose a value is refused', diagnostics(molten('check', file, '--json'))?.filter((d) => d.code === 'MOL0319').length === 4)
+  check('fmt --numbers --check says there is work', molten('fmt', file, '--numbers', '--check').code === 1)
+  check('fmt --numbers --check leaves the file', readFileSync(file, 'utf8').includes('return u8(x) '))
+  check('fmt --numbers prints without writing', molten('fmt', file, '--numbers').out.includes('u8(x, wrap)') && readFileSync(file, 'utf8').includes('return u8(x) '))
+  molten('fmt', file, '--numbers', '--write')
+  const rewritten = readFileSync(file, 'utf8')
+  check('fmt --numbers says what each did', rewritten.includes('return u8(x, wrap)    // and so does this one') && rewritten.includes('i32(f64(u8(x * 2, trunc)) / 2, trunc)') && rewritten.includes('i32(x, floor)'), rewritten)
+  check('what it writes checks clean', molten('check', file, '--json').code === 0)
+  check('fmt --numbers has nothing left to do', molten('fmt', file, '--numbers', '--check').code === 0)
+  for (const f of readdirSync(examples).filter((n) => n.endsWith('.mol'))) check(`${f} needs no number rewrite`, molten('fmt', join(examples, f), '--numbers', '--check').code === 0)
+}
+
+// --- Numbers: every line of the doc's Numbers section has vectors and a plant, or a fixture. ---
+
+{
+  const lock = await import(join(compiler, 'test/numbers/lock.mjs'))
+  const left = await lock.problems()
+  check(`each of the ${lock.lines.length} Numbers lines is held`, left.length === 0, left.join('; '))
+}
+
 // --- AGENTS.md: small, current, and every error it lists is what the compiler flags. ---
 
 {
@@ -257,6 +298,16 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const unfixed = diagnostics(molten('test', slice, '--json')) ?? []
   check('test refuses the source it failed on', unfixed.some((d) => d.code === 'MOL0616' || d.code === 'MOL0617'), JSON.stringify(unfixed))
   writeFileSync(slice, base.replace('var hits: i32 = 0', 'var hits: i32 = 1'))
+  // known: a run names the frame and row, on both engines, and a shipped build wraps with no check.
+  {
+    const known = join(here, 'fixtures/MOL0618.fail/main.run.json')
+    for (const engine of [[], ['--engine', 'ts']]) {
+      const found = diagnostics(molten('replay', known, ...engine, '--json')) ?? []
+      check(`a broken known names frame and row (${engine[1] ?? 'cpp'})`, found.length > 0 && /frame 2, Count\[0\]: a `known` broke at main.mol:\d+/.test(found[0].message), JSON.stringify(found).slice(0, 300))
+    }
+    const stepped = diagnostics(molten('step', join(here, 'fixtures/MOL0618.fail/main.mol'), '--ticks', '6', '--seed', '1', '--json')) ?? []
+    check('step reports a broken known', stepped.some((d) => d.code === 'MOL0618'), JSON.stringify(stepped).slice(0, 300))
+  }
   const fixed = molten('test', slice, '--json')
   check('test passes once it was fixed', fixed.code === 0, fixed.out.slice(0, 300))
   writeFileSync(slice, base)
@@ -526,8 +577,8 @@ void clear(P& p) { p.x = 0; }
     writeFileSync(ts, 'export function turns(n: number): number { let s = 0; for (let i = 0; i < n; i += 1) s += i * 3; return s; }\n')
     const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
     const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
-    check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
-    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n))'), text)
+    check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i, near) * 3'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n), trunc)'), text)
   }
   {
     const bad = join(folder, 'bad.cpp')
@@ -624,7 +675,53 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
 
   // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
+  // What holds a range: the smallest that fits, a clear stop past the machine, and what the sums in between cost.
+  {
+    const folder = join(scratch, 'storage')
+    mkdirSync(folder, { recursive: true })
+    const game = (type, more = '') => `module store\n\nkind Row {\n  key id: u8\n  tier core\n  keep gbc 2\n\n  var hp: ${type} = 0\n${more}\n}\n\nstate run {\n}\n\ntarget gbc {\n  kind Row whole {\n    key id: u8\n    tier core\n    keep gbc 2\n\n    var hp: ${type} = 0\n${more}\n  }\n\n  state run whole {\n  }\n}\n`
+    writeFileSync(join(folder, 'stubs.mol'), 'module stubs\n')
+    const cases = [['int in 0..255', 'u8'], ['int in -1..1', 'i8'], ['int in 0..256', 'u16'], ['int in -129..0', 'i16'], ['int in 0..65536', 'u32'], ['int in -32769..0', 'i32'], ['real in 0..1 step 1/256', 'u16']]
+    for (const [type, storage] of cases) {
+      writeFileSync(join(folder, 'store.mol'), game(type))
+      const got = JSON.parse(spawnSync(bin, ['numbers', join(folder, 'store.mol'), '--target', 'gbc', '--json'], { encoding: 'utf8' }).stdout || '{}')
+      check(`${type} is ${storage} on a GBC`, got.values?.find((v) => v.value === 'Row.hp')?.storage === storage, JSON.stringify(got).slice(0, 300))
+    }
+    writeFileSync(join(folder, 'store.mol'), game('int in 0..5000000000'))
+    const past = spawnSync(bin, ['build', '--target', 'gbc', join(folder, 'store.mol'), '-o', join(folder, 'out'), '--c-only', '--json'], { encoding: 'utf8' })
+    check('a range past the machine is MOL0516, naming what fits', past.stdout.includes('MOL0516') && past.stdout.includes('0..4294967295'), past.stdout.slice(0, 400))
+    const numbers = join(compiler, 'test/numbers')
+    writeFileSync(join(folder, 'stubs.mol'), 'module stubs\n\nstub const input.pad: u8\n')
+    writeFileSync(join(folder, 'range_game.mol'), readFileSync(join(numbers, 'range_game.mol')))
+    const fitted = JSON.parse(spawnSync(bin, ['fit', join(folder, 'range_game.mol'), '--target', 'gbc', '--json'], { encoding: 'utf8' }).stdout || '{}')
+    check('fit shows the cost of sums in between', fitted.between?.some((b) => b.bits === 32 && b.count > 0), JSON.stringify(fitted.between))
+    const game16 = spawnSync('node', [join(numbers, 'range_game.mjs'), '--bin', bin, '--on', 'host'], { encoding: 'utf8' })
+    check('one digest on C++, TS and the cut C, with narrow storage or wide', game16.status === 0 && game16.stdout.includes('one digest'), game16.stdout.slice(-600))
+  }
   const listed = JSON.parse(molten('targets', '--json').out).targets
+  // The tester folder is the owner's: a yes or no comes out, and nothing else about it.
+  {
+    const folder = join(scratch, 'testers')
+    const named = (env) => spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, ...env } })
+    mkdirSync(join(folder, 'ps2'), { recursive: true })
+    mkdirSync(join(folder, 'xbox'), { recursive: true })
+    const empty = JSON.parse(named({ KEEL_TESTERS_DIR: folder }).stdout).targets
+    check('a BIOS tester with no file is not ready', ['ps2', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
+    check('a target that needs no file says nothing', !('testerReady' in empty.find((t) => t.id === 'gbc')))
+    writeFileSync(join(folder, 'ps2', 'bios.bin'), 'x')
+    writeFileSync(join(folder, 'xbox', 'bios.bin'), 'x')
+    const some = named({ KEEL_TESTERS_DIR: folder })
+    const after = JSON.parse(some.stdout).targets
+    check('its file there makes it ready', after.find((t) => t.id === 'ps2').testerReady === true)
+    check('every file it needs has to be there', after.find((t) => t.id === 'xbox').testerReady === false)
+    check('only a yes or no leaves the tester folder', !some.stdout.includes('bios.bin') && !some.stdout.includes(folder))
+    const atHome = spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, KEEL_TESTERS_DIR: '', HOME: join(scratch, 'nobody') } })
+    check('the folder defaults to ~/.keel/testers', JSON.parse(atHome.stdout).targets.find((t) => t.id === 'ps2').testerReady === false)
+    mkdirSync(join(scratch, 'nobody/.keel/testers/ps2'), { recursive: true })
+    writeFileSync(join(scratch, 'nobody/.keel/testers/ps2/bios.bin'), 'x')
+    const home = spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, KEEL_TESTERS_DIR: '', HOME: join(scratch, 'nobody') } })
+    check('the home folder is read', JSON.parse(home.stdout).targets.find((t) => t.id === 'ps2').testerReady === true)
+  }
   const row = (id) => listed.find((t) => t.id === id)
   check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
   check('16-bit targets each name their toolchain', row('gba').class === 'tiles-16' && row('gba').builder === 'devkitARM', JSON.stringify(row('gba')))

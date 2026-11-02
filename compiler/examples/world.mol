@@ -38,7 +38,7 @@ fn direction(face: i32, u: f64, v: f64) -> Vec3 {
 }
 
 fn heights(g: Globe, face: i32) -> [f32] {
-  return join(j in 0..CELLS, list(i in 0..CELLS, f32(terrain.height_at(direction(face, along(i), along(j)), g.radius, g.seed))))
+  return join(j in 0..CELLS, list(i in 0..CELLS, f32(terrain.height_at(direction(face, along(i), along(j)), g.radius, g.seed), near)))
 }
 
 recipe planet(seed: u32, radius: f64 in 1000..100000000 = 6371000) {

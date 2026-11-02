@@ -41,7 +41,7 @@ fn count_half_turn(carried: f64, i: i64) -> f64 {
 
 fn count_half(n: f64) -> f64 {
   let s = f64(0)
-  let turns_2 = fold(i in 0..i64(ceil(n)), carried = s, count_half_turn(carried, i))
+  let turns_2 = fold(i in 0..i64(ceil(n), trunc), carried = s, count_half_turn(carried, i))
   return turns_2
 }
 
@@ -52,7 +52,7 @@ fn count_big_turn(carried: f64, i: i64) -> f64 {
 
 fn count_big(n: f64) -> f64 {
   let s = f64(0)
-  let turns_2 = fold(i in 0..i64(ceil(n)), carried = s, count_big_turn(carried, i))
+  let turns_2 = fold(i in 0..i64(ceil(n), trunc), carried = s, count_big_turn(carried, i))
   return turns_2
 }
 
@@ -91,4 +91,52 @@ fn round_half(a: f64) -> f64 {
 
 fn product_big(a: f64, b: f64) -> f64 {
   return a * b
+}
+
+fn word_or(a: f64) -> f64 {
+  return f64(i32(a, trunc))
+}
+
+fn word_unsigned(a: f64) -> f64 {
+  return f64(u32(i32(a, trunc), wrap))
+}
+
+fn word_bits(a: f64, b: f64) -> f64 {
+  return f64((i32(a, trunc) & 255) | (i32(b, trunc) xor 15))
+}
+
+fn word_shift(a: f64, n: f64) -> f64 {
+  return f64(i32(i32(a, trunc) << 3, wrap)) + f64(i32(i32(a, trunc) >> (i32(n, trunc) & 31), wrap)) + f64(u32(u32(i32(a, trunc), wrap) >> 28, wrap))
+}
+
+fn word_sum(a: f64) -> f64 {
+  return f64(i32(a, trunc)) + f64(i32(a, trunc))
+}
+
+fn word_imul(a: f64, b: f64) -> f64 {
+  return f64(i32(i32(a, trunc) * i32(b, trunc), wrap))
+}
+
+fn word_clz(a: f64) -> f64 {
+  return f64(clz(u32(i32(a, trunc), wrap)))
+}
+
+fn word_fround(a: f64) -> f64 {
+  return f64(f32(a, near)) + 0.1
+}
+
+fn word_trunc(a: f64) -> f64 {
+  return 1 / (if a < 0.0 { ceil(a) } else { floor(a) })
+}
+
+fn word_compare(a: f64) -> f64 {
+  return if f64(u32(i32(a, trunc), wrap)) > f64(i32(a, trunc)) { 1 } else { 0 }
+}
+
+fn word_step(a: f64) -> f64 {
+  let h = a
+  let h_2 = f64(i32(h, trunc) xor i32(u32(u32(i32(h, trunc), wrap) >> 16, wrap), wrap))
+  let h_3 = f64(i32(h_2, trunc) | 1)
+  let h_4 = f64(i32(i32(h_3, trunc) << 2, wrap))
+  return f64(u32(i32(h_4, trunc), wrap))
 }

@@ -142,6 +142,18 @@ TypeRefP Parser::type_ref() {
     expect("]", "an array type is [T; n], and a list is [T]");
   } else {
     t->name = expect_ident("a type");
+    if ((t->name == "int" || t->name == "real") && accept_word("in")) {
+      t->low = binary_level(kCompareLevel + 1);
+      expect("..", "a range is low..high");
+      if (!is(")") && !is(",") && !is("=") && !is("{") && !is("}")) t->high = binary_level(kCompareLevel + 1);
+      // These words mean something only here, so `rule step` and a field called wraps are still fine.
+      if (t->name == "real" && accept_word("step")) t->step = binary_level(kCompareLevel + 1);
+      if (is_word("wraps") || is_word("saturates")) {
+        t->write = cur().text;
+        advance();
+      }
+      if (accept_word("exact")) t->exact = true;
+    }
   }
   t->span = join(t->span, prev().span);
   if (accept("?")) t->optional = true;

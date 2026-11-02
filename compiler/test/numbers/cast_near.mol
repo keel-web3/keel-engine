@@ -1,0 +1,114 @@
+// near is the nearest value the type holds: to a real by IEEE, to a step with halves away from zero.
+module cast_near
+
+fn n_f32_of_u8(x: u8) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_u8(x: u8) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_i8(x: i8) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_i8(x: i8) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_u16(x: u16) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_u16(x: u16) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_i16(x: i16) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_i16(x: i16) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_u32(x: u32) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_u32(x: u32) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_i32(x: i32) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_i32(x: i32) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_u64(x: u64) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_u64(x: u64) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_i64(x: i64) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_i64(x: i64) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_f64(x: f64) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_f32(x: f32) -> f64 {
+  return f64(x, near)
+}
+
+fn n_f32_of_q8(x: q8) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_q8(x: q8) -> f64 {
+  return f64(x, near)
+}
+
+fn n_q8_of_f32(x: f32) -> q8 {
+  return q8(x, near)
+}
+
+fn n_q8_of_f64(x: f64) -> q8 {
+  return q8(x, near)
+}
+
+fn n_f32_of_q4(x: q4) -> f32 {
+  return f32(x, near)
+}
+
+fn n_f64_of_q4(x: q4) -> f64 {
+  return f64(x, near)
+}
+
+fn n_q4_of_f32(x: f32) -> q4 {
+  return q4(x, near)
+}
+
+fn n_q4_of_f64(x: f64) -> q4 {
+  return q4(x, near)
+}
+
+fn n_q4_of_q8(x: q8) -> q4 {
+  return q4(x, near)
+}
+
+fn f_q4_of_q8(x: q8) -> q4 {
+  return q4(x, floor)
+}

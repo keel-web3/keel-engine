@@ -8,7 +8,7 @@ namespace molten {
 namespace {
 
 bool is_builtin_fn(const std::string& name) {
-  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "dsin", "abs", "min", "max", "mix", "length", "unit", "wrap", "sin8", "cos8", "code_at", "text_size"};
+  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "dsin", "dtan", "datan", "datan2", "dexp", "dlog", "dlog2", "dlog10", "dpow", "dcbrt", "dasin", "dacos", "dhypot", "div", "rem", "clz", "rotl", "abs", "min", "max", "clamp", "mix", "length", "unit", "wrap", "sin8", "cos8", "code_at", "text_size", "utf16_at", "utf16_size"};
   for (const char* n : names) {
     if (name == n) return true;
   }
@@ -112,16 +112,53 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     expect(*e.kids[1], t_.text());
     return t_.i32();
   }
-  if (name == "code_at") {
+  if (name == "utf16_size") {
+    if (!arg_count(e, 1, name)) return t_.error();
+    expect(*e.kids[1], t_.text());
+    return t_.i32();
+  }
+  if (name == "code_at" || name == "utf16_at") {
     if (!arg_count(e, 2, name)) return t_.error();
     expect(*e.kids[1], t_.text());
     expect(*e.kids[2], t_.i32());
     return t_.i32();
   }
-  if (name == "dcos" || name == "dsin") {
+  if (name == "dcos" || name == "dsin" || name == "dtan" || name == "datan" || name == "dexp" || name == "dlog" || name == "dlog2" || name == "dlog10" || name == "dcbrt" || name == "dasin" || name == "dacos") {
     if (!arg_count(e, 1, name)) return t_.error();
     expect(*e.kids[1], t_.f64());
     return t_.f64();
+  }
+  if (name == "datan2" || name == "dpow" || name == "dhypot") {
+    if (name == "dhypot" && e.kids.size() == 4) {
+      for (size_t i = 1; i < 4; i += 1) expect(*e.kids[i], t_.f64());
+      return t_.f64();
+    }
+    if (!arg_count(e, 2, name)) return t_.error();
+    expect(*e.kids[1], t_.f64());
+    expect(*e.kids[2], t_.f64());
+    return t_.f64();
+  }
+  if (name == "clz" || name == "rotl") {
+    if (!arg_count(e, name == "clz" ? 1 : 2, name)) return t_.error();
+    const Type* a = check(*e.kids[1]);
+    if (a->kind == TK::Error) return t_.error();
+    if (is_flex(a)) {
+      default_type(*e.kids[1]);
+      a = e.kids[1]->type;
+    }
+    if (!is_int(a) || a->ranged || a->frac > 0) {
+      d_.add(a->frac > 0 ? Code::MOL0325 : Code::MOL0301, e.kids[1]->span, name + " counts bits, so it needs a machine integer, not " + a->name + ": convert it first");
+      return t_.error();
+    }
+    if (name == "clz") return t_.i32();
+    const Type* n = check(*e.kids[2]);
+    if (n->kind == TK::Error) return t_.error();
+    if (is_flex(n)) default_type(*e.kids[2]);
+    if (!is_int(e.kids[2]->type) || e.kids[2]->type->frac > 0) {
+      d_.add(Code::MOL0301, e.kids[2]->span, "rotl turns by a whole number of bits");
+      return t_.error();
+    }
+    return a;
   }
   if (name == "floor" || name == "ceil" || name == "sqrt") {
     if (!arg_count(e, 1, name)) return t_.error();
@@ -166,6 +203,27 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     }
     return join_numbers(*e.kids[1], *e.kids[2], e.span, want);
   }
+  if (name == "clamp") {
+    if (!arg_count(e, 3, name)) return t_.error();
+    const Type* pass = want != nullptr && is_numeric(want) ? want : nullptr;
+    const Type* a = check(*e.kids[1], pass);
+    const Type* low = check(*e.kids[2], is_flex(a) || !is_numeric(a) ? pass : a);
+    const Type* high = check(*e.kids[3], is_flex(a) || !is_numeric(a) ? pass : a);
+    if (a->kind == TK::Error || low->kind == TK::Error || high->kind == TK::Error) return t_.error();
+    if (!is_numeric(a) || !is_numeric(low) || !is_numeric(high)) {
+      d_.add(Code::MOL0301, e.span, "clamp needs numbers");
+      return t_.error();
+    }
+    const Type* joined = join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+    if (joined->kind == TK::Error) return joined;
+    joined = join_numbers(*e.kids[1], *e.kids[3], e.span, want);
+    if (joined->kind == TK::Error) return joined;
+    if (!is_flex(joined)) {
+      if (is_flex(e.kids[2]->type)) settle(*e.kids[2], joined);
+      if (is_flex(e.kids[1]->type)) settle(*e.kids[1], joined);
+    }
+    return joined;
+  }
   if (name == "mix") {
     if (!arg_count(e, 3, name)) return t_.error();
     const Type* pass = number_want;
@@ -192,16 +250,24 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     expect(*e.kids[1], t_.vec3());
     return name == "length" ? t_.num() : t_.vec3();
   }
-  // wrap(value, count) keeps an integer inside 0..count.
+  // wrap(value, count) keeps an integer inside 0..count. div and rem take the same two.
   if (!arg_count(e, 2, name)) return t_.error();
   const Type* a = check(*e.kids[1]);
   const Type* b = check(*e.kids[2], is_flex(a) ? nullptr : a);
   if (a->kind == TK::Error || b->kind == TK::Error) return t_.error();
   if (!is_int(a) || !is_int(b)) {
-    d_.add(Code::MOL0301, e.span, "wrap needs integers");
+    d_.add(Code::MOL0301, e.span, name + " needs integers");
     return t_.error();
   }
-  return join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+  if (name != "wrap" && (a->frac > 0 || b->frac > 0)) {
+    d_.add(Code::MOL0325, e.span, name + " is for whole numbers: convert with `bits`, or use `/`");
+    return t_.error();
+  }
+  const Type* joined = join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+  if (count_is_zero(*e.kids[2])) {
+    d_.add(Code::MOL0324, e.kids[2]->span, e.kids[2]->type != nullptr && e.kids[2]->type->ranged ? "this count can be 0: use a range that leaves it out" : "this count is 0, and the answer would be 0 on every target");
+  }
+  return joined;
 }
 
 const Type* Checker::call_query(Expr& e, const Type* base, const std::string& method) {
@@ -356,20 +422,7 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
       return t_.error();
     }
   }
-  if (const Type* cast = t_.builtin(name); cast != nullptr && is_numeric(cast)) {
-    e.ref = Ref::Cast;
-    if (!arg_count(e, 1, name)) return t_.error();
-    // A literal in a 64-bit cast is that wide already: `i64(5000000000)` has no 32-bit step.
-    Expr& value = *e.kids[1];
-    bool literal = value.kind == EK::Int || (value.kind == EK::Unary && value.kids[0]->kind == EK::Int);
-    bool wide = cast == t_.builtin("i64") || cast == t_.builtin("u64");
-    const Type* from = literal && wide ? expect(value, cast) : settled(value);
-    if (from->kind != TK::Error && !is_numeric(from)) {
-      d_.add(Code::MOL0317, e.kids[1]->span, "can't convert " + from->name + " to " + name);
-      return t_.error();
-    }
-    return cast;
-  }
+  if (const Type* cast = t_.builtin(name); cast != nullptr && is_numeric(cast)) return check_cast(e, cast);
   if (name == "Vec3") return build_value(e, name);
   if (Decl* type = named(types_, name, e.span); type != nullptr && type->kind == DK::TypeStruct && !type->members.empty()) return build_value(e, name);
   if (Decl* m = find_member(name); m != nullptr && m->kind == DK::Action) return call_decl(e, *m, 0, Ref::Action);

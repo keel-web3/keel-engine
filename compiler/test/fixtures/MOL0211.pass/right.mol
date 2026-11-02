@@ -9,13 +9,13 @@ type Look {
 event ping { id: Id, n: f64 }
 
 fn art(seed: u32) -> [f32] {
-  return list(i in 0..1, f32(seed + 1))
+  return list(i in 0..1, f32(seed + 1, near))
 }
 
 recipe box(seed: u32) {
   identity = Look(u64(seed))
-  part lid = art(u32(identity.seed))
-  level full = art(u32(identity.seed))
+  part lid = art(u32(identity.seed, wrap))
+  level full = art(u32(identity.seed, wrap))
 }
 
 kind Crate {

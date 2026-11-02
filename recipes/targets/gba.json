@@ -16,6 +16,7 @@
     "runs on the device"
   ],
   "class": "tiles-16",
+  "wordBits": 32,
   "lane": "open",
   "toolchain": {
     "name": "devkitARM, libgba",
