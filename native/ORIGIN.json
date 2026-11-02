@@ -303,8 +303,8 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/draw-mesh.ts",
    "verbatim": false,
-   "sha256": "fc2335b59e5d97fe9a0bf6fe7fb49e39e9e148623b66f2c1de44e6e9118ee6b5",
-   "note": "Regenerated under Pixels Level 1 with exact.glsl"
+   "sha256": "5553780a78552e76a0b3b3cb051c800edbe20527226724e9fe7ea486e8dc5963",
+   "note": "Regenerated under Pixels Level 1 with exact.glsl; MSL behind __APPLE__ (MSVC caps a string literal)"
   },
   {
    "path": "native/gpu/src/mesh_pass.cpp",
@@ -1206,8 +1206,8 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "shader compiler driver, no game content",
    "verbatim": false,
-   "sha256": "7045cfded04ed16d8b23b755ebadcf4e596d1071dcb8633b791bc33dbee06a7a",
-   "note": "Edited for the SDL set under Pixels Level 1"
+   "sha256": "ed6e0be494b7578c56ee2cb5efc8c1b2161152c9b8307cbe8a4b6d0437dbd619",
+   "note": "Edited for the SDL set under Pixels Level 1; MSL behind __APPLE__ (MSVC caps a string literal)"
   }
  ],
  "authored": [

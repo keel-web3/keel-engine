@@ -11,6 +11,7 @@ const char* const kRuntimeHeader = R"RUNTIME(// molten.hpp: what generated Molte
 #include <algorithm>
 #include <compare>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <memory>
@@ -330,7 +331,7 @@ inline int rem_pio2(double x, double& y0, double& y1) {
     else { z += p2; y0 = z + p2t; y1 = (z - y0) + p2t; }
     return -1;
   }
-  if (ix > 0x413921fb) __builtin_trap();
+  if (ix > 0x413921fb) std::abort();
   double t = std::fabs(x);
   int32_t n = int32_t(t * 6.36619772367581382433e-01 + 0.5);
   double fn = n, r = t - fn * p1, w = fn * p1t;

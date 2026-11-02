@@ -26,15 +26,18 @@ void sdl_use_command_buffer(Gfx& gfx, SDL_GPUCommandBuffer* cmd);
 /** Lets create_program take these texts, on Vulkan: a pass written in GLSL ES runs here, in WebGL's layout. The table must outlive the Gfx. */
 void sdl_use_text_shaders(Gfx& gfx, std::span<const TextShader> shaders);
 
-/** One stage of a GLSL ES shader compiled ahead of time, with what bind_texture needs from it. `reflection` isn't owned. */
+/** One stage of a GLSL ES shader compiled ahead of time, with what bind_texture needs from it. `reflection` isn't owned.
+    MSL for Metal, SPIR-V for Vulkan: a build holds the one its device takes. */
 struct AheadShader {
   const char* msl = nullptr;
+  const unsigned char* spv = nullptr;
+  unsigned spv_size = 0;
   const detail::ShaderReflection* reflection = nullptr;
 };
 /** Finds a shader by its GLSL ES text, or by a keelmesh_* name. False if it wasn't compiled ahead. */
 using AheadFinder = bool (*)(std::string_view text_or_name, AheadShader& out);
 /**
- * Runs passes written for the GL backend on Metal with no GLSL at run time: backend() and bottom_up() answer as GL does,
+ * Runs passes written for the GL backend on Metal or Vulkan with no GLSL at run time: backend() and bottom_up() answer as GL does,
  * and create_program and embedded_program come from `find`. The shaders flip clip y and remap clip z (native/platform/ios/tools),
  * so a texture's rows mean what they do on GL. The flip turns winding over, so counter-clockwise stays the front here.
  */

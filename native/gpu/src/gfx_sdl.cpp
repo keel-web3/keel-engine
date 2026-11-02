@@ -435,11 +435,20 @@ class GfxSdl final : public Gfx {
     info.stage = stage;
     info.num_samplers = static_cast<Uint32>(found.reflection->sampler_count);
     info.num_uniform_buffers = found.reflection->field_count ? 1 : 0;
-    const std::string msl = unfuse(found.msl);
-    info.code = reinterpret_cast<const Uint8*>(msl.c_str());
-    info.code_size = msl.size();
-    info.entrypoint = "main0";
-    info.format = SDL_GPU_SHADERFORMAT_MSL;
+    std::string msl;
+    if (format_ == SDL_GPU_SHADERFORMAT_SPIRV) {
+      if (!found.spv) return say(error, "a shader was compiled ahead for Metal, and this device takes SPIR-V"), nullptr;
+      info.code = found.spv;
+      info.code_size = found.spv_size;
+      info.entrypoint = "main";
+    } else {
+      if (!found.msl) return say(error, "a shader was compiled ahead as SPIR-V, and this device takes MSL"), nullptr;
+      msl = unfuse(found.msl);
+      info.code = reinterpret_cast<const Uint8*>(msl.c_str());
+      info.code_size = msl.size();
+      info.entrypoint = "main0";
+    }
+    info.format = format_;
     SDL_GPUShader* out = SDL_CreateGPUShader(device_, &info);
     if (!out) say(error, SDL_GetError());
     return out;

@@ -15,6 +15,8 @@ namespace {
 struct AheadEntry {
   std::uint64_t key;
   const char* msl;
+  const unsigned char* spv;
+  unsigned spv_size;
   const char* const* samplers;
   int sampler_count, uniforms;
 };
@@ -34,7 +36,7 @@ bool find(std::string_view text_or_name, gpu::AheadShader& out) {
     if (e.key != key) continue;
     gpu::detail::ShaderReflection& r = reflections[key];
     r.name = "ahead", r.block_size = 0, r.fields = nullptr, r.field_count = e.uniforms, r.samplers = e.samplers, r.sampler_count = e.sampler_count;
-    out.msl = e.msl, out.reflection = &r;
+    out.msl = e.msl, out.spv = e.spv, out.spv_size = e.spv_size, out.reflection = &r;
     return true;
   }
   return false;
