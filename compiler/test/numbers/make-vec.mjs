@@ -136,3 +136,39 @@ file('literal_min', ['# Rule: a literal can reach its type\'s lowest value.', '#
   lines.push('hex_u64 -> 18446744073709551615', `hex_f64_tie -> ${Number(0x20000000000000001n)}`)
   writeFileSync(join(here, 'big_hex.vec'), [...lines, ''].join('\n'))
 }
+
+// fixed_cast: fixed point converts by value, each pair of q8, q4, reals and integer widths.
+{
+  const lines = []
+  const fit16 = (v) => BigInt.asIntN(16, v)
+  const rawEdges = [0n, 1n, -1n, 2n, 127n, 128n, -128n, 255n, 256n, -256n, 384n, -384n, 512n, 4096n, 32767n, -32768n, 16n, -16n, 24n, -24n]
+  const nearest = (x, frac) => {
+    const s = x * 2 ** frac
+    if (!Number.isFinite(s)) return 0n
+    const down = Math.floor(Math.abs(s))
+    const whole = BigInt(Math.abs(s) - down >= 0.5 ? down + 1 : down)
+    return fit16(s < 0 ? -whole : whole)
+  }
+  const show = (v) => (Object.is(v, -0) ? '-0' : Number.isNaN(v) ? 'nan' : v === Infinity ? 'inf' : v === -Infinity ? '-inf' : String(v))
+  const reals = [0, -0, 1, -1, 1.5, -1.5, 0.1, -0.1, 0.5, 2.5, 0.25, 0.001, 1 / 512, -1 / 512, 3 / 512, 0.49999999999999994 / 256, 127.99609375, 128, -128, -128.5, 1000, 1e6, 1e300, -1e300, 1e308, NaN, Infinity, -Infinity]
+  for (const [name, frac] of [['q8', 8], ['q4', 4]]) {
+    for (const r of rawEdges) {
+      lines.push(`f64_of_${name} ${r} -> ${show(Number(r) / 2 ** frac)}`, `f32_of_${name} ${r} -> ${show(Number(r) / 2 ** frac)}`)
+      for (const [t, bits, signed] of WIDTHS) lines.push(`${t}_of_${name} ${r} -> ${fit(r >> BigInt(frac), bits, signed)}`)
+    }
+    for (const x of reals) lines.push(`${name}_of_f64 ${show(x)} -> ${nearest(x, frac)}`, `${name}_round ${show(x)} -> ${fit16(BigInt(Number.isFinite(x) ? Math.floor(x + 0.5) : 0) << BigInt(frac))}`.replace(/.*/, (l) => (Math.abs(x) > 1e15 || x !== x || Math.abs(x) === Infinity ? '' : l)))
+    for (const x of reals.filter((v) => !Number.isFinite(v) || Math.fround(v) === v)) lines.push(`${name}_of_f32 ${show(x)} -> ${nearest(x, frac)}`)
+    for (const [t, bits, signed] of WIDTHS) for (const v of edges(bits, signed)) lines.push(`${name}_of_${t} ${v} -> ${fit16(v << BigInt(frac))}`)
+    lines.push(`${name}_tick -> ${120n << BigInt(frac)}`, `${name}_tick_plus -> ${121n << BigInt(frac)}`)
+    for (const r of rawEdges) {
+      const one = 1n << BigInt(frac)
+      const q = (a, b) => fit16((a * b) >> BigInt(frac))
+      lines.push(`${name}_product ${r} -> ${q(q(q(one, r), r), r)}`, `${name}_chain ${r} ${one * 2n} -> ${q(one * 2n, q(q(one, r), r))}`, `${name}_sum ${r} -> ${fit16(r * 3n)}`)
+    }
+  }
+  for (const r of rawEdges) lines.push(`q8_of_q4 ${r} -> ${fit16(r * 16n)}`, `q4_of_q8 ${r} -> ${r >> 4n}`)
+  lines.push('q8_tenth -> 26', 'q4_tenth -> 2', 'q8_half_lit -> 384')
+  const realNames = []
+  for (const n of ['q8', 'q4']) realNames.push(`f64_of_${n} f32_of_${n} ${n}_of_f64 ${n}_of_f32 ${n}_round ${n}_tick ${n}_tick_plus ${n}_product ${n}_chain ${n}_sum u64_of_${n} i64_of_${n} ${n}_of_u64 ${n}_of_i64`)
+  file('fixed_cast', ['# Rule: fixed point converts by value, and scale is never lost.', `# no-cut: ${realNames.join(' ')} q8_tenth q4_tenth q8_half_lit`], lines.filter((l) => l !== ''))
+}

@@ -370,6 +370,7 @@ class Lowering {
           return "sample.int(" + std::to_string(e.type->bits) + ", " + (e.type->is_signed ? "true" : "false") + ")";
         }
         if (e.text == "unit") return "sample.direction()";
+        if (e.text == "TICK" && e.type->frac > 0) return std::to_string(fixed_raw(120, e.type->frac));
         if (e.text == "TICK") return wide(e.type) ? "120n" : "120";
         if (e.text == "inf") return "Infinity";
         if (e.text == "zeros") return "M.zero(" + ty(e.type) + ")";
@@ -556,10 +557,13 @@ class Lowering {
     switch (e.ref) {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
+        if (is_float(x.type) && e.type->frac > 0) return "M.to_fixed(" + as(x, project_.types->f64(), 0) + ", " + std::to_string(e.type->frac) + ")";
         if (is_float(x.type) && is_int(e.type)) return to_int(as(x, project_.types->f64(), kPrimary), e.type);
+        if (x.type->frac > 0 && is_float(e.type)) return "(" + expr(x, kPrimary) + " / " + std::to_string(1 << x.type->frac) + ")";
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
           int by = e.type->frac - x.type->frac;
-          return by > 0 ? wrapped(e.type, expr(x, kMul) + " * " + std::to_string(1 << by)) : wrapped(e.type, expr(x, kPrimary) + " >> " + std::to_string(-by));
+          if (by > 0) return wrapped(e.type, (wide(x.type) ? convert(expr(x, kPrimary), x.type, project_.types->i32()) : expr(x, kMul)) + " * " + std::to_string(1 << by));
+          return wide(e.type) ? wrapped(e.type, "BigInt(" + expr(x, kPrimary) + " >> " + std::to_string(-by) + ")") : wrapped(e.type, expr(x, kPrimary) + " >> " + std::to_string(-by));
         }
         if (x.type->kind == TK::Enum) return wide(e.type) ? "BigInt(" + expr(x, 0) + ")" : expr(x, 0);
         if (x.type->kind == TK::Bool) return wide(e.type) ? "(" + expr(x, kTernary + 1) + " ? 1n : 0n)" : "(" + expr(x, kTernary + 1) + " ? 1 : 0)";
@@ -636,6 +640,7 @@ class Lowering {
     const Type* t = e.type;
     if (name == "round") {
       std::string inner = "M.round(" + as(*e.kids[1], project_.types->f64(), 0) + ")";
+      if (t->frac > 0) return "M.to_fixed(" + inner + ", " + std::to_string(t->frac) + ")";
       return is_int(t) ? to_int(inner, t) : convert(inner, project_.types->f64(), t);
     }
     if (name == "min" || name == "max") {
@@ -734,12 +739,14 @@ class Lowering {
     if (e.text != "sum" && e.text != "product") return build_fold(e);
     std::string acc = fold_depth_ == 0 ? "total_" : "total_" + std::to_string(fold_depth_) + "_";
     std::string start = seed;
-    if (start.empty()) start = zero_text(e.type, e.text == "sum" ? "0" : "1");
+    bool fixed = e.text == "product" && e.type->frac > 0;
+    if (start.empty()) start = fixed ? std::to_string(1 << e.type->frac) : zero_text(e.type, e.text == "sum" ? "0" : "1");
     std::string var = js_name(e.bind, in_rule_);
     int inner = indent_ + 1;
     std::string body = fold_body(e, false, inner);
     std::string head = pad(inner) + "let " + acc + " = " + start + "\n";
-    return counted(e, var, "", head, acc + " = " + arith(e.text == "sum" ? "+" : "*", acc, body, e.type), acc, inner);
+    std::string step = fixed ? "M.qmul(" + acc + ", " + body + ", " + std::to_string(e.type->frac) + ")" : arith(e.text == "sum" ? "+" : "*", acc, body, e.type);
+    return counted(e, var, "", head, acc + " = " + step, acc, inner);
   }
 
   std::string zero_text(const Type* t, const std::string& digit) { return wide(t) ? digit + "n" : digit; }

@@ -92,6 +92,9 @@ void Checker::settle(Expr& e, const Type* type) {
       settle(*e.kids[0], type);
       break;
     case EK::Binary:
+      if (type->frac > 0 && (e.text == "^" || e.text == "&" || e.text == "|" || e.text == "xor" || e.text == "<<" || e.text == ">>")) {
+        d_.add(Code::MOL0325, e.span, "`" + e.text + "` has no meaning on " + type->name + ": its raw bits aren't its value");
+      }
       settle(*e.kids[0], type);
       if (e.text != "^") settle(*e.kids[1], type);
       break;
@@ -648,6 +651,10 @@ const Type* Checker::check_bits(Expr& e, const Type* want) {
     d_.add(Code::MOL0301, e.span, "`" + e.text + "` needs integers");
     return t_.error();
   }
+  if (a->frac > 0 || b->frac > 0) {
+    d_.add(Code::MOL0325, e.span, "`" + e.text + "` has no meaning on " + (a->frac > 0 ? a : b)->name + ": its raw bits aren't its value");
+    return t_.error();
+  }
   if (shift) {
     default_type(r);
     if (a->kind == TK::Int && r.kind == EK::Int && std::strtoull(r.text.c_str(), nullptr, 0) >= static_cast<unsigned long long>(a->bits)) {
@@ -671,6 +678,10 @@ const Type* Checker::check_power(Expr& e, const Type* want) {
   default_type(exponent);
   if (!is_numeric(type)) {
     d_.add(Code::MOL0301, base.span, "`^` needs a number");
+    return t_.error();
+  }
+  if (type->frac > 0) {
+    d_.add(Code::MOL0325, e.span, "`^` has no meaning on " + type->name + ": multiply instead");
     return t_.error();
   }
   return type;

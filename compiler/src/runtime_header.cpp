@@ -95,6 +95,17 @@ template <class T> constexpr T pow(T base, int32_t n) {
   else return invert ? T(0) : out;
 }
 
+// Fixed point is its value over a power of two, whichever way it converts. A real to fixed point is the nearest step, with
+// halves away from zero, which is what a literal bakes to. It wraps like any other conversion, and NaN and infinity give 0.
+template <class T> inline T to_int(double x);
+inline int16_t to_fixed(double x, int frac) {
+  double scaled = x * double(1 << frac);
+  double whole = std::trunc(scaled);
+  if (std::fabs(scaled - whole) >= 0.5) whole += scaled < 0 ? -1 : 1;
+  return to_int<int16_t>(whole);
+}
+template <class T> constexpr T from_fixed(int16_t raw, int frac) { return T(raw) / T(1 << frac); }
+
 // A real number to an integer: drop the fraction, then wrap, as JS `| 0` does. NaN and infinity give 0.
 template <class T> inline T to_int(double x) {
   if (!(std::fabs(x) < std::numeric_limits<double>::infinity())) return T(0);

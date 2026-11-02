@@ -52,6 +52,7 @@ ENTRY(MOL0315, "not indexable", "Only arrays and lists can be indexed, and only 
 ENTRY(MOL0316, "not iterable", "`for` and `each` walk a list or array.", "Loop over a list.", false)
 ENTRY(MOL0317, "bad conversion", "Conversions work between number types only.", "Convert a number, or remove the conversion.", false)
 ENTRY(MOL0318, "pure code reads the world", "A fn, const, recipe or space is B = f(A), so it can't read the tick, rows or state.", "Pass the value in as a parameter.", false)
+ENTRY(MOL0325, "bit or power maths on fixed point", "A fixed-point number is a value, and its raw bits are that value over a power of two, so these would work on the wrong number.", "Multiply for a power. For bits, work in a whole number and convert.", false)
 ENTRY(MOL0328, "leading zero", "C reads 010 as 8, and other languages read it as 10 or refuse it.", "Write the number plainly, such as 8 or 0x8.", false)
 
 // The model.
