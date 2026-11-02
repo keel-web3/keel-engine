@@ -1,0 +1,10 @@
+// pass: no diagnostics
+module fixture
+
+fn eight() -> i32 {
+  return 8 + 0x08 + 0
+}
+
+fn half() -> f64 {
+  return 0.5
+}

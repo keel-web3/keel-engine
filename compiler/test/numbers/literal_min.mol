@@ -1,0 +1,65 @@
+// Rule: a literal can reach its type's lowest value.
+module literal_min
+
+const MIN8: i8 = -128
+const MIN32: i32 = -2147483648
+
+fn low_i8() -> i8 {
+  return -128
+}
+
+fn low_i16() -> i16 {
+  return -32768
+}
+
+fn low_i32() -> i32 {
+  return -2147483648
+}
+
+fn low_i64() -> i64 {
+  return -9223372036854775808
+}
+
+fn low_i64_hex() -> i64 {
+  return -0x8000000000000000
+}
+
+fn low_q8() -> q8 {
+  return -128
+}
+
+fn low_q4() -> q4 {
+  return -2048
+}
+
+fn sum_i8(a: i8) -> i8 {
+  return a + -128
+}
+
+fn sum_i16(a: i16) -> i16 {
+  return a + -32768
+}
+
+fn sum_i32(a: i32) -> i32 {
+  return a + -2147483648
+}
+
+fn sum_i64(a: i64) -> i64 {
+  return a + -9223372036854775808
+}
+
+fn const_i8(a: i8) -> i8 {
+  return a + MIN8
+}
+
+fn const_i32(a: i32) -> i32 {
+  return a + MIN32
+}
+
+fn next_i8() -> i8 {
+  return -127
+}
+
+fn next_i16() -> i16 {
+  return -32767
+}

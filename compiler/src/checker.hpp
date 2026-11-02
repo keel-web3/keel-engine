@@ -98,7 +98,7 @@ class Checker {
   bool has_none_member(const Type* t) const;
   const Type* join_numbers(Expr& l, Expr& r, const Span& span, const Type* want);
   const Type* range_of(Expr& low, Expr& high);
-  void literal_range(Expr& e, const Type* type);
+  void literal_range(Expr& e, const Type* type, bool negated = false);
   bool bound_value(const std::string& name) const;
 
   // Calls (check_call.cpp).

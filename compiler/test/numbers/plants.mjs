@@ -1,0 +1,27 @@
+// Planted breaks for the numbers rules: [rule, backends, source file, find, replace, what breaks]. mutants.mjs runs each,
+// and that rule's vectors must fail. Named for the rule, as the sprint asks.
+export default [
+  // N0
+  ['shift_count', 'cut', 'lower_c.cpp', '"((uint8_t)(" + expr(r) + ") & " + std::to_string(bits - 1) + ")"', 'expr(r)', 'a C cut shift loses its count mask'],
+  ['wrap_count', 'cut', 'lower_c.cpp', '(t->bits == 32 ? "32" : "")', 'std::string()', 'wrap on i32 goes back through int16'],
+  ['wrap_count', 'cut', 'lower_c.cpp', 'return "(" + expr(by) + " == 0 ? 0 : " + value + " % " + expr(by) + ")";', 'return "(" + value + " % " + expr(by) + ")";', 'an unsigned wrap by 0 in C'],
+  ['wrap_count', 'cut', 'runtime_tiles.cpp', 'uint32_t left = (a < 0 ? (uint32_t)0 - (uint32_t)a : (uint32_t)a) % (n < 0 ? (uint32_t)0 - (uint32_t)n : (uint32_t)n);', 'uint32_t left = (uint32_t)(a % n);', 'the runtime and the host copy of rt_wrap32 part ways'],
+  ['wrap_count', 'cpp', 'runtime_header.cpp', 'if (count == T(0)) return T(0);', '', 'wrap by 0 is undefined in C++'],
+  ['wrap_count', 'cpp', 'runtime_header.cpp', 'if (count == T(-1)) return T(0);', '', 'wrap(MIN, -1) overflows in C++'],
+  ['wrap_count', 'cpp', 'runtime_header.cpp', 'return left < T(0) ? add(left, count) : left;', 'return left < T(0) ? T(left + count) : left;', 'wrap by a negative count overflows in C++'],
+  ['wrap_count', 'ts', 'runtime_ts.cpp', '  if (count === 0n) return 0n\n', '', 'wrap by 0 throws on 64 bits in TS'],
+  ['wrap_count', 'ts', 'lower_ts.cpp', 'return wrapped(t, "M.wrap(" + args + ")");', 'return "M.wrap(" + args + ")";', 'wrap by a negative count leaves the type in TS'],
+  ['neg_zero', 'ts', 'lower_ts.cpp', 'return wrapped(t, "M.wrap(" + args + ")");', 'return wide(t) ? "M.wrap(" + args + ")" : "(M.wrap(" + args + ") + 0 * 0)";', 'TS wrap gives -0 or NaN'],
+  ['neg_zero', 'ts', 'runtime_ts.cpp', 'return a & 128 ? 0 - v : v', 'return a & 128 ? -v : v', 'TS sin8 gives -0'],
+  ['width_maths', 'cpp', 'runtime_header.cpp', 'using W = std::conditional_t<(sizeof(T) < 4), uint32_t, U>;', 'using W = U;', 'mol::mul promotes to int'],
+  ['width_maths', 'cpp', 'lower_cpp.cpp', 'if (op == "*" && t->kind == TK::Int && t->bits == 16) return "mol::mul(" + as(l, t, 0) + ", " + as(r, t, 0) + ")";\n', '', 'a u16 product promotes to int'],
+  ['width_maths', 'cpp', 'lower_cpp.cpp', '(e.type->is_signed || e.text == "product")', 'e.type->is_signed', 'a u16 product fold promotes to int'],
+  ['width_maths', 'cpp', 'runtime_header.cpp', 'if constexpr (std::is_integral_v<T>) out = mul(out, square);', 'if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) out = mul(out, square);', 'a u16 power promotes to int'],
+  ['f32_of_wide', 'ts', 'lower_ts.cpp', 'if (wide(from) && to->rank == 1) return "M.f32_of(" + text + ")";\n', '', 'TS i64 to f32 rounds twice'],
+  ['f32_of_wide', 'ts', 'runtime_ts.cpp', 'kept = whole === top << by ? top : top | 1n', 'kept = top', 'TS i64 to f32 forgets the low bits'],
+  ['big_hex', 'cpp', 'lower_cpp.cpp', 'text = hex_digits(text)', 'text = std::to_string(std::stoull(text, nullptr, 16))', 'a long hex literal crashes the C++ lowering'],
+  ['big_hex', 'ts', 'lower_ts.cpp', 'text = hex_digits(text)', 'text = std::to_string(std::stoull(text, nullptr, 16))', 'a long hex literal crashes the TS lowering'],
+  ['literal_min', 'cpp', 'check_expr.cpp', '(negated ? 0 : 1)', '1', 'a literal can\'t reach an integer\'s lowest value'],
+  ['literal_min', 'cpp', 'check_expr.cpp', '(negated ? 32768 : 32767)', '32767', 'a literal can\'t reach fixed point\'s lowest value'],
+  ['literal_min', 'cpp', 'lower_cpp.cpp', 'if (t->bits == 32 && t->is_signed && magnitude > 2147483647ull) return "int32_t(" + e.text + "u)";\n', '', 'i32\'s lowest literal is a long in C++'],
+]

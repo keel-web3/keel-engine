@@ -652,6 +652,13 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   }
 }
 
+// --- The numbers vectors, on every backend this machine has. ---
+
+if (!only) {
+  const r = spawnSync('node', [join(here, 'numbers/run.mjs'), '--bin', bin], { encoding: 'utf8' })
+  check('numbers vectors', r.status === 0, (r.stdout + r.stderr).slice(-600))
+}
+
 if (!fast) {
   const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })
   console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))

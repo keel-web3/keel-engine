@@ -1,0 +1,17 @@
+# Rule: a literal can reach its type's lowest value.
+# no-cut: low_i64 sum_i64 low_i64_hex
+low_i8 -> -128
+low_i16 -> -32768
+low_i32 -> -2147483648
+low_i64 -> -9223372036854775808
+low_q8 -> -32768
+low_q4 -> -32768
+sum_i8 1 -> -127
+sum_i16 1 -> -32767
+sum_i32 1 -> -2147483647
+sum_i64 1 -> -9223372036854775807
+const_i8 0 -> -128
+const_i32 0 -> -2147483648
+next_i8 -> -127
+next_i16 -> -32767
+low_i64_hex -> -9223372036854775808

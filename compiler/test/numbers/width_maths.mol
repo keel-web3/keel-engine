@@ -1,0 +1,210 @@
+// Rule: integer maths wraps at the width, with no undefined behaviour.
+module width_maths
+
+fn add_u8(a: u8, b: u8) -> u8 {
+  return a + b
+}
+
+fn sub_u8(a: u8, b: u8) -> u8 {
+  return a - b
+}
+
+fn mul_u8(a: u8, b: u8) -> u8 {
+  return a * b
+}
+
+fn sum_u8(a: u8) -> u8 {
+  return sum(i in 0..3, a)
+}
+
+fn product_u8(a: u8) -> u8 {
+  return product(i in 0..3, a)
+}
+
+fn pow_u8(a: u8) -> u8 {
+  return a ^ 5
+}
+
+fn neg_i8(a: i8) -> i8 {
+  return -a
+}
+
+fn add_i8(a: i8, b: i8) -> i8 {
+  return a + b
+}
+
+fn sub_i8(a: i8, b: i8) -> i8 {
+  return a - b
+}
+
+fn mul_i8(a: i8, b: i8) -> i8 {
+  return a * b
+}
+
+fn sum_i8(a: i8) -> i8 {
+  return sum(i in 0..3, a)
+}
+
+fn product_i8(a: i8) -> i8 {
+  return product(i in 0..3, a)
+}
+
+fn pow_i8(a: i8) -> i8 {
+  return a ^ 5
+}
+
+fn add_u16(a: u16, b: u16) -> u16 {
+  return a + b
+}
+
+fn sub_u16(a: u16, b: u16) -> u16 {
+  return a - b
+}
+
+fn mul_u16(a: u16, b: u16) -> u16 {
+  return a * b
+}
+
+fn sum_u16(a: u16) -> u16 {
+  return sum(i in 0..3, a)
+}
+
+fn product_u16(a: u16) -> u16 {
+  return product(i in 0..3, a)
+}
+
+fn pow_u16(a: u16) -> u16 {
+  return a ^ 5
+}
+
+fn neg_i16(a: i16) -> i16 {
+  return -a
+}
+
+fn add_i16(a: i16, b: i16) -> i16 {
+  return a + b
+}
+
+fn sub_i16(a: i16, b: i16) -> i16 {
+  return a - b
+}
+
+fn mul_i16(a: i16, b: i16) -> i16 {
+  return a * b
+}
+
+fn sum_i16(a: i16) -> i16 {
+  return sum(i in 0..3, a)
+}
+
+fn product_i16(a: i16) -> i16 {
+  return product(i in 0..3, a)
+}
+
+fn pow_i16(a: i16) -> i16 {
+  return a ^ 5
+}
+
+fn add_u32(a: u32, b: u32) -> u32 {
+  return a + b
+}
+
+fn sub_u32(a: u32, b: u32) -> u32 {
+  return a - b
+}
+
+fn mul_u32(a: u32, b: u32) -> u32 {
+  return a * b
+}
+
+fn sum_u32(a: u32) -> u32 {
+  return sum(i in 0..3, a)
+}
+
+fn product_u32(a: u32) -> u32 {
+  return product(i in 0..3, a)
+}
+
+fn pow_u32(a: u32) -> u32 {
+  return a ^ 5
+}
+
+fn neg_i32(a: i32) -> i32 {
+  return -a
+}
+
+fn add_i32(a: i32, b: i32) -> i32 {
+  return a + b
+}
+
+fn sub_i32(a: i32, b: i32) -> i32 {
+  return a - b
+}
+
+fn mul_i32(a: i32, b: i32) -> i32 {
+  return a * b
+}
+
+fn sum_i32(a: i32) -> i32 {
+  return sum(i in 0..3, a)
+}
+
+fn product_i32(a: i32) -> i32 {
+  return product(i in 0..3, a)
+}
+
+fn pow_i32(a: i32) -> i32 {
+  return a ^ 5
+}
+
+fn add_u64(a: u64, b: u64) -> u64 {
+  return a + b
+}
+
+fn sub_u64(a: u64, b: u64) -> u64 {
+  return a - b
+}
+
+fn mul_u64(a: u64, b: u64) -> u64 {
+  return a * b
+}
+
+fn sum_u64(a: u64) -> u64 {
+  return sum(i in 0..3, a)
+}
+
+fn product_u64(a: u64) -> u64 {
+  return product(i in 0..3, a)
+}
+
+fn pow_u64(a: u64) -> u64 {
+  return a ^ 5
+}
+
+fn neg_i64(a: i64) -> i64 {
+  return -a
+}
+
+fn add_i64(a: i64, b: i64) -> i64 {
+  return a + b
+}
+
+fn sub_i64(a: i64, b: i64) -> i64 {
+  return a - b
+}
+
+fn mul_i64(a: i64, b: i64) -> i64 {
+  return a * b
+}
+
+fn sum_i64(a: i64) -> i64 {
+  return sum(i in 0..3, a)
+}
+
+fn product_i64(a: i64) -> i64 {
+  return product(i in 0..3, a)
+}
+
+fn pow_i64(a: i64) -> i64 {
+  return a ^ 5
+}

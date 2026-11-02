@@ -25,7 +25,7 @@ const read = (at, size, type) => {
     const v = u16(at)
     return type === 'i16' || type === 'q8' || type === 'q4' ? (v > 32767 ? v - 65536 : v) : v
   }
-  if (size === 4) return data.readUInt32LE(at)
+  if (size === 4) return type === 'i32' ? data.readInt32LE(at) : data.readUInt32LE(at)
   return Array.from(data.subarray(at, at + size))
 }
 
@@ -82,6 +82,7 @@ for (let i = 0; i < ckpts.length; i += 1) {
     for (let r = 0; r < Math.min(rows.length, theirs.count); r += 1) {
       for (const col of t.columns) {
         if (col.type === 'sheet') continue
+        if (col.name === 'empty' && t.columns.length === 1) continue  // C has no empty struct, so a table of no fields keeps a byte.
         const mine = rows[r][col.name]
         const native = theirs.columns[col.name]?.[r]
         compared += 1

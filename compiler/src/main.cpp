@@ -72,6 +72,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--keep-all") a.keep_all = true;
+    else if (s == "--c-only") a.c_only = true;
     else if (s == "--strict") a.strict = true;
     else if (s == "--module" && i + 1 < argc) a.module = argv[++i];
     else if (s == "--lang" && i + 1 < argc) a.lang = argv[++i];

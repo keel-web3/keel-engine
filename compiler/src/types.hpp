@@ -98,4 +98,7 @@ inline bool is_flex(const Type* t) { return t->kind == TK::IntLit || t->kind == 
 // True if every value of `from` fits in `to` with no change.
 bool widens_to(const Type* from, const Type* to);
 
+// A hex literal in plain decimal, however long. std::stoull stops at 64 bits.
+std::string hex_digits(const std::string& text);
+
 }  // namespace molten

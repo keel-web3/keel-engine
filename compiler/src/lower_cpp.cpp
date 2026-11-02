@@ -232,7 +232,7 @@ class Lowering {
     std::string key = file + ":" + std::to_string(e.span.line) + ":" + std::to_string(e.span.col);
     std::string in = probe_piece_.empty() ? "const" : probe_piece_;
     numbers_.push_back({key, e.text, in, e.type->name, source_text(e.span), std::strtod(e.text.c_str(), nullptr)});
-    if (e.text.rfind("0x", 0) == 0) numbers_.back().value = double(std::stoull(e.text, nullptr, 16));
+    if (e.text.rfind("0x", 0) == 0) numbers_.back().value = std::strtod(e.text.c_str(), nullptr);
     return "molp::num<" + cpp_type(e.type) + ">(\"" + key + "\", " + plain + ")";
   }
 
@@ -255,12 +255,15 @@ class Lowering {
     if (t == nullptr) throw Unsupported{"an untyped literal"};
     if (t->kind == TK::Float) {
       std::string text = e.text;
-      if (e.kind == EK::Int && text.rfind("0x", 0) == 0) text = std::to_string(std::stoull(text, nullptr, 16));
+      if (e.kind == EK::Int && text.rfind("0x", 0) == 0) text = hex_digits(text);
       if (text.find('.') == std::string::npos && text.find('e') == std::string::npos && text.find('E') == std::string::npos) text += ".0";
       return t->rank == 1 ? text + "f" : text;
     }
     if (t->kind != TK::Int) throw Unsupported{"a literal of type " + t->name};
     if (t->frac > 0) return "int16_t(" + std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + ")";
+    // The magnitude of a lowest value has no signed spelling in C++: 2147483648 is a long, and 2^63 is out of range.
+    unsigned long long magnitude = std::strtoull(e.text.c_str(), nullptr, 0);
+    if (t->bits == 32 && t->is_signed && magnitude > 2147483647ull) return "int32_t(" + e.text + "u)";
     if (t->bits == 32) return t->is_signed ? e.text : e.text + "u";
     return cpp_type(t) + "(" + e.text + ")";
   }
@@ -716,7 +719,8 @@ class Lowering {
     indent_ = saved;
     fold_depth_ -= 1;
     std::string step;
-    bool wrapping = e.type->kind == TK::Int && e.type->is_signed;
+    // Unsigned too: uint16_t *= promotes to int and can overflow it.
+    bool wrapping = e.type->kind == TK::Int && (e.type->is_signed || e.text == "product");
     if (wrapping) {
       step = acc + " = mol::" + (e.text == "sum" ? "add" : "mul") + "(" + acc + ", " + body + ");";
     } else {
@@ -788,6 +792,7 @@ class Lowering {
       return std::string("mol::") + fn + "(" + as(l, t, 0) + ", " + as(r, t, 0) + ")";
     }
     int prec = op == "+" || op == "-" ? kAdd : kMul;
+    if (op == "*" && t->kind == TK::Int && t->bits == 16) return "mol::mul(" + as(l, t, 0) + ", " + as(r, t, 0) + ")";
     std::string text = as(l, t, prec) + " " + op + " " + as(r, t, prec + 1);
     if (t->kind == TK::Int && t->bits < 32) return cpp_type(t) + "(" + text + ")";
     return wrap_if(prec < parent, text);

@@ -1,0 +1,130 @@
+// Rule: a shift count wraps to the type's width.
+module shift_count
+
+fn shl_u8(a: u8, n: i32) -> u8 {
+  return a << n
+}
+
+fn shr_u8(a: u8, n: i32) -> u8 {
+  return a >> n
+}
+
+fn shl_u8_by_u8(a: u8, n: u8) -> u8 {
+  return a << n
+}
+
+fn shl_u8_by_u32(a: u8, n: u32) -> u8 {
+  return a << n
+}
+
+fn shl_i8(a: i8, n: i32) -> i8 {
+  return a << n
+}
+
+fn shr_i8(a: i8, n: i32) -> i8 {
+  return a >> n
+}
+
+fn shl_i8_by_u8(a: i8, n: u8) -> i8 {
+  return a << n
+}
+
+fn shl_i8_by_u32(a: i8, n: u32) -> i8 {
+  return a << n
+}
+
+fn shl_u16(a: u16, n: i32) -> u16 {
+  return a << n
+}
+
+fn shr_u16(a: u16, n: i32) -> u16 {
+  return a >> n
+}
+
+fn shl_u16_by_u8(a: u16, n: u8) -> u16 {
+  return a << n
+}
+
+fn shl_u16_by_u32(a: u16, n: u32) -> u16 {
+  return a << n
+}
+
+fn shl_i16(a: i16, n: i32) -> i16 {
+  return a << n
+}
+
+fn shr_i16(a: i16, n: i32) -> i16 {
+  return a >> n
+}
+
+fn shl_i16_by_u8(a: i16, n: u8) -> i16 {
+  return a << n
+}
+
+fn shl_i16_by_u32(a: i16, n: u32) -> i16 {
+  return a << n
+}
+
+fn shl_u32(a: u32, n: i32) -> u32 {
+  return a << n
+}
+
+fn shr_u32(a: u32, n: i32) -> u32 {
+  return a >> n
+}
+
+fn shl_u32_by_u8(a: u32, n: u8) -> u32 {
+  return a << n
+}
+
+fn shl_u32_by_u32(a: u32, n: u32) -> u32 {
+  return a << n
+}
+
+fn shl_i32(a: i32, n: i32) -> i32 {
+  return a << n
+}
+
+fn shr_i32(a: i32, n: i32) -> i32 {
+  return a >> n
+}
+
+fn shl_i32_by_u8(a: i32, n: u8) -> i32 {
+  return a << n
+}
+
+fn shl_i32_by_u32(a: i32, n: u32) -> i32 {
+  return a << n
+}
+
+fn shl_u64(a: u64, n: i32) -> u64 {
+  return a << n
+}
+
+fn shr_u64(a: u64, n: i32) -> u64 {
+  return a >> n
+}
+
+fn shl_u64_by_u8(a: u64, n: u8) -> u64 {
+  return a << n
+}
+
+fn shl_u64_by_u32(a: u64, n: u32) -> u64 {
+  return a << n
+}
+
+fn shl_i64(a: i64, n: i32) -> i64 {
+  return a << n
+}
+
+fn shr_i64(a: i64, n: i32) -> i64 {
+  return a >> n
+}
+
+fn shl_i64_by_u8(a: i64, n: u8) -> i64 {
+  return a << n
+}
+
+fn shl_i64_by_u32(a: i64, n: u32) -> i64 {
+  return a << n
+}

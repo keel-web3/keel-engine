@@ -1,6 +1,6 @@
 // A test must fail before the fix. This builds the compiler once for each code with that code silenced,
 // and that code's fixtures must then fail. A code that survives has a test that proves nothing.
-// Usage: node compiler/test/mutants.mjs [--fast-only] [--plants='what|what'] [--skip-codes]
+// Usage: node compiler/test/mutants.mjs [--fast-only] [--plants='what|what'] [--skip-codes] [--numbers]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -31,6 +31,8 @@ for (const code of process.argv.includes('--skip-codes') ? [] : codes) {
   }
 }
 console.log(`${codes.length - survived} of ${codes.length} silenced codes were caught`)
+
+const numbersPlants = (await import(join(here, 'numbers/plants.mjs'))).default.map(([rule, on, file, find, replace, what]) => [file, find, replace, what, { rule, on }])
 
 // Silencing proves a diagnostic is tested. These break real behaviour, on a copy of one source file.
 const planted = [
@@ -84,14 +86,17 @@ const planted = [
   ['class_tiles.cpp', 'if (saves <= 0) continue;', '', 'a lowering that saves nothing counts'],
   ['class_tiles.cpp', 'if (hit == palettes.end()) palettes.push_back(s.palette);', 'palettes.push_back(s.palette);', 'sheets stop sharing palettes'],
   ['tools_ask.cpp', 'if (depth <= 0) return v;', '', 'why ignores --depth'],
+  // Numbers. Each names the rule whose vectors have to catch it, and the backends they run on.
+  ...numbersPlants,
 ]
 const { readFileSync, writeFileSync } = await import('node:fs')
 execFileSync('clang++', [...flags, '-c', join(compiler, 'src/diag.cpp'), '-o', join(dir, 'obj/diag.cpp.o')])
 let missed = 0
 const fastOnly = process.argv.includes('--fast-only')  // For a machine with no emcc.
 const pick = process.argv.find((a) => a.startsWith('--plants='))?.slice(9).split('|')
-for (const [file, find, replace, what] of planted) {
+for (const [file, find, replace, what, numbers] of planted) {
   if (pick && !pick.includes(what)) continue
+  if (process.argv.includes('--numbers') && !numbers) continue
   const text = readFileSync(join(compiler, 'src', file), 'utf8')
   if (!text.includes(find)) {
     missed += 1
@@ -103,6 +108,14 @@ for (const [file, find, replace, what] of planted) {
   const exe = join(dir, 'planted')
   const others = sources.filter((f) => f !== file).map((f) => join(dir, 'obj', `${f}.o`))
   execFileSync('clang++', [...flags, `-I${join(compiler, 'src')}`, copy, ...others, '-o', exe])
+  if (numbers) {
+    const held = spawnSync('node', [join(here, 'numbers/run.mjs'), '--bin', exe, '--only', numbers.rule, '--on', numbers.on, '--out', join(dir, 'numbers')], { encoding: 'utf8' })
+    if (held.status === 0) {
+      missed += 1
+      console.log(`SURVIVED  ${numbers.rule}: ${what}`)
+    } else console.log(`caught  ${numbers.rule}: ${what}\n        ${(held.stdout.split('\n').find((l) => l.startsWith('FAIL')) ?? '').slice(0, 110)}`)
+    continue
+  }
   // Most plants fall to the fast tests. Those that don't go to the evidence too, which needs emcc.
   let run = spawnSync('node', [join(here, 'run.mjs'), '--bin', exe, '--fast'], { encoding: 'utf8' })
   if (run.status === 0 && fastOnly) {

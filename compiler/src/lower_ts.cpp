@@ -291,7 +291,7 @@ class Lowering {
     if (t == nullptr) throw Unsupported{"an untyped literal"};
     if (t->kind == TK::Float) {
       std::string text = e.text;
-      if (e.kind == EK::Int && text.rfind("0x", 0) == 0) text = std::to_string(std::stoull(text, nullptr, 16));
+      if (e.kind == EK::Int && text.rfind("0x", 0) == 0) text = hex_digits(text);
       if (t->rank == 1) {
         // The exact f32, not the double nearest the spelling.
         char out[64];
@@ -311,6 +311,7 @@ class Lowering {
   std::string convert(const std::string& text, const Type* from, const Type* to) {
     if (from == to) return text;
     if (is_float(to)) {
+      if (wide(from) && to->rank == 1) return "M.f32_of(" + text + ")";
       std::string number = wide(from) ? "Number(" + text + ")" : text;
       bool real = is_float(from);
       if (to->rank == 1 && !(real && from->rank == 1)) return "Math.fround(" + number + ")";
@@ -647,7 +648,8 @@ class Lowering {
       std::string args;
       for (size_t i = 1; i < e.kids.size(); i += 1) args += (i > 1 ? ", " : "") + as(*e.kids[i], t, 0);
       if (name == "mix") return std::string(t->kind == TK::Float && t->rank == 1 ? "M.mixf(" : "M.mix(") + args + ")";
-      return "M.wrap(" + args + ")";
+      // Through the type: a negative count can step past its lowest value, and `-5 % 5` is -0 in JS.
+      return wrapped(t, "M.wrap(" + args + ")");
     }
     if (name == "code_at") return "M.code_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
     if (name == "floor") return real_call("Math.floor", e, t);

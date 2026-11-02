@@ -331,7 +331,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   std::ofstream(dir / "rt.c", std::ios::binary) << kTilesRuntime;
   std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes, look_of(job.target));
   auto plat = job.target.machine.find("plat");
-  std::ofstream(dir / "machine.h", std::ios::binary) << "#define RT_" << (plat == job.target.machine.end() ? std::string("HOST") : plat->second) << " 1\n";
+  std::ofstream(dir / "machine.h", std::ios::binary) << "#define RT_" << (plat == job.target.machine.end() ? std::string("HOST") : plat->second) << " 1\n" << (b.lowered.text.find("rt_wrap32(") != std::string::npos ? "#define RT_WRAP32 1\n" : "");
   std::ofstream(dir / "replay.h", std::ios::binary) << replay_header(replay, frames, stride);
   JsonValue manifest;
   manifest.set("schema") = json_text("molten-cut@1");
@@ -373,6 +373,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
     sheet_list.items.push_back(v);
   }
   std::ofstream(dir / "cut.json", std::ios::binary) << write_json(manifest, true) << "\n";
+  if (a.c_only) return -1;
   return job.builder.compile(dir.string(), entry, job.target, job.pack, b.machine, a);
 }
 
@@ -508,6 +509,7 @@ int run_build_target(const Args& a) {
   Built built;
   code = build_cut(job, entry, a.out, project, planned.plan, has_replay ? &replay : nullptr, a, built);
   if (code != -1) return code;
+  if (a.c_only) return 0;
   JsonValue out;
   out.set("ok").kind = JsonValue::Bool;
   out.set("ok").yes = true;

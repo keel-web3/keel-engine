@@ -23,6 +23,7 @@ struct Args {
   bool check = false;
   bool partial = false;
   bool keep_all = false;
+  bool c_only = false;  // A cut stops at its C, for a test that compiles it on the host.
   bool strict = false;
   bool mark_fail = false;
   bool update = false;
