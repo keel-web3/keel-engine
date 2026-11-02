@@ -201,7 +201,11 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     d_.add(Code::MOL0301, e.span, "wrap needs integers");
     return t_.error();
   }
-  return join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+  const Type* joined = join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+  if (count_is_zero(*e.kids[2])) {
+    d_.add(Code::MOL0324, e.kids[2]->span, "this count is 0, and the answer would be 0 on every target");
+  }
+  return joined;
 }
 
 const Type* Checker::call_query(Expr& e, const Type* base, const std::string& method) {

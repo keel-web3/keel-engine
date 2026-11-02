@@ -9,6 +9,10 @@
 
 namespace molten {
 
+// An exact whole number, wider than any value the language holds.
+__extension__ typedef __int128 Exact;
+std::string exact_text(Exact v);
+
 enum class TK {
   Error,     // Already reported. It matches anything, so one mistake gives one error.
   Void,
@@ -89,10 +93,6 @@ class Types {
   const Type* num_;
   const Type* f64_;
 };
-
-// An exact whole number, wider than any value the language holds.
-__extension__ typedef __int128 Exact;
-std::string exact_text(Exact v);
 
 // The lowest and highest raw value something can hold, both included.
 struct Bounds {

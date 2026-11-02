@@ -691,7 +691,6 @@ class Lowering {
     const Type* t = e.type;
     if (name == "round") {
       std::string inner = "M.round(" + as(*e.kids[1], project_.types->f64(), 0) + ")";
-      if (t->frac > 0) return "M.to_fixed(" + inner + ", " + std::to_string(t->frac) + ")";
       return is_int(t) ? to_int(inner, t) : convert(inner, project_.types->f64(), t);
     }
     if (name == "min" || name == "max") {

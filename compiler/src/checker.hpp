@@ -117,6 +117,13 @@ class Checker {
   bool cast_is_exact(const Expr& x, const Type* to);
   bool fold_int(const Expr& e, Exact& out, int depth = 0) const;
   Bounds bounds(const Expr& e) const;
+  bool wraps_before_widening(const Expr& e, const Type* to) const;
+  void narrow_sum(const Expr& e, const Type* to);
+  void shift_count(const Expr& e, const Type* type);
+  bool literal_exact(const Expr& e, const Type* type) const;
+  void literal_held(const Expr& e, const Type* type);
+  void folded_fits(const Expr& e, const Type* type);
+  bool count_is_zero(const Expr& e) const;
   void number_fix(const Span& span, const std::string& text);
   void insert_before_close(const Span& call, const std::string& text);
 
@@ -166,6 +173,7 @@ class Checker {
   Diagnostics& d_;
   Types& t_;
   Ctx c_;
+  bool loose_literal_ = false;  // Settling the literal in a `near`: it's said how it rounds.
 
   NameTable types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
   std::map<std::string, Decl*> stub_fns_, stub_consts_;

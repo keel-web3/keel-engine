@@ -57,7 +57,7 @@ void Checker::insert_before_close(const Span& call, const std::string& text) {
 
 // The value of an expression of whole-number literals and consts, worked out exactly. False if it isn't one.
 bool Checker::fold_int(const Expr& e, Exact& out, int depth) const {
-  if (depth > 32) return false;
+  if (depth > 12) return false;  // A const that reads itself is MOL0309, and each level here can branch.
   switch (e.kind) {
     case EK::Int: {
       Exact v = 0;
@@ -116,14 +116,207 @@ bool Checker::fold_int(const Expr& e, Exact& out, int depth) const {
   }
 }
 
+namespace {
+
+Bounds any_integer() { return {-(Exact(1) << 63), (Exact(1) << 64) - 1}; }
+
+Bounds type_bounds(const Type* t) { return t != nullptr && t->kind == TK::Int ? bounds_of(t) : any_integer(); }
+
+Bounds inside(const Bounds& r, const Bounds& type) { return r.lo >= type.lo && r.hi <= type.hi ? r : type; }
+
+Exact shift_right(Exact v, int by) { return v >> (by > 126 ? 126 : by); }
+
+bool times(Exact a, Exact b, Exact& out) {
+  Exact x = a < 0 ? -a : a, y = b < 0 ? -b : b;
+  if (x != 0 && y > kFoldLimit / x) return false;
+  out = a * b;
+  return true;
+}
+
+Bounds corners(const Bounds& a, const Bounds& b, const Bounds& type) {
+  Exact r[4];
+  if (!times(a.lo, b.lo, r[0]) || !times(a.lo, b.hi, r[1]) || !times(a.hi, b.lo, r[2]) || !times(a.hi, b.hi, r[3])) return type;
+  return {std::min({r[0], r[1], r[2], r[3]}), std::max({r[0], r[1], r[2], r[3]})};
+}
+
+}  // namespace
+
 // What's known about an integer or fixed-point value, in its raw units.
 Bounds Checker::bounds(const Expr& e) const {
   Exact v = 0;
   if (e.type != nullptr && e.type->frac == 0 && fold_int(e, v)) return {v, v};
-  if (e.kind == EK::Paren) return bounds(*e.kids[0]);
-  // A tick is a count of frames from 0. 2^53 of them is longer than a run can last.
-  if (e.kind == EK::Name && e.ref == Ref::Builtin && e.text == "tick") return {0, (Exact(1) << 53) - 1};
-  return bounds_of(e.type);
+  Bounds type = type_bounds(e.type);
+  switch (e.kind) {
+    case EK::Paren:
+      return bounds(*e.kids[0]);
+    case EK::Name:
+      // A tick is a count of frames from 0. 2^53 of them is longer than a run can last.
+      if (e.ref == Ref::Builtin && e.text == "tick") return {0, (Exact(1) << 53) - 1};
+      return type;
+    case EK::Field: {
+      if (e.text != "count" || e.kids.empty() || e.kids[0]->type == nullptr) return type;
+      const Type* base = e.kids[0]->type;
+      if (base->kind == TK::Array) return {base->size, base->size};
+      if (base->kind == TK::List || base->kind == TK::Query) return {0, (Exact(1) << 31) - 1};
+      return type;
+    }
+    case EK::Unary:
+      if (e.text != "-" || !is_int(e.type)) return type;
+      {
+        Bounds a = bounds(*e.kids[0]);
+        return inside({-a.hi, -a.lo}, type);
+      }
+    case EK::If: {
+      Bounds a = bounds(*e.kids[1]), b = bounds(*e.kids[2]);
+      return inside({std::min(a.lo, b.lo), std::max(a.hi, b.hi)}, type);
+    }
+    case EK::Call: {
+      if (e.ref == Ref::Cast && !e.kids.empty() && e.kids.size() > 1 && e.kids[1]->type != nullptr && is_int(e.kids[1]->type) && e.kids[1]->type->frac == e.type->frac) {
+        Bounds a = bounds(*e.kids[1]);
+        if (e.word == "clamp") return {std::min(std::max(a.lo, type.lo), type.hi), std::max(std::min(a.hi, type.hi), type.lo)};
+        return inside(a, type);
+      }
+      if (e.ref != Ref::Builtin) return type;
+      if ((e.text == "min" || e.text == "max") && e.kids.size() == 3) {
+        Bounds a = bounds(*e.kids[1]), b = bounds(*e.kids[2]);
+        if (e.text == "min") return inside({std::min(a.lo, b.lo), std::min(a.hi, b.hi)}, type);
+        return inside({std::max(a.lo, b.lo), std::max(a.hi, b.hi)}, type);
+      }
+      if (e.text == "abs" && e.kids.size() == 2) {
+        Bounds a = bounds(*e.kids[1]);
+        Exact top = std::max(a.lo < 0 ? -a.lo : a.lo, a.hi < 0 ? -a.hi : a.hi);
+        Exact low = a.lo <= 0 && a.hi >= 0 ? 0 : std::min(a.lo < 0 ? -a.lo : a.lo, a.hi < 0 ? -a.hi : a.hi);
+        return inside({low, top}, type);
+      }
+      if (e.text == "clamp" && e.kids.size() == 4) {
+        Bounds a = bounds(*e.kids[1]), lo = bounds(*e.kids[2]), hi = bounds(*e.kids[3]);
+        return inside({std::min(std::max(a.lo, lo.lo), hi.lo), std::min(std::max(a.hi, lo.hi), hi.hi)}, type);
+      }
+      if (e.text == "wrap" && e.kids.size() == 3) {
+        Bounds a = bounds(*e.kids[1]), n = bounds(*e.kids[2]);
+        if (n.lo > 0) return a.lo >= 0 && a.hi < n.lo ? a : inside({0, n.hi - 1}, type);
+        if (n.lo >= 0) return inside({0, std::max<Exact>(n.hi - 1, 0)}, type);  // A count of 0 gives 0.
+      }
+      return type;
+    }
+    case EK::Binary: {
+      if (e.kids.size() != 2 || e.type == nullptr || !is_int(e.type)) return type;
+      const std::string& op = e.text;
+      Bounds a = bounds(*e.kids[0]), b = bounds(*e.kids[1]);
+      if (op == "&") {
+        if (a.lo >= 0 && b.lo >= 0) return inside({0, std::min(a.hi, b.hi)}, type);
+        if (b.lo >= 0) return inside({0, b.hi}, type);
+        if (a.lo >= 0) return inside({0, a.hi}, type);
+        return type;
+      }
+      if (op == "|" || op == "xor") {
+        if (a.lo < 0 || b.lo < 0) return type;
+        Exact top = 1;
+        while (top <= a.hi || top <= b.hi) top *= 2;
+        return inside({0, top - 1}, type);
+      }
+      if (op == ">>") {
+        int bits = e.type->kind == TK::Int ? e.type->bits : 64;
+        if (b.lo < 0 || b.hi >= bits) b = {0, bits - 1};
+        Exact lo = std::min(shift_right(a.lo, int(b.lo)), shift_right(a.lo, int(b.hi)));
+        Exact hi = std::max(shift_right(a.hi, int(b.lo)), shift_right(a.hi, int(b.hi)));
+        return inside({lo, hi}, type);
+      }
+      if (op == "<<") {
+        int bits = e.type->kind == TK::Int ? e.type->bits : 64;
+        if (b.lo < 0 || b.hi >= bits) return type;
+        return inside(corners(a, {Exact(1) << int(b.lo), Exact(1) << int(b.hi)}, type), type);
+      }
+      if (op == "+") return inside({a.lo + b.lo, a.hi + b.hi}, type);
+      if (op == "-") return inside({a.lo - b.hi, a.hi - b.lo}, type);
+      if (op == "*") {
+        Bounds r = corners(a, b, type);
+        if (e.type->frac > 0) r = {r.lo >> e.type->frac, r.hi >> e.type->frac};  // Fixed point rounds down to its step.
+        return inside(r, type);
+      }
+      return type;
+    }
+    default:
+      return type;
+  }
+}
+
+// `a + b` at a width that could have wrapped, going wider afterwards: the wider type never saw the sum.
+bool Checker::wraps_before_widening(const Expr& e, const Type* to) const {
+  const Expr* x = &e;
+  while (x->kind == EK::Paren) x = x->kids[0].get();
+  const Type* t = x->type;
+  if (t == nullptr || t->kind != TK::Int || to == nullptr || to->kind != TK::Int || t->bits >= to->bits) return false;
+  bool sum = x->kind == EK::Binary && (x->text == "+" || x->text == "-" || x->text == "*" || x->text == "<<" || x->text == "^");
+  sum = sum || (x->kind == EK::Fold && (x->text == "sum" || x->text == "product"));
+  if (!sum) return false;
+  if (x->kind != EK::Binary || x->text == "^") return true;
+  Exact v = 0;
+  if (fold_int(*x, v)) return false;
+  Bounds a = bounds(*x->kids[0]), b = bounds(*x->kids[1]), r = a;
+  if (x->text == "+") r = {a.lo + b.lo, a.hi + b.hi};
+  else if (x->text == "-") r = {a.lo - b.hi, a.hi - b.lo};
+  else if (x->text == "*") r = corners(a, b, {Exact(-1) << 126, Exact(1) << 126});
+  else if (b.lo < 0 || b.hi >= t->bits) return true;
+  else r = corners(a, {Exact(1) << int(b.lo), Exact(1) << int(b.hi)}, {Exact(-1) << 126, Exact(1) << 126});
+  if (t->frac > 0) r = {r.lo >> t->frac, r.hi >> t->frac};
+  Bounds fits = bounds_of(t);
+  return r.lo < fits.lo || r.hi > fits.hi;
+}
+
+void Checker::narrow_sum(const Expr& e, const Type* to) {
+  if (!wraps_before_widening(e, to)) return;
+  d_.add(Code::MOL0321, e.span, "`" + format_expr(e) + "` is worked out in " + e.type->name + " and may wrap there, before it widens to " + to->name + ": convert one side first, as in `" + to->name + "(a) + b`");
+  number_fix(e.span, to->name + "(" + format_expr(e) + ", wrap)");
+}
+
+bool Checker::count_is_zero(const Expr& e) const {
+  Exact v = 1;
+  return fold_int(e, v) && v == 0;
+}
+
+// A shift count has to be a value the width holds. `n & 31` proves itself.
+void Checker::shift_count(const Expr& e, const Type* type) {
+  if (type->kind != TK::Int) return;
+  const Expr& count = *e.kids[1];
+  Exact v = 0;
+  if (fold_int(count, v) && v >= 0) return;  // MOL0313 has these.
+  if (std::getenv("MOLTEN_UNPROVED_SHIFTS") != nullptr) return;  // The vectors for what a backend does with such a count.
+  Bounds r = bounds(count);
+  if (r.lo >= 0 && r.hi < type->bits) return;
+  std::string written = format_expr(count);
+  d_.add(Code::MOL0323, count.span, "this shift count is " + exact_text(r.lo) + ".." + exact_text(r.hi) + ", and " + type->name + " is " + std::to_string(type->bits) + " bits");
+  number_fix(count.span, "(" + (count.kind == EK::Binary ? "(" + written + ")" : written) + " & " + std::to_string(type->bits - 1) + ")");
+}
+
+// A literal holds its value exactly, or it says so. A decimal in a real is the nearest value, as everywhere.
+bool Checker::literal_exact(const Expr& e, const Type* type) const {
+  if (e.kind == EK::Int && type->kind == TK::Float) {
+    Exact v = 0;
+    if (!fold_int(e, v)) return true;
+    return type->rank == 1 ? Exact(float(v)) == v : Exact(double(v)) == v;
+  }
+  if (e.kind == EK::Float && type->frac > 0) {
+    double scaled = std::strtod(e.text.c_str(), nullptr) * double(1 << type->frac);
+    return scaled == std::floor(scaled);
+  }
+  return true;
+}
+
+void Checker::literal_held(const Expr& e, const Type* type) {
+  if (loose_literal_ || literal_exact(e, type)) return;
+  d_.add(Code::MOL0327, e.span, "`" + e.text + "` isn't a value " + type->name + " holds: write `" + type->name + "(" + e.text + ", near)` if the nearest will do");
+  number_fix(e.span, type->name + "(" + e.text + ", near)");
+}
+
+// A sum of literals and consts has one answer, so it either fits or it's an error.
+void Checker::folded_fits(const Expr& e, const Type* type) {
+  if (type->kind != TK::Int || type->frac > 0) return;
+  Exact v = 0;
+  if (!fold_int(e, v)) return;
+  Bounds fits = bounds_of(type);
+  if (v >= fits.lo && v <= fits.hi) return;
+  d_.add(Code::MOL0322, e.span, "this is " + exact_text(v) + ", which doesn't fit in " + type->name);
 }
 
 // True if every value `x` can hold is a value of `to`, with nothing changed.
@@ -176,11 +369,22 @@ const Type* Checker::check_cast(Expr& e, const Type* cast) {
   if (!arg_count(e, 1, name)) return t_.error();
   Expr& value = *e.kids[1];
   bool literal = literal_of(value) != nullptr && value.kind != EK::Paren;
-  bool whole_literal = literal && literal_of(value)->kind == EK::Int;
   bool wide = cast == t_.builtin("i64") || cast == t_.builtin("u64");
-  const Type* from = nullptr;
-  if (whole_literal && wide && e.word != "wrap" && e.word != "clamp") from = expect(value, cast);  // A literal in a 64-bit cast is that wide already: `i64(5000000000)` has no 32-bit step.
-  else from = settled(value);
+  const Type* from = check(value);
+  Exact folded = 0;
+  bool sum_of_literals = from->kind == TK::IntLit && fold_int(value, folded);
+  // Literals are worked out at their own size, so a word on them has the whole value to act on.
+  if (sum_of_literals && wide && e.word.empty()) settle(value, cast);
+  else if (sum_of_literals && is_float(cast) && folded >= (Exact(1) << 64)) {
+    // Past every integer: a hex literal is its value in a real.
+    bool loose = loose_literal_;
+    loose_literal_ = e.word == "near";
+    settle(value, cast);
+    loose_literal_ = loose;
+  } else if (sum_of_literals && (folded > 2147483647 || folded < -(Exact(1) << 31))) settle(value, folded < (Exact(1) << 63) ? t_.i64() : t_.builtin("u64"));
+  else if (from->kind == TK::IntLit && is_float(cast) && e.word.empty()) settle(value, cast);  // `f64(round(x))` is a real all the way.
+  else default_type(value);
+  from = value.type;
   if (from->kind == TK::Error) return cast;
   if (!is_numeric(from)) {
     d_.add(Code::MOL0317, value.span, "can't convert " + from->name + " to " + name);
@@ -199,14 +403,19 @@ const Type* Checker::check_cast(Expr& e, const Type* cast) {
       return cast;
     }
   } else if (!cast_is_exact(value, cast)) {
-    d_.add(Code::MOL0319, e.span, "`" + format_expr(e) + "` can lose a value of " + from->name + ": say which with " + word_list(words));
+    bool literal_loss = literal && (is_float(cast) || literal_of(value)->kind == EK::Float) && (cast->frac > 0 || is_float(from) == false);
+    d_.add(literal_loss ? Code::MOL0327 : Code::MOL0319, e.span, "`" + format_expr(e) + "` can lose a value of " + from->name + ": say which with " + word_list(words));
     insert_before_close(e.span, ", " + words[0]);
     return cast;
+  } else if (cast->kind == TK::Int) {
+    narrow_sum(value, cast);
   }
   // A number literal becomes the type at once, so it reaches a target with no reals as a raw value.
   if (literal && cast->frac > 0 && (e.word.empty() || e.word == "near")) {
     check(value);
+    loose_literal_ = !e.word.empty();
     settle(value, cast);
+    loose_literal_ = false;
   }
   return cast;
 }

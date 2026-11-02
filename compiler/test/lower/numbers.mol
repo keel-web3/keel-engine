@@ -26,7 +26,7 @@ fn mul_u32(a: u32, b: u32) -> u32 {
 }
 
 fn shift_left(a: i32, n: i32) -> i32 {
-  return a << n
+  return a << (n & 31)
 }
 
 fn shift_right(a: i32) -> i32 {
@@ -42,7 +42,7 @@ fn to_u32(x: f64) -> u32 {
 }
 
 fn rounded(x: f64) -> i32 {
-  return round(x)
+  return i32(x, round)
 }
 
 fn lowest(a: f64, b: f64) -> f64 {

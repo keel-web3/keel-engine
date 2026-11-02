@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 const here = dirname(fileURLToPath(import.meta.url))
+process.env.MOLTEN_UNPROVED_SHIFTS = '1'  // A source can't write these any more, and a backend still has to say what they do.
 const compiler = resolve(here, '../..')
 const args = process.argv.slice(2)
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }

@@ -1,0 +1,5 @@
+// expect: MOL0322 line 4
+module fixture
+fn sum() -> i32 {
+  return 2000000000 + 2000000000
+}

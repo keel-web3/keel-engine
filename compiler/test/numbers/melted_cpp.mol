@@ -113,7 +113,7 @@ fn mul_add_u32(a: u32, b: u32) -> u32 {
 }
 
 fn widen_mul(a: i32, b: i32) -> i64 {
-  let c = i64(a * b)
+  let c = i64(i64(a * b, wrap))
   return c
 }
 

@@ -57,6 +57,7 @@ void Checker::literal_range(Expr& e, const Type* type, bool negated) {
   if (type->frac > 0) {
     double scaled = std::strtod(e.text.c_str(), nullptr) * double(1 << type->frac);
     if (scaled > (negated ? 32768 : 32767)) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
+    literal_held(e, type);
     return;
   }
   unsigned long long value = std::strtoull(e.text.c_str(), nullptr, 0);
@@ -79,6 +80,7 @@ void Checker::settle(Expr& e, const Type* type) {
   switch (e.kind) {
     case EK::Int:
       if (!real_inside) literal_range(e, type);
+      else literal_held(e, type);
       break;
     case EK::Unary:
       if (e.text == "-" && (e.kids[0]->kind == EK::Int || e.kids[0]->kind == EK::Float) && !real_inside && (e.kids[0]->kind == EK::Int || type->frac > 0)) {
@@ -96,7 +98,9 @@ void Checker::settle(Expr& e, const Type* type) {
         d_.add(Code::MOL0325, e.span, "`" + e.text + "` has no meaning on " + type->name + ": its raw bits aren't its value");
       }
       settle(*e.kids[0], type);
-      if (e.text != "^") settle(*e.kids[1], type);
+      if (e.text != "^" && e.text != "<<" && e.text != ">>") settle(*e.kids[1], type);
+      if (e.text == "<<" || e.text == ">>") shift_count(e, type);
+      folded_fits(e, type);
       break;
     case EK::If:
       settle(*e.kids[1], type);
@@ -108,7 +112,12 @@ void Checker::settle(Expr& e, const Type* type) {
       break;
     case EK::Call:
       for (size_t i = 1; i < e.kids.size(); i += 1) {
-        if (e.ref == Ref::Builtin && (e.text == "min" || e.text == "max" || e.text == "abs")) settle(*e.kids[i], type);
+        if (e.ref == Ref::Builtin && (e.text == "min" || e.text == "max" || e.text == "abs" || e.text == "clamp")) settle(*e.kids[i], type);
+      }
+      if (e.ref == Ref::Builtin && e.text == "round" && type->kind == TK::Int) {
+        const std::string inner = format_expr(*e.kids[1]);
+        d_.add(Code::MOL0319, e.span, "`" + format_expr(e) + "` can leave " + type->name + ": say what happens, as in `" + (type->frac > 0 ? type->name + "(f64(round(" + inner + ")), near)" : type->name + "(" + inner + ", round)") + "`");
+        number_fix(e.span, type->frac > 0 ? type->name + "(f64(round(" + inner + ")), near)" : type->name + "(" + inner + ", round)");
       }
       break;
     default:
@@ -158,13 +167,19 @@ void Checker::coerce(Expr& e, const Type* have, const Type* want) {
   }
   if (want->kind == TK::Optional) {
     if (have->kind == TK::NoneLit || have == want->elem) return;
-    if (widens_to(have, want->elem)) return;
+    if (widens_to(have, want->elem)) {
+      narrow_sum(e, want->elem);
+      return;
+    }
   }
   if (have->kind == TK::NoneLit) {
     d_.add(Code::MOL0311, e.span, want->name + " can't hold none");
     return;
   }
-  if (widens_to(have, want)) return;
+  if (widens_to(have, want)) {
+    narrow_sum(e, want);
+    return;
+  }
   if (have->kind == TK::Optional && have->elem == want) {
     d_.add(Code::MOL0306, e.span, "`" + format_expr(e) + "` may be none");
     return;
@@ -585,8 +600,14 @@ const Type* Checker::join_numbers(Expr& l, Expr& r, const Span& span, const Type
   }
   if (a == b) return a;
   if (a->kind != b->kind) return mismatch();
-  if (widens_to(a, b)) return b;
-  if (widens_to(b, a)) return a;
+  if (widens_to(a, b)) {
+    narrow_sum(l, b);
+    return b;
+  }
+  if (widens_to(b, a)) {
+    narrow_sum(r, a);
+    return a;
+  }
   return mismatch();
 }
 
@@ -633,6 +654,7 @@ const Type* Checker::check_arith(Expr& e, const Type* want) {
   }
   const Type* joined = join_numbers(l, r, e.span, e.text == "/" ? nullptr : want);
   if (e.text != "/" || joined->kind == TK::Error) return joined;
+  if (joined->frac > 0 && count_is_zero(r)) d_.add(Code::MOL0324, r.span, "this divides by 0, and the answer would be 0 on every target");
   // Integers divide as real numbers: tick / TICK is seconds, not whole seconds.
   if (is_flex(joined)) return t_.float_lit();
   if (joined->frac > 0) return joined;
@@ -660,6 +682,7 @@ const Type* Checker::check_bits(Expr& e, const Type* want) {
     if (a->kind == TK::Int && r.kind == EK::Int && std::strtoull(r.text.c_str(), nullptr, 0) >= static_cast<unsigned long long>(a->bits)) {
       d_.add(Code::MOL0313, r.span, a->name + " is " + std::to_string(a->bits) + " bits");
     }
+    shift_count(e, a);
     return a;
   }
   return join_numbers(l, r, e.span, want);
@@ -764,9 +787,9 @@ const Type* Checker::check_binary(Expr& e, const Type* want) {
   }
   if (op == "==" || op == "!=") return check_equal(e);
   if (op == "<" || op == "<=" || op == ">" || op == ">=") return check_order(e);
-  if (op == "^") return check_power(e, want);
-  if (op == "&" || op == "|" || op == "xor" || op == "<<" || op == ">>") return check_bits(e, want);
-  return check_arith(e, want);
+  const Type* type = op == "^" ? check_power(e, want) : op == "&" || op == "|" || op == "xor" || op == "<<" || op == ">>" ? check_bits(e, want) : check_arith(e, want);
+  if (type->kind == TK::Int) folded_fits(e, type);
+  return type;
 }
 
 const Type* Checker::check_if(Expr& e, const Type* want) {

@@ -74,7 +74,7 @@ fn long_mul(a: i64, b: i64) -> i64 {
 }
 
 fn shifted(a: u32, n: i32) -> u32 {
-  return (a << n) xor (a >> n)
+  return (a << (n & 31)) xor (a >> (n & 31))
 }
 
 vector sine_dmath "vectors/sin.json" = sine

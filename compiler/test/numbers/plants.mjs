@@ -31,8 +31,6 @@ export default [
   ['fixed_cast', 'ts', 'lower_ts.cpp', 'if (from->frac > 0 && is_float(to)) return "(" + src + " / " + std::to_string(1 << from->frac) + ")";\n', '', 'fixed to real loses its scale in TS'],
   ['fixed_cast', 'cpp', 'runtime_header.cpp', 'if (std::fabs(scaled - whole) >= 0.5) whole += scaled < 0 ? -1 : 1;\n  return to_int<int16_t>(whole);', 'return to_int<int16_t>(whole);', 'real to fixed truncates in C++'],
   ['fixed_cast', 'ts', 'runtime_ts.cpp', 'return w16(Math.abs(scaled - whole) >= 0.5 ? whole + (scaled < 0 ? -1 : 1) : whole)', 'return w16(whole)', 'real to fixed truncates in TS'],
-  ['fixed_cast', 'cpp', 'lower_cpp.cpp', 'if (t->frac > 0) return "mol::to_fixed(" + inner + ", " + std::to_string(t->frac) + ")";\n', '', 'round settled to fixed stays raw in C++'],
-  ['fixed_cast', 'ts', 'lower_ts.cpp', 'if (t->frac > 0) return "M.to_fixed(" + inner + ", " + std::to_string(t->frac) + ")";\n', '', 'round settled to fixed stays raw in TS'],
   ['fixed_cast', 'cpp', 'lower_cpp.cpp', 'if (e.text == "TICK" && e.type->frac > 0) return "int16_t(" + std::to_string(fixed_raw(120, e.type->frac)) + ")";\n', '', 'TICK settled to fixed stays raw in C++'],
   ['fixed_cast', 'ts', 'lower_ts.cpp', 'if (e.text == "TICK" && e.type->frac > 0) return std::to_string(fixed_raw(120, e.type->frac));\n', '', 'TICK settled to fixed stays raw in TS'],
   ['fixed_cast', 'cpp', 'lower_cpp.cpp', 'if (e.text == "product" && e.type->frac > 0) {\n      step = acc + " = mol::qmul(" + acc + ", " + body + ", " + std::to_string(e.type->frac) + ");";\n    } else if (wrapping) {', 'if (wrapping) {', 'product on fixed point multiplies raw in C++'],

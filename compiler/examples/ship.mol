@@ -99,7 +99,7 @@ kind Ship {
       let weapon = weapons.of(h.weapon)
       let aim = weapons.aim(flight, h.at, prey, weapon)
       if tick >= ready[h.index] and aim != none {
-        ready[h.index] = tick + round(weapon.period * TICK)
+        ready[h.index] = tick + i64(weapon.period * TICK, round)
         heat = min(1, heat + weapon.heat)
         spawn Bolt { key: tick * 64 + h.index, owner: id, weapon, at: flight.at, velocity: flight.velocity, aim, born: tick }
       }
@@ -110,7 +110,7 @@ kind Ship {
     let soaked = min(shield, h.energy * h.shields)
     let left = h.energy - soaked / h.shields
     shield = shield - soaked
-    shield_wait = round(design.shield.delay * TICK)
+    shield_wait = i32(design.shield.delay * TICK, round)
     if left > 0 {
       parts = damage.applied(data.damage, parts, left * h.hull, h.at)
     }

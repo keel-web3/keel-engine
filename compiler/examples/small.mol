@@ -28,7 +28,7 @@ const CLIMB: q4 = 0.25
 const CEILING: q4 = 120
 
 fn held(pad: u8, button: u8) -> bool {
-  return wrap(pad >> button, 2) == 1
+  return wrap(pad >> (button & 7), 2) == 1
 }
 
 fn tapped(pad: u8, last: u8, button: u8) -> bool {

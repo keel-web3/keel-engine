@@ -1,0 +1,5 @@
+// expect: MOL0321 line 4
+module fixture
+fn sum(a: u8, b: u8, c: u16) -> bool {
+  return a + b < c
+}

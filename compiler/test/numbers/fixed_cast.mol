@@ -82,7 +82,7 @@ fn q8_of_i64(a: i64) -> q8 {
 }
 
 fn q8_round(a: f64) -> q8 {
-  return round(a)
+  return q8(f64(round(a)), near)
 }
 
 fn q8_tick() -> q8 {
@@ -186,7 +186,7 @@ fn q4_of_i64(a: i64) -> q4 {
 }
 
 fn q4_round(a: f64) -> q4 {
-  return round(a)
+  return q4(f64(round(a)), near)
 }
 
 fn q4_tick() -> q4 {

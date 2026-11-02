@@ -1,0 +1,5 @@
+// expect: MOL0323 line 4
+module fixture
+fn shifted(a: u8, n: i32) -> u8 {
+  return a << n
+}
