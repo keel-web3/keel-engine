@@ -29,7 +29,7 @@ A person with no code can open a running game, click any part, change it by hand
 E0 decisions, look test
  └─ E1 compiler service
      └─ E2 core and shell
-         └─ E3 viewport ── E4 live play ── E5 scene ─┬─ E5T objects and tests
+         └─ E3 viewport ── E4 live edit ── E5 scene ─┬─ E5T objects and tests
                                                      ├─ E6 flow
                                                      ├─ E7 recipe ── E10 Blender
                                                      ├─ E8 agents ─┬─ E9 targets
@@ -71,7 +71,7 @@ Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E1
 | E1 | Compiler service | E0 | M |
 | E2 | Core and shell | E1 | L |
 | E3 | Viewport | E2 | L |
-| E4 | Live play | E3, `sprint/molten-m7` merged [private] | L |
+| E4 | Live edit | E3, `sprint/molten-m7` merged [private] | L |
 | E5 | Scene and inspector | E4 | L |
 | E5T | Objects and test bench | E5 | L |
 | E6 | Flow and three doors | E5 | L |
@@ -141,7 +141,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 **Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. Cursors stay sharp at every display scale, add no lag over a system cursor, and never flicker when crossing from panel to viewport. It adds no more than one frame over a native window, measured. Mac and Windows must pass. Linux has a working fallback.
 
-### E4. Live play
+### E4. Live edit
 
 - Run the live session on Molten's JS output (M7). [private]
 - Tiers: number patch, part rebuild, function swap, column copy, restart by replay.
