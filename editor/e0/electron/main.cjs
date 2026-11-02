@@ -1,0 +1,133 @@
+// Electron arm of the E0 look test. [private]
+// Owns the window and the viewport process. Spike only: the renderer gets Node so it can map readback frames.
+const { app, BrowserWindow, Menu, ipcMain } = require('electron')
+const { spawn } = require('node:child_process')
+const net = require('node:net')
+const os = require('node:os')
+const path = require('node:path')
+const fs = require('node:fs')
+
+if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox') // containers only
+const startedAt = Date.now()
+const env = process.env
+const root = path.join(__dirname, '..')
+const exe = process.platform === 'win32' ? 'keel-e0-viewport.exe' : 'keel-e0-viewport'
+const viewportExe = env.KEEL_E0_VIEWPORT || path.join(root, 'build', 'viewport', exe)
+const hidden = env.KEEL_E0_HIDE === '1'
+// Linux runs the fallback path only, as E0 says.
+const mode = env.KEEL_E0_VP_MODE || (process.platform === 'darwin' ? 'surface' : process.platform === 'win32' ? 'child' : 'readback')
+const port = Number(env.KEEL_E0_PORT || 47100 + (process.pid % 2000) * 2)
+const shm = path.join(os.tmpdir(), `keel-e0-frames-${process.pid}`)
+
+let win, popup, vp, sock, present, connected, killedAt = 0, buffer = ''
+const waiting = new Map()
+let rid = 0
+
+const send = (msg) => { if (sock) sock.write(JSON.stringify(msg) + '\n') }
+const ask = (msg) => new Promise((resolve) => {
+  const id = ++rid
+  waiting.set(id, resolve)
+  send({ ...msg, rid: id })
+})
+
+function startViewport() {
+  const args = ['--port', String(port), '--mode', mode]
+  if (mode === 'readback') args.push('--shm', shm, '--size', '960x540')
+  if (mode === 'child') args.push('--parent', String(win.getNativeWindowHandle().readBigUInt64LE()))
+  if (env.KEEL_E0_PLANT_BUG === '1') args.push('--plant-bug')
+  vp = spawn(viewportExe, args, { stdio: 'inherit' })
+  vp.on('exit', () => {
+    vp = null
+    sock = null
+    if (!app.isQuitting) { killedAt = Date.now(); setTimeout(startViewport, 30) }
+  })
+}
+
+const server = net.createServer((s) => {
+  sock = s
+  s.setNoDelay(true)
+  s.on('data', (d) => {
+    buffer += d
+    let at
+    while ((at = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, at)
+      buffer = buffer.slice(at + 1)
+      const msg = JSON.parse(line)
+      if (msg.rid && waiting.has(msg.rid)) { waiting.get(msg.rid)(msg.result ?? { error: msg.error }); waiting.delete(msg.rid) }
+      else if (msg.evt === 'hello' && present) present.bind(msg.surfaces, msg.width, msg.height)
+    }
+  })
+  s.on('error', () => {})
+  const ms = killedAt ? Date.now() - killedAt : 0
+  killedAt = 0
+  // The shell holds the scene, so a new viewport just gets it replayed.
+  connected = { mode, reconnectMs: ms, shm: mode === 'readback' ? shm : null }
+  win.webContents.send('vp-connected', connected)
+})
+
+function menu() {
+  const mac = process.platform === 'darwin'
+  const act = (name) => () => win.webContents.send('command', name)
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac ? [{ label: 'KEEL', submenu: [{ role: 'about' }, { type: 'separator' }, { label: 'Settings…', accelerator: 'Cmd+,', click: act('settings') }, { type: 'separator' }, { role: 'quit' }] }] : []),
+    { label: 'File', submenu: mac ? [{ role: 'close' }] : [{ label: 'Settings', accelerator: 'Ctrl+,', click: act('settings') }, { role: 'quit' }] },
+    { label: 'Edit', submenu: [
+      { label: 'Undo', accelerator: 'CmdOrCtrl+Z', click: act('undo') },
+      { label: 'Redo', accelerator: mac ? 'Cmd+Shift+Z' : 'Ctrl+Y', click: act('redo') },
+    ] },
+    { label: 'View', submenu: [{ label: 'Toggle overlay', accelerator: 'CmdOrCtrl+O', click: act('overlay') }, { role: 'togglefullscreen' }] },
+  ]))
+}
+
+app.whenReady().then(() => {
+  menu()
+  win = new BrowserWindow({
+    width: 1440, height: 900, show: false, backgroundColor: '#0c0d10', title: 'KEEL Editor test shell (Weft)',
+    webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false },
+  })
+  win.loadFile(path.join(__dirname, 'dist', 'index.html'))
+  if (mode === 'surface') {
+    present = require(path.join(root, 'build', 'electron', 'e0_present.node'))
+    present.start(win.getNativeWindowHandle(), port + 1)
+  }
+  win.once('ready-to-show', () => { if (!hidden) env.KEEL_E0_NOFOCUS === '1' ? win.showInactive() : win.show() })
+  ipcMain.once('ui-ready', (e, at) => {
+    if (env.KEEL_E0_STARTLOG) fs.appendFileSync(env.KEEL_E0_STARTLOG, JSON.stringify({ ms: Date.now() - Number(env.KEEL_E0_T0 || startedAt) }) + '\n')
+    if (env.KEEL_E0_QUIT_AFTER_READY === '1') { app.isQuitting = true; app.quit() }
+  })
+  server.listen(port, '127.0.0.1', startViewport)
+})
+
+ipcMain.handle('vp', (_e, msg) => ask(msg))
+ipcMain.on('vp-send', (_e, msg) => send(msg))
+ipcMain.on('vp-rect', (_e, r) => {
+  if (present) present.rect(r.x, r.y, r.w, r.h)
+  if (mode === 'child') send({ cmd: 'view.rect', ...r, scale: win.webContents.getZoomFactor() })
+})
+ipcMain.handle('vp-rect-sync', (_e, r) => { if (present) present.rect(r.x, r.y, r.w, r.h); return true })
+ipcMain.handle('vp-pid', () => vp?.pid)
+ipcMain.handle('vp-state', () => (sock ? connected : null))
+ipcMain.handle('frame-intervals', () => (present ? present.drain() : []))
+ipcMain.handle('memory', () => app.getAppMetrics().map((m) => ({ type: m.type, kb: m.memory.workingSetSize })))
+
+// Menus that cross the viewport are small windows, because HTML can't sit above a live surface.
+ipcMain.on('popup-open', (_e, at) => {
+  if (popup) { popup.close(); return }
+  popup = new BrowserWindow({
+    parent: win, x: Math.round(win.getContentBounds().x + at.x), y: Math.round(win.getContentBounds().y + at.y), width: 140, height: 76,
+    frame: false, resizable: false, show: false, hasShadow: true, skipTaskbar: true,
+    webPreferences: { nodeIntegration: true, contextIsolation: false },
+  })
+  popup.loadFile(path.join(__dirname, 'popup.html'))
+  popup.once('ready-to-show', () => popup.showInactive())
+  popup.on('blur', () => popup?.close())
+  popup.on('closed', () => { popup = null; win.webContents.send('popup-closed') })
+})
+ipcMain.on('popup-pick', (_e, value) => { win.webContents.send('popup-pick', value); popup?.close() })
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' || hidden) app.quit() })
+app.on('before-quit', () => {
+  app.isQuitting = true
+  vp?.kill()
+  try { fs.rmSync(shm, { force: true }) } catch {}
+})
