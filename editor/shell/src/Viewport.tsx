@@ -1,7 +1,16 @@
-import { onMount, state } from 'weft'
+import { effect, onMount, state } from 'weft'
 import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
+import { go, image } from './nav'
 import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
+import { c1, c2, frame, heat, hudMode, live, picked, say, treeRows } from './views/scene/model'
+import './views/scene/scene.css'
+
+const STRIP = 38 // the bar above the native picture in Live, so the HUD stays reachable
+const OFF = { x: -10, y: -10, w: 2, h: 2 }
+const modes = ['Lit', 'Wire', 'Heat', 'Parts'] as const
+const frames = [['fight', 'native-fight.jpg', "The player's ship flying over Earth, a real KEEL frame"], ['station', 'native-station.jpg', 'The ship approaching the station'], ['dock', 'native-dock.jpg', 'The station market screen']] as const
+const parts = [['Engine pod', 39.5, 60, 7, 12.4], ['Engine pod', 53.5, 60, 7, 12.4], ['Hull', 33, 52.5, 34, 7.5], ['Fins', 47.5, 74, 5, 12]] as const
 
 /** Draws readback frames. The surface and child paths show nothing here: the native picture sits over this box. */
 function readback(c: HTMLCanvasElement, file: string) {
@@ -27,21 +36,26 @@ function readback(c: HTMLCanvasElement, file: string) {
   return () => { cancelAnimationFrame(id); fs.closeSync(fd) }
 }
 
+/** Where a cursor sits on the picture: a fraction of the frame, which is cover-fit like the pictures. */
+const onFrame = (x: number, y: number) =>
+  `transform:translate(calc(50cqw + ${x - 0.5} * max(100cqw, 177.78cqh)), calc(50cqh + ${y - 0.5} * max(100cqw, 177.78cqh) * .5625))`
+
 export function Viewport() {
-  let box: HTMLDivElement | undefined, pick: HTMLButtonElement | undefined, canvas: HTMLCanvasElement | undefined
+  let box: HTMLDivElement | undefined, pick: HTMLButtonElement | undefined, canvas: HTMLCanvasElement | undefined, ask: HTMLInputElement | undefined
   const readbackOn = state(false)
   let stop: (() => void) | null = null
   const sendRect = () => {
     const r = box!.getBoundingClientRect()
-    // Behind another tab: parked out of sight, since the native picture sits above everything.
-    if (!r.width || !r.height) ipc.send('vp-rect', { x: -10, y: -10, w: 2, h: 2 })
-    else ipc.send('vp-rect', { x: r.left, y: r.top, w: r.width, h: r.height })
+    // Sample mode, or behind another tab: parked out of sight, since the native picture sits above everything.
+    if (!live.value || !r.width || !r.height) ipc.send('vp-rect', OFF)
+    else ipc.send('vp-rect', { x: r.left, y: r.top + STRIP, w: r.width, h: Math.max(2, r.height - STRIP) })
   }
   onMount(() => {
     const ro = new ResizeObserver(sendRect)
     ro.observe(box!)
     // The dock can move this box without changing its size.
     on(window, 'dock-moved' as any, sendRect)
+    effect(() => { live.value; sendRect() })
     sendRect()
     const connected = (_e: unknown, m: { mode: string; reconnectMs: number; shm: string | null }) => {
       replay()
@@ -64,14 +78,64 @@ export function Viewport() {
     const r = pick!.getBoundingClientRect()
     ipc.send('popup-open', { x: r.left, y: r.bottom + 2 })
   }
+  const choose = (m: (typeof modes)[number]) => {
+    hudMode.value = m
+    if (m !== 'Heat') viewMode.value = m === 'Lit' ? 'lit' : m === 'Wire' ? 'wire' : 'parts'
+  }
+  const submit = (e: Event) => {
+    e.preventDefault()
+    say(ask!.value || 'Change this ship')
+    ask!.value = ''
+  }
   return (
-    <div class="fill col">
-      <div class="ph">
+    <div class="vp fill" ref={box} data-testid="Viewport" onPointerDown={() => { if (live.value) ipc.send('vp-send', { cmd: 'input.click' }) }}>
+      <div class="strip" hidden={!live.value}></div>
+      <canvas ref={canvas} class="live-canvas" hidden={!(live.value && readbackOn.value)} />
+      <div class={hudMode.value === 'Wire' ? 'fr wire' : hudMode.value === 'Heat' ? 'fr heatm' : 'fr'} style={`--h:${((heat.value - 0.5) * 1.4).toFixed(2)}`} hidden={live.value}>
+        {frames.map(([f, file, alt]) => <img key={f} class={frame.value === f ? 'on' : ''} src={image(file)} alt={alt} />)}
+        <div hidden={frame.value === 'dock'}>
+          <div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div>
+          <div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div>
+          <div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div>
+          <div class="sel" hidden={picked.value !== 0}><span class="tag">Player ship · Interceptor</span></div>
+          <span class="mk" style="left:50.5%;top:40%">Station · 645 m</span>
+          <span class="mk" style="left:14.5%;top:50%">Pirate 2 · patrol</span>
+          <div hidden={hudMode.value !== 'Parts'}>
+            {parts.map(([t, x, y, w, h], i) => <div key={i} class="pt" style={`left:${x}%;top:${y}%;width:${w}%;height:${h}%`}><span class="tag">{t}</span></div>)}
+          </div>
+        </div>
+      </div>
+      <div class="cur" hidden={live.value} style={onFrame(c1.value.x, c1.value.y)}>
+        <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--ac)" stroke="#000" stroke-width=".7" /></svg>
+        <span style="background:var(--ac);color:var(--onac)">Art agent</span>
+      </div>
+      <div class="cur" hidden={live.value} style={`transform:translate(${c2.value.x}cqw,${c2.value.y}cqh);transition-duration:2.6s`}>
+        <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--tm)" stroke="#000" stroke-width=".7" /></svg>
+        <span style="background:var(--tm);color:#0c0d10">Rae</span>
+      </div>
+      <div class="hud">
+        {modes.map((m) => <button key={m} aria-pressed={hudMode.value === m ? 'true' : 'false'} onClick={() => choose(m)}>{m}</button>)}
+        <button aria-pressed={live.value ? 'true' : 'false'} data-testid="live" onClick={() => { live.value = !live.value }}>Live</button>
+      </div>
+      <div class="tools" hidden={!live.value}>
         <button class="drop" ref={pick} data-testid="view-mode" onClick={openMenu}>{viewMode.value} ▾</button>
         <Button emphasis="frame" size="sm" data-testid="overlay" aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
       </div>
-      <div class="vp fill" ref={box} data-testid="Viewport" onPointerDown={() => ipc.send('vp-send', { cmd: 'input.click' })}>
-        <canvas ref={canvas} class="fill" hidden={!readbackOn.value} />
+      <div class="stat">
+        {live.value ? <><b>Native picture</b><br />Live · stand-in scene</> : <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</>}
+      </div>
+      <div class="ask" hidden={live.value}>
+        <form onSubmit={submit}>
+          <span class="ac mono">✦</span>
+          <input ref={ask} aria-label="Ask about the selected ship" placeholder="Change this ship…" />
+          <span class="mono dim3">{treeRows[picked.value].t}</span>
+          <Button emphasis="frame" size="sm" class="btn" type="submit">Ask</Button>
+        </form>
+        <div class="chips">
+          {['Hotter engines', 'Slimmer wings', 'Show me 8 options', 'Open the recipe'].map((a) => (
+            <button key={a} class="chip" type="button" onClick={() => (a === 'Open the recipe' ? go('recipe') : say(a))}>{a}</button>
+          ))}
+        </div>
       </div>
     </div>
   )

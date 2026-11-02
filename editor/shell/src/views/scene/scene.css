@@ -1,0 +1,12 @@
+/* Scene view extras. Everything else is the mockup's classes in look.css. */
+.fr.wire img{filter:grayscale(1) contrast(1.8) brightness(.7)}
+.fr.heatm img{filter:grayscale(.75) brightness(.5)}
+.fr.heatm .heat{opacity:calc(var(--h,.1) * 3 + .35)}
+.fr.wire .heat{display:none}
+.pt{position:absolute;box-shadow:0 0 0 1px var(--ac2);pointer-events:none}
+.pt .tag{left:0;top:-15px;background:var(--ac2)}
+.vp .strip{position:absolute;left:0;right:0;top:0;height:38px;background:var(--sunk);border-bottom:1px solid var(--line);z-index:2}
+.vp .tools{position:absolute;left:232px;top:8px;display:flex;gap:6px;z-index:3}
+.vp .live-canvas{position:absolute;left:0;right:0;top:38px;bottom:0;width:100%;height:calc(100% - 38px)}
+.hud button{cursor:default}
+.vp [hidden]{display:none!important}

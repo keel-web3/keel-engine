@@ -1,6 +1,6 @@
 # KEEL Editor docs
 
-Research, design and plan. The only code so far is the E0 test in `editor/e0/`.
+Research, design and plan. Code so far: the E0 test in `editor/e0/`, and the real shell in `editor/shell/`, which shows every view on sample data. Open it with `editor/run-shell.sh`.
 
 **Private, review before any public push.** These docs name private repos and unreleased code. `mockups/assets/` holds frames from the private test-bed game plus Studio's KEEL logo and fonts, and the mockup quotes `ship.mol`. Remove or replace these before this reaches public `main`. `mockups/warp/` is an unchanged copy of Weft's Warp files.
 

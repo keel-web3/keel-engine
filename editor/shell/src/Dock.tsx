@@ -2,6 +2,7 @@ import { effect, onMount } from 'weft'
 import { ipc } from './store'
 import { layouts } from './layouts'
 import { view } from './nav'
+import { dress } from './dress'
 
 /** Every window is a dock area: a tree of splits and panes of tabs. Saved layouts come in E2. */
 export type Pane = { kind: 'pane'; id: string; tabs: string[]; active: string }
@@ -174,6 +175,7 @@ function openFloat(add: Node, at: Point, size: { width: number; height: number }
     doc.head.append(c)
   }
   doc.body.classList.add('floating')
+  dress(doc)
   const title = doc.createElement('div')
   title.className = 'ftitle'
   const label = doc.createElement('span')

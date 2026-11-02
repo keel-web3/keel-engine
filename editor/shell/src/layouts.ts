@@ -11,6 +11,6 @@ export const layouts = (): Record<string, Node> => ({
   targets: row([pane('t-grid', ['Targets']), pane('t-rules', ['What survives'])], [0.72, 0.28]),
   tests: row([pane('e-ladder', ['Test ladder']), pane('e-run', ['Run']), pane('e-why', ['Why it failed'])], [0.16, 0.63, 0.21]),
   agents: row([pane('a-roster', ['Agents']), pane('a-work', ['Work']), pane('a-allowed', ['Allowed'])], [0.15, 0.66, 0.19]),
-  team: row([pane('m-shared', ['Shared view']), pane('m-side', ['Checkpoints', 'Memory', 'Bridge'])], [0.76, 0.24]),
+  team: row([pane('m-shared', ['Shared view']), col([pane('m-check', ['Checkpoints']), pane('m-mem', ['Memory']), pane('m-bridge', ['Bridge'])], [0.45, 0.35, 0.2])], [0.76, 0.24]),
   plan: pane('p-plan', ['Plan']),
 })

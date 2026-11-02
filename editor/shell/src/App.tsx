@@ -1,6 +1,8 @@
+import { onMount } from 'weft'
 import { on } from 'weft/browser'
 import { DockHost } from './Dock'
 import { go, image, view, views } from './nav'
+import { dress } from './dress'
 import { ipc, status } from './store'
 import { panels as agents } from './views/agents'
 import { panels as flow } from './views/flow'
@@ -46,6 +48,13 @@ function Tools() {
 }
 
 export function Dock() {
+  onMount(() => {
+    dress(document)
+    const links: Record<string, () => void> = { tests: () => go('tests'), agents: () => go('agents'), plan: () => go('plan'), play: () => go('scene') }
+    const command = (_e: unknown, name: string) => links[name]?.()
+    ipc.on('command', command)
+    return () => ipc.off('command', command)
+  })
   on(window, 'keydown', (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).matches('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return
     const i = Number(e.key) - 1
@@ -56,7 +65,7 @@ export function Dock() {
       <Menu />
       <Tools />
       <DockHost views={all} />
-      <div class="bar status"><span><i>●</i> Live session</span><span><b>Compile</b> 38 ms</span><span><b>Fit</b> 4 of 4 targets</span><span class="sp" /><span>{status.value}</span><span class="dim3">sample figures</span></div>
+      <div class="bar status"><span><i>●</i> Live session</span><span><b>Compile</b> 38 ms</span><span><b>Fit</b> 4 of 8 pass</span><span class="sp" /><span>{status.value}</span><span class="dim3">sample figures</span></div>
     </div>
   )
 }
