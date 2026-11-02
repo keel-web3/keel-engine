@@ -95,6 +95,7 @@ struct Whole {
   std::map<Decl*, std::string> consts;
   std::vector<Decl*> stubs;
   std::string aliases, descriptors;
+  std::string save_store;  // A build has one store, as in C++.
 };
 
 struct On {
@@ -117,8 +118,14 @@ struct Entry {
   std::string name, body;
 };
 
+// A state var with `save "name"`: what molten-save@1 keeps, in the C++ saved() order.
+struct Saved {
+  std::string store, name, member, type;
+};
+
 struct World {
   std::vector<Table> tables;
+  std::vector<Saved> saves;
   std::vector<std::string> members, start, pauses, rules, paused, apply, faces, draws, always, begin;
   std::vector<On> ons;
   std::vector<Queue> queues;
@@ -1652,6 +1659,20 @@ class Lowering {
       if (m->kind == DK::Rule) piece_rule(state, *m, table);
     }
     piece_columns(state, table);
+    for (DeclP& m : state.members) {
+      if (m->kind != DK::Var || m->save.empty()) continue;
+      std::string store = m->save.substr(1, m->save.size() - 2);
+      if (!w_.save_store.empty() && w_.save_store != store) {
+        skip(m->span, state.name + "." + m->name, "a module saves to one name so far");
+        continue;
+      }
+      w_.save_store = store;
+      try {
+        world.saves.push_back({store, m->name, world_name() + table, ty(m->vtype)});
+      } catch (const Unsupported& u) {
+        skip(m->span, state.name + "." + m->name, u.reason);
+      }
+    }
     piece_spawn(state, table);
     if (std::find(table_order_.begin(), table_order_.end(), table) == table_order_.end()) table_order_.push_back(table);
     piece_lets(state, table);
@@ -2045,7 +2066,7 @@ std::string desc_of(Whole& w, const Type* t) {
 }  // namespace
 
 LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, const Reached& reached, const std::string& entry_name, bool typed) {
-  Whole whole{project, typed, {}, {}, {}, {}, {}, "", ""};
+  Whole whole{project, typed, {}, {}, {}, {}, {}, "", "", ""};
   for (const auto& m : project.modules) {
     for (const DeclP& d : m->decls) whole.home[d.get()] = m.get();
   }
@@ -2186,7 +2207,11 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
     }
   });
   (void)any_world;
-  code += "const tables" + any + " = [\n" + tables + "]\n\nexport const game = { world, start, step, draw, settle, check_always, begin, lets, set_input, do_send, do_spawn, do_action, tables }\n";
+  std::string saves;
+  all([&](World& w) {
+    for (const Saved& s : w.saves) saves += "  [" + jq(s.store) + ", " + jq(s.name) + ", " + jq(s.member) + ", " + s.type + "],\n";
+  });
+  code += "const tables" + any + " = [\n" + tables + "]\n\n// What `save` keeps, in molten-save@1: its store, the var, its state's table and its type. Row 0 is the state.\nconst saves" + any + " = [\n" + saves + "]\n\nexport const game = { world, start, step, draw, settle, check_always, begin, lets, set_input, do_send, do_spawn, do_action, tables, saves }\n";
   std::string checks, calls;
   for (auto& p : pieces) {
     checks += p->checks();

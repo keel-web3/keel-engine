@@ -249,12 +249,13 @@ template <class Face, class Score> inline std::optional<Row<Face>> closest_row(c
 }
 
 // What was sent last tick lands now: in key order, and in sent order within a key. A send to a row that
-// has ended lands nowhere.
+// has ended lands nowhere. Rows that share a key are taken in row order, so the first row of a key is the one a send
+// lands on, on every engine: an unstable sort here picked a different row from TS once a table held over about 30 rows.
 template <class Key, class Event, class Land> inline void deliver(std::vector<std::pair<Key, Event>>& queue, const std::vector<Key>& keys, Land land) {
   std::stable_sort(queue.begin(), queue.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
   std::vector<size_t> rows(keys.size());
   for (size_t i = 0; i < rows.size(); i += 1) rows[i] = i;
-  std::sort(rows.begin(), rows.end(), [&](size_t a, size_t b) { return keys[a] < keys[b]; });
+  std::stable_sort(rows.begin(), rows.end(), [&](size_t a, size_t b) { return keys[a] < keys[b]; });
   size_t at = 0;
   for (const auto& sent : queue) {
     while (at < rows.size() && keys[rows[at]] < sent.first) at += 1;

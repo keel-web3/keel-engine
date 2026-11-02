@@ -1,0 +1,48 @@
+// Every kind of value a save holds, with numbers that print awkwardly, so C++ and TS must write the same bytes.
+
+module test.kinds
+
+type Tone = low | mid | high
+
+type Inner {
+  name: text
+  tone: Tone
+  at: Vec3
+  maybe: f64?
+}
+
+type Outer {
+  count: i32
+  big: i64
+  huge: u64
+  tiny: f64
+  vast: f64
+  minus_zero: f64
+  third: f64
+  narrow: f32
+  on: bool
+  words: [text]
+  ring: [i64; 3]
+  bigs: [i64]
+  inner: Inner
+  inners: [Inner]
+}
+
+event begin { seed: u32 }
+
+fn maybe(i: i32) -> f64? {
+  if i == 0 {
+    return none
+  }
+  return 1.5
+}
+
+state game {
+  var kept: Outer = Outer(0, 0, 0, 0, 0, 0, 0, 0, false, list(i in 0..1, "a"), zeros, list(i in 0..0, i64(i)), Inner("", low, Vec3(0, 0, 0), none), list(i in 0..0, Inner("", low, Vec3(0, 0, 0), none))) save "kinds-test"
+  var gone: i32 = 0
+
+  rule churn {
+    gone = gone + 1
+    kept = Outer(kept.count + 1, kept.big * 3 - 9007199254740993, kept.huge + 18446744073709551000, kept.tiny / 1024 + 1e-300, kept.vast * 7 + 1e21, -0.0, 1.0 / 3.0, f32(0.1) * f32(kept.count + 1), !kept.on, list(i in 0..kept.count + 2, "\"q\" \\ é\n"), kept.ring, list(i in 0..3, if i == 0 { kept.big } else { if i == 1 { -1 } else { 9223372036854775807 } }), Inner("ünï", high, Vec3(1e-7, -2.5e22, 123456.789), 0.000001), list(i in 0..2, Inner("x", mid, Vec3(f64(i), -0.0, 5e-324), maybe(i))))
+  }
+}
