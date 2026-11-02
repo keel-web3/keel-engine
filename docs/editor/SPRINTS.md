@@ -234,6 +234,9 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - All ten Molten changes in the design doc's Targets section, including one joined `fix` and `fit --replay`.
 - Add `board`, `screen`, `limit`, `layer` and `overflow`, if decision 9 is yes.
 - Link SameBoy. Run ares and mGBA as processes. MesenCE stays an optional install.
+- System files (BIOS): each person's own, checked by digest, kept per machine and never shipped or shared.
+- Emulator manager: one list of what's installed, each target's emulator and what it still needs.
+- Device targets: an adapter for each kind of hardware that finds it when connected, sends a build, runs a scenario and brings back logs, frame times and capture. Phones and tablets first, then handhelds and flash carts.
 - The tier and survival table.
 - Big view of any system's result, with pixel grid, palette and budget.
 - The two scope choices on every edit, picking by colour or hex, and agent requests limited to that scope.
