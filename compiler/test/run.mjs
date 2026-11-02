@@ -529,6 +529,15 @@ void clear(P& p) { p.x = 0; }
     check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
     check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
   }
+  {
+    const bad = join(folder, 'bad.cpp')
+    writeFileSync(bad, `const double in = 1;\nconst unsigned long long K = 0xFFFF'FFFFULL;\nconst int OCT = 010;\ndouble reads(double x) { return x + in; }\nuint64_t mask(uint64_t a) { return a & K; }\nint eight() { return OCT; }\ndouble twice(double x) { return x + x; }\n`)
+    const out = JSON.parse(molten('melt', bad, '--module', 'melted.bad', '-o', join(folder, 'bad'), '--json').out)
+    const of = Object.fromEntries(out.functions.map((f) => [f.name, f.status]))
+    check('melt: one bad const takes only what reads it', of.reads === 'wrapped' && of.twice === 'converted' && of.mask === 'converted' && of.eight === 'converted', JSON.stringify(of))
+    const text = readFileSync(join(folder, 'bad/bad.mol'), 'utf8')
+    check('melt: a const comes out as its value', text.includes('const K: u64 = 4294967295') && text.includes('const OCT: i32 = 8'), text)
+  }
   const list = join(folder, 'proved.txt')
   writeFileSync(list, 'gap\n')
   const proved = JSON.parse(melted('--proved', list).out)

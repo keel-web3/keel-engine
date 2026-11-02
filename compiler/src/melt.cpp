@@ -4,6 +4,11 @@
 #include "melt.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -84,7 +89,7 @@ Tokens tokens_of(const std::string& s) {
     }
     if (std::isdigit(static_cast<unsigned char>(c)) != 0 || (c == '.' && i + 1 < s.size() && std::isdigit(static_cast<unsigned char>(s[i + 1])) != 0)) {
       size_t start = i;
-      while (i < s.size() && (word_char(s[i]) || s[i] == '.' || ((s[i] == '+' || s[i] == '-') && (s[i - 1] == 'e' || s[i - 1] == 'E') && s.compare(start, 2, "0x") != 0))) i += 1;
+      while (i < s.size() && (word_char(s[i]) || s[i] == '.' || (s[i] == '\'' && i + 1 < s.size() && std::isalnum(static_cast<unsigned char>(s[i + 1])) != 0) || ((s[i] == '+' || s[i] == '-') && (s[i - 1] == 'e' || s[i - 1] == 'E') && s.compare(start, 2, "0x") != 0))) i += 1;
       out.push_back({Token::Number, s.substr(start, i - start), line});
       continue;
     }
@@ -154,12 +159,201 @@ struct Fn {
   std::vector<std::string> lines;  // The body, in Molten.
   std::string helpers;  // What its loops need: a type for what's carried, and a fn for one turn.
   std::set<std::string> calls;
+  std::set<std::string> reads;  // The consts it reads.
   int first_line = 0, last_line = 0;  // In the Molten file.
 };
 
 struct Const {
   std::string name, type, value;
+  std::string bad;  // Why it can't be written, so what reads it stays wrapped.
+  int first_line = 0, last_line = 0;
 };
+
+// --- Numbers, as the source language reads them. ---
+
+__extension__ typedef __int128 Wide;
+
+int width_of(const std::string& t) {
+  if (t == "u8" || t == "i8") return 8;
+  if (t == "u16" || t == "i16") return 16;
+  if (t == "i64" || t == "u64") return 64;
+  return 32;
+}
+bool signed_int(const std::string& t) { return t == "i8" || t == "i16" || t == "i32" || t == "i64" || t == "flexi"; }
+bool narrow_int(const std::string& t) { return t == "u8" || t == "i8" || t == "u16" || t == "i16"; }
+
+// v as a value of type t: what a C++ conversion to t gives.
+Wide wrap_to(Wide v, const std::string& t) {
+  int bits = width_of(t);
+  Wide one = 1;
+  Wide size = one << bits;
+  v = ((v % size) + size) % size;
+  if (signed_int(t) && v >= (one << (bits - 1))) v -= size;
+  return v;
+}
+
+std::string decimal(Wide v) {
+  if (v == 0) return "0";
+  bool minus = v < 0;
+  std::string out;
+  for (; v != 0; v /= 10) {
+    int digit = static_cast<int>(v % 10);
+    out.insert(out.begin(), static_cast<char>('0' + (digit < 0 ? -digit : digit)));
+  }
+  return (minus ? "-" : "") + out;
+}
+
+// The shortest text that reads back as these bits, always a real literal.
+std::string real_text(double x) {
+  char buffer[64];
+  for (int digits = 1; digits <= 17; digits += 1) {
+    std::snprintf(buffer, sizeof buffer, "%.*g", digits, x);
+    if (std::strtod(buffer, nullptr) == x) break;
+  }
+  std::string out = buffer;
+  size_t plus = out.find('+');
+  if (plus != std::string::npos) out.erase(plus, 1);
+  if (out.find('e') != std::string::npos && std::fabs(x) < 1e21 && std::fabs(x) >= 1) {
+    std::snprintf(buffer, sizeof buffer, "%.1f", x);
+    return buffer;
+  }
+  if (out.find_first_of(".e") == std::string::npos) out += ".0";
+  return out;
+}
+
+struct CppNumber {
+  std::string why;   // Set when it can't be read.
+  std::string type;  // flexi for an int, then u32, i64 or u64, or flexf for a real.
+  std::string text;
+  Wide whole = 0;
+  bool single = false;  // A real with an f suffix.
+};
+
+// A C++ literal: type from suffix and size, on the LP64 model (long is 64 bits).
+CppNumber read_cpp_number(std::string text) {
+  CppNumber out;
+  text.erase(std::remove(text.begin(), text.end(), '\''), text.end());
+  std::transform(text.begin(), text.begin() + static_cast<long>(std::min<size_t>(text.size(), 2)), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  bool hex = text.rfind("0x", 0) == 0, binary = text.rfind("0b", 0) == 0;
+  bool real = !hex && text.find_first_of(".eE") != std::string::npos;
+  if (hex && text.find_first_of(".pP") != std::string::npos) {
+    out.why = "it holds a hex real";
+    return out;
+  }
+  if (real) {
+    char last = text.back();
+    if (last == 'f' || last == 'F') {
+      out.single = true;
+      text.pop_back();
+    } else if (last == 'l' || last == 'L') {
+      out.why = "it holds a long double";
+      return out;
+    }
+    if (text[0] == '.') text = "0" + text;
+    if (text.back() == '.') text += "0";
+    out.type = "flexf";
+    out.text = text;
+    return out;
+  }
+  bool is_unsigned = false;
+  int longs = 0;
+  while (!text.empty() && std::strchr("uUlL", text.back()) != nullptr) {
+    if (text.back() == 'u' || text.back() == 'U') is_unsigned = true;
+    else longs += 1;
+    text.pop_back();
+  }
+  int base = hex ? 16 : binary ? 2 : text.size() > 1 && text[0] == '0' ? 8 : 10;
+  bool plain_decimal = base == 10;
+  Wide value = 0;
+  Wide most = Wide(1) << 64;
+  for (size_t k = hex || binary ? 2 : 0; k < text.size(); k += 1) {
+    int c = std::tolower(static_cast<unsigned char>(text[k]));
+    int digit = c >= 'a' ? c - 'a' + 10 : c - '0';
+    if (digit < 0 || digit >= base) {
+      out.why = "it holds a number that doesn't read: `" + text + "`";
+      return out;
+    }
+    value = value * base + digit;
+    if (value >= most) {
+      out.why = "a literal doesn't fit in 64 bits";
+      return out;
+    }
+  }
+  const Wide two31 = Wide(1) << 31, two32 = Wide(1) << 32, two63 = Wide(1) << 63;
+  std::string type;
+  if (longs == 0 && !is_unsigned && value < two31) type = "flexi";
+  else if (longs == 0 && (is_unsigned || !plain_decimal) && value < two32) type = "u32";
+  else if (!is_unsigned && value < two63) type = "i64";
+  else if (is_unsigned || !plain_decimal) type = "u64";
+  else {
+    out.why = "a decimal literal doesn't fit in a long";
+    return out;
+  }
+  out.type = type;
+  out.whole = value;
+  out.text = hex ? "0x" + text.substr(2) : decimal(value);
+  return out;
+}
+
+// A JS number literal. False for one that isn't a number, such as a BigInt.
+bool read_ts_number(std::string text, double& out) {
+  text.erase(std::remove(text.begin(), text.end(), '_'), text.end());
+  if (text.empty() || text.back() == 'n') return false;
+  std::string head = text.substr(0, 2);
+  std::transform(head.begin(), head.end(), head.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  int base = head == "0x" ? 16 : head == "0b" ? 2 : head == "0o" ? 8 : 10;
+  if (base == 10) {
+    char* end = nullptr;
+    out = std::strtod(text.c_str(), &end);
+    return *end == '\0' && !std::isinf(out);
+  }
+  __extension__ unsigned __int128 value = 0;
+  for (size_t k = 2; k < text.size(); k += 1) {
+    int c = std::tolower(static_cast<unsigned char>(text[k]));
+    int digit = c >= 'a' ? c - 'a' + 10 : c - '0';
+    if (digit < 0 || digit >= base || (value >> 120) != 0) return false;
+    value = value * static_cast<unsigned>(base) + static_cast<unsigned>(digit);
+  }
+  out = static_cast<double>(value);
+  return true;
+}
+
+bool float_type(const std::string& t) { return t == "f64" || t == "f32"; }
+bool int_type(const std::string& t) { return t == "i8" || t == "i16" || t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "u32" || t == "u64"; }
+
+// What a const's literal is, written so Molten reads the same value as the source's language does.
+void settle_const(Const& c, bool ts) {
+  bool minus = !c.value.empty() && c.value[0] == '-';
+  const std::string body = c.value.substr(minus ? 1 : 0);
+  if (ts) {
+    double x = 0;
+    if (!read_ts_number(body, x)) {
+      c.bad = "it isn't a plain number";
+      return;
+    }
+    c.value = real_text(minus ? -x : x);
+    return;
+  }
+  CppNumber n = read_cpp_number(body);
+  if (!n.why.empty()) {
+    c.bad = n.why;
+  } else if (n.type == "flexf") {
+    if (!float_type(c.type) || (n.single && c.type == "f64")) {
+      c.bad = "its literal isn't its type";
+      return;
+    }
+    c.value = real_text(std::strtod(n.text.c_str(), nullptr) * (minus ? -1 : 1));
+  } else if (int_type(c.type)) {
+    Wide v = minus ? -n.whole : n.whole;
+    if (n.type == "u32" || n.type == "u64") v = wrap_to(v, n.type);
+    c.value = decimal(wrap_to(v, c.type));
+  } else if (float_type(c.type)) {
+    double x = static_cast<double>(n.whole);
+    c.value = real_text(minus ? -x : x);
+  } else {
+    c.bad = "its literal isn't its type";
+  }
+}
 
 const char* const LOOP_FIX = "Count up by one from a start to a limit that doesn't change, with no break or return inside: that's a fold.";
 
@@ -539,7 +733,10 @@ class Reader {
       size_t k = 0;
       c.type = cpp_type(clean, k, clean.size() - 1, nullptr);
       c.value = value;
-      if (!c.type.empty()) consts.push_back(c);
+      if (!c.type.empty()) {
+        settle_const(c, false);
+        consts.push_back(c);
+      }
     }
     skip_to_semicolon();
   }
@@ -775,7 +972,14 @@ class Reader {
         value = "-";
         i_ += 1;
       }
-      if (at().kind == Token::Number && is(";", 1)) consts.push_back({name, "f64", value + at().text});
+      if (at().kind == Token::Number && is(";", 1)) {
+        Const c;
+        c.name = name;
+        c.type = "f64";
+        c.value = value + at().text;
+        settle_const(c, true);
+        consts.push_back(c);
+      }
       skip_to_semicolon();
       return;
     }
@@ -834,17 +1038,26 @@ class Reader {
       name = t[i + 1].text == "" ? name : t[i + 1].text;
       i += 2;
     }
-    if (name == "unsigned") {
-      if (i < to && t[i].text == "char") i += 1;
-      else if (i < to && t[i].text == "int") i += 1;
-      name = "uint32_t";
-    }
-    if (name == "long" && i < to && t[i].text == "long") {
-      i += 1;
-      name = "int64_t";
+    static const std::set<std::string> specifiers = {"unsigned", "signed", "short", "long", "int", "char"};
+    if (specifiers.count(name) != 0) {  // The words come in any order, and `long` is 64 bits on the LP64 model.
+      int longs = 0;
+      bool is_unsigned = false, is_signed = false, is_short = false, is_char = false;
+      for (i -= 1; i < to && specifiers.count(t[i].text) != 0; i += 1) {
+        const std::string& w = t[i].text;
+        is_unsigned = is_unsigned || w == "unsigned";
+        is_signed = is_signed || w == "signed";
+        is_short = is_short || w == "short";
+        is_char = is_char || w == "char";
+        longs += w == "long";
+      }
+      if (longs == 1 && i < to && t[i].text == "double") return "";  // long double has no shape here.
+      if (is_char) name = is_unsigned ? "uint8_t" : "int8_t";  // A plain char is signed on the platforms this reads.
+      else if (is_short) name = is_unsigned ? "uint16_t" : "int16_t";
+      else if (longs > 0) name = is_unsigned ? "uint64_t" : "int64_t";
+      else name = is_unsigned ? "uint32_t" : "int32_t";
     }
     std::string out;
-    static const std::map<std::string, std::string> plain = {{"double", "f64"}, {"float", "f32"}, {"int", "i32"}, {"bool", "bool"}, {"uint32_t", "u32"}, {"int32_t", "i32"}, {"uint8_t", "u8"}, {"uint16_t", "u16"}, {"int64_t", "i64"}, {"uint64_t", "u64"}, {"size_t", "u64"}, {"string", "text"}, {"string_view", "text"}};
+    static const std::map<std::string, std::string> plain = {{"double", "f64"}, {"float", "f32"}, {"int", "i32"}, {"bool", "bool"}, {"uint32_t", "u32"}, {"int32_t", "i32"}, {"uint8_t", "u8"}, {"int8_t", "i8"}, {"uint16_t", "u16"}, {"int16_t", "i16"}, {"int64_t", "i64"}, {"uint64_t", "u64"}, {"size_t", "u64"}, {"string", "text"}, {"string_view", "text"}};
     auto found = plain.find(name);
     if (found != plain.end()) {
       out = found->second;
@@ -1091,15 +1304,19 @@ struct Val {
   std::string text;
   std::string type;  // A Molten type, or flexi and flexf for a bare literal.
   int prec = 100;
+  bool known = false;  // A literal, with its value: `whole` in C++, `real` in JS.
+  Wide whole = 0;
+  double real = 0;
+  std::string count = {};  // An i32 that says the same thing, for a list's length in JS.
 };
 
 constexpr int kIf = 0, kOr = 10, kAnd = 20, kCompare = 30, kBits = 45, kAdd = 70, kMul = 80, kUnary = 90;
 
 bool is_float(const std::string& t) { return t == "f64" || t == "f32" || t == "flexf"; }
-bool is_int(const std::string& t) { return t == "i32" || t == "u32" || t == "i64" || t == "u64" || t == "u8" || t == "u16" || t == "flexi"; }
+bool is_int(const std::string& t) { return int_type(t) || t == "flexi"; }
 bool is_number(const std::string& t) { return is_float(t) || is_int(t); }
 int rank(const std::string& t) {
-  static const std::map<std::string, int> ranks = {{"u8", 1}, {"u16", 1}, {"flexi", 0}, {"i32", 2}, {"u32", 3}, {"i64", 4}, {"u64", 5}, {"flexf", 6}, {"f32", 6}, {"f64", 7}};
+  static const std::map<std::string, int> ranks = {{"u8", 1}, {"i8", 1}, {"u16", 1}, {"i16", 1}, {"flexi", 0}, {"i32", 2}, {"u32", 3}, {"i64", 4}, {"u64", 5}, {"flexf", 6}, {"f32", 6}, {"f64", 7}};
   return ranks.at(t);
 }
 
@@ -1144,9 +1361,38 @@ class Body {
 
   Val cast(const Val& v, const std::string& to) { return {to + "(" + v.text + ")", to, 100}; }
 
+  Val whole_literal(Wide value, const std::string& type, std::string text = "") const {
+    Val out{text.empty() ? decimal(value) : text, type, value < 0 ? kUnary : 100};
+    out.known = true;
+    out.whole = value;
+    return out;
+  }
+
+  // A JS literal. A whole one that fits stays free to index a list; each other one is plainly an f64.
+  Val real_literal(double x) const {
+    if (!std::isfinite(x)) throw Stay{"a literal sum leaves the numbers Molten can write", "Name the value in the source."};
+    bool whole = x == std::floor(x) && std::fabs(x) < 2147483648.0 && !(x == 0 && std::signbit(x));
+    Val out{whole ? std::to_string(static_cast<long long>(x)) : real_text(x), whole ? "flexi" : "flexf", std::signbit(x) ? kUnary : 100};
+    out.known = true;
+    out.real = x;
+    return out;
+  }
+
+  // C++ promotes anything narrower than an int before it does maths with it.
+  Val promote(const Val& v) { return narrow_int(v.type) ? as(v, "i32") : v; }
+
   // v as a `want`, with the same result C++ or JS gives it.
   Val as(const Val& v, const std::string& want) {
     if (v.type == want || want.empty()) return v;
+    if (v.known && !f_.ts && is_int(v.type) && is_number(want)) {
+      if (is_int(want)) {
+        Wide value = wrap_to(v.whole, want);
+        return whole_literal(value, want, value == v.whole ? v.text : "");
+      }
+      if (want == "f32") return {real_text(static_cast<float>(v.whole)), want, v.whole < 0 ? kUnary : 100};
+      if (v.type != "flexi") return {real_text(static_cast<double>(v.whole)), want, v.whole < 0 ? kUnary : 100};
+      return {decimal(v.whole), want, v.prec};
+    }
     if (v.type == "flexi" && is_number(want)) return {v.text, want, v.prec};
     if (v.type == "flexf" && is_float(want)) {
       if (want == "f32") throw Stay{"a literal narrows to f32", "Write the literal as f32 in the source."};
@@ -1179,7 +1425,10 @@ class Body {
 
   Val binary(const std::string& op, Val a, Val b, int prec) {
     if (!is_number(a.type) || !is_number(b.type)) throw Stay{"`" + op + "` works on " + a.type + " and " + b.type, "Convert it in the source."};
+    a = promote(a);
+    b = promote(b);
     std::string type = joined(a.type, b.type);
+    if (a.known && b.known && is_int(a.type) && is_int(b.type) && op != "/") return folded(op, a, b, type);
     if (type == "flexi" || type == "flexf") {
       if (op == "/" && type == "flexi") throw Stay{"integers divide and truncate", "Molten's / is real division: use floor."};
       return {wrap(a, prec, false) + " " + op + " " + wrap(b, prec, true), type, prec};
@@ -1190,15 +1439,41 @@ class Body {
     return {wrap(a, prec, false) + " " + op + " " + wrap(b, prec, true), type, prec};
   }
 
+  // Two C++ whole literals: an int that overflows has no meaning to keep, and an unsigned wraps.
+  Val folded(const std::string& op, const Val& a, const Val& b, const std::string& type) {
+    __extension__ typedef unsigned __int128 Bare;
+    Wide x = wrap_to(a.whole, type), y = wrap_to(b.whole, type), r = 0;
+    if (op == "+") r = x + y;
+    else if (op == "-") r = x - y;
+    else if (op == "*") r = static_cast<Wide>(static_cast<Bare>(x) * static_cast<Bare>(y));
+    else if (op == "&") r = x & y;
+    else if (op == "|") r = x | y;
+    else r = x ^ y;
+    if (signed_int(type) && wrap_to(r, type) != r) throw Stay{"a sum of literals overflows", "Name the value in the source."};
+    return whole_literal(wrap_to(r, type), type);
+  }
+
   Val bits(const std::string& op, const std::string& out, Val a, Val b, int prec) {
     if (f_.ts) throw Stay{"a number is used as 32 bits", "Molten's numbers don't change type by operator: read it into a u32 first."};
     if (!is_int(a.type) || !is_int(b.type)) throw Stay{"`" + op + "` needs integers", "Convert it in the source."};
     bool shift = op == "<<" || op == ">>";
     if (shift) {
-      if (a.type == "i32" || a.type == "i64") throw Stay{"a signed value is shifted", "Shift a u32."};
+      bool small = narrow_int(a.type) || a.known;  // Promoted or literal: its sign is plain, so an i32 shift gives C++'s answer.
+      a = promote(a);
+      if (a.known && b.known) {
+        const std::string type = a.type;
+        if (b.whole < 0 || b.whole >= width_of(type)) throw Stay{"a literal is shifted past its width", "Keep the count inside the type."};
+        int count = static_cast<int>(b.whole);
+        return whole_literal(wrap_to(op == "<<" ? a.whole * (Wide(1) << count) : a.whole >> count, type), type);
+      }
+      if (a.known) a = cast(a, a.type == "flexi" ? "i32" : a.type);
+      if (!small && (a.type == "i32" || a.type == "i64")) throw Stay{"a signed value is shifted", "Shift a u32."};
       return {wrap(a, prec, false) + " " + out + " " + wrap(b, prec, true), a.type, prec};
     }
+    a = promote(a);
+    b = promote(b);
     std::string type = joined(a.type, b.type);
+    if (a.known && b.known) return folded(op, a, b, type);
     return {wrap(as(a, type), prec, false) + " " + out + " " + wrap(as(b, type), prec, true), type, prec};
   }
 
@@ -1210,6 +1485,10 @@ class Body {
     Val a = ternary();
     need(":");
     Val b = ternary();
+    if (a.type != b.type && is_number(a.type) && is_number(b.type)) {
+      a = promote(a);
+      b = promote(b);
+    }
     std::string type = a.type == b.type ? a.type : (is_number(a.type) && is_number(b.type) ? joined(a.type, b.type) : "");
     if (type.empty()) throw Stay{"the two sides of a ?: differ", "Make them one type."};
     if (type == "flexi" || type == "flexf") {
@@ -1295,6 +1574,10 @@ class Body {
   Val compare(const std::string& op, Val a, Val b) {
     if (a.type == "text" || b.type == "text") throw Stay{"text is compared", "Compare an enum."};
     if (is_number(a.type) && is_number(b.type)) {
+      if (a.type != b.type) {
+        a = promote(a);
+        b = promote(b);
+      }
       std::string type = joined(a.type, b.type);
       if (type != "flexi" && type != "flexf") {
         a = as(a, type);
@@ -1342,9 +1625,14 @@ class Body {
     if (accept("-")) {
       Val v = unary();
       if (!is_number(v.type)) throw Stay{"`-` works on a " + v.type, "Convert it in the source."};
+      v = promote(v);
+      if (v.known && is_int(v.type)) {
+        if (signed_int(v.type) && wrap_to(-v.whole, v.type) != -v.whole) throw Stay{"a literal's negative doesn't fit its type", "Name the value in the source."};
+        return whole_literal(wrap_to(-v.whole, v.type), v.type);
+      }
       return {"-" + wrap(v, kUnary, false), v.type, kUnary};
     }
-    if (accept("+")) return unary();
+    if (accept("+")) return promote(unary());
     if (accept("!")) {
       Val v = unary();
       if (v.type != "bool") throw Stay{"a " + v.type + " is read as true or false", "Compare it with something."};
@@ -1380,7 +1668,9 @@ class Body {
         } else if (field == "data" && is("(") && is(")", 1) && !v.type.empty() && v.type[0] == '[') {
           i_ += 2;
         } else if (field == "length" && f_.ts) {
-          v = cast({v.text + ".count", "i32", 100}, "f64");
+          std::string count = v.text + ".count";
+          v = cast({count, "i32", 100}, "f64");
+          v.count = count;
         } else if (is("(")) {
           throw Stay{"it calls a method, `" + field + "`", "Call a fn."};
         } else {
@@ -1399,6 +1689,14 @@ class Body {
         return v;
       }
     }
+  }
+
+  // An explicit cast, which a literal can't take by sitting beside something.
+  Val converted(const Val& v, const std::string& to) {
+    if (v.type == to) return v;
+    if (!v.known || f_.ts || !is_int(v.type)) return cast(v, to);
+    if (is_int(to)) return as(v, to);
+    return {real_text(to == "f32" ? static_cast<float>(v.whole) : static_cast<double>(v.whole)), to, v.whole < 0 ? kUnary : 100};
   }
 
   Val call_math(const std::string& name) {
@@ -1445,23 +1743,18 @@ class Body {
     const Token t = at();
     if (t.kind == Token::Number) {
       i_ += 1;
-      std::string text = t.text;
-      std::string type = "flexi";
-      bool hex = text.rfind("0x", 0) == 0;
-      while (!hex && !text.empty() && (text.back() == 'f' || text.back() == 'F' || text.back() == 'u' || text.back() == 'U' || text.back() == 'l' || text.back() == 'L')) {
-        if (text.back() == 'f' || text.back() == 'F') throw Stay{"it holds an f32 literal", "Keep f32 maths wrapped for now."};
-        if (text.back() == 'u' || text.back() == 'U') type = "u32";
-        text.pop_back();
+      if (f_.ts) {
+        double x = 0;
+        if (!read_ts_number(t.text, x)) throw Stay{"it holds a number JS doesn't keep as a double: `" + t.text + "`", "Use a plain number."};
+        return real_literal(x);
       }
-      while (hex && !text.empty() && (text.back() == 'u' || text.back() == 'U' || text.back() == 'l' || text.back() == 'L')) {
-        type = "u32";
-        text.pop_back();
+      CppNumber n = read_cpp_number(t.text);
+      if (!n.why.empty()) throw Stay{n.why, "Write a plain literal."};
+      if (n.type == "flexf") {
+        if (n.single) throw Stay{"it holds an f32 literal", "Keep f32 maths wrapped for now."};
+        return {n.text, "flexf", 100};
       }
-      if (!hex && text.find_first_of(".eE") != std::string::npos) type = "flexf";
-      if (text[0] == '.') text = "0" + text;
-      if (text.back() == '.') text += "0";
-      if (f_.ts) type = type == "flexi" ? "flexi" : "flexf";
-      return {text, type, 100};
+      return whole_literal(n.whole, n.type, n.text);
     }
     if (accept("(")) {
       Val v = ternary();
@@ -1503,7 +1796,7 @@ class Body {
       Val v = ternary();
       need(")");
       if (!is_number(to) || !is_number(v.type)) throw Stay{"a cast to `" + to + "`", "Cast between numbers."};
-      return v.type == to ? v : cast(v, to);
+      return converted(v, to);
     }
     // A name, maybe qualified.
     std::string name = t.text;
@@ -1530,7 +1823,7 @@ class Body {
         need("(");
         Val v = ternary();
         need(")");
-        return cast(v, name == "double" ? "f64" : name == "float" ? "f32" : "i32");
+        return converted(v, name == "double" ? "f64" : name == "float" ? "f32" : "i32");
       }
       if (name.find("::") == std::string::npos && all_.count(name) != 0) return call_fn(name);
       throw Stay{"it calls `" + name + "`, which isn't in this melt", "Add its file to the melt, or give Molten the same function with the same bits."};
@@ -1541,7 +1834,10 @@ class Body {
       return {local->second.text, local->second.type, 100};
     }
     for (const Const& c : r_.consts) {
-      if (c.name == name) return {c.name, c.type, 100};
+      if (c.name != name) continue;
+      if (!c.bad.empty()) throw Stay{"it reads `" + name + "`, and " + c.bad, "Give that const a plain value."};
+      f_.reads.insert(name);
+      return {c.name, c.type, 100};
     }
     throw Stay{"it reads `" + name + "`, which isn't in this melt", "Add its file to the melt, or pass it in."};
   }
@@ -1558,7 +1854,7 @@ class Body {
   void emit_let(const std::string& name, Val v) {
     if (v.type == "flexi" || v.type == "flexf") v = cast(v, f_.ts || v.type == "flexf" ? "f64" : "i32");
     // A bare number takes its type from where it's read, and a let has no such place, so it says it.
-    if (!v.text.empty() && v.text.find_first_not_of("0123456789.") == std::string::npos && v.type != "i32") v = cast(v, v.type);
+    if (v.type != "i32" && (v.known || (!v.text.empty() && v.text.find_first_not_of("0123456789.") == std::string::npos))) v = cast(v, v.type);
     if (!seen_.insert(name).second) {
       std::string text = fresh(name);
       lines_.push_back(indent() + "let " + text + " = " + v.text);
@@ -1571,7 +1867,7 @@ class Body {
 
   bool at_type() const {
     if (f_.ts) return false;
-    static const std::set<std::string> words = {"const", "double", "float", "int", "bool", "auto", "unsigned", "long", "std", "constexpr", "char"};
+    static const std::set<std::string> words = {"const", "double", "float", "int", "bool", "auto", "unsigned", "signed", "short", "long", "std", "constexpr", "char", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "size_t"};
     if (at().kind != Token::Word) return false;
     if (words.count(at().text) != 0) return true;
     return r_.known_type(at().text) && at(1).kind == Token::Word;
@@ -1759,6 +2055,11 @@ class Body {
     static const std::set<std::string> count_words = {"let", "var", "int", "unsigned", "long", "std", "::", "size_t", "uint32_t", "int32_t", "uint64_t", "int64_t"};
     while (count_words.count(at().text) != 0 && !is("=", 1)) i_ += 1;
     if (i_ == open + 1 || !is("=", 1)) throw Stay{"its loop doesn't start by naming a count", LOOP_FIX};
+    std::string declared;
+    if (!f_.ts) {
+      Tokens spelled(t_.begin() + static_cast<long>(open) + 1, t_.begin() + static_cast<long>(i_));
+      declared = r_.type_of(spelled, 0, spelled.size(), false);
+    }
     std::string count = at().text;
     i_ += 1;
     need("=");
@@ -1851,7 +2152,8 @@ class Body {
     }
 
     // One turn, as its own fn.
-    std::string count_type = !is_int(limit.type) ? "i32" : limit.type == "flexi" ? "i32" : limit.type;
+    // A C++ count has the type it says. A JS count is a number, and any limit past an i32 still counts right in an i64.
+    std::string count_type = is_int(declared) ? declared : !limit.count.empty() || limit.type == "flexi" ? "i32" : is_int(limit.type) ? limit.type : "i32";
     turns_ += 1;
     std::string suffix = turns_ == 1 ? "" : std::to_string(turns_);
     std::string base = f_.name;
@@ -1897,7 +2199,7 @@ class Body {
     for (const std::string& name : carried) inner[name] = {single ? "carried" : "carried." + name, type_of_carried(name)};
     if (f_.ts) {
       inner[count] = {"f64(" + count + ")", "f64"};  // JS numbers: `o * 31` stays a double, and indexes by the whole count.
-      whole_["f64(" + count + ")"] = count;
+      whole_["f64(" + count + ")"] = count_type == "i32" ? count : "i32(" + count + ")";
     } else {
       inner[count] = {count, count_type};
     }
@@ -1957,8 +2259,8 @@ class Body {
       start += (k > 0 ? ", " : "") + value;
     }
     if (!single) start = state_type + "(" + start + ")";
-    std::string high = is_int(limit.type) ? limit.text : "i32(ceil(" + limit.text + "))";
-    std::string from = low.text;
+    std::string high = !limit.count.empty() ? limit.count : is_int(limit.type) ? as(limit, count_type).text : count_type + "(ceil(" + limit.text + "))";
+    std::string from = is_int(low.type) ? as(low, count_type).text : low.text;
     std::string result = fresh("turns");
     lines_.push_back(indent() + "let " + result + " = fold(" + count + " in " + from + ".." + high + ", carried = " + start + ", " + turn_fn + "(" + args + "))");
     for (const std::string& name : carried) {
@@ -2060,11 +2362,15 @@ std::string render(const std::string& module, const std::vector<std::string>& fi
     }
   }
   std::set<std::string> const_done;
-  for (const Const& c : r.consts) {
-    if (const_done.insert(c.name).second) out += "\nconst " + c.name + ": " + c.type + " = " + c.value + "\n";
-  }
   int line = 1, stub_line = 1;
   for (char c : out) line += c == '\n';
+  for (Const& c : r.consts) {
+    if (!c.bad.empty() || !const_done.insert(c.name).second) continue;
+    c.first_line = line;
+    out += "\nconst " + c.name + ": " + c.type + " = " + c.value + "\n";
+    line += 2;
+    c.last_line = line;
+  }
   for (char c : stubs) stub_line += c == '\n';
   for (Fn* f : order) {
     std::string text;
@@ -2159,6 +2465,11 @@ MeltResult melt(const MeltArgs& args) {
     reader.read(name, buffer.str(), lang == "ts");
   }
   reader.settle();
+  for (Const& a : reader.consts) {  // A Molten module has one of each name.
+    for (const Const& b : reader.consts) {
+      if (a.name == b.name && (a.type != b.type || a.value != b.value)) a.bad = "two consts share this name with different values";
+    }
+  }
 
   std::map<std::string, const Fn*> by_name;
   for (Fn& f : reader.fns) {
@@ -2251,6 +2562,20 @@ MeltResult melt(const MeltArgs& args) {
     bool moved = false;
     for (const Diagnostic& d : diags.all()) {
       bool in_stubs = base_name(project.files[static_cast<size_t>(d.span.file)].path) == "stubs.mol";
+      // A const that won't check takes only what reads it.
+      for (Const& c : reader.consts) {
+        if (in_stubs || !c.bad.empty() || d.span.line < c.first_line || d.span.line >= c.last_line) continue;
+        c.bad = std::string("Molten won't take it, ") + catalog_entry(d.code).name + ": " + d.message;
+        moved = true;
+        for (Fn* f : order) {
+          if ((f->status != "converted" && f->status != "matched") || f->reads.count(c.name) == 0) continue;
+          f->status = "wrapped";
+          f->reason = "it reads `" + c.name + "`, and " + c.bad;
+          f->fix = "Give that const a plain value.";
+          f->lines.clear();
+          f->helpers.clear();
+        }
+      }
       for (Fn* f : order) {
         if ((f->status == "wrapped" || f->status == "outside") != in_stubs || d.span.line < f->first_line || d.span.line >= f->last_line) continue;
         std::string said = std::string(catalog_entry(d.code).name) + ": " + d.message;

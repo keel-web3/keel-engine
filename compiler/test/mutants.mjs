@@ -65,7 +65,7 @@ const planted = [
   ['lower_cpp.cpp', 'return decl_type_name(*e.type->decl) + "::none";', 'return "std::nullopt";', 'an enum member none reads as no value'],
   ['check_expr.cpp', 'if (has_none_member(want)) {', 'if (false) {', 'none stops naming a member'],
   ['melt.cpp', 'if ((writes_at(t_, k) || bumped) && std::find(carried.begin(), carried.end(), w.text) == carried.end()) carried.push_back(w.text);', 'if (carried.empty() && (writes_at(t_, k) || bumped)) carried.push_back(w.text);', 'melt loses a value a turn changes'],
-  ['melt.cpp', 'std::string high = is_int(limit.type) ? limit.text : "i32(ceil(" + limit.text + "))";', 'std::string high = is_int(limit.type) ? limit.text : "i32(" + limit.text + ")";', 'melt cuts a fractional limit short'],
+  ['melt.cpp', 'count_type + "(ceil(" + limit.text + "))";', 'count_type + "(" + limit.text + ")";', 'melt cuts a fractional limit short'],
   ['run_header.cpp', 'void real(double x) { word(std::bit_cast<uint64_t>(x)); }', 'void real(double x) { word(uint64_t(x)); }', 'the digest reads a real as a whole number'],
   ['run_header.cpp', 'v.d.word(uint64_t(g.w.tick));', '', 'the digest forgets the tick'],
   ['tools.cpp', 'if (replay.str("source") == slice.source && !replay.str("digest").empty() && replay.str("digest") != v.ran.done.str("digest")) {', 'if (false) {', 'replay stops holding a run to its digest'],
