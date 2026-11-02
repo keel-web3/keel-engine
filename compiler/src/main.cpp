@@ -203,11 +203,14 @@ int run_fmt(const Args& a) {
   in.close();
   if (a.numbers) {
     // Keeps the file's layout: this only changes the numbers, and `fmt` alone does the rest.
-    int changes = rewrite_numbers(a.plain[0]);
+    Items stop;
+    int changes = rewrite_numbers(a.plain[0], &stop);
     std::ifstream again(a.plain[0], std::ios::binary);
     std::stringstream after;
     after << again.rdbuf();
     if (!a.write) std::ofstream(a.plain[0], std::ios::binary) << text;
+    // Saying nothing here would read as "nothing to rewrite".
+    if (!stop.empty()) return report(stop, a.json, "error", false);
     if (a.check) {
       if (changes != 0) std::printf("%s has numbers to rewrite\n", a.plain[0].c_str());
       return changes != 0 ? 1 : 0;
