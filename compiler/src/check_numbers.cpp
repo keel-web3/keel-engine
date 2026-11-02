@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "lower_cpp.hpp"
 #include "checker.hpp"
 #include "format.hpp"
 
@@ -146,6 +147,10 @@ Bounds Checker::bounds(const Expr& e) const {
   Exact v = 0;
   if (e.type != nullptr && e.type->frac == 0 && fold_int(e, v)) return {v, v};
   Bounds type = type_bounds(e.type);
+  if (e.type != nullptr && e.type->frac > 0 && (e.kind == EK::Int || e.kind == EK::Float)) {
+    Exact raw = fixed_raw(std::strtod(e.text.c_str(), nullptr), e.type->frac);
+    return {raw, raw};
+  }
   switch (e.kind) {
     case EK::Paren:
       return bounds(*e.kids[0]);
@@ -238,6 +243,12 @@ Bounds Checker::bounds(const Expr& e) const {
         Bounds r = corners(a, b, type);
         if (e.type->frac > 0) r = {r.lo >> e.type->frac, r.hi >> e.type->frac};  // Fixed point rounds down to its step.
         return inside(r, type);
+      }
+      if (op == "/" && e.type->frac > 0 && (b.lo > 0 || b.hi < 0)) {
+        // Towards 0, as qdiv does. It moves one way with each side while the count keeps its sign.
+        Exact top = a.hi * (Exact(1) << e.type->frac), low = a.lo * (Exact(1) << e.type->frac);
+        Exact r[4] = {low / b.lo, low / b.hi, top / b.lo, top / b.hi};
+        return inside({std::min({r[0], r[1], r[2], r[3]}), std::max({r[0], r[1], r[2], r[3]})}, type);
       }
       return type;
     }
@@ -412,7 +423,7 @@ void Checker::track_range(Expr& e, const Type*& type) {
   e.type = t_.range(-(Exact(1) << 125), Exact(1) << 125, type->frac);
   Bounds r = bounds(e);
   if (r.lo < -(Exact(1) << 63) || r.hi >= (Exact(1) << 63)) {
-    d_.add(Code::MOL0320, e.span, "`" + format_expr(e) + "` reaches " + exact_text(r.lo) + ".." + exact_text(r.hi) + ", past 64 bits");
+    d_.add(Code::MOL0320, e.span, "`" + format_expr(e) + "` reaches " + number_text(r.lo, type->frac) + ".." + number_text(r.hi, type->frac) + ", past 64 bits");
     type = t_.error();
     e.type = type;
     return;
@@ -423,19 +434,30 @@ void Checker::track_range(Expr& e, const Type*& type) {
 
 // What a write to a range type does. A plain range refuses what might not fit. wraps and saturates take anything.
 void Checker::write_rules(Expr& e, const Type* want) {
-  if (want->exact && rounds(e)) d_.add(Code::MOL0319, e.span, "`" + want->name + "` is exact, and `" + format_expr(e) + "` has rounded");
-  if (!want->write.empty()) return;
-  if (e.type == nullptr || e.type->kind != TK::Int || e.type->frac != want->frac) {
-    if (e.type != nullptr && e.type->kind != TK::Error) d_.add(Code::MOL0302, e.span, e.type->name + " isn't " + want->name);
+  if (e.type == nullptr || e.type->kind == TK::Error) return;
+  if (e.type->kind != TK::Int || e.type->frac != want->frac) {
+    d_.add(Code::MOL0302, e.span, e.type->name + " isn't " + want->name);
     return;
   }
+  if (want->exact && rounds(e)) d_.add(Code::MOL0319, e.span, "`" + want->name + "` is exact, and `" + format_expr(e) + "` has rounded");
+  if (!want->write.empty()) return;
   Bounds have = bounds(e);
   if (have.lo >= want->lo && have.hi <= want->hi) return;
-  d_.add(Code::MOL0320, e.span, "this is " + exact_text(have.lo) + ".." + exact_text(have.hi) + ", and it's going into " + want->name + ": use clamp or wrap, a wider range, or `saturates`");
+  d_.add(Code::MOL0320, e.span, "this is " + number_text(have.lo, want->frac) + ".." + number_text(have.hi, want->frac) + ", and it's going into " + want->name + ": use clamp or wrap, a wider range, or `saturates`");
 }
 
 bool Checker::rounds(const Expr& e) const {
-  if (e.kind == EK::Binary && e.type != nullptr && e.type->frac > 0 && (e.text == "*" || e.text == "/")) return true;
+  if (e.kind == EK::Binary && e.type != nullptr && e.type->frac > 0 && (e.text == "*" || e.text == "/")) {
+    // By a whole number nothing falls off the end of a product.
+    const Expr& l = *e.kids[0];
+    const Expr& r = *e.kids[1];
+    auto is_whole = [](const Expr& x) {
+      if (x.kind != EK::Int && x.kind != EK::Float) return false;
+      double v = std::strtod(x.text.c_str(), nullptr);
+      return v == std::floor(v);
+    };
+    if (e.text == "/" || (!is_whole(l) && !is_whole(r))) return true;
+  }
   if (e.kind == EK::Call && e.ref == Ref::Cast && !e.word.empty() && e.word != "clamp" && e.word != "wrap") return true;
   for (const ExprP& kid : e.kids) {
     if (kid->type != nullptr && is_numeric(kid->type) && rounds(*kid)) return true;

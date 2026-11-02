@@ -262,7 +262,7 @@ class Lowering {
       return t->rank == 1 ? text + "f" : text;
     }
     if (t->kind != TK::Int) throw Unsupported{"a literal of type " + t->name};
-    if (t->frac > 0) return "int16_t(" + std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + ")";
+    if (t->frac > 0) return (t->ranged ? "int64_t(" : "int16_t(") + std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + ")";
     // The magnitude of a lowest value has no signed spelling in C++: 2147483648 is a long, and 2^63 is out of range.
     unsigned long long magnitude = std::strtoull(e.text.c_str(), nullptr, 0);
     if (t->bits == 32 && t->is_signed && magnitude > 2147483647ull) return "int32_t(" + e.text + "u)";
@@ -271,7 +271,15 @@ class Lowering {
   }
 
   // `e` as a value of `want`, adding a conversion where its own type differs.
+  // A write to `wraps` or `saturates`: what the range can't be sure of goes through it here.
+  static std::string limit(Exact v) { return v == -(Exact(1) << 63) ? "(-9223372036854775807LL - 1)" : exact_text(v) + "LL"; }
+
   std::string as(const Expr& e, const Type* want, int parent) {
+    if (want != nullptr && want->ranged && !want->write.empty() && written_past(e, want)) {
+      std::string v = "int64_t(" + expr(e, 0) + ")", low = limit(want->lo), high = limit(want->hi);
+      if (want->write == "wraps") return "mol::wrap_range(" + v + ", " + low + ", " + high + ")";
+      return "mol::min<int64_t>(mol::max<int64_t>(" + v + ", " + low + "), " + high + ")";
+    }
     if (e.type == want || want == nullptr || !is_numeric(want) || !is_numeric(e.type)) return expr(e, parent);
     if (cpp_type(want) == cpp_type(e.type)) return expr(e, parent);  // num and f64 are one C++ type.
     return cpp_type(want) + "(" + expr(e, 0) + ")";
@@ -515,11 +523,12 @@ class Lowering {
     std::string type = cpp_type(to);
     const std::string& word = e.word;
     int by = to->frac - from->frac;
+    std::string raw = from->ranged ? "int64_t(" : "int32_t(";  // What the steps are counted in on the way.
     if (word == "clamp") {
       if (is_float(from)) return to->frac > 0 ? "mol::clamp_fixed(" + src + ", " + std::to_string(to->frac) + ")" : "mol::clamp_real<" + type + ">(" + src + ")";
       if (to->frac > 0 && from->frac == 0) return "mol::clamp_to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
-      if (by > 0) return "mol::clamp_int<" + type + ">(int32_t(" + src + ") * " + std::to_string(1 << by) + ")";
-      if (by < 0) return "mol::clamp_int<" + type + ">(int32_t(" + src + ") >> " + std::to_string(-by) + ")";
+      if (by > 0) return "mol::clamp_int<" + type + ">(" + raw + src + ") * " + std::to_string(1 << by) + ")";
+      if (by < 0) return "mol::clamp_int<" + type + ">(" + raw + src + ") >> " + std::to_string(-by) + ")";
       return "mol::clamp_int<" + type + ">(" + src + ")";
     }
     if (is_float(from) && to->frac > 0) return "mol::to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
@@ -532,9 +541,9 @@ class Lowering {
     if (from->frac > 0 && is_float(to)) return "mol::from_fixed<" + type + ">(" + src + ", " + std::to_string(from->frac) + ")";
     if (by != 0 && is_int(to) && is_int(from)) {
       // Between scales: up wraps, down floors unless the word says otherwise. Both are arithmetic shifts on the raw value.
-      if (by > 0) return type + "(mol::mul(int32_t(" + src + "), " + std::to_string(1 << by) + "))";
-      if (word == "ceil" || word == "trunc" || word == "round" || word == "near") return type + "(mol::step_down(int32_t(" + src + "), " + std::to_string(-by) + ", mol::Step::" + word + "))";
-      return type + "(int32_t(" + src + ") >> " + std::to_string(-by) + ")";
+      if (by > 0) return type + "(mol::mul(" + raw + src + "), " + raw + std::to_string(1 << by) + ")))";
+      if (word == "ceil" || word == "trunc" || word == "round" || word == "near") return type + "(mol::step_down(" + raw + src + "), " + std::to_string(-by) + ", mol::Step::" + word + "))";
+      return type + "(" + raw + src + ") >> " + std::to_string(-by) + ")";
     }
     return type + "(" + src + ")";
   }
@@ -808,6 +817,7 @@ class Lowering {
       return std::string(op == "<<" ? "mol::shl(" : "mol::shr(") + as(l, t, 0) + ", " + as(r, project_.types->i32(), 0) + ")";
     }
     if (t->kind == TK::Int && t->frac > 0 && (op == "*" || op == "/")) {
+      if (t->ranged) return std::string(op == "*" ? "mol::rmul(" : "mol::rdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
       return std::string(op == "*" ? "mol::qmul(" : "mol::qdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
     }
     // + - * /

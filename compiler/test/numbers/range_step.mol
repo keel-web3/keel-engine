@@ -1,0 +1,131 @@
+// Rule: `wraps` comes back round, `saturates` stops at the end, and a real with a step is a count of steps whose products round down.
+module range_step
+
+fn wraps_up(x: int in 0..9, by: int in -30..30) -> int in 0..9 wraps {
+  return x + by
+}
+
+fn wraps_low(x: int in -5..5, by: int in -30..30) -> int in -5..5 wraps {
+  return x + by
+}
+
+fn wraps_wide(x: i64) -> int in -9223372036854775808..9223372036854775807 wraps {
+  return x
+}
+
+fn wraps_one(x: i32) -> int in 7..7 wraps {
+  return x
+}
+
+fn sat_up(x: int in 0..9, by: int in -30..30) -> int in 0..9 saturates {
+  return x + by
+}
+
+fn sat_low(x: int in -5..5, by: int in -30..30) -> int in -5..5 saturates {
+  return x + by
+}
+
+fn sat_i32(x: i32) -> int in -100..100 saturates {
+  return x
+}
+
+fn wraps_then_read(x: int in 0..9, by: int in -30..30) -> i64 {
+  let n = wraps_up(x, by)
+  return n
+}
+
+fn wraps_literal() -> int in 0..9 wraps {
+  return 15
+}
+
+fn sat_literal() -> int in 0..9 saturates {
+  return -3
+}
+
+fn step_add(a: real in -8..8 step 1/256, b: real in -8..8 step 1/256) -> real in -16..16 step 1/256 {
+  return a + b
+}
+
+fn step_mul(a: real in -8..8 step 1/256, b: real in -8..8 step 1/256) -> real in -64..64 step 1/256 {
+  return a * b
+}
+
+fn step_mul_fine(a: real in -2..2 step 1/4096, b: real in -2..2 step 1/4096) -> real in -4..4 step 1/4096 {
+  return a * b
+}
+
+fn step_div(a: real in -8..8 step 1/256, b: real in 1..4 step 1/256) -> real in -8..8 step 1/256 {
+  return a / b
+}
+
+fn step_twice(a: real in -8..8 step 1/256) -> real in -16..16 step 1/256 exact {
+  return a * 2
+}
+
+fn step_wraps(a: real in 0..1 step 1/256, b: real in 0..1 step 1/256) -> real in 0..1 step 1/256 wraps {
+  return a + b
+}
+
+fn step_sat(a: real in 0..1 step 1/256, b: real in 0..1 step 1/256) -> real in 0..1 step 1/256 saturates {
+  return a + b
+}
+
+fn step_exact(a: real in 0..1 step 1/256 exact) -> real in 0..5 step 1/256 exact {
+  return a * 2 + a
+}
+
+fn step_real(a: real in -8..8 step 1/256) -> f64 {
+  return f64(a)
+}
+
+fn step_floor(a: real in -8..8 step 1/256) -> i32 {
+  return i32(a, floor)
+}
+
+fn step_q8(a: real in -128..127.99609375 step 1/256) -> q8 {
+  return a
+}
+
+fn q8_step(a: q8) -> real in -128..127.99609375 step 1/256 {
+  return a
+}
+
+fn q8_mul(a: q8, b: q8) -> q8 {
+  return a * b
+}
+
+fn shape_mul(a: real in -128..127.99609375 step 1/256, b: real in -128..127.99609375 step 1/256) -> real in -128..127.99609375 step 1/256 wraps {
+  return a * b
+}
+
+fn step_near(a: real in -128..128 step 1/256) -> i32 {
+  return i32(a, round)
+}
+
+fn step_ceil(a: real in -8..8 step 1/256) -> i32 {
+  return i32(a, ceil)
+}
+
+fn step_trunc(a: real in -8..8 step 1/256) -> i32 {
+  return i32(a, trunc)
+}
+
+fn step_round(a: real in -8..8 step 1/256) -> i32 {
+  return i32(a, round)
+}
+
+fn step_clamp(a: real in -128..127 step 1/256) -> i8 {
+  return i8(a, clamp)
+}
+
+fn step_to_q4(a: real in -8..8 step 1/256) -> q4 {
+  return q4(a, floor)
+}
+
+fn step_from_q4(a: real in -8..8 step 1/16) -> q8 {
+  return q8(a, wrap)
+}
+
+fn step_int_wide(a: real in -8..8 step 1/256) -> i64 {
+  return i64(a, floor)
+}

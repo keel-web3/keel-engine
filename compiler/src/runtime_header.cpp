@@ -33,6 +33,13 @@ inline constexpr double TICK = 120;
 
 // Fixed point. q8 is 8.8 and q4 is 12.4, held as int16_t. A product floors, and a quotient truncates, as the
 // cartridge's C does: both go through 32 bits, and the result wraps to 16.
+inline int64_t rmul(int64_t a, int64_t b, int frac) { return int64_t((__int128(a) * b) >> frac); }
+inline int64_t rdiv(int64_t a, int64_t b, int frac) { return b == 0 ? 0 : int64_t((__int128(a) * (__int128(1) << frac)) / b); }
+// Comes back round a range, which can be wider than the type that holds it.
+inline int64_t wrap_range(int64_t x, int64_t low, int64_t high) {
+  __int128 span = __int128(high) - low + 1, left = (__int128(x) - low) % span;
+  return int64_t(left < 0 ? left + span + low : left + low);
+}
 inline int16_t qmul(int16_t a, int16_t b, int frac) { return int16_t(uint16_t(uint32_t((int32_t(a) * int32_t(b)) >> frac))); }
 inline int16_t qdiv(int16_t a, int16_t b, int frac) { return b == 0 ? int16_t(0) : int16_t(uint16_t(uint32_t((int32_t(a) * (int32_t(1) << frac)) / int32_t(b)))); }
 // A quarter sine in q8, 0 to 64 of a 256-step turn. One table, so every backend gets the same bits.
@@ -104,7 +111,7 @@ inline int16_t to_fixed(double x, int frac) {
   if (std::fabs(scaled - whole) >= 0.5) whole += scaled < 0 ? -1 : 1;
   return to_int<int16_t>(whole);
 }
-template <class T> constexpr T from_fixed(int16_t raw, int frac) { return T(raw) / T(1 << frac); }
+template <class T> constexpr T from_fixed(int64_t raw, int frac) { return T(raw) / T(1 << frac); }
 
 // A real number to an integer: drop the fraction, then wrap, as JS `| 0` does. NaN and infinity give 0.
 template <class T> inline T to_int(double x) {
@@ -144,10 +151,10 @@ template <class S> constexpr int16_t clamp_to_fixed(S x, int frac) {
 
 // Raw fixed point down by `by` bits. floor is a plain shift, so it's not here.
 enum class Step { ceil, trunc, round, near };
-constexpr int32_t step_down(int32_t raw, int by, Step how) {
-  int32_t down = raw >> by;
-  int32_t rest = raw - down * (1 << by);
-  int32_t half = 1 << (by - 1);
+template <class R> constexpr R step_down(R raw, int by, Step how) {
+  R down = raw >> by;
+  R rest = raw - down * (R(1) << by);
+  R half = R(1) << (by - 1);
   switch (how) {
     case Step::ceil: return down + (rest != 0 ? 1 : 0);
     case Step::trunc: return down + (raw < 0 && rest != 0 ? 1 : 0);

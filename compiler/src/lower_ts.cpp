@@ -301,7 +301,7 @@ class Lowering {
       return text;
     }
     if (t->kind != TK::Int) throw Unsupported{"a literal of type " + t->name};
-    if (t->frac > 0) return std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac));
+    if (t->frac > 0) return std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + (t->ranged ? "n" : "");
     return t->bits == 64 ? e.text + "n" : e.text;
   }
 
@@ -336,6 +336,12 @@ class Lowering {
   }
 
   std::string as(const Expr& e, const Type* want, int parent) {
+    if (want != nullptr && want->ranged && !want->write.empty() && written_past(e, want)) {
+      std::string v = e.type == want || wide(e.type) ? expr(e, 0) : convert(expr(e, kPrimary), e.type, project_.types->i64());
+      std::string low = exact_text(want->lo) + "n", high = exact_text(want->hi) + "n";
+      if (want->write == "wraps") return "M.wrap_range(" + v + ", " + low + ", " + high + ")";
+      return "M.bmin(M.bmax(" + v + ", " + low + "), " + high + ")";
+    }
     if (e.type == want || want == nullptr || !is_numeric(want) || !is_numeric(e.type)) return expr(e, parent);
     std::string same = convert("x", e.type, want);
     if (same == "x") return expr(e, parent);
@@ -588,15 +594,23 @@ class Lowering {
         // Whole numbers to steps, with the sum on BigInt where a number could round.
         value = "(" + (wide(from) ? src : "BigInt(" + src + ")") + " * " + std::to_string(1 << to->frac) + "n)";
         big = true;
-      } else if (by > 0) value = "(" + src + " * " + std::to_string(1 << by) + ")";
-      else if (by < 0) value = "(" + src + " >> " + std::to_string(-by) + ")";
+      } else if (by > 0) value = "(" + src + " * " + std::to_string(1 << by) + (wide(from) ? "n)" : ")");
+      else if (by < 0) value = "(" + src + " >> " + std::to_string(-by) + (wide(from) ? "n)" : ")");
       std::string out = "M.clamp_int(" + value + ", " + limit(to, false, big) + ", " + limit(to, true, big) + ")";
       if (wide(to)) return "BigInt(" + out + ")";
       return big ? "Number(" + out + ")" : out;
     }
     if (is_float(from) && to->frac > 0) return "M.to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
     if (is_float(from) && is_int(to)) return to_int(real_word(e, src), to);
+    if (from->frac > 0 && is_float(to) && wide(from)) return to->rank == 1 ? "Math.fround(M.f32_of(" + src + ") / " + std::to_string(1 << from->frac) + ")" : "(Number(" + src + ") / " + std::to_string(1 << from->frac) + ")";
     if (from->frac > 0 && is_float(to)) return "(" + src + " / " + std::to_string(1 << from->frac) + ")";
+    if (by != 0 && is_int(to) && is_int(from) && from->ranged) {
+      if (by > 0) return convert("(" + src + " * " + std::to_string(1 << by) + "n)", project_.types->i64(), to);
+      static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+      auto hit = how.find(word);
+      std::string down = hit != how.end() ? "M.bstep_down(" + src + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")" : "(" + src + " >> " + std::to_string(-by) + "n)";
+      return convert(down, project_.types->i64(), to);
+    }
     if (by != 0 && is_int(to) && is_int(from)) {
       if (by > 0) return wrapped(to, (small_from ? src : convert(src, from, project_.types->i32())) + " * " + std::to_string(1 << by));
       static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
@@ -854,6 +868,7 @@ class Lowering {
       return "(" + a + (t->is_signed ? " >> " : " >>> ") + count + ")";
     }
     if (t->kind == TK::Int && t->frac > 0 && (op == "*" || op == "/")) {
+      if (t->ranged) return std::string(op == "*" ? "M.rmul(" : "M.rdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
       return std::string(op == "*" ? "M.qmul(" : "M.qdiv(") + as(l, t, 0) + ", " + as(r, t, 0) + ", " + std::to_string(t->frac) + ")";
     }
     if (t->kind == TK::Vec3) {

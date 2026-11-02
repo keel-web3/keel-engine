@@ -124,6 +124,12 @@ const in_range = (x, low, high) => x >= low && x <= high
 
 // Fixed point: q8 and q4, raw 16-bit integers.
 const w16 = (x) => (x << 16) >> 16
+const rmul = (a, b, frac) => i((a * b) >> BigInt(frac))
+const rdiv = (a, b, frac) => (b === 0n ? 0n : i((a * (1n << BigInt(frac))) / b))
+const wrap_range = (x, low, high) => {
+  const span = high - low + 1n, left = (x - low) % span
+  return left < 0n ? left + span + low : left + low
+}
 const qmul = (a, b, frac) => w16((a * b) >> frac)
 const qdiv = (a, b, frac) => (b === 0 ? 0 : w16(Math.trunc((a * (1 << frac)) / b)))
 // By value, as in molten.hpp: the nearest step, with halves away from zero.
@@ -145,6 +151,13 @@ function clamp_fixed(x, frac) {
   return scaled >= 32767 ? 32767 : scaled <= -32768 ? -32768 : to_fixed(x, frac)
 }
 // Raw fixed point down by `by` bits. how: 1 ceil, 2 trunc, 3 round, 4 near. floor is a plain shift, so it's not here.
+function bstep_down(raw, by, how) {
+  const n = BigInt(by), down = raw >> n, rest = raw - (down << n), half = 1n << (n - 1n)
+  if (how === 1) return down + (rest !== 0n ? 1n : 0n)
+  if (how === 2) return down + (raw < 0n && rest !== 0n ? 1n : 0n)
+  if (how === 3) return down + (rest >= half ? 1n : 0n)
+  return down + (raw < 0n ? (rest > half ? 1n : 0n) : (rest >= half ? 1n : 0n))
+}
 function step_down(raw, by, how) {
   const down = raw >> by, rest = raw - down * 2 ** by, half = 2 ** (by - 1)
   if (how === 1) return down + (rest !== 0 ? 1 : 0)
@@ -796,7 +809,7 @@ export class Player {
 export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
   vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
-  qmul, qdiv, to_fixed, clamp_int, clamp_real, clamp_real64, clamp_fixed, step_down, known, known_at, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  rmul, rdiv, wrap_range, qmul, qdiv, to_fixed, clamp_int, clamp_real, clamp_real64, clamp_fixed, step_down, bstep_down, known, known_at, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
   near, where, every, get_row, first_row, closest_row, deliver, settle_ends, erase_rows, with_item,
   bits, bits_of, same, part, select, finish, number_of, path_of, fnv, from_json, set_seed, Report, Sample, Digest,
   drawn_at: { x: 0, y: 0, z: 0 },

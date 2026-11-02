@@ -17,6 +17,16 @@ extern const char* const kRuntimeHeader;
 extern const char* const kProbeHeader;
 
 // A fixed-point literal as its raw value: nearest, with halves away from zero. Every backend bakes this one number.
+// True if a write of `e` to this range could land outside it. A literal took the type as it was checked.
+inline bool written_past(const Expr& e, const Type* want) {
+  const Expr* x = &e;
+  while (x->kind == EK::Paren || (x->kind == EK::Unary && x->text == "-")) x = x->kids[0].get();
+  if (x->kind == EK::Int || x->kind == EK::Float) return true;
+  if (e.type == want || e.type == nullptr || e.type->kind != TK::Int) return false;
+  Bounds have = bounds_of(e.type);
+  return have.lo < want->lo || have.hi > want->hi;
+}
+
 inline long fixed_raw(double value, int frac) {
   double scaled = value * double(1L << frac);
   double whole = std::trunc(scaled);

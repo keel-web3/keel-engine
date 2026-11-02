@@ -1,0 +1,6 @@
+// expect: MOL0319 line 5
+module fixture
+
+fn half(a: real in -8..8 step 1/256) -> real in -8..8 step 1/256 exact {
+  return a * 0.5
+}

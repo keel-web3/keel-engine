@@ -35,7 +35,7 @@ function readRule(name) {
   const source = readFileSync(join(here, `${name}.mol`), 'utf8')
   const fns = {}
   for (const m of source.matchAll(/^fn (\w+)\(([^)]*)\) -> (\w+)/gm)) {
-    fns[m[1]] = { params: m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim().replace(/^int in .*$/, 'i64')) : [], result: m[3] }
+    fns[m[1]] = { params: m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim().replace(/^(int|real) in .*$/, 'i64')) : [], result: m[3] === 'int' || m[3] === 'real' ? 'i64' : m[3] }
   }
   const noCut = new Set()
   const cases = []

@@ -1,0 +1,17 @@
+module fixture
+
+fn twice(a: real in -8..8 step 1/256) -> real in -16..16 step 1/256 exact {
+  return a * 2
+}
+
+fn wrapped(a: int in 0..9, b: int in 0..9) -> int in 0..9 wraps {
+  return a + b
+}
+
+fn stopped(a: int in 0..9, b: int in 0..9) -> int in 0..9 saturates {
+  return a + b
+}
+
+fn back(a: q8) -> real in -128..127.99609375 step 1/256 {
+  return a
+}

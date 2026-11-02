@@ -225,7 +225,12 @@ std::string format_type(const TypeRef& t) {
     if (t.low) {
       out += " in " + format_expr(*t.low) + "..";
       if (t.high) out += format_expr(*t.high);
-      if (t.step) out += " step " + format_expr(*t.step);
+      if (t.step) {
+        std::string step = format_expr(*t.step);
+        for (size_t at; (at = step.find(" / ")) != std::string::npos;) step.replace(at, 3, "/");
+        for (size_t at; (at = step.find(" ^ ")) != std::string::npos;) step.replace(at, 3, "^");
+        out += " step " + step;
+      }
       if (!t.write.empty()) out += " " + t.write;
       if (t.exact) out += " exact";
     }

@@ -88,4 +88,18 @@ export default [
   ['range_ops', 'ts', 'lower_ts.cpp', '"Math.min(Math.max(" + x', '"Math.max(Math.min(" + x', 'clamp lets the low win on TS'],
   ['range_ops', 'ts', 'lower_ts.cpp', '"M.bmin(M.bmax(" + x', '"M.bmax(M.bmin(" + x', 'clamp lets the low win on 64 bits in TS'],
   ['range_ops', 'cut', 'lower_c.cpp', 'rt_" + u + "min(rt_" + u + "max("', 'rt_" + u + "max(rt_" + u + "min("', 'clamp lets the low win in a C cut'],
+  // N8
+  ['range_step', 'cpp', 'lower_cpp.cpp', 'if (want->write == "wraps") return "mol::wrap_range(" + v', 'if (want->write == "nothing") return "mol::wrap_range(" + v', 'wraps saturates instead on C++'],
+  ['range_step', 'cpp', 'lower_cpp.cpp', 'if (want->write == "wraps") return "mol::wrap_range(" + v', 'if (want->write != "") return "mol::wrap_range(" + v', 'saturates wraps instead on C++'],
+  ['range_step', 'ts', 'lower_ts.cpp', 'if (want->write == "wraps") return "M.wrap_range(" + v', 'if (want->write == "nothing") return "M.wrap_range(" + v', 'wraps saturates instead on TS'],
+  ['range_step', 'ts', 'lower_ts.cpp', 'if (want->write == "wraps") return "M.wrap_range(" + v', 'if (want->write != "") return "M.wrap_range(" + v', 'saturates wraps instead on TS'],
+  ['range_step', 'cpp', 'runtime_header.cpp', '__int128 span = __int128(high) - low + 1, left', '__int128 span = __int128(high) - low, left', 'wraps off by one at the top on C++'],
+  ['range_step', 'ts', 'runtime_ts.cpp', 'const span = high - low + 1n, left', 'const span = high - low, left', 'wraps off by one at the top on TS'],
+  ['range_step', 'cpp', 'runtime_header.cpp', 'left < 0 ? left + span + low : left + low', 'left <= 0 ? left + span + low : left + low', 'wraps off by one at the low end on C++'],
+  ['range_step', 'ts', 'runtime_ts.cpp', 'left < 0n ? left + span + low : left + low', 'left <= 0n ? left + span + low : left + low', 'wraps off by one at the low end on TS'],
+  ['range_step', 'cpp', 'lower_cpp.cpp', 'return "mol::min<int64_t>(mol::max<int64_t>(" + v + ", " + low + "), " + high + ")";', 'return "mol::min<int64_t>(mol::max<int64_t>(" + v + ", " + low + "), " + high + " - 1)";', 'saturates a step short of the top on C++'],
+  ['range_step', 'ts', 'lower_ts.cpp', 'return "M.bmin(M.bmax(" + v + ", " + low + "), " + high + ")";', 'return "M.bmin(M.bmax(" + v + ", " + low + " + 1n), " + high + ")";', 'saturates a step short of the bottom on TS'],
+  ['range_step', 'cpp', 'runtime_header.cpp', 'return int64_t((__int128(a) * b) >> frac); }', 'return int64_t((__int128(a) * b) / (__int128(1) << frac)); }', 'a step product rounds towards 0 on C++'],
+  ['range_step', 'ts', 'runtime_ts.cpp', 'const rmul = (a, b, frac) => i((a * b) >> BigInt(frac))', 'const rmul = (a, b, frac) => i((a * b) / (1n << BigInt(frac)))', 'a step product rounds towards 0 on TS'],
+  ['range_step', 'cpp', 'lower_cpp.cpp', '!want->write.empty() && written_past(e, want)', '!want->write.empty() && e.kind != EK::Int && written_past(e, want)', 'a literal past the end of a wraps stays where it is'],
 ]

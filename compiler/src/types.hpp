@@ -12,6 +12,8 @@ namespace molten {
 // An exact whole number, wider than any value the language holds.
 __extension__ typedef __int128 Exact;
 std::string exact_text(Exact v);
+// A raw value of `frac` fraction bits, written as the number it is.
+std::string number_text(Exact raw, int frac);
 
 enum class TK {
   Error,     // Already reported. It matches anything, so one mistake gives one error.

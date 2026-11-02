@@ -110,10 +110,26 @@ const Type* Types::list(const Type* elem) {
   return intern(t.name, t);
 }
 
+std::string number_text(Exact raw, int frac) {
+  if (frac == 0) return exact_text(raw);
+  // Every step is a finite decimal, so this is the value itself: floor, then the rest a digit at a time.
+  Exact one = Exact(1) << frac, whole = raw >> frac, part = raw - (whole << frac);
+  bool negative = raw < 0 && part != 0;
+  if (negative) {
+    whole += 1;
+    part = one - part;
+  }
+  std::string out = (negative && whole == 0 ? "-0" : exact_text(whole));
+  if (part == 0) return out;
+  out += ".";
+  for (; part != 0; part = (part * 10) % one) out += char('0' + int(part * 10 / one));
+  return out;
+}
+
 const Type* Types::range(Exact lo, Exact hi, int frac, const std::string& write, bool exact) {
   Type t;
   t.kind = TK::Int;
-  std::string span = exact_text(lo) + ".." + exact_text(hi);
+  std::string span = number_text(lo, frac) + ".." + number_text(hi, frac);
   t.name = (frac > 0 ? "real in " + span + " step 1/" + std::to_string(1L << frac) : "int in " + span) + (write.empty() ? "" : " " + write) + (exact ? " exact" : "");
   t.ranged = true;
   t.lo = lo;
