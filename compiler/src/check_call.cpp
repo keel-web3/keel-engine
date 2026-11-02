@@ -359,7 +359,11 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
   if (const Type* cast = t_.builtin(name); cast != nullptr && is_numeric(cast)) {
     e.ref = Ref::Cast;
     if (!arg_count(e, 1, name)) return t_.error();
-    const Type* from = settled(*e.kids[1]);
+    // A literal in a 64-bit cast is that wide already: `i64(5000000000)` has no 32-bit step.
+    Expr& value = *e.kids[1];
+    bool literal = value.kind == EK::Int || (value.kind == EK::Unary && value.kids[0]->kind == EK::Int);
+    bool wide = cast == t_.builtin("i64") || cast == t_.builtin("u64");
+    const Type* from = literal && wide ? expect(value, cast) : settled(value);
     if (from->kind != TK::Error && !is_numeric(from)) {
       d_.add(Code::MOL0317, e.kids[1]->span, "can't convert " + from->name + " to " + name);
       return t_.error();

@@ -527,7 +527,24 @@ void clear(P& p) { p.x = 0; }
     const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
     const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
     check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
-    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n))'), text)
+  }
+  {
+    const bad = join(folder, 'bad.cpp')
+    writeFileSync(bad, `const double in = 1;\nconst unsigned long long K = 0xFFFF'FFFFULL;\nconst int OCT = 010;\ndouble reads(double x) { return x + in; }\nuint64_t mask(uint64_t a) { return a & K; }\nint eight() { return OCT; }\ndouble twice(double x) { return x + x; }\n`)
+    const out = JSON.parse(molten('melt', bad, '--module', 'melted.bad', '-o', join(folder, 'bad'), '--json').out)
+    const of = Object.fromEntries(out.functions.map((f) => [f.name, f.status]))
+    check('melt: one bad const takes only what reads it', of.reads === 'wrapped' && of.twice === 'converted' && of.mask === 'converted' && of.eight === 'converted', JSON.stringify(of))
+    const text = readFileSync(join(folder, 'bad/bad.mol'), 'utf8')
+    check('melt: a const comes out as its value', text.includes('const K: u64 = 4294967295') && text.includes('const OCT: i32 = 8'), text)
+  }
+  for (const [file, name] of [['numbers.cpp', 'c'], ['numbers.ts', 't']]) {
+    const out = JSON.parse(molten('melt', join(here, 'melt', file), '--module', `melted.${name}`, '-o', join(folder, `num_${name}`), '--json').out)
+    const differs = out.functions.filter((f) => /differs|stops early/.test(f.reason ?? ''))
+    check(`melt: ${file} agrees with its source`, out.verified && differs.length === 0, JSON.stringify(differs))
+    check(`melt: ${file} ran each converted fn`, out.functions.every((f) => f.status !== 'converted' || f.checked > 0), JSON.stringify(out.functions.filter((f) => !f.checked && f.status === 'converted').map((f) => [f.name, f.not_run])))
+    const off = JSON.parse(molten('melt', join(here, 'melt', file), '--module', `melted.${name}`, '-o', join(folder, `off_${name}`), '--json', '--no-verify').out)
+    check(`melt: --no-verify says so`, off.verified === false && off.functions.every((f) => f.checked === undefined))
   }
   const list = join(folder, 'proved.txt')
   writeFileSync(list, 'gap\n')
@@ -650,6 +667,13 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     const result = c.status === 0 && r.status === 0 ? JSON.parse(r.stdout) : {}
     check('stamina in Molten equals Egress C', result.wrong === 0 && result.checked > 300000, c.stderr.slice(0, 300) + r.stdout)
   }
+}
+
+// --- The numbers vectors, on every backend this machine has. ---
+
+if (!only) {
+  const r = spawnSync('node', [join(here, 'numbers/run.mjs'), '--bin', bin], { encoding: 'utf8' })
+  check('numbers vectors', r.status === 0, (r.stdout + r.stderr).slice(-600))
 }
 
 if (!fast) {

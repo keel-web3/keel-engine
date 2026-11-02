@@ -1,0 +1,10 @@
+// Rule: a 64-bit integer to f32 rounds once.
+module f32_of_wide
+
+fn f32_i64(a: i64) -> f32 {
+  return f32(a)
+}
+
+fn f32_u64(a: u64) -> f32 {
+  return f32(a)
+}

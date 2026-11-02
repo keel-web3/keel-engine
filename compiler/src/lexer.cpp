@@ -104,6 +104,7 @@ class Lexer {
       while (std::isxdigit(static_cast<unsigned char>(peek(n)))) n += 1;
       if (n == 2) return fail(Code::MOL0103, here(2), "0x needs hex digits after it");
     } else {
+      if (peek() == '0' && digit(peek(1))) return fail(Code::MOL0328, here(2), "a number can't start with a 0 here: C reads it as octal and other languages don't");
       while (digit(peek(n))) n += 1;
       if (peek(n) == '.' && digit(peek(n + 1))) {
         kind = Tok::Float;

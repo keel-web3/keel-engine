@@ -1,0 +1,19 @@
+# Rule: no integer on the TS engine is ever -0.
+# no-cut: inv_wrap inv_sin inv_cos
+inv_wrap -5 5 -> inf
+inv_wrap 5 5 -> inf
+inv_wrap 0 5 -> inf
+inv_wrap -2147483648 -1 -> inf
+inv_wrap 5 0 -> inf
+inv_wrap -5 0 -> inf
+inv_sin 0 -> inf
+inv_sin 128 -> inf
+inv_cos 64 -> inf
+inv_cos 192 -> inf
+wrap_i32 -5 5 -> 0
+wrap_i16 -4 2 -> 0
+wrap_i8 -128 8 -> 0
+sin_of 128 -> 0
+sin_of 0 -> 0
+cos_of 64 -> 0
+cos_of 192 -> 0

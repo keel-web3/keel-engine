@@ -13,6 +13,8 @@ struct MeltArgs {
   std::string lang;     // cpp or ts; empty reads it off each file's extension
   std::string out;
   std::string proved;   // A file of names shared vectors hold. Without it, what converts is only `converted`.
+  bool verify = true;   // Run each converted function against its source on edge values.
+  std::vector<std::string> include_dirs;  // Where a C++ source finds its headers, for that run.
 };
 
 struct MeltResult {

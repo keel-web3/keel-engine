@@ -49,6 +49,7 @@ int16_t rt_abs(int16_t a);
 uint16_t rt_umin(uint16_t a, uint16_t b);
 uint16_t rt_umax(uint16_t a, uint16_t b);
 int16_t rt_wrap(int16_t a, int16_t n);
+int32_t rt_wrap32(int32_t a, int32_t n);
 int16_t rt_qmul8(int16_t a, int16_t b);
 int16_t rt_qmul4(int16_t a, int16_t b);
 int16_t rt_qdiv8(int16_t a, int16_t b);
@@ -176,10 +177,21 @@ int16_t rt_max(int16_t a, int16_t b) { return a > b ? a : b; }
 int16_t rt_abs(int16_t a) { return a < 0 ? (int16_t)-a : a; }
 uint16_t rt_umin(uint16_t a, uint16_t b) { return a < b ? a : b; }
 uint16_t rt_umax(uint16_t a, uint16_t b) { return a > b ? a : b; }
+// A count of 0, or of -1 (where the lowest value has no answer in C), gives 0, as it does in molten.hpp.
 int16_t rt_wrap(int16_t a, int16_t n) {
+  if (n == 0 || n == -1) return 0;
   int16_t m = a % n;
   return m < 0 ? (int16_t)(m + n) : m;
 }
+#ifdef RT_WRAP32  // Only a game that calls it pays for the 32-bit divide.
+int32_t rt_wrap32(int32_t a, int32_t n) {
+  if (n == 0 || n == -1) return 0;
+  // On magnitudes: SDCC's 32-bit % on an SM83 gives the wrong sign for a negative count.
+  uint32_t left = (a < 0 ? (uint32_t)0 - (uint32_t)a : (uint32_t)a) % (n < 0 ? (uint32_t)0 - (uint32_t)n : (uint32_t)n);
+  if (left == 0 || a >= 0) return (int32_t)left;
+  return (int32_t)((uint32_t)n - left);
+}
+#endif
 
 // An 8 by 8 multiply. The SM83 has none, and the library's 32-bit one costs a thousand cycles a call.
 #ifndef RT_GAMEBOY

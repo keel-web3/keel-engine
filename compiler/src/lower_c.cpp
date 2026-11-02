@@ -646,7 +646,10 @@ class CLower {
     bool ok = true;
     long n = const_value(by, ok);
     if (ok && power_of_two(n)) return "(" + value + " & " + std::to_string(n - 1) + ")";
-    return "(" + value + " % " + expr(by) + ")";
+    if (ok && n > 0) return "(" + value + " % " + expr(by) + ")";
+    // A count of 0 gives 0 on every engine. % by 0 isn't defined in C.
+    if (ok) return "0";
+    return "(" + expr(by) + " == 0 ? 0 : " + value + " % " + expr(by) + ")";
   }
 
   // --- Expressions ---
@@ -718,7 +721,7 @@ class CLower {
     if (name == "sin8" || name == "cos8") return "rt_" + name + "(" + expr(*e.kids[1]) + ")";
     if (name == "wrap") {
       std::string v = as(*e.kids[1], t);
-      if (t->kind == TK::Int && t->is_signed) return "(" + ctype(t, e.span) + ")rt_wrap(" + v + ", " + as(*e.kids[2], t) + ")";
+      if (t->kind == TK::Int && t->is_signed) return "(" + ctype(t, e.span) + ")rt_wrap" + (t->bits == 32 ? "32" : "") + "(" + v + ", " + as(*e.kids[2], t) + ")";
       return "(" + ctype(t, e.span) + ")" + wrap_text(v, *e.kids[2]);
     }
     if (name == "min" || name == "max" || name == "abs") {
@@ -768,6 +771,23 @@ class CLower {
     }
   }
 
+  // A shift count wraps to the type's width, as mol::shl and JS do. C leaves a count at or past the width to the machine,
+  // and an SM83 gives 0 where native gives what the mask gives. A literal count in range needs no mask, so it costs nothing.
+  std::string shift(const Expr& l, const Expr& r, const std::string& op, const Type* t, const std::string& type) {
+    int bits = t->kind == TK::IntLit ? 16 : t->bits;
+    bool ok = true;
+    long fixed = const_value(r, ok);
+    std::string count = ok ? std::to_string(fixed & (bits - 1)) : "((uint8_t)(" + expr(r) + ") & " + std::to_string(bits - 1) + ")";
+    if (project_.not_as_compare && !ok && bits == 32) {
+      std::string fn = op == "<<" ? "rt_shl32" : t->is_signed ? "rt_sar32" : "rt_shr32";
+      return "(" + type + ")" + fn + "(" + as(l, t) + ", " + count + ")";
+    }
+    if (op == ">>") return "(" + type + ")(" + as(l, t) + " >> " + count + ")";
+    // Left goes through unsigned: a signed value shifted into its sign bit isn't defined in C.
+    std::string plain = type.rfind("int", 0) == 0 ? "u" + type : type;
+    return "(" + type + ")((" + plain + ")(" + as(l, t) + ") << " + count + ")";
+  }
+
   std::string binary(const Expr& e) {
     const std::string& op = e.text;
     const Expr& l = *e.kids[0];
@@ -783,7 +803,7 @@ class CLower {
     std::string type = t->kind == TK::Int || t->kind == TK::IntLit ? ctype(t, e.span) : "";
     if (type.empty()) throw Unreached{e.span, "this sum isn't a whole number or fixed point, so it doesn't reach " + project_.target};
     if (op == "&" || op == "|" || op == "xor") return "(" + type + ")(" + as(l, t) + " " + (op == "xor" ? "^" : op) + " " + as(r, t) + ")";
-    if (op == "<<" || op == ">>") return "(" + type + ")(" + as(l, t) + " " + op + " " + expr(r) + ")";
+    if (op == "<<" || op == ">>") return shift(l, r, op, t, type);
     if (t->kind == TK::Int && t->frac > 0 && (op == "*" || op == "/")) {
       return std::string(op == "*" ? "rt_qmul" : "rt_qdiv") + std::to_string(t->frac) + "(" + as(l, t) + ", " + as(r, t) + ")";
     }

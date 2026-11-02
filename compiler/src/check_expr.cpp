@@ -50,16 +50,17 @@ void facts_of(const Expr& cond, bool truth, std::vector<std::string>& out) {
   }
 }
 
-void Checker::literal_range(Expr& e, const Type* type) {
+// `negated`: the literal sits under a unary minus, so it can reach the type's lowest value, one past its highest.
+void Checker::literal_range(Expr& e, const Type* type, bool negated) {
   if (type->kind != TK::Int) return;
   errno = 0;
   if (type->frac > 0) {
     double scaled = std::strtod(e.text.c_str(), nullptr) * double(1 << type->frac);
-    if (scaled > 32767 || scaled < -32768) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
+    if (scaled > (negated ? 32768 : 32767)) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
     return;
   }
   unsigned long long value = std::strtoull(e.text.c_str(), nullptr, 0);
-  unsigned long long max = type->is_signed ? (1ull << (type->bits - 1)) - 1 : (type->bits == 64 ? ~0ull : (1ull << type->bits) - 1);
+  unsigned long long max = type->is_signed ? (1ull << (type->bits - 1)) - (negated ? 0 : 1) : (type->bits == 64 ? ~0ull : (1ull << type->bits) - 1);
   if (errno != 0 || value > max) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
 }
 
@@ -79,11 +80,21 @@ void Checker::settle(Expr& e, const Type* type) {
     case EK::Int:
       if (!real_inside) literal_range(e, type);
       break;
-    case EK::Paren:
     case EK::Unary:
+      if (e.text == "-" && (e.kids[0]->kind == EK::Int || e.kids[0]->kind == EK::Float) && !real_inside && (e.kids[0]->kind == EK::Int || type->frac > 0)) {
+        e.kids[0]->type = type;
+        literal_range(*e.kids[0], type, true);
+        break;
+      }
+      settle(*e.kids[0], type);
+      break;
+    case EK::Paren:
       settle(*e.kids[0], type);
       break;
     case EK::Binary:
+      if (type->frac > 0 && (e.text == "^" || e.text == "&" || e.text == "|" || e.text == "xor" || e.text == "<<" || e.text == ">>")) {
+        d_.add(Code::MOL0325, e.span, "`" + e.text + "` has no meaning on " + type->name + ": its raw bits aren't its value");
+      }
       settle(*e.kids[0], type);
       if (e.text != "^") settle(*e.kids[1], type);
       break;
@@ -240,7 +251,9 @@ const Type* Checker::check(Expr& e, const Type* want) {
         condition(*e.kids[0]);
         type = t_.bool_type();
       } else {
-        type = check(*e.kids[0], want);
+        // A literal stays open here, so settling this whole `-n` can let it reach the type's lowest value.
+        bool literal = e.kids[0]->kind == EK::Int || e.kids[0]->kind == EK::Float;
+        type = check(*e.kids[0], literal ? nullptr : want);
         if (type->kind == TK::Int && !type->is_signed) {
           d_.add(Code::MOL0301, e.span, "can't negate unsigned " + type->name);
           type = t_.error();
@@ -638,6 +651,10 @@ const Type* Checker::check_bits(Expr& e, const Type* want) {
     d_.add(Code::MOL0301, e.span, "`" + e.text + "` needs integers");
     return t_.error();
   }
+  if (a->frac > 0 || b->frac > 0) {
+    d_.add(Code::MOL0325, e.span, "`" + e.text + "` has no meaning on " + (a->frac > 0 ? a : b)->name + ": its raw bits aren't its value");
+    return t_.error();
+  }
   if (shift) {
     default_type(r);
     if (a->kind == TK::Int && r.kind == EK::Int && std::strtoull(r.text.c_str(), nullptr, 0) >= static_cast<unsigned long long>(a->bits)) {
@@ -661,6 +678,10 @@ const Type* Checker::check_power(Expr& e, const Type* want) {
   default_type(exponent);
   if (!is_numeric(type)) {
     d_.add(Code::MOL0301, base.span, "`^` needs a number");
+    return t_.error();
+  }
+  if (type->frac > 0) {
+    d_.add(Code::MOL0325, e.span, "`^` has no meaning on " + type->name + ": multiply instead");
     return t_.error();
   }
   return type;

@@ -1,4 +1,4 @@
 // run: melt --lang cpp {file} --module melted.one -o {out}
 // expect: MOL0610 line 1
-const double in = 1;
+struct in { double x; };
 double twice(double x) { return x + x; }

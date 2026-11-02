@@ -232,7 +232,7 @@ class Lowering {
     std::string key = file + ":" + std::to_string(e.span.line) + ":" + std::to_string(e.span.col);
     std::string in = probe_piece_.empty() ? "const" : probe_piece_;
     numbers_.push_back({key, e.text, in, e.type->name, source_text(e.span), std::strtod(e.text.c_str(), nullptr)});
-    if (e.text.rfind("0x", 0) == 0) numbers_.back().value = double(std::stoull(e.text, nullptr, 16));
+    if (e.text.rfind("0x", 0) == 0) numbers_.back().value = std::strtod(e.text.c_str(), nullptr);
     return "molp::num<" + cpp_type(e.type) + ">(\"" + key + "\", " + plain + ")";
   }
 
@@ -255,12 +255,15 @@ class Lowering {
     if (t == nullptr) throw Unsupported{"an untyped literal"};
     if (t->kind == TK::Float) {
       std::string text = e.text;
-      if (e.kind == EK::Int && text.rfind("0x", 0) == 0) text = std::to_string(std::stoull(text, nullptr, 16));
+      if (e.kind == EK::Int && text.rfind("0x", 0) == 0) text = hex_digits(text);
       if (text.find('.') == std::string::npos && text.find('e') == std::string::npos && text.find('E') == std::string::npos) text += ".0";
       return t->rank == 1 ? text + "f" : text;
     }
     if (t->kind != TK::Int) throw Unsupported{"a literal of type " + t->name};
     if (t->frac > 0) return "int16_t(" + std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), t->frac)) + ")";
+    // The magnitude of a lowest value has no signed spelling in C++: 2147483648 is a long, and 2^63 is out of range.
+    unsigned long long magnitude = std::strtoull(e.text.c_str(), nullptr, 0);
+    if (t->bits == 32 && t->is_signed && magnitude > 2147483647ull) return "int32_t(" + e.text + "u)";
     if (t->bits == 32) return t->is_signed ? e.text : e.text + "u";
     return cpp_type(t) + "(" + e.text + ")";
   }
@@ -297,6 +300,7 @@ class Lowering {
       case Ref::Builtin:
         if (e.text == "any") return "sample.any<" + cpp_type(e.type) + ">()";
         if (e.text == "unit") return "sample.direction()";
+        if (e.text == "TICK" && e.type->frac > 0) return "int16_t(" + std::to_string(fixed_raw(120, e.type->frac)) + ")";
         if (e.text == "TICK") return is_int(e.type) ? cpp_type(e.type) + "(mol::TICK)" : "mol::TICK";
         if (e.text == "inf") return "mol::inf";
         if (e.text == "zeros") return "{}";
@@ -507,11 +511,13 @@ class Lowering {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
         std::string type = cpp_type(e.type);
+        if (is_float(x.type) && e.type->frac > 0) return "mol::to_fixed(" + as(x, project_.types->f64(), 0) + ", " + std::to_string(e.type->frac) + ")";
         if (is_float(x.type) && is_int(e.type)) return "mol::to_int<" + type + ">(" + as(x, project_.types->f64(), 0) + ")";
+        if (x.type->frac > 0 && is_float(e.type)) return "mol::from_fixed<" + type + ">(" + expr(x, 0) + ", " + std::to_string(x.type->frac) + ")";
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
           // Between scales: up wraps, down floors. Both sides are arithmetic shifts on the raw value.
           int by = e.type->frac - x.type->frac;
-          return by > 0 ? type + "(mol::add(int32_t(" + expr(x, 0) + ") * " + std::to_string(1 << by) + ", 0))" : type + "(int32_t(" + expr(x, 0) + ") >> " + std::to_string(-by) + ")";
+          return by > 0 ? type + "(mol::mul(int32_t(" + expr(x, 0) + "), " + std::to_string(1 << by) + "))" : type + "(int32_t(" + expr(x, 0) + ") >> " + std::to_string(-by) + ")";
         }
         return type + "(" + expr(x, 0) + ")";
       }
@@ -614,6 +620,7 @@ class Lowering {
     const Type* t = e.type;
     if (name == "round") {
       std::string inner = "mol::round(" + as(*e.kids[1], project_.types->f64(), 0) + ")";
+      if (t->frac > 0) return "mol::to_fixed(" + inner + ", " + std::to_string(t->frac) + ")";
       return is_int(t) ? "mol::to_int<" + cpp_type(t) + ">(" + inner + ")" : cpp_type(t) + "(" + inner + ")";
     }
     if (name == "min" || name == "max" || name == "wrap" || name == "mix") {
@@ -706,7 +713,7 @@ class Lowering {
     std::string type = cpp_type(e.type);
     std::string index_type = cpp_type(e.kids[0]->type);
     std::string start = seed;
-    if (start.empty()) start = e.text == "sum" ? cpp_zero(e.type, "0") : cpp_zero(e.type, "1");
+    if (start.empty()) start = e.text == "sum" ? cpp_zero(e.type, "0") : e.type->frac > 0 ? "int16_t(" + std::to_string(1 << e.type->frac) + ")" : cpp_zero(e.type, "1");
     std::string var = cpp_name(e.bind, in_rule_);
     fold_depth_ += 1;
     int inner_indent = indent_ + 1;
@@ -716,8 +723,11 @@ class Lowering {
     indent_ = saved;
     fold_depth_ -= 1;
     std::string step;
-    bool wrapping = e.type->kind == TK::Int && e.type->is_signed;
-    if (wrapping) {
+    // Unsigned too: uint16_t *= promotes to int and can overflow it.
+    bool wrapping = e.type->kind == TK::Int && (e.type->is_signed || e.text == "product");
+    if (e.text == "product" && e.type->frac > 0) {
+      step = acc + " = mol::qmul(" + acc + ", " + body + ", " + std::to_string(e.type->frac) + ");";
+    } else if (wrapping) {
       step = acc + " = mol::" + (e.text == "sum" ? "add" : "mul") + "(" + acc + ", " + body + ");";
     } else {
       step = acc + (e.text == "sum" ? " += " : " *= ") + body + ";";
@@ -788,6 +798,7 @@ class Lowering {
       return std::string("mol::") + fn + "(" + as(l, t, 0) + ", " + as(r, t, 0) + ")";
     }
     int prec = op == "+" || op == "-" ? kAdd : kMul;
+    if (op == "*" && t->kind == TK::Int && t->bits == 16) return "mol::mul(" + as(l, t, 0) + ", " + as(r, t, 0) + ")";
     std::string text = as(l, t, prec) + " " + op + " " + as(r, t, prec + 1);
     if (t->kind == TK::Int && t->bits < 32) return cpp_type(t) + "(" + text + ")";
     return wrap_if(prec < parent, text);

@@ -78,7 +78,7 @@ int pv_compile(const std::string& out, const std::string& entry, const TargetPro
       "printf '[objects]\\nmain.obj\\nhw.obj\\nhdr.obj\\n%s/crt0_snes.obj\\n%s/libc.obj\\n%s/libm.obj\\n%s/libtcc.obj\\n' $L $L $L $L > linkfile\n"
       "$P/devkitsnes/bin/wlalink -d -s -v -A -c -L $L linkfile game.sfc > game.link\n";
   std::string output;
-  if (pc_tool_run("PVSNESLIB_HOME", out, script, output) != 0) return tool_error(Code::MOL0601, entry, "PVSnesLib couldn't build this: " + output.substr(0, 1800), a.json);
+  if (pc_tool_run("PVSNESLIB_HOME", out, script, output) != 0) return tool_error(Code::MOL0601, entry, "PVSnesLib couldn't build this: " + output.substr(output.size() > 1800 ? output.size() - 1800 : 0), a.json);
   c.artifact = (dir / "game.sfc").string();
   // WLA's summary: "ROM: 218183 bytes (83.23%) free of total 262144."
   std::string link = read_file((dir / "game.link").string());

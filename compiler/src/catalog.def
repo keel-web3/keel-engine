@@ -52,6 +52,8 @@ ENTRY(MOL0315, "not indexable", "Only arrays and lists can be indexed, and only 
 ENTRY(MOL0316, "not iterable", "`for` and `each` walk a list or array.", "Loop over a list.", false)
 ENTRY(MOL0317, "bad conversion", "Conversions work between number types only.", "Convert a number, or remove the conversion.", false)
 ENTRY(MOL0318, "pure code reads the world", "A fn, const, recipe or space is B = f(A), so it can't read the tick, rows or state.", "Pass the value in as a parameter.", false)
+ENTRY(MOL0325, "bit or power maths on fixed point", "A fixed-point number is a value, and its raw bits are that value over a power of two, so these would work on the wrong number.", "Multiply for a power. For bits, work in a whole number and convert.", false)
+ENTRY(MOL0328, "leading zero", "C reads 010 as 8, and other languages read it as 10 or refuse it.", "Write the number plainly, such as 8 or 0x8.", false)
 
 // The model.
 ENTRY(MOL0401, "write to let", "A let is an equation, so its value always comes from what it reads.", "Change what it reads, or make it a var with a rule.", false)
@@ -118,7 +120,7 @@ ENTRY(MOL0606, "bad vector file", "A vector file holds golden cases for one piec
 ENTRY(MOL0607, "wasm compiler failed", "--target wasm runs emcc over the C++ output, so it needs emcc to run and succeed.", "Install emcc, or pass --emcc PATH. The message has its output.", false)
 ENTRY(MOL0608, "melt can't read this language", "melt reads C++ and TypeScript.", "Name a .cpp, .hpp or .ts file, or pass --lang cpp or --lang ts.", false)
 ENTRY(MOL0609, "melt refused a function", "A function with no typed interface can't come over at all, so --strict stops on it.", "Do what the message says, or leave off --strict.", false)
-ENTRY(MOL0610, "melt wrote a file that doesn't check", "What melt writes goes through the checker. A function that fails stays wrapped, so this is a type or a constant that didn't.", "Rename what the message names.", false)
+ENTRY(MOL0610, "melt wrote a file that doesn't check", "What melt writes goes through the checker. A function that fails stays wrapped, so this is a type that didn't.", "Rename what the message names.", false)
 ENTRY(MOL0611, "run needs a host", "A slice runs with no engine behind it, so whatever its stubs name has to come from a file beside it.", "Write those names in ENTRY.host.hpp beside the entry, or stop using them.", false)
 ENTRY(MOL0612, "run didn't compile", "What the tools built for this slice didn't compile, which means the host file or this compiler is wrong, not the Molten.", "Fix the host file. If there's none, report it: the message has the compiler's output.", false)
 ENTRY(MOL0613, "replay doesn't repeat", "Same source, same seed and same inputs have to give the same bytes, or a replay proves nothing.", "Find what reads something outside the tick: the message gives the first frame that differs.", false)

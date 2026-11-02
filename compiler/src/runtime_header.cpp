@@ -64,7 +64,12 @@ inline Vec3 operator/(Vec3 a, double s) { return {a.x / s, a.y / s, a.z / s}; }
 // Signed integers wrap. C++ signed overflow is undefined, so these go through unsigned.
 template <class T> constexpr T add(T a, T b) { using U = std::make_unsigned_t<T>; return T(U(a) + U(b)); }
 template <class T> constexpr T sub(T a, T b) { using U = std::make_unsigned_t<T>; return T(U(a) - U(b)); }
-template <class T> constexpr T mul(T a, T b) { using U = std::make_unsigned_t<T>; return T(U(U(a) * U(b))); }
+template <class T> constexpr T mul(T a, T b) {
+  // Through 32 bits at least: two uint16_t promote to int, and 65535 * 65535 overflows that.
+  using U = std::make_unsigned_t<T>;
+  using W = std::conditional_t<(sizeof(T) < 4), uint32_t, U>;
+  return T(U(W(U(a)) * W(U(b))));
+}
 template <class T> constexpr T neg(T a) { using U = std::make_unsigned_t<T>; return T(U(0) - U(a)); }
 
 // A shift count wraps to the type's width, as it does in WASM and JS.
@@ -79,16 +84,27 @@ template <class T> constexpr T pow(T base, int32_t n) {
   T square = base;
   while (left != 0) {
     if (left & 1u) {
-      if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) out = mul(out, square); else out = T(out * square);
+      if constexpr (std::is_integral_v<T>) out = mul(out, square); else out = T(out * square);
     }
     left >>= 1;
     if (left != 0) {
-      if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) square = mul(square, square); else square = T(square * square);
+      if constexpr (std::is_integral_v<T>) square = mul(square, square); else square = T(square * square);
     }
   }
   if constexpr (std::is_floating_point_v<T>) return invert ? T(1) / out : out;
   else return invert ? T(0) : out;
 }
+
+// Fixed point is its value over a power of two, whichever way it converts. A real to fixed point is the nearest step, with
+// halves away from zero, which is what a literal bakes to. It wraps like any other conversion, and NaN and infinity give 0.
+template <class T> inline T to_int(double x);
+inline int16_t to_fixed(double x, int frac) {
+  double scaled = x * double(1 << frac);
+  double whole = std::trunc(scaled);
+  if (std::fabs(scaled - whole) >= 0.5) whole += scaled < 0 ? -1 : 1;
+  return to_int<int16_t>(whole);
+}
+template <class T> constexpr T from_fixed(int16_t raw, int frac) { return T(raw) / T(1 << frac); }
 
 // A real number to an integer: drop the fraction, then wrap, as JS `| 0` does. NaN and infinity give 0.
 template <class T> inline T to_int(double x) {
@@ -153,9 +169,14 @@ inline std::string shown(double v) {
 }
 inline std::string shown(float v) { return shown(double(v)); }
 
+// A count of 0 gives 0. So does -1, which divides the lowest value out of range in C++ and leaves nothing over anyway.
 template <class T> constexpr T wrap(T value, T count) {
-  T left = value % count;
-  return left < 0 ? T(left + count) : left;
+  if (count == T(0)) return T(0);
+  if constexpr (std::is_signed_v<T>) {
+    if (count == T(-1)) return T(0);
+  }
+  T left = T(value % count);
+  return left < T(0) ? add(left, count) : left;
 }
 
 inline double length(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }

@@ -128,4 +128,18 @@ bool widens_to(const Type* from, const Type* to) {
   return !from->is_signed && from->bits < to->bits;
 }
 
+std::string hex_digits(const std::string& text) {
+  std::string out = "0";  // Lowest digit first.
+  for (size_t i = 2; i < text.size(); i += 1) {
+    int carry = std::stoi(text.substr(i, 1), nullptr, 16);
+    for (char& d : out) {
+      int v = (d - '0') * 16 + carry;
+      d = char('0' + v % 10);
+      carry = v / 10;
+    }
+    for (; carry != 0; carry /= 10) out += char('0' + carry % 10);
+  }
+  return std::string(out.rbegin(), out.rend());
+}
+
 }  // namespace molten
