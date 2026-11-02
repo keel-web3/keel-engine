@@ -605,7 +605,7 @@ int main(int argc, char** argv) {
   Args args = parse_args(argc, argv);
   run_on_ts = args.opt("engine") == "ts";
   if (run_on_ts && command != "replay" && command != "step") return usage("--engine ts runs replay and step: try, why and probes read C++ internals", args.json);
-  if (run_on_ts && (!args.opt("save").empty() || !args.opt("before").empty())) return usage("--engine ts has no saves yet", args.json);
+  if (run_on_ts && !args.opt("before").empty()) return usage("--engine ts has no --before: an old build is built as C++", args.json);
   if (command == "check") return run_check(args);
   if (command == "fmt") return run_fmt(args);
   if (command == "outline") return run_outline(args);

@@ -699,5 +699,44 @@ if (!fast) {
   check('C++, WASM and TS agree', r.status === 0, r.stderr.slice(0, 400))
 }
 
+// --- Sends to a key more than one row holds land on the same row, in the same order, on C++ and TS. ---
+
+{
+  const order = join(here, 'order/order.replay.json')
+  const run = (...more) => { const r = spawnSync(bin, ['replay', order, '--json', ...more], { encoding: 'utf8', cwd: compiler }); try { return JSON.parse(r.stdout).digest } catch { return r.stdout + r.stderr } }
+  const cpp = run(), ts = run('--engine', 'ts')
+  check('deliver: C++ and TS land sends to a shared key on the same row', cpp === ts && cpp === 'cea63c1a0633c48f', `${cpp} vs ${ts}`)
+  const snap = JSON.parse(spawnSync(bin, ['snapshot', '--replay', order, '--frame', '6', '--json'], { encoding: 'utf8', cwd: compiler }).stdout)
+  const cell = snap.tables.find((t) => t.name === 'Cell').columns
+  const hit = cell.log.map((l, n) => (String(l) !== '0' ? n : -1)).filter((n) => n >= 0)
+  check('deliver: the first row of a key takes its sends', hit.join(',') === '0,1,2,3,4', hit.join(','))
+}
+
+// --- molten-save@1 is the same text on C++ and TS, and keel-save@1 keeps it in two slots. ---
+
+{
+  const dir = join(scratch, 'save-kinds')
+  mkdirSync(join(dir, 'cpp'), { recursive: true })
+  const made = spawnSync(bin, ['step', join(here, 'save/kinds.mol'), '--ticks', '1', '--seed', '1'], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_RUN_SOURCE: join(dir, 'cpp') } })
+  const built = spawnSync('clang++', ['-std=c++20', '-O1', '-w', `-I${join(dir, 'cpp')}`, join(here, 'save/text.cpp'), '-o', join(dir, 'text')], { encoding: 'utf8' })
+  const web = spawnSync(bin, ['build', '--target', 'browser', join(here, 'save/kinds.mol'), '-o', join(dir, 'web')], { encoding: 'utf8', cwd: compiler })
+  check('save kinds: C++ and TS builds', made.status === 0 && built.status === 0 && web.status === 0, (made.stdout + made.stderr + built.stderr + web.stdout + web.stderr).slice(0, 600))
+  const cpp = (...a) => spawnSync(join(dir, 'text'), a, { encoding: 'utf8' }).stdout.replace(/\n$/, '')
+  const ts = (...a) => spawnSync(process.execPath, [join(here, 'save/text.mjs'), join(dir, 'web'), ...a], { encoding: 'utf8' }).stdout.replace(/\n$/, '')
+  for (const n of ['0', '1', '5']) check(`save kinds: TS writes C++'s bytes after ${n} frames`, cpp(n) === ts(n) && cpp(n).startsWith('{"schema":"molten-save@1"'), `${cpp(n).slice(0, 200)}\n${ts(n).slice(0, 200)}`)
+  writeFileSync(join(dir, 'ts.json'), ts('4'))
+  writeFileSync(join(dir, 'cpp.json'), cpp('4'))
+  check('save kinds: C++ loads what TS wrote', cpp('load', join(dir, 'ts.json')) === ts('4'))
+  check('save kinds: TS loads what C++ wrote', ts('load', join(dir, 'cpp.json')) === cpp('4'))
+  writeFileSync(join(dir, 'bad.json'), cpp('4').replace('"count":4', '"count":5'))
+  check('save kinds: both refuse a changed file', cpp('load', join(dir, 'bad.json')) === 'refused' && ts('load', join(dir, 'bad.json')) === 'refused')
+  const slots = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', join(here, 'save/slots.mjs'), join(dir, 'web'), join(compiler, '../packages/keel/src/save.ts')], { encoding: 'utf8' })
+  const lines = slots.stdout.trim().split('\n')
+  check('save slots: every check ran', lines.length === 14, slots.stdout + slots.stderr)
+  for (const line of lines) check(`save slots: ${line.slice(5)}`, line.startsWith('pass'), line)
+  const kept = spawnSync(bin, ['step', join(here, 'save/kinds.mol'), '--ticks', '2', '--engine', 'ts', '--save', join(dir, 'kept.replay.json'), '--json'], { encoding: 'utf8', cwd: compiler })
+  check('--engine ts keeps a run with --save', kept.status === 0 && existsSync(join(dir, 'kept.replay.json')), (kept.stdout + kept.stderr).slice(0, 300))
+}
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

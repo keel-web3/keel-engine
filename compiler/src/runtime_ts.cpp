@@ -750,6 +750,252 @@ export class Player {
   }
 }
 
+// --- Saves: molten-save@1 text, as molten_run.hpp writes it, kept in keel-save@1 in two slots, as MOLTEN_SAVE_STORE does. ---
+
+// The store's name. A build has one: the compiler refuses a second.
+export function save_name(g) {
+  return g.G.saves?.length ? g.G.saves[0][0] : ''
+}
+function save_sum(text) {
+  const d = new Digest()
+  d.text(text)
+  return d.hex()
+}
+// One file's text: what `save` keeps, and a sum over it so a damaged file is refused and not half read.
+export function save_text(g) {
+  let vars = '{'
+  g.G.saves.forEach(([, name, member, T], n) => { vars += (n > 0 ? ',' : '') + text_json(name) + ':' + to_json(T, g.w[member][name][0]) })
+  vars += '}'
+  return '{"schema":"molten-save@1","store":' + text_json(save_name(g)) + ',"sum":"' + save_sum(vars) + '","vars":' + vars + '}'
+}
+// True if the text was a good save of this game, and is now in it. False leaves the game alone.
+export function load_text(g, text) {
+  let j
+  try { j = JSON.parse(text) } catch { return false }
+  if (j === null || typeof j !== 'object' || !('schema' in j) || !('vars' in j) || !('sum' in j) || !('store' in j)) return false
+  if (j.schema !== 'molten-save@1' || j.store !== save_name(g)) return false
+  const from = text.indexOf('"vars":')
+  if (from < 0 || text.length === 0 || text[text.length - 1] !== '}') return false
+  if (save_sum(text.slice(from + 7, text.length - 1)) !== j.sum) return false
+  const vars = j.vars
+  if (vars === null || typeof vars !== 'object') return false
+  const sets = []
+  for (const [, name, member, T] of g.G.saves) {
+    if (!(name in vars)) return false
+    sets.push([member, name, from_json(T, vars[name], g.w[member][name][0])])
+  }
+  for (const [member, name, value] of sets) g.w[member][name][0] = value
+  return true
+}
+
+// keel-save@1, docs/SAVES.md: the bytes native/platform/src/save.cpp and packages/keel/src/save.ts write.
+export function save_digest(bytes) {
+  let crc = 0xffffffff
+  for (let n = 0; n < bytes.length; n += 1) {
+    crc ^= bytes[n]
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1))
+  }
+  return ~crc >>> 0
+}
+// A save: { name, version, sequence, fields: [{ name, type: 0 integer | 1 boolean | 2 bytes | 3 text, value }] }. An
+// integer or boolean is a BigInt, bytes and text are Uint8Array. Null when it can't be written.
+export function encode_save(save) {
+  const out = [0x4b, 0x53, 0x56, 0x31]
+  const u16 = (v) => out.push(v & 255, (v >>> 8) & 255)
+  const u32 = (v) => { u16(v & 0xffff); u16(v >>> 16) }
+  const name = encoder.encode(save.name)
+  if (name.length > 255 || save.fields.length > 65535) return null
+  u32(0); u32(save.sequence >>> 0); u32(save.version >>> 0)
+  out.push(name.length, ...name)
+  u16(save.fields.length)
+  for (const f of save.fields) {
+    const field = encoder.encode(f.name)
+    if (field.length < 1 || field.length > 255) return null
+    out.push(field.length, ...field, f.type)
+    if (f.type <= 1) {
+      const whole = BigInt.asUintN(64, BigInt(f.value))
+      u16(8); u32(Number(whole & 0xffffffffn)); u32(Number(whole >> 32n))
+    } else {
+      if (f.value.length > 65535) return null
+      u16(f.value.length)
+      for (let n = 0; n < f.value.length; n += 1) out.push(f.value[n])
+    }
+  }
+  const whole = out.length + 4
+  for (let n = 0; n < 4; n += 1) out[4 + n] = (whole >>> (8 * n)) & 255
+  u32(save_digest(Uint8Array.from(out)))
+  return Uint8Array.from(out)
+}
+// Null if the bytes are short, torn, or fail their digest.
+export function decode_save(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 24 || bytes[0] !== 0x4b || bytes[1] !== 0x53 || bytes[2] !== 0x56 || bytes[3] !== 0x31) return null
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (view.getUint32(4, true) !== bytes.length) return null
+  const end = bytes.length - 4
+  if (view.getUint32(end, true) !== save_digest(bytes.subarray(0, end))) return null
+  let at = 16
+  const sized = (n) => { if (at + n > end) throw 0; at += n; return bytes.subarray(at - n, at) }
+  try {
+    const sequence = view.getUint32(8, true), version = view.getUint32(12, true)
+    const name = words.decode(sized(sized(1)[0]))
+    const count = sized(2) && view.getUint16(at - 2, true)
+    const fields = []
+    for (let n = 0; n < count; n += 1) {
+      const field = words.decode(sized(sized(1)[0]))
+      const type = sized(1)[0]
+      if (type > 3) return null
+      const size = sized(2) && view.getUint16(at - 2, true)
+      if (type <= 1 && size !== 8) return null
+      const value = sized(size).slice()
+      fields.push({ name: field, type, value: type <= 1 ? new DataView(value.buffer).getBigInt64(0, true) : value })
+    }
+    return at === end ? { name, version, sequence, fields } : null
+  } catch { return null }
+}
+const words = new TextDecoder()
+
+// One save's two slots in a store, NAME.0 and NAME.1. A store is { read(name) -> Uint8Array or null, write(name, bytes) -> bool,
+// remove(name) }, any of them async. A write goes to the slot not holding the newest good save, and is read back.
+export class SaveSlots {
+  constructor(store, name) { this.store = store; this.name = name }
+  async slots() {
+    const raw = [await this.store.read(this.name + '.0'), await this.store.read(this.name + '.1')]
+    return { raw, good: raw.map((b) => (b === null ? null : decode_save(b))) }
+  }
+  async load() {
+    const { raw, good } = await this.slots()
+    const damaged = raw.some((b, n) => b !== null && b.length > 0 && good[n] === null)
+    const save = good[0] && good[1] ? (good[0].sequence >= good[1].sequence ? good[0] : good[1]) : good[0] ?? good[1]
+    return { save, fell_back: damaged && save !== null }
+  }
+  async write(save) {
+    const { good } = await this.slots()
+    let spare = 0, top = 0
+    if (good[0] && good[1]) { spare = good[0].sequence >= good[1].sequence ? 1 : 0; top = Math.max(good[0].sequence, good[1].sequence) }
+    else if (good[0]) { spare = 1; top = good[0].sequence }
+    else if (good[1]) top = good[1].sequence
+    const bytes = encode_save({ ...save, sequence: (top + 1) >>> 0 })
+    const name = this.name + '.' + spare
+    if (bytes === null || !(await this.store.write(name, bytes))) return false
+    const back = await this.store.read(name)
+    return back !== null && back.length === bytes.length && back.every((b, n) => b === bytes[n])
+  }
+}
+
+// The text in keel-save@1 fields molten.0 up, in pieces that fit a field, as run_header.cpp's platform store does.
+const PIECE = 60000
+export function save_of_text(name, text) {
+  const bytes = encoder.encode(text), fields = []
+  for (let at = 0; at < bytes.length; at += PIECE) fields.push({ name: 'molten.' + at / PIECE, type: 3, value: bytes.subarray(at, at + PIECE) })
+  return { name, version: 1, sequence: 0, fields }
+}
+export function text_of_save(save) {
+  const parts = []
+  for (let n = 0; ; n += 1) {
+    const f = save.fields.find((x) => x.name === 'molten.' + n)
+    if (f === undefined) break
+    parts.push(f.value)
+  }
+  const all = new Uint8Array(parts.reduce((k, p) => k + p.length, 0))
+  let at = 0
+  for (const p of parts) { all.set(p, at); at += p.length }
+  return words.decode(all)
+}
+
+// Browser stores. Any throw reads as nothing kept: a sandboxed page can't keep, and the game still plays.
+export class IdbStore {
+  static async open(db = 'keel') {
+    try {
+      const open = indexedDB.open(db, 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('saves')
+      const base = await new Promise((done, fail) => { open.onsuccess = () => done(open.result); open.onerror = () => fail(open.error) })
+      return new IdbStore(base)
+    } catch { return new IdbStore(null) }
+  }
+  constructor(base) { this.base = base; this.kind = 'indexeddb' }
+  run(mode, act) {
+    if (this.base === null) return Promise.resolve(null)
+    return new Promise((done) => {
+      try {
+        const t = this.base.transaction('saves', mode)
+        const r = act(t.objectStore('saves'))
+        t.oncomplete = () => done(r.result === undefined ? true : r.result)
+        t.onerror = t.onabort = () => done(null)
+      } catch { done(null) }
+    })
+  }
+  async read(name) { const v = await this.run('readonly', (s) => s.get(name)); return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : null }
+  async write(name, bytes) { return (await this.run('readwrite', (s) => s.put(bytes.slice(), name))) !== null }
+  async remove(name) { return (await this.run('readwrite', (s) => s.delete(name))) !== null }
+}
+export class LocalStore {
+  constructor(prefix = 'keel/') { this.prefix = prefix; this.kind = 'localstorage' }
+  read(name) {
+    try {
+      const v = localStorage.getItem(this.prefix + name)
+      if (v === null) return null
+      const s = atob(v), out = new Uint8Array(s.length)
+      for (let n = 0; n < s.length; n += 1) out[n] = s.charCodeAt(n)
+      return out
+    } catch { return null }
+  }
+  write(name, bytes) {
+    try {
+      let s = ''
+      for (let n = 0; n < bytes.length; n += 1) s += String.fromCharCode(bytes[n])
+      localStorage.setItem(this.prefix + name, btoa(s))
+      return true
+    } catch { return false }
+  }
+  remove(name) { try { localStorage.removeItem(this.prefix + name); return true } catch { return false } }
+}
+
+// A host's keeper: restores at start, and writes only what changed. One write at a time.
+export class Keeper {
+  constructor(store) { this.store = store; this.last = ''; this.queue = Promise.resolve() }
+  slots(g) { return new SaveSlots(this.store, save_name(g)) }
+  async restore(g) {
+    if (save_name(g) === '') return false
+    const { save } = await this.slots(g).load()
+    if (save === null) return false
+    const text = text_of_save(save)
+    if (!load_text(g, text)) return false
+    this.last = text
+    return true
+  }
+  keep(g) {
+    if (save_name(g) === '') return Promise.resolve(false)
+    const now = save_text(g)
+    if (now === this.last) return this.queue.then(() => false)
+    this.last = now
+    this.queue = this.queue.then(() => this.slots(g).write(save_of_text(save_name(g), now)))
+    return this.queue
+  }
+  async forget(g) {
+    if (save_name(g) === '') return
+    await this.store.remove(save_name(g) + '.0')
+    await this.store.remove(save_name(g) + '.1')
+    this.last = ''
+  }
+  // The newest good slot's bytes: a keel-save@1 file any target with these fields can load.
+  async export_file(g) {
+    const { raw, good } = await this.slots(g).slots()
+    const n = good[0] && good[1] ? (good[0].sequence >= good[1].sequence ? 0 : 1) : good[0] ? 0 : good[1] ? 1 : -1
+    return n < 0 ? null : raw[n]
+  }
+  // A file from another target becomes the newest save here. False if it isn't a good keel-save@1 of this game.
+  async import_file(g, bytes) {
+    const save = decode_save(bytes)
+    if (save === null || save.name !== save_name(g)) return false
+    const text = text_of_save(save)
+    const probe = { ...g, w: { ...g.w } }
+    for (const [, , member] of g.G.saves) probe.w[member] = { ...g.w[member] }
+    for (const [, name, member] of g.G.saves) probe.w[member][name] = g.w[member][name].slice()
+    if (!load_text(probe, text)) return false
+    return this.slots(g).write(save)
+  }
+}
+
 export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
   vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
@@ -770,6 +1016,18 @@ export function game_step(g: any, request: any): string
 export function one_frame(g: any, inputs: any[]): void
 export class Player { constructor(game: any, run: any, at: number[], print: (line: string) => void); done: boolean; step(): void; finish(): void; g: any }
 export class Digest { byte(b: number): void; hex(): string }
+export function save_name(g: any): string
+export function save_text(g: any): string
+export function load_text(g: any, text: string): boolean
+export function save_digest(bytes: Uint8Array): number
+export function encode_save(save: any): Uint8Array | null
+export function decode_save(bytes: Uint8Array): any
+export function save_of_text(name: string, text: string): any
+export function text_of_save(save: any): string
+export class SaveSlots { constructor(store: any, name: string); load(): Promise<any>; write(save: any): Promise<boolean> }
+export class IdbStore { static open(db?: string): Promise<IdbStore>; kind: string; read(name: string): Promise<Uint8Array | null>; write(name: string, bytes: Uint8Array): Promise<boolean>; remove(name: string): Promise<boolean> }
+export class LocalStore { constructor(prefix?: string); kind: string; read(name: string): Uint8Array | null; write(name: string, bytes: Uint8Array): boolean; remove(name: string): boolean }
+export class Keeper { constructor(store: any); restore(g: any): Promise<boolean>; keep(g: any): Promise<boolean>; forget(g: any): Promise<void>; export_file(g: any): Promise<Uint8Array | null>; import_file(g: any, bytes: Uint8Array): Promise<boolean> }
 )RUNTIME";
 
 // Takes the C++ run's arguments: a replay file, then the frames to print a snapshot at.
@@ -813,7 +1071,7 @@ const char* const kTsPage = R"RUNTIME(<!doctype html>
 <canvas id="view"></canvas>
 <div id="tell"></div>
 <script type="module">
-import { Player, game_snapshot } from './molten.js'
+import { Player, game_snapshot, new_game, one_frame, save_name, save_text, save_of_text, Keeper, SaveSlots, IdbStore, LocalStore } from './molten.js'
 import { game, host } from './game.js'
 import { attach } from './host.js'
 
@@ -854,9 +1112,93 @@ async function play() {
   window.molten_done = lines[lines.length - 1]
 }
 
-play().catch(async (e) => {
+// --- Saves: keel-save@1 in two slots, in IndexedDB, or localStorage with ?store=local. Kept apart from the play loop. ---
+// A host that plays by hand calls saves.restore(g) at start, saves.tick(g) each frame (a keep every 600), saves.keep(g) after
+// a dock action, and saves.watch(g) once for pagehide. A replay doesn't restore or keep, as on C++.
+// ?save=trip: a tester's round trip. GET /save/in (a keel-save@1 file) is imported, a new game restores it, plays the replay's
+// first `until` frames (1342 by default, through the first buy), keeps, and POSTs both texts and the file to /save/out.
+// ?save=bench: write and read times of both stores, POSTed to /save/out.
+const saves = {
+  keeper: null,
+  async open() {
+    this.keeper ??= new Keeper(params.get('store') === 'local' ? new LocalStore() : await IdbStore.open())
+    return this.keeper
+  },
+  async restore(g) { return (await this.open()).restore(g) },
+  async keep(g) { return (await this.open()).keep(g) },
+  async forget(g) { return (await this.open()).forget(g) },
+  tick(g) { if (g.frame % 600 === 0) this.keep(g) },
+  watch(g) {
+    addEventListener('pagehide', () => this.keep(g))
+    addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.keep(g) })
+  },
+  // The newest save as a file a player keeps, and a file from another target back in.
+  async download(g) {
+    const bytes = await (await this.open()).export_file(g)
+    if (bytes === null) return false
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bytes])), download: save_name(g) + '.0' })
+    a.click()
+    return true
+  },
+  async upload(g, file) { return (await this.open()).import_file(g, new Uint8Array(await file.arrayBuffer())) },
+}
+window.molten_saves = saves
+const base64 = (bytes) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s) }
+
+async function save_trip() {
+  const run = await (await fetch('./replay.json')).json()
+  const keeper = await saves.open()
+  const until = Number(params.get('until') ?? 1342)
+  let g = new_game(game, Number(run.seed) >>> 0)
+  await keeper.forget(g)
+  const got = await fetch('/save/in')
+  const imported = got.ok ? await keeper.import_file(g, new Uint8Array(await got.arrayBuffer())) : false
+  g = new_game(game, Number(run.seed) >>> 0)
+  const fresh = new Keeper(keeper.store)
+  const restored = await fresh.restore(g)
+  const start = save_text(g)
+  const by = new Map()
+  for (const j of run.inputs ?? []) { if (!by.has(j.frame)) by.set(j.frame, []); by.get(j.frame).push(j) }
+  while (g.frame < until) {
+    one_frame(g, by.get(g.frame) ?? [])
+    if (g.frame % 600 === 0) await fresh.keep(g)
+  }
+  await fresh.keep(g)
+  const file = await fresh.export_file(g)
+  await fetch('/save/out', { method: 'POST', body: JSON.stringify({ agent: navigator.userAgent, store: keeper.store.kind, imported, restored, start, end: save_text(g), frame: g.frame, file: file && base64(file) }) })
+  tell.textContent = 'save trip done'
+}
+
+async function save_bench() {
+  const out = { agent: navigator.userAgent }
+  for (const store of [await IdbStore.open('keel-bench'), new LocalStore('keel-bench/')]) {
+    for (const size of [400, 60000]) {
+      const save = save_of_text('bench', 'x'.repeat(size))
+      const slots = new SaveSlots(store, 'bench')
+      const writes = [], reads = []
+      for (let n = 0; n < 40; n += 1) {
+        let t = performance.now()
+        if (!(await slots.write(save))) throw new Error(store.kind + ' write failed')
+        writes.push(performance.now() - t)
+        t = performance.now()
+        if ((await slots.load()).save === null) throw new Error(store.kind + ' read failed')
+        reads.push(performance.now() - t)
+      }
+      const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1]
+      out[store.kind + '-' + size] = { write_ms: mid(writes), read_ms: mid(reads), worst_write_ms: Math.max(...writes) }
+      await store.remove('bench.0')
+      await store.remove('bench.1')
+    }
+  }
+  await fetch('/save/out', { method: 'POST', body: JSON.stringify(out) })
+  tell.textContent = 'save bench done'
+}
+
+const saving = params.get('save')
+;(saving === 'trip' ? save_trip() : saving === 'bench' ? save_bench() : play()).catch(async (e) => {
   tell.textContent = String(e?.stack ?? e)
   await post('/fail', String(e?.stack ?? e))
+  if (saving) await fetch('/save/out', { method: 'POST', body: JSON.stringify({ fail: String(e?.stack ?? e) }) })
 })
 </script>
 </body>
