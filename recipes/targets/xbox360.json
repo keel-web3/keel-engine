@@ -20,11 +20,13 @@
   "toolchain": {
     "name": "libxenon",
     "host": "pc",
-    "version": "libxenon 1334a0ff48 and its build-xenon-toolchain (gcc 16.2.0); the shader set from Molten's own Xenos assembler",
+    "version": "libxenon 1334a0ff48 and its build-xenon-toolchain (gcc 16.2.0); the shader set from Molten's own Xenos assembler; the .xex from Molten's own elf2xex",
     "probe": "/root/work/tools/es/xenon/bin/xenon-gcc"
   },
-  "tester": null,
-  "proven": [],
+  "tester": "xenia",
+  "proven": [
+    "replay on Xenia Canary 9369464, D3D12, unpatched, no Microsoft files or keys, 2026-11-02"
+  ],
   "machine": {
     "plat": "xbox360"
   },
