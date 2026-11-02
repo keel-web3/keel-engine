@@ -1,6 +1,6 @@
 #!/bin/bash
 # What the fixed GPU class needs on the PC, in WSL distro libdragon, all under /root/work/tools/fg. Run it there once.
-# Everything is pinned. No BIOS or firmware is fetched, and none is needed by a tester here.
+# Everything is pinned. No BIOS or firmware is fetched. The PS2 and Xbox testers have their own installs and need the owner's files.
 set -eu
 F=/root/work/tools/fg; mkdir -p "$F/dl" "$F/run"; cd "$F"
 export DEBIAN_FRONTEND=noninteractive
