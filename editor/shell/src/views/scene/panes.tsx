@@ -2,6 +2,7 @@ import { derived, effect, onMount, untrack } from 'weft'
 import { interval } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { edit, group, lastBy, objects } from '../../core'
+import { GameTape, onTape, TapeHead } from '../../Tape'
 import { go, image } from '../../nav'
 import { decide, feed, marks, nodes, paused, picked, pickedName, pickedObject, p, frame, rows, runLoop, say, scrub, situations, timecode, waiting } from './model'
 
@@ -57,6 +58,10 @@ export function InspectorHead() {
 }
 
 export function ReplayHead() {
+  return <>{onTape() ? <TapeHead /> : <SampleHead />}</>
+}
+
+function SampleHead() {
   return (
     <>
       <span class="mono dim">{timecode.value}</span>
@@ -240,7 +245,12 @@ export function Inspector() {
   )
 }
 
+/** While a game plays inside the editor, Replay is its tape; otherwise the sample timeline. */
 export function Replay() {
+  return <>{onTape() ? <GameTape /> : <SampleReplay />}</>
+}
+
+function SampleReplay() {
   let dragging = false
   const at = (e: PointerEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()

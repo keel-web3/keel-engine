@@ -41,7 +41,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
   const molten = (args, from) => new Promise((resolve) => {
-    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: path.join(userData, 'play-tree') }
+    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree') }
     const child = execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })
@@ -147,7 +147,10 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     const exe = path.join(bin, fs.readdirSync(bin)[0])
     const frames = path.join(userData, 'play', `frames-${process.pid}`)
     fs.writeFileSync(frames, Buffer.alloc(64))
-    const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames } })
+    // A fresh game every Play, with saves of its own, so the player's real saves are left alone and the tape replays exactly.
+    const saves = path.join(userData, 'play', `saves-${id}`)
+    fs.rmSync(saves, { recursive: true, force: true })
+    const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames, KEEL_SAVE_DIR: saves } })
     child.stdin.on('error', () => {})
     talk(child, id)
     const me = { id, frames, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }

@@ -6,10 +6,14 @@
 //   s 1280 720   the size the editor shows it at
 //   p 1          pause (p 0 runs again)
 //   n            one tick, while paused
+//   g 600        go to that tick of what's been played: back means a fresh start and the tape played again, fast
+//   d            print the game's state, with its digest, as a line on stdout
+// Header words 3 and 4 are the tick shown and how many ticks the tape holds.
 // POSIX only for now: Windows keeps its own window.
 #pragma once
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -55,9 +59,13 @@ class Link {
   bool paused() const { return paused_.load(); }
   /** Ticks asked for one at a time while paused. */
   int steps() { return steps_.exchange(0); }
+  /** The tick asked for since the last call, or -1. */
+  long long seek() { return seek_.exchange(-1); }
+  /** True once if the editor asked for the game's state. */
+  bool asked() { return asked_.exchange(false); }
 
   /** One frame, rows top first in RGBA. */
-  void show(const std::vector<std::uint8_t>& rgba, int w, int h) {
+  void show(const std::vector<std::uint8_t>& rgba, int w, int h, long long tick, long long length) {
 #if !defined(_WIN32)
     const std::size_t bytes = std::size_t(w) * std::size_t(h) * 4 + 64;
     if (bytes != size_) {
@@ -73,9 +81,9 @@ class Link {
     std::uint8_t* out = mem_ + 64;
     for (std::size_t i = 0, n = std::size_t(w) * std::size_t(h) * 4; i < n; i += 4) out[i] = rgba[i + 2], out[i + 1] = rgba[i + 1], out[i + 2] = rgba[i], out[i + 3] = 255;
     auto* head = reinterpret_cast<volatile std::uint32_t*>(mem_);
-    head[1] = std::uint32_t(w), head[2] = std::uint32_t(h), head[0] = ++frame_;
+    head[1] = std::uint32_t(w), head[2] = std::uint32_t(h), head[3] = std::uint32_t(tick), head[4] = std::uint32_t(length), head[0] = ++frame_;
 #else
-    (void)rgba, (void)w, (void)h;
+    (void)rgba, (void)w, (void)h, (void)tick, (void)length;
 #endif
   }
 
@@ -102,6 +110,12 @@ class Link {
           paused_ = on != 0;
         } else if (kind == "n") {
           steps_ += 1;
+        } else if (kind == "d") {
+          asked_ = true;
+        } else if (kind == "g") {
+          long long to = 0;
+          std::cin >> to;
+          seek_ = std::max(0LL, to);
         } else if (kind == "s") {
           int w = 0, h = 0;
           std::cin >> w >> h;
@@ -115,8 +129,9 @@ class Link {
   std::string file_;
   bool keys_[SDL_SCANCODE_COUNT] = {};
   std::atomic<int> width_{1280}, height_{720};
-  std::atomic<bool> pressed_{false}, gone_{false}, paused_{false};
+  std::atomic<bool> pressed_{false}, gone_{false}, paused_{false}, asked_{false};
   std::atomic<int> steps_{0};
+  std::atomic<long long> seek_{-1};
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::uint8_t* mem_ = nullptr;

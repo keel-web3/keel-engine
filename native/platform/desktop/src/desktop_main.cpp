@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -212,7 +213,10 @@ int main(int, char**) {
   gpu::sdl_use_ahead_shaders(*gfx, ahead_finder());
 
   std::string replay;
-  if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
+  // Inside the editor every Play starts the same fresh game, so what's on the tape plays the same again.
+  const std::string fresh = std::string("{\"seed\":") + (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") + ",\"frames\":0,\"inputs\":[]}";
+  if (editor != nullptr) replay = fresh;
+  else if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
     std::ifstream in(fs::path(base) / "replay.json", std::ios::binary);
     replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
@@ -289,6 +293,39 @@ int main(int, char**) {
     write_text(out / "stats.json", stats());
   };
   if (has_script) stops();
+  // Inside the editor, every tick played goes on a tape with the taps between them, so it can go back to any tick and on from there.
+  // Going on from an earlier tick by hand cuts the tape there: what's played next is the new story.
+  std::vector<Pad> tape;
+  std::map<long long, std::vector<std::pair<int, int>>> tape_taps;
+  long long at = 0;
+  const auto branch = [&] {
+    if (at >= (long long)tape.size()) return;
+    tape.resize(std::size_t(at));
+    tape_taps.erase(tape_taps.lower_bound(at), tape_taps.end());
+  };
+  const auto record = [&](const Pad& p) {
+    branch();
+    tape.push_back(p);
+    app->step_player(p);
+    at += 1;
+  };
+  const auto again = [&] {
+    if (auto it = tape_taps.find(at); it != tape_taps.end()) for (const auto& [x, y] : it->second) app->tap(x, y);
+    app->step_player(tape[std::size_t(at)]);
+    at += 1;
+  };
+  const auto go_to = [&](long long to) {
+    to = std::min(to, (long long)tape.size());
+    if (to < at) {
+      shell.app = nullptr;
+      app.reset();
+      app = make_app(*gfx, platform, fresh);
+      shell.app = app.get();
+      input.buttons = app->buttons();
+      at = 0;
+    }
+    while (at < to) again();
+  };
   std::string press;
   long long press_at = -1;
   bool injected = false;
@@ -342,7 +379,14 @@ int main(int, char**) {
     if (editor != nullptr) {
       if (editor->gone()) running = false, quit_by = "editor closed";
       if (editor->pressed()) input.taken = true;
-      for (const auto& [x, y] : editor->clicks()) app->tap(int(x * float(editor->width())), int(y * float(editor->height())));
+      if (const long long to = editor->seek(); to >= 0) go_to(to);
+      if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);
+      for (const auto& [x, y] : editor->clicks()) {
+        const int px = int(x * float(editor->width())), py = int(y * float(editor->height()));
+        branch();
+        tape_taps[at].emplace_back(px, py);
+        app->tap(px, py);
+      }
     }
     if (!running) break;
     Pad pad = overlay ? touch.pad() : input.read();
@@ -361,12 +405,17 @@ int main(int, char**) {
       then = now;
       if (editor != nullptr && editor->paused()) {
         debt = 0;  // Paused in the editor: only the ticks it asks for, one at a time.
-        for (int n = editor->steps(); n > 0; n -= 1) app->step_player(pad);
+        for (int n = editor->steps(); n > 0; n -= 1) {
+          if (at < (long long)tape.size()) again();
+          else record(pad);
+        }
       }
       for (; debt >= 1; debt -= 1) {
         if (app->scripted() && !handed) {
           app->step_script();
           stops();
+        } else if (editor != nullptr) {
+          record(pad);
         } else {
           app->step_player(pad);
         }
@@ -387,7 +436,7 @@ int main(int, char**) {
       if (overlay) overlay->draw(picture, ew, eh, touch.buttons(), touch.pad().buttons);
       gfx->finish();
       std::vector<std::uint8_t> rgba;
-      if (gfx->read_rgba8(picture, rgba, true)) editor->show(rgba, ew, eh);
+      if (gfx->read_rgba8(picture, rgba, true)) editor->show(rgba, ew, eh, at, (long long)tape.size());
       const auto end = Clock::now();
       draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
       const double spare = 1000.0 / 60.0 - std::chrono::duration<double, std::milli>(end - last_frame).count();

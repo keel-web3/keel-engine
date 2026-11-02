@@ -2,6 +2,7 @@
 import { effect, onMount, state } from 'weft'
 import { play } from './Play'
 import { ipc } from './store'
+import { tape } from './Tape'
 import { readback } from './Viewport'
 
 // A browser key by where it sits, to SDL's scancode name, which is what a game's buttons name.
@@ -48,7 +49,11 @@ export function Game() {
       stop?.()
       stop = null
       if (p?.state === 'playing' && (p as any).frames) {
-        stop = readback(canvas!, (p as any).frames, (w, h) => { count += 1; shown.value = `${w}×${h}` })
+        stop = readback(canvas!, (p as any).frames, (w, h, head) => {
+          count += 1
+          shown.value = `${w}×${h}`
+          if (head[3] !== tape.value.at || head[4] !== tape.value.length) tape.value = { at: head[3], length: head[4] }
+        })
         size()
         canvas!.focus()
       }

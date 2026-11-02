@@ -214,3 +214,11 @@
 .cl-hint .cl-x{color:var(--tx2)}
 .bad{color:var(--bad)}
 .am{color:var(--am)}
+/* The game's tape in the Replay panel: what's been played, and where the game is on it. */
+.tape{display:flex;flex-direction:column;flex:1;min-height:0}
+.tape-bar{display:flex;align-items:center;gap:8px;height:26px;flex:none;padding:0 6px;border-bottom:1px solid var(--line);font:500 11px var(--sans)}
+.tape-bar button{width:26px;height:20px;border-radius:2px;background:none;color:var(--tx2);font-size:10px}
+.tape-bar button:hover{background:var(--raise);color:var(--tx)}
+.tape-rec{color:var(--bad);font-weight:600}
+.tape-track{position:relative;flex:1;min-height:18px;background:var(--sunk);touch-action:none;cursor:ew-resize}
+.tape-fill{position:absolute;inset:6px 0;background:var(--acs);border-top:1px solid var(--ac);border-bottom:1px solid var(--ac)}
