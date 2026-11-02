@@ -253,3 +253,16 @@ test('Mac: real window controls, and closing the last window keeps the app', asy
   await expect(page2.locator('[data-object=ship]')).toContainText('Player ship')
   await quit(app)
 })
+
+test('Windows and Linux: real window controls, and closing the last window quits', async () => {
+  test.skip(process.platform === 'darwin', 'Windows and Linux only')
+  const { app } = await launch(newProject())
+  const shape = await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]
+    return { min: w.isMinimizable(), max: w.isMaximizable(), close: w.isClosable() }
+  })
+  expect(shape).toEqual({ min: true, max: true, close: true })
+  const gone = app.waitForEvent('close')
+  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => {})
+  await gone
+})
