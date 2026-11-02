@@ -141,9 +141,9 @@ export function PlayControls() {
     <>
       <div class="tg"><span class="dim">Target</span><button class="btn ghost" data-testid="play-target" onClick={openTargets}>{shownId.value ? labelOf(shownId.value) : 'None'} ▾</button></div>
       <div class="tg play-group" role="group" aria-label="Play">
-        <button class={`pb${busy() ? ' on' : ''}`} data-testid="play" title={busy() ? 'Stop (Cmd+P)' : `Play ${shownId.value ? labelOf(shownId.value) : 'the default target'} inside the editor (Cmd+P)`} aria-pressed={busy()} onClick={() => (busy() ? stopPlay() : startPlay())}>{play.value?.state === 'building' ? <i class="spin" /> : busy() ? '■' : '▶'}</button>
-        <button class={`pb${paused.value ? ' on' : ''}`} data-testid="pause" title="Pause (Cmd+Shift+P)" aria-pressed={paused.value} disabled={!canPause()} onClick={togglePause}>❚❚</button>
-        <button class="pb" data-testid="step" title="Step one tick (Cmd+Alt+P)" disabled={!canPause()} onClick={stepOnce}>▶❚</button>
+        <button class={`play-btn${busy() ? ' on' : ''}`} data-testid="play" title={busy() ? 'Stop (Cmd+P)' : `Play ${shownId.value ? labelOf(shownId.value) : 'the default target'} inside the editor (Cmd+P)`} aria-pressed={busy()} onClick={() => (busy() ? stopPlay() : startPlay())}>{play.value?.state === 'building' ? <i class="spin" /> : busy() ? '■' : '▶'}</button>
+        <button class={`play-btn${paused.value ? ' on' : ''}`} data-testid="pause" title="Pause (Cmd+Shift+P)" aria-pressed={paused.value} disabled={!canPause()} onClick={togglePause}>❚❚</button>
+        <button class="play-btn" data-testid="step" title="Step one tick (Cmd+Alt+P)" disabled={!canPause()} onClick={stepOnce}>▶❚</button>
         <span class="play-note" data-testid="play-note">{play.value?.state === 'building' ? `Building ${labelOf(play.value.id)} · ${Math.max(0, (now.value - startedAt.value) / 1000).toFixed(0)} s` : paused.value ? 'Paused' : play.value?.state === 'playing' && took.value ? `Built in ${took.value.toFixed(1)} s` : ''}</span>
       </div>
       <div class="tg"><button class="btn ghost" data-testid="build" disabled={busy()} title={`Build for ${shownId.value ? labelOf(shownId.value) : 'the default target'} and open it`} onClick={() => startBuild()}>Build</button></div>

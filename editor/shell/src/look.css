@@ -186,9 +186,9 @@
 .game-bar button:disabled{opacity:.35}
 /* Play, Pause and Step: one group, as in Unity. */
 .play-group{gap:2px}
-.pb{width:30px;height:22px;border-radius:2px;background:var(--raise);color:var(--tx);font:700 10px/1 var(--sans);display:grid;place-items:center}
-.pb.on{background:var(--ac);color:var(--onac)}
-.pb:disabled{opacity:.35;cursor:default!important}
+.play-btn{width:30px;height:22px;border-radius:2px;background:var(--raise);color:var(--tx);font:700 10px/1 var(--sans);display:grid;place-items:center}
+.play-btn.on{background:var(--ac);color:var(--onac)}
+.play-btn:disabled{opacity:.35;cursor:default!important}
 .play-note{min-width:0;padding-left:6px;color:var(--tx3);font:500 11px var(--sans)}
 .spin{width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}

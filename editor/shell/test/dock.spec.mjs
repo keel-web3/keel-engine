@@ -165,3 +165,12 @@ test('viewport survives a kill', async () => {
   process.kill(pid, 'SIGKILL')
   await expect(page.locator('.status')).toContainText('back in', { timeout: 3000 })
 })
+
+test('every panel body fills its pane, so no style elsewhere squeezes it', async () => {
+  await page.keyboard.press('1')
+  const squeezed = await page.evaluate(() => [...document.querySelectorAll('.pane .pb')].filter((b) => b.offsetParent).map((b) => {
+    const pane = b.closest('.pane').getBoundingClientRect(), r = b.getBoundingClientRect()
+    return { pane: b.closest('.pane').dataset.slot, body: Math.round(r.width), of: Math.round(pane.width) }
+  }).filter((x) => x.body < x.of - 4))
+  expect(squeezed).toEqual([])
+})
