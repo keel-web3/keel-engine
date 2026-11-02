@@ -127,6 +127,44 @@ const w16 = (x) => (x << 16) >> 16
 const qmul = (a, b, frac) => w16((a * b) >> frac)
 const qdiv = (a, b, frac) => (b === 0 ? 0 : w16(Math.trunc((a * (1 << frac)) / b)))
 // By value, as in molten.hpp: the nearest step, with halves away from zero.
+// A word on a conversion. Clamp stops at the type's ends where wrapping would come back round. NaN gives 0.
+const clamp_int = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x)
+function clamp_real(x, lo, hi) {
+  if (x !== x) return 0
+  const whole = Math.trunc(x) + 0
+  return whole <= lo ? lo : whole >= hi ? hi : whole
+}
+function clamp_real64(x, lo, hi) {
+  if (x !== x) return 0n
+  const whole = Math.trunc(x)
+  return whole <= Number(lo) ? lo : whole >= Number(hi) ? hi : BigInt(whole)
+}
+function clamp_fixed(x, frac) {
+  if (x !== x) return 0
+  const scaled = x * 2 ** frac
+  return scaled >= 32767 ? 32767 : scaled <= -32768 ? -32768 : to_fixed(x, frac)
+}
+// Raw fixed point down by `by` bits. how: 1 ceil, 2 trunc, 3 round, 4 near. floor is a plain shift, so it's not here.
+function step_down(raw, by, how) {
+  const down = raw >> by, rest = raw - down * 2 ** by, half = 2 ** (by - 1)
+  if (how === 1) return down + (rest !== 0 ? 1 : 0)
+  if (how === 2) return down + (raw < 0 && rest !== 0 ? 1 : 0)
+  if (how === 3) return down + (rest >= half ? 1 : 0)
+  return down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0))
+}
+// `known` in a run: the value has to survive the conversion. A shipped build doesn't come here.
+let known_table = '', known_row = 0
+const known_missed = []
+const known_at = (table, row) => { known_table = table; known_row = row }
+function known(out, from, from_frac, to_frac, where) {
+  let held
+  if (typeof out === 'number' && typeof from === 'number') held = from * 2 ** to_frac === out * 2 ** from_frac
+  else if (typeof from === 'number' && !Number.isInteger(from)) held = false
+  else held = BigInt(from) * (1n << BigInt(to_frac)) === BigInt(out) * (1n << BigInt(from_frac))
+  if (!held && known_missed.length < 64) known_missed.push({ table: known_table, what: 'a `known` broke at ' + where, row: known_row })
+  return out
+}
+
 function to_fixed(x, frac) {
   const scaled = x * (1 << frac)
   if (!(Math.abs(scaled) < Infinity)) return 0
@@ -700,6 +738,11 @@ export function one_frame(g, inputs) {
   for (const j of inputs) apply_input(g, j)
   g.G.step(g.w)
   g.frame += 1
+  for (const k of known_missed) {
+    g.failures += 1
+    if (g.failed.length < 64) g.failed.push(k)
+  }
+  known_missed.length = 0
   const r = g.report
   r.checks = 0
   r.failures = 0
@@ -753,7 +796,7 @@ export class Player {
 export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
   vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
-  qmul, qdiv, to_fixed, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  qmul, qdiv, to_fixed, clamp_int, clamp_real, clamp_real64, clamp_fixed, step_down, known, known_at, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
   near, where, every, get_row, first_row, closest_row, deliver, settle_ends, erase_rows, with_item,
   bits, bits_of, same, part, select, finish, number_of, path_of, fnv, from_json, set_seed, Report, Sample, Digest,
   drawn_at: { x: 0, y: 0, z: 0 },

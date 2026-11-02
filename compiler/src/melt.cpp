@@ -2,6 +2,7 @@
 // statements this pass takes. A body either reads to Molten whole, or the function stays as it is behind a `stub fn`.
 // Every name out is a name in; the only new ones are a local's later values, x_2, because Molten's let doesn't change.
 #include "melt.hpp"
+#include "numbers.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -2580,6 +2581,13 @@ MeltResult melt(const MeltArgs& args) {
       result.mol = render(args.module, names, reader, order, stubs);
       std::ofstream(out_path, std::ios::binary) << result.mol;
       std::ofstream(stub_path, std::ios::binary) << stubs;
+      // melt writes the plain conversions it has always written, and this says what each of them does.
+      if (rewrite_numbers(out_path.string()) != 0) {
+        std::ifstream again(out_path, std::ios::binary);
+        std::stringstream text;
+        text << again.rdbuf();
+        result.mol = text.str();
+      }
       Project project;
       Diagnostics diags;
       if (load_project({out_path.string()}, project, diags)) check_project(project, diags);

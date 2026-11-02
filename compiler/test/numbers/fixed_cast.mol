@@ -6,7 +6,7 @@ fn f64_of_q8(a: q8) -> f64 {
 }
 
 fn q8_of_f64(a: f64) -> q8 {
-  return q8(a)
+  return q8(a, near)
 }
 
 fn f32_of_q8(a: q8) -> f32 {
@@ -14,19 +14,19 @@ fn f32_of_q8(a: q8) -> f32 {
 }
 
 fn q8_of_f32(a: f32) -> q8 {
-  return q8(a)
+  return q8(a, near)
 }
 
 fn u8_of_q8(a: q8) -> u8 {
-  return u8(a)
+  return u8(a, floor)
 }
 
 fn q8_of_u8(a: u8) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn i8_of_q8(a: q8) -> i8 {
-  return i8(a)
+  return i8(a, floor)
 }
 
 fn q8_of_i8(a: i8) -> q8 {
@@ -34,51 +34,51 @@ fn q8_of_i8(a: i8) -> q8 {
 }
 
 fn u16_of_q8(a: q8) -> u16 {
-  return u16(a)
+  return u16(a, floor)
 }
 
 fn q8_of_u16(a: u16) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn i16_of_q8(a: q8) -> i16 {
-  return i16(a)
+  return i16(a, floor)
 }
 
 fn q8_of_i16(a: i16) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn u32_of_q8(a: q8) -> u32 {
-  return u32(a)
+  return u32(a, floor)
 }
 
 fn q8_of_u32(a: u32) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn i32_of_q8(a: q8) -> i32 {
-  return i32(a)
+  return i32(a, floor)
 }
 
 fn q8_of_i32(a: i32) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn u64_of_q8(a: q8) -> u64 {
-  return u64(a)
+  return u64(a, floor)
 }
 
 fn q8_of_u64(a: u64) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn i64_of_q8(a: q8) -> i64 {
-  return i64(a)
+  return i64(a, floor)
 }
 
 fn q8_of_i64(a: i64) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn q8_round(a: f64) -> q8 {
@@ -110,7 +110,7 @@ fn f64_of_q4(a: q4) -> f64 {
 }
 
 fn q4_of_f64(a: f64) -> q4 {
-  return q4(a)
+  return q4(a, near)
 }
 
 fn f32_of_q4(a: q4) -> f32 {
@@ -118,11 +118,11 @@ fn f32_of_q4(a: q4) -> f32 {
 }
 
 fn q4_of_f32(a: f32) -> q4 {
-  return q4(a)
+  return q4(a, near)
 }
 
 fn u8_of_q4(a: q4) -> u8 {
-  return u8(a)
+  return u8(a, floor)
 }
 
 fn q4_of_u8(a: u8) -> q4 {
@@ -130,7 +130,7 @@ fn q4_of_u8(a: u8) -> q4 {
 }
 
 fn i8_of_q4(a: q4) -> i8 {
-  return i8(a)
+  return i8(a, floor)
 }
 
 fn q4_of_i8(a: i8) -> q4 {
@@ -138,51 +138,51 @@ fn q4_of_i8(a: i8) -> q4 {
 }
 
 fn u16_of_q4(a: q4) -> u16 {
-  return u16(a)
+  return u16(a, floor)
 }
 
 fn q4_of_u16(a: u16) -> q4 {
-  return q4(a)
+  return q4(a, wrap)
 }
 
 fn i16_of_q4(a: q4) -> i16 {
-  return i16(a)
+  return i16(a, floor)
 }
 
 fn q4_of_i16(a: i16) -> q4 {
-  return q4(a)
+  return q4(a, wrap)
 }
 
 fn u32_of_q4(a: q4) -> u32 {
-  return u32(a)
+  return u32(a, floor)
 }
 
 fn q4_of_u32(a: u32) -> q4 {
-  return q4(a)
+  return q4(a, wrap)
 }
 
 fn i32_of_q4(a: q4) -> i32 {
-  return i32(a)
+  return i32(a, floor)
 }
 
 fn q4_of_i32(a: i32) -> q4 {
-  return q4(a)
+  return q4(a, wrap)
 }
 
 fn u64_of_q4(a: q4) -> u64 {
-  return u64(a)
+  return u64(a, floor)
 }
 
 fn q4_of_u64(a: u64) -> q4 {
-  return q4(a)
+  return q4(a, wrap)
 }
 
 fn i64_of_q4(a: q4) -> i64 {
-  return i64(a)
+  return i64(a, floor)
 }
 
 fn q4_of_i64(a: i64) -> q4 {
-  return q4(a)
+  return q4(a, wrap)
 }
 
 fn q4_round(a: f64) -> q4 {
@@ -210,19 +210,19 @@ fn q4_sum(a: q4) -> q4 {
 }
 
 fn q8_of_q4(a: q4) -> q8 {
-  return q8(a)
+  return q8(a, wrap)
 }
 
 fn q4_of_q8(a: q8) -> q4 {
-  return q4(a)
+  return q4(a, floor)
 }
 
 fn q8_tenth() -> q8 {
-  return q8(0.1)
+  return q8(0.1, near)
 }
 
 fn q4_tenth() -> q4 {
-  return q4(0.1)
+  return q4(0.1, near)
 }
 
 fn q8_half_lit() -> q8 {

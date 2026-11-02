@@ -184,6 +184,39 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   check('fmt refuses a file that does not parse', molten('fmt', join(fixtures, 'MOL0110.fail.mol')).code !== 0)
 }
 
+// --- fmt --numbers: what the number rules refuse, rewritten to keep its result. ---
+
+{
+  const folder = join(scratch, 'numbers-fmt')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, 'bare.mol')
+  writeFileSync(file, `module bare
+
+// A comment stays where it is.
+fn a(x: i32) -> u8 {
+  return u8(x)    // and so does this one
+}
+
+fn b(x: f64) -> i32 {
+  return i32(f64(u8(x * 2)) / 2)
+}
+
+fn c(x: q8) -> i32 {
+  return i32(x)
+}
+`)
+  check('a bare cast that can lose a value is refused', diagnostics(molten('check', file, '--json'))?.filter((d) => d.code === 'MOL0319').length === 4)
+  check('fmt --numbers --check says there is work', molten('fmt', file, '--numbers', '--check').code === 1)
+  check('fmt --numbers --check leaves the file', readFileSync(file, 'utf8').includes('return u8(x) '))
+  check('fmt --numbers prints without writing', molten('fmt', file, '--numbers').out.includes('u8(x, wrap)') && readFileSync(file, 'utf8').includes('return u8(x) '))
+  molten('fmt', file, '--numbers', '--write')
+  const rewritten = readFileSync(file, 'utf8')
+  check('fmt --numbers says what each did', rewritten.includes('return u8(x, wrap)    // and so does this one') && rewritten.includes('i32(f64(u8(x * 2, trunc)) / 2, trunc)') && rewritten.includes('i32(x, floor)'), rewritten)
+  check('what it writes checks clean', molten('check', file, '--json').code === 0)
+  check('fmt --numbers has nothing left to do', molten('fmt', file, '--numbers', '--check').code === 0)
+  for (const f of readdirSync(examples).filter((n) => n.endsWith('.mol'))) check(`${f} needs no number rewrite`, molten('fmt', join(examples, f), '--numbers', '--check').code === 0)
+}
+
 // --- AGENTS.md: small, current, and every error it lists is what the compiler flags. ---
 
 {
@@ -257,6 +290,16 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const unfixed = diagnostics(molten('test', slice, '--json')) ?? []
   check('test refuses the source it failed on', unfixed.some((d) => d.code === 'MOL0616' || d.code === 'MOL0617'), JSON.stringify(unfixed))
   writeFileSync(slice, base.replace('var hits: i32 = 0', 'var hits: i32 = 1'))
+  // known: a run names the frame and row, on both engines, and a shipped build wraps with no check.
+  {
+    const known = join(here, 'fixtures/MOL0618.fail/main.run.json')
+    for (const engine of [[], ['--engine', 'ts']]) {
+      const found = diagnostics(molten('replay', known, ...engine, '--json')) ?? []
+      check(`a broken known names frame and row (${engine[1] ?? 'cpp'})`, found.length > 0 && /frame 2, Count\[0\]: a `known` broke at main.mol:\d+/.test(found[0].message), JSON.stringify(found).slice(0, 300))
+    }
+    const stepped = diagnostics(molten('step', join(here, 'fixtures/MOL0618.fail/main.mol'), '--ticks', '6', '--seed', '1', '--json')) ?? []
+    check('step reports a broken known', stepped.some((d) => d.code === 'MOL0618'), JSON.stringify(stepped).slice(0, 300))
+  }
   const fixed = molten('test', slice, '--json')
   check('test passes once it was fixed', fixed.code === 0, fixed.out.slice(0, 300))
   writeFileSync(slice, base)
@@ -526,8 +569,8 @@ void clear(P& p) { p.x = 0; }
     writeFileSync(ts, 'export function turns(n: number): number { let s = 0; for (let i = 0; i < n; i += 1) s += i * 3; return s; }\n')
     const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
     const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
-    check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
-    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n))'), text)
+    check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i, near) * 3'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n), trunc)'), text)
   }
   {
     const bad = join(folder, 'bad.cpp')

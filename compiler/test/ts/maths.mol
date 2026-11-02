@@ -38,11 +38,11 @@ fn rooted(x: f64) -> f64 {
 }
 
 fn cut32(x: f64) -> i32 {
-  return i32(x)
+  return i32(x, trunc)
 }
 
 fn cut64(x: f64) -> i64 {
-  return i64(x)
+  return i64(x, trunc)
 }
 
 fn wrapped(x: i32, count: i32) -> i32 {

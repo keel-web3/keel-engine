@@ -60,6 +60,7 @@ struct Expr {
   std::vector<std::string> arg_names;
   std::vector<bool> arg_mut;  // Lines up with arg_names: written `mut x`, so this call may change x.
   std::vector<ExprP> parts;
+  std::string word;  // checker: a conversion's word, as in `u8(x, wrap)`. Taken out of kids.
 
   const Type* type = nullptr;  // checker
   bool unwrap = false;         // checker: a checked optional read as its value

@@ -128,6 +128,24 @@ bool widens_to(const Type* from, const Type* to) {
   return !from->is_signed && from->bits < to->bits;
 }
 
+std::string exact_text(Exact v) {
+  if (v == 0) return "0";
+  bool negative = v < 0;
+  std::string out;
+  for (; v != 0; v /= 10) {
+    int digit = int(v % 10);
+    out += char('0' + (digit < 0 ? -digit : digit));
+  }
+  if (negative) out += '-';
+  return std::string(out.rbegin(), out.rend());
+}
+
+Bounds bounds_of(const Type* t) {
+  int bits = t->bits;
+  if (t->is_signed) return {-(Exact(1) << (bits - 1)), (Exact(1) << (bits - 1)) - 1};
+  return {0, (Exact(1) << bits) - 1};
+}
+
 std::string hex_digits(const std::string& text) {
   std::string out = "0";  // Lowest digit first.
   for (size_t i = 2; i < text.size(); i += 1) {

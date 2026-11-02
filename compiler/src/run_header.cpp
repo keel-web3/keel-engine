@@ -451,6 +451,11 @@ inline void one_frame(Game& g, const std::vector<const mol::Json*>& inputs) {
 #endif
   molten_world::step(g.w);
   g.frame += 1;
+  for (const mol::KnownMiss& k : mol::known_missed) {
+    g.failures += 1;
+    if (g.failed.size() < 64) g.failed.push_back({k.table, k.what, k.row});
+  }
+  mol::known_missed.clear();
   static mol::Report report;
   report = mol::Report{};
   report.on_fail = note_failure;

@@ -112,6 +112,14 @@ class Checker {
   void check_args(Expr& call, std::vector<Param>& params, size_t skip_params);
   bool arg_count(Expr& e, size_t count, const std::string& name);
 
+  // Numbers (check_numbers.cpp).
+  const Type* check_cast(Expr& e, const Type* cast);
+  bool cast_is_exact(const Expr& x, const Type* to);
+  bool fold_int(const Expr& e, Exact& out, int depth = 0) const;
+  Bounds bounds(const Expr& e) const;
+  void number_fix(const Span& span, const std::string& text);
+  void insert_before_close(const Span& call, const std::string& text);
+
   // Statements (check_stmt.cpp).
   void block(Block& b);
   void statement(Stmt& s);

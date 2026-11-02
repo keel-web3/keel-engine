@@ -50,6 +50,9 @@ uint16_t rt_umin(uint16_t a, uint16_t b);
 uint16_t rt_umax(uint16_t a, uint16_t b);
 int16_t rt_wrap(int16_t a, int16_t n);
 int32_t rt_wrap32(int32_t a, int32_t n);
+int32_t rt_clamp32(int32_t v, int32_t lo, int32_t hi);
+uint32_t rt_clampu32(uint32_t v, uint32_t hi);
+int16_t rt_step_down(int16_t raw, uint8_t by, uint8_t how);
 int16_t rt_qmul8(int16_t a, int16_t b);
 int16_t rt_qmul4(int16_t a, int16_t b);
 int16_t rt_qdiv8(int16_t a, int16_t b);
@@ -183,6 +186,20 @@ int16_t rt_wrap(int16_t a, int16_t n) {
   int16_t m = a % n;
   return m < 0 ? (int16_t)(m + n) : m;
 }
+#ifdef RT_NUMBERS  // Only a game that says clamp or a rounding word pays for these.
+int32_t rt_clamp32(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+uint32_t rt_clampu32(uint32_t v, uint32_t hi) { return v > hi ? hi : v; }
+// Raw fixed point down by `by` bits: 1 ceil, 2 trunc, 3 round, 4 near. A plain shift is floor.
+int16_t rt_step_down(int16_t raw, uint8_t by, uint8_t how) {
+  int16_t down = (int16_t)(raw >> by);
+  uint16_t rest = (uint16_t)raw & (uint16_t)((1u << by) - 1u);
+  uint16_t half = (uint16_t)(1u << (by - 1));
+  if (how == 1) return (int16_t)(down + (rest != 0 ? 1 : 0));
+  if (how == 2) return (int16_t)(down + (raw < 0 && rest != 0 ? 1 : 0));
+  if (how == 3) return (int16_t)(down + (rest >= half ? 1 : 0));
+  return (int16_t)(down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0)));
+}
+#endif
 #ifdef RT_WRAP32  // Only a game that calls it pays for the 32-bit divide.
 int32_t rt_wrap32(int32_t a, int32_t n) {
   if (n == 0 || n == -1) return 0;

@@ -1,0 +1,21 @@
+module fixture
+
+fn fits(x: u8) -> i32 {
+  return i32(x)
+}
+
+fn says(x: i32) -> u8 {
+  return u8(x, wrap)
+}
+
+fn stops(x: f64) -> i16 {
+  return i16(x, clamp)
+}
+
+fn nearest(x: f64) -> f32 {
+  return f32(x, near)
+}
+
+fn literal() -> u8 {
+  return u8(200)
+}

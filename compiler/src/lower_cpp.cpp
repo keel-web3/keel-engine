@@ -188,6 +188,8 @@ class Lowering {
     needed_types_.push_back(&d);
   }
 
+  bool saw_known_ = false;  // A tool build: this rule has a `known`, so its loop says which row it's on.
+
   std::string cpp_type(const Type* t) {
     switch (t->kind) {
       case TK::Bool: return "bool";
@@ -506,20 +508,46 @@ class Lowering {
     return out;
   }
 
+  // A conversion of `src`, a value of the type its argument has (a double, if that's real). `e.word` says what it does.
+  std::string cast_text(const Expr& e, const std::string& src) {
+    const Type* from = e.kids[1]->type;
+    const Type* to = e.type;
+    std::string type = cpp_type(to);
+    const std::string& word = e.word;
+    int by = to->frac - from->frac;
+    if (word == "clamp") {
+      if (is_float(from)) return to->frac > 0 ? "mol::clamp_fixed(" + src + ", " + std::to_string(to->frac) + ")" : "mol::clamp_real<" + type + ">(" + src + ")";
+      if (to->frac > 0 && from->frac == 0) return "mol::clamp_to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
+      if (by > 0) return "mol::clamp_int<" + type + ">(int32_t(" + src + ") * " + std::to_string(1 << by) + ")";
+      if (by < 0) return "mol::clamp_int<" + type + ">(int32_t(" + src + ") >> " + std::to_string(-by) + ")";
+      return "mol::clamp_int<" + type + ">(" + src + ")";
+    }
+    if (is_float(from) && to->frac > 0) return "mol::to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
+    if (is_float(from) && is_int(to)) {
+      if (word == "floor") return "mol::to_int<" + type + ">(mol::floor(double(" + src + ")))";
+      if (word == "ceil") return "mol::to_int<" + type + ">(mol::ceil(double(" + src + ")))";
+      if (word == "round") return "mol::to_int<" + type + ">(mol::round(double(" + src + ")))";
+      return "mol::to_int<" + type + ">(" + src + ")";
+    }
+    if (from->frac > 0 && is_float(to)) return "mol::from_fixed<" + type + ">(" + src + ", " + std::to_string(from->frac) + ")";
+    if (by != 0 && is_int(to) && is_int(from)) {
+      // Between scales: up wraps, down floors unless the word says otherwise. Both are arithmetic shifts on the raw value.
+      if (by > 0) return type + "(mol::mul(int32_t(" + src + "), " + std::to_string(1 << by) + "))";
+      if (word == "ceil" || word == "trunc" || word == "round" || word == "near") return type + "(mol::step_down(int32_t(" + src + "), " + std::to_string(-by) + ", mol::Step::" + word + "))";
+      return type + "(int32_t(" + src + ") >> " + std::to_string(-by) + ")";
+    }
+    return type + "(" + src + ")";
+  }
+
   std::string call_expr(const Expr& e) {
     switch (e.ref) {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
-        std::string type = cpp_type(e.type);
-        if (is_float(x.type) && e.type->frac > 0) return "mol::to_fixed(" + as(x, project_.types->f64(), 0) + ", " + std::to_string(e.type->frac) + ")";
-        if (is_float(x.type) && is_int(e.type)) return "mol::to_int<" + type + ">(" + as(x, project_.types->f64(), 0) + ")";
-        if (x.type->frac > 0 && is_float(e.type)) return "mol::from_fixed<" + type + ">(" + expr(x, 0) + ", " + std::to_string(x.type->frac) + ")";
-        if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
-          // Between scales: up wraps, down floors. Both sides are arithmetic shifts on the raw value.
-          int by = e.type->frac - x.type->frac;
-          return by > 0 ? type + "(mol::mul(int32_t(" + expr(x, 0) + "), " + std::to_string(1 << by) + "))" : type + "(int32_t(" + expr(x, 0) + ") >> " + std::to_string(-by) + ")";
-        }
-        return type + "(" + expr(x, 0) + ")";
+        std::string src = is_float(x.type) ? as(x, project_.types->f64(), 0) : expr(x, 0);
+        if (e.word != "known" || !reached_.tools) return cast_text(e, src);
+        // In a run, a miss is reported. Shipped, it's the same conversion with no check.
+        saw_known_ = true;
+        return "[&](auto x_) { return mol::known_check(" + cast_text(e, "x_") + ", x_, " + std::to_string(x.type->frac) + ", " + std::to_string(e.type->frac) + ", \"" + project_.files[size_t(e.span.file)].path.substr(project_.files[size_t(e.span.file)].path.rfind('/') + 1) + ":" + std::to_string(e.span.line) + ": " + format_expr(e) + "\"); }(" + src + ")";
       }
       case Ref::Fn: {
         Module* home = home_[e.decl];
@@ -2093,8 +2121,10 @@ class Lowering {
       }
       std::string body;
       probe_piece_ = "rule " + id;
+      saw_known_ = false;
       block(rule.body, 2, body);
       probe_piece_.clear();
+      if (saw_known_) prelude_ = "    mol::known_table = \"" + kind.name + "\"; mol::known_row = r;\n" + prelude_;
       if (reached_.probe && reached_.tools) prelude_ = "    molp::row(\"" + kind.name + "\", \"" + id + "\", r);\n" + prelude_;
       std::string params = table + "& t" + row_params();
       (rule.paused ? world_.paused : world_.rules).push_back(namespace_of(module_.name) + "::" + rule.name + "(w." + world_name() + table + world_args() + ");");

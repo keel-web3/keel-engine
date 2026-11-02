@@ -90,6 +90,17 @@ class Types {
   const Type* f64_;
 };
 
+// An exact whole number, wider than any value the language holds.
+__extension__ typedef __int128 Exact;
+std::string exact_text(Exact v);
+
+// The lowest and highest raw value something can hold, both included.
+struct Bounds {
+  Exact lo = 0;
+  Exact hi = 0;
+};
+Bounds bounds_of(const Type* t);  // An integer or fixed-point type.
+
 inline bool is_int(const Type* t) { return t->kind == TK::Int || t->kind == TK::IntLit; }
 inline bool is_float(const Type* t) { return t->kind == TK::Float || t->kind == TK::FloatLit; }
 inline bool is_numeric(const Type* t) { return is_int(t) || is_float(t); }

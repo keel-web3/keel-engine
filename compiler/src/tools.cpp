@@ -604,6 +604,9 @@ int run_step(const Args& a) {
   stamp(replay, slice, ran);
   if (!save.empty()) std::ofstream(save, std::ios::binary) << write_json(replay, true) << "\n";
   else fs::remove(scratch, ec);
+  for (const JsonValue& f : ran.always) {
+    if (f.str("what").rfind("a `known` broke", 0) == 0) return tool_error(Code::MOL0618, file, "frame " + f.str("frame") + ", " + f.str("table") + "[" + f.str("row") + "]: " + f.str("what"), a.json);
+  }
   const JsonValue& snap = ran.snapshots.back();
   JsonValue out;
   out.set("frame") = json_number(snap.num("frame"));
@@ -644,6 +647,7 @@ void add_item(Items& items, Code code, const std::string& message, const std::st
 }
 
 Code broken_code(const std::string& line) {
+  if (line.find("a `known` broke") != std::string::npos) return Code::MOL0618;
   bool expected = line.find(", and ") != std::string::npos || line.find(", under ") != std::string::npos || line.find(", over ") != std::string::npos || line.rfind("expect ", 0) == 0;
   return expected ? Code::MOL0617 : Code::MOL0615;
 }

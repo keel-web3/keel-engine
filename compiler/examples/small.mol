@@ -59,8 +59,8 @@ fn near(a: q4, b: q4, reach: q4) -> bool {
 
 // Which way to turn to face a point: the sign of the cross of the nose and the way there.
 fn turn_to(heading: u8, dx: q4, dy: q4) -> q8 {
-  let ax = q8(max(-64, min(64, dx)))
-  let ay = q8(max(-64, min(64, dy)))
+  let ax = q8(max(-64, min(64, dx)), wrap)
+  let ay = q8(max(-64, min(64, dy)), wrap)
   return cos8(heading) * ay - sin8(heading) * ax
 }
 

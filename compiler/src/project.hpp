@@ -27,11 +27,18 @@ struct SpriteFix {
   std::vector<std::pair<std::string, std::string>> args;  // Named argument, as written.
 };
 
+// A change `fmt --numbers` can make: this span becomes this text. A span with no width is an insertion.
+struct NumberFix {
+  Span span;
+  std::string text;
+};
+
 struct Project {
   std::string target;        // The target applied, or empty.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
   std::vector<SpriteFix> sprites;
+  std::vector<NumberFix> number_fixes;  // Filled by the checker: what keeps today's result, where a number rule refuses it.
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
   std::unique_ptr<Types> types;

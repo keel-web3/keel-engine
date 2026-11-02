@@ -241,7 +241,7 @@ std::string format_expr(const Expr& e) {
     case EK::Index:
       return format_expr(*e.kids[0]) + "[" + format_expr(*e.kids[1]) + "]";
     case EK::Call:
-      return format_expr(*e.kids[0]) + "(" + join_exprs(e.kids, e.arg_names, e.arg_mut, 1) + ")";
+      return format_expr(*e.kids[0]) + "(" + join_exprs(e.kids, e.arg_names, e.arg_mut, 1) + (e.word.empty() ? "" : ", " + e.word) + ")";
     case EK::Unary:
       return e.text + format_expr(*e.kids[0]);
     case EK::Binary:

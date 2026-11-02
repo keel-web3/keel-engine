@@ -116,6 +116,66 @@ template <class T> inline T to_int(double x) {
   return T(uint64_t(low));
 }
 
+// A word on a conversion. Clamp stops at the type's ends where wrapping would come back round. NaN gives 0.
+template <class T, class S> constexpr T clamp_int(S x) {
+  if (std::cmp_less(x, std::numeric_limits<T>::min())) return std::numeric_limits<T>::min();
+  if (std::cmp_greater(x, std::numeric_limits<T>::max())) return std::numeric_limits<T>::max();
+  return T(x);
+}
+template <class T> inline T clamp_real(double x) {
+  if (x != x) return T(0);
+  double whole = std::trunc(x);
+  if (whole <= double(std::numeric_limits<T>::min())) return std::numeric_limits<T>::min();
+  if (whole >= double(std::numeric_limits<T>::max())) return std::numeric_limits<T>::max();
+  return T(whole);
+}
+inline int16_t clamp_fixed(double x, int frac) {
+  if (x != x) return 0;
+  double scaled = x * double(1 << frac);
+  if (scaled >= 32767.0) return 32767;
+  if (scaled <= -32768.0) return -32768;
+  return to_fixed(x, frac);
+}
+template <class S> constexpr int16_t clamp_to_fixed(S x, int frac) {
+  if (std::cmp_greater(x, 32767 >> frac)) return 32767;
+  if (std::cmp_less(x, -32768 >> frac)) return -32768;
+  return int16_t(int32_t(x) * (1 << frac));
+}
+
+// Raw fixed point down by `by` bits. floor is a plain shift, so it's not here.
+enum class Step { ceil, trunc, round, near };
+constexpr int32_t step_down(int32_t raw, int by, Step how) {
+  int32_t down = raw >> by;
+  int32_t rest = raw - down * (1 << by);
+  int32_t half = 1 << (by - 1);
+  switch (how) {
+    case Step::ceil: return down + (rest != 0 ? 1 : 0);
+    case Step::trunc: return down + (raw < 0 && rest != 0 ? 1 : 0);
+    case Step::round: return down + (rest >= half ? 1 : 0);
+    default: return down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0));
+  }
+}
+
+// `known` in a run: the value has to survive the conversion. A shipped build doesn't come here.
+inline const char* known_table = "";
+inline uint64_t known_row = 0;
+struct KnownMiss {
+  std::string table, what;
+  uint64_t row;
+};
+inline std::vector<KnownMiss> known_missed;
+template <class T, class S> inline T known_check(T out, S from, int from_frac, int to_frac, const char* where) {
+  bool held = false;
+  if constexpr (std::is_floating_point_v<S>) {
+    held = double(from) == double(out) / double(1 << to_frac);
+  } else {
+    __extension__ typedef __int128 Wide;
+    held = Wide(from) * (1 << to_frac) == Wide(out) * (1 << from_frac);
+  }
+  if (!held && known_missed.size() < 64) known_missed.push_back({known_table, std::string("a `known` broke at ") + where, known_row});
+  return out;
+}
+
 inline double floor(double x) { return std::floor(x); }
 inline float floor(float x) { return std::floor(x); }
 inline double ceil(double x) { return std::ceil(x); }

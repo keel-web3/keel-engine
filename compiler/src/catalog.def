@@ -52,6 +52,7 @@ ENTRY(MOL0315, "not indexable", "Only arrays and lists can be indexed, and only 
 ENTRY(MOL0316, "not iterable", "`for` and `each` walk a list or array.", "Loop over a list.", false)
 ENTRY(MOL0317, "bad conversion", "Conversions work between number types only.", "Convert a number, or remove the conversion.", false)
 ENTRY(MOL0318, "pure code reads the world", "A fn, const, recipe or space is B = f(A), so it can't read the tick, rows or state.", "Pass the value in as a parameter.", false)
+ENTRY(MOL0319, "this conversion can lose a value", "With no word, a conversion has to keep every value. This one can't, so it has to say what happens: wrap keeps the low bits, clamp stops at the ends, trunc, floor, ceil and round pick a whole number, near picks the nearest value, and known claims it fits.", "Add the word that's meant, such as u8(x, wrap) or f32(x, near). `molten fmt --numbers` writes the one that keeps today's result.", false)
 ENTRY(MOL0325, "bit or power maths on fixed point", "A fixed-point number is a value, and its raw bits are that value over a power of two, so these would work on the wrong number.", "Multiply for a power. For bits, work in a whole number and convert.", false)
 ENTRY(MOL0328, "leading zero", "C reads 010 as 8, and other languages read it as 10 or refuse it.", "Write the number plainly, such as 8 or 0x8.", false)
 
@@ -127,4 +128,5 @@ ENTRY(MOL0613, "replay doesn't repeat", "Same source, same seed and same inputs 
 ENTRY(MOL0614, "bad replay file", "A replay is molten-replay@1: its entry, seed, frames and inputs, and each input names something the build has.", "Make it again with `molten step`, or fix what the message names.", false)
 ENTRY(MOL0615, "a run broke an always", "An always line says what stays true, and a replay holds it on every row after every tick.", "Fix the rule that broke it. `molten snapshot` shows that row at that frame.", false)
 ENTRY(MOL0616, "a test must fail before the fix", "A test that never failed proves nothing, so a replay counts as a test only after it failed on the code it's fixing.", "Run `molten replay FILE --mark-fail` on the broken code, then fix it.", false)
+ENTRY(MOL0618, "a run broke a known", "`known` claims a value fits. A shipped build takes that on trust, so step, replay and test check each one.", "Fix the value, or the claim: use a word that says what to do when it doesn't fit.", false)
 ENTRY(MOL0617, "a run missed what it expected", "A replay's expect lines say what a path holds at a frame, and this one held something else.", "Fix the code, or the expect line if it's wrong.", false)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 #include <set>
 
 #include "format.hpp"
@@ -734,6 +735,27 @@ class CLower {
     throw Unreached{e.span, "`" + name + "` doesn't reach " + project_.target};
   }
 
+  static std::string c_limit(Exact v) {
+    if (v == -(Exact(1) << 31)) return "(-2147483647L - 1)";
+    return exact_text(v) + (v > 2147483647 ? "UL" : "L");
+  }
+
+  // `x`, stopped at the ends of `to`. Unsigned 32 bits has to be compared as that, and steps are worked out at 32 bits.
+  std::string clamped(const Expr& x, const Type* to) {
+    Bounds fits = bounds_of(to);
+    std::string v = expr(x);
+    int by = to->frac - x.type->frac;
+    bool wide_u = x.type->bits == 32 && !x.type->is_signed;
+    if (by == 0 || (by < 0 && false)) {
+      if (wide_u) return "rt_clampu32((uint32_t)(" + v + "), " + c_limit(fits.hi) + ")";
+      Exact hi = fits.hi > 2147483647 ? Exact(2147483647) : fits.hi;
+      return "rt_clamp32((int32_t)(" + v + "), " + c_limit(fits.lo) + ", " + c_limit(hi) + ")";
+    }
+    if (by < 0) return "rt_clamp32((int32_t)(" + v + ") >> " + std::to_string(-by) + ", " + c_limit(fits.lo) + ", " + c_limit(fits.hi > 2147483647 ? Exact(2147483647) : fits.hi) + ")";
+    std::string held = wide_u ? "(int32_t)rt_clampu32((uint32_t)(" + v + "), 32767UL)" : "rt_clamp32((int32_t)(" + v + "), -32768L, 32767L)";
+    return "rt_clamp32(" + held + " * " + std::to_string(1 << by) + "L, " + c_limit(fits.lo) + ", " + c_limit(fits.hi) + ")";
+  }
+
   std::string call(const Expr& e) {
     if (e.ref == Ref::Method) {
       if (e.kids[0]->text == "first") return first_row(e);
@@ -743,8 +765,11 @@ class CLower {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
         std::string type = ctype(e.type, e.span);
+        if (e.word == "clamp" && is_int(x.type)) return "(" + type + ")" + clamped(x, e.type);
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
           int by = e.type->frac - x.type->frac;
+          static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+          if (auto hit = how.find(e.word); by < 0 && hit != how.end()) return "(" + type + ")rt_step_down(" + expr(x) + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")";
           return by > 0 ? "(" + type + ")((uint16_t)(" + expr(x) + ") << " + std::to_string(by) + ")" : "(" + type + ")((int16_t)(" + expr(x) + ") >> " + std::to_string(-by) + ")";
         }
         return "(" + type + ")(" + expr(x) + ")";

@@ -553,22 +553,73 @@ class Lowering {
     return out;
   }
 
+  bool saw_known_ = false;  // A tool build: this rule has a `known`, so its loop says which row it's on.
+
+  // Math.floor and friends need a number and give a whole one, so `to_int` keeps its one spelling.
+  std::string real_word(const Expr& e, const std::string& src) {
+    if (e.word == "floor") return "Math.floor(" + src + ")";
+    if (e.word == "ceil") return "Math.ceil(" + src + ")";
+    if (e.word == "round") return "M.round(" + src + ")";
+    return src;
+  }
+
+  std::string limit(long long v, bool big) { return std::to_string(v) + (big ? "n" : ""); }
+  std::string limit(const Type* t, bool high, bool big) {
+    Bounds b = bounds_of(t);
+    return exact_text(high ? b.hi : b.lo) + (big ? "n" : "");
+  }
+
+  // A conversion of `src`, a value of the type its argument has (a number, if that's real). `e.word` says what it does.
+  std::string cast_text(const Expr& e, const std::string& src) {
+    const Expr& x = *e.kids[1];
+    const Type* from = x.type;
+    const Type* to = e.type;
+    const std::string& word = e.word;
+    int by = to->frac - from->frac;
+    bool small_from = !wide(from);
+    if (word == "clamp") {
+      if (is_float(from)) {
+        if (to->frac > 0) return "M.clamp_fixed(" + src + ", " + std::to_string(to->frac) + ")";
+        return wide(to) ? "M.clamp_real64(" + src + ", " + limit(to, false, true) + ", " + limit(to, true, true) + ")" : "M.clamp_real(" + src + ", " + limit(to, false, false) + ", " + limit(to, true, false) + ")";
+      }
+      bool big = wide(to) || wide(from);
+      std::string value = src;
+      if (to->frac > 0 && from->frac == 0) {
+        // Whole numbers to steps, with the sum on BigInt where a number could round.
+        value = "(" + (wide(from) ? src : "BigInt(" + src + ")") + " * " + std::to_string(1 << to->frac) + "n)";
+        big = true;
+      } else if (by > 0) value = "(" + src + " * " + std::to_string(1 << by) + ")";
+      else if (by < 0) value = "(" + src + " >> " + std::to_string(-by) + ")";
+      std::string out = "M.clamp_int(" + value + ", " + limit(to, false, big) + ", " + limit(to, true, big) + ")";
+      if (wide(to)) return "BigInt(" + out + ")";
+      return big ? "Number(" + out + ")" : out;
+    }
+    if (is_float(from) && to->frac > 0) return "M.to_fixed(" + src + ", " + std::to_string(to->frac) + ")";
+    if (is_float(from) && is_int(to)) return to_int(real_word(e, src), to);
+    if (from->frac > 0 && is_float(to)) return "(" + src + " / " + std::to_string(1 << from->frac) + ")";
+    if (by != 0 && is_int(to) && is_int(from)) {
+      if (by > 0) return wrapped(to, (small_from ? src : convert(src, from, project_.types->i32())) + " * " + std::to_string(1 << by));
+      static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+      auto hit = how.find(word);
+      std::string down = hit != how.end() ? "M.step_down(" + src + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")" : src + " >> " + std::to_string(-by);
+      return wide(to) ? wrapped(to, "BigInt(" + down + ")") : wrapped(to, down);
+    }
+    return convert(src, from, to);
+  }
+
   std::string call_expr(const Expr& e) {
     switch (e.ref) {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
-        if (is_float(x.type) && e.type->frac > 0) return "M.to_fixed(" + as(x, project_.types->f64(), 0) + ", " + std::to_string(e.type->frac) + ")";
-        if (is_float(x.type) && is_int(e.type)) return to_int(as(x, project_.types->f64(), kPrimary), e.type);
-        if (x.type->frac > 0 && is_float(e.type)) return "(" + expr(x, kPrimary) + " / " + std::to_string(1 << x.type->frac) + ")";
-        if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
-          int by = e.type->frac - x.type->frac;
-          if (by > 0) return wrapped(e.type, (wide(x.type) ? convert(expr(x, kPrimary), x.type, project_.types->i32()) : expr(x, kMul)) + " * " + std::to_string(1 << by));
-          return wide(e.type) ? wrapped(e.type, "BigInt(" + expr(x, kPrimary) + " >> " + std::to_string(-by) + ")") : wrapped(e.type, expr(x, kPrimary) + " >> " + std::to_string(-by));
-        }
         if (x.type->kind == TK::Enum) return wide(e.type) ? "BigInt(" + expr(x, 0) + ")" : expr(x, 0);
         if (x.type->kind == TK::Bool) return wide(e.type) ? "(" + expr(x, kTernary + 1) + " ? 1n : 0n)" : "(" + expr(x, kTernary + 1) + " ? 1 : 0)";
         if (!is_numeric(e.type) || !is_numeric(x.type)) return expr(x, 0);
-        return convert(expr(x, kPrimary), x.type, e.type);
+        std::string src = is_float(x.type) ? as(x, project_.types->f64(), kPrimary) : expr(x, kPrimary);
+        if (e.word != "known" || !reached_.tools) return cast_text(e, src);
+        // In a run, a miss is reported. Shipped, it's the same conversion with no check.
+        saw_known_ = true;
+        const std::string& path = project_.files[size_t(e.span.file)].path;
+        return "((x_) => M.known(" + cast_text(e, "x_") + ", x_, " + std::to_string(x.type->frac) + ", " + std::to_string(e.type->frac) + ", " + js_string(path.substr(path.rfind('/') + 1) + ":" + std::to_string(e.span.line) + ": " + format_expr(e)) + "))(" + src + ")";
       }
       case Ref::Fn:
         return name_of(*e.decl) + "(" + call_args(e) + ")";
@@ -1984,7 +2035,9 @@ class Lowering {
         cond += pad(2) + "if (!(" + test(*rule.cond, 0) + ")) continue\n";
       }
       std::string body;
+      saw_known_ = false;
       block(rule.body, 2, body);
+      if (saw_known_) prelude_ = pad(2) + "M.known_at(" + js_string(kind.name) + ", r)\n" + prelude_;
       std::string fn = prefix() + "rule_" + kind.name + "_" + rule.name;
       (rule.paused ? world.paused : world.rules).push_back(fn + "(w." + world_name() + table + world_args() + ")");
       rules_ += "// rule " + rule.name + ". From " + source_line(rule) + ", " + id + ".\nexport function " + fn + "(t" + any() + row_params() + ") {\n  for (let r = 0; r < t.count; r += 1) {\n" + prelude_ + cond + body + "  }\n}\n\n";
