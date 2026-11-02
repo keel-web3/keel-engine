@@ -212,8 +212,6 @@ test('a Core already running is used, and left running', async () => {
   await app.evaluate(({ app: a }) => { a.isQuitting = true }) // leaves Core running, as a crash of this window would
   process.kill(await app.evaluate(() => process.pid), 'SIGKILL')
   const again = await launch(p)
-  // On Windows the test runner takes Core down with the window, so a new one starts on the same project.
-  if (process.platform === 'win32') { await quit(again.app); return }
   expect(await again.page.evaluate(() => window.require('electron').ipcRenderer.invoke('core-pid'))).toBe(pid)
   await quit(again.app)
   expect(() => process.kill(pid, 0)).not.toThrow()

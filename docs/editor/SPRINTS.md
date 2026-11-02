@@ -116,7 +116,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E2. Core and shell
 
-**Status:** the look is started. `editor/shell` has all eight views from the mockup in the real dock, on sample data. Nothing behind them is real yet: this sprint's core, and the later sprints, replace the samples view by view. `editor/shell` still leans on `editor/e0` for the viewport, native add-on and cursors, and the folder split gets tidied here. [private]
+**Status:** built, gate not fully passed. Core, the CLI, the shell, `editor-perf` and `ref-1m` work on Mac, Windows and Linux, and the baseline is recorded. Open: Snap Layouts, a save dialog, pinch zoom, and the check against Apple's and Microsoft's guides. See [E2-RESULTS.md](E2-RESULTS.md). The views still show sample data, and later sprints replace them. `editor/shell` still leans on `editor/e0` for the viewport, native add-on and cursors, and the folder split gets tidied here. [private]
 
 - C++ Core: commands, undo, op log, caches.
 - `keel-editor@1`: JSON-RPC, shared memory ring, Arrow tables.

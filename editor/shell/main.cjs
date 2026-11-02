@@ -176,7 +176,7 @@ async function openCore(dir) {
     if (!attached) {
       if (!fs.existsSync(coreExe)) throw new Error(`Core isn't built: ${coreExe}`)
       if (!fs.existsSync(dir)) throw new Error(`No project at ${dir}`)
-      const child = spawn(coreExe, ['--project', dir], { stdio: ['ignore', 'ignore', 'inherit'] })
+      const child = spawn(coreExe, ['--project', dir], { stdio: ['ignore', 'ignore', 'inherit'], detached: true, windowsHide: true }) // outlives a crash of this window
       core.child = child
       core.owned = true
       child.on('error', () => {})

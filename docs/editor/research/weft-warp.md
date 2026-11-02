@@ -40,6 +40,8 @@ Ordered by need. These are requests, and this session changes nothing in the Wef
 5. Node graph on a surface, from flat arrays.
 6. Sweep off for rows and fields, kept on action buttons.
 7. Code editor binding, likely Monaco or CodeMirror.
+8. Delegated events across documents. Weft listens on the main document only, so panels in a floating window need `editor/shell/src/delegate.ts`.
+9. A compiler binary for Windows and Linux. Those systems use a page built on Mac for now.
 
 ## Fallback
 

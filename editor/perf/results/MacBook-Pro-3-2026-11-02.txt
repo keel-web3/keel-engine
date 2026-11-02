@@ -1,0 +1,13 @@
+editor-perf  PASS
+MacBook-Pro-3 · Apple M3 Pro · 11 cores · load 4.21 -> 5.65 (limit 12) · refresh 8.3 ms
+commit 140fb877b8ed · build 2b5ff2b2a9ce · fixture defb9a01e013 · 5 rounds
+
+ok   cold start with a project open                           median      288 ms  worst     5277  line 2500
+ok   idle memory, all processes                               median   470.64 MB  worst   487.97  line 500
+ok   1M-row scroll, frame work p99                            median      1.3 ms  worst      1.4  line 8.33
+ok   1M-row scroll, frame gap p99 (dropped frames)            median     10.1 ms  worst     10.3  line 12.45
+ok   panel open, p99                                          median     18.4 ms  worst     18.5  line 66
+ok   graph 5,000 nodes, pan, frame work p99                   median      1.2 ms  worst      1.2  line 8.33
+ok   graph 5,000 nodes, pan, frame gap p99 (dropped frames)   median     10.3 ms  worst     10.3  line 12.45
+
+jump stress (every page a miss), work p99 1.8 ms; zoomed pan, work p99 0.5 ms; page cache reads/hits in the fling 240/765
