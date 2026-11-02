@@ -9,6 +9,9 @@ type Target = { id: string; label: string; on: boolean; ready: boolean; why: str
 type List = { entry: string | null; default: string; playing: string | null; targets: Target[]; error?: string }
 
 export const list = state<List | null>(null)
+/** When the build began, and how long the last one took, in seconds. */
+const startedAt = state(0), took = state(0), now = state(Date.now())
+setInterval(() => { if (startedAt.value) now.value = Date.now() }, 250)
 /** What the play session is doing: building, playing, stopped or failed. */
 export const play = state<{ id: string; state: string; message?: string; frames?: string | null } | null>(null)
 
@@ -17,6 +20,9 @@ export async function refresh() { list.value = await ipc.invoke('play-targets') 
 
 ipc.on('play-state', (_e: unknown, m: { id: string; state: string; message?: string; frames?: string | null }) => {
   play.value = m
+  if (m.state !== 'playing') paused.value = false
+  if (m.state === 'building') startedAt.value = Date.now()
+  else if (startedAt.value) { took.value = (Date.now() - startedAt.value) / 1000; startedAt.value = 0 }
   status.value = m.state === 'failed' ? `Play failed: ${m.message}` : m.state === 'building' ? `Building for ${labelOf(m.id)}` : m.state === 'playing' ? `Playing on ${labelOf(m.id)}` : 'Stopped'
 })
 
@@ -37,6 +43,19 @@ export async function startBuild(id?: string) {
 }
 export const stopPlay = () => ipc.invoke('play-stop')
 export const busy = () => play.value?.state === 'building' || play.value?.state === 'playing'
+/** Pause and Step work on a game that plays inside the editor. */
+export const paused = state(false)
+export const canPause = () => play.value?.state === 'playing' && !!play.value.frames
+export function togglePause() {
+  if (!canPause()) return
+  paused.value = !paused.value
+  ipc.send('play-input', `p ${paused.value ? 1 : 0}`)
+}
+export function stepOnce() {
+  if (!canPause()) return
+  if (!paused.value) togglePause()
+  ipc.send('play-input', 'n')
+}
 
 const set = async (change: object) => { list.value = await ipc.invoke('play-set', change) }
 const shown = derived(() => list.value?.targets ?? [])
@@ -80,11 +99,13 @@ export function PlayControls() {
   return (
     <>
       <div class="tg"><span class="dim">Target</span><button class="btn ghost" data-testid="play-target" onClick={openTargets}>{shownId.value ? labelOf(shownId.value) : 'None'} ▾</button></div>
-      <div class="tg">
-        {busy()
-          ? <button class="btn pri" data-testid="play" onClick={stopPlay}>■ {play.value?.state === 'building' ? 'Building' : 'Stop'}</button>
-          : <><button class="btn pri" data-testid="play" title={`Play ${shownId.value ? labelOf(shownId.value) : 'the default target'} inside the editor`} onClick={() => startPlay()}>▶ Play</button><button class="btn ghost" data-testid="build" title={`Build for ${shownId.value ? labelOf(shownId.value) : 'the default target'} and open it`} onClick={() => startBuild()}>Build</button></>}
+      <div class="tg play-group" role="group" aria-label="Play">
+        <button class={`pb${busy() ? ' on' : ''}`} data-testid="play" title={busy() ? 'Stop (Cmd+P)' : `Play ${shownId.value ? labelOf(shownId.value) : 'the default target'} inside the editor (Cmd+P)`} aria-pressed={busy()} onClick={() => (busy() ? stopPlay() : startPlay())}>{play.value?.state === 'building' ? <i class="spin" /> : busy() ? '■' : '▶'}</button>
+        <button class={`pb${paused.value ? ' on' : ''}`} data-testid="pause" title="Pause (Cmd+Shift+P)" aria-pressed={paused.value} disabled={!canPause()} onClick={togglePause}>❚❚</button>
+        <button class="pb" data-testid="step" title="Step one tick (Cmd+Alt+P)" disabled={!canPause()} onClick={stepOnce}>▶❚</button>
+        <span class="play-note" data-testid="play-note">{play.value?.state === 'building' ? `Building ${labelOf(play.value.id)} · ${Math.max(0, (now.value - startedAt.value) / 1000).toFixed(0)} s` : paused.value ? 'Paused' : play.value?.state === 'playing' && took.value ? `Built in ${took.value.toFixed(1)} s` : ''}</span>
       </div>
+      <div class="tg"><button class="btn ghost" data-testid="build" disabled={busy()} title={`Build for ${shownId.value ? labelOf(shownId.value) : 'the default target'} and open it`} onClick={() => startBuild()}>Build</button></div>
     </>
   )
 }

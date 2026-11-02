@@ -22,7 +22,7 @@ const frames = [['fight', 'native-fight.jpg', "The player's ship flying over Ear
 const parts = [['Engine pod', 39.5, 60, 7, 12.4], ['Engine pod', 53.5, 60, 7, 12.4], ['Hull', 33, 52.5, 34, 7.5], ['Fins', 47.5, 74, 5, 12]] as const
 
 /** Draws readback frames. The surface and child paths show nothing here: the native picture sits over this box. */
-export function readback(c: HTMLCanvasElement, file: string) {
+export function readback(c: HTMLCanvasElement, file: string, onFrame?: (w: number, h: number) => void) {
   const fs = nodeRequire('node:fs')
   const fd = fs.openSync(file, 'r')
   const head = new Uint32Array(16)
@@ -38,6 +38,7 @@ export function readback(c: HTMLCanvasElement, file: string) {
       const d = image!.data
       for (let i = 0; i < pixels.length; i += 4) { d[i] = pixels[i + 2]; d[i + 1] = pixels[i + 1]; d[i + 2] = pixels[i]; d[i + 3] = 255 }
       g.putImageData(image!, 0, 0)
+      onFrame?.(w, h)
     }
     id = requestAnimationFrame(tick)
   }

@@ -1,5 +1,5 @@
 // The game Play runs inside the editor, in the viewport's place, drawn from the frames it hands over. Keys and clicks go back to it. [private]
-import { effect, onMount } from 'weft'
+import { effect, onMount, state } from 'weft'
 import { play } from './Play'
 import { ipc } from './store'
 import { readback } from './Viewport'
@@ -16,27 +16,44 @@ const held = new Set<string>()
 /** Lets go of every key, so nothing stays held when the game loses focus. */
 const release = () => { for (const n of held) send(`k 0 ${n}`); held.clear() }
 
+// Aspect ratios to try the game at, as in Unity's Game view. Free fills the space.
+const aspects = [['Free', 0], ['16:9', 16 / 9], ['16:10', 16 / 10], ['4:3', 4 / 3], ['Phone 19.5:9', 19.5 / 9], ['Phone tall 9:19.5', 9 / 19.5]] as const
+const remembered = () => { try { return localStorage.getItem('keel.game.aspect') ?? 'Free' } catch { return 'Free' } }
+const aspect = state(remembered())
+const fps = state(0)
+const shown = state('')
+
 export function Game() {
   let box: HTMLDivElement | undefined, canvas: HTMLCanvasElement | undefined
+  /** The biggest box of the chosen aspect that fits, in CSS pixels; the game draws it at device pixels. */
   const size = () => {
     const r = box!.getBoundingClientRect(), d = box!.ownerDocument.defaultView!.devicePixelRatio
-    if (r.width > 2 && r.height > 2) send(`s ${Math.round(r.width * d)} ${Math.round(r.height * d)}`)
+    const want = aspects.find(([n]) => n === aspect.value)?.[1] || 0
+    let w = r.width, h = r.height - 26
+    if (want) { if (w / h > want) w = h * want; else h = w / want }
+    if (w < 2 || h < 2) return
+    canvas!.style.width = `${Math.round(w)}px`
+    canvas!.style.height = `${Math.round(h)}px`
+    send(`s ${Math.round(w * d)} ${Math.round(h * d)}`)
   }
   onMount(() => {
     let stop: (() => void) | null = null
     const ro = new ResizeObserver(size)
     ro.observe(box!)
+    effect(() => { aspect.value; size() })
+    let count = 0
+    const every = setInterval(() => { fps.value = count; count = 0 }, 1000)
     effect(() => {
       const p = play.value
       stop?.()
       stop = null
       if (p?.state === 'playing' && (p as any).frames) {
-        stop = readback(canvas!, (p as any).frames)
+        stop = readback(canvas!, (p as any).frames, (w, h) => { count += 1; shown.value = `${w}×${h}` })
         size()
         canvas!.focus()
       }
     })
-    return () => { stop?.(); ro.disconnect() }
+    return () => { stop?.(); ro.disconnect(); clearInterval(every) }
   })
   // Escape stays the editor's: out of full screen, or away from the game. The game never sees it.
   const key = (down: boolean) => (e: KeyboardEvent) => {
@@ -59,7 +76,14 @@ export function Game() {
     <div class="game" ref={box} data-testid="game">
       <canvas ref={canvas} class="game-pic" tabIndex={0} data-testid="game-picture" onKeyDown={key(true)} onKeyUp={key(false)} onPointerUp={click} onBlur={release} />
       {!inEditor() && <div class="game-idle">{play.value?.state === 'building' ? 'Building…' : 'Press Play to run the game here'}</div>}
-      {inEditor() && <button class="game-full" title="Full screen (Esc to leave)" data-testid="game-full" onClick={() => box!.requestFullscreen()}>⛶</button>}
+      <div class="game-bar">
+        <select aria-label="Aspect" data-testid="game-aspect" value={aspect.value} onChange={(e: Event) => { aspect.value = (e.currentTarget as HTMLSelectElement).value; try { localStorage.setItem('keel.game.aspect', aspect.value) } catch {} }}>
+          {aspects.map(([n]) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <span class="sp" />
+        {inEditor() && <span class="mono dim3" data-testid="game-stats">{fps.value} fps · {shown.value}</span>}
+        <button title="Full screen (Esc to leave)" data-testid="game-full" disabled={!inEditor()} onClick={() => box!.requestFullscreen()}>⛶</button>
+      </div>
     </div>
   )
 }

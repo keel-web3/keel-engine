@@ -359,6 +359,10 @@ int main(int, char**) {
       const auto now = Clock::now();
       debt = std::min(debt + std::chrono::duration<double>(now - then).count() * 60.0, 12.0);
       then = now;
+      if (editor != nullptr && editor->paused()) {
+        debt = 0;  // Paused in the editor: only the ticks it asks for, one at a time.
+        for (int n = editor->steps(); n > 0; n -= 1) app->step_player(pad);
+      }
       for (; debt >= 1; debt -= 1) {
         if (app->scripted() && !handed) {
           app->step_script();

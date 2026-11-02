@@ -4,6 +4,8 @@
 //   k 1 Left     a key down by SDL scancode name (k 0 for up)
 //   c 0.5 0.25   a click, as a fraction of the picture
 //   s 1280 720   the size the editor shows it at
+//   p 1          pause (p 0 runs again)
+//   n            one tick, while paused
 // POSIX only for now: Windows keeps its own window.
 #pragma once
 #include <SDL3/SDL.h>
@@ -50,6 +52,9 @@ class Link {
     return std::exchange(clicks_, {});
   }
   bool gone() const { return gone_.load(); }
+  bool paused() const { return paused_.load(); }
+  /** Ticks asked for one at a time while paused. */
+  int steps() { return steps_.exchange(0); }
 
   /** One frame, rows top first in RGBA. */
   void show(const std::vector<std::uint8_t>& rgba, int w, int h) {
@@ -91,6 +96,12 @@ class Link {
           std::cin >> x >> y;
           std::lock_guard<std::mutex> l(lock_);
           clicks_.emplace_back(x, y);
+        } else if (kind == "p") {
+          int on = 0;
+          std::cin >> on;
+          paused_ = on != 0;
+        } else if (kind == "n") {
+          steps_ += 1;
         } else if (kind == "s") {
           int w = 0, h = 0;
           std::cin >> w >> h;
@@ -104,7 +115,8 @@ class Link {
   std::string file_;
   bool keys_[SDL_SCANCODE_COUNT] = {};
   std::atomic<int> width_{1280}, height_{720};
-  std::atomic<bool> pressed_{false}, gone_{false};
+  std::atomic<bool> pressed_{false}, gone_{false}, paused_{false};
+  std::atomic<int> steps_{0};
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::uint8_t* mem_ = nullptr;
