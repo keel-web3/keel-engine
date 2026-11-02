@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "kallistios",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,22 @@
   "lane": "open",
   "toolchain": {
     "name": "KallistiOS",
-    "host": "pc"
+    "host": "pc",
+    "version": "v2.2.2 c23410b3aa, sh-elf gcc 13.2.0",
+    "probe": "/opt/toolchains/dc/sh-elf/bin/sh-elf-gcc"
   },
-  "tester": null,
-  "proven": []
+  "tester": "flycast",
+  "proven": [
+    "replay on Flycast 2.7 with its HLE BIOS, 2026-11-01"
+  ],
+  "machine": {
+    "plat": "dreamcast"
+  },
+  "budgets": {
+    "rom": 671088640,
+    "ram": 14680064,
+    "texture": 4194304,
+    "tris": 8000,
+    "lines": 262
+  }
 }

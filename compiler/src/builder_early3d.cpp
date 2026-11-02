@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 
 #include "early3d.hpp"
 
@@ -46,16 +47,6 @@ for i in range(count):
         open(sys.argv[2], 'wb').write(bytes(head) + body)
         break
 )PY";
-
-struct Recipe {
-  const char* file;       // The build file's name, and its text.
-  const char* text;
-  const char* steps;      // Shell lines that make the image.
-  const char* artifact;
-  const char* elf;
-  const char* size;       // The binutils `size` for it.
-  const char* also = "";  // Anything else the image needs beside it.
-};
 
 Recipe recipe_of(const std::string& plat) {
   if (plat == "n64") {
@@ -114,7 +105,7 @@ mkdir -p cd
 make -j8 2>&1 | tail -30
 )SH", "game.iso", "build/game.elf", "/opt/yaul-tool-chain/sh2eb-elf/bin/sh2eb-elf-size", "game.cue"};
   }
-  return {"", "", "", "", "", ""};
+  return fixed_recipe(plat);
 }
 
 long long field_of(const std::string& line, int at) {
@@ -130,6 +121,7 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
   Recipe r = recipe_of(plat);
   std::ofstream(dir / r.file, std::ios::binary) << r.text;
   if (plat == "ps1") std::ofstream(dir / "mkexe.py", std::ios::binary) << kMakeExe;
+  for (const auto& [name, text] : fixed_files(plat)) std::ofstream(dir / name, std::ios::binary) << text;
   std::string remote = "/tmp/molten-" + plat + "-" + std::to_string(::getpid());
   std::string script = std::string("#!/bin/bash\ncd ") + remote + "\n" + r.steps + "test -f " + r.artifact + " || exit 1\ntest $(stat -c %s " + r.artifact + ") -lt 67108864 || { echo the image is far too big; exit 1; }\n" + r.size + " " + r.elf + " | tail -1 > size.txt\n";
   std::ofstream(dir / "build.sh", std::ios::binary) << script;
@@ -169,6 +161,12 @@ const Builder* early_builder(const TargetProfile& t) {
   if (t.builder == "psn00bsdk") return &psn00b;
   if (t.builder == "blocksds") return &blocks;
   if (t.builder == "yaul") return &yaul;
+  if (fixed_builder_name(t.builder) != nullptr) {
+    static std::map<std::string, Builder> made;
+    auto at = made.find(t.builder);
+    if (at == made.end()) at = made.emplace(t.builder, Builder{fixed_builder_name(t.builder), pc_ready, pc_compile}).first;
+    return &at->second;
+  }
   return nullptr;
 }
 
@@ -177,7 +175,7 @@ std::string early_plat_source(const std::string& plat) {
   if (plat == "ps1") return kPlatPs1;
   if (plat == "ds") return kPlatDs;
   if (plat == "saturn") return kPlatSaturn;
-  return "";
+  return fixed_plat_source(plat);
 }
 
 std::string early_defines(const std::string& plat) {
@@ -185,7 +183,7 @@ std::string early_defines(const std::string& plat) {
   if (plat == "ps1") return "#define PLAT_W 320\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 263\n#define PLAT_FRONT >\n";
   if (plat == "saturn") return "#define PLAT_W 320\n#define PLAT_H 224\n#define PLAT_FOCAL 160\n#define PLAT_LINES 263\n";
   if (plat == "ds") return "#define PLAT_W 256\n#define PLAT_H 192\n#define PLAT_FOCAL 137\n#define PLAT_LINES 263\n";
-  return "";
+  return fixed_defines(plat);
 }
 
 }  // namespace molten

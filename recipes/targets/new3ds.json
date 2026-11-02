@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "libctru",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,22 @@
   "lane": "homebrew",
   "toolchain": {
     "name": "devkitARM, libctru",
-    "host": "pc"
+    "host": "pc",
+    "version": "Docker image devkitpro/devkitarm, as 16-bit",
+    "probe": "/root/work/tools/t16/dkarm/root/opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc"
   },
-  "tester": "azahar",
-  "proven": []
+  "tester": "azahar-new3ds",
+  "proven": [
+    "replay on Azahar 2126.2 in New 3DS mode, 2026-11-01"
+  ],
+  "machine": {
+    "plat": "new3ds"
+  },
+  "budgets": {
+    "rom": 33554432,
+    "ram": 67108864,
+    "texture": 4194304,
+    "tris": 14000,
+    "lines": 240
+  }
 }
