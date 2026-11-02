@@ -1,0 +1,94 @@
+// Rule: melted code gives what its source gives, on each backend. Written by make-melted.mjs.
+module melted_ts
+
+const HEXC: f64 = 4294967295.0
+
+const SMALL: f64 = 0.1
+
+const BIG: f64 = 9007199254740992.0
+
+fn let_mul() -> f64 {
+  let n = f64(10000000000.0)
+  return n
+}
+
+fn let_add() -> f64 {
+  let n = f64(4000000000.0)
+  return n
+}
+
+fn ret_mul() -> f64 {
+  return 10000000000.0
+}
+
+fn neg_zero() -> f64 {
+  return -0.0
+}
+
+fn neg_zero_let() -> f64 {
+  let x = f64(-0.0)
+  return 1 / x
+}
+
+fn neg_zero_mul(a: f64) -> f64 {
+  return 1 / (a * -0.0)
+}
+
+fn count_half_turn(carried: f64, i: i64) -> f64 {
+  let s_2 = carried + 1
+  return s_2
+}
+
+fn count_half(n: f64) -> f64 {
+  let s = f64(0)
+  let turns_2 = fold(i in 0..i64(ceil(n)), carried = s, count_half_turn(carried, i))
+  return turns_2
+}
+
+fn count_big_turn(carried: f64, i: i64) -> f64 {
+  let s_2 = carried + 1
+  return s_2
+}
+
+fn count_big(n: f64) -> f64 {
+  let s = f64(0)
+  let turns_2 = fold(i in 0..i64(ceil(n)), carried = s, count_big_turn(carried, i))
+  return turns_2
+}
+
+fn sep() -> f64 {
+  return 1000000
+}
+
+fn binlit() -> f64 {
+  return 5
+}
+
+fn octlit() -> f64 {
+  return 15
+}
+
+fn hexc() -> f64 {
+  return HEXC + 1
+}
+
+fn big() -> f64 {
+  return BIG
+}
+
+fn let_big() -> f64 {
+  let n = f64(3000000000.0)
+  return n
+}
+
+fn mix3(a: f64, b: f64, c: f64) -> f64 {
+  return min(min(a, b), c)
+}
+
+fn round_half(a: f64) -> f64 {
+  return floor(a / 2)
+}
+
+fn product_big(a: f64, b: f64) -> f64 {
+  return a * b
+}
