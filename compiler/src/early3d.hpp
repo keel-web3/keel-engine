@@ -27,6 +27,10 @@ extern const char* const kLatteSolidV;
 extern const char* const kLatteSolidP;
 extern const char* const kLatteSpriteV;
 extern const char* const kLatteSpriteP;
+extern const char* const kXenosSolidV;
+extern const char* const kXenosSolidP;
+extern const char* const kXenosSpriteV;
+extern const char* const kXenosSpriteP;
 extern const char* const kPlatWiiu;
 extern const char* const kPlatPs3;
 extern const char* const kPlatXenon;
@@ -59,6 +63,8 @@ const char* shader_builder_name(const std::string& builder);
 std::string shader_plat_source(const std::string& plat);
 std::string shader_defines(const std::string& plat);
 std::vector<std::pair<std::string, std::string>> shader_files(const std::string& plat);
+// Turns one of kXenos* into the file libxenon loads, or gives "" and says why. See xenos_asm.cpp.
+std::string xenos_assemble(const std::string& source, std::string& error);
 
 int run_build_early3d(const TargetProfile& t, const Pack* pack, const Builder& builder, const Args& a);
 int run_fit_early3d(const TargetProfile& t, const Pack* pack, const Builder& builder, const Args& a);

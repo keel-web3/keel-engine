@@ -69,29 +69,28 @@ sprite_p.fpo: shaders.cg
 	$(CC) $(CFLAGS) -c $< -o $@
 )MK";
 
-// The Xbox 360's four programs are the one source compiled by a Microsoft-based HLSL compiler, which isn't open and isn't
-// on the PC, so they come from SHADERS: solid_v.vsu, solid_p.psu, sprite_v.vsu and sprite_p.psu. Everything else builds.
+// The Xbox 360's four programs come from Molten's own assembler (xenos_asm.cpp) as solid_v.vsu, solid_p.psu, sprite_v.vsu
+// and sprite_p.psu in the build folder, beside their source in .xe files.
 const char* const kMakeXenon = R"MK(export DEVKITXENON = /root/work/tools/es/xenon
 X = $(DEVKITXENON)
 CC = $(X)/bin/xenon-gcc
 SHELL = /bin/bash
 .SHELLFLAGS = -o pipefail -c
 BIN2S = /root/work/tools/fg/dkppc/opt/devkitpro/tools/bin/bin2s
-SHADERS ?= /root/work/tools/es/xenos-shaders
 MACHDEP = -DXENON -m32 -maltivec -fno-pic -mpowerpc64 -mhard-float
 CFLAGS = -O2 -w -Werror=implicit-function-declaration -Werror=int-conversion -Werror=incompatible-pointer-types $(MACHDEP) -I$(X)/usr/include -I.
 OBJS = game.o rt.o plat.o sheets.o
 SET = solid_v_vsu solid_p_psu sprite_v_vsu sprite_p_psu
 all: game.elf32
-objects: $(OBJS)
 $(SET:%=%.h):
 	printf 'extern const u8 %s[];\nextern const u8 %s_end[];\nextern const u32 %s_size;\n' $(@:.h=) $(@:.h=) $(@:.h=) > $@
 plat.o: $(SET:%=%.h)
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
-$(SET:%=%.o):
-	cp $(SHADERS)/$$(echo $(@:.o=) | sed 's/_\([vp]su\)$$/.\1/') $$(echo $(@:.o=) | sed 's/_\([vp]su\)$$/.\1/')
-	$(BIN2S) -a 32 $$(echo $(@:.o=) | sed 's/_\([vp]su\)$$/.\1/') | $(X)/bin/xenon-as -a32 -o $@
+%_vsu.o: %.vsu
+	$(BIN2S) -a 32 $< | $(X)/bin/xenon-as -a32 -o $@
+%_psu.o: %.psu
+	$(BIN2S) -a 32 $< | $(X)/bin/xenon-as -a32 -o $@
 game.elf: $(OBJS) $(SET:%=%.o)
 	$(CC) $^ -g $(MACHDEP) -Wl,--gc-sections -L$(X)/xenon/lib/32 -L$(X)/usr/lib -lxenon -lm -n -T $(X)/app.lds -o $@
 game.elf32: game.elf
@@ -116,7 +115,8 @@ Recipe shader_recipe(const std::string& plat) {
     return {"Makefile", kMakePs3, "make -j8 2>&1 | tail -30\n", "game.self", "game.elf", "/root/work/tools/es/ps3dev/ppu/bin/ppu-size", "EBOOT.BIN"};
   }
   if (plat == "xbox360") {
-    return {"Makefile", kMakeXenon, "make -j8 objects 2>&1 | tail -30\ntest -f /root/work/tools/es/xenos-shaders/solid_v.vsu || { echo 'the C built, but there is no Xenos shader set: the four programs need a Microsoft-based HLSL compiler'; exit 1; }\nmake -j8 2>&1 | tail -30\n", "game.elf32", "game.elf", "/root/work/tools/es/xenon/bin/xenon-size"};
+    // The unstripped ELF comes back too, for checking the image's headers and symbols.
+    return {"Makefile", kMakeXenon, "make -j8 2>&1 | tail -30\n", "game.elf32", "game.elf", "/root/work/tools/es/xenon/bin/xenon-size", "game.elf"};
   }
   return {"", "", "", "", "", ""};
 }
@@ -124,7 +124,19 @@ Recipe shader_recipe(const std::string& plat) {
 std::vector<std::pair<std::string, std::string>> shader_files(const std::string& plat) {
   // The source goes with every build, so the image's folder shows what its shaders were made from.
   if (plat == "wiiu") return {{"shaders.cg", kShaderSource}, {"solid.vsh", kLatteSolidV}, {"solid.psh", kLatteSolidP}, {"sprite.vsh", kLatteSpriteV}, {"sprite.psh", kLatteSpriteP}};
-  if (plat == "ps3" || plat == "xbox360") return {{"shaders.cg", kShaderSource}};
+  if (plat == "ps3") return {{"shaders.cg", kShaderSource}};
+  if (plat == "xbox360") {
+    std::vector<std::pair<std::string, std::string>> files = {{"shaders.cg", kShaderSource}};
+    const std::pair<const char*, const char*> set[] = {{"solid_v", kXenosSolidV}, {"solid_p", kXenosSolidP}, {"sprite_v", kXenosSpriteV}, {"sprite_p", kXenosSpriteP}};
+    for (const auto& [name, source] : set) {
+      std::string error, binary = xenos_assemble(source, error);
+      std::string base = name, ext = base.back() == 'v' ? ".vsu" : ".psu";
+      files.emplace_back(base + ".xe", source);
+      // A program that doesn't assemble is a fault in Molten; leaving its file out stops the build at make.
+      if (!binary.empty()) files.emplace_back(base + ext, binary);
+    }
+    return files;
+  }
   return {};
 }
 

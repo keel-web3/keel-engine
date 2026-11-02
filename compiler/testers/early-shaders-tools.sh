@@ -16,6 +16,8 @@ tar -tzf ps3toolchain/archives/psl1ght.tar.gz | head -1 | grep -q '^ps3dev-PSL1G
 # Xbox 360: libxenon's own toolchain script, gcc 16.2.0, then libxenon. Its bin2s isn't installed by these two steps.
 git clone https://github.com/Free60Project/libxenon libxenon && git -C libxenon checkout 1334a0ff48c467974b84cdf5927352196cc33eab
 (export PREFIX=$E/xenon PARALLEL=-j12; cd libxenon/toolchain && ./build-xenon-toolchain toolchain && ./build-xenon-toolchain libxenon)
+# Its shader set needs no tool: Molten assembles it. testers/xenos/check.sh fetches and builds Mesa's a2xx disassembler,
+# at a pinned commit, the first time it runs, and builds libxenon's cube example from the tree above as its control.
 # Wii U: decaf-emu's latte-assembler, for the shader set in Latte assembly. Newer gcc needs <cstdint> put in.
 git clone https://github.com/decaf-emu/decaf-emu decaf && git -C decaf checkout e6c528a20a41c34e0f9eb91dd3da40f119db2dee
 (cd decaf && for m in pugixml libbinrec spdlog cereal ovsocket gsl-lite addrlib excmd imgui cnl catch cpp-peglib fmt glslang tomlplusplus; do git submodule update --init --depth 1 libraries/$m; done)

@@ -20,7 +20,7 @@
   "toolchain": {
     "name": "libxenon",
     "host": "pc",
-    "version": "libxenon 1334a0ff48 and its build-xenon-toolchain (gcc 16.2.0)",
+    "version": "libxenon 1334a0ff48 and its build-xenon-toolchain (gcc 16.2.0); the shader set from Molten's own Xenos assembler",
     "probe": "/root/work/tools/es/xenon/bin/xenon-gcc"
   },
   "tester": null,
