@@ -23,8 +23,10 @@
     "version": "ps2dev v2.0.0",
     "probe": "/root/work/tools/fg/ps2dev/ee/bin/mips64r5900el-ps2-elf-gcc"
   },
-  "tester": null,
-  "proven": [],
+  "tester": "pcsx2",
+  "proven": [
+    "replay on PCSX2 2.8.2 with the owner's BIOS, 2026-11-01"
+  ],
   "machine": {
     "plat": "ps2"
   },

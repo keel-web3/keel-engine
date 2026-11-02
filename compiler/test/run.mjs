@@ -642,7 +642,7 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     return head.length === 16 + 32768 && head[6] === 0x12 && head[7] === 8 && head[10] === 0x90
   })())
   check('licensed targets show locked', ['switch', 'switch2', 'ps4', 'ps5', 'xbox-one', 'xbox-series'].every((id) => row(id).locked === true))
-  check('gbc says what proves it', row('gbc').proven.length > 0 && row('ps2').proven.length === 0)
+  check('gbc says what proves it', row('gbc').proven.length > 0 && row('xbox360').proven.length === 0)
   const pack = join(here, 'standin_pack')
   const packed = (...args) => spawnSync(bin, args, { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
   const unlocked = JSON.parse(packed('targets', '--json').stdout).targets.find((t) => t.id === 'switch')
