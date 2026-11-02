@@ -37,5 +37,35 @@
     "texture": 8388608,
     "tris": 20000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "nxdk",
+      "role": "toolchain",
+      "name": "nxdk",
+      "version": "f8c52e4be65bab7d6e10455db8d86d69d232bbe3",
+      "host": "pc",
+      "gap": "nxdk is pinned by its full git commit, not an archive sha256"
+    },
+    {
+      "id": "xemu",
+      "role": "tester",
+      "name": "xemu",
+      "version": "0.8.139",
+      "host": "pc",
+      "check": "xemu.AppImage",
+      "from": "the release AppImage, sha256 as testers/xemu/install.sh pins it, and GitHub's asset digest agrees",
+      "assets": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/xemu-project/xemu/releases/download/v0.8.139/xemu-0.8.139-x86_64.AppImage",
+            "sha256": "220282aacf09b30b35c55ba900a774fb6940c70deca1408bc70a4c9cc67c322f",
+            "bytes": 17971704,
+            "unpack": "appimage",
+            "as": "xemu.AppImage"
+          }
+        ]
+      }
+    }
+  ]
 }

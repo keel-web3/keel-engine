@@ -789,8 +789,8 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     mkdirSync(join(folder, 'ps2'), { recursive: true })
     mkdirSync(join(folder, 'xbox'), { recursive: true })
     const empty = JSON.parse(named({ KEEL_TESTERS_DIR: folder }).stdout).targets
-    check('a BIOS tester with no file is not ready', ['ps2', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
-    check('a target that needs no file says nothing', !('testerReady' in empty.find((t) => t.id === 'gbc')))
+    check('a BIOS tester with no file is not ready', ['ps2', 'ps3', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
+    check('a target that needs no file and pins no tester says nothing', !('testerReady' in empty.find((t) => t.id === 'android')))
     writeFileSync(join(folder, 'ps2', 'bios.bin'), 'x')
     writeFileSync(join(folder, 'xbox', 'bios.bin'), 'x')
     const some = named({ KEEL_TESTERS_DIR: folder })
@@ -888,6 +888,15 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   check('no colours where the identity has none', held.colours === undefined)
   const nowhere = molten('parts', 'box', 'examples/crate.mol', '--seed', '1', '--art', join(scratch, 'no/such/dir/art'))
   check('parts --art says when it can\'t write', nowhere.code !== 0 && nowhere.out.includes("can't write"), nowhere.out.slice(0, 300))
+}
+
+// --- Tools on demand: `molten tools` against a release server on this machine. ---
+
+if (!only) {
+  const r = spawnSync('node', [join(here, 'tools/run.mjs'), '--bin', bin], { encoding: 'utf8' })
+  const lines = r.stdout.split('\n').filter((l) => l.startsWith('pass  ') || l.startsWith('FAIL  '))
+  check('tools: every check ran', r.status !== null && lines.length >= 40, (r.stdout + r.stderr).slice(-600))
+  for (const line of lines) check(`tools: ${line.slice(6).split(':')[0]}`, line.startsWith('pass'), line)
 }
 
 // --- The numbers vectors, on every backend this machine has. ---

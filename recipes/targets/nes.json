@@ -50,5 +50,79 @@
     "costAt": "28672",
     "cflags": "-Wf--no-zp-spill",
     "gamebss": "_GAME"
-  }
+  },
+  "tools": [
+    {
+      "id": "gbdk-2020",
+      "role": "toolchain",
+      "name": "GBDK-2020",
+      "version": "4.5.0",
+      "env": "GBDK_HOME",
+      "check": "bin/lcc",
+      "from": "the 4.5.0 release; sha256 as crucible.exe's tools/install-gbdk.sh pins them, and GitHub's asset digests agree",
+      "assets": {
+        "darwin-arm64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-macos-arm64.tar.gz",
+            "sha256": "289ee60e46c5a2785a21e35533f84a5131ed4a063b21b0dbdedc9a10af15bf78",
+            "bytes": 6251008,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ],
+        "darwin-x64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-macos.tar.gz",
+            "sha256": "1aa549d12032d8f6509d11923bb28b1a453098f42597feb378e9a42541f8fd89",
+            "bytes": 6590356,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ],
+        "linux-x64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-linux64.tar.gz",
+            "sha256": "d7857a5f6d135ee4c249043ca26aad9f2ec8ab5d4106d97720d404114f42605c",
+            "bytes": 6870728,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ],
+        "linux-arm64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-linux-arm64.tar.gz",
+            "sha256": "31eb2235f0fdb60163d0b1e9574a022098d6069cd56606a1daca4478a46e0439",
+            "bytes": 6810278,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "ares-tester",
+      "role": "tester",
+      "name": "ares tester",
+      "version": "148",
+      "host": "pc",
+      "check": "ares_tester",
+      "needs": [
+        "g++"
+      ],
+      "from": "ares v148's tag source, sha256 as testers/ares/build.sh pins it, built with our headless tester on Linux",
+      "assets": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/archive/refs/tags/v148.tar.gz",
+            "sha256": "6d4370c39a2e43f20a934ea86b99aec3315170634f12240a1255c0ac61447d99",
+            "bytes": 5472763,
+            "unpack": "tar.gz",
+            "strip": 1,
+            "into": "src"
+          }
+        ]
+      },
+      "build": "sh \"$MOLTEN_TESTERS/ares/build.sh\" src && mv src/ares_tester . && rm -rf src"
+    }
+  ]
 }

@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <sstream>
 
+#include "target_tools.hpp"
 #include "tiles16.hpp"
 
 namespace fs = std::filesystem;
@@ -77,6 +78,43 @@ std::string targets_folder() {
 
 std::string word(const JsonValue& v, const char* name) { return v.str(name); }
 
+ToolPin read_tool(const JsonValue& v) {
+  ToolPin p;
+  p.id = v.str("id");
+  p.role = v.str("role");
+  p.name = v.str("name").empty() ? p.id : v.str("name");
+  p.version = v.str("version");
+  p.host = v.str("host");
+  p.check = v.str("check");
+  p.env = v.str("env");
+  p.build = v.str("build");
+  p.gap = v.str("gap");
+  p.from = v.str("from");
+  if (const JsonValue* needs = v.find("needs")) {
+    for (const JsonValue& n : needs->items) p.needs.push_back(n.text);
+  }
+  if (const JsonValue* assets = v.find("assets")) {
+    for (const auto& [platform, files] : assets->fields) {
+      std::vector<ToolFile>& list = p.assets[platform];
+      for (const JsonValue& f : files.items) {
+        ToolFile file;
+        file.url = f.str("url");
+        file.sha256 = f.str("sha256");
+        file.unpack = f.str("unpack");
+        file.into = f.str("into");
+        file.as = f.str("as");
+        file.bytes = f.find("bytes") != nullptr && f.find("bytes")->kind == JsonValue::Num ? f.find("bytes")->whole() : -1;
+        file.strip = int(f.num("strip", 0));
+        if (const JsonValue* pick = f.find("pick")) {
+          for (const JsonValue& one : pick->items) file.pick.push_back(one.text);
+        }
+        list.push_back(file);
+      }
+    }
+  }
+  return p;
+}
+
 bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t) {
   t.id = word(v, "id");
   t.label = word(v, "label");
@@ -104,6 +142,9 @@ bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t)
   }
   if (const JsonValue* proven = v.find("proven")) {
     for (const JsonValue& p : proven->items) t.proven.push_back(p.text);
+  }
+  if (const JsonValue* tools = v.find("tools")) {
+    for (const JsonValue& tool : tools->items) t.tools.push_back(read_tool(tool));
   }
   return !t.id.empty() && find_class(t.cls) != nullptr;
 }
@@ -207,25 +248,27 @@ std::string tool_state(const TargetProfile& t, const TargetList& list, bool prob
   return "not set up";
 }
 
-// ~/.keel/testers, or KEEL_TESTERS_DIR. It's the owner's own folder, and all that leaves it is yes or no:
-// nothing here copies these files, and no build, repo or report sees their names, paths or contents.
+}  // namespace
+
+// ~/.keel/testers, or KEEL_TESTERS_DIR. It's the owner's own folder, and all that leaves it is yes or no, or the name a
+// profile gives a missing file: nothing here copies, prints or hashes these files.
 fs::path testers_folder() {
   if (const char* dir = std::getenv("KEEL_TESTERS_DIR"); dir != nullptr && *dir != 0) return dir;
   const char* home = std::getenv("HOME");
   return home == nullptr ? fs::path() : fs::path(home) / ".keel" / "testers";
 }
 
-bool tester_ready(const TargetProfile& t) {
+std::vector<std::string> missing_tester_files(const TargetProfile& t) {
+  std::vector<std::string> out;
   fs::path folder = testers_folder();
-  if (folder.empty()) return false;
   for (const std::string& file : t.tester_files) {
     std::error_code ec;
-    if (!fs::is_regular_file(folder / file, ec) || fs::file_size(folder / file, ec) == 0 || ec) return false;
+    if (folder.empty() || !fs::is_regular_file(folder / file, ec) || fs::file_size(folder / file, ec) == 0 || ec) out.push_back(file);
   }
-  return true;
+  return out;
 }
 
-}  // namespace
+bool tester_ready(const TargetProfile& t) { return missing_tester_files(t).empty(); }
 
 const TargetProfile* TargetList::find(const std::string& id) const {
   for (const TargetProfile& t : targets) {
@@ -263,8 +306,15 @@ int target_gate(const TargetProfile& t, const TargetList& list, const Args& a) {
   const Builder* builder = builder_of(t, pack);
   if (builder == nullptr) return tool_error(Code::TGT304, t.source, t.label + " has no builder yet", a.json);
   std::string why;
-  if (!builder->ready(t, pack, why)) return tool_error(Code::MOL0601, t.source, why, a.json);
-  return -1;
+  if (builder->ready(t, pack, why)) return -1;
+  // On first use, the target's pinned toolchain installs, with progress on stderr so --json output stays one object.
+  ToolsOut out;
+  out.json = a.json;
+  out.to = stderr;
+  int got = ensure_tools(t, list, "toolchain", out);
+  if (got == kToolsOk && builder->ready(t, pack, why)) return -1;
+  if (got == kToolsFailed) why += ". Installing its toolchain failed: see above";
+  return tool_error(Code::MOL0601, t.source, why, a.json);
 }
 
 int run_targets(const Args& a) {
@@ -297,6 +347,7 @@ int run_targets(const Args& a) {
     }
     v.set("locked").kind = JsonValue::Bool;
     v.set("locked").yes = locked;
+    tools_json(t, list, v);
     JsonValue& proven = v.set("proven");
     proven.kind = JsonValue::Arr;
     for (const std::string& p : t.proven) proven.items.push_back(json_text(p));
@@ -311,7 +362,11 @@ int run_targets(const Args& a) {
     std::string proven;
     for (const JsonValue& p : v.find("proven")->items) proven += (proven.empty() ? "" : "; ") + p.text;
     if (proven.empty()) proven = "nothing yet";
-    if (const JsonValue* ready = v.find("testerReady")) proven += ready->yes ? ", tester ready" : ", tester needs its file";
+    if (const JsonValue* ready = v.find("testerReady")) proven += ready->yes ? ", tester ready" : !tester_ready(*list.find(v.str("id"))) ? ", tester needs its file" : ", tester installs on first use";
+    if (const JsonValue* got = v.find("installed"); got != nullptr && got->kind == JsonValue::Bool && !got->yes) {
+      long long bytes = v.num("downloadBytes");
+      proven += ", tools install on first use" + std::string(bytes > 0 ? " (" + std::to_string((bytes + 500000) / 1000000) + " MB)" : "");
+    }
     std::string lane = v.find("locked")->yes ? "locked" : v.str("lane");
     std::printf("%-14s %-14s %-9s %-22s %s\n", v.str("id").c_str(), v.str("class").c_str(), lane.c_str(), v.str("present").c_str(), proven.c_str());
   }

@@ -8,7 +8,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 molten="$here/../build/molten"
 target=$1; entry=$2; replay=$3; out=$4
 shift 4
+# What the target needs installs on first use (`molten tools`). 2 says the rest isn't for this machine, and its tester
+# reaches the PC as before; a failed install, an owner file that isn't here and a locked target stop the gate.
+"$molten" tools install "$target" >&2 || { got=$?; [ "$got" -eq 2 ] || exit "$got"; }
 info=$("$molten" targets --json)
+KEEL_TESTER_HOME=$(node -e "
+const t = JSON.parse(process.argv[1]).targets.find((x) => x.id === process.argv[2])
+console.log((t?.tools ?? []).find((x) => x.role === 'tester' && x.state === 'installed')?.dir ?? '')" "$info" "$target")
+export KEEL_TESTER_HOME
 tester=$(node -e "
 const t = JSON.parse(process.argv[1]).targets.find((x) => x.id === process.argv[2])
 if (!t) { console.error('no target ' + process.argv[2]); process.exit(1) }

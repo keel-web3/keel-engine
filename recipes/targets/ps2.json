@@ -37,5 +37,35 @@
     "texture": 2097152,
     "tris": 16000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "ps2dev",
+      "role": "toolchain",
+      "name": "ps2dev",
+      "version": "v2.0.0",
+      "host": "pc",
+      "gap": "fixed-gpu-tools.sh downloads the v2.0.0 release with no sha256 check"
+    },
+    {
+      "id": "pcsx2",
+      "role": "tester",
+      "name": "PCSX2",
+      "version": "2.8.2",
+      "host": "pc",
+      "check": "pcsx2.AppImage",
+      "from": "the release AppImage, sha256 as testers/pcsx2/install.sh pins it, and GitHub's asset digest agrees",
+      "assets": {
+        "linux-x64": [
+          {
+            "url": "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-linux-appimage-x64-Qt.AppImage",
+            "sha256": "0c46bb6a88aa2782b10853a7b07cf3387ba99cbef2b966372cd2315b8571abea",
+            "bytes": 60119544,
+            "unpack": "appimage",
+            "as": "pcsx2.AppImage"
+          }
+        ]
+      }
+    }
+  ]
 }

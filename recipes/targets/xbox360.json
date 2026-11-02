@@ -36,5 +36,34 @@
     "texture": 67108864,
     "tris": 40000,
     "lines": 262
-  }
+  },
+  "tools": [
+    {
+      "id": "libxenon",
+      "role": "toolchain",
+      "name": "libxenon",
+      "version": "1334a0ff48",
+      "host": "pc",
+      "gap": "libxenon is pinned by its full git commit, not an archive sha256"
+    },
+    {
+      "id": "xenia-canary",
+      "role": "tester",
+      "name": "Xenia Canary",
+      "version": "9369464",
+      "host": "pc-windows",
+      "check": "xenia_canary.exe",
+      "from": "the release zip, sha256 as testers/xenia/install.sh pins it, and GitHub's asset digest agrees. It runs on the PC's Windows side",
+      "assets": {
+        "windows-x64": [
+          {
+            "url": "https://github.com/xenia-canary/xenia-canary-releases/releases/download/9369464/xenia_canary_windows.zip",
+            "sha256": "69cded77b325ce73b0eea26c7ae517e48db72a4c27675e3bf3b59c96648f5056",
+            "bytes": 4751175,
+            "unpack": "zip"
+          }
+        ]
+      }
+    }
+  ]
 }

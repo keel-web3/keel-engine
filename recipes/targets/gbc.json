@@ -42,5 +42,89 @@
     "ext": "gbc",
     "lcc": "",
     "link": "-Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yC -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000"
-  }
+  },
+  "tools": [
+    {
+      "id": "gbdk-2020",
+      "role": "toolchain",
+      "name": "GBDK-2020",
+      "version": "4.5.0",
+      "env": "GBDK_HOME",
+      "check": "bin/lcc",
+      "from": "the 4.5.0 release; sha256 as crucible.exe's tools/install-gbdk.sh pins them, and GitHub's asset digests agree",
+      "assets": {
+        "darwin-arm64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-macos-arm64.tar.gz",
+            "sha256": "289ee60e46c5a2785a21e35533f84a5131ed4a063b21b0dbdedc9a10af15bf78",
+            "bytes": 6251008,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ],
+        "darwin-x64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-macos.tar.gz",
+            "sha256": "1aa549d12032d8f6509d11923bb28b1a453098f42597feb378e9a42541f8fd89",
+            "bytes": 6590356,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ],
+        "linux-x64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-linux64.tar.gz",
+            "sha256": "d7857a5f6d135ee4c249043ca26aad9f2ec8ab5d4106d97720d404114f42605c",
+            "bytes": 6870728,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ],
+        "linux-arm64": [
+          {
+            "url": "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-linux-arm64.tar.gz",
+            "sha256": "31eb2235f0fdb60163d0b1e9574a022098d6069cd56606a1daca4478a46e0439",
+            "bytes": 6810278,
+            "unpack": "tar.gz",
+            "strip": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "sameboy-tester",
+      "role": "tester",
+      "name": "SameBoy tester",
+      "version": "1.0.4",
+      "check": "sameboy_tester",
+      "needs": [
+        "make",
+        "clang"
+      ],
+      "from": "v1.0.4: the tag's source, built here; SameBoy's own boot ROMs (MIT) from the release's sameboy_cocoa zip, whose sha256 is in the release's SHA2-256SUMS. Upstream publishes no sha256 for the source: that pin is from its first download, on yuna-mbp, 2026-11-02",
+      "assets": {
+        "unix": [
+          {
+            "url": "https://github.com/LIJI32/SameBoy/archive/refs/tags/v1.0.4.tar.gz",
+            "sha256": "5786552a51e3d1d26d768eec65485b5e8bebd4dc295fbd6194026edec1b7d474",
+            "bytes": 7906188,
+            "unpack": "tar.gz",
+            "strip": 1,
+            "into": "src"
+          },
+          {
+            "url": "https://github.com/LIJI32/SameBoy/releases/download/v1.0.4/sameboy_cocoa_v1.0.4.zip",
+            "sha256": "ae341356049bf83c2d90827de78f70f604310d207e92c95ee882ad94c573921b",
+            "bytes": 4826893,
+            "unpack": "zip",
+            "pick": [
+              "SameBoy.app/Contents/Resources/cgb_boot.bin",
+              "SameBoy.app/Contents/Resources/dmg_boot.bin"
+            ]
+          }
+        ]
+      },
+      "build": "make -C src -j4 build/bin/tester/sameboy_tester CONF=release && cp src/build/bin/tester/sameboy_tester . && rm -rf src"
+    }
+  ]
 }
