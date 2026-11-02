@@ -55,7 +55,7 @@ using Program = struct GfxProgramHandle*;
 using Pipeline = struct GfxPipelineHandle*;
 using TextureRead = struct GfxTextureReadHandle*;
 
-enum class Backend : std::uint8_t { sdl, gl };
+enum class Backend : std::uint8_t { sdl, gl, pack };  // pack: one a private pack adds, keel/platform/platform.hpp
 enum class Stage : std::uint8_t { vertex, fragment };
 
 /** Texture formats. bgra8 is SDL only (a swapchain); GL refuses it. r8, rgba8 and bgra8 are normalised, rgba16f and rgba32f float. */

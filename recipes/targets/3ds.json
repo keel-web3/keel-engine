@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "3ds",
+  "label": "3DS",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "fixed-gpu",
+  "lane": "homebrew",
+  "toolchain": {
+    "name": "devkitARM, libctru",
+    "host": "pc"
+  },
+  "tester": "azahar",
+  "proven": []
+}

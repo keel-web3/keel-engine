@@ -1,0 +1,28 @@
+{
+  "format": "keel-target@1",
+  "id": "ps4",
+  "label": "PlayStation 4",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "platform rules",
+    "private pack"
+  ],
+  "judgedOn": [
+    "certification rules"
+  ],
+  "pack": "sony",
+  "class": "modern-gpu",
+  "lane": "licensed",
+  "toolchain": {
+    "name": "Sony's SDK",
+    "host": "pack"
+  },
+  "tester": "dev-kit",
+  "proven": []
+}

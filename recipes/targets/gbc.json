@@ -7,12 +7,36 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "gbdk",
   "maxBytes": null,
   "limits": [
     "hardware"
   ],
   "judgedOn": [
     "runs on the device"
-  ]
+  ],
+  "class": "tiles-8",
+  "lane": "open",
+  "toolchain": {
+    "name": "GBDK-2020",
+    "host": "here",
+    "version": "4.5.0",
+    "env": "GBDK_HOME",
+    "probe": "~/.cache/gbdk-4.5.0/bin/lcc"
+  },
+  "tester": "sameboy",
+  "proven": [
+    "replay on sameboy, 2026-11-01"
+  ],
+  "budgets": {
+    "rom": 1900000,
+    "ram": 8192,
+    "tiles": 256,
+    "sprites": 40,
+    "palettes": 7,
+    "lines": 154
+  },
+  "machine": {
+    "plat": "gbc"
+  }
 }

@@ -15,5 +15,15 @@
     "download",
     "start time",
     "frame rate"
+  ],
+  "class": "browser",
+  "lane": "open",
+  "toolchain": {
+    "name": "emcc and CMake",
+    "host": "here"
+  },
+  "tester": "chrome",
+  "proven": [
+    "replay in Chrome WASM, M6"
   ]
 }

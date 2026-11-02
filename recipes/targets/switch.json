@@ -15,5 +15,14 @@
   ],
   "judgedOn": [
     "certification rules"
-  ]
+  ],
+  "pack": "nintendo",
+  "class": "modern-gpu",
+  "lane": "licensed",
+  "toolchain": {
+    "name": "Nintendo's SDK",
+    "host": "pack"
+  },
+  "tester": "dev-kit",
+  "proven": []
 }

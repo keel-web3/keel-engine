@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "browser",
+  "label": "Browser native",
+  "route": "offchain",
+  "generate": "first_run",
+  "forms": [
+    "js"
+  ],
+  "builder": "browser",
+  "maxBytes": null,
+  "limits": [],
+  "judgedOn": [
+    "download",
+    "start time",
+    "frame rate"
+  ],
+  "class": "browser",
+  "lane": "open",
+  "toolchain": {
+    "name": "Molten to plain JS",
+    "host": "here"
+  },
+  "tester": "chrome",
+  "proven": []
+}

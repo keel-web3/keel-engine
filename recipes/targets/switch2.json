@@ -1,0 +1,28 @@
+{
+  "format": "keel-target@1",
+  "id": "switch2",
+  "label": "Switch 2",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "platform rules",
+    "private pack"
+  ],
+  "judgedOn": [
+    "certification rules"
+  ],
+  "pack": "nintendo",
+  "class": "modern-gpu",
+  "lane": "licensed",
+  "toolchain": {
+    "name": "Nintendo's SDK",
+    "host": "pack"
+  },
+  "tester": "dev-kit",
+  "proven": []
+}

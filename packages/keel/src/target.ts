@@ -11,7 +11,9 @@ import type { EnvelopeForm } from "./envelope.ts";
 export const TARGET_FORMAT = "keel-target@1";
 export const DEFAULT_TARGET = "onchain";
 const MODES = ["live", "first_run", "build"];
-const BUILDERS = ["onchain", "document", "cmake-wasm", "cmake-native", "none"];
+const BUILDERS = ["onchain", "document", "cmake-wasm", "cmake-native", "gbdk", "pack", "none"];
+/** Molten's own builders: `molten build --target`, not this one. */
+export const MOLTEN_BUILDERS = ["gbdk", "pack"];
 
 export interface TargetProfile {
   readonly format: typeof TARGET_FORMAT;
@@ -29,6 +31,13 @@ export interface TargetProfile {
   readonly judgedOn: readonly string[];
   readonly prepare?: readonly string[];
   readonly fix?: readonly string[];
+  /** A row of TARGETS.md's class table: which shared rules this target takes. */
+  readonly class?: string;
+  /** open, homebrew, store or licensed. */
+  readonly lane?: string;
+  readonly tester?: string | null;
+  readonly pack?: string;
+  readonly budgets?: Readonly<Record<string, number>>;
 }
 
 export function checkTarget(value: unknown, where = "profile"): TargetProfile {

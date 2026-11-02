@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Molten proofs</title>
+<pre id="tell">running</pre>
+<script type="module">
+import M, { Digest } from './molten.js'
+import * as terrain_mod from './terrain.js'
+import * as flight_mod from './flight.js'
+import * as maths_mod from './maths.js'
+import { flight, sweep, terrain, vectors } from './proof.js'
+
+const tell = document.getElementById('tell')
+const post = (path, body) => fetch(path, { method: 'POST', body })
+try {
+  const start = performance.now()
+  const world = await (await fetch('./flight-replay.json')).json()
+  const data = new Float64Array(await (await fetch('./flight-replay.bin')).arrayBuffer())
+  const out = { terrain: terrain(terrain_mod), flight: flight(flight_mod, world, data, Digest), sweep: sweep(maths_mod, Digest), vectors: { maths: vectors(maths_mod, M), terrain: vectors(terrain_mod, M) } }
+  out.ms = performance.now() - start
+  out.agent = navigator.userAgent
+  out.wasm = performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.wasm')).length
+  tell.textContent = JSON.stringify(out, null, 1)
+  await post('/done', JSON.stringify(out))
+} catch (e) {
+  await post('/fail', String(e?.stack ?? e))
+}
+</script>

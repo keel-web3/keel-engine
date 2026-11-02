@@ -30,6 +30,7 @@ export const ENGINE_ERRORS: readonly EngineErrorRow[] = [
   { code: "TGT302", why: "The target profile is malformed.", fix: "Match the fields in recipes/targets/README.md." },
   { code: "TGT303", why: "An off-chain build can't enter the publish path.", fix: "Rebuild through the on-chain route: --target onchain." },
   { code: "TGT304", why: "This target has no builder yet.", fix: "Its builder comes with Molten or Sprint 8." },
+  { code: "TGT306", why: "This target is locked until its private pack is here.", fix: "Set KEEL_TARGET_PACKS or KEEL_PRIVATE_DIR to where the pack is." },
   { code: "TGT305", why: "A release build's pack lacks a `build` path.", fix: "Build the pack from this target with `keel_generate_tool pack`, or use --dev to let it generate live." },
 ];
 

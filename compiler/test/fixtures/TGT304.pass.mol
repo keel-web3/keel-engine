@@ -1,0 +1,2 @@
+// A target that builds is not this code's business: see `molten targets`.
+module tgt304

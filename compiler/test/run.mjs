@@ -2,6 +2,7 @@
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -76,7 +77,7 @@ for (const code of only ? [only] : codes) {
       check(name, result.code === 0 && errors.length === 0 && found.length === 0, JSON.stringify(found.map((d) => d.code)))
       continue
     }
-    const want = text.match(/^\/\/ expect: (MOL\d+)(?: line (\d+))?$/m)
+    const want = text.match(/^\/\/ expect: ((?:MOL|TGT)\d+)(?: line (\d+))?$/m)
     if (want === null || want[1] !== code) {
       fail(name, 'the fixture has no matching expect line')
       continue
@@ -601,9 +602,25 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const cc = spawnSync('clang', ['-std=c11', '-w', '-fpack-struct=1', 'main.c', '-o', 'run'], { cwd: host, encoding: 'utf8' })
   check('the cut C builds on the host', cc.status === 0, cc.stderr.slice(0, 400))
   spawnSync(join(host, 'run'), [join(host, 'host.sav')])
-  const same = spawnSync('node', [join(here, 'gbc_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
+  const same = spawnSync('node', [join(here, 'replay_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
   const compared = same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : {}
   check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
+
+  // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
+  const listed = JSON.parse(molten('targets', '--json').out).targets
+  const row = (id) => listed.find((t) => t.id === id)
+  check('every target has a class', listed.length >= 40 && listed.every((t) => t.class !== ''), String(listed.length))
+  check('8-bit targets share a builder', ['gbc'].every((id) => row(id).class === 'tiles-8' && row(id).builder === 'GBDK'), JSON.stringify(row('nes')))
+  check('licensed targets show locked', ['switch', 'switch2', 'ps4', 'ps5', 'xbox-one', 'xbox-series'].every((id) => row(id).locked === true))
+  check('gbc says what proves it', row('gbc').proven.length > 0 && row('gba').proven.length === 0)
+  const pack = join(here, 'standin_pack')
+  const packed = (...args) => spawnSync(bin, args, { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
+  const unlocked = JSON.parse(packed('targets', '--json').stdout).targets.find((t) => t.id === 'switch')
+  check('a pack unlocks its target', unlocked.locked === false && unlocked.builder === 'pack', JSON.stringify(unlocked))
+  const packOut = join(scratch, 'pack')
+  const gated = spawnSync('sh', [join(here, 'replay_gate.sh'), 'switch', game, play, packOut], { encoding: 'utf8', cwd: compiler, env: { ...process.env, KEEL_TARGET_PACKS: pack } })
+  const packReport = gated.status === 0 ? JSON.parse(gated.stdout.trim().split('\n').pop()) : {}
+  check('a stand-in pack passes the shared gate', packReport.different === 0 && packReport.compared > 4000, gated.stdout.slice(-300) + gated.stderr.slice(0, 400))
 
   const stamina = join(scratch, 'stamina')
   const made = molten('build', '--target', 'gbc', join(compiler, 'examples/stamina.mol'), '-o', stamina, '--json')
@@ -667,6 +684,23 @@ if (!fast) {
   const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })
   console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
   check('evidence', r.status === 0, r.stderr.slice(0, 400))
+}
+
+{
+  const list = JSON.parse(spawnSync(bin, ['targets', '--json'], { encoding: 'utf8' }).stdout).targets
+  check('browser has its builder', list.find((t) => t.id === 'browser')?.builder === 'browser' && list.find((t) => t.id === 'browser')?.present === 'here')
+  const dir = mkdtempSync(join(tmpdir(), 'molten-ts-'))
+  const r = spawnSync(bin, ['build', '--target', 'ts', join(here, 'ts/maths.mol'), '-o', dir, '--partial', '--keep-all'], { encoding: 'utf8', env: { ...process.env, MOLTEN_PATH: join(here, '../examples') } })
+  check('--target ts builds the maths', r.status === 0 && existsSync(join(dir, 'game.ts')), r.stdout + r.stderr)
+  rmSync(dir, { recursive: true, force: true })
+  const e = spawnSync(bin, ['try', 'x.mol', '--engine', 'ts'], { encoding: 'utf8' })
+  check('--engine ts refuses what it can\'t run', e.status !== 0 && e.stdout.concat(e.stderr).includes('--engine ts'))
+}
+
+if (!fast) {
+  const r = spawnSync(join(here, 'ts/gate.sh'), [join(tmpdir(), `molten-ts-gate-${process.pid}`)], { encoding: 'utf8' })
+  console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
+  check('C++, WASM and TS agree', r.status === 0, r.stderr.slice(0, 400))
 }
 
 console.log(`${passed} passed, ${failed} failed`)

@@ -22,6 +22,8 @@
 #include "project.hpp"
 #include "tools.hpp"
 #include "target.hpp"
+#include "targets.hpp"
+#include "lower_ts.hpp"
 
 using namespace molten;
 
@@ -31,7 +33,7 @@ static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten fmt FILE [--write | --check]        one canonical format\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
-    "molten build --target cpp|wasm|gbc FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
@@ -60,6 +62,7 @@ static const char* const kHelp =
     "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]\n"
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
+    "molten targets [--check] [--json]           each target, its class, its toolchain and what's proven; --check looks on the PC\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -83,7 +86,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
@@ -367,8 +370,8 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.target == "gbc" || a.target == "n64") return run_build_target(a);
-  if (a.target != "cpp" && a.target != "wasm") return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
+  if (a.target == "ts") return run_build_ts(a);
+  if (a.target != "cpp" && a.target != "wasm") return run_build_target(a);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Project project;
   Diagnostics diags;
@@ -598,6 +601,9 @@ int main(int argc, char** argv) {
   }
   std::string command = argv[1];
   Args args = parse_args(argc, argv);
+  run_on_ts = args.opt("engine") == "ts";
+  if (run_on_ts && command != "replay" && command != "step") return usage("--engine ts runs replay and step: try, why and probes read C++ internals", args.json);
+  if (run_on_ts && (!args.opt("save").empty() || !args.opt("before").empty())) return usage("--engine ts has no saves yet", args.json);
   if (command == "check") return run_check(args);
   if (command == "fmt") return run_fmt(args);
   if (command == "outline") return run_outline(args);
@@ -614,6 +620,7 @@ int main(int argc, char** argv) {
   if (command == "impact") return run_impact(args);
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
+  if (command == "targets") return run_targets(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);

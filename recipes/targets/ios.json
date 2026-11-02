@@ -19,5 +19,13 @@
     "steady frames",
     "heat",
     "memory"
-  ]
+  ],
+  "class": "modern-gpu",
+  "lane": "store",
+  "toolchain": {
+    "name": "Xcode, Metal through keel_gpu",
+    "host": "here"
+  },
+  "tester": "ios-simulator",
+  "proven": []
 }

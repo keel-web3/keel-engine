@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "wii",
+  "label": "Wii",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "fixed-gpu",
+  "lane": "open",
+  "toolchain": {
+    "name": "devkitPPC, libogc",
+    "host": "pc"
+  },
+  "tester": "dolphin",
+  "proven": []
+}

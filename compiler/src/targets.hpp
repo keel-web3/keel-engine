@@ -1,0 +1,85 @@
+// Targets: profiles, classes, packs, builders and testers. Each target is one small set of files on shared classes.
+// A profile is recipes/targets/<id>.json. A pack is a folder a licensed console's code lives in, found through
+// KEEL_TARGET_PACKS (a colon list) and $KEEL_PRIVATE_DIR/packs. Nothing here names a console's SDK.
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+
+#include "json_read.hpp"
+#include "tools.hpp"
+
+namespace molten {
+
+// What one row of TARGETS.md's class table asks of the engine. The rules live here and nowhere else.
+struct TargetClass {
+  std::string id;
+  std::string label;
+  std::string cut;       // The source cut every target of the class shares, or empty for its own.
+  std::string numbers;   // What a game's numbers lower to.
+  std::string art;       // How art reaches the machine.
+  std::string generate;  // When things generate.
+  bool shares_c = false; // Its cut lowers to C that a builder compiles.
+};
+const std::vector<TargetClass>& target_classes();
+const TargetClass* find_class(const std::string& id);
+
+struct Toolchain {
+  std::string name, host, version, env, probe;
+};
+
+struct TargetProfile {
+  std::string id, label, cls, lane, builder, tester, pack, borrow;
+  Toolchain toolchain;
+  std::map<std::string, long long> budgets;
+  std::map<std::string, std::string> machine;
+  std::vector<std::string> proven;
+  std::string source;  // The file it came from.
+};
+
+// A pack adds targets, a builder, a tester, a keel_gpu backend and a platform layer. See compiler/test/standin_pack.
+struct Pack {
+  std::string id, dir;
+  std::string builder_cmd, tester_cmd;  // Paths inside the pack, or empty.
+  std::string gpu, platform;            // CMake folders inside the pack, or empty.
+  std::vector<std::string> targets;
+};
+
+struct TargetList {
+  std::vector<TargetProfile> targets;
+  std::vector<Pack> packs;
+  std::string folder;      // recipes/targets, or empty if it wasn't found.
+  std::string problem;     // A file that wouldn't read.
+  const TargetProfile* find(const std::string& id) const;
+  const Pack* pack_of(const TargetProfile& t) const;
+};
+const TargetList& target_list();
+
+// A licensed target with no pack here. It stays listed, and nothing builds.
+bool target_locked(const TargetProfile& t, const TargetList& list);
+
+// One machine's costs after a build, however it was built.
+struct Compiled {
+  long long rom = 0, ram = 0;
+  std::map<std::string, long long> symbol_bytes;
+  std::string artifact;
+};
+
+// Turns a folder of Molten's output into a ROM, an app or a page. One per toolchain, reused across its targets.
+struct Builder {
+  std::string name;
+  // Is its toolchain here? Says why not.
+  bool (*ready)(const TargetProfile&, const Pack*, std::string& why);
+  // Reports its own errors, and returns -1 when it could carry on.
+  int (*compile)(const std::string& dir, const std::string& entry, const TargetProfile&, const Pack*, Compiled&, const Args&);
+};
+const Builder* builder_for(const TargetProfile& t, const Pack* pack);
+
+// Runs a shell line and hands back what it printed.
+std::string run_shell(const std::string& command, int& status);
+
+int run_targets(const Args& a);
+// Which target stops a build or a fit, and why. Returns -1 when it may go on.
+int target_gate(const TargetProfile& t, const TargetList& list, const Args& a);
+
+}  // namespace molten

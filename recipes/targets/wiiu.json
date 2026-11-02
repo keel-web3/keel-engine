@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "wiiu",
+  "label": "Wii U",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "early-shaders",
+  "lane": "homebrew",
+  "toolchain": {
+    "name": "devkitPPC, wut",
+    "host": "pc"
+  },
+  "tester": "cemu",
+  "proven": []
+}

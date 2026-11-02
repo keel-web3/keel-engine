@@ -19,5 +19,13 @@
     "steady frames",
     "heat",
     "memory"
-  ]
+  ],
+  "class": "modern-gpu",
+  "lane": "store",
+  "toolchain": {
+    "name": "Android NDK, Vulkan through keel_gpu",
+    "host": "pc"
+  },
+  "tester": "android-emulator",
+  "proven": []
 }

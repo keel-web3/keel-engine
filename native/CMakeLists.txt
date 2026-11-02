@@ -12,6 +12,7 @@ cmake_minimum_required(VERSION 3.20)
 project(keel_native VERSION 0.1.0 LANGUAGES C CXX)
 
 option(KEEL_BUILD_TESTS "Build the shared vector runner" ON)
+set(KEEL_TARGET_PACKS "" CACHE STRING "Folders of target packs, each with a native/ folder")
 option(KEEL_BUILD_GPU "Build keel_gpu (needs SDL3 natively, nothing under emscripten)" OFF)
 option(KEEL_WASM_PARTS "Build the standalone WebAssembly parts in parts/. Under emscripten only" OFF)
 
@@ -44,6 +45,7 @@ include(cmake/plugin.cmake)
 add_subdirectory(keel)
 add_subdirectory(exact)
 add_subdirectory(generate)
+add_subdirectory(platform)
 
 if(KEEL_BUILD_GPU)
   # Off where there's no SDL: the GL backend alone, which is all a WebAssembly build uses too.

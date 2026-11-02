@@ -1,0 +1,3 @@
+// run: build --target gba {file} -o {out}
+// expect: TGT304
+module tgt304

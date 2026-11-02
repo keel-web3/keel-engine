@@ -86,7 +86,7 @@ test("target.no_builder_yet_is_a_stable_refusal", async () => {
 });
 
 test("target.unknown_is_refused_before_anything_builds", async () => {
-  await refuses("TGT301", () => run(["build", "--target", "dreamcast"], { engineRoot: root, cwd: root }));
+  await refuses("TGT301", () => run(["build", "--target", "atari2600"], { engineRoot: root, cwd: root }));
 });
 
 test("onchain.target_flag_changes_no_bytes", async () => {

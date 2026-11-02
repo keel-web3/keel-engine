@@ -49,7 +49,7 @@ struct LoweredC {
 LoweredC lower_c(Project& project, const std::map<const Decl*, Fitted>& plan);
 
 // The machine side of a GBC cartridge: boot, pad, sprites, window text and the replay's checkpoints.
-extern const char* const kGbcHeader;
-extern const char* const kGbcRuntime;
+extern const char* const kTilesHeader;
+extern const char* const kTilesRuntime;
 
 }  // namespace molten

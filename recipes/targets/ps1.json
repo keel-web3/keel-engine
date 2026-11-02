@@ -1,0 +1,26 @@
+{
+  "format": "keel-target@1",
+  "id": "ps1",
+  "label": "PlayStation",
+  "route": "offchain",
+  "generate": "build",
+  "forms": [
+    "native"
+  ],
+  "builder": "none",
+  "maxBytes": null,
+  "limits": [
+    "hardware"
+  ],
+  "judgedOn": [
+    "runs on the device"
+  ],
+  "class": "early-3d",
+  "lane": "open",
+  "toolchain": {
+    "name": "PSn00bSDK or nugget",
+    "host": "pc"
+  },
+  "tester": "pcsx-redux",
+  "proven": []
+}
