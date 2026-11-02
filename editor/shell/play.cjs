@@ -11,6 +11,7 @@ const phones = require('./devices.cjs')
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }
 const quiet = { targets: ['browser'], default: 'browser' }
 const privateDir = () => process.env.KEEL_PRIVATE_DIR || ''
+// Android plays its debug APK for now: the release one stops on start (the engine line is fixing it).
 // The SDL source the iOS builder compiles from: the one the Android toolchain fetch leaves, unless one is named.
 const sdlSource = () => {
   if (process.env.KEEL_SDL_SOURCE || process.env.SDL3_SOURCE_DIR) return process.env.KEEL_SDL_SOURCE || process.env.SDL3_SOURCE_DIR
@@ -49,7 +50,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
   const molten = (args, from) => new Promise((resolve) => {
-    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() }
+    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource(), KEEL_APK_DEBUG: process.env.KEEL_APK_DEBUG ?? '1' }
     const child = execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })

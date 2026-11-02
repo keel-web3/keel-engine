@@ -117,6 +117,12 @@ async function onAndroid(apk, device, log) {
       if (((await run(tools.adb(), ['-s', serial, 'shell', 'getprop', 'sys.boot_completed'], 5000)) ?? '').trim() === '1') break
       await wait(2000)
     }
+    // Booted isn't settled: a game started while the home screen is still coming up is sent behind it and quits.
+    for (let i = 0; i < 30; i++) {
+      if (((await run(tools.adb(), ['-s', serial, 'shell', 'getprop', 'init.svc.bootanim'], 5000)) ?? '').trim() === 'stopped') break
+      await wait(1000)
+    }
+    if (!process.env.KEEL_PLAY_ADB) await wait(5000)
   }
   if (!serial) return { error: 'Pick a phone or emulator for Android' }
   log('Installing')
