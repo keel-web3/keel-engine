@@ -9,10 +9,10 @@ type Mount = (host: HTMLElement, close: () => void) => (() => void) | void
 let closeOpen: (() => void) | null = null
 let made = 0 // a closing window still answers to its name, so each gets a new one
 
-/** `top` is from the main window's top edge. Only one shows at a time. */
-export function popover(w: number, h: number, top: number, mount: Mount) {
+/** `top` is from the main window's top edge, and `left` from its left edge, or centred without one. Only one shows at a time. */
+export function popover(w: number, h: number, top: number, mount: Mount, left?: number) {
   closeOpen?.()
-  const x = Math.round((window.innerWidth - w) / 2)
+  const x = Math.round(left ?? (window.innerWidth - w) / 2)
   const pic = live.value ? panelBox('Viewport') : null
   const over = !!pic && x < pic.x + pic.w && x + w > pic.x && top < pic.y + pic.h && top + h > pic.y
   const focused = document.activeElement as HTMLElement | null
@@ -43,7 +43,7 @@ export function popover(w: number, h: number, top: number, mount: Mount) {
     back.className = 'pop-back'
     host = document.createElement('div')
     host.className = 'pop-box'
-    host.style.cssText = `width:${w}px;margin-top:${top}px`
+    host.style.cssText = left === undefined ? `width:${w}px;margin-top:${top}px` : `width:${w}px;position:absolute;top:${top}px;left:${x}px`
     back.append(host)
     back.addEventListener('pointerdown', (e) => { if (e.target === back) close() })
     document.body.append(back)

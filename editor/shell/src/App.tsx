@@ -1,10 +1,11 @@
 import { onMount } from 'weft'
 import { on } from 'weft/browser'
-import { actions, keysOf, labelOf, menuTemplate, runAction, shortcut, startActions, tip } from './actions'
+import { actions, keysOf, labelOf, menuTemplate, shortcut, startActions, tip } from './actions'
 import { call, connect, core, coreLabel, doc, head, opCount } from './core'
 import { DockHost } from './Dock'
 import { go, image, view, views } from './nav'
 import { dress } from './dress'
+import { PlayControls, refresh as refreshPlay } from './Play'
 import { allPanels } from './panels'
 import { applyCursors } from './settings'
 import { ipc, status } from './store'
@@ -35,8 +36,7 @@ function Tools() {
         ))}
       </div>
       <span class="sp" />
-      <div class="tg"><span class="dim">Target</span><button class="btn ghost">Native</button></div>
-      <div class="tg"><button class="btn pri" title={tip('build.play')} onClick={() => runAction('build.play')}>▶ Play</button><button class="btn ghost">Replay</button></div>
+      <PlayControls />
       <div class="tg"><span class="who" style={{ 'padding-left': '4px' }}><i style={{ background: 'var(--acs)', color: 'var(--ac2)' }}>AI</i><i style={{ background: 'var(--tms)', color: 'var(--tm)' }}>RA</i><i style={{ background: 'var(--raise)' }}>YOU</i></span></div>
     </div>
   )
@@ -49,6 +49,7 @@ export function Dock() {
     startActions()
     connect()
     applyCursors()
+    refreshPlay()
     ;(window as any).__keel = { call, doc, head, actions, keysOf, labelOf, shortcut, tip, go }
     const flush = () => { flushLayouts().finally(() => ipc.send('flushed')) }
     ipc.on('flush', flush)

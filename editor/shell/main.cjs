@@ -7,6 +7,7 @@ const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 const fs = require('node:fs')
+const { makePlay } = require('./play.cjs')
 
 if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox') // containers only
 const startedAt = Date.now()
@@ -296,6 +297,16 @@ ipcMain.handle('core', async (_e, method, params) => {
   catch (e) { return { error: { code: e.code ?? 'core_error', message: e.message } } }
 })
 ipcMain.handle('core-state', () => coreView())
+
+// Live play: the Play button and its target list.
+const play = makePlay({
+  BrowserWindow, moltenExe, examples: path.join(__dirname, '..', '..', 'compiler', 'examples'), userData: app.getPath('userData'),
+  project: () => core.project, tell: (m) => toUi('play-state', m),
+})
+ipcMain.handle('play-targets', () => play.targets())
+ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })
+ipcMain.handle('play-start', (_e, id) => play.start(id))
+ipcMain.handle('play-stop', () => play.stop())
 ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
 // Chooses a project folder with the system's own dialog.
 ipcMain.handle('project-pick', async () => {
@@ -491,6 +502,7 @@ async function finish() {
 app.on('before-quit', (e) => {
   app.isQuitting = true
   vp?.kill()
+  play.stop()
   try { fs.rmSync(shm, { force: true }) } catch {}
   if (finished) return
   e.preventDefault()

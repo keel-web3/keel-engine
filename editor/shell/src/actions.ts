@@ -7,6 +7,7 @@ import { redo, undo } from './core'
 import { openPalette } from './Palette'
 import { go, views } from './nav'
 import { openSettings } from './settings'
+import { busy, startPlay, stopPlay } from './Play'
 import { ipc, overlay, setOverlay, status } from './store'
 
 export type Os = 'mac' | 'win' | 'lin'
@@ -70,7 +71,7 @@ export const actions: Action[] = [
   { id: 'edit.redo', label: 'Redo', keys: { mac: ['Cmd+Shift+Z'], win: ['Ctrl+Y', 'Ctrl+Shift+Z'], lin: ['Ctrl+Shift+Z', 'Ctrl+Y'] }, run: edit('redo', redo) },
   { id: 'palette', label: 'Command palette', keys: mod('K'), run: openPalette },
   { id: 'scene.overlay', label: 'Toggle overlay', keys: mod('Shift+O'), run: () => setOverlay(!overlay.value) },
-  { id: 'build.play', label: 'Play', run: () => go('scene') },
+  { id: 'build.play', label: 'Play', keys: mod('P'), run: () => { busy() ? stopPlay() : startPlay() } },
   { id: 'build.tests', label: 'Run affected tests', run: () => go('tests') },
   { id: 'agents.open', label: 'Open agents', run: () => go('agents') },
   { id: 'window.save', label: 'Save workspace…', run: saveNamed },

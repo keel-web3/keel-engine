@@ -143,6 +143,8 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E4. Live play
 
+**Status:** started. The Play button and its target dropdown work. A project's `play.json` names the game, the targets that are on, and the default. Play builds with `molten build --target`, then runs the browser build in its own window and a console ROM in an emulator (SameBoy for Game Boy Color). A target that can't take the game says why. Not yet: playing on this computer in the viewport, a phone, live changes, input recording and scrubbing. The browser build plays with no input for now.
+
 A play button, as in Unity. Press it and the game runs on the chosen target's engine: native C++ on a computer, and for the web WASM from the C++ (recommended) or the JS engine (supported, not recommended). Molten is always the source.
 
 - The button plays on the default target. Its dropdown lists every target pipeline the project has enabled, and you can pick any of them or make one the default.

@@ -159,3 +159,16 @@
 .tbl{width:100%;border-collapse:collapse}.tbl th{font:500 10px var(--mono);text-align:left;color:var(--tx3);padding:4px 8px;border-bottom:1px solid var(--line)}.tbl td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:12px}.tbl td:first-child{font:500 11px var(--mono);color:var(--ac2);white-space:nowrap}.tbl td:nth-child(3){color:var(--tx2)}
 .scroll{overflow-x:auto}
 .mocknote{color:var(--tx3);font:400 10.5px var(--mono)}
+/* Live play: the target dropdown. */
+.pt{display:flex;flex-direction:column;max-height:420px;font-size:12px}
+.pt-head{padding:8px 12px 4px;font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;letter-spacing:.04em}
+.pt-empty{padding:6px 12px;color:var(--tx3)}
+.pt-row{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 12px}
+.pt-row:hover{background:var(--raise)}
+.pt-go{flex:1;text-align:left;background:none;color:var(--tx);font:500 12px var(--sans);padding:0}
+.pt-go:disabled,.pt-add:disabled{color:var(--tx3);cursor:default!important}
+.pt-def{background:none;color:var(--tx3);font:500 10px var(--mono)}.pt-def.is{color:var(--ac)}
+.pt-off{background:none;color:var(--tx3);width:20px}
+.pt-more{overflow:auto;padding-bottom:6px}
+.pt-add{display:block;width:100%;text-align:left;height:24px;padding:0 12px;background:none;color:var(--tx);font:400 12px var(--sans)}
+.pt-add:not(:disabled):hover{background:var(--raise)}
