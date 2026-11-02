@@ -116,7 +116,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E2. Core and shell
 
-**Status:** built, machine checks pass. Core, the CLI, the shell, `editor-perf` and `ref-1m` work on Mac, Windows and Linux, and the baseline is recorded. Two checks need a person: Snap Layouts on Windows and a real trackpad pinch. See [E2-RESULTS.md](E2-RESULTS.md). The views still show sample data, and later sprints replace them. `editor/shell` still leans on `editor/e0` for the viewport, native add-on and cursors, and the folder split gets tidied here. [private]
+**Status:** done. Core, the CLI, the shell, `editor-perf` and `ref-1m` work on Mac, Windows and Linux, and the baseline is recorded. See [E2-RESULTS.md](E2-RESULTS.md). The views still show sample data, and later sprints replace them. `editor/shell` still leans on `editor/e0` for the viewport, native add-on and cursors, and the folder split gets tidied here. [private]
 
 - C++ Core: commands, undo, op log, caches.
 - `keel-editor@1`: JSON-RPC, shared memory ring, Arrow tables.

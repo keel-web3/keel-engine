@@ -6,14 +6,14 @@ Run 2026-11-01. Code is in `editor/core`, `editor/shell` and `editor/perf`. Raw 
 
 ## Where it stands
 
-**The gate passes everything a machine can check.** Two checks still need a person: hovering the maximise button on Windows for Snap Layouts, and a real trackpad pinch on a Mac. The Linux build ran in a container, not on a real Linux desktop.
+**E2 is done.** Every part of the gate passes. The owner tried a real trackpad pinch and Snap Layouts on Windows on 2026-11-01 and both work. The Linux build ran in a container, not on a real Linux desktop.
 
 | Gate part | Result |
 | --- | --- |
 | Open a project, undo 1,000 commands from UI and CLI, state matches | Pass on Mac, Windows and Linux |
 | `editor-perf` runs on `yuna-mbp` and reports a baseline | Pass |
 | A 1M-row table holds its frame target | Pass |
-| The system table passes row by row on Mac and Windows | Pass by test, two rows need a person, below |
+| The system table passes row by row on Mac and Windows | Pass |
 | A Linux build runs with the system's title bar | Pass in a container |
 
 ## Tests
@@ -60,10 +60,10 @@ Linux used the page built on Mac, because Weft's compiler is Mac only so far.
 | Settings | Tested | Tested | Tested | Pass |
 | OK and Cancel order | Tested | Tested | Stand-in, GNOME or KDE not told apart | Pass on Mac and Windows |
 | Closing the last window | Tested | Tested | Tested | Pass |
-| Snap and full screen | Tested | Meets Microsoft's conditions, below; hover not tried | Not tested | **A person on Windows** |
+| Snap and full screen | Tested | Owner tried the hover | Not tested | Pass on Mac and Windows |
 | Open and save dialogs | Tested with the dialog stubbed | Tested with the dialog stubbed | Portal not tried | Pass on Mac and Windows |
 | Show a file | Tested | Tested | Tested | Pass |
-| Scrolling | Bars tested; pinch tested with made-up events, Flow graph only | Bars tested | Follows the system default | **A person on a Mac trackpad** |
+| Scrolling | Bars tested; owner tried pinch, Flow graph only | Bars tested | Follows the system default | Pass on Mac and Windows |
 | Text and shortcuts on screen | Tested | Tested | Tested | Pass |
 | Install | Not this sprint | Not this sprint | Not this sprint | E17 |
 
