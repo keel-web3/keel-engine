@@ -683,14 +683,19 @@ void plat_init(void) {
 }
 
 // After the last frame's flip the RSX has run all its commands but the flip wait. A jump to the top follows that wait,
-// and the put pointer moves to the top at once, so the RSX takes the jump and stops there before the next frame writes
-// over the old commands. No frame comes near CMD_BYTES of commands.
+// and the put pointer moves to the top at once. The flip status can clear while the RSX still sits in the flip wait, so
+// the next frame waits for the get pointer to reach the top before it writes over the old commands: a longer frame
+// would otherwise overwrite the wait and the jump, and the RSX would run on into the new frame's half-written commands
+// and never flip again. No frame comes near CMD_BYTES of commands.
 void plat_wait(void) {
   if (!first) {
     while (gcmGetFlipStatus() != 0) usleep(200);
     rsxSetJumpCommand(context, offset_of(context->begin));
     context->current = context->begin;
     rsxFlushBuffer(context);
+    gcmControlRegister* control = gcmGetControlRegister();
+    u32 top = offset_of(context->begin);
+    while (control->get != top) usleep(20);
   }
   gcmResetFlipStatus();
   first = 0;
