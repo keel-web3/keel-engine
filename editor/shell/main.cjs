@@ -308,6 +308,9 @@ ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(chan
 ipcMain.handle('play-start', (_e, id, how) => play.start(id, how))
 ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
+ipcMain.handle('play-tapes', () => play.tapes())
+ipcMain.handle('play-tape-save', () => play.saveTape())
+ipcMain.handle('play-tape-open', (_e, name) => play.openTape(name))
 ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
 // Chooses a project folder with the system's own dialog.
 ipcMain.handle('project-pick', async () => {

@@ -8,6 +8,7 @@
 //   n            one tick, while paused
 //   g 600        go to that tick of what's been played: back means a fresh start and the tape played again, fast
 //   d            print the game's state, with its digest, as a line on stdout
+//   w /a/b.tape  save the tape there; l /a/b.tape opens one and goes to its start, paused (the rest of the line is the path)
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds.
 // POSIX only for now: Windows keeps its own window.
 #pragma once
@@ -61,6 +62,9 @@ class Link {
   int steps() { return steps_.exchange(0); }
   /** The tick asked for since the last call, or -1. */
   long long seek() { return seek_.exchange(-1); }
+  /** A tape to save to, or to open, since the last call: empty if none. */
+  std::string save_to() { std::lock_guard<std::mutex> l(lock_); return std::exchange(save_to_, {}); }
+  std::string open_from() { std::lock_guard<std::mutex> l(lock_); return std::exchange(open_from_, {}); }
   /** True once if the editor asked for the game's state. */
   bool asked() { return asked_.exchange(false); }
 
@@ -110,6 +114,11 @@ class Link {
           paused_ = on != 0;
         } else if (kind == "n") {
           steps_ += 1;
+        } else if (kind == "w" || kind == "l") {
+          std::string file;
+          std::getline(std::cin >> std::ws, file);
+          std::lock_guard<std::mutex> l(lock_);
+          (kind == "w" ? save_to_ : open_from_) = file;
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -134,6 +143,7 @@ class Link {
   std::atomic<long long> seek_{-1};
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
+  std::string save_to_, open_from_;
   std::uint8_t* mem_ = nullptr;
   std::size_t size_ = 0;
   std::uint32_t frame_ = 0;

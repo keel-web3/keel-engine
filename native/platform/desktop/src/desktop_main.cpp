@@ -314,17 +314,64 @@ int main(int, char**) {
     app->step_player(tape[std::size_t(at)]);
     at += 1;
   };
+  const auto restart = [&] {
+    shell.app = nullptr;
+    app.reset();
+    app = make_app(*gfx, platform, fresh);
+    shell.app = app.get();
+    input.buttons = app->buttons();
+    at = 0;
+  };
   const auto go_to = [&](long long to) {
     to = std::min(to, (long long)tape.size());
-    if (to < at) {
-      shell.app = nullptr;
-      app.reset();
-      app = make_app(*gfx, platform, fresh);
-      shell.app = app.get();
-      input.buttons = app->buttons();
-      at = 0;
-    }
+    if (to < at) restart();
     while (at < to) again();
+  };
+  // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps.
+  //   keel-tape 1 <seed>
+  //   r <ticks> <buttons> <left x> <left y> <right x> <right y>
+  //   c <tick> <x> <y>
+  const auto save_tape = [&](const std::string& file) {
+    std::ofstream o(file, std::ios::binary);
+    o << "keel-tape 1 " << (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") << "\n";
+    o.precision(9);
+    const auto same = [](const Pad& a, const Pad& b) { return a.buttons == b.buttons && a.left_x == b.left_x && a.left_y == b.left_y && a.right_x == b.right_x && a.right_y == b.right_y; };
+    for (std::size_t i = 0; i < tape.size();) {
+      std::size_t n = 1;
+      while (i + n < tape.size() && same(tape[i], tape[i + n])) n += 1;
+      const Pad& p = tape[i];
+      o << "r " << n << ' ' << p.buttons << ' ' << p.left_x << ' ' << p.left_y << ' ' << p.right_x << ' ' << p.right_y << "\n";
+      i += n;
+    }
+    for (const auto& [t, list] : tape_taps) for (const auto& [x, y] : list) o << "c " << t << ' ' << x << ' ' << y << "\n";
+    return bool(o);
+  };
+  const auto open_tape = [&](const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::string magic, kind;
+    int version = 0;
+    if (!(in >> magic >> version) || magic != "keel-tape" || version != 1) return false;
+    std::getline(in, kind);
+    std::vector<Pad> got;
+    std::map<long long, std::vector<std::pair<int, int>>> got_taps;
+    while (in >> kind) {
+      if (kind == "r") {
+        std::size_t n = 0;
+        Pad p;
+        if (!(in >> n >> p.buttons >> p.left_x >> p.left_y >> p.right_x >> p.right_y)) return false;
+        got.insert(got.end(), n, p);
+      } else if (kind == "c") {
+        long long t = 0;
+        int x = 0, y = 0;
+        if (!(in >> t >> x >> y)) return false;
+        got_taps[t].emplace_back(x, y);
+      } else {
+        return false;
+      }
+    }
+    tape = std::move(got), tape_taps = std::move(got_taps);
+    restart();
+    return true;
   };
   std::string press;
   long long press_at = -1;
@@ -380,6 +427,16 @@ int main(int, char**) {
       if (editor->gone()) running = false, quit_by = "editor closed";
       if (editor->pressed()) input.taken = true;
       if (const long long to = editor->seek(); to >= 0) go_to(to);
+      if (const std::string file = editor->save_to(); !file.empty()) {
+        if (save_tape(file)) std::printf("Saved the tape, %zu ticks, to %s\n", tape.size(), file.c_str());
+        else std::printf("Couldn't save the tape to %s\n", file.c_str());
+        std::fflush(stdout);
+      }
+      if (const std::string file = editor->open_from(); !file.empty()) {
+        if (open_tape(file)) std::printf("Opened the tape %s, %zu ticks\n", file.c_str(), tape.size());
+        else std::printf("Couldn't open the tape %s: it isn't a KEEL tape\n", file.c_str());
+        std::fflush(stdout);
+      }
       if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);
       for (const auto& [x, y] : editor->clicks()) {
         const int px = int(x * float(editor->width())), py = int(y * float(editor->height()));

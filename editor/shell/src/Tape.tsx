@@ -2,7 +2,7 @@
 // Drag along it to scrub; the game jumps there and pauses. Playing on from an earlier tick cuts the rest and records anew.
 import { state } from 'weft'
 import { paused, play, togglePause } from './Play'
-import { ipc } from './store'
+import { ipc, status } from './store'
 
 /** The tick on show and how many the tape holds, from the game's own frame header. */
 export const tape = state({ at: 0, length: 0 })
@@ -20,6 +20,22 @@ export function goTo(tick: number) {
   const to = Math.max(0, Math.min(tape.value.length, Math.round(tick)))
   tape.value = { ...tape.value, at: to }
   send(`g ${to}`)
+}
+
+/** The project's saved tapes, newest first. */
+const saved = state<{ name: string }[]>([])
+const listTapes = async () => { saved.value = await ipc.invoke('play-tapes') }
+async function saveTape() {
+  const r = await ipc.invoke('play-tape-save')
+  status.value = r.error ? `Can't save the tape: ${r.error}` : `Saved the tape as ${r.name}`
+  setTimeout(listTapes, 300)
+}
+/** Opens a saved tape: the game starts afresh at its first tick, paused, ready to scrub or play on. */
+async function openTape(name: string) {
+  if (!name) return
+  hold()
+  const r = await ipc.invoke('play-tape-open', name)
+  status.value = r.error ? `Can't open the tape: ${r.error}` : `Opened ${name}`
 }
 
 export function GameTape() {
@@ -42,6 +58,11 @@ export function GameTape() {
         <span class="sp" />
         {paused.value && t().at < t().length && <span class="dim3" data-testid="tape-cut">Playing on from here records over the rest</span>}
         {!paused.value && <span class="tape-rec" data-testid="tape-rec">● Recording</span>}
+        <button class="tape-word" title="Save this tape with the project" data-testid="tape-save" disabled={!t().length} onClick={saveTape}>Save</button>
+        <select class="tape-open" aria-label="Open a saved tape" data-testid="tape-open" value="" onFocus={listTapes} onPointerDown={listTapes} onChange={(e: Event) => { const el = e.currentTarget as HTMLSelectElement; openTape(el.value); el.value = '' }}>
+          <option value="">Open…</option>
+          {saved.value.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+        </select>
       </div>
       <div
         class="tape-track"

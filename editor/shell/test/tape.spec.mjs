@@ -9,10 +9,11 @@ const priv = process.env.KEEL_PRIVATE_DIR || ''
 test.skip(process.platform !== 'darwin' || !fs.existsSync(path.join(priv, 'native/space/molten/game.mol')), 'needs a Mac and the space game')
 test.setTimeout(8 * 60_000)
 
-let app, page
+let app, page, proj
 const tick = async () => Number((await page.getByTestId('tape-time').locator('xpath=following-sibling::span[1]').textContent()).replace(/\D/g, ''))
 test.beforeAll(async () => {
   const p = newProject()
+  proj = p.project
   ;({ app, page } = await launch(p))
 })
 test.afterAll(async () => { await quit(app) })
@@ -47,6 +48,39 @@ test('playing records a tape, and dragging on it goes back and pauses there', as
   await expect(page.getByTestId('tape-rec')).toBeVisible()
   await expect.poll(async () => (await page.getByTestId('tape-time').textContent()).split('/')[1].trim()).not.toBe('')
   await expect.poll(tick, { timeout: 10000 }).toBeGreaterThan(cut + 30)
+})
+
+// The game's own state check, printed into the Console by `d`.
+const digest = async () => {
+  const lines = page.getByTestId('console-list').locator('.cl-game')
+  const before = await lines.count()
+  await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'd'))
+  await expect.poll(() => lines.count()).toBeGreaterThan(before)
+  const text = await lines.last().textContent()
+  return `${text.match(/tick (\d+)/)[1]} ${text.match(/"digest":"([^"]+)"/)[1]}`
+}
+
+test('a saved tape opens again and plays back to the same state', async () => {
+  await page.getByTestId('pause').click()
+  await page.getByTestId('tape-end').click()
+  await page.locator('.dtab', { hasText: /^Console$/ }).click()
+  const end = await digest()
+  await page.locator('.dtab', { hasText: /^Replay$/ }).click()
+  await page.getByTestId('tape-save').click()
+  await expect.poll(() => (fs.existsSync(path.join(proj, 'tapes')) ? fs.readdirSync(path.join(proj, 'tapes')) : []).length).toBe(1)
+  const name = fs.readdirSync(path.join(proj, 'tapes'))[0].slice(0, -5)
+  expect(fs.readFileSync(path.join(proj, 'tapes', `${name}.tape`), 'utf8')).toMatch(/^keel-tape 1 \d+\nr \d+/)
+  // Play on to change the story, then open the saved one.
+  await page.getByTestId('tape-start').click()
+  await page.getByTestId('pause').click()
+  await page.waitForTimeout(800)
+  await page.getByTestId('pause').click()
+  await page.getByTestId('tape-open').selectOption(name)
+  await expect.poll(tick).toBe(0)
+  await page.getByTestId('tape-end').click()
+  await page.locator('.dtab', { hasText: /^Console$/ }).click()
+  await expect(page.getByTestId('console-list')).toContainText('Opened the tape')
+  expect(await digest()).toBe(end)
   await page.getByTestId('play').click()
   await expect(page.getByTestId('game-tape')).toHaveCount(0)
 })

@@ -222,3 +222,6 @@
 .tape-rec{color:var(--bad);font-weight:600}
 .tape-track{position:relative;flex:1;min-height:18px;background:var(--sunk);touch-action:none;cursor:ew-resize}
 .tape-fill{position:absolute;inset:6px 0;background:var(--acs);border-top:1px solid var(--ac);border-bottom:1px solid var(--ac)}
+.tape-bar .tape-word{width:auto;padding:0 8px;font:500 11px var(--sans)}
+.tape-bar .tape-word:disabled{opacity:.35}
+.tape-open{height:20px;max-width:180px;background:var(--raise);color:var(--tx2);border:0;border-radius:2px;font:500 11px var(--sans)}

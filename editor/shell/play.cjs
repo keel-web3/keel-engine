@@ -209,7 +209,28 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
   }
 
-  return { targets, set, start, stop, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  // Tapes of play, kept with the project so a run can be played again: a bug, a speedrun, a test.
+  const tapeDir = () => path.join(project(), 'tapes')
+  function tapes() {
+    try { return fs.readdirSync(tapeDir()).filter((f) => f.endsWith('.tape')).map((f) => ({ name: f.slice(0, -5), at: fs.statSync(path.join(tapeDir(), f)).mtimeMs })).sort((a, b) => b.at - a.at) } catch { return [] }
+  }
+  function saveTape() {
+    if (!running?.send) return { error: 'Play inside the editor first' }
+    fs.mkdirSync(tapeDir(), { recursive: true })
+    const d = new Date(), two = (n) => String(n).padStart(2, '0')
+    const name = `${running.id} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`
+    running.send(`w ${path.join(tapeDir(), `${name}.tape`)}`)
+    return { ok: true, name }
+  }
+  function openTape(name) {
+    if (!running?.send) return { error: 'Play inside the editor first' }
+    const file = path.join(tapeDir(), `${path.basename(name)}.tape`)
+    if (!fs.existsSync(file)) return { error: `No tape called ${name}` }
+    running.send(`l ${file}`)
+    return { ok: true }
+  }
+
+  return { targets, set, start, stop, tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }
