@@ -1,6 +1,6 @@
-// Electron arm of the E0 look test. [private]
-// Owns the window and the viewport process. Spike only: the renderer gets Node so it can map readback frames.
-const { app, BrowserWindow, Menu, ipcMain, screen } = require('electron')
+// The KEEL Editor's Electron process. [private]
+// Owns the window, the viewport process and the Core process. The renderer has Node so it can map readback frames.
+const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const net = require('node:net')
 const os = require('node:os')
@@ -18,6 +18,7 @@ const hidden = env.KEEL_E0_HIDE === '1'
 const mode = env.KEEL_E0_VP_MODE || (process.platform === 'darwin' ? 'surface' : process.platform === 'win32' ? 'child' : 'readback')
 let port = Number(env.KEEL_E0_PORT || 47100 + (process.pid % 2000) * 2)
 const shm = path.join(os.tmpdir(), `keel-e0-frames-${process.pid}`)
+if (env.KEEL_USER_DATA) app.setPath('userData', env.KEEL_USER_DATA) // tests get their own
 
 let win, vpHost, popup, overlay, overlayAt, vp, sock, present, connected, killedAt = 0, buffer = ''
 const waiting = new Map()
@@ -33,18 +34,43 @@ const ask = (msg) => new Promise((resolve) => {
 const handle = (w) => String(w.getNativeWindowHandle().readBigUInt64LE())
 const cursorFile = (name) => path.join(root, 'shared', 'cursors', name)
 const floats = new Map() // torn-off windows by name
-const useCursor = (name, x, y) => { if (present) present.cursor(cursorFile(`${name}@3x.png`), x, y) }
+const useCursor = (name, x, y) => { if (present && settings.customCursors !== false) present.cursor(cursorFile(`${name}@3x.png`), x, y) }
+const toUi = (channel, msg) => { if (win && !win.isDestroyed()) win.webContents.send(channel, msg) }
+
+// Per-user settings. Project settings live in the project.
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
+let settings = {}
+const loadSettings = () => { try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) } catch { settings = {} } }
+function saveSettings(change) {
+  settings = { ...settings, ...change }
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2) + '\n')
+}
+
+// A system cursor over the native picture. The add-on can set an image but not clear one, so turning the
+// setting off in a running app shows the system's own cross. A fresh start never sets one at all.
+const macCross = '/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/HIServices.framework/Versions/A/Resources/cursors/cross/cursor.pdf'
+function applyCursors() {
+  if (present) {
+    if (settings.customCursors !== false) useCursor('cross', 16, 16)
+    else if (fs.existsSync(macCross)) present.cursor(macCross, 15, 15)
+  }
+  if (mode === 'child' && vp) vp.kill() // the cursor is a start argument, and it comes straight back
+}
 
 function startViewport() {
   const args = ['--port', String(port), '--mode', mode]
   if (mode === 'readback') args.push('--shm', shm, '--size', '960x540')
-  if (mode === 'child') args.push('--parent', handle(vpHost || win), '--cursor', cursorFile('cross.cur'))
+  if (mode === 'child') {
+    args.push('--parent', handle(vpHost || win))
+    if (settings.customCursors !== false) args.push('--cursor', cursorFile('cross.cur'))
+  }
   if (env.KEEL_E0_PLANT_BUG === '1') args.push('--plant-bug')
   vp = spawn(viewportExe, args, { stdio: 'inherit' })
   vp.on('exit', () => {
     vp = null
     sock = null
-    if (!app.isQuitting) { killedAt = Date.now(); setTimeout(startViewport, 30) }
+    if (!app.isQuitting && (win || mode !== 'child')) { killedAt = Date.now(); setTimeout(startViewport, 30) }
   })
 }
 
@@ -67,38 +93,204 @@ const server = net.createServer((s) => {
   killedAt = 0
   // The shell holds the scene, so a new viewport just gets it replayed.
   connected = { mode, reconnectMs: ms, shm: mode === 'readback' ? shm : null }
-  win.webContents.send('vp-connected', connected)
+  toUi('vp-connected', connected)
 })
 
-function menu() {
-  const mac = process.platform === 'darwin'
-  const act = (name) => () => win.webContents.send('command', name)
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(mac ? [{ label: 'KEEL', submenu: [{ role: 'about' }, { type: 'separator' }, { label: 'Settings…', accelerator: 'Cmd+,', click: act('settings') }, { type: 'separator' }, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: mac ? [{ role: 'close' }] : [{ label: 'Settings', accelerator: 'Ctrl+,', click: act('settings') }, { role: 'quit' }] },
-    { label: 'Edit', submenu: [
-      { label: 'Undo', accelerator: 'CmdOrCtrl+Z', click: act('undo') },
-      { label: 'Redo', accelerator: mac ? 'Cmd+Shift+Z' : 'Ctrl+Y', click: act('redo') },
-    ] },
-    { label: 'Scene', submenu: [{ label: 'Toggle overlay', accelerator: 'CmdOrCtrl+O', click: act('overlay') }] },
-    { label: 'Build', submenu: [{ label: 'Play', click: act('play') }, { label: 'Run affected tests', click: act('tests') }] },
-    { label: 'Agents', submenu: [{ label: 'Open agents', click: act('agents') }] },
-    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'togglefullscreen' }] },
-    { label: 'Help', submenu: [{ label: 'Plan', click: act('plan') }] },
-  ]))
+// Core. One per open project, reached over local TCP. See docs/editor/PROTOCOL.md.
+const repo = path.join(__dirname, '..')
+const coreExe = env.KEEL_CORE || path.join(repo, 'core', 'build', process.platform === 'win32' ? 'Release' : '', process.platform === 'win32' ? 'keel-core.exe' : 'keel-core')
+const core = { project: '', child: null, owned: false, sock: null, up: false, head: 0, error: '', fails: 0, run: 0, id: 0, text: '' }
+const calls = new Map()
+
+const coreView = () => ({ up: core.up, project: core.project, name: path.basename(core.project), head: core.head, error: core.error })
+const coreChanged = () => toUi('core-state', coreView())
+const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+const coreFile = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.keel', 'local', 'core.json'), 'utf8')) } catch { return null } }
+
+function firstProject() {
+  if (env.KEEL_PROJECT) return path.resolve(env.KEEL_PROJECT)
+  if (settings.lastProject && fs.existsSync(settings.lastProject)) return settings.lastProject
+  const dir = path.join(app.getPath('userData'), 'projects', 'orbit-run')
+  if (!fs.existsSync(dir)) fs.cpSync(path.join(repo, 'fixtures', 'orbit-run'), dir, { recursive: true })
+  return dir
 }
 
-app.whenReady().then(() => {
-  menu()
+function coreCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    if (!core.sock) { reject(Object.assign(new Error('Core is not running'), { code: 'core_down' })); return }
+    const id = ++core.id
+    calls.set(id, { resolve, reject })
+    core.sock.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+  })
+}
+
+function coreLine(line) {
+  const m = JSON.parse(line)
+  if (m.method) { toUi('core-event', { method: m.method, params: m.params }); return }
+  const c = calls.get(m.id)
+  if (!c) return
+  calls.delete(m.id)
+  if (m.error) c.reject(Object.assign(new Error(m.error.message), { code: m.error.data?.code ?? 'core_error' }))
+  else c.resolve(m.result)
+}
+
+function connectCore(info, run) {
+  return new Promise((resolve, reject) => {
+    const s = net.connect(info.port, '127.0.0.1')
+    let said = false
+    s.setNoDelay(true)
+    s.once('error', (e) => { if (!said) reject(e) })
+    s.once('connect', () => {
+      core.sock = s
+      core.text = ''
+      s.on('data', (d) => {
+        core.text += d
+        let at
+        while ((at = core.text.indexOf('\n')) >= 0) {
+          const line = core.text.slice(0, at)
+          core.text = core.text.slice(at + 1)
+          coreLine(line)
+        }
+      })
+      s.on('close', () => { if (core.sock === s) { core.sock = null; coreLost(run) } })
+      s.on('error', () => {})
+      coreCall('session.hello', { token: info.token, actor: 'you', client: 'shell' }).then((r) => {
+        said = true
+        core.head = r.head
+        resolve()
+      }, reject)
+    })
+  })
+}
+
+async function openCore(dir) {
+  const run = ++core.run
+  core.project = dir
+  core.up = false
+  core.error = ''
+  coreChanged()
+  try {
+    const was = coreFile(dir)
+    let attached = false
+    // A Core may already be serving this project, such as one a CLI user started.
+    if (was && alive(was.pid)) { try { await connectCore(was, run); attached = true } catch { core.sock?.destroy() } }
+    if (!attached) {
+      if (!fs.existsSync(coreExe)) throw new Error(`Core isn't built: ${coreExe}`)
+      if (!fs.existsSync(dir)) throw new Error(`No project at ${dir}`)
+      const child = spawn(coreExe, ['--project', dir], { stdio: ['ignore', 'ignore', 'inherit'] })
+      core.child = child
+      core.owned = true
+      child.on('error', () => {})
+      child.on('exit', () => {
+        if (core.child === child) core.child = null
+        coreLost(run)
+      })
+      const end = Date.now() + 8000
+      let info
+      while (!((info = coreFile(dir)) && info.pid === child.pid)) {
+        if (run !== core.run) return
+        if (Date.now() > end || child.exitCode !== null) throw new Error('Core did not start')
+        await new Promise((r) => setTimeout(r, 15))
+      }
+      await connectCore(info, run)
+    } else core.owned = false
+    if (run !== core.run) return
+    core.up = true
+    core.fails = 0
+    coreChanged()
+  } catch (e) {
+    if (run !== core.run) return
+    core.error = e.message
+    coreLost(run)
+  }
+}
+
+/** Core died or never came up. The UI stays, and Core comes back. */
+function coreLost(run) {
+  if (run !== core.run || app.isQuitting) return
+  core.run++ // only one restart per loss
+  core.up = false
+  for (const c of calls.values()) c.reject(Object.assign(new Error('Core stopped'), { code: 'core_down' }))
+  calls.clear()
+  core.sock?.destroy()
+  core.sock = null
+  core.child?.kill()
+  coreChanged()
+  const wait = Math.min(2000, 60 * 2 ** core.fails++)
+  const next = core.run
+  setTimeout(() => { if (next === core.run && !app.isQuitting) openCore(core.project) }, wait)
+}
+
+/** Stops only a Core this app started: one that was already running stays for whoever started it. */
+async function stopCore() {
+  core.run++
+  core.up = false
+  const child = core.owned ? core.child : null
+  if (child) {
+    const gone = new Promise((r) => child.once('exit', r))
+    coreCall('core.shutdown').catch(() => {})
+    const late = setTimeout(() => child.kill(), 1500)
+    await gone
+    clearTimeout(late)
+  }
+  core.sock?.destroy()
+  core.sock = null
+  core.child = null
+}
+
+ipcMain.handle('core', async (_e, method, params) => {
+  try { return { result: await coreCall(method, params) } }
+  catch (e) { return { error: { code: e.code ?? 'core_error', message: e.message } } }
+})
+ipcMain.handle('core-state', () => coreView())
+ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
+// Chooses a project folder with the system's own dialog.
+ipcMain.handle('project-pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Open project', properties: ['openDirectory', 'createDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return null
+  return { dir: r.filePaths[0], scene: fs.existsSync(path.join(r.filePaths[0], 'scene.json')) }
+})
+ipcMain.handle('project-open', async (_e, dir) => {
+  await stopCore()
+  saveSettings({ lastProject: dir })
+  await openCore(dir)
+})
+ipcMain.on('project-reveal', () => {
+  const scene = path.join(core.project, 'scene.json')
+  if (fs.existsSync(scene)) shell.showItemInFolder(scene)
+  else shell.openPath(core.project)
+})
+ipcMain.on('settings-get', (e) => { e.returnValue = settings })
+ipcMain.on('settings-set', (_e, change) => {
+  const cursors = 'customCursors' in change && change.customCursors !== (settings.customCursors !== false)
+  saveSettings(change)
+  if (cursors) applyCursors()
+})
+
+// A bare menu until the renderer sends its action table, so the system's own items work from the first moment.
+const startMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: process.platform === 'darwin' ? 'appMenu' : 'fileMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]))
+const command = (id) => { if (win) toUi('command', id); else createWindow() }
+// The menus are built from the action table in src/actions.ts, which also feeds tooltips and the palette.
+ipcMain.on('menu-set', (_e, template) => {
+  const wire = (i) => ({ ...i, ...(i.id && !i.role ? { click: () => command(i.id) } : {}), ...(i.submenu ? { submenu: i.submenu.map(wire) } : {}) })
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template.map(wire)))
+})
+
+function createWindow() {
+  const reopened = !!present
+  const opts = { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false }
   win = new BrowserWindow({
     width: 1440, height: 900, show: false, backgroundColor: '#0c0d10', title: 'KEEL Editor',
+    // Mac and Windows draw their own controls over our top bar. Linux keeps the desktop's title bar, since users can move those controls.
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 10, y: 8 } } : process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#08090b', symbolColor: '#a0a6b1', height: 28 } } : {}),
-    webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false },
+    webPreferences: opts,
   })
   // Torn-off panels are real windows on this same page, so they keep their state.
-  win.webContents.setWindowOpenHandler(() => ({
+  win.webContents.setWindowOpenHandler((d) => ({
     action: 'allow',
-    overrideBrowserWindowOptions: { parent: win, frame: false, backgroundColor: '#15171b', minWidth: 220, minHeight: 160, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } },
+    overrideBrowserWindowOptions: d.frameName.startsWith('popover')
+      ? { parent: win, frame: false, resizable: false, skipTaskbar: true, backgroundColor: '#15171b', webPreferences: opts }
+      : { parent: win, frame: false, backgroundColor: '#15171b', minWidth: 220, minHeight: 160, webPreferences: opts },
   }))
   win.webContents.on('did-create-window', (w, d) => {
     floats.set(d.frameName, w)
@@ -107,8 +299,24 @@ app.whenReady().then(() => {
       if (vpHost === w) vpHost = win
     })
   })
+  win.on('closed', () => {
+    win = null
+    vpHost = null
+    popup = null
+    overlay = null
+  })
   win.loadFile(path.join(__dirname, 'dist', 'index.html'))
-  win.once('ready-to-show', () => { if (!hidden) env.KEEL_E0_NOFOCUS === '1' ? win.showInactive() : win.show() })
+  win.once('ready-to-show', () => {
+    if (!hidden) env.KEEL_E0_NOFOCUS === '1' ? win.showInactive() : win.show()
+    if (present && reopened) present.host(win.getNativeWindowHandle())
+  })
+}
+
+app.whenReady().then(() => {
+  loadSettings()
+  startMenu()
+  openCore(firstProject())
+  createWindow()
   ipcMain.once('ui-ready', (e, at) => {
     if (env.KEEL_E0_STARTLOG) fs.appendFileSync(env.KEEL_E0_STARTLOG, JSON.stringify({ ms: Date.now() - Number(env.KEEL_E0_T0 || startedAt) }) + '\n')
     if (env.KEEL_E0_QUIT_AFTER_READY === '1') { app.isQuitting = true; app.quit() }
@@ -125,6 +333,8 @@ app.whenReady().then(() => {
   })
   server.listen(port, '127.0.0.1')
 })
+// Mac keeps the app when its last window closes, and the Dock icon brings a window back.
+app.on('activate', () => { if (!win && app.isReady()) createWindow() })
 
 ipcMain.handle('vp', (_e, msg) => ask(msg))
 // Systems without a menu bar get these from the buttons in the window's own top bar.
@@ -134,7 +344,8 @@ ipcMain.on('menu-open', (_e, m) => {
 ipcMain.on('vp-send', (_e, msg) => send(msg))
 ipcMain.on('vp-rect', (_e, r) => {
   if (present) present.rect(r.x, r.y, r.w, r.h)
-  if (mode === 'child') send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching((vpHost || win).getBounds()).scaleFactor })
+  const on = vpHost || win
+  if (mode === 'child' && on) send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching(on.getBounds()).scaleFactor })
 })
 // The picture follows its panel into a torn-off window.
 ipcMain.on('vp-host', (_e, name) => {
@@ -160,9 +371,9 @@ ipcMain.on('popup-open', (_e, at) => {
   popup.loadFile(path.join(__dirname, 'popup.html'))
   popup.once('ready-to-show', () => popup.showInactive())
   popup.on('blur', () => popup?.close())
-  popup.on('closed', () => { popup = null; win.webContents.send('popup-closed') })
+  popup.on('closed', () => { popup = null; toUi('popup-closed') })
 })
-ipcMain.on('popup-pick', (_e, value) => { win.webContents.send('popup-pick', value); popup?.close() })
+ipcMain.on('popup-pick', (_e, value) => { toUi('popup-pick', value); popup?.close() })
 
 // Drop zones must show over the viewport, so they're drawn in a clear window that lets the mouse through.
 function dockOverlay() {
@@ -199,9 +410,26 @@ ipcMain.on('dock-drag-end', () => {
   overlay.hide()
 })
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin' || hidden) app.quit() })
-app.on('before-quit', () => {
+// Tests can ask for Mac's rule while hidden with KEEL_KEEP_RUNNING.
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' || (hidden && env.KEEL_KEEP_RUNNING !== '1')) app.quit() })
+
+/** Saves what the renderer hasn't yet, then stops Core so it flushes before the app goes. */
+let finished = false
+async function finish() {
+  if (win && !win.isDestroyed()) {
+    await Promise.race([new Promise((r) => { ipcMain.once('flushed', r); toUi('flush') }), new Promise((r) => setTimeout(r, 500))])
+  }
+  await stopCore()
+}
+app.on('before-quit', (e) => {
   app.isQuitting = true
   vp?.kill()
   try { fs.rmSync(shm, { force: true }) } catch {}
+  if (finished) return
+  e.preventDefault()
+  finish().finally(() => {
+    finished = true
+    app.quit()
+    setTimeout(() => app.exit(0), 3000).unref() // everything's saved by now, so nothing may hold the quit up
+  })
 })

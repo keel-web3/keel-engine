@@ -1,10 +1,11 @@
 import { effect, onMount } from 'weft'
 import { ipc } from './store'
 import { layouts } from './layouts'
-import { view } from './nav'
+import { go, view, views, type View } from './nav'
+import { delegateIn } from './delegate'
 import { dress } from './dress'
 
-/** Every window is a dock area: a tree of splits and panes of tabs. Saved layouts come in E2. */
+/** Every window is a dock area: a tree of splits and panes of tabs. A tree is plain JSON, so it saves as it stands. */
 export type Pane = { kind: 'pane'; id: string; tabs: string[]; active: string }
 export type Split = { kind: 'split'; dir: 'row' | 'col'; kids: Node[]; grow: number[] }
 export type Node = Pane | Split
@@ -28,6 +29,8 @@ const home = new Map<string, Pane>() // where a floating tab came from
 const leaves = new WeakMap<Element, Pane>()
 const MIN = 90, EDGE = 24, SIDE = 0.28
 
+/** Other parts listen here, so the dock needn't know about Core or the action table. */
+export const dockHooks = { changed: () => {}, float: (_w: Window) => {} }
 const moved = () => window.dispatchEvent(new Event('dock-moved'))
 const hasPane = (n: Node, p: Pane): boolean => n === p || (n.kind === 'split' && n.kids.some((k) => hasPane(k, p)))
 const areaOf = (p: Pane) => areas.find((a) => a.root && hasPane(a.root, p))!
@@ -162,11 +165,8 @@ function dockAllHome(a: Area) {
   for (const t of tabs) dockHome(t)
 }
 
-/** A real window on this same page, so panels moved into it keep their state and their work. */
-function openFloat(add: Node, at: Point, size: { width: number; height: number }) {
-  const name = `float${++nextId}`
-  const w = Math.max(320, size.width), h = Math.max(240, size.height + 48)
-  const win = window.open('about:blank', name, `popup,width=${Math.round(w)},height=${Math.round(h)},left=${Math.round(at.x - 60)},top=${Math.round(at.y - 11)}`)!
+/** Gives a window opened on this page the same look, attributes and shortcuts as the main one. */
+export function dressWindow(win: Window) {
   const doc = win.document
   for (const a of Array.from(document.documentElement.attributes)) doc.documentElement.setAttribute(a.name, a.value)
   for (const s of Array.from(document.querySelectorAll<HTMLElement>('link[rel=stylesheet],style'))) {
@@ -174,8 +174,19 @@ function openFloat(add: Node, at: Point, size: { width: number; height: number }
     if (c.tagName === 'LINK') c.href = (s as HTMLLinkElement).href
     doc.head.append(c)
   }
-  doc.body.classList.add('floating')
+  delegateIn(doc)
   dress(doc)
+  dockHooks.float(win)
+}
+
+/** A real window on this same page, so panels moved into it keep their state and their work. */
+function openFloat(add: Node, at: Point, size: { width: number; height: number }) {
+  const name = `float${++nextId}`
+  const w = Math.max(320, size.width), h = Math.max(240, size.height + 48)
+  const win = window.open('about:blank', name, `popup,width=${Math.round(w)},height=${Math.round(h)},left=${Math.round(at.x - 60)},top=${Math.round(at.y - 11)}`)!
+  const doc = win.document
+  dressWindow(win)
+  doc.body.classList.add('floating')
   const title = doc.createElement('div')
   title.className = 'ftitle'
   const label = doc.createElement('span')
@@ -326,6 +337,7 @@ function titleDown(e: PointerEvent, area: Area) {
     target = targetAt(p, offset, null, area)
     ipc.send('dock-drag', { x: p.x, y: p.y, label, rect: target && target.kind !== 'float' ? target.rect : null })
   }, (_m, live) => {
+    if (live) dockHooks.changed()
     if (!live || !target || target.kind === 'float') return
     const tree = area.root!
     area.root = null
@@ -387,7 +399,7 @@ function splitter(s: Split, i: number, el: HTMLElement, doc: Document) {
       kids[i + 1].style.flexGrow = String(s.grow[i + 1])
       moved()
     }
-    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up) }
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); dockHooks.changed() }
     h.addEventListener('pointermove', move)
     h.addEventListener('pointerup', up)
   })
@@ -430,6 +442,7 @@ function render(glide = false) {
   const done = closing
   closing = []
   if (done.length) setTimeout(() => done.forEach((w) => w.close()), 60)
+  dockHooks.changed()
 }
 
 /** Swaps in a view's layout. Panels floated out stay out, wherever they came from. */
@@ -439,6 +452,83 @@ function showView(id: string) {
   if (!(id in saved)) saved[id] = layouts()[id]
   main.root = saved[id]
   render(true)
+}
+
+/** One floating window as saved: its tree, and where it sits on screen. */
+export type SavedFloat = { root: Node; x: number; y: number; w: number; h: number }
+
+const copy = <T,>(n: T): T => JSON.parse(JSON.stringify(n))
+
+/** What's saved now: every view's tree and every floating window. Nothing here shares with the live trees. */
+export function layoutState() {
+  const trees: Record<string, Node | null> = {}
+  for (const v of views) trees[v] = copy(v === shown ? main.root : v in saved ? saved[v] : layouts()[v])
+  const floats: SavedFloat[] = areas.filter((a) => a !== main && a.root).map((a) => ({ root: copy(a.root!), x: a.win.screenX, y: a.win.screenY, w: a.win.outerWidth, h: a.win.outerHeight }))
+  return { trees, floats }
+}
+
+/** Saved data can be old or hand-edited, so it's rebuilt panel by panel. Each panel lands once, and unknown ones are dropped. */
+function revive(n: any, seen: Set<string>): Node | null {
+  if (n?.kind === 'pane') {
+    const tabs: string[] = (Array.isArray(n.tabs) ? n.tabs : []).filter((t: string) => panels.has(t) && !seen.has(t) && seen.add(t))
+    if (!tabs.length) return null
+    const num = /^p(\d+)$/.exec(String(n.id))
+    if (num) nextId = Math.max(nextId, Number(num[1]))
+    return { kind: 'pane', id: n.id ? String(n.id) : `p${++nextId}`, tabs, active: tabs.includes(n.active) ? n.active : tabs[0] }
+  }
+  if (n?.kind !== 'split' || !Array.isArray(n.kids)) return null
+  const keep = n.kids.map((k: unknown, i: number) => ({ k: revive(k, seen), g: Number(n.grow?.[i]) > 0 ? Number(n.grow[i]) : 1 })).filter((e: { k: Node | null }) => e.k)
+  if (!keep.length) return null
+  if (keep.length === 1) return keep[0].k
+  return { kind: 'split', dir: n.dir === 'col' ? 'col' : 'row', kids: keep.map((e: { k: Node }) => e.k), grow: keep.map((e: { g: number }) => e.g) }
+}
+
+/** Replaces every layout. `first` wins any panel two layouts both claim. A panel nothing claims goes back to its own view. */
+export function loadLayouts(trees: Record<string, unknown>, floats: SavedFloat[] = [], first = '') {
+  for (const a of areas.filter((x) => x !== main)) closeArea(a)
+  const seen = new Set<string>(), start = shown || 'scene', fresh = layouts()
+  const restored = floats.map((f) => ({ ...f, root: revive(f.root, seen) })).filter((f) => f.root)
+  const order = [...new Set([first, start, ...views])].filter((v) => (views as readonly string[]).includes(v))
+  for (const v of order) saved[v] = revive(v in trees ? trees[v] : fresh[v], seen)
+  for (const name of panels.keys()) {
+    if (seen.has(name)) continue
+    const v = views.find((id) => fresh[id] && allTabs(fresh[id]).includes(name)) ?? 'scene'
+    const lost: Area = { ...main, root: saved[v] }
+    dockEdge(lost, 'right', pane(`p${++nextId}`, [name]))
+    saved[v] = lost.root
+  }
+  home.clear()
+  main.root = saved[start]
+  render(false)
+  for (const f of restored) openFloat(f.root!, { x: f.x + 60, y: f.y + 11 }, { width: f.w, height: f.h - 48 })
+}
+
+export const resetLayouts = () => loadLayouts({})
+
+/** Opens a saved workspace, which is one view's tree and its floating windows. */
+export function applyWorkspace(w: { view: string; root: unknown; floats?: SavedFloat[] }) {
+  const { trees } = layoutState()
+  loadLayouts({ ...trees, [w.view]: w.root }, w.floats ?? [], w.view)
+  go(w.view as View)
+}
+
+/** Brings a panel to the front, wherever it lives. */
+export function revealPanel(name: string) {
+  const find = (n: Node | null): Pane | null => !n ? null : n.kind === 'pane' ? (n.tabs.includes(name) ? n : null) : n.kids.map(find).find(Boolean) ?? null
+  const a = areas.find((x) => find(x.root))
+  if (a) { find(a.root)!.active = name; render(); a.win.focus(); return }
+  const v = views.find((id) => id !== shown && find(saved[id] ?? null))
+  if (!v) return
+  find(saved[v])!.active = name
+  go(v)
+}
+
+export const openWindows = () => areas.map((a) => a.win)
+/** The main window's box for a panel, or null when it isn't showing there. */
+export function panelBox(name: string) {
+  const el = panels.get(name)
+  if (!el || el.ownerDocument !== document || !el.offsetWidth) return null
+  return box(el)
 }
 
 export type Panel = { name: string; view: () => unknown; head?: () => unknown }

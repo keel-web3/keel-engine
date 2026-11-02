@@ -156,10 +156,9 @@ void e0_present_host(void* parent) {
 }
 
 void e0_present_cursor(const char* path, double x, double y) {
-  NSImage* image = [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:path]];
-  if (!image) return;
+  NSImage* image = *path ? [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:path]] : nil;
   image.size = NSMakeSize(32, 32);
-  cursor = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(x, y)];
+  cursor = image ? [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(x, y)] : nil; // empty path: the system's own
   [viewView.window invalidateCursorRectsForView:viewView];
 }
 

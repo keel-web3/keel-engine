@@ -83,3 +83,52 @@ canvas.fill{display:block;height:100%}
 .irow [data-scope=field]{--warp-field-height:22px;--warp-control-md:22px;--warp-control-sm:22px;font-size:11px}
 .irow [data-scope=field] [data-part=label]{display:none}
 [data-scope=button]{text-transform:uppercase;font-weight:800;font-size:10px;letter-spacing:.03em;min-block-size:22px}
+
+/* The system cursor setting: every cursor falls back to the system's own. */
+:root[data-cursors=system]{--c-arrow:default;--c-hand:pointer;--c-grab:grab;--c-grabbing:grabbing;--c-dock:grabbing;--c-ew:ew-resize;--c-ns:ns-resize;--c-text:text;--c-cross:crosshair}
+
+/* Scrollbars follow the system. Mac and Linux get the system's own, which fade or stay as the user set them. Windows keeps a visible bar in our colours. */
+[data-os=mac] .pb,[data-os=lin] .pb{scrollbar-width:auto;scrollbar-color:auto}
+[data-os=win] .pb{scrollbar-width:auto;scrollbar-color:var(--tx3) var(--sunk)}
+
+/* Linux has the desktop's title bar and menu bar, so the window's own top bar carries neither. */
+[data-os=lin] .menu{-webkit-app-region:no-drag}
+[data-os=lin] .menu .mi{display:none}
+
+/* Number fields in the Inspector */
+.f.tune .rail{height:13px;background:none;cursor:var(--c-ew);touch-action:none}
+.f.tune .rail::before{content:"";position:absolute;left:0;right:0;top:5px;height:3px;background:var(--line)}
+.f.tune .rail i{top:5px;bottom:5px;transition:none}
+.f.tune .rail:focus-visible{outline:1px solid var(--ac);outline-offset:1px}
+.num{width:46px;height:18px;padding:0 3px;border:1px solid var(--line);border-radius:1px;background:var(--sunk);color:var(--tx);font:400 11px var(--mono);text-align:right}
+.num:focus{outline:0;border-color:var(--ac)}
+
+/* Popovers: the palette and dialogs */
+.pop-back{position:fixed;inset:0;z-index:50;display:flex;justify-content:center;align-items:flex-start;background:#0006}
+.pop-box{background:var(--surf);border:1px solid var(--line2);border-radius:2px;box-shadow:0 12px 40px #000a;overflow:hidden}
+body.in-popover{margin:0;overflow:hidden;background:var(--surf)}
+.pop-window{height:100vh;display:flex;flex-direction:column}
+
+.palette{display:flex;flex-direction:column;height:360px;max-height:100vh}
+.palette-in{flex:none;height:36px;padding:0 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--tx);font:inherit;font-size:13px}
+.palette-in:focus{outline:0}
+.palette-list{list-style:none;margin:0;padding:4px 0}
+.palette-list li{display:flex;align-items:center;gap:10px;height:26px;padding:0 12px;cursor:var(--c-hand)}
+.palette-list li[aria-selected=true]{background:var(--raise)}
+.palette-kind{width:58px;flex:none;color:var(--tx3);font:400 10px var(--mono)}
+.palette-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.palette-list kbd{color:var(--tx3);font:400 11px var(--mono)}
+.palette-empty{padding:12px;color:var(--tx3)}
+.palette-empty[hidden]{display:none}
+
+.dlg{display:flex;flex-direction:column;gap:10px;padding:14px;min-height:100%;box-sizing:border-box}
+.dlg h2{margin:0;font-size:13px;font-weight:600}
+.dlg-body{flex:1;color:var(--tx2)}
+.dlg-body p{margin:0}
+.dlg-field{display:flex;flex-direction:column;gap:4px}
+.dlg-field input{height:24px;padding:0 6px;border:1px solid var(--line);background:var(--sunk);color:var(--tx);font:inherit}
+.dlg-field input:focus{outline:0;border-color:var(--ac)}
+.dlg-field input[aria-invalid=true]{border-color:var(--bad)}
+.dlg-check{display:flex;align-items:center;gap:8px}
+.dlg-buttons{display:flex;justify-content:flex-end;gap:8px}
+.dlg-slot{display:contents}

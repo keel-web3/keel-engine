@@ -3,7 +3,8 @@ import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { go, image } from './nav'
 import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
-import { c1, c2, frame, heat, hudMode, live, picked, say, treeRows } from './views/scene/model'
+import { c1, c2, frame, heat, hudMode, live, picked, pickedName, say } from './views/scene/model'
+import { tip } from './actions'
 import './views/scene/scene.css'
 
 const STRIP = 38 // the bar above the native picture in Live, so the HUD stays reachable
@@ -41,6 +42,7 @@ const onFrame = (x: number, y: number) =>
   `transform:translate(calc(50cqw + ${x - 0.5} * max(100cqw, 177.78cqh)), calc(50cqh + ${y - 0.5} * max(100cqw, 177.78cqh) * .5625))`
 
 export function Viewport() {
+  const overlayTip = tip('scene.overlay')
   let box: HTMLDivElement | undefined, pick: HTMLButtonElement | undefined, canvas: HTMLCanvasElement | undefined, ask: HTMLInputElement | undefined
   const readbackOn = state(false)
   let stop: (() => void) | null = null
@@ -97,7 +99,7 @@ export function Viewport() {
           <div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div>
           <div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div>
           <div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div>
-          <div class="sel" hidden={picked.value !== 0}><span class="tag">Player ship · Interceptor</span></div>
+          <div class="sel" hidden={picked.value !== 'ship'}><span class="tag">Player ship · Interceptor</span></div>
           <span class="mk" style="left:50.5%;top:40%">Station · 645 m</span>
           <span class="mk" style="left:14.5%;top:50%">Pirate 2 · patrol</span>
           <div hidden={hudMode.value !== 'Parts'}>
@@ -119,7 +121,7 @@ export function Viewport() {
       </div>
       <div class="tools" hidden={!live.value}>
         <button class="drop" ref={pick} data-testid="view-mode" onClick={openMenu}>{viewMode.value} ▾</button>
-        <Button emphasis="frame" size="sm" data-testid="overlay" aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
+        <Button emphasis="frame" size="sm" data-testid="overlay" title={overlayTip} aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
       </div>
       <div class="stat">
         {live.value ? <><b>Native picture</b><br />Live · stand-in scene</> : <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</>}
@@ -128,7 +130,7 @@ export function Viewport() {
         <form onSubmit={submit}>
           <span class="ac mono">✦</span>
           <input ref={ask} aria-label="Ask about the selected ship" placeholder="Change this ship…" />
-          <span class="mono dim3">{treeRows[picked.value].t}</span>
+          <span class="mono dim3">{pickedName.value}</span>
           <Button emphasis="frame" size="sm" class="btn" type="submit">Ask</Button>
         </form>
         <div class="chips">

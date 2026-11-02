@@ -1,17 +1,17 @@
 // The shell's UI suite: the eight views, the dock and the viewport process. [private]
-import { _electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launch, newProject, quit } from './launch.mjs'
 
 let app, page
 const errors = []
 const vp = (msg) => page.evaluate((m) => window.require('electron').ipcRenderer.invoke('vp', m), msg)
 
 test.beforeAll(async () => {
-  app = await _electron.launch({ args: ['.'], env: { ...process.env, KEEL_E0_HIDE: '1', KEEL_E0_LIVE: '1' } })
-  page = await app.firstWindow()
+  ;({ app, page } = await launch(newProject()))
   await expect(page.locator('.status')).toContainText('Viewport')
   page.on('pageerror', (e) => errors.push(e.message))
 })
-test.afterAll(() => app.close())
+test.afterAll(() => quit(app))
 
 const dragTab = async (name, x, y) => {
   const b = await page.locator('.dtab', { hasText: new RegExp(`^${name}$`) }).boundingBox()
