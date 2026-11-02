@@ -478,7 +478,7 @@ int run_build_target(const Args& a) {
   int code = target_gate(*target, list, a);
   if (code != -1) return code;
   if (target->builder == "browser") return run_build_browser(a);
-  if (target->cls == "early-3d" || target->cls == "fixed-gpu") return run_build_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
+  if (target->cls == "early-3d" || target->cls == "fixed-gpu" || target->cls == "early-shaders") return run_build_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   std::string entry = a.plain[0];
   const std::string cut = find_class(target->cls)->cut;
@@ -528,7 +528,7 @@ int run_fit_target(const Args& a) {
   const TargetList& list = target_list();
   const TargetProfile* target = list.find(a.target);
   if (target == nullptr) return tool_error(Code::MOL0504, "<command line>", "`" + a.target + "` isn't a target", a.json);
-  if ((target->cls == "early-3d" || target->cls == "fixed-gpu") && a.opt("cut").empty()) {
+  if ((target->cls == "early-3d" || target->cls == "fixed-gpu" || target->cls == "early-shaders") && a.opt("cut").empty()) {
     int gate = target_gate(*target, list, a);
     return gate != -1 ? gate : run_fit_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
   }

@@ -180,8 +180,8 @@ void fix_art(Project& project, Decl& fix, const std::vector<std::string>& words,
     d.add(Code::MOL0515, fix.span, "`" + sprite.view + "` isn't a view");
     return;
   }
-  static const char* const three_d[] = {"n64", "ps1", "saturn", "ds", "psp", "ps2", "gamecube", "wii", "3ds", "new3ds", "dreamcast", "xbox"};
-  bool early_3d = std::any_of(three_d, three_d + 12, [&](const char* t) { return project.target == t; });
+  static const char* const three_d[] = {"n64", "ps1", "saturn", "ds", "psp", "ps2", "gamecube", "wii", "3ds", "new3ds", "dreamcast", "xbox", "ps3", "xbox360", "wiiu"};
+  bool early_3d = std::any_of(three_d, three_d + 15, [&](const char* t) { return project.target == t; });
   if (early_3d ? (sprite.size != 16 && sprite.size != 32) || sprite.colours != 15 || sprite.far > sprite.mesh : sprite.size != 16 || sprite.colours != 3 || sprite.mesh != 0) {
     d.add(Code::MOL0515, fix.span, early_3d ? "a sheet here is 16 or 32 pixels and 15 colours, and `far` is no more than `mesh`" : "a sheet is 16 pixels and 3 colours so far, the shape a two-sprite ship takes");
     return;

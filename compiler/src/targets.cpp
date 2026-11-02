@@ -35,7 +35,7 @@ const std::vector<TargetClass>& target_classes() {
       {"tiles-16", "16-bit tiles", "gbc", "q8 and q4 fixed point, in 16 bits", "the same, with 15 colours a sprite and more layers", "build", true},
       {"early-3d", "Early 3D", "n64", "q8 and q4 fixed point, in 16 bits", "mesh levels from the recipe, baked light, an 8-view fallback", "build", true},
       {"fixed-gpu", "Fixed GPU", "n64", "q8 and q4 fixed point for the game, the machine's own float or matrix unit for the camera", "denser mesh levels from the recipe, baked light and palettes, no shaders of its own", "build", true},
-      {"early-shaders", "Early shaders", "", "float", "a small shader set per console", "build", false},
+      {"early-shaders", "Early shaders", "n64", "q8 and q4 fixed point for the game, float on the GPU for the camera", "the fixed GPU art, drawn by a small shader set per console from one shader source", "build", true},
       {"modern-gpu", "Modern GPU", "", "float", "the C++ engine with keel_gpu", "first_run", false},
       {"browser", "Browser", "", "float", "WASM on WebGL2, or Molten lowered to plain JS", "first_run", false},
   };

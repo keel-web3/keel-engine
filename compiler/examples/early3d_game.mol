@@ -1,4 +1,4 @@
-// The space game on the early 3D and fixed GPU classes, from one source. The cuts live beside what they cut, in
+// The space game on the early 3D, fixed GPU and early shaders classes, from one source. The cuts live beside what they cut, in
 // ship.mol and dock.mol. Each ship is its real recipe. `mesh` and `far` are the triangles of its near and far levels,
 // `view` is the sprite fallback past them, and each console says what differs in a `fix` of its own.
 // Build it with `molten build --target n64 early3d_game.mol`.
@@ -76,6 +76,26 @@ target ps2 {
 }
 
 target xbox {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+// The early shaders consoles turn every vertex in a shader of their own. They keep the whole of each recipe a fixed GPU
+// keeps, so the class adds no game of its own: what differs is only how the GPU draws.
+target ps3 {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target xbox360 {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target wiiu {
   fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
   fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
   fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station

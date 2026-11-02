@@ -142,7 +142,7 @@ const char* fixed_builder_name(const std::string& builder) {
   if (builder == "ps2sdk") return "ps2sdk and gsKit";
   if (builder == "kallistios") return "KallistiOS";
   if (builder == "nxdk") return "nxdk";
-  return nullptr;
+  return shader_builder_name(builder);
 }
 
 Recipe fixed_recipe(const std::string& plat) {
@@ -167,13 +167,13 @@ Recipe fixed_recipe(const std::string& plat) {
   if (plat == "xbox") {
     return {"Makefile", kMakeXbox, "export NXDK_DIR=/root/work/tools/fg/nxdk PATH=/root/work/tools/fg/nxdk/bin:$PATH\nmake -j8 2>&1 | grep -E 'error|Error|undefined|XISO|XBE' | tail -30\n", "game.iso", "main.exe", "/usr/bin/size"};
   }
-  return {"", "", "", "", "", ""};
+  return shader_recipe(plat);
 }
 
 std::vector<std::pair<std::string, std::string>> fixed_files(const std::string& plat) {
   if (plat == "3ds" || plat == "new3ds") return {{"vshader.v.pica", kVshader}};
   if (plat == "xbox") return {{"vs.vs.cg", kXboxVs}, {"ps.ps.cg", kXboxPs}};
-  return {};
+  return shader_files(plat);
 }
 
 std::string fixed_defines(const std::string& plat) {
@@ -183,7 +183,7 @@ std::string fixed_defines(const std::string& plat) {
   if (plat == "3ds" || plat == "new3ds") return "#define PLAT_W 400\n#define PLAT_H 240\n#define PLAT_FOCAL 171\n#define PLAT_LINES 240\n";
   if (plat == "dreamcast" || plat == "xbox") return "#define PLAT_W 640\n#define PLAT_H 480\n#define PLAT_FOCAL 342\n#define PLAT_LINES 262\n";
   if (plat == "ps2") return "#define PLAT_W 640\n#define PLAT_H 448\n#define PLAT_FOCAL 319\n#define PLAT_LINES 262\n";
-  return "";
+  return shader_defines(plat);
 }
 
 std::string fixed_plat_source(const std::string& plat) {
@@ -194,7 +194,7 @@ std::string fixed_plat_source(const std::string& plat) {
   if (plat == "dreamcast") return shared + kFixedTurn + kPlatDc;
   if (plat == "ps2") return shared + kFixedTurn + kPlatPs2;
   if (plat == "xbox") return shared + kFixedTurn + kPlatXbox;
-  return "";
+  return shader_plat_source(plat);
 }
 
 }  // namespace molten

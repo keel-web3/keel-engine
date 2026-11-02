@@ -22,6 +22,14 @@ extern const char* const kPlat3ds;
 extern const char* const kPlatDc;
 extern const char* const kPlatPs2;
 extern const char* const kPlatXbox;
+extern const char* const kShaderSource;
+extern const char* const kLatteSolidV;
+extern const char* const kLatteSolidP;
+extern const char* const kLatteSpriteV;
+extern const char* const kLatteSpriteP;
+extern const char* const kPlatWiiu;
+extern const char* const kPlatPs3;
+extern const char* const kPlatXenon;
 
 // The console's own files for a built folder: its runtime and its Makefile or build script.
 std::string early_plat_source(const std::string& plat);
@@ -44,6 +52,13 @@ const char* fixed_builder_name(const std::string& builder);
 std::string fixed_plat_source(const std::string& plat);
 std::string fixed_defines(const std::string& plat);
 std::vector<std::pair<std::string, std::string>> fixed_files(const std::string& plat);
+
+// The early shaders class is on the same path again, with a shader set per console. See runtime_shaders.cpp.
+Recipe shader_recipe(const std::string& plat);
+const char* shader_builder_name(const std::string& builder);
+std::string shader_plat_source(const std::string& plat);
+std::string shader_defines(const std::string& plat);
+std::vector<std::pair<std::string, std::string>> shader_files(const std::string& plat);
 
 int run_build_early3d(const TargetProfile& t, const Pack* pack, const Builder& builder, const Args& a);
 int run_fit_early3d(const TargetProfile& t, const Pack* pack, const Builder& builder, const Args& a);
