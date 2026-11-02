@@ -1427,6 +1427,9 @@ class Body {
     if (!is_number(a.type) || !is_number(b.type)) throw Stay{"`" + op + "` works on " + a.type + " and " + b.type, "Convert it in the source."};
     a = promote(a);
     b = promote(b);
+    if (f_.ts && a.known && b.known) {  // JS does literal maths in f64, so it's done here, not left to an integer.
+      return real_literal(op == "+" ? a.real + b.real : op == "-" ? a.real - b.real : op == "*" ? a.real * b.real : a.real / b.real);
+    }
     std::string type = joined(a.type, b.type);
     if (a.known && b.known && is_int(a.type) && is_int(b.type) && op != "/") return folded(op, a, b, type);
     if (type == "flexi" || type == "flexf") {
@@ -1626,6 +1629,7 @@ class Body {
       Val v = unary();
       if (!is_number(v.type)) throw Stay{"`-` works on a " + v.type, "Convert it in the source."};
       v = promote(v);
+      if (f_.ts && v.known) return real_literal(-v.real);
       if (v.known && is_int(v.type)) {
         if (signed_int(v.type) && wrap_to(-v.whole, v.type) != -v.whole) throw Stay{"a literal's negative doesn't fit its type", "Name the value in the source."};
         return whole_literal(wrap_to(-v.whole, v.type), v.type);
@@ -1657,6 +1661,7 @@ class Body {
         size_t semi = v.type.find(';');
         std::string elem = semi == std::string::npos ? v.type.substr(1, v.type.size() - 2) : v.type.substr(1, semi - 1);
         v = {wrap(v, 100, false) + "[" + k.text + "]", elem, 100};
+        if (f_.ts && is_number(elem) && elem != "f64") v = cast(v, "f64");  // A typed array read is a JS number at once.
       } else if (is(".") || is("->")) {
         std::string op = at().text;
         i_ += 1;
@@ -2153,7 +2158,7 @@ class Body {
 
     // One turn, as its own fn.
     // A C++ count has the type it says. A JS count is a number, and any limit past an i32 still counts right in an i64.
-    std::string count_type = is_int(declared) ? declared : !limit.count.empty() || limit.type == "flexi" ? "i32" : is_int(limit.type) ? limit.type : "i32";
+    std::string count_type = is_int(declared) ? declared : !limit.count.empty() || limit.type == "flexi" ? "i32" : is_int(limit.type) ? limit.type : f_.ts ? "i64" : "i32";
     turns_ += 1;
     std::string suffix = turns_ == 1 ? "" : std::to_string(turns_);
     std::string base = f_.name;

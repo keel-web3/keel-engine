@@ -527,7 +527,7 @@ void clear(P& p) { p.x = 0; }
     const out = molten('melt', ts, '--module', 'melted.turns', '-o', join(folder, 'loop'), '--json')
     const text = readFileSync(join(folder, 'loop/turns.mol'), 'utf8')
     check('melt keeps a JS count a double', out.code === 0 && text.includes('f64(i) * 3'), text)
-    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i32(ceil(n))'), text)
+    check('melt rounds a JS limit up, as i < n reads it', text.includes('0..i64(ceil(n))'), text)
   }
   {
     const bad = join(folder, 'bad.cpp')
