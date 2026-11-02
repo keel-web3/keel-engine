@@ -1,7 +1,9 @@
 #include "numbers.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <tuple>
@@ -10,6 +12,7 @@
 #include "parser.hpp"
 #include "project.hpp"
 #include "target.hpp"
+#include "tools.hpp"
 
 namespace molten {
 
@@ -78,6 +81,42 @@ int rewrite_numbers(const std::string& path) {
     std::ofstream(path, std::ios::binary) << text;
   }
   return done;
+}
+
+int run_numbers(const Args& a) {
+  if (!a.bad.empty() || a.plain.size() != 1) return usage("numbers takes one entry file", a.json);
+  Project project;
+  Diagnostics diags;
+  set_active_target(a.target);
+  std::vector<std::string> paths = a.plain;
+  if (load_project(paths, project, diags)) check_project(project, diags);
+  auto items = all_errors(project, diags);
+  if (!items.empty()) return report(items, a.json, "error", false);
+  // A fn with several returns reaches everything any of them does.
+  std::map<std::string, Bounds> reach;
+  std::vector<std::string> order;
+  for (const ReturnRange& r : project.return_ranges) {
+    auto it = reach.find(r.fn);
+    if (it == reach.end()) {
+      order.push_back(r.fn);
+      reach[r.fn] = {r.lo, r.hi};
+    } else {
+      it->second = {std::min(it->second.lo, r.lo), std::max(it->second.hi, r.hi)};
+    }
+  }
+  JsonValue out;
+  JsonValue& fns = out.set("fns");
+  fns.kind = JsonValue::Arr;
+  for (const std::string& fn : order) {
+    JsonValue v;
+    v.set("fn") = json_text(fn);
+    v.set("low") = json_text(exact_text(reach[fn].lo));
+    v.set("high") = json_text(exact_text(reach[fn].hi));
+    fns.items.push_back(v);
+    if (!a.json) std::printf("%s %s %s\n", fn.c_str(), exact_text(reach[fn].lo).c_str(), exact_text(reach[fn].hi).c_str());
+  }
+  if (a.json) std::puts(write_json(out).c_str());
+  return 0;
 }
 
 }  // namespace molten

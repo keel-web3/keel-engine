@@ -8,7 +8,7 @@ namespace molten {
 namespace {
 
 bool is_builtin_fn(const std::string& name) {
-  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "dsin", "abs", "min", "max", "mix", "length", "unit", "wrap", "sin8", "cos8", "code_at", "text_size"};
+  static const char* const names[] = {"floor", "ceil", "round", "sqrt", "dcos", "dsin", "abs", "min", "max", "clamp", "mix", "length", "unit", "wrap", "sin8", "cos8", "code_at", "text_size"};
   for (const char* n : names) {
     if (name == n) return true;
   }
@@ -166,6 +166,27 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
     }
     return join_numbers(*e.kids[1], *e.kids[2], e.span, want);
   }
+  if (name == "clamp") {
+    if (!arg_count(e, 3, name)) return t_.error();
+    const Type* pass = want != nullptr && is_numeric(want) ? want : nullptr;
+    const Type* a = check(*e.kids[1], pass);
+    const Type* low = check(*e.kids[2], is_flex(a) || !is_numeric(a) ? pass : a);
+    const Type* high = check(*e.kids[3], is_flex(a) || !is_numeric(a) ? pass : a);
+    if (a->kind == TK::Error || low->kind == TK::Error || high->kind == TK::Error) return t_.error();
+    if (!is_numeric(a) || !is_numeric(low) || !is_numeric(high)) {
+      d_.add(Code::MOL0301, e.span, "clamp needs numbers");
+      return t_.error();
+    }
+    const Type* joined = join_numbers(*e.kids[1], *e.kids[2], e.span, want);
+    if (joined->kind == TK::Error) return joined;
+    joined = join_numbers(*e.kids[1], *e.kids[3], e.span, want);
+    if (joined->kind == TK::Error) return joined;
+    if (!is_flex(joined)) {
+      if (is_flex(e.kids[2]->type)) settle(*e.kids[2], joined);
+      if (is_flex(e.kids[1]->type)) settle(*e.kids[1], joined);
+    }
+    return joined;
+  }
   if (name == "mix") {
     if (!arg_count(e, 3, name)) return t_.error();
     const Type* pass = number_want;
@@ -203,7 +224,7 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
   }
   const Type* joined = join_numbers(*e.kids[1], *e.kids[2], e.span, want);
   if (count_is_zero(*e.kids[2])) {
-    d_.add(Code::MOL0324, e.kids[2]->span, "this count is 0, and the answer would be 0 on every target");
+    d_.add(Code::MOL0324, e.kids[2]->span, e.kids[2]->type != nullptr && e.kids[2]->type->ranged ? "this count can be 0: use a range that leaves it out" : "this count is 0, and the answer would be 0 on every target");
   }
   return joined;
 }

@@ -725,6 +725,12 @@ class CLower {
       if (t->kind == TK::Int && t->is_signed) return "(" + ctype(t, e.span) + ")rt_wrap" + (t->bits == 32 ? "32" : "") + "(" + v + ", " + as(*e.kids[2], t) + ")";
       return "(" + ctype(t, e.span) + ")" + wrap_text(v, *e.kids[2]);
     }
+    if (name == "clamp") {
+      if (t->kind == TK::Int && t->bits >= 32) throw Unreached{e.span, "`clamp` of a 32-bit value doesn't reach " + project_.target + " yet"};
+      bool plain = t->kind == TK::Int && !t->is_signed && t->bits == 16;
+      std::string u = plain ? "u" : "";
+      return "(" + ctype(t, e.span) + ")rt_" + u + "min(rt_" + u + "max(" + as(*e.kids[1], t) + ", " + as(*e.kids[2], t) + "), " + as(*e.kids[3], t) + ")";
+    }
     if (name == "min" || name == "max" || name == "abs") {
       if (t->kind == TK::Int && t->bits >= 32) throw Unreached{e.span, "`" + name + "` of a 32-bit value doesn't reach " + project_.target + " yet"};
       std::string args;

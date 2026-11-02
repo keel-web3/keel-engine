@@ -110,6 +110,22 @@ const Type* Types::list(const Type* elem) {
   return intern(t.name, t);
 }
 
+const Type* Types::range(Exact lo, Exact hi, int frac, const std::string& write, bool exact) {
+  Type t;
+  t.kind = TK::Int;
+  std::string span = exact_text(lo) + ".." + exact_text(hi);
+  t.name = (frac > 0 ? "real in " + span + " step 1/" + std::to_string(1L << frac) : "int in " + span) + (write.empty() ? "" : " " + write) + (exact ? " exact" : "");
+  t.ranged = true;
+  t.lo = lo;
+  t.hi = hi;
+  t.frac = frac;
+  t.write = write;
+  t.exact = exact;
+  t.bits = 64;  // Every range is held in 64 bits for now.
+  t.is_signed = true;
+  return intern(t.name, t);
+}
+
 const Type* Types::of_decl(TK kind, Decl* decl) {
   Type t;
   t.kind = kind;
@@ -124,6 +140,10 @@ bool widens_to(const Type* from, const Type* to) {
   if (from->kind == TK::Float && to->kind == TK::Float) return from->rank <= to->rank;
   if (from->kind != TK::Int || to->kind != TK::Int) return false;
   if (from->frac != to->frac) return false;
+  if (from->ranged || to->ranged) {
+    Bounds a = bounds_of(from), b = bounds_of(to);
+    return a.lo >= b.lo && a.hi <= b.hi;
+  }
   if (from->is_signed == to->is_signed) return from->bits <= to->bits;
   return !from->is_signed && from->bits < to->bits;
 }
@@ -141,6 +161,7 @@ std::string exact_text(Exact v) {
 }
 
 Bounds bounds_of(const Type* t) {
+  if (t->ranged) return {t->lo, t->hi};
   int bits = t->bits;
   if (t->is_signed) return {-(Exact(1) << (bits - 1)), (Exact(1) << (bits - 1)) - 1};
   return {0, (Exact(1) << bits) - 1};

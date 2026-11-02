@@ -222,6 +222,13 @@ std::string format_type(const TypeRef& t) {
     out += "]";
   } else {
     out = t.name;
+    if (t.low) {
+      out += " in " + format_expr(*t.low) + "..";
+      if (t.high) out += format_expr(*t.high);
+      if (t.step) out += " step " + format_expr(*t.step);
+      if (!t.write.empty()) out += " " + t.write;
+      if (t.exact) out += " exact";
+    }
   }
   return t.optional ? out + "?" : out;
 }

@@ -655,6 +655,8 @@ class Lowering {
       for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + as(*e.kids[i], t, 0);
       return out + ")";
     }
+    // Top end last, so a low above the high gives the high, as it does everywhere.
+    if (name == "clamp") return "mol::min(mol::max(" + as(*e.kids[1], t, 0) + ", " + as(*e.kids[2], t, 0) + "), " + as(*e.kids[3], t, 0) + ")";
     if (name == "code_at") return "mol::code_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
     return "mol::" + name + "(" + expr(*e.kids[1], 0) + ")";
   }

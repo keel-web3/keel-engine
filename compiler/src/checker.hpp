@@ -18,6 +18,8 @@ struct Local {
   std::string name;
   const Type* type;
   bool is_param;
+  bool has_bounds = false;  // A let: what's known about the value it was given.
+  Bounds bounds;
 };
 
 // Everything about the place being checked. Lazily worked-out lets save and restore it.
@@ -114,6 +116,12 @@ class Checker {
 
   // Numbers (check_numbers.cpp).
   const Type* check_cast(Expr& e, const Type* cast);
+  const Type* range_type(const TypeRef& ref);
+  void track_range(Expr& e, const Type*& type);
+  bool holds_range(const Type* t) const { return t != nullptr && t->kind == TK::Int && t->ranged; }
+  void note_return(const Expr& value);
+  bool rounds(const Expr& e) const;
+  void write_rules(Expr& e, const Type* want);
   bool cast_is_exact(const Expr& x, const Type* to);
   bool fold_int(const Expr& e, Exact& out, int depth = 0) const;
   Bounds bounds(const Expr& e) const;

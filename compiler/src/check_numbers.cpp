@@ -152,6 +152,12 @@ Bounds Checker::bounds(const Expr& e) const {
     case EK::Name:
       // A tick is a count of frames from 0. 2^53 of them is longer than a run can last.
       if (e.ref == Ref::Builtin && e.text == "tick") return {0, (Exact(1) << 53) - 1};
+      if (e.ref == Ref::Local) {
+        for (size_t i = c_.locals.size(); i > 0; i -= 1) {
+          const Local& l = c_.locals[i - 1];
+          if (l.name == e.text) return l.has_bounds ? l.bounds : type;
+        }
+      }
       return type;
     case EK::Field: {
       if (e.text != "count" || e.kids.empty() || e.kids[0]->type == nullptr) return type;
@@ -207,13 +213,12 @@ Bounds Checker::bounds(const Expr& e) const {
         if (a.lo >= 0 && b.lo >= 0) return inside({0, std::min(a.hi, b.hi)}, type);
         if (b.lo >= 0) return inside({0, b.hi}, type);
         if (a.lo >= 0) return inside({0, a.hi}, type);
-        return type;
       }
-      if (op == "|" || op == "xor") {
-        if (a.lo < 0 || b.lo < 0) return type;
+      if (op == "&" || op == "|" || op == "xor") {
+        // Whatever the bits do, nothing above the highest one either side can use.
         Exact top = 1;
-        while (top <= a.hi || top <= b.hi) top *= 2;
-        return inside({0, top - 1}, type);
+        while (top <= a.hi || top <= b.hi || top < -a.lo || top < -b.lo) top *= 2;
+        return inside({a.lo < 0 || b.lo < 0 ? -top : 0, top - 1}, type);
       }
       if (op == ">>") {
         int bits = e.type->kind == TK::Int ? e.type->bits : 64;
@@ -272,7 +277,11 @@ void Checker::narrow_sum(const Expr& e, const Type* to) {
 
 bool Checker::count_is_zero(const Expr& e) const {
   Exact v = 1;
-  return fold_int(e, v) && v == 0;
+  if (fold_int(e, v) && v == 0) return true;
+  // A machine type says nothing about its value. A range does, so it can't be left to give 0.
+  if (e.type == nullptr || !e.type->ranged) return false;
+  Bounds r = bounds(e);
+  return r.lo <= 0 && r.hi >= 0;
 }
 
 // A shift count has to be a value the width holds. `n & 31` proves itself.
@@ -317,6 +326,127 @@ void Checker::folded_fits(const Expr& e, const Type* type) {
   Bounds fits = bounds_of(type);
   if (v >= fits.lo && v <= fits.hi) return;
   d_.add(Code::MOL0322, e.span, "this is " + exact_text(v) + ", which doesn't fit in " + type->name);
+}
+
+namespace {
+
+// A value of a real literal or a sum of them: bounds and steps of `real` are written as numbers.
+bool fold_real(const Expr& e, double& out) {
+  switch (e.kind) {
+    case EK::Int:
+    case EK::Float:
+      out = std::strtod(e.text.c_str(), nullptr);
+      if (e.text.size() > 2 && (e.text[1] == 'x' || e.text[1] == 'X')) out = double(std::strtoull(e.text.c_str(), nullptr, 16));
+      return true;
+    case EK::Paren:
+      return fold_real(*e.kids[0], out);
+    case EK::Unary:
+      if (e.text != "-" || !fold_real(*e.kids[0], out)) return false;
+      out = -out;
+      return true;
+    case EK::Binary: {
+      double a = 0, b = 0;
+      if (!fold_real(*e.kids[0], a) || !fold_real(*e.kids[1], b)) return false;
+      if (e.text == "+") out = a + b;
+      else if (e.text == "-") out = a - b;
+      else if (e.text == "*") out = a * b;
+      else if (e.text == "/") out = a / b;
+      else if (e.text == "^") out = std::pow(a, b);
+      else return false;
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+}  // namespace
+
+const Type* Checker::range_type(const TypeRef& ref) {
+  const Exact top = (Exact(1) << 63) - 1;
+  int frac = 0;
+  if (ref.name == "real") {
+    double step = 0;
+    if (!ref.step) {
+      d_.add(Code::MOL0326, ref.span, "a `real` holds no value until it has a step, as in `real in 0..1 step 1/256`");
+      return nullptr;
+    }
+    if (!fold_real(*ref.step, step) || step <= 0 || step >= 1 || std::frexp(step, &frac) != 0.5) {
+      d_.add(Code::MOL0326, ref.step->span, "`" + format_expr(*ref.step) + "` isn't 1/2^n: steps are powers of two for now");
+      return nullptr;
+    }
+    frac = 1 - frac;
+    if (frac > 24) {
+      d_.add(Code::MOL0326, ref.step->span, "a step stops at 1/2^24 for now");
+      return nullptr;
+    }
+    double low = 0, high = 0;
+    if (!fold_real(*ref.low, low) || !ref.high || !fold_real(*ref.high, high)) {
+      d_.add(Code::MOL0320, ref.span, "a range is two numbers the compiler can work out");
+      return nullptr;
+    }
+    return t_.range(Exact(std::ceil(low * double(1L << frac))), Exact(std::floor(high * double(1L << frac))), frac, ref.write, ref.exact);
+  }
+  check(*ref.low);
+  if (ref.high) check(*ref.high);
+  Exact low = 0, high = top;
+  if (!fold_int(*ref.low, low) || (ref.high && !fold_int(*ref.high, high))) {
+    d_.add(Code::MOL0320, ref.span, "a range is two whole numbers the compiler can work out");
+    return nullptr;
+  }
+  if (low > high || low < -(Exact(1) << 63) || high > top) {
+    d_.add(Code::MOL0320, ref.span, "`" + exact_text(low) + ".." + exact_text(high) + "` isn't a range this sprint holds: it has to run low to high, inside 64 bits");
+    return nullptr;
+  }
+  return t_.range(low, high, 0, ref.write, ref.exact);
+}
+
+// A sum with a range in it is worked out exactly, and its type is the range it can reach.
+void Checker::track_range(Expr& e, const Type*& type) {
+  if (type->kind != TK::Int) return;
+  bool sum = e.kind == EK::Binary || e.kind == EK::Unary || e.kind == EK::If || (e.kind == EK::Call && e.ref == Ref::Builtin) || e.kind == EK::Paren;
+  if (!sum || (e.kind == EK::Binary && (e.text == "==" || e.text == "!=" || e.text == "<" || e.text == "<=" || e.text == ">" || e.text == ">="))) return;
+  bool any = false;
+  for (const ExprP& kid : e.kids) any = any || (kid->type != nullptr && kid->type->ranged);
+  if (!any) return;
+  e.type = t_.range(-(Exact(1) << 125), Exact(1) << 125, type->frac);
+  Bounds r = bounds(e);
+  if (r.lo < -(Exact(1) << 63) || r.hi >= (Exact(1) << 63)) {
+    d_.add(Code::MOL0320, e.span, "`" + format_expr(e) + "` reaches " + exact_text(r.lo) + ".." + exact_text(r.hi) + ", past 64 bits");
+    type = t_.error();
+    e.type = type;
+    return;
+  }
+  type = t_.range(r.lo, r.hi, type->frac);
+  e.type = type;
+}
+
+// What a write to a range type does. A plain range refuses what might not fit. wraps and saturates take anything.
+void Checker::write_rules(Expr& e, const Type* want) {
+  if (want->exact && rounds(e)) d_.add(Code::MOL0319, e.span, "`" + want->name + "` is exact, and `" + format_expr(e) + "` has rounded");
+  if (!want->write.empty()) return;
+  if (e.type == nullptr || e.type->kind != TK::Int || e.type->frac != want->frac) {
+    if (e.type != nullptr && e.type->kind != TK::Error) d_.add(Code::MOL0302, e.span, e.type->name + " isn't " + want->name);
+    return;
+  }
+  Bounds have = bounds(e);
+  if (have.lo >= want->lo && have.hi <= want->hi) return;
+  d_.add(Code::MOL0320, e.span, "this is " + exact_text(have.lo) + ".." + exact_text(have.hi) + ", and it's going into " + want->name + ": use clamp or wrap, a wider range, or `saturates`");
+}
+
+bool Checker::rounds(const Expr& e) const {
+  if (e.kind == EK::Binary && e.type != nullptr && e.type->frac > 0 && (e.text == "*" || e.text == "/")) return true;
+  if (e.kind == EK::Call && e.ref == Ref::Cast && !e.word.empty() && e.word != "clamp" && e.word != "wrap") return true;
+  for (const ExprP& kid : e.kids) {
+    if (kid->type != nullptr && is_numeric(kid->type) && rounds(*kid)) return true;
+  }
+  return false;
+}
+
+void Checker::note_return(const Expr& value) {
+  if (c_.piece == nullptr || value.type == nullptr || !is_int(value.type)) return;
+  Bounds r = bounds(value);
+  p_.return_ranges.push_back({c_.piece->name, r.lo, r.hi});
 }
 
 // True if every value `x` can hold is a value of `to`, with nothing changed.

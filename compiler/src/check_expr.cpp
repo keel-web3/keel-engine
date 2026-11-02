@@ -60,6 +60,7 @@ void Checker::literal_range(Expr& e, const Type* type, bool negated) {
     literal_held(e, type);
     return;
   }
+  if (type->ranged) return;  // write_rules has these, and a sum's literals needn't be in its range.
   unsigned long long value = std::strtoull(e.text.c_str(), nullptr, 0);
   unsigned long long max = type->is_signed ? (1ull << (type->bits - 1)) - (negated ? 0 : 1) : (type->bits == 64 ? ~0ull : (1ull << type->bits) - 1);
   if (errno != 0 || value > max) d_.add(Code::MOL0305, e.span, "`" + e.text + "` doesn't fit in " + type->name);
@@ -154,6 +155,7 @@ const Type* Checker::expect(Expr& e, const Type* want) {
 }
 
 void Checker::coerce(Expr& e, const Type* have, const Type* want) {
+  if (want != nullptr && have == want && holds_range(want)) write_rules(e, want);  // A literal took the range as it was checked.
   if (want == nullptr || have == want) return;
   if (have->kind == TK::Error || want->kind == TK::Error) return;
   if (want->kind == TK::Any) {
@@ -163,6 +165,11 @@ void Checker::coerce(Expr& e, const Type* have, const Type* want) {
   const Type* target = want->kind == TK::Optional ? want->elem : want;
   if (is_flex(have) && is_numeric(target)) {
     settle(e, target);
+    if (holds_range(target)) write_rules(e, target);
+    return;
+  }
+  if (holds_range(target) && is_int(have)) {
+    write_rules(e, target);
     return;
   }
   if (want->kind == TK::Optional) {
@@ -311,6 +318,7 @@ const Type* Checker::check(Expr& e, const Type* want) {
       break;
   }
   e.type = type;
+  track_range(e, type);
   return type;
 }
 
@@ -593,13 +601,23 @@ const Type* Checker::join_numbers(Expr& l, Expr& r, const Span& span, const Type
   if (is_flex(a) || is_flex(b)) {
     Expr& flex = is_flex(a) ? l : r;
     const Type* fixed = is_flex(a) ? b : a;
-    if (flex.type->kind == TK::FloatLit && fixed->kind == TK::Int) return mismatch();
+    if (flex.type->kind == TK::FloatLit && fixed->kind == TK::Int && fixed->frac == 0) return mismatch();
+    if (holds_range(fixed)) {
+      settle(flex, fixed->frac > 0 ? t_.range(-(Exact(1) << 62), Exact(1) << 62, fixed->frac) : t_.i64());
+      return fixed;
+    }
     const Type* out = want != nullptr && is_numeric(want) && !is_flex(want) && widens_to(fixed, want) ? want : fixed;
     settle(flex, out);
     return out;
   }
   if (a == b) return a;
   if (a->kind != b->kind) return mismatch();
+  if (holds_range(a) || holds_range(b)) {
+    // Worked out exactly: the sum's own range is what's tracked, so neither side wraps. The storage is 64 bits.
+    Bounds x = bounds_of(a), y = bounds_of(b);
+    if (a->frac != b->frac || x.hi >= (Exact(1) << 63) || y.hi >= (Exact(1) << 63)) return mismatch();
+    return holds_range(a) ? a : b;
+  }
   if (widens_to(a, b)) {
     narrow_sum(l, b);
     return b;
@@ -871,6 +889,10 @@ const Type* Checker::check_fold(Expr& e, const Type* want) {
   }
   if (!is_numeric(type)) {
     d_.add(Code::MOL0301, e.kids[2]->span, e.text + " needs numbers, and this is " + type->name);
+    return t_.error();
+  }
+  if (holds_range(type) && (e.text == "sum" || e.text == "product")) {
+    d_.add(Code::MOL0320, e.kids[2]->span, "a " + e.text + " of " + type->name + " runs as many times as the loop does, so no range holds it: use `fold` with a clamp, or an i64");
     return t_.error();
   }
   return type;

@@ -1,0 +1,6 @@
+// expect: MOL0207 line 4
+module fixture
+
+fn f(x: int) -> i64 {
+  return 0
+}

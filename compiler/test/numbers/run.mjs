@@ -35,7 +35,7 @@ function readRule(name) {
   const source = readFileSync(join(here, `${name}.mol`), 'utf8')
   const fns = {}
   for (const m of source.matchAll(/^fn (\w+)\(([^)]*)\) -> (\w+)/gm)) {
-    fns[m[1]] = { params: m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim()) : [], result: m[3] }
+    fns[m[1]] = { params: m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim().replace(/^int in .*$/, 'i64')) : [], result: m[3] }
   }
   const noCut = new Set()
   const cases = []
@@ -294,10 +294,16 @@ async function runRule(name) {
 }
 
 const names = readdirSync(here).filter((f) => f.endsWith('.vec')).map((f) => f.slice(0, -4)).filter((n) => !only || only.includes(n))
-if (names.length === 0) note('no rules')
+const proof = !only || only.includes('ranges')
+if (names.length === 0 && !proof) note('no rules')
 rmSync(scratch, { recursive: true, force: true })
 const wide = on.some((b) => roms.includes(b)) ? 1 : 4
 for (let i = 0; i < names.length; i += wide) await Promise.all(names.slice(i, i + wide).map(runRule))
+if (proof) {
+  const ranges = spawnSync('node', [join(here, 'ranges.mjs'), '--bin', bin, '--out', join(scratch, 'ranges')], { encoding: 'utf8' })
+  console.log(ranges.stdout.trim())
+  if (ranges.status !== 0) note('the range proof failed')
+}
 if (!args.includes('--keep')) rmSync(scratch, { recursive: true, force: true })
 console.log(`${held} vectors held on ${on.join(', ')}, ${names.length} rules, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

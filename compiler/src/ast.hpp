@@ -75,6 +75,11 @@ struct TypeRef {
   std::unique_ptr<TypeRef> elem;
   std::string size;  // Array length spelling, empty for a list.
   bool optional = false;
+  // `int in low..high` and `real in low..high step s`, with what a write does and whether anything may round.
+  ExprP low, high;  // A null high is `in 1..`: as far as the type goes.
+  ExprP step;
+  std::string write;  // wraps, saturates or empty
+  bool exact = false;
 };
 using TypeRefP = std::unique_ptr<TypeRef>;
 

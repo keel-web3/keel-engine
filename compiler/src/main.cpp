@@ -33,6 +33,7 @@ namespace molten {
 
 static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
+    "molten numbers ENTRY [--json]              what each fn can return, worked out exactly\n"
     "molten fmt FILE [--write | --check] [--numbers]   one canonical format; --numbers rewrites what the number rules refuse, keeping its result\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
@@ -638,6 +639,7 @@ int main(int argc, char** argv) {
   if (command == "impact") return run_impact(args);
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
+  if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);

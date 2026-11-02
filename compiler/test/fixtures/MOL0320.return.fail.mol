@@ -1,0 +1,6 @@
+// expect: MOL0320 line 5
+module fixture
+
+fn add(a: int in 0..9, b: int in 0..9) -> int in 0..17 {
+  return a + b
+}

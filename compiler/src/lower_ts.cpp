@@ -699,6 +699,11 @@ class Lowering {
       if (wide(t)) return std::string(name == "min" ? "M.bmin(" : "M.bmax(") + args + ")";
       return std::string(name == "min" ? "Math.min(" : "Math.max(") + args + ")";
     }
+    if (name == "clamp") {
+      std::string x = as(*e.kids[1], t, 0), low = as(*e.kids[2], t, 0), high = as(*e.kids[3], t, 0);
+      if (wide(t)) return "M.bmin(M.bmax(" + x + ", " + low + "), " + high + ")";
+      return "Math.min(Math.max(" + x + ", " + low + "), " + high + ")";
+    }
     if (name == "mix" || name == "wrap") {
       std::string args;
       for (size_t i = 1; i < e.kids.size(); i += 1) args += (i > 1 ? ", " : "") + as(*e.kids[i], t, 0);
