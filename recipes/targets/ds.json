@@ -36,5 +36,23 @@
     "texture": 131072,
     "tris": 2048,
     "lines": 263
-  }
+  },
+  "tools": [
+    {
+      "id": "blocksds",
+      "role": "toolchain",
+      "name": "BlocksDS",
+      "version": "Wonderful",
+      "host": "pc",
+      "gap": "BlocksDS comes through Wonderful's package manager on the PC, with no sha256 recorded"
+    },
+    {
+      "id": "melonds-tester",
+      "role": "tester",
+      "name": "melonDS tester",
+      "version": "1.1",
+      "host": "pc",
+      "gap": "melonDS 1.1's source has no sha256 recorded in testers/melonds/build.sh"
+    }
+  ]
 }

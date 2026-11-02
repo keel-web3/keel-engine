@@ -47,3 +47,21 @@ test("engine.errors_are_one_catalog_across_ts_and_cpp", () => {
   assert.deepEqual(cpp, [...ENGINE_ERRORS]);
   for (const row of ENGINE_ERRORS) { assert.ok(row.why.length > 0); assert.ok(row.fix.length > 0); }
 });
+
+test("target.tools_are_pinned_or_say_why", () => {
+  const seen = new Map<string, string>();
+  for (const id of targetIds(root)) {
+    for (const tool of loadTarget(root, id).tools ?? []) {
+      // A tool pinned in two profiles is pinned the same in both, so one install serves them.
+      const key = `${tool.id}@${tool.version}`;
+      const pins = JSON.stringify(tool.assets ?? null);
+      if (seen.has(key)) assert.equal(pins, seen.get(key), `${id}: ${key}`);
+      seen.set(key, pins);
+    }
+  }
+  assert.ok(seen.has("gbdk-2020@4.5.0") && seen.has("sameboy-tester@1.0.4"));
+  const gbc = loadTarget(root, "gbc");
+  refuses("TGT302", () => checkTarget({ ...gbc, tools: [{ id: "x", role: "tester", version: "1" }] }));
+  refuses("TGT302", () => checkTarget({ ...gbc, tools: [{ id: "x", role: "tester", version: "1", assets: { unix: [{ url: "https://example.org/x.zip", sha256: "abc" }] } }] }));
+  refuses("TGT302", () => checkTarget({ ...gbc, tools: [{ id: "x", role: "tester", version: "1", assets: { unix: [{ url: "http://example.org/x.zip", sha256: "0".repeat(64) }] } }] }));
+});

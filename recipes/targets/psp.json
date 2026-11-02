@@ -36,5 +36,23 @@
     "texture": 2097152,
     "tris": 8000,
     "lines": 286
-  }
+  },
+  "tools": [
+    {
+      "id": "pspdev",
+      "role": "toolchain",
+      "name": "pspdev",
+      "version": "v20261101",
+      "host": "pc",
+      "gap": "fixed-gpu-tools.sh downloads the v20261101 release with no sha256 check"
+    },
+    {
+      "id": "ppsspp",
+      "role": "tester",
+      "name": "PPSSPP",
+      "version": "v1.20.4",
+      "host": "pc",
+      "gap": "PPSSPP is cloned by its tag v1.20.4, with no commit or sha256 pinned"
+    }
+  ]
 }

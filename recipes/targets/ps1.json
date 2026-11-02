@@ -36,5 +36,23 @@
     "texture": 65536,
     "tris": 2500,
     "lines": 263
-  }
+  },
+  "tools": [
+    {
+      "id": "psn00bsdk",
+      "role": "toolchain",
+      "name": "PSn00bSDK",
+      "version": "v0.24-18-g5d9aa2d",
+      "host": "pc",
+      "gap": "PSn00bSDK is built on the PC from a git describe, with no sha256"
+    },
+    {
+      "id": "pcsx-redux",
+      "role": "tester",
+      "name": "PCSX-Redux",
+      "version": "unpinned",
+      "host": "pc",
+      "gap": "PCSX-Redux is built on the PC with no pin recorded"
+    }
+  ]
 }

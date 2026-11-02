@@ -38,6 +38,66 @@ export interface TargetProfile {
   readonly tester?: string | null;
   readonly pack?: string;
   readonly budgets?: Readonly<Record<string, number>>;
+  /** Files only the owner can supply, such as a BIOS, under ~/.keel/testers. Never downloaded. */
+  readonly testerFiles?: readonly string[];
+  /** The toolchain and tester `molten tools` installs on first use, each pinned by sha256, or a gap that says why not. */
+  readonly tools?: readonly TargetTool[];
+}
+
+/** One download a tool is made from. `unix` as a platform means any Mac or Linux machine. */
+export interface TargetToolFile {
+  readonly url: string;
+  readonly sha256: string;
+  readonly bytes?: number;
+  readonly unpack?: "tar.gz" | "tar.xz" | "tar" | "zip" | "file" | "appimage";
+  readonly strip?: number;
+  readonly into?: string;
+  readonly as?: string;
+  readonly pick?: readonly string[];
+}
+
+export interface TargetTool {
+  readonly id: string;
+  readonly role: "toolchain" | "tester";
+  readonly name?: string;
+  readonly version: string;
+  /** pc: the PC's WSL distro. pc-windows: the PC's Windows side. Left out: wherever a platform below matches. */
+  readonly host?: string;
+  readonly check?: string;
+  readonly env?: string;
+  readonly needs?: readonly string[];
+  readonly build?: string;
+  readonly from?: string;
+  /** Why nothing is pinned to install yet. A tool has assets or a gap. */
+  readonly gap?: string;
+  readonly assets?: Readonly<Record<string, readonly TargetToolFile[]>>;
+}
+
+const UNPACK = ["tar.gz", "tar.xz", "tar", "zip", "file", "appimage"];
+const PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "windows-x64", "unix"];
+
+function checkTools(tools: unknown, bad: (field: string) => never): void {
+  if (tools === undefined) return;
+  if (!Array.isArray(tools)) bad("tools");
+  for (const [i, tool] of (tools as TargetTool[]).entries()) {
+    const at = `tools[${i}]`;
+    if (typeof tool !== "object" || tool === null) bad(at);
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(tool.id ?? "")) bad(`${at}.id`);
+    if (tool.role !== "toolchain" && tool.role !== "tester") bad(`${at}.role`);
+    if (typeof tool.version !== "string" || tool.version.length === 0) bad(`${at}.version`);
+    const assets = tool.assets ?? {};
+    if (Object.keys(assets).length === 0 && !tool.gap) bad(`${at}: a tool without assets says why in gap`);
+    if (Object.keys(assets).length > 0 && !/^[A-Za-z0-9._-]+$/.test(tool.version)) bad(`${at}.version is a folder name`);
+    for (const [platform, files] of Object.entries(assets)) {
+      if (!PLATFORMS.includes(platform) || !Array.isArray(files) || files.length === 0) bad(`${at}.assets.${platform}`);
+      for (const f of files) {
+        if (!/^https:\/\//.test(f.url)) bad(`${at}: ${f.url} is an https release URL`);
+        if (!/^[0-9a-f]{64}$/.test(f.sha256)) bad(`${at}: ${f.url} has a sha256`);
+        if (f.unpack !== undefined && !UNPACK.includes(f.unpack)) bad(`${at}.unpack`);
+        if (f.bytes !== undefined && !Number.isSafeInteger(f.bytes)) bad(`${at}.bytes`);
+      }
+    }
+  }
 }
 
 export function checkTarget(value: unknown, where = "profile"): TargetProfile {
@@ -52,6 +112,7 @@ export function checkTarget(value: unknown, where = "profile"): TargetProfile {
   if (t.maxBytes !== null && !Number.isSafeInteger(t.maxBytes)) bad("maxBytes");
   if ((t.id === DEFAULT_TARGET) !== (t.route === "onchain")) bad("route: only onchain takes the on-chain route");
   if (t.route === "onchain" && t.maxBytes !== 2_000_000) bad("maxBytes: the on-chain ceiling is 2,000,000");
+  checkTools((t as { tools?: unknown }).tools, bad);
   for (const key of ["prepare", "fix", "limits", "judgedOn"] as const) {
     const list = t[key];
     if (list !== undefined && (!Array.isArray(list) || list.some((l) => typeof l !== "string"))) bad(key);

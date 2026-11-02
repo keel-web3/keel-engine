@@ -30,5 +30,14 @@
   "tester": "ios-simulator",
   "proven": [
     "Simulator on Metal: 21,460 frame replay, state matches native"
+  ],
+  "tools": [
+    {
+      "id": "xcode",
+      "role": "toolchain",
+      "name": "Xcode",
+      "version": "26.3",
+      "gap": "Xcode comes from Apple, and KEEL can't install it"
+    }
   ]
 }

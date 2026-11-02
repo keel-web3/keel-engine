@@ -790,7 +790,7 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     mkdirSync(join(folder, 'xbox'), { recursive: true })
     const empty = JSON.parse(named({ KEEL_TESTERS_DIR: folder }).stdout).targets
     check('a BIOS tester with no file is not ready', ['ps2', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
-    check('a target that needs no file says nothing', !('testerReady' in empty.find((t) => t.id === 'gbc')))
+    check('a target that needs no file and pins no tester says nothing', !('testerReady' in empty.find((t) => t.id === 'android')))
     writeFileSync(join(folder, 'ps2', 'bios.bin'), 'x')
     writeFileSync(join(folder, 'xbox', 'bios.bin'), 'x')
     const some = named({ KEEL_TESTERS_DIR: folder })
@@ -847,6 +847,15 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     const result = c.status === 0 && r.status === 0 ? JSON.parse(r.stdout) : {}
     check('stamina in Molten equals Egress C', result.wrong === 0 && result.checked > 300000, c.stderr.slice(0, 300) + r.stdout)
   }
+}
+
+// --- Tools on demand: `molten tools` against a release server on this machine. ---
+
+if (!only) {
+  const r = spawnSync('node', [join(here, 'tools/run.mjs'), '--bin', bin], { encoding: 'utf8' })
+  const lines = r.stdout.split('\n').filter((l) => l.startsWith('pass  ') || l.startsWith('FAIL  '))
+  check('tools: every check ran', r.status !== null && lines.length >= 40, (r.stdout + r.stderr).slice(-600))
+  for (const line of lines) check(`tools: ${line.slice(6).split(':')[0]}`, line.startsWith('pass'), line)
 }
 
 // --- The numbers vectors, on every backend this machine has. ---
