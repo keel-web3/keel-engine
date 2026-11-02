@@ -1,7 +1,8 @@
 // The KEEL Editor's Electron process. [private]
 // Owns the window, the viewport process and the Core process. The renderer has Node so it can map readback frames.
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell } = require('electron')
-const { spawn } = require('node:child_process')
+const { execFile, spawn } = require('node:child_process')
+const run = require('node:util').promisify(execFile)
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
@@ -11,8 +12,8 @@ if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-san
 const startedAt = Date.now()
 const env = process.env
 const root = path.join(__dirname, '..', 'e0') // viewport, native add-on and cursors come from the E0 build
-const exe = process.platform === 'win32' ? 'keel-e0-viewport.exe' : 'keel-e0-viewport'
-const viewportExe = env.KEEL_E0_VIEWPORT || path.join(root, 'build', 'viewport', process.platform === 'win32' ? 'Release' : '', exe)
+const exe = process.platform === 'win32' ? 'keel-viewport.exe' : 'keel-viewport'
+const viewportExe = env.KEEL_E0_VIEWPORT || path.join(__dirname, '..', 'viewport', 'build', process.platform === 'win32' ? 'Release' : '', exe)
 const hidden = env.KEEL_E0_HIDE === '1'
 // Linux runs the fallback path only, as E0 says.
 const mode = env.KEEL_E0_VP_MODE || (process.platform === 'darwin' ? 'surface' : process.platform === 'win32' ? 'child' : 'readback')
@@ -64,7 +65,6 @@ function startViewport() {
     args.push('--parent', handle(vpHost || win))
     if (settings.customCursors !== false) args.push('--cursor', cursorFile('cross.cur'))
   }
-  if (env.KEEL_E0_PLANT_BUG === '1') args.push('--plant-bug')
   vp = spawn(viewportExe, args, { stdio: 'inherit' })
   vp.on('exit', () => {
     vp = null
@@ -85,15 +85,60 @@ const server = net.createServer((s) => {
       const msg = JSON.parse(line)
       if (msg.rid && waiting.has(msg.rid)) { waiting.get(msg.rid)(msg.result ?? { error: msg.error }); waiting.delete(msg.rid) }
       else if (msg.evt === 'hello' && present) present.bind(msg.surfaces, msg.width, msg.height)
+      else if (msg.evt === 'pick') toUi('vp-pick', msg)
+      else if (msg.evt === 'moved') moved(msg)
     }
   })
   s.on('error', () => {})
+  loaded.clear()
   const ms = killedAt ? Date.now() - killedAt : 0
   killedAt = 0
   // The shell holds the scene, so a new viewport just gets it replayed.
   connected = { mode, reconnectMs: ms, shm: mode === 'readback' ? shm : null }
   toUi('vp-connected', connected)
 })
+
+// Molten's geometry. Each object with `art` names a recipe: `molten parts` builds it, and the viewport reads the files.
+const moltenExe = env.KEEL_MOLTEN || path.join(__dirname, '..', '..', 'compiler', 'build', process.platform === 'win32' ? 'molten.exe' : 'molten')
+const moltenFile = (name) => [path.join(core.project, name), path.join(__dirname, '..', '..', 'compiler', 'examples', name)].find((f) => fs.existsSync(f)) // the fixture borrows the compiler's ship
+const loaded = new Set()
+async function loadAsset(art) {
+  const args = Object.entries(art).filter(([k]) => k !== 'file' && k !== 'recipe')
+  const prefix = `${art.recipe}(${args.map(([k, v]) => `${k}: ${v}`).join(', ')})`
+  const key = prefix.replace(/[^a-z0-9]+/gi, '-')
+  if (loaded.has(key)) return key
+  const file = moltenFile(art.file)
+  if (!file) throw new Error(`no Molten file ${art.file}`)
+  const dir = path.join(core.project, '.keel', 'local', 'assets'), bin = path.join(dir, `${key}.art`), list = path.join(dir, `${key}.txt`)
+  fs.mkdirSync(dir, { recursive: true })
+  const { stdout } = await run(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], { maxBuffer: 1 << 24 })
+  const parts = JSON.parse(stdout)
+  const lines = [['asset', key, prefix, bin], ...(parts.colours ? [['colours', ...parts.colours]] : []), ...parts.parts.map((r) => ['part', r.number, r.path])]
+  fs.writeFileSync(list, lines.map((l) => l.join('\t')).join('\n') + '\n')
+  const r = await ask({ cmd: 'asset.load', file: list })
+  if (r?.error) throw new Error(r.error)
+  loaded.add(key)
+  return key
+}
+// The scene as the viewport sees it. A group's members are `id[n]`, one for each of its places.
+ipcMain.handle('vp-scene', async (_e, objects) => {
+  if (!sock) return null
+  try {
+    send({ cmd: 'object.clear' })
+    for (const [id, o] of Object.entries(objects)) {
+      if (!o.art) continue
+      const key = await loadAsset(o.art)
+      const places = o.places ?? [o.pos ?? [0, 0, 0]]
+      places.forEach((p, i) => send({ cmd: 'object.set', id: o.places ? `${id}[${i}]` : id, key, x: p[0], y: p[1], z: p[2], yaw: o.yaw ?? 0, scale: o.scale ?? 1 }))
+    }
+    return true
+  } catch (e) { return { error: e.message } }
+})
+// A handle was dragged: an edit like any other, so it can be undone.
+function moved({ id, pos }) {
+  const m = /^(.*)\[(\d+)\]$/.exec(id)
+  coreCall('op.set', { path: m ? `objects/${m[1]}/places/${m[2]}` : `objects/${id}/pos`, value: pos, label: `Move ${id}` }).catch((e) => toUi('vp-error', e.message))
+}
 
 // Core. One per open project, reached over local TCP. See docs/editor/PROTOCOL.md.
 const repo = path.join(__dirname, '..')
@@ -357,7 +402,7 @@ ipcMain.on('vp-send', (_e, msg) => send(msg))
 ipcMain.on('vp-rect', (_e, r) => {
   if (present) present.rect(r.x, r.y, r.w, r.h)
   const on = vpHost || win
-  if (mode === 'child' && on) send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching(on.getBounds()).scaleFactor })
+  if (on) send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching(on.getBounds()).scaleFactor })
 })
 // The picture follows its panel into a torn-off window.
 ipcMain.on('vp-host', (_e, name) => {

@@ -19,18 +19,52 @@
       "name": "Market"
     },
     "pirates": {
+      "art": {
+        "file": "ship.mol",
+        "recipe": "ship",
+        "role": "fighter",
+        "seed": 21
+      },
       "count": 3,
       "glyph": "grp",
-      "name": "Pirates"
+      "name": "Pirates",
+      "places": [
+        [
+          -14,
+          3,
+          -12
+        ],
+        [
+          15,
+          -2,
+          -16
+        ],
+        [
+          3,
+          6,
+          -24
+        ]
+      ]
     },
     "ship": {
       "altitude": 902,
+      "art": {
+        "file": "ship.mol",
+        "recipe": "ship",
+        "role": "fighter",
+        "seed": 7
+      },
       "engine_heat": 0.6,
       "glyph": "ship",
       "hull": 100,
       "hull_texture_kb": 38,
       "kind": "Ship",
       "name": "Player ship",
+      "pos": [
+        0,
+        0,
+        0
+      ],
       "recipe": "ship_art",
       "role": "Interceptor",
       "seed": "0x3A91",

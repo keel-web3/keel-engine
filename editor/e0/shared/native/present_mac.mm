@@ -12,6 +12,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cstring>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -21,7 +22,7 @@
 static NSView* host;
 static CALayer* picture;
 static IOSurfaceRef surfaces[3];
-static std::mutex lock;
+static std::mutex lock, surfaceLock;
 static std::vector<float> intervals;
 static std::atomic<int> client{-1};
 static NSCursor* cursor;
@@ -33,11 +34,22 @@ static E0ViewportView* viewView;
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e { return YES; }
 - (void)resetCursorRects { if (cursor) [self addCursorRect:self.bounds cursor:cursor]; }
-- (void)mouseDown:(NSEvent*)e {
-  char c = 1;
+// 12 bytes to the viewport, so input skips the panels' JS: kind, then x and y as fractions of the picture.
+- (void)sendKind:(int)kind x:(float)x y:(float)y {
+  uint8_t m[12] = {(uint8_t)kind};
+  std::memcpy(m + 4, &x, 4);
+  std::memcpy(m + 8, &y, 4);
   int s = client.load();
-  if (s >= 0) (void)!write(s, &c, 1);
+  if (s >= 0) (void)!write(s, m, 12);
 }
+- (void)sendMouse:(int)kind event:(NSEvent*)e {
+  NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+  [self sendKind:kind x:p.x / self.bounds.size.width y:p.y / self.bounds.size.height];
+}
+- (void)mouseDown:(NSEvent*)e { [self sendMouse:1 event:e]; }
+- (void)mouseDragged:(NSEvent*)e { [self sendMouse:2 event:e]; }
+- (void)mouseUp:(NSEvent*)e { [self sendMouse:3 event:e]; }
+- (void)scrollWheel:(NSEvent*)e { [self sendKind:4 x:0 y:(float)(e.hasPreciseScrollingDeltas ? -e.scrollingDeltaY : -e.scrollingDeltaY * 12)]; }
 @end
 
 // Gate 4 only. A click through the app's own event queue, because macOS drops clicks sent to a window from outside.
@@ -67,6 +79,7 @@ static double seconds() {
 }
 
 static void show(int i) {
+  std::lock_guard<std::mutex> l(surfaceLock); // a resize swaps the surfaces on the main thread
   if (i < 0 || i > 2 || !surfaces[i]) return;
   // Runs off the main thread on purpose: a busy UI thread can't hold up a frame.
   [CATransaction begin];
@@ -129,6 +142,7 @@ int e0_present_start(void* parent, int port) {
 }
 
 void e0_present_bind(const unsigned* ids, int count, int, int) {
+  std::lock_guard<std::mutex> l(surfaceLock);
   for (int i = 0; i < 3 && i < count; i++) {
     if (surfaces[i]) CFRelease(surfaces[i]);
     surfaces[i] = IOSurfaceLookup(ids[i]);

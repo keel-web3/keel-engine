@@ -3,7 +3,8 @@ import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { go, image } from './nav'
 import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
-import { c1, c2, frame, heat, hudMode, live, picked, pickedName, say } from './views/scene/model'
+import { objects } from './core'
+import { c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, say } from './views/scene/model'
 import { tip } from './actions'
 import './views/scene/scene.css'
 
@@ -25,7 +26,7 @@ function readback(c: HTMLCanvasElement, file: string) {
     if (head[0] !== seen && head[1]) {
       seen = head[0]
       const w = head[1], h = head[2]
-      if (!pixels) { pixels = new Uint8Array(w * h * 4); image = new ImageData(w, h); c.width = w; c.height = h }
+      if (!pixels || image!.width !== w || image!.height !== h) { pixels = new Uint8Array(w * h * 4); image = new ImageData(w, h); c.width = w; c.height = h }
       fs.readSync(fd, pixels, 0, pixels.length, 64)
       const d = image!.data
       for (let i = 0; i < pixels.length; i += 4) { d[i] = pixels[i + 2]; d[i + 1] = pixels[i + 1]; d[i + 2] = pixels[i]; d[i + 3] = 255 }
@@ -59,8 +60,19 @@ export function Viewport() {
     on(window, 'dock-moved' as any, sendRect)
     effect(() => { live.value; sendRect() })
     sendRect()
+    let linked = false
+    const sendScene = () => ipc.invoke('vp-scene', objects.value).then((r: any) => { if (r?.error) status.value = r.error })
+    effect(() => { objects.value; if (linked) sendScene() })
+    effect(() => { ipc.send('vp-send', { cmd: 'object.select', id: lastPick.value?.hit ? lastPick.value.id : objects.value[picked.value]?.art && !objects.value[picked.value]?.places ? picked.value : '' }) })
+    const onPick = (_e: unknown, m: any) => {
+      lastPick.value = m
+      if (m.hit) picked.value = m.id.replace(/\[\d+\]$/, '')
+    }
+    ipc.on('vp-pick', onPick)
     const connected = (_e: unknown, m: { mode: string; reconnectMs: number; shm: string | null }) => {
+      linked = true
       replay()
+      sendScene()
       sendRect()
       status.value = m.reconnectMs ? `Viewport back in ${m.reconnectMs} ms` : `Viewport: ${m.mode}`
       ;(window as any).__lastReconnect = m.reconnectMs
@@ -74,7 +86,7 @@ export function Viewport() {
     // It may have connected before this panel existed.
     ipc.invoke('vp-state').then((m: any) => { if (m) connected(null, m) })
     ipc.on('popup-pick', (_e: unknown, v: string) => { viewMode.value = v })
-    return () => ipc.off('vp-connected', connected)
+    return () => { ipc.off('vp-connected', connected); ipc.off('vp-pick', onPick) }
   })
   const openMenu = () => {
     const r = pick!.getBoundingClientRect()
@@ -90,7 +102,7 @@ export function Viewport() {
     ask!.value = ''
   }
   return (
-    <div class="vp fill" ref={box} data-testid="Viewport" onPointerDown={() => { if (live.value) ipc.send('vp-send', { cmd: 'input.click' }) }}>
+    <div class="vp fill" ref={box} data-testid="Viewport">
       <div class="strip" hidden={!live.value}></div>
       <canvas ref={canvas} class="live-canvas" hidden={!(live.value && readbackOn.value)} />
       <div class={hudMode.value === 'Wire' ? 'fr wire' : hudMode.value === 'Heat' ? 'fr heatm' : 'fr'} style={`--h:${((heat.value - 0.5) * 1.4).toFixed(2)}`} hidden={live.value}>
@@ -124,7 +136,7 @@ export function Viewport() {
         <Button emphasis="frame" size="sm" data-testid="overlay" title={overlayTip} aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
       </div>
       <div class="stat">
-        {live.value ? <><b>Native picture</b><br />Live · stand-in scene</> : <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</>}
+        {live.value ? <><b>{lastPick.value?.hit ? lastPick.value.path : 'Live'}</b><br />{lastPick.value ? `Picked in ${lastPick.value.ms.toFixed(1)} ms` : 'Click a part'}</> : <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</>}
       </div>
       <div class="ask" hidden={live.value}>
         <form onSubmit={submit}>

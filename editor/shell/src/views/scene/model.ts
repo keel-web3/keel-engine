@@ -15,7 +15,9 @@ export const situations: { t: string; u: string; img: string; p: number }[] = [
   { t: 'Docked, buying fuel', u: 'Starts 04:12', img: 'native-dock.jpg', p: 0.86 },
 ]
 
-export const live = state(nodeRequire('node:process').env.KEEL_E0_LIVE === '1')
+export const live = state(nodeRequire('node:process').env.KEEL_E0_LIVE !== '0')
+/** The last click on the picture: what's there, by its real path. */
+export const lastPick = state<{ hit: boolean; id: string; part: number; path: string; ms: number } | null>(null)
 export const hudMode = state<'Lit' | 'Wire' | 'Heat' | 'Parts'>('Lit')
 const chosen = state('ship')
 /** The picked object's id. One that's gone, or a project with no ship, falls back to the first object. */

@@ -15,7 +15,6 @@ export const playing = state(false)
 export const playhead = state(12)
 export const status = state('Starting viewport')
 
-const wire = (o: Obj) => ({ cmd: 'scene.set', id: o.id, x: o.x, y: o.y, w: o.w, h: o.h, rot: o.rot, color: o.color, visible: o.visible })
 export function setOverlay(on: boolean) {
   overlay.value = on
   ipc.send('vp-send', { cmd: 'overlay.set', on })
@@ -23,6 +22,5 @@ export function setOverlay(on: boolean) {
 
 /** A new viewport starts empty: replay everything the shell holds. */
 export function replay() {
-  for (const o of objects.value) ipc.send('vp-send', wire(o))
   ipc.send('vp-send', { cmd: 'overlay.set', on: overlay.value })
 }
