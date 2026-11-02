@@ -249,6 +249,19 @@ ipcMain.handle('project-pick', async () => {
   if (r.canceled || !r.filePaths[0]) return null
   return { dir: r.filePaths[0], scene: fs.existsSync(path.join(r.filePaths[0], 'scene.json')) }
 })
+// Saves a copy with the system's own dialog and carries on in it. Core's own files stay behind, so the copy starts a fresh log.
+ipcMain.handle('project-save-as', async () => {
+  const r = await dialog.showSaveDialog(win, { title: 'Save project as', defaultPath: `${core.project} copy`, properties: ['createDirectory', 'showOverwriteConfirmation'] })
+  if (r.canceled || !r.filePath) return null
+  if (fs.existsSync(r.filePath)) return { error: `${path.basename(r.filePath)} already exists. Pick a new name.` }
+  const from = core.project, local = path.join(from, '.keel', 'local')
+  await stopCore()
+  try { fs.cpSync(from, r.filePath, { recursive: true, filter: (f) => f !== local }) }
+  catch (e) { await openCore(from); return { error: e.message } }
+  saveSettings({ lastProject: r.filePath })
+  await openCore(r.filePath)
+  return { dir: r.filePath }
+})
 ipcMain.handle('project-open', async (_e, dir) => {
   await stopCore()
   saveSettings({ lastProject: dir })

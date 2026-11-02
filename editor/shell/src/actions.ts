@@ -34,6 +34,12 @@ async function openProject() {
   await ipc.invoke('project-open', pick.dir)
 }
 
+async function saveProjectAs() {
+  await flushLayouts()
+  const r = await ipc.invoke('project-save-as')
+  if (r?.error) status.value = r.error
+}
+
 async function saveNamed() {
   const name = await askText('Save workspace', 'Name', workspaceName)
   if (name) saveWorkspace(name).catch((e) => { status.value = e.message })
@@ -57,6 +63,7 @@ const edit = (name: 'undo' | 'redo', run: () => void) => () => {
 
 export const actions: Action[] = [
   { id: 'file.open', label: 'Open project…', keys: mod('O'), run: openProject },
+  { id: 'file.saveAs', label: 'Save project as…', keys: mod('Shift+S'), run: saveProjectAs },
   { id: 'file.reveal', label: { mac: 'Reveal in Finder', win: 'Show in Explorer', lin: 'Open containing folder' }, run: () => ipc.send('project-reveal') },
   { id: 'settings', label: 'Settings…', keys: mod(','), run: openSettings },
   { id: 'edit.undo', label: 'Undo', keys: mod('Z'), run: edit('undo', undo) },
@@ -112,7 +119,7 @@ export function menuTemplate(on = os()) {
   const mac = on === 'mac'
   return [
     ...(mac ? [{ label: 'KEEL', submenu: [{ role: 'about' }, line, it('settings'), line, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, line, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [it('file.open'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
+    { label: 'File', submenu: [it('file.open'), it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
     { label: 'Edit', submenu: [it('edit.undo'), it('edit.redo'), line, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, ...(on === 'lin' ? [line, it('settings')] : [])] },
     { label: 'Scene', submenu: [it('scene.overlay')] },
     { label: 'Build', submenu: [it('build.play'), it('build.tests')] },
