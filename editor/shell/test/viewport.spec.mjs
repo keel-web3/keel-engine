@@ -30,6 +30,20 @@ test('a click on the ship gives its real path', async () => {
   expect(miss.hit).toBe(false)
 })
 
+test('every part the camera can see gives a real path', async () => {
+  const rows = JSON.parse(fs.readFileSync(path.join(p.project, 'baked', 'ship-role-fighter-seed-7-.json'), 'utf8')).parts.map((r) => r.path)
+  const seen = new Set()
+  for (let y = 0.2; y < 0.8; y += 0.03) for (let x = 0.2; x < 0.8; x += 0.03) {
+    const r = await vp({ cmd: 'pick', x, y })
+    if (!r.hit) continue
+    const part = r.path.slice(r.path.indexOf(').') + 2)
+    expect(rows).toContain(part)
+    if (r.id === 'ship') seen.add(part)
+  }
+  console.log(`parts found ${[...seen].length} of ${rows.length}`)
+  expect(seen.size).toBeGreaterThan(5)
+})
+
 test('a click selects in the shell, and every pick lands fast', async () => {
   await vp({ cmd: 'input.click', x: 0.5, y: 0.5 })
   await expect(page.locator('.vp .stat').last()).toContainText('ship(role: fighter, seed: 7)')
@@ -62,5 +76,16 @@ test('a killed viewport comes back with the scene', async () => {
   process.kill(pid, 'SIGKILL')
   await expect(page.locator('.bar, .status').first()).toContainText('back in', { timeout: 5000 })
   await ready()
+  await expect.poll(async () => (await vp({ cmd: 'pick', x: 0.5, y: 0.5 })).hit).toBe(true)
+})
+
+test('resizing and docking keep the picture whole and moving', async () => {
+  await page.keyboard.press('1')
+  const size = (w, h) => app.evaluate(({ BrowserWindow }, [a, b]) => { const m = BrowserWindow.getAllWindows().find((x) => x.getTitle().includes('KEEL')); m.setContentSize(a, b) }, [w, h])
+  const before = await vp({ cmd: 'stats.get' })
+  for (let i = 0; i < 30; i++) { await size(1100 + i * 10, 760 + i * 5); await page.waitForTimeout(16) }
+  const during = await vp({ cmd: 'stats.get' })
+  console.log(`resize: ${during.frame - before.frame} frames, frame p99 ${during.p99} ms, ${during.width} x ${during.height}, work p50 ${during.work50} p99 ${during.work99}`)
+  expect(during.frame - before.frame).toBeGreaterThan(20)
   await expect.poll(async () => (await vp({ cmd: 'pick', x: 0.5, y: 0.5 })).hit).toBe(true)
 })

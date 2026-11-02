@@ -149,6 +149,7 @@ int runRender() {
     auto next = std::chrono::steady_clock::now();
     double last = 0;
     while (!g.stop) {
+      const double began = nowSeconds();
       std::vector<std::shared_ptr<Asset>> fresh;
       std::string selected, captureTo;
       bool grid = false;
@@ -341,6 +342,7 @@ int runRender() {
       const double t = nowSeconds();
       {
         std::lock_guard<std::mutex> l(g.lock);
+        g.workMs.push_back((float)((t - began) * 1000)); if (g.workMs.size() > 4096) g.workMs.erase(g.workMs.begin(), g.workMs.begin() + 2048);
         if (last > 0) { g.frameMs.push_back((float)((t - last) * 1000)); if (g.frameMs.size() > 4096) g.frameMs.erase(g.frameMs.begin(), g.frameMs.begin() + 2048); }
       }
       last = t;

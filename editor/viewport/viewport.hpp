@@ -52,6 +52,7 @@ struct Shared {
   float handles[3][2] = {{0, 0}, {0, 0}, {0, 0}}; // the selected thing's handle tips, fractions of the picture
   std::string captureTo;
   std::vector<float> frameMs;
+  std::vector<float> workMs; // start of a frame to the picture handed over
   std::array<float, 2> size{1280, 720}; // device pixels
   std::atomic<uint32_t> sizeStamp{0};
   std::atomic<uint64_t> newParent{0};   // Windows: the viewport moved to another window

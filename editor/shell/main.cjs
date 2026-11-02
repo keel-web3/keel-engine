@@ -107,12 +107,21 @@ async function loadAsset(art) {
   const prefix = `${art.recipe}(${args.map(([k, v]) => `${k}: ${v}`).join(', ')})`
   const key = prefix.replace(/[^a-z0-9]+/gi, '-')
   if (loaded.has(key)) return key
-  const file = moltenFile(art.file)
-  if (!file) throw new Error(`no Molten file ${art.file}`)
   const dir = path.join(core.project, '.keel', 'local', 'assets'), bin = path.join(dir, `${key}.art`), list = path.join(dir, `${key}.txt`)
   fs.mkdirSync(dir, { recursive: true })
-  const { stdout } = await run(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], { maxBuffer: 1 << 24 })
-  const parts = JSON.parse(stdout)
+  // `molten parts` needs a C++ compiler at hand. Where there's none, use what the project baked on a machine that has one.
+  const baked = path.join(core.project, 'baked', key)
+  let parts
+  if (fs.existsSync(moltenExe) && process.platform === 'darwin') {
+    const file = moltenFile(art.file)
+    if (!file) throw new Error(`no Molten file ${art.file}`)
+    const { stdout } = await run(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], { maxBuffer: 1 << 24 })
+    parts = JSON.parse(stdout)
+  } else {
+    if (!fs.existsSync(`${baked}.art`)) throw new Error(`${key} isn't baked for this machine`)
+    fs.copyFileSync(`${baked}.art`, bin)
+    parts = JSON.parse(fs.readFileSync(`${baked}.json`, 'utf8'))
+  }
   const lines = [['asset', key, prefix, bin], ...(parts.colours ? [['colours', ...parts.colours]] : []), ...parts.parts.map((r) => ['part', r.number, r.path])]
   fs.writeFileSync(list, lines.map((l) => l.join('\t')).join('\n') + '\n')
   const r = await ask({ cmd: 'asset.load', file: list })

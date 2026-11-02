@@ -105,8 +105,11 @@ static std::string statsJson() {
   std::vector<float> ms = g.frameMs;
   std::sort(ms.begin(), ms.end());
   float p50 = ms.empty() ? 0 : ms[ms.size() / 2], p99 = ms.empty() ? 0 : ms[(size_t)(ms.size() * 0.99)];
-  char b[200];
-  snprintf(b, sizeof b, "{\"frame\":%llu,\"p50\":%.3f,\"p99\":%.3f,\"samples\":%zu,\"mode\":\"%s\",\"objects\":%zu}", (unsigned long long)g.frame.load(), p50, p99, ms.size(), opt.mode.c_str(), g.placed.size());
+  std::vector<float> work = g.workMs;
+  std::sort(work.begin(), work.end());
+  float w50 = work.empty() ? 0 : work[work.size() / 2], w99 = work.empty() ? 0 : work[(size_t)(work.size() * 0.99)];
+  char b[260];
+  snprintf(b, sizeof b, "{\"frame\":%llu,\"p50\":%.3f,\"p99\":%.3f,\"work50\":%.3f,\"work99\":%.3f,\"samples\":%zu,\"mode\":\"%s\",\"objects\":%zu,\"width\":%d,\"height\":%d}", (unsigned long long)g.frame.load(), p50, p99, w50, w99, ms.size(), opt.mode.c_str(), g.placed.size(), (int)g.size[0], (int)g.size[1]);
   return b;
 }
 
