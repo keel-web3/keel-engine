@@ -106,6 +106,57 @@ test('tab tears off into a window and returns', async () => {
   await expect(page.locator('[data-slot=bottom] .tabstrip')).toContainText('Timeline')
 })
 
+const floatOf = async (name) => {
+  const made = app.waitForEvent('window')
+  await page.getByRole('tab', { name }).dblclick()
+  const win = await made
+  await expect(win.getByRole('tab', { name })).toBeVisible()
+  return win
+}
+const placeFloat = (title) => app.evaluate(({ BrowserWindow }, t) => {
+  const main = BrowserWindow.getAllWindows().find((w) => w.getTitle().includes('KEEL'))
+  const f = BrowserWindow.getAllWindows().find((w) => w.getTitle() === t)
+  const c = main.getContentBounds()
+  f.setBounds({ x: c.x + 400, y: c.y + 120, width: 500, height: 400 })
+  return { x: 400, y: 120, width: 500, height: 400 }
+}, title)
+
+test('tab locks into a floating window and splits it', async () => {
+  const win = await floatOf('Scene')
+  const f = await placeFloat('Scene')
+  await win.waitForTimeout(200)
+  await dragTab('Graph', f.x + f.width / 2, f.y + 34)
+  await expect(win.locator('.tabstrip').first()).toContainText('Graph')
+  await dragTab('Inspector', f.x + f.width - 40, f.y + f.height / 2 + 20)
+  await expect(win.getByRole('tab', { name: 'Inspector' })).toBeVisible()
+  expect(await win.locator('.pane').count()).toBe(2)
+  const gone = win.waitForEvent('close')
+  await win.getByRole('button', { name: 'Dock back' }).click()
+  await gone
+  for (const t of ['Scene', 'Graph', 'Inspector']) await expect(page.getByRole('tab', { name: t })).toHaveCount(1)
+})
+
+test('viewport drags between panes and windows and keeps drawing', async () => {
+  const frames = async () => (await vp({ cmd: 'stats.get' })).frame
+  const s = await page.locator('[data-panel=Scene]').boundingBox()
+  await page.getByRole('tab', { name: 'Scene' }).click()
+  await dragTab('Viewport', s.x + s.width / 2, s.y + s.height / 2)
+  await expect(page.locator('[data-panel=Viewport]')).toBeVisible()
+  await page.getByRole('tab', { name: 'Viewport' }).click()
+  const win = await floatOf('Viewport')
+  await expect(win.getByTestId('Viewport')).toBeVisible()
+  const a = await frames()
+  await expect.poll(frames).toBeGreaterThan(a)
+  await win.getByRole('tab', { name: 'Viewport' }).dblclick()
+  await expect(page.getByRole('tab', { name: 'Viewport' })).toHaveCount(1)
+  await expect(page.getByTestId('Viewport')).toBeVisible()
+})
+
+test('cursors are ours', async () => {
+  const c = await page.getByRole('tab', { name: 'Graph' }).evaluate((e) => getComputedStyle(e).cursor)
+  expect(c).toContain('image-set')
+})
+
 test('viewport survives a kill', async () => {
   const y = page.getByLabel('Y', { exact: true })
   await y.fill('0.44')

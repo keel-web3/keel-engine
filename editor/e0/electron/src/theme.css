@@ -10,27 +10,46 @@
  --sans:"Keel Text","Noto Sans",system-ui,sans-serif;--mono:"DM Mono",ui-monospace,"SF Mono",Menlo,monospace}
 *{box-sizing:border-box}
 html,body,#app{height:100%;margin:0}
-body{background:var(--page);color:var(--tx);font:400 12px/1.35 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;cursor:default}
+body{background:var(--page);color:var(--tx);font:400 12px/1.35 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;}
 button,input{font:inherit;color:inherit}
-:where(button:not([data-scope])){background:none;border:0;padding:0;cursor:default}
+:where(button:not([data-scope])){background:none;border:0;padding:0}
 [hidden]{display:none!important}
+/* KEEL cursors, drawn by shared/cursors/make.py. Real system cursors at 1x, 2x and 3x, with the system ones behind them. */
+:root{
+ --c-arrow:image-set(url(../../shared/cursors/arrow.png) 1x,url(../../shared/cursors/arrow@2x.png) 2x,url(../../shared/cursors/arrow@3x.png) 3x) 4 3,default;
+ --c-hand:image-set(url(../../shared/cursors/hand.png) 1x,url(../../shared/cursors/hand@2x.png) 2x,url(../../shared/cursors/hand@3x.png) 3x) 13 3,pointer;
+ --c-grab:image-set(url(../../shared/cursors/grab.png) 1x,url(../../shared/cursors/grab@2x.png) 2x,url(../../shared/cursors/grab@3x.png) 3x) 15 12,grab;
+ --c-grabbing:image-set(url(../../shared/cursors/grabbing.png) 1x,url(../../shared/cursors/grabbing@2x.png) 2x,url(../../shared/cursors/grabbing@3x.png) 3x) 15 14,grabbing;
+ --c-dock:image-set(url(../../shared/cursors/dock.png) 1x,url(../../shared/cursors/dock@2x.png) 2x,url(../../shared/cursors/dock@3x.png) 3x) 15 14,grabbing;
+ --c-ew:image-set(url(../../shared/cursors/ew.png) 1x,url(../../shared/cursors/ew@2x.png) 2x,url(../../shared/cursors/ew@3x.png) 3x) 16 16,col-resize;
+ --c-ns:image-set(url(../../shared/cursors/ns.png) 1x,url(../../shared/cursors/ns@2x.png) 2x,url(../../shared/cursors/ns@3x.png) 3x) 16 16,row-resize;
+ --c-text:image-set(url(../../shared/cursors/text.png) 1x,url(../../shared/cursors/text@2x.png) 2x,url(../../shared/cursors/text@3x.png) 3x) 16 16,text;
+ --c-cross:image-set(url(../../shared/cursors/cross.png) 1x,url(../../shared/cursors/cross@2x.png) 2x,url(../../shared/cursors/cross@3x.png) 3x) 16 16,crosshair}
+html,body{cursor:var(--c-arrow)}
+button,[role=treeitem],.drop{cursor:var(--c-hand)!important}
+input,textarea,.num{cursor:var(--c-text)}
+.dtab,.ftitle{cursor:var(--c-grab)!important}
+.vp{cursor:var(--c-cross)}
+body.dragging,body.dragging *{cursor:var(--c-dock)!important}
+body.moving,body.moving *{cursor:var(--c-grabbing)!important}
 .mono{font-family:var(--mono);font-size:11px}.dim{color:var(--tx2)}
 .app{height:100%;display:grid;grid-template-rows:minmax(0,1fr) 22px}
 .dock{display:flex;min-height:0;min-width:0;background:var(--line)}
 .dsplit{display:flex;flex:1 1 0;min-width:0;min-height:0}.dsplit.d-row{flex-direction:row}.dsplit.d-col{flex-direction:column}
 .kid{flex:1 1 0;min-width:0;min-height:0;display:flex;overflow:hidden}
 .dsplit>.split{flex:none}.dsplit.d-row>.split{width:1px;height:auto}.dsplit.d-col>.split{height:1px;width:auto}
-body.floating{height:100vh;display:flex}
+body.floating{height:100vh;display:flex;flex-direction:column;border:1px solid var(--line2)}
+.ftitle{height:22px;flex:none;display:flex;align-items:center;justify-content:space-between;padding-inline:8px 0;background:var(--page);color:var(--tx3);font:400 10.5px var(--mono);border-bottom:1px solid var(--line)}
+.fclose{width:26px;height:100%;color:var(--tx3)}.fclose:hover{color:var(--tx);background:var(--raise)}
 .split{position:relative;width:100%;height:100%;background:var(--line)}
 .split::after{content:"";position:absolute;inset:0}
-.split-x::after{inset:0 -3px;cursor:col-resize}.split-y::after{inset:-3px 0;cursor:row-resize}
+.split-x::after{inset:0 -3px;cursor:var(--c-ew)}.split-y::after{inset:-3px 0;cursor:var(--c-ns)}
 .pane{flex:1;background:var(--surf);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .ph{height:26px;flex:none;display:flex;align-items:center;gap:6px;padding-inline:8px;background:var(--sunk);border-bottom:1px solid var(--line);color:var(--tx2);white-space:nowrap}
 .ph b{font-weight:500;color:var(--tx)}
 .tabstrip{padding:0;gap:0}
 .dtab{height:100%;padding-inline:12px;color:var(--tx2);font-size:11px;letter-spacing:.04em;text-transform:uppercase;position:relative}
 .dtab.lifted{opacity:.45}
-body.dragging,body.dragging *{cursor:grabbing!important}
 .dtab[aria-selected=true]{color:var(--tx);background:var(--surf)}
 .dtab[aria-selected=true]::after{content:"";position:absolute;inset:0 0 auto;height:1.5px;background:var(--ac)}
 .fill{flex:1;min-width:0;min-height:0;width:100%}

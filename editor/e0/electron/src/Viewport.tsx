@@ -33,7 +33,9 @@ export function Viewport() {
   let stop: (() => void) | null = null
   const sendRect = () => {
     const r = box!.getBoundingClientRect()
-    ipc.send('vp-rect', { x: r.left, y: r.top, w: r.width, h: r.height })
+    // Behind another tab: parked out of sight, since the native picture sits above everything.
+    if (!r.width || !r.height) ipc.send('vp-rect', { x: -10, y: -10, w: 2, h: 2 })
+    else ipc.send('vp-rect', { x: r.left, y: r.top, w: r.width, h: r.height })
   }
   onMount(() => {
     const ro = new ResizeObserver(sendRect)
@@ -65,7 +67,6 @@ export function Viewport() {
   return (
     <div class="fill col">
       <div class="ph">
-        <b>Viewport</b>
         <button class="drop" ref={pick} data-testid="view-mode" onClick={openMenu}>{viewMode.value} ▾</button>
         <Button emphasis="frame" size="sm" data-testid="overlay" aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
       </div>

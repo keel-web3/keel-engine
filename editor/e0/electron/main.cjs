@@ -19,7 +19,7 @@ const mode = env.KEEL_E0_VP_MODE || (process.platform === 'darwin' ? 'surface' :
 let port = Number(env.KEEL_E0_PORT || 47100 + (process.pid % 2000) * 2)
 const shm = path.join(os.tmpdir(), `keel-e0-frames-${process.pid}`)
 
-let win, popup, overlay, overlayAt, vp, sock, present, connected, killedAt = 0, buffer = ''
+let win, vpHost, popup, overlay, overlayAt, vp, sock, present, connected, killedAt = 0, buffer = ''
 const waiting = new Map()
 let rid = 0
 
@@ -30,10 +30,15 @@ const ask = (msg) => new Promise((resolve) => {
   send({ ...msg, rid: id })
 })
 
+const handle = (w) => String(w.getNativeWindowHandle().readBigUInt64LE())
+const cursorFile = (name) => path.join(__dirname, '..', 'shared', 'cursors', name)
+const floats = new Map() // torn-off windows by name
+const useCursor = (name, x, y) => { if (present) present.cursor(cursorFile(`${name}@3x.png`), x, y) }
+
 function startViewport() {
   const args = ['--port', String(port), '--mode', mode]
   if (mode === 'readback') args.push('--shm', shm, '--size', '960x540')
-  if (mode === 'child') args.push('--parent', String(win.getNativeWindowHandle().readBigUInt64LE()))
+  if (mode === 'child') args.push('--parent', handle(vpHost || win), '--cursor', cursorFile('cross.cur'))
   if (env.KEEL_E0_PLANT_BUG === '1') args.push('--plant-bug')
   vp = spawn(viewportExe, args, { stdio: 'inherit' })
   vp.on('exit', () => {
@@ -88,8 +93,15 @@ app.whenReady().then(() => {
   // Torn-off panels are real windows on this same page, so they keep their state.
   win.webContents.setWindowOpenHandler(() => ({
     action: 'allow',
-    overrideBrowserWindowOptions: { parent: win, backgroundColor: '#15171b', minWidth: 220, minHeight: 160, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } },
+    overrideBrowserWindowOptions: { parent: win, frame: false, backgroundColor: '#15171b', minWidth: 220, minHeight: 160, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } },
   }))
+  win.webContents.on('did-create-window', (w, d) => {
+    floats.set(d.frameName, w)
+    w.on('closed', () => {
+      floats.delete(d.frameName)
+      if (vpHost === w) vpHost = win
+    })
+  })
   win.loadFile(path.join(__dirname, 'dist', 'index.html'))
   win.once('ready-to-show', () => { if (!hidden) env.KEEL_E0_NOFOCUS === '1' ? win.showInactive() : win.show() })
   ipcMain.once('ui-ready', (e, at) => {
@@ -102,6 +114,7 @@ app.whenReady().then(() => {
     if (mode === 'surface') {
       present = require(path.join(root, 'build', 'electron', 'e0_present.node'))
       present.start(win.getNativeWindowHandle(), port + 1)
+      useCursor('cross', 16, 16)
     }
     startViewport()
   })
@@ -112,8 +125,15 @@ ipcMain.handle('vp', (_e, msg) => ask(msg))
 ipcMain.on('vp-send', (_e, msg) => send(msg))
 ipcMain.on('vp-rect', (_e, r) => {
   if (present) present.rect(r.x, r.y, r.w, r.h)
-  if (mode === 'child') send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching(win.getBounds()).scaleFactor })
+  if (mode === 'child') send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching((vpHost || win).getBounds()).scaleFactor })
 })
+// The picture follows its panel into a torn-off window.
+ipcMain.on('vp-host', (_e, name) => {
+  vpHost = (name && floats.get(name)) || win
+  if (present) present.host(vpHost.getNativeWindowHandle())
+  if (mode === 'child') send({ cmd: 'view.parent', hwnd: handle(vpHost) })
+})
+ipcMain.on('float-move', (_e, m) => floats.get(m.name)?.setPosition(Math.round(m.x), Math.round(m.y)))
 ipcMain.handle('vp-rect-sync', (_e, r) => { if (present) present.rect(r.x, r.y, r.w, r.h); return true })
 ipcMain.handle('vp-pid', () => vp?.pid)
 ipcMain.handle('vp-state', () => (sock ? connected : null))
@@ -148,6 +168,7 @@ function dockOverlay() {
 ipcMain.on('dock-drag-start', (e) => {
   const c = win.getContentBounds()
   e.returnValue = { x: c.x, y: c.y }
+  useCursor('dock', 15, 14)
   if (hidden) return
   if (!overlay) dockOverlay()
   overlayAt = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds
@@ -163,6 +184,7 @@ ipcMain.on('dock-drag', (_e, m) => {
   overlay.webContents.send('dock-paint', { label: m.label, x: m.x + o.x, y: m.y + o.y, rect: m.rect && { ...m.rect, x: m.rect.x + o.x, y: m.rect.y + o.y } })
 })
 ipcMain.on('dock-drag-end', () => {
+  useCursor('cross', 16, 16)
   if (!overlay) return
   overlay.webContents.send('dock-clear')
   overlay.hide()

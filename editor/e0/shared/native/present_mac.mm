@@ -24,12 +24,15 @@ static IOSurfaceRef surfaces[3];
 static std::mutex lock;
 static std::vector<float> intervals;
 static std::atomic<int> client{-1};
+static NSCursor* cursor;
 
 @interface E0ViewportView : NSView
 @end
+static E0ViewportView* viewView;
 @implementation E0ViewportView
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)e { return YES; }
+- (void)resetCursorRects { if (cursor) [self addCursorRect:self.bounds cursor:cursor]; }
 - (void)mouseDown:(NSEvent*)e {
   char c = 1;
   int s = client.load();
@@ -110,7 +113,7 @@ static void serve(int port) {
 
 int e0_present_start(void* parent, int port) {
   host = (__bridge NSView*)parent;
-  E0ViewportView* view = [[E0ViewportView alloc] initWithFrame:NSZeroRect];
+  E0ViewportView* view = viewView = [[E0ViewportView alloc] initWithFrame:NSZeroRect];
   view.wantsLayer = YES;
   view.layer.backgroundColor = CGColorCreateSRGB(0.02, 0.03, 0.04, 1);
   picture = [CALayer layer];
@@ -133,8 +136,7 @@ void e0_present_bind(const unsigned* ids, int count, int, int) {
 }
 
 void e0_present_rect(double x, double y, double w, double h) {
-  NSView* v = host.subviews.lastObject;
-  for (NSView* s in host.subviews) if ([s isKindOfClass:[E0ViewportView class]]) v = s;
+  NSView* v = viewView;
   CGFloat top = host.isFlipped ? y : host.bounds.size.height - y - h;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
@@ -144,7 +146,21 @@ void e0_present_rect(double x, double y, double w, double h) {
 }
 
 void e0_present_visible(int on) {
-  for (NSView* s in host.subviews) if ([s isKindOfClass:[E0ViewportView class]]) s.hidden = !on;
+  viewView.hidden = !on;
+}
+
+void e0_present_host(void* parent) {
+  host = (__bridge NSView*)parent;
+  [viewView removeFromSuperview];
+  [host addSubview:viewView positioned:NSWindowAbove relativeTo:nil];
+}
+
+void e0_present_cursor(const char* path, double x, double y) {
+  NSImage* image = [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:path]];
+  if (!image) return;
+  image.size = NSMakeSize(32, 32);
+  cursor = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(x, y)];
+  [viewView.window invalidateCursorRectsForView:viewView];
 }
 
 int e0_present_drain(float* out, int max) {

@@ -151,6 +151,10 @@ static std::string handle(const std::string& line) {
     num(line, "x", g.rect[0]); num(line, "y", g.rect[1]); num(line, "w", g.rect[2]); num(line, "h", g.rect[3]);
     for (float& v : g.rect) v *= scale;
     g.rectStamp++;
+  } else if (cmd == "view.parent") {
+    std::string hwnd;
+    field(line, "hwnd", hwnd);
+    g.newParent = strtoull(hwnd.c_str(), nullptr, 0);
   } else {
     return "{\"rid\":" + rid + ",\"error\":\"unknown command " + cmd + "\"}";
   }
@@ -270,6 +274,7 @@ int main(int argc, char** argv) {
     else if (a == "--mode") opt.mode = next();
     else if (a == "--shm") opt.shm = next();
     else if (a == "--parent") opt.parent = (uintptr_t)strtoull(next().c_str(), nullptr, 0);
+    else if (a == "--cursor") opt.cursor = next();
     else if (a == "--plant-bug") opt.plantBug = true;
   }
   g.width = opt.width; g.height = opt.height;

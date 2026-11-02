@@ -35,9 +35,11 @@ float4 fs(V v) : SV_Target {
 )";
 
 static long long clickSent; // gate 4: send time from gates/win-latency.cpp
+static HCURSOR cursor;
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   if (m == WM_LBUTTONDOWN) { g.flash++; if (w > 1000) clickSent = (long long)w; return 0; }
+  if (m == WM_SETCURSOR && cursor) { SetCursor(cursor); return TRUE; }
   if (m == WM_DESTROY) { g.stop = true; PostQuitMessage(0); return 0; }
   return DefWindowProcW(h, m, w, l);
 }
@@ -50,6 +52,10 @@ int runGpu() {
   WNDCLASSW wc{};
   wc.lpfnWndProc = proc; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"KeelE0Viewport"; wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
   RegisterClassW(&wc);
+  if (!opt.cursor.empty()) {
+    int size = MulDiv(32, GetDpiForSystem(), 96);
+    cursor = (HCURSOR)LoadImageA(nullptr, opt.cursor.c_str(), IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
+  }
   bool child = opt.parent != 0 && opt.mode == "child";
   DWORD style = child ? WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS : WS_OVERLAPPEDWINDOW | WS_VISIBLE;
   HWND win = CreateWindowExW(0, wc.lpszClassName, L"KEEL E0 bare viewport", style, 40, 40, opt.width / 2, opt.height / 2, child ? (HWND)opt.parent : nullptr, nullptr, wc.hInstance, nullptr);
@@ -97,6 +103,7 @@ int runGpu() {
   while (!g.stop) {
     MSG m;
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    if (uint64_t p = g.newParent.exchange(0)) SetParent(win, (HWND)p);
     if (g.rectStamp != rectSeen) {
       rectSeen = g.rectStamp;
       float r[4];

@@ -32,6 +32,20 @@ static napi_value visible(napi_env env, napi_callback_info info) {
   e0_present_visible((int)num(env, argv[0]));
   return nullptr;
 }
+static napi_value host(napi_env env, napi_callback_info info) {
+  ARGS(1);
+  void* data; size_t len;
+  napi_get_buffer_info(env, argv[0], &data, &len);
+  e0_present_host(*(void**)data);
+  return nullptr;
+}
+static napi_value cursor(napi_env env, napi_callback_info info) {
+  ARGS(3);
+  char path[1024]; size_t len;
+  napi_get_value_string_utf8(env, argv[0], path, sizeof path, &len);
+  e0_present_cursor(path, num(env, argv[1]), num(env, argv[2]));
+  return nullptr;
+}
 static napi_value drain(napi_env env, napi_callback_info) {
   std::vector<float> out(20000);
   int n = e0_present_drain(out.data(), (int)out.size());
@@ -44,8 +58,9 @@ NAPI_MODULE_INIT() {
   napi_property_descriptor props[] = {
     {"start", 0, start, 0, 0, 0, napi_default, 0}, {"bind", 0, bind, 0, 0, 0, napi_default, 0},
     {"rect", 0, rect, 0, 0, 0, napi_default, 0}, {"visible", 0, visible, 0, 0, 0, napi_default, 0},
-    {"drain", 0, drain, 0, 0, 0, napi_default, 0},
+    {"drain", 0, drain, 0, 0, 0, napi_default, 0}, {"host", 0, host, 0, 0, 0, napi_default, 0},
+    {"cursor", 0, cursor, 0, 0, 0, napi_default, 0},
   };
-  napi_define_properties(env, exports, 5, props);
+  napi_define_properties(env, exports, 7, props);
   return exports;
 }

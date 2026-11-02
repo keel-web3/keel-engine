@@ -21,6 +21,14 @@ So the Electron dock was rebuilt after the gates. Panels now drag anywhere, spli
 
 The new dock held up, and that outweighs the scoring below.
 
+After the pick, the owner asked for more, now in the test shell:
+
+- Floating windows are full dock areas, so panels lock into them and split them. Dragging a floating window by its title bar moves it live and locks it back in.
+- The viewport is an ordinary panel. It drags, tabs, and floats into its own window, where the native picture follows it.
+- First pass of the custom cursors: arrow, hand, grab, grabbing, dock, two resize, text and cross, drawn by `editor/e0/shared/cursors/make.py`. They're real system cursors at 1x, 2x and 3x, including over the native viewport. The rest of the design's set and the system-cursor setting are still E2 and E3.
+
+UI tests pass 13 of 13 on Mac and Windows. On Mac a window capture confirmed the picture moves with a floated viewport. On Windows that was checked by tests only, not by eye.
+
 ## The two rules disagree
 
 `research/ui-stack.md` says that if gate 11 fails alone, redo the scoring with measured results. `SPRINTS.md` says a hard failure changes the pick. Either way the result here is the same, or close to it:

@@ -21,6 +21,7 @@ struct Options {
   std::string mode = "surface"; // surface | bare | readback
   std::string shm;       // readback: file the frames land in
   uintptr_t parent = 0;  // Windows: shell HWND
+  std::string cursor;    // Windows: .cur shown over the viewport
   bool plantBug = false; // gate 12
 };
 
@@ -34,6 +35,7 @@ struct Shared {
   std::atomic<bool> stop{false};
   float rect[4] = {0, 0, 0, 0}; // Windows: where the child window goes, in device pixels
   std::atomic<uint32_t> rectStamp{0};
+  std::atomic<uint64_t> newParent{0}; // Windows: the viewport moved to another window
   std::string captureTo;     // set by capture.frame, cleared when written
   // Frame-to-frame times in ms, newest last, for stats.get
   std::vector<float> frameMs;

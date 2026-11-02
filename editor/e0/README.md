@@ -27,7 +27,7 @@ Spend ten minutes in each, then swap.
 
 1. **Text and spacing:** does it look like KEEL Studio? Is it easy to read at this density?
 2. **Inspector:** change values, then undo. Does it feel direct?
-3. **Dock:** drag a divider slowly and quickly. Do you see a gap around the viewport? Drag tabs onto panes, the viewport and window edges. In Electron, double-click a tab or drag it outside the window to float it, and double-click again or close the window to bring it back.
+3. **Dock:** drag a divider slowly and quickly. Do you see a gap around the viewport? Drag tabs onto panes, the viewport and window edges. In Electron, double-click a tab or drag it outside the window to float it, and double-click again or close the window to bring it back. Lock other tabs into a floating window, drag it by its title bar to lock it back in, and do all of this with the viewport too.
 4. **Menu over the viewport:** open a dropdown across the picture.
 5. **Long list and tree:** scroll fast.
 6. **Graph:** pan and zoom.
