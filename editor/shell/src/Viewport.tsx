@@ -1,4 +1,4 @@
-import { effect, onMount, state } from 'weft'
+import { derived, effect, onMount, state } from 'weft'
 import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { go, image } from './nav'
@@ -7,6 +7,13 @@ import { objects } from './core'
 import { c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, say } from './views/scene/model'
 import { tip } from './actions'
 import './views/scene/scene.css'
+import { Game } from './Game'
+import { play } from './Play'
+
+/** While the game plays inside the editor it takes the viewport's place. Scene peeks back at the editor's view. */
+export const scenePeek = state(false)
+const gameOn = derived(() => play.value?.state === 'playing' && !!play.value.frames)
+const showingGame = derived(() => gameOn.value && !scenePeek.value)
 
 const STRIP = 38 // the bar above the native picture in Live, so the HUD stays reachable
 const OFF = { x: -10, y: -10, w: 2, h: 2 }
@@ -50,7 +57,7 @@ export function Viewport() {
   const sendRect = () => {
     const r = box!.getBoundingClientRect()
     // Sample mode, or behind another tab: parked out of sight, since the native picture sits above everything.
-    if (!live.value || !r.width || !r.height) ipc.send('vp-rect', OFF)
+    if (!live.value || showingGame.value || !r.width || !r.height) ipc.send('vp-rect', OFF)
     else ipc.send('vp-rect', { x: r.left, y: r.top + STRIP, w: r.width, h: Math.max(2, r.height - STRIP) })
   }
   onMount(() => {
@@ -58,7 +65,8 @@ export function Viewport() {
     ro.observe(box!)
     // The dock can move this box without changing its size.
     on(window, 'dock-moved' as any, sendRect)
-    effect(() => { live.value; sendRect() })
+    effect(() => { live.value; showingGame.value; sendRect() })
+    effect(() => { if (!gameOn.value) scenePeek.value = false })
     sendRect()
     let linked = false
     const sendScene = () => ipc.invoke('vp-scene', objects.value).then((r: any) => { if (r?.error) status.value = r.error })
@@ -145,6 +153,8 @@ export function Viewport() {
         <button class="drop" ref={pick} data-testid="view-mode" onClick={openMenu}>{viewMode.value} ▾</button>
         <Button emphasis="frame" size="sm" data-testid="overlay" title={overlayTip} aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
       </div>
+      {showingGame.value && <Game />}
+      {gameOn.value && <div class="game-swap" role="tablist"><button role="tab" aria-selected={scenePeek.value} data-testid="show-scene" onClick={() => { scenePeek.value = true }}>Scene</button><button role="tab" aria-selected={!scenePeek.value} data-testid="show-game" onClick={() => { scenePeek.value = false }}>Game</button></div>}
       <div class="stat">
         {live.value ? <><b>{lastPick.value?.hit ? lastPick.value.path : 'Live'}</b><br />{lastPick.value ? `Picked in ${lastPick.value.ms.toFixed(1)} ms` : 'Click a part'}</> : <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</>}
       </div>

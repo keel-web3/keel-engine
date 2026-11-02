@@ -5,7 +5,7 @@ const row = (kids: Node[], grow: number[]): Node => ({ kind: 'split', dir: 'row'
 const col = (kids: Node[], grow: number[]): Node => ({ kind: 'split', dir: 'col', kids, grow })
 
 export const layouts = (): Record<string, Node> => ({
-  scene: row([pane('s-left', ['Scene']), col([pane('s-view', ['Viewport', 'Game']), pane('s-replay', ['Replay', 'Data'])], [0.86, 0.14]), pane('s-right', ['Inspector'])], [0.16, 0.64, 0.2]),
+  scene: row([pane('s-left', ['Scene']), col([pane('s-view', ['Viewport']), pane('s-replay', ['Replay', 'Data'])], [0.86, 0.14]), pane('s-right', ['Inspector'])], [0.16, 0.64, 0.2]),
   flow: row([pane('f-flow', ['Flow']), pane('f-code', ['Code'])], [0.72, 0.28]),
   recipe: row([pane('r-parts', ['Parts']), pane('r-model', ['Model']), pane('r-object', ['This object'])], [0.14, 0.66, 0.2]),
   targets: row([pane('t-grid', ['Targets']), pane('t-rules', ['What survives'])], [0.72, 0.28]),

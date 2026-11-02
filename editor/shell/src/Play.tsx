@@ -24,7 +24,7 @@ ipc.on('play-list', (_e: unknown, l: List) => { list.value = l })
 
 /** Play runs the game inside the editor where the target can, in the Game panel beside the viewport. */
 export async function startPlay(id?: string) {
-  revealPanel('Game', 'Viewport')
+  revealPanel('Viewport')
   const r = await ipc.invoke('play-start', id)
   if (r?.error) status.value = `Can't play: ${r.error}`
   refresh()

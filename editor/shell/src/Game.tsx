@@ -1,4 +1,4 @@
-// The Game panel: the game Play runs inside the editor, drawn from the frames it hands over. Keys and clicks go back to it. [private]
+// The game Play runs inside the editor, in the viewport's place, drawn from the frames it hands over. Keys and clicks go back to it. [private]
 import { effect, onMount } from 'weft'
 import { play } from './Play'
 import { ipc } from './store'
