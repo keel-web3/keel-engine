@@ -16,6 +16,7 @@
     "runs on the device"
   ],
   "class": "tiles-16",
+  "wordBits": 16,
   "lane": "open",
   "toolchain": {
     "name": "PVSnesLib",

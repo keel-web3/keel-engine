@@ -102,4 +102,10 @@ export default [
   ['range_step', 'cpp', 'runtime_header.cpp', 'return int64_t((__int128(a) * b) >> frac); }', 'return int64_t((__int128(a) * b) / (__int128(1) << frac)); }', 'a step product rounds towards 0 on C++'],
   ['range_step', 'ts', 'runtime_ts.cpp', 'const rmul = (a, b, frac) => i((a * b) >> BigInt(frac))', 'const rmul = (a, b, frac) => i((a * b) / (1n << BigInt(frac)))', 'a step product rounds towards 0 on TS'],
   ['range_step', 'cpp', 'lower_cpp.cpp', '!want->write.empty() && written_past(e, want)', '!want->write.empty() && e.kind != EK::Int && written_past(e, want)', 'a literal past the end of a wraps stays where it is'],
+  // N9
+  ['range_step', 'cut', 'lower_c.cpp', 'Store s = pick_store(bounds_of(t), table ?', 'Store s = pick_store({bounds_of(t).lo, bounds_of(t).hi - 1}, table ?', 'the picker lets a value past its storage by one'],
+  ['range_step', 'cut', 'lower_c.cpp', 'Store s = pick_store(r, word_bits());\n    if (s.bits == 0) past_limit(r, frac, span);', 'Store s = pick_store({r.lo / 2, r.hi / 2}, word_bits());\n    if (s.bits == 0) past_limit(r, frac, span);', 'a sum in between is worked too narrow'],
+  ['range_step', 'gbc', 'lower_c.cpp', 'std::string w = work(hull(all, raw), e.span, t->frac * 2);', 'std::string w = work(all, e.span, t->frac * 2);', 'a step product is held only as wide as its answer'],
+  ['range_step', 'cut', 'lower_c.cpp', 'if (want->write == "saturates") return "(" + type + ")rt_clamp32(', 'if (want->write == "nothing") return "(" + type + ")rt_clamp32(', 'saturates wraps in a C cut'],
+  ['range_step', 'cut', 'lower_c.cpp', 'if (want->lo == 0 && (span & (span - 1)) == 0) return', 'if (want->lo == 0) return', 'a wraps range masks with a span that is no power of two'],
 ]

@@ -1,5 +1,5 @@
 # Rule: a range is worked out exactly, with no wrap at any machine width, and clamp stops at both ends.
-# no-cut: range_sum range_product range_negate range_shift range_mixed clamp_range clamp_i32 clamp_f64 range_narrow
+# no-cut: range_sum range_product range_negate range_shift range_mixed clamp_i32 clamp_f64
 range_sum 4294967295 4294967295 -> 8589934590
 range_sum 0 0 -> 0
 range_sum 2147483648 2147483648 -> 4294967296

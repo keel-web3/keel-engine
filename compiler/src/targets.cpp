@@ -87,6 +87,9 @@ bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t)
   if (const JsonValue* files = v.find("testerFiles")) {
     for (const JsonValue& file : files->items) t.tester_files.push_back(file.text);
   }
+  t.word_bits = t.cls == "tiles-8" ? 8 : t.cls == "tiles-16" ? 16 : 32;
+  if (const JsonValue* bits = v.find("wordBits")) t.word_bits = int(bits->whole());
+  if (const JsonValue* bits = v.find("tableBits")) t.table_bits = int(bits->whole());
   t.pack = word(v, "pack");
   t.borrow = word(v, "borrow");
   t.source = file;

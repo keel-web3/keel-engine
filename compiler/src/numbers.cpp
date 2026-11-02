@@ -9,9 +9,12 @@
 #include <tuple>
 
 #include "check.hpp"
+#include "lower_c.hpp"
 #include "parser.hpp"
 #include "project.hpp"
+#include "storage.hpp"
 #include "target.hpp"
+#include "targets.hpp"
 #include "tools.hpp"
 
 namespace molten {
@@ -83,6 +86,77 @@ int rewrite_numbers(const std::string& path) {
   return done;
 }
 
+namespace {
+
+void value_row(JsonValue& list, const std::string& name, const Type* t, const TargetProfile& target, bool table) {
+  if (t == nullptr || t->kind != TK::Int || !t->ranged) return;
+  JsonValue v;
+  Bounds r = bounds_of(t);
+  Store kept = pick_store(r, table ? target.table_bits : target.word_bits);
+  v.set("value") = json_text(name);
+  v.set("range") = json_text(number_text(r.lo, t->frac) + ".." + number_text(r.hi, t->frac));
+  v.set("storage") = json_text(kept.bits == 0 ? "doesn't fit" : kept.name());
+  v.set("where") = json_text(table ? "table" : "code");
+  list.items.push_back(v);
+}
+
+// What each range is held in on this target, and what the sums in between cost it.
+int target_numbers(Project& project, const Args& a) {
+  const TargetProfile* target = target_list().find(a.target);
+  if (target == nullptr) return tool_error(Code::MOL0504, "<command line>", "`" + a.target + "` isn't a target", a.json);
+  JsonValue out;
+  out.set("target") = json_text(a.target);
+  out.set("wordBits") = json_number(target->word_bits);
+  JsonValue& values = out.set("values");
+  values.kind = JsonValue::Arr;
+  for (auto& m : project.modules) {
+    if (!project.files[size_t(m->file)].requested) continue;
+    std::vector<const Decl*> open;
+    for (DeclP& d : m->decls) open.push_back(d.get());
+    for (size_t i = 0; i < open.size(); i += 1) {
+      const Decl& d = *open[i];
+      if (d.kind == DK::Target && d.name != a.target) continue;
+      for (const DeclP& member : d.members) {
+        open.push_back(member.get());
+        if (member->kind == DK::Var || member->kind == DK::In || member->kind == DK::Key) value_row(values, d.name + "." + member->name, member->vtype, *target, true);
+      }
+      if (d.kind == DK::Fn) {
+        for (const Param& p : d.params) value_row(values, d.name + "(" + p.name + ")", p.resolved, *target, false);
+        value_row(values, d.name + " result", d.vtype, *target, false);
+      }
+    }
+  }
+  JsonValue& between = out.set("between");
+  between.kind = JsonValue::Arr;
+  std::vector<CBetween> sums;
+  bool lowered = target->cls == "tiles-8" || target->cls == "tiles-16" || target->cls == "early-3d" || target->cls == "fixed-gpu";
+  if (lowered) {
+    LoweredC c = lower_c(project, {});
+    if (!c.problems.empty()) {
+      Diagnostics found;
+      for (const CProblem& p : c.problems) found.add(p.code, p.span, p.message);
+      return report(all_errors(project, found), a.json, "error", false);
+    }
+    sums = c.between;
+  }
+  for (const CBetween& b : sums) {
+    JsonValue v;
+    v.set("bits") = json_number(b.bits);
+    v.set("count") = json_number(b.count);
+    between.items.push_back(v);
+  }
+  if (a.json) {
+    std::puts(write_json(out).c_str());
+    return 0;
+  }
+  std::printf("%s, word %d bits\n", a.target.c_str(), target->word_bits);
+  for (const JsonValue& v : values.items) std::printf("  %-28s %-24s %s in %s\n", v.str("value").c_str(), v.str("range").c_str(), v.str("storage").c_str(), v.str("where").c_str());
+  std::printf("in between: %s\n", between_text(sums).c_str());
+  return 0;
+}
+
+}  // namespace
+
 int run_numbers(const Args& a) {
   if (!a.bad.empty() || a.plain.size() != 1) return usage("numbers takes one entry file", a.json);
   Project project;
@@ -92,6 +166,7 @@ int run_numbers(const Args& a) {
   if (load_project(paths, project, diags)) check_project(project, diags);
   auto items = all_errors(project, diags);
   if (!items.empty()) return report(items, a.json, "error", false);
+  if (!a.target.empty()) return target_numbers(project, a);
   // A fn with several returns reaches everything any of them does.
   std::map<std::string, Bounds> reach;
   std::vector<std::string> order;

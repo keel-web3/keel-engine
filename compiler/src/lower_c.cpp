@@ -7,6 +7,8 @@
 
 #include "format.hpp"
 #include "lower_cpp.hpp"
+#include "storage.hpp"
+#include "targets.hpp"
 
 namespace molten {
 
@@ -50,6 +52,7 @@ class CLower {
     out.pieces = pieces_;
     out.tables = tables_info_;
     out.problems = problems_;
+    for (const auto& [bits, count] : between_) out.between.push_back({bits, count});
     return out;
   }
 
@@ -98,7 +101,7 @@ class CLower {
       case TK::Row:
         return 1;
       case TK::Int:
-        return t->bits / 8;
+        return t->ranged ? kept_in(t, true, Span{}).bits / 8 : t->bits / 8;
       case TK::Array:
         return int(t->size) * size_of(t->elem);
       default:
@@ -114,6 +117,7 @@ class CLower {
       case TK::IntLit:
         return "int16_t";
       case TK::Int:
+        if (t->ranged) return kept_in(t, in_table_, span).c_name();
         if (t->bits > 32) throw Unreached{span, "`" + t->name + "` doesn't reach " + project_.target + ": its widest number is 32 bits"};
         return (t->is_signed ? "int" : "uint") + std::to_string(t->bits) + "_t";
       case TK::Row:
@@ -132,8 +136,161 @@ class CLower {
   }
 
   std::string field_decl(const Type* t, const std::string& name, const Span& span) {
-    if (t->kind == TK::Array) return ctype(t->elem, span) + " " + name + "[" + std::to_string(t->size) + "]";
-    return ctype(t, span) + " " + name;
+    in_table_ = true;
+    std::string out = t->kind == TK::Array ? ctype(t->elem, span) + " " + name + "[" + std::to_string(t->size) + "]" : ctype(t, span) + " " + name;
+    in_table_ = false;
+    return out;
+  }
+
+  // --- What holds a range. Native keeps 64 bits and a machine keeps what its range needs, so a value is the same on both. ---
+
+  int word_bits() {
+    const TargetProfile* t = target_list().find(project_.target);
+    return t == nullptr ? 32 : t->word_bits;
+  }
+
+  Store kept_in(const Type* t, bool table, const Span& span) {
+    // A table takes the fewest bytes the range can have. Code takes the word, which is what the machine does quickly.
+    const TargetProfile* profile = target_list().find(project_.target);
+    Store s = pick_store(bounds_of(t), table ? (profile == nullptr ? 8 : profile->table_bits) : word_bits());
+    if (s.bits == 0) past_limit(bounds_of(t), t->frac, span);
+    return s;
+  }
+
+  [[noreturn]] void past_limit(const Bounds& r, int frac, const Span& span) {
+    std::string fits = number_text(-(Exact(1) << 31), frac) + ".." + number_text((Exact(1) << 31) - 1, frac);
+    if (r.lo >= 0) fits = "0.." + number_text((Exact(1) << 32) - 1, frac);
+    throw Unreached{span, "this reaches " + number_text(r.lo, frac) + ".." + number_text(r.hi, frac) + ", and " + project_.target + " holds up to 32 bits: " + fits + " fits"};
+  }
+
+  static const Expr* literal_in(const Expr& e) {
+    const Expr* x = &e;
+    while (x->kind == EK::Paren || (x->kind == EK::Unary && x->text == "-")) x = x->kids[0].get();
+    return x->kind == EK::Int || x->kind == EK::Float ? x : nullptr;
+  }
+
+  static bool ranged(const Type* t) { return t != nullptr && t->kind == TK::Int && t->ranged; }
+
+  // What this can be: a literal is its value, whatever type it settled to.
+  Bounds span_of(const Expr& e) {
+    if (const Expr* lit = literal_in(e)) {
+      Exact raw = lit->type != nullptr && lit->type->frac > 0 ? Exact(fixed_raw(std::strtod(lit->text.c_str(), nullptr), lit->type->frac)) : Exact(std::strtoull(lit->text.c_str(), nullptr, 0));
+      bool negative = false;
+      for (const Expr* x = &e; x != lit; x = x->kids[0].get()) negative = negative != (x->kind == EK::Unary);
+      return {negative ? -raw : raw, negative ? -raw : raw};
+    }
+    return e.type != nullptr && e.type->kind == TK::Int ? bounds_of(e.type) : Bounds{-32768, 32767};
+  }
+
+  static Bounds hull(const Bounds& a, const Bounds& b) { return {std::min(a.lo, b.lo), std::max(a.hi, b.hi)}; }
+
+  // The C type a sum is worked in: it holds both sides and the answer. Past the word, it's counted for `fit`.
+  std::string work(const Bounds& r, const Span& span, int frac = 0) {
+    Store s = pick_store(r, word_bits());
+    if (s.bits == 0) past_limit(r, frac, span);
+    if (s.bits > word_bits()) between_[s.bits] += 1;
+    return s.c_name();
+  }
+
+  std::string cast_to(const std::string& type, const Expr& e) {
+    if (literal_in(e) != nullptr && e.type != nullptr && e.type->bits == 64) return "(" + type + ")" + literal_text(e);
+    return "(" + type + ")(" + expr(e) + ")";
+  }
+
+  std::string literal_text(const Expr& e) {
+    Bounds v = span_of(e);
+    if (v.lo == -(Exact(1) << 31)) return "(-2147483647L - 1)";
+    Exact size = v.lo < 0 ? -v.lo : v.lo;
+    return (v.lo < 0 ? "(-" : "(") + exact_text(size) + (size > 2147483647 ? "UL" : size > 32767 ? "L" : "") + ")";
+  }
+
+  // A write to `wraps` or `saturates`.
+  std::string written(const Expr& e, const Type* want) {
+    Bounds have = span_of(e);
+    Bounds all = hull(have, bounds_of(want));
+    Store s = pick_store(all, 16);
+    if (s.bits == 0 || all.hi > 2147483647) past_limit(all, want->frac, e.span);
+    std::string type = ctype(want, e.span);
+    std::string v = cast_to("int32_t", e);
+    if (want->write == "saturates") return "(" + type + ")rt_clamp32(" + v + ", " + c_limit(want->lo) + ", " + c_limit(want->hi) + ")";
+    Exact span = want->hi - want->lo + 1;
+    if (span > 2147483647) past_limit(all, want->frac, e.span);
+    if (want->lo == 0 && (span & (span - 1)) == 0) return "(" + type + ")(" + v + " & " + c_limit(span - 1) + ")";
+    return "(" + type + ")rt_wrap_range(" + v + ", " + c_limit(want->lo) + ", " + c_limit(span) + ")";
+  }
+
+  // min, max, abs and clamp, in 16 bits where the values allow it.
+  std::string pick(const std::string& name, const std::string& a, const std::string& b, const Bounds& all) {
+    bool small = all.lo >= -32768 && all.hi <= 32767;
+    if (!small && all.hi > 2147483647) past_limit(all, 0, Span{});
+    return "rt_" + name + (small ? "" : "32") + "(" + a + ", " + b + ")";
+  }
+
+  std::string ranged_builtin(const Expr& e) {
+    const std::string& name = e.text;
+    Bounds all = bounds_of(e.type);
+    for (size_t i = 1; i < e.kids.size(); i += 1) all = hull(all, span_of(*e.kids[i]));
+    std::string type = ctype(e.type, e.span);
+    std::string held = all.lo >= -32768 && all.hi <= 32767 ? "int16_t" : "int32_t";
+    if (name == "wrap") {
+      bool ok = true;
+      long n = const_value(*e.kids[2], ok);
+      if (ok && n > 0 && power_of_two(n)) return "(" + type + ")(" + cast_to(work(all, e.span), *e.kids[1]) + " & " + std::to_string(n - 1) + ")";
+      return "(" + type + ")rt_wrap" + (held == "int16_t" ? "" : "32") + "(" + cast_to(held, *e.kids[1]) + ", " + cast_to(held, *e.kids[2]) + ")";
+    }
+    std::string a = cast_to(held, *e.kids[1]);
+    if (name == "abs") {
+      if (held == "int16_t") return "(" + type + ")rt_abs(" + a + ")";
+      return "(" + type + ")rt_max32(" + a + ", -" + a + ")";
+    }
+    if (name == "clamp") return "(" + type + ")" + pick("min", pick("max", a, cast_to(held, *e.kids[2]), all), cast_to(held, *e.kids[3]), all);
+    return "(" + type + ")" + pick(name, a, cast_to(held, *e.kids[2]), all);
+  }
+
+  std::string ranged_binary(const Expr& e) {
+    const std::string& op = e.text;
+    const Expr& l = *e.kids[0];
+    const Expr& r = *e.kids[1];
+    const Type* t = e.type;
+    Bounds a = span_of(l), b = span_of(r), all = hull(hull(a, b), bounds_of(t));
+    std::string type = ctype(t, e.span);
+    if (op == "&" || op == "|" || op == "xor") {
+      std::string w = work(all, e.span);
+      return "(" + type + ")(" + cast_to(w, l) + " " + (op == "xor" ? "^" : op) + " " + cast_to(w, r) + ")";
+    }
+    if (op == "<<" || op == ">>") {
+      all = hull(a, bounds_of(t));
+      Store s = pick_store(all, word_bits());
+      while (s.bits != 0 && b.hi >= s.bits && s.bits < 32) s = pick_store(all, s.bits * 2);
+      if (s.bits == 0 || b.hi >= s.bits) past_limit(all, 0, e.span);
+      if (s.bits > word_bits()) between_[s.bits] += 1;
+      std::string count = b.lo == b.hi ? exact_text(b.lo) : "(uint8_t)(" + expr(r) + ")";
+      if (project_.not_as_compare && s.bits == 32) {
+        return "(" + type + ")" + (op == "<<" ? "rt_shl32((uint32_t)" : s.is_signed ? "rt_sar32(" : "rt_shr32(") + cast_to(s.c_name(), l) + ", " + count + ")";
+      }
+      if (op == ">>") return "(" + type + ")(" + cast_to(s.c_name(), l) + " >> " + count + ")";
+      return "(" + type + ")((" + Store{s.bits, false}.c_name() + ")" + cast_to(s.c_name(), l) + " << " + count + ")";
+    }
+    if (t->frac > 0 && op == "*") {
+      Exact c[4] = {a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi};
+      Bounds raw = {std::min({c[0], c[1], c[2], c[3]}), std::max({c[0], c[1], c[2], c[3]})};
+      std::string w = work(hull(all, raw), e.span, t->frac * 2);
+      if (project_.not_as_compare && w == "int32_t") return "(" + type + ")rt_sar32(" + cast_to(w, l) + " * " + cast_to(w, r) + ", " + std::to_string(t->frac) + ")";
+      return "(" + type + ")((" + cast_to(w, l) + " * " + cast_to(w, r) + ") >> " + std::to_string(t->frac) + ")";
+    }
+    if (t->frac > 0 && op == "/") {
+      Bounds up = {a.lo * (Exact(1) << t->frac), a.hi * (Exact(1) << t->frac)};
+      if (up.lo < -(Exact(1) << 31) || up.hi >= (Exact(1) << 31)) past_limit(up, t->frac * 2, e.span);
+      between_[32] += word_bits() < 32 ? 1 : 0;
+      return "(" + type + ")rt_rdiv32(" + cast_to("int32_t", l) + " * " + std::to_string(1L << t->frac) + "L, " + cast_to("int32_t", r) + ")";
+    }
+    if (op == "+" || op == "-" || op == "*") {
+      std::string w = work(all, e.span, t->frac);
+      // The builder's row-field peephole takes a 32-bit add of a literal for a pointer's, and drops its carry.
+      if (project_.not_as_compare && w == "int32_t" && op != "*") return "(" + type + ")rt_" + (op == "+" ? "add" : "sub") + "32(" + cast_to(w, l) + ", " + cast_to(w, r) + ")";
+      return "(" + type + ")(" + cast_to(w, l) + " " + op + " " + cast_to(w, r) + ")";
+    }
+    throw Unreached{e.span, "`" + op + "` doesn't reach " + project_.target};
   }
 
   void need_struct(Decl& d) {
@@ -167,7 +324,7 @@ class CLower {
         }
         if (t->kind == TK::Enum) need_enum(*t->decl);
         fields += "  " + field_decl(t, m->name, m->span) + ";\n";
-        info.columns.push_back({m->name, t->name.empty() ? "bytes" : t->name, size_of(t)});
+        info.columns.push_back({m->name, ranged(t) ? kept_in(t, true, m->span).name() : t->name.empty() ? "bytes" : t->name, size_of(t)});
       }
       if (fields.empty()) fields = "  uint8_t empty;\n";
       if (info.columns.empty()) info.columns.push_back({"empty", "u8", 1});
@@ -656,6 +813,8 @@ class CLower {
   // --- Expressions ---
 
   std::string as(const Expr& e, const Type* want) {
+    if (ranged(want) && !want->write.empty() && written_past(e, want)) return written(e, want);
+    if (want != nullptr && want->kind == TK::Int && literal_in(e) != nullptr && e.type != nullptr && e.type->bits == 64) return cast_to(ctype(want, e.span), e);
     if (e.type == want || want == nullptr || !is_numeric(want) || !is_numeric(e.type)) return expr(e);
     if (ctype(want, e.span) == ctype(e.type, e.span)) return expr(e);
     return "(" + ctype(want, e.span) + ")(" + expr(e) + ")";
@@ -672,7 +831,10 @@ class CLower {
   }
 
   std::string number(const Expr& e) {
-    if (e.type != nullptr && e.type->kind == TK::Int && e.type->frac > 0) return std::to_string(fixed_raw(std::strtod(e.text.c_str(), nullptr), e.type->frac));
+    if (e.type != nullptr && e.type->kind == TK::Int && e.type->frac > 0) {
+      long raw = fixed_raw(std::strtod(e.text.c_str(), nullptr), e.type->frac);
+      return std::to_string(raw) + (raw > 32767 || raw < -32768 ? "L" : "");
+    }
     if (e.kind == EK::Float) throw Unreached{e.span, "the real number `" + e.text + "` doesn't reach " + project_.target + ": write it in q8 or q4"};
     std::string digits;
     for (char c : e.text) {
@@ -719,6 +881,7 @@ class CLower {
   std::string builtin(const Expr& e) {
     const std::string& name = e.text;
     const Type* t = e.type;
+    if (ranged(t) && (name == "min" || name == "max" || name == "abs" || name == "clamp" || name == "wrap")) return ranged_builtin(e);
     if (name == "sin8" || name == "cos8") return "rt_" + name + "(" + expr(*e.kids[1]) + ")";
     if (name == "wrap") {
       std::string v = as(*e.kids[1], t);
@@ -772,6 +935,16 @@ class CLower {
         const Expr& x = *e.kids[1];
         std::string type = ctype(e.type, e.span);
         if (e.word == "clamp" && is_int(x.type)) return "(" + type + ")" + clamped(x, e.type);
+        if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type) && ranged(x.type)) {
+          int by = e.type->frac - x.type->frac;
+          Bounds a = span_of(x);
+          static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+          if (auto hit = how.find(e.word); by < 0 && hit != how.end()) return "(" + type + ")rt_step32(" + cast_to("int32_t", x) + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")";
+          if (by < 0 && project_.not_as_compare && a.lo < -32768) return "(" + type + ")rt_sar32(" + cast_to("int32_t", x) + ", " + std::to_string(-by) + ")";
+          if (by < 0) return "(" + type + ")(" + cast_to(work(a, e.span, x.type->frac), x) + " >> " + std::to_string(-by) + ")";
+          std::string w = work({a.lo * (Exact(1) << by), a.hi * (Exact(1) << by)}, e.span, e.type->frac);
+          return "(" + type + ")(" + cast_to(w, x) + " * " + std::to_string(1L << by) + "L)";
+        }
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
           int by = e.type->frac - x.type->frac;
           static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
@@ -809,7 +982,7 @@ class CLower {
     bool ok = true;
     long fixed = const_value(r, ok);
     std::string count = ok ? std::to_string(fixed & (bits - 1)) : "((uint8_t)(" + expr(r) + ") & " + std::to_string(bits - 1) + ")";
-    if (project_.not_as_compare && !ok && bits == 32) {
+    if (project_.not_as_compare && bits == 32 && (!ok || (op == ">>" && t->is_signed))) {
       std::string fn = op == "<<" ? "rt_shl32" : t->is_signed ? "rt_sar32" : "rt_shr32";
       return "(" + type + ")" + fn + "(" + as(l, t) + ", " + count + ")";
     }
@@ -828,9 +1001,14 @@ class CLower {
     if (op == "or") return "(" + test(l) + " || " + test(r) + ")";
     if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=") {
       if (r.kind == EK::None && r.ref != Ref::Enum) return "(" + expr(l) + " " + op + " 255)";
+      if (ranged(l.type) || ranged(r.type)) {
+        std::string w = work(hull(span_of(l), span_of(r)), e.span);
+        return "(" + cast_to(w, l) + " " + op + " " + cast_to(w, r) + ")";
+      }
       const Type* shared = wider(l.type, r.type);
       return "(" + as(l, shared) + " " + op + " " + as(r, shared) + ")";
     }
+    if (ranged(t)) return ranged_binary(e);
     std::string type = t->kind == TK::Int || t->kind == TK::IntLit ? ctype(t, e.span) : "";
     if (type.empty()) throw Unreached{e.span, "this sum isn't a whole number or fixed point, so it doesn't reach " + project_.target};
     if (op == "&" || op == "|" || op == "xor") return "(" + type + ")(" + as(l, t) + " " + (op == "xor" ? "^" : op) + " " + as(r, t) + ")";
@@ -899,6 +1077,8 @@ class CLower {
         return call(e);
       case EK::Unary:
         if (e.text == "!") return project_.not_as_compare ? "(" + test(*e.kids[0]) + " == 0)" : "(!" + test(*e.kids[0]) + ")";
+        if (literal_in(e) != nullptr && e.type->bits == 64) return literal_text(e);
+        if (ranged(e.type)) return "(" + ctype(e.type, e.span) + ")(-" + cast_to(work(hull(span_of(*e.kids[0]), bounds_of(e.type)), e.span), *e.kids[0]) + ")";
         return "(" + ctype(e.type, e.span) + ")(-" + as(*e.kids[0], e.type) + ")";
       case EK::Binary:
         return binary(e);
@@ -928,9 +1108,17 @@ class CLower {
   std::vector<CTable> tables_info_;
   std::vector<CProblem> problems_;
   int temps_ = 0;
+  bool in_table_ = false;
+  std::map<int, int> between_;
 };
 
 }  // namespace
+
+std::string between_text(const std::vector<CBetween>& between) {
+  std::string out;
+  for (const CBetween& b : between) out += (out.empty() ? "" : ", ") + std::to_string(b.count) + " at " + std::to_string(b.bits) + " bits";
+  return out.empty() ? "nothing past the word" : out;
+}
 
 LoweredC lower_c(Project& project, const std::map<const Decl*, Fitted>& plan) { return CLower(project, plan).run(); }
 

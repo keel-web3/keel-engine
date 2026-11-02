@@ -34,8 +34,11 @@ const CTYPE = { u8: 'uint8_t', i8: 'int8_t', u16: 'uint16_t', i16: 'int16_t', u3
 function readRule(name) {
   const source = readFileSync(join(here, `${name}.mol`), 'utf8')
   const fns = {}
-  for (const m of source.matchAll(/^fn (\w+)\(([^)]*)\) -> (\w+)/gm)) {
-    fns[m[1]] = { params: m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim().replace(/^(int|real) in .*$/, 'i64')) : [], result: m[3] === 'int' || m[3] === 'real' ? 'i64' : m[3] }
+  // A range is a raw i64 to every engine but a cut, which is given the type as it's written.
+  const held = (type) => type.replace(/^(int|real) in .*$/, 'i64')
+  for (const m of source.matchAll(/^fn (\w+)\(([^)]*)\) -> (.*?) \{$/gm)) {
+    const written = m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim()) : []
+    fns[m[1]] = { params: written.map(held), written, result: held(m[3]), writtenResult: m[3] }
   }
   const noCut = new Set()
   const cases = []
@@ -49,7 +52,7 @@ function readRule(name) {
     if (inputs.length !== fns[fn].params.length) throw new Error(`${name}.vec line ${i + 1}: ${fn} takes ${fns[fn].params.length}`)
     cases.push({ fn, inputs, want: want.trim(), line: i + 1 })
   }
-  const reaches = (c) => !noCut.has(c.fn) && [...fns[c.fn].params, fns[c.fn].result].every((t) => t in INTS && INTS[t][0] <= 32 || t === 'bool')
+  const reaches = (c) => !noCut.has(c.fn) && [...fns[c.fn].written, fns[c.fn].writtenResult].every((t) => t in INTS && INTS[t][0] <= 32 || t === 'bool' || /^(int|real) in /.test(t))
   return { name, source, fns, cases, reaches }
 }
 
@@ -163,14 +166,14 @@ function cutSource(rule, cases, moduleName) {
   const body = rule.source.replace(/^module .*$/m, '').replace(/^\/\/.*$/gm, '')
   const fields = []
   const lines = []
-  const initial = (type, text) => (type === 'q8' ? `${Number(text) / 256}` : type === 'q4' ? `${Number(text) / 16}` : text)
+  const initial = (type, text) => (type === 'q8' ? `${Number(text) / 256}` : type === 'q4' ? `${Number(text) / 16}` : /^real in .* step 1\/(\d+)/.test(type) ? `${Number(text) / Number(/step 1\/(\d+)/.exec(type)[1])}` : text)
   cases.forEach((c, n) => {
     const f = rule.fns[c.fn]
     const names = c.inputs.map((x, i) => {
-      fields.push(`var a${n}_${i}: ${f.params[i]} = ${initial(f.params[i], x)}`)
+      fields.push(`var a${n}_${i}: ${f.written[i]} = ${initial(f.written[i], x)}`)
       return `a${n}_${i}`
     })
-    fields.push(`var r${n}: ${f.result} = ${f.result === 'bool' ? 'false' : '0'}`)
+    fields.push(`var r${n}: ${f.writtenResult} = ${f.result === 'bool' ? 'false' : '0'}`)
     lines.push(`r${n} = ${c.fn}(${names.join(', ')})`)
   })
   const kind = (head, pad) => [`${pad}kind Row${head} {`, `${pad}  key id: u8`, `${pad}  tier core`, `${pad}  keep gbc 2`, `${pad}  keep n64 2`, ...fields.map((f) => `${pad}  ${f}`), `${pad}  rule step {`, ...lines.map((l) => `${pad}    ${l}`), `${pad}  }`, `${pad}}`].join('\n')

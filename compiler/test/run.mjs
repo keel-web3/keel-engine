@@ -667,6 +667,29 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
 
   // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
+  // What holds a range: the smallest that fits, a clear stop past the machine, and what the sums in between cost.
+  {
+    const folder = join(scratch, 'storage')
+    mkdirSync(folder, { recursive: true })
+    const game = (type, more = '') => `module store\n\nkind Row {\n  key id: u8\n  tier core\n  keep gbc 2\n\n  var hp: ${type} = 0\n${more}\n}\n\nstate run {\n}\n\ntarget gbc {\n  kind Row whole {\n    key id: u8\n    tier core\n    keep gbc 2\n\n    var hp: ${type} = 0\n${more}\n  }\n\n  state run whole {\n  }\n}\n`
+    writeFileSync(join(folder, 'stubs.mol'), 'module stubs\n')
+    const cases = [['int in 0..255', 'u8'], ['int in -1..1', 'i8'], ['int in 0..256', 'u16'], ['int in -129..0', 'i16'], ['int in 0..65536', 'u32'], ['int in -32769..0', 'i32'], ['real in 0..1 step 1/256', 'u16']]
+    for (const [type, storage] of cases) {
+      writeFileSync(join(folder, 'store.mol'), game(type))
+      const got = JSON.parse(spawnSync(bin, ['numbers', join(folder, 'store.mol'), '--target', 'gbc', '--json'], { encoding: 'utf8' }).stdout || '{}')
+      check(`${type} is ${storage} on a GBC`, got.values?.find((v) => v.value === 'Row.hp')?.storage === storage, JSON.stringify(got).slice(0, 300))
+    }
+    writeFileSync(join(folder, 'store.mol'), game('int in 0..5000000000'))
+    const past = spawnSync(bin, ['build', '--target', 'gbc', join(folder, 'store.mol'), '-o', join(folder, 'out'), '--c-only', '--json'], { encoding: 'utf8' })
+    check('a range past the machine is MOL0516, naming what fits', past.stdout.includes('MOL0516') && past.stdout.includes('0..4294967295'), past.stdout.slice(0, 400))
+    const numbers = join(compiler, 'test/numbers')
+    writeFileSync(join(folder, 'stubs.mol'), 'module stubs\n\nstub const input.pad: u8\n')
+    writeFileSync(join(folder, 'range_game.mol'), readFileSync(join(numbers, 'range_game.mol')))
+    const fitted = JSON.parse(spawnSync(bin, ['fit', join(folder, 'range_game.mol'), '--target', 'gbc', '--json'], { encoding: 'utf8' }).stdout || '{}')
+    check('fit shows the cost of sums in between', fitted.between?.some((b) => b.bits === 32 && b.count > 0), JSON.stringify(fitted.between))
+    const game16 = spawnSync('node', [join(numbers, 'range_game.mjs'), '--bin', bin, '--on', 'host'], { encoding: 'utf8' })
+    check('one digest on C++, TS and the cut C, with narrow storage or wide', game16.status === 0 && game16.stdout.includes('one digest'), game16.stdout.slice(-600))
+  }
   const listed = JSON.parse(molten('targets', '--json').out).targets
   // The tester folder is the owner's: a yes or no comes out, and nothing else about it.
   {

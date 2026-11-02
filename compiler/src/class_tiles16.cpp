@@ -720,9 +720,19 @@ int run_fit_tiles16(const Args& a) {
       pieces.items.push_back(v);
     }
   }
+  std::vector<CBetween> sums = lower_c(project, planned.plan).between;
+  JsonValue& between = out.set("between");
+  between.kind = JsonValue::Arr;
+  for (const CBetween& c : sums) {
+    JsonValue v;
+    v.set("bits") = json_number(c.bits);
+    v.set("count") = json_number(c.count);
+    between.items.push_back(v);
+  }
   if (a.json) {
     std::puts(write_json(out).c_str());
   } else {
+    std::printf("in between: %s\n", between_text(sums).c_str());
     for (const JsonValue& l : out.find("limits")->items) std::printf("%-9s %s of %s %s\n", l.str("name").c_str(), l.find("used") != nullptr && l.find("used")->kind == JsonValue::Num ? l.find("used")->text.c_str() : "?", l.find("budget")->text.c_str(), l.str("how").c_str());
     std::printf("kept %zu, lowered %zu, dropped %zu\n", out.find("kept")->items.size(), out.find("lowered")->items.size(), out.find("dropped")->items.size());
   }

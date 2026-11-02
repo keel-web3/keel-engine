@@ -129,3 +129,15 @@ fn step_from_q4(a: real in -8..8 step 1/16) -> q8 {
 fn step_int_wide(a: real in -8..8 step 1/256) -> i64 {
   return i64(a, floor)
 }
+
+fn edge_256(a: int in 0..256) -> int in 0..256 {
+  return a
+}
+
+fn edge_low(a: int in -129..0) -> int in -129..0 {
+  return a
+}
+
+fn between_add(a: int in 0..300, b: int in 0..10) -> int in 0..310 {
+  return a + b
+}

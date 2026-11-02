@@ -1,5 +1,5 @@
 # Rule: `wraps` comes back round, `saturates` stops at the end, and a real with a step is a count of steps whose products round down.
-# no-cut: wraps_up wraps_low wraps_wide wraps_one sat_up sat_low sat_i32 wraps_then_read wraps_literal sat_literal step_add step_mul step_mul_fine step_div step_twice step_wraps step_sat step_exact step_real step_floor step_q8 q8_step q8_mul shape_mul step_near step_ceil step_trunc step_round step_clamp step_to_q4 step_from_q4 step_int_wide
+# no-cut: wraps_wide step_real step_int_wide
 wraps_up 9 0 -> 9
 wraps_up 9 1 -> 0
 wraps_up 0 -1 -> 9
@@ -98,3 +98,9 @@ step_to_q4 16 -> 1
 step_from_q4 3 -> 48
 step_int_wide 2048 -> 8
 step_int_wide -2048 -> -8
+edge_256 256 -> 256
+edge_256 0 -> 0
+edge_low -129 -> -129
+edge_low 0 -> 0
+between_add 300 10 -> 310
+between_add 0 0 -> 0

@@ -35,6 +35,26 @@ static int16_t rt_wrap(int16_t a, int16_t n) {
   return m < 0 ? (int16_t)(m + n) : m;
 }
 static int32_t rt_clamp32(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+static int32_t rt_min32(int32_t a, int32_t b) { return a < b ? a : b; }
+static int32_t rt_max32(int32_t a, int32_t b) { return a > b ? a : b; }
+// As rt_step_down, for a value in a wider range.
+static int32_t rt_step32(int32_t raw, uint8_t by, uint8_t how) {
+  int32_t down = raw >> by;
+  uint32_t rest = (uint32_t)raw & (((uint32_t)1 << by) - 1u);
+  uint32_t half = (uint32_t)1 << (by - 1);
+  if (how == 1) return down + (rest != 0 ? 1 : 0);
+  if (how == 2) return down + (raw < 0 && rest != 0 ? 1 : 0);
+  if (how == 3) return down + (rest >= half ? 1 : 0);
+  return down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0));
+}
+// Towards 0, 0 by 0, on magnitudes: SDCC's 32-bit division on an SM83 can't be trusted with a sign.
+static int32_t rt_rdiv32(int32_t a, int32_t b) {
+  uint32_t x = a < 0 ? (uint32_t)0 - (uint32_t)a : (uint32_t)a, y = b < 0 ? (uint32_t)0 - (uint32_t)b : (uint32_t)b;
+  uint32_t q;
+  if (y == 0) return 0;
+  q = x / y;
+  return (a < 0) != (b < 0) ? (int32_t)((uint32_t)0 - q) : (int32_t)q;
+}
 static uint32_t rt_clampu32(uint32_t v, uint32_t hi) { return v > hi ? hi : v; }
 // Raw fixed point down by `by` bits: 1 ceil, 2 trunc, 3 round, 4 near. A plain shift is floor.
 static int16_t rt_step_down(int16_t raw, uint8_t by, uint8_t how) {
@@ -53,6 +73,8 @@ static int32_t rt_wrap32(int32_t a, int32_t n) {
   if (left == 0 || a >= 0) return (int32_t)left;
   return (int32_t)((uint32_t)n - left);
 }
+// Back round a range with its low end at `low`.
+static int32_t rt_wrap_range(int32_t v, int32_t low, int32_t span) { return rt_wrap32(v - low, span) + low; }
 static int16_t rt_qmul8(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * b) >> 8); }
 static int16_t rt_qmul4(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * b) >> 4); }
 static int16_t rt_qdiv8(int16_t a, int16_t b) { return b == 0 ? 0 : (int16_t)(((int32_t)a * 256) / b); }

@@ -39,12 +39,21 @@ struct CProblem {
   std::string message;
 };
 
+// How many operations a target works past its word to hold a sum in between, by width.
+struct CBetween {
+  int bits = 0, count = 0;
+};
+
 struct LoweredC {
+  std::vector<CBetween> between;
   std::string text;
   std::vector<CPiece> pieces;   // Every draw and show, whatever the plan said.
   std::vector<CTable> tables;   // In the order a checkpoint writes them.
   std::vector<CProblem> problems;
 };
+
+// Sums worked past the machine's word: a report's `between`, and a line of text.
+std::string between_text(const std::vector<CBetween>& between);
 
 LoweredC lower_c(Project& project, const std::map<const Decl*, Fitted>& plan);
 
