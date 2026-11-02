@@ -176,6 +176,11 @@ function cutSource(rule, cases, moduleName) {
     fields.push(`var r${n}: ${f.writtenResult} = ${f.result === 'bool' ? 'false' : '0'}`)
     lines.push(`r${n} = ${c.fn}(${names.join(', ')})`)
   })
+  // A rule of one copy is MOL0404, so a lone case gets a second line.
+  if (lines.length === 1) {
+    fields.push('var spin: bool = false')
+    lines.push('spin = !spin')
+  }
   const kind = (head, pad) => [`${pad}kind Row${head} {`, `${pad}  key id: u8`, `${pad}  tier core`, `${pad}  keep gbc 2`, `${pad}  keep n64 2`, ...fields.map((f) => `${pad}  ${f}`), `${pad}  rule step {`, ...lines.map((l) => `${pad}    ${l}`), `${pad}  }`, `${pad}}`].join('\n')
   const state = (head, pad) => `${pad}state run${head} {\n${pad}  on begin(b) {\n${pad}    spawn Row { id: 0 }\n${pad}  }\n${pad}}`
   const cuts = ['gbc', 'n64'].map((t) => `target ${t} {\n${kind(' whole', '  ')}\n${state(' whole', '  ')}\n}`).join('\n\n')

@@ -225,7 +225,9 @@ async function link(folder, lang, phase, plant) {
       let text = readFileSync(join(gen, `${group}.hpp`), 'utf8')
       text = `extern int melt_plant;\n${text}`.replace(/^inline ([a-z0-9_]+) ([a-zA-Z0-9_]+)\((.*)\) \{$/gm, (line, type, name) => {
         planted.push({ group, name })
-        return `${line}\n  if (melt_plant == ${planted.length}) return static_cast<${type}>(7);`
+        // A loop's carried struct has no 7, so its wrong value is all zeros.
+        const wrong = type.endsWith('_carried') ? `${type}{}` : `static_cast<${type}>(7)`
+        return `${line}\n  if (melt_plant == ${planted.length}) return ${wrong};`
       })
       writeFileSync(join(gen, `${group}.hpp`), text)
     }

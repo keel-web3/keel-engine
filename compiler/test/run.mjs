@@ -217,6 +217,14 @@ fn c(x: q8) -> i32 {
   for (const f of readdirSync(examples).filter((n) => n.endsWith('.mol'))) check(`${f} needs no number rewrite`, molten('fmt', join(examples, f), '--numbers', '--check').code === 0)
 }
 
+// --- Numbers: every line of the doc's Numbers section has vectors and a plant, or a fixture. ---
+
+{
+  const lock = await import(join(compiler, 'test/numbers/lock.mjs'))
+  const left = await lock.problems()
+  check(`each of the ${lock.lines.length} Numbers lines is held`, left.length === 0, left.join('; '))
+}
+
 // --- AGENTS.md: small, current, and every error it lists is what the compiler flags. ---
 
 {
