@@ -34,6 +34,10 @@ extern const char* const kXenosSpriteP;
 extern const char* const kPlatWiiu;
 extern const char* const kPlatPs3;
 extern const char* const kPlatXenon;
+extern const char* const kXexGlue;
+extern const char* const kXexImports;
+extern const char* const kXexLink;
+extern const char* const kElf2Xex;
 
 // The console's own files for a built folder: its runtime and its Makefile or build script.
 std::string early_plat_source(const std::string& plat);

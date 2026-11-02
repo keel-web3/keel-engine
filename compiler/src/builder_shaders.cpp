@@ -70,7 +70,10 @@ sprite_p.fpo: shaders.cg
 )MK";
 
 // The Xbox 360's four programs come from Molten's own assembler (xenos_asm.cpp) as solid_v.vsu, solid_p.psu, sprite_v.vsu
-// and sprite_p.psu in the build folder, beside their source in .xe files.
+// and sprite_p.psu in the build folder, beside their source in .xe files. The same objects build twice: game.elf32 for
+// XeLL, and game.xex for the 360's own loader (runtime_xex.cpp), which compiles libxenon's xe.c from the pinned tree with
+// two changes: Xe_pAlloc's physical address for the kernel's 64 KB-page heap, and Xe_Init left to xex.c. Xe_Sync's wait
+// is also lengthened, since an emulator's first frames can take far longer than hardware's.
 const char* const kMakeXenon = R"MK(export DEVKITXENON = /root/work/tools/es/xenon
 X = $(DEVKITXENON)
 CC = $(X)/bin/xenon-gcc
@@ -96,6 +99,26 @@ game.elf: $(OBJS) $(SET:%=%.o)
 game.elf32: game.elf
 	$(X)/bin/xenon-objcopy -O elf32-powerpc --adjust-vma 0x80000000 $< $@
 	$(X)/bin/xenon-strip $@
+XE = /root/work/tools/es/libxenon/libxenon/drivers/xenos
+XFLAGS = $(CFLAGS) -DKEEL_XEX -msdata=none -G0 -mno-multiple -mno-string -ffunction-sections -fdata-sections
+XOBJS = game.x.o rt.x.o plat.x.o sheets.x.o xex.x.o xe_xex.x.o imports.x.o
+all: game.xex
+xe_xex.c: $(XE)/xe.c
+	sed -e 's/(u32) r &~ 0x80000000/(u32) r \& 0x1FFFFFFF/' -e 's/^void Xe_Init(struct XenosDevice \*xe)$$/void Xe_Init_hw(struct XenosDevice *xe)/' -e 's/int timeout = 1<<24;/int timeout = 1<<30;/' $< > $@
+	grep -q '(u32) r & 0x1FFFFFFF' $@ && grep -q '^void Xe_Init_hw' $@
+plat.x.o: $(SET:%=%.h)
+xe_xex.x.o: xe_xex.c
+	$(CC) $(XFLAGS) -I$(XE) -c $< -o $@
+imports.x.o: imports.S
+	$(CC) -m32 -c $< -o $@
+%.x.o: %.c
+	$(CC) $(XFLAGS) -c $< -o $@
+game.xex.elf: $(XOBJS) $(SET:%=%.o) xex.lds
+	$(CC) -m32 -mhard-float -nostartfiles -T xex.lds -Wl,--gc-sections -Wl,-Map=game.xex.map $(XOBJS) $(SET:%=%.o) -L$(X)/xenon/lib/32 -lc -lm -lnosys -lgcc -o $@
+elf2xex: elf2xex.c
+	gcc -O2 -o $@ $<
+game.xex: game.xex.elf elf2xex
+	./elf2xex game.xex.elf $@
 )MK";
 
 }  // namespace
@@ -115,8 +138,8 @@ Recipe shader_recipe(const std::string& plat) {
     return {"Makefile", kMakePs3, "make -j8 2>&1 | tail -30\n", "game.self", "game.elf", "/root/work/tools/es/ps3dev/ppu/bin/ppu-size", "EBOOT.BIN"};
   }
   if (plat == "xbox360") {
-    // The unstripped ELF comes back too, for checking the image's headers and symbols.
-    return {"Makefile", kMakeXenon, "make -j8 2>&1 | tail -30\n", "game.elf32", "game.elf", "/root/work/tools/es/xenon/bin/xenon-size", "game.elf"};
+    // The .xex is the image. The XeLL ELF and its unstripped copy come back too, for checking headers and symbols.
+    return {"Makefile", kMakeXenon, "make -j8 2>&1 | tail -30\n", "game.xex", "game.xex.elf", "/root/work/tools/es/xenon/bin/xenon-size", "game.elf32 game.elf"};
   }
   return {"", "", "", "", "", ""};
 }
@@ -126,7 +149,7 @@ std::vector<std::pair<std::string, std::string>> shader_files(const std::string&
   if (plat == "wiiu") return {{"shaders.cg", kShaderSource}, {"solid.vsh", kLatteSolidV}, {"solid.psh", kLatteSolidP}, {"sprite.vsh", kLatteSpriteV}, {"sprite.psh", kLatteSpriteP}};
   if (plat == "ps3") return {{"shaders.cg", kShaderSource}};
   if (plat == "xbox360") {
-    std::vector<std::pair<std::string, std::string>> files = {{"shaders.cg", kShaderSource}};
+    std::vector<std::pair<std::string, std::string>> files = {{"shaders.cg", kShaderSource}, {"xex.c", kXexGlue}, {"imports.S", kXexImports}, {"xex.lds", kXexLink}, {"elf2xex.c", kElf2Xex}};
     const std::pair<const char*, const char*> set[] = {{"solid_v", kXenosSolidV}, {"solid_p", kXenosSolidP}, {"sprite_v", kXenosSpriteV}, {"sprite_p", kXenosSpriteP}};
     for (const auto& [name, source] : set) {
       std::string error, binary = xenos_assemble(source, error);
