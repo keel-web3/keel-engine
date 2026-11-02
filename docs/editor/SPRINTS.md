@@ -92,6 +92,8 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E0. Decisions and the look test
 
+**Status:** built and measured, waiting on the owner's pick. Gate 11 failed. See [E0-RESULTS.md](E0-RESULTS.md).
+
 - Get the 12 owner decisions in the design doc, or accept the defaults.
 - Build the same inspector, timeline, small dock and virtual tree in Electron with Weft and in Qt, on a stand-in viewport. Weft takes React's place in the spike plan, with `@weft/ui-core` as its look.
 - Build a small node graph and virtual list in Weft, so the agent tasks in gates 10 and 11 can run.

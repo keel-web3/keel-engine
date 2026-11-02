@@ -25,7 +25,8 @@ struct Obj { QString id, name, part, color, material; double x, y, w, h, rot; bo
 class Link : public QObject {
   Q_OBJECT
 public:
-  Link(QWidget* host, QObject* parent);
+  explicit Link(QObject* parent);
+  QWidget* host = nullptr;
   void start();
   void stop();
   void send(QJsonObject msg);
@@ -39,7 +40,6 @@ signals:
   void connected();
 private:
   void onLine(const QByteArray& line);
-  QWidget* host;
   QProcess proc;
   QTcpServer server;
   QTcpSocket* sock = nullptr;

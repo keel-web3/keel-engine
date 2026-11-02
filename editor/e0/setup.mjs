@@ -40,7 +40,8 @@ function electron() {
   weft()
   const dir = join(root, 'electron')
   run('npm', ['install', '--no-audit', '--no-fund', '--install-links=false'], { cwd: dir })
-  run('npx', ['vite', 'build'], { cwd: dir })
+  // Weft's compiler binary is built for Mac only so far, so other systems use a dist/ built there.
+  if (process.platform === 'darwin' || !existsSync(join(dir, 'dist/index.html'))) run('npx', ['vite', 'build'], { cwd: dir })
   if (process.platform === 'darwin') {
     const out = join(root, 'build/electron')
     mkdirSync(out, { recursive: true })

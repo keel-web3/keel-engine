@@ -1,0 +1,42 @@
+{
+ "gate3_present_ms": {
+  "count": 0,
+  "p50": 0,
+  "p95": 0,
+  "p99": 0,
+  "max": 0
+ },
+ "gate3_viewport": {
+  "flash": 0,
+  "frame": 1373,
+  "p50": 8.332,
+  "p99": 8.404,
+  "samples": 1372,
+  "mode": "child"
+ },
+ "gate7_scroll_ms": {
+  "count": 411,
+  "p50": 9.799999999999272,
+  "p95": 10.100000000000364,
+  "p99": 10.5,
+  "max": 10.600000000000364
+ },
+ "gate8_graph_ms": {
+  "count": 409,
+  "p50": 9.900000000001455,
+  "p95": 10.100000000002183,
+  "p99": 10.600000000002183,
+  "max": 11.299999999999272
+ },
+ "gate6_dropdown_over_viewport": true,
+ "gate6_rect_roundtrip_ms": {
+  "count": 300,
+  "p50": 0.19999998807907104,
+  "p95": 0.30000001192092896,
+  "p99": 0.4000000059604645,
+  "max": 0.8999999761581421
+ },
+ "gate5_reconnect_ms": 148,
+ "gate5_edit_kept": true,
+ "gate5_shell_alive": true
+}

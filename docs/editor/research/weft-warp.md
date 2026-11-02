@@ -60,3 +60,11 @@ Run 2026-11-01 at the owner's request. The mockup loads stock `warp.css`, `warp-
 | Hover colours | Studio turns buttons white on hover. The frame sweep replaced that, as the owner asked |
 
 Request to Weft: a way to set separate fill and text accents from a theme.
+
+## Requests from E0
+
+Found building the test shell. See [E0 results](../E0-RESULTS.md).
+
+1. Select's floating label off in rows.
+2. A warning when style objects use camelCase keys. They're ignored with no error today.
+3. A compiler binary for Windows and Linux.

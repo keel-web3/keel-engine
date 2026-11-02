@@ -73,7 +73,7 @@ void applyTheme(QApplication& app) {
 }
 
 // --- Viewport process
-Link::Link(QWidget* h, QObject* parent) : QObject(parent), host(h) {
+Link::Link(QObject* parent) : QObject(parent) {
 #ifdef _WIN32
   mode = "child";
 #elif defined(__APPLE__)
@@ -103,11 +103,16 @@ Link::Link(QWidget* h, QObject* parent) : QObject(parent), host(h) {
     killedAt = 0;
     emit connected();
   });
-  server.listen(QHostAddress::LocalHost, port);
+  // Windows reserves whole port ranges for Hyper-V and WSL, so a busy or refused port means try the next pair.
+  while (!server.listen(QHostAddress::LocalHost, port)) port += 2;
 }
 
 void Link::start() {
+  #ifdef _WIN32
+  QString exe = qEnvironmentVariable("KEEL_E0_VIEWPORT", QString(E0_SHARED) + "/../build/viewport/Release/keel-e0-viewport.exe");
+#else
   QString exe = qEnvironmentVariable("KEEL_E0_VIEWPORT", QString(E0_SHARED) + "/../build/viewport/keel-e0-viewport");
+#endif
   QStringList args{"--port", QString::number(port), "--mode", mode};
   if (mode == "readback") args << "--shm" << shm << "--size" << "960x540";
   if (mode == "child") args << "--parent" << QString::number(quint64(host->winId()));
@@ -475,7 +480,7 @@ Shell::Shell() {
   auto* centre = new QWidget;
   auto* col = new QVBoxLayout(centre);
   col->setContentsMargins(0, 0, 0, 0); col->setSpacing(0);
-  link = new Link(centre, this);
+  link = new Link(this);
   auto* bar = new QToolBar;
   bar->addWidget(new QLabel("Viewport"));
   viewMode = new QPushButton("lit ▾");
@@ -490,6 +495,7 @@ Shell::Shell() {
   bar->addWidget(ov);
   col->addWidget(bar);
   viewport = new ViewportView(link, centre);
+  link->host = viewport;
   col->addWidget(viewport, 1);
   setCentralWidget(centre);
 
@@ -546,7 +552,6 @@ Shell::Shell() {
     status->setText(link->lastReconnectMs ? QString("Viewport back in %1 ms").arg(link->lastReconnectMs) : "Viewport: " + link->mode);
   });
   viewport->attach();
-  if (link->mode == "child") { centre->winId(); }
   link->start();
 }
 

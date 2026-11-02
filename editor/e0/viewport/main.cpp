@@ -145,6 +145,12 @@ static std::string handle(const std::string& line) {
     g.captureTo = path;
   } else if (cmd == "input.click") {
     g.flash++;
+  } else if (cmd == "view.rect") {
+    float scale = 1;
+    num(line, "scale", scale);
+    num(line, "x", g.rect[0]); num(line, "y", g.rect[1]); num(line, "w", g.rect[2]); num(line, "h", g.rect[3]);
+    for (float& v : g.rect) v *= scale;
+    g.rectStamp++;
   } else {
     return "{\"rid\":" + rid + ",\"error\":\"unknown command " + cmd + "\"}";
   }

@@ -1,6 +1,6 @@
 // Electron arm of the E0 look test. [private]
 // Owns the window and the viewport process. Spike only: the renderer gets Node so it can map readback frames.
-const { app, BrowserWindow, Menu, ipcMain } = require('electron')
+const { app, BrowserWindow, Menu, ipcMain, screen } = require('electron')
 const { spawn } = require('node:child_process')
 const net = require('node:net')
 const os = require('node:os')
@@ -12,11 +12,11 @@ const startedAt = Date.now()
 const env = process.env
 const root = path.join(__dirname, '..')
 const exe = process.platform === 'win32' ? 'keel-e0-viewport.exe' : 'keel-e0-viewport'
-const viewportExe = env.KEEL_E0_VIEWPORT || path.join(root, 'build', 'viewport', exe)
+const viewportExe = env.KEEL_E0_VIEWPORT || path.join(root, 'build', 'viewport', process.platform === 'win32' ? 'Release' : '', exe)
 const hidden = env.KEEL_E0_HIDE === '1'
 // Linux runs the fallback path only, as E0 says.
 const mode = env.KEEL_E0_VP_MODE || (process.platform === 'darwin' ? 'surface' : process.platform === 'win32' ? 'child' : 'readback')
-const port = Number(env.KEEL_E0_PORT || 47100 + (process.pid % 2000) * 2)
+let port = Number(env.KEEL_E0_PORT || 47100 + (process.pid % 2000) * 2)
 const shm = path.join(os.tmpdir(), `keel-e0-frames-${process.pid}`)
 
 let win, popup, vp, sock, present, connected, killedAt = 0, buffer = ''
@@ -86,23 +86,28 @@ app.whenReady().then(() => {
     webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false },
   })
   win.loadFile(path.join(__dirname, 'dist', 'index.html'))
-  if (mode === 'surface') {
-    present = require(path.join(root, 'build', 'electron', 'e0_present.node'))
-    present.start(win.getNativeWindowHandle(), port + 1)
-  }
   win.once('ready-to-show', () => { if (!hidden) env.KEEL_E0_NOFOCUS === '1' ? win.showInactive() : win.show() })
   ipcMain.once('ui-ready', (e, at) => {
     if (env.KEEL_E0_STARTLOG) fs.appendFileSync(env.KEEL_E0_STARTLOG, JSON.stringify({ ms: Date.now() - Number(env.KEEL_E0_T0 || startedAt) }) + '\n')
     if (env.KEEL_E0_QUIT_AFTER_READY === '1') { app.isQuitting = true; app.quit() }
   })
-  server.listen(port, '127.0.0.1', startViewport)
+  // Windows reserves whole port ranges for Hyper-V and WSL, so a busy or refused port means try the next pair.
+  server.on('error', () => { port += 2; server.listen(port, '127.0.0.1') })
+  server.on('listening', () => {
+    if (mode === 'surface') {
+      present = require(path.join(root, 'build', 'electron', 'e0_present.node'))
+      present.start(win.getNativeWindowHandle(), port + 1)
+    }
+    startViewport()
+  })
+  server.listen(port, '127.0.0.1')
 })
 
 ipcMain.handle('vp', (_e, msg) => ask(msg))
 ipcMain.on('vp-send', (_e, msg) => send(msg))
 ipcMain.on('vp-rect', (_e, r) => {
   if (present) present.rect(r.x, r.y, r.w, r.h)
-  if (mode === 'child') send({ cmd: 'view.rect', ...r, scale: win.webContents.getZoomFactor() })
+  if (mode === 'child') send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching(win.getBounds()).scaleFactor })
 })
 ipcMain.handle('vp-rect-sync', (_e, r) => { if (present) present.rect(r.x, r.y, r.w, r.h); return true })
 ipcMain.handle('vp-pid', () => vp?.pid)

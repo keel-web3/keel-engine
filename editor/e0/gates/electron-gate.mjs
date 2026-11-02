@@ -1,11 +1,12 @@
 // Scripted gate runs for the Electron arm: 3, 5, 6 (dropdown), 7 and 8. [private]
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 const require = createRequire(new URL('../electron/package.json', import.meta.url))
 const { _electron } = require('@playwright/test')
 
 const out = process.argv[2]
-const app = await _electron.launch({ args: ['.'], cwd: new URL('../electron/', import.meta.url).pathname, env: { ...process.env, KEEL_E0_NOFOCUS: '1' } })
+const app = await _electron.launch({ args: ['.'], cwd: fileURLToPath(new URL('../electron/', import.meta.url)), env: { ...process.env, KEEL_E0_NOFOCUS: '1' } })
 const page = await app.firstWindow()
 await page.waitForSelector('.status:has-text("Viewport")')
 const ipc = (name, arg) => page.evaluate(([n, a]) => window.require('electron').ipcRenderer.invoke(n, a), [name, arg])
