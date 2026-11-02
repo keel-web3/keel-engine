@@ -24,7 +24,9 @@
     "probe": "/root/work/tools/t16/dkarm/root/opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc"
   },
   "tester": "azahar",
-  "proven": [],
+  "proven": [
+    "replay on Azahar 2126.2, 2026-11-01"
+  ],
   "machine": {
     "plat": "3ds"
   },

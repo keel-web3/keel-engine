@@ -24,7 +24,9 @@
     "probe": "/root/work/tools/t16/dkarm/root/opt/devkitpro/devkitARM/bin/arm-none-eabi-gcc"
   },
   "tester": "azahar-new3ds",
-  "proven": [],
+  "proven": [
+    "replay on Azahar 2126.2 in New 3DS mode, 2026-11-01"
+  ],
   "machine": {
     "plat": "new3ds"
   },

@@ -24,7 +24,9 @@
     "probe": "/root/work/tools/fg/pspdev/bin/psp-gcc"
   },
   "tester": "ppsspp",
-  "proven": [],
+  "proven": [
+    "replay on PPSSPP 1.20.4 headless, 2026-11-01"
+  ],
   "machine": {
     "plat": "psp"
   },

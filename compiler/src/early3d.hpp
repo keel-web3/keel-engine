@@ -15,6 +15,7 @@ extern const char* const kPlatPs1;
 extern const char* const kPlatDs;
 extern const char* const kPlatSaturn;
 extern const char* const kFixedShared;
+extern const char* const kFixedTurn;
 extern const char* const kPlatPsp;
 extern const char* const kPlatCube;
 extern const char* const kPlat3ds;

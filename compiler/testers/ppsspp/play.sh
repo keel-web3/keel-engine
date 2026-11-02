@@ -7,9 +7,11 @@ rom=$1; out=$2; name=$3; frames=$4
 remote=/root/work/tools/fg/run/psp-$$
 wsl() { ssh -o ConnectTimeout=8 windows wsl -d libdragon -u root -- "$@"; }
 noin() { wsl "$@" < /dev/null; }
+# Not tee: over Windows ssh, its echo back stalls on a large file.
+put() { ssh -o ConnectTimeout=8 windows "wsl -d libdragon -u root -- bash -c \"cat > $1\""; }
 noin mkdir -p "$remote"
 trap 'noin rm -rf "$remote"' EXIT
-wsl tee "$remote/EBOOT.PBP" < "$rom" > /dev/null
+put "$remote/EBOOT.PBP" < "$rom"
 noin timeout $((frames / 4 + 300)) /root/work/tools/fg/ppsspp/build/PPSSPPHeadless --root "$remote" --graphics=software --timeout=$((frames / 4 + 280)) "$remote/EBOOT.PBP" 2>&1 | tail -3
 noin cat "$remote/molten.sav" > "$out/$name.sav"
 noin cat "$remote/molten.ppm" > "$out/$name.ppm"

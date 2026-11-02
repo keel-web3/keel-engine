@@ -62,3 +62,21 @@ target new3ds {
   fix ship(seed: 11, role: gunship).art mesh: 800 far: 240 view: eight size: 32 colours: 15 as: pirate
   fix ship(seed: 21, role: freighter).art mesh: 1500 far: 400 view: eight size: 32 colours: 15 as: station
 }
+
+target dreamcast {
+  fix ship(seed: 7, role: fighter).art mesh: 700 far: 200 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 500 far: 160 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 900 far: 240 view: eight size: 32 colours: 15 as: station
+}
+
+target ps2 {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}
+
+target xbox {
+  fix ship(seed: 7, role: fighter).art mesh: 1400 far: 400 view: eight size: 32 colours: 15 as: player
+  fix ship(seed: 11, role: gunship).art mesh: 1000 far: 320 view: eight size: 32 colours: 15 as: pirate
+  fix ship(seed: 21, role: freighter).art mesh: 1800 far: 500 view: eight size: 32 colours: 15 as: station
+}

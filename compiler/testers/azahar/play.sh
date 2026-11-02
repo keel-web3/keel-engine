@@ -9,11 +9,13 @@ rom=$1; out=$2; name=$3; frames=$4
 remote=/root/work/tools/fg/run/azahar-$$
 wsl() { ssh -o ConnectTimeout=8 windows wsl -d libdragon -u root -- "$@"; }
 noin() { wsl "$@" < /dev/null; }
+# Not tee: over Windows ssh, its echo back stalls on a large file.
+put() { ssh -o ConnectTimeout=8 windows "wsl -d libdragon -u root -- bash -c \"cat > $1\""; }
 noin mkdir -p "$remote/config/azahar-emu"
 trap 'noin rm -rf "$remote"' EXIT
-wsl tee "$remote/game.3dsx" < "$rom" > /dev/null
-printf '%s\n' '[Renderer]' 'graphics_api\default=false' 'graphics_api=0' 'frame_limit\default=false' 'frame_limit=0' '[System]' 'is_new_3ds\default=false' "is_new_3ds=${AZAHAR_NEW:-false}" '[UI]' 'firstStart\default=false' 'firstStart=false' | wsl tee "$remote/config/azahar-emu/qt-config.ini" > /dev/null
-wsl tee "$remote/run.sh" < "$here/run.sh" > /dev/null
+put "$remote/game.3dsx" < "$rom"
+printf '%s\n' '[Renderer]' 'graphics_api\default=false' 'graphics_api=0' 'frame_limit\default=false' 'frame_limit=0' '[System]' 'is_new_3ds\default=false' "is_new_3ds=${AZAHAR_NEW:-false}" '[UI]' 'firstStart\default=false' 'firstStart=false' | put "$remote/config/azahar-emu/qt-config.ini"
+put "$remote/run.sh" < "$here/run.sh"
 noin bash "$remote/run.sh" "$remote" $((frames / 2 + 300))
 noin cat "$remote/data/azahar-emu/sdmc/molten.sav" > "$out/$name.sav"
 noin cat "$remote/data/azahar-emu/sdmc/molten.ppm" > "$out/$name.ppm"

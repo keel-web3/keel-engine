@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "ps2sdk",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -18,9 +18,21 @@
   "class": "fixed-gpu",
   "lane": "open",
   "toolchain": {
-    "name": "ps2sdk",
-    "host": "pc"
+    "name": "ps2sdk, gsKit",
+    "host": "pc",
+    "version": "ps2dev v2.0.0",
+    "probe": "/root/work/tools/fg/ps2dev/ee/bin/mips64r5900el-ps2-elf-gcc"
   },
-  "tester": "pcsx2",
-  "proven": []
+  "tester": null,
+  "proven": [],
+  "machine": {
+    "plat": "ps2"
+  },
+  "budgets": {
+    "rom": 671088640,
+    "ram": 27262976,
+    "texture": 2097152,
+    "tris": 16000,
+    "lines": 262
+  }
 }

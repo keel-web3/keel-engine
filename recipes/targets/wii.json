@@ -24,7 +24,9 @@
     "probe": "/root/work/tools/fg/dkppc/opt/devkitpro/devkitPPC/bin/powerpc-eabi-gcc"
   },
   "tester": "dolphin",
-  "proven": [],
+  "proven": [
+    "replay on Dolphin 2609 with its HLE IOS, 2026-11-01"
+  ],
   "machine": {
     "plat": "wii"
   },
