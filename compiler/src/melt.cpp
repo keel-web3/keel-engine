@@ -17,6 +17,7 @@
 
 #include "check.hpp"
 #include "json.hpp"
+#include "melt_check.hpp"
 #include "project.hpp"
 
 namespace molten {
@@ -160,6 +161,10 @@ struct Fn {
   std::string helpers;  // What its loops need: a type for what's carried, and a fn for one turn.
   std::set<std::string> calls;
   std::set<std::string> reads;  // The consts it reads.
+  std::string scope;            // C++: the namespace it's in.
+  bool loops = false;
+  int checked = 0;              // Edge inputs it ran on against its source.
+  std::string not_run;          // Why it didn't.
   int first_line = 0, last_line = 0;  // In the Molten file.
 };
 
@@ -393,6 +398,8 @@ class Reader {
   bool known_type(const std::string& name) const { return find_type(name) != nullptr; }
 
  private:
+  std::string scope_;
+
   const Token& at(size_t k = 0) const { return (*t_)[std::min(i_ + k, t_->size() - 1)]; }
   bool is(const std::string& text, size_t k = 0) const { return at(k).kind != Token::Text && at(k).text == text; }
   bool done() const { return at().kind == Token::Done; }
@@ -437,6 +444,7 @@ class Reader {
     f.line = line;
     f.ts = ts_;
     f.file_index = file_index_;
+    f.scope = scope_;
     return f;
   }
 
@@ -453,14 +461,20 @@ class Reader {
       if (is("namespace")) {
         i_ += 1;
         bool anonymous = is("{");
-        while (!is("{") && !done() && !is("=")) i_ += 1;
+        std::string outer = scope_;
+        while (!is("{") && !done() && !is("=")) {
+          if (at().kind == Token::Word && at().text != "inline") scope_ += (scope_.empty() ? "" : "::") + at().text;
+          i_ += 1;
+        }
         if (is("=")) {
+          scope_ = outer;
           skip_to_semicolon();
           continue;
         }
         i_ += 1;
         read_cpp(hidden || anonymous);
         i_ += 1;
+        scope_ = outer;
       } else if (is("using")) {
         if (at(2).text == "=") {
           std::string name = at(1).text;
@@ -2053,6 +2067,7 @@ class Body {
   void for_statement() {
     if (in_branch_ > 0) throw Stay{"a loop sits in a branch", LOOP_FIX};
     if (in_turn_) throw Stay{"a loop sits inside a loop", LOOP_FIX};
+    f_.loops = true;
     i_ += 1;
     size_t open = i_;
     need("(");
@@ -2402,8 +2417,8 @@ std::string render(const std::string& module, const std::vector<std::string>& fi
   return out;
 }
 
-std::string report_json(const std::string& module, const std::vector<std::string>& files, const std::vector<Fn*>& order, const Reader& r, std::map<std::string, int>& counts) {
-  std::string out = "{\n  \"module\": " + json_string(module) + ",\n  \"files\": [";
+std::string report_json(const std::string& module, const std::vector<std::string>& files, const std::vector<Fn*>& order, const Reader& r, std::map<std::string, int>& counts, bool verified) {
+  std::string out = "{\n  \"module\": " + json_string(module) + ",\n  \"verified\": " + (verified ? "true" : "false") + ",\n  \"files\": [";
   for (size_t k = 0; k < files.size(); k += 1) out += (k > 0 ? ", " : "") + json_string(files[k]);
   out += "],\n  \"counts\": {";
   bool first = true;
@@ -2433,6 +2448,8 @@ std::string report_json(const std::string& module, const std::vector<std::string
     first = false;
     out += std::string(", \"local\": ") + (f->local ? "true" : "false");
     if (!f->reason.empty()) out += ", \"reason\": " + json_string(f->reason) + ", \"fix\": " + json_string(f->fix);
+    if (f->checked > 0) out += ", \"checked\": " + std::to_string(f->checked);
+    if (!f->not_run.empty()) out += ", \"not_run\": " + json_string(f->not_run);
     out += ", \"returns\": " + json_string(f->returns) + ", \"returns_source\": " + json_string(f->returns_source) + ", \"params\": [";
     for (size_t k = 0; k < f->params.size(); k += 1) out += std::string(k > 0 ? ", " : "") + "{\"name\": " + json_string(f->params[k].name) + ", \"type\": " + json_string(f->params[k].type) + ", \"source\": " + json_string(f->params[k].source) + "}";
     out += "], \"calls\": [";
@@ -2529,23 +2546,26 @@ MeltResult melt(const MeltArgs& args) {
   }
 
   // A helper private to its file can't be called from outside it, so what needs one stays with it.
-  for (bool moved = true; moved;) {
-    moved = false;
-    for (Fn* f : order) {
-      if (f->status != "converted" && f->status != "matched") continue;
-      for (const std::string& name : f->calls) {
-        const Fn* callee = by_name.at(name);
-        if (callee->local && callee->status == "wrapped") {
-          f->status = "wrapped";
-          f->reason = "it calls `" + name + "`, which is private to its file and stays there";
-          f->fix = "Bring that helper over first.";
-          f->lines.clear();
-          f->helpers.clear();
-          moved = true;
+  auto keep_helpers = [&]() {
+    for (bool moved = true; moved;) {
+      moved = false;
+      for (Fn* f : order) {
+        if (f->status != "converted" && f->status != "matched") continue;
+        for (const std::string& name : f->calls) {
+          const Fn* callee = by_name.at(name);
+          if (callee->local && callee->status == "wrapped") {
+            f->status = "wrapped";
+            f->reason = "it calls `" + name + "`, which is private to its file and stays there";
+            f->fix = "Bring that helper over first.";
+            f->lines.clear();
+            f->helpers.clear();
+            moved = true;
+          }
         }
       }
     }
-  }
+  };
+  keep_helpers();
 
   // Everything out goes through the checker. What it won't take stays behind its interface, with what it said.
   std::string leaf = args.module.substr(args.module.rfind('.') + 1);
@@ -2554,65 +2574,159 @@ MeltResult melt(const MeltArgs& args) {
   fs::create_directories(dir, made);
   fs::path out_path = dir / (leaf + ".mol");
   fs::path stub_path = dir / "stubs.mol";
-  for (size_t round = 0; round <= order.size(); round += 1) {
-    std::string stubs;
-    result.mol = render(args.module, names, reader, order, stubs);
-    std::ofstream(out_path, std::ios::binary) << result.mol;
-    std::ofstream(stub_path, std::ios::binary) << stubs;
-    Project project;
-    Diagnostics diags;
-    if (load_project({out_path.string()}, project, diags)) check_project(project, diags);
-    diags.sort();
-    if (diags.empty()) break;
-    bool moved = false;
-    for (const Diagnostic& d : diags.all()) {
-      bool in_stubs = base_name(project.files[static_cast<size_t>(d.span.file)].path) == "stubs.mol";
-      // A const that won't check takes only what reads it.
-      for (Const& c : reader.consts) {
-        if (in_stubs || !c.bad.empty() || d.span.line < c.first_line || d.span.line >= c.last_line) continue;
-        c.bad = std::string("Molten won't take it, ") + catalog_entry(d.code).name + ": " + d.message;
-        moved = true;
+  auto write_out = [&]() {
+    for (size_t round = 0; round <= order.size(); round += 1) {
+      std::string stubs;
+      result.mol = render(args.module, names, reader, order, stubs);
+      std::ofstream(out_path, std::ios::binary) << result.mol;
+      std::ofstream(stub_path, std::ios::binary) << stubs;
+      Project project;
+      Diagnostics diags;
+      if (load_project({out_path.string()}, project, diags)) check_project(project, diags);
+      diags.sort();
+      if (diags.empty()) break;
+      bool moved = false;
+      for (const Diagnostic& d : diags.all()) {
+        bool in_stubs = base_name(project.files[static_cast<size_t>(d.span.file)].path) == "stubs.mol";
+        // A const that won't check takes only what reads it.
+        for (Const& c : reader.consts) {
+          if (in_stubs || !c.bad.empty() || d.span.line < c.first_line || d.span.line >= c.last_line) continue;
+          c.bad = std::string("Molten won't take it, ") + catalog_entry(d.code).name + ": " + d.message;
+          moved = true;
+          for (Fn* f : order) {
+            if ((f->status != "converted" && f->status != "matched") || f->reads.count(c.name) == 0) continue;
+            f->status = "wrapped";
+            f->reason = "it reads `" + c.name + "`, and " + c.bad;
+            f->fix = "Give that const a plain value.";
+            f->lines.clear();
+            f->helpers.clear();
+          }
+        }
         for (Fn* f : order) {
-          if ((f->status != "converted" && f->status != "matched") || f->reads.count(c.name) == 0) continue;
-          f->status = "wrapped";
-          f->reason = "it reads `" + c.name + "`, and " + c.bad;
-          f->fix = "Give that const a plain value.";
-          f->lines.clear();
-          f->helpers.clear();
+          if ((f->status == "wrapped" || f->status == "outside") != in_stubs || d.span.line < f->first_line || d.span.line >= f->last_line) continue;
+          std::string said = std::string(catalog_entry(d.code).name) + ": " + d.message;
+          if (f->status == "wrapped" || f->status == "outside") {
+            f->status = "refused";
+            f->reason = "its interface doesn't check, " + said;
+            f->fix = "Give it plain types.";
+            moved = true;
+          } else if (f->status != "refused") {
+            f->status = "wrapped";
+            f->reason = "Molten won't take it, " + said;
+            f->fix = "See that diagnostic.";
+            f->lines.clear();
+            f->helpers.clear();
+            moved = true;
+          }
         }
       }
-      for (Fn* f : order) {
-        if ((f->status == "wrapped" || f->status == "outside") != in_stubs || d.span.line < f->first_line || d.span.line >= f->last_line) continue;
-        std::string said = std::string(catalog_entry(d.code).name) + ": " + d.message;
-        if (f->status == "wrapped" || f->status == "outside") {
-          f->status = "refused";
-          f->reason = "its interface doesn't check, " + said;
-          f->fix = "Give it plain types.";
-          moved = true;
-        } else if (f->status != "refused") {
-          f->status = "wrapped";
-          f->reason = "Molten won't take it, " + said;
-          f->fix = "See that diagnostic.";
-          f->lines.clear();
-          f->helpers.clear();
-          moved = true;
-        }
+      if (!moved) {
+        const Diagnostic& d = diags.all().front();
+        result.error = "melt wrote a file that doesn't check, line " + std::to_string(d.span.line) + ": " + d.message;
+        result.error_code = Code::MOL0610;
+        return false;
       }
     }
-    if (!moved) {
-      const Diagnostic& d = diags.all().front();
-      result.error = "melt wrote a file that doesn't check, line " + std::to_string(d.span.line) + ": " + d.message;
-      result.error_code = Code::MOL0610;
-      return result;
+    return true;
+  };
+  if (!write_out()) return result;
+
+  if (args.verify) {
+    bool any_ts = false, any_cpp = false;
+    for (const Fn* f : order) {
+      if (f->status != "converted" && f->status != "matched") continue;
+      (f->ts ? any_ts : any_cpp) = true;
+    }
+    for (bool ts : {false, true}) {
+      if (!(ts ? any_ts : any_cpp)) continue;
+      std::string missing = check_needs(ts);
+      if (!missing.empty()) {
+        result.error = "melt runs what it converts against its source, and there's " + missing + ": pass --no-verify, and the report says so";
+        return result;
+      }
+    }
+    CheckJob job;
+    job.inputs = args.inputs;
+    job.include_dirs = args.include_dirs;
+    job.module = args.module;
+    job.mol = out_path.string();
+    job.work = (dir / (leaf + ".check")).string();
+    std::set<std::string> known;
+    for (const TypeDecl& d : reader.types) {
+      if (!d.bad.empty() || !known.insert(d.name).second) continue;
+      CheckType t;
+      t.name = d.name;
+      t.values = d.values;
+      for (const Field& q : d.fields) t.fields.push_back({q.name, q.type});
+      job.types.push_back(t);
+    }
+    std::vector<Fn*> run;
+    for (Fn* f : order) {
+      if (f->status != "converted" && f->status != "matched") continue;
+      std::set<const Fn*> seen;
+      std::vector<const Fn*> walk = {f};
+      std::string held;
+      bool loops = false;
+      while (!walk.empty()) {  // What it calls has to be here too, so the melted side can link.
+        const Fn* g = walk.back();
+        walk.pop_back();
+        if (!seen.insert(g).second) continue;
+        loops = loops || g->loops;
+        if (g->status != "converted" && g->status != "matched") held = g->name;
+        for (const std::string& name : g->calls) walk.push_back(by_name.at(name));
+      }
+      CheckFn c;
+      c.name = f->name;
+      c.scope = f->scope;
+      c.file = static_cast<size_t>(std::find(names.begin(), names.end(), f->file) - names.begin());
+      c.ts = f->ts;
+      c.loops = loops;
+      for (const auto& p : f->params) {
+        c.params.push_back({p.name, p.type});
+        c.sources.push_back(p.source);
+      }
+      c.returns = f->returns;
+      if (!held.empty()) c.not_run = "it calls `" + held + "`, which stays wrapped";
+      job.fns.push_back(c);
+      run.push_back(f);
+    }
+    check_functions(job);
+    bool differs = false;
+    for (size_t k = 0; k < run.size(); k += 1) {
+      Fn* f = run[k];
+      f->checked = job.fns[k].inputs;
+      f->not_run = job.fns[k].not_run;
+      if (job.fns[k].differs.empty()) continue;
+      differs = true;
+      f->status = "wrapped";
+      f->reason = job.fns[k].differs;
+      f->fix = "Convert it by hand, or tell melt the rule it missed.";
+      f->lines.clear();
+      f->helpers.clear();
+      f->checked = 0;
+    }
+    if (differs) {
+      keep_helpers();
+      if (!write_out()) return result;
     }
   }
 
   std::map<std::string, int> counts;
   for (const Fn* f : order) counts[f->status] += 1;
   result.path = out_path.string();
-  result.json = report_json(args.module, names, order, reader, counts);
+  result.json = report_json(args.module, names, order, reader, counts, args.verify);
   std::ofstream(dir / (leaf + ".melt.json"), std::ios::binary) << result.json;
   result.summary = args.module + ": " + std::to_string(counts["matched"]) + " matched, " + std::to_string(counts["converted"]) + " converted, " + std::to_string(counts["wrapped"]) + " wrapped, " + std::to_string(counts["refused"]) + " refused";
+  if (!args.verify) {
+    result.summary += " Not checked against its source: --no-verify.";
+  } else {
+    int ran = 0, missed = 0;
+    for (const Fn* f : order) {
+      ran += f->checked > 0;
+      missed += !f->not_run.empty();
+    }
+    if (ran + missed > 0) result.summary += " Checked against its source: " + std::to_string(ran) + (missed > 0 ? ", not run: " + std::to_string(missed) : "") + ".";
+  }
   for (const Fn* f : order) {
     if (f->status != "refused") continue;
     Span span;

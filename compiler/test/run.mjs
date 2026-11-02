@@ -538,6 +538,14 @@ void clear(P& p) { p.x = 0; }
     const text = readFileSync(join(folder, 'bad/bad.mol'), 'utf8')
     check('melt: a const comes out as its value', text.includes('const K: u64 = 4294967295') && text.includes('const OCT: i32 = 8'), text)
   }
+  for (const [file, name] of [['numbers.cpp', 'c'], ['numbers.ts', 't']]) {
+    const out = JSON.parse(molten('melt', join(here, 'melt', file), '--module', `melted.${name}`, '-o', join(folder, `num_${name}`), '--json').out)
+    const differs = out.functions.filter((f) => /differs|stops early/.test(f.reason ?? ''))
+    check(`melt: ${file} agrees with its source`, out.verified && differs.length === 0, JSON.stringify(differs))
+    check(`melt: ${file} ran each converted fn`, out.functions.every((f) => f.status !== 'converted' || f.checked > 0), JSON.stringify(out.functions.filter((f) => !f.checked && f.status === 'converted').map((f) => [f.name, f.not_run])))
+    const off = JSON.parse(molten('melt', join(here, 'melt', file), '--module', `melted.${name}`, '-o', join(folder, `off_${name}`), '--json', '--no-verify').out)
+    check(`melt: --no-verify says so`, off.verified === false && off.functions.every((f) => f.checked === undefined))
+  }
   const list = join(folder, 'proved.txt')
   writeFileSync(list, 'gap\n')
   const proved = JSON.parse(melted('--proved', list).out)

@@ -57,9 +57,10 @@ static const char* const kHelp =
     "molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]   source beside its C++, or what a code means\n"
     "molten fit ENTRY --target T [--budget N] [--cut T] [--measured REPORT] [--json]   what's kept, lowered and dropped for a target\n"
     "molten agents [-o FILE] [--check FILE]     the guide for agents, generated from this compiler\n"
-    "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]\n"
+    "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--include DIR] [--no-verify] [--json]\n"
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
+    "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
     "molten targets [--check] [--json]           each target, its class, its toolchain and what's proven; --check looks on the PC\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
@@ -77,6 +78,8 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--module" && i + 1 < argc) a.module = argv[++i];
     else if (s == "--lang" && i + 1 < argc) a.lang = argv[++i];
     else if (s == "--proved" && i + 1 < argc) a.proved = argv[++i];
+    else if (s == "--include" && i + 1 < argc) a.include_dirs.push_back(argv[++i]);
+    else if (s == "--no-verify") a.no_verify = true;
     else if (s == "--target" && i + 1 < argc) a.target = argv[++i];
     else if (s == "--emcc" && i + 1 < argc) a.emcc = argv[++i];
     else if (s == "-o" && i + 1 < argc) a.out = argv[++i];
@@ -448,7 +451,7 @@ int run_build(const Args& a) {
 int run_melt(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   if (a.plain.empty() || a.module.empty() || a.out.empty()) return usage("melt reads files, and needs --module and -o", a.json);
-  MeltArgs in{a.plain, a.module, a.lang, a.out, a.proved};
+  MeltArgs in{a.plain, a.module, a.lang, a.out, a.proved, !a.no_verify, a.include_dirs};
   MeltResult out = melt(in);
   if (!out.error.empty()) return tool_error(out.error_code, "<melt>", out.error, a.json);
   if (a.strict && !out.refused.empty()) {

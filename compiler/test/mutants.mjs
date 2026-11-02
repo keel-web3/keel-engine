@@ -1,6 +1,6 @@
 // A test must fail before the fix. This builds the compiler once for each code with that code silenced,
 // and that code's fixtures must then fail. A code that survives has a test that proves nothing.
-// Usage: node compiler/test/mutants.mjs [--fast-only] [--plants='what|what'] [--skip-codes] [--numbers]
+// Usage: node compiler/test/mutants.mjs [--fast-only] [--plants='what|what'] [--skip-codes] [--numbers] [--skip-melt-self]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -131,5 +131,12 @@ for (const [file, find, replace, what, numbers] of planted) {
     console.log(`caught  ${what}\n        ${first.slice(0, 110)}`)
   }
 }
+// melt's own check, with each number rule off in turn.
+let selfFailed = 0
+if (!process.argv.includes('--skip-melt-self') && !pick) {
+  const self = spawnSync('node', [join(here, 'melt/self.mjs')], { encoding: 'utf8' })
+  console.log(self.stdout)
+  selfFailed = self.status === 0 ? 0 : 1
+}
 rmSync(dir, { recursive: true, force: true })
-process.exit(survived + missed === 0 ? 0 : 1)
+process.exit(survived + missed + selfFailed === 0 ? 0 : 1)

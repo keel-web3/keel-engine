@@ -49,8 +49,6 @@ const TargetClass* find_class(const std::string& id) {
   return nullptr;
 }
 
-namespace {
-
 std::string exe_path() {
 #ifdef __APPLE__
   char path[PATH_MAX];
@@ -63,6 +61,8 @@ std::string exe_path() {
 #endif
   return "";
 }
+
+namespace {
 
 std::string targets_folder() {
   if (const char* env = std::getenv("KEEL_TARGETS_DIR")) return env;

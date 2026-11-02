@@ -25,9 +25,11 @@ struct Args {
   bool keep_all = false;
   bool c_only = false;  // A cut stops at its C, for a test that compiles it on the host.
   bool strict = false;
+  bool no_verify = false;
   bool mark_fail = false;
   bool update = false;
   std::string module, lang, proved;
+  std::vector<std::string> include_dirs;
   std::string bad;
   std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
   std::map<std::string, std::string> opts;                 // --replay FILE and the like.
