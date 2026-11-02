@@ -2,6 +2,7 @@
 # What the early shaders class needs on the PC, in WSL distro libdragon, all under /root/work/tools/es. Run it there once.
 # Everything is pinned. No BIOS, firmware or keys are fetched. devkitPPC and wut come from the fixed GPU class's
 # /root/work/tools/fg/dkppc (wut 1.9.1, devkitPPC r51). The Cemu tester has its own install: testers/cemu/install.sh.
+# The RPCS3 tester has its own too, testers/rpcs3/install.sh, which needs the owner's PS3UPDAT.PUP put in its folder first.
 set -eu
 E=/root/work/tools/es; mkdir -p "$E/dl" "$E/run"; cd "$E"
 export DEBIAN_FRONTEND=noninteractive

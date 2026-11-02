@@ -23,8 +23,10 @@
     "version": "ps3toolchain de85d7d5d1 (gcc 13.2.0), PSL1GHT 7e1bd96307, NVIDIA Cg 3.1 for cgcomp",
     "probe": "/root/work/tools/es/ps3dev/bin/cgcomp"
   },
-  "tester": null,
-  "proven": [],
+  "tester": "rpcs3",
+  "proven": [
+    "replay on RPCS3 v0.0.43-20315, OpenGL on llvmpipe, the owner's own PS3 firmware, 2026-11-02"
+  ],
   "machine": {
     "plat": "ps3"
   },
