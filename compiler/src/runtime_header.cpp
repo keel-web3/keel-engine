@@ -1,5 +1,6 @@
 // molten.hpp, the small runtime every generated header includes. `build` writes it beside the output.
 #include "lower_cpp.hpp"
+#include "runtime_dmath.hpp"
 
 namespace molten {
 
@@ -33,15 +34,15 @@ inline constexpr double TICK = 120;
 
 // Fixed point. q8 is 8.8 and q4 is 12.4, held as int16_t. A product floors, and a quotient truncates, as the
 // cartridge's C does: both go through 32 bits, and the result wraps to 16.
-inline int64_t rmul(int64_t a, int64_t b, int frac) { return int64_t((__int128(a) * b) >> frac); }
-inline int64_t rdiv(int64_t a, int64_t b, int frac) { return b == 0 ? 0 : int64_t((__int128(a) * (__int128(1) << frac)) / b); }
+inline constexpr int64_t rmul(int64_t a, int64_t b, int frac) { return int64_t((__int128(a) * b) >> frac); }
+inline constexpr int64_t rdiv(int64_t a, int64_t b, int frac) { return b == 0 ? 0 : int64_t((__int128(a) * (__int128(1) << frac)) / b); }
 // Comes back round a range, which can be wider than the type that holds it.
-inline int64_t wrap_range(int64_t x, int64_t low, int64_t high) {
+inline constexpr int64_t wrap_range(int64_t x, int64_t low, int64_t high) {
   __int128 span = __int128(high) - low + 1, left = (__int128(x) - low) % span;
   return int64_t(left < 0 ? left + span + low : left + low);
 }
-inline int16_t qmul(int16_t a, int16_t b, int frac) { return int16_t(uint16_t(uint32_t((int32_t(a) * int32_t(b)) >> frac))); }
-inline int16_t qdiv(int16_t a, int16_t b, int frac) { return b == 0 ? int16_t(0) : int16_t(uint16_t(uint32_t((int32_t(a) * (int32_t(1) << frac)) / int32_t(b)))); }
+inline constexpr int16_t qmul(int16_t a, int16_t b, int frac) { return int16_t(uint16_t(uint32_t((int32_t(a) * int32_t(b)) >> frac))); }
+inline constexpr int16_t qdiv(int16_t a, int16_t b, int frac) { return b == 0 ? int16_t(0) : int16_t(uint16_t(uint32_t((int32_t(a) * (int32_t(1) << frac)) / int32_t(b)))); }
 // A quarter sine in q8, 0 to 64 of a 256-step turn. One table, so every backend gets the same bits.
 inline constexpr int16_t kQuarterSine[65] = {0,6,13,19,25,31,38,44,50,56,62,68,74,80,86,92,98,104,109,115,121,126,132,137,142,147,152,157,162,167,172,177,181,185,190,194,198,202,206,209,213,216,220,223,226,229,231,234,237,239,241,243,245,247,248,250,251,252,253,254,255,255,256,256,256};
 inline int16_t sin8(uint8_t a) {
@@ -224,6 +225,28 @@ template <class T> inline T mix(T a, T b, T t) { return a + t * (b - a); }
 // Text, as bytes. A code past the end is 0.
 inline int32_t code_at(const std::string& s, int32_t i) { return i >= 0 && size_t(i) < s.size() ? int32_t(uint8_t(s[size_t(i)])) : 0; }
 inline int32_t text_size(const std::string& s) { return int32_t(s.size()); }
+// JS counts text in UTF-16 units and Molten in bytes, so a hash KEEL keeps over units has these. `size` comes back as the count.
+inline int32_t utf16_walk(const std::string& s, int32_t want, int32_t& size) {
+  size = 0;
+  for (size_t i = 0; i < s.size();) {
+    uint8_t b = uint8_t(s[i]);
+    int more = b >= 0xf0 ? 3 : b >= 0xe0 ? 2 : b >= 0xc0 ? 1 : 0;
+    uint32_t c = more == 3 ? b & 7u : more == 2 ? b & 15u : more == 1 ? b & 31u : b;
+    for (int k = 1; k <= more && i + size_t(k) < s.size(); k += 1) c = (c << 6) | (uint8_t(s[i + size_t(k)]) & 63u);
+    i += size_t(more) + 1;
+    if (c >= 0x10000) {
+      if (want == size) return int32_t(0xd800 + ((c - 0x10000) >> 10));
+      if (want == size + 1) return int32_t(0xdc00 + ((c - 0x10000) & 0x3ff));
+      size += 2;
+    } else {
+      if (want == size) return int32_t(c);
+      size += 1;
+    }
+  }
+  return 0;
+}
+inline int32_t utf16_at(const std::string& s, int32_t i) { int32_t size = 0; return utf16_walk(s, i, size); }
+inline int32_t utf16_size(const std::string& s) { int32_t size = 0; utf16_walk(s, -1, size); return size; }
 // A hole in a text. A whole number prints with no point, a real one to two places, the same on every backend.
 inline std::string shown(const std::string& s) { return s; }
 inline std::string shown(bool b) { return b ? "true" : "false"; }
@@ -245,6 +268,24 @@ template <class T> constexpr T wrap(T value, T count) {
   T left = T(value % count);
   return left < T(0) ? add(left, count) : left;
 }
+
+// Toward zero, on the integers themselves. A count of 0 gives 0, and the lowest value by -1 comes back round.
+template <class T> constexpr T div(T value, T count) {
+  if (count == T(0)) return T(0);
+  if constexpr (std::is_signed_v<T>) {
+    if (count == T(-1)) return T(std::make_unsigned_t<T>(0) - std::make_unsigned_t<T>(value));
+  }
+  return T(value / count);
+}
+template <class T> constexpr T rem(T value, T count) {
+  if (count == T(0)) return T(0);
+  if constexpr (std::is_signed_v<T>) {
+    if (count == T(-1)) return T(0);
+  }
+  return T(value % count);
+}
+template <class T> constexpr int32_t clz(T value) { return std::countl_zero(std::make_unsigned_t<T>(value)); }
+template <class T, class N> constexpr T rotl(T value, N count) { return T(std::rotl(std::make_unsigned_t<T>(value), int(uint64_t(count) & (sizeof(T) * 8 - 1)))); }
 
 inline double length(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
 inline Vec3 unit(Vec3 a) {
@@ -449,6 +490,11 @@ inline double dsin(double x) {
     default: return -k_cos(a, b);
   }
 }
+
+)RUNTIME" R"RUNTIME(
+// The rest of dmath, from the same source.
+)RUNTIME" MOLTEN_DMATH_CPP R"RUNTIME(
+using dm::dtan; using dm::datan; using dm::datan2; using dm::dexp; using dm::dlog; using dm::dlog10; using dm::dlog2; using dm::dpow; using dm::dcbrt; using dm::dasin; using dm::dacos; using dm::dhypot;
 
 // One part of one thing: what a manifest lists, and the bytes once it's built.
 struct Part {

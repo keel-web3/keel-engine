@@ -11,5 +11,11 @@ export default [
   ['typed array read', 'if (f_.ts && is_number(elem) && elem != "f64") v = cast(v, "f64");', ''],
   ['literal sum in f64', 'if (f_.ts && a.known && b.known) {', 'if (false) {'],
   ['negative zero', 'if (f_.ts && v.known) return real_literal(-v.real);', ''],
+  ['JS sum on words', 'a = js_number(a);  // A JS sum is on doubles, whatever `| 0` made its sides.\n    b = js_number(b);', ''],
+  ['ToInt32 literal', 'static_cast<Wide>(std::fmod(std::trunc(v.real), 4294967296.0))', 'static_cast<Wide>(std::trunc(v.real) / 2)'],
+  ['>>> of a signed', 'Val x = op == ">>>" ? js_uint32(a) : js_int32(a), n = js_int32(b);', 'Val x = js_int32(a), n = js_int32(b);'],
+  ['imul', 'return {"i32(" + wrap(x, kMul, false) + " * " + wrap(y, kMul, true) + ", wrap)", "i32", 100};', 'return as_double(binary("*", x, y, kMul));'],
+  ['trunc of a negative', '" < 0.0 { ceil(" + a.text + ") } else { floor(" + a.text + ") }"', '" < 0.0 { floor(" + a.text + ") } else { floor(" + a.text + ") }"'],
+  ['compare of words', 'a = js_number(promote(a));\n        b = js_number(promote(b));\n      }\n      std::string type = joined(a.type, b.type);\n      if (type != "flexi"', 'a = promote(a);\n        b = promote(b);\n      }\n      std::string type = joined(a.type, b.type);\n      if (type != "flexi"'],
   ['long count', 'is_int(limit.type) ? limit.type : f_.ts ? "i64" : "i32";', 'is_int(limit.type) ? limit.type : "i32";'],
 ]

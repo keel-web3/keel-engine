@@ -73,6 +73,51 @@ static int32_t rt_wrap32(int32_t a, int32_t n) {
   if (left == 0 || a >= 0) return (int32_t)left;
   return (int32_t)((uint32_t)n - left);
 }
+static uint32_t rt_magnitude(int32_t a) {
+  if (a < 0) return (uint32_t)0 - (uint32_t)a;
+  return (uint32_t)a;
+}
+// On magnitudes, for the same reason as rt_wrap32. A count of 0 gives 0, and the lowest value by -1 comes back round.
+static uint32_t rt_udiv32(uint32_t a, uint32_t n) {
+  if (n == 0) return 0;
+  return a / n;
+}
+static uint32_t rt_urem32(uint32_t a, uint32_t n) {
+  if (n == 0) return 0;
+  return a % n;
+}
+static int32_t rt_div32(int32_t a, int32_t n) {
+  uint32_t q = rt_udiv32(rt_magnitude(a), rt_magnitude(n));
+  if (a < 0) q = (uint32_t)0 - q;
+  if (n < 0) q = (uint32_t)0 - q;
+  return (int32_t)q;
+}
+static int32_t rt_rem32(int32_t a, int32_t n) {
+  uint32_t r = rt_urem32(rt_magnitude(a), rt_magnitude(n));
+  if (a < 0) r = (uint32_t)0 - r;
+  return (int32_t)r;
+}
+// A bit at a time: no 32-bit shift by a count, which some of these machines have no code for.
+static int32_t rt_clz32(uint32_t x) {
+  int32_t n = 0;
+  if (x == 0) return 32;
+  while ((x & 0x80000000UL) == 0) {
+    x += x;
+    n += 1;
+  }
+  return n;
+}
+static uint32_t rt_rotl32(uint32_t x, uint8_t n, uint8_t width, uint32_t top) {
+  n &= (uint8_t)(width - 1);
+  while (n != 0) {
+    uint8_t out = (x & top) != 0 ? 1 : 0;
+    x &= ~top;
+    x += x;
+    if (out) x |= 1;
+    n -= 1;
+  }
+  return x;
+}
 // Back round a range with its low end at `low`.
 static int32_t rt_wrap_range(int32_t v, int32_t low, int32_t span) { return rt_wrap32(v - low, span) + low; }
 static int16_t rt_qmul8(int16_t a, int16_t b) { return (int16_t)(((int32_t)a * b) >> 8); }

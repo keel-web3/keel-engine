@@ -1,0 +1,5 @@
+// expect: MOL0325 line 4
+module fixture
+fn half(a: q8, b: q8) -> q8 {
+  return div(a, b)
+}

@@ -34,7 +34,7 @@ fn u16_times_u16(a: u16, b: u16) -> u32 {
 }
 
 fn nibbles(a: u8, b: u8) -> u32 {
-  return u32((i32(a) << 4) | i32(b), wrap)
+  return u32((i32(a) << 4) | i32(b))
 }
 
 fn u16_shift(a: u16) -> i32 {

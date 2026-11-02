@@ -334,7 +334,7 @@ bool Checker::bound_value(const std::string& name) const {
   if (find_member(name) != nullptr) return true;
   if (c_.module != nullptr && module_names_.count(c_.module->short_name + "." + name) != 0) return true;
   return states_.count(name) != 0 || faces_.count(name) != 0 || stub_consts_.count(name) != 0 || spaces_.count(name) != 0 ||
-         screens_.count(name) != 0 || name == "tick" || name == "TICK" || name == "inf";
+         screens_.count(name) != 0 || name == "tick" || name == "TICK" || name == "inf" || name == "nan";
 }
 
 const Type* Checker::check_name(Expr& e, const Type* want) {
@@ -432,7 +432,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
     e.ref = Ref::Builtin;
     return t_.int_lit();
   }
-  if (name == "inf") {
+  if (name == "inf" || name == "nan") {
     e.ref = Ref::Builtin;
     return t_.float_lit();
   }

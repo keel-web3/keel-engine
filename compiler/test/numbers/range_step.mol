@@ -141,3 +141,9 @@ fn edge_low(a: int in -129..0) -> int in -129..0 {
 fn between_add(a: int in 0..300, b: int in 0..10) -> int in 0..310 {
   return a + b
 }
+
+const ACCEL: real in -1..1 step 1/256 = 1/16
+
+fn accel_twice() -> real in -2..2 step 1/256 {
+  return ACCEL + ACCEL
+}

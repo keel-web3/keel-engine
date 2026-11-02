@@ -313,6 +313,7 @@ class Lowering {
         if (e.text == "TICK" && e.type->frac > 0) return "int16_t(" + std::to_string(fixed_raw(120, e.type->frac)) + ")";
         if (e.text == "TICK") return is_int(e.type) ? cpp_type(e.type) + "(mol::TICK)" : "mol::TICK";
         if (e.text == "inf") return "mol::inf";
+        if (e.text == "nan") return "std::numeric_limits<double>::quiet_NaN()";
         if (e.text == "zeros") return "{}";
         if (e.text == "tick") {
           uses_tick_ = true;
@@ -522,6 +523,7 @@ class Lowering {
     const Type* to = e.type;
     std::string type = cpp_type(to);
     const std::string& word = e.word;
+    if (word == "bits") return "std::bit_cast<" + type + ">(" + cpp_type(from) + "(" + src + "))";
     int by = to->frac - from->frac;
     std::string raw = from->ranged ? "int64_t(" : "int32_t(";  // What the steps are counted in on the way.
     if (word == "clamp") {
@@ -659,14 +661,19 @@ class Lowering {
       std::string inner = "mol::round(" + as(*e.kids[1], project_.types->f64(), 0) + ")";
       return is_int(t) ? "mol::to_int<" + cpp_type(t) + ">(" + inner + ")" : cpp_type(t) + "(" + inner + ")";
     }
-    if (name == "min" || name == "max" || name == "wrap" || name == "mix") {
+    if (name == "min" || name == "max" || name == "wrap" || name == "mix" || name == "div" || name == "rem") {
       std::string out = "mol::" + name + "(";
       for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + as(*e.kids[i], t, 0);
       return out + ")";
     }
     // Top end last, so a low above the high gives the high, as it does everywhere.
     if (name == "clamp") return "mol::min(mol::max(" + as(*e.kids[1], t, 0) + ", " + as(*e.kids[2], t, 0) + "), " + as(*e.kids[3], t, 0) + ")";
-    if (name == "code_at") return "mol::code_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
+    if (name == "code_at" || name == "utf16_at") return "mol::" + name + "(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
+    if (name == "datan2" || name == "dpow" || name == "dhypot" || name == "rotl") {
+      std::string out = "mol::" + name + "(";
+      for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + expr(*e.kids[i], 0);
+      return out + ")";
+    }
     return "mol::" + name + "(" + expr(*e.kids[1], 0) + ")";
   }
 

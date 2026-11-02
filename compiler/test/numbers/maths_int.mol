@@ -1,0 +1,116 @@
+module maths_int
+
+fn big() -> i64 {
+  return div(i64(9223372036854775807), i64(1))
+}
+fn div_i32(a: i32, b: i32) -> i32 {
+  return div(a, b)
+}
+fn rem_i32(a: i32, b: i32) -> i32 {
+  return rem(a, b)
+}
+fn div_i8(a: i8, b: i8) -> i8 {
+  return div(a, b)
+}
+fn rem_i8(a: i8, b: i8) -> i8 {
+  return rem(a, b)
+}
+fn div_i16(a: i16, b: i16) -> i16 {
+  return div(a, b)
+}
+fn rem_i16(a: i16, b: i16) -> i16 {
+  return rem(a, b)
+}
+fn div_u8(a: u8, b: u8) -> u8 {
+  return div(a, b)
+}
+fn div_u16(a: u16, b: u16) -> u16 {
+  return div(a, b)
+}
+fn rem_u16(a: u16, b: u16) -> u16 {
+  return rem(a, b)
+}
+fn div_u32(a: u32, b: u32) -> u32 {
+  return div(a, b)
+}
+fn rem_u32(a: u32, b: u32) -> u32 {
+  return rem(a, b)
+}
+fn div_range(a: int in -1000..1000, b: int in 1..7) -> int in -1000..1000 {
+  return div(a, b)
+}
+fn rem_range(a: int in -1000..1000, b: int in 1..7) -> int in -6..6 {
+  return rem(a, b)
+}
+fn clz_u8(a: u8) -> i32 {
+  return clz(a)
+}
+fn clz_i8(a: i8) -> i32 {
+  return clz(a)
+}
+fn clz_u16(a: u16) -> i32 {
+  return clz(a)
+}
+fn clz_i32(a: i32) -> i32 {
+  return clz(a)
+}
+fn clz_u32(a: u32) -> i32 {
+  return clz(a)
+}
+fn rotl_u8(a: u8, n: i32) -> u8 {
+  return rotl(a, n)
+}
+fn rotl_i8(a: i8, n: i32) -> i8 {
+  return rotl(a, n)
+}
+fn rotl_u16(a: u16, n: i32) -> u16 {
+  return rotl(a, n)
+}
+fn rotl_i32(a: i32, n: i32) -> i32 {
+  return rotl(a, n)
+}
+fn rotl_u32(a: u32, n: i32) -> u32 {
+  return rotl(a, n)
+}
+fn div_i64(a: i64, b: i64) -> i64 {
+  return div(a, b)
+}
+fn rem_i64(a: i64, b: i64) -> i64 {
+  return rem(a, b)
+}
+fn div_u64(a: u64, b: u64) -> u64 {
+  return div(a, b)
+}
+fn rem_u64(a: u64, b: u64) -> u64 {
+  return rem(a, b)
+}
+fn clz_i64(a: i64) -> i32 {
+  return clz(a)
+}
+fn clz_u64(a: u64) -> i32 {
+  return clz(a)
+}
+fn rotl_i64(a: i64, n: i32) -> i64 {
+  return rotl(a, n)
+}
+fn rotl_u64(a: u64, n: i32) -> u64 {
+  return rotl(a, n)
+}
+fn bits_f64(a: f64) -> u64 {
+  return u64(a, bits)
+}
+fn bits_f32(a: f32) -> u32 {
+  return u32(a, bits)
+}
+fn bits_back(a: u64) -> f64 {
+  return f64(a, bits)
+}
+fn bits_back32(a: u32) -> f32 {
+  return f32(a, bits)
+}
+fn bits_sign(a: u32) -> i32 {
+  return i32(a, bits)
+}
+fn bits_unsign(a: i64) -> u64 {
+  return u64(a, bits)
+}

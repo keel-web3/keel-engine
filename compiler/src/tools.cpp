@@ -116,7 +116,7 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
       refused.emplace_back(found.all()[0], project.files[size_t(m->file)].path);
     }
     if (!refused.empty()) return report(refused, json, "error", false);
-    fs::path dir = cache_dir() / ("ts-" + sha256(ts.code + kTsRuntime + kTsRunMain).substr(0, 24));
+    fs::path dir = cache_dir() / ("ts-" + sha256(ts.code + ts_runtime_for(ts.code) + kTsRunMain).substr(0, 24));
     std::string error;
     if (!write_ts_run(ts, dir.string(), read_file((fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js")).string()), error)) return tool_error(Code::MOL0612, entry, error, json);
     out.entry = entry;

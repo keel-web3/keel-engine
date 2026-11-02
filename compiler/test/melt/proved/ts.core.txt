@@ -1,6 +1,12 @@
+dacos
+dasin
 fade
 fbm2
 fbm2_turn
+fnv1a32
+fnv1a32_turn
+hash2
+hash3
 loopFbm2
 mix
 sat
@@ -11,6 +17,7 @@ sdLathe
 sdPolygon
 sdSphere
 sdTorus
+seedTagHash
 smin
 smooth
 vnoise2

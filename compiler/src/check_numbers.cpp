@@ -203,6 +203,19 @@ Bounds Checker::bounds(const Expr& e) const {
         Bounds a = bounds(*e.kids[1]), lo = bounds(*e.kids[2]), hi = bounds(*e.kids[3]);
         return inside({std::min(std::max(a.lo, lo.lo), hi.lo), std::min(std::max(a.hi, lo.hi), hi.hi)}, type);
       }
+      if (e.text == "clz") return inside({0, e.kids[1]->type->bits}, type);
+      if (e.text == "div" && e.kids.size() == 3) {
+        Bounds a = bounds(*e.kids[1]), n = bounds(*e.kids[2]);
+        if (n.lo <= 0 && n.hi >= 0) return type;
+        std::vector<Exact> ends = {a.lo / n.lo, a.lo / n.hi, a.hi / n.lo, a.hi / n.hi};
+        return inside({*std::min_element(ends.begin(), ends.end()), *std::max_element(ends.begin(), ends.end())}, type);
+      }
+      if (e.text == "rem" && e.kids.size() == 3) {
+        Bounds a = bounds(*e.kids[1]), n = bounds(*e.kids[2]);
+        if (n.lo <= 0 && n.hi >= 0 && !e.type->ranged) return type;
+        Exact most = std::max(n.lo < 0 ? -n.lo : n.lo, n.hi < 0 ? -n.hi : n.hi) - 1;
+        return inside({a.lo < 0 ? std::max(a.lo, -most) : Exact(0), a.hi > 0 ? std::min(a.hi, most) : Exact(0)}, type);
+      }
       if (e.text == "wrap" && e.kids.size() == 3) {
         Bounds a = bounds(*e.kids[1]), n = bounds(*e.kids[2]);
         if (n.lo > 0) return a.lo >= 0 && a.hi < n.lo ? a : inside({0, n.hi - 1}, type);
@@ -542,10 +555,20 @@ const Type* Checker::check_cast(Expr& e, const Type* cast) {
     d_.add(Code::MOL0317, value.span, "can't convert " + from->name + " to " + name);
     return t_.error();
   }
+  if (e.word == "bits") {
+    // The same bits, so both sides have to say how many there are. `num` doesn't: a target picks.
+    auto size = [](const Type* t) {
+      if (t->ranged) return 0;
+      if (t->kind == TK::Int) return t->bits;
+      return t->rank == 1 ? 32 : t->rank == 3 ? 64 : 0;
+    };
+    if (size(from) == 0 || size(from) != size(cast)) d_.add(Code::MOL0319, e.span, "`bits` is between machine types of one size, and " + from->name + " to " + name + " isn't");
+    return cast;
+  }
   std::vector<std::string> words = cast_words(from, cast);
   if (!e.word.empty()) {
     bool known_word = false;
-    for (const char* w : {"wrap", "clamp", "trunc", "floor", "ceil", "round", "near", "known"}) known_word = known_word || e.word == w;
+    for (const char* w : {"wrap", "clamp", "trunc", "floor", "ceil", "round", "near", "known", "bits"}) known_word = known_word || e.word == w;
     if (!known_word) {
       d_.add(Code::MOL0304, e.span, "`" + e.word + "` isn't a conversion word. From " + from->name + " to " + name + " it's " + word_list(words));
       return t_.error();

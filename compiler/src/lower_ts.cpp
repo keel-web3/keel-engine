@@ -4,6 +4,10 @@
 // write to part of a struct or list makes a new one and everything else can share.
 #include "lower_ts.hpp"
 
+#include <regex>
+
+#include "runtime_dmath.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -379,6 +383,7 @@ class Lowering {
         if (e.text == "TICK" && e.type->frac > 0) return std::to_string(fixed_raw(120, e.type->frac));
         if (e.text == "TICK") return wide(e.type) ? "120n" : "120";
         if (e.text == "inf") return "Infinity";
+        if (e.text == "nan") return "NaN";
         if (e.text == "zeros") return "M.zero(" + ty(e.type) + ")";
         if (e.text == "tick") {
           uses_tick_ = true;
@@ -581,6 +586,14 @@ class Lowering {
     const Type* from = x.type;
     const Type* to = e.type;
     const std::string& word = e.word;
+    if (word == "bits") {
+      if (is_float(from)) {
+        std::string word_of = std::string(from->rank == 1 ? "M.f32_bits(" : "M.f64_bits(") + src + ")";
+        return wrapped(to, word_of);
+      }
+      if (is_float(to)) return std::string(to->rank == 1 ? "M.bits_f32(" : "M.bits_f64(") + src + ")";
+      return wrapped(to, src);
+    }
     int by = to->frac - from->frac;
     bool small_from = !wide(from);
     if (word == "clamp") {
@@ -725,7 +738,17 @@ class Lowering {
       // Through the type: a negative count can step past its lowest value, and `-5 % 5` is -0 in JS.
       return wrapped(t, "M.wrap(" + args + ")");
     }
+    if (name == "div" || name == "rem") return wrapped(t, "M." + name + "(" + as(*e.kids[1], t, 0) + ", " + as(*e.kids[2], t, 0) + ")");
+    if (name == "clz") return "M.clz(" + expr(*e.kids[1], 0) + ", " + std::to_string(e.kids[1]->type->bits) + ")";
+    if (name == "rotl") return wrapped(t, "M.rotl(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ", " + std::to_string(t->bits) + ")");
+    if (name == "datan2" || name == "dpow" || name == "dhypot") {
+      std::string out = "M." + name + "(";
+      for (size_t i = 1; i < e.kids.size(); i += 1) out += (i > 1 ? ", " : "") + expr(*e.kids[i], 0);
+      return out + ")";
+    }
     if (name == "code_at") return "M.code_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
+    if (name == "utf16_at") return "M.utf16_at(" + expr(*e.kids[1], 0) + ", " + expr(*e.kids[2], 0) + ")";
+    if (name == "utf16_size") return "(" + expr(*e.kids[1], 0) + ").length";
     if (name == "floor") return real_call("Math.floor", e, t);
     if (name == "ceil") return real_call("Math.ceil", e, t);
     if (name == "sqrt") return real_call("Math.sqrt", e, t);
@@ -2269,12 +2292,22 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   return out;
 }
 
+// The rest of dmath is a few dozen KB of a file that may ship, so only a game that calls it carries it.
+std::string ts_runtime_for(const std::string& code) {
+  std::string out = kTsRuntime;
+  bool used = code.find("M.d") != std::string::npos && std::regex_search(code, std::regex("M\\.d(tan|atan2?|exp|log2?|log10|pow|cbrt|asin|acos|hypot)\\("));
+  auto put = [&](const std::string& mark, const std::string& text) { out.replace(out.find(mark), mark.size(), used ? text : ""); };
+  put("/*DMATH*/", MOLTEN_DMATH_JS);
+  put("/*DMATH-NAMES*/", MOLTEN_DMATH_NAMES);
+  return out;
+}
+
 bool write_ts_run(const LoweredTs& lowered, const std::string& dir, const std::string& host_js, std::string& error) {
   std::error_code ec;
   fs::create_directories(dir, ec);
   fs::path at(dir);
   std::ofstream(at / "game.ts", std::ios::binary) << lowered.code;
-  std::ofstream(at / "molten.js", std::ios::binary) << kTsRuntime;
+  std::ofstream(at / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
   std::ofstream(at / "molten.d.ts", std::ios::binary) << kTsRuntimeTypes;
   if (!host_js.empty()) std::ofstream(at / "host.js", std::ios::binary) << host_js;
   std::string main_text = kTsRunMain;
@@ -2357,7 +2390,7 @@ int run_build_browser(const Args& a) {
   std::error_code ec;
   fs::create_directories(dir, ec);
   std::ofstream(dir / "game.js", std::ios::binary) << lowered.code;
-  std::ofstream(dir / "molten.js", std::ios::binary) << kTsRuntime;
+  std::ofstream(dir / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
   std::ofstream(dir / "index.html", std::ios::binary) << kTsPage;
   fs::path host = fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js");
   bool has_host = false;

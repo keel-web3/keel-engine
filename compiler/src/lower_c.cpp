@@ -232,6 +232,10 @@ class CLower {
     for (size_t i = 1; i < e.kids.size(); i += 1) all = hull(all, span_of(*e.kids[i]));
     std::string type = ctype(e.type, e.span);
     std::string held = all.lo >= -32768 && all.hi <= 32767 ? "int16_t" : "int32_t";
+    if (name == "div" || name == "rem") {
+      if (all.hi > 2147483647 || all.lo < -(Exact(1) << 31)) past_limit(all, 0, e.span);
+      return "(" + type + ")rt_" + name + "32(" + cast_to("int32_t", *e.kids[1]) + ", " + cast_to("int32_t", *e.kids[2]) + ")";
+    }
     if (name == "wrap") {
       bool ok = true;
       long n = const_value(*e.kids[2], ok);
@@ -881,8 +885,20 @@ class CLower {
   std::string builtin(const Expr& e) {
     const std::string& name = e.text;
     const Type* t = e.type;
-    if (ranged(t) && (name == "min" || name == "max" || name == "abs" || name == "clamp" || name == "wrap")) return ranged_builtin(e);
+    if (ranged(t) && (name == "min" || name == "max" || name == "abs" || name == "clamp" || name == "wrap" || name == "div" || name == "rem")) return ranged_builtin(e);
     if (name == "sin8" || name == "cos8") return "rt_" + name + "(" + expr(*e.kids[1]) + ")";
+    if (name == "div" || name == "rem") {
+      bool plain = !t->is_signed && t->bits == 32;
+      std::string held = plain ? "uint32_t" : "int32_t";
+      return "(" + ctype(t, e.span) + ")rt_" + (plain ? "u" : "") + name + "32((" + held + ")(" + as(*e.kids[1], t) + "), (" + held + ")(" + as(*e.kids[2], t) + "))";
+    }
+    if (name == "clz" || name == "rotl") {
+      const Type* x = e.kids[1]->type;
+      std::string value = "(uint32_t)(uint" + std::to_string(x->bits) + "_t)(" + expr(*e.kids[1]) + ")";
+      ctype(x, e.span);
+      if (name == "clz") return "(" + ctype(t, e.span) + ")(rt_clz32(" + value + ") - " + std::to_string(32 - x->bits) + ")";
+      return "(" + ctype(t, e.span) + ")rt_rotl32(" + value + ", (uint8_t)(" + expr(*e.kids[2]) + "), " + std::to_string(x->bits) + ", " + std::to_string(1UL << (x->bits - 1)) + "UL)";
+    }
     if (name == "wrap") {
       std::string v = as(*e.kids[1], t);
       if (t->kind == TK::Int && t->is_signed) return "(" + ctype(t, e.span) + ")rt_wrap" + (t->bits == 32 ? "32" : "") + "(" + v + ", " + as(*e.kids[2], t) + ")";
@@ -933,6 +949,7 @@ class CLower {
     switch (e.ref) {
       case Ref::Cast: {
         const Expr& x = *e.kids[1];
+        if (e.word == "bits") throw Unreached{e.span, "`bits` doesn't reach " + project_.target + ": it's for C++, WASM and TS"};
         std::string type = ctype(e.type, e.span);
         if (e.word == "clamp" && is_int(x.type)) return "(" + type + ")" + clamped(x, e.type);
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type) && ranged(x.type)) {

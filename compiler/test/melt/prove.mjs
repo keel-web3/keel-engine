@@ -26,7 +26,7 @@ const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('he
 
 if (!existsSync(join(tree, 'native/keel/src/core'))) {
   mkdirSync(tree, { recursive: true })
-  execFileSync('sh', ['-c', `git archive ${PIN} native/keel vectors/manifest.json vectors/suites/maths.vec vectors/suites/elevation.vec packages/core/src packages/elevation/src packages/bake/src | tar -x -C '${tree}'`], { cwd: resolve(compiler, '..') })
+  execFileSync('sh', ['-c', `git archive ${PIN} native/keel vectors/manifest.json vectors/suites/maths.vec vectors/suites/elevation.vec vectors/suites/dmath-built.vec vectors/suites/dmath-table.vec packages/core/src packages/elevation/src packages/bake/src | tar -x -C '${tree}'`], { cwd: resolve(compiler, '..') })
 }
 rmSync(out, { recursive: true, force: true })
 mkdirSync(join(out, 'obj'), { recursive: true })
@@ -35,12 +35,12 @@ const K = join(tree, 'native/keel')
 const inc = (f) => join(K, 'include/keel', f)
 const groups = {
   cpp: {
-    core: [inc('sdf.hpp'), inc('noise.hpp'), inc('hash.hpp'), ...['sdf', 'noise', 'hash'].map((f) => join(K, `src/core/${f}.cpp`))],
+    core: [inc('sdf.hpp'), inc('noise.hpp'), inc('hash.hpp'), inc('dmath.hpp'), ...['sdf', 'noise', 'hash', 'dmath'].map((f) => join(K, `src/core/${f}.cpp`))],
     elevation: [inc('noise.hpp'), inc('elevation.hpp'), ...['grid', 'raycast', 'shape'].map((f) => join(K, `src/elevation/${f}.cpp`))],
     specimen: [inc('program.hpp'), inc('specimen.hpp'), inc('parts.hpp'), ...['specimen', 'specimen_read', 'parts'].map((f) => join(K, `src/bake/${f}.cpp`))],
   },
   ts: {
-    core: ['sdf', 'math', 'hash'].map((f) => join(tree, `packages/core/src/${f}.ts`)),
+    core: ['sdf', 'math', 'hash', 'dmath'].map((f) => join(tree, `packages/core/src/${f}.ts`)),
     elevation: ['grid', 'raycast', 'shape'].map((f) => join(tree, `packages/elevation/src/${f}.ts`)),
     specimen: ['specimen', 'specimen-detail', 'specimen-matter', 'specimen-read', 'specimen-sprite', 'specimen-types', 'specimen-volumes'].map((f) => join(tree, `packages/bake/src/${f}.ts`)),
   },
@@ -125,7 +125,11 @@ function plan(folder, lang, group) {
     if (p.type.startsWith('[') && !p.type.includes(';') && !toKeel) return `${cppType(p.type, ns)}(${text}.begin(), ${text}.end())`
     return p.type === c.type ? text : `static_cast<${cppType(toKeel ? c.type : p.type, ns)}>(${text})`
   }
-  let shim = ''
+  // dmath.cpp's other dhypot goes on being the original, since the name is renamed for the whole file.
+  const hypot = swaps.find(({ o }) => o.name === 'dhypot')
+  let shim = !hypot ? '' : hypot.o.params.length === 2
+    ? 'namespace keel {\ndouble orig_dhypot(double, double, double);\ndouble dhypot(double a, double b, double c) { return orig_dhypot(a, b, c); }\n}\n'
+    : 'namespace keel {\ndouble orig_dhypot(double, double);\ndouble dhypot(double a, double b) { return orig_dhypot(a, b); }\n}\n'
   for (const { f, o } of swaps) {
     const params = o.params.map((c) => `${c.source} ${c.name}`).join(', ')
     const args = f.params.map((p, k) => arg(p, o.params[k], o.params[k].name, false)).join(', ')
@@ -202,7 +206,7 @@ async function objects(rename) {
 const vectors = join(out, 'vectors')
 mkdirSync(join(vectors, 'suites'), { recursive: true })
 const manifest = JSON.parse(readFileSync(join(tree, 'vectors/manifest.json'), 'utf8'))
-const kept = manifest.suites.filter((s) => /^suites\/(maths|elevation)\.vec$/.test(s.file) || /^(maths|elevation)\.vec$/.test(s.file))
+const kept = manifest.suites.filter((s) => /^suites\/(maths|elevation|dmath-built|dmath-table)\.vec$/.test(s.file))
 writeFileSync(join(vectors, 'manifest.json'), JSON.stringify({ ...manifest, suites: kept }))
 for (const s of kept) writeFileSync(join(vectors, 'suites', basename(s.file)), readFileSync(join(tree, 'vectors/suites', basename(s.file))))
 const cases = kept.reduce((n, s) => n + (s.cases ?? 0), 0)
@@ -226,7 +230,7 @@ async function link(folder, lang, phase, plant) {
       writeFileSync(join(gen, `${group}.hpp`), text)
     }
     const shim = join(gen, 'shim.cpp')
-    writeFileSync(shim, `#include "keel/elevation.hpp"\n#include "keel/hash.hpp"\n#include "keel/noise.hpp"\n#include "keel/sdf.hpp"\n#include "${group}.hpp"\n${p.shim}`)
+    writeFileSync(shim, `#include "keel/elevation.hpp"\n#include "keel/hash.hpp"\n#include "keel/dmath.hpp"\n#undef HUGE\n#include "keel/noise.hpp"\n#include "keel/sdf.hpp"\n#include "${group}.hpp"\n${p.shim}`)
     const object = join(gen, 'shim.o')
     await compile(shim, object, [`-I${gen}`])
     extras.push(object)
@@ -243,7 +247,7 @@ async function link(folder, lang, phase, plant) {
   return { exe, planted, swapped: renames.length }
 }
 
-const suiteLines = (text) => text.split('\n').filter((l) => /maths|elevation/.test(l)).join(' | ')
+const suiteLines = (text) => text.split('\n').filter((l) => /maths|elevation|dmath/.test(l)).join(' | ')
 
 // First pass: everything that converted, with a line to plant in each.
 meltAll(join(out, 'first'))

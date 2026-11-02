@@ -108,4 +108,17 @@ export default [
   ['range_step', 'gbc', 'lower_c.cpp', 'std::string w = work(hull(all, raw), e.span, t->frac * 2);', 'std::string w = work(all, e.span, t->frac * 2);', 'a step product is held only as wide as its answer'],
   ['range_step', 'cut', 'lower_c.cpp', 'if (want->write == "saturates") return "(" + type + ")rt_clamp32(', 'if (want->write == "nothing") return "(" + type + ")rt_clamp32(', 'saturates wraps in a C cut'],
   ['range_step', 'cut', 'lower_c.cpp', 'if (want->lo == 0 && (span & (span - 1)) == 0) return', 'if (want->lo == 0) return', 'a wraps range masks with a span that is no power of two'],
+  // N10
+  ['maths_int', 'cpp', 'runtime_header.cpp', 'if (count == T(-1)) return T(std::make_unsigned_t<T>(0) - std::make_unsigned_t<T>(value));', '', 'div by -1 is left to the machine'],
+  ['maths_int', 'cpp', 'runtime_header.cpp', 'template <class T> constexpr T rem(T value, T count) {\n  if (count == T(0)) return T(0);', 'template <class T> constexpr T rem(T value, T count) {\n  if (count == T(0)) return value;', 'rem by 0 gives what was divided'],
+  ['maths_int', 'ts', 'runtime_ts.cpp', '(b === 0n ? 0n : a / b)', '(b === 0n ? 0n : BigInt(Math.trunc(Number(a) / Number(b))))', 'a 64-bit div goes through a double'],
+  ['maths_int', 'ts', 'runtime_ts.cpp', 'Math.clz32(width === 32 ? x : x & ((1 << width) - 1)) - (32 - width)', 'Math.clz32(width === 32 ? x : x & ((1 << width) - 1))', 'clz counts from bit 31 at every width'],
+  ['maths_int', 'ts', 'runtime_ts.cpp', 'const n = Number(BigInt.asUintN(8, BigInt(count))) & (width - 1)', 'const n = Number(BigInt.asUintN(8, BigInt(count))) & 31', 'rotl masks its count to 32 at every width'],
+  ['maths_int', 'cut', 'lower_c.cpp', 'std::to_string(1UL << (x->bits - 1))', 'std::to_string(1UL << (x->bits - 2))', 'rotl on a cut carries the wrong top bit'],
+  ['maths_int', 'cut', 'lower_c.cpp', 'std::to_string(32 - x->bits)', 'std::to_string(32)', 'clz on a cut forgets the width'],
+  ['maths_int', 'cut', 'lower_c.cpp', '")rt_" + (plain ? "u" : "") + name + "32((" + held', '")rt_" + name + "32((" + held', 'a u32 divides as signed on a cut'],
+  ['maths_int', 'cpp', 'check_numbers.cpp', 'Exact most = std::max(n.lo < 0 ? -n.lo : n.lo, n.hi < 0 ? -n.hi : n.hi) - 1;', 'Exact most = std::max(n.lo < 0 ? -n.lo : n.lo, n.hi < 0 ? -n.hi : n.hi);', 'rem is proved one wider than it is'],
+  ['maths_int', 'ts', 'lower_ts.cpp', 'if (word == "bits") {\n      if (is_float(from)) {', 'if (word == "bits") {\n      if (false) {', 'bits on a real is a plain conversion on TS'],
+  ['maths_d', 'cpp', 'lower_cpp.cpp', 'if (name == "datan2" || name == "dpow" || name == "dhypot" || name == "rotl") {\n      std::string out = "mol::" + name + "(";', 'if (name == "datan2" || name == "dpow" || name == "dhypot" || name == "rotl") {\n      std::string out = "mol::" + std::string(name == "dpow" ? "datan2" : name) + "(";', 'dpow calls another fn'],
+  ['maths_d', 'ts', 'lower_ts.cpp', 'out.replace(out.find(mark), mark.size(), used ? text : "");', 'out.replace(out.find(mark), mark.size(), "");', 'the TS runtime leaves dmath out'],
 ]
