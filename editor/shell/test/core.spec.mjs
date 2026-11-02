@@ -262,7 +262,7 @@ const saved = (project, name) => JSON.parse(fs.readFileSync(path.join(project, '
 test('layouts save per view, come back after a restart, and reset', async () => {
   const p = newProject()
   let { app, page } = await launch(p)
-  await expect(page.locator('[data-slot=s-right] .tabstrip')).toBeVisible()
+  await expect.poll(() => page.locator('[data-slot=s-right] .tabstrip').boundingBox()).not.toBeNull() // the dock redraws once on a slow machine
   const strip = await page.locator('[data-slot=s-right] .tabstrip').boundingBox()
   await dragTab(page, 'Replay', strip.x + strip.width - 30, strip.y + strip.height / 2)
   await expect(page.locator('[data-slot=s-right] .tabstrip')).toContainText('Replay')

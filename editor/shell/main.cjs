@@ -409,6 +409,7 @@ ipcMain.on('menu-open', (_e, m) => {
 })
 ipcMain.on('vp-send', (_e, msg) => send(msg))
 ipcMain.on('vp-rect', (_e, r) => {
+  if (env.KEEL_VP_PROBE) console.log('vp-rect', r.x, r.y, r.w, r.h) // where the lag gate looks
   if (present) present.rect(r.x, r.y, r.w, r.h)
   const on = vpHost || win
   if (on) send({ cmd: 'view.rect', ...r, scale: screen.getDisplayMatching(on.getBounds()).scaleFactor })

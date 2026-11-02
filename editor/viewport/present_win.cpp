@@ -47,7 +47,7 @@ class WinPresent : public Present {
       const int size = MulDiv(32, GetDpiForSystem(), 96);
       cursor = (HCURSOR)LoadImageA(nullptr, opt.cursor.c_str(), IMAGE_CURSOR, size, size, LR_LOADFROMFILE);
     }
-    win_ = CreateWindowExW(0, wc.lpszClassName, L"KEEL viewport", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, 16, 16, (HWND)opt.parent, nullptr, wc.hInstance, nullptr);
+    win_ = CreateWindowExW(0, wc.lpszClassName, L"KEEL viewport", opt.parent ? WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS : WS_POPUP | WS_VISIBLE, 0, 0, opt.parent ? 16 : opt.width, opt.parent ? 16 : opt.height, (HWND)opt.parent, nullptr, wc.hInstance, nullptr);
     if (!win_) fprintf(stderr, "viewport: no window, error %lu\n", GetLastError());
     D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev_, nullptr, &ctx_);
     IDXGIDevice* dx = nullptr; IDXGIAdapter* ad = nullptr;

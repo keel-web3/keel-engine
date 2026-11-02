@@ -138,6 +138,8 @@ This corrects a gap in the stack research. It starts from a native child surface
 | Linux X11 | Child window | Readback |
 | Linux Wayland | dmabuf | Readback |
 
+Built in E3: Windows copies frames into the child window's swap chain, with no DXGI shared handle. Both Linux rows use readback so far. Results: [E3-RESULTS.md](E3-RESULTS.md).
+
 - `keel_gpu` has no shared texture path, and SDL GPU shows no external import. Expect a small patch to the 471-line SDL backend, or a Metal side path. Windows runs on Vulkan until DXIL lands, because `keel_gpu` can't select D3D12 today.
 - Gizmos, selection marks and live agent outlines draw inside the viewport, with `keel/ui` or plain lines. HTML never sits above a live surface.
 - Menus that cross the viewport are small child windows.

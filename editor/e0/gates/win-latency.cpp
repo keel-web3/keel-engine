@@ -14,13 +14,17 @@ static HWND found;
 static BOOL CALLBACK look(HWND h, LPARAM) {
   wchar_t c[64];
   GetClassNameW(h, c, 64);
-  if (!wcscmp(c, L"KeelE0Viewport")) { found = h; return FALSE; }
+  if (!wcscmp(c, L"KeelViewport")) { found = h; return FALSE; }
   EnumChildWindows(h, look, 0);
   return !found;
 }
 using clk = std::chrono::steady_clock;
 int main(int, char** argv) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED); // a sleeping display gives no frames to read
+  mouse_event(MOUSEEVENTF_MOVE, 1, 0, 0, 0);
+  mouse_event(MOUSEEVENTF_MOVE, (DWORD)-1, 0, 0, 0);
+  Sleep(1500);
   EnumWindows(look, 0);
   if (!found) { puts("{\"error\":\"no viewport window\"}"); return 2; }
   HWND top = GetAncestor(found, GA_ROOT);

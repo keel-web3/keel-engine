@@ -88,6 +88,14 @@ export function Viewport() {
     ipc.on('popup-pick', (_e: unknown, v: string) => { viewMode.value = v })
     return () => { ipc.off('vp-connected', connected); ipc.off('vp-pick', onPick) }
   })
+  // Readback only: the other paths take the mouse in their native view, before it reaches this page.
+  const mouse = (kind: number) => (e: PointerEvent) => {
+    if (kind === 2 && !e.buttons) return
+    const r = canvas!.getBoundingClientRect()
+    if (kind === 1) canvas!.setPointerCapture(e.pointerId)
+    ipc.send('vp-send', { cmd: 'input.send', kind, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
+  }
+  const wheel = (e: WheelEvent) => ipc.send('vp-send', { cmd: 'input.send', kind: 4, x: 0, y: e.deltaY })
   const openMenu = () => {
     const r = pick!.getBoundingClientRect()
     ipc.send('popup-open', { x: r.left, y: r.bottom + 2 })
@@ -104,7 +112,7 @@ export function Viewport() {
   return (
     <div class="vp fill" ref={box} data-testid="Viewport">
       <div class="strip" hidden={!live.value}></div>
-      <canvas ref={canvas} class="live-canvas" hidden={!(live.value && readbackOn.value)} />
+      <canvas ref={canvas} class="live-canvas" hidden={!(live.value && readbackOn.value)} onPointerDown={mouse(1)} onPointerMove={mouse(2)} onPointerUp={mouse(3)} onWheel={wheel} />
       <div class={hudMode.value === 'Wire' ? 'fr wire' : hudMode.value === 'Heat' ? 'fr heatm' : 'fr'} style={`--h:${((heat.value - 0.5) * 1.4).toFixed(2)}`} hidden={live.value}>
         {frames.map(([f, file, alt]) => <img key={f} class={frame.value === f ? 'on' : ''} src={image(file)} alt={alt} />)}
         <div hidden={frame.value === 'dock'}>

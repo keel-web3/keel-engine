@@ -108,7 +108,6 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Add `molten serve`: a daemon with watch mode.
 - Add spans, levels, args and cost per part to `parts`.
 - Add edit operations that change source by path, not by text search.
-- Fix `molten parts box crate.mol` (`compiler/src/main.cpp:509`). [private]
 - Expose the same calls through MCP.
 - Add `molten lsp` on the daemon: errors with `MOL` codes and fixes, jump to definition, find uses, rename, hover, completion, outline, format on save.
 
@@ -131,6 +130,8 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 **Gate:** open a project and undo 1,000 commands from the UI and CLI with matching state. `editor-perf` runs on `yuna-mbp` and reports a baseline. A 1M-row table holds its frame target. The design doc's system table passes row by row on Mac and Windows, and a Linux build runs with the system's title bar.
 
 ### E3. Viewport
+
+**Status:** gate passes except one owner check, cursors crossing the join on Mac. Linux runs on a software fallback. See [E3-RESULTS.md](E3-RESULTS.md).
 
 - Viewport process on `keel_gpu`, with the surface path from E0 on Mac and Windows, and Linux behind a fallback.
 - Async readback for picking from the part ids in the G-buffer.

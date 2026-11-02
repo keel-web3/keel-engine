@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <thread>
 #include "keel/colour.hpp"
@@ -146,6 +147,8 @@ int runRender() {
     std::vector<PickAsk> asks;
     std::vector<Input> inputs;
 
+    const bool probe = getenv("KEEL_VP_PROBE"); // the lag gate reads this square off the screen
+    bool flash = false;
     auto next = std::chrono::steady_clock::now();
     double last = 0;
     while (!g.stop) {
@@ -206,6 +209,7 @@ int runRender() {
       for (auto& in : inputs) {
         const double px = in.x * w, py = in.y * h;
         if (in.kind == 1) {
+          flash = !flash;
           press.down = true; press.moved = false; press.x = press.lastX = in.x; press.y = press.lastY = in.y; press.axis = -1;
           if (sel) for (int a = 0; a < 3; a++) {
             if (segmentDistance(px, py, view.project(worldOf(*sel)), view.project(axisEnd(*sel, a))) < 8) { press.axis = a; dragId = sel->id; }
@@ -305,6 +309,14 @@ int runRender() {
           std::lock_guard<std::mutex> l(g.lock);
           g.handles[a][0] = (float)(e[0] / w); g.handles[a][1] = (float)(e[1] / h);
         }
+      }
+      if (probe) { // and the tear gate finds the picture's edges by this green frame
+        const auto edge = [&](int x, int y) { uint8_t* p = pixels.data() + (size_t)(y * w + x) * 4; p[0] = 0; p[1] = 255; p[2] = 0; };
+        for (int y = 0; y < h; y++) for (int x = 0; x < 8 && x < w; x++) { edge(x, y); edge(w - 1 - x, y); }
+      }
+      if (probe) for (int y = 0; y < std::min(h, 80); y++) for (int x = w / 2 - 80; x < w / 2 + 80; x++) {
+        uint8_t* p = pixels.data() + (size_t)(y * w + x) * 4;
+        p[0] = p[1] = p[2] = flash ? 255 : 0;
       }
       if (!captureTo.empty()) { writePng(captureTo, pixels.data(), w, h); sendEvent("{\"evt\":\"capture\",\"path\":\"" + captureTo + "\"}"); }
       const uint64_t frame = g.frame.fetch_add(1) + 1;
