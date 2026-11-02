@@ -6,10 +6,18 @@ const { execFile, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
+const phones = require('./devices.cjs')
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }
 const quiet = { targets: ['browser'], default: 'browser' }
 const privateDir = () => process.env.KEEL_PRIVATE_DIR || ''
+// The SDL source the iOS builder compiles from: the one the Android toolchain fetch leaves, unless one is named.
+const sdlSource = () => {
+  if (process.env.KEEL_SDL_SOURCE || process.env.SDL3_SOURCE_DIR) return process.env.KEEL_SDL_SOURCE || process.env.SDL3_SOURCE_DIR
+  const cache = path.join(process.env.HOME || '', '.cache', 'keel-toolchains')
+  const found = fs.existsSync(cache) ? fs.readdirSync(cache).filter((d) => /^SDL3-3\.4\.\d+$/.test(d)).sort().pop() : ''
+  return found ? path.join(cache, found) : ''
+}
 /** Calls `each` with every whole line a stream gives, then whatever is left when it ends. */
 function lines(stream, each) {
   if (!stream) return
@@ -41,7 +49,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
   const molten = (args, from) => new Promise((resolve) => {
-    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree') }
+    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() }
     const child = execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })
@@ -64,9 +72,11 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       targets: list.map((t) => ({
         id: t.id,
         label: t.label,
+        devices: phones.kindOf(t.builder) || null,
+        device: s.devices?.[t.id] ?? null,
         on: s.targets.includes(t.id),
-        ready: t.builder !== 'none' && !t.locked,
-        why: t.locked ? 'Needs its private pack' : t.builder === 'none' ? 'No builder yet' : t.present,
+        ready: t.builder !== 'none' && !t.locked && t.present !== 'missing',
+        why: t.locked ? 'Needs its private pack' : t.builder === 'none' ? 'No builder yet' : t.present === 'missing' ? `Its tools aren't all here (${t.toolchain})` : t.present,
       })),
     }
   }
@@ -74,6 +84,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   function set(change) {
     const s = read()
     if (change.on !== undefined) s.targets = change.on ? [...new Set([...s.targets, change.id])] : s.targets.filter((t) => t !== change.id)
+    if (change.device !== undefined) s.devices = { ...s.devices, [change.id]: change.device }
     if (change.default) { s.default = change.id; if (!s.targets.includes(change.id)) s.targets.push(change.id) }
     if (!s.targets.includes(s.default)) s.default = s.targets[0] ?? ''
     write(s)
@@ -158,6 +169,21 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return me
   }
 
+  // A phone build goes to the device the project picked, or the first one that can take it: one already on, else any.
+  async function onDevice(id, builder, rom, chosen) {
+    const kind = phones.kindOf(builder)
+    const all = (await phones.devices())[kind]
+    const d = all.find((x) => x.id === chosen) ?? all.find((x) => x.ready && x.on) ?? all.find((x) => x.ready)
+    if (!d) return { error: kind === 'ios' ? 'No iOS Simulator here: add one in Xcode' : 'No Android emulator or phone here: make one in Android Studio, or plug a phone in' }
+    if (!d.ready) return { error: `${d.label}: ${d.why}` }
+    const say = (text) => log({ from: id, kind: 'info', text })
+    say(`Sending to ${d.label} (${d.detail})`)
+    const r = kind === 'ios' ? await phones.onSimulator(rom, d.id, say) : await phones.onAndroid(rom, d.id, say)
+    if (r.error) return r
+    say(`Running on ${d.label}`)
+    return { id, device: d.label, stop: r.stop }
+  }
+
   /** Play runs inside the editor where the target can; Build (`build: true`) always makes the target's own build and opens it. */
   async function start(id, { build = false } = {}) {
     stop()
@@ -179,7 +205,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     tell({ id, state: 'building' })
     const began = Date.now()
     log({ from: id, kind: 'info', text: `${build ? 'Building' : 'Building to play'} ${t.label} from ${path.basename(entry)}` })
-    const dir = path.join(userData, 'play', id)
+    // The Android packaging script can't take a space in its path yet, and on a Mac the editor's own folder has one.
+    const builder0 = list.find((x) => x.id === id).builder
+    const dir = phones.kindOf(builder0) === 'android' && userData.includes(' ') ? path.join(require('node:os').tmpdir(), 'keel-play', id) : path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
     const r = await molten(['build', '--target', id, entry, '-o', dir, ...(fs.existsSync(replay) ? ['--replay', replay] : [])], id)
@@ -202,7 +230,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       if (!fs.existsSync(path.join(dir, 'replay.json'))) fs.writeFileSync(path.join(dir, 'replay.json'), JSON.stringify({ seed: 1, frames: 120 * 3600, inputs: [] }))
       got = inWindow(id, t.label, dir)
     } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom) : onThisComputer(id, r.rom)
+    else if (phones.kindOf(builder)) got = await onDevice(id, builder, r.rom, s.devices?.[id])
     else got = inEmulator(id, builder, r.rom)
+    if (mine !== run) { got.stop?.(); return { error: 'Stopped' } }
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
     tell({ id, state: 'playing', frames: got.frames ?? null })
@@ -230,7 +260,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true }
   }
 
-  return { targets, set, start, stop, tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, set, start, stop, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

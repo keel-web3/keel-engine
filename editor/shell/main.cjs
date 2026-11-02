@@ -308,6 +308,7 @@ ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(chan
 ipcMain.handle('play-start', (_e, id, how) => play.start(id, how))
 ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
+ipcMain.handle('play-devices', (_e, fresh) => play.devices(fresh))
 ipcMain.handle('play-tapes', () => play.tapes())
 ipcMain.handle('play-tape-save', () => play.saveTape())
 ipcMain.handle('play-tape-open', (_e, name) => play.openTape(name))

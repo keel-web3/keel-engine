@@ -232,3 +232,6 @@
 .game-bar .game-word.on{background:var(--acs);color:var(--tx)}
 .pt-opt{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font:500 12px var(--sans)}
 .pt-opt .dim3{margin-left:auto;font-size:11px}
+.pt-dev{display:flex;align-items:center;gap:6px;padding:0 6px 4px 24px;font-size:11px}
+.pt-dev select{flex:1;min-width:0;height:22px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
+.pt-dev button{width:22px;height:22px;background:none;color:var(--tx2)}

@@ -5,7 +5,8 @@ import { maximize, revealPanel } from './Dock'
 import { popover } from './popover'
 import { ipc, status } from './store'
 
-type Target = { id: string; label: string; on: boolean; ready: boolean; why: string }
+type Target = { id: string; label: string; on: boolean; ready: boolean; why: string; devices: 'ios' | 'android' | null; device: string | null }
+type Device = { id: string; label: string; detail: string; kind: string; on: boolean; ready: boolean; why?: string }
 type List = { entry: string | null; default: string; playing: string | null; targets: Target[]; error?: string }
 
 export const list = state<List | null>(null)
@@ -70,6 +71,29 @@ export function stepOnce() {
 }
 
 const set = async (change: object) => { list.value = await ipc.invoke('play-set', change) }
+/** Simulators, emulators and phones on this computer, for the targets that send to one. */
+const devices = state<Record<string, Device[]> | null>(null)
+const findDevices = async (fresh = false) => { devices.value = await ipc.invoke('play-devices', fresh) }
+
+/** Which device a phone target goes to. Automatic is one already running, else the first that can. */
+function DevicePick({ t }: { t: Target }) {
+  const all = () => devices.value?.[t.devices!] ?? []
+  const group = (name: string, ds: Device[]) => ds.length > 0 && (
+    <optgroup label={name}>{ds.map((d) => <option key={d.id} value={d.id} disabled={!d.ready} title={d.why ?? ''}>{d.label} · {d.detail}{!d.ready && d.why ? ` (${d.why})` : ''}</option>)}</optgroup>
+  )
+  return (
+    <div class="pt-dev" data-target={t.id}>
+      <span class="dim3">On</span>
+      <select aria-label={`Device for ${t.label}`} data-testid={`device-${t.id}`} value={t.device ?? ''} onChange={(e: Event) => set({ id: t.id, device: (e.currentTarget as HTMLSelectElement).value || null })}>
+        <option value="">{devices.value ? 'Automatic' : 'Looking…'}</option>
+        {group('On now', all().filter((d) => d.on && d.kind !== 'phone'))}
+        {group('Phones', all().filter((d) => d.kind === 'phone'))}
+        {group(t.devices === 'ios' ? 'Simulators' : 'Emulators', all().filter((d) => !d.on && d.kind !== 'phone'))}
+      </select>
+      <button title="Look again" data-testid={`device-refresh-${t.id}`} onClick={() => findDevices(true)}>↻</button>
+    </div>
+  )
+}
 const shown = derived(() => list.value?.targets ?? [])
 
 function Targets({ close }: { close: () => void }) {
@@ -82,11 +106,14 @@ function Targets({ close }: { close: () => void }) {
       <div class="pt-head">Play on</div>
       {on.value.length === 0 && <div class="pt-empty">No targets on. Turn one on below.</div>}
       {on.value.map((t) => (
+        <>
         <div key={t.id} class="pt-row" data-target={t.id} aria-disabled={!t.ready}>
           <button class="pt-go" disabled={!t.ready} title={t.ready ? `Play on ${t.label}` : t.why} onClick={() => { close(); startPlay(t.id) }}>{t.label}</button>
           <button class={`pt-def${t.id === list.value?.default ? ' is' : ''}`} title="Use for the Play button" onClick={() => set({ id: t.id, default: true })}>{t.id === list.value?.default ? 'Default' : 'Make default'}</button>
           <button class="pt-off" title="Turn off" onClick={() => set({ id: t.id, on: false })}>×</button>
         </div>
+        {t.devices && t.ready && <DevicePick t={t} />}
+        </>
       ))}
       <div class="pt-head">Turn on</div>
       <div class="pt-more">
@@ -103,6 +130,7 @@ function Targets({ close }: { close: () => void }) {
 export async function openTargets(e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
   await refresh()
+  if (list.value?.targets.some((t) => t.on && t.devices)) findDevices()
   popover(300, 420, Math.round(r.bottom + 4), (host, close) => render(() => <Targets close={close} />, host), Math.max(8, Math.round(r.right - 300)))
 }
 
