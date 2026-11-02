@@ -1146,6 +1146,8 @@ async function play_live(run, got) {
   const lines = []
   const player = run !== null ? new Player(game, run, stops, (line) => lines.push(line)) : null
   const g = player ? player.g : new_game(game, 7)
+  // What a tester or a player's console can read: the game being played and its snapshot.
+  window.molten_play = { g, snapshot: () => game_snapshot(g), button_at: (x, y) => paint.button_at?.(x, y) ?? null }
   const keys = hosted.new_keys ? hosted.new_keys() : null
   const pilot = hosted.Pilot ? new hosted.Pilot() : null
   let taken = by_hand
