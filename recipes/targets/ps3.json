@@ -24,6 +24,7 @@
     "probe": "/root/work/tools/es/ps3dev/bin/cgcomp"
   },
   "tester": "rpcs3",
+  "testerFiles": ["ps3/PS3UPDAT.PUP"],
   "proven": [
     "replay on RPCS3 v0.0.43-20315, OpenGL on llvmpipe, the owner's own PS3 firmware, 2026-11-02"
   ],

@@ -789,7 +789,7 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     mkdirSync(join(folder, 'ps2'), { recursive: true })
     mkdirSync(join(folder, 'xbox'), { recursive: true })
     const empty = JSON.parse(named({ KEEL_TESTERS_DIR: folder }).stdout).targets
-    check('a BIOS tester with no file is not ready', ['ps2', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
+    check('a BIOS tester with no file is not ready', ['ps2', 'ps3', 'xbox', 'saturn'].every((id) => empty.find((t) => t.id === id).testerReady === false))
     check('a target that needs no file and pins no tester says nothing', !('testerReady' in empty.find((t) => t.id === 'android')))
     writeFileSync(join(folder, 'ps2', 'bios.bin'), 'x')
     writeFileSync(join(folder, 'xbox', 'bios.bin'), 'x')
