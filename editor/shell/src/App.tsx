@@ -5,6 +5,7 @@ import { go, image, view, views } from './nav'
 import { dress } from './dress'
 import { ipc, status } from './store'
 import { panels as agents } from './views/agents'
+import { panels as data } from './views/data'
 import { panels as flow } from './views/flow'
 import { panels as plan } from './views/plan'
 import { panels as recipe } from './views/recipe'
@@ -13,7 +14,7 @@ import { panels as targets } from './views/targets'
 import { panels as team } from './views/team'
 import { panels as tests } from './views/tests'
 
-const all = [...scene, ...flow, ...recipe, ...targets, ...tests, ...agents, ...team, ...plan]
+const all = [...scene, ...flow, ...recipe, ...targets, ...tests, ...agents, ...team, ...plan, ...data]
 const menus = ['File', 'Edit', 'Scene', 'Build', 'Agents', 'Window', 'Help']
 
 function Menu() {

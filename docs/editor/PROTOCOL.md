@@ -57,6 +57,17 @@ State is one JSON document. A path is a `/` list of keys, such as `objects/ship/
 - Redo replays the actor's undone ops until they make a new op.
 - `state.digest` is the same for any client at the same head.
 
+**Settled while building Core:**
+
+- If an actor's ops are at the tip, undo moves `head` back. If another actor's ops sit above them, the inverse op goes on top and becomes `head`.
+- One conflicting op refuses its whole group: `undone` is empty and `conflicts` lists why. That entry leaves the actor's undo stack, so they can't get stuck behind it. Redo returns `conflicts` too.
+- "Same path" includes parents and children of that path.
+- Arrays are single values, so `tags/0` is `no_path`. A key can't contain `/`. Setting under a missing parent is `no_path`. The root can't be set.
+- An absent `before` or `after` is left out, because `null` is a real value. The first op's `parent` is `0`.
+- Ops also carry `head`, `label`, `undoes`, `redoes` and `batch`, so recovery can drop a half-written group undo whole.
+- Canonical state for the digest is compact JSON with sorted keys and shortest round-trip numbers.
+- `.keel/local/scene.mark.json` records digests for crash recovery. If `scene.json` changed while Core was down, your file wins: the log moves to `ops.<ms>.jsonl` and history restarts. Edits while Core runs are overwritten at the next save, until a file watcher arrives.
+
 ## Project files
 
 | File | Use | In git |
@@ -74,4 +85,6 @@ Files in `.keel/local/` mapped by Core and read by clients. Electron can't map m
 
 **Ring.** One writer. A 64-byte header of little-endian `u64`: `seq, capacity, stride`, and slots after it. The writer fills slot `seq % capacity`, then bumps `seq`. Readers recheck `seq` after copying, and drop anything overwritten.
 
-**Table.** Columns in Arrow's memory layout: fixed-width values packed in order, strings as `i32` offsets plus UTF-8 bytes, no nulls in version 1. A JSON header at the start gives `rows`, and each column's `name, type, offset, data_offset`. This isn't Arrow's IPC file format, which needs a dependency this doesn't yet justify.
+**Ring reader rule:** a slot is good only if `n + capacity > seq`. Files are `rings/<name>.ring`.
+
+**Table.** Files are `tables/<name>.table`. Columns in Arrow's memory layout: fixed-width values packed in order, strings as `i32` offsets plus UTF-8 bytes, no nulls in version 1. A one-line JSON header at the start, padded to 64 bytes, gives `rows`, and each column's `name, type, offset, data_offset`. This isn't Arrow's IPC file format, which needs a dependency this doesn't yet justify.
