@@ -1073,43 +1073,178 @@ const char* const kTsPage = R"RUNTIME(<!doctype html>
 <script type="module">
 import { Player, game_snapshot, new_game, one_frame, save_name, save_text, save_of_text, Keeper, SaveSlots, IdbStore, LocalStore } from './molten.js'
 import { game, host } from './game.js'
-import { attach } from './host.js'
+import * as hosted from './host.js'
 
 const params = new URLSearchParams(location.search)
-const view = document.getElementById('view')
+let view = document.getElementById('view')
 const tell = document.getElementById('tell')
-const paint = attach(host, view, game)
+const paint = hosted.attach(host, view, game)
 const stops = (params.get('stops') ?? '').split(',').filter(Boolean).map(Number)
 const post = (path, body) => (params.has('report') ? fetch(path, { method: 'POST', body }) : Promise.resolve())
+const wasm_count = () => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.wasm')).length
+// A host with a GPU says when it's ready and what it got; the plain view is ready at once.
+const ready = async () => {
+  const got = (await paint.ready) ?? { gpu: 'none' }
+  view = document.getElementById('view') ?? view
+  return got
+}
 
-// A frame's worth of work, or a tester's whole run as fast as it goes.
-async function play() {
-  const run = await (await fetch('./replay.json')).json()
+// A picture a tester keeps: the host's own (settled, fixed size), or the canvas.
+async function shot(g) {
+  if (!paint.shot) return view.toDataURL('image/png')
+  const rgba = await paint.shot(g)
+  const c = document.createElement('canvas')
+  c.width = 1280, c.height = 720
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), 1280, 720), 0, 0)
+  return c.toDataURL('image/png')
+}
+
+// A tester's whole run as fast as it goes, drawing now and then. Pictures at the stops.
+async function play_fast(run, got) {
   const lines = []
   const start = performance.now()
   const player = new Player(game, run, stops, (line) => lines.push(line))
-  const fast = params.has('fast')
   const seen = new Set(stops)
+  let draws = 0
   while (!player.done) {
-    const until = performance.now() + (fast ? 40 : 12)
+    const until = performance.now() + (params.has('fast') ? 40 : 12)
     while (!player.done && performance.now() < until) {
       player.step()
-      if (seen.has(player.g.frame) && params.has('report')) break
+      if (seen.has(player.g.frame)) break
     }
     game.draw(player.g.w)
     paint(player.g)
+    draws += 1
     tell.textContent = `frame ${player.g.frame} of ${run.frames}\ntick ${player.g.w.tick}`
-    if (seen.has(player.g.frame) && params.has('report')) {
+    if (seen.has(player.g.frame)) {
       seen.delete(player.g.frame)
-      await post(`/shot/${player.g.frame}`, view.toDataURL('image/png'))
+      if (params.has('report')) await post(`/shot/${player.g.frame}`, await shot(player.g))
     }
     await new Promise((r) => setTimeout(r, 0))
   }
   player.finish()
   const ms = performance.now() - start
   tell.textContent += `\ndone in ${(ms / 1000).toFixed(1)} s`
-  await post('/done', JSON.stringify({ ms, agent: navigator.userAgent, wasm: performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.wasm')).length, lines }))
+  // ?capture=1: every GPU program the run compiled, for the tools that make shaders ahead (WGSL for WebGPU).
+  if (params.has('capture') && paint.captured) await post('/capture', JSON.stringify(paint.captured()))
+  await post('/done', JSON.stringify({ ms, draws, gpu: got, agent: navigator.userAgent, wasm: wasm_count(), lines }))
   window.molten_done = lines[lines.length - 1]
+}
+
+const sorted_stats = (a) => {
+  const s = [...a].sort((x, y) => x - y)
+  const at = (q) => s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0
+  return { n: s.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), worst: s.length ? s[s.length - 1] : 0, mean: s.length ? s.reduce((x, y) => x + y, 0) / s.length : 0 }
+}
+
+// Play at the game's own pace, 60 ticks a second, drawing every display frame: what a player gets. The replay plays first, and a
+// game key takes over from it (as the WASM page does); with ?play=1, or with no replay, the player has it from the start and the
+// save is restored and kept. ?seconds=N stops a tester's run after N seconds of play; the replay's own end stops it otherwise.
+async function play_live(run, got) {
+  const TICKS = 60
+  const by_hand = params.has('play') || run === null
+  const lines = []
+  const player = run !== null ? new Player(game, run, stops, (line) => lines.push(line)) : null
+  const g = player ? player.g : new_game(game, 7)
+  const keys = hosted.new_keys ? hosted.new_keys() : null
+  const pilot = hosted.Pilot ? new hosted.Pilot() : null
+  let taken = by_hand
+  if (by_hand) {
+    await saves.restore(g)
+    saves.watch(g)
+  }
+  addEventListener('keydown', (e) => { if (keys && hosted.key_event(keys, e.code, true)) { taken = true; e.preventDefault() } })
+  addEventListener('keyup', (e) => { if (keys && hosted.key_event(keys, e.code, false)) e.preventDefault() })
+  let click = null
+  view.addEventListener('click', (e) => {
+    const r = view.getBoundingClientRect()
+    click = [Math.floor((e.clientX - r.left) * view.width / r.width), Math.floor((e.clientY - r.top) * view.height / r.height)]
+  })
+  const seconds = Number(params.get('seconds') ?? 0)
+  const gaps = [], cpu = [], ticks_drawn = []
+  let then = performance.now(), debt = 0, first = null, began = then, frames = 0
+  const step_once = () => {
+    if (!taken && player && !player.done) return player.step()
+    if (pilot) pilot.apply(host, keys)
+    one_frame(g, [])
+    if (by_hand || taken) saves.tick(g)
+  }
+  // ?clock=timer paces by a 60 Hz timer instead of the display, for a browser that stops drawing a page nobody can see (Safari
+  // opened by a tester on a screen that's asleep). Its frame gaps then measure the timer, not the display.
+  let due = 0
+  const next = params.get('clock') === 'timer' ? (fn) => { due += 1000 / 60; setTimeout(() => fn(performance.now()), Math.max(0, due - performance.now())) } : (fn) => requestAnimationFrame(fn)
+  return new Promise((resolve) => {
+    const frame = (now) => {
+      const t0 = performance.now()
+      debt = Math.min(debt + (now - then) / 1000 * TICKS, 12)
+      if (frames > 0) gaps.push(now - then)
+      then = now
+      let n = 0
+      for (; debt >= 1; debt -= 1, n += 1) step_once()
+      if (click && paint.button_at) {
+        const b = paint.button_at(click[0], click[1])
+        if (b && hosted.press_input) {
+          const p = hosted.press_input(b)
+          game.do_action(g.w, p.action, p.value)
+          game.settle(g.w)
+          saves.keep(g)
+        }
+        click = null
+      }
+      game.draw(g.w)
+      paint(g)
+      cpu.push(performance.now() - t0)
+      ticks_drawn.push(n)
+      frames += 1
+      if (first === null) first = performance.now()
+      if (frames % 30 === 0) tell.textContent = `frame ${g.frame}${player && !taken ? ' of ' + run.frames : ''}\ntick ${g.w.tick}\n${got.gpu ?? ''}`
+      const over = (seconds > 0 && now - began >= seconds * 1000) || (!by_hand && !taken && player && player.done && params.has('report'))
+      if (!over) return next(frame)
+      if (player && player.done) player.finish()
+      resolve({ first, frames, gaps, cpu, ticks_drawn, lines, frame: g.frame })
+    }
+    due = performance.now()
+    next((now) => { then = began = due = now; next(frame) })
+  })
+}
+
+// What one frame costs with the GPU's work included: draw, then wait for the GPU, at frames spread over the replay.
+async function bench_frames(run) {
+  const player = new Player(game, run, [], () => {})
+  const every = Number(params.get('every') ?? 60)
+  const costs = [], cpu = []
+  while (!player.done) {
+    for (let k = 0; k < every && !player.done; k += 1) player.step()
+    const t0 = performance.now()
+    game.draw(player.g.w)
+    paint(player.g)
+    const t1 = performance.now()
+    await paint.gfx?.finish?.()
+    costs.push(performance.now() - t0)
+    cpu.push(t1 - t0)
+  }
+  return { every, gpu_frame: sorted_stats(costs), cpu_frame: sorted_stats(cpu) }
+}
+
+async function play() {
+  const got_ready = ready()
+  const run = await fetch('./replay.json').then((r) => (r.ok ? r.json() : null), () => null)
+  const got = await got_ready
+  const start_ms = performance.now()
+  const pace = params.get('pace')
+  if (pace === null && params.has('report')) return play_fast(run, got)
+  if (pace === 'bench') {
+    const out = await bench_frames(run)
+    await post('/perf', JSON.stringify({ mode: 'bench', gpu: got, agent: navigator.userAgent, ready_ms: start_ms, ...out }))
+    window.molten_done = 'bench'
+    return
+  }
+  const live = await play_live(run, got)
+  const perf = { mode: 'live', gpu: got, agent: navigator.userAgent, wasm: wasm_count(), ready_ms: start_ms, first_frame_ms: live.first, frames: live.frames, game_frame: live.frame,
+    frame_gap: sorted_stats(live.gaps), cpu_frame: sorted_stats(live.cpu), ticks_a_frame: sorted_stats(live.ticks_drawn), stats: paint.stats?.() ?? null }
+  await post('/perf', JSON.stringify(perf))
+  if (live.lines.length) await post('/done', JSON.stringify({ ms: performance.now() - start_ms, gpu: got, agent: navigator.userAgent, wasm: wasm_count(), lines: live.lines }))
+  window.molten_done = live.lines[live.lines.length - 1] ?? 'live'
 }
 
 // --- Saves: keel-save@1 in two slots, in IndexedDB, or localStorage with ?store=local. Kept apart from the play loop. ---
