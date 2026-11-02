@@ -19,7 +19,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <limits>
+#include <memory>
 
 namespace keel::gpu {
 namespace {
@@ -390,6 +392,24 @@ struct MeshPass::Gpu {
     Texture ga = nullptr, gb = nullptr, gc = nullptr, gd = nullptr, depth = nullptr;
   };
   std::vector<GBuffer> gbuffers;  // most recent last
+  // Picks. The last draw()'s G-buffer and table: index in `shown` (the id the G-buffer stores) -> the caller's draw and its seam.
+  struct PickEntry {
+    int draw, seam;
+  };
+  using PickTable = std::vector<PickEntry>;
+  enum class PickSource { none, nothing_drawn, gbuffer } pick_source = PickSource::none;
+  Texture pick_texture = nullptr;
+  int pick_w = 0, pick_h = 0;
+  PickTable pick_table;
+  std::shared_ptr<const PickTable> pick_shared;  // what requests of this draw() hold, copied at the first of them
+  struct Pick {
+    MeshPick result;
+    TextureRead read = nullptr;  // null: already answered
+    std::shared_ptr<const PickTable> table;
+  };
+  std::deque<Pick> picks;
+  std::vector<std::uint8_t> pick_bytes;
+  std::uint64_t pick_tickets = 0;
   Texture smap = nullptr;
   int ssize = 0;
   std::vector<std::pair<Texture, int>> poses;  // (texture, rows) pool
@@ -652,6 +672,7 @@ MeshPass::MeshPass(Gfx& gfx) : g_(new Gpu(gfx)) {
 
 MeshPass::~MeshPass() {
   Gpu& g = *g_;
+  for (Gpu::Pick& p : g.picks) g.gfx->cancel_read(p.read);
   g.gfx->finish();
   for (auto& m : g.meshes) {
     g.gfx->destroy(m.vertices);
@@ -782,6 +803,8 @@ void MeshPass::set_looks(const LookSet& L) {
 
 bool MeshPass::draw(const MeshTarget& target, const MeshView& view, std::span<const MeshDraw> input, const MeshStyle& style) {
   Gpu& g = *g_;
+  g.pick_source = Gpu::PickSource::none;
+  g.pick_shared = nullptr;
   const int W = target.width, H = target.height;
   if (!target.colour || W < 1 || H < 1) return false;
   if (!g.fixed_pipelines()) return false;
@@ -841,7 +864,9 @@ bool MeshPass::draw(const MeshTarget& target, const MeshView& view, std::span<co
   stats_.culled = static_cast<int>(input.size() - shown.size());
   stats_.reduced = 0;
   // (No visible geometry: no resolve and no bloom -- only an explicit clear.)
+  g.pick_w = W, g.pick_h = H;
   if (shown.empty()) {
+    g.pick_source = Gpu::PickSource::nothing_drawn;
     stats_.triangles = stats_.shadow_triangles = 0;
     stats_.shadow_drawn = stats_.bloom_pixels = 0;
     if (style.clear) {
@@ -1115,6 +1140,10 @@ bool MeshPass::draw(const MeshTarget& target, const MeshView& view, std::span<co
     }
     stats_.triangles = triangles;
     gfx.end_pass();
+    g.pick_source = Gpu::PickSource::gbuffer;
+    g.pick_texture = M.gb;
+    g.pick_table.resize(shown.size());
+    for (size_t i = 0; i < shown.size(); i++) g.pick_table[i] = {static_cast<int>(shown[i] - input.data()), shown[i]->seam};
   }
 
   // ---- pass 2: paint the G-buffer through the looks, into the target
@@ -1551,5 +1580,53 @@ void MeshPass::present(const MeshTarget& picture, Texture into) {
 }
 
 bool MeshPass::read(const MeshTarget& target, std::vector<std::uint8_t>& out) { return g_->gfx->read_rgba8(target.colour, out, target.bottom_up || g_->gfx->bottom_up()); }
+
+std::uint64_t MeshPass::request_pick(int x, int y) {
+  Gpu& g = *g_;
+  if (g.pick_source == Gpu::PickSource::none || x < 0 || y < 0 || x >= g.pick_w || y >= g.pick_h || g.picks.size() >= 16) return 0;
+  Gpu::Pick p;
+  if (g.pick_source == Gpu::PickSource::gbuffer) {
+    // (The G-buffer is laid out as WebGL's on both backends and for any target, so row 0 is the picture's bottom row.)
+    std::string error;
+    p.read = g.gfx->begin_read(g.pick_texture, {x, g.pick_h - 1 - y, 0, 1, 1}, &error);
+    if (!p.read) {
+      std::fprintf(stderr, "keel mesh pass: request_pick: %s\n", error.c_str());
+      return 0;
+    }
+    if (!g.pick_shared) g.pick_shared = std::make_shared<const Gpu::PickTable>(g.pick_table);
+    p.table = g.pick_shared;
+  }
+  p.result.ticket = ++g.pick_tickets;
+  p.result.x = x, p.result.y = y;
+  g.picks.push_back(std::move(p));
+  return g.pick_tickets;
+}
+
+bool MeshPass::poll_pick(MeshPick& result) {
+  Gpu& g = *g_;
+  if (g.picks.empty()) return false;
+  Gpu::Pick& p = g.picks.front();
+  if (p.read) {
+    const ReadStatus status = g.gfx->poll_read(p.read, g.pick_bytes);
+    if (status == ReadStatus::pending) return false;
+    p.read = nullptr;
+    p.result.failed = status == ReadStatus::failed;
+    std::uint32_t texel[4] = {};  // shaders/keelmesh_gbuffer.frag gB: look + 1, draw << 16 | part, contract depth, view depth
+    if (!p.result.failed) std::memcpy(texel, g.pick_bytes.data(), sizeof texel);
+    if (texel[0]) {
+      const std::size_t id = texel[1] >> 16u;
+      const bool known = id < p.table->size() && id + 65536 >= p.table->size();
+      p.result.hit = true;
+      p.result.look = static_cast<int>(texel[0]) - 1;
+      p.result.draw = known ? (*p.table)[id].draw : -1;
+      p.result.seam = known ? (*p.table)[id].seam : 0;
+      p.result.part = static_cast<int>(texel[1] & 65535u);
+      std::memcpy(&p.result.view_depth, &texel[3], 4);
+    }
+  }
+  result = p.result;
+  g.picks.pop_front();
+  return true;
+}
 
 }  // namespace keel::gpu

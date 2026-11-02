@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 #include "keel/gpu/mesh_pass.hpp"
 #include "shaders.hpp"
@@ -57,6 +58,7 @@ struct SdlTexture {
   Format format;
   int width, height;
   bool owned;
+  int layers = 1;
 };
 struct SdlSampler {
   SDL_GPUSampler* sampler;
@@ -70,6 +72,14 @@ struct SdlProgram {
 struct SdlPipeline {
   SDL_GPUGraphicsPipeline* pipeline;
   const SdlProgram* program;
+};
+
+/** A begin_read: the fence comes from whichever submit carried its copy, shared by every read in that command buffer. */
+struct SdlRead {
+  SDL_GPUTransferBuffer* buffer;
+  std::size_t bytes;
+  std::shared_ptr<SDL_GPUFence> fence;  // null: the frame holding the copy isn't submitted yet
+  bool failed = false;
 };
 
 template <typename T, typename H>
@@ -129,6 +139,9 @@ class GfxSdl final : public Gfx {
     const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device);
     format_ = (formats & SDL_GPU_SHADERFORMAT_MSL) ? SDL_GPU_SHADERFORMAT_MSL : SDL_GPU_SHADERFORMAT_SPIRV;
   }
+  ~GfxSdl() override {
+    while (!reads_.empty()) forget(reads_.back());
+  }
 
   Backend backend() const override { return Backend::sdl; }
   bool bottom_up() const override { return false; }
@@ -172,7 +185,7 @@ class GfxSdl final : public Gfx {
     ti.num_levels = 1;
     SDL_GPUTexture* t = SDL_CreateGPUTexture(device_, &ti);
     if (!t) return say(error, SDL_GetError()), nullptr;
-    return reinterpret_cast<Texture>(new SdlTexture{t, d.format, d.width, d.height, true});
+    return reinterpret_cast<Texture>(new SdlTexture{t, d.format, d.width, d.height, true, d.layers});
   }
   void update_texture(Texture texture, const TextureRegion& r, const void* data) override {
     const SdlTexture& t = *of<SdlTexture>(texture);
@@ -280,7 +293,17 @@ class GfxSdl final : public Gfx {
     if (!adopted_ && !frame_) frame_ = SDL_AcquireGPUCommandBuffer(device_);
   }
   void end_frame() override {
-    if (frame_) SDL_SubmitGPUCommandBuffer(frame_);
+    if (!frame_) return;
+    if (std::any_of(reads_.begin(), reads_.end(), [](const SdlRead* r) { return !r->fence; })) {
+      const std::shared_ptr<SDL_GPUFence> fence = shared_fence(SDL_SubmitGPUCommandBufferAndAcquireFence(frame_));
+      for (SdlRead* r : reads_) {
+        if (r->fence) continue;
+        r->fence = fence;
+        r->failed = !fence;
+      }
+    } else {
+      SDL_SubmitGPUCommandBuffer(frame_);
+    }
     frame_ = nullptr;
   }
   void finish() override { SDL_WaitForGPUIdle(device_); }
@@ -405,6 +428,53 @@ class GfxSdl final : public Gfx {
     return true;
   }
 
+  TextureRead begin_read(Texture texture, const TextureRegion& r, std::string* error) override {
+    const SdlTexture& t = *of<SdlTexture>(texture);
+    const int w = r.width ? r.width : t.width, h = r.width ? r.height : t.height;
+    if (adopted_ || pass_) return say(error, "begin_read: not with the caller's command buffer, and not inside a pass"), nullptr;
+    if (!format_bytes(t.format) || w < 1 || h < 1 || r.x < 0 || r.y < 0 || r.x + w > t.width || r.y + h > t.height || r.layer < 0 || r.layer >= t.layers)
+      return say(error, "begin_read: the rectangle isn't inside the texture"), nullptr;
+    const std::size_t bytes = static_cast<std::size_t>(w) * h * format_bytes(t.format);
+    SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, static_cast<Uint32>(bytes), 0};
+    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(device_, &tbi);
+    if (!tb) return say(error, SDL_GetError()), nullptr;
+    // (Into the open frame, so the copy comes after what's recorded there. end_frame fences it.)
+    SDL_GPUCommandBuffer* cmd = commands();
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+    SDL_GPUTextureRegion from{};
+    from.texture = t.texture, from.x = static_cast<Uint32>(r.x), from.y = static_cast<Uint32>(r.y), from.layer = static_cast<Uint32>(r.layer);
+    from.w = static_cast<Uint32>(w), from.h = static_cast<Uint32>(h), from.d = 1;
+    SDL_GPUTextureTransferInfo to{tb, 0, static_cast<Uint32>(w), static_cast<Uint32>(h)};
+    SDL_DownloadFromGPUTexture(copy, &from, &to);
+    SDL_EndGPUCopyPass(copy);
+    auto* read = new SdlRead{tb, bytes, nullptr};
+    if (cmd != current()) {
+      read->fence = shared_fence(SDL_SubmitGPUCommandBufferAndAcquireFence(cmd));
+      if (!read->fence) {
+        say(error, SDL_GetError());
+        SDL_ReleaseGPUTransferBuffer(device_, tb);
+        delete read;
+        return nullptr;
+      }
+    }
+    reads_.push_back(read);
+    return reinterpret_cast<TextureRead>(read);
+  }
+  ReadStatus poll_read(TextureRead handle, std::vector<std::uint8_t>& out) override {
+    SdlRead* r = of<SdlRead>(handle);
+    if (!r->failed && (!r->fence || !SDL_QueryGPUFence(device_, r->fence.get()))) return ReadStatus::pending;
+    const auto* p = r->failed ? nullptr : static_cast<const std::uint8_t*>(SDL_MapGPUTransferBuffer(device_, r->buffer, false));
+    if (p) {
+      out.assign(p, p + r->bytes);
+      SDL_UnmapGPUTransferBuffer(device_, r->buffer);
+    }
+    forget(r);
+    return p ? ReadStatus::ready : ReadStatus::failed;
+  }
+  void cancel_read(TextureRead handle) override {
+    if (handle) forget(of<SdlRead>(handle));
+  }
+
   SDL_GPUCommandBuffer* adopted_ = nullptr;
 
  private:
@@ -417,6 +487,15 @@ class GfxSdl final : public Gfx {
   }
   void done(SDL_GPUCommandBuffer* cmd) {
     if (cmd != current()) SDL_SubmitGPUCommandBuffer(cmd);
+  }
+  std::shared_ptr<SDL_GPUFence> shared_fence(SDL_GPUFence* fence) {
+    if (!fence) return nullptr;
+    return {fence, [device = device_](SDL_GPUFence* f) { SDL_ReleaseGPUFence(device, f); }};
+  }
+  void forget(SdlRead* read) {
+    reads_.erase(std::find(reads_.begin(), reads_.end(), read));
+    SDL_ReleaseGPUTransferBuffer(device_, read->buffer);
+    delete read;
   }
   SDL_GPUTransferBuffer* transfer(const void* data, std::size_t bytes) {
     SDL_GPUTransferBufferCreateInfo tbi{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, static_cast<Uint32>(bytes), 0};
@@ -456,6 +535,7 @@ class GfxSdl final : public Gfx {
   SDL_GPUCommandBuffer* frame_ = nullptr;
   SDL_GPURenderPass* pass_ = nullptr;
   const SdlPipeline* pipeline_ = nullptr;
+  std::vector<SdlRead*> reads_;
 };
 
 }  // namespace

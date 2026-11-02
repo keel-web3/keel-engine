@@ -622,6 +622,47 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   }
 }
 
+// `parts --art` keeps the geometry the rows describe, in row order.
+{
+  const blocks = (file) => {
+    const bytes = readFileSync(file)
+    const floats = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+    const out = []
+    let at = 0
+    while (at < bytes.length) {
+      const count = floats.getUint32(at, true)
+      at += 4
+      const art = []
+      for (let i = 0; i < count; i += 1, at += 4) art.push(floats.getFloat32(at, true))
+      out.push(art)
+    }
+    return { out, at, length: bytes.length }
+  }
+  const file = join(scratch, 'ship.art')
+  const made = molten('parts', 'ship', 'examples/ship.mol', '--seed', '7', '--role', 'fighter', '--json', '--art', file)
+  check('parts --art runs', made.code === 0 && existsSync(file), made.out.slice(0, 400))
+  const { parts: rows, colours } = JSON.parse(made.out)
+  const { out: art, at, length } = blocks(file)
+  check('parts --art has one block for each row, and nothing after', art.length === rows.length && at === length, `${art.length} blocks, ${rows.length} rows, ${at} of ${length} bytes`)
+  check('parts --art gives each row its byte count', rows.every((r, i) => art[i]?.length * 4 === r.size), JSON.stringify(rows.map((r) => r.size)).slice(0, 300))
+  check('parts --art holds whole triangles of 8 floats', art.some((a) => a.length > 0) && art.every((a) => a.length % 24 === 0))
+  const part = (a, row) => a.filter((_, i) => i % 8 === 6).every((n) => n === row.number)
+  check('parts --art marks vertices with the number of their row', rows.every((r, i) => part(art[i], r)), JSON.stringify(rows.map((r) => r.number)).slice(0, 300))
+  check('parts rows come in number order', rows.every((r, i) => i === 0 || rows[i - 1].number <= r.number))
+  check('a ship has its colours beside its art', colours?.length === 9, JSON.stringify(colours))
+  const plain = JSON.parse(molten('parts', 'ship', 'examples/ship.mol', '--seed', '7', '--role', 'fighter', '--json').out)
+  check('parts --art leaves the rows as they were', JSON.stringify(plain.parts) === JSON.stringify(rows))
+  const crate = join(scratch, 'crate.art')
+  const box = molten('parts', 'box', 'examples/crate.mol', '--seed', '1', '--json', '--art', crate)
+  check('parts runs a recipe whose identity has no colours', box.code === 0, box.out.slice(0, 400))
+  const held = box.code === 0 ? JSON.parse(box.out) : { parts: [] }
+  const sticker = held.parts.find((r) => r.kind === 'file')
+  check('parts --art has no bytes for a part from a file', sticker?.size === 30 && blocks(crate).out[sticker.number]?.length === 0, JSON.stringify(sticker))
+  check('no colours where the identity has none', held.colours === undefined)
+  const nowhere = molten('parts', 'box', 'examples/crate.mol', '--seed', '1', '--art', join(scratch, 'no/such/dir/art'))
+  check('parts --art says when it can\'t write', nowhere.code !== 0 && nowhere.out.includes("can't write"), nowhere.out.slice(0, 300))
+}
+
 if (!fast) {
   const r = spawnSync(join(here, 'evidence/run.sh'), { encoding: 'utf8', env: { ...process.env, MOLTEN_BIN: resolve(bin) } })
   console.log(r.stdout.split('\n').map((l) => l.slice(0, 120)).join('\n'))
