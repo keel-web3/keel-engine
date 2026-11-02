@@ -15,7 +15,7 @@ KEEL's editor is a click-first game editor where you can watch agents work on th
 | UI stack | Native C++ core and viewport, with thin Electron panels in Weft and Warp | React on Warp's core, then Qt 6 panels on the same native core |
 | Editor model | Three doors onto one truth: Click, Flow, Code | None. This is the design |
 | Watching agents | A timeline of what each agent did, live marks on the game itself, a live view of each agent's copy, and before and after for every change | None |
-| Live reload | Changes appear in the running game with no restart, because the live game runs on JavaScript made from Molten, KEEL's game language | Native code swap, which ships a compiler |
+| Play and test | Play on the real engine in the viewport, an emulator or a connected phone. Changes reach the running game with no restart where they can | Native code swap, which ships a compiler |
 | Generation | Every piece of art shows one of five states: seeded, pinned, saved, edited or agent-made | None |
 | Blender | Your own Blender opens beside the editor, and parts go back and forth through an add-on | None |
 | Targets | Every machine runs the same play-through side by side, and each cut explains itself | None |
@@ -56,7 +56,7 @@ Open from the target work, not new here: the 8-bit tick rate, the NES board, and
 1. **Weft is young.** It's at 0.0.0, and Warp has no docking, tree, big table or node graph yet. E0 builds small versions to test it, and React on Warp's core is the fallback.
 2. **Viewport on Mac.** macOS won't let one program show another's window inside it, so the game picture has to be shared between programs in a way KEEL's renderer can't do yet. E0 tests this first.
 3. **Three lossless doors.** No studied tool proves this. Sprint E6 tests it early, and a code node keeps anything the graph can't show.
-4. **Compile speed.** Running changed code takes 1 to 15 s today. The JS live session is the answer, and it's unproven for rendering. Sprint E4 tests it on a real rendered scene.
+4. **Compile speed.** Running changed code takes 1 to 15 s today. Data changes patch the running game, and code changes rebuild and replay to the same tick. Sprint E4 measures it on a real rendered scene.
 5. **Provider terms.** They could close the subscription route. API keys stay as the fallback.
 
 ## What exists today
@@ -300,19 +300,22 @@ Nothing blocks. Compiles, cooks and agents run behind a working UI, with cancel.
 - Hierarchy has Local and Running tabs, as Godot does.
 - One time cursor drives the viewport, data, graph values and agent lanes.
 
-### Live reload
+### Play and test
 
-The engine audit says a code change costs 2.4 to 2.7 s through clang in the simple case, and up to 15 s in a whole game, and users won't have clang. **Molten's JS output gets past both.** M7 proved the same digest on C++, WASM, Node, Chrome and Firefox over a 21,460-frame replay (`molten-m7.md` notes [private]), and `lower_ts` emits plain JS in milliseconds. So the live session runs on JS in V8, which the shell already ships, and the real C++ build stays a button for checking.
+Molten is the source. People write in Molten, or in C#, JS or another accepted language that the compiler turns into Molten. The game always runs on the real engine, never on JS made from Molten. The browser target is just one more place a game can go.
+
+Press play and pick where it runs, through the target pipeline: the viewport, an emulator for a target, or a connected phone that gets the build pushed to it.
+
+The engine audit says a code change costs 2.4 to 2.7 s through clang in the simple case, and up to 15 s in a whole game, and users won't have clang. So changes take the cheapest path that works:
 
 | Change | How | Target key to viewport |
 | --- | --- | --- |
-| A number | Patch table, same idea as `try` | 100 ms |
+| A number | Patch the running game's data, same idea as `try` | 100 ms |
 | One recipe or part | Rebuild that part, `set_mesh` by key | 250 ms |
-| A rule body, same fields | Swap the function, keep tables | 250 ms |
-| New fields | Copy matching columns, default the rest, report it | 400 ms |
-| Can't apply | Say exactly why, then offer restart at the same tick by replay | Replay time |
+| A rule body or new fields | Rebuild natively, then replay the inputs back to the same tick | Build plus replay time |
+| Can't apply | Say exactly why, then offer a restart at the same tick | Replay time |
 
-Limits today: shaders and `mut` stub arguments aren't lowered to JS, `shared()` isn't emitted, and JavaScriptCore is unproved. The sim worker sends tables to the viewport over shared memory. All of this is a proposal until Sprint E4 passes.
+Open: how the editor rebuilds code on a machine with no clang. E4 measures it, and E4b ships a compiler or a native code swap if needed. The owner decides on the size cost.
 
 ## Watching agents
 

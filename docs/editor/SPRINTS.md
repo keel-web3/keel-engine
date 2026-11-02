@@ -29,7 +29,7 @@ A person with no code can open a running game, click any part, change it by hand
 E0 decisions, look test
  └─ E1 compiler service
      └─ E2 core and shell
-         └─ E3 viewport ── E4 live edit ── E5 scene ─┬─ E5T objects and tests
+         └─ E3 viewport ── E4 play/test ── E5 scene ─┬─ E5T objects and tests
                                                      ├─ E6 flow
                                                      ├─ E7 recipe ── E10 Blender
                                                      ├─ E8 agents ─┬─ E9 targets
@@ -71,7 +71,7 @@ Pass lines fail a sprint. Goals are what we aim for, and the owner decides at E1
 | E1 | Compiler service | E0 | M |
 | E2 | Core and shell | E1 | L |
 | E3 | Viewport | E2 | L |
-| E4 | Live edit | E3, `sprint/molten-m7` merged [private] | L |
+| E4 | Play and test | E3, `sprint/molten-m7` merged [private] | L |
 | E5 | Scene and inspector | E4 | L |
 | E5T | Objects and test bench | E5 | L |
 | E6 | Flow and three doors | E5 | L |
@@ -141,16 +141,21 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 **Gate:** click any part in a real scene and get its real path within one frame of added lag. Resize, dock and full-screen show no tearing on a recorded run. Cursors stay sharp at every display scale, add no lag over a system cursor, and never flicker when crossing from panel to viewport. It adds no more than one frame over a native window, measured. Mac and Windows must pass. Linux has a working fallback.
 
-### E4. Live edit
+### E4. Play and test
 
-- Run the live session on Molten's JS output (M7). [private]
-- Tiers: number patch, part rebuild, function swap, column copy, restart by replay.
-- Keyframes for scrubbing.
-- Situations as named replay starts.
+Press play and the game runs where you choose, on the real engine. Molten is the source; nothing runs on JS made from it.
 
-- Lower shaders, or show how a shader edit reaches the screen without them, since shaders aren't lowered to JS today.
+- Play in the viewport on the native engine, from the start or from a saved moment.
+- Pick where it plays from one menu, through the target pipeline: the viewport, an emulator opened for that target, or a connected phone that gets the build pushed to it. One of each kind here; E9 adds the rest.
+- Changes reach the running game with no restart where they can:
+  - A number or other data: patched in the running game.
+  - One recipe or part: rebuilt and swapped in by key.
+  - Code or new fields: rebuilt natively, then back to the same tick by replaying the inputs. If a change can't apply, say exactly why.
+- Record inputs as you play, with keyframes, so you can drag back to any moment.
+- Logs, frame times and failures come back from every place the game plays.
+- A shader edit has a working path to the screen.
 
-**Gate:** in a real rendered scene with no restart, change a number, swap a rule, and add a field. Each meets the speed table, and a shader change has a working path. Scrub a 10-minute replay and land on the exact tick. A patch changes a replay digest only when it should.
+**Gate:** in a real rendered scene, press play and it runs in the viewport. The same menu opens it in an emulator for one console target and on a connected phone. While it runs, change a number and it shows with no restart, within the speed table. Change a rule and add a field: the game comes back at the same tick with the same digest as a fresh run of the changed game. Drag back through a 10-minute run and land on the exact tick. Logs and frame times come back from all three places.
 
 **If it fails:** add sprint E4b before E5: native code swap, shipping a compiler with the editor. The owner decides on the size cost.
 
@@ -239,7 +244,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 - Link SameBoy. Run ares and mGBA as processes. MesenCE stays an optional install.
 - System files (BIOS): each person's own, checked by digest, kept per machine and never shipped or shared.
 - Emulator manager: one list of what's installed, each target's emulator and what it still needs.
-- Device targets: an adapter for each kind of hardware that finds it when connected, sends a build, runs a scenario and brings back logs, frame times and capture. Phones and tablets first, then handhelds and flash carts.
+- Device targets, after E4's first phone and emulator: an adapter for each kind of hardware that finds it when connected, sends a build, runs a scenario and brings back logs, frame times and capture. Phones and tablets first, then handhelds and flash carts.
 - The tier and survival table.
 - Big view of any system's result, with pixel grid, palette and budget.
 - The two scope choices on every edit, picking by colour or hex, and agent requests limited to that scope.
@@ -352,7 +357,7 @@ This session didn't change these.
 | Weft stays young | Panels stall | React on `@weft/ui-core`. E0 decides |
 | Electron feels slow or looks webby | Users judge it | Speed gates, dense design, GPU panels, Qt as the way out |
 | Mac shared textures fail | No separate viewport process | Tested in E0. A small native add-on, or the viewport moves in-process |
-| JS live session fails on rendering | Slow reloads | E4 tests it. E4b swaps native code and ships a compiler |
+| Native rebuilds are too slow for live changes | Slow reloads | E4 measures it. E4b swaps native code and ships a compiler |
 | Three doors lose data | Trust is gone | Code nodes, and the E6 round-trip gate |
 | Provider terms change | Harness or bridge breaks | API keys as fallback |
 | Scope | 18 sprints is a lot | E5 and E8 are stopping points that still work |
