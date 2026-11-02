@@ -1,6 +1,9 @@
 # The editor's viewport process: keel_gpu in its own process, shown in the shell. [private]
 cmake_minimum_required(VERSION 3.20)
 project(keel_viewport C CXX)
+if(APPLE)
+  enable_language(OBJCXX) # before anything that compiles, or a fresh build has no rule for .mm
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -11,7 +14,6 @@ add_subdirectory(../../native native)
 
 add_executable(keel-viewport main.cpp render.cpp scene.cpp)
 if(APPLE)
-  enable_language(OBJCXX)
   target_sources(keel-viewport PRIVATE present_mac.mm)
   set_source_files_properties(present_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   target_link_libraries(keel-viewport PRIVATE "-framework Foundation" "-framework IOSurface")

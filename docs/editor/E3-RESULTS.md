@@ -22,8 +22,8 @@ Run 2026-11-01. Code is in `editor/viewport`, and the gate tools are in `editor/
 
 | Machine | Shell suite |
 | --- | --- |
-| Mac (this one) | 59 passed, 4 skipped |
-| Windows | 59 passed, 4 skipped |
+| Mac (`yuna-mbp`, fresh build) | 60 passed, 4 skipped |
+| Windows | 60 passed, 4 skipped |
 | Linux (Ubuntu 24.04 container, Openbox, software drawing) | 60 passed, 3 skipped |
 
 The skips are tests for another system and the two gate tests that need a recorder or the real pointer.
@@ -64,6 +64,7 @@ Only the one Windows scale was tested. The Windows `.cur` files hold 1x, 2x and 
 - Linux and others: frames in a shared file, drawn by the page, with the mouse sent back from the page.
 - Picks through async reads of the part ids.
 - Selection brackets, axis handles and a grid. Dragging a handle is an undoable edit.
+- Lit, Wire and Parts views, and an outline on the clicked part.
 - `molten parts --art` feeds geometry to the viewport. Other machines use art baked on a Mac.
 
 ## Known limits
@@ -72,7 +73,8 @@ Only the one Windows scale was tested. The Windows `.cur` files hold 1x, 2x and 
 - **Linux drawing:** software Vulkan in a container, 15 frames a second or so. Not tried on a real Linux desktop or GPU.
 - **Colour reads block.** The frame waits for the picture to be read back. Work p99 is 16 to 17 ms at 1776 x 1286 on Mac, so big pictures sit close to the frame budget.
 - **`molten parts` runs only on Mac here,** because the recipe needs clang++ at runtime. E1 isn't built, so there are no spans and no `molten serve`.
-- **View modes aren't real yet.** Lit, Wire, Parts and Heat are still sample HUD. There are no text labels in the picture, and no mark on the selected part.
+- **View modes:** Lit, Wire and Parts are real. Wire draws every triangle's edges. Parts gives each part one of eight hues, so parts eight apart share a colour. Heat is still sample HUD. The clicked part gets a yellow outline, drawn over everything, including what hides it. There are no text labels in the picture yet.
+- **First start:** a new build's first launch can take over 15 seconds while the system checks it, on Mac and Windows. The test waits 30.
 - **Picks:** a click on the seam between two parts can land on either. A lost device leaves a pick unanswered.
 - **Floats:** moving the viewport to a floating window wasn't retested on the new path, on Mac or Windows.
 - **Parts:** a pick sweep found 10 or 11 of 16 ship parts from one camera. The rest are hidden from that view, and every part found had a real path.

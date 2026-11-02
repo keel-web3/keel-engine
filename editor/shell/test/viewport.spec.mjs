@@ -7,7 +7,7 @@ import { core, launch, newProject, quit } from './launch.mjs'
 
 let app, page, p
 const vp = (msg) => page.evaluate((m) => window.require('electron').ipcRenderer.invoke('vp', m), msg)
-const ready = () => expect.poll(async () => (await vp({ cmd: 'stats.get' })).objects, { timeout: 15000 }).toBe(4)
+const ready = () => expect.poll(async () => (await vp({ cmd: 'stats.get' })).objects, { timeout: 30000 }).toBe(4) // a new build's first start waits on the system's check of it
 
 test.beforeAll(async () => {
   p = newProject()
@@ -84,6 +84,23 @@ test('a real mouse click reaches the viewport on the readback path', async () =>
   const r = await page.locator('.live-canvas').boundingBox()
   await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
   await expect(page.getByTestId('Viewport')).toContainText('Picked in')
+})
+
+test('Lit, Wire and Parts draw different pictures, and picks still work in each', async () => {
+  const shots = []
+  for (const mode of ['lit', 'wire', 'parts']) {
+    await vp({ cmd: 'view.mode', mode })
+    const file = path.join(os.tmpdir(), `keel-view-${mode}-${process.pid}.png`)
+    await vp({ cmd: 'capture.frame', path: file })
+    await expect.poll(() => fs.existsSync(file) && fs.statSync(file).size > 1000).toBe(true)
+    shots.push(fs.readFileSync(file).toString('base64'))
+    fs.rmSync(file)
+    await expect.poll(async () => (await vp({ cmd: 'pick', x: 0.5, y: 0.5 })).hit).toBe(true)
+  }
+  expect(new Set(shots).size).toBe(3)
+  await vp({ cmd: 'input.click', x: 0.5, y: 0.5 })
+  await expect.poll(async () => (await vp({ cmd: 'scene.get' })).selectedPart ?? -1).toBeGreaterThanOrEqual(0)
+  await vp({ cmd: 'view.mode', mode: 'lit' })
 })
 
 test('resizing and docking keep the picture whole and moving', async () => {

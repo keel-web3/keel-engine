@@ -46,6 +46,7 @@ struct Shared {
   uint32_t placedStamp = 0;
   std::string selected; // "" for none
   int selectedPart = -1;
+  std::string view = "lit"; // lit, wire or parts
   std::vector<Input> inputs;
   std::vector<PickAsk> picks;
   bool overlay = false;

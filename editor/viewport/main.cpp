@@ -98,7 +98,7 @@ static std::string sceneJson() {
     out += (first ? "{\"id\":" : ",{\"id\":") + jsonText(o.id) + ",\"key\":" + jsonText(o.key) + "," + b;
     first = false;
   }
-  return out + "],\"overlay\":" + (g.overlay ? "true" : "false") + ",\"selected\":" + jsonText(g.selected) + "}";
+  return out + "],\"overlay\":" + (g.overlay ? "true" : "false") + ",\"selected\":" + jsonText(g.selected) + ",\"selectedPart\":" + std::to_string(g.selectedPart) + ",\"view\":" + jsonText(g.view) + "}";
 }
 
 static std::string statsJson() {
@@ -147,9 +147,10 @@ static std::string handle(const std::string& line) {
     g.selected.clear();
     g.placedStamp++;
   } else if (cmd == "object.select") {
-    g.selected.clear();
-    field(line, "id", g.selected);
-    g.selectedPart = -1;
+    std::string id;
+    field(line, "id", id);
+    if (id != g.selected) g.selectedPart = -1; // the shell echoes a pick's own selection back: keep its part
+    g.selected = id;
   } else if (cmd == "scene.get") {
     result = sceneJson();
   } else if (cmd == "stats.get") {
@@ -160,6 +161,8 @@ static std::string handle(const std::string& line) {
     g.overlay = on == "true";
   } else if (cmd == "capture.frame") {
     field(line, "path", g.captureTo);
+  } else if (cmd == "view.mode") {
+    field(line, "mode", g.view);
   } else if (cmd == "input.click") { // a test's click: the same as the native view's
     float x = 0.5f, y = 0.5f;
     num(line, "x", x); num(line, "y", y);

@@ -72,6 +72,7 @@ export function Viewport() {
     const connected = (_e: unknown, m: { mode: string; reconnectMs: number; shm: string | null }) => {
       linked = true
       replay()
+      ipc.send('vp-send', { cmd: 'view.mode', mode: viewMode.value })
       sendScene()
       sendRect()
       status.value = m.reconnectMs ? `Viewport back in ${m.reconnectMs} ms` : `Viewport: ${m.mode}`
@@ -86,6 +87,7 @@ export function Viewport() {
     // It may have connected before this panel existed.
     ipc.invoke('vp-state').then((m: any) => { if (m) connected(null, m) })
     ipc.on('popup-pick', (_e: unknown, v: string) => { viewMode.value = v })
+    effect(() => { ipc.send('vp-send', { cmd: 'view.mode', mode: viewMode.value }) })
     return () => { ipc.off('vp-connected', connected); ipc.off('vp-pick', onPick) }
   })
   // Readback only: the other paths take the mouse in their native view, before it reaches this page.

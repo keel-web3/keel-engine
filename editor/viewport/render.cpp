@@ -49,19 +49,28 @@ LookSet lookSet(const keel::LookTextures& t) {
   return out;
 }
 
+constexpr int kPartHues = 8;
+
 /** Molten's five paints: hull, trim, glass, glow, dark. Three colours come from the recipe; glass and dark are the editor's. */
 keel::LayerPaint paintsOf(const Asset& a) {
   auto& c = a.colours;
   keel::LayerPaint p(5);
+  p.reserve(5 + kPartHues);
   p[0] = keel::SlotPaint{role(c[0], c[1], c[2], keel::LookFinish::metal)};
   p[1] = keel::SlotPaint{role(c[3], c[4], c[5], keel::LookFinish::metal)};
   p[2] = keel::SlotPaint{role(0.16f, 0.26f, 0.36f, keel::LookFinish::metal)};
   p[3] = keel::SlotPaint{role(c[6], c[7], c[8], keel::LookFinish::glow)};
   p[4] = keel::SlotPaint{role(0.11f, 0.12f, 0.15f)};
+  for (int i = 0; i < kPartHues; i++) { // Parts view: one hue for each part, round the wheel
+    keel::RoleLook r;
+    r.hue = i * 360.0 / kPartHues; r.chroma = 0.13; r.light = 0.74;
+    p.push_back(keel::SlotPaint{r});
+  }
   return p;
 }
 
-LookMesh meshOf(const Asset& a) {
+/** `parts`: paint by part number, for the Parts view. */
+LookMesh meshOf(const Asset& a, bool parts = false) {
   LookMesh m;
   const size_t n = a.art.size() / 8;
   m.positions.reserve(n * 3); m.normals.reserve(n * 3); m.attrs.reserve(n * 4); m.bodies.reserve(n * 3); m.indices.reserve(n);
@@ -70,7 +79,7 @@ LookMesh meshOf(const Asset& a) {
     const float* v = a.art.data() + i * 8;
     m.positions.insert(m.positions.end(), {v[0], v[1], v[2]});
     m.normals.insert(m.normals.end(), {v[3], v[4], v[5]});
-    m.attrs.insert(m.attrs.end(), {v[7], 0, 0, v[6]});
+    m.attrs.insert(m.attrs.end(), {parts ? (float)(5 + (int)v[6] % kPartHues) : v[7], 0, 0, v[6]});
     for (int k = 0; k < 3; k++) m.bodies.push_back((v[k] - b[k]) / std::max(1e-5f, b[k + 3] - b[k]));
     m.indices.push_back((uint32_t)i);
   }
@@ -100,6 +109,8 @@ struct Canvas {
 const uint8_t kAxis[3][3] = {{0xff, 0x5f, 0x79}, {0x8d, 0xe0, 0x8f}, {0x8d, 0x9b, 0xff}};
 const uint8_t kMark[3] = {0x8d, 0x9b, 0xff};
 const uint8_t kGrid[3] = {0x33, 0x3a, 0x48};
+const uint8_t kWire[3] = {0x9a, 0xa4, 0xb8};
+const uint8_t kPart[3] = {0xff, 0xd8, 0x6b};
 
 double segmentDistance(double x, double y, const std::array<double, 3>& a, const std::array<double, 3>& b) {
   const double dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
@@ -122,7 +133,7 @@ int runRender() {
     table.add(keel::LayerPaint(1));
     pass.set_looks(lookSet(table.textures()));
 
-    struct Loaded { std::shared_ptr<Asset> asset; int mesh = -1, look = 0; std::map<int, std::string> paths; };
+    struct Loaded { std::shared_ptr<Asset> asset; int mesh = -1, partsMesh = -1, look = 0; std::map<int, std::string> paths; };
     std::map<std::string, Loaded> assets;
     std::vector<std::array<float, 16>> matrices;
     std::vector<Placed> placed;
@@ -154,7 +165,8 @@ int runRender() {
     while (!g.stop) {
       const double began = nowSeconds();
       std::vector<std::shared_ptr<Asset>> fresh;
-      std::string selected, captureTo;
+      std::string selected, captureTo, mode;
+      int selectedPart = -1;
       bool grid = false;
       {
         std::lock_guard<std::mutex> l(g.lock);
@@ -163,6 +175,8 @@ int runRender() {
         asks.clear(); asks.swap(g.picks);
         if (stamp != g.placedStamp) { stamp = g.placedStamp; if (dragId.empty()) placed = g.placed; }
         selected = g.selected;
+        selectedPart = g.selectedPart;
+        mode = g.view;
         grid = g.overlay;
         captureTo.swap(g.captureTo);
         w = std::clamp((int)g.size[0], 16, 7680); h = std::clamp((int)g.size[1], 16, 4320);
@@ -171,6 +185,7 @@ int runRender() {
         Loaded& l = assets[a->key];
         l.asset = a;
         l.mesh = pass.set_mesh(a->key, meshOf(*a));
+        l.partsMesh = pass.set_mesh(a->key + "#parts", meshOf(*a, true));
         l.paths.clear();
         for (auto& p : a->parts) l.paths[p.number] = a->prefix + "." + p.path;
       }
@@ -248,7 +263,7 @@ int runRender() {
         if (it == assets.end()) continue;
         matrices[i] = keel::mesh_matrix({.x = placed[i].pos[0], .y = placed[i].pos[1], .z = placed[i].pos[2], .yaw = placed[i].yaw, .scale = placed[i].scale});
         MeshDraw dr;
-        dr.mesh = it->second.mesh;
+        dr.mesh = mode == "parts" ? it->second.partsMesh : it->second.mesh;
         dr.look = it->second.look;
         dr.matrix = matrices[i];
         dr.glow = glow;
@@ -285,6 +300,28 @@ int runRender() {
         canvas.line(a[0], a[1], b[0], b[1], kGrid);
         canvas.line(c[0], c[1], e[0], e[1], kGrid);
       }
+      // Edges of placed art, as the matrices put it in the world. `only`: one part's triangles.
+      auto edges = [&](size_t i, int only, const uint8_t* colour, int thick) {
+        auto it = assets.find(placed[i].key);
+        if (it == assets.end()) return;
+        const auto& m = matrices[i];
+        const auto& art = it->second.asset->art;
+        for (size_t t = 0; t + 24 <= art.size(); t += 24) {
+          if (only >= 0 && (int)art[t + 6] != only) continue;
+          std::array<double, 3> s[3];
+          for (int k = 0; k < 3; k++) {
+            const float* v = art.data() + t + k * 8;
+            s[k] = view.project({m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]});
+          }
+          if (s[0][2] <= 0.5 || s[1][2] <= 0.5 || s[2][2] <= 0.5) continue; // behind the camera: depth 0.5 is the eye
+          for (int k = 0; k < 3; k++) canvas.line(s[k][0], s[k][1], s[(k + 1) % 3][0], s[(k + 1) % 3][1], colour, thick);
+        }
+      };
+      if (mode == "wire") {
+        for (size_t i = 0; i < pixels.size(); i += 4) { pixels[i] = 4; pixels[i + 1] = 5; pixels[i + 2] = 9; }
+        for (size_t i = 0; i < placed.size(); i++) edges(i, -1, placed[i].id == selected ? kMark : kWire, 1);
+      }
+      if (sel && selectedPart >= 0) for (size_t i = 0; i < placed.size(); i++) if (&placed[i] == sel) edges(i, selectedPart, kPart, 1);
       if (sel) {
         auto it = assets.find(sel->key);
         const auto mid = view.project(worldOf(*sel));
