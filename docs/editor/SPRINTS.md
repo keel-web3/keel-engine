@@ -131,7 +131,7 @@ Sizes are guesses: S under a week, M one to two weeks, L two to four, with agent
 
 ### E3. Viewport
 
-**Status:** gate passes except one owner check, cursors crossing the join on Mac. Linux runs on a software fallback. See [E3-RESULTS.md](E3-RESULTS.md).
+**Status:** done. The gate passes on Mac and Windows; the owner checked the Mac cursor at the join on 2026-11-02. Linux runs on a software fallback. See [E3-RESULTS.md](E3-RESULTS.md).
 
 - Viewport process on `keel_gpu`, with the surface path from E0 on Mac and Windows, and Linux behind a fallback.
 - Async readback for picking from the part ids in the G-buffer.

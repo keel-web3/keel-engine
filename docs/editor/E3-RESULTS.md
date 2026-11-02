@@ -6,7 +6,7 @@ Run 2026-11-01. Code is in `editor/viewport`, and the gate tools are in `editor/
 
 ## Where it stands
 
-**The gate passes on what a machine can measure. One part needs the owner's eye: cursors crossing the join on Mac.** Mac and Windows passed everything else. Linux runs on a working fallback.
+**The gate passes.** Mac and Windows passed everything. The owner checked the Mac cursor at the join by eye on 2026-11-02. Linux runs on a working fallback.
 
 | Gate part | Mac | Windows | Linux |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Run 2026-11-01. Code is in `editor/viewport`, and the gate tools are in `editor/
 | No tearing on a recorded run | Pass | Pass | Not measured |
 | Cursors stay sharp | Pass, from a 3x image | Pass at this PC's scale | Not tested |
 | Cursors add no lag | Pass, the system draws them | Pass, the system draws them | Not tested |
-| Cursors don't flicker at the join | **Owner to check** | Pass | Not tested |
+| Cursors don't flicker at the join | Pass, owner checked by eye | Pass | Not tested |
 
 ## Tests
 
