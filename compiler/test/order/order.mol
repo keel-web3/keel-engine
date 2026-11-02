@@ -12,11 +12,11 @@ event begin { seed: u32 }
 event poke { by: u32 }
 
 fn cells() -> [Pair] {
-  return list(i in 0..200, Pair(wrap(u32(i), 7), u32(i)))
+  return list(i in 0..200, Pair(wrap(u32(i, wrap), 7), u32(i, wrap)))
 }
 
 fn pokers() -> [Pair] {
-  return list(i in 0..60, Pair(u32(i), wrap(u32(i), 5)))
+  return list(i in 0..60, Pair(u32(i, wrap), wrap(u32(i, wrap), 5)))
 }
 
 kind Cell {
