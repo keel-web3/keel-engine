@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "pspdev",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,20 @@
   "lane": "open",
   "toolchain": {
     "name": "pspdev",
-    "host": "pc"
+    "host": "pc",
+    "version": "v20261101",
+    "probe": "/root/work/tools/fg/pspdev/bin/psp-gcc"
   },
   "tester": "ppsspp",
-  "proven": []
+  "proven": [],
+  "machine": {
+    "plat": "psp"
+  },
+  "budgets": {
+    "rom": 33554432,
+    "ram": 20971520,
+    "texture": 2097152,
+    "tris": 8000,
+    "lines": 286
+  }
 }

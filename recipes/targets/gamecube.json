@@ -7,7 +7,7 @@
   "forms": [
     "native"
   ],
-  "builder": "none",
+  "builder": "libogc",
   "maxBytes": null,
   "limits": [
     "hardware"
@@ -19,8 +19,20 @@
   "lane": "open",
   "toolchain": {
     "name": "devkitPPC, libogc",
-    "host": "pc"
+    "host": "pc",
+    "version": "Docker image devkitpro/devkitppc",
+    "probe": "/root/work/tools/fg/dkppc/opt/devkitpro/devkitPPC/bin/powerpc-eabi-gcc"
   },
   "tester": "dolphin",
-  "proven": []
+  "proven": [],
+  "machine": {
+    "plat": "gamecube"
+  },
+  "budgets": {
+    "rom": 67108864,
+    "ram": 20971520,
+    "texture": 4194304,
+    "tris": 20000,
+    "lines": 262
+  }
 }

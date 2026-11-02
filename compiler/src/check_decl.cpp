@@ -12,7 +12,7 @@ namespace molten {
 namespace {
 
 bool known_target(const std::string& name) {
-  static const char* const names[] = {"desktop", "phone", "n64", "gbc", "browser", "web", "chain", "steam", "apple", "android", "switch", "server", "ps1", "saturn", "ds"};
+  static const char* const names[] = {"desktop", "phone", "n64", "gbc", "browser", "web", "chain", "steam", "apple", "android", "switch", "server", "ps1", "saturn", "ds", "psp", "ps2", "gamecube", "wii", "3ds", "new3ds", "dreamcast", "xbox"};
   for (const char* n : names) {
     if (name == n) return true;
   }

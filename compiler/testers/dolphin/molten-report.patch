@@ -1,0 +1,24 @@
+--- a/Source/Core/Core/Core.cpp
++++ b/Source/Core/Core/Core.cpp
+@@ -890,6 +890,21 @@ void Callback_NewField(Core::System& system)
+   }
+ 
+   AchievementManager::GetInstance().DoFrame();
++
++  // Molten's tester: when the game raises its flag, keep RAM in a file and stop. See testers/dolphin.
++  static const char* const molten_out = getenv("MOLTEN_OUT");
++  auto& molten_memory = system.GetMemory();
++  if (molten_out != nullptr && molten_memory.Read_U32(0x1800) == 0x4D4F4C54)
++  {
++    AsyncRequests::GetInstance()->WaitForEmptyQueue();
++    FILE* molten_file = fopen(molten_out, "wb");
++    if (molten_file != nullptr)
++    {
++      fwrite(molten_memory.GetRAM(), 1, molten_memory.GetRamSizeReal(), molten_file);
++      fclose(molten_file);
++    }
++    _exit(0);
++  }
+ }
+ 
+ void UpdateTitle(Core::System& system)

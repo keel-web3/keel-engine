@@ -123,6 +123,8 @@ class Lexer {
     if (ident_char(peek(n))) {
       size_t m = n;
       while (ident_char(peek(m))) m += 1;
+      // A console may start with a digit, as `target 3ds` does.
+      if (!out_.tokens.empty() && out_.tokens.back().kind == Tok::Ident && out_.tokens.back().text == "target") return push(Tok::Ident, m);
       return fail(Code::MOL0103, here(static_cast<int>(m)), "`" + s_.substr(i_, m) + "` isn't a number");
     }
     push(kind, n);

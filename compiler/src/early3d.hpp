@@ -1,6 +1,8 @@
-// The early 3D class: N64, PS1, Saturn and DS from one cut. See class_early3d.cpp.
+// The early 3D class: N64, PS1, Saturn and DS from one cut, and the fixed GPU class on the same path. See class_early3d.cpp.
 #pragma once
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "targets.hpp"
 
@@ -12,10 +14,35 @@ extern const char* const kPlatN64;
 extern const char* const kPlatPs1;
 extern const char* const kPlatDs;
 extern const char* const kPlatSaturn;
+extern const char* const kFixedShared;
+extern const char* const kPlatPsp;
+extern const char* const kPlatCube;
+extern const char* const kPlat3ds;
+extern const char* const kPlatDc;
+extern const char* const kPlatPs2;
+extern const char* const kPlatXbox;
 
 // The console's own files for a built folder: its runtime and its Makefile or build script.
 std::string early_plat_source(const std::string& plat);
 std::string early_defines(const std::string& plat);
+
+// What a console's build is: a build file, shell lines, and what they leave.
+struct Recipe {
+  const char* file;       // The build file's name, and its text.
+  const char* text;
+  const char* steps;      // Shell lines that make the image.
+  const char* artifact;
+  const char* elf;
+  const char* size;       // The binutils `size` for it.
+  const char* also = "";  // Anything else the image needs beside it.
+};
+
+// The fixed GPU class shares this class's cut, art and common runtime. Each of its consoles adds only these.
+Recipe fixed_recipe(const std::string& plat);
+const char* fixed_builder_name(const std::string& builder);
+std::string fixed_plat_source(const std::string& plat);
+std::string fixed_defines(const std::string& plat);
+std::vector<std::pair<std::string, std::string>> fixed_files(const std::string& plat);
 
 int run_build_early3d(const TargetProfile& t, const Pack* pack, const Builder& builder, const Args& a);
 int run_fit_early3d(const TargetProfile& t, const Pack* pack, const Builder& builder, const Args& a);
