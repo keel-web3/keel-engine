@@ -6,6 +6,8 @@ Run 2026-11-01. Code is in `editor/e0/`, raw numbers in `editor/e0/results/raw/`
 
 ## Where it stands
 
+**The owner picked Electron with Weft on 2026-11-01,** after trying the rebuilt dock. Gate 11 failed and the rules said the pick moves to Qt, but the owner's feel decides. React on `@weft/ui-core` isn't needed.
+
 - Both test shells run on Mac and Windows. To try them, see [the steps](../../editor/e0/README.md).
 - **Every hard gate passes except gate 11.** Windows gate 4 passes only on a stand-in check, explained below.
 - **Gate 11 failed.** Electron was not 30% better than Qt on the agent tasks. Qt was a little faster.
@@ -15,9 +17,9 @@ Run 2026-11-01. Code is in `editor/e0/`, raw numbers in `editor/e0/results/raw/`
 
 Electron felt better on smoothness, look, dropdowns and everything except docking, where dragging didn't work. Qt looked bland, but its windows and docking were excellent. The owner said Electron wins if its docking gets as fluid as Qt's.
 
-So the Electron dock was rebuilt after the gates. Panels now drag anywhere, split any pane, snap to the window edges, reorder, tear off into real windows and come back. Drop zones are drawn in a clear window, so they show over the viewport. UI tests pass 10 of 10 on Mac and Windows. **The gates below weren't rerun on the new dock, and the owner hasn't judged it yet.** Saved layouts are still E2.
+So the Electron dock was rebuilt after the gates. Panels now drag anywhere, split any pane, snap to the window edges, reorder, tear off into real windows and come back. Drop zones are drawn in a clear window, so they show over the viewport. UI tests pass 10 of 10 on Mac and Windows. **The gates below weren't rerun on the new dock.** Saved layouts are still E2.
 
-This outweighs the scoring below if the new dock holds up: the pick was always by feel.
+The new dock held up, and that outweighs the scoring below.
 
 ## The two rules disagree
 
@@ -117,13 +119,7 @@ I reran every test the agents wrote or copied: 8 for Electron and 9 for Qt, all 
 
 ## Owner decisions
 
-Decision 12 is yours. For the rest of the table in [DESIGN.md](DESIGN.md), no answer came in, so work moves on the listed recommendations unless you object. Decision 1 stays open until before E8.
-
-If you pick Qt, these need another look:
-
-- Decision 10, screen reader: Qt's isn't free the way the web's is, and needs testing.
-- Warp's look would need redrawing in Qt. Weft's role in the editor would end.
-- E2's panels, and the plan for KEEL UI in E11, are written for web panels.
+Decision 12 is decided: Electron with Weft. For the rest of the table in [DESIGN.md](DESIGN.md), no answer came in, so work moves on the listed recommendations unless you object. Decision 1 stays open until before E8.
 
 ## Changes wanted in Weft
 

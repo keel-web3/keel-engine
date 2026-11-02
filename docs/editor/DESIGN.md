@@ -46,7 +46,7 @@ Each has a recommendation, so work can start on the default if you don't object.
 | 10 | Is a screen reader required at launch? | Yes for panels, which the web stack gives free. Not for the viewport | It rules stacks in or out |
 | 11 | Does the relay need to be private from itself on day one? | Yes. It forwards sealed bytes and peers do the rest | Changed by peer to peer: a relay that only forwards has little to give up |
 | 14 | Keep a tiny free service that only introduces peers? | **Decided: yes,** with rate limits. If its cost grows, fall back to pasted invites | It's the one thing free users would need from KEEL |
-| 12 | Shell, by feel: Electron with Weft, or Qt? | Electron with Weft, unless Qt clearly feels better in E0 | Only you can judge whether it feels native enough |
+| 12 | Shell, by feel: Electron with Weft, or Qt? | **Decided: Electron with Weft.** See [E0 results](E0-RESULTS.md) | Only you can judge whether it feels native enough |
 | 13 | Add scenarios to Molten, so a test is a Molten file? | Yes | Molten language design |
 
 Open from the target work, not new here: the 8-bit tick rate, the NES board, and the name of the shared `gbc` cut. The NES example below doesn't depend on a tick rate, and E9 can't start until these are settled.
