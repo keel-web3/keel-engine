@@ -1,0 +1,63 @@
+// Sends that land on keys more than one row holds, and several sends to one key in one tick. The order they land in
+// shows in each row's `log`, so C++ and TS must agree on which row takes a send and in what order sends land.
+
+module test.order
+
+type Pair {
+  id: u32
+  to: u32
+}
+
+event begin { seed: u32 }
+event poke { by: u32 }
+
+fn cells() -> [Pair] {
+  return list(i in 0..200, Pair(wrap(u32(i, wrap), 7), u32(i, wrap)))
+}
+
+fn pokers() -> [Pair] {
+  return list(i in 0..60, Pair(u32(i, wrap), wrap(u32(i, wrap), 5)))
+}
+
+kind Cell {
+  key id: u32
+  tier core
+
+  in slot: u32
+  var log: i64 = 0
+
+  on poke(p) {
+    log = log * 31 + i64(p.by) + 1
+  }
+}
+
+kind Poker {
+  key id: u32
+  tier core
+
+  in to: u32
+
+  rule r {
+    send to poke { by: id }
+  }
+}
+
+kind Maker {
+  key id: u32
+  tier core
+
+  spawn Cell each cells() { id: it.id, slot: it.to }
+  spawn Poker each pokers() { id: it.id, to: it.to }
+}
+
+state game {
+  var ticks: i32 = 0
+
+  on begin(b) {
+    spawn Maker { id: 0 }
+  }
+
+  rule count {
+    ticks = ticks + 1
+  }
+}

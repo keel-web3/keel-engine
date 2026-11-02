@@ -68,7 +68,7 @@ fn cost(move: u8, evade: u8, level: u8, weapon: u8) -> u8 {
 }
 
 fn bits(pad: u8, at: u8, width: u8) -> u8 {
-  return (pad >> at) & width
+  return (pad >> (at & 7)) & width
 }
 
 // The pad here is a test's word: bit 7 busy, bit 6 spend, then a move, a level and a weapon read off the low bits.

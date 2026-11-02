@@ -16,6 +16,7 @@
     "runs on the device"
   ],
   "class": "tiles-8",
+  "wordBits": 8,
   "lane": "open",
   "toolchain": {
     "name": "GBDK-2020",

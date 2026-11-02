@@ -1,0 +1,61 @@
+module maths_d
+
+fn m_sin(a: f64) -> f64 {
+  return dsin(a)
+}
+
+fn m_cos(a: f64) -> f64 {
+  return dcos(a)
+}
+
+fn m_tan(a: f64) -> f64 {
+  return dtan(a)
+}
+
+fn m_atan(a: f64) -> f64 {
+  return datan(a)
+}
+
+fn m_atan2(a: f64, b: f64) -> f64 {
+  return datan2(a, b)
+}
+
+fn m_exp(a: f64) -> f64 {
+  return dexp(a)
+}
+
+fn m_log(a: f64) -> f64 {
+  return dlog(a)
+}
+
+fn m_log2(a: f64) -> f64 {
+  return dlog2(a)
+}
+
+fn m_log10(a: f64) -> f64 {
+  return dlog10(a)
+}
+
+fn m_pow(a: f64, b: f64) -> f64 {
+  return dpow(a, b)
+}
+
+fn m_cbrt(a: f64) -> f64 {
+  return dcbrt(a)
+}
+
+fn m_asin(a: f64) -> f64 {
+  return dasin(a)
+}
+
+fn m_acos(a: f64) -> f64 {
+  return dacos(a)
+}
+
+fn m_hypot(a: f64, b: f64) -> f64 {
+  return dhypot(a, b)
+}
+
+fn m_hypot3(a: f64, b: f64, c: f64) -> f64 {
+  return dhypot(a, b, c)
+}

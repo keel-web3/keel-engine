@@ -30,7 +30,7 @@ fn pick_u8_u16(c: bool, a: u8, b: u16) -> i32 {
 }
 
 fn u16_times_u16(a: u16, b: u16) -> u32 {
-  return u32(i32(a) * i32(b))
+  return u32(i32(a) * i32(b), wrap)
 }
 
 fn nibbles(a: u8, b: u8) -> u32 {
@@ -51,11 +51,11 @@ fn auto_keeps_u8(a: u8) -> i32 {
 }
 
 fn uchar_cast(a: i32) -> u8 {
-  return u8(a)
+  return u8(a, wrap)
 }
 
 fn uchar_add(a: u8) -> u8 {
-  return u8(i32(a) + 10)
+  return u8(i32(a) + 10, wrap)
 }
 
 fn auto_shift() -> i64 {
@@ -88,15 +88,15 @@ fn octal_sum(a: i32) -> i32 {
 }
 
 fn same_sign_mix(a: i32, b: u32) -> i32 {
-  return if u32(a) < b { 1 } else { 0 }
+  return if u32(a, wrap) < b { 1 } else { 0 }
 }
 
 fn u32_to_int(a: u32) -> i32 {
-  return i32(a)
+  return i32(a, wrap)
 }
 
 fn u8_wraps_same(a: u8) -> u8 {
-  let a_2 = u8(i32(a) + 200)
+  let a_2 = u8(i32(a) + 200, wrap)
   return a_2
 }
 
@@ -105,7 +105,7 @@ fn half(a: i32) -> f64 {
 }
 
 fn trunc_neg(x: f64) -> i32 {
-  return i32(x)
+  return i32(x, trunc)
 }
 
 fn mul_add_u32(a: u32, b: u32) -> u32 {
@@ -113,20 +113,20 @@ fn mul_add_u32(a: u32, b: u32) -> u32 {
 }
 
 fn widen_mul(a: i32, b: i32) -> i64 {
-  let c = i64(a * b)
+  let c = i64(i64(a * b, wrap))
   return c
 }
 
 fn short_add(a: i16, b: i16) -> i16 {
-  return i16(i32(a) + i32(b))
+  return i16(i32(a) + i32(b), wrap)
 }
 
 fn ushort_neg(a: u16) -> u16 {
-  return u16(-i32(a))
+  return u16(-i32(a), wrap)
 }
 
 fn schar_add(a: i8) -> i8 {
-  return i8(i32(a) + 100)
+  return i8(i32(a) + 100, wrap)
 }
 
 fn long_mul(a: i64) -> i64 {
@@ -144,7 +144,7 @@ fn counted_turn(carried: i32, i: i32) -> i32 {
 
 fn counted(n: u32) -> i32 {
   let s = 0
-  let turns_2 = fold(i in 0..i32(n), carried = s, counted_turn(carried, i))
+  let turns_2 = fold(i in 0..i32(n, wrap), carried = s, counted_turn(carried, i))
   return turns_2
 }
 

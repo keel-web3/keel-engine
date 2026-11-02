@@ -99,7 +99,7 @@ kind Ship {
       let weapon = weapons.of(h.weapon)
       let aim = weapons.aim(flight, h.at, prey, weapon)
       if tick >= ready[h.index] and aim != none {
-        ready[h.index] = tick + round(weapon.period * TICK)
+        ready[h.index] = tick + i64(weapon.period * TICK, round)
         heat = min(1, heat + weapon.heat)
         spawn Bolt { key: tick * 64 + h.index, owner: id, weapon, at: flight.at, velocity: flight.velocity, aim, born: tick }
       }
@@ -110,7 +110,7 @@ kind Ship {
     let soaked = min(shield, h.energy * h.shields)
     let left = h.energy - soaked / h.shields
     shield = shield - soaked
-    shield_wait = round(design.shield.delay * TICK)
+    shield_wait = i32(design.shield.delay * TICK, round)
     if left > 0 {
       parts = damage.applied(data.damage, parts, left * h.hull, h.at)
     }
@@ -227,8 +227,8 @@ target gbc {
     }
 
     rule fly {
-      x = small.wrapped(x + q4(vx))
-      y = small.wrapped(y + q4(vy))
+      x = small.wrapped(x + q4(vx, floor))
+      y = small.wrapped(y + q4(vy, floor))
     }
 
     rule cool when ready > 0 {
@@ -261,12 +261,12 @@ target gbc {
     }
 
     draw sheet(design, x, y, small.view_of(heading))
-    draw spot(x - q4(vx) * 4, y - q4(vy) * 4, 1) when burning tier detail rank 1
+    draw spot(x - q4(vx, floor) * 4, y - q4(vy, floor) * 4, 1) when burning tier detail rank 1
     draw spot(x, y, 2) when shield < 4 tier feature rank 2 else spot(x, y, 3)
 
     show camera(x, y) when player
     show meter(0, shield, 12) when player
-    show meter(1, q8(ready), q8(small.RELOAD)) when player tier detail rank 2
+    show meter(1, q8(ready, wrap), q8(small.RELOAD)) when player tier detail rank 2
   }
 
   kind Bolt whole {
@@ -287,8 +287,8 @@ target gbc {
     let struck = Ships.first(s => s.who != owner and small.near(s.x, x, small.HIT_BOX) and small.near(s.y, y, small.HIT_BOX))
 
     rule go {
-      x = small.wrapped(x + q4(dx))
-      y = small.wrapped(y + q4(dy))
+      x = small.wrapped(x + q4(dx, floor))
+      y = small.wrapped(y + q4(dy, floor))
       age = age + 1
     }
 
@@ -459,8 +459,8 @@ target n64 {
     }
 
     rule fly {
-      x = small.wrapped(x + q4(vx))
-      y = small.wrapped(y + q4(vy))
+      x = small.wrapped(x + q4(vx, floor))
+      y = small.wrapped(y + q4(vy, floor))
     }
 
     rule cool when ready > 0 {
@@ -493,12 +493,12 @@ target n64 {
     }
 
     draw model(design, x, y, z, heading) tier feature rank 4 else point(x, y, z, 3)
-    draw point(x - q4(vx) * 4, y - q4(vy) * 4, z, 1) when burning tier detail rank 1
+    draw point(x - q4(vx, floor) * 4, y - q4(vy, floor) * 4, z, 1) when burning tier detail rank 1
     draw point(x, y, z, 2) when shield < 4 tier feature rank 2 else point(x, y, z, 3)
 
     show follow(x, y, z, heading) when player
     show meter(0, shield, 12) when player
-    show meter(1, q8(ready), q8(small.RELOAD)) when player tier detail rank 2
+    show meter(1, q8(ready, wrap), q8(small.RELOAD)) when player tier detail rank 2
   }
 
   kind Bolt whole {
@@ -521,8 +521,8 @@ target n64 {
     let struck = Ships.first(s => s.who != owner and small.near(s.x, x, small.HIT_BOX) and small.near(s.y, y, small.HIT_BOX) and small.near(s.z, z, small.HIT_BOX))
 
     rule go {
-      x = small.wrapped(x + q4(dx))
-      y = small.wrapped(y + q4(dy))
+      x = small.wrapped(x + q4(dx, floor))
+      y = small.wrapped(y + q4(dy, floor))
       age = age + 1
     }
 

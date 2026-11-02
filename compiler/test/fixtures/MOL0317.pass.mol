@@ -1,5 +1,5 @@
 // pass: no diagnostics
 module fixture
 fn f(a: f64) -> i32 {
-  return i32(a)
+  return i32(a, trunc)
 }

@@ -118,15 +118,89 @@ function wrap(value, count) {
   const left = value % count
   return left < 0 ? left + count : left
 }
+// Toward zero. As BigInt there's no double on the way, and a number under 2^32 divides exactly enough for trunc.
+const div = (a, b) => (typeof a === 'bigint' ? (b === 0n ? 0n : a / b) : b === 0 ? 0 : Math.trunc(a / b))
+const rem = (a, b) => (typeof a === 'bigint' ? (b === 0n ? 0n : a % b) : b === 0 ? 0 : a % b)
+function clz(x, width) {
+  if (typeof x !== 'bigint') return Math.clz32(width === 32 ? x : x & ((1 << width) - 1)) - (32 - width)
+  const high = Number(BigInt.asUintN(32, x >> 32n)), low = Number(BigInt.asUintN(32, x))
+  return high !== 0 ? Math.clz32(high) : 32 + Math.clz32(low)
+}
+function rotl(x, count, width) {
+  const n = Number(BigInt.asUintN(8, BigInt(count))) & (width - 1)
+  if (typeof x === 'bigint') {
+    const u = BigInt.asUintN(64, x), by = BigInt(n)
+    return (u << by) | (u >> (64n - by))
+  }
+  const u = width === 32 ? x >>> 0 : x & ((1 << width) - 1)
+  return n === 0 ? u : (u << n) | (u >>> (width - n))
+}
+const word_view = new DataView(new ArrayBuffer(8))
+const f64_bits = (x) => (word_view.setFloat64(0, x), word_view.getBigUint64(0))
+const f32_bits = (x) => (word_view.setFloat32(0, x), word_view.getUint32(0))
+const bits_f64 = (x) => (word_view.setBigUint64(0, BigInt.asUintN(64, x)), word_view.getFloat64(0))
+const bits_f32 = (x) => (word_view.setUint32(0, x >>> 0), word_view.getFloat32(0))
+/*DMATH*/
 const bmin = (a, b) => (b < a ? b : a)
 const bmax = (a, b) => (b > a ? b : a)
 const in_range = (x, low, high) => x >= low && x <= high
 
 // Fixed point: q8 and q4, raw 16-bit integers.
 const w16 = (x) => (x << 16) >> 16
+const rmul = (a, b, frac) => i((a * b) >> BigInt(frac))
+const rdiv = (a, b, frac) => (b === 0n ? 0n : i((a * (1n << BigInt(frac))) / b))
+const wrap_range = (x, low, high) => {
+  const span = high - low + 1n, left = (x - low) % span
+  return left < 0n ? left + span + low : left + low
+}
 const qmul = (a, b, frac) => w16((a * b) >> frac)
 const qdiv = (a, b, frac) => (b === 0 ? 0 : w16(Math.trunc((a * (1 << frac)) / b)))
 // By value, as in molten.hpp: the nearest step, with halves away from zero.
+// A word on a conversion. Clamp stops at the type's ends where wrapping would come back round. NaN gives 0.
+const clamp_int = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x)
+function clamp_real(x, lo, hi) {
+  if (x !== x) return 0
+  const whole = Math.trunc(x) + 0
+  return whole <= lo ? lo : whole >= hi ? hi : whole
+}
+function clamp_real64(x, lo, hi) {
+  if (x !== x) return 0n
+  const whole = Math.trunc(x)
+  return whole <= Number(lo) ? lo : whole >= Number(hi) ? hi : BigInt(whole)
+}
+function clamp_fixed(x, frac) {
+  if (x !== x) return 0
+  const scaled = x * 2 ** frac
+  return scaled >= 32767 ? 32767 : scaled <= -32768 ? -32768 : to_fixed(x, frac)
+}
+// Raw fixed point down by `by` bits. how: 1 ceil, 2 trunc, 3 round, 4 near. floor is a plain shift, so it's not here.
+function bstep_down(raw, by, how) {
+  const n = BigInt(by), down = raw >> n, rest = raw - (down << n), half = 1n << (n - 1n)
+  if (how === 1) return down + (rest !== 0n ? 1n : 0n)
+  if (how === 2) return down + (raw < 0n && rest !== 0n ? 1n : 0n)
+  if (how === 3) return down + (rest >= half ? 1n : 0n)
+  return down + (raw < 0n ? (rest > half ? 1n : 0n) : (rest >= half ? 1n : 0n))
+}
+function step_down(raw, by, how) {
+  const down = raw >> by, rest = raw - down * 2 ** by, half = 2 ** (by - 1)
+  if (how === 1) return down + (rest !== 0 ? 1 : 0)
+  if (how === 2) return down + (raw < 0 && rest !== 0 ? 1 : 0)
+  if (how === 3) return down + (rest >= half ? 1 : 0)
+  return down + (raw < 0 ? (rest > half ? 1 : 0) : (rest >= half ? 1 : 0))
+}
+// `known` in a run: the value has to survive the conversion. A shipped build doesn't come here.
+let known_table = '', known_row = 0
+const known_missed = []
+const known_at = (table, row) => { known_table = table; known_row = row }
+function known(out, from, from_frac, to_frac, where) {
+  let held
+  if (typeof out === 'number' && typeof from === 'number') held = from * 2 ** to_frac === out * 2 ** from_frac
+  else if (typeof from === 'number' && !Number.isInteger(from)) held = false
+  else held = BigInt(from) * (1n << BigInt(to_frac)) === BigInt(out) * (1n << BigInt(from_frac))
+  if (!held && known_missed.length < 64) known_missed.push({ table: known_table, what: 'a `known` broke at ' + where, row: known_row })
+  return out
+}
+
 function to_fixed(x, frac) {
   const scaled = x * (1 << frac)
   if (!(Math.abs(scaled) < Infinity)) return 0
@@ -148,6 +222,7 @@ function code_at(s, n) {
   const bytes = encoder.encode(s)
   return n >= 0 && n < bytes.length ? bytes[n] : 0
 }
+const utf16_at = (s, n) => (n >= 0 && n < s.length ? s.charCodeAt(n) : 0)
 const text_size = (s) => (plain(s) ? s.length : encoder.encode(s).length)
 
 // A hole in a text. A whole number prints with no point, a real one to two places, as printf's %.2f does: the exact
@@ -700,6 +775,11 @@ export function one_frame(g, inputs) {
   for (const j of inputs) apply_input(g, j)
   g.G.step(g.w)
   g.frame += 1
+  for (const k of known_missed) {
+    g.failures += 1
+    if (g.failed.length < 64) g.failed.push(k)
+  }
+  known_missed.length = 0
   const r = g.report
   r.checks = 0
   r.failures = 0
@@ -750,10 +830,257 @@ export class Player {
   }
 }
 
+// --- Saves: molten-save@1 text, as molten_run.hpp writes it, kept in keel-save@1 in two slots, as MOLTEN_SAVE_STORE does. ---
+
+// The store's name. A build has one: the compiler refuses a second.
+export function save_name(g) {
+  return g.G.saves?.length ? g.G.saves[0][0] : ''
+}
+function save_sum(text) {
+  const d = new Digest()
+  d.text(text)
+  return d.hex()
+}
+// One file's text: what `save` keeps, and a sum over it so a damaged file is refused and not half read.
+export function save_text(g) {
+  let vars = '{'
+  g.G.saves.forEach(([, name, member, T], n) => { vars += (n > 0 ? ',' : '') + text_json(name) + ':' + to_json(T, g.w[member][name][0]) })
+  vars += '}'
+  return '{"schema":"molten-save@1","store":' + text_json(save_name(g)) + ',"sum":"' + save_sum(vars) + '","vars":' + vars + '}'
+}
+// True if the text was a good save of this game, and is now in it. False leaves the game alone.
+export function load_text(g, text) {
+  let j
+  try { j = JSON.parse(text) } catch { return false }
+  if (j === null || typeof j !== 'object' || !('schema' in j) || !('vars' in j) || !('sum' in j) || !('store' in j)) return false
+  if (j.schema !== 'molten-save@1' || j.store !== save_name(g)) return false
+  const from = text.indexOf('"vars":')
+  if (from < 0 || text.length === 0 || text[text.length - 1] !== '}') return false
+  if (save_sum(text.slice(from + 7, text.length - 1)) !== j.sum) return false
+  const vars = j.vars
+  if (vars === null || typeof vars !== 'object') return false
+  const sets = []
+  for (const [, name, member, T] of g.G.saves) {
+    if (!(name in vars)) return false
+    sets.push([member, name, from_json(T, vars[name], g.w[member][name][0])])
+  }
+  for (const [member, name, value] of sets) g.w[member][name][0] = value
+  return true
+}
+
+// keel-save@1, docs/SAVES.md: the bytes native/platform/src/save.cpp and packages/keel/src/save.ts write.
+export function save_digest(bytes) {
+  let crc = 0xffffffff
+  for (let n = 0; n < bytes.length; n += 1) {
+    crc ^= bytes[n]
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1))
+  }
+  return ~crc >>> 0
+}
+// A save: { name, version, sequence, fields: [{ name, type: 0 integer | 1 boolean | 2 bytes | 3 text, value }] }. An
+// integer or boolean is a BigInt, bytes and text are Uint8Array. Null when it can't be written.
+export function encode_save(save) {
+  const out = [0x4b, 0x53, 0x56, 0x31]
+  const u16 = (v) => out.push(v & 255, (v >>> 8) & 255)
+  const u32 = (v) => { u16(v & 0xffff); u16(v >>> 16) }
+  const name = encoder.encode(save.name)
+  if (name.length > 255 || save.fields.length > 65535) return null
+  u32(0); u32(save.sequence >>> 0); u32(save.version >>> 0)
+  out.push(name.length, ...name)
+  u16(save.fields.length)
+  for (const f of save.fields) {
+    const field = encoder.encode(f.name)
+    if (field.length < 1 || field.length > 255) return null
+    out.push(field.length, ...field, f.type)
+    if (f.type <= 1) {
+      const whole = BigInt.asUintN(64, BigInt(f.value))
+      u16(8); u32(Number(whole & 0xffffffffn)); u32(Number(whole >> 32n))
+    } else {
+      if (f.value.length > 65535) return null
+      u16(f.value.length)
+      for (let n = 0; n < f.value.length; n += 1) out.push(f.value[n])
+    }
+  }
+  const whole = out.length + 4
+  for (let n = 0; n < 4; n += 1) out[4 + n] = (whole >>> (8 * n)) & 255
+  u32(save_digest(Uint8Array.from(out)))
+  return Uint8Array.from(out)
+}
+// Null if the bytes are short, torn, or fail their digest.
+export function decode_save(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 24 || bytes[0] !== 0x4b || bytes[1] !== 0x53 || bytes[2] !== 0x56 || bytes[3] !== 0x31) return null
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (view.getUint32(4, true) !== bytes.length) return null
+  const end = bytes.length - 4
+  if (view.getUint32(end, true) !== save_digest(bytes.subarray(0, end))) return null
+  let at = 16
+  const sized = (n) => { if (at + n > end) throw 0; at += n; return bytes.subarray(at - n, at) }
+  try {
+    const sequence = view.getUint32(8, true), version = view.getUint32(12, true)
+    const name = words.decode(sized(sized(1)[0]))
+    const count = sized(2) && view.getUint16(at - 2, true)
+    const fields = []
+    for (let n = 0; n < count; n += 1) {
+      const field = words.decode(sized(sized(1)[0]))
+      const type = sized(1)[0]
+      if (type > 3) return null
+      const size = sized(2) && view.getUint16(at - 2, true)
+      if (type <= 1 && size !== 8) return null
+      const value = sized(size).slice()
+      fields.push({ name: field, type, value: type <= 1 ? new DataView(value.buffer).getBigInt64(0, true) : value })
+    }
+    return at === end ? { name, version, sequence, fields } : null
+  } catch { return null }
+}
+const words = new TextDecoder()
+
+// One save's two slots in a store, NAME.0 and NAME.1. A store is { read(name) -> Uint8Array or null, write(name, bytes) -> bool,
+// remove(name) }, any of them async. A write goes to the slot not holding the newest good save, and is read back.
+export class SaveSlots {
+  constructor(store, name) { this.store = store; this.name = name }
+  async slots() {
+    const raw = [await this.store.read(this.name + '.0'), await this.store.read(this.name + '.1')]
+    return { raw, good: raw.map((b) => (b === null ? null : decode_save(b))) }
+  }
+  async load() {
+    const { raw, good } = await this.slots()
+    const damaged = raw.some((b, n) => b !== null && b.length > 0 && good[n] === null)
+    const save = good[0] && good[1] ? (good[0].sequence >= good[1].sequence ? good[0] : good[1]) : good[0] ?? good[1]
+    return { save, fell_back: damaged && save !== null }
+  }
+  async write(save) {
+    const { good } = await this.slots()
+    let spare = 0, top = 0
+    if (good[0] && good[1]) { spare = good[0].sequence >= good[1].sequence ? 1 : 0; top = Math.max(good[0].sequence, good[1].sequence) }
+    else if (good[0]) { spare = 1; top = good[0].sequence }
+    else if (good[1]) top = good[1].sequence
+    const bytes = encode_save({ ...save, sequence: (top + 1) >>> 0 })
+    const name = this.name + '.' + spare
+    if (bytes === null || !(await this.store.write(name, bytes))) return false
+    const back = await this.store.read(name)
+    return back !== null && back.length === bytes.length && back.every((b, n) => b === bytes[n])
+  }
+}
+
+// The text in keel-save@1 fields molten.0 up, in pieces that fit a field, as run_header.cpp's platform store does.
+const PIECE = 60000
+export function save_of_text(name, text) {
+  const bytes = encoder.encode(text), fields = []
+  for (let at = 0; at < bytes.length; at += PIECE) fields.push({ name: 'molten.' + at / PIECE, type: 3, value: bytes.subarray(at, at + PIECE) })
+  return { name, version: 1, sequence: 0, fields }
+}
+export function text_of_save(save) {
+  const parts = []
+  for (let n = 0; ; n += 1) {
+    const f = save.fields.find((x) => x.name === 'molten.' + n)
+    if (f === undefined) break
+    parts.push(f.value)
+  }
+  const all = new Uint8Array(parts.reduce((k, p) => k + p.length, 0))
+  let at = 0
+  for (const p of parts) { all.set(p, at); at += p.length }
+  return words.decode(all)
+}
+
+// Browser stores. Any throw reads as nothing kept: a sandboxed page can't keep, and the game still plays.
+export class IdbStore {
+  static async open(db = 'keel') {
+    try {
+      const open = indexedDB.open(db, 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('saves')
+      const base = await new Promise((done, fail) => { open.onsuccess = () => done(open.result); open.onerror = () => fail(open.error) })
+      return new IdbStore(base)
+    } catch { return new IdbStore(null) }
+  }
+  constructor(base) { this.base = base; this.kind = 'indexeddb' }
+  run(mode, act) {
+    if (this.base === null) return Promise.resolve(null)
+    return new Promise((done) => {
+      try {
+        const t = this.base.transaction('saves', mode)
+        const r = act(t.objectStore('saves'))
+        t.oncomplete = () => done(r.result === undefined ? true : r.result)
+        t.onerror = t.onabort = () => done(null)
+      } catch { done(null) }
+    })
+  }
+  async read(name) { const v = await this.run('readonly', (s) => s.get(name)); return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : null }
+  async write(name, bytes) { return (await this.run('readwrite', (s) => s.put(bytes.slice(), name))) !== null }
+  async remove(name) { return (await this.run('readwrite', (s) => s.delete(name))) !== null }
+}
+export class LocalStore {
+  constructor(prefix = 'keel/') { this.prefix = prefix; this.kind = 'localstorage' }
+  read(name) {
+    try {
+      const v = localStorage.getItem(this.prefix + name)
+      if (v === null) return null
+      const s = atob(v), out = new Uint8Array(s.length)
+      for (let n = 0; n < s.length; n += 1) out[n] = s.charCodeAt(n)
+      return out
+    } catch { return null }
+  }
+  write(name, bytes) {
+    try {
+      let s = ''
+      for (let n = 0; n < bytes.length; n += 1) s += String.fromCharCode(bytes[n])
+      localStorage.setItem(this.prefix + name, btoa(s))
+      return true
+    } catch { return false }
+  }
+  remove(name) { try { localStorage.removeItem(this.prefix + name); return true } catch { return false } }
+}
+
+// A host's keeper: restores at start, and writes only what changed. One write at a time.
+export class Keeper {
+  constructor(store) { this.store = store; this.last = ''; this.queue = Promise.resolve() }
+  slots(g) { return new SaveSlots(this.store, save_name(g)) }
+  async restore(g) {
+    if (save_name(g) === '') return false
+    const { save } = await this.slots(g).load()
+    if (save === null) return false
+    const text = text_of_save(save)
+    if (!load_text(g, text)) return false
+    this.last = text
+    return true
+  }
+  keep(g) {
+    if (save_name(g) === '') return Promise.resolve(false)
+    const now = save_text(g)
+    if (now === this.last) return this.queue.then(() => false)
+    this.last = now
+    this.queue = this.queue.then(() => this.slots(g).write(save_of_text(save_name(g), now)))
+    return this.queue
+  }
+  async forget(g) {
+    if (save_name(g) === '') return
+    await this.store.remove(save_name(g) + '.0')
+    await this.store.remove(save_name(g) + '.1')
+    this.last = ''
+  }
+  // The newest good slot's bytes: a keel-save@1 file any target with these fields can load.
+  async export_file(g) {
+    const { raw, good } = await this.slots(g).slots()
+    const n = good[0] && good[1] ? (good[0].sequence >= good[1].sequence ? 0 : 1) : good[0] ? 0 : good[1] ? 1 : -1
+    return n < 0 ? null : raw[n]
+  }
+  // A file from another target becomes the newest save here. False if it isn't a good keel-save@1 of this game.
+  async import_file(g, bytes) {
+    const save = decode_save(bytes)
+    if (save === null || save.name !== save_name(g)) return false
+    const text = text_of_save(save)
+    const probe = { ...g, w: { ...g.w } }
+    for (const [, , member] of g.G.saves) probe.w[member] = { ...g.w[member] }
+    for (const [, name, member] of g.G.saves) probe.w[member][name] = g.w[member][name].slice()
+    if (!load_text(probe, text)) return false
+    return this.slots(g).write(save)
+  }
+}
+
 export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
   vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
-  qmul, qdiv, to_fixed, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  rmul, rdiv, wrap_range, qmul, qdiv, to_fixed, clamp_int, clamp_real, clamp_real64, clamp_fixed, step_down, bstep_down, known, known_at, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
+  utf16_at, div, rem, clz, rotl, f64_bits, f32_bits, bits_f64, bits_f32, /*DMATH-NAMES*/
   near, where, every, get_row, first_row, closest_row, deliver, settle_ends, erase_rows, with_item,
   bits, bits_of, same, part, select, finish, number_of, path_of, fnv, from_json, set_seed, Report, Sample, Digest,
   drawn_at: { x: 0, y: 0, z: 0 },
@@ -770,6 +1097,18 @@ export function game_step(g: any, request: any): string
 export function one_frame(g: any, inputs: any[]): void
 export class Player { constructor(game: any, run: any, at: number[], print: (line: string) => void); done: boolean; step(): void; finish(): void; g: any }
 export class Digest { byte(b: number): void; hex(): string }
+export function save_name(g: any): string
+export function save_text(g: any): string
+export function load_text(g: any, text: string): boolean
+export function save_digest(bytes: Uint8Array): number
+export function encode_save(save: any): Uint8Array | null
+export function decode_save(bytes: Uint8Array): any
+export function save_of_text(name: string, text: string): any
+export function text_of_save(save: any): string
+export class SaveSlots { constructor(store: any, name: string); load(): Promise<any>; write(save: any): Promise<boolean> }
+export class IdbStore { static open(db?: string): Promise<IdbStore>; kind: string; read(name: string): Promise<Uint8Array | null>; write(name: string, bytes: Uint8Array): Promise<boolean>; remove(name: string): Promise<boolean> }
+export class LocalStore { constructor(prefix?: string); kind: string; read(name: string): Uint8Array | null; write(name: string, bytes: Uint8Array): boolean; remove(name: string): boolean }
+export class Keeper { constructor(store: any); restore(g: any): Promise<boolean>; keep(g: any): Promise<boolean>; forget(g: any): Promise<void>; export_file(g: any): Promise<Uint8Array | null>; import_file(g: any, bytes: Uint8Array): Promise<boolean> }
 )RUNTIME";
 
 // Takes the C++ run's arguments: a replay file, then the frames to print a snapshot at.
@@ -813,50 +1152,271 @@ const char* const kTsPage = R"RUNTIME(<!doctype html>
 <canvas id="view"></canvas>
 <div id="tell"></div>
 <script type="module">
-import { Player, game_snapshot } from './molten.js'
+import { Player, game_snapshot, new_game, one_frame, save_name, save_text, save_of_text, Keeper, SaveSlots, IdbStore, LocalStore } from './molten.js'
 import { game, host } from './game.js'
-import { attach } from './host.js'
+import * as hosted from './host.js'
 
 const params = new URLSearchParams(location.search)
-const view = document.getElementById('view')
+let view = document.getElementById('view')
 const tell = document.getElementById('tell')
-const paint = attach(host, view, game)
+const paint = hosted.attach(host, view, game)
 const stops = (params.get('stops') ?? '').split(',').filter(Boolean).map(Number)
 const post = (path, body) => (params.has('report') ? fetch(path, { method: 'POST', body }) : Promise.resolve())
+const wasm_count = () => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.wasm')).length
+// A host with a GPU says when it's ready and what it got; the plain view is ready at once.
+const ready = async () => {
+  const got = (await paint.ready) ?? { gpu: 'none' }
+  view = document.getElementById('view') ?? view
+  return got
+}
 
-// A frame's worth of work, or a tester's whole run as fast as it goes.
-async function play() {
-  const run = await (await fetch('./replay.json')).json()
+// A picture a tester keeps: the host's own (settled, fixed size), or the canvas.
+async function shot(g) {
+  if (!paint.shot) return view.toDataURL('image/png')
+  const rgba = await paint.shot(g)
+  const c = document.createElement('canvas')
+  c.width = 1280, c.height = 720
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), 1280, 720), 0, 0)
+  return c.toDataURL('image/png')
+}
+
+// A tester's whole run as fast as it goes, drawing now and then. Pictures at the stops.
+async function play_fast(run, got) {
   const lines = []
   const start = performance.now()
   const player = new Player(game, run, stops, (line) => lines.push(line))
-  const fast = params.has('fast')
   const seen = new Set(stops)
+  let draws = 0
   while (!player.done) {
-    const until = performance.now() + (fast ? 40 : 12)
+    const until = performance.now() + (params.has('fast') ? 40 : 12)
     while (!player.done && performance.now() < until) {
       player.step()
-      if (seen.has(player.g.frame) && params.has('report')) break
+      if (seen.has(player.g.frame)) break
     }
     game.draw(player.g.w)
     paint(player.g)
+    draws += 1
     tell.textContent = `frame ${player.g.frame} of ${run.frames}\ntick ${player.g.w.tick}`
-    if (seen.has(player.g.frame) && params.has('report')) {
+    if (seen.has(player.g.frame)) {
       seen.delete(player.g.frame)
-      await post(`/shot/${player.g.frame}`, view.toDataURL('image/png'))
+      if (params.has('report')) await post(`/shot/${player.g.frame}`, await shot(player.g))
     }
     await new Promise((r) => setTimeout(r, 0))
   }
   player.finish()
   const ms = performance.now() - start
   tell.textContent += `\ndone in ${(ms / 1000).toFixed(1)} s`
-  await post('/done', JSON.stringify({ ms, agent: navigator.userAgent, wasm: performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.wasm')).length, lines }))
+  // ?capture=1: every GPU program the run compiled, for the tools that make shaders ahead (WGSL for WebGPU).
+  if (params.has('capture') && paint.captured) await post('/capture', JSON.stringify(paint.captured()))
+  await post('/done', JSON.stringify({ ms, draws, gpu: got, agent: navigator.userAgent, wasm: wasm_count(), lines }))
   window.molten_done = lines[lines.length - 1]
 }
 
-play().catch(async (e) => {
+const sorted_stats = (a) => {
+  const s = [...a].sort((x, y) => x - y)
+  const at = (q) => s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0
+  return { n: s.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), worst: s.length ? s[s.length - 1] : 0, mean: s.length ? s.reduce((x, y) => x + y, 0) / s.length : 0 }
+}
+
+// Play at the game's own pace, 60 ticks a second, drawing every display frame: what a player gets. The replay plays first, and a
+// game key takes over from it (as the WASM page does); with ?play=1, or with no replay, the player has it from the start and the
+// save is restored and kept. ?seconds=N stops a tester's run after N seconds of play; the replay's own end stops it otherwise.
+async function play_live(run, got) {
+  const TICKS = 60
+  const by_hand = params.has('play') || run === null
+  const lines = []
+  const player = run !== null ? new Player(game, run, stops, (line) => lines.push(line)) : null
+  const g = player ? player.g : new_game(game, 7)
+  // What a tester or a player's console can read: the game being played and its snapshot.
+  window.molten_play = { g, snapshot: () => game_snapshot(g), button_at: (x, y) => paint.button_at?.(x, y) ?? null }
+  const keys = hosted.new_keys ? hosted.new_keys() : null
+  const pilot = hosted.Pilot ? new hosted.Pilot() : null
+  let taken = by_hand
+  if (by_hand) {
+    await saves.restore(g)
+    saves.watch(g)
+  }
+  addEventListener('keydown', (e) => { if (keys && hosted.key_event(keys, e.code, true)) { taken = true; e.preventDefault() } })
+  addEventListener('keyup', (e) => { if (keys && hosted.key_event(keys, e.code, false)) e.preventDefault() })
+  let click = null
+  view.addEventListener('click', (e) => {
+    const r = view.getBoundingClientRect()
+    click = [Math.floor((e.clientX - r.left) * view.width / r.width), Math.floor((e.clientY - r.top) * view.height / r.height)]
+  })
+  const seconds = Number(params.get('seconds') ?? 0)
+  const gaps = [], cpu = [], ticks_drawn = []
+  let then = performance.now(), debt = 0, first = null, began = then, frames = 0
+  const step_once = () => {
+    if (!taken && player && !player.done) return player.step()
+    if (pilot) pilot.apply(host, keys)
+    one_frame(g, [])
+    if (by_hand || taken) saves.tick(g)
+  }
+  // ?clock=timer paces by a 60 Hz timer instead of the display, for a browser that stops drawing a page nobody can see (Safari
+  // opened by a tester on a screen that's asleep). Its frame gaps then measure the timer, not the display.
+  let due = 0
+  const next = params.get('clock') === 'timer' ? (fn) => { due += 1000 / 60; setTimeout(() => fn(performance.now()), Math.max(0, due - performance.now())) } : (fn) => requestAnimationFrame(fn)
+  return new Promise((resolve) => {
+    const frame = (now) => {
+      const t0 = performance.now()
+      debt = Math.min(debt + (now - then) / 1000 * TICKS, 12)
+      if (frames > 0) gaps.push(now - then)
+      then = now
+      let n = 0
+      for (; debt >= 1; debt -= 1, n += 1) step_once()
+      if (click && paint.button_at) {
+        const b = paint.button_at(click[0], click[1])
+        if (b && hosted.press_input) {
+          const p = hosted.press_input(b)
+          game.do_action(g.w, p.action, p.value)
+          game.settle(g.w)
+          saves.keep(g)
+        }
+        click = null
+      }
+      game.draw(g.w)
+      paint(g)
+      cpu.push(performance.now() - t0)
+      ticks_drawn.push(n)
+      frames += 1
+      if (first === null) first = performance.now()
+      if (frames % 30 === 0) tell.textContent = `frame ${g.frame}${player && !taken ? ' of ' + run.frames : ''}\ntick ${g.w.tick}\n${got.gpu ?? ''}`
+      const over = (seconds > 0 && now - began >= seconds * 1000) || (!by_hand && !taken && player && player.done && params.has('report'))
+      if (!over) return next(frame)
+      if (player && player.done) player.finish()
+      resolve({ first, frames, gaps, cpu, ticks_drawn, lines, frame: g.frame })
+    }
+    due = performance.now()
+    next((now) => { then = began = due = now; next(frame) })
+  })
+}
+
+// What one frame costs with the GPU's work included: draw, then wait for the GPU, at frames spread over the replay.
+async function bench_frames(run) {
+  const player = new Player(game, run, [], () => {})
+  const every = Number(params.get('every') ?? 60)
+  const costs = [], cpu = []
+  while (!player.done) {
+    for (let k = 0; k < every && !player.done; k += 1) player.step()
+    const t0 = performance.now()
+    game.draw(player.g.w)
+    paint(player.g)
+    const t1 = performance.now()
+    await paint.gfx?.finish?.()
+    costs.push(performance.now() - t0)
+    cpu.push(t1 - t0)
+  }
+  return { every, gpu_frame: sorted_stats(costs), cpu_frame: sorted_stats(cpu) }
+}
+
+async function play() {
+  const got_ready = ready()
+  const run = await fetch('./replay.json').then((r) => (r.ok ? r.json() : null), () => null)
+  const got = await got_ready
+  const start_ms = performance.now()
+  const pace = params.get('pace')
+  if (pace === null && params.has('report')) return play_fast(run, got)
+  if (pace === 'bench') {
+    const out = await bench_frames(run)
+    await post('/perf', JSON.stringify({ mode: 'bench', gpu: got, agent: navigator.userAgent, ready_ms: start_ms, ...out }))
+    window.molten_done = 'bench'
+    return
+  }
+  const live = await play_live(run, got)
+  const perf = { mode: 'live', gpu: got, agent: navigator.userAgent, wasm: wasm_count(), ready_ms: start_ms, first_frame_ms: live.first, frames: live.frames, game_frame: live.frame,
+    frame_gap: sorted_stats(live.gaps), cpu_frame: sorted_stats(live.cpu), ticks_a_frame: sorted_stats(live.ticks_drawn), stats: paint.stats?.() ?? null }
+  await post('/perf', JSON.stringify(perf))
+  if (live.lines.length) await post('/done', JSON.stringify({ ms: performance.now() - start_ms, gpu: got, agent: navigator.userAgent, wasm: wasm_count(), lines: live.lines }))
+  window.molten_done = live.lines[live.lines.length - 1] ?? 'live'
+}
+
+// --- Saves: keel-save@1 in two slots, in IndexedDB, or localStorage with ?store=local. Kept apart from the play loop. ---
+// A host that plays by hand calls saves.restore(g) at start, saves.tick(g) each frame (a keep every 600), saves.keep(g) after
+// a dock action, and saves.watch(g) once for pagehide. A replay doesn't restore or keep, as on C++.
+// ?save=trip: a tester's round trip. GET /save/in (a keel-save@1 file) is imported, a new game restores it, plays the replay's
+// first `until` frames (1342 by default, through the first buy), keeps, and POSTs both texts and the file to /save/out.
+// ?save=bench: write and read times of both stores, POSTed to /save/out.
+const saves = {
+  keeper: null,
+  async open() {
+    this.keeper ??= new Keeper(params.get('store') === 'local' ? new LocalStore() : await IdbStore.open())
+    return this.keeper
+  },
+  async restore(g) { return (await this.open()).restore(g) },
+  async keep(g) { return (await this.open()).keep(g) },
+  async forget(g) { return (await this.open()).forget(g) },
+  tick(g) { if (g.frame % 600 === 0) this.keep(g) },
+  watch(g) {
+    addEventListener('pagehide', () => this.keep(g))
+    addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.keep(g) })
+  },
+  // The newest save as a file a player keeps, and a file from another target back in.
+  async download(g) {
+    const bytes = await (await this.open()).export_file(g)
+    if (bytes === null) return false
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([bytes])), download: save_name(g) + '.0' })
+    a.click()
+    return true
+  },
+  async upload(g, file) { return (await this.open()).import_file(g, new Uint8Array(await file.arrayBuffer())) },
+}
+window.molten_saves = saves
+const base64 = (bytes) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s) }
+
+async function save_trip() {
+  const run = await (await fetch('./replay.json')).json()
+  const keeper = await saves.open()
+  const until = Number(params.get('until') ?? 1342)
+  let g = new_game(game, Number(run.seed) >>> 0)
+  await keeper.forget(g)
+  const got = await fetch('/save/in')
+  const imported = got.ok ? await keeper.import_file(g, new Uint8Array(await got.arrayBuffer())) : false
+  g = new_game(game, Number(run.seed) >>> 0)
+  const fresh = new Keeper(keeper.store)
+  const restored = await fresh.restore(g)
+  const start = save_text(g)
+  const by = new Map()
+  for (const j of run.inputs ?? []) { if (!by.has(j.frame)) by.set(j.frame, []); by.get(j.frame).push(j) }
+  while (g.frame < until) {
+    one_frame(g, by.get(g.frame) ?? [])
+    if (g.frame % 600 === 0) await fresh.keep(g)
+  }
+  await fresh.keep(g)
+  const file = await fresh.export_file(g)
+  await fetch('/save/out', { method: 'POST', body: JSON.stringify({ agent: navigator.userAgent, store: keeper.store.kind, imported, restored, start, end: save_text(g), frame: g.frame, file: file && base64(file) }) })
+  tell.textContent = 'save trip done'
+}
+
+async function save_bench() {
+  const out = { agent: navigator.userAgent }
+  for (const store of [await IdbStore.open('keel-bench'), new LocalStore('keel-bench/')]) {
+    for (const size of [400, 60000]) {
+      const save = save_of_text('bench', 'x'.repeat(size))
+      const slots = new SaveSlots(store, 'bench')
+      const writes = [], reads = []
+      for (let n = 0; n < 40; n += 1) {
+        let t = performance.now()
+        if (!(await slots.write(save))) throw new Error(store.kind + ' write failed')
+        writes.push(performance.now() - t)
+        t = performance.now()
+        if ((await slots.load()).save === null) throw new Error(store.kind + ' read failed')
+        reads.push(performance.now() - t)
+      }
+      const mid = (a) => a.sort((x, y) => x - y)[a.length >> 1]
+      out[store.kind + '-' + size] = { write_ms: mid(writes), read_ms: mid(reads), worst_write_ms: Math.max(...writes) }
+      await store.remove('bench.0')
+      await store.remove('bench.1')
+    }
+  }
+  await fetch('/save/out', { method: 'POST', body: JSON.stringify(out) })
+  tell.textContent = 'save bench done'
+}
+
+const saving = params.get('save')
+;(saving === 'trip' ? save_trip() : saving === 'bench' ? save_bench() : play()).catch(async (e) => {
   tell.textContent = String(e?.stack ?? e)
   await post('/fail', String(e?.stack ?? e))
+  if (saving) await fetch('/save/out', { method: 'POST', body: JSON.stringify({ fail: String(e?.stack ?? e) }) })
 })
 </script>
 </body>

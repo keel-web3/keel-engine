@@ -1,0 +1,109 @@
+// A test game in ranges and steps, with no machine number in its state. Every target that plays it has one digest.
+module range_game
+
+use stubs
+
+event begin { seed: u32 }
+
+kind Ship {
+  key id: u8
+  tier core
+  keep gbc 2
+  keep n64 2
+
+  var hp: int in 0..1000 saturates = 700
+  var heat: int in 0..255 wraps = 200
+  var lap: int in -50..49 wraps = 40
+  var score: int in 0..2000000 = 0
+  var x: real in -100..100 step 1/256 = 1.5
+  var speed: real in -4..4 step 1/256 = 0.25
+  var drag: real in 0..1 step 1/256 = 0.5
+
+  rule step {
+    let pad = input.pad
+    speed = clamp(speed + (if (pad & 1) == 1 { 0.125 } else { -0.0625 }), -4, 4)
+    x = clamp(x + speed * 2, -100, 100)
+    hp = hp + (if (pad & 2) == 2 { 90 } else { -33 })
+    heat = heat + 37
+    lap = lap + 11
+    drag = clamp(drag * 0.75 + 0.125, 0, 1)
+    score = clamp(score + (heat * heat >> 2) + hp, 0, 2000000)
+  }
+}
+
+state run {
+  on begin(b) {
+    spawn Ship { id: 0 }
+    spawn Ship { id: 1 }
+  }
+}
+
+target gbc {
+  kind Ship whole {
+    key id: u8
+    tier core
+    keep gbc 2
+    keep n64 2
+
+    var hp: int in 0..1000 saturates = 700
+    var heat: int in 0..255 wraps = 200
+    var lap: int in -50..49 wraps = 40
+    var score: int in 0..2000000 = 0
+    var x: real in -100..100 step 1/256 = 1.5
+    var speed: real in -4..4 step 1/256 = 0.25
+    var drag: real in 0..1 step 1/256 = 0.5
+
+    rule step {
+      let pad = input.pad
+      speed = clamp(speed + (if (pad & 1) == 1 { 0.125 } else { -0.0625 }), -4, 4)
+      x = clamp(x + speed * 2, -100, 100)
+      hp = hp + (if (pad & 2) == 2 { 90 } else { -33 })
+      heat = heat + 37
+      lap = lap + 11
+      drag = clamp(drag * 0.75 + 0.125, 0, 1)
+      score = clamp(score + (heat * heat >> 2) + hp, 0, 2000000)
+    }
+  }
+
+  state run whole {
+    on begin(b) {
+      spawn Ship { id: 0 }
+      spawn Ship { id: 1 }
+    }
+  }
+}
+
+target n64 {
+  kind Ship whole {
+    key id: u8
+    tier core
+    keep gbc 2
+    keep n64 2
+
+    var hp: int in 0..1000 saturates = 700
+    var heat: int in 0..255 wraps = 200
+    var lap: int in -50..49 wraps = 40
+    var score: int in 0..2000000 = 0
+    var x: real in -100..100 step 1/256 = 1.5
+    var speed: real in -4..4 step 1/256 = 0.25
+    var drag: real in 0..1 step 1/256 = 0.5
+
+    rule step {
+      let pad = input.pad
+      speed = clamp(speed + (if (pad & 1) == 1 { 0.125 } else { -0.0625 }), -4, 4)
+      x = clamp(x + speed * 2, -100, 100)
+      hp = hp + (if (pad & 2) == 2 { 90 } else { -33 })
+      heat = heat + 37
+      lap = lap + 11
+      drag = clamp(drag * 0.75 + 0.125, 0, 1)
+      score = clamp(score + (heat * heat >> 2) + hp, 0, 2000000)
+    }
+  }
+
+  state run whole {
+    on begin(b) {
+      spawn Ship { id: 0 }
+      spawn Ship { id: 1 }
+    }
+  }
+}

@@ -1,26 +1,26 @@
 // Rule: a hex literal of any length is its value, in a real.
 module big_hex
 
-const BIG: f64 = 0x1ffffffffffffffff
+const BIG: f64 = f64(0x1ffffffffffffffff, near)
 
 fn hex_f64_big() -> f64 {
   return BIG
 }
 
 fn hex_f32_big() -> f32 {
-  return 0x1ffffffffffffffff
+  return f32(0x1ffffffffffffffff, near)
 }
 
 fn hex_f64_top() -> f64 {
-  return 0xffffffffffffffff
+  return f64(0xffffffffffffffff, near)
 }
 
 fn hex_f32_top() -> f32 {
-  return 0xffffffffffffffff
+  return f32(0xffffffffffffffff, near)
 }
 
 fn hex_f64_tie() -> f64 {
-  return 0x20000000000000001
+  return f64(0x20000000000000001, near)
 }
 
 fn hex_u64() -> u64 {

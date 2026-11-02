@@ -110,6 +110,38 @@ const Type* Types::list(const Type* elem) {
   return intern(t.name, t);
 }
 
+std::string number_text(Exact raw, int frac) {
+  if (frac == 0) return exact_text(raw);
+  // Every step is a finite decimal, so this is the value itself: floor, then the rest a digit at a time.
+  Exact one = Exact(1) << frac, whole = raw >> frac, part = raw - (whole << frac);
+  bool negative = raw < 0 && part != 0;
+  if (negative) {
+    whole += 1;
+    part = one - part;
+  }
+  std::string out = (negative && whole == 0 ? "-0" : exact_text(whole));
+  if (part == 0) return out;
+  out += ".";
+  for (; part != 0; part = (part * 10) % one) out += char('0' + int(part * 10 / one));
+  return out;
+}
+
+const Type* Types::range(Exact lo, Exact hi, int frac, const std::string& write, bool exact) {
+  Type t;
+  t.kind = TK::Int;
+  std::string span = number_text(lo, frac) + ".." + number_text(hi, frac);
+  t.name = (frac > 0 ? "real in " + span + " step 1/" + std::to_string(1L << frac) : "int in " + span) + (write.empty() ? "" : " " + write) + (exact ? " exact" : "");
+  t.ranged = true;
+  t.lo = lo;
+  t.hi = hi;
+  t.frac = frac;
+  t.write = write;
+  t.exact = exact;
+  t.bits = 64;  // Every range is held in 64 bits for now.
+  t.is_signed = true;
+  return intern(t.name, t);
+}
+
 const Type* Types::of_decl(TK kind, Decl* decl) {
   Type t;
   t.kind = kind;
@@ -124,8 +156,31 @@ bool widens_to(const Type* from, const Type* to) {
   if (from->kind == TK::Float && to->kind == TK::Float) return from->rank <= to->rank;
   if (from->kind != TK::Int || to->kind != TK::Int) return false;
   if (from->frac != to->frac) return false;
+  if (from->ranged || to->ranged) {
+    Bounds a = bounds_of(from), b = bounds_of(to);
+    return a.lo >= b.lo && a.hi <= b.hi;
+  }
   if (from->is_signed == to->is_signed) return from->bits <= to->bits;
   return !from->is_signed && from->bits < to->bits;
+}
+
+std::string exact_text(Exact v) {
+  if (v == 0) return "0";
+  bool negative = v < 0;
+  std::string out;
+  for (; v != 0; v /= 10) {
+    int digit = int(v % 10);
+    out += char('0' + (digit < 0 ? -digit : digit));
+  }
+  if (negative) out += '-';
+  return std::string(out.rbegin(), out.rend());
+}
+
+Bounds bounds_of(const Type* t) {
+  if (t->ranged) return {t->lo, t->hi};
+  int bits = t->bits;
+  if (t->is_signed) return {-(Exact(1) << (bits - 1)), (Exact(1) << (bits - 1)) - 1};
+  return {0, (Exact(1) << bits) - 1};
 }
 
 std::string hex_digits(const std::string& text) {

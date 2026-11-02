@@ -12,6 +12,7 @@
 namespace molten {
 
 extern const char* const kTsRuntime;   // molten.js
+std::string ts_runtime_for(const std::string& code);  // molten.js as a game with this code needs it
 extern const char* const kTsRuntimeTypes;  // molten.d.ts
 extern const char* const kTsRunMain;   // run.mjs, which plays a replay file as the C++ main does
 extern const char* const kTsPage;     // index.html

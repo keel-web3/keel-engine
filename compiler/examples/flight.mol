@@ -175,7 +175,7 @@ fn sectors_in(l: f64) -> f64 {
 }
 
 fn sector_after(s: i32, n: f64) -> i32 {
-  return if n != 0 { i32(f64(s) + n) } else { s }
+  return if n != 0 { i32(f64(s) + n, trunc) } else { s }
 }
 
 fn local_after(l: f64, n: f64) -> f64 {

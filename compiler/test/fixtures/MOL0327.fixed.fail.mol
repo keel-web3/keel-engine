@@ -1,0 +1,5 @@
+// expect: MOL0327 line 4
+module fixture
+fn tenth() -> q8 {
+  return 0.1
+}

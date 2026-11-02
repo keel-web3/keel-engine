@@ -21,7 +21,7 @@ void Checker::declare_local(const std::string& name, const Type* type, bool is_p
   }
   if (find_member(name) != nullptr) d_.add(Code::MOL0205, span, "`" + name + "` hides a member");
   if (c_.module != nullptr && module_names_.count(c_.module->short_name + "." + name) != 0) d_.add(Code::MOL0205, span, "`" + name + "` hides a module-level name");
-  c_.locals.push_back({name, type, is_param});
+  c_.locals.push_back({name, type, is_param, false, {}});
 }
 
 bool Checker::returns_always(const Block& b) const {
@@ -279,6 +279,10 @@ void Checker::statement(Stmt& s) {
         type = t_.error();
       }
       declare_local(s.name, type, false, s.span);
+      if (is_int(type) && s.a->type != nullptr) {
+        c_.locals.back().has_bounds = true;
+        c_.locals.back().bounds = bounds(*s.a);
+      }
       break;
     }
     case SK::Return: {
@@ -290,6 +294,7 @@ void Checker::statement(Stmt& s) {
       const Type* want = c_.piece != nullptr && c_.piece->ret ? resolve(*c_.piece->ret) : nullptr;
       expect(*s.a, want);
       default_type(*s.a);
+      note_return(*s.a);
       break;
     }
     case SK::If: {

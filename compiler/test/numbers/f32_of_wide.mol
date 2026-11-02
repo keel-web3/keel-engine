@@ -2,9 +2,9 @@
 module f32_of_wide
 
 fn f32_i64(a: i64) -> f32 {
-  return f32(a)
+  return f32(a, near)
 }
 
 fn f32_u64(a: u64) -> f32 {
-  return f32(a)
+  return f32(a, near)
 }

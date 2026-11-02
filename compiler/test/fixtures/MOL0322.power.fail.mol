@@ -1,0 +1,5 @@
+// expect: MOL0322 line 4
+module fixture
+fn power() -> i32 {
+  return 2 ^ 40
+}

@@ -1,0 +1,5 @@
+// expect: MOL0324 line 4
+module fixture
+fn zero(a: i32, b: int in 0..3) -> i32 {
+  return rem(a, b)
+}

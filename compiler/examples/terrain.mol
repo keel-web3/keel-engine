@@ -57,9 +57,9 @@ fn noise(x: f64, y: f64, z: f64, seed: u32) -> f64 {
   let dx = x - fx
   let dy = y - fy
   let dz = z - fz
-  let ix = u32(fx)
-  let iy = u32(fy)
-  let iz = u32(fz)
+  let ix = u32(fx, trunc)
+  let iy = u32(fy, trunc)
+  let iz = u32(fz, trunc)
   let u = fade(dx)
   let v = fade(dy)
   let w = fade(dz)
@@ -73,7 +73,7 @@ fn noise(x: f64, y: f64, z: f64, seed: u32) -> f64 {
 // The first `octaves` of the height. All of them is height_at. Fewer is what a far patch shows.
 fn height_to(octaves: i32, at: Vec3, radius: f64, seed: u32) -> f64 {
   let p = at * radius
-  return sum(i in 0..octaves, amplitude(i) * noise(p.x * frequency(i) + 0.5, p.y * frequency(i) + 0.5, p.z * frequency(i) + 0.5, seed + u32(i) * 0x9e3779b9))
+  return sum(i in 0..octaves, amplitude(i) * noise(p.x * frequency(i) + 0.5, p.y * frequency(i) + 0.5, p.z * frequency(i) + 0.5, seed + u32(i, wrap) * 0x9e3779b9))
 }
 
 fn height_at(at: Vec3, radius: f64, seed: u32) -> f64 {

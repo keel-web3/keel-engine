@@ -23,9 +23,10 @@ const Bad kBad[] = {
     {"MOL0301", "const A: bool = 1", "the types differ"},
     {"MOL0302", "return a + b", "`f64(a) + b`: numbers never mix on their own"},
     {"MOL0305", "const A: u8 = 300", "it doesn't fit"},
+    {"MOL0319", "return u8(x)", "say how: `u8(x, wrap)` or `u8(x, clamp)`"},
+    {"MOL0320", "hp = hp - 255", "`max(0, hp - 255)`: a write must fit its range"},
+    {"MOL0323", "return a << n", "prove the count: `a << (n & 7)`"},
     {"MOL0308", "fn f(a: i32) -> i32 {", "return on every path"},
-    {"MOL0309", "let one = two + 1", "lets can't read each other in a circle"},
-    {"MOL0311", "return a == none", "only `T?` can be none"},
     {"MOL0401", "b = b + 1", "only a rule in its kind writes a var"},
     {"MOL0402", "game.said = game.said + 1", "`send` to the owner"},
     {"MOL0403", "prey.team = 1", "`send prey.key hit { ... }`"},
@@ -33,8 +34,6 @@ const Bad kBad[] = {
     {"MOL0406", "return random()", "randomness comes from a seed"},
     {"MOL0407", "rule update {", "name what it does"},
     {"MOL0410", "a = a + 1", "`let` never changes: use `var` or `fold`"},
-    {"MOL0412", "send game hit { a: 1 }", "declare the event on that kind"},
-    {"MOL0414", "spawn B { id: 1 }", "give every `in`"},
     {"MOL0501", "kind A {", "say `tier core`, `feature` or `detail`"},
     {"MOL0510", "return sin(a)", "use your own exact maths in a shader"},
 };
@@ -55,7 +54,7 @@ A run breaks an `always` (MOL0615) or an `expect` (MOL0617) and names the frame 
 
 ## Commands
 
-Paths: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].flight.at`, `Ship.recharge`, `gun.barrel`, `ship(seed: 7, role: fighter).gun[0]`. FILE is an entry `.mol` or a folder, the current one by default.
+Paths: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `ship(seed: 7, role: fighter).gun[0]`. FILE is an entry `.mol` or a folder, the current one by default.
 
 | Command | Answers |
 | --- | --- |
@@ -76,14 +75,12 @@ Paths: `Ship`, `Ship.heat`, `Ship.count`, `Ship[2].flight.at`, `Ship.recharge`, 
 | `explain PATH`, `explain MOLxxxx`, `explain FILE.hpp:LINE` | source beside its C++; a code; the Molten behind a line |
 | `see PATH [FILE] --seed N [--view iso|front|side|top] [-o PNG]` | a part as a picture, and a pixel digest |
 | `see Ship.heat --replay RUN --row N` | a value over a run, as a graph and as numbers |
-| `see Ship --replay RUN [--frame N]` | a table as a map |
 | `diff PATH [FILE] --before OLD_FILE --seed N` | parts and pixels changed from an older copy |
 | `diff --replay RUN --before OLD_ENTRY` | the first frame two versions split, and which values |
 | `targets` | each target, and what's proven |
+| `numbers ENTRY [--target T]` | what each value holds |
 | `fit ENTRY --target T [--budget N]` | kept, lowered, dropped, real costs |
 | `build --target T ENTRY -o DIR [--replay R]` | a ROM of its class's cut |
-
-`diff` exits 3 when they differ.
 
 A run file: `{"schema":"molten-replay@1","entry":"ship.mol","seed":7,"frames":600,"inputs":[...],"expect":[...]}`. An input lands before its frame: `{"frame":10,"set":"input.fire","value":true}`, `{"frame":10,"send":"hit","to":3,"value":{...}}`, `{"frame":0,"spawn":"Ship","value":{...}}`, `{"frame":5,"action":"game.undock","value":{}}`. An expect: `{"frame":600,"path":"Ship[1].shield","equals":4200}`, or `atLeast`, `atMost`. A stub the engine owns goes in `ENTRY.host.hpp` beside the entry.
 
@@ -108,11 +105,11 @@ fn twice(a: f64) -> f64 {         // pure: no state, no clock, no random
 kind Ship {                       // a table
   key id: u32                     // its row key
   tier core                       // core, feature or detail
-  in seed: u32                    // given when it spawns, fixed after
-  var shield: num = 100           // written only by this kind's rules and handlers
+  in seed: u32                    // set at spawn, then fixed
+  var shield: num = 100           // written only by its kind
   let share = shield / 100        // worked out each tick, never stored
   join Ships { shield }           // publishes to the face
-  always shield in 0..100         // checked after every tick of every run
+  always shield in 0..100         // checked after every tick
 
   rule recharge when shield < 100 {   // runs every tick, in file order
     shield = min(100, shield + RATE)
@@ -127,7 +124,8 @@ kind Ship {                       // a table
 - One tick: sends land in key order, rules run in file order, ends and spawns apply, faces are taken. A write is seen at once inside its rule, by other kinds only through a face, a tick later.
 - To change another row, `send KEY event { ... }`. To add one, `spawn Kind { ... }`.
 - A loop with state in a `fn`: `fold(i in 0..n, s = 0, s + i)`. Make a long step a named fn. `for x in list { }` walks; nothing else loops.
-- `T?` is optional: `none`, `if x != none`. `num` is a world number; `f64` and `i32` are exact.
+- `T?` is optional: `none`, `if x != none`.
+- Every `int` and `real` has a range: `int in 0..1000` (`wraps`, `saturates`, `exact`), `real in -8..8 step 1/256`; writes must fit. `u8`..`i64` wrap. A lossy conversion says how: `u8(x, clamp)`. `div` and `rem` are whole.
 - `every 6` on a rule runs it each 6th tick. `tick` is the clock, and `TICK` ticks make a second. `input.fire` and `input.stick` are the player's.
 - `recipe r(seed: u32) { part hull = ... tag armour }` is art from a key. `shader f(a: i32) -> i32 level 2 { }` is checked for the render levels: 1 is exact maths, 2 and 3 whole numbers.
 

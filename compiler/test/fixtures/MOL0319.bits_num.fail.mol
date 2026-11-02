@@ -1,0 +1,5 @@
+// expect: MOL0319 line 4
+module fixture
+fn size(a: num) -> u64 {
+  return u64(a, bits)
+}

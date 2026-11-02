@@ -1,0 +1,6 @@
+// expect: MOL0320 line 5
+module fixture
+
+fn f(a: real in 0..1 step 1/256, b: real in 0..1 step 1/256) -> real in 0..1 step 1/256 {
+  return a + b
+}

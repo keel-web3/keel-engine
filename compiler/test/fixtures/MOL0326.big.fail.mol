@@ -1,0 +1,6 @@
+// expect: MOL0326 line 4
+module fixture
+
+fn f(a: real in 0..1 step 1/33554432) -> i32 {
+  return 0
+}

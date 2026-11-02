@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 const here = dirname(fileURLToPath(import.meta.url))
+process.env.MOLTEN_UNPROVED_SHIFTS = '1'  // A source can't write these any more, and a backend still has to say what they do.
 const compiler = resolve(here, '../..')
 const args = process.argv.slice(2)
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
@@ -33,8 +34,11 @@ const CTYPE = { u8: 'uint8_t', i8: 'int8_t', u16: 'uint16_t', i16: 'int16_t', u3
 function readRule(name) {
   const source = readFileSync(join(here, `${name}.mol`), 'utf8')
   const fns = {}
-  for (const m of source.matchAll(/^fn (\w+)\(([^)]*)\) -> (\w+)/gm)) {
-    fns[m[1]] = { params: m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim()) : [], result: m[3] }
+  // A range is a raw i64 to every engine but a cut, which is given the type as it's written.
+  const held = (type) => type.replace(/^(int|real) in .*$/, 'i64')
+  for (const m of source.matchAll(/^fn (\w+)\(([^)]*)\) -> (.*?) \{$/gm)) {
+    const written = m[2].trim() ? m[2].split(',').map((p) => p.split(':')[1].trim()) : []
+    fns[m[1]] = { params: written.map(held), written, result: held(m[3]), writtenResult: m[3] }
   }
   const noCut = new Set()
   const cases = []
@@ -48,7 +52,7 @@ function readRule(name) {
     if (inputs.length !== fns[fn].params.length) throw new Error(`${name}.vec line ${i + 1}: ${fn} takes ${fns[fn].params.length}`)
     cases.push({ fn, inputs, want: want.trim(), line: i + 1 })
   }
-  const reaches = (c) => !noCut.has(c.fn) && [...fns[c.fn].params, fns[c.fn].result].every((t) => t in INTS && INTS[t][0] <= 32 || t === 'bool')
+  const reaches = (c) => !noCut.has(c.fn) && [...fns[c.fn].written, fns[c.fn].writtenResult].every((t) => t in INTS && INTS[t][0] <= 32 || t === 'bool' || /^(int|real) in /.test(t))
   return { name, source, fns, cases, reaches }
 }
 
@@ -162,16 +166,21 @@ function cutSource(rule, cases, moduleName) {
   const body = rule.source.replace(/^module .*$/m, '').replace(/^\/\/.*$/gm, '')
   const fields = []
   const lines = []
-  const initial = (type, text) => (type === 'q8' ? `${Number(text) / 256}` : type === 'q4' ? `${Number(text) / 16}` : text)
+  const initial = (type, text) => (type === 'q8' ? `${Number(text) / 256}` : type === 'q4' ? `${Number(text) / 16}` : /^real in .* step 1\/(\d+)/.test(type) ? `${Number(text) / Number(/step 1\/(\d+)/.exec(type)[1])}` : text)
   cases.forEach((c, n) => {
     const f = rule.fns[c.fn]
     const names = c.inputs.map((x, i) => {
-      fields.push(`var a${n}_${i}: ${f.params[i]} = ${initial(f.params[i], x)}`)
+      fields.push(`var a${n}_${i}: ${f.written[i]} = ${initial(f.written[i], x)}`)
       return `a${n}_${i}`
     })
-    fields.push(`var r${n}: ${f.result} = ${f.result === 'bool' ? 'false' : '0'}`)
+    fields.push(`var r${n}: ${f.writtenResult} = ${f.result === 'bool' ? 'false' : '0'}`)
     lines.push(`r${n} = ${c.fn}(${names.join(', ')})`)
   })
+  // A rule of one copy is MOL0404, so a lone case gets a second line.
+  if (lines.length === 1) {
+    fields.push('var spin: bool = false')
+    lines.push('spin = !spin')
+  }
   const kind = (head, pad) => [`${pad}kind Row${head} {`, `${pad}  key id: u8`, `${pad}  tier core`, `${pad}  keep gbc 2`, `${pad}  keep n64 2`, ...fields.map((f) => `${pad}  ${f}`), `${pad}  rule step {`, ...lines.map((l) => `${pad}    ${l}`), `${pad}  }`, `${pad}}`].join('\n')
   const state = (head, pad) => `${pad}state run${head} {\n${pad}  on begin(b) {\n${pad}    spawn Row { id: 0 }\n${pad}  }\n${pad}}`
   const cuts = ['gbc', 'n64'].map((t) => `target ${t} {\n${kind(' whole', '  ')}\n${state(' whole', '  ')}\n}`).join('\n\n')
@@ -293,10 +302,16 @@ async function runRule(name) {
 }
 
 const names = readdirSync(here).filter((f) => f.endsWith('.vec')).map((f) => f.slice(0, -4)).filter((n) => !only || only.includes(n))
-if (names.length === 0) note('no rules')
+const proof = !only || only.includes('ranges')
+if (names.length === 0 && !proof) note('no rules')
 rmSync(scratch, { recursive: true, force: true })
 const wide = on.some((b) => roms.includes(b)) ? 1 : 4
 for (let i = 0; i < names.length; i += wide) await Promise.all(names.slice(i, i + wide).map(runRule))
+if (proof) {
+  const ranges = spawnSync('node', [join(here, 'ranges.mjs'), '--bin', bin, '--out', join(scratch, 'ranges')], { encoding: 'utf8' })
+  console.log(ranges.stdout.trim())
+  if (ranges.status !== 0) note('the range proof failed')
+}
 if (!args.includes('--keep')) rmSync(scratch, { recursive: true, force: true })
 console.log(`${held} vectors held on ${on.join(', ')}, ${names.length} rules, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

@@ -34,6 +34,9 @@ struct TargetProfile {
   std::map<std::string, long long> budgets;
   std::map<std::string, std::string> machine;
   std::vector<std::string> proven;
+  int table_bits = 8;  // The least a table column takes: `tableBits`. More only costs bytes, and a test can hold a value wider this way.
+  int word_bits = 32;  // What a range is held in by default: `wordBits`, or what its class has.
+  std::vector<std::string> tester_files;  // What only the owner can supply, under the tester folder: a BIOS, never ours to hold.
   std::string source;  // The file it came from.
 };
 

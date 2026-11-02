@@ -1,0 +1,13 @@
+module fixture
+
+fn masked(a: u32, n: i32) -> u32 {
+  return a << (n & 31)
+}
+
+fn counted(a: u32, n: u8) -> u32 {
+  return a >> (n >> 3)
+}
+
+fn literal(a: u32) -> u32 {
+  return a << 3
+}

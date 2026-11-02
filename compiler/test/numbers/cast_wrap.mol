@@ -1,0 +1,326 @@
+// wrap keeps the low bits, for every pair of widths.
+module cast_wrap
+
+fn w_u8_of_u8(x: u8) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_u8(x: u8) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_u8(x: u8) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_u8(x: u8) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_u8(x: u8) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_u8(x: u8) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_u8(x: u8) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_u8(x: u8) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_u8(x: u8) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_u8(x: u8) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_i8(x: i8) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_i8(x: i8) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_i8(x: i8) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_i8(x: i8) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_i8(x: i8) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_i8(x: i8) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_i8(x: i8) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_i8(x: i8) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_i8(x: i8) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_i8(x: i8) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_u16(x: u16) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_u16(x: u16) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_u16(x: u16) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_u16(x: u16) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_u16(x: u16) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_u16(x: u16) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_u16(x: u16) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_u16(x: u16) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_u16(x: u16) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_u16(x: u16) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_i16(x: i16) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_i16(x: i16) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_i16(x: i16) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_i16(x: i16) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_i16(x: i16) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_i16(x: i16) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_i16(x: i16) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_i16(x: i16) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_i16(x: i16) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_i16(x: i16) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_u32(x: u32) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_u32(x: u32) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_u32(x: u32) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_u32(x: u32) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_u32(x: u32) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_u32(x: u32) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_u32(x: u32) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_u32(x: u32) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_u32(x: u32) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_u32(x: u32) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_i32(x: i32) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_i32(x: i32) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_i32(x: i32) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_i32(x: i32) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_i32(x: i32) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_i32(x: i32) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_i32(x: i32) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_i32(x: i32) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_i32(x: i32) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_i32(x: i32) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_u64(x: u64) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_u64(x: u64) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_u64(x: u64) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_u64(x: u64) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_u64(x: u64) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_u64(x: u64) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_u64(x: u64) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_u64(x: u64) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_u64(x: u64) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_u64(x: u64) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_u8_of_i64(x: i64) -> u8 {
+  return u8(x, wrap)
+}
+
+fn w_i8_of_i64(x: i64) -> i8 {
+  return i8(x, wrap)
+}
+
+fn w_u16_of_i64(x: i64) -> u16 {
+  return u16(x, wrap)
+}
+
+fn w_i16_of_i64(x: i64) -> i16 {
+  return i16(x, wrap)
+}
+
+fn w_u32_of_i64(x: i64) -> u32 {
+  return u32(x, wrap)
+}
+
+fn w_i32_of_i64(x: i64) -> i32 {
+  return i32(x, wrap)
+}
+
+fn w_u64_of_i64(x: i64) -> u64 {
+  return u64(x, wrap)
+}
+
+fn w_i64_of_i64(x: i64) -> i64 {
+  return i64(x, wrap)
+}
+
+fn w_q8_of_i64(x: i64) -> q8 {
+  return q8(x, wrap)
+}
+
+fn w_q4_of_i64(x: i64) -> q4 {
+  return q4(x, wrap)
+}
+
+fn w_q8_of_q4(x: q4) -> q8 {
+  return q8(x, wrap)
+}

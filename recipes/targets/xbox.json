@@ -24,6 +24,7 @@
     "probe": "/root/work/tools/fg/nxdk/bin/nxdk-cc"
   },
   "tester": "xemu",
+  "testerFiles": ["xbox/mcpx.bin", "xbox/bios.bin"],
   "proven": [
     "replay on xemu 0.8.139 with the owner's rav_4627 BIOS, 2026-11-01"
   ],

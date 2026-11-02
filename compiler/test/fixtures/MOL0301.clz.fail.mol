@@ -1,0 +1,5 @@
+// expect: MOL0301 line 4
+module fixture
+fn top(a: int in 0..255) -> i32 {
+  return clz(a)
+}

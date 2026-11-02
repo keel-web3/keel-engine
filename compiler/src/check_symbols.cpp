@@ -126,6 +126,13 @@ const Type* Checker::resolve(const TypeRef& ref) {
   if (ref.elem) {
     const Type* elem = resolve(*ref.elem);
     out = ref.size.empty() ? t_.list(elem) : t_.array(elem, std::stol(ref.size, nullptr, 0));
+  } else if (ref.name == "int" || ref.name == "real") {
+    if (!ref.low) {
+      d_.add(Code::MOL0207, ref.span, "`" + ref.name + "` needs its range, as in `" + ref.name + " in 0..100" + (ref.name == "real" ? " step 1/256" : "") + "`: the range is the point");
+      return t_.error();
+    }
+    out = range_type(ref);
+    if (out == nullptr) return t_.error();
   } else if (const Type* builtin = t_.builtin(ref.name)) {
     out = builtin;
   } else if (Decl* type = named(types_, ref.name, ref.span)) {
@@ -211,7 +218,7 @@ Ctx Checker::ctx_for(Decl* owner, Decl* cut, Module* module) {
   c.sim = owner == nullptr || owner->kind != DK::Screen;
   if (owner != nullptr && owner->kind == DK::Screen && owner->cond) facts_of(*owner->cond, true, c.facts);
   if (owner != nullptr) {
-    for (Param& p : owner->params) c.locals.push_back({p.name, param_type(p), true});
+    for (Param& p : owner->params) c.locals.push_back({p.name, param_type(p), true, false, {}});
   }
   return c;
 }

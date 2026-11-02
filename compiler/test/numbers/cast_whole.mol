@@ -1,0 +1,514 @@
+// trunc, floor, ceil and round pick a whole number, then wrap to the type. NaN and infinity give 0.
+module cast_whole
+
+fn trunc_u8_of_f32(x: f32) -> u8 {
+  return u8(x, trunc)
+}
+
+fn trunc_u8_of_f64(x: f64) -> u8 {
+  return u8(x, trunc)
+}
+
+fn trunc_u8_of_q8(x: q8) -> u8 {
+  return u8(x, trunc)
+}
+
+fn trunc_u8_of_q4(x: q4) -> u8 {
+  return u8(x, trunc)
+}
+
+fn trunc_i8_of_f32(x: f32) -> i8 {
+  return i8(x, trunc)
+}
+
+fn trunc_i8_of_f64(x: f64) -> i8 {
+  return i8(x, trunc)
+}
+
+fn trunc_i8_of_q8(x: q8) -> i8 {
+  return i8(x, trunc)
+}
+
+fn trunc_i8_of_q4(x: q4) -> i8 {
+  return i8(x, trunc)
+}
+
+fn trunc_u16_of_f32(x: f32) -> u16 {
+  return u16(x, trunc)
+}
+
+fn trunc_u16_of_f64(x: f64) -> u16 {
+  return u16(x, trunc)
+}
+
+fn trunc_u16_of_q8(x: q8) -> u16 {
+  return u16(x, trunc)
+}
+
+fn trunc_u16_of_q4(x: q4) -> u16 {
+  return u16(x, trunc)
+}
+
+fn trunc_i16_of_f32(x: f32) -> i16 {
+  return i16(x, trunc)
+}
+
+fn trunc_i16_of_f64(x: f64) -> i16 {
+  return i16(x, trunc)
+}
+
+fn trunc_i16_of_q8(x: q8) -> i16 {
+  return i16(x, trunc)
+}
+
+fn trunc_i16_of_q4(x: q4) -> i16 {
+  return i16(x, trunc)
+}
+
+fn trunc_u32_of_f32(x: f32) -> u32 {
+  return u32(x, trunc)
+}
+
+fn trunc_u32_of_f64(x: f64) -> u32 {
+  return u32(x, trunc)
+}
+
+fn trunc_u32_of_q8(x: q8) -> u32 {
+  return u32(x, trunc)
+}
+
+fn trunc_u32_of_q4(x: q4) -> u32 {
+  return u32(x, trunc)
+}
+
+fn trunc_i32_of_f32(x: f32) -> i32 {
+  return i32(x, trunc)
+}
+
+fn trunc_i32_of_f64(x: f64) -> i32 {
+  return i32(x, trunc)
+}
+
+fn trunc_i32_of_q8(x: q8) -> i32 {
+  return i32(x, trunc)
+}
+
+fn trunc_i32_of_q4(x: q4) -> i32 {
+  return i32(x, trunc)
+}
+
+fn trunc_u64_of_f32(x: f32) -> u64 {
+  return u64(x, trunc)
+}
+
+fn trunc_u64_of_f64(x: f64) -> u64 {
+  return u64(x, trunc)
+}
+
+fn trunc_u64_of_q8(x: q8) -> u64 {
+  return u64(x, trunc)
+}
+
+fn trunc_u64_of_q4(x: q4) -> u64 {
+  return u64(x, trunc)
+}
+
+fn trunc_i64_of_f32(x: f32) -> i64 {
+  return i64(x, trunc)
+}
+
+fn trunc_i64_of_f64(x: f64) -> i64 {
+  return i64(x, trunc)
+}
+
+fn trunc_i64_of_q8(x: q8) -> i64 {
+  return i64(x, trunc)
+}
+
+fn trunc_i64_of_q4(x: q4) -> i64 {
+  return i64(x, trunc)
+}
+
+fn floor_u8_of_f32(x: f32) -> u8 {
+  return u8(x, floor)
+}
+
+fn floor_u8_of_f64(x: f64) -> u8 {
+  return u8(x, floor)
+}
+
+fn floor_u8_of_q8(x: q8) -> u8 {
+  return u8(x, floor)
+}
+
+fn floor_u8_of_q4(x: q4) -> u8 {
+  return u8(x, floor)
+}
+
+fn floor_i8_of_f32(x: f32) -> i8 {
+  return i8(x, floor)
+}
+
+fn floor_i8_of_f64(x: f64) -> i8 {
+  return i8(x, floor)
+}
+
+fn floor_i8_of_q8(x: q8) -> i8 {
+  return i8(x, floor)
+}
+
+fn floor_i8_of_q4(x: q4) -> i8 {
+  return i8(x, floor)
+}
+
+fn floor_u16_of_f32(x: f32) -> u16 {
+  return u16(x, floor)
+}
+
+fn floor_u16_of_f64(x: f64) -> u16 {
+  return u16(x, floor)
+}
+
+fn floor_u16_of_q8(x: q8) -> u16 {
+  return u16(x, floor)
+}
+
+fn floor_u16_of_q4(x: q4) -> u16 {
+  return u16(x, floor)
+}
+
+fn floor_i16_of_f32(x: f32) -> i16 {
+  return i16(x, floor)
+}
+
+fn floor_i16_of_f64(x: f64) -> i16 {
+  return i16(x, floor)
+}
+
+fn floor_i16_of_q8(x: q8) -> i16 {
+  return i16(x, floor)
+}
+
+fn floor_i16_of_q4(x: q4) -> i16 {
+  return i16(x, floor)
+}
+
+fn floor_u32_of_f32(x: f32) -> u32 {
+  return u32(x, floor)
+}
+
+fn floor_u32_of_f64(x: f64) -> u32 {
+  return u32(x, floor)
+}
+
+fn floor_u32_of_q8(x: q8) -> u32 {
+  return u32(x, floor)
+}
+
+fn floor_u32_of_q4(x: q4) -> u32 {
+  return u32(x, floor)
+}
+
+fn floor_i32_of_f32(x: f32) -> i32 {
+  return i32(x, floor)
+}
+
+fn floor_i32_of_f64(x: f64) -> i32 {
+  return i32(x, floor)
+}
+
+fn floor_i32_of_q8(x: q8) -> i32 {
+  return i32(x, floor)
+}
+
+fn floor_i32_of_q4(x: q4) -> i32 {
+  return i32(x, floor)
+}
+
+fn floor_u64_of_f32(x: f32) -> u64 {
+  return u64(x, floor)
+}
+
+fn floor_u64_of_f64(x: f64) -> u64 {
+  return u64(x, floor)
+}
+
+fn floor_u64_of_q8(x: q8) -> u64 {
+  return u64(x, floor)
+}
+
+fn floor_u64_of_q4(x: q4) -> u64 {
+  return u64(x, floor)
+}
+
+fn floor_i64_of_f32(x: f32) -> i64 {
+  return i64(x, floor)
+}
+
+fn floor_i64_of_f64(x: f64) -> i64 {
+  return i64(x, floor)
+}
+
+fn floor_i64_of_q8(x: q8) -> i64 {
+  return i64(x, floor)
+}
+
+fn floor_i64_of_q4(x: q4) -> i64 {
+  return i64(x, floor)
+}
+
+fn ceil_u8_of_f32(x: f32) -> u8 {
+  return u8(x, ceil)
+}
+
+fn ceil_u8_of_f64(x: f64) -> u8 {
+  return u8(x, ceil)
+}
+
+fn ceil_u8_of_q8(x: q8) -> u8 {
+  return u8(x, ceil)
+}
+
+fn ceil_u8_of_q4(x: q4) -> u8 {
+  return u8(x, ceil)
+}
+
+fn ceil_i8_of_f32(x: f32) -> i8 {
+  return i8(x, ceil)
+}
+
+fn ceil_i8_of_f64(x: f64) -> i8 {
+  return i8(x, ceil)
+}
+
+fn ceil_i8_of_q8(x: q8) -> i8 {
+  return i8(x, ceil)
+}
+
+fn ceil_i8_of_q4(x: q4) -> i8 {
+  return i8(x, ceil)
+}
+
+fn ceil_u16_of_f32(x: f32) -> u16 {
+  return u16(x, ceil)
+}
+
+fn ceil_u16_of_f64(x: f64) -> u16 {
+  return u16(x, ceil)
+}
+
+fn ceil_u16_of_q8(x: q8) -> u16 {
+  return u16(x, ceil)
+}
+
+fn ceil_u16_of_q4(x: q4) -> u16 {
+  return u16(x, ceil)
+}
+
+fn ceil_i16_of_f32(x: f32) -> i16 {
+  return i16(x, ceil)
+}
+
+fn ceil_i16_of_f64(x: f64) -> i16 {
+  return i16(x, ceil)
+}
+
+fn ceil_i16_of_q8(x: q8) -> i16 {
+  return i16(x, ceil)
+}
+
+fn ceil_i16_of_q4(x: q4) -> i16 {
+  return i16(x, ceil)
+}
+
+fn ceil_u32_of_f32(x: f32) -> u32 {
+  return u32(x, ceil)
+}
+
+fn ceil_u32_of_f64(x: f64) -> u32 {
+  return u32(x, ceil)
+}
+
+fn ceil_u32_of_q8(x: q8) -> u32 {
+  return u32(x, ceil)
+}
+
+fn ceil_u32_of_q4(x: q4) -> u32 {
+  return u32(x, ceil)
+}
+
+fn ceil_i32_of_f32(x: f32) -> i32 {
+  return i32(x, ceil)
+}
+
+fn ceil_i32_of_f64(x: f64) -> i32 {
+  return i32(x, ceil)
+}
+
+fn ceil_i32_of_q8(x: q8) -> i32 {
+  return i32(x, ceil)
+}
+
+fn ceil_i32_of_q4(x: q4) -> i32 {
+  return i32(x, ceil)
+}
+
+fn ceil_u64_of_f32(x: f32) -> u64 {
+  return u64(x, ceil)
+}
+
+fn ceil_u64_of_f64(x: f64) -> u64 {
+  return u64(x, ceil)
+}
+
+fn ceil_u64_of_q8(x: q8) -> u64 {
+  return u64(x, ceil)
+}
+
+fn ceil_u64_of_q4(x: q4) -> u64 {
+  return u64(x, ceil)
+}
+
+fn ceil_i64_of_f32(x: f32) -> i64 {
+  return i64(x, ceil)
+}
+
+fn ceil_i64_of_f64(x: f64) -> i64 {
+  return i64(x, ceil)
+}
+
+fn ceil_i64_of_q8(x: q8) -> i64 {
+  return i64(x, ceil)
+}
+
+fn ceil_i64_of_q4(x: q4) -> i64 {
+  return i64(x, ceil)
+}
+
+fn round_u8_of_f32(x: f32) -> u8 {
+  return u8(x, round)
+}
+
+fn round_u8_of_f64(x: f64) -> u8 {
+  return u8(x, round)
+}
+
+fn round_u8_of_q8(x: q8) -> u8 {
+  return u8(x, round)
+}
+
+fn round_u8_of_q4(x: q4) -> u8 {
+  return u8(x, round)
+}
+
+fn round_i8_of_f32(x: f32) -> i8 {
+  return i8(x, round)
+}
+
+fn round_i8_of_f64(x: f64) -> i8 {
+  return i8(x, round)
+}
+
+fn round_i8_of_q8(x: q8) -> i8 {
+  return i8(x, round)
+}
+
+fn round_i8_of_q4(x: q4) -> i8 {
+  return i8(x, round)
+}
+
+fn round_u16_of_f32(x: f32) -> u16 {
+  return u16(x, round)
+}
+
+fn round_u16_of_f64(x: f64) -> u16 {
+  return u16(x, round)
+}
+
+fn round_u16_of_q8(x: q8) -> u16 {
+  return u16(x, round)
+}
+
+fn round_u16_of_q4(x: q4) -> u16 {
+  return u16(x, round)
+}
+
+fn round_i16_of_f32(x: f32) -> i16 {
+  return i16(x, round)
+}
+
+fn round_i16_of_f64(x: f64) -> i16 {
+  return i16(x, round)
+}
+
+fn round_i16_of_q8(x: q8) -> i16 {
+  return i16(x, round)
+}
+
+fn round_i16_of_q4(x: q4) -> i16 {
+  return i16(x, round)
+}
+
+fn round_u32_of_f32(x: f32) -> u32 {
+  return u32(x, round)
+}
+
+fn round_u32_of_f64(x: f64) -> u32 {
+  return u32(x, round)
+}
+
+fn round_u32_of_q8(x: q8) -> u32 {
+  return u32(x, round)
+}
+
+fn round_u32_of_q4(x: q4) -> u32 {
+  return u32(x, round)
+}
+
+fn round_i32_of_f32(x: f32) -> i32 {
+  return i32(x, round)
+}
+
+fn round_i32_of_f64(x: f64) -> i32 {
+  return i32(x, round)
+}
+
+fn round_i32_of_q8(x: q8) -> i32 {
+  return i32(x, round)
+}
+
+fn round_i32_of_q4(x: q4) -> i32 {
+  return i32(x, round)
+}
+
+fn round_u64_of_f32(x: f32) -> u64 {
+  return u64(x, round)
+}
+
+fn round_u64_of_f64(x: f64) -> u64 {
+  return u64(x, round)
+}
+
+fn round_u64_of_q8(x: q8) -> u64 {
+  return u64(x, round)
+}
+
+fn round_u64_of_q4(x: q4) -> u64 {
+  return u64(x, round)
+}
+
+fn round_i64_of_f32(x: f32) -> i64 {
+  return i64(x, round)
+}
+
+fn round_i64_of_f64(x: f64) -> i64 {
+  return i64(x, round)
+}
+
+fn round_i64_of_q8(x: q8) -> i64 {
+  return i64(x, round)
+}
+
+fn round_i64_of_q4(x: q4) -> i64 {
+  return i64(x, round)
+}

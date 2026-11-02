@@ -1,0 +1,21 @@
+module fixture
+
+fn whole() -> f32 {
+  return 16777216
+}
+
+fn near_it() -> f32 {
+  return f32(16777217, near)
+}
+
+fn step() -> q8 {
+  return 0.125
+}
+
+fn step_near() -> q8 {
+  return q8(0.1, near)
+}
+
+fn decimal() -> f32 {
+  return 0.1
+}

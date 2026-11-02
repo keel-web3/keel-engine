@@ -1,0 +1,13 @@
+// expect: MOL0320 line 11
+module fixture
+
+kind Ship {
+  key id: u32
+  tier core
+
+  var hp: int in 0..1000 = 100
+
+  rule hurt {
+    hp = hp - 255
+  }
+}

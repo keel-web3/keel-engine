@@ -60,6 +60,7 @@ struct Expr {
   std::vector<std::string> arg_names;
   std::vector<bool> arg_mut;  // Lines up with arg_names: written `mut x`, so this call may change x.
   std::vector<ExprP> parts;
+  std::string word;  // checker: a conversion's word, as in `u8(x, wrap)`. Taken out of kids.
 
   const Type* type = nullptr;  // checker
   bool unwrap = false;         // checker: a checked optional read as its value
@@ -74,6 +75,11 @@ struct TypeRef {
   std::unique_ptr<TypeRef> elem;
   std::string size;  // Array length spelling, empty for a list.
   bool optional = false;
+  // `int in low..high` and `real in low..high step s`, with what a write does and whether anything may round.
+  ExprP low, high;  // A null high is `in 1..`: as far as the type goes.
+  ExprP step;
+  std::string write;  // wraps, saturates or empty
+  bool exact = false;
 };
 using TypeRefP = std::unique_ptr<TypeRef>;
 
