@@ -1,5 +1,5 @@
 {
-  "entry": "flight.mol",
-  "targets": ["browser", "gbc"],
-  "default": "browser"
+  "entry": "@private/native/space/molten/game.mol",
+  "targets": ["steam-mac", "browser"],
+  "default": "steam-mac"
 }

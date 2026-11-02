@@ -1,6 +1,7 @@
 // Live play: build the project's game for a target, then run it there. [private]
 // A project's `play.json` says which game, which targets are on, and which one the Play button uses:
-//   { "entry": "flight.mol", "targets": ["browser", "gbc"], "default": "browser" }
+//   { "entry": "@private/native/space/molten/game.mol", "targets": ["steam-mac", "browser"], "default": "steam-mac" }
+// An entry starting @private/ is under KEEL_PRIVATE_DIR, so the space game is played from where it lives and never copied.
 const { execFile, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
@@ -8,6 +9,7 @@ const path = require('node:path')
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }
 const quiet = { targets: ['browser'], default: 'browser' }
+const privateDir = () => process.env.KEEL_PRIVATE_DIR || ''
 
 // Emulators by builder. An env var names one directly; otherwise the usual places.
 const emulators = {
@@ -31,7 +33,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
   const molten = (args) => new Promise((resolve) => {
-    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter) }
+    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: path.join(userData, 'play-tree') }
     execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })
@@ -105,6 +107,17 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     return me
   }
 
+  // A desktop build is the game's own app, started fresh and in real time rather than on the replay the build used.
+  function onThisComputer(id, app) {
+    if (!app.endsWith('.app')) return { error: 'The desktop build for this target runs on the PC, not here yet' }
+    const bin = path.join(app, 'Contents', 'MacOS')
+    const exe = path.join(bin, fs.readdirSync(bin)[0])
+    const child = spawn(exe, [], { stdio: 'ignore', env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live' } })
+    const me = { id, stop: () => child.kill() }
+    child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
+    return me
+  }
+
   async function start(id) {
     stop()
     const mine = run
@@ -116,13 +129,17 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
     if (!t) return { error: `No target called ${id}` }
     if (!t.ready) return { error: `${t.label}: ${t.why}` }
     if (!s.entry) return { error: 'This project has no game to play yet. Name one as "entry" in play.json.' }
-    const entry = [path.join(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f))
+    const priv = s.entry.startsWith('@private/')
+    if (priv && !privateDir()) return { error: `${s.entry} is in the private repo: set KEEL_PRIVATE_DIR to it` }
+    const entry = priv ? [path.join(privateDir(), s.entry.slice(9))].find((f) => fs.existsSync(f)) : [path.join(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f))
     if (!entry) return { error: `Can't find ${s.entry}` }
+    // The entry's own replay lets a build see every shader the game uses. It isn't played: the game starts fresh.
+    const replay = entry.replace(/\.mol$/, '.replay.json')
     tell({ id, state: 'building' })
     const dir = path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
-    const r = await molten(['build', '--target', id, entry, '-o', dir])
+    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(fs.existsSync(replay) ? ['--replay', replay] : [])])
     if (mine !== run) return { error: 'Stopped' }
     if (!r.ok) { tell({ id, state: 'failed', message: why(r) }); return { error: why(r) } }
     const builder = list.find((x) => x.id === id).builder
@@ -131,7 +148,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell 
       // No input tape yet: the game runs on its own for an hour of ticks.
       if (!fs.existsSync(path.join(dir, 'replay.json'))) fs.writeFileSync(path.join(dir, 'replay.json'), JSON.stringify({ seed: 1, frames: 120 * 3600, inputs: [] }))
       got = inWindow(id, t.label, dir)
-    } else got = inEmulator(id, builder, r.rom)
+    } else if (builder.startsWith('desktop')) got = onThisComputer(id, r.rom)
+    else got = inEmulator(id, builder, r.rom)
     if (got.error) { tell({ id, state: 'failed', message: got.error }); return got }
     running = got
     tell({ id, state: 'playing' })

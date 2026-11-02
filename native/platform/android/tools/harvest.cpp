@@ -79,6 +79,9 @@ class Harvest final : public Gfx {
   Texture default_target() override { return nullptr; }
   void set_default_target_size(int, int) override {}
   bool read_rgba8(Texture, std::vector<std::uint8_t>&, bool) override { return false; }
+  TextureRead begin_read(Texture, const TextureRegion&, std::string*) override { return nullptr; }
+  ReadStatus poll_read(TextureRead, std::vector<std::uint8_t>&) override { return ReadStatus::failed; }
+  void cancel_read(TextureRead) override {}
 
  private:
   std::string dir_;
