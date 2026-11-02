@@ -30,14 +30,73 @@ std::string read_all(const std::string& path) {
   return buffer.str();
 }
 
-void gather(const std::string& path, std::set<Key>& fixes) {
+// The fixes for this file under the active target. False when the project doesn't load: then nothing can be checked.
+bool gather(const std::string& path, std::set<Key>& fixes) {
   Project project;
   Diagnostics diags;
-  if (!load_project({path}, project, diags)) return;
+  if (!load_project({path}, project, diags)) return false;
   check_project(project, diags);
   for (const NumberFix& f : project.number_fixes) {
     if (project.files[size_t(f.span.file)].path == path) fixes.insert({f.span.line, f.span.col, f.span.end_line, f.span.end_col, f.text});
   }
+  return true;
+}
+
+// A module it can't find leaves the casts that use it unjudged, so that stops it too.
+bool numbers_code(Code c) { return (c >= Code::MOL0319 && c <= Code::MOL0328) || c == Code::MOL0203; }
+
+// What still stops this file: everything, when the project doesn't load, or else the number errors in this file
+// that no fix covers and the modules it can't find.
+void still_stopped(const std::string& path, const std::vector<std::string>& targets, Items& stop) {
+  std::set<std::string> seen;
+  auto take = [&](const Items& items, bool all) {
+    for (const auto& item : items) {
+      const Diagnostic& d = item.first;
+      if (!all && !numbers_code(d.code)) continue;
+      std::string key = std::to_string(d.span.file) + ":" + std::to_string(d.span.line) + ":" + std::to_string(d.span.col) + catalog_entry(d.code).name;
+      if (seen.insert(key).second) stop.push_back(item);
+    }
+  };
+  std::vector<std::string> each = {""};
+  each.insert(each.end(), targets.begin(), targets.end());
+  for (const std::string& t : each) {
+    set_active_target(t);
+    Project project;
+    Diagnostics diags;
+    if (!load_project({path}, project, diags)) {
+      take(all_errors(project, diags), true);
+      break;
+    }
+    check_project(project, diags);
+    Items mine;
+    for (const auto& item : all_errors(project, diags)) {
+      if (item.first.span.file >= 0 && project.files[size_t(item.first.span.file)].path == path) mine.push_back(item);
+    }
+    take(mine, false);
+  }
+  set_active_target("");
+}
+
+// Fixes on spans inside one another were each worked from the old text, so only the innermost go in this round.
+// The next round works the outer one again from the new text.
+std::vector<Key> apart(const std::set<Key>& fixes) {
+  auto before = [](int l1, int c1, int l2, int c2) { return l1 < l2 || (l1 == l2 && c1 < c2); };
+  std::vector<Key> out;
+  std::set<std::tuple<int, int, int, int>> spans;
+  for (const Key& f : fixes) {
+    auto [line, col, end_line, end_col, text] = f;
+    if (!spans.insert({line, col, end_line, end_col}).second) continue;  // One fix a span.
+    bool holds_another = false;
+    for (const Key& g : fixes) {
+      auto [gl, gc, gel, gec, gt] = g;
+      if (gl == line && gc == col && gel == end_line && gec == end_col) continue;
+      bool overlaps = before(gl, gc, end_line, end_col) && before(line, col, gel, gec);
+      bool inside = !before(gl, gc, line, col) && !before(end_line, end_col, gel, gec);
+      if (overlaps && (inside || before(line, col, gl, gc))) holds_another = true;
+    }
+    if (!holds_another) out.push_back(f);
+  }
+  return out;
 }
 
 std::vector<size_t> line_starts(const std::string& text) {
@@ -50,13 +109,13 @@ std::vector<size_t> line_starts(const std::string& text) {
 
 }  // namespace
 
-int rewrite_numbers(const std::string& path) {
+int rewrite_numbers(const std::string& path, Items* stop) {
   int done = 0;
+  std::vector<std::string> targets;
   for (int round = 0; round < 32; round += 1) {
     std::set<Key> fixes;
     set_active_target("");
-    gather(path, fixes);
-    std::vector<std::string> targets;
+    if (!gather(path, fixes)) break;
     {
       Project project;
       Diagnostics diags;
@@ -73,8 +132,9 @@ int rewrite_numbers(const std::string& path) {
     if (fixes.empty()) break;
     std::string text = read_all(path);
     std::vector<size_t> starts = line_starts(text);
+    std::vector<Key> now = apart(fixes);
     // Last first, so earlier spans still point at the right place.
-    for (auto it = fixes.rbegin(); it != fixes.rend(); ++it) {
+    for (auto it = now.rbegin(); it != now.rend(); ++it) {
       auto [line, col, end_line, end_col, with] = *it;
       size_t from = starts[size_t(line)] + size_t(col) - 1;
       size_t to = starts[size_t(end_line)] + size_t(end_col) - 1;
@@ -83,6 +143,7 @@ int rewrite_numbers(const std::string& path) {
     }
     std::ofstream(path, std::ios::binary) << text;
   }
+  if (stop != nullptr) still_stopped(path, targets, *stop);
   return done;
 }
 

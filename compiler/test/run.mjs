@@ -217,6 +217,89 @@ fn c(x: q8) -> i32 {
   for (const f of readdirSync(examples).filter((n) => n.endsWith('.mol'))) check(`${f} needs no number rewrite`, molten('fmt', join(examples, f), '--numbers', '--check').code === 0)
 }
 
+// The space game's shapes: a cast inside a cast, and casts in a rule's when, a spawn in a loop, a list and a target's cut.
+{
+  const folder = join(scratch, 'numbers-fmt-shapes')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, 'shapes.mol')
+  writeFileSync(file, `module shapes
+
+event begin { seed: u32 }
+
+const TICK: f64 = 60
+
+fn spread(side: f32) -> [f32] {
+  return list(i in 0..8, f32(i) * side)
+}
+
+fn later(at: i64, roll: f64) -> i64 {
+  return at + i64(60 + i32(roll * 120))
+}
+
+kind Ship {
+  key id: u32
+  tier core
+  keep gbc 2
+  var tick: i64 = 0
+  var wait: i32 = 0
+  var seen: u32 = 0
+  rule cool when wrap(i32(tick), 6) == 0 {
+    wait = i32(round(1.5 * TICK))
+    seen = u32(tick) * 7
+  }
+}
+
+state run {
+  on begin(b) {
+    for i in list(n in 0..3, n) {
+      spawn Ship { id: u32(i) + 1 }
+    }
+  }
+}
+
+kind Spot {
+  key id: u8
+  tier core
+  keep gbc 2
+  var x: f64 = 0
+  var vx: f64 = 0
+  rule move {
+    x = x + vx
+  }
+}
+
+target gbc {
+  kind Spot {
+    key id: u8
+    tier core
+    keep gbc 2
+    var x: q4 = 0
+    var vx: q8 = 0
+    rule move {
+      x = x + q4(vx)
+    }
+  }
+}
+`)
+  check('the shapes have 8 number errors', diagnostics(molten('check', file, '--json'))?.filter((d) => /^MOL03(19|21)$/.test(d.code)).length === 8)
+  const r = molten('fmt', file, '--numbers', '--write')
+  const out = readFileSync(file, 'utf8')
+  check('fmt --numbers writes the shapes', r.code === 0 && out.includes('i64(i64(60 + i32(roll * 120, trunc), wrap))') && out.includes('spawn Ship { id: u32(i, wrap) + 1 }') && out.includes('rule cool when wrap(i32(tick, wrap), 6) == 0') && out.includes('f32(i, near) * side') && out.includes('x = x + q4(vx, floor)'), out)
+  check('the shapes check clean after it', molten('check', file, '--json').code === 0)
+  check('the shapes have nothing left to rewrite', molten('fmt', file, '--numbers', '--check').code === 0)
+  // What stops it is said, not taken for "nothing to rewrite".
+  const lost = join(folder, 'lost.mol')
+  writeFileSync(lost, 'module lost\n\nuse gone.away\n\nfn f(x: i64) -> u8 {\n  return u8(x)\n}\n')
+  const l = molten('fmt', lost, '--numbers', '--check')
+  check('fmt --numbers says a module it can\'t find stops it', l.code === 1 && /MOL0203/.test(l.out + l.err), l.out + l.err)
+  const broken = join(folder, 'broken')
+  mkdirSync(broken, { recursive: true })
+  writeFileSync(join(broken, 'a.mol'), 'module a\n\nuse b\n\nfn f(x: i64) -> u8 {\n  return u8(x)\n}\n')
+  writeFileSync(join(broken, 'b.mol'), 'module b\n\nfn g( -> i32 {\n  return 1\n}\n')
+  const k = molten('fmt', join(broken, 'a.mol'), '--numbers', '--write')
+  check('fmt --numbers says a module that won\'t parse stops it', k.code === 1 && /MOL0/.test(k.out + k.err) && readFileSync(join(broken, 'a.mol'), 'utf8').includes('return u8(x)\n'), k.out + k.err)
+}
+
 // --- Numbers: every line of the doc's Numbers section has vectors and a plant, or a fixture. ---
 
 {
