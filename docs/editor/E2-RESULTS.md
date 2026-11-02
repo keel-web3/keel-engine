@@ -6,14 +6,14 @@ Run 2026-11-01. Code is in `editor/core`, `editor/shell` and `editor/perf`. Raw 
 
 ## Where it stands
 
-**The gate is not fully passed.** Three of its five parts pass. The system table passes most rows, but four are open, listed below. The Linux build ran in a container, not on a real Linux desktop.
+**The gate is not fully passed.** Four of its five parts pass. The system table passes most rows, but three are open, listed below, and the check against the system guides hasn't been done. The Linux build ran in a container, not on a real Linux desktop.
 
 | Gate part | Result |
 | --- | --- |
 | Open a project, undo 1,000 commands from UI and CLI, state matches | Pass on Mac, Windows and Linux |
 | `editor-perf` runs on `yuna-mbp` and reports a baseline | Pass |
 | A 1M-row table holds its frame target | Pass |
-| The system table passes row by row on Mac and Windows | Open, four rows below |
+| The system table passes row by row on Mac and Windows | Open, three rows below |
 | A Linux build runs with the system's title bar | Pass in a container |
 
 ## Tests
