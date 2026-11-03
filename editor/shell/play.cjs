@@ -28,18 +28,36 @@ function lines(stream, each) {
   stream.on('end', () => { if (rest.trim()) each(rest); rest = '' })
 }
 
-// Emulators by builder. An env var names one directly; otherwise the usual places.
+// Emulators to play a console build in on this computer, by the target's tester. The testers themselves run headless on the PC
+// for the replay gate; these are the same emulators' own apps, with a window and keys. An env var names one directly.
+const mac = (app, bin = app) => [`/Applications/${app}.app/Contents/MacOS/${bin}`, `${process.env.HOME}/Applications/${app}.app/Contents/MacOS/${bin}`]
 const emulators = {
-  GBDK: {
-    env: 'KEEL_PLAY_GBC',
-    name: 'SameBoy',
-    paths: {
-      darwin: ['/Applications/SameBoy.app/Contents/MacOS/SameBoy', `${process.env.HOME}/Applications/SameBoy.app/Contents/MacOS/SameBoy`],
-      win32: [`${process.env.LOCALAPPDATA}\\Programs\\SameBoy\\SameBoy.exe`, 'C:\\Program Files\\SameBoy\\SameBoy.exe'],
-      linux: ['/usr/bin/sameboy', '/usr/local/bin/sameboy'],
-    },
-  },
+  sameboy: { env: 'KEEL_PLAY_GBC', name: 'SameBoy', darwin: mac('SameBoy'), win32: [`${process.env.LOCALAPPDATA}\\Programs\\SameBoy\\SameBoy.exe`], linux: ['/usr/bin/sameboy'] },
+  ares: { name: 'ares', darwin: mac('ares'), linux: ['/usr/bin/ares'] },
+  'ares-n64': { name: 'ares', darwin: [...mac('ares'), '/opt/homebrew/bin/mupen64plus'], linux: ['/usr/bin/ares'] },
+  ares16: { name: 'ares', darwin: mac('ares'), linux: ['/usr/bin/ares'] },
+  azahar: { name: 'Azahar', darwin: mac('Azahar') },
+  'azahar-new3ds': { name: 'Azahar', darwin: mac('Azahar') },
+  mgba: { name: 'mGBA', darwin: mac('mGBA'), linux: ['/usr/bin/mgba-qt'] },
+  melonds: { name: 'melonDS', darwin: mac('melonDS') },
+  'pcsx-redux': { name: 'PCSX-Redux', darwin: mac('PCSX-Redux') },
+  dolphin: { name: 'Dolphin', darwin: mac('Dolphin') },
+  ppsspp: { name: 'PPSSPP', darwin: mac('PPSSPPSDL') },
+  flycast: { name: 'Flycast', darwin: mac('Flycast') },
+  cemu: { name: 'Cemu', darwin: mac('Cemu') },
+  xemu: { name: 'xemu', darwin: mac('xemu') },
+  rpcs3: { name: 'RPCS3', darwin: mac('RPCS3', 'rpcs3') },
+  pcsx2: { name: 'PCSX2', darwin: mac('PCSX2') },
 }
+/** The emulator for a tester on this computer: { name, exe } with exe empty when it isn't installed. */
+function emulatorFor(tester) {
+  const e = emulators[tester]
+  if (!e) return null
+  const exe = (e.env && process.env[e.env]) || (e[process.platform] || []).find((p) => fs.existsSync(p)) || ''
+  return { name: exe.endsWith('mupen64plus') ? 'mupen64plus' : e.name, exe }
+}
+// Targets whose game must say how it reaches them, in a `target ID { }` block. Bigger machines take the game as it is.
+const needsBlock = (cls) => cls !== 'modern-gpu' && cls !== 'browser'
 
 function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell, log = () => {} }) {
   let list = null // `molten targets`, read once
@@ -58,6 +76,24 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   })
   const why = (r) => r.diagnostics?.[0]?.message || 'the build failed'
 
+  /** The project's game file on disk, or null. */
+  function entryFile(s) {
+    if (!s.entry) return null
+    if (s.entry.startsWith('@private/')) return privateDir() ? [path.join(privateDir(), s.entry.slice(9))].find((f) => fs.existsSync(f)) ?? null : null
+    return [path.join(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f)) ?? null
+  }
+  /** Which `target ID { }` blocks the game's files have: its folder's, or the entry's alone where games share the folder. */
+  function blocksIn(entry) {
+    const have = new Set()
+    if (!entry) return have
+    const dir = path.dirname(entry)
+    const files = path.resolve(dir) === path.resolve(examples) ? [entry] : fs.readdirSync(dir).filter((f) => f.endsWith('.mol')).map((f) => path.join(dir, f))
+    for (const f of files) {
+      for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\s*target\s+([a-z0-9-]+)\s*\{/gm)) have.add(m[1])
+    }
+    return have
+  }
+
   async function targets() {
     if (!list) {
       if (!fs.existsSync(moltenExe)) return { error: 'The Molten compiler isn\'t built' }
@@ -66,6 +102,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       list = r.targets
     }
     const s = read()
+    const blocks = blocksIn(entryFile(s))
     return {
       entry: s.entry ?? null,
       default: s.default,
@@ -76,10 +113,53 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         devices: phones.kindOf(t.builder) || null,
         device: s.devices?.[t.id] ?? null,
         on: s.targets.includes(t.id),
-        ready: t.builder !== 'none' && !t.locked && t.present !== 'missing',
-        why: t.locked ? 'Needs its private pack' : t.builder === 'none' ? 'No builder yet' : t.present === 'missing' ? `Its tools aren't all here (${t.toolchain})` : t.present,
+        ...state(t, blocks),
       })),
     }
+  }
+
+  // Where a target stands for this game on this computer: whether it can play, why not, what to install, where it runs.
+  function state(t, blocks) {
+    const tools = t.tools ?? []
+    // What Play needs fetched: the toolchain, when the builder can't find one of its own (testers serve the replay gate, not Play).
+    const need = t.present === 'missing' ? tools.filter((x) => x.role === 'toolchain' && (x.state === 'missing' || x.state === 'stale')) : []
+    const elsewhere = !!t.present?.startsWith('on the PC')
+    const emu = needsBlock(t.class) ? emulatorFor(t.tester) : null
+    const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: needsBlock(t.class) && !blocks.has(t.id) }
+    if (t.locked) return { ...out, ready: false, why: 'Needs its private pack' }
+    if (t.builder === 'none') return { ...out, ready: false, why: 'No builder yet' }
+    if (out.noBlock) return { ...out, ready: false, why: `The game has no \`target ${t.id}\` block yet` }
+    if (need.length) return { ...out, ready: false, why: `Needs ${need.map((x) => x.name).join(' and ')} installed` }
+    if (t.present === 'missing') {
+      const manual = tools.find((x) => x.state === 'unpinned')
+      return { ...out, ready: false, why: manual ? `${manual.name} isn't set up here: ${manual.why}` : `Its tools aren't all here (${t.toolchain})` }
+    }
+    return { ...out, ready: true, why: elsewhere ? 'Builds on the PC' : t.present === 'here' ? 'Builds on this computer' : t.present }
+  }
+
+  /** Installs what a target needs with `molten tools install`, saying how far it's got in the Console. */
+  function install(id) {
+    return new Promise((resolve) => {
+      const child = spawn(moltenExe, ['tools', 'install', id, '--json'], { env: { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter) } })
+      let error = ''
+      const shown = new Map()
+      lines(child.stdout, (line) => {
+        let e
+        try { e = JSON.parse(line) } catch { log({ from: id, kind: 'build', text: line }); return }
+        if (e.event === 'plan') log({ from: id, kind: 'info', text: `Installing for ${id}: ${(e.tools ?? []).map((x) => x.name ?? x.tool).join(', ') || 'nothing to do'}` })
+        else if (e.event === 'progress' && e.total) {
+          const tenth = Math.floor((e.done / e.total) * 10)
+          if (shown.get(e.tool) !== tenth) { shown.set(e.tool, tenth); log({ from: id, kind: 'build', text: `${e.tool} ${e.version}: ${(e.done / 1e6).toFixed(1)} of ${(e.total / 1e6).toFixed(1)} MB` }) }
+        } else if (e.event === 'done') log({ from: id, kind: 'info', text: `Installed ${e.tool ?? 'the tools'}${e.version ? ` ${e.version}` : ''}` })
+        else if (e.event === 'needs-file') { error = e.message ?? `${id} needs a file of yours`; log({ from: id, kind: 'warn', text: error }) }
+        else if (e.event === 'error') { error = e.message; log({ from: id, kind: 'error', text: e.message }) }
+      })
+      lines(child.stderr, (text) => log({ from: id, kind: 'build', text }))
+      child.on('exit', (code) => {
+        list = null // what's installed changed
+        resolve(code === 0 ? { ok: true } : { error: error || `Installing for ${id} stopped` })
+      })
+    })
   }
 
   function set(change) {
@@ -128,10 +208,10 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { id, window: w, stop: () => { if (!w.isDestroyed()) w.close(); server.close() } }
   }
 
-  function inEmulator(id, builder, rom) {
-    const e = emulators[builder]
-    const exe = (e && (process.env[e.env] || (e.paths[process.platform] || []).find((p) => fs.existsSync(p))))
-    if (!exe) return { error: `No ${e?.name ?? 'emulator'} found for this target. Install it, or pick another target.` }
+  function inEmulator(id, tester, rom) {
+    const e = emulatorFor(tester)
+    const exe = e?.exe
+    if (!exe) return { error: e ? `${e.name} isn't installed on this computer: install it to play here. The build is at ${rom}` : `No emulator to play this target here yet. The build is at ${rom}` }
     const child = spawn(exe, [rom], { stdio: ['ignore', 'pipe', 'pipe'] })
     talk(child, id)
     const me = { id, stop: () => child.kill() }
@@ -195,7 +275,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (all.error) return all
     const t = all.targets.find((x) => x.id === id)
     if (!t) return { error: `No target called ${id}` }
-    if (!t.ready) return { error: `${t.label}: ${t.why}` }
+    // A missing `target` block goes on to the compiler, which says where and how to add one.
+    if (!t.ready && !t.noBlock) return { error: `${t.label}: ${t.why}` }
     if (!s.entry) return { error: 'This project has no game to play yet. Name one as "entry" in play.json.' }
     const priv = s.entry.startsWith('@private/')
     if (priv && !privateDir()) return { error: `${s.entry} is in the private repo: set KEEL_PRIVATE_DIR to it` }
@@ -232,7 +313,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       got = inWindow(id, t.label, dir)
     } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom) : onThisComputer(id, r.rom)
     else if (phones.kindOf(builder)) got = await onDevice(id, builder, r.rom, s.devices?.[id])
-    else got = inEmulator(id, builder, r.rom)
+    else got = inEmulator(id, list.find((x) => x.id === id).tester, r.rom)
     if (mine !== run) { got.stop?.(); return { error: 'Stopped' } }
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
@@ -261,7 +342,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true }
   }
 
-  return { targets, set, start, stop, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, set, start, stop, install, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

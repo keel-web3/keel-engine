@@ -235,3 +235,7 @@
 .pm-dev{display:flex;align-items:center;gap:6px;padding:0 6px 4px 24px;font-size:11px}
 .pm-dev select{flex:1;min-width:0;height:22px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
 .pm-dev button{width:22px;height:22px;background:none;color:var(--tx2)}
+.pm-note{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:0 10px 6px 24px;font-size:11px;color:var(--tx2)}
+.pm-why{color:var(--am)}
+.pm-install{height:22px;padding:0 8px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans);display:inline-flex;align-items:center;gap:6px}
+.pm-install:disabled{opacity:.6}

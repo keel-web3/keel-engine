@@ -5,7 +5,11 @@ import { maximize, revealPanel } from './Dock'
 import { popover } from './popover'
 import { ipc, status } from './store'
 
-type Target = { id: string; label: string; on: boolean; ready: boolean; why: string; devices: 'ios' | 'android' | null; device: string | null }
+type Need = { name: string; bytes: number; role: string }
+type Target = {
+  id: string; label: string; on: boolean; ready: boolean; why: string; devices: 'ios' | 'android' | null; device: string | null
+  need: Need[]; elsewhere: boolean; noBlock: boolean; emulator: { name: string; exe: string } | null
+}
 type Device = { id: string; label: string; detail: string; kind: string; on: boolean; ready: boolean; why?: string }
 type List = { entry: string | null; default: string; playing: string | null; targets: Target[]; error?: string }
 
@@ -96,6 +100,37 @@ function DevicePick({ t }: { t: Target }) {
 }
 const shown = derived(() => list.value?.targets ?? [])
 
+/** The target KEEL is fetching tools for, if any: one at a time. */
+const installing = state('')
+async function install(t: Target) {
+  installing.value = t.id
+  revealPanel('Console', 'Replay')
+  const r = await ipc.invoke('play-install', t.id)
+  installing.value = ''
+  status.value = r?.error ? `Couldn't install for ${t.label}: ${r.error}` : `Installed what ${t.label} needs`
+  refresh()
+}
+const mb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
+/** Under a target that's on: why it can't play yet, what to install, where it builds, and what it plays in. */
+function Note({ t }: { t: Target }) {
+  const total = () => t.need.reduce((a, x) => a + x.bytes, 0)
+  const where = () => t.emulator ? (t.emulator.exe ? `Plays in ${t.emulator.name}` : `${t.emulator.name} isn't installed on this computer, so Build makes the file only`) : ''
+  return (
+    <div class="pm-note" data-target={t.id} data-testid={`note-${t.id}`}>
+      {!t.ready && <div class="pm-why">{t.why}</div>}
+      {t.ready && t.elsewhere && <div>Builds on the PC</div>}
+      {where() && <div class={t.emulator!.exe ? '' : 'dim3'}>{where()}</div>}
+      {t.need.length > 0 && (
+        <button class="pm-install" data-testid={`install-${t.id}`} disabled={!!installing.value} title={t.need.map((x) => `${x.name} (${mb(x.bytes)})`).join('\n')} onClick={() => install(t)}>
+          {installing.value === t.id ? <><i class="spin" /> Installing…</> : `Install ${t.need.map((x) => x.name.replace(/ [\d.]+$/, '')).join(' and ')}${total() ? ` · ${mb(total())}` : ''}`}
+        </button>
+      )}
+    </div>
+  )
+}
+/** Turned on, a target shows what it lacks; one with no builder or a missing private pack can't be helped from here. */
+const canTurnOn = (t: Target) => t.ready || !(t.why === 'No builder yet' || t.why === 'Needs its private pack')
+
 function Targets({ close }: { close: () => void }) {
   const on = derived(() => shown.value.filter((t) => t.on))
   const off = derived(() => shown.value.filter((t) => !t.on))
@@ -113,12 +148,13 @@ function Targets({ close }: { close: () => void }) {
           <button class="pm-off" title="Turn off" onClick={() => set({ id: t.id, on: false })}>×</button>
         </div>
         {t.devices && t.ready && <DevicePick t={t} />}
+        {(!t.ready || t.elsewhere || t.emulator || t.need.length > 0) && <Note t={t} />}
         </>
       ))}
       <div class="pm-head">Turn on</div>
       <div class="pm-more">
         {off.value.map((t) => (
-          <button key={t.id} class="pm-add" data-target={t.id} disabled={!t.ready} title={t.ready ? `Turn on ${t.label}` : t.why} onClick={() => set({ id: t.id, on: true })}>
+          <button key={t.id} class="pm-add" data-target={t.id} disabled={!canTurnOn(t)} title={t.ready ? `Turn on ${t.label}` : t.why} onClick={() => set({ id: t.id, on: true })}>
             {t.label}{!t.ready && <span class="dim3"> · {t.why}</span>}
           </button>
         ))}
