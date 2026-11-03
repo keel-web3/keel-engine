@@ -5,13 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Shape gallery</title>
     <style>
+      :root { color-scheme: dark; }
       html, body { margin: 0; height: 100%; background: #20242b; overflow: hidden; font: 12px Inter, ui-sans-serif, system-ui, sans-serif; color: #eef; }
-      canvas { display: block; }
+      canvas { display: block; touch-action: none; }
       #labels span { position: fixed; left: 0; top: 0; white-space: nowrap; background: rgba(0, 0, 0, 0.45); padding: 1px 6px; border-radius: 6px; pointer-events: none; }
+      #labels span.on { background: #ffd166; color: #1c1c1c; }
+      #bar, #help, #labels { user-select: none; -webkit-user-select: none; }
+      #bar { position: fixed; left: 10px; top: 10px; right: 260px; display: flex; flex-wrap: wrap; gap: 6px; }
+      #bar label, #panel { background: rgba(10, 12, 16, 0.78); border: 1px solid #3a3f48; border-radius: 8px; }
+      #bar label { display: flex; gap: 5px; align-items: center; padding: 3px 7px; }
+      select { font: inherit; color: inherit; background: #2a2e36; border: 1px solid #4a505b; border-radius: 5px; padding: 1px 3px; }
+      #panel { position: fixed; right: 10px; top: 10px; width: 236px; max-height: calc(100% - 40px); overflow: auto; padding: 8px 10px; box-sizing: border-box; }
+      #panel h2 { margin: 0 0 6px; font-size: 13px; }
+      #panel label { display: grid; grid-template-columns: 1fr; gap: 1px; margin: 5px 0; }
+      #panel label input { width: 100%; grid-column: 1; }
+      #panel output { justify-self: end; margin-top: -30px; opacity: 0.75; font: 11px ui-monospace, Menlo, monospace; }
+      #panel hr { border: 0; border-top: 1px solid #3a3f48; margin: 8px 0; }
+      .modes { display: flex; gap: 2px; }
+      .modes button { font: inherit; color: inherit; background: rgba(10, 12, 16, 0.78); border: 1px solid #3a3f48; padding: 3px 8px; cursor: pointer; }
+      .modes button:first-child { border-radius: 8px 0 0 8px; } .modes button:last-child { border-radius: 0 8px 8px 0; }
+      .modes button.on { background: #ffd166; color: #14161a; border-color: #ffd166; }
+      #panel label.check { display: flex; gap: 6px; align-items: center; }
+      #panel label.check input { width: auto; }
+      #panel .info { opacity: 0.7; margin: 4px 0; }
+      #panel button { font: inherit; color: inherit; background: #2a2f38; border: 1px solid #3a3f48; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+      #help { position: fixed; left: 10px; bottom: 10px; opacity: 0.7; background: rgba(10, 12, 16, 0.6); padding: 3px 8px; border-radius: 6px; }
+      @media (max-width: 640px) { #bar { right: 10px; } #panel { top: auto; bottom: 34px; max-height: 45%; } }
     </style>
   </head>
   <body>
     <div id="labels"></div>
+    <div id="bar"></div>
+    <div id="panel" hidden></div>
+    <div id="help">Click a shape to pick it. Drag its arrows, rings or cubes to move, turn or size it (W, E, R switch; V picks its points, shift for more), or drag the shape itself across the floor. The wheel zooms. Esc or a click on nothing puts it back.</div>
     <script type="module" src="dist/gallery.js"></script>
   </body>
 </html>

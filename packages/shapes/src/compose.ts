@@ -6,6 +6,8 @@ import type { Params, V3 } from "./catalog.ts";
 import { shape, shapeParams } from "./catalog.ts";
 import type { MeshData } from "./mesh.ts";
 import { MAX_DETAIL } from "./mesh.ts";
+import type { Facets } from "./facets.ts";
+import { facetMesh, movedPoints, weld } from "./facets.ts";
 import type { Field } from "./nets.ts";
 import { surfaceNets } from "./nets.ts";
 import { cut, intersect, smoothUnion } from "./sdf.ts";
@@ -24,6 +26,8 @@ export interface Placement {
 export interface ShapeNode extends Placement {
   readonly shape: string;
   readonly params?: Readonly<Record<string, number>>;
+  /** Drawn low-poly on purpose (facets.ts): its own sides at every distance, flat faces, points moved. */
+  readonly facets?: Facets;
 }
 export interface OpNode extends Placement {
   readonly op: "union" | "smooth" | "cut" | "intersect";
@@ -97,7 +101,7 @@ export function boundsOf(node: Node): Bounds {
   let local: Bounds;
   if (isShape(node)) {
     const h = shape(node.shape).half(paramsOf(node));
-    local = { min: [-h[0], -h[1], -h[2]], max: h };
+    local = node.facets?.moves?.length ? facetBounds(node, h) : { min: [-h[0], -h[1], -h[2]], max: h };
   } else {
     const parts = (node.parts as readonly Node[]).map(boundsOf);
     if (node.op === "cut") local = parts[0]!;
@@ -120,6 +124,25 @@ export function boundsOf(node: Node): Bounds {
     }
   }
   return { min: min as unknown as V3, max: max as unknown as V3 };
+}
+
+/** A facetted shape's box: its own, taking in every moved point (the triangles never leave the points' box). */
+const facetBoxes = new Map<string, Bounds>();
+function facetBounds(node: ShapeNode, h: V3): Bounds {
+  const key = JSON.stringify([node.shape, node.params, node.facets]);
+  let b = facetBoxes.get(key);
+  if (!b) {
+    const min = [-h[0], -h[1], -h[2]], max = [h[0], h[1], h[2]];
+    for (const p of facetPoints(node)) for (let i = 0; i < 3; i += 1) {
+      min[i] = Math.min(min[i]!, p[i]!);
+      max[i] = Math.max(max[i]!, p[i]!);
+    }
+    b = { min: min as unknown as V3, max: max as unknown as V3 };
+    // (Held for the few shapes being edited; a long session's old edits drop out.)
+    if (facetBoxes.size > 256) facetBoxes.clear();
+    facetBoxes.set(key, b);
+  }
+  return b;
 }
 
 /** A mesh moved into a placement's frame. */
@@ -161,7 +184,11 @@ export interface MeshOptions {
 export function meshOf(node: Node, options: MeshOptions = {}): MeshData {
   const detail = Math.max(0, Math.min(MAX_DETAIL, Math.round(options.detail ?? 3)));
   const f = frameOf(node);
-  if (isShape(node)) return place(shape(node.shape).mesh(paramsOf(node), detail), f);
+  if (isShape(node)) {
+    // (A facetted shape keeps its own sides at every distance: its look is authored, not a level of detail.)
+    const def = shape(node.shape), p = paramsOf(node);
+    return place(node.facets ? facetMesh(def.mesh(p, { sides: node.facets.sides }), node.facets) : def.mesh(p, detail), f);
+  }
   if (node.op === "union") {
     // (A plain union keeps each part's own triangles: exact, and far cheaper than meshing the field.)
     const inner: MeshOptions = options.cell === undefined ? { detail } : { detail, cell: options.cell / (node.scale ?? 1) };
@@ -170,6 +197,14 @@ export function meshOf(node: Node, options: MeshOptions = {}): MeshData {
   const b = boundsOf(node), size = Math.max(...b.max.map((v, i) => v - b.min[i]!));
   const cell = options.cell ?? size / (12 + detail * 10);
   return surfaceNets(sdfOf(node), b.min, b.max, cell);
+}
+
+/**
+ * A shape's points at a number of sides (its own facets' by default), moves made, in its own frame: what a move
+ * names by number. An editor or an agent picks the ones it wants by where they stand.
+ */
+export function facetPoints(node: ShapeNode, sides = node.facets?.sides ?? 8): V3[] {
+  return movedPoints(weld(shape(node.shape).mesh(paramsOf(node), { sides })), node.facets?.moves);
 }
 
 /**

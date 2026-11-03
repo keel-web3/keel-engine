@@ -6,8 +6,8 @@ generator needs:
 - **Parameters** with names, ranges, defaults and units (`shapeParams`, `shapeSchema`), so an editor draws its
   controls from the catalog and untrusted input is bounded the same way everywhere.
 - **A signed distance** (`sdfOf`), for SDF bodies, the scene kit, collision queries and booleans.
-- **Triangles at any detail** (`meshOf`, levels 0 to 6: 8 to 64 sides round a turn). `detailFor` and
-  `createShapeCache().meshOnScreen` pick the level from the size on screen and make each level once.
+- **Triangles at any detail** (`meshOf`, levels 0 to 6: 8 to 64 sides round a turn, or exact sides as few as 3).
+  `detailFor` and `createShapeCache().meshOnScreen` pick the level from the size on screen and make each level once.
 - **Solids** (`solidsOf`) for the bake mesh pass, physics and the voxel builder: a box, wedge or capsule shape is
   given as itself; anything else is filled into voxels (`fill`) and merged into as few boxes as cover them.
 
@@ -36,6 +36,33 @@ surface, face out, close with no holes, wind consistently and fill the shape's b
 
 `packages/shapes/tools/gallery.html` (build with `node packages/shapes/tools/build.mjs`) draws the whole catalog and
 the booleans through keel/lit. `?detail=0..6` fixes the level and `?wire` shows the triangles.
+
+## Low-poly on purpose
+
+A shape node can carry `facets: { sides, flat?, moves? }`:
+
+- **Sides** sets the number of sides round a turn, from 3 to 256. The level of detail never changes it, because the
+  look is authored. Six sides makes a ball 48 triangles.
+- **Flat** (the default) gives each face its own normal, so every facet reads. With `flat: false`, normals are
+  smoothed only across faces the shape itself smoothed across, so a cylinder's rim stays sharp.
+- **Moves** shift points one at a time. A point is a corner of the welded mesh: every copy of one position, across
+  seams, caps and poles, counts as one point. So moving a point never cracks the surface.
+  - Points are numbered in the order the mesh first reaches them. One shape with the same parameters and sides
+    always numbers them the same way.
+  - `facetPoints(node)` lists them, so an editor or an agent can pick points by where they stand.
+  - Moves on the same point add up. A new number of sides renumbers the points.
+
+The moves change the triangles only. The distance and solids are still the shape's own, and its bounds take in the
+moved points. A faceted shape that gets cut, filled or collided still reads as its smooth self.
+
+`checkNode(input)` checks a node from outside before it is used. It reports every problem at once, each with its
+path and a message saying what would be right: the shapes there are, a parameter's keys and range, a point's
+numbers. Building never needs it, because `shapeParams` bounds what it's given. Checking is for the author: someone
+who asked for a radius of 400 should hear that they didn't get it.
+
+The gallery (`packages/shapes/tools/gallery.html`) edits all of this:
+- The **Low poly** panel sets the sides and flat faces.
+- **Points (V)** shows the points. Click one to pick it, shift-click to add more, and drag the move arrows.
 
 ## Use a shape where a shape is right
 

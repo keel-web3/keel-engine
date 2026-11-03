@@ -5,8 +5,8 @@
 
 import type { V2 } from "./sdf.ts";
 import * as sd from "./sdf.ts";
-import type { MeshData, ProfilePoint } from "./mesh.ts";
-import { MeshBuilder, arc, extrude, line, parametric, revolve, roundedBox, sidesAt, sweep } from "./mesh.ts";
+import type { Detail, MeshData, ProfilePoint } from "./mesh.ts";
+import { MeshBuilder, arc, extrude, line, parametric, revolve, roundedBox, sidesAt, sidesPart, sweep } from "./mesh.ts";
 
 export interface ParamSpec {
   readonly key: string;
@@ -39,7 +39,7 @@ export interface ShapeDef {
   readonly fix?: (p: Record<string, number>) => void;
   half(p: Params): V3;
   sdf(p: Params, x: number, y: number, z: number): number;
-  mesh(p: Params, detail: number): MeshData;
+  mesh(p: Params, detail: Detail): MeshData;
   solids?(p: Params): readonly Solid[];
 }
 
@@ -143,7 +143,7 @@ export const SHAPES: readonly ShapeDef[] = [
     id: "sphere", label: "Sphere", family: "round", distance: "exact", params: [m("radius", "Radius", 0.5)],
     half: (p) => [P(p, "radius"), P(p, "radius"), P(p, "radius")],
     sdf: (p, x, y, z) => sd.sdSphere(x, y, z, P(p, "radius")),
-    mesh: (p, d) => built((b) => revolve(b, [arc(0, 0, P(p, "radius"), -Math.PI / 2, Math.PI / 2, sidesAt(d) / 2)], sidesAt(d))),
+    mesh: (p, d) => built((b) => revolve(b, [arc(0, 0, P(p, "radius"), -Math.PI / 2, Math.PI / 2, sidesPart(d, 2))], sidesAt(d))),
     solids: (p) => [{ kind: "capsule", a: [0, 0, 0], b: [0, 0, 0], r: P(p, "radius") }],
   },
   {
@@ -156,7 +156,7 @@ export const SHAPES: readonly ShapeDef[] = [
       parametric(b, (lat, lon) => {
         const q = [rx * Math.cos(lat) * Math.cos(lon), ry * Math.sin(lat), rz * Math.cos(lat) * Math.sin(lon)];
         return { p: q, n: [q[0]! / (rx * rx), q[1]! / (ry * ry), q[2]! / (rz * rz)] };
-      }, sidesAt(d) / 2, sidesAt(d));
+      }, sidesPart(d, 2), sidesAt(d));
     }),
   },
   {
@@ -172,7 +172,7 @@ export const SHAPES: readonly ShapeDef[] = [
     fix: (p) => { p.round = Math.min(p.round!, p.width! / 2, p.height! / 2, p.depth! / 2); },
     half: (p) => [P(p, "width") / 2, P(p, "height") / 2, P(p, "depth") / 2],
     sdf: (p, x, y, z) => sd.sdBox(x, y, z, P(p, "width") / 2, P(p, "height") / 2, P(p, "depth") / 2, P(p, "round")),
-    mesh: (p, d) => built((b) => roundedBox(b, P(p, "width") / 2, P(p, "height") / 2, P(p, "depth") / 2, P(p, "round"), sidesAt(d) / 4 + 1)),
+    mesh: (p, d) => built((b) => roundedBox(b, P(p, "width") / 2, P(p, "height") / 2, P(p, "depth") / 2, P(p, "round"), sidesPart(d, 4) + 1)),
   },
   {
     id: "cylinder", label: "Cylinder", family: "round", distance: "exact", params: [m("radius", "Radius", 0.5), m("height", "Height", 1)],
@@ -189,7 +189,7 @@ export const SHAPES: readonly ShapeDef[] = [
     sdf: (p, x, y, z) => sd.sdFrustum(x, y, z, P(p, "height") / 2, P(p, "radius"), 0),
     mesh: (p, d) => built((b) => {
       const r = P(p, "radius"), h = P(p, "height") / 2;
-      revolve(b, [line([0, -h], [r, -h]), line([r, -h], [0, h], Math.max(1, sidesAt(d) / 8))], sidesAt(d));
+      revolve(b, [line([0, -h], [r, -h]), line([r, -h], [0, h], sidesPart(d, 8))], sidesAt(d));
     }),
   },
   {
@@ -212,7 +212,7 @@ export const SHAPES: readonly ShapeDef[] = [
     },
     sdf: (p, x, y, z) => sd.sdRoundCone(x, y + (P(p, "top") - P(p, "bottom")) / 2, z, P(p, "bottom"), P(p, "top"), P(p, "length")),
     mesh: (p, d) => built((b) => {
-      revolve(b, [roundConeProfile(P(p, "bottom"), P(p, "top"), P(p, "length"), sidesAt(d) / 4)], sidesAt(d));
+      revolve(b, [roundConeProfile(P(p, "bottom"), P(p, "top"), P(p, "length"), sidesPart(d, 4))], sidesAt(d));
       lift(b, -(P(p, "top") - P(p, "bottom")) / 2);
     }),
   },
@@ -221,7 +221,7 @@ export const SHAPES: readonly ShapeDef[] = [
     half: (p) => [P(p, "radius"), P(p, "length") / 2 + P(p, "radius"), P(p, "radius")],
     sdf: (p, x, y, z) => sd.sdCapsule(x, y, z, P(p, "radius"), P(p, "length") / 2),
     mesh: (p, d) => built((b) => {
-      const r = P(p, "radius"), h = P(p, "length") / 2, q = sidesAt(d) / 4;
+      const r = P(p, "radius"), h = P(p, "length") / 2, q = sidesPart(d, 4);
       revolve(b, [[...arc(0, -h, r, -Math.PI / 2, 0, q), ...arc(0, h, r, 0, Math.PI / 2, q)]], sidesAt(d));
     }),
     solids: (p) => [{ kind: "capsule", a: [0, -P(p, "length") / 2, 0], b: [0, P(p, "length") / 2, 0], r: P(p, "radius") }],
@@ -238,7 +238,7 @@ export const SHAPES: readonly ShapeDef[] = [
     },
     mesh: (p, d) => built((b) => {
       const r = P(p, "radius");
-      revolve(b, [line([0, -r / 2], [r, -r / 2]), arc(0, -r / 2, r, 0, Math.PI / 2, sidesAt(d) / 4)], sidesAt(d));
+      revolve(b, [line([0, -r / 2], [r, -r / 2]), arc(0, -r / 2, r, 0, Math.PI / 2, sidesPart(d, 4))], sidesAt(d));
     }),
   },
   {
@@ -246,7 +246,7 @@ export const SHAPES: readonly ShapeDef[] = [
     fix: (p) => { p.tube = Math.min(p.tube!, p.radius! * 0.999); },
     half: (p) => [P(p, "radius") + P(p, "tube"), P(p, "tube"), P(p, "radius") + P(p, "tube")],
     sdf: (p, x, y, z) => sd.sdTorus(x, y, z, P(p, "radius"), P(p, "tube")),
-    mesh: (p, d) => built((b) => revolve(b, [arc(P(p, "radius"), 0, P(p, "tube"), -Math.PI / 2, (3 * Math.PI) / 2, sidesAt(d) / 2)], sidesAt(d))),
+    mesh: (p, d) => built((b) => revolve(b, [arc(P(p, "radius"), 0, P(p, "tube"), -Math.PI / 2, (3 * Math.PI) / 2, sidesPart(d, 2))], sidesAt(d))),
   },
   {
     id: "tube", label: "Tube", family: "ring", distance: "exact", params: [m("radius", "Radius", 0.5), m("wall", "Wall", 0.1), m("height", "Height", 1)],
@@ -319,7 +319,7 @@ export const SHAPES: readonly ShapeDef[] = [
     half: (p) => [P(p, "width") / 2, P(p, "height") / 2, P(p, "depth") / 2],
     sdf: (p, x, y, z) => sd.extrusion(archSdf(p, x, y), z, P(p, "depth") / 2),
     mesh: (p, d) => built((b) => {
-      extrude(b, archOutline(P(p, "width"), P(p, "height"), P(p, "opening"), P(p, "crown"), sidesAt(d) / 2), P(p, "depth") / 2);
+      extrude(b, archOutline(P(p, "width"), P(p, "height"), P(p, "opening"), P(p, "crown"), sidesPart(d, 2)), P(p, "depth") / 2);
       standUp(b);
     }),
   },
@@ -329,7 +329,7 @@ export const SHAPES: readonly ShapeDef[] = [
     fix: (p) => { p.tube = Math.min(p.tube!, p.radius! * 0.999, p.pitch! * 0.499); },
     half: (p) => [P(p, "radius") + P(p, "tube"), (P(p, "turns") * P(p, "pitch")) / 2 + P(p, "tube"), P(p, "radius") + P(p, "tube")],
     sdf: (p, x, y, z) => sd.sdHelix(x, y, z, P(p, "radius"), P(p, "tube"), P(p, "pitch"), P(p, "turns")),
-    mesh: (p, d) => built((b) => sweep(b, helixCurve(p, sidesAt(d)), P(p, "tube"), Math.max(6, sidesAt(d) / 2))),
+    mesh: (p, d) => built((b) => sweep(b, helixCurve(p, sidesAt(d)), P(p, "tube"), Math.max(6, sidesPart(d, 2)))),
   },
   {
     id: "superquadric", label: "Superquadric", family: "round", distance: "estimate",

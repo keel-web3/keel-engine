@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_DETAIL, SHAPES, boundsOf, createShapeCache, detailFor, fill, meshOf, sdfOf, shape, shapeParams, shapeSchema, solidsOf,
+  MAX_DETAIL, SHAPES, boundsOf, createShapeCache, detailFor, facetPoints, fill, meshOf, sdfOf, shape, shapeParams, shapeSchema, solidsOf,
 } from "../src/index.ts";
 import type { MeshData, Node } from "../src/index.ts";
 
@@ -20,7 +20,7 @@ const cross = (a: number[], b: number[]): number[] => [a[1]! * b[2]! - a[2]! * b
 const dot = (a: number[], b: number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 
 /** Problems with a mesh against its own distance: off the surface, normals in, winding backwards, holes. */
-function check(name: string, m: MeshData, f: Field, size: number, surfaceTol: number): void {
+function check(name: string, m: MeshData, f: Field, size: number, surfaceTol: number, against = true): void {
   const nv = m.positions.length / 3;
   assert.ok(nv > 0 && m.indices.length > 0, `${name}: empty`);
   let off = 0, inward = 0;
@@ -30,8 +30,11 @@ function check(name: string, m: MeshData, f: Field, size: number, surfaceTol: nu
     off = Math.max(off, Math.abs(f(...p)));
     if (f(p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e) <= f(p[0] - n[0] * e, p[1] - n[1] * e, p[2] - n[2] * e)) inward += 1;
   }
-  assert.ok(off <= surfaceTol * size, `${name}: a vertex is ${off.toFixed(5)} off the surface`);
-  assert.equal(inward, 0, `${name}: ${String(inward)} normals point in`);
+  // (A mesh whose points were moved on purpose is checked for winding and closure alone.)
+  if (against) {
+    assert.ok(off <= surfaceTol * size, `${name}: a vertex is ${off.toFixed(5)} off the surface`);
+    assert.equal(inward, 0, `${name}: ${String(inward)} normals point in`);
+  }
   // (Winding and closure, by position: degenerate triangles at poles and apexes don't count.)
   const key = (p: number[]): string => p.map((v) => Math.round(v / (size * 1e-5))).join(",");
   const edges = new Map<string, number>();
@@ -182,4 +185,40 @@ test("detail follows size on screen, and the cache makes each level once", () =>
   cache.meshOnScreen(node, 300);
   cache.meshOnScreen(node, 300);
   assert.equal(cache.size, 2);
+});
+
+test("low-poly facets: few sides close up and face out, flat faces, and moved points stay joined", () => {
+  const failed: string[] = [];
+  for (const def of SHAPES) {
+    const p = shapeParams(def.id), size = Math.max(...def.half(p)) * 2;
+    for (const sides of [3, 4, 5, 6]) {
+      try {
+        const m = meshOf({ shape: def.id, facets: { sides } });
+        check(`${def.id} at ${String(sides)} sides`, m, sdfOf({ shape: def.id }), size, 1, false);
+        // (Flat: every triangle's three normals are one, and it has its own three vertices.)
+        for (let t = 0; t < m.indices.length; t += 3) {
+          const [a, b] = [nrm(m, m.indices[t]!), nrm(m, m.indices[t + 2]!)];
+          assert.ok(dot(a, b) > 0.9999, `${def.id} at ${String(sides)} sides: a face isn't flat`);
+        }
+      } catch (e) { failed.push((e as Error).message.split("\n")[0]!); }
+    }
+  }
+  assert.deepEqual(failed, []);
+
+  // (Fewer sides, fewer triangles: a ball at 6 sides is a small share of one at the lowest level.)
+  const tris = (n: Node): number => meshOf(n).indices.length / 3;
+  assert.ok(tris({ shape: "sphere", facets: { sides: 6 } }) < tris({ shape: "sphere" }) / 4);
+
+  // A point moved: every copy of it moves (no crack), it lands where asked, and the bounds take it in.
+  const cyl: Node & { shape: string } = { shape: "cylinder", params: { radius: 0.5, height: 1 } };
+  const points = facetPoints({ ...cyl, facets: { sides: 6 } });
+  const top = points.findIndex((q) => q[1] > 0.49 && Math.abs(q[0]) + Math.abs(q[2]) > 0.4);
+  assert.ok(top >= 0);
+  const moved = { ...cyl, facets: { sides: 6, moves: [{ point: top, by: [0, 0.3, 0] as const }] } };
+  check("cylinder, a top corner raised", meshOf(moved), sdfOf(cyl), 1, 1, false);
+  check("cylinder, smooth, a top corner raised", meshOf({ ...moved, facets: { ...moved.facets, flat: false } }), sdfOf(cyl), 1, 1, false);
+  const after = facetPoints(moved)[top]!;
+  assert.ok(Math.abs(after[1] - points[top]![1] - 0.3) < 1e-9);
+  assert.ok(boundsOf(moved).max[1] >= after[1] - 1e-9);
+  assert.throws(() => meshOf({ ...cyl, facets: { sides: 6, moves: [{ point: 9999, by: [0, 1, 0] }] } }), /No point 9999/);
 });

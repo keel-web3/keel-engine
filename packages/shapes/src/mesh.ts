@@ -13,7 +13,16 @@ export interface MeshData {
 /** Sides round a full turn at each detail level, 0 (a few pixels) to 6 (filling the screen). */
 export const DETAIL_SIDES = [8, 12, 16, 24, 32, 48, 64] as const;
 export const MAX_DETAIL = DETAIL_SIDES.length - 1;
-export const sidesAt = (detail: number): number => DETAIL_SIDES[Math.max(0, Math.min(MAX_DETAIL, Math.round(detail)))]!;
+/**
+ * How finely to mesh: a level (0 to MAX_DETAIL, see DETAIL_SIDES), or an exact number of sides round a full turn, as
+ * few as 3, for a shape drawn low-poly on purpose.
+ */
+export type Detail = number | { readonly sides: number };
+export const sidesAt = (detail: Detail): number => (typeof detail === "number"
+  ? DETAIL_SIDES[Math.max(0, Math.min(MAX_DETAIL, Math.round(detail)))]!
+  : Math.max(3, Math.min(256, Math.round(detail.sides))));
+/** A share of the sides (a half turn's, a quarter's), never less than one step. */
+export const sidesPart = (detail: Detail, over: number): number => Math.max(1, Math.round(sidesAt(detail) / over));
 
 /** Collects vertices and triangles. */
 export class MeshBuilder {
