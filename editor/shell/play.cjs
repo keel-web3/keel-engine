@@ -429,22 +429,33 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
 
   // Tapes of play, kept with the project so a run can be played again: a bug, a speedrun, a test.
   const tapeDir = () => path.join(project(), 'tapes')
+  // A console's tapes are molten replays: they go where the game keeps its replays, so the gate proves them too.
+  const replayDir = () => {
+    try { const r = JSON.parse(fs.readFileSync(path.join(project(), 'molten.json'), 'utf8')).replays; if (typeof r === 'string') return path.join(project(), r) } catch {}
+    return path.join(project(), 'replays')
+  }
+  const tapeFiles = () => [
+    ...ls(tapeDir()).filter((f) => f.endsWith('.tape')).map((f) => ({ name: f.slice(0, -5), file: path.join(tapeDir(), f) })),
+    ...ls(replayDir()).filter((f) => f.endsWith('.replay.json')).map((f) => ({ name: f.slice(0, -12), file: path.join(replayDir(), f) })),
+  ]
+  const ls = (dir) => { try { return fs.readdirSync(dir) } catch { return [] } }
   function tapes() {
-    try { return fs.readdirSync(tapeDir()).filter((f) => f.endsWith('.tape')).map((f) => ({ name: f.slice(0, -5), at: fs.statSync(path.join(tapeDir(), f)).mtimeMs })).sort((a, b) => b.at - a.at) } catch { return [] }
+    return tapeFiles().map((t) => ({ name: t.name, at: fs.statSync(t.file).mtimeMs })).sort((a, b) => b.at - a.at)
   }
   function saveTape() {
     if (!running?.send) return { error: 'Play inside the editor first' }
-    fs.mkdirSync(tapeDir(), { recursive: true })
+    const dir = running.pixel ? replayDir() : tapeDir()
+    fs.mkdirSync(dir, { recursive: true })
     const d = new Date(), two = (n) => String(n).padStart(2, '0')
     const name = `${running.id} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`
-    running.send(`w ${path.join(tapeDir(), `${name}.tape`)}`)
+    running.send(`w ${path.join(dir, `${name}${running.pixel ? '.replay.json' : '.tape'}`)}`)
     return { ok: true, name }
   }
   function openTape(name) {
     if (!running?.send) return { error: 'Play inside the editor first' }
-    const file = path.join(tapeDir(), `${path.basename(name)}.tape`)
-    if (!fs.existsSync(file)) return { error: `No tape called ${name}` }
-    running.send(`l ${file}`)
+    const t = tapeFiles().find((x) => x.name === path.basename(name) && x.file.endsWith(running.pixel ? '.replay.json' : '.tape'))
+    if (!t) return { error: `No tape called ${name} for this target` }
+    running.send(`l ${t.file}`)
     return { ok: true }
   }
 

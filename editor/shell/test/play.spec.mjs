@@ -160,6 +160,11 @@ test('a Game Boy Color game plays inside the viewport, at its own resolution, an
   await expect.poll(colours, { timeout: 60000 }).toBeGreaterThan(1)
   await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'k 1 Right'))
   await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'k 0 Right'))
+  // A tape saved here is a molten replay, in the game's replays folder, where the gate finds it.
+  const saved = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-tape-save'))
+  const file = path.join(p.project, 'replays', `${saved.name}.replay.json`)
+  await expect.poll(() => fs.existsSync(file), { timeout: 10000 }).toBe(true)
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).schema).toMatch(/^molten-replay/)
   if (process.env.KEEL_SHOTS) await new Promise((ok) => setTimeout(ok, 8000)) // past the boot logo, into the game
   if (process.env.KEEL_SHOTS) await page.getByTestId('Viewport').screenshot({ path: path.join(process.env.KEEL_SHOTS, 'gbc-play-viewport.png') }).catch(() => {})
   await page.getByTestId('play').click()
