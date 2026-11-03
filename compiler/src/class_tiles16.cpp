@@ -519,22 +519,6 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   return job.builder.compile(dir.string(), entry, job.target, nullptr, b.machine, a);
 }
 
-bool load_cut(const std::string& entry, const std::string& target, Project& project, const Args& a, int& code) {
-  set_active_target(target);
-  Diagnostics diags;
-  if (load_project({entry}, project, diags)) check_project(project, diags);
-  Items items = all_errors(project, diags);
-  if (!items.empty()) {
-    code = report(items, a.json, "error", false);
-    return false;
-  }
-  if (!project.cut) {
-    code = tool_error(Code::MOL0516, entry, "this game has no `target " + target + "` block yet, so nothing of it reaches " + target, a.json);
-    return false;
-  }
-  return true;
-}
-
 struct Limit {
   std::string name;
   long long used = 0, budget = 0;
@@ -620,7 +604,7 @@ int run_build_tiles16(const Args& a) {
   const std::string cut = find_class(target->cls)->cut;
   Job job{*target, *tiles16_builder(target->builder)};
   Project project;
-  if (!load_cut(entry, cut, project, a, code)) return code;
+  if (!load_target_cut(entry, *target, "", project, a, code)) return code;
   JsonValue replay;
   bool has_replay = !a.opt("replay").empty();
   if (has_replay) {
@@ -664,7 +648,7 @@ int run_fit_tiles16(const Args& a) {
   if (code != -1) return code;
   Project project;
   const std::string cut = find_class(target->cls)->cut;
-  if (!load_cut(entry, cut, project, a, code)) return code;
+  if (!load_target_cut(entry, *target, "", project, a, code)) return code;
   Job job{*target, *tiles16_builder(target->builder)};
   Planned planned;
   code = plan_fit(job, entry, project, target->budgets, a, planned);

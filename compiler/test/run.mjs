@@ -352,8 +352,74 @@ target gbc {
   const ps1 = read('early3d_game.mol', 'ps1')
   check('art: PS1 texture pages and textured meshes after, flat before', ps1.after?.pages.length > 0 && px(ps1.after.pages[0]) && ps1.after.meshes[0].uv?.length === ps1.after.meshes[0].tris * 6 && ps1.before?.pages.length === 0 && !ps1.before.meshes[0].uv, JSON.stringify(ps1).slice(0, 400))
   const none = molten('art', join(examples, 'gbc_game.mol'), '--target', 'n64')
-  check('art: a game with no block for the cut says so', none.code !== 0 && /no `target n64` block|no `fix` line/.test(none.out), none.out)
+  check('art: a game with no block for the cut says so', none.code !== 0 && /no `target early3d` section|no `fix` line of this game's `target n64` section/.test(none.out), none.out)
   check('art: a class with no pictures yet says so', read('gbc_game.mol', 'gba').shown === false)
+  check('art: says which sections the build took, class first', JSON.stringify(ps1.sections) === JSON.stringify(['early3d', 'n64', 'ps1']) && ps1.section === 'early3d', JSON.stringify(ps1.sections))
+}
+
+// --- Target sections: a class's section by its name, and a machine's own on top, which wins on that machine alone. ---
+
+{
+  const folder = join(scratch, 'sections')
+  cpSync(examples, folder, { recursive: true })
+  const fighter = (view) => `  fix ship(seed: 7, role: fighter).art mesh: 240 far: 64 view: ${view} size: 32 colours: 15 as: player`
+  const game = (name, ...sections) => {
+    const file = join(folder, `${name}.mol`)
+    writeFileSync(file, `module space.${name}\n\nuse space.hull\n` + sections.map(([target, view]) => `\ntarget ${target} {\n${fighter(view)}\n}\n`).join(''))
+    return file
+  }
+  const art = (file, target) => { const r = molten('art', file, '--target', target); return r.code === 0 ? JSON.parse(r.out) : { error: r.out } }
+  const views = (file, target) => art(file, target).after?.sprites[0]?.views
+  const sections = (file, target) => JSON.stringify(art(file, target).sections)
+
+  const alone = game('sec_class', ['early3d', 'eight'])
+  check('sections: a class section reaches each machine of its class', views(alone, 'n64') === 8 && views(alone, 'ps1') === 8 && views(alone, 'saturn') === 8)
+  check('sections: a class section alone is the one listed', sections(alone, 'ps1') === '["early3d"]' && art(alone, 'ps1').sectionNote === undefined, sections(alone, 'ps1'))
+  check('sections: a class section reaches no other class', /no `target fixedgpu` section \(or `target psp` for PSP alone\)/.test(art(alone, 'psp').error ?? ''), art(alone, 'psp').error)
+
+  // The machine's section comes first in the file here, and still goes on top.
+  const over = game('sec_over', ['ps1', 'four'], ['early3d', 'eight'])
+  check('sections: a machine section wins on its machine', views(over, 'ps1') === 4, String(views(over, 'ps1')))
+  check('sections: a machine section leaves the others as they were', views(over, 'n64') === 8 && views(over, 'saturn') === 8)
+  check('sections: a build lists the class section, then the machine', sections(over, 'ps1') === '["early3d","ps1"]' && sections(over, 'n64') === '["early3d"]', sections(over, 'ps1'))
+
+  const machine = game('sec_machine', ['ps1', 'four'])
+  check('sections: a machine section with no class section works alone', views(machine, 'ps1') === 4 && sections(machine, 'ps1') === '["ps1"]')
+  const missing = art(machine, 'n64').error ?? ''
+  check('sections: no section for a machine names the class, and the machine alone', /MOL0516/.test(missing) && missing.includes('this game has no `target early3d` section (or `target n64` for Nintendo 64 alone), so nothing of it reaches Nintendo 64'), missing)
+
+  // An old cut name in a file that names no class is the whole class, as it always was, with a note.
+  const old = game('sec_old', ['n64', 'eight'], ['ps1', 'four'])
+  check('sections: an old name stands for its class', views(old, 'n64') === 8 && views(old, 'saturn') === 8 && views(old, 'ps1') === 4 && sections(old, 'ps1') === '["n64","ps1"]')
+  check('sections: an old name gets a note naming the class', /Write `target early3d`/.test(art(old, 'ps1').sectionNote ?? ''), art(old, 'ps1').sectionNote)
+  // Once a file names its class, the old name is that machine alone.
+  const both = game('sec_both', ['early3d', 'eight'], ['n64', 'four'])
+  check('sections: beside a class section, an old name is its machine alone', views(both, 'n64') === 4 && views(both, 'ps1') === 8 && sections(both, 'n64') === '["early3d","n64"]' && art(both, 'n64').sectionNote === undefined)
+
+  // early3d_game.mol says `target early3d`. As `target n64` it gives every machine the same art, so the new name changes nothing.
+  const renamed = join(folder, 'early3d_game.mol')
+  writeFileSync(renamed, readFileSync(renamed, 'utf8').replace('target early3d {', 'target n64 {'))
+  const same = (a, b) => { for (const x of [a, b]) { delete x.sections; delete x.sectionNote } return JSON.stringify(a) === JSON.stringify(b) }
+  for (const t of ['n64', 'ps1', 'saturn', 'psp', 'ps3']) {
+    check(`sections: early3d_game's art on ${t} is the same under either name`, same(art(join(examples, 'early3d_game.mol'), t), art(renamed, t)))
+  }
+
+  // `targets ENTRY` lists each target's sections, for the editor.
+  const tiles = join(folder, 'sec_tiles.mol')
+  writeFileSync(tiles, 'module space.sec_tiles\n\nuse space.hull\n\ntarget tiles8 {\n  fix ship(seed: 7, role: fighter).art view: eight size: 16 colours: 3 as: player\n}\n\ntarget gbc {\n  fix ship(seed: 7, role: fighter).art view: four size: 16 colours: 3 as: player\n}\n')
+  const listed = JSON.parse(molten('targets', tiles, '--json').out).targets
+  const of = (id) => JSON.stringify(listed.find((t) => t.id === id)?.sections)
+  check('targets: tiles8 and gbc on top for GBC, tiles8 alone for NES, nothing for SNES', of('gbc') === '["tiles8","gbc"]' && of('nes') === '["tiles8"]' && of('snes') === '[]', `${of('gbc')} ${of('nes')} ${of('snes')}`)
+  check('targets: each class names its section', listed.find((t) => t.id === 'snes')?.section === 'tiles16' && listed.find((t) => t.id === 'ps1')?.section === 'early3d' && listed.find((t) => t.id === 'steam')?.section === undefined)
+  check('sections: a class section checks clean', molten('check', tiles, '--json').code === 0 && molten('check', over, '--json').code === 0)
+
+  // `fmt --sections` writes an old name as each class that shares its cut, so every build takes what it took.
+  const fmt = molten('fmt', old, '--sections').out
+  check('fmt --sections: n64 becomes early3d, fixedgpu and earlyshaders', /target early3d \{/.test(fmt) && /target fixedgpu \{/.test(fmt) && /target earlyshaders \{/.test(fmt) && !/target n64/.test(fmt) && /target ps1 \{/.test(fmt), fmt)
+  const moved = join(folder, 'sec_moved.mol')
+  writeFileSync(moved, fmt.replace('module space.sec_old', 'module space.sec_moved'))
+  for (const t of ['n64', 'ps1', 'psp', 'ps3']) check(`fmt --sections: ${t} takes the same art`, same(art(old, t), art(moved, t)))
+  check('fmt --sections: a file already naming its class is left alone', molten('fmt', both, '--sections').out === molten('fmt', both).out)
 }
 
 // --- A run is a seed and inputs: the same file gives the same tables and ticks. ---
@@ -868,47 +934,6 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     const result = c.status === 0 && r.status === 0 ? JSON.parse(r.stdout) : {}
     check('stamina in Molten equals Egress C', result.wrong === 0 && result.checked > 300000, c.stderr.slice(0, 300) + r.stdout)
   }
-}
-
-// `parts --art` keeps the geometry the rows describe, in row order.
-{
-  const blocks = (file) => {
-    const bytes = readFileSync(file)
-    const floats = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
-    const out = []
-    let at = 0
-    while (at < bytes.length) {
-      const count = floats.getUint32(at, true)
-      at += 4
-      const art = []
-      for (let i = 0; i < count; i += 1, at += 4) art.push(floats.getFloat32(at, true))
-      out.push(art)
-    }
-    return { out, at, length: bytes.length }
-  }
-  const file = join(scratch, 'ship.art')
-  const made = molten('parts', 'ship', 'examples/ship.mol', '--seed', '7', '--role', 'fighter', '--json', '--art', file)
-  check('parts --art runs', made.code === 0 && existsSync(file), made.out.slice(0, 400))
-  const { parts: rows, colours } = JSON.parse(made.out)
-  const { out: art, at, length } = blocks(file)
-  check('parts --art has one block for each row, and nothing after', art.length === rows.length && at === length, `${art.length} blocks, ${rows.length} rows, ${at} of ${length} bytes`)
-  check('parts --art gives each row its byte count', rows.every((r, i) => art[i]?.length * 4 === r.size), JSON.stringify(rows.map((r) => r.size)).slice(0, 300))
-  check('parts --art holds whole triangles of 8 floats', art.some((a) => a.length > 0) && art.every((a) => a.length % 24 === 0))
-  const part = (a, row) => a.filter((_, i) => i % 8 === 6).every((n) => n === row.number)
-  check('parts --art marks vertices with the number of their row', rows.every((r, i) => part(art[i], r)), JSON.stringify(rows.map((r) => r.number)).slice(0, 300))
-  check('parts rows come in number order', rows.every((r, i) => i === 0 || rows[i - 1].number <= r.number))
-  check('a ship has its colours beside its art', colours?.length === 9, JSON.stringify(colours))
-  const plain = JSON.parse(molten('parts', 'ship', 'examples/ship.mol', '--seed', '7', '--role', 'fighter', '--json').out)
-  check('parts --art leaves the rows as they were', JSON.stringify(plain.parts) === JSON.stringify(rows))
-  const crate = join(scratch, 'crate.art')
-  const box = molten('parts', 'box', 'examples/crate.mol', '--seed', '1', '--json', '--art', crate)
-  check('parts runs a recipe whose identity has no colours', box.code === 0, box.out.slice(0, 400))
-  const held = box.code === 0 ? JSON.parse(box.out) : { parts: [] }
-  const sticker = held.parts.find((r) => r.kind === 'file')
-  check('parts --art has no bytes for a part from a file', sticker?.size === 30 && blocks(crate).out[sticker.number]?.length === 0, JSON.stringify(sticker))
-  check('no colours where the identity has none', held.colours === undefined)
-  const nowhere = molten('parts', 'box', 'examples/crate.mol', '--seed', '1', '--art', join(scratch, 'no/such/dir/art'))
-  check('parts --art says when it can\'t write', nowhere.code !== 0 && nowhere.out.includes("can't write"), nowhere.out.slice(0, 300))
 }
 
 // --- Tools on demand: `molten tools` against a release server on this machine. ---

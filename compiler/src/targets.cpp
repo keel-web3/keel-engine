@@ -14,6 +14,8 @@
 #include <filesystem>
 #include <sstream>
 
+#include "check.hpp"
+#include "target.hpp"
 #include "target_tools.hpp"
 #include "tiles16.hpp"
 
@@ -48,6 +50,32 @@ const TargetClass* find_class(const std::string& id) {
     if (c.id == id) return &c;
   }
   return nullptr;
+}
+
+bool load_target_cut(const std::string& entry, const TargetProfile& t, const std::string& section, Project& project, const Args& a, int& code) {
+  if (section.empty()) set_active_build(t.cls, t.id);
+  else set_active_target(section);
+  Diagnostics diags;
+  if (load_project({entry}, project, diags)) check_project(project, diags);
+  Items items = all_errors(project, diags);
+  if (!items.empty()) {
+    code = report(items, a.json, "error", false);
+    return false;
+  }
+  if (!project.cut) {
+    std::string wanted = section.empty() ? class_section(t.cls) : section;
+    std::string alone = section.empty() && wanted != t.id ? " (or `target " + t.id + "` for " + t.label + " alone)" : "";
+    code = tool_error(Code::MOL0516, entry, "this game has no `target " + wanted + "` section" + alone + ", so nothing of it reaches " + t.label, a.json);
+    return false;
+  }
+  return true;
+}
+
+void report_sections(const Project& project, JsonValue& out) {
+  JsonValue& list = out.set("sections");
+  list.kind = JsonValue::Arr;
+  for (const std::string& s : project.sections) list.items.push_back(json_text(s));
+  if (!project.section_note.empty()) out.set("sectionNote") = json_text(project.section_note);
 }
 
 std::string exe_path() {
@@ -333,6 +361,17 @@ int run_targets(const Args& a) {
     v.set("id") = json_text(t.id);
     v.set("label") = json_text(t.label);
     v.set("class") = json_text(t.cls);
+    // The section a game writes for this class, and with an entry, the sections its build takes, class first.
+    const std::string section = class_section(t.cls);
+    if (!section.empty()) v.set("section") = json_text(section);
+    if (a.plain.size() == 1 && !section.empty()) {
+      set_active_build(t.cls, t.id);
+      Project project;
+      Diagnostics diags;
+      load_project({a.plain[0]}, project, diags);
+      report_sections(project, v);
+      set_active_build("", "");
+    }
     v.set("lane") = json_text(t.lane);
     v.set("builder") = json_text(builder_of(t, pack) != nullptr ? builder_of(t, pack)->name : "none");
     v.set("toolchain") = json_text(t.toolchain.name);

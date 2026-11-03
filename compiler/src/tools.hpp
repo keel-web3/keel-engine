@@ -21,6 +21,7 @@ struct Args {
   bool json = false;
   bool write = false;
   bool numbers = false;
+  bool sections = false;  // fmt: old cut names become class sections.
   bool check = false;
   bool partial = false;
   bool keep_all = false;
