@@ -7,9 +7,28 @@
 
 namespace molten {
 
+// A target a project ships on, as molten.json names it: a machine, a class or a lane (open, homebrew, licensed,
+// store), and what it does differently there.
+struct ProjectTarget {
+  std::string name;    // As written.
+  std::string entry;   // Its own entry, resolved like `entry`, or empty for the project's.
+  std::string replay;  // The replay that proves it, resolved, or empty.
+};
+
 struct ProjectFile {
   bool found = false;
+  int version = 1;     // molten-project@1 or @2.
   std::string path;    // The molten.json itself.
+  std::string dir;     // Its folder.
+  // @2: the game as a project, the way an editor opens it. Paths are resolved like root.
+  std::string name, title;
+  std::string entry;    // The file a build starts at.
+  std::string host;     // Where ENTRY.host.hpp, ENTRY.app.cpp and the rest are found. Defaults to the entry's folder.
+  std::string replays;  // Where its replays are. Defaults to the entry's folder.
+  std::string replay;   // The one a plain run plays.
+  std::string assets;   // Its art, sound and data, or empty.
+  std::string saves;    // The id its saved games keep under, or empty.
+  std::vector<ProjectTarget> targets;
   std::string root;    // The module root, as a path: the file's folder joined with "root".
   std::string prefix;  // The module prefix the root stands for, or empty.
   std::vector<std::string> paths;  // More folders a `use` looks in, after the project's own: "paths", resolved.
@@ -24,6 +43,9 @@ ProjectFile find_project_file(const std::string& path);
 // Where module `name` lives under a project's root, or empty when the prefix doesn't cover it.
 std::string module_path(const ProjectFile& project, const std::string& name);
 
+// The engine checkout this molten was built in, else ~/.keel/engine, else empty: what ${KEEL_ENGINE} means unset.
+std::string engine_folder();
+
 // `${NAME}` replaced by the environment's NAME, and `${NAME:-text}` by text when NAME isn't set. Sets `error` and
 // returns empty when a NAME with no fallback isn't set.
 std::string expand_vars(const std::string& text, std::string& error);
@@ -31,6 +53,13 @@ std::string expand_vars(const std::string& text, std::string& error);
 // Whether `file` sits under one of the project's module paths and not under its own root: a module the project
 // uses but doesn't own, so lint and fmt leave it alone.
 bool from_module_path(const ProjectFile& project, const std::string& file);
+
+// A file that goes with an entry by its name, such as ENTRY.host.hpp or ENTRY.app.cpp: in its project's host folder
+// when molten.json names one and the file is there, else beside the entry.
+std::string sidecar_path(const std::string& entry, const std::string& suffix);
+
+// Where an entry's replays are: its project's replays folder, else the entry's own folder.
+std::string replays_folder(const std::string& entry);
 
 // Every .mol under `dir`, sorted, skipping hidden folders, build/ and node_modules/.
 std::vector<std::string> mol_files_under(const std::string& dir);

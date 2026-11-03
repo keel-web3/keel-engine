@@ -2,6 +2,7 @@
 // lower_cpp.cpp is the model. A piece here says what its C++ twin says, with three differences a reader should keep in mind:
 // integers wrap by their type at every step, 64-bit integers are BigInt, and a value is never changed in place, so a
 // write to part of a struct or list makes a new one and everything else can share.
+#include "project_file.hpp"
 #include "lower_ts.hpp"
 
 #include <regex>
@@ -2417,7 +2418,7 @@ int run_build_browser(const Args& a) {
   std::ofstream(dir / "game.js", std::ios::binary) << lowered.code;
   std::ofstream(dir / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
   std::ofstream(dir / "index.html", std::ios::binary) << kTsPage;
-  fs::path host = fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js");
+  fs::path host = sidecar_path(entry, ".host.js");
   bool has_host = false;
   std::string host_text = read_file(host.string(), &has_host);
   std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : std::string(kTsHost));

@@ -57,7 +57,10 @@ function startServer(context, status) {
   const config = vscode.workspace.getConfiguration('molten')
   if (!config.get('lsp', true)) return null
   const folder = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0]
-  const client = new LspClient(moltenPath(config.get('path', '')), ['lsp'], { cwd: folder ? folder.uri.fsPath : undefined })
+  // molten.engine: what ${KEEL_ENGINE} means in molten.json, for a VS Code that didn't start from a shell that sets it.
+  const engine = config.get('engine', '')
+  const env = engine ? { ...process.env, KEEL_ENGINE: engine } : process.env
+  const client = new LspClient(moltenPath(config.get('path', '')), ['lsp'], { cwd: folder ? folder.uri.fsPath : undefined, env })
   const lint = vscode.languages.createDiagnosticCollection('molten')
   const published = new Map()  // uri -> the server's diagnostics, so a quick fix can send back their data.
   context.subscriptions.push(lint, { dispose: () => client.shutdown() })
@@ -65,7 +68,7 @@ function startServer(context, status) {
   // Module folders for a project whose molten.json names none: the same as MOLTEN_PATH on the command line.
   const modulePaths = config.get('modulePaths', []).filter((p) => typeof p === 'string' && p.length > 0)
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
-    if (e.affectsConfiguration('molten.modulePaths') || e.affectsConfiguration('molten.path') || e.affectsConfiguration('molten.lsp')) {
+    if (e.affectsConfiguration('molten.modulePaths') || e.affectsConfiguration('molten.engine') || e.affectsConfiguration('molten.path') || e.affectsConfiguration('molten.lsp')) {
       vscode.window.showInformationMessage('Molten: reload the window to start molten lsp with the new settings.')
     }
   }))

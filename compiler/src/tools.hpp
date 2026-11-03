@@ -51,6 +51,9 @@ int usage(const std::string& message, bool json);
 int run_fmt_paths(const Args& a);  // fmt_tool.cpp: stdin, folders and projects
 int run_lint(const Args& a);       // lint.cpp
 int run_lsp(const Args& a);        // lsp.cpp: the language server, over stdio
+int run_project(const Args& a);    // project_tool.cpp: a project as an editor opens it
+int run_new(const Args& a);        // project_tool.cpp: a new project, empty or from an example
+int run_examples(const Args& a);   // project_tool.cpp: the examples to start from
 Items visible(const Project& project, Diagnostics& diags);
 Items all_errors(const Project& project, Diagnostics& diags);
 std::string shell_quote(const std::string& s);

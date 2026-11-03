@@ -1,6 +1,6 @@
 #!/bin/sh
 # A Molten game to an APK: harvest its shader text on this machine, compile that ahead, then build. `molten build --target android` runs this.
-# Usage: build_game.sh GAME_FILE ENTRY_DIR SOURCE_DIR OUT_DIR [REPLAY]
+# Usage: build_game.sh GAME_FILE GAME_DIR SOURCE_DIR OUT_DIR [REPLAY]   GAME_DIR is where the game file's headers are: its host folder
 # KEEL_APK_BUILD keeps the native trees somewhere that outlives OUT_DIR, so one more build costs seconds.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
