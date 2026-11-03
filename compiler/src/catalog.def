@@ -96,7 +96,7 @@ ENTRY(MOL0418, "hidden write through a call", "A call that changes its argument 
 ENTRY(MOL0419, "mut with no write", "`mut` means this call changes this argument, and only a stub fn can. A fn is pure.", "Remove `mut`, or return the new value and assign it.", false)
 
 // Levels, targets and art.
-ENTRY(MOL0501, "missing level", "A kind or screen has no parent, so it has to say how much it matters.", "Write its level before it: `core kind Ship`, or `faithful`, `close`, `loose` or `extra`.", false)
+ENTRY(MOL0501, "missing level (retired)", "Retired: a kind or screen with no level is `core`, like every other piece, so nothing raises this any more. It was `missing tier`.", "Nothing to do. Write `faithful`, `close`, `loose` or `extra` before a piece that may be looser.", false)
 ENTRY(MOL0502, "unknown tier", "The old tiers are core, feature and detail, which are the levels core, faithful and extra.", "Write the level before the piece instead: `molten fmt --weights` does it.", false)
 ENTRY(MOL0503, "else needs a looser level", "An else stands in where the main value can't go, so only a faithful, close or loose line has one. core never drops, and extra just drops.", "Write `faithful`, `close` or `loose` before the line, or remove the else.", false)
 ENTRY(MOL0504, "unknown target", "Targets come from a fixed list, so a typo can't make a cut that never applies.", "Use a target such as desktop, phone, n64, gbc, browser, web, chain, steam, apple, android, switch or server.", false)

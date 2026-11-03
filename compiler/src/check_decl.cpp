@@ -894,13 +894,8 @@ void Checker::check_kind(Decl& d) {
   banned_decl(d.name, d.span);
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
-  bool has_tier = false;
-  for (DeclP& m : d.members) {
-    m->owner = &d;
-    has_tier = has_tier || m->kind == DK::Tier;
-  }
-  has_tier = has_tier || d.weight >= 0 || (d.group != 0 && d.group_weight >= 0);
-  if (!has_tier) d_.add(Code::MOL0501, d.span, d.name + " has no level: write `core`, `faithful`, `close`, `loose` or `extra` before it");
+  // No level is `core`, like any other piece (MOL0501 is retired).
+  for (DeclP& m : d.members) m->owner = &d;
   for (DeclP& m : d.members) check_member(*m);
 }
 
@@ -917,13 +912,8 @@ void Checker::check_screen(Decl& d) {
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
   if (d.cond) condition(*d.cond);
-  bool has_tier = false;
-  for (DeclP& m : d.members) {
-    m->owner = &d;
-    has_tier = has_tier || m->kind == DK::Tier;
-  }
-  has_tier = has_tier || d.weight >= 0 || (d.group != 0 && d.group_weight >= 0);
-  if (!has_tier) d_.add(Code::MOL0501, d.span, d.name + " has no level: write `core`, `faithful`, `close`, `loose` or `extra` before it");
+  // No level is `core`, like any other piece (MOL0501 is retired).
+  for (DeclP& m : d.members) m->owner = &d;
   for (DeclP& m : d.members) check_member(*m);
 }
 

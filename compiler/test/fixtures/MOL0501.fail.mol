@@ -1,5 +1,0 @@
-// expect: MOL0501 line 3
-module fixture
-kind A {
-  key id: u32
-}

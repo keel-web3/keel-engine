@@ -502,6 +502,30 @@ std::vector<const TargetProfile*> enabled_pipelines(const std::vector<std::strin
   return out;
 }
 
+// The files whose pieces are this game's: what the entry asks for and what it uses, never through `stubs`, which reaches
+// back into other games for their types. The same walk apply_target makes for the sections a build takes.
+std::set<int> own_files(const Project& project) {
+  std::set<int> files;
+  std::set<const Module*> seen;
+  std::vector<const Module*> walk;
+  for (const auto& m : project.modules) {
+    if (project.files[size_t(m->file)].requested) walk.push_back(m.get());
+  }
+  while (!walk.empty()) {
+    const Module* at = walk.back();
+    walk.pop_back();
+    if (!seen.insert(at).second) continue;
+    files.insert(at->file);
+    for (const DeclP& d : at->decls) {
+      if (d->kind != DK::Use) continue;
+      for (const auto& m : project.modules) {
+        if (m->name == d->name && m->name != "stubs") walk.push_back(m.get());
+      }
+    }
+  }
+  return files;
+}
+
 SupportGrid support_grid(const std::vector<std::string>& paths, const std::vector<const TargetProfile*>& pipelines, bool lower) {
   SupportGrid grid;
   grid.entry = paths.empty() ? "" : paths[0];
@@ -515,8 +539,10 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
   ProjectFile layout = find_project_file(paths.empty() ? "." : paths[0]);
   Weights w(base);
   std::vector<const Decl*> decls;
+  std::set<int> own = own_files(base);
   for (const Decl* d : w.all()) {
     if (!is_row(*d, w)) continue;
+    if (own.count(d->span.file) == 0) continue;  // Another game's, reached only through stubs.
     // A piece of another module the game only uses through a path isn't its own to report.
     if (size_t(d->span.file) >= base.files.size() || base.files[size_t(d->span.file)].external) continue;
     Weights::Of of = w.of(*d);
@@ -650,7 +676,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
         }
       } else if (pipe.cut && (top->kind == DK::Kind || top->kind == DK::State || top->kind == DK::Screen)) {
         // A cartridge holds only what its sections bring whole.
-        std::string why = label + " builds only what its sections bring whole, and `" + top->name + "` isn't one: write `" + what_word(*top) + " " + top->name + " whole` in `target " + where + "`";
+        std::string why = label + " builds only what its sections bring whole, and `" + top->name + "` isn't one: write `" + what_word(*top) + " " + top->name + " whole` in `target " + t->id + "`";
         if (need) fail("MOL0525", why);
         else if (weight == 0) fail("MOL0524", why);
         else cell.outcome = "dropped", cell.why = why;
@@ -665,7 +691,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
           cell.line = sheet->span.line;
           cell.why = "baked at build time as a sheet: view " + sheet->view + ", " + std::to_string(sheet->size) + " pixels, " + std::to_string(sheet->colours) + " colours";
         } else if (need) {
-          fail("MOL0525", label + " can't run a recipe, and nothing bakes this one: add `fix " + d.name + "(...).art view: ...` to `target " + where + "`");
+          fail("MOL0525", label + " can't run a recipe, and nothing bakes this one: add `fix " + d.name + "(...).art view: ...` to `target " + t->id + "`");
         } else {
           cell.outcome = weight == 4 ? "dropped" : "exact";
           cell.why = "nothing in " + label + "'s build bakes or reads it";
@@ -681,7 +707,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
           if (weight == 4 && !need) cell.outcome = "dropped", cell.why = why;
           else fail(need ? "MOL0525" : catalog_entry(p.code).name, why);
         } else if (need && pipe.cut && uses_reals(d)) {
-          fail("MOL0525", label + " holds real numbers only as fixed point, and `need` says that isn't enough: give it a part in `target " + where + "`");
+          fail("MOL0525", label + " holds real numbers only as fixed point, and `need` says that isn't enough: give it a part in `target " + t->id + "`");
         } else {
           cell.outcome = "exact";
           cell.why = "runs as written";
@@ -730,8 +756,22 @@ std::vector<std::pair<Diagnostic, std::string>> grid_problems(const SupportGrid&
         }
       }
       if (owner_failed) continue;
-      if (cell.code == "MOL0525") needs += std::string(needs.empty() ? "" : "; ") + pipe.id + ": " + cell.why;
-      else if (cell.weight == 0 && cell.code == "MOL0524") unmet += std::string(unmet.empty() ? "" : "; ") + pipe.id + ": " + cell.why;
+      // Missing on every enabled machine of a class, the fix is the class's section; on one, that machine's.
+      std::string why = cell.why;
+      std::string section = class_section(pipe.cls);
+      std::string mine = "`target " + pipe.id + "`";
+      if (!section.empty() && why.find(mine) != std::string::npos) {
+        int of_class = 0, failed = 0;
+        for (size_t q = 0; q < grid.pipelines.size(); q += 1) {
+          const SupportPipeline& other = grid.pipelines[q];
+          if (other.cls != pipe.cls || !other.checked || !other.reached) continue;
+          of_class += 1;
+          if (row.cells[q].outcome == "failed" && row.cells[q].code == cell.code) failed += 1;
+        }
+        if (of_class > 1 && failed == of_class) why.replace(why.find(mine), mine.size(), "`target " + section + "`");
+      }
+      if (cell.code == "MOL0525") needs += std::string(needs.empty() ? "" : "; ") + pipe.id + ": " + why;
+      else if (cell.weight == 0 && cell.code == "MOL0524") unmet += std::string(unmet.empty() ? "" : "; ") + pipe.id + ": " + why;
     }
     if (!needs.empty()) out.push_back({Diagnostic{Code::MOL0525, row.span, "`" + row.path + "` is `need`, and no part stands in for it on " + needs}, row.file});
     if (!unmet.empty()) out.push_back({Diagnostic{Code::MOL0524, row.span, "`" + row.path + "` is core (0), and it doesn't happen on " + unmet}, row.file});

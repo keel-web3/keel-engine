@@ -1,5 +1,6 @@
 // pass: no diagnostics
-// Game Boy Color has no randomness Molten can read, so the section for it rolls another way.
+// Game Boy Color has no randomness Molten can read, so the section for it rolls another way. Dice is core, so the
+// cartridge carries its own whole Dice, which rolls that way too.
 module fixture
 
 kind Dice {
@@ -14,6 +15,18 @@ kind Dice {
 
 target where not entropy {
   kind Dice {
+    rule roll {
+      rolled = rem(rolled + 1, 6)
+    }
+  }
+}
+
+target gbc {
+  core kind Dice whole {
+    key id: u8
+    keep gbc 2
+    var rolled: u8 = 0
+
     rule roll {
       rolled = rem(rolled + 1, 6)
     }

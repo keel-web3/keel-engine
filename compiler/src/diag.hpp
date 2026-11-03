@@ -22,6 +22,9 @@ struct CatalogEntry {
   bool safe;
 };
 
+// A code nothing raises any more. Its entry stays, so old reports and suppressions still name it.
+bool retired(Code code);
+
 const std::vector<CatalogEntry>& catalog();
 const CatalogEntry& catalog_entry(Code code);
 

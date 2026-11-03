@@ -19,7 +19,7 @@ for (const file of sources) {
 }
 const objects = sources.filter((f) => f !== 'diag.cpp').map((f) => join(dir, 'obj', `${f}.o`))
 const real = join(compiler, 'build/molten')
-const codes = JSON.parse(execFileSync(real, ['codes', '--json'], { encoding: 'utf8' })).map((c) => c.code)
+const codes = JSON.parse(execFileSync(real, ['codes', '--json'], { encoding: 'utf8' })).filter((c) => !c.retired).map((c) => c.code)
 let survived = 0
 for (const code of process.argv.includes('--skip-codes') ? [] : codes) {
   const exe = join(dir, 'molten')

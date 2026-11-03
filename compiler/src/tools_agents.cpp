@@ -34,8 +34,8 @@ const Bad kBad[] = {
     {"MOL0406", "return random()", "randomness comes from a seed"},
     {"MOL0407", "rule update {", "name what it does"},
     {"MOL0410", "a = a + 1", "`let` never changes: use `var` or `fold`"},
-    {"MOL0501", "kind A {", "write its level: `core kind A`"},
     {"MOL0510", "return sin(a)", "use your own exact maths in a shader"},
+    {"MOL0526", "x = x + sparks", "core reads only core: mark `sparks` core"},
 };
 
 const char kTop[] = R"(# Molten, for agents

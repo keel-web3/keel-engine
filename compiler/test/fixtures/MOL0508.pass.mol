@@ -6,6 +6,8 @@ kind A {
 }
 
 target gbc {
-  kind A {
+  kind A whole {
+    key id: u8
+    keep gbc 1
   }
 }

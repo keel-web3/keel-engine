@@ -87,6 +87,7 @@ static const char* const kHelp =
     "                                           with its level, need, where it comes from and why; JSON is molten-support@1.\n"
     "                                           Levels are leading words: core (0), faithful (1), close (2), loose (3), extra (4), and `need`:\n"
     "                                           `close var score: i64 = 0`, `core need fn shadow(m: Mesh)`, `extra { ... }`\n"
+    "                                           A piece with no word, a kind or screen too, takes molten.json's \"weight\", core unless it says\n"
     "molten agents [-o FILE] [--check FILE]     the guide for agents, generated from this compiler\n"
     "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--include DIR] [--no-verify] [--json]\n"
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
@@ -703,7 +704,7 @@ int run_codes(const Args& a) {
     bool first = true;
     for (const CatalogEntry& c : catalog()) {
       out += std::string(first ? "\n" : ",\n") + "{\"code\":" + json_string(c.name) + ",\"title\":" + json_string(c.title) + ",\"why\":" + json_string(c.why) +
-             ",\"fix\":" + json_string(c.fix) + ",\"safe\":" + (c.safe ? "true" : "false") + "}";
+             ",\"fix\":" + json_string(c.fix) + ",\"safe\":" + (c.safe ? "true" : "false") + (retired(c.code) ? ",\"retired\":true" : "") + "}";
       first = false;
     }
     std::fputs((out + "]\n").c_str(), stdout);

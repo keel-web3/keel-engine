@@ -40,7 +40,9 @@ mkdirSync(scratch, { recursive: true })
 // --- One pass and one fail fixture per code, and nothing left over. ---
 
 const catalog = JSON.parse(molten('codes', '--json').out)
-const codes = catalog.map((c) => c.code)
+// A retired code keeps its entry, and has no fixtures: nothing raises it.
+const retired = catalog.filter((c) => c.retired).map((c) => c.code)
+const codes = catalog.map((c) => c.code).filter((c) => !retired.includes(c))
 const fixtures = join(here, 'fixtures')
 
 // Each code has one .pass and one .fail. `CODE.name.fail.mol` files, or `CODE.name.fail/` folders with a molten.json,
@@ -102,6 +104,7 @@ for (const entry of readdirSync(fixtures)) {
   const code = entry.split('.')[0]
   check(`fixture ${entry} belongs to a code`, codes.includes(code))
 }
+check('MOL0501 is retired: a kind with no word is core', retired.includes('MOL0501') && catalog.find((c) => c.code === 'MOL0501').title.includes('retired'))
 check('catalog codes are unique', new Set(codes).size === codes.length)
 for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && c.fix)
 
@@ -541,7 +544,7 @@ target gbc {
   check('scope_game.mol checks clean, and fmt keeps it', molten('check', join(examples, 'scope_game.mol'), '--json').code === 0 && molten('fmt', join(examples, 'scope_game.mol'), '--check').code === 0)
   const scoped = JSON.parse(molten('targets', join(examples, 'scope_game.mol'), '--json').out).targets
   const of = (id) => scoped.find((t) => t.id === id)
-  check('targets ENTRY: sections in layer order', JSON.stringify(of('ps1').sections) === '["all","3d","ps1"]' && JSON.stringify(of('gbc').sections) === '["all","where bits <= 8 and height <= 240"]', JSON.stringify(of('ps1').sections))
+  check('targets ENTRY: sections in layer order', JSON.stringify(of('ps1').sections) === '["all","3d","ps1"]' && JSON.stringify(of('gbc').sections) === '["all","where bits <= 8 and height <= 240","tiles8"]', JSON.stringify(of('ps1').sections))
   check('targets ENTRY: each layer says what matched it', JSON.stringify(of('ps1').layers.map((l) => l.layer)) === '["all","group","machine"]' && of('ps1').layers[1].filter.startsWith('draws in') && of('ps1').layers[1].facts.draws === 'polygons' && of('nes').layers[1].facts.height === '240')
 
   // A stronger layer over all is no conflict; two groups that meet on one path are.
@@ -988,7 +991,7 @@ kind Runner {
   mkdirSync(join(shelf, 'shared'), { recursive: true })
   writeFileSync(join(shelf, 'shared/bits.mol'), 'module demo.bits\n\nfn step(a: i32) -> i32 {\n  return min(a + 1, 1000)\n}\n')
   writeFileSync(join(ex, 'src/stubs.mol'), 'module stubs\n\nstub fn hosted() -> i32\n')
-  writeFileSync(join(ex, 'src/game.mol'), 'module demo.game\n\nuse demo.bits\nuse stubs\n\nkind Counter {\n  key id: u32\n  tier core\n  var steps: i32 = 0\n\n  rule climb {\n    steps = bits.step(steps) + hosted() + bonus()\n  }\n}\n\nfn bonus() -> i32 {\n  return 0\n}\n\ntarget gbc {\n  fn bonus() -> i32 {\n    return 0\n  }\n}\n')
+  writeFileSync(join(ex, 'src/game.mol'), 'module demo.game\n\nuse demo.bits\nuse stubs\n\nkind Counter {\n  key id: u32\n  tier core\n  var steps: i32 = 0\n\n  rule climb {\n    steps = bits.step(steps) + hosted() + bonus()\n  }\n}\n\nfn bonus() -> i32 {\n  return 0\n}\n\ntarget gbc {\n  fn bonus() -> i32 {\n    return 0\n  }\n\n  core kind Counter whole {\n    key id: u8\n    keep gbc 2\n    var steps: u8 = 0\n\n    rule climb {\n      steps = steps + 1\n    }\n  }\n}\n')
   writeFileSync(join(ex, 'host/game.host.hpp'), '// The stub the game names.\n#pragma once\n\nnamespace stubs {\nint32_t hosted() { return 0; }\n}\n')
   writeFileSync(join(ex, 'replays/game.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: '../src/game.mol', seed: 1, frames: 30, inputs: [{ frame: 0, spawn: 'Counter', value: { id: 1 } }], expect: [{ frame: 30, path: 'Counter[0].steps', equals: 30 }] }, null, 2))
   writeFileSync(join(ex, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'demo', title: 'Demo', entry: 'src/game.mol', prefix: 'demo', paths: ['../shared'], host: 'host', targets: ['gbc'], replays: 'replays', replay: 'replays/game.replay.json', saves: 'demo.saves' }, null, 2))
@@ -1046,6 +1049,8 @@ kind Runner {
   installed(away, 'new', 'game')
   const json = JSON.parse(readFileSync(join(game, 'molten.json'), 'utf8'))
   writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...json, targets: ['gbc', 'tiles-16'] }))
+  // Both classes take only what their sections bring whole, so the counter has a cut for each, sized for it.
+  writeFileSync(join(game, 'src/game.mol'), readFileSync(join(game, 'src/game.mol'), 'utf8') + '\ntarget tiles8 {\n  kind Counter whole {\n    key id: u8\n    keep gbc 2\n    var steps: u8 = 0\n\n    rule climb {\n      steps = steps + 1\n    }\n  }\n}\n\ntarget tiles16 {\n  kind Counter whole {\n    key id: u8\n    keep gba 2, snes 2, md 2\n    var steps: u16 = 0\n\n    rule climb {\n      steps = steps + 1\n    }\n  }\n}\n')
 
   // No engine anywhere: one problem that says where molten looked and what to set, not "no target".
   const lost = JSON.parse(installed(away, 'project', 'game', '--json').out)
@@ -1525,6 +1530,13 @@ state game {
   write(rock)
   const unmet = diagnostics(at('check', 'main.mol', '--json')) ?? []
   check('weights: a core rule gbc can\'t take is MOL0524', unmet.length === 1 && unmet[0].code === 'MOL0524' && /on gbc/.test(unmet[0].message), JSON.stringify(unmet))
+  check('weights: MOL0524 names the machine\'s section when one machine lacks it', /`kind Rock whole` in `target gbc`/.test(unmet[0]?.message ?? ''), unmet[0]?.message)
+  write(rock.replace('target gbc {', 'target tiles8 {'))
+  project({ targets: ['steam', 'web', 'gbc', 'gb'] })
+  const both = diagnostics(at('check', 'main.mol', '--json')) ?? []
+  check('weights: and the class\'s when every machine of it does', both.length === 1 && /gb: .*`target tiles8`/.test(both[0].message) && !/`target gbc`/.test(both[0].message), JSON.stringify(both.map((d) => d.message)))
+  project({})
+  write(rock)
   const stopped = at('build', '--target', 'gbc', 'main.mol', '-o', join(base, 'gbc-rock'), '--json')
   check('weights: the gbc build stops, naming Game Boy Color', stopped.code !== 0 && (diagnostics(stopped) ?? []).some((d) => d.code === 'MOL0524' && /gbc/.test(d.message)), stopped.out.slice(0, 400))
   check('weights: the C++ build of it still goes', at('build', '--target', 'cpp', 'main.mol', '-o', join(base, 'cpp-rock')).code === 0)

@@ -16,5 +16,16 @@ kind A {
 }
 
 target gbc {
+  kind A whole {
+    key id: u8
+    keep gbc 2
+
+    var v: i16 = 0
+
+    rule grow {
+      v = v + 1
+    }
+  }
+
   fix A.rule.grow = v + 2
 }
