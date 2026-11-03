@@ -41,11 +41,13 @@ const tester = archive('faketester', { 'tester': '#!/bin/sh\necho tester\n' })
 // Big enough, and random enough not to shrink, that a stalled half gets past curl's buffer and shows as progress.
 const big = archive('fakebig', { 'tester': '#!/bin/sh\n', 'blob': randomBytes(400000) })
 const kit2 = archive('fakekit2', { 'bin/lcc': '#!/bin/sh\nexit 1\n', 'NEW': 'version two\n' })
+// A player as a Mac release holds one: an app bundle, its program inside. This one says what it was given.
+const player = archive('fakeplayer', { 'Fake.app/Contents/MacOS/Fake': '#!/bin/sh\necho "played $*"\n', 'Fake.app/Contents/Info.plist': '<plist/>\n' })
 
 // --- The release server: counts what it serves, and can stall halfway. ---
 
 const hits = new Map()
-const served = { 'fakekit.tar.gz': kit, 'faketester.tar.gz': tester, 'fakebig.tar.gz': big, 'fakekit2.tar.gz': kit2 }
+const served = { 'fakekit.tar.gz': kit, 'faketester.tar.gz': tester, 'fakebig.tar.gz': big, 'fakekit2.tar.gz': kit2, 'fakeplayer.tar.gz': player }
 let stall = true
 const server = createServer((req, res) => {
   const [, kind, name] = req.url.split('/')
@@ -79,6 +81,10 @@ profile('fakebios', [testerTool([file('faketester.tar.gz', tester)], { id: 'fake
 profile('fakeelse', [testerTool([file('faketester.tar.gz', tester)], { id: 'fakeelse', host: 'pc-windows', assets: { 'windows-x64': [file('faketester.tar.gz', tester)] } })])
 profile('fakegap', [{ id: 'fakegap', role: 'toolchain', name: 'Fake gap', version: '1', host: 'pc', gap: 'no sha256 is recorded for it' }])
 profile('fakeplain', [toolchain([{ ...file('fakekit.tar.gz', kit), url: 'http://example.invalid/fakekit.tar.gz' }], { id: 'fakeplain' })])
+const playerTool = (files, more = {}) => ({ id: 'fakeplayer', role: 'player', name: 'Fake player', version: '3', check: { 'windows-x64': 'fake.exe', unix: 'Fake.app/Contents/MacOS/Fake' }, assets: { unix: files }, ...more })
+// Pins of their own, so the update below still sees fakekit 1.0 as pinned by nothing once `fake` moves on.
+profile('fakeplay', [toolchain([file('fakekit.tar.gz', kit)], { id: 'fakeplaykit' }), testerTool([file('faketester.tar.gz', tester)], { id: 'fakeplaytester' }), playerTool([file('fakeplayer.tar.gz', player)])])
+profile('fakeplayelse', [toolchain([file('fakekit.tar.gz', kit)], { id: 'fakeplaykit' }), playerTool([file('fakeplayer.tar.gz', player)], { id: 'fakeplayelse', assets: { 'windows-x64': [file('fakeplayer.tar.gz', player)] } })])
 profile('fakelic', [], { lane: 'licensed', pack: 'fakepack', builder: 'none', class: 'modern-gpu' })
 const pack = join(scratch, 'fakepack')
 mkdirSync(pack, { recursive: true })
@@ -259,6 +265,75 @@ const leftovers = (folder) => (existsSync(join(scratch, folder, '.partial')) ? r
   check('with its pack, it installs from the pack', opened.code === 0 && existsSync(join(scratch, 'g/fakesdk/9/bin/lcc')), opened.out)
 }
 
+// --- A player: an emulator a person plays the ROM in. Listed with the rest, never needed to build or test. ---
+
+{
+  hits.clear()
+  const before = await row('p', 'fakeplay')
+  const listed = (r) => r.tools.find((t) => t.role === 'player')
+  check('targets lists the player with the rest', listed(before)?.id === 'fakeplayer' && listed(before).name === 'Fake player' && listed(before).version === '3' && listed(before).state === 'missing' && listed(before).bytes === player.length && listed(before).exe === undefined, JSON.stringify(before.tools))
+  check('a missing player isn\'t counted in what a target needs', before.installed === false && before.downloadBytes === kit.length + tester.length, JSON.stringify(before))
+  const r = await molten('p', ['tools', 'install', 'fakeplay', '--json'])
+  const plan = events(r.out)[0]
+  check('install takes the toolchain and tester, not the player', r.code === 0 && plan.tools.length === 2 && plan.tools.every((t) => t.role !== 'player') && !hits.has('fakeplayer.tar.gz') && !existsSync(join(scratch, 'p/fakeplayer')), r.out)
+  const built = await row('p', 'fakeplay')
+  check('a target is installed with no player', built.installed === true && built.downloadBytes === 0 && built.testerReady === true && listed(built).state === 'missing', JSON.stringify(built))
+  const u = await molten('p', ['tools', 'update', 'fakeplay', '--json'])
+  check('update installs no player nobody installed', u.code === 0 && !hits.has('fakeplayer.tar.gz') && !existsSync(join(scratch, 'p/fakeplayer')), u.out)
+  const b = await molten('p', ['build', '--target', 'fakeplay', join(scratch, 'missing.mol'), '-o', join(scratch, 'out-p')])
+  check('a build never installs the player', !hits.has('fakeplayer.tar.gz') && !existsSync(join(scratch, 'p/fakeplayer')), b.err)
+  const p = await molten('p', ['tools', 'install', 'fakeplay', '--role', 'player', '--json'])
+  const exe = join(scratch, 'p/fakeplayer/3/Fake.app/Contents/MacOS/Fake')
+  check('--role player installs the player alone', p.code === 0 && events(p.out)[0].tools.length === 1 && events(p.out).some((e) => e.event === 'installed' && e.tool === 'fakeplayer' && e.role === 'player') && existsSync(exe) && hits.get('fakekit.tar.gz') === 1, p.out)
+  const after = await row('p', 'fakeplay')
+  check('targets gives the installed player\'s program to launch', listed(after).state === 'installed' && listed(after).exe === exe && listed(after).dir === join(scratch, 'p/fakeplayer/3'), JSON.stringify(listed(after)))
+  const list = JSON.parse((await molten('p', ['tools', 'list', 'fakeplay', '--json'])).out).tools.find((t) => t.role === 'player')
+  check('tools list gives it too', list?.exe === exe && list.state === 'installed' && list.bytes === player.length, JSON.stringify(list))
+  check('a check by platform falls back to unix', !JSON.stringify(after).includes('fake.exe'))
+  const bad = await molten('p', ['tools', 'install', 'fakeplay', '--role', 'emulator', '--json'])
+  check('an unknown role is refused', bad.code !== 0 && /--role is toolchain, tester or player/.test(bad.out), bad.out)
+  const other = await molten('p', ['tools', 'install', 'fakeplayelse', '--role', 'player', '--json'])
+  check('a player pinned for another machine says so, and its target still installs', other.code === 2 && events(other.out).some((e) => e.event === 'skip' && e.state === 'elsewhere') &&
+    (await molten('p', ['tools', 'install', 'fakeplayelse', '--json'])).code === 0 && (await row('p', 'fakeplayelse')).installed === true, other.out)
+
+  // molten play: the player becomes the process, with the ROM.
+  const rom = join(scratch, 'game.gbc')
+  writeFileSync(rom, 'ROM')
+  const played = await molten('p', ['play', 'fakeplay', rom])
+  check('play launches the installed player with the ROM', played.code === 0 && played.out.trim() === `played ${rom}` && /playing/.test(played.err), played.out + played.err)
+  hits.clear()
+  const first = await molten('p2', ['play', 'fakeplay', rom, '--json'])
+  check('play installs the player on first use, and only it', first.code === 0 && first.out.trim() === `played ${rom}` && hits.get('fakeplayer.tar.gz') === 1 && !hits.has('fakekit.tar.gz') &&
+    events(first.err).some((e) => e.event === 'installed' && e.tool === 'fakeplayer') && events(first.err).some((e) => e.event === 'play' && e.exe === join(scratch, 'p2/fakeplayer/3/Fake.app/Contents/MacOS/Fake')), first.out + first.err)
+  const noRom = await molten('p', ['play', 'fakeplay', join(scratch, 'nothing.gbc'), '--json'])
+  check('play with no ROM says so', noRom.code !== 0 && /MOL0603/.test(noRom.out), noRom.out)
+  const none = await molten('p', ['play', 'fake', rom, '--json'])
+  check('play on a target with no player says so', none.code !== 0 && /pins no player/.test(none.out), none.out)
+  const away = await molten('p', ['play', 'fakeplayelse', rom, '--json'])
+  check('play with a player for another machine says where it runs', away.code !== 0 && /pinned for windows-x64/.test(away.out), away.out)
+  const gone = await molten('p', ['tools', 'remove', 'fakeplay', '--json'])
+  check('remove takes the player too', gone.code === 0 && !existsSync(join(scratch, 'p/fakeplayer')), gone.out)
+}
+
+// --- A Mac disk image: attached out of sight, the app copied out whole. ---
+
+if (process.platform === 'darwin') {
+  const src = join(scratch, 'make', 'dmg')
+  mkdirSync(join(src, 'Fake.app/Contents/MacOS'), { recursive: true })
+  writeFileSync(join(src, 'Fake.app/Contents/MacOS/Fake'), '#!/bin/sh\necho "dmg $*"\n', { mode: 0o755 })
+  writeFileSync(join(src, 'README'), 'not taken\n')
+  const dmgFile = join(scratch, 'release', 'fake.dmg')
+  const made = spawnSync('hdiutil', ['create', '-quiet', '-srcfolder', src, '-format', 'UDZO', '-ov', dmgFile])
+  if (made.status === 0) {
+    const dmg = readFileSync(dmgFile)
+    served['fake.dmg'] = dmg
+    profile('fakedmg', [playerTool([{ url: url('fake.dmg'), sha256: sha(dmg), bytes: dmg.length, unpack: 'dmg', pick: ['Fake.app'] }], { id: 'fakedmg' })])
+    const r = await molten('q', ['tools', 'install', 'fakedmg', '--role', 'player', '--json'])
+    check('a dmg unpacks what it picks', r.code === 0 && existsSync(join(scratch, 'q/fakedmg/3/Fake.app/Contents/MacOS/Fake')) && !existsSync(join(scratch, 'q/fakedmg/3/README')), r.out)
+    check('and leaves nothing mounted', !spawnSync('hdiutil', ['info'], { encoding: 'utf8' }).stdout.includes(join(scratch, 'q')) && leftovers('q').length === 0, leftovers('q').join(', '))
+  } else check('hdiutil makes a test image', false, String(made.stderr))
+}
+
 // --- The real profiles: pins this machine can use, and nothing for another. ---
 
 {
@@ -269,8 +344,11 @@ const leftovers = (folder) => (existsSync(join(scratch, folder, '.partial')) ? r
     return JSON.parse(spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: e, cwd: compiler }).stdout).targets.find((t) => t.id === id)
   }
   const gbc = real('gbc')
-  check('gbc pins GBDK and SameBoy', gbc.tools.map((t) => `${t.id}@${t.version}`).join() === 'gbdk-2020@4.5.0,sameboy-tester@1.0.4', JSON.stringify(gbc.tools))
-  check('gbc installs here, with a size', gbc.installed === false && gbc.downloadBytes > 10e6 && gbc.downloadSizeKnown === true, JSON.stringify(gbc))
+  check('gbc pins GBDK, the SameBoy tester and SameBoy to play in', gbc.tools.map((t) => `${t.id}@${t.version}:${t.role}`).join() === 'gbdk-2020@4.5.0:toolchain,sameboy-tester@1.0.4:tester,sameboy@1.0.4:player', JSON.stringify(gbc.tools))
+  const build = gbc.tools.filter((t) => t.role !== 'player').reduce((n, t) => n + t.bytes, 0)
+  check('gbc installs here, with a size, and its player isn\'t in it', gbc.installed === false && gbc.downloadBytes === build && gbc.downloadBytes > 10e6 && gbc.downloadSizeKnown === true, JSON.stringify(gbc))
+  const sameboy = gbc.tools.find((t) => t.role === 'player')
+  check('gbc\'s player is SameBoy\'s own Mac app here, and pinned for no Linux', process.platform === 'darwin' ? sameboy.state === 'missing' && sameboy.bytes === 4826893 : sameboy.state === 'elsewhere', JSON.stringify(sameboy))
   const wiiu = real('wiiu')
   check('a PC tester reads as the PC\'s', process.platform === 'linux' || wiiu.tools.find((t) => t.id === 'cemu').state === 'elsewhere', JSON.stringify(wiiu.tools))
 }

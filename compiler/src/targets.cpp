@@ -137,6 +137,9 @@ ToolPin read_tool(const JsonValue& v) {
   p.version = v.str("version");
   p.host = v.str("host");
   p.check = v.str("check");
+  if (const JsonValue* check = v.find("check"); check != nullptr && check->kind == JsonValue::Obj) {
+    for (const auto& [platform, path] : check->fields) p.checks[platform] = path.text;
+  }
   p.env = v.str("env");
   p.build = v.str("build");
   p.gap = v.str("gap");

@@ -87,8 +87,12 @@ static const char* const kHelp =
     "molten targets [ENTRY] [--facts] [--where F] [--check] [--json]   each target, its class, toolchain and what's proven; ENTRY: the\n"
     "                                           sections each takes; --facts: its hardware; --where: the targets a filter reaches;\n"
     "                                           each says whether the project here is deterministic on it, and why\n"
-    "molten tools install|list|remove|update [TARGET] [--json]   a target's pinned toolchain and tester, in ~/.keel/tools or KEEL_TOOLS_DIR;\n"
-    "                                           build --target installs what's missing on first use; --json streams keel-tools@1\n"
+    "molten tools install|list|remove|update [TARGET] [--role toolchain|tester|player] [--json]   a target's pinned toolchain, tester\n"
+    "                                           and player, in ~/.keel/tools or KEEL_TOOLS_DIR; install takes the toolchain and tester,\n"
+    "                                           --role player the emulator a person plays in; build --target installs what's missing\n"
+    "                                           on first use; --json streams keel-tools@1\n"
+    "molten play TARGET ROM [--json]            the ROM in the target's pinned player, installed first if it isn't; molten becomes\n"
+    "                                           the player, so stopping this process stops the game\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -120,6 +124,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
+    else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
     else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
@@ -712,6 +717,7 @@ int main(int argc, char** argv) {
   if (command == "art") return run_art(args);
   if (command == "sections") return run_sections(args);
   if (command == "tools") return run_tools(args);
+  if (command == "play") return run_play(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);

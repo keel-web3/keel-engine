@@ -38,9 +38,11 @@ struct ToolFile {
   std::vector<std::string> pick;
 };
 
-// A target's toolchain or tester, pinned in its profile and installed on first use into the tools folder.
+// A target's toolchain, tester or player, pinned in its profile and installed on first use into the tools folder. A player
+// is an emulator a person plays the built ROM in: nothing builds or tests with it.
 struct ToolPin {
   std::string id, role, name, version, host, check, env, build, gap, from;
+  std::map<std::string, std::string> checks;  // `check` by platform, when it differs: a .app's binary on a Mac, an .exe on Windows.
   std::vector<std::string> needs;  // Commands its build runs, such as make.
   std::map<std::string, std::vector<ToolFile>> assets;  // By platform: darwin-arm64, linux-x64, or unix for any.
 };
