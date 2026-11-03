@@ -60,6 +60,13 @@ Run run(const std::string& command) {
 
 bool have(const std::string& tool) { return run("command -v " + shq(tool) + " >/dev/null").status == 0; }
 
+// How node runs TypeScript: Node 22 needs --experimental-transform-types for an enum; Node 26 dropped that flag and only strips
+// types, so there it runs bare (and TypeScript with an enum stops with node's own reason, which becomes the not-run note).
+const std::string& node_ts() {
+  static const std::string flags = run("node --experimental-transform-types -e 0").status == 0 ? "node --experimental-transform-types" : "node";
+  return flags;
+}
+
 // --- A type, as values to fill. ---
 
 struct Shape {
@@ -748,7 +755,7 @@ void drive_ts(CheckJob& job, std::vector<Plan>& plans, const fs::path& work, con
   std::ofstream(work / "drive.mjs", std::ios::binary) << kDriver;
   fs::path job_file = work / "job.json";
   std::ofstream(job_file, std::ios::binary) << "{\"cases\":" << json_text(cases.string()) << ",\"game\":" << json_text((fs::path(gen) / "game.js").string()) << ",\"source_out\":" << json_text(source_out.string()) << ",\"melted_out\":" << json_text(melted_out.string()) << ",\"files\":[" << files << "],\"fns\":[" << fns << "]}";
-  Run r = run("node --experimental-transform-types --no-warnings " + shq((work / "drive.mjs").string()) + " " + shq(job_file.string()));
+  Run r = run(node_ts() + " --no-warnings " + shq((work / "drive.mjs").string()) + " " + shq(job_file.string()));
   if (r.status != 0) {
     for (Plan& p : plans) {
       if (p.fn->not_run.empty()) p.fn->not_run = "the JS check stopped: " + first_lines(r.out);
