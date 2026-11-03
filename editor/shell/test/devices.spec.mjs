@@ -28,6 +28,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await quit(app); fs.rmSync(dir, { recursive: true, force: true }) })
 
 test('the Play menu lists Simulators, emulators and phones under their targets, and keeps the pick', async () => {
+  // The picker shows only under a target this computer can build, which takes Xcode and the Android NDK.
+  const { targets } = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-targets'))
+  const unready = targets.filter((t) => ['ios', 'android'].includes(t.id) && !t.ready).map((t) => `${t.label}: ${t.why}`)
+  test.skip(unready.length > 0, `can't build here (${unready.join('; ')})`)
   const popped = app.waitForEvent('window', { timeout: 5000 }).catch(() => null)
   await page.getByTestId('play-target').click()
   const menu = (await popped) ?? page
