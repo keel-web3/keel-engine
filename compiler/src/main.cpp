@@ -205,6 +205,18 @@ int run_check(const Args& a) {
   set_active_section(a.target);
   if (load_project(paths, project, diags)) check_project(project, diags);
   auto items = a.target.empty() ? visible(project, diags) : all_errors(project, diags);
+  // A machine a game has no section for gets nothing of it, and check says so as fit and build do.
+  if (const TargetProfile* t = a.target.empty() ? nullptr : target_list().find(a.target); t != nullptr && items.empty() && !project.cut && needs_section(*t)) {
+    Diagnostic d{Code::MOL0516, Span{}, no_section_message(*t, "")};
+    std::string file = paths[0];
+    for (const SourceFile& f : project.files) {
+      if (f.requested) {
+        file = f.path;
+        break;
+      }
+    }
+    items.emplace_back(d, file);
+  }
   // A cut is only what it becomes, so each target in the source is played through and checked too.
   if (a.target.empty() && items.empty()) {
     for (const std::string& target : targets_in(project)) {

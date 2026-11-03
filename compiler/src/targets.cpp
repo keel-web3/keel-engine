@@ -66,12 +66,21 @@ bool load_target_cut(const std::string& entry, const TargetProfile& t, const std
     return false;
   }
   if (!project.cut) {
-    std::string wanted = section.empty() ? class_section(t.cls) : section;
-    std::string alone = section.empty() && wanted != t.id ? " (or `target " + t.id + "` for " + t.label + " alone)" : "";
-    code = tool_error(Code::MOL0516, entry, "this game has no `target " + wanted + "` section" + alone + ", so nothing of it reaches " + t.label, a.json);
+    code = tool_error(Code::MOL0516, entry, no_section_message(t, section), a.json);
     return false;
   }
   return true;
+}
+
+bool needs_section(const TargetProfile& t) {
+  const TargetClass* c = find_class(t.cls);
+  return c != nullptr && !c->cut.empty();
+}
+
+std::string no_section_message(const TargetProfile& t, const std::string& section) {
+  std::string wanted = section.empty() ? class_section(t.cls) : section;
+  std::string alone = section.empty() && wanted != t.id ? " (or `target " + t.id + "` for " + t.label + " alone)" : "";
+  return "this game has no `target " + wanted + "` section" + alone + ", so nothing of it reaches " + t.label;
 }
 
 void report_sections(const Project& project, JsonValue& out) {

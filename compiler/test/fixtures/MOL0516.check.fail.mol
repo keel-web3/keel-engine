@@ -1,0 +1,7 @@
+// run: check {file} --target n64
+// expect: MOL0516
+module stubs
+
+event begin { seed: u32 }
+
+stub const input.pad: u8
