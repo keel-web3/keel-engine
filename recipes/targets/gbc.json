@@ -133,11 +133,12 @@
       "name": "SameBoy tester",
       "version": "1.0.4",
       "check": "sameboy_tester",
+      "live": "sameboy_live",
       "needs": [
         "make",
         "clang"
       ],
-      "from": "v1.0.4: the tag's source, built here; SameBoy's own boot ROMs (MIT) from the release's sameboy_cocoa zip, whose sha256 is in the release's SHA2-256SUMS. Upstream publishes no sha256 for the source: that pin is from its first download, on yuna-mbp, 2026-11-02",
+      "from": "v1.0.4: the tag's source, built here; SameBoy's own boot ROMs (MIT) from the release's sameboy_cocoa zip, whose sha256 is in the release's SHA2-256SUMS. Upstream publishes no sha256 for the source: that pin is from its first download, on yuna-mbp, 2026-11-02. sameboy_live, its live mode for the editor's viewport, is compiler/testers/sameboy/sameboy_live.c on the same core, with SDL3's sound where SDL3 is here",
       "assets": {
         "unix": [
           {
@@ -160,7 +161,7 @@
           }
         ]
       },
-      "build": "make -C src -j4 build/bin/tester/sameboy_tester CONF=release && cp src/build/bin/tester/sameboy_tester . && rm -rf src"
+      "build": "make -C src -j4 build/bin/tester/sameboy_tester CONF=release && cp src/build/bin/tester/sameboy_tester . && sh \"$MOLTEN_TESTERS/sameboy/build_live.sh\" src && mv src/sameboy_live . && rm -rf src"
     },
     {
       "id": "sameboy",

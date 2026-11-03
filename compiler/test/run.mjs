@@ -1515,6 +1515,14 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const compared = same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : {}
   check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
 
+  // Play in the viewport: the SameBoy tester, live, once it's installed with its live mode. It's never installed here.
+  const live = JSON.parse(molten('targets', '--json').out).targets.find((t) => t.id === 'gbc').tools.find((t) => t.role === 'tester')?.live
+  if (live) {
+    const r = spawnSync('node', [join(compiler, 'testers/sameboy/live_check.mjs'), '--bin', bin, '--out', join(scratch, 'live')], { encoding: 'utf8', timeout: 600000 })
+    for (const line of r.stdout.split('\n').filter((l) => /^(pass|FAIL) {2}/.test(l))) check(`live: ${line.slice(6).split(':')[0]}`, line.startsWith('pass'), line)
+    check('the SameBoy tester plays live for the viewport', r.status === 0, r.stdout.slice(-600) + r.stderr.slice(-400))
+  }
+
   // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
   // What holds a range: the smallest that fits, a clear stop past the machine, and what the sums in between cost.
   {
