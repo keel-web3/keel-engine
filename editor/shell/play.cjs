@@ -215,14 +215,15 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       const child = spawn(moltenExe, ['tools', 'install', id, ...(role ? ['--role', role] : []), '--json'], { env: { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter) } })
       let error = ''
       const shown = new Map()
+      let names = []
       lines(child.stdout, (line) => {
         let e
         try { e = JSON.parse(line) } catch { log({ from: id, kind: 'build', text: line }); return }
-        if (e.event === 'plan') log({ from: id, kind: 'info', text: `Installing for ${id}: ${(e.tools ?? []).map((x) => x.name ?? x.tool).join(', ') || 'nothing to do'}` })
+        if (e.event === 'plan') { names = (e.tools ?? []).map((x) => x.name ?? x.tool); log({ from: id, kind: 'info', text: `Installing for ${id}: ${names.join(', ') || 'nothing to do'}` }) }
         else if (e.event === 'progress' && e.total) {
           const tenth = Math.floor((e.done / e.total) * 10)
           if (shown.get(e.tool) !== tenth) { shown.set(e.tool, tenth); log({ from: id, kind: 'build', text: `${e.tool} ${e.version}: ${(e.done / 1e6).toFixed(1)} of ${(e.total / 1e6).toFixed(1)} MB` }) }
-        } else if (e.event === 'done') log({ from: id, kind: 'info', text: `Installed ${e.tool ?? 'the tools'}${e.version ? ` ${e.version}` : ''}` })
+        } else if (e.event === 'done') log({ from: id, kind: 'info', text: `Installed ${e.tool ?? (names.join(' and ') || 'the tools')}${e.version ? ` ${e.version}` : ''}` })
         else if (e.event === 'needs-file') { error = e.message ?? `${id} needs a file of yours`; log({ from: id, kind: 'warn', text: error }) }
         else if (e.event === 'error') { error = e.message; log({ from: id, kind: 'error', text: e.message }) }
       })
