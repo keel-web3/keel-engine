@@ -18,7 +18,7 @@ export function newProject() {
 }
 
 export async function launch({ project, data }, env = {}, wait = true) {
-  const app = await _electron.launch({ args: ['.', ...(process.env.KEEL_E0_NO_SANDBOX === '1' ? ['--no-sandbox'] : [])], env: { ...process.env, KEEL_E0_HIDE: '1', KEEL_E0_LIVE: '1', KEEL_DEVELOPER: '1', KEEL_USER_DATA: data, ...(project ? { KEEL_PROJECT: project } : {}), ...env } })
+  const app = await _electron.launch({ args: ['.', ...(process.env.KEEL_E0_NO_SANDBOX === '1' ? ['--no-sandbox'] : [])], env: { ...process.env, KEEL_E0_HIDE: '1', KEEL_E0_LIVE: '1', KEEL_DEVELOPER: '1', KEEL_SAMPLES: '1', KEEL_USER_DATA: data, ...(project ? { KEEL_PROJECT: project } : {}), ...env } })
   const page = await app.firstWindow()
   if (wait) await expect(page.getByTestId('core-status')).toContainText('Core connected', { timeout: 15000 })
   return { app, page }

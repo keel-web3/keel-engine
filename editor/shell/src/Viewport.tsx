@@ -9,6 +9,7 @@ import { tip } from './actions'
 import './views/scene/scene.css'
 import { Game } from './Game'
 import { play } from './Play'
+import { samples } from './samples'
 
 /** While the game plays inside the editor it takes the viewport's place. Scene peeks back at the editor's view. */
 export const scenePeek = state(false)
@@ -124,28 +125,32 @@ export function Viewport() {
     <div class="vp fill" ref={box} data-testid="Viewport">
       <div class="strip" hidden={!live.value}></div>
       <canvas ref={canvas} class="live-canvas" hidden={!(live.value && readbackOn.value)} onPointerDown={mouse(1)} onPointerMove={mouse(2)} onPointerUp={mouse(3)} onWheel={wheel} />
-      <div class={hudMode.value === 'Wire' ? 'fr wire' : hudMode.value === 'Heat' ? 'fr heatm' : 'fr'} style={`--h:${((heat.value - 0.5) * 1.4).toFixed(2)}`} hidden={live.value}>
-        {frames.map(([f, file, alt]) => <img key={f} class={frame.value === f ? 'on' : ''} src={image(file)} alt={alt} />)}
-        <div hidden={frame.value === 'dock'}>
-          <div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div>
-          <div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div>
-          <div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div>
-          <div class="sel" hidden={picked.value !== 'ship'}><span class="tag">Player ship · Interceptor</span></div>
-          <span class="mk" style="left:50.5%;top:40%">Station · 645 m</span>
-          <span class="mk" style="left:14.5%;top:50%">Pirate 2 · patrol</span>
-          <div hidden={hudMode.value !== 'Parts'}>
-            {parts.map(([t, x, y, w, h], i) => <div key={i} class="pt" style={`left:${x}%;top:${y}%;width:${w}%;height:${h}%`}><span class="tag">{t}</span></div>)}
+      {samples && (
+        <>
+          <div class={hudMode.value === 'Wire' ? 'fr wire' : hudMode.value === 'Heat' ? 'fr heatm' : 'fr'} style={`--h:${((heat.value - 0.5) * 1.4).toFixed(2)}`} hidden={live.value}>
+            {frames.map(([f, file, alt]) => <img key={f} class={frame.value === f ? 'on' : ''} src={image(file)} alt={alt} />)}
+            <div hidden={frame.value === 'dock'}>
+              <div class="heat" style="left:39.5%;top:60%;width:7%;height:12.4%"></div>
+              <div class="heat" style="left:53.5%;top:60%;width:7%;height:12.4%"></div>
+              <div class="heat" style="left:47.5%;top:74%;width:5%;height:12%"></div>
+              <div class="sel" hidden={picked.value !== 'ship'}><span class="tag">Player ship · Interceptor</span></div>
+              <span class="mk" style="left:50.5%;top:40%">Station · 645 m</span>
+              <span class="mk" style="left:14.5%;top:50%">Pirate 2 · patrol</span>
+              <div hidden={hudMode.value !== 'Parts'}>
+                {parts.map(([t, x, y, w, h], i) => <div key={i} class="pt" style={`left:${x}%;top:${y}%;width:${w}%;height:${h}%`}><span class="tag">{t}</span></div>)}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      <div class="cur" hidden={live.value} style={onFrame(c1.value.x, c1.value.y)}>
-        <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--ac)" stroke="#000" stroke-width=".7" /></svg>
-        <span style="background:var(--ac);color:var(--onac)">Art agent</span>
-      </div>
-      <div class="cur" hidden={live.value} style={`transform:translate(${c2.value.x}cqw,${c2.value.y}cqh);transition-duration:2.6s`}>
-        <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--tm)" stroke="#000" stroke-width=".7" /></svg>
-        <span style="background:var(--tm);color:#0c0d10">Rae</span>
-      </div>
+          <div class="cur" hidden={live.value} style={onFrame(c1.value.x, c1.value.y)}>
+            <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--ac)" stroke="#000" stroke-width=".7" /></svg>
+            <span style="background:var(--ac);color:var(--onac)">Art agent</span>
+          </div>
+          <div class="cur" hidden={live.value} style={`transform:translate(${c2.value.x}cqw,${c2.value.y}cqh);transition-duration:2.6s`}>
+            <svg width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l11 7-5 1.3L4.6 15z" fill="var(--tm)" stroke="#000" stroke-width=".7" /></svg>
+            <span style="background:var(--tm);color:#0c0d10">Rae</span>
+          </div>
+        </>
+      )}
       <div class="hud">
         {modes.map((m) => <button key={m} aria-pressed={hudMode.value === m ? 'true' : 'false'} onClick={() => choose(m)}>{m}</button>)}
         <button aria-pressed={live.value ? 'true' : 'false'} data-testid="live" onClick={() => { live.value = !live.value }}>Live</button>
@@ -157,21 +162,23 @@ export function Viewport() {
       {showingGame.value && <Game />}
       {gameOn.value && <div class="game-swap" role="tablist"><button role="tab" aria-selected={scenePeek.value} data-testid="show-scene" onClick={() => { scenePeek.value = true }}>Scene</button><button role="tab" aria-selected={!scenePeek.value} data-testid="show-game" onClick={() => { scenePeek.value = false }}>Game</button></div>}
       <div class="stat">
-        {live.value ? <><b>{lastPick.value?.hit ? lastPick.value.path : 'Live'}</b><br />{lastPick.value ? `Picked in ${lastPick.value.ms.toFixed(1)} ms` : 'Click a part'}</> : <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</>}
+        {live.value ? <><b>{lastPick.value?.hit ? lastPick.value.path : 'Live'}</b><br />{lastPick.value ? `Picked in ${lastPick.value.ms.toFixed(1)} ms` : 'Click a part'}</> : samples ? <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</> : <b>Live is off</b>}
       </div>
-      <div class="ask" hidden={live.value}>
-        <form onSubmit={submit}>
-          <span class="ac mono">✦</span>
-          <input ref={ask} aria-label="Ask about the selected ship" placeholder="Change this ship…" />
-          <span class="mono dim3">{pickedName.value}</span>
-          <Button emphasis="frame" size="sm" class="btn" type="submit">Ask</Button>
-        </form>
-        <div class="chips">
-          {['Hotter engines', 'Slimmer wings', 'Show me 8 options', 'Open the recipe'].map((a) => (
-            <button key={a} class="chip" type="button" onClick={() => (a === 'Open the recipe' ? go('recipe') : say(a))}>{a}</button>
-          ))}
+      {samples && (
+        <div class="ask" hidden={live.value}>
+          <form onSubmit={submit}>
+            <span class="ac mono">✦</span>
+            <input ref={ask} aria-label="Ask about the selected ship" placeholder="Change this ship…" />
+            <span class="mono dim3">{pickedName.value}</span>
+            <Button emphasis="frame" size="sm" class="btn" type="submit">Ask</Button>
+          </form>
+          <div class="chips">
+            {['Hotter engines', 'Slimmer wings', 'Show me 8 options', 'Open the recipe'].map((a) => (
+              <button key={a} class="chip" type="button" onClick={() => (a === 'Open the recipe' ? go('recipe') : say(a))}>{a}</button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

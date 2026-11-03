@@ -178,7 +178,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
 
   /** A target's art as its build would ship it, before and after its art rules. A game with no block for the target's
-   *  cut shows KEEL's example game that has one, and says so. */
+   *  cut says what to add; with samples on, it shows KEEL's example game that has one, and says so. */
   async function art(id) {
     const all = await targets()
     if (all.error) return all
@@ -191,6 +191,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     const example = exampleFor[t.section]
     if (!missing || !example) return { error: why(r) }
     const reason = !own ? 'This project has no game yet.' : t.noBlock ? `Your game has no section for ${t.label} yet. Add a \`target ${t.section}\` section, or \`target ${t.id}\` for ${t.label} alone.` : `Your game's ${t.sections.map((x) => `\`target ${x}\``).join(' and ')} ${t.sections.length > 1 ? 'sections have' : 'section has'} no \`fix ship(...).art\` line, so it makes no art for ${t.label}.`
+    if (process.env.KEEL_SAMPLES !== '1') return { error: reason, empty: true } // a real project never shows KEEL's game as its own
     r = await molten(['art', path.join(examples, example), '--target', id])
     return r.schema ? { ...r, entry: example, example: true, reason } : { error: why(r) }
   }

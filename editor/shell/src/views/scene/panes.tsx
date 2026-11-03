@@ -6,6 +6,7 @@ import { GameTape, onTape, TapeHead } from '../../Tape'
 import { go, image } from '../../nav'
 import { decide, feed, marks, nodes, paused, picked, pickedName, pickedObject, p, frame, rows, runLoop, say, scrub, situations, timecode, waiting } from './model'
 import { ShapeFields } from './shapes'
+import { samples } from '../../samples'
 
 function Glyph({ g }: { g: string }) {
   return (
@@ -36,7 +37,17 @@ export function SceneTree() {
     <>
       <div class="pb" style="flex:1.1" data-testid="scene-tree">
         {rows.value.map((id) => <TreeRow key={id} id={id} />)}
+        {!samples && rows.value.length === 0 && <p class="note dim3" data-testid="scene-empty">Nothing in the scene yet.</p>}
       </div>
+      {samples && <Situations />}
+    </>
+  )
+}
+
+/** The mockup's situations: only with samples on. */
+function Situations() {
+  return (
+    <>
       <div class="ph"><b>Situations</b><span class="sp"></span><button class="dim">+ New</button></div>
       <div class="pb" style="flex:1">
         {situations.map((s, i) => (
@@ -59,7 +70,7 @@ export function InspectorHead() {
 }
 
 export function ReplayHead() {
-  return <>{onTape() ? <TapeHead /> : <SampleHead />}</>
+  return <>{onTape() ? <TapeHead /> : samples ? <SampleHead /> : null}</>
 }
 
 function SampleHead() {
@@ -198,12 +209,7 @@ function Fields() {
 }
 
 export function Inspector() {
-  let feedEl: HTMLUListElement | undefined, text: HTMLInputElement | undefined
-  onMount(() => {
-    nodes.feed = feedEl
-    runLoop(interval)
-    return () => { nodes.feed = undefined }
-  })
+  onMount(() => { if (samples) runLoop(interval) })
   const about = derived(() => {
     const o = pickedObject.value ?? {}
     return [o.kind && `kind ${o.kind}`, o.tier && `tier ${o.tier}`].filter(Boolean).join(' · ')
@@ -218,6 +224,20 @@ export function Inspector() {
         </div>
         <Fields />
       </div>
+      {samples && <AgentFeed />}
+    </>
+  )
+}
+
+/** The mockup's art agent: only with samples on. */
+function AgentFeed() {
+  let feedEl: HTMLUListElement | undefined, text: HTMLInputElement | undefined
+  onMount(() => {
+    nodes.feed = feedEl
+    return () => { nodes.feed = undefined }
+  })
+  return (
+    <>
       <div class="ph">
         <span class="dot" style="background:var(--ac)"></span><b>Art agent</b><span class="dim">sample</span><span class="sp"></span>
         <Button emphasis="frame" size="sm" class="btn ghost" style="height:18px" onClick={() => { paused.value = !paused.value }}>{paused.value ? 'Resume' : 'Pause'}</Button>
@@ -249,7 +269,7 @@ export function Inspector() {
 
 /** While a game plays inside the editor, Replay is its tape; otherwise the sample timeline. */
 export function Replay() {
-  return <>{onTape() ? <GameTape /> : <SampleReplay />}</>
+  return <>{onTape() ? <GameTape /> : samples ? <SampleReplay /> : <p class="note dim3" data-testid="replay-empty">Play the game to record a replay.</p>}</>
 }
 
 function SampleReplay() {

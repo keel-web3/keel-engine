@@ -411,3 +411,6 @@
 .src-outline{margin:4px 8px;font-size:11px;background:var(--sunk);color:var(--tx);border:1px solid var(--line)}
 .src-hover{margin:0 8px 4px;padding:6px 8px;background:var(--raise);color:var(--tx);font:11px/1.4 var(--mono);white-space:pre-wrap;border-radius:2px}
 .cl.bad{background:#ff8a8a1a;box-shadow:inset 2px 0 #ff8a8a}
+.empty-panel{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:var(--tx2)}
+.empty-panel p{margin:0;max-width:340px;line-height:1.45}
+.st-card-acts{display:flex;gap:6px;margin-top:4px}

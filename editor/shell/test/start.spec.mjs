@@ -128,3 +128,74 @@ test('Work lists the sprint branches with their notes, checks and before and aft
   await shot(page, 'work-view')
   await quit(app)
 })
+
+// A user's own project: none of the mockup's samples, only what the project has. Samples are on for the other tests.
+const user = { KEEL_PROJECT: '', KEEL_SAMPLES: '', KEEL_DEVELOPER: '' }
+const view = async (page, v) => { await page.locator(`.tab[data-view=${v}]`).click() }
+
+test('New project is empty: no sample flow, ship, tests or data, only what the project has', async () => {
+  const p = newProject()
+  const { app, page } = await launch({ data: p.data }, { ...user, KEEL_EXAMPLES: examples }, false)
+  await saveTo(app, path.join(p.dir, 'blank'))
+  await page.getByTestId('start-new').click()
+  await answer(app, 'Blank')
+  await expect(page.getByTestId('project')).toContainText('Blank', { timeout: 15000 })
+  await view(page, 'scene')
+  await expect(page.getByTestId('scene-empty')).toBeVisible()
+  await expect(page.getByTestId('replay-empty')).toBeVisible()
+  for (const t of ['Fight over Earth', 'Situations', 'Art agent', 'drag to scrub', '4 of 8 pass']) await expect(page.locator('body')).not.toContainText(t)
+  await shot(page, 'new-game-scene')
+  await view(page, 'flow')
+  await expect(page.locator('[data-panel="Flow"]').getByTestId('empty-panel')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('Ship.fly')
+  await shot(page, 'new-game-flow')
+  await view(page, 'recipe')
+  await expect(page.locator('body')).not.toContainText('Engine pod')
+  await view(page, 'tests')
+  await expect(page.locator('body')).not.toContainText('dock_buys_fuel')
+  await view(page, 'targets')
+  await page.locator('.dtab', { hasText: /^Machine art$/ }).click()
+  await expect(page.getByTestId('art-example')).toHaveCount(0)
+  await expect(page.getByTestId('target-setup').getByTestId('setup-machine')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByTestId('setup-no-game')).toHaveCount(0) // molten new's src/game.mol is the game
+  await expect(page.locator('body')).not.toContainText('Showing KEEL\'s example game')
+  await shot(page, 'new-game-targets')
+  await quit(app)
+})
+
+test('Open Example opens an example from its own folder, from the start screen and the File menu', async () => {
+  const p = newProject()
+  const mine = path.join(p.dir, 'examples')
+  fs.cpSync(examples, mine, { recursive: true }) // opening one writes its .keel folder, so not in the fixture
+  const { app, page } = await launch({ data: p.data }, { ...user, KEEL_EXAMPLES: mine }, false)
+  await expect(page.getByTestId('start-open-tiny')).toBeVisible()
+  await expect.poll(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('file.example:tiny')?.label ?? null)).toBe('Tiny counter')
+  await page.getByTestId('start-open-tiny').click()
+  await expect(page.getByTestId('project')).toContainText('Tiny counter', { timeout: 15000 })
+  const open = JSON.parse(fs.readFileSync(path.join(p.data, 'settings.json'), 'utf8')).lastProject
+  expect(fs.realpathSync(open)).toBe(fs.realpathSync(path.join(mine, 'tiny')))
+  await page.evaluate(() => window.require('electron').ipcRenderer.emit('command', null, 'file.close'))
+  await expect(page.getByTestId('start')).toBeVisible()
+  await page.evaluate(() => window.require('electron').ipcRenderer.emit('command', null, 'file.example:tiny'))
+  await expect(page.getByTestId('project')).toContainText('Tiny counter', { timeout: 15000 })
+  await quit(app)
+})
+
+// The flight game is in the private repo's games/examples.json. Run with KEEL_PRIVATE_DIR set to a copy of it.
+test('Open Example opens the flight game from the private repo, as its own project', async () => {
+  test.skip(!process.env.KEEL_PRIVATE_DIR, 'needs the private repo')
+  const p = newProject()
+  const { app, page } = await launch({ data: p.data }, user, false)
+  await expect(page.getByTestId('start-open-space')).toBeVisible({ timeout: 15000 })
+  await shot(page, 'open-example-start')
+  await page.getByTestId('start-open-space').click()
+  await expect(page.getByTestId('project')).toContainText('Space', { timeout: 20000 })
+  expect(fs.realpathSync(JSON.parse(fs.readFileSync(path.join(p.data, 'settings.json'), 'utf8')).lastProject)).toBe(fs.realpathSync(path.join(process.env.KEEL_PRIVATE_DIR, 'games', 'space')))
+  await view(page, 'targets')
+  await page.waitForTimeout(3000)
+  await shot(page, 'open-example-space-targets')
+  await view(page, 'scene')
+  await page.waitForTimeout(2000)
+  await shot(page, 'open-example-space-scene')
+  await quit(app)
+})

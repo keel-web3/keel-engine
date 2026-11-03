@@ -265,6 +265,7 @@ function connectCore(info, run) {
 async function openCore(dir) {
   const run = ++core.run
   core.project = dir
+  play.targets().then((r) => toUi('play-list', r), () => {}) // Targets reads the new project's game
   if (!dir) { core.up = false; core.error = ''; coreChanged(); return }
   core.up = false
   core.error = ''

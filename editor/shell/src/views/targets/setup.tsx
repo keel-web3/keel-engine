@@ -304,7 +304,7 @@ export function Setup() {
       {layers.value[picked.value] === 'loading' && <p class="note">Reading the game…</p>}
       {l.value?.error && <p class="note ma-ask">{l.value.error}</p>}
       {ready.value && <Machine l={() => ready.value!} />}
-      {ready.value && !ready.value.game && <p class="note ma-ask" data-testid="setup-no-game">This project has no game yet. Pick one in the Game menu at the top.</p>}
+      {ready.value && !ready.value.game && <p class="note ma-ask" data-testid="setup-no-game">This project names no game yet. Set its `entry` in molten.json.</p>}
       {ready.value?.game?.error && <p class="note ma-ask">{ready.value.game.error}</p>}
       {ready.value?.game && !ready.value.game.error && (
         <>

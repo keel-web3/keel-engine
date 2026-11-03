@@ -6,16 +6,32 @@ import { image } from './nav'
 import { ipc, status } from './store'
 
 type Recent = { dir: string; name: string; title: string; molten: boolean }
-type Example = { id: string; title: string; text: string; folder: string; thumbnail: string }
+export type Example = { id: string; title: string; text: string; folder: string; thumbnail: string }
 
 const recent = state<Recent[]>([])
-const examples = state<Example[] | null>(null)
+/** The examples `molten examples` lists. The File menu reads them too. */
+export const examples = state<Example[] | null>(null)
 const problem = state('')
+
+export async function loadExamples() {
+  const r = await ipc.invoke('project-examples')
+  examples.value = r.examples
+}
 
 export async function loadStart() {
   recent.value = await ipc.invoke('project-recent')
-  const r = await ipc.invoke('project-examples')
-  examples.value = r.examples
+  await loadExamples()
+}
+
+/** Opens an example from its own folder, as any project opens. */
+export async function openExample(x: Example) {
+  problem.value = ''
+  await ipc.invoke('project-open', x.folder)
+}
+
+/** Asks where KEEL's games are (the private repo), so Molten lists its examples. */
+export async function findGames() {
+  if (await ipc.invoke('game-private-pick')) await loadExamples()
 }
 
 /** Asks for a name and a place, then makes the project with `molten new` and opens it. */
@@ -62,14 +78,21 @@ export function Start({ open }: { open: () => void }) {
         )}
         <div class="st-head">Examples</div>
         {examples.value === null && <p class="dim3">Looking for examples…</p>}
-        {examples.value?.length === 0 && <p class="dim3" data-testid="start-no-examples">No examples here yet.</p>}
+        {examples.value?.length === 0 && (
+          <p class="dim3" data-testid="start-no-examples">
+            No examples found. <button class="btn" data-testid="start-find-games" onClick={findGames}>Find KEEL's games folder…</button>
+          </p>
+        )}
         <div class="st-ex" data-testid="start-examples">
           {(examples.value ?? []).map((x) => (
             <div key={x.id} class="st-card" data-testid={`start-example-${x.id}`}>
               {x.thumbnail ? <img class="st-thumb" src={fileUrl(x.thumbnail)} alt="" /> : <div class="st-thumb" />}
               <b>{x.title}</b>
               <span class="dim">{x.text}</span>
-              <button class="btn" data-testid={`start-from-${x.id}`} onClick={() => newProject(x)}>Start from this example</button>
+              <div class="st-card-acts">
+                <button class="btn pri" data-testid={`start-open-${x.id}`} title={x.folder} onClick={() => openExample(x)}>Open</button>
+                <button class="btn" data-testid={`start-from-${x.id}`} onClick={() => newProject(x)}>Start a copy</button>
+              </div>
             </div>
           ))}
         </div>

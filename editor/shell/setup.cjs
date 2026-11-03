@@ -116,7 +116,7 @@ function makeSetup({ play, userData }) {
     const l = await layers(id)
     if (l.error) return l
     const { target: t, forced, game } = l
-    if (!game || game.error) return { error: game?.error ?? 'This project has no game yet. Pick one in the Game menu.' }
+    if (!game || game.error) return { error: game?.error ?? 'This project names no game yet. Set its `entry` in molten.json.' }
     let file = game.entry
     let text = fs.readFileSync(file, 'utf8')
     let after = text
