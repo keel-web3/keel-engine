@@ -6,7 +6,7 @@ import path from 'node:path'
 import { launch, newProject, quit } from './launch.mjs'
 
 const priv = process.env.KEEL_PRIVATE_DIR || ''
-test.skip(process.platform !== 'darwin' || !fs.existsSync(path.join(priv, 'native/space/molten/game.mol')), 'needs a Mac and the space game')
+test.skip(process.platform !== 'darwin' || !fs.existsSync(path.join(priv, 'games/space/src/game.mol')), 'needs a Mac and the space game')
 test.setTimeout(8 * 60_000)
 
 let app, page, proj

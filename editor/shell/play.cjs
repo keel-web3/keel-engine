@@ -1,6 +1,6 @@
 // Live play: build the project's game for a target, then run it there. [private]
 // A project's `play.json` says which game, which targets are on, and which one the Play button uses:
-//   { "entry": "@private/native/space/molten/game.mol", "targets": ["steam-mac", "browser"], "default": "steam-mac" }
+//   { "entry": "@private/games/space/src/game.mol", "targets": ["steam-mac", "browser"], "default": "steam-mac" }
 // An entry starting @private/ is under KEEL_PRIVATE_DIR, so the space game is played from where it lives and never copied.
 const { execFile, spawn } = require('node:child_process')
 const fs = require('node:fs')
@@ -10,7 +10,8 @@ const phones = require('./devices.cjs')
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }
 const quiet = { targets: ['browser'], default: 'browser' }
-const privateDir = () => process.env.KEEL_PRIVATE_DIR || ''
+let privateFolder = '' // the private repo, as the person chose it in the Game menu
+const privateDir = () => process.env.KEEL_PRIVATE_DIR || privateFolder
 // Android plays its debug APK for now: the release one stops on start (the engine line is fixing it).
 // The SDL source the iOS builder compiles from: the one the Android toolchain fetch leaves, unless one is named.
 const sdlSource = () => {
@@ -64,26 +65,40 @@ const exampleFor = { tiles8: 'gbc_game.mol', tiles16: 'gbc_game.mol', early3d: '
 function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell, log = () => {} }) {
   let list = null // `molten targets ENTRY`, read again when the game's files change
   let listKey = ''
+  let kinds = { classes: [], profiles: '' } // each class in words, and where the machine profiles are
   let running = null // { id, stop }
   let run = 0 // a newer start makes an older build's result moot
 
   const file = () => path.join(project(), 'play.json')
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
+  const moltenEnv = () => ({ ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() })
   const molten = (args, from) => new Promise((resolve) => {
-    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() }
-    const child = execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
+    const child = execFile(moltenExe, [...args, '--json'], { env: moltenEnv(), maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })
     if (from) lines(child.stderr, (text) => log({ from, kind: 'build', text }))
   })
   const why = (r) => r.diagnostics?.[0]?.message || 'the build failed'
 
-  /** The project's game file on disk, or null. */
+  /** The project's game file on disk, or null. An entry is @private/ under the private folder, @examples/ in KEEL's own
+   *  examples, a path of its own, or a name beside the project (then in the examples). */
   function entryFile(s) {
     if (!s.entry) return null
     if (s.entry.startsWith('@private/')) return privateDir() ? [path.join(privateDir(), s.entry.slice(9))].find((f) => fs.existsSync(f)) ?? null : null
-    return [path.join(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f)) ?? null
+    if (s.entry.startsWith('@examples/')) return [path.join(examples, s.entry.slice(10))].find((f) => fs.existsSync(f)) ?? null
+    return [path.resolve(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f)) ?? null
+  }
+  /** The replay a build of this game takes: its Molten project's, for this target or the game's own, else the one beside it. */
+  function replayOf(entry, id) {
+    for (const dir of [path.dirname(entry), path.dirname(path.dirname(entry))]) {
+      let p
+      try { p = JSON.parse(fs.readFileSync(path.join(dir, 'molten.json'), 'utf8')) } catch { continue }
+      if (path.resolve(dir, p.entry ?? '') !== entry) continue
+      const own = (p.targets ?? []).find((t) => typeof t === 'object' && t.target === id)?.replay ?? p.replay
+      if (own) return path.join(dir, own)
+    }
+    return entry.replace(/\.mol$/, '.replay.json')
   }
   /** The game and when its folder's files last changed: Molten's sections are read again when this does. */
   function keyOf(entry) {
@@ -104,10 +119,13 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       const r = await molten(entry ? ['targets', entry] : ['targets'])
       if (!r.targets) return { error: why(r) }
       list = r.targets
+      kinds = { classes: r.classes ?? [], profiles: r.profiles ?? '' }
       listKey = key
     }
     return {
       entry: s.entry ?? null,
+      file: entry,
+      ...kinds,
       default: s.default,
       playing: running?.id ?? null,
       targets: list.map((t) => ({
@@ -308,12 +326,11 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     // A missing `target` block goes on to the compiler, which says where and how to add one.
     if (!t.ready && !t.noBlock) return { error: `${t.label}: ${t.why}` }
     if (!s.entry) return { error: 'This project has no game to play yet. Name one as "entry" in play.json.' }
-    const priv = s.entry.startsWith('@private/')
-    if (priv && !privateDir()) return { error: `${s.entry} is in the private repo: set KEEL_PRIVATE_DIR to it` }
-    const entry = priv ? [path.join(privateDir(), s.entry.slice(9))].find((f) => fs.existsSync(f)) : [path.join(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f))
+    if (s.entry.startsWith('@private/') && !privateDir()) return { error: `${s.entry} is in the private repo: choose its folder in the Game menu` }
+    const entry = entryFile(s)
     if (!entry) return { error: `Can't find ${s.entry}` }
     // The entry's own replay lets a build see every shader the game uses. It isn't played: the game starts fresh.
-    const replay = entry.replace(/\.mol$/, '.replay.json')
+    const replay = replayOf(entry, id)
     tell({ id, state: 'building' })
     const began = Date.now()
     log({ from: id, kind: 'info', text: `${build ? 'Building' : 'Building to play'} ${t.label} from ${path.basename(entry)}` })
@@ -370,7 +387,16 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true }
   }
 
-  return { targets, art, set, start, stop, install, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  /** Points the project at another game, and forgets what the last one's sections said. */
+  function openGame(entry) {
+    write({ ...read(), entry })
+    list = null
+    return targets()
+  }
+  const forget = () => { list = null }
+  const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
+
+  return { targets, art, set, start, stop, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

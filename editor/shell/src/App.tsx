@@ -5,6 +5,7 @@ import { call, connect, core, coreLabel, doc, head, opCount } from './core'
 import { DockHost } from './Dock'
 import { go, image, view, views } from './nav'
 import { dress } from './dress'
+import { GameButton, startGames } from './GamePick'
 import { PlayControls, refresh as refreshPlay } from './Play'
 import { allPanels } from './panels'
 import { applyCursors } from './settings'
@@ -36,6 +37,7 @@ function Tools() {
         ))}
       </div>
       <span class="sp" />
+      <GameButton />
       <PlayControls />
       <div class="tg"><span class="who" style={{ 'padding-left': '4px' }}><i style={{ background: 'var(--acs)', color: 'var(--ac2)' }}>AI</i><i style={{ background: 'var(--tms)', color: 'var(--tm)' }}>RA</i><i style={{ background: 'var(--raise)' }}>YOU</i></span></div>
     </div>
@@ -50,6 +52,7 @@ export function Dock() {
     connect()
     applyCursors()
     refreshPlay()
+    startGames()
     ;(window as any).__keel = { call, doc, head, actions, keysOf, labelOf, shortcut, tip, go }
     const flush = () => { flushLayouts().finally(() => ipc.send('flushed')) }
     ipc.on('flush', flush)

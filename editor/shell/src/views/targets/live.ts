@@ -1,5 +1,6 @@
 // The targets this computer's Molten knows, and each one's art, from the main process. [private]
 import { state } from 'weft'
+import { revealPanel } from '../../Dock'
 import { ipc } from '../../store'
 import type { Side } from './draw'
 
@@ -26,10 +27,23 @@ export function pick(id: string) {
 
 export async function loadMachines() {
   const l = await ipc.invoke('play-targets')
+  entry = l?.entry ?? null
   listError.value = l?.error ?? ''
   machines.value = l?.targets ?? []
 }
-ipc.on('play-list', (_e: unknown, l: { targets?: Machine[] }) => { if (l?.targets) machines.value = l.targets })
+/** The game the targets are read for. Another game, or a change to this one, makes every target's answers stale. */
+let entry: string | null | undefined
+export function forgetGame() {
+  arts.value = {}
+  layers.value = {}
+  fits.value = {}
+}
+ipc.on('play-list', (_e: unknown, l: { targets?: Machine[]; entry?: string | null }) => {
+  if (!l?.targets) return
+  machines.value = l.targets
+  if (entry !== undefined && l.entry !== entry) forgetGame()
+  entry = l.entry ?? null
+})
 
 /** Each target's art, made once a session (Molten makes it in a fraction of a second). */
 export const arts = state<Record<string, Art | 'loading'>>({})
@@ -44,4 +58,40 @@ export async function loadArt(id: string, again = false) {
 export const hasPictures = (cls: string) => cls === 'tiles-8' || cls === 'early-3d' || cls === 'fixed-gpu' || cls === 'early-shaders'
 export const classLabel: Record<string, string> = {
   'tiles-8': '8-bit tiles', 'tiles-16': '16-bit tiles', 'early-3d': 'Early 3D', 'fixed-gpu': 'Fixed GPU', 'early-shaders': 'Early shaders', 'modern-gpu': 'Modern GPU', browser: 'Browser',
+}
+
+// Target setup: what the machine forces, the game's sections for its class and for it alone, and what the build uses.
+export type Field = { name: string; value: string; line: number; col: number }
+export type Fix = { path: string; kind: string; value?: string; line: number; endLine: number; fields: Field[] }
+export type Piece = { kind: string; name: string; line: number }
+export type Section = { name: string; class?: string; classes: string[]; machine?: string; module: string; file: string; shared: boolean; line: number; fixes: Fix[]; pieces: Piece[]; layer: 'class' | 'machine' }
+export type Final = Fix & { from: string; layer: 'class' | 'machine'; file: string; shared: boolean; over: { from: string; fields: Field[]; line: number; file: string } | null }
+export type Cls = { id: string; label: string; section?: string; numbers: string; art: string; generate: string }
+export type Profile = { file: string; budgets: Record<string, number>; art: Art['art'] | null; generate: string; forms: string[]; route: string; judgedOn: string[]; maxBytes: number | null; toolchain: { name: string; version?: string; host?: string } | null }
+export type Game = { entry: string; name: string; applied: Section[]; final: Final[]; fresh: boolean; others: string[]; error?: string }
+export type Layers = { target: Machine; forced: { cls: Cls | null; profile: Profile | null }; game: Game | null; error?: string }
+export type Limit = { name: string; used: number | null; budget: number; room?: number; how: string; note?: string }
+export type Fit = { target: string; unit: string; limits: Limit[]; kept: unknown[]; lowered: unknown[]; dropped: unknown[]; error?: string }
+
+export const layers = state<Record<string, Layers | 'loading'>>({})
+export async function loadLayers(id: string, again = false) {
+  if (!again && layers.value[id]) return
+  layers.value = { ...layers.value, [id]: 'loading' }
+  const l = await ipc.invoke('setup-layers', id)
+  layers.value = { ...layers.value, [id]: l }
+}
+/** Budgets as a build measured them. Checking builds with the target's toolchain, so it runs only when asked. */
+export const fits = state<Record<string, Fit | 'loading'>>({})
+export async function checkFit(id: string, token?: string) {
+  const key = token ? `${id}@${token}` : id
+  fits.value = { ...fits.value, [key]: 'loading' }
+  const f = await ipc.invoke('setup-fit', id, token)
+  fits.value = { ...fits.value, [key]: f }
+}
+
+/** The source view: a file of the game and the line to show. */
+export const source = state<{ file: string; line: number; at: number } | null>(null)
+export function showSource(file: string, line: number) {
+  source.value = { file, line, at: Date.now() }
+  revealPanel('Source')
 }

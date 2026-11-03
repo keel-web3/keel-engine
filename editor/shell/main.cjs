@@ -8,6 +8,7 @@ const os = require('node:os')
 const path = require('node:path')
 const fs = require('node:fs')
 const { makePlay } = require('./play.cjs')
+const { makeSetup, gameList } = require('./setup.cjs')
 
 if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox') // containers only
 const startedAt = Date.now()
@@ -303,7 +304,34 @@ const play = makePlay({
   BrowserWindow, moltenExe, examples: path.join(__dirname, '..', '..', 'compiler', 'examples'), userData: app.getPath('userData'),
   project: () => core.project, tell: (m) => toUi('play-state', m), log: (m) => toUi('play-log', { ...m, t: Date.now() }),
 })
+const setup = makeSetup({ play, userData: app.getPath('userData') })
 ipcMain.handle('play-targets', () => play.targets())
+// The game this project plays, and the ones it could.
+ipcMain.handle('game-list', async () => ({ ...gameList({ play, recent: settings.recentGames }), current: (await play.targets()).entry ?? null }))
+ipcMain.handle('game-open', async (_e, entry) => {
+  if (!entry.startsWith('@')) saveSettings({ recentGames: [entry, ...(settings.recentGames ?? []).filter((e) => e !== entry)].slice(0, 8) })
+  const r = await play.openGame(entry)
+  toUi('play-list', r)
+  return r
+})
+ipcMain.handle('game-pick-file', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Open a game', filters: [{ name: 'Molten', extensions: ['mol'] }], properties: ['openFile'] })
+  return r.canceled ? null : r.filePaths[0]
+})
+ipcMain.handle('game-private-pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Where is the private repo?', properties: ['openDirectory'] })
+  if (r.canceled) return null
+  saveSettings({ privateDir: r.filePaths[0] })
+  play.setPrivate(r.filePaths[0])
+  return r.filePaths[0]
+})
+// Target setup: each layer, an edit tried on a copy, then written.
+ipcMain.handle('setup-layers', (_e, id) => setup.layers(id))
+ipcMain.handle('setup-preview', (_e, id, change) => setup.preview(id, change))
+ipcMain.handle('setup-apply', async (_e, token) => { const r = setup.apply(token); if (r.ok) toUi('play-list', await play.targets()); return r })
+ipcMain.handle('setup-fit', (_e, id, token) => setup.fit(id, token))
+ipcMain.handle('setup-source', (_e, file) => setup.source(file))
+ipcMain.on('setup-reveal', (_e, file) => { if (/\.(json|mol)$/.test(file ?? '')) shell.showItemInFolder(file) })
 ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })
 ipcMain.handle('play-start', (_e, id, how) => play.start(id, how))
 ipcMain.on('play-input', (_e, line) => play.input(line))
@@ -406,6 +434,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   loadSettings()
+  play.setPrivate(settings.privateDir)
   startMenu()
   openCore(firstProject())
   createWindow()

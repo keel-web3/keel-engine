@@ -49,12 +49,12 @@ function Turn({ mesh, page, full, look }: { mesh: Mesh; page: Picture | null; fu
 const lookOf = (id: string, after: boolean): Look => (!after ? 'flat' : id === 'ps1' ? 'ps1' : id === 'n64' ? 'n64' : 'flat')
 
 /** One side: before (no rules, the same picture brought down) or after (the machine's own rules). */
-function SideView({ a, which }: { a: Art; which: 'before' | 'after' }) {
+export function SideView({ a, which, title }: { a: Art; which: 'before' | 'after'; title?: string }) {
   const s = () => a[which] as Side
   const meshes = () => (s().meshes ?? []).filter((m) => !m.name.endsWith(' far'))
   return (
     <div class="ma-side" data-testid={`art-${which}`}>
-      <div class="ma-cap">{which === 'before' ? 'Before: one picture brought down to the machine' : a.rules ? 'After: made by this machine\'s own rules' : 'Now (no rules yet, so the same as before)'}</div>
+      <div class="ma-cap">{title ?? (which === 'before' ? 'Before: one picture brought down to the machine' : a.rules ? 'After: made by this machine\'s own rules' : 'Now (no rules yet, so the same as before)')}</div>
       {meshes().length > 0 && which === 'after' && a.rules && <div class="dim3 ma-note">The editor's sketch of how the machine draws these. The emulator is the real reference.</div>}
       {meshes().length > 0 && (
         <div class="ma-row">

@@ -8,7 +8,7 @@ import { arts, classLabel, hasPictures, listError, loadArt, loadMachines, machin
 const only = state<'art' | 'all'>('art')
 
 /** The card's picture: the first sprite after the machine's rules, or its first texture page. */
-function Thumb({ id }: { id: string }) {
+export function Thumb({ id }: { id: string }) {
   let c: HTMLCanvasElement | undefined
   const pic = derived((): Picture | null => {
     const a = arts.value[id]
