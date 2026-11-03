@@ -95,7 +95,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
   /** Leaves molten.json's game to molten.json, so it can change there. */
   const write = ({ own, ...s }) => fs.writeFileSync(file(), JSON.stringify(own ? { ...s, entry: undefined } : s, null, 2) + '\n')
-  const moltenEnv = () => ({ ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() })
+  // The kept build trees are per Molten: each builds from its own engine copy, and a tree set up for one won't take another.
+  const mine = require('node:crypto').createHash('sha1').update((() => { try { return fs.realpathSync.native(moltenExe) } catch { return moltenExe } })()).digest('hex').slice(0, 10)
+  const moltenEnv = () => ({ ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree', mine), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree', mine), KEEL_SDL_SOURCE: sdlSource() })
   const molten = (args, from) => new Promise((resolve) => {
     const child = execFile(moltenExe, [...args, '--json'], { env: moltenEnv(), maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
