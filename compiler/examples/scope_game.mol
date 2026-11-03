@@ -1,0 +1,51 @@
+// Scopes wider than one class. `target all` reaches every target, `target 3d` every one that draws polygons, and a
+// `where` filter every one whose facts pass it: `molten targets --facts` lists them. A class's section is stronger than
+// a group's and a machine's stronger still, so the PS1 scouts at its own speed whatever the groups say.
+// See which sections reach each target with `molten targets scope_game.mol --json`.
+
+module scope_game
+
+event begin { seed: u32 }
+
+const SCOUT_SPEED: i32 = 1
+
+fn hud_colour() -> i32 {
+  return 3
+}
+
+kind Scout {
+  key id: u32
+  tier core
+
+  var at: i32 = 0
+
+  rule fly {
+    at = (at + SCOUT_SPEED) & 1023
+  }
+}
+
+state game {
+  on begin(e) {
+    spawn Scout { id: 1 }
+  }
+}
+
+// Every target keeps the HUD's colour. A machine section that cut it would fail its build with MOL0521.
+target all {
+  require hud_colour
+}
+
+// The 3D pipelines fly faster.
+target 3d {
+  const SCOUT_SPEED: i32 = 4
+}
+
+// The small screens of the 8-bit machines fly slower. No 8-bit machine draws in 3D, so this never meets `target 3d`.
+target where bits <= 8 and height <= 240 {
+  const SCOUT_SPEED: i32 = 2
+}
+
+// The PS1 is in `target 3d`, and its own section wins over it.
+target ps1 {
+  const SCOUT_SPEED: i32 = 3
+}

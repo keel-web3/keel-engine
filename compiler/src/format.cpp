@@ -314,7 +314,7 @@ std::string format_header(const Decl& d) {
     case DK::Entry:
       return "show " + format_expr(*d.value) + (d.target ? " where " + d.bind + " = " + format_expr(*d.target) : "");
     case DK::Event:
-      return "event " + d.name + " { " + param_list(d.params) + " }";
+      return "event " + d.name + (d.params.empty() ? " { }" : " { " + param_list(d.params) + " }");
     case DK::Face:
       return "face " + d.name;
     case DK::Kind:
@@ -332,7 +332,9 @@ std::string format_header(const Decl& d) {
     case DK::Vector:
       return "vector " + d.name + " " + d.label + " = " + format_expr(*d.value);
     case DK::Target:
-      return "target " + d.name;
+      return "target " + d.name + (d.filter.empty() ? "" : " " + d.filter);
+    case DK::Require:
+      return "require " + d.name;
     case DK::Fix: {
       std::string out = "fix " + format_expr(*d.value);
       if (d.target) out += " = " + format_expr(*d.target);

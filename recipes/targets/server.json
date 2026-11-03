@@ -16,6 +16,18 @@
     "tick cost"
   ],
   "class": "modern-gpu",
+  "facts": {
+    "width": "none",
+    "height": "none",
+    "bits": 64,
+    "cpu": "any",
+    "fpu": true,
+    "draws": "none",
+    "depth": "none",
+    "colours": "none",
+    "handheld": false,
+    "source": "A game server draws nothing; 64-bit, CPU varies"
+  },
   "lane": "open",
   "toolchain": {
     "name": "CMake and clang",

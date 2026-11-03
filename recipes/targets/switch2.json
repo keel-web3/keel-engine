@@ -18,6 +18,18 @@
   ],
   "pack": "nintendo",
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "NVIDIA custom Arm SoC",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": true,
+    "source": "Nintendo: Switch 2 tech specs (a handheld with a dock, 1080p screen, NVIDIA custom processor); the modern class draws at the device's size"
+  },
   "lane": "licensed",
   "toolchain": {
     "name": "Nintendo's SDK",

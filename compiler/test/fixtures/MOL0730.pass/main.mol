@@ -1,0 +1,5 @@
+// run: lint {file} --deny all
+
+module demo.main
+
+const UNREAD: i32 = 1

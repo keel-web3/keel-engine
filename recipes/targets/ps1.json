@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "early-3d",
+  "facts": {
+    "width": 320,
+    "height": 240,
+    "bits": 32,
+    "cpu": "MIPS R3000A",
+    "fpu": false,
+    "draws": "polygons",
+    "depth": 15,
+    "colours": "any",
+    "handheld": false,
+    "source": "PSX-SPX: R3000A with no FPU (the GTE is a fixed-point coprocessor), GPU draws 15-bit; 320x240 as runtime_early3d.cpp sets with SetDefDispEnv"
+  },
   "lane": "open",
   "toolchain": {
     "name": "PSn00bSDK",

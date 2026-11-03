@@ -18,6 +18,18 @@
   ],
   "pack": "microsoft",
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "AMD Jaguar (x86-64)",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "Microsoft: Xbox One specifications, eight Jaguar cores; the modern class draws at the device's size"
+  },
   "lane": "licensed",
   "toolchain": {
     "name": "Microsoft's GDK",

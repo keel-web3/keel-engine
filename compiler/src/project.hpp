@@ -1,6 +1,7 @@
 // What's being compiled: the files named, then every module they reach through `use`. A file's
 // folder is only where a used module is looked for. Nothing is shared by sitting in the same folder.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -16,6 +17,7 @@ struct SourceFile {
   std::string path;
   std::string text;
   bool requested = false;  // Named on the command line, so its diagnostics are reported.
+  bool external = false;   // Found through a module path (molten.json paths, the editor's, MOLTEN_PATH): used, not owned.
 };
 
 // `fix PATH.art view: eight`: a recipe at one key, as a sheet of sprites made at build time.
@@ -39,12 +41,27 @@ struct ReturnRange {
   Exact lo, hi;
 };
 
+// One section a build took, for the editor: which layer, and for a group or filter, what it matched on.
+struct SectionUse {
+  std::string layer;    // all, group, class or machine
+  std::string section;  // as written: "3d", "where bits <= 8", "early3d", "ps1"
+  std::string filter;   // the filter it matched with, for a group or `where`
+  std::vector<std::pair<std::string, std::string>> facts;  // the facts that filter read, with this target's values
+};
+
+// `fix PATH generate: MODE`, after every layer: when this path generates on this target, and which section said so.
+struct GenerateLine {
+  std::string path, mode, section;
+};
+
 struct Project {
   std::string target;        // The target applied, or empty.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
   std::vector<std::string> sections;  // The `target` sections applied, class first, as written: ["early3d", "ps1"].
   std::string section_note;           // Set when an old name such as `target n64` stood for a whole class.
+  std::vector<SectionUse> layers;     // The same sections with their layer, all first, the machine's last.
+  std::vector<GenerateLine> generate;
   std::vector<SpriteFix> sprites;
   std::vector<ReturnRange> return_ranges;
   std::vector<NumberFix> number_fixes;  // Filled by the checker: what keeps today's result, where a number rule refuses it.
@@ -55,6 +72,12 @@ struct Project {
 
 // Reads and parses. Returns false if a file couldn't be read or parsed, with that in `diags`.
 bool load_project(const std::vector<std::string>& paths, Project& project, Diagnostics& diags);
+
+// Texts that stand in for files on disk, by absolute path: an editor's unsaved buffers. Null for none.
+void set_source_overlay(const std::map<std::string, std::string>* texts);
+
+// Folders a `use` looks in when molten.json doesn't name its paths: an editor's setting. Empty for none.
+void set_fallback_module_paths(const std::vector<std::string>& folders);
 
 // The file name without its folders. Output must not depend on where the project sits.
 std::string base_name(const std::string& path);

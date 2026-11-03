@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "tiles-8",
+  "facts": {
+    "width": 160,
+    "height": 144,
+    "bits": 8,
+    "cpu": "Zilog Z80",
+    "fpu": false,
+    "draws": "tiles",
+    "depth": 12,
+    "colours": 32,
+    "handheld": true,
+    "source": "SMS Power!: Game Gear VDP (a 160x144 window of the 256x192 mode, 12-bit CRAM of 32 entries), Z80 at 3.58 MHz"
+  },
   "wordBits": 8,
   "lane": "open",
   "toolchain": {
@@ -27,7 +39,7 @@
   },
   "tester": "ares",
   "proven": [
-    "replay state on ares v148, 2026-11-01; not inside one frame yet"
+    "replay state and one frame a tick on ares v148, 2026-11-02: 0 overruns"
   ],
   "budgets": {
     "rom": 32752,
@@ -48,7 +60,8 @@
     "runs": "1",
     "hud": "8",
     "idle": "1",
-    "costAt": "24576"
+    "costAt": "24576",
+    "cflags": "-Wf--max-allocs-per-node -Wf50000 -Wf--opt-code-speed"
   },
   "tools": [
     {

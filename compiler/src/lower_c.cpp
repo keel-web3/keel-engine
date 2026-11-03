@@ -78,6 +78,9 @@ class CLower {
     }
   }
 
+  // A bit for each row that ends this tick: a byte holds them when the table keeps eight or fewer.
+  std::string ends_type(Decl& kind) { return keep_of(kind) <= 8 ? "uint8_t" : "uint16_t"; }
+
   int keep_of(Decl& kind) {
     if (kind.kind == DK::State) return 1;
     for (DeclP& m : kind.members) {
@@ -389,12 +392,19 @@ class CLower {
       open_row();
       bool state = kind.kind == DK::State;
       std::string fields, inputs, arts, vars;
+      bool leading = true, past = false;
       for (DeclP& m : kind.members) {
         if (m->kind == DK::Key || m->kind == DK::In) {
           fields += "  " + field_decl(m->vtype, m->name, m->span) + ";\n";
           inputs += "  r->" + m->name + " = n->" + m->name + ";\n";
+          if (past) leading = false;
+        } else if (m->kind == DK::Var || m->kind == DK::Art) {
+          past = true;
         }
       }
+      // When the key and inputs lead the row, the row starts with the spawn's struct (a common initial sequence, so the
+      // same offsets), and one copy of its bytes beats a field at a time on an 8-bit CPU.
+      if (leading && !inputs.empty() && word_bits() == 8) inputs = "  memcpy(r, n, sizeof(struct " + kind.name + "_new));\n";
       for (DeclP& m : kind.members) {
         if (m->kind == DK::Art) arts += "  r->" + m->name + " = " + sheet_of(*m) + ";\n";
         if (m->kind != DK::Var) continue;
@@ -472,6 +482,111 @@ class CLower {
         pauses_.push_back("paused_" + kind.name + "()");
       });
     }
+    flush_rules();
+  }
+
+  // --- Rules of a kind in one walk of its rows ---
+  //
+  // A kind's rules run one after another each tick, each over every row. A rule reads its own row, the faces (last
+  // tick's snapshot), state that no rule writes, and the tick; and what it sends or spawns waits in a queue. So rule B on
+  // row 1 sees just what it would after rule A had run on every row, and consecutive rules can share one loop: on an
+  // 8-bit CPU each walk costs its own counter, pointer and stack frame. Two rules that queue the same event or spawn
+  // the same kind stay apart, because a queue keeps the order things were put in it.
+
+  struct PendingRule {
+    std::string name, inner;
+    std::set<const Decl*> queues;
+  };
+  std::vector<PendingRule> group_;
+  Decl* group_kind_ = nullptr;
+  std::string group_prelude_;
+  std::set<Decl*> group_lets_;
+  bool fusing_ = false;
+
+  // What a rule's statements put in a queue, and whether they write anything but the row and their own locals.
+  static void queues_of(const Block& b, std::set<const Decl*>& out, bool& own) {
+    for (const StmtP& st : b.stmts) {
+      if ((st->kind == SK::Send || st->kind == SK::Spawn) && st->event != nullptr) out.insert(st->event);
+      if (st->kind == SK::Lose || st->kind == SK::For) own = false;
+      if (st->kind == SK::Assign) {
+        const Expr* x = st->a.get();
+        while ((x->kind == EK::Index || x->kind == EK::Paren) && !x->kids.empty()) x = x->kids[0].get();
+        bool row = x->kind == EK::Name && (x->ref == Ref::Member || x->ref == Ref::Local);
+        if (x->kind == EK::Field && !x->kids.empty() && x->kids[0]->kind == EK::Self) row = true;
+        if (!row) own = false;
+      }
+      queues_of(st->then_block, out, own);
+      queues_of(st->else_block, out, own);
+    }
+  }
+
+  // Before a rule's body is written: the walk it joins, so lets it shares are worked out in that walk's head.
+  bool join_rules(Decl& kind, Decl& rule) {
+    std::set<const Decl*> queues;
+    bool own = true;
+    queues_of(rule.body, queues, own);
+    bool clash = group_kind_ != &kind || !own;
+    for (const PendingRule& g : group_) {
+      for (const Decl* q : queues) clash = clash || g.queues.count(q) != 0;
+    }
+    if (clash) flush_rules();
+    group_kind_ = &kind;
+    return own;
+  }
+
+  void add_rule(Decl& kind, Decl& rule, const std::string& inner, bool own) {
+    PendingRule p{kind.name + "_" + rule.name, inner, {}};
+    bool ignored = true;
+    queues_of(rule.body, p.queues, ignored);
+    group_.push_back(p);
+    if (!own) flush_rules();
+  }
+
+  // A let that reads no `var` of the row is the same in every rule of a tick, so a walk works it out once, at its head.
+  bool unchanging(const Expr& e) {
+    if ((e.kind == EK::Name || e.kind == EK::Field) && e.ref == Ref::Member && e.decl != nullptr) {
+      if (e.decl->kind == DK::Var) return false;
+      if (e.decl->kind == DK::Let) return e.decl->value && unchanging(*e.decl->value);
+    }
+    if (e.kind == EK::Field && e.decl != nullptr && !e.kids.empty() && e.kids[0]->kind == EK::Self) {
+      if (e.decl->kind == DK::Var) return false;
+      if (e.decl->kind == DK::Let) return e.decl->value && unchanging(*e.decl->value);
+    }
+    if (e.kind == EK::Self) return false;
+    for (const ExprP& k : e.kids) {
+      if (k && !unchanging(*k)) return false;
+    }
+    return true;
+  }
+
+  void flush_rules() {
+    std::string head = group_prelude_;
+    group_prelude_.clear();
+    group_lets_.clear();
+    if (group_.empty()) return;
+    Decl& kind = *group_kind_;
+    std::string name = group_[0].name;
+    std::string text;
+    if (group_.size() == 1) {
+      std::string inner = group_[0].inner;
+      for (size_t at = inner.find("@SKIP@"); at != std::string::npos; at = inner.find("@SKIP@")) inner.replace(at, 6, "continue");
+      text = "// rule " + kind.name + "." + name.substr(kind.name.size() + 1) + "\nstatic void " + name + "(void) {\n" + row_loop(kind) + head + inner + "  }\n}\n\n";
+    } else {
+      std::string list, body;
+      for (const PendingRule& g : group_) {
+        std::string inner = g.inner;
+        std::string skip = "goto skip_" + g.name;
+        for (size_t at = inner.find("@SKIP@"); at != std::string::npos; at = inner.find("@SKIP@")) inner.replace(at, 6, skip);
+        list += (list.empty() ? "" : ", ") + g.name.substr(kind.name.size() + 1);
+        body += "    {\n" + inner + "    }\n    skip_" + g.name + ":;\n";
+      }
+      name = kind.name + "_rules_" + std::to_string(fused_++);
+      text = "// rules " + kind.name + ": " + list + ", in one walk of the rows\nstatic void " + name + "(void) {\n" + row_loop(kind) + head + body + "  }\n}\n\n";
+    }
+    rules_ += text;
+    tick_rules_.push_back(name + "();");
+    group_.clear();
+    group_kind_ = nullptr;
   }
 
   std::string row_open(Decl& kind, const std::string& at) {
@@ -486,22 +601,36 @@ class CLower {
   void rule_of(Decl& kind, Decl& rule) {
     cur_ = &kind;
     open_row();
-    std::string skip = kind.kind == DK::State ? "return" : "continue";
-    std::string cond;
-    if (rule.every) cond += "    if (" + wrap_text("w_tick", *rule.every) + " != 0) " + skip + ";\n";
+    bool walked = kind.kind != DK::State && !rule.paused && word_bits() == 8;
+    bool own = walked ? join_rules(kind, rule) : true;
+    fusing_ = walked;
+    std::string skip = kind.kind == DK::State ? "return" : "@SKIP@";
+    // A row the rule skips works out nothing: `every` first, then the lets the condition reads, and only then those the
+    // body alone reads. Lets are pure, so working one out later gives the same value.
+    std::string every, cond;
+    if (rule.every) every = "    if (" + wrap_text("w_tick", *rule.every) + " != 0) " + skip + ";\n";
     if (rule.cond) {
       std::string t = test(*rule.cond);
       cond += hoist_ + "    if (!(" + t + ")) " + skip + ";\n";
       hoist_.clear();
     }
+    size_t for_cond = prelude_.size();
     std::string body;
     block(rule.body, 2, body);
     std::string name = kind.name + "_" + rule.name;
     std::string text = "// rule " + kind.name + "." + rule.name + "\nstatic void " + name + "(void) {\n";
+    std::string lets = every + prelude_.substr(0, for_cond) + cond + prelude_.substr(for_cond);
+    fusing_ = false;
+    if (walked) {
+      add_rule(kind, rule, lets + body, own);
+      return;
+    }
     if (kind.kind == DK::State) {
-      text += row_open(kind, "") + prelude_ + cond + body + "}\n\n";
+      text += row_open(kind, "") + lets + body + "}\n\n";
     } else {
-      text += row_loop(kind) + prelude_ + cond + body + "  }\n}\n\n";
+      std::string inner = lets + body;
+      for (size_t at = inner.find("@SKIP@"); at != std::string::npos; at = inner.find("@SKIP@")) inner.replace(at, 6, "continue");
+      text += row_loop(kind) + inner + "  }\n}\n\n";
     }
     rules_ += text;
     (rule.paused ? paused_ : tick_rules_).push_back(name + "();");
@@ -535,7 +664,7 @@ class CLower {
       out += "static struct e_" + e->name + " q_" + e->name + "[2][MOLTEN_QUEUE];\nstatic uint8_t qk_" + e->name + "[2][MOLTEN_QUEUE];\nstatic uint8_t qn_" + e->name + "[2];\n";
     }
     for (Decl* k : order_) {
-      if (spawned_.count(k) != 0) out += "static struct " + k->name + "_new sp_" + k->name + "[MOLTEN_QUEUE];\nstatic uint8_t spn_" + k->name + ";\nstatic uint16_t ends_" + k->name + ";\n";
+      if (spawned_.count(k) != 0) out += "static struct " + k->name + "_new sp_" + k->name + "[MOLTEN_QUEUE];\nstatic uint8_t spn_" + k->name + ";\nstatic " + ends_type(*k) + " ends_" + k->name + ";\n";
     }
     return out + "static uint8_t qo;\n\n" + pending_faces_;
   }
@@ -636,7 +765,9 @@ class CLower {
     for (Decl* k : order_) {
       if (spawned_.count(k) == 0) continue;
       std::string n = k->name;
-      out += "  if (ends_" + n + " != 0) {\n    uint8_t a, b = 0;\n    for (a = 0; a < n_" + n + "; a += 1) {\n      if ((ends_" + n + " >> a) & 1) continue;\n      if (a != b) t_" + n + "[b] = t_" + n + "[a];\n      b += 1;\n    }\n    n_" + n + " = b;\n    ends_" + n + " = 0;\n  }\n";
+      // The rows that stay move down over the ended ones. The mask shifts along with the rows, as a shift by a
+      // count is a loop on an 8-bit machine, and the rows are walked by pointer, as an index is a multiply.
+      out += "  if (ends_" + n + " != 0) {\n    " + ends_type(*k) + " e = ends_" + n + ";\n    struct " + n + "_row *a_ = t_" + n + ", *b_ = t_" + n + ";\n    uint8_t a, b = 0;\n    for (a = 0; a < n_" + n + "; a += 1, a_ += 1, e >>= 1) {\n      if (e & 1) continue;\n      if (a_ != b_) *b_ = *a_;\n      b_ += 1;\n      b += 1;\n    }\n    n_" + n + " = b;\n    ends_" + n + " = 0;\n  }\n";
       out += "  if (spn_" + n + " != 0) {\n    uint8_t a;\n    for (a = 0; a < spn_" + n + "; a += 1) start_" + n + "(&sp_" + n + "[a]);\n    spn_" + n + " = 0;\n  }\n";
     }
     out += "}\n\nstatic void faces_all(void) {\n";
@@ -719,7 +850,7 @@ class CLower {
         break;
       case SK::End:
         if (cur_ == nullptr || cur_->kind != DK::Kind) throw Unreached{s.span, "end outside a kind"};
-        text = pad(depth) + "ends_" + cur_->name + " |= (uint16_t)1 << i;\n";
+        text = pad(depth) + "ends_" + cur_->name + " |= (" + ends_type(*cur_) + ")1 << i;\n";
         ended_.insert(cur_);
         if (spawned_.count(cur_) == 0) spawned_.insert(cur_);
         break;
@@ -782,7 +913,10 @@ class CLower {
     }
     std::string body;
     block(d.body, 1, body);
-    fns_ += "static " + ctype(d.vtype, d.span) + " " + short_of(d) + "_" + d.name + "(" + (params.empty() ? "void" : params) + ") {\n" + body + "}\n\n";
+    // On an 8-bit machine a call costs more than a short fn: its arguments go through the stack, and SDCC folds an
+    // inline one into the caller, where they stay in registers. A loop stays a call.
+    bool small = word_bits() == 8 && d.body.stmts.size() <= 3 && body.size() < 480 && body.find("for (") == std::string::npos;
+    fns_ += std::string(small ? "static inline " : "static ") + ctype(d.vtype, d.span) + " " + short_of(d) + "_" + d.name + "(" + (params.empty() ? "void" : params) + ") {\n" + body + "}\n\n";
     prelude_ = saved_prelude;
     hoist_ = saved_hoist;
     lets_ = saved_lets;
@@ -859,6 +993,18 @@ class CLower {
   }
 
   std::string let_read(Decl& m) {
+    if (fusing_ && (group_lets_.count(&m) != 0 || (lets_.count(&m) == 0 && unchanging(*m.value)))) {
+      if (group_lets_.insert(&m).second) {
+        std::string saved = hoist_, saved_prelude = prelude_;
+        hoist_.clear();
+        prelude_.clear();
+        std::string value = as(*m.value, m.vtype);
+        group_prelude_ += prelude_ + hoist_ + "    " + ctype(m.vtype, m.span) + " " + local(m.name) + " = " + value + ";\n";
+        hoist_ = saved;
+        prelude_ = saved_prelude;
+      }
+      return local(m.name);
+    }
     if (lets_.insert(&m).second) {
       std::string saved = hoist_;
       hoist_.clear();
@@ -881,7 +1027,12 @@ class CLower {
     hoist_.clear();
     std::string cond = test(*arrow.kids[0]);
     std::string inner = hoist_;
-    hoist_ = saved + "    uint8_t " + found + " = 255;\n    {\n      uint8_t " + row + ";\n      for (" + row + " = 0; " + row + " < fn_" + face + "; " + row + " += 1) {\n" + inner + "        if (" + cond + ") {\n          " + found + " = " + row + ";\n          break;\n        }\n      }\n    }\n";
+    // The face's rows are walked by pointer: an index into them is a multiply on a small machine.
+    std::string at = "f_" + face + "[" + row + "].", by = row + "p->";
+    for (std::string* text : {&cond, &inner}) {
+      for (size_t i = text->find(at); i != std::string::npos; i = text->find(at, i + by.size())) text->replace(i, at.size(), by);
+    }
+    hoist_ = saved + "    uint8_t " + found + " = 255;\n    {\n      uint8_t " + row + ";\n      const struct " + face + "_row* " + row + "p = f_" + face + ";\n      for (" + row + " = 0; " + row + " < fn_" + face + "; " + row + " += 1, " + row + "p += 1) {\n" + inner + "        if (" + cond + ") {\n          " + found + " = " + row + ";\n          break;\n        }\n      }\n    }\n";
     return found;
   }
 
@@ -1010,6 +1161,35 @@ class CLower {
     return "(" + type + ")((" + plain + ")(" + as(l, t) + ") << " + count + ")";
   }
 
+  // A fixed-point constant's raw value, when it's a literal of this type's point or a const naming one.
+  bool fixed_literal(const Expr& e, const Type* t, long& raw) {
+    const Expr* x = &e;
+    while (x->kind == EK::Paren) x = x->kids[0].get();
+    if ((x->kind == EK::Field || x->kind == EK::Name) && x->ref == Ref::Const && x->decl != nullptr && x->decl->value) {
+      if (x->type == nullptr || x->type->kind != TK::Int || x->type->frac != t->frac || ctype(x->type, x->span) != ctype(t, x->span)) return false;
+      x = x->decl->value.get();
+      while (x->kind == EK::Paren) x = x->kids[0].get();
+    }
+    if (x->kind != EK::Int && x->kind != EK::Float) return false;
+    if (x->type == nullptr || x->type->kind != TK::Int || x->type->frac != t->frac || t->frac <= 0) return false;
+    raw = std::strtol(number(*x).c_str(), nullptr, 10);
+    return true;
+  }
+
+  // A fixed-point product by a positive power of two is a shift, and the same bits as rt_qmul: floor(a * 2^k / 2^frac)
+  // in the type's width. An 8-bit CPU has no multiply, so this saves a call and four 8-bit products.
+  std::string scaled(const Expr& value, const Expr& by, const Type* t, const std::string& type) {
+    long raw = 0;
+    if (!fixed_literal(by, t, raw) || !power_of_two(raw)) return "";
+    int k = 0;
+    while ((1L << k) < raw) k += 1;
+    int shift = k - t->frac;
+    std::string x = as(value, t);
+    if (shift == 0) return "(" + type + ")(" + x + ")";
+    if (shift < 0) return "(" + type + ")((" + type + ")(" + x + ") >> " + std::to_string(-shift) + ")";
+    return "(" + type + ")((u" + type + ")(" + x + ") << " + std::to_string(shift) + ")";
+  }
+
   std::string binary(const Expr& e) {
     const std::string& op = e.text;
     const Expr& l = *e.kids[0];
@@ -1032,6 +1212,10 @@ class CLower {
     if (op == "&" || op == "|" || op == "xor") return "(" + type + ")(" + as(l, t) + " " + (op == "xor" ? "^" : op) + " " + as(r, t) + ")";
     if (op == "<<" || op == ">>") return shift(l, r, op, t, type);
     if (t->kind == TK::Int && t->frac > 0 && (op == "*" || op == "/")) {
+      if (op == "*" && word_bits() == 8) {
+        if (std::string by = scaled(l, r, t, type); !by.empty()) return by;
+        if (std::string by = scaled(r, l, t, type); !by.empty()) return by;
+      }
       return std::string(op == "*" ? "rt_qmul" : "rt_qdiv") + std::to_string(t->frac) + "(" + as(l, t) + ", " + as(r, t) + ")";
     }
     if (op == "+" || op == "-" || op == "*" || op == "/") return "(" + type + ")(" + as(l, t) + " " + op + " " + as(r, t) + ")";
@@ -1125,7 +1309,7 @@ class CLower {
   std::vector<CPiece> pieces_;
   std::vector<CTable> tables_info_;
   std::vector<CProblem> problems_;
-  int temps_ = 0;
+  int temps_ = 0, fused_ = 0;
   bool in_table_ = false;
   std::map<int, int> between_;
 };

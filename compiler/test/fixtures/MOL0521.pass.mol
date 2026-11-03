@@ -1,0 +1,9 @@
+module fixture
+
+fn hud_colour() -> i32 {
+  return 3
+}
+
+target all {
+  require hud_colour
+}

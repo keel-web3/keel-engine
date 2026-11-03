@@ -1,0 +1,9 @@
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.consts
+
+const READ: i32 = 4
+
+fn top() -> i32 {
+  return READ
+}

@@ -21,6 +21,18 @@
     "memory"
   ],
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "any",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": true,
+    "source": "Apple: iPhone and iPad, 64-bit Apple silicon with Metal; size varies by device"
+  },
   "lane": "store",
   "toolchain": {
     "name": "Xcode, Metal through keel_gpu",

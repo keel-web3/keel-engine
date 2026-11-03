@@ -1,0 +1,3 @@
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.good_name

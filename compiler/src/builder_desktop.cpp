@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "project_file.hpp"
 #include "targets.hpp"
 
 namespace fs = std::filesystem;
@@ -71,8 +72,7 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
   fs::path native = fs::path(target_list().folder).parent_path().parent_path() / "native";
 
   // Beside the entry, or named, or the plain one: state and no picture of its own.
-  fs::path entry_path = fs::absolute(entry);
-  fs::path glue = entry_path.parent_path() / (entry_path.stem().string() + ".app.cpp");
+  fs::path glue = fs::absolute(sidecar_path(entry, ".app.cpp"));
   if (const char* env = std::getenv("KEEL_APP_GLUE"); env != nullptr && *env != 0) glue = fs::absolute(env);
   if (!fs::exists(glue)) glue = native / "platform/ios/src/plain.app.cpp";
   fs::path glue_cmake = glue;
@@ -145,9 +145,13 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
                         sync + shell_quote(sdl_source()) + "/ " + shell_quote((pack / "sdl").string()) + "/ && " +
                         sync + shell_quote(source.string()) + "/ " + shell_quote((pack / "source").string()) + "/ && " +
                         "rm -f " + shell_quote((pack / "glue").string()) + "/* " + shell_quote((pack / "replay.json").string()) + " && " +
+                        // The glue, its .cmake, and the headers beside it that it includes (play.hpp, ENTRY.host.hpp).
                         "cp -p " + shell_quote(glue.string()) + (fs::exists(glue_cmake) ? " " + shell_quote(glue_cmake.string()) : "") + " " + shell_quote((pack / "glue").string()) + "/ && " +
+                        "{ for h in " + shell_quote(glue.parent_path().string()) + "/*.hpp; do [ ! -f \"$h\" ] || cp -p \"$h\" " + shell_quote((pack / "glue").string()) + "/; done; } && " +
                         "cp -p " + shell_quote((tree / "ahead.inc").string()) + " " + shell_quote(pack.string()) + "/";
     if (!priv.empty()) stage += " && mkdir -p " + shell_quote((pack / "priv").string()) + " && cp -p " + shell_quote(priv + "/plugin.json") + " " + shell_quote((pack / "priv").string()) + "/ && " + sync + shell_quote(priv + "/native") + "/ " + shell_quote((pack / "priv/native").string()) + "/";
+    // A companion's games folder: its game projects, whose host headers its native code includes.
+    if (!priv.empty() && fs::is_directory(priv + "/games")) stage += " && " + sync + shell_quote(priv + "/games") + "/ " + shell_quote((pack / "priv/games").string()) + "/";
     if (!step("the PC's tree wouldn't stage", stage)) return 1;
     if (has_replay) std::ofstream(pack / "replay.json", std::ios::binary) << write_json(replay);
     if (!step("the PC's tree wouldn't pack", "COPYFILE_DISABLE=1 tar czf " + shell_quote((tree / "pc.tgz").string()) + " -C " + shell_quote(pack.string()) + " .")) return 1;

@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "fixed-gpu",
+  "facts": {
+    "width": 640,
+    "height": 480,
+    "bits": 32,
+    "cpu": "Hitachi SH-4",
+    "fpu": true,
+    "draws": "gpu-fixed",
+    "depth": 16,
+    "colours": "any",
+    "handheld": false,
+    "source": "Sega Dreamcast hardware / KallistiOS: SH-4 with an FPU, PowerVR2 CLX2 with a fixed pixel stage; KallistiOS starts 640x480 in RGB565"
+  },
   "lane": "open",
   "toolchain": {
     "name": "KallistiOS",

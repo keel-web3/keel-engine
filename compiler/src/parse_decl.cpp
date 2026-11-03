@@ -355,6 +355,7 @@ DeclP Parser::declaration(Scope scope) {
     }
     d = top_keyword(word, stub);
     if (!d) d = member_keyword(word, scope);
+    if (d->kind == DK::Require && scope != Scope::Target) fail(Code::MOL0521, d->span, "`require` sits inside a target section: `target all { require " + d->name + " }`");
     if (scope == Scope::Target && d->kind != DK::Fn) {
       if (d->kind == DK::Module || d->kind == DK::Use || d->kind == DK::Target) {
         fail(Code::MOL0114, d->span, "`" + word + "` can't sit inside a target");
@@ -424,7 +425,33 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
   if (word == "state") { advance(); return block_decl(DK::State, Scope::State); }
   if (word == "screen") { advance(); return screen_decl(); }
   if (word == "vector") { advance(); return vector_decl(); }
-  if (word == "target") { advance(); return block_decl(DK::Target, Scope::Target); }
+  if (word == "target") {
+    advance();
+    if (!is_word("where")) return block_decl(DK::Target, Scope::Target);
+    // `target where FILTER {`: the filter is kept as written, words that touch kept together, so `gpu-fixed` stays one.
+    DeclP d = make_decl(DK::Target);
+    advance();
+    d->name = "where";
+    const Token* last = nullptr;
+    while (!is("{") && cur().kind != Tok::End && cur().kind != Tok::Newline) {
+      bool touches = last != nullptr && last->span.line == cur().span.line && last->span.end_col == cur().span.col;
+      if (last != nullptr && !touches) d->filter += " ";
+      d->filter += cur().text;
+      last = &cur();
+      advance();
+    }
+    if (d->filter.empty()) fail(Code::MOL0520, d->span, "a filter follows `where`: `target where bits <= 8 {`");
+    d->span = join(d->span, prev().span);
+    members(*d, Scope::Target);
+    return d;
+  }
+  if (word == "require") {
+    DeclP d = make_decl(DK::Require);
+    advance();
+    d->name = dotted_name("a name the game declares");
+    d->span = join(d->span, prev().span);
+    return d;
+  }
   if (word == "fix") {
     advance();
     DeclP d = make_decl(DK::Fix);
