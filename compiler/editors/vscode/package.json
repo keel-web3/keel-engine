@@ -1,0 +1,25 @@
+{
+  "name": "molten",
+  "displayName": "Molten",
+  "description": "Molten, KEEL's game language: highlighting, and the compiler's own language server.",
+  "version": "0.1.0",
+  "publisher": "keel",
+  "license": "MIT",
+  "private": true,
+  "repository": { "type": "git", "url": "https://github.com/keel-web3/keel-engine.git", "directory": "compiler/editors/vscode" },
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "molten",
+        "aliases": ["Molten", "molten"],
+        "extensions": [".mol"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "molten", "scopeName": "source.molten", "path": "./syntaxes/molten.tmLanguage.json" }
+    ]
+  }
+}

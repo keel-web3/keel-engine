@@ -501,6 +501,29 @@ target gbc {
   check('that comparison sees one bit of a real change', planted.status === 1, planted.stdout.slice(0, 200))
 }
 
+// --- The editor grammar knows every word the parser does. ---
+
+{
+  const grammarText = readFileSync(join(compiler, 'editors/vscode/syntaxes/molten.tmLanguage.json'), 'utf8')
+  const grammar = JSON.parse(grammarText)
+  const regexes = []
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) (k === 'match' || k === 'begin' ? regexes.push(v) : walk(v))
+  }
+  walk(grammar.repository)
+  for (const r of regexes) check(`grammar regex compiles: ${r.slice(0, 40)}`, (() => { try { new RegExp(r.replaceAll('(?=\\))', '(?=[)])')); return true } catch { return false } })())
+  const source = (f) => readFileSync(join(compiler, 'src', f), 'utf8')
+  const memberWords = source('parse_member.cpp').match(/bool known_member[\s\S]*?\{([\s\S]*?)\};/)[1].match(/"([a-z_]+)"/g).map((w) => w.slice(1, -1))
+  const topWords = [...source('parse_decl.cpp').matchAll(/word == "([a-z_]+)"/g)].map((m) => m[1]).filter((w) => w !== 'from')
+  const said = (w) => regexes.some((r) => new RegExp(`(^|[(|\\\\b])${w}([)|\\\\]|$)`).test(r))
+  for (const w of new Set([...memberWords, ...topWords, 'module', 'use', 'stub', 'target', 'fix', 'rule', 'on', 'send', 'spawn', 'end', 'lose', 'tier', 'core', 'feature', 'detail', 'wrap', 'clamp', 'trunc', 'floor', 'ceil', 'round', 'near', 'known', 'wraps', 'saturates', 'exact', 'step'])) {
+    check(`the grammar highlights \`${w}\``, said(w))
+  }
+  const pkg = JSON.parse(readFileSync(join(compiler, 'editors/vscode/package.json'), 'utf8'))
+  check('the extension claims .mol for molten', pkg.contributes.languages[0].extensions.includes('.mol') && pkg.contributes.grammars[0].scopeName === grammar.scopeName)
+}
+
 // --- outline. ---
 
 {
