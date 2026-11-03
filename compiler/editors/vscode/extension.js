@@ -62,7 +62,14 @@ function startServer(context, status) {
   const published = new Map()  // uri -> the server's diagnostics, so a quick fix can send back their data.
   context.subscriptions.push(lint, { dispose: () => client.shutdown() })
 
-  const ready = client.start(folder ? folder.uri.toString() : null).then(
+  // Module folders for a project whose molten.json names none: the same as MOLTEN_PATH on the command line.
+  const modulePaths = config.get('modulePaths', []).filter((p) => typeof p === 'string' && p.length > 0)
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration('molten.modulePaths') || e.affectsConfiguration('molten.path') || e.affectsConfiguration('molten.lsp')) {
+      vscode.window.showInformationMessage('Molten: reload the window to start molten lsp with the new settings.')
+    }
+  }))
+  const ready = client.start(folder ? folder.uri.toString() : null, { modulePaths }).then(
     () => true,
     (e) => {
       status.text = `$(warning) molten lsp: ${e.message}. Set molten.path to a molten with \`lsp\`.`

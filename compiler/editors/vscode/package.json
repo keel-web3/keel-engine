@@ -2,7 +2,7 @@
   "name": "molten",
   "displayName": "Molten",
   "description": "Molten, KEEL's game language: highlighting, molten fmt on save, and the compiler's language server.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "keel",
   "license": "MIT",
   "private": true,
@@ -56,6 +56,15 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Start `molten lsp` for diagnostics, quick fixes, definition, references, rename, hover, outline and completion. Needs a `molten` with the `lsp` command."
+        },
+        "molten.modulePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "More folders where `use` finds modules, for a project whose `molten.json` names no `paths`: the same as `MOLTEN_PATH` on the command line. A relative folder is from the workspace's root, and `${NAME}` is an environment variable. Reload the window after changing it."
         }
       }
     },

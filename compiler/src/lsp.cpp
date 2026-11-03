@@ -187,7 +187,10 @@ class Server {
     static const JsonValue none;
     const JsonValue& p = params != nullptr ? *params : none;
     bool request = msg.find("id") != nullptr;
-    if (method == "initialize") return reply(msg, capabilities());
+    if (method == "initialize") {
+      initialize(p);
+      return reply(msg, capabilities());
+    }
     if (method == "shutdown") {
       shutdown_ = true;
       return reply(msg, "null");
@@ -219,6 +222,28 @@ class Server {
     if (method == "textDocument/completion") return reply(msg, completion(p));
     if (method == "textDocument/codeAction") return reply(msg, code_actions(p));
     fail(msg, -32601, "molten lsp has no " + method);
+  }
+
+  // initializationOptions.modulePaths: the editor's module folders, for a project with no molten.json paths. A
+  // relative one is from the workspace's root. ${NAME} is expanded as molten.json's are.
+  static void initialize(const JsonValue& p) {
+    const JsonValue* options = p.find("initializationOptions");
+    const JsonValue* list = options != nullptr && options->kind == JsonValue::Obj ? options->find("modulePaths") : nullptr;
+    if (list == nullptr || list->kind != JsonValue::Arr) return;
+    std::string root = p.find("rootUri") != nullptr && p.find("rootUri")->kind == JsonValue::Str ? uri_to_path(p.str("rootUri")) : "";
+    std::vector<std::string> folders;
+    for (const JsonValue& item : list->items) {
+      if (item.kind != JsonValue::Str || item.text.empty()) continue;
+      std::string why;
+      std::string dir = expand_vars(item.text, why);
+      if (!why.empty()) {
+        std::fprintf(stderr, "molten lsp: module path `%s` %s\n", item.text.c_str(), why.c_str());
+        continue;
+      }
+      if (!fs::path(dir).is_absolute() && !root.empty()) dir = (fs::path(root) / dir).lexically_normal().string();
+      folders.push_back(dir);
+    }
+    set_fallback_module_paths(folders);
   }
 
   static std::string capabilities() {
@@ -277,6 +302,10 @@ class Server {
   void load(const std::string& path, bool whole, Loaded& out) {
     set_source_overlay(&texts_);
     std::vector<std::string> paths = whole ? expand_paths({scope_of(path)}) : std::vector<std::string>{path};
+    if (whole) {
+      ProjectFile pf = find_project_file(path);
+      paths.erase(std::remove_if(paths.begin(), paths.end(), [&](const std::string& f) { return from_module_path(pf, f); }), paths.end());
+    }
     if (std::find_if(paths.begin(), paths.end(), [&](const std::string& f) { return normal(f) == path; }) == paths.end()) paths.push_back(path);
     Diagnostics quiet;
     if (load_project(paths, out.project, quiet)) check_project(out.project, quiet);

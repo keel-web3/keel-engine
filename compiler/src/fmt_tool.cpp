@@ -90,7 +90,11 @@ int run_fmt_paths(const Args& a) {
   for (const std::string& p : paths) {
     if (fs::is_directory(p, ec)) {
       // Inside a project, a folder above its root means the root.
-      for (const std::string& f : mol_files_under(p)) files.push_back(f);
+      // A module path inside the folder is another project's, so fmt leaves it alone.
+      ProjectFile project = find_project_file(p);
+      for (const std::string& f : mol_files_under(p)) {
+        if (!from_module_path(project, f)) files.push_back(f);
+      }
     } else {
       files.push_back(p);
     }

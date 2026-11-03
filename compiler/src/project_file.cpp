@@ -1,6 +1,7 @@
 #include "project_file.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -50,11 +51,11 @@ ProjectFile read_project_file(const fs::path& file) {
     return p;
   }
   for (const auto& [name, value] : j.fields) {
-    if (name != "schema" && name != "root" && name != "prefix" && name != "lint") {
-      p.error = "it has a field `" + name + "`, and the fields are schema, root, prefix and lint";
+    if (name != "schema" && name != "root" && name != "prefix" && name != "paths" && name != "lint") {
+      p.error = "it has a field `" + name + "`, and the fields are schema, root, prefix, paths and lint";
       return p;
     }
-    if (name != "lint" && value.kind != JsonValue::Str) {
+    if (name != "lint" && name != "paths" && value.kind != JsonValue::Str) {
       p.error = "`" + name + "` is a string";
       return p;
     }
@@ -71,6 +72,37 @@ ProjectFile read_project_file(const fs::path& file) {
   p.root = (file.parent_path() / root).lexically_normal().string();
   if (!p.root.empty() && p.root.back() == '/') p.root.pop_back();
   p.prefix = j.str("prefix");
+  if (const JsonValue* paths = j.find("paths"); paths != nullptr) {
+    p.has_paths = true;
+    if (paths->kind != JsonValue::Arr) {
+      p.error = "paths is a list of folders";
+      return p;
+    }
+    for (size_t i = 0; i < paths->items.size(); i += 1) {
+      const JsonValue& item = paths->items[i];
+      std::string at = "paths[" + std::to_string(i) + "]";
+      if (item.kind != JsonValue::Str || item.text.empty()) {
+        p.error = at + " is a folder, as a string";
+        return p;
+      }
+      std::string why;
+      std::string folder = expand_vars(item.text, why);
+      if (!why.empty()) {
+        p.error = at + " (`" + item.text + "`) " + why;
+        return p;
+      }
+      fs::path full = fs::path(folder).is_absolute() ? fs::path(folder) : file.parent_path() / folder;
+      full = full.lexically_normal();
+      std::error_code ec;
+      if (!fs::is_directory(full, ec)) {
+        p.error = at + " is " + full.string() + ", which isn't a folder";
+        return p;
+      }
+      std::string s = full.string();
+      if (s.size() > 1 && s.back() == '/') s.pop_back();
+      p.paths.push_back(s);
+    }
+  }
   if (const JsonValue* lint = j.find("lint"); lint != nullptr) {
     if (lint->kind != JsonValue::Obj) {
       p.error = "lint is an object with deny and allow";
@@ -110,6 +142,7 @@ ProjectFile find_project_file(const std::string& path) {
       };
       relative(p.path);
       if (!p.root.empty()) relative(p.root);
+      for (std::string& folder : p.paths) relative(folder);
       return p;
     }
     // The top of a repository ends the walk, so a project never picks up a file from a folder it sits in.
@@ -129,6 +162,68 @@ std::string module_path(const ProjectFile& project, const std::string& name) {
   }
   std::replace(rest.begin(), rest.end(), '.', '/');
   return (fs::path(project.root) / (rest + ".mol")).lexically_normal().string();
+}
+
+std::string expand_vars(const std::string& text, std::string& error) {
+  std::string out;
+  for (size_t i = 0; i < text.size(); i += 1) {
+    if (text[i] != '$' || i + 1 >= text.size() || text[i + 1] != '{') {
+      out += text[i];
+      continue;
+    }
+    size_t end = text.find('}', i + 2);
+    if (end == std::string::npos) {
+      error = "has a `${` with no `}`";
+      return "";
+    }
+    std::string name = text.substr(i + 2, end - i - 2);
+    // ${NAME:-fallback}: the fallback, as written, when NAME isn't set.
+    std::string fallback;
+    bool has_fallback = false;
+    if (size_t dash = name.find(":-"); dash != std::string::npos) {
+      fallback = name.substr(dash + 2);
+      name = name.substr(0, dash);
+      has_fallback = true;
+    }
+    const char* value = name.empty() ? nullptr : std::getenv(name.c_str());
+    if (value == nullptr || *value == 0) {
+      if (has_fallback) {
+        out += fallback;
+        i = end;
+        continue;
+      }
+      error = "uses ${" + name + "}, which isn't set: set it to the folder it stands for, give a fallback as ${" + name + ":-folder}, or write the path out";
+      return "";
+    }
+    out += value;
+    i = end;
+  }
+  return out;
+}
+
+bool from_module_path(const ProjectFile& project, const std::string& file) {
+  if (project.paths.empty()) return false;
+  std::error_code ec;
+  fs::path f = fs::absolute(file, ec).lexically_normal();
+  auto under = [&](const std::string& dir) {
+    fs::path d = fs::absolute(dir, ec).lexically_normal();
+    fs::path r = f.lexically_relative(d);
+    return !r.empty() && *r.begin() != "..";
+  };
+  // The deepest folder that holds it decides: a path inside the root is a module path, a root inside a path is the project.
+  size_t best = 0;
+  bool external = false;
+  auto weigh = [&](const std::string& dir, bool is_path) {
+    if (!under(dir)) return;
+    size_t depth = fs::absolute(dir, ec).lexically_normal().string().size();
+    if (depth >= best) {
+      best = depth;
+      external = is_path;
+    }
+  };
+  weigh(project.root.empty() ? "." : project.root, false);
+  for (const std::string& dir : project.paths) weigh(dir, true);
+  return external;
 }
 
 std::vector<std::string> mol_files_under(const std::string& dir) {

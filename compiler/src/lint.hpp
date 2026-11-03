@@ -45,6 +45,7 @@ struct LintRun {
   std::vector<LintItem> items;
   bool loaded = false;    // Every file parsed.
   bool checked = false;   // The checker found no errors, so the code rules ran.
+  std::string unchecked;  // When it found some only in files lint doesn't report (a module from a path): the first.
 };
 
 void lint_paths(const std::vector<std::string>& paths, const LintLevels& levels, LintRun& run);

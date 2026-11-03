@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const compiler = resolve(here, '..')
@@ -679,6 +679,68 @@ kind Runner {
   writeFileSync(join(proj, 'src/ships/hull.mol'), 'module game.ships.hull\n\nfn Size() -> i32 {\n  return 4\n}\n')
   writeFileSync(join(proj, 'src/main.mol'), 'module game.main\n\nuse game.ships.hull\n\nfn top() -> i32 {\n  return hull.Size()\n}\n')
   check('molten.json deny makes a lint an error', molten('lint', proj).code === 1)
+
+  // molten.json paths: a game whose modules come from another checkout, as the space game uses the examples.
+  const paths = join(scratch, 'lint-paths')
+  rmSync(paths, { recursive: true, force: true })
+  mkdirSync(join(paths, 'engine/examples'), { recursive: true })
+  mkdirSync(join(paths, 'game'), { recursive: true })
+  const run = (env, ...argv) => {
+    const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: '', ...env } })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  // The shared module breaks every rule lint has, so any lint of it would show.
+  const shared = 'module space.flight\n\nconst topSpeed: i32 = 9\n\ntype Damage {\n  hits: i32\n}\n\nfn Thrust(a: i32) -> i32 {\n  return a + topSpeed\n}\n'
+  writeFileSync(join(paths, 'engine/examples/flight.mol'), shared)
+  writeFileSync(join(paths, 'game/game.mol'), 'module space.game\n\nuse space.flight\n\nfn wear(d: Damage) -> i32 {\n  return flight.Thrust(d.hits)\n}\n')
+  const gameEntry = join(paths, 'game/game.mol')
+  check('without paths a module from elsewhere is unknown', run({}, 'check', gameEntry).code !== 0)
+  const project = (o) => writeFileSync(join(paths, 'game/molten.json'), JSON.stringify({ schema: 'molten-project@1', prefix: 'space', ...o }))
+  project({ paths: ['../engine/examples'] })
+  check('molten.json paths find a module in another folder', run({}, 'check', gameEntry, '--json').code === 0, run({}, 'check', gameEntry).out)
+  check('build uses molten.json paths too', run({}, 'build', '--target', 'cpp', gameEntry, '-o', join(paths, 'out'), '--json').code === 0)
+  const linted = JSON.parse(run({}, 'lint', join(paths, 'game'), '--json').out)
+  check('lint on the game is clean, and never lints a module from a path', linted.ok === true && linted.diagnostics.length === 0, JSON.stringify(linted.diagnostics))
+  check('lint ran the code rules, so the paths resolved', linted.checked === true)
+  check('lint --fix never edits a module from a path', (run({}, 'lint', join(paths, 'game'), '--fix'), readFileSync(join(paths, 'engine/examples/flight.mol'), 'utf8') === shared))
+  // An error in a path's module isn't the project's to report, but lint says the code rules didn't run.
+  writeFileSync(join(paths, 'engine/examples/flight.mol'), shared.replace('return a + topSpeed', 'return a + topSpeed + true'))
+  const broken = JSON.parse(run({}, 'lint', join(paths, 'game'), '--json').out)
+  check('an error in a path module is not listed as the project\'s', broken.diagnostics.length === 0, JSON.stringify(broken.diagnostics))
+  check('lint says the code rules did not run, and where the error is', broken.checked === false && /flight\.mol:\d+:\d+ MOL/.test(broken.unchecked ?? ''), JSON.stringify(broken))
+  check('and says it in plain output', run({}, 'lint', join(paths, 'game')).out.includes("code rules (MOL0720-0722) didn't run"))
+  writeFileSync(join(paths, 'engine/examples/flight.mol'), shared)
+  // A name the game shares with a path's module isn't renamed, since the rename would reach that file.
+  writeFileSync(join(paths, 'game/game.mol'), 'module space.game\n\nuse space.flight\n\nfn Thrust(d: Damage) -> i32 {\n  return flight.Thrust(d.hits)\n}\n')
+  const shares = JSON.parse(run({}, 'lint', join(paths, 'game'), '--json').out).diagnostics.find((d) => d.code === 'MOL0711')
+  check('a rename that would reach a path module is blocked', shares && shares.applies === false && /Thrust|module path/.test(shares.blocked), JSON.stringify(shares))
+  writeFileSync(join(paths, 'game/game.mol'), 'module space.game\n\nuse space.flight\n\nfn wear(d: Damage) -> i32 {\n  return flight.Thrust(d.hits)\n}\n')
+  // A path inside the project's folder is still not the project's.
+  mkdirSync(join(paths, 'game/vendor'), { recursive: true })
+  writeFileSync(join(paths, 'game/vendor/flight.mol'), shared)
+  project({ paths: ['vendor'] })
+  check('a path inside the project resolves', run({}, 'check', gameEntry, '--json').code === 0, run({}, 'check', gameEntry).out)
+  const inside = JSON.parse(run({}, 'lint', join(paths, 'game'), '--json').out)
+  check('lint skips a path inside the project', inside.diagnostics.every((d) => !d.file.includes('vendor')), JSON.stringify(inside.diagnostics))
+  check('fmt skips a path inside the project', run({}, 'fmt', join(paths, 'game'), '--check').code === 0 || !run({}, 'fmt', join(paths, 'game'), '--check').out.includes('vendor'))
+  rmSync(join(paths, 'game/vendor'), { recursive: true, force: true })
+  // ${NAME}: from the environment, and a clear error when it isn't set.
+  project({ paths: ['${KEEL_ENGINE_TEST}/examples'] })
+  check('${NAME} in a path comes from the environment', run({ KEEL_ENGINE_TEST: join(paths, 'engine') }, 'check', gameEntry, '--json').code === 0)
+  const unset = run({ KEEL_ENGINE_TEST: '' }, 'check', gameEntry)
+  check('an unset ${NAME} stops check, and says which', unset.code !== 0 && unset.out.includes('MOL0730') && unset.out.includes('KEEL_ENGINE_TEST') && unset.out.includes("isn't set"), unset.out)
+  const unsetLint = run({ KEEL_ENGINE_TEST: '' }, 'lint', join(paths, 'game'), '--json')
+  check('lint says it once, as MOL0730', unsetLint.code !== 0 && JSON.parse(unsetLint.out).diagnostics.filter((d) => d.code === 'MOL0730').length === 1, unsetLint.out)
+  project({ paths: ['${KEEL_ENGINE_TEST:-../engine}/examples'] })
+  check('${NAME:-folder} falls back when NAME is not set', run({ KEEL_ENGINE_TEST: '' }, 'check', gameEntry, '--json').code === 0, run({ KEEL_ENGINE_TEST: '' }, 'check', gameEntry).out)
+  check('and NAME wins when it is set', run({ KEEL_ENGINE_TEST: join(paths, 'nowhere') }, 'check', gameEntry).out.includes("isn't a folder"))
+  project({ paths: ['../nowhere'] })
+  check('a path that isn\'t a folder is refused', run({}, 'check', gameEntry).out.includes("isn't a folder"))
+  project({ paths: '../engine/examples' })
+  check('paths is a list', run({}, 'check', gameEntry).out.includes('paths is a list'))
+  // MOLTEN_PATH still works with no molten.json, as the space game's build uses it today.
+  rmSync(join(paths, 'game/molten.json'))
+  check('MOLTEN_PATH still finds it', run({ MOLTEN_PATH: join(paths, 'engine/examples') }, 'check', gameEntry, '--json').code === 0)
 }
 
 // --- molten lsp: a scripted session over stdio. ---
@@ -691,6 +753,38 @@ kind Runner {
   // The VS Code extension's client for it, under node with a stand-in for the editor.
   const wired = spawnSync('node', [join(compiler, 'editors/vscode/test/lsp.test.cjs'), resolve(bin), scratch], { encoding: 'utf8', timeout: 60000 })
   check('the VS Code extension drives molten lsp', wired.status === 0, wired.stdout.slice(-600))
+  // The editor's molten.modulePaths, for a game with no molten.json: one scripted exchange, with and without it.
+  const game = join(scratch, 'lsp-paths')
+  rmSync(game, { recursive: true, force: true })
+  mkdirSync(join(game, 'engine'), { recursive: true })
+  mkdirSync(join(game, 'game'), { recursive: true })
+  writeFileSync(join(game, 'engine/flight.mol'), 'module space.flight\n\nfn thrust(a: i32) -> i32 {\n  return a + 1\n}\n')
+  const text = 'module space.game\n\nuse space.flight\n\nfn go() -> i32 {\n  return flight.thrust(2)\n}\n'
+  writeFileSync(join(game, 'game/game.mol'), text)
+  const uri = pathToFileURL(join(game, 'game/game.mol')).href
+  const frame = (m) => { const b = JSON.stringify({ jsonrpc: '2.0', ...m }); return `Content-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}` }
+  const exchange = (options) => {
+    const input = [
+      frame({ id: 1, method: 'initialize', params: { processId: null, rootUri: pathToFileURL(game).href, capabilities: {}, initializationOptions: options } }),
+      frame({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'molten', version: 1, text } } }),
+      frame({ id: 2, method: 'shutdown', params: null }),
+      frame({ method: 'exit', params: null }),
+    ].join('')
+    const r = spawnSync(bin, ['lsp'], { input, encoding: 'utf8', timeout: 20000, env: { ...process.env, MOLTEN_PATH: '' } })
+    const notes = []
+    let rest = Buffer.from(r.stdout ?? '', 'utf8')
+    for (let head = rest.indexOf('\r\n\r\n'); head >= 0; head = rest.indexOf('\r\n\r\n')) {
+      const length = Number(/Content-Length: (\d+)/.exec(rest.slice(0, head).toString())?.[1] ?? -1)
+      if (length < 0 || rest.length < head + 4 + length) break
+      notes.push(JSON.parse(rest.slice(head + 4, head + 4 + length).toString('utf8')))
+      rest = rest.slice(head + 4 + length)
+    }
+    return notes.filter((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri).pop()?.params.diagnostics
+  }
+  const without = exchange({})
+  check('lsp: without module paths, the used module is missing', Array.isArray(without) && without.some((d) => d.severity === 1), JSON.stringify(without))
+  const withPaths = exchange({ modulePaths: ['engine'] })
+  check('lsp: molten.modulePaths finds it, relative to the workspace', Array.isArray(withPaths) && withPaths.length === 0, JSON.stringify(withPaths))
 }
 
 // --- outline. ---

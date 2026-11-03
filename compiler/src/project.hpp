@@ -17,6 +17,7 @@ struct SourceFile {
   std::string path;
   std::string text;
   bool requested = false;  // Named on the command line, so its diagnostics are reported.
+  bool external = false;   // Found through a module path (molten.json paths, the editor's, MOLTEN_PATH): used, not owned.
 };
 
 // `fix PATH.art view: eight`: a recipe at one key, as a sheet of sprites made at build time.
@@ -57,6 +58,9 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
 
 // Texts that stand in for files on disk, by absolute path: an editor's unsaved buffers. Null for none.
 void set_source_overlay(const std::map<std::string, std::string>* texts);
+
+// Folders a `use` looks in when molten.json doesn't name its paths: an editor's setting. Empty for none.
+void set_fallback_module_paths(const std::vector<std::string>& folders);
 
 // The file name without its folders. Output must not depend on where the project sits.
 std::string base_name(const std::string& path);

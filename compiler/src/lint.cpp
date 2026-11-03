@@ -433,7 +433,14 @@ RenamePlan plan_rename(const Project& project, const std::string& from, const st
   }
   for (size_t f = 0; f < x.words.size(); f += 1) {
     for (const Word& w : x.words[f]) {
-      if (w.text == from) plan.edits.push_back({project.files[f].path, w.span, to});
+      if (w.text != from) continue;
+      // A module path's files belong to another project: its own lint renames them, never this one's.
+      if (project.files[f].external) {
+        plan.edits.clear();
+        plan.blocked = "`" + from + "` is also in " + project.files[f].path + ", which comes from a module path, and lint doesn't edit those";
+        return plan;
+      }
+      plan.edits.push_back({project.files[f].path, w.span, to});
     }
   }
   return plan;
@@ -788,6 +795,8 @@ void lint_paths(const std::vector<std::string>& paths, const LintLevels& levels,
   linter.bad_project_file();
   Diagnostics diags;
   std::vector<std::string> files = expand_paths(paths);
+  // Only the project's own files: a module path inside the folder is used, not linted.
+  files.erase(std::remove_if(files.begin(), files.end(), [&](const std::string& f) { return from_module_path(run.layout, f); }), files.end());
   run.loaded = load_project(files, run.project, diags);
   if (run.loaded) check_project(run.project, diags);
   diags.sort();
@@ -795,6 +804,7 @@ void lint_paths(const std::vector<std::string>& paths, const LintLevels& levels,
   for (const Diagnostic& d : diags.all()) {
     size_t file = static_cast<size_t>(d.span.file);
     if (file >= run.project.files.size() || !run.project.files[file].requested) continue;
+    if (d.code == Code::MOL0730) continue;  // bad_project_file says it, once.
     LintItem item;
     item.d = d;
     item.file = run.project.files[file].path;
@@ -802,7 +812,15 @@ void lint_paths(const std::vector<std::string>& paths, const LintLevels& levels,
     run.items.push_back(item);
     errors = true;
   }
-  for (const Diagnostic& d : diags.all()) errors = errors || static_cast<size_t>(d.span.file) < run.project.files.size();
+  for (const Diagnostic& d : diags.all()) {
+    size_t file = static_cast<size_t>(d.span.file);
+    if (file >= run.project.files.size()) continue;
+    if (!errors && run.unchecked.empty()) {
+      run.unchecked = run.project.files[file].path + ":" + std::to_string(d.span.line) + ":" + std::to_string(d.span.col) + " " +
+                      catalog_entry(d.code).name + " " + d.message;
+    }
+    errors = true;
+  }
   if (!run.loaded) return;
   Index x = index_of(run.project);
   linter.modules();
@@ -951,7 +969,10 @@ int run_lint(const Args& a) {
   lint_paths(paths, levels, run);
   bool ok = std::none_of(run.items.begin(), run.items.end(), [](const LintItem& i) { return i.error; });
   if (a.json) {
-    std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"diagnostics\":[";
+    // checked: the project checked clean, so the code rules ran too, not only naming and layout.
+    std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"checked\":" + (run.checked ? "true" : "false");
+    if (!run.unchecked.empty()) out += ",\"unchecked\":" + json_string(run.unchecked);
+    out += ",\"diagnostics\":[";
     for (size_t i = 0; i < run.items.size(); i += 1) out += (i > 0 ? ",\n" : "\n") + lint_item_json(run.items[i]);
     out += "]";
     if (a.fix) {
@@ -963,7 +984,9 @@ int run_lint(const Args& a) {
   } else {
     for (const std::string& f : fixed) std::printf("fixed %s\n", f.c_str());
     for (const LintItem& item : run.items) print_item(item);
-    if (run.items.empty()) std::puts("no problems");
+    // Errors only in a module the project uses: its own files are fine, but the code rules need a clean check.
+    if (!run.unchecked.empty()) std::printf("note: the code rules (MOL0720-0722) didn't run: a module this project uses doesn't check: %s\n", run.unchecked.c_str());
+    if (run.items.empty()) std::puts(run.unchecked.empty() ? "no problems" : "no problems in the project's own files");
   }
   return ok ? 0 : 1;
 }

@@ -17,7 +17,7 @@ class LspClient {
   }
 
   // Resolves with the server's capabilities, or rejects if it can't start.
-  start(rootUri) {
+  start(rootUri, initializationOptions) {
     return new Promise((resolve, reject) => {
       let child
       try {
@@ -31,7 +31,7 @@ class LspClient {
       child.stdout.on('data', (chunk) => this.read(chunk))
       child.stderr.on('data', () => {})
       child.stdin.on('error', () => {})
-      this.request('initialize', { processId: process.pid, rootUri: rootUri || null, capabilities: {} }, 10000).then((r) => {
+      this.request('initialize', { processId: process.pid, rootUri: rootUri || null, capabilities: {}, initializationOptions: initializationOptions || {} }, 10000).then((r) => {
         this.notify('initialized', {})
         resolve(r.capabilities || {})
       }, reject)
