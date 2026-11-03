@@ -546,7 +546,33 @@ static void load_font(void) {
   }
 }
 
-#ifdef RT_GAMEBOY
+#if defined(RT_BACKDROP) && defined(RT_GBC)
+// The art rules' backdrop: its tiles in VRAM bank 1, a palette a tile, and palette 1 left to the window's text.
+static void load_stars(void) {
+  uint8_t i;
+  VBK_REG = 1;
+  set_bkg_data(0, BACK_TILES, back_tiles);
+  set_bkg_tiles(0, 0, 32, BACK_H, back_attr);
+  VBK_REG = 0;
+  set_bkg_tiles(0, 0, 32, BACK_H, back_map);
+  set_bkg_palette(0, 1, back_pal[0]);
+  for (i = 1; i < BACK_PALETTES; i += 1) set_bkg_palette((uint8_t)(i + 1), 1, back_pal[i]);
+}
+#elif defined(RT_BACKDROP) && defined(RT_NES)
+// The art rules' backdrop: eight rows that repeat, as the scroll does, and a palette a 16x16 block. Text shares the
+// background, so a tile under it is found again from the map.
+#define T_BACK 64
+static uint8_t star_at(uint8_t x, uint8_t y) { return (uint8_t)(T_BACK + back_map[(uint8_t)((y & 7) << 5) + x]); }
+static void load_stars(void) {
+  uint8_t x, y;
+  set_bkg_data(T_BACK, BACK_TILES, back_tiles);
+  for (y = 0; y < RT_MAP_H; y += 1) {
+    for (x = 0; x < 32; x += 1) set_bkg_tile_xy(x, y, star_at(x, y));
+  }
+  set_bkg_attributes_nes16x16(0, 0, 16, 15, back_attr);
+  set_bkg_palette(0, BACK_PALETTES, back_pal[0]);
+}
+#elif defined(RT_GAMEBOY)
 static void load_stars(void) {
   uint16_t seed = 0xACE1;
   uint8_t x, y;
