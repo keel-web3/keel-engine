@@ -171,7 +171,7 @@ export function createTextures(
     // (an OffscreenCanvas where there is one: needed in workers)
     return useOffscreenCanvas
       ? new OffscreenCanvas(width, height)
-      : document.createElementNS("http://www.w3.org/1999/xhtml", "canvas") as HTMLCanvasElement;
+      : document.createElement("canvas");
   }
 
   function resizeImage(image: any, needsNewCanvas: boolean, maxSize: number): any {

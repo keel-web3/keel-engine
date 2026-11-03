@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { r180Text } from "./r180-citations.ts";
 import { CHUNKS, PREFIX_CHUNKS } from "../src/shader/chunks.ts";
 import { LIBRARY, type ProgramName } from "../src/shader/library.ts";
 import {
@@ -37,7 +38,7 @@ interface Fixture {
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/shader.json", import.meta.url), "utf8")) as Fixture;
 
-const sha = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
+const sha = (s: string): string => createHash("sha256").update(r180Text(s), "utf8").digest("hex");
 
 // r180's SRGBToLinear, as new Color( hex ) applies it.
 const srgbToLinear = (c: number): number => (c < 0.04045 ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4));

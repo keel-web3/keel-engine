@@ -1,0 +1,8 @@
+/* The Shapes panel and a picked shape's toggles. [private] */
+.shapes { overflow: auto; }
+.shape-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; padding: 4px 8px 8px; }
+.shape-grid button { height: 24px; padding: 0 6px; border: 1px solid var(--line, #2a2d34); border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.shape-grid button:hover { border-color: var(--ac); }
+.shape-note { padding: 4px 8px 10px; margin: 0; }
+.shape-toggles { gap: 12px; }
+.shape-toggles label { display: inline-flex; align-items: center; gap: 4px; }

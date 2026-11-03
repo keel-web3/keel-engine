@@ -112,6 +112,19 @@ asin, pow and hypot round as V8 does on Apple silicon (the suite is generated th
 JavaScript has them, -0 below +0. `checkNode` and the mesh cache stay TypeScript: one writes messages for an author,
 and the other is a host's memory.
 
+## In the editor
+
+A shape is an object with a `shape` member holding a node, so it saves, undoes and syncs like any other edit. The
+viewport meshes it with `keel_shapes` (`editor/viewport/shape.cpp`, the node read by `keel/shapes_json.hpp`) as a
+one-part asset, and a pick names it, such as `sphere(radius: 0.5)`. The Shapes panel and the palette ("Add shape: …")
+place each catalog shape and the four ways to combine; the Inspector edits the picked one's parameters, a smooth
+union's fillet, low-poly sides and flat faces, its turn and scale. The move handle moves it. An agent places one with
+the same call (docs/editor/PROTOCOL.md):
+
+```json
+{"method":"op.set","params":{"path":"objects/post-1","value":{"name":"Post","kind":"shape","shape":{"shape":"cylinder","params":{"radius":0.1,"height":2},"facets":{"sides":6}},"pos":[2,1,0],"yaw":0,"scale":1}}}
+```
+
 ## Still to do
 
 - The module wrapping (`keel.module.json`, `keel/entry.ts`), so a shape set ships as a verified KEEL module.

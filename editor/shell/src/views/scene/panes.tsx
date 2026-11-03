@@ -5,6 +5,7 @@ import { edit, group, lastBy, objects } from '../../core'
 import { GameTape, onTape, TapeHead } from '../../Tape'
 import { go, image } from '../../nav'
 import { decide, feed, marks, nodes, paused, picked, pickedName, pickedObject, p, frame, rows, runLoop, say, scrub, situations, timecode, waiting } from './model'
+import { ShapeFields } from './shapes'
 
 function Glyph({ g }: { g: string }) {
   return (
@@ -191,6 +192,7 @@ function Fields() {
       <div>{shown.value.tune.map((f) => <TuneField key={`${shown.value.id}/${f.key}`} id={shown.value.id} f={f} />)}</div>
       <div class="sec" hidden={!shown.value.art.length}><span>Art</span></div>
       <div>{shown.value.art.map((f) => <ShownField key={`${shown.value.id}/${f.key}`} id={shown.value.id} f={f} />)}</div>
+      <ShapeFields />
     </>
   )
 }

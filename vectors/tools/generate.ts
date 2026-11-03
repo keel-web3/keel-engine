@@ -7,6 +7,7 @@
 // Inputs are fixed here; every output comes from ops.ts, so a suite can't record anything the engine doesn't compute. Numbers are
 // IEEE bit patterns, never decimal text.
 
+import "./pin-math.ts";
 import { drawnRecord } from "./bake-hybrid-ops.ts";
 import { BAKE_SHADERS } from "./bake-shaders-ops.ts";
 import { CITY_CATALOGUE } from "../../packs/buildings/src/city/index.ts";

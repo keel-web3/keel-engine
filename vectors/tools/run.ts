@@ -4,6 +4,7 @@
 //
 // A suite pinned to another host's Math (`ts` in the manifest) is reported as skipped, never as passed.
 
+import "./pin-math.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

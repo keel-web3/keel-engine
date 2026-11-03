@@ -10,6 +10,7 @@ import { openSettings } from './settings'
 import { loadStart, newProject } from './Start'
 import { busy, startBuild, startPlay, stepOnce, stopPlay, toggleBig, togglePause } from './Play'
 import { ipc, overlay, setOverlay, status } from './store'
+import { shapeActions } from './views/scene/shapes'
 
 export type Os = 'mac' | 'win' | 'lin'
 export const os = () => document.documentElement.dataset.os as Os
@@ -90,6 +91,7 @@ export const actions: Action[] = [
   { id: 'window.save', label: 'Save workspace…', run: saveNamed },
   { id: 'window.reset', label: 'Reset to default', run: resetLayouts },
   { id: 'help.plan', label: 'Plan', run: () => go('plan') },
+  ...shapeActions,
   ...views.map((v, i): Action => ({ id: `view.${v}`, label: v[0].toUpperCase() + v.slice(1), keys: bare(String(i + 1)), run: () => go(v), view: true })),
 ]
 

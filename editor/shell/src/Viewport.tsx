@@ -72,7 +72,7 @@ export function Viewport() {
     let linked = false
     const sendScene = () => ipc.invoke('vp-scene', objects.value).then((r: any) => { if (r?.error) status.value = r.error })
     effect(() => { objects.value; if (linked) sendScene() })
-    effect(() => { ipc.send('vp-send', { cmd: 'object.select', id: lastPick.value?.hit ? lastPick.value.id : objects.value[picked.value]?.art && !objects.value[picked.value]?.places ? picked.value : '' }) })
+    effect(() => { ipc.send('vp-send', { cmd: 'object.select', id: lastPick.value?.hit ? lastPick.value.id : (objects.value[picked.value]?.art || objects.value[picked.value]?.shape) && !objects.value[picked.value]?.places ? picked.value : '' }) })
     const onPick = (_e: unknown, m: any) => {
       lastPick.value = m
       if (m.hit) picked.value = m.id.replace(/\[\d+\]$/, '')

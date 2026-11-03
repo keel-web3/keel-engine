@@ -15,7 +15,7 @@ git clone https://github.com/keel-web3/keel-engine
 cd keel-engine && pnpm install
 ```
 
-Node 22.18 or later runs the TypeScript directly: tests need no build step.
+Node 26 runs the TypeScript directly: tests need no build step. Run scripts through `npm run` or `pnpm`: they pass `--no-use-std-math-pow`, which keeps `Math.pow` V8's own (see docs/CONVENTIONS.md, Deterministic math).
 
 ## Before you open a pull request
 

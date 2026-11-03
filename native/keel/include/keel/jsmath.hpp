@@ -1,5 +1,6 @@
 // JavaScript's presentation math to the bit: Math.sin, Math.cos, Math.exp, Math.pow (and `**`) and Math.atan2 exactly as the
-// Node that writes KEEL's golden vectors computes them -- Node 22 on Apple silicon (arm64), V8 12.
+// Node that writes KEEL's golden vectors computes them -- Node 26 on Apple silicon (arm64), run with --no-use-std-math-pow so
+// Math.pow is V8's own (V8 14 otherwise hands it to the platform's std::pow; its legacy pow is 12.4's, line for line).
 //
 // WHY. KEEL's TypeScript keeps two kinds of math. What is stored, hashed or replayed goes through dmath (fdlibm 5.3, no fused
 // multiply-adds: the same bits everywhere; keel/dmath.hpp). Presentation -- a sprite's light, a flame's noise, a particle's

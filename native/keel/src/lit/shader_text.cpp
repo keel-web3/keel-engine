@@ -18,7 +18,7 @@ R"KEEL(
 #ifdef USE_ALPHAHASH
 
 	/**
-	 * See: https://casual-effects.com/research/Wyman2017Hashed/index.html
+	 * See: Wyman and McGuire, Hashed Alpha Testing (2017)
 	 */
 
 	const float ALPHA_HASH_SCALE = 0.05; // Derived from trials only, and may be changed.
@@ -275,7 +275,7 @@ R"KEEL(
 	uniform float bumpScale;
 
 	// Bump Mapping Unparametrized Surfaces on the GPU by Morten S. Mikkelsen
-	// https://mmikk.github.io/papers3d/mm_sfgrad_bump.pdf
+	// Mikkelsen, Bump Mapping Unparametrized Surfaces on the GPU (2010)
 
 	// Evaluate the derivative of the height w.r.t. screen-space using forward differencing (listing 2)
 
@@ -552,7 +552,7 @@ float max3( const in vec3 v ) { return max( max( v.x, v.y ), v.z ); }
 float average( const in vec3 v ) { return dot( v, vec3( 0.3333333 ) ); }
 
 // expects values in the range of [0,1]x[0,1], returns values in the [0,1] range.
-// do not collapse into a single function per: http://byteblacksmith.com/improvements-to-the-canonical-one-liner-glsl-rand-for-opengl-es-2-0/
+// do not collapse into a single function per: Rigg, improvements to the canonical one-liner GLSL rand for OpenGL ES 2.0
 highp float rand( const in vec2 uv ) {
 
 	const highp float a = 12.9898, b = 78.233, c = 43758.5453;
@@ -647,7 +647,7 @@ vec3 F_Schlick( const in vec3 f0, const in float f90, const in float dotVH ) {
 	// float fresnel = pow( 1.0 - dotVH, 5.0 );
 
 	// Optimized variant (presented by Epic at SIGGRAPH '13)
-	// https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
+	// Karis, Real Shading in Unreal Engine 4 (SIGGRAPH 2013 course notes)
 	float fresnel = exp2( ( - 5.55473 * dotVH - 6.98316 ) * dotVH );
 
 	return f0 * ( 1.0 - fresnel ) + ( f90 * fresnel );
@@ -660,7 +660,7 @@ float F_Schlick( const in float f0, const in float f90, const in float dotVH ) {
 	// float fresnel = pow( 1.0 - dotVH, 5.0 );
 
 	// Optimized variant (presented by Epic at SIGGRAPH '13)
-	// https://cdn2.unrealengine.com/Resources/files/2013SiggraphPresentationsNotes-26915738.pdf
+	// Karis, Real Shading in Unreal Engine 4 (SIGGRAPH 2013 course notes)
 	float fresnel = exp2( ( - 5.55473 * dotVH - 6.98316 ) * dotVH );
 
 	return f0 * ( 1.0 - fresnel ) + ( f90 * fresnel );
@@ -948,7 +948,7 @@ R"KEEL(
 R"KEEL(
 #ifdef DITHERING
 
-	// based on https://www.shadertoy.com/view/MslGR8
+	// based on Shadertoy MslGR8
 	vec3 dithering( vec3 color ) {
 		//Calculate grid position
 		float grid_position = rand( gl_FragCoord.xy );
@@ -1166,7 +1166,7 @@ R"KEEL(
 
 			#ifdef ENVMAP_TYPE_CUBE_UV
 
-			  // https://google.github.io/filament/Filament.md.html#lighting/imagebasedlights/anisotropy
+			  // Filament documentation, image-based lights: anisotropy
 				vec3 bentNormal = cross( bitangent, viewDir );
 				bentNormal = normalize( cross( bentNormal, bitangent ) );
 				bentNormal = normalize( mix( bentNormal, normal, pow2( pow2( 1.0 - anisotropy * ( 1.0 - roughness ) ) ) ) );
@@ -1341,7 +1341,7 @@ R"KEEL(
 	}
 
 	// Fresnel equations for dielectric/dielectric interfaces.
-	// Ref: https://belcour.github.io/blog/research/2017/05/01/brdf-thin-film.html
+	// Ref: Belcour and Barla, A Practical Extension to Microfacet Theory for the Modeling of Varying Iridescence (2017)
 	// Evaluation XYZ sensitivity curves in Fourier space
 	vec3 evalSensitivity( float OPD, vec3 shift ) {
 
@@ -1720,7 +1720,7 @@ uniform vec3 ambientLightColor;
 #endif
 
 // get the irradiance (radiance convolved with cosine lobe) at the point 'normal' on the unit sphere
-// source: https://graphics.stanford.edu/papers/envmap/envmap.pdf
+// source: Ramamoorthi and Hanrahan, An Efficient Representation for Irradiance Environment Maps (2001)
 vec3 shGetIrradianceAt( in vec3 normal, in vec3 shCoefficients[ 9 ] ) {
 
 	// normal is assumed to have unit length
@@ -1768,7 +1768,7 @@ float getDistanceAttenuation( const in float lightDistance, const in float cutof
 
 	// based upon Frostbite 3 Moving to Physically-based Rendering
 	// page 32, equation 26: E[window1]
-	// https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf
+	// Lagarde and de Rousiers, Moving Frostbite to PBR (2014 course notes)
 	float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );
 
 	if ( cutoffDistance > 0.0 ) {
@@ -2148,7 +2148,7 @@ vec3 Schlick_to_F0( const in vec3 f, const in float f90, const in float dotVH ) 
 }
 
 // Moving Frostbite to Physically Based Rendering 3.0 - page 12, listing 2
-// https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf
+// Lagarde and de Rousiers, Moving Frostbite to PBR (2014 course notes)
 float V_GGX_SmithCorrelated( const in float alpha, const in float dotNL, const in float dotNV ) {
 
 	float a2 = pow2( alpha );
@@ -2161,7 +2161,7 @@ float V_GGX_SmithCorrelated( const in float alpha, const in float dotNL, const i
 }
 
 // Microfacet Models for Refraction through Rough Surfaces - equation (33)
-// http://graphicrants.blogspot.com/2013/08/specular-brdf-reference.html
+// Karis, Specular BRDF Reference (2013)
 // alpha is "roughness squared" in Disney’s reparameterization
 float D_GGX( const in float alpha, const in float dotNH ) {
 
@@ -2173,7 +2173,7 @@ float D_GGX( const in float alpha, const in float dotNH ) {
 
 }
 
-// https://google.github.io/filament/Filament.md.html#materialsystem/anisotropicmodel/anisotropicspecularbrdf
+// Filament documentation, anisotropic specular BRDF
 #ifdef USE_ANISOTROPY
 
 	float V_GGX_SmithCorrelated_Anisotropic( const in float alphaT, const in float alphaB, const in float dotTV, const in float dotBV, const in float dotTL, const in float dotBL, const in float dotNV, const in float dotNL ) {
@@ -2281,7 +2281,7 @@ vec3 BRDF_GGX( const in vec3 lightDir, const in vec3 viewDir, const in vec3 norm
 
 // Real-Time Polygonal-Light Shading with Linearly Transformed Cosines
 // by Eric Heitz, Jonathan Dupuy, Stephen Hill and David Neubelt
-// code: https://github.com/selfshadow/ltc_code/
+// code: Heitz et al., LTC reference code
 
 vec2 LTC_Uv( const in vec3 N, const in vec3 V, const in float roughness ) {
 
@@ -2363,9 +2363,9 @@ vec3 LTC_Evaluate( const in vec3 N, const in vec3 V, const in vec3 P, const in m
 	vec3 vectorFormFactor = vec3( 0.0 );
 	vectorFormFactor += LTC_EdgeVectorFormFactor( coords[ 0 ], coords[ 1 ] );
 	vectorFormFactor += LTC_EdgeVectorFormFactor( coords[ 1 ], coords[ 2 ] );
-	vectorFormFactor += LTC_Edg)KEEL"
-R"KEEL(eVectorFormFactor( coords[ 2 ], coords[ 3 ] );
-	vectorFormFactor += LTC_EdgeVectorFormFactor( coords[ 3 ], coords[ 0 ] );
+	vectorFormFactor += LTC_EdgeVectorFormFactor( coords[ 2 ], coords[ 3 ] );
+	vectorFormFactor += LTC_EdgeVectorFormFactor( coords[ 3 ], coords[ 0 ] )KEEL"
+R"KEEL();
 
 	// adjust for horizon clipping
 	float result = LTC_ClippedSphereFormFactor( vectorFormFactor );
@@ -2397,7 +2397,7 @@ R"KEEL(eVectorFormFactor( coords[ 2 ], coords[ 3 ] );
 
 #if defined( USE_SHEEN )
 
-// https://github.com/google/filament/blob/master/shaders/src/brdf.fs
+// Filament shaders, brdf.fs
 float D_Charlie( float roughness, float dotNH ) {
 
 	float alpha = pow2( roughness );
@@ -2411,7 +2411,7 @@ float D_Charlie( float roughness, float dotNH ) {
 
 }
 
-// https://github.com/google/filament/blob/master/shaders/src/brdf.fs
+// Filament shaders, brdf.fs
 float V_Neubelt( float dotNV, float dotNL ) {
 
 	// Neubelt and Pettineo 2013, "Crafting a Next-gen Material Pipeline for The Order: 1886"
@@ -2438,7 +2438,7 @@ vec3 BRDF_Sheen( const in vec3 lightDir, const in vec3 viewDir, const in vec3 no
 
 // This is a curve-fit approximation to the "Charlie sheen" BRDF integrated over the hemisphere from
 // Estevez and Kulla 2017, "Production Friendly Microfacet Sheen BRDF". The analysis can be found
-// in the Sheen section of https://drive.google.com/file/d/1T0D1VSyR4AllqIJTQAraEIzjlb5h4FKH/view?usp=sharing
+// in the Sheen section of Estevez and Kulla, Production Friendly Microfacet Sheen BRDF (2017)
 float IBLSheenBRDF( const in vec3 normal, const in vec3 viewDir, const in float roughness ) {
 
 	float dotNV = saturate( dot( normal, viewDir ) );
@@ -2458,7 +2458,7 @@ float IBLSheenBRDF( const in vec3 normal, const in vec3 viewDir, const in float 
 // Analytical approximation of the DFG LUT, one half of the
 // split-sum approximation used in indirect specular lighting.
 // via 'environmentBRDF' from "Physically Based Shading on Mobile"
-// https://www.unrealengine.com/blog/physically-based-shading-on-mobile
+// Karis, Physically Based Shading on Mobile (2014)
 vec2 DFGApprox( const in vec3 normal, const in vec3 viewDir, const in float roughness ) {
 
 	float dotNV = saturate( dot( normal, viewDir ) );
@@ -2487,7 +2487,7 @@ vec3 EnvironmentBRDF( const in vec3 normal, const in vec3 viewDir, const in vec3
 
 // Fdez-Agüera's "Multiple-Scattering Microfacet Model for Real-Time Image Based Lighting"
 // Approximates multiscattering in order to preserve energy.
-// http://www.jcgt.org/published/0008/01/03/
+// Fdez-Aguera, A Multiple-Scattering Microfacet Model for Real-Time Image-based Lighting (JCGT 2019)
 #ifdef USE_IRIDESCENCE
 void computeMultiscatteringIridescence( const in vec3 normal, const in vec3 viewDir, const in vec3 specularColor, const in float specularF90, const in float iridescence, const in vec3 iridescenceF0, const in float roughness, inout vec3 singleScatter, inout vec3 multiScatter ) {
 #else
@@ -2550,7 +2550,7 @@ void computeMultiscattering( const in vec3 normal, const in vec3 viewDir, const 
 		);
 
 		// LTC Fresnel Approximation by Stephen Hill
-		// http://blog.selfshadow.com/publications/s2016-advances/s2016_ltc_fresnel.pdf
+		// Hill and Heitz, LTC Fresnel approximation (SIGGRAPH 2016)
 		vec3 fresnel = ( material.specularColor * t2.x + ( vec3( 1.0 ) - material.specularColor ) * t2.y );
 
 		reflectedLight.directSpecular += lightColor * fresnel * LTC_Evaluate( normal, viewDir, position, mInv, rectCoords );
@@ -2588,14 +2588,14 @@ void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geome
 	reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
 }
 
-void RE_IndirectDiffuse_Physical( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLig)KEEL"
-R"KEEL(ht ) {
+void RE_IndirectDiffuse_Physical( const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
 
 	reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
 
 }
 
-void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradiance, const in vec3 clearcoatRadiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradiance, const in vec3 )KEEL"
+R"KEEL(clearcoatRadiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
 
 	#ifdef USE_CLEARCOAT
 
@@ -2640,7 +2640,7 @@ void RE_IndirectSpecular_Physical( const in vec3 radiance, const in vec3 irradia
 #define RE_IndirectDiffuse		RE_IndirectDiffuse_Physical
 #define RE_IndirectSpecular		RE_IndirectSpecular_Physical
 
-// ref: https://seblagarde.files.wordpress.com/2015/07/course_notes_moving_frostbite_to_pbr_v32.pdf
+// ref: Lagarde and de Rousiers, Moving Frostbite to PBR (2014 course notes)
 float computeSpecularOcclusion( const in float dotNV, const in float ambientOcclusion, const in float roughness ) {
 
 	return saturate( pow( dotNV + ambientOcclusion, exp2( - 16.0 * roughness - 1.0 ) ) - 1.0 + ambientOcclusion );
@@ -3039,7 +3039,7 @@ R"KEEL(
 #if ! defined ( USE_TANGENT ) && ( defined ( USE_NORMALMAP_TANGENTSPACE ) || defined ( USE_CLEARCOAT_NORMALMAP ) || defined( USE_ANISOTROPY ) )
 
 	// Normal Mapping Without Precomputed Tangents
-	// http://www.thetenthplanet.de/archives/1180
+	// Schuler, Followup: Normal Mapping Without Precomputed Tangents (2013)
 
 	mat3 getTangentFrame( vec3 eye_pos, vec3 surf_norm, vec2 uv ) {
 
@@ -3166,7 +3166,7 @@ float orthographicDepthToViewZ( const in float depth, const in float near, const
 	return depth * ( near - far ) - near;
 }
 
-// NOTE: https://twitter.com/gonnavis/status/1377183786949959682
+// NOTE: gonnavis, note on this workaround (2021)
 
 float viewZToPerspectiveDepth( const in float viewZ, const in float near, const in float far ) {
 	// -near maps to 0; -far maps to 1
@@ -3459,7 +3459,7 @@ R"KEEL(
 	// z - Negative z direction
 	//
 	// Source and test bed:
-	// https://gist.github.com/tschw/da10c43c467ce8afd0c4
+	// tschw, gist da10c43c467ce8afd0c4
 
 	vec2 cubeToUV( vec3 v, float texelSizeY ) {
 
@@ -3496,9 +3496,9 @@ R"KEEL(
 
 		} else if ( absV.x >= almostOne ) {
 
-			float sign)KEEL"
-R"KEEL(X = sign( v.x );
-			planar.x = v.z * signX + 2.0 * signX;
+			float signX = sign( v.x );
+	)KEEL"
+R"KEEL(		planar.x = v.z * signX + 2.0 * signX;
 
 		} else if ( absV.y >= almostOne ) {
 
@@ -3922,7 +3922,7 @@ R"KEEL(
 #ifdef USE_TRANSMISSION
 
 	// Transmission code is based on glTF-Sampler-Viewer
-	// https://github.com/KhronosGroup/glTF-Sample-Viewer
+	// Khronos glTF Sample Viewer
 
 	uniform float transmission;
 	uniform float thickness;
@@ -3950,7 +3950,7 @@ R"KEEL(
 	varying vec3 vWorldPosition;
 
 	// Mipped Bicubic Texture Filtering by N8
-	// https://www.shadertoy.com/view/Dl2SDW
+	// Shadertoy Dl2SDW
 
 	float w0( float a ) {
 
@@ -4586,7 +4586,7 @@ vec3 LinearToneMapping( vec3 color ) {
 
 }
 
-// source: https://www.cs.utah.edu/docs/techreports/2002/pdf/UUCS-02-001.pdf
+// source: Reinhard et al., Photographic Tone Reproduction for Digital Images (UUCS-02-001, 2002)
 vec3 ReinhardToneMapping( vec3 color ) {
 
 	color *= toneMappingExposure;
@@ -4594,7 +4594,7 @@ vec3 ReinhardToneMapping( vec3 color ) {
 
 }
 
-// source: http://filmicworlds.com/blog/filmic-tonemapping-operators/
+// source: Hable, Filmic Tonemapping Operators (2010)
 vec3 CineonToneMapping( vec3 color ) {
 
 	// filmic operator by Jim Hejl and Richard Burgess-Dawson
@@ -4604,7 +4604,7 @@ vec3 CineonToneMapping( vec3 color ) {
 
 }
 
-// source: https://github.com/selfshadow/ltc_code/blob/master/webgl/shaders/ltc/ltc_blit.fs
+// source: Heitz et al., LTC reference code (ltc_blit.fs)
 vec3 RRTAndODTFit( vec3 v ) {
 
 	vec3 a = v * ( v + 0.0245786 ) - 0.000090537;
@@ -4648,7 +4648,7 @@ vec3 ACESFilmicToneMapping( vec3 color ) {
 
 // Matrices for rec 2020 <> rec 709 color space conversion
 // matrix provided in row-major order so it has been transposed
-// https://www.itu.int/pub/R-REP-BT.2407-2017
+// ITU-R Report BT.2407-2017
 const mat3 LINEAR_REC2020_TO_LINEAR_SRGB = mat3(
 	vec3( 1.6605, - 0.1246, - 0.0182 ),
 	vec3( - 0.5876, 1.1329, - 0.1006 ),
@@ -4661,7 +4661,7 @@ const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mat3(
 	vec3( 0.0433, 0.0113, 0.8956 )
 );
 
-// https://iolite-engine.com/blog_posts/minimal_agx_implementation
+// Wrensch, Minimal AgX Implementation (2023)
 // Mean error^2: 3.6705141e-06
 vec3 agxDefaultContrastApprox( vec3 x ) {
 
@@ -4680,7 +4680,7 @@ vec3 agxDefaultContrastApprox( vec3 x ) {
 
 // AgX Tone Mapping implementation based on Filament, which in turn is based
 // on Blender's implementation using rec 2020 primaries
-// https://github.com/google/filament/pull/7236
+// Filament pull request 7236
 // Inputs and outputs are encoded as Linear-sRGB.
 
 vec3 AgXToneMapping( vec3 color ) {
@@ -4738,7 +4738,7 @@ vec3 AgXToneMapping( vec3 color ) {
 
 }
 
-// https://modelviewer.dev/examples/tone-mapping
+// model-viewer tone mapping examples
 
 vec3 NeutralToneMapping( vec3 color ) {
 
@@ -5139,7 +5139,7 @@ void main() {
 	#ifdef USE_SHEEN
 
 		// Sheen energy compensation approximation calculation can be found at the end of
-		// https://drive.google.com/file/d/1T0D1VSyR4AllqIJTQAraEIzjlb5h4FKH/view?usp=sharing
+		// Estevez and Kulla, Production Friendly Microfacet Sheen BRDF (2017)
 		float sheenEnergyComp = 1.0 - 0.157 * max3( material.sheenColor );
 
 		outgoingLight = outgoingLight * sheenEnergyComp + sheenSpecularDirect + sheenSpecularIndirect;
