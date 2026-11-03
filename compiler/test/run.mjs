@@ -681,6 +681,18 @@ kind Runner {
   check('molten.json deny makes a lint an error', molten('lint', proj).code === 1)
 }
 
+// --- molten lsp: a scripted session over stdio. ---
+
+{
+  const session = spawnSync('node', [join(here, 'lsp_session.mjs'), resolve(bin), scratch, join(here, 'format/messy.mol'), join(here, 'format/messy.expected.mol')], { encoding: 'utf8', timeout: 60000 })
+  const lines = session.stdout.split('\n').filter((l) => /^(pass|FAIL)  /.test(l))
+  for (const line of lines) check(line.slice(6), line.startsWith('pass'), line)
+  check('lsp: the session ran every check', lines.length >= 23 && session.status === 0, session.stdout.slice(-400) + session.stderr.slice(-400))
+  // The VS Code extension's client for it, under node with a stand-in for the editor.
+  const wired = spawnSync('node', [join(compiler, 'editors/vscode/test/lsp.test.cjs'), resolve(bin), scratch], { encoding: 'utf8', timeout: 60000 })
+  check('the VS Code extension drives molten lsp', wired.status === 0, wired.stdout.slice(-600))
+}
+
 // --- outline. ---
 
 {

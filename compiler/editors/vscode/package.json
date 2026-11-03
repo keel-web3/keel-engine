@@ -1,8 +1,8 @@
 {
   "name": "molten",
   "displayName": "Molten",
-  "description": "Molten, KEEL's game language: highlighting, and `molten fmt` on save.",
-  "version": "0.2.0",
+  "description": "Molten, KEEL's game language: highlighting, molten fmt on save, and the compiler's language server.",
+  "version": "0.3.0",
   "publisher": "keel",
   "license": "MIT",
   "private": true,
@@ -51,6 +51,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Run `molten fmt` when a `.mol` file is saved. Needs `editor.formatOnSave`, which this extension turns on for Molten."
+        },
+        "molten.lsp": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Start `molten lsp` for diagnostics, quick fixes, definition, references, rename, hover, outline and completion. Needs a `molten` with the `lsp` command."
         }
       }
     },

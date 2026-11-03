@@ -6,7 +6,7 @@ const { readFileSync, readdirSync } = require('node:fs')
 const { join } = require('node:path')
 const [bin, examples, messyPath, expectedPath] = process.argv.slice(2)
 
-const state = { problems: new Map(), status: '', provider: null, settings: { path: bin, formatOnSave: true }, willSave: null }
+const state = { problems: new Map(), status: '', provider: null, settings: { path: bin, formatOnSave: true, lsp: false }, willSave: null }
 class Range { constructor(a, b, c, d) { Object.assign(this, typeof a === 'object' ? { start: a, end: b } : { start: { line: a, character: b }, end: { line: c, character: d } }) } }
 const vscode = {
   Range,
