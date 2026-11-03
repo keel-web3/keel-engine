@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": false,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "xboxdevwiki: a 733 MHz Pentium III, the NV2A's pixel stage is register combiners, configured not programmed; runtime_fixed.cpp sets XVideoSetMode(640, 480, 32)"
   },
   "lane": "open",

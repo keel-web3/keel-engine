@@ -46,22 +46,11 @@ bool exists(const std::string& path) {
   return !path.empty() && fs::exists(path, ec);
 }
 
-// The machines a name in `targets` stands for: a target, every target of a class, or every target in a lane.
-std::vector<const TargetProfile*> machines_for(const std::string& name) {
-  std::vector<const TargetProfile*> out;
-  const TargetList& list = target_list();
-  if (const TargetProfile* t = list.find(name); t != nullptr) return {t};
-  for (const TargetProfile& t : list.targets) {
-    if (t.cls == name || t.lane == name) out.push_back(&t);
-  }
-  return out;
-}
-
 struct Problems {
   Items items;
-  void add(const std::string& where, const std::string& message) {
+  void add(const std::string& where, const std::string& message, Code code = Code::MOL0731) {
     Diagnostics d;
-    d.add(Code::MOL0731, Span{}, message);
+    d.add(code, Span{}, message);
     items.emplace_back(d.all()[0], where);
   }
 };
@@ -138,7 +127,7 @@ int run_project(const Args& a) {
       problems.add(p.path, "molten found no target profiles, so it can't read targets: " + std::string(kEngineHelp));
       break;
     }
-    std::vector<const TargetProfile*> found = machines_for(want.name);
+    std::vector<const TargetProfile*> found = machines_named(want.name);
     if (found.empty()) {
       problems.add(p.path, "targets names `" + want.name + "`, which is no target, class or lane: run `molten targets`");
       continue;
@@ -158,14 +147,19 @@ int run_project(const Args& a) {
         any = true;
       }
       plays += "]";
+      // "deterministic" as this machine's build takes it, and what said so: the project, a targets entry, or the machine.
+      Determinism det = determinism_for(p, t);
       targets += std::string(first ? "" : ",") + "{\"id\":" + q(t->id) + ",\"label\":" + q(t->label) + ",\"class\":" + q(t->cls) +
                  ",\"lane\":" + q(t->lane) + ",\"builder\":" + q(t->builder) + ",\"locked\":" + (locked ? "true" : "false") +
                  ",\"from\":" + q(want.name) + ",\"entry\":" + q(want.entry.empty() ? p.entry : want.entry) +
-                 ",\"replay\":" + q(want.replay) + ",\"sections\":" + plays + "}";
+                 ",\"replay\":" + q(want.replay) + ",\"sections\":" + plays + ",\"deterministic\":" + truth(det.value) +
+                 ",\"deterministicFrom\":" + q(det.from) + ",\"deterministicWhy\":" + q(det.why) + ",\"clock\":" + truth(det.clock) +
+                 ",\"entropy\":" + truth(det.entropy) + "}";
       first = false;
     }
   }
   targets += "]";
+  for (const std::string& refused : determinism_refusals(p)) problems.add(p.path, refused, Code::MOL0522);
 
   // The replays, with what each plays.
   std::string replays = "[";
@@ -189,7 +183,8 @@ int run_project(const Args& a) {
     std::string entry_path = entry.lexically_normal().string();
     if (!exists(entry_path)) problems.add(file, "this replay plays " + r.str("entry") + ", and there's no " + entry_path);
     replays += std::string(first ? "" : ",") + "{\"file\":" + q(file) + ",\"entry\":" + q(entry_path) + ",\"target\":" + q(r.str("target")) +
-               ",\"seed\":" + std::to_string(r.num("seed")) + ",\"frames\":" + std::to_string(r.num("frames")) + ",\"digest\":" + q(r.str("digest")) + "}";
+               ",\"seed\":" + std::to_string(r.num("seed")) + ",\"frames\":" + std::to_string(r.num("frames")) + ",\"digest\":" + q(r.str("digest")) +
+               ",\"proof\":" + truth(determinism_for(p, target_list().find(r.str("target"))).value) + "}";
     first = false;
   }
   replays += "]";
@@ -210,7 +205,8 @@ int run_project(const Args& a) {
     out += "],\n\"project\":{\"schema\":\"molten-project-view@1\",\"file\":" + q(p.path) + ",\"version\":" + std::to_string(p.version) +
            ",\"folder\":" + q(p.dir.empty() ? "." : p.dir) + ",\"name\":" + q(p.name) + ",\"title\":" + q(p.title) + ",\"entry\":" + q(p.entry) +
            ",\"root\":" + q(p.root) + ",\"prefix\":" + q(p.prefix) + ",\"paths\":" + list_json(p.paths) + ",\"host\":" + q(p.host) +
-           ",\"saves\":" + q(p.saves) + ",\n\"checks\":" + (loaded && errors == 0 ? "true" : "false") + ",\"errors\":" + std::to_string(errors) +
+           ",\"saves\":" + q(p.saves) + ",\"deterministic\":" + truth(p.deterministic) + ",\"deterministicWhy\":" + q(determinism_for(p, nullptr).why) +
+           ",\n\"checks\":" + (loaded && errors == 0 ? "true" : "false") + ",\"errors\":" + std::to_string(errors) +
            ",\n\"modules\":" + modules + ",\n\"files\":" + list_json(files) + ",\n\"targets\":" + targets +
            ",\n\"replays\":{\"folder\":" + q(p.replays) + ",\"default\":" + q(p.replay) + ",\"files\":" + replays + "}" +
            ",\n\"assets\":{\"folder\":" + q(p.assets) + ",\"files\":" + list_json(assets) + "}" +
@@ -220,6 +216,14 @@ int run_project(const Args& a) {
     std::printf("%s (%s): %s\n", p.title.empty() ? p.name.c_str() : p.title.c_str(), p.path.c_str(), p.entry.c_str());
     std::printf("  modules %zu, own files %zu, targets %zu, replays %zu, assets %zu, %s\n", project.modules.size(), files.size(), seen.size(),
                 replay_files.size(), assets.size(), loaded && errors == 0 ? "checks clean" : "doesn't check: run `molten check`");
+    // Said only when something isn't deterministic, so a deterministic project reads as it always has.
+    for (const ProjectTarget& want : p.targets) {
+      for (const TargetProfile* t : machines_named(want.name)) {
+        Determinism det = determinism_for(p, t);
+        if (!det.value) std::printf("  %s: deterministic false (%s: %s): its replays are %s\n", t->id.c_str(), det.from.c_str(), det.why.c_str(), kNotAProof);
+      }
+    }
+    if (!p.deterministic) std::printf("  deterministic false (%s): replays with no target are %s\n", determinism_for(p, nullptr).why.c_str(), kNotAProof);
     for (const auto& item : problems.items) print_diagnostic(item.first, item.second);
   }
   return ok ? 0 : 1;
@@ -233,7 +237,8 @@ struct Example {
   std::string id, title, text, folder, thumbnail, manifest;
 };
 
-// examples.json files: KEEL_EXAMPLES (a colon list of files or folders), then the companion's games/examples.json,
+// examples.json files: KEEL_EXAMPLES (a colon list of files or folders), then the companion's games/examples.json (KEEL_PRIVATE_DIR or
+// ~/.keel/private),
 // then the engine's.
 std::vector<Example> examples() {
   std::vector<std::string> manifests;
@@ -248,7 +253,7 @@ std::vector<Example> examples() {
       if (!item.empty()) add(item);
     }
   }
-  if (const char* priv = std::getenv("KEEL_PRIVATE_DIR"); priv != nullptr && *priv != 0) add(std::string(priv) + "/games");
+  if (std::string priv = private_folder(); !priv.empty()) add(priv + "/games");
   if (std::string engine = engine_folder(); !engine.empty()) add(engine + "/games");
   std::vector<Example> out;
   std::set<std::string> ids;
@@ -288,7 +293,7 @@ int run_examples(const Args& a) {
     std::fputs((out + "]}\n").c_str(), stdout);
   } else {
     for (const Example& x : list) std::printf("%-12s %s: %s\n", x.id.c_str(), x.title.c_str(), x.text.c_str());
-    if (list.empty()) std::puts("no examples: set KEEL_EXAMPLES or KEEL_PRIVATE_DIR to a folder with an examples.json");
+    if (list.empty()) std::puts("no examples: set KEEL_EXAMPLES or KEEL_PRIVATE_DIR (or link ~/.keel/private) to a folder with an examples.json");
   }
   return 0;
 }

@@ -13,6 +13,27 @@
 
 namespace molten {
 
+
+// A game with "deterministic": false in molten.json: `now` and `entropy()`, for its rules only. Every other number here is
+// what it would be in a deterministic game. Only a header that reads them has this, so a deterministic build is unchanged.
+const char* const kLiveCpp = R"LIVE(#ifndef MOLTEN_LIVE
+#define MOLTEN_LIVE
+// "deterministic": false. `now` is the wall clock, steady, in seconds since the run started; `entropy()` is 32 bits from
+// the machine's own randomness. A replay of this game plays, and proves nothing.
+#include <chrono>
+#include <random>
+namespace mol_live {
+inline const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+inline double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(); }
+inline uint32_t entropy() {
+  static std::mt19937 bits{std::random_device{}()};
+  return uint32_t(bits());
+}
+}  // namespace mol_live
+#endif
+
+)LIVE";
+
 namespace {
 
 // C++ operator binding, tighter is higher.
@@ -318,6 +339,10 @@ class Lowering {
         if (e.text == "tick") {
           uses_tick_ = true;
           return e.type->kind == TK::Int && e.type->bits == 64 && e.type->is_signed ? "tick" : cpp_type(e.type) + "(tick)";
+        }
+        if (e.text == "now") {
+          uses_live_ = true;
+          return "mol_live::now()";
         }
         throw Unsupported{"`" + e.text + "` has no C++ yet"};
       default:
@@ -657,6 +682,10 @@ class Lowering {
   std::string builtin(const Expr& e) {
     const std::string& name = e.text;
     const Type* t = e.type;
+    if (name == "entropy") {
+      uses_live_ = true;
+      return "mol_live::entropy()";
+    }
     if (name == "round") {
       std::string inner = "mol::round(" + as(*e.kids[1], project_.types->f64(), 0) + ")";
       return is_int(t) ? "mol::to_int<" + cpp_type(t) + ">(" + inner + ")" : cpp_type(t) + "(" + inner + ")";
@@ -2226,6 +2255,7 @@ class Lowering {
     if (reached_.probe) out += "#include \"molten_probe.hpp\"\n";
     for (Module* m : uses_) out += "#include \"" + m->short_name + ".hpp\"\n";
     out += "\n";
+    if (uses_live_) out += kLiveCpp;
 
     // Types live in the module that declared them, each after the types it holds. Stubs follow, and they can read any type.
     std::string space;
@@ -2350,6 +2380,7 @@ class Lowering {
   const Type* current_ret_ = nullptr;
   bool in_rule_ = false;
   bool uses_tick_ = false;
+  bool uses_live_ = false;  // A rule reads `now` or `entropy()`: the game isn't deterministic, and the header says so.
   bool global_ = false;
   int indent_ = 1;
   int fold_depth_ = 0;

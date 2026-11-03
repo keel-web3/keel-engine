@@ -339,6 +339,16 @@ bool Checker::bound_value(const std::string& name) const {
 
 const Type* Checker::check_name(Expr& e, const Type* want) {
   const std::string& name = e.text;
+  // `now`: seconds since the run started, from the wall clock, as an f64. Only where the game isn't deterministic.
+  if (name == "now") {
+    if (live_read(true, e.span)) return t_.error();
+    e.ref = Ref::Builtin;
+    return t_.f64();
+  }
+  if (name == "entropy") {
+    d_.add(Code::MOL0314, e.span, "`entropy` is a fn: call it, as `entropy()`");
+    return t_.error();
+  }
   if (banned_use(name, e.span, false)) return t_.error();
   // A bare enum member reads by what's needed here.
   const Type* enum_want = want != nullptr && want->kind == TK::Optional ? want->elem : want;

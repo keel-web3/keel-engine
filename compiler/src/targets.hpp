@@ -38,9 +38,11 @@ struct ToolFile {
   std::vector<std::string> pick;
 };
 
-// A target's toolchain or tester, pinned in its profile and installed on first use into the tools folder.
+// A target's toolchain, tester or player, pinned in its profile and installed on first use into the tools folder. A player
+// is an emulator a person plays the built ROM in: nothing builds or tests with it.
 struct ToolPin {
   std::string id, role, name, version, host, check, env, build, gap, from;
+  std::map<std::string, std::string> checks;  // `check` by platform, when it differs: a .app's binary on a Mac, an .exe on Windows.
   std::vector<std::string> needs;  // Commands its build runs, such as make.
   std::map<std::string, std::vector<ToolFile>> assets;  // By platform: darwin-arm64, linux-x64, or unix for any.
 };
@@ -127,6 +129,10 @@ int art_of_early3d(const TargetProfile& t, const std::string& entry, const Args&
 // Loads and checks a game as one machine's build sees it: its class's section, then the machine's own on top. A
 // `section` takes that one section alone instead (`fit --cut`). Says MOL0516, naming what to write, when none reaches it.
 bool load_target_cut(const std::string& entry, const TargetProfile& t, const std::string& section, Project& project, const Args& a, int& code);
+// A machine of a class with a shared cut builds only what a section gives it: with none, nothing reaches it (MOL0516).
+bool needs_section(const TargetProfile& t);
+// What MOL0516 says when no section reaches the machine, for fit, build and check alike.
+std::string no_section_message(const TargetProfile& t, const std::string& section);
 // `"sections": ["early3d", "ps1"]` and the old-name note, for a report the editor reads.
 void report_sections(const Project& project, JsonValue& out);
 // Which target stops a build or a fit, and why. Returns -1 when it may go on.

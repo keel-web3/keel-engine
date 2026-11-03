@@ -297,12 +297,15 @@ void Checker::rule_only_copies(Decl& m) {
   if (m.every || m.cond || m.body.stmts.size() != 1) return;
   Stmt& s = *m.body.stmts[0];
   if (s.kind != SK::Assign || s.a->kind != EK::Name) return;
-  // Reading itself means the value builds up over ticks, which is real state.
+  // Reading itself means the value builds up over ticks, which is real state. So does `now` or `entropy()`: a let can't
+  // read either, so the var is the only place a sample of the world can be kept.
   std::vector<const Expr*> stack = {s.b.get()};
   while (!stack.empty()) {
     const Expr* e = stack.back();
     stack.pop_back();
     if (e->kind == EK::Name && e->text == s.a->text) return;
+    if (e->kind == EK::Name && e->text == "now") return;
+    if (e->kind == EK::Call && e->kids[0]->kind == EK::Name && e->kids[0]->text == "entropy") return;
     for (const ExprP& kid : e->kids) stack.push_back(kid.get());
   }
   d_.add(Code::MOL0404, m.span, "rule `" + m.name + "` only copies into `" + s.a->text + "`");
@@ -312,6 +315,8 @@ void Checker::check_rule(Decl& m) {
   banned_decl(m.name, m.span);
   pool_or_lod(m.name, m.span);
   size_t mark = c_.facts.size();
+  bool was_live = c_.live;
+  c_.live = true;
   if (m.every) expect(*m.every, t_.i32());
   if (m.cond) {
     condition(*m.cond);
@@ -321,6 +326,7 @@ void Checker::check_rule(Decl& m) {
   c_.where = Where::Rule;
   block(m.body);
   c_.where = saved;
+  c_.live = was_live;
   c_.facts.resize(mark);
   rule_only_copies(m);
 }
@@ -344,12 +350,15 @@ void Checker::check_on(Decl& m) {
   }
   m.params[0].resolved = t_.of_decl(TK::Struct, event);
   Where saved = c_.where;
+  bool was_live = c_.live;
   c_.where = Where::On;
+  c_.live = true;
   push_scope();
   declare_local(m.params[0].name, m.params[0].resolved, true, m.params[0].span);
   block(m.body);
   pop_scope();
   c_.where = saved;
+  c_.live = was_live;
 }
 
 void Checker::check_action(Decl& m) {

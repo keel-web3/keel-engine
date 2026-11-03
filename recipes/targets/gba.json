@@ -26,6 +26,9 @@
     "depth": 15,
     "colours": 512,
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "GBATEK: 240x160 LCD, 15-bit colour, 256 BG + 256 OBJ palette entries in tile modes; ARM7TDMI at 16.78 MHz, no FPU"
   },
   "wordBits": 32,
@@ -86,6 +89,51 @@
         ]
       },
       "build": "cmake -S src -B src/build -DBUILD_QT=OFF -DBUILD_SDL=OFF -DUSE_DEBUGGERS=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF -DM_CORE_GB=OFF -DBUILD_STATIC=ON && cmake --build src/build -j4 && sh \"$MOLTEN_TESTERS/mgba/build.sh\" src && mv src/mgba_tester . && rm -rf src"
+    },
+    {
+      "id": "mgba",
+      "role": "player",
+      "name": "mGBA",
+      "version": "0.10.5",
+      "check": {
+        "darwin-arm64": "mGBA.app/Contents/MacOS/mGBA",
+        "darwin-x64": "mGBA.app/Contents/MacOS/mGBA",
+        "linux-x64": "squashfs-root/AppRun"
+      },
+      "from": "0.10.5, the tester's version: the release's mGBA-0.10.5-macos.dmg (universal, arm64 and x86_64) and appimage-x64. GitHub has no digest for these assets and mgba.io publishes none: the sha256 is from their first download, 2026-11-03. Windows ships as .7z or an installer, which molten doesn't unpack",
+      "assets": {
+        "darwin-arm64": [
+          {
+            "url": "https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-macos.dmg",
+            "sha256": "443b490ec728293dfcde1cb9db160f73d94c457cb1864f3ce0407e60e174b09c",
+            "bytes": 33363374,
+            "unpack": "dmg",
+            "pick": [
+              "mGBA.app"
+            ]
+          }
+        ],
+        "darwin-x64": [
+          {
+            "url": "https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-macos.dmg",
+            "sha256": "443b490ec728293dfcde1cb9db160f73d94c457cb1864f3ce0407e60e174b09c",
+            "bytes": 33363374,
+            "unpack": "dmg",
+            "pick": [
+              "mGBA.app"
+            ]
+          }
+        ],
+        "linux-x64": [
+          {
+            "url": "https://github.com/mgba-emu/mgba/releases/download/0.10.5/mGBA-0.10.5-appimage-x64.appimage",
+            "sha256": "fdf0a5c1588e1606c38315735cf48a9f9dca3573f32a3947ebc956f8297e85cd",
+            "bytes": 25208000,
+            "unpack": "appimage",
+            "as": "mGBA.AppImage"
+          }
+        ]
+      }
     }
   ]
 }

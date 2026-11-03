@@ -26,6 +26,9 @@
     "depth": 9,
     "colours": 61,
     "handheld": false,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "Plutiedev / Sega Genesis Technical Overview: H40 mode 320x224, 9-bit colour (512), 4 palettes of 16 with entry 0 transparent (61 on screen); 68000 with a 16-bit ALU and bus, 32-bit registers"
   },
   "wordBits": 16,
@@ -85,6 +88,44 @@
         ]
       },
       "build": "sh \"$MOLTEN_TESTERS/ares16/build.sh\" src obj && mv obj/ares16_tester . && rm -rf src obj"
+    },
+    {
+      "id": "ares",
+      "role": "player",
+      "name": "ares",
+      "version": "148",
+      "check": {
+        "darwin-arm64": "ares-v148/ares.app/Contents/MacOS/ares",
+        "darwin-x64": "ares-v148/ares.app/Contents/MacOS/ares",
+        "windows-x64": "ares-v148/ares.exe"
+      },
+      "from": "v148, the tester's version: the release's ares-macos-universal (arm64 and x86_64) and ares-windows-x64 zips; sha256 agree with GitHub's asset digests. ares ships no Linux build",
+      "assets": {
+        "darwin-arm64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/releases/download/v148/ares-macos-universal.zip",
+            "sha256": "1ae232ab6de341210f171f51d84b311527eb1399060706589334a8a7de136bb0",
+            "bytes": 79914130,
+            "unpack": "zip"
+          }
+        ],
+        "darwin-x64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/releases/download/v148/ares-macos-universal.zip",
+            "sha256": "1ae232ab6de341210f171f51d84b311527eb1399060706589334a8a7de136bb0",
+            "bytes": 79914130,
+            "unpack": "zip"
+          }
+        ],
+        "windows-x64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/releases/download/v148/ares-windows-x64.zip",
+            "sha256": "fa97958e1d359e3fe254353f87b6508f2762a959d7eb264c69965ad002037298",
+            "bytes": 64799819,
+            "unpack": "zip"
+          }
+        ]
+      }
     }
   ]
 }

@@ -1,0 +1,11 @@
+// expect: MOL0523 line 9
+module fixture
+
+kind Dice {
+  key id: u32
+  tier core
+  var rolled: u32 = 0
+  rule roll {
+    rolled = rem(entropy(), 6)
+  }
+}

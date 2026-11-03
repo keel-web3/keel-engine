@@ -26,6 +26,9 @@
     "depth": 12,
     "colours": 32,
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "SMS Power!: Game Gear VDP (a 160x144 window of the 256x192 mode, 12-bit CRAM of 32 entries), Z80 at 3.58 MHz"
   },
   "wordBits": 8,
@@ -135,6 +138,44 @@
         ]
       },
       "build": "sh \"$MOLTEN_TESTERS/ares/build.sh\" src && mv src/ares_tester . && rm -rf src"
+    },
+    {
+      "id": "ares",
+      "role": "player",
+      "name": "ares",
+      "version": "148",
+      "check": {
+        "darwin-arm64": "ares-v148/ares.app/Contents/MacOS/ares",
+        "darwin-x64": "ares-v148/ares.app/Contents/MacOS/ares",
+        "windows-x64": "ares-v148/ares.exe"
+      },
+      "from": "v148, the tester's version: the release's ares-macos-universal (arm64 and x86_64) and ares-windows-x64 zips; sha256 agree with GitHub's asset digests. ares ships no Linux build",
+      "assets": {
+        "darwin-arm64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/releases/download/v148/ares-macos-universal.zip",
+            "sha256": "1ae232ab6de341210f171f51d84b311527eb1399060706589334a8a7de136bb0",
+            "bytes": 79914130,
+            "unpack": "zip"
+          }
+        ],
+        "darwin-x64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/releases/download/v148/ares-macos-universal.zip",
+            "sha256": "1ae232ab6de341210f171f51d84b311527eb1399060706589334a8a7de136bb0",
+            "bytes": 79914130,
+            "unpack": "zip"
+          }
+        ],
+        "windows-x64": [
+          {
+            "url": "https://github.com/ares-emulator/ares/releases/download/v148/ares-windows-x64.zip",
+            "sha256": "fa97958e1d359e3fe254353f87b6508f2762a959d7eb264c69965ad002037298",
+            "bytes": 64799819,
+            "unpack": "zip"
+          }
+        ]
+      }
     }
   ]
 }

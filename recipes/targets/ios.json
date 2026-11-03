@@ -31,6 +31,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": true,
+    "clock": true,
+    "entropy": true,
+    "deterministic_only": false,
     "source": "Apple: iPhone and iPad, 64-bit Apple silicon with Metal; size varies by device"
   },
   "lane": "store",

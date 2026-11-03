@@ -1,0 +1,25 @@
+// pass: no diagnostics
+// A rule and an on read `now` and `entropy()`, and hand them to a fn as arguments.
+module fixture
+
+event poke { by: u32 }
+
+fn later(at: f64) -> f64 {
+  return at + 1
+}
+
+kind Dice {
+  key id: u32
+  tier core
+  var rolled: u32 = 0
+  var due: f64 = 0
+
+  rule roll when now > due {
+    rolled = rem(entropy(), 6)
+    due = later(now)
+  }
+
+  on poke(p) {
+    rolled = rem(entropy() + p.by, 6)
+  }
+}

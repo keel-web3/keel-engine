@@ -800,6 +800,11 @@ class Server {
                             "bool", "text", "wrap", "clamp", "trunc", "floor", "ceil", "round", "near"}) {
         items.emplace_back(w, 14);
       }
+      // A game that isn't deterministic has a clock and real randomness for its rules.
+      if (!l.project.determinism.value) {
+        items.emplace_back("now", 14);
+        items.emplace_back("entropy", 3);
+      }
     }
     std::set<std::string> seen;
     std::string out = "[";

@@ -13,6 +13,7 @@ struct ProjectTarget {
   std::string name;    // As written.
   std::string entry;   // Its own entry, resolved like `entry`, or empty for the project's.
   std::string replay;  // The replay that proves it, resolved, or empty.
+  int deterministic = -1;  // "deterministic" on this entry: 1 or 0, or -1 when it doesn't say. See determinism.hpp.
 };
 
 struct ProjectFile {
@@ -29,6 +30,10 @@ struct ProjectFile {
   std::string assets;   // Its art, sound and data, or empty.
   std::string saves;    // The id its saved games keep under, or empty.
   std::vector<ProjectTarget> targets;
+  // @2: "deterministic", true unless it says false. False lets a rule or an on read `now` and `entropy()`; the maths,
+  // the tick and generation stay as they are. See determinism.hpp.
+  bool deterministic = true;
+  bool says_deterministic = false;  // The file names it.
   std::string root;    // The module root, as a path: the file's folder joined with "root".
   std::string prefix;  // The module prefix the root stands for, or empty.
   std::vector<std::string> paths;  // More folders a `use` looks in, after the project's own: "paths", resolved.
@@ -49,6 +54,8 @@ std::string module_path(const ProjectFile& project, const std::string& name);
 std::string engine_folder();
 // What to tell someone when there's no engine: where molten looked, and how to point it at one.
 extern const char* const kEngineHelp;
+// The private companion (licensed packs, its games): KEEL_PRIVATE_DIR, else ~/.keel/private, else empty.
+std::string private_folder();
 
 // `${NAME}` replaced by the environment's NAME, and `${NAME:-text}` by text when NAME isn't set. Sets `error` and
 // returns empty when a NAME with no fallback isn't set.

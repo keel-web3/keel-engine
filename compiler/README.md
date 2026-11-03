@@ -49,6 +49,8 @@ A build with nothing left unlowered also writes `molten_world.hpp`: every table,
 
 A run is a seed and inputs, in a `molten-replay@1` file, so any bug report is a replay. `snapshot`, `step` and `replay` build the slice once with `Reached.tools`, which keeps every field as a column and adds walkers to JSON and to a digest, and play it in a program kept in the system temp folder by what it was made from. A `stub const input.*` is set from the run. Other stubs come from `ENTRY.host.hpp` beside the entry. `protocol/game.ts` is the same `game_snapshot` and `game_step` for the TS engine, and `test/protocol/` plays one slice through both, to the byte.
 
+A game is deterministic unless its molten.json says `"deterministic": false`, and a `targets` entry may say otherwise for what it names. `src/determinism.cpp` works it out per machine: an entry naming the machine beats its class, then its lane, then the project, and a profile with `deterministic_only` (on chain) is always true. False lets a rule or an on read `now` and `entropy()` (MOL0430 anywhere else: generation stays a function of its key); the maths doesn't change. Only a module that reads them gets `mol_live` in its header, or `live$` in the TS, so a deterministic build is the same bytes as before. A replay of such a game plays and holds its `always` and `see` lines, and is never compared as a proof. A machine whose profile says `clock` or `entropy` false (every C class) is MOL0523, and `check` plays each machine molten.json names that can't take the reads.
+
 `fmt --numbers` rewrites each bare conversion that can lose a value to the word that gives the result it gave before, such as `u8(x)` to `u8(x, wrap)`. `numbers` lists what each fn and value can hold; with `--target`, what holds it there, and what the sums in between cost. The rules are in `test/numbers`: each one is a `.mol` with a `.vec` of answers that every backend runs, `plants.mjs` breaks each one for `mutants.mjs`, and `lock.mjs` ties every line of the Numbers doc to them. `tools/dmath_gen.mjs` writes `src/runtime_dmath.hpp` from `packages/core/src/dmath.ts`.
 
 `AGENTS.md` is written by `molten agents` from `src/tools_agents.cpp`. Its bad lines are the lines the compiler flags in each code's fixture, and `test/run.mjs` holds them to that.
@@ -63,10 +65,11 @@ A run is a seed and inputs, in a `molten-replay@1` file, so any bug report is a 
 | What a build keeps | `src/reach.cpp` |
 | What melt reads | `src/melt.cpp` |
 | Run, snapshot, replay | `src/tools.cpp`, `src/run_header.cpp`, `game_header` in `src/lower_cpp.cpp` |
+| `"deterministic"`, `now`, `entropy()` | `src/determinism.cpp`, `Checker::live_read` in `src/check_symbols.cpp` |
 | why, impact, explain, fit | `src/tools_ask.cpp` |
 | see, diff | `src/tools_see.cpp` |
 | The guide for agents | `src/tools_agents.cpp` |
 | Manifests | `src/main.cpp`, `recipe_manifest` in `src/lower_cpp.cpp` |
 | A missing engine name | `examples/stubs.mol` |
 
-A new code needs `CODE.pass.mol` and `CODE.fail.mol`. A fail fixture starts with `// expect: CODE line N`, and `// run: ...` replaces `check` where the code comes from another command.
+A new code needs `CODE.pass.mol` and `CODE.fail.mol`, or folders of those names with a `main.mol` and a `molten.json`; `CODE.name.fail.mol` or `CODE.name.fail/` adds another way to trip it. A fail fixture starts with `// expect: CODE line N`, and `// run: ...` replaces `check` where the code comes from another command.

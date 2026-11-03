@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": "any",
+    "clock": true,
+    "entropy": true,
+    "deterministic_only": false,
     "source": "WebGL2 and WASM in any browser, phone or desktop: JS and WASM numbers are IEEE floats"
   },
   "lane": "open",

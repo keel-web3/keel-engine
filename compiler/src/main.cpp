@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "outline.hpp"
 #include "parser.hpp"
 #include "project.hpp"
+#include "project_file.hpp"
 #include "tools.hpp"
 #include "target.hpp"
 #include "targets.hpp"
@@ -42,7 +44,8 @@ static const char* const kHelp =
     "molten lint PATH... [--fix] [--deny CODES] [--allow CODES] [--json]   names, layout and a few code rules, MOL07xx;\n"
     "                                           --fix makes only the changes where every use is known\n"
     "molten project [PATH] [--json]             a game as an editor opens it: entry, modules, targets and their sections,\n"
-    "                                           replays and assets, from molten.json; says what it lists that isn't there\n"
+    "                                           replays and assets, from molten.json; says what it lists that isn't there;\n"
+    "                                           each target's \"deterministic\" and what set it: the project, its entry, or the target\n"
     "molten new FOLDER [--example ID | --from FOLDER] [--name N] [--title T]   a project: an empty game that builds and plays,\n"
     "                                           or a copy of an example made the user's own\n"
     "molten examples [--json]                   the examples there are to start from (examples.json)\n"
@@ -66,7 +69,8 @@ static const char* const kHelp =
     "molten step [ENTRY] [--replay F] [--ticks N] [--seed N] [--set input.x=V] [--input JSON] [--save F] [--json]\n"
     "                                           play on from a run and keep it, as a file of seed and inputs\n"
     "molten replay FILE [--expect PATH=VALUE --save F] [--mark-fail] [--update] [--json]   same tables and ticks, or it says where they split\n"
-    "molten test ENTRY [--json]                 every .replay.json beside it, each must have failed before\n"
+    "molten test ENTRY [--json]                 every .replay.json beside it, each must have failed before; with\n"
+    "                                           \"deterministic\": false a replay plays and holds its always lines, not a proof\n"
     "molten see PATH [FILE] [--seed N --ARG V] | --replay F [--row N] [--frame N] [-o PNG] [--json]\n"
     "                                           a part as a picture, a value over a run as a graph, a table as a map\n"
     "molten diff PATH [FILE] --before OLD [--seed N] | diff --replay F --before OLD_ENTRY [--json]\n"
@@ -81,9 +85,14 @@ static const char* const kHelp =
     "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
     "molten targets [ENTRY] [--facts] [--where F] [--check] [--json]   each target, its class, toolchain and what's proven; ENTRY: the\n"
     "                                           sections each takes, and each as written with its fix fields; --facts: its hardware;\n"
-    "                                           --where: the targets a filter reaches\n"
-    "molten tools install|list|remove|update [TARGET] [--json]   a target's pinned toolchain and tester, in ~/.keel/tools or KEEL_TOOLS_DIR;\n"
-    "                                           build --target installs what's missing on first use; --json streams keel-tools@1\n"
+    "                                           --where: the targets a filter reaches; each says whether the project here is\n"
+    "                                           deterministic on it, and why\n"
+    "molten tools install|list|remove|update [TARGET] [--role toolchain|tester|player] [--json]   a target's pinned toolchain, tester\n"
+    "                                           and player, in ~/.keel/tools or KEEL_TOOLS_DIR; install takes the toolchain and tester,\n"
+    "                                           --role player the emulator a person plays in; build --target installs what's missing\n"
+    "                                           on first use; --json streams keel-tools@1\n"
+    "molten play TARGET ROM [--json]            the ROM in the target's pinned player, installed first if it isn't; molten becomes\n"
+    "                                           the player, so stopping this process stops the game\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -115,6 +124,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
+    else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
     else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
@@ -195,6 +205,18 @@ int run_check(const Args& a) {
   set_active_section(a.target);
   if (load_project(paths, project, diags)) check_project(project, diags);
   auto items = a.target.empty() ? visible(project, diags) : all_errors(project, diags);
+  // A machine a game has no section for gets nothing of it, and check says so as fit and build do.
+  if (const TargetProfile* t = a.target.empty() ? nullptr : target_list().find(a.target); t != nullptr && items.empty() && !project.cut && needs_section(*t)) {
+    Diagnostic d{Code::MOL0516, Span{}, no_section_message(*t, "")};
+    std::string file = paths[0];
+    for (const SourceFile& f : project.files) {
+      if (f.requested) {
+        file = f.path;
+        break;
+      }
+    }
+    items.emplace_back(d, file);
+  }
   // A cut is only what it becomes, so each target in the source is played through and checked too.
   if (a.target.empty() && items.empty()) {
     for (const std::string& target : targets_in(project)) {
@@ -206,6 +228,28 @@ int run_check(const Args& a) {
       for (auto& item : all_errors(cut, found)) {
         auto same = [&](const auto& x) { return x.second == item.second && x.first.code == item.first.code && x.first.message == item.first.message && x.first.span.line == item.first.span.line && x.first.span.col == item.first.span.col; };
         if (std::none_of(items.begin(), items.end(), same)) items.push_back(item);
+      }
+    }
+    set_active_section("");
+  }
+  // A game that isn't deterministic and reads `now` or `entropy()`: each machine molten.json ships it on that can't give
+  // them is checked as its build would be, for those codes alone. Sections that cut the rule for a machine count there.
+  if (a.target.empty() && items.empty() && !project.live_reads.empty()) {
+    ProjectFile layout = find_project_file(paths[0]);
+    std::set<std::string> seen;
+    for (const ProjectTarget& want : layout.targets) {
+      for (const TargetProfile* t : machines_named(want.name)) {
+        if (!seen.insert(t->id).second) continue;
+        Determinism d = determinism_for(layout, t);
+        if (!d.value && d.clock && d.entropy) continue;
+        set_active_section(t->id);
+        Project cut;
+        Diagnostics found;
+        if (load_project(paths, cut, found)) check_project(cut, found);
+        for (auto& item : all_errors(cut, found)) {
+          Code c = item.first.code;
+          if (c == Code::MOL0405 || c == Code::MOL0406 || c == Code::MOL0430 || c == Code::MOL0523) items.push_back(item);
+        }
       }
     }
     set_active_section("");
@@ -684,6 +728,7 @@ int main(int argc, char** argv) {
   if (command == "art-check") return run_art_check(args);
   if (command == "art") return run_art(args);
   if (command == "tools") return run_tools(args);
+  if (command == "play") return run_play(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);

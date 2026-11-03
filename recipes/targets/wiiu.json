@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": false,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "WiiUBrew: Espresso (three PowerPC 750 cores with FPU), Latte runs GX2 pixel shaders; runtime_shaders.cpp draws 854x480, the GamePad's size"
   },
   "lane": "homebrew",

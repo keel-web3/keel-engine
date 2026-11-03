@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": false,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "Free60: Xenon (three 64-bit PowerPC cores with FPU), Xenos runs pixel shaders; runtime_shaders.cpp draws 854x480"
   },
   "lane": "homebrew",

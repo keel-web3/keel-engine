@@ -10,9 +10,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <set>
 
@@ -143,6 +145,14 @@ bool has_command(const std::string& name) {
 // The marker a whole install holds. Nothing without it is ever counted as installed.
 const char* const kMarker = ".keel-tool.json";
 
+// The file a whole install has on this machine: `check`, or this platform's when it's pinned by platform.
+std::string check_of(const ToolPin& pin) {
+  const std::string platform = tools_platform();
+  auto at = pin.checks.find(platform);
+  if (at == pin.checks.end() && (platform.rfind("darwin-", 0) == 0 || platform.rfind("linux-", 0) == 0)) at = pin.checks.find("unix");
+  return at != pin.checks.end() ? at->second : pin.check;
+}
+
 bool marker_matches(const fs::path& dir, const ToolPin& pin, const std::vector<ToolFile>& files) {
   bool ok = false;
   std::string text = read_file((dir / kMarker).string(), &ok);
@@ -154,7 +164,7 @@ bool marker_matches(const fs::path& dir, const ToolPin& pin, const std::vector<T
     if (got->items[i].str("sha256") != files[i].sha256) return false;
   }
   std::error_code ec;
-  return pin.check.empty() || fs::exists(dir / pin.check, ec);
+  return check_of(pin).empty() || fs::exists(dir / check_of(pin), ec);
 }
 
 const std::vector<ToolFile>* files_for(const ToolPin& pin, const std::string& platform) {
@@ -246,6 +256,30 @@ int unpack(const ToolFile& f, const fs::path& file, const fs::path& into, std::s
     std::string picks;
     for (const std::string& p : f.pick) picks += " " + shell_quote(p);
     said = run_shell("unzip -q -o " + std::string(f.pick.empty() ? "" : "-j ") + shell_quote(file.string()) + picks + " -d " + shell_quote(into.string()) + " 2>&1", status);
+  } else if (f.unpack == "dmg") {
+    // A Mac disk image: attached read-only where nobody sees it, each `pick` copied out whole, then detached.
+#if defined(__APPLE__)
+    if (f.pick.empty()) return said = "a dmg names what to take from it in `pick`", 1;
+    fs::path mount = file.string() + ".mnt";
+    fs::create_directories(mount, ec);
+    said = run_shell("hdiutil attach -nobrowse -readonly -noautoopen -noverify -mountpoint " + shell_quote(mount.string()) + " " + shell_quote(file.string()) + " 2>&1", status);
+    if (status != 0) return fs::remove(mount, ec), 1;
+    for (const std::string& p : f.pick) {
+      if (p.find("..") != std::string::npos || p.empty() || p[0] == '/') {
+        said = "`" + p + "` isn't a path inside the image";
+        status = 1;
+        break;
+      }
+      said = run_shell("ditto " + shell_quote((mount / p).string()) + " " + shell_quote((into / fs::path(p).filename()).string()) + " 2>&1", status);
+      if (status != 0) break;
+    }
+    int detached = 0;
+    run_shell("hdiutil detach -force " + shell_quote(mount.string()) + " >/dev/null 2>&1", detached);
+    fs::remove(mount, ec);
+#else
+    said = "a dmg unpacks only on a Mac";
+    return 1;
+#endif
   } else if (f.unpack == "file" || f.unpack == "appimage" || f.unpack.empty()) {
     fs::copy_file(file, into / name, fs::copy_options::overwrite_existing, ec);
     if (ec) return said = ec.message(), 1;
@@ -347,7 +381,7 @@ int install_one(const TargetProfile& t, const TargetList& list, const ToolPin& p
       return give_up("build", label_of(pin) + " didn't build: " + said.substr(said.size() > 1500 ? said.size() - 1500 : 0));
     }
   }
-  if (!pin.check.empty() && !fs::exists(stage / pin.check, ec)) return give_up("unpack", label_of(pin) + " has no " + pin.check + " after it unpacked");
+  if (!check_of(pin).empty() && !fs::exists(stage / check_of(pin), ec)) return give_up("unpack", label_of(pin) + " has no " + check_of(pin) + " after it unpacked");
   JsonValue marker;
   marker.set("format") = json_text("keel-tool@1");
   marker.set("id") = json_text(pin.id);
@@ -380,7 +414,8 @@ int install_one(const TargetProfile& t, const TargetList& list, const ToolPin& p
   return kToolsOk;
 }
 
-bool wanted(const ToolPin& pin, const std::string& role) { return role.empty() || pin.role == role; }
+// No role is what a build and the replay gate need: the toolchain and the tester. A player installs only when it's asked for.
+bool wanted(const ToolPin& pin, const std::string& role) { return role.empty() ? pin.role != "player" : pin.role == role; }
 
 JsonValue state_json(const ToolPin& pin, const ToolState& st) {
   JsonValue v;
@@ -391,6 +426,8 @@ JsonValue state_json(const ToolPin& pin, const ToolState& st) {
   v.set("state") = json_text(st.state);
   v.set("bytes") = st.size_known ? json_number(st.bytes) : JsonValue();
   if (!st.dir.empty()) v.set("dir") = json_text(st.dir);
+  // What to launch: for a player, the program itself, which for a Mac app is the binary inside its bundle.
+  if (pin.role == "player" && st.state == "installed" && !check_of(pin).empty()) v.set("exe") = json_text((fs::path(st.dir) / check_of(pin)).string());
   if (!st.why.empty()) v.set("why") = json_text(st.why);
   return v;
 }
@@ -578,7 +615,7 @@ int ensure_tools(const TargetProfile& t, const TargetList& list, const std::stri
     std::string state = pin.role == "tester" ? pin_state(pin, t, list).state : "";
     tester_here = tester_here || state == "missing" || state == "stale" || state == "installed" || state == "own";
   }
-  if (role != "toolchain" && !t.tester_files.empty() && tester_here) {
+  if ((role.empty() || role == "tester") && !t.tester_files.empty() && tester_here) {
     code = ask_for_files(t, out);
     stop_tester = code != kToolsOk;
   }
@@ -639,6 +676,8 @@ void tools_json(const TargetProfile& t, const TargetList& list, JsonValue& v) {
   for (const ToolPin& pin : t.tools) {
     ToolState st = pin_state(pin, t, list);
     tools.items.push_back(state_json(pin, st));
+    // A player is listed, and never counts: `installed` and the download are what a build and the gate need.
+    if (pin.role == "player") continue;
     bool here = st.state == "installed" || st.state == "own" || st.state == "missing" || st.state == "stale";
     any_here = any_here || here;
     if (st.state == "missing" || st.state == "stale") {
@@ -669,12 +708,14 @@ int run_tools(const Args& a) {
   const TargetList& list = target_list();
   if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", "no target profiles found: set KEEL_TARGETS_DIR", a.json);
   if (!list.problem.empty()) return tool_error(Code::MOL0603, list.problem, "a target file wouldn't read", a.json);
-  if (a.plain.empty() || !a.bad.empty()) return usage("molten tools install|list|remove|update [TARGET] [--json]", a.json);
+  const char* const form = "molten tools install|list|remove|update [TARGET] [--role toolchain|tester|player] [--json]";
+  if (a.plain.empty() || !a.bad.empty()) return usage(form, a.json);
   const std::string verb = a.plain[0];
   const std::string name = a.plain.size() > 1 ? a.plain[1] : "";
-  if (a.plain.size() > 2 || (verb != "install" && verb != "list" && verb != "remove" && verb != "update")) {
-    return usage("molten tools install|list|remove|update [TARGET] [--json]", a.json);
-  }
+  const std::string role = a.opt("role");
+  if (a.plain.size() > 2 || (verb != "install" && verb != "list" && verb != "remove" && verb != "update")) return usage(form, a.json);
+  if (!role.empty() && role != "toolchain" && role != "tester" && role != "player") return usage("--role is toolchain, tester or player", a.json);
+  if (!role.empty() && verb != "install") return usage("--role goes with `molten tools install TARGET`", a.json);
   ToolsOut out;
   out.json = a.json;
   int code = 0;
@@ -683,7 +724,7 @@ int run_tools(const Args& a) {
 
   if (verb == "install") {
     if (t == nullptr) return usage("molten tools install TARGET: name the target whose tools to install", a.json);
-    code = ensure_tools(*t, list, "", out);
+    code = ensure_tools(*t, list, role, out);
     done_event(out, code);
     return code;
   }
@@ -756,7 +797,8 @@ int run_tools(const Args& a) {
     if (t != nullptr && one.id != t->id) continue;
     for (const ToolPin& pin : one.tools) {
       std::string key = pin.id + "@" + pin.version;
-      if (done.count(key) != 0 || (t == nullptr && have_ids.count(pin.id) == 0)) continue;
+      // With no target, only what's installed moves. A player moves only once someone has installed one.
+      if (done.count(key) != 0 || ((t == nullptr || pin.role == "player") && have_ids.count(pin.id) == 0)) continue;
       ToolState st = pin_state(pin, one, list);
       if (st.state != "missing" && st.state != "stale") continue;
       done.insert(key);
@@ -774,6 +816,57 @@ int run_tools(const Args& a) {
   }
   done_event(out, code);
   return code;
+}
+
+int run_play(const Args& a) {
+  const TargetList& list = target_list();
+  if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", "no target profiles found: set KEEL_TARGETS_DIR", a.json);
+  if (!list.problem.empty()) return tool_error(Code::MOL0603, list.problem, "a target file wouldn't read", a.json);
+  if (a.plain.size() != 2 || !a.bad.empty()) return usage("molten play TARGET ROM [--json]", a.json);
+  int code = 0;
+  const TargetProfile* t = target_named(a, list, a.plain[0], code);
+  if (t == nullptr) return code;
+  std::error_code ec;
+  const std::string rom = fs::absolute(a.plain[1], ec).string();
+  if (!fs::is_regular_file(rom, ec)) return tool_error(Code::MOL0603, a.plain[1], "no ROM is at " + a.plain[1] + ": build it first", a.json);
+  const ToolPin* pin = nullptr;
+  for (const ToolPin& p : t->tools) {
+    if (pin == nullptr && p.role == "player") pin = &p;
+  }
+  if (pin == nullptr) return tool_error(Code::MOL0601, t->source, t->label + " pins no player yet", a.json);
+  ToolState st = pin_state(*pin, *t, list);
+  if (st.state == "missing" || st.state == "stale") {
+    // Installed on first use, as a build's toolchain is, with progress on stderr.
+    ToolsOut out;
+    out.json = a.json;
+    out.to = stderr;
+    if (ensure_tools(*t, list, "player", out) == kToolsFailed) return tool_error(Code::MOL0601, t->source, label_of(*pin) + " didn't install: see above", a.json);
+    st = pin_state(*pin, *t, list);
+  }
+  if (st.state != "installed") return tool_error(Code::MOL0601, t->source, st.why.empty() ? label_of(*pin) + " isn't installed" : st.why, a.json);
+  const std::string exe = (fs::path(st.dir) / check_of(*pin)).string();
+  if (a.json) {
+    JsonValue v;
+    v.set("event") = json_text("play");
+    v.set("target") = json_text(t->id);
+    v.set("tool") = json_text(pin->id);
+    v.set("version") = json_text(pin->version);
+    v.set("exe") = json_text(exe);
+    v.set("rom") = json_text(rom);
+    std::fputs((write_json(v) + "\n").c_str(), stderr);
+  } else {
+    std::fprintf(stderr, "playing %s in %s\n", rom.c_str(), label_of(*pin).c_str());
+  }
+  std::fflush(stdout);
+  std::fflush(stderr);
+  // The player takes this process over, rather than `open -a`, which hands the app to the system: whoever started molten
+  // holds the player itself, so stopping this process stops the game.
+  std::vector<std::string> words = {exe, rom};
+  std::vector<char*> argv;
+  for (std::string& w : words) argv.push_back(w.data());
+  argv.push_back(nullptr);
+  execv(exe.c_str(), argv.data());
+  return tool_error(Code::MOL0601, exe, label_of(*pin) + " wouldn't start: " + std::strerror(errno), a.json);
 }
 
 }  // namespace molten

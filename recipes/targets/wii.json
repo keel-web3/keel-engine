@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": false,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "WiiBrew: Broadway (PowerPC 750CL with FPU), Hollywood's TEV as the GameCube's; 640x480 NTSC as VIDEO_GetPreferredMode gives"
   },
   "lane": "open",
