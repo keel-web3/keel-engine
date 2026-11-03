@@ -66,6 +66,6 @@ writeFileSync(join(work, 'ans.mjs'), `import * as S from ${JSON.stringify(pathTo
 const fns = ${JSON.stringify(t.fns.map((f) => ({ name: f.name, rows: rows(f.params) })))}
 const real = ${real}
 for (const f of fns) for (const r of f.rows) console.log(f.name, ...r.map(real), '->', real(S[f.name](...r)))\n`)
-const answers = execFileSync('node', ['--experimental-transform-types', '--no-warnings', join(work, 'ans.mjs')], { encoding: 'utf8' }).trim().replace(/ {2,}/g, ' ')
+const answers = execFileSync('node', [...(process.allowedNodeEnvironmentFlags.has('--experimental-transform-types') ? ['--experimental-transform-types'] : []), '--no-warnings', join(work, 'ans.mjs')], { encoding: 'utf8' }).trim().replace(/ {2,}/g, ' ')
 writeFileSync(join(here, 'melted_ts.vec'), `# Rule: melted code gives what its JS source gives.\n# no-cut: ${t.fns.map((f) => f.name).join(' ')}\n${answers}\n`)
 rmSync(work, { recursive: true, force: true })
