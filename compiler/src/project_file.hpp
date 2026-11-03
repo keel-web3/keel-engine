@@ -44,7 +44,11 @@ ProjectFile find_project_file(const std::string& path);
 std::string module_path(const ProjectFile& project, const std::string& name);
 
 // The engine checkout this molten was built in, else ~/.keel/engine, else empty: what ${KEEL_ENGINE} means unset.
+// KEEL_ENGINE when it's an engine, then the checkout this molten was built in, then ~/.keel/engine: the one place every
+// tool finds what the engine supplies (target profiles, the shared examples, native code), so an installed molten works.
 std::string engine_folder();
+// What to tell someone when there's no engine: where molten looked, and how to point it at one.
+extern const char* const kEngineHelp;
 
 // `${NAME}` replaced by the environment's NAME, and `${NAME:-text}` by text when NAME isn't set. Sets `error` and
 // returns empty when a NAME with no fallback isn't set.

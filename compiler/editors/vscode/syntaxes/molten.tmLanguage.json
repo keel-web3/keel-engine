@@ -275,7 +275,7 @@
           }
         },
         {
-          "match": "^\\s*(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level)\\b(?!\\s*[:.(\\[=])",
+          "match": "^\\s*(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level|require)\\b(?!\\s*[:.(\\[=])",
           "captures": {
             "1": {
               "name": "keyword.other.member.molten"

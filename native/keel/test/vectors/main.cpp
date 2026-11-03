@@ -191,6 +191,7 @@ int main(int argc, char** argv) {
   keel::vectors::add_lit_shader_ops(table);
   keel::vectors::add_materials_ops(table);
   keel::vectors::add_lod_ops(table);
+  keel::vectors::add_shapes_ops(table);
   keel::vectors::add_tiles_ops(table);
   keel::vectors::add_flora_ops(table);
   keel::vectors::add_biome_ops(table);

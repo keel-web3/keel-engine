@@ -574,6 +574,18 @@ importers:
         specifier: 19.2.8
         version: 19.2.8(react@19.2.8)
 
+  packages/recipes:
+    dependencies:
+      '@keel-engine/builder':
+        specifier: workspace:*
+        version: link:../builder
+      '@keel-engine/core':
+        specifier: workspace:*
+        version: link:../core
+      '@keel-engine/shapes':
+        specifier: workspace:*
+        version: link:../shapes
+
   packages/render:
     dependencies:
       '@keel-engine/core':
@@ -608,6 +620,12 @@ importers:
       '@keel-engine/core':
         specifier: workspace:*
         version: link:../core
+      '@keel-engine/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+
+  packages/shapes:
+    dependencies:
       '@keel-engine/runtime':
         specifier: workspace:*
         version: link:../runtime
