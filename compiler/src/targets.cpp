@@ -341,6 +341,18 @@ int run_targets(const Args& a) {
     if (!t.tester_files.empty()) {
       v.set("testerReady").kind = JsonValue::Bool;
       v.set("testerReady").yes = tester_ready(t);
+      // What the owner supplies, by name and where it goes. Never what's in it.
+      std::vector<std::string> missing = missing_tester_files(t);
+      JsonValue& files = v.set("testerFiles");
+      files.kind = JsonValue::Arr;
+      for (const std::string& file : t.tester_files) {
+        JsonValue f;
+        f.set("file") = json_text(file);
+        f.set("have").kind = JsonValue::Bool;
+        f.set("have").yes = std::find(missing.begin(), missing.end(), file) == missing.end();
+        files.items.push_back(f);
+      }
+      v.set("testerFolder") = json_text(testers_folder().string());
     }
     if (pack != nullptr) {
       v.set("pack") = json_text(pack->dir);

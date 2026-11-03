@@ -342,6 +342,20 @@ target gbc {
   check('machine-art: the C++ twin matches the module', r.code === 0, r.out.slice(-600))
 }
 
+// `molten art` makes a target's art without its toolchain, before and after its rules, for the editor to show.
+{
+  const read = (entry, target) => { const r = molten('art', join(examples, entry), '--target', target); return r.code === 0 ? JSON.parse(r.out) : { error: r.out } }
+  const gbc = read('gbc_game.mol', 'gbc')
+  const px = (p) => p && p.rgba.length === p.width * p.height * 8
+  check('art: GBC sprites before and after, and a backdrop only after', gbc.after?.sprites.length === 3 && gbc.before?.sprites.length === 3 && px(gbc.after.sprites[0]) && px(gbc.after.backdrop) && !gbc.before.backdrop, JSON.stringify(gbc).slice(0, 400))
+  check('art: GBC sprites change with the rules', gbc.after?.sprites[0].rgba !== gbc.before?.sprites[0].rgba)
+  const ps1 = read('early3d_game.mol', 'ps1')
+  check('art: PS1 texture pages and textured meshes after, flat before', ps1.after?.pages.length > 0 && px(ps1.after.pages[0]) && ps1.after.meshes[0].uv?.length === ps1.after.meshes[0].tris * 6 && ps1.before?.pages.length === 0 && !ps1.before.meshes[0].uv, JSON.stringify(ps1).slice(0, 400))
+  const none = molten('art', join(examples, 'gbc_game.mol'), '--target', 'n64')
+  check('art: a game with no block for the cut says so', none.code !== 0 && /no `target n64` block|no `fix` line/.test(none.out), none.out)
+  check('art: a class with no pictures yet says so', read('gbc_game.mol', 'gba').shown === false)
+}
+
 // --- A run is a seed and inputs: the same file gives the same tables and ticks. ---
 
 {

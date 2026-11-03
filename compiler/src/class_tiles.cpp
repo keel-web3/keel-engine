@@ -39,6 +39,7 @@ struct Sheet {
   bool coded = false;  // The palette is in the machine's own codes already, from its art rules.
   art::Design design;
   int seed = 0;
+  std::vector<std::vector<uint8_t>> pictures;  // Each view's 16x16 indices, as baked, for `molten art`.
 };
 
 uint16_t rgb555(double r, double g, double b) {
@@ -312,6 +313,7 @@ int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& s
     } else {
       px = top_view(art, 16, v, sheet.views);
     }
+    sheet.pictures.push_back(px);
     std::array<uint8_t, 4> line{};
     for (int side = 0; side < 2; side += 1) {
       uint8_t attr = 0;
@@ -794,6 +796,81 @@ int run_fit_target(const Args& a) {
     }
   }
   return 0;
+}
+
+namespace {
+
+// What a sprite sheet looks like on the machine: its views in a row, index 0 clear.
+JsonValue sheet_picture(const Sheet& s, const Look& look, const std::string& model) {
+  std::vector<Rgba> px(size_t(s.views) * 256);
+  for (int v = 0; v < s.views; v += 1) {
+    for (int i = 0; i < 256; i += 1) {
+      int k = s.pictures[size_t(v)][size_t(i)] & 3;
+      art::Rgb c = s.coded ? art::machine_rgb(model, s.palette[size_t(k)]) : art::machine_rgb(look.colour, int(machine_colour(s.palette[size_t(k)], look)));
+      px[size_t((i / 16) * s.views * 16 + v * 16 + i % 16)] = {c[0], c[1], c[2], k == 0 ? 0 : 255};
+    }
+  }
+  return art_picture(s.name, s.views * 16, 16, px);
+}
+
+// The backdrop as the machine shows it: each tile in the palette its colour block names.
+JsonValue backdrop_picture(const std::vector<Sheet>& sheets, const JsonValue& rules) {
+  art::BackdropRules r = art::backdrop_rules(rules.find("backdrop"));
+  const Sheet* from = &sheets.back();
+  for (const Sheet& s : sheets) {
+    if (s.name == "station") from = &s;
+  }
+  art::Backdrop b = art::backdrop(r, from->seed);
+  std::vector<std::vector<int>> pals = art::backdrop_ramps(rules.str("colour"), from->design, r.nebulae);
+  int w = r.width * 8, h = r.height * 8, cols = std::max(1, w / r.attr);
+  std::vector<Rgba> px(size_t(w) * size_t(h));
+  for (int y = 0; y < h; y += 1) {
+    for (int x = 0; x < w; x += 1) {
+      int tile = b.map[size_t((y / 8) * r.width + x / 8)];
+      size_t cell = size_t((y / r.attr) * cols + x / r.attr);
+      int pal = cell < b.attrs.size() ? b.attrs[cell] : 0;
+      if (pal < 0 || size_t(pal) >= pals.size()) pal = 0;
+      art::Rgb c = art::machine_rgb(rules.str("colour"), pals[size_t(pal)][size_t(b.tiles[size_t(tile)][size_t((y % 8) * 8 + x % 8)] & 3)]);
+      px[size_t(y * w + x)] = {c[0], c[1], c[2], 255};
+    }
+  }
+  JsonValue out = art_picture("backdrop", w, h, px);
+  out.set("tiles") = json_number((long long)b.tiles.size());
+  return out;
+}
+
+}  // namespace
+
+int art_of_tiles(const TargetProfile& t, const std::string& entry, const Args& a, JsonValue& out) {
+  const std::string cut = find_class(t.cls)->cut;
+  Project project;
+  int code = 0;
+  if (!load_cut(entry, cut, project, a, code)) return code;
+  const Look look = look_of(t);
+  auto plat = t.machine.find("plat");
+  bool backdrop = t.art.find("backdrop") != nullptr && (plat != t.machine.end() && (plat->second == "GBC" || plat->second == "NES"));
+  for (int after = 0; after < 2; after += 1) {
+    const JsonValue none;
+    const JsonValue& rules = after != 0 ? t.art : none;
+    std::vector<Sheet> sheets(project.sprites.size());
+    for (size_t i = 0; i < sheets.size(); i += 1) {
+      code = bake(entry, project.sprites[i], a, sheets[i], look, rules);
+      if (code != -1) return code;
+    }
+    JsonValue& side = out.set(after != 0 ? "after" : "before");
+    JsonValue& list = side.set("sprites");
+    list.kind = JsonValue::Arr;
+    long long tiles = 0;
+    for (const Sheet& s : sheets) {
+      list.items.push_back(sheet_picture(s, look, t.art.str("colour")));
+      list.items.back().set("views") = json_number(s.views);
+      list.items.back().set("tiles") = json_number((long long)s.tiles.size() * 2);
+      tiles += (long long)s.tiles.size() * 2;
+    }
+    side.set("spriteTiles") = json_number(tiles);
+    if (after != 0 && backdrop && !sheets.empty()) side.set("backdrop") = backdrop_picture(sheets, rules);
+  }
+  return -1;
 }
 
 }  // namespace molten

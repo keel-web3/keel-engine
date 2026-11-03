@@ -37,7 +37,7 @@ static const char* const kHelp =
     "molten numbers ENTRY [--target T] [--json]  what each fn can return; with a target, what holds each value\n"
     "molten fmt FILE [--write | --check] [--numbers]   one canonical format; --numbers rewrites what the number rules refuse, keeping its result\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
-    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
@@ -654,6 +654,7 @@ int main(int argc, char** argv) {
   if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);
+  if (command == "art") return run_art(args);
   if (command == "tools") return run_tools(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
