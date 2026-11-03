@@ -133,6 +133,11 @@ int run_project(const Args& a) {
   std::set<std::string> seen;
   first = true;
   for (const ProjectTarget& want : p.targets) {
+    // No profiles at all says nothing about the names: say what's missing, once.
+    if (target_list().folder.empty()) {
+      problems.add(p.path, "molten found no target profiles, so it can't read targets: " + std::string(kEngineHelp));
+      break;
+    }
     std::vector<const TargetProfile*> found = machines_for(want.name);
     if (found.empty()) {
       problems.add(p.path, "targets names `" + want.name + "`, which is no target, class or lane: run `molten targets`");
