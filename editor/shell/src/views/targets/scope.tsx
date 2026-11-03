@@ -1,6 +1,6 @@
 // Which targets a change is for: every target, a group, a class, one machine, or a filter on their facts. Shows the
 // targets it reaches before anything is written. Global is the first choice, and the last one used comes back. [private]
-import { effect, state } from 'weft'
+import { effect, state, untrack } from 'weft'
 import { ipc } from '../../store'
 import { classLabel, machines } from './live'
 
@@ -28,7 +28,7 @@ export async function reachOf(s: Scope, id: string): Promise<{ targets?: string[
 
 export function ScopePicker({ id, scope, onChange }: { id: () => string; scope: () => Scope; onChange: (s: Scope) => void }) {
   const t = () => machines.value.find((m) => m.id === id())
-  const filter = state(scope().startsWith('where ') ? scope().slice(6) : '')
+  const filter = state(untrack(() => { const s = scope(); return s.startsWith('where ') ? s.slice(6) : '' }))
   const reach = state<{ targets?: string[]; error?: string } | null>(null)
   let asked = 0
   effect(() => {
