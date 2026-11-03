@@ -182,6 +182,51 @@ for (const file of ['terrain', 'flight', 'ship', 'hull', 'planet', 'dock', 'stub
   const comments = (text) => text.split('\n').filter((l) => l.includes('//')).length
   check('fmt keeps every comment', comments(readFileSync(messy, 'utf8')) === comments(once))
   check('fmt refuses a file that does not parse', molten('fmt', join(fixtures, 'MOL0110.fail.mol')).code !== 0)
+  const empty = join(scratch, 'empty_event.mol')
+  writeFileSync(empty, 'module empty_event\n\nevent drive_lost { }\n')
+  check('fmt keeps an empty event as { }', molten('fmt', empty, '--check').code === 0, molten('fmt', empty).out)
+}
+
+// --- fmt on stdin, for an editor's unsaved buffer, and on folders. ---
+
+{
+  const piped = (input, ...argv) => {
+    const r = spawnSync(bin, ['fmt', '-', ...argv], { encoding: 'utf8', cwd: compiler, input })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  const messy = readFileSync(join(here, 'format/messy.mol'), 'utf8')
+  const expected = readFileSync(join(here, 'format/messy.expected.mol'), 'utf8')
+  check('fmt - formats stdin', piped(messy).out === expected)
+  check('fmt - leaves a formatted file byte for byte', piped(expected).out === expected)
+  const bad = piped('module bad\n\nfn f( -> i32 {\n', '--path', 'bad.mol', '--json')
+  const said = (() => { try { return JSON.parse(bad.err).diagnostics } catch { return [] } })()
+  check('fmt - on a parse error exits 1 with nothing on stdout', bad.code === 1 && bad.out === '', JSON.stringify(bad))
+  check('fmt - names the code and the --path file', said.length > 0 && said[0].code.startsWith('MOL') && said[0].file === 'bad.mol', bad.err)
+  check('fmt - --check says whether it would change', piped(messy, '--check').code === 1 && piped(expected, '--check').code === 0)
+  for (const f of readdirSync(examples).filter((n) => n.endsWith('.mol'))) {
+    const text = readFileSync(join(examples, f), 'utf8')
+    check(`fmt - keeps ${f}`, piped(text).out === text)
+  }
+
+  const folder = join(scratch, 'fmt-folder')
+  mkdirSync(join(folder, 'deep'), { recursive: true })
+  mkdirSync(join(folder, '.hidden'), { recursive: true })
+  writeFileSync(join(folder, 'one.mol'), expected)
+  writeFileSync(join(folder, 'deep/two.mol'), messy)
+  writeFileSync(join(folder, '.hidden/three.mol'), messy)
+  const checked = molten('fmt', folder, '--check')
+  check('fmt FOLDER --check names what would change', checked.code === 1 && checked.out.includes('two.mol') && !checked.out.includes('one.mol') && !checked.out.includes('three.mol'), checked.out)
+  check('fmt FOLDER --check writes nothing', readFileSync(join(folder, 'deep/two.mol'), 'utf8') === messy)
+  const listed = JSON.parse(molten('fmt', folder, '--check', '--json').out)
+  check('fmt FOLDER --check --json lists each file', listed.ok === false && listed.files.length === 2 && listed.files.some((f) => f.file.endsWith('one.mol') && f.formatted), JSON.stringify(listed))
+  check('fmt FOLDER without --check or --write is refused', molten('fmt', folder).code !== 0)
+  check('fmt FOLDER --write formats every file under it', molten('fmt', folder, '--write').code === 0 && readFileSync(join(folder, 'deep/two.mol'), 'utf8') === expected)
+  check('fmt FOLDER skips hidden folders', readFileSync(join(folder, '.hidden/three.mol'), 'utf8') === messy)
+  check('fmt FOLDER --check passes after --write', molten('fmt', folder, '--check').code === 0)
+  check('fmt on every example is stable', molten('fmt', examples, '--check').code === 0, molten('fmt', examples, '--check').out)
+  // The VS Code extension's formatter, run under node with a stand-in for the editor.
+  const ext = spawnSync('node', [join(compiler, 'editors/vscode/test/format.test.cjs'), resolve(bin), examples, join(here, 'format/messy.mol'), join(here, 'format/messy.expected.mol')], { encoding: 'utf8' })
+  check('the VS Code formatter formats, keeps and reports', ext.status === 0, ext.stdout.slice(-600))
 }
 
 // --- fmt --numbers: what the number rules refuse, rewritten to keep its result. ---

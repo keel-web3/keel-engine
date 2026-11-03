@@ -29,6 +29,7 @@ struct Args {
   bool no_verify = false;
   bool mark_fail = false;
   bool update = false;
+  bool fix = false;  // lint --fix
   std::string module, lang, proved;
   std::vector<std::string> include_dirs;
   std::string bad;
@@ -46,6 +47,8 @@ using Items = std::vector<std::pair<Diagnostic, std::string>>;
 int report(const Items& items, bool json, const char* severity, bool ok);
 int tool_error(Code code, const std::string& where, const std::string& message, bool json);
 int usage(const std::string& message, bool json);
+int run_fmt_paths(const Args& a);  // fmt_tool.cpp: stdin, folders and projects
+int run_lint(const Args& a);       // lint.cpp
 Items visible(const Project& project, Diagnostics& diags);
 Items all_errors(const Project& project, Diagnostics& diags);
 std::string shell_quote(const std::string& s);
