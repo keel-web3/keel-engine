@@ -11,7 +11,9 @@ const phones = require('./devices.cjs')
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png' }
 const quiet = { targets: ['browser'], default: 'browser' }
 let privateFolder = '' // the private repo, as the person chose it in the Game menu
-const privateDir = () => process.env.KEEL_PRIVATE_DIR || privateFolder
+// The private repo: named, chosen in the Game menu, or the one ~/.keel/private points at, as molten finds it.
+const keelPrivate = () => { const d = path.join(process.env.HOME || '', '.keel', 'private'); return fs.existsSync(path.join(d, 'plugin.json')) ? fs.realpathSync(d) : '' }
+const privateDir = () => process.env.KEEL_PRIVATE_DIR || privateFolder || keelPrivate()
 // Android plays its debug APK for now: the release one stops on start (the engine line is fixing it).
 // The SDL source the iOS builder compiles from: the one the Android toolchain fetch leaves, unless one is named.
 const sdlSource = () => {
@@ -96,8 +98,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   /** Leaves molten.json's game to molten.json, so it can change there. */
   const write = ({ own, ...s }) => fs.writeFileSync(file(), JSON.stringify(own ? { ...s, entry: undefined } : s, null, 2) + '\n')
   // The kept build trees are per Molten: each builds from its own engine copy, and a tree set up for one won't take another.
-  const mine = require('node:crypto').createHash('sha1').update((() => { try { return fs.realpathSync.native(moltenExe) } catch { return moltenExe } })()).digest('hex').slice(0, 10)
-  const moltenEnv = () => ({ ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree', mine), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree', mine), KEEL_SDL_SOURCE: sdlSource() })
+  // The private repo goes in too: CMake keeps the one it was first configured with.
+  const mine = () => require('node:crypto').createHash('sha1').update((() => { try { return fs.realpathSync.native(moltenExe) } catch { return moltenExe } })()).update(`\n${privateDir()}`).digest('hex').slice(0, 10)
+  const moltenEnv = () => ({ ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree', mine()), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree', mine()), KEEL_SDL_SOURCE: sdlSource(), ...(privateDir() ? { KEEL_PRIVATE_DIR: privateDir() } : {}) })
   const molten = (args, from) => new Promise((resolve) => {
     const child = execFile(moltenExe, [...args, '--json'], { env: moltenEnv(), maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
