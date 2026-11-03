@@ -135,3 +135,28 @@ test('Play gets Molten\'s player the first time, then opens the ROM in it', asyn
     await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
   } finally { fs.rmSync(tools, { recursive: true, force: true }) }
 })
+
+// The tester builds itself live the first time (a minute or so) and downloads nothing when it's installed.
+test('a Game Boy Color game plays inside the viewport, at its own resolution, and takes the pad', async () => {
+  test.skip(process.platform !== 'darwin' || !fs.existsSync(gbdk), 'needs GBDK and a Mac')
+  test.setTimeout(300000)
+  fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'gbc_game.mol', targets: ['gbc'], default: 'gbc' }))
+  await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-set', { id: 'gbc', default: true }))
+  const gbc = (await stateOf()).targets.find((t) => t.id === 'gbc')
+  test.skip(!gbc.viewport, `gbc doesn't play in the viewport here: ${gbc.viewportWhy}`)
+  const r = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-start', 'gbc'))
+  expect(r.ok).toBe(true)
+  expect(r.inEditor).toBe(true)
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'true')
+  const canvas = page.getByTestId('game-picture')
+  await expect.poll(() => canvas.evaluate((c) => `${c.width}x${c.height}`), { timeout: 240000 }).toBe('160x144')
+  expect(await canvas.evaluate((c) => c.style.imageRendering)).toBe('pixelated')
+  const css = await canvas.evaluate((c) => [parseFloat(c.style.width) * devicePixelRatio / 160, parseFloat(c.style.height) * devicePixelRatio / 144])
+  expect(css[0]).toBe(Math.round(css[0])) // a whole-number scale
+  expect(css[0]).toBe(css[1])
+  await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'k 1 Right'))
+  await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'k 0 Right'))
+  if (process.env.KEEL_SHOTS) await page.getByTestId('Viewport').screenshot({ path: path.join(process.env.KEEL_SHOTS, 'gbc-play-viewport.png') }).catch(() => {})
+  await page.getByTestId('play').click()
+  await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
+})

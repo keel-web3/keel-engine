@@ -171,6 +171,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         section: t.section ?? null,
         sections: t.sections ?? null,
         sectionNote: t.sectionNote ?? null,
+        viewport: !!t.viewport,
+        viewportWhy: t.viewportWhy ?? null,
         ...state(t),
       })),
     }
@@ -328,6 +330,20 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return me
   }
 
+  // A console in the viewport: Molten's own tester, live, drawing at the machine's resolution into the file the Game panel
+  // reads and taking the pad on stdin. Its tapes are replays the gate proves.
+  function inViewport(id, rom, entry) {
+    const frames = path.join(userData, 'play', `frames-${process.pid}`)
+    fs.writeFileSync(frames, Buffer.alloc(64))
+    const child = spawn(moltenExe, ['play', id, rom, '--frames', frames, '--entry', entry], { stdio: ['pipe', 'pipe', 'pipe'], env: moltenEnv() })
+    child.stdin.on('error', () => {})
+    talk(child, id)
+    const me = { id, frames, pixel: true, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }
+    child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
+    child.on('error', (err) => { if (running === me) { running = null; tell({ id, state: 'failed', message: `The player wouldn't start: ${err.message}` }) } })
+    return me
+  }
+
   // A phone build goes to the device the project picked, or the first one that can take it: one already on, else any.
   async function onDevice(id, builder, rom, chosen) {
     const kind = phones.kindOf(builder)
@@ -361,13 +377,15 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (!entry) return { error: `Can't find ${s.entry}` }
     // The entry's own replay lets a build see every shader the game uses. It isn't played: the game starts fresh.
     const replay = replayOf(entry, id)
+    // A console that plays in the viewport takes the pad, so its ROM is built without the replay that would drive it.
+    const inView = !build && !!t.viewport
     tell({ id, state: 'building' })
     const began = Date.now()
     log({ from: id, kind: 'info', text: `${build ? 'Building' : 'Building to play'} ${t.label} from ${path.basename(entry)}` })
     const dir = path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
-    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(fs.existsSync(replay) ? ['--replay', replay] : [])], id)
+    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(!inView && fs.existsSync(replay) ? ['--replay', replay] : [])], id)
     if (mine !== run) { log({ from: id, kind: 'info', text: 'Build stopped' }); return { error: 'Stopped' } }
     const took = ((Date.now() - began) / 1000).toFixed(1)
     if (!r.ok) {
@@ -388,6 +406,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       got = inWindow(id, t.label, dir)
     } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom, watching) : onThisComputer(id, r.rom)
     else if (phones.kindOf(builder)) got = await onDevice(id, builder, r.rom, s.devices?.[id])
+    else if (inView) got = inViewport(id, r.rom, entry)
     else {
       let e = t.emulator
       // Play fetches Molten's player the first time, with its progress in the Console.
@@ -404,7 +423,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (mine !== run) { got.stop?.(); return { error: 'Stopped' } }
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
-    tell({ id, state: 'playing', frames: got.frames ?? null, replay: watching })
+    tell({ id, state: 'playing', frames: got.frames ?? null, replay: watching, pixel: !!got.pixel })
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
   }
 
