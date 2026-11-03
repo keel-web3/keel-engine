@@ -27,7 +27,7 @@
   },
   "tester": "ares",
   "proven": [
-    "replay state on ares v148, 2026-11-01; not inside one frame yet"
+    "replay state and one frame a tick on ares v148, 2026-11-02: 0 overruns"
   ],
   "budgets": {
     "rom": 32768,
@@ -48,7 +48,7 @@
     "hud": "8",
     "idle": "1",
     "costAt": "28672",
-    "cflags": "-Wf--no-zp-spill",
+    "cflags": "-Wf--max-allocs-per-node -Wf50000 -Wf--opt-code-speed",
     "gamebss": "_GAME"
   },
   "art": {
