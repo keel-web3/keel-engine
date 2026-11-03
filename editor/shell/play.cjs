@@ -476,6 +476,17 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return fs.existsSync(f) ? f : null
   }
   /** Every table and let at a frame of the game's replay, by `molten snapshot`. Near its end, unless a frame is asked for. */
+  /** Each piece of the game against each machine, from `molten support`. */
+  async function support() {
+    const entry = entryFile(read())
+    if (!entry) return { error: 'This project has no game yet.' }
+    const r = await molten(['support', entry])
+    if (!r.schema) return { error: why(r) }
+    // Files come relative to the game; Source opens them by their whole path.
+    const whole = (f) => (f && !path.isAbsolute(f) ? path.join(path.dirname(entry), f) : f)
+    for (const row of r.rows ?? []) { row.file = whole(row.file); for (const c of Object.values(row.cells ?? {})) if (c.file) c.file = whole(c.file) }
+    return r
+  }
   async function snapshot(frame) {
     const replay = defaultReplay()
     if (!replay) return { error: 'This game has no replay yet. Play it and save a run to see what\'s in it.' }
@@ -494,7 +505,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const forget = () => { list = null }
   const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
 
-  return { targets, art, set, start, stop, watch, live, snapshot, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

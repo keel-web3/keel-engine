@@ -245,7 +245,7 @@ test('Pipelines: every target against what each section sets, a scope picked the
   await expect(speed('gbc')).toHaveText('where')
   await expect(speed('snes')).toHaveText('—')
   await expect(pl.getByTestId('pl-require hud_colour-snes')).toHaveText('required')
-  await expect(speed('ps1')).toHaveAttribute('title', /scope_game\.mol:50/)
+  await expect(speed('ps1')).toHaveAttribute('title', /scope_game\.mol:71/)
   await shot('pipelines-all', pl)
   // A group: only its targets show.
   await pl.getByTestId('pl-scope-3d').click()
@@ -280,4 +280,23 @@ test('Pipelines: every target against what each section sets, a scope picked the
     await row.getByTestId('setup-change').click()
     await expect(row.getByTestId('setup-scope-where')).toBeChecked()
   }
+})
+
+test('Support: each piece of the game against each machine, from molten support, and a cell opens its line', async () => {
+  await open(path.join(examples, 'gbc_game.mol')) // in place, beside the modules it uses: Support only reads it
+  await page.locator('.dtab', { hasText: /^Support$/ }).click()
+  const sg = page.getByTestId('support')
+  await expect(sg.getByTestId('support-grid')).toBeVisible({ timeout: 20000 })
+  const cell = sg.getByTestId('support-cell-Ship-gbc')
+  await expect(cell).toHaveText('◐')
+  await expect(cell).toHaveAttribute('title', /target gbc/)
+  // Only what changes is on: a piece that runs as written everywhere isn't listed until it's off.
+  const listed = await sg.locator('tbody tr').count()
+  await sg.getByTestId('support-differ').uncheck()
+  await expect.poll(() => sg.locator('tbody tr').count()).toBeGreaterThan(listed)
+  await sg.getByTestId('support-differ').check()
+  await shot('support-grid', sg)
+  await cell.click()
+  await expect(sg.getByTestId('support-why')).toContainText('Its own version')
+  await expect(page.getByTestId('source').locator('.cl.hit')).toBeVisible()
 })

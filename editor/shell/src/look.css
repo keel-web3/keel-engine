@@ -437,3 +437,26 @@
 .flow-item:hover{background:var(--raise)}
 .flow-item .dim3{font-size:11px}
 .flow-sub{padding-left:18px;color:var(--tx2)}
+
+/* The support grid */
+.sg-pb{display:flex;flex-direction:column;min-height:0}
+.sg-bar{display:flex;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:11px}
+.sg-bar .sp{flex:1}
+.sg-key{display:flex;gap:10px;flex-wrap:wrap}
+.sg-wrap{overflow:auto;flex:1;min-height:0}
+.sg{border-collapse:separate;border-spacing:0;font-size:11px}
+.sg th,.sg td{padding:3px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.sg thead th{position:sticky;top:0;background:var(--surf);z-index:2;vertical-align:bottom;font-weight:500}
+.sg .sg-piece{position:sticky;left:0;background:var(--surf);text-align:left;z-index:1;font-weight:400;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.sg thead .sg-piece{z-index:3;color:var(--tx3)}
+.sg-mh{color:var(--tx)}
+.sg-sum{font-size:10px}
+.sg-name{background:none;color:var(--tx);font:500 11px var(--mono);padding:0}
+.sg-name:hover{text-decoration:underline}
+.sg-lvl{margin-left:6px;padding:0 5px;border-radius:2px;font:500 10px var(--mono);background:var(--raise);color:var(--tx2)}
+.sg-lvl.l0{color:var(--tx)}
+.sg-o{background:none;font:600 12px var(--mono);padding:0 4px}
+.sg-o.exact{color:#6fcf8a}.sg-o.hybrid{color:#e6b450}.sg-o.custom{color:#8fa2ff}.sg-o.dropped{color:var(--tx3)}.sg-o.failed{color:#ff6b6b}
+.sg-o[aria-pressed=true]{outline:1px solid var(--ac2);border-radius:2px}
+.sg-key .sg-o{font-weight:500;font-size:11px}
+.sg-why{margin:0;padding:6px 10px;border-top:1px solid var(--line);font-size:11px;white-space:normal}
