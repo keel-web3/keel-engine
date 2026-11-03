@@ -1,4 +1,5 @@
 // `molten targets`, and the files behind it: profiles, classes and packs.
+#include "project_file.hpp"
 #include "targets.hpp"
 
 #include <sys/wait.h>
@@ -95,13 +96,8 @@ namespace {
 
 std::string targets_folder() {
   if (const char* env = std::getenv("KEEL_TARGETS_DIR")) return env;
-  std::error_code ec;
-  fs::path at = fs::weakly_canonical(exe_path(), ec);
-  while (!at.empty() && at != at.parent_path()) {
-    at = at.parent_path();
-    if (fs::is_directory(at / "recipes" / "targets", ec)) return (at / "recipes" / "targets").string();
-  }
-  return "";
+  std::string engine = engine_folder();
+  return engine.empty() ? "" : (fs::path(engine) / "recipes" / "targets").string();
 }
 
 std::string word(const JsonValue& v, const char* name) { return v.str(name); }
@@ -348,7 +344,7 @@ int target_gate(const TargetProfile& t, const TargetList& list, const Args& a) {
 
 int run_targets(const Args& a) {
   const TargetList& list = target_list();
-  if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", "no target profiles found: set KEEL_TARGETS_DIR", a.json);
+  if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", std::string("no target profiles found: ") + kEngineHelp + ", or set KEEL_TARGETS_DIR", a.json);
   if (!list.problem.empty()) return tool_error(Code::MOL0603, list.problem, "a target file wouldn't read", a.json);
   bool probe = a.opt("probe") == "yes" || a.check;
   JsonValue out;

@@ -1,7 +1,7 @@
 // The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -904,6 +904,58 @@ kind Runner {
   writeFileSync(join(copy, 'molten.json'), JSON.stringify({ ...mine, paths: ['${KEEL_ENGINE}/compiler/examples'] }))
   const engine = spawnSync(bin, ['project', copy, '--json'], { encoding: 'utf8', cwd: base, env: { ...process.env, KEEL_ENGINE: '' } })
   check('${KEEL_ENGINE} unset is this molten\'s engine', JSON.parse(engine.stdout).project?.paths[0] === join(compiler, 'examples'), engine.stdout.slice(0, 400))
+}
+
+// --- An installed molten: a copy outside any checkout finds the engine at ~/.keel/engine, or says how to. ---
+
+{
+  const away = mkdtempSync(join(tmpdir(), 'molten-installed-'))
+  const home = join(away, 'home')
+  mkdirSync(join(away, 'bin'), { recursive: true })
+  mkdirSync(join(home, '.keel'), { recursive: true })
+  const copied = join(away, 'bin/molten')
+  cpSync(bin, copied)
+  const clean = { ...process.env, HOME: home }
+  for (const name of ['KEEL_ENGINE', 'KEEL_TARGETS_DIR', 'MOLTEN_PATH', 'KEEL_PRIVATE_DIR', 'KEEL_TARGET_PACKS', 'KEEL_EXAMPLES']) delete clean[name]
+  const installed = (cwd, ...argv) => {
+    const r = spawnSync(copied, argv, { encoding: 'utf8', cwd, env: clean })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  // A project that ships on a machine and uses the engine's shared modules.
+  const game = join(away, 'game')
+  installed(away, 'new', 'game')
+  const json = JSON.parse(readFileSync(join(game, 'molten.json'), 'utf8'))
+  writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...json, targets: ['gbc', 'tiles-16'] }))
+
+  // No engine anywhere: one problem that says where molten looked and what to set, not "no target".
+  const lost = JSON.parse(installed(away, 'project', 'game', '--json').out)
+  const lostSaid = lost.diagnostics.map((d) => d.message).join('\n')
+  check('installed, no engine: molten project says it found no profiles, once', lost.ok === false && lost.diagnostics.filter((d) => /no target profiles/.test(d.message)).length === 1 && /~\/\.keel\/engine/.test(lostSaid) && /KEEL_ENGINE/.test(lostSaid) && !/is no target/.test(lostSaid), lostSaid)
+  writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...json, paths: ['${KEEL_ENGINE}/compiler/examples'], targets: ['gbc', 'tiles-16'] }))
+  const lostPath = installed(away, 'check', join(game, 'src/game.mol'))
+  check('installed, no engine: ${KEEL_ENGINE} says where molten looked', lostPath.code !== 0 && /KEEL_ENGINE/.test(lostPath.out) && /~\/\.keel\/engine/.test(lostPath.out), lostPath.out.slice(0, 400))
+  const lostTargets = installed(away, 'targets', '--json')
+  check('installed, no engine: molten targets says how to point it at one', lostTargets.code !== 0 && /~\/\.keel\/engine/.test(lostTargets.out), lostTargets.out.slice(0, 300))
+
+  // ~/.keel/engine linked to this checkout: everything the engine supplies is found.
+  symlinkSync(resolve(compiler, '..'), join(home, '.keel/engine'))
+  const found = JSON.parse(installed(away, 'project', 'game', '--json').out)
+  check('installed: molten project reads every target through ~/.keel/engine', found.ok === true && found.project.targets.some((t) => t.id === 'gbc') && found.project.targets.filter((t) => t.from === 'tiles-16').length > 1, JSON.stringify(found.diagnostics))
+  check('installed: ${KEEL_ENGINE} is ~/.keel/engine', found.project.paths[0]?.endsWith('/compiler/examples') && existsSync(found.project.paths[0]), JSON.stringify(found.project.paths))
+  const targetsList = installed(away, 'targets', '--json')
+  check('installed: molten targets lists the profiles', targetsList.code === 0 && JSON.parse(targetsList.out).targets?.some((t) => t.id === 'gbc'), targetsList.out.slice(0, 300))
+  const toolsList = installed(away, 'tools', 'list', '--json')
+  check('installed: molten tools keeps tools under the home it runs in', toolsList.code === 0 && JSON.parse(toolsList.out).folder === join(home, '.keel/tools'), toolsList.out.slice(0, 300) + toolsList.err.slice(0, 300))
+  const pins = installed(away, 'tools', 'list', 'gbc', '--json')
+  check('installed: molten tools reads a target\'s pins from the engine', pins.code === 0 && JSON.parse(pins.out).tools.some((t) => t.id === 'gbdk-2020'), pins.out.slice(0, 300))
+  const artHere = molten('art', join(examples, 'gbc_game.mol'), '--target', 'gbc')
+  const artThere = installed(away, 'art', join(examples, 'gbc_game.mol'), '--target', 'gbc')
+  check('installed: molten art gives what the checkout\'s molten gives', artHere.code === 0 && artThere.code === artHere.code && artThere.out === artHere.out, artThere.out.slice(0, 200) + artThere.err.slice(0, 200))
+  check('installed: a project checks with the engine\'s modules', installed(game, 'check', 'src/game.mol', '--json').code === 0)
+  // KEEL_ENGINE, when set to an engine, wins over ~/.keel/engine.
+  const named = spawnSync(copied, ['project', 'game', '--json'], { encoding: 'utf8', cwd: away, env: { ...clean, HOME: join(away, 'nowhere'), KEEL_ENGINE: resolve(compiler, '..') } })
+  check('installed: KEEL_ENGINE names the engine', JSON.parse(named.stdout).ok === true, named.stdout.slice(0, 300))
+  rmSync(away, { recursive: true, force: true })
 }
 
 // --- molten lsp: a scripted session over stdio. ---

@@ -264,19 +264,31 @@ std::string module_path(const ProjectFile& project, const std::string& name) {
 
 std::string exe_path();
 
+namespace {
+bool is_engine(const fs::path& at) {
+  std::error_code ec;
+  return fs::is_directory(at / "compiler" / "examples", ec) && fs::is_directory(at / "recipes" / "targets", ec);
+}
+}  // namespace
+
 std::string engine_folder() {
   std::error_code ec;
+  if (const char* env = std::getenv("KEEL_ENGINE"); env != nullptr && *env != 0 && is_engine(env)) return fs::path(env).lexically_normal().string();
   fs::path at = fs::weakly_canonical(exe_path(), ec);
   while (!at.empty() && at != at.parent_path()) {
     at = at.parent_path();
-    if (fs::is_directory(at / "compiler" / "examples", ec) && fs::is_directory(at / "recipes" / "targets", ec)) return at.string();
+    if (is_engine(at)) return at.string();
   }
   if (const char* home = std::getenv("HOME"); home != nullptr && *home != 0) {
     fs::path installed = fs::path(home) / ".keel" / "engine";
-    if (fs::is_directory(installed / "compiler" / "examples", ec)) return installed.string();
+    if (is_engine(installed)) return fs::weakly_canonical(installed, ec).string();
   }
   return "";
 }
+
+const char* const kEngineHelp =
+    "molten looks for the engine (its recipes/targets and compiler/examples) in KEEL_ENGINE, then the checkout it was "
+    "built in, then ~/.keel/engine: set KEEL_ENGINE, or link ~/.keel/engine to a keel-engine checkout";
 
 std::string expand_vars(const std::string& text, std::string& error) {
   std::string out;
@@ -303,6 +315,10 @@ std::string expand_vars(const std::string& text, std::string& error) {
     std::string value = env != nullptr ? env : "";
     // KEEL_ENGINE unset: the engine this molten came from, else the one installed at ~/.keel/engine.
     if (value.empty() && name == "KEEL_ENGINE") value = engine_folder();
+    if (value.empty() && name == "KEEL_ENGINE" && !has_fallback) {
+      error = std::string("uses ${KEEL_ENGINE}, and there's no engine: ") + kEngineHelp;
+      return "";
+    }
     if (value.empty()) {
       if (has_fallback) {
         out += fallback;
