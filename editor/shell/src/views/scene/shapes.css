@@ -6,3 +6,4 @@
 .shape-note { padding: 4px 8px 10px; margin: 0; }
 .shape-toggles { gap: 12px; }
 .shape-toggles label { display: inline-flex; align-items: center; gap: 4px; }
+.shape-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; padding: 2px 8px; border: 1px solid var(--ac); border-radius: 4px; background: var(--sunk, #15171c); color: inherit; font: inherit; }
