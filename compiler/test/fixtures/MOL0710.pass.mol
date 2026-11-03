@@ -1,0 +1,5 @@
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.types
+
+type ShipKind { size: i32 }

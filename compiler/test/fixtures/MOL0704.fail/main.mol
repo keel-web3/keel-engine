@@ -1,0 +1,4 @@
+// expect: MOL0704 line 4
+// run: lint {file} --deny all
+
+module demo.sub.main

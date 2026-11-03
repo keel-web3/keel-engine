@@ -1,0 +1,7 @@
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.fns
+
+fn make_it(a: i32) -> i32 {
+  return a
+}

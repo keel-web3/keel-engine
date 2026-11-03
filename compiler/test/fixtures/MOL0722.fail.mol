@@ -1,0 +1,16 @@
+// expect: MOL0722 line 12
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.counter
+
+kind Counter {
+  key id: u32
+  tier core
+  var count: i32 = 0
+  var size: i32 = 0
+
+  rule reset {
+    count = max(0, 3)
+    size = 4
+  }
+}

@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "parser.hpp"
+#include "project_file.hpp"
 #include "target.hpp"
 
 namespace molten {
@@ -97,6 +98,8 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
   // `use` is what brings a module in. The folder is only where to look for it.
   std::map<std::string, std::string> by_name;
   bool scanned = false;
+  // A project file says where a module lives, so that path is tried before any folder is scanned.
+  ProjectFile layout = paths.empty() ? ProjectFile{} : find_project_file(paths[0]);
   for (size_t i = 0; i < project.modules.size(); i += 1) {
     std::vector<std::string> names;
     for (const DeclP& d : project.modules[i]->decls) {
@@ -104,6 +107,15 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
     }
     for (const std::string& name : names) {
       if (have.count(name) != 0) continue;
+      if (layout.found && layout.error.empty()) {
+        std::string at = module_path(layout, name);
+        std::error_code ec;
+        if (!at.empty() && fs::is_regular_file(at, ec) && module_line(at) == name) {
+          have.insert(name);
+          ok = read_file(at, false, project, diags) && ok;
+          continue;
+        }
+      }
       if (!scanned) {
         scanned = true;
         for (const fs::path& dir : folders) {
