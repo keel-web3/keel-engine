@@ -155,7 +155,7 @@ export interface LitRenderer {
 
 // (r180's utils.createCanvasElement)
 function createCanvasElement(): HTMLCanvasElement {
-  const canvas = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas") as HTMLCanvasElement;
+  const canvas = document.createElement("canvas");
   canvas.style.display = "block";
   return canvas;
 }

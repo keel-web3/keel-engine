@@ -346,7 +346,7 @@ void main() {
 	#ifdef USE_SHEEN
 
 		// Sheen energy compensation approximation calculation can be found at the end of
-		// https://drive.google.com/file/d/1T0D1VSyR4AllqIJTQAraEIzjlb5h4FKH/view?usp=sharing
+		// Estevez and Kulla, Production Friendly Microfacet Sheen BRDF (2017)
 		float sheenEnergyComp = 1.0 - 0.157 * max3( material.sheenColor );
 
 		outgoingLight = outgoingLight * sheenEnergyComp + sheenSpecularDirect + sheenSpecularIndirect;

@@ -30,6 +30,7 @@ import type { Lib, SceneRecord } from "./gl-programs-cases.ts";
 import { createDriver } from "./gl-programs-driver.ts";
 import { R180_MATERIAL_TYPE } from "../src/gl/programs.ts";
 import { standIn } from "./gl-stand-in.ts";
+import { r180Text } from "./r180-citations.ts";
 import { decode, encode } from "./math-cases.ts";
 
 interface Fixture {
@@ -44,7 +45,8 @@ const fixture = decode(readFileSync(new URL("./fixtures/gl-programs.json", impor
 const math = Math as unknown as Record<string, unknown>;
 for (const k of fixture.portableMath) math[k] = DMATH[k];
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+// Shader text compares against r180 with its reference links restored.
+const sha = (s: string) => createHash("sha256").update(r180Text(s)).digest("hex");
 
 const lib = {
   ...lit,
