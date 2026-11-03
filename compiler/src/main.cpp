@@ -38,7 +38,8 @@ static const char* const kHelp =
     "molten fmt FILE [--write | --check] [--numbers] [--sections]   one canonical format; --numbers rewrites what the number rules refuse,\n"
     "                                           keeping its result; --sections writes `target gbc` and `target n64` as their classes\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
-    "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"
+    "molten sections ENTRY [--json]            each `target` section the game and its modules write: file, lines, fix fields\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
@@ -658,6 +659,7 @@ int main(int argc, char** argv) {
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);
   if (command == "art") return run_art(args);
+  if (command == "sections") return run_sections(args);
   if (command == "tools") return run_tools(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
