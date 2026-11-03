@@ -35,7 +35,7 @@ test('the target menu lists what the project has on, and why the rest can\'t pla
   await expect(menu.locator('.pm-add[data-target=ps5]')).toContainText('private pack')
   // A target that's on but can't play says why under it, offers what KEEL can fetch, and names what it plays in.
   const gbc = (await stateOf()).targets.find((t) => t.id === 'gbc')
-  await expect(menu.getByTestId('note-gbc')).toContainText('no `target gbc` block')
+  await expect(menu.getByTestId('note-gbc')).toContainText('no `target tiles8` section')
   await expect(menu.getByTestId('note-gbc')).toContainText('SameBoy')
   if (gbc.need.length) await expect(menu.getByTestId('install-gbc')).toContainText(/Install GBDK-2020 · .* MB/)
   else await expect(menu.getByTestId('install-gbc')).toHaveCount(0)
@@ -45,7 +45,7 @@ test('the target menu lists what the project has on, and why the rest can\'t pla
   const blocked = await menu.evaluate((root) => [...root.querySelectorAll('button, select, input')].filter((el) => el.getClientRects().length).flatMap((el) => {
     el.scrollIntoView({ block: 'nearest' })
     const r = el.getBoundingClientRect(), hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    return hit === el || el.contains(hit) ? [] : [`${el.className || el.tagName} under ${hit?.className || hit?.tagName}`]
+    return hit === el || el.contains(hit) ? [] : [`${el.className || el.tagName} ${el.dataset.target ?? ""} under ${hit?.className || hit?.tagName} in ${hit?.parentElement?.className} ${hit?.parentElement?.dataset?.target ?? ""}`]
   }))
   expect(blocked).toEqual([])
   if (own) await own.close()
@@ -83,7 +83,7 @@ test('Play builds the game and runs it in a window of its own, and Stop closes i
 
 test('a game that can\'t reach a target says why, in plain words', async () => {
   const r = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-start', 'gbc'))
-  expect(r.error).toMatch(/no `target gbc` block/)
+  expect(r.error).toMatch(/no `target tiles8` section \(or `target gbc` for Game Boy Color alone\)/)
   await expect(page.locator('.bar.status')).toContainText('Play failed')
   await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
   // The Console opens by itself with the whole story: what was built, the error with where it is, and what to do.
@@ -91,7 +91,7 @@ test('a game that can\'t reach a target says why, in plain words', async () => {
   await expect(list).toBeVisible()
   await expect(list.locator('.con-info').first()).toContainText('Building to play Game Boy Color')
   await expect(list.locator('.con-error').first()).toContainText('MOL0516')
-  await expect(list.locator('.con-error').first()).toContainText('no `target gbc` block')
+  await expect(list.locator('.con-error').first()).toContainText('no `target tiles8` section')
   await expect(list.locator('.con-hint').first()).toBeVisible()
   await expect(list.locator('.con-error').last()).toContainText('Build failed after')
   await expect(page.getByTestId('console-errors')).toContainText('2')

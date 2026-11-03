@@ -5,12 +5,12 @@ import type { Side } from './draw'
 
 export type Need = { name: string; bytes: number; role: string }
 export type Machine = {
-  id: string; label: string; cls: string; cut: string; ready: boolean; why: string; on: boolean; locked: boolean; elsewhere: boolean; noBlock: boolean
+  id: string; label: string; cls: string; section: string | null; sections: string[] | null; sectionNote: string | null; ready: boolean; why: string; on: boolean; locked: boolean; elsewhere: boolean; noBlock: boolean
   need: Need[]; emulator: { name: string; exe: string } | null; proven: string[]; tester: string | null
   testerFiles: { file: string; have: boolean }[]; testerFolder: string | null
 }
 export type Art = {
-  target: string; label: string; class: string; cut: string; rules: boolean; shown?: boolean; entry: string; example: boolean; reason?: string
+  target: string; label: string; class: string; rules: boolean; sections?: string[]; sectionNote?: string; shown?: boolean; entry: string; example: boolean; reason?: string
   art?: { style?: string; colour?: string; why?: string; sprite?: Record<string, number | string>; backdrop?: Record<string, number>; texture?: Record<string, number> }
   before?: Side; after?: Side; error?: string
 }

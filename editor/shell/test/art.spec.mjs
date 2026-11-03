@@ -47,6 +47,9 @@ test('GBC shows its sprites and backdrop before and after, and its rules in word
   await expect(panel().getByTestId('art-rules')).toContainText('every tile')
   await expect(panel().getByTestId('art-why')).toContainText('Pan Docs')
   await expect(panel().getByTestId('art-example')).toHaveCount(0)
+  // gbc_game.mol writes the old machine name for its class: the panel says what it's built from, and how to say it now.
+  await expect(panel().getByTestId('art-sections')).toHaveText('Built from: target gbc')
+  await expect(panel().getByTestId('art-section-note')).toContainText('`target tiles8`')
   await panel().getByTestId('art-compare-after').click()
   await expect(panel().getByTestId('art-before')).toHaveCount(0)
   await panel().getByTestId('art-compare-both').click()
@@ -62,8 +65,8 @@ test('NES picks its colours from its own table and colours 16-pixel blocks', asy
 
 test('a game with no 3D block shows the example game, says why, and turns a ship drawn as the machine drew it', async () => {
   await choose('ps1')
-  await expect(panel().getByTestId('art-example')).toContainText('no `target n64` section')
-  await expect(panel().getByTestId('art-example')).toContainText('one shared section, which a game writes as `target n64`')
+  // gbc_game.mol's modules have a `target n64` section, but nothing in it makes art.
+  await expect(panel().getByTestId('art-example')).toContainText("Your game's `target n64` section has no `fix ship(...).art` line")
   await expect(panel().getByTestId('art-example')).toContainText('early3d_game.mol')
   await expect(panel().getByTestId('art-after').getByTestId('art-turn').first()).toBeVisible()
   await expect(panel().getByTestId('art-rules')).toContainText('swim')

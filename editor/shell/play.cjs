@@ -58,13 +58,12 @@ function emulatorFor(tester) {
 }
 // Targets whose game must say how it reaches them, in a `target ID { }` block. Bigger machines take the game as it is.
 const needsBlock = (cls) => cls !== 'modern-gpu' && cls !== 'browser'
-// The block a class's targets share: every 8 and 16-bit machine cuts from `target gbc`, every 3D one from `target n64`.
-const cutOf = (cls) => (cls.startsWith('tiles') ? 'gbc' : needsBlock(cls) ? 'n64' : '')
-// KEEL's own games that have each cut, shown when the project's game doesn't have it yet.
-const exampleFor = { gbc: 'gbc_game.mol', n64: 'early3d_game.mol' }
+// KEEL's own games with each class's section, shown when the project's game doesn't have one yet.
+const exampleFor = { tiles8: 'gbc_game.mol', tiles16: 'gbc_game.mol', early3d: 'early3d_game.mol', fixedgpu: 'early3d_game.mol', earlyshaders: 'early3d_game.mol' }
 
 function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell, log = () => {} }) {
-  let list = null // `molten targets`, read once
+  let list = null // `molten targets ENTRY`, read again when the game's files change
+  let listKey = ''
   let running = null // { id, stop }
   let run = 0 // a newer start makes an older build's result moot
 
@@ -86,27 +85,27 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (s.entry.startsWith('@private/')) return privateDir() ? [path.join(privateDir(), s.entry.slice(9))].find((f) => fs.existsSync(f)) ?? null : null
     return [path.join(project(), s.entry), path.join(examples, s.entry)].find((f) => fs.existsSync(f)) ?? null
   }
-  /** Which `target ID { }` blocks the game's files have: its folder's, or the entry's alone where games share the folder. */
-  function blocksIn(entry) {
-    const have = new Set()
-    if (!entry) return have
+  /** The game and when its folder's files last changed: Molten's sections are read again when this does. */
+  function keyOf(entry) {
+    if (!entry) return ''
     const dir = path.dirname(entry)
-    const files = path.resolve(dir) === path.resolve(examples) ? [entry] : fs.readdirSync(dir).filter((f) => f.endsWith('.mol')).map((f) => path.join(dir, f))
-    for (const f of files) {
-      for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\s*target\s+([a-z0-9-]+)\s*\{/gm)) have.add(m[1])
-    }
-    return have
+    let newest = 0
+    for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.mol'))) newest = Math.max(newest, fs.statSync(path.join(dir, f)).mtimeMs)
+    return `${entry}@${newest}`
   }
 
   async function targets() {
-    if (!list) {
+    const s = read()
+    const entry = entryFile(s)
+    const key = keyOf(entry)
+    if (!list || key !== listKey) {
       if (!fs.existsSync(moltenExe)) return { error: 'The Molten compiler isn\'t built' }
-      const r = await molten(['targets'])
+      // With the game, Molten also says which of its sections each target's build takes.
+      const r = await molten(entry ? ['targets', entry] : ['targets'])
       if (!r.targets) return { error: why(r) }
       list = r.targets
+      listKey = key
     }
-    const s = read()
-    const blocks = blocksIn(entryFile(s))
     return {
       entry: s.entry ?? null,
       default: s.default,
@@ -123,22 +122,25 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         testerFiles: t.testerFiles ?? [],
         testerFolder: t.testerFolder ?? null,
         locked: !!t.locked,
-        ...state(t, blocks),
+        section: t.section ?? null,
+        sections: t.sections ?? null,
+        sectionNote: t.sectionNote ?? null,
+        ...state(t),
       })),
     }
   }
 
   // Where a target stands for this game on this computer: whether it can play, why not, what to install, where it runs.
-  function state(t, blocks) {
+  function state(t) {
     const tools = t.tools ?? []
     // What Play needs fetched: the toolchain, when the builder can't find one of its own (testers serve the replay gate, not Play).
     const need = t.present === 'missing' ? tools.filter((x) => x.role === 'toolchain' && (x.state === 'missing' || x.state === 'stale')) : []
     const elsewhere = !!t.present?.startsWith('on the PC')
     const emu = needsBlock(t.class) ? emulatorFor(t.tester) : null
-    const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: needsBlock(t.class) && !blocks.has(cutOf(t.class)), cut: cutOf(t.class) }
+    const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: !!t.section && !t.sections?.length }
     if (t.locked) return { ...out, ready: false, why: 'Needs its private pack' }
     if (t.builder === 'none') return { ...out, ready: false, why: 'No builder yet' }
-    if (out.noBlock) return { ...out, ready: false, why: `The game has no \`target ${out.cut}\` block yet${out.cut !== t.id ? ` (${t.label} builds from it)` : ''}` }
+    if (out.noBlock) return { ...out, ready: false, why: `The game has no \`target ${t.section}\` section yet (or \`target ${t.id}\` for ${t.label} alone)` }
     if (need.length) return { ...out, ready: false, why: `Needs ${need.map((x) => x.name).join(' and ')} installed` }
     if (t.present === 'missing') {
       const manual = tools.find((x) => x.state === 'unpinned')
@@ -158,13 +160,11 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     let r = own ? await molten(['art', own, '--target', id]) : null
     if (r?.schema) return { ...r, entry: path.basename(own), example: false }
     const missing = !own || r.diagnostics?.[0]?.code === 'MOL0516'
-    if (!missing || !exampleFor[t.cut]) return { error: why(r) }
-    // A class's machines share one block, named after the machine the class first cut for. Say so, or `target n64` reads as a mistake on a PS1.
-    const family = t.cut === 'n64' ? 'early 3D machine (PS1, N64, Saturn, DS and the rest)' : '8 or 16-bit machine (GBC, NES, GBA and the rest)'
-    const shared = t.cut !== t.id ? `${t.label} is an ${family}, and they all build from one shared section, which a game writes as \`target ${t.cut}\`. ` : ''
-    const reason = !own ? 'This project has no game yet' : t.noBlock ? `${shared}Your game has no \`target ${t.cut}\` section yet, so it makes no art for ${t.label}` : `${shared}No \`fix\` line in your game's \`target ${t.cut}\` section makes art`
-    r = await molten(['art', path.join(examples, exampleFor[t.cut]), '--target', id])
-    return r.schema ? { ...r, entry: exampleFor[t.cut], example: true, reason } : { error: why(r) }
+    const example = exampleFor[t.section]
+    if (!missing || !example) return { error: why(r) }
+    const reason = !own ? 'This project has no game yet.' : t.noBlock ? `Your game has no section for ${t.label} yet. Add a \`target ${t.section}\` section, or \`target ${t.id}\` for ${t.label} alone.` : `Your game's ${t.sections.map((x) => `\`target ${x}\``).join(' and ')} ${t.sections.length > 1 ? 'sections have' : 'section has'} no \`fix ship(...).art\` line, so it makes no art for ${t.label}.`
+    r = await molten(['art', path.join(examples, example), '--target', id])
+    return r.schema ? { ...r, entry: example, example: true, reason } : { error: why(r) }
   }
 
   /** Installs what a target needs with `molten tools install`, saying how far it's got in the Console. */

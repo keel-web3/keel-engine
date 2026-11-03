@@ -170,7 +170,7 @@
 .pm-def{background:none;color:var(--tx3);font:500 10px var(--mono)}.pm-def.is{color:var(--ac)}
 .pm-off{background:none;color:var(--tx3);width:20px}
 .pm-more{overflow:auto;padding-bottom:6px}
-.pm-add{display:block;width:100%;text-align:left;height:24px;padding:0 12px;background:none;color:var(--tx);font:400 12px var(--sans)}
+.pm-add{display:block;width:100%;text-align:left;min-height:24px;padding:4px 12px;line-height:1.35;background:none;color:var(--tx);font:400 12px var(--sans)}
 .pm-add:not(:disabled):hover{background:var(--raise)}
 /* The game Play runs inside the editor, over the viewport's place. */
 .game{position:absolute;inset:0;z-index:5;background:#000;overflow:hidden}
