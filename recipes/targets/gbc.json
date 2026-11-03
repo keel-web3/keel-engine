@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "tiles-8",
+  "facts": {
+    "width": 160,
+    "height": 144,
+    "bits": 8,
+    "cpu": "Sharp SM83",
+    "fpu": false,
+    "draws": "tiles",
+    "depth": 15,
+    "colours": 56,
+    "handheld": true,
+    "source": "Pan Docs: Specifications, CGB Registers (15-bit colour, 8 BG palettes of 4 and 8 OBJ palettes of 3 visible colours: 56 on screen)"
+  },
   "wordBits": 8,
   "lane": "open",
   "toolchain": {

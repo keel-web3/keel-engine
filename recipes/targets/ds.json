@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "early-3d",
+  "facts": {
+    "width": 256,
+    "height": 192,
+    "bits": 32,
+    "cpu": "ARM946E-S",
+    "fpu": false,
+    "draws": "polygons",
+    "depth": 18,
+    "colours": "any",
+    "handheld": true,
+    "source": "GBATEK: two 256x192 screens, the 3D engine renders 18-bit colour on one; ARM946E-S and ARM7TDMI with no FPU"
+  },
   "lane": "open",
   "toolchain": {
     "name": "BlocksDS",

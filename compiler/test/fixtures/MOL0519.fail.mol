@@ -1,0 +1,11 @@
+// expect: MOL0519 line 10
+module fixture
+
+const SPEED: i32 = 1
+
+target 3d {
+  const SPEED: i32 = 4
+}
+target retro {
+  const SPEED: i32 = 5
+}

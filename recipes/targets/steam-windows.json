@@ -19,6 +19,18 @@
     "memory"
   ],
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "any",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "Steam for Windows: 64-bit x86-64 or Arm; size varies"
+  },
   "lane": "store",
   "toolchain": {
     "name": "MSVC on the PC, Vulkan through keel_gpu",

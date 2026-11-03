@@ -47,6 +47,7 @@ struct ToolPin {
 
 struct TargetProfile {
   std::string id, label, cls, lane, builder, tester, pack, borrow;
+  std::string generate;  // When its paths generate unless a `fix PATH generate:` says: build, first_run or live.
   Toolchain toolchain;
   std::map<std::string, long long> budgets;
   std::map<std::string, std::string> machine;
@@ -56,6 +57,7 @@ struct TargetProfile {
   std::vector<std::string> tester_files;  // What only the owner can supply, under the tester folder: a BIOS, never ours to hold.
   std::vector<ToolPin> tools;             // What installs on first use: see target_tools.hpp.
   std::string source;  // The file it came from.
+  JsonValue facts;     // Its hardware, for scopes: `facts` in the profile. See target_groups.hpp.
   JsonValue art;       // How art is made for it, as artists for the machine made it: `art` in the profile. See machine_art.hpp.
 };
 

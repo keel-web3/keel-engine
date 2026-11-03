@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "tiles-8",
+  "facts": {
+    "width": 256,
+    "height": 192,
+    "bits": 8,
+    "cpu": "Zilog Z80",
+    "fpu": false,
+    "draws": "tiles",
+    "depth": 6,
+    "colours": 32,
+    "handheld": false,
+    "source": "SMS Power!: VDP mode 4 (256x192, 6-bit CRAM of 32 entries, two palettes of 16), Z80 at 3.58 MHz"
+  },
   "wordBits": 8,
   "lane": "open",
   "toolchain": {

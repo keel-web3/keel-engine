@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "early-shaders",
+  "facts": {
+    "width": 854,
+    "height": 480,
+    "bits": 32,
+    "cpu": "IBM Espresso (PowerPC 750)",
+    "fpu": true,
+    "draws": "gpu-shaders",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "WiiUBrew: Espresso (three PowerPC 750 cores with FPU), Latte runs GX2 pixel shaders; runtime_shaders.cpp draws 854x480, the GamePad's size"
+  },
   "lane": "homebrew",
   "toolchain": {
     "name": "devkitPPC, wut",

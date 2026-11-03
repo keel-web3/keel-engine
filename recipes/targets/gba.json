@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "tiles-16",
+  "facts": {
+    "width": 240,
+    "height": 160,
+    "bits": 32,
+    "cpu": "ARM7TDMI",
+    "fpu": false,
+    "draws": "tiles",
+    "depth": 15,
+    "colours": 512,
+    "handheld": true,
+    "source": "GBATEK: 240x160 LCD, 15-bit colour, 256 BG + 256 OBJ palette entries in tile modes; ARM7TDMI at 16.78 MHz, no FPU"
+  },
   "wordBits": 32,
   "lane": "open",
   "toolchain": {

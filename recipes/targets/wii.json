@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "fixed-gpu",
+  "facts": {
+    "width": 640,
+    "height": 480,
+    "bits": 32,
+    "cpu": "IBM Broadway (PowerPC 750CL)",
+    "fpu": true,
+    "draws": "gpu-fixed",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "WiiBrew: Broadway (PowerPC 750CL with FPU), Hollywood's TEV as the GameCube's; 640x480 NTSC as VIDEO_GetPreferredMode gives"
+  },
   "lane": "open",
   "toolchain": {
     "name": "devkitPPC, libogc",

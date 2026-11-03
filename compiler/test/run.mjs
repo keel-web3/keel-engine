@@ -399,7 +399,7 @@ target gbc {
   // early3d_game.mol says `target early3d`. As `target n64` it gives every machine the same art, so the new name changes nothing.
   const renamed = join(folder, 'early3d_game.mol')
   writeFileSync(renamed, readFileSync(renamed, 'utf8').replace('target early3d {', 'target n64 {'))
-  const same = (a, b) => { for (const x of [a, b]) { delete x.sections; delete x.sectionNote } return JSON.stringify(a) === JSON.stringify(b) }
+  const same = (a, b) => { for (const x of [a, b]) { delete x.sections; delete x.sectionNote; delete x.layers } return JSON.stringify(a) === JSON.stringify(b) }
   for (const t of ['n64', 'ps1', 'saturn', 'psp', 'ps3']) {
     check(`sections: early3d_game's art on ${t} is the same under either name`, same(art(join(examples, 'early3d_game.mol'), t), art(renamed, t)))
   }
@@ -420,6 +420,96 @@ target gbc {
   writeFileSync(moved, fmt.replace('module space.sec_old', 'module space.sec_moved'))
   for (const t of ['n64', 'ps1', 'psp', 'ps3']) check(`fmt --sections: ${t} takes the same art`, same(art(old, t), art(moved, t)))
   check('fmt --sections: a file already naming its class is left alone', molten('fmt', both, '--sections').out === molten('fmt', both).out)
+}
+
+// --- Target groups: all, the named groups and `where` filters, over each profile's facts. ---
+
+{
+  // Every profile says what its hardware is, and where that comes from.
+  const profiles = join(compiler, '..', 'recipes', 'targets')
+  const keys = ['width', 'height', 'bits', 'cpu', 'fpu', 'draws', 'depth', 'colours', 'handheld', 'source']
+  for (const file of readdirSync(profiles).filter((f) => f.endsWith('.json'))) {
+    const facts = JSON.parse(readFileSync(join(profiles, file), 'utf8')).facts ?? {}
+    check(`facts: ${file} has every fact and a source`, keys.every((k) => k in facts) && facts.source.length > 20, JSON.stringify(facts))
+  }
+  const listed = JSON.parse(molten('targets', '--facts', '--json').out).targets
+  check('targets --facts lists each profile\'s facts', listed.length >= 40 && listed.every((t) => t.facts?.draws !== undefined) && listed.find((t) => t.id === 'gbc').facts.width === 160)
+
+  // The filter language: compare facts, and, or, not, in.
+  const where = (f) => { const r = molten('targets', '--where', f, '--json'); return r.code === 0 ? JSON.parse(r.out).targets.sort().join(' ') : `error ${r.out}` }
+  check('where: bits <= 8 is the 8-bit machines', where('bits <= 8') === 'gb gbc gg nes sms', where('bits <= 8'))
+  check('where: and', where('height <= 240 and draws == tiles') === 'gb gba gbc gg md nes sms snes', where('height <= 240 and draws == tiles'))
+  check('where: not, and a bare true-or-false fact', where('not fpu and draws == polygons') === 'ds ps1 saturn', where('not fpu and draws == polygons'))
+  check('where: in', where('draws in [gpu-shaders]') === 'ps3 wiiu xbox360', where('draws in [gpu-shaders]'))
+  check('where: or and brackets', where('(bits == 8 or bits == 16) and not handheld') === 'md nes sms snes', where('(bits == 8 or bits == 16) and not handheld'))
+  check('where: quoted text', where('cpu == "Zilog Z80"') === 'gg sms', where('cpu == "Zilog Z80"'))
+  check('where: any is no number, and == any finds it', !where('height <= 240').includes('steam') && where('width == any').includes('steam') && !where('width == any').includes('gbc'))
+  check('where: a group name gives its filter', JSON.parse(molten('targets', '--where', 'handheld', '--json').out).filter === 'handheld == true' && where('handheld').includes('psp') && !where('handheld').includes('ps2'))
+  for (const bad of ['bits <= eight', 'colour == 3', 'draws == tile', 'bits <', 'class == tiles8', 'bits <= 8 bits', 'draws < 3']) {
+    const r = molten('targets', '--where', bad, '--json')
+    check(`where: \`${bad}\` is MOL0520`, r.code !== 0 && r.out.includes('MOL0520'), r.out.slice(0, 300))
+  }
+
+  // Layers, weakest to strongest: all, a group or filter, the class, the machine. scope_game.mol shows them.
+  const folder = join(scratch, 'groups')
+  cpSync(examples, folder, { recursive: true })
+  const speed = (entry, target) => {
+    const run = join(folder, `speed-${target}.run.json`)
+    writeFileSync(run, JSON.stringify({ schema: 'molten-replay@1', entry, seed: 1, frames: 2, target, inputs: [] }))
+    const r = molten('snapshot', '--replay', run, `${entry === 'scope_game.mol' ? 'Scout' : 'Ship'}[0].at`, '--json')
+    return r.code === 0 ? JSON.parse(r.out).value / 2 : r.out
+  }
+  check('groups: the machine section wins over the group', speed('scope_game.mol', 'ps1') === 3)
+  check('groups: a group reaches each target it names', speed('scope_game.mol', 'n64') === 4 && speed('scope_game.mol', 'saturn') === 4 && speed('scope_game.mol', 'steam') === 4)
+  check('groups: a filter reaches the targets its facts pass', speed('scope_game.mol', 'gbc') === 2 && speed('scope_game.mol', 'nes') === 2)
+  check('groups: a target no group names keeps the full game', speed('scope_game.mol', 'snes') === 1)
+  check('scope_game.mol checks clean, and fmt keeps it', molten('check', join(examples, 'scope_game.mol'), '--json').code === 0 && molten('fmt', join(examples, 'scope_game.mol'), '--check').code === 0)
+  const scoped = JSON.parse(molten('targets', join(examples, 'scope_game.mol'), '--json').out).targets
+  const of = (id) => scoped.find((t) => t.id === id)
+  check('targets ENTRY: sections in layer order', JSON.stringify(of('ps1').sections) === '["all","3d","ps1"]' && JSON.stringify(of('gbc').sections) === '["all","where bits <= 8 and height <= 240"]', JSON.stringify(of('ps1').sections))
+  check('targets ENTRY: each layer says what matched it', JSON.stringify(of('ps1').layers.map((l) => l.layer)) === '["all","group","machine"]' && of('ps1').layers[1].filter.startsWith('draws in') && of('ps1').layers[1].facts.draws === 'polygons' && of('nes').layers[1].facts.height === '240')
+
+  // A stronger layer over all is no conflict; two groups that meet on one path are.
+  const game = (name, body) => { const file = join(folder, `${name}.mol`); writeFileSync(file, `module ${name}\n\nevent begin { seed: u32 }\n\nconst SPEED: i32 = 1\n\nkind Ship {\n  key id: u32\n  tier core\n\n  var at: i32 = 0\n\n  rule fly {\n    at = (at + SPEED) & 1023\n  }\n}\n\nstate game {\n  on begin(e) {\n    spawn Ship { id: 1 }\n  }\n}\n${body}`); return file }
+  const layered = game('layered', '\ntarget all {\n  const SPEED: i32 = 2\n}\n\ntarget 3d {\n  const SPEED: i32 = 4\n}\n')
+  check('groups: all is weaker than a group, with no conflict', molten('check', layered, '--json').code === 0 && speed('layered.mol', 'n64') === 4 && speed('layered.mol', 'gbc') === 2)
+  const clash = game('clash', '\ntarget 3d {\n  const SPEED: i32 = 4\n}\n\ntarget where draws == polygons {\n  const SPEED: i32 = 5\n}\n\ntarget ps1 {\n  const SPEED: i32 = 3\n}\n')
+  const found = diagnostics(molten('check', clash, '--json')) ?? []
+  const conflict = found.filter((d) => d.code === 'MOL0519')
+  check('groups: two groups setting one path is MOL0519, once', conflict.length === 1 && found.length === 1, JSON.stringify(found.map((d) => d.code)))
+  check('groups: MOL0519 names both, the path and where they meet', /`target 3d` and `target where draws == polygons` both set `SPEED`, and both reach ds, n64, ps1, saturn/.test(conflict[0]?.message ?? '') && /machine section such as `target ds`/.test(conflict[0]?.message ?? ''), conflict[0]?.message)
+  check('groups: a build meets the same conflict', /MOL0519/.test(molten('art', clash, '--target', 'n64').out))
+  const apart = game('apart', '\ntarget 3d {\n  const SPEED: i32 = 4\n}\n\ntarget where draws == tiles {\n  const SPEED: i32 = 2\n}\n')
+  check('groups: two groups that never meet on a target are fine', molten('check', apart, '--json').code === 0)
+
+  // `require`: a name every target the section reaches must have, once every layer applies.
+  const needs = game('needs', '\ntarget 3d {\n  require fog\n}\n\ntarget early3d {\n  fn fog() -> i32 {\n    return 1\n  }\n}\n')
+  const missing = (diagnostics(molten('check', needs, '--json')) ?? []).filter((d) => d.code === 'MOL0521').map((d) => d.message).join('\n')
+  check('require: a 3D target with no fog fails, naming it', missing.includes("`target 3d` requires `fog`, and PSP's build has none") && missing.includes('`target psp`'), missing.slice(0, 400))
+  check('require: the targets that have it pass', !missing.includes("Nintendo 64's build") && !missing.includes("PlayStation's build") && !missing.includes('Game Boy'), missing.slice(0, 400))
+  check('require: a build meets it too', /MOL0521/.test(molten('art', needs, '--target', 'psp').out))
+
+  // `fix PATH generate: MODE` goes through the layers like any fix, and a cartridge only builds ahead.
+  const gen = (name, body) => { const file = join(folder, `${name}.mol`); writeFileSync(file, `module ${name}\n\nuse space.hull\n${body}`); return file }
+  const modes = gen('modes', '\ntarget 3d {\n  fix ship(seed: 7, role: fighter) generate: first_run\n}\n\ntarget steam {\n  fix ship(seed: 7, role: fighter) generate: live\n}\n\ntarget where bits <= 8 {\n  fix ship(seed: 7, role: fighter) generate: build\n}\n')
+  const mode = (file, id) => { const t = JSON.parse(molten('targets', file, '--json').out).targets.find((x) => x.id === id); return t.generate?.map((g) => `${g.mode}@${g.section}`).join(' ') ?? 'none' }
+  check('generate: a group sets a path\'s mode', mode(modes, 'windows') === 'first_run@3d', mode(modes, 'windows'))
+  check('generate: the machine\'s section wins', mode(modes, 'steam') === 'live@steam', mode(modes, 'steam'))
+  check('generate: a filter reaches the 8-bit machines', mode(modes, 'gbc') === 'build@where bits <= 8' && mode(modes, 'snes') === 'none')
+  check('generate: each target says its default', JSON.parse(molten('targets', '--json').out).targets.find((t) => t.id === 'gbc').generateDefault === 'build')
+  const live = (diagnostics(molten('check', modes, '--json')) ?? []).filter((d) => d.code === 'MOL0515').map((d) => d.message).join('\n')
+  check('generate: a cartridge can\'t take first_run', live.includes('`first_run` doesn\'t reach n64') && live.includes('only `generate: build`'), live.slice(0, 300))
+
+  // The cost of baking: what each sheet and mesh adds to the build.
+  const ps1 = JSON.parse(molten('art', join(examples, 'early3d_game.mol'), '--target', 'ps1').out).after
+  const parts = ps1.sprites.reduce((n, x) => n + x.bytes, 0) + ps1.meshes.reduce((n, x) => n + x.bytes, 0)
+  check('art: bake bytes add up on PS1', ps1.bakeBytes >= parts && parts > 0 && ps1.meshes.every((m) => m.bytes >= m.tris * 21), `${ps1.bakeBytes} ${parts}`)
+  const gbc = JSON.parse(molten('art', join(examples, 'gbc_game.mol'), '--target', 'gbc').out).after
+  check('art: bake bytes on GBC are its tiles, maps and palettes', gbc.bakeBytes === gbc.sprites.reduce((n, x) => n + x.bytes, 0) && gbc.sprites.every((x) => x.bytes === x.tiles * 16 + x.views * 4 + 8), JSON.stringify(gbc.sprites.map((x) => [x.bytes, x.tiles, x.views])))
+
+  // A game that writes no group takes what it took: the old sections, in the old order, and no group layer.
+  const old = JSON.parse(molten('art', join(examples, 'early3d_game.mol'), '--target', 'ps1').out)
+  check('groups: a game with none has only its class and machine layers', JSON.stringify(old.layers.map((l) => l.layer)) === '["class","class","machine"]' && JSON.stringify(old.sections) === '["early3d","n64","ps1"]', JSON.stringify(old.layers))
 }
 
 // --- A run is a seed and inputs: the same file gives the same tables and ticks. ---

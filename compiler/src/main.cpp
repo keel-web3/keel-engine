@@ -65,7 +65,8 @@ static const char* const kHelp =
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
-    "molten targets [ENTRY] [--check] [--json]   each target, its class, its toolchain and what's proven; --check looks on the PC\n"
+    "molten targets [ENTRY] [--facts] [--where F] [--check] [--json]   each target, its class, toolchain and what's proven; ENTRY: the\n"
+    "                                           sections each takes; --facts: its hardware; --where: the targets a filter reaches\n"
     "molten tools install|list|remove|update [TARGET] [--json]   a target's pinned toolchain and tester, in ~/.keel/tools or KEEL_TOOLS_DIR;\n"
     "                                           build --target installs what's missing on first use; --json streams keel-tools@1\n"
     "molten codes [--json]                      the diagnostics catalog\n";
@@ -78,6 +79,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--write") a.write = true;
     else if (s == "--numbers") a.numbers = true;
     else if (s == "--sections") a.sections = true;
+    else if (s == "--facts") a.opts["facts"] = "yes";
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--keep-all") a.keep_all = true;
@@ -96,7 +98,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--where") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -182,7 +184,11 @@ int run_check(const Args& a) {
       Project cut;
       Diagnostics found;
       if (load_project(paths, cut, found)) check_project(cut, found);
-      for (auto& item : all_errors(cut, found)) items.push_back(item);
+      // A group plays many targets, and one line wrong on each is one line wrong.
+      for (auto& item : all_errors(cut, found)) {
+        auto same = [&](const auto& x) { return x.second == item.second && x.first.code == item.first.code && x.first.message == item.first.message && x.first.span.line == item.first.span.line && x.first.span.col == item.first.span.col; };
+        if (std::none_of(items.begin(), items.end(), same)) items.push_back(item);
+      }
     }
     set_active_section("");
   }

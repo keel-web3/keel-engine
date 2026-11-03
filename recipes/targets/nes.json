@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "tiles-8",
+  "facts": {
+    "width": 256,
+    "height": 240,
+    "bits": 8,
+    "cpu": "Ricoh 2A03 (6502)",
+    "fpu": false,
+    "draws": "tiles",
+    "depth": 6,
+    "colours": 25,
+    "handheld": false,
+    "source": "NESdev wiki: PPU (256x240, a 64-entry master palette), PPU palettes (1 backdrop + 4x3 background + 4x3 sprite = 25 on screen), CPU (2A03, a 6502 core)"
+  },
   "wordBits": 8,
   "lane": "open",
   "toolchain": {

@@ -1,0 +1,6 @@
+// expect: MOL0521 line 5
+module fixture
+
+target all {
+  require hud_colour
+}

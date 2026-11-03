@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "tiles-16",
+  "facts": {
+    "width": 320,
+    "height": 224,
+    "bits": 16,
+    "cpu": "Motorola 68000",
+    "fpu": false,
+    "draws": "tiles",
+    "depth": 9,
+    "colours": 61,
+    "handheld": false,
+    "source": "Plutiedev / Sega Genesis Technical Overview: H40 mode 320x224, 9-bit colour (512), 4 palettes of 16 with entry 0 transparent (61 on screen); 68000 with a 16-bit ALU and bus, 32-bit registers"
+  },
   "wordBits": 16,
   "lane": "open",
   "toolchain": {

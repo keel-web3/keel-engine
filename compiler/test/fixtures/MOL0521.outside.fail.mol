@@ -1,0 +1,4 @@
+// expect: MOL0521 line 4
+module fixture
+
+require hud_colour

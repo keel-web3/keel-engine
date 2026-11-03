@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "fixed-gpu",
+  "facts": {
+    "width": 640,
+    "height": 480,
+    "bits": 32,
+    "cpu": "IBM Gekko (PowerPC 750CXe)",
+    "fpu": true,
+    "draws": "gpu-fixed",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "YAGCD: Gekko (PowerPC 750CXe with paired-single FPU), Flipper's TEV is configured, never programmed, EFB RGB8; 640x480 NTSC as VIDEO_GetPreferredMode gives"
+  },
   "lane": "open",
   "toolchain": {
     "name": "devkitPPC, libogc",

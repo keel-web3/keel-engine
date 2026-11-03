@@ -17,6 +17,18 @@
     "install size"
   ],
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "any",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "Steam hardware survey: 64-bit x86-64 or Arm desktops; size and CPU vary"
+  },
   "lane": "store",
   "toolchain": {
     "name": "CMake and clang",

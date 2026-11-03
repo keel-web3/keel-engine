@@ -39,12 +39,27 @@ struct ReturnRange {
   Exact lo, hi;
 };
 
+// One section a build took, for the editor: which layer, and for a group or filter, what it matched on.
+struct SectionUse {
+  std::string layer;    // all, group, class or machine
+  std::string section;  // as written: "3d", "where bits <= 8", "early3d", "ps1"
+  std::string filter;   // the filter it matched with, for a group or `where`
+  std::vector<std::pair<std::string, std::string>> facts;  // the facts that filter read, with this target's values
+};
+
+// `fix PATH generate: MODE`, after every layer: when this path generates on this target, and which section said so.
+struct GenerateLine {
+  std::string path, mode, section;
+};
+
 struct Project {
   std::string target;        // The target applied, or empty.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
   std::vector<std::string> sections;  // The `target` sections applied, class first, as written: ["early3d", "ps1"].
   std::string section_note;           // Set when an old name such as `target n64` stood for a whole class.
+  std::vector<SectionUse> layers;     // The same sections with their layer, all first, the machine's last.
+  std::vector<GenerateLine> generate;
   std::vector<SpriteFix> sprites;
   std::vector<ReturnRange> return_ranges;
   std::vector<NumberFix> number_fixes;  // Filled by the checker: what keeps today's result, where a number rule refuses it.
