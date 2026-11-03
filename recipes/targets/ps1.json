@@ -30,6 +30,17 @@
   "machine": {
     "plat": "ps1"
   },
+  "art": {
+    "style": "textured polygons, Gouraud lit, dithered",
+    "texture": {
+      "page": 64,
+      "panel": 8,
+      "colours": 16,
+      "dither": 12,
+      "grime": 6
+    },
+    "why": "4-bit CLUT textures in VRAM pages, Gouraud shading, the GPU's dither to 15-bit colour, affine mapping and no depth buffer (PSX-SPX: GPU texture pages, CLUTs and the dither flag)"
+  },
   "budgets": {
     "rom": 1572864,
     "ram": 1572864,

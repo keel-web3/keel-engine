@@ -55,6 +55,7 @@ struct TargetProfile {
   std::vector<std::string> tester_files;  // What only the owner can supply, under the tester folder: a BIOS, never ours to hold.
   std::vector<ToolPin> tools;             // What installs on first use: see target_tools.hpp.
   std::string source;  // The file it came from.
+  JsonValue art;       // How art is made for it, as artists for the machine made it: `art` in the profile. See machine_art.hpp.
 };
 
 // A pack adds targets, a builder, a tester, a keel_gpu backend and a platform layer. See compiler/test/standin_pack.
@@ -108,6 +109,7 @@ int build_app(const TargetProfile& t, const Pack* pack, const std::string& entry
 std::string run_shell(const std::string& command, int& status);
 
 int run_targets(const Args& a);
+int run_art_check(const Args& a);  // tools_art.cpp
 // Which target stops a build or a fit, and why. Returns -1 when it may go on.
 int target_gate(const TargetProfile& t, const TargetList& list, const Args& a);
 

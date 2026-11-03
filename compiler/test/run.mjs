@@ -335,6 +335,13 @@ target gbc {
   }
 }
 
+// --- Art by machine: the C++ twin gives what keel-modules' machine-art gives, case for case. ---
+
+{
+  const r = molten('art-check', join(here, 'art/machine-art.cases.json'))
+  check('machine-art: the C++ twin matches the module', r.code === 0, r.out.slice(-600))
+}
+
 // --- A run is a seed and inputs: the same file gives the same tables and ticks. ---
 
 {

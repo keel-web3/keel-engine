@@ -41,6 +41,17 @@
   "machine": {
     "plat": "n64"
   },
+  "art": {
+    "style": "small filtered textures, Gouraud lit, fogged",
+    "texture": {
+      "page": 64,
+      "panel": 8,
+      "colours": 16,
+      "dither": 0,
+      "grime": 3
+    },
+    "why": "4 KB of TMEM, so small CI4 textures with a TLUT, bilinear filtering, Gouraud shade and fog in the blender (N64brew: RDP, TMEM and the colour combiner)"
+  },
   "tools": [
     {
       "id": "libdragon",

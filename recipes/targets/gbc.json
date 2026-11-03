@@ -43,6 +43,27 @@
     "lcc": "",
     "link": "-Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yC -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000"
   },
+  "art": {
+    "style": "8-bit tiles, hand-pixelled",
+    "colour": "rgb555",
+    "sprite": {
+      "cover": 4,
+      "outline": "outside",
+      "shadow": 70,
+      "rim": 256,
+      "accent": "trim"
+    },
+    "backdrop": {
+      "width": 32,
+      "height": 32,
+      "attr": 8,
+      "tiles": 160,
+      "nebulae": 2,
+      "floor": 150,
+      "stars": 61
+    },
+    "why": "15-bit colour, 8 sprite and 8 background palettes of 4, a palette and a bank a background tile (Pan Docs: CGB registers, VRAM banks)"
+  },
   "tools": [
     {
       "id": "gbdk-2020",

@@ -17,6 +17,7 @@
 #include "early3d.hpp"
 #include "format.hpp"
 #include "lower_c.hpp"
+#include "machine_art.hpp"
 #include "target.hpp"
 #include "targets.hpp"
 #include "lower_ts.hpp"
@@ -35,6 +36,9 @@ struct Sheet {
   std::vector<std::array<uint8_t, 4>> map;     // Per view: tile, attr, tile, attr.
   std::array<uint16_t, 4> palette{};
   int palette_index = 0;
+  bool coded = false;  // The palette is in the machine's own codes already, from its art rules.
+  art::Design design;
+  int seed = 0;
 };
 
 uint16_t rgb555(double r, double g, double b) {
@@ -106,6 +110,89 @@ std::vector<uint8_t> top_view(const std::vector<float>& art, int size, int view,
     }
   }
   return out;
+}
+
+// What a pixel artist works from, at the sprite's own size: how much of each pixel the model covers, the paint seen
+// most there, and how much that surface faces a light at the screen's upper left. The view turns as top_view's does.
+art::SpriteSamples top_samples(const std::vector<float>& art, int size, int view, int views) {
+  const int fine = 4;
+  const int side = size * fine;
+  std::vector<int> paint(size_t(side) * size_t(side), -1), light(paint.size(), 0);
+  std::vector<int64_t> depth(paint.size(), INT64_MIN);
+  size_t count = art.size() / 8;
+  double reach = 1;
+  for (size_t i = 0; i < count; i += 1) reach = std::max(reach, std::hypot(double(art[i * 8]), double(art[i * 8 + 2])));
+  double scale = (double(side) / 2.0 - double(fine)) / reach;
+  double turn = 2.0 * M_PI * double(view) / double(views);
+  double c = std::cos(turn), s = std::sin(turn);
+  const double lx = -0.45, ly = -0.45, lz = 0.77;
+  for (size_t i = 0; i + 2 < count; i += 3) {
+    double sx[3], sy[3], n[3] = {0, 0, 0};
+    int64_t h[3];
+    for (int k = 0; k < 3; k += 1) {
+      const float* f = art.data() + (i + size_t(k)) * 8;
+      sx[k] = (-f[2] * c - f[0] * s) * scale + double(side) / 2.0;
+      sy[k] = (-f[2] * s + f[0] * c) * scale + double(side) / 2.0;
+      h[k] = int64_t(f[1] * 4096.0);
+      n[0] += -f[5] * c - f[3] * s;
+      n[1] += -f[5] * s + f[3] * c;
+      n[2] += f[4];
+    }
+    double len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    int lit = len == 0 ? 128 : std::clamp(int((n[0] * lx + n[1] * ly + n[2] * lz) / len * 255.0), 0, 255);
+    double area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sy[1] - sy[0]) * (sx[2] - sx[0]);
+    if (area == 0) continue;
+    int x0 = std::max(int(std::floor(std::min({sx[0], sx[1], sx[2]}))), 0), x1 = std::min(int(std::ceil(std::max({sx[0], sx[1], sx[2]}))), side - 1);
+    int y0 = std::max(int(std::floor(std::min({sy[0], sy[1], sy[2]}))), 0), y1 = std::min(int(std::ceil(std::max({sy[0], sy[1], sy[2]}))), side - 1);
+    int code = int(art[i * 8 + 7]);
+    for (int y = y0; y <= y1; y += 1) {
+      for (int x = x0; x <= x1; x += 1) {
+        double px = x + 0.5, py = y + 0.5;
+        double a0 = ((sx[2] - sx[1]) * (py - sy[1]) - (sy[2] - sy[1]) * (px - sx[1])) / area;
+        double a1 = ((sx[0] - sx[2]) * (py - sy[2]) - (sy[0] - sy[2]) * (px - sx[2])) / area;
+        double a2 = 1.0 - a0 - a1;
+        if (a0 < 0 || a1 < 0 || a2 < 0) continue;
+        int64_t z = int64_t(a0 * double(h[0]) + a1 * double(h[1]) + a2 * double(h[2]));
+        size_t at = size_t(y) * size_t(side) + size_t(x);
+        if (z < depth[at]) continue;
+        depth[at] = z;
+        paint[at] = std::clamp(code, 0, 4);
+        light[at] = lit;
+      }
+    }
+  }
+  art::SpriteSamples out;
+  out.size = size;
+  out.full = fine * fine;
+  for (int y = 0; y < size; y += 1) {
+    for (int x = 0; x < size; x += 1) {
+      int tally[5] = {0, 0, 0, 0, 0}, covered = 0, sum = 0;
+      for (int j = 0; j < fine; j += 1) {
+        for (int i = 0; i < fine; i += 1) {
+          size_t at = size_t(y * fine + j) * size_t(side) + size_t(x * fine + i);
+          if (paint[at] < 0) continue;
+          covered += 1;
+          tally[paint[at]] += 1;
+          sum += light[at];
+        }
+      }
+      int most = 0;
+      for (int k = 1; k < 5; k += 1) most = tally[k] > tally[most] ? k : most;
+      out.cover.push_back(covered);
+      out.paint.push_back(most);
+      out.light.push_back(covered == 0 ? 0 : sum / covered);
+    }
+  }
+  return out;
+}
+
+art::Design design_of(const std::vector<double>& colours) {
+  auto one = [&](size_t i) { return colours.size() > i ? std::clamp(int(colours[i] * 255.0 + 0.5), 0, 255) : 128; };
+  art::Design d;
+  d.hull = {one(0), one(1), one(2)};
+  d.trim = {one(3), one(4), one(5)};
+  d.glow = {one(6), one(7), one(8)};
+  return d;
 }
 
 std::array<uint8_t, 32> half_of(const std::vector<uint8_t>& px, int size, int left) {
@@ -193,7 +280,7 @@ int place_half(Sheet& sheet, const std::array<uint8_t, 32>& half, uint8_t& attr,
   return int(sheet.tiles.size()) - 1;
 }
 
-int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& sheet, const Look& look) {
+int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& sheet, const Look& look, const JsonValue& rules) {
   std::vector<float> art;
   std::vector<double> colours;
   std::string saved = active_target();
@@ -208,8 +295,23 @@ int bake(const std::string& entry, const SpriteFix& fix, const Args& a, Sheet& s
   } else {
     sheet.palette = {uint16_t(0), rgb555(0.5, 0.5, 0.55), rgb555(0.25, 0.25, 0.3), rgb555(1, 1, 0.8)};
   }
+  const JsonValue* sprite = rules.find("sprite");
+  sheet.design = design_of(colours);
+  for (const auto& [name, value] : fix.args) {
+    if (name == "seed") sheet.seed = std::atoi(value.c_str());
+  }
+  if (sprite != nullptr) {
+    std::vector<int> ramp = art::sprite_ramp(rules.str("colour"), sheet.design, art::sprite_rules(sprite).accent);
+    for (size_t i = 0; i < 4; i += 1) sheet.palette[i] = uint16_t(ramp[i]);
+    sheet.coded = true;
+  }
   for (int v = 0; v < sheet.views; v += 1) {
-    std::vector<uint8_t> px = top_view(art, 16, v, sheet.views);
+    std::vector<uint8_t> px;
+    if (sprite != nullptr) {
+      for (int p : art::pixel_sprite(top_samples(art, 16, v, sheet.views), art::sprite_rules(sprite))) px.push_back(uint8_t(p));
+    } else {
+      px = top_view(art, 16, v, sheet.views);
+    }
     std::array<uint8_t, 4> line{};
     for (int side = 0; side < 2; side += 1) {
       uint8_t attr = 0;
@@ -238,7 +340,7 @@ std::string sheets_header(std::vector<Sheet>& sheets, long long& tile_count, lon
   std::string tiles, map, at, views, runs;
   int tile_base = 0, map_base = 0;
   for (Sheet& s : sheets) {
-    if (look.colour != "rgb555") {
+    if (look.colour != "rgb555" && !s.coded) {
       for (uint16_t& c : s.palette) c = uint16_t(machine_colour(c, look));
     }
     if (look.colour == "mono") s.palette = {};
@@ -269,9 +371,69 @@ std::string sheets_header(std::vector<Sheet>& sheets, long long& tile_count, lon
   return out;
 }
 
+// The backdrop as an 8-bit artist builds it, from machine_art: tiles, a map, attributes and palettes, for the two
+// machines whose runtime can show one. The GBC keeps its tiles in VRAM bank 1 with a palette a tile; the NES takes a
+// palette a 16x16 block, and its map repeats every eight rows, as its scroll does.
+std::string backdrop_header(const std::vector<Sheet>& sheets, const JsonValue& rules, const std::string& plat, long long& count, std::string& problem) {
+  const JsonValue* block = rules.find("backdrop");
+  if (block == nullptr || sheets.empty()) return "";
+  bool nes = plat == "NES";
+  if (!nes && plat != "GBC") {
+    problem = "a backdrop is drawn only on the GBC and the NES so far";
+    return "";
+  }
+  art::BackdropRules r = art::backdrop_rules(block);
+  if (r.width != 32 || (nes ? r.height != 8 || r.attr != 16 : r.height != 32 || r.attr != 8)) {
+    problem = nes ? "an NES backdrop is 32 by 8 tiles with 16-pixel attributes" : "a GBC backdrop is 32 by 32 tiles with 8-pixel attributes";
+    return "";
+  }
+  const Sheet* from = &sheets.back();
+  for (const Sheet& s : sheets) {
+    if (s.name == "station") from = &s;
+  }
+  art::Backdrop b = art::backdrop(r, from->seed);
+  std::vector<std::vector<int>> pals = art::backdrop_ramps(rules.str("colour"), from->design, r.nebulae);
+  count = (long long)b.tiles.size();
+  std::string tiles, map, attr, pal;
+  for (const auto& t : b.tiles) {
+    std::vector<uint8_t> bytes;
+    for (int y = 0; y < 8; y += 1) {
+      uint8_t low = 0, high = 0;
+      for (int x = 0; x < 8; x += 1) {
+        int v = t[size_t(y * 8 + x)];
+        low = uint8_t(low | ((v & 1) << (7 - x)));
+        high = uint8_t(high | (((v >> 1) & 1) << (7 - x)));
+      }
+      bytes.push_back(low);
+      bytes.push_back(high);
+    }
+    tiles += bytes_text(bytes.data(), bytes.size());
+  }
+  for (size_t i = 0; i < b.map.size(); i += 1) map += std::to_string(b.map[i]) + (i % 32 == 31 ? ",\n" : ",");
+  if (nes) {
+    // As the PPU holds them: a byte a 32x32 block, its four 16x16 quarters in two bits each, eight blocks a row.
+    auto cell = [&](int col, int row) { return row >= 15 ? 0 : b.attrs[size_t((row % 4) * 16 + col)]; };
+    for (int by = 0; by < 8; by += 1) {
+      for (int bx = 0; bx < 8; bx += 1) {
+        int v = cell(bx * 2, by * 2) | (cell(bx * 2 + 1, by * 2) << 2) | (cell(bx * 2, by * 2 + 1) << 4) | (cell(bx * 2 + 1, by * 2 + 1) << 6);
+        attr += std::to_string(v) + ",";
+      }
+      attr += "\n";
+    }
+  } else {
+    for (size_t i = 0; i < b.attrs.size(); i += 1) attr += std::to_string((b.attrs[i] == 0 ? 0 : b.attrs[i] + 1) | 0x08) + (i % 32 == 31 ? ",\n" : ",");
+  }
+  for (const auto& p : pals) pal += "{" + std::to_string(p[0]) + "," + std::to_string(p[1]) + "," + std::to_string(p[2]) + "," + std::to_string(p[3]) + "},\n";
+  std::string out = "// The backdrop, from machine_art with this target's `art.backdrop` rules.\n#define RT_BACKDROP 1\n";
+  out += "#define BACK_TILES " + std::to_string(b.tiles.size()) + "\n#define BACK_PALETTES " + std::to_string(pals.size()) + "\n#define BACK_H " + std::to_string(r.height) + "\n";
+  out += "static const uint8_t back_tiles[] = {\n" + tiles + "};\nstatic const uint8_t back_map[] = {\n" + map + "};\nstatic const uint8_t back_attr[] = {\n" + attr + "};\n";
+  out += std::string(nes ? "static const uint8_t" : "static const uint16_t") + " back_pal[][4] = {\n" + pal + "};\n";
+  return out;
+}
+
 struct Built {
   LoweredC lowered;
-  long long tiles = 0, palettes = 0;
+  long long tiles = 0, palettes = 0, backdrop = 0;
   Compiled machine;
 };
 
@@ -319,7 +481,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   }
   std::vector<Sheet> sheets(project.sprites.size());
   for (size_t i = 0; i < sheets.size(); i += 1) {
-    int code = bake(entry, project.sprites[i], a, sheets[i], look_of(job.target));
+    int code = bake(entry, project.sprites[i], a, sheets[i], look_of(job.target), job.target.art);
     if (code != -1) return code;
   }
   std::string seed = replay != nullptr ? std::to_string(replay->num("seed")) : "7";
@@ -329,8 +491,11 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   std::ofstream(dir / "game.c", std::ios::binary) << "#define MOLTEN_SEED " << seed << "UL\n" << b.lowered.text;
   std::ofstream(dir / "rt.h", std::ios::binary) << kTilesHeader;
   std::ofstream(dir / "rt.c", std::ios::binary) << kTilesRuntime;
-  std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes, look_of(job.target));
   auto plat = job.target.machine.find("plat");
+  std::string problem;
+  std::string back = backdrop_header(sheets, job.target.art, plat == job.target.machine.end() ? "" : plat->second, b.backdrop, problem);
+  if (!problem.empty()) return tool_error(Code::MOL0517, entry, problem, a.json);
+  std::ofstream(dir / "sheets.h", std::ios::binary) << sheets_header(sheets, b.tiles, b.palettes, look_of(job.target)) << back;
   std::ofstream(dir / "machine.h", std::ios::binary) << "#define RT_" << (plat == job.target.machine.end() ? std::string("HOST") : plat->second) << " 1\n" << (b.lowered.text.find("rt_wrap32(") != std::string::npos || b.lowered.text.find("rt_div32(") != std::string::npos || b.lowered.text.find("rt_rem32(") != std::string::npos || b.lowered.text.find("rt_udiv32(") != std::string::npos || b.lowered.text.find("rt_urem32(") != std::string::npos || b.lowered.text.find("rt_clz32(") != std::string::npos || b.lowered.text.find("rt_rotl32(") != std::string::npos || b.lowered.text.find("rt_wrap_range(") != std::string::npos ? "#define RT_WRAP32 1\n" : "") << (b.lowered.text.find("rt_clamp") != std::string::npos || b.lowered.text.find("rt_step_down(") != std::string::npos || b.lowered.text.find("rt_step32(") != std::string::npos || b.lowered.text.find("rt_min32(") != std::string::npos || b.lowered.text.find("rt_max32(") != std::string::npos || b.lowered.text.find("rt_rdiv32(") != std::string::npos ? "#define RT_NUMBERS 1\n" : "");
   std::ofstream(dir / "replay.h", std::ios::binary) << replay_header(replay, frames, stride);
   JsonValue manifest;
@@ -466,6 +631,7 @@ int plan_fit(const Job& job, const std::string& entry, Project& project, const s
       {"sprites", used, budget, "hardware sprites, keep times what each row draws"},
       {"palettes", all.palettes, limit("palettes"), "sprite palettes"},
   };
+  if (const JsonValue* back = job.target.art.find("backdrop")) out.limits.push_back({"backdrop", all.backdrop, back->num("tiles"), "backdrop tiles, as the art rules allow"});
   return -1;
 }
 
