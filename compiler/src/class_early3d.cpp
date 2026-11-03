@@ -985,12 +985,27 @@ int art_of_early3d(const TargetProfile& t, const std::string& entry, const Args&
     sprites.kind = JsonValue::Arr;
     JsonValue& meshes = side.set("meshes");
     meshes.kind = JsonValue::Arr;
+    // What each adds to the build, as sheets.c holds it: packed pixels and a palette, a mesh's vertices, colours and uvs.
+    auto mesh_bytes = [](const Level& l) {
+      long long n = (long long)l.uv.size() * 6 + (long long)l.shade.size() * 9;
+      for (const Tri& t : l.tris) n += (long long)t.p.size() * 2 + (long long)t.rgb.size();
+      return n;
+    };
+    long long bake = 0;
     for (const Baked& b : art.sheets) {
       sprites.items.push_back(art_picture(b.name, b.size, b.size * b.views, unpack(plat, b.pixels, b.palette, true)));
       sprites.items.back().set("views") = json_number(b.views);
-      if (b.near >= 0) meshes.items.push_back(mesh_of(art.meshes[size_t(b.near)], b.name));
-      if (b.far >= 0) meshes.items.push_back(mesh_of(art.meshes[size_t(b.far)], b.name + " far"));
+      sprites.items.back().set("bytes") = json_number((long long)b.pixels.size() + 32);
+      bake += (long long)b.pixels.size() + 32;
+      for (int at : {b.near, b.far}) {
+        if (at < 0) continue;
+        meshes.items.push_back(mesh_of(art.meshes[size_t(at)], at == b.near ? b.name : b.name + " far"));
+        meshes.items.back().set("bytes") = json_number(mesh_bytes(art.meshes[size_t(at)]));
+        bake += mesh_bytes(art.meshes[size_t(at)]);
+      }
     }
+    for (const Page& p : art.pages) bake += (long long)p.pixels.size() + 32;
+    side.set("bakeBytes") = json_number(bake);
     JsonValue& pages = side.set("pages");
     pages.kind = JsonValue::Arr;
     for (size_t i = 0; i < art.pages.size(); i += 1) pages.items.push_back(art_picture(art.sheets.size() > i ? art.sheets[i].name : "page", art.page_size, art.page_size, unpack(plat, art.pages[i].pixels, art.pages[i].palette, false)));

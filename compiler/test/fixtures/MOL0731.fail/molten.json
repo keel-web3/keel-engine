@@ -1,0 +1,7 @@
+{
+  "schema": "molten-project@2",
+  "name": "demo",
+  "entry": "main.mol",
+  "prefix": "demo",
+  "replay": "replays/missing.replay.json"
+}

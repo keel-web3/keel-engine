@@ -1,4 +1,5 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
+#include "project_file.hpp"
 #include "tools.hpp"
 #include "lower_ts.hpp"
 #include "target.hpp"
@@ -98,8 +99,7 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
     stubs.insert(lowered[m].world.stubs.begin(), lowered[m].world.stubs.end());
   }
   if (!problems.empty()) return report(problems, json, "error", false);
-  std::string host_path = (fs::path(entry).parent_path() / fs::path(entry).stem()).string() + ".host.hpp";
-  if (fs::path(entry).parent_path().empty()) host_path = fs::path(entry).stem().string() + ".host.hpp";
+  std::string host_path = sidecar_path(entry, ".host.hpp");
   bool has_host = false;
   std::string host = read_file(host_path, &has_host);
   if (!has_host && !stubs.empty()) {
@@ -118,7 +118,7 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
     if (!refused.empty()) return report(refused, json, "error", false);
     fs::path dir = cache_dir() / ("ts-" + sha256(ts.code + ts_runtime_for(ts.code) + kTsRunMain).substr(0, 24));
     std::string error;
-    if (!write_ts_run(ts, dir.string(), read_file((fs::path(entry).parent_path() / (fs::path(entry).stem().string() + ".host.js")).string()), error)) return tool_error(Code::MOL0612, entry, error, json);
+    if (!write_ts_run(ts, dir.string(), read_file(sidecar_path(entry, ".host.js")), error)) return tool_error(Code::MOL0612, entry, error, json);
     out.entry = entry;
     out.exe = (dir / "run").string();
     out.source = now_digest(project, host);
@@ -656,8 +656,11 @@ Code broken_code(const std::string& line) {
 
 int run_replay(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.plain.size() != 1) return usage("replay takes one file", a.json);
-  std::string file = a.plain[0];
+  // No file in a project: the replay its molten.json names.
+  ProjectFile project = a.plain.empty() ? find_project_file(".") : ProjectFile{};
+  bool by_project = a.plain.empty() && project.found && project.error.empty() && !project.replay.empty();
+  if (a.plain.size() != 1 && !by_project) return usage("replay takes one file", a.json);
+  std::string file = by_project ? project.replay : a.plain[0];
   JsonValue replay;
   std::string why;
   if (!load_replay(file, replay, why)) return tool_error(Code::MOL0614, file, why, a.json);
@@ -753,7 +756,11 @@ int run_test(const Args& a) {
   if (a.plain.size() > 1) return usage("test takes an entry .mol", a.json);
   std::string entry = a.plain.empty() ? "" : a.plain[0];
   if (entry.empty()) {
-    // The entry a replay here names.
+    // A project's entry, else the entry a replay here names.
+    ProjectFile project = find_project_file(".");
+    if (project.found && project.error.empty() && !project.entry.empty()) entry = project.entry;
+  }
+  if (entry.empty()) {
     std::error_code ec;
     for (const auto& e : fs::directory_iterator(".", ec)) {
       std::string name = e.path().filename().string();
@@ -766,8 +773,7 @@ int run_test(const Args& a) {
   Slice slice;
   int code = build_slice(entry, a.json, slice);
   if (code != -1) return code;
-  fs::path dir = fs::path(entry).parent_path();
-  if (dir.empty()) dir = ".";
+  fs::path dir = replays_folder(entry);
   std::vector<std::string> files;
   std::error_code ec;
   for (const auto& e : fs::directory_iterator(dir, ec)) {

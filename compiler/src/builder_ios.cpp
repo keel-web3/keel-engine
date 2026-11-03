@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "project_file.hpp"
 #include "targets.hpp"
 
 namespace fs = std::filesystem;
@@ -65,8 +66,7 @@ int ios_compile(const std::string& out_dir, const std::string& entry, const Targ
   fs::path native = fs::path(target_list().folder).parent_path().parent_path() / "native";
 
   // Beside the entry, or named, or the plain one: state and no picture of its own.
-  fs::path entry_path = fs::absolute(entry);
-  fs::path glue = entry_path.parent_path() / (entry_path.stem().string() + ".app.cpp");
+  fs::path glue = fs::absolute(sidecar_path(entry, ".app.cpp"));
   if (const char* env = std::getenv("KEEL_APP_GLUE"); env != nullptr && *env != 0) glue = fs::absolute(env);
   if (!fs::exists(glue)) glue = native / "platform/ios/src/plain.app.cpp";
 

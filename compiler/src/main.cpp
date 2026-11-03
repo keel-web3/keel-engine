@@ -41,6 +41,11 @@ static const char* const kHelp =
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten lint PATH... [--fix] [--deny CODES] [--allow CODES] [--json]   names, layout and a few code rules, MOL07xx;\n"
     "                                           --fix makes only the changes where every use is known\n"
+    "molten project [PATH] [--json]             a game as an editor opens it: entry, modules, targets and their sections,\n"
+    "                                           replays and assets, from molten.json; says what it lists that isn't there\n"
+    "molten new FOLDER [--example ID | --from FOLDER] [--name N] [--title T]   a project: an empty game that builds and plays,\n"
+    "                                           or a copy of an example made the user's own\n"
+    "molten examples [--json]                   the examples there are to start from (examples.json)\n"
     "molten lsp                                 the language server, over stdio: diagnostics, fixes, format, definition,\n"
     "                                           references, rename, hover, outline and completion\n"
     "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
@@ -70,7 +75,8 @@ static const char* const kHelp =
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
-    "molten targets [ENTRY] [--check] [--json]   each target, its class, its toolchain and what's proven; --check looks on the PC\n"
+    "molten targets [ENTRY] [--facts] [--where F] [--check] [--json]   each target, its class, toolchain and what's proven; ENTRY: the\n"
+    "                                           sections each takes; --facts: its hardware; --where: the targets a filter reaches\n"
     "molten tools install|list|remove|update [TARGET] [--json]   a target's pinned toolchain and tester, in ~/.keel/tools or KEEL_TOOLS_DIR;\n"
     "                                           build --target installs what's missing on first use; --json streams keel-tools@1\n"
     "molten codes [--json]                      the diagnostics catalog\n";
@@ -83,6 +89,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--write") a.write = true;
     else if (s == "--numbers") a.numbers = true;
     else if (s == "--sections") a.sections = true;
+    else if (s == "--facts") a.opts["facts"] = "yes";
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--keep-all") a.keep_all = true;
@@ -103,7 +110,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -189,7 +196,11 @@ int run_check(const Args& a) {
       Project cut;
       Diagnostics found;
       if (load_project(paths, cut, found)) check_project(cut, found);
-      for (auto& item : all_errors(cut, found)) items.push_back(item);
+      // A group plays many targets, and one line wrong on each is one line wrong.
+      for (auto& item : all_errors(cut, found)) {
+        auto same = [&](const auto& x) { return x.second == item.second && x.first.code == item.first.code && x.first.message == item.first.message && x.first.span.line == item.first.span.line && x.first.span.col == item.first.span.col; };
+        if (std::none_of(items.begin(), items.end(), same)) items.push_back(item);
+      }
     }
     set_active_section("");
   }
@@ -644,6 +655,9 @@ int main(int argc, char** argv) {
   if (command == "outline") return run_outline(args);
   if (command == "lint") return run_lint(args);
   if (command == "lsp") return run_lsp(args);
+  if (command == "project") return run_project(args);
+  if (command == "new") return run_new(args);
+  if (command == "examples") return run_examples(args);
   if (command == "build") return run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);

@@ -18,6 +18,18 @@
   ],
   "pack": "sony",
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "AMD Zen 2 (x86-64)",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "Sony: PS5 specifications, eight Zen 2 cores; the modern class draws at the device's size"
+  },
   "lane": "licensed",
   "toolchain": {
     "name": "Sony's SDK",

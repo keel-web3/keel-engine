@@ -1,0 +1,8 @@
+{
+  "schema": "molten-project@2",
+  "name": "demo",
+  "title": "Demo",
+  "entry": "main.mol",
+  "prefix": "demo",
+  "saves": "demo"
+}

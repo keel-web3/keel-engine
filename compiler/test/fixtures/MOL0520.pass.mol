@@ -1,0 +1,4 @@
+module fixture
+
+target where bits <= 8 and draws == tiles {
+}

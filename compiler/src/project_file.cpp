@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <cstring>
+#include <set>
 #include <sstream>
 
 #include "diag.hpp"
@@ -50,26 +52,115 @@ ProjectFile read_project_file(const fs::path& file) {
     p.error = "it isn't a JSON object";
     return p;
   }
+  std::string schema = j.str("schema");
+  if (schema == "molten-project@2") p.version = 2;
+  else if (schema != "molten-project@1") {
+    p.error = "schema is \"molten-project@2\" (or @1)";
+    return p;
+  }
+  static const std::set<std::string> v1 = {"schema", "root", "prefix", "paths", "lint"};
+  static const std::set<std::string> v2 = {"schema", "name", "title", "entry", "root", "prefix", "paths", "host", "targets",
+                                           "replays", "replay", "assets", "saves", "lint"};
+  const std::set<std::string>& fields = p.version == 2 ? v2 : v1;
   for (const auto& [name, value] : j.fields) {
-    if (name != "schema" && name != "root" && name != "prefix" && name != "paths" && name != "lint") {
-      p.error = "it has a field `" + name + "`, and the fields are schema, root, prefix, paths and lint";
+    if (fields.count(name) == 0) {
+      std::string list;
+      for (const std::string& f : fields) list += (list.empty() ? "" : ", ") + f;
+      p.error = "it has a field `" + name + "`, and the fields of " + schema + " are " + list;
       return p;
     }
-    if (name != "lint" && name != "paths" && value.kind != JsonValue::Str) {
+    if (name != "lint" && name != "paths" && name != "targets" && value.kind != JsonValue::Str) {
       p.error = "`" + name + "` is a string";
       return p;
     }
   }
-  if (j.str("schema") != "molten-project@1") {
-    p.error = "schema is \"molten-project@1\"";
-    return p;
+  p.dir = file.parent_path().string();
+  // A path in the file, from its folder.
+  auto inside = [&](const std::string& field, const std::string& value, std::string& into) {
+    if (value.empty() || fs::path(value).is_absolute()) {
+      p.error = field + " is a path relative to molten.json";
+      return false;
+    }
+    into = (file.parent_path() / value).lexically_normal().string();
+    if (into.size() > 1 && into.back() == '/') into.pop_back();
+    return true;
+  };
+  if (p.version == 2) {
+    p.name = j.str("name");
+    p.title = j.str("title");
+    auto word = [](const std::string& s, const char* also) {
+      if (s.empty() || !(s[0] >= 'a' && s[0] <= 'z')) return false;
+      for (char c : s) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || std::strchr(also, c) != nullptr)) return false;
+      }
+      return true;
+    };
+    if (!word(p.name, "_-")) {
+      p.error = "name is the project's id: lower case, digits, `_` and `-`, such as \"space\"";
+      return p;
+    }
+    if (j.find("entry") == nullptr) {
+      p.error = "entry names the file a build starts at, such as \"src/game.mol\"";
+      return p;
+    }
+    if (!inside("entry", j.str("entry"), p.entry)) return p;
+    for (const char* field : {"host", "replays", "replay", "assets"}) {
+      std::string& into = std::string(field) == "host" ? p.host : std::string(field) == "replays" ? p.replays : std::string(field) == "replay" ? p.replay : p.assets;
+      if (j.find(field) != nullptr && !inside(field, j.str(field), into)) return p;
+    }
+    std::string entry_dir = fs::path(p.entry).parent_path().string();
+    if (p.host.empty()) p.host = entry_dir;
+    if (p.replays.empty()) p.replays = entry_dir;
+    p.saves = j.str("saves");
+    if (j.find("saves") != nullptr && !word(p.saves, ".-_")) {
+      p.error = "saves is the id saved games keep under: lower case, digits, `.`, `-` and `_`, such as \"keel.space\"";
+      return p;
+    }
+    if (const JsonValue* targets = j.find("targets"); targets != nullptr) {
+      if (targets->kind != JsonValue::Arr) {
+        p.error = "targets is a list: a machine, class or lane by name, or {\"target\", \"entry\", \"replay\"}";
+        return p;
+      }
+      for (size_t i = 0; i < targets->items.size(); i += 1) {
+        const JsonValue& t = targets->items[i];
+        std::string at = "targets[" + std::to_string(i) + "]";
+        ProjectTarget want;
+        if (t.kind == JsonValue::Str) {
+          want.name = t.text;
+        } else if (t.kind == JsonValue::Obj) {
+          for (const auto& [name, value] : t.fields) {
+            if (name != "target" && name != "entry" && name != "replay") {
+              p.error = at + " has a field `" + name + "`, and a target's fields are target, entry and replay";
+              return p;
+            }
+            if (value.kind != JsonValue::Str) {
+              p.error = at + "." + name + " is a string";
+              return p;
+            }
+          }
+          want.name = t.str("target");
+          if (t.find("entry") != nullptr && !inside(at + ".entry", t.str("entry"), want.entry)) return p;
+          if (t.find("replay") != nullptr && !inside(at + ".replay", t.str("replay"), want.replay)) return p;
+        }
+        if (want.name.empty()) {
+          p.error = at + " names a target, such as \"gbc\", a class such as \"tiles-8\", or a lane such as \"store\"";
+          return p;
+        }
+        p.targets.push_back(want);
+      }
+    }
   }
-  std::string root = j.find("root") != nullptr ? j.str("root") : ".";
-  if (root.empty() || fs::path(root).is_absolute()) {
+  std::string root = j.find("root") != nullptr ? j.str("root") : "";
+  if (j.find("root") != nullptr && (root.empty() || fs::path(root).is_absolute())) {
     p.error = "root is a folder relative to molten.json";
     return p;
   }
-  p.root = (file.parent_path() / root).lexically_normal().string();
+  // @2 roots modules at the entry's folder unless it says otherwise.
+  if (root.empty()) {
+    p.root = p.version == 2 ? fs::path(p.entry).parent_path().string() : file.parent_path().lexically_normal().string();
+  } else {
+    p.root = (file.parent_path() / root).lexically_normal().string();
+  }
   if (!p.root.empty() && p.root.back() == '/') p.root.pop_back();
   p.prefix = j.str("prefix");
   if (const JsonValue* paths = j.find("paths"); paths != nullptr) {
@@ -143,6 +234,13 @@ ProjectFile find_project_file(const std::string& path) {
       relative(p.path);
       if (!p.root.empty()) relative(p.root);
       for (std::string& folder : p.paths) relative(folder);
+      for (std::string* s : {&p.dir, &p.entry, &p.host, &p.replays, &p.replay, &p.assets}) {
+        if (!s->empty()) relative(*s);
+      }
+      for (ProjectTarget& t : p.targets) {
+        if (!t.entry.empty()) relative(t.entry);
+        if (!t.replay.empty()) relative(t.replay);
+      }
       return p;
     }
     // The top of a repository ends the walk, so a project never picks up a file from a folder it sits in.
@@ -163,6 +261,34 @@ std::string module_path(const ProjectFile& project, const std::string& name) {
   std::replace(rest.begin(), rest.end(), '.', '/');
   return (fs::path(project.root) / (rest + ".mol")).lexically_normal().string();
 }
+
+std::string exe_path();
+
+namespace {
+bool is_engine(const fs::path& at) {
+  std::error_code ec;
+  return fs::is_directory(at / "compiler" / "examples", ec) && fs::is_directory(at / "recipes" / "targets", ec);
+}
+}  // namespace
+
+std::string engine_folder() {
+  std::error_code ec;
+  if (const char* env = std::getenv("KEEL_ENGINE"); env != nullptr && *env != 0 && is_engine(env)) return fs::path(env).lexically_normal().string();
+  fs::path at = fs::weakly_canonical(exe_path(), ec);
+  while (!at.empty() && at != at.parent_path()) {
+    at = at.parent_path();
+    if (is_engine(at)) return at.string();
+  }
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != 0) {
+    fs::path installed = fs::path(home) / ".keel" / "engine";
+    if (is_engine(installed)) return fs::weakly_canonical(installed, ec).string();
+  }
+  return "";
+}
+
+const char* const kEngineHelp =
+    "molten looks for the engine (its recipes/targets and compiler/examples) in KEEL_ENGINE, then the checkout it was "
+    "built in, then ~/.keel/engine: set KEEL_ENGINE, or link ~/.keel/engine to a keel-engine checkout";
 
 std::string expand_vars(const std::string& text, std::string& error) {
   std::string out;
@@ -185,8 +311,15 @@ std::string expand_vars(const std::string& text, std::string& error) {
       name = name.substr(0, dash);
       has_fallback = true;
     }
-    const char* value = name.empty() ? nullptr : std::getenv(name.c_str());
-    if (value == nullptr || *value == 0) {
+    const char* env = name.empty() ? nullptr : std::getenv(name.c_str());
+    std::string value = env != nullptr ? env : "";
+    // KEEL_ENGINE unset: the engine this molten came from, else the one installed at ~/.keel/engine.
+    if (value.empty() && name == "KEEL_ENGINE") value = engine_folder();
+    if (value.empty() && name == "KEEL_ENGINE" && !has_fallback) {
+      error = std::string("uses ${KEEL_ENGINE}, and there's no engine: ") + kEngineHelp;
+      return "";
+    }
+    if (value.empty()) {
       if (has_fallback) {
         out += fallback;
         i = end;
@@ -199,6 +332,26 @@ std::string expand_vars(const std::string& text, std::string& error) {
     i = end;
   }
   return out;
+}
+
+std::string sidecar_path(const std::string& entry, const std::string& suffix) {
+  fs::path e(entry);
+  std::string name = e.stem().string() + suffix;
+  ProjectFile p = find_project_file(entry);
+  std::error_code ec;
+  if (p.found && p.error.empty() && !p.host.empty()) {
+    fs::path there = fs::path(p.host) / name;
+    if (fs::exists(there, ec)) return there.string();
+  }
+  return e.parent_path().empty() ? name : (e.parent_path() / name).string();
+}
+
+std::string replays_folder(const std::string& entry) {
+  ProjectFile p = find_project_file(entry);
+  std::error_code ec;
+  if (p.found && p.error.empty() && !p.replays.empty() && fs::is_directory(p.replays, ec)) return p.replays;
+  std::string dir = fs::path(entry).parent_path().string();
+  return dir.empty() ? "." : dir;
 }
 
 bool from_module_path(const ProjectFile& project, const std::string& file) {

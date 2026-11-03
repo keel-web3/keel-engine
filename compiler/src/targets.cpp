@@ -1,4 +1,5 @@
 // `molten targets`, and the files behind it: profiles, classes and packs.
+#include "project_file.hpp"
 #include "targets.hpp"
 
 #include <sys/wait.h>
@@ -16,6 +17,7 @@
 
 #include "check.hpp"
 #include "target.hpp"
+#include "target_groups.hpp"
 #include "target_tools.hpp"
 #include "tiles16.hpp"
 
@@ -76,6 +78,31 @@ void report_sections(const Project& project, JsonValue& out) {
   list.kind = JsonValue::Arr;
   for (const std::string& s : project.sections) list.items.push_back(json_text(s));
   if (!project.section_note.empty()) out.set("sectionNote") = json_text(project.section_note);
+  JsonValue& layers = out.set("layers");
+  layers.kind = JsonValue::Arr;
+  for (const SectionUse& use : project.layers) {
+    JsonValue v;
+    v.set("layer") = json_text(use.layer);
+    v.set("section") = json_text(use.section);
+    if (!use.filter.empty() || use.layer == "all") {
+      v.set("filter") = json_text(use.filter);
+      JsonValue& facts = v.set("facts");
+      facts.kind = JsonValue::Obj;
+      for (const auto& [fact, value] : use.facts) facts.set(fact) = json_text(value);
+    }
+    layers.items.push_back(v);
+  }
+  if (!project.generate.empty()) {
+    JsonValue& lines = out.set("generate");
+    lines.kind = JsonValue::Arr;
+    for (const GenerateLine& g : project.generate) {
+      JsonValue v;
+      v.set("path") = json_text(g.path);
+      v.set("mode") = json_text(g.mode);
+      v.set("section") = json_text(g.section);
+      lines.items.push_back(v);
+    }
+  }
 }
 
 std::string exe_path() {
@@ -95,13 +122,8 @@ namespace {
 
 std::string targets_folder() {
   if (const char* env = std::getenv("KEEL_TARGETS_DIR")) return env;
-  std::error_code ec;
-  fs::path at = fs::weakly_canonical(exe_path(), ec);
-  while (!at.empty() && at != at.parent_path()) {
-    at = at.parent_path();
-    if (fs::is_directory(at / "recipes" / "targets", ec)) return (at / "recipes" / "targets").string();
-  }
-  return "";
+  std::string engine = engine_folder();
+  return engine.empty() ? "" : (fs::path(engine) / "recipes" / "targets").string();
 }
 
 std::string word(const JsonValue& v, const char* name) { return v.str(name); }
@@ -169,6 +191,8 @@ bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t)
     for (const auto& [name, value] : machine->fields) t.machine[name] = value.text;
   }
   if (const JsonValue* art = v.find("art")) t.art = *art;
+  if (const JsonValue* facts = v.find("facts")) t.facts = *facts;
+  t.generate = v.str("generate");
   if (const JsonValue* proven = v.find("proven")) {
     for (const JsonValue& p : proven->items) t.proven.push_back(p.text);
   }
@@ -348,8 +372,28 @@ int target_gate(const TargetProfile& t, const TargetList& list, const Args& a) {
 
 int run_targets(const Args& a) {
   const TargetList& list = target_list();
-  if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", "no target profiles found: set KEEL_TARGETS_DIR", a.json);
+  if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", std::string("no target profiles found: ") + kEngineHelp + ", or set KEEL_TARGETS_DIR", a.json);
   if (!list.problem.empty()) return tool_error(Code::MOL0603, list.problem, "a target file wouldn't read", a.json);
+  // `--where F`: the targets a filter reaches, so the editor can show a scope before it's written.
+  if (!a.opt("where").empty()) {
+    const std::string filter = is_group(a.opt("where")) ? a.opt("where") : "";
+    std::string why = filter.empty() ? filter_problem(a.opt("where")) : "";
+    if (!why.empty()) return tool_error(Code::MOL0520, "<command line>", "`" + a.opt("where") + "`: " + why, a.json);
+    JsonValue found;
+    found.set("where") = json_text(a.opt("where"));
+    if (!filter.empty()) found.set("filter") = json_text(group_filter(filter));
+    JsonValue& ids = found.set("targets");
+    ids.kind = JsonValue::Arr;
+    for (const TargetProfile& t : list.targets) {
+      if (filter.empty() ? filter_matches(a.opt("where"), t) : scope_reaches(filter, "", t)) ids.items.push_back(json_text(t.id));
+    }
+    if (a.json) {
+      std::puts(write_json(found).c_str());
+    } else {
+      for (const JsonValue& id : ids.items) std::puts(id.text.c_str());
+    }
+    return 0;
+  }
   bool probe = a.opt("probe") == "yes" || a.check;
   JsonValue out;
   JsonValue& targets = out.set("targets");
@@ -364,7 +408,10 @@ int run_targets(const Args& a) {
     // The section a game writes for this class, and with an entry, the sections its build takes, class first.
     const std::string section = class_section(t.cls);
     if (!section.empty()) v.set("section") = json_text(section);
-    if (a.plain.size() == 1 && !section.empty()) {
+    if (a.opt("facts") == "yes") v.set("facts") = t.facts;
+    v.set("generateDefault") = json_text(t.generate);
+    if (a.plain.size() == 1) {
+      // Every target, not only a shared cut's: a group reaches a modern target too, in `check` and here.
       set_active_build(t.cls, t.id);
       Project project;
       Diagnostics diags;

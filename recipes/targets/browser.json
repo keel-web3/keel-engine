@@ -16,6 +16,18 @@
     "frame rate"
   ],
   "class": "browser",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": "any",
+    "cpu": "any",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": "any",
+    "source": "WebGL2 and WASM in any browser, phone or desktop: JS and WASM numbers are IEEE floats"
+  },
   "lane": "open",
   "toolchain": {
     "name": "Molten to plain JS",

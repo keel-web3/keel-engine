@@ -21,6 +21,18 @@
     "memory"
   ],
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "any",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": true,
+    "source": "Android: 64-bit Arm or x86 phones and tablets with GLES or Vulkan; size and CPU vary by device"
+  },
   "lane": "store",
   "toolchain": {
     "name": "Android NDK, Vulkan through keel_gpu",

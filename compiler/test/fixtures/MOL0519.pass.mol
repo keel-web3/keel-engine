@@ -1,0 +1,15 @@
+module fixture
+
+const SPEED: i32 = 1
+
+target 3d {
+  const SPEED: i32 = 4
+}
+
+target 2d {
+  const SPEED: i32 = 2
+}
+
+target ps1 {
+  const SPEED: i32 = 3
+}

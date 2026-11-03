@@ -332,7 +332,9 @@ std::string format_header(const Decl& d) {
     case DK::Vector:
       return "vector " + d.name + " " + d.label + " = " + format_expr(*d.value);
     case DK::Target:
-      return "target " + d.name;
+      return "target " + d.name + (d.filter.empty() ? "" : " " + d.filter);
+    case DK::Require:
+      return "require " + d.name;
     case DK::Fix: {
       std::string out = "fix " + format_expr(*d.value);
       if (d.target) out += " = " + format_expr(*d.target);

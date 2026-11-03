@@ -1,9 +1,9 @@
 // The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -444,7 +444,7 @@ target gbc {
   // early3d_game.mol says `target early3d`. As `target n64` it gives every machine the same art, so the new name changes nothing.
   const renamed = join(folder, 'early3d_game.mol')
   writeFileSync(renamed, readFileSync(renamed, 'utf8').replace('target early3d {', 'target n64 {'))
-  const same = (a, b) => { for (const x of [a, b]) { delete x.sections; delete x.sectionNote } return JSON.stringify(a) === JSON.stringify(b) }
+  const same = (a, b) => { for (const x of [a, b]) { delete x.sections; delete x.sectionNote; delete x.layers } return JSON.stringify(a) === JSON.stringify(b) }
   for (const t of ['n64', 'ps1', 'saturn', 'psp', 'ps3']) {
     check(`sections: early3d_game's art on ${t} is the same under either name`, same(art(join(examples, 'early3d_game.mol'), t), art(renamed, t)))
   }
@@ -465,6 +465,96 @@ target gbc {
   writeFileSync(moved, fmt.replace('module space.sec_old', 'module space.sec_moved'))
   for (const t of ['n64', 'ps1', 'psp', 'ps3']) check(`fmt --sections: ${t} takes the same art`, same(art(old, t), art(moved, t)))
   check('fmt --sections: a file already naming its class is left alone', molten('fmt', both, '--sections').out === molten('fmt', both).out)
+}
+
+// --- Target groups: all, the named groups and `where` filters, over each profile's facts. ---
+
+{
+  // Every profile says what its hardware is, and where that comes from.
+  const profiles = join(compiler, '..', 'recipes', 'targets')
+  const keys = ['width', 'height', 'bits', 'cpu', 'fpu', 'draws', 'depth', 'colours', 'handheld', 'source']
+  for (const file of readdirSync(profiles).filter((f) => f.endsWith('.json'))) {
+    const facts = JSON.parse(readFileSync(join(profiles, file), 'utf8')).facts ?? {}
+    check(`facts: ${file} has every fact and a source`, keys.every((k) => k in facts) && facts.source.length > 20, JSON.stringify(facts))
+  }
+  const listed = JSON.parse(molten('targets', '--facts', '--json').out).targets
+  check('targets --facts lists each profile\'s facts', listed.length >= 40 && listed.every((t) => t.facts?.draws !== undefined) && listed.find((t) => t.id === 'gbc').facts.width === 160)
+
+  // The filter language: compare facts, and, or, not, in.
+  const where = (f) => { const r = molten('targets', '--where', f, '--json'); return r.code === 0 ? JSON.parse(r.out).targets.sort().join(' ') : `error ${r.out}` }
+  check('where: bits <= 8 is the 8-bit machines', where('bits <= 8') === 'gb gbc gg nes sms', where('bits <= 8'))
+  check('where: and', where('height <= 240 and draws == tiles') === 'gb gba gbc gg md nes sms snes', where('height <= 240 and draws == tiles'))
+  check('where: not, and a bare true-or-false fact', where('not fpu and draws == polygons') === 'ds ps1 saturn', where('not fpu and draws == polygons'))
+  check('where: in', where('draws in [gpu-shaders]') === 'ps3 wiiu xbox360', where('draws in [gpu-shaders]'))
+  check('where: or and brackets', where('(bits == 8 or bits == 16) and not handheld') === 'md nes sms snes', where('(bits == 8 or bits == 16) and not handheld'))
+  check('where: quoted text', where('cpu == "Zilog Z80"') === 'gg sms', where('cpu == "Zilog Z80"'))
+  check('where: any is no number, and == any finds it', !where('height <= 240').includes('steam') && where('width == any').includes('steam') && !where('width == any').includes('gbc'))
+  check('where: a group name gives its filter', JSON.parse(molten('targets', '--where', 'handheld', '--json').out).filter === 'handheld == true' && where('handheld').includes('psp') && !where('handheld').includes('ps2'))
+  for (const bad of ['bits <= eight', 'colour == 3', 'draws == tile', 'bits <', 'class == tiles8', 'bits <= 8 bits', 'draws < 3']) {
+    const r = molten('targets', '--where', bad, '--json')
+    check(`where: \`${bad}\` is MOL0520`, r.code !== 0 && r.out.includes('MOL0520'), r.out.slice(0, 300))
+  }
+
+  // Layers, weakest to strongest: all, a group or filter, the class, the machine. scope_game.mol shows them.
+  const folder = join(scratch, 'groups')
+  cpSync(examples, folder, { recursive: true })
+  const speed = (entry, target) => {
+    const run = join(folder, `speed-${target}.run.json`)
+    writeFileSync(run, JSON.stringify({ schema: 'molten-replay@1', entry, seed: 1, frames: 2, target, inputs: [] }))
+    const r = molten('snapshot', '--replay', run, `${entry === 'scope_game.mol' ? 'Scout' : 'Ship'}[0].at`, '--json')
+    return r.code === 0 ? JSON.parse(r.out).value / 2 : r.out
+  }
+  check('groups: the machine section wins over the group', speed('scope_game.mol', 'ps1') === 3)
+  check('groups: a group reaches each target it names', speed('scope_game.mol', 'n64') === 4 && speed('scope_game.mol', 'saturn') === 4 && speed('scope_game.mol', 'steam') === 4)
+  check('groups: a filter reaches the targets its facts pass', speed('scope_game.mol', 'gbc') === 2 && speed('scope_game.mol', 'nes') === 2)
+  check('groups: a target no group names keeps the full game', speed('scope_game.mol', 'snes') === 1)
+  check('scope_game.mol checks clean, and fmt keeps it', molten('check', join(examples, 'scope_game.mol'), '--json').code === 0 && molten('fmt', join(examples, 'scope_game.mol'), '--check').code === 0)
+  const scoped = JSON.parse(molten('targets', join(examples, 'scope_game.mol'), '--json').out).targets
+  const of = (id) => scoped.find((t) => t.id === id)
+  check('targets ENTRY: sections in layer order', JSON.stringify(of('ps1').sections) === '["all","3d","ps1"]' && JSON.stringify(of('gbc').sections) === '["all","where bits <= 8 and height <= 240"]', JSON.stringify(of('ps1').sections))
+  check('targets ENTRY: each layer says what matched it', JSON.stringify(of('ps1').layers.map((l) => l.layer)) === '["all","group","machine"]' && of('ps1').layers[1].filter.startsWith('draws in') && of('ps1').layers[1].facts.draws === 'polygons' && of('nes').layers[1].facts.height === '240')
+
+  // A stronger layer over all is no conflict; two groups that meet on one path are.
+  const game = (name, body) => { const file = join(folder, `${name}.mol`); writeFileSync(file, `module ${name}\n\nevent begin { seed: u32 }\n\nconst SPEED: i32 = 1\n\nkind Ship {\n  key id: u32\n  tier core\n\n  var at: i32 = 0\n\n  rule fly {\n    at = (at + SPEED) & 1023\n  }\n}\n\nstate game {\n  on begin(e) {\n    spawn Ship { id: 1 }\n  }\n}\n${body}`); return file }
+  const layered = game('layered', '\ntarget all {\n  const SPEED: i32 = 2\n}\n\ntarget 3d {\n  const SPEED: i32 = 4\n}\n')
+  check('groups: all is weaker than a group, with no conflict', molten('check', layered, '--json').code === 0 && speed('layered.mol', 'n64') === 4 && speed('layered.mol', 'gbc') === 2)
+  const clash = game('clash', '\ntarget 3d {\n  const SPEED: i32 = 4\n}\n\ntarget where draws == polygons {\n  const SPEED: i32 = 5\n}\n\ntarget ps1 {\n  const SPEED: i32 = 3\n}\n')
+  const found = diagnostics(molten('check', clash, '--json')) ?? []
+  const conflict = found.filter((d) => d.code === 'MOL0519')
+  check('groups: two groups setting one path is MOL0519, once', conflict.length === 1 && found.length === 1, JSON.stringify(found.map((d) => d.code)))
+  check('groups: MOL0519 names both, the path and where they meet', /`target 3d` and `target where draws == polygons` both set `SPEED`, and both reach ds, n64, ps1, saturn/.test(conflict[0]?.message ?? '') && /machine section such as `target ds`/.test(conflict[0]?.message ?? ''), conflict[0]?.message)
+  check('groups: a build meets the same conflict', /MOL0519/.test(molten('art', clash, '--target', 'n64').out))
+  const apart = game('apart', '\ntarget 3d {\n  const SPEED: i32 = 4\n}\n\ntarget where draws == tiles {\n  const SPEED: i32 = 2\n}\n')
+  check('groups: two groups that never meet on a target are fine', molten('check', apart, '--json').code === 0)
+
+  // `require`: a name every target the section reaches must have, once every layer applies.
+  const needs = game('needs', '\ntarget 3d {\n  require fog\n}\n\ntarget early3d {\n  fn fog() -> i32 {\n    return 1\n  }\n}\n')
+  const missing = (diagnostics(molten('check', needs, '--json')) ?? []).filter((d) => d.code === 'MOL0521').map((d) => d.message).join('\n')
+  check('require: a 3D target with no fog fails, naming it', missing.includes("`target 3d` requires `fog`, and PSP's build has none") && missing.includes('`target psp`'), missing.slice(0, 400))
+  check('require: the targets that have it pass', !missing.includes("Nintendo 64's build") && !missing.includes("PlayStation's build") && !missing.includes('Game Boy'), missing.slice(0, 400))
+  check('require: a build meets it too', /MOL0521/.test(molten('art', needs, '--target', 'psp').out))
+
+  // `fix PATH generate: MODE` goes through the layers like any fix, and a cartridge only builds ahead.
+  const gen = (name, body) => { const file = join(folder, `${name}.mol`); writeFileSync(file, `module ${name}\n\nuse space.hull\n${body}`); return file }
+  const modes = gen('modes', '\ntarget 3d {\n  fix ship(seed: 7, role: fighter) generate: first_run\n}\n\ntarget steam {\n  fix ship(seed: 7, role: fighter) generate: live\n}\n\ntarget where bits <= 8 {\n  fix ship(seed: 7, role: fighter) generate: build\n}\n')
+  const mode = (file, id) => { const t = JSON.parse(molten('targets', file, '--json').out).targets.find((x) => x.id === id); return t.generate?.map((g) => `${g.mode}@${g.section}`).join(' ') ?? 'none' }
+  check('generate: a group sets a path\'s mode', mode(modes, 'windows') === 'first_run@3d', mode(modes, 'windows'))
+  check('generate: the machine\'s section wins', mode(modes, 'steam') === 'live@steam', mode(modes, 'steam'))
+  check('generate: a filter reaches the 8-bit machines', mode(modes, 'gbc') === 'build@where bits <= 8' && mode(modes, 'snes') === 'none')
+  check('generate: each target says its default', JSON.parse(molten('targets', '--json').out).targets.find((t) => t.id === 'gbc').generateDefault === 'build')
+  const live = (diagnostics(molten('check', modes, '--json')) ?? []).filter((d) => d.code === 'MOL0515').map((d) => d.message).join('\n')
+  check('generate: a cartridge can\'t take first_run', live.includes('`first_run` doesn\'t reach n64') && live.includes('only `generate: build`'), live.slice(0, 300))
+
+  // The cost of baking: what each sheet and mesh adds to the build.
+  const ps1 = JSON.parse(molten('art', join(examples, 'early3d_game.mol'), '--target', 'ps1').out).after
+  const parts = ps1.sprites.reduce((n, x) => n + x.bytes, 0) + ps1.meshes.reduce((n, x) => n + x.bytes, 0)
+  check('art: bake bytes add up on PS1', ps1.bakeBytes >= parts && parts > 0 && ps1.meshes.every((m) => m.bytes >= m.tris * 21), `${ps1.bakeBytes} ${parts}`)
+  const gbc = JSON.parse(molten('art', join(examples, 'gbc_game.mol'), '--target', 'gbc').out).after
+  check('art: bake bytes on GBC are its tiles, maps and palettes', gbc.bakeBytes === gbc.sprites.reduce((n, x) => n + x.bytes, 0) && gbc.sprites.every((x) => x.bytes === x.tiles * 16 + x.views * 4 + 8), JSON.stringify(gbc.sprites.map((x) => [x.bytes, x.tiles, x.views])))
+
+  // A game that writes no group takes what it took: the old sections, in the old order, and no group layer.
+  const old = JSON.parse(molten('art', join(examples, 'early3d_game.mol'), '--target', 'ps1').out)
+  check('groups: a game with none has only its class and machine layers', JSON.stringify(old.layers.map((l) => l.layer)) === '["class","class","machine"]' && JSON.stringify(old.sections) === '["early3d","n64","ps1"]', JSON.stringify(old.layers))
 }
 
 // --- A run is a seed and inputs: the same file gives the same tables and ticks. ---
@@ -807,6 +897,155 @@ kind Runner {
   // MOLTEN_PATH still works with no molten.json, as the space game's build uses it today.
   rmSync(join(paths, 'game/molten.json'))
   check('MOLTEN_PATH still finds it', run({ MOLTEN_PATH: join(paths, 'engine/examples') }, 'check', gameEntry, '--json').code === 0)
+}
+
+// --- Projects: molten new, molten project, molten examples, and a project's host and replays folders. ---
+
+{
+  const base = join(scratch, 'projects')
+  rmSync(base, { recursive: true, force: true })
+  mkdirSync(base, { recursive: true })
+  const at = (dir, ...argv) => {
+    const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: dir, env: { ...process.env, MOLTEN_PATH: '', KEEL_EXAMPLES: join(base, 'shelf') } })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  // An empty project: it checks, lints and formats clean, molten project lists it, and its replay plays.
+  check('molten new makes a project', at(base, 'new', 'hello').code === 0)
+  const hello = join(base, 'hello')
+  for (const f of ['molten.json', 'src/game.mol', 'replays/game.replay.json', 'assets']) check(`molten new makes ${f}`, existsSync(join(hello, f)))
+  check('a new project checks clean', at(hello, 'check', 'src/game.mol', '--json').code === 0, at(hello, 'check', 'src/game.mol').out)
+  const helloLint = JSON.parse(at(hello, 'lint', '.', '--json').out)
+  check('a new project lints clean', helloLint.ok && helloLint.checked && helloLint.diagnostics.length === 0, JSON.stringify(helloLint))
+  check('a new project is formatted', at(hello, 'fmt', '--check').code === 0)
+  const view = JSON.parse(at(base, 'project', 'hello', '--json').out)
+  const p = view.project
+  check('molten project reads it', view.ok === true && p.version === 2 && p.name === 'hello' && p.title === 'Hello' && p.entry === 'hello/src/game.mol' && p.checks === true, JSON.stringify(view).slice(0, 600))
+  check('molten project lists modules, files, targets, replays and assets', p.modules.length === 1 && p.modules[0].own && p.files.length === 1 && p.targets[0]?.id === 'browser' && p.replays.files.length === 1 && p.replays.default === 'hello/replays/game.replay.json' && p.assets.folder === 'hello/assets')
+  check('molten project from inside the project', JSON.parse(at(join(hello, 'src'), 'project', '--json').out).project?.name === 'hello')
+  check('molten new refuses a folder with something in it', at(base, 'new', 'hello').code !== 0)
+  if (!fast) {
+    const played = at(hello, 'replay', '--json')
+    check('a new project plays its replay, with no file named', played.code === 0 && JSON.parse(played.out).frames === 60, played.out.slice(0, 300) + played.err.slice(0, 300))
+  }
+
+  // What molten project says is missing, as MOL0731.
+  const broken = join(base, 'broken')
+  cpSync(hello, broken, { recursive: true })
+  const json = JSON.parse(readFileSync(join(broken, 'molten.json'), 'utf8'))
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ ...json, name: 'broken', replay: 'replays/gone.replay.json', targets: ['browser', 'no-such-machine', { target: 'gbc', replay: 'replays/gbc.replay.json' }] }))
+  const bad = JSON.parse(at(base, 'project', 'broken', '--json').out)
+  const said = bad.diagnostics.map((d) => d.message).join('\n')
+  check('molten project says a missing replay', bad.ok === false && /gone\.replay\.json/.test(said) && bad.diagnostics.every((d) => d.code === 'MOL0731'), said)
+  check('molten project says an unknown target', /no-such-machine/.test(said))
+  check('molten project says a target\'s missing replay', /gbc\.replay\.json/.test(said))
+  check('molten project still lists what is there', bad.project.targets.some((t) => t.id === 'gbc' && t.class === 'tiles-8'))
+  // A class or a lane stands for its machines.
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ ...json, name: 'broken', targets: ['tiles-8'] }))
+  const byClass = JSON.parse(at(base, 'project', 'broken', '--json').out).project.targets
+  check('a class in targets is every machine of it', byClass.length > 1 && byClass.every((t) => t.class === 'tiles-8' && t.from === 'tiles-8'), JSON.stringify(byClass.map((t) => t.id)))
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'Broken', entry: 'src/game.mol' }))
+  check('a bad name is MOL0730', JSON.parse(at(base, 'project', 'broken', '--json').out).diagnostics[0]?.code === 'MOL0730')
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ schema: 'molten-project@1', host: 'x' }))
+  check('@2 fields are refused in @1', at(base, 'check', join(broken, 'src/game.mol')).out.includes('MOL0730'))
+  check('molten project with no molten.json says so', at(scratch, 'project', '--json').code !== 0)
+
+  // An example to copy, with a host folder, replays apart from the source, sections and module paths.
+  const shelf = join(base, 'shelf')
+  const ex = join(shelf, 'demo')
+  mkdirSync(join(ex, 'src'), { recursive: true })
+  mkdirSync(join(ex, 'host'), { recursive: true })
+  mkdirSync(join(ex, 'replays'), { recursive: true })
+  mkdirSync(join(shelf, 'shared'), { recursive: true })
+  writeFileSync(join(shelf, 'shared/bits.mol'), 'module demo.bits\n\nfn step(a: i32) -> i32 {\n  return min(a + 1, 1000)\n}\n')
+  writeFileSync(join(ex, 'src/stubs.mol'), 'module stubs\n\nstub fn hosted() -> i32\n')
+  writeFileSync(join(ex, 'src/game.mol'), 'module demo.game\n\nuse demo.bits\nuse stubs\n\nkind Counter {\n  key id: u32\n  tier core\n  var steps: i32 = 0\n\n  rule climb {\n    steps = bits.step(steps) + hosted() + bonus()\n  }\n}\n\nfn bonus() -> i32 {\n  return 0\n}\n\ntarget gbc {\n  fn bonus() -> i32 {\n    return 0\n  }\n}\n')
+  writeFileSync(join(ex, 'host/game.host.hpp'), '// The stub the game names.\n#pragma once\n\nnamespace stubs {\nint32_t hosted() { return 0; }\n}\n')
+  writeFileSync(join(ex, 'replays/game.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: '../src/game.mol', seed: 1, frames: 30, inputs: [{ frame: 0, spawn: 'Counter', value: { id: 1 } }], expect: [{ frame: 30, path: 'Counter[0].steps', equals: 30 }] }, null, 2))
+  writeFileSync(join(ex, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'demo', title: 'Demo', entry: 'src/game.mol', prefix: 'demo', paths: ['../shared'], host: 'host', targets: ['gbc'], replays: 'replays', replay: 'replays/game.replay.json', saves: 'demo.saves' }, null, 2))
+  writeFileSync(join(shelf, 'examples.json'), JSON.stringify({ schema: 'molten-examples@1', examples: [{ id: 'demo', title: 'Demo', text: 'A counter.', folder: 'demo', thumbnail: 'demo/thumb.png' }] }))
+  const listed = JSON.parse(at(base, 'examples', '--json').out).examples
+  check('molten examples lists the shelf', listed.length === 1 && listed[0].id === 'demo' && listed[0].present === true && listed[0].folder === ex, JSON.stringify(listed))
+  const exView = JSON.parse(at(base, 'project', ex, '--json').out)
+  check('the example is a whole project', exView.ok === true && exView.project.checks === true, JSON.stringify(exView.diagnostics))
+  const gbc = exView.project.targets.find((t) => t.id === 'gbc')
+  check('molten project gives a target the sections it plays', gbc?.sections.length === 1 && gbc.sections[0].name === 'gbc' && gbc.sections[0].line === 20, JSON.stringify(gbc))
+  check('a module from a path is listed, not owned', exView.project.modules.some((m) => m.name === 'demo.bits' && m.own === false))
+  if (!fast) {
+    const r = at(ex, 'replay', '--json')
+    check('a replay apart from the source plays, with the host from the host folder', r.code === 0 && JSON.parse(r.out).failures === 0, r.out.slice(0, 400))
+  }
+  // A name a host file says isn't renamed, now that the host has a folder of its own.
+  const exLint = JSON.parse(at(ex, 'lint', '.', '--json').out)
+  check('the example lints clean', exLint.ok && exLint.diagnostics.length === 0, JSON.stringify(exLint.diagnostics))
+
+  // A copy is the user's own: its name, title and saves, and paths that hold from where it lands.
+  const copy = join(base, 'mine')
+  check('molten new --example copies it', at(base, 'new', 'mine', '--example', 'demo', '--title', 'Mine').code === 0)
+  const mine = JSON.parse(readFileSync(join(copy, 'molten.json'), 'utf8'))
+  check('the copy has its own name, title and saves id', mine.name === 'mine' && mine.title === 'Mine' && mine.saves === 'mine' && mine.entry === 'src/game.mol')
+  // The shelf is inside this engine's checkout, so its path is written from ${KEEL_ENGINE}; any other is made absolute.
+  check('a relative path in the copy holds from anywhere', mine.paths.length === 1 && mine.paths[0] === '${KEEL_ENGINE}/' + relative(resolve(compiler, '..'), join(shelf, 'shared')), JSON.stringify(mine.paths))
+  check('the copy checks clean', at(copy, 'check', 'src/game.mol', '--json').code === 0, at(copy, 'check', 'src/game.mol').out)
+  check('the copy is a whole project', JSON.parse(at(base, 'project', 'mine', '--json').out).ok === true)
+  check('the copy has the host and replays', existsSync(join(copy, 'host/game.host.hpp')) && existsSync(join(copy, 'replays/game.replay.json')))
+  check('molten new --from copies a folder', at(base, 'new', 'again', '--from', ex).code === 0 && existsSync(join(base, 'again/src/game.mol')))
+  check('an unknown example is refused', at(base, 'new', 'nope', '--example', 'nothing').code !== 0)
+  // ${KEEL_ENGINE} with nothing set is the engine this molten came from.
+  writeFileSync(join(copy, 'molten.json'), JSON.stringify({ ...mine, paths: ['${KEEL_ENGINE}/compiler/examples'] }))
+  const engine = spawnSync(bin, ['project', copy, '--json'], { encoding: 'utf8', cwd: base, env: { ...process.env, KEEL_ENGINE: '' } })
+  check('${KEEL_ENGINE} unset is this molten\'s engine', JSON.parse(engine.stdout).project?.paths[0] === join(compiler, 'examples'), engine.stdout.slice(0, 400))
+}
+
+// --- An installed molten: a copy outside any checkout finds the engine at ~/.keel/engine, or says how to. ---
+
+{
+  const away = mkdtempSync(join(tmpdir(), 'molten-installed-'))
+  const home = join(away, 'home')
+  mkdirSync(join(away, 'bin'), { recursive: true })
+  mkdirSync(join(home, '.keel'), { recursive: true })
+  const copied = join(away, 'bin/molten')
+  cpSync(bin, copied)
+  const clean = { ...process.env, HOME: home }
+  for (const name of ['KEEL_ENGINE', 'KEEL_TARGETS_DIR', 'MOLTEN_PATH', 'KEEL_PRIVATE_DIR', 'KEEL_TARGET_PACKS', 'KEEL_EXAMPLES']) delete clean[name]
+  const installed = (cwd, ...argv) => {
+    const r = spawnSync(copied, argv, { encoding: 'utf8', cwd, env: clean })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  // A project that ships on a machine and uses the engine's shared modules.
+  const game = join(away, 'game')
+  installed(away, 'new', 'game')
+  const json = JSON.parse(readFileSync(join(game, 'molten.json'), 'utf8'))
+  writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...json, targets: ['gbc', 'tiles-16'] }))
+
+  // No engine anywhere: one problem that says where molten looked and what to set, not "no target".
+  const lost = JSON.parse(installed(away, 'project', 'game', '--json').out)
+  const lostSaid = lost.diagnostics.map((d) => d.message).join('\n')
+  check('installed, no engine: molten project says it found no profiles, once', lost.ok === false && lost.diagnostics.filter((d) => /no target profiles/.test(d.message)).length === 1 && /~\/\.keel\/engine/.test(lostSaid) && /KEEL_ENGINE/.test(lostSaid) && !/is no target/.test(lostSaid), lostSaid)
+  writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...json, paths: ['${KEEL_ENGINE}/compiler/examples'], targets: ['gbc', 'tiles-16'] }))
+  const lostPath = installed(away, 'check', join(game, 'src/game.mol'))
+  check('installed, no engine: ${KEEL_ENGINE} says where molten looked', lostPath.code !== 0 && /KEEL_ENGINE/.test(lostPath.out) && /~\/\.keel\/engine/.test(lostPath.out), lostPath.out.slice(0, 400))
+  const lostTargets = installed(away, 'targets', '--json')
+  check('installed, no engine: molten targets says how to point it at one', lostTargets.code !== 0 && /~\/\.keel\/engine/.test(lostTargets.out), lostTargets.out.slice(0, 300))
+
+  // ~/.keel/engine linked to this checkout: everything the engine supplies is found.
+  symlinkSync(resolve(compiler, '..'), join(home, '.keel/engine'))
+  const found = JSON.parse(installed(away, 'project', 'game', '--json').out)
+  check('installed: molten project reads every target through ~/.keel/engine', found.ok === true && found.project.targets.some((t) => t.id === 'gbc') && found.project.targets.filter((t) => t.from === 'tiles-16').length > 1, JSON.stringify(found.diagnostics))
+  check('installed: ${KEEL_ENGINE} is ~/.keel/engine', found.project.paths[0]?.endsWith('/compiler/examples') && existsSync(found.project.paths[0]), JSON.stringify(found.project.paths))
+  const targetsList = installed(away, 'targets', '--json')
+  check('installed: molten targets lists the profiles', targetsList.code === 0 && JSON.parse(targetsList.out).targets?.some((t) => t.id === 'gbc'), targetsList.out.slice(0, 300))
+  const toolsList = installed(away, 'tools', 'list', '--json')
+  check('installed: molten tools keeps tools under the home it runs in', toolsList.code === 0 && JSON.parse(toolsList.out).folder === join(home, '.keel/tools'), toolsList.out.slice(0, 300) + toolsList.err.slice(0, 300))
+  const pins = installed(away, 'tools', 'list', 'gbc', '--json')
+  check('installed: molten tools reads a target\'s pins from the engine', pins.code === 0 && JSON.parse(pins.out).tools.some((t) => t.id === 'gbdk-2020'), pins.out.slice(0, 300))
+  const artHere = molten('art', join(examples, 'gbc_game.mol'), '--target', 'gbc')
+  const artThere = installed(away, 'art', join(examples, 'gbc_game.mol'), '--target', 'gbc')
+  check('installed: molten art gives what the checkout\'s molten gives', artHere.code === 0 && artThere.code === artHere.code && artThere.out === artHere.out, artThere.out.slice(0, 200) + artThere.err.slice(0, 200))
+  check('installed: a project checks with the engine\'s modules', installed(game, 'check', 'src/game.mol', '--json').code === 0)
+  // KEEL_ENGINE, when set to an engine, wins over ~/.keel/engine.
+  const named = spawnSync(copied, ['project', 'game', '--json'], { encoding: 'utf8', cwd: away, env: { ...clean, HOME: join(away, 'nowhere'), KEEL_ENGINE: resolve(compiler, '..') } })
+  check('installed: KEEL_ENGINE names the engine', JSON.parse(named.stdout).ok === true, named.stdout.slice(0, 300))
+  rmSync(away, { recursive: true, force: true })
 }
 
 // --- molten lsp: a scripted session over stdio. ---

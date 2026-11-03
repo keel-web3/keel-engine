@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "early-shaders",
+  "facts": {
+    "width": 854,
+    "height": 480,
+    "bits": 64,
+    "cpu": "IBM Xenon (PowerPC)",
+    "fpu": true,
+    "draws": "gpu-shaders",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "Free60: Xenon (three 64-bit PowerPC cores with FPU), Xenos runs pixel shaders; runtime_shaders.cpp draws 854x480"
+  },
   "lane": "homebrew",
   "toolchain": {
     "name": "libxenon",

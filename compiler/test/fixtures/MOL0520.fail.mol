@@ -1,0 +1,5 @@
+// expect: MOL0520 line 4
+module fixture
+
+target where bits <= eight {
+}

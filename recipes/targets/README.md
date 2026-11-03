@@ -1,6 +1,6 @@
 # Target profiles
 
-One profile per target, `keel-target@1`. `packages/keel/src/target.ts` and `native/generate/src/target.cpp` read them. Targets inherit from nothing, so a change here reaches one target.
+One profile per target, `keel-target@1`. `packages/keel/src/target.ts` and `native/generate/src/target.cpp` read them. A change here reaches one target, and the scopes its facts put it in.
 
 | Field | Meaning |
 | --- | --- |
@@ -10,6 +10,7 @@ One profile per target, `keel-target@1`. `packages/keel/src/target.ts` and `nati
 | `forms` | Envelope forms this target runs, in load order. A form not listed is refused at build time |
 | `builder` | `onchain`, `document`, `cmake-wasm`, `cmake-native`, `gbdk`, `devkitarm`, `sgdk`, `pvsneslib`, `libdragon`, `psn00bsdk`, `yaul`, `blocksds`, `pspdev`, `libogc`, `libctru`, `ps2sdk`, `kallistios`, `nxdk`, `browser`, `pack`, or `none` where the builder comes later |
 | `class` | A row of the class table in `TARGETS.md`: `tiles-8`, `tiles-16`, `early-3d`, `fixed-gpu`, `early-shaders`, `modern-gpu`, `browser`. `compiler/src/targets.cpp` holds the rules |
+| `facts` | The hardware a scope reads: `width`, `height` (what the build draws; `any` for modern and web, `none` for a server), `bits` (the CPU's word), `cpu`, `fpu`, `draws` (`tiles`, `polygons`, `gpu-fixed`, `gpu-shaders`, `gpu-modern`, `none`), `depth` (colour bits a pixel), `colours` (on screen at once, or `any`), `handheld`, and `source`, where each comes from. `target where bits <= 8` and the groups `3d`, `2d`, `retro` and `handheld` read them |
 | `lane` | `open`, `homebrew`, `store` or `licensed`. A licensed target is locked until its private pack is here |
 | `toolchain` | `name`, `host` (`here`, `pc`, `pack`), and `probe` and `version` once it's pinned |
 | `tester` | `testers/<name>/play.sh` in `compiler/`, or null if none is picked |
