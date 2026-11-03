@@ -106,12 +106,39 @@ const server = net.createServer((s) => {
 // Molten's geometry. Each object with `art` names a recipe: `molten parts` builds it, and the viewport reads the files.
 const moltenExe = env.KEEL_MOLTEN || path.join(__dirname, '..', '..', 'compiler', 'build', process.platform === 'win32' ? 'molten.exe' : 'molten')
 const moltenFile = (name) => [path.join(core.project, name), path.join(__dirname, '..', '..', 'compiler', 'examples', name)].find((f) => fs.existsSync(f)) // the fixture borrows the compiler's ship
+/** Runs a command in a process group of its own, and stops the whole group after `ms`, or when the app quits, so the
+ *  compilers `molten parts` starts are never left behind. */
+const groups = new Set()
+function runGroup(exe, args, ms) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let out = '', err = ''
+    const stop = () => { try { if (process.platform === 'win32') child.kill(); else process.kill(-child.pid, 'SIGKILL') } catch {} }
+    groups.add(stop)
+    const late = setTimeout(() => { stop(); reject(new Error(`${path.basename(exe)} ${args[0]} took over ${ms / 1000} s and was stopped`)) }, ms)
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { err += d })
+    child.on('error', (e) => { clearTimeout(late); groups.delete(stop); reject(e) })
+    child.on('exit', (code) => {
+      clearTimeout(late)
+      groups.delete(stop)
+      if (code === 0) resolve(out)
+      else reject(new Error(err.trim().split('\n')[0] || `${path.basename(exe)} ${args[0]} failed`))
+    })
+  })
+}
+app.on('will-quit', () => { for (const stop of groups) stop() })
 const loaded = new Set()
-async function loadAsset(art) {
+const loading = new Map() // key -> the one load under way, so a reconnect waits for it rather than starting another
+function loadAsset(art) {
   const args = Object.entries(art).filter(([k]) => k !== 'file' && k !== 'recipe')
   const prefix = `${art.recipe}(${args.map(([k, v]) => `${k}: ${v}`).join(', ')})`
   const key = prefix.replace(/[^a-z0-9]+/gi, '-')
-  if (loaded.has(key)) return key
+  if (loaded.has(key)) return Promise.resolve(key)
+  if (!loading.has(key)) loading.set(key, buildAsset(art, args, prefix, key).finally(() => loading.delete(key)))
+  return loading.get(key)
+}
+async function buildAsset(art, args, prefix, key) {
   const dir = path.join(core.project, '.keel', 'local', 'assets'), bin = path.join(dir, `${key}.art`), list = path.join(dir, `${key}.txt`)
   fs.mkdirSync(dir, { recursive: true })
   // `molten parts` needs a C++ compiler at hand. Where there's none, use what the project baked on a machine that has one.
@@ -120,7 +147,7 @@ async function loadAsset(art) {
   if (fs.existsSync(moltenExe) && process.platform === 'darwin') {
     const file = moltenFile(art.file)
     if (!file) throw new Error(`no Molten file ${art.file}`)
-    const { stdout } = await run(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], { maxBuffer: 1 << 24 })
+    const stdout = await runGroup(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], 60000)
     parts = JSON.parse(stdout)
   } else {
     if (!fs.existsSync(`${baked}.art`)) throw new Error(`${key} isn't baked for this machine`)
