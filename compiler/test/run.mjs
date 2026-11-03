@@ -3,7 +3,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -807,6 +807,103 @@ kind Runner {
   // MOLTEN_PATH still works with no molten.json, as the space game's build uses it today.
   rmSync(join(paths, 'game/molten.json'))
   check('MOLTEN_PATH still finds it', run({ MOLTEN_PATH: join(paths, 'engine/examples') }, 'check', gameEntry, '--json').code === 0)
+}
+
+// --- Projects: molten new, molten project, molten examples, and a project's host and replays folders. ---
+
+{
+  const base = join(scratch, 'projects')
+  rmSync(base, { recursive: true, force: true })
+  mkdirSync(base, { recursive: true })
+  const at = (dir, ...argv) => {
+    const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: dir, env: { ...process.env, MOLTEN_PATH: '', KEEL_EXAMPLES: join(base, 'shelf') } })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  // An empty project: it checks, lints and formats clean, molten project lists it, and its replay plays.
+  check('molten new makes a project', at(base, 'new', 'hello').code === 0)
+  const hello = join(base, 'hello')
+  for (const f of ['molten.json', 'src/game.mol', 'replays/game.replay.json', 'assets']) check(`molten new makes ${f}`, existsSync(join(hello, f)))
+  check('a new project checks clean', at(hello, 'check', 'src/game.mol', '--json').code === 0, at(hello, 'check', 'src/game.mol').out)
+  const helloLint = JSON.parse(at(hello, 'lint', '.', '--json').out)
+  check('a new project lints clean', helloLint.ok && helloLint.checked && helloLint.diagnostics.length === 0, JSON.stringify(helloLint))
+  check('a new project is formatted', at(hello, 'fmt', '--check').code === 0)
+  const view = JSON.parse(at(base, 'project', 'hello', '--json').out)
+  const p = view.project
+  check('molten project reads it', view.ok === true && p.version === 2 && p.name === 'hello' && p.title === 'Hello' && p.entry === 'hello/src/game.mol' && p.checks === true, JSON.stringify(view).slice(0, 600))
+  check('molten project lists modules, files, targets, replays and assets', p.modules.length === 1 && p.modules[0].own && p.files.length === 1 && p.targets[0]?.id === 'browser' && p.replays.files.length === 1 && p.replays.default === 'hello/replays/game.replay.json' && p.assets.folder === 'hello/assets')
+  check('molten project from inside the project', JSON.parse(at(join(hello, 'src'), 'project', '--json').out).project?.name === 'hello')
+  check('molten new refuses a folder with something in it', at(base, 'new', 'hello').code !== 0)
+  if (!fast) {
+    const played = at(hello, 'replay', '--json')
+    check('a new project plays its replay, with no file named', played.code === 0 && JSON.parse(played.out).frames === 60, played.out.slice(0, 300) + played.err.slice(0, 300))
+  }
+
+  // What molten project says is missing, as MOL0731.
+  const broken = join(base, 'broken')
+  cpSync(hello, broken, { recursive: true })
+  const json = JSON.parse(readFileSync(join(broken, 'molten.json'), 'utf8'))
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ ...json, name: 'broken', replay: 'replays/gone.replay.json', targets: ['browser', 'no-such-machine', { target: 'gbc', replay: 'replays/gbc.replay.json' }] }))
+  const bad = JSON.parse(at(base, 'project', 'broken', '--json').out)
+  const said = bad.diagnostics.map((d) => d.message).join('\n')
+  check('molten project says a missing replay', bad.ok === false && /gone\.replay\.json/.test(said) && bad.diagnostics.every((d) => d.code === 'MOL0731'), said)
+  check('molten project says an unknown target', /no-such-machine/.test(said))
+  check('molten project says a target\'s missing replay', /gbc\.replay\.json/.test(said))
+  check('molten project still lists what is there', bad.project.targets.some((t) => t.id === 'gbc' && t.class === 'tiles-8'))
+  // A class or a lane stands for its machines.
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ ...json, name: 'broken', targets: ['tiles-8'] }))
+  const byClass = JSON.parse(at(base, 'project', 'broken', '--json').out).project.targets
+  check('a class in targets is every machine of it', byClass.length > 1 && byClass.every((t) => t.class === 'tiles-8' && t.from === 'tiles-8'), JSON.stringify(byClass.map((t) => t.id)))
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'Broken', entry: 'src/game.mol' }))
+  check('a bad name is MOL0730', JSON.parse(at(base, 'project', 'broken', '--json').out).diagnostics[0]?.code === 'MOL0730')
+  writeFileSync(join(broken, 'molten.json'), JSON.stringify({ schema: 'molten-project@1', host: 'x' }))
+  check('@2 fields are refused in @1', at(base, 'check', join(broken, 'src/game.mol')).out.includes('MOL0730'))
+  check('molten project with no molten.json says so', at(scratch, 'project', '--json').code !== 0)
+
+  // An example to copy, with a host folder, replays apart from the source, sections and module paths.
+  const shelf = join(base, 'shelf')
+  const ex = join(shelf, 'demo')
+  mkdirSync(join(ex, 'src'), { recursive: true })
+  mkdirSync(join(ex, 'host'), { recursive: true })
+  mkdirSync(join(ex, 'replays'), { recursive: true })
+  mkdirSync(join(shelf, 'shared'), { recursive: true })
+  writeFileSync(join(shelf, 'shared/bits.mol'), 'module demo.bits\n\nfn step(a: i32) -> i32 {\n  return min(a + 1, 1000)\n}\n')
+  writeFileSync(join(ex, 'src/stubs.mol'), 'module stubs\n\nstub fn hosted() -> i32\n')
+  writeFileSync(join(ex, 'src/game.mol'), 'module demo.game\n\nuse demo.bits\nuse stubs\n\nkind Counter {\n  key id: u32\n  tier core\n  var steps: i32 = 0\n\n  rule climb {\n    steps = bits.step(steps) + hosted() + bonus()\n  }\n}\n\nfn bonus() -> i32 {\n  return 0\n}\n\ntarget gbc {\n  fn bonus() -> i32 {\n    return 0\n  }\n}\n')
+  writeFileSync(join(ex, 'host/game.host.hpp'), '// The stub the game names.\n#pragma once\n\nnamespace stubs {\nint32_t hosted() { return 0; }\n}\n')
+  writeFileSync(join(ex, 'replays/game.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: '../src/game.mol', seed: 1, frames: 30, inputs: [{ frame: 0, spawn: 'Counter', value: { id: 1 } }], expect: [{ frame: 30, path: 'Counter[0].steps', equals: 30 }] }, null, 2))
+  writeFileSync(join(ex, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'demo', title: 'Demo', entry: 'src/game.mol', prefix: 'demo', paths: ['../shared'], host: 'host', targets: ['gbc'], replays: 'replays', replay: 'replays/game.replay.json', saves: 'demo.saves' }, null, 2))
+  writeFileSync(join(shelf, 'examples.json'), JSON.stringify({ schema: 'molten-examples@1', examples: [{ id: 'demo', title: 'Demo', text: 'A counter.', folder: 'demo', thumbnail: 'demo/thumb.png' }] }))
+  const listed = JSON.parse(at(base, 'examples', '--json').out).examples
+  check('molten examples lists the shelf', listed.length === 1 && listed[0].id === 'demo' && listed[0].present === true && listed[0].folder === ex, JSON.stringify(listed))
+  const exView = JSON.parse(at(base, 'project', ex, '--json').out)
+  check('the example is a whole project', exView.ok === true && exView.project.checks === true, JSON.stringify(exView.diagnostics))
+  const gbc = exView.project.targets.find((t) => t.id === 'gbc')
+  check('molten project gives a target the sections it plays', gbc?.sections.length === 1 && gbc.sections[0].name === 'gbc' && gbc.sections[0].line === 20, JSON.stringify(gbc))
+  check('a module from a path is listed, not owned', exView.project.modules.some((m) => m.name === 'demo.bits' && m.own === false))
+  if (!fast) {
+    const r = at(ex, 'replay', '--json')
+    check('a replay apart from the source plays, with the host from the host folder', r.code === 0 && JSON.parse(r.out).failures === 0, r.out.slice(0, 400))
+  }
+  // A name a host file says isn't renamed, now that the host has a folder of its own.
+  const exLint = JSON.parse(at(ex, 'lint', '.', '--json').out)
+  check('the example lints clean', exLint.ok && exLint.diagnostics.length === 0, JSON.stringify(exLint.diagnostics))
+
+  // A copy is the user's own: its name, title and saves, and paths that hold from where it lands.
+  const copy = join(base, 'mine')
+  check('molten new --example copies it', at(base, 'new', 'mine', '--example', 'demo', '--title', 'Mine').code === 0)
+  const mine = JSON.parse(readFileSync(join(copy, 'molten.json'), 'utf8'))
+  check('the copy has its own name, title and saves id', mine.name === 'mine' && mine.title === 'Mine' && mine.saves === 'mine' && mine.entry === 'src/game.mol')
+  // The shelf is inside this engine's checkout, so its path is written from ${KEEL_ENGINE}; any other is made absolute.
+  check('a relative path in the copy holds from anywhere', mine.paths.length === 1 && mine.paths[0] === '${KEEL_ENGINE}/' + relative(resolve(compiler, '..'), join(shelf, 'shared')), JSON.stringify(mine.paths))
+  check('the copy checks clean', at(copy, 'check', 'src/game.mol', '--json').code === 0, at(copy, 'check', 'src/game.mol').out)
+  check('the copy is a whole project', JSON.parse(at(base, 'project', 'mine', '--json').out).ok === true)
+  check('the copy has the host and replays', existsSync(join(copy, 'host/game.host.hpp')) && existsSync(join(copy, 'replays/game.replay.json')))
+  check('molten new --from copies a folder', at(base, 'new', 'again', '--from', ex).code === 0 && existsSync(join(base, 'again/src/game.mol')))
+  check('an unknown example is refused', at(base, 'new', 'nope', '--example', 'nothing').code !== 0)
+  // ${KEEL_ENGINE} with nothing set is the engine this molten came from.
+  writeFileSync(join(copy, 'molten.json'), JSON.stringify({ ...mine, paths: ['${KEEL_ENGINE}/compiler/examples'] }))
+  const engine = spawnSync(bin, ['project', copy, '--json'], { encoding: 'utf8', cwd: base, env: { ...process.env, KEEL_ENGINE: '' } })
+  check('${KEEL_ENGINE} unset is this molten\'s engine', JSON.parse(engine.stdout).project?.paths[0] === join(compiler, 'examples'), engine.stdout.slice(0, 400))
 }
 
 // --- molten lsp: a scripted session over stdio. ---

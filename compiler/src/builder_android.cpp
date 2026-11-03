@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <filesystem>
 
+#include "project_file.hpp"
 #include "targets.hpp"
 
 namespace fs = std::filesystem;
@@ -34,8 +35,7 @@ bool android_ready(const TargetProfile&, const Pack*, std::string& why) {
 }
 
 int android_compile(const std::string& dir, const std::string& entry, const TargetProfile&, const Pack*, Compiled& c, const Args& a) {
-  fs::path game = entry;
-  game.replace_extension(".android.cpp");
+  fs::path game = sidecar_path(entry, ".android.cpp");
   if (const char* file = std::getenv("KEEL_ANDROID_GAME"); file != nullptr && *file != 0) game = file;
   if (!fs::exists(game)) return tool_error(Code::MOL0601, entry, "this game has no " + game.string() + ", the file that gives the app its picture: see keel/platform/android_game.hpp", a.json);
   fs::path out = fs::absolute(dir);
@@ -49,7 +49,7 @@ int android_compile(const std::string& dir, const std::string& entry, const Targ
   std::string output = run_shell("MOLTEN_RUN_SOURCE=" + shell_quote((out / "source").string()) + " " + self + " step " + shell_quote(entry) + " --ticks 1 --seed 1 --save " + shell_quote((out / "first.run.json").string()) + " --json 2>&1", status);
   if (status != 0) return tool_error(Code::MOL0601, entry, "this didn't run natively: " + output.substr(0, 1800), a.json);
 
-  std::string command = "sh " + shell_quote((engine_root() / "native/platform/android/build_game.sh").string()) + " " + shell_quote(fs::absolute(game).string()) + " " + shell_quote(fs::absolute(entry).parent_path().string()) + " " + shell_quote((out / "source").string()) + " " + shell_quote(out.string());
+  std::string command = "sh " + shell_quote((engine_root() / "native/platform/android/build_game.sh").string()) + " " + shell_quote(fs::absolute(game).string()) + " " + shell_quote(fs::absolute(game).parent_path().string()) + " " + shell_quote((out / "source").string()) + " " + shell_quote(out.string());
   if (!a.opt("replay").empty()) command += " " + shell_quote(fs::absolute(a.opt("replay")).string());
   output = run_shell(command + " 2>&1", status);
   if (status != 0) return tool_error(Code::MOL0601, entry, "the Android build stopped: " + (output.size() > 1800 ? output.substr(output.size() - 1800) : output), a.json);

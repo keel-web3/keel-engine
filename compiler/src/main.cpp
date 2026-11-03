@@ -41,6 +41,11 @@ static const char* const kHelp =
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten lint PATH... [--fix] [--deny CODES] [--allow CODES] [--json]   names, layout and a few code rules, MOL07xx;\n"
     "                                           --fix makes only the changes where every use is known\n"
+    "molten project [PATH] [--json]             a game as an editor opens it: entry, modules, targets and their sections,\n"
+    "                                           replays and assets, from molten.json; says what it lists that isn't there\n"
+    "molten new FOLDER [--example ID | --from FOLDER] [--name N] [--title T]   a project: an empty game that builds and plays,\n"
+    "                                           or a copy of an example made the user's own\n"
+    "molten examples [--json]                   the examples there are to start from (examples.json)\n"
     "molten lsp                                 the language server, over stdio: diagnostics, fixes, format, definition,\n"
     "                                           references, rename, hover, outline and completion\n"
     "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
@@ -103,7 +108,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -644,6 +649,9 @@ int main(int argc, char** argv) {
   if (command == "outline") return run_outline(args);
   if (command == "lint") return run_lint(args);
   if (command == "lsp") return run_lsp(args);
+  if (command == "project") return run_project(args);
+  if (command == "new") return run_new(args);
+  if (command == "examples") return run_examples(args);
   if (command == "build") return run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);

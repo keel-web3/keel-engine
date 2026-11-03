@@ -351,9 +351,33 @@ bool loaded(const Project& p, const fs::path& file) {
 // What outside the loaded Molten names `word`: a replay, a run, a host file, or a module nothing loaded.
 std::string named_outside(const Project& p, const std::string& word) {
   std::error_code ec;
+  // The files beside the loaded ones, and in a project every file under molten.json's folder: its host, replays and tools.
+  std::vector<fs::directory_entry> files;
+  std::set<std::string> seen;
+  auto keep = [&](const fs::directory_entry& e) {
+    if (e.is_regular_file(ec) && seen.insert(fs::absolute(e.path(), ec).lexically_normal().string()).second) files.push_back(e);
+  };
   for (const std::string& dir : folders_of(p)) {
-    for (const auto& entry : fs::directory_iterator(dir, ec)) {
-      if (!entry.is_regular_file(ec)) continue;
+    for (const auto& entry : fs::directory_iterator(dir, ec)) keep(entry);
+  }
+  for (const SourceFile& f : p.files) {
+    if (!f.requested) continue;
+    ProjectFile pf = find_project_file(f.path);
+    if (pf.found && pf.error.empty() && !pf.dir.empty()) {
+      fs::recursive_directory_iterator it(pf.dir, fs::directory_options::skip_permission_denied, ec), end;
+      for (; !ec && it != end; it.increment(ec)) {
+        std::string name = it->path().filename().string();
+        if (it->is_directory(ec)) {
+          if (name.empty() || name[0] == '.' || name == "build" || name == "node_modules" || from_module_path(pf, it->path().string() + "/x")) it.disable_recursion_pending();
+          continue;
+        }
+        keep(*it);
+      }
+    }
+    break;
+  }
+  {
+    for (const auto& entry : files) {
       std::string name = entry.path().filename().string();
       auto ends = [&](const std::string& tail) { return name.size() >= tail.size() && name.compare(name.size() - tail.size(), tail.size(), tail) == 0; };
       bool side = ends(".replay.json") || ends(".run.json") || ends(".hpp") || ends(".cpp") || ends(".ts") || ends(".js");
@@ -603,6 +627,17 @@ class Linter {
     }
     // A host file, replay or run is found by its entry's name, so a move would cut it off.
     fs::path dir = fs::path(from).parent_path();
+    // And the project's host folder, where the same names are found first.
+    const ProjectFile& pf = r_.layout;
+    if (pf.found && pf.error.empty() && !pf.host.empty()) {
+      for (const auto& entry : fs::directory_iterator(pf.host, ec)) {
+        std::string name = entry.path().filename().string();
+        if (name.rfind(stem + ".", 0) == 0 && entry.path().extension() != ".mol") {
+          item.blocked = name + " in " + pf.host + " goes with " + fs::path(from).filename().string() + " by name";
+          return;
+        }
+      }
+    }
     for (const auto& entry : fs::directory_iterator(dir.empty() ? fs::path(".") : dir, ec)) {
       std::string name = entry.path().filename().string();
       if (name != fs::path(from).filename().string() && name.rfind(stem + ".", 0) == 0) {

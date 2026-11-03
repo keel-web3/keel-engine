@@ -1,0 +1,14 @@
+// expect: MOL0731
+// run: project {dir}
+
+module demo.main
+
+kind Dot {
+  key id: u32
+  tier core
+  var x: i32 = 0
+
+  rule step {
+    x = min(x + 1, 9)
+  }
+}

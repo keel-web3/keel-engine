@@ -2,7 +2,7 @@
   "name": "molten",
   "displayName": "Molten",
   "description": "Molten, KEEL's game language: highlighting, molten fmt on save, and the compiler's language server.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "publisher": "keel",
   "license": "MIT",
   "private": true,
@@ -65,6 +65,12 @@
           "default": [],
           "scope": "resource",
           "markdownDescription": "More folders where `use` finds modules, for a project whose `molten.json` names no `paths`: the same as `MOLTEN_PATH` on the command line. A relative folder is from the workspace's root, and `${NAME}` is an environment variable. Reload the window after changing it."
+        },
+        "molten.engine": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The keel-engine checkout `${KEEL_ENGINE}` stands for in `molten.json`. Empty: the `KEEL_ENGINE` environment variable, else the engine `molten` was built in, else `~/.keel/engine`. Reload the window after changing it."
         }
       }
     },
