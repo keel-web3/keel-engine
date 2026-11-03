@@ -1,6 +1,7 @@
 // The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -1875,7 +1876,9 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
     const after = JSON.parse(some.stdout).targets
     check('its file there makes it ready', after.find((t) => t.id === 'ps2').testerReady === true)
     check('every file it needs has to be there', after.find((t) => t.id === 'xbox').testerReady === false)
-    check('only a yes or no leaves the tester folder', !some.stdout.includes('bios.bin') && !some.stdout.includes(folder))
+    // The files a pin needs, and where they go, are the recipe's and the editor shows them; of the owner's own files only a yes or no leaves.
+    const x = createHash('sha256').update('x').digest('hex')
+    check('only a yes or no leaves the tester folder', after.every((t) => (t.testerFiles ?? []).every((f) => Object.keys(f).sort().join() === 'file,have')) && !some.stdout.includes(x), JSON.stringify(after.find((t) => t.id === 'ps2')?.testerFiles))
     const atHome = spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: { ...process.env, KEEL_TESTERS_DIR: '', HOME: join(scratch, 'nobody') } })
     check('the folder defaults to ~/.keel/testers', JSON.parse(atHome.stdout).targets.find((t) => t.id === 'ps2').testerReady === false)
     mkdirSync(join(scratch, 'nobody/.keel/testers/ps2'), { recursive: true })
