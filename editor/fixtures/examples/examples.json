@@ -1,0 +1,6 @@
+{
+  "schema": "molten-examples@1",
+  "examples": [
+    { "id": "tiny", "title": "Tiny counter", "text": "One counter that climbs each tick. The test suite's example.", "folder": "tiny" }
+  ]
+}

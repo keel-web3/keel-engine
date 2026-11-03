@@ -44,6 +44,7 @@ struct GlTexture {
   Format format;
   int width, height;
   bool is_default;
+  int layers = 1;
 };
 struct GlSampler {
   GLuint id;
@@ -57,6 +58,14 @@ struct GlPipeline {
   const GlProgram* program;
   GLuint vao;
   PipelineDesc desc;
+};
+
+/** A begin_read: the rectangle in a pixel pack buffer, and the fence after the copy into it. */
+struct GlRead {
+  GLuint buffer;
+  GLsync fence;
+  std::size_t bytes;
+  bool narrow;  // rgba16i: read as 32-bit ints, kept as 16
 };
 
 template <typename T, typename H>
@@ -166,6 +175,7 @@ class GfxGl final : public Gfx {
     default_ = GlTexture{0, GL_TEXTURE_2D, Format::rgba8, 0, 0, true};
   }
   ~GfxGl() override {
+    while (!reads_.empty()) forget(reads_.back());
     gl.DeleteFramebuffers(1, &fbo_);
     gl.DeleteFramebuffers(1, &read_fbo_);
     gl.DeleteFramebuffers(1, &draw_fbo_);
@@ -208,7 +218,7 @@ class GfxGl final : public Gfx {
   Texture create_texture(const TextureDesc& d, std::string* error) override {
     TexelFormat f;
     if (!texel_format(d.format, f)) return say(error, "this format isn't available on GL"), nullptr;
-    auto* t = new GlTexture{0, GLenum(d.array || d.layers > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D), d.format, d.width, d.height, false};
+    auto* t = new GlTexture{0, GLenum(d.array || d.layers > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D), d.format, d.width, d.height, false, d.layers};
     gl.GenTextures(1, &t->id);
     gl.BindTexture(t->target, t->id);
     if (t->target == GL_TEXTURE_2D) gl.TexImage2D(t->target, 0, f.internal, d.width, d.height, 0, f.format, f.type, nullptr);
@@ -510,6 +520,77 @@ class GfxGl final : public Gfx {
     return true;
   }
 
+  TextureRead begin_read(Texture texture, const TextureRegion& r, std::string* error) override {
+    const GlTexture& t = *of<GlTexture>(texture);
+    const int w = r.width ? r.width : t.width, h = r.width ? r.height : t.height;
+    TexelFormat f;
+    if (t.is_default || !texel_format(t.format, f)) return say(error, "begin_read: not default_target or bgra8"), nullptr;
+    if (w < 1 || h < 1 || r.x < 0 || r.y < 0 || r.x + w > t.width || r.y + h > t.height || r.layer < 0 || r.layer >= t.layers)
+      return say(error, "begin_read: the rectangle isn't inside the texture"), nullptr;
+    const bool depth = t.format == Format::depth32f;
+#ifdef __EMSCRIPTEN__
+    if (depth) return say(error, "begin_read: WebGL can't read depth"), nullptr;
+#endif
+    // (RGBA_INTEGER with INT is the one signed read ES promises; SHORT is only the driver's to offer.)
+    const bool narrow = t.format == Format::rgba16i;
+    if (narrow) f.type = GL_INT;
+    const std::size_t texels = static_cast<std::size_t>(w) * h, bytes = texels * format_bytes(t.format), raw = narrow ? bytes * 2 : bytes;
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo_);
+    if (depth) gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    attach(GL_READ_FRAMEBUFFER, depth ? GLenum(GL_DEPTH_ATTACHMENT) : GLenum(GL_COLOR_ATTACHMENT0), t, r.layer);
+    gl.ReadBuffer(depth ? GLenum(GL_NONE) : GLenum(GL_COLOR_ATTACHMENT0));
+#ifdef __EMSCRIPTEN__
+    // (ES promises RGBA with UNSIGNED_BYTE or FLOAT; these two read as themselves only where the browser says so.)
+    if (t.format == Format::r8 || t.format == Format::rgba16f) {
+      GLint format = 0, type = 0;
+      gl.GetIntegerv(GL_IMPLEMENTATION_COLOR_READ_FORMAT, &format);
+      gl.GetIntegerv(GL_IMPLEMENTATION_COLOR_READ_TYPE, &type);
+      if (static_cast<GLenum>(format) != f.format || static_cast<GLenum>(type) != f.type) {
+        gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return say(error, "begin_read: this browser doesn't read this format as itself"), nullptr;
+      }
+    }
+#endif
+    auto* read = new GlRead{0, nullptr, bytes, narrow};
+    gl.GenBuffers(1, &read->buffer);
+    gl.BindBuffer(GL_PIXEL_PACK_BUFFER, read->buffer);
+    gl.BufferData(GL_PIXEL_PACK_BUFFER, static_cast<GLsizeiptr>(raw), nullptr, GL_STREAM_READ);
+    gl.ReadPixels(r.x, r.y, w, h, f.format, f.type, nullptr);
+    gl.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    if (depth) gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    read->fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.Flush();  // (Without it the fence may never reach the GPU.)
+    reads_.push_back(read);
+    return reinterpret_cast<TextureRead>(read);
+  }
+  ReadStatus poll_read(TextureRead handle, std::vector<std::uint8_t>& out) override {
+    GlRead* r = of<GlRead>(handle);
+    const GLenum state = gl.ClientWaitSync(r->fence, 0, 0);
+    if (state == GL_TIMEOUT_EXPIRED) return ReadStatus::pending;
+    const bool ok = state != GL_WAIT_FAILED;
+    if (ok) {
+      out.resize(r->narrow ? r->bytes * 2 : r->bytes);
+      gl.BindBuffer(GL_PIXEL_PACK_BUFFER, r->buffer);
+      gl.GetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(out.size()), out.data());
+      gl.BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+      if (r->narrow) {
+        for (std::size_t i = 0; i < r->bytes / 2; i++) {
+          std::int32_t wide;
+          std::memcpy(&wide, out.data() + i * 4, 4);
+          const auto value = static_cast<std::int16_t>(wide);
+          std::memcpy(out.data() + i * 2, &value, 2);
+        }
+        out.resize(r->bytes);
+      }
+    }
+    forget(r);
+    return ok ? ReadStatus::ready : ReadStatus::failed;
+  }
+  void cancel_read(TextureRead handle) override {
+    if (handle) forget(of<GlRead>(handle));
+  }
+
   int take_errors() {
     int count = 0;
     for (GLenum e = gl.GetError(); e != GL_NO_ERROR && count < 64; e = gl.GetError())
@@ -519,6 +600,12 @@ class GfxGl final : public Gfx {
 
  private:
 
+  void forget(GlRead* read) {
+    reads_.erase(std::find(reads_.begin(), reads_.end(), read));
+    gl.DeleteSync(read->fence);
+    gl.DeleteBuffers(1, &read->buffer);
+    delete read;
+  }
   void bind_for_update(const GlBuffer& b) {
     // (An index buffer binds into the vertex array that's bound: none, here, so a pipeline's isn't disturbed.)
     if (b.target == GL_ELEMENT_ARRAY_BUFFER) gl.BindVertexArray(0), pipeline_ = nullptr;
@@ -585,6 +672,7 @@ class GfxGl final : public Gfx {
   const GlPipeline* pipeline_ = nullptr;
   GLenum index_type_ = GL_UNSIGNED_INT;
   std::size_t index_size_ = 4, index_offset_ = 0;
+  std::vector<GlRead*> reads_;
 };
 
 }  // namespace

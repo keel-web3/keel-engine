@@ -1,0 +1,7 @@
+vendor/
+build/
+node_modules/
+dist/
+results/raw/**/*-run-*.txt
+results/raw/**/*.log
+

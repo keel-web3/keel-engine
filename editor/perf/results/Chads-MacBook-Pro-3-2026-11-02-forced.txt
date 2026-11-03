@@ -1,0 +1,13 @@
+editor-perf  NOT A PASS (run does not count) (--force, load over the limit)
+Chads-MacBook-Pro-3 · Apple M4 Max · 14 cores · load 61.44 -> 56.78 (limit 15.3) · refresh 8.3 ms
+commit e12c5f91afe3 · build 4320e07b16e5 · fixture defb9a01e013 · 5 rounds
+
+ok   cold start with a project open                           median     1453 ms  worst     3530  line 2500
+ok   idle memory, all processes                               median    447.2 MB  worst   459.81  line 500
+ok   1M-row scroll, frame work p99                            median      2.5 ms  worst      4.4  line 8.33
+ok   1M-row scroll, frame gap p99 (dropped frames)            median     10.3 ms  worst       25  line 12.45
+ok   panel open, p99                                          median       18 ms  worst     25.5  line 66
+ok   graph 5,000 nodes, pan, frame work p99                   median      1.5 ms  worst      2.9  line 8.33
+ok   graph 5,000 nodes, pan, frame gap p99 (dropped frames)   median     10.3 ms  worst     15.6  line 12.45
+
+jump stress (every page a miss), work p99 6.1 ms; zoomed pan, work p99 0.9 ms; page cache reads/hits in the fling 240/765

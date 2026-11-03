@@ -1,0 +1,5 @@
+.fl-dim3{color:var(--tx3);font-weight:400}
+.fl-dim{color:var(--tx2)}
+.fl-code{flex:1;min-height:0}
+.fl-fill{flex:1;min-height:0;display:flex;flex-direction:column}
+.fl-graph{flex:1}

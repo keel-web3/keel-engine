@@ -21,6 +21,12 @@
 //   gfx.end_frame();
 //   gfx.read_rgba8(colour, pixels);                                               // top row first
 //
+// Reading back without waiting, any format, outside any pass:
+//
+//   TextureRead read = gfx.begin_read(tex, {.x = 10, .y = 20, .width = 4, .height = 4});
+//   // ... once a frame, or as often as you like:
+//   if (gfx.poll_read(read, bytes) == ReadStatus::ready) use(bytes);              // ready and failed end the read
+//
 // Rows. Every coordinate here (update_texture, set_scissor) counts in the texture's own rows: row 0 is the first row uploaded and
 // the first in memory. What row 0 means on screen is the backend's: on GL it is the bottom row (bottom_up() is true), the same as
 // WebGL; on SDL it is the top row. Winding is taken as given, so a pass that flips clip y in its shaders also flips its culling.
@@ -47,6 +53,7 @@ using Texture = struct GfxTextureHandle*;
 using Sampler = struct GfxSamplerHandle*;
 using Program = struct GfxProgramHandle*;
 using Pipeline = struct GfxPipelineHandle*;
+using TextureRead = struct GfxTextureReadHandle*;
 
 enum class Backend : std::uint8_t { sdl, gl, pack };  // pack: one a private pack adds, keel/platform/platform.hpp
 enum class Stage : std::uint8_t { vertex, fragment };
@@ -76,6 +83,9 @@ struct TextureDesc {
 struct TextureRegion {
   int x = 0, y = 0, layer = 0, width = 0, height = 0;
 };
+
+/** Where a begin_read stands. */
+enum class ReadStatus : std::uint8_t { pending, ready, failed };
 
 enum class Filter : std::uint8_t { nearest, linear };
 enum class Wrap : std::uint8_t { clamp, repeat };
@@ -230,6 +240,22 @@ class Gfx {
   virtual bool read_rgba8(Texture texture, std::vector<std::uint8_t>& out, bool row0_is_bottom) = 0;
   /** The same, taking the backend's own layout. */
   bool read_rgba8(Texture texture, std::vector<std::uint8_t>& out) { return read_rgba8(texture, out, bottom_up()); }
+  /**
+   * Starts copying one layer's rectangle of a texture of any format to memory and returns at once, with no flip and no conversion.
+   * Several may be in flight. It reads what the texture holds at this call, in the order of the frame's passes: what's drawn into
+   * the texture later doesn't reach the read, and the texture may be destroyed straight after. Null and a message on failure: a
+   * rectangle outside the texture; on SDL, under sdl_use_command_buffer, because the fence comes from submitting; on GL, bgra8 or
+   * default_target(); under WebGL, depth32f, and r8 or rgba16f where the browser's read format isn't the texture's.
+   */
+  virtual TextureRead begin_read(Texture texture, const TextureRegion& region, std::string* error = nullptr) = 0;
+  /**
+   * Never waits. ready: `out` holds the rectangle tightly packed, row 0 first, as update_texture takes it. ready and failed end
+   * the read, and the handle is gone; pending keeps it. On SDL a read begun inside a frame is pending until end_frame submits it.
+   * Under WebGL a fence can't signal inside one browser task, so a read stays pending until the page returns to the event loop.
+   */
+  virtual ReadStatus poll_read(TextureRead read, std::vector<std::uint8_t>& out) = 0;
+  /** Drops a read at any stage; its result is never seen. Null does nothing. Destroying the Gfx drops those left. */
+  virtual void cancel_read(TextureRead read) = 0;
 };
 
 }  // namespace keel::gpu

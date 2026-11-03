@@ -1,0 +1,12 @@
+module tiny.game
+
+// One counter that climbs a step each tick, to 1000.
+kind Counter {
+  key id: u32
+  tier core
+  var steps: i32 = 0
+
+  rule climb {
+    steps = min(steps + 1, 1000)
+  }
+}

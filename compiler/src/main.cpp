@@ -51,11 +51,16 @@ static const char* const kHelp =
     "molten examples [--json]                   the examples there are to start from (examples.json)\n"
     "molten lsp                                 the language server, over stdio: diagnostics, fixes, format, definition,\n"
     "                                           references, rename, hover, outline and completion\n"
-    "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"
+    "molten sections ENTRY [--json]            each `target` section the game and its modules write: file, lines, fix fields\n"
+    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
     "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
-    "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest\n"
+    "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
+    "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
+    "                                           u32 count then count f32s. A mesh is 8 per vertex, x y z nx ny nz part paint, as unindexed\n"
+    "                                           triangles. A file part writes count 0, so its size is not in FILE\n"
     "molten why PATH [FILE] [--replay F --frame N --row N --depth N --into FN] [--json]\n"
     "molten try PATH=VALUE --replay F [--frame N] [--set NUMBER=VALUE] [--json]\n"
     "molten try RECIPE_PATH [FILE] [--pixels HEX] [--set NUMBER=VALUE] [--json]\n"
@@ -116,6 +121,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
     else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -551,7 +557,7 @@ Decl* find_recipe(Project& project, const std::string& name, Module*& home) {
 
 // Sizes and digests come from running the recipe, so this builds a small program, runs it and removes it.
 // Builds and runs a recipe's parts in a program of their own, and hands back the JSON it prints.
-// Given art_file, each part's vertices go there too, each behind its count.
+// Given art_file, each part's vertices go there too, each behind its count, in the order of the rows.
 int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, const std::vector<std::pair<std::string, std::string>>& named, const std::string& name, const std::string& path, bool json, const std::string& art_file, std::string& output) {
   Module* home = &home_module;
   Decl* recipe = &recipe_decl;
@@ -586,12 +592,13 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
     for (const std::string& n : p.resolved->decl->names) enums += "#define " + home->short_name + "_enum_" + n + " " + enum_path(project, p.resolved) + "::" + n + "\n";
   }
   std::string dump;
-  dump = "  if (argc > 1) {\n  FILE* art = std::fopen(argv[1], \"wb\");\n  for (const auto& p : rows) { uint32_t n = uint32_t(p.art.size()); std::fwrite(&n, 4, 1, art); std::fwrite(p.art.data(), 4, n, art); }\n  std::fclose(art);\n  }\n";
+  dump = "  if (argc > 1) {\n  FILE* art = std::fopen(argv[1], \"wb\");\n  if (art == nullptr) { std::printf(\"can't write %s\\n\", argv[1]); return 1; }\n  for (const auto& p : rows) { uint32_t n = uint32_t(p.art.size()); std::fwrite(&n, 4, 1, art); std::fwrite(p.art.data(), 4, n, art); }\n  bool bad = std::ferror(art) != 0;\n  if (std::fclose(art) != 0 || bad) { std::printf(\"can't write %s\\n\", argv[1]); return 1; }\n  }\n";
   // A sheet takes its palette from the recipe, so colours come out with the art when an identity holds them.
-  std::string colours = "{ auto id_ = " + ns + "::" + recipe->name + "_recipe{" + args + "}.identity();\n    if constexpr (requires { id_.colours.hull; }) {\n      const mol::Vec3 c_[3] = {id_.colours.hull, id_.colours.trim, id_.colours.glow};\n      std::printf(\",\\\"colours\\\":[\");\n      for (int i = 0; i < 3; i += 1) std::printf(\"%s%.6f,%.6f,%.6f\", i > 0 ? \",\" : \"\", c_[i].x, c_[i].y, c_[i].z);\n      std::printf(\"]\");\n    }\n  }\n";
-  std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main(int argc, char** argv) {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
+  // The lambda is generic because outside a template `if constexpr` still compiles its other branch.
+  std::string colours = "[](const auto& id_) {\n    if constexpr (requires { id_.colours.hull; }) {\n      const mol::Vec3 c_[3] = {id_.colours.hull, id_.colours.trim, id_.colours.glow};\n      std::printf(\",\\\"colours\\\":[\");\n      for (int i = 0; i < 3; i += 1) std::printf(\"%s%.6f,%.6f,%.6f\", i > 0 ? \",\" : \"\", c_[i].x, c_[i].y, c_[i].z);\n      std::printf(\"]\");\n    }\n  }(" + ns + "::" + recipe->name + "_recipe{" + args + "}.identity());\n";
+  std::string main_text = "#include <cstdio>\n#include \"" + home->short_name + ".hpp\"\n" + enums + "int main(int argc, char** argv) {\n  auto rows = " + ns + "::" + recipe->name + "_recipe{" + args + "}.parts();\n" + dump + "  std::printf(\"{\\\"recipe\\\":\\\"" + recipe->name + "\\\",\\\"parts\\\":[\");\n  bool first = true;\n";
   main_text += "  for (const auto& p : rows) {\n    std::printf(\"%s\\n{\\\"path\\\":\\\"%s\\\",\\\"kind\\\":\\\"%s\\\",\\\"number\\\":%d,\\\"parent\\\":%d,\\\"size\\\":%llu,\\\"digest\\\":\\\"%016llx\\\",\\\"tags\\\":[\", first ? \"\" : \",\", p.path.c_str(), p.kind.c_str(), p.number, p.parent, (unsigned long long)p.size, (unsigned long long)p.digest);\n";
-  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]\");\n  " + colours + "  std::printf(\"}\\n\");\n" + dump + "}\n";
+  main_text += "    first = false;\n    bool one = true;\n    for (const auto& t : p.tags) { std::printf(\"%s\\\"%s\\\"\", one ? \"\" : \",\", t.c_str()); one = false; }\n    std::printf(\"],\\\"values\\\":{\");\n    one = true;\n    for (const auto& v : p.values) { std::printf(\"%s\\\"%s\\\":\\\"%s\\\"\", one ? \"\" : \",\", v.first.c_str(), v.second.c_str()); one = false; }\n    std::printf(\"}}\");\n  }\n  std::printf(\"\\n]\");\n  " + colours + "  std::printf(\"}\\n\");\n}\n";
   // Kept by what it was made from, so looking again costs no compile.
   std::string all = main_text;
   for (Module* m : order) all += lowered[m].header;
@@ -632,7 +639,7 @@ int recipe_program(Project& project, Module& home_module, Decl& recipe_decl, con
 }
 
 int run_parts(const Args& a) {
-  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("parts takes a recipe, an optional path and --seed N", a.json);
+  if (!a.bad.empty() || a.plain.empty() || a.plain.size() > 2) return usage("parts takes a recipe, an optional path, --seed N and --art FILE", a.json);
   std::string path = a.plain.size() == 2 ? a.plain[1] : ".";
   Project project;
   Diagnostics diags;
@@ -643,7 +650,8 @@ int run_parts(const Args& a) {
   Decl* recipe = find_recipe(project, a.plain[0], home);
   if (recipe == nullptr) return tool_error(Code::MOL0605, path, "no recipe is named `" + a.plain[0] + "`", a.json);
   std::string output;
-  int code = recipe_program(project, *home, *recipe, a.named, a.plain[0], path, a.json, "", output);
+  auto art = a.opts.find("art");
+  int code = recipe_program(project, *home, *recipe, a.named, a.plain[0], path, a.json, art == a.opts.end() ? "" : art->second, output);
   if (code != 0) return code;
   std::fputs(output.c_str(), stdout);
   return 0;
@@ -702,6 +710,7 @@ int main(int argc, char** argv) {
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);
   if (command == "art") return run_art(args);
+  if (command == "sections") return run_sections(args);
   if (command == "tools") return run_tools(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);

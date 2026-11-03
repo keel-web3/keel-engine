@@ -230,6 +230,29 @@ struct MeshStats {
 };
 
 /**
+ * What request_pick found at a pixel, as the G-buffer stored it. `hit` false: no mesh of that frame there, whatever the picture shows.
+ * The G-buffer holds meshes alone, so a pick goes through volumes, particles and sprites, and what a before_meshes callback drew reads as empty.
+ */
+struct MeshPick {
+  std::uint64_t ticket = 0;  // request_pick's
+  int x = 0, y = 0;          // as asked
+  bool hit = false;
+  bool failed = false;  // the GPU read failed: nothing else here means anything
+  int look = -1;
+  /**
+   * The index in the `draws` list passed to that draw(), or -1 when it can't be known: the G-buffer has 16 bits of it, so past 65536
+   * visible draws ids repeat. Draws sharing a `seam` all store one id, so for those this is the first of the seam that survived
+   * culling, not necessarily the one under the pixel: see `seam`.
+   */
+  int draw = -1;
+  /** The vertex's part number (LookMesh attrs), low 16 bits: of the mesh actually drawn, which may be the draw's lod. */
+  int part = -1;
+  float view_depth = 0;  // metres along the view's forward axis
+  /** The draw's seam, 0 for none. Non-zero: `draw` names the seam, `look` and `part` the draw really under the pixel. */
+  int seam = 0;
+};
+
+/**
  * Where pass 2 paints: the caller's colour texture (any colour-target format) and optionally its depth, which pass 2 tests
  * and writes with the contract depth (LEQUAL) so later passes composite against the meshes -- the canvas's own depth buffer
  * in the browser. Without one the pass keeps its own (cleared with `clear`, kept between calls otherwise, as a canvas's is).
@@ -349,6 +372,21 @@ class MeshPass {
   void present(const MeshTarget& picture, Texture into);
   /** A target's colour in memory: R, G, B, A bytes, the picture's top row first. Waits for the GPU. */
   bool read(const MeshTarget& target, std::vector<std::uint8_t>& out);
+
+  /**
+   * Asks what the last draw() put at a picture pixel (top-left origin, as the picture is shown, on any target), without waiting.
+   * Outside any render pass, before or after end_frame. Returns a ticket, or 0 when it can't: no draw() succeeded, the pixel is
+   * outside that picture, 16 are in flight, or on SDL the frame is the caller's command buffer (sdl_use_command_buffer). A draw()
+   * that showed nothing drew no G-buffer, so its picks come back empty.
+   */
+  std::uint64_t request_pick(int x, int y);
+  /**
+   * Never waits. True fills `result` with the oldest pick that's finished, in the order they were asked; false means nothing yet.
+   * A request keeps its own copy of that draw()'s table, and the read is already queued, so later frames, a resize, the G-buffer
+   * being recycled and the caller's `draws` going away don't change the answer. On SDL a pick asked inside a frame waits for
+   * end_frame; under WebGL for the page to return to the event loop. Destroying the pass drops those left.
+   */
+  bool poll_pick(MeshPick& result);
 
   /**
    * Pixel sprites (a specimen drawn by keel/sprite.hpp, the cartridge's art compiler) placed after draw() as KEEL places its

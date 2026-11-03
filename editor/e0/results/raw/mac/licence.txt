@@ -1,0 +1,12 @@
+## Electron arm: packages bundled into the renderer
+weft MIT
+@weft/warp MIT
+@weft/ui-core MIT
+electron 44.10.1 MIT
+electron/node_modules/electron/dist/LICENSES.chromium.html
+## Qt arm: libraries the binary links
+/opt/homebrew/opt/qtbase/lib/QtWidgets.framework/Versions/A/QtWidgets
+/opt/homebrew/opt/qtbase/lib/QtGui.framework/Versions/A/QtGui
+/opt/homebrew/opt/qtbase/lib/QtNetwork.framework/Versions/A/QtNetwork
+/opt/homebrew/opt/qtbase/lib/QtCore.framework/Versions/A/QtCore
+## Viewport

@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -41,6 +42,7 @@
 #include <sys/sysctl.h>
 #endif
 
+#include "editor_link.hpp"
 #include "keel/exact/raster.hpp"
 #include "keel/platform/desktop.hpp"
 #include "keel/platform/ios.hpp"
@@ -120,10 +122,11 @@ struct Input {
   std::vector<SDL_Gamepad*> pads;
   bool bound = false;   // Some button names a key or a pad button.
   bool taken = false;   // Someone pressed something: the replay hands over.
+  const bool* editor_keys = nullptr;  // Playing inside the KEEL editor: its keys, not this window's.
 
   Pad read() const {
     Pad p;
-    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const bool* keys = editor_keys != nullptr ? editor_keys : SDL_GetKeyboardState(nullptr);
     p.left_x = float(keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT]);
     p.left_y = float(keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP]);
     for (const TouchButton& b : buttons) {
@@ -200,7 +203,8 @@ int main(int, char**) {
   const char* driver = "vulkan";
   const SDL_WindowFlags api = SDL_WINDOW_VULKAN;
 #endif
-  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api);
+  keel_editor::Link* editor = keel_editor::Link::from_env();
+  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api | (editor != nullptr ? SDL_WINDOW_HIDDEN : 0));
   if (window == nullptr) return fail(SDL_GetError());
   SDL_GPUDevice* device = SDL_CreateGPUDevice(format, false, driver);
   if (device == nullptr) return fail(std::string("no ") + driver + " device: " + SDL_GetError());
@@ -209,7 +213,10 @@ int main(int, char**) {
   gpu::sdl_use_ahead_shaders(*gfx, ahead_finder());
 
   std::string replay;
-  if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
+  // Inside the editor every Play starts the same fresh game, so what's on the tape plays the same again.
+  const std::string fresh = std::string("{\"seed\":") + (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") + ",\"frames\":0,\"inputs\":[]}";
+  if (editor != nullptr) replay = fresh;
+  else if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
     std::ifstream in(fs::path(base) / "replay.json", std::ios::binary);
     replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
@@ -225,6 +232,7 @@ int main(int, char**) {
 
   Input input;
   input.buttons = app->buttons();
+  if (editor != nullptr) input.editor_keys = editor->keys();
   for (const TouchButton& b : input.buttons) input.bound = input.bound || !b.key.empty() || !b.pad.empty();
   // A game that names no keys gets its touch buttons drawn, and the mouse as a finger.
   TouchPad touch;
@@ -285,6 +293,86 @@ int main(int, char**) {
     write_text(out / "stats.json", stats());
   };
   if (has_script) stops();
+  // Inside the editor, every tick played goes on a tape with the taps between them, so it can go back to any tick and on from there.
+  // Going on from an earlier tick by hand cuts the tape there: what's played next is the new story.
+  std::vector<Pad> tape;
+  std::map<long long, std::vector<std::pair<int, int>>> tape_taps;
+  long long at = 0;
+  const auto branch = [&] {
+    if (at >= (long long)tape.size()) return;
+    tape.resize(std::size_t(at));
+    tape_taps.erase(tape_taps.lower_bound(at), tape_taps.end());
+  };
+  const auto record = [&](const Pad& p) {
+    branch();
+    tape.push_back(p);
+    app->step_player(p);
+    at += 1;
+  };
+  const auto again = [&] {
+    if (auto it = tape_taps.find(at); it != tape_taps.end()) for (const auto& [x, y] : it->second) app->tap(x, y);
+    app->step_player(tape[std::size_t(at)]);
+    at += 1;
+  };
+  const auto restart = [&] {
+    shell.app = nullptr;
+    app.reset();
+    app = make_app(*gfx, platform, fresh);
+    shell.app = app.get();
+    input.buttons = app->buttons();
+    at = 0;
+  };
+  const auto go_to = [&](long long to) {
+    to = std::min(to, (long long)tape.size());
+    if (to < at) restart();
+    while (at < to) again();
+  };
+  // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps.
+  //   keel-tape 1 <seed>
+  //   r <ticks> <buttons> <left x> <left y> <right x> <right y>
+  //   c <tick> <x> <y>
+  const auto save_tape = [&](const std::string& file) {
+    std::ofstream o(file, std::ios::binary);
+    o << "keel-tape 1 " << (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") << "\n";
+    o.precision(9);
+    const auto same = [](const Pad& a, const Pad& b) { return a.buttons == b.buttons && a.left_x == b.left_x && a.left_y == b.left_y && a.right_x == b.right_x && a.right_y == b.right_y; };
+    for (std::size_t i = 0; i < tape.size();) {
+      std::size_t n = 1;
+      while (i + n < tape.size() && same(tape[i], tape[i + n])) n += 1;
+      const Pad& p = tape[i];
+      o << "r " << n << ' ' << p.buttons << ' ' << p.left_x << ' ' << p.left_y << ' ' << p.right_x << ' ' << p.right_y << "\n";
+      i += n;
+    }
+    for (const auto& [t, list] : tape_taps) for (const auto& [x, y] : list) o << "c " << t << ' ' << x << ' ' << y << "\n";
+    return bool(o);
+  };
+  const auto open_tape = [&](const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::string magic, kind;
+    int version = 0;
+    if (!(in >> magic >> version) || magic != "keel-tape" || version != 1) return false;
+    std::getline(in, kind);
+    std::vector<Pad> got;
+    std::map<long long, std::vector<std::pair<int, int>>> got_taps;
+    while (in >> kind) {
+      if (kind == "r") {
+        std::size_t n = 0;
+        Pad p;
+        if (!(in >> n >> p.buttons >> p.left_x >> p.left_y >> p.right_x >> p.right_y)) return false;
+        got.insert(got.end(), n, p);
+      } else if (kind == "c") {
+        long long t = 0;
+        int x = 0, y = 0;
+        if (!(in >> t >> x >> y)) return false;
+        got_taps[t].emplace_back(x, y);
+      } else {
+        return false;
+      }
+    }
+    tape = std::move(got), tape_taps = std::move(got_taps);
+    restart();
+    return true;
+  };
   std::string press;
   long long press_at = -1;
   bool injected = false;
@@ -335,6 +423,28 @@ int main(int, char**) {
         app->tap(int(x * float(w & ~1)), int(y * float(h & ~1)));
       }
     }
+    if (editor != nullptr) {
+      if (editor->gone()) running = false, quit_by = "editor closed";
+      if (editor->pressed()) input.taken = true;
+      if (const long long to = editor->seek(); to >= 0) go_to(to);
+      if (const std::string file = editor->save_to(); !file.empty()) {
+        if (save_tape(file)) std::printf("Saved the tape, %zu ticks, to %s\n", tape.size(), file.c_str());
+        else std::printf("Couldn't save the tape to %s\n", file.c_str());
+        std::fflush(stdout);
+      }
+      if (const std::string file = editor->open_from(); !file.empty()) {
+        if (open_tape(file)) std::printf("Opened the tape %s, %zu ticks\n", file.c_str(), tape.size());
+        else std::printf("Couldn't open the tape %s: it isn't a KEEL tape\n", file.c_str());
+        std::fflush(stdout);
+      }
+      if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);
+      for (const auto& [x, y] : editor->clicks()) {
+        const int px = int(x * float(editor->width())), py = int(y * float(editor->height()));
+        branch();
+        tape_taps[at].emplace_back(px, py);
+        app->tap(px, py);
+      }
+    }
     if (!running) break;
     Pad pad = overlay ? touch.pad() : input.read();
     platform.set_pads({pad});
@@ -350,10 +460,19 @@ int main(int, char**) {
       const auto now = Clock::now();
       debt = std::min(debt + std::chrono::duration<double>(now - then).count() * 60.0, 12.0);
       then = now;
+      if (editor != nullptr && editor->paused()) {
+        debt = 0;  // Paused in the editor: only the ticks it asks for, one at a time.
+        for (int n = editor->steps(); n > 0; n -= 1) {
+          if (at < (long long)tape.size()) again();
+          else record(pad);
+        }
+      }
       for (; debt >= 1; debt -= 1) {
         if (app->scripted() && !handed) {
           app->step_script();
           stops();
+        } else if (editor != nullptr) {
+          record(pad);
         } else {
           app->step_player(pad);
         }
@@ -366,6 +485,23 @@ int main(int, char**) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
     w &= ~1, h &= ~1;
+    if (editor != nullptr) {
+      // The editor shows it: read the picture back and hand it over, at about 60 a second.
+      const auto start = Clock::now();
+      const int ew = editor->width(), eh = editor->height();
+      const gpu::Texture picture = app->draw(ew, eh, false);
+      if (overlay) overlay->draw(picture, ew, eh, touch.buttons(), touch.pad().buttons);
+      gfx->finish();
+      std::vector<std::uint8_t> rgba;
+      if (gfx->read_rgba8(picture, rgba, true)) editor->show(rgba, ew, eh, at, (long long)tape.size());
+      const auto end = Clock::now();
+      draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+      const double spare = 1000.0 / 60.0 - std::chrono::duration<double, std::milli>(end - last_frame).count();
+      if (spare > 0) SDL_DelayNS(Uint64(spare * 1e6));
+      frame_ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - last_frame).count());
+      last_frame = Clock::now();
+      continue;
+    }
     if (w <= 0 || h <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)) {
       SDL_WaitEventTimeout(nullptr, 50);
       then = Clock::now();

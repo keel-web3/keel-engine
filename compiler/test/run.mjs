@@ -403,6 +403,27 @@ target gbc {
   check('art: says which sections the build took, class first', JSON.stringify(ps1.sections) === JSON.stringify(['early3d', 'n64', 'ps1']) && ps1.section === 'early3d', JSON.stringify(ps1.sections))
 }
 
+// `molten sections` lists every target section of a game and its modules, with each fix's fields, for the editor to edit.
+{
+  const r = molten('sections', join(examples, 'early3d_game.mol'), '--json')
+  const all = r.code === 0 ? JSON.parse(r.out).sections : []
+  const ps1 = all.find((s) => s.name === 'ps1'), cls = all.find((s) => s.name === 'early3d')
+  check('sections: lists the class section and the machine sections, with where each is', cls?.class === 'early-3d' && ps1 && !ps1.class && ps1.line === 21 && ps1.file.endsWith('early3d_game.mol') && ps1.shared === false, r.out.slice(0, 400))
+  const station = ps1?.fixes[0]
+  check('sections: a fix by its path and kind, field by field', station?.path === 'ship(seed: 21, role: freighter).art' && station.kind === 'art' && station.line === 22 && station.fields.map((f) => `${f.name}=${f.value}`).join(' ') === 'mesh=200 far=64 view=eight size=32 colours=15 as=station', JSON.stringify(station))
+  const n64 = all.find((s) => s.name === 'n64' && s.module === 'space.ship')
+  check('sections: a module\'s section lists the pieces it cuts', n64?.pieces.some((p) => p.kind === 'kind' && p.name === 'Ship') && n64.fixes.length === 0, JSON.stringify(n64?.pieces?.slice(0, 3)))
+  // ship.mol names no class, so its `target n64` is the whole early 3D cut; early3d_game.mol's `target ps1` is the PS1 alone.
+  check('sections: says what each section stands for, as a build reads it', JSON.stringify(n64?.classes) === '["early-3d","fixed-gpu","early-shaders"]' && !n64.machine && ps1.machine === 'ps1' && ps1.classes.length === 0 && JSON.stringify(cls.classes) === '["early-3d"]', JSON.stringify([n64?.classes, ps1?.machine]))
+}
+
+{
+  const r = molten('targets', '--json')
+  const j = r.code === 0 ? JSON.parse(r.out) : {}
+  const e3 = j.classes?.find((c) => c.id === 'early-3d')
+  check('targets: lists each class in words, with its section and where the profiles are', e3?.section === 'early3d' && /fixed point/.test(e3.numbers) && e3.art && j.classes.find((c) => c.id === 'browser') && !j.classes.find((c) => c.id === 'browser').section && existsSync(join(j.profiles ?? '', 'ps1.json')), r.out.slice(0, 300))
+}
+
 // --- Target sections: a class's section by its name, and a machine's own on top, which wins on that machine alone. ---
 
 {

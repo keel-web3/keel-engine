@@ -4,6 +4,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <GLES3/gl3.h>
+#include <webgl/webgl2.h>  // glGetBufferSubData: in WebGL2 and desktop GL, not in GLES3
 #define KEEL_GLAPI
 #else
 #include <cstddef>
@@ -24,6 +25,8 @@ using GLchar = char;
 using GLubyte = unsigned char;
 using GLintptr = std::intptr_t;
 using GLsizeiptr = std::intptr_t;
+using GLuint64 = std::uint64_t;
+using GLsync = struct GLsyncObject*;
 inline constexpr GLenum GL_NONE = 0, GL_FALSE = 0, GL_TRUE = 1, GL_NO_ERROR = 0, GL_TRIANGLES = 4, GL_TRIANGLE_STRIP = 5, GL_FRONT = 0x404, GL_BACK = 0x405, GL_CCW = 0x901, GL_CULL_FACE = 0xB44,
                          GL_DEPTH_TEST = 0xB71, GL_BLEND = 0xBE2, GL_SCISSOR_TEST = 0xC11, GL_UNPACK_ALIGNMENT = 0xCF5, GL_PACK_ALIGNMENT = 0xD05, GL_TEXTURE_2D = 0xDE1, GL_TEXTURE_2D_ARRAY = 0x8C1A,
                          GL_BYTE = 0x1400, GL_UNSIGNED_BYTE = 0x1401, GL_SHORT = 0x1402, GL_UNSIGNED_SHORT = 0x1403, GL_INT = 0x1404, GL_UNSIGNED_INT = 0x1405, GL_FLOAT = 0x1406,
@@ -35,7 +38,8 @@ inline constexpr GLenum GL_NONE = 0, GL_FALSE = 0, GL_TRUE = 1, GL_NO_ERROR = 0,
                          GL_COMPILE_STATUS = 0x8B81, GL_LINK_STATUS = 0x8B82, GL_INFO_LOG_LENGTH = 0x8B84, GL_RENDERER = 0x1F01, GL_VERSION = 0x1F02, GL_FRAMEBUFFER = 0x8D40,
                          GL_READ_FRAMEBUFFER = 0x8CA8, GL_DRAW_FRAMEBUFFER = 0x8CA9, GL_COLOR_ATTACHMENT0 = 0x8CE0, GL_DEPTH_ATTACHMENT = 0x8D00, GL_FRAMEBUFFER_COMPLETE = 0x8CD5,
                          GL_COLOR_BUFFER_BIT = 0x4000, GL_ZERO = 0, GL_ONE = 1, GL_SRC_ALPHA = 0x302, GL_ONE_MINUS_SRC_ALPHA = 0x303, GL_LESS = 0x201, GL_EQUAL = 0x202, GL_LEQUAL = 0x203,
-                         GL_GREATER = 0x204, GL_GEQUAL = 0x206, GL_ALWAYS = 0x207, GL_MAJOR_VERSION = 0x821B, GL_MINOR_VERSION = 0x821C;
+                         GL_GREATER = 0x204, GL_GEQUAL = 0x206, GL_ALWAYS = 0x207, GL_MAJOR_VERSION = 0x821B, GL_MINOR_VERSION = 0x821C, GL_PIXEL_PACK_BUFFER = 0x88EB, GL_STREAM_READ = 0x88E1,
+                         GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117, GL_TIMEOUT_EXPIRED = 0x911B, GL_WAIT_FAILED = 0x911D;
 inline constexpr GLuint GL_INVALID_INDEX = 0xFFFFFFFFu;
 #endif
 
@@ -111,6 +115,10 @@ inline constexpr GLuint GL_INVALID_INDEX = 0xFFFFFFFFu;
   X(void, ReadBuffer, (GLenum))                                                                                                                                       \
   X(void, BlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum))                                                              \
   X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*))                                                                                        \
+  X(void, GetBufferSubData, (GLenum, GLintptr, GLsizeiptr, void*))                                                                                                    \
+  X(GLsync, FenceSync, (GLenum, GLbitfield))                                                                                                                          \
+  X(GLenum, ClientWaitSync, (GLsync, GLbitfield, GLuint64))                                                                                                           \
+  X(void, DeleteSync, (GLsync))                                                                                                                                       \
   X(void, Finish, ())                                                                                                                                                 \
   X(void, Flush, ())
 

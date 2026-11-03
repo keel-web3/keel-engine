@@ -115,6 +115,7 @@ int run_targets(const Args& a);
 int run_art_check(const Args& a);  // tools_art.cpp
 // `molten art ENTRY --target ID`: the art a target's build would ship, as pictures the editor can show. tools_art.cpp
 int run_art(const Args& a);
+int run_sections(const Args& a);
 using Rgba = std::array<int, 4>;
 JsonValue art_picture(const std::string& name, int width, int height, const std::vector<Rgba>& pixels);  // tools_art.cpp
 // Each class bakes its art as its build does, with no builder, into `out`: before (no rules) and after (the profile's).

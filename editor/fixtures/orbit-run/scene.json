@@ -1,0 +1,87 @@
+{
+  "objects": {
+    "bolts": {
+      "count": 112,
+      "glyph": "grp",
+      "name": "Bolts"
+    },
+    "earth": {
+      "glyph": "ball",
+      "name": "Earth",
+      "source": "recipe"
+    },
+    "flight_hud": {
+      "glyph": "scr",
+      "name": "Flight HUD"
+    },
+    "market": {
+      "glyph": "scr",
+      "name": "Market"
+    },
+    "pirates": {
+      "art": {
+        "file": "ship.mol",
+        "recipe": "ship",
+        "role": "fighter",
+        "seed": 21
+      },
+      "count": 3,
+      "glyph": "grp",
+      "name": "Pirates",
+      "places": [
+        [
+          -14,
+          3,
+          -12
+        ],
+        [
+          15,
+          -2,
+          -16
+        ],
+        [
+          3,
+          6,
+          -24
+        ]
+      ]
+    },
+    "ship": {
+      "altitude": 902,
+      "art": {
+        "file": "ship.mol",
+        "recipe": "ship",
+        "role": "fighter",
+        "seed": 7
+      },
+      "engine_heat": 0.6,
+      "glyph": "ship",
+      "hull": 100,
+      "hull_texture_kb": 38,
+      "kind": "Ship",
+      "name": "Player ship",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "recipe": "ship_art",
+      "role": "Interceptor",
+      "seed": "0x3A91",
+      "shield": 100,
+      "speed": 50,
+      "speed_cap": 600,
+      "thrust_floor": 0.25,
+      "tier": "core"
+    },
+    "stars": {
+      "glyph": "grp",
+      "name": "Stars",
+      "source": "recipe"
+    },
+    "station": {
+      "glyph": "ball",
+      "name": "Station"
+    }
+  }
+}

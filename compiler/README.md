@@ -14,7 +14,7 @@ molten fmt FILE [--write | --check] [--numbers]
 molten numbers ENTRY [--target T] [--json]
 molten outline NAME [PATH] [--json]
 molten build --target cpp|wasm FILE -o DIR [--partial] [--keep-all] [--emcc PATH] [--json]
-molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--json]
+molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]
 molten why PATH [FILE] [--replay F --frame N --row N] [--json]
 molten snapshot [ENTRY | --replay F] [PATH] [--frame N] [--json]
 molten step [ENTRY | --replay F] [--ticks N] [--seed N] [--set NAME=VALUE] [--input JSON] [--save F] [--json]
@@ -29,6 +29,17 @@ molten agents [-o FILE] [--check FILE]
 molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]
 molten codes [--json]
 ```
+
+`parts --art FILE` keeps the art beside the rows. The file is little-endian with no header. It holds one block per row of `parts`, in the same order: rows sort by `number`, and rows with the same number keep the order they were declared in.
+
+| Bytes | Type | Holds |
+| --- | --- | --- |
+| 4 | `u32` | `count`, the floats in this part |
+| `4 * count` | `f32` | the part's art |
+
+A row's `size` is `4 * count`, so each block is `4 + size` bytes. The exception is a part from a file (`"kind":"file"`): its `size` and `digest` describe that file, and its block is `count` 0.
+
+A mesh is 8 floats per vertex, `x, y, z, nx, ny, nz, part, paint`, as unindexed triangles, so `count` is a multiple of 24. `part` is the row's `number`. `paint` means what the recipe says it means: in `examples/ships.mol` it's 0 hull, 1 trim, 2 glass, 3 glow, 4 dark. `--art` writes whatever floats a part returns, and a recipe may return something other than a mesh: the parts in `examples/crate.mol` are 3 floats each.
 
 Files reach each other only through `use`. A build holds only what its entry reaches: its `show` lines, or everything in the file when it has none. `--keep-all` keeps the rest, for a host that calls in by name. Each build writes `<recipe>.parts.json`, `<module>.module.json` (a `keel-engine-link@1`) and `shared.json`. Type, recipe, kind and event names are per module: a file sees its own and those of the modules it uses, and a name in two used modules is MOL0211.
 

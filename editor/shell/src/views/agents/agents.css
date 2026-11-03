@@ -1,0 +1,6 @@
+.dim{color:var(--tx2)}
+.dim3{color:var(--tx3)}
+.mono{font-family:var(--mono)}
+.ph .dim,.ph .dim3,.phead .dim,.phead .dim3{font-size:10.5px}
+.acts{padding:6px 8px;display:flex;gap:4px;border-top:1px solid var(--line);background:var(--sunk)}
+.ba .fr{pointer-events:none}
