@@ -1,6 +1,9 @@
 // `molten art-check FILE`: holds the C++ twin in machine_art.cpp to keel-modules' machine-art cases. The file is what
 // that module's `node test/cases.mjs` writes: each case's inputs and the digest of its answer.
 #include <cstdio>
+#include <fstream>
+
+#include "targets.hpp"
 
 #include "machine_art.hpp"
 #include "tools.hpp"
@@ -114,6 +117,55 @@ int run_art_check(const Args& a) {
   }
   std::printf("machine-art: %d of %d cases the same as the module\n", count - bad, count);
   return bad == 0 ? 0 : 1;
+}
+
+
+JsonValue art_picture(const std::string& name, int width, int height, const std::vector<Rgba>& pixels) {
+  static const char* digits = "0123456789abcdef";
+  std::string hex;
+  hex.reserve(pixels.size() * 8);
+  for (const Rgba& p : pixels) {
+    for (int c : p) hex += digits[(c >> 4) & 15], hex += digits[c & 15];
+  }
+  JsonValue out;
+  out.set("name") = json_text(name);
+  out.set("width") = json_number(width);
+  out.set("height") = json_number(height);
+  out.set("rgba") = json_text(hex);
+  return out;
+}
+
+int run_art(const Args& a) {
+  if (a.plain.size() != 1 || a.target.empty()) return usage("art takes an entry .mol and --target ID", a.json);
+  const TargetProfile* t = target_list().find(a.target);
+  if (t == nullptr) return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a target", a.json);
+  JsonValue out;
+  out.set("schema") = json_text("molten-art@1");
+  out.set("target") = json_text(t->id);
+  out.set("label") = json_text(t->label);
+  out.set("class") = json_text(t->cls);
+  out.set("cut") = json_text(find_class(t->cls)->cut);
+  bool rules = t->art.kind == JsonValue::Obj;
+  out.set("rules").kind = JsonValue::Bool;
+  out.set("rules").yes = rules;
+  if (rules) out.set("art") = t->art;
+  int code = -1;
+  if (t->cls == "tiles-8") code = art_of_tiles(*t, a.plain[0], a, out);
+  else if (t->cls == "early-3d" || t->cls == "fixed-gpu" || t->cls == "early-shaders") code = art_of_early3d(*t, a.plain[0], a, out);
+  else out.set("shown").kind = JsonValue::Bool;  // No picture of this class yet: `shown` false.
+  if (code != -1) return code;
+  const JsonValue* after = out.find("after");
+  if (after != nullptr && after->find("sprites")->items.empty() && (after->find("meshes") == nullptr || after->find("meshes")->items.empty())) {
+    return tool_error(Code::MOL0516, a.plain[0], "no `fix` line of this game's `target " + find_class(t->cls)->cut + "` block makes art, so there's no art for " + t->label + " yet", a.json);
+  }
+  std::string text = write_json(out);
+  if (!a.out.empty()) {
+    std::ofstream file(a.out, std::ios::binary);
+    if (!(file << text << "\n")) return tool_error(Code::MOL0602, a.out, "can't write here", a.json);
+  } else {
+    std::puts(text.c_str());
+  }
+  return 0;
 }
 
 }  // namespace molten

@@ -926,4 +926,93 @@ int run_fit_early3d(const TargetProfile& t, const Pack* pack, const Builder& bui
   return 0;
 }
 
+
+namespace {
+
+// A machine colour back to RGB: the N64's RGBA5551, or the PS1 and Saturn's five bits a channel from the bottom.
+art::Rgb rgb_of(const std::string& plat, uint16_t c) {
+  auto up5 = [](int v) { return (v << 3) | (v >> 2); };
+  if (plat == "n64") return {up5((c >> 11) & 31), up5((c >> 6) & 31), up5((c >> 1) & 31)};
+  return {up5(c & 31), up5((c >> 5) & 31), up5((c >> 10) & 31)};
+}
+
+// Packed 4-bit indices and sixteen machine colours, as a picture. Index 0 is clear on a sheet, and solid on a page.
+std::vector<Rgba> unpack(const std::string& plat, const std::vector<uint8_t>& packed, const std::array<uint16_t, 16>& palette, bool clear) {
+  bool high_first = plat == "n64" || plat == "saturn";
+  std::vector<Rgba> out;
+  for (uint8_t pair : packed) {
+    for (int half = 0; half < 2; half += 1) {
+      int k = (half == 0) == high_first ? pair >> 4 : pair & 15;
+      art::Rgb c = rgb_of(plat, palette[size_t(k)]);
+      out.push_back({c[0], c[1], c[2], clear && k == 0 ? 0 : 255});
+    }
+  }
+  return out;
+}
+
+JsonValue numbers(const std::vector<long long>& v) {
+  JsonValue out;
+  out.kind = JsonValue::Arr;
+  for (long long n : v) out.items.push_back(json_number(n));
+  return out;
+}
+
+// A mesh level for the editor to turn and draw as the machine would: positions in thousandths, the flat colour each
+// triangle had before, and with texture rules its place on the page and a light a vertex.
+JsonValue mesh_of(const Level& level, const std::string& name) {
+  JsonValue out;
+  out.set("name") = json_text(name);
+  out.set("tris") = json_number((long long)level.tris.size());
+  std::vector<long long> p, rgb, uv, shade;
+  for (size_t i = 0; i < level.tris.size(); i += 1) {
+    const Tri& t = level.tris[i];
+    for (double v : t.p) p.push_back(std::llround(v * 1000));
+    for (uint8_t v : t.rgb) rgb.push_back(v);
+    if (level.page >= 0 && i < level.uv.size()) {
+      for (uint8_t v : level.uv[i]) uv.push_back(v);
+      for (uint8_t v : level.shade[i]) shade.push_back(v);
+    }
+  }
+  out.set("p") = numbers(p);
+  out.set("rgb") = numbers(rgb);
+  if (level.page >= 0) {
+    out.set("page") = json_number(level.page);
+    out.set("uv") = numbers(uv);
+    out.set("shade") = numbers(shade);
+  }
+  return out;
+}
+
+}  // namespace
+
+int art_of_early3d(const TargetProfile& t, const std::string& entry, const Args& a, JsonValue& out) {
+  Project project;
+  int code = 0;
+  if (!load_cut(entry, t, project, a, code)) return code;
+  const std::string plat = t.machine.count("plat") != 0 ? t.machine.at("plat") : t.id;
+  for (int after = 0; after < 2; after += 1) {
+    const JsonValue none;
+    Art art;
+    code = bake_art(entry, plat, after != 0 ? t.art : none, project, a, art);
+    if (code != -1) return code;
+    JsonValue& side = out.set(after != 0 ? "after" : "before");
+    side.set("full") = json_number(plat == "ps1" ? 128 : 255);
+    side.set("textureBytes") = json_number(art.texture_bytes);
+    JsonValue& sprites = side.set("sprites");
+    sprites.kind = JsonValue::Arr;
+    JsonValue& meshes = side.set("meshes");
+    meshes.kind = JsonValue::Arr;
+    for (const Baked& b : art.sheets) {
+      sprites.items.push_back(art_picture(b.name, b.size, b.size * b.views, unpack(plat, b.pixels, b.palette, true)));
+      sprites.items.back().set("views") = json_number(b.views);
+      if (b.near >= 0) meshes.items.push_back(mesh_of(art.meshes[size_t(b.near)], b.name));
+      if (b.far >= 0) meshes.items.push_back(mesh_of(art.meshes[size_t(b.far)], b.name + " far"));
+    }
+    JsonValue& pages = side.set("pages");
+    pages.kind = JsonValue::Arr;
+    for (size_t i = 0; i < art.pages.size(); i += 1) pages.items.push_back(art_picture(art.sheets.size() > i ? art.sheets[i].name : "page", art.page_size, art.page_size, unpack(plat, art.pages[i].pixels, art.pages[i].palette, false)));
+  }
+  return -1;
+}
+
 }  // namespace molten
