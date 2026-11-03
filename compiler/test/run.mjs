@@ -454,6 +454,14 @@ target gbc {
   check('sections: a machine section with no class section works alone', views(machine, 'ps1') === 4 && sections(machine, 'ps1') === '["ps1"]')
   const missing = art(machine, 'n64').error ?? ''
   check('sections: no section for a machine names the class, and the machine alone', /MOL0516/.test(missing) && missing.includes('this game has no `target early3d` section (or `target n64` for Nintendo 64 alone), so nothing of it reaches Nintendo 64'), missing)
+  // check is what editors and agents call first, so it says what fit says about a machine the game doesn't reach.
+  const checked = (file, target) => diagnostics(molten('check', file, '--target', target, '--json')) ?? []
+  const unreached = checked(machine, 'n64')
+  // `art` loads the machine's cut as fit and build do, without waiting on a toolchain this machine may not have.
+  const loaded = diagnostics(molten('art', machine, '--target', 'n64', '--json')) ?? []
+  check('sections: check --target says MOL0516 as a build does', unreached.length === 1 && unreached[0].code === 'MOL0516' && loaded.length === 1 && loaded[0].code === 'MOL0516' && unreached[0].message === loaded[0].message, JSON.stringify([unreached, loaded]))
+  check('sections: check --target is clean where a section reaches', checked(machine, 'ps1').length === 0 && checked(alone, 'n64').length === 0 && checked(alone, 'saturn').length === 0, JSON.stringify([checked(machine, 'ps1'), checked(alone, 'n64')]))
+  check('sections: plain check is unchanged', checked(machine, 'browser').length === 0 && (diagnostics(molten('check', machine, '--json')) ?? []).length === 0)
 
   // An old cut name in a file that names no class is the whole class, as it always was, with a note.
   const old = game('sec_old', ['n64', 'eight'], ['ps1', 'four'])

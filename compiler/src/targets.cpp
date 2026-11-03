@@ -67,9 +67,7 @@ bool load_target_cut(const std::string& entry, const TargetProfile& t, const std
     return false;
   }
   if (!project.cut) {
-    std::string wanted = section.empty() ? class_section(t.cls) : section;
-    std::string alone = section.empty() && wanted != t.id ? " (or `target " + t.id + "` for " + t.label + " alone)" : "";
-    code = tool_error(Code::MOL0516, entry, "this game has no `target " + wanted + "` section" + alone + ", so nothing of it reaches " + t.label, a.json);
+    code = tool_error(Code::MOL0516, entry, no_section_message(t, section), a.json);
     return false;
   }
   // A machine's own build takes every core piece and a part for every `need` piece (MOL0524, MOL0525).
@@ -83,6 +81,17 @@ bool load_target_cut(const std::string& entry, const TargetProfile& t, const std
     set_active_build(t.cls, t.id);
   }
   return true;
+}
+
+bool needs_section(const TargetProfile& t) {
+  const TargetClass* c = find_class(t.cls);
+  return c != nullptr && !c->cut.empty();
+}
+
+std::string no_section_message(const TargetProfile& t, const std::string& section) {
+  std::string wanted = section.empty() ? class_section(t.cls) : section;
+  std::string alone = section.empty() && wanted != t.id ? " (or `target " + t.id + "` for " + t.label + " alone)" : "";
+  return "this game has no `target " + wanted + "` section" + alone + ", so nothing of it reaches " + t.label;
 }
 
 void report_sections(const Project& project, JsonValue& out) {
@@ -148,6 +157,9 @@ ToolPin read_tool(const JsonValue& v) {
   p.version = v.str("version");
   p.host = v.str("host");
   p.check = v.str("check");
+  if (const JsonValue* check = v.find("check"); check != nullptr && check->kind == JsonValue::Obj) {
+    for (const auto& [platform, path] : check->fields) p.checks[platform] = path.text;
+  }
   p.env = v.str("env");
   p.build = v.str("build");
   p.gap = v.str("gap");
