@@ -9,6 +9,7 @@
 #include "target.hpp"
 #include "target_groups.hpp"
 #include "format.hpp"
+#include "targets.hpp"
 
 namespace molten {
 
@@ -897,6 +898,21 @@ void Checker::check_kind(Decl& d) {
   // No level is `core`, like any other piece (MOL0501 is retired).
   for (DeclP& m : d.members) m->owner = &d;
   for (DeclP& m : d.members) check_member(*m);
+  // `keep` sizes a table on a machine that builds a cut: the machine, its class's section, or the shared cut's name.
+  // Anywhere else it would be read by nothing, and nothing is ignored silently.
+  for (DeclP& m : d.members) {
+    if (m->kind != DK::Keep) continue;
+    // One line names a machine once. A cut that adds its own line beside the shared one is merged, as before.
+    std::set<std::string> kept;
+    for (const KeepLimit& limit : m->keeps) {
+      const TargetProfile* t = target_list().find(limit.target);
+      if (!kept.insert(limit.target).second) d_.add(Code::MOL0202, limit.span, "`" + limit.target + "` is listed twice");
+      else if (t != nullptr && !needs_section(*t))
+        d_.add(Code::MOL0504, limit.span, "`keep " + limit.target + "` sizes nothing: " + t->label + " grows its tables as it goes, so keep names a machine or class that builds a cut, such as gbc, psp or fixedgpu");
+      else if (t == nullptr && class_of_section(limit.target).empty())
+        d_.add(Code::MOL0504, limit.span, "`" + limit.target + "` isn't a target: keep names a machine or class that builds a cut, such as gbc, psp or fixedgpu");
+    }
+  }
 }
 
 void Checker::check_state(Decl& d) {

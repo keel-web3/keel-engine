@@ -96,6 +96,20 @@ class Lexer {
     advance(length);
   }
 
+  // Where a machine's name goes: after `target`, after `keep`, and after the comma of a keep list, which reads
+  // `keep NAME COUNT, NAME COUNT`, so the tokens back to `keep` alternate a count and a name.
+  bool machine_named_here() const {
+    const std::vector<Token>& t = out_.tokens;
+    auto word = [&](size_t i, const char* w) { return t[i].kind == Tok::Ident && t[i].text == w; };
+    if (t.empty()) return false;
+    if (word(t.size() - 1, "target") || word(t.size() - 1, "keep")) return true;
+    for (size_t i = t.size(); i >= 3; i -= 3) {
+      if (!(t[i - 1].kind == Tok::Punct && t[i - 1].text == ",") || t[i - 2].kind != Tok::Int || t[i - 3].kind != Tok::Ident) return false;
+      if (i >= 4 && word(i - 4, "keep")) return true;
+    }
+    return false;
+  }
+
   void number() {
     size_t n = 0;
     Tok kind = Tok::Int;
@@ -124,8 +138,8 @@ class Lexer {
     if (ident_char(peek(n))) {
       size_t m = n;
       while (ident_char(peek(m))) m += 1;
-      // A console may start with a digit, as `target 3ds` does.
-      if (!out_.tokens.empty() && out_.tokens.back().kind == Tok::Ident && out_.tokens.back().text == "target") return push(Tok::Ident, m);
+      // A console may start with a digit, as `target 3ds` and `keep 3ds 2, new3ds 2` do.
+      if (machine_named_here()) return push(Tok::Ident, m);
       return fail(Code::MOL0103, here(static_cast<int>(m)), "`" + s_.substr(i_, m) + "` isn't a number");
     }
     push(kind, n);

@@ -129,6 +129,9 @@ int art_of_early3d(const TargetProfile& t, const std::string& entry, const Args&
 bool load_target_cut(const std::string& entry, const TargetProfile& t, const std::string& section, Project& project, const Args& a, int& code);
 // A machine of a class with a shared cut builds only what a section gives it: with none, nothing reaches it (MOL0516).
 bool needs_section(const TargetProfile& t);
+// A cut build's replay: one of its machine, its class's section or another machine of its class, holding only input.pad.
+// -1 when it's fine or there's none, else the code the build returns.
+int check_build_replay(const TargetProfile& t, const Args& a, const std::string& holder);
 // What MOL0516 says when no section reaches the machine, for fit, build and check alike.
 std::string no_section_message(const TargetProfile& t, const std::string& section);
 // `"sections": ["early3d", "ps1"]` and the old-name note, for a report the editor reads.

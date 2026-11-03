@@ -137,6 +137,8 @@ struct Reached {
 
 // `all` keeps everything loaded, for a host or a test that calls in by name.
 Reached reach_from(Project& project, Module& entry, bool all = false);
+// What a target's cut holds: its whole pieces, what they reach, and what its baked sheets reach.
+std::set<const Decl*> reach_cut(Project& project);
 LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached);
 std::string recipe_manifest(const Project& project, const Module& module, Decl& recipe, std::vector<LowerProblem>& problems);
 

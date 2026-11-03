@@ -70,9 +70,10 @@ bool load_target_cut(const std::string& entry, const TargetProfile& t, const std
     code = tool_error(Code::MOL0516, entry, no_section_message(t, section), a.json);
     return false;
   }
-  // A machine's own build takes every core piece and a part for every `need` piece (MOL0524, MOL0525).
+  // A machine's own build takes every core piece and a part for every `need` piece (MOL0524, MOL0525), and its cut
+  // lowers, as check and support lower it.
   if (section.empty()) {
-    Items stop = grid_problems(support_grid({entry}, {&t}, false), false);
+    Items stop = grid_problems(support_grid({entry}, {&t}, true), false);
     if (!stop.empty()) {
       code = report(stop, a.json, "error", false);
       return false;
@@ -86,6 +87,28 @@ bool load_target_cut(const std::string& entry, const TargetProfile& t, const std
 bool needs_section(const TargetProfile& t) {
   const TargetClass* c = find_class(t.cls);
   return c != nullptr && !c->cut.empty();
+}
+
+int check_build_replay(const TargetProfile& t, const Args& a, const std::string& holder) {
+  if (a.opt("replay").empty()) return -1;
+  JsonValue replay;
+  if (!parse_json(read_file(a.opt("replay")), replay)) return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't JSON", a.json);
+  // The native run a build is held to plays the replay's target, so it plays this build's rules only when it's this
+  // machine, its class's section, or another machine of its class.
+  const std::string recorded = replay.str("target");
+  const TargetProfile* of = target_list().find(recorded);
+  const std::string section = class_section(t.cls);
+  if (recorded != t.id && recorded != section && (of == nullptr || of->cls != t.cls)) {
+    std::string was = of != nullptr ? "`" + recorded + "`, of the " + of->cls + " class" : "`" + recorded + "`";
+    return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't a replay of " + t.label + "'s cut: it's for " + was + ", and " + t.id + " is " + t.cls +
+                                                       ". Record one with \"target\": \"" + t.id + "\", or \"" + section + "\" for its class", a.json);
+  }
+  if (const JsonValue* inputs = replay.find("inputs")) {
+    for (const JsonValue& j : inputs->items) {
+      if (j.str("set") != "input.pad") return tool_error(Code::MOL0602, a.opt("replay"), "a " + holder + "'s replay holds only input.pad", a.json);
+    }
+  }
+  return -1;
 }
 
 std::string no_section_message(const TargetProfile& t, const std::string& section) {

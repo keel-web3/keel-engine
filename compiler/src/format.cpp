@@ -10,6 +10,8 @@ namespace {
 // ids and comments a lowering writes) a draw's or show's own level reads as its old tier clause, so a game builds the
 // same whichever way its levels are spelled.
 bool g_writing = false;
+// A piece's path names it, not its level: `Ship: draw spot(x, 1, 1)` whichever way the line says how true it stays.
+bool g_path = false;
 
 // The leading words of a piece, as written: its level, then `need`.
 std::string mark_text(int weight, bool need) { return std::string(weight >= 0 ? std::string(weight_word(weight)) + " " : "") + (need ? "need " : ""); }
@@ -55,8 +57,8 @@ std::string clause_text(const Decl& d) {
   std::string out;
   if (d.at) out += " at " + format_expr(*d.at);
   if (d.cond) out += " when " + format_expr(*d.cond);
-  if (!d.tier.empty()) out += " tier " + d.tier;
-  else if (!g_writing && d.weight >= 0) out += " tier " + tier_text(d);
+  // The old clause only where the source still says it; a leading word is the writer's, before the line.
+  if (!d.tier.empty() && !g_path) out += " tier " + d.tier;
   if (!d.rank.empty()) out += " rank " + d.rank;
   if (d.else_value) out += " else " + format_expr(*d.else_value);
   return out;
@@ -313,6 +315,13 @@ std::string format_expr(const Expr& e) {
       return e.bind + " => " + format_expr(*e.kids[0]);
   }
   return "";
+}
+
+std::string piece_header(const Decl& d) {
+  g_path = true;
+  std::string out = format_header(d);
+  g_path = false;
+  return out;
 }
 
 std::string format_header(const Decl& d) {

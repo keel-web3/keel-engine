@@ -110,6 +110,8 @@ struct SupportPipeline {
   std::vector<std::string> sections;
   std::vector<Diagnostic> problems;  // What its build reports, with the file each is in.
   std::vector<std::string> problem_files;
+  size_t lowered_from = 0;  // Where the problems its lowering found start: each stops its build as check does.
+  std::string group, group_label, group_from;  // What decides it, so machines that come out the same share a name.
 };
 
 struct SupportGrid {
@@ -117,6 +119,7 @@ struct SupportGrid {
   std::vector<SupportPipeline> pipelines;
   std::vector<SupportRow> rows;
   bool loaded = false;
+  std::vector<std::pair<Diagnostic, std::string>> errors;  // What `check` says of the game itself, when it doesn't compile.
 };
 
 // The pipelines a project enables: molten.json `targets`, each as the machines it names; with no molten.json, the

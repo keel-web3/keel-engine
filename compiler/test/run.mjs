@@ -401,7 +401,7 @@ target gbc {
   const ps1 = read('early3d_game.mol', 'ps1')
   check('art: PS1 texture pages and textured meshes after, flat before', ps1.after?.pages.length > 0 && px(ps1.after.pages[0]) && ps1.after.meshes[0].uv?.length === ps1.after.meshes[0].tris * 6 && ps1.before?.pages.length === 0 && !ps1.before.meshes[0].uv, JSON.stringify(ps1).slice(0, 400))
   const none = molten('art', join(examples, 'gbc_game.mol'), '--target', 'n64')
-  check('art: a game with no block for the cut says so', none.code !== 0 && /no `target early3d` section|no `fix` line of this game's `target n64` section/.test(none.out), none.out)
+  check('art: a game with no block for the cut says so', none.code !== 0 && /no `target early3d` section|no `fix` line of this game's `target n64` section|has no sheet: add `fix ship\(\.\.\.\)\.art/.test(none.out), none.out)
   check('art: a class with no pictures yet says so', read('gbc_game.mol', 'gba').shown === false)
   check('art: says which sections the build took, class first', JSON.stringify(ps1.sections) === JSON.stringify(['early3d', 'n64', 'ps1']) && ps1.section === 'early3d', JSON.stringify(ps1.sections))
 }
@@ -1587,7 +1587,7 @@ state game {
   const norm = (t) => t.replaceAll(/(old|fresh)\.mol:\d+/g, 'x.mol').replaceAll(/(old|fresh)\.mol/g, 'x.mol')
   const before = lowered('old.mol')
   const after = lowered('fresh.mol')
-  check('weights: tier and word lower the same', before.length > 0 && /tier feature, else/.test(before) && norm(before) === norm(after), before.slice(0, 300) + ' | ' + after.slice(0, 300))
+  check('weights: tier and word lower the same', before.length > 0 && /faithful \(1\), else/.test(before) && norm(before) === norm(after), before.slice(0, 300) + ' | ' + after.slice(0, 300))
 
   // The words are words only before a declaration: a value may still be called close or core.
   writeFileSync(join(game, 'names.mol'), 'module m8.names\n\ntype Range {\n  close: u32\n  need: u32\n}\n\nfn core(close: u32, extra: u32) -> u32 {\n  let loose = close + extra\n  return loose\n}\n\nfn far(r: Range) -> u32 {\n  return core(r.close, r.need)\n}\n')
@@ -1625,6 +1625,141 @@ state game {
   check('lsp: hover gives a group member\'s level', /extra \(4\)/.test(reply(2)) && /its group/.test(reply(2)), reply(2))
   check('lsp: hover gives the default level and need', /core \(0\)/.test(reply(3)) && /need/.test(reply(3)), reply(3))
   check('lsp: completion offers the words at the start of a declaration', ['core', 'faithful', 'close', 'loose', 'extra', 'need'].every((w) => reply(4).includes(`"label":"${w}"`)), reply(4).slice(0, 400))
+}
+
+// --- M8 fixes: what porting a game to twenty pipelines turned up. Each game here is the least that shows one. ---
+
+{
+  const base = join(scratch, 'm8fixes')
+  rmSync(base, { recursive: true, force: true })
+  const make = (name, text, targets, more = {}) => {
+    const dir = join(base, name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'main.mol'), text)
+    for (const [file, body] of Object.entries(more)) writeFileSync(join(dir, file), body)
+    if (targets) writeFileSync(join(dir, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name, entry: 'main.mol', prefix: name, targets }))
+    return dir
+  }
+  const run = (dir, ...argv) => { const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: dir, env: { ...process.env, MOLTEN_PATH: '' } }); return { code: r.status, out: r.stdout, err: r.stderr } }
+  const found = (dir, ...argv) => diagnostics(run(dir, ...argv, '--json')) ?? []
+  const codes = (list) => list.map((d) => d.code).join(' ')
+  const grid = (dir) => { try { return JSON.parse(run(dir, 'support', 'main.mol', '--json').out) } catch { return null } }
+  const gbdk = existsSync(join(process.env.GBDK_HOME ?? join(process.env.HOME ?? '', '.cache/gbdk-4.5.0'), 'bin/lcc'))
+  const shared = (name) => `module ${name}.main\n\nevent begin { seed: u32 }\n\ncore kind Ship {\n  key id: u32\n  var x: f64 = 0\n  let seen = play.started\n\n  core rule fly {\n    x = x + 1\n  }\n}\n\ncore state play {\n  var started: bool = false\n\n  rule begin when !started {\n    spawn Ship { id: 1 }\n    started = true\n  }\n}\n`
+  const ship = (keep) => `  core kind Ship whole {\n    key id: u8\n    ${keep}\n    var x: u8 = 0\n\n    rule fly {\n      x = x + 1\n    }\n  }\n`
+  const play = '  core state play whole {\n    on begin(b) {\n      spawn Ship { id: 0 }\n    }\n  }\n'
+  const section = (head, body) => `\ntarget ${head} {\n${body}}\n`
+
+  // 1. A machine whose name starts with a digit lexes after `keep`, as it does after `target`, in any place in the list.
+  const lex = make('lex', shared('lex') + section('fixedgpu', ship('keep 3ds 2, n64 2') + '\n' + play), ['steam', '3ds'])
+  check('m8 fixes: `keep 3ds N` lexes', found(lex, 'check', 'main.mol').length === 0, codes(found(lex, 'check', 'main.mol')))
+  writeFileSync(join(lex, 'main.mol'), shared('lex') + section('fixedgpu', ship('keep n64 2, 3ds 2, new3ds 2') + '\n' + play))
+  check('m8 fixes: and after a comma', found(lex, 'check', 'main.mol').length === 0 && run(lex, 'fmt', 'main.mol', '--check').code === 0, codes(found(lex, 'check', 'main.mol')))
+  check('m8 fixes: a word that starts with a digit is still no number elsewhere', codes(found(make('lexbad', 'module lexbad.main\n\nconst A: i32 = 3ds\n'), 'check', 'main.mol')) === 'MOL0103')
+
+  // 2. A whole cut split between a group section and a class section: plain check plays each machine as its build
+  // takes it, so it agrees with every `--target` check.
+  const split = make('split', shared('split') + section('where class in ["early-3d"]', ship('keep n64 2')) + section('early3d', play), ['steam', 'n64'])
+  const early = ['n64', 'ps1', 'ds', 'saturn']
+  check('m8 fixes: each early 3D machine checks clean on its own', early.every((t) => found(split, 'check', 'main.mol', '--target', t).length === 0), early.map((t) => codes(found(split, 'check', 'main.mol', '--target', t))).join('|'))
+  check('m8 fixes: and plain check agrees', found(split, 'check', 'main.mol').length === 0, JSON.stringify(found(split, 'check', 'main.mol').map((d) => d.message)))
+  // A group that misses a machine of the class leaves that machine's build without its Ship: both say so.
+  const short = make('short', shared('short') + section('where id == "n64"', ship('keep n64 2')) + section('early3d', play), ['steam', 'n64'])
+  check('m8 fixes: a machine the group misses fails on its own', found(short, 'check', 'main.mol', '--target', 'ps1').length > 0 && found(short, 'check', 'main.mol', '--target', 'n64').length === 0)
+  check('m8 fixes: and plain check fails with it', found(short, 'check', 'main.mol').length > 0)
+  // A replay of the class plays the class section with the groups that reach every machine of it.
+  writeFileSync(join(split, 'class.run.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'main.mol', target: 'early3d', seed: 1, frames: 3, inputs: [] }))
+  const classPlay = run(split, 'snapshot', '--replay', 'class.run.json', 'Ship[0].x', '--json')
+  check('m8 fixes: a class replay plays its groups too', classPlay.code === 0 && JSON.parse(classPlay.out).value === 3, classPlay.out.slice(0, 300))
+
+  // 3. A fn nothing in a cut's build calls isn't exact there: it isn't in the build, so it's dropped, saying why.
+  const m8 = readFileSync(join(here, 'weights/m8/main.mol'), 'utf8')
+  const labelled = m8.replace('core kind Ship {', '// Text and a real, and the GBC cut never calls it.\nfaithful fn label(x: f64) -> text {\n  return "at {x}"\n}\n\nfaithful recipe wing(seed: u32) {\n  identity = seed\n  level full = art(identity)\n}\n\ncore kind Ship {').replace('    lit = lit + glow(x)\n', '    lit = lit + glow(x)\n    let said = label(x)\n')
+  const unreached = make('unreached', labelled, ['steam', 'web', 'gbc'])
+  const ug = grid(unreached)
+  const ucell = (path, id) => ug?.rows.find((r) => r.path === path)?.cells[id]
+  check('m8 fixes: a fn the cut never calls is dropped on gbc', ucell('label', 'gbc')?.outcome === 'dropped' && /calls it/.test(ucell('label', 'gbc')?.why ?? ''), JSON.stringify(ucell('label', 'gbc')))
+  check('m8 fixes: and exact where it runs', ucell('label', 'steam')?.outcome === 'exact' && ucell('label', 'web')?.outcome === 'exact')
+  check('m8 fixes: a recipe nothing bakes on gbc is dropped there', ucell('wing', 'gbc')?.outcome === 'dropped' && ucell('hull', 'gbc')?.outcome === 'hybrid', JSON.stringify(ucell('wing', 'gbc')))
+  check('m8 fixes: the need part is still custom', ucell('glow', 'gbc')?.outcome === 'custom' && ug?.failed.length === 0)
+
+  // 4. Art no fix bakes for a cut: check, support and the build all stop on it, with the same MOL0516.
+  const stubs = 'module stubs\n\nstub type Art\nstub fn draw.model(art: any, x: q4, y: q4, z: q4, heading: u8) -> Art\n'
+  const sheetless = (fix) => `module sheet.main\n\nuse stubs\n\nevent begin { seed: u32 }\n\nfn art(seed: u32) -> [f32] {\n  return list(i in 0..1, f32(seed, near))\n}\n\nrecipe hull(seed: u32) {\n  identity = seed\n  part body = art(identity) tag structure { number: 0 }\n  level full = art(identity)\n}\n\ncore kind Ship {\n  key id: u32\n  var x: f64 = 0\n\n  rule fly {\n    x = x + 1\n  }\n}\n\ncore state play {\n  var started: bool = false\n\n  rule begin when !started {\n    spawn Ship { id: 1 }\n    started = true\n  }\n}\n\ntarget early3d {\n${fix}  core kind Ship whole {\n    key id: u8\n    keep n64 2\n    in seed: u32\n\n    art look = hull(seed)\n\n    var x: q4 = 0\n\n    rule fly {\n      x = x + 1\n    }\n\n    draw model(look, x, 0, 0, 0)\n  }\n\n  core state play whole {\n    on begin(b) {\n      spawn Ship { id: 0, seed: 7 }\n    }\n  }\n}\n`
+  const sheet = make('sheet', sheetless(''), ['steam', 'n64'], { 'stubs.mol': stubs })
+  const noSheet = (list) => list.find((d) => d.code === 'MOL0516' && /has no sheet/.test(d.message))
+  const plain = found(sheet, 'check', 'main.mol')
+  const targeted = found(sheet, 'check', 'main.mol', '--target', 'n64')
+  const sg = grid(sheet)
+  check('m8 fixes: plain check stops on art with no sheet', noSheet(plain) !== undefined && noSheet(plain).span.line === 41, JSON.stringify(plain))
+  check('m8 fixes: check --target says the same', noSheet(targeted) !== undefined && noSheet(targeted).message === noSheet(plain)?.message, JSON.stringify(targeted))
+  check('m8 fixes: support fails the cell, with the code', run(sheet, 'support', 'main.mol').code !== 0 && sg?.failed.some((f) => f.path === 'Ship' && f.pipeline === 'n64' && f.code === 'MOL0516'), JSON.stringify(sg?.failed))
+  // `art` loads the machine's cut as fit and build do, without waiting on a toolchain this machine may not have.
+  const built = found(sheet, 'art', 'main.mol', '--target', 'n64')
+  check('m8 fixes: the build stops on the same line', noSheet(built)?.span.line === 41 && noSheet(built)?.message === noSheet(plain)?.message, JSON.stringify(built))
+  writeFileSync(join(sheet, 'main.mol'), sheetless('  fix hull(seed: 7).art view: eight size: 32 colours: 15\n\n'))
+  check('m8 fixes: with its fix, check and support are clean', found(sheet, 'check', 'main.mol').length === 0 && run(sheet, 'support', 'main.mol').code === 0, codes(found(sheet, 'check', 'main.mol')))
+
+  // 5. `keep` is read for every machine: the machine's own line, then its class's, then the shared cut's.
+  const keeps = make('keeps', shared('keeps') + section('fixedgpu', ship('keep psp 3') + '\n' + play), ['steam', 'psp'])
+  check('m8 fixes: `keep psp N` sizes the PSP build', found(keeps, 'check', 'main.mol').length === 0 && grid(keeps)?.failed.length === 0, JSON.stringify(found(keeps, 'check', 'main.mol')))
+  writeFileSync(join(keeps, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'keeps', entry: 'main.mol', prefix: 'keeps', targets: ['steam', 'psp', '3ds'] }))
+  const lacking = found(keeps, 'check', 'main.mol')
+  check('m8 fixes: a machine with no line of its own says which line it needs', lacking.some((d) => d.code === 'MOL0516' && /keep 3ds N/.test(d.message) && /keep fixedgpu N/.test(d.message)), JSON.stringify(lacking))
+  writeFileSync(join(keeps, 'main.mol'), shared('keeps') + section('fixedgpu', ship('keep psp 3, fixedgpu 4') + '\n' + play))
+  check('m8 fixes: a class line covers the rest of the class', found(keeps, 'check', 'main.mol').length === 0, codes(found(keeps, 'check', 'main.mol')))
+  for (const [bad, why] of [['keep steam 3', /Steam/], ['keep nope 3', /isn't a target/]]) {
+    writeFileSync(join(keeps, 'main.mol'), shared('keeps') + section('fixedgpu', ship(`${bad}, n64 2`) + '\n' + play))
+    const got = found(keeps, 'check', 'main.mol')
+    check(`m8 fixes: \`${bad}\` is MOL0504, never ignored`, got.some((d) => d.code === 'MOL0504' && why.test(d.message)), JSON.stringify(got))
+  }
+  if (gbdk) {
+    // The gb and gbc builds of one cut, each sized by its own line.
+    const sized = make('sized', m8.replace('keep gbc 2', 'keep gbc 2, gb 3'), ['steam', 'gbc', 'gb'])
+    const kept = (t) => { const r = run(sized, 'build', '--target', t, 'main.mol', '-o', join(base, `sized-${t}`)); if (r.code !== 0) return r.out + r.err; return JSON.parse(readFileSync(join(base, `sized-${t}`, 'cut.json'), 'utf8')).tables.find((x) => x.name === 'Ship')?.keep }
+    check('m8 fixes: gb takes `keep gb 3`, gbc `keep gbc 2`', kept('gb') === 3 && kept('gbc') === 2, `${kept('gb')} ${kept('gbc')}`)
+  }
+
+  // 6. A build takes a replay of its machine or of its class, and still refuses another class's.
+  const replayFor = (target) => { const file = join(keeps, `${target}.replay.json`); writeFileSync(file, JSON.stringify({ schema: 'molten-replay@1', entry: 'main.mol', target, seed: 1, frames: 2, inputs: [] })); return file }
+  writeFileSync(join(keeps, 'main.mol'), shared('keeps') + section('fixedgpu', ship('keep psp 3, fixedgpu 4, n64 2') + '\n' + play) + section('early3d', ship('keep n64 2') + '\n' + play))
+  const refused = (machine, target) => /isn't a replay/.test(run(keeps, 'build', '--target', machine, 'main.mol', '-o', join(base, `replay-${machine}-${target}`), '--replay', replayFor(target), '--json').out)
+  check('m8 fixes: a PSP build takes a PSP replay', !refused('psp', 'psp'))
+  check('m8 fixes: and one of its class, by the class\'s section name', !refused('psp', 'fixedgpu'))
+  // A replay's target is what `molten replay` plays, and a class id names no section there, so it would play the shared game.
+  check('m8 fixes: a class id is no replay target', refused('psp', 'fixed-gpu'))
+  check('m8 fixes: and refuses an early 3D one', refused('psp', 'n64') && refused('psp', 'early3d') && refused('psp', 'gbc'))
+  check('m8 fixes: an early 3D build still takes the n64 cut\'s', !refused('ps1', 'n64') && !refused('n64', 'n64') && refused('n64', 'psp'))
+  const why = run(keeps, 'build', '--target', 'psp', 'main.mol', '-o', join(base, 'replay-why'), '--replay', replayFor('n64'), '--json').out
+  check('m8 fixes: the refusal says what to record', /fixed-gpu/.test(why) && /psp/.test(why), why.slice(0, 400))
+
+  // 7. Messages use the level words, and fit says nothing about sums when there are none.
+  const drawn = make('drawn', 'module stubs\n\nstub type Art\n\nstub fn draw.spot(x: f64, y: f64, look: u8) -> Art\n\ncore kind Ship {\n  key id: u32\n  var x: f64 = 0\n\n  rule fly {\n    x = x + 1\n  }\n\n  extra draw spot(x, 0, 1)\n  faithful draw spot(x, 1, 1) else spot(x, 1, 0)\n}\n', ['steam'])
+  const paths = (grid(drawn)?.rows ?? []).map((r) => r.path)
+  check('m8 fixes: support paths have no old tier words', paths.length > 0 && paths.some((p) => p.startsWith('Ship: draw spot(x, 1, 1)')) && !paths.some((p) => / tier /.test(p)), JSON.stringify(paths))
+  check('m8 fixes: outline has none either', !/ tier /.test(run(drawn, 'outline', 'Ship', 'main.mol').out), run(drawn, 'outline', 'Ship', 'main.mol').out)
+  if (gbdk) {
+    const fitted = run(make('fitted', m8, ['steam', 'gbc']), 'fit', 'main.mol', '--target', 'gbc')
+    check('m8 fixes: fit prints no empty in-between line', fitted.code === 0 && !/nothing past the word/.test(fitted.out) && !/ tier /.test(fitted.out), fitted.out + fitted.err)
+  }
+
+  // 8. support on a file that doesn't compile fails with check's own diagnostics.
+  const broken = join(base, 'broken')
+  mkdirSync(broken, { recursive: true })
+  cpSync(join(examples, 'gbc_game.mol'), join(broken, 'main.mol'))
+  const checked = found(broken, 'check', 'main.mol')
+  const supported = run(broken, 'support', 'main.mol', '--json')
+  check('m8 fixes: the copied game is MOL0203', checked.length > 0 && checked.every((d) => d.code === 'MOL0203'), codes(checked))
+  check('m8 fixes: support fails with the same diagnostics', supported.code !== 0 && JSON.stringify(diagnostics(supported)) === JSON.stringify(checked), supported.out.slice(0, 400))
+  check('m8 fixes: and so does its text form', run(broken, 'support', 'main.mol').code !== 0 && /MOL0203/.test(run(broken, 'support', 'main.mol').out))
+
+  // 9. Each pipeline names what decides it, so machines that come out the same can share a column.
+  const grouped = make('grouped', shared('grouped') + section('where class in ["early-3d"]', ship('keep n64 2')) + section('early3d', play) + section('ps1', '  const PS1: i32 = 1\n'), ['steam', 'windows', 'n64', 'ds', 'ps1'])
+  const gg = grid(grouped)
+  const group = (id) => gg?.pipelines.find((p) => p.id === id)?.group
+  check('m8 fixes: machines of one class with the same sections share the class', JSON.stringify(group('n64')) === JSON.stringify(group('ds')) && group('n64')?.name === 'early3d' && group('n64')?.label === 'Early 3D' && group('n64')?.from === 'target early3d', JSON.stringify([group('n64'), group('ds')]))
+  check('m8 fixes: a machine with its own section stands alone', group('ps1')?.name === 'ps1' && group('ps1')?.from === 'target ps1' && group('ps1')?.label === 'PlayStation', JSON.stringify(group('ps1')))
+  check('m8 fixes: the shared game groups by class', group('steam')?.name === group('windows')?.name && group('steam')?.name === 'modern-gpu' && group('steam')?.from === 'the shared game', JSON.stringify([group('steam'), group('windows')]))
 }
 
 // --- Evidence. ---

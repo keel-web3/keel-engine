@@ -22,6 +22,7 @@
 #include "targets.hpp"
 #include "lower_ts.hpp"
 #include "tools.hpp"
+#include "weights.hpp"
 
 namespace fs = std::filesystem;
 
@@ -627,7 +628,11 @@ int run_build_target(const Args& a) {
   const TargetList& list = target_list();
   const TargetProfile* target = list.find(a.target);
   if (target == nullptr) return tool_error(Code::MOL0602, "<command line>", "`" + a.target + "` isn't a build target", a.json);
-  int code = target_gate(*target, list, a);
+  // The replay first, since it needs no toolchain: one of another class is refused before anything installs.
+  const bool console = target->cls == "early-3d" || target->cls == "fixed-gpu" || target->cls == "early-shaders";
+  int code = needs_section(*target) ? check_build_replay(*target, a, console ? "console" : "cartridge") : -1;
+  if (code != -1) return code;
+  code = target_gate(*target, list, a);
   if (code != -1) return code;
   if (target->builder == "browser") return run_build_browser(a);
   if (target->cls == "early-3d" || target->cls == "fixed-gpu" || target->cls == "early-shaders") return run_build_early3d(*target, list.pack_of(*target), *builder_for(*target, list.pack_of(*target)), a);
@@ -643,13 +648,8 @@ int run_build_target(const Args& a) {
   JsonValue replay;
   bool has_replay = !a.opt("replay").empty();
   if (has_replay) {
+    // check_build_replay held it to this build already.
     if (!parse_json(read_file(a.opt("replay")), replay)) return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't JSON", a.json);
-    if (replay.str("target") != cut) return tool_error(Code::MOL0602, a.opt("replay"), "this replay isn't a replay of the " + cut + " cut", a.json);
-    if (const JsonValue* inputs = replay.find("inputs")) {
-      for (const JsonValue& j : inputs->items) {
-        if (j.str("set") != "input.pad") return tool_error(Code::MOL0602, a.opt("replay"), "a cartridge's replay holds only input.pad", a.json);
-      }
-    }
   }
   Planned planned;
   code = plan_fit(job, entry, project, target->budgets, a, planned);
@@ -753,6 +753,7 @@ int run_fit_target(const Args& a) {
       JsonValue v;
       v.set("path") = json_text(p.path);
       v.set("tier") = json_text(p.tier);
+      v.set("level") = json_text(weight_word(p.weight));
       v.set("weight") = json_number(p.weight);
       v.set("rank") = json_number(p.rank);
       v.set("bytes") = json_number(planned.bytes[p.line]);
@@ -773,7 +774,8 @@ int run_fit_target(const Args& a) {
   if (a.json) {
     std::puts(write_json(out).c_str());
   } else {
-    std::printf("in between: %s\n", between_text(sums).c_str());
+    // Sums wider than the word, when there are any: `numbers` says so either way.
+    if (!sums.empty()) std::printf("in between: %s\n", between_text(sums).c_str());
     for (const JsonValue& l : out.find("limits")->items) std::printf("%-9s %s of %s %s\n", l.str("name").c_str(), l.find("used") != nullptr && l.find("used")->kind == JsonValue::Num ? l.find("used")->text.c_str() : "?", l.find("budget")->text.c_str(), l.str("how").c_str());
     std::printf("kept %zu, lowered %zu, dropped %zu\n", out.find("kept")->items.size(), out.find("lowered")->items.size(), out.find("dropped")->items.size());
     for (const char* state : {"lowered", "dropped"}) {

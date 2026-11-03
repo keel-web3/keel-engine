@@ -1481,7 +1481,7 @@ class Lowering {
   }
 
   void piece_spawn_each(Decl& kind, Decl& m, const std::string& table) {
-    std::string id = kind.name + ": " + format_header(m);
+    std::string id = kind.name + ": " + piece_header(m);
     cur_kind_ = &kind;
     try {
       start_row();
@@ -1513,7 +1513,7 @@ class Lowering {
     std::string body;
     for (DeclP& m : kind.members) {
       if (m->kind != DK::Always || (only && !kept(*m))) continue;
-      std::string id = kind.name + ": " + format_header(*m);
+      std::string id = kind.name + ": " + piece_header(*m);
       try {
         indent_ = 2;
         std::string held = expr(*m->value, 0);
@@ -1600,7 +1600,7 @@ class Lowering {
         std::string line = draw_line(*m);
         body += pad(2) + (cond.empty() ? line : "if (" + cond + ") { " + line + " }") + "\n";
       } catch (const Unsupported& u) {
-        skip(m->span, kind.name + ": " + format_header(*m), u.reason);
+        skip(m->span, kind.name + ": " + piece_header(*m), u.reason);
       }
     }
     if (!body.empty()) {
@@ -1926,7 +1926,7 @@ class Lowering {
   }
 
   void piece_join(Decl& kind, Decl& join, const std::string& table) {
-    std::string id = kind.name + ": " + format_header(join);
+    std::string id = kind.name + ": " + piece_header(join);
     try {
       start_row();
       Decl* face = join.join_face;

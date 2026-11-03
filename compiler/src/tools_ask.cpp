@@ -1013,8 +1013,9 @@ int run_fit(const Args& a) {
   std::string target = a.target.empty() ? "desktop" : a.target;
   // A target with real budgets fits on them. The old names below are planning stand-ins.
   if (const TargetProfile* t = target_list().find(target)) {
-    // Every core piece happens here, and every `need` piece has its part, before anything is weighed.
-    Items stop = grid_problems(support_grid({a.plain[0]}, {t}, false), false);
+    // Every core piece happens here, every `need` piece has its part, and the cut lowers, before anything is weighed.
+    // A stand-in (`--cut`) is measured as that other cut, so this machine's own isn't lowered for it.
+    Items stop = grid_problems(support_grid({a.plain[0]}, {t}, a.opt("cut").empty()), false);
     if (!stop.empty()) return report(stop, a.json, "error", false);
     if (t->cls == "tiles-16") return run_fit_tiles16(a);
     if (!t->budgets.empty() || find_class(t->cls)->shares_c) return run_fit_target(a);
@@ -1052,7 +1053,7 @@ int run_fit(const Args& a) {
     for (const DeclP& d : m->decls) {
       if (d->kind != DK::Kind) continue;
       for (const DeclP& k : d->members) {
-        if (k->kind == DK::Draw || k->kind == DK::Show) draws[d->name + ": " + format_header(*k)] = {k.get(), d.get()};
+        if (k->kind == DK::Draw || k->kind == DK::Show) draws[d->name + ": " + piece_header(*k)] = {k.get(), d.get()};
       }
     }
   }
@@ -1117,6 +1118,7 @@ int run_fit(const Args& a) {
       JsonValue v;
       v.set("path") = json_text(p.path);
       v.set("tier") = json_text(p.tier);
+      v.set("level") = json_text(weight_word(p.weight));
       v.set("weight") = json_number(p.weight);
       v.set("rank") = json_number(p.rank);
       v.set("bytes") = json_number(p.bytes);

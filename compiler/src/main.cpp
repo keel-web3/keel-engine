@@ -230,9 +230,24 @@ int run_check(const Args& a) {
     }
     items.emplace_back(d, file);
   }
+  // A machine's cut is lowered as fit and build lower it, so what they'd stop on, check stops on too.
+  if (const TargetProfile* t = a.target.empty() ? nullptr : target_list().find(a.target); t != nullptr && items.empty() && project.cut && needs_section(*t)) {
+    items = grid_problems(support_grid(paths, {t}, true), false);
+    set_active_section(a.target);
+  }
   // A cut is only what it becomes, so each target in the source is played through and checked too.
   if (a.target.empty() && items.empty()) {
+    // A class section is played through each machine of the class, as their builds take it, so a cut split between a
+    // group and a class section checks as `--target` does on each machine.
+    std::vector<std::string> plays;
     for (const std::string& target : targets_in(project)) {
+      std::string cls = class_of_section(target);
+      for (const TargetProfile& t : target_list().targets) {
+        if (!cls.empty() && t.cls == cls && std::find(plays.begin(), plays.end(), t.id) == plays.end()) plays.push_back(t.id);
+      }
+      if (cls.empty() && std::find(plays.begin(), plays.end(), target) == plays.end()) plays.push_back(target);
+    }
+    for (const std::string& target : plays) {
       set_active_section(target);
       Project cut;
       Diagnostics found;

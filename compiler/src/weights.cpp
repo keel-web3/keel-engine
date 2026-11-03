@@ -144,7 +144,7 @@ Weights::Of Weights::of(const Decl& d) const {
 std::string Weights::path(const Decl& d) const {
   const Decl* up = parent(d);
   if (up == nullptr) return d.name;
-  if (d.name.empty() || d.kind == DK::Draw || d.kind == DK::Show) return path(*up) + ": " + format_header(d);
+  if (d.name.empty() || d.kind == DK::Draw || d.kind == DK::Show) return path(*up) + ": " + piece_header(d);
   return path(*up) + "." + d.name;
 }
 
@@ -536,6 +536,12 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
   if (!load_project(paths, base, base_diags)) return grid;
   check_project(base, base_diags);
   grid.loaded = true;
+  // A game that doesn't compile has no grid: what check says of it is the answer. A use of a less essential piece
+  // (MOL0526) still compiles, and the grid is what names the pipelines it's swapped or dropped on.
+  for (auto& item : visible(base, base_diags)) {
+    if (item.first.code != Code::MOL0526) grid.errors.push_back(item);
+  }
+  if (!grid.errors.empty()) return grid;
   ProjectFile layout = find_project_file(paths.empty() ? "." : paths[0]);
   Weights w(base);
   std::vector<const Decl*> decls;
@@ -558,6 +564,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
     grid.rows.push_back(row);
     decls.push_back(d);
   }
+  std::vector<bool> own_section;  // Whether each pipeline's build takes a section of its machine alone.
   for (const TargetProfile* t : pipelines) {
     SupportPipeline pipe;
     pipe.id = t->id;
@@ -580,8 +587,10 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
       pipe.problem_files.push_back(file_of(cut, d.span.file));
     }
     pipe.sections = cut.sections;
+    own_section.push_back(std::any_of(cut.layers.begin(), cut.layers.end(), [](const SectionUse& u) { return u.layer == "machine"; }));
     pipe.reached = !pipe.cut || cut.cut;
     pipe.checked = pipe.problems.empty();
+    pipe.lowered_from = pipe.problems.size();
     if (lower && pipe.cut && pipe.reached && pipe.checked) {
       LoweredC c = lower_c(cut, {});
       pipe.lowered = true;
@@ -600,6 +609,9 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
       set_bare_build(false);
     }
     Weights cw(cut);
+    // A cut holds only what its whole pieces reach and its sheets bake: anything else isn't in its build.
+    std::set<const Decl*> held;
+    if (pipe.cut && pipe.reached) held = reach_cut(cut);
     for (size_t r = 0; r < grid.rows.size(); r += 1) {
       const SupportRow& row = grid.rows[r];
       const Decl& d = *decls[r];
@@ -660,7 +672,18 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
       } else if (whole != nullptr) {
         // A whole cut: the section's piece is a design of its own, and stands in for every member.
         const Decl* mine = member ? find_path(cw, row.path) : nullptr;
-        if (!member) {
+        // What its build can't hold of the section's own piece stops that build, as it stops fit and build.
+        const Decl* written = member ? mine : find_path(cw, row.path);
+        int at = written != nullptr ? problem_in(written->extent, cut) : -1;
+        if (at >= 0) {
+          const Diagnostic& p = pipe.problems[size_t(at)];
+          std::string why = label + " can't build `" + top->name + " whole` in `target " + whole->section + "`: " + p.message + " (" + catalog_entry(p.code).name + ")";
+          cell.file = file_of(cut, p.span.file);
+          cell.line = p.span.line;
+          // A lowering problem stops the build whatever the piece weighs: nothing drops it on the way.
+          if (weight == 4 && !need && size_t(at) < pipe.lowered_from) cell.outcome = "dropped", cell.why = why;
+          else fail(need ? "MOL0525" : catalog_entry(p.code).name, why);
+        } else if (!member) {
           at_part(*whole, need ? "custom" : "hybrid", std::string(need ? "its `need` part" : "a section's version, a design of its own") + ": `" + top->name + " whole` in `target " + whole->section + "`");
         } else if (mine != nullptr) {
           at_part(*whole, need ? "custom" : "hybrid", std::string(need ? "its `need` part" : "a section's version") + ", in `" + top->name + " whole` in `target " + whole->section + "`");
@@ -693,9 +716,14 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
         } else if (need) {
           fail("MOL0525", label + " can't run a recipe, and nothing bakes this one: add `fix " + d.name + "(...).art view: ...` to `target " + t->id + "`");
         } else {
-          cell.outcome = weight == 4 ? "dropped" : "exact";
-          cell.why = "nothing in " + label + "'s build bakes or reads it";
+          // A cartridge can't run a recipe, so one nothing bakes isn't in its build.
+          cell.outcome = "dropped";
+          cell.why = "nothing in " + label + "'s build bakes it: no `fix " + d.name + "(...).art` line reaches it";
         }
+      } else if (pipe.cut && pipe.reached && !need && held.count(find_path(cw, row.path)) == 0) {
+        // Not reached: nothing its sections bring whole calls it, so the cut leaves it out, as it does an unused var.
+        cell.outcome = "dropped";
+        cell.why = "nothing in " + label + "'s build calls it: no piece its sections bring whole reaches `" + row.path + "`";
       } else {
         int at = problem_in(d.extent, base);
         if (at >= 0) {
@@ -704,7 +732,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
           if (p.code == Code::MOL0516 && weight >= 1 && weight <= 3 && (d.kind == DK::Var || d.kind == DK::Let || d.kind == DK::Key || d.kind == DK::In || d.kind == DK::FaceField)) {
             why += "; TODO(M9): a close lowering for weights 1 to 3 comes with the `type` lines";
           }
-          if (weight == 4 && !need) cell.outcome = "dropped", cell.why = why;
+          if (weight == 4 && !need && size_t(at) < pipe.lowered_from) cell.outcome = "dropped", cell.why = why;
           else fail(need ? "MOL0525" : catalog_entry(p.code).name, why);
         } else if (need && pipe.cut && uses_reals(d)) {
           fail("MOL0525", label + " holds real numbers only as fixed point, and `need` says that isn't enough: give it a part in `target " + t->id + "`");
@@ -716,6 +744,21 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
       grid.rows[r].cells.push_back(cell);
     }
     grid.pipelines.push_back(pipe);
+  }
+  // What decides each pipeline: the same source and the same sections give the same build, within a class. A machine
+  // that takes its own section is decided alone, and so is each of a class whose other machines here take different
+  // sections (a group that reaches only some of them).
+  for (size_t p = 0; p < grid.pipelines.size(); p += 1) {
+    SupportPipeline& pipe = grid.pipelines[p];
+    const TargetClass* cls = find_class(pipe.cls);
+    bool shared = !own_section[p] && cls != nullptr;
+    for (size_t q = 0; q < grid.pipelines.size() && shared; q += 1) {
+      if (grid.pipelines[q].cls == pipe.cls && !own_section[q] && grid.pipelines[q].sections != pipe.sections) shared = false;
+    }
+    std::string section = class_section(pipe.cls);
+    pipe.group = !shared ? pipe.id : section.empty() ? pipe.cls : section;
+    pipe.group_label = shared ? cls->label : pipe.label;
+    pipe.group_from = pipe.sections.empty() ? "the shared game" : "target " + pipe.sections.back();
   }
   set_active_section("");
   return grid;
@@ -776,6 +819,16 @@ std::vector<std::pair<Diagnostic, std::string>> grid_problems(const SupportGrid&
     if (!needs.empty()) out.push_back({Diagnostic{Code::MOL0525, row.span, "`" + row.path + "` is `need`, and no part stands in for it on " + needs}, row.file});
     if (!unmet.empty()) out.push_back({Diagnostic{Code::MOL0524, row.span, "`" + row.path + "` is core (0), and it doesn't happen on " + unmet}, row.file});
   }
+  // What a cut's lowering can't hold stops its build, so check says it too, at the same line and in the same words.
+  for (size_t p = 0; p < grid.pipelines.size() && !lint; p += 1) {
+    const SupportPipeline& pipe = grid.pipelines[p];
+    if (!pipe.checked || !pipe.reached) continue;
+    for (size_t i = pipe.lowered_from; i < pipe.problems.size(); i += 1) {
+      const Diagnostic& d = pipe.problems[i];
+      auto same = [&](const std::pair<Diagnostic, std::string>& x) { return x.second == pipe.problem_files[i] && x.first.code == d.code && x.first.message == d.message && x.first.span.line == d.span.line && x.first.span.col == d.span.col; };
+      if (std::none_of(out.begin(), out.end(), same)) out.push_back({d, pipe.problem_files[i]});
+    }
+  }
   return out;
 }
 
@@ -811,7 +864,8 @@ std::string support_json(const SupportGrid& grid) {
     out += std::string(p > 0 ? "," : "") + "\n{\"id\":" + json_string(pipe.id) + ",\"label\":" + json_string(pipe.label) + ",\"class\":" + json_string(pipe.cls) +
            ",\"cut\":" + (pipe.cut ? "true" : "false") + ",\"reached\":" + (pipe.reached ? "true" : "false") + ",\"checked\":" + (pipe.checked ? "true" : "false") +
            ",\"lowered\":" + (pipe.lowered ? "true" : "false") + ",\"weight\":{\"word\":" + json_string(weight_word(pipe.weight_default)) + ",\"weight\":" +
-           std::to_string(pipe.weight_default) + ",\"from\":" + json_string(pipe.weight_from) + ",\"why\":" + json_string(pipe.weight_why) + "},\"sections\":[";
+           std::to_string(pipe.weight_default) + ",\"from\":" + json_string(pipe.weight_from) + ",\"why\":" + json_string(pipe.weight_why) + "},\"group\":{\"name\":" +
+           json_string(pipe.group) + ",\"label\":" + json_string(pipe.group_label) + ",\"from\":" + json_string(pipe.group_from) + "},\"sections\":[";
     for (size_t i = 0; i < pipe.sections.size(); i += 1) out += std::string(i > 0 ? "," : "") + json_string(pipe.sections[i]);
     out += "],\"counts\":{";
     bool first = true;
@@ -862,6 +916,7 @@ int run_support(const Args& a) {
   std::vector<const TargetProfile*> pipes = enabled_pipelines(a.plain, a.target, from_project);
   if (!a.target.empty() && pipes.empty()) return tool_error(Code::MOL0504, "<command line>", "`" + a.target + "` isn't a target", a.json);
   SupportGrid grid = support_grid(a.plain, pipes, true);
+  if (!grid.errors.empty()) return report(grid.errors, a.json, "error", false);
   if (!grid.loaded) {
     Project project;
     Diagnostics diags;

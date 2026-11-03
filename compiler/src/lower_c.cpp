@@ -9,6 +9,7 @@
 #include "format.hpp"
 #include "lower_cpp.hpp"
 #include "storage.hpp"
+#include "target.hpp"
 #include "targets.hpp"
 
 namespace molten {
@@ -82,15 +83,25 @@ class CLower {
   // A bit for each row that ends this tick: a byte holds them when the table keeps eight or fewer.
   std::string ends_type(Decl& kind) { return keep_of(kind) <= 8 ? "uint8_t" : "uint16_t"; }
 
+  // The machine's own line, then its class's section's, then the shared cut's: `keep n64 N` sizes every class that
+  // shares the n64 cut, as `target n64` once reached them all.
   int keep_of(Decl& kind) {
     if (kind.kind == DK::State) return 1;
-    for (DeclP& m : kind.members) {
-      if (m->kind != DK::Keep) continue;
-      for (const KeepLimit& k : m->keeps) {
-        if (k.target == project_.target) return std::atoi(k.count.c_str());
+    const std::string& machine = active_machine();
+    const TargetProfile* t = machine.empty() ? nullptr : target_list().find(machine);
+    const std::string section = t != nullptr ? class_section(t->cls) : "";
+    for (const std::string& name : {machine, section, project_.target}) {
+      if (name.empty()) continue;
+      for (DeclP& m : kind.members) {
+        if (m->kind != DK::Keep) continue;
+        for (const KeepLimit& k : m->keeps) {
+          if (k.target == name) return std::atoi(k.count.c_str());
+        }
       }
     }
-    throw Unreached{kind.span, "`" + kind.name + "` has no `keep " + project_.target + " N`: a small target has no heap, so each table says its size"};
+    std::string own = machine.empty() ? project_.target : machine;
+    throw Unreached{kind.span, "`" + kind.name + "` has no `keep " + own + " N`" + (section.empty() ? "" : " (or `keep " + section + " N` for its class)") +
+                                   ": a small target has no heap, so each table says its size"};
   }
 
   std::string short_of(Decl& d) {
@@ -680,7 +691,7 @@ class CLower {
       line += 1;
       guarded(m->span, [&] {
         CPiece piece;
-        piece.path = kind.name + ": " + format_header(*m);
+        piece.path = kind.name + ": " + piece_header(*m);
         piece.weight = line_weight(*m, kind, project_.weight_default.value);
         piece.tier = tier_text(*m);
         piece.rank = m->rank.empty() ? 0 : std::atoi(m->rank.c_str());

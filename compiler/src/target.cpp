@@ -96,7 +96,7 @@ void same_shape(const Decl& base, const Decl& part, const std::string& path, Dia
 }
 
 std::string member_path(const Decl& owner, const Decl& m) {
-  if (m.name.empty() || m.kind == DK::Draw || m.kind == DK::Show) return owner.name + ": " + format_header(m);
+  if (m.name.empty() || m.kind == DK::Draw || m.kind == DK::Show) return owner.name + ": " + piece_header(m);
   return owner.name + "." + m.name;
 }
 
@@ -604,11 +604,23 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
   for (auto& m : project.modules) {
     if (names_a_class(*m)) new_names.insert(m.get());
   }
+  // A class's section played alone, as a class's replay is: the groups that reach every machine of it are the class's
+  // too. A group that reaches only some is played through each of those machines instead.
+  std::vector<const TargetProfile*> of_class;
+  if (prof == nullptr && !cls.empty() && machine.empty()) {
+    for (const TargetProfile& t : target_list().targets) {
+      if (t.cls == cls) of_class.push_back(&t);
+    }
+  }
+  auto reaches = [&](const Decl& d) {
+    if (prof != nullptr) return scope_reaches(d.name, d.filter, *prof);
+    return !of_class.empty() && std::all_of(of_class.begin(), of_class.end(), [&](const TargetProfile* t) { return scope_reaches(d.name, d.filter, *t); });
+  };
   // The layer a block is in, weakest first: 0 all, 1 a group or filter, 2 the class's, 3 the machine's, -1 not here.
   auto layer = [&](const Module& m, const Decl& d) {
     if (bare()) return -1;
     if (is_group(d.name) || d.name == "where") {
-      if (prof == nullptr || !scope_reaches(d.name, d.filter, *prof)) return -1;
+      if (!reaches(d)) return -1;
       return d.name == "all" ? 0 : 1;
     }
     if (cls.empty()) {
@@ -651,7 +663,7 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
     m->decls = std::move(kept);
   }
   // Two blocks of all, or two groups, are no stronger than each other: one path set by both is an error, never file order.
-  if (prof != nullptr) group_conflicts(taken[0], taken[1], diags);
+  if (prof != nullptr || !of_class.empty()) group_conflicts(taken[0], taken[1], diags);
   static const char* const layer_names[] = {"all", "group", "class", "machine"};
   for (int at = 0; at < 4; at += 1) {
     for (auto& [module, d] : taken[at]) {
@@ -662,7 +674,8 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
         if (at < 2) {
           use.filter = d->name == "where" ? d->filter : group_filter(d->name);
           std::map<std::string, std::string> read;
-          scope_reaches(d->name, d->filter, *prof, &read);
+          // A class played alone has no one machine's facts to show.
+          if (prof != nullptr) scope_reaches(d->name, d->filter, *prof, &read);
           use.facts.assign(read.begin(), read.end());
         }
         project.layers.push_back(use);

@@ -1450,7 +1450,7 @@ class Lowering {
         continue;
       }
       if (m->kind == DK::Always) continue;
-      std::string id = kind.name + "." + (m->name.empty() ? format_header(*m) : m->name);
+      std::string id = kind.name + "." + (m->name.empty() ? piece_header(*m) : m->name);
       if (m->kind == DK::On) piece_on(kind, *m, table);
       if (m->kind == DK::Home) piece_home(kind, *m, table);
       if (m->kind == DK::SpawnEach) piece_spawn_each(kind, *m, table);
@@ -1487,7 +1487,7 @@ class Lowering {
 
   // A member `spawn K each list` runs once for a row, on the first tick it's there. A column remembers that it ran.
   void piece_spawn_each(Decl& kind, Decl& m, const std::string& table) {
-    std::string id = kind.name + ": " + format_header(m);
+    std::string id = kind.name + ": " + piece_header(m);
     cur_kind_ = &kind;
     try {
       start_row();
@@ -1521,7 +1521,7 @@ class Lowering {
     std::string body;
     for (DeclP& m : kind.members) {
       if (m->kind != DK::Always || (only && !kept(*m))) continue;
-      std::string id = kind.name + ": " + format_header(*m);
+      std::string id = kind.name + ": " + piece_header(*m);
       try {
         indent_ = 2;
         std::string test = expr(*m->value, 0);
@@ -1599,7 +1599,7 @@ class Lowering {
   }
 
   // Draw and show are plain calls into the engine, one row at a time, off a table that doesn't change here.
-  // A target's fitter decides what `tier` and `else` take out. This build is the whole list.
+  // A target's fitter decides what each level and `else` take out. This build is the whole list.
   void piece_draws(Decl& kind, const std::string& table) {
     cur_kind_ = &kind;
     start_row();
@@ -1610,11 +1610,11 @@ class Lowering {
         indent_ = 2;
         std::string cond = m->cond ? test(*m->cond, 0) : "";
         std::string line = draw_line(*m) + ";";
-        if (m->else_value) line += "  // tier " + tier_text(*m) + ", else " + format_expr(*m->else_value);
+        if (m->else_value) line += "  // " + weight_label(line_weight(*m, kind, project_.weight_default.value)) + ", else " + format_expr(*m->else_value);
         body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
-        world_.costs.emplace_back(kind.name + ": " + format_header(*m), line.size() + cond.size());
+        world_.costs.emplace_back(kind.name + ": " + piece_header(*m), line.size() + cond.size());
       } catch (const Unsupported& u) {
-        skip(m->span, kind.name + ": " + format_header(*m), u.reason);
+        skip(m->span, kind.name + ": " + piece_header(*m), u.reason);
       }
     }
     if (!body.empty()) {
@@ -1958,7 +1958,7 @@ class Lowering {
   }
 
   void piece_join(Decl& kind, Decl& join, const std::string& table) {
-    std::string id = kind.name + ": " + format_header(join);
+    std::string id = kind.name + ": " + piece_header(join);
     try {
       start_row();
       Decl* face = join.join_face;

@@ -165,4 +165,20 @@ Reached reach_from(Project& project, Module& entry, bool all) {
   return out;
 }
 
+// What a cut's build holds: what its whole pieces reach, and what each sheet a fix bakes reaches at build time.
+std::set<const Decl*> reach_cut(Project& project) {
+  Reached out;
+  Walk walk(out);
+  for (auto& m : project.modules) {
+    for (DeclP& d : m->decls) {
+      if (d->whole) walk.decl(*d);
+      if (d->kind != DK::Recipe) continue;
+      for (const SpriteFix& s : project.sprites) {
+        if (s.recipe == d->name) walk.decl(*d);
+      }
+    }
+  }
+  return walk.seen();
+}
+
 }  // namespace molten
