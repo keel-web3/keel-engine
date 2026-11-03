@@ -9,6 +9,7 @@
 #   keel_physics    packages/physics: solids and the character
 #   keel_road       packages/road: paths, graphs and fields
 #   keel_tree-mechanics  packages/tree-mechanics: a tree's wood under wind, snow and weight
+#   keel_shapes     packages/shapes: every primitive shape once, its distance, triangles, facets and solids
 
 #   keel_tree-growth  keel-modules' tree-growth: trees grown from a seed, posed at any age
 #   keel_input      packages/input: devices to one step's intents, and the arbiter
@@ -51,6 +52,7 @@ keel_module(lit DEPS core)
 keel_module(tree-render DEPS core lit tree-growth)
 keel_module(materials DEPS core)
 keel_module(lod)
+keel_module(shapes DEPS core)
 keel_module(tiles DEPS core lit)
 keel_module(flora DEPS core lit)
 keel_module(biome DEPS core flora lit tiles)
@@ -65,4 +67,4 @@ keel_module(worldgen DEPS core bake codec terrain world level)
 
 add_library(keel INTERFACE)
 
-target_link_libraries(keel INTERFACE keel_architecture keel_city keel_lit keel_tree-render keel_tree-growth keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core keel_terrain keel_biome keel_flora keel_tiles keel_lod keel_materials keel_input keel_camera keel_world keel_level keel_worldgen)
+target_link_libraries(keel INTERFACE keel_architecture keel_city keel_lit keel_tree-render keel_tree-growth keel_tree-mechanics keel_road keel_physics keel_elevation keel_bake keel_particles keel_entity keel_codec keel_core keel_terrain keel_biome keel_flora keel_tiles keel_lod keel_shapes keel_materials keel_input keel_camera keel_world keel_level keel_worldgen)

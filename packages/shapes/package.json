@@ -6,5 +6,8 @@
   "description": "Every primitive shape, defined once: named parameters, a signed distance, triangles at any detail, and solids for the bake mesh, physics and voxels. Booleans over placed parts. Renderer-free.",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@keel-engine/runtime": "workspace:*"
   }
 }

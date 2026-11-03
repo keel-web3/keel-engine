@@ -624,7 +624,11 @@ importers:
         specifier: workspace:*
         version: link:../runtime
 
-  packages/shapes: {}
+  packages/shapes:
+    dependencies:
+      '@keel-engine/runtime':
+        specifier: workspace:*
+        version: link:../runtime
 
   packages/studio:
     dependencies:

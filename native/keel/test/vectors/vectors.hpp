@@ -63,6 +63,8 @@ void add_lit_shader_ops(Table& table);
 void add_materials_ops(Table& table);
 /** packages/lod: vectors/tools/lod-ops.ts, op for op. */
 void add_lod_ops(Table& table);
+/** packages/shapes: vectors/tools/shapes-ops.ts, op for op. */
+void add_shapes_ops(Table& table);
 /** packages/tiles: vectors/tools/tiles-ops.ts, op for op. */
 void add_tiles_ops(Table& table);
 /** packages/flora: vectors/tools/flora-ops.ts, op for op. */

@@ -90,9 +90,29 @@ A survey found about 16 separate shape sets. A box is built 9 ways, a capsule 9,
 4. `lit/geometry` keeps its existing signatures and builds from the catalog underneath.
 5. `architecture/frame.ts` and the entity and fauna pens: their boxes and capsules become nodes.
 
+## C++ and WebAssembly
+
+`keel_shapes` (`native/keel/src/shapes/`, header `keel/shapes.hpp`) is the same library in C++20: the catalog, every
+distance, the builders, nodes, facets and their points, surface nets, voxels and solids. It reads a node as the same
+model (`keel::shapes::Node`; the vector runner reads it from the JSON an editor or an agent writes), so a node made in
+one runs in the other.
+
+It's held to the TypeScript to the bit by `vectors/suites/shapes.vec`, on every host and as WebAssembly:
+
+- every shape's specs and bounded parameters
+- distances at drawn points
+- triangles at every level, at exact side counts, and with drawn parameters
+- placed and combined nodes (bounds, triangles, distances), and booleans at a fixed cell
+- facet points and moves
+- solids, voxels and boxes
+- the detail picked by size on screen, and the errors a bad node gets
+
+The TypeScript takes Math from its JS host. In C++ that host is `keel::jsmath` and `keel::dhypot`, so sin, cos, atan2,
+asin, pow and hypot round as V8 does on Apple silicon (the suite is generated there). Math.min and Math.max are kept as
+JavaScript has them, -0 below +0. `checkNode` and the mesh cache stay TypeScript: one writes messages for an author,
+and the other is a host's memory.
+
 ## Still to do
 
-- The C++/WASM twin, held to the TS by shared cases (distances at sample points and mesh digests per shape and
-  level), as `machine-art` is.
 - The module wrapping (`keel.module.json`, `keel/entry.ts`), so a shape set ships as a verified KEEL module.
 - The migrations above.

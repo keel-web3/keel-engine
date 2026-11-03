@@ -1,0 +1,9 @@
+{
+ "id": "keel/shapes",
+ "deps": [
+  "core"
+ ],
+ "hostMath": "The TS has Math from its JS host and needs nothing. C++ has no such host: keel::jsmath and dhypot are that host, and they live in core. Only those may be linked from it (KM012).",
+ "parts": null,
+ "why": "It is the primitives other modules build their parts from: a shape, or a node that places and combines shapes, is one part of whatever uses it, and that module names it. Every shape, node, facet set and solid is plain data, so there is nothing to save or step."
+}

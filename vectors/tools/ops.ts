@@ -30,6 +30,7 @@ import { RETRO_OPS } from "./retro-ops.ts";
 import { ROAD_OPS } from "./road-ops.ts";
 import { TERRAIN_OPS } from "./terrain-ops.ts";
 import { LOD_OPS } from "./lod-ops.ts";
+import { SHAPES_OPS } from "./shapes-ops.ts";
 import { MATERIALS_OPS } from "./materials-ops.ts";
 import { TILES_OPS } from "./tiles-ops.ts";
 import { FLORA_OPS } from "./flora-ops.ts";
@@ -153,6 +154,7 @@ export const OPS: Record<string, Op> = {
   ...LIT_SHADER_OPS,
   ...MATERIALS_OPS,
   ...LOD_OPS,
+  ...SHAPES_OPS,
   ...TILES_OPS,
   ...FLORA_OPS,
   ...BIOME_OPS,

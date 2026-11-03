@@ -214,6 +214,13 @@
    "ts": "any"
   },
   {
+   "name": "shapes",
+   "file": "suites/shapes.vec",
+   "sha256": "f3e32ff4371a6ac6983540903ddcc65444213c3f4d5f9d565c74fbb5f5ae53a8",
+   "cases": 566,
+   "ts": "darwin-arm64"
+  },
+  {
    "name": "tiles",
    "file": "suites/tiles.vec",
    "sha256": "7be87e10617246aa8754703e15c4b172acb37a78613198dada3efe25f1933a86",

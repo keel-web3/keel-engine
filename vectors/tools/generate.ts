@@ -13,6 +13,7 @@ import { CITY_CATALOGUE } from "../../packs/buildings/src/city/index.ts";
 import { CITY_STREETS } from "../../packs/buildings/src/city/street.ts";
 import { LIT_SHADER_NAMES } from "./lit-shader-ops.ts";
 import { lodCases } from "./lod-ops.ts";
+import { shapesCases } from "./shapes-ops.ts";
 import { cameraCases } from "./camera-ops.ts";
 import { worldRuntimeCases, worldSettingCases } from "./world-ops.ts";
 import { levelCases } from "./level-ops.ts";
@@ -866,6 +867,7 @@ const SUITES: Array<{ name: string; ts: "any" | "darwin-arm64"; cases: () => str
   { name: "tree-render", ts: "darwin-arm64", cases: () => TREE_RENDER_CASES(line), source: "keel-modules" },
   { name: "materials", ts: "darwin-arm64", cases: materials },
   { name: "lod", ts: "any", cases: () => lodCases(line) },
+  { name: "shapes", ts: "darwin-arm64", cases: () => shapesCases(line) },
   { name: "tiles", ts: "darwin-arm64", cases: tiles },
   { name: "flora", ts: "darwin-arm64", cases: flora },
   { name: "biome", ts: "darwin-arm64", cases: biome },
