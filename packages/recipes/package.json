@@ -1,0 +1,16 @@
+{
+  "name": "@keel-engine/recipes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One way for an agent to make anything from a recipe and look at it: each kind of recipe (shape models, builder programs) is described, checked with paths, built into meshes and poses, and seen from named views. Renderer-free; tools/look.mjs renders the views.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builder": "./src/builder.ts"
+  },
+  "dependencies": {
+    "@keel-engine/shapes": "workspace:*",
+    "@keel-engine/builder": "workspace:*",
+    "@keel-engine/core": "workspace:*"
+  }
+}
