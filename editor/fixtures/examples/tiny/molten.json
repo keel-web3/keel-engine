@@ -1,0 +1,9 @@
+{
+  "schema": "molten-project@2",
+  "name": "tiny",
+  "title": "Tiny counter",
+  "entry": "src/game.mol",
+  "prefix": "tiny",
+  "targets": ["browser"],
+  "saves": "tiny"
+}

@@ -13,4 +13,5 @@ export const layouts = (): Record<string, Node> => ({
   agents: row([pane('a-roster', ['Agents']), pane('a-work', ['Work']), pane('a-allowed', ['Allowed'])], [0.15, 0.66, 0.19]),
   team: row([pane('m-shared', ['Shared view']), col([pane('m-check', ['Checkpoints']), pane('m-mem', ['Memory']), pane('m-bridge', ['Bridge'])], [0.45, 0.35, 0.2])], [0.76, 0.24]),
   plan: pane('p-plan', ['Plan']),
+  work: row([pane('w-branches', ['Sprints']), pane('w-branch', ['Branch', 'Stills'])], [0.38, 0.62]),
 })

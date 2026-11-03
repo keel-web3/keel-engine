@@ -5,8 +5,9 @@ import { dockHooks, openWindows } from './Dock'
 import { flushLayouts, deleteWorkspace, openWorkspace, resetLayouts, saveWorkspace, workspaceName, workspaces } from './workspace'
 import { redo, undo } from './core'
 import { openPalette } from './Palette'
-import { go, views } from './nav'
+import { go, shownViews, views } from './nav'
 import { openSettings } from './settings'
+import { loadStart, newProject } from './Start'
 import { busy, startBuild, startPlay, stepOnce, stopPlay, toggleBig, togglePause } from './Play'
 import { ipc, overlay, setOverlay, status } from './store'
 
@@ -30,9 +31,15 @@ const bare = (k: string): PerOs<string[]> => ({ mac: [k], win: [k], lin: [k] })
 async function openProject() {
   const pick = await ipc.invoke('project-pick')
   if (!pick) return
-  if (!pick.scene && !(await confirmDialog('Open project', "This folder has no scene.json. Open it as a new project?", 'Open'))) return
+  if (!pick.scene && !pick.molten && !(await confirmDialog('Open project', "This folder has no molten.json. Open it as a project anyway?", 'Open'))) return
   await flushLayouts()
   await ipc.invoke('project-open', pick.dir)
+}
+
+async function closeProject() {
+  await flushLayouts()
+  await ipc.invoke('project-close')
+  loadStart()
 }
 
 async function saveProjectAs() {
@@ -63,7 +70,9 @@ const edit = (name: 'undo' | 'redo', run: () => void) => () => {
 }
 
 export const actions: Action[] = [
+  { id: 'file.new', label: 'New project…', keys: mod('N'), run: () => { newProject() } },
   { id: 'file.open', label: 'Open project…', keys: mod('O'), run: openProject },
+  { id: 'file.close', label: 'Close project', run: closeProject },
   { id: 'file.saveAs', label: 'Save project as…', keys: mod('Shift+S'), run: saveProjectAs },
   { id: 'file.reveal', label: { mac: 'Reveal in Finder', win: 'Show in Explorer', lin: 'Open containing folder' }, run: () => ipc.send('project-reveal') },
   { id: 'settings', label: 'Settings…', keys: mod(','), run: openSettings },
@@ -124,14 +133,14 @@ export function menuTemplate(on = os()) {
   const mac = on === 'mac'
   return [
     ...(mac ? [{ label: 'KEEL', submenu: [{ role: 'about' }, line, it('settings'), line, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, line, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [it('file.open'), it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
+    { label: 'File', submenu: [it('file.new'), it('file.open'), it('file.close'), line, it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
     { label: 'Edit', submenu: [it('edit.undo'), it('edit.redo'), line, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, ...(on === 'lin' ? [line, it('settings')] : [])] },
     { label: 'Scene', submenu: [it('scene.overlay')] },
     { label: 'Build', submenu: [it('build.play'), it('build.pause'), it('build.step'), it('build.build'), it('build.maximize'), it('build.tests')] },
     { label: 'Agents', submenu: [it('agents.open')] },
     { label: 'Window', submenu: [
       { role: 'minimize' }, { role: 'togglefullscreen' }, line,
-      ...views.map((v) => it(`view.${v}`)), line,
+      ...shownViews.value.map((v) => it(`view.${v}`)), line,
       it('window.save'), ...workspaceActions().map(item), it('window.reset'),
     ] },
     { label: 'Help', submenu: [it('palette'), it('help.plan')] },

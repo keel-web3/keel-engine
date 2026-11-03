@@ -4,13 +4,15 @@ import { ipc, status } from './store'
 
 type Op = { id: number; actor: string; head: number; path: string; before?: unknown; after?: unknown; group: number | null }
 type CoreEvent = { method: string; params: any }
-type CoreView = { up: boolean; project: string; name: string; head: number; error: string }
+type CoreView = { up: boolean; project: string; name: string; title: string; molten: boolean; head: number; error: string }
 
 export class CoreError extends Error {
   constructor(public code: string, message: string) { super(message) }
 }
 
-export const core = state<CoreView>({ up: false, project: '', name: '', head: 0, error: '' })
+export const core = state<CoreView>({ up: false, project: '', name: '', title: '', molten: false, head: 0, error: '' })
+/** The main process has said which project is open, if any. */
+export const coreKnown = state(false)
 /** The whole state document, as last announced. */
 export const doc = state<any>({})
 /** `doc.objects`, kept apart so a reader of one object re-runs only when that object changes. */
@@ -19,7 +21,7 @@ export const head = state(0)
 export const opCount = state(0)
 /** Who last changed a path this session. */
 export const lastBy = state<Record<string, string>>({})
-export const coreLabel = derived(() => (core.value.up ? 'Core connected' : core.value.error ? core.value.error : 'Core starting'))
+export const coreLabel = derived(() => (core.value.up ? 'Core connected' : core.value.error ? core.value.error : coreKnown.value && !core.value.project ? 'No project open' : 'Core starting'))
 
 export async function call(method: string, params: Record<string, unknown> = {}) {
   const r = await ipc.invoke('core', method, params)
@@ -81,6 +83,7 @@ async function sync() {
 
 async function changed(_e: unknown, v: CoreView) {
   core.value = v
+  coreKnown.value = true
   if (!v.up) return
   const fresh = v.project !== loaded
   try { await sync() } catch { return } // it went down again, and the next connect syncs

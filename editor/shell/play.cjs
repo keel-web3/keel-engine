@@ -70,8 +70,18 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   let run = 0 // a newer start makes an older build's result moot
 
   const file = () => path.join(project(), 'play.json')
-  const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
-  const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
+  /** The project's molten.json, when it's a Molten project. */
+  const manifest = () => { try { return JSON.parse(fs.readFileSync(path.join(project(), 'molten.json'), 'utf8')) } catch { return null } }
+  /** play.json, with the game molten.json names when play.json names none. */
+  const read = () => {
+    if (!project()) return { ...quiet }
+    let s
+    try { s = { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { s = { ...quiet } }
+    if (!s.entry && manifest()?.entry) s = { ...s, entry: manifest().entry, own: true }
+    return s
+  }
+  /** Leaves molten.json's game to molten.json, so it can change there. */
+  const write = ({ own, ...s }) => fs.writeFileSync(file(), JSON.stringify(own ? { ...s, entry: undefined } : s, null, 2) + '\n')
   const moltenEnv = () => ({ ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() })
   const molten = (args, from) => new Promise((resolve) => {
     const child = execFile(moltenExe, [...args, '--json'], { env: moltenEnv(), maxBuffer: 1 << 24 }, (_e, stdout) => {
@@ -389,14 +399,14 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
 
   /** Points the project at another game, and forgets what the last one's sections said. */
   function openGame(entry) {
-    write({ ...read(), entry })
+    write({ ...read(), own: false, entry })
     list = null
     return targets()
   }
   const forget = () => { list = null }
   const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
 
-  return { targets, art, set, start, stop, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

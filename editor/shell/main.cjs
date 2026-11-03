@@ -9,6 +9,8 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { makePlay } = require('./play.cjs')
 const { makeSetup, gameList } = require('./setup.cjs')
+const { makeProjects, nameOf } = require('./projects.cjs')
+const { makeWork, defaultNotes } = require('./work.cjs')
 
 if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox') // containers only
 const startedAt = Date.now()
@@ -157,17 +159,20 @@ const coreExe = env.KEEL_CORE || path.join(repo, 'core', 'build', process.platfo
 const core = { project: '', child: null, owned: false, sock: null, up: false, head: 0, error: '', fails: 0, run: 0, id: 0, text: '' }
 const calls = new Map()
 
-const coreView = () => ({ up: core.up, project: core.project, name: path.basename(core.project), head: core.head, error: core.error })
-const coreChanged = () => toUi('core-state', coreView())
+const coreView = () => ({ up: core.up, project: core.project, ...(core.project ? nameOf(core.project) : { name: '', title: '', molten: false }), head: core.head, error: core.error })
+function coreChanged() {
+  const v = coreView()
+  if (win && !win.isDestroyed()) win.setTitle(v.title ? `${v.title} — KEEL Editor` : 'KEEL Editor')
+  toUi('core-state', v)
+}
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
 const coreFile = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.keel', 'local', 'core.json'), 'utf8')) } catch { return null } }
 
+/** The project to start in: the one asked for, else the last one. None leaves the start screen up. */
 function firstProject() {
   if (env.KEEL_PROJECT) return path.resolve(env.KEEL_PROJECT)
   if (settings.lastProject && fs.existsSync(settings.lastProject)) return settings.lastProject
-  const dir = path.join(app.getPath('userData'), 'projects', 'orbit-run')
-  if (!fs.existsSync(dir)) fs.cpSync(path.join(repo, 'fixtures', 'orbit-run'), dir, { recursive: true })
-  return dir
+  return ''
 }
 
 function coreCall(method, params = {}) {
@@ -221,6 +226,7 @@ function connectCore(info, run) {
 async function openCore(dir) {
   const run = ++core.run
   core.project = dir
+  if (!dir) { core.up = false; core.error = ''; coreChanged(); return }
   core.up = false
   core.error = ''
   coreChanged()
@@ -305,6 +311,19 @@ const play = makePlay({
   project: () => core.project, tell: (m) => toUi('play-state', m), log: (m) => toUi('play-log', { ...m, t: Date.now() }),
 })
 const setup = makeSetup({ play, userData: app.getPath('userData') })
+const projects = makeProjects({ play, settings: () => settings, saveSettings })
+// The Work view reads KEEL's own repo and the sessions' notes. Developer mode only.
+const work = makeWork({ repo: env.KEEL_WORK_REPO || path.join(__dirname, '..', '..'), notesRoot: () => settings.notesDir || defaultNotes() })
+ipcMain.handle('work-branches', () => work.branches())
+ipcMain.handle('work-branch', (_e, name) => work.branch(name))
+ipcMain.handle('work-stills', (_e, folder) => work.stills(folder))
+ipcMain.handle('work-notes-pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Where are the notes?', properties: ['openDirectory'] })
+  if (r.canceled) return null
+  saveSettings({ notesDir: r.filePaths[0] })
+  return r.filePaths[0]
+})
+ipcMain.on('work-open', (_e, file) => { if (/\.(md|png|jpe?g|gif|webp)$/i.test(file ?? '') && path.resolve(file).startsWith(path.resolve(settings.notesDir || defaultNotes()))) shell.openPath(file) })
 ipcMain.handle('play-targets', () => play.targets())
 // The game this project plays, and the ones it could.
 ipcMain.handle('game-list', async () => ({ ...gameList({ play, recent: settings.recentGames }), current: (await play.targets()).entry ?? null }))
@@ -355,10 +374,35 @@ ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
 ipcMain.handle('project-pick', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Open project', properties: ['openDirectory', 'createDirectory'] })
   if (r.canceled || !r.filePaths[0]) return null
-  return { dir: r.filePaths[0], scene: fs.existsSync(path.join(r.filePaths[0], 'scene.json')) }
+  return { dir: r.filePaths[0], scene: fs.existsSync(path.join(r.filePaths[0], 'scene.json')), molten: fs.existsSync(path.join(r.filePaths[0], 'molten.json')) }
+})
+// The start screen: projects opened lately, and the examples to start from.
+ipcMain.handle('project-recent', () => projects.recent())
+ipcMain.handle('project-examples', () => projects.examples())
+ipcMain.handle('project-info', () => projects.info(core.project))
+// Where a new project goes, with the system's own dialog.
+ipcMain.handle('project-new-pick', async (_e, name) => {
+  const r = await dialog.showSaveDialog(win, { title: 'New project', buttonLabel: 'Create', defaultPath: path.join(app.getPath('documents'), 'KEEL', name || 'my-game'), properties: ['createDirectory', 'showOverwriteConfirmation'] })
+  return r.canceled || !r.filePath ? null : r.filePath
+})
+// Makes the project, then opens it.
+ipcMain.handle('project-new', async (_e, want) => {
+  const r = await projects.make(want)
+  if (r.error) return r
+  await stopCore()
+  projects.remember(r.dir)
+  await openCore(r.dir)
+  return r
+})
+// Back to the start screen. The next launch starts there too.
+ipcMain.handle('project-close', async () => {
+  await stopCore()
+  saveSettings({ lastProject: '' })
+  await openCore('')
 })
 // Saves a copy with the system's own dialog and carries on in it. Core's own files stay behind, so the copy starts a fresh log.
 ipcMain.handle('project-save-as', async () => {
+  if (!core.project) return null
   const r = await dialog.showSaveDialog(win, { title: 'Save project as', defaultPath: `${core.project} copy`, properties: ['createDirectory', 'showOverwriteConfirmation'] })
   if (r.canceled || !r.filePath) return null
   if (fs.existsSync(r.filePath)) return { error: `${path.basename(r.filePath)} already exists. Pick a new name.` }
@@ -366,21 +410,23 @@ ipcMain.handle('project-save-as', async () => {
   await stopCore()
   try { fs.cpSync(from, r.filePath, { recursive: true, filter: (f) => f !== local }) }
   catch (e) { await openCore(from); return { error: e.message } }
-  saveSettings({ lastProject: r.filePath })
+  projects.remember(r.filePath)
   await openCore(r.filePath)
   return { dir: r.filePath }
 })
 ipcMain.handle('project-open', async (_e, dir) => {
   await stopCore()
-  saveSettings({ lastProject: dir })
+  projects.remember(dir)
   await openCore(dir)
 })
 ipcMain.on('project-reveal', () => {
+  if (!core.project) return
   const scene = path.join(core.project, 'scene.json')
   if (fs.existsSync(scene)) shell.showItemInFolder(scene)
   else shell.openPath(core.project)
 })
-ipcMain.on('settings-get', (e) => { e.returnValue = settings })
+// KEEL_DEVELOPER=1 or 0 overrides the setting, for tests and for whoever works on the engine.
+ipcMain.on('settings-get', (e) => { e.returnValue = { ...settings, developer: env.KEEL_DEVELOPER ? env.KEEL_DEVELOPER === '1' : settings.developer === true } })
 ipcMain.on('settings-set', (_e, change) => {
   const cursors = 'customCursors' in change && change.customCursors !== (settings.customCursors !== false)
   saveSettings(change)

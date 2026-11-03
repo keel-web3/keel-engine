@@ -218,18 +218,14 @@ test('a Core already running is used, and left running', async () => {
   await keel(p.project, 'shutdown').catch(() => {})
 })
 
-test('with no project set, it opens a copy of the fixture and leaves the fixture alone', async () => {
+test('with no project set, it shows the start screen and makes no project of its own', async () => {
   const p = newProject()
-  const before = fs.readFileSync(path.join(fixture, 'scene.json'), 'utf8'), list = fs.readdirSync(fixture)
-  const { app, page } = await launch({ data: p.data }, { KEEL_PROJECT: '' })
-  const dir = path.join(p.data, 'projects', 'orbit-run')
-  expect(fs.existsSync(path.join(dir, 'scene.json'))).toBe(true)
-  await page.getByTestId('num-speed_cap').fill('710')
-  await page.getByTestId('num-speed_cap').press('Enter')
-  await expect.poll(() => core(page, 'state.get', { path: 'objects/ship/speed_cap' })).toBe(710)
+  const { app, page } = await launch({ data: p.data }, { KEEL_PROJECT: '' }, false)
+  await expect(page.getByTestId('start')).toBeVisible()
+  await expect(page.getByTestId('core-status')).toContainText('No project open')
+  await expect(page.getByTestId('project')).toHaveText('No project')
   await quit(app)
-  expect(fs.readFileSync(path.join(fixture, 'scene.json'), 'utf8')).toBe(before)
-  expect(fs.readdirSync(fixture)).toEqual(list)
+  expect(fs.existsSync(path.join(p.data, 'projects'))).toBe(false)
 })
 
 test('File > Open switches project, remembers it, and restores its layouts', async () => {

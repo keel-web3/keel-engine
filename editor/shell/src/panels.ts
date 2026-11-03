@@ -9,6 +9,7 @@ import { panels as scene } from './views/scene'
 import { panels as targets } from './views/targets'
 import { panels as team } from './views/team'
 import { panels as tests } from './views/tests'
+import { panels as work } from './views/work'
 
-export const allPanels: Panel[] = [...scene, ...flow, ...recipe, ...targets, ...tests, ...agents, ...team, ...plan, ...data]
+export const allPanels: Panel[] = [...scene, ...flow, ...recipe, ...targets, ...tests, ...agents, ...team, ...plan, ...work, ...data]
 export const panelNames = () => allPanels.map((p) => p.name)

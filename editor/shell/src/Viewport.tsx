@@ -3,7 +3,7 @@ import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { go, image } from './nav'
 import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
-import { objects } from './core'
+import { core, objects } from './core'
 import { c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, say } from './views/scene/model'
 import { tip } from './actions'
 import './views/scene/scene.css'
@@ -58,7 +58,7 @@ export function Viewport() {
   const sendRect = () => {
     const r = box!.getBoundingClientRect()
     // Sample mode, or behind another tab: parked out of sight, since the native picture sits above everything.
-    if (!live.value || showingGame.value || !r.width || !r.height) ipc.send('vp-rect', OFF)
+    if (!live.value || showingGame.value || !core.value.project || !r.width || !r.height) ipc.send('vp-rect', OFF)
     else ipc.send('vp-rect', { x: r.left, y: r.top + STRIP, w: r.width, h: Math.max(2, r.height - STRIP) })
   }
   onMount(() => {
@@ -66,7 +66,7 @@ export function Viewport() {
     ro.observe(box!)
     // The dock can move this box without changing its size.
     on(window, 'dock-moved' as any, sendRect)
-    effect(() => { live.value; showingGame.value; sendRect() })
+    effect(() => { live.value; showingGame.value; core.value.project; sendRect() })
     effect(() => { if (!gameOn.value) scenePeek.value = false })
     sendRect()
     let linked = false

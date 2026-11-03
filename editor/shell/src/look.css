@@ -335,3 +335,40 @@
 .cmp-t td.cmp-diff{color:var(--tx);box-shadow:inset 2px 0 0 var(--am)}
 .su-code{color:var(--tx2)}
 .scrub .sp{flex:1}
+/* The start screen, over the dock while no project is open. */
+.start{position:fixed;inset:28px 0 22px 0;z-index:5;background:var(--page);overflow:auto}
+.st-in{max-width:760px;margin:0 auto;padding:56px 24px 40px;display:flex;flex-direction:column;gap:10px}
+.st-mark{height:18px;width:auto;align-self:flex-start;opacity:.85}
+.st-h{margin:6px 0 4px;font:600 22px var(--sans);color:var(--tx)}
+.st-acts{display:flex;gap:8px}
+.st-acts .btn{height:28px;padding-inline:14px}
+.st-err{color:#ff8a8a;margin:0}
+.st-head{margin-top:18px;font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;letter-spacing:.04em}
+.st-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:3px}
+.st-row{display:flex;align-items:baseline;gap:10px;padding:8px 12px;background:none;color:var(--tx);text-align:left;border-bottom:1px solid var(--line)}
+.st-row:last-child{border-bottom:0}
+.st-row:hover{background:var(--raise)}
+.st-name{font:500 13px var(--sans)}
+.st-dir{color:var(--tx3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.st-card{display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--surf);border:1px solid var(--line);border-radius:3px}
+.st-card .btn{align-self:flex-start;margin-top:auto}
+.st-thumb{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--sunk);border-radius:2px;image-rendering:pixelated}
+/* The Work view. */
+.wk{display:flex;flex-direction:column;gap:6px;overflow:auto}
+.wk-head{margin-top:8px;font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;letter-spacing:.04em}
+.wk-list{display:flex;flex-direction:column}
+.wk-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 8px;background:none;color:var(--tx);text-align:left;border-bottom:1px solid var(--line)}
+.wk-row.is{background:var(--acs)}
+.wk-row:hover{background:var(--raise)}
+.wk-for{grid-column:1/-1;color:var(--tx2);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-at{grid-row:1;grid-column:2;font-size:11px}
+.wk-foot{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:8px}
+.wk-log .wk-c{font-size:12px;padding:2px 0}
+.wk-tabs{display:flex;flex-wrap:wrap;gap:4px}
+.wk-tabs .is{color:var(--ac2)}
+.wk-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.wk-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.wk figure{margin:0;display:flex;flex-direction:column;gap:2px;cursor:pointer}
+.wk figure img{width:100%;background:var(--sunk);image-rendering:pixelated}
+.wk figcaption{font-size:10px;color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
