@@ -52,11 +52,13 @@ enum ToolsCode { kToolsOk = 0, kToolsFailed = 1, kToolsElsewhere = 2, kToolsNeed
 // owner file stops before its tester when that file isn't there.
 int ensure_tools(const TargetProfile& t, const TargetList& list, const std::string& role, const ToolsOut& out);
 
-// For `molten targets --json`: each tool's state, whether the target is installed, and what a download comes to.
+// For `molten targets --json`: each tool's state, whether the target is installed, what a download comes to, and whether
+// it plays in the editor's viewport here (`viewport`, and `viewportWhy` when it doesn't).
 void tools_json(const TargetProfile& t, const TargetList& list, JsonValue& v);
 
 int run_tools(const Args& a);
 // `molten play TARGET ROM`: the target's player, installed first if it isn't, becomes this process with the ROM.
+// With --frames FILE, its tester's live mode does instead, drawing into FILE for the editor's viewport.
 int run_play(const Args& a);
 
 }  // namespace molten

@@ -42,6 +42,7 @@ struct ToolFile {
 // is an emulator a person plays the built ROM in: nothing builds or tests with it.
 struct ToolPin {
   std::string id, role, name, version, host, check, env, build, gap, from;
+  std::string live;  // A tester's live mode: the program that plays for the editor's viewport. See run_play.
   std::map<std::string, std::string> checks;  // `check` by platform, when it differs: a .app's binary on a Mac, an .exe on Windows.
   std::vector<std::string> needs;  // Commands its build runs, such as make.
   std::map<std::string, std::vector<ToolFile>> assets;  // By platform: darwin-arm64, linux-x64, or unix for any.
