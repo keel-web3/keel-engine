@@ -13,9 +13,19 @@ const examples = path.join(here, '..', '..', 'fixtures', 'examples')
 const shots = process.env.KEEL_SETUP_SHOTS
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }) }
 const saveTo = (app, dir) => app.evaluate(({ dialog }, d) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: d }) }, dir)
-const answer = async (page, text) => {
-  await page.getByTestId('dialog-input').fill(text)
-  await page.getByTestId('dialog-input').press('Enter')
+/** A dialog shows in the main window, or in a window of its own when it would sit over the live picture. */
+const dialogOf = async (app, id) => {
+  let found = null
+  await expect.poll(async () => {
+    for (const w of app.windows()) if (await w.getByTestId(id).count().catch(() => 0)) { found = w; return true }
+    return false
+  }, { timeout: 15000 }).toBe(true)
+  return found
+}
+const answer = async (app, text) => {
+  const input = (await dialogOf(app, 'dialog-input')).getByTestId('dialog-input')
+  await input.fill(text)
+  await input.press('Enter').catch(() => {}) // a dialog in its own window closes under the key
 }
 
 test('start from an example: a copy of its own, opened, with its title', async () => {
@@ -27,7 +37,7 @@ test('start from an example: a copy of its own, opened, with its title', async (
   const dir = path.join(p.dir, 'my-tiny')
   await saveTo(app, dir)
   await page.getByTestId('start-from-tiny').click()
-  await answer(page, 'My tiny')
+  await answer(app, 'My tiny')
   await expect(page.getByTestId('core-status')).toContainText('Core connected', { timeout: 15000 })
   await expect(page.getByTestId('start')).toHaveCount(0)
   await expect(page.getByTestId('project')).toContainText('My tiny')
@@ -45,7 +55,7 @@ test('a new project, closed, then opened again from the recent list and on the n
   const dir = path.join(p.dir, 'space-race')
   await saveTo(app, dir)
   await page.getByTestId('start-new').click()
-  await answer(page, 'Space race')
+  await answer(app, 'Space race')
   await expect(page.getByTestId('project')).toContainText('Space race', { timeout: 15000 })
   expect(JSON.parse(fs.readFileSync(path.join(dir, 'molten.json'), 'utf8')).entry).toBe('src/game.mol')
   await page.evaluate(() => window.require('electron').ipcRenderer.emit('command', null, 'file.close'))
@@ -80,8 +90,9 @@ test('developer mode is off for a user: only their own views, and Settings turns
   await page.keyboard.press('6') // agents' key does nothing now
   await expect(page.locator('.tab[data-view=scene]')).toHaveAttribute('aria-selected', 'true')
   await page.evaluate(() => window.require('electron').ipcRenderer.emit('command', null, 'settings'))
-  await page.getByTestId('developer-mode').check()
-  await page.keyboard.press('Enter')
+  const settings = await dialogOf(app, 'developer-mode')
+  await settings.getByTestId('developer-mode').check()
+  await settings.getByTestId('dialog-ok').click()
   await expect(page.locator('.tab[data-view=work]')).toBeVisible()
   await expect(page.getByTestId('game-pick')).toBeVisible()
   await quit(app)

@@ -40,7 +40,7 @@ function Matrix() {
   const over = (id: string) => { const f = fits.value[id]; return !!f && f !== 'loading' && !f.error && f.limits.some((m) => m.used !== null && m.used > m.budget) }
   const cell = (r: Row, t: Target) => {
     const c = r.cells[t.id]
-    if (!c) return <td key={t.id} class={`pl-c${inScope(t.id) ? ' in' : ''}`}><span class="pl-none">—</span></td>
+    if (!c) return <td key={t.id} class={`pl-c${inScope(t.id) ? ' in' : ''}`}><span class="pl-none" data-testid={`pl-${r.key}-${t.id}`}>—</span></td>
     const word = r.kind === 'require' ? 'required' : sectionWord(c)
     return (
       <td key={t.id} class={`pl-c${inScope(t.id) ? ' in' : ''}`}>

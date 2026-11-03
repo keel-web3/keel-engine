@@ -58,7 +58,7 @@ function makeSetup({ play, userData }) {
     if (!r.sectionsWritten) return { error: r.targets ? first(await json(['check', entry])) : first(r) }
     found = { sections: r.sectionsWritten }
     foundKey = key
-    return r
+    return found
   }
 
   // Which layer a section is for this target: all, a group or filter, its class's, its machine's own, or none. As the

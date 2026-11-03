@@ -8,7 +8,9 @@ function makeLsp({ exe, env, modulePaths, tell }) {
   let child = null, id = 0, buffer = Buffer.alloc(0), ready = null
   const waiting = new Map()
   const open = new Map() // uri -> version
-  const diagnostics = new Map() // uri -> what Molten said last
+  const diagnostics = new Map() // real path -> what Molten said last
+  const asked = new Map() // real path -> the path the editor knows it by, since Molten may answer with either
+  const realOf = (file) => { try { return fs.realpathSync(file) } catch { return file } }
 
   function send(msg) {
     const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...msg }))
@@ -29,8 +31,9 @@ function makeLsp({ exe, env, modulePaths, tell }) {
         if (msg.error) w.reject(new Error(msg.error.message))
         else w.resolve(msg.result)
       } else if (msg.method === 'textDocument/publishDiagnostics') {
-        diagnostics.set(msg.params.uri, msg.params.diagnostics)
-        tell({ file: fileURLToPath(msg.params.uri), diagnostics: msg.params.diagnostics })
+        const real = realOf(fileURLToPath(msg.params.uri))
+        diagnostics.set(real, msg.params.diagnostics)
+        tell({ file: asked.get(real) ?? fileURLToPath(msg.params.uri), diagnostics: msg.params.diagnostics })
       }
     }
   }
@@ -62,13 +65,16 @@ function makeLsp({ exe, env, modulePaths, tell }) {
   /** Opens a file, or tells Molten its text again when it changed on disk. */
   async function see(file) {
     await start()
-    const uri = uriOf(file), text = fs.readFileSync(file, 'utf8')
+    const uri = uriOf(file), text = fs.readFileSync(file, 'utf8'), real = realOf(file)
+    asked.set(real, file)
     if (!open.has(uri)) {
+      diagnostics.delete(real)
       open.set(uri, { version: 1, text })
       send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'molten', version: 1, text } } })
     } else if (open.get(uri).text !== text) {
       const version = open.get(uri).version + 1
       open.set(uri, { version, text })
+      diagnostics.delete(real) // what Molten said of the old text no longer holds
       send({ method: 'textDocument/didChange', params: { textDocument: { uri, version }, contentChanges: [{ text }] } })
     }
     return uri
@@ -78,9 +84,10 @@ function makeLsp({ exe, env, modulePaths, tell }) {
   return {
     /** The file's diagnostics, once Molten has read it. */
     async check(file) {
-      const uri = await see(file)
-      for (let i = 0; i < 40 && !diagnostics.has(uri); i++) await new Promise((r) => setTimeout(r, 50))
-      return diagnostics.get(uri) ?? []
+      await see(file)
+      const real = realOf(file)
+      for (let i = 0; i < 40 && !diagnostics.has(real); i++) await new Promise((r) => setTimeout(r, 50))
+      return diagnostics.get(real) ?? []
     },
     async hover(file, line, col) { return request('textDocument/hover', at(await see(file), line, col)) },
     async symbols(file) { return request('textDocument/documentSymbol', { textDocument: { uri: await see(file) } }) },
