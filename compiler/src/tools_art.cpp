@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 
+#include "target.hpp"
 #include "targets.hpp"
 
 #include "machine_art.hpp"
@@ -145,6 +146,7 @@ int run_art(const Args& a) {
   out.set("label") = json_text(t->label);
   out.set("class") = json_text(t->cls);
   out.set("cut") = json_text(find_class(t->cls)->cut);
+  out.set("section") = json_text(class_section(t->cls));
   bool rules = t->art.kind == JsonValue::Obj;
   out.set("rules").kind = JsonValue::Bool;
   out.set("rules").yes = rules;
@@ -156,7 +158,9 @@ int run_art(const Args& a) {
   if (code != -1) return code;
   const JsonValue* after = out.find("after");
   if (after != nullptr && after->find("sprites")->items.empty() && (after->find("meshes") == nullptr || after->find("meshes")->items.empty())) {
-    return tool_error(Code::MOL0516, a.plain[0], "no `fix` line of this game's `target " + find_class(t->cls)->cut + "` block makes art, so there's no art for " + t->label + " yet", a.json);
+    std::string used;
+    for (const JsonValue& v : out.find("sections")->items) used += std::string(used.empty() ? "" : " or ") + "`target " + v.text + "`";
+    return tool_error(Code::MOL0516, a.plain[0], "no `fix` line of this game's " + used + " section makes art, so there's no art for " + t->label + " yet", a.json);
   }
   std::string text = write_json(out);
   if (!a.out.empty()) {

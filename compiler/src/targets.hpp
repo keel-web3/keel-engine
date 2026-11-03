@@ -118,6 +118,11 @@ JsonValue art_picture(const std::string& name, int width, int height, const std:
 // Each class bakes its art as its build does, with no builder, into `out`: before (no rules) and after (the profile's).
 int art_of_tiles(const TargetProfile& t, const std::string& entry, const Args& a, JsonValue& out);      // class_tiles.cpp
 int art_of_early3d(const TargetProfile& t, const std::string& entry, const Args& a, JsonValue& out);    // class_early3d.cpp
+// Loads and checks a game as one machine's build sees it: its class's section, then the machine's own on top. A
+// `section` takes that one section alone instead (`fit --cut`). Says MOL0516, naming what to write, when none reaches it.
+bool load_target_cut(const std::string& entry, const TargetProfile& t, const std::string& section, Project& project, const Args& a, int& code);
+// `"sections": ["early3d", "ps1"]` and the old-name note, for a report the editor reads.
+void report_sections(const Project& project, JsonValue& out);
 // Which target stops a build or a fit, and why. Returns -1 when it may go on.
 int target_gate(const TargetProfile& t, const TargetList& list, const Args& a);
 

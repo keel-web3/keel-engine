@@ -1,7 +1,9 @@
 // The space game on the early 3D, fixed GPU and early shaders classes, from one source. The cuts live beside what they cut, in
 // ship.mol and dock.mol. Each ship is its real recipe. `mesh` and `far` are the triangles of its near and far levels,
 // `view` is the sprite fallback past them, and each console says what differs in a `fix` of its own.
-// Build it with `molten build --target n64 early3d_game.mol`.
+// `target early3d` is the early 3D class's section, the N64's as much as the PS1's. A console's own section sits on top of
+// it and wins where both set one thing. The fixed GPU and early shaders consoles have no class section here, so each of
+// theirs works alone. Build it with `molten build --target n64 early3d_game.mol`.
 
 module space.early3d_game
 
@@ -9,7 +11,7 @@ use space.hull
 use space.ship
 use space.dock
 
-target n64 {
+target early3d {
   fix ship(seed: 7, role: fighter).art mesh: 240 far: 64 view: eight size: 32 colours: 15 as: player
   fix ship(seed: 11, role: gunship).art mesh: 200 far: 56 view: eight size: 32 colours: 15 as: pirate
   fix ship(seed: 21, role: freighter).art mesh: 320 far: 96 view: eight size: 32 colours: 15 as: station

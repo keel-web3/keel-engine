@@ -35,7 +35,8 @@ namespace molten {
 static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten numbers ENTRY [--target T] [--json]  what each fn can return; with a target, what holds each value\n"
-    "molten fmt FILE [--write | --check] [--numbers]   one canonical format; --numbers rewrites what the number rules refuse, keeping its result\n"
+    "molten fmt FILE [--write | --check] [--numbers] [--sections]   one canonical format; --numbers rewrites what the number rules refuse,\n"
+    "                                           keeping its result; --sections writes `target gbc` and `target n64` as their classes\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
@@ -64,7 +65,7 @@ static const char* const kHelp =
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
-    "molten targets [--check] [--json]           each target, its class, its toolchain and what's proven; --check looks on the PC\n"
+    "molten targets [ENTRY] [--check] [--json]   each target, its class, its toolchain and what's proven; --check looks on the PC\n"
     "molten tools install|list|remove|update [TARGET] [--json]   a target's pinned toolchain and tester, in ~/.keel/tools or KEEL_TOOLS_DIR;\n"
     "                                           build --target installs what's missing on first use; --json streams keel-tools@1\n"
     "molten codes [--json]                      the diagnostics catalog\n";
@@ -76,6 +77,7 @@ Args parse_args(int argc, char** argv) {
     if (s == "--json") a.json = true;
     else if (s == "--write") a.write = true;
     else if (s == "--numbers") a.numbers = true;
+    else if (s == "--sections") a.sections = true;
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
     else if (s == "--keep-all") a.keep_all = true;
@@ -170,19 +172,19 @@ int run_check(const Args& a) {
   std::vector<std::string> paths = a.plain.empty() ? std::vector<std::string>{"."} : a.plain;
   Project project;
   Diagnostics diags;
-  set_active_target(a.target);
+  set_active_section(a.target);
   if (load_project(paths, project, diags)) check_project(project, diags);
   auto items = a.target.empty() ? visible(project, diags) : all_errors(project, diags);
   // A cut is only what it becomes, so each target in the source is played through and checked too.
   if (a.target.empty() && items.empty()) {
     for (const std::string& target : targets_in(project)) {
-      set_active_target(target);
+      set_active_section(target);
       Project cut;
       Diagnostics found;
       if (load_project(paths, cut, found)) check_project(cut, found);
       for (auto& item : all_errors(cut, found)) items.push_back(item);
     }
-    set_active_target("");
+    set_active_section("");
   }
   return report(items, a.json, "error", items.empty());
 }
@@ -223,6 +225,7 @@ int run_fmt(const Args& a) {
   }
   auto module = parse_module(text, 0, diags);
   if (!module) return report(visible(project, diags), a.json, "error", false);
+  if (a.sections) rename_sections(text, *module);
   std::string out = format_module(*module);
   if (a.check) {
     if (out != text) {
