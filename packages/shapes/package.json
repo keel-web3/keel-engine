@@ -1,0 +1,10 @@
+{
+  "name": "@keel-engine/shapes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Every primitive shape, defined once: named parameters, a signed distance, triangles at any detail, and solids for the bake mesh, physics and voxels. Booleans over placed parts. Renderer-free.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
