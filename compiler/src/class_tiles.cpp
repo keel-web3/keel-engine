@@ -544,22 +544,6 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   return job.builder.compile(dir.string(), entry, job.target, job.pack, b.machine, a);
 }
 
-bool load_cut(const std::string& entry, const std::string& target, Project& project, const Args& a, int& code) {
-  set_active_target(target);
-  Diagnostics diags;
-  if (load_project({entry}, project, diags)) check_project(project, diags);
-  Items items = all_errors(project, diags);
-  if (!items.empty()) {
-    code = report(items, a.json, "error", false);
-    return false;
-  }
-  if (!project.cut) {
-    code = tool_error(Code::MOL0516, entry, "this game has no `target " + target + "` block yet, so nothing of it reaches " + target, a.json);
-    return false;
-  }
-  return true;
-}
-
 // One limit of a profile as a fit reports it.
 struct Limit {
   std::string name;
@@ -655,7 +639,7 @@ int run_build_target(const Args& a) {
   if (cut.empty()) return build_app(*target, pack, entry, a);
   Job job{*target, pack, *builder_for(*target, pack)};
   Project project;
-  if (!load_cut(entry, cut, project, a, code)) return code;
+  if (!load_target_cut(entry, *target, "", project, a, code)) return code;
   JsonValue replay;
   bool has_replay = !a.opt("replay").empty();
   if (has_replay) {
@@ -710,7 +694,7 @@ int run_fit_target(const Args& a) {
   // A target can borrow another's cut until it has its own: `fit --target n64 --cut gbc`.
   const std::string class_cut = find_class(target->cls)->cut;
   std::string cut = a.opt("cut", class_cut.empty() ? a.target : class_cut);
-  if (!load_cut(entry, cut, project, a, code)) return code;
+  if (!load_target_cut(entry, *target, a.opt("cut", class_cut.empty() ? a.target : ""), project, a, code)) return code;
   bool stand_in = measures != target;
   const Pack* pack = list.pack_of(*measures);
   Job job{*measures, pack, *builder_for(*measures, pack)};
@@ -842,10 +826,10 @@ JsonValue backdrop_picture(const std::vector<Sheet>& sheets, const JsonValue& ru
 }  // namespace
 
 int art_of_tiles(const TargetProfile& t, const std::string& entry, const Args& a, JsonValue& out) {
-  const std::string cut = find_class(t.cls)->cut;
   Project project;
   int code = 0;
-  if (!load_cut(entry, cut, project, a, code)) return code;
+  if (!load_target_cut(entry, t, "", project, a, code)) return code;
+  report_sections(project, out);
   const Look look = look_of(t);
   auto plat = t.machine.find("plat");
   bool backdrop = t.art.find("backdrop") != nullptr && (plat != t.machine.end() && (plat->second == "GBC" || plat->second == "NES"));

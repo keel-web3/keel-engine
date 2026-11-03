@@ -17,6 +17,21 @@ const std::string& active_target();
 void set_active_fix(const std::string& name);
 const std::string& active_fix();
 
+// A build for one machine of a class with a shared cut: the class's section, then the machine's own on top, which wins.
+// The active target becomes the class's cut name, so `keep n64 N` and the rest read as they always have.
+void set_active_build(const std::string& cls, const std::string& machine);
+// One name as a build would read it: a machine of a class with a cut plays its class's section under its own, a class
+// name plays its class, and any other name plays that section alone. `check` and a replay's `target` go through this.
+void set_active_section(const std::string& name);
+// The section a game writes for a class: its id with no hyphen, since a section name is one word. Empty with no cut.
+std::string class_section(const std::string& cls);
+// The class a section name stands for, by its class spelling, or empty.
+std::string class_of_section(const std::string& name);
+
+// `fmt --sections`: in a file that names no class, each old cut name becomes its class's section, one copy per class that
+// shares the cut (`target n64` is early3d, fixedgpu and earlyshaders), so every build takes what it took. Returns how many.
+int rename_sections(const std::string& text, Module& module);
+
 void apply_target(Project& project, const std::string& target, Diagnostics& diags);
 std::vector<std::string> targets_in(const Project& project);
 

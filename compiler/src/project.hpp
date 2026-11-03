@@ -43,6 +43,8 @@ struct Project {
   std::string target;        // The target applied, or empty.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
+  std::vector<std::string> sections;  // The `target` sections applied, class first, as written: ["early3d", "ps1"].
+  std::string section_note;           // Set when an old name such as `target n64` stood for a whole class.
   std::vector<SpriteFix> sprites;
   std::vector<ReturnRange> return_ranges;
   std::vector<NumberFix> number_fixes;  // Filled by the checker: what keeps today's result, where a number rule refuses it.

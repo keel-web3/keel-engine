@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "checker.hpp"
+#include "target.hpp"
 #include "format.hpp"
 
 namespace molten {
@@ -17,6 +18,15 @@ bool known_target(const std::string& name) {
     if (name == n) return true;
   }
   return false;
+}
+
+// A `target` section: a target above, a class by its section name (`target early3d`), or a tiles machine of its own.
+bool known_section(const std::string& name) {
+  static const char* const machines[] = {"gb", "gg", "nes", "sms", "gba", "md", "snes"};
+  for (const char* n : machines) {
+    if (name == n) return true;
+  }
+  return known_target(name) || !class_of_section(name).empty();
 }
 
 }  // namespace
@@ -901,8 +911,8 @@ void Checker::check_screen(Decl& d) {
 }
 
 void Checker::check_target(Decl& d) {
-  if (!known_target(d.name)) {
-    d_.add(Code::MOL0504, d.span, "`" + d.name + "` isn't a target");
+  if (!known_section(d.name)) {
+    d_.add(Code::MOL0504, d.span, "`" + d.name + "` isn't a target or a class");
     return;
   }
   for (DeclP& piece : d.members) {

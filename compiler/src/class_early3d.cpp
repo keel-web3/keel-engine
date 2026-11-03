@@ -724,24 +724,6 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
   return job.builder.compile(dir.string(), entry, job.target, job.pack, b.machine, a);
 }
 
-bool load_cut(const std::string& entry, const TargetProfile& t, Project& project, const Args& a, int& code) {
-  const std::string cut = find_class(t.cls)->cut;
-  set_active_target(cut);
-  set_active_fix(t.id == cut ? "" : t.id);
-  Diagnostics diags;
-  if (load_project({entry}, project, diags)) check_project(project, diags);
-  Items items = all_errors(project, diags);
-  if (!items.empty()) {
-    code = report(items, a.json, "error", false);
-    return false;
-  }
-  if (!project.cut) {
-    code = tool_error(Code::MOL0516, entry, "this game has no `target " + cut + "` block yet, so nothing of it reaches " + t.id, a.json);
-    return false;
-  }
-  return true;
-}
-
 struct Limit {
   std::string name;
   long long used = 0, budget = 0;
@@ -814,7 +796,7 @@ int run_build_early3d(const TargetProfile& t, const Pack* pack, const Builder& b
   Job job{t, pack, builder};
   Project project;
   int code = 0;
-  if (!load_cut(entry, t, project, a, code)) return code;
+  if (!load_target_cut(entry, t, "", project, a, code)) return code;
   JsonValue replay;
   bool has_replay = !a.opt("replay").empty();
   if (has_replay) {
@@ -852,7 +834,7 @@ int run_fit_early3d(const TargetProfile& t, const Pack* pack, const Builder& bui
   Job job{t, pack, builder};
   Project project;
   int code = 0;
-  if (!load_cut(entry, t, project, a, code)) return code;
+  if (!load_target_cut(entry, t, "", project, a, code)) return code;
   Planned planned;
   code = plan_fit(job, entry, project, a, planned);
   if (code != -1) return code;
@@ -988,7 +970,8 @@ JsonValue mesh_of(const Level& level, const std::string& name) {
 int art_of_early3d(const TargetProfile& t, const std::string& entry, const Args& a, JsonValue& out) {
   Project project;
   int code = 0;
-  if (!load_cut(entry, t, project, a, code)) return code;
+  if (!load_target_cut(entry, t, "", project, a, code)) return code;
+  report_sections(project, out);
   const std::string plat = t.machine.count("plat") != 0 ? t.machine.at("plat") : t.id;
   for (int after = 0; after < 2; after += 1) {
     const JsonValue none;

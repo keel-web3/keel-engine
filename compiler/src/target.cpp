@@ -7,6 +7,8 @@
 #include <set>
 
 #include "format.hpp"
+#include "parser.hpp"
+#include "targets.hpp"
 
 namespace molten {
 
@@ -21,6 +23,21 @@ std::string& active() {
 std::string& overlay() {
   static std::string name;
   return name;
+}
+
+// The class of a machine's build, set with the build. It counts only while the active target is that class's cut.
+std::string& build_class() {
+  static std::string id;
+  return id;
+}
+
+// A file that names a class in a `target` line reads every machine name as that machine alone. A file that names none
+// reads an old cut name, `target gbc` or `target n64`, as the whole class, as it always has.
+bool names_a_class(const Module& m) {
+  for (const DeclP& d : m.decls) {
+    if (d->kind == DK::Target && !class_of_section(d->name).empty()) return true;
+  }
+  return false;
 }
 
 Decl* find_base(Project& project, const Decl& piece) {
@@ -347,6 +364,68 @@ void expand_anims(Module& module, Diagnostics& diags) {
 
 void set_active_target(const std::string& name) { active() = name; }
 void set_active_fix(const std::string& name) { overlay() = name; }
+
+void set_active_build(const std::string& cls, const std::string& machine) {
+  const TargetClass* c = find_class(cls);
+  build_class() = c != nullptr && !c->cut.empty() ? cls : "";
+  active() = build_class().empty() ? machine : c->cut;
+  overlay() = build_class().empty() ? "" : machine;
+}
+
+void set_active_section(const std::string& name) {
+  const TargetProfile* t = name.empty() ? nullptr : target_list().find(name);
+  if (t != nullptr && !class_section(t->cls).empty()) {
+    set_active_build(t->cls, t->id);
+    return;
+  }
+  set_active_build("", "");
+  set_active_target(name);
+}
+
+std::string class_section(const std::string& cls) {
+  const TargetClass* c = find_class(cls);
+  if (c == nullptr || c->cut.empty()) return "";
+  std::string out;
+  for (char ch : cls) {
+    if (ch != '-') out += ch;
+  }
+  return out;
+}
+
+std::string class_of_section(const std::string& name) {
+  for (const TargetClass& c : target_classes()) {
+    if (!name.empty() && class_section(c.id) == name) return c.id;
+  }
+  return "";
+}
+
+int rename_sections(const std::string& text, Module& module) {
+  if (names_a_class(module)) return 0;
+  int renamed = 0;
+  for (size_t i = module.decls.size(); i-- > 0;) {
+    Decl& d = *module.decls[i];
+    if (d.kind != DK::Target) continue;
+    std::vector<std::string> classes;
+    for (const TargetClass& c : target_classes()) {
+      if (c.cut == d.name) classes.push_back(c.id);
+    }
+    if (classes.empty()) continue;
+    d.name = class_section(classes[0]);
+    renamed += 1;
+    // Each other class gets its own copy of the same block, read again from the text.
+    for (size_t k = classes.size(); k-- > 1;) {
+      Diagnostics ignored;
+      std::unique_ptr<Module> again = parse_module(text, module.file, ignored);
+      DeclP copy = std::move(again->decls[i]);
+      copy->name = class_section(classes[k]);
+      copy->leading.clear();
+      copy->blank_before = true;
+      module.decls.insert(module.decls.begin() + long(i) + 1, std::move(copy));
+    }
+  }
+  return renamed;
+}
+
 const std::string& active_fix() { return overlay(); }
 const std::string& active_target() { return active(); }
 
@@ -369,9 +448,29 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
       }
     }
   }
-  // Blocks come off first, so a cut can find what it cuts in any module.
+  // Which class this is a build of: a machine's build, or a class's section named on its own (`check` plays each).
+  std::string cls = !build_class().empty() && find_class(build_class())->cut == target ? build_class() : class_of_section(target);
+  std::string machine = cls == build_class() ? overlay() : "";
+  if (!cls.empty()) project.target = find_class(cls)->cut;
+  std::set<const Module*> new_names;
+  for (auto& m : project.modules) {
+    if (names_a_class(*m)) new_names.insert(m.get());
+  }
+  // The section a block is in this build: 0 the class's, 1 the machine's, -1 neither.
+  auto layer = [&](const Module& m, const std::string& name) {
+    if (cls.empty()) return name == target || name == overlay() ? 0 : -1;
+    const std::string& cut = find_class(cls)->cut;
+    bool fresh = new_names.count(&m) != 0;
+    if (name == (fresh ? class_section(cls) : cut)) return 0;
+    if (!machine.empty() && name == machine && (fresh || machine != cut)) return 1;
+    return -1;
+  };
+  // Blocks come off first, so a cut can find what it cuts in any module. The class's section goes first and the
+  // machine's after it, so where both set one thing, the machine's wins.
   std::vector<DeclP> fixes;
   std::vector<std::pair<Module*, DeclP>> pieces;
+  std::vector<std::pair<Module*, DeclP>> taken[2];
+  std::vector<std::string> used[2];
   for (auto& m : project.modules) {
     std::vector<DeclP> kept;
     for (DeclP& d : m->decls) {
@@ -379,14 +478,31 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
         kept.push_back(std::move(d));
         continue;
       }
-      if ((d->name != target && d->name != overlay()) || ours.count(m.get()) == 0) continue;
+      int at = ours.count(m.get()) == 0 ? -1 : layer(*m, d->name);
+      if (at < 0) continue;
       project.cut = true;
-      for (DeclP& piece : d->members) {
-        if (piece->kind == DK::Fix) fixes.push_back(std::move(piece));
-        else pieces.emplace_back(m.get(), std::move(piece));
+      used[at].push_back(d->name);
+      if (at == 0 && !cls.empty() && d->name == find_class(cls)->cut && project.section_note.empty()) {
+        project.section_note = "`target " + d->name + "` in " + base_name(project.files[size_t(m->file)].path) + " stands for the whole " + cls + " class. Write `target " +
+                               class_section(cls) + "` to say so (`molten fmt --sections`); `target " + d->name + "` then means that machine alone";
       }
+      taken[at].emplace_back(m.get(), std::move(d));
     }
     m->decls = std::move(kept);
+  }
+  for (auto& layer_taken : taken) {
+    for (auto& [module, d] : layer_taken) {
+      for (DeclP& piece : d->members) {
+        if (piece->kind == DK::Fix) fixes.push_back(std::move(piece));
+        else pieces.emplace_back(module, std::move(piece));
+      }
+    }
+  }
+  // The sections it used, the class's before the machine's, whatever order the files hold them in.
+  for (auto& names : used) {
+    for (const std::string& name : names) {
+      if (std::find(project.sections.begin(), project.sections.end(), name) == project.sections.end()) project.sections.push_back(name);
+    }
   }
   for (auto& [module, piece] : pieces) {
     if (piece->kind == DK::Kind || piece->kind == DK::State || piece->kind == DK::Screen) {

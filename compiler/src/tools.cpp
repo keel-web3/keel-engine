@@ -189,7 +189,7 @@ bool play(const Slice& slice, const std::string& replay_file, const std::vector<
 
 std::string replay_entry(const std::string& replay_file, const JsonValue& replay) {
   // A replay of a cut plays that cut, so a target's rules run here as well as on its hardware.
-  set_active_target(replay.str("target"));
+  set_active_section(replay.str("target"));
   fs::path dir = fs::path(replay_file).parent_path();
   std::string entry = replay.str("entry");
   return dir.empty() ? entry : (dir / entry).string();
