@@ -1,0 +1,25 @@
+// pass: no diagnostics
+// `half` is need, and Game Boy Color holds no real numbers: its section brings a part.
+module fixture
+
+event begin { seed: u32 }
+
+core {
+  need fn half(x: f64) -> f64 {
+    return x * 0.5
+  }
+}
+
+target gbc {
+  fn half(x: f64) -> f64 {
+    return x
+  }
+
+  core state run whole {
+    var t: u8 = 0
+
+    on begin(b) {
+      t = 1
+    }
+  }
+}

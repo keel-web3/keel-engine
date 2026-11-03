@@ -34,6 +34,9 @@ std::string class_of_section(const std::string& name);
 // shares the cut (`target n64` is early3d, fixedgpu and earlyshaders), so every build takes what it took. Returns how many.
 int rename_sections(const std::string& text, Module& module);
 
+// While on, a build takes no section at all: the shared game as this machine would run it. `molten support` reads it.
+void set_bare_build(bool on);
+
 void apply_target(Project& project, const std::string& target, Diagnostics& diags);
 std::vector<std::string> targets_in(const Project& project);
 

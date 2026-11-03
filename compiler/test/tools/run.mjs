@@ -315,6 +315,50 @@ const leftovers = (folder) => (existsSync(join(scratch, folder, '.partial')) ? r
   check('remove takes the player too', gone.code === 0 && !existsSync(join(scratch, 'p/fakeplayer')), gone.out)
 }
 
+// --- Play in the viewport: a tester's live mode, which `molten play T ROM --frames FILE` runs in place of the player. ---
+
+{
+  // A live program as a tester's build leaves it: this one says what it was given.
+  const live = archive('fakelive', { 'tester': '#!/bin/sh\necho tester\n', 'live': '#!/bin/sh\necho "live $*"\n' })
+  served['fakelive.tar.gz'] = live
+  profile('fakeview', [testerTool([file('fakelive.tar.gz', live)], { id: 'fakeviewtester', live: 'live' }), playerTool([file('fakeplayer.tar.gz', player)], { id: 'fakeviewplayer' })])
+  const view = await row('v', 'fakeview')
+  check('a tester with a live mode that runs here plays in the viewport', view.viewport === true && !('viewportWhy' in view), JSON.stringify(view))
+  const plain = await row('v', 'fakeplay')
+  check('a tester with no live mode doesn\'t, and says so', plain.viewport === false && /the tester has no live mode yet/.test(plain.viewportWhy), JSON.stringify(plain))
+  const away = await row('v', 'fakeelse')
+  check('a tester pinned for another machine doesn\'t, and says so', away.viewport === false && /^no tester pin for this platform: .*pinned for windows-x64/.test(away.viewportWhy), away.viewportWhy)
+  const none = await row('v', 'fakegap')
+  check('a target with no tester pin doesn\'t, and says so', none.viewport === false && /^no tester pin for this platform/.test(none.viewportWhy), none.viewportWhy)
+
+  const rom = join(scratch, 'view', 'game.gbc')
+  mkdirSync(dirname(rom), { recursive: true })
+  writeFileSync(rom, 'ROM')
+  writeFileSync(join(scratch, 'view', 'game.c'), '#define MOLTEN_SEED 9UL\nint x;\n')
+  const frames = join(scratch, 'view', 'frames')
+  const first = await molten('v', ['play', 'fakeview', rom, '--frames', frames, '--json'])
+  const said = `live --frames ${frames} --target fakeview --sha256 ${sha(Buffer.from('ROM'))} --seed 9 ${rom}`
+  check('play --frames installs the tester and runs its live mode with the ROM', first.code === 0 && first.out.trim() === said && hits.get('fakelive.tar.gz') === 1 &&
+    events(first.err).some((e) => e.event === 'play' && e.frames === frames && e.exe === join(scratch, 'v/fakeviewtester/2/live')), first.out + first.err)
+  check('and the player isn\'t fetched for it', !existsSync(join(scratch, 'v/fakeviewplayer')))
+  const listed = (await row('v', 'fakeview')).tools.find((t) => t.role === 'tester')
+  check('targets gives the installed tester\'s live program', listed.state === 'installed' && listed.live === join(scratch, 'v/fakeviewtester/2/live'), JSON.stringify(listed))
+  const entry = join(scratch, 'view', 'game.mol')
+  writeFileSync(entry, 'module game\n')
+  const withEntry = await molten('v', ['play', 'fakeview', rom, '--frames', frames, '--entry', entry])
+  check('--entry hands the live mode this molten and the game, for digests and tapes', withEntry.code === 0 && withEntry.out.trim() === `live --frames ${frames} --target fakeview --sha256 ${sha(Buffer.from('ROM'))} --seed 9 --molten ${bin} --entry ${entry} ${rom}`, withEntry.out + withEntry.err)
+  const windowed = await molten('v', ['play', 'fakeview', rom])
+  check('with no --frames it\'s the player\'s window, as before', windowed.code === 0 && windowed.out.trim() === `played ${rom}`, windowed.out + windowed.err)
+  const loose = await molten('v', ['play', 'fakeview', rom, '--entry', entry, '--json'])
+  check('--entry with no --frames is refused', loose.code !== 0 && /--entry goes with --frames/.test(loose.out), loose.out)
+  const noLive = await molten('v', ['play', 'fakeplay', rom, '--frames', frames, '--json'])
+  check('play --frames on a tester with no live mode says so', noLive.code !== 0 && /can't play in the viewport here: the tester has no live mode yet/.test(noLive.out), noLive.out)
+  rmSync(join(scratch, 'v/fakeviewtester/2/live'))
+  check('an install with no live program is stale', (await row('v', 'fakeview')).tools.find((t) => t.role === 'tester').state === 'stale')
+  const again = await molten('v', ['play', 'fakeview', rom, '--frames', frames])
+  check('and play --frames builds it again', again.code === 0 && again.out.trim() === said && hits.get('fakelive.tar.gz') === 2, again.out + again.err)
+}
+
 // --- A Mac disk image: attached out of sight, the app copied out whole. ---
 
 if (process.platform === 'darwin') {
@@ -353,6 +397,15 @@ if (process.platform === 'darwin') {
   const players = Object.fromEntries(['gb', 'nes', 'sms', 'gg', 'md', 'snes', 'gba'].map((id) => [id, real(id).tools.find((t) => t.role === 'player')]))
   check('the tiles machines pin a player each', Object.entries(players).map(([id, p]) => `${id}:${p?.id}@${p?.version}`).join() === 'gb:sameboy@1.0.4,nes:ares@148,sms:ares@148,gg:ares@148,md:ares@148,snes:ares@148,gba:mgba@0.10.5', JSON.stringify(players))
   check('ares is the same pin on each', new Set(['nes', 'sms', 'gg', 'md', 'snes'].map((id) => JSON.stringify(players[id]))).size === 1)
+  // Play in the viewport: gb and gbc, on SameBoy's live tester, and nothing else yet.
+  const all = (() => {
+    const e = { ...process.env, KEEL_TOOLS_DIR: join(scratch, 'real'), HOME: home }
+    delete e.KEEL_TARGETS_DIR
+    return JSON.parse(spawnSync(bin, ['targets', '--json'], { encoding: 'utf8', env: e, cwd: compiler }).stdout).targets
+  })()
+  const viewing = all.filter((t) => t.viewport).map((t) => t.id).sort().join()
+  check('only gb and gbc play in the viewport', viewing === (process.platform === 'win32' ? '' : 'gb,gbc') && all.every((t) => t.viewport === true || (t.viewport === false && t.viewportWhy.length > 0)), viewing)
+  check('gba says why it doesn\'t', /the tester has no live mode yet/.test(all.find((t) => t.id === 'gba').viewportWhy) || /no tester pin for this platform/.test(all.find((t) => t.id === 'gba').viewportWhy), all.find((t) => t.id === 'gba').viewportWhy)
   const wiiu = real('wiiu')
   check('a PC tester reads as the PC\'s', process.platform === 'linux' || wiiu.tools.find((t) => t.id === 'cemu').state === 'elsewhere', JSON.stringify(wiiu.tools))
 }

@@ -1,0 +1,13 @@
+// pass: no diagnostics
+// The web's part for `half` has the shared one's shape.
+module fixture
+
+need fn half(x: f64) -> f64 {
+  return x * 0.5
+}
+
+target web {
+  fn half(x: f64) -> f64 {
+    return x / 2
+  }
+}

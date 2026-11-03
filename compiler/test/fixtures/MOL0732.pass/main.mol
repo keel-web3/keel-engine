@@ -1,0 +1,7 @@
+// run: lint {file} --deny all --allow MOL0703
+// The web runs the shared `half` exactly, and nothing stands in for it.
+module fixture
+
+need fn half(x: f64) -> f64 {
+  return x * 0.5
+}

@@ -10,6 +10,7 @@
 #include "parser.hpp"
 #include "target_groups.hpp"
 #include "targets.hpp"
+#include "weights.hpp"
 
 namespace molten {
 
@@ -38,6 +39,12 @@ std::string& build_machine() {
   return id;
 }
 
+// The support grid's look at what a machine makes of the shared game alone: no section applies.
+bool& bare() {
+  static bool on = false;
+  return on;
+}
+
 // A file that names a class in a `target` line reads every machine name as that machine alone. A file that names none
 // reads an old cut name, `target gbc` or `target n64`, as the whole class, as it always has.
 bool names_a_class(const Module& m) {
@@ -64,11 +71,42 @@ bool same_slot(const Decl& a, const Decl& b) {
   return a.kind == b.kind && !a.name.empty() && a.name == b.name;
 }
 
-void merge_cut(Decl& base, Decl& cut) {
+// Where a section's piece came from, for what it records.
+struct From {
+  std::string section, layer;
+};
+
+// A stand-in keeps the shape of what it stands in for, so no other code sees a difference.
+// A number's storage: a machine's section may hold a real as fixed point or an int narrower, which is how a game fits a
+// small machine until `type` lines (M9) say it once for the whole type. The field keeps its shape.
+bool number_storage(const std::string& t) {
+  static const char* words[] = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "q4", "q8", "q12", "num", "int", "real"};
+  for (const char* w : words) {
+    if (t == w || t.rfind(std::string(w) + " ", 0) == 0) return true;
+  }
+  return false;
+}
+
+void same_shape(const Decl& base, const Decl& part, const std::string& path, Diagnostics& diags) {
+  std::string had = shape_of(base), has = shape_of(part);
+  if (had.empty() || has.empty() || had == has) return;
+  bool field = base.kind == DK::Var || base.kind == DK::Key || base.kind == DK::In || base.kind == DK::FaceField;
+  if (field && part.kind == base.kind && number_storage(had) && number_storage(has)) return;
+  diags.add(Code::MOL0527, part.span, "this part stands in for `" + path + "`, which is " + had + ", and it is " + has + ": give it the same shape");
+}
+
+std::string member_path(const Decl& owner, const Decl& m) {
+  if (m.name.empty() || m.kind == DK::Draw || m.kind == DK::Show) return owner.name + ": " + format_header(m);
+  return owner.name + "." + m.name;
+}
+
+void merge_cut(Project& project, Decl& base, Decl& cut, const From& from, Diagnostics& diags) {
   for (DeclP& m : cut.members) {
     bool replaced = false;
+    if (!m->cut_none && m->kind != DK::Tier) project.parts.push_back({member_path(base, *m), from.section, from.layer, m->span, false});
     for (size_t i = 0; i < base.members.size(); i += 1) {
       if (!same_slot(*base.members[i], *m)) continue;
+      if (!m->cut_none) same_shape(*base.members[i], *m, member_path(base, *m), diags);
       if (m->cut_none) base.members.erase(base.members.begin() + long(i));
       else base.members[i] = std::move(m);
       replaced = true;
@@ -467,6 +505,7 @@ void expand_anims(Module& module, Diagnostics& diags) {
 }
 
 void set_active_target(const std::string& name) { active() = name; }
+void set_bare_build(bool on) { bare() = on; }
 void set_active_fix(const std::string& name) { overlay() = name; }
 
 void set_active_build(const std::string& cls, const std::string& machine) {
@@ -567,6 +606,7 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
   }
   // The layer a block is in, weakest first: 0 all, 1 a group or filter, 2 the class's, 3 the machine's, -1 not here.
   auto layer = [&](const Module& m, const Decl& d) {
+    if (bare()) return -1;
     if (is_group(d.name) || d.name == "where") {
       if (prof == nullptr || !scope_reaches(d.name, d.filter, *prof)) return -1;
       return d.name == "all" ? 0 : 1;
@@ -584,7 +624,12 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
   // Blocks come off first, so a cut can find what it cuts in any module. Weaker layers go first, so where two set one
   // thing, the stronger wins: the machine's over the class's over a group's over all's.
   std::vector<std::pair<std::string, DeclP>> fixes;
-  std::vector<std::pair<Module*, DeclP>> pieces;
+  struct Piece {
+    Module* module;
+    DeclP piece;
+    From from;
+  };
+  std::vector<Piece> pieces;
   std::vector<std::pair<std::string, DeclP>> requires_;
   std::vector<std::pair<Module*, DeclP>> taken[4];
   for (auto& m : project.modules) {
@@ -625,13 +670,16 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
       for (DeclP& piece : d->members) {
         if (piece->kind == DK::Fix) fixes.emplace_back(name, std::move(piece));
         else if (piece->kind == DK::Require) requires_.emplace_back(name, std::move(piece));
-        else pieces.emplace_back(module, std::move(piece));
+        else pieces.push_back({module, std::move(piece), From{name, layer_names[at]}});
       }
     }
   }
-  for (auto& [module, piece] : pieces) {
+  for (auto& [module, piece, from] : pieces) {
     if (piece->kind == DK::Kind || piece->kind == DK::State || piece->kind == DK::Screen) {
       Decl* base = find_base(project, *piece);
+      if (piece->whole) project.parts.push_back({piece->name, from.section, from.layer, piece->span, true});
+      // A `need` piece is an interface: its part keeps its fields, though a whole cut is otherwise a design of its own.
+      if (base != nullptr && piece->whole && (base->need || (base->group != 0 && base->group_need))) same_shape(*base, *piece, base->name, diags);
       if (base != nullptr && piece->whole) {
         // A whole cut lives where it's written, so a cut can bring its pieces into one module.
         for (auto& m : project.modules) {
@@ -640,7 +688,7 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
         }
         module->decls.push_back(std::move(piece));
       } else if (base != nullptr) {
-        merge_cut(*base, *piece);
+        merge_cut(project, *base, *piece, from, diags);
       } else if (piece->whole) {
         // A piece only this target has.
         module->decls.push_back(std::move(piece));
@@ -651,8 +699,10 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
     }
     // A new or replacing piece at module level. A name stays one thing.
     bool placed = false;
+    project.parts.push_back({piece->name, from.section, from.layer, piece->span, false});
     for (DeclP& k : module->decls) {
       if (k->name == piece->name && (k->kind == piece->kind || (k->stub && piece->kind == DK::Fn))) {
+        same_shape(*k, *piece, k->name, diags);
         k = std::move(piece);
         placed = true;
         break;

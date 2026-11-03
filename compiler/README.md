@@ -10,7 +10,7 @@ node compiler/test/mutants.mjs    # proves each test fails when what it guards i
 
 ```bash
 molten check PATH... [--json]
-molten fmt FILE [--write | --check] [--numbers]
+molten fmt FILE [--write | --check] [--numbers] [--weights]
 molten numbers ENTRY [--target T] [--json]
 molten outline NAME [PATH] [--json]
 molten build --target cpp|wasm FILE -o DIR [--partial] [--keep-all] [--emcc PATH] [--json]
@@ -25,6 +25,7 @@ molten diff [PATH] [FILE] --before OLD [--replay F] [--json]
 molten impact PATH [FILE] [--json]
 molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]
 molten fit ENTRY --target T [--budget BYTES] [--json]
+molten support ENTRY [--target T] [--json]
 molten agents [-o FILE] [--check FILE]
 molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]
 molten codes [--json]
@@ -51,6 +52,8 @@ A run is a seed and inputs, in a `molten-replay@1` file, so any bug report is a 
 
 A game is deterministic unless its molten.json says `"deterministic": false`, and a `targets` entry may say otherwise for what it names. `src/determinism.cpp` works it out per machine: an entry naming the machine beats its class, then its lane, then the project, and a profile with `deterministic_only` (on chain) is always true. False lets a rule or an on read `now` and `entropy()` (MOL0430 anywhere else: generation stays a function of its key); the maths doesn't change. Only a module that reads them gets `mol_live` in its header, or `live$` in the TS, so a deterministic build is the same bytes as before. A replay of such a game plays and holds its `always` and `see` lines, and is never compared as a proof. A machine whose profile says `clock` or `entropy` false (every C class) is MOL0523, and `check` plays each machine molten.json names that can't take the reads.
 
+Each piece says how true it must stay on each pipeline molten.json enables, as a leading word like `pub`: `core` (0), `faithful` (1), `close` (2), `loose` (3) or `extra` (4), and `need`, as in `close var score: i64 = 0` or `core need fn shadow(m: Mesh)`. A block, `extra { ... }`, sets it for its members, a member takes its parent's, and a piece with none takes molten.json's `"weight"` (or a targets entry's, resolved like `"deterministic"`), which is `core` unless it says. That holds for a kind, a screen and a section's `whole` cut too: MOL0501, which made a kind say its tier, is retired, and its entry stays in the catalog marked so. The words are keywords only there, so a value may still be called `close`. The old `tier core|feature|detail` is `core`, `faithful` and `extra`, lowers the same, and `fmt --weights` rewrites it. `src/weights.cpp` resolves each piece on each pipeline as exact, hybrid, custom, dropped or failed: `molten support` prints that grid (`molten-support@1`), and `check`, `build` and `fit` stop on a core piece a pipeline can't take (MOL0524) or a `need` piece with no part (MOL0525). A piece may read only what is as essential (MOL0526), a stand-in keeps its piece's shape (MOL0527), and lint flags a part for a pipeline that already runs the shared piece (MOL0732). `test/weights/m8` is the prototype: one game for desktop, web and Game Boy Color.
+
 `fmt --numbers` rewrites each bare conversion that can lose a value to the word that gives the result it gave before, such as `u8(x)` to `u8(x, wrap)`. `numbers` lists what each fn and value can hold; with `--target`, what holds it there, and what the sums in between cost. The rules are in `test/numbers`: each one is a `.mol` with a `.vec` of answers that every backend runs, `plants.mjs` breaks each one for `mutants.mjs`, and `lock.mjs` ties every line of the Numbers doc to them. `tools/dmath_gen.mjs` writes `src/runtime_dmath.hpp` from `packages/core/src/dmath.ts`.
 
 `AGENTS.md` is written by `molten agents` from `src/tools_agents.cpp`. Its bad lines are the lines the compiler flags in each code's fixture, and `test/run.mjs` holds them to that.
@@ -66,6 +69,7 @@ A game is deterministic unless its molten.json says `"deterministic": false`, an
 | What melt reads | `src/melt.cpp` |
 | Run, snapshot, replay | `src/tools.cpp`, `src/run_header.cpp`, `game_header` in `src/lower_cpp.cpp` |
 | `"deterministic"`, `now`, `entropy()` | `src/determinism.cpp`, `Checker::live_read` in `src/check_symbols.cpp` |
+| Levels, `need`, the support grid | `src/weights.cpp`, the leading words in `Parser::take_mark` in `src/parse_decl.cpp` |
 | why, impact, explain, fit | `src/tools_ask.cpp` |
 | see, diff | `src/tools_see.cpp` |
 | The guide for agents | `src/tools_agents.cpp` |

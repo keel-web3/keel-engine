@@ -2,6 +2,7 @@
 // resolved. A fix is offered only when it's mechanical: every use is known, and nothing outside the Molten
 // (a replay, a run, a host file, a save) names what changes.
 #include "lint.hpp"
+#include "weights.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -825,6 +826,24 @@ class Linter {
 
 }  // namespace
 
+namespace {
+
+bool writes_weights(const std::vector<DeclP>& decls) {
+  for (const DeclP& d : decls) {
+    if (d->weight >= 0 || d->need || d->group != 0 || writes_weights(d->members)) return true;
+  }
+  return false;
+}
+
+bool writes_weights(const Project& p) {
+  for (const auto& m : p.modules) {
+    if (writes_weights(m->decls)) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
 void lint_paths(const std::vector<std::string>& paths, const LintLevels& levels, LintRun& run) {
   run.layout = find_project_file(paths.empty() ? "." : paths[0]);
   Linter linter(run, levels);
@@ -866,6 +885,29 @@ void lint_paths(const std::vector<std::string>& paths, const LintLevels& levels,
     linter.consts(x);
     linter.uses(x);
     linter.rules();
+  }
+  // A game that writes levels or `need` hears what its pipelines make of them as it's written: MOL0524, MOL0525 and
+  // lint MOL0732. One that writes none (old tiers only) is checked by `molten check`, which plays every pipeline.
+  if (run.checked && (writes_weights(run.project) || (run.layout.found && run.layout.says_weight))) {
+    bool from_project = false;
+    std::vector<const TargetProfile*> pipes = enabled_pipelines(files, "", from_project);
+    if (!pipes.empty()) {
+      SupportGrid grid = support_grid(files, pipes, false);
+      // Only what molten.json enables stops a game: a file's sections alone name machines, they don't promise them.
+      for (auto& [d, file] : from_project ? grid_problems(grid, false) : std::vector<std::pair<Diagnostic, std::string>>{}) {
+        LintItem item;
+        item.d = d;
+        item.file = file;
+        item.error = true;
+        run.items.push_back(item);
+      }
+      for (auto& [d, file] : grid_problems(grid, true)) {
+        LintItem item;
+        item.d = d;
+        item.file = file;
+        linter.add(item);
+      }
+    }
   }
   std::stable_sort(run.items.begin(), run.items.end(), [](const LintItem& a, const LintItem& b) {
     if (a.file != b.file) return a.file < b.file;

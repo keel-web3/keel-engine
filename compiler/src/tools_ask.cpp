@@ -14,6 +14,7 @@
 #include "targets.hpp"
 #include "tiles16.hpp"
 #include "tools.hpp"
+#include "weights.hpp"
 
 namespace molten {
 
@@ -1005,13 +1006,16 @@ int run_explain(const Args& a) {
   return 0;
 }
 
-// What fits a target, by the fixed rules: detail goes first, then feature lowers, the lowest rank first in each.
+// What fits a target, by the fixed rules: the heaviest weight goes first, extra (4) then loose, close and faithful, the lowest rank first in each.
 // There's no target to weigh yet, so a piece's cost is the C++ it became. That's a stand-in, and the report says so.
 int run_fit(const Args& a) {
   if (!a.bad.empty() || a.plain.empty()) return usage("fit takes an entry .mol, --target and an optional --budget BYTES", a.json);
   std::string target = a.target.empty() ? "desktop" : a.target;
   // A target with real budgets fits on them. The old names below are planning stand-ins.
   if (const TargetProfile* t = target_list().find(target)) {
+    // Every core piece happens here, and every `need` piece has its part, before anything is weighed.
+    Items stop = grid_problems(support_grid({a.plain[0]}, {t}, false), false);
+    if (!stop.empty()) return report(stop, a.json, "error", false);
     if (t->cls == "tiles-16") return run_fit_tiles16(a);
     if (!t->budgets.empty() || find_class(t->cls)->shares_c) return run_fit_target(a);
   }
@@ -1034,6 +1038,7 @@ int run_fit(const Args& a) {
 
   struct Piece {
     std::string path, tier, lowers_to;
+    int weight = 0;
     int rank = 0;
     long long bytes = 0;
     std::string state = "kept";
@@ -1057,10 +1062,12 @@ int run_fit(const Args& a) {
       p.path = path;
       p.bytes = static_cast<long long>(bytes);
       p.tier = "core";
+      p.weight = project.weight_default.value;
       auto hit = draws.find(path);
       if (hit != draws.end()) {
         const Decl& line = *hit->second.first;
-        if (!line.tier.empty()) p.tier = line.tier;
+        p.weight = line_weight(line, *hit->second.second, project.weight_default.value);
+        p.tier = tier_text(line);
         p.rank = line.rank.empty() ? 0 : std::atoi(line.rank.c_str());
         if (line.else_value) p.lowers_to = format_expr(*line.else_value);
       }
@@ -1073,10 +1080,10 @@ int run_fit(const Args& a) {
   long long used = total;
   // Lowest rank first in each tier. Bytes never break a tie: a tie at the line is the author's to settle.
   std::vector<Piece*> queue;
-  for (const char* tier : {"detail", "feature"}) {
+  for (int weight : {4, 3, 2, 1}) {
     std::vector<Piece*> these;
     for (Piece& p : pieces) {
-      if (p.tier == tier) these.push_back(&p);
+      if (p.weight == weight) these.push_back(&p);
     }
     std::stable_sort(these.begin(), these.end(), [](const Piece* x, const Piece* y) { return x->rank < y->rank; });
     queue.insert(queue.end(), these.begin(), these.end());
@@ -1084,7 +1091,7 @@ int run_fit(const Args& a) {
   std::string tie;
   for (size_t i = 0; i < queue.size() && budget >= 0 && used > budget; i += 1) {
     Piece& p = *queue[i];
-    if (i + 1 < queue.size() && queue[i + 1]->tier == p.tier && queue[i + 1]->rank == p.rank && used - p.bytes <= budget && used - queue[i + 1]->bytes <= budget) tie = p.path + " and " + queue[i + 1]->path;
+    if (i + 1 < queue.size() && queue[i + 1]->weight == p.weight && queue[i + 1]->rank == p.rank && used - p.bytes <= budget && used - queue[i + 1]->bytes <= budget) tie = p.path + " and " + queue[i + 1]->path;
     p.state = p.lowers_to.empty() ? "dropped" : "lowered";
     used -= p.bytes;
   }
@@ -1110,6 +1117,7 @@ int run_fit(const Args& a) {
       JsonValue v;
       v.set("path") = json_text(p.path);
       v.set("tier") = json_text(p.tier);
+      v.set("weight") = json_number(p.weight);
       v.set("rank") = json_number(p.rank);
       v.set("bytes") = json_number(p.bytes);
       if (!p.lowers_to.empty()) v.set("else") = json_text(p.lowers_to);

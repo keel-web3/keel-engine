@@ -1,4 +1,5 @@
 #include "project_file.hpp"
+#include "weights.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -60,7 +61,7 @@ ProjectFile read_project_file(const fs::path& file) {
   }
   static const std::set<std::string> v1 = {"schema", "root", "prefix", "paths", "lint"};
   static const std::set<std::string> v2 = {"schema", "name", "title", "entry", "root", "prefix", "paths", "host", "targets",
-                                           "replays", "replay", "assets", "saves", "lint", "deterministic"};
+                                           "replays", "replay", "assets", "saves", "lint", "deterministic", "weight"};
   const std::set<std::string>& fields = p.version == 2 ? v2 : v1;
   for (const auto& [name, value] : j.fields) {
     if (fields.count(name) == 0) {
@@ -76,6 +77,15 @@ ProjectFile read_project_file(const fs::path& file) {
       }
       p.deterministic = value.yes;
       p.says_deterministic = true;
+      continue;
+    }
+    if (name == "weight") {
+      p.weight = value.kind == JsonValue::Str ? weight_level(value.text) : -1;
+      if (p.weight < 0) {
+        p.error = "weight is the level of a piece that says none: \"core\", \"faithful\", \"close\", \"loose\" or \"extra\"";
+        return p;
+      }
+      p.says_weight = true;
       continue;
     }
     if (name != "lint" && name != "paths" && name != "targets" && value.kind != JsonValue::Str) {
@@ -127,7 +137,7 @@ ProjectFile read_project_file(const fs::path& file) {
     }
     if (const JsonValue* targets = j.find("targets"); targets != nullptr) {
       if (targets->kind != JsonValue::Arr) {
-        p.error = "targets is a list: a machine, class or lane by name, or {\"target\", \"entry\", \"replay\", \"deterministic\"}";
+        p.error = "targets is a list: a machine, class or lane by name, or {\"target\", \"entry\", \"replay\", \"deterministic\", \"weight\"}";
         return p;
       }
       for (size_t i = 0; i < targets->items.size(); i += 1) {
@@ -138,9 +148,17 @@ ProjectFile read_project_file(const fs::path& file) {
           want.name = t.text;
         } else if (t.kind == JsonValue::Obj) {
           for (const auto& [name, value] : t.fields) {
-            if (name != "target" && name != "entry" && name != "replay" && name != "deterministic") {
-              p.error = at + " has a field `" + name + "`, and a target's fields are target, entry, replay and deterministic";
+            if (name != "target" && name != "entry" && name != "replay" && name != "deterministic" && name != "weight") {
+              p.error = at + " has a field `" + name + "`, and a target's fields are target, entry, replay, deterministic and weight";
               return p;
+            }
+            if (name == "weight") {
+              want.weight = value.kind == JsonValue::Str ? weight_level(value.text) : -1;
+              if (want.weight < 0) {
+                p.error = at + ".weight is \"core\", \"faithful\", \"close\", \"loose\" or \"extra\"";
+                return p;
+              }
+              continue;
             }
             if (name == "deterministic") {
               if (value.kind != JsonValue::Bool) {

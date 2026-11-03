@@ -17,6 +17,18 @@ export const situations: { t: string; u: string; img: string; p: number }[] = [
 ]
 
 export const live = state(nodeRequire('node:process').env.KEEL_E0_LIVE !== '0')
+/** The bar above the native picture in Live, so the HUD stays reachable. */
+export const STRIP = 38
+/** The Viewport's box while it's mounted, so a drag from a panel can find the picture. */
+export const viewportBox: { el?: HTMLElement } = {}
+/** A point in the window as fractions of the live picture, or null off it (or with no live picture to drop on). */
+export function pictureAt(x: number, y: number): { x: number; y: number } | null {
+  const el = viewportBox.el
+  if (!live.value || !el || !el.isConnected) return null
+  const r = el.getBoundingClientRect(), top = r.top + STRIP, h = r.height - STRIP
+  if (r.width < 2 || h < 2 || x < r.left || x > r.right || y < top || y > r.bottom) return null
+  return { x: (x - r.left) / r.width, y: (y - top) / h }
+}
 /** The last click on the picture: what's there, by its real path. */
 export const lastPick = state<{ hit: boolean; id: string; part: number; path: string; ms: number } | null>(null)
 export const hudMode = state<'Lit' | 'Wire' | 'Heat' | 'Parts'>('Lit')

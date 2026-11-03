@@ -4,9 +4,9 @@
 import { derived, effect, onMount, untrack } from 'weft'
 import { SHAPES, boundsOf, shape as shapeDef, shapeParams } from '../../../../../packages/shapes/src/index.ts'
 import type { Node } from '../../../../../packages/shapes/src/index.ts'
-import { call, edit, group, objects } from '../../core'
-import { status } from '../../store'
-import { picked, pickedObject } from './model'
+import { call, doc, edit, group, objects } from '../../core'
+import { ipc, status } from '../../store'
+import { pictureAt, picked, pickedObject } from './model'
 import './shapes.css'
 
 type Starter = { id: string; label: string; node: () => Node }
@@ -22,36 +22,108 @@ const FAMILIES: [string, string][] = [['round', 'Round'], ['box', 'Box'], ['pris
 
 const report = (e: unknown) => { status.value = e instanceof Error ? e.message : String(e) }
 
-/** Places a shape standing on the floor, in a row beside the shapes already placed, as one edit. Returns its id. */
-export async function addShape(id: string): Promise<string> {
+/** A new shape's id and object: standing on the floor at `at` (a point on it), or in a row beside the shapes already placed. */
+function newShape(id: string, at?: readonly number[]) {
   const s = starters.find((x) => x.id === id)
   if (!s) throw new Error(`No shape ${id}; the shapes are ${starters.map((x) => x.id).join(', ')}`)
   const node = s.node(), all = objects.value
   let n = 1
   while (all[`${id}-${n}`]) n++
-  const oid = `${id}-${n}`, count = Object.values(all).filter((o: any) => o?.shape).length
-  const pos = [((count % 5) - 2) * 1.5, -boundsOf(node).min[1], 3 + Math.floor(count / 5) * 1.5]
-  await call('op.set', { path: `objects/${oid}`, value: { name: `${s.label} ${n}`, kind: 'shape', shape: node, pos, yaw: 0, scale: 1 }, label: `Add ${s.label}` })
+  const count = Object.values(all).filter((o: any) => o?.shape).length, lift = -boundsOf(node).min[1]
+  const pos = at ? [at[0]!, at[1]! + lift, at[2]!] : [((count % 5) - 2) * 1.5, lift, 3 + Math.floor(count / 5) * 1.5]
+  return { oid: `${id}-${n}`, label: s.label, lift, value: { name: `${s.label} ${n}`, kind: 'shape', shape: node, pos, yaw: 0, scale: 1 } }
+}
+
+/** Where a new object goes. A new project has no `objects` yet, and Core sets only under a parent that's there. */
+const placeAt = (oid: string, value: unknown): [string, unknown] => (doc.value?.objects ? [`objects/${oid}`, value] : ['objects', { [oid]: value }])
+
+/** Places a shape standing on the floor, in a row beside the shapes already placed, as one edit. Returns its id. */
+export async function addShape(id: string): Promise<string> {
+  const { oid, label, value } = newShape(id), [path, put] = placeAt(oid, value)
+  await call('op.set', { path, value: put, label: `Add ${label}` })
   picked.value = oid
   return oid
+}
+
+/**
+ * A press on a shape's button. Let go where it was, and it's placed in the row. Drag it onto the picture, and it's placed
+ * on the floor under the pointer and follows it until let go: one edit group, so one undo takes it out again.
+ */
+function pressShape(id: string) {
+  return (e: PointerEvent) => {
+    if (e.button !== 0) return
+    const button = e.currentTarget as HTMLElement, x0 = e.clientX, y0 = e.clientY
+    button.setPointerCapture(e.pointerId)
+    let dragging = false, done = false, asking = false, want: { x: number; y: number } | null = null
+    let placing: { oid: string; lift: number; g: ReturnType<typeof group> } | null = null
+    // (The native picture sits over the page, so this only shows off it.)
+    const ghost = document.createElement('div')
+    ghost.className = 'shape-ghost'
+    ghost.textContent = starters.find((x) => x.id === id)?.label ?? id
+    const put = (pos: number[]) => {
+      if (!placing) {
+        const made = newShape(id, pos)
+        placing = { oid: made.oid, lift: made.lift, g: group(`Add ${made.label}`) }
+        placing.g.set(...placeAt(made.oid, made.value))
+        picked.value = made.oid
+      } else placing.g.set(`objects/${placing.oid}/pos`, [pos[0], pos[1]! + placing.lift, pos[2]])
+    }
+    const finish = () => { placing?.g.end() }
+    // One question to the viewport at a time, always about the latest point.
+    const follow = () => {
+      if (asking) return
+      if (!want) { if (done) finish(); return }
+      const at = want
+      want = null
+      asking = true
+      ipc.invoke('vp', { cmd: 'floor.at', x: at.x, y: at.y }).then((r: any) => { if (r?.hit) put(r.pos) }, report).finally(() => { asking = false; follow() })
+    }
+    const move = (m: PointerEvent) => {
+      if (!dragging && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return
+      if (!dragging) { dragging = true; document.body.append(ghost) }
+      const at = pictureAt(m.clientX, m.clientY)
+      ghost.hidden = !!at
+      ghost.style.transform = `translate(${m.clientX + 12}px, ${m.clientY + 8}px)`
+      if (at) { want = at; follow() }
+    }
+    let ended = false
+    const up = (u: PointerEvent) => {
+      if (ended) return
+      ended = true
+      button.removeEventListener('pointermove', move)
+      button.removeEventListener('pointerup', up)
+      button.removeEventListener('pointercancel', up)
+      ghost.remove()
+      if (!dragging) { if (u.type === 'pointerup') addShape(id).catch(report); return }
+      const at = u.type === 'pointerup' ? pictureAt(u.clientX, u.clientY) : null
+      if (at) want = at
+      done = true
+      follow()
+    }
+    button.addEventListener('pointermove', move)
+    button.addEventListener('pointerup', up)
+    button.addEventListener('pointercancel', up)
+    button.addEventListener('lostpointercapture', up, { once: true })
+  }
 }
 
 /** The palette's way in: "Add shape: Sphere" and the rest. */
 export const shapeActions = starters.map((s) => ({ id: `shape.add:${s.id}`, label: `Add shape: ${s.label}`, run: () => { addShape(s.id).catch(report) } }))
 
 export function ShapesPanel() {
-  const add = (id: string) => () => { addShape(id).catch(report) }
+  // A pointer goes through pressShape; this is the keyboard's Enter or Space.
+  const add = (id: string) => (e: MouseEvent) => { if (e.detail === 0) addShape(id).catch(report) }
   return (
     <div class="pb shapes" data-testid="shapes">
       {FAMILIES.map(([f, name]) => (
         <div key={f}>
           <div class="sec"><span>{name}</span></div>
-          <div class="shape-grid">{SHAPES.filter((s) => s.family === f).map((s) => <button key={s.id} type="button" data-testid={`add-${s.id}`} title={`Add a ${s.label.toLowerCase()}`} onClick={add(s.id)}>{s.label}</button>)}</div>
+          <div class="shape-grid">{SHAPES.filter((s) => s.family === f).map((s) => <button key={s.id} type="button" data-testid={`add-${s.id}`} title={`Add a ${s.label.toLowerCase()}, or drag it into the picture`} onPointerDown={pressShape(s.id)} onClick={add(s.id)}>{s.label}</button>)}</div>
         </div>
       ))}
       <div class="sec"><span>Combine</span></div>
-      <div class="shape-grid">{COMBINE.map((s) => <button key={s.id} type="button" data-testid={`add-${s.id}`} onClick={add(s.id)}>{s.label}</button>)}</div>
-      <p class="dim shape-note">Plain parts for where a plain shape is right. Pick one to change it in the Inspector.</p>
+      <div class="shape-grid">{COMBINE.map((s) => <button key={s.id} type="button" data-testid={`add-${s.id}`} onPointerDown={pressShape(s.id)} onClick={add(s.id)}>{s.label}</button>)}</div>
+      <p class="dim shape-note">Plain parts for where a plain shape is right. Click to add one, or drag it into the picture. Drag a placed one to move it; pick it to change it in the Inspector.</p>
     </div>
   )
 }

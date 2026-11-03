@@ -2,9 +2,9 @@ import { derived, effect, onMount, state } from 'weft'
 import { on } from 'weft/browser'
 import { Button } from '@weft/warp'
 import { go, image } from './nav'
-import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
+import { ipc, lightMode, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
 import { core, objects } from './core'
-import { c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, rows, say } from './views/scene/model'
+import { STRIP, c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, rows, say, viewportBox } from './views/scene/model'
 import { tip } from './actions'
 import './views/scene/scene.css'
 import { Game } from './Game'
@@ -18,7 +18,6 @@ const showingGame = derived(() => gameOn.value && !scenePeek.value)
 /** A game with no scene of its own shows a poster, not an empty picture. */
 const posterUp = () => !samples && !!core.value.project && !gameOn.value && rows.value.length === 0
 
-const STRIP = 38 // the bar above the native picture in Live, so the HUD stays reachable
 const OFF = { x: -10, y: -10, w: 2, h: 2 }
 const modes = ['Lit', 'Wire', 'Heat', 'Parts'] as const
 const frames = [['fight', 'native-fight.jpg', "The player's ship flying over Earth, a real KEEL frame"], ['station', 'native-station.jpg', 'The ship approaching the station'], ['dock', 'native-dock.jpg', 'The station market screen']] as const
@@ -65,6 +64,7 @@ export function Viewport() {
     else ipc.send('vp-rect', { x: r.left, y: r.top + STRIP, w: r.width, h: Math.max(2, r.height - STRIP) })
   }
   onMount(() => {
+    viewportBox.el = box
     const ro = new ResizeObserver(sendRect)
     ro.observe(box!)
     // The dock can move this box without changing its size.
@@ -85,6 +85,7 @@ export function Viewport() {
       linked = true
       replay()
       ipc.send('vp-send', { cmd: 'view.mode', mode: viewMode.value })
+      ipc.send('vp-send', { cmd: 'light.mode', mode: lightMode.value })
       sendScene()
       sendRect()
       status.value = m.reconnectMs ? `Viewport back in ${m.reconnectMs} ms` : `Viewport: ${m.mode}`
@@ -100,6 +101,7 @@ export function Viewport() {
     ipc.invoke('vp-state').then((m: any) => { if (m) connected(null, m) })
     ipc.on('popup-pick', (_e: unknown, v: string) => { viewMode.value = v })
     effect(() => { ipc.send('vp-send', { cmd: 'view.mode', mode: viewMode.value }) })
+    effect(() => { ipc.send('vp-send', { cmd: 'light.mode', mode: lightMode.value }) })
     return () => { ipc.off('vp-connected', connected); ipc.off('vp-pick', onPick) }
   })
   // Readback only: the other paths take the mouse in their native view, before it reaches this page.
@@ -160,6 +162,7 @@ export function Viewport() {
       <div class="tools" hidden={!live.value}>
         <button class="drop" ref={pick} data-testid="view-mode" onClick={openMenu}>{viewMode.value} ▾</button>
         <Button emphasis="frame" size="sm" data-testid="overlay" title={overlayTip} aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
+        <Button emphasis="frame" size="sm" data-testid="light" title="Editor light: a floor and a steady light to work by. Game light: what the game's own lighting draws." onClick={() => { lightMode.value = lightMode.value === 'editor' ? 'game' : 'editor' }}>{lightMode.value === 'editor' ? 'Light: Editor' : 'Light: Game'}</Button>
       </div>
       {showingGame.value && <Game />}
       {posterUp() && <Poster />}

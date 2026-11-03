@@ -92,7 +92,9 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
     tool_error(Code::MOL0601, entry, what + ": " + output, a.json);
     return false;
   };
-  const std::string glue_flags = " -DKEEL_APP_GLUE=" + shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(source.string());
+  // The private companion is always passed, empty or not: it's a CMake cache path, so a tree first configured without it keeps it empty.
+  const std::string glue_flags = " -DKEEL_APP_GLUE=" + shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(source.string()) +
+                                 " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());
 
   // This Mac's half, for every desktop: each shader the game asks for, on a Gfx that draws nothing, compiled ahead.
   fs::path host = tree / "host", programs = tree / "programs.json", replay_file = tree / "capture.replay.json";

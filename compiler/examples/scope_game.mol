@@ -45,6 +45,27 @@ target where bits <= 8 and height <= 240 {
   const SCOUT_SPEED: i32 = 2
 }
 
+// The 8-bit machines have no heap, so their build carries its own Scout and game, sized for them. They still fly at the
+// filter's speed: a class's section takes the group's const like the shared code does.
+target tiles8 {
+  kind Scout whole {
+    key id: u8
+    keep gbc 2
+
+    var at: i16 = 0
+
+    rule fly {
+      at = (at + i16(SCOUT_SPEED, wrap)) & 1023
+    }
+  }
+
+  state game whole {
+    on begin(e) {
+      spawn Scout { id: 1 }
+    }
+  }
+}
+
 // The PS1 is in `target 3d`, and its own section wins over it.
 target ps1 {
   const SCOUT_SPEED: i32 = 3

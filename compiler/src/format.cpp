@@ -1,8 +1,18 @@
 #include "format.hpp"
 
+#include "weights.hpp"
+
 namespace molten {
 
 namespace {
+
+// Set while `fmt` writes a file: a line's leading word is written as the word. Otherwise (what `outline` shows, and the
+// ids and comments a lowering writes) a draw's or show's own level reads as its old tier clause, so a game builds the
+// same whichever way its levels are spelled.
+bool g_writing = false;
+
+// The leading words of a piece, as written: its level, then `need`.
+std::string mark_text(int weight, bool need) { return std::string(weight >= 0 ? std::string(weight_word(weight)) + " " : "") + (need ? "need " : ""); }
 
 std::string pad(int depth) { return std::string(static_cast<size_t>(depth) * 2, ' '); }
 
@@ -46,6 +56,7 @@ std::string clause_text(const Decl& d) {
   if (d.at) out += " at " + format_expr(*d.at);
   if (d.cond) out += " when " + format_expr(*d.cond);
   if (!d.tier.empty()) out += " tier " + d.tier;
+  else if (!g_writing && d.weight >= 0) out += " tier " + tier_text(d);
   if (!d.rank.empty()) out += " rank " + d.rank;
   if (d.else_value) out += " else " + format_expr(*d.else_value);
   return out;
@@ -144,19 +155,40 @@ class Writer {
   }
 
   void braces(const Decl& d, int depth) {
-    raw(pad(depth) + format_header(d) + " {\n");
-    bool first = true;
-    for (const DeclP& m : d.members) {
-      decl(*m, depth + 1, first);
-      first = false;
-    }
+    raw(pad(depth) + mark_ + format_header(d) + " {\n");
+    bool first = decls(d.members, depth + 1);
     comments(d.closing, depth + 1, first);
     raw(pad(depth) + "}");
     tail(d);
   }
 
+  // A list of declarations, with each `extra { ... }` group written back around its members. True if it wrote none.
+  bool decls(const std::vector<DeclP>& list, int depth) {
+    bool first = true;
+    for (size_t i = 0; i < list.size(); i += 1) {
+      const Decl& d = *list[i];
+      if (d.group == 0) {
+        decl(d, depth, first);
+        first = false;
+        continue;
+      }
+      const Trivia& t = d.group_trivia;
+      open(t, depth, first);
+      out_ += pad(depth) + mark_text(d.group_weight, d.group_need) + "{";
+      tail(t);
+      size_t end = i;
+      while (end + 1 < list.size() && list[end + 1]->group == d.group) end += 1;
+      for (size_t k = i; k <= end; k += 1) decl(*list[k], depth + 1, k == i);
+      comments(list[end]->group_closing, depth + 1, false);
+      out_ += pad(depth) + "}\n";
+      first = false;
+      i = end;
+    }
+    return first;
+  }
+
   void body(const Decl& d, int depth) {
-    raw(pad(depth) + format_header(d) + " {\n");
+    raw(pad(depth) + mark_ + format_header(d) + " {\n");
     block(d.body, depth + 1);
     raw(pad(depth) + "}");
     tail(d);
@@ -164,6 +196,7 @@ class Writer {
 
   void decl(const Decl& d, int depth, bool first) {
     open(d, depth, first);
+    mark_ = mark_text(d.weight, d.need);
     switch (d.kind) {
       case DK::Fn:
         if (d.stub) {
@@ -208,8 +241,14 @@ class Writer {
 
   std::string take() { return std::move(out_); }
 
+  void line(const Decl& d, int depth, const std::string& text) {
+    out_ += pad(depth) + mark_ + text;
+    tail(d);
+  }
+
  private:
   std::string out_;
+  std::string mark_;
 };
 
 }  // namespace
@@ -415,12 +454,10 @@ std::string format_header(const Decl& d) {
 
 std::string format_module(const Module& module) {
   Writer w;
-  bool first = true;
-  for (const DeclP& d : module.decls) {
-    w.decl(*d, 0, first);
-    first = false;
-  }
+  g_writing = true;
+  bool first = w.decls(module.decls, 0);
   w.comments(module.closing, 0, first);
+  g_writing = false;
   return w.take();
 }
 

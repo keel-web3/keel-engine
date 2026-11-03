@@ -2,6 +2,7 @@
 #include "determinism.hpp"
 #include "project_file.hpp"
 #include "targets.hpp"
+#include "weights.hpp"
 
 #include <sys/wait.h>
 #include <unistd.h>
@@ -68,6 +69,16 @@ bool load_target_cut(const std::string& entry, const TargetProfile& t, const std
   if (!project.cut) {
     code = tool_error(Code::MOL0516, entry, no_section_message(t, section), a.json);
     return false;
+  }
+  // A machine's own build takes every core piece and a part for every `need` piece (MOL0524, MOL0525).
+  if (section.empty()) {
+    Items stop = grid_problems(support_grid({entry}, {&t}, false), false);
+    if (!stop.empty()) {
+      code = report(stop, a.json, "error", false);
+      return false;
+    }
+    // The grid plays other builds: this one is the machine's again.
+    set_active_build(t.cls, t.id);
   }
   return true;
 }
@@ -153,6 +164,7 @@ ToolPin read_tool(const JsonValue& v) {
   p.build = v.str("build");
   p.gap = v.str("gap");
   p.from = v.str("from");
+  p.live = v.str("live");
   if (const JsonValue* needs = v.find("needs")) {
     for (const JsonValue& n : needs->items) p.needs.push_back(n.text);
   }
@@ -451,6 +463,13 @@ int run_targets(const Args& a) {
     v.set("deterministic").yes = det.value;
     v.set("deterministicFrom") = json_text(det.from);
     v.set("deterministicWhy") = json_text(det.why);
+    // The level a piece with no word takes on this machine, and what said so.
+    const WeightDefault wd = weight_default_for(layout.error.empty() ? layout : ProjectFile{}, &t);
+    JsonValue& level = v.set("weight");
+    level.set("word") = json_text(weight_word(wd.value));
+    level.set("weight") = json_number(wd.value);
+    v.set("weightFrom") = json_text(wd.from);
+    v.set("weightWhy") = json_text(wd.why);
     if (a.plain.size() == 1) {
       // Every target, not only a shared cut's: a group reaches a modern target too, in `check` and here.
       set_active_build(t.cls, t.id);

@@ -26,6 +26,20 @@ state game {
 }
 
 target gbc {
+  state game whole {
+    var frames: i32 = 0
+    var views: i32 = 0
+    var from_above: bool = false
+    var camera_view: i32 = 0
+
+    rule read {
+      frames = drive_frames
+      views = drive_views
+      from_above = CAMERA == top_down
+      camera_view = CAMERA_VIEW
+    }
+  }
+
   fix Car.anim.drive frames: 4 view: top
   fix game.camera = top_down
   fix game.camera view: side

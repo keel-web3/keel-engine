@@ -1,0 +1,24 @@
+// expect: MOL0524 line 7
+// Rock is core, and Game Boy Color builds only what its section brings whole.
+module fixture
+
+event begin { seed: u32 }
+
+core kind Rock {
+  key id: u32
+  var x: u32 = 0
+
+  rule drift {
+    x = x + 1
+  }
+}
+
+target gbc {
+  core state run whole {
+    var t: u8 = 0
+
+    on begin(b) {
+      t = 1
+    }
+  }
+}

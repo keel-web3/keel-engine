@@ -15,6 +15,7 @@ enum class Fitted { Kept, Lowered, Dropped };
 
 struct CPiece {
   std::string path, tier, lowers_to, symbol;
+  int weight = 0;        // 0 core to 4 extra: the fitter drops the heaviest first. See weights.hpp.
   int rank = 0;
   int sprites = 0;       // Hardware sprites one row of it uses.
   int else_sprites = 0;  // The same of its `else`.

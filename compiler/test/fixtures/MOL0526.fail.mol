@@ -1,0 +1,13 @@
+// expect: MOL0526 line 11
+// A core rule reads an extra var, which a pipeline may drop.
+module fixture
+
+core kind Ship {
+  key id: u32
+  var x: u32 = 0
+  extra var sparks: u32 = 0
+
+  rule fly {
+    x = x + sparks
+  }
+}

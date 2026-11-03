@@ -1,0 +1,13 @@
+// expect: MOL0527 line 10
+// The web's part for `half` gives back another type than the shared one.
+module fixture
+
+need fn half(x: f64) -> f64 {
+  return x * 0.5
+}
+
+target web {
+  fn half(x: f64) -> i64 {
+    return 1
+  }
+}

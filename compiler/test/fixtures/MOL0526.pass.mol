@@ -1,0 +1,13 @@
+// pass: no diagnostics
+// The rule is extra too, so it goes where the var goes.
+module fixture
+
+core kind Ship {
+  key id: u32
+  var x: u32 = 0
+  extra var sparks: u32 = 0
+
+  extra rule fly {
+    x = x + sparks
+  }
+}

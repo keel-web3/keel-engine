@@ -1,4 +1,5 @@
 #include "lower_c.hpp"
+#include "weights.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -680,7 +681,8 @@ class CLower {
       guarded(m->span, [&] {
         CPiece piece;
         piece.path = kind.name + ": " + format_header(*m);
-        piece.tier = m->tier.empty() ? "core" : m->tier;
+        piece.weight = line_weight(*m, kind, project_.weight_default.value);
+        piece.tier = tier_text(*m);
         piece.rank = m->rank.empty() ? 0 : std::atoi(m->rank.c_str());
         piece.line = m.get();
         if (m->else_value) piece.lowers_to = format_expr(*m->else_value);

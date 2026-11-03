@@ -40,7 +40,9 @@ mkdirSync(scratch, { recursive: true })
 // --- One pass and one fail fixture per code, and nothing left over. ---
 
 const catalog = JSON.parse(molten('codes', '--json').out)
-const codes = catalog.map((c) => c.code)
+// A retired code keeps its entry, and has no fixtures: nothing raises it.
+const retired = catalog.filter((c) => c.retired).map((c) => c.code)
+const codes = catalog.map((c) => c.code).filter((c) => !retired.includes(c))
 const fixtures = join(here, 'fixtures')
 
 // Each code has one .pass and one .fail. `CODE.name.fail.mol` files, or `CODE.name.fail/` folders with a molten.json,
@@ -102,6 +104,7 @@ for (const entry of readdirSync(fixtures)) {
   const code = entry.split('.')[0]
   check(`fixture ${entry} belongs to a code`, codes.includes(code))
 }
+check('MOL0501 is retired: a kind with no word is core', retired.includes('MOL0501') && catalog.find((c) => c.code === 'MOL0501').title.includes('retired'))
 check('catalog codes are unique', new Set(codes).size === codes.length)
 for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && c.fix)
 
@@ -541,7 +544,7 @@ target gbc {
   check('scope_game.mol checks clean, and fmt keeps it', molten('check', join(examples, 'scope_game.mol'), '--json').code === 0 && molten('fmt', join(examples, 'scope_game.mol'), '--check').code === 0)
   const scoped = JSON.parse(molten('targets', join(examples, 'scope_game.mol'), '--json').out).targets
   const of = (id) => scoped.find((t) => t.id === id)
-  check('targets ENTRY: sections in layer order', JSON.stringify(of('ps1').sections) === '["all","3d","ps1"]' && JSON.stringify(of('gbc').sections) === '["all","where bits <= 8 and height <= 240"]', JSON.stringify(of('ps1').sections))
+  check('targets ENTRY: sections in layer order', JSON.stringify(of('ps1').sections) === '["all","3d","ps1"]' && JSON.stringify(of('gbc').sections) === '["all","where bits <= 8 and height <= 240","tiles8"]', JSON.stringify(of('ps1').sections))
   check('targets ENTRY: each layer says what matched it', JSON.stringify(of('ps1').layers.map((l) => l.layer)) === '["all","group","machine"]' && of('ps1').layers[1].filter.startsWith('draws in') && of('ps1').layers[1].facts.draws === 'polygons' && of('nes').layers[1].facts.height === '240')
 
   // A stronger layer over all is no conflict; two groups that meet on one path are.
@@ -754,7 +757,7 @@ target gbc {
   const memberWords = source('parse_member.cpp').match(/bool known_member[\s\S]*?\{([\s\S]*?)\};/)[1].match(/"([a-z_]+)"/g).map((w) => w.slice(1, -1))
   const topWords = [...source('parse_decl.cpp').matchAll(/word == "([a-z_]+)"/g)].map((m) => m[1]).filter((w) => w !== 'from')
   const said = (w) => regexes.some((r) => new RegExp(`(^|[(|\\\\b])${w}([)|\\\\]|$)`).test(r))
-  for (const w of new Set([...memberWords, ...topWords, 'module', 'use', 'stub', 'target', 'fix', 'rule', 'on', 'send', 'spawn', 'end', 'lose', 'tier', 'core', 'feature', 'detail', 'wrap', 'clamp', 'trunc', 'floor', 'ceil', 'round', 'near', 'known', 'wraps', 'saturates', 'exact', 'step', 'now', 'entropy'])) {
+  for (const w of new Set([...memberWords, ...topWords, 'module', 'use', 'stub', 'target', 'fix', 'rule', 'on', 'send', 'spawn', 'end', 'lose', 'tier', 'core', 'feature', 'detail', 'faithful', 'close', 'loose', 'extra', 'need', 'wrap', 'clamp', 'trunc', 'floor', 'ceil', 'round', 'near', 'known', 'wraps', 'saturates', 'exact', 'step', 'now', 'entropy'])) {
     check(`the grammar highlights \`${w}\``, said(w))
   }
   const pkg = JSON.parse(readFileSync(join(compiler, 'editors/vscode/package.json'), 'utf8'))
@@ -994,7 +997,7 @@ kind Runner {
   mkdirSync(join(shelf, 'shared'), { recursive: true })
   writeFileSync(join(shelf, 'shared/bits.mol'), 'module demo.bits\n\nfn step(a: i32) -> i32 {\n  return min(a + 1, 1000)\n}\n')
   writeFileSync(join(ex, 'src/stubs.mol'), 'module stubs\n\nstub fn hosted() -> i32\n')
-  writeFileSync(join(ex, 'src/game.mol'), 'module demo.game\n\nuse demo.bits\nuse stubs\n\nkind Counter {\n  key id: u32\n  tier core\n  var steps: i32 = 0\n\n  rule climb {\n    steps = bits.step(steps) + hosted() + bonus()\n  }\n}\n\nfn bonus() -> i32 {\n  return 0\n}\n\ntarget gbc {\n  fn bonus() -> i32 {\n    return 0\n  }\n}\n')
+  writeFileSync(join(ex, 'src/game.mol'), 'module demo.game\n\nuse demo.bits\nuse stubs\n\nkind Counter {\n  key id: u32\n  tier core\n  var steps: i32 = 0\n\n  rule climb {\n    steps = bits.step(steps) + hosted() + bonus()\n  }\n}\n\nfn bonus() -> i32 {\n  return 0\n}\n\ntarget gbc {\n  fn bonus() -> i32 {\n    return 0\n  }\n\n  core kind Counter whole {\n    key id: u8\n    keep gbc 2\n    var steps: u8 = 0\n\n    rule climb {\n      steps = steps + 1\n    }\n  }\n}\n')
   writeFileSync(join(ex, 'host/game.host.hpp'), '// The stub the game names.\n#pragma once\n\nnamespace stubs {\nint32_t hosted() { return 0; }\n}\n')
   writeFileSync(join(ex, 'replays/game.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: '../src/game.mol', seed: 1, frames: 30, inputs: [{ frame: 0, spawn: 'Counter', value: { id: 1 } }], expect: [{ frame: 30, path: 'Counter[0].steps', equals: 30 }] }, null, 2))
   writeFileSync(join(ex, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'demo', title: 'Demo', entry: 'src/game.mol', prefix: 'demo', paths: ['../shared'], host: 'host', targets: ['gbc'], replays: 'replays', replay: 'replays/game.replay.json', saves: 'demo.saves' }, null, 2))
@@ -1052,6 +1055,8 @@ kind Runner {
   installed(away, 'new', 'game')
   const json = JSON.parse(readFileSync(join(game, 'molten.json'), 'utf8'))
   writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...json, targets: ['gbc', 'tiles-16'] }))
+  // Both classes take only what their sections bring whole, so the counter has a cut for each, sized for it.
+  writeFileSync(join(game, 'src/game.mol'), readFileSync(join(game, 'src/game.mol'), 'utf8') + '\ntarget tiles8 {\n  kind Counter whole {\n    key id: u8\n    keep gbc 2\n    var steps: u8 = 0\n\n    rule climb {\n      steps = steps + 1\n    }\n  }\n}\n\ntarget tiles16 {\n  kind Counter whole {\n    key id: u8\n    keep gba 2, snes 2, md 2\n    var steps: u16 = 0\n\n    rule climb {\n      steps = steps + 1\n    }\n  }\n}\n')
 
   // No engine anywhere: one problem that says where molten looked and what to set, not "no target".
   const lost = JSON.parse(installed(away, 'project', 'game', '--json').out)
@@ -1462,6 +1467,172 @@ state game {
   check('determinism: a deterministic build has no clock', existsSync(join(plainOut, 'ship.hpp')) && !/MOLTEN_LIVE|steady_clock/.test(readFileSync(join(plainOut, 'ship.hpp'), 'utf8')))
 }
 
+// --- Weights and `need` (M8): one game for desktop, web and Game Boy Color, each piece at its level. ---
+
+{
+  const base = join(scratch, 'weights')
+  rmSync(base, { recursive: true, force: true })
+  const game = join(base, 'm8')
+  mkdirSync(game, { recursive: true })
+  const source = readFileSync(join(here, 'weights/m8/main.mol'), 'utf8')
+  const layout = JSON.parse(readFileSync(join(here, 'weights/m8/molten.json'), 'utf8'))
+  const at = (...argv) => {
+    const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: game, env: { ...process.env, MOLTEN_PATH: '' } })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  const write = (text) => writeFileSync(join(game, 'main.mol'), text)
+  const project = (fields) => writeFileSync(join(game, 'molten.json'), JSON.stringify({ ...layout, ...fields }, null, 2))
+  const grid = () => {
+    try { return JSON.parse(at('support', 'main.mol', '--json').out) } catch { return null }
+  }
+  const codes = (r) => (diagnostics(r) ?? []).map((d) => d.code).sort().join(' ')
+  write(source)
+  project({})
+
+  const g = grid()
+  check('weights: support --json has its schema and the three pipelines', g?.schema === 'molten-support@1' && g.pipelines.map((p) => p.id).join(' ') === 'steam web gbc', JSON.stringify(g)?.slice(0, 400))
+  const cell = (path, id) => g?.rows.find((r) => r.path === path)?.cells[id]?.outcome
+  for (const id of ['steam', 'web']) check(`weights: ${id} runs every piece exactly`, g?.rows.every((r) => r.cells[id].outcome === 'exact'), JSON.stringify(g?.pipelines.find((p) => p.id === id)?.counts))
+  check('weights: on gbc the core rule is its section\'s version', cell('Ship.fly', 'gbc') === 'hybrid')
+  check('weights: on gbc the faithful effect is a stand-in', cell('Ship.shine', 'gbc') === 'hybrid')
+  check('weights: on gbc the extras are dropped', cell('Ship.spark', 'gbc') === 'dropped' && cell('Ship.sparks', 'gbc') === 'dropped')
+  check('weights: on gbc the need piece is its part', cell('glow', 'gbc') === 'custom' && g.rows.find((r) => r.path === 'glow').cells.gbc.section === 'gbc')
+  check('weights: faithful art is baked fewer colours on gbc, extra art is dropped', cell('hull', 'gbc') === 'hybrid' && /colours/.test(g.rows.find((r) => r.path === 'hull').cells.gbc.why) && cell('trail', 'gbc') === 'dropped')
+  check('weights: a group sets its members\' level', g?.rows.find((r) => r.path === 'Ship.spark')?.weight === 4 && g.rows.find((r) => r.path === 'Ship.spark').from === 'its group')
+  check('weights: a member inherits its parent\'s', g?.rows.find((r) => r.path === 'play.begin')?.from === 'inherited from play')
+  check('weights: no cell failed', g?.failed.length === 0, JSON.stringify(g?.failed))
+  check('weights: the text grid has the level column', /^Ship\.fly\s+core \(0\)\s+exact\s+exact\s+hybrid/m.test(at('support', 'main.mol').out))
+  check('weights: the game checks clean', at('check', 'main.mol').code === 0)
+  check('weights: support --json is the same bytes every time', at('support', 'main.mol', '--json').out === at('support', 'main.mol', '--json').out)
+
+  // Desktop and web: the same run, the same digest.
+  writeFileSync(join(game, 'play.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'main.mol', seed: 1, frames: 5, inputs: [], expect: [{ frame: 5, path: 'Ship[0].x', equals: 4 }] }))
+  const runs = [[], ['--engine', 'ts']].map((engine) => { try { return JSON.parse(at('replay', 'play.replay.json', '--json', ...engine).out) } catch { return {} } })
+  check('weights: desktop and web replays agree', runs.every((r) => r.ok === true) && runs[0].digest === runs[1].digest, JSON.stringify(runs))
+  check('weights: it builds as C++ and TS', at('build', '--target', 'cpp', 'main.mol', '-o', join(base, 'cpp')).code === 0 && at('build', '--target', 'ts', 'main.mol', '-o', join(base, 'ts')).code === 0)
+  if (existsSync(join(process.env.GBDK_HOME ?? join(process.env.HOME ?? '', '.cache/gbdk-4.5.0'), 'bin/lcc'))) {
+    const rom = at('build', '--target', 'gbc', 'main.mol', '-o', join(base, 'gbc'))
+    check('weights: the gbc cut builds a ROM', rom.code === 0 && existsSync(join(base, 'gbc/game.gbc')), rom.out + rom.err)
+  }
+
+  // Without its part, the need piece is MOL0525 at its declaration, naming gbc.
+  write(source.replace(/  fn glow\(x: f64\) -> f64 \{\n    return x\n  \}\n\n/, ''))
+  const missing = diagnostics(at('check', 'main.mol', '--json')) ?? []
+  check('weights: no part is MOL0525, naming gbc', missing.length === 1 && missing[0].code === 'MOL0525' && missing[0].span.line === 23 && /on gbc/.test(missing[0].message), JSON.stringify(missing))
+  check('weights: the grid says failed with MOL0525', grid()?.failed.some((f) => f.path === 'glow' && f.pipeline === 'gbc' && f.code === 'MOL0525'))
+
+  // A part of another shape is MOL0527 at the part.
+  write(source.replace('  fn glow(x: f64) -> f64 {\n    return x', '  fn glow(x: f64) -> i64 {\n    return 1'))
+  const shape = diagnostics(at('check', 'main.mol', '--json')) ?? []
+  check('weights: a part of another shape is MOL0527', shape.length > 0 && shape.every((d) => d.code === 'MOL0527') && /\(x: f64\) -> f64/.test(shape[0].message), JSON.stringify(shape))
+
+  // A core rule that reads an extra var: MOL0526 at the use, naming where it's dropped.
+  write(source.replace('    x = x + 1\n  }\n\n  faithful', '    x = x + f64(sparks, near)\n  }\n\n  faithful'))
+  const use = diagnostics(at('check', 'main.mol', '--json')) ?? []
+  check('weights: a core rule reading an extra var is MOL0526, naming gbc', use.length === 1 && use[0].code === 'MOL0526' && /gbc \(dropped\)/.test(use[0].message) && /extra \(4\)/.test(use[0].message), JSON.stringify(use))
+
+  // A core piece gbc can't take stops the build there, naming it.
+  const rock = source.replace('core state play {', 'core kind Rock {\n  key id: u32\n  var x: u32 = 0\n\n  rule drift {\n    x = x + 1\n  }\n}\n\ncore state play {')
+  write(rock)
+  const unmet = diagnostics(at('check', 'main.mol', '--json')) ?? []
+  check('weights: a core rule gbc can\'t take is MOL0524', unmet.length === 1 && unmet[0].code === 'MOL0524' && /on gbc/.test(unmet[0].message), JSON.stringify(unmet))
+  check('weights: MOL0524 names the machine\'s section when one machine lacks it', /`kind Rock whole` in `target gbc`/.test(unmet[0]?.message ?? ''), unmet[0]?.message)
+  write(rock.replace('target gbc {', 'target tiles8 {'))
+  project({ targets: ['steam', 'web', 'gbc', 'gb'] })
+  const both = diagnostics(at('check', 'main.mol', '--json')) ?? []
+  check('weights: and the class\'s when every machine of it does', both.length === 1 && /gb: .*`target tiles8`/.test(both[0].message) && !/`target gbc`/.test(both[0].message), JSON.stringify(both.map((d) => d.message)))
+  project({})
+  write(rock)
+  const stopped = at('build', '--target', 'gbc', 'main.mol', '-o', join(base, 'gbc-rock'), '--json')
+  check('weights: the gbc build stops, naming Game Boy Color', stopped.code !== 0 && (diagnostics(stopped) ?? []).some((d) => d.code === 'MOL0524' && /gbc/.test(d.message)), stopped.out.slice(0, 400))
+  check('weights: the C++ build of it still goes', at('build', '--target', 'cpp', 'main.mol', '-o', join(base, 'cpp-rock')).code === 0)
+  write(rock.replace('core kind Rock', 'extra kind Rock'))
+  check('weights: marked extra, gbc drops it', at('check', 'main.mol').code === 0 && grid()?.rows.find((r) => r.path === 'Rock').cells.gbc.outcome === 'dropped')
+
+  // The default level: molten.json's "weight", and a target's own; a word of its own stays.
+  write(source)
+  project({ weight: 'close', targets: ['steam', 'web', { target: 'gbc', weight: 'extra' }] })
+  const d = grid()
+  const pipe = (id) => d?.pipelines.find((p) => p.id === id)
+  check('weights: molten.json sets the default', pipe('steam')?.weight.word === 'close' && pipe('steam').weight.weight === 2 && pipe('steam').weight.from === 'project default', JSON.stringify(pipe('steam')))
+  check('weights: a target entry overrides it', pipe('gbc')?.weight.word === 'extra' && pipe('gbc').weight.from === 'target override' && /gbc/.test(pipe('gbc').weight.why))
+  const glow = d?.rows.find((r) => r.path === 'glow')
+  check('weights: a piece with no word takes it', glow?.cells.steam.weight === 2 && glow.cells.gbc.weight === 4)
+  check('weights: an explicit core stays core', d?.rows.find((r) => r.path === 'Ship').cells.gbc.weight === 0 && d.rows.find((r) => r.path === 'Ship.fly').cells.steam.weight === 0)
+  const view = JSON.parse(at('project', '--json').out).project
+  const vt = (id) => view.targets.find((t) => t.id === id)
+  check('weights: molten project says each target\'s', vt('steam')?.weight.word === 'close' && vt('steam').weightFrom === 'project default' && vt('gbc')?.weight.weight === 4 && vt('gbc').weightFrom === 'target override' && vt('gbc').weightWhy.length > 0, JSON.stringify(vt('gbc')))
+  const listed = JSON.parse(at('targets', 'main.mol', '--json').out).targets
+  check('weights: molten targets says the same', listed.find((t) => t.id === 'gbc')?.weight.word === 'extra' && listed.find((t) => t.id === 'ps2')?.weight.word === 'close' && listed.find((t) => t.id === 'ps2').weightFrom === 'project default')
+  check('weights: with no project, the default is core everywhere', JSON.parse(molten('targets', '--json').out).targets.every((t) => t.weight.word === 'core' && t.weightFrom === 'project default'))
+  for (const [bad, fields] of [['a word it doesn\'t know', { weight: 'medium' }], ['a number', { weight: 2 }], ['a bad word on a target', { targets: [{ target: 'gbc', weight: 'most' }] }]]) {
+    project(fields)
+    check(`weights: weight as ${bad} is MOL0730`, diagnostics(at('check', 'main.mol', '--json'))?.[0]?.code === 'MOL0730')
+  }
+  project({})
+
+  // lint: a need part for a pipeline that already runs the shared piece exactly is MOL0732.
+  write(source.replace('target gbc {', 'target steam {\n  fn glow(x: f64) -> f64 {\n    return x * 0.5\n  }\n}\n\ntarget gbc {'))
+  const linted = diagnostics(at('lint', 'main.mol', '--json')) ?? []
+  check('weights: lint finds a part where the shared piece runs', linted.some((d) => d.code === 'MOL0732' && /Steam/.test(d.message)), JSON.stringify(linted.map((d) => d.code)))
+  check('weights: support marks it custom', grid()?.rows.find((r) => r.path === 'glow').cells.steam.outcome === 'custom')
+  write(source)
+  check('weights: lint is clean on the game itself', !(diagnostics(at('lint', 'main.mol', '--json')) ?? []).some((d) => d.code === 'MOL0732'))
+
+  // The old tiers are levels, and fmt --weights writes them as words.
+  const old = 'module stubs\n\nstub type Art\n\nstub fn draw.spot(x: f64, y: f64, look: u8) -> Art\n\nkind Ship {\n  key id: u32\n  tier core\n  // The x.\n  var x: f64 = 0\n\n  rule fly {\n    x = x + 1\n  }\n\n  draw spot(x, 0, 1) tier detail\n  draw spot(x, 1, 1) tier feature else spot(x, 1, 0)\n}\n'
+  writeFileSync(join(game, 'old.mol'), old)
+  const fmt = at('fmt', '--weights', 'old.mol')
+  const rewritten = fmt.out
+  check('weights: fmt --weights writes the words', fmt.code === 0 && /^core kind Ship \{/m.test(rewritten) && !/tier /.test(rewritten) && /^  extra draw spot\(x, 0, 1\)$/m.test(rewritten) && /^  faithful draw spot\(x, 1, 1\) else spot\(x, 1, 0\)$/m.test(rewritten), rewritten)
+  check('weights: fmt --weights keeps the comments', /  \/\/ The x\.\n  var x/.test(rewritten))
+  writeFileSync(join(game, 'fresh.mol'), rewritten)
+  check('weights: fmt --weights is idempotent', at('fmt', '--weights', 'fresh.mol').out === rewritten, at('fmt', '--weights', 'fresh.mol').out + at('fmt', '--weights', 'fresh.mol').err)
+  check('weights: plain fmt leaves tiers alone', at('fmt', 'old.mol').out === old)
+  const lowered = (file) => { const r = at('build', '--target', 'cpp', file, '-o', join(base, file), '--partial'); return r.code === 0 ? readdirSync(join(base, file)).filter((f) => f.endsWith('.hpp')).sort().map((f) => readFileSync(join(base, file, f), 'utf8')).join('') : r.out }
+  const norm = (t) => t.replaceAll(/(old|fresh)\.mol:\d+/g, 'x.mol').replaceAll(/(old|fresh)\.mol/g, 'x.mol')
+  const before = lowered('old.mol')
+  const after = lowered('fresh.mol')
+  check('weights: tier and word lower the same', before.length > 0 && /tier feature, else/.test(before) && norm(before) === norm(after), before.slice(0, 300) + ' | ' + after.slice(0, 300))
+
+  // The words are words only before a declaration: a value may still be called close or core.
+  writeFileSync(join(game, 'names.mol'), 'module m8.names\n\ntype Range {\n  close: u32\n  need: u32\n}\n\nfn core(close: u32, extra: u32) -> u32 {\n  let loose = close + extra\n  return loose\n}\n\nfn far(r: Range) -> u32 {\n  return core(r.close, r.need)\n}\n')
+  const names = at('check', 'names.mol', '--json')
+  check('weights: close, core, need and extra still work as names', names.code === 0, names.out.slice(0, 400))
+  check('weights: and format as they were', at('fmt', 'names.mol', '--check').code === 0)
+
+  // The LSP: hover gives the level and where it comes from, MOL0526 shows as you type, and completion offers the words.
+  const typed = source.replace('    x = x + 1\n  }\n\n  faithful', '    x = x + f64(sparks, near)\n  }\n\n  faithful')
+  const uri = pathToFileURL(join(game, 'main.mol')).href
+  const lines = typed.split('\n')
+  const pos = (needle, extra = 0) => { const line = lines.findIndex((l) => l.includes(needle)); return { line, character: lines[line].indexOf(needle) + extra } }
+  const frame = (m) => { const b = JSON.stringify({ jsonrpc: '2.0', ...m }); return `Content-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}` }
+  const input = [
+    frame({ id: 1, method: 'initialize', params: { processId: null, rootUri: pathToFileURL(game).href, capabilities: {} } }),
+    frame({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'molten', version: 1, text: typed } } }),
+    frame({ id: 2, method: 'textDocument/hover', params: { textDocument: { uri }, position: pos('rule spark', 5) } }),
+    frame({ id: 3, method: 'textDocument/hover', params: { textDocument: { uri }, position: pos('need fn glow', 8) } }),
+    frame({ id: 4, method: 'textDocument/completion', params: { textDocument: { uri }, position: { line: pos('  var lit').line, character: 2 } } }),
+    frame({ id: 5, method: 'shutdown', params: null }),
+    frame({ method: 'exit', params: null }),
+  ].join('')
+  const r = spawnSync(bin, ['lsp'], { input, encoding: 'utf8', timeout: 30000, cwd: game, env: { ...process.env, MOLTEN_PATH: '' } })
+  const notes = []
+  let rest = Buffer.from(r.stdout ?? '', 'utf8')
+  for (let head = rest.indexOf('\r\n\r\n'); head >= 0; head = rest.indexOf('\r\n\r\n')) {
+    const length = Number(/Content-Length: (\d+)/.exec(rest.slice(0, head).toString())?.[1] ?? -1)
+    if (length < 0 || rest.length < head + 4 + length) break
+    notes.push(JSON.parse(rest.slice(head + 4, head + 4 + length).toString('utf8')))
+    rest = rest.slice(head + 4 + length)
+  }
+  const reply = (id) => JSON.stringify(notes.find((n) => n.id === id)?.result ?? null)
+  const shown = notes.filter((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri).pop()?.params.diagnostics ?? []
+  check('lsp: MOL0526 shows as you type', shown.some((d) => d.code === 'MOL0526'), JSON.stringify(shown.map((d) => d.code)))
+  check('lsp: hover gives a group member\'s level', /extra \(4\)/.test(reply(2)) && /its group/.test(reply(2)), reply(2))
+  check('lsp: hover gives the default level and need', /core \(0\)/.test(reply(3)) && /need/.test(reply(3)), reply(3))
+  check('lsp: completion offers the words at the start of a declaration', ['core', 'faithful', 'close', 'loose', 'extra', 'need'].every((w) => reply(4).includes(`"label":"${w}"`)), reply(4).slice(0, 400))
+}
+
 // --- Evidence. ---
 
 // --- A target's real build: fit from GBDK's own numbers, and the cut's C held to its C++. ---
@@ -1520,6 +1691,14 @@ if (!only && existsSync(join(gbdk, 'bin/lcc'))) {
   const same = spawnSync('node', [join(here, 'replay_compare.mjs'), out, join(host, 'host.sav'), play, bin], { encoding: 'utf8' })
   const compared = same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : {}
   check('the cut C equals its C++, field by field', compared.different === 0 && compared.compared > 4000, same.stdout + same.stderr.slice(0, 400))
+
+  // Play in the viewport: the SameBoy tester, live, once it's installed with its live mode. It's never installed here.
+  const live = JSON.parse(molten('targets', '--json').out).targets.find((t) => t.id === 'gbc').tools.find((t) => t.role === 'tester')?.live
+  if (live) {
+    const r = spawnSync('node', [join(compiler, 'testers/sameboy/live_check.mjs'), '--bin', bin, '--out', join(scratch, 'live')], { encoding: 'utf8', timeout: 600000 })
+    for (const line of r.stdout.split('\n').filter((l) => /^(pass|FAIL) {2}/.test(l))) check(`live: ${line.slice(6).split(':')[0]}`, line.startsWith('pass'), line)
+    check('the SameBoy tester plays live for the viewport', r.status === 0, r.stdout.slice(-600) + r.stderr.slice(-400))
+  }
 
   // Targets: every profile has a class, nothing licensed builds without its pack, and a pack changes no public file.
   // What holds a range: the smallest that fits, a clear stop past the machine, and what the sums in between cost.

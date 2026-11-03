@@ -4,6 +4,7 @@
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "parser_impl.hpp"
+#include "weights.hpp"
 
 namespace molten {
 
@@ -319,11 +320,18 @@ void Parser::members(Decl& d, Scope scope) {
     if (d.kind == DK::Face || d.kind == DK::TypeStruct) {
       Trivia trivia;
       open_item(trivia);
+      Span start = cur().span;
+      Mark mark;
+      if (mark_length() > 0 && peek(mark_length()).kind == Tok::Ident && peek(mark_length() + 1).kind == Tok::Punct && peek(mark_length() + 1).text == ":") mark = take_mark();
       DeclP f = make_decl(DK::FaceField);
+      f->weight = mark.weight;
+      f->need = mark.need;
+      f->weight_span = mark.span;
       f->name = expect_ident("a field name");
       f->span = join(f->span, prev().span);
       expect(":", "a field reads `name: type`");
       f->type = type_ref();
+      f->extent = join(start, prev().span);
       static_cast<Trivia&>(*f) = std::move(trivia);
       close_item(*f);
       if (accept(",")) {
@@ -334,16 +342,84 @@ void Parser::members(Decl& d, Scope scope) {
       d.members.push_back(std::move(f));
       continue;
     }
-    d.members.push_back(declaration(scope));
+    declarations(scope, d.members);
   }
   take_closing(d.closing);
   advance();
+}
+
+size_t Parser::mark_length() const {
+  size_t n = 0;
+  if (peek(0).kind == Tok::Ident && weight_level(peek(0).text) >= 0) n = 1;
+  if (peek(n).kind == Tok::Ident && peek(n).text == "need") n += 1;
+  return n;
+}
+
+bool Parser::mark_here(bool group_ok) const {
+  // What a leading word may stand before. Any other word after it, or a `:` or `=`, means it's a name.
+  static const std::set<std::string> starts = {"fn", "var", "let", "kind", "rule", "on", "recipe", "screen", "state", "art", "part", "key", "in",
+                                               "draw", "show", "table", "list", "action", "stub", "shader", "type", "const", "space", "spawn"};
+  size_t n = mark_length();
+  if (n == 0) return false;
+  const Token& after = peek(n);
+  if (after.kind == Tok::Punct && after.text == "{") return group_ok;
+  return after.kind == Tok::Ident && starts.count(after.text) != 0;
+}
+
+Parser::Mark Parser::take_mark() {
+  Mark m;
+  m.span = cur().span;
+  if (weight_level(cur().text) >= 0) {
+    m.weight = weight_level(cur().text);
+    advance();
+  }
+  if (is_word("need")) {
+    m.need = true;
+    advance();
+  }
+  m.span = join(m.span, prev().span);
+  return m;
+}
+
+void Parser::declarations(Scope scope, std::vector<DeclP>& out) {
+  if (!mark_here(true) || peek(mark_length()).kind != Tok::Punct) {
+    out.push_back(declaration(scope));
+    return;
+  }
+  // `extra { ... }`: one weight for every piece inside, unless a piece says its own.
+  Trivia trivia;
+  open_item(trivia);
+  Mark mark = take_mark();
+  expect("{", "a group opens with {");
+  close_item(trivia);
+  skip_newlines();
+  int id = ++groups_;
+  size_t first = out.size();
+  while (!is("}")) {
+    if (cur().kind == Tok::End) fail(Code::MOL0118, cur().span, "the file ended inside a group");
+    if (mark_here(true) && peek(mark_length()).kind == Tok::Punct) fail(Code::MOL0114, cur().span, "a group can't hold another group: give the piece its own word");
+    out.push_back(declaration(scope));
+  }
+  if (out.size() == first) fail(Code::MOL0110, mark.span, "a group holds at least one piece");
+  take_closing(out.back()->group_closing);
+  advance();
+  for (size_t i = first; i < out.size(); i += 1) {
+    out[i]->group = id;
+    out[i]->group_weight = mark.weight;
+    out[i]->group_need = mark.need;
+    out[i]->group_span = mark.span;
+  }
+  out[first]->group_trivia = std::move(trivia);
+  end_line();
 }
 
 DeclP Parser::declaration(Scope scope) {
   Trivia trivia;
   open_item(trivia);
   reject_unsupported_word();
+  Span start = cur().span;
+  Mark mark;
+  if (mark_here(false)) mark = take_mark();
   if (cur().kind != Tok::Ident) unexpected(scope == Scope::Top ? "a declaration" : "a member");
   std::string word = cur().text;
   DeclP d;
@@ -363,6 +439,13 @@ DeclP Parser::declaration(Scope scope) {
     }
   } else {
     d = member_keyword(word, scope);
+  }
+  d->extent = join(start, prev().span);
+  if (mark.span.line != 0 && (mark.weight >= 0 || mark.need)) {
+    if (!weighs(d->kind)) fail(Code::MOL0114, mark.span, "a weight word goes on a field, var, let, fn, kind, rule, on, recipe, screen, state, art line, part, draw or show");
+    d->weight = mark.weight;
+    d->need = mark.need;
+    d->weight_span = mark.span;
   }
   static_cast<Trivia&>(*d) = std::move(trivia);
   close_item(*d);
@@ -485,7 +568,9 @@ std::unique_ptr<Module> Parser::module() {
     skip_newlines();
     bool first = true;
     while (cur().kind != Tok::End) {
-      DeclP d = declaration(Scope::Top);
+      std::vector<DeclP> got;
+      declarations(Scope::Top, got);
+      for (DeclP& d : got) {
       if (first && d->kind != DK::Module) fail(Code::MOL0113, d->span, "the first declaration has to be `module name`");
       if (!first && d->kind == DK::Module) fail(Code::MOL0113, d->span, "a file has one module line");
       if (first) {
@@ -495,6 +580,7 @@ std::unique_ptr<Module> Parser::module() {
       }
       first = false;
       m->decls.push_back(std::move(d));
+      }
     }
     if (first) fail(Code::MOL0113, cur().span, "the first declaration has to be `module name`");
     take_closing(m->closing);

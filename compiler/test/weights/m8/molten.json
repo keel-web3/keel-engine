@@ -1,0 +1,11 @@
+{
+  "schema": "molten-project@2",
+  "name": "m8",
+  "entry": "main.mol",
+  "prefix": "m8",
+  "targets": [
+    "steam",
+    "web",
+    "gbc"
+  ]
+}

@@ -40,6 +40,8 @@ std::shared_ptr<Asset> shapeAsset(const std::string& line, std::string& error) {
     a->key = req["key"].as_string();
     a->prefix = nameOf(node);
     a->parts.push_back({0, "surface"});
+    a->colours = {0.78f, 0.75f, 0.70f, 0.6f, 0.58f, 0.55f, 0.5f, 0.8f, 1.f}; // clay, so its form reads under the sun
+    a->matte = true;
     a->art.reserve(m.indices.size() * 8);
     for (uint32_t i : m.indices) {
       const float* p = &m.positions[i * 3];

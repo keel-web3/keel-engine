@@ -1,0 +1,24 @@
+// pass: no diagnostics
+// Rock is extra, so Game Boy Color may leave it out.
+module fixture
+
+event begin { seed: u32 }
+
+extra kind Rock {
+  key id: u32
+  var x: u32 = 0
+
+  rule drift {
+    x = x + 1
+  }
+}
+
+target gbc {
+  core state run whole {
+    var t: u8 = 0
+
+    on begin(b) {
+      t = 1
+    }
+  }
+}
