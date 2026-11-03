@@ -26,6 +26,9 @@
     "depth": 15,
     "colours": 256,
     "handheld": false,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "SNESdev wiki / fullsnes: 256x224 in the usual mode, 15-bit colour, 256 CGRAM entries; 5A22 CPU with a 65C816 core"
   },
   "wordBits": 16,

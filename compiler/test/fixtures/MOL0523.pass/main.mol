@@ -1,0 +1,21 @@
+// pass: no diagnostics
+// Game Boy Color has no randomness Molten can read, so the section for it rolls another way.
+module fixture
+
+kind Dice {
+  key id: u32
+  tier core
+  var rolled: u32 = 0
+
+  rule roll {
+    rolled = rem(entropy(), 6)
+  }
+}
+
+target where not entropy {
+  kind Dice {
+    rule roll {
+      rolled = rem(rolled + 1, 6)
+    }
+  }
+}

@@ -1039,6 +1039,8 @@ class CLower {
   std::string builtin(const Expr& e) {
     const std::string& name = e.text;
     const Type* t = e.type;
+    // The checker stops a build that reads it here first (MOL0523): no C runtime has a source of real randomness yet.
+    if (name == "entropy") throw Unreached{e.span, "`entropy()` doesn't reach " + project_.target + ": its runtime has no randomness"};
     if (ranged(t) && (name == "min" || name == "max" || name == "abs" || name == "clamp" || name == "wrap" || name == "div" || name == "rem")) return ranged_builtin(e);
     if (name == "sin8" || name == "cos8") return "rt_" + name + "(" + expr(*e.kids[1]) + ")";
     if (name == "div" || name == "rem") {

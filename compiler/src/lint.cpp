@@ -143,7 +143,7 @@ bool reserved(const std::string& w) {
       "product", "least", "most", "and", "or", "xor", "div", "rem", "mut", "whole", "paused", "save", "back", "off", "tag", "at", "rank",
       "file", "as", "self", "none", "true", "false", "tick", "TICK", "input", "inf", "nan", "any", "zeros", "core", "feature", "detail",
       "wrap", "clamp", "trunc", "floor", "ceil", "round", "near", "known", "wraps", "saturates", "exact", "step", "from", "num", "int",
-      "real", "bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "q4", "q8"};
+      "real", "bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "q4", "q8", "now", "entropy"};
   return words.count(w) != 0;
 }
 
@@ -774,11 +774,12 @@ class Linter {
   static bool world(const Expr* e) {
     if (e == nullptr) return false;
     if (e->kind == EK::Self) return true;
+    if (e->kind == EK::Call && e->ref == Ref::Builtin && e->text == "entropy") return true;
     if (e->kind == EK::Name) {
       switch (e->ref) {
         case Ref::Const: case Ref::Fn: case Ref::Enum: case Ref::Cast: case Ref::Recipe: case Ref::Local: case Ref::Stub: break;
         case Ref::Builtin:
-          if (e->text == "tick") return true;
+          if (e->text == "tick" || e->text == "now") return true;
           break;
         default: return true;
       }

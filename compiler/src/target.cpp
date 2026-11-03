@@ -533,6 +533,7 @@ int rename_sections(const std::string& text, Module& module) {
 
 const std::string& active_fix() { return overlay(); }
 const std::string& active_target() { return active(); }
+const std::string& active_machine() { return build_machine(); }
 
 void apply_target(Project& project, const std::string& target, Diagnostics& diags) {
   project.target = target;

@@ -74,6 +74,7 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
   if (load_project({entry}, project, diags)) check_project(project, diags);
   Items items = all_errors(project, diags);
   if (!items.empty()) return report(items, json, "error", false);
+  out.deterministic = project.determinism.value;
   Module* module = nullptr;
   for (auto& m : project.modules) {
     if (project.files[size_t(m->file)].requested) module = m.get();
@@ -415,6 +416,9 @@ bool judge(const Slice& slice, const std::string& file, const JsonValue& replay,
       }
       continue;
     }
+    // A game that reads the wall clock or real randomness gives other values on another run: only its art and its always
+    // lines hold every time.
+    if (!slice.deterministic) continue;
     const JsonValue* snap = nullptr;
     for (const JsonValue& s : v.ran.snapshots) {
       if (s.num("frame", -1) == e.num("frame")) snap = &s;
@@ -445,7 +449,7 @@ bool judge(const Slice& slice, const std::string& file, const JsonValue& replay,
       v.broken.push_back(text);
     }
   }
-  if (replay.str("source") == slice.source && !replay.str("digest").empty() && replay.str("digest") != v.ran.done.str("digest")) {
+  if (slice.deterministic && replay.str("source") == slice.source && !replay.str("digest").empty() && replay.str("digest") != v.ran.done.str("digest")) {
     v.repeats = false;
     v.differs_at = "the end";
     if (const JsonValue* old = replay.find("checkpoints")) {
@@ -699,6 +703,7 @@ int run_replay(const Args& a) {
     v.repeats = true;
   }
   if (a.mark_fail) {
+    if (!slice.deterministic) return tool_error(Code::MOL0616, file, std::string("this game says \"deterministic\": false, so a run of it is ") + kNotAProof + " and can't be marked as failing", a.json);
     if (v.broken.empty()) return tool_error(Code::MOL0616, file, "this run holds on this code, so it can't be marked as failing: make it show the bug first", a.json);
     JsonValue& before = replay.set("failed_before");
     before.set("source") = json_text(slice.source);
@@ -728,6 +733,11 @@ int run_replay(const Args& a) {
     out.set("failures") = json_number(v.ran.done.num("failures"));
     out.set("firstFailure");
     if (!v.ran.always.empty()) out.set("firstFailure") = v.ran.always[0];
+    if (!slice.deterministic) {
+      out.set("proof").kind = JsonValue::Bool;
+      out.set("proof").yes = false;
+      out.set("note") = json_text(kNotAProof);
+    }
     std::string text = write_json(out);
     text.pop_back();
     std::string diags = "[";
@@ -737,6 +747,10 @@ int run_replay(const Args& a) {
     }
     std::puts((text + ",\"diagnostics\":" + diags + "]}").c_str());
     return items.empty() ? 0 : 1;
+  }
+  if (items.empty() && !slice.deterministic) {
+    std::printf("%s played: %s frames, tick %s, its always lines held: %s\n", file.c_str(), v.ran.done.str("frames").c_str(), v.ran.done.str("tick").c_str(), kNotAProof);
+    return 0;
   }
   if (items.empty()) {
     std::printf("%s holds: %s frames, tick %s, digest %s\n", file.c_str(), v.ran.done.str("frames").c_str(), v.ran.done.str("tick").c_str(), v.ran.done.str("digest").c_str());
@@ -807,6 +821,8 @@ int run_test(const Args& a) {
     if (!v.broken.empty()) {
       status = "failed";
       add_item(items, broken_code(v.broken[0]), v.broken[0], file);
+    } else if (!slice.deterministic) {
+      status = kNotAProof;  // It played, and its always lines held: a smoke run, never a proof.
     } else if (before == nullptr) {
       status = "never failed";
       add_item(items, Code::MOL0616, "this replay was never seen to fail, so it proves nothing yet", file);
@@ -828,6 +844,11 @@ int run_test(const Args& a) {
     out.set("ok").yes = ok;
     out.set("held") = json_number(static_cast<long long>(held));
     out.set("replays") = results;
+    if (!slice.deterministic) {
+      out.set("proof").kind = JsonValue::Bool;
+      out.set("proof").yes = false;
+      out.set("note") = json_text(kNotAProof);
+    }
     std::string text = write_json(out);
     text.pop_back();
     std::string diags = "[";
@@ -839,6 +860,7 @@ int run_test(const Args& a) {
   } else {
     for (const JsonValue& r : results.items) std::printf("%s: %s\n", r.str("replay").c_str(), r.str("status").c_str());
     std::printf("%zu of %zu replays proved\n", held, files.size());
+    if (!slice.deterministic) std::printf("this game says \"deterministic\": false, so its replays played, and each is %s\n", kNotAProof);
     for (const auto& item : items) std::printf("%s: %s: %s\n", item.second.c_str(), catalog_entry(item.first.code).name, item.first.message.c_str());
   }
   return ok ? 0 : 1;

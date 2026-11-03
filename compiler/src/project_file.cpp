@@ -60,7 +60,7 @@ ProjectFile read_project_file(const fs::path& file) {
   }
   static const std::set<std::string> v1 = {"schema", "root", "prefix", "paths", "lint"};
   static const std::set<std::string> v2 = {"schema", "name", "title", "entry", "root", "prefix", "paths", "host", "targets",
-                                           "replays", "replay", "assets", "saves", "lint"};
+                                           "replays", "replay", "assets", "saves", "lint", "deterministic"};
   const std::set<std::string>& fields = p.version == 2 ? v2 : v1;
   for (const auto& [name, value] : j.fields) {
     if (fields.count(name) == 0) {
@@ -68,6 +68,15 @@ ProjectFile read_project_file(const fs::path& file) {
       for (const std::string& f : fields) list += (list.empty() ? "" : ", ") + f;
       p.error = "it has a field `" + name + "`, and the fields of " + schema + " are " + list;
       return p;
+    }
+    if (name == "deterministic") {
+      if (value.kind != JsonValue::Bool) {
+        p.error = "deterministic is true or false: false lets a rule read `now` and `entropy()`";
+        return p;
+      }
+      p.deterministic = value.yes;
+      p.says_deterministic = true;
+      continue;
     }
     if (name != "lint" && name != "paths" && name != "targets" && value.kind != JsonValue::Str) {
       p.error = "`" + name + "` is a string";
@@ -118,7 +127,7 @@ ProjectFile read_project_file(const fs::path& file) {
     }
     if (const JsonValue* targets = j.find("targets"); targets != nullptr) {
       if (targets->kind != JsonValue::Arr) {
-        p.error = "targets is a list: a machine, class or lane by name, or {\"target\", \"entry\", \"replay\"}";
+        p.error = "targets is a list: a machine, class or lane by name, or {\"target\", \"entry\", \"replay\", \"deterministic\"}";
         return p;
       }
       for (size_t i = 0; i < targets->items.size(); i += 1) {
@@ -129,9 +138,17 @@ ProjectFile read_project_file(const fs::path& file) {
           want.name = t.text;
         } else if (t.kind == JsonValue::Obj) {
           for (const auto& [name, value] : t.fields) {
-            if (name != "target" && name != "entry" && name != "replay") {
-              p.error = at + " has a field `" + name + "`, and a target's fields are target, entry and replay";
+            if (name != "target" && name != "entry" && name != "replay" && name != "deterministic") {
+              p.error = at + " has a field `" + name + "`, and a target's fields are target, entry, replay and deterministic";
               return p;
+            }
+            if (name == "deterministic") {
+              if (value.kind != JsonValue::Bool) {
+                p.error = at + ".deterministic is true or false";
+                return p;
+              }
+              want.deterministic = value.yes ? 1 : 0;
+              continue;
             }
             if (value.kind != JsonValue::Str) {
               p.error = at + "." + name + " is a string";

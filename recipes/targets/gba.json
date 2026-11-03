@@ -26,6 +26,9 @@
     "depth": 15,
     "colours": 512,
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "GBATEK: 240x160 LCD, 15-bit colour, 256 BG + 256 OBJ palette entries in tile modes; ARM7TDMI at 16.78 MHz, no FPU"
   },
   "wordBits": 32,

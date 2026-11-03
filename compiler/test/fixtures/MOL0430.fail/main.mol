@@ -1,0 +1,5 @@
+// expect: MOL0430 line 4
+module fixture
+fn f() -> f64 {
+  return now
+}

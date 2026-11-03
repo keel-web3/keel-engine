@@ -26,6 +26,9 @@
     "depth": 2,
     "colours": 4,
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "Pan Docs: Specifications (160x144 LCD, SM83 at 4.19 MHz, no FPU), Palettes (2-bit shades, BGP and two OBP: 4 on screen)"
   },
   "wordBits": 8,

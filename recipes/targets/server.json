@@ -26,6 +26,9 @@
     "depth": "none",
     "colours": "none",
     "handheld": false,
+    "clock": true,
+    "entropy": true,
+    "deterministic_only": false,
     "source": "A game server draws nothing; 64-bit, CPU varies"
   },
   "lane": "open",

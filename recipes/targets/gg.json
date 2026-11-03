@@ -26,6 +26,9 @@
     "depth": 12,
     "colours": 32,
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "SMS Power!: Game Gear VDP (a 160x144 window of the 256x192 mode, 12-bit CRAM of 32 entries), Z80 at 3.58 MHz"
   },
   "wordBits": 8,

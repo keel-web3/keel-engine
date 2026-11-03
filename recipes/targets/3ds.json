@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "3dbrew: top screen 400x240, ARM11 MPCore with VFPv2, PICA200 with vertex shaders and a fixed fragment stage; runtime_fixed.cpp draws the top screen RGB8"
   },
   "lane": "homebrew",

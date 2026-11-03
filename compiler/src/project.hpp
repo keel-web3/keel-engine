@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "ast.hpp"
+#include "determinism.hpp"
 #include "diag.hpp"
 #include "types.hpp"
 
@@ -56,6 +57,8 @@ struct GenerateLine {
 
 struct Project {
   std::string target;        // The target applied, or empty.
+  Determinism determinism;   // molten.json's "deterministic", for the machine this build is for. load_project sets it.
+  std::vector<Span> live_reads;  // Filled by the checker: each `now` and `entropy()` it let a rule or an on read.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
   std::vector<std::string> sections;  // The `target` sections applied, class first, as written: ["early3d", "ps1"].

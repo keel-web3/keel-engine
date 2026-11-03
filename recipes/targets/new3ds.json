@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "3dbrew: as the 3DS, four ARM11 cores at 804 MHz; top screen 400x240, PICA200 fixed fragment stage"
   },
   "lane": "homebrew",

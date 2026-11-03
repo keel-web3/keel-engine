@@ -26,6 +26,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": true,
+    "clock": false,
+    "entropy": false,
+    "deterministic_only": false,
     "source": "PSPDev / psdevwiki: 480x272 LCD, Allegrex with FPU and VFPU, the GE is fixed-function; runtime_fixed.cpp sets a 480x272 frame"
   },
   "lane": "open",

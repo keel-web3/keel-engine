@@ -1,0 +1,3 @@
+// expect: MOL0430 line 3
+module fixture
+const START: f64 = now

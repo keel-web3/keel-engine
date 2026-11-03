@@ -75,7 +75,11 @@ struct Slice {
   std::string exe;
   std::string source;  // sha256 of every source it was built from.
   std::vector<ProbeNumber> numbers;  // A probe build: every number it can change.
+  bool deterministic = true;  // molten.json's "deterministic" for this build. False: a replay plays, and proves nothing.
 };
+
+// What a replay of a game that isn't deterministic is, in `replay`, `test` and their --json.
+inline const char* const kNotAProof = "not a proof (deterministic: false)";
 
 // Reports its own errors, and returns -1 when it could carry on, or the exit code when it couldn't.
 int build_slice(const std::string& entry, bool json, Slice& out, bool probe = false);

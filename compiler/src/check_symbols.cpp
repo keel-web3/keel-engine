@@ -157,7 +157,52 @@ const Type* Checker::decl_type(Decl& d) {
 }
 
 void Checker::banned_decl(const std::string& name, const Span& span) {
+  if (name == "entropy") {
+    d_.add(Code::MOL0406, span, "`entropy` is the one source of real randomness, so nothing else takes its name");
+    return;
+  }
   banned_use(name, span, false);
+}
+
+std::string Checker::place_name() const {
+  const DK owner = c_.owner != nullptr ? c_.owner->kind : DK::Module;
+  switch (c_.where) {
+    case Where::Fn:
+      if (owner == DK::Recipe) return "a recipe";
+      if (owner == DK::Space) return "a space";
+      if (c_.piece != nullptr && c_.piece->kind == DK::Const) return "a const";
+      return "a fn, which is pure";
+    case Where::Always: return "an always line";
+    case Where::Action: return "an action";
+    default: break;
+  }
+  if (owner == DK::Screen) return "a screen";
+  if (owner == DK::Recipe) return "a recipe";
+  if (owner == DK::Space) return "a space";
+  return "a let or a starting value";
+}
+
+bool Checker::live_read(bool clock, const Span& span) {
+  const Determinism& det = p_.determinism;
+  const std::string word = clock ? "`now`" : "`entropy()`";
+  const Code banned = clock ? Code::MOL0405 : Code::MOL0406;
+  const std::string what = clock ? " reads the wall clock" : " isn't seeded";
+  if (det.value) {
+    if (det.from == "forced by target") d_.add(banned, span, word + what + ", and " + det.label + " is always deterministic");
+    else d_.add(banned, span, word + what + ", and this game is deterministic: " + det.why);
+    return true;
+  }
+  if (!c_.live) {
+    d_.add(Code::MOL0430, span, word + " is read only in a rule or an on, and this is " + place_name() + ": pass the value in");
+    return true;
+  }
+  if (clock ? !det.clock : !det.entropy) {
+    d_.add(Code::MOL0523, span, word + (clock ? " needs a wall clock" : " needs real randomness") + ", and " + det.label + " (" + det.machine +
+                                    ") has none Molten can read: its profile says " + (clock ? "clock" : "entropy") + ": false");
+    return true;
+  }
+  p_.live_reads.push_back(span);
+  return false;
 }
 
 bool Checker::banned_use(const std::string& name, const Span& span, bool field) {

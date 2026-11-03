@@ -415,6 +415,18 @@ const Type* Checker::check_call(Expr& e, const Type* want) {
     d_.add(Code::MOL0510, callee.span, "`" + name + "` differs between GPUs: use an exact one of your own, or a table");
     return t_.error();
   }
+  if (name == "now") {
+    d_.add(Code::MOL0314, callee.span, "`now` is a value: read it as `now`, with no ()");
+    return t_.error();
+  }
+  // `entropy()`: 32 random bits from the machine, unseeded, as a u32 like a hash. Only where the game isn't deterministic.
+  if (name == "entropy") {
+    if (!arg_count(e, 0, name)) return t_.error();
+    if (live_read(false, callee.span)) return t_.error();
+    e.ref = Ref::Builtin;
+    e.text = name;
+    return t_.builtin("u32");
+  }
   if (banned_use(name, callee.span, false)) return t_.error();
   for (const Local& l : c_.locals) {
     if (l.name == name) {

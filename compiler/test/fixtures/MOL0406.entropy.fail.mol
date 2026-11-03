@@ -1,0 +1,10 @@
+// expect: MOL0406 line 8
+module fixture
+kind A {
+  tier core
+  key id: u32
+  var roll: u32 = 0
+  rule stamp {
+    roll = entropy()
+  }
+}

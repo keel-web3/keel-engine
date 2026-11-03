@@ -356,7 +356,11 @@
         },
         {
           "name": "variable.language.clock.molten",
-          "match": "(?<!\\.)\\b(tick|TICK|input)\\b"
+          "match": "(?<!\\.)\\b(tick|TICK|input|now)\\b"
+        },
+        {
+          "name": "support.function.builtin.entropy.molten",
+          "match": "(?<!\\.)\\b(entropy)\\b(?=\\s*\\()"
         },
         {
           "name": "support.type.primitive.molten",

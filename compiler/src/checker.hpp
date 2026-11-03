@@ -31,6 +31,7 @@ struct Ctx {
   Decl* row_face = nullptr;  // inside `.where(...)`, the face whose columns are in scope
   Where where = Where::Value;
   bool sim = true;  // false inside a screen
+  bool live = false;  // A rule or an on: the one place `now` and `entropy()` are read, when the game isn't deterministic.
   std::vector<Local> locals;
   std::vector<size_t> scopes;
   std::vector<std::string> facts;  // Paths known not to be none.
@@ -57,6 +58,8 @@ class Checker {
   const Type* decl_type(Decl& d);
   void banned_decl(const std::string& name, const Span& span);
   bool banned_use(const std::string& name, const Span& span, bool field);
+  bool live_read(bool clock, const Span& span);  // `now` (clock) or `entropy()`: true when it's refused, and says why.
+  std::string place_name() const;                // What's being checked, in words: "a fn", "a recipe", "a let".
   Decl* find_member(const std::string& name) const;
   Decl* find_in(Decl* block, const std::string& name) const;
   const Type* member_type(Decl& m);

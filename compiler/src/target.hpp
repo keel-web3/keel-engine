@@ -13,6 +13,8 @@ void expand_anims(Module& module, Diagnostics& diags);
 // Set once a command knows it. load_project applies it, so every tool sees the same game.
 void set_active_target(const std::string& name);
 const std::string& active_target();
+// The machine a build is for, by profile id, once set_active_build or set_active_section named one. Empty otherwise.
+const std::string& active_machine();
 // A console inside a class: load_project applies its `target` block on top of the class's cut. Empty for none.
 void set_active_fix(const std::string& name);
 const std::string& active_fix();

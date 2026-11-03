@@ -1,4 +1,5 @@
 // `molten targets`, and the files behind it: profiles, classes and packs.
+#include "determinism.hpp"
 #include "project_file.hpp"
 #include "targets.hpp"
 
@@ -395,6 +396,8 @@ int run_targets(const Args& a) {
     return 0;
   }
   bool probe = a.opt("probe") == "yes" || a.check;
+  // "deterministic" per target, for the project here: an entry's own molten.json, or the one above this folder.
+  const ProjectFile layout = find_project_file(a.plain.size() == 1 ? a.plain[0] : ".");
   JsonValue out;
   JsonValue& targets = out.set("targets");
   targets.kind = JsonValue::Arr;
@@ -410,6 +413,11 @@ int run_targets(const Args& a) {
     if (!section.empty()) v.set("section") = json_text(section);
     if (a.opt("facts") == "yes") v.set("facts") = t.facts;
     v.set("generateDefault") = json_text(t.generate);
+    const Determinism det = determinism_for(layout.error.empty() ? layout : ProjectFile{}, &t);
+    v.set("deterministic").kind = JsonValue::Bool;
+    v.set("deterministic").yes = det.value;
+    v.set("deterministicFrom") = json_text(det.from);
+    v.set("deterministicWhy") = json_text(det.why);
     if (a.plain.size() == 1) {
       // Every target, not only a shared cut's: a group reaches a modern target too, in `check` and here.
       set_active_build(t.cls, t.id);
@@ -456,7 +464,7 @@ int run_targets(const Args& a) {
     std::puts(write_json(out).c_str());
     return 0;
   }
-  std::printf("%-14s %-14s %-9s %-22s %s\n", "target", "class", "lane", "toolchain", "proven");
+  std::printf("%-14s %-14s %-9s %-15s %-22s %s\n", "target", "class", "lane", "deterministic", "toolchain", "proven");
   for (const JsonValue& v : targets.items) {
     std::string proven;
     for (const JsonValue& p : v.find("proven")->items) proven += (proven.empty() ? "" : "; ") + p.text;
@@ -467,7 +475,9 @@ int run_targets(const Args& a) {
       proven += ", tools install on first use" + std::string(bytes > 0 ? " (" + std::to_string((bytes + 500000) / 1000000) + " MB)" : "");
     }
     std::string lane = v.find("locked")->yes ? "locked" : v.str("lane");
-    std::printf("%-14s %-14s %-9s %-22s %s\n", v.str("id").c_str(), v.str("class").c_str(), lane.c_str(), v.str("present").c_str(), proven.c_str());
+    const std::string from = v.str("deterministicFrom");
+    std::string det = std::string(v.find("deterministic")->yes ? "true" : "false") + (from == "forced by target" ? ", forced" : from == "target override" ? ", override" : "");
+    std::printf("%-14s %-14s %-9s %-15s %-22s %s\n", v.str("id").c_str(), v.str("class").c_str(), lane.c_str(), det.c_str(), v.str("present").c_str(), proven.c_str());
   }
   return 0;
 }

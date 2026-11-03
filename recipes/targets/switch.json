@@ -28,6 +28,9 @@
     "depth": 24,
     "colours": "any",
     "handheld": true,
+    "clock": true,
+    "entropy": true,
+    "deterministic_only": false,
     "source": "Nintendo: Switch tech specs (a handheld with a dock), NVIDIA Tegra X1; the modern class draws at the device's size"
   },
   "lane": "licensed",
