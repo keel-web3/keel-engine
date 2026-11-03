@@ -171,7 +171,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         section: t.section ?? null,
         sections: t.sections ?? null,
         sectionNote: t.sectionNote ?? null,
-        viewport: !!t.viewport,
+        viewport: !!t.viewport && !(emulators[t.tester]?.env && process.env[emulators[t.tester].env]), // a named emulator means its window
         viewportWhy: t.viewportWhy ?? null,
         ...state(t),
       })),

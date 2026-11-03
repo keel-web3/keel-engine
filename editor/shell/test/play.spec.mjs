@@ -141,7 +141,8 @@ test('a Game Boy Color game plays inside the viewport, at its own resolution, an
   test.skip(process.platform !== 'darwin' || !fs.existsSync(gbdk), 'needs GBDK and a Mac')
   test.setTimeout(300000)
   fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'gbc_game.mol', targets: ['gbc'], default: 'gbc' }))
-  await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-set', { id: 'gbc', default: true }))
+  await quit(app) // without the stand-in emulator, which would keep it in a window
+  ;({ app, page } = await launch(p, { KEEL_PLAY_GBC: '' }))
   const gbc = (await stateOf()).targets.find((t) => t.id === 'gbc')
   test.skip(!gbc.viewport, `gbc doesn't play in the viewport here: ${gbc.viewportWhy}`)
   const r = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-start', 'gbc'))
@@ -154,8 +155,12 @@ test('a Game Boy Color game plays inside the viewport, at its own resolution, an
   const css = await canvas.evaluate((c) => [parseFloat(c.style.width) * devicePixelRatio / 160, parseFloat(c.style.height) * devicePixelRatio / 144])
   expect(css[0]).toBe(Math.round(css[0])) // a whole-number scale
   expect(css[0]).toBe(css[1])
+  // The game draws: more than the boot screen's one colour.
+  const colours = () => canvas.evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 4) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); return seen.size })
+  await expect.poll(colours, { timeout: 60000 }).toBeGreaterThan(1)
   await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'k 1 Right'))
   await page.evaluate(() => window.require('electron').ipcRenderer.send('play-input', 'k 0 Right'))
+  if (process.env.KEEL_SHOTS) await new Promise((ok) => setTimeout(ok, 8000)) // past the boot logo, into the game
   if (process.env.KEEL_SHOTS) await page.getByTestId('Viewport').screenshot({ path: path.join(process.env.KEEL_SHOTS, 'gbc-play-viewport.png') }).catch(() => {})
   await page.getByTestId('play').click()
   await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')

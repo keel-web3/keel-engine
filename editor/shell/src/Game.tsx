@@ -93,7 +93,7 @@ export function Game() {
       <canvas ref={canvas} class="game-pic" tabIndex={0} data-testid="game-picture" onKeyDown={key(true)} onKeyUp={key(false)} onPointerUp={click} onBlur={release} />
       {!inEditor() && <div class="game-idle">{play.value?.state === 'building' ? 'Building…' : 'Press Play to run the game here'}</div>}
       <div class="game-bar">
-        <select aria-label="Aspect" data-testid="game-aspect" value={aspect.value} onChange={(e: Event) => { aspect.value = (e.currentTarget as HTMLSelectElement).value; try { localStorage.setItem('keel.game.aspect', aspect.value) } catch {} }}>
+        <select hidden={!!(play.value as any)?.pixel} aria-label="Aspect" data-testid="game-aspect" value={aspect.value} onChange={(e: Event) => { aspect.value = (e.currentTarget as HTMLSelectElement).value; try { localStorage.setItem('keel.game.aspect', aspect.value) } catch {} }}>
           {aspects.map(([n]) => <option key={n} value={n}>{n}</option>)}
         </select>
         <span class="sp" />

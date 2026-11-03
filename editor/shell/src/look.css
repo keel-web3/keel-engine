@@ -182,6 +182,7 @@
 .game-idle{position:absolute;inset:0;display:grid;place-items:center;color:var(--tx3);font-size:12px;pointer-events:none}
 .game-bar{position:absolute;left:0;right:0;top:0;height:26px;display:flex;align-items:center;gap:8px;padding:0 8px;background:var(--surf);border-bottom:1px solid var(--line);font-size:11px;z-index:1}
 .game-bar select{width:132px;height:20px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
+.game-bar .sp{flex:1}
 .game-bar button{width:24px;height:20px;background:none;color:var(--tx2)}
 .game-bar button:disabled{opacity:.35}
 /* Play, Pause and Step: one group, as in Unity. */
