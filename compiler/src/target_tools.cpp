@@ -24,6 +24,8 @@ namespace fs = std::filesystem;
 
 namespace molten {
 
+std::string exe_path();
+
 namespace {
 
 // SHA-256 over a stream, so a large download is checked without holding it.
@@ -164,6 +166,8 @@ bool marker_matches(const fs::path& dir, const ToolPin& pin, const std::vector<T
     if (got->items[i].str("sha256") != files[i].sha256) return false;
   }
   std::error_code ec;
+  // A tester with a live mode isn't whole without it: one installed before it had one is stale, and update builds it.
+  if (!pin.live.empty() && !fs::exists(dir / pin.live, ec)) return false;
   return check_of(pin).empty() || fs::exists(dir / check_of(pin), ec);
 }
 
@@ -382,6 +386,7 @@ int install_one(const TargetProfile& t, const TargetList& list, const ToolPin& p
     }
   }
   if (!check_of(pin).empty() && !fs::exists(stage / check_of(pin), ec)) return give_up("unpack", label_of(pin) + " has no " + check_of(pin) + " after it unpacked");
+  if (!pin.live.empty() && !fs::exists(stage / pin.live, ec)) return give_up("build", label_of(pin) + " has no " + pin.live + ", its live mode, after it built");
   JsonValue marker;
   marker.set("format") = json_text("keel-tool@1");
   marker.set("id") = json_text(pin.id);
@@ -428,6 +433,8 @@ JsonValue state_json(const ToolPin& pin, const ToolState& st) {
   if (!st.dir.empty()) v.set("dir") = json_text(st.dir);
   // What to launch: for a player, the program itself, which for a Mac app is the binary inside its bundle.
   if (pin.role == "player" && st.state == "installed" && !check_of(pin).empty()) v.set("exe") = json_text((fs::path(st.dir) / check_of(pin)).string());
+  // And a tester's live mode, which plays in the editor's viewport.
+  if (pin.role == "tester" && st.state == "installed" && !pin.live.empty()) v.set("live") = json_text((fs::path(st.dir) / pin.live).string());
   if (!st.why.empty()) v.set("why") = json_text(st.why);
   return v;
 }
@@ -500,6 +507,32 @@ std::vector<std::string> users_of(const TargetList& list, const std::string& id,
     }
   }
   return out;
+}
+
+// The tester that plays live here, or null and why not: no tester pinned for this machine, or one with no live mode yet.
+const ToolPin* viewport_tester(const TargetProfile& t, const TargetList& list, std::string& why) {
+  const ToolPin* tester = nullptr;
+  for (const ToolPin& p : t.tools) {
+    if (tester == nullptr && p.role == "tester") tester = &p;
+  }
+  if (tester == nullptr) {
+    why = "no tester pin for this platform: " + t.label + " pins none";
+    return nullptr;
+  }
+  ToolState st = pin_state(*tester, t, list);
+  if (st.state == "locked") {
+    why = st.why;
+    return nullptr;
+  }
+  if (st.state != "installed" && st.state != "missing" && st.state != "stale") {
+    why = "no tester pin for this platform: " + st.why;
+    return nullptr;
+  }
+  if (tester->live.empty()) {
+    why = "the tester has no live mode yet: " + label_of(*tester) + " plays only for the gate, so " + t.label + " plays in its player's window";
+    return nullptr;
+  }
+  return tester;
 }
 
 }  // namespace
@@ -702,6 +735,12 @@ void tools_json(const TargetProfile& t, const TargetList& list, JsonValue& v) {
     v.set("testerReady").kind = JsonValue::Bool;
     v.set("testerReady").yes = tester_ok && tester_ready(t);
   }
+  // Play in the viewport: the target's own tester, live, on this machine. `molten play T ROM --frames FILE` installs it.
+  std::string why;
+  const ToolPin* tester = viewport_tester(t, list, why);
+  v.set("viewport").kind = JsonValue::Bool;
+  v.set("viewport").yes = tester != nullptr;
+  if (tester == nullptr) v.set("viewportWhy") = json_text(why);
 }
 
 int run_tools(const Args& a) {
@@ -818,17 +857,84 @@ int run_tools(const Args& a) {
   return code;
 }
 
+namespace {
+
+// What the build beside a ROM was seeded with: a cut's game.c starts `#define MOLTEN_SEED 7UL`.
+std::string seed_beside(const std::string& rom) {
+  std::ifstream in(fs::path(rom).parent_path() / "game.c");
+  std::string line;
+  if (!std::getline(in, line) || line.rfind("#define MOLTEN_SEED ", 0) != 0) return "";
+  std::string seed = line.substr(20);
+  while (!seed.empty() && !std::isdigit(static_cast<unsigned char>(seed.back()))) seed.pop_back();
+  return seed;
+}
+
+// `molten play T ROM --frames FILE`: the target's tester, live, drawing into FILE for the editor's viewport and taking
+// its keys and tape lines on stdin. It's installed first if it isn't. A live program takes
+//   LIVE --frames FILE --target T --sha256 HEX [--seed N] [--molten MOLTEN --entry ENTRY] ROM
+// and with --entry, `d` digests the tape so far through this molten, and a tape it saves names the entry.
+int play_live(const Args& a, const TargetProfile& t, const TargetList& list, const std::string& rom) {
+  std::string why;
+  const ToolPin* pin = viewport_tester(t, list, why);
+  if (pin == nullptr) return tool_error(Code::MOL0601, t.source, t.label + " can't play in the viewport here: " + why, a.json);
+  ToolState st = pin_state(*pin, t, list);
+  if (st.state == "missing" || st.state == "stale") {
+    ToolsOut out;
+    out.json = a.json;
+    out.to = stderr;
+    if (ensure_tools(t, list, "tester", out) == kToolsFailed) return tool_error(Code::MOL0601, t.source, label_of(*pin) + " didn't install: see above", a.json);
+    st = pin_state(*pin, t, list);
+  }
+  if (st.state != "installed") return tool_error(Code::MOL0601, t.source, st.why.empty() ? label_of(*pin) + " isn't installed" : st.why, a.json);
+  std::error_code ec;
+  const std::string exe = (fs::path(st.dir) / pin->live).string();
+  const std::string frames = fs::absolute(a.opt("frames"), ec).string();
+  std::vector<std::string> words = {exe, "--frames", frames, "--target", t.id, "--sha256", file_sha256(rom)};
+  if (std::string seed = seed_beside(rom); !seed.empty()) words.insert(words.end(), {"--seed", seed});
+  if (!a.opt("entry").empty()) {
+    const std::string entry = fs::absolute(a.opt("entry"), ec).string();
+    if (!fs::is_regular_file(entry, ec)) return tool_error(Code::MOL0603, a.opt("entry"), "no entry is at " + a.opt("entry"), a.json);
+    words.insert(words.end(), {"--molten", exe_path(), "--entry", entry});
+  }
+  words.push_back(rom);
+  if (a.json) {
+    JsonValue v;
+    v.set("event") = json_text("play");
+    v.set("target") = json_text(t.id);
+    v.set("tool") = json_text(pin->id);
+    v.set("version") = json_text(pin->version);
+    v.set("exe") = json_text(exe);
+    v.set("rom") = json_text(rom);
+    v.set("frames") = json_text(frames);
+    std::fputs((write_json(v) + "\n").c_str(), stderr);
+  } else {
+    std::fprintf(stderr, "playing %s in %s, live, for the viewport\n", rom.c_str(), label_of(*pin).c_str());
+  }
+  std::fflush(stdout);
+  std::fflush(stderr);
+  // As with the player, the tester takes this process over: the editor's pipes and its stop reach it directly.
+  std::vector<char*> argv;
+  for (std::string& w : words) argv.push_back(w.data());
+  argv.push_back(nullptr);
+  execv(exe.c_str(), argv.data());
+  return tool_error(Code::MOL0601, exe, label_of(*pin) + " wouldn't start: " + std::strerror(errno), a.json);
+}
+
+}  // namespace
+
 int run_play(const Args& a) {
   const TargetList& list = target_list();
   if (list.folder.empty()) return tool_error(Code::MOL0603, "recipes/targets", "no target profiles found: set KEEL_TARGETS_DIR", a.json);
   if (!list.problem.empty()) return tool_error(Code::MOL0603, list.problem, "a target file wouldn't read", a.json);
-  if (a.plain.size() != 2 || !a.bad.empty()) return usage("molten play TARGET ROM [--json]", a.json);
+  if (a.plain.size() != 2 || !a.bad.empty()) return usage("molten play TARGET ROM [--frames FILE [--entry ENTRY]] [--json]", a.json);
   int code = 0;
   const TargetProfile* t = target_named(a, list, a.plain[0], code);
   if (t == nullptr) return code;
   std::error_code ec;
   const std::string rom = fs::absolute(a.plain[1], ec).string();
   if (!fs::is_regular_file(rom, ec)) return tool_error(Code::MOL0603, a.plain[1], "no ROM is at " + a.plain[1] + ": build it first", a.json);
+  if (!a.opt("frames").empty()) return play_live(a, *t, list, rom);
+  if (!a.opt("entry").empty()) return usage("--entry goes with --frames: it's the game a viewport tape replays", a.json);
   const ToolPin* pin = nullptr;
   for (const ToolPin& p : t->tools) {
     if (pin == nullptr && p.role == "player") pin = &p;

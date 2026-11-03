@@ -102,6 +102,9 @@ static const char* const kHelp =
     "                                           on first use; --json streams keel-tools@1\n"
     "molten play TARGET ROM [--json]            the ROM in the target's pinned player, installed first if it isn't; molten becomes\n"
     "                                           the player, so stopping this process stops the game\n"
+    "molten play TARGET ROM --frames FILE [--entry ENTRY] [--json]   its tester, live, for the editor's viewport: frames into\n"
+    "                                           FILE and keys and tapes on stdin, as a desktop build with KEEL_EDITOR_FRAMES; a tape\n"
+    "                                           it saves is a replay of ENTRY\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {

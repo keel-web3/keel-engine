@@ -48,6 +48,7 @@ What installs on first use, into `~/.keel/tools/<id>/<version>`, or `KEEL_TOOLS_
 | `build` | A shell line run where it unpacked, before it moves into place. `MOLTEN_TESTERS` is `compiler/testers` |
 | `needs` | Commands `build` runs, checked first |
 | `check` | A file a whole install has, or one by platform, as `{"darwin-arm64": "SameBoy.app/Contents/MacOS/SameBoy", "windows-x64": "sameboy.exe"}`. A player's is the program to launch: `molten targets --json` and `molten tools list T --json` give it as `exe` once it's installed |
+| `live` | A tester's live mode: a program its `build` makes beside `check`, which plays for the editor's viewport. `molten play T ROM --frames FILE` runs it, and `molten targets --json` gives `viewport` true for a target whose tester has one and runs here, and `viewportWhy` for the rest. An install without it is stale |
 | `env` | When this is set, as `GBDK_HOME`, that copy is used and nothing installs |
 | `from` | Where each pin came from |
 | `gap` | Why nothing is pinned yet. A tool with no `assets` must have one |

@@ -164,6 +164,7 @@ ToolPin read_tool(const JsonValue& v) {
   p.build = v.str("build");
   p.gap = v.str("gap");
   p.from = v.str("from");
+  p.live = v.str("live");
   if (const JsonValue* needs = v.find("needs")) {
     for (const JsonValue& n : needs->items) p.needs.push_back(n.text);
   }
