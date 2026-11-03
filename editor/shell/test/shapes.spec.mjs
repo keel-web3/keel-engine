@@ -46,7 +46,7 @@ test('a bad node is refused with the reason, and the rest still draws', async ()
 })
 
 test('the Shapes panel places one, and the Inspector edits it as an undoable edit', async () => {
-  await page.locator('.dtab', { hasText: /^Shapes$/ }).dispatchEvent('pointerdown')
+  await page.locator('.dtab', { hasText: /^Shapes$/ }).click()
   await page.getByTestId('add-cylinder').click()
   await expect.poll(() => page.evaluate(() => window.__keel.doc.value.objects['cylinder-1']?.shape?.shape)).toBe('cylinder')
   await expect(page.getByTestId('shape-fields')).toBeVisible()
