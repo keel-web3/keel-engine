@@ -1,12 +1,12 @@
-// The Game menu: which game this project plays, builds and sets up for each target. KEEL's own games, ones opened
-// lately, or any .mol file. [private]
+// The Game menu, in developer mode: which game this project plays, builds and sets up for each target. The examples
+// Molten lists, KEEL's own test games, ones opened lately, or any .mol file. [private]
 import { derived, state } from 'weft'
 import { render } from 'weft/dom'
 import { list, refresh } from './Play'
 import { popover } from './popover'
 import { ipc, status } from './store'
 
-type Game = { entry: string; label: string; about: string; kind: 'private' | 'example' | 'recent'; file: string | null; here: boolean }
+type Game = { entry: string; label: string; about: string; kind: 'example' | 'test' | 'recent'; file: string | null; here: boolean }
 type Games = { games: Game[]; privateDir: string; current: string | null }
 
 const games = state<Games | null>(null)
@@ -31,7 +31,7 @@ function Menu({ close }: { close: () => void }) {
   const row = (g: Game) => (
     <button key={g.entry} class={`gm-row${g.entry === games.value?.current ? ' is' : ''}`} data-testid={`game-${g.entry}`} disabled={!g.here} title={g.file ?? ''} onClick={() => open(g.entry, close)}>
       <span class="gm-name">{g.label}{g.entry === games.value?.current && <span class="gm-now"> · open</span>}</span>
-      <span class="gm-about">{g.here ? g.about : g.kind === 'private' ? 'In the private repo. Choose its folder below.' : 'Not found'}</span>
+      <span class="gm-about">{g.here ? g.about : 'Not found'}</span>
     </button>
   )
   const pickFile = async () => {
@@ -44,8 +44,11 @@ function Menu({ close }: { close: () => void }) {
   const of = (kind: Game['kind']) => games.value?.games.filter((g) => g.kind === kind) ?? []
   return (
     <div class="pm gm" data-testid="game-menu">
-      <div class="pm-head">KEEL's games</div>
-      {[...of('private'), ...of('example')].map(row)}
+      <div class="pm-head">Examples</div>
+      {of('example').length === 0 && <div class="pm-empty">None found. The private repo's folder adds its examples.</div>}
+      {of('example').map(row)}
+      <div class="pm-head">KEEL's test games</div>
+      {of('test').map(row)}
       {of('recent').length > 0 && <div class="pm-head">Opened lately</div>}
       {of('recent').map(row)}
       <div class="gm-foot">

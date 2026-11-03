@@ -402,10 +402,10 @@ target gbc {
   check('art: says which sections the build took, class first', JSON.stringify(ps1.sections) === JSON.stringify(['early3d', 'n64', 'ps1']) && ps1.section === 'early3d', JSON.stringify(ps1.sections))
 }
 
-// `molten sections` lists every target section of a game and its modules, with each fix's fields, for the editor to edit.
+// `molten targets ENTRY` lists every target section of a game and its modules, with each fix's fields, for the editor to edit.
 {
-  const r = molten('sections', join(examples, 'early3d_game.mol'), '--json')
-  const all = r.code === 0 ? JSON.parse(r.out).sections : []
+  const r = molten('targets', join(examples, 'early3d_game.mol'), '--json')
+  const all = r.code === 0 ? JSON.parse(r.out).sectionsWritten : []
   const ps1 = all.find((s) => s.name === 'ps1'), cls = all.find((s) => s.name === 'early3d')
   check('sections: lists the class section and the machine sections, with where each is', cls?.class === 'early-3d' && ps1 && !ps1.class && ps1.line === 21 && ps1.file.endsWith('early3d_game.mol') && ps1.shared === false, r.out.slice(0, 400))
   const station = ps1?.fixes[0]
@@ -554,11 +554,11 @@ target gbc {
   check('require: a 3D target with no fog fails, naming it', missing.includes("`target 3d` requires `fog`, and PSP's build has none") && missing.includes('`target psp`'), missing.slice(0, 400))
   check('require: the targets that have it pass', !missing.includes("Nintendo 64's build") && !missing.includes("PlayStation's build") && !missing.includes('Game Boy'), missing.slice(0, 400))
   check('require: a build meets it too', /MOL0521/.test(molten('art', needs, '--target', 'psp').out))
-  const layer = JSON.parse(molten('sections', join(examples, 'scope_game.mol'), '--json').out).sections
+  const layer = JSON.parse(molten('targets', join(examples, 'scope_game.mol'), '--json').out).sectionsWritten
   const wide = layer.find((x) => x.name === '3d'), where = layer.find((x) => x.name === 'where'), every = layer.find((x) => x.name === 'all')
   check('sections: a group says its layer, its filter and the targets it reaches', wide?.layer === 'group' && wide.filter.startsWith('draws in') && wide.reaches.includes('ps1') && !wide.reaches.includes('gbc') && !wide.machine, JSON.stringify(wide))
   check('sections: a where filter as written, and all reaching every target', where?.filter === 'bits <= 8 and height <= 240' && where.reaches.includes('gbc') && every?.layer === 'all' && every.reaches.length > 20, JSON.stringify([where, every?.reaches?.length]))
-  const req = JSON.parse(molten('sections', needs, '--json').out).sections.find((x) => x.name === '3d')
+  const req = JSON.parse(molten('targets', needs, '--json').out).sectionsWritten.find((x) => x.name === '3d')
   check('sections: a require is a piece of its section', req?.pieces.some((x) => x.kind === 'require' && x.name === 'fog'), JSON.stringify(req?.pieces))
 
   // `fix PATH generate: MODE` goes through the layers like any fix, and a cartridge only builds ahead.

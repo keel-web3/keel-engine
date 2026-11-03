@@ -404,3 +404,10 @@
 .sc-where{display:flex;align-items:center;gap:4px}
 .sc-where input.mono{width:200px;height:20px;background:var(--sunk);color:var(--tx);border:1px solid var(--line);border-radius:2px;padding:0 6px;font-size:11px}
 .sc-reach{flex-basis:100%;margin:2px 0 0;font-size:11px}
+/* Source, with what molten lsp says. */
+.src-problems{display:flex;flex-direction:column;border-bottom:1px solid var(--line);max-height:30%;overflow:auto}
+.src-p{text-align:left;background:none;color:#ffc98a;font-size:11px;padding:2px 8px}
+.src-p.err{color:#ff8a8a}
+.src-outline{margin:4px 8px;font-size:11px;background:var(--sunk);color:var(--tx);border:1px solid var(--line)}
+.src-hover{margin:0 8px 4px;padding:6px 8px;background:var(--raise);color:var(--tx);font:11px/1.4 var(--mono);white-space:pre-wrap;border-radius:2px}
+.cl.bad{background:#ff8a8a1a;box-shadow:inset 2px 0 #ff8a8a}

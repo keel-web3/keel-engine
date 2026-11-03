@@ -38,7 +38,7 @@ function lineDiff(a, b) {
 const fixText = (indent, fixPath, fields) => `${indent}fix ${fixPath}${fields.map((f) => ` ${f.name}: ${f.value}`).join('')}`
 
 function makeSetup({ play, userData }) {
-  let found = null // `molten sections` for the game, read again when its files change
+  let found = null // the game's sections as written, read again when its files change
   let foundKey = ''
   const pending = new Map() // a preview by its token: the file, its text before and after, and the copy it was tried in
   let next = 0
@@ -53,9 +53,10 @@ function makeSetup({ play, userData }) {
   async function sections(entry) {
     const key = `${play.keyOf(entry)}|${play.keyOf(path.join(play.examples, 'ship.mol'))}`
     if (found && key === foundKey) return found
-    const r = await json(['sections', entry])
-    if (!r.sections) return { error: first(r) }
-    found = r
+    // `molten targets ENTRY` lists each section as written. A game that doesn't read has none: `check` says why.
+    const r = await json(['targets', entry])
+    if (!r.sectionsWritten) return { error: r.targets ? first(await json(['check', entry])) : first(r) }
+    found = { sections: r.sectionsWritten }
     foundKey = key
     return r
   }
@@ -279,21 +280,21 @@ function makeSetup({ play, userData }) {
 }
 
 /** The games the Game menu offers: KEEL's own space game, its examples, and what was opened lately. */
-function gameList({ play, recent }) {
-  const priv = play.privateDir()
-  // The space game is a Molten project in the private repo now; before that it sat in native/space/molten.
-  const space = priv && !fs.existsSync(path.join(priv, 'games', 'space', 'src', 'game.mol')) && fs.existsSync(path.join(priv, 'native', 'space', 'molten', 'game.mol')) ? '@private/native/space/molten/game.mol' : '@private/games/space/src/game.mol'
-  const ex = (name, label, about) => ({ entry: `@examples/${name}`, label, about, kind: 'example', file: path.join(play.examples, name) })
-  const known = [
-    { entry: space, label: 'Space game', about: 'Fly, fight, trade and dock. The game the engine is built around', kind: 'private', file: priv ? path.join(priv, space.slice(9)) : null },
-    ex('gbc_game.mol', 'Game Boy Color example', 'The space game\'s ships as 8-bit tiles'),
-    ex('early3d_game.mol', 'Early 3D example', 'Ship meshes for PlayStation, N64 and the rest of early 3D'),
-    ex('ship.mol', 'Ship', 'The space game\'s flight, with its own cuts for 8-bit and early 3D'),
-    ex('dock.mol', 'Dock', 'The docking screen, with its own 8-bit and early 3D cuts'),
-  ]
-  const games = known.map((g) => ({ ...g, here: !!g.file && fs.existsSync(g.file) }))
-  const lately = (recent ?? []).filter((e) => !known.some((g) => g.entry === e)).map((e) => ({ entry: e, label: path.basename(e, '.mol'), about: e, kind: 'recent', file: e, here: fs.existsSync(e) }))
-  return { games: [...games, ...lately], privateDir: priv, current: null }
+/** The games to point a project at: the examples `molten examples` lists, each a project with its own entry, then
+ *  KEEL's own test games that write target sections, then the ones opened lately. For developer mode. */
+async function gameList({ play, projects, recent }) {
+  const { examples } = await projects.examples()
+  const known = examples.map((x) => {
+    let entry = null
+    try { entry = path.join(x.folder, JSON.parse(fs.readFileSync(path.join(x.folder, 'molten.json'), 'utf8')).entry) } catch {}
+    return { entry: entry ?? x.folder, label: x.title, about: x.text, kind: 'example', file: entry, here: !!entry && fs.existsSync(entry) }
+  })
+  let tests = []
+  try { tests = fs.readdirSync(play.examples).filter((f) => f.endsWith('.mol') && /^target /m.test(fs.readFileSync(path.join(play.examples, f), 'utf8'))).sort() } catch {}
+  const engine = tests.map((f) => ({ entry: `@examples/${f}`, label: f.replace(/\.mol$/, ''), about: 'A test game in the compiler\'s examples', kind: 'test', file: path.join(play.examples, f), here: true }))
+  const all = [...known, ...engine]
+  const lately = (recent ?? []).filter((e) => !all.some((g) => g.entry === e)).map((e) => ({ entry: e, label: path.basename(e, '.mol'), about: e, kind: 'recent', file: e, here: fs.existsSync(e) }))
+  return { games: [...all, ...lately], privateDir: play.privateDir(), current: null }
 }
 
 module.exports = { makeSetup, gameList, closingLine, lineDiff }

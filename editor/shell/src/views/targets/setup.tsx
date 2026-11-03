@@ -283,7 +283,7 @@ function Result({ l }: { l: () => Layers }) {
   )
 }
 
-export const setupHead = () => <span class="st live">from molten sections</span>
+export const setupHead = () => <span class="st live">from molten targets</span>
 
 export function Setup() {
   onMount(() => { if (!machines.value.length) loadMachines() })

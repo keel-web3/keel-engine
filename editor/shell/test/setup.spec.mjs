@@ -20,7 +20,7 @@ test.beforeAll(async () => {
   scoped = path.join(p.project, 'scope_game.mol')
   fs.copyFileSync(path.join(examples, 'scope_game.mol'), scoped)
   fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'flight.mol', targets: ['browser'], default: 'browser' }))
-  ;({ app, page } = await launch(p))
+  ;({ app, page } = await launch(p, { KEEL_EXAMPLES: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'fixtures', 'examples') }))
   await page.locator('.tab[data-view=targets]').click()
 })
 test.afterAll(async () => { await quit(app) })
@@ -34,18 +34,18 @@ const choose = async (id) => {
   await expect(setup().getByTestId('setup-machine')).toBeVisible({ timeout: 15000 })
 }
 
-test('the Game menu offers KEEL\'s games, and opening one points Play and Targets at it', async () => {
+test('the Game menu offers the examples Molten lists and KEEL\'s test games, and opening one points Play and Targets at it', async () => {
   const popped = app.waitForEvent('window', { timeout: 3000 }).catch(() => null)
   await page.getByTestId('game-pick').click()
   const menu = ((await popped) ?? page).getByTestId('game-menu')
-  for (const name of ['gbc_game.mol', 'early3d_game.mol', 'ship.mol', 'dock.mol']) await expect(menu.getByTestId(`game-@examples/${name}`)).toBeEnabled()
-  // The space game lives in the private repo: it says how to reach it until its folder is chosen.
-  const space = menu.getByTestId('game-@private/games/space/src/game.mol')
-  if (!process.env.KEEL_PRIVATE_DIR) await expect(space).toContainText('Choose its folder below')
+  for (const name of ['gbc_game.mol', 'early3d_game.mol', 'scope_game.mol', 'ship.mol', 'dock.mol']) await expect(menu.getByTestId(`game-@examples/${name}`)).toBeEnabled()
+  // An example from an examples.json, by its title.
+  await expect(menu.locator('.gm-row', { hasText: 'Tiny counter' })).toBeEnabled()
   await expect(menu.getByTestId('game-pick-file')).toBeVisible()
+  await expect(menu.getByTestId('game-private')).toBeVisible()
   if (shots) await menu.screenshot({ path: path.join(shots, 'game-menu.png') })
   await menu.getByTestId('game-@examples/early3d_game.mol').click()
-  await expect(page.getByTestId('game-pick')).toContainText('Early 3D example')
+  await expect(page.getByTestId('game-pick')).toContainText('early3d_game')
   expect(JSON.parse(fs.readFileSync(path.join(p.project, 'play.json'), 'utf8')).entry).toBe('@examples/early3d_game.mol')
 })
 
@@ -220,8 +220,9 @@ test('the space game opens from the private repo, by layer, and nothing of it is
   const popped = app.waitForEvent('window', { timeout: 3000 }).catch(() => null)
   await page.getByTestId('game-pick').click()
   const menu = ((await popped) ?? page).getByTestId('game-menu')
-  await menu.getByTestId('game-@private/games/space/src/game.mol').click()
-  await expect(page.getByTestId('game-pick')).toContainText('Space game')
+  // The private repo's examples.json lists it, and the menu reads that.
+  await menu.locator('.gm-row', { hasText: /space/i }).first().click()
+  await expect.poll(() => JSON.parse(fs.readFileSync(path.join(p.project, 'play.json'), 'utf8')).entry).toBe(game)
   await choose('gbc')
   await expect(setup().getByTestId('setup-final').getByTestId('setup-built-from')).toHaveText('gbc')
   await expect(setup().getByTestId('setup-final').getByTestId('setup-fix-player')).toContainText('from target gbc')
@@ -261,6 +262,16 @@ test('Pipelines: every target against what each section sets, a scope picked the
   // A cell opens its line.
   await speed('gbc').click()
   await expect(page.getByTestId('source').locator('.cl.hit')).toContainText('const SCOUT_SPEED: i32 = 2')
+  // molten lsp: the outline, what a name is, and a problem once the file has one.
+  const src = page.getByTestId('source')
+  await expect(page.getByTestId('source-outline').locator('option', { hasText: 'SCOUT_SPEED' }).first()).toBeAttached({ timeout: 15000 })
+  await src.locator('[data-l="45"] > span').click({ position: { x: 60, y: 6 } })
+  await expect(page.getByTestId('source-hover')).toContainText('SCOUT_SPEED')
+  fs.writeFileSync(scoped, fs.readFileSync(scoped, 'utf8') + '\nconst BROKEN: i32 = nothing_here\n')
+  await page.evaluate(() => window.require('electron').ipcRenderer.emit('play-list', null, {}))
+  await expect(page.getByTestId('source-problems')).toContainText('nothing_here', { timeout: 15000 })
+  await shot('source-lsp', page.getByTestId('source'))
+  fs.writeFileSync(scoped, fs.readFileSync(scoped, 'utf8').replace('\nconst BROKEN: i32 = nothing_here\n', ''))
   // The scope goes to Setup for the next change.
   await pl.getByTestId('pl-use').click()
   await choose('gbc')

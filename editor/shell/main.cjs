@@ -11,6 +11,7 @@ const { makePlay } = require('./play.cjs')
 const { makeSetup, gameList } = require('./setup.cjs')
 const { makeProjects, nameOf } = require('./projects.cjs')
 const { makeWork, defaultNotes } = require('./work.cjs')
+const { makeLsp } = require('./lsp.cjs')
 
 if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox') // containers only
 const startedAt = Date.now()
@@ -312,6 +313,14 @@ const play = makePlay({
 })
 const setup = makeSetup({ play, userData: app.getPath('userData') })
 const projects = makeProjects({ play, settings: () => settings, saveSettings })
+// The code view's language server: Molten's own diagnostics, hover, outline and definitions.
+const lsp = makeLsp({ exe: () => play.moltenExe, env: () => play.moltenEnv(), modulePaths: () => play.moltenEnv().MOLTEN_PATH.split(path.delimiter), tell: (d) => toUi('lsp-diagnostics', d) })
+const lspFile = (file) => setup.source(file).file ? file : null // the game's own files only
+ipcMain.handle('lsp-check', async (_e, file) => { try { return lspFile(file) ? { diagnostics: await lsp.check(file) } : { error: 'Not a file of this game' } } catch (e) { return { error: e.message } } })
+ipcMain.handle('lsp-hover', async (_e, file, line, col) => { try { return lspFile(file) ? await lsp.hover(file, line, col) : null } catch { return null } })
+ipcMain.handle('lsp-symbols', async (_e, file) => { try { return lspFile(file) ? await lsp.symbols(file) : [] } catch { return [] } })
+ipcMain.handle('lsp-definition', async (_e, file, line, col) => { try { return lspFile(file) ? await lsp.definition(file, line, col) : null } catch { return null } })
+app.on('will-quit', () => lsp.stop())
 // The Work view reads KEEL's own repo and the sessions' notes. Developer mode only.
 const work = makeWork({ repo: env.KEEL_WORK_REPO || path.join(__dirname, '..', '..'), notesRoot: () => settings.notesDir || defaultNotes() })
 ipcMain.handle('work-branches', () => work.branches())
@@ -326,7 +335,7 @@ ipcMain.handle('work-notes-pick', async () => {
 ipcMain.on('work-open', (_e, file) => { if (/\.(md|png|jpe?g|gif|webp)$/i.test(file ?? '') && path.resolve(file).startsWith(path.resolve(settings.notesDir || defaultNotes()))) shell.openPath(file) })
 ipcMain.handle('play-targets', () => play.targets())
 // The game this project plays, and the ones it could.
-ipcMain.handle('game-list', async () => ({ ...gameList({ play, recent: settings.recentGames }), current: (await play.targets()).entry ?? null }))
+ipcMain.handle('game-list', async () => ({ ...(await gameList({ play, projects, recent: settings.recentGames })), current: (await play.targets()).entry ?? null }))
 ipcMain.handle('game-open', async (_e, entry) => {
   if (!entry.startsWith('@')) saveSettings({ recentGames: [entry, ...(settings.recentGames ?? []).filter((e) => e !== entry)].slice(0, 8) })
   const r = await play.openGame(entry)

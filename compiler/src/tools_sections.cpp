@@ -1,5 +1,6 @@
-// `molten sections ENTRY`: every `target` section a game and its modules write, where each is, and its fix lines one
-// field at a time, so a tool can show which section set a value and write a change back to its line.
+// `sectionsWritten` in `molten targets ENTRY --json`: every `target` section a game and its modules write, where each
+// is, its layer and the targets it reaches, and its fix lines one field at a time, so a tool can show which section set
+// a value and write a change back to its line.
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -58,18 +59,9 @@ std::string fix_kind(const std::string& path) {
 
 }  // namespace
 
-int run_sections(const Args& a) {
-  if (a.plain.size() != 1) return usage("sections takes an entry .mol", a.json);
-  set_active_build("", "");
-  Project project;
-  Diagnostics diags;
-  if (!load_project({a.plain[0]}, project, diags)) return report(visible(project, diags), a.json, "error", false);
+void sections_written(const Project& project, const std::string& entry, JsonValue& list) {
   std::error_code ec;
-  fs::path home = fs::weakly_canonical(fs::path(a.plain[0]).parent_path().empty() ? fs::path(".") : fs::path(a.plain[0]).parent_path(), ec);
-  JsonValue out;
-  out.set("schema") = json_text("molten-sections@1");
-  out.set("entry") = json_text(a.plain[0]);
-  JsonValue& list = out.set("sections");
+  fs::path home = fs::weakly_canonical(fs::path(entry).parent_path().empty() ? fs::path(".") : fs::path(entry).parent_path(), ec);
   list.kind = JsonValue::Arr;
   for (const auto& m : project.modules) {
     const SourceFile& file = project.files[size_t(m->file)];
@@ -144,16 +136,6 @@ int run_sections(const Args& a) {
       list.items.push_back(s);
     }
   }
-  if (a.json) {
-    std::puts(write_json(out).c_str());
-    return 0;
-  }
-  for (const JsonValue& s : list.items) {
-    std::printf("target %s  %s:%d%s\n", s.str("name").c_str(), s.str("file").c_str(), int(s.find("line")->whole()), s.find("shared")->yes ? "  (shared module)" : "");
-    for (const JsonValue& f : s.find("fixes")->items) std::printf("  fix %s\n", f.str("path").c_str());
-    for (const JsonValue& p : s.find("pieces")->items) std::printf("  %s %s\n", p.str("kind").c_str(), p.str("name").c_str());
-  }
-  return 0;
 }
 
 }  // namespace molten
