@@ -11,6 +11,8 @@ export const selected = state<string>('hull')
 export const current = derived(() => objects.value.find((o) => o.id === selected.value)!)
 export const overlay = state(false)
 export const viewMode = state('lit')
+/** The viewport's light: the editor's work light and floor, or the game's own. */
+export const lightMode = state<'editor' | 'game'>('editor')
 export const playing = state(false)
 export const playhead = state(12)
 export const status = state('Starting viewport')

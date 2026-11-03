@@ -59,3 +59,25 @@ test('the Shapes panel places one, and the Inspector edits it as an undoable edi
   await core(page, 'history.undo', { actor: 'you' })
   await expect.poll(() => page.evaluate(() => window.__keel.doc.value.objects['cylinder-1'].shape.facets)).toBeUndefined()
 })
+
+test('a shape dragged from the panel onto the picture lands on the floor there, and one undo takes it out', async () => {
+  // (Still open from the test before.)
+  await expect(page.getByTestId('add-cone')).toBeVisible()
+  const from = await page.getByTestId('add-cone').boundingBox()
+  const box = await page.getByTestId('Viewport').boundingBox()
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6, { steps: 8 })
+  await expect.poll(() => page.evaluate(() => window.__keel.doc.value.objects['cone-1']?.shape?.shape)).toBe('cone')
+  const first = await page.evaluate(() => window.__keel.doc.value.objects['cone-1'].pos)
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.7, { steps: 8 })
+  await page.mouse.up()
+  // (It follows the pointer across the floor; which way that is in x and z depends on where the camera stands.)
+  await expect.poll(() => page.evaluate(([x, z]) => { const p = window.__keel.doc.value.objects['cone-1'].pos; return Math.hypot(p[0] - x, p[2] - z) }, [first[0], first[2]])).toBeGreaterThan(0.05)
+  const pos = await page.evaluate(() => window.__keel.doc.value.objects['cone-1'].pos)
+  const floor = (await vp({ cmd: 'floor.at', x: 0.5, y: 0.9 })).pos[1]
+  expect(pos[1]).toBeGreaterThan(floor) // standing on the floor, not sunk into it
+  await expect.poll(async () => (await vp({ cmd: 'scene.get' })).selected).toBe('cone-1')
+  await core(page, 'history.undo', { actor: 'you' })
+  await expect.poll(() => page.evaluate(() => window.__keel.doc.value.objects['cone-1'])).toBeUndefined()
+})

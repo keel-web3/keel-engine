@@ -84,7 +84,8 @@ int ios_compile(const std::string& out_dir, const std::string& entry, const Targ
     tool_error(Code::MOL0601, entry, what + ": " + output, a.json);
     return false;
   };
-  const std::string common = " -G Ninja -DCMAKE_BUILD_TYPE=Release -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_APP_GLUE=" + shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(source.string());
+  const std::string common = " -G Ninja -DCMAKE_BUILD_TYPE=Release -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_APP_GLUE=" + shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(source.string()) +
+                             " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());  // always, as on desktop: it's a cache path
 
   // The build machine's half: every shader the game asks for, on a Gfx that draws nothing.
   fs::path host = tree / "host", programs = tree / "programs.json", replay_file = tree / "capture.replay.json";

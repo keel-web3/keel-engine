@@ -27,6 +27,7 @@ struct Asset {
   std::vector<Part> parts;
   std::array<float, 9> colours{0.5f, 0.5f, 0.55f, 0.3f, 0.3f, 0.35f, 0.5f, 0.8f, 1.f}; // hull, trim, glow
   std::array<float, 6> bounds{0, 0, 0, 0, 0, 0};
+  bool matte = false; // hull and trim as plain matte, for shapes and the floor; a recipe's are metal
 };
 /** A thing placed in the scene. */
 struct Placed {
@@ -45,12 +46,16 @@ struct Shared {
   std::vector<Placed> placed;
   uint32_t placedStamp = 0;
   std::string selected; // "" for none
+  std::string held;     // the thing a press is sliding, "" for none
   int selectedPart = -1;
   std::string view = "lit"; // lit, wire or parts
+  std::string light = "editor"; // editor: the floor and a steady work light; game: the engine's own light alone
   std::vector<Input> inputs;
   std::vector<PickAsk> picks;
+  std::vector<PickAsk> floors; // where the floor is under a point, answered like a pick
   bool overlay = false;
   float handles[3][2] = {{0, 0}, {0, 0}, {0, 0}}; // the selected thing's handle tips, fractions of the picture
+  float handleMid[2] = {0, 0};                      // and where they meet
   std::string captureTo;
   std::vector<float> frameMs;
   std::vector<float> workMs; // start of a frame to the picture handed over

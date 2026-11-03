@@ -98,7 +98,7 @@ static std::string sceneJson() {
     out += (first ? "{\"id\":" : ",{\"id\":") + jsonText(o.id) + ",\"key\":" + jsonText(o.key) + "," + b;
     first = false;
   }
-  return out + "],\"overlay\":" + (g.overlay ? "true" : "false") + ",\"selected\":" + jsonText(g.selected) + ",\"selectedPart\":" + std::to_string(g.selectedPart) + ",\"view\":" + jsonText(g.view) + "}";
+  return out + "],\"overlay\":" + (g.overlay ? "true" : "false") + ",\"selected\":" + jsonText(g.selected) + ",\"selectedPart\":" + std::to_string(g.selectedPart) + ",\"held\":" + jsonText(g.held) + ",\"view\":" + jsonText(g.view) + ",\"light\":" + jsonText(g.light) + "}";
 }
 
 static std::string statsJson() {
@@ -151,8 +151,7 @@ static std::string handle(const std::string& line) {
     if (field(line, "scale", tmp)) o->scale = atof(tmp.c_str());
     g.placedStamp++;
   } else if (cmd == "object.clear") {
-    g.placed.clear();
-    g.selected.clear();
+    g.placed.clear(); // the selection stays: the shell sends the scene again after every edit, and it's still picked
     g.placedStamp++;
   } else if (cmd == "object.select") {
     std::string id;
@@ -169,6 +168,8 @@ static std::string handle(const std::string& line) {
     g.overlay = on == "true";
   } else if (cmd == "capture.frame") {
     field(line, "path", g.captureTo);
+  } else if (cmd == "light.mode") {
+    field(line, "mode", g.light);
   } else if (cmd == "view.mode") {
     field(line, "mode", g.view);
   } else if (cmd == "input.click") { // a test's click: the same as the native view's
@@ -186,14 +187,20 @@ static std::string handle(const std::string& line) {
     float a = 0;
     num(line, "axis", a);
     int i = std::clamp((int)a, 0, 2);
-    char b[80];
-    snprintf(b, sizeof b, "{\"x\":%.5f,\"y\":%.5f}", g.handles[i][0], g.handles[i][1]);
+    char b[120];
+    snprintf(b, sizeof b, "{\"x\":%.5f,\"y\":%.5f,\"mid\":[%.5f,%.5f]}", g.handles[i][0], g.handles[i][1], g.handleMid[0], g.handleMid[1]);
     result = b;
   } else if (cmd == "pick") { // answered by the frame loop
     PickAsk p;
     p.rid = rid;
     num(line, "x", p.x); num(line, "y", p.y);
     g.picks.push_back(p);
+    return "";
+  } else if (cmd == "floor.at") { // where a drag from a panel lands, answered by the frame loop
+    PickAsk p;
+    p.rid = rid;
+    num(line, "x", p.x); num(line, "y", p.y);
+    g.floors.push_back(p);
     return "";
   } else if (cmd == "view.rect") {
     float scale = 1, r[4] = {0, 0, 0, 0};
