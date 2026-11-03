@@ -17,6 +17,7 @@
 #include "early3d.hpp"
 #include "format.hpp"
 #include "lower_c.hpp"
+#include "machine_art.hpp"
 #include "target.hpp"
 #include "tools.hpp"
 
@@ -31,10 +32,22 @@ const int kStride = 8;  // Floats a vertex in a recipe's art.
 struct Tri {
   std::array<double, 9> p;
   std::array<uint8_t, 3> rgb;
+  int paint = 0;
+  std::array<double, 3> base{};  // The part's own colour, 0..1, before light.
 };
 
 struct Level {
   std::vector<Tri> tris;
+  // With a target's `art.texture` rules: a place on the sheet's page and a light a vertex, as these machines drew.
+  std::vector<std::array<uint8_t, 6>> uv;
+  std::vector<std::array<uint8_t, 9>> shade;
+  int page = -1;
+};
+
+// One mesh texture page: 4-bit indices, packed, and sixteen machine colours.
+struct Page {
+  std::vector<uint8_t> pixels;
+  std::array<uint16_t, 16> palette{};
 };
 
 struct Baked {
@@ -72,9 +85,11 @@ std::vector<Tri> read_art(const std::vector<float>& art, const std::vector<doubl
       for (size_t j = 0; j < 3; j += 1) t.p[k * 3 + j] = art[(i + k) * kStride + j];
     }
     int code = int(art[i * kStride + 7]);
+    t.paint = code;
     size_t which = code == 0 ? 0 : code == 1 || code == 4 ? 1 : 2;
     std::array<double, 3> colour{0.62, 0.64, 0.70};
     if (colours.size() >= which * 3 + 3) colour = {colours[which * 3], colours[which * 3 + 1], colours[which * 3 + 2]};
+    t.base = colour;
     t.rgb = lit(colour, cross(t.p.data(), t.p.data() + 3, t.p.data() + 6));
     out.push_back(t);
   }
@@ -297,6 +312,143 @@ void bake_sheet(const std::string& plat, const std::vector<Tri>& tris, Baked& b)
   }
 }
 
+// --- Textured meshes, when a target's art rules ask for them. ---
+// A page is cut in three: the top half for faces that look up or down, and two squares below it for the sides and for
+// the front and back. Each triangle takes the face its normal leans to most, so a texel lands where an artist of the
+// time would have boxed it, and a lower level samples the same page through its own merged corners.
+
+struct Box {
+  double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+};
+
+Box box_of(const std::vector<Tri>& tris) {
+  Box b;
+  for (const Tri& t : tris) {
+    for (size_t i = 0; i < 9; i += 1) {
+      b.lo[i % 3] = std::min(b.lo[i % 3], t.p[i]);
+      b.hi[i % 3] = std::max(b.hi[i % 3], t.p[i]);
+    }
+  }
+  return b;
+}
+
+int face_of(const Tri& t) {
+  std::array<double, 3> n = cross(t.p.data(), t.p.data() + 3, t.p.data() + 6);
+  double ax = std::abs(n[0]), ay = std::abs(n[1]), az = std::abs(n[2]);
+  if (ay >= ax && ay >= az) return 0;
+  return ax >= az ? 1 : 2;
+}
+
+std::array<double, 2> page_uv(const Box& b, int face, const double* p, int size) {
+  auto f = [&](int i) { return (p[i] - b.lo[i]) / std::max(b.hi[i] - b.lo[i], 1e-6); };
+  double half = double(size) / 2.0, h = half - 1.0;
+  if (face == 0) return {f(0) * double(size - 1), f(2) * h};
+  if (face == 1) return {f(2) * h, half + (1.0 - f(1)) * h};
+  return {half + f(0) * h, half + (1.0 - f(1)) * h};
+}
+
+// The paint of every triangle of the full recipe, drawn flat into its part of the page. 255 is a texel none covers.
+// Faces both ways along an axis share texels, so the one a chase camera sees wins, as a box map was painted: the top
+// over the bottom, the tail over the nose, and the outermost side. Body axes: y up, z behind the nose.
+std::vector<int> page_paint(const std::vector<Tri>& tris, const Box& b, int size) {
+  std::vector<int> paint(size_t(size) * size_t(size), 255);
+  std::vector<double> best(paint.size(), -1e30);
+  for (const Tri& t : tris) {
+    int face = face_of(t);
+    std::array<double, 3> n = cross(t.p.data(), t.p.data() + 3, t.p.data() + 6);
+    int axis = face == 0 ? 1 : face == 1 ? 0 : 2;
+    double toward = n[size_t(axis)];
+    // Seen side first, then the nearer of it. Sides are mirrored, so there it's the farther out.
+    double front = face == 1 ? 1e6 : toward > 0 ? 1e6 : 0;
+    double reach[3];
+    for (size_t k = 0; k < 3; k += 1) {
+      double c = t.p[k * 3 + size_t(axis)];
+      reach[k] = face == 1 ? std::abs(c) : toward > 0 ? c : -c;
+    }
+    double u[3], v[3];
+    for (size_t k = 0; k < 3; k += 1) {
+      auto at = page_uv(b, face, t.p.data() + k * 3, size);
+      u[k] = at[0];
+      v[k] = at[1];
+    }
+    double area = (u[1] - u[0]) * (v[2] - v[0]) - (v[1] - v[0]) * (u[2] - u[0]);
+    if (area == 0) continue;
+    int x0 = std::max(int(std::floor(std::min({u[0], u[1], u[2]}))), 0), x1 = std::min(int(std::ceil(std::max({u[0], u[1], u[2]}))), size - 1);
+    int y0 = std::max(int(std::floor(std::min({v[0], v[1], v[2]}))), 0), y1 = std::min(int(std::ceil(std::max({v[0], v[1], v[2]}))), size - 1);
+    for (int y = y0; y <= y1; y += 1) {
+      for (int x = x0; x <= x1; x += 1) {
+        double px = x + 0.5, py = y + 0.5;
+        double a0 = ((u[2] - u[1]) * (py - v[1]) - (v[2] - v[1]) * (px - u[1])) / area;
+        double a1 = ((u[0] - u[2]) * (py - v[2]) - (v[0] - v[2]) * (px - u[2])) / area;
+        if (a0 < 0 || a1 < 0 || 1.0 - a0 - a1 < 0) continue;
+        size_t at = size_t(y) * size_t(size) + size_t(x);
+        double score = front + a0 * reach[0] + a1 * reach[1] + (1.0 - a0 - a1) * reach[2];
+        if (score < best[at]) continue;
+        best[at] = score;
+        paint[at] = t.paint;
+      }
+    }
+  }
+  return paint;
+}
+
+Page bake_page(const std::string& plat, const std::vector<Tri>& tris, const Box& box, const art::Design& d, int seed, const art::TextureRules& rules, int size) {
+  art::TexturePage made = art::texture_page(page_paint(tris, box, size), size, d, seed, rules);
+  Page page;
+  for (size_t i = 0; i < made.palette.size() && i < 16; i += 1) page.palette[i] = machine_colour(plat, {made.palette[i][0], made.palette[i][1], made.palette[i][2]});
+  bool high_first = plat == "n64" || plat == "saturn";
+  for (size_t i = 0; i + 1 < made.pixels.size(); i += 2) {
+    int a = made.pixels[i] & 15, b = made.pixels[i + 1] & 15;
+    page.pixels.push_back(uint8_t(high_first ? (a << 4) | b : (b << 4) | a));
+  }
+  return page;
+}
+
+// The page is painted in near-neutral grey, so it carries only the detail: plating, rivets, stripes, glass. Colour is
+// the part's, in the vertex, which is how these machines tinted one texture many ways. kNeutral is the page's grey.
+const int kNeutral = 232;
+
+// Light a vertex, Gouraud style: the normals of the triangles that meet there and face within 60 degrees of this one,
+// against the same fixed sun the flat colours use, times the part's colour. `full` leaves a texel as the page has it.
+void shade_level(Level& level, const Box& box, int size, int full) {
+  const double sx = 0.40, sy = 0.82, sz = 0.41;
+  std::map<std::array<long long, 3>, std::vector<std::array<double, 3>>> at;
+  auto key = [](const double* p) { return std::array<long long, 3>{std::llround(p[0] * 64), std::llround(p[1] * 64), std::llround(p[2] * 64)}; };
+  std::vector<std::array<double, 3>> normals;
+  for (const Tri& t : level.tris) {
+    normals.push_back(cross(t.p.data(), t.p.data() + 3, t.p.data() + 6));
+    for (size_t k = 0; k < 3; k += 1) at[key(t.p.data() + k * 3)].push_back(normals.back());
+  }
+  level.uv.clear();
+  level.shade.clear();
+  for (size_t i = 0; i < level.tris.size(); i += 1) {
+    const Tri& t = level.tris[i];
+    const std::array<double, 3>& own = normals[i];
+    std::array<uint8_t, 6> uv{};
+    std::array<uint8_t, 9> shade{};
+    int face = face_of(t);
+    for (size_t k = 0; k < 3; k += 1) {
+      auto st = page_uv(box, face, t.p.data() + k * 3, size);
+      uv[k * 2] = uint8_t(std::clamp(int(std::lround(st[0])), 0, size - 1));
+      uv[k * 2 + 1] = uint8_t(std::clamp(int(std::lround(st[1])), 0, size - 1));
+      double n[3] = {0, 0, 0};
+      for (const auto& o : at[key(t.p.data() + k * 3)]) {
+        double same = o[0] * own[0] + o[1] * own[1] + o[2] * own[2];
+        // A face seen from its back is the same flat plate; the sun is two-sided, as in lit().
+        if (std::abs(same) < 0.5) continue;
+        double sign = same < 0 ? -1.0 : 1.0;
+        for (int c = 0; c < 3; c += 1) n[c] += sign * o[size_t(c)];
+      }
+      double len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+      double dot = len == 0 ? 1.0 : std::abs(n[0] * sx + n[1] * sy + n[2] * sz) / len;
+      double light = (0.42 + 0.58 * dot) * double(full) * 255.0 / double(kNeutral);
+      for (size_t c = 0; c < 3; c += 1) shade[k * 3 + c] = uint8_t(std::clamp(int(light * t.base[c] + 0.5), 8, 255));
+    }
+    level.uv.push_back(uv);
+    level.shade.push_back(shade);
+  }
+}
+
 std::string numbers(const std::vector<int>& values) {
   std::string out;
   size_t line = 0;
@@ -310,6 +462,8 @@ std::string numbers(const std::vector<int>& values) {
 struct Art {
   std::vector<Level> meshes;
   std::vector<Baked> sheets;
+  std::vector<Page> pages;
+  int page_size = 0;  // 0: flat triangles with their light baked in.
   long long texture_bytes = 0;
   int most_near = 0, most_mesh_tris = 0;
 };
@@ -320,6 +474,10 @@ std::string sheets_header(const Art& art) {
   std::string out = "// Generated by molten: each `fix ... mesh:` level and `view:` sheet, from the real recipe.\n";
   out += "#define MESH_COUNT " + std::to_string(art.meshes.size()) + "\n#define SHEET_COUNT " + std::to_string(art.sheets.size()) + "\n#define SHEET_SIZE " + std::to_string(size) + "\n#define SHEET_BYTES " + std::to_string(size * size / 2) + "\n";
   out += "extern const struct rt_mesh meshes[];\nextern const uint8_t sheet_px[];\nextern const uint32_t sheet_px_size;\nextern const uint16_t sheet_pal[][16];\nextern const uint32_t sheet_at[];\nextern const uint8_t sheet_views[];\nextern const int16_t sheet_reach[];\nextern const int8_t sheet_near[];\nextern const int8_t sheet_far[];\n";
+  if (art.page_size > 0) {
+    out += "#define RT_TEXTURED 1\n#define PAGE_COUNT " + std::to_string(art.pages.size()) + "\n#define PAGE_SIZE " + std::to_string(art.page_size) + "\n#define PAGE_BYTES " + std::to_string(art.page_size * art.page_size / 2) + "\n";
+    out += "extern const uint8_t page_px[];\nextern const uint16_t page_pal[][16];\n";
+  }
   return out;
 }
 
@@ -327,16 +485,35 @@ std::string sheets_data(const Art& art) {
   std::string out = "#include \"rt.h\"\n#include \"sheets.h\"\n";
   std::string table;
   for (size_t i = 0; i < art.meshes.size(); i += 1) {
-    std::vector<int> xyz, rgb;
-    for (const Tri& t : art.meshes[i].tris) {
+    const Level& level = art.meshes[i];
+    std::vector<int> xyz, rgb, uv, shade;
+    for (const Tri& t : level.tris) {
       for (double v : t.p) xyz.push_back(int(std::lround(v * 16.0)));
       for (uint8_t v : t.rgb) rgb.push_back(v);
     }
+    for (const auto& u : level.uv) uv.insert(uv.end(), u.begin(), u.end());
+    for (const auto& l : level.shade) shade.insert(shade.end(), l.begin(), l.end());
     std::string n = std::to_string(i);
     out += "static const int16_t mesh" + n + "_xyz[] = {\n" + numbers(xyz) + "};\nstatic const uint8_t mesh" + n + "_rgb[] = {\n" + numbers(rgb) + "};\n";
-    table += "{mesh" + n + "_xyz, mesh" + n + "_rgb, " + std::to_string(art.meshes[i].tris.size()) + "},\n";
+    std::string textured = "0, 0, -1";
+    if (level.page >= 0) {
+      out += "static const uint8_t mesh" + n + "_uv[] = {\n" + numbers(uv) + "};\nstatic const uint8_t mesh" + n + "_shade[] = {\n" + numbers(shade) + "};\n";
+      textured = "mesh" + n + "_uv, mesh" + n + "_shade, " + std::to_string(level.page);
+    }
+    table += "{mesh" + n + "_xyz, mesh" + n + "_rgb, " + std::to_string(level.tris.size()) + ", " + textured + "},\n";
   }
-  out += "const struct rt_mesh meshes[] = {\n" + (table.empty() ? std::string("{0, 0, 0}") : table) + "};\n";
+  out += "const struct rt_mesh meshes[] = {\n" + (table.empty() ? std::string("{0, 0, 0, 0, 0, -1}") : table) + "};\n";
+  if (art.page_size > 0) {
+    std::vector<int> px;
+    std::string pals;
+    for (const Page& page : art.pages) {
+      px.insert(px.end(), page.pixels.begin(), page.pixels.end());
+      pals += "{";
+      for (uint16_t c : page.palette) pals += std::to_string(c) + ",";
+      pals += "},\n";
+    }
+    out += "const uint8_t page_px[] __attribute__((aligned(16))) = {\n" + numbers(px) + "};\nconst uint16_t page_pal[][16] __attribute__((aligned(16))) = {\n" + pals + "};\n";
+  }
   std::vector<int> px, at, views, reach, near, far;
   std::string palettes;
   for (const Baked& s : art.sheets) {
@@ -357,8 +534,13 @@ std::string sheets_data(const Art& art) {
   return out;
 }
 
-int bake_art(const std::string& entry, const std::string& plat, Project& project, const Args& a, Art& art) {
+int bake_art(const std::string& entry, const std::string& plat, const JsonValue& rules, Project& project, const Args& a, Art& art) {
   std::string target = active_target(), fix = active_fix();
+  const JsonValue* texture = rules.find("texture");
+  art::TextureRules texture_rules = art::texture_rules(texture);
+  if (texture != nullptr) art.page_size = std::clamp(int(texture->num("page", 64)), 16, 128);
+  // Gouraud light that leaves a texel as it is: 128 on a PS1's texture blend, the full 255 on the N64's combiner.
+  const int full = plat == "ps1" ? 128 : 255;
   for (const SpriteFix& f : project.sprites) {
     std::vector<float> floats;
     std::vector<double> colours;
@@ -370,20 +552,42 @@ int bake_art(const std::string& entry, const std::string& plat, Project& project
     set_active_fix(fix);
     if (code != 0) return code;
     std::vector<Tri> tris = read_art(floats, colours);
+    const Box box = box_of(tris);
+    int page = -1;
+    if (art.page_size > 0 && (f.mesh > 0 || f.far > 0)) {
+      int seed = 0;
+      for (const auto& [name, value] : f.args) {
+        if (name == "seed") seed = std::atoi(value.c_str());
+      }
+      page = int(art.pages.size());
+      art::Design grey;
+      grey.hull = grey.trim = grey.glow = {kNeutral, kNeutral, kNeutral};
+      art.pages.push_back(bake_page(plat, tris, box, grey, seed, texture_rules, art.page_size));
+      art.texture_bytes += (long long)art.pages.back().pixels.size() + 32;
+    }
+    auto textured = [&](Level& level) {
+      if (page < 0) return;
+      level.page = page;
+      shade_level(level, box, art.page_size, full);
+    };
     Baked b;
     b.name = f.name;
     b.views = f.view == "four" ? 4 : f.view == "eight" ? 8 : f.view == "sixteen" ? 16 : 1;
     b.size = f.size;
     if (f.mesh > 0) {
-      Level near{level_of(tris, f.mesh)};
+      Level near;
+      near.tris = level_of(tris, f.mesh);
       if (near.tris.empty()) return tool_error(Code::MOL0517, entry, f.name + " won't reach " + std::to_string(f.mesh) + " triangles", a.json);
+      textured(near);
       b.near = int(art.meshes.size());
       art.most_mesh_tris = std::max(art.most_mesh_tris, int(near.tris.size()));
       art.meshes.push_back(std::move(near));
     }
     if (f.far > 0) {
-      Level far{level_of(tris, f.far)};
+      Level far;
+      far.tris = level_of(tris, f.far);
       if (far.tris.empty()) return tool_error(Code::MOL0517, entry, f.name + " won't reach " + std::to_string(f.far) + " triangles", a.json);
+      textured(far);
       b.far = int(art.meshes.size());
       art.meshes.push_back(std::move(far));
     }
@@ -463,7 +667,7 @@ int build_cut(const Job& job, const std::string& entry, const fs::path& dir, Pro
     return report(all_errors(project, found), a.json, "error", false);
   }
   const std::string plat = job.target.machine.count("plat") != 0 ? job.target.machine.at("plat") : job.target.id;
-  int code = bake_art(entry, plat, project, a, b.art);
+  int code = bake_art(entry, plat, job.target.art, project, a, b.art);
   if (code != -1) return code;
   int size = b.art.sheets.empty() ? 32 : b.art.sheets[0].size;
   for (const Baked& s : b.art.sheets) {
@@ -595,7 +799,7 @@ int plan_fit(const Job& job, const std::string& entry, Project& project, const A
   out.limits = {
       {"rom", all.machine.rom, limit("rom"), "bytes of the built image"},
       {"ram", all.machine.ram, limit("ram"), "bytes of data and bss, from the linked program"},
-      {"texture", all.art.texture_bytes, limit("texture"), "bytes of eight-view sheets and their palettes"},
+      {"texture", all.art.texture_bytes, limit("texture"), "bytes of eight-view sheets, mesh texture pages and their palettes"},
       {"tris", used, budget, "triangles of the worst frame, keep times the largest level"},
   };
   return -1;

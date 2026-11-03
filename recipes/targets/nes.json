@@ -51,6 +51,27 @@
     "cflags": "-Wf--no-zp-spill",
     "gamebss": "_GAME"
   },
+  "art": {
+    "style": "8-bit tiles, hand-pixelled",
+    "colour": "nes",
+    "sprite": {
+      "cover": 4,
+      "outline": "outside",
+      "shadow": 70,
+      "rim": 256,
+      "accent": "trim"
+    },
+    "backdrop": {
+      "width": 32,
+      "height": 8,
+      "attr": 16,
+      "tiles": 64,
+      "nebulae": 2,
+      "floor": 150,
+      "stars": 61
+    },
+    "why": "the 2C02's 54 colours, 4 sprite and 4 background palettes of 3 and a shared black, a background palette a 16x16 block, no background flips (NESdev: PPU palettes, attribute tables)"
+  },
   "tools": [
     {
       "id": "gbdk-2020",

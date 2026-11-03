@@ -653,6 +653,7 @@ int main(int argc, char** argv) {
   if (command == "fit") return run_fit(args);
   if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
+  if (command == "art-check") return run_art_check(args);
   if (command == "tools") return run_tools(args);
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);

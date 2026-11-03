@@ -140,6 +140,7 @@ bool read_profile(const JsonValue& v, const std::string& file, TargetProfile& t)
   if (const JsonValue* machine = v.find("machine")) {
     for (const auto& [name, value] : machine->fields) t.machine[name] = value.text;
   }
+  if (const JsonValue* art = v.find("art")) t.art = *art;
   if (const JsonValue* proven = v.find("proven")) {
     for (const JsonValue& p : proven->items) t.proven.push_back(p.text);
   }
