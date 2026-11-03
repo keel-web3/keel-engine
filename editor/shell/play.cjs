@@ -68,7 +68,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const read = () => { try { return { ...quiet, ...JSON.parse(fs.readFileSync(file(), 'utf8')) } } catch { return { ...quiet } } }
   const write = (s) => fs.writeFileSync(file(), JSON.stringify(s, null, 2) + '\n')
   const molten = (args, from) => new Promise((resolve) => {
-    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource(), KEEL_APK_DEBUG: process.env.KEEL_APK_DEBUG ?? '1' }
+    const env = { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter), KEEL_DESKTOP_BUILD: process.env.KEEL_DESKTOP_BUILD || path.join(userData, 'play-tree'), KEEL_IOS_BUILD: process.env.KEEL_IOS_BUILD || path.join(userData, 'play-ios-tree'), KEEL_SDL_SOURCE: sdlSource() }
     const child = execFile(moltenExe, [...args, '--json'], { env, maxBuffer: 1 << 24 }, (_e, stdout) => {
       try { resolve(JSON.parse(stdout)) } catch { resolve({ ok: false, diagnostics: [{ message: `molten gave no answer: ${String(stdout).slice(0, 300)}` }] }) }
     })
@@ -287,9 +287,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     tell({ id, state: 'building' })
     const began = Date.now()
     log({ from: id, kind: 'info', text: `${build ? 'Building' : 'Building to play'} ${t.label} from ${path.basename(entry)}` })
-    // The Android packaging script can't take a space in its path yet, and on a Mac the editor's own folder has one.
-    const builder0 = list.find((x) => x.id === id).builder
-    const dir = phones.kindOf(builder0) === 'android' && userData.includes(' ') ? path.join(require('node:os').tmpdir(), 'keel-play', id) : path.join(userData, 'play', id)
+    const dir = path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
     const r = await molten(['build', '--target', id, entry, '-o', dir, ...(fs.existsSync(replay) ? ['--replay', replay] : [])], id)
