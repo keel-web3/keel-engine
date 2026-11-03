@@ -555,9 +555,9 @@ target gbc {
   check('require: the targets that have it pass', !missing.includes("Nintendo 64's build") && !missing.includes("PlayStation's build") && !missing.includes('Game Boy'), missing.slice(0, 400))
   check('require: a build meets it too', /MOL0521/.test(molten('art', needs, '--target', 'psp').out))
   const layer = JSON.parse(molten('targets', join(examples, 'scope_game.mol'), '--json').out).sectionsWritten
-  const wide = layer.find((x) => x.name === '3d'), where = layer.find((x) => x.name === 'where'), every = layer.find((x) => x.name === 'all')
+  const wide = layer.find((x) => x.name === '3d'), filtered = layer.find((x) => x.name === 'where'), every = layer.find((x) => x.name === 'all')
   check('sections: a group says its layer, its filter and the targets it reaches', wide?.layer === 'group' && wide.filter.startsWith('draws in') && wide.reaches.includes('ps1') && !wide.reaches.includes('gbc') && !wide.machine, JSON.stringify(wide))
-  check('sections: a where filter as written, and all reaching every target', where?.filter === 'bits <= 8 and height <= 240' && where.reaches.includes('gbc') && every?.layer === 'all' && every.reaches.length > 20, JSON.stringify([where, every?.reaches?.length]))
+  check('sections: a where filter as written, and all reaching every target', filtered?.filter === 'bits <= 8 and height <= 240' && filtered.reaches.includes('gbc') && every?.layer === 'all' && every.reaches.length > 20, JSON.stringify([filtered, every?.reaches?.length]))
   const req = JSON.parse(molten('targets', needs, '--json').out).sectionsWritten.find((x) => x.name === '3d')
   check('sections: a require is a piece of its section', req?.pieces.some((x) => x.kind === 'require' && x.name === 'fog'), JSON.stringify(req?.pieces))
 
