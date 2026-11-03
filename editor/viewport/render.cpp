@@ -56,8 +56,9 @@ keel::LayerPaint paintsOf(const Asset& a) {
   auto& c = a.colours;
   keel::LayerPaint p(5);
   p.reserve(5 + kPartHues);
-  p[0] = keel::SlotPaint{role(c[0], c[1], c[2], keel::LookFinish::metal)};
-  p[1] = keel::SlotPaint{role(c[3], c[4], c[5], keel::LookFinish::metal)};
+  const auto finish = a.matte ? keel::LookFinish::matte : keel::LookFinish::metal;
+  p[0] = keel::SlotPaint{role(c[0], c[1], c[2], finish)};
+  p[1] = keel::SlotPaint{role(c[3], c[4], c[5], finish)};
   p[2] = keel::SlotPaint{role(0.16f, 0.26f, 0.36f, keel::LookFinish::metal)};
   p[3] = keel::SlotPaint{role(c[6], c[7], c[8], keel::LookFinish::glow)};
   p[4] = keel::SlotPaint{role(0.11f, 0.12f, 0.15f)};
@@ -87,6 +88,25 @@ LookMesh meshOf(const Asset& a, bool parts = false) {
 }
 
 V3 add(V3 a, V3 b, double k = 1) { return {a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k}; }
+
+constexpr const char* kFloor = "#floor";
+constexpr int kFloorHalf = 40; // metres each way from the middle
+
+/** The ground the editor stands a scene on: metre squares in two greys, so size and distance read. Not picked. At y = 0, or
+ * just under the lowest thing when something reaches below that (a space scene), so it never hides what's there. */
+std::shared_ptr<Asset> floorAsset() {
+  auto a = std::make_shared<Asset>();
+  a->key = a->prefix = kFloor;
+  a->matte = true;
+  a->colours = {0.22f, 0.24f, 0.28f, 0.18f, 0.2f, 0.235f, 0.5f, 0.8f, 1.f};
+  a->art.reserve((size_t)(2 * kFloorHalf) * (2 * kFloorHalf) * 6 * 8);
+  for (int x = -kFloorHalf; x < kFloorHalf; x++) for (int z = -kFloorHalf; z < kFloorHalf; z++) {
+    const float paint = (float)((x + z) & 1), x0 = (float)x, x1 = x0 + 1, z0 = (float)z, z1 = z0 + 1;
+    for (auto [px, pz] : {std::pair{x0, z0}, {x0, z1}, {x1, z1}, {x0, z0}, {x1, z1}, {x1, z0}}) a->art.insert(a->art.end(), {px, 0.f, pz, 0.f, 1.f, 0.f, 0.f, paint});
+  }
+  a->bounds = {(float)-kFloorHalf, 0, (float)-kFloorHalf, (float)kFloorHalf, 0, (float)kFloorHalf};
+  return a;
+}
 
 /** The marks over the picture. They're plain lines, drawn into the finished pixels. */
 struct Canvas {
@@ -118,6 +138,19 @@ double segmentDistance(double x, double y, const std::array<double, 3>& a, const
   return std::hypot(x - a[0] - dx * t, y - a[1] - dy * t);
 }
 
+/** Where the line of sight through a picture pixel meets the level plane y = `level`, in front and within `far`. */
+bool onLevel(const Projection& v, double px, double py, double level, double far, V3& out) {
+  const double w = v.width, h = v.height;
+  const double sx = (px - w / 2) / (w / 2) * v.tan_half_fov * (w / h), sy = -(py - h / 2) / (h / 2) * v.tan_half_fov;
+  V3 d;
+  for (int c = 0; c < 3; c++) d[c] = v.forward[c] + v.right[c] * sx + v.up[c] * sy;
+  if (std::fabs(d[1]) < 1e-9) return false;
+  const double t = (level - v.origin[1]) / d[1];
+  if (t <= 0 || t * std::hypot(d[0], d[1], d[2]) > far) return false;
+  out = add({v.origin[0], v.origin[1], v.origin[2]}, d, t);
+  return true;
+}
+
 }  // namespace
 
 int runRender() {
@@ -144,18 +177,24 @@ int runRender() {
     std::array<float, 32 * 4> bloom{};
     bloom[3 * 4] = 0.6f; bloom[3 * 4 + 1] = 0.8f; bloom[3 * 4 + 2] = 1; bloom[3 * 4 + 3] = 1;
 
-    double yaw = 0.7, pitch = 0.32, dist = 0;
+    double yaw = 0.7, pitch = 0.5, dist = 0;
+    {
+      std::lock_guard<std::mutex> l(g.lock);
+      g.newAssets.insert(g.newAssets.begin(), floorAsset());
+    }
     V3 focus{0, 0, 0};
     uint32_t stamp = ~0u;
     std::vector<uint8_t> pixels;
     int w = (int)g.size[0], h = (int)g.size[1];
 
-    // The mouse. `press` is where the button went down; `axis` is the handle being dragged, -1 for orbit.
-    struct { bool down = false, moved = false; float x = 0, y = 0, lastX = 0, lastY = 0; int axis = -1; } press;
+    // The mouse. `press` is where the button went down; `axis` is the handle being dragged, -1 for none. A press off the
+    // handles asks what's under it: a thing slides along the level it stands on (`slide`, held by `grab`, the thing's
+    // offset from the pointer on that level), and empty space orbits. `got` is that answer: 0 waiting, 1 a thing, 2 nothing.
+    struct { bool down = false, moved = false, slide = false; float x = 0, y = 0, lastX = 0, lastY = 0; int axis = -1, seq = 0, got = 0; V3 grab{0, 0, 0}; } press;
     std::string dragId;
-    struct Wanted { uint64_t ticket; std::string rid; double at; };
+    struct Wanted { uint64_t ticket; std::string rid; double at; int press = 0; };
     std::map<uint64_t, Wanted> wanted;
-    std::vector<PickAsk> asks;
+    std::vector<PickAsk> asks, floors;
     std::vector<Input> inputs;
 
     const bool probe = getenv("KEEL_VP_PROBE"); // the lag gate reads this square off the screen
@@ -165,7 +204,7 @@ int runRender() {
     while (!g.stop) {
       const double began = nowSeconds();
       std::vector<std::shared_ptr<Asset>> fresh;
-      std::string selected, captureTo, mode;
+      std::string selected, captureTo, mode, light;
       int selectedPart = -1;
       bool grid = false;
       {
@@ -173,10 +212,12 @@ int runRender() {
         fresh.swap(g.newAssets);
         inputs.clear(); inputs.swap(g.inputs);
         asks.clear(); asks.swap(g.picks);
+        floors.clear(); floors.swap(g.floors);
         if (stamp != g.placedStamp) { stamp = g.placedStamp; if (dragId.empty()) placed = g.placed; }
         selected = g.selected;
         selectedPart = g.selectedPart;
         mode = g.view;
+        light = g.light;
         grid = g.overlay;
         captureTo.swap(g.captureTo);
         w = std::clamp((int)g.size[0], 16, 7680); h = std::clamp((int)g.size[1], 16, 4320);
@@ -190,25 +231,29 @@ int runRender() {
         for (auto& p : a->parts) l.paths[p.number] = a->prefix + "." + p.path;
       }
       if (!fresh.empty()) {
+        // (A paint already in the table gives back its look: every plain shape shares one. So keep what add says.)
         keel::LookTable table;
-        int look = 0;
-        for (auto& [key, l] : assets) { table.add(paintsOf(*l.asset)); l.look = look++; }
+        for (auto& [key, l] : assets) l.look = table.add(paintsOf(*l.asset));
         pass.set_looks(lookSet(table.textures()));
       }
 
       // The camera frames what's there the first time there is something.
-      double radius = 1;
+      double radius = 1, ground = 0; // ground: the floor's height, y = 0 unless something reaches below it
+      bool shown = false; // a placed thing whose mesh is here; the floor alone doesn't count
       for (auto& p : placed) {
         auto it = assets.find(p.key);
         if (it == assets.end()) continue;
+        shown = true;
+        ground = std::min(ground, p.pos[1] + it->second.asset->bounds[1] * p.scale - 0.01);
         auto& b = it->second.asset->bounds;
         radius = std::max({radius, std::hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * p.scale * 0.5, std::hypot(p.pos[0], p.pos[1], p.pos[2])});
       }
-      if (!dist && !placed.empty() && !assets.empty()) dist = radius * 2.4;
+      if (!dist && shown) dist = radius * 2.4;
       const double far = std::max(200.0, dist + radius * 4);
       const double d = dist ? dist : 10;
       const V3 eye = add(focus, {std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)}, d);
       Projection view = projection_of(PerspShot{eye, focus, 0.75}, w, h, far);
+      const double reach = std::min(far, d * 4); // a drop or a slide near the horizon stops here, not kilometres out
 
       auto worldOf = [&](const Placed& p) { return p.pos; };
       auto axisEnd = [&](const Placed& p, int axis) {
@@ -219,45 +264,94 @@ int runRender() {
       Placed* sel = nullptr;
       for (auto& p : placed) if (p.id == selected) sel = &p;
 
+      auto placedById = [&](const std::string& id) -> Placed* {
+        for (auto& p : placed) if (p.id == id) return &p;
+        return nullptr;
+      };
+      // The shell makes a move an edit; until it comes back, this copy and the shared one hold where it was let go.
+      auto sendMoved = [&](const Placed& p) {
+        char b[200];
+        snprintf(b, sizeof b, "{\"evt\":\"moved\",\"id\":\"%s\",\"pos\":[%.4f,%.4f,%.4f]}", p.id.c_str(), p.pos[0], p.pos[1], p.pos[2]);
+        sendEvent(b);
+        std::lock_guard<std::mutex> l(g.lock);
+        for (auto& q : g.placed) if (q.id == p.id) q.pos = p.pos;
+      };
+      auto deselect = [&] {
+        std::lock_guard<std::mutex> l(g.lock);
+        g.selected.clear();
+        g.selectedPart = -1;
+        sendEvent("{\"evt\":\"pick\",\"hit\":false,\"id\":\"\",\"part\":-1,\"path\":\"\",\"ms\":0}");
+      };
+
       // The mouse, oldest first.
-      std::vector<std::array<float, 2>> clicks;
+      struct PressAsk { float x, y; int seq; };
+      std::vector<PressAsk> pressPicks;
       for (auto& in : inputs) {
         const double px = in.x * w, py = in.y * h;
         if (in.kind == 1) {
           flash = !flash;
-          press.down = true; press.moved = false; press.x = press.lastX = in.x; press.y = press.lastY = in.y; press.axis = -1;
-          if (sel) for (int a = 0; a < 3; a++) {
-            if (segmentDistance(px, py, view.project(worldOf(*sel)), view.project(axisEnd(*sel, a))) < 8) { press.axis = a; dragId = sel->id; }
+          press.down = true; press.moved = false; press.slide = false; press.x = press.lastX = in.x; press.y = press.lastY = in.y; press.axis = -1;
+          press.seq++; press.got = 0;
+          // The nearest handle within reach, but not at its middle, where all three meet: a press there moves it freely.
+          if (sel) {
+            const auto mid = view.project(worldOf(*sel));
+            double best = 12;
+            if (std::hypot(px - mid[0], py - mid[1]) > 16) for (int a = 0; a < 3; a++) {
+              const double gap = segmentDistance(px, py, mid, view.project(axisEnd(*sel, a)));
+              if (gap < best) { best = gap; press.axis = a; dragId = sel->id; }
+            }
           }
+          if (press.axis < 0) pressPicks.push_back({in.x, in.y, press.seq});
         } else if (in.kind == 2 && press.down) {
           if (std::hypot((in.x - press.x) * w, (in.y - press.y) * h) > 4) press.moved = true;
+          Placed* held = press.slide ? placedById(dragId) : nullptr;
+          V3 at;
           if (press.axis >= 0 && sel) {
             const auto a = view.project(worldOf(*sel)), b = view.project(axisEnd(*sel, press.axis));
             const double sx = b[0] - a[0], sy = b[1] - a[1], len = sx * sx + sy * sy;
             if (len > 1) sel->pos[press.axis] += ((in.x - press.lastX) * w * sx + (in.y - press.lastY) * h * sy) / len * view.tan_half_fov * 0.24 * d;
-          } else if (press.moved) {
+          } else if (held) {
+            if (onLevel(view, px, py, held->pos[1], reach, at)) { held->pos[0] = at[0] + press.grab[0]; held->pos[2] = at[2] + press.grab[2]; }
+          } else if (press.moved && press.got == 2) {
             yaw -= (in.x - press.lastX) * 4;
             pitch = std::clamp(pitch + (double)(in.y - press.lastY) * 3, -1.4, 1.4);
           }
           press.lastX = in.x; press.lastY = in.y;
         } else if (in.kind == 3 && press.down) {
           press.down = false;
-          if (press.axis >= 0 && sel && press.moved) {
-            char b[200];
-            snprintf(b, sizeof b, "{\"evt\":\"moved\",\"id\":\"%s\",\"pos\":[%.4f,%.4f,%.4f]}", sel->id.c_str(), sel->pos[0], sel->pos[1], sel->pos[2]);
-            sendEvent(b);
-            std::lock_guard<std::mutex> l(g.lock);
-            for (auto& p : g.placed) if (p.id == sel->id) p.pos = sel->pos;
-          } else if (!press.moved) clicks.push_back({in.x, in.y});
+          press.lastX = in.x; press.lastY = in.y;
+          Placed* held = press.slide ? placedById(dragId) : nullptr;
+          if (press.axis >= 0 && sel && press.moved) sendMoved(*sel);
+          else if (held && press.moved) sendMoved(*held);
+          else if (!press.moved && press.got == 2) deselect(); // a click on nothing; one still waiting is answered below
+          if (press.slide) { std::lock_guard<std::mutex> l(g.lock); g.held.clear(); }
+          press.slide = false;
           dragId.clear();
         } else if (in.kind == 4) {
           dist = std::clamp(dist * std::exp(in.y * 0.004), radius * 0.2, radius * 30);
         }
       }
+      // Where a drag from a panel would land: the floor under the pointer.
+      for (auto& f : floors) {
+        V3 at;
+        char b[200];
+        if (onLevel(view, f.x * w, f.y * h, ground, reach, at)) snprintf(b, sizeof b, "{\"hit\":true,\"pos\":[%.4f,%.4f,%.4f]}", at[0], at[1], at[2]);
+        else snprintf(b, sizeof b, "{\"hit\":false}");
+        sendEvent("{\"rid\":" + f.rid + ",\"result\":" + b + "}");
+      }
 
       matrices.resize(placed.size());
       draws.clear();
       drawIds.clear();
+      const bool work = light != "game"; // the editor's floor and work light, or what the game itself draws
+      if (auto f = assets.find(kFloor); work && f != assets.end()) { // the ground, first; an empty id, so a pick on it is a miss
+        MeshDraw dr;
+        dr.mesh = f->second.mesh;
+        dr.look = f->second.look;
+        dr.matrix[13] = (float)ground;
+        draws.push_back(dr);
+        drawIds.push_back("");
+      }
       for (size_t i = 0; i < placed.size(); i++) {
         auto it = assets.find(placed[i].key);
         if (it == assets.end()) continue;
@@ -277,12 +371,18 @@ int runRender() {
       style.outline = 0.6;
       style.bloom = 4;
       style.cull = false; // so a pick's draw is the index it says, and nothing goes missing at the edges
+      if (work) { // a steady light to model by, whatever the game's own lighting is doing
+        style.ambient = 0.3;
+        style.fog = MeshFog{style.clear.value(), d * 1.5, d * 4};         // the floor fades into the sky, no edge
+        style.shadows = ShadowStyle{.reach = std::max(12.0, radius * 4)}; // a sharp map near what's there, not over all the floor
+      }
       const MeshTarget target = pass.picture(w, h);
       gfx->begin_frame();
       pass.draw(target, view, draws, style);
-      for (auto& c : clicks) {
-        const uint64_t t = pass.request_pick((int)(c[0] * w), (int)(c[1] * h));
-        if (t) wanted[t] = {t, "", nowSeconds()};
+      for (auto& c : pressPicks) {
+        const uint64_t t = pass.request_pick((int)(c.x * w), (int)(c.y * h));
+        if (t) wanted[t] = {t, "", nowSeconds(), c.seq};
+        else if (c.seq == press.seq) press.got = 2; // refused: as if nothing were there, so the drag orbits
       }
       for (auto& a : asks) {
         const uint64_t t = pass.request_pick((int)(a.x * w), (int)(a.y * h));
@@ -345,6 +445,7 @@ int runRender() {
           canvas.line(mid[0], mid[1], e[0], e[1], kAxis[a], 3);
           std::lock_guard<std::mutex> l(g.lock);
           g.handles[a][0] = (float)(e[0] / w); g.handles[a][1] = (float)(e[1] / h);
+          g.handleMid[0] = (float)(mid[0] / w); g.handleMid[1] = (float)(mid[1] / h);
         }
       }
       if (probe) { // and the tear gate finds the picture's edges by this green frame
@@ -379,11 +480,32 @@ int runRender() {
         snprintf(ms, sizeof ms, "%.2f", (nowSeconds() - want.at) * 1000);
         const std::string body = "\"hit\":" + std::string(id.empty() ? "false" : "true") + ",\"id\":\"" + id + "\",\"part\":" + std::to_string(pick.part) + ",\"path\":\"" + path + "\",\"ms\":" + ms;
         if (!want.rid.empty()) sendEvent("{\"rid\":" + want.rid + ",\"result\":{" + body + "}}");
-        else {
-          std::lock_guard<std::mutex> l(g.lock);
-          g.selected = id;
-          g.selectedPart = pick.part;
-          sendEvent("{\"evt\":\"pick\"," + body + "}");
+        else if (want.press == press.seq) {
+          press.got = id.empty() ? 2 : 1;
+          if (id.empty()) {
+            if (!press.down && !press.moved) deselect(); // the click was let go before this came back
+          } else {
+            {
+              std::lock_guard<std::mutex> l(g.lock);
+              g.selected = id;
+              g.selectedPart = pick.part;
+              sendEvent("{\"evt\":\"pick\"," + body + "}");
+            }
+            // The thing follows the pointer along the level it stands on, held where it was pressed. The answer can come
+            // after the pointer has moved on, or even been let go: it catches up to the pointer, or lands where it was let go.
+            Placed* p = press.moved || press.down ? placedById(id) : nullptr;
+            V3 from, to;
+            if (p && onLevel(view, press.x * w, press.y * h, p->pos[1], far, from)) {
+              press.grab = {p->pos[0] - from[0], 0, p->pos[2] - from[2]};
+              if (press.moved && onLevel(view, press.lastX * w, press.lastY * h, p->pos[1], reach, to)) { p->pos[0] = to[0] + press.grab[0]; p->pos[2] = to[2] + press.grab[2]; }
+              if (press.down) {
+                press.slide = true;
+                dragId = id;
+                std::lock_guard<std::mutex> l(g.lock);
+                g.held = id;
+              } else if (press.moved) sendMoved(*p);
+            }
+          }
         }
         g.picksDone++;
       }

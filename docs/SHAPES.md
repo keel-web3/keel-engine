@@ -118,7 +118,10 @@ A shape is an object with a `shape` member holding a node, so it saves, undoes a
 viewport meshes it with `keel_shapes` (`editor/viewport/shape.cpp`, the node read by `keel/shapes_json.hpp`) as a
 one-part asset, and a pick names it, such as `sphere(radius: 0.5)`. The Shapes panel and the palette ("Add shape: …")
 place each catalog shape and the four ways to combine; the Inspector edits the picked one's parameters, a smooth
-union's fillet, low-poly sides and flat faces, its turn and scale. The move handle moves it. An agent places one with
+union's fillet, low-poly sides and flat faces, its turn and scale. The move handle moves it along one axis; a press on the thing itself slides it along the level it stands
+on. A shape dragged from the panel onto the picture lands on the floor under the pointer and follows it until let go, as one
+edit. The editor's work light stands the scene on a floor (y = 0, or just under the lowest thing) with a steady light;
+**Light: Game** shows the game's own light instead. An agent places one with
 the same call (docs/editor/PROTOCOL.md):
 
 ```json

@@ -71,6 +71,84 @@ test('dragging a handle moves the thing, as an edit that undoes', async () => {
   await expect.poll(async () => (await pos()).y).toBeCloseTo(start.y)
 })
 
+test('pressing on a thing and dragging slides it along its level, as an edit that undoes', async () => {
+  const pos = async () => (await vp({ cmd: 'scene.get' })).objects.find((o) => o.id === 'ship')
+  const start = await pos()
+  const send = (kind, x, y) => vp({ cmd: 'input.send', kind, x, y })
+  // The middle of the handles, where they meet, is a free move. (Read after two fresh frames: the undo before redraws it.)
+  const f = (await vp({ cmd: 'stats.get' })).frame
+  await expect.poll(async () => (await vp({ cmd: 'stats.get' })).frame).toBeGreaterThan(f + 2)
+  const at = (await vp({ cmd: 'handle.at', axis: 0 })).mid, mid = { x: at[0], y: at[1] }
+  await send(1, mid.x, mid.y)
+  await expect.poll(async () => (await vp({ cmd: 'scene.get' })).held).toBe('ship') // the pick under the press came back
+  await send(2, mid.x + 0.05, mid.y)
+  await send(2, mid.x + 0.12, mid.y + 0.04)
+  await send(3, mid.x + 0.12, mid.y + 0.04)
+  await expect.poll(async () => (await vp({ cmd: 'scene.get' })).held).toBe('')
+  await expect.poll(async () => Math.hypot((await pos()).x - start.x, (await pos()).z - start.z)).toBeGreaterThan(0.1)
+  expect((await pos()).y).toBeCloseTo(start.y)
+  await expect.poll(() => core(page, 'state.get', { path: 'objects/ship/pos' }).then((v) => Math.hypot(v[0] - start.x, v[2] - start.z))).toBeGreaterThan(0.1)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+  await expect.poll(async () => (await pos()).x).toBeCloseTo(start.x)
+})
+
+test('a quick flick, let go before the pick under it comes back, still moves the thing', async () => {
+  const pos = async () => (await vp({ cmd: 'scene.get' })).objects.find((o) => o.id === 'ship')
+  const start = await pos()
+  const f = (await vp({ cmd: 'stats.get' })).frame
+  await expect.poll(async () => (await vp({ cmd: 'stats.get' })).frame).toBeGreaterThan(f + 2)
+  const [x, y] = (await vp({ cmd: 'handle.at', axis: 0 })).mid
+  // All at once: press, move and let go reach the viewport in one frame.
+  await Promise.all([[1, x, y], [2, x - 0.06, y], [3, x - 0.08, y + 0.02]].map(([kind, a, b]) => vp({ cmd: 'input.send', kind, x: a, y: b })))
+  await expect.poll(async () => Math.hypot((await pos()).x - start.x, (await pos()).z - start.z)).toBeGreaterThan(0.1)
+  await expect.poll(() => core(page, 'state.get', { path: 'objects/ship/pos' }).then((v) => Math.hypot(v[0] - start.x, v[2] - start.z))).toBeGreaterThan(0.1)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+  await expect.poll(async () => (await pos()).x).toBeCloseTo(start.x)
+})
+
+test('a press on nothing and a drag turns the camera, and moves nothing', async () => {
+  const before = (await vp({ cmd: 'scene.get' })).objects.map((o) => [o.x, o.y, o.z])
+  const send = (kind, x, y) => vp({ cmd: 'input.send', kind, x, y })
+  await send(1, 0.03, 0.05)
+  await page.waitForTimeout(100)
+  await send(2, 0.1, 0.05)
+  await send(3, 0.1, 0.05)
+  expect((await vp({ cmd: 'scene.get' })).objects.map((o) => [o.x, o.y, o.z])).toEqual(before)
+  await expect.poll(async () => (await vp({ cmd: 'pick', x: 0.5, y: 0.5 })).hit).toBe(true)
+})
+
+test('the floor under a point is where a drag from a panel lands, and a pick on the floor is a miss', async () => {
+  const r = await vp({ cmd: 'floor.at', x: 0.5, y: 0.9 })
+  expect(r.hit).toBe(true)
+  expect((await vp({ cmd: 'pick', x: 0.5, y: 0.97 })).hit).toBe(false) // the floor is drawn there, but it isn't a thing
+  expect(r.pos[1]).toBeLessThanOrEqual(0) // y = 0, or under the lowest thing
+  // Lower in the picture is nearer the camera, and a point near the horizon stops a few camera lengths out.
+  const far = await vp({ cmd: 'floor.at', x: 0.5, y: 0.3 })
+  expect(far.hit).toBe(true)
+  expect(Math.hypot(far.pos[0], far.pos[2])).toBeGreaterThan(Math.hypot(r.pos[0], r.pos[2]))
+  expect(Math.hypot(far.pos[0], far.pos[2])).toBeLessThan(100)
+})
+
+test("the light switches between the editor's work light and the game's own, and the scene draws in both", async () => {
+  const shot = async (name) => {
+    const file = path.join(os.tmpdir(), `keel-light-${name}-${process.pid}.png`)
+    await vp({ cmd: 'capture.frame', path: file })
+    await expect.poll(() => fs.existsSync(file) && fs.statSync(file).size > 1000).toBe(true)
+    const data = fs.readFileSync(file).toString('base64')
+    fs.rmSync(file)
+    return data
+  }
+  expect((await vp({ cmd: 'scene.get' })).light).toBe('editor')
+  const work = await shot('editor')
+  await page.getByTestId('light').click()
+  await expect.poll(async () => (await vp({ cmd: 'scene.get' })).light).toBe('game')
+  await expect(page.getByTestId('light')).toContainText('Game')
+  expect(await shot('game')).not.toBe(work)
+  await expect.poll(async () => (await vp({ cmd: 'pick', x: 0.5, y: 0.5 })).hit).toBe(true)
+  await page.getByTestId('light').click()
+  await expect.poll(async () => (await vp({ cmd: 'scene.get' })).light).toBe('editor')
+})
+
 test('a killed viewport comes back with the scene', async () => {
   const pid = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('vp-pid'))
   process.kill(pid, 'SIGKILL')
