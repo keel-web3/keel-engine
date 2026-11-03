@@ -8,7 +8,7 @@ import { showSource } from './live'
 type Outcome = 'exact' | 'hybrid' | 'custom' | 'dropped' | 'failed'
 type Cell = { outcome: Outcome; weight: number; why: string; file?: string; line?: number; section?: string }
 type Row = { path: string; what: string; file: string; line: number; weight: number; level: string; need: boolean; from: string; cells: Record<string, Cell> }
-type Pipeline = { id: string; label: string; class: string; weight: { word: string; from: string; why: string }; counts: Record<Outcome, number>; problems: unknown[] }
+type Pipeline = { id: string; label: string; class: string; group?: { name: string; label: string; from: string }; weight: { word: string; from: string; why: string }; counts: Record<Outcome, number>; problems: unknown[] }
 type Support = { entry: string; levels: { word: string; weight: number }[]; pipelines: Pipeline[]; rows: Row[]; failed?: unknown[] }
 
 const grid = state<Support | { error: string } | null>(null)
@@ -32,14 +32,14 @@ const marks: Record<Outcome, string> = { exact: '●', hybrid: '◐', custom: '�
 const short = (path: string) => path.replace(/^([\w.]+): (\w+) (\w+).*$/, '$1 · $2 $3')
 const same = (a: Cell | undefined, b: Cell | undefined) => a?.outcome === b?.outcome && a?.file === b?.file && a?.line === b?.line
 
-/** The columns: one per machine, or one per set of machines whose every cell is the same. */
+/** The columns: one per machine, or one per group Molten names (a class that takes the same sections), whose cells match. */
 const columns = derived(() => {
   const g = grid.value
   if (!g || 'error' in g) return []
   if (split.value) return g.pipelines.map((p) => ({ ids: [p.id], head: p }))
   const out: { ids: string[]; head: Pipeline }[] = []
   for (const p of g.pipelines) {
-    const into = out.find((c) => g.rows.every((r) => same(r.cells[c.ids[0]], r.cells[p.id])))
+    const into = out.find((c) => !!p.group && c.head.group?.name === p.group.name && g.rows.every((r) => same(r.cells[c.ids[0]], r.cells[p.id])))
     if (into) into.ids.push(p.id)
     else out.push({ ids: [p.id], head: p })
   }
@@ -56,7 +56,7 @@ export function Support() {
   const g = () => grid.value
   const label = (ids: string[]) => {
     const ps = (g() as Support).pipelines.filter((p) => ids.includes(p.id))
-    return ps.length === 1 ? ps[0].label : `${ps[0].label} +${ps.length - 1}`
+    return ps.length === 1 ? ps[0].label : `${ps[0].group?.label ?? ps[0].label} · ${ps.length}`
   }
   const sum = (ids: string[]) => {
     const p = (g() as Support).pipelines.find((x) => x.id === ids[0])!
