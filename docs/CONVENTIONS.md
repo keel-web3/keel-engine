@@ -63,7 +63,12 @@ Every mismatch is 1 ulp (log10 2). The fdlibm C sources compiled with
 `-ffp-contract=on` reproduce the Mac's bits exactly, and with
 `-ffp-contract=off` they reproduce x64's. Math.hypot, exp, pow, sqrt and cbrt
 matched on these runners, but only because of V8's own code, and another
-engine is free to differ. One ulp is enough to break things: the physics
+engine is free to differ, and V8 itself moved: from V8 14 (Node 26) `Math.pow`
+and `**` call the platform's `std::pow`, which is not correctly rounded on macOS
+(about 1 call in 700 is off by an ulp) and rounds differently again on glibc and
+Windows. KEEL runs Node 26 with `--no-use-std-math-pow`, which keeps V8's own
+fdlibm pow, the one Node 22 ran: every package script passes it, and the vector
+tools set it themselves when run directly. One ulp is enough to break things: the physics
 goldens pinned on the Mac failed on x64 CI; a replay forks; a lockstep peer
 desyncs; a recipe rebuilds a different unit.
 
