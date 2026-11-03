@@ -167,7 +167,7 @@ export function MachineArt() {
             <b>{a.value.label}</b><span class="dim">{a.value.art?.style ?? classLabel[a.value.class] ?? a.value.class}</span>
             <span class={a.value.rules ? 'pass' : 'pass n'} data-testid="art-rules-state">{a.value.rules ? 'Has its own art rules' : 'No art rules yet'}</span>
           </div>
-          {a.value.example && <p class="note ma-ask" data-testid="art-example">{a.value.reason}. Showing KEEL's example game <span class="mono">{a.value.entry}</span> instead. Add a <span class="mono">target {a.value.cut} {'{ fix ship(...).art ... }'}</span> block to your game to see your own ships here.</p>}
+          {a.value.example && <p class="note ma-ask" data-testid="art-example">{a.value.reason}. Showing KEEL's example game <span class="mono">{a.value.entry}</span> instead. Add a <span class="mono">target {a.value.cut} {'{ fix ship(...).art ... }'}</span> section to your game to see your own ships here{a.value.cut !== a.value.target ? ` on ${a.value.label} and the rest of its family` : ''}.</p>}
           {a.value.shown === false ? (
             <p class="note" data-testid="art-none">{classLabel[a.value.class] ?? a.value.class} targets have no picture here yet. Their art rules come later in the art-by-machine work.</p>
           ) : (

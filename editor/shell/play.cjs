@@ -159,7 +159,10 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (r?.schema) return { ...r, entry: path.basename(own), example: false }
     const missing = !own || r.diagnostics?.[0]?.code === 'MOL0516'
     if (!missing || !exampleFor[t.cut]) return { error: why(r) }
-    const reason = !own ? 'This project has no game yet' : t.noBlock ? `Your game has no \`target ${t.cut}\` block yet, so it makes no art for ${t.label}` : `No \`fix\` line in your game's \`target ${t.cut}\` block makes art`
+    // A class's machines share one block, named after the machine the class first cut for. Say so, or `target n64` reads as a mistake on a PS1.
+    const family = t.cut === 'n64' ? 'early 3D machine (PS1, N64, Saturn, DS and the rest)' : '8 or 16-bit machine (GBC, NES, GBA and the rest)'
+    const shared = t.cut !== t.id ? `${t.label} is an ${family}, and they all build from one shared section, which a game writes as \`target ${t.cut}\`. ` : ''
+    const reason = !own ? 'This project has no game yet' : t.noBlock ? `${shared}Your game has no \`target ${t.cut}\` section yet, so it makes no art for ${t.label}` : `${shared}No \`fix\` line in your game's \`target ${t.cut}\` section makes art`
     r = await molten(['art', path.join(examples, exampleFor[t.cut]), '--target', id])
     return r.schema ? { ...r, entry: exampleFor[t.cut], example: true, reason } : { error: why(r) }
   }

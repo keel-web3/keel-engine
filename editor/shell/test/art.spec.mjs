@@ -62,7 +62,8 @@ test('NES picks its colours from its own table and colours 16-pixel blocks', asy
 
 test('a game with no 3D block shows the example game, says why, and turns a ship drawn as the machine drew it', async () => {
   await choose('ps1')
-  await expect(panel().getByTestId('art-example')).toContainText('no `target n64` block')
+  await expect(panel().getByTestId('art-example')).toContainText('no `target n64` section')
+  await expect(panel().getByTestId('art-example')).toContainText('one shared section, which a game writes as `target n64`')
   await expect(panel().getByTestId('art-example')).toContainText('early3d_game.mol')
   await expect(panel().getByTestId('art-after').getByTestId('art-turn').first()).toBeVisible()
   await expect(panel().getByTestId('art-rules')).toContainText('swim')
