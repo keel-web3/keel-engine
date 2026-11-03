@@ -1,4 +1,5 @@
 #include "lower_cpp.hpp"
+#include "weights.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -1609,7 +1610,7 @@ class Lowering {
         indent_ = 2;
         std::string cond = m->cond ? test(*m->cond, 0) : "";
         std::string line = draw_line(*m) + ";";
-        if (m->else_value) line += "  // tier " + m->tier + ", else " + format_expr(*m->else_value);
+        if (m->else_value) line += "  // tier " + tier_text(*m) + ", else " + format_expr(*m->else_value);
         body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
         world_.costs.emplace_back(kind.name + ": " + format_header(*m), line.size() + cond.size());
       } catch (const Unsupported& u) {

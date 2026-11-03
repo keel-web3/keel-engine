@@ -16,6 +16,7 @@
 #include "target.hpp"
 #include "targets.hpp"
 #include "tools.hpp"
+#include "weights.hpp"
 
 namespace fs = std::filesystem;
 
@@ -149,12 +150,15 @@ int run_project(const Args& a) {
       plays += "]";
       // "deterministic" as this machine's build takes it, and what said so: the project, a targets entry, or the machine.
       Determinism det = determinism_for(p, t);
+      // The level a piece with no word takes there, resolved the same way.
+      WeightDefault wd = weight_default_for(p, t);
       targets += std::string(first ? "" : ",") + "{\"id\":" + q(t->id) + ",\"label\":" + q(t->label) + ",\"class\":" + q(t->cls) +
                  ",\"lane\":" + q(t->lane) + ",\"builder\":" + q(t->builder) + ",\"locked\":" + (locked ? "true" : "false") +
                  ",\"from\":" + q(want.name) + ",\"entry\":" + q(want.entry.empty() ? p.entry : want.entry) +
                  ",\"replay\":" + q(want.replay) + ",\"sections\":" + plays + ",\"deterministic\":" + truth(det.value) +
                  ",\"deterministicFrom\":" + q(det.from) + ",\"deterministicWhy\":" + q(det.why) + ",\"clock\":" + truth(det.clock) +
-                 ",\"entropy\":" + truth(det.entropy) + "}";
+                 ",\"entropy\":" + truth(det.entropy) + ",\"weight\":{\"word\":" + q(weight_word(wd.value)) + ",\"weight\":" + std::to_string(wd.value) +
+                 "},\"weightFrom\":" + q(wd.from) + ",\"weightWhy\":" + q(wd.why) + "}";
       first = false;
     }
   }
@@ -206,6 +210,8 @@ int run_project(const Args& a) {
            ",\"folder\":" + q(p.dir.empty() ? "." : p.dir) + ",\"name\":" + q(p.name) + ",\"title\":" + q(p.title) + ",\"entry\":" + q(p.entry) +
            ",\"root\":" + q(p.root) + ",\"prefix\":" + q(p.prefix) + ",\"paths\":" + list_json(p.paths) + ",\"host\":" + q(p.host) +
            ",\"saves\":" + q(p.saves) + ",\"deterministic\":" + truth(p.deterministic) + ",\"deterministicWhy\":" + q(determinism_for(p, nullptr).why) +
+           ",\"weight\":{\"word\":" + q(weight_word(weight_default_for(p, nullptr).value)) + ",\"weight\":" + std::to_string(weight_default_for(p, nullptr).value) +
+           "},\"weightWhy\":" + q(weight_default_for(p, nullptr).why) +
            ",\n\"checks\":" + (loaded && errors == 0 ? "true" : "false") + ",\"errors\":" + std::to_string(errors) +
            ",\n\"modules\":" + modules + ",\n\"files\":" + list_json(files) + ",\n\"targets\":" + targets +
            ",\n\"replays\":{\"folder\":" + q(p.replays) + ",\"default\":" + q(p.replay) + ",\"files\":" + replays + "}" +

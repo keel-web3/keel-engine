@@ -82,153 +82,201 @@
     "declaration": {
       "patterns": [
         {
-          "match": "^\\s*(?:(stub)\\s+)?(module)\\s+([A-Za-z_][\\w.]*)",
+          "comment": "A level word before a group: `extra {`, `core need {`. Elsewhere these words are names.",
+          "match": "^\\s*((?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)(?:\\s+need)?|\\bneed)\\s*(?=\\{)",
           "captures": {
             "1": {
-              "name": "storage.modifier.stub.molten"
+              "name": "storage.modifier.level.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(?:(stub)\\s+)?(module)\\s+([A-Za-z_][\\w.]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "storage.modifier.stub.molten"
+            },
+            "3": {
               "name": "keyword.other.module.molten"
             },
-            "3": {
+            "4": {
               "name": "entity.name.namespace.molten"
             }
           }
         },
         {
-          "match": "^\\s*(use)\\s+([A-Za-z_][\\w.]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(use)\\s+([A-Za-z_][\\w.]*)",
           "captures": {
             "1": {
+              "name": "storage.modifier.level.molten"
+            },
+            "2": {
               "name": "keyword.other.use.molten"
             },
-            "2": {
+            "3": {
               "name": "entity.name.namespace.molten"
             }
           }
         },
         {
-          "match": "^\\s*(?:(stub)\\s+)?(kind|face|screen|type|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(?:(stub)\\s+)?(kind|face|screen|type|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
-              "name": "storage.modifier.stub.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
-              "name": "storage.type.molten"
+              "name": "storage.modifier.stub.molten"
             },
             "3": {
+              "name": "storage.type.molten"
+            },
+            "4": {
               "name": "entity.name.type.molten"
             }
           }
         },
         {
-          "match": "^\\s*(?:(stub)\\s+)?(fn|shader|recipe|space|anim)\\s+([A-Za-z_][\\w.]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(?:(stub)\\s+)?(fn|shader|recipe|space|anim)\\s+([A-Za-z_][\\w.]*)",
           "captures": {
             "1": {
-              "name": "storage.modifier.stub.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
-              "name": "storage.type.function.molten"
+              "name": "storage.modifier.stub.molten"
             },
             "3": {
+              "name": "storage.type.function.molten"
+            },
+            "4": {
               "name": "entity.name.function.molten"
             }
           }
         },
         {
-          "match": "^\\s*(rule)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(rule)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.rule.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "storage.type.rule.molten"
+            },
+            "3": {
               "name": "entity.name.function.rule.molten"
             }
           }
         },
         {
-          "match": "^\\s*(event)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(event)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
+              "name": "storage.modifier.level.molten"
+            },
+            "2": {
               "name": "storage.type.event.molten"
             },
-            "2": {
+            "3": {
               "name": "entity.name.function.event.molten"
             }
           }
         },
         {
-          "match": "^\\s*(on)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(on)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
+              "name": "storage.modifier.level.molten"
+            },
+            "2": {
               "name": "keyword.other.on.molten"
             },
-            "2": {
+            "3": {
               "name": "entity.name.function.event.molten"
             }
           }
         },
         {
-          "match": "^\\s*(?:(stub)\\s+)?(const)\\s+([A-Za-z_][\\w.]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(?:(stub)\\s+)?(const)\\s+([A-Za-z_][\\w.]*)",
           "captures": {
             "1": {
-              "name": "storage.modifier.stub.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
-              "name": "storage.type.const.molten"
+              "name": "storage.modifier.stub.molten"
             },
             "3": {
+              "name": "storage.type.const.molten"
+            },
+            "4": {
               "name": "variable.other.constant.molten"
             }
           }
         },
         {
-          "match": "^\\s*(var|let|key|in)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(var|let|key|in)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.field.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "storage.type.field.molten"
+            },
+            "3": {
               "name": "variable.other.declaration.molten"
             }
           }
         },
         {
-          "match": "^\\s*(target)\\s+([A-Za-z0-9_.]+)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(target)\\s+([A-Za-z0-9_.]+)",
           "captures": {
             "1": {
-              "name": "keyword.other.target.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "keyword.other.target.molten"
+            },
+            "3": {
               "name": "entity.name.type.target.molten"
             }
           }
         },
         {
-          "match": "^\\s*(fix)\\b",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(fix)\\b",
           "captures": {
             "1": {
+              "name": "storage.modifier.level.molten"
+            },
+            "2": {
               "name": "keyword.other.fix.molten"
             }
           }
         },
         {
-          "match": "^\\s*(part)\\s+([A-Za-z_][\\w.]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(part)\\s+([A-Za-z_][\\w.]*)",
           "captures": {
             "1": {
-              "name": "storage.type.part.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "storage.type.part.molten"
+            },
+            "3": {
               "name": "entity.name.tag.part.molten"
             }
           }
         },
         {
-          "match": "^\\s*(level)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(level)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
-              "name": "storage.type.level.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "storage.type.level.molten"
+            },
+            "3": {
               "name": "entity.name.tag.level.molten"
             }
           }
@@ -245,10 +293,24 @@
           }
         },
         {
-          "match": "^\\s*(spawn)\\s+(each)\\b",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(spawn)\\s+(each)\\b",
           "captures": {
             "1": {
+              "name": "storage.modifier.level.molten"
+            },
+            "2": {
               "name": "keyword.other.member.molten"
+            },
+            "3": {
+              "name": "keyword.other.member.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(identity)\\s*(?==)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.level.molten"
             },
             "2": {
               "name": "keyword.other.member.molten"
@@ -256,28 +318,26 @@
           }
         },
         {
-          "match": "^\\s*(identity)\\s*(?==)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(action)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
-              "name": "keyword.other.member.molten"
-            }
-          }
-        },
-        {
-          "match": "^\\s*(action)\\s+([A-Za-z_][A-Za-z0-9_]*)",
-          "captures": {
-            "1": {
-              "name": "keyword.other.member.molten"
+              "name": "storage.modifier.level.molten"
             },
             "2": {
+              "name": "keyword.other.member.molten"
+            },
+            "3": {
               "name": "entity.name.function.action.molten"
             }
           }
         },
         {
-          "match": "^\\s*(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level|require)\\b(?!\\s*[:.(\\[=])",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level|require)\\b(?!\\s*[:.(\\[=])",
           "captures": {
             "1": {
+              "name": "storage.modifier.level.molten"
+            },
+            "2": {
               "name": "keyword.other.member.molten"
             }
           }

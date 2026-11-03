@@ -3,6 +3,7 @@
 
 #include "check.hpp"
 #include "checker.hpp"
+#include "weights.hpp"
 #include "format.hpp"
 
 namespace molten {
@@ -26,6 +27,7 @@ void Checker::run() {
   collect();
   for (auto& m : p_.modules) check_module(*m);
   const_cycles();
+  check_weights(p_, d_);
 }
 
 void Checker::declare(NameTable& table, Decl& d) {

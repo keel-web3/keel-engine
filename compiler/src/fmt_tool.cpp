@@ -13,6 +13,7 @@
 #include "parser.hpp"
 #include "project_file.hpp"
 #include "tools.hpp"
+#include "weights.hpp"
 
 namespace molten {
 
@@ -29,11 +30,14 @@ struct Formatted {
   Diagnostics diags;
 };
 
+bool g_weights = false;  // --weights: old tiers become leading words.
+
 Formatted format_text(const std::string& text) {
   Formatted f;
   auto module = parse_module(text, 0, f.diags);
   if (!module) return f;
   f.parsed = true;
+  if (g_weights) rewrite_weights(*module);
   f.out = format_module(*module);
   return f;
 }
@@ -72,6 +76,7 @@ int fmt_stdin(const Args& a) {
 }  // namespace
 
 int run_fmt_paths(const Args& a) {
+  g_weights = a.weights;
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   if (a.plain.size() == 1 && a.plain[0] == "-") {
     if (a.write || a.numbers) return usage("fmt - reads stdin and prints; it has nothing to write", a.json);

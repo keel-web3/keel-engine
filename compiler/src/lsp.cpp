@@ -20,6 +20,7 @@
 #include "json.hpp"
 #include "json_read.hpp"
 #include "lint.hpp"
+#include "weights.hpp"
 #include "parser.hpp"
 #include "project.hpp"
 #include "project_file.hpp"
@@ -673,6 +674,12 @@ class Server {
     if (t.decl != nullptr) {
       body = format_header(*t.decl);
       if (t.decl->vtype != nullptr && !t.decl->type && t.decl->kind != DK::Fn) body += "\n// " + t.decl->name + ": " + t.decl->vtype->name;
+      // Its level, as a type is shown: its own word, or what it takes from its group, its parent or the default.
+      if (weighs(t.decl->kind)) {
+        Weights w(l.project);
+        Weights::Of of = w.of(*t.decl);
+        body += "\n// level: " + weight_label(of.weight) + (of.need ? ", need" : "") + (of.from == "its own word" ? "" : " (" + of.from + ")");
+      }
       std::string notes;
       for (const Comment& c : t.decl->leading) notes += c.text.substr(c.text.rfind("//", 0) == 0 ? 2 : 0) + "\n";
       body = "```molten\n" + body + "\n```" + (notes.empty() ? "" : "\n" + notes);
@@ -799,6 +806,10 @@ class Server {
                             "true", "false", "none", "self", "tick", "input", "and", "or", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64", "q4", "q8", "num",
                             "bool", "text", "wrap", "clamp", "trunc", "floor", "ceil", "round", "near"}) {
         items.emplace_back(w, 14);
+      }
+      // The level words, only where a declaration starts: nothing but spaces before them on the line.
+      if (text_line.find_first_not_of(" \t") >= start) {
+        for (const char* w : {"core", "faithful", "close", "loose", "extra", "need"}) items.emplace_back(w, 14);
       }
       // A game that isn't deterministic has a clock and real randomness for its rules.
       if (!l.project.determinism.value) {

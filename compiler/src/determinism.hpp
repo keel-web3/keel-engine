@@ -33,6 +33,19 @@ bool has_entropy(const TargetProfile& t);
 // one naming its class, which beats one naming its lane, which beats the project's own.
 Determinism determinism_for(const ProjectFile& p, const TargetProfile* t);
 
+// The `targets` entry that names this machine most specifically among those `says` accepts: the machine, then its class,
+// then its lane. Null when none does. "deterministic" and "weight" both resolve through it.
+const ProjectTarget* most_specific(const ProjectFile& p, const TargetProfile& t, bool (*says)(const ProjectTarget&));
+
+// "weight" for this machine, or for the project as written when `t` is null: the level of a piece with no word of its
+// own and no parent or group that sets one. core (0) unless molten.json says. See weights.hpp.
+struct WeightDefault {
+  int value = 0;
+  std::string from = "project default";  // "project default" or "target override".
+  std::string why;
+};
+WeightDefault weight_default_for(const ProjectFile& p, const TargetProfile* t);
+
 // The machines a name in molten.json's `targets` stands for: a target, every target of a class, or every target in a lane.
 std::vector<const TargetProfile*> machines_named(const std::string& name);
 

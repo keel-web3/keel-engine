@@ -165,8 +165,22 @@ struct Decl : Trivia {
   // Clauses on draw and show.
   bool draw_space = false;
   ExprP at;
-  std::string tier;
+  std::string tier;  // The old spelling, `tier core|feature|detail`: a member line, or a clause on draw, show, table and list.
   Span tier_span;
+
+  // Weight: how true this piece must stay on each pipeline, 0 (core) to 4 (extra), and `need`. See weights.hpp.
+  // Written as a leading word (`close var score: i64 = 0`, `core need fn shadow(m: Mesh)`), or by a group around it
+  // (`extra { ... }`). -1 is not written here: the piece takes its parent's, and with none it's core.
+  int weight = -1;
+  bool need = false;
+  Span weight_span;     // The leading word.
+  int group = 0;        // Members of one `extra { ... }` group share a number, so fmt writes the group back.
+  int group_weight = -1;
+  bool group_need = false;
+  Span group_span;
+  Trivia group_trivia;                // On a group's first member: the comments above the group line, and after its `{`.
+  std::vector<Comment> group_closing; // On a group's last member: comments before its `}`.
+  Span extent;          // From the first token to the last, so a problem can be matched to the piece it's in.
   std::string rank;
   ExprP else_value;
 

@@ -62,9 +62,8 @@ fn twice(a: f64) -> f64 {         // pure: no state, no clock, no random
   return a * 2
 }
 
-kind Ship {                       // a table
+core kind Ship {                  // a table, at a level: core, faithful, close, loose or extra
   key id: u32                     // its row key
-  tier core                       // core, feature or detail
   in seed: u32                    // set at spawn, then fixed
   var shield: num = 100           // written only by its kind
   let share = shield / 100        // worked out each tick, never stored
@@ -113,7 +112,7 @@ Each bad line here is tested against the compiler.
 | MOL0406 | `return random()` | randomness comes from a seed |
 | MOL0407 | `rule update {` | name what it does |
 | MOL0410 | `a = a + 1` | `let` never changes: use `var` or `fold` |
-| MOL0501 | `kind A {` | say `tier core`, `feature` or `detail` |
+| MOL0501 | `kind A {` | write its level: `core kind A` |
 | MOL0510 | `return sin(a)` | use your own exact maths in a shader |
 
 More: `molten codes`, `molten explain CODE`.

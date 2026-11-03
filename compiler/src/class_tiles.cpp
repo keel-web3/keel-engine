@@ -589,10 +589,10 @@ int plan_fit(const Job& job, const std::string& entry, Project& project, const s
   long long budget = a.opt("budget").empty() ? limit("sprites") : std::strtoll(a.opt("budget").c_str(), nullptr, 10);
   // Lowest rank of detail first, then feature, as every target does. A tie at the line is the author's to settle.
   std::vector<CPiece*> queue;
-  for (const char* tier : {"detail", "feature"}) {
+  for (int weight : {4, 3, 2, 1}) {
     std::vector<CPiece*> these;
     for (CPiece& p : out.pieces) {
-      if (p.tier == tier) these.push_back(&p);
+      if (p.weight == weight) these.push_back(&p);
     }
     std::stable_sort(these.begin(), these.end(), [](const CPiece* x, const CPiece* y) { return x->rank < y->rank; });
     queue.insert(queue.end(), these.begin(), these.end());
@@ -606,7 +606,7 @@ int plan_fit(const Job& job, const std::string& entry, Project& project, const s
     bool lowered = !p.lowers_to.empty();
     long long saves = keep * (p.sprites - (lowered ? p.else_sprites : 0));
     if (saves <= 0) continue;
-    if (i + 1 < queue.size() && queue[i + 1]->tier == p.tier && queue[i + 1]->rank == p.rank && used - saves <= budget) out.tie = p.path + " and " + queue[i + 1]->path;
+    if (i + 1 < queue.size() && queue[i + 1]->weight == p.weight && queue[i + 1]->rank == p.rank && used - saves <= budget) out.tie = p.path + " and " + queue[i + 1]->path;
     used -= saves;
     out.plan[p.line] = lowered ? Fitted::Lowered : Fitted::Dropped;
   }
@@ -753,6 +753,7 @@ int run_fit_target(const Args& a) {
       JsonValue v;
       v.set("path") = json_text(p.path);
       v.set("tier") = json_text(p.tier);
+      v.set("weight") = json_number(p.weight);
       v.set("rank") = json_number(p.rank);
       v.set("bytes") = json_number(planned.bytes[p.line]);
       v.set("sprites") = json_number(p.sprites);

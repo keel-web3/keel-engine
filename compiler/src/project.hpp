@@ -55,9 +55,28 @@ struct GenerateLine {
   std::string path, mode, section;
 };
 
+// A piece a target section supplies for this build, by the path of what it stands in for: what the support grid reads to
+// say a piece is a section's version (hybrid) or a `need` part (custom), and where.
+struct SectionPart {
+  std::string path;     // "Ship", "Ship.fly", "steer": a top-level piece, or a kind's, state's or screen's member.
+  std::string section;  // As written: "gbc", "where not entropy".
+  std::string layer;    // all, group, class or machine
+  Span span;            // The part in the section.
+  bool whole = false;   // A whole cut, standing in for every member of the piece.
+};
+
+// A use the checker found of a less essential piece (MOL0526), so `check` can name the pipelines that swap or drop it.
+struct WeightUse {
+  Span at;
+  std::string used;  // The used piece's path.
+};
+
 struct Project {
   std::string target;        // The target applied, or empty.
   Determinism determinism;   // molten.json's "deterministic", for the machine this build is for. load_project sets it.
+  WeightDefault weight_default;  // molten.json's "weight", for the machine this build is for. load_project sets it.
+  std::vector<SectionPart> parts;  // Filled by apply_target: what each section supplied, by path.
+  std::vector<WeightUse> weight_uses;  // Filled by the checker.
   std::vector<Span> live_reads;  // Filled by the checker: each `now` and `entropy()` it let a rule or an on read.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.

@@ -186,6 +186,7 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
   // "deterministic" as it stands for the machine this build is for, and what molten.json asks that no machine can take.
   const TargetProfile* machine = active_machine().empty() ? nullptr : target_list().find(active_machine());
   project.determinism = determinism_for(layout, machine);
+  project.weight_default = weight_default_for(layout, machine);
   if (layout.found && !project.files.empty()) {
     for (const std::string& refused : determinism_refusals(layout)) {
       Span span;

@@ -1,0 +1,9 @@
+{
+  "schema": "molten-project@2",
+  "name": "fixture",
+  "entry": "main.mol",
+  "targets": [
+    "browser",
+    "gbc"
+  ]
+}

@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "checker.hpp"
+#include "weights.hpp"
 #include "target.hpp"
 #include "target_groups.hpp"
 #include "format.hpp"
@@ -208,7 +209,11 @@ void Checker::unique_members(Decl& d) {
 void Checker::check_tier(Decl& d) {
   auto known = [](const std::string& tier) { return tier == "core" || tier == "feature" || tier == "detail"; };
   if (!d.tier.empty() && !known(d.tier)) d_.add(Code::MOL0502, d.tier_span, "`" + d.tier + "` isn't a tier");
-  if (d.else_value && d.tier != "feature") d_.add(Code::MOL0503, d.else_value->span, "only `tier feature` takes an else");
+  int level = d.weight >= 0 ? d.weight : d.group != 0 && d.group_weight >= 0 ? d.group_weight : tier_weight(d.tier);
+  if (d.else_value && (level < 1 || level > 3)) {
+    d_.add(Code::MOL0503, d.else_value->span, level < 0 ? "only a faithful, close or loose line takes an else: write the word before it, such as `faithful draw ...`"
+                                                          : "only a faithful, close or loose line takes an else, and this one is " + weight_label(level));
+  }
 }
 
 void Checker::check_levels(Decl& d) {
@@ -894,7 +899,8 @@ void Checker::check_kind(Decl& d) {
     m->owner = &d;
     has_tier = has_tier || m->kind == DK::Tier;
   }
-  if (!has_tier) d_.add(Code::MOL0501, d.span, d.name + " has no tier");
+  has_tier = has_tier || d.weight >= 0 || (d.group != 0 && d.group_weight >= 0);
+  if (!has_tier) d_.add(Code::MOL0501, d.span, d.name + " has no level: write `core`, `faithful`, `close`, `loose` or `extra` before it");
   for (DeclP& m : d.members) check_member(*m);
 }
 
@@ -916,7 +922,8 @@ void Checker::check_screen(Decl& d) {
     m->owner = &d;
     has_tier = has_tier || m->kind == DK::Tier;
   }
-  if (!has_tier) d_.add(Code::MOL0501, d.span, d.name + " has no tier");
+  has_tier = has_tier || d.weight >= 0 || (d.group != 0 && d.group_weight >= 0);
+  if (!has_tier) d_.add(Code::MOL0501, d.span, d.name + " has no level: write `core`, `faithful`, `close`, `loose` or `extra` before it");
   for (DeclP& m : d.members) check_member(*m);
 }
 

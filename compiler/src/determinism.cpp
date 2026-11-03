@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "targets.hpp"
+#include "weights.hpp"
 
 namespace molten {
 
@@ -38,17 +39,11 @@ Determinism determinism_for(const ProjectFile& p, const TargetProfile* t) {
   d.label = t->label;
   d.clock = has_clock(*t);
   d.entropy = has_entropy(*t);
-  int best = 0;  // 3 names the machine, 2 its class, 1 its lane.
-  bool named = false;
-  for (const ProjectTarget& e : p.targets) {
-    named = named || e.name == t->id;
-    if (e.deterministic < 0) continue;
-    int rank = e.name == t->id ? 3 : e.name == t->cls ? 2 : e.name == t->lane ? 1 : 0;
-    if (rank <= best) continue;
-    best = rank;
-    d.value = e.deterministic == 1;
+  bool named = std::any_of(p.targets.begin(), p.targets.end(), [&](const ProjectTarget& e) { return e.name == t->id; });
+  if (const ProjectTarget* e = most_specific(p, *t, [](const ProjectTarget& x) { return x.deterministic >= 0; })) {
+    d.value = e->deterministic == 1;
     d.from = "target override";
-    d.why = "targets entry `" + e.name + "` says \"deterministic\": " + truth(d.value);
+    d.why = "targets entry `" + e->name + "` says \"deterministic\": " + truth(d.value);
   }
   if (always_deterministic(*t)) {
     if (!d.value && named) {
@@ -60,6 +55,34 @@ Determinism determinism_for(const ProjectFile& p, const TargetProfile* t) {
     d.why = t->label + " is always deterministic: its profile says deterministic_only";
   }
   return d;
+}
+
+const ProjectTarget* most_specific(const ProjectFile& p, const TargetProfile& t, bool (*says)(const ProjectTarget&)) {
+  const ProjectTarget* found = nullptr;
+  int best = 0;  // 3 names the machine, 2 its class, 1 its lane.
+  for (const ProjectTarget& e : p.targets) {
+    if (!says(e)) continue;
+    int rank = e.name == t.id ? 3 : e.name == t.cls ? 2 : e.name == t.lane ? 1 : 0;
+    if (rank <= best) continue;
+    best = rank;
+    found = &e;
+  }
+  return found;
+}
+
+WeightDefault weight_default_for(const ProjectFile& p, const TargetProfile* t) {
+  WeightDefault w;
+  w.value = p.says_weight ? p.weight : 0;
+  if (!p.found) w.why = "there's no molten.json, and a piece with no word is core";
+  else if (p.says_weight) w.why = "molten.json says \"weight\": \"" + std::string(weight_word(p.weight)) + "\"";
+  else w.why = "molten.json doesn't say, and a piece with no word is core";
+  if (t == nullptr) return w;
+  if (const ProjectTarget* e = most_specific(p, *t, [](const ProjectTarget& x) { return x.weight >= 0; })) {
+    w.value = e->weight;
+    w.from = "target override";
+    w.why = "targets entry `" + e->name + "` says \"weight\": \"" + weight_word(e->weight) + "\"";
+  }
+  return w;
 }
 
 std::vector<const TargetProfile*> machines_named(const std::string& name) {

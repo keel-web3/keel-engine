@@ -1,0 +1,79 @@
+// M8: one game for desktop, web and Game Boy Color, each piece at its level.
+module m8.main
+
+event begin { seed: u32 }
+
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..1, f32(seed, near))
+}
+
+// The hull at fewer colours on GBC, and the trail only where there's room.
+faithful recipe hull(seed: u32) {
+  identity = seed
+  part body = art(identity) tag structure { number: 0 }
+  level full = art(identity)
+}
+
+extra recipe trail(seed: u32) {
+  identity = seed
+  level full = art(identity)
+}
+
+// GBC holds no real numbers, so it brings its own glow.
+need fn glow(x: f64) -> f64 {
+  return x * 0.5
+}
+
+core kind Ship {
+  key id: u32
+  var x: f64 = 0
+  var lit: f64 = 0
+  extra var sparks: u32 = 0
+
+  core rule fly {
+    x = x + 1
+  }
+
+  faithful rule shine {
+    lit = lit + glow(x)
+  }
+
+  extra {
+    rule spark {
+      sparks = sparks + 1
+    }
+  }
+}
+
+core state play {
+  var started: bool = false
+
+  rule begin when !started {
+    spawn Ship { id: 1 }
+    started = true
+  }
+}
+
+target gbc {
+  fix hull(seed: 7).art view: eight
+
+  fn glow(x: f64) -> f64 {
+    return x
+  }
+
+  core kind Ship whole {
+    key id: u8
+    keep gbc 2
+    var x: u8 = 0
+
+    rule fly {
+      x = x + 1
+    }
+  }
+
+  core state play whole {
+    on begin(b) {
+      spawn Ship { id: 0 }
+    }
+  }
+}

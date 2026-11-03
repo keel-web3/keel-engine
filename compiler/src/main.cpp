@@ -29,6 +29,7 @@
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
 #include "numbers.hpp"
+#include "weights.hpp"
 
 using namespace molten;
 
@@ -37,9 +38,10 @@ namespace molten {
 static const char* const kHelp =
     "molten check PATH... [--json]              names, types and the model\n"
     "molten numbers ENTRY [--target T] [--json]  what each fn can return; with a target, what holds each value\n"
-    "molten fmt PATH... [--write | --check] [--json] [--numbers] [--sections]   one canonical format; a folder is every .mol under it;\n"
-    "                                           `fmt - [--path F]` formats stdin to stdout; --numbers rewrites what the number rules refuse,\n"
-    "                                           keeping its result; --sections writes `target gbc` and `target n64` as their classes\n"
+    "molten fmt PATH... [--write | --check] [--json] [--numbers] [--sections] [--weights]   one canonical format; a folder is every .mol\n"
+    "                                           under it; `fmt - [--path F]` formats stdin to stdout; --numbers rewrites what the number rules\n"
+    "                                           refuse, keeping its result; --sections writes `target gbc` and `target n64` as their classes;\n"
+    "                                           --weights writes each old `tier core|feature|detail` as the leading word core, faithful or extra\n"
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten lint PATH... [--fix] [--deny CODES] [--allow CODES] [--json]   names, layout and a few code rules, MOL07xx;\n"
     "                                           --fix makes only the changes where every use is known\n"
@@ -78,7 +80,13 @@ static const char* const kHelp =
     "                                           what changed from an older copy: parts, pixels, or the first frame that split\n"
     "molten impact PATH [FILE] [--json]         everything that reads and writes this, through lets and faces\n"
     "molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]   source beside its C++, or what a code means\n"
-    "molten fit ENTRY --target T [--budget N] [--cut T] [--measured REPORT] [--json]   what's kept, lowered and dropped for a target\n"
+    "molten fit ENTRY --target T [--budget N] [--cut T] [--measured REPORT] [--json]   what's kept, lowered and dropped for a target,\n"
+    "                                           the heaviest level first: extra (4), loose (3), close (2), then faithful (1)\n"
+    "molten support ENTRY [--target T] [--json]   the support grid: each weighted piece on each pipeline molten.json enables, as\n"
+    "                                           exact, hybrid (a section's version or else), custom (a `need` part), dropped or failed,\n"
+    "                                           with its level, need, where it comes from and why; JSON is molten-support@1.\n"
+    "                                           Levels are leading words: core (0), faithful (1), close (2), loose (3), extra (4), and `need`:\n"
+    "                                           `close var score: i64 = 0`, `core need fn shadow(m: Mesh)`, `extra { ... }`\n"
     "molten agents [-o FILE] [--check FILE]     the guide for agents, generated from this compiler\n"
     "molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--include DIR] [--no-verify] [--json]\n"
     "                                           C++ or TS into Molten: each function matched, wrapped or refused;\n"
@@ -99,6 +107,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--write") a.write = true;
     else if (s == "--numbers") a.numbers = true;
     else if (s == "--sections") a.sections = true;
+    else if (s == "--weights") a.weights = true;
     else if (s == "--facts") a.opts["facts"] = "yes";
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
@@ -237,6 +246,19 @@ int run_check(const Args& a) {
     }
     set_active_section("");
   }
+  // Weights: every core piece happens on each pipeline molten.json enables, and every `need` piece has its part there.
+  // With no molten.json, a file's sections name machines without promising them, so only `build` and `fit` for one stop
+  // on it. A use of a less essential piece names where that piece is swapped or dropped, on the machines either names.
+  bool only_uses = !items.empty() && std::all_of(items.begin(), items.end(), [](const auto& x) { return x.first.code == Code::MOL0526; });
+  if (a.target.empty() && (items.empty() || only_uses)) {
+    bool from_project = false;
+    std::vector<const TargetProfile*> pipes = enabled_pipelines(paths, "", from_project);
+    if (!pipes.empty() && (from_project || only_uses)) {
+      SupportGrid grid = support_grid(paths, pipes, from_project);
+      if (only_uses) name_pipelines(grid, project, items);
+      else if (from_project) items = grid_problems(grid, false);
+    }
+  }
   return report(items, a.json, "error", items.empty());
 }
 
@@ -277,6 +299,7 @@ int run_fmt(const Args& a) {
   auto module = parse_module(text, 0, diags);
   if (!module) return report(visible(project, diags), a.json, "error", false);
   if (a.sections) rename_sections(text, *module);
+  if (a.weights) rewrite_weights(*module);
   std::string out = format_module(*module);
   if (a.check) {
     if (out != text) {
@@ -706,6 +729,7 @@ int main(int argc, char** argv) {
   if (command == "impact") return run_impact(args);
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
+  if (command == "support") return run_support(args);
   if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);

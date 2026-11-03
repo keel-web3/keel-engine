@@ -28,6 +28,7 @@ class Parser {
   const Token& cur() const { return lexed_.tokens[pos_]; }
   const Token& next_token() const;
   const Token& prev() const { return lexed_.tokens[pos_ > 0 ? pos_ - 1 : 0]; }
+  const Token& peek(size_t ahead) const { return lexed_.tokens[pos_ + ahead < lexed_.tokens.size() ? pos_ + ahead : lexed_.tokens.size() - 1]; }
   void advance();
   bool is(const char* text) const;
   bool is_word(const char* word) const;
@@ -71,6 +72,19 @@ class Parser {
   TypeRefP type_ref();
   void params(Decl& d, bool types_required);
   DeclP declaration(Scope scope);
+  // One declaration, or a group of them under one weight: `extra { ... }`. Members of a group go straight into `out`.
+  void declarations(Scope scope, std::vector<DeclP>& out);
+
+  // Weight words. The one place their spelling lives: a level (core, faithful, close, loose, extra) then `need`, at the
+  // start of a declaration only. Anywhere else they're plain names.
+  struct Mark {
+    int weight = -1;
+    bool need = false;
+    Span span;
+  };
+  size_t mark_length() const;              // How many tokens the leading words take here, or 0.
+  bool mark_here(bool group_ok) const;     // Leading words that start a declaration (or a group, where one may go).
+  Mark take_mark();
   DeclP top_keyword(const std::string& word, bool stub);
   DeclP member_keyword(const std::string& word, Scope scope);
   void members(Decl& d, Scope scope);
@@ -98,6 +112,7 @@ class Parser {
   Lexed lexed_;
   size_t pos_ = 0;
   size_t comment_ = 0;
+  int groups_ = 0;
   int file_;
   Diagnostics& diags_;
 };

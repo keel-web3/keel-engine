@@ -1,0 +1,14 @@
+// expect: MOL0732 line 11
+// run: lint {file} --deny all --allow MOL0703
+// The web runs the shared `half` exactly, so its part is only a second copy.
+module fixture
+
+need fn half(x: f64) -> f64 {
+  return x * 0.5
+}
+
+target web {
+  fn half(x: f64) -> f64 {
+    return x / 2
+  }
+}

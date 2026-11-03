@@ -765,10 +765,10 @@ int plan_fit(const Job& job, const std::string& entry, Project& project, const A
     if (is_model(p)) used += keeps_of(all.lowered, p.path) * each;
   }
   std::vector<CPiece*> queue;
-  for (const char* tier : {"detail", "feature"}) {
+  for (int weight : {4, 3, 2, 1}) {
     std::vector<CPiece*> these;
     for (CPiece& p : out.pieces) {
-      if (p.tier == tier && is_model(p)) these.push_back(&p);
+      if (p.weight == weight && is_model(p)) these.push_back(&p);
     }
     std::stable_sort(these.begin(), these.end(), [](const CPiece* x, const CPiece* y) { return x->rank < y->rank; });
     queue.insert(queue.end(), these.begin(), these.end());
@@ -881,6 +881,7 @@ int run_fit_early3d(const TargetProfile& t, const Pack* pack, const Builder& bui
       JsonValue v;
       v.set("path") = json_text(p.path);
       v.set("tier") = json_text(p.tier);
+      v.set("weight") = json_number(p.weight);
       v.set("rank") = json_number(p.rank);
       if (!p.lowers_to.empty()) v.set("else") = json_text(p.lowers_to);
       list.items.push_back(v);
