@@ -123,7 +123,7 @@ test.describe('in the shell', () => {
     expect(await bar(page)).not.toMatch(/sample/)
     await app.close() // two shells at once collide in the E0 main process (viewport surface), so one at a time
     app = null
-    const bare = await launch({ dist, env: { KEEL_PROJECT: '', KEEL_PERF: '1', KEEL_E0_HIDE: '1' } })
+    const bare = await launch({ dist, env: { KEEL_PROJECT: '', KEEL_PERF: '1', KEEL_E0_HIDE: '1', KEEL_SAMPLES: '1' } }) // the sample is for design work, never a real project
     try {
       const p = await bare.firstWindow()
       await p.waitForFunction(() => document.querySelector('[data-panel=Data] .vt-bar'))

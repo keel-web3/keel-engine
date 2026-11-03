@@ -38,7 +38,7 @@ export function SceneTree() {
     <>
       <div class="pb" style="flex:1.1" data-testid="scene-tree">
         {rows.value.map((id) => <TreeRow key={id} id={id} />)}
-        {!samples && rows.value.length === 0 && <GameTables />}
+        {!samples && <GameTables quiet={rows.value.length > 0} />}
       </div>
       {samples && <Situations />}
     </>

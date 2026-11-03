@@ -40,12 +40,14 @@ const nameOf = (t: Table, i: number) => {
   return `#${i}`
 }
 
-export function GameTables() {
+/** Under a scene of its own (`quiet`), the game's tables show only once there are some, with a heading. */
+export function GameTables({ quiet = false }: { quiet?: boolean } = {}) {
   effect(() => { if (core.value.project) { gameRow.value = null; loadSnap() } })
   return (
     <div class="gt" data-testid="game-tables">
-      {snap.value === 'loading' && <p class="note dim3">Reading the game…</p>}
-      {snap.value && snap.value !== 'loading' && 'error' in snap.value && <p class="note dim3" data-testid="game-tables-error">{snap.value.error}</p>}
+      {quiet && (gameTables.value?.tables.length ?? 0) > 0 && <div class="gt-sec dim3">The game</div>}
+      {!quiet && snap.value === 'loading' && <p class="note dim3">Reading the game…</p>}
+      {!quiet && snap.value && snap.value !== 'loading' && 'error' in snap.value && <p class="note dim3" data-testid="game-tables-error">{snap.value.error}</p>}
       {gameTables.value && <p class="note dim3">At frame {gameTables.value.frame} of <span class="mono">{gameTables.value.replay}</span></p>}
       {(gameTables.value?.tables ?? []).map((t) => (
         <div key={t.name} class="gt-kind">

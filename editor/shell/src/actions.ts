@@ -145,7 +145,7 @@ export function menuTemplate(on = os()) {
     ...(mac ? [{ label: 'KEEL', submenu: [{ role: 'about' }, line, it('settings'), line, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, line, { role: 'quit' }] }] : []),
     { label: 'File', submenu: [it('file.new'), it('file.open'), openExampleMenu(it), it('file.close'), line, it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
     { label: 'Edit', submenu: [it('edit.undo'), it('edit.redo'), line, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, ...(on === 'lin' ? [line, it('settings')] : [])] },
-    { label: 'Scene', submenu: [it('scene.overlay')] },
+    { label: 'Scene', submenu: [it('scene.overlay'), line, { label: 'Add shape', submenu: shapeActions.map((a) => it(a.id)) }] },
     { label: 'Build', submenu: [it('build.play'), it('build.pause'), it('build.step'), it('build.build'), it('build.maximize'), it('build.tests')] },
     { label: 'Agents', submenu: [it('agents.open')] },
     { label: 'Window', submenu: [

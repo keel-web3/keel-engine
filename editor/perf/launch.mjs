@@ -36,7 +36,8 @@ export function appFor(dist) {
   const up = "path.join(__dirname, '..'"
   if (!main.includes(up)) throw new Error('main.cjs no longer builds paths the way launch.mjs expects')
   fs.writeFileSync(path.join(app, 'main.cjs'), main.replaceAll(up, `path.join(${JSON.stringify(shellDir)}, '..'`))
-  for (const f of ['popup.html', 'overlay.html', 'play.cjs', 'devices.cjs']) fs.copyFileSync(path.join(shellDir, f), path.join(app, f))
+  // The pages and every module main.cjs requires beside itself.
+  for (const f of fs.readdirSync(shellDir).filter((f) => (f.endsWith('.cjs') && f !== 'main.cjs') || f === 'popup.html' || f === 'overlay.html')) fs.copyFileSync(path.join(shellDir, f), path.join(app, f))
   fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'keel-editor-shell-perf', main: 'main.cjs' }))
   const link = path.join(app, 'dist')
   fs.rmSync(link, { force: true, recursive: true })

@@ -291,10 +291,14 @@ test('Support: each piece of the game against each machine, from molten support,
   await expect(cell).toHaveText('◐')
   await expect(cell).toHaveAttribute('title', /target gbc/)
   // Only what changes is on: a piece that runs as written everywhere isn't listed until it's off.
-  const listed = await sg.locator('tbody tr').count()
+  // Off, every piece is listed; on, only those that change somewhere. The head says how many of how many.
   await sg.getByTestId('support-differ').uncheck()
-  await expect.poll(() => sg.locator('tbody tr').count()).toBeGreaterThan(listed)
+  const total = Number((await sg.locator('thead .sg-piece').textContent()).match(/of (\d+)/)[1])
+  await expect(sg.locator('tbody tr')).toHaveCount(total)
   await sg.getByTestId('support-differ').check()
+  const listed = Number((await sg.locator('thead .sg-piece').textContent()).match(/^(\d+)/)[1])
+  await expect(sg.locator('tbody tr')).toHaveCount(listed)
+  expect(listed).toBeLessThanOrEqual(total)
   await shot('support-grid', sg)
   await cell.click()
   await expect(sg.getByTestId('support-why')).toContainText('Its own version')
