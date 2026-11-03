@@ -1,0 +1,5 @@
+{
+  "entry": "@private/games/space/src/game.mol",
+  "targets": ["steam-mac", "browser"],
+  "default": "steam-mac"
+}

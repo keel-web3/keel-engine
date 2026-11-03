@@ -1,0 +1,3 @@
+# Generated fixtures are large and rebuilt from the seed.
+.ref/
+.app/

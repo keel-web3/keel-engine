@@ -1,0 +1,119 @@
+// Projects: the start screen, examples from a manifest, New and Close, recent projects, developer mode and the Work
+// view. [private]
+import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launch, newProject, quit } from './launch.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const examples = path.join(here, '..', '..', 'fixtures', 'examples')
+const shots = process.env.KEEL_SETUP_SHOTS
+const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }) }
+const saveTo = (app, dir) => app.evaluate(({ dialog }, d) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: d }) }, dir)
+const answer = async (page, text) => {
+  await page.getByTestId('dialog-input').fill(text)
+  await page.getByTestId('dialog-input').press('Enter')
+}
+
+test('start from an example: a copy of its own, opened, with its title', async () => {
+  const p = newProject()
+  const { app, page } = await launch({ data: p.data }, { KEEL_PROJECT: '', KEEL_EXAMPLES: examples }, false)
+  await expect(page.getByTestId('start')).toBeVisible()
+  await expect(page.getByTestId('start-example-tiny')).toContainText('Tiny counter')
+  await shot(page, 'start-screen')
+  const dir = path.join(p.dir, 'my-tiny')
+  await saveTo(app, dir)
+  await page.getByTestId('start-from-tiny').click()
+  await answer(page, 'My tiny')
+  await expect(page.getByTestId('core-status')).toContainText('Core connected', { timeout: 15000 })
+  await expect(page.getByTestId('start')).toHaveCount(0)
+  await expect(page.getByTestId('project')).toContainText('My tiny')
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'molten.json'), 'utf8'))
+  expect(m.title).toBe('My tiny')
+  expect(fs.readFileSync(path.join(dir, 'src', 'game.mol'), 'utf8')).toContain('module tiny.game')
+  expect(fs.existsSync(path.join(examples, 'tiny', '.keel'))).toBe(false) // the example stays as it was
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())).toContain('My tiny')
+  await quit(app)
+})
+
+test('a new project, closed, then opened again from the recent list and on the next start', async () => {
+  const p = newProject()
+  const { app, page } = await launch({ data: p.data }, { KEEL_PROJECT: '', KEEL_EXAMPLES: examples }, false)
+  const dir = path.join(p.dir, 'space-race')
+  await saveTo(app, dir)
+  await page.getByTestId('start-new').click()
+  await answer(page, 'Space race')
+  await expect(page.getByTestId('project')).toContainText('Space race', { timeout: 15000 })
+  expect(JSON.parse(fs.readFileSync(path.join(dir, 'molten.json'), 'utf8')).entry).toBe('src/game.mol')
+  await page.evaluate(() => window.require('electron').ipcRenderer.emit('command', null, 'file.close'))
+  await expect(page.getByTestId('start')).toBeVisible()
+  await expect(page.getByTestId('start-recent-space_race')).toContainText('Space race')
+  await shot(page, 'start-recent')
+  await page.getByTestId('start-recent-space_race').click()
+  await expect(page.getByTestId('project')).toContainText('Space race', { timeout: 15000 })
+  await quit(app)
+  const back = await launch({ data: p.data }, { KEEL_PROJECT: '' })
+  await expect(back.page.getByTestId('project')).toContainText('Space race')
+  await quit(back.app)
+})
+
+test('a project names its game in molten.json, and Targets reads it', async () => {
+  const p = newProject()
+  const dir = path.join(p.dir, 'own')
+  fs.cpSync(path.join(examples, 'tiny'), dir, { recursive: true })
+  const { app, page } = await launch({ data: p.data, project: dir })
+  const r = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-targets'))
+  expect(fs.realpathSync(r.file)).toBe(fs.realpathSync(path.join(dir, 'src', 'game.mol')))
+  expect(fs.existsSync(path.join(dir, 'play.json'))).toBe(false)
+  await quit(app)
+})
+
+test('developer mode is off for a user: only their own views, and Settings turns it on', async () => {
+  const p = newProject()
+  const { app, page } = await launch(p, { KEEL_DEVELOPER: '' })
+  await expect(page.locator('.tab[data-view=targets]')).toBeVisible()
+  for (const v of ['agents', 'team', 'plan', 'work']) await expect(page.locator(`.tab[data-view=${v}]`)).toHaveCount(0)
+  await expect(page.getByTestId('game-pick')).toHaveCount(0)
+  await page.keyboard.press('6') // agents' key does nothing now
+  await expect(page.locator('.tab[data-view=scene]')).toHaveAttribute('aria-selected', 'true')
+  await page.evaluate(() => window.require('electron').ipcRenderer.emit('command', null, 'settings'))
+  await page.getByTestId('developer-mode').check()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.tab[data-view=work]')).toBeVisible()
+  await expect(page.getByTestId('game-pick')).toBeVisible()
+  await quit(app)
+  expect(JSON.parse(fs.readFileSync(path.join(p.data, 'settings.json'), 'utf8')).developer).toBe(true)
+})
+
+test('Work lists the sprint branches with their notes, checks and before and after stills', async () => {
+  const p = newProject()
+  const repo = path.join(p.dir, 'repo'), notes = path.join(p.dir, 'notes'), session = path.join(notes, 'local_1')
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+  fs.mkdirSync(path.join(repo, 'recipes', 'targets'), { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  fs.writeFileSync(path.join(repo, 'README.md'), 'x\n')
+  g('add', '.'); g('commit', '-qm', 'Start')
+  g('branch', 'sprint/engine-line')
+  g('checkout', '-qb', 'sprint/fog-pass')
+  fs.writeFileSync(path.join(repo, 'recipes', 'targets', 'ps1.json'), JSON.stringify({ id: 'ps1', class: 'early-3d' }))
+  g('add', '.'); g('commit', '-qm', 'Add fog to the early 3D class')
+  fs.mkdirSync(path.join(session, 'fog-pass-stills'), { recursive: true })
+  fs.writeFileSync(path.join(session, 'fog-pass.md'), '# Fog for early 3D\n\nFog on every early 3D target, with a budget check.\n\n| Check | Result |\n| --- | --- |\n| ps1 replay gate | 4953 compared, 0 different |\n')
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  for (const f of ['ps1-before.png', 'ps1-after.png', 'n64.png']) fs.writeFileSync(path.join(session, 'fog-pass-stills', f), png)
+  const { app, page } = await launch(p, { KEEL_WORK_REPO: repo, KEEL_NOTES_DIR: notes })
+  await page.locator('.tab[data-view=work]').click()
+  await page.getByTestId('work-sprint/fog-pass').click()
+  await expect(page.getByTestId('work-for')).toContainText('Fog for early 3D')
+  await expect(page.getByTestId('work-touches')).toContainText('ps1')
+  await expect(page.getByTestId('work-touches')).toContainText('early-3d')
+  await expect(page.getByTestId('work-gates')).toContainText('0 different')
+  await expect(page.getByTestId('work-log')).toContainText('Add fog to the early 3D class')
+  await page.locator('.dtab', { hasText: /^Stills$/ }).click()
+  await expect(page.getByTestId('work-pair-ps1')).toBeVisible()
+  await shot(page, 'work-view')
+  await quit(app)
+})

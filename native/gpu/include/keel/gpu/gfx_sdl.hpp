@@ -20,7 +20,7 @@ std::unique_ptr<Gfx> make_sdl_gfx(SDL_GPUDevice* device);
 Texture sdl_wrap_texture(Gfx& gfx, SDL_GPUTexture* texture, SDL_GPUTextureFormat format, int width, int height);
 /**
  * Records into the caller's command buffer, until the next call with null. begin_frame and end_frame then neither acquire nor
- * submit, and read_rgba8 refuses, because it would have to submit it.
+ * submit, and read_rgba8 and begin_read refuse, because each would have to submit it.
  */
 void sdl_use_command_buffer(Gfx& gfx, SDL_GPUCommandBuffer* cmd);
 /** Lets create_program take these texts, on Vulkan: a pass written in GLSL ES runs here, in WebGL's layout. The table must outlive the Gfx. */

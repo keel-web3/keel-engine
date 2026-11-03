@@ -396,6 +396,20 @@ int run_targets(const Args& a) {
   }
   bool probe = a.opt("probe") == "yes" || a.check;
   JsonValue out;
+  // What each class holds every machine of it to, in words, and where the machine profiles are.
+  out.set("profiles") = json_text(list.folder);
+  JsonValue& classes = out.set("classes");
+  classes.kind = JsonValue::Arr;
+  for (const TargetClass& c : target_classes()) {
+    JsonValue v;
+    v.set("id") = json_text(c.id);
+    v.set("label") = json_text(c.label);
+    if (!c.cut.empty()) v.set("section") = json_text(class_section(c.id));
+    v.set("numbers") = json_text(c.numbers);
+    v.set("art") = json_text(c.art);
+    v.set("generate") = json_text(c.generate);
+    classes.items.push_back(v);
+  }
   JsonValue& targets = out.set("targets");
   targets.kind = JsonValue::Arr;
   for (const TargetProfile& t : list.targets) {

@@ -1,0 +1,1621 @@
+/* =============================================================================
+   warp · components — actions, overlays, navigation widgets, feedback
+   v0.1 · 2026-10-28 · Spec: ../05-components.md · Tokens: ./warp.css
+
+   Contract (same as the foundations sketches):
+   - every rule sits in @layer warp.components behind :where() (specificity 0);
+   - parts are [data-scope][data-part]; state is ARIA or data-state / data-*;
+   - components read sys tokens only (no --warp-ref-*, no literal colours);
+   - hover = a 7% currentColor layer (or solid-hover on solid fills);
+   - motion = durations/curves/distances from tokens; exits are 70%, ease-in,
+     and keep going the way they came (anchored things leave toward the anchor).
+   Load after warp.css. Overlays answer the viewport (the top layer's container);
+   everything in flow answers its container.
+   ========================================================================== */
+
+@layer warp.tokens, warp.base, warp.signature, warp.components;
+
+/* ---------------------------------------------------------------------------
+   Sweep tokens (SIGNATURE.md). Colour, timing, frame and rail parts come from the
+   foundations (warp.css, @layer warp.signature). The sweep is always present on
+   interactive components; the dial sets colour, speed and reach. This file only
+   sets tokens on its own hosts; it never restyles the sweep parts.
+   ------------------------------------------------------------------------ */
+
+@layer warp.components {
+
+/* ---------------------------------------------------------------------------
+   S · THE SWEEP. Parts, colour, weight and phases come from @layer warp.signature
+   (tokens/warp.css) unchanged. Components only set tokens on their OWN hosts:
+   --warp-sweep-radius (match the host's corners), --warp-color-sweep (tone) and
+   --_on (the signature's gate; static surfaces use the dial's surface reach).
+   ------------------------------------------------------------------------ */
+:where([data-scope="chip"], [data-scope="pill"]) { --warp-sweep-radius: var(--warp-radius-round); }
+:where([data-scope="surface"], [data-scope="menu"][data-part="content"], [data-scope="select"][data-part="content"],
+       [data-scope="accordion"] [data-part="item"]) { --warp-sweep-radius: var(--warp-radius-surface); }
+:where([data-scope="surface"][data-sweep="surface"]) { --_on: var(--warp-sweep-surfaces); }
+/* warp.signature styles every [data-part="content"] as the frame button's inline-flex label.
+   Components use "content" for panels too (menu, popover, tabs, accordion), so reset it here
+   for everything except a button's own content; later component rules set their real display. */
+:where([data-part="content"]):where(:not([data-scope="button"] > *)) { display: block; align-items: normal; justify-content: normal; gap: normal; }
+:where([data-part="content"][hidden], [data-part="content"][popover]:not(:popover-open)) { display: none; }
+/* bracket corners: [data-part="frame-corners"] + [data-part="sweep-corners"] (warp.signature §1b) */
+
+/* ---------------------------------------------------------------------------
+   0 · Plumbing: tone channels, icon strokes, shared state layer, panels
+   ------------------------------------------------------------------------ */
+:where([data-scope]) {
+  --_solid: var(--warp-color-accent-solid); --_solid-hover: var(--warp-color-accent-solid-hover);
+  --_ink-on: var(--warp-color-accent-on-solid); --_soft: var(--warp-color-accent-soft);
+  --_text: var(--warp-color-accent-text);   --_border: var(--warp-color-accent-border);
+}
+:where([data-tone="neutral"]) {
+  --_solid: var(--warp-color-neutral-solid); --_solid-hover: var(--warp-color-neutral-solid-hover);
+  --_ink-on: var(--warp-color-neutral-on-solid); --_soft: var(--warp-color-neutral-soft);
+  --_text: var(--warp-color-neutral-text);   --_border: var(--warp-color-neutral-border);
+}
+:where([data-tone="positive"]) {
+  --_solid: var(--warp-color-positive-solid); --_solid-hover: var(--warp-color-positive-solid-hover);
+  --_ink-on: var(--warp-color-positive-on-solid); --_soft: var(--warp-color-positive-soft);
+  --_text: var(--warp-color-positive-text);   --_border: var(--warp-color-positive-border);
+}
+:where([data-tone="caution"]) {
+  --_solid: var(--warp-color-caution-solid); --_solid-hover: var(--warp-color-caution-solid-hover);
+  --_ink-on: var(--warp-color-caution-on-solid); --_soft: var(--warp-color-caution-soft);
+  --_text: var(--warp-color-caution-text);   --_border: var(--warp-color-caution-border);
+}
+:where([data-tone="critical"]) {
+  --_solid: var(--warp-color-critical-solid); --_solid-hover: var(--warp-color-critical-solid-hover);
+  --_ink-on: var(--warp-color-critical-on-solid); --_soft: var(--warp-color-critical-soft);
+  --_text: var(--warp-color-critical-text);   --_border: var(--warp-color-critical-border);
+}
+:where([data-tone="info"]) {
+  --_solid: var(--warp-color-info-solid); --_solid-hover: var(--warp-color-info-solid-hover);
+  --_ink-on: var(--warp-color-info-on-solid); --_soft: var(--warp-color-info-soft);
+  --_text: var(--warp-color-info-text);   --_border: var(--warp-color-info-border);
+}
+
+/* icons: 24 grid, 1.5 stroke (→ 1px at 16), round caps; square at vivid */
+:where(svg[data-icon]) {
+  inline-size: var(--warp-icon-md); block-size: var(--warp-icon-md); flex: none;
+  fill: none; stroke: currentColor; stroke-width: var(--warp-icon-stroke);
+  stroke-linecap: round; stroke-linejoin: round;
+}
+:where([data-expression="vivid"] svg[data-icon]) { stroke-linecap: square; stroke-linejoin: miter; }
+:where([data-expression="quiet"] svg[data-icon], [data-expression="balanced"] svg[data-icon]) { stroke-linecap: round; stroke-linejoin: round; }
+
+/* kbd */
+:where(kbd[data-scope="kbd"]) {
+  display: inline-grid; place-items: center; min-inline-size: 20px; block-size: 20px; padding-inline: 5px;
+  border: var(--warp-border-hairline) solid var(--warp-color-border-strong); border-block-end-width: 2px;
+  border-radius: var(--warp-radius-mark); background: var(--warp-color-surface-raised);
+  font: 500 11px/1 var(--warp-font-mono); color: var(--warp-color-text-subtle);
+}
+
+/* visually hidden (live regions, labels) */
+:where([data-part="sr-only"], [data-scope="announcer"]) {
+  position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* shared floating panel (menu, popover, select, hover card, context menu) */
+:where([data-scope="menu"][data-part="content"], [data-scope="popover"][data-part="content"],
+       [data-scope="select"][data-part="content"], [data-scope="hover-card"][data-part="content"]) {
+  --_side-x: 0; --_side-y: -1;   /* the anchor is above → enter downward, leave upward */
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+  min-inline-size: 180px; max-inline-size: min(360px, calc(100vw - 16px));
+  max-block-size: min(var(--_avail, 480px), calc(100dvh - 16px)); overflow: auto; overscroll-behavior: contain;
+  padding: var(--warp-space-tight);
+  background: var(--warp-color-surface-overlay); color: var(--warp-color-text);
+  border: var(--warp-border-hairline) solid var(--warp-color-border);
+  border-radius: var(--warp-radius-surface); box-shadow: var(--warp-elevation-2);
+  font-size: var(--warp-text-body-size); line-height: var(--warp-text-body-leading);
+  transform-origin: var(--_origin, top left);
+  /* exit state (also the base): toward the anchor by half the distance */
+  opacity: 0;
+  translate: calc(var(--_side-x) * var(--warp-motion-distance) * 0.5) calc(var(--_side-y) * var(--warp-motion-distance) * 0.5);
+  scale: var(--warp-motion-scale-from);
+  transition:
+    opacity calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    translate calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    scale calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    overlay calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) allow-discrete,
+    display calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) allow-discrete;
+}
+:where([data-scope="menu"][data-part="content"], [data-scope="popover"][data-part="content"],
+       [data-scope="select"][data-part="content"], [data-scope="hover-card"][data-part="content"]):where(:popover-open, [data-state="open"]) {
+  opacity: 1; translate: 0 0; scale: 1;
+  transition:
+    opacity var(--warp-duration-base) var(--warp-ease-out),
+    translate var(--warp-duration-base) var(--warp-ease-out),
+    scale var(--warp-duration-base) var(--warp-ease-pop),
+    overlay var(--warp-duration-base) allow-discrete, display var(--warp-duration-base) allow-discrete;
+}
+@starting-style {
+  :where([data-scope="menu"][data-part="content"], [data-scope="popover"][data-part="content"],
+         [data-scope="select"][data-part="content"], [data-scope="hover-card"][data-part="content"]):popover-open {
+    opacity: 0; scale: var(--warp-motion-scale-from);
+    translate: calc(var(--_side-x) * var(--warp-motion-distance)) calc(var(--_side-y) * var(--warp-motion-distance));
+  }
+}
+:where([data-side="top"])    { --_side-x: 0;  --_side-y: 1;  --_origin: bottom left; }
+:where([data-side="bottom"]) { --_side-x: 0;  --_side-y: -1; --_origin: top left; }
+:where([data-side="right"])  { --_side-x: -1; --_side-y: 0;  --_origin: top left; }
+:where([data-side="left"])   { --_side-x: 1;  --_side-y: 0;  --_origin: top right; }
+
+/* ---------------------------------------------------------------------------
+   1 · ACTIONS
+   ------------------------------------------------------------------------ */
+
+/* -- Button ---------------------------------------------------------------- */
+:where([data-scope="button"]) {
+  --_fill: var(--_solid); --_ink: var(--_ink-on); --_edge: transparent;
+  --_layer: var(--_solid-hover); --_layer-a: 1;
+  position: relative; isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--warp-space-related);
+  block-size: var(--warp-control-md); padding-inline: calc(var(--warp-pad-control) + 2px); margin: 0;
+  border: var(--warp-border-hairline) solid var(--_edge); border-radius: var(--warp-radius-control);
+  background: var(--_fill); color: var(--_ink);
+  font-family: var(--warp-text-button-font); font-size: var(--warp-text-button-size);
+  font-weight: var(--warp-text-button-weight); letter-spacing: var(--warp-text-button-tracking);
+  text-transform: var(--warp-text-button-case); line-height: 1; white-space: nowrap; text-decoration: none;
+  cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: transform var(--warp-duration-instant) var(--warp-ease-out),
+              border-color var(--warp-duration-fast) var(--warp-ease-out),
+              color var(--warp-duration-fast) var(--warp-ease-out);
+}
+/* the fill sweep: the hover layer (solid-hover, or the 7% ink layer) wipes in
+   L→R and leaves by shrinking toward the right, so it never reverses */
+:where([data-scope="button"])::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: var(--_layer); opacity: var(--_layer-a);
+  transform: scaleX(0); transform-origin: right center;
+  transition: transform var(--warp-sweep-duration) var(--warp-sweep-ease);
+}
+:where([data-scope="button"]:hover, [data-scope="button"]:focus-visible, [data-scope="button"][data-state="open"], [data-scope="button"][aria-expanded="true"])::before {
+  transform: scaleX(1); transform-origin: left center;
+}
+/* soft + outline draw the signature border sweep (a [data-part="sweep"] child); tone sets --warp-color-sweep on the host */
+:where([data-scope="button"][data-tone]:not([data-tone="accent"]):not([data-tone="neutral"])) { --warp-color-sweep: var(--_text); }
+
+/* -- frame: the signature button (SIGNATURE §1b). The parts, their motion (760ms), the
+   six-segment CSS outline and the label colours live in warp.css (warp.signature §1b);
+   the button only supplies tone, ink and shape. Markup:
+   <span data-part="frame-corners"><i>×4</i></span><span data-part="sweep-corners"><i>×4</i></span>
+   <span data-part="sweep-outline"><i>×6</i></span><span data-part="sweep-label">…</span>
+   <span data-part="sweep-content" aria-hidden="true">…</span>   (+ sweep-fill first for the filled frame) */
+:where([data-scope="button"][data-emphasis="frame"]) {
+  --_fill: transparent; --_ink: var(--warp-color-text); --_layer: var(--warp-color-text);
+  /* only with data-flair="none" (buttons off): corners stay, a plain hover layer stands in */
+  --_layer-a: calc(var(--warp-state-hover) * (1 - var(--_on, 0)));
+  --_tone-ink: var(--_ink-on); --warp-sweep-fill: var(--_solid); --warp-sweep-radius: 0px;
+  /* the original is square-capped and mitred: never rounder than 2px */
+  border-color: transparent; border-radius: min(var(--warp-radius-mark), 2px); overflow: hidden;
+}
+:where([data-scope="button"][data-emphasis="frame"][data-tone]:not([data-tone="accent"])) { --_tone: var(--_text); }
+:where([data-scope="button"][data-emphasis="frame"][data-tone="neutral"]) { --_tone: var(--warp-color-text); }
+:where([data-scope="button"][data-emphasis="frame"]:hover, [data-scope="button"][data-emphasis="frame"]:focus-visible) { color: var(--_ink); }
+/* solid sweep fill, clipped to the button. warp.css slides the fill in with a translate, which paints it outside a
+   button with overflow: visible (the hit area's ::after needs visible). Here the fill stays put and wipes through
+   clip-path instead: the same L→R edge on the same curve, never outside the box, and the 44px hit area and the
+   focus ring (outline) are untouched. --_on 0 (flair none) keeps the plain fade. */
+:where([data-scope="button"] > [data-part="sweep-fill"]) {
+  transform: none; clip-path: inset(0 calc(100% * var(--_on, 1)) 0 0);
+  transition: clip-path var(--warp-sweep-duration) var(--warp-sweep-ease), opacity var(--warp-duration-fast) var(--warp-ease-out);
+}
+:where([data-scope="button"][data-phase="idle"] > [data-part="sweep-fill"]) { transition: none; }
+:where([data-scope="button"][data-phase="in"] > [data-part="sweep-fill"]) { transform: none; clip-path: inset(0); }
+:where([data-scope="button"][data-phase="out"] > [data-part="sweep-fill"]) { transform: none; clip-path: inset(0 0 0 calc(100% * var(--_on, 1))); }
+/* touch: a tap holds the phase "in" for 620ms (data-touch-effect, set by sweep()), then exits through the right */
+/* touch: the hit area reaches hit-min even when the visual is smaller */
+:where([data-scope="button"])::after {
+  content: ""; position: absolute; pointer-events: auto;
+  inset: min(0px, calc((100% - var(--warp-hit-min)) / 2));   /* both axes: a narrow (icon or one-glyph) button reaches hit-min wide too */
+}
+:where([data-scope="button"]:active) { transform: translateY(1px); }
+:where([data-scope="button"]:not([data-emphasis]):active)::before { filter: brightness(0.94); }
+:where([data-scope="button"][data-emphasis]:active)::before { opacity: calc(var(--_layer-a) * 1.55); }
+:where([data-scope="button"][data-emphasis="soft"]) {
+  --_fill: var(--_soft); --_ink: var(--_text); --_layer: currentColor; --_layer-a: var(--warp-state-hover);
+}
+:where([data-scope="button"][data-emphasis="outline"]) {
+  --_fill: transparent; --_ink: var(--_text); --_edge: var(--warp-color-border-strong);
+  --_layer: currentColor; --_layer-a: var(--warp-state-hover);
+}
+:where([data-scope="button"][data-emphasis="outline"]:hover) { --_edge: var(--warp-color-border-control); }
+:where([data-scope="button"][data-emphasis="ghost"]) {
+  --_fill: transparent; --_ink: var(--_text); --_layer: currentColor; --_layer-a: var(--warp-state-hover);
+}
+:where([data-scope="button"][data-emphasis="ghost"][data-tone="neutral"], [data-scope="button"][data-emphasis="outline"][data-tone="neutral"]) {
+  --_ink: var(--warp-color-text);
+}
+:where([data-scope="button"][data-emphasis="link"]) {
+  --_fill: transparent; --_ink: var(--_text); --_layer: transparent; --_layer-a: 0;
+  block-size: auto; padding: 0; border: 0; border-radius: var(--warp-radius-mark);
+  font-family: var(--warp-text-body-font); font-size: inherit; letter-spacing: 0; text-transform: none; font-weight: 500;
+  text-decoration: underline; text-decoration-thickness: var(--warp-border-hairline); text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+}
+:where([data-scope="button"][data-emphasis="link"]:hover) { text-decoration-color: currentColor; text-decoration-thickness: var(--warp-border-emphasis); }
+:where([data-scope="button"][data-emphasis="link"]:active) { transform: none; }
+:where([data-scope="button"][data-size="sm"]) { block-size: var(--warp-control-sm); padding-inline: var(--warp-pad-control); gap: calc(var(--warp-space-related) * 0.75); }
+:where([data-scope="button"][data-size="lg"]) { block-size: var(--warp-control-lg); padding-inline: calc(var(--warp-pad-control) * 1.5); }
+:where([data-scope="button"][data-size="sm"] svg[data-icon]) { inline-size: var(--warp-icon-sm); block-size: var(--warp-icon-sm); }
+:where([data-scope="button"][data-size="lg"] svg[data-icon]) { inline-size: var(--warp-icon-lg); block-size: var(--warp-icon-lg); }
+:where([data-scope="button"][data-icon-only]) { inline-size: var(--warp-control-md); padding: 0; }
+:where([data-scope="button"][data-icon-only][data-size="sm"]) { inline-size: var(--warp-control-sm); }
+:where([data-scope="button"][data-icon-only][data-size="lg"]) { inline-size: var(--warp-control-lg); }
+:where([data-scope="button"][data-icon-only])::after { inset-inline: min(0px, calc((100% - var(--warp-hit-min)) / 2)); }
+:where([data-scope="button"]:disabled, [data-scope="button"][aria-disabled="true"]:not([data-loading])) {
+  opacity: var(--warp-opacity-disabled); cursor: not-allowed;
+}
+:where([data-scope="button"]:disabled)::before, :where([data-scope="button"][aria-disabled="true"])::before { opacity: 0; }
+:where([data-scope="button"]:disabled:active, [data-scope="button"][aria-disabled="true"]:active) { transform: none; }
+:where([data-scope="button"][data-full]) { inline-size: 100%; }
+/* loading: width is kept, the label hides visually, a spinner sits on top */
+:where([data-scope="button"][data-loading]) { cursor: progress; }
+:where([data-scope="button"][data-loading] > :not([data-part="spinner"])) { opacity: 0; }   /* opacity, not visibility: the label stays the accessible name (review 03 M3) */
+:where([data-scope="button"] > [data-part="spinner"]) { position: absolute; inset: 0; margin: auto; }
+:where([data-scope="button"] > [data-part="label"]) { display: inline-flex; align-items: center; gap: inherit; }
+
+/* -- Button group (attached) -------------------------------------------- */
+:where([data-scope="button-group"]) { display: inline-flex; align-items: center; gap: var(--warp-space-related); flex-wrap: wrap; }
+:where([data-scope="button-group"][data-attached]) { gap: 0; flex-wrap: nowrap; }
+:where([data-scope="button-group"][data-attached] > [data-scope="button"]:not(:first-child)) {
+  border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: calc(var(--warp-border-hairline) * -1);
+}
+:where([data-scope="button-group"][data-attached] > [data-scope="button"]:not(:last-child)) { border-start-end-radius: 0; border-end-end-radius: 0; }
+:where([data-scope="button-group"][data-attached] > [data-scope="button"]:focus-visible) { z-index: 1; }
+/* solid segments are split by a hairline in their own ink */
+:where([data-scope="button-group"][data-attached] > [data-scope="button"]:not([data-emphasis]) + [data-scope="button"]:not([data-emphasis])) {
+  box-shadow: inset var(--warp-border-hairline) 0 0 color-mix(in oklab, var(--_ink-on) 35%, transparent);
+}
+/* split button: the menu half is a square */
+:where([data-scope="button-group"][data-split] > [data-scope="button"]:last-child) { inline-size: var(--warp-control-md); padding: 0; }
+
+/* -- Toggle button / toggle group ----------------------------------------- */
+:where([data-scope="toggle"]) {
+  --_layer: currentColor; --_layer-a: var(--warp-state-hover);
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: var(--warp-space-tight);
+  block-size: var(--warp-control-md); min-inline-size: var(--warp-control-md); padding-inline: var(--warp-space-related);
+  border: var(--warp-border-hairline) solid transparent; border-radius: var(--warp-radius-control);
+  background: transparent; color: var(--warp-color-text-subtle); font: 500 var(--warp-text-body-size)/1 var(--warp-text-body-font);
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: color var(--warp-duration-fast) var(--warp-ease-out), background-color var(--warp-duration-fast) var(--warp-ease-out), border-color var(--warp-duration-fast);
+}
+:where([data-scope="toggle"])::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--warp-duration-fast); }
+:where([data-scope="toggle"]:hover) { color: var(--warp-color-text); }
+:where([data-scope="toggle"]:hover)::before { opacity: var(--warp-state-hover); }
+:where([data-scope="toggle"][aria-pressed="true"], [data-scope="toggle"][aria-checked="true"]) {
+  background: var(--warp-color-accent-soft); color: var(--warp-color-accent-text); border-color: var(--warp-color-accent-border);
+}
+:where([data-scope="toggle-group"]) {
+  display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; gap: 2px; padding: 2px;
+  border: var(--warp-border-hairline) solid var(--warp-color-border);
+  border-radius: calc(var(--warp-radius-control) + 2px); background: var(--warp-color-surface-sunken);
+}
+:where([data-scope="toggle-group"] [data-scope="toggle"]:is([aria-pressed="true"], [aria-checked="true"])) { --_on: 0; }
+:where([data-scope="toggle-group"] [data-scope="toggle"]) { block-size: calc(var(--warp-control-md) - 6px); min-inline-size: calc(var(--warp-control-md) - 6px); }
+/* the face sits 3px inside the rail; its hit area still reaches hit-min (44px on touch) through the rail's padding */
+:where([data-scope="toggle-group"] [data-scope="toggle"])::after { content: ""; position: absolute; inset-inline: 0; inset-block: min(-3px, calc((100% - var(--warp-hit-min)) / 2)); }
+:where([data-scope="toggle-group"] [data-scope="toggle"][aria-pressed="true"], [data-scope="toggle-group"] [data-scope="toggle"][aria-checked="true"]) {
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text); border-color: var(--warp-color-border);
+  box-shadow: var(--warp-elevation-1);
+}
+/* segmented with an indicator part (§1c): the selected face slides through the rail on the sweep curve,
+   and the options themselves stay transparent */
+:where([data-scope="toggle-group"]:has(> [data-part="indicator"])) { position: relative; isolation: isolate; }
+:where([data-scope="toggle-group"]:has(> [data-part="indicator"]) [data-scope="toggle"][aria-checked="true"]) { background: transparent; box-shadow: none; border-color: transparent; }
+:where([data-scope="toggle-group"] > [data-part="indicator"]) {
+  position: absolute; z-index: -1; inset-block: 2px; inset-inline-start: 0; inline-size: var(--_iw, 0px); translate: var(--_ix, 0px) 0;
+  border-radius: var(--warp-radius-control); background: var(--warp-color-surface-raised);
+  box-shadow: 0 0 0 var(--warp-border-hairline) var(--warp-color-border), var(--warp-elevation-1); pointer-events: none;
+  transition: translate var(--warp-sweep-duration) var(--warp-sweep-ease), inline-size var(--warp-sweep-duration) var(--warp-sweep-ease);
+}
+:where([data-scope="toggle-group"] > [data-part="indicator"][data-instant]) { transition: none; }
+
+/* -- Chip (filter / toggle chip): sweeps on hover, holds while pressed -------------- */
+:where([data-scope="chip"]) {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: var(--warp-space-tight);
+  block-size: var(--warp-control-sm); padding-inline: calc(var(--warp-pad-control) - 2px); margin: 0;
+  border: var(--warp-border-hairline) solid var(--warp-color-border-strong); border-radius: var(--warp-radius-round);
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text-subtle);
+  font: 500 var(--warp-text-caption-size) / 1 var(--warp-text-body-font); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: color var(--warp-duration-fast), background-color var(--warp-duration-fast);
+}
+:where([data-scope="chip"])::after { content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, calc((100% - var(--warp-hit-min)) / 2)); }
+:where([data-scope="chip"]:hover) { color: var(--warp-color-text); }
+:where([data-scope="chip"] > svg[data-icon]) { inline-size: 12px; block-size: 12px; stroke-width: 2; display: none; }
+:where([data-scope="chip"][aria-pressed="true"]) { background: var(--warp-color-accent-soft); color: var(--warp-color-accent-text); }
+:where([data-scope="chip"][aria-pressed="true"] > svg[data-icon]) { display: block; }
+
+/* -- Surface (card / panel / stat): interactive ones always sweep; static ones at vivid */
+:where([data-scope="surface"]) {
+  position: relative; display: grid; gap: var(--warp-space-related); padding: var(--warp-pad-surface);
+  background: var(--warp-color-surface-raised); border: var(--warp-border-hairline) solid var(--warp-color-border);
+  border-radius: var(--warp-radius-surface); box-shadow: var(--warp-elevation-1); color: var(--warp-color-text);
+  transition: box-shadow var(--warp-duration-base) var(--warp-ease-out);
+}
+:where(a[data-scope="surface"], button[data-scope="surface"]) { text-decoration: none; text-align: start; font: inherit; cursor: pointer; }
+:where(a[data-scope="surface"]:hover, button[data-scope="surface"]:hover) { box-shadow: var(--warp-elevation-2); }
+:where([data-scope="surface"] [data-part="eyebrow"]) {
+  font-family: var(--warp-text-eyebrow-font); font-size: var(--warp-text-eyebrow-size); font-weight: 500;
+  letter-spacing: var(--warp-text-eyebrow-tracking); text-transform: var(--warp-text-eyebrow-case); color: var(--warp-color-text-subtle);
+}
+:where([data-scope="surface"] [data-part="title"]) { margin: 0; font-weight: 600; font-size: var(--warp-text-body-size); }
+:where([data-scope="surface"] [data-part="value"]) {
+  font-family: var(--warp-text-title-font); font-weight: var(--warp-text-title-weight); font-size: var(--warp-text-title-size);
+  letter-spacing: var(--warp-text-title-tracking); line-height: 1; font-variant-numeric: tabular-nums;
+}
+
+/* -- FAB (phone only by default) ------------------------------------------- */
+:where([data-scope="fab"]) {
+  position: absolute; inset-block-end: calc(var(--warp-space-page) + env(safe-area-inset-bottom, 0px)); inset-inline-end: var(--warp-space-page);
+  z-index: var(--warp-z-dock);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--warp-space-related);
+  block-size: 56px; min-inline-size: 56px; padding-inline: 16px; border: 0;
+  border-radius: max(var(--warp-radius-surface), min(var(--warp-radius-round), 16px));
+  background: var(--warp-color-accent-solid); color: var(--warp-color-accent-on-solid);
+  font-family: var(--warp-text-button-font); font-size: var(--warp-text-button-size); font-weight: var(--warp-text-button-weight);
+  letter-spacing: var(--warp-text-button-tracking); text-transform: var(--warp-text-button-case);
+  box-shadow: var(--warp-elevation-2); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: translate var(--warp-duration-base) var(--warp-ease-out), background-color var(--warp-duration-fast), opacity var(--warp-duration-base);
+}
+:where([data-scope="fab"] svg[data-icon]) { inline-size: 22px; block-size: 22px; }
+:where([data-scope="fab"]:hover) { background: var(--warp-color-accent-solid-hover); }
+:where([data-scope="fab"]:active) { translate: 0 1px; }
+:where([data-scope="fab"][data-state="hidden"]) {
+  translate: 0 calc(100% + var(--warp-space-page) * 2); opacity: calc(1 - var(--warp-motion-scale));
+  transition-timing-function: var(--warp-ease-in); pointer-events: none;
+}
+
+/* -- Copy action: any [data-copy] control (CopyButton). Copy glyph at rest, check on success ---- */
+:where([data-copy] [data-part="indicator"]) { display: grid; }
+:where([data-copy] [data-part="indicator"] > svg) {
+  grid-area: 1 / 1;
+  transition: opacity var(--warp-duration-fast) var(--warp-ease-out), scale var(--warp-duration-base) var(--warp-ease-pop);
+}
+:where([data-copy] [data-part="indicator"] > svg:last-child) { opacity: 0; scale: 0.6; }
+:where([data-copy][data-state="copied"] [data-part="indicator"] > svg:first-child) { opacity: 0; scale: 0.6; }
+:where([data-copy][data-state="copied"] [data-part="indicator"] > svg:last-child) { opacity: 1; scale: 1; color: var(--warp-color-positive-text); }
+:where([data-copy][data-state="copied"]:not([data-emphasis])) { --_ink: var(--_ink-on); }
+:where([data-copy][data-state="copied"]:not([data-emphasis]) [data-part="indicator"] > svg:last-child) { color: inherit; }
+
+/* ---------------------------------------------------------------------------
+   2 · OVERLAYS
+   ------------------------------------------------------------------------ */
+
+/* scroll lock for modal layers only; the gutter is reserved so nothing jumps */
+:where(html) { scrollbar-gutter: stable; }
+:where(html:has(dialog[open]:modal)) { overflow: hidden; }
+
+/* -- Dialog (native <dialog>.showModal()) -------------------------------- */
+/* type-to-confirm (AlertDialog confirmText): the field is a sweep host; once the text matches,
+   the sweep pins in, painted critical — the field now arms a destructive action */
+:where([data-part="confirm-field"]) { position: relative; display: block; border-radius: var(--warp-radius-control); }
+:where([data-part="confirm-field"][data-match]) { --warp-color-sweep: var(--warp-color-sweep-critical); }   /* JS holds the phase "in" while it matches */
+:where([data-part="confirm-field"][data-match]) > input { border-color: var(--warp-color-critical-border); }
+:where(dialog[data-scope="dialog"], dialog[data-scope="sheet"], dialog[data-scope="palette"]) {
+  box-sizing: border-box; padding: 0; color: var(--warp-color-text);
+  background: var(--warp-color-surface-overlay);
+  border: var(--warp-border-hairline) solid var(--warp-color-border);
+  box-shadow: var(--warp-elevation-3);
+  overscroll-behavior: contain;
+}
+:where(dialog[data-scope="dialog"]) {
+  --_w: 560px;
+  inline-size: min(var(--_w), calc(100vw - var(--warp-space-page) * 2));
+  max-inline-size: none; max-block-size: min(86dvh, 760px);
+  border-radius: var(--warp-radius-surface);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  /* exit (and base) state */
+  opacity: 0; translate: 0 calc(var(--warp-motion-distance) * -0.5); scale: var(--warp-motion-scale-from);
+  transition:
+    opacity calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    translate calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    scale calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    overlay calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) allow-discrete,
+    display calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) allow-discrete;
+}
+:where(dialog[data-scope="dialog"]:not([open])) { display: none; }
+:where(dialog[data-scope="dialog"][open]) {
+  opacity: 1; translate: 0 0; scale: 1;
+  transition:
+    opacity var(--warp-duration-slow) var(--warp-ease-out), translate var(--warp-duration-slow) var(--warp-ease-out),
+    scale var(--warp-duration-slow) var(--warp-ease-pop),
+    overlay var(--warp-duration-slow) allow-discrete, display var(--warp-duration-slow) allow-discrete;
+}
+@starting-style {
+  :where(dialog[data-scope="dialog"][open]) { opacity: 0; translate: 0 var(--warp-motion-distance); scale: var(--warp-motion-scale-from); }
+}
+:where(dialog[data-size="sm"]) { --_w: 420px; }
+:where(dialog[data-size="lg"]) { --_w: 800px; }
+/* backdrop: scrim + the dial's blur (12 · 6 · 0) */
+:where(dialog[data-scope="dialog"], dialog[data-scope="sheet"], dialog[data-scope="palette"])::backdrop {
+  background: transparent; backdrop-filter: blur(0px);
+  transition: background-color calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              backdrop-filter calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              overlay calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) allow-discrete,
+              display calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) allow-discrete;
+}
+:where(dialog[data-scope="dialog"][open], dialog[data-scope="sheet"][open], dialog[data-scope="palette"][open])::backdrop {
+  background: var(--warp-color-scrim); backdrop-filter: blur(var(--warp-blur-overlay));
+  transition: background-color var(--warp-duration-slow) var(--warp-ease-out), backdrop-filter var(--warp-duration-slow) var(--warp-ease-out),
+              overlay var(--warp-duration-slow) allow-discrete, display var(--warp-duration-slow) allow-discrete;
+}
+@starting-style {
+  :where(dialog[data-scope="dialog"][open], dialog[data-scope="sheet"][open], dialog[data-scope="palette"][open])::backdrop { background: transparent; backdrop-filter: blur(0px); }
+}
+
+/* parts (shared by dialog, alert dialog and sheet) */
+:where([data-scope="dialog"] [data-part="header"], [data-scope="sheet"] [data-part="header"]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--warp-space-tight) var(--warp-space-group); align-items: start;
+  padding: var(--warp-pad-surface) var(--warp-pad-surface) var(--warp-space-group);
+}
+:where([data-scope="dialog"] [data-part="title"], [data-scope="sheet"] [data-part="title"]) {
+  margin: 0; font-family: var(--warp-text-heading-font); font-size: var(--warp-text-heading-size);
+  font-weight: var(--warp-text-heading-weight); letter-spacing: var(--warp-text-heading-tracking); line-height: var(--warp-text-heading-leading);
+}
+:where([data-scope="dialog"] [data-part="description"], [data-scope="sheet"] [data-part="description"]) {
+  grid-column: 1; margin: 0; color: var(--warp-color-text-subtle); font-size: var(--warp-text-body-size); line-height: var(--warp-text-body-leading);
+}
+:where([data-scope="dialog"] [data-part="close"], [data-scope="sheet"] [data-part="close"]) { grid-column: 2; grid-row: 1; margin-block-start: -6px; margin-inline-end: -8px; }
+:where([data-scope="dialog"] [data-part="body"], [data-scope="sheet"] [data-part="body"]) {
+  overflow: auto; overscroll-behavior: contain; padding: 0 var(--warp-pad-surface) var(--warp-pad-surface);
+  display: grid; gap: var(--warp-space-group); align-content: start; min-block-size: 0;
+}
+/* a floating field as the body's first child: room for its label to rise into the notch (the body scrolls, so it clips) */
+:where([data-scope="dialog"], [data-scope="sheet"]) > :where([data-part="body"]:has(> [data-scope="field"]:first-child)) { padding-block-start: var(--warp-space-related); }
+:where([data-scope="dialog"] [data-part="footer"], [data-scope="sheet"] [data-part="footer"]) {
+  display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--warp-space-related);
+  padding: var(--warp-space-group) var(--warp-pad-surface);
+  border-block-start: var(--warp-border-hairline) solid var(--warp-color-border);
+  background: var(--warp-color-surface);
+  border-end-start-radius: inherit; border-end-end-radius: inherit;
+}
+/* alert dialog: a tone mark, no close button, footer without a rule */
+:where(dialog[role="alertdialog"]) { --_w: 440px; }
+:where(dialog[role="alertdialog"] [data-part="footer"]) { border: 0; background: transparent; padding-block-start: 0; }
+:where([data-scope="dialog"] [data-part="mark"]) {
+  inline-size: 36px; block-size: 36px; display: grid; place-items: center; border-radius: var(--warp-radius-control);
+  background: var(--_soft); color: var(--_text); margin-block-end: var(--warp-space-related);
+}
+:where([data-scope="dialog"] [data-part="mark"] svg[data-icon]) { inline-size: var(--warp-icon-lg); block-size: var(--warp-icon-lg); }
+
+/* phone placement: a dialog becomes a bottom-anchored form sheet */
+@media (max-width: 599.98px) {
+  :where(dialog[data-scope="dialog"]:not([role="alertdialog"]):not([data-placement="center"])) {
+    margin: auto 0 0; inline-size: 100%; max-block-size: 92dvh;
+    border-end-start-radius: 0; border-end-end-radius: 0; border-inline: 0; border-block-end: 0;
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    translate: 0 calc(100% * var(--warp-motion-scale)); scale: 1;
+  }
+  :where(dialog[data-scope="dialog"]:not([role="alertdialog"]):not([data-placement="center"])[open]) { translate: 0 0; }
+  @starting-style {
+    :where(dialog[data-scope="dialog"]:not([role="alertdialog"]):not([data-placement="center"])[open]) { translate: 0 calc(100% * var(--warp-motion-scale)); scale: 1; }
+  }
+  :where(dialog[data-scope="dialog"] [data-part="footer"], dialog[data-scope="sheet"] [data-part="footer"]) { flex-direction: column; align-items: stretch; }
+  :where(dialog[data-scope="dialog"] [data-part="footer"] > [data-scope="button"], dialog[data-scope="sheet"] [data-part="footer"] > [data-scope="button"]) {
+    block-size: var(--warp-control-lg);
+  }
+}
+
+/* -- Sheet: side on wide screens, bottom on phones -------------------------- */
+:where(dialog[data-scope="sheet"]) {
+  --_tx: 1; --_ty: 0; --_drag: 0px;
+  position: fixed; margin: 0; max-inline-size: none; max-block-size: none;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  opacity: calc(1 - var(--warp-motion-scale));
+  translate: calc(var(--_tx) * 100% * var(--warp-motion-scale)) calc(var(--_ty) * 100% * var(--warp-motion-scale));
+  transition:
+    translate calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    opacity calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    overlay calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) allow-discrete,
+    display calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) allow-discrete;
+}
+:where(dialog[data-scope="sheet"]:not([open])) { display: none; }
+:where(dialog[data-scope="sheet"][open]) {
+  opacity: 1; translate: 0 var(--_drag);
+  transition: translate var(--warp-duration-slow) var(--warp-ease-in-out), opacity var(--warp-duration-slow) var(--warp-ease-out),
+              overlay var(--warp-duration-slow) allow-discrete, display var(--warp-duration-slow) allow-discrete;
+}
+@starting-style {
+  :where(dialog[data-scope="sheet"][open]) {
+    opacity: calc(1 - var(--warp-motion-scale));
+    translate: calc(var(--_tx) * 100% * var(--warp-motion-scale)) calc(var(--_ty) * 100% * var(--warp-motion-scale));
+  }
+}
+:where(dialog[data-scope="sheet"][data-dragging]) { transition: none; user-select: none; }
+:where(dialog[data-scope="sheet"][data-side="right"], dialog[data-scope="sheet"]:not([data-side])) {
+  inset: 0 0 0 auto; inline-size: min(420px, calc(100vw - 48px)); block-size: 100dvh;
+  border-block: 0; border-inline-end: 0;
+  border-start-start-radius: var(--warp-radius-surface); border-end-start-radius: var(--warp-radius-surface);
+}
+:where(dialog[data-scope="sheet"][data-side="left"]) {
+  --_tx: -1; inset: 0 auto 0 0; inline-size: min(360px, calc(100vw - 48px)); block-size: 100dvh;
+  border-block: 0; border-inline-start: 0;
+  border-start-end-radius: var(--warp-radius-surface); border-end-end-radius: var(--warp-radius-surface);
+}
+:where(dialog[data-scope="sheet"][data-side="bottom"]) {
+  --_tx: 0; --_ty: 1;
+  inset: auto 0 0 0; margin-inline: auto; inline-size: min(100%, 640px); block-size: var(--_sheet-h, auto);
+  max-block-size: 92dvh; border-block-end: 0;
+  border-start-start-radius: max(var(--warp-radius-surface), 10px); border-start-end-radius: max(var(--warp-radius-surface), 10px);
+}
+/* the footer owns the safe area: it reaches the screen's bottom edge at every snap, so nothing
+   from the body shows under the home indicator */
+:where(dialog[data-scope="sheet"][data-side="bottom"] > [data-part="footer"]) { padding-block-end: calc(var(--warp-space-group) + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 599.98px) {
+  :where(dialog[data-scope="sheet"][data-side="bottom"]) { inline-size: 100%; border-inline: 0; }
+}
+/* the grabber: a 24px strip holding a 36×4 bar; its hit area reaches hit-min (44px on touch)
+   by overlapping the header, which is a drag area anyway. Focus rings the bar, not the strip
+   (review 02 M4: the strip's own ring drew a full-width box across the sheet's top edge). */
+:where([data-scope="sheet"] [data-part="handle"]) {
+  display: none; position: relative; justify-self: stretch; block-size: 24px; margin: 0; padding: 0; border: 0;
+  background: transparent; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; outline: none;
+}
+:where([data-scope="sheet"] [data-part="handle"])::before {
+  content: ""; position: absolute; inset-block-start: 10px; inset-inline-start: 50%; translate: -50% 0;
+  inline-size: 36px; block-size: 4px; border-radius: 999px; background: var(--warp-color-border-strong);
+  transition: background-color var(--warp-duration-fast), inline-size var(--warp-duration-base) var(--warp-ease-out);
+}
+:where([data-scope="sheet"] [data-part="handle"])::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block: 0 min(0px, calc(24px - var(--warp-hit-min)));
+}
+:where([data-scope="sheet"] [data-part="handle"]:hover)::before, :where([data-scope="sheet"][data-dragging] [data-part="handle"])::before { background: var(--warp-color-text-faint); inline-size: 44px; }
+:where([data-scope="sheet"] [data-part="handle"]:focus-visible)::before {
+  background: var(--warp-color-text-subtle); inline-size: 44px;
+  outline: var(--warp-focus-width, 2px) solid var(--warp-color-focus); outline-offset: 3px;
+}
+:where([data-scope="sheet"][data-side="bottom"] [data-part="handle"]) { display: block; }
+:where([data-scope="sheet"][data-side="bottom"] [data-part="header"]) { padding-block-start: var(--warp-space-tight); touch-action: none; }
+/* initial focus lands on the title (tabindex="-1"), never the grabber; a programmatic
+   landing spot needs no ring of its own */
+:where([data-scope="sheet"] [data-part="title"][tabindex="-1"]:focus, [data-scope="dialog"] [data-part="title"][tabindex="-1"]:focus) { outline: none; }
+/* snap points: the sheet is one 92% panel translated down by --_drag. The footer is lifted by
+   --_lift (the resting snap's offset, set on snap, not per drag frame), so the primary action sits
+   at the bottom of the visible part at every snap point, above the safe area. It moves on the
+   sheet's own curve, so at rest it never appears to move; the body gets the same room at its end. */
+:where([data-scope="sheet"] > [data-part="footer"]) {
+  position: relative; z-index: 1;
+  translate: 0 calc(-1 * var(--_lift, 0px));
+  transition: translate var(--warp-duration-slow) var(--warp-ease-in-out);
+}
+:where([data-scope="sheet"][data-dragging] > [data-part="footer"]) { transition: none; }
+:where([data-scope="sheet"] > [data-part="body"]) { padding-block-end: calc(var(--warp-pad-surface) + var(--_lift, 0px)); }
+
+/* -- Popover --------------------------------------------------------------- */
+:where([data-scope="popover"][data-part="content"]:focus) { outline: none; }   /* focus lands on a text-only toggletip itself */
+:where([data-scope="popover"][data-part="content"]) { inline-size: max-content; max-inline-size: min(340px, calc(100vw - 16px)); padding: var(--warp-space-group); }
+:where([data-scope="popover"] [data-part="title"]) { margin: 0 0 var(--warp-space-tight); font-weight: 600; font-size: var(--warp-text-body-size); }
+:where([data-scope="popover"] [data-part="description"]) { margin: 0 0 var(--warp-space-group); color: var(--warp-color-text-subtle); font-size: var(--warp-text-caption-size); line-height: var(--warp-text-caption-leading); }
+
+/* -- Tooltip (hint: never essential) ------------------------------------------ */
+:where([data-scope="tooltip"][data-part="content"]) {
+  --_side-x: 0; --_side-y: 1;
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-inline-size: 240px;
+  padding: 5px 8px; border: 0; border-radius: var(--warp-radius-mark);
+  background: var(--warp-color-surface-inverse); color: var(--warp-color-on-inverse);
+  font: 500 var(--warp-text-caption-size)/1.35 var(--warp-text-body-font); letter-spacing: 0; text-transform: none;
+  pointer-events: auto; overflow: visible;
+  opacity: 0; translate: calc(var(--_side-x) * 2px) calc(var(--_side-y) * 2px);
+  transition: opacity calc(var(--warp-duration-fast) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              translate calc(var(--warp-duration-fast) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              overlay calc(var(--warp-duration-fast) * var(--warp-duration-exit-k)) allow-discrete,
+              display calc(var(--warp-duration-fast) * var(--warp-duration-exit-k)) allow-discrete;
+}
+:where([data-scope="tooltip"][data-part="content"]:popover-open) {
+  opacity: 1; translate: 0 0;
+  transition: opacity var(--warp-duration-fast) var(--warp-ease-out), translate var(--warp-duration-fast) var(--warp-ease-out),
+              overlay var(--warp-duration-fast) allow-discrete, display var(--warp-duration-fast) allow-discrete;
+}
+@starting-style {
+  :where([data-scope="tooltip"][data-part="content"]:popover-open) { opacity: 0; translate: calc(var(--_side-x) * var(--warp-motion-distance) * 0.5) calc(var(--_side-y) * var(--warp-motion-distance) * 0.5); }
+}
+:where([data-scope="tooltip"] kbd) { margin-inline-start: 6px; font: 500 10.5px/1.25 var(--warp-font-mono); opacity: 0.75; }
+
+/* -- Hover card --------------------------------------------------------------- */
+:where([data-scope="hover-card"][data-part="content"]) { inline-size: 300px; padding: var(--warp-space-group); display: grid; gap: var(--warp-space-related); }
+
+/* -- Menu (dropdown, context, submenu; also the action sheet on phones) ----- */
+:where([data-scope="menu"][data-part="content"]) { min-inline-size: 208px; overflow: visible; }
+/* the panel's border draws in L→R as it opens and holds while open (sweep child, inset over the hairline) */
+:where([data-scope="menu"] [data-part="item"], [data-scope="select"] [data-part="item"], [data-scope="palette"] [data-part="item"]) {
+  position: relative; display: flex; align-items: center; gap: var(--warp-space-related);
+  min-block-size: max(32px, var(--warp-control-sm), var(--warp-target-min)); padding-inline: var(--warp-space-related) var(--warp-pad-control);
+  border-radius: max(2px, calc(var(--warp-radius-surface) - 4px)); outline: none;
+  color: var(--warp-color-text); cursor: default; user-select: none; scroll-margin-block: var(--warp-space-tight);
+  transition: background-color var(--warp-duration-fast) var(--warp-ease-out);
+}
+:where([data-scope="menu"] [data-part="item"]:focus, [data-scope="menu"] [data-part="item"][data-state="open"],
+       [data-scope="select"] [data-part="item"][data-highlighted], [data-scope="palette"] [data-part="item"][aria-selected="true"]) {
+  background: color-mix(in oklab, currentColor calc(var(--warp-state-hover) * 100%), transparent);
+}
+:where([data-scope="menu"] [data-part="item"]:focus-visible, [data-scope="select"] [data-part="item"][data-highlighted][data-keyboard],
+       [data-scope="palette"] [data-part="item"][aria-selected="true"]) {
+  box-shadow: inset var(--warp-border-emphasis) 0 0 var(--warp-color-focus);
+}
+:where([data-scope="menu"] [data-part="item"][aria-disabled="true"]) { opacity: var(--warp-opacity-disabled); }
+:where([data-scope="menu"] [data-part="item"][data-tone="critical"]) { color: var(--warp-color-critical-text); }
+:where([data-scope="menu"] [data-part="item"] > svg[data-icon], [data-scope="palette"] [data-part="item"] > svg[data-icon]) { color: var(--warp-color-text-subtle); }
+:where([data-scope="menu"] [data-part="item"][data-tone="critical"] > svg[data-icon]) { color: inherit; }
+:where([data-scope="menu"] [data-part="item-label"]) { flex: 1; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where([data-scope="menu"] [data-part="shortcut"], [data-scope="palette"] [data-part="shortcut"]) {
+  margin-inline-start: auto; padding-inline-start: var(--warp-space-group);
+  font: 400 11.5px/1 var(--warp-font-mono); letter-spacing: 0.02em; color: var(--warp-color-text-subtle);
+}
+:where([data-scope="menu"] [data-part="indicator"]) { inline-size: var(--warp-icon-md); display: grid; place-items: center; color: var(--warp-color-accent-text); }
+:where([data-scope="menu"] [role="menuitemcheckbox"]:not([aria-checked="true"]) [data-part="indicator"] > *,
+       [data-scope="menu"] [role="menuitemradio"]:not([aria-checked="true"]) [data-part="indicator"] > *) { visibility: hidden; }
+:where([data-scope="menu"] [role="menuitemradio"] [data-part="indicator"] > i) { inline-size: 6px; block-size: 6px; border-radius: 999px; background: currentColor; }
+:where([data-scope="menu"] [data-part="separator"]) { block-size: var(--warp-border-hairline); margin: var(--warp-space-tight) calc(var(--warp-space-tight) * -1); background: var(--warp-color-border); border: 0; }
+:where([data-scope="menu"] [data-part="group-label"], [data-scope="palette"] [data-part="group-label"], [data-scope="select"] [data-part="group-label"]) {
+  padding: var(--warp-space-related) var(--warp-space-related) var(--warp-space-tight);
+  font-family: var(--warp-text-eyebrow-font); font-size: var(--warp-text-eyebrow-size); font-weight: 500;
+  letter-spacing: var(--warp-text-eyebrow-tracking); text-transform: var(--warp-text-eyebrow-case); color: var(--warp-color-text-subtle);
+}
+:where([data-scope="menu"] [data-part="item"] > [data-part="chevron"]) { margin-inline-start: auto; color: var(--warp-color-text-subtle); inline-size: var(--warp-icon-sm); block-size: var(--warp-icon-sm); }
+/* phone: the same menu as a bottom action sheet */
+:where([data-scope="menu"][data-part="content"][data-placement="sheet"]) {
+  inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px; inline-size: auto; max-inline-size: none; min-inline-size: 0;
+  max-block-size: 70dvh; padding: var(--warp-space-related); border-radius: max(var(--warp-radius-surface), 10px);
+  --_side-x: 0; --_side-y: 3;
+}
+:where([data-scope="menu"][data-placement="sheet"] [data-part="item"]) { min-block-size: 48px; font-size: var(--warp-text-control-size); }
+
+/* -- Context menu target -------------------------------------------------------- */
+:where([data-scope="context-menu"][data-part="trigger"]) { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+
+/* -- Select-like listbox ----------------------------------------------------- */
+:where([data-scope="select"][data-part="trigger"]) {
+  position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--warp-space-related);
+  block-size: var(--warp-control-md); min-inline-size: 180px; padding-inline: var(--warp-pad-control) var(--warp-space-related);
+  border: var(--warp-border-hairline) solid var(--warp-color-border-control); border-radius: var(--warp-radius-control);
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text);
+  font: 400 var(--warp-text-control-size)/1 var(--warp-text-body-font); text-align: start; cursor: pointer;
+  transition: border-color var(--warp-duration-fast) var(--warp-ease-out), box-shadow var(--warp-duration-fast) var(--warp-ease-out);
+}
+:where([data-scope="select"][data-part="trigger"]:hover) { border-color: var(--warp-color-text-subtle); }
+:where([data-scope="select"][data-part="trigger"][aria-expanded="true"]) { border-color: var(--warp-color-focus); box-shadow: 0 0 0 1px var(--warp-color-focus); }
+:where([data-scope="select"][data-part="trigger"] > svg[data-icon]) { color: var(--warp-color-text-subtle); transition: rotate var(--warp-duration-base) var(--warp-ease-out); }
+:where([data-scope="select"][data-part="trigger"][aria-expanded="true"] > svg[data-icon]) { rotate: 180deg; }
+:where([data-scope="select"] [data-part="value"]) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where([data-scope="select"] [data-part="item"][aria-selected="true"]) { font-weight: 500; }
+:where([data-scope="select"] [data-part="item"] > [data-part="indicator"]) { margin-inline-start: auto; color: var(--warp-color-accent-text); visibility: hidden; }
+:where([data-scope="select"] [data-part="item"][aria-selected="true"] > [data-part="indicator"]) { visibility: visible; }
+
+/* -- Command palette (combobox in a <dialog>) ------------------------------------ */
+:where(dialog[data-scope="palette"]) {
+  inline-size: min(640px, calc(100vw - var(--warp-space-page) * 2)); max-inline-size: none;
+  margin: 12dvh auto auto; max-block-size: min(520px, 76dvh);
+  border-radius: var(--warp-radius-surface); overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  opacity: 0; translate: 0 calc(var(--warp-motion-distance) * -0.5); scale: var(--warp-motion-scale-from);
+  transition:
+    opacity calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    translate calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    scale calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+    overlay calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) allow-discrete,
+    display calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) allow-discrete;
+}
+:where(dialog[data-scope="palette"][open]) {
+  display: grid; opacity: 1; translate: 0 0; scale: 1;
+  transition: opacity var(--warp-duration-base) var(--warp-ease-out), translate var(--warp-duration-base) var(--warp-ease-out),
+              scale var(--warp-duration-base) var(--warp-ease-pop),
+              overlay var(--warp-duration-base) allow-discrete, display var(--warp-duration-base) allow-discrete;
+}
+@starting-style {
+  :where(dialog[data-scope="palette"][open]) { opacity: 0; translate: 0 calc(var(--warp-motion-distance) * -1); scale: var(--warp-motion-scale-from); }
+}
+/* the palette input sweeps (review 01 M1): flush with the dialog, held in while the input has focus */
+:where([data-scope="palette"] [data-part="input-row"]) { --warp-sweep-radius: 0px; }
+:where([data-scope="palette"] [data-part="input-row"]) {
+  position: relative; display: flex; align-items: center; gap: var(--warp-space-related); padding-inline: var(--warp-pad-surface) var(--warp-space-group);
+  border-block-end: var(--warp-border-hairline) solid var(--warp-color-border); color: var(--warp-color-text-subtle);
+}
+:where([data-scope="palette"] [data-part="input"]) {
+  all: unset; flex: 1; min-inline-size: 0; block-size: 56px; color: var(--warp-color-text);
+  font: 400 max(16px, calc(var(--warp-text-body-size) + 2px))/1 var(--warp-text-body-font);
+}
+:where([data-scope="palette"] [data-part="input"])::placeholder { color: var(--warp-color-text-subtle); }
+:where([data-scope="palette"] [data-part="list"]) { overflow: auto; overscroll-behavior: contain; padding: var(--warp-space-tight) var(--warp-space-related) var(--warp-space-related); }
+:where([data-scope="palette"] [data-part="item"]) { min-block-size: max(40px, var(--warp-target-min)); }
+:where([data-scope="palette"] [data-part="item"] mark) { background: none; color: var(--warp-color-accent-text); font-weight: 600; }
+:where([data-scope="palette"] [data-part="empty"]) { padding: 32px var(--warp-pad-surface); text-align: center; color: var(--warp-color-text-subtle); }
+:where([data-scope="palette"] [data-part="footer"]) {
+  display: flex; gap: var(--warp-space-group); padding: 8px var(--warp-pad-surface); border-block-start: var(--warp-border-hairline) solid var(--warp-color-border);
+  background: var(--warp-color-surface); font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle);
+}
+:where([data-scope="palette"] [data-part="footer"] span) { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 599.98px) {
+  :where(dialog[data-scope="palette"]) { margin: 0; inline-size: 100%; max-block-size: 100dvh; block-size: 100dvh; border-radius: 0; border: 0; }
+  :where([data-scope="palette"] [data-part="footer"]) { display: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   3 · NAVIGATION WIDGETS
+   ------------------------------------------------------------------------ */
+
+/* -- Tabs: line (default) · pill · enclosed --------------------------------- */
+:where([data-scope="tabs"][data-part="root"]) { display: grid; gap: var(--warp-space-group); min-inline-size: 0; }
+:where([data-scope="tabs"] > [data-part="list"]) {
+  position: relative; display: flex; gap: var(--warp-space-tight); min-inline-size: 0;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x proximity;
+  box-shadow: inset 0 calc(var(--warp-border-hairline) * -1) 0 var(--warp-color-border);
+  --_fs: 0px; --_fe: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--_fs), #000 calc(100% - var(--_fe)), transparent);
+}
+:where([data-scope="tabs"] > [data-part="list"])::-webkit-scrollbar { display: none; }
+:where([data-scope="tabs"] > [data-part="list"][data-overflow~="start"]) { --_fs: 32px; }
+:where([data-scope="tabs"] > [data-part="list"][data-overflow~="end"]) { --_fe: 32px; }
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="trigger"]) {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; scroll-snap-align: start;
+  block-size: var(--warp-control-md); padding-inline: var(--warp-space-related); margin: 0; border: 0; background: transparent;
+  color: var(--warp-color-text-subtle); font: 500 var(--warp-text-body-size)/1 var(--warp-text-body-font); white-space: nowrap;
+  cursor: pointer; border-radius: var(--warp-radius-control) var(--warp-radius-control) 0 0; -webkit-tap-highlight-color: transparent;
+  transition: color var(--warp-duration-fast) var(--warp-ease-out);
+}
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="trigger"]:hover) { color: var(--warp-color-text); }
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="trigger"][aria-selected="true"]) { color: var(--warp-color-text); }
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="trigger"]:focus-visible) { outline-offset: -2px; }
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="trigger"] [data-scope="badge"]) { block-size: 18px; padding-inline: 6px; }
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="indicator"]) {
+  position: absolute; inset-block-end: 0; inset-inline-start: 0; block-size: var(--warp-border-emphasis);
+  inline-size: var(--_iw, 0px); translate: var(--_ix, 0px) 0; background: var(--warp-color-accent-solid);
+  pointer-events: none;
+  /* rail sweep: the indicator travels through the rail on the sweep curve */
+  transition: translate var(--warp-sweep-duration) var(--warp-sweep-ease), inline-size var(--warp-sweep-duration) var(--warp-sweep-ease);
+}
+:where([data-scope="tabs"] > [data-part="list"] > [data-part="indicator"][data-instant]) { transition: none; }
+:where([data-scope="tabs"] > [data-part="content"]) { min-inline-size: 0; }
+:where([data-scope="tabs"] > [data-part="content"]:focus-visible) { outline-offset: 4px; border-radius: var(--warp-radius-control); }
+:where([data-scope="tabs"] > [data-part="content"][hidden]) { display: none; }
+:where([data-scope="tabs"] > [data-part="content"]:not([hidden])) { animation: warp-fade-in var(--warp-duration-base) var(--warp-ease-out); }
+/* pill */
+:where([data-scope="tabs"][data-variant="pill"] > [data-part="list"]) {
+  inline-size: fit-content; max-inline-size: 100%; gap: 2px; padding: 2px; box-shadow: none;
+  background: var(--warp-color-surface-sunken); border: var(--warp-border-hairline) solid var(--warp-color-border);
+  border-radius: calc(var(--warp-radius-control) + 3px);
+}
+:where([data-scope="tabs"][data-variant="pill"] > [data-part="list"] > [data-part="trigger"]) { z-index: 1; block-size: calc(var(--warp-control-md) - 6px); padding-inline: var(--warp-pad-control); border-radius: var(--warp-radius-control); }
+:where([data-scope="tabs"][data-variant="pill"] > [data-part="list"] > [data-part="indicator"]) {
+  inset-block: 2px; block-size: auto; background: var(--warp-color-surface-raised); border-radius: var(--warp-radius-control);
+  box-shadow: 0 0 0 var(--warp-border-hairline) var(--warp-color-border), var(--warp-elevation-1);
+}
+/* enclosed */
+:where([data-scope="tabs"][data-variant="enclosed"] > [data-part="list"]) { gap: 0; }
+:where([data-scope="tabs"][data-variant="enclosed"] > [data-part="list"] > [data-part="trigger"]) {
+  padding-inline: var(--warp-pad-control); border: var(--warp-border-hairline) solid transparent; border-block-end: 0;
+}
+:where([data-scope="tabs"][data-variant="enclosed"] > [data-part="list"] > [data-part="trigger"][aria-selected="true"]) {
+  background: var(--warp-color-surface-raised); border-color: var(--warp-color-border);
+  box-shadow: 0 var(--warp-border-hairline) 0 var(--warp-color-surface-raised);
+}
+:where([data-scope="tabs"][data-variant="enclosed"] > [data-part="list"] > [data-part="indicator"]) { inset-block: 0 auto; }
+:where([data-scope="tabs"][data-variant="enclosed"][data-part="root"]) { gap: 0; }
+:where([data-scope="tabs"][data-variant="enclosed"] > [data-part="content"]) {
+  padding: var(--warp-pad-surface); background: var(--warp-color-surface-raised);
+  border: var(--warp-border-hairline) solid var(--warp-color-border); border-block-start: 0;
+  border-radius: 0 0 var(--warp-radius-surface) var(--warp-radius-surface);
+}
+
+/* -- Accordion / disclosure ----------------------------------------------------- */
+/* boxed (default): each item is a hairline surface that sweeps on hover and holds while open */
+:where([data-scope="accordion"][data-part="root"]) { display: grid; gap: var(--warp-space-related); }
+:where([data-scope="accordion"] [data-part="item"]) {
+  background: var(--warp-color-surface-raised); border: var(--warp-border-hairline) solid var(--warp-color-border);
+  border-radius: var(--warp-radius-surface);
+}
+:where([data-scope="accordion"] [data-part="item"] [data-part="trigger"]) { padding-inline: var(--warp-space-group) var(--warp-pad-control); border-radius: calc(var(--warp-radius-surface) - 1px); }
+:where([data-scope="accordion"] [data-part="item"] [data-part="content"] > div > div) { padding-inline: var(--warp-space-group); }
+/* line: dividers only, for dense settings pages */
+:where([data-scope="accordion"][data-variant="line"][data-part="root"]) { gap: 0; border-block-start: var(--warp-border-hairline) solid var(--warp-color-border); }
+:where([data-scope="accordion"][data-variant="line"] [data-part="item"]) { background: none; border: 0; border-block-end: var(--warp-border-hairline) solid var(--warp-color-border); border-radius: 0; }
+/* line sweeps too (review 01 M2): the base is the item's own bottom hairline, the sweep is the
+   full-weight stroke drawn over it, L→R in and out, held while open */
+:where([data-scope="accordion"][data-variant="line"] [data-part="item"]) { --warp-sweep-radius: 0px; }
+:where([data-scope="accordion"][data-variant="line"] [data-part="item"] > [data-part="sweep"]) {
+  inset: auto 0 calc(var(--warp-border-hairline) * -1); block-size: var(--warp-sweep-width);
+  border-width: 0 0 var(--warp-sweep-width);
+}
+:where([data-scope="accordion"] [data-part="heading"]) { margin: 0; font: inherit; }
+:where([data-scope="accordion"] [data-part="trigger"], [data-scope="disclosure"][data-part="trigger"]) {
+  display: flex; align-items: center; gap: var(--warp-space-related); inline-size: 100%;
+  min-block-size: max(var(--warp-control-lg), var(--warp-target-min)); padding: var(--warp-space-related) var(--warp-space-tight);
+  border: 0; background: transparent; color: var(--warp-color-text); cursor: pointer; text-align: start;
+  font: 500 var(--warp-text-body-size)/1.35 var(--warp-text-body-font); -webkit-tap-highlight-color: transparent;
+  border-radius: var(--warp-radius-control);
+}
+:where([data-scope="accordion"] [data-part="trigger"]:hover) { background: color-mix(in oklab, currentColor calc(var(--warp-state-hover) * 100%), transparent); }
+:where([data-scope="accordion"] [data-part="trigger"]:focus-visible) { outline-offset: -2px; }
+:where([data-scope="accordion"] [data-part="trigger"] > [data-part="chevron"], [data-scope="disclosure"] [data-part="chevron"]) {
+  margin-inline-start: auto; color: var(--warp-color-text-subtle); transition: rotate var(--warp-duration-base) var(--warp-ease-in-out);
+}
+:where([data-scope="accordion"] [data-part="trigger"][aria-expanded="true"] > [data-part="chevron"], [data-scope="disclosure"][aria-expanded="true"] [data-part="chevron"]) { rotate: 180deg; }
+:where([data-scope="accordion"] [data-part="content"], [data-scope="disclosure"][data-part="content"]) {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              opacity calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              visibility 0s linear calc(var(--warp-duration-base) * var(--warp-duration-exit-k));
+  visibility: hidden;
+}
+:where([data-scope="accordion"] [data-part="content"][data-state="open"], [data-scope="disclosure"][data-part="content"][data-state="open"]) {
+  grid-template-rows: 1fr; opacity: 1; visibility: visible;
+  transition: grid-template-rows var(--warp-duration-base) var(--warp-ease-in-out), opacity var(--warp-duration-base) var(--warp-ease-out), visibility 0s;
+}
+:where([data-scope="accordion"] [data-part="content"] > div, [data-scope="disclosure"][data-part="content"] > div) { overflow: hidden; min-block-size: 0; }
+:where([data-scope="accordion"] [data-part="content"] > div > div) { padding: 0 var(--warp-space-tight) var(--warp-space-group); color: var(--warp-color-text-subtle); }
+
+/* -- Breadcrumbs ----------------------------------------------------------------- */
+:where([data-scope="breadcrumbs"] ol) { display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+:where([data-scope="breadcrumbs"] li) { display: inline-flex; align-items: center; gap: 2px; min-inline-size: 0; }
+:where([data-scope="breadcrumbs"] li + li)::before {
+  content: ""; inline-size: 14px; block-size: 14px; flex: none; background: var(--warp-color-text-faint);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M10 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:where([data-scope="breadcrumbs"] a, [data-scope="breadcrumbs"] [data-part="ellipsis"]) {
+  display: inline-flex; align-items: center; min-block-size: var(--warp-hit-min); padding-inline: 4px; border-radius: var(--warp-radius-mark);
+  color: var(--warp-color-text-subtle); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 18ch;
+  transition: color var(--warp-duration-fast);
+}
+:where([data-scope="breadcrumbs"] a:hover) { color: var(--warp-color-text); text-decoration: underline; text-underline-offset: 0.22em; text-decoration-thickness: 1px; }
+:where([data-scope="breadcrumbs"] [aria-current="page"]) { color: var(--warp-color-text); font-weight: 500; padding-inline: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where([data-scope="breadcrumbs"] [data-part="ellipsis"]) { border: 0; background: transparent; cursor: pointer; font: inherit; letter-spacing: 0.1em; }
+:where([data-scope="breadcrumbs"] [data-part="back"]) { display: none; }
+:where([data-scope="breadcrumbs"]) { container: crumbs / inline-size; min-inline-size: 0; }
+@container crumbs (max-width: 420px) {
+  :where([data-scope="breadcrumbs"] li[data-collapsible]) { display: none; }
+  :where([data-scope="breadcrumbs"] li[data-part="ellipsis-item"]) { display: inline-flex; }
+}
+:where([data-scope="breadcrumbs"] li[data-part="ellipsis-item"]) { display: none; }
+@container crumbs (max-width: 260px) {
+  :where([data-scope="breadcrumbs"] ol) { display: none; }
+  :where([data-scope="breadcrumbs"] [data-part="back"]) { display: inline-flex; align-items: center; gap: 4px; min-block-size: var(--warp-hit-min); color: var(--warp-color-text-subtle); text-decoration: none; font-weight: 500; }
+}
+
+/* -- Pagination -------------------------------------------------------------- */
+:where([data-scope="pagination"]) { container: pages / inline-size; }
+:where([data-scope="pagination"] ul) { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; }
+:where([data-scope="pagination"] [data-part="item"]) {
+  display: inline-grid; place-items: center; min-inline-size: var(--warp-control-sm); block-size: var(--warp-control-sm); padding-inline: 6px;
+  position: relative; border: var(--warp-border-hairline) solid transparent; border-radius: var(--warp-radius-control);
+  color: var(--warp-color-text-subtle); font: 500 var(--warp-text-body-size)/1 var(--warp-text-body-font); font-variant-numeric: tabular-nums; text-decoration: none;
+  transition: color var(--warp-duration-fast), background-color var(--warp-duration-fast);
+}
+:where([data-scope="pagination"] [data-part="item"])::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--warp-hit-min)) / 2)); }
+:where([data-scope="pagination"] [data-part="item"]:hover) { color: var(--warp-color-text); background: color-mix(in oklab, currentColor calc(var(--warp-state-hover) * 100%), transparent); }
+:where([data-scope="pagination"] [data-part="item"][aria-current="page"]) { color: var(--warp-color-text); border-color: var(--warp-color-border-strong); background: var(--warp-color-surface-raised); }
+:where([data-scope="pagination"] [data-part="summary"]) { display: none; padding-inline: var(--warp-space-related); color: var(--warp-color-text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@container pages (max-width: 420px) {
+  :where([data-scope="pagination"] li[data-part="page"]) { display: none; }
+  :where([data-scope="pagination"] [data-part="summary"]) { display: block; flex: 1; text-align: center; }
+  :where([data-scope="pagination"] ul) { justify-content: space-between; }
+}
+
+/* -- Steps ----------------------------------------------------------------------- */
+:where([data-scope="steps"]) { container: steps / inline-size; }
+:where([data-scope="steps"] ol) { display: flex; gap: var(--warp-space-related); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+:where([data-scope="steps"] [data-part="item"]) { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--warp-space-related); align-items: center; min-inline-size: 0; counter-increment: step; }
+:where([data-scope="steps"] [data-part="indicator"]) {
+  inline-size: 24px; block-size: 24px; display: grid; place-items: center; border-radius: var(--warp-radius-round);
+  border: var(--warp-border-hairline) solid var(--warp-color-border-control); color: var(--warp-color-text-subtle);
+  font: 500 12px/1 var(--warp-font-mono); background: var(--warp-color-surface-raised);
+  transition: background-color var(--warp-duration-base) var(--warp-ease-out), border-color var(--warp-duration-base), color var(--warp-duration-base);
+}
+:where([data-scope="steps"] [data-part="indicator"])::before { content: counter(step); }
+:where([data-scope="steps"] [data-part="indicator"] svg[data-icon]) { display: none; inline-size: 14px; block-size: 14px; stroke-width: 2; }
+:where([data-scope="steps"] [data-part="title"]) { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--warp-color-text-subtle); }
+:where([data-scope="steps"] [data-part="description"]) { grid-column: 2; font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where([data-scope="steps"] [data-part="item"])::after {
+  content: ""; grid-column: 1 / -1; grid-row: 3; block-size: var(--warp-border-emphasis); margin-block-start: var(--warp-space-related);
+  background: linear-gradient(to right, var(--warp-color-accent-solid) var(--_fill, 0%), var(--warp-color-border) 0);
+  transition: --_fill var(--warp-duration-slow);
+}
+:where([data-scope="steps"] [data-state="complete"]) { --_fill: 100%; }
+:where([data-scope="steps"] [data-state="current"]) { --_fill: 50%; }
+:where([data-scope="steps"] [data-state="complete"] [data-part="indicator"]) { background: var(--warp-color-accent-solid); border-color: var(--warp-color-accent-solid); color: var(--warp-color-accent-on-solid); }
+:where([data-scope="steps"] [data-state="complete"] [data-part="indicator"])::before { content: none; }
+:where([data-scope="steps"] [data-state="complete"] [data-part="indicator"] svg[data-icon]) { display: block; }
+:where([data-scope="steps"] [data-state="current"] [data-part="indicator"]) { border-color: var(--warp-color-accent-solid); color: var(--warp-color-accent-text); box-shadow: 0 0 0 calc(var(--warp-border-emphasis) - 1px) var(--warp-color-accent-solid); }
+:where([data-scope="steps"] [data-state="current"] [data-part="title"], [data-scope="steps"] [data-state="complete"] [data-part="title"]) { color: var(--warp-color-text); }
+:where([data-scope="steps"] [data-state="error"] [data-part="indicator"]) { border-color: var(--warp-color-critical-text); color: var(--warp-color-critical-text); }
+:where([data-scope="steps"] [data-part="compact"]) { display: none; }
+@container steps (max-width: 520px) {
+  :where([data-scope="steps"] ol) { display: none; }
+  :where([data-scope="steps"] [data-part="compact"]) { display: grid; gap: var(--warp-space-related); }
+}
+
+/* -- Link ------------------------------------------------------------------------- */
+:where(a[data-scope="link"]) {
+  color: var(--warp-color-accent-text); font-weight: 500; border-radius: var(--warp-radius-mark);
+  text-decoration: underline; text-decoration-thickness: var(--warp-border-hairline); text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  /* the sweep: an emphasis-weight underline draws L→R and leaves through the right */
+  background: linear-gradient(currentColor, currentColor) no-repeat right 0 bottom 0 / 0% var(--warp-border-emphasis);
+  transition: background-size var(--warp-sweep-duration) var(--warp-sweep-ease), text-decoration-color var(--warp-duration-fast);
+}
+:where(a[data-scope="link"]:hover, a[data-scope="link"]:focus-visible) { background-size: 100% var(--warp-border-emphasis); background-position: left 0 bottom 0; text-decoration-color: transparent; }
+:where(a[data-scope="link"][data-variant="subtle"]) { color: inherit; text-decoration-color: transparent; }
+:where(a[data-scope="link"] svg[data-icon]) { inline-size: 0.85em; block-size: 0.85em; vertical-align: -0.05em; margin-inline-start: 2px; }
+
+/* ---------------------------------------------------------------------------
+   4 · FEEDBACK
+   ------------------------------------------------------------------------ */
+
+/* -- Toast ------------------------------------------------------------------------ */
+:where([data-scope="toast"][data-part="region"]) {
+  position: fixed; z-index: var(--warp-z-toast); inset-block-end: calc(var(--warp-space-page) + env(safe-area-inset-bottom, 0px));
+  inset-inline-end: var(--warp-space-page); inline-size: min(380px, calc(100vw - 16px)); margin: 0; padding: 0; list-style: none;
+  outline: none; pointer-events: none;
+}
+@media (max-width: 599.98px) {
+  :where([data-scope="toast"][data-part="region"]) { inset-inline: 8px; inline-size: auto; inset-block-end: calc(8px + env(safe-area-inset-bottom, 0px)); }
+}
+:where([data-scope="toast"][data-part="root"]) {
+  --_y: 0px; --_s: 1; --_x: 0px; --_o: 1;
+  position: absolute; inset-inline: 0; inset-block-end: 0; box-sizing: border-box; pointer-events: auto; touch-action: pan-y;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px var(--warp-space-related); align-items: start;
+  padding: var(--warp-space-group) var(--warp-space-related) var(--warp-space-group) var(--warp-space-group);
+  background: var(--warp-color-surface-overlay); color: var(--warp-color-text);
+  border: var(--warp-border-hairline) solid var(--warp-color-border); border-radius: var(--warp-radius-surface);
+  box-shadow: var(--warp-elevation-2);
+  translate: var(--_x) var(--_y); scale: var(--_s); opacity: var(--_o); transform-origin: 50% 100%;
+  transition: translate var(--warp-duration-base) var(--warp-ease-out), scale var(--warp-duration-base) var(--warp-ease-out),
+              opacity var(--warp-duration-base) var(--warp-ease-out);
+}
+@starting-style {
+  :where([data-scope="toast"][data-part="root"]) { translate: 0 calc(var(--warp-motion-distance) * 2); opacity: 0; scale: var(--warp-motion-scale-from); }
+}
+:where([data-scope="toast"][data-part="root"][data-swiping]) { transition: none; }
+:where([data-scope="toast"][data-part="root"][data-state="closed"]) {
+  --_o: 0; --_y: calc(var(--warp-motion-distance) * -0.5); --_s: var(--warp-motion-scale-from); pointer-events: none;
+  transition: translate calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              scale calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in),
+              opacity calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in);
+}
+:where([data-scope="toast"][data-part="root"][data-state="swiped"]) {
+  --_o: 0; pointer-events: none;
+  transition: translate calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in), opacity calc(var(--warp-duration-base) * var(--warp-duration-exit-k)) var(--warp-ease-in);
+}
+:where([data-scope="toast"] [data-part="icon"]) { margin-block-start: 1px; color: var(--_text); }
+:where([data-scope="toast"][data-tone="neutral"] [data-part="icon"]) { color: var(--warp-color-text-subtle); }
+:where([data-scope="toast"] [data-part="title"]) { font-weight: 500; line-height: 1.35; }
+:where([data-scope="toast"] [data-part="description"]) { grid-column: 2; color: var(--warp-color-text-subtle); font-size: var(--warp-text-caption-size); line-height: var(--warp-text-caption-leading); }
+:where([data-scope="toast"] [data-part="actions"]) { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: 2px; align-self: center; }
+:where([data-scope="toast"] [data-part="progress"]) {
+  position: absolute; inset-inline: var(--warp-space-group); inset-block-end: 0; block-size: 1px; background: var(--_text); opacity: 0.5;
+  transform-origin: left; scale: var(--_p, 1) 1;
+}
+
+/* -- Alert (inline), Banner (page), Callout (prose) ----------------------------- */
+:where([data-scope="alert"]) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px var(--warp-space-related); align-items: start;
+  padding: var(--warp-space-group); padding-inline-end: var(--warp-space-related);
+  background: var(--_soft); color: var(--warp-color-text);
+  border: var(--warp-border-hairline) solid var(--_border); border-radius: var(--warp-radius-surface);
+}
+:where([data-scope="alert"] [data-part="icon"]) { color: var(--_text); margin-block-start: 1px; }
+:where([data-scope="alert"] [data-part="title"]) { font-weight: 600; line-height: 1.35; }
+:where([data-scope="alert"] [data-part="description"]) { grid-column: 2; color: var(--warp-color-text); line-height: var(--warp-text-body-leading); }
+:where([data-scope="alert"] [data-part="actions"]) { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--warp-space-related); margin-block-start: var(--warp-space-related); }
+:where([data-scope="alert"] > [data-part="close"]) { grid-column: 3; grid-row: 1; margin-block: -6px; }
+:where([data-scope="alert"]) :where([data-scope="button"][data-emphasis="ghost"]) { --_ink: var(--warp-color-text); }
+:where([data-scope="banner"]) {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--warp-space-related) var(--warp-space-group);
+  min-block-size: 44px; padding: 6px var(--warp-space-page); background: var(--_soft); color: var(--warp-color-text);
+  border-block-end: var(--warp-border-hairline) solid var(--_border); font-size: var(--warp-text-body-size); text-align: center;
+}
+:where([data-scope="banner"] svg[data-icon]) { color: var(--_text); }
+:where([data-scope="banner"][data-emphasis="solid"]) { background: var(--_solid); color: var(--_ink-on); border-color: transparent; }
+:where([data-scope="banner"][data-emphasis="solid"] svg[data-icon]) { color: inherit; }
+:where([data-scope="callout"]) {
+  display: grid; gap: var(--warp-space-tight); padding: var(--warp-space-related) var(--warp-space-group);
+  border-inline-start: var(--warp-border-emphasis) solid var(--_text); background: var(--warp-color-surface);
+  border-radius: 0 var(--warp-radius-control) var(--warp-radius-control) 0;
+}
+:where([data-scope="callout"] [data-part="title"]) {
+  font-family: var(--warp-text-eyebrow-font); font-size: var(--warp-text-eyebrow-size); font-weight: 500;
+  letter-spacing: var(--warp-text-eyebrow-tracking); text-transform: var(--warp-text-eyebrow-case); color: var(--_text);
+}
+
+/* -- Progress: linear, circular, indeterminate ------------------------------------- */
+:where([data-scope="progress"][data-part="root"]) { display: grid; gap: var(--warp-space-tight); min-inline-size: 0; }
+:where([data-scope="progress"] [data-part="label-row"]) { display: flex; justify-content: space-between; gap: var(--warp-space-related); font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); }
+:where([data-scope="progress"] [data-part="label-row"] > :first-child) { color: var(--warp-color-text); font-weight: 500; }
+:where([data-scope="progress"] [data-part="value-text"]) { font-variant-numeric: tabular-nums; }
+:where([data-scope="progress"] [data-part="track"]) {
+  position: relative; overflow: hidden; block-size: calc(4px - 1px * var(--warp-x)); border-radius: var(--warp-radius-round);
+  background: var(--warp-color-surface-active);
+}
+:where([data-scope="progress"] [data-part="range"]) {
+  position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 100%; border-radius: inherit;
+  background: var(--_solid);
+  /* the fill moves through the rail: clip, not scale, so the leading edge keeps its radius */
+  clip-path: inset(0 calc(100% - var(--_v, 0) * 100%) 0 0 round var(--warp-radius-round));
+  transition: clip-path var(--warp-sweep-duration) var(--warp-sweep-ease);
+}
+:where([data-scope="progress"][data-state="indeterminate"] [data-part="range"]) {
+  inline-size: 38%; clip-path: none;
+  animation: warp-indeterminate calc(1400ms * (2 - var(--warp-motion-scale))) var(--warp-ease-in-out) infinite;
+}
+@keyframes warp-indeterminate {
+  from { translate: -100% 0; opacity: calc(0.35 + 0.65 * var(--warp-motion-scale)); }
+  50% { opacity: 1; }
+  to { translate: calc(100% / 0.38 * var(--warp-motion-scale) + 0% ) 0; opacity: calc(0.35 + 0.65 * var(--warp-motion-scale)); }
+}
+:where([data-scope="progress"][data-shape="circle"]) { display: inline-grid; place-items: center; inline-size: var(--_size, 48px); block-size: var(--_size, 48px); }
+:where([data-scope="progress"][data-shape="circle"] svg) { grid-area: 1 / 1; inline-size: 100%; block-size: 100%; rotate: -90deg; overflow: visible; }
+:where([data-scope="progress"][data-shape="circle"] circle) { fill: none; stroke-width: calc(3px - 0.5px * var(--warp-x)); }
+:where([data-scope="progress"][data-shape="circle"] [data-part="track"]) { stroke: var(--warp-color-surface-active); block-size: auto; background: none; }
+:where([data-scope="progress"][data-shape="circle"] [data-part="range"]) {
+  stroke: var(--_solid); stroke-linecap: round; position: static; scale: 1;
+  stroke-dasharray: 100 100; stroke-dashoffset: calc(100 - var(--_v, 0) * 100);
+  transition: stroke-dashoffset var(--warp-duration-slow) var(--warp-ease-out);
+}
+:where([data-expression="vivid"] [data-scope="progress"][data-shape="circle"] [data-part="range"]) { stroke-linecap: butt; }
+:where([data-scope="progress"][data-shape="circle"] [data-part="value-text"]) { grid-area: 1 / 1; font: 500 11px/1 var(--warp-font-mono); }
+
+/* -- Spinner ---------------------------------------------------------------------- */
+:where([data-scope="spinner"]) {
+  display: inline-block; inline-size: var(--_size, 16px); block-size: var(--_size, 16px); flex: none; color: inherit;
+  border-radius: 50%; border: max(1.5px, calc(var(--_size, 16px) / 10)) solid color-mix(in oklab, currentColor 22%, transparent);
+  border-block-start-color: currentColor;
+  animation: warp-spin calc(720ms * (2.2 - 1.2 * var(--warp-motion-scale))) linear infinite;
+}
+:where([data-scope="spinner"][data-size="sm"]) { --_size: 14px; }
+:where([data-scope="spinner"][data-size="lg"]) { --_size: 24px; }
+@keyframes warp-spin { to { rotate: 1turn; } }
+
+/* -- Skeleton: the shimmer is the sweep (L→R) at every stop; the dial sets its strength.
+   quiet 0.35 · balanced 0.7 · vivid 1 · reduced motion: still (×0) ------------------- */
+:where([data-scope="skeleton"]) {
+  --_shim: calc((0.35 + 0.65 * var(--warp-x)) * var(--warp-motion-scale));
+  position: relative; overflow: hidden; display: block; block-size: 12px; border-radius: var(--warp-radius-mark);
+  background: var(--warp-color-surface-active); color: transparent;
+}
+:where([data-scope="skeleton"])::after {
+  content: ""; position: absolute; inset: 0; opacity: var(--_shim);
+  background: linear-gradient(100deg, transparent 20%, color-mix(in oklab, var(--warp-color-surface-raised) 85%, transparent) 50%, transparent 80%) 0 0 / 200% 100% no-repeat;
+  animation: warp-shimmer calc(1100ms + 280ms * var(--warp-x)) var(--warp-sweep-ease) infinite;
+}
+:where([data-scope="skeleton"][data-shape="circle"]) { border-radius: var(--warp-radius-round); }
+:where([data-scope="skeleton"][data-shape="text"]) { block-size: 0.7em; margin-block: 0.4em; }
+:where([data-scope="skeleton"][data-shape="block"]) { border-radius: var(--warp-radius-control); }
+
+/* -- Empty / error state ------------------------------------------------------------ */
+:where([data-scope="empty-state"]) {
+  display: grid; justify-items: center; text-align: center; gap: var(--warp-space-related);
+  padding: var(--warp-space-section) var(--warp-space-group); max-inline-size: 44ch; margin-inline: auto;
+}
+:where([data-scope="empty-state"] [data-part="art"]) { inline-size: 96px; block-size: 64px; margin-block-end: var(--warp-space-related); overflow: visible; }
+:where([data-scope="empty-state"] [data-part="art"] .w) { stroke: var(--warp-color-border-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where([data-scope="empty-state"] [data-part="art"] .f) { stroke: var(--warp-color-accent-solid); stroke-width: 2; vector-effect: non-scaling-stroke; fill: none; }
+:where([data-scope="empty-state"][data-tone="critical"] [data-part="art"] .f) { stroke: var(--warp-color-critical-text); }
+:where([data-scope="empty-state"] [data-part="title"]) {
+  margin: 0; font-family: var(--warp-text-heading-font); font-size: var(--warp-text-heading-size);
+  font-weight: var(--warp-text-heading-weight); letter-spacing: var(--warp-text-heading-tracking);
+}
+:where([data-expression="vivid"] [data-scope="empty-state"] [data-part="title"] em) { font-family: var(--warp-text-display-font); font-weight: 400; font-size: 1.2em; }
+:where([data-scope="empty-state"] [data-part="title"] em) { font-style: italic; }
+:where([data-expression="quiet"] [data-scope="empty-state"] [data-part="title"] em, [data-expression="balanced"] [data-scope="empty-state"] [data-part="title"] em) { font-style: normal; }
+:where([data-scope="empty-state"] [data-part="description"]) { margin: 0; color: var(--warp-color-text-subtle); }
+:where([data-scope="empty-state"] [data-part="actions"]) { display: flex; gap: var(--warp-space-related); flex-wrap: wrap; justify-content: center; margin-block-start: var(--warp-space-related); }
+
+/* -- Badge + status dot ------------------------------------------------------------- */
+:where([data-scope="badge"]) {
+  display: inline-flex; align-items: center; gap: 5px; block-size: 20px; padding-inline: 7px; flex: none;
+  border: var(--warp-border-hairline) solid transparent; border-radius: var(--warp-radius-round);
+  background: var(--_soft); color: var(--_text); line-height: 1;
+  font-family: var(--warp-text-eyebrow-font); font-size: var(--warp-text-eyebrow-size); font-weight: 500;
+  letter-spacing: var(--warp-text-eyebrow-tracking); text-transform: var(--warp-text-eyebrow-case); white-space: nowrap;
+}
+:where([data-scope="badge"][data-emphasis="solid"]) { background: var(--_solid); color: var(--_ink-on); }
+:where([data-scope="badge"][data-emphasis="outline"]) { background: transparent; border-color: var(--_border); }
+:where([data-scope="badge"][data-count]) { min-inline-size: 20px; justify-content: center; padding-inline: 5px; font-family: var(--warp-font-mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+:where([data-scope="status-dot"]) {
+  position: relative; display: inline-block; inline-size: 8px; block-size: 8px; flex: none; border-radius: 999px;
+  background: var(--_text); box-shadow: 0 0 0 2px var(--warp-color-surface-raised);
+}
+:where([data-scope="status-dot"][data-tone="neutral"]) { background: var(--warp-color-text-faint); }
+/* one ping when the status changes (not a loop) */
+:where([data-scope="status-dot"][data-ping])::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit;
+  animation: warp-ping calc(900ms * var(--warp-motion-scale)) var(--warp-ease-out) 1 both;
+}
+@keyframes warp-ping { from { opacity: 0.6; scale: 1; } to { opacity: 0; scale: calc(1 + 1.6 * var(--warp-motion-scale)); } }
+:where([data-scope="badge"] [data-scope="status-dot"]) { inline-size: 6px; block-size: 6px; box-shadow: none; }
+
+/* -- Live status (weft .live: connecting · live · reconnecting · offline) -------- */
+:where([data-scope="live-status"]) {
+  display: inline-flex; align-items: center; gap: 7px; block-size: 26px; padding-inline: 9px 10px;
+  border: var(--warp-border-hairline) solid var(--warp-color-border); border-radius: var(--warp-radius-round);
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text-subtle);
+  font: 500 var(--warp-text-caption-size)/1 var(--warp-text-body-font); white-space: nowrap;
+  transition: color var(--warp-duration-fast), border-color var(--warp-duration-fast), background-color var(--warp-duration-fast);
+}
+:where([data-scope="live-status"] [data-scope="spinner"]) { --_size: 10px; border-width: 1.5px; }
+:where([data-scope="live-status"][data-state="live"]) { color: var(--warp-color-text-subtle); }
+:where([data-scope="live-status"][data-state="reconnecting"]) { background: var(--warp-color-caution-soft); border-color: var(--warp-color-caution-border); color: var(--warp-color-caution-text); }
+:where([data-scope="live-status"][data-state="offline"]) { background: var(--warp-color-critical-soft); border-color: var(--warp-color-critical-border); color: var(--warp-color-critical-text); }
+
+
+/* ---------------------------------------------------------------------------
+   5 · DISPLAY ATOMS AND SMALL ACTIONS (COVERAGE: comp rows)
+   ------------------------------------------------------------------------ */
+
+/* -- Toolbar: one tab stop, arrows move; items that don't fit go into an overflow menu */
+:where([data-scope="toolbar"]) {
+  display: flex; align-items: center; gap: 2px; min-inline-size: 0; padding: 3px;
+  border: var(--warp-border-hairline) solid var(--warp-color-border); border-radius: calc(var(--warp-radius-control) + 3px);
+  background: var(--warp-color-surface-raised);
+}
+:where([data-scope="toolbar"] > [data-part="separator"]) { inline-size: 1px; align-self: stretch; margin-block: 4px; margin-inline: 4px; background: var(--warp-color-border); }
+:where([data-scope="toolbar"] > [data-overflowed]) { display: none; }
+:where([data-scope="toolbar"] > [data-part="overflow"]) { margin-inline-start: auto; }
+:where([data-scope="toolbar"] > [data-part="overflow"][hidden]) { display: none; }
+
+/* -- Hamburger ([data-hamburger] on a ghost icon button): three bars become an X. The middle bar sweeps out to the right (never reverses). */
+:where([data-hamburger]) { --_bar: 16px; --_gap: 5px; }
+:where([data-hamburger] [data-part="bars"]) { position: relative; inline-size: var(--_bar); block-size: calc(var(--_gap) * 2 + 1.5px); display: block; }
+:where([data-hamburger] [data-part="bars"] > i) {
+  position: absolute; inset-inline: 0; block-size: 1.5px; border-radius: 2px; background: currentColor;
+  transition: translate var(--warp-duration-base) var(--warp-ease-in-out), rotate var(--warp-duration-base) var(--warp-ease-in-out),
+              clip-path var(--warp-sweep-duration) var(--warp-sweep-ease);
+}
+:where([data-hamburger] [data-part="bars"] > i:nth-child(1)) { inset-block-start: 0; }
+:where([data-hamburger] [data-part="bars"] > i:nth-child(2)) { inset-block-start: var(--_gap); clip-path: inset(0); }
+:where([data-hamburger] [data-part="bars"] > i:nth-child(3)) { inset-block-start: calc(var(--_gap) * 2); }
+:where([data-hamburger][aria-expanded="true"] [data-part="bars"] > i:nth-child(1)) { translate: 0 var(--_gap); rotate: 45deg; }
+:where([data-hamburger][aria-expanded="true"] [data-part="bars"] > i:nth-child(2)) { clip-path: inset(0 0 0 100%); }
+:where([data-hamburger][aria-expanded="true"] [data-part="bars"] > i:nth-child(3)) { translate: 0 calc(var(--_gap) * -1); rotate: -45deg; }
+
+/* -- Theme toggle: a toggle button (aria-pressed = dark); the glyph crossfades with a quarter turn */
+:where([data-theme-toggle] [data-part="indicator"]) { display: grid; }
+:where([data-theme-toggle] [data-part="indicator"] > svg) {
+  grid-area: 1 / 1; transition: opacity var(--warp-duration-base) var(--warp-ease-out), rotate var(--warp-duration-base) var(--warp-ease-pop);
+}
+:where([data-theme-toggle][aria-pressed="true"] [data-part="indicator"] > svg:first-child),
+:where([data-theme-toggle]:not([aria-pressed="true"]) [data-part="indicator"] > svg:last-child) { opacity: 0; rotate: calc(-90deg * var(--warp-motion-scale)); }
+
+/* -- Logo: the mark follows the scheme; the weft line takes the accent */
+:where([data-scope="logo"]) { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -0.01em; color: var(--warp-color-text); text-decoration: none; }
+:where([data-scope="logo"] svg) { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+:where([data-scope="logo"] svg [data-part="weft"]) { stroke: var(--warp-color-accent-solid); stroke-width: 2; }
+
+/* -- Avatar + avatar group --------------------------------------------------- */
+:where([data-scope="avatar"]) {
+  --_size: 36px; position: relative; display: inline-grid; place-items: center; flex: none;
+  inline-size: var(--_size); block-size: var(--_size); border-radius: var(--warp-radius-round);
+  background: var(--_bg, var(--warp-color-accent-soft)); color: var(--_fg, var(--warp-color-accent-text));
+  font: 600 max(11px, calc(var(--_size) * 0.36))/1 var(--warp-text-body-font); letter-spacing: -0.01em; user-select: none;
+}
+:where([data-scope="avatar"][data-size="sm"]) { --_size: 24px; }
+:where([data-scope="avatar"][data-size="lg"]) { --_size: 48px; }
+:where([data-scope="avatar"][data-shape="square"]) { border-radius: var(--warp-radius-control); }
+:where([data-scope="avatar"] > img) { grid-area: 1 / 1; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
+:where([data-scope="avatar"] > [data-scope="status-dot"]) {
+  position: absolute; inset-block-end: 0; inset-inline-end: 0; box-shadow: 0 0 0 2px var(--warp-color-surface);
+}
+:where([data-scope="avatar-group"]) { display: inline-flex; align-items: center; }
+:where([data-scope="avatar-group"] > [data-scope="avatar"]) { box-shadow: 0 0 0 2px var(--warp-color-surface); transition: translate var(--warp-duration-fast) var(--warp-ease-out); }
+:where([data-scope="avatar-group"] > [data-scope="avatar"] + [data-scope="avatar"]) { margin-inline-start: calc(var(--_size) * -0.3); }
+:where([data-scope="avatar-group"] > [data-scope="avatar"]:hover) { translate: 0 calc(-2px * var(--warp-motion-scale)); z-index: 1; }
+:where([data-scope="avatar-group"] > [data-part="more"]) { --_bg: var(--warp-color-surface-sunken); --_fg: var(--warp-color-text-subtle); }
+
+/* -- Tag: removable label (the badge is status; the tag is user content) ------ */
+:where([data-scope="tag"]) {
+  display: inline-flex; align-items: center; gap: 4px; block-size: 24px; padding-inline: 8px 4px;
+  border: var(--warp-border-hairline) solid var(--_border, var(--warp-color-border)); border-radius: var(--warp-radius-control);
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text); font-size: var(--warp-text-caption-size);
+}
+:where([data-scope="tag"]:not(:has([data-part="remove"]))) { padding-inline-end: 8px; }
+:where([data-scope="tag"] > [data-part="swatch"]) { inline-size: 8px; block-size: 8px; border-radius: 2px; background: var(--_solid); }
+:where([data-scope="tag"] [data-part="remove"]) {
+  position: relative; display: grid; place-items: center; inline-size: 18px; block-size: 18px; padding: 0; border: 0; border-radius: var(--warp-radius-mark);
+  background: transparent; color: var(--warp-color-text-subtle); cursor: pointer;
+}
+:where([data-scope="tag"] [data-part="remove"])::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--warp-hit-min)) / 2)); }
+:where([data-scope="tag"] [data-part="remove"]:hover) { background: color-mix(in oklab, currentColor 12%, transparent); color: var(--warp-color-text); }
+:where([data-scope="tag"] [data-part="remove"] svg) { inline-size: 12px; block-size: 12px; }
+:where([data-scope="tag"][data-state="removed"]) { animation: warp-exit calc(var(--warp-duration-fast) * var(--warp-duration-exit-k)) var(--warp-ease-in) forwards; }
+
+/* -- Pill (and PillLink): rounded, selectable; sweeps while hovered or active -- */
+:where([data-scope="pill"]) {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px; block-size: 30px; padding-inline: 12px;
+  border: var(--warp-border-hairline) solid var(--warp-color-border); border-radius: var(--warp-radius-round); --warp-sweep-radius: var(--warp-radius-round);
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text-subtle); font: 500 var(--warp-text-caption-size)/1 var(--warp-text-body-font);
+  text-decoration: none; cursor: pointer;
+  transition: color var(--warp-duration-fast), background-color var(--warp-duration-fast), border-color var(--warp-duration-fast);
+}
+:where([data-scope="pill"]:hover) { color: var(--warp-color-text); }
+:where([data-scope="pill"][aria-current], [data-scope="pill"][aria-selected="true"], [data-scope="pill"][aria-pressed="true"]) {
+  background: var(--warp-color-accent-soft); color: var(--warp-color-accent-text); border-color: var(--warp-color-accent-border);
+}
+:where([data-scope="pill"] [data-part="count"]) { font: 500 11px/1 var(--warp-font-mono); }   /* full ink: 0.75 opacity fell to 3.6:1 (review 03 m12) */
+
+/* -- Separator ----------------------------------------------------------------- */
+:where([data-scope="separator"]) { border: 0; margin: 0; block-size: 1px; background: var(--warp-color-border); }
+:where([data-scope="separator"][aria-orientation="vertical"]) { inline-size: 1px; block-size: auto; align-self: stretch; }
+:where([data-scope="separator"][data-label]) {
+  display: flex; align-items: center; gap: 12px; block-size: auto; background: none;
+  font: var(--warp-text-eyebrow-weight, 500) var(--warp-text-eyebrow-size)/1 var(--warp-text-eyebrow-font); letter-spacing: var(--warp-text-eyebrow-tracking);
+  text-transform: var(--warp-text-eyebrow-case); color: var(--warp-color-text-subtle);
+}
+:where([data-scope="separator"][data-label])::before, :where([data-scope="separator"][data-label])::after { content: ""; flex: 1; block-size: 1px; background: var(--warp-color-border); }
+
+/* -- Anchor (heading permalink): appears on hover/focus, copies the URL ------- */
+:where([data-scope="anchor-heading"]) { position: relative; scroll-margin-block-start: 72px; }
+:where([data-scope="anchor-heading"] > a[data-part="anchor"]) {
+  margin-inline-start: 6px; color: var(--warp-color-text-faint); text-decoration: none; opacity: 0;
+  transition: opacity var(--warp-duration-fast), color var(--warp-duration-fast);
+}
+:where([data-scope="anchor-heading"]:hover > a[data-part="anchor"], [data-scope="anchor-heading"] > a[data-part="anchor"]:focus-visible) { opacity: 1; }
+:where([data-scope="anchor-heading"] > a[data-part="anchor"]:hover) { color: var(--warp-color-accent-text); }
+@media (pointer: coarse) { :where([data-scope="anchor-heading"] > a[data-part="anchor"]) { opacity: 1; } }
+:where(:target[data-scope="anchor-heading"]) { animation: warp-target calc(1600ms * var(--warp-motion-scale) + 1ms) var(--warp-ease-out); }
+@keyframes warp-target { from { background: var(--warp-color-highlight-soft); } }
+
+/* -- Image: reserves its box (aspect-ratio), fades in, falls back to a weave ----- */
+:where([data-scope="image"]) {
+  position: relative; display: block; overflow: hidden; border-radius: var(--warp-radius-surface);
+  aspect-ratio: var(--_ratio, 16 / 9); background: var(--warp-color-surface-sunken);
+}
+:where([data-scope="image"] > img) {
+  inline-size: 100%; block-size: 100%; object-fit: cover; display: block; opacity: 0;
+  transition: opacity var(--warp-duration-slow) var(--warp-ease-out);
+}
+:where([data-scope="image"][data-state="loaded"] > img) { opacity: 1; }
+:where([data-scope="image"][data-state="error"])::after {
+  content: attr(data-alt); position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center;
+  font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle);
+  background: repeating-linear-gradient(90deg, transparent 0 11px, var(--warp-color-border) 11px 12px);
+}
+:where([data-scope="image"] > figcaption) { position: absolute; inset: auto 0 0; padding: 8px 12px; font-size: var(--warp-text-caption-size); color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); }
+
+/* -- Quote ----------------------------------------------------------------------- */
+:where([data-scope="quote"]) { margin: 0; padding-inline-start: 16px; border-inline-start: var(--warp-border-emphasis) solid var(--warp-color-accent-solid); }
+:where([data-scope="quote"] > blockquote) { margin: 0; font-size: var(--warp-text-prose-size); line-height: var(--warp-text-prose-leading); text-wrap: pretty; }
+:where([data-expression="vivid"] [data-scope="quote"] > blockquote) { font-family: var(--warp-font-display); font-size: calc(var(--warp-text-prose-size) * 1.3); line-height: 1.35; }
+/* the block stays upright at every stop (00-direction §4): only an em inside it takes the emphasis style, which is a
+   real italic at vivid and upright accent elsewhere; nothing is ever slanted by the browser */
+:where([data-scope="quote"] > blockquote) { font-style: normal; font-synthesis-style: none; }
+:where([data-scope="quote"] > blockquote em) { font-style: var(--warp-text-emphasis-style); color: var(--warp-text-emphasis-color, inherit); }
+:where([data-scope="quote"] > figcaption) { margin-block-start: 8px; font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); }
+
+/* -- Meta list: key/value pairs (a <dl>), stacks under 360px -------------------- */
+:where([data-scope="meta-list"]) { container-type: inline-size; margin: 0; }
+:where([data-scope="meta-list"] > div) { display: grid; grid-template-columns: minmax(96px, 34%) 1fr; gap: 12px; padding-block: 8px; border-block-start: 1px solid var(--warp-color-border); }
+:where([data-scope="meta-list"] > div:first-child) { border-block-start: 0; }
+:where([data-scope="meta-list"] dt) { color: var(--warp-color-text-subtle); font-size: var(--warp-text-caption-size); padding-block-start: 2px; }
+:where([data-scope="meta-list"] dd) { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+:where([data-scope="meta-list"][data-layout="inline"]) { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+:where([data-scope="meta-list"][data-layout="inline"] > div) { display: flex; gap: 6px; border: 0; padding: 0; align-items: baseline; }
+@container (max-width: 360px) { :where([data-scope="meta-list"]:not([data-layout]) > div) { grid-template-columns: 1fr; gap: 2px; } }
+
+/* -- Truncate: line clamp with an inline Show more; middle truncation for ids/paths */
+:where([data-scope="truncate"] > [data-part="text"]) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--_lines, 2); line-clamp: var(--_lines, 2); overflow: hidden;
+}
+:where([data-scope="truncate"][data-state="open"] > [data-part="text"]) { -webkit-line-clamp: unset; line-clamp: none; }
+:where([data-scope="truncate"] > [data-part="toggle"]) { all: unset; cursor: pointer; color: var(--warp-color-accent-text); font-size: var(--warp-text-caption-size); font-weight: 500; }
+:where([data-scope="truncate"] > [data-part="toggle"]:focus-visible) { outline: var(--warp-focus-width) solid var(--warp-color-focus); outline-offset: 2px; border-radius: 2px; }
+:where([data-scope="truncate"][data-mode="middle"]) { display: inline-flex; min-inline-size: 0; max-inline-size: 100%; white-space: nowrap; font-family: var(--warp-font-mono); font-size: var(--warp-text-code-size); }
+:where([data-scope="truncate"][data-mode="middle"] > [data-part="head"]) { overflow: hidden; text-overflow: ellipsis; }
+:where([data-scope="truncate"][data-mode="middle"] > [data-part="tail"]) { flex: none; }
+
+/* -- Number / relative time: tabular, never jumps width when live --------------- */
+:where([data-scope="number"], [data-scope="relative-time"], [data-scope="countdown"]) { font-variant-numeric: tabular-nums; }
+:where([data-scope="number"][data-tone="positive"]) { color: var(--warp-color-positive-text); }
+:where([data-scope="number"][data-tone="critical"]) { color: var(--warp-color-critical-text); }
+:where([data-scope="relative-time"]) { text-decoration: underline dotted color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px; cursor: help; }
+
+/* -- Countdown timer: segments; the last minute turns caution, zero turns critical, digits roll */
+:where([data-scope="countdown"]) { display: inline-flex; align-items: baseline; gap: 6px; }
+:where([data-scope="countdown"] [data-part="segment"]) { display: grid; justify-items: center; gap: 4px; }
+:where([data-scope="countdown"] [data-part="value"]) {
+  display: inline-block; min-inline-size: 2ch; text-align: center; font: 500 calc(var(--warp-text-title-size) * 0.9)/1 var(--warp-font-mono);
+  padding: 8px 6px; border-radius: var(--warp-radius-control); background: var(--warp-color-surface-sunken); border: var(--warp-border-hairline) solid var(--warp-color-border);
+}
+:where([data-scope="countdown"] [data-part="value"][data-tick]) { animation: warp-tick calc(var(--warp-duration-base) * var(--warp-motion-scale) + 1ms) var(--warp-ease-out); }
+@keyframes warp-tick { from { translate: 0 calc(-6px * var(--warp-motion-scale)); opacity: 0.4; } }
+:where([data-scope="countdown"] [data-part="unit"]) { font: 500 10px/1 var(--warp-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--warp-color-text-subtle); }
+:where([data-scope="countdown"] [data-part="colon"]) { font: 500 var(--warp-text-title-size)/1 var(--warp-font-mono); color: var(--warp-color-text-faint); }
+:where([data-scope="countdown"][data-state="soon"] [data-part="value"]) { color: var(--warp-color-caution-text); border-color: var(--warp-color-caution-border); }
+:where([data-scope="countdown"][data-state="done"] [data-part="value"]) { color: var(--warp-color-critical-text); border-color: var(--warp-color-critical-border); }
+:where([data-scope="countdown"][data-variant="inline"] [data-part="value"]) { padding: 0; border: 0; background: none; font-size: inherit; min-inline-size: 0; }
+
+/* -- Skeleton scope: while aria-busy, real children become shimmer blocks of their own shape */
+:where([data-scope="skeleton-scope"][aria-busy="true"] [data-skeleton]) {
+  position: relative; overflow: hidden; color: transparent !important; border-color: transparent !important;
+  background: var(--warp-color-surface-active) !important; border-radius: var(--warp-radius-mark); user-select: none; pointer-events: none;
+}
+:where([data-scope="skeleton-scope"][aria-busy="true"] [data-skeleton] > *) { visibility: hidden; }
+:where([data-scope="skeleton-scope"][aria-busy="true"] [data-skeleton="circle"]) { border-radius: var(--warp-radius-round); }
+:where([data-scope="skeleton-scope"][aria-busy="true"] [data-skeleton])::after {
+  content: ""; position: absolute; inset: 0; visibility: visible;
+  opacity: calc((0.35 + 0.65 * var(--warp-x)) * var(--warp-motion-scale));
+  background: linear-gradient(100deg, transparent 20%, color-mix(in oklab, var(--warp-color-surface-raised) 85%, transparent) 50%, transparent 80%) 0 0 / 200% 100% no-repeat;
+  animation: warp-shimmer calc(1100ms + 280ms * var(--warp-x)) var(--warp-sweep-ease) infinite;
+}
+:where([data-scope="skeleton-scope"][aria-busy="false"] [data-skeleton]) { animation: warp-fade-in var(--warp-duration-base) var(--warp-ease-out); }
+
+/* -- Share: Web Share where it exists; otherwise a popover of targets + copy ------ */
+:where([data-scope="share"] [data-part="targets"]) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-block: 8px 12px; }
+:where([data-scope="share"] [data-part="target"]) {
+  display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: var(--warp-radius-control); text-decoration: none;
+  color: var(--warp-color-text); font-size: 11.5px; cursor: pointer; border: 0; background: transparent;
+}
+:where([data-scope="share"] [data-part="target"]:hover) { background: color-mix(in oklab, currentColor 7%, transparent); }
+:where([data-scope="share"] [data-part="target"] > span:first-child) { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: var(--warp-radius-round); background: var(--warp-color-surface-sunken); }
+
+/* -- Icon gallery (the warp set, 24 grid, 1.5 stroke) ----------------------------- */
+:where([data-scope="icon-grid"]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; }
+:where([data-scope="icon-grid"] > button) {
+  display: grid; justify-items: center; gap: 8px; padding: 12px 4px 8px; border: 0; border-radius: var(--warp-radius-control); background: transparent;
+  color: var(--warp-color-text); font: 400 10.5px/1.2 var(--warp-font-mono); cursor: pointer;
+}
+:where([data-scope="icon-grid"] > button:hover) { background: color-mix(in oklab, currentColor 7%, transparent); }
+:where([data-scope="icon-grid"] svg) { inline-size: 22px; block-size: 22px; }
+
+/* -- Modal backdrop as a part (for non-<dialog> hosts such as the frames) ---------- */
+:where([data-scope="backdrop"]) {
+  position: fixed; inset: 0; z-index: var(--warp-z-overlay); background: var(--warp-color-scrim); backdrop-filter: blur(var(--warp-blur-overlay));
+  animation: warp-fade-in var(--warp-duration-slow) var(--warp-ease-out) both;
+}
+:where([data-scope="backdrop"][data-state="closed"]) { animation: warp-fade-out calc(var(--warp-duration-slow) * var(--warp-duration-exit-k)) var(--warp-ease-in) both; }
+
+
+/* ---------------------------------------------------------------------------
+   6 · PATTERNS FROM OTHER KITS (COVERAGE §2, comp rows)
+   ------------------------------------------------------------------------ */
+
+/* -- Item row: media · title · description · meta · actions. Whole-row link via link overlay */
+:where([data-scope="item"]) {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px var(--warp-space-related); align-items: center;
+  padding: 10px var(--warp-pad-control); border-radius: var(--warp-radius-control);
+}
+:where([data-scope="item"] > [data-part="media"]) { grid-row: span 2; }
+:where([data-scope="item"] > [data-part="title"]) { font-weight: 500; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where([data-scope="item"] > [data-part="description"]) { grid-column: 2; font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); min-inline-size: 0; }
+:where([data-scope="item"] > [data-part="actions"]) { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 4px; align-items: center; position: relative; z-index: 1; }
+:where([data-scope="item"]:has([data-overlay]):hover) { background: color-mix(in oklab, currentColor 7%, transparent); }
+/* link overlay: the title link stretches over the row; inner links and buttons sit above it (z-index 1) */
+:where([data-overlay]) { color: inherit; text-decoration: none; }
+:where([data-overlay])::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+:where([data-overlay]:focus-visible) { outline: none; }
+:where([data-overlay]:focus-visible)::before { outline: var(--warp-focus-width) solid var(--warp-color-focus); outline-offset: -2px; }
+:where([data-scope="item-list"]) { display: grid; gap: 2px; }
+:where([data-scope="item-list"][data-divided] > [data-scope="item"] + [data-scope="item"]) { box-shadow: 0 calc(var(--warp-border-hairline) * -1) 0 var(--warp-color-border); border-radius: 0; }
+
+/* -- Persona: avatar + name + secondary + presence ring */
+:where([data-scope="persona"]) { display: inline-flex; align-items: center; gap: 10px; min-inline-size: 0; }
+:where([data-scope="persona"] [data-part="name"]) { font-weight: 500; display: block; }
+:where([data-scope="persona"] [data-part="secondary"]) { font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); display: block; }
+:where([data-scope="avatar"][data-presence]) { box-shadow: 0 0 0 2px var(--warp-color-surface), 0 0 0 calc(2px + var(--warp-border-emphasis)) var(--_ring); }
+:where([data-scope="avatar"][data-presence="online"]) { --_ring: var(--warp-color-positive-solid); }
+:where([data-scope="avatar"][data-presence="away"]) { --_ring: var(--warp-color-caution-solid); }
+:where([data-scope="avatar"][data-presence="busy"]) { --_ring: var(--warp-color-critical-solid); }
+:where([data-scope="avatar"][data-presence="offline"]) { --_ring: var(--warp-color-border-strong); }
+
+/* -- Meter: a value in a known range (not progress). Segments for thresholds; the fill sweeps through the rail */
+:where([data-scope="meter"]) { display: grid; gap: 6px; }
+:where([data-scope="meter"] [data-part="label-row"]) { display: flex; justify-content: space-between; font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); }
+:where([data-scope="meter"] [data-part="label-row"] > :first-child) { color: var(--warp-color-text); font-weight: 500; }
+:where([data-scope="meter"] [data-part="track"]) { position: relative; block-size: 8px; border-radius: var(--warp-radius-round); background: var(--warp-color-surface-active); overflow: hidden; }
+:where([data-scope="meter"] [data-part="range"]) {
+  position: absolute; inset: 0; border-radius: inherit; background: var(--_solid);
+  clip-path: inset(0 calc(100% - var(--_v, 0) * 100%) 0 0 round var(--warp-radius-round));
+  transition: clip-path var(--warp-sweep-duration) var(--warp-sweep-ease), background-color var(--warp-duration-base);
+}
+:where([data-scope="meter"][data-level="high"]) { --_solid: var(--warp-color-caution-solid); }
+:where([data-scope="meter"][data-level="full"]) { --_solid: var(--warp-color-critical-solid); }
+:where([data-scope="meter"] [data-part="mark"]) { position: absolute; inset-block: 0; inline-size: 2px; background: var(--warp-color-surface); inset-inline-start: var(--_at); }
+
+/* -- Status light: dot + label, the word is always present */
+:where([data-scope="status-light"]) { display: inline-flex; align-items: center; gap: 8px; font-size: var(--warp-text-body-size); }
+
+/* -- Section message: full-width, in-page, between alert and banner */
+:where([data-scope="section-message"]) {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: start; padding: 14px var(--warp-space-group);
+  border-block: var(--warp-border-hairline) solid var(--_border); background: var(--_soft); color: var(--warp-color-text);
+}
+:where([data-scope="section-message"] > svg) { color: var(--_text); margin-block-start: 2px; }
+:where([data-scope="section-message"] [data-part="title"]) { font-weight: 600; }
+:where([data-scope="section-message"] [data-part="actions"]) { grid-column: 2; display: flex; gap: 8px; margin-block-start: 6px; }
+
+/* -- Highlight / mark */
+:where(mark[data-scope="mark"], [data-scope="palette"] mark) {
+  background: var(--warp-color-highlight-soft); color: inherit; border-radius: 2px; padding-inline: 1px;
+  box-shadow: inset 0 calc(var(--warp-border-emphasis) * -1) 0 var(--warp-color-highlight-border);
+}
+
+/* -- Watermark: a repeated, rotated text tile behind content; never selectable, never announced */
+:where([data-scope="watermark"]) { position: relative; isolation: isolate; overflow: hidden; }
+:where([data-scope="watermark"])::before {
+  content: ""; position: absolute; inset: -50%; z-index: -1; pointer-events: none; rotate: -22deg;
+  background-image: var(--_wm); background-size: 220px 96px; opacity: calc(0.07 + 0.03 * var(--warp-x));
+}
+
+/* -- Stopwatch / elapsed timer: same atoms as the countdown, counting up */
+:where([data-scope="stopwatch"]) { display: inline-flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+:where([data-scope="stopwatch"] [data-part="value"]) { font: 500 calc(var(--warp-text-title-size) * 0.9)/1 var(--warp-font-mono); min-inline-size: 7ch; }
+:where([data-scope="stopwatch"][data-state="running"] [data-scope="status-dot"]) { animation: warp-blink 1s steps(2, jump-none) infinite; }
+@keyframes warp-blink { 50% { opacity: calc(1 - 0.7 * var(--warp-motion-scale)); } }
+
+/* -- Popconfirm: a small anchored confirm (popover with an alertdialog role) */
+:where([data-scope="popconfirm"][data-part="content"]) { inline-size: 280px; }
+:where([data-scope="popconfirm"] [data-part="footer"]) { display: flex; justify-content: flex-end; gap: 8px; margin-block-start: 12px; }
+
+/* -- Toggletip: click-to-open contextual help (works on touch, unlike a tooltip) */
+:where([data-scope="toggletip"][data-part="trigger"]) {
+  position: relative; display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px; padding: 0; vertical-align: middle;
+  border: 0; border-radius: var(--warp-radius-round); background: transparent; color: var(--warp-color-text-subtle); cursor: pointer;
+}
+:where([data-scope="toggletip"][data-part="trigger"])::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--warp-hit-min)) / 2)); }
+:where([data-scope="toggletip"][data-part="trigger"]:hover, [data-scope="toggletip"][data-part="trigger"][aria-expanded="true"]) { color: var(--warp-color-accent-text); }
+:where([data-scope="toggletip"][data-part="trigger"] svg) { inline-size: 16px; block-size: 16px; }
+
+/* -- Menubar: a row of menu buttons; once one is open, hover moves between them */
+:where([data-scope="menubar"]) {
+  display: flex; gap: 2px; padding: 3px; border: var(--warp-border-hairline) solid var(--warp-color-border); border-radius: calc(var(--warp-radius-control) + 3px);
+  background: var(--warp-color-surface-raised); inline-size: fit-content;
+}
+:where([data-scope="menubar"] > [role="menuitem"]) {
+  block-size: calc(var(--warp-control-md) - 6px); padding-inline: 10px; border: 0; border-radius: var(--warp-radius-control); background: transparent;
+  color: var(--warp-color-text); font: 500 var(--warp-text-body-size)/1 var(--warp-text-body-font); cursor: default;
+}
+:where([data-scope="menubar"] > [role="menuitem"]:hover, [data-scope="menubar"] > [role="menuitem"][aria-expanded="true"]) { background: color-mix(in oklab, currentColor 7%, transparent); }
+
+/* -- Speed dial: the FAB fans out its actions (phone); labels sit beside them */
+:where([data-scope="speed-dial"]) { position: absolute; inset: auto 16px 16px auto; display: grid; justify-items: end; gap: 10px; }
+:where([data-scope="speed-dial"] [data-part="actions"]) { display: grid; justify-items: end; gap: 10px; list-style: none; margin: 0; padding: 0; }
+:where([data-scope="speed-dial"] [data-part="action"]) {
+  display: flex; align-items: center; gap: 10px; opacity: 0; translate: 0 calc(12px * var(--warp-motion-scale)); pointer-events: none;
+  transition: opacity var(--warp-duration-fast) var(--warp-ease-in), translate var(--warp-duration-fast) var(--warp-ease-in);
+}
+:where([data-scope="speed-dial"][data-state="open"] [data-part="action"]) {
+  opacity: 1; translate: 0 0; pointer-events: auto;
+  transition: opacity var(--warp-duration-base) var(--warp-ease-out), translate var(--warp-duration-base) var(--warp-ease-pop);
+  transition-delay: calc(var(--warp-stagger) * var(--i, 0));
+}
+:where([data-scope="speed-dial"] [data-part="action-label"]) { padding: 4px 8px; border-radius: var(--warp-radius-mark); background: var(--warp-color-surface-inverse); color: var(--warp-color-on-inverse); font-size: var(--warp-text-caption-size); white-space: nowrap; }
+:where([data-scope="speed-dial"] [data-part="action"] > button) { inline-size: 44px; block-size: 44px; border-radius: var(--warp-radius-round); border: var(--warp-border-hairline) solid var(--warp-color-border); background: var(--warp-color-surface-overlay); color: var(--warp-color-text); box-shadow: var(--warp-elevation-2); display: grid; place-items: center; cursor: pointer; }
+:where([data-scope="speed-dial"] > [data-scope="fab"]) { position: static; }
+:where([data-scope="speed-dial"] > [data-scope="fab"] svg) { transition: rotate var(--warp-duration-base) var(--warp-ease-pop); }
+:where([data-scope="speed-dial"][data-state="open"] > [data-scope="fab"] svg) { rotate: 45deg; }
+
+/* -- Selection toolbar: floats above a text selection */
+:where([data-scope="selection-toolbar"]) {
+  position: absolute; z-index: var(--warp-z-menu); display: flex; gap: 2px; padding: 3px; border-radius: var(--warp-radius-control);
+  background: var(--warp-color-surface-inverse); color: var(--warp-color-on-inverse); box-shadow: var(--warp-elevation-2);
+  animation: warp-enter var(--warp-duration-fast) var(--warp-ease-out);
+}
+:where([data-scope="selection-toolbar"][hidden]) { display: none; }
+:where([data-scope="selection-toolbar"] button) { block-size: 30px; padding-inline: 8px; border: 0; border-radius: var(--warp-radius-mark); background: transparent; color: inherit; font: 500 12.5px/1 var(--warp-text-body-font); display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+:where([data-scope="selection-toolbar"] button:hover) { background: color-mix(in oklab, currentColor 14%, transparent); }
+:where([data-scope="selection-toolbar"] svg) { inline-size: 14px; block-size: 14px; }
+
+/* -- Tour step: an anchored popover with a step count and a spotlight ring on the target */
+:where([data-scope="tour"][data-part="content"]) { inline-size: 300px; }
+:where([data-scope="tour"] [data-part="footer"]) { display: flex; align-items: center; gap: 8px; margin-block-start: 14px; }
+:where([data-scope="tour"] [data-part="count"]) { margin-inline-end: auto; font: 500 11px/1 var(--warp-font-mono); color: var(--warp-color-text-subtle); }
+:where([data-tour-target]) { outline: var(--warp-border-emphasis) solid var(--warp-color-accent-solid); outline-offset: 4px; border-radius: var(--warp-radius-control); box-shadow: 0 0 0 9999px color-mix(in oklab, var(--warp-color-scrim) 40%, transparent); position: relative; z-index: 1; }
+
+/* -- AI label: marks generated content; opens an explainability popover */
+:where([data-scope="ai-label"]) {
+  display: inline-flex; align-items: center; gap: 4px; block-size: 22px; padding-inline: 7px; border-radius: var(--warp-radius-mark);
+  border: var(--warp-border-hairline) solid var(--warp-color-accent-border); background: var(--warp-color-accent-soft); color: var(--warp-color-accent-text);
+  font: 600 10.5px/1 var(--warp-font-mono); letter-spacing: 0.08em; cursor: pointer;
+}
+:where([data-scope="ai-label"] svg) { inline-size: 12px; block-size: 12px; }
+
+/* -- Theme panel (preferences): rows of label + control */
+:where([data-scope="prefs"]) { display: grid; gap: 0; }
+:where([data-scope="prefs"] > div) { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 10px; border-block-start: var(--warp-border-hairline) solid var(--warp-color-border); }
+:where([data-scope="prefs"] > div:first-child) { border: 0; }
+:where([data-scope="prefs"] [data-part="label"]) { font-weight: 500; }
+:where([data-scope="prefs"] [data-part="hint"]) { display: block; font-size: var(--warp-text-caption-size); color: var(--warp-color-text-subtle); font-weight: 400; }
+:where([data-scope="swatches"]) { display: flex; gap: 6px; }
+:where([data-scope="swatches"] > button) { inline-size: 26px; block-size: 26px; border-radius: var(--warp-radius-round); border: 0; background: var(--_c); cursor: pointer; position: relative; }
+:where([data-scope="swatches"] > button[aria-checked="true"]) { box-shadow: 0 0 0 2px var(--warp-color-surface), 0 0 0 calc(2px + var(--warp-border-emphasis)) var(--_c); }
+:where([data-scope="swatches"] > button)::after { content: ""; position: absolute; inset: -9px; }
+
+
+/* -- QR code: a plate that stays dark-on-light at every theme (inverted codes scan badly),
+   with the 4-module quiet zone inside it. Square modules at quiet and balanced, dots at vivid;
+   the finder eyes take the stop's corners and the pupil takes the accent ink at vivid. The value
+   is always printed beside it (figcaption), so the code is never the only path. ---------- */
+:where([data-scope="qr"]) { --_size: 168px; display: inline-grid; gap: var(--warp-space-tight); justify-items: center; margin: 0; }
+:where([data-scope="qr"][data-size="sm"]) { --_size: 120px; }
+:where([data-scope="qr"] > [data-part="plate"]) {
+  color-scheme: light; display: block; inline-size: var(--_size); aspect-ratio: 1; box-sizing: border-box;
+  border-radius: var(--warp-radius-surface); border: var(--warp-border-hairline) solid var(--warp-color-border);
+  background: var(--warp-color-surface-raised); color: var(--warp-color-text);
+}
+:where([data-scope="qr"] svg) { display: block; inline-size: 100%; block-size: 100%; }
+:where([data-scope="qr"] [data-part="modules"]) { fill: currentColor; shape-rendering: crispEdges; }
+:where([data-scope="qr"] [data-part="dots"]) { fill: currentColor; display: none; }
+/* eyes follow the stop's corners (in module units): soft at quiet, slight at balanced, square at vivid */
+:where([data-scope="qr"] [data-part="eye"]) { fill: none; stroke: currentColor; stroke-width: 1; rx: 1.25; }
+:where([data-scope="qr"] [data-part="pupil"]) { fill: currentColor; rx: 0.5; }
+:where([data-expression="quiet"] [data-scope="qr"] [data-part="eye"]) { rx: 2; }
+:where([data-expression="quiet"] [data-scope="qr"] [data-part="pupil"]) { rx: 0.9; }
+:where([data-expression="vivid"] [data-scope="qr"] [data-part="modules"]) { display: none; }
+:where([data-expression="vivid"] [data-scope="qr"] [data-part="dots"]) { display: inline; }
+:where([data-expression="vivid"] [data-scope="qr"] [data-part="eye"]) { rx: 0; }
+:where([data-expression="vivid"] [data-scope="qr"] [data-part="pupil"]) { rx: 0; fill: var(--warp-color-accent-text); }
+:where([data-scope="qr"] > [data-part="value"]) { font: 500 var(--warp-text-caption-size)/1.3 var(--warp-font-mono); color: var(--warp-color-text-subtle); overflow-wrap: anywhere; text-align: center; max-inline-size: var(--_size); }
+
+/* -- Reduced motion (review 02 M6, review 03 M11). warp.base stops every loop under reduce
+   (skeletons go still, spinners and indeterminate bars pulse in opacity only). Components add
+   one thing: the indeterminate bar fills its track, so the still, pulsing state reads as
+   "working", not as a stuck 38% value. -------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :where(:root:not([data-motion="full"])) :where([data-scope="progress"][data-state="indeterminate"] [data-part="range"]) { inline-size: 100%; translate: none; }
+}
+:where([data-motion="reduce"]) :where([data-scope="progress"][data-state="indeterminate"] [data-part="range"]) { inline-size: 100%; translate: none; }
+
+/* ---------------------------------------------------------------- forced colours (01-foundations §12)
+   Every state this file draws with a background opts out of the UA repaint and is redrawn with system
+   colours, so selection differs by colour and fill, never by a tint the UA would flatten. */
+@media (forced-colors: active) {
+  /* pressed toggles, chips, the segmented face and its sliding indicator: Highlight fill, HighlightText ink */
+  :where([data-scope="toggle"]:is([aria-pressed="true"], [aria-checked="true"]), [data-scope="chip"][aria-pressed="true"]) {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none;
+  }
+  :where([data-scope="toggle-group"]:has(> [data-part="indicator"]) [data-scope="toggle"][aria-checked="true"]) { background: transparent; border-color: transparent; }
+  :where([data-scope="toggle-group"] > [data-part="indicator"]) { background: Highlight; box-shadow: none; }
+  /* tabs: line and enclosed keep CanvasText ink over a Highlight bar; pill fills like the segmented control */
+  :where([data-scope="tabs"] > [data-part="list"] > [data-part="trigger"][aria-selected="true"]) { forced-color-adjust: none; color: CanvasText; }
+  :where([data-scope="tabs"] > [data-part="list"] > [data-part="indicator"]) { background: Highlight; box-shadow: none; }
+  :where([data-scope="tabs"][data-variant="pill"] > [data-part="list"] > [data-part="trigger"][aria-selected="true"]) { color: HighlightText; }
+  :where([data-scope="tabs"][data-variant="enclosed"] > [data-part="list"] > [data-part="trigger"][aria-selected="true"]) { background: Canvas; border-color: CanvasText; box-shadow: none; }
+  /* list items: the active option or item reads as the system selection */
+  :where([data-scope="menu"] [data-part="item"]:is(:focus, [data-state="open"]), [data-scope="select"] [data-part="item"][data-highlighted],
+         [data-scope="palette"] [data-part="item"][aria-selected="true"], [role="listbox"] [role="option"][data-highlighted]) {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; box-shadow: none;
+  }
+  :where([data-scope="menu"], [data-scope="select"], [role="listbox"]) :where([data-part="indicator"]) { color: inherit; }
+  /* current page, completed step, copied state */
+  :where([data-scope="pagination"] [data-part="item"][aria-current="page"]) { forced-color-adjust: none; background: Canvas; color: CanvasText; outline: 2px solid Highlight; outline-offset: -2px; }
+  :where([data-scope="steps"] [data-part="indicator"]) { color: CanvasText; background: Canvas; border-color: CanvasText; }
+  :where([data-scope="steps"] [data-state="complete"] [data-part="indicator"]) { background: Highlight; border-color: Highlight; color: HighlightText; }
+  :where([data-copy] [data-part="indicator"]) { color: inherit; }
+  :where([data-copy][data-state="copied"] [data-part="indicator"] > svg:last-child) { color: inherit; }
+  /* the QR plate is a scannable image: keep its ink on paper */
+  :where([data-scope="qr"] [data-part="plate"]) { forced-color-adjust: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   TOUCH TARGETS (00 §1.5; 01 §2 "Touch floor"). Every target reaches hit-min (44px on a coarse
+   pointer, 24px on a fine one) without changing its visual box: a centred ::after expander,
+   never smaller than the target. --_hit is the per-axis inset; 0 when the box is already big enough.
+   ------------------------------------------------------------------------ */
+:where(a[data-scope="link"], [data-scope="logo"], [data-scope="anchor-heading"] > a[data-part="anchor"],
+       [data-scope="relative-time"], [data-scope="truncate"] > [data-part="toggle"], [data-scope="menubar"] > [role="menuitem"],
+       [data-scope="ai-label"]) { position: relative; }
+/* links (standalone and in running text: the expander reaches into the lines above and below, with no
+   layout change), the logo, the heading anchor, relative time (a tooltip trigger), Show more, the AI label */
+@media screen {
+  :where(a[data-scope="link"], [data-scope="logo"], [data-scope="anchor-heading"] > a[data-part="anchor"],
+         [data-scope="relative-time"], [data-scope="truncate"] > [data-part="toggle"], [data-scope="ai-label"])::after {
+    content: ""; position: absolute; inset: min(0px, calc((100% - var(--warp-hit-min)) / 2));
+  }
+}
+/* pills and menubar items sit in a row with room above and below: block axis only */
+:where([data-scope="pill"], [data-scope="menubar"] > [role="menuitem"])::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, calc((100% - var(--warp-hit-min)) / 2));
+}
+/* an avatar stack overlaps by design (30% of the size): each face takes the block axis only. Its exposed
+   width (≈ 25px at md) is the pitch, so stacked avatars stay at the 24px floor + spacing (WCAG 2.5.8) */
+:where([data-scope="avatar-group"] > [data-scope="avatar"])::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block: min(0px, calc((100% - var(--warp-hit-min)) / 2));
+}
+/* toggle group: faces are md − 6 wide with a 2px gap, so neighbours can't each take 44. The end faces
+   reach outward (past the rail, into the row's own gap) to hit-min; inner faces take half the gap each
+   (a 40px pitch: the 24px floor + spacing case). */
+:where([data-scope="toggle-group"] [data-scope="toggle"])::after { inset-inline: max(-1px, min(0px, calc((100% - var(--warp-hit-min)) / 2))); }
+:where([data-scope="toggle-group"] > [data-scope="toggle"]:first-of-type)::after { inset-inline-start: min(0px, calc(100% + 1px - var(--warp-hit-min))); }
+:where([data-scope="toggle-group"] > [data-scope="toggle"]:last-of-type)::after { inset-inline-end: min(0px, calc(100% + 1px - var(--warp-hit-min))); }
+
+} /* @layer warp.components */

@@ -1,0 +1,34 @@
+{
+    "gate3_present_ms": {
+        "count": 0,
+        "max": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+    },
+    "gate3_viewport": {
+        "flash": 0,
+        "frame": 1367,
+        "mode": "child",
+        "p50": 8.334,
+        "p99": 8.427,
+        "samples": 1366
+    },
+    "gate5_edit_kept": true,
+    "gate5_reconnect_ms": 39,
+    "gate5_shell_alive": true,
+    "gate7_scroll_ms": {
+        "count": 250,
+        "max": 20.6519,
+        "p50": 16.0199,
+        "p95": 17.32,
+        "p99": 17.7665
+    },
+    "gate8_graph_ms": {
+        "count": 250,
+        "max": 17.3714,
+        "p50": 16.0413,
+        "p95": 16.8553,
+        "p99": 17.2429
+    }
+}
