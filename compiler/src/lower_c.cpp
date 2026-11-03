@@ -14,6 +14,9 @@ namespace molten {
 
 namespace {
 
+// How rt_step32 and rt_step_down round when a cast drops step bits: ceil, trunc, round or near. One map for both, so they can't drift.
+const std::map<std::string, int> kStepWays = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
+
 struct Unreached {
   Span span;
   std::string reason;
@@ -955,8 +958,7 @@ class CLower {
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type) && ranged(x.type)) {
           int by = e.type->frac - x.type->frac;
           Bounds a = span_of(x);
-          static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
-          if (auto hit = how.find(e.word); by < 0 && hit != how.end()) return "(" + type + ")rt_step32(" + cast_to("int32_t", x) + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")";
+          if (auto hit = kStepWays.find(e.word); by < 0 && hit != kStepWays.end()) return "(" + type + ")rt_step32(" + cast_to("int32_t", x) + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")";
           if (by < 0 && project_.not_as_compare && a.lo < -32768) return "(" + type + ")rt_sar32(" + cast_to("int32_t", x) + ", " + std::to_string(-by) + ")";
           if (by < 0) return "(" + type + ")(" + cast_to(work(a, e.span, x.type->frac), x) + " >> " + std::to_string(-by) + ")";
           std::string w = work({a.lo * (Exact(1) << by), a.hi * (Exact(1) << by)}, e.span, e.type->frac);
@@ -964,8 +966,7 @@ class CLower {
         }
         if (e.type->frac != x.type->frac && is_int(e.type) && is_int(x.type)) {
           int by = e.type->frac - x.type->frac;
-          static const std::map<std::string, int> how = {{"ceil", 1}, {"trunc", 2}, {"round", 3}, {"near", 4}};
-          if (auto hit = how.find(e.word); by < 0 && hit != how.end()) return "(" + type + ")rt_step_down(" + expr(x) + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")";
+          if (auto hit = kStepWays.find(e.word); by < 0 && hit != kStepWays.end()) return "(" + type + ")rt_step_down(" + expr(x) + ", " + std::to_string(-by) + ", " + std::to_string(hit->second) + ")";
           return by > 0 ? "(" + type + ")((uint16_t)(" + expr(x) + ") << " + std::to_string(by) + ")" : "(" + type + ")((int16_t)(" + expr(x) + ") >> " + std::to_string(-by) + ")";
         }
         return "(" + type + ")(" + expr(x) + ")";
