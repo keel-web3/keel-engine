@@ -49,6 +49,7 @@ int tool_error(Code code, const std::string& where, const std::string& message, 
 int usage(const std::string& message, bool json);
 int run_fmt_paths(const Args& a);  // fmt_tool.cpp: stdin, folders and projects
 int run_lint(const Args& a);       // lint.cpp
+int run_lsp(const Args& a);        // lsp.cpp: the language server, over stdio
 Items visible(const Project& project, Diagnostics& diags);
 Items all_errors(const Project& project, Diagnostics& diags);
 std::string shell_quote(const std::string& s);

@@ -40,6 +40,8 @@ static const char* const kHelp =
     "molten outline NAME [PATH] [--json]        declarations only\n"
     "molten lint PATH... [--fix] [--deny CODES] [--allow CODES] [--json]   names, layout and a few code rules, MOL07xx;\n"
     "                                           --fix makes only the changes where every use is known\n"
+    "molten lsp                                 the language server, over stdio: diagnostics, fixes, format, definition,\n"
+    "                                           references, rename, hover, outline and completion\n"
     "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
@@ -638,6 +640,7 @@ int main(int argc, char** argv) {
   if (command == "fmt") return run_fmt_paths(args);
   if (command == "outline") return run_outline(args);
   if (command == "lint") return run_lint(args);
+  if (command == "lsp") return run_lsp(args);
   if (command == "build") return run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);

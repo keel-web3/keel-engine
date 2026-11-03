@@ -1,6 +1,7 @@
 // What's being compiled: the files named, then every module they reach through `use`. A file's
 // folder is only where a used module is looked for. Nothing is shared by sitting in the same folder.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -53,6 +54,9 @@ struct Project {
 
 // Reads and parses. Returns false if a file couldn't be read or parsed, with that in `diags`.
 bool load_project(const std::vector<std::string>& paths, Project& project, Diagnostics& diags);
+
+// Texts that stand in for files on disk, by absolute path: an editor's unsaved buffers. Null for none.
+void set_source_overlay(const std::map<std::string, std::string>* texts);
 
 // The file name without its folders. Output must not depend on where the project sits.
 std::string base_name(const std::string& path);

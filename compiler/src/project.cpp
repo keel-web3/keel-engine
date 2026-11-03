@@ -20,6 +20,26 @@ std::string base_name(const std::string& path) { return fs::path(path).filename(
 
 namespace {
 
+const std::map<std::string, std::string>* overlay = nullptr;
+
+// What a file holds: an editor's buffer when one stands in for it, else the disk.
+bool source_text(const std::string& path, std::string& text) {
+  if (overlay != nullptr) {
+    std::error_code ec;
+    auto it = overlay->find(fs::absolute(path, ec).lexically_normal().string());
+    if (it != overlay->end()) {
+      text = it->second;
+      return true;
+    }
+  }
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  std::stringstream buffer;
+  buffer << in.rdbuf();
+  text = buffer.str();
+  return true;
+}
+
 std::vector<std::string> mol_files(const fs::path& dir) {
   std::vector<std::string> out;
   std::error_code ec;
@@ -32,7 +52,9 @@ std::vector<std::string> mol_files(const fs::path& dir) {
 
 // The module a file declares, without parsing it: comments and blanks, then the module line.
 std::string module_line(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
+  std::string text;
+  if (!source_text(path, text)) return "";
+  std::stringstream in(text);
   std::string line;
   const std::string word = std::string(kModuleWord) + " ";
   while (std::getline(in, line)) {
@@ -47,18 +69,14 @@ bool read_file(const std::string& path, bool requested, Project& project, Diagno
   SourceFile source;
   source.path = path;
   source.requested = requested;
-  std::ifstream in(path, std::ios::binary);
   int index = static_cast<int>(project.files.size());
-  if (!in) {
+  if (!source_text(path, source.text)) {
     project.files.push_back(source);
     Span span;
     span.file = index;
     diags.add(Code::MOL0603, span, "can't open " + path);
     return false;
   }
-  std::stringstream buffer;
-  buffer << in.rdbuf();
-  source.text = buffer.str();
   project.files.push_back(std::move(source));
   auto module = parse_module(project.files.back().text, index, diags);
   if (!module) return false;
@@ -68,6 +86,8 @@ bool read_file(const std::string& path, bool requested, Project& project, Diagno
 }
 
 }  // namespace
+
+void set_source_overlay(const std::map<std::string, std::string>* texts) { overlay = texts; }
 
 bool load_project(const std::vector<std::string>& paths, Project& project, Diagnostics& diags) {
   std::map<std::string, bool> wanted;

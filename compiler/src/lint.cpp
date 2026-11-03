@@ -157,6 +157,7 @@ struct Site {
   const char* what = "";
   bool exempt = false;  // A stub: the engine owns the name.
   bool keyed = false;   // A save keys on it.
+  const Decl* decl = nullptr;  // The declaration it names, when it's one; null for a parameter or local.
 };
 
 struct Index {
@@ -211,6 +212,7 @@ class Sites {
   void decl(const Decl& d, bool exempt) {
     exempt = exempt || d.stub;
     bool keyed = keyed_;
+    size_t first = x_.sites.size();
     switch (d.kind) {
       case DK::Kind: site(d.name, d.span, Style::Camel, "kind", exempt, keyed); break;
       case DK::Face: site(d.name, d.span, Style::Camel, "face", exempt); break;
@@ -268,6 +270,7 @@ class Sites {
         break;
       default: break;
     }
+    if (x_.sites.size() > first && x_.sites[first].name == d.name) x_.sites[first].decl = &d;
     params(d, exempt);
     for (const DeclP& m : d.members) decl(*m, exempt);
     for (const Expr* e : {d.value.get(), d.cond.get(), d.every.get(), d.at.get(), d.else_value.get(), d.key.get(), d.off.get(), d.target.get()}) expr(e, exempt);
@@ -370,6 +373,21 @@ std::string named_outside(const Project& p, const std::string& word) {
 std::string span_text(const Span& s) { return std::to_string(s.line) + ":" + std::to_string(s.col); }
 
 }  // namespace
+
+std::vector<std::vector<NameWord>> project_words(const Project& project) {
+  std::vector<std::vector<NameWord>> out;
+  for (size_t i = 0; i < project.files.size(); i += 1) {
+    out.emplace_back();
+    for (const Word& w : words_of(project.files[i].text, static_cast<int>(i))) out.back().push_back({w.text, w.span});
+  }
+  return out;
+}
+
+std::vector<NameSite> project_sites(const Project& project) {
+  std::vector<NameSite> out;
+  for (const Site& s : index_of(project).sites) out.push_back({s.name, s.file, s.at, s.decl, s.what});
+  return out;
+}
 
 RenamePlan plan_rename(const Project& project, const std::string& from, const std::string& to) {
   RenamePlan plan;

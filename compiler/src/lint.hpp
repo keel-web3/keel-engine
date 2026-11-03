@@ -54,6 +54,23 @@ struct RenamePlan {
   std::vector<Edit> edits;
   std::string blocked;
 };
+// Every identifier in each project file, with where it is, including those inside a string's {...}.
+struct NameWord {
+  std::string text;
+  Span span;
+};
+std::vector<std::vector<NameWord>> project_words(const Project& project);
+
+// Where each name is declared: declarations, parameters, enum members, part paths and locals.
+struct NameSite {
+  std::string name;
+  int file = 0;
+  Span at;
+  const Decl* decl = nullptr;
+  const char* what = "";
+};
+std::vector<NameSite> project_sites(const Project& project);
+
 RenamePlan plan_rename(const Project& project, const std::string& from, const std::string& to);
 
 // Applies edits to files on disk, last first within each file. Returns false if a file couldn't be written.
