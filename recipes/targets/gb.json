@@ -27,7 +27,7 @@
   },
   "tester": "sameboy",
   "proven": [
-    "replay state on sameboy, 2026-11-01; not inside one frame yet"
+    "replay state and one frame a tick on sameboy, 2026-11-02: 151 of 154 lines"
   ],
   "budgets": {
     "rom": 1900000,
@@ -42,7 +42,8 @@
     "ext": "gb",
     "lcc": "",
     "link": "-Wb-ext=.rel -Wm-yt0x1B -Wm-yoA -Wm-ya16 -Wm-yS -Wm-ynMOLTEN -Wl-j -Wl-m -Wl-g.STACK=0xE000",
-    "colour": "mono"
+    "colour": "mono",
+    "cflags": "-Wf--max-allocs-per-node -Wf50000 -Wf--opt-code-speed"
   },
   "tools": [
     {
