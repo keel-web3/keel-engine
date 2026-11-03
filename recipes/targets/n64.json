@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "early-3d",
+  "facts": {
+    "width": 320,
+    "height": 240,
+    "bits": 64,
+    "cpu": "NEC VR4300",
+    "fpu": true,
+    "draws": "polygons",
+    "depth": 16,
+    "colours": "any",
+    "handheld": false,
+    "source": "n64brew: VR4300 (64-bit MIPS with an FPU), VI 320x240 at 16 bpp as runtime_early3d.cpp sets with display_init(RESOLUTION_320x240, DEPTH_16_BPP)"
+  },
   "lane": "open",
   "toolchain": {
     "name": "libdragon and Tiny3D",

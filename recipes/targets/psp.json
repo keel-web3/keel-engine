@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "fixed-gpu",
+  "facts": {
+    "width": 480,
+    "height": 272,
+    "bits": 32,
+    "cpu": "Allegrex (MIPS)",
+    "fpu": true,
+    "draws": "gpu-fixed",
+    "depth": 24,
+    "colours": "any",
+    "handheld": true,
+    "source": "PSPDev / psdevwiki: 480x272 LCD, Allegrex with FPU and VFPU, the GE is fixed-function; runtime_fixed.cpp sets a 480x272 frame"
+  },
   "lane": "open",
   "toolchain": {
     "name": "pspdev",

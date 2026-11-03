@@ -116,6 +116,9 @@ ENTRY(MOL0517, "over budget", "The profile says what the hardware holds, and thi
 
 // Tools.
 ENTRY(MOL0518, "word reserved in desktop GLSL", "A name that a driver reserves builds on one GPU and fails on another: `packed` passed on Metal and failed on Intel, so a shader can't use any of them.", "Rename it.", false)
+ENTRY(MOL0519, "two groups set one path", "`target all`, a named group and a `where` filter are layers no stronger than each other, so when two of them set one path for the same target, file order would decide, and nothing is decided silently.", "Keep it in one of them, or move it to a machine section such as `target ps1`, which is stronger than both.", false)
+ENTRY(MOL0520, "filter doesn't read", "A `where` filter compares a target's facts, so an unknown fact or value would make a scope that reaches nothing without saying so.", "Compare a fact from `molten targets --facts`: `target where bits <= 8 and draws == tiles`.", false)
+ENTRY(MOL0521, "required name is missing", "A section's `require` says every target it reaches has this name once its sections apply, and a build without it would ship a game missing a piece it must have.", "Declare it for every target the section reaches, or in the section of each machine that lacks it.", false)
 
 ENTRY(TGT304, "target has no builder yet", "Each target builds through one builder per toolchain, and this one's isn't written.", "Run `molten targets` to see what builds.", false)
 ENTRY(TGT306, "target is locked", "Licensed consoles build only from a private pack, kept out of this public repository.", "Set KEEL_TARGET_PACKS or KEEL_PRIVATE_DIR to where the pack is.", false)

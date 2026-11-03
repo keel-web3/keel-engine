@@ -8,6 +8,7 @@
 
 #include "format.hpp"
 #include "parser.hpp"
+#include "target_groups.hpp"
 #include "targets.hpp"
 
 namespace molten {
@@ -27,6 +28,12 @@ std::string& overlay() {
 
 // The class of a machine's build, set with the build. It counts only while the active target is that class's cut.
 std::string& build_class() {
+  static std::string id;
+  return id;
+}
+
+// The machine a build is for, so a group or filter can read its facts. Set with the build, like the class.
+std::string& build_machine() {
   static std::string id;
   return id;
 }
@@ -299,6 +306,44 @@ void fix_camera(Project& project, Decl& fix, const std::vector<std::string>& wor
   }
 }
 
+// `fix PATH generate: MODE`: when a path generates on this target. A class with a shared cut builds everything ahead.
+void fix_generate(Project& project, Decl& fix, const std::string& section, Diagnostics& d) {
+  if (fix.fields.size() != 1 || fix.target) {
+    d.add(Code::MOL0514, fix.span, "a generate fix reads `fix PATH generate: build`, and nothing else on its line");
+    return;
+  }
+  std::string mode = format_expr(*fix.fields[0].value);
+  static const char* const modes[] = {"build", "first_run", "on_load", "live"};
+  if (std::none_of(modes, modes + 4, [&](const char* m) { return mode == m; })) {
+    d.add(Code::MOL0515, fix.fields[0].span, "`" + mode + "` isn't a generation mode: build, first_run, on_load or live");
+    return;
+  }
+  // A shared cut is a cartridge's build: its active target is the cut's name.
+  const bool ahead = std::any_of(target_classes().begin(), target_classes().end(), [&](const TargetClass& c) { return !c.cut.empty() && c.cut == project.target; });
+  if (ahead && mode != "build") {
+    d.add(Code::MOL0515, fix.fields[0].span, "`" + mode + "` doesn't reach " + (build_machine().empty() ? project.target : build_machine()) +
+                                                 ": its class builds every path ahead, since a cartridge can't run a recipe, so only `generate: build` does");
+    return;
+  }
+  std::vector<std::string> words = path_words(*fix.value);
+  if (find_decl(project, DK::Recipe, words[0]) == nullptr) {
+    d.add(Code::MOL0514, fix.span, "no recipe is named `" + words[0] + "`: a generate fix names a recipe's path");
+    return;
+  }
+  std::string path = format_expr(*fix.value);
+  for (GenerateLine& g : project.generate) {
+    if (g.path == path) {
+      g = {path, mode, section};
+      return;
+    }
+  }
+  project.generate.push_back({path, mode, section});
+}
+
+bool is_generate(const Decl& fix) {
+  return std::any_of(fix.fields.begin(), fix.fields.end(), [](const FieldInit& f) { return f.name == "generate"; });
+}
+
 void apply_fix(Project& project, Decl& fix, Diagnostics& d) {
   std::vector<std::string> words = path_words(*fix.value);
   if (std::find(words.begin(), words.end(), "anim") != words.end()) {
@@ -328,6 +373,65 @@ void apply_fix(Project& project, Decl& fix, Diagnostics& d) {
     return;
   }
   d.add(Code::MOL0514, fix.span, "`" + format_expr(*fix.value) + "` isn't a path a fix can change");
+}
+
+// What a piece of a section sets, as paths: a fix's path, a module-level piece's name, or each member of a cut.
+std::vector<std::pair<std::string, Span>> paths_of(const Decl& piece) {
+  std::vector<std::pair<std::string, Span>> out;
+  if (piece.kind == DK::Require) return out;
+  if (piece.kind == DK::Fix) {
+    out.emplace_back(format_expr(*piece.value) + (is_generate(piece) ? " generate" : ""), piece.span);
+  } else if ((piece.kind == DK::Kind || piece.kind == DK::State || piece.kind == DK::Screen) && !piece.whole) {
+    for (const DeclP& m : piece.members) out.emplace_back(piece.name + "." + m->name, m->span);
+  } else {
+    out.emplace_back(piece.name, piece.span);
+  }
+  return out;
+}
+
+std::string section_label(const Decl& d) { return d.name == "where" ? "where " + d.filter : d.name; }
+
+void group_conflicts(const std::vector<std::pair<Module*, DeclP>>& all, const std::vector<std::pair<Module*, DeclP>>& groups, Diagnostics& diags) {
+  for (const auto* layer : {&all, &groups}) {
+    // Only blocks of one layer meet: a group is stronger than all, and wins over it like any stronger layer.
+    std::map<std::string, const Decl*> seen;
+    for (const auto& [module, block] : *layer) {
+      for (const DeclP& piece : block->members) {
+        for (const auto& [path, span] : paths_of(*piece)) {
+          auto [it, added] = seen.emplace(path, block.get());
+          if (added || it->second == block.get()) continue;
+          const Decl& first = *it->second;
+          std::string both;
+          int count = 0;
+          for (const TargetProfile& t : target_list().targets) {
+            if (!scope_reaches(first.name, first.filter, t) || !scope_reaches(block->name, block->filter, t)) continue;
+            count += 1;
+            if (count <= 6) both += std::string(both.empty() ? "" : ", ") + t.id;
+          }
+          if (count > 6) both += " and " + std::to_string(count - 6) + " more";
+          std::string a = section_label(first), b = section_label(*block);
+          std::string names = a == b ? "two `target " + a + "` blocks" : "`target " + a + "` and `target " + b + "`";
+          diags.add(Code::MOL0519, span, names + " both set `" + path + "`, and both reach " + both + ": keep it in one, or move it to a machine section such as `target " + both.substr(0, both.find(',')) + "`");
+        }
+      }
+    }
+  }
+}
+
+// Whether the game, as this build has it, declares a name: `fog`, or a member as `Ship.shield`.
+bool declares(const Project& project, const std::string& name) {
+  size_t dot = name.find('.');
+  std::string head = name.substr(0, dot);
+  for (const auto& m : project.modules) {
+    for (const DeclP& d : m->decls) {
+      if (d->name != head || d->kind == DK::Use || d->kind == DK::Module || d->kind == DK::Target) continue;
+      if (dot == std::string::npos) return true;
+      for (const DeclP& member : d->members) {
+        if (member->name == name.substr(dot + 1)) return true;
+      }
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -368,13 +472,14 @@ void set_active_fix(const std::string& name) { overlay() = name; }
 void set_active_build(const std::string& cls, const std::string& machine) {
   const TargetClass* c = find_class(cls);
   build_class() = c != nullptr && !c->cut.empty() ? cls : "";
+  build_machine() = machine;
   active() = build_class().empty() ? machine : c->cut;
   overlay() = build_class().empty() ? "" : machine;
 }
 
 void set_active_section(const std::string& name) {
   const TargetProfile* t = name.empty() ? nullptr : target_list().find(name);
-  if (t != nullptr && !class_section(t->cls).empty()) {
+  if (t != nullptr) {
     set_active_build(t->cls, t->id);
     return;
   }
@@ -452,25 +557,35 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
   std::string cls = !build_class().empty() && find_class(build_class())->cut == target ? build_class() : class_of_section(target);
   std::string machine = cls == build_class() ? overlay() : "";
   if (!cls.empty()) project.target = find_class(cls)->cut;
+  // The machine whose facts the groups read: only a machine's own build, never a section played alone.
+  const TargetProfile* prof = nullptr;
+  if (!build_machine().empty() && (target == build_machine() || (!cls.empty() && cls == build_class()))) prof = target_list().find(build_machine());
   std::set<const Module*> new_names;
   for (auto& m : project.modules) {
     if (names_a_class(*m)) new_names.insert(m.get());
   }
-  // The section a block is in this build: 0 the class's, 1 the machine's, -1 neither.
-  auto layer = [&](const Module& m, const std::string& name) {
-    if (cls.empty()) return name == target || name == overlay() ? 0 : -1;
+  // The layer a block is in, weakest first: 0 all, 1 a group or filter, 2 the class's, 3 the machine's, -1 not here.
+  auto layer = [&](const Module& m, const Decl& d) {
+    if (is_group(d.name) || d.name == "where") {
+      if (prof == nullptr || !scope_reaches(d.name, d.filter, *prof)) return -1;
+      return d.name == "all" ? 0 : 1;
+    }
+    if (cls.empty()) {
+      if (prof != nullptr) return d.name == target ? 3 : -1;
+      return d.name == target || d.name == overlay() ? 2 : -1;
+    }
     const std::string& cut = find_class(cls)->cut;
     bool fresh = new_names.count(&m) != 0;
-    if (name == (fresh ? class_section(cls) : cut)) return 0;
-    if (!machine.empty() && name == machine && (fresh || machine != cut)) return 1;
+    if (d.name == (fresh ? class_section(cls) : cut)) return 2;
+    if (!machine.empty() && d.name == machine && (fresh || machine != cut)) return 3;
     return -1;
   };
-  // Blocks come off first, so a cut can find what it cuts in any module. The class's section goes first and the
-  // machine's after it, so where both set one thing, the machine's wins.
-  std::vector<DeclP> fixes;
+  // Blocks come off first, so a cut can find what it cuts in any module. Weaker layers go first, so where two set one
+  // thing, the stronger wins: the machine's over the class's over a group's over all's.
+  std::vector<std::pair<std::string, DeclP>> fixes;
   std::vector<std::pair<Module*, DeclP>> pieces;
-  std::vector<std::pair<Module*, DeclP>> taken[2];
-  std::vector<std::string> used[2];
+  std::vector<std::pair<std::string, DeclP>> requires_;
+  std::vector<std::pair<Module*, DeclP>> taken[4];
   for (auto& m : project.modules) {
     std::vector<DeclP> kept;
     for (DeclP& d : m->decls) {
@@ -478,11 +593,10 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
         kept.push_back(std::move(d));
         continue;
       }
-      int at = ours.count(m.get()) == 0 ? -1 : layer(*m, d->name);
+      int at = ours.count(m.get()) == 0 ? -1 : layer(*m, *d);
       if (at < 0) continue;
       project.cut = true;
-      used[at].push_back(d->name);
-      if (at == 0 && !cls.empty() && d->name == find_class(cls)->cut && project.section_note.empty()) {
+      if (at == 2 && !cls.empty() && d->name == find_class(cls)->cut && project.section_note.empty()) {
         project.section_note = "`target " + d->name + "` in " + base_name(project.files[size_t(m->file)].path) + " stands for the whole " + cls + " class. Write `target " +
                                class_section(cls) + "` to say so (`molten fmt --sections`); `target " + d->name + "` then means that machine alone";
       }
@@ -490,18 +604,28 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
     }
     m->decls = std::move(kept);
   }
-  for (auto& layer_taken : taken) {
-    for (auto& [module, d] : layer_taken) {
+  // Two blocks of all, or two groups, are no stronger than each other: one path set by both is an error, never file order.
+  if (prof != nullptr) group_conflicts(taken[0], taken[1], diags);
+  static const char* const layer_names[] = {"all", "group", "class", "machine"};
+  for (int at = 0; at < 4; at += 1) {
+    for (auto& [module, d] : taken[at]) {
+      const std::string name = section_label(*d);
+      if (std::find(project.sections.begin(), project.sections.end(), name) == project.sections.end()) {
+        project.sections.push_back(name);
+        SectionUse use{layer_names[at], name, "", {}};
+        if (at < 2) {
+          use.filter = d->name == "where" ? d->filter : group_filter(d->name);
+          std::map<std::string, std::string> read;
+          scope_reaches(d->name, d->filter, *prof, &read);
+          use.facts.assign(read.begin(), read.end());
+        }
+        project.layers.push_back(use);
+      }
       for (DeclP& piece : d->members) {
-        if (piece->kind == DK::Fix) fixes.push_back(std::move(piece));
+        if (piece->kind == DK::Fix) fixes.emplace_back(name, std::move(piece));
+        else if (piece->kind == DK::Require) requires_.emplace_back(name, std::move(piece));
         else pieces.emplace_back(module, std::move(piece));
       }
-    }
-  }
-  // The sections it used, the class's before the machine's, whatever order the files hold them in.
-  for (auto& names : used) {
-    for (const std::string& name : names) {
-      if (std::find(project.sections.begin(), project.sections.end(), name) == project.sections.end()) project.sections.push_back(name);
     }
   }
   for (auto& [module, piece] : pieces) {
@@ -535,7 +659,17 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
     }
     if (!placed) module->decls.push_back(std::move(piece));
   }
-  for (DeclP& f : fixes) apply_fix(project, *f, diags);
+  for (auto& [section, f] : fixes) {
+    if (is_generate(*f)) fix_generate(project, *f, section, diags);
+    else apply_fix(project, *f, diags);
+  }
+  // A `require` holds once every layer has applied, so a machine's section can cut what the game must keep.
+  for (auto& [section, r] : requires_) {
+    if (declares(project, r->name)) continue;
+    std::string who = prof != nullptr ? prof->label + "'s build" : "this build";
+    std::string own = prof != nullptr ? ", or give it its own in `target " + prof->id + "`" : "";
+    diags.add(Code::MOL0521, r->span, "`target " + section + "` requires `" + r->name + "`, and " + who + " has none: declare it for every target the section reaches" + own);
+  }
   // A cut that replaces pieces starts from them, so what the full game shows no longer applies.
   bool whole = false;
   for (auto& m : project.modules) {
@@ -552,7 +686,19 @@ std::vector<std::string> targets_in(const Project& project) {
   std::vector<std::string> out;
   for (const auto& m : project.modules) {
     for (const DeclP& d : m->decls) {
-      if (d->kind == DK::Target && std::find(out.begin(), out.end(), d->name) == out.end()) out.push_back(d->name);
+      if (d->kind != DK::Target) continue;
+      // A group or filter is played through each target it reaches, as their builds would take it.
+      std::vector<std::string> names;
+      if (is_group(d->name) || d->name == "where") {
+        for (const TargetProfile& t : target_list().targets) {
+          if (scope_reaches(d->name, d->filter, t)) names.push_back(t.id);
+        }
+      } else {
+        names.push_back(d->name);
+      }
+      for (const std::string& name : names) {
+        if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+      }
     }
   }
   std::sort(out.begin(), out.end());

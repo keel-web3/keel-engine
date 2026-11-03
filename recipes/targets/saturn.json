@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "early-3d",
+  "facts": {
+    "width": 320,
+    "height": 224,
+    "bits": 32,
+    "cpu": "Hitachi SH-2 (two)",
+    "fpu": false,
+    "draws": "polygons",
+    "depth": 15,
+    "colours": "any",
+    "handheld": false,
+    "source": "Sega Saturn VDP1 and VDP2 manuals: VDP1 draws 15-bit RGB quads; two SH-2s with no FPU; 320x224 as runtime_early3d.cpp sets with VDP2_TVMD_HORZ_NORMAL_A and VERT_224"
+  },
   "lane": "open",
   "toolchain": {
     "name": "Yaul",

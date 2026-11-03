@@ -117,6 +117,7 @@ enum class DK {
   // Members.
   Fix, Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
+  Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
 };
 
 struct Param {
@@ -159,6 +160,7 @@ struct Decl : Trivia {
   Block body;                 // fn, rule, on, action
   std::vector<DeclP> members; // kind, screen, state, recipe, space, target, table, list
   std::vector<Comment> closing;
+  std::string filter;  // `target where FILTER`: the filter as written, spaces made single. name is "where".
 
   // Clauses on draw and show.
   bool draw_space = false;

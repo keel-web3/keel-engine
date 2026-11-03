@@ -6,6 +6,7 @@
 
 #include "checker.hpp"
 #include "target.hpp"
+#include "target_groups.hpp"
 #include "format.hpp"
 
 namespace molten {
@@ -26,7 +27,7 @@ bool known_section(const std::string& name) {
   for (const char* n : machines) {
     if (name == n) return true;
   }
-  return known_target(name) || !class_of_section(name).empty();
+  return known_target(name) || !class_of_section(name).empty() || is_group(name) || name == "where";
 }
 
 }  // namespace
@@ -912,15 +913,23 @@ void Checker::check_screen(Decl& d) {
 
 void Checker::check_target(Decl& d) {
   if (!known_section(d.name)) {
-    d_.add(Code::MOL0504, d.span, "`" + d.name + "` isn't a target or a class");
+    d_.add(Code::MOL0504, d.span, "`" + d.name + "` isn't a target, a class or a group (all, 3d, 2d, retro, handheld)");
     return;
   }
+  if (d.name == "where") {
+    std::string why = filter_problem(d.filter);
+    if (!why.empty()) {
+      d_.add(Code::MOL0520, d.span, "`where " + d.filter + "`: " + why);
+      return;
+    }
+  }
+  const std::string label = d.name == "where" ? "where " + d.filter : d.name;
   for (DeclP& piece : d.members) {
     // A fix and a whole cut mean something only once applied: `check` plays each target through for them.
     if (piece->kind == DK::Fix || piece->whole || (piece->kind != DK::Kind && piece->kind != DK::Screen && piece->kind != DK::State)) continue;
-    std::string id = (c_.module != nullptr ? c_.module->name + "." : "") + d.name + "." + piece->name;
+    std::string id = (c_.module != nullptr ? c_.module->name + "." : "") + label + "." + piece->name;
     auto [it, added] = target_cuts_.emplace(id, piece.get());
-    if (!added) d_.add(Code::MOL0202, piece->span, "`" + piece->name + "` already has a cut for " + d.name);
+    if (!added) d_.add(Code::MOL0202, piece->span, "`" + piece->name + "` already has a cut for " + label);
     Decl* base = nullptr;
     if (piece->kind == DK::Kind) base = named(kinds_, piece->name, piece->span);
     if (piece->kind == DK::Screen) base = named(screens_, piece->name, piece->span);

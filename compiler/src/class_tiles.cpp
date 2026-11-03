@@ -844,14 +844,18 @@ int art_of_tiles(const TargetProfile& t, const std::string& entry, const Args& a
     JsonValue& side = out.set(after != 0 ? "after" : "before");
     JsonValue& list = side.set("sprites");
     list.kind = JsonValue::Arr;
-    long long tiles = 0;
+    long long tiles = 0, bake = 0;
     for (const Sheet& s : sheets) {
       list.items.push_back(sheet_picture(s, look, t.art.str("colour")));
       list.items.back().set("views") = json_number(s.views);
       list.items.back().set("tiles") = json_number((long long)s.tiles.size() * 2);
+      // What it adds to the cartridge: 32 bytes an 8x16 half, a view's map, and its palette.
+      list.items.back().set("bytes") = json_number((long long)s.tiles.size() * 32 + (long long)s.map.size() * 4 + 8);
       tiles += (long long)s.tiles.size() * 2;
+      bake += (long long)s.tiles.size() * 32 + (long long)s.map.size() * 4 + 8;
     }
     side.set("spriteTiles") = json_number(tiles);
+    side.set("bakeBytes") = json_number(bake);
     if (after != 0 && backdrop && !sheets.empty()) side.set("backdrop") = backdrop_picture(sheets, rules);
   }
   return -1;

@@ -16,6 +16,18 @@
     "runs on the device"
   ],
   "class": "fixed-gpu",
+  "facts": {
+    "width": 640,
+    "height": 480,
+    "bits": 32,
+    "cpu": "Intel Pentium III",
+    "fpu": true,
+    "draws": "gpu-fixed",
+    "depth": 24,
+    "colours": "any",
+    "handheld": false,
+    "source": "xboxdevwiki: a 733 MHz Pentium III, the NV2A's pixel stage is register combiners, configured not programmed; runtime_fixed.cpp sets XVideoSetMode(640, 480, 32)"
+  },
   "lane": "open",
   "toolchain": {
     "name": "nxdk",

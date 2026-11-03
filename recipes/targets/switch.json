@@ -18,6 +18,18 @@
   ],
   "pack": "nintendo",
   "class": "modern-gpu",
+  "facts": {
+    "width": "any",
+    "height": "any",
+    "bits": 64,
+    "cpu": "ARM Cortex-A57 (Tegra X1)",
+    "fpu": true,
+    "draws": "gpu-modern",
+    "depth": 24,
+    "colours": "any",
+    "handheld": true,
+    "source": "Nintendo: Switch tech specs (a handheld with a dock), NVIDIA Tegra X1; the modern class draws at the device's size"
+  },
   "lane": "licensed",
   "toolchain": {
     "name": "Nintendo's SDK",
