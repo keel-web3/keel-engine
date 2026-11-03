@@ -1,0 +1,408 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Molten",
+  "scopeName": "source.molten",
+  "fileTypes": [
+    "mol"
+  ],
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#declaration"
+    },
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-slash.molten",
+      "match": "//.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.molten",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.molten"
+        }
+      },
+      "end": "\"",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.molten"
+        }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.molten",
+          "match": "\\\\."
+        },
+        {
+          "name": "meta.interpolation.molten",
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.begin.molten"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.end.molten"
+            }
+          },
+          "contentName": "source.molten",
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "number": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.molten",
+          "match": "\\b0[xX][0-9A-Fa-f]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.molten",
+          "match": "\\b[0-9]+(?:\\.[0-9]+(?:[eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)\\b"
+        },
+        {
+          "name": "constant.numeric.integer.molten",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "^\\s*(?:(stub)\\s+)?(module)\\s+([A-Za-z_][\\w.]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.stub.molten"
+            },
+            "2": {
+              "name": "keyword.other.module.molten"
+            },
+            "3": {
+              "name": "entity.name.namespace.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(use)\\s+([A-Za-z_][\\w.]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.use.molten"
+            },
+            "2": {
+              "name": "entity.name.namespace.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:(stub)\\s+)?(kind|face|screen|type|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.stub.molten"
+            },
+            "2": {
+              "name": "storage.type.molten"
+            },
+            "3": {
+              "name": "entity.name.type.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:(stub)\\s+)?(fn|shader|recipe|space|anim)\\s+([A-Za-z_][\\w.]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.stub.molten"
+            },
+            "2": {
+              "name": "storage.type.function.molten"
+            },
+            "3": {
+              "name": "entity.name.function.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(rule)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.rule.molten"
+            },
+            "2": {
+              "name": "entity.name.function.rule.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(event)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.event.molten"
+            },
+            "2": {
+              "name": "entity.name.function.event.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(on)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.on.molten"
+            },
+            "2": {
+              "name": "entity.name.function.event.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:(stub)\\s+)?(const)\\s+([A-Za-z_][\\w.]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.stub.molten"
+            },
+            "2": {
+              "name": "storage.type.const.molten"
+            },
+            "3": {
+              "name": "variable.other.constant.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(var|let|key|in)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.field.molten"
+            },
+            "2": {
+              "name": "variable.other.declaration.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(target)\\s+([A-Za-z0-9_.]+)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.target.molten"
+            },
+            "2": {
+              "name": "entity.name.type.target.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(fix)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.fix.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(part)\\s+([A-Za-z_][\\w.]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.part.molten"
+            },
+            "2": {
+              "name": "entity.name.tag.part.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(level)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.level.molten"
+            },
+            "2": {
+              "name": "entity.name.tag.level.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(tier)\\s+(core|feature|detail)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.member.molten"
+            },
+            "2": {
+              "name": "constant.language.tier.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(spawn)\\s+(each)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.member.molten"
+            },
+            "2": {
+              "name": "keyword.other.member.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(identity)\\s*(?==)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.member.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(action)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.member.molten"
+            },
+            "2": {
+              "name": "entity.name.function.action.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level)\\b(?!\\s*[:.(\\[=])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.member.molten"
+            }
+          }
+        }
+      ]
+    },
+    "code": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "match": ",\\s*(wrap|clamp|trunc|floor|ceil|round|near)\\s*(?=\\))",
+          "captures": {
+            "1": {
+              "name": "keyword.other.conversion.molten"
+            }
+          }
+        },
+        {
+          "name": "keyword.other.conversion.molten",
+          "match": "(?<!\\.)\\bknown\\b"
+        },
+        {
+          "name": "keyword.other.range.molten",
+          "match": "(?<!\\.)\\b(wraps|saturates|exact|step)\\b(?!\\s*[(:])"
+        },
+        {
+          "name": "keyword.operator.range.molten",
+          "match": "\\.\\."
+        },
+        {
+          "match": "\\b(tier)\\s+(core|feature|detail)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.clause.molten"
+            },
+            "2": {
+              "name": "constant.language.tier.molten"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.molten",
+          "match": "(?<!\\.)\\b(if|else|for|return|when|every|where|send|spawn|end|lose)\\b"
+        },
+        {
+          "name": "keyword.control.fold.molten",
+          "match": "\\b(fold|sum|product|least|most|list|join)(?=\\s*\\()"
+        },
+        {
+          "name": "keyword.operator.word.molten",
+          "match": "(?<!\\.)\\b(and|or|xor|div|rem)\\b"
+        },
+        {
+          "name": "storage.modifier.molten",
+          "match": "(?<!\\.)\\b(mut|whole|paused|save|back|off)\\b"
+        },
+        {
+          "name": "keyword.other.clause.molten",
+          "match": "(?<!\\.)\\b(tag|rank|in|on|as)\\b(?!\\s*:)|(?<!\\.)\\bfile\\b(?=\\s*\\\")"
+        },
+        {
+          "name": "variable.language.self.molten",
+          "match": "\\bself\\b"
+        },
+        {
+          "name": "constant.language.molten",
+          "match": "(?<!\\.)\\b(true|false|none|inf|any|zeros)\\b"
+        },
+        {
+          "name": "variable.language.clock.molten",
+          "match": "(?<!\\.)\\b(tick|TICK|input)\\b"
+        },
+        {
+          "name": "support.type.primitive.molten",
+          "match": "\\b(u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|q4|q8|num|int|real|bool|text)\\b"
+        },
+        {
+          "name": "variable.other.constant.molten",
+          "match": "\\b[A-Z][A-Z0-9_]*[A-Z0-9_]\\b|\\b[A-Z][A-Z0-9]*_[A-Z0-9_]*\\b"
+        },
+        {
+          "name": "entity.name.type.molten",
+          "match": "\\b[A-Z][A-Za-z0-9]*\\b"
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.call.molten"
+            }
+          }
+        },
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=:(?!:))",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.molten"
+            }
+          }
+        },
+        {
+          "name": "keyword.operator.arrow.molten",
+          "match": "->|=>"
+        },
+        {
+          "name": "keyword.operator.molten",
+          "match": "==|!=|<=|>=|<<|>>|[-+*/%^&|!~<>=?]"
+        },
+        {
+          "name": "punctuation.separator.molten",
+          "match": "[,:]"
+        },
+        {
+          "name": "punctuation.accessor.molten",
+          "match": "\\."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+// expect: MOL0710 line 6
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.types
+
+type ship_kind { size: i32 }

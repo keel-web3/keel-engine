@@ -1,0 +1,3 @@
+// run: lint {file} --deny all
+
+module demo.main

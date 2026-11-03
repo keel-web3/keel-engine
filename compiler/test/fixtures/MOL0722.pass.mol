@@ -1,0 +1,13 @@
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.counter
+
+kind Counter {
+  key id: u32
+  tier core
+  var count: i32 = 0
+
+  rule climb {
+    count = min(100, count + 1)
+  }
+}

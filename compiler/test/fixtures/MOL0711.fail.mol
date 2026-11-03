@@ -1,0 +1,8 @@
+// expect: MOL0711 line 6
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.fns
+
+fn MakeIt(a: i32) -> i32 {
+  return a
+}

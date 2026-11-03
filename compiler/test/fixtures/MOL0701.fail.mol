@@ -1,0 +1,4 @@
+// expect: MOL0701 line 4
+// run: lint {file} --deny all --allow MOL0703
+
+module demo.BadName

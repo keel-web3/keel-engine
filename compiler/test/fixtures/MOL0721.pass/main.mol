@@ -1,0 +1,9 @@
+// run: lint {file} --deny all
+
+module demo.main
+
+use demo.helpers
+
+fn top() -> i32 {
+  return helpers.help()
+}

@@ -1,0 +1,10 @@
+// expect: MOL0721 line 6
+// run: lint {file} --deny all
+
+module demo.main
+
+use demo.helpers
+
+fn top() -> i32 {
+  return 3
+}
