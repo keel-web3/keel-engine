@@ -239,3 +239,20 @@
 .pm-why{color:var(--am)}
 .pm-install{height:22px;padding:0 8px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans);display:inline-flex;align-items:center;gap:6px}
 .pm-install:disabled{opacity:.6}
+
+/* Machine art */
+.ma .scrub select{height:22px;background:var(--raise);color:var(--tx);border:0;border-radius:2px;font:500 11px var(--sans)}
+.ma-title{display:flex;align-items:baseline;gap:8px;padding:8px 8px 2px;flex-wrap:wrap}
+.ma-sides{display:grid;gap:1px;background:var(--line)}.ma-sides.both{grid-template-columns:1fr 1fr}
+.ma-side{background:var(--surf);padding:6px 8px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow:auto}
+.ma-cap{font:500 10px var(--mono);color:var(--tx3);text-transform:uppercase;letter-spacing:.06em}
+.ma-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.ma-fig{margin:0;display:flex;flex-direction:column;gap:3px}.ma-fig figcaption{font-size:10px;color:var(--tx3)}
+.ma-px{image-rendering:pixelated;background:#06061e;display:block;max-width:100%}
+.ma-turn{width:240px;height:180px}
+.ma-grey{background:#4a4a58}
+.ma-note{font-size:11px}
+.ma-list{margin:0;padding:2px 8px 8px 22px;display:grid;gap:4px;color:var(--tx2);line-height:1.45}
+.ma-why{border-left:2px solid var(--line2);margin:0 8px 8px;padding:2px 8px}
+.ma-ask{color:var(--am)}.ma-ok{color:var(--ac2)}
+.ma-stand .btn{height:20px;padding:0 6px}

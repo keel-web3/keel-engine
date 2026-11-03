@@ -310,6 +310,15 @@ ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
 ipcMain.handle('play-devices', (_e, fresh) => play.devices(fresh))
 ipcMain.handle('play-install', async (_e, id) => { const r = await play.install(id); toUi('play-list', await play.targets()); return r })
+ipcMain.handle('art-get', (_e, id) => play.art(id))
+// Opens the folder a target's owner files go in: the one Molten names, made if it isn't there yet.
+ipcMain.handle('tester-folder-open', async (_e, id, file) => {
+  const t = (await play.targets()).targets?.find((x) => x.id === id)
+  if (!t?.testerFolder || !t.testerFiles.some((f) => f.file === file)) return false
+  const folder = path.dirname(path.join(t.testerFolder, file))
+  fs.mkdirSync(folder, { recursive: true })
+  return shell.openPath(folder)
+})
 ipcMain.handle('play-tapes', () => play.tapes())
 ipcMain.handle('play-tape-save', () => play.saveTape())
 ipcMain.handle('play-tape-open', (_e, name) => play.openTape(name))

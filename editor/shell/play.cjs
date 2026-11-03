@@ -58,6 +58,10 @@ function emulatorFor(tester) {
 }
 // Targets whose game must say how it reaches them, in a `target ID { }` block. Bigger machines take the game as it is.
 const needsBlock = (cls) => cls !== 'modern-gpu' && cls !== 'browser'
+// The block a class's targets share: every 8 and 16-bit machine cuts from `target gbc`, every 3D one from `target n64`.
+const cutOf = (cls) => (cls.startsWith('tiles') ? 'gbc' : needsBlock(cls) ? 'n64' : '')
+// KEEL's own games that have each cut, shown when the project's game doesn't have it yet.
+const exampleFor = { gbc: 'gbc_game.mol', n64: 'early3d_game.mol' }
 
 function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell, log = () => {} }) {
   let list = null // `molten targets`, read once
@@ -113,6 +117,12 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         devices: phones.kindOf(t.builder) || null,
         device: s.devices?.[t.id] ?? null,
         on: s.targets.includes(t.id),
+        cls: t.class,
+        proven: t.proven ?? [],
+        tester: t.tester || null,
+        testerFiles: t.testerFiles ?? [],
+        testerFolder: t.testerFolder ?? null,
+        locked: !!t.locked,
         ...state(t, blocks),
       })),
     }
@@ -125,16 +135,33 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     const need = t.present === 'missing' ? tools.filter((x) => x.role === 'toolchain' && (x.state === 'missing' || x.state === 'stale')) : []
     const elsewhere = !!t.present?.startsWith('on the PC')
     const emu = needsBlock(t.class) ? emulatorFor(t.tester) : null
-    const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: needsBlock(t.class) && !blocks.has(t.id) }
+    const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: needsBlock(t.class) && !blocks.has(cutOf(t.class)), cut: cutOf(t.class) }
     if (t.locked) return { ...out, ready: false, why: 'Needs its private pack' }
     if (t.builder === 'none') return { ...out, ready: false, why: 'No builder yet' }
-    if (out.noBlock) return { ...out, ready: false, why: `The game has no \`target ${t.id}\` block yet` }
+    if (out.noBlock) return { ...out, ready: false, why: `The game has no \`target ${out.cut}\` block yet${out.cut !== t.id ? ` (${t.label} builds from it)` : ''}` }
     if (need.length) return { ...out, ready: false, why: `Needs ${need.map((x) => x.name).join(' and ')} installed` }
     if (t.present === 'missing') {
       const manual = tools.find((x) => x.state === 'unpinned')
       return { ...out, ready: false, why: manual ? `${manual.name} isn't set up here: ${manual.why}` : `Its tools aren't all here (${t.toolchain})` }
     }
     return { ...out, ready: true, why: elsewhere ? 'Builds on the PC' : t.present === 'here' ? 'Builds on this computer' : t.present }
+  }
+
+  /** A target's art as its build would ship it, before and after its art rules. A game with no block for the target's
+   *  cut shows KEEL's example game that has one, and says so. */
+  async function art(id) {
+    const all = await targets()
+    if (all.error) return all
+    const t = all.targets.find((x) => x.id === id)
+    if (!t) return { error: `No target called ${id}` }
+    const own = entryFile(read())
+    let r = own ? await molten(['art', own, '--target', id]) : null
+    if (r?.schema) return { ...r, entry: path.basename(own), example: false }
+    const missing = !own || r.diagnostics?.[0]?.code === 'MOL0516'
+    if (!missing || !exampleFor[t.cut]) return { error: why(r) }
+    const reason = !own ? 'This project has no game yet' : t.noBlock ? `Your game has no \`target ${t.cut}\` block yet, so it makes no art for ${t.label}` : `No \`fix\` line in your game's \`target ${t.cut}\` block makes art`
+    r = await molten(['art', path.join(examples, exampleFor[t.cut]), '--target', id])
+    return r.schema ? { ...r, entry: exampleFor[t.cut], example: true, reason } : { error: why(r) }
   }
 
   /** Installs what a target needs with `molten tools install`, saying how far it's got in the Console. */
@@ -340,7 +367,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true }
   }
 
-  return { targets, set, start, stop, install, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, install, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

@@ -24,7 +24,7 @@ const dragTab = async (name, x, y) => {
 }
 
 const expected = {
-  scene: ['Scene', 'Viewport', 'Replay', 'Console', 'Data', 'Inspector'], flow: ['Flow', 'Code'], recipe: ['Parts', 'Model', 'This object'], targets: ['Targets', 'What survives'],
+  scene: ['Scene', 'Viewport', 'Replay', 'Console', 'Data', 'Inspector'], flow: ['Flow', 'Code'], recipe: ['Parts', 'Model', 'This object'], targets: ['Targets', 'Machine art', 'What survives'],
   tests: ['Test ladder', 'Run', 'Why it failed'], agents: ['Agents', 'Work', 'Allowed'], team: ['Shared view', 'Checkpoints', 'Memory', 'Bridge'], plan: ['Plan'],
 }
 
