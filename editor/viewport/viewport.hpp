@@ -67,6 +67,8 @@ extern Options opt;
 
 /** Reads an asset the shell prepared. Empty on failure, with `error` set. */
 std::shared_ptr<Asset> loadAsset(const std::string& manifest, std::string& error);
+/** Meshes the shape node in an `asset.shape` request (its whole JSON line). Empty on failure, with `error` set. */
+std::shared_ptr<Asset> shapeAsset(const std::string& line, std::string& error);
 
 /** Shows finished pictures: RGBA, top row first. One per system. */
 class Present {

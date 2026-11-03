@@ -46,6 +46,8 @@ A client updates its view from these events only, so panels, CLI and agents can'
 
 State is one JSON document. A path is a `/` list of keys, such as `objects/ship/engine_heat`. In E2 it's stored as `scene.json` at the project root. Molten source takes over in E5.
 
+An object with a `shape` member is drawn from that node by `keel_shapes`: `{ shape, params?, facets?, at?, yaw? }` or `{ op, k?, parts }`, as packages/shapes takes it (docs/SHAPES.md). Its `pos`, `yaw` and `scale` place it like any object. To change one parameter, set the whole `objects/<id>/shape`, so an undo puts back the node it replaced.
+
 ## Op log and undo
 
 - Every change is an op: `{ id, parent, actor, group, at, path, before, after }`.

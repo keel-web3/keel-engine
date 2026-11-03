@@ -133,18 +133,29 @@ async function loadAsset(art) {
   loaded.add(key)
   return key
 }
+/** A shape node (packages/shapes' model), meshed by the viewport's own keel_shapes: nothing to prepare on disk. */
+async function loadShape(node) {
+  const key = `shape-${require('node:crypto').createHash('sha256').update(JSON.stringify(node)).digest('hex').slice(0, 16)}`
+  if (loaded.has(key)) return key
+  const r = await ask({ cmd: 'asset.shape', key, node })
+  if (r?.error) throw new Error(r.error)
+  loaded.add(key)
+  return key
+}
 // The scene as the viewport sees it. A group's members are `id[n]`, one for each of its places.
 ipcMain.handle('vp-scene', async (_e, objects) => {
   if (!sock) return null
   try {
     send({ cmd: 'object.clear' })
+    const failed = []
     for (const [id, o] of Object.entries(objects)) {
-      if (!o.art) continue
-      const key = await loadAsset(o.art)
+      if (!o.art && !o.shape) continue
+      let key
+      try { key = o.shape ? await loadShape(o.shape) : await loadAsset(o.art) } catch (e) { if (!o.shape) throw e; failed.push(`${id}: ${e.message}`); continue } // one bad shape leaves the rest drawn
       const places = o.places ?? [o.pos ?? [0, 0, 0]]
       places.forEach((p, i) => send({ cmd: 'object.set', id: o.places ? `${id}[${i}]` : id, key, x: p[0], y: p[1], z: p[2], yaw: o.yaw ?? 0, scale: o.scale ?? 1 }))
     }
-    return true
+    return failed.length ? { error: failed.join('; ') } : true
   } catch (e) { return { error: e.message } }
 })
 // A handle was dragged: an edit like any other, so it can be undone.

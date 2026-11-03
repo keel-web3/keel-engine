@@ -1,5 +1,5 @@
 // The ops behind packages/shapes: vectors/tools/shapes-ops.ts, op for op. A node is read from the JSON the TypeScript
-// takes as it is, so a case shows the two read one model the same way.
+// takes as it is (keel/shapes_json.hpp), so a case shows the two read one model the same way.
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -10,6 +10,7 @@
 #include "keel/json.hpp"
 #include "keel/sha256.hpp"
 #include "keel/shapes.hpp"
+#include "keel/shapes_json.hpp"
 #include "vectors/maths_draw.hpp"
 #include "vectors/vectors.hpp"
 
@@ -27,60 +28,6 @@ Tokens mesh_tokens(const Mesh& m) {
 }
 void append(Tokens& out, const Tokens& more) { out.insert(out.end(), more.begin(), more.end()); }
 
-// ---------------------------------------------------------------- the JSON model
-
-// (As the TypeScript reads a parsed object: a member that isn't a number counts as left out.)
-std::optional<double> number(const json::Value& v, std::string_view key) {
-  const json::Value* m = v.find(key);
-  if (!m || !m->is_number()) return std::nullopt;
-  return m->as_number();
-}
-template <std::size_t N>
-std::optional<std::array<double, N>> numbers(const json::Value& v, std::string_view key) {
-  const json::Value* m = v.find(key);
-  if (!m || !m->is_array()) return std::nullopt;
-  std::array<double, N> out{};
-  for (std::size_t i = 0; i < N; i += 1) out[i] = (*m)[i].as_number();
-  return out;
-}
-Input input_of(const json::Value& v) {
-  Input out;
-  if (!v.is_object()) return out;
-  for (const auto& [key, value] : v.as_object()) if (value.is_number()) out.emplace_back(key, value.as_number());
-  return out;
-}
-shapes::Op op_of(const std::string& name) {
-  if (name == "union") return shapes::Op::union_;
-  if (name == "smooth") return shapes::Op::smooth;
-  if (name == "cut") return shapes::Op::cut;
-  if (name == "intersect") return shapes::Op::intersect;
-  throw std::runtime_error("no op " + name);
-}
-Node node_of(const json::Value& v) {
-  Node n;
-  if (const json::Value* sh = v.find("shape")) {
-    n.shape = sh->as_string();
-    if (const json::Value* p = v.find("params")) n.params = input_of(*p);
-    if (const json::Value* f = v.find("facets"); f && f->is_object()) {
-      Facets facets;
-      facets.sides = (*f)["sides"].as_number();
-      if (const json::Value* flat = f->find("flat"); flat && flat->is_bool()) facets.flat = flat->as_bool();
-      if (const json::Value* moves = f->find("moves")) {
-        for (const json::Value& m : moves->as_array()) facets.moves.push_back({m["point"].as_number(), *numbers<3>(m, "by")});
-      }
-      n.facets = facets;
-    }
-  } else {
-    n.op = op_of(v["op"].as_string());
-    n.k = number(v, "k");
-    for (const json::Value& part : v["parts"].as_array()) n.parts.push_back(node_of(part));
-  }
-  n.at = numbers<3>(v, "at");
-  n.yaw = number(v, "yaw");
-  n.turn = numbers<4>(v, "turn");
-  n.scale = number(v, "scale");
-  return n;
-}
 Node parse_node(const std::string& token) { return node_of(json::parse(s_of(token))); }
 
 std::vector<double> solid_numbers(const std::vector<Solid>& list) {

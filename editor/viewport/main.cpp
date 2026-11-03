@@ -127,6 +127,14 @@ static std::string handle(const std::string& line) {
     g.newAssets.push_back(a);
     return "{\"rid\":" + rid + ",\"result\":true}";
   }
+  if (cmd == "asset.shape") { // a shape node meshed by keel_shapes, outside the lock too
+    std::string error;
+    auto a = shapeAsset(line, error);
+    if (!a) return "{\"rid\":" + rid + ",\"error\":" + jsonText(error) + "}";
+    std::lock_guard<std::mutex> l(g.lock);
+    g.newAssets.push_back(a);
+    return "{\"rid\":" + rid + ",\"result\":true}";
+  }
   std::lock_guard<std::mutex> l(g.lock);
   if (cmd == "object.set") {
     std::string id;
