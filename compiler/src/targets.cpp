@@ -460,6 +460,13 @@ int run_targets(const Args& a) {
     v.set("generate") = json_text(c.generate);
     classes.items.push_back(v);
   }
+  // With an entry: each section as written, with its lines, layer, reach and fix fields, for an editor to change.
+  if (a.plain.size() == 1) {
+    set_active_build("", "");
+    Project project;
+    Diagnostics diags;
+    if (load_project({a.plain[0]}, project, diags)) sections_written(project, a.plain[0], out.set("sectionsWritten"));
+  }
   JsonValue& targets = out.set("targets");
   targets.kind = JsonValue::Arr;
   for (const TargetProfile& t : list.targets) {

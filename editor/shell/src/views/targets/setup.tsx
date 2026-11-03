@@ -4,6 +4,7 @@
 import { derived, effect, onMount, state, untrack } from 'weft'
 import { ipc, status } from '../../store'
 import { SideView } from './art'
+import { ScopePicker, lastScope, type Scope } from './scope'
 import { arts, checkFit, classLabel, fits, forgetGame, layers, loadArt, loadLayers, loadMachines, machines, pick, picked, showSource, type Art, type Field, type Final, type Fit, type Layers, type Limit, type Section } from './live'
 
 const base = (f: string) => f.split(/[\\/]/).pop()!
@@ -38,7 +39,7 @@ function fieldProblem(cls: string, f: Record<string, string>): string {
 const pathWords = (p: string) => p.replace(/\.art$/, '').replace(/^(\w+)\((.*)\)$/, (_m, r, args) => `${r} ${args.replace(/(\w+): /g, '$1 ')}`)
 
 const editing = state<string | null>(null)
-type Preview = { token?: string; file?: string; name?: string; shared?: boolean; where?: string; line?: number; diff?: { kind: string; text?: string; at?: number }[]; checked?: { ok: boolean; diagnostics?: { message: string; file?: string; span?: { line: number } }[] }; art?: Art | null; error?: string; message?: string }
+type Preview = { token?: string; file?: string; name?: string; shared?: boolean; where?: string; line?: number; covers?: string[]; diff?: { kind: string; text?: string; at?: number }[]; checked?: { ok: boolean; diagnostics?: { message: string; file?: string; span?: { line: number } }[] }; art?: Art | null; error?: string; message?: string }
 const preview = state<Preview | null>(null)
 const trying = state(false)
 
@@ -154,8 +155,8 @@ function Edit({ l, f }: { l: () => Layers; f: Final }) {
   const cls = () => l().forced.cls
   // A snapshot: the line as it was when Change was clicked.
   const draft = state<Record<string, string>>(untrack(() => Object.fromEntries(f.fields.map((x) => [x.name, x.value]))))
-  // As the design says: when you look at one machine, a change is for that machine unless you say otherwise.
-  const scope = state<'machine' | 'class'>('machine')
+  // Every target to start with, or the scope used last.
+  const scope = state<Scope>(lastScope())
   const problem = derived(() => (f.kind === 'art' ? fieldProblem(t().cls, draft.value) : ''))
   const set = (k: string, v: string) => { draft.value = { ...draft.value, [k]: v }; preview.value = null }
   const fields = () => {
@@ -174,11 +175,7 @@ function Edit({ l, f }: { l: () => Layers; f: Final }) {
       <div class="su-edit-grid">
         {fields().map((x) => <label key={x.name}><span>{fieldWords[x.name] ?? x.name}</span>{input(x.name)}</label>)}
       </div>
-      <div class="su-scope" role="radiogroup" aria-label="Which machines">
-        <span class="dim">For</span>
-        <label><input type="radio" name="su-scope" data-testid="setup-scope-machine" checked={scope.value === 'machine'} onChange={() => { scope.value = 'machine'; preview.value = null }} />{t().label} only <span class="dim3">target {t().id}</span></label>
-        <label><input type="radio" name="su-scope" data-testid="setup-scope-class" checked={scope.value === 'class'} onChange={() => { scope.value = 'class'; preview.value = null }} />Every {cls()?.label} machine <span class="dim3">target {cls()?.section}</span></label>
-      </div>
+      <ScopePicker id={() => t().id} scope={() => scope.value} onChange={(s) => { scope.value = s; preview.value = null }} />
       {problem.value && <p class="note ma-ask" data-testid="setup-problem">{problem.value}</p>}
       <div class="su-acts">
         <button class="btn" data-testid="setup-try" disabled={!!problem.value || trying.value} onClick={go}>{trying.value ? 'Trying it…' : 'Try it'}</button>
@@ -210,7 +207,8 @@ function Preview({ l }: { l: () => Layers }) {
           <div class="su-diff mono" data-testid="setup-diff">
             {p().diff!.map((r, i) => (r.kind === 'gap' ? <div key={i} class="su-gap">⋯</div> : <div key={i} class={`su-d ${r.kind}`}><s>{r.kind === 'del' ? '' : r.at}</s><i>{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ' '}</i><span>{r.text || ' '}</span></div>))}
           </div>
-          {p().checked!.ok ? <p class="note ma-ok" data-testid="setup-checked">Molten checks it for {t().label}.</p> : (
+          {(p().covers?.length ?? 0) > 1 && <p class="note dim" data-testid="setup-covers">Reaches {p().covers!.length} targets: {p().covers!.map((x) => machines.value.find((m) => m.id === x)?.label ?? x).join(', ')}</p>}
+          {p().checked!.ok ? <p class="note ma-ok" data-testid="setup-checked">Molten checks it for {(p().covers?.length ?? 0) > 1 ? 'every target it reaches' : t().label}.</p> : (
             <ul class="ma-list ma-ask" data-testid="setup-check-errors">{p().checked!.diagnostics!.map((d, i) => <li key={i}>{d.message}{d.span?.line ? ` (line ${d.span.line})` : ''}</li>)}</ul>
           )}
           {p().art && p().art!.after && (
@@ -285,7 +283,7 @@ function Result({ l }: { l: () => Layers }) {
   )
 }
 
-export const setupHead = () => <span class="st live">from molten sections</span>
+export const setupHead = () => <span class="st live">from molten targets</span>
 
 export function Setup() {
   onMount(() => { if (!machines.value.length) loadMachines() })
@@ -306,7 +304,7 @@ export function Setup() {
       {layers.value[picked.value] === 'loading' && <p class="note">Reading the game…</p>}
       {l.value?.error && <p class="note ma-ask">{l.value.error}</p>}
       {ready.value && <Machine l={() => ready.value!} />}
-      {ready.value && !ready.value.game && <p class="note ma-ask" data-testid="setup-no-game">This project has no game yet. Pick one in the Game menu at the top.</p>}
+      {ready.value && !ready.value.game && <p class="note ma-ask" data-testid="setup-no-game">This project names no game yet. Set its `entry` in molten.json.</p>}
       {ready.value?.game?.error && <p class="note ma-ask">{ready.value.game.error}</p>}
       {ready.value?.game && !ready.value.game.error && (
         <>

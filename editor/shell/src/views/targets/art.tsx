@@ -127,7 +127,7 @@ function Standing({ m }: { m: Machine }) {
             <button class="btn" data-testid="art-install" disabled={installing.value} onClick={install}>{installing.value ? 'Installing…' : `Install · ${mb(m.need.reduce((a, x) => a + x.bytes, 0))}`}</button>
           </li>
         )}
-        {m.emulator && <li>{m.emulator.exe ? `Plays here in ${m.emulator.name}.` : `${m.emulator.name} isn't installed here, so Build makes the file only.`}</li>}
+        {m.emulator && <li>{m.emulator.exe ? `Plays here in ${m.emulator.name}.` : m.emulator.fetch ? `Play gets ${m.emulator.fetch.name} the first time.` : `${m.emulator.why || 'Nothing plays this here yet'}, so Build makes the file only.`}</li>}
         {m.testerFiles.map((f) => (
           <li key={f.file} class={f.have ? '' : 'ma-ask'} data-testid={`art-file-${f.file}`}>
             {f.have ? `Has your ${f.file}.` : <>Its emulator test needs <b>{f.file}</b>, from your own console. Only you can supply it: KEEL never downloads it, and it stays on this computer. Put it at <span class="mono">{m.testerFolder}/{f.file}</span>.{' '}

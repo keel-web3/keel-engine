@@ -10,6 +10,7 @@ import { PlayControls, refresh as refreshPlay } from './Play'
 import { allPanels } from './panels'
 import { applyCursors } from './settings'
 import { Start, loadStart } from './Start'
+import { samples } from './samples'
 import { ipc, status } from './store'
 import { flushLayouts, startWorkspaces } from './workspace'
 
@@ -40,7 +41,7 @@ function Tools() {
       <span class="sp" />
       {developer.value && <GameButton />}
       <PlayControls />
-      <div class="tg"><span class="who" style={{ 'padding-left': '4px' }}><i style={{ background: 'var(--acs)', color: 'var(--ac2)' }}>AI</i><i style={{ background: 'var(--tms)', color: 'var(--tm)' }}>RA</i><i style={{ background: 'var(--raise)' }}>YOU</i></span></div>
+      {samples && <div class="tg"><span class="who" style={{ 'padding-left': '4px' }}><i style={{ background: 'var(--acs)', color: 'var(--ac2)' }}>AI</i><i style={{ background: 'var(--tms)', color: 'var(--tm)' }}>RA</i><i style={{ background: 'var(--raise)' }}>YOU</i></span></div>}
     </div>
   )
 }
@@ -72,7 +73,7 @@ export function Dock() {
         <span data-testid="ops"><b>Ops</b> {opCount.value}</span>
         <span class="sp" />
         <span>{status.value}</span>
-        <span class="dim3" title="Compile and Fit are sample figures"><b>Compile</b> 38 ms · <b>Fit</b> 4 of 8 pass · sample</span>
+        {samples && <span class="dim3" title="Compile and Fit are sample figures"><b>Compile</b> 38 ms · <b>Fit</b> 4 of 8 pass · sample</span>}
       </div>
     </div>
   )

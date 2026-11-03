@@ -9,7 +9,7 @@ import { launch, newProject, quit } from './launch.mjs'
 
 const examples = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'compiler', 'examples')
 const shots = process.env.KEEL_SETUP_SHOTS // a folder to save the panels' pictures in, for a person to look at
-let app, page, p, early, tiles
+let app, page, p, early, tiles, scoped
 
 test.beforeAll(async () => {
   p = newProject()
@@ -17,8 +17,10 @@ test.beforeAll(async () => {
   tiles = path.join(p.project, 'gbc_game.mol')
   fs.copyFileSync(path.join(examples, 'early3d_game.mol'), early)
   fs.copyFileSync(path.join(examples, 'gbc_game.mol'), tiles)
+  scoped = path.join(p.project, 'scope_game.mol')
+  fs.copyFileSync(path.join(examples, 'scope_game.mol'), scoped)
   fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'flight.mol', targets: ['browser'], default: 'browser' }))
-  ;({ app, page } = await launch(p))
+  ;({ app, page } = await launch(p, { KEEL_EXAMPLES: path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'fixtures', 'examples') }))
   await page.locator('.tab[data-view=targets]').click()
 })
 test.afterAll(async () => { await quit(app) })
@@ -32,18 +34,18 @@ const choose = async (id) => {
   await expect(setup().getByTestId('setup-machine')).toBeVisible({ timeout: 15000 })
 }
 
-test('the Game menu offers KEEL\'s games, and opening one points Play and Targets at it', async () => {
+test('the Game menu offers the examples Molten lists and KEEL\'s test games, and opening one points Play and Targets at it', async () => {
   const popped = app.waitForEvent('window', { timeout: 3000 }).catch(() => null)
   await page.getByTestId('game-pick').click()
   const menu = ((await popped) ?? page).getByTestId('game-menu')
-  for (const name of ['gbc_game.mol', 'early3d_game.mol', 'ship.mol', 'dock.mol']) await expect(menu.getByTestId(`game-@examples/${name}`)).toBeEnabled()
-  // The space game lives in the private repo: it says how to reach it until its folder is chosen.
-  const space = menu.getByTestId('game-@private/games/space/src/game.mol')
-  if (!process.env.KEEL_PRIVATE_DIR) await expect(space).toContainText('Choose its folder below')
+  for (const name of ['gbc_game.mol', 'early3d_game.mol', 'scope_game.mol', 'ship.mol', 'dock.mol']) await expect(menu.getByTestId(`game-@examples/${name}`)).toBeEnabled()
+  // An example from an examples.json, by its title.
+  await expect(menu.locator('.gm-row', { hasText: 'Tiny counter' })).toBeEnabled()
   await expect(menu.getByTestId('game-pick-file')).toBeVisible()
+  await expect(menu.getByTestId('game-private')).toBeVisible()
   if (shots) await menu.screenshot({ path: path.join(shots, 'game-menu.png') })
   await menu.getByTestId('game-@examples/early3d_game.mol').click()
-  await expect(page.getByTestId('game-pick')).toContainText('Early 3D example')
+  await expect(page.getByTestId('game-pick')).toContainText('early3d_game')
   expect(JSON.parse(fs.readFileSync(path.join(p.project, 'play.json'), 'utf8')).entry).toBe('@examples/early3d_game.mol')
 })
 
@@ -85,7 +87,9 @@ test('a fix changed for one machine is tried on a copy first, with its diff, its
   const row = setup().getByTestId('setup-final').getByTestId('setup-fix-player')
   await row.getByTestId('setup-change').click()
   const edit = row.getByTestId('setup-edit')
-  await expect(edit.getByTestId('setup-scope-machine')).toBeChecked() // this machine is the default
+  await expect(edit.getByTestId('setup-scope-all')).toBeChecked() // every target is the default
+  await edit.getByTestId('setup-scope-machine').check()
+  await expect(edit.getByTestId('scope-reach')).toHaveText('Reaches 1: PlayStation')
   // A rule the compiler holds: far away keeps no more than up close.
   await edit.getByTestId('setup-edit-far').fill('999')
   await expect(edit.getByTestId('setup-problem')).toContainText('Far away')
@@ -108,6 +112,37 @@ test('a fix changed for one machine is tried on a copy first, with its diff, its
   // The class's line is untouched, so N64 keeps it.
   await choose('n64')
   await expect(setup().getByTestId('setup-final').getByTestId('setup-fix-player')).toContainText('mesh 240')
+})
+
+test('a scope wider than a class: a group section, the targets it reaches, and the scope remembered', async () => {
+  await open(early)
+  await choose('ps1')
+  const row = setup().getByTestId('setup-final').getByTestId('setup-fix-player')
+  await row.getByTestId('setup-change').click()
+  const edit = row.getByTestId('setup-edit')
+  await edit.getByTestId('setup-scope-3d').check()
+  await expect(edit.getByTestId('scope-reach')).toContainText('Nintendo 64')
+  await expect(edit.getByTestId('scope-reach')).not.toContainText('Game Boy')
+  await edit.getByTestId('setup-scope-where').check()
+  await edit.getByTestId('scope-filter').fill('bits <= 8 and height <= 240')
+  await edit.getByTestId('scope-filter').press('Enter')
+  await expect(edit.getByTestId('scope-reach')).toContainText('Game Boy')
+  await expect(edit.getByTestId('scope-reach')).not.toContainText('PlayStation')
+  await edit.getByTestId('scope-filter').fill('bogus <= 8')
+  await edit.getByTestId('scope-filter').press('Enter')
+  await expect(edit.getByTestId('scope-reach')).toContainText('bogus')
+  await edit.getByTestId('setup-scope-3d').check()
+  await edit.getByTestId('setup-edit-mesh').fill('180')
+  await edit.getByTestId('setup-try').click()
+  const pv = row.getByTestId('setup-preview')
+  await expect(pv).toContainText('Adds a target 3d section', { timeout: 30000 })
+  await expect(pv.getByTestId('setup-diff').locator('.su-d.add').first()).toContainText('target 3d {')
+  await expect(pv.getByTestId('setup-covers')).toContainText('Nintendo 64')
+  await shot('scope-3d-preview')
+  await pv.getByRole('button', { name: 'Back' }).click()
+  await row.getByRole('button', { name: 'Cancel' }).click()
+  await row.getByTestId('setup-change').click()
+  await expect(row.getByTestId('setup-scope-3d')).toBeChecked()
 })
 
 test('a game that writes old section names is offered a rename before a class section goes beside them', async () => {
@@ -185,8 +220,9 @@ test('the space game opens from the private repo, by layer, and nothing of it is
   const popped = app.waitForEvent('window', { timeout: 3000 }).catch(() => null)
   await page.getByTestId('game-pick').click()
   const menu = ((await popped) ?? page).getByTestId('game-menu')
-  await menu.getByTestId('game-@private/games/space/src/game.mol').click()
-  await expect(page.getByTestId('game-pick')).toContainText('Space game')
+  // The private repo's examples.json lists it, and the menu reads that.
+  await menu.locator('.gm-row', { hasText: /space/i }).first().click()
+  await expect.poll(() => JSON.parse(fs.readFileSync(path.join(p.project, 'play.json'), 'utf8')).entry).toBe(game)
   await choose('gbc')
   await expect(setup().getByTestId('setup-final').getByTestId('setup-built-from')).toHaveText('gbc')
   await expect(setup().getByTestId('setup-final').getByTestId('setup-fix-player')).toContainText('from target gbc')
@@ -195,4 +231,72 @@ test('the space game opens from the private repo, by layer, and nothing of it is
   await expect(setup().getByTestId('setup-game-class')).toBeVisible()
   await shot('space-ps1')
   expect(fs.readFileSync(game, 'utf8')).toBe(before)
+})
+
+test('Pipelines: every target against what each section sets, a scope picked there, and Setup taking it', async () => {
+  await open(scoped)
+  await page.locator('.dtab', { hasText: /^Pipelines$/ }).click()
+  const pl = page.getByTestId('pipelines')
+  const speed = (id) => pl.getByTestId(`pl-const SCOUT_SPEED-${id}`)
+  await expect(pl.getByTestId('pl-scope-all')).toBeVisible()
+  await pl.getByTestId('pl-scope-all').click()
+  await expect(speed('ps1')).toHaveText('ps1', { timeout: 20000 }) // its own section wins over target 3d
+  await expect(speed('n64')).toHaveText('3d')
+  await expect(speed('gbc')).toHaveText('where')
+  await expect(speed('snes')).toHaveText('—')
+  await expect(pl.getByTestId('pl-require hud_colour-snes')).toHaveText('required')
+  await expect(speed('ps1')).toHaveAttribute('title', /scope_game\.mol:71/)
+  await shot('pipelines-all', pl)
+  // A group: only its targets show.
+  await pl.getByTestId('pl-scope-3d').click()
+  await expect(pl.getByTestId('pl-reach')).toContainText('targets')
+  await expect(pl.getByTestId('pl-col-ps1')).toBeVisible()
+  await expect(pl.getByTestId('pl-col-gbc')).toHaveCount(0)
+  // A filter on the facts.
+  await pl.getByTestId('pl-filter').fill('bits <= 8 and height <= 240')
+  await pl.getByTestId('pl-filter').press('Enter')
+  await expect(pl.getByTestId('pl-reach')).toContainText('5 targets')
+  await expect(pl.getByTestId('pl-col-gbc')).toBeVisible()
+  await expect(pl.getByTestId('pl-col-ps1')).toHaveCount(0)
+  await shot('pipelines-filter', pl)
+  // A cell opens its line.
+  await speed('gbc').click()
+  await expect(page.getByTestId('source').locator('.cl.hit')).toContainText('const SCOUT_SPEED: i32 = 2')
+  // molten lsp: the outline, what a name is, and a problem once the file has one.
+  const src = page.getByTestId('source')
+  await expect(page.getByTestId('source-outline').locator('option', { hasText: 'SCOUT_SPEED' }).first()).toBeAttached({ timeout: 15000 })
+  await src.locator('[data-l="45"] > span').click({ position: { x: 60, y: 6 } })
+  await expect(page.getByTestId('source-hover')).toContainText('SCOUT_SPEED')
+  fs.writeFileSync(scoped, fs.readFileSync(scoped, 'utf8') + '\nconst BROKEN: i32 = nothing_here\n')
+  await page.evaluate(() => window.require('electron').ipcRenderer.emit('play-list', null, {}))
+  await expect(page.getByTestId('source-problems')).toContainText('nothing_here', { timeout: 15000 })
+  await shot('source-lsp', page.getByTestId('source'))
+  fs.writeFileSync(scoped, fs.readFileSync(scoped, 'utf8').replace('\nconst BROKEN: i32 = nothing_here\n', ''))
+  // The scope goes to Setup for the next change.
+  await pl.getByTestId('pl-use').click()
+  await choose('gbc')
+  const row = setup().getByTestId('setup-final').getByTestId('setup-fix-player')
+  if (await row.count()) {
+    await row.getByTestId('setup-change').click()
+    await expect(row.getByTestId('setup-scope-where')).toBeChecked()
+  }
+})
+
+test('Support: each piece of the game against each machine, from molten support, and a cell opens its line', async () => {
+  await open(path.join(examples, 'gbc_game.mol')) // in place, beside the modules it uses: Support only reads it
+  await page.locator('.dtab', { hasText: /^Support$/ }).click()
+  const sg = page.getByTestId('support')
+  await expect(sg.getByTestId('support-grid')).toBeVisible({ timeout: 20000 })
+  const cell = sg.getByTestId('support-cell-Ship-gbc')
+  await expect(cell).toHaveText('◐')
+  await expect(cell).toHaveAttribute('title', /target gbc/)
+  // Only what changes is on: a piece that runs as written everywhere isn't listed until it's off.
+  const listed = await sg.locator('tbody tr').count()
+  await sg.getByTestId('support-differ').uncheck()
+  await expect.poll(() => sg.locator('tbody tr').count()).toBeGreaterThan(listed)
+  await sg.getByTestId('support-differ').check()
+  await shot('support-grid', sg)
+  await cell.click()
+  await expect(sg.getByTestId('support-why')).toContainText('Its own version')
+  await expect(page.getByTestId('source').locator('.cl.hit')).toBeVisible()
 })

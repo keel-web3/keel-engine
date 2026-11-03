@@ -38,7 +38,7 @@ function lineDiff(a, b) {
 const fixText = (indent, fixPath, fields) => `${indent}fix ${fixPath}${fields.map((f) => ` ${f.name}: ${f.value}`).join('')}`
 
 function makeSetup({ play, userData }) {
-  let found = null // `molten sections` for the game, read again when its files change
+  let found = null // the game's sections as written, read again when its files change
   let foundKey = ''
   const pending = new Map() // a preview by its token: the file, its text before and after, and the copy it was tried in
   let next = 0
@@ -53,15 +53,32 @@ function makeSetup({ play, userData }) {
   async function sections(entry) {
     const key = `${play.keyOf(entry)}|${play.keyOf(path.join(play.examples, 'ship.mol'))}`
     if (found && key === foundKey) return found
-    const r = await json(['sections', entry])
-    if (!r.sections) return { error: first(r) }
-    found = r
+    // `molten targets ENTRY` lists each section as written. A game that doesn't read has none: `check` says why.
+    const r = await json(['targets', entry])
+    if (!r.sectionsWritten) return { error: r.targets ? first(await json(['check', entry])) : first(r) }
+    found = { sections: r.sectionsWritten }
     foundKey = key
-    return r
+    return found
   }
 
-  // Which layer a section is for this target: its class's, its machine's own, or neither. As the compiler reads it.
-  const layerOf = (s, t) => (s.classes.includes(t.cls) ? 'class' : s.machine === t.id ? 'machine' : null)
+  // Which layer a section is for this target: all, a group or filter, its class's, its machine's own, or none. As the
+  // compiler reads it: Molten says which targets each section reaches.
+  const layerOf = (s, t) => (s.reaches ? (s.reaches.includes(t.id) ? s.layer : null) : s.classes.includes(t.cls) ? 'class' : s.machine === t.id ? 'machine' : null)
+  const rank = { all: 0, group: 1, class: 2, machine: 3 }
+  /** A scope's section header: `all`, a group's name, `where FILTER`, or the class's or machine's. */
+  const wideScope = (scope) => scope !== 'machine' && scope !== 'class'
+  const filterOf = (scope) => (scope.startsWith('where ') ? scope.slice(6).trim().replace(/\s+/g, ' ') : '')
+
+  /** The targets a scope reaches, before it's written. */
+  async function covers(scope, id) {
+    const all = await play.targets()
+    if (all.error) return all
+    const t = all.targets.find((x) => x.id === id)
+    if (scope === 'machine') return { targets: [id] }
+    if (scope === 'class') return { targets: all.targets.filter((x) => x.cls === t?.cls).map((x) => x.id) }
+    const r = await json(['targets', '--where', filterOf(scope) || scope])
+    return r.targets ? { targets: r.targets, filter: r.filter ?? filterOf(scope) } : { error: r.diagnostics?.[0]?.message ?? 'That filter doesn\'t read' }
+  }
 
   /** Everything that sets a target up, by where it comes from. */
   async function layers(id) {
@@ -81,7 +98,7 @@ function makeSetup({ play, userData }) {
     if (sec.error) return { target: t, forced, game: { entry, name: path.basename(entry), error: sec.error } }
     // The class's sections go first and the machine's on top, so where both set one thing, the machine's wins.
     const mark = sec.sections.map((s) => ({ ...s, layer: layerOf(s, t) }))
-    const applied = [...mark.filter((s) => s.layer === 'class'), ...mark.filter((s) => s.layer === 'machine')]
+    const applied = mark.filter((s) => s.layer).sort((a, b) => rank[a.layer] - rank[b.layer])
     const finals = new Map()
     for (const s of applied) {
       for (const f of s.fixes) {
@@ -90,7 +107,7 @@ function makeSetup({ play, userData }) {
       }
     }
     const fresh = mark.some((s) => s.file === entry && s.class)
-    return { target: t, forced, game: { entry, name: path.basename(entry), applied, final: [...finals.values()], fresh, others: mark.filter((s) => !s.layer).map((s) => s.name) } }
+    return { target: t, forced, game: { entry, name: path.basename(entry), applied, all: mark, final: [...finals.values()], fresh, others: mark.filter((s) => !s.layer).map((s) => s.name) } }
   }
 
   /** Tries a change on a copy of the game. `change` is one fix line for this machine or its class, or `rename`, which
@@ -99,7 +116,7 @@ function makeSetup({ play, userData }) {
     const l = await layers(id)
     if (l.error) return l
     const { target: t, forced, game } = l
-    if (!game || game.error) return { error: game?.error ?? 'This project has no game yet. Pick one in the Game menu.' }
+    if (!game || game.error) return { error: game?.error ?? 'This project names no game yet. Set its `entry` in molten.json.' }
     let file = game.entry
     let text = fs.readFileSync(file, 'utf8')
     let after = text
@@ -112,7 +129,9 @@ function makeSetup({ play, userData }) {
       const lines = text.split('\n')
       const has = (s) => s.fixes.find((f) => f.path === fixPath)
       const layer = scope === 'machine' ? 'machine' : 'class'
-      const mine = game.applied.filter((s) => s.layer === layer)
+      const wide = wideScope(scope), filter = filterOf(scope)
+      // A wide scope's own section, wherever it is, even one that doesn't reach this target.
+      const mine = wide ? game.all.filter((s) => (filter ? s.name === 'where' && s.filter === filter : s.name === scope)) : game.applied.filter((s) => s.layer === layer)
       const section = mine.find(has) ?? mine.find((s) => s.file === game.entry)
       if (section) {
         file = section.file
@@ -143,14 +162,14 @@ function makeSetup({ play, userData }) {
         after = ls.join('\n')
       } else {
         // No section for it yet: one goes at the end of the game's file.
-        const name = scope === 'machine' ? t.id : forced.cls?.section
+        const name = wide ? (filter ? `where ${filter}` : scope) : scope === 'machine' ? t.id : forced.cls?.section
         if (!name) return { error: `${t.label} has no class section to write to` }
         const old = game.applied.some((s) => s.file === game.entry && !s.class)
         if (scope === 'class' && !game.fresh && old) return { error: 'rename', message: `${game.name} writes its sections by old names, like \`target gbc\`. A \`target ${name}\` section beside them would make each old name stand for its machine alone. Write them by their class names first.` }
         if (scope === 'machine' && !game.fresh && wholeClass(t, forced)) return { error: 'rename', message: `In ${game.name}, \`target ${t.id}\` stands for every ${forced.cls.label} machine. Write its sections by their class names first, so \`target ${t.id}\` can mean ${t.label} alone.` }
         after = `${text.replace(/\s*$/, '')}\n\ntarget ${name} {\n${fixText('  ', fixPath, fields)}\n}\n`
         line = after.split('\n').length - 2
-        where = `Adds a \`target ${name}\` section${scope === 'machine' ? ` for ${t.label} alone` : ` for every ${forced.cls.label} machine`}`
+        where = `Adds a \`target ${name}\` section${wide ? '' : scope === 'machine' ? ` for ${t.label} alone` : ` for every ${forced.cls.label} machine`}`
       }
     }
     // The copy: the game's folder, with the change, formatted the one way Molten writes it.
@@ -171,11 +190,18 @@ function makeSetup({ play, userData }) {
     const back = (r) => (r.diagnostics ?? []).map((d) => ({ ...d, file: d.file ? path.join(path.dirname(file), path.basename(d.file)) : d.file }))
     // The art after, which also checks the cut. A class with no pictures yet is checked on its own.
     const art = await json(['art', entry, '--target', id])
-    const ok = !!art.schema || art.diagnostics?.[0]?.code === 'MOL0516'
-    const checked = ok ? { ok: true } : { ok: false, diagnostics: back(art) }
+    let ok = !!art.schema || art.diagnostics?.[0]?.code === 'MOL0516'
+    let checked = ok ? { ok: true } : { ok: false, diagnostics: back(art) }
+    // A scope wider than one class reaches other targets too: `check` plays each, so a conflict shows up.
+    const scope = change.scope ?? 'class'
+    const reach = change.rename ? { targets: [id] } : await covers(scope, id)
+    if (ok && !change.rename && wideScope(scope)) {
+      const c = await json(['check', entry])
+      if (c.ok === false || (c.diagnostics ?? []).some((d) => d.severity === 'error')) checked = { ok: false, diagnostics: back(c) }
+    }
     const token = `p${next}`
     pending.set(token, { file, before: text, after, entry, dir, line })
-    return { token, file, name: path.basename(file), shared: path.dirname(file) !== home, where, line, diff: lineDiff(text.split('\n'), after.split('\n')), checked, art: art.schema ? { ...art, entry: path.basename(game.entry), example: false } : null }
+    return { token, file, name: path.basename(file), shared: path.dirname(file) !== home, where, line, covers: reach.targets ?? [], diff: lineDiff(text.split('\n'), after.split('\n')), checked, art: art.schema ? { ...art, entry: path.basename(game.entry), example: false } : null }
   }
   // A machine whose id is its class's old cut name: in a file that names no class, its section is the whole class.
   const wholeClass = (t, forced) => forced.cls && t.id === { 'tiles-8': 'gbc', 'tiles-16': 'gbc', 'early-3d': 'n64', 'fixed-gpu': 'n64', 'early-shaders': 'n64' }[t.cls]
@@ -211,25 +237,64 @@ function makeSetup({ play, userData }) {
     return { file, name: path.basename(file), text: fs.readFileSync(file, 'utf8') }
   }
 
-  return { layers, preview, apply, fit, source }
+  // Each profile's facts, read once: they change only with the engine.
+  let factList = null
+  /** The Pipelines matrix: every target with its facts, and each thing the game's sections set, require or cut, with
+   *  the section that wins for each target, as the build layers them. */
+  async function pipelines() {
+    const all = await play.targets()
+    if (all.error) return all
+    if (!factList) {
+      const r = await json(['targets', '--facts'])
+      factList = Object.fromEntries((r.targets ?? []).map((t) => [t.id, t.facts ?? {}]))
+    }
+    const entry = all.file ? fs.realpathSync(all.file) : null
+    const sec = entry ? await sections(entry) : { sections: [] }
+    if (sec.error) return { error: sec.error }
+    const rows = new Map()
+    const row = (key, kind, label) => { if (!rows.has(key)) rows.set(key, { key, kind, label, cells: {} }) }
+    for (const s of sec.sections) {
+      for (const f of s.fixes) row(`fix ${f.path}`, f.kind === 'generate' ? 'generate' : 'fix', f.path)
+      for (const p of s.pieces) row(`${p.kind} ${p.name}`, p.kind === 'require' ? 'require' : 'piece', `${p.kind} ${p.name}`)
+    }
+    for (const t of all.targets) {
+      const mine = sec.sections.filter((s) => layerOf(s, t)).map((s) => ({ ...s, layer: layerOf(s, t) })).sort((a, b) => rank[a.layer] - rank[b.layer])
+      for (const s of mine) {
+        const at = (key, line, fields) => {
+          const was = rows.get(key).cells[t.id]
+          rows.get(key).cells[t.id] = { section: s.name, filter: s.filter ?? '', layer: s.layer, file: s.file, line, fields, over: was?.section ?? null }
+        }
+        for (const f of s.fixes) at(`fix ${f.path}`, f.line, f.fields.map((x) => `${x.name} ${x.value}`).join(' '))
+        for (const p of s.pieces) at(`${p.kind} ${p.name}`, p.line, '')
+      }
+    }
+    const classes = all.classes.map((c) => ({ id: c.id, label: c.label, section: c.section ?? null, art: c.art, generate: c.generate }))
+    return {
+      entry, classes,
+      targets: all.targets.map((t) => ({ id: t.id, label: t.label, cls: t.cls, section: t.section ?? null, facts: factList[t.id] ?? {}, builds: t.cls !== 'modern-gpu' && t.cls !== 'browser' })),
+      rows: [...rows.values()],
+    }
+  }
+
+  return { layers, preview, apply, fit, source, covers, pipelines }
 }
 
 /** The games the Game menu offers: KEEL's own space game, its examples, and what was opened lately. */
-function gameList({ play, recent }) {
-  const priv = play.privateDir()
-  // The space game is a Molten project in the private repo now; before that it sat in native/space/molten.
-  const space = priv && !fs.existsSync(path.join(priv, 'games', 'space', 'src', 'game.mol')) && fs.existsSync(path.join(priv, 'native', 'space', 'molten', 'game.mol')) ? '@private/native/space/molten/game.mol' : '@private/games/space/src/game.mol'
-  const ex = (name, label, about) => ({ entry: `@examples/${name}`, label, about, kind: 'example', file: path.join(play.examples, name) })
-  const known = [
-    { entry: space, label: 'Space game', about: 'Fly, fight, trade and dock. The game the engine is built around', kind: 'private', file: priv ? path.join(priv, space.slice(9)) : null },
-    ex('gbc_game.mol', 'Game Boy Color example', 'The space game\'s ships as 8-bit tiles'),
-    ex('early3d_game.mol', 'Early 3D example', 'Ship meshes for PlayStation, N64 and the rest of early 3D'),
-    ex('ship.mol', 'Ship', 'The space game\'s flight, with its own cuts for 8-bit and early 3D'),
-    ex('dock.mol', 'Dock', 'The docking screen, with its own 8-bit and early 3D cuts'),
-  ]
-  const games = known.map((g) => ({ ...g, here: !!g.file && fs.existsSync(g.file) }))
-  const lately = (recent ?? []).filter((e) => !known.some((g) => g.entry === e)).map((e) => ({ entry: e, label: path.basename(e, '.mol'), about: e, kind: 'recent', file: e, here: fs.existsSync(e) }))
-  return { games: [...games, ...lately], privateDir: priv, current: null }
+/** The games to point a project at: the examples `molten examples` lists, each a project with its own entry, then
+ *  KEEL's own test games that write target sections, then the ones opened lately. For developer mode. */
+async function gameList({ play, projects, recent }) {
+  const { examples } = await projects.examples()
+  const known = examples.map((x) => {
+    let entry = null
+    try { entry = path.join(x.folder, JSON.parse(fs.readFileSync(path.join(x.folder, 'molten.json'), 'utf8')).entry) } catch {}
+    return { entry: entry ?? x.folder, label: x.title, about: x.text, kind: 'example', file: entry, here: !!entry && fs.existsSync(entry) }
+  })
+  let tests = []
+  try { tests = fs.readdirSync(play.examples).filter((f) => f.endsWith('.mol') && /^target /m.test(fs.readFileSync(path.join(play.examples, f), 'utf8'))).sort() } catch {}
+  const engine = tests.map((f) => ({ entry: `@examples/${f}`, label: f.replace(/\.mol$/, ''), about: 'A test game in the compiler\'s examples', kind: 'test', file: path.join(play.examples, f), here: true }))
+  const all = [...known, ...engine]
+  const lately = (recent ?? []).filter((e) => !all.some((g) => g.entry === e)).map((e) => ({ entry: e, label: path.basename(e, '.mol'), about: e, kind: 'recent', file: e, here: fs.existsSync(e) }))
+  return { games: [...all, ...lately], privateDir: play.privateDir(), current: null }
 }
 
 module.exports = { makeSetup, gameList, closingLine, lineDiff }

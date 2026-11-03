@@ -7,7 +7,7 @@ import { redo, undo } from './core'
 import { openPalette } from './Palette'
 import { go, shownViews, views } from './nav'
 import { openSettings } from './settings'
-import { loadStart, newProject } from './Start'
+import { examples, findGames, loadExamples, loadStart, newProject, openExample } from './Start'
 import { busy, startBuild, startPlay, stepOnce, stopPlay, toggleBig, togglePause } from './Play'
 import { ipc, overlay, setOverlay, status } from './store'
 import { shapeActions } from './views/scene/shapes'
@@ -74,6 +74,7 @@ export const actions: Action[] = [
   { id: 'file.new', label: 'New project…', keys: mod('N'), run: () => { newProject() } },
   { id: 'file.open', label: 'Open project…', keys: mod('O'), run: openProject },
   { id: 'file.close', label: 'Close project', run: closeProject },
+  { id: 'file.games', label: 'Find KEEL\'s games folder…', run: () => { findGames() } },
   { id: 'file.saveAs', label: 'Save project as…', keys: mod('Shift+S'), run: saveProjectAs },
   { id: 'file.reveal', label: { mac: 'Reveal in Finder', win: 'Show in Explorer', lin: 'Open containing folder' }, run: () => ipc.send('project-reveal') },
   { id: 'settings', label: 'Settings…', keys: mod(','), run: openSettings },
@@ -105,8 +106,10 @@ export const workspaceActions = (): Action[] => workspaces.value.flatMap((name) 
   { id: `workspace.open:${name}`, label: `Workspace: ${name}`, run: () => { openWorkspace(name).catch((e) => { status.value = e.message }) } },
   { id: `workspace.delete:${name}`, label: `Delete workspace: ${name}`, run: () => { deleteWorkspace(name).catch((e) => { status.value = e.message }) } },
 ])
+/** Each example Molten lists, to open from its own folder. */
+export const exampleActions = (): Action[] => (examples.value ?? []).map((x) => ({ id: `file.example:${x.id}`, label: x.title, run: () => { openExample(x) } }))
 export function runAction(id: string) {
-  (byId.get(id) ?? workspaceActions().find((a) => a.id === id))?.run()
+  (byId.get(id) ?? workspaceActions().find((a) => a.id === id) ?? exampleActions().find((a) => a.id === id))?.run()
 }
 
 const symbols: Record<string, string> = { Cmd: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃' }
@@ -130,12 +133,17 @@ const item = (a: Action) => {
 }
 const line = { type: 'separator' }
 
+const openExampleMenu = (it: (id: string) => any) => {
+  const list = exampleActions().map(item)
+  return { label: 'Open Example', submenu: [...(list.length ? list : [{ label: 'No examples found', enabled: false }]), line, it('file.games')] }
+}
+
 export function menuTemplate(on = os()) {
   const it = (id: string) => item(action(id))
   const mac = on === 'mac'
   return [
     ...(mac ? [{ label: 'KEEL', submenu: [{ role: 'about' }, line, it('settings'), line, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, line, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [it('file.new'), it('file.open'), it('file.close'), line, it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
+    { label: 'File', submenu: [it('file.new'), it('file.open'), openExampleMenu(it), it('file.close'), line, it('file.saveAs'), it('file.reveal'), line, ...(on === 'win' ? [it('settings'), line] : []), { role: mac ? 'close' : 'quit' }] },
     { label: 'Edit', submenu: [it('edit.undo'), it('edit.redo'), line, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, ...(on === 'lin' ? [line, it('settings')] : [])] },
     { label: 'Scene', submenu: [it('scene.overlay')] },
     { label: 'Build', submenu: [it('build.play'), it('build.pause'), it('build.step'), it('build.build'), it('build.maximize'), it('build.tests')] },
@@ -178,5 +186,6 @@ export function startActions() {
   bindKeys(window)
   dockHooks.float = bindKeys
   ipc.on('command', (_e: unknown, id: string) => runAction(id))
+  loadExamples() // for File › Open Example
   effect(() => { ipc.send('menu-set', menuTemplate()) })
 }

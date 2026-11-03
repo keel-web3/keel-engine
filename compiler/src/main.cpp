@@ -54,7 +54,6 @@ static const char* const kHelp =
     "molten lsp                                 the language server, over stdio: diagnostics, fixes, format, definition,\n"
     "                                           references, rename, hover, outline and completion\n"
     "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"
-    "molten sections ENTRY [--json]            each `target` section the game and its modules write: file, lines, fix fields\n"
     "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
@@ -94,8 +93,9 @@ static const char* const kHelp =
     "                                           --proved names what vectors hold, --strict fails on a refusal\n"
     "                                           each converted fn runs against its source; --no-verify skips that, --include finds headers\n"
     "molten targets [ENTRY] [--facts] [--where F] [--check] [--json]   each target, its class, toolchain and what's proven; ENTRY: the\n"
-    "                                           sections each takes; --facts: its hardware; --where: the targets a filter reaches;\n"
-    "                                           each says whether the project here is deterministic on it, and why\n"
+    "                                           sections each takes, and each as written with its fix fields; --facts: its hardware;\n"
+    "                                           --where: the targets a filter reaches; each says whether the project here is\n"
+    "                                           deterministic on it, and why\n"
     "molten tools install|list|remove|update [TARGET] [--role toolchain|tester|player] [--json]   a target's pinned toolchain, tester\n"
     "                                           and player, in ~/.keel/tools or KEEL_TOOLS_DIR; install takes the toolchain and tester,\n"
     "                                           --role player the emulator a person plays in; build --target installs what's missing\n"
@@ -770,7 +770,6 @@ int main(int argc, char** argv) {
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);
   if (command == "art") return run_art(args);
-  if (command == "sections") return run_sections(args);
   if (command == "tools") return run_tools(args);
   if (command == "play") return run_play(args);
   if (command == "agents") return run_agents(args);

@@ -11,6 +11,7 @@ const { makePlay } = require('./play.cjs')
 const { makeSetup, gameList } = require('./setup.cjs')
 const { makeProjects, nameOf } = require('./projects.cjs')
 const { makeWork, defaultNotes } = require('./work.cjs')
+const { makeLsp } = require('./lsp.cjs')
 
 if (process.env.KEEL_E0_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox') // containers only
 const startedAt = Date.now()
@@ -105,12 +106,39 @@ const server = net.createServer((s) => {
 // Molten's geometry. Each object with `art` names a recipe: `molten parts` builds it, and the viewport reads the files.
 const moltenExe = env.KEEL_MOLTEN || path.join(__dirname, '..', '..', 'compiler', 'build', process.platform === 'win32' ? 'molten.exe' : 'molten')
 const moltenFile = (name) => [path.join(core.project, name), path.join(__dirname, '..', '..', 'compiler', 'examples', name)].find((f) => fs.existsSync(f)) // the fixture borrows the compiler's ship
+/** Runs a command in a process group of its own, and stops the whole group after `ms`, or when the app quits, so the
+ *  compilers `molten parts` starts are never left behind. */
+const groups = new Set()
+function runGroup(exe, args, ms) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let out = '', err = ''
+    const stop = () => { try { if (process.platform === 'win32') child.kill(); else process.kill(-child.pid, 'SIGKILL') } catch {} }
+    groups.add(stop)
+    const late = setTimeout(() => { stop(); reject(new Error(`${path.basename(exe)} ${args[0]} took over ${ms / 1000} s and was stopped`)) }, ms)
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { err += d })
+    child.on('error', (e) => { clearTimeout(late); groups.delete(stop); reject(e) })
+    child.on('exit', (code) => {
+      clearTimeout(late)
+      groups.delete(stop)
+      if (code === 0) resolve(out)
+      else reject(new Error(err.trim().split('\n')[0] || `${path.basename(exe)} ${args[0]} failed`))
+    })
+  })
+}
+app.on('will-quit', () => { for (const stop of groups) stop() })
 const loaded = new Set()
-async function loadAsset(art) {
+const loading = new Map() // key -> the one load under way, so a reconnect waits for it rather than starting another
+function loadAsset(art) {
   const args = Object.entries(art).filter(([k]) => k !== 'file' && k !== 'recipe')
   const prefix = `${art.recipe}(${args.map(([k, v]) => `${k}: ${v}`).join(', ')})`
   const key = prefix.replace(/[^a-z0-9]+/gi, '-')
-  if (loaded.has(key)) return key
+  if (loaded.has(key)) return Promise.resolve(key)
+  if (!loading.has(key)) loading.set(key, buildAsset(art, args, prefix, key).finally(() => loading.delete(key)))
+  return loading.get(key)
+}
+async function buildAsset(art, args, prefix, key) {
   const dir = path.join(core.project, '.keel', 'local', 'assets'), bin = path.join(dir, `${key}.art`), list = path.join(dir, `${key}.txt`)
   fs.mkdirSync(dir, { recursive: true })
   // `molten parts` needs a C++ compiler at hand. Where there's none, use what the project baked on a machine that has one.
@@ -119,7 +147,7 @@ async function loadAsset(art) {
   if (fs.existsSync(moltenExe) && process.platform === 'darwin') {
     const file = moltenFile(art.file)
     if (!file) throw new Error(`no Molten file ${art.file}`)
-    const { stdout } = await run(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], { maxBuffer: 1 << 24 })
+    const stdout = await runGroup(moltenExe, ['parts', art.recipe, file, ...args.flatMap(([k, v]) => [`--${k}`, String(v)]), '--json', '--art', bin], 60000)
     parts = JSON.parse(stdout)
   } else {
     if (!fs.existsSync(`${baked}.art`)) throw new Error(`${key} isn't baked for this machine`)
@@ -234,9 +262,14 @@ function connectCore(info, run) {
   })
 }
 
+/** A game with no scene of its own opens playing its replay in the viewport, so it shows what it is. */
+const watchOnOpen = (dir) => !!dir && env.KEEL_WATCH_ON_OPEN !== '0' && !fs.existsSync(path.join(dir, 'scene.json')) && !!play.defaultReplay()
+
 async function openCore(dir) {
   const run = ++core.run
   core.project = dir
+  play.targets().then((r) => toUi('play-list', r), () => {}) // Targets reads the new project's game
+  if (watchOnOpen(dir)) play.watch().then((r) => { if (r?.error && core.project === dir) toUi('play-state', { id: '', state: 'failed', message: r.error }) }, () => {})
   if (!dir) { core.up = false; core.error = ''; coreChanged(); return }
   core.up = false
   core.error = ''
@@ -323,6 +356,14 @@ const play = makePlay({
 })
 const setup = makeSetup({ play, userData: app.getPath('userData') })
 const projects = makeProjects({ play, settings: () => settings, saveSettings })
+// The code view's language server: Molten's own diagnostics, hover, outline and definitions.
+const lsp = makeLsp({ exe: () => play.moltenExe, env: () => play.moltenEnv(), modulePaths: () => play.moltenEnv().MOLTEN_PATH.split(path.delimiter), tell: (d) => toUi('lsp-diagnostics', d) })
+const lspFile = (file) => setup.source(file).file ? file : null // the game's own files only
+ipcMain.handle('lsp-check', async (_e, file) => { try { return lspFile(file) ? { diagnostics: await lsp.check(file) } : { error: 'Not a file of this game' } } catch (e) { return { error: e.message } } })
+ipcMain.handle('lsp-hover', async (_e, file, line, col) => { try { return lspFile(file) ? await lsp.hover(file, line, col) : null } catch { return null } })
+ipcMain.handle('lsp-symbols', async (_e, file) => { try { return lspFile(file) ? await lsp.symbols(file) : [] } catch { return [] } })
+ipcMain.handle('lsp-definition', async (_e, file, line, col) => { try { return lspFile(file) ? await lsp.definition(file, line, col) : null } catch { return null } })
+app.on('will-quit', () => lsp.stop())
 // The Work view reads KEEL's own repo and the sessions' notes. Developer mode only.
 const work = makeWork({ repo: env.KEEL_WORK_REPO || path.join(__dirname, '..', '..'), notesRoot: () => settings.notesDir || defaultNotes() })
 ipcMain.handle('work-branches', () => work.branches())
@@ -337,7 +378,7 @@ ipcMain.handle('work-notes-pick', async () => {
 ipcMain.on('work-open', (_e, file) => { if (/\.(md|png|jpe?g|gif|webp)$/i.test(file ?? '') && path.resolve(file).startsWith(path.resolve(settings.notesDir || defaultNotes()))) shell.openPath(file) })
 ipcMain.handle('play-targets', () => play.targets())
 // The game this project plays, and the ones it could.
-ipcMain.handle('game-list', async () => ({ ...gameList({ play, recent: settings.recentGames }), current: (await play.targets()).entry ?? null }))
+ipcMain.handle('game-list', async () => ({ ...(await gameList({ play, projects, recent: settings.recentGames })), current: (await play.targets()).entry ?? null }))
 ipcMain.handle('game-open', async (_e, entry) => {
   if (!entry.startsWith('@')) saveSettings({ recentGames: [entry, ...(settings.recentGames ?? []).filter((e) => e !== entry)].slice(0, 8) })
   const r = await play.openGame(entry)
@@ -360,10 +401,16 @@ ipcMain.handle('setup-layers', (_e, id) => setup.layers(id))
 ipcMain.handle('setup-preview', (_e, id, change) => setup.preview(id, change))
 ipcMain.handle('setup-apply', async (_e, token) => { const r = setup.apply(token); if (r.ok) toUi('play-list', await play.targets()); return r })
 ipcMain.handle('setup-fit', (_e, id, token) => setup.fit(id, token))
+ipcMain.handle('setup-covers', (_e, scope, id) => setup.covers(scope, id))
+ipcMain.handle('setup-pipelines', () => setup.pipelines())
 ipcMain.handle('setup-source', (_e, file) => setup.source(file))
 ipcMain.on('setup-reveal', (_e, file) => { if (/\.(json|mol)$/.test(file ?? '')) shell.showItemInFolder(file) })
 ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })
 ipcMain.handle('play-start', (_e, id, how) => play.start(id, how))
+ipcMain.handle('play-watch', () => play.watch())
+ipcMain.handle('play-live', () => play.live())
+ipcMain.handle('game-snapshot', (_e, frame) => play.snapshot(frame))
+ipcMain.handle('game-support', () => play.support())
 ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
 ipcMain.handle('play-devices', (_e, fresh) => play.devices(fresh))

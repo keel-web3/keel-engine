@@ -7,7 +7,7 @@ import type { Side } from './draw'
 export type Need = { name: string; bytes: number; role: string }
 export type Machine = {
   id: string; label: string; cls: string; section: string | null; sections: string[] | null; sectionNote: string | null; ready: boolean; why: string; on: boolean; locked: boolean; elsewhere: boolean; noBlock: boolean
-  need: Need[]; emulator: { name: string; exe: string } | null; proven: string[]; tester: string | null
+  need: Need[]; emulator: { name: string; exe: string; fetch?: { name: string; bytes: number }; why?: string } | null; viewport?: boolean; viewportWhy?: string | null; proven: string[]; tester: string | null
   testerFiles: { file: string; have: boolean }[]; testerFolder: string | null
 }
 export type Art = {
@@ -27,22 +27,25 @@ export function pick(id: string) {
 
 export async function loadMachines() {
   const l = await ipc.invoke('play-targets')
-  entry = l?.entry ?? null
+  entry = l?.file ?? null
   listError.value = l?.error ?? ''
   machines.value = l?.targets ?? []
 }
-/** The game the targets are read for. Another game, or a change to this one, makes every target's answers stale. */
+/** The game file the targets are read for. Another game, or another project's, makes every target's answers stale. */
 let entry: string | null | undefined
 export function forgetGame() {
   arts.value = {}
   layers.value = {}
   fits.value = {}
 }
-ipc.on('play-list', (_e: unknown, l: { targets?: Machine[]; entry?: string | null }) => {
+ipc.on('play-list', (_e: unknown, l: { targets?: Machine[]; file?: string | null }) => {
   if (!l?.targets) return
   machines.value = l.targets
-  if (entry !== undefined && l.entry !== entry) forgetGame()
-  entry = l.entry ?? null
+  const again = entry !== undefined && (l.file ?? null) !== entry
+  entry = l.file ?? null
+  if (!again) return
+  forgetGame()
+  if (picked.value) { loadLayers(picked.value); loadArt(picked.value) } // what's showing, read for the new game
 })
 
 /** Each target's art, made once a session (Molten makes it in a fraction of a second). */
@@ -91,7 +94,8 @@ export async function checkFit(id: string, token?: string) {
 
 /** The source view: a file of the game and the line to show. */
 export const source = state<{ file: string; line: number; at: number } | null>(null)
-export function showSource(file: string, line: number) {
+/** Opens a file at a line in the Source panel, or in another that shows source, such as Code. */
+export function showSource(file: string, line: number, panel = 'Source') {
   source.value = { file, line, at: Date.now() }
-  revealPanel('Source')
+  revealPanel(panel)
 }
