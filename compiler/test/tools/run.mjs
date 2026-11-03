@@ -349,6 +349,10 @@ if (process.platform === 'darwin') {
   check('gbc installs here, with a size, and its player isn\'t in it', gbc.installed === false && gbc.downloadBytes === build && gbc.downloadBytes > 10e6 && gbc.downloadSizeKnown === true, JSON.stringify(gbc))
   const sameboy = gbc.tools.find((t) => t.role === 'player')
   check('gbc\'s player is SameBoy\'s own Mac app here, and pinned for no Linux', process.platform === 'darwin' ? sameboy.state === 'missing' && sameboy.bytes === 4826893 : sameboy.state === 'elsewhere', JSON.stringify(sameboy))
+  // One ares serves every machine it plays, so its pins match across their profiles.
+  const players = Object.fromEntries(['gb', 'nes', 'sms', 'gg', 'md', 'snes', 'gba'].map((id) => [id, real(id).tools.find((t) => t.role === 'player')]))
+  check('the tiles machines pin a player each', Object.entries(players).map(([id, p]) => `${id}:${p?.id}@${p?.version}`).join() === 'gb:sameboy@1.0.4,nes:ares@148,sms:ares@148,gg:ares@148,md:ares@148,snes:ares@148,gba:mgba@0.10.5', JSON.stringify(players))
+  check('ares is the same pin on each', new Set(['nes', 'sms', 'gg', 'md', 'snes'].map((id) => JSON.stringify(players[id]))).size === 1)
   const wiiu = real('wiiu')
   check('a PC tester reads as the PC\'s', process.platform === 'linux' || wiiu.tools.find((t) => t.id === 'cemu').state === 'elsewhere', JSON.stringify(wiiu.tools))
 }
