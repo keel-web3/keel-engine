@@ -372,3 +372,35 @@
 .wk figure{margin:0;display:flex;flex-direction:column;gap:2px;cursor:pointer}
 .wk figure img{width:100%;background:var(--sunk);image-rendering:pixelated}
 .wk figcaption{font-size:10px;color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The Pipelines matrix. */
+.pl-pb{display:flex;flex-direction:column;min-height:0}
+.pl-where{flex:1;min-width:180px;height:20px;background:var(--sunk);color:var(--tx);border:1px solid var(--line);border-radius:2px;padding:0 6px;font-size:11px}
+.pl-scope{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px}
+.pl-scope .btn{margin-left:auto}
+.pl-note{padding:8px}
+.pl-wrap{overflow:auto;flex:1;min-height:0}
+.pl{border-collapse:collapse;font-size:11px}
+.pl th,.pl td{padding:2px 3px;border-bottom:1px solid var(--line);white-space:nowrap}
+.pl thead th{position:sticky;top:0;background:var(--surf);z-index:1}
+.pl thead tr:nth-child(2) th{top:21px}
+.pl-cls{font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;border-left:1px solid var(--line2)}
+.pl-t button{background:none;color:var(--tx2);font:500 10px var(--mono);padding:0 2px}
+.pl-t.in button{color:var(--ac2)}
+.pl-t.over button{color:#ff8a8a}
+.pl-k{position:sticky;left:0;background:var(--surf);text-align:left;max-width:220px;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:var(--tx2)}
+.pl-group th{text-align:left;font:600 10px var(--mono);color:var(--tx3);text-transform:uppercase;padding-top:8px}
+.pl-c{text-align:center}
+.pl-c.in{background:var(--acs)}
+.pl-none{color:var(--tx3);opacity:.5}
+.pl-chip{display:inline-block;height:16px;padding:0 4px;border-radius:2px;font:500 10px/16px var(--mono);background:var(--raise);color:var(--tx2)}
+.pl-chip.forced{background:none;color:var(--tx3);border:1px dashed var(--line2)}
+.pl-chip.all{background:#3a3f4a;color:var(--tx)}
+.pl-chip.group{background:#2f4a3c;color:#a6e3bf}
+.pl-chip.class{background:var(--acs);color:var(--ac2)}
+.pl-chip.machine{background:#4a3a2a;color:#ffc98a}
+.pl-chip.need{outline:1px solid currentColor}
+.pl-chip.check{opacity:.55}
+.sc{flex-wrap:wrap}
+.sc-where{display:flex;align-items:center;gap:4px}
+.sc-where input.mono{width:200px;height:20px;background:var(--sunk);color:var(--tx);border:1px solid var(--line);border-radius:2px;padding:0 6px;font-size:11px}
+.sc-reach{flex-basis:100%;margin:2px 0 0;font-size:11px}

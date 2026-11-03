@@ -9,7 +9,7 @@ import { launch, newProject, quit } from './launch.mjs'
 
 const examples = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'compiler', 'examples')
 const shots = process.env.KEEL_SETUP_SHOTS // a folder to save the panels' pictures in, for a person to look at
-let app, page, p, early, tiles
+let app, page, p, early, tiles, scoped
 
 test.beforeAll(async () => {
   p = newProject()
@@ -17,6 +17,8 @@ test.beforeAll(async () => {
   tiles = path.join(p.project, 'gbc_game.mol')
   fs.copyFileSync(path.join(examples, 'early3d_game.mol'), early)
   fs.copyFileSync(path.join(examples, 'gbc_game.mol'), tiles)
+  scoped = path.join(p.project, 'scope_game.mol')
+  fs.copyFileSync(path.join(examples, 'scope_game.mol'), scoped)
   fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'flight.mol', targets: ['browser'], default: 'browser' }))
   ;({ app, page } = await launch(p))
   await page.locator('.tab[data-view=targets]').click()
@@ -85,7 +87,9 @@ test('a fix changed for one machine is tried on a copy first, with its diff, its
   const row = setup().getByTestId('setup-final').getByTestId('setup-fix-player')
   await row.getByTestId('setup-change').click()
   const edit = row.getByTestId('setup-edit')
-  await expect(edit.getByTestId('setup-scope-machine')).toBeChecked() // this machine is the default
+  await expect(edit.getByTestId('setup-scope-all')).toBeChecked() // every target is the default
+  await edit.getByTestId('setup-scope-machine').check()
+  await expect(edit.getByTestId('scope-reach')).toHaveText('Reaches 1: PlayStation')
   // A rule the compiler holds: far away keeps no more than up close.
   await edit.getByTestId('setup-edit-far').fill('999')
   await expect(edit.getByTestId('setup-problem')).toContainText('Far away')
@@ -108,6 +112,37 @@ test('a fix changed for one machine is tried on a copy first, with its diff, its
   // The class's line is untouched, so N64 keeps it.
   await choose('n64')
   await expect(setup().getByTestId('setup-final').getByTestId('setup-fix-player')).toContainText('mesh 240')
+})
+
+test('a scope wider than a class: a group section, the targets it reaches, and the scope remembered', async () => {
+  await open(early)
+  await choose('ps1')
+  const row = setup().getByTestId('setup-final').getByTestId('setup-fix-player')
+  await row.getByTestId('setup-change').click()
+  const edit = row.getByTestId('setup-edit')
+  await edit.getByTestId('setup-scope-3d').check()
+  await expect(edit.getByTestId('scope-reach')).toContainText('Nintendo 64')
+  await expect(edit.getByTestId('scope-reach')).not.toContainText('Game Boy')
+  await edit.getByTestId('setup-scope-where').check()
+  await edit.getByTestId('scope-filter').fill('bits <= 8 and height <= 240')
+  await edit.getByTestId('scope-filter').press('Enter')
+  await expect(edit.getByTestId('scope-reach')).toContainText('Game Boy')
+  await expect(edit.getByTestId('scope-reach')).not.toContainText('PlayStation')
+  await edit.getByTestId('scope-filter').fill('bogus <= 8')
+  await edit.getByTestId('scope-filter').press('Enter')
+  await expect(edit.getByTestId('scope-reach')).toContainText('bogus')
+  await edit.getByTestId('setup-scope-3d').check()
+  await edit.getByTestId('setup-edit-mesh').fill('180')
+  await edit.getByTestId('setup-try').click()
+  const pv = row.getByTestId('setup-preview')
+  await expect(pv).toContainText('Adds a target 3d section', { timeout: 30000 })
+  await expect(pv.getByTestId('setup-diff').locator('.su-d.add').first()).toContainText('target 3d {')
+  await expect(pv.getByTestId('setup-covers')).toContainText('Nintendo 64')
+  await shot('scope-3d-preview')
+  await pv.getByRole('button', { name: 'Back' }).click()
+  await row.getByRole('button', { name: 'Cancel' }).click()
+  await row.getByTestId('setup-change').click()
+  await expect(row.getByTestId('setup-scope-3d')).toBeChecked()
 })
 
 test('a game that writes old section names is offered a rename before a class section goes beside them', async () => {
@@ -195,4 +230,43 @@ test('the space game opens from the private repo, by layer, and nothing of it is
   await expect(setup().getByTestId('setup-game-class')).toBeVisible()
   await shot('space-ps1')
   expect(fs.readFileSync(game, 'utf8')).toBe(before)
+})
+
+test('Pipelines: every target against what each section sets, a scope picked there, and Setup taking it', async () => {
+  await open(scoped)
+  await page.locator('.dtab', { hasText: /^Pipelines$/ }).click()
+  const pl = page.getByTestId('pipelines')
+  const speed = (id) => pl.getByTestId(`pl-const SCOUT_SPEED-${id}`)
+  await expect(pl.getByTestId('pl-scope-all')).toBeVisible()
+  await pl.getByTestId('pl-scope-all').click()
+  await expect(speed('ps1')).toHaveText('ps1', { timeout: 20000 }) // its own section wins over target 3d
+  await expect(speed('n64')).toHaveText('3d')
+  await expect(speed('gbc')).toHaveText('where')
+  await expect(speed('snes')).toHaveText('—')
+  await expect(pl.getByTestId('pl-require hud_colour-snes')).toHaveText('required')
+  await expect(speed('ps1')).toHaveAttribute('title', /scope_game\.mol:50/)
+  await shot('pipelines-all', pl)
+  // A group: only its targets show.
+  await pl.getByTestId('pl-scope-3d').click()
+  await expect(pl.getByTestId('pl-reach')).toContainText('targets')
+  await expect(pl.getByTestId('pl-col-ps1')).toBeVisible()
+  await expect(pl.getByTestId('pl-col-gbc')).toHaveCount(0)
+  // A filter on the facts.
+  await pl.getByTestId('pl-filter').fill('bits <= 8 and height <= 240')
+  await pl.getByTestId('pl-filter').press('Enter')
+  await expect(pl.getByTestId('pl-reach')).toContainText('5 targets')
+  await expect(pl.getByTestId('pl-col-gbc')).toBeVisible()
+  await expect(pl.getByTestId('pl-col-ps1')).toHaveCount(0)
+  await shot('pipelines-filter', pl)
+  // A cell opens its line.
+  await speed('gbc').click()
+  await expect(page.getByTestId('source').locator('.cl.hit')).toContainText('const SCOUT_SPEED: i32 = 2')
+  // The scope goes to Setup for the next change.
+  await pl.getByTestId('pl-use').click()
+  await choose('gbc')
+  const row = setup().getByTestId('setup-final').getByTestId('setup-fix-player')
+  if (await row.count()) {
+    await row.getByTestId('setup-change').click()
+    await expect(row.getByTestId('setup-scope-where')).toBeChecked()
+  }
 })

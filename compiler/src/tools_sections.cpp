@@ -1,5 +1,6 @@
 // `molten sections ENTRY`: every `target` section a game and its modules write, where each is, and its fix lines one
 // field at a time, so a tool can show which section set a value and write a change back to its line.
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 
@@ -7,6 +8,7 @@
 #include "json_read.hpp"
 #include "project.hpp"
 #include "target.hpp"
+#include "target_groups.hpp"
 #include "targets.hpp"
 #include "tools.hpp"
 
@@ -36,6 +38,7 @@ const char* piece_word(DK k) {
     case DK::Screen: return "screen";
     case DK::Always: return "always";
     case DK::Anim: return "anim";
+    case DK::Require: return "require";
     case DK::TypeStruct:
     case DK::TypeEnum: return "type";
     default: return "piece";
@@ -91,7 +94,18 @@ int run_sections(const Args& a) {
           if (c.cut == d->name) classes.items.push_back(json_text(c.id));
         }
       }
-      if (classes.items.empty()) s.set("machine") = json_text(d->name);
+      // Its layer, weakest first: all, a group or filter, a class, a machine. And the targets it reaches.
+      bool wide = d->name == "where" || is_group(d->name);
+      if (classes.items.empty() && !wide) s.set("machine") = json_text(d->name);
+      s.set("layer") = json_text(d->name == "all" ? "all" : wide ? "group" : !classes.items.empty() ? "class" : "machine");
+      if (wide && d->name != "all") s.set("filter") = json_text(d->name == "where" ? d->filter : group_filter(d->name));
+      JsonValue& reaches = s.set("reaches");
+      reaches.kind = JsonValue::Arr;
+      for (const TargetProfile& t : target_list().targets) {
+        bool in = wide ? scope_reaches(d->name, d->filter, t) : classes.items.empty() ? t.id == d->name
+                                                                                 : std::any_of(classes.items.begin(), classes.items.end(), [&](const JsonValue& c) { return c.text == t.cls; });
+        if (in) reaches.items.push_back(json_text(t.id));
+      }
       s.set("module") = json_text(m->name);
       s.set("file") = json_text(at.string());
       s.set("shared").kind = JsonValue::Bool;
