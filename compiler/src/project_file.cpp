@@ -303,6 +303,16 @@ std::string engine_folder() {
   return "";
 }
 
+std::string private_folder() {
+  std::error_code ec;
+  if (const char* env = std::getenv("KEEL_PRIVATE_DIR"); env != nullptr && *env != 0) return env;
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != 0) {
+    fs::path linked = fs::path(home) / ".keel" / "private";
+    if (fs::is_directory(linked, ec)) return fs::weakly_canonical(linked, ec).string();
+  }
+  return "";
+}
+
 const char* const kEngineHelp =
     "molten looks for the engine (its recipes/targets and compiler/examples) in KEEL_ENGINE, then the checkout it was "
     "built in, then ~/.keel/engine: set KEEL_ENGINE, or link ~/.keel/engine to a keel-engine checkout";

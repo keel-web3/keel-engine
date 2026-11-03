@@ -54,6 +54,8 @@ std::string module_path(const ProjectFile& project, const std::string& name);
 std::string engine_folder();
 // What to tell someone when there's no engine: where molten looked, and how to point it at one.
 extern const char* const kEngineHelp;
+// The private companion (licensed packs, its games): KEEL_PRIVATE_DIR, else ~/.keel/private, else empty.
+std::string private_folder();
 
 // `${NAME}` replaced by the environment's NAME, and `${NAME:-text}` by text when NAME isn't set. Sets `error` and
 // returns empty when a NAME with no fallback isn't set.

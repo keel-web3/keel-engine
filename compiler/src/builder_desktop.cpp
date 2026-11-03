@@ -139,7 +139,7 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
     // rsync keeps times, so the PC rebuilds only what changed.
     fs::path pack = tree / "pc";
     for (const char* dir : {"glue", "pub", "priv"}) fs::create_directories(pack / dir, ec);
-    const std::string priv = env_or("KEEL_PRIVATE_DIR", "");
+    const std::string priv = private_folder();
     const std::string sync = "rsync -a --delete --exclude=.git '--exclude=._*' --exclude=.DS_Store ";
     std::string stage = sync + shell_quote(native.string()) + "/ " + shell_quote((pack / "pub/native").string()) + "/ && " +
                         sync + shell_quote(sdl_source()) + "/ " + shell_quote((pack / "sdl").string()) + "/ && " +

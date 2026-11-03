@@ -237,7 +237,8 @@ struct Example {
   std::string id, title, text, folder, thumbnail, manifest;
 };
 
-// examples.json files: KEEL_EXAMPLES (a colon list of files or folders), then the companion's games/examples.json,
+// examples.json files: KEEL_EXAMPLES (a colon list of files or folders), then the companion's games/examples.json (KEEL_PRIVATE_DIR or
+// ~/.keel/private),
 // then the engine's.
 std::vector<Example> examples() {
   std::vector<std::string> manifests;
@@ -252,7 +253,7 @@ std::vector<Example> examples() {
       if (!item.empty()) add(item);
     }
   }
-  if (const char* priv = std::getenv("KEEL_PRIVATE_DIR"); priv != nullptr && *priv != 0) add(std::string(priv) + "/games");
+  if (std::string priv = private_folder(); !priv.empty()) add(priv + "/games");
   if (std::string engine = engine_folder(); !engine.empty()) add(engine + "/games");
   std::vector<Example> out;
   std::set<std::string> ids;
@@ -292,7 +293,7 @@ int run_examples(const Args& a) {
     std::fputs((out + "]}\n").c_str(), stdout);
   } else {
     for (const Example& x : list) std::printf("%-12s %s: %s\n", x.id.c_str(), x.title.c_str(), x.text.c_str());
-    if (list.empty()) std::puts("no examples: set KEEL_EXAMPLES or KEEL_PRIVATE_DIR to a folder with an examples.json");
+    if (list.empty()) std::puts("no examples: set KEEL_EXAMPLES or KEEL_PRIVATE_DIR (or link ~/.keel/private) to a folder with an examples.json");
   }
   return 0;
 }

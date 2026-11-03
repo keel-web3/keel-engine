@@ -212,9 +212,9 @@ std::vector<std::string> pack_roots() {
       if (!one.empty()) out.push_back(one);
     }
   }
-  if (const char* env = std::getenv("KEEL_PRIVATE_DIR")) {
+  if (std::string priv = private_folder(); !priv.empty()) {
     std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(fs::path(env) / "packs", ec)) out.push_back(entry.path().string());
+    for (const auto& entry : fs::directory_iterator(fs::path(priv) / "packs", ec)) out.push_back(entry.path().string());
   }
   return out;
 }
