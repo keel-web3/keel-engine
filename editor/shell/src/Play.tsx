@@ -8,7 +8,7 @@ import { ipc, status } from './store'
 type Need = { name: string; bytes: number; role: string }
 type Target = {
   id: string; label: string; on: boolean; ready: boolean; why: string; devices: 'ios' | 'android' | null; device: string | null
-  need: Need[]; elsewhere: boolean; noBlock: boolean; emulator: { name: string; exe: string } | null
+  need: Need[]; elsewhere: boolean; noBlock: boolean; emulator: { name: string; exe: string; fetch?: { name: string; bytes: number }; why?: string } | null
 }
 type Device = { id: string; label: string; detail: string; kind: string; on: boolean; ready: boolean; why?: string }
 type List = { entry: string | null; default: string; playing: string | null; targets: Target[]; error?: string }
@@ -114,12 +114,12 @@ const mb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB
 /** Under a target that's on: why it can't play yet, what to install, where it builds, and what it plays in. */
 function Note({ t }: { t: Target }) {
   const total = () => t.need.reduce((a, x) => a + x.bytes, 0)
-  const where = () => t.emulator ? (t.emulator.exe ? `Plays in ${t.emulator.name}` : `${t.emulator.name} isn't installed on this computer, so Build makes the file only`) : ''
+  const where = () => !t.emulator ? '' : t.emulator.exe ? `Plays in ${t.emulator.name}` : t.emulator.fetch ? `Play gets ${t.emulator.fetch.name}${t.emulator.fetch.bytes ? ` (${mb(t.emulator.fetch.bytes)})` : ''} the first time` : `${t.emulator.why || 'Nothing plays this here yet'}, so Build makes the file only`
   return (
     <div class="pm-note" data-target={t.id} data-testid={`note-${t.id}`}>
       {!t.ready && <div class="pm-why">{t.why}</div>}
       {t.ready && t.elsewhere && <div>Builds on the PC</div>}
-      {where() && <div class={t.emulator!.exe ? '' : 'dim3'}>{where()}</div>}
+      {where() && <div class={t.emulator!.exe ? '' : 'dim3'} data-testid={`play-where-${t.id}`}>{where()}</div>}
       {t.need.length > 0 && (
         <button class="pm-install" data-testid={`install-${t.id}`} disabled={!!installing.value} title={t.need.map((x) => `${x.name} (${mb(x.bytes)})`).join('\n')} onClick={() => install(t)}>
           {installing.value === t.id ? <><i class="spin" /> Installing…</> : `Install ${t.need.map((x) => x.name.replace(/ [\d.]+$/, '')).join(' and ')}${total() ? ` · ${mb(total())}` : ''}`}

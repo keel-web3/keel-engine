@@ -57,6 +57,19 @@ function emulatorFor(tester) {
   const exe = (e.env && process.env[e.env]) || (e[process.platform] || []).find((p) => fs.existsSync(p)) || ''
   return { name: exe.endsWith('mupen64plus') ? 'mupen64plus' : e.name, exe }
 }
+/** What plays a console target's build here: Molten's own player when it has one, else the tester's emulator app.
+ *  `fetch` is set when Molten can install the player, so Play gets it first. */
+function playerFor(t) {
+  const p = (t.tools ?? []).find((x) => x.role === 'player')
+  const named = emulators[t.tester]?.env && process.env[emulators[t.tester].env] // an env var naming one wins
+  if (named) return emulatorFor(t.tester)
+  if (p?.state === 'installed' && p.exe && fs.existsSync(p.exe)) return { name: p.name, exe: p.exe }
+  const e = emulatorFor(t.tester)
+  if (e?.exe) return e
+  if (p && (p.state === 'missing' || p.state === 'stale' || p.state === 'installed')) return { name: p.name, exe: '', fetch: { name: `${p.name} ${p.version ?? ''}`.trim(), bytes: p.bytes ?? 0 } }
+  if (p) return { name: p.name, exe: '', why: p.why || `${p.name} doesn't run on this computer` }
+  return e ? { ...e, why: `No player for ${t.label} on this computer yet` } : null
+}
 // Targets whose game must say how it reaches them, in a `target ID { }` block. Bigger machines take the game as it is.
 const needsBlock = (cls) => cls !== 'modern-gpu' && cls !== 'browser'
 // KEEL's own games with each class's section, shown when the project's game doesn't have one yet.
@@ -164,7 +177,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     // What Play needs fetched: the toolchain, when the builder can't find one of its own (testers serve the replay gate, not Play).
     const need = t.present === 'missing' ? tools.filter((x) => x.role === 'toolchain' && (x.state === 'missing' || x.state === 'stale')) : []
     const elsewhere = !!t.present?.startsWith('on the PC')
-    const emu = needsBlock(t.class) ? emulatorFor(t.tester) : null
+    const emu = needsBlock(t.class) ? playerFor(t) : null
     const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: !!t.section && !t.sections?.length }
     if (t.locked) return { ...out, ready: false, why: 'Needs its private pack' }
     if (t.builder === 'none') return { ...out, ready: false, why: 'No builder yet' }
@@ -197,9 +210,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
 
   /** Installs what a target needs with `molten tools install`, saying how far it's got in the Console. */
-  function install(id) {
+  function install(id, role) {
     return new Promise((resolve) => {
-      const child = spawn(moltenExe, ['tools', 'install', id, '--json'], { env: { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter) } })
+      const child = spawn(moltenExe, ['tools', 'install', id, ...(role ? ['--role', role] : []), '--json'], { env: { ...process.env, MOLTEN_PATH: [project(), examples].join(path.delimiter) } })
       let error = ''
       const shown = new Map()
       lines(child.stdout, (line) => {
@@ -267,10 +280,9 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { id, window: w, stop: () => { if (!w.isDestroyed()) w.close(); server.close() } }
   }
 
-  function inEmulator(id, tester, rom) {
-    const e = emulatorFor(tester)
+  function inEmulator(id, e, rom) {
     const exe = e?.exe
-    if (!exe) return { error: e ? `${e.name} isn't installed on this computer: install it to play here. The build is at ${rom}` : `No emulator to play this target here yet. The build is at ${rom}` }
+    if (!exe) return { error: `${e?.why || `Nothing plays this target here yet`}. The build is at ${rom}` }
     const child = spawn(exe, [rom], { stdio: ['ignore', 'pipe', 'pipe'] })
     talk(child, id)
     const me = { id, stop: () => child.kill() }
@@ -292,7 +304,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
 
   // Play inside the editor: the app draws into a file the Game panel reads, and takes keys and clicks on stdin.
-  function inEditor(id, app) {
+  /** `watching` plays the replay the build took instead of a fresh game. */
+  function inEditor(id, app, watching = false) {
     if (!app.endsWith('.app')) return { error: 'This target can\'t play inside the editor yet: use Build' }
     const bin = path.join(app, 'Contents', 'MacOS')
     const exe = path.join(bin, fs.readdirSync(bin)[0])
@@ -301,7 +314,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     // A fresh game every Play, with saves of its own, so the player's real saves are left alone and the tape replays exactly.
     const saves = path.join(userData, 'play', `saves-${id}`)
     fs.rmSync(saves, { recursive: true, force: true })
-    const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, KEEL_NO_REPLAY: '1', KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames, KEEL_SAVE_DIR: saves } })
+    const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...(watching ? {} : { KEEL_NO_REPLAY: '1' }), KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames, KEEL_SAVE_DIR: saves } })
     child.stdin.on('error', () => {})
     talk(child, id)
     const me = { id, frames, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }
@@ -325,7 +338,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
 
   /** Play runs inside the editor where the target can; Build (`build: true`) always makes the target's own build and opens it. */
-  async function start(id, { build = false } = {}) {
+  async function start(id, { build = false, replay: watching = false } = {}) {
     stop()
     const mine = run
     const s = read()
@@ -367,13 +380,25 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       // No input tape yet: the game runs on its own for an hour of ticks.
       if (!fs.existsSync(path.join(dir, 'replay.json'))) fs.writeFileSync(path.join(dir, 'replay.json'), JSON.stringify({ seed: 1, frames: 120 * 3600, inputs: [] }))
       got = inWindow(id, t.label, dir)
-    } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom) : onThisComputer(id, r.rom)
+    } else if (builder.startsWith('desktop')) got = !build && process.platform === 'darwin' ? inEditor(id, r.rom, watching) : onThisComputer(id, r.rom)
     else if (phones.kindOf(builder)) got = await onDevice(id, builder, r.rom, s.devices?.[id])
-    else got = inEmulator(id, list.find((x) => x.id === id).tester, r.rom)
+    else {
+      let e = t.emulator
+      // Play fetches Molten's player the first time, with its progress in the Console.
+      if (!e?.exe && e?.fetch) {
+        tell({ id, state: 'building', message: `Getting ${e.fetch.name}` })
+        const fetched = await install(id, 'player')
+        if (mine !== run) return { error: 'Stopped' }
+        if (fetched.error) { tell({ id, state: 'failed', message: fetched.error }); return fetched }
+        const now = await targets()
+        e = now.targets?.find((x) => x.id === id)?.emulator ?? e
+      }
+      got = inEmulator(id, e, r.rom)
+    }
     if (mine !== run) { got.stop?.(); return { error: 'Stopped' } }
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
-    tell({ id, state: 'playing', frames: got.frames ?? null })
+    tell({ id, state: 'playing', frames: got.frames ?? null, replay: watching })
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
   }
 
@@ -398,6 +423,43 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true }
   }
 
+  /** The target that plays inside the editor: the project's default if it can, else the first desktop one. */
+  async function inEditorTarget() {
+    if (process.platform !== 'darwin') return null
+    const all = await targets()
+    if (all.error) return null
+    const fits = (t) => t.builder?.startsWith('desktop') && (t.ready || t.noBlock)
+    return list.find((t) => t.id === read().default && fits({ ...t, ...all.targets.find((x) => x.id === t.id) })) ?? list.find((t) => fits({ ...t, ...all.targets.find((x) => x.id === t.id) })) ?? null
+  }
+  /** Plays the game's own replay in the viewport. */
+  async function watch() {
+    const t = await inEditorTarget()
+    if (!t) return { error: 'No target here plays inside the editor. Press Play to run the game in its own window.' }
+    return start(t.id, { replay: true })
+  }
+  /** Plays the game fresh in the viewport. */
+  async function live() {
+    const t = await inEditorTarget()
+    if (!t) return { error: 'No target here plays inside the editor. Press Play to run the game in its own window.' }
+    return start(t.id)
+  }
+  /** The project's default replay. */
+  function defaultReplay() {
+    const entry = entryFile(read())
+    if (!entry) return null
+    const f = replayOf(entry, read().default)
+    return fs.existsSync(f) ? f : null
+  }
+  /** Every table and let at a frame of the game's replay, by `molten snapshot`. Near its end, unless a frame is asked for. */
+  async function snapshot(frame) {
+    const replay = defaultReplay()
+    if (!replay) return { error: 'This game has no replay yet. Play it and save a run to see what\'s in it.' }
+    let at = frame
+    if (at == null) { try { at = Math.min(Number(JSON.parse(fs.readFileSync(replay, 'utf8')).frames) || 60, 600) } catch { at = 60 } }
+    const r = await molten(['snapshot', '--replay', replay, '--frame', String(at)])
+    return r.tables ? { frame: r.frame, tick: r.tick, digest: r.digest, replay: path.basename(replay), tables: r.tables, lets: r.lets ?? {} } : { error: why(r) }
+  }
+
   /** Points the project at another game, and forgets what the last one's sections said. */
   function openGame(entry) {
     write({ ...read(), own: false, entry })
@@ -407,7 +469,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const forget = () => { list = null }
   const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
 
-  return { targets, art, set, start, stop, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, watch, live, snapshot, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

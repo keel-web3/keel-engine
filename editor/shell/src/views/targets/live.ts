@@ -7,7 +7,7 @@ import type { Side } from './draw'
 export type Need = { name: string; bytes: number; role: string }
 export type Machine = {
   id: string; label: string; cls: string; section: string | null; sections: string[] | null; sectionNote: string | null; ready: boolean; why: string; on: boolean; locked: boolean; elsewhere: boolean; noBlock: boolean
-  need: Need[]; emulator: { name: string; exe: string } | null; proven: string[]; tester: string | null
+  need: Need[]; emulator: { name: string; exe: string; fetch?: { name: string; bytes: number }; why?: string } | null; proven: string[]; tester: string | null
   testerFiles: { file: string; have: boolean }[]; testerFolder: string | null
 }
 export type Art = {
@@ -94,7 +94,8 @@ export async function checkFit(id: string, token?: string) {
 
 /** The source view: a file of the game and the line to show. */
 export const source = state<{ file: string; line: number; at: number } | null>(null)
-export function showSource(file: string, line: number) {
+/** Opens a file at a line in the Source panel, or in another that shows source, such as Code. */
+export function showSource(file: string, line: number, panel = 'Source') {
   source.value = { file, line, at: Date.now() }
-  revealPanel('Source')
+  revealPanel(panel)
 }

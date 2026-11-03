@@ -262,10 +262,14 @@ function connectCore(info, run) {
   })
 }
 
+/** A game with no scene of its own opens playing its replay in the viewport, so it shows what it is. */
+const watchOnOpen = (dir) => !!dir && env.KEEL_WATCH_ON_OPEN !== '0' && !fs.existsSync(path.join(dir, 'scene.json')) && !!play.defaultReplay()
+
 async function openCore(dir) {
   const run = ++core.run
   core.project = dir
   play.targets().then((r) => toUi('play-list', r), () => {}) // Targets reads the new project's game
+  if (watchOnOpen(dir)) play.watch().then((r) => { if (r?.error && core.project === dir) toUi('play-state', { id: '', state: 'failed', message: r.error }) }, () => {})
   if (!dir) { core.up = false; core.error = ''; coreChanged(); return }
   core.up = false
   core.error = ''
@@ -403,6 +407,9 @@ ipcMain.handle('setup-source', (_e, file) => setup.source(file))
 ipcMain.on('setup-reveal', (_e, file) => { if (/\.(json|mol)$/.test(file ?? '')) shell.showItemInFolder(file) })
 ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })
 ipcMain.handle('play-start', (_e, id, how) => play.start(id, how))
+ipcMain.handle('play-watch', () => play.watch())
+ipcMain.handle('play-live', () => play.live())
+ipcMain.handle('game-snapshot', (_e, frame) => play.snapshot(frame))
 ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
 ipcMain.handle('play-devices', (_e, fresh) => play.devices(fresh))

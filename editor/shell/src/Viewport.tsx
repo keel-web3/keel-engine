@@ -4,7 +4,7 @@ import { Button } from '@weft/warp'
 import { go, image } from './nav'
 import { ipc, nodeRequire, overlay, replay, setOverlay, status, viewMode } from './store'
 import { core, objects } from './core'
-import { c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, say } from './views/scene/model'
+import { c1, c2, frame, heat, hudMode, lastPick, live, picked, pickedName, rows, say } from './views/scene/model'
 import { tip } from './actions'
 import './views/scene/scene.css'
 import { Game } from './Game'
@@ -15,6 +15,8 @@ import { samples } from './samples'
 export const scenePeek = state(false)
 const gameOn = derived(() => play.value?.state === 'playing' && !!play.value.frames)
 const showingGame = derived(() => gameOn.value && !scenePeek.value)
+/** A game with no scene of its own shows a poster, not an empty picture. */
+const posterUp = () => !samples && !!core.value.project && !gameOn.value && rows.value.length === 0
 
 const STRIP = 38 // the bar above the native picture in Live, so the HUD stays reachable
 const OFF = { x: -10, y: -10, w: 2, h: 2 }
@@ -59,7 +61,7 @@ export function Viewport() {
   const sendRect = () => {
     const r = box!.getBoundingClientRect()
     // Sample mode, or behind another tab: parked out of sight, since the native picture sits above everything.
-    if (!live.value || showingGame.value || !core.value.project || !r.width || !r.height) ipc.send('vp-rect', OFF)
+    if (!live.value || showingGame.value || !core.value.project || posterUp() || !r.width || !r.height) ipc.send('vp-rect', OFF)
     else ipc.send('vp-rect', { x: r.left, y: r.top + STRIP, w: r.width, h: Math.max(2, r.height - STRIP) })
   }
   onMount(() => {
@@ -67,7 +69,7 @@ export function Viewport() {
     ro.observe(box!)
     // The dock can move this box without changing its size.
     on(window, 'dock-moved' as any, sendRect)
-    effect(() => { live.value; showingGame.value; core.value.project; sendRect() })
+    effect(() => { live.value; showingGame.value; core.value.project; posterUp(); sendRect() })
     effect(() => { if (!gameOn.value) scenePeek.value = false })
     sendRect()
     let linked = false
@@ -160,6 +162,7 @@ export function Viewport() {
         <Button emphasis="frame" size="sm" data-testid="overlay" title={overlayTip} aria-pressed={overlay.value} onClick={() => setOverlay(!overlay.value)}>Overlay</Button>
       </div>
       {showingGame.value && <Game />}
+      {posterUp() && <Poster />}
       {gameOn.value && <div class="game-swap" role="tablist"><button role="tab" aria-selected={scenePeek.value} data-testid="show-scene" onClick={() => { scenePeek.value = true }}>Scene</button><button role="tab" aria-selected={!scenePeek.value} data-testid="show-game" onClick={() => { scenePeek.value = false }}>Game</button></div>}
       <div class="stat">
         {live.value ? <><b>{lastPick.value?.hit ? lastPick.value.path : 'Live'}</b><br />{lastPick.value ? `Picked in ${lastPick.value.ms.toFixed(1)} ms` : 'Click a part'}</> : samples ? <><b>120 fps</b> · 8.1 ms<br />Sample · hot patch 42 ms</> : <b>Live is off</b>}
@@ -179,6 +182,33 @@ export function Viewport() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** A game with no scene: what it is, and a way to see it play, here in the viewport. */
+const poster = state('')
+function Poster() {
+  const run = async (how: 'play-watch' | 'play-live') => {
+    poster.value = ''
+    const r = await ipc.invoke(how)
+    if (r?.error) poster.value = r.error
+  }
+  return (
+    <div class="vp-poster" data-testid="vp-poster">
+      <b>{core.value.title || core.value.name}</b>
+      {play.value?.state === 'building'
+        ? <span data-testid="vp-building">Building it to play here…</span>
+        : (
+          <>
+            <span>Watch the game's own replay, or play it, here.</span>
+            <div class="acts">
+              <Button emphasis="frame" size="sm" tone="accent" class="btn pri" data-testid="vp-watch" onClick={() => run('play-watch')}>Watch its replay</Button>
+              <Button emphasis="frame" size="sm" class="btn" data-testid="vp-play" onClick={() => run('play-live')}>Play here</Button>
+            </div>
+          </>
+        )}
+      {(poster.value || (play.value?.state === 'failed' && play.value.message)) && <span class="ma-ask" data-testid="vp-problem">{poster.value || play.value?.message}</span>}
     </div>
   )
 }

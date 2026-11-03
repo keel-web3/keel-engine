@@ -113,3 +113,25 @@ test('a console target builds its ROM and opens it in the emulator', async () =>
   await page.getByTestId('play').click()
   await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
 })
+
+// Downloads SameBoy (about 5 MB) into a temporary tools folder, so it runs only when asked: KEEL_TEST_PLAYER=1.
+test('Play gets Molten\'s player the first time, then opens the ROM in it', async () => {
+  test.skip(process.env.KEEL_TEST_PLAYER !== '1' || process.platform !== 'darwin' || !fs.existsSync(gbdk), 'downloads a player; needs GBDK and a Mac')
+  const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'keel-player-'))
+  await quit(app)
+  fs.writeFileSync(path.join(p.project, 'play.json'), JSON.stringify({ entry: 'gbc_game.mol', targets: ['gbc'], default: 'gbc' }))
+  ;({ app, page } = await launch(p, { KEEL_TOOLS_DIR: tools, KEEL_PLAY_GBC: '' }))
+  try {
+    const gbc = (await stateOf()).targets.find((t) => t.id === 'gbc')
+    expect(gbc.emulator.fetch?.name).toMatch(/SameBoy/)
+    const r = await page.evaluate(() => window.require('electron').ipcRenderer.invoke('play-start', 'gbc'))
+    expect(r.ok).toBe(true)
+    const list = page.getByTestId('console-list')
+    await expect(list).toContainText('Installed SameBoy')
+    await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'true')
+    expect((await stateOf()).targets.find((t) => t.id === 'gbc').emulator.exe).toContain(tools)
+    if (process.env.KEEL_SHOTS) await new Promise((ok) => setTimeout(ok, 4000)) // for a screenshot of SameBoy's window
+    await page.getByTestId('play').click()
+    await expect(page.getByTestId('play')).toHaveAttribute('aria-pressed', 'false')
+  } finally { fs.rmSync(tools, { recursive: true, force: true }) }
+})

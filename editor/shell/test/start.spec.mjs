@@ -130,7 +130,7 @@ test('Work lists the sprint branches with their notes, checks and before and aft
 })
 
 // A user's own project: none of the mockup's samples, only what the project has. Samples are on for the other tests.
-const user = { KEEL_PROJECT: '', KEEL_SAMPLES: '', KEEL_DEVELOPER: '' }
+const user = { KEEL_PROJECT: '', KEEL_SAMPLES: '', KEEL_DEVELOPER: '', KEEL_WATCH_ON_OPEN: '0' }
 const view = async (page, v) => { await page.locator(`.tab[data-view=${v}]`).click() }
 
 test('New project is empty: no sample flow, ship, tests or data, only what the project has', async () => {
@@ -141,13 +141,20 @@ test('New project is empty: no sample flow, ship, tests or data, only what the p
   await answer(app, 'Blank')
   await expect(page.getByTestId('project')).toContainText('Blank', { timeout: 15000 })
   await view(page, 'scene')
-  await expect(page.getByTestId('scene-empty')).toBeVisible()
+  // Its one kind, from its own replay, and the Inspector reads a row of it.
+  await page.getByTestId('game-kind-Counter').click({ timeout: 30000 })
+  await page.getByTestId('game-row-Counter-0').click()
+  await expect(page.getByTestId('game-row-fields')).toContainText('steps')
+  await expect(page.getByTestId('vp-poster')).toContainText('Watch its replay')
   await expect(page.getByTestId('replay-empty')).toBeVisible()
   for (const t of ['Fight over Earth', 'Situations', 'Art agent', 'drag to scrub', '4 of 8 pass']) await expect(page.locator('body')).not.toContainText(t)
   await shot(page, 'new-game-scene')
   await view(page, 'flow')
-  await expect(page.locator('[data-panel="Flow"]').getByTestId('empty-panel')).toBeVisible()
   await expect(page.locator('body')).not.toContainText('Ship.fly')
+  // Flow is the game's own declarations; one opens its line in Code.
+  await page.getByTestId('project-flow').locator('[data-testid$="-Counter"]').click({ timeout: 20000 })
+  await expect(page.locator('[data-panel="Code"]').getByTestId('source')).toContainText('kind Counter')
+  await expect(page.getByTestId('code-file-game.mol')).toBeVisible()
   await shot(page, 'new-game-flow')
   await view(page, 'recipe')
   await expect(page.locator('body')).not.toContainText('Engine pod')
@@ -185,17 +192,29 @@ test('Open Example opens an example from its own folder, from the start screen a
 test('Open Example opens the flight game from the private repo, as its own project', async () => {
   test.skip(!process.env.KEEL_PRIVATE_DIR, 'needs the private repo')
   const p = newProject()
-  const { app, page } = await launch({ data: p.data }, user, false)
+  test.setTimeout(600000) // the first build of the game for this computer
+  const { app, page } = await launch({ data: p.data }, { ...user, KEEL_WATCH_ON_OPEN: '1' }, false)
   await expect(page.getByTestId('start-open-space')).toBeVisible({ timeout: 15000 })
   await shot(page, 'open-example-start')
   await page.getByTestId('start-open-space').click()
   await expect(page.getByTestId('project')).toContainText('Space', { timeout: 20000 })
   expect(fs.realpathSync(JSON.parse(fs.readFileSync(path.join(p.data, 'settings.json'), 'utf8')).lastProject)).toBe(fs.realpathSync(path.join(process.env.KEEL_PRIVATE_DIR, 'games', 'space')))
+  // Scene: the game's kinds from its replay, a ship among them.
+  await view(page, 'scene')
+  await page.getByTestId('game-kind-Ship').click({ timeout: 60000 })
+  await page.getByTestId('game-row-Ship-0').click()
+  await expect(page.getByTestId('game-row-fields')).toContainText('role')
+  // The viewport plays its replay once it's built.
+  await expect(page.getByTestId('game-stats')).toContainText('fps', { timeout: 540000 })
+  await page.waitForTimeout(3000)
+  await shot(page, 'open-example-space-scene')
+  // Flow and Code read its modules.
+  await view(page, 'flow')
+  await page.getByTestId('project-flow').locator('[data-testid$="-Ship"]').first().click({ timeout: 30000 })
+  await expect(page.locator('[data-panel="Code"]').getByTestId('source')).toContainText('kind Ship')
+  await shot(page, 'open-example-space-flow')
   await view(page, 'targets')
   await page.waitForTimeout(3000)
   await shot(page, 'open-example-space-targets')
-  await view(page, 'scene')
-  await page.waitForTimeout(2000)
-  await shot(page, 'open-example-space-scene')
   await quit(app)
 })

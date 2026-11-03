@@ -16,8 +16,6 @@ export function Empty({ what, then }: { what: string; then?: string }) {
 
 /** The panels that still show the mockup's data, and what each says for a real project instead. */
 export const emptyOf: Record<string, { what: string; then?: string }> = {
-  'Flow': { what: 'Your game\'s rules will show here as a flow.', then: 'This view doesn\'t read projects yet. The code is in Targets › Source.' },
-  'Code': { what: 'Your game\'s code will show here.', then: 'For now, Targets › Source shows each file of the game.' },
   'Parts': { what: 'No recipes yet.', then: 'A recipe\'s parts will show here once the game has one.' },
   'Model': { what: 'No model yet.', then: 'Pick a recipe to see what it builds.' },
   'This object': { what: 'Nothing picked.' },

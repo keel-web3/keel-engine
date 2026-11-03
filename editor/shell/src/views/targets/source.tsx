@@ -60,7 +60,7 @@ ipc.on('play-list', () => { if (source.value) read(source.value.file) })
 
 export const sourceHead = () => <span class="mono fl-dim">{text.value?.name ?? 'no file yet'}</span>
 
-export function Source() {
+export function Source(props: { hint?: string } = {}) {
   let box: HTMLDivElement | undefined
   effect(() => { const s = source.value; if (s) read(s.file) })
   // Brings the line into view once the file is in.
@@ -71,7 +71,7 @@ export function Source() {
   })
   return (
     <div class="fl-fill">
-      {!source.value && <p class="note dim3">Click a file and line in Setup, such as <span class="mono">game.mol:12</span>, to see the Molten it comes from.</p>}
+      {!source.value && (props.hint ? <p class="note dim3">{props.hint}</p> : <p class="note dim3">Click a file and line in Setup, such as <span class="mono">game.mol:12</span>, to see the Molten it comes from.</p>)}
       {text.value?.error && <p class="note ma-ask">{text.value.error}</p>}
       {text.value && !text.value.error && (
         <div class="pb fl-code">

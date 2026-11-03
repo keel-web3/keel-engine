@@ -7,6 +7,7 @@ import { go, image } from '../../nav'
 import { decide, feed, marks, nodes, paused, picked, pickedName, pickedObject, p, frame, rows, runLoop, say, scrub, situations, timecode, waiting } from './model'
 import { ShapeFields } from './shapes'
 import { samples } from '../../samples'
+import { GameRowFields, GameTables, pickedRow } from './game'
 
 function Glyph({ g }: { g: string }) {
   return (
@@ -37,7 +38,7 @@ export function SceneTree() {
     <>
       <div class="pb" style="flex:1.1" data-testid="scene-tree">
         {rows.value.map((id) => <TreeRow key={id} id={id} />)}
-        {!samples && rows.value.length === 0 && <p class="note dim3" data-testid="scene-empty">Nothing in the scene yet.</p>}
+        {!samples && rows.value.length === 0 && <GameTables />}
       </div>
       {samples && <Situations />}
     </>
@@ -216,14 +217,16 @@ export function Inspector() {
   })
   return (
     <>
-      <div class="pb" style="flex:1.25">
-        <div class="ident">
-          <h2 data-testid="inspector-name">{pickedName.value}</h2>
-          <span class="dim">{about.value}</span>
-          <div class="doors"><button class="on">Click</button><button onClick={() => go('flow')}>Flow</button><button onClick={() => go('flow')}>Code</button></div>
+      {!pickedObject.value && pickedRow.value ? <div class="pb" style="flex:1.25"><GameRowFields /></div> : (
+        <div class="pb" style="flex:1.25">
+          <div class="ident">
+            <h2 data-testid="inspector-name">{pickedName.value}</h2>
+            <span class="dim">{about.value}</span>
+            <div class="doors"><button class="on">Click</button><button onClick={() => go('flow')}>Flow</button><button onClick={() => go('flow')}>Code</button></div>
+          </div>
+          <Fields />
         </div>
-        <Fields />
-      </div>
+      )}
       {samples && <AgentFeed />}
     </>
   )
