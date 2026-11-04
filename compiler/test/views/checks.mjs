@@ -194,6 +194,13 @@ export function views({ bin, scratch, check }) {
   for (let y = 0; ff && y < ff.h; y += 1) for (let x = 0; x < ff.w; x += 1) if (ff.px(x, y) === 0xff3020 || ff.px(x, y) === 0x20c0ff) top = Math.min(top, y), bottom = Math.max(bottom, y), left = Math.min(left, x), right = Math.max(right, x)
   const framedSaid = reply(framed, 'cam')
   check('scene: cam frame ID puts the object in the middle, about half the view high', framedSaid?.frame === 1 && Math.abs(framedSaid.target[0] - 130) < 2 && Math.abs(framedSaid.target[1] - 130) < 2 && Math.abs((bottom - top + 1) / 720 - 0.5) < 0.02 && Math.abs((left + right) / 2 - 640) < 3 && Math.abs((top + bottom) / 2 - 360) < 3, JSON.stringify({ framedSaid, top, bottom, left, right }))
+  // Focus again and again: the camera stays exactly where the first put it, from the triangles the object draws, wherever it
+  // started (zoomed out and panned away before the last).
+  const again = drive(['edit on', ...Array(5).fill(['cam frame Ship#9', 'f']).flat(), 'cam zoom 7', 'cam pan 0.4 -0.2', 'cam frame Ship#9', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'again.bin') })
+  const agains = again.filter((l) => l.startsWith('cam {"frame"')).map((l) => JSON.parse(l.slice(4)))
+  const same = agains.map((c) => JSON.stringify([c.distance, c.eye, c.target, c.yaw, c.pitch]))
+  check('scene: cam frame ID five times (and once more from far away) leaves the camera exactly where it is, from the triangles', agains.length === 6 && new Set(same).size === 1 && agains.every((c) => c.from === 'triangles' && c.framed === 'Ship#9') &&
+    JSON.stringify(agains[0].box) === '{"min":[100,100,0],"max":[160,160,0]}' && Math.abs(agains[0].distance * Math.tan(Math.PI / 6) - 60) < 1e-5, JSON.stringify(agains.map((c) => ({ distance: c.distance, eye: c.eye, target: c.target, from: c.from }))))
   const back = drive(['edit on', 'edit off', 'g 100', 'd'])
   check('scene: edit off plays again, from tick 0, to the same digest', reply(back, 'edit')?.on === true && back.some((l) => l === 'edit {"on": false, "tick": 0}') && back.at(-1) === drive(['g 100', 'd'])[0], back.join('\n'))
 

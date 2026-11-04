@@ -8,8 +8,9 @@
 //   cam fly FORWARD RIGHT UP    move the target and eye along the view's axes, in the game's own units
 //   cam zoom F                  the distance to the target times F
 //   cam look EX EY EZ TX TY TZ  the eye and the target, in the game's units
-//   cam frame ID                the target on the object's pos, then on the middle of what it draws, at the distance that
-//                               makes that half the view
+//   cam frame ID                the target on the middle of the object's world box, the box around the triangles it
+//                               draws (App::drawn_box), at the distance that makes it about half the view; with no
+//                               triangles, its pos and a radius (its scale, else 1). Again on the same object, the same camera
 //   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy. Each value's origin is
 //                               source, tunable or runtime; in a game with a level, what the level sets is level, generator,
 //                               locked or burned (with the level file, kind and key, and the generator or `from` record)
@@ -116,18 +117,37 @@ inline std::string move_camera(SceneCamera& c, const std::string& verb, const st
   return "";
 }
 
-/** Fits the camera to what an object draws, `box` its pixels in a w x h picture from this camera: the box's middle to the
-    view's, and the distance that makes it half the view across its longer side. Gives how much of the view it was. */
-inline double fit(SceneCamera& c, const int box[4], int w, int h) {
-  const double was = std::max(double(box[2] - box[0] + 1) / w, double(box[3] - box[1] + 1) / h);
-  // World units a pixel at the target's distance, then the box's middle moved to the view's.
-  const double per = 2 * c.distance * std::tan(c.fov * M_PI / 360) / h;
-  const double right = ((box[0] + box[2] + 1) / 2.0 - w / 2.0) * per, up = (h / 2.0 - (box[1] + box[3] + 1) / 2.0) * per;
-  double f[3], r[3], u[3];
-  c.axes(f, r, u);
-  for (int i = 0; i < 3; i += 1) c.target[i] += r[i] * right + u[i] * up;
-  c.distance *= std::clamp(was / 0.5, 1e-3, 1e3);
-  return was;
+/** The view's right, up and forward, x's then y's then z's: the axes `cam frame` asks for the object's box along. */
+inline void view_axes(const SceneCamera& c, double axes[9]) { c.axes(axes + 6, axes, axes + 3); }
+
+/** Fits the camera to an object's box along the view's axes (view_axes), `lo` to `hi` (around the triangles it draws, or its
+    pos and a radius): the target on the box's middle, the yaw and pitch kept, and the distance that makes the box's near
+    side about half of a w x h view. Only the box, the turn, the fov and the view's shape decide it, never where the camera
+    was, so framing the same object again leaves the camera exactly where it is. False, and the camera as it was, for a box
+    of no size. */
+inline bool fit_box(SceneCamera& c, const double lo[3], const double hi[3], int w, int h) {
+  const double across = (hi[0] - lo[0]) / 2, upward = (hi[1] - lo[1]) / 2, along = (hi[2] - lo[2]) / 2;
+  if (!(std::max(across, upward) > 1e-9) || !std::isfinite(across + upward + along)) return false;
+  double axes[9];
+  view_axes(c, axes);
+  for (int i = 0; i < 3; i += 1) c.target[i] = 0;
+  for (int k = 0; k < 3; k += 1) {
+    for (int i = 0; i < 3; i += 1) c.target[i] += axes[k * 3 + i] * (lo[k] + hi[k]) / 2;
+  }
+  const double tall = std::tan(c.fov * M_PI / 360), wide = tall * (h > 0 ? double(w) / h : 1.0);
+  c.distance = std::max(upward / (0.5 * tall), across / (0.5 * wide)) + along;
+  return true;
+}
+
+/** Reads the object's `scale` from its JSON (a number, or three: the largest), for a radius when it draws nothing; else 1. */
+inline double radius_of(const std::string& said) {
+  const std::size_t at = said.find("\"scale\": ");
+  if (at == std::string::npos) return 1;
+  const std::string rest = said.substr(at + 9);
+  double three[3], one = 0;
+  if (three_of(rest, three)) one = std::max({std::fabs(three[0]), std::fabs(three[1]), std::fabs(three[2])});
+  else if (std::istringstream in(rest); !(in >> one)) one = 0;
+  return one > 0 && std::isfinite(one) ? one : 1;
 }
 
 /** The pixels of `full` that `without` doesn't have: what one object draws. Its bounding box, or false when it's hidden. */
