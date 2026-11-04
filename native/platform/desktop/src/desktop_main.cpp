@@ -256,9 +256,11 @@ extern "C" __attribute__((weak)) int keel_cam_set(const char*, const char*, cons
   return 0;
 }
 extern "C" __attribute__((weak)) const char* keel_cam_objects() { return ""; }
-// A play build made with --ext DIR defines these in its molten_ext_link.hpp (M19, editor_ext.hpp): its extensions' plan and
-// the game's columns they read. Any other build carries no extension, and its feed, view and engine lines are refused.
+// A play build defines these in its molten_ext_link.hpp (M19, editor_ext.hpp): the game's facts, the plan of the extensions
+// built in with --ext, and the game's columns. A build without them refuses the feed, view, engine and ext lines.
+extern "C" __attribute__((weak)) const char* keel_ext_facts() { return ""; }
 extern "C" __attribute__((weak)) const char* keel_ext_plan() { return ""; }
+extern "C" __attribute__((weak)) void keel_ext_want(int, int) {}
 extern "C" __attribute__((weak)) void keel_ext_read() {}
 extern "C" __attribute__((weak)) long long keel_ext_tick() { return 0; }
 extern "C" __attribute__((weak)) long long keel_ext_rows(int) { return 0; }
@@ -1380,6 +1382,7 @@ int main(int argc, char** argv) {
             if (said >= 0) return said == 1;
             return keel_editor::Ext::project_through(seen.eye, seen.target, seen.up, seen.fov, ew, eh, w, out);
           };
+          picture.level = [&](double x, double y, double out[3]) { app->level_to_world(x, y, out); };
           ext.draw(picture);
         }
 #endif

@@ -1,0 +1,20 @@
+{
+  "id": "test.marks",
+  "name": "Marks",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "engine": {
+    "api": "keel-editor-ext@1",
+    "game": "../marks.mol",
+    "feeds": [{ "name": "crates", "every": 1, "column": { "kind": "Crate", "fields": ["x", "y", "age"] } }],
+    "views": [
+      { "name": "crates", "title": "Crates, where the level puts them", "shapes": [
+        { "shape": "box", "kind": "Crate", "at": ["x", "y", 1], "size": [1, 1, 1], "plane": "ground", "colour": "#ff00ff" }
+      ] },
+      { "name": "crates-world", "title": "Crates, x and y taken as world units", "shapes": [
+        { "shape": "box", "kind": "Crate", "at": ["x", "y", 1], "size": [1, 1, 1], "plane": "ground", "space": "world", "colour": "#ff00ff" }
+      ] }
+    ],
+    "commands": [{ "id": "engine.marks.pick", "title": "Pick a crate", "args": { "id": { "type": "id" } }, "run": [{ "op": "select", "id": { "arg": "id" } }] }]
+  }
+}

@@ -223,13 +223,14 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
       out.cameras = cameras_json(cams, base_name(entry));
     }
   }
-  // Its editor extensions (M19): only with --ext, so a play build without one is byte for byte what it was.
+  // Its editor extensions (M19): every play build can load one live, and carries those built in with --ext. A shipping
+  // build has none of it.
   std::string ext_link;
-  if (play && !out.exts.empty()) {
-    const ExtBuild ext = ext_build(entry, out.exts, json);
+  if (play) {
+    const ExtBuild ext = ext_build(project, entry, out.tunables, out.exts, json);
     if (ext.failed) return 1;
     files["molten_ext_link.hpp"] = ext.header;
-    out.extensions = ext.plan + "\n";
+    if (!out.exts.empty()) out.extensions = ext.plan + "\n";
     ext_link = "#include \"molten_ext_link.hpp\"\n";
   }
   files["game.cpp"] = main_text + run_main + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "") + ext_link;

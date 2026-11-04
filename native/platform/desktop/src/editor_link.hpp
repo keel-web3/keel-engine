@@ -40,8 +40,9 @@
 //                a selection's outline (editor_scene.hpp has each line and its reply)
 //   cams, cam use|set|blend   the game's own cameras (M16): list them, look through one, tune one, preview a blend
 //                (editor_cameras.hpp has each line and its reply)
-//   feed, view, engine {...}   the editor's extensions (M19, keel-editor-ext@1): a play build's feeds of game data, debug
-//                views on their own layer, and engine.* commands as JSON (editor_ext.hpp has each line and its reply)
+//   feed, view, engine {...}, ext   the editor's extensions (M19, keel-editor-ext@1): a play build's feeds of game data,
+//                debug views on their own layer, engine.* commands as JSON, and extensions loaded live (editor_ext.hpp has
+//                each line and its reply)
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
 // class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
@@ -131,7 +132,7 @@ class Link {
   void run() { paused_ = false; }
   /** Ticks to take one at a time while paused, as `n` asks: an extension's step op. */
   void step(int n) { steps_ += n; }
-  /** The extensions' lines since the last call (editor_ext.hpp), whole: feed, view and engine. */
+  /** The extensions' lines since the last call (editor_ext.hpp), whole: feed, view, engine and ext. */
   std::vector<std::string> ext() {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(ext_, {});
@@ -259,7 +260,7 @@ class Link {
           std::getline(std::cin, rest);
           std::lock_guard<std::mutex> l(lock_);
           scene_.push_back(kind + rest);
-        } else if (kind == "feed" || kind == "view" || kind == "engine") {
+        } else if (kind == "feed" || kind == "view" || kind == "engine" || kind == "ext") {
           // The extensions' lines (M19, editor_ext.hpp), whole: an engine line's JSON is read there, never split here.
           std::string rest;
           std::getline(std::cin, rest);

@@ -3,6 +3,7 @@
 #include <functional>
 #include <unistd.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -78,11 +79,13 @@ static const char* const kHelp =
     "                                           and start.json gives tick 0 a replay's frame-0 inputs; views.json is what\n"
     "                                           a desktop app draws as with KEEL_EDITOR_CLASS or --class C: tiles-8,\n"
     "                                           tiles-16, early-3d, fixed-gpu, early-shaders or modern. Shipping builds\n"
-    "                                           are unchanged. --ext DIR (with --play, repeatable) compiles an editor\n"
-    "                                           extension's engine object in: molten_ext_link.hpp and extensions.json\n"
+    "                                           are unchanged. A play build loads an editor extension live (`ext load PATH`\n"
+    "                                           on the link); --ext DIR (with --play, repeatable) builds one in instead.\n"
+    "                                           --json says how many seconds the build took\n"
     "molten ext check DIR|MANIFEST [--entry ENTRY] [--json]   a keel-extension.json's engine object (keel-editor-ext@1),\n"
-    "                                           strictly, against its game; ext list ENTRY: kinds, fields, tunables, cameras,\n"
-    "                                           generators and link lines; ext inspect ENTRY KIND --ext DIR: its inspectors\n"
+    "                                           strictly, against its game, and whether it loads live; ext list ENTRY: kinds,\n"
+    "                                           fields, tunables, cameras, generators and link lines; ext inspect ENTRY KIND\n"
+    "                                           --ext DIR: its inspectors\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
     "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
     "                                           u32 count then count f32s. A mesh is 8 per vertex, x y z nx ny nz part paint, as unindexed\n"
@@ -729,6 +732,39 @@ int run_build(const Args& a) {
   return report(skipped, a.json, "warning", true);
 }
 
+// `build --json` says how long the build took, `"seconds"`, for the shell to show (M19): its answer is caught, and the
+// last `{"ok"...}` line gets the time after "ok". The files it writes are untouched.
+int run_build_timed(const Args& a) {
+  const auto start = std::chrono::steady_clock::now();
+  std::fflush(stdout);
+  FILE* caught = std::tmpfile();
+  const int kept = dup(1);
+  if (caught == nullptr || kept < 0) return run_build(a);
+  dup2(fileno(caught), 1);
+  const int code = run_build(a);
+  std::fflush(stdout);
+  dup2(kept, 1), close(kept);
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  std::string text;
+  std::rewind(caught);
+  char buffer[65536];
+  for (size_t n; (n = std::fread(buffer, 1, sizeof buffer, caught)) > 0;) text.append(buffer, n);
+  std::fclose(caught);
+  size_t at = std::string::npos;
+  for (size_t i = text.find("{\"ok\":"); i != std::string::npos; i = text.find("{\"ok\":", i + 1)) {
+    if (i == 0 || text[i - 1] == '\n') at = i;
+  }
+  if (at != std::string::npos) {
+    const size_t after = text.find_first_of(",}", at + 6);
+    char b[64];
+    std::snprintf(b, sizeof b, ",\"seconds\":%.1f", seconds);
+    if (after != std::string::npos) text.insert(after, b);
+  }
+  std::fwrite(text.data(), 1, text.size(), stdout);
+  std::fflush(stdout);
+  return code;
+}
+
 int run_melt(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   if (a.plain.empty() || a.module.empty() || a.out.empty()) return usage("melt reads files, and needs --module and -o", a.json);
@@ -897,7 +933,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "project") return run_project(args);
   if (command == "new") return run_new(args);
   if (command == "examples") return run_examples(args);
-  if (command == "build") return run_build(args);
+  if (command == "build") return args.json ? run_build_timed(args) : run_build(args);
   if (command == "parts") return run_parts(args);
   if (command == "why") return run_why(args);
   if (command == "try") return run_try(args);

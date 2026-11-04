@@ -13,6 +13,12 @@
 //                         The ops are the extension's, checked by molten: tune, seed, select, frame, feed, view, pause, play,
 //                         step, edit. Says `engine {"frame", "run", "command", "ok": true, "result": {"ran": [...]}}`, or
 //                         `"ok": false, "error", "code", "field"`, for the shell's command.finish
+//   ext                   the extensions in the app: name, load (baked with --ext, or live), feeds, views, commands, inspectors
+//   ext load PATH         a keel-extension.json (or its folder) loaded live, no rebuild: checked by ext_check.hpp, the
+//                         checker molten uses, against the game's facts the build carries, so it's refused with the same
+//                         code and field. Says `ext {"frame", "loaded": true, "name", "feeds", "views", "commands",
+//                         "inspectors"}`, or `Refused ext load PATH: CODE at FIELD, line N: why`
+//   ext unload NAME       lets it go: its feeds stop and its views are no longer drawn. `ext {"frame", "unloaded": true, ...}`
 // Anything else of these words is `Refused LINE: why`. No SDL here: the suite's stand-in host (compiler/test/ext/ext_host.cpp)
 // runs the same lines and draws the same layer.
 #pragma once
@@ -22,14 +28,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <functional>
+#include <list>
 #include <set>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "ext_check.hpp"
+
+extern "C" const char* keel_ext_facts();
 extern "C" const char* keel_ext_plan();
+extern "C" void keel_ext_want(int want, int on);
 extern "C" void keel_ext_read();
 extern "C" long long keel_ext_tick();
 extern "C" long long keel_ext_rows(int table);
@@ -208,6 +220,7 @@ struct ExtPicture {
   std::vector<std::uint8_t>* rgba = nullptr;
   int width = 0, height = 0;
   std::function<bool(const double world[3], double out[2])> project;
+  std::function<void(double x, double y, double out[3])> level;  // Where the app puts a spot on the level (App::level_to_world).
   std::string through;  // The camera it's drawn through: editor, game, or none.
 };
 
@@ -228,16 +241,14 @@ inline unsigned ext_glyph(char c) {
 class Ext {
  public:
   Ext() {
+    const char* facts = keel_ext_facts();
     const char* plan = keel_ext_plan();
+    if (facts == nullptr || *facts == 0 || !keel_ext::facts_from_json(facts, facts_)) return;
     if (plan == nullptr || *plan == 0 || !ExtJson::parse(plan, plan_)) return;
-    for (const ExtJson& e : plan_.at("extensions").items) {
-      for (const ExtJson& f : e.at("feeds").items) feeds_.push_back({&f, e.at("id").text});
-      for (const ExtJson& v : e.at("views").items) views_.push_back({&v, e.at("id").text});
-      for (const ExtJson& c : e.at("commands").items) commands_.push_back({&c, e.at("id").text});
-    }
+    for (const ExtJson& e : plan_.at("extensions").items) add(e, false);
   }
 
-  /** True when this build carries an extension. */
+  /** True when this build can carry an extension: a play build (`--play`) has the game's facts and its reader. */
   bool any() const { return plan_.kind == ExtJson::Obj; }
   bool drawing() const {
     return std::any_of(views_.begin(), views_.end(), [](const View& v) { return v.on; });
@@ -252,10 +263,19 @@ class Ext {
       engine(line.substr(std::min(line.size(), std::size_t(6))), ops);
       return true;
     }
-    if (verb != "feed" && verb != "view") return false;
-    words >> how >> name >> more;
+    if (verb != "feed" && verb != "view" && verb != "ext") return false;
+    words >> how;
     const auto refuse = [&](const std::string& why) { said_.push_back({"", "Refused " + line + ": " + why}); };
-    if (!any()) return refuse("this build carries no editor extension: build it with --play --ext DIR"), true;
+    if (!any()) return refuse(kNoReader), true;
+    if (verb == "ext") {
+      if (how.empty()) return list_extensions(), true;
+      std::string rest;
+      std::getline(words >> std::ws, rest);
+      if (how == "load" && !rest.empty()) return load(rest, line), true;
+      if (how == "unload" && !rest.empty() && rest.find(' ') == std::string::npos) return unload(rest, line), true;
+      return refuse("ext takes load PATH, unload NAME, or nothing to list them"), true;
+    }
+    words >> name >> more;
     if (how.empty()) {
       std::string list;
       if (verb == "feed") {
@@ -272,6 +292,8 @@ class Ext {
     if (!toggle(verb, name, how == "on", why)) refuse(why);
     return true;
   }
+
+  static constexpr const char* kNoReader = "this build has no extension layer: build it with --play";
 
   /** The views that are on, drawn into the picture. Gives how many pixels it painted. */
   int draw(const ExtPicture& p) {
@@ -347,6 +369,99 @@ class Ext {
   struct Drawn {
     int shapes = 0, lines = 0, labels = 0, pixels = 0;
   };
+  /** An extension in the app: built in (--ext) or loaded live, and its resolved plan, which its parts point into. */
+  struct Loaded {
+    std::string id;
+    bool live = false;
+    ExtJson spec;
+  };
+
+  void add(const ExtJson& resolved, bool live) {
+    exts_.push_back({resolved.at("id").text, live, resolved});
+    const ExtJson& e = exts_.back().spec;
+    for (const ExtJson& f : e.at("feeds").items) feeds_.push_back({&f, e.at("id").text});
+    for (const ExtJson& v : e.at("views").items) views_.push_back({&v, e.at("id").text});
+    for (const ExtJson& c : e.at("commands").items) commands_.push_back({&c, e.at("id").text});
+  }
+  static std::string names(const ExtJson& list, const char* key) {
+    std::string out;
+    for (const ExtJson& x : list.items) out += (out.empty() ? "" : ", ") + ExtJson::quote(key != nullptr ? x.at(key).text : x.text);
+    return "[" + out + "]";
+  }
+  static std::string parts_of(const ExtJson& e) {
+    return "\"feeds\": " + names(e.at("feeds"), "name") + ", \"views\": " + names(e.at("views"), "name") + ", \"commands\": " + names(e.at("commands"), "id") + ", \"inspectors\": " + names(e.at("inspectors"), nullptr);
+  }
+  void list_extensions() {
+    std::string list;
+    for (const Loaded& l : exts_) list += std::string(list.empty() ? "" : ", ") + "{\"name\": " + ExtJson::quote(l.id) + ", \"load\": " + (l.live ? "\"live\"" : "\"baked\"") + ", " + parts_of(l.spec) + "}";
+    said_.push_back({"ext", "\"extensions\": [" + list + "]}"});
+  }
+  // `ext load PATH`: the manifest, checked here as molten checks it, against the facts the build carries.
+  void load(const std::string& path, const std::string& line) {
+    std::string file = path;
+    if (std::ifstream probe(file + "/keel-extension.json"); probe.good()) file += "/keel-extension.json";
+    std::ifstream in(file, std::ios::binary);
+    if (!in.good()) return said_.push_back({"", "Refused " + line + ": can't read " + file + ": an extension is a folder with a keel-extension.json"});
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    keel_ext::Manifest m;
+    std::vector<keel_ext::Problem> problems;
+    std::string resolved;
+    keel_ext::Plan plan{facts_, {}, {}, {}, {}};
+    for (const Loaded& l : exts_) {
+      plan.ids.insert(l.id);
+      for (const ExtJson& f : l.spec.at("feeds").items) plan.feeds[f.at("name").text] = l.id;
+      for (const ExtJson& v : l.spec.at("views").items) plan.views[v.at("name").text] = l.id;
+      for (const ExtJson& c : l.spec.at("commands").items) plan.commands[c.at("id").text.substr(7)] = l.id;
+    }
+    if (keel_ext::read_manifest(text, m, problems)) resolved = keel_ext::check_engine(m, facts_, plan, problems);
+    ExtJson j;
+    if (!problems.empty() || resolved.empty() || !ExtJson::parse(resolved, j)) {
+      const keel_ext::Problem p = problems.empty() ? keel_ext::Problem{"MOL1101", 1, "", "the manifest doesn't check"} : problems.front();
+      return said_.push_back({"", "Refused " + line + ": " + p.code + " at " + (p.field.empty() ? std::string("the manifest") : p.field) + ", line " + std::to_string(p.line) + ": " + p.message});
+    }
+    std::string why;
+    if (keel_ext::load_kind(m, why) != "live") return said_.push_back({"", "Refused " + line + ": " + why + ": build it in with --ext DIR"});
+    add(j, true);
+    said_.push_back({"ext", "\"loaded\": true, \"name\": " + ExtJson::quote(m.id) + ", " + parts_of(exts_.back().spec) + "}"});
+    wants();
+  }
+  void unload(const std::string& name, const std::string& line) {
+    auto it = std::find_if(exts_.begin(), exts_.end(), [&](const Loaded& l) { return l.id == name; });
+    if (it == exts_.end()) {
+      std::string have;
+      for (const Loaded& l : exts_) have += (have.empty() ? "" : ", ") + l.id;
+      return said_.push_back({"", "Refused " + line + ": no extension called " + name + " is in the app" + (have.empty() ? std::string(": it has none") : ": it has " + have)});
+    }
+    const std::string parts = parts_of(it->spec);
+    feeds_.erase(std::remove_if(feeds_.begin(), feeds_.end(), [&](const Feed& f) { return f.ext == name; }), feeds_.end());
+    views_.erase(std::remove_if(views_.begin(), views_.end(), [&](const View& v) { return v.ext == name; }), views_.end());
+    commands_.erase(std::remove_if(commands_.begin(), commands_.end(), [&](const Command& c) { return c.ext == name; }), commands_.end());
+    exts_.erase(it);
+    said_.push_back({"ext", "\"unloaded\": true, \"name\": " + ExtJson::quote(name) + ", " + parts + "}"});
+    wants();
+  }
+  // The columns a feed or view that's on reads, and each one's table's key, for ids: only those are read.
+  void wants() {
+    std::set<int> on;
+    const std::function<void(const ExtJson&)> walk = [&](const ExtJson& x) {
+      for (const auto& [k, v] : x.fields) {
+        if (k == "want" && v.kind == ExtJson::Num) on.insert(v.whole());
+        else if (k == "wants") for (const ExtJson& w : v.items) on.insert(w.whole());
+        else if (k == "table" && v.kind == ExtJson::Num && v.whole() >= 0 && std::size_t(v.whole()) < plan_.at("tables").items.size()) on.insert(plan_.at("tables").items[std::size_t(v.whole())].at("key").whole());
+        else walk(v);
+      }
+      for (const ExtJson& i : x.items) walk(i);
+    };
+    for (const Feed& f : feeds_) {
+      if (f.on) walk(*f.spec);
+    }
+    for (const View& v : views_) {
+      if (v.on) walk(*v.spec);
+    }
+    const int all = int(plan_.at("wants").items.size());
+    for (int i = 0; i < all; i += 1) keel_ext_want(i, on.count(i) != 0 ? 1 : 0);
+    fresh_ = false;
+  }
 
   void read() {
     if (fresh_) return;
@@ -359,6 +474,7 @@ class Ext {
       for (Feed& f : feeds_) {
         if (f.spec->at("name").text != name) continue;
         f.on = on, f.from = -1;
+        wants();
         said_.push_back({"feed", "\"name\": " + ExtJson::quote(name) + ", \"on\": " + (on ? "true, \"every\": " + f.spec->at("every").text + ", \"source\": " + ExtJson::quote(f.spec->at("source").text) : std::string("false")) + "}"});
         return true;
       }
@@ -366,6 +482,7 @@ class Ext {
       for (View& v : views_) {
         if (v.spec->at("name").text != name) continue;
         v.on = on, v.tell = on;
+        wants();
         if (!on) said_.push_back({"view", "\"name\": " + ExtJson::quote(name) + ", \"on\": false, \"through\": null, \"drawn\": null}"});
         return true;
       }
@@ -426,14 +543,21 @@ class Ext {
     out = v[0];
     return true;
   }
-  // Two or three parts on a plane: xy is (a, b, c), ground is (a, c, b).
-  static bool point(const ExtJson& parts, const std::string& plane, long long row, double out[3]) {
+  // Two or three parts on a plane: xy is (a, b, c), ground is (a, c, b). In level space, (a, b) is a spot on the level,
+  // put in the world where the app puts the level's things (App::level_to_world), and c is the height above it.
+  static void place(const ExtPicture& p, const std::string& plane, const std::string& space, const double v[3], double out[3]) {
+    if (space == "level" && p.level) {
+      p.level(v[0], v[1], out);
+      out[1] += v[2];
+    } else if (plane == "ground") out[0] = v[0], out[1] = v[2], out[2] = v[1];
+    else out[0] = v[0], out[1] = v[1], out[2] = v[2];
+  }
+  static bool point(const ExtPicture& p, const ExtJson& parts, const ExtJson& shape, long long row, double out[3]) {
     double v[3] = {0, 0, 0};
     for (std::size_t i = 0; i < parts.items.size() && i < 3; i += 1) {
       if (!part(parts.items[i], row, v[i])) return false;
     }
-    if (plane == "ground") out[0] = v[0], out[1] = v[2], out[2] = v[1];
-    else out[0] = v[0], out[1] = v[1], out[2] = v[2];
+    place(p, shape.at("plane").text, shape.at("space").text, v, out);
     return true;
   }
   static bool put(const ExtPicture& p, int x, int y, int colour, Drawn& d) {
@@ -505,8 +629,8 @@ class Ext {
         const double cell = s.at("cell").num;
         const double a0 = s.at("from").items[0].num, b0 = s.at("from").items[1].num, a1 = s.at("to").items[0].num, b1 = s.at("to").items[1].num;
         const auto at = [&](double a, double b, double out[3]) {
-          if (plane == "ground") out[0] = a, out[1] = 0, out[2] = b;
-          else out[0] = a, out[1] = b, out[2] = 0;
+          const double v[3] = {a, b, 0};
+          place(p, plane, s.at("space").text, v, out);
         };
         for (int k = 0; k <= 256 && a0 + k * cell <= a1 + 1e-9; k += 1) {
           double e[3], f[3];
@@ -524,7 +648,7 @@ class Ext {
       const long long rows = std::min(keel_ext_rows(table), 4096LL);
       for (long long r = 0; r < rows; r += 1) {
         double at[3];
-        if (!point(s.at("at"), plane, r, at)) continue;
+        if (!point(p, s.at("at"), s, r, at)) continue;
         if (kind == "box") {
           double h[3] = {s.at("size").items[0].num / 2, s.at("size").items[1].num / 2, s.at("size").items[2].num / 2};
           if (plane == "ground") std::swap(h[1], h[2]);
@@ -535,8 +659,13 @@ class Ext {
           static const int kEdges[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
           for (const auto& e : kEdges) line3(p, c[e[0]], c[e[1]], colour, d);
         } else if (kind == "line") {
-          double by[3];
-          if (!point(s.at("by"), plane, r, by)) continue;
+          // `by` is a direction in the world's axes on the plane, so it's never moved by level_to_world's offset.
+          double v[3] = {0, 0, 0}, by[3];
+          bool got = true;
+          for (std::size_t i = 0; i < s.at("by").items.size() && i < 3; i += 1) got = got && part(s.at("by").items[i], r, v[i]);
+          if (!got) continue;
+          if (plane == "ground") by[0] = v[0], by[1] = v[2], by[2] = v[1];
+          else by[0] = v[0], by[1] = v[1], by[2] = v[2];
           const double to[3] = {at[0] + by[0], at[1] + by[1], at[2] + by[2]};
           line3(p, at, to, colour, d);
         } else if (kind == "label") {
@@ -576,7 +705,7 @@ class Ext {
     }();
     if (args == nullptr) args = &empty_args;
     if (args->kind != ExtJson::Obj) return fail("bad_args", "args is an object", "args");
-    if (!any()) return fail("no_command", "this build carries no editor extension: build it with --play --ext DIR", "command");
+    if (!any()) return fail("no_command", kNoReader, "command");
     const Command* cmd = nullptr;
     for (const Command& x : commands_) {
       if (x.spec->at("id").text == c->text) cmd = &x;
@@ -695,6 +824,8 @@ class Ext {
   }
 
   ExtJson plan_;
+  keel_ext::Facts facts_;
+  std::list<Loaded> exts_;
   std::vector<Feed> feeds_;
   std::vector<View> views_;
   std::vector<Command> commands_;
