@@ -110,6 +110,8 @@ struct WorldParts {
   std::string level_path;
   std::vector<std::string> level_kinds;  // level_kind_cpp of each kind this module can spawn.
   std::vector<BuiltRegion> level_regions;  // The regions its triggers test, from project.built_regions.
+  bool level_shapes = false;  // Its level hands the app the editor's shapes: the level has some, or it's a play build.
+  int shape_line = -1;        // A play build's: the views line every shape is drawn by, so a pick, sel and frame find it.
 };
 
 // One number in the source, as a probe build knows it.
@@ -177,6 +179,9 @@ struct Reached {
 
 // `all` keeps everything loaded, for a host or a test that calls in by name.
 Reached reach_from(Project& project, Module& entry, bool all = false);
+// An entry that holds only its `use`s and targets (and the game's `level` line, which names a map, not a piece) is a whole
+// game: rules in other modules run it, so the tools and the TS build keep everything.
+bool whole_game_entry(const Module& entry);
 // What a target's cut holds: its whole pieces, what they reach, and what its baked sheets reach.
 std::set<const Decl*> reach_cut(Project& project);
 LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached);

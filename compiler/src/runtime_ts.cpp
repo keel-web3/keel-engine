@@ -1453,4 +1453,164 @@ export function attach(host, canvas, game) {
 }
 )RUNTIME";
 
+// shape_view.js, beside a browser build whose level has the editor's shapes: each shape meshed with @keel-engine/shapes (the
+// shapes/ folder beside it), once per key and node, and drawn at its place from a camera, into a picture's pixels. Any host
+// can use it: `const shapes = new ShapeView(); host.draw_shape = (k, at, n) => shapes.add(k, at, n)`, then after the game's
+// draw `shapes.draw(rgba, w, h, camera); shapes.begin()`.
+const char* const kTsShapeView = R"RUNTIME(// shape_view.js: the level's shapes in the page. Written by the molten tools.
+import { meshOf } from './shapes/index.js'
+
+const HUES = 8
+// One colour a hue round the wheel, as the desktop's eight looks: a shape wears the one its key picks.
+function hue_of(key) {
+  let h = 2166136261
+  for (let i = 0; i < key.length; i += 1) h = Math.imul(h ^ key.charCodeAt(i), 16777619) >>> 0
+  const a = (((h ^ (h >>> 16)) >>> 0) % HUES) / HUES * Math.PI * 2
+  return [0.62 + 0.22 * Math.cos(a), 0.62 + 0.22 * Math.cos(a - 2.094), 0.62 + 0.22 * Math.cos(a + 2.094)]
+}
+
+export class ShapeView {
+  constructor() {
+    this.cache = new Map()  // key -> { node, mesh, colour, why }
+    this.frame = []
+    this.meshes = 0         // How many times a node was meshed: a move doesn't mesh again.
+  }
+  begin() { this.frame = [] }
+  // One shape this frame: its level key, where it stands ({x, y, z}), and its packages/shapes node.
+  add(key, at, node) {
+    const text = JSON.stringify(node)
+    let m = this.cache.get(key)
+    if (m === undefined || m.node !== text) {
+      m = { node: text, mesh: null, colour: hue_of(String(key)), why: '' }
+      try { m.mesh = meshOf(node) } catch (e) { m.why = String(e?.message ?? e) }
+      this.cache.set(key, m)
+      this.meshes += 1
+    }
+    this.frame.push({ key: String(key), at: [at.x, at.y, at.z], m })
+  }
+  // A camera over a level w by h (x on x, y on z): its middle, from the south and above, all of it in view. As the desktop's.
+  static overview(w, h, fov = 60) {
+    const span = Math.max(w, h, 1), dist = span * 0.75 / Math.tan(fov * Math.PI / 360), pitch = 50 * Math.PI / 180
+    const target = [w / 2, 0, h / 2]
+    return { eye: [target[0], dist * Math.sin(pitch), target[2] + dist * Math.cos(pitch)], target, fov }
+  }
+  // Draws this frame's shapes into rgba (w * h * 4 bytes, the top row first) over what's there, lit from above, with a depth
+  // buffer. Gives how many pixels it painted.
+  draw(rgba, w, h, cam) {
+    const f = sub(cam.target, cam.eye), fl = Math.hypot(...f)
+    const fw = fl > 0 ? f.map((v) => v / fl) : [0, 0, -1]
+    let r = [-fw[2], 0, fw[0]]
+    const rl = Math.hypot(r[0], r[2])
+    r = rl > 1e-9 ? [r[0] / rl, 0, r[2] / rl] : [1, 0, 0]
+    const u = [r[1] * fw[2] - r[2] * fw[1], r[2] * fw[0] - r[0] * fw[2], r[0] * fw[1] - r[1] * fw[0]]
+    const t = Math.tan(cam.fov * Math.PI / 360), aspect = w / h
+    const depth = new Float32Array(w * h).fill(Infinity)
+    const sun = norm([-0.4, 1, 0.55])
+    let painted = 0
+    for (const { at, m } of this.frame) {
+      if (m.mesh === null) continue
+      const p = m.mesh.positions, n = m.mesh.normals, idx = m.mesh.indices
+      const sx = [], sy = [], sz = []
+      for (let i = 0; i < p.length; i += 3) {
+        const d = [p[i] + at[0] - cam.eye[0], p[i + 1] + at[1] - cam.eye[1], p[i + 2] + at[2] - cam.eye[2]]
+        const z = dot(d, fw)
+        sz.push(z)
+        sx.push(w / 2 + dot(d, r) / (Math.max(z, 1e-4) * t * aspect) * (w / 2))
+        sy.push(h / 2 - dot(d, u) / (Math.max(z, 1e-4) * t) * (h / 2))
+      }
+      for (let k = 0; k + 2 < idx.length; k += 3) {
+        const a = idx[k], b = idx[k + 1], c = idx[k + 2]
+        if (sz[a] < 0.05 || sz[b] < 0.05 || sz[c] < 0.05) continue
+        const area = (sx[b] - sx[a]) * (sy[c] - sy[a]) - (sx[c] - sx[a]) * (sy[b] - sy[a])
+        if (area === 0) continue
+        const nn = norm([n[a * 3] + n[b * 3] + n[c * 3], n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1], n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2]])
+        if (dot(nn, fw) > 0.2) continue  // Its back, seen from here.
+        const light = 0.45 + 0.55 * Math.max(0, dot(nn, sun))
+        const cr = Math.round(255 * Math.min(1, m.colour[0] * light)), cg = Math.round(255 * Math.min(1, m.colour[1] * light)), cb = Math.round(255 * Math.min(1, m.colour[2] * light))
+        const x0 = Math.max(0, Math.floor(Math.min(sx[a], sx[b], sx[c]))), x1 = Math.min(w - 1, Math.ceil(Math.max(sx[a], sx[b], sx[c])))
+        const y0 = Math.max(0, Math.floor(Math.min(sy[a], sy[b], sy[c]))), y1 = Math.min(h - 1, Math.ceil(Math.max(sy[a], sy[b], sy[c])))
+        for (let y = y0; y <= y1; y += 1) {
+          const py = y + 0.5
+          for (let x = x0; x <= x1; x += 1) {
+            const px = x + 0.5
+            const w0 = ((sx[b] - px) * (sy[c] - py) - (sx[c] - px) * (sy[b] - py)) / area
+            const w1 = ((sx[c] - px) * (sy[a] - py) - (sx[a] - px) * (sy[c] - py)) / area
+            const w2 = 1 - w0 - w1
+            if (w0 < 0 || w1 < 0 || w2 < 0) continue
+            const z = w0 * sz[a] + w1 * sz[b] + w2 * sz[c], i = y * w + x
+            if (z >= depth[i]) continue
+            depth[i] = z
+            rgba[i * 4] = cr, rgba[i * 4 + 1] = cg, rgba[i * 4 + 2] = cb, rgba[i * 4 + 3] = 255
+            painted += 1
+          }
+        }
+      }
+    }
+    return painted
+  }
+  // The box around this frame's triangles in world units: { min, max }, or null with none.
+  box() {
+    let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], any = false
+    for (const { at, m } of this.frame) {
+      const p = m.mesh?.positions ?? []
+      for (let i = 0; i < p.length; i += 3) {
+        for (let k = 0; k < 3; k += 1) lo[k] = Math.min(lo[k], p[i + k] + at[k]), hi[k] = Math.max(hi[k], p[i + k] + at[k])
+        any = true
+      }
+    }
+    return any ? { min: lo, max: hi } : null
+  }
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0] }
+)RUNTIME";
+
+// host.js for a browser build with the editor's shapes and no ENTRY.host.js: the plain view, then the level's shapes over it,
+// from a camera over the level (shape_view.js).
+const char* const kTsShapesHost = R"RUNTIME(// host.js: the plain view, and the level's shapes. Written by the molten tools. Put ENTRY.host.js beside the entry to replace it.
+import { ShapeView } from './shape_view.js'
+import { level_size } from './game.js'
+
+const place = (table, r) => table.at?.[r] ?? table.flight?.[r]?.at ?? null
+export function attach(host, canvas, game) {
+  const c = canvas.getContext('2d')
+  canvas.width = 1280
+  canvas.height = 720
+  const inks = ['#7fd4ff', '#ffb45c', '#8cf0a0', '#f58fb5', '#c9a6ff', '#e8e27a']
+  const shapes = new ShapeView()
+  host.draw_shape = (key, at, node) => shapes.add(key, at, node)
+  const size = level_size()
+  const paint = (g) => {
+    c.fillStyle = '#05070c'
+    c.fillRect(0, 0, 1280, 720)
+    if (shapes.frame.length > 0) {
+      const picture = c.getImageData(0, 0, 1280, 720)
+      shapes.draw(picture.data, 1280, 720, paint.camera ?? ShapeView.overview(size[0], size[1]))
+      c.putImageData(picture, 0, 0)
+    }
+    shapes.begin()
+    c.font = '14px monospace'
+    let centre = null, line = 0
+    game.tables.forEach(([name, , member], n) => {
+      const t = g.w[member]
+      centre ??= t.count > 0 ? place(t, 0) : null
+      c.fillStyle = inks[n % inks.length]
+      c.fillText(`${name} ${t.count}`, 12, 22 + line * 18)
+      line += 1
+      for (let r = 0; r < t.count; r += 1) {
+        const at = place(t, r)
+        if (at === null || centre === null) continue
+        const x = 640 + (at.x - centre.x) / 60, y = 360 + (at.z - centre.z) / 60
+        c.fillRect(x - 3, y - 3, 6, 6)
+      }
+    })
+  }
+  paint.shapes = shapes  // An editor's camera goes in paint.camera ({eye, target, fov}); null is the one over the level.
+  paint.camera = null
+  return paint
+}
+)RUNTIME";
+
 }  // namespace molten

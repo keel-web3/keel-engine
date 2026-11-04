@@ -103,10 +103,8 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     if (project.files[size_t(m->file)].requested) module = m.get();
   }
   if (module == nullptr) return tool_error(Code::MOL0603, entry, "can't read " + entry, json);
-  // An entry that holds only its `use`s and targets is a whole game: rules in other modules run it, so nothing is left out.
-  bool holds = false;
-  for (const auto& d : module->decls) holds = holds || (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target);
-  Reached reached = reach_from(project, *module, !holds);
+  // An entry that holds only its `use`s, targets and level is a whole game: rules in other modules run it, so nothing is left out.
+  Reached reached = reach_from(project, *module, whole_game_entry(*module));
   reached.tools = true;
   reached.probe = probe;
   if (play) reached.tune = &plan;

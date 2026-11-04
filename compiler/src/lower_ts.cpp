@@ -2293,7 +2293,9 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   all([&](World& w) {
     for (const std::string& line : w.draws) code += "  " + line + "\n";
   });
-  if (project.level_decl != nullptr && shapes_level(project.level_text)) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
+  // The editor's shapes: a level with some hands them to the host; a play build always does, so one placed later shows.
+  const bool level_shapes = project.level_decl != nullptr && (shapes_level(played_level(project)) || (reached.tune != nullptr && play_shapes(project)));
+  if (level_shapes) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
   code += "}\n\n// What a tick does after its rules, for inputs that land between ticks.\nfunction settle(w" + any + ") {\n";
   all([&](World& w) {
     for (const std::string& line : w.apply) code += "  " + line + "\n";
@@ -2307,13 +2309,13 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   bool level = false;
   std::vector<std::string> spawnable;
   for (const auto& m : order) {
-    for (const DeclP& d : m->decls) level = level || (d.get() == project.level_decl && !project.level_text.empty());
+    for (const DeclP& d : m->decls) level = level || (d.get() == project.level_decl && !played_level(project).empty());
   }
   all([&](World& w) {
     for (const Entry& e : w.spawns) spawnable.push_back(e.name);
   });
   code += "}\n\n";
-  if (level) code += level_runtime_ts(project, spawnable, typed);
+  if (level) code += level_runtime_ts(project, spawnable, typed, level_shapes);
   code += "function begin(w" + any + ", seed" + any + ") {\n" + (level ? "  level_start(w, level_text$)\n" : "");
   all([&](World& w) {
     for (const std::string& line : w.begin) code += "  " + line + "\n";
@@ -2415,9 +2417,7 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
     if (project.files[size_t(m->file)].requested) module = m.get();
   }
   if (module == nullptr) return tool_error(Code::MOL0603, entry, "can't read " + entry, a.json);
-  bool holds = false;
-  for (const auto& d : module->decls) holds = holds || (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target);
-  Reached reached = reach_from(project, *module, !holds || a.keep_all);
+  Reached reached = reach_from(project, *module, whole_game_entry(*module) || a.keep_all);
   reached.tools = true;
   if (a.play) reached.tune = &plan;
   std::vector<Module*> order = {module};
@@ -2481,7 +2481,17 @@ int run_build_browser(const Args& a) {
   fs::path host = sidecar_path(entry, ".host.js");
   bool has_host = false;
   std::string host_text = read_file(host.string(), &has_host);
-  std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : std::string(kTsHost));
+  // A level with the editor's shapes (or any level, in a play build): @keel-engine/shapes beside the page, as plain JS, and
+  // shape_view.js, which meshes and draws them. The plain view draws them; a host of the game's own can import shape_view.js.
+  const bool shapes = lowered.code.find("host.draw_shape?.(") != std::string::npos;
+  if (shapes) {
+    const fs::path from = fs::path(target_list().folder).parent_path().parent_path() / "packages/shapes/browser";
+    fs::create_directories(dir / "shapes", ec);
+    fs::copy(from, dir / "shapes", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    if (ec || !fs::exists(dir / "shapes/index.js")) return tool_error(Code::MOL0603, a.out, "can't put @keel-engine/shapes beside the page from " + from.string() + ": node packages/shapes/tools/browser.mjs makes it", a.json);
+    std::ofstream(dir / "shape_view.js", std::ios::binary) << kTsShapeView;
+  }
+  std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : std::string(shapes ? kTsShapesHost : kTsHost));
   if (!a.opt("replay").empty()) {
     bool ok = false;
     std::string replay = read_file(a.opt("replay"), &ok);

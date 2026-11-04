@@ -105,6 +105,7 @@ struct Project {
   std::vector<Span> live_reads;  // Filled by the checker: each `now` and `entropy()` it let a rule or an on read.
   bool not_as_compare = false;  // Lower `!x` to `(x == 0)`. 816-tcc miscompiles `a || !b`: a true takes the false branch.
   bool cut = false;          // Some module has a block for it.
+  bool lowers_cut = false;   // A build of a class that lowers a cut (lower_c): only its whole kinds and states are in it.
   std::vector<std::string> sections;  // The `target` sections applied, class first, as written: ["early3d", "ps1"].
   std::string section_note;           // Set when an old name such as `target n64` stood for a whole class.
   std::vector<SectionUse> layers;     // The same sections with their layer, all first, the machine's last.
@@ -121,6 +122,10 @@ struct Project {
   // text and spawns its placed things at tick 0, and a replay's source digest covers it.
   std::string level_path, level_text;
   const Decl* level_decl = nullptr;
+  // The level a cut plays, for a build that lowers_cut, filled by the checker: the level's things solved at build time at
+  // the level's own seed, those of the kinds the cut holds whole, and its size and regions. The cut's C++, its TS and its
+  // ROM all play this one, so a cut's stand-in starts on the rows its ROM does. level.cpp's check_cut_level says how.
+  std::string cut_level_text;
   bool triggers_lowered = false;          // triggers.cpp has run.
   std::vector<BuiltRegion> built_regions; // Every region of the level, when a trigger tests one; else empty.
   std::vector<SourceFile> files;

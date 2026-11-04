@@ -1,0 +1,10 @@
+{
+  "schema": "molten-project@2",
+  "name": "cut",
+  "entry": "main.mol",
+  "prefix": "cut",
+  "targets": [
+    "steam",
+    "gbc"
+  ]
+}

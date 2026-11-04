@@ -599,7 +599,7 @@ void apply_target(Project& project, const std::string& target, Diagnostics& diag
   // Which class this is a build of: a machine's build, or a class's section named on its own (`check` plays each).
   std::string cls = !build_class().empty() && find_class(build_class())->cut == target ? build_class() : class_of_section(target);
   std::string machine = cls == build_class() ? overlay() : "";
-  if (!cls.empty()) project.target = find_class(cls)->cut;
+  if (!cls.empty()) project.target = find_class(cls)->cut, project.lowers_cut = true;
   // The machine whose facts the groups read: only a machine's own build, never a section played alone.
   const TargetProfile* prof = nullptr;
   if (!build_machine().empty() && (target == build_machine() || (!cls.empty() && cls == build_class()))) prof = target_list().find(build_machine());

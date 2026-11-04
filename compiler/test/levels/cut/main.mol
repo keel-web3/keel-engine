@@ -1,0 +1,7 @@
+// A game whose entry names its level beside its uses, so the entry is still the whole game, and whose GBC cut replaces
+// Station whole and drops Gate. The suite plays the full game, the cut's C++ and TS, and the cut's C on the host.
+module cut.main
+
+use cut.game
+
+level "cut.level.json"

@@ -1,0 +1,22 @@
+// A level places a Station with a role, and the GBC cut replaces Station whole: it takes the thing by key, x, y and
+// fields of the same name, so the cut's own Station needs `in role` too.
+module main
+
+level "main.level.json"
+
+kind Station {
+  key id: u32
+  in x: u8
+  in y: u8
+  in role: u8
+}
+
+target gbc {
+  kind Station whole {
+    key id: u8
+    keep gbc 2
+    in x: u8
+    in y: u8
+    in role: u8
+  }
+}

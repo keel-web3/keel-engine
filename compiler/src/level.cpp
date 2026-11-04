@@ -21,6 +21,8 @@
 #include "format.hpp"
 #include "json.hpp"
 #include "project_file.hpp"
+#include "target.hpp"
+#include "targets.hpp"
 #include "tools.hpp"
 
 namespace fs = std::filesystem;
@@ -887,7 +889,8 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
     if (!things.insert(t.kind + "\n" + write_lj(t.key)).second) bad(t.line, name + " is placed twice: a key is one row");
     if (t.at.kind != LJ::Null && !inside(t.at)) bad(t.line, name + " at " + where(t.at) + " is outside the level");
     if (t.owner.kind != LJ::Null && !level.players.empty() && player_ids.count(t.owner.text) == 0) bad(t.line, name + "'s owner " + where(t.owner) + " isn't in \"players\"");
-    if (game == nullptr) continue;
+    // A cut holds its own kinds: check_cut_level maps the things onto them, and the full game's check has these.
+    if (game == nullptr || game->lowers_cut) continue;
     std::vector<Decl*> found = kinds_named(*game, t.kind);
     if (t.kind == "shape" && found.empty()) {
       // The built-in kind: an editor-placed shape, a packages/shapes node the game hands its app to draw.
@@ -1002,7 +1005,7 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
       if (v->kind != LJ::Null && (v->kind != LJ::Num || std::strtod(v->text.c_str(), nullptr) < 0)) bad(g.line, name + "'s " + (v == &g.radius ? "radius" : "apart") + " is a number from 0", Code::MOL0803);
     }
     if (g.radius.kind != LJ::Null && g.at.kind == LJ::Null) bad(g.line, name + " has a radius, about its \"at\"", Code::MOL0803);
-    if (game == nullptr) return;
+    if (game == nullptr || game->lowers_cut) return;
     std::vector<Decl*> found = kinds_named(*game, g.gen);
     if (found.size() != 1) {
       bad(g.line, found.empty() ? name + " makes " + g.gen + ", and the game has no kind " + g.gen + ": a generator's \"gen\" is MODULE:NAME from the catalog, or one of the game's kinds" : "two modules have a kind " + g.gen + ": a level names one", Code::MOL0802);
@@ -1184,6 +1187,157 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
     }
   }
   if (keep != nullptr) *keep = std::move(level);
+  return out;
+}
+
+// --- A cut's level. ---
+//
+// A class build that lowers a cut (lower_c: a cartridge, an early 3D console) holds only the kinds and states its sections
+// bring whole, in tables sized at build time. It starts on the game's level all the same: the level is the game's one
+// map, and a cut is the game for a machine, not another game. So the cut's level is the level's things, solved at build
+// time at the level's own seed (the seed the full game plays it at), less the things of kinds the cut drops (it holds
+// no table for them). A kind the cut replaces whole takes the thing by key, at, owner and same-named in fields. The cut's
+// C++ and TS play that level, and its ROM places the same rows as fixed tables before `event begin`, so the stand-in a
+// replay plays starts on the rows its ROM does. Shapes, catalog generators and terrain aren't rows: a cut has none.
+
+// The kind a cut holds by this name: one its sections bring whole. Null when the cut drops it.
+Decl* held_kind(const Project& p, const std::string& name) {
+  for (const auto& m : p.modules) {
+    for (const DeclP& d : m->decls) {
+      if (d->kind == DK::Kind && d->whole && d->name == name) return d.get();
+    }
+  }
+  return nullptr;
+}
+
+// `Station whole` in `target gbc`: what a message calls the cut's kind.
+std::string cut_kind_name(const Project& p, const Decl& kind) {
+  std::string section;
+  for (const SectionPart& part : p.parts) {
+    if (part.whole && part.path == kind.name) section = part.section;
+  }
+  return "`" + kind.name + " whole`" + (section.empty() ? std::string() : " in `target " + section + "`");
+}
+
+// A level thing onto the cut's kind: its key, at, owner and fields, each by the kind's own member. Each problem says
+// what `who` (the cut's kind) is missing, and `name` is the thing's. With `out`, the values in the kind's member order.
+std::vector<std::string> map_to_cut(const LJ& t, Decl& kind, const std::string& name, const std::string& who, std::vector<std::pair<Decl*, LJ>>* out) {
+  std::vector<std::string> problems;
+  std::map<const Decl*, LJ> given;
+  auto give = [&](Decl* field, const LJ& v, const std::string& what) {
+    if (!given.emplace(field, v).second) {
+      problems.push_back(name + "'s " + what + " goes to `in " + field->name + "` of " + who + ", which \"at\" or \"owner\" sets already");
+      return;
+    }
+    std::string why = fits(v, field->vtype, true);
+    if (!why.empty()) problems.push_back(name + "'s " + what + " " + where(v) + " doesn't fit `" + field->name + "` of " + who + ": " + why);
+  };
+  Decl* key = key_of(kind);
+  const LJ* k = t.find("key");
+  if (key == nullptr) problems.push_back(who + " has no key, so " + name + " has nowhere to go: give it `key id: u8`");
+  else if (k != nullptr) give(key, *k, "key");
+  if (const LJ* at = t.find("at"); at != nullptr && at->kind != LJ::Null) {
+    auto [x, y] = at_fields(kind);
+    if (x == nullptr) problems.push_back(name + " has \"at\", and " + who + " has no `in x` and `in y` (or `in start_x` and `in start_y`) for it");
+    else if (at->kind == LJ::Arr && at->items.size() == 2) give(x, at->items[0], "at x"), give(y, at->items[1], "at y");
+  }
+  if (const LJ* owner = t.find("owner"); owner != nullptr && owner->kind != LJ::Null) {
+    if (Decl* o = member(kind, DK::In, "owner")) give(o, *owner, "owner");
+    else problems.push_back(name + " has an owner, and " + who + " has no `in owner` for it");
+  }
+  if (const LJ* fields = t.find("fields"))
+    for (const auto& [field, value] : fields->fields) {
+      Decl* in = member(kind, DK::In, field);
+      if (in == nullptr) problems.push_back(name + "'s field " + field + " has nowhere to go: " + who + " has no `in " + field + "`");
+      else give(in, value, "field " + field);
+    }
+  for (DeclP& m : kind.members) {
+    if (m->kind == DK::In && given.count(m.get()) == 0) problems.push_back(who + " has `in " + m->name + "`, and the level doesn't set it for " + name);
+  }
+  if (out != nullptr && problems.empty()) {
+    for (DeclP& m : kind.members) {
+      if (m->kind == DK::Key || m->kind == DK::In) out->emplace_back(m.get(), given[m.get()]);
+    }
+  }
+  return problems;
+}
+
+// How many rows of a kind the cut keeps, read as lower_c reads `keep`: the machine's line, then its class's section's,
+// then the cut's own name. -1 when it says none (lower_c says so).
+int cut_keep(const Project& p, const Decl& kind) {
+  const std::string& machine = active_machine();
+  const TargetProfile* t = machine.empty() ? nullptr : target_list().find(machine);
+  const std::string section = t != nullptr ? class_section(t->cls) : "";
+  for (const std::string& name : {machine, section, p.target}) {
+    if (name.empty()) continue;
+    for (const DeclP& m : kind.members) {
+      if (m->kind != DK::Keep) continue;
+      for (const KeepLimit& k : m->keeps) {
+        if (k.target == name) return std::atoi(k.count.c_str());
+      }
+    }
+  }
+  return -1;
+}
+
+// The cut's level, for a build that lowers a cut: MOL0810 for each thing of a kind it holds that it can't take, and
+// project.cut_level_text, what the cut plays. Called once the level itself is clean.
+std::vector<LevelProblem> check_cut_level(Project& project, Chunks& chunks) {
+  std::vector<LevelProblem> out;
+  LJ root;
+  std::string why;
+  Level level;
+  std::vector<LevelProblem> unread;
+  if (!parse_lj(project.level_text, root, why) || !read_level(project.level_text, level, unread)) return out;
+  std::vector<std::string> notes;
+  const std::vector<LJ> solved = scene_of(level) ? mol_scene::scene_things(root, -1, walk_of(level, chunks), notes) : std::vector<LJ>{};
+  const LJ* placed = root.find("things");
+  const std::vector<LJ>& things = scene_of(level) ? solved : placed != nullptr ? placed->items : solved;
+  LJ kept;
+  kept.kind = LJ::Arr;
+  std::set<std::pair<int, std::string>> said;
+  for (const LJ& t : things) {
+    const LJ* kind_of = t.find("kind");
+    const LJ* key = t.find("key");
+    Decl* kind = held_kind(project, kind_of != nullptr ? kind_of->text : "");
+    if (kind == nullptr) continue;
+    const std::string head = kind->name + " " + (key != nullptr ? where(*key) : std::string("?"));
+    const int line = scene_line(level, head);
+    // A generator's rows say it once for them all.
+    std::string name = head;
+    for (const LevelGen& g : level.gens) {
+      if (g.line == line) name = "generator " + g.id + "'s " + kind->name + " rows";
+    }
+    std::vector<std::string> problems = map_to_cut(t, *kind, name, cut_kind_name(project, *kind), nullptr);
+    for (const std::string& p : problems) {
+      if (said.insert({line, p}).second) out.push_back({Code::MOL0810, line, p});
+    }
+    if (!problems.empty()) continue;
+    LJ row;
+    row.kind = LJ::Obj;
+    for (const char* f : {"kind", "key", "owner", "at", "fields"}) {
+      if (const LJ* v = t.find(f); v != nullptr && v->kind != LJ::Null) row.fields.emplace_back(f, *v);
+    }
+    kept.items.push_back(std::move(row));
+  }
+  // A ROM's table is sized at build time, and the level's rows start in it before anything else.
+  std::map<const Decl*, std::vector<int>> rows;
+  for (const LJ& t : kept.items) {
+    Decl* kind = held_kind(project, t.find("kind")->text);
+    rows[kind].push_back(scene_line(level, kind->name + " " + where(*t.find("key"))));
+  }
+  for (const auto& [kind, lines] : rows) {
+    const int keep = cut_keep(project, *kind);
+    if (keep >= 0 && int(lines.size()) > keep)
+      out.push_back({Code::MOL0810, lines[size_t(keep)], "the level places " + std::to_string(lines.size()) + " rows of " + kind->name + ", and " + cut_kind_name(project, *kind) + " keeps " + std::to_string(keep) + ": keep more, or place fewer"});
+  }
+  LJ cut;
+  cut.kind = LJ::Obj;
+  for (const char* f : {"schema", "size", "regions"}) {
+    if (const LJ* v = root.find(f)) cut.fields.emplace_back(f, *v);
+  }
+  cut.fields.emplace_back("things", std::move(kept));
+  project.cut_level_text = out.empty() ? write_lj(cut) : "";
   return out;
 }
 
@@ -1387,12 +1541,32 @@ void check_game_level(Project& project, Diagnostics& diags) {
       if (g_level_skip) continue;
       Chunks chunks{project.level_path, {}};
       Palette pal = level_palette(project.level_path);
+      bool clean = true;
       for (const LevelProblem& p : level_problems(project.level_text, chunks, &project, &pal)) {
         if (p.notice) add_notice(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message, project.files[size_t(m->file)].path);
-        else diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message);
+        else diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message), clean = false;
+      }
+      if (clean && project.lowers_cut) {
+        for (const LevelProblem& p : check_cut_level(project, chunks)) diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message);
       }
     }
   }
+}
+
+std::vector<LevelRow> cut_level_rows(const Project& project) {
+  std::vector<LevelRow> out;
+  LJ root;
+  std::string why;
+  if (!project.lowers_cut || !parse_lj(project.cut_level_text, root, why) || root.kind != LJ::Obj) return out;
+  const LJ* things = root.find("things");
+  if (things == nullptr) return out;
+  for (const LJ& t : things->items) {
+    LevelRow row;
+    row.kind = held_kind(project, t.find("kind") != nullptr ? t.find("kind")->text : "");
+    if (row.kind == nullptr || !map_to_cut(t, *row.kind, "", "", &row.values).empty()) continue;
+    out.push_back(std::move(row));
+  }
+  return out;
 }
 
 // --- Edits. ---
@@ -2397,6 +2571,8 @@ bool scene_level(const std::string& text) {
   return false;
 }
 
+bool play_shapes(const Project& project) { return project.level_decl != nullptr && !project.level_text.empty() && kinds_named(project, "shape").empty(); }
+
 bool shapes_level(const std::string& text) {
   LJ root;
   std::string why;
@@ -2420,7 +2596,7 @@ inline void (*level_draw_shape)(const std::string& key, const mol::Vec3& at, con
 
 )CPP";
 
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path) {
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on) {
   std::string delim = "MOLLEVEL";
   while (text.find(")" + delim + "\"") != std::string::npos) delim += "_";
   std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
@@ -2486,7 +2662,7 @@ inline std::string level_start(World* w, const std::string& text) {
   LJ root;
   std::string why;
   parse_lj(text, root, why);
-  const bool scene = scene_level(text), shapes = shapes_in(root);
+  const bool scene = scene_level(text), shapes = shapes_on || shapes_in(root);
   if (!scene && !shapes) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
@@ -2543,7 +2719,7 @@ extern "C" const char* keel_seed(long long seed) {
 }
 )CPP";
 
-std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed) {
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes_on) {
   const std::string any = typed ? ": any" : "";
   std::string table;
   for (const std::string& name : kinds) {
@@ -2558,7 +2734,7 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
     }
   }
   std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
-  out += "let level_text$" + any + " = " + json_string(project.level_text) + "\n\n";
+  out += "let level_text$" + any + " = " + json_string(played_level(project)) + "\n\n";
   out += "// A kind a level places: where its key, `at` and owner go, and its fixed-point fields with their fraction bits.\n";
   out += "const level_kinds$" + any + " = {\n" + table + "}\n\n";
   out += "// Spawns each placed thing, in the level's order. With no world it only reads the level. Empty when it took it, else why not.\n";
@@ -2609,8 +2785,8 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   // The scene and the shapes, only for a level that has them: every other build is as it was.
   LJ root;
   std::string why;
-  parse_lj(project.level_text, root, why);
-  const bool scene = scene_level(project.level_text), shapes = shapes_in(root);
+  parse_lj(played_level(project), root, why);
+  const bool scene = scene_level(played_level(project)), shapes = shapes_on || shapes_in(root);
   if (!scene && !shapes) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
@@ -2620,7 +2796,7 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   if (scene) {
     Level level;
     std::vector<LevelProblem> problems;
-    read_level(project.level_text, level, problems);
+    read_level(played_level(project), level, problems);
     Chunks chunks{project.level_path, {}};
     const mol_scene::Walk walk = walk_of(level, chunks);
     std::string cells;
@@ -2637,6 +2813,7 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   if (shapes) {
     prelude += "// The level's shapes: packages/shapes nodes at their level spots, which draw hands to host.draw_shape.\nlet level_shapes$" + any + " = []\n";
     tail += std::string("export function level_shapes()") + any + " { return level_shapes$ }\n\n";
+    tail += std::string("// The level's size, [width, height]: a host's camera over it.\nexport function level_size()") + any + " {\n  const s = JSON.parse(level_text$).size\n  return Array.isArray(s) && s.length === 2 ? s : [16, 16]\n}\n\n";
   }
   swap("// Spawns each placed thing, in the level's order.", prelude + "// Spawns each placed thing, in the level's order.");
   std::string loop = scene ? "  const notes" + any + " = []\n  const things = scene_things$(level, level_seed_given$, level_walk$, notes)\n" : "  const things = level.things ?? []\n";
