@@ -3,6 +3,7 @@
 #include "tools.hpp"
 #include "lower_ts.hpp"
 #include "target.hpp"
+#include "tunables.hpp"
 
 #include <unistd.h>
 
@@ -57,7 +58,9 @@ void trim_cache(const fs::path& dir) {
   }
 }
 
-std::string now_digest(const Project& project, const std::string& host) {
+}  // namespace
+
+std::string source_digest(const Project& project, const std::string& host) {
   std::vector<std::string> parts;
   for (const SourceFile& f : project.files) parts.push_back(base_name(f.path) + "\n" + f.text);
   std::sort(parts.begin(), parts.end());
@@ -66,9 +69,21 @@ std::string now_digest(const Project& project, const std::string& host) {
   return sha256(all);
 }
 
+namespace {
+
+// Each module whose consts a fresh start works out again, after the modules it reads.
+void tune_order(Module* m, std::map<Module*, LoweredCpp>& lowered, std::set<Module*>& seen, std::vector<std::string>& out) {
+  if (!seen.insert(m).second) return;
+  for (Module* used : lowered[m].uses) tune_order(used, lowered, seen, out);
+  if (!lowered[m].tunes) return;
+  std::string space = "::";
+  for (char c : m->name) space += c == '.' ? std::string("::") : std::string(1, c);
+  out.push_back(space);
+}
+
 }  // namespace
 
-int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
+int slice_files(const std::string& entry, bool json, Slice& out, bool probe, bool play, std::map<std::string, std::string>& files) {
   Project project;
   Diagnostics diags;
   if (load_project({entry}, project, diags)) check_project(project, diags);
@@ -86,6 +101,8 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
   Reached reached = reach_from(project, *module, !holds);
   reached.tools = true;
   reached.probe = probe;
+  TunePlan plan;
+  if (play) plan = plan_tunables(project), reached.tune = &plan;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   lower_all(project, reached, order, lowered);
@@ -122,13 +139,13 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
     if (!write_ts_run(ts, dir.string(), read_file(sidecar_path(entry, ".host.js")), error)) return tool_error(Code::MOL0612, entry, error, json);
     out.entry = entry;
     out.exe = (dir / "run").string();
-    out.source = now_digest(project, host);
+    out.source = source_digest(project, host);
     return -1;
   }
   std::string world = world_header(order, lowered);
   if (world.empty()) return tool_error(Code::MOL0601, entry, "this entry has no rules and no events, so there's nothing to run: try `molten parts` or `molten see`", json);
 
-  std::map<std::string, std::string> files;
+  out.source = source_digest(project, host);
   files["molten.hpp"] = kRuntimeHeader;
   files["molten_run.hpp"] = kRunHeader;
   files["molten_world.hpp"] = world;
@@ -136,9 +153,28 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
   for (Module* m : order) files[m->short_name + ".hpp"] = lowered[m].header;
   std::string main_text = std::string(probe ? "#define MOLTEN_PROBE 1\n" : "") + "#include \"molten_game.hpp\"\n";
   if (probe) files["molten_probe.hpp"] = kProbeHeader;
+  if (play) {
+    // The play build's table, and the C calls the desktop host makes. The list goes beside the build.
+    std::set<const Decl*> consts;
+    for (Module* m : order) consts.insert(lowered[m].consts.begin(), lowered[m].consts.end());
+    std::vector<TuneItem> listed = tune_items(project, plan, order, consts);
+    std::vector<std::string> modules;
+    std::set<Module*> seen;
+    for (Module* m : order) tune_order(m, lowered, seen, modules);
+    tune_headers_cpp(project, listed, modules, out.source, files["molten_tune.hpp"], files["molten_tune_link.hpp"]);
+    out.tunables = tunables_json(project, listed, entry, out.source);
+    main_text += "#include \"molten_tune_link.hpp\"\n";
+  }
   if (has_host) main_text += "#include \"host.hpp\"\n";
   files["game.cpp"] = main_text + kRunMain;
   if (has_host) files["host.hpp"] = host;
+  return -1;
+}
+
+int build_slice(const std::string& entry, bool json, Slice& out, bool probe, bool play) {
+  std::map<std::string, std::string> files;
+  int code = slice_files(entry, json, out, probe, play, files);
+  if (code != -1 || files.empty()) return code;  // An error, or a TS run, which is ready as it is.
   std::string all;
   for (const auto& [name, text] : files) all += name + "\n" + text + "\n";
   // The evidence compiles these same files with emcc.
@@ -149,7 +185,6 @@ int build_slice(const std::string& entry, bool json, Slice& out, bool probe) {
   fs::path dir = cache_dir() / key;
   out.entry = entry;
   out.exe = (dir / "run").string();
-  out.source = now_digest(project, host);
   std::error_code ec;
   if (fs::exists(out.exe, ec)) {
     fs::last_write_time(dir, fs::file_time_type::clock::now(), ec);

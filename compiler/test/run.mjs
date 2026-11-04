@@ -2,7 +2,7 @@
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -2163,6 +2163,98 @@ if (!fast) {
   for (const line of lines) check(`save slots: ${line.slice(5)}`, line.startsWith('pass'), line)
   const kept = spawnSync(bin, ['step', join(here, 'save/kinds.mol'), '--ticks', '2', '--engine', 'ts', '--save', join(dir, 'kept.replay.json'), '--json'], { encoding: 'utf8', cwd: compiler })
   check('--engine ts keeps a run with --save', kept.status === 0 && existsSync(join(dir, 'kept.replay.json')), (kept.stdout + kept.stderr).slice(0, 300))
+}
+
+// --- Tuning a playing game (M12): a play build reads its numbers at run time, and `v` reaches it without a rebuild. ---
+
+{
+  const dir = join(scratch, 'tunables')
+  const game = join(here, 'tunables/game.mol')
+  const gold = join(here, 'tunables/shipping')
+  const build = (...a) => spawnSync(bin, ['build', ...a, '--json'], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: '' } })
+  const listOf = (d) => { try { return JSON.parse(readFileSync(join(d, 'tunables.json'), 'utf8')) } catch { return null } }
+
+  // The list: every number const the compiler needn't fold, and nothing that sizes or bounds anything.
+  const cpp = build('--target', 'cpp', '--play', game, '-o', join(dir, 'cpp'))
+  const ts = build('--target', 'ts', '--play', game, '-o', join(dir, 'ts'))
+  check('tunables: cpp and ts play builds', cpp.status === 0 && ts.status === 0 && JSON.parse(cpp.stdout).tunables === join(dir, 'cpp/tunables.json'), (cpp.stdout + cpp.stderr + ts.stdout + ts.stderr).slice(0, 600))
+  const list = listOf(join(dir, 'cpp'))
+  const named = (n) => list?.tunables.find((t) => t.name === n)
+  check('tunables: the list has its schema and source', list?.schema === 'molten-tunables@1' && list.entry === 'game.mol' && /^[0-9a-f]{64}$/.test(list.source), JSON.stringify(list)?.slice(0, 300))
+  check('tunables: a speed, what reads it, fixed point and a byte are listed, in source order', list?.tunables.map((t) => t.name).join(' ') === 'SPEED DRAG STEP LIFE', JSON.stringify(list?.tunables.map((t) => t.name)))
+  check('tunables: a range\'s end and a proved shift count are left out', !named('LIMIT') && !named('SHIFT'))
+  check('tunables: a const that isn\'t a number is left out', !named('PUSH'))
+  const speed = named('SPEED')
+  check('tunables: each says name, module, type, file, line and value', speed?.module === 'tune_game' && speed.key === 'tune_game.SPEED' && speed.type === 'f64' && speed.file === 'game.mol' && speed.line === 11 && speed.value === 1.5 && speed.written === '1.5' && speed.range === null, JSON.stringify(speed))
+  check('tunables: a const worked out from another says its value and how it\'s written', named('DRAG')?.value === 0.1875 && named('DRAG').written === 'SPEED / 8', JSON.stringify(named('DRAG')))
+  check('tunables: ranges are the type\'s, in its own units', JSON.stringify(named('LIFE')?.range) === '{"low":0,"high":255,"from":"proven"}' && JSON.stringify(named('STEP')?.range) === '{"low":-128,"high":127.99609375,"from":"proven"}' && named('LIFE').value === 200, JSON.stringify([named('LIFE'), named('STEP')]))
+  check('tunables: the TS play build lists the same', JSON.stringify(listOf(join(dir, 'ts'))) === JSON.stringify(list))
+  const ranged = join(dir, 'ranged.mol')
+  writeFileSync(ranged, readFileSync(game, 'utf8').replace('const LIFE: u8 = 200', 'const LIFE: int in 10..250 = 200').replace('    if age < LIFE {', '    if i64(age) < LIFE {'))
+  const r = build('--target', 'cpp', '--play', ranged, '-o', join(dir, 'ranged'))
+  check('tunables: a declared range says so', r.status === 0 && JSON.stringify(listOf(join(dir, 'ranged'))?.tunables.find((t) => t.name === 'LIFE')?.range) === '{"low":10,"high":250,"from":"declared"}', (r.stdout + r.stderr).slice(0, 400))
+
+  // Shipping builds are the bytes the compiler made before play builds existed: shipping/ holds them.
+  const shipped = [['cpp', 'tune_game.hpp'], ['cpp', 'molten_world.hpp'], ['ts', 'game.ts'], ['browser', 'game.js']]
+  for (const t of ['cpp', 'ts', 'browser']) build('--target', t, game, '-o', join(dir, `ship-${t}`))
+  for (const [t, file] of shipped) {
+    const now = existsSync(join(dir, `ship-${t}`, file)) ? readFileSync(join(dir, `ship-${t}`, file), 'utf8') : ''
+    check(`tunables: a shipping ${t} build's ${file} is unchanged`, now === readFileSync(join(gold, file === 'game.js' ? 'game.js' : file), 'utf8'), now.slice(0, 200))
+  }
+  check('tunables: a shipping build keeps its consts folded and has no table', /inline constexpr double SPEED = 1\.5;/.test(readFileSync(join(dir, 'ship-cpp/tune_game.hpp'), 'utf8')) && !existsSync(join(dir, 'ship-cpp/tunables.json')) && !existsSync(join(dir, 'ship-cpp/molten_tune.hpp')) && !/tune\$|retune/.test(readFileSync(join(dir, 'ship-ts/game.ts'), 'utf8')))
+  check('tunables: a cut target refuses --play', /never takes `v`/.test(build('--target', 'gbc', '--play', game, '-o', join(dir, 'gbc')).stdout))
+  const broken = join(dir, 'broken.mol')
+  writeFileSync(broken, 'module broken\nconst X: u8 = 300\n')
+  check('tunables: a desktop target takes --play', !/never takes `v`/.test(build('--target', 'steam-mac', '--play', broken, '-o', join(dir, 'steam-mac')).stdout))
+  check('tunables: wasm refuses --play', build('--target', 'wasm', '--play', game, '-o', join(dir, 'wasm')).status !== 0)
+
+  // The C++ play build, driven as the desktop host drives it, against full rebuilds with each value.
+  copyFileSync(join(here, 'tunables/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  check('tunables: the C++ play build compiles in a host', host.status === 0, host.stderr.slice(0, 600))
+  const ticks = 300
+  const rebuilt = (edits, engine = []) => {
+    const at = join(dir, `rebuilt-${Object.values(edits).join('-') || 'source'}`)
+    mkdirSync(at, { recursive: true })
+    let text = readFileSync(game, 'utf8')
+    for (const [from, to] of Object.entries(edits)) text = text.replace(from, to)
+    writeFileSync(join(at, 'game.mol'), text)
+    writeFileSync(join(at, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'game.mol', seed: 1, frames: ticks, inputs: [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', join(at, 'run.replay.json'), '--json', ...engine], { encoding: 'utf8', env: { ...process.env, MOLTEN_PATH: '' } }).stdout).digest } catch { return null }
+  }
+  const source = rebuilt({})
+  const faster = rebuilt({ 'const SPEED: f64 = 1.5': 'const SPEED: f64 = 2.25' })
+  const all = rebuilt({ 'const SPEED: f64 = 1.5': 'const SPEED: f64 = 2.25', 'const STEP: q8 = 0.25': 'const STEP: q8 = 0.5', 'const LIFE: u8 = 200': 'const LIFE: u8 = 100' })
+  check('tunables: the rebuilds differ', source && faster && all && new Set([source, faster, all]).size === 3, JSON.stringify([source, faster, all]))
+  const lines = [`g ${ticks}`, 'd', 'v SPEED 2.25', `g ${ticks}`, 'd', 'w', 'v STEP 0.5', 'v LIFE 100', `g ${ticks}`, 'd', 'v SPEED', 'v STEP', 'v LIFE 200', `g ${ticks}`, 'd',
+    'v SPEED abc', 'v LIFE 300', 'v LIFE 1.5', 'v STEP 0.3', 'v LIMIT 5', 'v SHIFT 4', 'v NOPE 1', `g ${ticks}`, 'd']
+  const drive = (command, args, cwd) => spawnSync(command, args, { encoding: 'utf8', cwd, input: lines.join('\n') + '\n' }).stdout.trim().split('\n')
+  const said = drive(join(dir, 'cpp/host'), [], join(dir, 'cpp'))
+  const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
+  check('tunables: an untuned play build plays as the shipping one', digests[0] === source, JSON.stringify([digests[0], source]))
+  check('tunables: v SPEED then g to the tick gives a full rebuild\'s digest there', digests[1] === faster, JSON.stringify([digests[1], faster]))
+  check('tunables: v takes effect from tick 0, on top of earlier tunings', digests[2] === all, JSON.stringify([digests[2], all]))
+  check('tunables: v NAME alone, or the source\'s value, puts the source back', digests[3] === source && said.includes('Tuned tune_game.SPEED back to the source\'s 1.5: from tick 0, at the next g') && said.includes('Tuned tune_game.LIFE to 200, as the source has it: from tick 0, at the next g'), said.join('\n'))
+  check('tunables: a refused value changes nothing', digests[4] === source, JSON.stringify(digests))
+  check('tunables: a value is taken with a line naming it', said.includes('Tuned tune_game.SPEED to 2.25: from tick 0, at the next g'), said.join('\n'))
+  const refusals = [
+    'Refused v SPEED abc: `abc` isn\'t a number',
+    'Refused v LIFE 300: `300` is outside u8, which holds 0..255',
+    'Refused v LIFE 1.5: `1.5` isn\'t a whole number, and u8 holds whole numbers',
+    'Refused v STEP 0.3: `0.3` isn\'t a value q8 holds: it goes in steps of 1/256',
+    'Refused v LIMIT 5: LIMIT is fixed: the compiler worked a range, a proof or a check out from its value, so changing it takes a rebuild',
+    'Refused v SHIFT 4: SHIFT is fixed: the compiler worked a range, a proof or a check out from its value, so changing it takes a rebuild',
+    'Refused v NOPE 1: nothing tunable is called NOPE: tunables.json lists what is',
+  ]
+  for (const line of refusals) check(`tunables: refused with a line: ${line.slice(10, 30)}`, said.includes(line), said.join('\n'))
+  const tape = said.slice(said.indexOf('v tune_game.SPEED 2.25'))
+  check('tunables: a tuned tape records its values, its source, and that it proves nothing', tape[0] === 'v tune_game.SPEED 2.25' && tape[1] === `source ${list?.source}` && tape[2] === 'proof false', said.join('\n'))
+
+  // The TS play build's `tune` and `retune`, on the same lines.
+  const web = drive(process.execPath, ['--no-warnings', join(here, 'tunables/drive.mjs'), join(dir, 'ts')], dir)
+  const webDigests = web.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
+  check('tunables: TS gives the same digests as C++ and the rebuilds', JSON.stringify(webDigests) === JSON.stringify(digests) && rebuilt({ 'const SPEED: f64 = 1.5': 'const SPEED: f64 = 2.25' }, ['--engine', 'ts']) === faster, JSON.stringify([webDigests, digests]))
+  check('tunables: TS says the same lines', JSON.stringify(web.filter((l) => /^(Tuned|Refused)/.test(l))) === JSON.stringify(said.filter((l) => /^(Tuned|Refused)/.test(l))), web.join('\n'))
 }
 
 console.log(`${passed} passed, ${failed} failed`)

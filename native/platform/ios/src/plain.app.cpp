@@ -16,6 +16,7 @@ class PlainApp final : public App {
  public:
   PlainApp(gpu::Gfx& gfx, const std::string& replay) : gfx_(gfx), text_(replay) {
     molten_game::the_game = &game_;
+    game_ = molten_game::Game{};  // A new app is a new game: the editor makes one to go back, and new_game adds to the tables it finds.
     mol::JsonReader reader(text_);
     if (!text_.empty()) replay_ = reader.value();
     const bool played = !text_.empty() && !reader.bad;

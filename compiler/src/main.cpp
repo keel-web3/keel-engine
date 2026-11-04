@@ -60,10 +60,14 @@ static const char* const kHelp =
     "molten lsp                                 the language server, over stdio: diagnostics, fixes, format, definition,\n"
     "                                           references, rename, hover, outline and completion\n"
     "molten art ENTRY --target T [-o FILE]     the art T's build would ship, before and after its art rules, as JSON pictures\n"
-    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--json]\n"
+    "molten build --target cpp|wasm|ts|TARGET FILE -o DIR [--partial] [--emcc PATH] [--replay F] [--frames N] [--play] [--json]\n"
     "                                           C++ output, or WASM through emcc with a thin loader;\n"
     "                                           --partial keeps going past pieces with no lowering;\n"
-    "                                           --keep-all keeps what nothing reaches, for a host calling in\n"
+    "                                           --keep-all keeps what nothing reaches, for a host calling in;\n"
+    "                                           --play is what the editor plays (cpp, ts, browser, desktop): each number\n"
+    "                                           const it needn't fold is read at run time, listed in tunables.json, and\n"
+    "                                           `v NAME VALUE` on the editor link changes it from tick 0. Shipping builds\n"
+    "                                           are unchanged\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
     "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
     "                                           u32 count then count f32s. A mesh is 8 per vertex, x y z nx ny nz part paint, as unindexed\n"
@@ -125,6 +129,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--facts") a.opts["facts"] = "yes";
     else if (s == "--check") a.check = true;
     else if (s == "--partial") a.partial = true;
+    else if (s == "--play" && std::strcmp(argv[1], "build") == 0) a.play = true;
     else if (s == "--keep-all") a.keep_all = true;
     else if (s == "--c-only") a.c_only = true;
     else if (s == "--strict") a.strict = true;
@@ -516,11 +521,33 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
   }
 }
 
+// `build --target cpp --play`: the game as the desktop host compiles it for Play, run layer and all, with its tunables open to
+// `v`: molten_tune.hpp, molten_tune_link.hpp, and tunables.json beside them.
+int run_build_play(const Args& a) {
+  if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
+  Slice slice;
+  std::map<std::string, std::string> files;
+  int code = slice_files(a.plain[0], a.json, slice, false, true, files);
+  if (code != -1) return code;
+  std::error_code ec;
+  std::filesystem::create_directories(a.out, ec);
+  std::filesystem::path dir(a.out);
+  for (const auto& [name, text] : files) std::ofstream(dir / name, std::ios::binary) << text;
+  std::ofstream(dir / "tunables.json", std::ios::binary) << slice.tunables;
+  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"diagnostics\":[]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str());
+  return 0;
+}
+
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (a.play && a.target == "cpp") return run_build_play(a);
+  if (a.play && a.target == "wasm") return usage("--play builds cpp, ts, browser and the desktop targets", a.json);
   if (a.target == "ts") return run_build_ts(a);
   if (a.target != "cpp" && a.target != "wasm") {
     const TargetProfile* t = target_list().find(a.target);
+    // A play build is what the editor plays inside it: the page, or the desktop app. A cut never takes `v`: its numbers stay folded.
+    const Builder* b = t != nullptr ? builder_for(*t, target_list().pack_of(*t)) : nullptr;
+    if (a.play && t != nullptr && t->builder != "browser" && (b == nullptr || b->name.rfind("desktop", 0) != 0)) return tool_error(Code::MOL0602, "<command line>", "--play builds what the editor plays: cpp, ts, browser and the desktop targets. " + a.target + " never takes `v`, so build it without --play", a.json);
     return t != nullptr && t->cls == "tiles-16" ? run_build_tiles16(a) : run_build_target(a);
   }
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);

@@ -9,6 +9,8 @@
 //   g 600        go to that tick of what's been played: back means a fresh start and the tape played again, fast
 //   d            print the game's state, with its digest, as a line on stdout
 //   w /a/b.tape  save the tape there; l /a/b.tape opens one and goes to its start, paused (the rest of the line is the path)
+//   v NAME VALUE a play build's tunable, from tunables.json, takes VALUE from tick 0: the next g plays from a fresh start with it.
+//                It prints "Tuned KEY to VALUE: ..." or "Refused v NAME VALUE: why". `v NAME` alone puts the source's back
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds.
 // POSIX only for now: Windows keeps its own window.
 #pragma once
@@ -21,6 +23,7 @@
 #include <cstring>
 #include <iostream>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -67,6 +70,11 @@ class Link {
   std::string open_from() { std::lock_guard<std::mutex> l(lock_); return std::exchange(open_from_, {}); }
   /** True once if the editor asked for the game's state. */
   bool asked() { return asked_.exchange(false); }
+  /** Tunings asked for since the last call, in order: a name and a value, empty to put the source's back. */
+  std::vector<std::pair<std::string, std::string>> tunings() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(tunings_, {});
+  }
 
   /** One frame, rows top first in RGBA. */
   void show(const std::vector<std::uint8_t>& rgba, int w, int h, long long tick, long long length) {
@@ -119,6 +127,13 @@ class Link {
           std::getline(std::cin >> std::ws, file);
           std::lock_guard<std::mutex> l(lock_);
           (kind == "w" ? save_to_ : open_from_) = file;
+        } else if (kind == "v") {
+          std::string rest, name, value;
+          std::getline(std::cin, rest);
+          std::istringstream words(rest);
+          words >> name >> value;
+          std::lock_guard<std::mutex> l(lock_);
+          tunings_.emplace_back(name, value);
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -143,6 +158,7 @@ class Link {
   std::atomic<long long> seek_{-1};
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
+  std::vector<std::pair<std::string, std::string>> tunings_;
   std::string save_to_, open_from_;
   std::uint8_t* mem_ = nullptr;
   std::size_t size_ = 0;

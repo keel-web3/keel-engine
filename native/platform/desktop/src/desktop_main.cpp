@@ -172,6 +172,21 @@ bool SDLCALL watch(void* data, SDL_Event* e) {
 
 }  // namespace
 
+#if !defined(_WIN32)
+// A play build (molten build --play) defines these in its molten_tune_link.hpp, and they win over these. Any other build has
+// none of its numbers open, so `v` is refused. Windows has no editor link, so it needs neither.
+extern "C" __attribute__((weak)) int keel_tune(const char* name, const char* value, const char** said) {
+  static std::string line;
+  line = std::string("Refused v ") + name + (*value != 0 ? std::string(" ") + value : std::string()) + ": this build takes no tunings: build it with --play";
+  *said = line.c_str();
+  return 0;
+}
+extern "C" __attribute__((weak)) void keel_tune_apply() {}
+extern "C" __attribute__((weak)) void keel_tune_clear() {}
+extern "C" __attribute__((weak)) const char* keel_tunings() { return ""; }
+extern "C" __attribute__((weak)) const char* keel_tune_source() { return ""; }
+#endif
+
 int main(int, char**) {
   SDL_SetHint(SDL_HINT_APP_NAME, KEEL_DESKTOP_NAME);
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
@@ -298,6 +313,10 @@ int main(int, char**) {
   std::vector<Pad> tape;
   std::map<long long, std::vector<std::pair<int, int>>> tape_taps;
   long long at = 0;
+  // A play build's tunings: `v` keeps a value, and it's played from tick 0 at the next fresh start. `played` is what the tape
+  // was played with: KEY VALUE lines, empty for the source's own values.
+  bool retune = false;
+  std::string played;
   const auto branch = [&] {
     if (at >= (long long)tape.size()) return;
     tape.resize(std::size_t(at));
@@ -317,6 +336,11 @@ int main(int, char**) {
   const auto restart = [&] {
     shell.app = nullptr;
     app.reset();
+#if !defined(_WIN32)
+    keel_tune_apply();
+    played = keel_tunings();
+#endif
+    retune = false;
     app = make_app(*gfx, platform, fresh);
     shell.app = app.get();
     input.buttons = app->buttons();
@@ -324,13 +348,17 @@ int main(int, char**) {
   };
   const auto go_to = [&](long long to) {
     to = std::min(to, (long long)tape.size());
-    if (to < at) restart();
+    if (to < at || retune) restart();
     while (at < to) again();
   };
-  // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps.
+  // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps. A play build adds the sources
+  // it came from and each tuning it was played with. A tuned tape is a smoke run, not a proof, until the source says the same.
   //   keel-tape 1 <seed>
   //   r <ticks> <buttons> <left x> <left y> <right x> <right y>
   //   c <tick> <x> <y>
+  //   v <key> <value>
+  //   source <sha256>
+  //   proof false
   const auto save_tape = [&](const std::string& file) {
     std::ofstream o(file, std::ios::binary);
     o << "keel-tape 1 " << (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") << "\n";
@@ -344,34 +372,67 @@ int main(int, char**) {
       i += n;
     }
     for (const auto& [t, list] : tape_taps) for (const auto& [x, y] : list) o << "c " << t << ' ' << x << ' ' << y << "\n";
+#if !defined(_WIN32)
+    std::istringstream tunings(played);
+    for (std::string line; std::getline(tunings, line);) o << "v " << line << "\n";
+    if (*keel_tune_source() != 0) o << "source " << keel_tune_source() << "\n";
+    if (!played.empty()) o << "proof false\n";
+#endif
     return bool(o);
   };
-  const auto open_tape = [&](const std::string& file) {
+  // Empty when it's open, else why not.
+  const auto open_tape = [&](const std::string& file) -> std::string {
+    const std::string not_a_tape = "it isn't a KEEL tape";
     std::ifstream in(file, std::ios::binary);
     std::string magic, kind;
     int version = 0;
-    if (!(in >> magic >> version) || magic != "keel-tape" || version != 1) return false;
+    if (!(in >> magic >> version) || magic != "keel-tape" || version != 1) return not_a_tape;
     std::getline(in, kind);
     std::vector<Pad> got;
     std::map<long long, std::vector<std::pair<int, int>>> got_taps;
+    std::vector<std::pair<std::string, std::string>> tunings;
     while (in >> kind) {
       if (kind == "r") {
         std::size_t n = 0;
         Pad p;
-        if (!(in >> n >> p.buttons >> p.left_x >> p.left_y >> p.right_x >> p.right_y)) return false;
+        if (!(in >> n >> p.buttons >> p.left_x >> p.left_y >> p.right_x >> p.right_y)) return not_a_tape;
         got.insert(got.end(), n, p);
       } else if (kind == "c") {
         long long t = 0;
         int x = 0, y = 0;
-        if (!(in >> t >> x >> y)) return false;
+        if (!(in >> t >> x >> y)) return not_a_tape;
         got_taps[t].emplace_back(x, y);
+      } else if (kind == "v") {
+        std::string key, value;
+        if (!(in >> key >> value)) return not_a_tape;
+        tunings.emplace_back(key, value);
+      } else if (kind == "source" || kind == "proof") {
+        std::getline(in, kind);  // What it was played from, and whether it proves anything: this build plays it either way.
       } else {
-        return false;
+        return not_a_tape;
       }
     }
+#if !defined(_WIN32)
+    // It plays with its own tunings, and only those.
+    keel_tune_clear();
+    for (const auto& [key, value] : tunings) {
+      const char* said = "";
+      if (keel_tune(key.c_str(), value.c_str(), &said) == 0) {
+        const std::string why = std::string(said).substr(std::strlen("Refused "));
+        // The game goes on as it was played.
+        keel_tune_clear();
+        std::istringstream before(played);
+        for (std::string k, v; before >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
+        retune = false;
+        return why;
+      }
+    }
+#else
+    if (!tunings.empty()) return "it's tuned, and only a play build takes tunings";
+#endif
     tape = std::move(got), tape_taps = std::move(got_taps);
     restart();
-    return true;
+    return "";
   };
   std::string press;
   long long press_at = -1;
@@ -426,15 +487,26 @@ int main(int, char**) {
     if (editor != nullptr) {
       if (editor->gone()) running = false, quit_by = "editor closed";
       if (editor->pressed()) input.taken = true;
-      if (const long long to = editor->seek(); to >= 0) go_to(to);
+      // The tick asked for first, then the tunings: a `g` read after a `v` finds that `v` taken here, whatever the timing.
+      const long long to = editor->seek();
+#if !defined(_WIN32)
+      for (const auto& [name, value] : editor->tunings()) {
+        const char* said = "";
+        if (keel_tune(name.c_str(), value.c_str(), &said) != 0) retune = true;
+        std::printf("%s\n", said);
+        std::fflush(stdout);
+      }
+#endif
+      if (to >= 0) go_to(to);
+      const char* smoke = ", tuned: a smoke run (proof: false) until the source has these values";
       if (const std::string file = editor->save_to(); !file.empty()) {
-        if (save_tape(file)) std::printf("Saved the tape, %zu ticks, to %s\n", tape.size(), file.c_str());
+        if (save_tape(file)) std::printf("Saved the tape, %zu ticks, to %s%s\n", tape.size(), file.c_str(), played.empty() ? "" : smoke);
         else std::printf("Couldn't save the tape to %s\n", file.c_str());
         std::fflush(stdout);
       }
       if (const std::string file = editor->open_from(); !file.empty()) {
-        if (open_tape(file)) std::printf("Opened the tape %s, %zu ticks\n", file.c_str(), tape.size());
-        else std::printf("Couldn't open the tape %s: it isn't a KEEL tape\n", file.c_str());
+        if (const std::string why = open_tape(file); why.empty()) std::printf("Opened the tape %s, %zu ticks%s\n", file.c_str(), tape.size(), played.empty() ? "" : smoke);
+        else std::printf("Couldn't open the tape %s: %s\n", file.c_str(), why.c_str());
         std::fflush(stdout);
       }
       if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);

@@ -57,7 +57,19 @@ void Checker::insert_before_close(const Span& call, const std::string& text) {
 }
 
 // The value of an expression of whole-number literals and consts, worked out exactly. False if it isn't one.
+// Each const a whole fold read is noted, because what's worked out from it holds for its value only.
 bool Checker::fold_int(const Expr& e, Exact& out, int depth) const {
+  if (depth != 0) return fold_walk(e, out, depth);
+  std::vector<const Decl*> read;
+  std::vector<const Decl*>* outer = folding_;
+  folding_ = &read;
+  bool ok = fold_walk(e, out, 0);
+  folding_ = outer;
+  if (ok) p_.folded_consts.insert(read.begin(), read.end());
+  return ok;
+}
+
+bool Checker::fold_walk(const Expr& e, Exact& out, int depth) const {
   if (depth > 12) return false;  // A const that reads itself is MOL0309, and each level here can branch.
   switch (e.kind) {
     case EK::Int: {
@@ -74,20 +86,19 @@ bool Checker::fold_int(const Expr& e, Exact& out, int depth) const {
       return true;
     }
     case EK::Paren:
-      return fold_int(*e.kids[0], out, depth + 1);
+      return fold_walk(*e.kids[0], out, depth + 1);
     case EK::Unary:
-      if (e.text != "-" || !fold_int(*e.kids[0], out, depth + 1)) return false;
+      if (e.text != "-" || !fold_walk(*e.kids[0], out, depth + 1)) return false;
       out = -out;
       return true;
     case EK::Name:
-      if (e.ref == Ref::Const && e.decl != nullptr && e.decl->value && e.type != nullptr && e.type->frac == 0) return fold_int(*e.decl->value, out, depth + 1);
-      return false;
     case EK::Field:
-      if (e.ref == Ref::Const && e.decl != nullptr && e.decl->value && e.type != nullptr && e.type->frac == 0) return fold_int(*e.decl->value, out, depth + 1);
-      return false;
+      if (e.ref != Ref::Const || e.decl == nullptr || !e.decl->value || e.type == nullptr || e.type->frac != 0) return false;
+      if (folding_ != nullptr) folding_->push_back(e.decl);
+      return fold_walk(*e.decl->value, out, depth + 1);
     case EK::Binary: {
       Exact a = 0, b = 0;
-      if (!fold_int(*e.kids[0], a, depth + 1) || !fold_int(*e.kids[1], b, depth + 1)) return false;
+      if (!fold_walk(*e.kids[0], a, depth + 1) || !fold_walk(*e.kids[1], b, depth + 1)) return false;
       if (e.text == "+") out = a + b;
       else if (e.text == "-") out = a - b;
       else if (e.text == "*") {
