@@ -2406,6 +2406,9 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
   if (load_project({entry}, project, diags)) check_project(project, diags);
   Items items = all_errors(project, diags);
   if (!items.empty()) return report(items, a.json, "error", false);
+  // A play build checks its folded consts again as ranges first: what's lowered then holds across them.
+  TunePlan plan;
+  if (a.play) plan = plan_tunables(project, {entry}, &diags);
   Module* module = nullptr;
   for (auto& m : project.modules) {
     if (project.files[size_t(m->file)].requested) module = m.get();
@@ -2415,8 +2418,7 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
   for (const auto& d : module->decls) holds = holds || (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target);
   Reached reached = reach_from(project, *module, !holds || a.keep_all);
   reached.tools = true;
-  TunePlan plan;
-  if (a.play) plan = plan_tunables(project), reached.tune = &plan;
+  if (a.play) reached.tune = &plan;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> cpp;
   lower_all(project, reached, order, cpp);

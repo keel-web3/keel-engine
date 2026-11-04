@@ -2411,8 +2411,8 @@ if (!fast) {
   const list = listOf(join(dir, 'cpp'))
   const named = (n) => list?.tunables.find((t) => t.name === n)
   check('tunables: the list has its schema and source', list?.schema === 'molten-tunables@1' && list.entry === 'game.mol' && /^[0-9a-f]{64}$/.test(list.source), JSON.stringify(list)?.slice(0, 300))
-  check('tunables: a speed, what reads it, fixed point and a byte are listed, in source order', list?.tunables.map((t) => t.name).join(' ') === 'SPEED DRAG STEP LIFE', JSON.stringify(list?.tunables.map((t) => t.name)))
-  check('tunables: a range\'s end and a proved shift count are left out', !named('LIMIT') && !named('SHIFT'))
+  check('tunables: a speed, what reads it, fixed point, a byte and a shift count are listed, in source order', list?.tunables.map((t) => t.name).join(' ') === 'SPEED DRAG STEP LIFE SHIFT', JSON.stringify(list?.tunables.map((t) => t.name)))
+  check('tunables: a range\'s end is left out, and a proved shift count is tunable where it\'s proved', !named('LIMIT') && JSON.stringify(named('SHIFT')?.range) === '{"low":0,"high":2147483647,"from":"proven"}', JSON.stringify(named('SHIFT')))
   check('tunables: a const that isn\'t a number is left out', !named('PUSH'))
   const speed = named('SPEED')
   check('tunables: each says name, module, type, file, line and value', speed?.module === 'tune_game' && speed.key === 'tune_game.SPEED' && speed.type === 'f64' && speed.file === 'game.mol' && speed.line === 11 && speed.value === 1.5 && speed.written === '1.5' && speed.range === null, JSON.stringify(speed))
@@ -2457,7 +2457,7 @@ if (!fast) {
   const all = rebuilt({ 'const SPEED: f64 = 1.5': 'const SPEED: f64 = 2.25', 'const STEP: q8 = 0.25': 'const STEP: q8 = 0.5', 'const LIFE: u8 = 200': 'const LIFE: u8 = 100' })
   check('tunables: the rebuilds differ', source && faster && all && new Set([source, faster, all]).size === 3, JSON.stringify([source, faster, all]))
   const lines = [`g ${ticks}`, 'd', 'v SPEED 2.25', `g ${ticks}`, 'd', 'w', 'v STEP 0.5', 'v LIFE 100', `g ${ticks}`, 'd', 'v SPEED', 'v STEP', 'v LIFE 200', `g ${ticks}`, 'd',
-    'v SPEED abc', 'v LIFE 300', 'v LIFE 1.5', 'v STEP 0.3', 'v LIMIT 5', 'v SHIFT 4', 'v NOPE 1', `g ${ticks}`, 'd']
+    'v SPEED abc', 'v LIFE 300', 'v LIFE 1.5', 'v STEP 0.3', 'v LIMIT 5', 'v SHIFT -1', 'v NOPE 1', `g ${ticks}`, 'd']
   const drive = (command, args, cwd) => spawnSync(command, args, { encoding: 'utf8', cwd, input: lines.join('\n') + '\n' }).stdout.trim().split('\n')
   const said = drive(join(dir, 'cpp/host'), [], join(dir, 'cpp'))
   const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
@@ -2472,8 +2472,8 @@ if (!fast) {
     'Refused v LIFE 300: `300` is outside u8, which holds 0..255',
     'Refused v LIFE 1.5: `1.5` isn\'t a whole number, and u8 holds whole numbers',
     'Refused v STEP 0.3: `0.3` isn\'t a value q8 holds: it goes in steps of 1/256',
-    'Refused v LIMIT 5: LIMIT is fixed: the compiler worked a range, a proof or a check out from its value, so changing it takes a rebuild',
-    'Refused v SHIFT 4: SHIFT is fixed: the compiler worked a range, a proof or a check out from its value, so changing it takes a rebuild',
+    'Refused v LIMIT 5: LIMIT is fixed: it\'s an end of a range type, which sets how values are held (game.mol:30), so changing it takes a rebuild',
+    'Refused v SHIFT -1: `-1` is outside 0..2147483647, the values the compiler proved SHIFT\'s checks for: past the low end, game.mol:41: the shift count `SHIFT` has to be 0 or more',
     'Refused v NOPE 1: nothing tunable is called NOPE: tunables.json lists what is',
   ]
   for (const line of refusals) check(`tunables: refused with a line: ${line.slice(10, 30)}`, said.includes(line), said.join('\n'))
@@ -2670,6 +2670,82 @@ if (!fast) {
   // A shipping build has no link, and a game with no level is as it was: the tunables goldens above hold that.
   const ship = build('--target', 'cpp', entry, '-o', join(dir, 'ship'))
   check('levels: a shipping build has no level link', ship.status === 0 && !existsSync(join(dir, 'ship/molten_level_link.hpp')) && !readdirSync(join(dir, 'ship')).some((f) => readFileSync(join(dir, 'ship', f), 'utf8').includes('keel_level')))
+}
+
+// --- Tunable ranges: a const the compiler proved things from is tunable inside the values every one of those proofs holds for. ---
+
+{
+  const dir = join(scratch, 'tune-ranges')
+  const game = join(here, 'tunables/ranges.mol')
+  const gold = join(here, 'tunables/ranges-shipping')
+  const build = (...a) => spawnSync(bin, ['build', ...a, '--json'], { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: '' } })
+  const listOf = (d) => { try { return JSON.parse(readFileSync(join(d, 'tunables.json'), 'utf8')) } catch { return null } }
+  const cpp = build('--target', 'cpp', '--play', game, '-o', join(dir, 'cpp'))
+  const ts = build('--target', 'ts', '--play', game, '-o', join(dir, 'ts'))
+  check('tune ranges: cpp and ts play builds', cpp.status === 0 && ts.status === 0, (cpp.stdout + cpp.stderr + ts.stdout + ts.stderr).slice(0, 600))
+  const list = listOf(join(dir, 'cpp'))
+  const seed = list?.tunables.find((t) => t.name === 'SEED')
+  check('tune ranges: a seed in `x + 1` and `x * 31 + y` is tunable over every value both fit u32 for', JSON.stringify(seed?.range) === '{"low":0,"high":138547332,"from":"proven"}' && seed.value === 7, JSON.stringify(seed))
+  check('tune ranges: the list says which proof breaks past the end', seed?.breaks?.above === 'ranges.mol:34: `SEED * 31` has to fit in u32' && seed.breaks.below === null, JSON.stringify(seed?.breaks))
+  check('tune ranges: a range type\'s end and an animation\'s counts stay fixed', list?.tunables.map((t) => t.name).join(' ') === 'SEED', JSON.stringify(list?.tunables.map((t) => t.name)))
+  check('tune ranges: the TS play build lists the same', JSON.stringify(listOf(join(dir, 'ts'))) === JSON.stringify(list))
+
+  // Shipping builds still fold: ranges-shipping/ holds what the compiler made before ranges were searched.
+  for (const t of ['cpp', 'ts', 'browser']) build('--target', t, game, '-o', join(dir, `ship-${t}`))
+  for (const [t, file] of [['cpp', 'seeded.hpp'], ['cpp', 'molten_world.hpp'], ['ts', 'game.ts'], ['browser', 'game.js']]) {
+    const now = existsSync(join(dir, `ship-${t}`, file)) ? readFileSync(join(dir, `ship-${t}`, file), 'utf8') : ''
+    check(`tune ranges: a shipping ${t} build's ${file} is unchanged`, now === readFileSync(join(gold, file), 'utf8'), now.slice(0, 200))
+  }
+  check('tune ranges: a shipping build keeps SEED folded', /inline constexpr uint32_t SEED = 7/.test(readFileSync(join(dir, 'ship-cpp/seeded.hpp'), 'utf8')))
+
+  // The play build in the host, against full rebuilds with each value.
+  copyFileSync(join(here, 'tunables/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  check('tune ranges: the C++ play build compiles in a host', host.status === 0, host.stderr.slice(0, 600))
+  const ticks = 20
+  const rebuilt = (value, engine = []) => {
+    const at = join(dir, `rebuilt-${value}`)
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'ranges.mol'), readFileSync(game, 'utf8').replace('const SEED: u32 = 7', `const SEED: u32 = ${value}`))
+    writeFileSync(join(at, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'ranges.mol', seed: 1, frames: ticks, inputs: [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', join(at, 'run.replay.json'), '--json', ...engine], { encoding: 'utf8', env: { ...process.env, MOLTEN_PATH: '' } }).stdout).digest } catch { return null }
+  }
+  const [source, mid, edge] = [7, 1000, 138547332].map((v) => rebuilt(v))
+  check('tune ranges: the rebuilds differ', source && mid && edge && new Set([source, mid, edge]).size === 3, JSON.stringify([source, mid, edge]))
+  const lines = [`g ${ticks}`, 'd', 'v SEED 1000', `g ${ticks}`, 'd', 'v SEED 138547332', `g ${ticks}`, 'd', 'v SEED 138547333', 'v CAP 60', 'v walk_frames 8', `g ${ticks}`, 'd']
+  const drive = (command, args, cwd) => spawnSync(command, args, { encoding: 'utf8', cwd, input: lines.join('\n') + '\n' }).stdout.trim().split('\n')
+  const said = drive(join(dir, 'cpp/host'), [], join(dir, 'cpp'))
+  const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
+  check('tune ranges: an untuned play build plays as the shipping one', digests[0] === source, JSON.stringify([digests[0], source]))
+  check('tune ranges: v SEED inside the range gives a full rebuild\'s digest', digests[1] === mid, JSON.stringify([digests[1], mid]))
+  check('tune ranges: v SEED at the end of the range is taken, and gives a full rebuild\'s digest', said.includes('Tuned seeded.SEED to 138547332: from tick 0, at the next g') && digests[2] === edge, JSON.stringify([digests[2], edge]))
+  check('tune ranges: one past the end is refused, naming the proof that would break', said.includes('Refused v SEED 138547333: `138547333` is outside 0..138547332, the values the compiler proved SEED\'s checks for: past the high end, ranges.mol:34: `SEED * 31` has to fit in u32') && digests[3] === edge, said.join('\n'))
+  check('tune ranges: a range type\'s end is refused as fixed', said.includes('Refused v CAP 60: CAP is fixed: it\'s an end of a range type, which sets how values are held (ranges.mol:18), so changing it takes a rebuild'), said.join('\n'))
+  check('tune ranges: an animation\'s count is refused as fixed', said.includes('Refused v walk_frames 8: walk_frames is fixed: it\'s an animation\'s count, which cuts the art, so changing it takes a rebuild'), said.join('\n'))
+  const web = drive(process.execPath, ['--no-warnings', join(here, 'tunables/drive.mjs'), join(dir, 'ts')], dir)
+  const webDigests = web.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
+  check('tune ranges: TS gives the same digests as C++ and the rebuilds', JSON.stringify(webDigests) === JSON.stringify(digests) && rebuilt(1000, ['--engine', 'ts']) === mid, JSON.stringify([webDigests, digests]))
+  check('tune ranges: TS says the same lines', JSON.stringify(web.filter((l) => /^(Tuned|Refused)/.test(l))) === JSON.stringify(said.filter((l) => /^(Tuned|Refused)/.test(l))), web.join('\n'))
+
+  // A const worked out from SEED, that a proof was worked out from too, moves with it: its proofs bound SEED, and a fresh
+  // start works it out again.
+  const derived = join(dir, 'derived')
+  mkdirSync(derived, { recursive: true })
+  const derive = (text) => text.replace('const CAP: i32 = 50\n', 'const CAP: i32 = 50\nconst PILOT: u32 = SEED * 64\n').replace('    started = true', '    spawn Rock { id: 3, seed: PILOT + 100 }\n    started = true')
+  writeFileSync(join(derived, 'derived.mol'), derive(readFileSync(game, 'utf8')))
+  const d = build('--target', 'cpp', '--play', join(derived, 'derived.mol'), '-o', join(derived, 'cpp'))
+  const dseed = listOf(join(derived, 'cpp'))?.tunables.find((t) => t.name === 'SEED')
+  check('tune ranges: a const worked out from the seed bounds it too', d.status === 0 && JSON.stringify(dseed?.range) === '{"low":0,"high":67108862,"from":"proven"}' && dseed.breaks.above === 'derived.mol:36: `PILOT + 100` has to fit in u32', JSON.stringify(dseed) + d.stdout.slice(0, 300))
+  copyFileSync(join(here, 'tunables/link_host.cpp'), join(derived, 'cpp/link_host.cpp'))
+  spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(derived, 'cpp') })
+  const moved = spawnSync(join(derived, 'cpp/host'), [], { encoding: 'utf8', cwd: join(derived, 'cpp'), input: ['v SEED 1000', 'v PILOT 5', `g ${ticks}`, 'd'].join('\n') + '\n' }).stdout.trim().split('\n')
+  const again = join(derived, 'rebuilt')
+  mkdirSync(again, { recursive: true })
+  writeFileSync(join(again, 'derived.mol'), derive(readFileSync(game, 'utf8')).replace('const SEED: u32 = 7', 'const SEED: u32 = 1000'))
+  writeFileSync(join(again, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'derived.mol', seed: 1, frames: ticks, inputs: [] }))
+  let whole = null
+  try { whole = JSON.parse(spawnSync(bin, ['replay', join(again, 'run.replay.json'), '--json'], { encoding: 'utf8', env: { ...process.env, MOLTEN_PATH: '' } }).stdout).digest } catch {}
+  check('tune ranges: the const worked out from it is refused, and moves with it', moved.includes('Refused v PILOT 5: PILOT is fixed: it\'s worked out from SEED, which is tunable, so it moves with that, so changing it takes a rebuild') && whole && moved.at(-1).split(' ')[2] === whole, moved.join('\n') + ' ' + whole)
 }
 
 // --- Saved states (M13): a play build holds a state every 300 ticks, `g` steps on from the nearest, and S/L save and load one. ---

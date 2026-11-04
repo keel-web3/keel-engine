@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <memory>
+#include <tuple>
 
+#include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
 #include "types.hpp"
@@ -109,27 +112,266 @@ std::string magnitude(Exact v) { return exact_text(v < 0 ? -v : v); }
 std::string cpp_text(const std::string& s) { return json_string(s); }
 
 // Where a const is, from the entry's folder: the editor writes a value back there.
-std::string file_of(const Project& project, const Decl& d, const std::string& entry) {
-  std::string path = project.files[size_t(d.span.file)].path;
+std::string file_of(const Project& project, int file, const std::string& entry) {
+  std::string path = project.files[size_t(file)].path;
   std::error_code ec;
   fs::path from = fs::absolute(fs::path(entry), ec).parent_path();
   fs::path rel = fs::absolute(path, ec).lexically_relative(from);
   return rel.empty() ? path : rel.generic_string();
 }
 
+std::string key_of(const Module& m, const Decl& d) { return m.name + "." + d.name; }
+
+using DiagKey = std::tuple<int, int, int, int>;
+
+DiagKey diag_key(const Diagnostic& d) { return {int(d.code), d.span.file, d.span.line, d.span.col}; }
+
+// One check of the project with some consts read as ranges.
+struct Probed {
+  bool ok = false;         // Nothing broke that didn't before.
+  bool explained = true;   // Each new diagnostic is a break, and each break says how far the const under search goes.
+  bool value_only = false;  // A break needs the const's one value: it can't move.
+  std::vector<RangeBreak> breaks;
+  RangeBreak first;        // What broke first, for `v` to say.
+  std::unique_ptr<Project> project;
+};
+
+// The search for each folded const's range. Every probe loads and checks the project again, since checking changes it.
+class RangeSearch {
+ public:
+  RangeSearch(const std::vector<std::string>& paths, const Diagnostics& checked) : paths_(paths) {
+    for (const Diagnostic& d : checked.all()) before_.insert(diag_key(d));
+  }
+
+  Probed probe(const std::map<std::string, Bounds>& ranges, const std::string& searching, Exact value) {
+    Probed out;
+    out.project = std::make_unique<Project>();
+    Diagnostics diags;
+    if (!load_project(paths_, *out.project, diags)) {
+      out.explained = false;
+      return out;
+    }
+    RangeProbe read;
+    for (const auto& m : out.project->modules) {
+      for (const DeclP& d : m->decls) {
+        if (d->kind != DK::Const) continue;
+        std::string key = key_of(*m, *d);
+        auto it = ranges.find(key);
+        if (it != ranges.end()) read.ranges[d.get()] = it->second;
+        if (key == searching) read.searching = d.get();
+      }
+    }
+    read.value = value;
+    out.project->probe = &read;
+    check_project(*out.project, diags);
+    out.project->probe = nullptr;
+    out.breaks = read.breaks;
+    std::set<std::tuple<int, int, int>> broke;
+    for (const RangeBreak& b : out.breaks) {
+      broke.insert({b.at.file, b.at.line, b.at.col});
+      out.value_only = out.value_only || !b.narrows;
+    }
+    bool fresh = false;
+    for (const Diagnostic& d : diags.all()) {
+      if (before_.count(diag_key(d)) != 0) continue;
+      if (!fresh) out.first = {d.span, d.message, false, {}};
+      fresh = true;
+      if (broke.count({d.span.file, d.span.line, d.span.col}) == 0) out.explained = false;
+    }
+    if (!out.breaks.empty()) out.first = out.breaks[0];
+    out.ok = !fresh && out.breaks.empty();
+    out.explained = out.explained && !out.value_only;
+    probes += 1;
+    return out;
+  }
+
+  // The project the last probe that held was checked into, and its ranges: each range found ends on one.
+  void keep(const std::map<std::string, Bounds>& ranges, Probed& p) {
+    held_ranges = ranges;
+    held = std::move(p.project);
+  }
+
+  int probes = 0;
+  std::map<std::string, Bounds> held_ranges;
+  std::unique_ptr<Project> held;
+
+ private:
+  std::vector<std::string> paths_;
+  std::set<DiagKey> before_;
+};
+
+std::string where(const Project& project, const RangeBreak& b, const std::string& entry) { return file_of(project, b.at.file, entry) + ":" + std::to_string(b.at.line); }
+
+// A note on what breaks past an end: where, and what it checks.
+std::string break_note(const Project& project, const RangeBreak& b, const std::string& entry) { return where(project, b, entry) + ": " + b.why; }
+
+struct Found {
+  Bounds range;           // Its own value alone when it can't move.
+  RangeBreak below, above;
+  bool has_below = false, has_above = false;
+  std::string fixed;      // Why it can't move, when it can't.
+};
+
+// The widest range of values around `v`, inside `type`, that every check holds for with the ranges already found.
+// Each probe that fails says, check by check, how far the const could go; that range is tried next. Where a failure
+// says nothing, ends are found by halving.
+Found find_range(RangeSearch& search, const std::map<std::string, Bounds>& found, const std::string& key, Exact v, Bounds type) {
+  Found out;
+  out.range = type;
+  std::map<std::string, Bounds> ranges = found;
+  const auto attempt = [&](Bounds r) {
+    ranges[key] = r;
+    Probed p = search.probe(ranges, key, v);
+    if (p.ok) search.keep(ranges, p);
+    return p;
+  };
+  for (int round = 0;; round += 1) {
+    Probed p = attempt(out.range);
+    if (p.ok) return out;
+    for (const RangeBreak& b : p.breaks) {
+      if (b.narrows) continue;
+      out.range = {v, v};
+      out.fixed = b.why;
+      out.below = b;
+      return out;
+    }
+    if (!p.explained || round == 5) break;
+    Bounds next = out.range;
+    for (const RangeBreak& b : p.breaks) {
+      if (b.fits.lo > next.lo) next.lo = b.fits.lo, out.below = b, out.has_below = true;
+      if (b.fits.hi < next.hi) next.hi = b.fits.hi, out.above = b, out.has_above = true;
+    }
+    if (next.lo == out.range.lo && next.hi == out.range.hi) break;
+    out.range = next;
+    if (next.lo == next.hi) return out;
+  }
+  // Halving: the lowest low that holds up to the value, then the highest high from there. A narrower range holds
+  // whatever a wider one does, so each end is one place.
+  Bounds within = out.range;
+  Exact pass = v, fail = within.lo - 1;
+  if (v > within.lo) {
+    Probed p = attempt({v - 1, v});
+    if (!p.ok) fail = v - 1, out.below = p.first, out.has_below = true;
+    else pass = v - 1;
+  }
+  while (pass - fail > 1) {
+    Exact mid = fail + (pass - fail) / 2;
+    Probed p = attempt({mid, v});
+    if (p.ok) pass = mid;
+    else fail = mid, out.below = p.first, out.has_below = true;
+  }
+  Exact lo = pass;
+  pass = v, fail = within.hi + 1;
+  if (v < within.hi) {
+    Probed p = attempt({lo, v + 1});
+    if (!p.ok) fail = v + 1, out.above = p.first, out.has_above = true;
+    else pass = v + 1;
+  }
+  while (fail - pass > 1) {
+    Exact mid = pass + (fail - pass) / 2;
+    Probed p = attempt({lo, mid});
+    if (p.ok) pass = mid;
+    else fail = mid, out.above = p.first, out.has_above = true;
+  }
+  out.range = {lo, pass};
+  out.has_below = out.has_below && lo > type.lo;
+  out.has_above = out.has_above && pass < type.hi;
+  return out;
+}
+
 }  // namespace
 
-TunePlan plan_tunables(const Project& project) {
+TunePlan plan_tunables(Project& project, const std::vector<std::string>& paths, const Diagnostics* checked) {
+  // Each whole-number const a proof was worked out from, and where it is.
+  std::map<const Decl*, const Module*> home;
+  std::set<std::string> folded;
+  for (const auto& m : project.modules) {
+    std::set<std::string> anims = anim_counts(*m);
+    for (const DeclP& d : m->decls) {
+      home[d.get()] = m.get();
+      if (is_number_const(*d) && anims.count(d->name) == 0 && project.folded_consts.count(d.get()) != 0) folded.insert(key_of(*m, *d));
+    }
+  }
+  std::map<std::string, Found> found;
+  std::map<std::string, std::string> moves_with;  // A folded const worked out from a tunable: it moves with that one.
+  if (!paths.empty() && checked != nullptr && !folded.empty()) {
+    RangeSearch search(paths, *checked);
+    std::map<std::string, Bounds> ranges;
+    // The consts a const reads come first, so one worked out from a tunable is left to move with it.
+    std::set<const Decl*> seen;
+    std::function<void(const Decl*)> visit = [&](const Decl* d) {
+      if (!seen.insert(d).second) return;
+      for (const Decl* read : d->reads) visit(read);
+      const Module* m = home[d];
+      if (m == nullptr || folded.count(key_of(*m, *d)) == 0) return;
+      std::string key = key_of(*m, *d);
+      std::function<std::string(const Decl*, int)> moving = [&](const Decl* x, int depth) -> std::string {
+        if (depth > 16) return "";
+        for (const Decl* read : x->reads) {
+          const Module* rm = home[read];
+          if (rm != nullptr && (ranges.count(key_of(*rm, *read)) != 0 || (is_number_const(*read) && folded.count(key_of(*rm, *read)) == 0 && anim_counts(*rm).count(read->name) == 0))) return read->name;
+          std::string deeper = moving(read, depth + 1);
+          if (!deeper.empty()) return deeper;
+        }
+        return "";
+      };
+      std::string from = moving(d, 0);
+      if (!from.empty()) return void(moves_with[key] = from);
+      auto value = project.folded_values.find(d);
+      Bounds type = bounds_of(d->vtype);
+      if (value == project.folded_values.end() || type.lo == type.hi) return;
+      Found f = find_range(search, ranges, key, value->second, type);
+      if (f.range.lo != f.range.hi) ranges[key] = f.range;
+      found[key] = f;
+    };
+    for (const auto& m : project.modules) {
+      for (const DeclP& d : m->decls) visit(d.get());
+    }
+    // What's lowered is what was checked with every range at once: the probe the last range found held on.
+    if (!ranges.empty()) {
+      bool same = search.held != nullptr && search.held_ranges.size() == ranges.size();
+      for (const auto& [key, r] : ranges) {
+        auto it = search.held_ranges.find(key);
+        same = same && it != search.held_ranges.end() && it->second.lo == r.lo && it->second.hi == r.hi;
+      }
+      if (!same) {
+        Probed all = search.probe(ranges, "", 0);
+        if (all.ok) search.keep(ranges, all);
+        else search.held = nullptr;
+      }
+      if (search.held != nullptr) project = std::move(*search.held);
+      else found.clear(), moves_with.clear();
+    }
+    // How many checks the search took, for timing a play build.
+    if (std::getenv("MOLTEN_TUNE_PROBES") != nullptr) std::fprintf(stderr, "molten: %d range probes for %zu folded consts\n", search.probes, folded.size());
+  }
+
   TunePlan plan;
   std::vector<const Decl*> consts;
+  const std::string entry = paths.empty() ? "" : paths[0];
   for (const auto& m : project.modules) {
     std::set<std::string> anims = anim_counts(*m);
     for (const DeclP& d : m->decls) {
       if (d->kind == DK::Const && !d->stub) consts.push_back(d.get());
       if (!is_number_const(*d)) continue;
+      std::string key = key_of(*m, *d);
+      auto f = found.find(key);
       if (anims.count(d->name) != 0) plan.fixed[d.get()] = "it's an animation's count, which cuts the art";
-      else if (project.folded_consts.count(d.get()) != 0) plan.fixed[d.get()] = "the compiler worked a range, a proof or a check out from its value";
-      else plan.tunable.insert(d.get());
+      else if (moves_with.count(key) != 0) plan.fixed[d.get()] = "it's worked out from " + moves_with[key] + ", which is tunable, so it moves with that";
+      else if (f != found.end() && f->second.range.lo != f->second.range.hi) {
+        plan.tunable.insert(d.get());
+        Proven& p = plan.proven[d.get()];
+        p.range = f->second.range;
+        if (f->second.has_below) p.below = break_note(project, f->second.below, entry);
+        if (f->second.has_above) p.above = break_note(project, f->second.above, entry);
+      } else if (f != found.end() && !f->second.fixed.empty()) {
+        plan.fixed[d.get()] = f->second.fixed + " (" + where(project, f->second.below, entry) + ")";
+      } else if (f != found.end() && (f->second.has_above || f->second.has_below)) {
+        const RangeBreak& b = f->second.has_above ? f->second.above : f->second.below;
+        plan.fixed[d.get()] = "every proof from it holds for its own value only: " + break_note(project, b, entry);
+      } else if (folded.count(key) != 0 || project.folded_consts.count(d.get()) != 0) {
+        plan.fixed[d.get()] = "the compiler worked a range, a proof or a check out from its value";
+      } else plan.tunable.insert(d.get());
     }
   }
   // A const that reads a tunable, through consts and fns, is worked out again when one changes.
@@ -158,7 +400,8 @@ std::vector<TuneItem> tune_items(const Project& project, const TunePlan& plan, c
       if (lowered.count(d.get()) == 0) continue;
       auto fixed = plan.fixed.find(d.get());
       if (plan.tunable.count(d.get()) == 0 && fixed == plan.fixed.end()) continue;
-      out.push_back({d.get(), m, m->name + "." + d->name, fixed == plan.fixed.end() ? "" : fixed->second});
+      auto proven = plan.proven.find(d.get());
+      out.push_back({d.get(), m, m->name + "." + d->name, fixed == plan.fixed.end() ? "" : fixed->second, proven == plan.proven.end() ? nullptr : &proven->second});
     }
   }
   return out;
@@ -178,14 +421,19 @@ std::string tunables_json(const Project& project, const std::vector<TuneItem>& i
     } else if (value_of(*d.value, v, 0)) {
       value = shortest(type->kind == TK::Float && type->rank == 1 ? double(float(v)) : v);
     }
-    std::string range = "null";
+    std::string range = "null", proofs;
     if (type->kind == TK::Int) {
-      Bounds b = bounds_of(type);
-      range = "{\"low\": " + number_text(b.lo, type->frac) + ", \"high\": " + number_text(b.hi, type->frac) + ", \"from\": \"" + (type->ranged ? "declared" : "proven") + "\"}";
+      Bounds b = bounds_of(type), held = t.proven != nullptr ? t.proven->range : b;
+      bool declared = type->ranged && held.lo == b.lo && held.hi == b.hi;
+      range = "{\"low\": " + number_text(held.lo, type->frac) + ", \"high\": " + number_text(held.hi, type->frac) + ", \"from\": \"" + (declared ? "declared" : "proven") + "\"}";
+      // What breaks past each end the compiler proved, where that isn't the type's own.
+      if (t.proven != nullptr && (!t.proven->below.empty() || !t.proven->above.empty())) {
+        proofs = ", \"breaks\": {\"below\": " + (t.proven->below.empty() ? "null" : json_string(t.proven->below)) + ", \"above\": " + (t.proven->above.empty() ? "null" : json_string(t.proven->above)) + "}";
+      }
     }
     out += std::string(first ? "\n" : ",\n") + "    {\"name\": " + json_string(d.name) + ", \"module\": " + json_string(t.module->name) + ", \"key\": " + json_string(t.key) +
-           ", \"type\": " + json_string(type->name) + ", \"file\": " + json_string(file_of(project, d, entry)) + ", \"line\": " + std::to_string(d.span.line) +
-           ", \"value\": " + value + ", \"written\": " + json_string(format_expr(*d.value)) + ", \"range\": " + range + "}";
+           ", \"type\": " + json_string(type->name) + ", \"file\": " + json_string(file_of(project, d.span.file, entry)) + ", \"line\": " + std::to_string(d.span.line) +
+           ", \"value\": " + value + ", \"written\": " + json_string(format_expr(*d.value)) + ", \"range\": " + range + proofs + "}";
     first = false;
   }
   return out + (first ? "" : "\n  ") + "]\n}\n";
@@ -219,8 +467,11 @@ struct Spec {
   unsigned long long lo;
   bool hi_neg;
   unsigned long long hi;
-  const char* span;     // lo..hi as numbers, or null for a real
+  const char* span;     // The type's lo..hi as numbers, or null for a real
   bool declared;        // The range is the type's own `in lo..hi`.
+  const char* proven;   // lo..hi, where the compiler proved its checks for those values only, or null for the type's own.
+  const char* below;    // What breaks below lo and above hi, as `file:line: what it checks`, or null at the type's end.
+  const char* above;
   const char* written;  // The source's value when it's written as a number, or null.
   const char* fixed;    // Why it can't be tuned, or null.
 };
@@ -288,9 +539,10 @@ inline bool read(const Spec& s, const std::string& text, Value& out, std::string
     if (std::fabs(scaled) >= 9223372036854775808.0) return why = "`" + text + "` is outside " + s.type + ", which holds " + s.span, false;
     out.neg = scaled < 0, out.mag = (unsigned long long)std::fabs(scaled);
   }
-  if (less(out.neg, out.mag, s.lo_neg, s.lo) || less(s.hi_neg, s.hi, out.neg, out.mag)) {
-    return why = "`" + text + "` is outside " + s.type + (s.declared ? ", whose range is " : ", which holds ") + s.span, false;
-  }
+  bool low = less(out.neg, out.mag, s.lo_neg, s.lo), high = less(s.hi_neg, s.hi, out.neg, out.mag);
+  const char* broken = low ? s.below : high ? s.above : nullptr;
+  if (broken != nullptr) return why = "`" + text + "` is outside " + s.proven + ", the values the compiler proved " + s.name + "'s checks for: past " + (low ? "the low end, " : "the high end, ") + broken, false;
+  if (low || high) return why = "`" + text + "` is outside " + s.type + (s.declared ? ", whose range is " : ", which holds ") + s.span, false;
   return true;
 }
 
@@ -370,11 +622,15 @@ std::string spec_line(const TuneItem& t) {
   const Decl& d = *t.decl;
   const Type* type = d.vtype;
   std::string written = written_number(*d.value);
-  std::string lo = "false, 0ull, false, 0ull, nullptr, false";
+  std::string lo = "false, 0ull, false, 0ull, nullptr, false, nullptr, nullptr, nullptr";
   if (type->kind == TK::Int) {
-    Bounds b = bounds_of(type);
-    lo = std::string(b.lo < 0 ? "true" : "false") + ", " + magnitude(b.lo) + "ull, " + (b.hi < 0 ? "true" : "false") + ", " + magnitude(b.hi) + "ull, " +
-         cpp_text(number_text(b.lo, type->frac) + ".." + number_text(b.hi, type->frac)) + ", " + (type->ranged ? "true" : "false");
+    Bounds b = bounds_of(type), held = t.proven != nullptr ? t.proven->range : b;
+    const auto text_or_null = [](const std::string& s) { return s.empty() ? std::string("nullptr") : cpp_text(s); };
+    bool narrower = held.lo != b.lo || held.hi != b.hi;
+    lo = std::string(held.lo < 0 ? "true" : "false") + ", " + magnitude(held.lo) + "ull, " + (held.hi < 0 ? "true" : "false") + ", " + magnitude(held.hi) + "ull, " +
+         cpp_text(number_text(b.lo, type->frac) + ".." + number_text(b.hi, type->frac)) + ", " + (type->ranged ? "true" : "false") + ", " +
+         (narrower ? cpp_text(number_text(held.lo, type->frac) + ".." + number_text(held.hi, type->frac)) : "nullptr") + ", " + text_or_null(narrower ? t.proven->below : "") + ", " +
+         text_or_null(narrower ? t.proven->above : "");
   }
   return "  {" + cpp_text(t.key) + ", " + cpp_text(d.name) + ", " + cpp_text(type->name) + ", '" + kind_of(type) + "', " + std::to_string(type->frac) + ", " + lo + ", " +
          (written.empty() ? "nullptr" : cpp_text(written)) + ", " + (t.why.empty() ? "nullptr" : cpp_text(t.why)) + "},\n";
@@ -388,7 +644,7 @@ void tune_headers_cpp(const Project& project, const std::vector<TuneItem>& items
   out.insert(out.rfind("}  // namespace mol_tune"), "inline const char* const source = " + cpp_text(source) + ";\n\n// Every number const of this build: the tunables, and the fixed ones, so `v` can say why.\ninline const Spec specs[] = {\n" + [&] {
     std::string lines;
     for (const TuneItem& t : items) lines += spec_line(t);
-    if (items.empty()) lines += "  {\"\", \"\", \"\", 'f', 0, false, 0ull, false, 0ull, nullptr, false, nullptr, \"there are no number consts\"},\n";
+    if (items.empty()) lines += "  {\"\", \"\", \"\", 'f', 0, false, 0ull, false, 0ull, nullptr, false, nullptr, nullptr, nullptr, nullptr, \"there are no number consts\"},\n";
     return lines;
   }() + "};\n\n");
   link = "// molten_tune_link.hpp: the C calls the desktop host makes into this play build. Written by the molten tools. Do not edit.\n#pragma once\n#include \"molten_tune.hpp\"\n\nnamespace mol_tune {\n\n// Each module's tunables, after the modules it reads.\ninline void apply() {\n";
@@ -403,10 +659,14 @@ std::string tune_table_ts(const Project& project, const std::vector<TuneItem>& i
     const Decl& d = *t.decl;
     const Type* type = d.vtype;
     std::string written = written_number(*d.value);
-    std::string range = "lo: null, hi: null, span: null, declared: false";
+    std::string range = "lo: null, hi: null, span: null, declared: false, proven: null, below: null, above: null";
     if (type->kind == TK::Int) {
-      Bounds b = bounds_of(type);
-      range = "lo: " + exact_text(b.lo) + "n, hi: " + exact_text(b.hi) + "n, span: " + json_string(number_text(b.lo, type->frac) + ".." + number_text(b.hi, type->frac)) + ", declared: " + (type->ranged ? "true" : "false");
+      Bounds b = bounds_of(type), held = t.proven != nullptr ? t.proven->range : b;
+      bool narrower = held.lo != b.lo || held.hi != b.hi;
+      const auto text_or_null = [](const std::string& s) { return s.empty() ? std::string("null") : json_string(s); };
+      range = "lo: " + exact_text(held.lo) + "n, hi: " + exact_text(held.hi) + "n, span: " + json_string(number_text(b.lo, type->frac) + ".." + number_text(b.hi, type->frac)) + ", declared: " + (type->ranged ? "true" : "false") +
+              ", proven: " + (narrower ? json_string(number_text(held.lo, type->frac) + ".." + number_text(held.hi, type->frac)) : "null") + ", below: " + text_or_null(narrower ? t.proven->below : "") +
+              ", above: " + text_or_null(narrower ? t.proven->above : "");
     }
     bool big = type->kind == TK::Int && (type->bits == 64 || (type->frac > 0 && type->ranged));
     specs += "    { key: " + json_string(t.key) + ", name: " + json_string(d.name) + ", type: " + json_string(type->name) + ", kind: '" + kind_of(type) + "', frac: " + std::to_string(type->frac) +
@@ -435,6 +695,8 @@ std::string tune_table_ts(const Project& project, const std::vector<TuneItem>& i
       if (!Number.isInteger(scaled)) return { why: '`' + text + '` isn\'t a value ' + s.type + ' holds: it goes in steps of 1/' + 2 ** s.frac }
       raw = BigInt(scaled)
     }
+    const broken = raw < s.lo ? s.below : raw > s.hi ? s.above : null
+    if (broken) return { why: '`' + text + '` is outside ' + s.proven + ', the values the compiler proved ' + s.name + '\'s checks for: past ' + (raw < s.lo ? 'the low end, ' : 'the high end, ') + broken }
     if (raw < s.lo || raw > s.hi) return { why: '`' + text + '` is outside ' + s.type + (s.declared ? ', whose range is ' : ', which holds ') + s.span }
     return { value: s.big ? raw : Number(raw) }
   },
