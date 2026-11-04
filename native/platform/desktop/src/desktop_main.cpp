@@ -398,8 +398,8 @@ int main(int argc, char** argv) {
   bool editing = false, scene_cam_set = false;
   keel_editor::SceneCamera scene_cam;
   int sel_kind = -1;
-  long long sel_row = 0;
-  std::string sel_said;
+  long long sel_row = 0, sel_at = 0;
+  std::string sel_said, sel_id;
   struct SceneAsk {
     std::string what, line;
     int kind;
@@ -485,10 +485,7 @@ int main(int argc, char** argv) {
       editing = true;
       go_to(0);
       editor->pause();
-      if (sel_kind >= 0) {
-        std::string id = sel_said.substr(8, sel_said.find('"', 8) - 8);
-        if (!find(id, sel_kind, sel_row, sel_said)) sel_kind = -1;
-      }
+      sel_at = -1;  // Found again at tick 0, as the frame is drawn.
       const EditorCamera c = editor_camera();
       const bool own = app->view_from(&c);
       place_replies.push_back("edit {\"on\": true, \"tick\": " + std::to_string(at) + ", \"camera\": \"" + (own ? "editor" : "game") + "\"" +
@@ -528,14 +525,14 @@ int main(int argc, char** argv) {
     } else if (verb == "objects") {
       scene_asks.push_back({"objects", line, -1, 0});
     } else if (verb == "sel" && how.empty()) {
-      sel_kind = -1, sel_said.clear();
+      sel_kind = -1, sel_said.clear(), sel_id.clear();
       place_replies.push_back("sel null");
     } else if (verb == "sel") {
       int kind = -1;
       long long row = 0;
       std::string said;
       if (!find(how, kind, row, said)) return refuse(said);
-      sel_kind = kind, sel_row = row, sel_said = said;
+      sel_kind = kind, sel_row = row, sel_said = said, sel_id = how, sel_at = at;
       scene_asks.push_back({"sel", line, kind, row});
     }
   };
@@ -934,15 +931,25 @@ int main(int argc, char** argv) {
         }
 #endif
 #if !defined(_WIN32)
-        // The selection's outline, in the edit view: the pixels its lines draw, found before the colours are cut, ringed in orange.
+        // The selection's outline, in the edit view or the game held paused: the pixels its lines draw, found before the
+        // colours are cut, ringed in orange. Held at another tick, the id is found again: its row may have moved.
         int ringed = 0;
-        const bool selected = sel_kind >= 0 && editing && outline_of(sel_kind, sel_row);
+        const bool held = editing || editor->paused();
+        if (!sel_id.empty() && held && at != sel_at) {
+          const char* text = "";
+          int k = -1;
+          long long r = 0;
+          sel_kind = keel_object_find(sel_id.c_str(), &k, &r, &text) != 0 ? k : -1;  // Not there at this tick: no outline.
+          sel_row = r, sel_at = at;
+          if (sel_kind >= 0) sel_said = text;
+        }
+        const bool selected = sel_kind >= 0 && held && outline_of(sel_kind, sel_row);
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
         if (selected) ringed = keel_editor::outline(rgba, mask, ew, eh);
         for (std::string& r : replies) {
-          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + (editing ? "" : ", \"why\": \"the outline shows in edit mode\"") + ", \"object\": " + sel_said + "}";
+          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + (held ? "" : ", \"why\": \"the outline shows in edit mode, or while the game is held paused\"") + ", \"object\": " + sel_said + "}";
         }
 #endif
         editor->show(rgba, ew, eh, at, (long long)tape.size());

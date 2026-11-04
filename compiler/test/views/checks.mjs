@@ -186,6 +186,8 @@ export function views({ bin, scratch, check }) {
   const ringed = drive(['edit on', 'sel Ship#9', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'ring.bin') })
   const rf = frameOf(join(dir, 'ring.bin'))
   check('scene: the outline is orange, around the ship and not on it', rf?.px(sx(100) - 1, sy(100) - 10) === 0xff9a1f && rf.px(sx(100) + 5, sy(100) - 5) === 0xff3020 && rf.px(sx(100) - 6, sy(100) - 10) === 0, ringed.join('\n'))
+  const heldSel = drive(['g 100', 'sel Ship#2', 'f', 'd'], { KEEL_EDITOR_FRAMES: join(dir, 'held.bin') })
+  check('scene: sel outlines in the game held paused too, not only in edit mode', reply(heldSel, 'sel')?.outlined > 50 && reply(heldSel, 'sel').object.id === 'Ship#2' && heldSel.at(-1) === drive(['g 100', 'd'])[0], heldSel.join('\n'))
   const framed = drive(['edit on', 'cam frame Ship#9', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'framed.bin') })
   const ff = frameOf(join(dir, 'framed.bin'))
   let top = ff?.h ?? 0, bottom = -1, left = ff?.w ?? 0, right = -1

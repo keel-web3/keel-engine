@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
       std::printf("at %d %d %s\n", x, y, keel_editor::picked(frame + 1, at, w, h, thing, why).c_str());
     }
     picks.clear();
-    const bool selected = sel_kind >= 0 && editing && outline_of(sel_kind, sel_row);
+    const bool selected = sel_kind >= 0 && outline_of(sel_kind, sel_row);  // The stand-in is always held: it plays only on g.
     keel_editor::cut_colours(rgba, depth, colours);
     int ringed = selected ? keel_editor::outline(rgba, mask, w, h) : 0;
     for (std::string& l : said) {
