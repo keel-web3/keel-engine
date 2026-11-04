@@ -1,0 +1,12 @@
+{
+  "schema": "molten-project@2",
+  "name": "station",
+  "entry": "station.mol",
+  "prefix": "station",
+  "targets": [
+    "steam-mac",
+    "browser",
+    "gbc",
+    "n64"
+  ]
+}

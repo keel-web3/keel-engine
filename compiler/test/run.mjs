@@ -3108,5 +3108,9 @@ await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compil
 
 await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- The UI layer (M17): syntax, C++ and TS pixels at three scales, a replay's navigation, digests with and without it. ui/checks.mjs. ---
+
+await (await import('./ui/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

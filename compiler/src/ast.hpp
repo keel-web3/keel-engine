@@ -119,6 +119,11 @@ enum class DK {
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
   Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
   LevelFile,  // `level "arena.level.json"`: the molten-level@1 file the game starts on. label is the path with quotes.
+  // The UI layer (M17). `theme { accent = 0xffb347 }`, one per game; `style NAME = VALUE` in a theme, screen or widget.
+  Theme, Style,
+  // A widget block or line in a screen: name is its word (menu, popup, bar...), bind its own name if written.
+  Widget,
+  UiOn,  // `on down = game.next()` in a screen or widget: name is the input, value what it fires.
 };
 
 struct Param {
@@ -161,6 +166,11 @@ struct Decl : Trivia {
   Block body;                 // fn, rule, on, action
   std::vector<DeclP> members; // kind, screen, state, recipe, space, target, table, list
   std::vector<Comment> closing;
+  // A screen on the UI layer: `on screen ANCHOR`, `on world at V width W`, `on panel "NAME"`, `size W by H`. ui_on is
+  // empty for a screen that doesn't say. A widget's count is its rows or columns, as written.
+  std::string ui_on, ui_anchor, ui_panel, size_w, size_h, count;
+  ExprP width;
+  Decl* ui_action = nullptr;  // checker: a button's or slot's state action
   std::string filter;  // `target where FILTER`: the filter as written, spaces made single. name is "where".
 
   // Clauses on draw and show.

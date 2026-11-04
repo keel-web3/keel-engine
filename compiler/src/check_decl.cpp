@@ -64,6 +64,7 @@ void Checker::check_top(Decl& d) {
     case DK::Kind: check_kind(d); break;
     case DK::State: check_state(d); break;
     case DK::Screen: check_screen(d); break;
+    case DK::Theme: check_theme(d); break;
     case DK::Space: check_space(d); break;
     case DK::Target: check_target(d); break;
     case DK::TypeStruct:
@@ -785,6 +786,7 @@ void Checker::check_button(Decl& m) {
         if (a->kind == DK::Action && a->name == v.kids[0]->text) action = a.get();
       }
     }
+    m.ui_action = action;
     if (action == nullptr) {
       d_.add(Code::MOL0201, v.span, "`" + v.kids[0]->text + "` isn't an action of that state");
     } else if (action->params.size() != v.kids.size() - 1) {
@@ -889,6 +891,14 @@ void Checker::check_member(Decl& m) {
       check_table(m);
       break;
     case DK::Button: check_button(m); break;
+    case DK::Widget: check_widget(m); break;
+    case DK::Style: check_style(m); break;
+    case DK::UiOn: {
+      static const std::set<std::string> inputs = {"up", "down", "left", "right", "confirm", "back"};
+      if (inputs.count(m.name) == 0) d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't an input: up, down, left, right, confirm or back");
+      check_button(m);
+      break;
+    }
     default:
       break;
   }
@@ -931,9 +941,63 @@ void Checker::check_screen(Decl& d) {
   unique_members(d);
   c_ = ctx_for(&d, nullptr, c_.module);
   if (d.cond) condition(*d.cond);
+  if (d.at) {
+    const Type* at = settled(*d.at);
+    if (at->kind != TK::Vec3 && at->kind != TK::Error) d_.add(Code::MOL0301, d.at->span, "a world screen sits at a Vec3, and this is " + at->name);
+  }
+  if (d.width) {
+    const Type* width = settled(*d.width);
+    if (!is_numeric(width) && width->kind != TK::Error) d_.add(Code::MOL0301, d.width->span, "a world screen's width is a number of world units");
+  }
+  if (d.ui_on == "panel" && d.ui_panel.size() <= 2) d_.add(Code::MOL0110, d.span, "a panel has a name: `on panel \"monitor\"`");
+  if (!d.size_w.empty() && (std::stol(d.size_w) <= 0 || std::stol(d.size_h) <= 0)) d_.add(Code::MOL0110, d.span, "a screen's size is more than nothing");
   // No level is `core`, like any other piece (MOL0501 is retired).
   for (DeclP& m : d.members) m->owner = &d;
   for (DeclP& m : d.members) check_member(*m);
+}
+
+// The UI layer's theme (M17): one per game, each line a known style with a whole-number value.
+void Checker::check_theme(Decl& d) {
+  if (themes_ += 1; themes_ > 1) d_.add(Code::MOL0202, d.span, "a game has one theme; a screen or widget changes it with `style`");
+  std::set<std::string> seen;
+  for (DeclP& m : d.members) {
+    if (!seen.insert(m->name).second) d_.add(Code::MOL0202, m->span, "`" + m->name + "` is already in the theme");
+    check_style(*m);
+  }
+}
+
+void Checker::check_style(Decl& m) {
+  static const std::set<std::string> keys = {"ink", "dim", "surface", "raised", "accent", "good", "bad", "line", "shade", "gap", "pad", "radius", "border",
+                                             "text", "title", "small", "outline", "shadow"};
+  if (keys.count(m.name) == 0) {
+    d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't a style: ink, dim, surface, raised, accent, good, bad, line, shade, gap, pad, radius, border, text, title, small, outline or shadow");
+    return;
+  }
+  Expr* v = m.value.get();
+  if (v->kind == EK::Unary && v->text == "-") v = v->kids[0].get();
+  if (v->kind != EK::Int) d_.add(Code::MOL0301, m.value->span, "a style is a whole number written out: a colour as 0xRRGGBB or 0xAARRGGBB, a size in layer units");
+}
+
+// A widget of the UI layer, in a screen. What it reads is checked as a screen's lines are; a button-like slot as a button.
+void Checker::check_widget(Decl& m) {
+  if (m.name == "slot") {
+    check_button(m);
+    return;
+  }
+  if (m.cond) condition(*m.cond);
+  if (m.name == "bar") {
+    for (Expr* e : {m.value.get(), m.target.get()}) {
+      const Type* t = settled(*e);
+      if (!is_numeric(t) && t->kind != TK::Error) d_.add(Code::MOL0301, e->span, "a bar shows a number");
+    }
+  } else if (m.name == "chat") {
+    const Type* t = settled(*m.value);
+    if (t->kind != TK::List && t->kind != TK::Array && t->kind != TK::Error) d_.add(Code::MOL0301, m.value->span, "a chat shows a list of lines");
+  } else if (m.value) {
+    settled(*m.value);
+  }
+  for (DeclP& k : m.members) k->owner = m.owner;
+  for (DeclP& k : m.members) check_member(*k);
 }
 
 void Checker::check_target(Decl& d) {

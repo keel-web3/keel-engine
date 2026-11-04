@@ -103,6 +103,11 @@ struct WorldParts {
   std::vector<std::string> apply;
   std::vector<std::string> faces;
   std::vector<std::string> draws;
+  // The UI layer (M17), for a game on it: each screen's call into mol_ui::Layer `ui`, and the theme's lines, if this
+  // module has the theme. `ui` is the same in every module of a build.
+  bool ui = false;
+  std::vector<std::string> ui_draws;
+  std::string ui_theme;
   std::string box;  // This module's Outbox type, or empty.
   std::string box_name;
   bool level = false;                    // The game's `level` line is in this module, and project.level_text is its text.

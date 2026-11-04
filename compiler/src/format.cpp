@@ -219,7 +219,15 @@ class Writer {
       case DK::State:
       case DK::Screen:
       case DK::Target:
+      case DK::Theme:
         braces(d, depth);
+        break;
+      case DK::Widget:
+        if (d.name == "bar" || d.name == "slot" || d.name == "subtitle" || d.name == "tooltip" || d.name == "chat") {
+          line(d, depth, format_header(d));
+        } else {
+          braces(d, depth);
+        }
         break;
       case DK::TypeStruct:
         if (d.members.empty() && d.stub) {
@@ -371,8 +379,30 @@ std::string format_header(const Decl& d) {
       return "space " + d.name + params;
     case DK::State:
       return "state " + d.name + (d.whole ? " whole" : "");
-    case DK::Screen:
-      return "screen " + d.name + (d.whole ? " whole" : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
+    case DK::Screen: {
+      std::string on;
+      if (d.ui_on == "screen") on = " on screen" + (d.ui_anchor.empty() ? "" : " " + d.ui_anchor);
+      if (d.ui_on == "world") on = " on world at " + format_expr(*d.at) + (d.width ? " width " + format_expr(*d.width) : "");
+      if (d.ui_on == "panel") on = " on panel " + d.ui_panel;
+      if (!d.size_w.empty()) on += " size " + d.size_w + " by " + d.size_h;
+      return "screen " + d.name + (d.whole ? " whole" : "") + on + (d.cond ? " when " + format_expr(*d.cond) : "");
+    }
+    case DK::Theme:
+      return "theme";
+    case DK::Style:
+      return (d.ui_on == "theme" ? "" : "style ") + d.name + " = " + format_expr(*d.value);
+    case DK::UiOn:
+      return "on " + d.name + " = " + format_expr(*d.value);
+    case DK::Widget: {
+      if (d.name == "bar") return "bar " + d.label + " = " + format_expr(*d.value) + " of " + format_expr(*d.target);
+      if (d.name == "slot")
+        return "slot " + d.label + " = " + (d.target ? format_expr(*d.target) + " = " : "") + format_expr(*d.value) + (d.off ? " off " + format_expr(*d.off) : "") + (d.back ? " back" : "");
+      if (d.name == "subtitle" || d.name == "tooltip") return d.name + " " + format_expr(*d.value);
+      if (d.name == "chat") return "chat " + format_expr(*d.value) + (d.count.empty() ? "" : " rows " + d.count);
+      std::string out = d.name + (d.bind.empty() ? "" : " " + d.bind);
+      if (!d.count.empty()) out += (d.name == "scroll" ? " rows " : " cols ") + d.count;
+      return out + (d.cond ? " when " + format_expr(*d.cond) : "");
+    }
     case DK::Always:
       return "always " + format_expr(*d.value);
     case DK::Wear:

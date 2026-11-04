@@ -31,6 +31,7 @@
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
 #include "level.hpp"
+#include "ui_layer.hpp"
 #include "triggers.hpp"
 #include "numbers.hpp"
 #include "views.hpp"
@@ -680,6 +681,7 @@ int run_build(const Args& a) {
   if (reached.partial.empty() && skipped.empty()) {
     std::string world = world_header(order, lowered);
     if (!world.empty()) std::ofstream(dir / "molten_world.hpp", std::ios::binary) << world;
+    if (!world.empty() && on_ui_layer(project)) std::ofstream(dir / "molten_ui.hpp", std::ios::binary) << kUiHeader;
   }
   if (a.target == "wasm") {
     LoweredWasm wasm = lower_wasm(project, *module, !lowered[module].check.empty());

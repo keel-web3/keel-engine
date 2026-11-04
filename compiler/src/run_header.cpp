@@ -399,7 +399,7 @@ struct Game {
   std::vector<Failure> failed;
   std::string bad;
   long failures = 0;
-};
+/*UI-GAME*/};
 
 inline Game* the_game = nullptr;
 
@@ -435,17 +435,17 @@ inline std::string game_snapshot(Game& g, bool with_lets = true) {
   return out + "}";
 }
 
-inline void apply_input(Game& g, const mol::Json& j) {
+/*UI-FNS*/inline void apply_input(Game& g, const mol::Json& j) {
   bool known = false;
   if (j.has("set")) known = set_input(j.at("set").text, j.at("value"));
   else if (j.has("send")) { known = do_send(g.w, j.at("send").text, j); settle(g.w); }
   else if (j.has("spawn")) { known = do_spawn(g.w, j.at("spawn").text, j.at("value")); settle(g.w); }
-  else if (j.has("action")) { known = do_action(g.w, j.at("action").text, j.at("value")); settle(g.w); }
-  if (!known && g.bad.empty()) g.bad = "input at frame " + std::to_string(g.frame) + " names nothing this build has: " + j.at("set").text + j.at("send").text + j.at("spawn").text + j.at("action").text;
+  else if (j.has("action")) { known = do_action(g.w, j.at("action").text, j.at("value")); settle(g.w); }/*UI-INPUT*/
+  if (!known && g.bad.empty()) g.bad = "input at frame " + std::to_string(g.frame) + " names nothing this build has: " + j.at("set").text + j.at("send").text + j.at("spawn").text + j.at("action").text/*UI-NAME*/;
 }
 
 inline void one_frame(Game& g, const std::vector<const mol::Json*>& inputs) {
-  for (const mol::Json* j : inputs) apply_input(g, *j);
+/*UI-FRAME*/  for (const mol::Json* j : inputs) apply_input(g, *j);
 #ifdef MOLTEN_PROBE
   molp::frame_now = g.frame + 1;
 #endif

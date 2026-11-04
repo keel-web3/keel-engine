@@ -295,6 +295,36 @@ DeclP Parser::screen_decl() {
   d->name = expect_ident("a screen name");
   d->span = join(d->span, prev().span);
   d->whole = accept_word("whole");
+  // Where it goes on the UI layer (M17): `on screen ANCHOR`, `on world at V width W`, `on panel "NAME"`, then `size W by H`.
+  if (accept_word("on")) {
+    static const std::set<std::string> anchors = {"top_left", "top", "top_right", "left", "middle", "right", "bottom_left", "bottom", "bottom_right"};
+    d->ui_on = expect_ident("screen, world or panel");
+    if (d->ui_on == "screen") {
+      if (cur().kind == Tok::Ident && anchors.count(cur().text) != 0) {
+        d->ui_anchor = cur().text;
+        advance();
+      }
+    } else if (d->ui_on == "world") {
+      if (!accept_word("at")) fail(Code::MOL0110, cur().span, "a world screen says where: `on world at vec3(0, 2, 0) width 3`");
+      d->at = expression();
+      if (accept_word("width")) d->width = expression();
+    } else if (d->ui_on == "panel") {
+      if (cur().kind != Tok::Str) unexpected("the panel's name, as `on panel \"monitor\"`");
+      d->ui_panel = cur().text;
+      advance();
+    } else {
+      fail(Code::MOL0110, prev().span, "a screen goes `on screen`, `on world` or `on panel`");
+    }
+  }
+  if (accept_word("size")) {
+    if (cur().kind != Tok::Int) unexpected("the screen's width in layer units");
+    d->size_w = cur().text;
+    advance();
+    if (!accept_word("by")) fail(Code::MOL0110, cur().span, "size reads `size 400 by 240`");
+    if (cur().kind != Tok::Int) unexpected("the screen's height in layer units");
+    d->size_h = cur().text;
+    advance();
+  }
   if (accept_word("when")) d->cond = expression();
   members(*d, Scope::Screen);
   return d;
@@ -507,6 +537,14 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
   if (word == "space") { advance(); return block_decl(DK::Space, Scope::Space); }
   if (word == "state") { advance(); return block_decl(DK::State, Scope::State); }
   if (word == "screen") { advance(); return screen_decl(); }
+  if (word == "theme" && next_token().kind == Tok::Punct && next_token().text == "{") {
+    // The game's one theme (M17): `theme { accent = 0xffb347  radius = 8 }`. Each line is a style.
+    DeclP d = make_decl(DK::Theme);
+    advance();
+    d->name = "theme";
+    members(*d, Scope::Theme);
+    return d;
+  }
   if (word == "vector") { advance(); return vector_decl(); }
   if (word == "target") {
     advance();
