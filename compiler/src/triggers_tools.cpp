@@ -19,6 +19,9 @@
 #include "project_file.hpp"
 #include "tools.hpp"
 #include "triggers.hpp"
+#include "tables.hpp"
+#include "target.hpp"
+#include "targets.hpp"
 
 namespace molten {
 
@@ -192,6 +195,33 @@ void load(const std::string& entry, Game& g) {
   g.loaded = load_project({entry}, g.project, diags);
   if (g.loaded) check_project(g.project, diags);
   g.problems = all_errors(g.project, diags);
+}
+
+// The machines `molten check` plays each target section through (a class section on each machine of its class).
+std::vector<std::string> section_plays(const Project& project) {
+  std::vector<std::string> plays;
+  for (const std::string& target : targets_in(project)) {
+    const std::string cls = class_of_section(target);
+    for (const TargetProfile& t : target_list().targets) {
+      if (!cls.empty() && t.cls == cls && std::find(plays.begin(), plays.end(), t.id) == plays.end()) plays.push_back(t.id);
+    }
+    if (cls.empty() && std::find(plays.begin(), plays.end(), target) == plays.end()) plays.push_back(target);
+  }
+  return plays;
+}
+
+// The game's errors on each of those machines, so an edit that breaks a cut (a kind renamed in a section, an override
+// the cut's base can't take) is refused as one that breaks the shared game is.
+Items section_problems(const std::string& entry, const std::vector<std::string>& plays) {
+  Items out;
+  for (const std::string& target : plays) {
+    set_active_section(target);
+    Game cut;
+    load(entry, cut);
+    for (auto& item : cut.problems) out.push_back(item);
+  }
+  set_active_section("");
+  return out;
 }
 
 std::string type_text(const Decl& d) {
@@ -387,6 +417,8 @@ int run_graph(const Args& a) {
       extra = ",\"event\":" + q(d.name) + ",\"region\":" + (d.region.empty() ? "null" : q(unquote(d.region))) + ",\"trigger\":" + (d.trigger_name.empty() ? "null" : q(unquote(d.trigger_name))) +
               ",\"folder\":" + (d.trigger_folder.empty() ? "null" : q(unquote(d.trigger_folder))) + ",\"on\":" + (d.trigger_off ? "false" : "true");
     }
+    // A rule, on or action a derived kind takes from its base unchanged: the base's node, where its code is edited.
+    if (n.owner != nullptr && n.decl->inherited != nullptr && n.decl->origin_kind != n.owner && id_of.count(n.decl->inherited)) extra += ",\"inherited\":" + q(id_of[n.decl->inherited]);
     node_list += (node_list.empty() ? "\n" : ",\n") + std::string("{\"id\":") + q(n.id) + ",\"type\":\"" + n.type + "\",\"name\":" + q(n.name) + ",\"owner\":" + (n.owner ? q(id_of[n.owner]) : "null") +
                  ",\"module\":" + q(n.module->name) + ",\"file\":" + q(file) + ",\"span\":" + span_json(n.decl->extent) + extra + "}";
     if (n.owner == nullptr && n.type != "flow") continue;
@@ -424,8 +456,23 @@ int run_graph(const Args& a) {
       if (w.var == var->decl && w.value == value->text && w.from != to.id) edge(w.from, to.id, "transition", ",\"field\":" + q(var->decl->name) + ",\"value\":" + q(value->text));
     }
   }
+  // M21: a derived kind to its base, and a field whose value names a kind (a tech tree's requires) to that kind.
+  std::map<std::string, std::string> kind_ids;
+  for (const Node& n : nodes) {
+    if (n.owner == nullptr && n.type != "flow") kind_ids[n.decl->name] = n.id;
+  }
+  for (const Node& n : nodes) {
+    if (n.owner != nullptr || n.type == "flow") continue;
+    if (n.decl->base_decl != nullptr && id_of.count(n.decl->base_decl)) edge(n.id, id_of[n.decl->base_decl], "from", "");
+    for (const DeclP& m : n.decl->members) {
+      if (m->hidden || (m->kind != DK::Var && m->kind != DK::Let) || !m->value) continue;
+      const Expr* v = m->value.get();
+      while (v->kind == EK::Paren) v = v->kids[0].get();
+      if (v->kind == EK::Name && v->ref == Ref::Enum && kind_ids.count(v->text) && kind_ids[v->text] != n.id) edge(n.id, kind_ids[v->text], "refers", ",\"field\":" + q(m->name));
+    }
+  }
   const std::string out = "{\"schema\":\"molten-graph@1\",\"entry\":" + q(entry) +
-                          ",\"nodeTypes\":[\"kind\",\"state\",\"flow\",\"rule\",\"on\",\"action\",\"material\"],\"edgeTypes\":[\"reads\",\"writes\",\"spawns\",\"sends\",\"transition\"],\"nodes\":[" +
+                          ",\"nodeTypes\":[\"kind\",\"state\",\"flow\",\"rule\",\"on\",\"action\",\"material\"],\"edgeTypes\":[\"reads\",\"writes\",\"spawns\",\"sends\",\"transition\",\"from\",\"refers\"],\"nodes\":[" +
                           node_list + "],\"edges\":[" + edge_list + "]}\n";
   if (a.json) {
     std::fputs(out.c_str(), stdout);
@@ -747,10 +794,10 @@ void apply_source(Module& m, std::vector<Node>& nodes, const LJ& op, SourceEdit&
   fail("the source ops are add-trigger, remove-trigger, set-trigger, add-condition, set-condition, remove-condition, add-action, remove-action, set-argument, connect and disconnect; \"" + name + "\" isn't one");
 }
 
-int edit_answer(bool ok, bool changed, const std::string& file, const LJ& op, const LJ& inverse, const Items& diagnostics, bool json) {
+int edit_answer(bool ok, bool changed, const std::string& file, const LJ& op, const LJ& inverse, const Items& diagnostics, bool json, const std::string& also = "") {
   if (json) {
     std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"changed\":" + (changed ? "true" : "false") + ",\"file\":" + q(file) + ",\"op\":" + (op.kind == LJ::Null ? "null" : write_lj(op)) +
-                      ",\"inverse\":" + (ok ? write_lj(inverse) : "null") + ",\"files\":[" + (ok ? q(file) : "") + "],\"diagnostics\":[";
+                      ",\"inverse\":" + (ok ? write_lj(inverse) : "null") + ",\"files\":[" + (ok ? q(file) + (also.empty() ? "" : "," + q(also)) : "") + "],\"diagnostics\":[";
     for (size_t i = 0; i < diagnostics.size(); i += 1) out += (i > 0 ? ",\n" : "\n") + diagnostic_json(diagnostics[i].first, diagnostics[i].second, "error");
     std::fputs((out + "]}\n").c_str(), stdout);
   } else {
@@ -782,44 +829,86 @@ int run_edit(const Args& a) {
   };
   if (!parse_lj(op_text, op, why) || op.kind != LJ::Obj) return refuse(Code::MOL0808, entry, "the op isn't a JSON object: " + why);
   // A level op goes to the game's level, as `molten level edit` takes it.
-  static const std::set<std::string> level_ops = {"place", "move", "delete", "set-field", "set-spawn", "region", "layer", "paint", "upgrade", "pin"};
+  static const std::set<std::string> level_ops = {"place", "move", "delete", "set-field", "set-spawn", "region", "layer", "paint", "upgrade", "pin", "lock", "unlock", "burn", "put", "seed"};
   Game g;
   load(entry, g);
   if (!g.loaded) return report(g.problems, a.json, "error", false);
-  if (level_ops.count(field_text(op, "op")) != 0) {
+  // The object editor's ops (M21, tables.cpp) name a kind; a set-field with no "key" or "id" is one of them.
+  const bool table = is_table_op(op);
+  // A table set-field (a kind, no key) and a level one (a placed thing's key, or a generator's id) can't be mixed up:
+  // a level-only word with no key is refused with what to send, never taken as a source edit of a field by that name.
+  if (table && field_text(op, "op") == "set-field") {
+    if (op.find("keep") != nullptr) return refuse(Code::MOL0808, entry, "\"keep\" is a level set-field's, for a placed thing's parent: name the thing with \"key\"");
+    static const std::set<std::string> placed = {"rot", "scale", "parent", "at", "owner", "locked", "spawn", "from"};
+    const std::string f = field_text(op, "field"), kind = field_text(op, "kind");
+    if (placed.count(f) != 0) {
+      bool has = false;
+      for (Module* m : modules_of(g.project)) {
+        for (const DeclP& d : m->decls) {
+          for (const Decl* k = d.get(); k != nullptr && (k->kind == DK::Kind || k->kind == DK::State) && !has; k = k->base_decl) {
+            if (d->name != kind) break;
+            for (const DeclP& x : k->members) {
+              if (x->name == f && (x->kind == DK::In || x->kind == DK::Var || x->kind == DK::Let || x->kind == DK::Key)) has = true;
+            }
+          }
+        }
+      }
+      if (!has) return refuse(Code::MOL0808, entry, kind + " has no field " + f + ": a placed thing's " + f + " is a level set-field, with its \"key\" (or a generator's \"id\")");
+    }
+  }
+  if (!table && level_ops.count(field_text(op, "op")) != 0) {
     if (g.project.level_path.empty()) return refuse(Code::MOL0805, entry, "the game has no `level` line, so there's no level for a " + field_text(op, "op") + " op");
     return level_edit(a, g.project.level_path, op_text);
   }
   // Which file: the one holding what the op names.
   std::vector<Module*> mods = modules_of(g.project);
   std::vector<Node> all = nodes_of(mods);
-  std::string named;
-  for (const char* f : {"trigger", "node", "from", "owner"}) {
-    if (named.empty()) named = field_text(op, f);
+  Module* home = nullptr;
+  if (table) {
+    std::string why_not;
+    home = table_op_module(g.project, op, why_not);
+    if (home == nullptr) return refuse(Code::MOL0808, entry, why_not);
+  } else {
+    std::string named;
+    for (const char* f : {"trigger", "node", "from", "owner"}) {
+      if (named.empty()) named = field_text(op, f);
+    }
+    const Node* at = node_named(all, named);
+    if (at == nullptr) return refuse(Code::MOL0808, entry, named.empty() ? "the op names nothing: a trigger, node, from or owner" : "there's no " + named + ": `molten graph` lists the ids");
+    home = at->module;
   }
-  const Node* at = node_named(all, named);
-  if (at == nullptr) return refuse(Code::MOL0808, entry, named.empty() ? "the op names nothing: a trigger, node, from or owner" : "there's no " + named + ": `molten graph` lists the ids");
-  const std::string file = g.project.files[size_t(at->module->file)].path;
-  if (g.project.files[size_t(at->module->file)].external) return refuse(Code::MOL0808, file, file + " is a used module, not the game's own: edit it in its own project");
+  const std::string file = g.project.files[size_t(home->file)].path;
+  if (g.project.files[size_t(home->file)].external) return refuse(Code::MOL0808, file, file + " is a used module, not the game's own: edit it in its own project");
   bool read = false;
   const std::string before = read_file(file, &read);
   Diagnostics quiet;
-  auto fresh = read ? parse_module(before, at->module->file, quiet) : nullptr;
+  auto fresh = read ? parse_module(before, home->file, quiet) : nullptr;
   if (!fresh) return refuse(Code::MOL0808, file, "can't read " + file);
   if (format_module(*fresh) != before) return refuse(Code::MOL0808, file, file + " isn't in molten fmt's one form: run `molten fmt --write " + file + "` first, so an edit changes only what it says");
   std::vector<Module*> one{fresh.get()};
   std::vector<Node> nodes = nodes_of(one);
   SourceEdit e;
-  apply_source(*fresh, nodes, op, e);
+  std::string level_text;  // A rename of a kind the level places: the level's new text.
+  if (table) {
+    e.error = apply_table_op(*fresh, op, e.inverse, g.project.level_path, level_text);
+  } else {
+    apply_source(*fresh, nodes, op, e);
+  }
   if (!e.error.empty()) return refuse(e.code, file, e.error);
   const std::string next = format_module(*fresh);
   // Checked as it would be written: only a problem the game didn't have refuses it.
   std::multiset<std::string> had;
   for (const auto& item : g.problems) had.insert(key_of(item));
+  const std::vector<std::string> plays = table ? section_plays(g.project) : std::vector<std::string>{};
+  for (const auto& item : section_problems(entry, plays)) had.insert(key_of(item));
   std::map<std::string, std::string> texts{{fs::absolute(file).lexically_normal().string(), next}};
+  if (!level_text.empty()) texts[fs::absolute(g.project.level_path).lexically_normal().string()] = level_text;
   set_source_overlay(&texts);
   Game after;
   load(entry, after);
+  if (after.loaded) {
+    for (auto& item : section_problems(entry, plays)) after.problems.push_back(item);
+  }
   set_source_overlay(nullptr);
   Items fresh_problems;
   for (const auto& item : after.problems) {
@@ -828,9 +917,10 @@ int run_edit(const Args& a) {
     else fresh_problems.push_back(item);
   }
   if (!after.loaded || !fresh_problems.empty()) return edit_answer(false, false, file, op, LJ{}, fresh_problems.empty() ? after.problems : fresh_problems, a.json);
-  const bool changed = next != before;
-  if (changed && !write_beside_file(file, next)) return refuse(Code::MOL0603, file, "couldn't write " + file + ", so it's as it was");
-  return edit_answer(true, changed, file, op, e.inverse, {}, a.json);
+  const bool changed = next != before || !level_text.empty();
+  if (!level_text.empty() && !write_beside_file(g.project.level_path, level_text)) return refuse(Code::MOL0603, g.project.level_path, "couldn't write " + g.project.level_path + ", so it's as it was");
+  if (next != before && !write_beside_file(file, next)) return refuse(Code::MOL0603, file, "couldn't write " + file + ", so it's as it was");
+  return edit_answer(true, changed, file, op, e.inverse, {}, a.json, level_text.empty() ? "" : g.project.level_path);
 }
 
 }  // namespace molten

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <sstream>
 
 #include "check.hpp"
@@ -173,11 +174,17 @@ class Sites {
 
   void module(const Module& m) {
     keyed_ = false;
+    kinds_.clear();
+    for (const DeclP& d : m.decls) {
+      if (d->kind == DK::Kind) kinds_.insert(d->name);
+    }
     for (const DeclP& d : m.decls) saves(*d);
     for (const DeclP& d : m.decls) decl(*d, d->stub);
   }
 
  private:
+  std::set<std::string> kinds_;
+
   void saves(const Decl& d) {
     if (!d.save.empty()) keyed_ = true;
     for (const DeclP& m : d.members) saves(*m);
@@ -225,7 +232,8 @@ class Sites {
         Span from = d.span;
         for (const std::string& member : d.names) {
           Span at;
-          if (member == "none" || !find(d.span.file, member, from, at)) continue;
+          // A member named after a kind is a link to it (a tech tree's `requires`, M21), so it's the kind's name.
+          if (member == "none" || kinds_.count(member) != 0 || !find(d.span.file, member, from, at)) continue;
           x_.sites.push_back({member, d.span.file, at, Style::Lower, "enum member", exempt, keyed});
           from = at;
         }

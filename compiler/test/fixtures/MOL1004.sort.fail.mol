@@ -1,0 +1,11 @@
+// expect: MOL1004 line 10
+module fixture
+
+kind Unit {
+  key id: u32
+  var hp: u8 = 40
+}
+
+kind Marine from Unit {
+  let hp = 50
+}

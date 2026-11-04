@@ -91,6 +91,8 @@ bool read_file(const std::string& path, bool requested, Project& project, Diagno
 
 void set_source_overlay(const std::map<std::string, std::string>* texts) { overlay = texts; }
 
+bool read_source(const std::string& path, std::string& text) { return source_text(path, text); }
+
 void set_fallback_module_paths(const std::vector<std::string>& folders) { fallback_paths = folders; }
 
 bool load_project(const std::vector<std::string>& paths, Project& project, Diagnostics& diags) {

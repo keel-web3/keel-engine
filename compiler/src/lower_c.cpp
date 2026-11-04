@@ -113,6 +113,18 @@ class CLower {
 
   std::string local(const std::string& name) { return name + "_"; }
 
+  // A field's name in C: as written, but for a C keyword (`register`, `volatile`, C23's `bool`), which takes a trailing
+  // `_` as lower_cpp.cpp's cpp_name does. cut.json and every tool keep the Molten name. Not SDCC's own words (`at`,
+  // `critical`): GBDK's lcc spells those `__at`, and shipped games name fields `at`.
+  static std::string word(const std::string& name) {
+    static const std::set<std::string> taken = {
+        "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if",
+        "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union",
+        "unsigned", "void", "volatile", "while", "bool", "true", "false", "alignas", "alignof", "nullptr", "static_assert", "thread_local", "typeof",
+        "constexpr", "asm"};
+    return taken.count(name) != 0 ? name + "_" : name;
+  }
+
   int size_of(const Type* t) {
     switch (t->kind) {
       case TK::Bool:
@@ -321,7 +333,7 @@ class CLower {
     if (!seen_.insert(&d).second) return;
     if (d.kind != DK::Event) throw Unreached{d.span, "type `" + d.name + "` doesn't reach " + project_.target + " yet"};
     std::string fields;
-    for (Param& p : d.params) fields += "  " + field_decl(p.resolved, p.name, p.span) + ";\n";
+    for (Param& p : d.params) fields += "  " + field_decl(p.resolved, word(p.name), p.span) + ";\n";
     types_ += "struct e_" + d.name + " {\n" + fields + "};\n\n";
   }
 
@@ -342,12 +354,12 @@ class CLower {
         if (m->kind != DK::Key && m->kind != DK::In && m->kind != DK::Var && m->kind != DK::Art) continue;
         const Type* t = m->kind == DK::Art ? nullptr : m->vtype;
         if (t == nullptr) {
-          fields += "  uint8_t " + m->name + ";\n";
+          fields += "  uint8_t " + word(m->name) + ";\n";
           info.columns.push_back({m->name, "sheet", 1});
           continue;
         }
         if (t->kind == TK::Enum) need_enum(*t->decl);
-        fields += "  " + field_decl(t, m->name, m->span) + ";\n";
+        fields += "  " + field_decl(t, word(m->name), m->span) + ";\n";
         info.columns.push_back({m->name, ranged(t) ? kept_in(t, true, m->span).name() : t->name.empty() ? "bytes" : t->name, size_of(t)});
       }
       if (fields.empty()) fields = "  uint8_t empty;\n";
@@ -368,16 +380,16 @@ class CLower {
     std::string fields, body, key;
     for (DeclP& f : face->members) {
       if (f->kind == DK::Key) continue;
-      fields += "  " + field_decl(f->vtype, f->name, f->span) + ";\n";
+      fields += "  " + field_decl(f->vtype, word(f->name), f->span) + ";\n";
     }
     for (DeclP& m : kind.members) {
-      if (m->kind == DK::Key) key = m->name;
+      if (m->kind == DK::Key) key = word(m->name);
     }
     cur_ = &kind;
     open_row();
     for (FieldInit& f : join.fields) {
-      std::string value = f.value ? expr(*f.value) : "r->" + f.name;
-      body += "    o->" + f.name + " = " + value + ";\n";
+      std::string value = f.value ? expr(*f.value) : "r->" + word(f.name);
+      body += "    o->" + word(f.name) + " = " + value + ";\n";
     }
     if (!key.empty()) {
       const Type* t = nullptr;
@@ -455,8 +467,8 @@ class CLower {
       bool leading = true, past = false;
       for (DeclP& m : kind.members) {
         if (m->kind == DK::Key || m->kind == DK::In) {
-          fields += "  " + field_decl(m->vtype, m->name, m->span) + ";\n";
-          inputs += "  r->" + m->name + " = n->" + m->name + ";\n";
+          fields += "  " + field_decl(m->vtype, word(m->name), m->span) + ";\n";
+          inputs += "  r->" + word(m->name) + " = n->" + word(m->name) + ";\n";
           if (past) leading = false;
         } else if (m->kind == DK::Var || m->kind == DK::Art) {
           past = true;
@@ -466,13 +478,13 @@ class CLower {
       // same offsets), and one copy of its bytes beats a field at a time on an 8-bit CPU.
       if (leading && !inputs.empty() && word_bits() == 8) inputs = "  memcpy(r, n, sizeof(struct " + kind.name + "_new));\n";
       for (DeclP& m : kind.members) {
-        if (m->kind == DK::Art) arts += "  r->" + m->name + " = " + sheet_of(*m) + ";\n";
+        if (m->kind == DK::Art) arts += "  r->" + word(m->name) + " = " + sheet_of(*m) + ";\n";
         if (m->kind != DK::Var) continue;
         if (m->value->kind == EK::Name && m->value->text == "zeros") {
-          vars += "  memset(r->" + m->name + ", 0, sizeof(r->" + m->name + "));\n";
+          vars += "  memset(r->" + word(m->name) + ", 0, sizeof(r->" + word(m->name) + "));\n";
         } else {
           std::string value = as(*m->value, m->vtype);
-          vars += hoist_ + "  r->" + m->name + " = " + value + ";\n";
+          vars += hoist_ + "  r->" + word(m->name) + " = " + value + ";\n";
           hoist_.clear();
         }
       }
@@ -843,7 +855,7 @@ class CLower {
         } else {
           std::string key;
           for (DeclP& m : kind->members) {
-            if (m->kind == DK::Key) key = m->name;
+            if (m->kind == DK::Key) key = word(m->name);
           }
           out += "    for (b = 0; b < n_" + kind->name + "; b += 1) {\n      if (t_" + kind->name + "[b]." + key + " == k) {\n        " + handler + "(b, e);\n        break;\n      }\n    }\n";
         }
@@ -931,7 +943,7 @@ class CLower {
     out += pad(depth + 1) + "qk_" + event.name + "[qo][qn_" + event.name + "[qo]] = " + (to_state ? "0" : expr(*s.a)) + ";\n";
     for (const FieldInit& f : s.fields) {
       for (const Param& p : event.params) {
-        if (p.name == f.name) out += pad(depth + 1) + "e->" + f.name + " = " + as(*f.value, p.resolved) + ";\n";
+        if (p.name == f.name) out += pad(depth + 1) + "e->" + word(f.name) + " = " + as(*f.value, p.resolved) + ";\n";
       }
     }
     out += pad(depth + 1) + "qn_" + event.name + "[qo] += 1;\n" + pad(depth) + "} else {\n" + pad(depth + 1) + "rt_overflow(2);\n" + pad(depth) + "}\n";
@@ -946,7 +958,7 @@ class CLower {
     for (DeclP& m : kind->members) {
       if (m->kind != DK::Key && m->kind != DK::In) continue;
       for (const FieldInit& f : s.fields) {
-        if (f.name == m->name) out += pad(depth + 1) + "e->" + f.name + " = " + as(*f.value, m->vtype) + ";\n";
+        if (f.name == m->name) out += pad(depth + 1) + "e->" + word(f.name) + " = " + as(*f.value, m->vtype) + ";\n";
       }
     }
     out += pad(depth + 1) + "spn_" + n + " += 1;\n" + pad(depth) + "} else {\n" + pad(depth + 1) + "rt_overflow(3);\n" + pad(depth) + "}\n";
@@ -1050,7 +1062,7 @@ class CLower {
     Decl* m = e.decl;
     if (m == nullptr) throw Unreached{e.span, "`" + e.text + "` isn't a value here"};
     if (m->kind == DK::Let) return let_read(*m);
-    return "r->" + m->name;
+    return "r->" + word(m->name);
   }
 
   std::string let_read(Decl& m) {
@@ -1330,11 +1342,11 @@ class CLower {
         }
         const Expr& base = *e.kids[0];
         if (base.kind == EK::Self) return member(e);
-        if (base.type != nullptr && base.type->kind == TK::Row) return "f_" + base.type->decl->name + "[" + expr(base) + "]." + e.text;
-        if (base.type != nullptr && base.type->kind == TK::Optional && base.type->elem->kind == TK::Row) return "f_" + base.type->elem->decl->name + "[" + expr(base) + "]." + e.text;
-        if (base.ref == Ref::State) return "s_" + base.decl->name + "." + e.text;
-        if (base.kind == EK::Name && pointer_params_.count(base.text) != 0) return local(base.text) + "->" + e.text;
-        return expr(base) + "." + e.text;
+        if (base.type != nullptr && base.type->kind == TK::Row) return "f_" + base.type->decl->name + "[" + expr(base) + "]." + word(e.text);
+        if (base.type != nullptr && base.type->kind == TK::Optional && base.type->elem->kind == TK::Row) return "f_" + base.type->elem->decl->name + "[" + expr(base) + "]." + word(e.text);
+        if (base.ref == Ref::State) return "s_" + base.decl->name + "." + word(e.text);
+        if (base.kind == EK::Name && pointer_params_.count(base.text) != 0) return local(base.text) + "->" + word(e.text);
+        return expr(base) + "." + word(e.text);
       }
       case EK::Index:
         return expr(*e.kids[0]) + "[" + expr(*e.kids[1]) + "]";

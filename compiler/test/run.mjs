@@ -3108,6 +3108,10 @@ await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compil
 
 await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Level transforms (EU1): rot, scale and parent, checked, edited, spawned the same in C++ and TS. xform/checks.mjs. ---
+
+await (await import('./xform/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 // --- Reading a face's rows: check and every build agree on each query. rows/checks.mjs. ---
 
 await (await import('./rows/checks.mjs')).default({ bin, scratch, check, compiler, here })
@@ -3131,6 +3135,10 @@ await (await import('./import/checks.mjs')).default({ bin, scratch, check, compi
 // --- The UI layer (M17): syntax, C++ and TS pixels at three scales, a replay's navigation, digests with and without it. ui/checks.mjs. ---
 
 await (await import('./ui/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- Data tables (M21): `from`, `molten table`, the object editor's edit ops, tunables. tables/checks.mjs. ---
+
+await (await import('./tables/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

@@ -1,0 +1,25 @@
+// A recipe from another (MOLTEN.md, "Tweaking and the marketplace"): big_box lists only the part it changes, and its
+// parts are hand_box's, the same recipe written out by hand, to the digest.
+module tbl.recipe
+
+fn art(seed: u32) -> [f32] {
+  return list(i in 0..3, f32(seed + u32(i, wrap), near))
+}
+
+recipe box(seed: u32) {
+  identity = seed
+  part lid = art(identity) tag top { number: 0 }
+  part handle = art(identity + 9) tag top { number: 1 } on lid
+  level full = art(seed)
+}
+
+recipe big_box from box {
+  part handle = art(identity + 99) tag top { number: 1 } on lid
+}
+
+recipe hand_box(seed: u32) {
+  identity = seed
+  part lid = art(identity) tag top { number: 0 }
+  part handle = art(identity + 99) tag top { number: 1 } on lid
+  level full = art(seed)
+}

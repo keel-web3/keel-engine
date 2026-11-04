@@ -1,0 +1,14 @@
+// pass: a field written out whole keeps its sort and type, and a number adds, multiplies and clamps
+module fixture
+
+kind Unit {
+  key id: u32
+  var hp: u8 = 40
+  var speed: f64 = 0.5
+}
+
+kind Marine from Unit {
+  var hp: u8 = 50
+  speed *= 2.0
+  speed in 0.25..1.5
+}

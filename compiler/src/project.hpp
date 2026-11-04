@@ -127,6 +127,7 @@ struct Project {
   // ROM all play this one, so a cut's stand-in starts on the rows its ROM does. level.cpp's check_cut_level says how.
   std::string cut_level_text;
   bool triggers_lowered = false;          // triggers.cpp has run.
+  bool from_lowered = false;              // from.cpp has run.
   std::vector<BuiltRegion> built_regions; // Every region of the level, when a trigger tests one; else empty.
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
@@ -138,6 +139,8 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
 
 // Texts that stand in for files on disk, by absolute path: an editor's unsaved buffers. Null for none.
 void set_source_overlay(const std::map<std::string, std::string>* texts);
+// A file's text as a check reads it: the overlay's, when it has the file, else the disk's. False when neither has it.
+bool read_source(const std::string& path, std::string& text);
 
 // Folders a `use` looks in when molten.json doesn't name its paths: an editor's setting. Empty for none.
 void set_fallback_module_paths(const std::vector<std::string>& folders);
