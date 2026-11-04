@@ -261,7 +261,7 @@ export default async function imports({ bin, scratch, check, here }) {
     writeFileSync(join(art, 'post.glb.import.json'), JSON.stringify(edited, null, 2) + '\n')
     run(['build', '--target', 'cpp', join(game, 'post.mol'), '-o', join(dir, 'build')])
     const staleAssets = json(run(['assets', join(game, 'post.mol'), '--json']))?.assets?.find((x) => x.id === 'file:art/post.glb')
-    check('build: a sidecar whose settings changed since its import is stale: the build weighs the file, assets says why', manifest()?.size === readFileSync(join(art, 'post.glb')).length && staleAssets?.import?.fresh === false && staleAssets.why.includes('settings changed'), JSON.stringify(staleAssets)?.slice(0, 300))
+    check('build: a sidecar whose settings changed since its import is stale: the build weighs the file, assets says why', manifest()?.size === readFileSync(join(art, 'post.glb')).length && staleAssets?.import?.fresh === false && staleAssets.import.why.includes('settings changed'), JSON.stringify(staleAssets)?.slice(0, 300))
     unlinkSync(join(art, 'post.glb.import.json'))
     run(['build', '--target', 'cpp', join(game, 'post.mol'), '-o', join(dir, 'build')])
     const raw = manifest()

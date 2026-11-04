@@ -1477,6 +1477,7 @@ ImportView import_view(const std::string& path) {
   view.set("sidecar") = json_text(fs::path(import_sidecar(path)).filename().string());
   view.set("digest") = json_text(j.str("digest"));
   view.set("fresh") = jbool(v.fresh);
+  if (!v.fresh) view.set("why") = json_text(v.why);
   if (const JsonValue* s = j.find("settings")) view.set("settings") = *s;
   if (const JsonValue* c = j.find("classes")) view.set("classes") = *c;
   if (const JsonValue* f = j.find("facts")) view.set("facts") = *f;
