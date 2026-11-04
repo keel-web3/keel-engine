@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "activity.hpp"
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
@@ -118,6 +119,16 @@ static const char* const kHelp =
     "molten play TARGET ROM --frames FILE [--entry ENTRY] [--json]   its tester, live, for the editor's viewport: frames into\n"
     "                                           FILE and keys and tapes on stdin, as a desktop build with KEEL_EDITOR_FRAMES; a tape\n"
     "                                           it saves is a replay of ENTRY\n"
+    "molten activity [--follow] [--since T] [--project P] [--agent A] [--json]   what each agent and molten did, and the\n"
+    "                                           files it touched: keel-activity@1 lines in ~/.keel/activity or KEEL_ACTIVITY_DIR, a\n"
+    "                                           file a UTC day. --since 30s|10m|2h|3d|2026-11-03T14:02|all, a day by default;\n"
+    "                                           --follow streams new lines, as tail -f; --json prints the lines as written\n"
+    "molten activity post KIND TEXT [--files F...] [--project P] [--json]   one line for an agent: KIND is start, step,\n"
+    "                                           edit, run, result, done or blocked. Who from KEEL_AGENT_ID, _NAME, _PROVIDER and\n"
+    "                                           _PARENT, else the Claude Code session. fmt --write, lint --fix, project set|unset,\n"
+    "                                           build, tools, new, step --save and replay's writes add their own line\n"
+    "molten activity note TO TEXT [--json]      a note to agent TO (its id or name), at most 500 characters: the activity hook\n"
+    "                                           shows it to that agent once, as text, and records it delivered\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -365,6 +376,7 @@ int run_fmt(const Args& a) {
   }
   if (a.write) {
     std::ofstream(a.plain[0], std::ios::binary) << out;
+    if (out != text) activity_touch(a.plain[0]);
     return 0;
   }
   std::fputs(out.c_str(), stdout);
@@ -780,7 +792,7 @@ int run_codes(const Args& a) {
 
 }  // namespace molten
 
-int main(int argc, char** argv) {
+static int molten_main(int argc, char** argv) {
   if (argc < 2 || std::strcmp(argv[1], "help") == 0) {
     std::fputs(kHelp, stdout);
     return argc < 2 ? 1 : 0;
@@ -822,4 +834,12 @@ int main(int argc, char** argv) {
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
+}
+
+// Each command that changes files says so in the activity log, the one place the editor follows agents (M14).
+int main(int argc, char** argv) {
+  if (argc >= 2 && std::strcmp(argv[1], "activity") == 0) return molten::run_activity(argc, argv);
+  int code = molten_main(argc, argv);
+  molten::activity_after(argc, argv, code);
+  return code;
 }
