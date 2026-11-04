@@ -116,7 +116,10 @@ int run_assets(const Args& a) {
       for (const Param& p : d->params) params += (params.empty() ? "" : ",") + json_string(p.name);
       r.extra = ",\"module\":" + json_string(m->name) + ",\"params\":[" + params + "]";
       recipe_thumb[d->name] = r.id;
+      const size_t at = out.size();
       out.push_back(r);
+      bool drawn = false;           // A part the recipe draws itself.
+      std::string imported_thumb;   // Else its first imported file's thumbnail (a model placed as a level thing).
       for (const DeclP& p : d->members) {
         if (p->kind != DK::Part) continue;
         Asset part;
@@ -124,14 +127,23 @@ int run_assets(const Args& a) {
         part.extra = ",\"recipe\":" + json_string(d->name);
         if (p->value) {
           part.see = recipe_call(*d) + "." + p->name, part.thumb = thumb_for(part.id);
+          drawn = true;
         } else {
           std::string file = p->label.size() >= 2 ? p->label.substr(1, p->label.size() - 2) : p->label;
-          file_parts.emplace_back(rel(fs::path(project.files[size_t(p->span.file)].path).parent_path() / file, base), part.span);
-          part.why = "a file part is drawn by what reads " + file + ": its file:" + file_parts.back().first + " asset";
+          fs::path on_disk = fs::path(project.files[size_t(p->span.file)].path).parent_path() / file;
+          file_parts.emplace_back(rel(on_disk, base), part.span);
           part.extra += ",\"file\":" + json_string(file_parts.back().first);
+          ImportView imported = import_view(on_disk.string());
+          if (imported.found && !imported.thumbnail.empty()) {
+            part.see = "import:" + on_disk.string(), part.thumb = imported.thumbnail;
+            if (imported_thumb.empty()) imported_thumb = on_disk.string();
+          } else {
+            part.why = "a file part is drawn by what reads " + file + ": its file:" + file_parts.back().first + " asset";
+          }
         }
         out.push_back(part);
       }
+      if (!drawn && !imported_thumb.empty()) out[at].see = "import:" + imported_thumb, out[at].thumb = import_view(imported_thumb).thumbnail;
     }
   }
   Palette pal = level_palette(entry);
@@ -201,6 +213,8 @@ int run_assets(const Args& a) {
           auto recipe = art == art_of.end() ? recipe_thumb.end() : recipe_thumb.find(art->second);
           if (recipe != recipe_thumb.end()) {
             x.thumb = thumb_for(recipe->second);
+            for (const Asset& r : out)
+              if (r.id == recipe->second) x.thumb = r.thumb;  // An imported model's, when its recipe draws one.
             x.extra = ",\"thumbnailOf\":" + json_string(recipe->second);
           } else {
             x.why = "kind " + kind->text + " has no `art` line that names one of the game's recipes";

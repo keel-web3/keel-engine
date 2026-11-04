@@ -48,6 +48,8 @@ const int kImporter = 1;  // Bump when the same input and settings would make di
 
 enum class Kind { None, Image, Model, Font, Audio };
 
+const char* a_kind(Kind k) { return k == Kind::Image ? "an image" : k == Kind::Model ? "a model" : k == Kind::Font ? "a font" : k == Kind::Audio ? "an audio" : "a"; }
+
 const char* kind_name(Kind k) { return k == Kind::Image ? "image" : k == Kind::Model ? "model" : k == Kind::Font ? "font" : k == Kind::Audio ? "audio" : "none"; }
 
 std::string lower(std::string s) {
@@ -926,7 +928,7 @@ bool clean_settings(Kind k, const JsonValue* given, JsonValue& out, std::string&
   for (const auto& [key, v] : given->fields) {
     const Def* d = def_of(k, key);
     if (d == nullptr) {
-      why = "`" + key + "` isn't a " + std::string(kind_name(k)) + " setting";
+      why = "`" + key + "` isn't " + std::string(a_kind(k)) + " setting";
       return false;
     }
     JsonValue parsed;
@@ -962,7 +964,7 @@ bool clean_classes(Kind k, const JsonValue* given, JsonValue& out, std::string& 
     for (const auto& [key, v] : over->fields) {
       (void)v;
       if (def_of(k, key) == nullptr) {
-        why = std::string(c.id) + ": `" + key + "` isn't a " + std::string(kind_name(k)) + " setting";
+        why = std::string(c.id) + ": `" + key + "` isn't " + std::string(a_kind(k)) + " setting";
         return false;
       }
     }
@@ -1000,7 +1002,7 @@ bool apply_set(Kind k, const std::string& text, JsonValue& settings, JsonValue& 
   if (d == nullptr) {
     std::string keys;
     for (const Def& x : defs(k)) keys += (keys.empty() ? "" : ", ") + std::string(x.key);
-    why = "`" + key + "` isn't a " + std::string(kind_name(k)) + " setting: " + keys;
+    why = "`" + key + "` isn't " + std::string(a_kind(k)) + " setting: " + keys;
     return false;
   }
   if (value == "default") {
