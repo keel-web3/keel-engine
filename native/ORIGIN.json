@@ -1835,6 +1835,8 @@
   "native/platform/ios/include/keel/platform/level_gens.hpp",
   "native/platform/ios/include/keel/platform/level_shapes.hpp",
   "native/platform/ios/include/keel/platform/ui_overlay.hpp",
-  "native/platform/ios/src/plain.app.cmake"
+  "native/platform/ios/src/plain.app.cmake",
+  "native/platform/desktop/src/editor_ext.hpp",
+  "native/platform/desktop/src/ext_check.hpp"
  ]
 }
