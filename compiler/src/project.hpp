@@ -139,6 +139,8 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
 
 // Texts that stand in for files on disk, by absolute path: an editor's unsaved buffers. Null for none.
 void set_source_overlay(const std::map<std::string, std::string>* texts);
+// A file's text as a check reads it: the overlay's, when it has the file, else the disk's. False when neither has it.
+bool read_source(const std::string& path, std::string& text);
 
 // Folders a `use` looks in when molten.json doesn't name its paths: an editor's setting. Empty for none.
 void set_fallback_module_paths(const std::vector<std::string>& folders);

@@ -1530,9 +1530,9 @@ void check_game_level(Project& project, Diagnostics& diags) {
       project.level_decl = d.get();
       std::string name = d->label.substr(1, d->label.size() - 2);
       fs::path at = fs::path(project.files[size_t(m->file)].path).parent_path() / name;
-      bool ok = false;
       project.level_path = at.string();
-      project.level_text = read_file(project.level_path, &ok);
+      // Through the overlay, so `molten edit` checks a rename's new level with its new source before it writes either.
+      const bool ok = read_source(project.level_path, project.level_text);
       if (!ok) {
         project.level_text.clear();
         diags.add(Code::MOL0801, d->span, "there's no level at " + project.level_path + ": `molten level edit` makes one from `{\"schema\": \"molten-level@1\", \"size\": [64, 64]}`");
