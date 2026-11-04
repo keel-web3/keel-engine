@@ -25,19 +25,20 @@ Paths: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `ship(seed: 7, role: fighter).g
 | `step ENTRY --ticks N [--seed N] [--set input.fire=true] [--input JSON] --save RUN.run.json` | play and keep it |
 | `step --replay RUN --ticks N [--set ...]` | play on, added to the file |
 | `snapshot --replay RUN [PATH] [--frame N]` | every table and let, or one path |
-| `replay RUN` | same tables and ticks; `--update` restamps after a change you meant |
+| `replay RUN` | same tables and ticks |
 | `replay RUN --mark-fail` | record that it fails here, before you fix it |
 | `test ENTRY` | every `*.replay.json` beside it failed once and holds now |
-| `why PATH [FILE] [--replay RUN --frame N --row N --into FN --depth N]` | the chain behind a value, into its fns; for a recipe path, what it reaches |
+| `why PATH [FILE] [--replay RUN --frame N --row N]` | the chain behind a value, into its fns; for a recipe path, what it reaches |
 | `try PATH=VALUE --replay RUN [--frame N] [--set N=V]` | which number gives that value |
 | `try RECIPE_PATH [FILE] [--pixels HEX] [--set N=V]` | which numbers move this art, and which value gives those pixels |
-| `impact PATH [FILE]` | every read and write, through lets and faces; run it before you change a field |
+| `impact PATH [FILE]` | every read and write, through lets and faces |
 | `explain PATH`, `explain MOLxxxx`, `explain FILE.hpp:LINE` | source beside its C++; a code; the Molten behind a line |
 | `see PATH [FILE] --seed N [--view iso|front|side|top] [-o PNG]` | a part as a picture, and a pixel digest |
 | `see Ship.heat --replay RUN --row N` | a value over a run, as a graph and as numbers |
 | `diff PATH [FILE] --before OLD_FILE --seed N` | parts and pixels changed from an older copy |
 | `diff --replay RUN --before OLD_ENTRY` | the first frame two versions split, and which values |
 | `targets` | each target, and what's proven |
+| `project set|unset FIELD [VALUE] [--target T]` | molten.json's `deterministic` or `weight`, checked |
 | `numbers ENTRY [--target T]` | what each value holds |
 | `fit ENTRY --target T [--budget N]` | kept, lowered, dropped, real costs |
 | `build --target T ENTRY -o DIR [--replay R]` | a ROM of its class's cut |

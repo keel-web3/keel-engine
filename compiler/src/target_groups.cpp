@@ -29,7 +29,7 @@ enum class Type { Number, Word, Bool };
 bool fact_type(const std::string& fact, Type& type) {
   static const char* const numbers[] = {"width", "height", "bits", "depth", "colours", "ram"};
   static const char* const words[] = {"id", "class", "cpu", "draws"};
-  static const char* const bools[] = {"fpu", "handheld", "clock", "entropy", "deterministic_only"};
+  static const char* const bools[] = {"fpu", "handheld", "clock", "entropy"};
   for (const char* n : numbers) {
     if (fact == n) return type = Type::Number, true;
   }
@@ -245,7 +245,7 @@ bool evaluate(const std::string& text, Facts facts, bool& value, std::string& wh
 }  // namespace
 
 const std::vector<std::string>& fact_names() {
-  static const std::vector<std::string> names = {"id", "class", "width", "height", "bits", "cpu", "fpu", "draws", "depth", "colours", "handheld", "clock", "entropy", "deterministic_only", "ram"};
+  static const std::vector<std::string> names = {"id", "class", "width", "height", "bits", "cpu", "fpu", "draws", "depth", "colours", "handheld", "clock", "entropy", "ram"};
   return names;
 }
 

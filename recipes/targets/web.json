@@ -29,7 +29,6 @@
     "handheld": "any",
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "A web page in any browser, phone or desktop: WebGL2, IEEE floats"
   },
   "lane": "open",

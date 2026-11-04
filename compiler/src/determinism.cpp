@@ -1,6 +1,5 @@
 #include "determinism.hpp"
 
-#include <algorithm>
 
 #include "targets.hpp"
 #include "weights.hpp"
@@ -23,7 +22,6 @@ bool host_has_them(const TargetProfile& t) {
 
 }  // namespace
 
-bool always_deterministic(const TargetProfile& t) { return fact(t, "deterministic_only", false); }
 bool has_clock(const TargetProfile& t) { return fact(t, "clock", host_has_them(t)); }
 bool has_entropy(const TargetProfile& t) { return fact(t, "entropy", host_has_them(t)); }
 
@@ -39,20 +37,10 @@ Determinism determinism_for(const ProjectFile& p, const TargetProfile* t) {
   d.label = t->label;
   d.clock = has_clock(*t);
   d.entropy = has_entropy(*t);
-  bool named = std::any_of(p.targets.begin(), p.targets.end(), [&](const ProjectTarget& e) { return e.name == t->id; });
   if (const ProjectTarget* e = most_specific(p, *t, [](const ProjectTarget& x) { return x.deterministic >= 0; })) {
     d.value = e->deterministic == 1;
     d.from = "target override";
     d.why = "targets entry `" + e->name + "` says \"deterministic\": " + truth(d.value);
-  }
-  if (always_deterministic(*t)) {
-    if (!d.value && named) {
-      d.refused = "targets names `" + t->id + "`, and " + t->label + " is always deterministic, so it can't take false (" + d.why +
-                  "): give its entry \"deterministic\": true, as {\"target\": \"" + t->id + "\", \"deterministic\": true}";
-    }
-    d.value = true;
-    d.from = "forced by target";
-    d.why = t->label + " is always deterministic: its profile says deterministic_only";
   }
   return d;
 }
@@ -91,19 +79,6 @@ std::vector<const TargetProfile*> machines_named(const std::string& name) {
   if (const TargetProfile* t = list.find(name); t != nullptr) return {t};
   for (const TargetProfile& t : list.targets) {
     if (t.cls == name || t.lane == name) out.push_back(&t);
-  }
-  return out;
-}
-
-std::vector<std::string> determinism_refusals(const ProjectFile& p) {
-  std::vector<std::string> out, seen;
-  const TargetList& list = target_list();
-  for (const ProjectTarget& e : p.targets) {
-    const TargetProfile* t = list.find(e.name);
-    if (t == nullptr || std::find(seen.begin(), seen.end(), t->id) != seen.end()) continue;
-    seen.push_back(t->id);
-    Determinism d = determinism_for(p, t);
-    if (!d.refused.empty()) out.push_back(d.refused);
   }
   return out;
 }

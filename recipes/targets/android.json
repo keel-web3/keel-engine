@@ -33,7 +33,6 @@
     "handheld": true,
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "Android: 64-bit Arm or x86 phones and tablets with GLES or Vulkan; size and CPU vary by device"
   },
   "lane": "store",

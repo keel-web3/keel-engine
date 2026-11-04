@@ -106,6 +106,7 @@ for (const entry of readdirSync(fixtures)) {
   check(`fixture ${entry} belongs to a code`, codes.includes(code))
 }
 check('MOL0501 is retired: a kind with no word is core', retired.includes('MOL0501') && catalog.find((c) => c.code === 'MOL0501').title.includes('retired'))
+check('MOL0522 is retired: on chain takes deterministic false', retired.includes('MOL0522') && catalog.find((c) => c.code === 'MOL0522').title.includes('retired'))
 check('catalog codes are unique', new Set(codes).size === codes.length)
 for (const c of catalog) check(`${c.code} has why and fix`, c.title && c.why && c.fix)
 
@@ -506,10 +507,10 @@ target gbc {
 {
   // Every profile says what its hardware is, and where that comes from.
   const profiles = join(compiler, '..', 'recipes', 'targets')
-  const keys = ['width', 'height', 'bits', 'cpu', 'fpu', 'draws', 'depth', 'colours', 'handheld', 'clock', 'entropy', 'deterministic_only', 'source']
+  const keys = ['width', 'height', 'bits', 'cpu', 'fpu', 'draws', 'depth', 'colours', 'handheld', 'clock', 'entropy', 'source']
   for (const file of readdirSync(profiles).filter((f) => f.endsWith('.json'))) {
     const facts = JSON.parse(readFileSync(join(profiles, file), 'utf8')).facts ?? {}
-    check(`facts: ${file} has every fact and a source`, keys.every((k) => k in facts) && facts.source.length > 20, JSON.stringify(facts))
+    check(`facts: ${file} has every fact and a source`, keys.every((k) => k in facts) && facts.source.length > 20 && !('deterministic_only' in facts), JSON.stringify(facts))
   }
   const listed = JSON.parse(molten('targets', '--facts', '--json').out).targets
   check('targets --facts lists each profile\'s facts', listed.length >= 40 && listed.every((t) => t.facts?.draws !== undefined) && listed.find((t) => t.id === 'gbc').facts.width === 160)
@@ -1392,33 +1393,32 @@ state game {
 `)
   // An expect that a real roll can't be held to: not compared, since the run proves nothing.
   writeFileSync(join(game, 'play.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'main.mol', seed: 1, frames: 20, inputs: [], expect: [{ frame: 20, path: 'Dice[1].rolled', equals: 9 }] }))
-  project({ deterministic: false, targets: ['browser', 'gbc', { target: 'steam', deterministic: true }, { target: 'onchain', deterministic: true }] })
+  project({ deterministic: false, targets: ['browser', 'gbc', { target: 'steam', deterministic: true }, 'onchain'] })
 
   // What each target takes, and why: molten project and molten targets say the same.
   const view = JSON.parse(at(game, 'project', '--json').out)
   const det = (id) => view.project.targets.find((t) => t.id === id)
   check('determinism: molten project says the project default', view.project.deterministic === false && det('browser')?.deterministic === false && det('browser').deterministicFrom === 'project default', JSON.stringify(view).slice(0, 800))
   check('determinism: a target entry overrides it', det('steam')?.deterministic === true && det('steam').deterministicFrom === 'target override')
-  check('determinism: on chain is forced', det('onchain')?.deterministic === true && det('onchain').deterministicFrom === 'forced by target')
+  check('determinism: on chain takes false as a browser does', det('onchain')?.deterministic === false && det('onchain').deterministicFrom === 'project default' && det('onchain').clock === true && det('onchain').entropy === true, JSON.stringify(det('onchain')))
   check('determinism: a machine with no clock says so', det('gbc')?.clock === false && det('gbc').entropy === false && det('browser').clock === true)
   check('determinism: a replay with no target proves nothing here', view.project.replays.files[0]?.proof === false)
   const listed = JSON.parse(at(game, 'targets', 'main.mol', '--json').out).targets
   const t = (id) => listed.find((x) => x.id === id)
-  check('determinism: molten targets ENTRY says each target', t('browser').deterministic === false && t('steam').deterministicFrom === 'target override' && t('onchain').deterministicFrom === 'forced by target' && t('ps2').deterministicFrom === 'project default', JSON.stringify(t('steam')))
-  check('determinism: molten targets with no project is deterministic everywhere', JSON.parse(molten('targets', '--json').out).targets.every((x) => x.deterministic === true && (x.deterministicFrom === 'project default' || x.id === 'onchain')))
-  check('determinism: the text table has the column', /deterministic/.test(at(game, 'targets', 'main.mol').out.split('\n')[0]) && /^onchain .* true, forced /m.test(at(game, 'targets', 'main.mol').out))
+  check('determinism: molten targets ENTRY says each target', t('browser').deterministic === false && t('steam').deterministicFrom === 'target override' && t('onchain').deterministic === false && t('onchain').deterministicFrom === 'project default' && t('ps2').deterministicFrom === 'project default', JSON.stringify(t('steam')))
+  check('determinism: molten targets with no project is deterministic everywhere', JSON.parse(molten('targets', '--json').out).targets.every((x) => x.deterministic === true && x.deterministicFrom === 'project default'))
+  check('determinism: the text table has the column', /deterministic/.test(at(game, 'targets', 'main.mol').out.split('\n')[0]) && /^onchain .* false /m.test(at(game, 'targets', 'main.mol').out))
   const facts = JSON.parse(molten('targets', '--facts', '--json').out).targets
-  check('determinism: profiles say clock, entropy and deterministic_only', facts.find((x) => x.id === 'onchain').facts.deterministic_only === true && facts.find((x) => x.id === 'gbc').facts.clock === false && facts.find((x) => x.id === 'steam').facts.entropy === true)
+  check('determinism: profiles say clock and entropy, and on chain has both', facts.find((x) => x.id === 'onchain').facts.clock === true && facts.find((x) => x.id === 'onchain').facts.entropy === true && facts.every((x) => !('deterministic_only' in x.facts)) && facts.find((x) => x.id === 'gbc').facts.clock === false && facts.find((x) => x.id === 'steam').facts.entropy === true)
   const where = (f) => JSON.parse(molten('targets', '--where', f, '--json').out).targets
-  check('determinism: a filter reads the new facts', where('deterministic_only').join(' ') === 'onchain' && where('not clock').includes('gbc') && !where('not clock').includes('browser') && !where('not entropy').includes('server'))
+  check('determinism: a filter reads the new facts', !where('not clock').includes('onchain') && where('not clock').includes('gbc') && !where('not clock').includes('browser') && !where('not entropy').includes('server'))
 
   // Plain check reports what each machine molten.json names would refuse; a machine's own check says it alone.
   const plain = diagnostics(at(game, 'check', 'main.mol', '--json')) ?? []
   const codes = plain.map((d) => d.code).sort().join(' ')
-  check('determinism: check reports gbc, steam and on chain, not browser', codes === 'MOL0405 MOL0405 MOL0406 MOL0406 MOL0523 MOL0523' && plain.some((d) => /Game Boy Color/.test(d.message)) && plain.some((d) => /steam/.test(d.message)) && plain.some((d) => /On chain/.test(d.message)), codes)
+  check('determinism: check reports gbc and steam, not browser or on chain', codes === 'MOL0405 MOL0406 MOL0523 MOL0523' && plain.some((d) => /Game Boy Color/.test(d.message)) && plain.some((d) => /steam/.test(d.message)) && !plain.some((d) => /On chain/.test(d.message)), codes)
   check('determinism: browser takes it', at(game, 'check', 'main.mol', '--target', 'browser', '--json').code === 0)
-  const forced = diagnostics(at(game, 'check', 'main.mol', '--target', 'onchain', '--json')) ?? []
-  check('determinism: on chain refuses the read', forced.length === 2 && forced.every((d) => /always deterministic/.test(d.message)), JSON.stringify(forced))
+  check('determinism: on chain takes it, as browser does', at(game, 'check', 'main.mol', '--target', 'onchain', '--json').code === 0, at(game, 'check', 'main.mol', '--target', 'onchain').out)
 
   // The runtimes: the C++ host has steady_clock and random_device, the TS host performance.now and crypto.
   project({ deterministic: false, targets: ['browser'] })
@@ -1439,6 +1439,11 @@ state game {
     const out = (() => { try { return JSON.parse(r.out) } catch { return {} } })()
     check(`determinism: a replay plays and isn't a proof ${engine.join(' ')}`, r.code === 0 && out.ok === true && out.proof === false && out.note === 'not a proof (deterministic: false)', r.out.slice(0, 400))
   }
+  // On chain too: a run there is a smoke run, as on every other machine.
+  writeFileSync(join(game, 'chain.run.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'main.mol', target: 'onchain', seed: 1, frames: 20, inputs: [] }))
+  const chain = at(game, 'replay', 'chain.run.json', '--json')
+  check('determinism: an on-chain replay isn\'t a proof', chain.code === 0 && JSON.parse(chain.out || '{}').proof === false, chain.out.slice(0, 400))
+  rmSync(join(game, 'chain.run.json'))
   check('determinism: replay says so in words', /not a proof \(deterministic: false\)/.test(at(game, 'replay', 'play.replay.json').out))
   check('determinism: a replay can\'t be marked as failing', at(game, 'replay', 'play.replay.json', '--mark-fail', '--json').code !== 0)
   const tested = JSON.parse(at(game, 'test', 'main.mol', '--json').out)
@@ -1453,14 +1458,23 @@ state game {
   const back = diagnostics(at(game, 'check', 'main.mol', '--json')) ?? []
   check('determinism: a deterministic game refuses both', back.map((d) => d.code).sort().join(' ') === 'MOL0405 MOL0406' && back.every((d) => /"deterministic": false/.test(d.fix)), JSON.stringify(back).slice(0, 400))
 
-  // molten.json: a wrong value is MOL0730, like any other field, and a refusal is MOL0522 in molten project too.
+  // molten.json: a wrong value is MOL0730, like any other field. On chain takes false: MOL0522 is retired.
   for (const [bad, fields] of [['a string', { deterministic: 'no' }], ['a number on a target', { targets: [{ target: 'browser', deterministic: 1 }] }]]) {
     project(fields)
     check(`determinism: deterministic as ${bad} is MOL0730`, diagnostics(at(game, 'check', 'main.mol', '--json'))?.[0]?.code === 'MOL0730')
   }
   project({ deterministic: false, targets: ['onchain'] })
-  const refused = JSON.parse(at(game, 'project', '--json').out)
-  check('determinism: molten project reports MOL0522', refused.ok === false && refused.diagnostics.some((d) => d.code === 'MOL0522'), JSON.stringify(refused.diagnostics))
+  const taken = JSON.parse(at(game, 'project', '--json').out)
+  check('determinism: molten project takes false on chain', taken.ok === true && taken.project.targets[0]?.deterministic === false, JSON.stringify(taken.diagnostics))
+  // Generation stays a function of its key there too: a recipe reading entropy() is MOL0430 whatever the toggle says.
+  const art = join(base, 'chain-art')
+  mkdirSync(art, { recursive: true })
+  writeFileSync(join(art, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'art', entry: 'main.mol', deterministic: false, targets: ['onchain'] }))
+  writeFileSync(join(art, 'main.mol'), 'module art\nrecipe r(seed: u32) {\n  identity = seed + entropy()\n  level full = seed\n}\n')
+  for (const on of [[], ['--target', 'onchain']]) {
+    const found = diagnostics(at(art, 'check', 'main.mol', '--json', ...on)) ?? []
+    check(`determinism: on chain, generation still can't read entropy ${on.join(' ')}`, found.some((d) => d.code === 'MOL0430' && d.span.line === 3), JSON.stringify(found))
+  }
 
   // A deterministic game's build is what it was: nothing of `now` or `entropy()` reaches it.
   const plainOut = join(base, 'ship')
@@ -1980,6 +1994,149 @@ if (!fast) {
   const cell = snap.tables.find((t) => t.name === 'Cell').columns
   const hit = cell.log.map((l, n) => (String(l) !== '0' ? n : -1)).filter((n) => n >= 0)
   check('deliver: the first row of a key takes its sends', hit.join(',') === '0,1,2,3,4', hit.join(','))
+}
+
+// --- molten project set and unset: one writer for molten.json, checked before it writes, the rest of the text kept. ---
+
+{
+  const base = join(scratch, 'project-set')
+  rmSync(base, { recursive: true, force: true })
+  mkdirSync(base, { recursive: true })
+  const run = (dir, ...argv) => {
+    const r = spawnSync(bin, argv, { encoding: 'utf8', cwd: dir, env: { ...process.env, MOLTEN_PATH: '' } })
+    let json = null
+    try { json = JSON.parse(r.stdout) } catch {}
+    return { code: r.status, out: r.stdout, err: r.stderr, json }
+  }
+  // A copy of a fixture folder, its molten.json rewritten when `layout` is given.
+  const copy = (name, from, layout) => {
+    const dir = join(base, name)
+    cpSync(from, dir, { recursive: true })
+    if (layout !== undefined) writeFileSync(join(dir, 'molten.json'), layout)
+    return dir
+  }
+  const read = (dir) => readFileSync(join(dir, 'molten.json'), 'utf8')
+  const m8 = join(here, 'weights/m8')
+  const m8Text = readFileSync(join(m8, 'molten.json'), 'utf8')
+
+  // Set and then unset gives back the same bytes, on each layout a person writes.
+  const layouts = {
+    'multi-line': m8Text,
+    'one-line targets': m8Text.replace(/"targets": \[[^\]]*\]/, '"targets": ["steam", "web", "gbc"]'),
+    'objects': m8Text.replace(/"targets": \[[^\]]*\]/, '"targets": [\n    "steam",\n    { "target": "web", "replay": "web.replay.json" },\n    {\n      "target": "gbc",\n      "replay": "gbc.replay.json"\n    }\n  ]'),
+    'compact': JSON.stringify(JSON.parse(m8Text)),
+    'CRLF': m8Text.replaceAll('\n', '\r\n'),
+    'no trailing newline': m8Text.replace(/\n$/, ''),
+  }
+  for (const [name, layout] of Object.entries(layouts)) {
+    const dir = copy(`trip-${name.replaceAll(' ', '-')}`, m8, layout)
+    for (const [field, value, target] of [['deterministic', 'false'], ['weight', 'core'], ['deterministic', 'false', 'gbc'], ['deterministic', 'false', 'web'], ['weight', 'core', 'steam']]) {
+      const on = target ? ['--target', target] : []
+      const set = run(dir, 'project', 'set', field, value, ...on, '--json')
+      const after = read(dir)
+      check(`project set ${name}: ${field} ${target ?? ''} writes`, set.code === 0 && set.json?.ok === true && set.json.changed === true && after !== layout, set.out.slice(0, 400))
+      check(`project set ${name}: ${field} ${target ?? ''} reads back`, JSON.parse(after)[field] !== undefined || JSON.parse(after).targets.some((t) => t?.target === target && t[field] !== undefined), after)
+      check(`project set ${name}: ${field} ${target ?? ''} changes one value`, after.split(/\r?\n/).length - layout.split(/\r?\n/).length <= 1, after)
+      const unset = run(dir, 'project', 'unset', field, ...on, '--json')
+      check(`project set ${name}: ${field} ${target ?? ''} round-trips byte for byte`, unset.code === 0 && read(dir) === layout, JSON.stringify([unset.out.slice(0, 300), read(dir)]))
+    }
+  }
+
+  // Where a new key goes, and how a bare target becomes an object and back.
+  {
+    const dir = copy('where', m8)
+    run(dir, 'project', 'set', 'deterministic', 'false', '--json')
+    check('project set: a new key goes after entry', read(dir).includes('"entry": "main.mol",\n  "deterministic": false,\n  "prefix"'), read(dir))
+    run(dir, 'project', 'set', 'weight', 'core', '--json')
+    check('project set: a second goes beside the first', read(dir).includes('"deterministic": false,\n  "weight": "core",\n  "prefix"'), read(dir))
+    run(dir, 'project', 'set', 'deterministic', 'true', '--json')
+    check('project set: a value changes in place', read(dir).includes('"deterministic": true,\n  "weight": "core"'), read(dir))
+    writeFileSync(join(dir, 'molten.json'), m8Text)
+    run(dir, 'project', 'set', 'deterministic', 'false', '--target', 'gbc', '--json')
+    check('project set --target: a bare target becomes an object', read(dir).includes('    { "target": "gbc", "deterministic": false }\n  ]'), read(dir))
+    run(dir, 'project', 'set', 'weight', 'core', '--target', 'gbc', '--json')
+    check('project set --target: a key goes at the end of its object', read(dir).includes('{ "target": "gbc", "deterministic": false, "weight": "core" }'), read(dir))
+    run(dir, 'project', 'unset', 'deterministic', '--target', 'gbc', '--json')
+    run(dir, 'project', 'unset', 'weight', '--target', 'gbc', '--json')
+    check('project unset --target: its last field gone, it is a bare name again', read(dir) === m8Text, read(dir))
+    const same = run(dir, 'project', 'unset', 'weight', '--json')
+    check('project unset: nothing to unset changes nothing', same.code === 0 && same.json?.changed === false && read(dir) === m8Text, same.out)
+    check('project set: no temp file is left', readdirSync(dir).every((f) => f === 'molten.json' || f === 'main.mol'), readdirSync(dir).join(' '))
+    const text = run(dir, 'project', 'set', 'weight', 'core')
+    check('project set: says what it did in words', text.code === 0 && /weight/.test(text.out) && /core/.test(text.out), text.out + text.err)
+  }
+
+  // --json: the field, old and new, the target and the file, with diagnostics.
+  {
+    const dir = copy('shape', m8)
+    const first = run(dir, 'project', 'set', 'deterministic', 'false', '--target', 'gbc', '--json').json
+    check('project set --json: its shape', first?.ok === true && first.changed === true && first.field === 'deterministic' && first.target === 'gbc' && first.old === null && first.new === false && first.file === 'molten.json' && Array.isArray(first.diagnostics) && first.diagnostics.length === 0, JSON.stringify(first))
+    const second = run(dir, 'project', 'set', 'deterministic', 'true', '--target', 'gbc', '--json').json
+    check('project set --json: the old value', second?.old === false && second.new === true, JSON.stringify(second))
+    const top = run(dir, 'project', 'set', 'weight', 'core', '--json').json
+    check('project set --json: no target is null, a word is a string', top?.target === null && top.new === 'core' && top.old === null, JSON.stringify(top))
+    const gone = run(dir, 'project', 'unset', 'weight', '--json').json
+    check('project unset --json: new is null', gone?.old === 'core' && gone.new === null && gone.changed === true, JSON.stringify(gone))
+    const from = run(base, 'project', 'set', 'shape', 'weight', 'core', '--json').json
+    check('project set PATH: a folder before the field', from?.ok === true && from.file === 'shape/molten.json', JSON.stringify(from))
+  }
+
+  // Refused: the file stays as it was, and the diagnostics come back as usual.
+  const refused = (name, dir, argv, code) => {
+    const before = read(dir)
+    const r = run(dir, 'project', ...argv, '--json')
+    check(`project set refuses ${name}`, r.code !== 0 && r.json?.ok === false && r.json.changed === false && r.json.diagnostics.some((d) => d.code === code), r.out.slice(0, 600))
+    check(`project set refuses ${name}: the file is untouched`, read(dir) === before)
+    check(`project set refuses ${name}: no temp file`, readdirSync(dir).filter((f) => f.includes('molten.json')).join(' ') === 'molten.json', readdirSync(dir).join(' '))
+  }
+  {
+    const dir = copy('values', m8)
+    refused('a weight that is no level (MOL0730)', dir, ['set', 'weight', 'heavy'], 'MOL0730')
+    refused('a deterministic that is no truth (MOL0730)', dir, ['set', 'deterministic', 'maybe'], 'MOL0730')
+    refused('a field it has no entry for', dir, ['set', 'colour', 'red'], 'MOL0604')
+    refused('a target the file does not name (MOL0731)', dir, ['set', 'deterministic', 'false', '--target', 'onchain'], 'MOL0731')
+    const named = run(dir, 'project', 'set', 'deterministic', 'false', '--target', 'onchain', '--json').json
+    check('project set: an unnamed target says which are', /steam/.test(named?.diagnostics[0]?.message) && /gbc/.test(named.diagnostics[0].message), JSON.stringify(named))
+    refused('a set with no value', dir, ['set', 'weight'], 'MOL0604')
+  }
+  {
+    // A machine with no clock, made to read it: the project's false reaches gbc.
+    const layout = readFileSync(join(fixtures, 'MOL0405.override.fail/molten.json'), 'utf8').replace(/\{\s*"target": "steam",\s*"deterministic": true\s*\}/, '{ "target": "gbc", "deterministic": true }')
+    const dir = copy('MOL0523-clock', join(fixtures, 'MOL0405.override.fail'), layout)
+    refused('gbc reading the clock (MOL0523)', dir, ['unset', 'deterministic', '--target', 'gbc'], 'MOL0523')
+    // On chain takes false, as any browser does.
+    const chain = copy('onchain', join(fixtures, 'MOL0405.override.fail'), layout.replace('"gbc"', '"onchain"'))
+    const took = run(chain, 'project', 'unset', 'deterministic', '--target', 'onchain', '--json')
+    check('project set: on chain takes false', took.code === 0 && took.json?.changed === true && run(chain, 'check', 'main.mol', '--json').code === 0, took.out.slice(0, 400))
+  }
+  {
+    // A game that reads the clock: it can't be made deterministic where it reads it.
+    const dir = copy('MOL0405', join(fixtures, 'MOL0405.override.fail'))
+    check('project set: the fixture reads the clock on steam', (diagnostics(run(dir, 'check', 'main.mol', '--json')) ?? []).some((d) => d.code === 'MOL0405'))
+    const freed = run(dir, 'project', 'unset', 'deterministic', '--target', 'steam', '--json')
+    check('project unset: a change that clears a problem is written', freed.code === 0 && freed.json?.changed === true && run(dir, 'check', 'main.mol', '--json').code === 0, freed.out.slice(0, 400))
+    check('project unset: a multi-line object with only its name left is a bare name', /"browser",\n    "steam"\n  \]/.test(read(dir)), read(dir))
+    refused('steam reading the clock (MOL0405)', dir, ['set', 'deterministic', 'true', '--target', 'steam'], 'MOL0405')
+    refused('the game reading the clock (MOL0405)', dir, ['set', 'deterministic', 'true'], 'MOL0405')
+    refused('the game reading the clock, unset (MOL0405)', dir, ['unset', 'deterministic'], 'MOL0405')
+  }
+  {
+    // A machine with no randomness, made to read it.
+    const layout = readFileSync(join(fixtures, 'MOL0523.fail/molten.json'), 'utf8').replace('"gbc"', '{ "target": "gbc", "deterministic": true }')
+    const dir = copy('MOL0523', join(fixtures, 'MOL0523.fail'), layout)
+    refused('gbc reading entropy (MOL0523)', dir, ['unset', 'deterministic', '--target', 'gbc'], 'MOL0523')
+  }
+  {
+    // A molten.json that's wrong already: a set that fixes it is written, one that doesn't is refused with what's new.
+    const dir = copy('broken', m8, m8Text.replace('"prefix": "m8",', '"prefix": "m8",\n  "weight": "heavy",'))
+    const fixed = run(dir, 'project', 'set', 'weight', 'core', '--json')
+    check('project set: fixes a bad value', fixed.code === 0 && fixed.json?.old === 'heavy' && read(dir).includes('"weight": "core"'), fixed.out.slice(0, 400))
+  }
+  {
+    const r = run(base, 'project', 'set', 'weight', 'core', '--json')
+    check('project set with no molten.json says so', r.code !== 0 && r.json?.diagnostics?.[0]?.code === 'MOL0731', r.out.slice(0, 300))
+  }
+  check('molten help names project set', /molten project set /.test(spawnSync(bin, ['help'], { encoding: 'utf8' }).stdout))
 }
 
 // --- molten-save@1 is the same text on C++ and TS, and keel-save@1 keeps it in two slots. ---

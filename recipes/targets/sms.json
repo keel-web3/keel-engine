@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "SMS Power!: VDP mode 4 (256x192, 6-bit CRAM of 32 entries, two palettes of 16), Z80 at 3.58 MHz"
   },
   "wordBits": 8,

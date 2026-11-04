@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "Sega Dreamcast hardware / KallistiOS: SH-4 with an FPU, PowerVR2 CLX2 with a fixed pixel stage; KallistiOS starts 640x480 in RGB565"
   },
   "lane": "open",

@@ -31,7 +31,6 @@
     "handheld": false,
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "Windows desktops: 64-bit x86-64 or Arm; size varies"
   },
   "lane": "store",

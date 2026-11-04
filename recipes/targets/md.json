@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "Plutiedev / Sega Genesis Technical Overview: H40 mode 320x224, 9-bit colour (512), 4 palettes of 16 with entry 0 transparent (61 on screen); 68000 with a 16-bit ALU and bus, 32-bit registers"
   },
   "wordBits": 16,

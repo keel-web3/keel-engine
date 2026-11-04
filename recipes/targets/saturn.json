@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "Sega Saturn VDP1 and VDP2 manuals: VDP1 draws 15-bit RGB quads; two SH-2s with no FPU; 320x224 as runtime_early3d.cpp sets with VDP2_TVMD_HORZ_NORMAL_A and VERT_224"
   },
   "lane": "open",

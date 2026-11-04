@@ -1,6 +1,0 @@
-// pass: no diagnostics
-// The project isn't deterministic, and the on-chain build says it is, as it must.
-module fixture
-fn f() -> i32 {
-  return 1
-}

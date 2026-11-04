@@ -16,7 +16,7 @@ const std::vector<CatalogEntry>& catalog() {
 
 const CatalogEntry& catalog_entry(Code code) { return catalog()[static_cast<size_t>(code)]; }
 
-bool retired(Code code) { return code == Code::MOL0501; }
+bool retired(Code code) { return code == Code::MOL0501 || code == Code::MOL0522; }
 
 void Diagnostics::add(Code code, const Span& span, std::string message) {
 #ifdef MOLTEN_SILENCE

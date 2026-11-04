@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "ps2tek: the EE (64-bit MIPS R5900) with FPU and VUs, the GS fills with a fixed pixel stage; gsKit's NTSC default of 640x448 at 32 bpp, as runtime_fixed.cpp sets GS_PSM_CT32"
   },
   "lane": "open",

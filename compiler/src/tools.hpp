@@ -55,6 +55,11 @@ int run_lsp(const Args& a);        // lsp.cpp: the language server, over stdio
 int run_project(const Args& a);    // project_tool.cpp: a project as an editor opens it
 int run_new(const Args& a);        // project_tool.cpp: a new project, empty or from an example
 int run_examples(const Args& a);   // project_tool.cpp: the examples to start from
+int run_project_set(const Args& a);  // project_set.cpp: molten project set and unset, one field of molten.json
+// project_tool.cpp: what `molten project` would say is wrong with the project at `at`, without printing it.
+Items project_problems(const std::string& at);
+// main.cpp: what `molten check` would report on a.plain (the current folder when empty), without printing it.
+Items check_items(const Args& a);
 Items visible(const Project& project, Diagnostics& diags);
 Items all_errors(const Project& project, Diagnostics& diags);
 std::string shell_quote(const std::string& s);

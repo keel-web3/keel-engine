@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "YAGCD: Gekko (PowerPC 750CXe with paired-single FPU), Flipper's TEV is configured, never programmed, EFB RGB8; 640x480 NTSC as VIDEO_GetPreferredMode gives"
   },
   "lane": "open",
