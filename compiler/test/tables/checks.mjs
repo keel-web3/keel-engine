@@ -124,4 +124,41 @@ export default async function tables({ bin, scratch, check, compiler, here }) {
     edit({ op: 'remove-kind', kind: 'Ghost' })
   }
 
+  // --- Stage 4: live. A derived kind's value is an expression on the const it reads, so a play build's `v` moves the
+  // base and every kind made from it, as a rebuild with that value would. ---
+  {
+    const live = join(root, 'live')
+    cpSync(join(dir, 'from'), live, { recursive: true })
+    const entry = join(live, 'game.mol')
+    const b = run('build', '--target', 'cpp', '--play', entry, '-o', join(live, 'cpp'))
+    const ts = run('build', '--target', 'ts', '--play', entry, '-o', join(live, 'ts'))
+    let list = null
+    try { list = JSON.parse(readFileSync(join(live, 'cpp/tunables.json'), 'utf8')) } catch {}
+    const hp = list?.tunables?.find((t) => t.name === 'UNIT_HP')
+    check('live: the const the derived kinds read is tunable in a play build', b.status === 0 && ts.status === 0 && hp && JSON.stringify(hp.range) === '{"low":0,"high":127,"from":"proven"}', JSON.stringify(hp) + b.stdout.slice(0, 300))
+    copyFileSync(join(here, 'tunables/link_host.cpp'), join(live, 'cpp/link_host.cpp'))
+    const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + join(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(live, 'cpp') })
+    check('live: the play build compiles in a host', host.status === 0, host.stderr.slice(0, 400))
+    const ticks = 120
+    const rebuilt = (edit) => {
+      const at = join(live, `rebuilt-${edit ? 'tuned' : 'source'}`)
+      cpSync(join(dir, 'from'), at, { recursive: true })
+      if (edit) writeFileSync(join(at, 'game.mol'), readFileSync(join(at, 'game.mol'), 'utf8').replace(...edit))
+      writeFileSync(join(at, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'game.mol', seed: 1, frames: ticks, inputs: [] }))
+      try { return JSON.parse(spawnSync(bin, ['replay', join(at, 'run.replay.json'), '--json'], { encoding: 'utf8', env }).stdout).digest } catch { return null }
+    }
+    const source = rebuilt(null), tuned = rebuilt(['const UNIT_HP: u8 = 40', 'const UNIT_HP: u8 = 60'])
+    const lines = [`g ${ticks}`, 'd', 'v UNIT_HP 60', `g ${ticks}`, 'd'].join('\n') + '\n'
+    const said = spawnSync(join(live, 'cpp/host'), ['--record'], { encoding: 'utf8', cwd: join(live, 'cpp'), input: lines }).stdout.trim().split('\n')
+    const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
+    check('live: the rebuilds differ', source && tuned && source !== tuned, JSON.stringify([source, tuned]))
+    check('live: untuned, the play build plays as the source', digests[0] === source, JSON.stringify([digests, source]))
+    check('live: v UNIT_HP gives a rebuild\'s digest: Unit, Marine and Firebat (an add, and a mul and clamp) all move', digests[1] === tuned, said.join('\n') + ' ' + tuned)
+    const web = spawnSync(process.execPath, ['--no-warnings', join(here, 'tunables/drive.mjs'), join(live, 'ts')], { encoding: 'utf8', cwd: live, input: lines }).stdout.trim().split('\n')
+    check('live: and TS the same', JSON.stringify(web.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])) === JSON.stringify(digests), web.join('\n'))
+    // A literal in an override isn't a const: `hp += 5`'s 5 takes an edit and a rebuild.
+    const t = json(run('table', entry, 'Marine', '--json'))
+    const mhp = t?.kinds?.[0]?.fields?.find((f) => f.name === 'hp')
+    check('live: the table says what a play build tunes: the const, not the override\'s literal', mhp?.reads?.length === 1 && mhp.reads[0].key === 'tbl.UNIT_HP' && mhp.reads[0].tunable === true, JSON.stringify(mhp))
+  }
 }
