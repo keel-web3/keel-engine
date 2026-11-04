@@ -11,6 +11,7 @@
 #include "format.hpp"
 #include "json.hpp"
 #include "json_read.hpp"
+#include "level.hpp"
 #include "project_file.hpp"
 #include "tools.hpp"
 #include "project.hpp"
@@ -84,7 +85,8 @@ struct Drawn {
 
 // Where a value a kind or state starts with comes from, as the editor's Scene says: `source` (a literal or a const in the
 // source), `tunable` (a const `v` changes), or `runtime` (worked out from other values, or set by the spawn that made the
-// row). Levels and generators (M15) are the hook: a level thing's `in` values will say `level`, a generator's `generator`.
+// row). In a game with a level, what the level sets of a row says so at run time instead (kLevelOrigins): `level`,
+// `generator`, `locked` or `burned`.
 struct Origin {
   std::string origin, detail;  // detail: more JSON fields, each starting ", "
 };
@@ -116,6 +118,119 @@ Origin origin_of(const Decl& m, const ViewLines& views, const Project& project, 
   if (!keys.empty()) return {"tunable", ", \"keys\": [" + keys + "], \"from\": " + json_string(format_expr(*m.value)) + at};
   return {"source", ", \"from\": " + json_string(format_expr(*m.value)) + at};
 }
+
+// A game with a level (M15): which values of which rows the level set, by object id, for `objects`. The level is the one
+// the world last started from (level_started), so a `level FILE` taken waits for the next fresh start as the world does,
+// and the seed is the one it plays now (`seed N` starts again at once; `L` sets the state's). @THINGS@ is the level's
+// things: scene_things for a level that uses the scene, else its own list.
+const char* const kLevelOrigins = R"(
+// Where the level sets a row (M15): origin level (a placed thing), generator (a kind generator's row), locked (a locked
+// thing or row) or burned (a thing a burn made, with its `from`). `detail` is the origin's fields, each after ", ", and
+// `columns` the columns it sets, each with where in the level ("set"). Ids are the Scene's: `Kind#key`.
+#define MOLTEN_LEVEL_ORIGINS 1
+namespace mol_scene {
+
+struct LevelOrigin {
+  std::string origin, detail;
+  std::vector<std::pair<std::string, std::string>> columns;
+};
+
+inline std::string level_json(const mol::Json& j) {
+  std::string out;
+  switch (j.kind) {
+    case mol::Json::Null: return "null";
+    case mol::Json::Bool: return j.yes ? "true" : "false";
+    case mol::Json::Num: return j.text;
+    case mol::Json::Str: return mol::text_json(j.text);
+    case mol::Json::Arr:
+      for (const mol::Json& i : j.items) out += (out.empty() ? "" : ", ") + level_json(i);
+      return "[" + out + "]";
+    case mol::Json::Obj:
+      for (const auto& [k, v] : j.fields) out += (out.empty() ? "" : ", ") + mol::text_json(k) + ": " + level_json(v);
+      return "{" + out + "}";
+  }
+  return out;
+}
+
+inline const std::map<std::string, LevelOrigin>& level_origins() {
+  static std::map<std::string, LevelOrigin> out;
+  static std::string was;
+  static long long seed_was = -2;
+  const std::string& text = molten_game::level_started().empty() ? molten_game::level_text() : molten_game::level_started();
+  const long long seed = @SEED@;
+  if (seed == seed_was && text == was) return out;
+  was = text, seed_was = seed;
+  out.clear();
+  mol::JsonReader reader(text);
+  const mol::Json level = reader.value();
+  if (reader.bad) return out;
+  const std::string file = mol::text_json(keel_level_file_of(text));
+  const mol::Json& own = level.at("seed");
+  const std::string scene_seed = seed >= 0 ? std::to_string(seed) : own.kind == mol::Json::Num ? own.text : std::string("null");
+@THINGS@
+  for (const mol::Json& t : things) {
+    const mol::Json& kj = t.at("kind");
+    const mol::Json& key = t.at("key");
+    const std::string kind = kj.text;
+    const mol::Json* placed = nullptr;
+    for (const mol::Json& p : level.at("things").items) {
+      if (p.at("kind").text == kind && p.at("key").text == key.text) placed = &p;
+    }
+    LevelOrigin o;
+    o.detail = ", \"level\": " + file + ", \"kind\": " + mol::text_json(kind) + ", \"key\": " + level_json(key);
+    std::string fields_at = "fields.";
+    std::vector<std::pair<std::string, const mol::Json*>> params;
+    if (placed != nullptr) {
+      const mol::Json& from = placed->at("from");
+      o.origin = placed->at("locked").yes ? "locked" : from.kind == mol::Json::Obj ? "burned" : "level";
+      if (from.kind == mol::Json::Obj) o.detail += ", \"from\": " + level_json(from);
+      if (placed->has("spawn")) o.detail += ", \"spawn\": " + level_json(placed->at("spawn")) + ", \"seed\": " + scene_seed;
+    } else {
+      const mol::Json* gen = nullptr;
+      for (const mol::Json& g : level.at("gens").items) {
+        const mol::Json& count = g.at("count");
+        const long long k0 = g.has("key") ? g.at("key").whole() : 1, k = key.whole();
+        if (g.at("gen").text == kind && k >= k0 && k < k0 + (count.kind == mol::Json::Num ? count.whole() : 0)) gen = &g;
+      }
+      if (gen == nullptr) continue;
+      bool locked = false;
+      for (const mol::Json& l : gen->at("locked").items) locked = locked || l.at("key").text == key.text;
+      o.origin = locked ? "locked" : "generator";
+      const mol::Json& version = gen->at("version");
+      o.detail += ", \"gen\": " + mol::text_json(gen->at("id").text) + ", \"version\": " + (version.kind == mol::Json::Str ? mol::text_json(version.text) : std::string("\"molten-spawn@1\"")) +
+                  ", \"seed\": " + scene_seed + ", \"genSeed\": " + level_json(gen->at("seed"));
+      if (!locked) {
+        fields_at = "params.";
+        for (const auto& [name, value] : gen->at("params").fields) params.emplace_back(name, &value);
+      }
+    }
+    const molten_game::LevelKind* lk = molten_game::level_kind(kind);
+    if (lk != nullptr) {
+      o.columns.emplace_back(lk->key, ", \"set\": \"key\"");
+      if (t.at("at").items.size() == 2 && lk->x != nullptr) o.columns.emplace_back(lk->x, ", \"set\": \"at[0]\""), o.columns.emplace_back(lk->y, ", \"set\": \"at[1]\"");
+      if (t.has("owner") && lk->owner != nullptr) o.columns.emplace_back(lk->owner, ", \"set\": \"owner\"");
+    }
+    for (const auto& [name, value] : t.at("fields").fields) {
+      std::string extra = ", \"set\": " + mol::text_json(fields_at + name);
+      for (const auto& [p, v] : params) {
+        if (p == name && v->kind == mol::Json::Obj && v->has("range")) extra += ", \"range\": " + level_json(v->at("range"));
+      }
+      o.columns.emplace_back(name, extra);
+    }
+    out[kind + "#" + key.text] = std::move(o);
+  }
+  return out;
+}
+
+// What the level set of this object, or nullptr: the shapes (kind "shape") are here too, by `shape#KEY`.
+inline const LevelOrigin* level_origin(const std::string& id) {
+  const auto& all = level_origins();
+  auto it = all.find(id);
+  return it == all.end() ? nullptr : &it->second;
+}
+
+}  // namespace mol_scene
+)";
 
 // The Scene's runtime, after the tables views.cpp writes: objects, finding one, and its id for a pick.
 const char* const kSceneRuntime = R"(
@@ -250,6 +365,26 @@ extern "C" int keel_object_find(const char* id, int* kind, long long* row, const
 // Draws leave out every line of this kind's row until it's called again with -1: the selection's outline is what changes.
 extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row); }
 )";
+
+// The Scene's runtime, and for a game with a level, what the level set of each row: every other build's is as it was.
+std::string scene_runtime(const Project& project) {
+  if (project.level_decl == nullptr || project.level_text.empty()) return kSceneRuntime;
+  const bool scene = scene_level(project.level_text);
+  std::string origins = kLevelOrigins, runtime = kSceneRuntime;
+  const auto swap = [](std::string& in, const std::string& from, const std::string& to) {
+    const size_t at = in.find(from);
+    if (at != std::string::npos) in.replace(at, from.size(), to);
+  };
+  swap(origins, "@SEED@", scene ? "molten_game::level_seed_given()" : "-1");
+  swap(origins, "@THINGS@\n", scene ? "  std::vector<std::string> notes;\n  const std::vector<mol::Json> things = molten_game::mol_scene::scene_things(level, seed, molten_game::level_walk(), notes);\n"
+                                     : "  const std::vector<mol::Json>& things = level.at(\"things\").items;\n");
+  swap(runtime, "  std::string values;\n", "  const LevelOrigin* level = level_origin(id);\n  std::string values;\n");
+  swap(runtime, "      if (column == kColumns[c].name) origin = std::string(\"\\\"\") + kColumns[c].origin + \"\\\"\", detail = kColumns[c].detail;\n    }\n",
+       "      if (column == kColumns[c].name) origin = std::string(\"\\\"\") + kColumns[c].origin + \"\\\"\", detail = kColumns[c].detail;\n    }\n"
+       "    for (const auto& [name, set] : level != nullptr ? level->columns : std::vector<std::pair<std::string, std::string>>{}) {\n"
+       "      if (column == name) origin = \"\\\"\" + level->origin + \"\\\"\", detail = level->detail + set;\n    }\n");
+  return origins + runtime;
+}
 
 }  // namespace
 
@@ -523,7 +658,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
           "inline bool pose(int kind, size_t r, std::string& pos, std::string& rot, std::string& scale) {\n"
           "  if (molten_game::the_game == nullptr) return false;\n"
           "  molten_world::World& w = molten_game::the_game->w;\n  Sink sink{pos, rot, scale};\n  (void)w, (void)r, (void)sink;\n"
-          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + kSceneRuntime +
+          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + scene_runtime(project) +
           "inline std::string keel_view_object(int line, size_t row) {\n"
           "  const int k = mol_view::line_kind[line];\n"
           "  if (k < 0) return \"\";\n"
@@ -605,15 +740,32 @@ int run_places(const Args& a) {
                        (there ? "[" + json_string("l " + fs::absolute(tape).string()) + "," + json_string("g " + std::to_string(m.num("tick"))) + "]" : std::string("null,\"why\":\"its tape isn't in tapes/\"")) + "}");
     }
   }
-  // Levels (M15, sprint/levels): the hook. A molten-level@1 file beside the entry is listed, with no link. Once M15 merges,
-  // mark the one the entry's `level "NAME.level.json"` names as the game's own, and give each the link line M15's play
-  // build takes, `level /abs/NAME.level.json` (it plays from tick 0 at the next g), so link becomes that line.
+  // Levels: each molten-level@1 file beside the entry. In a play build of a game with a `level` line, `P NAME` takes it as
+  // `level /abs/NAME.level.json` does and goes to its tick 0 (keel_level_place). The one the line names is the game's own.
+  // A name another place has is reached by its `level` line instead; a game with no `level` line takes no level.
+  std::set<std::string> taken = {"start"};
+  for (const std::string& p : places) {
+    JsonValue v;
+    if (parse_json(p, v)) taken.insert(v.str("name"));
+  }
+  const bool takes = files.count("molten_level_link.hpp") != 0;
+  std::string own;
+  if (takes) {
+    // The build's own level, as molten_level_link.hpp names it (level_link_places_cpp).
+    const std::string& text = files["molten_level_link.hpp"];
+    const std::string mark = "inline const char* const kLevelBuiltFile = \"";
+    const size_t at = text.find(mark);
+    if (at != std::string::npos) own = text.substr(at + mark.size(), text.find("\";\n", at + mark.size()) - at - mark.size());
+  }
   for (const fs::path& f : files_in(here, ".level.json")) {
     JsonValue lv;
     if (!parse_json(read_file(f.string()), lv) || lv.str("schema") != "molten-level@1") continue;
-    const std::string name = f.filename().string();
-    places.push_back("{\"name\":" + json_string(name.substr(0, name.size() - 11)) + ",\"kind\":\"level\",\"file\":" + json_string(rel_to(f, here)) +
-                     ",\"link\":null,\"why\":\"a level is listed; going to one waits for M15's level link line (sprint/levels)\"}");
+    const std::string file = f.filename().string(), name = file.substr(0, file.size() - 11), line = "level " + fs::absolute(f).string();
+    std::string link = takes && taken.count(name) == 0 ? json_string("P " + name) : takes ? json_string(line) : std::string("null");
+    std::string why = !takes ? ",\"why\":\"this game has no `level` line, so its play build takes no level: add `level \\\"" + file + "\\\"` to the entry\"" : "";
+    if (takes && taken.count(name) != 0) why = ",\"why\":\"another place is called " + name + ", so `P` goes there: this line loads the level\"";
+    places.push_back("{\"name\":" + json_string(name) + ",\"kind\":\"level\",\"file\":" + json_string(rel_to(f, here)) + ",\"own\":" + (rel_to(f, here) == own ? "true" : "false") +
+                     ",\"link\":" + link + ",\"level\":" + json_string(line) + why + "}");
   }
   if (a.json) {
     std::string out = "{\"schema\":\"molten-places@1\",\"entry\":" + json_string(base_name(entry)) + ",\"source\":" + json_string(slice.source) + ",\"places\":[";

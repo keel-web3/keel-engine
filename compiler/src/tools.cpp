@@ -158,7 +158,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   files["molten.hpp"] = kRuntimeHeader;
   files["molten_run.hpp"] = kRunHeader;
   files["molten_world.hpp"] = world;
-  files["molten_game.hpp"] = game_header(order, lowered);
+  files["molten_game.hpp"] = game_header(order, lowered, play);
   for (Module* m : order) files[m->short_name + ".hpp"] = lowered[m].header;
   std::string main_text = std::string(probe ? "#define MOLTEN_PROBE 1\n" : "") + "#include \"molten_game.hpp\"\n";
   if (probe) files["molten_probe.hpp"] = kProbeHeader;
@@ -175,7 +175,11 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     main_text += "#include \"molten_tune_link.hpp\"\n";
     // A game with a level takes `level FILE` too.
     if (project.level_decl != nullptr && !project.level_text.empty()) {
-      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : "");
+      std::error_code ec;
+      const fs::path folder = fs::absolute(fs::path(entry), ec).parent_path();
+      const fs::path built = fs::absolute(fs::path(project.level_path), ec).lexically_relative(folder);
+      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : "") +
+                                       level_link_places_cpp(built.empty() ? project.level_path : built.generic_string());
       main_text += "#include \"molten_level_link.hpp\"\n";
     }
     // And its saved states, which read the game, so they go after it.

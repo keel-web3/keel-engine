@@ -195,6 +195,9 @@ extern "C" __attribute__((weak)) int keel_level(const char*, const char** said) 
   *said = "Refused the level: this build takes no level: build a game with a `level` line with --play";
   return 0;
 }
+// And the file the next one came from, for `objects`; and `P NAME` for a level beside the entry (-1: there's none).
+extern "C" __attribute__((weak)) void keel_level_file(const char*) {}
+extern "C" __attribute__((weak)) int keel_level_place(const char*, const char*, const char**) { return -1; }
 // And its states, in its molten_state.hpp: `S` writes a state file and `L` reads one. Any other build keeps none.
 extern "C" __attribute__((weak)) const char* keel_state_save(const char*, const char*, long long, const char*, const char*, long long) { return nullptr; }
 extern "C" __attribute__((weak)) int keel_state_load(const char*, const char**, const char**, const char**, long long*, long long*, const char**, const char** said) {
@@ -237,6 +240,13 @@ int main(int argc, char** argv) {
     return 1;
   }
   const std::string base = SDL_GetBasePath() != nullptr ? SDL_GetBasePath() : "";
+  // A play build of a game with a level: the entry's folder, for `P NAME` (the builder's level_folder, or KEEL_LEVEL_FOLDER).
+  std::string level_folder;
+  if (std::getenv("KEEL_LEVEL_FOLDER") != nullptr) {
+    level_folder = std::getenv("KEEL_LEVEL_FOLDER");
+  } else if (std::ifstream in(fs::path(base) / "level_folder", std::ios::binary); in) {
+    std::getline(in, level_folder);
+  }
   std::string folder = std::getenv("KEEL_SAVE_DIR") != nullptr ? std::getenv("KEEL_SAVE_DIR") : desktop_save_folder("KEEL", KEEL_DESKTOP_NAME);
   if (folder.empty()) folder = (fs::path(base) / "saves").string();
   const fs::path out = std::getenv("KEEL_OUT") != nullptr ? fs::path(std::getenv("KEEL_OUT")) : fs::path();
@@ -911,6 +921,7 @@ int main(int argc, char** argv) {
         std::stringstream text;
         text << in.rdbuf();
         const char* said = "Refused the level: can't read it";
+        if (in) keel_level_file(file.c_str());
         if (in && keel_level(text.str().c_str(), &said) != 0) retune = true;
         std::printf("%s\n", said);
         std::fflush(stdout);
@@ -1004,7 +1015,15 @@ int main(int argc, char** argv) {
           names += std::string(", ") + keel_place_name(i);
           if (name == keel_place_name(i)) place = i;
         }
-        if (why.empty() && name != "start" && place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
+        // A level beside the entry (`molten places`): taken as `level FILE` is, then tick 0 of it, in edit mode too.
+        int level_place = -1;
+        if (name != "start" && place < 0) {
+          const char* level_said = "";
+          level_place = keel_level_place(level_folder.c_str(), name.c_str(), &level_said);
+          if (level_place == 1) why.clear(), retune = true;
+          else if (level_place == 0) why = std::string("its level was refused: ") + level_said;
+        }
+        if (why.empty() && name != "start" && place < 0 && level_place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
         // A menu or a scene is found on the tape: with recording off there's none, and the game stays where it is.
         if (why.empty() && place >= 0 && !recording) why = "recording is off, so there's no tape to find it on, and it's at tick " + std::to_string(at) + ": `record on` keeps one from here";
 #else

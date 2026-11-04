@@ -10,7 +10,9 @@
 //   cam look EX EY EZ TX TY TZ  the eye and the target, in the game's units
 //   cam frame ID                the target on the object's pos, then on the middle of what it draws, at the distance that
 //                               makes that half the view
-//   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy
+//   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy. Each value's origin is
+//                               source, tunable or runtime; in a game with a level, what the level sets is level, generator,
+//                               locked or burned (with the level file, kind and key, and the generator or `from` record)
 //   sel ID | sel                outline the object in the edit view, or clear the selection
 // Each says one line back in the frame that shows it: `edit {...}`, `cam {...}`, `objects {...}`, `sel {...}`, or
 // `Refused LINE: why`. Ids are the Scene's: `Kind#key` (a kind with a key, as a level thing is kind and key), `Kind@row`,

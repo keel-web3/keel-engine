@@ -148,6 +148,11 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
       std::ofstream(app / "Contents/Resources/start.json", std::ios::binary) << start;
       std::ofstream(out / "start.json", std::ios::binary) << start;
     }
+    // A play build of a game with a level: the entry's folder, where `P NAME` finds NAME.level.json beside it.
+    if (a.play && fs::exists(source / "molten_level_link.hpp")) {
+      fs::create_directories(app / "Contents/Resources", ec);
+      std::ofstream(app / "Contents/Resources/level_folder", std::ios::binary) << fs::absolute(fs::path(entry), ec).parent_path().generic_string();
+    }
     if (!step("the app wouldn't sign ad hoc", "codesign --force --deep --sign - " + shell_quote(app.string()))) return 1;
     c.artifact = app.string();
   } else {

@@ -13,6 +13,9 @@
 //   record on|off recording, and the host's line. Off unless the build's molten.json says "record": true, or --record
 //   seed N        the scene seed (or random, reroll), and the host's line: a fresh start from tick 0 with it
 //   level FILE    keel_level, for a build with a level, and its line; the next g plays it from tick 0
+//   P NAME        start, or a level place (NAME.level.json in KEEL_LEVEL_FOLDER, keel_level_place): taken as `level FILE` is,
+//                 then tick 0 of it, and the host's line. The host says it with the frame that shows it
+//   objects       the Scene's objects (keel_objects), as the host's `objects {...}` line, with no frame
 //   draw          (stand-in only) one frame's draw: `shape KEY at X Y Z NODE` for each level shape, then `drawn N`
 //   h             (stand-in only) `held COUNT every K bytes B at T,T,...`: the states held now
 //   edit on|off   the Scene's edit mode, as the host has it (editor_scene.hpp), with no camera: held at tick 0, where g, n and L
@@ -23,6 +26,7 @@
 #include "game.cpp"
 #undef main
 
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -44,6 +48,8 @@ extern "C" int keel_level(const char*, const char** said) {
   *said = "Refused the level: this build takes no level: build a game with a `level` line with --play";
   return 0;
 }
+extern "C" void keel_level_file(const char*) {}
+extern "C" int keel_level_place(const char*, const char*, const char**) { return -1; }
 #endif
 
 int main(int argc, char** argv) {
@@ -137,9 +143,28 @@ int main(int argc, char** argv) {
       if (!in) {
         std::printf("Refused the level: couldn't read %s\n", path.c_str());
       } else {
+        keel_level_file(path.c_str());
         if (keel_level(text.str().c_str(), &said) != 0) retune = true;
         std::printf("%s\n", said);
       }
+    } else if (kind == "P") {
+      // As the host's `P`, for start and a level place; a menu or a scene is the views stand-in's (view_host.cpp).
+      std::string name;
+      std::getline(words >> std::ws, name);
+      const char* said = "";
+      const char* folder = std::getenv("KEEL_LEVEL_FOLDER") != nullptr ? std::getenv("KEEL_LEVEL_FOLDER") : "";
+      const int level = name == "start" ? -1 : keel_level_place(folder, name.c_str(), &said);
+      if (level == 1) retune = true;
+      if (name == "start" || level == 1) {
+        go_to(0);
+        std::printf("Went to the place %s at tick %lld, paused\n", name.c_str(), at);
+      } else if (level == 0) {
+        std::printf("Couldn't go to the place %s: its level was refused: %s\n", name.c_str(), said);
+      } else {
+        std::printf("Couldn't go to the place %s: no place called %s is in this build: its places are start\n", name.c_str(), name.c_str());
+      }
+    } else if (kind == "objects") {
+      std::printf("objects {\"frame\": 0, %s\n", keel_objects() + 1);
     } else if (kind == "edit") {
       std::string how;
       words >> how;
