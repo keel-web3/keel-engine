@@ -2512,7 +2512,7 @@ if (!fast) {
 
   // The play build in the host, against full rebuilds with each value.
   copyFileSync(join(here, 'tunables/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
-  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
   check('tune ranges: the C++ play build compiles in a host', host.status === 0, host.stderr.slice(0, 600))
   const ticks = 20
   const rebuilt = (value, engine = []) => {
@@ -2549,7 +2549,7 @@ if (!fast) {
   const dseed = listOf(join(derived, 'cpp'))?.tunables.find((t) => t.name === 'SEED')
   check('tune ranges: a const worked out from the seed bounds it too', d.status === 0 && JSON.stringify(dseed?.range) === '{"low":0,"high":67108862,"from":"proven"}' && dseed.breaks.above === 'derived.mol:36: `PILOT + 100` has to fit in u32', JSON.stringify(dseed) + d.stdout.slice(0, 300))
   copyFileSync(join(here, 'tunables/link_host.cpp'), join(derived, 'cpp/link_host.cpp'))
-  spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(derived, 'cpp') })
+  spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(derived, 'cpp') })
   const moved = spawnSync(join(derived, 'cpp/host'), [], { encoding: 'utf8', cwd: join(derived, 'cpp'), input: ['v SEED 1000', 'v PILOT 5', `g ${ticks}`, 'd'].join('\n') + '\n' }).stdout.trim().split('\n')
   const again = join(derived, 'rebuilt')
   mkdirSync(again, { recursive: true })
