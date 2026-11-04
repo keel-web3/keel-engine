@@ -164,6 +164,9 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
 bool play_shapes(const Project& project);
 // molten_level_link.hpp: `keel_level`, what the desktop host calls for `level FILE` on the editor link.
 extern const char* const kLevelLinkCpp;
+// molten_level_link.hpp's tail: the level's file as the build's `level` line names it (`built`, from the entry's folder),
+// and keel_level_place, `P NAME` for NAME.level.json in a folder the host gives (the app's level_folder, from the builder).
+std::string level_link_places_cpp(const std::string& built);
 // True when a level's text uses the scene: a "seed", a gen whose "gen" names a game kind, or a thing with a "spawn".
 bool scene_level(const std::string& text);
 // molten_level_link.hpp's more for such a level: keel_level_seed and keel_seed, behind MOLTEN_SCENE_SEED.

@@ -2653,7 +2653,21 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
 
 const char* const kLevelLinkCpp = R"CPP(// molten_level_link.hpp: a play build's level, open to the editor. Written by molten build --play. Do not edit.
 #pragma once
+#include <fstream>
+#include <map>
+#include <sstream>
 #include <string>
+
+// The file each level the editor sent came from, by its text, for `objects`: keel_level_file names the next one's.
+inline std::map<std::string, std::string>& keel_level_files() {
+  static std::map<std::string, std::string> files;
+  return files;
+}
+inline std::string& keel_level_next() {
+  static std::string file;
+  return file;
+}
+extern "C" void keel_level_file(const char* path) { keel_level_next() = path; }
 
 // `level FILE` on the editor link: the level is read now, and played from tick 0 at the next fresh start, as a `v` is.
 // 1 when it's taken, 0 when it's refused; `said` is the line the host prints.
@@ -2662,14 +2676,49 @@ extern "C" int keel_level(const char* text, const char** said) {
   const std::string why = molten_game::level_start(nullptr, text);
   if (why.empty()) {
     molten_game::level_text() = text;
+    keel_level_files()[text] = keel_level_next().empty() ? std::string("the editor's") : keel_level_next();
     line = "Took the level: it plays from tick 0 at the next g";
   } else {
     line = "Refused the level: " + why;
   }
+  keel_level_next().clear();
   *said = line.c_str();
   return why.empty() ? 1 : 0;
 }
 )CPP";
+
+std::string level_link_places_cpp(const std::string& built) {
+  std::string q = "\"";
+  for (char c : built) q += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+  q += "\"";
+  return "\n// The level the build was made with, as its `level` line names it from the entry's folder.\n"
+         "inline const char* const kLevelBuiltFile = " + q + ";\n"
+         "// The file a level's text came from: the one `level FILE` or `P NAME` read, else the build's own.\n"
+         "inline std::string keel_level_file_of(const std::string& text) {\n"
+         "  auto it = keel_level_files().find(text);\n"
+         "  return it == keel_level_files().end() ? std::string(kLevelBuiltFile) : it->second;\n"
+         "}\n"
+         "// `P NAME` for a level place: NAME.level.json in the entry's `folder` (the host knows it: the build itself doesn't, so\n"
+         "// it's the same bytes wherever the game is), taken as `level FILE` takes it. 1 when it's taken (`said` is its file), 0\n"
+         "// when it's refused (`said` is why), -1 when there's no such level (NAME is another place's, or no folder is known).\n"
+         "extern \"C\" int keel_level_place(const char* folder, const char* name, const char** said) {\n"
+         "  static std::string line;\n"
+         "  const std::string n = name;\n"
+         "  if (*folder == 0 || n.empty() || n == \".\" || n == \"..\" || n.find_first_of(\"/\\\\\") != std::string::npos) return -1;\n"
+         "  const std::string file = std::string(folder) + \"/\" + n + \".level.json\";\n"
+         "  std::ifstream in(file, std::ios::binary);\n"
+         "  if (!in) return -1;\n"
+         "  std::stringstream text;\n"
+         "  text << in.rdbuf();\n"
+         "  keel_level_file(file.c_str());\n"
+         "  const char* took = \"\";\n"
+         "  const int ok = keel_level(text.str().c_str(), &took);\n"
+         "  const std::string refused = \"Refused the level: \";\n"
+         "  line = ok != 0 ? file : std::string(took).rfind(refused, 0) == 0 ? std::string(took).substr(refused.size()) : std::string(took);\n"
+         "  *said = line.c_str();\n"
+         "  return ok != 0 ? 1 : 0;\n"
+         "}\n";
+}
 
 int run_level(const Args& a) {
   std::string sub = a.plain.empty() ? "" : a.plain[0];

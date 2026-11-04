@@ -304,4 +304,96 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const tsText = (() => { try { return readFileSync(join(dir, 'ts/game.ts'), 'utf8') } catch { try { return readFileSync(join(dir, 'ts/game.js'), 'utf8') } catch { return '' } } })()
     check('scene: the TS build solves the scene, takes a seed and hands its host the shapes', ts.status === 0 && tsText.includes('function scene_things$(') && tsText.includes('export function level_seed_set(') && tsText.includes('host.draw_shape?.(s.key, s.at, s.node)'), ts.stdout.slice(0, 400) + ts.stderr.slice(0, 400))
   }
+
+  // --- Origins: `objects` says which values the level set (level, generator, locked, burned), after a seed and a live level;
+  // and `P NAME` goes to a level beside the entry, as `level FILE` does. ---
+  {
+    const dir = join(root, 'origins')
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    const kind = ['kind Crate {', '  key id: u32', '  in x: i32', '  in y: i32', '  in hp: u8', '  var age: u32 = 0', '', '  rule grow {', '    age = age + 1', '  }', '}', '']
+    writeFileSync(join(dir, 'field.mol'), ['module field', '', 'level "field.level.json"', '', ...kind].join('\n'))
+    const level = join(dir, 'field.level.json')
+    writeFileSync(level, JSON.stringify({
+      schema: 'molten-level@1', size: [32, 32], seed: 7,
+      players: [{ id: 1, name: 'one', start: [28, 4] }],
+      things: [
+        { kind: 'Crate', key: 1, at: [2, 2], fields: { hp: 3 } },
+        { kind: 'Crate', key: 50, fields: { hp: 1 }, spawn: { anchor: { kind: 'Crate', key: 1 }, radius: 4 } },
+        { kind: 'Crate', key: 60, fields: { hp: 2 }, spawn: { player: 1, radius: 3 } },
+      ],
+      gens: [{ id: 'crates', gen: 'Crate', seed: 3, count: 5, key: 10, region: 'yard', apart: 2, params: { hp: { range: [1, 9] } } }],
+      regions: [{ name: 'yard', rect: [8, 8, 24, 24] }],
+    }, null, 2) + '\n')
+    const oenv = { ...env, KEEL_CATALOG: '' }
+    const orun = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: dir, env: oenv })
+    const edited = json(orun('level', 'edit', 'field.level.json', JSON.stringify({ op: 'batch', ops: [{ op: 'lock', id: 'crates', key: 11 }, { op: 'lock', kind: 'Crate', key: 50 }, { op: 'burn', mode: 'static', id: 'crates', key: 12 }, { op: 'burn', mode: 'dynamic', id: 'crates', key: 13 }] }), '--entry', 'field.mol', '--json'))
+    check('origins: the level locks a row and a thing, and burns two rows', edited?.ok === true, JSON.stringify(edited))
+    // Another level beside it, with no seed and no generator: the scene still solves it, as level FILE plays it.
+    const other = join(dir, 'other.level.json')
+    writeFileSync(other, JSON.stringify({ schema: 'molten-level@1', size: [32, 32], things: [{ kind: 'Crate', key: 2, at: [5, 6], fields: { hp: 8 } }, { kind: 'Crate', key: 3, at: [7, 8], locked: true, fields: { hp: 4 } }] }, null, 2) + '\n')
+    writeFileSync(join(dir, 'bad.level.json'), JSON.stringify({ schema: 'molten-level@1', size: [8, 8], things: [{ kind: 'Ghost', key: 1, at: [1, 1] }] }) + '\n')
+    const play = run('build', '--target', 'cpp', '--play', join(dir, 'field.mol'), '-o', join(dir, 'play'), '--json')
+    const built = standIn(join(dir, 'play'))
+    check('origins: the play build and the stand-in host build', play.status === 0 && built.status === 0, (play.stderr + built.stderr).slice(0, 1200))
+    const said = drive(join(dir, 'play'), ['objects', 'seed 8', 'objects', 'seed reroll', 'objects', `level ${other}`, 'objects', 'g 0', 'objects', 'd'], [], oenv)
+    const objects = (i) => { const l = said.filter((x) => x.startsWith('objects '))[i]; try { return Object.fromEntries(JSON.parse(l.slice(8)).objects.map((o) => [o.id, o])) } catch { return null } }
+    const at7 = objects(0)
+    const v = (o, id, col) => o?.[id]?.values?.[col]
+    const fields = (x) => x && Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'value'))
+    check('origins: a placed thing\'s values are level, with its file, kind, key and where in the level', JSON.stringify(fields(v(at7, 'Crate#1', 'hp'))) === '{"origin":"level","level":"field.level.json","kind":"Crate","key":1,"set":"fields.hp"}' &&
+      v(at7, 'Crate#1', 'x')?.set === 'at[0]' && v(at7, 'Crate#1', 'y')?.set === 'at[1]' && v(at7, 'Crate#1', 'id')?.origin === 'level' && v(at7, 'Crate#1', 'id')?.set === 'key' && v(at7, 'Crate#1', 'age')?.origin === 'source', JSON.stringify(at7?.['Crate#1']))
+    check('origins: a generator\'s row is generator, with its id, version, the scene seed, its own seed, the key and a param\'s range', JSON.stringify(fields(v(at7, 'Crate#10', 'hp'))) === '{"origin":"generator","level":"field.level.json","kind":"Crate","key":10,"gen":"crates","version":"molten-spawn@1","seed":7,"genSeed":3,"set":"params.hp","range":[1,9]}' &&
+      v(at7, 'Crate#14', 'x')?.origin === 'generator' && v(at7, 'Crate#14', 'x')?.set === 'at[0]', JSON.stringify(at7?.['Crate#10']))
+    check('origins: a locked row and a locked thing are locked', v(at7, 'Crate#11', 'hp')?.origin === 'locked' && v(at7, 'Crate#11', 'hp')?.gen === 'crates' && v(at7, 'Crate#11', 'hp')?.set === 'fields.hp' &&
+      v(at7, 'Crate#50', 'x')?.origin === 'locked' && v(at7, 'Crate#50', 'hp')?.set === 'fields.hp', JSON.stringify([at7?.['Crate#11'], at7?.['Crate#50']]))
+    check('origins: a burned thing is burned, with its from record', v(at7, 'Crate#12', 'hp')?.origin === 'burned' && JSON.stringify(v(at7, 'Crate#12', 'hp')?.from) === '{"gen":"Crate","id":"crates","key":12,"seed":7,"version":"molten-spawn@1"}' &&
+      v(at7, 'Crate#13', 'x')?.origin === 'burned' && v(at7, 'Crate#13', 'x')?.from?.key === 13 && v(at7, 'Crate#13', 'x')?.spawn !== undefined, JSON.stringify([at7?.['Crate#12'], at7?.['Crate#13']]))
+    check('origins: a spawned thing is level, with its rule and the seed', v(at7, 'Crate#60', 'x')?.origin === 'level' && v(at7, 'Crate#60', 'x')?.seed === 7 && v(at7, 'Crate#60', 'x')?.spawn?.player === 1, JSON.stringify(at7?.['Crate#60']))
+    const at8 = objects(1), rerolled = objects(2)
+    const reroll = Number(/^Seeded (\d+):/.exec(said.find((l, i) => i > 1 && l.startsWith('Seeded ')) ?? '')?.[1])
+    check('origins: after `seed 8` the rows say seed 8, and their values are the new world\'s', v(at8, 'Crate#10', 'x')?.seed === 8 && v(at8, 'Crate#60', 'x')?.seed === 8 && v(at8, 'Crate#12', 'hp')?.origin === 'burned' &&
+      [10, 14, 60].some((k) => v(at8, `Crate#${k}`, 'x')?.value !== v(at7, `Crate#${k}`, 'x')?.value || v(at8, `Crate#${k}`, 'y')?.value !== v(at7, `Crate#${k}`, 'y')?.value), JSON.stringify([at8?.['Crate#10'], at7?.['Crate#10']]))
+    check('origins: and after `seed reroll`, the seed it chose', Number.isInteger(reroll) && v(rerolled, 'Crate#10', 'hp')?.seed === reroll, JSON.stringify([reroll, rerolled?.['Crate#10']]))
+    const waiting = objects(3), taken = objects(4)
+    check('origins: a live level taken waits for the next start: until then objects is the world that plays', said.includes('Took the level: it plays from tick 0 at the next g') && v(waiting, 'Crate#1', 'hp')?.level === 'field.level.json' && !waiting?.['Crate#2'], JSON.stringify(Object.keys(waiting ?? {})))
+    check('origins: after g 0 its things are level, named by the file the host read; locked is locked, and nothing is a generator\'s', v(taken, 'Crate#2', 'hp')?.origin === 'level' && v(taken, 'Crate#2', 'hp')?.level === other && v(taken, 'Crate#3', 'x')?.origin === 'locked' && !taken?.['Crate#1'] && !taken?.['Crate#10'], JSON.stringify(taken))
+    // P NAME for a level beside the entry: the same world as `level FILE` then g 0, said at once.
+    const byLevel = drive(join(dir, 'play'), [`level ${other}`, 'g 0', 'n 10', 'd'], [], oenv)
+    const fenv = { ...oenv, KEEL_LEVEL_FOLDER: dir }
+    const byPlace = drive(join(dir, 'play'), ['n 5', 'P other', 'n 10', 'd', 'objects', 'P nope', 'P bad', 'd', 'edit on', 'P field', 'd', 'objects'], [], fenv)
+    const noFolder = drive(join(dir, 'play'), ['P other'], [], oenv)
+    check('origins: P NAME for a level place goes to its tick 0, as level FILE and g 0 do', byPlace[0] === 'Went to the place other at tick 0, paused' && digests(byPlace)[0] === digests(byLevel)[0] && digests(byPlace)[0]?.startsWith('10 '), JSON.stringify([byPlace, byLevel]))
+    const placed = (() => { try { return Object.fromEntries(JSON.parse(byPlace[2].slice(8)).objects.map((o) => [o.id, o])) } catch { return null } })()
+    check('origins: and objects names the file P took', v(placed, 'Crate#2', 'hp')?.level === other, byPlace[2])
+    check('origins: P for no place, or a level the build refuses, says why and stays', byPlace[3] === 'Couldn\'t go to the place nope: no place called nope is in this build: its places are start' &&
+      byPlace[4] === 'Couldn\'t go to the place bad: its level was refused: this build has no kind Ghost with a key to place' && digests(byPlace)[1] === digests(byPlace)[0], byPlace.join('\n'))
+    check('origins: with no folder known, a level place is no place', noFolder[0] === 'Couldn\'t go to the place other: no place called other is in this build: its places are start', noFolder.join('\n'))
+    check('origins: in edit mode P goes to a level too, held at its tick 0', byPlace[7] === 'Went to the place field at tick 0, paused' && digests(byPlace)[2]?.startsWith('0 ') && (() => { try { return JSON.parse(byPlace[9].slice(8)).objects.some((o) => o.id === 'Crate#10' && o.values.hp.origin === 'generator' && o.values.hp.level === join(dir, 'field.level.json')) } catch { return false } })(), byPlace.join('\n'))
+    // molten places: each level, the game's own marked, with P NAME; the line for the level is there too.
+    const places = json(orun('places', 'field.mol', '--json'))
+    const lv = Object.fromEntries((places?.places ?? []).filter((p) => p.kind === 'level').map((p) => [p.name, p]))
+    check('origins: molten places links each level as P NAME, the game\'s own marked', lv.field?.link === 'P field' && lv.field.own === true && lv.other?.link === 'P other' && lv.other.own === false && lv.other.level === `level ${other}` && lv.bad?.link === 'P bad', JSON.stringify(places))
+    // A game with no level line lists levels with no link; a shipping build and a play build with no level are as they were.
+    writeFileSync(join(dir, 'bare.mol'), ['module bare', '', ...kind].join('\n'))
+    const bare = json(orun('places', 'bare.mol', '--json'))
+    const bareLevel = bare?.places?.find((p) => p.name === 'other')
+    check('origins: a game with no level line lists them with no link, and says why', bareLevel?.link === null && /has no `level` line/.test(bareLevel.why), JSON.stringify(bareLevel))
+    const ship = run('build', '--target', 'cpp', join(dir, 'field.mol'), '-o', join(dir, 'ship'), '--json')
+    const barePlay = run('build', '--target', 'cpp', '--play', join(dir, 'bare.mol'), '-o', join(dir, 'bare'), '--json')
+    const text = (f) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
+    check('origins: only a play build of a game with a level keeps level_started and the origins, and no path of this machine', !text(join(dir, 'play/molten_level_link.hpp')).includes(dir) && ship.status === 0 && barePlay.status === 0 && !text(join(dir, 'ship/molten_game.hpp')).includes('level_started') && text(join(dir, 'play/molten_game.hpp')).includes('level_started() = level_text();') &&
+      text(join(dir, 'play/molten_view_link.hpp')).includes('#define MOLTEN_LEVEL_ORIGINS 1') && !text(join(dir, 'bare/molten_view_link.hpp')).includes('MOLTEN_LEVEL_ORIGINS'), (ship.stderr + barePlay.stderr).slice(0, 600))
+    // A level that doesn't use the scene: its own things, as level_start spawns them.
+    const plainDir = join(dir, 'plain')
+    mkdirSync(plainDir, { recursive: true })
+    writeFileSync(join(plainDir, 'plain.mol'), ['module plain', '', 'level "plain.level.json"', '', ...kind].join('\n'))
+    writeFileSync(join(plainDir, 'plain.level.json'), JSON.stringify({ schema: 'molten-level@1', size: [16, 16], things: [{ kind: 'Crate', key: 2, at: [5, 6], fields: { hp: 8 } }, { kind: 'Crate', key: 3, at: [7, 8], locked: true, fields: { hp: 4 } }, { kind: 'Crate', key: 4, at: [9, 9], fields: { hp: 5 }, from: { gen: 'Crate', id: 'old', key: 4, seed: 2, version: 'molten-spawn@1' } }] }) + '\n')
+    const plain = run('build', '--target', 'cpp', '--play', join(plainDir, 'plain.mol'), '-o', join(plainDir, 'play'), '--json')
+    standIn(join(plainDir, 'play'))
+    const plainSaid = drive(join(plainDir, 'play'), ['objects'], [], oenv)
+    const po = (() => { try { return Object.fromEntries(JSON.parse(plainSaid[0].slice(8)).objects.map((o) => [o.id, o])) } catch { return null } })()
+    check('origins: a level with no scene says level, locked and burned from its own things', plain.status === 0 && !text(join(plainDir, 'play/molten_game.hpp')).includes('scene_things') && v(po, 'Crate#2', 'hp')?.origin === 'level' && v(po, 'Crate#2', 'hp')?.level === 'plain.level.json' &&
+      v(po, 'Crate#3', 'y')?.origin === 'locked' && v(po, 'Crate#4', 'hp')?.origin === 'burned' && v(po, 'Crate#4', 'hp')?.from?.id === 'old' && v(po, 'Crate#4', 'age')?.origin === 'source', plainSaid.join('\n').slice(0, 1500) + plain.stderr.slice(0, 600))
+  }
 }

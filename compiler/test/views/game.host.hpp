@@ -13,6 +13,11 @@ inline std::vector<uint8_t> rgba;  // Top row first.
 // half the picture's height. Off, the field fills the picture as the game's own camera does.
 inline bool cam = false;
 inline double cx = 500, cy = 500, half = 500;
+// `cam frame`'s gathering (App::drawn_box): each box is two triangles at z 0, and while `boxing` the draw only grows lo to
+// hi around their corners, measured along `axes`.
+inline bool boxing = false;
+inline int boxed = 0;
+inline double axes[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}, lo[3], hi[3];
 inline void clear(int w, int h) {
   width = w, height = h;
   rgba.assign(std::size_t(w) * std::size_t(h) * 4, 0);
@@ -32,6 +37,17 @@ namespace stubs {
 namespace draw {
 Art box(int32_t x, int32_t y, int32_t size, uint32_t colour) {
   using namespace views_canvas;
+  if (boxing) {
+    const double corners[4][3] = {{double(x), double(y), 0}, {double(x) + size, double(y), 0}, {double(x), double(y) + size, 0}, {double(x) + size, double(y) + size, 0}};
+    for (const auto& c : corners) {
+      for (int i = 0; i < 3; i += 1) {
+        const double d = axes[i * 3] * c[0] + axes[i * 3 + 1] * c[1] + axes[i * 3 + 2] * c[2];
+        lo[i] = boxed ? std::min(lo[i], d) : d, hi[i] = boxed ? std::max(hi[i], d) : d;
+      }
+      boxed += 1;
+    }
+    return {};
+  }
   if (cam) {
     const auto px = [&](double v) { return int(std::floor((v - cx) / (2 * half) * height + width / 2.0)); };
     const auto py = [&](double v) { return int(std::floor(height / 2.0 - (v - cy) / (2 * half) * height)); };
