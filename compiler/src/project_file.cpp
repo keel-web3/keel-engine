@@ -69,7 +69,7 @@ ProjectFile read_project_file(const fs::path& file) {
   }
   static const std::set<std::string> v1 = {"schema", "root", "prefix", "paths", "lint"};
   static const std::set<std::string> v2 = {"schema", "name", "title", "entry", "root", "prefix", "paths", "host", "targets",
-                                           "replays", "replay", "assets", "saves", "lint", "deterministic", "weight"};
+                                           "replays", "replay", "assets", "saves", "lint", "deterministic", "weight", "record"};
   const std::set<std::string>& fields = p.version == 2 ? v2 : v1;
   for (const auto& [name, value] : j.fields) {
     if (fields.count(name) == 0) {
@@ -94,6 +94,14 @@ ProjectFile read_project_file(const fs::path& file) {
         return p;
       }
       p.says_weight = true;
+      continue;
+    }
+    if (name == "record") {
+      if (value.kind != JsonValue::Bool) {
+        p.error = "record is true or false: true keeps a tape of every Play in the editor, so it can go back to any tick";
+        return p;
+      }
+      p.record = value.yes;
       continue;
     }
     if (name != "lint" && name != "paths" && name != "targets" && value.kind != JsonValue::Str) {

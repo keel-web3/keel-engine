@@ -39,6 +39,10 @@ struct LevelThing {
   LJ owner;  // Null for none.
   LJ at;     // [x, y], or Null.
   std::vector<std::pair<std::string, LJ>> fields;  // By name.
+  // The scene (EU), each Null when it isn't there. locked: true keeps it where it is across seeds. spawn: a rule it's
+  // solved by per seed, {"region"}, {"anchor", "radius" | "offset"}, {"point", "radius"} or {"player", "radius"}, with
+  // "apart". from: where a burn made it, {"gen", "id", "version", "seed", "key"}.
+  LJ locked, spawn, from;
   int line = 0;
 };
 
@@ -52,6 +56,9 @@ struct LevelGen {
   LJ at;          // [x, y], or Null
   std::string region;  // Or a region's name.
   LJ density;     // Scatter: how many per 32x32 cells, or Null.
+  // A kind generator's (gen is one of the game's kinds, no colon): how many rows, the first key, a radius about "at",
+  // how far apart, and its locked rows [{key, at, fields}]. Each Null when it isn't there. scene_solve.hpp says how.
+  LJ count, key, radius, apart, locked;
   int line = 0;
 };
 
@@ -85,6 +92,7 @@ struct LevelEntry {  // A team, a player or a biome: an id, a name and what else
 
 struct Level {
   LJ width, height;
+  LJ seed;  // The scene seed every generator draws from, or Null: scene_solve.hpp.
   std::vector<LevelEntry> biomes, teams, players;
   std::vector<LevelThing> things;
   std::vector<LevelGen> gens;
@@ -146,10 +154,22 @@ void check_game_level(Project& project, Diagnostics& diags);
 // go, and which fields are fixed point. `begin` spawns the placed things, in the level's order, before `event begin`.
 std::string level_kind_cpp(const Decl& kind);
 // With regions (a trigger tests them), a level whose regions differ is refused: region tests are built in.
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {});
+// A level that uses the scene (a seed, a kind generator or a spawn rule) carries scene_solve.hpp, its walk layer as built
+// from the chunks beside `path`, and the seed the editor sets: level_text is what it plays, solved per seed.
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "");
 std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed);
 // molten_level_link.hpp: `keel_level`, what the desktop host calls for `level FILE` on the editor link.
 extern const char* const kLevelLinkCpp;
+// True when a level's text uses the scene: a "seed", a gen whose "gen" names a game kind, or a thing with a "spawn".
+bool scene_level(const std::string& text);
+// molten_level_link.hpp's more for such a level: keel_level_seed and keel_seed, behind MOLTEN_SCENE_SEED.
+extern const char* const kSceneLinkCpp;
+// True when a level places things of the built-in kind "shape": a packages/shapes node each, which the game hands its app.
+bool shapes_level(const std::string& text);
+// molten_world's holder of them and the app's hook, for such a level.
+extern const char* const kWorldShapesCpp;
+// scene_ts.cpp: the solver's TS twin, typed or not.
+std::string scene_solve_ts(bool typed);
 
 int run_level(const Args& a);
 // One op on the level at `path`, as `molten level edit` applies it: `molten edit` sends its level ops here.

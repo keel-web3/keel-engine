@@ -2293,6 +2293,7 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   all([&](World& w) {
     for (const std::string& line : w.draws) code += "  " + line + "\n";
   });
+  if (project.level_decl != nullptr && shapes_level(project.level_text)) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
   code += "}\n\n// What a tick does after its rules, for inputs that land between ticks.\nfunction settle(w" + any + ") {\n";
   all([&](World& w) {
     for (const std::string& line : w.apply) code += "  " + line + "\n";

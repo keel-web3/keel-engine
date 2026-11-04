@@ -175,7 +175,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     main_text += "#include \"molten_tune_link.hpp\"\n";
     // A game with a level takes `level FILE` too.
     if (project.level_decl != nullptr && !project.level_text.empty()) {
-      files["molten_level_link.hpp"] = kLevelLinkCpp;
+      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : "");
       main_text += "#include \"molten_level_link.hpp\"\n";
     }
     // And its saved states, which read the game, so they go after it.
@@ -186,7 +186,18 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
         if (defined.insert(i.name).second) inputs.push_back(i);
       }
     }
-    files["molten_state.hpp"] = state_header_cpp(inputs, base_name(entry));
+    std::vector<std::pair<std::string, std::vector<std::string>>> walk;
+    for (Module* m : order) walk.insert(walk.end(), lowered[m].world.walk.begin(), lowered[m].world.walk.end());
+    files["molten_state.hpp"] = state_header_cpp(inputs, base_name(entry), walk);
+    // A game whose molten.json says "record": true keeps a tape of every Play in the editor from its start. Any other keeps
+    // none until the editor says `record on`, so its files are what they were.
+    const ProjectFile pf = find_project_file(entry);
+    if (pf.found && pf.error.empty() && pf.record) {
+      files["molten_record.hpp"] = "// molten_record.hpp: this game's molten.json says \"record\": true. Written by molten build --play. Do not edit.\n"
+                                   "// Play in the editor keeps a tape from tick 0, so it can go back to any tick. `record off` on the link lets it go.\n"
+                                   "#pragma once\n#define MOLTEN_RECORD 1\n\nextern \"C\" int keel_record() { return 1; }\n";
+      main_text += "#include \"molten_record.hpp\"\n";
+    }
     // And its class views: what each line is, and what each class drops.
     for (const TuneItem& t : listed) {
       if (t.why.empty()) views.tunable[t.decl] = t.key;

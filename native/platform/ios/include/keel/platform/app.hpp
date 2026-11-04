@@ -63,6 +63,10 @@ class App {
   virtual std::unique_ptr<AppState> state() { return nullptr; }
   /** Puts back what state() gave: the next step plays as it did from there. */
   virtual void restore(const AppState& state) { (void)state; }
+  /** A state as text, for a state file saved with no tape: the same state() copy, written out. Empty when the app can't. */
+  virtual std::string state_text(const AppState& state) { (void)state; return ""; }
+  /** Reads what state_text gave back into a state for restore(). Null when it isn't this app's, of this build. */
+  virtual std::unique_ptr<AppState> state_from(const std::string& text) { (void)text; return nullptr; }
 
   /** For the editor's Scene: draw from this camera, or from the game's own again with nullptr. False when the app only
       draws from its own; the editor then says so, and its Scene is the game's own view held at tick 0. */

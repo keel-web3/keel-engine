@@ -1,7 +1,9 @@
 // Drives a desktop app on the editor link, as the KEEL editor's Play does, with no editor: for checks and timings.
 //   import { open } from './editor_link.mjs'
 //   const app = await open(EXE, { frames: FILE, env: { KEEL_EDITOR_CLASS: 'tiles-8' }, args: ['--class', 'tiles-8'] })
-//   await app.go(600)          `g 600`, then waits until a frame shows tick 600; gives the milliseconds it took
+//   await app.go(600)          `g 600`, then waits until a frame shows tick 600; gives the milliseconds it took. A play build
+//                              starts with recording off, so only g 0 and where it is are reached: it throws with the app's
+//                              "Couldn't go to tick" line then. args: ['--record'] (or `record on`) keeps a tape to go along
 //   await app.ask('d', /^tick /)  sends a line and waits for the first reply line it matches
 //   app.frame()                the frame file's header and a pixel reader: { frame, width, height, tick, length, px(x, y) }
 //   await app.close()
@@ -65,8 +67,17 @@ export async function open(exe, { frames, env = {}, args = [], timeout = 60000 }
   const go = async (tick) => {
     const before = frame()?.frame ?? 0
     const start = performance.now()
+    const from = lines.length
     send(`g ${tick}`)
-    await until(before, tick)
+    const end = Date.now() + timeout
+    for (;;) {
+      const f = frame()
+      if (f && f.frame > before && f.tick === tick) break
+      const refused = lines.slice(from).find((l) => l.startsWith(`Couldn't go to tick ${tick}:`) || l.startsWith(`Refused g ${tick}:`))
+      if (refused) throw new Error(refused)
+      if (Date.now() > end) throw new Error(`no frame past ${before} at tick ${tick} in ${timeout} ms (last: ${f ? `${f.frame} at ${f.tick}` : 'none'}) ${err.slice(-400)}`)
+      await sleep(1)
+    }
     return performance.now() - start
   }
   // Ready once it has written a frame.

@@ -1,0 +1,11 @@
+// EU: a kind generator makes 4 crates, 2 apart, in a 4x4 yard: each one fits.
+module main
+
+level "main.level.json"
+
+kind Crate {
+  key id: u32
+  in x: i32
+  in y: i32
+  in hp: u8
+}

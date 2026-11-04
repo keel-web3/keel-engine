@@ -1,0 +1,12 @@
+// expect: MOL0809
+// EU: a kind generator makes 20 crates, 2 apart, in a 4x4 yard. Nothing fits the rest, and the level says so.
+module main
+
+level "main.level.json"
+
+kind Crate {
+  key id: u32
+  in x: i32
+  in y: i32
+  in hp: u8
+}
