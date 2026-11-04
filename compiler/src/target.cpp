@@ -574,6 +574,9 @@ const std::string& active_fix() { return overlay(); }
 const std::string& active_target() { return active(); }
 const std::string& active_machine() { return build_machine(); }
 
+KeepActive::KeepActive() : target_(active()), cls_(build_class()), machine_(build_machine()), fix_(overlay()), bare_(bare()) {}
+KeepActive::~KeepActive() { active() = target_, build_class() = cls_, build_machine() = machine_, overlay() = fix_, bare() = bare_; }
+
 void apply_target(Project& project, const std::string& target, Diagnostics& diags) {
   project.target = target;
   // Stubs reach back into the game for its types, so going through them doesn't make a module part of this build.

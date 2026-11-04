@@ -128,6 +128,17 @@ struct LoweredCpp {
   bool tunes = false;            // A play build, and it has a tune_apply_(): something here reads a tunable.
 };
 
+// A play build's drawn lines, for the editor's class views (views.hpp). Each draw, show and screen asks
+// `mol_view::on(ID, r)` before it draws, ID its place in `lines`.
+struct ViewLine {
+  const Decl* decl = nullptr;
+  const Module* module = nullptr;
+  std::string what, table, path;  // draw, show or screen; the kind or state it's drawn from; Weights::path's spelling
+};
+struct ViewLines {
+  std::vector<ViewLine> lines;
+};
+
 // What a build holds: every piece its entry reaches. Everything else is left out of the output.
 struct Reached {
   std::set<const Decl*> partial;  // Kinds asked for by one rule or one var: only those members exist.
@@ -137,6 +148,7 @@ struct Reached {
   bool tools = false;    // A build for snapshot, step and replay: every stored field is a column, and every struct can be walked.
   bool probe = false;    // A build for `why` and `try`: each number can be changed by name at run time, and each fn says what it saw.
   const TunePlan* tune = nullptr;  // A play build: these consts are read at run time, and worked out again at a fresh start.
+  ViewLines* views = nullptr;      // A play build: every drawn line is gated and named.
   Module* entry = nullptr;
 };
 

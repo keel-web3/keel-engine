@@ -1,0 +1,67 @@
+// EW: one game the editor's class views draw, each by its class's rules, and pick from. Ships fly over a field and draw
+// boxes; on a Game Boy Color the sparks are dropped and a ship is the cut's own. At tick 120 the game rests, and the
+// Rest menu shows.
+module views_game
+
+use stubs
+
+type Mode = fly | rest
+
+core kind Ship {
+  key id: u32
+  var x: i32 = 100
+  var y: i32 = 100
+
+  core rule fly {
+    x = wrap(x + i32(id, wrap) * 7 + 3, 900)
+    y = wrap(y + i32(id, wrap) * 5 + 11, 900)
+  }
+
+  draw box(x, y, 60, 0xff3020)
+  extra draw box(x + 20, y + 20, 12, 0x20c0ff)
+}
+
+core state play {
+  var made: u32 = 0
+  var ticks: i64 = 0
+  var mode: Mode = fly
+
+  rule make {
+    if made < 3 {
+      spawn Ship { id: made + 1 }
+      made = made + 1
+    }
+    ticks = ticks + 1
+    if ticks == 120 {
+      mode = rest
+    }
+  }
+}
+
+extra screen Rest when play.mode == rest {
+  title "Resting"
+}
+
+target gbc {
+  core kind Ship whole {
+    key id: u8
+    keep gbc 3
+    var x: u8 = 0
+
+    rule fly {
+      x = x + 1
+    }
+  }
+
+  core state play whole {
+    var made: u8 = 0
+    var mode: Mode = fly
+
+    rule make {
+      if made < 3 {
+        spawn Ship { id: made + 1 }
+        made = made + 1
+      }
+    }
+  }
+}

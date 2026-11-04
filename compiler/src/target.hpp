@@ -37,6 +37,19 @@ int rename_sections(const std::string& text, Module& module);
 // While on, a build takes no section at all: the shared game as this machine would run it. `molten support` reads it.
 void set_bare_build(bool on);
 
+// What's active now, put back when it goes: for a tool that plays other targets in between, as a play build's class views do.
+class KeepActive {
+ public:
+  KeepActive();
+  ~KeepActive();
+  KeepActive(const KeepActive&) = delete;
+  KeepActive& operator=(const KeepActive&) = delete;
+
+ private:
+  std::string target_, cls_, machine_, fix_;
+  bool bare_ = false;
+};
+
 void apply_target(Project& project, const std::string& target, Diagnostics& diags);
 std::vector<std::string> targets_in(const Project& project);
 

@@ -1,0 +1,94 @@
+// The suite's stand-in for the desktop host's class views: it plays a `molten build --target cpp --play` build of the views
+// game as native/platform/desktop/src/desktop_main.cpp does, with no window, and draws each frame the way the app does for a
+// class, through the play build's keel_view_* calls and the host's own editor_view.hpp. Its picture is game.host.hpp's
+// canvas, where the app's is the GPU's. Build it in the play build's folder:
+//   clang++ -std=c++20 -ffp-contract=off -I. -I<native/platform/desktop/src> view_host.cpp
+// KEEL_EDITOR_CLASS (or --class C) draws as that class from the start, and KEEL_EDITOR_FRAMES is the frame file. Lines:
+//   g N        to tick N, from a fresh start when it's behind
+//   d          `tick N` and the digest
+//   C NAME     draw as NAME, with the host's line; `C` alone says the class again
+//   s W H      the editor's size, for a view drawn at it
+//   f          (stand-in only) draw a frame and write it to the frame file, as the host does each frame
+#define main molten_run_main
+#include "game.cpp"
+#undef main
+
+#include <cstdio>
+#include <cstring>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+#include "editor_view.hpp"
+
+int main(int argc, char** argv) {
+  using namespace molten_game;
+  static Game game;
+  the_game = &game;
+  long long at = 0, frame = 0;
+  int editor_w = 1280, editor_h = 720;
+  std::string class_said;
+  const auto draw_as = [&](const std::string& name) {
+    const char* said = "";
+    if (keel_view_class(name.c_str(), &said) != 0) class_said = said, std::printf("class %s\n", said);
+    else std::printf("Refused the class %s: %s\n", name.c_str(), said);
+  };
+  std::string first;
+  for (int i = 1; i + 1 < argc; i += 1) {
+    if (std::strcmp(argv[i], "--class") == 0) first = argv[i + 1];
+  }
+  if (first.empty() && std::getenv("KEEL_EDITOR_CLASS") != nullptr) first = std::getenv("KEEL_EDITOR_CLASS");
+  if (!first.empty()) draw_as(first);
+  std::fflush(stdout);
+  const char* frames = std::getenv("KEEL_EDITOR_FRAMES");
+  const auto restart = [&] {
+    game = Game{};
+    new_game(game, 1);
+    at = 0;
+  };
+  const auto go_to = [&](long long to) {
+    if (to < at) restart();
+    while (at < to) one_frame(game, {}), at += 1;
+  };
+  const auto draw = [&](int& w, int& h) {
+    int depth = 24, colours = 0;
+    keel_view_size(&w, &h, &depth, &colours);
+    if (w <= 0 || h <= 0) w = editor_w, h = editor_h;
+    views_canvas::clear(w, h);
+    molten_world::draw(game.w);
+    std::vector<uint8_t> rgba = views_canvas::rgba;
+    keel_editor::cut_colours(rgba, depth, colours);
+    return rgba;
+  };
+  restart();
+  for (std::string line; std::getline(std::cin, line);) {
+    std::istringstream words(line);
+    std::string kind;
+    words >> kind;
+    if (kind == "g") {
+      long long to = 0;
+      words >> to;
+      go_to(to);
+    } else if (kind == "d") {
+      std::printf("tick %lld %s\n", at, digest_of(game).c_str());
+    } else if (kind == "C") {
+      std::string name;
+      words >> name;
+      if (!name.empty()) draw_as(name);
+      else std::printf("class %s\n", class_said.c_str());
+    } else if (kind == "s") {
+      words >> editor_w >> editor_h;
+    } else if (kind == "f" && frames != nullptr) {
+      // The frame file as editor_link.hpp writes it: 16 words (frame, width, height, tick, tape length), then BGRA rows.
+      int w = 0, h = 0;
+      std::vector<uint8_t> rgba = draw(w, h);
+      std::vector<uint8_t> out(64 + rgba.size());
+      uint32_t head[16] = {uint32_t(++frame), uint32_t(w), uint32_t(h), uint32_t(at), uint32_t(at)};
+      std::memcpy(out.data(), head, 64);
+      for (std::size_t i = 0; i < rgba.size(); i += 4) out[64 + i] = rgba[i + 2], out[65 + i] = rgba[i + 1], out[66 + i] = rgba[i], out[67 + i] = 255;
+      if (FILE* f = std::fopen(frames, "wb")) std::fwrite(out.data(), 1, out.size(), f), std::fclose(f);
+    }
+    std::fflush(stdout);
+  }
+  return 0;
+}

@@ -44,6 +44,7 @@
 
 #include "editor_link.hpp"
 #include "editor_states.hpp"
+#include "editor_view.hpp"
 #include "keel/exact/raster.hpp"
 #include "keel/platform/desktop.hpp"
 #include "keel/platform/ios.hpp"
@@ -192,9 +193,15 @@ extern "C" __attribute__((weak)) int keel_state_load(const char*, const char**, 
   *said = "this build keeps no states: build it with --play";
   return 0;
 }
+// And its class views, in its molten_view_link.hpp: `C` draws as one class. Any other build draws only as itself.
+extern "C" __attribute__((weak)) int keel_view_class(const char*, const char** said) {
+  *said = "this build has no class views: build it with --play";
+  return 0;
+}
+extern "C" __attribute__((weak)) void keel_view_size(int* width, int* height, int* depth, int* colours) { *width = 0, *height = 0, *depth = 24, *colours = 0; }
 #endif
 
-int main(int, char**) {
+int main(int argc, char** argv) {
   SDL_SetHint(SDL_HINT_APP_NAME, KEEL_DESKTOP_NAME);
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     std::fprintf(stderr, "keel: %s\n", SDL_GetError());
@@ -258,6 +265,36 @@ int main(int, char**) {
   SDL_AddEventWatch(watch, &shell);
   std::unique_ptr<App> app = make_app(*gfx, platform, replay);
   if (!app->error().empty()) return fail(app->error());
+  // Inside the editor, the class it draws as (editor_view.hpp): KEEL_EDITOR_CLASS, or --class C. Only the picture changes.
+  std::string drawn_as;
+  for (int i = 1; i + 1 < argc; i += 1) {
+    if (std::strcmp(argv[i], "--class") == 0) drawn_as = argv[i + 1];
+  }
+  if (drawn_as.empty() && std::getenv("KEEL_EDITOR_CLASS") != nullptr) drawn_as = std::getenv("KEEL_EDITOR_CLASS");
+  std::string class_said;  // The class line, as `C` alone says it again.
+  const auto draw_as = [&](const std::string& name) {
+#if !defined(_WIN32)
+    const char* said = "";
+    if (keel_view_class(name.c_str(), &said) != 0) class_said = said, drawn_as = name, std::printf("class %s\n", said);
+    else std::printf("Refused the class %s: %s\n", name.c_str(), said);
+#else
+    std::printf("Refused the class %s: Windows has no editor link\n", name.c_str());
+#endif
+    std::fflush(stdout);
+  };
+  if (editor != nullptr && !drawn_as.empty()) {
+    const std::string name = drawn_as;
+    drawn_as.clear();
+    draw_as(name);
+  }
+  // The picture a frame is drawn at: the class's own size, else the editor's; and the colours it keeps.
+  const auto view_size = [&](int& w, int& h, int& depth, int& colours) {
+    w = 0, h = 0, depth = 24, colours = 0;
+#if !defined(_WIN32)
+    keel_view_size(&w, &h, &depth, &colours);
+#endif
+    if (w <= 0 || h <= 0) w = editor->width(), h = editor->height();
+  };
   shell.app = app.get();
   const int loaded = platform.reads();
 
@@ -622,8 +659,15 @@ int main(int, char**) {
         std::fflush(stdout);
       }
       if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);
+      for (const std::string& name : editor->classes()) {
+        if (!name.empty()) draw_as(name);
+        else if (!class_said.empty()) std::printf("class %s\n", class_said.c_str()), std::fflush(stdout);
+        else std::printf("class {\"class\": \"modern\", \"as\": null, \"width\": 0, \"height\": 0, \"depth\": 24, \"colours\": 0}\n"), std::fflush(stdout);
+      }
+      int vw = 0, vh = 0, vdepth = 24, vcolours = 0;
+      view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
-        const int px = int(x * float(editor->width())), py = int(y * float(editor->height()));
+        const int px = int(x * float(vw)), py = int(y * float(vh));
         branch();
         tape_taps[at].emplace_back(px, py);
         app->tap(px, py);
@@ -672,12 +716,16 @@ int main(int, char**) {
     if (editor != nullptr) {
       // The editor shows it: read the picture back and hand it over, at about 60 a second.
       const auto start = Clock::now();
-      const int ew = editor->width(), eh = editor->height();
+      int ew = 0, eh = 0, depth = 24, colours = 0;
+      view_size(ew, eh, depth, colours);
       const gpu::Texture picture = app->draw(ew, eh, false);
       if (overlay) overlay->draw(picture, ew, eh, touch.buttons(), touch.pad().buttons);
       gfx->finish();
       std::vector<std::uint8_t> rgba;
-      if (gfx->read_rgba8(picture, rgba, true)) editor->show(rgba, ew, eh, at, (long long)tape.size());
+      if (gfx->read_rgba8(picture, rgba, true)) {
+        keel_editor::cut_colours(rgba, depth, colours);
+        editor->show(rgba, ew, eh, at, (long long)tape.size());
+      }
       const auto end = Clock::now();
       draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
       const double spare = 1000.0 / 60.0 - std::chrono::duration<double, std::milli>(end - last_frame).count();

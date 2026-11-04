@@ -1,0 +1,91 @@
+// EW: the editor's class views, its pick and its places, on the views game. run.mjs calls this; `node checks.mjs BIN` runs it
+// alone, against a built molten.
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export function views({ bin, scratch, check }) {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const compiler = resolve(here, '../..')
+  const desk = resolve(compiler, '../native/platform/desktop/src')
+  const dir = join(scratch, 'views')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const env = { ...process.env, MOLTEN_PATH: '' }
+  const game = join(here, 'game.mol')
+  const build = (...a) => spawnSync(bin, ['build', ...a, '--json'], { encoding: 'utf8', cwd: compiler, env })
+  const json = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null } }
+
+  // --- 1. Class views: one game, drawn by each class's rules, the same digest in each. ---
+  const play = build('--target', 'cpp', '--play', game, '-o', join(dir, 'cpp'))
+  const said = (() => { try { return JSON.parse(play.stdout) } catch { return null } })()
+  check('views: a play build writes views.json beside tunables.json', play.status === 0 && said?.views === join(dir, 'cpp/views.json') && existsSync(join(dir, 'cpp/molten_view.hpp')) && existsSync(join(dir, 'cpp/molten_view_link.hpp')), (play.stdout + play.stderr).slice(0, 600))
+  const list = json(join(dir, 'cpp/views.json'))
+  check('views: views.json names each drawn line: what, table, module, file, line and path', list?.schema === 'molten-views@1' && list.entry === 'game.mol' &&
+    JSON.stringify(list.lines.map((l) => [l.id, l.what, l.table, l.module, l.file, l.line])) === JSON.stringify([[0, 'draw', 'Ship', 'views_game', 'game.mol', 20], [1, 'draw', 'Ship', 'views_game', 'game.mol', 21], [2, 'screen', 'play', 'views_game', 'game.mol', 41]]) &&
+    list.lines[1].path === 'Ship: draw box(x + 20, y + 20, 12, 0x20c0ff)', JSON.stringify(list?.lines))
+  const view = (name) => list?.views.find((v) => v.names.includes(name))?.view
+  check('views: each class has a view, by its class name, and the machines molten.json enables by theirs', ['tiles-8', 'tiles-16', 'early-3d', 'fixed-gpu', 'early-shaders', 'modern', 'gbc', 'steam-mac'].every((n) => view(n)) && view('gbc') === view('tiles-8') && view('steam-mac') === view('modern'), JSON.stringify(list?.views.map((v) => v.names)))
+  const gbc = view('tiles-8')
+  check('views: tiles-8 is the gbc molten.json enables: its screen, colours and group', gbc?.machine === 'gbc' && gbc.width === 160 && gbc.height === 144 && gbc.depth === 15 && gbc.colours === 56 && gbc.draws === 'tiles' &&
+    JSON.stringify(gbc.group) === '{"name":"tiles8","label":"8-bit tiles","from":"target gbc"}', JSON.stringify(gbc)?.slice(0, 400))
+  check('views: tiles-8 drops what support drops there, and says which lines are the section\'s own', gbc?.lines === 3 && gbc.drawn === 1 &&
+    JSON.stringify(gbc.dropped.map((d) => d.path)) === JSON.stringify(['Ship: draw box(x + 20, y + 20, 12, 0x20c0ff)', 'Rest']) && JSON.stringify(gbc.shared.map((d) => [d.path, d.outcome])) === JSON.stringify([['Ship: draw box(x, y, 60, 0xff3020)', 'hybrid']]), JSON.stringify(gbc)?.slice(0, 800))
+  check('views: and it says what isn\'t drawn faithfully', /^rules: the shared game's/.test(gbc?.differs[0]) && gbc.differs.some((d) => /^art: the shared game's, drawn at 160x144/.test(d)) && gbc.differs.some((d) => /^colour: 15-bit colour, 5 bits a channel, and each frame cut to its 56 most used colours/.test(d)) && gbc.differs.some((d) => /^tiles: /.test(d)), JSON.stringify(gbc?.differs))
+  const modern = view('modern')
+  check('views: modern drops nothing, draws at the editor\'s size, and differs in nothing', modern?.machine === 'steam-mac' && modern.width === 0 && modern.depth === 24 && modern.colours === 0 && modern.drawn === 3 && modern.dropped.length === 0 && modern.differs.length === 0, JSON.stringify(modern))
+  check('views: a class molten.json doesn\'t enable is drawn as its stand-in machine', view('tiles-16')?.machine === 'snes' && view('early-3d')?.machine === 'n64' && view('fixed-gpu')?.machine === 'ps2' && view('early-shaders')?.machine === 'ps3' && view('early-3d').width === 320 && view('early-shaders').width === 854, JSON.stringify(list?.views.map((v) => [v.names, v.view.machine])))
+  const ship = build('--target', 'cpp', game, '-o', join(dir, 'ship'))
+  const shipped = existsSync(join(dir, 'ship')) ? readdirSync(join(dir, 'ship')) : []
+  check('views: a shipping build has none of it', ship.status === 0 && shipped.includes('views_game.hpp') && !shipped.some((f) => /^molten_view|views\.json/.test(f) || /mol_view|molten_view/.test(readFileSync(join(dir, 'ship', f), 'utf8'))), shipped.join(' '))
+
+  copyFileSync(join(here, 'view_host.cpp'), join(dir, 'cpp/view_host.cpp'))
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'view_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  check('views: the stand-in host compiles with the host\'s own editor_view.hpp', host.status === 0, host.stderr.slice(0, 600))
+  const drive = (lines, more = {}, args = []) => spawnSync(join(dir, 'cpp/host'), args, { encoding: 'utf8', cwd: join(dir, 'cpp'), input: lines.join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  const frameOf = (file) => {
+    if (!existsSync(file)) return null
+    const b = readFileSync(file)
+    const w = b.readUInt32LE(4), h = b.readUInt32LE(8)
+    const px = (x, y) => { const i = 64 + (y * w + x) * 4; return (b[i + 2] << 16) | (b[i + 1] << 8) | b[i] }
+    const colours = new Set()
+    for (let i = 64; i < b.length; i += 4) colours.add((b[i + 2] << 16) | (b[i + 1] << 8) | b[i])
+    return { w, h, tick: b.readUInt32LE(12), px, colours }
+  }
+  // Six runners side by side, each with its own frame file, on the same tape to the same tick.
+  const names = ['tiles-8', 'tiles-16', 'early-3d', 'fixed-gpu', 'early-shaders', 'modern']
+  const runs = Object.fromEntries(names.map((n) => {
+    const frames = join(dir, `frames-${n}.bin`)
+    const out = drive(['g 100', 'd', 'f', 'g 37', 'd', 'g 300', 'd'], { KEEL_EDITOR_CLASS: n, KEEL_EDITOR_FRAMES: frames })
+    return [n, { out, frame: frameOf(frames) }]
+  }))
+  const digests = (out) => out.filter((l) => l.startsWith('tick ')).join('|')
+  check('views: each runner says its class as it starts', names.every((n) => runs[n].out[0]?.startsWith('class {') && JSON.parse(runs[n].out[0].slice(6)).as === n), names.map((n) => runs[n].out[0]?.slice(0, 80)).join('\n'))
+  check('views: six class runners on one tape give the same digest at every tick asked', digests(runs.modern.out).split('|').length === 3 && names.every((n) => digests(runs[n].out) === digests(runs.modern.out)), names.map((n) => digests(runs[n].out)).join('\n'))
+  const replayed = (() => {
+    writeFileSync(join(dir, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: game, seed: 1, frames: 300, inputs: [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', join(dir, 'run.replay.json'), '--json'], { encoding: 'utf8', env }).stdout).digest } catch { return null }
+  })()
+  check('views: and it\'s molten replay\'s digest', replayed && digests(runs['tiles-8'].out).endsWith(`tick 300 ${replayed}`), JSON.stringify([replayed, digests(runs['tiles-8'].out)]))
+  const sizes = Object.fromEntries(names.map((n) => [n, runs[n].frame && `${runs[n].frame.w}x${runs[n].frame.h}`]))
+  check('views: each draws to its own frame file, at its machine\'s screen, modern at the editor\'s', JSON.stringify(sizes) === JSON.stringify({ 'tiles-8': '160x144', 'tiles-16': '256x224', 'early-3d': '320x240', 'fixed-gpu': '640x448', 'early-shaders': '854x480', modern: '1280x720' }) && runs.modern.frame.tick === 100, JSON.stringify(sizes))
+  // A ship at tick 100: the stand-in paints its 60-wide box and the extra 12-wide one inside it, at 1000ths of the picture.
+  const ships = (n) => runs[n].frame?.colours
+  const level5 = (c) => [16, 8, 0].every((s) => { const v = (c >> s) & 255; return Math.round(Math.round(v * 31 / 255) * 255 / 31) === v })
+  check('views: tiles-8 keeps 56 colours at most, each channel at 5 bits', ships('tiles-8') && ships('tiles-8').size <= 56 && [...ships('tiles-8')].every(level5), JSON.stringify([...(ships('tiles-8') ?? [])].map((c) => c.toString(16))))
+  check('views: modern draws the extra spark and tiles-8 drops it, as support says', ships('modern')?.has(0x20c0ff) && !ships('tiles-8')?.has(0x20c0ff) && !ships('early-3d')?.has(0x20c0ff) && [...(ships('tiles-8') ?? [])].some((c) => c >> 16 > 0xf0), JSON.stringify([[...(ships('modern') ?? [])].map((c) => c.toString(16)), [...(ships('tiles-8') ?? [])].map((c) => c.toString(16))]))
+  const switched = drive(['g 50', 'C gbc', 'g 120', 'd', 'C', 'C modern', 'C nope', 'g 300', 'd'])
+  check('views: C switches class as it plays, by class or machine, and the digest doesn\'t move', JSON.parse(switched.find((l) => l.startsWith('class '))?.slice(6) ?? '{}').machine === 'gbc' && switched.filter((l) => l.startsWith('class ')).length === 3 && digests(switched).endsWith(digests(runs.modern.out).split('|')[2]), switched.join('\n'))
+  check('views: a class the build can\'t draw as is refused, naming what it can', switched.some((l) => /^Refused the class nope: no class or machine called nope is in this build: it draws as tiles-8, tiles-16, early-3d, fixed-gpu, early-shaders, modern$/.test(l)), switched.join('\n'))
+  const flagged = drive(['d'], {}, ['--class', 'early-3d'])
+  check('views: --class C does what KEEL_EDITOR_CLASS does', JSON.parse(flagged[0]?.slice(6) ?? '{}').machine === 'n64', flagged.join('\n'))
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  let passed = 0, failed = 0
+  const check = (name, ok, why = '') => { if (ok) passed += 1; else { failed += 1; console.log(`FAIL  ${name}: ${why}`) } }
+  views({ bin: resolve(process.argv[2]), scratch: resolve(process.argv[3] ?? 'build/test'), check })
+  console.log(`${passed} passed, ${failed} failed`)
+  process.exit(failed ? 1 : 0)
+}

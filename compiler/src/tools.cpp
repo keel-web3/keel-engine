@@ -1,6 +1,7 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
 #include "project_file.hpp"
 #include "tools.hpp"
+#include "views.hpp"
 #include "lower_ts.hpp"
 #include "states.hpp"
 #include "target.hpp"
@@ -106,6 +107,8 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   reached.tools = true;
   reached.probe = probe;
   if (play) reached.tune = &plan;
+  ViewLines views;
+  if (play) reached.views = &views;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   lower_all(project, reached, order, lowered);
@@ -176,6 +179,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
       }
     }
     files["molten_state.hpp"] = state_header_cpp(inputs, base_name(entry));
+    // And its class views: what each line is, and what each class drops.
+    view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
+    main_text += "#include \"molten_view_link.hpp\"\n";
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
   files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_state.hpp\"\n" : "");

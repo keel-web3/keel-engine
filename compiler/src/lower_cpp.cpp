@@ -1624,8 +1624,10 @@ class Lowering {
         std::string cond = m->cond ? test(*m->cond, 0) : "";
         std::string line = draw_line(*m) + ";";
         if (m->else_value) line += "  // " + weight_label(line_weight(*m, kind, project_.weight_default.value)) + ", else " + format_expr(*m->else_value);
-        body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
         world_.costs.emplace_back(kind.name + ": " + piece_header(*m), line.size() + cond.size());
+        // A play build asks the editor's view first: its class may drop the line, and its pick takes lines out one by one.
+        if (reached_.views != nullptr) cond = (cond.empty() ? "" : "(" + cond + ") && ") + view_gate(*m, m->kind == DK::Draw ? "draw" : "show", kind.name, kind.name + ": " + piece_header(*m), "r");
+        body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
       } catch (const Unsupported& u) {
         skip(m->span, kind.name + ": " + piece_header(*m), u.reason);
       }
@@ -1657,6 +1659,7 @@ class Lowering {
       indent_ = 1;
       std::string body = screen_lines(screen, 1);
       std::string guard = screen.cond ? pad(1) + "if (!(" + test(*screen.cond, 0) + ")) return;\n" : "";
+      if (reached_.views != nullptr) guard += pad(1) + "if (!" + view_gate(screen, "screen", state->name, screen.name, "0") + ") return;\n";
       rules_ += "// What the screen " + screen.name + " shows. From " + source_line(screen) + ".\ninline void screen_" + screen.name + "(const " + table + "& t" + row_params() + ") {\n  const size_t r = 0;\n" + prelude_ + guard + body + "}\n\n";
       world_.draws.push_back(namespace_of(module_.name) + "::screen_" + screen.name + "(w." + world_name() + table + world_args() + ");");
       finish_row(table);
@@ -1664,6 +1667,12 @@ class Lowering {
       skip(screen.span, "screen " + screen.name, u.reason);
     }
     in_rule_ = false;
+  }
+
+  // `mol_view::on(ID, ROW)`, and the line it names, for views.cpp to write molten_view.hpp from.
+  std::string view_gate(const Decl& d, const char* what, const std::string& table, const std::string& path, const char* row) {
+    reached_.views->lines.push_back({&d, &module_, what, table, path});
+    return "mol_view::on(" + std::to_string(reached_.views->lines.size() - 1) + ", " + row + ")";
   }
 
   static std::string unquoted(const std::string& s) { return s.size() >= 2 && s.front() == '"' && s.back() == '"' ? s.substr(1, s.size() - 2) : s; }
@@ -2268,6 +2277,7 @@ class Lowering {
     out += "// Build with -ffp-contract=off. molten.hpp says why.\n#pragma once\n#include \"molten.hpp\"\n";
     if (reached_.probe) out += "#include \"molten_probe.hpp\"\n";
     if (reached_.tune != nullptr) out += "#include \"molten_tune.hpp\"\n";
+    if (reached_.views != nullptr) out += "#include \"molten_view.hpp\"\n";
     for (Module* m : uses_) out += "#include \"" + m->short_name + ".hpp\"\n";
     out += "\n";
     if (uses_live_) out += kLiveCpp;
