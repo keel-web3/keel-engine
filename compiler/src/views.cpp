@@ -133,6 +133,9 @@ namespace mol_scene {
 struct LevelOrigin {
   std::string origin, detail;
   std::vector<std::pair<std::string, std::string>> columns;
+  // A placed thing's transform (EU1), as `objects` says it: {"rot", "scale", "parent", "world"}, each of the first three
+  // {value, set}; and its level at, rot, scale and parent as the level spells them ("null" for none).
+  std::string transform, at = "null", rot = "null", scale = "null", parent = "null";
 };
 
 inline std::string level_json(const mol::Json& j) {
@@ -208,7 +211,37 @@ inline const std::map<std::string, LevelOrigin>& level_origins() {
     if (lk != nullptr) {
       o.columns.emplace_back(lk->key, ", \"set\": \"key\"");
       if (t.at("at").items.size() == 2 && lk->x != nullptr) o.columns.emplace_back(lk->x, ", \"set\": \"at[0]\""), o.columns.emplace_back(lk->y, ", \"set\": \"at[1]\"");
+      else if (t.has("parent") && lk->x != nullptr) o.columns.emplace_back(lk->x, ", \"set\": \"parent\""), o.columns.emplace_back(lk->y, ", \"set\": \"parent\"");
       if (t.has("owner") && lk->owner != nullptr) o.columns.emplace_back(lk->owner, ", \"set\": \"owner\"");
+    }
+    if (placed != nullptr) {
+      // Its transform (EU1): what the level sets, where, and the world transform it spawned with.
+      const mol::Json& rot = placed->at("rot");
+      const mol::Json& scale = placed->at("scale");
+      const mol::Json& parent = placed->at("parent");
+      o.at = level_json(placed->at("at")), o.rot = level_json(rot), o.scale = level_json(scale);
+      o.parent = parent.kind == mol::Json::Obj ? mol::text_json(parent.at("kind").text + "#" + parent.at("key").text) : std::string("null");
+      std::string world = "null";
+      const auto& worlds = molten_game::level_worlds();
+      if (auto w = worlds.find(kind + " " + key.text); w != worlds.end()) {
+        namespace xf = molten_game::mol_xform;
+        const xf::Xf& x = w->second;
+        auto spot = [](xf::i64 u) { return xf::text(u, xf::kSpot); };
+        auto turn = [](xf::i64 u) { return xf::text(u, xf::kTurn); };
+        world = "{\"at\": [" + spot(x.x) + ", " + spot(x.y) + "], \"rot\": [" + turn(x.yaw) + ", " + turn(x.pitch) + ", " + turn(x.roll) + "], \"scale\": [" + spot(x.sx) + ", " + spot(x.sy) + ", " + spot(x.sz) + "]}";
+      }
+      o.transform = "{\"rot\": {\"value\": " + o.rot + ", \"set\": \"rot\"}, \"scale\": {\"value\": " + o.scale + ", \"set\": \"scale\"}, \"parent\": {\"value\": " + o.parent + ", \"set\": \"parent\"}, \"world\": " + world + "}";
+      // The kind's fields its transform gives: from its own rot or scale, else from its parent's.
+      if (molten_game::mol_xform::moved(*placed))
+        if (const auto* takes = molten_game::level_takes(kind))
+          for (const molten_game::LevelTake& k : *takes) {
+            if (k.what <= 1) continue;
+            const bool turn = k.what <= 4 || k.what == 9;
+            const mol::Json& own = turn ? rot : scale;
+            std::string set = own.kind == mol::Json::Null ? "parent" : turn ? "rot" : "scale";
+            if (own.kind == mol::Json::Arr && k.what != 9 && k.what != 10) set += "[" + std::to_string(turn ? k.what - 2 : k.what == 5 ? 0 : k.what - 6) + "]";
+            o.columns.emplace_back(k.field, ", \"set\": " + mol::text_json(set));
+          }
     }
     for (const auto& [name, value] : t.at("fields").fields) {
       std::string extra = ", \"set\": " + mol::text_json(fields_at + name);
@@ -403,6 +436,8 @@ std::string scene_runtime(const Project& project, const std::string& shapes) {
     const size_t at = in.find(from);
     if (at != std::string::npos) in.replace(at, from.size(), to);
   };
+  // Each placed thing says its transform (EU1).
+  swap(runtime, "\", \\\"values\\\": {\" + values + \"}}\";\n", "\", \\\"values\\\": {\" + values + \"}\" + (level != nullptr && !level->transform.empty() ? \", \\\"transform\\\": \" + level->transform : std::string()) + \"}\";\n");
   swap(origins, "@SEED@", scene ? "molten_game::level_seed_given()" : "-1");
   swap(origins, "@THINGS@\n", scene ? "  std::vector<std::string> notes;\n  const std::vector<mol::Json> things = molten_game::mol_scene::scene_things(level, seed, molten_game::level_walk(), notes);\n"
                                      : "  const std::vector<mol::Json>& things = level.at(\"things\").items;\n");
@@ -608,9 +643,28 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
              "  const std::string id = shape_id(r), key = number ? s.key : mol::text_json(s.key);\n"
              "  std::string pos, at = \"[\" + mol::real_text(s.at.x) + \",\" + mol::real_text(s.at.z) + \"]\";\n"
              "  mol::to_json(pos, level_world(s.at.x, s.at.z));\n"
+             "  // Its transform (EU1): the level's rot, scale and parent, its at as the level gives it (a parented shape's is from its\n"
+             "  // parent; it stands at its world spot), and the world turn and scale it's drawn with.\n"
+             "  std::string parent = \"null\", rot = \"null\", scale = \"null\", more, transform;\n"
+             "#ifdef MOLTEN_SHAPE_TURNS\n"
+             "  if (r < molten_world::level_shape_turns().size()) {\n"
+             "    const molten_world::LevelTurn& t = molten_world::level_shape_turns()[r];\n"
+             "    rot = \"[\" + mol::real_text(t.yaw) + \",\" + mol::real_text(t.pitch) + \",\" + mol::real_text(t.roll) + \"]\";\n"
+             "    scale = \"[\" + mol::real_text(t.sx) + \",\" + mol::real_text(t.sy) + \",\" + mol::real_text(t.sz) + \"]\";\n"
+             "  }\n"
+             "#endif\n"
+             "#ifdef MOLTEN_LEVEL_ORIGINS\n"
+             "  if (const LevelOrigin* o = level_origin(id)) {\n"
+             "    parent = o->parent, transform = \", \\\"transform\\\": \" + o->transform;\n"
+             "    if (o->at != \"null\") at = o->at;\n"
+             "    if (o->rot != \"null\") more += \", \\\"rot\\\": \" + shape_value(id, o->rot, \"rot\");\n"
+             "    if (o->scale != \"null\") more += \", \\\"scale\\\": \" + shape_value(id, o->scale, \"scale\");\n"
+             "    if (o->parent != \"null\") more += \", \\\"parent\\\": \" + shape_value(id, o->parent, \"parent\");\n"
+             "  }\n"
+             "#endif\n"
              "  return \"{\\\"id\\\": \" + mol::text_json(id) + \", \\\"name\\\": \" + mol::text_json(s.key) + \", \\\"kind\\\": \\\"shape\\\", \\\"what\\\": \\\"kind\\\", \\\"row\\\": \" + std::to_string(r) +\n"
-             "         \", \\\"parent\\\": null, \\\"pos\\\": \" + pos + \", \\\"rot\\\": null, \\\"scale\\\": null, \\\"values\\\": {\\\"key\\\": \" + shape_value(id, key, \"key\") +\n"
-             "         \", \\\"at\\\": \" + shape_value(id, at, \"at\") + \", \\\"node\\\": \" + shape_value(id, s.node, \"fields.node\") + \"}}\";\n"
+             "         \", \\\"parent\\\": \" + parent + \", \\\"pos\\\": \" + pos + \", \\\"rot\\\": \" + rot + \", \\\"scale\\\": \" + scale + \", \\\"values\\\": {\\\"key\\\": \" + shape_value(id, key, \"key\") +\n"
+             "         \", \\\"at\\\": \" + shape_value(id, at, \"at\") + \", \\\"node\\\": \" + shape_value(id, s.node, \"fields.node\") + more + \"}\" + transform + \"}\";\n"
              "}\n"
              "}  // namespace mol_scene\n"
              "extern \"C\" void keel_level_to_world(void (*to)(void* app, double x, double y, double out[3]), void* app) {\n"
