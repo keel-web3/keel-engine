@@ -509,7 +509,9 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     d.said = "{\"class\": " + json_string(t.cls == "modern-gpu" ? "modern" : t.cls) + ", \"as\": " + json_string(name) + ", \"machine\": " + json_string(t.id) + ", \"label\": " + json_string(t.label) +
              ", \"group\": " + group + ", \"width\": " + std::to_string(d.width) + ", \"height\": " + std::to_string(d.height) + ", \"depth\": " + std::to_string(d.depth) +
              ", \"colours\": " + std::to_string(d.colours) + ", \"draws\": " + json_string(fact_text(t, "draws")) + ", \"lines\": " + std::to_string(n) + ", \"drawn\": " + std::to_string(int(n) - drops) +
-             ", \"dropped\": [" + dropped + "], \"shared\": [" + shared + "], \"differs\": [" + differs + "]}";
+             ", \"dropped\": [" + dropped + "], \"shared\": [" + shared + "], \"differs\": [" + differs + "]" +
+             // M16: what it draws of each camera, for a game with any: its scroll or its view, the kind or the nearest.
+             (p < grid.pipelines.size() && !grid.pipelines[p].cameras.empty() ? ", \"cameras\": " + grid.pipelines[p].cameras : std::string()) + "}";
     return d;
   };
   for (const auto& [c, t] : stands) drawn.push_back(make(c->name, *t));

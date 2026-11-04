@@ -112,6 +112,7 @@ struct SupportPipeline {
   std::vector<std::string> problem_files;
   size_t lowered_from = 0;  // Where the problems its lowering found start: each stops its build as check does.
   std::string group, group_label, group_from;  // What decides it, so machines that come out the same share a name.
+  std::string cameras;  // M16: what it draws of each camera, as JSON, or empty for a game with none.
 };
 
 struct SupportGrid {
