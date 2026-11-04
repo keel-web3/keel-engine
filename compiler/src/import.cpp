@@ -31,6 +31,7 @@
 #include <thread>
 
 #include "../../native/media/include/keel/media.hpp"
+#include "activity.hpp"
 #include "json.hpp"
 #include "json_read.hpp"
 #include "machine_art.hpp"
@@ -1129,6 +1130,7 @@ Result import_one(const std::string& path, const std::vector<std::string>& sets,
       return r;
     }
     r.wrote = true;
+    activity_touch(side);
   }
   r.ok = true;
   return r;

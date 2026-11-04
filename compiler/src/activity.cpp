@@ -507,6 +507,10 @@ void activity_after(int argc, char** argv, int code) {
     at = a.opt("save", a.opt("replay"));
     files = {real(at).string()};
     text = "step --save";
+  } else if (command == "import" && code == 0 && a.plain.size() == 1 && a.opt("watch").empty() && !files.empty()) {
+    kind = "edit";
+    at = files[0];
+    text = "import " + relative_to(a.plain[0], cwd_now());
   } else if (command == "replay" && code == 0 && !a.plain.empty() && (!a.opt("save").empty() || a.update || a.mark_fail)) {
     kind = "edit";
     at = a.opt("save", a.plain[0]);

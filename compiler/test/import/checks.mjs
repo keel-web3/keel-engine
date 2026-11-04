@@ -14,7 +14,7 @@ export default async function imports({ bin, scratch, check, here }) {
   const files = ['tiles.png', 'post.glb', 'glyphs.ttf', 'glyphs.otf', 'tone.wav', 'tone-float.wav', 'tone.ogg']
   for (const f of files) copyFileSync(join(fixtures, f), join(art, f))
   const cacheA = join(dir, 'cache-a'), cacheB = join(dir, 'cache-b')
-  const env = (cache = cacheA) => ({ ...process.env, KEEL_IMPORT_DIR: cache, KEEL_THUMBS_DIR: join(dir, 'thumbs') })
+  const env = (cache = cacheA) => ({ ...process.env, KEEL_IMPORT_DIR: cache, KEEL_THUMBS_DIR: join(dir, 'thumbs'), KEEL_ACTIVITY_DIR: join(dir, 'activity') })
   const run = (args, cache) => spawnSync(bin, args, { encoding: 'utf8', cwd: dir, env: env(cache) })
   const json = (r) => { try { return JSON.parse(r.stdout) } catch { return null } }
   const imp = (file, ...more) => json(run(['import', join(art, file), ...more, '--json']))
@@ -32,6 +32,11 @@ export default async function imports({ bin, scratch, check, here }) {
     check(`import: ${f} has outputs for the six classes and a thumbnail`, ['tiles-8', 'tiles-16', 'early-3d', 'fixed-gpu', 'early-shaders', 'modern', '*'].every((c) => classes.has(c)), [...classes].join(','))
     check(`import: ${f}'s outcomes are support's words with its weight`, r?.outcomes?.length === 6 && r.outcomes.every((o) => ['exact', 'hybrid', 'dropped', 'failed'].includes(o.outcome) && o.weight === 'core'), JSON.stringify(r?.outcomes))
     check(`import: every output ${f} made is in the cache by its key`, r?.import?.outputs?.every((o) => o.file === null || (existsSync(join(cacheA, o.file)) && o.file.includes(o.key))), '')
+  }
+
+  {
+    const lines = (() => { try { return readdirSync(join(dir, 'activity')).filter((f) => f.endsWith('.jsonl')).flatMap((f) => readFileSync(join(dir, 'activity', f), 'utf8').trim().split('\n')).map((l) => JSON.parse(l)) } catch { return [] } })()
+    check('import: each sidecar written is an activity edit line naming it', files.every((f) => lines.some((l) => l.kind === 'edit' && l.text.startsWith('import ') && l.text.endsWith(f) && l.files.some((x) => x.endsWith(f + '.import.json')))), JSON.stringify(lines.slice(0, 2)))
   }
 
   // --- Deterministic: again, nothing made and the sidecar the same bytes; a fresh cache makes the same bytes too. ---
