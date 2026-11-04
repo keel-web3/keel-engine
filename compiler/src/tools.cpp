@@ -183,7 +183,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
-  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_state.hpp\"\n#include \"molten_view_link.hpp\"\n" : "");
+  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }

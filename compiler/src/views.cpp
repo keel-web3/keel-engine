@@ -371,14 +371,15 @@ int run_places(const Args& a) {
                        (there ? "[" + json_string("l " + fs::absolute(tape).string()) + "," + json_string("g " + std::to_string(m.num("tick"))) + "]" : std::string("null,\"why\":\"its tape isn't in tapes/\"")) + "}");
     }
   }
-  // Levels (M15, sprint/levels): the hook. A molten-level@1 file beside the entry is listed; once `level "NAME.level.json"`
-  // lines parse, list those the entry names here instead, and give each a link that loads it. Until then none has one.
+  // Levels (M15, sprint/levels): the hook. A molten-level@1 file beside the entry is listed, with no link. Once M15 merges,
+  // mark the one the entry's `level "NAME.level.json"` names as the game's own, and give each the link line M15's play
+  // build takes, `level /abs/NAME.level.json` (it plays from tick 0 at the next g), so link becomes that line.
   for (const fs::path& f : files_in(here, ".level.json")) {
     JsonValue lv;
     if (!parse_json(read_file(f.string()), lv) || lv.str("schema") != "molten-level@1") continue;
     const std::string name = f.filename().string();
     places.push_back("{\"name\":" + json_string(name.substr(0, name.size() - 11)) + ",\"kind\":\"level\",\"file\":" + json_string(rel_to(f, here)) +
-                     ",\"link\":null,\"why\":\"a level is listed; going to one waits for M15's level loading\"}");
+                     ",\"link\":null,\"why\":\"a level is listed; going to one waits for M15's level link line (sprint/levels)\"}");
   }
   if (a.json) {
     std::string out = "{\"schema\":\"molten-places@1\",\"entry\":" + json_string(base_name(entry)) + ",\"source\":" + json_string(slice.source) + ",\"places\":[";
