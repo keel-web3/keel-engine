@@ -8,6 +8,7 @@
 //   d          `tick N` and the digest
 //   C NAME     draw as NAME, with the host's line; `C` alone says the class again
 //   s W H      the editor's size, for a view drawn at it
+//   ? X Y      what's at that pixel of the next frame, as the host answers it, with the host's own pick_call; then that frame
 //   f          (stand-in only) draw a frame and write it to the frame file, as the host does each frame
 #define main molten_run_main
 #include "game.cpp"
@@ -50,13 +51,31 @@ int main(int argc, char** argv) {
     if (to < at) restart();
     while (at < to) one_frame(game, {}), at += 1;
   };
+  // One draw of the game into the canvas, as App::draw is one into its texture: with keel_view_begin's census and skip.
+  const auto raw = [&](int w, int h, int census, long long from, long long to) {
+    keel_view_begin(census, from, to);
+    views_canvas::clear(w, h);
+    molten_world::draw(game.w);
+    return views_canvas::rgba;
+  };
+  std::vector<std::pair<int, int>> picks;
   const auto draw = [&](int& w, int& h) {
     int depth = 24, colours = 0;
     keel_view_size(&w, &h, &depth, &colours);
     if (w <= 0 || h <= 0) w = editor_w, h = editor_h;
-    views_canvas::clear(w, h);
-    molten_world::draw(game.w);
-    std::vector<uint8_t> rgba = views_canvas::rgba;
+    std::vector<uint8_t> rgba = raw(w, h, picks.empty() ? 0 : 1, 0, 0);
+    const long long calls = keel_view_calls();
+    for (const auto& [x, y] : picks) {
+      std::string thing, why = "nothing the game draws is there";
+      if (x < 0 || y < 0 || x >= w || y >= h) {
+        why = "it's outside the " + std::to_string(w) + "x" + std::to_string(h) + " picture";
+      } else {
+        const long long call = keel_editor::pick_call(calls, keel_editor::pixel_at(rgba, w, x, y), [&](long long from, long long to) { return keel_editor::pixel_at(raw(w, h, 0, from, to), w, x, y); });
+        thing = keel_view_thing(call);
+      }
+      std::printf("at %d %d %s\n", x, y, keel_editor::picked(frame + 1, at, w, h, thing, why).c_str());
+    }
+    picks.clear();
     keel_editor::cut_colours(rgba, depth, colours);
     return rgba;
   };
@@ -76,6 +95,10 @@ int main(int argc, char** argv) {
       words >> name;
       if (!name.empty()) draw_as(name);
       else std::printf("class %s\n", class_said.c_str());
+    } else if (kind == "?") {
+      int x = 0, y = 0;
+      words >> x >> y;
+      picks.emplace_back(x, y);
     } else if (kind == "s") {
       words >> editor_w >> editor_h;
     } else if (kind == "f" && frames != nullptr) {

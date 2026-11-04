@@ -6,10 +6,12 @@
 //   A size of 0 is the editor's own (`s W H`); any other is the class's machine's screen, and the frame file carries it.
 //   Colour: each channel keeps depth / 3 bits (16 is 5, 6 and 5; 2 is four greys), and a frame with more colours than the
 //   machine shows at once keeps the ones it uses most, each other pixel taking the nearest of those.
+// `? X Y` names what's at a pixel of the picture a view draws (its own size and layout): pick_call finds the draw call.
 // No SDL here, so the suite's stand-in host draws its views with this same code.
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -77,6 +79,36 @@ inline void cut_colours(std::vector<std::uint8_t>& rgba, int depth, int colours)
     }
     rgba[i * 4] = std::uint8_t(it->second >> 16), rgba[i * 4 + 1] = std::uint8_t(it->second >> 8), rgba[i * 4 + 2] = std::uint8_t(it->second);
   }
+}
+
+/** What's at a pixel: the call, of the `calls` one draw made, without which the pixel isn't `full`, or -1 for none.
+    `without(from, to)` draws again leaving out the calls from `from` up to `to`, and gives the pixel. A pick draws about
+    log2(calls) + 2 times, all within one frame. It halves the calls each time, the later half first: what's drawn later is
+    on top (a screen over the world, a shield over its ship). With depth, only the call that's seen changes the pixel. */
+template <class Without>
+long long pick_call(long long calls, std::uint32_t full, Without&& without) {
+  if (calls <= 0 || without(0, calls) == full) return -1;
+  long long lo = 0, hi = calls;
+  while (hi - lo > 1) {
+    const long long mid = lo + (hi - lo) / 2;
+    if (without(mid, hi) != full) lo = mid;
+    else hi = mid;
+  }
+  return without(lo, lo + 1) != full ? lo : -1;
+}
+
+/** A pixel of an RGBA picture, top row first, as 0xRRGGBB. */
+inline std::uint32_t pixel_at(const std::vector<std::uint8_t>& rgba, int width, int x, int y) {
+  const std::size_t i = (std::size_t(y) * std::size_t(width) + std::size_t(x)) * 4;
+  return std::uint32_t(rgba[i]) << 16 | std::uint32_t(rgba[i + 1]) << 8 | rgba[i + 2];
+}
+
+/** The reply to `? X Y`, after `at X Y `: the frame and tick it was answered in, the picture's size, and the thing's fields
+    (keel_view_thing), or `"table": null` and why not. */
+inline std::string picked(long long frame, long long tick, int width, int height, const std::string& thing, const std::string& why) {
+  std::string out = "{\"frame\": " + std::to_string(frame) + ", \"tick\": " + std::to_string(tick) + ", \"width\": " + std::to_string(width) + ", \"height\": " + std::to_string(height) + ", ";
+  if (!thing.empty()) return out + thing + "}";
+  return out + "\"table\": null, \"why\": \"" + why + "\"}";
 }
 
 }  // namespace keel_editor

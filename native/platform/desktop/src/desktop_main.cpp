@@ -199,6 +199,10 @@ extern "C" __attribute__((weak)) int keel_view_class(const char*, const char** s
   return 0;
 }
 extern "C" __attribute__((weak)) void keel_view_size(int* width, int* height, int* depth, int* colours) { *width = 0, *height = 0, *depth = 24, *colours = 0; }
+// And what each call it draws is, for `? X Y`: none, here.
+extern "C" __attribute__((weak)) void keel_view_begin(int, long long, long long) {}
+extern "C" __attribute__((weak)) long long keel_view_calls() { return 0; }
+extern "C" __attribute__((weak)) const char* keel_view_thing(long long) { return ""; }
 #endif
 
 int main(int argc, char** argv) {
@@ -718,13 +722,40 @@ int main(int argc, char** argv) {
       const auto start = Clock::now();
       int ew = 0, eh = 0, depth = 24, colours = 0;
       view_size(ew, eh, depth, colours);
-      const gpu::Texture picture = app->draw(ew, eh, false);
-      if (overlay) overlay->draw(picture, ew, eh, touch.buttons(), touch.pad().buttons);
-      gfx->finish();
+      // `? X Y` is answered on this frame: drawn once with each call's line and row kept, then again without some, in halves.
+      const std::vector<std::pair<int, int>> picks = editor->picks();
+      const auto drawn = [&](int census, long long skip_from, long long skip_to, std::vector<std::uint8_t>& rgba) {
+#if !defined(_WIN32)
+        keel_view_begin(census, skip_from, skip_to);
+#endif
+        const gpu::Texture picture = app->draw(ew, eh, false);
+        if (overlay) overlay->draw(picture, ew, eh, touch.buttons(), touch.pad().buttons);
+        gfx->finish();
+        return gfx->read_rgba8(picture, rgba, true);
+      };
       std::vector<std::uint8_t> rgba;
-      if (gfx->read_rgba8(picture, rgba, true)) {
+      if (drawn(picks.empty() ? 0 : 1, 0, 0, rgba)) {
+        std::vector<std::string> replies;
+#if !defined(_WIN32)
+        const long long calls = keel_view_calls();
+        for (const auto& [x, y] : picks) {
+          std::string thing, why = "nothing the game draws is there";
+          if (x < 0 || y < 0 || x >= ew || y >= eh) {
+            why = "it's outside the " + std::to_string(ew) + "x" + std::to_string(eh) + " picture";
+          } else {
+            std::vector<std::uint8_t> again;
+            const long long call = keel_editor::pick_call(calls, keel_editor::pixel_at(rgba, ew, x, y), [&](long long from, long long to) {
+              return drawn(0, from, to, again) ? keel_editor::pixel_at(again, ew, x, y) : keel_editor::pixel_at(rgba, ew, x, y);
+            });
+            thing = keel_view_thing(call);
+          }
+          replies.push_back("at " + std::to_string(x) + " " + std::to_string(y) + " " + keel_editor::picked(editor->frames() + 1, at, ew, eh, thing, why));
+        }
+#endif
         keel_editor::cut_colours(rgba, depth, colours);
         editor->show(rgba, ew, eh, at, (long long)tape.size());
+        for (const std::string& r : replies) std::printf("%s\n", r.c_str());
+        if (!replies.empty()) std::fflush(stdout);
       }
       const auto end = Clock::now();
       draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());

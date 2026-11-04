@@ -19,6 +19,9 @@
 //                plays on as it was, so its digest doesn't change. It prints "class {JSON}" (the same as views.json's) or
 //                "Refused the class NAME: why". `C` alone says the class it draws as now. KEEL_EDITOR_CLASS or --class C at the
 //                start does the same (editor_view.hpp)
+//   ? 80 72      what's at that pixel of the picture, in its own size (a class view's is its machine's): it prints
+//                `at 80 72 {"frame":F,"tick":T,"width":W,"height":H,"id":..,"what":"draw","table":"Ship","module":..,"file":..,
+//                "line":..,"path":..,"row":2}`, or `"table": null` and why, answered in frame F, the one written with it
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
 // class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
@@ -89,6 +92,13 @@ class Link {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(tunings_, {});
   }
+  /** Pixels asked about since the last call, in the picture's own pixels. */
+  std::vector<std::pair<int, int>> picks() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(picks_, {});
+  }
+  /** The frames written so far: the last one's number. */
+  std::uint32_t frames() const { return frame_; }
   /** Classes asked for since the last call, in order: a name, or empty to ask which. */
   std::vector<std::string> classes() {
     std::lock_guard<std::mutex> l(lock_);
@@ -158,6 +168,11 @@ class Link {
           words >> name >> value;
           std::lock_guard<std::mutex> l(lock_);
           tunings_.emplace_back(name, value);
+        } else if (kind == "?") {
+          int x = 0, y = 0;
+          std::cin >> x >> y;
+          std::lock_guard<std::mutex> l(lock_);
+          picks_.emplace_back(x, y);
         } else if (kind == "C") {
           std::string rest, name;
           std::getline(std::cin, rest);
@@ -190,6 +205,7 @@ class Link {
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
   std::vector<std::string> classes_;
+  std::vector<std::pair<int, int>> picks_;
   std::string save_to_, open_from_, state_to_, state_from_;
   std::uint8_t* mem_ = nullptr;
   std::size_t size_ = 0;

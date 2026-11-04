@@ -80,6 +80,45 @@ export function views({ bin, scratch, check }) {
   check('views: a class the build can\'t draw as is refused, naming what it can', switched.some((l) => /^Refused the class nope: no class or machine called nope is in this build: it draws as tiles-8, tiles-16, early-3d, fixed-gpu, early-shaders, modern$/.test(l)), switched.join('\n'))
   const flagged = drive(['d'], {}, ['--class', 'early-3d'])
   check('views: --class C does what KEEL_EDITOR_CLASS does', JSON.parse(flagged[0]?.slice(6) ?? '{}').machine === 'n64', flagged.join('\n'))
+
+  // --- 2. What's at a pixel: `? X Y`, in each view's own picture. ---
+  const snap = (frames) => {
+    writeFileSync(join(dir, `snap-${frames}.replay.json`), JSON.stringify({ schema: 'molten-replay@1', entry: game, seed: 1, frames, inputs: [] }))
+    try { return JSON.parse(spawnSync(bin, ['snapshot', '--replay', join(dir, `snap-${frames}.replay.json`), '--json'], { encoding: 'utf8', env }).stdout) } catch { return null }
+  }
+  const at100 = snap(100)?.tables.find((t) => t.name === 'Ship')?.columns
+  // What's on top at a pixel, as the stand-in paints it: rows in order, each its big box (line 0) then its spark (line 1).
+  const topmost = (cls, w, h, px, py) => {
+    let found = null
+    for (let r = 0; r < (at100?.x.length ?? 0); r += 1) {
+      const boxes = [[0, at100.x[r], at100.y[r], 60], [1, at100.x[r] + 20, at100.y[r] + 20, 12]]
+      for (const [line, x, y, size] of boxes) {
+        if (line === 1 && cls !== 'modern') continue
+        if (px >= Math.trunc(x * w / 1000) && px < Math.trunc((x + size) * w / 1000) && py >= Math.trunc(y * h / 1000) && py < Math.trunc((y + size) * h / 1000)) found = { line, r }
+      }
+    }
+    return found
+  }
+  const sized = { 'tiles-8': [160, 144], 'early-3d': [320, 240], modern: [1280, 720] }
+  for (const [cls, [w, h]] of Object.entries(sized)) {
+    // The middle of each ship's spark, and of its big box away from the spark, and a corner nothing covers.
+    const spots = at100 ? at100.x.flatMap((x, r) => [[Math.trunc((x + 26) * w / 1000), Math.trunc((at100.y[r] + 26) * h / 1000)], [Math.trunc((x + 5) * w / 1000), Math.trunc((at100.y[r] + 50) * h / 1000)]]) : []
+    spots.push([w - 1, h - 1], [w + 5, 3])
+    const out = drive(['g 100', ...spots.map(([x, y]) => `? ${x} ${y}`), 'f', 'd'], { KEEL_EDITOR_CLASS: cls, KEEL_EDITOR_FRAMES: join(dir, `pick-${cls}.bin`) })
+    const replies = out.filter((l) => l.startsWith('at ')).map((l) => JSON.parse(l.split(' ').slice(3).join(' ')))
+    const want = spots.map(([x, y]) => (x < w && y < h ? topmost(cls, w, h, x, y) : null))
+    const got = replies.map((r) => (r.table === null ? null : { line: r.line === 20 ? 0 : 1, r: r.row }))
+    check(`views: on ${cls}, ? X Y names the ship and line on top there, in its own ${w}x${h} picture`, spots.length > 4 && JSON.stringify(got) === JSON.stringify(want) && want.filter(Boolean).length >= 3, JSON.stringify({ got, want }))
+    const thing = replies.find((r) => r.table !== null)
+    check(`views: on ${cls}, a reply has its frame, tick, size, table, row, module and source line`, thing?.frame === 1 && thing.tick === 100 && thing.width === w && thing.height === h && thing.table === 'Ship' && thing.module === 'views_game' && thing.file === 'game.mol' && thing.what === 'draw' && typeof thing.row === 'number', JSON.stringify(thing))
+    check(`views: on ${cls}, nothing there and outside the picture say so`, replies.at(-2)?.table === null && replies.at(-2).why === 'nothing the game draws is there' && replies.at(-1)?.why === `it's outside the ${w}x${h} picture`, JSON.stringify(replies.slice(-2)))
+    check(`views: on ${cls}, a pick leaves the frame and the digest as they were`, out.at(-1) === digests(runs.modern.out).split('|')[0] && readFileSync(join(dir, `pick-${cls}.bin`)).subarray(64).equals(readFileSync(join(dir, `frames-${cls}.bin`)).subarray(64)), out.at(-1))
+  }
+  const menu = drive(['g 150', '? 3 2', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'pick-menu.bin') })
+  const onMenu = (() => { try { return JSON.parse(menu.find((l) => l.startsWith('at 3 2 '))?.slice(7)) } catch { return null } })()
+  check('views: ? on a screen names the screen, its state and its line', onMenu?.what === 'screen' && onMenu.table === 'play' && onMenu.row === 0 && onMenu.path === 'Rest' && onMenu.line === 41, menu.join('\n'))
+  const gbcMenu = drive(['g 150', '? 1 1', 'f'], { KEEL_EDITOR_CLASS: 'tiles-8', KEEL_EDITOR_FRAMES: join(dir, 'pick-menu-gbc.bin') })
+  check('views: and tiles-8, which drops the screen, doesn\'t name it', gbcMenu.some((l) => l.startsWith('at 1 1 ') && !/"what": "screen"/.test(l)), gbcMenu.join('\n'))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

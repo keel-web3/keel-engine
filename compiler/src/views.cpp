@@ -117,12 +117,13 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
   std::map<std::pair<std::string, int>, const SupportRow*> rows;
   for (const SupportRow& r : grid.rows) rows.emplace(std::make_pair(r.path, r.line), &r);
 
-  std::string lines_json;
+  std::string lines_json, things;
   for (size_t i = 0; i < n; i += 1) {
     const ViewLine& l = views.lines[i];
-    lines_json += std::string(i ? ",\n    " : "\n    ") + "{\"id\": " + std::to_string(i) + ", \"what\": " + json_string(l.what) + ", \"table\": " + json_string(l.table) +
-                  ", \"module\": " + json_string(l.module->name) + ", \"file\": " + json_string(file_from(project, *l.decl, entry)) + ", \"line\": " + std::to_string(l.decl->span.line) +
-                  ", \"path\": " + json_string(l.path) + "}";
+    const std::string fields = "\"id\": " + std::to_string(i) + ", \"what\": " + json_string(l.what) + ", \"table\": " + json_string(l.table) + ", \"module\": " + json_string(l.module->name) +
+                               ", \"file\": " + json_string(file_from(project, *l.decl, entry)) + ", \"line\": " + std::to_string(l.decl->span.line) + ", \"path\": " + json_string(l.path);
+    lines_json += std::string(i ? ",\n    " : "\n    ") + "{" + fields + "}";
+    things += "    " + cpp_string(fields) + ",\n";
   }
 
   std::vector<Drawn> drawn;
@@ -206,11 +207,23 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
   header = "// molten_view.hpp: this play build's drawn lines, for the editor's class views. Written by the molten tools. Do not edit.\n"
            "// Every draw, show and screen asks mol_view::on first, with its line's id and row: a class view drops the lines its\n"
            "// pipeline drops. Nothing here is read by a step, so a view never changes the game. MOLTEN.md, \"Class views (EW)\".\n"
-           "#pragma once\n#include <cstddef>\n#include <cstdint>\n\nnamespace mol_view {\n\n"
+           "#pragma once\n#include <cstddef>\n#include <cstdint>\n"
+           "// A pick counts the calls one draw makes, keeps which line and row each was with `census`, and leaves out those from\n"
+           "// `skip_from` up to `skip_to`, to find the one that drew a pixel.\n"
+           "#include <vector>\n\nnamespace mol_view {\n\n"
            "inline constexpr int kLines = " + std::to_string(n) + ";\n"
            "// 1 for a line the class being drawn drops.\n"
-           "inline uint8_t dropped[kLines > 0 ? kLines : 1] = {};\n\n"
-           "inline bool on(int line, size_t row) {\n  (void)row;\n  return dropped[line] == 0;\n}\n\n}  // namespace mol_view\n";
+           "inline uint8_t dropped[kLines > 0 ? kLines : 1] = {};\n"
+           "inline long long calls = 0, skip_from = 0, skip_to = 0;\n"
+           "inline bool census = false;\n"
+           "struct Call {\n  int line;\n  size_t row;\n};\n"
+           "inline std::vector<Call> called;\n\n"
+           "inline bool on(int line, size_t row) {\n"
+           "  if (dropped[line] != 0) return false;\n"
+           "  const long long at = calls++;\n"
+           "  if (census) called.push_back({line, row});\n"
+           "  return at < skip_from || at >= skip_to;\n"
+           "}\n\n}  // namespace mol_view\n";
 
   std::string table;
   for (const Drawn& d : drawn) {
@@ -228,7 +241,9 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
          "#pragma once\n#include <cstring>\n#include <string>\n\n#include \"molten_view.hpp\"\n\nnamespace mol_view {\n\n"
          "struct Rules {\n  const char* name;\n  int width, height, depth, colours;\n  const char* drop;\n  const char* said;\n};\n"
          "inline const Rules kRules[] = {\n" + table + "};\n"
-         "inline const Rules* drawing = nullptr;\n\n}  // namespace mol_view\n\n"
+         "inline const Rules* drawing = nullptr;\n"
+         "// Each line's id, what it is, its table and module, and where it's written.\n"
+         "inline const char* const kThings[] = {\n" + things + "    \"\"};\n\n}  // namespace mol_view\n\n"
          "extern \"C\" int keel_view_class(const char* name, const char** said) {\n"
          "  for (const mol_view::Rules& r : mol_view::kRules) {\n"
          "    if (std::strcmp(r.name, name) != 0) continue;\n"
@@ -241,6 +256,19 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
          "  why = std::string(\"no class or machine called \") + name + \" is in this build: it draws as " + names + "\";\n"
          "  *said = why.c_str();\n"
          "  return 0;\n"
+         "}\n"
+         "extern \"C\" void keel_view_begin(int census, long long skip_from, long long skip_to) {\n"
+         "  mol_view::calls = 0, mol_view::census = census != 0, mol_view::skip_from = skip_from, mol_view::skip_to = skip_to;\n"
+         "  if (census != 0) mol_view::called.clear();\n"
+         "}\n"
+         "extern \"C\" long long keel_view_calls() { return mol_view::calls; }\n"
+         "// The line and row a census call drew, as JSON fields: id, what, table, module, file, line, path and row. Empty if none.\n"
+         "extern \"C\" const char* keel_view_thing(long long call) {\n"
+         "  static std::string out;\n"
+         "  if (call < 0 || call >= (long long)mol_view::called.size()) return \"\";\n"
+         "  const mol_view::Call& c = mol_view::called[size_t(call)];\n"
+         "  out = std::string(mol_view::kThings[c.line]) + \", \\\"row\\\": \" + std::to_string(c.row);\n"
+         "  return out.c_str();\n"
          "}\n"
          "extern \"C\" void keel_view_size(int* width, int* height, int* depth, int* colours) {\n"
          "  const mol_view::Rules* r = mol_view::drawing;\n"
