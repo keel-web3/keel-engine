@@ -185,6 +185,11 @@ extern "C" __attribute__((weak)) void keel_tune_apply() {}
 extern "C" __attribute__((weak)) void keel_tune_clear() {}
 extern "C" __attribute__((weak)) const char* keel_tunings() { return ""; }
 extern "C" __attribute__((weak)) const char* keel_tune_source() { return ""; }
+// A play build of a game with a level defines this in its molten_level_link.hpp.
+extern "C" __attribute__((weak)) int keel_level(const char*, const char** said) {
+  *said = "Refused the level: this build takes no level: build a game with a `level` line with --play";
+  return 0;
+}
 #endif
 
 int main(int, char**) {
@@ -493,6 +498,16 @@ int main(int, char**) {
       for (const auto& [name, value] : editor->tunings()) {
         const char* said = "";
         if (keel_tune(name.c_str(), value.c_str(), &said) != 0) retune = true;
+        std::printf("%s\n", said);
+        std::fflush(stdout);
+      }
+      // A level, like a tuning, plays from tick 0 at the next g.
+      for (const std::string& file : editor->levels()) {
+        std::ifstream in(file, std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        const char* said = "Refused the level: can't read it";
+        if (in && keel_level(text.str().c_str(), &said) != 0) retune = true;
         std::printf("%s\n", said);
         std::fflush(stdout);
       }

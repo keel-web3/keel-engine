@@ -4,6 +4,7 @@
 // write to part of a struct or list makes a new one and everything else can share.
 #include "project_file.hpp"
 #include "lower_ts.hpp"
+#include "level.hpp"
 #include "tunables.hpp"
 
 #include <regex>
@@ -2300,7 +2301,18 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   all([&](World& w) {
     for (const std::string& line : w.always) code += "  " + line + "\n";
   });
-  code += "}\n\nfunction begin(w" + any + ", seed" + any + ") {\n";
+  // A game with a level: its placed things spawn first, then `event begin` runs.
+  bool level = false;
+  std::vector<std::string> spawnable;
+  for (const auto& m : order) {
+    for (const DeclP& d : m->decls) level = level || (d.get() == project.level_decl && !project.level_text.empty());
+  }
+  all([&](World& w) {
+    for (const Entry& e : w.spawns) spawnable.push_back(e.name);
+  });
+  code += "}\n\n";
+  if (level) code += level_runtime_ts(project, spawnable, typed);
+  code += "function begin(w" + any + ", seed" + any + ") {\n" + (level ? "  level_start(w, level_text$)\n" : "");
   all([&](World& w) {
     for (const std::string& line : w.begin) code += "  " + line + "\n";
   });

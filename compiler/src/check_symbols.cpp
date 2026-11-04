@@ -5,6 +5,7 @@
 #include "checker.hpp"
 #include "weights.hpp"
 #include "format.hpp"
+#include "level.hpp"
 
 namespace molten {
 
@@ -28,6 +29,7 @@ void Checker::run() {
   for (auto& m : p_.modules) check_module(*m);
   const_cycles();
   check_weights(p_, d_);
+  check_game_level(p_, d_);
 }
 
 void Checker::declare(NameTable& table, Decl& d) {

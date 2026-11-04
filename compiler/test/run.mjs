@@ -2257,5 +2257,133 @@ if (!fast) {
   check('tunables: TS says the same lines', JSON.stringify(web.filter((l) => /^(Tuned|Refused)/.test(l))) === JSON.stringify(said.filter((l) => /^(Tuned|Refused)/.test(l))), web.join('\n'))
 }
 
+// --- Levels (M15): a game starts on its `level` file, `molten level edit` changes it one undoable op at a time, and `level FILE` reaches a playing build. ---
+
+{
+  const dir = join(scratch, 'levels')
+  const game = join(dir, 'game')
+  cpSync(join(compiler, 'examples/skirmish'), game, { recursive: true })
+  const level = join(game, 'skirmish.level.json')
+  const entry = join(game, 'skirmish.mol')
+  const run = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: compiler, env: { ...process.env, MOLTEN_PATH: '', KEEL_CATALOG: '' } })
+  const json = (r) => { try { return JSON.parse(r.stdout) } catch { return null } }
+  // Every file the level is: itself and its chunk files, by path under the game's folder.
+  const files = (root = game) => {
+    const out = {}
+    const walk = (d) => { for (const f of readdirSync(d, { withFileTypes: true })) f.isDirectory() ? walk(join(d, f.name)) : (out[relative(root, join(d, f.name))] = readFileSync(join(d, f.name), 'utf8')) }
+    walk(root)
+    return JSON.stringify(out)
+  }
+  const edit = (op, at = level) => json(run('level', 'edit', at, typeof op === 'string' ? op : JSON.stringify(op), '--json'))
+
+  check('levels: the example checks clean', run('check', entry, '--json').status === 0 && run('level', 'check', level, '--json').status === 0, run('level', 'check', level, '--json').stdout.slice(0, 400))
+  const palette = json(run('level', 'palette', '--entry', entry, '--json'))
+  const ids = (palette?.generators ?? []).map((g) => g.id)
+  check('levels: the palette lists the three wired generators, from the catalog', palette?.schema === 'molten-level-palette@1' && ['keel/biome:relief', 'keel/flora:scatter', 'keel/terrain:bridges'].every((id) => ids.includes(id)), JSON.stringify(ids))
+  check('levels: palette generators carry category, typed params, biomes and where they run', (palette?.generators ?? []).every((g) => g.category && g.version && Array.isArray(g.params) && Array.isArray(g.biomes) && (g.runs === 'native' || g.runs === 'browser only')), JSON.stringify(palette?.generators?.[0]))
+  check('levels: the palette groups by biome and by category', palette?.byCategory?.flora?.includes('keel/flora:scatter') && palette?.byBiome?.taiga?.includes('keel/flora:scatter') && palette?.biomes?.includes('meadow'), JSON.stringify([palette?.byCategory, Object.keys(palette?.byBiome ?? {})]))
+  check('levels: the palette names the game\'s kinds a level can place', JSON.stringify(palette?.kinds?.map((k) => k.name ?? k)) === JSON.stringify(['Unit', 'Tower']) || (palette?.kinds ?? []).length === 2, JSON.stringify(palette?.kinds))
+
+  // Each op, then its inverse: the second gives back every file's bytes, chunk files included.
+  const original = files()
+  const ops = [
+    { op: 'move', kind: 'Unit', key: 1, at: [12, 9.5] },
+    { op: 'place', kind: 'Unit', key: 3, owner: 2, at: [40, 30], fields: { hp_max: 20 } },
+    { op: 'delete', kind: 'Tower', key: 10 },
+    { op: 'set-field', kind: 'Unit', key: 2, field: 'hp_max', value: 99 },
+    { op: 'set-field', kind: 'Unit', key: 2, field: 'owner', value: 1 },
+    { op: 'place', id: 'south_woods', gen: 'keel/flora:scatter', seed: 4, region: 'woods', density: 3, params: { plant: 'fir' } },
+    { op: 'set-field', id: 'north_woods', field: 'params.spacing', value: 2.5 },
+    { op: 'set-field', id: 'north_woods', field: 'seed', value: 99 },
+    { op: 'delete', id: 'river_bridges' },
+    { op: 'region', name: 'camp', rect: [40, 30, 48, 36] },
+    { op: 'region', name: 'gate', rect: [28, 20, 36, 28] },
+    { op: 'region', name: 'gate', remove: true },
+    { op: 'region', name: 'woods', rect: [0, 0, 20, 20], biome: 2 },
+    { op: 'paint', layer: 'biome', cells: [[3, 3, 1], [40, 40, 1], [33, 2, 2]] },
+    { op: 'layer', name: 'height', fill: 0 },
+  ]
+  for (const op of ops) {
+    const did = edit(op)
+    const changed = files()
+    const undo = did?.ok ? edit(did.inverse) : null
+    check(`levels: ${op.op} applies and changes the level`, did?.ok === true && did.changed === true && changed !== original, JSON.stringify(did).slice(0, 400))
+    check(`levels: ${op.op}'s inverse gives back the bytes`, undo?.ok === true && files() === original, JSON.stringify([op, did?.inverse, undo]).slice(0, 600))
+  }
+  const paint = edit({ op: 'paint', layer: 'biome', cells: [[40, 40, 1]] })
+  check('levels: a stroke writes only the chunks it touches', JSON.stringify(paint?.files.map((f) => relative(game, f))) === JSON.stringify(['skirmish.level.json', 'skirmish.chunks/biome/1_1.hex']), JSON.stringify(paint?.files))
+  edit(paint?.inverse ?? '{}')
+  check('levels: painting back to the fill removes the chunk file', files() === original && !existsSync(join(game, 'skirmish.chunks/biome/1_1.hex')))
+
+  // Refusals leave every file as it was, and name the problem.
+  const refusals = [
+    [{ op: 'place', kind: 'Unit', key: 4, owner: 9, at: [1, 1], fields: { hp_max: 1 } }, 'MOL0801'],
+    [{ op: 'place', kind: 'Tank', key: 4, at: [1, 1] }, 'MOL0802'],
+    [{ op: 'set-field', kind: 'Unit', key: 1, field: 'hp_max', value: 300 }, 'MOL0803'],
+    [{ op: 'move', kind: 'Unit', key: 77, at: [1, 1] }, 'MOL0805'],
+    [{ op: 'place', id: 'tunnels', gen: 'keel/terrain:tunnels', seed: 1, at: [2, 2] }, 'MOL0806'],
+    [{ op: 'set-field', id: 'north_woods', field: 'version', value: '0.0.1' }, 'MOL0807'],
+    [{ op: 'paint', layer: 'biome', cells: [[1, 1, 9]] }, 'MOL0801'],
+    [{ op: 'region', name: 'woods', remove: true }, 'MOL0801'],
+    ['{"op": "move"', 'MOL0805'],
+  ]
+  for (const [op, code] of refusals) {
+    const r = edit(op)
+    check(`levels: a refused ${op.op ?? 'bad op'} (${code}) leaves the files as they were`, r?.ok === false && files() === original && r.diagnostics.some((d) => d.code === code), JSON.stringify(r).slice(0, 400))
+  }
+
+  // An existing problem doesn't block an edit; only a new one does.
+  const worn = join(dir, 'worn')
+  cpSync(game, worn, { recursive: true })
+  const wornLevel = join(worn, 'skirmish.level.json')
+  writeFileSync(wornLevel, readFileSync(wornLevel, 'utf8').replace('"version": "0.1.0", "seed": 7', '"version": "0.0.1", "seed": 7'))
+  const onWorn = edit({ op: 'move', kind: 'Unit', key: 1, at: [7, 7] }, wornLevel)
+  check('levels: a problem the level had doesn\'t refuse an unrelated edit', onWorn?.ok === true, JSON.stringify(onWorn).slice(0, 400))
+  check('levels: level check reports the pinned old version', json(run('level', 'check', wornLevel, '--json'))?.diagnostics?.some((d) => d.code === 'MOL0807'))
+
+  // The game: placed things are spawned at tick 0, the same on C++ and TS, and the level is in the source digest.
+  const ticks = 60
+  const replayOf = (folder, engine = []) => {
+    writeFileSync(join(folder, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'skirmish.mol', seed: 1, frames: ticks, inputs: [] }))
+    try { return JSON.parse(run('replay', join(folder, 'run.replay.json'), '--json', ...engine).stdout).digest } catch { return null }
+  }
+  const moved = join(dir, 'moved')
+  cpSync(game, moved, { recursive: true })
+  const move = { op: 'move', kind: 'Unit', key: 1, at: [20, 9] }
+  edit(move, join(moved, 'skirmish.level.json'))
+  const before = replayOf(game)
+  const after = replayOf(moved)
+  check('levels: a level edit changes the game', before && after && before !== after, JSON.stringify([before, after]))
+  check('levels: TS spawns the level as C++ does', replayOf(game, ['--engine', 'ts']) === before && replayOf(moved, ['--engine', 'ts']) === after)
+  const step = json(run('step', entry, '--ticks', '1', '--json'))
+  check('levels: the placed rows are there at tick 1', JSON.stringify(step).includes('"Unit"') && JSON.stringify(step).includes('"Tower"'), JSON.stringify(step).slice(0, 300))
+
+  // A play build takes `level FILE` the way it takes `v`, and the next g plays the edited level from tick 0.
+  const build = (...a) => run('build', ...a, '--json')
+  const cpp = build('--target', 'cpp', '--play', entry, '-o', join(dir, 'cpp'))
+  const ts = build('--target', 'ts', '--play', entry, '-o', join(dir, 'ts'))
+  check('levels: cpp and ts play builds', cpp.status === 0 && ts.status === 0 && existsSync(join(dir, 'cpp/molten_level_link.hpp')), (cpp.stdout + cpp.stderr + ts.stdout).slice(0, 600))
+  copyFileSync(join(here, 'levels/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  check('levels: the C++ play build compiles in a host', host.status === 0, host.stderr.slice(0, 600))
+  const broken = join(dir, 'broken.level.json')
+  writeFileSync(broken, readFileSync(level, 'utf8').replace('"kind": "Tower"', '"kind": "Tank"'))
+  const lines = [`g ${ticks}`, 'd', `level ${join(moved, 'skirmish.level.json')}`, `g ${ticks}`, 'd', `level ${broken}`, `g ${ticks}`, 'd', `level ${level}`, `g ${ticks}`, 'd']
+  const drive = (command, a, cwd) => spawnSync(command, a, { encoding: 'utf8', cwd, input: lines.join('\n') + '\n' }).stdout.trim().split('\n')
+  const said = drive(join(dir, 'cpp/host'), [], join(dir, 'cpp'))
+  const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
+  check('levels: a play build plays its level as the shipping one', digests[0] === before, JSON.stringify([digests, before]))
+  check('levels: `level FILE` then g gives a fresh build\'s digest of the edited level', digests[1] === after, JSON.stringify([digests, after]))
+  check('levels: a refused level changes nothing', digests[2] === after && said.some((l) => l.startsWith('Refused the level: ') && l.includes('Tank')), said.join('\n'))
+  check('levels: the original level plays as it did', digests[3] === before, JSON.stringify(digests))
+  check('levels: a taken level says so', said.filter((l) => l === 'Took the level: it plays from tick 0 at the next g').length === 2, said.join('\n'))
+  const web = drive(process.execPath, ['--no-warnings', join(here, 'levels/drive.mjs'), join(dir, 'ts')], dir)
+  check('levels: TS level_set gives the same digests and lines as C++', JSON.stringify(web) === JSON.stringify(said), JSON.stringify([web, said]))
+
+  // A shipping build has no link, and a game with no level is as it was: the tunables goldens above hold that.
+  const ship = build('--target', 'cpp', entry, '-o', join(dir, 'ship'))
+  check('levels: a shipping build has no level link', ship.status === 0 && !existsSync(join(dir, 'ship/molten_level_link.hpp')) && !readdirSync(join(dir, 'ship')).some((f) => readFileSync(join(dir, 'ship', f), 'utf8').includes('keel_level')))
+}
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

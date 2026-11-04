@@ -383,6 +383,8 @@ std::string format_header(const Decl& d) {
       return "target " + d.name + (d.filter.empty() ? "" : " " + d.filter);
     case DK::Require:
       return "require " + d.name;
+    case DK::LevelFile:
+      return "level " + d.label;
     case DK::Fix: {
       std::string out = "fix " + format_expr(*d.value);
       if (d.target) out += " = " + format_expr(*d.target);

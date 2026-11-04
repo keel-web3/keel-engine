@@ -28,6 +28,7 @@
 #include "target_tools.hpp"
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
+#include "level.hpp"
 #include "numbers.hpp"
 #include "weights.hpp"
 
@@ -115,7 +116,14 @@ static const char* const kHelp =
     "molten play TARGET ROM --frames FILE [--entry ENTRY] [--json]   its tester, live, for the editor's viewport: frames into\n"
     "                                           FILE and keys and tapes on stdin, as a desktop build with KEEL_EDITOR_FRAMES; a tape\n"
     "                                           it saves is a replay of ENTRY\n"
-    "molten codes [--json]                      the diagnostics catalog\n";
+    "molten codes [--json]                      the diagnostics catalog\n"
+    "molten level check LEVEL [--entry E] [--json]   a molten-level@1 file against the game's kinds and types, the catalog's\n"
+    "                                           generators and biomes, and its chunk digests; E defaults to molten.json's entry\n"
+    "molten level edit LEVEL OP [--entry E] [--json]   one op, as JSON (or @FILE, or - for stdin): place, move, delete, set-field,\n"
+    "                                           region, layer or paint. One undo step: it answers with the op that undoes it, is\n"
+    "                                           refused when it brings a new problem, and writes nothing then\n"
+    "molten level palette [--entry E] [--json]  what a level can place: the catalog's generators by biome and category, with\n"
+    "                                           their params, and the game's kinds with their fields\n";
 
 Args parse_args(int argc, char** argv) {
   Args a;
@@ -813,5 +821,6 @@ int main(int argc, char** argv) {
   if (command == "agents") return run_agents(args);
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);
+  if (command == "level") return run_level(args);
   return usage("unknown command " + command, args.json);
 }

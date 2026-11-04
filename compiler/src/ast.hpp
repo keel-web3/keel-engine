@@ -118,6 +118,7 @@ enum class DK {
   Fix, Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
   Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
+  LevelFile,  // `level "arena.level.json"`: the molten-level@1 file the game starts on. label is the path with quotes.
 };
 
 struct Param {

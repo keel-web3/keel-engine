@@ -10,6 +10,7 @@
 
 #include "format.hpp"
 #include "json.hpp"
+#include "level.hpp"
 #include "tunables.hpp"
 #include "types.hpp"
 #include "vector_file.hpp"
@@ -122,6 +123,9 @@ class Lowering {
   LoweredCpp run() {
     std::string source = base_name(project_.files[module_.file].path);
     source_ = source;
+    for (DeclP& d : module_.decls) {
+      if (d.get() == project_.level_decl && !project_.level_text.empty()) world_.level = true, world_.level_text = project_.level_text;
+    }
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;
       if (d->kind == DK::Const) piece_const(*d);
@@ -1775,6 +1779,7 @@ class Lowering {
       spawns_ += "// Starts a row of " + kind.name + ".\ninline void spawn_" + kind.name + "(" + table + "& t" + (state ? "" : ", const " + kind.name + "New& n") + ") {\n  const size_t r = t.count;\n  (void)r;\n" + body + "  t.count += 1;\n}\n\n";
       if (!state) {
         world_.spawns.push_back({kind.name, namespace_of(module_.name) + "::" + kind.name + "New n{};\n    mol::from_json(j, n);\n    " + namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ", n);"});
+        if (std::string entry = level_kind_cpp(kind); !entry.empty()) world_.level_kinds.push_back(entry);
       }
       if (state) world_.start.push_back(namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ");");
     } catch (const Unsupported& u) {
@@ -2561,7 +2566,17 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.always) out += "  " + line + "\n";
   }
-  out += "}\n\n// The run's seed, to whatever handles `event begin`.\ninline void begin(World& w, uint32_t seed) {\n  (void)w;\n  (void)seed;\n";
+  // A game with a level: its placed things spawn first, then `event begin` runs.
+  std::string level_text;
+  std::vector<std::string> level_kinds;
+  bool level = false;
+  for (Module* m : order) {
+    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text;
+    level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
+  }
+  out += "}\n\n";
+  if (level) out += level_runtime_cpp(level_text, level_kinds);
+  out += std::string("// The run's seed, to whatever handles `event begin`.\ninline void begin(World& w, uint32_t seed) {\n  (void)w;\n  (void)seed;\n") + (level ? "  level_start(&w, level_text());\n" : "");
   for (Module* m : order) {
     if (!lowered[m].world.begin.empty()) out += "  " + lowered[m].world.begin + "\n";
   }

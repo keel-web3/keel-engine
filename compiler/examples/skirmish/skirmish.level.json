@@ -1,0 +1,41 @@
+{
+  "schema": "molten-level@1",
+  "size": [64, 48],
+  "biomes": [
+    {"id": 1, "name": "taiga"},
+    {"id": 2, "name": "meadow"}
+  ],
+  "teams": [
+    {"id": 1, "name": "North"},
+    {"id": 2, "name": "South"}
+  ],
+  "players": [
+    {"id": 1, "name": "Red", "team": 1, "start": [4, 4]},
+    {"id": 2, "name": "Blue", "team": 2, "start": [58, 42]}
+  ],
+  "things": [
+    {"kind": "Tower", "key": 10, "owner": 1, "at": [10, 10], "fields": {"range": 6}},
+    {"kind": "Unit", "key": 1, "owner": 1, "at": [6, 5.5], "fields": {"hp_max": 50}},
+    {"kind": "Unit", "key": 2, "owner": 2, "at": [56, 40], "fields": {"hp_max": 40}}
+  ],
+  "gens": [
+    {"id": "north_woods", "gen": "keel/flora:scatter", "version": "0.1.0", "seed": 7, "region": "woods", "density": 12, "params": {"plant": "holly"}},
+    {"id": "river_bridges", "gen": "keel/terrain:bridges", "version": "0.1.0", "seed": 1, "at": [32, 24]}
+  ],
+  "regions": [
+    {"name": "gate", "polygon": [[30, 20], [34, 20], [34, 28], [30, 28]]},
+    {"name": "woods", "rect": [0, 0, 32, 16], "biome": 1}
+  ],
+  "terrain": {
+    "gen": "keel/biome:relief",
+    "version": "0.1.0",
+    "seed": 3,
+    "params": {"biome": "meadow"},
+    "layers": [
+      {"name": "biome", "fill": 2, "chunks": [
+        {"at": [0, 0], "digest": "c3f52ac72919fa0a"},
+        {"at": [1, 0], "digest": "9fbacb330d063648"}
+      ]}
+    ]
+  }
+}

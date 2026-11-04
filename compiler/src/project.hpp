@@ -91,6 +91,10 @@ struct Project {
   // Filled by the checker: each whole-number const whose value a fold read, for a range, a proof or a check. A play build
   // keeps these folded, since what was proved holds for that value only.
   std::set<const Decl*> folded_consts;
+  // The game's `level "FILE"` line, filled by the checker: the file, its text as read, and the line. A build embeds the
+  // text and spawns its placed things at tick 0, and a replay's source digest covers it.
+  std::string level_path, level_text;
+  const Decl* level_decl = nullptr;
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
   std::unique_ptr<Types> types;

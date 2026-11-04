@@ -4,6 +4,7 @@
 #include "lower_ts.hpp"
 #include "target.hpp"
 #include "tunables.hpp"
+#include "level.hpp"
 
 #include <unistd.h>
 
@@ -63,6 +64,8 @@ void trim_cache(const fs::path& dir) {
 std::string source_digest(const Project& project, const std::string& host) {
   std::vector<std::string> parts;
   for (const SourceFile& f : project.files) parts.push_back(base_name(f.path) + "\n" + f.text);
+  // The level a game starts on is source too: a changed map is a changed game.
+  if (project.level_decl != nullptr) parts.push_back(base_name(project.level_path) + "\n" + project.level_text);
   std::sort(parts.begin(), parts.end());
   std::string all = host;
   for (const std::string& p : parts) all += "\n" + p;
@@ -164,6 +167,11 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     tune_headers_cpp(project, listed, modules, out.source, files["molten_tune.hpp"], files["molten_tune_link.hpp"]);
     out.tunables = tunables_json(project, listed, entry, out.source);
     main_text += "#include \"molten_tune_link.hpp\"\n";
+    // A game with a level takes `level FILE` too.
+    if (project.level_decl != nullptr && !project.level_text.empty()) {
+      files["molten_level_link.hpp"] = kLevelLinkCpp;
+      main_text += "#include \"molten_level_link.hpp\"\n";
+    }
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
   files["game.cpp"] = main_text + kRunMain;

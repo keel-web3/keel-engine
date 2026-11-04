@@ -103,6 +103,9 @@ struct WorldParts {
   std::vector<std::string> draws;
   std::string box;  // This module's Outbox type, or empty.
   std::string box_name;
+  bool level = false;                    // The game's `level` line is in this module, and project.level_text is its text.
+  std::string level_text;
+  std::vector<std::string> level_kinds;  // level_kind_cpp of each kind this module can spawn.
 };
 
 // One number in the source, as a probe build knows it.
