@@ -1,0 +1,15 @@
+// pass: a chain of from ends at a kind with none
+module fixture
+
+kind Unit {
+  key id: u32
+  var hp: u8 = 40
+}
+
+kind Marine from Unit {
+  hp += 5
+}
+
+kind Medic from Marine {
+  hp *= 2
+}

@@ -32,6 +32,7 @@
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
 #include "level.hpp"
+#include "tables.hpp"
 #include "ui_layer.hpp"
 #include "triggers.hpp"
 #include "numbers.hpp"
@@ -161,7 +162,8 @@ static const char* const kHelp =
     "molten edit ENTRY OP [--json]              one op on the source, through fmt, checked first, answered with the op that undoes\n"
     "                                           it: add-trigger, remove-trigger, set-trigger, add-condition, set-condition,\n"
     "                                           remove-condition, add-action, remove-action, set-argument, connect, disconnect,\n"
-    "                                           and the level ops, sent to the game's level\n"
+    "                                           the object editor's copy-as-custom, set-field (no key or id), reset-field, rename,\n"
+    "                                           remove-kind, add-kind and restore-field, and the level ops, sent to the game's level\n"
     "molten assets [ENTRY] [--thumbnail ID] [--json]   what the editor's asset browser lists, molten-assets@1: recipes, parts,\n"
     "                                           the catalog's generators, files and the level's things, each with an id, kind, file:line\n"
     "                                           and a thumbnail path. --thumbnail ID draws that one (molten see, iso), lazily, into\n"
@@ -175,7 +177,9 @@ static const char* const kHelp =
     "molten import --watch DIR [--every MS] [--json]   imports what's new or stale under DIR, then each change to a file\n"
     "                                           or its sidecar, as keel-import@1 lines: watch, ready, imported, failed, removed\n"
     "molten graph [ENTRY] [--json]              the logic graph: kinds, states, flows (screens), rules, ons and actions by id, with\n"
-    "                                           their spans, and the reads, writes, spawns, sends and transitions between them\n";
+    "                                           their spans, and the reads, writes, spawns, sends, transitions, froms and refers\n"
+    "molten table [ENTRY] [KIND] [--json]       the object editor's tables, molten-table@1: each kind's fields with type, range,\n"
+    "                                           value and origin (base, override or level), its placed rows, and the from tree\n";
 
 Args parse_args(int argc, char** argv) {
   Args a;
@@ -908,6 +912,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "triggers") return run_triggers(args);
   if (command == "edit") return run_edit(args);
   if (command == "graph") return run_graph(args);
+  if (command == "table") return run_table(args);
   if (command == "assets") return run_assets(args);
   if (command == "import") return run_import(args);
   return usage("unknown command " + command, args.json);

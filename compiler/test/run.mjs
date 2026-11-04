@@ -3136,5 +3136,9 @@ await (await import('./import/checks.mjs')).default({ bin, scratch, check, compi
 
 await (await import('./ui/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Data tables (M21): `from`, `molten table`, the object editor's edit ops, tunables. tables/checks.mjs. ---
+
+await (await import('./tables/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

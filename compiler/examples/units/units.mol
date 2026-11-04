@@ -1,0 +1,76 @@
+// M21: data tables. A base unit and two units made from it, two buildings, an ability and an upgrade. A derived kind
+// lists only what it changes: set, add, multiply, then clamp. The tech tree is plain fields: a Tech value names a kind.
+// `molten table units.mol --json` is the object editor's view of it, and `molten graph` draws its from and refers edges.
+module units
+
+const UNIT_HP: u8 = 40
+const UNIT_SPEED: f64 = 0.25
+
+type Tech = none | Barracks | Academy | Marine | Firebat | Stim | Plating
+
+kind Barracks {
+  key id: u32
+  in owner: u8
+  in x: f64
+  in y: f64
+
+  var hp: u16 = 1000
+  var cost: u16 = 150
+  var needs: Tech = none
+}
+
+kind Academy from Barracks {
+  hp = 600
+  cost = 125
+  needs = Barracks
+}
+
+kind Soldier {
+  key id: u32
+  in owner: u8
+  in start_x: f64
+  in start_y: f64
+
+  var x: f64 = start_x
+  var y: f64 = start_y
+  var hp: u8 = UNIT_HP
+  var armor: u8 = 0
+  var speed: f64 = UNIT_SPEED
+  var cost: u16 = 50
+  var needs: Tech = Barracks
+
+  rule walk {
+    x = x + speed
+  }
+}
+
+kind Marine from Soldier {
+  hp += 5
+}
+
+kind Firebat from Soldier {
+  hp *= 2
+  hp in 1..90
+  armor = 1
+  speed *= 0.8
+  cost = 100
+  needs = Academy
+}
+
+// An ability: what it costs, how long it waits, who has it and what it needs.
+kind Stim {
+  key id: u32
+  var cost: u16 = 100
+  var cooldown: u16 = 600
+  var unit: Tech = Marine
+  var needs: Tech = Academy
+}
+
+// An upgrade: armour for one unit, bought at a building.
+kind Plating {
+  key id: u32
+  var adds: u8 = 1
+  var cost: u16 = 150
+  var upgrades: Tech = Firebat
+  var needs: Tech = Academy
+}

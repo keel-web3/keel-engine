@@ -1,0 +1,10 @@
+// expect: MOL1002 line 8
+module fixture
+
+kind Marine from Medic {
+  key id: u32
+}
+
+kind Medic from Marine {
+  key id: u32
+}

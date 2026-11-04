@@ -1,0 +1,77 @@
+// Fields, consts and an event field named after C++ and C keywords: the C++ build names each with a trailing `_`, so
+// it compiles, and every other build keeps the name. A tech link is the case that found it: `var requires: Tech`.
+module words
+
+type Tech = none | Gate | Unit
+
+event bump { delete: u8 }
+
+const alignas: u8 = 3
+
+kind Gate {
+  key id: u32
+  var requires: Tech = none
+}
+
+kind Unit {
+  key id: u32
+  in friend: u8
+  var requires: Tech = Gate
+  var virtual: u8 = alignas
+  var delete: u8 = 0
+  var concept: u16 = 0
+  var register: u8 = 1
+  let decltype = virtual + register
+
+  rule tick {
+    concept = concept + u16(decltype)
+    requires = Unit
+  }
+
+  on bump(b) {
+    delete = delete + min(b.delete, 9)
+  }
+}
+
+state play {
+  var started: bool = false
+
+  rule begin when !started {
+    spawn Gate { id: 1 }
+    spawn Unit { id: 2, friend: 4 }
+    started = true
+  }
+}
+
+// The GBC's C has its own keywords (`register`, `volatile`, `signed`): its build names them the same way.
+target gbc {
+  kind Gate whole {
+    key id: u8
+    keep gbc 2
+    var requires: Tech = none
+  }
+
+  kind Unit whole {
+    key id: u8
+    keep gbc 4
+    in friend: u8
+    var requires: Tech = Gate
+    var register: u8 = 1
+    var volatile: u8 = 0
+    var signed: u8 = 2
+
+    rule tick {
+      volatile = min(volatile + register + signed, 9)
+    }
+  }
+
+  state play whole {
+    var started: bool = false
+
+    rule begin when !started {
+      spawn Gate { id: 1 }
+      spawn Unit { id: 2, friend: 4 }
+      started = true
+    }
+  }
+}

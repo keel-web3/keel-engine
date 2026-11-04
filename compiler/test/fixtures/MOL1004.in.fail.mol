@@ -1,0 +1,11 @@
+// expect: MOL1004 line 10
+module fixture
+
+kind Unit {
+  key id: u32
+  in seed: u32
+}
+
+kind Marine from Unit {
+  seed = 3
+}

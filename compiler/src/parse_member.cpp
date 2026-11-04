@@ -61,6 +61,32 @@ DeclP Parser::named_value(DK kind) {
   return d;
 }
 
+// An override in a block with a `from`: a name, then =, +=, *= or in. No member word is ever followed by one of those.
+bool Parser::override_here() const {
+  if (cur().kind != Tok::Ident) return false;
+  const Token& next = next_token();
+  if (next.kind == Tok::Ident) return next.text == "in";
+  return next.kind == Tok::Punct && (next.text == "=" || next.text == "+=" || next.text == "*=" || next.text == "-=" || next.text == "/=");
+}
+
+DeclP Parser::override_decl() {
+  DeclP d = make_decl(DK::Override);
+  d->name = expect_ident("a field name");
+  d->span = join(d->span, prev().span);
+  if (accept_word("in")) {
+    d->how = "in";
+    d->value = binary_level(kCompareLevel + 1);
+    expect("..", "a clamp reads `hp in 10..60`");
+    d->else_value = binary_level(kCompareLevel + 1);
+    return d;
+  }
+  if (!is("=") && !is("+=") && !is("*=")) fail(Code::MOL0110, cur().span, "an override sets, adds, multiplies or clamps: `hp = 45`, `hp += 5`, `hp *= 2` or `hp in 10..60`");
+  d->how = cur().text;
+  advance();
+  d->value = expression();
+  return d;
+}
+
 DeclP Parser::rule_decl() {
   DeclP d = make_decl(DK::Rule);
   d->name = expect_ident("a rule name");

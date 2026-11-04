@@ -53,6 +53,10 @@ std::string param_list(const std::vector<Param>& params) {
   return out;
 }
 
+// ` from BASE`, as fmt writes it. Elsewhere a derived block reads as the plain one it expands to: the comments and ids a
+// lowering writes are the same bytes as for the block written out by hand, and a piece's path doesn't move with its base.
+std::string from_text(const Decl& d) { return d.base.empty() || !g_writing ? "" : " from " + d.base; }
+
 std::string clause_text(const Decl& d) {
   std::string out;
   if (d.at) out += " at " + format_expr(*d.at);
@@ -158,7 +162,7 @@ class Writer {
 
   void braces(const Decl& d, int depth) {
     raw(pad(depth) + mark_ + format_header(d) + " {\n");
-    bool first = decls(d.members, depth + 1);
+    bool first = decls(d.expanded ? d.written : d.members, depth + 1);
     comments(d.closing, depth + 1, first);
     raw(pad(depth) + "}");
     tail(d);
@@ -376,7 +380,7 @@ std::string format_header(const Decl& d) {
       if (d.shader) return "shader " + d.name + params + " -> " + format_type(*d.ret) + (d.level != 1 ? " level " + std::to_string(d.level) : "");
       return std::string(d.stub ? "stub " : "") + "fn " + d.name + params + " -> " + format_type(*d.ret);
     case DK::Recipe:
-      return "recipe " + d.name + params;
+      return "recipe " + d.name + (d.base.empty() || d.has_params ? params : "") + from_text(d);
     case DK::Part: {
       std::string out = "part " + d.name + (d.key ? "[each " + format_expr(*d.key) + "]" : "") + " = " + (d.value ? format_expr(*d.value) : "file " + d.label);
       for (const std::string& tag : d.names) out += " tag " + tag;
@@ -391,11 +395,11 @@ std::string format_header(const Decl& d) {
     case DK::Face:
       return "face " + d.name;
     case DK::Kind:
-      return "kind " + d.name + (d.whole ? " whole" : "");
+      return "kind " + d.name + (d.whole ? " whole" : "") + from_text(d);
     case DK::Space:
       return "space " + d.name + params;
     case DK::State:
-      return "state " + d.name + (d.whole ? " whole" : "");
+      return "state " + d.name + (d.whole ? " whole" : "") + from_text(d);
     case DK::Screen: {
       std::string on;
       if (d.ui_on == "screen") on = " on screen" + (d.ui_anchor.empty() ? "" : " " + d.ui_anchor);
@@ -507,6 +511,9 @@ std::string format_header(const Decl& d) {
       return "level " + d.name + " = " + format_expr(*d.value);
     case DK::Identity:
       return "identity = " + format_expr(*d.value);
+    case DK::Override:
+      if (d.how == "in") return d.name + " in " + format_expr(*d.value) + ".." + format_expr(*d.else_value);
+      return d.name + " " + d.how + " " + format_expr(*d.value);
   }
   return "";
 }

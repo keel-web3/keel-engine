@@ -108,6 +108,8 @@ class Parser {
   DeclP widget_decl(const std::string& word);
   DeclP keep_decl();
   DeclP named_value(DK kind);
+  bool override_here() const;
+  DeclP override_decl();
   void clauses(Decl& d);
 
   Lexed lexed_;
