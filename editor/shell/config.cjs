@@ -1,9 +1,8 @@
 // The game's own settings in its molten.json: whether it's deterministic, and how essential a piece with no word is,
-// for the whole game and per target. Molten says what each target ends with and why; the editor changes one value in
-// the file's text, keeps the person's formatting, and puts it back if Molten refuses it. [private]
+// for the whole game and per target. Molten says what each target ends with and why, and `molten project set` changes one
+// value, keeping the rest of the file as the person wrote it, or refuses it and leaves the file alone. [private]
 const fs = require('node:fs')
 const path = require('node:path')
-const { parse, setTop, setTarget } = require('./jsonedit.cjs')
 
 const words = ['core', 'faithful', 'close', 'loose', 'extra']
 
@@ -51,34 +50,16 @@ function makeConfig({ play }) {
     if (key === 'weight' && value !== null && !words.includes(value)) return { error: `${value} isn't a weight` }
     const file = fileOf()
     if (!file) return { error: 'This game has no molten.json of its own.' }
-    const before = fs.readFileSync(file, 'utf8')
-    let after
-    try {
-      if (target) {
-        const r = setTarget(before, target, key, value ?? undefined)
-        if (r.error) return { error: r.error }
-        after = r.text
-      } else after = setTop(before, key, value ?? undefined)
-      parse(after)
-    } catch (e) { return { error: `molten.json couldn't be changed safely: ${e.message}` } }
-    if (after === before) return read()
-    // Molten has the last word: a value it refuses (MOL0522), or one the game can't keep (it reads the clock in a game
-    // now deterministic, MOL0405/0406, or where there's none, MOL0523), goes back. Errors the game had before aren't this change's.
-    const errors = async () => {
-      const p = await play.molten(['project', path.dirname(file)])
-      const c = p.ok ? await play.molten(['check', play.entryFile()]) : p
-      return (c.diagnostics ?? []).filter((d) => d.severity !== 'warning' && d.severity !== 'note')
-    }
-    const spot = (d) => `${d.code}:${d.file}:${d.span?.line}`
-    const had = new Set((await errors()).map(spot))
-    fs.writeFileSync(file, after)
-    const fresh = (await errors()).filter((d) => !had.has(spot(d)))
-    if (fresh.length) {
-      fs.writeFileSync(file, before)
-      // Said as what was tried: Molten's message quotes the value it was given, which molten.json no longer holds.
+    const dir = path.dirname(file)
+    const r = await play.molten([...(value === null ? ['project', 'unset', dir, key] : ['project', 'set', dir, key, String(value)]), ...(target ? ['--target', target] : [])])
+    if (!r.ok) {
+      const d = r.diagnostics?.[0]
+      if (!('changed' in r) || !d) return { error: d?.message ?? 'Molten couldn\'t change molten.json' }
+      // Said as what was tried: Molten's message quotes the value it was given, which molten.json doesn't hold.
       const tried = `${target ? `${target}'s ` : ''}"${key}": ${value === null ? 'the game\'s' : JSON.stringify(value)}`
-      return { ...(await read()), refused: `Setting ${tried} was refused, so molten.json is as it was. ${fresh[0].code}: ${fresh[0].message}` }
+      return { ...(await read()), refused: `Setting ${tried} was refused, so molten.json is as it was. ${d.code}: ${d.message}` }
     }
+    if (!r.changed) return read()
     play.forget() // builds and the target list read the new value
     return read()
   }

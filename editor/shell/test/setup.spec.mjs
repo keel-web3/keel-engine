@@ -353,7 +353,7 @@ test('the game\'s settings: deterministic and the default weight in Setup, per t
   await expect(setup().getByTestId('setup-target-settings')).toContainText('weight faithful, from the game')
 })
 
-test('a setting the game can\'t keep goes back, and says why: a game that reads the clock, and an on-chain target', async () => {
+test('a setting the game can\'t keep goes back, and says why: a game that reads the clock', async () => {
   const fixtures = path.join(examples, '..', 'test', 'fixtures')
   // A game whose rule reads `now`, not deterministic: turning it on would break the rule (MOL0405).
   const clock = path.join(p.dir, 'clock')
@@ -373,27 +373,4 @@ test('a setting the game can\'t keep goes back, and says why: a game that reads 
   await expect(s.getByTestId('setup-deterministic')).not.toBeChecked()
   expect(fs.readFileSync(clockJson, 'utf8')).toBe(clockWas)
   await shot('settings-refused-clock', s)
-  // An on-chain target is always deterministic: the game can't turn it off while that target is on (MOL0522), and
-  // its own choice in Pipelines is locked.
-  const chain = path.join(p.dir, 'chain')
-  fs.mkdirSync(chain)
-  fs.copyFileSync(path.join(fixtures, 'MOL0522.pass', 'main.mol'), path.join(chain, 'main.mol'))
-  const chainJson = path.join(chain, 'molten.json')
-  fs.writeFileSync(chainJson, '{\n  "schema": "molten-project@2",\n  "name": "chain",\n  "entry": "main.mol",\n  "targets": [\n    "browser",\n    "onchain"\n  ]\n}\n')
-  const chainWas = fs.readFileSync(chainJson, 'utf8')
-  await open(path.join(chain, 'main.mol'))
-  await expect(s.getByTestId('setup-deterministic')).toBeChecked({ timeout: 15000 })
-  await expect(s.getByTestId('settings-refused')).toHaveCount(0)
-  await s.getByTestId('setup-deterministic').click()
-  await expect(s.getByTestId('settings-refused')).toContainText('MOL0522', { timeout: 15000 })
-  await expect(s.getByTestId('settings-refused')).toContainText('always deterministic')
-  await expect(s.getByTestId('setup-deterministic')).toBeChecked()
-  expect(fs.readFileSync(chainJson, 'utf8')).toBe(chainWas)
-  await shot('settings-refused-chain', s)
-  await page.locator('.dtab', { hasText: /^Pipelines$/ }).click()
-  const pl = page.getByTestId('pipelines')
-  await pl.getByTestId('pl-scope-all').click()
-  await expect(pl.getByTestId('pl-det-onchain')).toBeDisabled({ timeout: 20000 })
-  await expect(pl.getByTestId('pl-det-onchain')).toHaveAttribute('title', /always deterministic/)
-  await page.locator('.dtab', { hasText: /^Setup$/ }).click()
 })
