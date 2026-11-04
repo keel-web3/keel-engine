@@ -103,7 +103,7 @@ export default async function tables({ bin, scratch, check, compiler, here }) {
     trip('rename a kind, its bases, its tech link and the level\'s things', { op: 'rename', kind: 'Marine', name: 'Trooper' }, (s) => s.includes('core kind Trooper from Unit {') && s.includes('extra kind Medic from Trooper {') && s.includes('extra kind Ghost from Trooper {') && s.includes('type Tech = none | Barracks | Trooper | Firebat | Medic') && s.includes('needs = Trooper') && s.includes('kind Trooper whole from Unit') && s.includes('"kind": "Trooper", "key": 1') && !/(kind|from|needs =) Marine\b|"Marine"/.test(s))
     const before = files()
     const bad = edit({ op: 'set-field', kind: 'Ghost', field: 'needs', how: 'add', value: '1' })
-    check('edit: an op that would break the game is refused, untouched', bad?.ok === false && bad.diagnostics?.some((d) => d.code === 'MOL0904') && files() === before, JSON.stringify(bad)?.slice(0, 300))
+    check('edit: an op that would break the game is refused, untouched', bad?.ok === false && bad.diagnostics?.some((d) => d.code === 'MOL1004') && files() === before, JSON.stringify(bad)?.slice(0, 300))
     const taken = edit({ op: 'rename', kind: 'Marine', name: 'Firebat' })
     check('edit: a rename to a name taken is refused', taken?.ok === false && files() === before, JSON.stringify(taken)?.slice(0, 300))
     const placed = edit({ op: 'set-field', kind: 'Marine', key: 1, field: 'owner', value: 2 })

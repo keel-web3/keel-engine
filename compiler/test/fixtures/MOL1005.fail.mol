@@ -1,4 +1,4 @@
-// expect: MOL0905 line 7
+// expect: MOL1005 line 7
 module fixture
 
 kind Unit {

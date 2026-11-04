@@ -199,7 +199,7 @@ struct Lowering {
     if (!any) return;
     if (d.base.empty()) {
       for (const DeclP& m : d.members) {
-        if (m->kind == DK::Override) diags.add(Code::MOL0905, m->span, "`" + m->name + " " + m->how + " ...` changes an inherited value, and " + d.name + " starts from nothing: write `" + sort_word(d.kind) + " " + d.name + " from BASE`, or declare " + m->name + " whole");
+        if (m->kind == DK::Override) diags.add(Code::MOL1005, m->span, "`" + m->name + " " + m->how + " ...` changes an inherited value, and " + d.name + " starts from nothing: write `" + sort_word(d.kind) + " " + d.name + " from BASE`, or declare " + m->name + " whole");
       }
     }
     d.written = std::move(d.members);
@@ -225,9 +225,9 @@ struct Lowering {
     stack.push_back(&d);
     Decl* base = find_base(d);
     if (base == nullptr) {
-      diags.add(Code::MOL0901, d.base_span, std::string("there's no ") + sort_word(d.kind) + " `" + d.base + "` for " + d.name + " to start from: its module has none, and neither does any it uses");
+      diags.add(Code::MOL1001, d.base_span, std::string("there's no ") + sort_word(d.kind) + " `" + d.base + "` for " + d.name + " to start from: its module has none, and neither does any it uses");
     } else if (base->kind != d.kind) {
-      diags.add(Code::MOL0901, d.base_span, "`" + d.base + "` is a " + sort_word(base->kind) + ", and a " + sort_word(d.kind) + " starts from a " + sort_word(d.kind));
+      diags.add(Code::MOL1001, d.base_span, "`" + d.base + "` is a " + sort_word(base->kind) + ", and a " + sort_word(d.kind) + " starts from a " + sort_word(d.kind));
       base = nullptr;
     } else if (state[base] == 1) {
       std::string loop = d.name;
@@ -235,7 +235,7 @@ struct Lowering {
         loop += " from " + (*it)->base;
         if (*it == base) break;
       }
-      diags.add(Code::MOL0902, d.base_span, d.name + " goes round to itself, " + loop + ", so it has no first block to start from");
+      diags.add(Code::MOL1002, d.base_span, d.name + " goes round to itself, " + loop + ", so it has no first block to start from");
       base = nullptr;
     } else {
       resolve(*base);
@@ -259,7 +259,7 @@ struct Lowering {
         d.has_params = base.has_params;
         for (const Param& p : base.params) d.params.push_back(clone_param(p));
       } else if (params_text(d) != params_text(base)) {
-        diags.add(Code::MOL0904, d.span, "recipe " + d.name + " takes (" + params_text(d) + ") and " + base.name + " takes (" + params_text(base) + "): a recipe from another takes its arguments, so leave them off");
+        diags.add(Code::MOL1004, d.span, "recipe " + d.name + " takes (" + params_text(d) + ") and " + base.name + " takes (" + params_text(base) + "): a recipe from another takes its arguments, so leave them off");
       }
     }
     std::map<std::string, const Decl*> base_by;
@@ -281,11 +281,11 @@ struct Lowering {
       if (b == base_by.end()) continue;
       const Decl& was = *b->second;
       if (was.kind != w->kind) {
-        diags.add(Code::MOL0904, w->span, "`" + w->name + "` is " + (was.kind == DK::In || was.kind == DK::Art ? "an " : "a ") + sort_word(was.kind) + " in " + base.name + ", so it's one in " + d.name + " too");
+        diags.add(Code::MOL1004, w->span, "`" + w->name + "` is " + (was.kind == DK::In || was.kind == DK::Art ? "an " : "a ") + sort_word(was.kind) + " in " + base.name + ", so it's one in " + d.name + " too");
         continue;
       }
       if (was.type && w->type && format_type_key(*was.type) != format_type_key(*w->type)) {
-        diags.add(Code::MOL0904, w->type->span, "`" + w->name + "` is " + format_type_key(*was.type) + " in " + base.name + ", so " + d.name + "'s is too: an override changes a value, not its type");
+        diags.add(Code::MOL1004, w->type->span, "`" + w->name + "` is " + format_type_key(*was.type) + " in " + base.name + ", so " + d.name + "'s is too: an override changes a value, not its type");
       }
     }
     // Which overrides apply to which field, checked against the base.
@@ -297,36 +297,36 @@ struct Lowering {
         for (const auto& [k, m] : base_by) {
           if (k.rfind("field:", 0) == 0 && (m->kind == DK::Var || m->kind == DK::Let || m->kind == DK::Art)) have += (have.empty() ? "" : ", ") + m->name;
         }
-        diags.add(Code::MOL0903, o->span, base.name + " has no `" + o->name + "` for " + d.name + " to change" + (have.empty() ? "" : ": it has " + have));
+        diags.add(Code::MOL1003, o->span, base.name + " has no `" + o->name + "` for " + d.name + " to change" + (have.empty() ? "" : ": it has " + have));
         continue;
       }
       const Decl& f = *b->second;
       auto& hows = by_field[o->name];
       if (hows.count(o->how) != 0) {
-        diags.add(Code::MOL0906, o->span, d.name + " already has `" + o->name + " " + o->how + " ...`: one line each to set, add, multiply and clamp");
+        diags.add(Code::MOL1006, o->span, d.name + " already has `" + o->name + " " + o->how + " ...`: one line each to set, add, multiply and clamp");
         continue;
       }
       if (whole.count("field:" + o->name) != 0) {
-        diags.add(Code::MOL0906, o->span, d.name + " writes `" + o->name + "` out whole, so there's no inherited value to change: change the whole line");
+        diags.add(Code::MOL1006, o->span, d.name + " writes `" + o->name + "` out whole, so there's no inherited value to change: change the whole line");
         continue;
       }
       if (f.kind == DK::Key || f.kind == DK::In) {
-        diags.add(Code::MOL0904, o->span, "`" + o->name + "` is " + (f.kind == DK::In ? "an in" : "a key") + " of " + base.name + ": it's set when a row is made, so it has no value here to change");
+        diags.add(Code::MOL1004, o->span, "`" + o->name + "` is " + (f.kind == DK::In ? "an in" : "a key") + " of " + base.name + ": it's set when a row is made, so it has no value here to change");
         continue;
       }
       if (f.kind != DK::Var && f.kind != DK::Let && f.kind != DK::Art) {
-        diags.add(Code::MOL0904, o->span, "`" + o->name + "` is a " + sort_word(f.kind) + " of " + base.name + ", and an override changes a var, a let or an art line");
+        diags.add(Code::MOL1004, o->span, "`" + o->name + "` is a " + sort_word(f.kind) + " of " + base.name + ", and an override changes a var, a let or an art line");
         continue;
       }
       if (o->how != "=" && !numeric(f)) {
         const std::string what = o->how == "+=" ? "adds" : o->how == "*=" ? "multiplies" : "clamps";
-        diags.add(Code::MOL0904, o->span, "`" + o->name + "` isn't a number in " + base.name + ", and only a number " + what + ": set it with `" + o->name + " = ...`");
+        diags.add(Code::MOL1004, o->span, "`" + o->name + "` isn't a number in " + base.name + ", and only a number " + what + ": set it with `" + o->name + " = ...`");
         continue;
       }
       if (o->how == "=" && o->value && f.kind != DK::Art) {
         const EK v = o->value->kind;
         if ((numeric(f) && (v == EK::Bool || v == EK::Str)) || (is_bool(f) && (v == EK::Int || v == EK::Float || v == EK::Str))) {
-          diags.add(Code::MOL0904, o->value->span, "`" + o->name + "` is " + (f.type ? format_type_key(*f.type) : std::string(is_bool(f) ? "bool" : "a number")) + " in " + base.name + ", and `" + format_expr(*o->value) + "` isn't one");
+          diags.add(Code::MOL1004, o->value->span, "`" + o->name + "` is " + (f.type ? format_type_key(*f.type) : std::string(is_bool(f) ? "bool" : "a number")) + " in " + base.name + ", and `" + format_expr(*o->value) + "` isn't one");
           continue;
         }
       }

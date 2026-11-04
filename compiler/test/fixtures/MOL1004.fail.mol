@@ -1,4 +1,4 @@
-// expect: MOL0906 line 11
+// expect: MOL1004 line 10
 module fixture
 
 kind Unit {
@@ -7,6 +7,5 @@ kind Unit {
 }
 
 kind Marine from Unit {
-  var hp: u8 = 50
-  hp += 1
+  var hp: f64 = 50
 }

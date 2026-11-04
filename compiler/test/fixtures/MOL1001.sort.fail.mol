@@ -1,4 +1,4 @@
-// expect: MOL0901 line 8
+// expect: MOL1001 line 8
 module fixture
 
 state play {

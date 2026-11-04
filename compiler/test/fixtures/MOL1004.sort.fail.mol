@@ -1,4 +1,4 @@
-// expect: MOL0901 line 9
+// expect: MOL1004 line 10
 module fixture
 
 kind Unit {
@@ -6,6 +6,6 @@ kind Unit {
   var hp: u8 = 40
 }
 
-kind Marine from Unti {
-  key id: u32
+kind Marine from Unit {
+  let hp = 50
 }

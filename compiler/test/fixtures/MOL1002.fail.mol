@@ -1,4 +1,4 @@
-// expect: MOL0902 line 8
+// expect: MOL1002 line 8
 module fixture
 
 kind Marine from Medic {

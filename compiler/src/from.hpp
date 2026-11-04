@@ -13,7 +13,7 @@
 
 namespace molten {
 
-// Before the checker reads the project: once per project. MOL0901 to MOL0906.
+// Before the checker reads the project: once per project. MOL1001 to MOL1006.
 void lower_from(Project& project, Diagnostics& diags);
 
 // A copy of a piece of syntax, spans and all. Nothing the checker fills is copied.
