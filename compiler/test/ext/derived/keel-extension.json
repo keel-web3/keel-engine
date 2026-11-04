@@ -1,0 +1,17 @@
+{
+  "id": "test.derived",
+  "name": "Derived",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "engine": {
+    "api": "keel-editor-ext@1",
+    "game": "../../tables/from/game.mol",
+    "feeds": [
+      { "name": "firebats", "every": 1, "column": { "kind": "Firebat", "fields": ["x", "hp", "armor", "fuel"] } },
+      { "name": "medics", "every": 1, "column": { "kind": "Medic", "fields": ["hp", "speed"] } }
+    ],
+    "inspectors": [
+      { "kind": "Firebat", "title": "Firebat", "feed": "firebats", "fields": [{ "field": "hp" }, { "field": "fuel" }, { "field": "owner" }] }
+    ]
+  }
+}

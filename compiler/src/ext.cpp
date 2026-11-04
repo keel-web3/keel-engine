@@ -85,6 +85,8 @@ const LinkLine kLines[] = {
     {"cam use NAME", "cam {\"frame\", \"using\", \"editing\", \"camera\"}", "M16"},
     {"cam set NAME PARAM VALUE | cam set NAME PARAM", "Tuned camera NAME PARAM to VALUE: live, from this frame", "M16"},
     {"cam blend A B FRAMES [EASE]", "cam {\"frame\", \"using\": \"blend\", \"blend\", \"camera\"}", "M16"},
+    {"ui | ui on | ui off", "ui {\"on\"} | Refused ui X: WHY", "M17"},
+    {"sel ui:ID", "sel {\"frame\", \"outlined\", \"behind\", \"object\"}", "M17"},
     {"feed", "feed {\"frame\", \"feeds\"}", "M19"},
     {"feed on NAME", "feed {\"frame\", \"name\", \"on\": true, \"every\", \"source\"}", "M19"},
     {"feed off NAME", "feed {\"frame\", \"name\", \"on\": false}", "M19"},
@@ -105,7 +107,9 @@ void facts_from_project(const Project& project, const std::string& entry, Facts&
   for (const auto& m : project.modules) {
     for (const DeclP& d : m->decls) {
       if (d->hidden || (d->kind != DK::Kind && d->kind != DK::State)) continue;
-      GOwner o{d->name, m->name, d->kind == DK::Kind ? "kind" : "state", "", {}};
+      GOwner o{d->name, m->name, d->kind == DK::Kind ? "kind" : "state", "", {}, d->base};
+      // A derived kind (`from`, M21) is written out by the checker before this reads it: its members are its base's with
+      // its own changes made, in the order every lowering lays its columns out, so its fields are ordinary fields.
       for (const DeclP& x : d->members) {
         if (x->hidden) continue;
         const char* what = x->kind == DK::Var ? "var" : x->kind == DK::Let ? "let" : x->kind == DK::In ? "in" : x->kind == DK::Key ? "key" : nullptr;
@@ -381,7 +385,7 @@ std::string list_json(Facts& g) {
       fields += std::string(fields.empty() ? "" : ",") + "{\"name\":" + json_string(f.name) + ",\"what\":" + json_string(f.what) + ",\"type\":" + json_string(f.type) + ",\"feed\":" + (f.what != "let" ? "true" : "false") +
                 ",\"position\":" + (f.what != "let" && number_type(f.type) ? "true" : "false") + ",\"range\":" + type_range_json(f.type) + "}";
     }
-    const std::string one = "{\"name\":" + json_string(o.name) + ",\"module\":" + json_string(o.module) + ",\"key\":" + (o.key.empty() ? "null" : json_string(o.key)) +
+    const std::string one = "{\"name\":" + json_string(o.name) + ",\"module\":" + json_string(o.module) + ",\"key\":" + (o.key.empty() ? "null" : json_string(o.key)) + ",\"from\":" + (o.from.empty() ? "null" : json_string(o.from)) +
                             ",\"id\":" + json_string(o.what == "state" ? o.name : o.key.empty() ? o.name + "@ROW" : o.name + "#KEY") + ",\"fields\":[" + fields + "]}";
     (o.what == "kind" ? kinds : states) += std::string((o.what == "kind" ? kinds : states).empty() ? "\n" : ",\n") + one;
   }
@@ -455,7 +459,7 @@ std::string inspect_json(Facts& g, const GOwner& o, const std::vector<Manifest>&
     }
   }
   const std::string id = o.what == "state" ? o.name : o.key.empty() ? o.name + "@ROW" : o.name + "#KEY";
-  return "{\"api\":\"keel-editor-ext@1\",\"entry\":" + json_string(g.entry) + ",\"kind\":" + json_string(o.name) + ",\"what\":" + json_string(o.what) + ",\"id\":" + json_string(id) + ",\"inspectors\":[" + out + "]}\n";
+  return "{\"api\":\"keel-editor-ext@1\",\"entry\":" + json_string(g.entry) + ",\"kind\":" + json_string(o.name) + ",\"what\":" + json_string(o.what) + ",\"from\":" + (o.from.empty() ? "null" : json_string(o.from)) + ",\"id\":" + json_string(id) + ",\"inspectors\":[" + out + "]}\n";
 }
 
 }  // namespace

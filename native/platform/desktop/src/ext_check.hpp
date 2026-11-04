@@ -232,6 +232,7 @@ struct GField {
 struct GOwner {
   std::string name, module, what, key;  // what: kind or state; key: the key column, empty for none
   std::vector<GField> fields;
+  std::string from;  // a derived kind's or state's base (M21), empty for none: its fields are already the expanded ones
   const GField* field(const std::string& n) const {
     for (const GField& f : fields) {
       if (f.name == n) return &f;
@@ -344,7 +345,7 @@ inline bool facts_from_json(const std::string& text, Facts& g) {
   g.tune_why = str(j.find("tunablesWhy"));
   if (const J* os = j.find("owners")) {
     for (const J& o : os->items) {
-      GOwner x{str(o.find("name")), str(o.find("module")), str(o.find("what")), str(o.find("key")), {}};
+      GOwner x{str(o.find("name")), str(o.find("module")), str(o.find("what")), str(o.find("key")), {}, {}};
       if (const J* fs = o.find("fields")) {
         for (const J& f : fs->items) {
           if (f.items.size() == 3) x.fields.push_back({f.items[0].text, f.items[1].text, f.items[2].text});

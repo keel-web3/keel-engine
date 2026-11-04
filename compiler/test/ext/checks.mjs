@@ -210,6 +210,35 @@ export default async function ext({ bin, scratch, check, compiler, here }) {
     check('ext: level space in a game with no level is MOL1103', d?.code === 'MOL1103' && d.field === 'engine.views[0].shapes[0].space', JSON.stringify(d)?.slice(0, 300))
   }
 
+  // --- Derived kinds (M21's `from`): written out before molten reads them, so their fields are ordinary fields, in the
+  // order the hand-written copy has them, and a play build's reader gives the same rows as the hand copy's. ---
+  {
+    const tables = join(here, 'tables'), derived = join(here, 'ext/derived')
+    const fromGame = join(tables, 'from/game.mol'), handGame = join(tables, 'hand/game.mol')
+    const lf = json(run('ext', 'list', fromGame, '--json')), lh = json(run('ext', 'list', handGame, '--json'))
+    const kinds = (l) => JSON.stringify(l?.kinds?.map((k) => ({ ...k, from: undefined })))
+    const bat = lf?.kinds?.find((k) => k.name === 'Firebat')
+    check('ext: list: a derived kind says its base, and its fields are its base\'s then its own', bat?.from === 'Unit' && bat.fields.map((f) => f.name).join() === 'id,owner,start_x,start_y,x,y,hp,armor,speed,needs,worth,fuel' && lf.kinds.find((k) => k.name === 'Unit')?.from === null && lf.kinds.find((k) => k.name === 'Medic')?.from === 'Marine', JSON.stringify(bat))
+    check('ext: list: the derived game\'s kinds are the hand copy\'s, field for field', kinds(lf) === kinds(lh) && kinds(lf).length > 200, kinds(lf)?.slice(0, 300))
+    const c = json(run('ext', 'check', derived, '--json'))
+    check('ext: check: feeds and an inspector of derived kinds pass, and load live', c?.ok === true && c.load === 'live' && c.plan?.extensions?.[0]?.load === 'live', JSON.stringify(c)?.slice(0, 400))
+    const ins = json(run('ext', 'inspect', fromGame, 'Firebat', '--ext', derived, '--json'))
+    const f = (n) => ins?.inspectors?.[0]?.fields?.find((x) => x.field === n)
+    check('ext: inspect: a derived kind says its base, an inherited field and its own both show', ins?.from === 'Unit' && f('hp')?.live?.from === 'feed' && f('fuel')?.type === 'u16' && f('owner')?.what === 'in' && f('owner').edit?.op?.kind === 'Firebat', JSON.stringify(ins)?.slice(0, 400))
+    const rows = {}
+    for (const [name, entry] of [['from', fromGame], ['hand', handGame]]) {
+      const dir = join(root, `derived-${name}`)
+      const built = run('build', '--target', 'cpp', '--play', entry, '-o', dir, '--json')
+      const err = built.status === 0 ? host(dir) : built.stdout
+      check(`ext: the ${name} game builds for play, and the stand-in with it`, err === null, err)
+      rows[name] = play(dir, [`ext load ${derived}`, 'feed on firebats', 'feed on medics', 'f 6', 'f']).filter((l) => l.startsWith('feed {"name"'))
+    }
+    const first = rows.from.map(parse).find((s) => s.name === 'firebats')?.rows?.[0]
+    // Firebat#2's hp is Unit's 40 doubled, then clamped to 1..90; its armor is its own 1; its fuel is 300 less tick 0's burn.
+    check('ext: live, a derived kind\'s feed reads its overridden values and its own field', first?.id === 'Firebat#2' && first.hp === 80 && first.armor === 1 && first.fuel === 299, JSON.stringify(first))
+    check('ext: live, the derived game\'s feeds give the hand copy\'s rows, frame for frame', rows.from.length >= 10 && rows.from.join('\n') === rows.hand.join('\n'), [rows.from.length, rows.hand.length, rows.from[0], rows.hand[0]].join(' / ').slice(0, 600))
+  }
+
   // --- Every reply's keys are the golden file's, in its order. ---
   const shapes = {}
   for (const l of golden.split('\n')) {
