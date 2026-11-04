@@ -1,0 +1,52 @@
+// M13: a game to save states of. Motes come and go, and a poke sent this tick lands on the next, so a state that kept
+// only the tables, and not what's in flight between ticks, would split from a replay. SPEED is tunable in a play build.
+module state_game
+
+event begin { seed: u32 }
+event poke { by: u32 }
+
+const SPEED: f64 = 0.75
+const LIFE: i64 = 400
+
+kind Mote {
+  key id: u32
+  tier core
+
+  var x: i64 = 0
+  var heat: f64 = 0.5
+  var hits: u32 = 0
+  var age: i64 = 0
+
+  rule drift {
+    x = wrap(x * 31 + i64(id) + age, 1009)
+    heat = heat * 0.97 + f64(x, near) * 0.001 * SPEED
+    age = age + 1
+  }
+
+  let next = id >> 1
+
+  rule poke_on when wrap(age + i64(id), 7) == 0 and id > 0 {
+    send next poke { by: id }
+  }
+
+  rule expire when age > LIFE {
+    end
+  }
+
+  on poke(p) {
+    hits = hits + p.by
+  }
+}
+
+state play {
+  var made: u32 = 0
+  var ticks: i64 = 0
+
+  rule make {
+    if wrap(ticks, 13) == 0 {
+      spawn Mote { id: made }
+      made = made + 1
+    }
+    ticks = ticks + 1
+  }
+}

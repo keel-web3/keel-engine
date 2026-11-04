@@ -2,6 +2,7 @@
 #include "project_file.hpp"
 #include "tools.hpp"
 #include "lower_ts.hpp"
+#include "states.hpp"
 #include "target.hpp"
 #include "tunables.hpp"
 
@@ -164,9 +165,18 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     tune_headers_cpp(project, listed, modules, out.source, files["molten_tune.hpp"], files["molten_tune_link.hpp"]);
     out.tunables = tunables_json(project, listed, entry, out.source);
     main_text += "#include \"molten_tune_link.hpp\"\n";
+    // And its saved states, which read the game, so they go after it.
+    std::set<std::string> defined;
+    std::vector<WorldInput> inputs;
+    for (Module* m : order) {
+      for (const WorldInput& i : lowered[m].world.inputs) {
+        if (defined.insert(i.name).second) inputs.push_back(i);
+      }
+    }
+    files["molten_state.hpp"] = state_header_cpp(inputs, base_name(entry));
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
-  files["game.cpp"] = main_text + kRunMain;
+  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_state.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }

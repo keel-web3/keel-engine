@@ -12,6 +12,7 @@
 #include <fstream>
 
 #include "project_file.hpp"
+#include "states.hpp"
 #include "targets.hpp"
 
 namespace fs = std::filesystem;
@@ -88,6 +89,8 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
     fs::create_directories(out, ec);
     std::ofstream(out / "tunables.json", std::ios::binary) << slice.tunables;
   }
+  // And what it starts from: a replay's inputs at frame 0, which the host plays in at tick 0 inside the editor.
+  const std::string start = a.play ? start_json(entry) : "";
 
   const auto step = [&](const std::string& what, const std::string& command) {
     int status = 0;
@@ -138,6 +141,11 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
       fs::create_directories(app / "Contents/Resources", ec);
       std::ofstream(app / "Contents/Resources/replay.json", std::ios::binary) << write_json(replay);
       if (!fs::exists(app / "Contents/Resources/replay.json")) return tool_error(Code::MOL0601, entry, "couldn't put the replay in the app", a.json);
+    }
+    if (!start.empty()) {
+      fs::create_directories(app / "Contents/Resources", ec);
+      std::ofstream(app / "Contents/Resources/start.json", std::ios::binary) << start;
+      std::ofstream(out / "start.json", std::ios::binary) << start;
     }
     if (!step("the app wouldn't sign ad hoc", "codesign --force --deep --sign - " + shell_quote(app.string()))) return 1;
     c.artifact = app.string();

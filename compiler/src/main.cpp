@@ -22,6 +22,7 @@
 #include "parser.hpp"
 #include "project.hpp"
 #include "project_file.hpp"
+#include "states.hpp"
 #include "tools.hpp"
 #include "target.hpp"
 #include "targets.hpp"
@@ -66,7 +67,9 @@ static const char* const kHelp =
     "                                           --keep-all keeps what nothing reaches, for a host calling in;\n"
     "                                           --play is what the editor plays (cpp, ts, browser, desktop): each number\n"
     "                                           const it needn't fold is read at run time, listed in tunables.json, and\n"
-    "                                           `v NAME VALUE` on the editor link changes it from tick 0. Shipping builds\n"
+    "                                           `v NAME VALUE` on the editor link changes it from tick 0; it holds a state\n"
+    "                                           every 300 ticks for a fast `g`, `S FILE`/`L FILE` save and load molten-state@1,\n"
+    "                                           and start.json gives tick 0 a replay's frame-0 inputs. Shipping builds\n"
     "                                           are unchanged\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
     "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
@@ -534,7 +537,12 @@ int run_build_play(const Args& a) {
   std::filesystem::path dir(a.out);
   for (const auto& [name, text] : files) std::ofstream(dir / name, std::ios::binary) << text;
   std::ofstream(dir / "tunables.json", std::ios::binary) << slice.tunables;
-  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"diagnostics\":[]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str());
+  // What it starts from: a replay's inputs at frame 0, played in at tick 0 as the desktop host does.
+  const std::string start = start_json(a.plain[0]);
+  std::filesystem::remove(dir / "start.json", ec);
+  if (!start.empty()) std::ofstream(dir / "start.json", std::ios::binary) << start;
+  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"start\":%s,\"diagnostics\":[]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
+                          start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str());
   return 0;
 }
 

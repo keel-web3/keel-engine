@@ -2210,7 +2210,7 @@ if (!fast) {
 
   // The C++ play build, driven as the desktop host drives it, against full rebuilds with each value.
   copyFileSync(join(here, 'tunables/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
-  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
   check('tunables: the C++ play build compiles in a host', host.status === 0, host.stderr.slice(0, 600))
   const ticks = 300
   const rebuilt = (edits, engine = []) => {
@@ -2255,6 +2255,120 @@ if (!fast) {
   const webDigests = web.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
   check('tunables: TS gives the same digests as C++ and the rebuilds', JSON.stringify(webDigests) === JSON.stringify(digests) && rebuilt({ 'const SPEED: f64 = 1.5': 'const SPEED: f64 = 2.25' }, ['--engine', 'ts']) === faster, JSON.stringify([webDigests, digests]))
   check('tunables: TS says the same lines', JSON.stringify(web.filter((l) => /^(Tuned|Refused)/.test(l))) === JSON.stringify(said.filter((l) => /^(Tuned|Refused)/.test(l))), web.join('\n'))
+}
+
+// --- Saved states (M13): a play build holds a state every 300 ticks, `g` steps on from the nearest, and S/L save and load one. ---
+
+{
+  const dir = join(scratch, 'states')
+  const game = join(here, 'states/game.mol')
+  const desk = resolve(compiler, '../native/platform/desktop/src')
+  const env = { ...process.env, MOLTEN_PATH: '' }
+  const build = (...a) => spawnSync(bin, ['build', ...a, '--json'], { encoding: 'utf8', cwd: compiler, env })
+  const standIn = (at) => {
+    copyFileSync(join(here, 'tunables/link_host.cpp'), join(at, 'link_host.cpp'))
+    return spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: at })
+  }
+  const drive = (at, lines, more = {}) => spawnSync(join(at, 'host'), [], { encoding: 'utf8', cwd: at, input: lines.join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  const digestsOf = (said) => said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ').slice(1).join(' '))
+  const replayed = (entry, text, ticks, edits = {}, engine = []) => {
+    const at = join(dir, `replay-${Object.values(edits).join('-') || 'source'}-${ticks}`)
+    mkdirSync(at, { recursive: true })
+    for (const [from, to] of Object.entries(edits)) text = text.replace(from, to)
+    writeFileSync(join(at, entry), text)
+    writeFileSync(join(at, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry, seed: 1, frames: ticks, inputs: [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', join(at, 'run.replay.json'), '--json', ...engine], { encoding: 'utf8', env }).stdout).digest } catch { return null }
+  }
+  const source = readFileSync(game, 'utf8')
+
+  const cpp = build('--target', 'cpp', '--play', game, '-o', join(dir, 'cpp'))
+  check('states: a play build has molten_state.hpp, included last', cpp.status === 0 && existsSync(join(dir, 'cpp/molten_state.hpp')) && readFileSync(join(dir, 'cpp/game.cpp'), 'utf8').trimEnd().endsWith('#include "molten_state.hpp"'), (cpp.stdout + cpp.stderr).slice(0, 400))
+  check('states: a game with no replay has no start.json', cpp.status === 0 && JSON.parse(cpp.stdout).start === null && !existsSync(join(dir, 'cpp/start.json')), cpp.stdout)
+  build('--target', 'cpp', game, '-o', join(dir, 'ship'))
+  const shipped = existsSync(join(dir, 'ship')) ? readdirSync(join(dir, 'ship')) : []
+  check('states: a shipping build has none of it', shipped.includes('molten_world.hpp') && !shipped.includes('molten_state.hpp') && !shipped.includes('start.json') && !shipped.some((f) => /molten_state|MOLTEN_STATES|keel_state/.test(readFileSync(join(dir, 'ship', f), 'utf8'))), shipped.join(' '))
+  const compiled = standIn(join(dir, 'cpp'))
+  check('states: the stand-in host compiles with the host\'s own editor_states.hpp', compiled.status === 0, compiled.stderr.slice(0, 600))
+
+  // Every g, back and forth to ticks picked at random, gives what playing from tick 0 gives.
+  let seed = 12345
+  const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  const ticks = [0, 299, 300, 301, 3600, 1, 2999, 3000, 600, 599]
+  for (let i = 0; i < 40; i += 1) ticks.push(random(3601))
+  const jumps = ['g 3600', 'h', ...ticks.flatMap((t) => [`g ${t}`, 'd'])]
+  const held = drive(join(dir, 'cpp'), jumps)
+  const fromZero = drive(join(dir, 'cpp'), jumps, { KEEL_EDITOR_STATES_MB: '0' })
+  check('states: a state is held every 300 ticks, 0 to 3600', held[0]?.startsWith('held 13 every 300 bytes ') && held[0].endsWith(' at 0,300,600,900,1200,1500,1800,2100,2400,2700,3000,3300,3600') && Number(held[0].split(' ')[5]) > 0, held[0])
+  check('states: with KEEL_EDITOR_STATES_MB=0 none are', fromZero[0] === 'held 0 every 300 bytes 0 at ', fromZero[0])
+  check('states: 50 jumps back and forth give a replay from tick 0\'s digests', digestsOf(held).length === ticks.length && JSON.stringify(digestsOf(held)) === JSON.stringify(digestsOf(fromZero)), JSON.stringify([digestsOf(held).slice(0, 6), digestsOf(fromZero).slice(0, 6)]))
+  check('states: and the ticks are the ones asked for', JSON.stringify(digestsOf(held).map((d) => Number(d.split(' ')[0]))) === JSON.stringify(ticks))
+  const byReplay = [3600, 1234, 301].map((t) => replayed('game.mol', source, t))
+  const at = (t) => digestsOf(held)[ticks.indexOf(t)]?.split(' ')[1]
+  check('states: a jump\'s digest is molten replay\'s at that tick', byReplay[0] === at(3600) && byReplay[2] === at(301) && byReplay[1] === digestsOf(drive(join(dir, 'cpp'), ['g 3600', 'g 1234', 'd']))[0]?.split(' ')[1], JSON.stringify([byReplay, at(3600), at(301)]))
+
+  // Past the cap, K doubles: fewer states, the same digests.
+  const capped = drive(join(dir, 'cpp'), jumps, { KEEL_EDITOR_STATES_MB: '0.005' })
+  const [, count, , every, , bytes] = capped[0].split(' ')
+  check('states: past the cap K doubles and the states fit', Number(every) > 300 && Number(count) < 13 && Number(count) >= 2 && Number(bytes) <= 0.005 * 1048576, capped[0])
+  check('states: and every jump is still a replay from tick 0', JSON.stringify(digestsOf(capped)) === JSON.stringify(digestsOf(fromZero)))
+
+  // A v drops what's held after tick 0; the next g plays the tuned game from a fresh start.
+  const tuned = drive(join(dir, 'cpp'), ['g 3600', 'v SPEED 1', 'g 1200', 'h', 'd', 'g 900', 'd', 'v SPEED', 'g 2000', 'd'])
+  const slower = replayed('game.mol', source, 1200, { 'const SPEED: f64 = 0.75': 'const SPEED: f64 = 1' })
+  check('states: v drops the states held after tick 0', tuned.includes('held 5 every 300 bytes ' + tuned.find((l) => l.startsWith('held'))?.split(' ')[5] + ' at 0,300,600,900,1200'), tuned.join('\n'))
+  check('states: and the tuned game\'s jumps are a rebuild\'s', digestsOf(tuned)[0] === `1200 ${slower}` && digestsOf(tuned)[1] === `900 ${replayed('game.mol', source, 900, { 'const SPEED: f64 = 0.75': 'const SPEED: f64 = 1' })}` && digestsOf(tuned)[2] === `2000 ${replayed('game.mol', source, 2000)}`, JSON.stringify([digestsOf(tuned), slower]))
+
+  // S and L: a state file, round trips, and refusals.
+  const file = join(dir, 'at-1234.state'), tunedFile = join(dir, 'tuned-900.state')
+  const trip = drive(join(dir, 'cpp'), ['g 1234', 'd', `S ${file}`, 'g 3000', `L ${file}`, 'd', 'g 1300', 'd', 'v SPEED 1', 'g 900', 'd', `S ${tunedFile}`, 'v SPEED', 'g 2000', `L ${tunedFile}`, 'd', 'w'])
+  const tripDigests = digestsOf(trip)
+  check('states: S says where it saved', trip.includes(`Saved the state at tick 1234 to ${file}`), trip.join('\n'))
+  check('states: L loads paused at its tick, with the digest it was saved at', trip.includes(`Loaded the state ${file} at tick 1234, paused: a starting point, not a proof`) && tripDigests[1] === tripDigests[0], trip.join('\n'))
+  check('states: and plays on from there as a replay does', tripDigests[2] === `1300 ${replayed('game.mol', source, 1300)}`, JSON.stringify(tripDigests))
+  check('states: a tuned state loads with its tunings', tripDigests[4] === tripDigests[3] && tripDigests[3] === `900 ${replayed('game.mol', source, 900, { 'const SPEED: f64 = 0.75': 'const SPEED: f64 = 1' })}` && trip.includes('v state_game.SPEED 1'), JSON.stringify(tripDigests))
+  const state = (() => { try { return JSON.parse(readFileSync(tunedFile, 'utf8')) } catch { return null } })()
+  const listed = JSON.parse(readFileSync(join(dir, 'cpp/tunables.json'), 'utf8'))
+  check('states: molten-state@1 holds entry, source, tick, tape, tunables and tables, and proves nothing', state?.schema === 'molten-state@1' && state.entry === 'game.mol' && state.source === listed.source && state.tick === 900 && state.proof === false &&
+    JSON.stringify(state.tunables) === '{"state_game.SPEED":"1"}' && state.tape === 'keel-tape 1 1\nr 900 0 0 0 0 0\n' && state.digest === tripDigests[3].split(' ')[1] && state.snapshot?.schema === 'molten-snapshot@1' && state.snapshot.digest === state.digest &&
+    state.snapshot.tables.some((t) => t.name === 'Mote' && t.count > 0), JSON.stringify(state)?.slice(0, 500))
+  const changed = join(dir, 'changed')
+  mkdirSync(changed, { recursive: true })
+  writeFileSync(join(changed, 'game.mol'), source.replace('const LIFE: i64 = 400', 'const LIFE: i64 = 401'))
+  build('--target', 'cpp', '--play', join(changed, 'game.mol'), '-o', join(changed, 'cpp'))
+  standIn(join(changed, 'cpp'))
+  const other = JSON.parse(readFileSync(join(changed, 'cpp/tunables.json'), 'utf8')).source
+  const refused = drive(join(changed, 'cpp'), ['g 50', `L ${file}`, 'd'])
+  check('states: a state from other sources is refused, saying why', refused.includes(`Refused the state ${file}: it was saved from sources whose sha256 is ${listed.source}, and this build's is ${other}: a state loads only into the build it was saved from`) && digestsOf(refused)[0]?.startsWith('50 '), refused.join('\n'))
+  writeFileSync(join(dir, 'tampered.state'), readFileSync(file, 'utf8').replace(/"digest":"[0-9a-f]{16}"/, '"digest":"0000000000000000"'))
+  const odd = drive(join(dir, 'cpp'), [`L ${join(dir, 'cpp/tunables.json')}`, `L ${join(dir, 'tampered.state')}`])
+  check('states: a file that isn\'t a state is refused', odd[0] === `Refused the state ${join(dir, 'cpp/tunables.json')}: it isn't a molten-state@1 file`, odd.join('\n'))
+  check('states: a state whose tables its tape doesn\'t play to is refused', /^Refused the state .*tampered\.state: its tables aren't what its tape plays to: the file says digest 0000000000000000, and its tape gives [0-9a-f]{16}$/.test(odd[1] ?? ''), odd.join('\n'))
+
+  // TS: game.ts's hold and put give the same jumps.
+  const ts = build('--target', 'ts', '--play', game, '-o', join(dir, 'ts'))
+  const web = (more) => spawnSync(process.execPath, ['--no-warnings', join(here, 'tunables/drive.mjs'), join(dir, 'ts')], { encoding: 'utf8', cwd: dir, input: jumps.filter((l) => l !== 'h').join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  check('states: a TS play build exports hold and put', ts.status === 0 && /export function hold\(g\)/.test(readFileSync(join(dir, 'ts/game.ts'), 'utf8')) && /export function put\(held\)/.test(readFileSync(join(dir, 'ts/game.ts'), 'utf8')), (ts.stdout + ts.stderr).slice(0, 400))
+  check('states: TS jumps from held states give C++\'s replay digests', JSON.stringify(digestsOf(web({}))) === JSON.stringify(digestsOf(fromZero)) && JSON.stringify(digestsOf(web({ KEEL_EDITOR_STATES_MB: '0' }))) === JSON.stringify(digestsOf(fromZero)), JSON.stringify(digestsOf(web({})).slice(0, 4)))
+  check('states: a shipping TS build has no hold', !/export function hold/.test(readFileSync(join(scratch, 'tunables/ship-ts/game.ts'), 'utf8')))
+
+  // Where a play build starts: ship.mol's replay, six_ships.run.json, at frame 0, so its ships fly from tick 1.
+  const ship = build('--target', 'cpp', '--play', join(compiler, 'examples/ship.mol'), '-o', join(dir, 'ship-play'))
+  const start = (() => { try { return JSON.parse(readFileSync(join(dir, 'ship-play/start.json'), 'utf8')) } catch { return null } })()
+  const six = JSON.parse(readFileSync(join(compiler, 'examples/six_ships.run.json'), 'utf8'))
+  check('states: ship.mol starts from six_ships.run.json\'s inputs at frame 0', ship.status === 0 && start?.schema === 'molten-start@1' && start.from === 'six_ships.run.json' && JSON.stringify(start.inputs) === JSON.stringify(six.inputs.filter((j) => j.frame === 0)) && JSON.parse(ship.stdout).start === join(dir, 'ship-play/start.json'), (ship.stdout + ship.stderr).slice(0, 400))
+  const shipHost = standIn(join(dir, 'ship-play'))
+  const flying = join(dir, 'ship-1.state')
+  const shipSaid = shipHost.status === 0 ? drive(join(dir, 'ship-play'), ['g 1', 'd', `S ${flying}`, 'g 600', 'd', 'g 1', 'd']) : []
+  const shipState = (() => { try { return JSON.parse(readFileSync(flying, 'utf8')) } catch { return null } })()
+  const ships = shipState?.snapshot.tables.find((t) => t.name === 'Ship')?.count
+  check('states: ship.mol\'s play build has its ships at tick 1', shipHost.status === 0 && ships === six.inputs.filter((j) => j.frame === 0 && j.spawn === 'Ship').length && ships > 0, shipHost.stderr.slice(0, 400) + JSON.stringify(ships))
+  const shipReplay = (frames) => {
+    const r = join(dir, `ship-start-${frames}.replay.json`)
+    writeFileSync(r, JSON.stringify({ schema: 'molten-replay@1', entry: join(compiler, 'examples/ship.mol'), seed: 1, frames, inputs: start?.inputs ?? [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', r, '--json'], { encoding: 'utf8', env }).stdout).digest } catch { return null }
+  }
+  const shipDigests = digestsOf(shipSaid)
+  check('states: and its digest is molten replay\'s of the same inputs, at 1 and 600, back and forth', shipDigests[0] === `1 ${shipReplay(1)}` && shipDigests[1] === `600 ${shipReplay(600)}` && shipDigests[2] === shipDigests[0], JSON.stringify([shipDigests, shipReplay(1)]))
 }
 
 console.log(`${passed} passed, ${failed} failed`)
