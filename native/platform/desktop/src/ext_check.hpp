@@ -25,19 +25,35 @@ inline constexpr const char* kExtApi = "keel-editor-ext@1";
 
 /** A JSON value with the line it starts on: what a manifest is read into, so a problem says where. */
 struct J {
+  J() noexcept;
+  J(const J&);
+  J(J&&) noexcept;
+  J& operator=(const J&);
+  J& operator=(J&&) noexcept;
+  ~J();
+
   enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
   bool yes = false;
   std::string text;  // A string, or a number as spelled.
   std::vector<J> items;
   std::vector<std::pair<std::string, J>> fields;
   int line = 1;
-  const J* find(const std::string& name) const {
-    for (const auto& [k, v] : fields) {
-      if (k == name) return &v;
-    }
-    return nullptr;
-  }
+  const J* find(const std::string& name) const;
 };
+
+// Complete J before instantiating the recursive object fields (libstdc++).
+inline J::J() noexcept = default;
+inline J::J(const J&) = default;
+inline J::J(J&&) noexcept = default;
+inline J& J::operator=(const J&) = default;
+inline J& J::operator=(J&&) noexcept = default;
+inline J::~J() = default;
+inline const J* J::find(const std::string& name) const {
+  for (const auto& [k, v] : fields) {
+    if (k == name) return &v;
+  }
+  return nullptr;
+}
 
 inline std::string quote(const std::string& s) {
   std::string o = "\"";
