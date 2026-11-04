@@ -118,6 +118,57 @@ The editor's extensions read one protocol, `keel-editor-ext@1`: the lines a desk
 - `objects` lists each camera too: `{"id": "camera:NAME", "what": "camera", "camera": KIND, "pos": EYE, "look", "target", "live", "values": {PARAM: {"value", "origin": "source" | "tuned"}}}`.
 - Anything else is `Refused LINE: why`, in one line. A build with no cameras answers `cams` with `"count": 0` and why.
 
+## keel-editor-ext@1
+
+An editor extension's `keel-extension.json` is the editor's (`keel-editor@1`); its `engine` object is the game's half, and molten reads it strictly: `"api": "keel-editor-ext@1"` (any other version is MOL1102, refused whole), an optional `"game"` (the entry it's checked against; `--entry` overrides), and `feeds`, `views`, `commands` and `inspectors`. An unknown field is MOL1101 with its path (`engine.feeds[0].evry`), a name the game hasn't is MOL1103, an id that isn't `engine.NAME` or shadows a link word is MOL1104, a value outside its range MOL1105, and two extensions in one build with the same feed, view or command MOL1106. `molten ext check DIR|MANIFEST` checks one, `molten ext list ENTRY --json` says what a game offers (kinds and states with their fields, tunables with ranges, cameras, generators, and these lines), and `molten ext inspect ENTRY KIND --ext DIR --json` gives each inspector's fields with type, range, where the live value comes from (`objects` or a feed) and how an edit goes (`v`, or `molten edit` `set-field`). `examples/ext/skirmish_debug` is one of each, on `examples/skirmish`.
+
+- A feed is `{"name", "title", "every": FRAMES, "value": {"state", "field"} | {"kind", "key", "field"}}`, `"column": {"kind", "fields"}` or `"count": {"kind"}`. M28's profiler is one more source; the line stays.
+- A view is `{"name", "title", "shapes"}`, each shape a `box` (`kind`, `at`, `size`), `line` (`kind`, `at`, `by`), `label` (`kind`, `at`, `field`) or `grid` (`cell`, `from`, `to`), with `plane` (`xy`, or `ground`: x, 0, y) and `colour` (`#rrggbb`). A part of `at` or `by` is a number or a numeric field.
+- A command is `{"id": "engine.NAME", "title", "args": {A: {"type": number | integer | boolean | id | string, "min", "max", "enum", "optional"}}, "run": [OP]}`, an op one of `tune {tunable, value}`, `seed {value}`, `select {id}`, `frame {id}`, `feed {name, on}`, `view {name, on}`, `pause`, `play`, `step {ticks}` or `edit {on}`, a value a constant or `{"arg": A}`. Nothing of an extension runs in the game, and no op makes a link line from an arg's text: an id is checked against the id form, a string needs an enum.
+- An inspector is `{"kind", "title", "feed", "fields": [{"field", "label", "range": [LO, HI]} | {"tunable", "label"}]}`.
+
+`molten build --target cpp|desktop --play --ext DIR` (repeatable) compiles them in: `molten_ext_link.hpp` reads the wanted columns through the tables walker and nothing else, and `extensions.json` is the plan the host (`native/platform/desktop/src/editor_ext.hpp`; the suite's stand-in is `test/ext/ext_host.cpp`) plays. `--ext` is refused without `--play`, so a shipping build can't carry one, and a play build without it is byte for byte what it was. A view is drawn over the world and under the editor's selection ring, through the camera the picture is drawn from; with every view off no pixel changes. Every line a desktop play app takes on the link and its reply, with the sprint that added it; `test/ext/keel-editor-ext@1.lines` holds the same text, and the suite fails when it, this block or `molten ext list`'s `lines` differ. A line's shape changes only with a new version and a new golden file.
+
+```text
+k DOWN NAME  =>  -  [play]
+c X Y  =>  -  [play]
+s WIDTH HEIGHT  =>  -  [play]
+p 1 | p 0  =>  -  [play]
+n  =>  -  [play]
+g TICK  =>  - | Couldn't go to tick TICK: WHY | Refused g TICK: WHY  [play]
+d  =>  tick TICK {"type", "frames", "tick", "digest", "failures", "checkpoints"}  [play]
+w FILE  =>  Saved the tape, N ticks, to FILE | Couldn't save the tape to FILE: WHY  [play]
+l FILE  =>  Opened the tape FILE, N ticks | Couldn't open the tape FILE: WHY  [play]
+v NAME VALUE | v NAME  =>  Tuned KEY to VALUE: ... | Refused v NAME VALUE: WHY  [play]
+level FILE  =>  Took the level: ... | Refused the level: WHY  [M15]
+S FILE  =>  Saved the state at tick TICK to FILE | Couldn't save the state to FILE: WHY  [play]
+L FILE  =>  Loaded the state FILE at tick TICK, paused: ... | Refused the state FILE: WHY  [play]
+record on | record off  =>  Recording on: ... | Recording off: ...  [play]
+seed N | seed random | seed reroll  =>  Seeded N: the world starts again from tick 0 | Refused seed X: WHY  [EU]
+C NAME | C  =>  class {"class", "as", "machine", "label", "group", "width", "height", "depth", "colours", "draws", "lines", "drawn", "dropped", "shared", "differs"} | Refused the class NAME: WHY  [EW]
+? X Y  =>  at X Y {"frame", "tick", "width", "height", "id", "what", "table", "module", "file", "line", "path", "row", "object"} | at X Y {"frame", "tick", "width", "height", "table": null, "why"}  [EW]
+P NAME  =>  Went to the place NAME at tick TICK, paused | Couldn't go to the place NAME: WHY  [EW]
+edit on  =>  edit {"on": true, "tick", "camera", "cam"}  [EU]
+edit off  =>  edit {"on": false, "tick"}  [EU]
+cam | cam orbit YAW PITCH | cam pan RIGHT UP | cam fly FORWARD RIGHT UP | cam zoom F | cam look EX EY EZ TX TY TZ  =>  cam {"eye", "target", "forward", "up", "yaw", "pitch", "distance", "fov"}  [EU]
+cam frame ID  =>  cam {"frame", "framed", "from", "box", "eye", "target", "forward", "up", "yaw", "pitch", "distance", "fov"}  [EU]
+objects  =>  objects {"frame", "tick", "count", "objects"}  [EU]
+sel ID  =>  sel {"frame", "outlined", "behind", "object"}  [EU]
+sel  =>  sel null  [EU]
+cams  =>  cams {"frame", "using", "editing", "tick", "live", "blend", "seen", "count", "cameras"}  [M16]
+cam use NAME  =>  cam {"frame", "using", "editing", "camera"}  [M16]
+cam set NAME PARAM VALUE | cam set NAME PARAM  =>  Tuned camera NAME PARAM to VALUE: live, from this frame  [M16]
+cam blend A B FRAMES [EASE]  =>  cam {"frame", "using": "blend", "blend", "camera"}  [M16]
+feed  =>  feed {"frame", "feeds"}  [M19]
+feed on NAME  =>  feed {"frame", "name", "on": true, "every", "source"}  [M19]
+feed off NAME  =>  feed {"frame", "name", "on": false}  [M19]
+(each sample of a feed that's on)  =>  feed {"name", "frame", "tick", "value"} | feed {"name", "frame", "tick", "rows"}  [M19]
+view  =>  view {"frame", "views"}  [M19]
+view on NAME | view off NAME  =>  view {"frame", "name", "on", "through", "drawn"}  [M19]
+engine {"command", "run", "args"}  =>  engine {"frame", "run", "command", "ok": true, "result"} | engine {"frame", "run", "command", "ok": false, "error", "code", "field"}  [M19]
+(anything else)  =>  Refused LINE: WHY  [play]
+```
+
 `fmt --numbers` rewrites each bare conversion that can lose a value to the word that gives the result it gave before, such as `u8(x)` to `u8(x, wrap)`. `numbers` lists what each fn and value can hold; with `--target`, what holds it there, and what the sums in between cost. The rules are in `test/numbers`: each one is a `.mol` with a `.vec` of answers that every backend runs, `plants.mjs` breaks each one for `mutants.mjs`, and `lock.mjs` ties every line of the Numbers doc to them. `tools/dmath_gen.mjs` writes `src/runtime_dmath.hpp` from `packages/core/src/dmath.ts`.
 
 Agent activity (M14) is one log that agents, molten and a Claude Code hook write to, so the editor can show live what each agent is doing and which files it touches. It's `~/.keel/activity/` (or `KEEL_ACTIVITY_DIR`), one `YYYY-MM-DD.jsonl` file per UTC day, so a reader opens only the days `--since` reaches and `--follow` moves to the next file when the date turns. Each line is `keel-activity@1`:

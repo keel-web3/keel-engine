@@ -3128,5 +3128,9 @@ await (await import('./cameras/checks.mjs')).default({ bin, scratch, check, comp
 
 await (await import('./import/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- M19 editor extensions (keel-editor-ext@1): check, list, inspect, the build, the stand-in host, the golden lines. ext/checks.mjs. ---
+
+await (await import('./ext/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
