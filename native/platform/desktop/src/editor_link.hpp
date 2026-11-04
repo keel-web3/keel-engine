@@ -40,6 +40,8 @@
 //                a selection's outline (editor_scene.hpp has each line and its reply)
 //   cams, cam use|set|blend   the game's own cameras (M16): list them, look through one, tune one, preview a blend
 //                (editor_cameras.hpp has each line and its reply)
+//   feed, view, engine {...}   the editor's extensions (M19, keel-editor-ext@1): a play build's feeds of game data, debug
+//                views on their own layer, and engine.* commands as JSON (editor_ext.hpp has each line and its reply)
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
 // class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
@@ -127,6 +129,13 @@ class Link {
   }
   /** Runs again, as `p 0` does: `edit off` plays. */
   void run() { paused_ = false; }
+  /** Ticks to take one at a time while paused, as `n` asks: an extension's step op. */
+  void step(int n) { steps_ += n; }
+  /** The extensions' lines since the last call (editor_ext.hpp), whole: feed, view and engine. */
+  std::vector<std::string> ext() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(ext_, {});
+  }
   /** The frames written so far: the last one's number. */
   std::uint32_t frames() const { return frame_; }
   /** Classes asked for since the last call, in order: a name, or empty to ask which. */
@@ -250,6 +259,12 @@ class Link {
           std::getline(std::cin, rest);
           std::lock_guard<std::mutex> l(lock_);
           scene_.push_back(kind + rest);
+        } else if (kind == "feed" || kind == "view" || kind == "engine") {
+          // The extensions' lines (M19, editor_ext.hpp), whole: an engine line's JSON is read there, never split here.
+          std::string rest;
+          std::getline(std::cin, rest);
+          std::lock_guard<std::mutex> l(lock_);
+          ext_.push_back(kind + rest);
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -275,7 +290,7 @@ class Link {
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
-  std::vector<std::string> classes_, places_, scene_;
+  std::vector<std::string> classes_, places_, scene_, ext_;
   std::vector<std::pair<int, int>> picks_;
   std::vector<std::string> levels_;
   std::vector<bool> records_;

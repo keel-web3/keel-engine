@@ -127,6 +127,18 @@ class PlainApp final : public App {
     out = camera_;
     return true;
   }
+  // The editor's debug layer (M19): a point as this draw projects it, through the same camera, mirrored in x as LevelShapes
+  // draws (look_mesh), so an extension's view lies on what's drawn.
+  int picture_of(const double p[3], int width, int height, double out[2]) override {
+    const EditorCamera& c = editor_ ? editor_camera_ : camera_;
+    const gpu::Projection view = gpu::projection_of(gpu::PerspShot{{-c.eye[0], c.eye[1], c.eye[2]}, {-c.target[0], c.target[1], c.target[2]}, c.fov * M_PI / 180}, width, height);
+    const gpu::Vec3d at{-p[0], p[1], p[2]};
+    const double ahead = (at[0] - view.origin[0]) * view.forward[0] + (at[1] - view.origin[1]) * view.forward[1] + (at[2] - view.origin[2]) * view.forward[2];
+    if (!(ahead > 1e-4)) return 0;
+    const auto q = view.project(at);
+    out[0] = q[0], out[1] = q[1];
+    return 1;
+  }
   // `cam frame`: the shapes this draw would hand over (keel_view_only leaves one), their triangles' box.
   bool drawn_box(const double axes[9], double lo[3], double hi[3]) override {
     bool any = false;
