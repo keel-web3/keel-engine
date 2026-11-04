@@ -55,7 +55,12 @@ std::string cpp_name(const std::string& name, bool in_rule) {
   static const std::set<std::string> taken = {
       "auto", "bool", "char", "class", "const", "default", "delete", "do", "double", "enum", "explicit", "extern", "float", "friend", "goto", "inline", "int", "long",
       "mutable", "namespace", "new", "operator", "private", "protected", "public", "register", "short", "signed", "sizeof", "static", "struct", "template", "this",
-      "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "while", "try", "catch", "throw", "switch", "case", "break", "continue"};
+      "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "while", "try", "catch", "throw", "switch", "case", "break", "continue",
+      // The rest of C++20's keywords and alternative tokens: a Molten name may be any of them (`var requires: Tech`).
+      "alignas", "alignof", "and", "and_eq", "asm", "bitand", "bitor", "char8_t", "char16_t", "char32_t", "compl", "concept", "consteval", "constexpr",
+      "constinit", "const_cast", "co_await", "co_return", "co_yield", "decltype", "dynamic_cast", "else", "export", "false", "for", "if", "noexcept", "not",
+      "not_eq", "nullptr", "or", "or_eq", "reinterpret_cast", "requires", "return", "static_assert", "static_cast", "thread_local", "true", "wchar_t",
+      "xor", "xor_eq"};
   if (taken.count(name) != 0 || (in_rule && (name == "t" || name == "r"))) return name + "_";
   return name;
 }

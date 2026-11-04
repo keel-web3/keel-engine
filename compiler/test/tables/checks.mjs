@@ -161,4 +161,36 @@ export default async function tables({ bin, scratch, check, compiler, here }) {
     const mhp = t?.kinds?.[0]?.fields?.find((f) => f.name === 'hp')
     check('live: the table says what a play build tunes: the const, not the override\'s literal', mhp?.reads?.length === 1 && mhp.reads[0].key === 'tbl.UNIT_HP' && mhp.reads[0].tunable === true, JSON.stringify(mhp))
   }
+
+  // --- A field named after a C++ or C keyword (`var requires: Tech`, a tech link's natural name): the C++ build and the
+  // GBC's C name it with a trailing `_`, so each compiles and plays; TS and every tool keep the Molten name. ---
+  {
+    const words = join(root, 'words')
+    cpSync(join(dir, 'words'), words, { recursive: true })
+    const entry = join(words, 'game.mol')
+    check('words: a game with fields named after C++ and C keywords checks clean, shared and on the GBC', run('check', entry, '--json').status === 0 && run('check', entry, '--target', 'gbc', '--json').status === 0, run('check', entry, '--json').stdout.slice(0, 300))
+    const cpp = run('build', '--target', 'cpp', entry, '-o', join(words, 'cpp'))
+    const header = existsSync(join(words, 'cpp/words.hpp')) ? readFileSync(join(words, 'cpp/words.hpp'), 'utf8') : ''
+    check('words: the C++ build names them with a trailing _', cpp.status === 0 && header.includes('std::vector<Tech> requires_;') && header.includes('uint8_t delete_{};') && header.includes('std::vector<uint16_t> concept_;') && header.includes('inline constexpr uint8_t alignas_ ='), header.slice(0, 600))
+    writeFileSync(join(words, 'cpp/one.cpp'), '#include "molten_world.hpp"\n')
+    const compiled = spawnSync('clang++', ['-std=c++20', '-fsyntax-only', '-w', '-I.', 'one.cpp'], { encoding: 'utf8', cwd: join(words, 'cpp') })
+    check('words: and it compiles', compiled.status === 0, compiled.stderr.slice(0, 600))
+    const play = run('build', '--target', 'cpp', '--play', entry, '-o', join(words, 'play'))
+    copyFileSync(join(here, 'tunables/link_host.cpp'), join(words, 'play/link_host.cpp'))
+    const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + join(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(words, 'play') })
+    check('words: the play build compiles in a host, its tunable keeping the Molten name', play.status === 0 && host.status === 0 && /"key": *"words\.alignas"/.test(readFileSync(join(words, 'play/tunables.json'), 'utf8')), (play.stdout + host.stderr).slice(0, 600))
+    writeFileSync(join(words, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'game.mol', seed: 1, frames: 60, inputs: [] }))
+    const digest = (...engine) => { try { return JSON.parse(spawnSync(bin, ['replay', join(words, 'run.replay.json'), '--json', ...engine], { encoding: 'utf8', env }).stdout).digest } catch { return null } }
+    const said = host.status === 0 ? spawnSync(join(words, 'play/host'), ['--record'], { encoding: 'utf8', cwd: join(words, 'play'), input: 'g 60\nd\n' }).stdout.trim().split('\n') : []
+    const native = digest(), web = digest('--engine', 'ts')
+    check('words: it plays, the same on C++ and TS', native && native === web && said.at(-1)?.split(' ')[2] === native, JSON.stringify([native, web, said.at(-1)]))
+    const gbc = run('build', '--target', 'gbc', entry, '-o', join(words, 'gbc'), '--c-only')
+    const c = existsSync(join(words, 'gbc/game.c')) ? readFileSync(join(words, 'gbc/game.c'), 'utf8') : ''
+    check('words: the GBC\'s C names them with a trailing _ too', gbc.status === 0 && c.includes('uint8_t register_;') && c.includes('uint8_t volatile_;') && c.includes('uint8_t signed_;') && c.includes('r->volatile_ =') && !/\bregister;|\bvolatile;/.test(c), c.slice(0, 600))
+    const lcc = join(process.env.GBDK_HOME ?? join(process.env.HOME ?? '', '.cache/gbdk-4.5.0'), 'bin/lcc')
+    if (existsSync(lcc)) {
+      const rom = run('build', '--target', 'gbc', entry, '-o', join(words, 'rom'))
+      check('words: and GBDK builds the ROM', rom.status === 0, (rom.stdout + rom.stderr).slice(0, 600))
+    }
+  }
 }
