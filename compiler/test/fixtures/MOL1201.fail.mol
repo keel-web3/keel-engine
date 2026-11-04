@@ -1,0 +1,16 @@
+// expect: MOL1201 line 14
+// M18: a kit is one of the recipe's families: clean, scifi, fantasy or pixel.
+module main
+
+state game {
+  var hp: i32 = 10
+
+  rule tick {
+    hp = hp
+  }
+}
+
+theme {
+  kit = wood
+  seed = 3
+}

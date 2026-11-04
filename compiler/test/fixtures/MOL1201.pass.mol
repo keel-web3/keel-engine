@@ -1,0 +1,21 @@
+// M18: a theme names a UI kit by its family and seed, and pins the recipe's version.
+module main
+
+state game {
+  var hp: i32 = 10
+
+  rule tick {
+    hp = hp
+  }
+}
+
+theme {
+  kit = pixel
+  seed = 0x2a
+  version = 1
+  accent = 0x7fd4ff
+}
+
+screen Hud on screen top_left {
+  bar "HP" = game.hp of 10
+}

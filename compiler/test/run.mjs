@@ -774,10 +774,24 @@ target gbc {
 // --- lint: names, layout, and --fix that keeps what the code does. ---
 
 {
-  const examplesLint = JSON.parse(molten('lint', examples, '--json').out)
-  check('lint on the examples finds no naming or layout problem', examplesLint.diagnostics.every((d) => !/^MOL07(0|1)/.test(d.code)), JSON.stringify(examplesLint.diagnostics.map((d) => d.code + ' ' + d.message)))
-  check('lint on the examples is only warnings', examplesLint.ok === true)
-  check('lint --json repeats exactly', molten('lint', examples, '--json').out === molten('lint', examples, '--json').out)
+  // examples/kit is a game of its own with a theme, as examples/ui's station is, and a game has one theme: it's linted on its
+  // own, and every other example together, as before.
+  const kitGame = join(examples, 'kit')
+  const rest = []
+  const walk = (dir) => {
+    for (const d of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, d.name)
+      if (d.isDirectory() && at !== kitGame && !d.name.startsWith('.') && d.name !== 'build' && d.name !== 'node_modules') walk(at)
+      else if (d.isFile() && d.name.endsWith('.mol')) rest.push(at)
+    }
+  }
+  walk(examples)
+  rest.sort()
+  const lints = [rest, [kitGame]].map((paths) => JSON.parse(molten('lint', ...paths, '--json').out))
+  const said = lints.flatMap((l) => l.diagnostics)
+  check('lint on the examples finds no naming or layout problem', said.every((d) => !/^MOL07(0|1)/.test(d.code)), JSON.stringify(said.map((d) => d.code + ' ' + d.message)))
+  check('lint on the examples is only warnings', lints.every((l) => l.ok === true), JSON.stringify(said.filter((d) => d.severity !== 'warning').map((d) => `${d.code} ${d.file}:${d.span.line}`)))
+  check('lint --json repeats exactly', molten('lint', ...rest, '--json').out === molten('lint', ...rest, '--json').out)
 
   const dir = join(scratch, 'lint-fix')
   rmSync(dir, { recursive: true, force: true })
@@ -3131,6 +3145,10 @@ await (await import('./import/checks.mjs')).default({ bin, scratch, check, compi
 // --- The UI layer (M17): syntax, C++ and TS pixels at three scales, a replay's navigation, digests with and without it. ui/checks.mjs. ---
 
 await (await import('./ui/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- The UI kit (M18): the recipe's JSON in C++ and TS, its cache, the layer drawing from it on both, seeds, families, support. ui/kit.mjs. ---
+
+await (await import('./ui/kit.mjs')).default({ bin, scratch, check, compiler, here })
 
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

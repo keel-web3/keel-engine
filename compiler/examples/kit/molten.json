@@ -1,0 +1,9 @@
+{
+  "schema": "molten-project@2",
+  "name": "hangar",
+  "entry": "hangar.mol",
+  "targets": [
+    "steam-mac",
+    "browser"
+  ]
+}

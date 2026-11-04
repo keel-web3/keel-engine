@@ -232,7 +232,7 @@ export const ui = (() => {
   const weight_of = (n) => (n.type === T.TITLE ? 44 : n.type === T.BUTTON ? 36 : 30)
   const node = (type, id) => ({ type, parent: -1, theme: 0, count: 0, id, text: '', label: '', action: '', value: '', amount: 0, top: 0, enabled: true, back: false, kids: [], ons: [], x: 0, y: 0, w: 0, h: 0, from: 0, shown: 0, lines: [], placed: false })
 
-  class Layer {
+  /*KIT-CODE*/class Layer {
     constructor(theme = default_theme()) {
       this.theme = theme
       this.nodes = []
@@ -250,9 +250,9 @@ export const ui = (() => {
       this.themes = [theme]
       this.num = 1
       this.den = 1
-      this.table_cols = new Map()
+      /*KIT-STATE*/this.table_cols = new Map()
     }
-    begin() {
+    /*KIT-METHODS*/begin() {
       this.nodes = [], this.screens = [], this.stack = []
       this.themes = [this.theme]
       this.laid_w = this.laid_h = 0
@@ -470,7 +470,7 @@ export const ui = (() => {
       return '[' + parts.join(',') + ']'
     }
     doc_json() {
-      return '[' + this.screens.map((s) => '{"schema":"keel-ui-screen@1","screen":' + quote(s.name) + ',"layer":"' + target_name(s.target) + '","root":' + this.node_json(s.root) + '}').join(',') + ']'
+      return '[' + this.screens.map((s) => '{"schema":"keel-ui-screen@1","screen":' + quote(s.name) + ',"layer":"' + target_name(s.target) + '","root":' + this.node_json(s.root)/*KIT-DOC*/ + '}').join(',') + ']'
     }
     node_json(n) {
       const d = this.nodes[n]
@@ -779,36 +779,36 @@ export const ui = (() => {
         case T.TITLE: case T.TEXT: case T.CELL: case T.LINE: this.text_lines(img, clip, d, d.x, d.y, d.w, ink, d.type === T.TITLE && N[d.parent].type !== T.DIALOG); return
         case T.NOTE: this.text_lines(img, clip, d, d.x, d.y, d.w, dim, false); return
         case T.TOOLTIP:
-          frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, 1, colour(t[K.RAISED]), accent)
+          /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, 1, colour(t[K.RAISED]), accent)
           this.text_lines(img, clip, d, d.x + this.px(6), d.y + this.px(4), d.w, ink, false)
           return
         case T.ALERT: case T.SUBTITLE: {
           const back = d.type === T.ALERT ? colour(t[K.SURFACE]) : colour(t[K.SHADE])
-          if (d.type === T.ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, back, colour(t[K.ACCENT]))
+          /*KIT:A*/if (d.type === T.ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, back, colour(t[K.ACCENT]))
           else fill_rect(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, back)
           this.text_lines(img, clip, d, d.x + pad, d.y + Math.trunc(pad / 2), d.w - pad * 2, ink, true)
           return
         }
         case T.BUTTON: {
           const fill = focused ? colour(t[K.RAISED]) : colour(t[K.SURFACE])
-          frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? Math.max(2, border) : border, fill, focused ? accent : colour(t[K.LINE_COLOUR]))
+          /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? Math.max(2, border) : border, fill, focused ? accent : colour(t[K.LINE_COLOUR]))
           this.text_lines(img, clip, d, d.x, d.y + Math.trunc(pad / 2), d.w, d.enabled ? ink : dim, true, Infinity, [d.label])
           return
         }
         case T.SLOT: {
-          frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? Math.max(2, border) : border, focused ? colour(t[K.RAISED]) : colour(t[K.SURFACE]), focused ? accent : colour(t[K.LINE_COLOUR]))
+          /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? Math.max(2, border) : border, focused ? colour(t[K.RAISED]) : colour(t[K.SURFACE]), focused ? accent : colour(t[K.LINE_COLOUR]))
           const s = this.font_of(d)
           this.text_lines(img, clip, d, d.x, d.y + Math.trunc((d.h - d.lines.length * s) / 2), d.w, d.enabled ? ink : dim, true)
           return
         }
         case T.BAR: {
-          frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t[K.SURFACE]), colour(t[K.LINE_COLOUR]))
+          /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t[K.SURFACE]), colour(t[K.LINE_COLOUR]))
           let share = d.top > 0 ? d.amount / d.top : 0
           if (!(share > 0)) share = 0
           if (share > 1) share = 1
           const fill = Math.floor((d.w - border * 2) * share)
           const tone = share <= 0.25 ? colour(t[K.BAD]) : colour(t[K.GOOD])
-          fill_rect(img, clip, d.x + border, d.y + border, d.x + border + fill, d.y + d.h - border, Math.max(0, r - border), tone)
+          /*KIT:F*/fill_rect(img, clip, d.x + border, d.y + border, d.x + border + fill, d.y + d.h - border, Math.max(0, r - border), tone)
           const lift = Math.max(1, this.px(1))
           draw_line(img, clip, d.x + pad + lift, d.y + this.px(2) + lift, d.label, this.font_of(d), weight_of(d), colour((t[K.SHADE] % 0x1000000) + 0xff000000))
           this.text_lines(img, clip, d, d.x + pad, d.y + this.px(2), d.w, ink, false, Infinity, [d.label])
@@ -816,7 +816,7 @@ export const ui = (() => {
         }
         default: break
       }
-      if (this.framed_node(d) && d.type !== T.ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t[K.SURFACE]), colour(d.type === T.DIALOG ? t[K.ACCENT] : t[K.LINE_COLOUR]))
+      /*KIT:P*/if (this.framed_node(d) && d.type !== T.ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t[K.SURFACE]), colour(d.type === T.DIALOG ? t[K.ACCENT] : t[K.LINE_COLOUR]))
       const inner = this.framed_node(d) ? pad : 0
       if (d.type === T.CHAT) {
         const s = this.font_of(d)
@@ -833,14 +833,14 @@ export const ui = (() => {
           break
         }
       }
-      let inside = clip
+      /*KIT-EXTRA*/let inside = clip
       if (d.type === T.SCROLL) {
         inside = { x0: Math.max(clip.x0, d.x), y0: Math.max(clip.y0, d.y + border), x1: Math.min(clip.x1, d.x + d.w), y1: Math.min(clip.y1, d.y + d.h - border) }
         const total = d.kids.length, rows = d.count > 0 ? d.count : 4
         if (total > rows) {
           const track = d.h - inner * 2, knob = Math.max(this.px(8), Math.trunc(track * rows / total))
           const top = d.y + inner + Math.trunc((track - knob) * d.from / Math.max(1, total - rows))
-          fill_rect(img, clip, d.x + d.w - border - this.px(5), top, d.x + d.w - border - this.px(2), top + knob, this.px(2), accent)
+          /*KIT:K*/fill_rect(img, clip, d.x + d.w - border - this.px(5), top, d.x + d.w - border - this.px(2), top + knob, this.px(2), accent)
         }
       }
       let left = d.type === T.DIALOG ? this.dialog_shown(n) : Infinity
@@ -860,6 +860,6 @@ export const ui = (() => {
     }
   }
 
-  return { Layer, T, IN, K, ON_SCREEN, ON_WORLD, ON_PANEL, input_of, key_of, image, text_width, wrap, number, quote, default_theme, colour, FONT }
+  return { Layer, T, IN, K, ON_SCREEN, ON_WORLD, ON_PANEL, input_of, key_of, image, text_width, wrap, number, quote, default_theme, colour, FONT/*KIT-EXPORT*/ }
 })()
 )UI"

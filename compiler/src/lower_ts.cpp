@@ -147,6 +147,7 @@ struct World {
   bool ui = false;                    // The game is on the UI layer (M17).
   std::vector<std::string> ui_draws;  // Each screen's call into the layer `ui`.
   std::string ui_theme;               // The theme's lines, setting `t`, if this module has it.
+  std::string ui_kit;                 // Its UI kit's line (M18), if it names one.
 };
 
 class Lowering {
@@ -1674,6 +1675,7 @@ class Lowering {
     for (DeclP& m : theme.members) {
       if (m->kind == DK::Style && ui_key(m->name) >= 0) world.ui_theme += "  t[" + std::to_string(ui_key(m->name)) + "] = " + format_expr(*m->value) + "  // " + m->name + "\n";
     }
+    world.ui_kit = ui_kit_call_ts(theme);
   }
 
   // A screen on the UI layer: the C++ lowering's piece_screen_ui, line for line, so both build the same ScreenDoc.
@@ -2456,15 +2458,16 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   const bool level_shapes = project.level_decl != nullptr && (shapes_level(played_level(project)) || (reached.tune != nullptr && play_shapes(project)));
   if (level_shapes) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
   bool ui = false;
-  std::string ui_theme_lines, ui_calls;
+  std::string ui_theme_lines, ui_calls, ui_kit;
   all([&](World& w) {
     ui = ui || w.ui;
     ui_theme_lines += w.ui_theme;
+    ui_kit += w.ui_kit;
     for (const std::string& line : w.ui_draws) ui_calls += "  " + line + "\n";
   });
   if (ui) {
     code += "}\n\n// The UI layer's pass (M17): each screen builds its ScreenDoc into `ui`. The game never reads it.\nfunction draw_ui(w" + any + ", ui" + any + ") {\n  const t = M.ui.default_theme()\n" + ui_theme_lines +
-            "  ui.theme = t\n  ui.begin()\n" + ui_calls + "  ui.end()\n";
+            "  ui.theme = t\n" + (ui_kit.empty() ? "" : "  " + ui_kit + "\n") + "  ui.begin()\n" + ui_calls + "  ui.end()\n";
   }
   code += "}\n\n// What a tick does after its rules, for inputs that land between ticks.\nfunction settle(w" + any + ") {\n";
   all([&](World& w) {
@@ -2547,7 +2550,7 @@ std::string ts_runtime_for(const std::string& code) {
   put("/*DMATH-NAMES*/", MOLTEN_DMATH_NAMES);
   // The UI layer's runtime (M17), only for a game on it.
   used = code.find("function draw_ui(") != std::string::npos;
-  put("/*UI*/", kUiJs);
+  put("/*UI*/", ui_js(code.find("ui.kit_use(") != std::string::npos));
   put("/*UI-NAMES*/", "ui, ");
   put("/*UI-GAME*/", "  g.ui = new ui.Layer()\n");
   put("/*UI-FNS*/", "// A replay's `ui` line goes to the UI layer as a player's input would; what it fires is applied as an action.\n"
@@ -2575,7 +2578,7 @@ std::string ts_page_for(const std::string& code) {
   const bool ui = code.find("function draw_ui(") != std::string::npos;
   auto put = [&](const std::string& mark, const std::string& text) { out.replace(out.find(mark), mark.size(), ui ? text : ""); };
   put("/*UI-IMPORT*/", "import { ui as layer_ui } from './molten.js'\n");
-  put("/*UI-SETUP*/", kUiPageJs);
+  put("/*UI-SETUP*/", ui_page_js(code.find("ui.kit_use(") != std::string::npos));
   put("/*UI-PAINT-FAST*/", "\n    layer.paint(player.g)");
   put("/*UI-PAINT*/", "\n      layer.paint(g)");
   put("/*UI-TAKEN*/", "    if (layer.queue.length) taken = true\n");

@@ -1,0 +1,16 @@
+// expect: MOL1201 line 14
+// M18: a seed says which kit of a family: with no kit it says nothing.
+module main
+
+state game {
+  var hp: i32 = 10
+
+  rule tick {
+    hp = hp
+  }
+}
+
+theme {
+  seed = 3
+  accent = 0x7fd4ff
+}

@@ -16,7 +16,7 @@ R"UI(// molten_ui.hpp: the UI layer (M17). Written by molten for a game on the l
 #include <utility>
 #include <vector>
 
-namespace mol_ui {
+/*KIT-CODE*/namespace mol_ui {
 
 inline int64_t fdiv(int64_t a, int64_t b) {
   int64_t q = a / b;
@@ -394,7 +394,7 @@ class Layer {
   bool hidden = false;  // the editor's `ui off`: nothing is drawn, everything else holds
   int laid_w = 0, laid_h = 0;
 
-  Layer() = default;
+  /*KIT-STATE*/Layer() = default;
   explicit Layer(Theme t) : theme(t) {}
 
   // --- Building: the generated screens call these each frame. ---
@@ -683,7 +683,7 @@ class Layer {
   // A generated widget set (M18) can be keyed by this doc's digest and built from it again.
   std::string doc_json() const {
     std::string out = "[";
-    for (const Screen& s : screens) out += std::string(out.size() > 1 ? "," : "") + "{\"schema\":\"keel-ui-screen@1\",\"screen\":" + quote(s.name) + ",\"layer\":\"" + target_name(s.target) + "\",\"root\":" + node_json(s.root) + "}";
+    for (const Screen& s : screens) out += std::string(out.size() > 1 ? "," : "") + "{\"schema\":\"keel-ui-screen@1\",\"screen\":" + quote(s.name) + ",\"layer\":\"" + target_name(s.target) + "\",\"root\":" + node_json(s.root)/*KIT-DOC*/ + "}";
     return out + "]";
   }
   static std::string quote(const std::string& t) {
@@ -1046,38 +1046,38 @@ class Layer {
       case TITLE: case TEXT: case CELL: case LINE: text_lines(img, clip, d, d.x, d.y, d.w, ink, d.type == TITLE && nodes[size_t(d.parent)].type != DIALOG); return;
       case NOTE: text_lines(img, clip, d, d.x, d.y, d.w, dim, false); return;
       case TOOLTIP:
-        frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, 1, colour(t.v[RAISED]), accent);
+        /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, 1, colour(t.v[RAISED]), accent);
         text_lines(img, clip, d, d.x + px(6), d.y + px(4), d.w, ink, false);
         return;
       case ALERT: case SUBTITLE: {
         const Rgba back = d.type == ALERT ? colour(t.v[SURFACE]) : colour(t.v[SHADE]);
-        if (d.type == ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, back, colour(t.v[ACCENT]));
+        /*KIT:A*/if (d.type == ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, back, colour(t.v[ACCENT]));
         else fill_rect(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, back);
         text_lines(img, clip, d, d.x + pad, d.y + pad / 2, d.w - pad * 2, ink, true);
         return;
       }
       case BUTTON: {
         const Rgba fill = focused ? colour(t.v[RAISED]) : colour(t.v[SURFACE]);
-        frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? std::max(2, border) : border, fill, focused ? accent : colour(t.v[LINE_COLOUR]));
+        /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? std::max(2, border) : border, fill, focused ? accent : colour(t.v[LINE_COLOUR]));
         Node label = d;
         label.lines = {d.label};
         text_lines(img, clip, label, d.x, d.y + pad / 2, d.w, d.enabled ? ink : dim, true);
         return;
       }
       case SLOT: {
-        frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? std::max(2, border) : border, focused ? colour(t.v[RAISED]) : colour(t.v[SURFACE]), focused ? accent : colour(t.v[LINE_COLOUR]));
+        /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, focused ? std::max(2, border) : border, focused ? colour(t.v[RAISED]) : colour(t.v[SURFACE]), focused ? accent : colour(t.v[LINE_COLOUR]));
         const int s = font_of(d);
         text_lines(img, clip, d, d.x, d.y + (d.h - int(d.lines.size()) * s) / 2, d.w, d.enabled ? ink : dim, true);
         return;
       }
       case BAR: {
-        frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t.v[SURFACE]), colour(t.v[LINE_COLOUR]));
+        /*KIT:0*/frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t.v[SURFACE]), colour(t.v[LINE_COLOUR]));
         double share = d.top > 0 ? d.amount / d.top : 0;
         if (!(share > 0)) share = 0;
         if (share > 1) share = 1;
         const int fill = int(std::floor(double(d.w - border * 2) * share));
         const Rgba tone = share <= 0.25 ? colour(t.v[BAD]) : colour(t.v[GOOD]);
-        fill_rect(img, clip, d.x + border, d.y + border, d.x + border + fill, d.y + d.h - border, std::max(0, r - border), tone);
+        /*KIT:F*/fill_rect(img, clip, d.x + border, d.y + border, d.x + border + fill, d.y + d.h - border, std::max(0, r - border), tone);
         // The label sits on the fill: a shade under it keeps it read on any colour.
         const int lift = std::max(1, px(1));
         draw_line(img, clip, d.x + pad + lift, d.y + px(2) + lift, d.label, font_of(d), weight_of(d), colour(t.v[SHADE] | 0xff000000));
@@ -1088,7 +1088,7 @@ class Layer {
       }
       default: break;
     }
-    if (framed_node(d) && d.type != ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t.v[SURFACE]), colour(d.type == DIALOG ? t.v[ACCENT] : t.v[LINE_COLOUR]));
+    /*KIT:P*/if (framed_node(d) && d.type != ALERT) frame(img, clip, d.x, d.y, d.x + d.w, d.y + d.h, r, border, colour(t.v[SURFACE]), colour(d.type == DIALOG ? t.v[ACCENT] : t.v[LINE_COLOUR]));
     const int inner = framed_node(d) ? pad : 0;
     if (d.type == CHAT) {
       const int s = font_of(d);
@@ -1106,14 +1106,14 @@ class Layer {
         break;
       }
     }
-    Clip inside = clip;
+    /*KIT-EXTRA*/Clip inside = clip;
     if (d.type == SCROLL) {
       inside.x0 = std::max(clip.x0, d.x), inside.y0 = std::max(clip.y0, d.y + border), inside.x1 = std::min(clip.x1, d.x + d.w), inside.y1 = std::min(clip.y1, d.y + d.h - border);
       const int total = int(d.kids.size()), rows = d.count > 0 ? d.count : 4;
       if (total > rows) {
         const int track = d.h - inner * 2, knob = std::max(px(8), track * rows / total);
         const int top = d.y + inner + (track - knob) * d.from / std::max(1, total - rows);
-        fill_rect(img, clip, d.x + d.w - border - px(5), top, d.x + d.w - border - px(2), top + knob, px(2), accent);
+        /*KIT:K*/fill_rect(img, clip, d.x + d.w - border - px(5), top, d.x + d.w - border - px(2), top + knob, px(2), accent);
       }
     }
     const int dialog_chars = d.type == DIALOG ? dialog_shown(n) : -1;

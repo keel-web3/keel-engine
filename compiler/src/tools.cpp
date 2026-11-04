@@ -159,7 +159,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   files["molten_run.hpp"] = kRunHeader;
   files["molten_world.hpp"] = world;
   const bool ui = on_ui_layer(project);
-  if (ui) files["molten_ui.hpp"] = kUiHeader;
+  if (ui) files["molten_ui.hpp"] = ui_header(on_ui_kit(project));
   files["molten_game.hpp"] = game_header(order, lowered, play);
   for (Module* m : order) files[m->short_name + ".hpp"] = lowered[m].header;
   std::string main_text = std::string(probe ? "#define MOLTEN_PROBE 1\n" : "") + "#include \"molten_game.hpp\"\n";

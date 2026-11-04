@@ -1,0 +1,7 @@
+{
+  "schema": "keel-engine-module-catalog@1",
+  "version": "0.1.1",
+  "modules": [
+    {"id": "keel/ui", "version": "0.2.0", "sourceRepository": {"url": "https://github.com/keel-web3/keel-engine", "revision": null, "path": "packages/ui"}}
+  ]
+}

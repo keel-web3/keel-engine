@@ -1,0 +1,107 @@
+// A UI kit (M18): the theme names a recipe family and a seed, and every panel, button, slot, bar, tooltip, alert,
+// divider, icon and cursor below is drawn from the kit that makes. Text is the layer's own vector font, crisp at any
+// size. Another seed is another kit from the same family; another family is another look. `molten ui kit` shows it.
+
+module hangar
+
+event begin { seed: u32 }
+
+theme {
+  kit = scifi
+  seed = 7
+  accent = 0x5fd7ff
+  radius = 10
+}
+
+state ship {
+  var fuel: i32 = 80
+  var shield: i32 = 100
+  var held: i32 = -1
+  var paused: bool = false
+  var asked: bool = false
+  var launched: i32 = 0
+
+  let parts = list(n in 0..4, n)
+
+  rule burn every 20 {
+    fuel = max(fuel - 1, 0)
+  }
+
+  action pause {
+    paused = true
+  }
+
+  action resume {
+    paused = false
+  }
+
+  action hold(slot: i32) {
+    held = slot
+  }
+
+  action ask {
+    asked = true
+  }
+
+  action launch {
+    asked = false
+    launched = launched + 1
+    shield = max(shield - 10, 0)
+  }
+
+  action stay {
+    asked = false
+  }
+
+  pause when paused
+}
+
+screen Hud on screen top_left {
+  hud {
+    bar "Fuel" = ship.fuel of 100
+    bar "Shield" = ship.shield of 100
+    text "Launches {ship.launched}"
+  }
+  on back = ship.pause()
+}
+
+screen Bay on screen top_right {
+  title "Bay"
+  inventory slots cols 3 {
+    slot "Drill" = ship.hold(0)
+    slot "Beacon" = ship.hold(1)
+    slot "Probe" = ship.hold(2)
+    slot "Cell" = ship.hold(3)
+    slot "Core" = ship.hold(4) off ship.held == 4
+    slot "Map" = ship.hold(5)
+  }
+  table parts {
+    each n in ship.parts key n
+    column "Part" = n
+    column "Mass" = n * 4
+  }
+  button "Launch" = ship.ask()
+  popup confirm when ship.asked {
+    title "Launch now?"
+    button "Go" = ship.launch()
+    button "Wait" = ship.stay() back
+  }
+}
+
+screen Pause on screen when ship.paused {
+  title "Paused"
+  menu {
+    button "Resume" = ship.resume()
+    tooltip "Fuel {ship.fuel} of 100"
+    button "Back" = ship.resume() back
+  }
+}
+
+screen Radio on screen bottom {
+  dialog tower {
+    title "Tower"
+    text "Bay doors open. Fuel is {ship.fuel}."
+    button "Copy" = ship.ask()
+  }
+  alert if ship.fuel < 30 { "Fuel low" } else { "" }
+}
