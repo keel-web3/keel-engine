@@ -29,6 +29,7 @@ cam set NAME PARAM VALUE | cam set NAME PARAM  =>  Tuned camera NAME PARAM to VA
 cam blend A B FRAMES [EASE]  =>  cam {"frame", "using": "blend", "blend", "camera"}  [M16]
 ui | ui on | ui off  =>  ui {"on"} | Refused ui X: WHY  [M17]
 sel ui:ID  =>  sel {"frame", "outlined", "behind", "object"}  [M17]
+kit | kit seed N | kit family F | kit reroll | kit game  =>  kit {"family", "seed", "version", "key", "digest", "said", "made", "hits"} | Refused kit X: WHY  [M18]
 feed  =>  feed {"frame", "feeds"}  [M19]
 feed on NAME  =>  feed {"frame", "name", "on": true, "every", "source"}  [M19]
 feed off NAME  =>  feed {"frame", "name", "on": false}  [M19]

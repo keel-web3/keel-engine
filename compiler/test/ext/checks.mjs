@@ -24,7 +24,7 @@ export default async function ext({ bin, scratch, check, compiler, here }) {
   const unit = listed?.kinds?.find((k) => k.name === 'Unit')
   check('ext: list gives each kind with its fields, what each is, its type and range', unit?.id === 'Unit#KEY' && unit.fields.map((f) => `${f.name}:${f.what}:${f.type}`).join(' ') === 'id:key:u32 owner:in:u8 start_x:in:f64 start_y:in:f64 hp_max:in:u8 x:var:f64 y:var:f64 hp:var:u8' && unit.fields.find((f) => f.name === 'hp').range?.high === 255, JSON.stringify(unit)?.slice(0, 400))
   check('ext: list gives the tunables with their ranges, the generators and the cameras', listed?.tunables?.map((t) => `${t.key}:${t.type}:${t.range?.from ?? null}`).join(' ') === 'skirmish.SPEED:f64:null skirmish.HEAL:u8:proven' && listed.generators?.length === 3 && Array.isArray(listed.cameras), JSON.stringify(listed?.tunables))
-  check('ext: list says the sources, shapes, ops, arg types and link words', listed?.sources?.join() === 'value,column,count' && listed.shapes?.join() === 'box,line,label,grid' && listed.ops?.length === 10 && ['sel', 'v', 'feed', 'view', 'engine', 'ui', 'seed'].every((w) => listed.linkWords?.includes(w)), JSON.stringify(listed?.linkWords))
+  check('ext: list says the sources, shapes, ops, arg types and link words', listed?.sources?.join() === 'value,column,count' && listed.shapes?.join() === 'box,line,label,grid' && listed.ops?.length === 10 && ['sel', 'v', 'feed', 'view', 'engine', 'ui', 'kit', 'seed'].every((w) => listed.linkWords?.includes(w)), JSON.stringify(listed?.linkWords))
 
   // --- Versioning: the golden lines, the README's block and list's lines are the same text. ---
   const golden = readFileSync(join(here, 'ext/keel-editor-ext@1.lines'), 'utf8')
@@ -70,6 +70,7 @@ export default async function ext({ bin, scratch, check, compiler, here }) {
   refused('engine.v shadows v', (e) => { e.commands[0].id = 'engine.v' }, 'MOL1104', 'engine.commands[0].id')
   refused('engine.feed.x shadows feed', (e) => { e.commands[0].id = 'engine.feed.x' }, 'MOL1104', 'engine.commands[0].id')
   refused('engine.ui shadows M17\'s ui', (e) => { e.commands[0].id = 'engine.ui' }, 'MOL1104', 'engine.commands[0].id')
+  refused('engine.kit shadows M18 UI kits', (e) => { e.commands[0].id = 'engine.kit' }, 'MOL1104', 'engine.commands[0].id')
   refused('a space that is no space', (e) => { e.views[0].shapes[0].space = 'moon' }, 'MOL1101', 'engine.views[0].shapes[0].space')
   refused('level space off the ground', (e) => { e.views[0].shapes[0].plane = 'xy'; e.views[0].shapes[0].space = 'level' }, 'MOL1101', 'engine.views[0].shapes[0].space')
   refused('engine.ext shadows the live load', (e) => { e.commands[0].id = 'engine.ext.load' }, 'MOL1104', 'engine.commands[0].id')

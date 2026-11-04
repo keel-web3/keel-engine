@@ -234,12 +234,12 @@ inline std::string number_text(double v) {
   return b;
 }
 
-// What an `engine.NAME` can't be called: the link's own words. ui is M17's; ext is the live load's.
+// What an `engine.NAME` can't be called: the link's own words. ui is M17's, kit M18's; ext is the live load's.
 inline const std::set<std::string>& link_words() {
-  static const std::set<std::string> words = {"?", "sel", "objects", "cam", "cams", "edit", "c", "p", "record", "seed", "s", "l", "level", "v", "g", "ui", "feed", "view", "engine", "ext", "k", "n", "d", "w"};
+  static const std::set<std::string> words = {"?", "sel", "objects", "cam", "cams", "edit", "c", "p", "record", "seed", "s", "l", "level", "v", "g", "ui", "kit", "feed", "view", "engine", "ext", "k", "n", "d", "w"};
   return words;
 }
-inline constexpr const char* kLinkWordList = "? sel objects cam cams edit C P record seed S L level v g ui feed view engine ext (and k c s p n d w l)";
+inline constexpr const char* kLinkWordList = "? sel objects cam cams edit C P record seed S L level v g ui kit feed view engine ext (and k c s p n d w l)";
 
 // ------------------------------------------------------------------ the game, as an extension sees it
 struct GField {
