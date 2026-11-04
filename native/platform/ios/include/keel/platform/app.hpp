@@ -69,6 +69,12 @@ class App {
   virtual bool view_from(const EditorCamera* camera) { (void)camera; return false; }
   /** Where the game's own camera is, for the editor's to start at. False when the app can't say. */
   virtual bool game_camera(EditorCamera& out) { (void)out; return false; }
+  /** For the editor's `cam frame`: the box around every triangle one draw of the game would emit now, worked out without
+      drawing, in the game's units along `axes` (three unit vectors, x's then y's then z's: 1 0 0 0 1 0 0 0 1 for the world's
+      own box, the view's right, up and forward for one that hugs what's seen). Each vertex v gives lo[i] <= dot(v, axis i) <=
+      hi[i]. The editor calls it with keel_view_only set, so it's one object's triangles. False when it emits none, or the app
+      can't say; the editor then frames the object's pos with a radius. */
+  virtual bool drawn_box(const double axes[9], double lo[3], double hi[3]) { (void)axes, (void)lo, (void)hi; return false; }
 };
 
 /** Defined by the game. `replay` is empty when it's played by hand. */

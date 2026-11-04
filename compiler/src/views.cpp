@@ -248,7 +248,9 @@ extern "C" int keel_object_find(const char* id, int* kind, long long* row, const
   return 0;
 }
 // Draws leave out every line of this kind's row until it's called again with -1: the selection's outline is what changes.
-extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row); }
+extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = false; }
+// Draws leave out every line but this kind's row until it's called again with -1: `cam frame` gathers its triangles so.
+extern "C" void keel_view_only(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = kind >= 0; }
 )";
 
 }  // namespace
@@ -430,10 +432,12 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
            "inline const int line_kind[kLines > 0 ? kLines : 1] = {" + line_kinds + "};\n"
            "inline int hide_kind = -1;\n"
            "inline size_t hide_row = 0;\n"
+           "// Or every row but that one, for `cam frame` to gather the triangles of one object.\n"
+           "inline bool hide_others = false;\n"
            "struct Call {\n  int line;\n  size_t row;\n};\n"
            "inline std::vector<Call> called;\n\n"
            "inline bool on(int line, size_t row) {\n"
-           "  if (dropped[line] != 0 || (hide_kind >= 0 && line_kind[line] == hide_kind && row == hide_row)) return false;\n"
+           "  if (dropped[line] != 0 || (hide_kind >= 0 && (line_kind[line] == hide_kind && row == hide_row) != hide_others)) return false;\n"
            "  const long long at = calls++;\n"
            "  if (census) called.push_back({line, row});\n"
            "  return at < skip_from || at >= skip_to;\n"
