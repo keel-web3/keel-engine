@@ -43,7 +43,7 @@ async function change(c: { key: 'deterministic' | 'weight'; value: boolean | str
     else if (t) el.value = c.key === 'weight' ? t.own.weight ?? '' : t.own.deterministic === null ? '' : t.own.deterministic ? 'yes' : 'no'
   }
   if (r.error) { status.value = r.error; return }
-  status.value = r.refused ? `Molten refused it, so molten.json is as it was: ${r.refused}` : `Saved in ${r.file.split('/').slice(-2).join('/')}`
+  status.value = r.refused ? r.refused : `Saved in ${r.file.split('/').slice(-2).join('/')}`
 }
 
 /** What each level lets a pipeline do with a piece. */
@@ -58,7 +58,7 @@ const fromWords: Record<string, string> = { 'project default': 'the game', 'targ
 const from = (f: string) => fromWords[f] ?? f
 
 /** Why the last change didn't stay: Molten refused it, and molten.json is as it was. */
-export const Refused = () => <>{config.value?.refused && <p class="note ma-ask" data-testid="settings-refused">Molten refused it, so molten.json is as it was. {config.value.refused}</p>}</>
+export const Refused = () => <>{config.value?.refused && <p class="note ma-ask" data-testid="settings-refused">{config.value.refused}</p>}</>
 
 /** Setup's block: the game's two settings, and what the picked target ends with. */
 export function GameSettings({ id }: { id: () => string }) {

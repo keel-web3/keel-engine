@@ -75,7 +75,9 @@ function makeConfig({ play }) {
     const fresh = (await errors()).filter((d) => !had.has(spot(d)))
     if (fresh.length) {
       fs.writeFileSync(file, before)
-      return { ...(await read()), refused: `${fresh[0].code}: ${fresh[0].message}` }
+      // Said as what was tried: Molten's message quotes the value it was given, which molten.json no longer holds.
+      const tried = `${target ? `${target}'s ` : ''}"${key}": ${value === null ? 'the game\'s' : JSON.stringify(value)}`
+      return { ...(await read()), refused: `Setting ${tried} was refused, so molten.json is as it was. ${fresh[0].code}: ${fresh[0].message}` }
     }
     play.forget() // builds and the target list read the new value
     return read()

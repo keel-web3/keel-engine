@@ -338,6 +338,7 @@ test('the game\'s settings: deterministic and the default weight in Setup, per t
   // Extra on GBC is refused (MOL0526), and the box goes back; core is kept.
   await pl.getByTestId('pl-weight-gbc').selectOption('extra')
   await expect(pl.getByTestId('settings-refused')).toContainText('MOL0526', { timeout: 15000 })
+  await expect(pl.getByTestId('settings-refused')).toContainText('Setting gbc\'s "weight": "extra" was refused')
   await expect(pl.getByTestId('pl-weight-gbc')).toHaveValue('')
   await pl.getByTestId('pl-weight-gbc').selectOption('core')
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('{ "target": "gbc", "weight": "core" }')
@@ -367,6 +368,7 @@ test('a setting the game can\'t keep goes back, and says why: a game that reads 
   await expect(s.getByTestId('setup-deterministic')).not.toBeChecked({ timeout: 15000 })
   await s.getByTestId('setup-deterministic').click()
   await expect(s.getByTestId('settings-refused')).toContainText('MOL0405', { timeout: 15000 })
+  await expect(s.getByTestId('settings-refused')).toContainText('Setting "deterministic": true was refused, so molten.json is as it was.')
   await expect(s.getByTestId('settings-refused')).toContainText('wall clock')
   await expect(s.getByTestId('setup-deterministic')).not.toBeChecked()
   expect(fs.readFileSync(clockJson, 'utf8')).toBe(clockWas)
