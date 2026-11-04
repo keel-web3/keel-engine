@@ -77,6 +77,31 @@ export default async function xform({ bin, scratch, check, compiler, here }) {
   refused('a parented thing with a spawn rule', 'MOL1401', /spawn/, { op: 'set-field', kind: 'Post', key: 1, field: 'spawn', value: { anchor: { kind: 'Tower', key: 3 }, radius: 2 } })
   refused('a child whose world spot leaves the level', 'MOL0801', /Post 1/, { op: 'move', kind: 'Post', key: 1, at: [100, 0] })
 
+  // --- A level set-field (a key, or a generator's id) and the object editor's table set-field (a kind, no key) can't be
+  // mixed up, through `molten edit` or `molten level edit`. ---
+  const srcEdit = (op) => json(run('edit', 'yard.mol', JSON.stringify(op), '--json'))
+  const source = () => readFileSync(join(dir, 'yard.mol'), 'utf8')
+  const yardSource = source()
+  const viaEdit = srcEdit({ op: 'set-field', kind: 'Tower', key: 2, field: 'rot', value: 15 })
+  const viaEditBack = viaEdit?.ok ? srcEdit(viaEdit.inverse) : null
+  check('xform: molten edit sends a set-field with a key to the level, rot and all, and its inverse puts it back', viaEdit?.ok === true && viaEditBack?.ok === true && text() === canon && source() === yardSource, JSON.stringify([viaEdit, viaEditBack?.diagnostics]).slice(0, 600))
+  const noKey = srcEdit({ op: 'set-field', kind: 'Tower', field: 'rot', value: 45 })
+  check('xform: molten edit refuses a set-field of rot with no key: a table op has no rot, and the level\'s needs its key', noKey?.ok === false && /Tower has no field rot: a placed thing's rot is a level set-field, with its "key"/.test(messages(noKey)) && text() === canon && source() === yardSource, JSON.stringify(noKey).slice(0, 600))
+  const keepNoKey = srcEdit({ op: 'set-field', kind: 'Flag', field: 'parent', value: { kind: 'Tower', key: 2 }, keep: 'world' })
+  check('xform: and one with keep and no key', keepNoKey?.ok === false && /"keep" is a level set-field's/.test(messages(keepNoKey)) && text() === canon && source() === yardSource, JSON.stringify(keepNoKey).slice(0, 600))
+  const tableInLevel = edit({ op: 'set-field', kind: 'Tower', field: 'yaw', value: 3 })
+  check('xform: molten level edit refuses a set-field with only a kind, and says it\'s a table op for molten edit', tableInLevel?.ok === false && /one with only a "kind" sets the kind's field in the source, the object editor's table op: send it with `molten edit`/.test(messages(tableInLevel)) && text() === canon, JSON.stringify(tableInLevel).slice(0, 600))
+  const howInLevel = edit({ op: 'set-field', kind: 'Tower', key: 3, field: 'fields.yaw', value: 3, how: 'add' })
+  check('xform: and one with a key and a table op\'s "how"', howInLevel?.ok === false && /"how" is the table op's/.test(messages(howInLevel)) && text() === canon, JSON.stringify(howInLevel).slice(0, 600))
+  // A table rename of a kind renames it in the level, its things and every parent naming it, and back again.
+  const renamed = srcEdit({ op: 'rename', kind: 'Tower', name: 'Keep' })
+  const renamedLevel = text(), renamedSource = source()
+  const renamedBack = renamed?.ok ? srcEdit(renamed.inverse) : null
+  check('xform: a table rename renames the kind\'s things and every parent naming it in the level', renamed?.ok === true && !renamedLevel.includes('"Tower"') && renamedLevel.includes('"parent": {"kind": "Keep", "key": 1}') && renamedLevel.includes('{"kind": "Keep", "key": 1, "at": [8, 8], "rot": 37.5, "scale": 1.25}') && /kind Keep \{/.test(renamedSource), JSON.stringify(renamed).slice(0, 600) + renamedLevel)
+  check('xform: and its inverse puts the level and the source back byte for byte', renamedBack?.ok === true && text() === canon && source() === yardSource, JSON.stringify(renamedBack).slice(0, 600))
+  writeFileSync(level, canon)
+  writeFileSync(join(dir, 'yard.mol'), yardSource)
+
   // --- The game: C++ and TS spawn each thing at the same world transform, to the bit. ---
   const replay = (ticks, engine = []) => {
     const file = join(dir, `run-${ticks}.replay.json`)

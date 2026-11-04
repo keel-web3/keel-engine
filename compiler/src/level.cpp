@@ -2046,6 +2046,9 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     return nullptr;
   };
   bool on_gen = !id.empty();
+  // A set-field with only a kind (and maybe a "how") is the object editor's table op on the source: `molten edit` takes it.
+  if (name == "set-field" && !on_gen && key == nullptr && kind != nullptr)
+    return fail("a level's set-field names a placed thing with \"kind\" and \"key\", or a generator with \"id\"; one with only a \"kind\" sets the kind's field in the source, the object editor's table op: send it with `molten edit`");
   if (!on_gen && (name == "place" || name == "move" || name == "delete" || name == "set-field") && (kind == nullptr || kind->kind != LJ::Str || key == nullptr))
     return fail(name + " names a placed thing by \"kind\" and \"key\", or a generator by \"id\"");
   auto address = [&]() -> std::vector<std::pair<std::string, LJ>> {
@@ -2152,6 +2155,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     return;
   }
   if (name == "set-field") {
+    if (field(op, "how") != nullptr) return fail("\"how\" is the table op's (add, mul or clamp on what a kind inherits, in the source, with `molten edit` and no \"key\"): a level's set-field sets a placed value");
     if (!known({"op", "kind", "key", "id", "field", "value", "keep"})) return;
     std::string f = text_field(op, "field");
     const LJ* value = field(op, "value");

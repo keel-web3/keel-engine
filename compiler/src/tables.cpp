@@ -631,6 +631,10 @@ std::string apply_table_op(Module& m, const LJ& op, LJ& inverse, const std::stri
         bool any = false;
         for (LevelThing& t : level.things) {
           if (t.kind == old) t.kind = fresh, any = true;
+          // A thing's parent (EU1) names its kind too.
+          for (auto& f : t.parent.fields) {
+            if (f.first == "kind" && f.second.text == old) f.second.text = fresh, any = true;
+          }
         }
         // Written, then read back and written again: reading puts the things in the level's order, by kind then key.
         Level sorted;

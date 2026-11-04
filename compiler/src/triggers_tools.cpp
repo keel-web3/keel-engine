@@ -835,6 +835,27 @@ int run_edit(const Args& a) {
   if (!g.loaded) return report(g.problems, a.json, "error", false);
   // The object editor's ops (M21, tables.cpp) name a kind; a set-field with no "key" or "id" is one of them.
   const bool table = is_table_op(op);
+  // A table set-field (a kind, no key) and a level one (a placed thing's key, or a generator's id) can't be mixed up:
+  // a level-only word with no key is refused with what to send, never taken as a source edit of a field by that name.
+  if (table && field_text(op, "op") == "set-field") {
+    if (op.find("keep") != nullptr) return refuse(Code::MOL0808, entry, "\"keep\" is a level set-field's, for a placed thing's parent: name the thing with \"key\"");
+    static const std::set<std::string> placed = {"rot", "scale", "parent", "at", "owner", "locked", "spawn", "from"};
+    const std::string f = field_text(op, "field"), kind = field_text(op, "kind");
+    if (placed.count(f) != 0) {
+      bool has = false;
+      for (Module* m : modules_of(g.project)) {
+        for (const DeclP& d : m->decls) {
+          for (const Decl* k = d.get(); k != nullptr && (k->kind == DK::Kind || k->kind == DK::State) && !has; k = k->base_decl) {
+            if (d->name != kind) break;
+            for (const DeclP& x : k->members) {
+              if (x->name == f && (x->kind == DK::In || x->kind == DK::Var || x->kind == DK::Let || x->kind == DK::Key)) has = true;
+            }
+          }
+        }
+      }
+      if (!has) return refuse(Code::MOL0808, entry, kind + " has no field " + f + ": a placed thing's " + f + " is a level set-field, with its \"key\" (or a generator's \"id\")");
+    }
+  }
   if (!table && level_ops.count(field_text(op, "op")) != 0) {
     if (g.project.level_path.empty()) return refuse(Code::MOL0805, entry, "the game has no `level` line, so there's no level for a " + field_text(op, "op") + " op");
     return level_edit(a, g.project.level_path, op_text);
