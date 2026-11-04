@@ -1,0 +1,22 @@
+// A kind from a kind in a used module, and a state from a state.
+module mm.game
+
+use mm.units
+
+const BONUS: u8 = 3
+
+kind Marine from Unit {
+  hp += BONUS
+}
+
+state play {
+  var turns: u32 = 0
+
+  rule count {
+    turns = turns + 1
+  }
+}
+
+state replay from play {
+  turns = 5
+}

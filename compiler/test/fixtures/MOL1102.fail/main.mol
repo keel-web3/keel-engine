@@ -1,0 +1,17 @@
+// run: ext check {dir}/ext --entry {file}
+// expect: MOL1102 line 7
+// M19: an engine object written to another version is refused whole.
+module main
+
+const SPEED: f64 = 0.25
+
+kind Ball {
+  key id: u32
+  var x: f64 = 0
+  var y: f64 = 0
+  var hp: u8 = 9
+
+  rule roll {
+    x = x + SPEED
+  }
+}

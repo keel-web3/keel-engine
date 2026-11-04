@@ -1,0 +1,11 @@
+{
+  "id": "fixture.ok",
+  "name": "Fixture",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "engine": {
+    "api": "keel-editor-ext@1",
+    "feeds": [{ "name": "balls", "every": 5, "column": { "kind": "Ball", "fields": ["x", "hp"] } }],
+    "commands": [{ "id": "engine.fixture.speed", "title": "Speed", "args": { "v": { "type": "number", "min": 0, "max": 1 } }, "run": [{ "op": "tune", "tunable": "main.SPEED", "value": { "arg": "v" } }] }]
+  }
+}

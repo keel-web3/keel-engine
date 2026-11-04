@@ -1,0 +1,8 @@
+// expect: MOL1005 line 7
+module fixture
+
+kind Unit {
+  key id: u32
+  var hp: u8 = 40
+  hp = 45
+}

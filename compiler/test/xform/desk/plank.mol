@@ -1,0 +1,14 @@
+module plank
+
+level "plank.level.json"
+
+kind Crate {
+  key id: u32
+  in x: i32
+  in y: i32
+  var age: u32 = 0
+
+  rule grow {
+    age = age + 1
+  }
+}

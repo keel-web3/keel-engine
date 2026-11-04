@@ -1,0 +1,21 @@
+// expect: MOL1403
+// EU1: the flag stands on the tower, and the tower on the flag: neither has a spot to start from.
+module main
+
+level "main.level.json"
+
+kind Tower {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+}
+
+kind Flag {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+}

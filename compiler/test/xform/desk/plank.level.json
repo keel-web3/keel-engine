@@ -1,0 +1,9 @@
+{
+  "schema": "molten-level@1",
+  "size": [16, 16],
+  "things": [
+    {"kind": "Crate", "key": 1, "at": [2, 3]},
+    {"kind": "shape", "key": "knob", "at": [0, 2], "parent": {"kind": "shape", "key": "plank"}, "fields": {"node": {"shape": "sphere", "params": {"radius": 0.7}}}},
+    {"kind": "shape", "key": "plank", "at": [8, 8], "rot": 90, "scale": [1.5, 1, 1], "fields": {"node": {"shape": "box", "params": {"width": 6, "height": 0.6, "depth": 1}}}}
+  ]
+}

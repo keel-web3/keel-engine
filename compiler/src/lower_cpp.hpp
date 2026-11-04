@@ -120,6 +120,8 @@ struct WorldParts {
   int shape_line = -1;        // A play build's: the views line every shape is drawn by, so a pick, sel and frame find it.
   bool level_gens = false;    // Its level hands the app the catalog's generators: the level places some, or it's a play build.
   int gen_line = -1;          // A play build's: the views line each generator's pieces are drawn by, its row the generator's.
+  bool level_xform = false;   // Its level gives things a rot, scale or parent (EU1): the level has some, or it's a play build.
+  std::vector<std::string> level_takes;  // level_kind_takes_cpp of each kind this module can spawn that takes any.
 };
 
 // One number in the source, as a probe build knows it.

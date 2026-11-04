@@ -46,6 +46,11 @@
 //                lists them with the game's ("what": "ui"), and `sel ui:ID` outlines its rect
 //   cams, cam use|set|blend   the game's own cameras (M16): list them, look through one, tune one, preview a blend
 //                (editor_cameras.hpp has each line and its reply)
+//   feed, view, engine {...}, ext   the editor's extensions (M19, keel-editor-ext@1): a play build's feeds of game data,
+//                debug views on their own layer, engine.* commands as JSON, and extensions loaded live (editor_ext.hpp has
+//                each line and its reply)
+// The frame file is the editor's (editor_frames.hpp): deleted or cut short before the app stops, the app writes no more and
+// stops as it does when stdin closes, with quitBy "frame file gone", never a bus error or a crash report.
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
 // class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
@@ -65,11 +70,10 @@
 #include <utility>
 #include <vector>
 
-#if !defined(_WIN32)
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <unistd.h>
-#endif
+#include <csignal>
+#include <cstdio>
+
+#include "editor_frames.hpp"
 
 namespace keel_editor {
 
@@ -95,7 +99,8 @@ class Link {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(clicks_, {});
   }
-  bool gone() const { return gone_.load(); }
+  /** The editor is done with us: it closed the link (stdin), or its frame file went (lost). */
+  bool gone() const { return gone_.load() || lost_.load(); }
   bool paused() const { return paused_.load(); }
   /** Ticks asked for one at a time while paused. */
   int steps() { return steps_.exchange(0); }
@@ -133,8 +138,15 @@ class Link {
   }
   /** Runs again, as `p 0` does: `edit off` plays. */
   void run() { paused_ = false; }
+  /** Ticks to take one at a time while paused, as `n` asks: an extension's step op. */
+  void step(int n) { steps_ += n; }
+  /** The extensions' lines since the last call (editor_ext.hpp), whole: feed, view, engine and ext. */
+  std::vector<std::string> ext() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(ext_, {});
+  }
   /** The frames written so far: the last one's number. */
-  std::uint32_t frames() const { return frame_; }
+  std::uint32_t frames() const { return out_.frames(); }
   /** Classes asked for since the last call, in order: a name, or empty to ask which. */
   std::vector<std::string> classes() {
     std::lock_guard<std::mutex> l(lock_);
@@ -158,31 +170,22 @@ class Link {
     return std::exchange(levels_, {});
   }
 
-  /** One frame, rows top first in RGBA. */
+  /** One frame, rows top first in RGBA, into the frame file (editor_frames.hpp). Once the file is deleted or cut short
+      under the app, nothing more is written and gone() is true: the app stops as when the editor closes the link. */
   void show(const std::vector<std::uint8_t>& rgba, int w, int h, long long tick, long long length) {
-#if !defined(_WIN32)
-    const std::size_t bytes = std::size_t(w) * std::size_t(h) * 4 + 64;
-    if (bytes != size_) {
-      if (mem_ != nullptr) munmap(mem_, size_);
-      mem_ = nullptr, size_ = 0;
-      const int fd = open(file_.c_str(), O_RDWR | O_CREAT, 0600);
-      if (fd < 0 || ftruncate(fd, off_t(bytes)) != 0) return;
-      void* m = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-      close(fd);
-      if (m == MAP_FAILED) return;
-      mem_ = static_cast<std::uint8_t*>(m), size_ = bytes;
+    if (!out_.show(rgba, w, h, tick, length) && !out_.lost().empty() && !lost_.exchange(true)) {
+      std::fprintf(stderr, "keel: %s: the editor is done with this run, so it stops\n", out_.lost().c_str());
     }
-    std::uint8_t* out = mem_ + 64;
-    for (std::size_t i = 0, n = std::size_t(w) * std::size_t(h) * 4; i < n; i += 4) out[i] = rgba[i + 2], out[i + 1] = rgba[i + 1], out[i + 2] = rgba[i], out[i + 3] = 255;
-    auto* head = reinterpret_cast<volatile std::uint32_t*>(mem_);
-    head[1] = std::uint32_t(w), head[2] = std::uint32_t(h), head[3] = std::uint32_t(tick), head[4] = std::uint32_t(length), head[0] = ++frame_;
-#else
-    (void)rgba, (void)w, (void)h, (void)tick, (void)length;
-#endif
   }
+  /** Why the app stopped on its own, when the frame file went: "" if it didn't. */
+  std::string lost() const { return lost_.load() ? out_.lost() : std::string(); }
 
  private:
-  explicit Link(std::string file) : file_(std::move(file)) {
+  explicit Link(std::string file) : out_(std::move(file)) {
+#if !defined(_WIN32)
+    // The editor can close our stdout before we stop: a reply written then fails, and doesn't kill the app.
+    signal(SIGPIPE, SIG_IGN);
+#endif
     std::thread([this] {
       std::string kind;
       while (std::cin >> kind) {
@@ -256,6 +259,12 @@ class Link {
           std::getline(std::cin, rest);
           std::lock_guard<std::mutex> l(lock_);
           scene_.push_back(kind + rest);
+        } else if (kind == "feed" || kind == "view" || kind == "engine" || kind == "ext") {
+          // The extensions' lines (M19, editor_ext.hpp), whole: an engine line's JSON is read there, never split here.
+          std::string rest;
+          std::getline(std::cin, rest);
+          std::lock_guard<std::mutex> l(lock_);
+          ext_.push_back(kind + rest);
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -272,7 +281,7 @@ class Link {
     }).detach();
   }
 
-  std::string file_;
+  FrameFile out_;
   bool keys_[SDL_SCANCODE_COUNT] = {};
   std::atomic<int> width_{1280}, height_{720};
   std::atomic<bool> pressed_{false}, gone_{false}, paused_{false}, asked_{false};
@@ -281,15 +290,13 @@ class Link {
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
-  std::vector<std::string> classes_, places_, scene_;
+  std::vector<std::string> classes_, places_, scene_, ext_;
   std::vector<std::pair<int, int>> picks_;
   std::vector<std::string> levels_;
   std::vector<bool> records_;
   std::vector<std::string> seeds_;
   std::string save_to_, open_from_, state_to_, state_from_;
-  std::uint8_t* mem_ = nullptr;
-  std::size_t size_ = 0;
-  std::uint32_t frame_ = 0;
+  std::atomic<bool> lost_{false};
 };
 
 }  // namespace keel_editor

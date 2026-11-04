@@ -57,7 +57,12 @@ std::string cpp_name(const std::string& name, bool in_rule) {
   static const std::set<std::string> taken = {
       "auto", "bool", "char", "class", "const", "default", "delete", "do", "double", "enum", "explicit", "extern", "float", "friend", "goto", "inline", "int", "long",
       "mutable", "namespace", "new", "operator", "private", "protected", "public", "register", "short", "signed", "sizeof", "static", "struct", "template", "this",
-      "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "while", "try", "catch", "throw", "switch", "case", "break", "continue"};
+      "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile", "while", "try", "catch", "throw", "switch", "case", "break", "continue",
+      // The rest of C++20's keywords and alternative tokens: a Molten name may be any of them (`var requires: Tech`).
+      "alignas", "alignof", "and", "and_eq", "asm", "bitand", "bitor", "char8_t", "char16_t", "char32_t", "compl", "concept", "consteval", "constexpr",
+      "constinit", "const_cast", "co_await", "co_return", "co_yield", "decltype", "dynamic_cast", "else", "export", "false", "for", "if", "noexcept", "not",
+      "not_eq", "nullptr", "or", "or_eq", "reinterpret_cast", "requires", "return", "static_assert", "static_cast", "thread_local", "true", "wchar_t",
+      "xor", "xor_eq"};
   if (taken.count(name) != 0 || (in_rule && (name == "t" || name == "r"))) return name + "_";
   return name;
 }
@@ -142,6 +147,8 @@ class Lowering {
         reached_.views->kinds.push_back({project_.level_decl, &module_, "shape", "kind", ""});
       }
       // The catalog's generators likewise: one views line and one Scene kind, `gen`, a row each (terrain's first).
+      // Transforms likewise (EU1): a play build takes a rot placed later, with no rebuild.
+      world_.level_xform = xform_level(world_.level_text) || reached_.views != nullptr;
       world_.level_gens = gens_level(world_.level_text) || (reached_.views != nullptr && play_gens(project_));
       if (world_.level_gens && reached_.views != nullptr && play_gens(project_)) {
         reached_.views->lines.push_back({project_.level_decl, &module_, "draw", "gen", "gen"});
@@ -2029,6 +2036,7 @@ class Lowering {
       if (!state) {
         world_.spawns.push_back({kind.name, namespace_of(module_.name) + "::" + kind.name + "New n{};\n    mol::from_json(j, n);\n    " + namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ", n);"});
         if (std::string entry = level_kind_cpp(kind); !entry.empty()) world_.level_kinds.push_back(entry);
+        if (std::string takes = level_kind_takes_cpp(kind); !takes.empty()) world_.level_takes.push_back(takes);
       }
       if (state) world_.start.push_back(namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ");");
     } catch (const Unsupported& u) {
@@ -2800,16 +2808,22 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.faces) out += "  " + line + "\n";
   }
-  bool shapes = false;
+  bool shapes = false, turns = false;
   int shape_line = -1;
   for (Module* m : order) {
-    if (lowered[m].world.level && lowered[m].world.level_shapes) shapes = true, shape_line = lowered[m].world.shape_line;
+    if (lowered[m].world.level && lowered[m].world.level_shapes) shapes = true, shape_line = lowered[m].world.shape_line, turns = lowered[m].world.level_xform;
   }
   std::string hand;
   // A play build asks the views gate for each, as every other drawn line does: its row is its place in the level's shapes.
   if (shapes && shape_line < 0) hand = "    for (const LevelShape& s : level_shapes()) level_draw_shape(s.key, s.at, s.node);\n";
   if (shapes && shape_line >= 0) hand = "    for (size_t i = 0; i < level_shapes().size(); i += 1) {\n      if (mol_view::on(" + std::to_string(shape_line) + ", i)) level_draw_shape(level_shapes()[i].key, level_shapes()[i].at, level_shapes()[i].node);\n    }\n";
-  if (shapes) hand = "// Hands each shape to the app: draw does, every frame. An app that draws nothing else of the game's can call it alone.\ninline void draw_shapes() {\n  if (level_draw_shape != nullptr) {\n" + hand + "  }\n}\n\n";
+  // With transforms, an app that turns its shapes takes each with its turn (EU1).
+  std::string turned;
+  if (turns) {
+    const std::string on = shape_line >= 0 ? "mol_view::on(" + std::to_string(shape_line) + ", i)" : "true";
+    turned = "  if (level_draw_shape_turned != nullptr) {\n    for (size_t i = 0; i < level_shapes().size(); i += 1) {\n      if (" + on + ") level_draw_shape_turned(level_shapes()[i].key, level_shapes()[i].at, i < level_shape_turns().size() ? level_shape_turns()[i] : LevelTurn{}, level_shapes()[i].node);\n    }\n    return;\n  }\n";
+  }
+  if (shapes) hand = "// Hands each shape to the app: draw does, every frame. An app that draws nothing else of the game's can call it alone.\ninline void draw_shapes() {\n" + turned + "  if (level_draw_shape != nullptr) {\n" + hand + "  }\n}\n\n";
   bool gens = false;
   int gen_line = -1;
   for (Module* m : order) {
@@ -2823,7 +2837,7 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
                "// game's can call it alone.\ninline void draw_gens() {\n  if (level_draw_gen != nullptr) {\n"
                "    for (size_t i = 0; i < level_gens().size(); i += 1) level_draw_gen(level_gens()[i], i, " + on + ");\n  }\n}\n\n";
   }
-  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + hand + std::string(gens ? kWorldGensCpp : "") + gen_hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
+  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + std::string(turns ? kWorldTurnsCpp : "") + hand + std::string(gens ? kWorldGensCpp : "") + gen_hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.draws) out += "  " + line + "\n";
   }
@@ -2890,13 +2904,15 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
   std::string level_text, level_path;
   std::vector<std::string> level_kinds;
   std::vector<BuiltRegion> level_regions;
-  bool level = false, level_shapes = false, level_gens = false;
+  std::vector<std::string> level_takes;
+  bool level = false, level_shapes = false, level_gens = false, level_xform = false;
   for (Module* m : order) {
-    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes, level_gens = lowered[m].world.level_gens;
+    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes, level_gens = lowered[m].world.level_gens, level_xform = lowered[m].world.level_xform;
     level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
+    level_takes.insert(level_takes.end(), lowered[m].world.level_takes.begin(), lowered[m].world.level_takes.end());
   }
   out += "}\n\n";
-  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes, level_gens);
+  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes, level_gens, level_xform, level_takes);
   // A play build keeps the level text the world last started from: the editor's `objects` says which values it set, and a
   // `level FILE` taken waits for the next fresh start. Only a play build of a game with a level has it.
   if (level && play) out += "// The level the world last started from, for the editor's `objects` (molten_view_link.hpp). A play build's.\ninline std::string& level_started() {\n  static std::string text;\n  return text;\n}\n\n";

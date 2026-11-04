@@ -1,0 +1,32 @@
+// The editor's sel under a chase camera: Ship 1 is the player, and its own show line puts the game's camera on it, as the
+// space game's `show eye` does. Every ship flies on every tick, so in Play the camera and the selection move each frame.
+module chase_game
+
+use stubs
+
+core kind Ship {
+  key id: u32
+  var x: i32 = 100
+  var y: i32 = 100
+
+  core rule fly {
+    x = wrap(x + i32(id, wrap) * 7 + 3, 900)
+    y = wrap(y + i32(id, wrap) * 5 + 11, 900)
+  }
+
+  draw box(x, y, 60, 0xff3020)
+  show eye(x + 30, y + 30) when id == 1
+}
+
+core state play {
+  var made: u32 = 0
+
+  rule make {
+    if made < 3 {
+      spawn Ship { id: made + 1 }
+      made = made + 1
+    }
+  }
+}
+
+event begin { seed: u32 }

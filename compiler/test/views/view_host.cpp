@@ -13,7 +13,12 @@
 //   edit on|off, cam ..., objects, sel ID   the Scene, as editor_scene.hpp has them; objects, sel and cam frame are said
 //              with the next frame (f). The stand-in's editor camera looks at the field face on, +y up as a 3D camera has it
 //              (so its edit view is the game's upside down): yaw and pitch don't turn it
-//   f          (stand-in only) draw a frame and write it to the frame file, as the host does each frame
+//   f          (stand-in only) draw a frame and write it to the frame file, as the host does each frame. Frames are 1/60 s
+//              apart on the outline's clock (keel_editor::OutlinePace), whatever the real time
+//   o          (stand-in only) `outlines {"whole": W, "quick": Q, "ringed": N}`: how often the selection's ring was drawn
+//              again, whole and quick, and how many pixels of ring the last frame painted
+// Built against chase/ (a game whose camera is its player's `show eye`, game.host.hpp's VIEWS_CANVAS_DEFERRED), a frame's
+// other draws hold the camera its picture was drawn from, as the host does with App::game_camera and view_from.
 #define main molten_run_main
 #include "game.cpp"
 #undef main
@@ -66,6 +71,9 @@ int main(int argc, char** argv) {
     keel_view_begin(census, from, to);
     views_canvas::clear(w, h);
     molten_world::draw(game.w);
+#ifdef VIEWS_CANVAS_DEFERRED
+    views_canvas::flush();
+#endif
     return views_canvas::rgba;
   };
   std::vector<std::pair<int, int>> picks;
@@ -74,8 +82,12 @@ int main(int argc, char** argv) {
   keel_editor::SceneCamera scam;
   scam.target[0] = 500, scam.target[1] = 500, scam.pitch = 0, scam.distance = 500 / std::tan(M_PI / 6);
   int sel_kind = -1;
-  long long sel_row = 0;
-  std::string sel_said;
+  long long sel_row = 0, sel_at = -1;
+  std::string sel_said, sel_id;
+  // The ring, drawn again as the host draws it (OutlinePace), on the frames' clock.
+  keel_editor::Ring sel_ring;
+  keel_editor::OutlinePace pace;
+  int wholes = 0, quicks = 0, sel_waiting = 0, last_ringed = 0;
   struct Ask {
     std::string what, line;
     int kind;
@@ -91,16 +103,25 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> rgba = raw(w, h, picks.empty() ? 0 : 1, 0, 0);
     std::vector<uint8_t> without, alone, bare, mask;
     int box[4] = {0, 0, 0, 0};
-    const auto outline_of = [&](int kind, long long row) {  // As the host does: the object alone against nothing at all.
-      keel_view_hide(kind, row);
-      without = raw(w, h, 0, 0, 0);
+    const auto outline_of = [&](int kind, long long row, bool quick) {  // As the host does: the object alone against nothing at all.
+      if (!quick) keel_view_hide(kind, row), without = raw(w, h, 0, 0, 0);
       keel_view_only(kind, row);
       alone = raw(w, h, 0, 0, 0);
       keel_view_only(-2, 0);
       bare = raw(w, h, 0, 0, 0);
       keel_view_only(-1, 0);
-      return keel_editor::mask_alone(rgba, without, alone, bare, w, h, mask, box);
+      static const std::vector<uint8_t> none;
+      return keel_editor::mask_alone(quick ? none : rgba, quick ? none : without, alone, bare, w, h, mask, box);
     };
+    // The frame's own camera, held for its other draws, as the host does (App::game_camera, then view_from).
+    std::string pin_key;
+#ifdef VIEWS_CANVAS_DEFERRED
+    const bool pinned = !editing;
+    if (pinned) {
+      views_canvas::held = true, views_canvas::hx = views_canvas::last_x, views_canvas::hy = views_canvas::last_y;
+      pin_key = std::to_string(views_canvas::hx) + ' ' + std::to_string(views_canvas::hy);
+    }
+#endif
     std::vector<std::string> said;
     for (const Ask& a : std::exchange(asks, {})) {
       if (a.what == "objects") said.push_back("objects {\"frame\": " + std::to_string(frame + 1) + ", " + std::string(keel_objects()).substr(1));
@@ -119,10 +140,37 @@ int main(int argc, char** argv) {
       std::printf("at %d %d %s\n", x, y, keel_editor::picked(frame + 1, at, w, h, thing, why).c_str());
     }
     picks.clear();
-    const bool selected = sel_kind >= 0 && outline_of(sel_kind, sel_row);  // The stand-in is always held: it plays only on g.
+    // The ring, as the host keys and paces it: whole for a new selection and once still for 100 ms, quick every 250 ms
+    // while the camera or the tick moves, the last one painted between.
+    std::string key, ident;
+    if (!sel_id.empty()) {
+      key = (pin_key.empty() ? scam.json() : pin_key) + std::to_string(editing) + ' ' + sel_id + ' ' + std::to_string(at) + ' ' + std::to_string(w) + 'x' + std::to_string(h) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
+      ident = sel_id + ' ' + std::to_string(w) + 'x' + std::to_string(h) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
+    }
+    const double now = double(frame) * 1000.0 / 60.0;
+    if (const auto how = pace.due(key, ident, now); how != keel_editor::OutlinePace::keep) {
+      if (at != sel_at) {
+        const char* text = "";
+        int k = -1;
+        long long r = 0;
+        sel_kind = keel_object_find(sel_id.c_str(), &k, &r, &text) != 0 ? k : -1;
+        sel_row = r, sel_at = at;
+        if (sel_kind >= 0) sel_said = text;
+      }
+      const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
+      if (ring) sel_ring = keel_editor::ring_of(mask, w, h, box);
+      pace.drawn(how, key, ident, now, ring);
+      (how == keel_editor::OutlinePace::quick ? quicks : wholes) += 1;
+    }
+#ifdef VIEWS_CANVAS_DEFERRED
+    views_canvas::held = false;
+#endif
     keel_editor::cut_colours(rgba, depth, colours);
     int faint = 0;
-    int ringed = selected ? keel_editor::paint_ring(rgba, keel_editor::ring_of(mask, w, h, box), &faint) : 0;
+    const int ringed = pace.ready(ident) && pace.has ? keel_editor::paint_ring(rgba, sel_ring, &faint) : 0;
+    last_ringed = ringed;
+    sel_waiting += int(std::erase(said, std::string("sel ")));
+    if (sel_waiting > 0 && (key.empty() || pace.ready(ident))) said.insert(said.end(), std::size_t(std::exchange(sel_waiting, 0)), std::string("sel "));
     for (std::string& l : said) {
       if (l == "sel ") l = "sel {\"frame\": " + std::to_string(frame + 1) + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + ", \"object\": " + sel_said + "}";
       std::printf("%s\n", l.c_str());
@@ -209,13 +257,13 @@ int main(int argc, char** argv) {
       } else if (kind == "objects") {
         asks.push_back({"objects", line, -1, 0});
       } else if (kind == "sel" && how.empty()) {
-        sel_kind = -1;
+        sel_kind = -1, sel_id.clear();
         std::printf("sel null\n");
       } else if (kind == "sel") {
         int k = -1;
         long long r = 0;
-        if (!find(how, k, r, sel_said)) std::printf("Refused %s: %s\n", line.c_str(), sel_said.c_str()), sel_kind = -1;
-        else sel_kind = k, sel_row = r, asks.push_back({"sel", line, k, r});
+        if (!find(how, k, r, sel_said)) std::printf("Refused %s: %s\n", line.c_str(), sel_said.c_str()), sel_kind = -1, sel_id.clear();
+        else sel_kind = k, sel_row = r, sel_id = how, sel_at = at, asks.push_back({"sel", line, k, r});
       } else {
         std::printf("Refused %s: edit takes on or off\n", line.c_str());
       }
@@ -255,6 +303,8 @@ int main(int argc, char** argv) {
         }
       }
       std::printf("%s\n", why.empty() ? ("Went to the place " + name + " at tick " + std::to_string(at) + ", paused").c_str() : ("Couldn't go to the place " + name + ": " + why).c_str());
+    } else if (kind == "o") {
+      std::printf("outlines {\"whole\": %d, \"quick\": %d, \"ringed\": %d}\n", wholes, quicks, last_ringed);
     } else if (kind == "s") {
       words >> editor_w >> editor_h;
     } else if (kind == "f" && frames != nullptr) {

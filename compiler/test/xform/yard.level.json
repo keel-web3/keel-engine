@@ -1,0 +1,23 @@
+{
+  "schema": "molten-level@1",
+  "size": [32, 24],
+  "biomes": [],
+  "teams": [],
+  "players": [],
+  "things": [
+    {"kind": "Flag", "key": 1, "at": [1.5, 0.25], "rot": 30, "scale": [1, 2, 0.5], "parent": {"kind": "Tower", "key": 1}},
+    {"kind": "Flag", "key": 2, "at": [0, 1], "parent": {"kind": "Flag", "key": 1}},
+    {"kind": "Lamp", "key": 1, "at": [2, -1], "rot": [10, 20, 30], "scale": 0.75, "parent": {"kind": "Tower", "key": 2}},
+    {"kind": "Post", "key": 1, "at": [3, 3], "rot": 22.7, "parent": {"kind": "Tower", "key": 1}},
+    {"kind": "Tower", "key": 1, "at": [8, 8], "rot": 37.5, "scale": 1.25},
+    {"kind": "Tower", "key": 2, "at": [20.5, 12], "rot": -120},
+    {"kind": "Tower", "key": 3, "at": [4, 18], "fields": {"scale": 1, "yaw": 5}},
+    {"kind": "shape", "key": "base", "at": [16, 6], "rot": 45, "scale": [2, 1, 1], "fields": {"node": {"shape": "box", "params": {"width": 2, "height": 1, "depth": 1}}}},
+    {"kind": "shape", "key": "mast", "at": [0, 0.5], "parent": {"kind": "shape", "key": "base"}, "fields": {"node": {"shape": "cylinder", "params": {"radius": 0.3, "height": 3}}}}
+  ],
+  "gens": [],
+  "regions": [],
+  "terrain": {
+    "layers": []
+  }
+}

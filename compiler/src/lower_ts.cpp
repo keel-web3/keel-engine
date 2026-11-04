@@ -37,6 +37,49 @@ namespace fs = std::filesystem;
 
 namespace molten {
 
+namespace {
+
+// A build with the level's transforms (EU1) hands each shape its turn too: shape_view.js turns and scales what it draws and
+// boxes, as LevelShapes does on the desktop. Only such a build's page changes.
+bool turned_shapes(const std::string& code) { return code.find("host.draw_shape?.(s.key, s.at, s.node, s.turn)") != std::string::npos; }
+
+std::string turned_host(std::string host) {
+  const std::string from = "host.draw_shape = (key, at, node) => shapes.add(key, at, node)";
+  if (size_t at = host.find(from); at != std::string::npos) host.replace(at, from.size(), "host.draw_shape = (key, at, node, turn) => shapes.add(key, at, node, turn)");
+  return host;
+}
+
+std::string shape_view_turned() {
+  std::string v = kTsShapeView;
+  auto swap = [&](const std::string& from, const std::string& to) {
+    for (size_t at = v.find(from); at != std::string::npos; at = v.find(from, at + to.size())) v.replace(at, from.size(), to);
+  };
+  swap("  // One shape this frame: its level key, where it stands ({x, y, z}), and its packages/shapes node.\n  add(key, at, node) {",
+       "  // One shape this frame: its level key, where it stands ({x, y, z}), its packages/shapes node, and its turn ({yaw, pitch,\n  // roll} in degrees, {sx, sy, sz} along x, up and the map's y), or none.\n  add(key, at, node, turn) {");
+  swap("    this.frame.push({ key: String(key), at: [at.x, at.y, at.z], m })", "    this.frame.push({ key: String(key), at: [at.x, at.y, at.z], m, mx: turn ? turn_of(turn) : null })");
+  swap("for (const { at, m } of this.frame) {", "for (const { at, m, mx } of this.frame) {");
+  swap("        const d = [p[i] + at[0] - cam.eye[0], p[i + 1] + at[1] - cam.eye[1], p[i + 2] + at[2] - cam.eye[2]]",
+       "        const q = turned(mx, p[i], p[i + 1], p[i + 2])\n        const d = [q[0] + at[0] - cam.eye[0], q[1] + at[1] - cam.eye[1], q[2] + at[2] - cam.eye[2]]");
+  swap("        const nn = norm([n[a * 3] + n[b * 3] + n[c * 3], n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1], n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2]])",
+       "        const nn = norm(normal_of(mx, [n[a * 3] + n[b * 3] + n[c * 3], n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1], n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2]]))");
+  swap("        for (let k = 0; k < 3; k += 1) lo[k] = Math.min(lo[k], p[i + k] + at[k]), hi[k] = Math.max(hi[k], p[i + k] + at[k])",
+       "        const q = turned(mx, p[i], p[i + 1], p[i + 2])\n        for (let k = 0; k < 3; k += 1) lo[k] = Math.min(lo[k], q[k] + at[k]), hi[k] = Math.max(hi[k], q[k] + at[k])");
+  v += "// A level transform as a 3x3 matrix, rows first (x, up, and the map's y on z): Ryaw Rpitch Rroll, then the scale. Yaw turns\n"
+       "// +x onto +z, pitch raises +x toward up, roll turns up toward +z, as compiler/src/level_xform.hpp and LevelShapes::turn_of.\n"
+       "function turn_of(t) {\n  const r = Math.PI / 180, a = t.yaw * r, b = t.pitch * r, g = t.roll * r\n"
+       "  const ry = [Math.cos(a), 0, -Math.sin(a), 0, 1, 0, Math.sin(a), 0, Math.cos(a)]\n"
+       "  const rp = [Math.cos(b), -Math.sin(b), 0, Math.sin(b), Math.cos(b), 0, 0, 0, 1]\n"
+       "  const rr = [1, 0, 0, 0, Math.cos(g), -Math.sin(g), 0, Math.sin(g), Math.cos(g)]\n"
+       "  const mul = (l, m) => [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => l[Math.floor(k / 3) * 3] * m[k % 3] + l[Math.floor(k / 3) * 3 + 1] * m[3 + k % 3] + l[Math.floor(k / 3) * 3 + 2] * m[6 + k % 3])\n"
+       "  const m = mul(mul(ry, rp), rr), s = [t.sx, t.sy, t.sz]\n  return { m: m.map((v, k) => v * s[k % 3]), r: m, s }\n}\n"
+       "const turned = (mx, x, y, z) => (mx === null ? [x, y, z] : [mx.m[0] * x + mx.m[1] * y + mx.m[2] * z, mx.m[3] * x + mx.m[4] * y + mx.m[5] * z, mx.m[6] * x + mx.m[7] * y + mx.m[8] * z])\n"
+       "// A normal under the turn: turned, and unscaled (the inverse transpose of a turn times a scale).\n"
+       "const normal_of = (mx, n) => (mx === null ? n : [0, 1, 2].map((i) => mx.r[i * 3] * n[0] / mx.s[0] + mx.r[i * 3 + 1] * n[1] / mx.s[1] + mx.r[i * 3 + 2] * n[2] / mx.s[2]))\n";
+  return v;
+}
+
+}  // namespace
+
 bool run_on_ts = false;
 
 namespace {
@@ -2456,7 +2499,9 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   });
   // The editor's shapes: a level with some hands them to the host; a play build always does, so one placed later shows.
   const bool level_shapes = project.level_decl != nullptr && (shapes_level(played_level(project)) || (reached.tune != nullptr && play_shapes(project)));
-  if (level_shapes) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
+  // Transforms (EU1): a level with some carries them; a play build always does, so a rot placed later takes live.
+  const bool level_xform = project.level_decl != nullptr && (xform_level(played_level(project)) || reached.tune != nullptr);
+  if (level_shapes) code += level_xform ? "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node, s.turn)\n" : "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
   bool ui = false;
   std::string ui_theme_lines, ui_calls, ui_kit;
   all([&](World& w) {
@@ -2488,7 +2533,7 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
     for (const Entry& e : w.spawns) spawnable.push_back(e.name);
   });
   code += "}\n\n";
-  if (level) code += level_runtime_ts(project, spawnable, typed, level_shapes);
+  if (level) code += level_runtime_ts(project, spawnable, typed, level_shapes, level_xform);
   code += "function begin(w" + any + ", seed" + any + ") {\n" + (level ? "  level_start(w, level_text$)\n" : "");
   all([&](World& w) {
     for (const std::string& line : w.begin) code += "  " + line + "\n";
@@ -2699,9 +2744,11 @@ int run_build_browser(const Args& a) {
     fs::create_directories(dir / "shapes", ec);
     fs::copy(from, dir / "shapes", fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
     if (ec || !fs::exists(dir / "shapes/index.js")) return tool_error(Code::MOL0603, a.out, "can't put @keel-engine/shapes beside the page from " + from.string() + ": node packages/shapes/tools/browser.mjs makes it", a.json);
-    std::ofstream(dir / "shape_view.js", std::ios::binary) << kTsShapeView;
+    std::ofstream(dir / "shape_view.js", std::ios::binary) << (turned_shapes(lowered.code) ? shape_view_turned() : std::string(kTsShapeView));
   }
-  std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : std::string(shapes ? kTsShapesHost : kTsHost));
+  std::string shapes_host = kTsShapesHost;
+  if (turned_shapes(lowered.code)) shapes_host = turned_host(shapes_host);
+  std::ofstream(dir / "host.js", std::ios::binary) << (has_host ? host_text : shapes ? shapes_host : std::string(kTsHost));
   if (!a.opt("replay").empty()) {
     bool ok = false;
     std::string replay = read_file(a.opt("replay"), &ok);

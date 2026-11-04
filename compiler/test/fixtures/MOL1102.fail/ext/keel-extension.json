@@ -1,0 +1,10 @@
+{
+  "id": "fixture.v2",
+  "name": "Fixture",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "engine": {
+    "api": "keel-editor-ext@2",
+    "feeds": [{ "name": "balls", "every": 5, "count": { "kind": "Ball" } }]
+  }
+}

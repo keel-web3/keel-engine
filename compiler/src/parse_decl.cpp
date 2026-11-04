@@ -285,7 +285,14 @@ DeclP Parser::block_decl(DK kind, Scope scope) {
   d->span = join(d->span, prev().span);
   if (is("(")) params(*d, true);
   if (kind == DK::Kind || kind == DK::State) d->whole = accept_word("whole");
-  if (is_word("from")) fail(Code::MOL0601, cur().span, "`from` is reserved for starting from a recipe, and it isn't lowered yet");
+  if (is_word("from")) {
+    // M21: a kind, state or recipe starts from another of its sort and lists only what changes. from.cpp expands it.
+    if (kind != DK::Kind && kind != DK::State && kind != DK::Recipe) fail(Code::MOL0601, cur().span, "`from` starts a kind, state or recipe from another, and isn't lowered for anything else");
+    advance();
+    d->base_span = cur().span;
+    d->base = expect_ident("the name it starts from");
+    d->base_span = join(d->base_span, prev().span);
+  }
   members(*d, scope);
   return d;
 }
@@ -467,6 +474,8 @@ DeclP Parser::declaration(Scope scope) {
         fail(Code::MOL0114, d->span, "`" + word + "` can't sit inside a target");
       }
     }
+  } else if ((scope == Scope::Kind || scope == Scope::State) && override_here()) {
+    d = override_decl();
   } else {
     d = member_keyword(word, scope);
   }

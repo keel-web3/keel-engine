@@ -1,0 +1,96 @@
+// M21's byte identity: this game derives kinds with `from`, and hand/game.mol is the same game written out by hand.
+// Every build of the two, shipping and play, C++, TS, the browser and the GBC cut's C, is the same bytes.
+module tbl
+
+level "tbl.level.json"
+
+const UNIT_HP: u8 = 40
+const UNIT_SPEED: f64 = 0.25
+
+type Tech = none | Barracks | Marine | Firebat | Medic
+
+event hit { damage: u8 }
+
+core kind Unit {
+  key id: u32
+  in owner: u8
+  in start_x: f64
+  in start_y: f64
+
+  var x: f64 = start_x
+  var y: f64 = start_y
+  var hp: u8 = UNIT_HP
+  var armor: u8 = 0
+  var speed: f64 = UNIT_SPEED
+  var needs: Tech = Barracks
+  let worth = f64(hp) + speed
+
+  rule walk {
+    x = x + speed
+  }
+
+  on hit(h) {
+    hp = hp - min(hp, h.damage)
+  }
+}
+
+core kind Marine from Unit {
+  hp += 5
+  speed *= 1.5 + UNIT_SPEED
+  worth = f64(hp) * 2.0
+}
+
+extra kind Firebat from Unit {
+  hp *= 2
+  hp in 1..90
+  armor = 1
+  needs = Marine
+  var fuel: u16 = 300
+
+  rule burn every 4 {
+    fuel = fuel - min(fuel, 1)
+  }
+}
+
+// From a kind that is itself derived, with a rule of its own in place of the one it inherits. On the GBC it starts from
+// the cut's Marine, so what it adds reads only what both have.
+extra kind Medic from Marine {
+  hp = 30
+  hp *= 2
+
+  rule walk {
+    hp = hp - min(hp, 1)
+  }
+}
+
+target gbc {
+  core kind Unit whole {
+    key id: u8
+    keep gbc 4
+    in owner: u8
+    in start_x: q4
+    in start_y: q4
+    var x: q4 = start_x
+    var y: q4 = start_y
+    var hp: u8 = 40
+    var armor: u8 = 0
+    var speed: u8 = 1
+    var needs: Tech = Barracks
+    let worth = hp
+
+    rule walk {
+      speed = min(speed + 1, 9)
+    }
+
+    on hit(h) {
+      hp = hp - min(hp, h.damage)
+    }
+  }
+
+  // The cut's Marine starts from the cut's Unit.
+  core kind Marine whole from Unit {
+    keep gbc 4
+    hp += 5
+    speed in 0..4
+  }
+}

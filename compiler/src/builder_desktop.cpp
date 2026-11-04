@@ -81,6 +81,7 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
 
   setenv("MOLTEN_RUN_SOURCE", source.c_str(), 1);
   Slice slice;
+  slice.exts = a.exts;
   int code = build_slice(entry, a.json, slice, false, a.play);
   unsetenv("MOLTEN_RUN_SOURCE");
   if (code != -1) return code;
@@ -89,6 +90,8 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
     fs::create_directories(out, ec);
     std::ofstream(out / "tunables.json", std::ios::binary) << slice.tunables;
     std::ofstream(out / "views.json", std::ios::binary) << slice.views;
+    fs::remove(out / "extensions.json", ec);
+    if (!slice.extensions.empty()) std::ofstream(out / "extensions.json", std::ios::binary) << slice.extensions;
   }
   // And what it starts from: a replay's inputs at frame 0, which the host plays in at tick 0 inside the editor.
   const std::string start = a.play ? start_json(entry) : "";
