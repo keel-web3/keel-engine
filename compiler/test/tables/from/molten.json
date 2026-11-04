@@ -1,0 +1,10 @@
+{
+  "schema": "molten-project@2",
+  "name": "tbl",
+  "entry": "game.mol",
+  "prefix": "tbl",
+  "targets": [
+    "steam",
+    "gbc"
+  ]
+}

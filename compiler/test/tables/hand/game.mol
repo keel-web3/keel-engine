@@ -1,0 +1,157 @@
+// M21's byte identity: from/game.mol's game written out by hand, each derived kind its base's members with its own
+// changes made. Every build of the two, shipping and play, C++, TS, the browser and the GBC cut's C, is the same bytes.
+module tbl
+
+level "tbl.level.json"
+
+const UNIT_HP: u8 = 40
+const UNIT_SPEED: f64 = 0.25
+
+type Tech = none | Barracks | Marine | Firebat | Medic
+
+event hit { damage: u8 }
+
+core kind Unit {
+  key id: u32
+  in owner: u8
+  in start_x: f64
+  in start_y: f64
+
+  var x: f64 = start_x
+  var y: f64 = start_y
+  var hp: u8 = UNIT_HP
+  var armor: u8 = 0
+  var speed: f64 = UNIT_SPEED
+  var needs: Tech = Barracks
+  let worth = f64(hp) + speed
+
+  rule walk {
+    x = x + speed
+  }
+
+  on hit(h) {
+    hp = hp - min(hp, h.damage)
+  }
+}
+
+core kind Marine {
+  key id: u32
+  in owner: u8
+  in start_x: f64
+  in start_y: f64
+
+  var x: f64 = start_x
+  var y: f64 = start_y
+  var hp: u8 = UNIT_HP + 5
+  var armor: u8 = 0
+  var speed: f64 = UNIT_SPEED * (1.5 + UNIT_SPEED)
+  var needs: Tech = Barracks
+  let worth = f64(hp) * 2.0
+
+  rule walk {
+    x = x + speed
+  }
+
+  on hit(h) {
+    hp = hp - min(hp, h.damage)
+  }
+}
+
+extra kind Firebat {
+  key id: u32
+  in owner: u8
+  in start_x: f64
+  in start_y: f64
+
+  var x: f64 = start_x
+  var y: f64 = start_y
+  var hp: u8 = clamp(UNIT_HP * 2, 1, 90)
+  var armor: u8 = 1
+  var speed: f64 = UNIT_SPEED
+  var needs: Tech = Marine
+  let worth = f64(hp) + speed
+
+  rule walk {
+    x = x + speed
+  }
+
+  on hit(h) {
+    hp = hp - min(hp, h.damage)
+  }
+  var fuel: u16 = 300
+
+  rule burn every 4 {
+    fuel = fuel - min(fuel, 1)
+  }
+}
+
+extra kind Medic {
+  key id: u32
+  in owner: u8
+  in start_x: f64
+  in start_y: f64
+
+  var x: f64 = start_x
+  var y: f64 = start_y
+  var hp: u8 = 30 * 2
+  var armor: u8 = 0
+  var speed: f64 = UNIT_SPEED * (1.5 + UNIT_SPEED)
+  var needs: Tech = Barracks
+  let worth = f64(hp) * 2.0
+
+  rule walk {
+    hp = hp - min(hp, 1)
+  }
+
+  on hit(h) {
+    hp = hp - min(hp, h.damage)
+  }
+}
+
+target gbc {
+  core kind Unit whole {
+    key id: u8
+    keep gbc 4
+    in owner: u8
+    in start_x: q4
+    in start_y: q4
+    var x: q4 = start_x
+    var y: q4 = start_y
+    var hp: u8 = 40
+    var armor: u8 = 0
+    var speed: u8 = 1
+    var needs: Tech = Barracks
+    let worth = hp
+
+    rule walk {
+      speed = min(speed + 1, 9)
+    }
+
+    on hit(h) {
+      hp = hp - min(hp, h.damage)
+    }
+  }
+
+  core kind Marine whole {
+    key id: u8
+    keep gbc 4
+    in owner: u8
+    in start_x: q4
+    in start_y: q4
+    var x: q4 = start_x
+    var y: q4 = start_y
+    var hp: u8 = 40 + 5
+    var armor: u8 = 0
+    var speed: u8 = clamp(1, 0, 4)
+    var needs: Tech = Barracks
+    let worth = hp
+
+    rule walk {
+      speed = min(speed + 1, 9)
+    }
+
+    on hit(h) {
+      hp = hp - min(hp, h.damage)
+    }
+  }
+}

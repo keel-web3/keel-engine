@@ -1,0 +1,13 @@
+// pass: an override names a value its base has
+module fixture
+
+kind Unit {
+  key id: u32
+  var hp: u8 = 40
+  let armor = 1
+}
+
+kind Marine from Unit {
+  hp = 45
+  armor += 1
+}

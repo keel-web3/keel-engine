@@ -107,6 +107,8 @@ class Parser {
   DeclP button_decl();
   DeclP keep_decl();
   DeclP named_value(DK kind);
+  bool override_here() const;
+  DeclP override_decl();
   void clauses(Decl& d);
 
   Lexed lexed_;

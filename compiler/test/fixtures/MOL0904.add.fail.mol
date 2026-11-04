@@ -1,0 +1,11 @@
+// expect: MOL0904 line 10
+module fixture
+
+kind Unit {
+  key id: u32
+  var alive: bool = true
+}
+
+kind Marine from Unit {
+  alive += 1
+}

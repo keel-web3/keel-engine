@@ -1,0 +1,9 @@
+// A base in another module: what it reads resolves where it's written.
+module mm.units
+
+const BASE_HP: u8 = 40
+
+kind Unit {
+  key id: u32
+  var hp: u8 = BASE_HP
+}

@@ -127,6 +127,7 @@ struct Project {
   // ROM all play this one, so a cut's stand-in starts on the rows its ROM does. level.cpp's check_cut_level says how.
   std::string cut_level_text;
   bool triggers_lowered = false;          // triggers.cpp has run.
+  bool from_lowered = false;              // from.cpp has run.
   std::vector<BuiltRegion> built_regions; // Every region of the level, when a trigger tests one; else empty.
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;

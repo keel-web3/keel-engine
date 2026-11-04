@@ -1,0 +1,11 @@
+// pass: a kind starts from another and changes one value
+module fixture
+
+kind Unit {
+  key id: u32
+  var hp: u8 = 40
+}
+
+kind Marine from Unit {
+  hp = 45
+}

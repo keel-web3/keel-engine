@@ -119,6 +119,8 @@ enum class DK {
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
   Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
   LevelFile,  // `level "arena.level.json"`: the molten-level@1 file the game starts on. label is the path with quotes.
+  Override,   // In a kind or state with a `from`: `hp = 45`, `hp += 5`, `hp *= 2`, `hp in 10..60`. how is =, +=, *= or in; value,
+              // and else_value the high end of a clamp. from.cpp makes them into the inherited member's value.
 };
 
 struct Param {
@@ -227,6 +229,20 @@ struct Decl : Trivia {
   std::vector<Decl*> reads;     // checker: const and fn this piece reads
   Decl* owner = nullptr;        // checker: the kind, state or screen this member is in
   Decl* cut = nullptr;          // checker: the target cut this member came from
+
+  // `from` (M21): `kind Marine from Unit { ... }`, and a state or recipe. base is the name as written. from.cpp expands
+  // the block before anything is checked: written keeps the members as written (what fmt prints), and members becomes
+  // the base's members with this block's changes made, so every lowering sees an ordinary kind. A new syntax field on
+  // Decl, Expr, Stmt or TypeRef needs a line in from.cpp's clone too.
+  std::string base;
+  Span base_span;
+  std::string how;                  // An override's =, +=, *= or in.
+  bool expanded = false;            // from.cpp: members is the expanded list, written the source's.
+  std::vector<DeclP> written;
+  Decl* base_decl = nullptr;        // from.cpp: the block this one derives from.
+  Decl* inherited = nullptr;        // from.cpp: an expanded member: the base's member it was copied from; null for its own.
+  Decl* origin_kind = nullptr;      // from.cpp: an expanded member: the block whose line last set it.
+  std::vector<Decl*> overrides;     // from.cpp: an expanded member: this block's override lines that changed it.
 };
 
 struct Module {
