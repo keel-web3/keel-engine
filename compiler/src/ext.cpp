@@ -398,7 +398,7 @@ std::string list_json(Facts& g) {
   return "{\"api\":\"keel-editor-ext@1\",\"entry\":" + json_string(g.entry) + ",\"kinds\":[" + kinds + "],\"states\":[" + states + "],\"tunables\":[" + tunables + "]" +
          (g.tune_why.empty() ? "" : ",\"tunablesWhy\":" + json_string(g.tune_why)) + ",\"cameras\":[" + cameras + "],\"generators\":[" + gens + "]" +
          ",\"sources\":[\"value\",\"column\",\"count\"],\"shapes\":[\"box\",\"line\",\"label\",\"grid\"],\"ops\":[\"tune\",\"seed\",\"select\",\"frame\",\"feed\",\"view\",\"pause\",\"play\",\"step\",\"edit\"],\"argTypes\":[\"number\",\"integer\",\"boolean\",\"id\",\"string\"]" +
-         ",\"linkWords\":[\"?\",\"sel\",\"objects\",\"cam\",\"cams\",\"edit\",\"C\",\"P\",\"record\",\"seed\",\"S\",\"L\",\"level\",\"v\",\"g\",\"ui\",\"feed\",\"view\",\"engine\",\"ext\",\"k\",\"c\",\"s\",\"p\",\"n\",\"d\",\"w\",\"l\"]" +
+         ",\"linkWords\":[\"?\",\"sel\",\"objects\",\"cam\",\"cams\",\"edit\",\"C\",\"P\",\"record\",\"seed\",\"S\",\"L\",\"level\",\"v\",\"g\",\"ui\",\"kit\",\"feed\",\"view\",\"engine\",\"ext\",\"k\",\"c\",\"s\",\"p\",\"n\",\"d\",\"w\",\"l\"]" +
          ",\"lines\":[" + lines + "]}\n";
 }
 
