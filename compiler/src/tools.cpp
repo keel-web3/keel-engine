@@ -1,6 +1,7 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
 #include "project_file.hpp"
 #include "tools.hpp"
+#include "ext.hpp"
 #include "views.hpp"
 #include "lower_ts.hpp"
 #include "states.hpp"
@@ -222,7 +223,16 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
       out.cameras = cameras_json(cams, base_name(entry));
     }
   }
-  files["game.cpp"] = main_text + run_main + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
+  // Its editor extensions (M19): only with --ext, so a play build without one is byte for byte what it was.
+  std::string ext_link;
+  if (play && !out.exts.empty()) {
+    const ExtBuild ext = ext_build(entry, out.exts, json);
+    if (ext.failed) return 1;
+    files["molten_ext_link.hpp"] = ext.header;
+    out.extensions = ext.plan + "\n";
+    ext_link = "#include \"molten_ext_link.hpp\"\n";
+  }
+  files["game.cpp"] = main_text + run_main + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "") + ext_link;
   if (has_host) files["host.hpp"] = host;
   return -1;
 }

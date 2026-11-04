@@ -1,0 +1,13 @@
+{
+  "id": "fixture.typo",
+  "name": "Fixture",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "engine": {
+    "api": "keel-editor-ext@1",
+    "feeds": [
+      { "name": "balls",
+        "evry": 5, "column": { "kind": "Ball", "fields": ["x"] } }
+    ]
+  }
+}

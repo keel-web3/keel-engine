@@ -35,6 +35,7 @@
 #include "triggers.hpp"
 #include "numbers.hpp"
 #include "views.hpp"
+#include "ext.hpp"
 #include "weights.hpp"
 
 using namespace molten;
@@ -77,7 +78,11 @@ static const char* const kHelp =
     "                                           and start.json gives tick 0 a replay's frame-0 inputs; views.json is what\n"
     "                                           a desktop app draws as with KEEL_EDITOR_CLASS or --class C: tiles-8,\n"
     "                                           tiles-16, early-3d, fixed-gpu, early-shaders or modern. Shipping builds\n"
-    "                                           are unchanged\n"
+    "                                           are unchanged. --ext DIR (with --play, repeatable) compiles an editor\n"
+    "                                           extension's engine object in: molten_ext_link.hpp and extensions.json\n"
+    "molten ext check DIR|MANIFEST [--entry ENTRY] [--json]   a keel-extension.json's engine object (keel-editor-ext@1),\n"
+    "                                           strictly, against its game; ext list ENTRY: kinds, fields, tunables, cameras,\n"
+    "                                           generators and link lines; ext inspect ENTRY KIND --ext DIR: its inspectors\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
     "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
     "                                           u32 count then count f32s. A mesh is 8 per vertex, x y z nx ny nz part paint, as unindexed\n"
@@ -206,6 +211,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--fix") a.fix = true;
     else if (s == "--check") a.check = true;
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
+    else if (s == "--ext" && i + 1 < argc && (std::strcmp(argv[1], "build") == 0 || std::strcmp(argv[1], "ext") == 0)) a.exts.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
     else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
     else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen" || s == "--thumbnail" || s == "--watch" || s == "--every") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
@@ -604,6 +610,7 @@ void lower_all(Project& project, const Reached& reached, std::vector<Module*>& o
 int run_build_play(const Args& a) {
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   Slice slice;
+  slice.exts = a.exts;
   std::map<std::string, std::string> files;
   int code = slice_files(a.plain[0], a.json, slice, false, true, files);
   if (code != -1) return code;
@@ -611,6 +618,9 @@ int run_build_play(const Args& a) {
   std::filesystem::create_directories(a.out, ec);
   std::filesystem::path dir(a.out);
   for (const auto& [name, text] : files) std::ofstream(dir / name, std::ios::binary) << text;
+  // Its editor extensions (M19), only with --ext: without, the play build is what it was.
+  std::filesystem::remove(dir / "extensions.json", ec);
+  if (!slice.extensions.empty()) std::ofstream(dir / "extensions.json", std::ios::binary) << slice.extensions;
   std::ofstream(dir / "tunables.json", std::ios::binary) << slice.tunables;
   std::ofstream(dir / "views.json", std::ios::binary) << slice.views;
   std::filesystem::remove(dir / "cameras.json", ec);
@@ -619,15 +629,24 @@ int run_build_play(const Args& a) {
   const std::string start = start_json(a.plain[0]);
   std::filesystem::remove(dir / "start.json", ec);
   if (!start.empty()) std::ofstream(dir / "start.json", std::ios::binary) << start;
-  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"views\":%s,\"start\":%s,\"diagnostics\":[%s]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
+  const std::string ext_file = slice.extensions.empty() ? "" : ",\"extensions\":" + json_string((std::filesystem::absolute(dir) / "extensions.json").string());
+  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"views\":%s,\"start\":%s%s,\"diagnostics\":[%s]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
                           json_string((std::filesystem::absolute(dir) / "views.json").string()).c_str(),
-                          start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str(), notices_json(false).c_str());
+                          start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str(), ext_file.c_str(), notices_json(false).c_str());
   else print_notices();
   return 0;
 }
 
 int run_build(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  // An editor extension (M19) is for the play app the editor drives: never in a shipping build, and only where the host
+  // draws its views and runs its commands, the desktop app (and cpp --play, which it compiles).
+  if (!a.exts.empty()) {
+    if (!a.play) return usage("--ext goes with --play: an editor extension is for the build the editor plays, never a shipping one", a.json);
+    const TargetProfile* t = a.target == "cpp" ? nullptr : target_list().find(a.target);
+    const Builder* b = t != nullptr ? builder_for(*t, target_list().pack_of(*t)) : nullptr;
+    if (a.target != "cpp" && (b == nullptr || b->name.rfind("desktop", 0) != 0)) return usage("--ext builds cpp and the desktop targets: the " + a.target + " play host has no extension layer yet", a.json);
+  }
   if (a.play && a.target == "cpp") return run_build_play(a);
   if (a.play && a.target == "wasm") return usage("--play builds cpp, ts, browser and the desktop targets", a.json);
   if (a.target == "ts") return run_build_ts(a);
@@ -908,6 +927,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "graph") return run_graph(args);
   if (command == "assets") return run_assets(args);
   if (command == "import") return run_import(args);
+  if (command == "ext") return run_ext(args);
   return usage("unknown command " + command, args.json);
 }
 

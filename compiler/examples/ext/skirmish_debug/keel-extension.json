@@ -1,0 +1,58 @@
+{
+  "id": "keel.skirmish-debug",
+  "name": "Skirmish debug",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "description": "Feeds, a debug view, engine commands and an inspector for examples/skirmish: the game side is the engine object.",
+  "contributes": {
+    "menu.context": [{
+      "id": "focus", "title": "Focus here", "target": "scene.object",
+      "command": "engine.skirmish.focus", "args": { "id": "${id}" }, "when": { "mode": "play" }
+    }],
+    "toolbar.item": [{
+      "id": "debug", "title": "Unit debug", "command": "engine.skirmish.debug", "args": { "on": true }, "icon": "bug"
+    }]
+  },
+  "engine": {
+    "api": "keel-editor-ext@1",
+    "game": "../../skirmish/skirmish.mol",
+    "feeds": [
+      { "name": "units", "title": "Units", "every": 10, "column": { "kind": "Unit", "fields": ["hp", "x", "y"] } },
+      { "name": "unit-count", "title": "Unit count", "every": 30, "count": { "kind": "Unit" } },
+      { "name": "tower-shots", "title": "Tower 10's shots", "every": 30, "value": { "kind": "Tower", "key": 10, "field": "shots" } }
+    ],
+    "views": [
+      { "name": "units", "title": "Unit boxes", "shapes": [
+        { "shape": "box", "kind": "Unit", "at": ["x", "y"], "size": [1.5, 1.5, 1.5], "plane": "ground", "colour": "#33ddff" },
+        { "shape": "line", "kind": "Unit", "at": ["x", "y"], "by": [3, 0], "plane": "ground", "colour": "#ffffff" },
+        { "shape": "label", "kind": "Unit", "at": ["x", "y"], "field": "hp", "plane": "ground" },
+        { "shape": "box", "kind": "Tower", "at": ["x", "y"], "size": [2, 4, 2], "plane": "ground", "colour": "#ff5577" }
+      ] },
+      { "name": "grid", "title": "Level grid", "shapes": [
+        { "shape": "grid", "plane": "ground", "cell": 8, "from": [0, 0], "to": [64, 48], "colour": "#c0c0c0" }
+      ] }
+    ],
+    "commands": [
+      { "id": "engine.skirmish.speed", "title": "Unit speed",
+        "args": { "speed": { "type": "number", "min": 0, "max": 2, "description": "How far a unit walks a tick" } },
+        "run": [{ "op": "tune", "tunable": "skirmish.SPEED", "value": { "arg": "speed" } }] },
+      { "id": "engine.skirmish.focus", "title": "Focus on an object",
+        "args": { "id": { "type": "id" } },
+        "run": [{ "op": "select", "id": { "arg": "id" } }, { "op": "frame", "id": { "arg": "id" } }] },
+      { "id": "engine.skirmish.debug", "title": "Unit debug",
+        "args": { "on": { "type": "boolean" } },
+        "run": [{ "op": "view", "name": "units", "on": { "arg": "on" } }, { "op": "feed", "name": "units", "on": { "arg": "on" } }] },
+      { "id": "engine.skirmish.reseed", "title": "Seed the scene",
+        "args": { "seed": { "type": "integer", "min": 0, "max": 1000 } },
+        "run": [{ "op": "seed", "value": { "arg": "seed" } }] }
+    ],
+    "inspectors": [
+      { "kind": "Unit", "title": "Unit", "feed": "units", "fields": [
+        { "field": "hp", "label": "HP" },
+        { "field": "hp_max", "label": "Max HP", "range": [1, 99] },
+        { "field": "x" },
+        { "tunable": "skirmish.SPEED", "label": "Speed" }
+      ] }
+    ]
+  }
+}
