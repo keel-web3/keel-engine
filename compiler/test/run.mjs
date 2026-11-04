@@ -2222,10 +2222,20 @@ if (!fast) {
 
   // Many writers at once, molten and the hook: every line whole, none lost.
   const crowd = join(base, 'crowd')
+  const spawnFailures = []
   const spawned = (command, argv, more, input) => new Promise((done) => {
-    const child = spawn(command, argv, { cwd: work, env: envFor(crowd, more) })
-    child.on('close', done)
-    child.stdin.end(input ?? '')
+    const child = spawn(command, argv, { cwd: work, env: envFor(crowd, more), stdio: [input === undefined ? 'ignore' : 'pipe', 'ignore', 'pipe'] })
+    let err = ''
+    child.stderr.on('data', (chunk) => { err += chunk })
+    child.on('error', (error) => { spawnFailures.push(`${command}: ${error.message}`) })
+    child.on('close', (code, signal) => {
+      if (code !== 0) spawnFailures.push(`${command}: ${signal ?? code}: ${err}`)
+      done()
+    })
+    if (input !== undefined) {
+      child.stdin.on('error', (error) => { spawnFailures.push(`${command} stdin: ${error.message}`) })
+      child.stdin.end(input)
+    }
   })
   const files = Array.from({ length: 8 }, (_, i) => `src/crowd/writer/folder/${i}.mol`)
   const workers = Array.from({ length: 12 }, async (_, w) => {
@@ -2235,6 +2245,7 @@ if (!fast) {
     }
   })
   await Promise.all(workers)
+  check('activity: all concurrent writers succeed', spawnFailures.length === 0, spawnFailures.join('\n'))
   const crowdRaw = raw(crowd).split('\n').filter(Boolean)
   const crowdLines = logged(crowd)
   const seen = new Set(crowdLines.map((l) => l.text))
