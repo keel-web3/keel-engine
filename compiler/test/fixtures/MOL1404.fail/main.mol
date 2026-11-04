@@ -1,0 +1,11 @@
+// expect: MOL1404
+// EU1: a crate turned 45 degrees, and Crate has no yaw: it spawns unturned, and the check says so as a notice.
+module main
+
+level "main.level.json"
+
+kind Crate {
+  key id: u32
+  in x: i32
+  in y: i32
+}

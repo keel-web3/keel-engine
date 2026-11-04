@@ -1,0 +1,20 @@
+// EU1: a tower turned and scaled, and a flag placed from it: each value is to its step.
+module main
+
+level "main.level.json"
+
+kind Tower {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+}
+
+kind Flag {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+}

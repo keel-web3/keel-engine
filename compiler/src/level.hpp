@@ -43,6 +43,9 @@ struct LevelThing {
   // solved by per seed, {"region"}, {"anchor", "radius" | "offset"}, {"point", "radius"} or {"player", "radius"}, with
   // "apart". from: where a burn made it, {"gen", "id", "version", "seed", "key"}.
   LJ locked, spawn, from;
+  // Its transform (EU1), each Null when it isn't there: rot, degrees (a yaw, or [yaw, pitch, roll]); scale (one, or
+  // [x, up, y]); parent, {"kind", "key"} of another placed thing, which makes `at` its parent's. level_xform.hpp.
+  LJ rot, scale, parent;
   int line = 0;
 };
 
