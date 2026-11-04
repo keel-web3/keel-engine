@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "psdevwiki: Cell's PPE (64-bit PowerPC with FPU), RSX runs Cg pixel shaders; runtime_shaders.cpp draws 854x480"
   },
   "lane": "homebrew",

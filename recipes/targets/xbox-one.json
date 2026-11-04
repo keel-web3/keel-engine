@@ -30,7 +30,6 @@
     "handheld": false,
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "Microsoft: Xbox One specifications, eight Jaguar cores; the modern class draws at the device's size"
   },
   "lane": "licensed",

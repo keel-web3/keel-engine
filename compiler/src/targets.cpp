@@ -551,7 +551,7 @@ int run_targets(const Args& a) {
     }
     std::string lane = v.find("locked")->yes ? "locked" : v.str("lane");
     const std::string from = v.str("deterministicFrom");
-    std::string det = std::string(v.find("deterministic")->yes ? "true" : "false") + (from == "forced by target" ? ", forced" : from == "target override" ? ", override" : "");
+    std::string det = std::string(v.find("deterministic")->yes ? "true" : "false") + (from == "target override" ? ", override" : "");
     std::printf("%-14s %-14s %-9s %-15s %-22s %s\n", v.str("id").c_str(), v.str("class").c_str(), lane.c_str(), det.c_str(), v.str("present").c_str(), proven.c_str());
   }
   return 0;

@@ -233,7 +233,7 @@ Items problems_of(const std::string& at) {
     Args check;
     check.plain = {p.entry};
     for (auto& item : check_items(check)) {
-      // MOL0522 comes from both, once with the file's path in front.
+      // A problem both report, such as a bad molten.json, once.
       auto same = [&](const auto& x) {
         const std::string &a = x.first.message, &b = item.first.message;
         auto ends = [](const std::string& s, const std::string& tail) { return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0; };

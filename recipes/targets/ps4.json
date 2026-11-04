@@ -30,7 +30,6 @@
     "handheld": false,
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "Sony: PS4 specifications, eight Jaguar cores; the modern class draws at the device's size"
   },
   "lane": "licensed",

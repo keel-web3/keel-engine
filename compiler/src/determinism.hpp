@@ -15,17 +15,14 @@ struct TargetProfile;
 // What "deterministic" is for one build.
 struct Determinism {
   bool value = true;
-  std::string from = "project default";  // "project default", "target override" or "forced by target".
+  std::string from = "project default";  // "project default" or "target override".
   std::string why;                        // What said so, in words.
   std::string machine, label;             // The machine it was worked out for, or empty for the project as written.
   bool clock = true, entropy = true;      // That machine's runtime has a wall clock, and real randomness. True with none.
-  std::string refused;                    // molten.json asks false of a machine that's always deterministic: MOL0522's message.
 };
 
-// A profile's facts. `deterministic_only`: it proves a run by playing it again, as a KEEL Inline work on chain is, so it
-// never takes false. `clock` and `entropy`: its runtime can read them. A profile that doesn't say takes its class's: a
+// A profile's facts. `clock` and `entropy`: its runtime can read them. A profile that doesn't say takes its class's: a
 // class whose cut lowers to C has neither, and the C++ and browser classes have both.
-bool always_deterministic(const TargetProfile& t);
 bool has_clock(const TargetProfile& t);
 bool has_entropy(const TargetProfile& t);
 
@@ -49,8 +46,6 @@ WeightDefault weight_default_for(const ProjectFile& p, const TargetProfile* t);
 // The machines a name in molten.json's `targets` stands for: a target, every target of a class, or every target in a lane.
 std::vector<const TargetProfile*> machines_named(const std::string& name);
 
-// Every machine molten.json names by id that it asks false of, though it's always deterministic: MOL0522, one each.
-std::vector<std::string> determinism_refusals(const ProjectFile& p);
 
 // "true" or "false".
 inline const char* truth(bool b) { return b ? "true" : "false"; }

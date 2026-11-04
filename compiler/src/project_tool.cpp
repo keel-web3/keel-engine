@@ -175,7 +175,6 @@ int view_project(const std::string& at, bool json, Items* only) {
     }
   }
   targets += "]";
-  for (const std::string& refused : determinism_refusals(p)) problems.add(p.path, refused, Code::MOL0522);
 
   // The replays, with what each plays.
   std::string replays = "[";

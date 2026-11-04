@@ -31,7 +31,6 @@
     "handheld": false,
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "Steam for Linux: 64-bit x86-64 desktops, the Steam Deck among them; size varies"
   },
   "lane": "store",

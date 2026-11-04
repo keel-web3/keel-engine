@@ -29,7 +29,6 @@
     "handheld": false,
     "clock": true,
     "entropy": true,
-    "deterministic_only": false,
     "source": "Steam hardware survey: 64-bit x86-64 or Arm desktops; size and CPU vary"
   },
   "lane": "store",

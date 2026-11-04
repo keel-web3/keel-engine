@@ -183,17 +183,10 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
     }
   }
   project.types = std::make_unique<Types>();
-  // "deterministic" as it stands for the machine this build is for, and what molten.json asks that no machine can take.
+  // "deterministic" as it stands for the machine this build is for.
   const TargetProfile* machine = active_machine().empty() ? nullptr : target_list().find(active_machine());
   project.determinism = determinism_for(layout, machine);
   project.weight_default = weight_default_for(layout, machine);
-  if (layout.found && !project.files.empty()) {
-    for (const std::string& refused : determinism_refusals(layout)) {
-      Span span;
-      span.file = 0;
-      diags.add(Code::MOL0522, span, layout.path + ": " + refused);
-    }
-  }
   if (ok && !active_target().empty()) apply_target(project, active_target(), diags);
   return ok;
 }

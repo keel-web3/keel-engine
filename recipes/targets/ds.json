@@ -28,7 +28,6 @@
     "handheld": true,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "GBATEK: two 256x192 screens, the 3D engine renders 18-bit colour on one; ARM946E-S and ARM7TDMI with no FPU"
   },
   "lane": "open",

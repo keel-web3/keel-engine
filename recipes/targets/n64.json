@@ -28,7 +28,6 @@
     "handheld": false,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "n64brew: VR4300 (64-bit MIPS with an FPU), VI 320x240 at 16 bpp as runtime_early3d.cpp sets with display_init(RESOLUTION_320x240, DEPTH_16_BPP)"
   },
   "lane": "open",

@@ -31,7 +31,6 @@
     "handheld": "any",
     "clock": true,
     "entropy": true,
-    "deterministic_only": true,
     "source": "KEEL's on-chain viewer runs in any browser, phone or desktop: WebGL2, IEEE floats"
   },
   "lane": "open",

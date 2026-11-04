@@ -28,7 +28,6 @@
     "handheld": true,
     "clock": false,
     "entropy": false,
-    "deterministic_only": false,
     "source": "Pan Docs: Specifications, CGB Registers (15-bit colour, 8 BG palettes of 4 and 8 OBJ palettes of 3 visible colours: 56 on screen)"
   },
   "wordBits": 8,

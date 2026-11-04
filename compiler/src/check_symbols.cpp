@@ -190,8 +190,7 @@ bool Checker::live_read(bool clock, const Span& span) {
   const Code banned = clock ? Code::MOL0405 : Code::MOL0406;
   const std::string what = clock ? " reads the wall clock" : " isn't seeded";
   if (det.value) {
-    if (det.from == "forced by target") d_.add(banned, span, word + what + ", and " + det.label + " is always deterministic");
-    else d_.add(banned, span, word + what + ", and this game is deterministic: " + det.why);
+    d_.add(banned, span, word + what + ", and this game is deterministic: " + det.why);
     return true;
   }
   if (!c_.live) {
