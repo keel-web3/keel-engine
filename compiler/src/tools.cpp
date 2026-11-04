@@ -9,6 +9,7 @@
 #include "tunables.hpp"
 #include "level.hpp"
 #include "cameras.hpp"
+#include "ui_layer.hpp"
 
 #include <unistd.h>
 
@@ -158,6 +159,8 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   files["molten.hpp"] = kRuntimeHeader;
   files["molten_run.hpp"] = kRunHeader;
   files["molten_world.hpp"] = world;
+  const bool ui = on_ui_layer(project);
+  if (ui) files["molten_ui.hpp"] = kUiHeader;
   files["molten_game.hpp"] = game_header(order, lowered, play);
   for (Module* m : order) files[m->short_name + ".hpp"] = lowered[m].header;
   std::string main_text = std::string(probe ? "#define MOLTEN_PROBE 1\n" : "") + "#include \"molten_game.hpp\"\n";
@@ -233,7 +236,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     if (!out.exts.empty()) out.extensions = ext.plan + "\n";
     ext_link = "#include \"molten_ext_link.hpp\"\n";
   }
-  files["game.cpp"] = main_text + run_main + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "") + ext_link;
+  files["game.cpp"] = main_text + ui_run_main(run_main, ui) + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "") + ext_link;
   if (has_host) files["host.hpp"] = host;
   return -1;
 }

@@ -181,6 +181,10 @@ class Checker {
   void check_draw(Decl& m);
   void check_table(Decl& m);
   void check_button(Decl& m);
+  void check_widget(Decl& m);
+  void check_style(Decl& m);
+  void check_theme(Decl& d);
+  int themes_ = 0;  // theme declarations seen: a game has one
   void check_join(Decl& m);
   void check_home(Decl& m);
   void check_tier(Decl& d);

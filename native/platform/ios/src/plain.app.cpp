@@ -18,11 +18,23 @@
 #ifdef MOLTEN_LEVEL_GENS
 #include "keel/platform/level_gens.hpp"
 #endif
+#ifdef MOLTEN_UI_LAYER
+#include "keel/platform/ui_overlay.hpp"
+#endif
 
 using namespace keel::platform;
 namespace gpu = keel::gpu;
 
 namespace {
+
+#ifdef MOLTEN_UI_LAYER
+// The editor's `ui on` and `ui off`: whether the layer is drawn. Off, it still routes, holds focus and lays out.
+bool& ui_on() {
+  static bool on = true;
+  return on;
+}
+bool ui_shown() { return ui_on(); }
+#endif
 
 class PlainApp final : public App {
  public:
@@ -54,15 +66,46 @@ class PlainApp final : public App {
     }
   }
   std::string error() const override { return ""; }
+#ifdef MOLTEN_UI_LAYER
+  // The UI layer's confirm (Return, pad a) and back (Backspace, pad b: Escape quits a desktop window). Arrows and the stick
+  // move its focus; a tap points.
+  std::vector<TouchButton> buttons() const override { return {{"OK", 0.80f, 0.82f, 0.08f, 0.1f, 1, "Return", "a"}, {"BACK", 0.90f, 0.82f, 0.08f, 0.1f, 2, "Backspace", "b"}}; }
+#else
   std::vector<TouchButton> buttons() const override { return {}; }
+#endif
   bool scripted() const override { return game_.frame < frames_; }
   void step_script() override {
     molten_game::one_frame(game_, inputs_[game_.frame]);
     if (game_.frame % 60 == 0 && game_.frame != 0) checkpoints_ += (checkpoints_.empty() ? "\"" : ",\"") + std::to_string(game_.frame) + "\":\"" + molten_game::digest_of(game_) + "\"";
   }
   // A replay's inputs at frame 0 are where the game starts, played by hand or not: the editor's Play passes them so.
+#ifdef MOLTEN_UI_LAYER
+  // The pad goes to the UI layer first, as `ui` inputs a replay can hold: a press, not a hold, moves or fires once.
+  void step_player(const Pad& pad) override {
+    std::vector<std::string> said;
+    const auto edge = [&](bool now, bool& was, const char* what) {
+      if (now && !was) said.push_back(std::string("{\"ui\":\"") + what + "\"}");
+      was = now;
+    };
+    edge(pad.left_y < -0.5f, held_[0], "up");
+    edge(pad.left_y > 0.5f, held_[1], "down");
+    edge(pad.left_x < -0.5f, held_[2], "left");
+    edge(pad.left_x > 0.5f, held_[3], "right");
+    edge((pad.buttons & 1) != 0, held_[4], "confirm");
+    edge((pad.buttons & 2) != 0, held_[5], "back");
+    for (const auto& [x, y] : taps_) said.push_back("{\"ui\":\"point\",\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) + ",\"w\":" + std::to_string(width_) + ",\"h\":" + std::to_string(height_) + "}");
+    taps_.clear();
+    std::vector<mol::Json> read;
+    for (const std::string& text : said) read.push_back(mol::JsonReader(text).value());
+    std::vector<const mol::Json*> now = game_.frame == 0 ? inputs_[0] : std::vector<const mol::Json*>{};
+    for (const mol::Json& j : read) now.push_back(&j);
+    molten_game::one_frame(game_, now);
+  }
+  void tap(int x, int y) override { taps_.emplace_back(x, y); }
+#else
   void step_player(const Pad&) override { molten_game::one_frame(game_, game_.frame == 0 ? inputs_[0] : std::vector<const mol::Json*>{}); }
   void tap(int, int) override {}
+#endif
   gpu::Texture draw(int width, int height, bool) override {
     if (width != width_ || height != height_) {
       gfx_.destroy(picture_);
@@ -87,14 +130,44 @@ class PlainApp final : public App {
     molten_world::draw_shapes();
     drawn = shapes_.draw(picture_, width, height, editor_ ? editor_camera_ : camera_, drawn ? nullptr : &clear);
 #endif
-    if (drawn) return picture_;
+    if (drawn) {
+#ifdef MOLTEN_UI_LAYER
+#ifdef MOLTEN_LEVEL_SHAPES
+      // The UI layer's pass, after the game's: world screens stand in the level and hide behind its shapes.
+      const gpu::Projection view = LevelShapes::view_of(editor_ ? editor_camera_ : camera_, width, height);
+      UiView seen;
+      seen.project = [view](double x, double y, double z) { return view.project({-x, y, z}); };  // Mirrored in x, as the shapes.
+      for (int k = 0; k < 3; k += 1) seen.right[k] = (k == 0 ? -1 : 1) * view.right[size_t(k)], seen.up[k] = (k == 0 ? -1 : 1) * view.up[size_t(k)];
+      seen.depth = shapes_.depth();
+      draw_layer(width, height, seen);
+#else
+      // Generators only: world screens from the plain camera, as with no level.
+      const double eye[3] = {0, 1.5, 8}, at[3] = {0, 1.5, 0};
+      draw_layer(width, height, ui_look(eye, at, width, height));
+#endif
+#endif
+      return picture_;
+    }
 #endif
     gfx_.begin_frame();
     gfx_.begin_pass({.colours = {{.texture = picture_, .clear = true, .clear_colour = {0.1f, 0.15f + shade * 0.3f, 0.3f, 1}}}});
     gfx_.end_pass();
     gfx_.end_frame();
+#ifdef MOLTEN_UI_LAYER
+    // No level, so no camera of the game's: world screens are seen from a plain one, standing back from the middle.
+    const double eye[3] = {0, 1.5, 8}, at[3] = {0, 1.5, 0};
+    draw_layer(width, height, ui_look(eye, at, width, height));
+#endif
     return picture_;
   }
+#ifdef MOLTEN_UI_LAYER
+  // The layer as the world is now (a step changed it since its frame began), then over the picture.
+  void draw_layer(int width, int height, const UiView& view) {
+    molten_world::draw_ui(game_.w, game_.ui);
+    game_.ui.hidden = !ui_shown();
+    overlay_.draw(picture_, width, height, game_.ui, view);
+  }
+#endif
   void keep() override {}
   long long frame() const override { return game_.frame; }
   std::string snapshot() override { return molten_game::game_snapshot(game_); }
@@ -177,6 +250,11 @@ class PlainApp final : public App {
     return out.str();
   }
 
+#ifdef MOLTEN_UI_LAYER
+  // The layer as the editor link asks about it (keel_ui_*, below): the one game's.
+  static mol_ui::Layer& layer() { return game_.ui; }
+#endif
+
  private:
   static inline molten_game::Game game_;
   gpu::Gfx& gfx_;
@@ -186,6 +264,11 @@ class PlainApp final : public App {
   mol::Json replay_;
   int64_t frames_ = 0;
   std::map<int64_t, std::vector<const mol::Json*>> inputs_;
+#ifdef MOLTEN_UI_LAYER
+  UiOverlay overlay_{gfx_};
+  bool held_[6] = {};
+  std::vector<std::pair<int, int>> taps_;
+#endif
 #ifdef MOLTEN_LEVEL_SHAPES
   LevelShapes shapes_{gfx_};
 #endif
@@ -199,6 +282,67 @@ class PlainApp final : public App {
 };
 
 }  // namespace
+
+#ifdef MOLTEN_UI_LAYER
+// The editor link's view of the UI layer (desktop_main.cpp has the weak defaults, for an app with no layer): `ui on|off`,
+// `? X Y` and `sel ui:ID` on the screen layer laid out at the picture's size, and its elements for `objects`.
+namespace {
+std::string ui_said;
+std::string ui_element(const mol_ui::Layer& ui, size_t i) {
+  const mol_ui::Node& n = ui.nodes[i];
+  const mol_ui::Screen* s = ui.screen_of(int(i));
+  return "{\"id\": " + mol_ui::Layer::quote("ui:" + n.id) + ", \"layer\": \"ui\", \"what\": \"ui\", \"type\": \"" + mol_ui::type_name(n.type) + "\", \"screen\": " +
+         mol_ui::Layer::quote(s != nullptr ? s->name : "") + ", \"rect\": [" + std::to_string(n.x) + ", " + std::to_string(n.y) + ", " + std::to_string(n.w) + ", " +
+         std::to_string(n.h) + "], \"focus\": " + (n.id == ui.focus ? "true" : "false") + "}";
+}
+bool ui_on_screen(const mol_ui::Layer& ui, size_t i) {
+  const mol_ui::Screen* s = ui.screen_of(int(i));
+  return s != nullptr && s->target == mol_ui::ON_SCREEN && ui.nodes[i].placed && !ui.nodes[i].id.empty();
+}
+}  // namespace
+extern "C" void keel_ui_show(int on) { ui_on() = on != 0; }
+extern "C" int keel_ui_shown() { return ui_on() ? 1 : 0; }
+// Each element on the screen layer laid out at that size, as a JSON array.
+extern "C" const char* keel_ui_elements(int width, int height) {
+  mol_ui::Layer& ui = PlainApp::layer();
+  ui.layout(width, height);
+  ui_said = "[";
+  for (size_t i = 0; i < ui.nodes.size(); i += 1) {
+    if (ui_on_screen(ui, i)) ui_said += (ui_said.size() > 1 ? ", " : "") + ui_element(ui, i);
+  }
+  ui_said += "]";
+  return ui_said.c_str();
+}
+// The innermost element at that pixel, or "" when the layer is off or nothing of it is there.
+extern "C" const char* keel_ui_at(int x, int y, int width, int height) {
+  mol_ui::Layer& ui = PlainApp::layer();
+  ui_said.clear();
+  if (!ui_on()) return "";
+  ui.layout(width, height);
+  for (size_t i = 0; i < ui.nodes.size(); i += 1) {
+    const mol_ui::Node& n = ui.nodes[i];
+    if (ui_on_screen(ui, i) && x >= n.x && y >= n.y && x < n.x + n.w && y < n.y + n.h) ui_said = ui_element(ui, i);  // Children follow their parents.
+  }
+  return ui_said.c_str();
+}
+// An element's rect at that size and its JSON: 0 when there's no such element on the screen layer now.
+extern "C" int keel_ui_find(const char* id, int width, int height, int rect[4], const char** said) {
+  mol_ui::Layer& ui = PlainApp::layer();
+  ui.layout(width, height);
+  const std::string want = std::string(id).rfind("ui:", 0) == 0 ? std::string(id).substr(3) : std::string(id);
+  for (size_t i = 0; i < ui.nodes.size(); i += 1) {
+    const mol_ui::Node& n = ui.nodes[i];
+    if (n.id != want || !ui_on_screen(ui, i)) continue;
+    rect[0] = n.x, rect[1] = n.y, rect[2] = n.w, rect[3] = n.h;
+    ui_said = ui_element(ui, i);
+    *said = ui_said.c_str();
+    return 1;
+  }
+  ui_said = std::string(id) + " isn't on the screen layer now: `objects` lists what is";
+  *said = ui_said.c_str();
+  return 0;
+}
+#endif
 
 namespace keel::platform {
 std::unique_ptr<App> make_app(gpu::Gfx& gfx, Platform&, const std::string& replay) { return std::make_unique<PlainApp>(gfx, replay); }

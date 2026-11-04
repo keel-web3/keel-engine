@@ -60,12 +60,18 @@ const char* kind_name(DK kind) {
     case DK::FaceField: return "field";
     case DK::Part: return "part";
     case DK::Entry: return "show";
+    case DK::Override: return "override";
+    case DK::Theme: return "theme";
+    case DK::Style: return "style";
+    case DK::Widget: return "widget";
+    case DK::UiOn: return "on";
+    default: break;
   }
   return "";
 }
 
 void text_of(const Decl& d, int depth, std::string& out) {
-  out += std::string(static_cast<size_t>(depth) * 2, ' ') + format_header(d) + "\n";
+  out += std::string(static_cast<size_t>(depth) * 2, ' ') + format_header(d) + (d.base.empty() ? "" : " from " + d.base) + "\n";
   for (const DeclP& m : d.members) {
     if (!m->hidden) text_of(*m, depth + 1, out);
   }
@@ -76,6 +82,7 @@ std::string json_of(const Decl& d) {
   if (!d.name.empty()) out += ",\"name\":" + json_string(d.name);
   out += ",\"line\":" + std::to_string(d.span.line);
   out += ",\"sig\":" + json_string(format_header(d));
+  if (!d.base.empty()) out += ",\"from\":" + json_string(d.base);
   if (d.vtype != nullptr) out += ",\"type\":" + json_string(d.vtype->name);
   if (!d.members.empty()) {
     out += ",\"members\":[";

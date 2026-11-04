@@ -53,6 +53,10 @@ std::string param_list(const std::vector<Param>& params) {
   return out;
 }
 
+// ` from BASE`, as fmt writes it. Elsewhere a derived block reads as the plain one it expands to: the comments and ids a
+// lowering writes are the same bytes as for the block written out by hand, and a piece's path doesn't move with its base.
+std::string from_text(const Decl& d) { return d.base.empty() || !g_writing ? "" : " from " + d.base; }
+
 std::string clause_text(const Decl& d) {
   std::string out;
   if (d.at) out += " at " + format_expr(*d.at);
@@ -158,7 +162,7 @@ class Writer {
 
   void braces(const Decl& d, int depth) {
     raw(pad(depth) + mark_ + format_header(d) + " {\n");
-    bool first = decls(d.members, depth + 1);
+    bool first = decls(d.expanded ? d.written : d.members, depth + 1);
     comments(d.closing, depth + 1, first);
     raw(pad(depth) + "}");
     tail(d);
@@ -219,7 +223,15 @@ class Writer {
       case DK::State:
       case DK::Screen:
       case DK::Target:
+      case DK::Theme:
         braces(d, depth);
+        break;
+      case DK::Widget:
+        if (d.name == "bar" || d.name == "slot" || d.name == "subtitle" || d.name == "tooltip" || d.name == "chat") {
+          line(d, depth, format_header(d));
+        } else {
+          braces(d, depth);
+        }
         break;
       case DK::TypeStruct:
         if (d.members.empty() && d.stub) {
@@ -368,7 +380,7 @@ std::string format_header(const Decl& d) {
       if (d.shader) return "shader " + d.name + params + " -> " + format_type(*d.ret) + (d.level != 1 ? " level " + std::to_string(d.level) : "");
       return std::string(d.stub ? "stub " : "") + "fn " + d.name + params + " -> " + format_type(*d.ret);
     case DK::Recipe:
-      return "recipe " + d.name + params;
+      return "recipe " + d.name + (d.base.empty() || d.has_params ? params : "") + from_text(d);
     case DK::Part: {
       std::string out = "part " + d.name + (d.key ? "[each " + format_expr(*d.key) + "]" : "") + " = " + (d.value ? format_expr(*d.value) : "file " + d.label);
       for (const std::string& tag : d.names) out += " tag " + tag;
@@ -383,13 +395,35 @@ std::string format_header(const Decl& d) {
     case DK::Face:
       return "face " + d.name;
     case DK::Kind:
-      return "kind " + d.name + (d.whole ? " whole" : "");
+      return "kind " + d.name + (d.whole ? " whole" : "") + from_text(d);
     case DK::Space:
       return "space " + d.name + params;
     case DK::State:
-      return "state " + d.name + (d.whole ? " whole" : "");
-    case DK::Screen:
-      return "screen " + d.name + (d.whole ? " whole" : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
+      return "state " + d.name + (d.whole ? " whole" : "") + from_text(d);
+    case DK::Screen: {
+      std::string on;
+      if (d.ui_on == "screen") on = " on screen" + (d.ui_anchor.empty() ? "" : " " + d.ui_anchor);
+      if (d.ui_on == "world") on = " on world at " + format_expr(*d.at) + (d.width ? " width " + format_expr(*d.width) : "");
+      if (d.ui_on == "panel") on = " on panel " + d.ui_panel;
+      if (!d.size_w.empty()) on += " size " + d.size_w + " by " + d.size_h;
+      return "screen " + d.name + (d.whole ? " whole" : "") + on + (d.cond ? " when " + format_expr(*d.cond) : "");
+    }
+    case DK::Theme:
+      return "theme";
+    case DK::Style:
+      return (d.ui_on == "theme" ? "" : "style ") + d.name + " = " + format_expr(*d.value);
+    case DK::UiOn:
+      return "on " + d.name + " = " + format_expr(*d.value);
+    case DK::Widget: {
+      if (d.name == "bar") return "bar " + d.label + " = " + format_expr(*d.value) + " of " + format_expr(*d.target);
+      if (d.name == "slot")
+        return "slot " + d.label + " = " + (d.target ? format_expr(*d.target) + " = " : "") + format_expr(*d.value) + (d.off ? " off " + format_expr(*d.off) : "") + (d.back ? " back" : "");
+      if (d.name == "subtitle" || d.name == "tooltip") return d.name + " " + format_expr(*d.value);
+      if (d.name == "chat") return "chat " + format_expr(*d.value) + (d.count.empty() ? "" : " rows " + d.count);
+      std::string out = d.name + (d.bind.empty() ? "" : " " + d.bind);
+      if (!d.count.empty()) out += (d.name == "scroll" ? " rows " : " cols ") + d.count;
+      return out + (d.cond ? " when " + format_expr(*d.cond) : "");
+    }
     case DK::Always:
       return "always " + format_expr(*d.value);
     case DK::Wear:
@@ -477,6 +511,9 @@ std::string format_header(const Decl& d) {
       return "level " + d.name + " = " + format_expr(*d.value);
     case DK::Identity:
       return "identity = " + format_expr(*d.value);
+    case DK::Override:
+      if (d.how == "in") return d.name + " in " + format_expr(*d.value) + ".." + format_expr(*d.else_value);
+      return d.name + " " + d.how + " " + format_expr(*d.value);
   }
   return "";
 }

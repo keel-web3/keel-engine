@@ -120,6 +120,7 @@ struct SupportGrid {
   std::vector<SupportPipeline> pipelines;
   std::vector<SupportRow> rows;
   bool loaded = false;
+  bool ui = false;  // The game is on the UI layer (M17): each pipeline says what form its screens take.
   std::vector<std::pair<Diagnostic, std::string>> errors;  // What `check` says of the game itself, when it doesn't compile.
 };
 

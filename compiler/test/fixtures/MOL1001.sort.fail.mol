@@ -1,0 +1,10 @@
+// expect: MOL1001 line 8
+module fixture
+
+state play {
+  var turns: u32 = 0
+}
+
+kind Marine from play {
+  key id: u32
+}

@@ -132,10 +132,7 @@ class LevelShapes {
       }
     }
     draws_ += 1;
-    const double eye[3] = {-camera.eye[0], camera.eye[1], camera.eye[2]}, at[3] = {-camera.target[0], camera.target[1], camera.target[2]};  // Mirrored in x (look_mesh).
-    const double dist = std::hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
-    const gpu::Projection view = gpu::projection_of(gpu::PerspShot{{eye[0], eye[1], eye[2]}, {at[0], at[1], at[2]}, camera.fov * M_PI / 180},
-                                                    width, height, std::max(200.0, dist * 4));
+    const gpu::Projection view = view_of(camera, width, height);
     gpu::MeshTarget target;
     target.colour = picture, target.format = gpu::Format::rgba8, target.depth = depth_, target.depth_format = gpu::Format::depth32f;
     target.width = width, target.height = height, target.bottom_up = true;
@@ -176,6 +173,15 @@ class LevelShapes {
     }
     return any;
   }
+
+  /** The projection draw uses for `camera`, in its own space: the game's mirrored in x (look_mesh). */
+  static gpu::Projection view_of(const EditorCamera& camera, int width, int height) {
+    const double eye[3] = {-camera.eye[0], camera.eye[1], camera.eye[2]}, at[3] = {-camera.target[0], camera.target[1], camera.target[2]};  // Mirrored in x (look_mesh).
+    const double dist = std::hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+    return gpu::projection_of(gpu::PerspShot{{eye[0], eye[1], eye[2]}, {at[0], at[1], at[2]}, camera.fov * M_PI / 180}, width, height, std::max(200.0, dist * 4));
+  }
+  /** The depth the last draw wrote, for what's drawn after it into the same picture (the UI layer's world screens). */
+  gpu::Texture depth() const { return depth_; }
 
   /** A camera over a level `width` by `height` (its "size", x on x and y on z): its middle, from the south and above, all of it in view. */
   static EditorCamera overview(double width, double height, double fov = 60) {

@@ -13,7 +13,7 @@ struct ParseStop {};
 inline constexpr int kCompareLevel = 2;  // Where comparison sits in binary_level.
 
 // Where a member is being parsed, which decides what's allowed.
-enum class Scope { Top, Target, Kind, Recipe, Space, State, Screen, Table };
+enum class Scope { Top, Target, Kind, Recipe, Space, State, Screen, Table, Theme, Widget };
 
 class Parser {
  public:
@@ -105,8 +105,11 @@ class Parser {
   DeclP action_decl();
   DeclP table_decl(DK kind);
   DeclP button_decl();
+  DeclP widget_decl(const std::string& word);
   DeclP keep_decl();
   DeclP named_value(DK kind);
+  bool override_here() const;
+  DeclP override_decl();
   void clauses(Decl& d);
 
   Lexed lexed_;

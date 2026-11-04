@@ -1,12 +1,11 @@
-// expect: MOL0601 line 7
+// expect: MOL0601 line 9
 module fixture
-type Face = top | bottom
 fn art(seed: u32) -> [f32] {
   return list(i in 0..1, f32(seed))
 }
-recipe box(seed: u32, side: Face = top) from crate {
+recipe box(seed: u32) {
   identity = seed
   part lid = art(identity) tag cover { size: 2 }
-  part rim = art(identity) tag cover on lid
+  part rim = from lid
   level full = art(identity)
 }

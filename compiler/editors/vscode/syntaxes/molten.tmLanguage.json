@@ -351,7 +351,7 @@
           }
         },
         {
-          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level|require)\\b(?!\\s*[:.(\\[=])",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(key|tier|art|join|draw|show|home|spawn|action|pause|title|note|tabs|table|list|alert|button|text|each|column|cells|keep|item|identity|wear|always|vector|level|require|theme|style|hud|panel|menu|scroll|inventory|slot|popup|dialog|bar|tooltip|chat|subtitle)\\b(?!\\s*[:.(\\[=])",
           "captures": {
             "1": {
               "name": "storage.modifier.level.molten"

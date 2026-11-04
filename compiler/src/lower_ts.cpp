@@ -8,6 +8,7 @@
 #include "import.hpp"
 #include "states.hpp"
 #include "tunables.hpp"
+#include "ui_layer.hpp"
 
 #include <regex>
 
@@ -143,6 +144,9 @@ struct World {
   std::vector<Queue> queues;
   std::vector<Entry> sends, spawns, actions;
   std::string box, box_name;
+  bool ui = false;                    // The game is on the UI layer (M17).
+  std::vector<std::string> ui_draws;  // Each screen's call into the layer `ui`.
+  std::string ui_theme;               // The theme's lines, setting `t`, if this module has it.
 };
 
 class Lowering {
@@ -151,6 +155,7 @@ class Lowering {
 
   void run() {
     source_ = base_name(project_.files[module_.file].path);
+    world.ui = on_ui_layer(project_);
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;
       if (d->kind == DK::Const) piece_const(*d);
@@ -169,6 +174,7 @@ class Lowering {
       if (d->kind == DK::Vector) piece_vector(*d);
       if (d->kind == DK::State) piece_state(*d);
       if (d->kind == DK::Screen) piece_screen(*d);
+      if (d->kind == DK::Theme) piece_theme(*d);
     }
     for (DeclP& d : module_.decls) {
       if (d->kind == DK::Kind && kept(*d) && reached_.partial.count(d.get()) == 0) piece_apply(*d, d->name + "s");
@@ -1638,6 +1644,7 @@ class Lowering {
   }
 
   void piece_screen(Decl& screen) {
+    if (world.ui) return piece_screen_ui(screen);
     Decl* state = nullptr;
     for (DeclP& d : module_.decls) {
       if (d->kind == DK::State && state == nullptr) state = d.get();
@@ -1660,6 +1667,145 @@ class Lowering {
       skip(screen.span, "screen " + screen.name, u.reason);
     }
     in_rule_ = false;
+  }
+
+  // The game's theme, as lines setting the layer's theme `t` (M17). molten_ui.hpp's twin.
+  void piece_theme(Decl& theme) {
+    for (DeclP& m : theme.members) {
+      if (m->kind == DK::Style && ui_key(m->name) >= 0) world.ui_theme += "  t[" + std::to_string(ui_key(m->name)) + "] = " + format_expr(*m->value) + "  // " + m->name + "\n";
+    }
+  }
+
+  // A screen on the UI layer: the C++ lowering's piece_screen_ui, line for line, so both build the same ScreenDoc.
+  void piece_screen_ui(Decl& screen) {
+    Decl* state = nullptr;
+    for (DeclP& d : module_.decls) {
+      if (d->kind == DK::State && state == nullptr) state = d.get();
+    }
+    try {
+      if (state == nullptr) throw Unsupported{"a screen reads its module's state"};
+      for (DeclP& m : screen.members) {
+        if (m->kind == DK::Let || m->kind == DK::Var || m->kind == DK::Action || m->kind == DK::Tabs) throw Unsupported{"a screen's own let, var, action and tabs: put them on the state"};
+      }
+      std::string table = state->name + "s";
+      start_row();
+      cur_kind_ = state;
+      indent_ = 1;
+      const int target = screen.ui_on == "world" ? 1 : screen.ui_on == "panel" ? 2 : 0;
+      std::string at = "0, 0, 0";
+      if (screen.at) {
+        std::string v = expr(*screen.at, 0);
+        at = "Number((" + v + ").x), Number((" + v + ").y), Number((" + v + ").z)";
+      }
+      std::string width = screen.width ? "Number(" + expr(*screen.width, 0) + ")" : "0";
+      std::string open = pad(1) + "ui.screen(" + js_string(screen.name) + ", " + std::to_string(target) + ", " + std::to_string(ui_anchor(screen.ui_anchor)) + ", " + js_string(unquoted(screen.ui_panel)) +
+                         ", " + at + ", " + width + ", " + (screen.size_w.empty() ? "0" : screen.size_w) + ", " + (screen.size_h.empty() ? "0" : screen.size_h) + ")\n";
+      std::string body = ui_lines(screen, js_string(screen.name), 1);
+      std::string guard = screen.cond ? pad(1) + "if (!(" + test(*screen.cond, 0) + ")) return\n" : "";
+      rules_ += "// The screen " + screen.name + " on the UI layer. From " + source_line(screen) + ".\nexport function " + prefix() + "ui_screen_" + screen.name + "(t" + any() + row_params() + ", ui" + any() +
+                ") {\n  const r = 0\n" + prelude_ + guard + open + body + pad(1) + "ui.end_screen()\n}\n\n";
+      world.ui_draws.push_back(prefix() + "ui_screen_" + screen.name + "(w." + world_name() + table + world_args() + ", ui)");
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(screen.span, "screen " + screen.name, u.reason);
+    }
+    in_rule_ = false;
+  }
+
+  std::pair<std::string, std::string> ui_action(Decl& m) {
+    if (m.target || m.value->kind != EK::Call || m.value->kids[0]->kind != EK::Field || m.ui_action == nullptr) throw Unsupported{"a button calls a state's action: `button \"Buy\" = game.buy(1)`"};
+    std::string json, text = "{";
+    for (size_t i = 1; i < m.value->kids.size(); i += 1) {
+      text += std::string(i > 1 ? "," : "") + "\"" + m.ui_action->params[i - 1].name + "\":";
+      json += (json.empty() ? "" : " + ") + js_string(text) + " + M.ui.number(Number(" + expr(*m.value->kids[i], 0) + "))";
+      text.clear();
+    }
+    json = json.empty() ? "\"{}\"" : json + " + \"}\"";
+    return {js_string(format_expr(*m.value->kids[0])), json};
+  }
+
+  std::string ui_lines(Decl& holder, const std::string& id, int depth) {
+    std::string out;
+    indent_ = depth;
+    size_t index = 0;
+    for (DeclP& m : holder.members) {
+      std::string type = ui_type(*m);
+      std::string me = id.front() == '"' && id.back() == '"' && id.find("\" + ") == std::string::npos ? id.substr(0, id.size() - 1) + "." + ui_part(*m, index) + "\""
+                                                                                                    : id + " + \"." + ui_part(*m, index) + "\"";
+      if (!type.empty() || m->kind == DK::Column) index += 1;
+      std::string line;
+      switch (m->kind) {
+        case DK::Title:
+        case DK::Note:
+        case DK::Text:
+        case DK::Alert:
+          line = pad(depth) + "ui.text(M.ui.T." + type + ", " + me + ", M.shown(" + expr(*m->value, 0) + "))\n";
+          break;
+        case DK::Column:
+          line = pad(depth) + "ui.text(M.ui.T.CELL, " + me + ", M.shown(" + expr(*m->value, 0) + "), " + js_string(unquoted(m->label)) + ")\n";
+          break;
+        case DK::Style:
+          line = pad(depth) + "ui.style(" + std::to_string(ui_key(m->name)) + ", " + format_expr(*m->value) + ")\n";
+          break;
+        case DK::UiOn: {
+          auto [action, value] = ui_action(*m);
+          line = pad(depth) + "ui.on(" + std::to_string(ui_input(m->name)) + ", " + action + ", " + value + ")\n";
+          break;
+        }
+        case DK::Button: {
+          auto [action, value] = ui_action(*m);
+          std::string off = m->off ? test(*m->off, 0) : "false";
+          line = pad(depth) + "ui.button(M.ui.T.BUTTON, " + me + ", " + js_string(unquoted(m->label)) + ", !(" + off + "), " + (m->back ? "true" : "false") + ", " + action + ", " + value + ")\n";
+          break;
+        }
+        case DK::Table:
+        case DK::List: {
+          if (m->cut_none) break;
+          Decl* each = nullptr;
+          for (DeclP& k : m->members) {
+            if (k->kind == DK::Each) each = k.get();
+          }
+          int inner = depth + (m->cond ? 1 : 0);
+          std::string rows;
+          if (each != nullptr) {
+            std::string row_id = "(" + me + " + \"[\" + M.shown(" + expr(*each->key, 0) + ") + \"]\")";
+            rows = pad(inner + 1) + "for (const " + js_name(each->bind, in_rule_) + " of " + expr(*each->value, 0) + ") {\n";
+            std::string cells = ui_lines(*m, row_id, inner + 2);
+            rows += pad(inner + 2) + "ui.open(M.ui.T.ROW, " + row_id + ")\n" + cells + pad(inner + 2) + "ui.close()\n" + pad(inner + 1) + "}\n";
+          } else {
+            rows = ui_lines(*m, me, inner + 1);
+          }
+          line = pad(inner) + "ui.open(M.ui.T." + type + ", " + me + ")\n" + rows + pad(inner) + "ui.close()\n";
+          if (m->cond) line = pad(depth) + "if (" + test(*m->cond, 0) + ") {\n" + line + pad(depth) + "}\n";
+          indent_ = depth;
+          break;
+        }
+        case DK::Widget: {
+          const std::string& w = m->name;
+          if (w == "bar") {
+            line = pad(depth) + "ui.bar(" + me + ", " + js_string(unquoted(m->label)) + ", Number(" + expr(*m->value, 0) + "), Number(" + expr(*m->target, 0) + "))\n";
+          } else if (w == "slot") {
+            auto [action, value] = ui_action(*m);
+            std::string off = m->off ? test(*m->off, 0) : "false";
+            line = pad(depth) + "ui.button(M.ui.T.SLOT, " + me + ", " + js_string(unquoted(m->label)) + ", !(" + off + "), " + (m->back ? "true" : "false") + ", " + action + ", " + value + ")\n";
+          } else if (w == "subtitle" || w == "tooltip") {
+            line = pad(depth) + "ui.text(M.ui.T." + type + ", " + me + ", M.shown(" + expr(*m->value, 0) + "))\n";
+          } else if (w == "chat") {
+            line = pad(depth) + "ui.open(M.ui.T.CHAT, " + me + ", " + (m->count.empty() ? "0" : m->count) + ")\n" + pad(depth) + "for (const line_ of " + expr(*m->value, 0) + ") ui.text(M.ui.T.LINE, " + me + " + \".line\", M.shown(line_))\n" + pad(depth) + "ui.close()\n";
+          } else {
+            int inner = depth + (m->cond ? 1 : 0);
+            std::string kids = ui_lines(*m, me, inner + 1);
+            line = pad(inner) + "ui.open(M.ui.T." + type + ", " + me + ", " + (m->count.empty() ? "0" : m->count) + ")\n" + kids + pad(inner) + "ui.close()\n";
+            if (m->cond) line = pad(depth) + "if (" + test(*m->cond, 0) + ") {\n" + line + pad(depth) + "}\n";
+            indent_ = depth;
+          }
+          break;
+        }
+        default: break;
+      }
+      out += line;
+    }
+    return out;
   }
 
   static std::string unquoted(const std::string& s) { return s.size() >= 2 && s.front() == '"' && s.back() == '"' ? s.substr(1, s.size() - 2) : s; }
@@ -2309,6 +2455,17 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   // The editor's shapes: a level with some hands them to the host; a play build always does, so one placed later shows.
   const bool level_shapes = project.level_decl != nullptr && (shapes_level(played_level(project)) || (reached.tune != nullptr && play_shapes(project)));
   if (level_shapes) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
+  bool ui = false;
+  std::string ui_theme_lines, ui_calls;
+  all([&](World& w) {
+    ui = ui || w.ui;
+    ui_theme_lines += w.ui_theme;
+    for (const std::string& line : w.ui_draws) ui_calls += "  " + line + "\n";
+  });
+  if (ui) {
+    code += "}\n\n// The UI layer's pass (M17): each screen builds its ScreenDoc into `ui`. The game never reads it.\nfunction draw_ui(w" + any + ", ui" + any + ") {\n  const t = M.ui.default_theme()\n" + ui_theme_lines +
+            "  ui.theme = t\n  ui.begin()\n" + ui_calls + "  ui.end()\n";
+  }
   code += "}\n\n// What a tick does after its rules, for inputs that land between ticks.\nfunction settle(w" + any + ") {\n";
   all([&](World& w) {
     for (const std::string& line : w.apply) code += "  " + line + "\n";
@@ -2368,7 +2525,7 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   all([&](World& w) {
     for (const Saved& s : w.saves) saves += "  [" + jq(s.store) + ", " + jq(s.name) + ", " + jq(s.member) + ", " + s.type + "],\n";
   });
-  code += "const tables" + any + " = [\n" + tables + "]\n\n// What `save` keeps, in molten-save@1: its store, the var, its state's table and its type. Row 0 is the state.\nconst saves" + any + " = [\n" + saves + "]\n\nexport const game = { world, start, step, draw, settle, check_always, begin, lets, set_input, do_send, do_spawn, do_action, tables, saves }\n";
+  code += "const tables" + any + " = [\n" + tables + "]\n\n// What `save` keeps, in molten-save@1: its store, the var, its state's table and its type. Row 0 is the state.\nconst saves" + any + " = [\n" + saves + "]\n\nexport const game = { world, start, step, draw, settle, check_always, begin, lets, set_input, do_send, do_spawn, do_action, tables, saves" + (ui ? ", draw_ui" : "") + " }\n";
   std::string checks, calls;
   for (auto& p : pieces) {
     checks += p->checks();
@@ -2388,6 +2545,41 @@ std::string ts_runtime_for(const std::string& code) {
   auto put = [&](const std::string& mark, const std::string& text) { out.replace(out.find(mark), mark.size(), used ? text : ""); };
   put("/*DMATH*/", MOLTEN_DMATH_JS);
   put("/*DMATH-NAMES*/", MOLTEN_DMATH_NAMES);
+  // The UI layer's runtime (M17), only for a game on it.
+  used = code.find("function draw_ui(") != std::string::npos;
+  put("/*UI*/", kUiJs);
+  put("/*UI-NAMES*/", "ui, ");
+  put("/*UI-GAME*/", "  g.ui = new ui.Layer()\n");
+  put("/*UI-FNS*/", "// A replay's `ui` line goes to the UI layer as a player's input would; what it fires is applied as an action.\n"
+                    "function ui_input(g, j) {\n"
+                    "  const input = ui.input_of(j.ui)\n"
+                    "  if (input === ui.IN.NONE) return false\n"
+                    "  if (input === ui.IN.POINT) g.ui.layout(Number(j.w ?? 1280), Number(j.h ?? 720))\n"
+                    "  for (const f of g.ui.route(input, Number(j.x ?? 0), Number(j.y ?? 0))) {\n"
+                    "    if (!g.G.do_action(g.w, f.action, JSON.parse(f.value === '' ? '{}' : f.value))) return false\n"
+                    "    g.G.settle(g.w)\n"
+                    "    g.G.draw_ui(g.w, g.ui)\n"
+                    "  }\n"
+                    "  return true\n"
+                    "}\n\n");
+  put("/*UI-INPUT*/", "\n  else if (has('ui')) known = ui_input(g, j)");
+  put("/*UI-FRAME*/", "  g.ui.tick()\n  g.G.draw_ui(g.w, g.ui)\n");
+  put("/*UI-NAME*/", " + (j.ui ?? '')");
+  return out;
+}
+
+// The page, with the UI layer's pass and input for a game on it (M17): an overlay canvas over the view, the layer painted
+// there after the host's picture, keys and clicks routed to it first. Any other game's page is as it was.
+std::string ts_page_for(const std::string& code) {
+  std::string out = kTsPage;
+  const bool ui = code.find("function draw_ui(") != std::string::npos;
+  auto put = [&](const std::string& mark, const std::string& text) { out.replace(out.find(mark), mark.size(), ui ? text : ""); };
+  put("/*UI-IMPORT*/", "import { ui as layer_ui } from './molten.js'\n");
+  put("/*UI-SETUP*/", kUiPageJs);
+  put("/*UI-PAINT-FAST*/", "\n    layer.paint(player.g)");
+  put("/*UI-PAINT*/", "\n      layer.paint(g)");
+  put("/*UI-TAKEN*/", "    if (layer.queue.length) taken = true\n");
+  put("/*UI-TAKE*/", "...layer.take()");
   return out;
 }
 
@@ -2492,7 +2684,7 @@ int run_build_browser(const Args& a) {
   if (a.play) std::ofstream(dir / "tunables.json", std::ios::binary) << tunables;
   std::ofstream(dir / "game.js", std::ios::binary) << lowered.code;
   std::ofstream(dir / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
-  std::ofstream(dir / "index.html", std::ios::binary) << kTsPage;
+  std::ofstream(dir / "index.html", std::ios::binary) << ts_page_for(lowered.code);
   fs::path host = sidecar_path(entry, ".host.js");
   bool has_host = false;
   std::string host_text = read_file(host.string(), &has_host);

@@ -123,6 +123,13 @@ enum class DK {
   // target the target, cond the when, every the blend's ticks, bind its ease, rank "cut" when written, back for `read`, and
   // fields the params. `cameras KIND, KIND`: names, the kinds this game can use. cameras.hpp has the rest.
   Camera, Cameras,
+  // The UI layer (M17). `theme { accent = 0xffb347 }`, one per game; `style NAME = VALUE` in a theme, screen or widget.
+  Theme, Style,
+  // A widget block or line in a screen: name is its word (menu, popup, bar...), bind its own name if written.
+  Widget,
+  UiOn,  // `on down = game.next()` in a screen or widget: name is the input, value what it fires.
+  Override,   // In a kind or state with a `from`: `hp = 45`, `hp += 5`, `hp *= 2`, `hp in 10..60`. how is =, +=, *= or in; value,
+              // and else_value the high end of a clamp. from.cpp makes them into the inherited member's value.
 };
 
 struct Param {
@@ -165,6 +172,11 @@ struct Decl : Trivia {
   Block body;                 // fn, rule, on, action
   std::vector<DeclP> members; // kind, screen, state, recipe, space, target, table, list
   std::vector<Comment> closing;
+  // A screen on the UI layer: `on screen ANCHOR`, `on world at V width W`, `on panel "NAME"`, `size W by H`. ui_on is
+  // empty for a screen that doesn't say. A widget's count is its rows or columns, as written.
+  std::string ui_on, ui_anchor, ui_panel, size_w, size_h, count;
+  ExprP width;
+  Decl* ui_action = nullptr;  // checker: a button's or slot's state action
   std::string filter;  // `target where FILTER`: the filter as written, spaces made single. name is "where".
 
   // Clauses on draw and show.
@@ -231,6 +243,20 @@ struct Decl : Trivia {
   std::vector<Decl*> reads;     // checker: const and fn this piece reads
   Decl* owner = nullptr;        // checker: the kind, state or screen this member is in
   Decl* cut = nullptr;          // checker: the target cut this member came from
+
+  // `from` (M21): `kind Marine from Unit { ... }`, and a state or recipe. base is the name as written. from.cpp expands
+  // the block before anything is checked: written keeps the members as written (what fmt prints), and members becomes
+  // the base's members with this block's changes made, so every lowering sees an ordinary kind. A new syntax field on
+  // Decl, Expr, Stmt or TypeRef needs a line in from.cpp's clone too.
+  std::string base;
+  Span base_span;
+  std::string how;                  // An override's =, +=, *= or in.
+  bool expanded = false;            // from.cpp: members is the expanded list, written the source's.
+  std::vector<DeclP> written;
+  Decl* base_decl = nullptr;        // from.cpp: the block this one derives from.
+  Decl* inherited = nullptr;        // from.cpp: an expanded member: the base's member it was copied from; null for its own.
+  Decl* origin_kind = nullptr;      // from.cpp: an expanded member: the block whose line last set it.
+  std::vector<Decl*> overrides;     // from.cpp: an expanded member: this block's override lines that changed it.
 };
 
 struct Module {
