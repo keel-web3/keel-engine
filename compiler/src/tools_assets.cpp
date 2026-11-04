@@ -6,6 +6,7 @@
 //   file:PATH            each `part = file "..."`, molten.json's assets folder and the level: a .png is its own thumbnail
 //   thing:KIND:KEY       the level's placed things                 thumbnail: their kind's `art` recipe
 //   gen:ID, region:NAME  the level's generators and regions
+//   camera:NAME          the game's cameras (M16), each with its molten-cameras@1 entry no thumbnail: `cam use NAME`
 // Thumbnails are drawn lazily: a list only says where each one goes and whether it's there. `--thumbnail ID` draws that
 // one into the cache (KEEL_THUMBS_DIR, else ~/.keel/thumbs), named by the id and a hash of the game's source, so an edit
 // makes a new one and never shows a stale picture.
@@ -17,6 +18,7 @@
 #include <filesystem>
 #include <map>
 
+#include "cameras.hpp"
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
@@ -130,6 +132,14 @@ int run_assets(const Args& a) {
         out.push_back(part);
       }
     }
+  }
+  // The game's cameras (M16): no thumbnail, the editor previews through one with `cam use`.
+  for (const CamPlan& c : camera_plan(project, nullptr).cams) {
+    Asset x;
+    x.id = "camera:" + c.name, x.kind = "camera", x.name = c.name, x.span = where(*c.decl);
+    x.why = "a camera is previewed by looking through it: the link's `cam use " + c.name + "`";
+    x.extra = ",\"camera\":" + camera_json(c);
+    out.push_back(x);
   }
   Palette pal = level_palette(entry);
   for (const GenInfo& g : pal.gens) {

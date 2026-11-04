@@ -184,6 +184,25 @@
           }
         },
         {
+          "match": "^\\s*(cameras)\\s+",
+          "captures": {
+            "1": {
+              "name": "storage.type.camera.molten"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(camera)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.camera.molten"
+            },
+            "2": {
+              "name": "entity.name.type.camera.molten"
+            }
+          }
+        },
+        {
           "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(on)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
