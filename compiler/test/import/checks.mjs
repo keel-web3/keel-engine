@@ -64,6 +64,18 @@ export default async function imports({ bin, scratch, check, here }) {
     check('reimport: the sound back to default is its first sidecar', side('tone.wav') === before['tone.wav'])
   }
 
+  // --- A target picks its class's outputs, and says when its machine's palette isn't its class's. ---
+  {
+    const gbc = imp('tiles.png', '--target', 'gbc')
+    check('target: gbc takes tiles-8\'s image, rgb555 as its machine draws', gbc?.target?.class === 'tiles-8' && gbc.target.outputs.length === 1 && gbc.target.outputs[0].use.palette === 'rgb555' && gbc.target.machinePalette === 'rgb555' && gbc.target.note === undefined, JSON.stringify(gbc?.target)?.slice(0, 300))
+    const nes = imp('tiles.png', '--target', 'nes')
+    check('target: nes says its palette differs, and how to set it', nes?.target?.machinePalette === 'nes' && nes.target.note?.includes('class.tiles-8.palette=nes'), JSON.stringify(nes?.target)?.slice(0, 300))
+    const set = imp('tiles.png', '--set', 'class.tiles-8.palette=nes', '--target', 'nes')
+    check('target: with class.tiles-8.palette=nes the tiles-8 image is in the NES colours, and the note goes', out(set, 'tiles-8', 'image')?.use?.palette === 'nes' && out(set, 'tiles-8', 'image').why.includes('nes colour') && set.target.note === undefined, JSON.stringify(out(set, 'tiles-8', 'image')))
+    imp('tiles.png', '--set', 'class.tiles-8.palette=default')
+    check('target: --target writes nothing of its own: back to default is the first sidecar', side('tiles.png') === before['tiles.png'])
+  }
+
   // --- --check: fresh, then stale when the source changes; the sidecar is never written by it. ---
   {
     const fresh = run(['import', join(art, 'tiles.png'), '--check', '--json'])
