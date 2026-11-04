@@ -503,6 +503,34 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
     field_inits(d->fields);
     return d;
   }
+  if (word == "cameras" && !stub && next_token().kind == Tok::Ident) {
+    // `cameras follow, orbit`: the camera kinds this game can use (M16), as molten.json's "cameras" says them.
+    advance();
+    DeclP d = make_decl(DK::Cameras);
+    d->names.push_back(expect_ident("a camera kind"));
+    while (accept(",")) d->names.push_back(expect_ident("a camera kind"));
+    d->span = join(d->span, prev().span);
+    return d;
+  }
+  if (word == "camera" && !stub && next_token().kind == Tok::Ident) {
+    // `camera NAME KIND [on TARGET] [when COND] [blend N [EASE] | cut] [read] { FIELD: VALUE }`: one camera (M16).
+    advance();
+    DeclP d = make_decl(DK::Camera);
+    d->name = expect_ident("a camera's name");
+    d->label = expect_ident("a camera kind: follow, orbit, first_person, third_person, top_down, side_scroller, iso, rts, rail or cinematic");
+    if (accept_word("on")) d->target = postfix();
+    if (accept_word("when")) d->cond = expression();
+    if (accept_word("blend")) {
+      d->every = postfix();
+      if (cur().kind == Tok::Ident && !is_word("read")) d->bind = expect_ident("an ease: linear, ease_in, ease_out or smooth");
+    } else if (accept_word("cut")) {
+      d->rank = "cut";
+    }
+    d->back = accept_word("read");
+    d->span = join(d->span, prev().span);
+    if (is("{")) field_inits(d->fields);
+    return d;
+  }
   if (word == "kind") { advance(); return block_decl(DK::Kind, Scope::Kind); }
   if (word == "space") { advance(); return block_decl(DK::Space, Scope::Space); }
   if (word == "state") { advance(); return block_decl(DK::State, Scope::State); }

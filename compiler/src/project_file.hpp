@@ -41,6 +41,9 @@ struct ProjectFile {
   // @2: "record", false unless it says true. A play build keeps a tape of each Play in the editor only when it's true, or
   // when the editor's link says `record on`: the tape, its held states and its kept moments. Saved states work either way.
   bool record = false;
+  // @2: "cameras", the camera kinds this game can use (M16): ["follow", "orbit"]. A `cameras` line in the source adds to it.
+  std::vector<std::string> cameras;
+  bool has_cameras = false;
   std::string root;    // The module root, as a path: the file's folder joined with "root".
   std::string prefix;  // The module prefix the root stands for, or empty.
   std::vector<std::string> paths;  // More folders a `use` looks in, after the project's own: "paths", resolved.

@@ -11,6 +11,7 @@
 #include <regex>
 
 #include "runtime_dmath.hpp"
+#include "cameras.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2362,6 +2363,8 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
     for (const std::string& name : p->check_names()) calls += "  " + name + "(report, samples)\n";
   }
   code += "\n" + checks + "// The vectors and always lines of the entry. Every check goes through the same report as C++.\nexport function check_all(report" + any + ", samples" + any + " = 4096n) {\n" + calls + "}\n";
+  // The game's cameras (M16): the rig in world(), run after each tick. Nothing for a game with no camera line.
+  camera_into_ts(camera_plan(project, nullptr), code);
   out.code = std::move(code);
   return out;
 }

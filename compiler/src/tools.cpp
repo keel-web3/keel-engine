@@ -7,6 +7,7 @@
 #include "target.hpp"
 #include "tunables.hpp"
 #include "level.hpp"
+#include "cameras.hpp"
 
 #include <unistd.h>
 
@@ -207,7 +208,19 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
-  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
+  // The game's cameras (M16): the rig in the World, run after each tick; a play build's link for the editor. None, byte for
+  // byte, for a game with no camera line.
+  std::string run_main = kRunMain, cam_link;
+  if (const CameraPlan cams = camera_plan(project, nullptr); cams.any()) {
+    files["molten_camera.hpp"] = camera_cpp(cams);
+    camera_into_cpp(cams, files["molten_world.hpp"], files["molten_game.hpp"], run_main);
+    if (play) {
+      files["molten_camera_link.hpp"] = camera_link_cpp(cams);
+      cam_link = "#include \"molten_camera_link.hpp\"\n";
+      out.cameras = cameras_json(cams, base_name(entry));
+    }
+  }
+  files["game.cpp"] = main_text + run_main + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }

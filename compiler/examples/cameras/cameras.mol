@@ -1,0 +1,47 @@
+// M16: cameras. Two runners cross a long field. A follow camera chases runner 1, an orbit camera circles runner 2 once the
+// game turns to look (blending in over 60 ticks), and a side-scroller takes runner 1 along the field at a fixed height.
+// The cameras read the game; no rule reads a camera, so the replay is the same without them.
+module cameras
+
+cameras follow, orbit, side_scroller
+
+type Mode = run | look | side
+
+core kind Runner {
+  key id: u32
+  var x: i32 = 0
+  var y: i32 = 100
+
+  core rule run {
+    x = wrap(x + i32(id, wrap) * 2 + 3, 4000)
+    y = 100 + wrap(x, 200)
+  }
+}
+
+core state play {
+  var ticks: i64 = 0
+  var mode: Mode = run
+
+  rule count {
+    ticks = ticks + 1
+    if ticks == 200 {
+      mode = look
+    }
+    if ticks == 400 {
+      mode = side
+    }
+  }
+}
+
+event begin { seed: u32 }
+
+core state stage {
+  on begin(e) {
+    spawn Runner { id: 1 }
+    spawn Runner { id: 2 }
+  }
+}
+
+camera chase follow on Runner[1] { distance: 300, lag: 6, dead_x: 20, dead_y: 10, shake: 0.5, shake_seed: 7 }
+camera spin orbit on Runner[2] when play.mode == look blend 60 smooth { distance: 400, pitch: 25, spin: 1.5 }
+camera side side_scroller on Runner[1] when play.mode == side { distance: 250, lock_y: 1, y: 150, min_x: 100, max_x: 3800 }

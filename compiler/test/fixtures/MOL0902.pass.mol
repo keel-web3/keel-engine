@@ -1,0 +1,29 @@
+// M16: a camera's params are its kind's, each a number; its when reads a state's field.
+module fixture
+
+cameras side_scroller, cinematic
+
+type Mode = run | rest
+
+kind Runner {
+  key id: u32
+  var x: i32 = 0
+  var y: i32 = 0
+
+  rule run {
+    x = wrap(x + i32(id, wrap) + 1, 1000)
+  }
+}
+
+state play {
+  var mode: Mode = run
+
+  rule turn {
+    if tick > 300 {
+      mode = rest
+    }
+  }
+}
+
+camera side side_scroller on Runner[1] { lock_y: 1, y: 40, min_x: 0, max_x: 900 }
+camera intro cinematic when play.mode == rest blend 20 ease_out { path: "0 0 300; 500 0 300", ticks: 90 }

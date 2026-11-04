@@ -3108,5 +3108,9 @@ await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compil
 
 await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- M16 cameras: C++ and TS bits, the replay with and without them, `read`, and the build. cameras/checks.mjs. ---
+
+await (await import('./cameras/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

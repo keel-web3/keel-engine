@@ -338,6 +338,23 @@ std::string format_header(const Decl& d) {
       for (size_t i = 0; i < d.fields.size(); i += 1) out += (i > 0 ? ", " : " ") + d.fields[i].name + ": " + format_expr(*d.fields[i].value);
       return out + " }";
     }
+    case DK::Cameras: {
+      std::string out = "cameras ";
+      for (size_t i = 0; i < d.names.size(); i += 1) out += (i > 0 ? ", " : "") + d.names[i];
+      return out;
+    }
+    case DK::Camera: {
+      std::string out = "camera " + d.name + " " + d.label;
+      if (d.target) out += " on " + format_expr(*d.target);
+      if (d.cond) out += " when " + format_expr(*d.cond);
+      if (d.every) out += " blend " + format_expr(*d.every) + (d.bind.empty() ? "" : " " + d.bind);
+      if (d.rank == "cut") out += " cut";
+      if (d.back) out += " read";
+      if (d.fields.empty()) return out;
+      out += " {";
+      for (size_t i = 0; i < d.fields.size(); i += 1) out += (i > 0 ? ", " : " ") + d.fields[i].name + (d.fields[i].value ? ": " + format_expr(*d.fields[i].value) : "");
+      return out + " }";
+    }
     case DK::Const:
       return std::string(d.stub ? "stub " : "") + "const " + d.name + ": " + format_type(*d.type) + (d.value ? " = " + format_expr(*d.value) : "");
     case DK::TypeStruct:
