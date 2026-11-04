@@ -1,5 +1,6 @@
 // Declarations and their members.
 #include <functional>
+#include <limits>
 #include <set>
 
 #include <algorithm>
@@ -983,7 +984,7 @@ void Checker::check_theme(Decl& d) {
     }
     const int64_t n = ui_int(v->text);
     if (m->name == "seed" && (n < 0 || n > 0xffffffffLL)) d_.add(Code::MOL1201, m->value->span, "a kit's seed is 0 to 4294967295");
-    if (m->name == "version" && n < 1) d_.add(Code::MOL1201, m->value->span, "a kit's version is a whole number from 1: the recipe's version it was made with");
+    if (m->name == "version" && (n < 1 || n > std::numeric_limits<int>::max())) d_.add(Code::MOL1201, m->value->span, "a kit's version is 1 to 2147483647: the recipe's version it was made with");
   }
   for (DeclP& m : d.members) {
     if (kit == nullptr && (m->name == "seed" || m->name == "version")) d_.add(Code::MOL1201, m->span, "`" + m->name + "` goes with a kit: add `kit = clean` (or scifi, fantasy, pixel) to the theme");

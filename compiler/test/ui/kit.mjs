@@ -75,6 +75,8 @@ export default async function kit({ bin, scratch, check, compiler, here }) {
   check('kit: ui kit --seed 8 is another kit with its own key', other?.seed === 8 && other.key !== first?.key && other.digest !== first?.digest && other.cache === 'made', JSON.stringify(other)?.slice(0, 200))
   const bad = json(run(main, 'ui', 'kit', 'hangar.mol', '--family', 'wood', '--json'))
   check('kit: ui kit --family wood is refused with MOL1201', JSON.stringify(bad).includes('MOL1201'), JSON.stringify(bad))
+  const wrapped = run(main, 'ui', 'kit', 'hangar.mol', '--version', '4294967297', '--json')
+  check('kit: an oversized CLI version is refused before narrowing', wrapped.status !== 0 && json(wrapped)?.diagnostics?.some((d) => d.code === 'MOL1201'), wrapped.stdout)
   const future = json(run(main, 'ui', 'kit', 'hangar.mol', '--version', '9', '--json'))
   check('kit: ui kit --version 9 is refused with MOL0807', JSON.stringify(future).includes('MOL0807'), JSON.stringify(future))
 

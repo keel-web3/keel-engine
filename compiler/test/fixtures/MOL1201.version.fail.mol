@@ -1,0 +1,8 @@
+// expect: MOL1201 line 7
+// A saved recipe pin must never wrap to a version this compiler makes.
+module main
+
+theme {
+  kit = clean
+  version = 4294967297
+}

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -55,7 +56,7 @@ KitPlan kit_plan(const Decl* theme) {
     if (v->kind != EK::Int) continue;
     const int64_t n = ui_int(v->text) * (minus ? -1 : 1);
     if (m->name == "seed") p.seed = uint32_t(n);
-    else if (m->name == "version") p.version = int(n), p.pinned = true, p.version_decl = m.get();
+    else if (m->name == "version") p.version = n >= 1 && n <= std::numeric_limits<int>::max() ? int(n) : -1, p.pinned = true, p.version_decl = m.get();
     else if (ui_key(m->name) >= 0) p.theme[ui_key(m->name)] = n;
   }
   if (!p.on) p.family = 0;
@@ -86,7 +87,7 @@ std::string ui_kit_call_ts(const Decl& theme) {
 void check_ui_kit(Project& project, Diagnostics& diags) {
   const Decl* theme = ui_theme(project);
   const KitPlan p = kit_plan(theme);
-  if (!p.on) return;
+  if (!p.on || p.version < 1) return;
   const Span at = p.version_decl != nullptr ? p.version_decl->span : p.decl->span;
   const std::string file = project.files[size_t(theme->span.file)].path;
   Palette pal = level_palette(file);
@@ -409,7 +410,11 @@ int run_ui(const Args& a) {
     if (s < 0 || s > 0xffffffffLL) return tool_error(Code::MOL1201, entry, "--seed is 0 to 4294967295", a.json);
     p.seed = uint32_t(s);
   }
-  if (!a.opt("version").empty()) p.version = int(ui_int(a.opt("version"))), p.pinned = true;
+  if (!a.opt("version").empty()) {
+    const int64_t v = ui_int(a.opt("version"));
+    if (v < 1 || v > std::numeric_limits<int>::max()) return tool_error(Code::MOL1201, entry, "--version is 1 to 2147483647", a.json);
+    p.version = int(v), p.pinned = true;
+  }
   else if (!p.pinned && !current.empty()) p.version = std::atoi(current.c_str());
   if (!mol_kit::makes(p.version)) {
     std::string makes;
