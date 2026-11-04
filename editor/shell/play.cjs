@@ -259,6 +259,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
 
   function stop() {
     run += 1
+    watcher?.close()
+    watcher = null
     const was = running
     running = null
     was?.stop()
@@ -267,8 +269,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
 
   // What a running game prints goes to the Console: stdout as it is, stderr as warnings, and how it ended.
-  function talk(child, id) {
-    lines(child.stdout, (text) => log({ from: id, kind: 'game', text }))
+  function talk(child, id, hear) {
+    lines(child.stdout, (text) => { hear?.(text); log({ from: id, kind: 'game', text }) })
     lines(child.stderr, (text) => log({ from: id, kind: 'warn', text }))
     child.on('exit', (code, signal) => {
       if (signal === 'SIGTERM' || signal === 'SIGKILL') log({ from: id, kind: 'info', text: 'Stopped' })
@@ -329,8 +331,20 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     fs.rmSync(saves, { recursive: true, force: true })
     const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...(watching ? {} : { KEEL_NO_REPLAY: '1' }), KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames, KEEL_SAVE_DIR: saves } })
     child.stdin.on('error', () => {})
-    talk(child, id)
-    const me = { id, frames, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }
+    const ears = []
+    talk(child, id, (text) => { for (const e of ears.splice(0)) e(text) })
+    const me = {
+      id, frames, app, paused: false,
+      send: (line) => { if (/^p [01]$/.test(line)) me.paused = line === 'p 1'; if (!child.stdin.destroyed) child.stdin.write(line + '\n') },
+      /** The game's first line on stdout that matches, or '' after `ms`. */
+      until: (re, ms = 5000) => new Promise((ok) => {
+        const done = setTimeout(() => ok(''), ms)
+        const ear = (text) => { if (re.test(text)) { clearTimeout(done); ok(text) } else ears.push(ear) }
+        ears.push(ear)
+      }),
+      exited: new Promise((ok) => child.on('exit', ok)),
+      stop: () => { child.stdin.end(); child.kill() },
+    }
     child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
     return me
   }
@@ -429,7 +443,99 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
     tell({ id, state: 'playing', frames: got.frames ?? null, replay: watching, pixel: !!got.pixel })
+    if (got.app && !watching) watchGame(id, entry)
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
+  }
+
+  // A change to the game while it plays inside the editor reaches it with no restart by hand: the game is built again
+  // beside the running one, and the new build starts on the same tape at the same tick, paused or not as it was. A build
+  // that fails leaves the old game playing and says why.
+  let watcher = null
+  let applying = null
+  function watchGame(id, entry) {
+    watcher?.close()
+    let wait = null
+    try {
+      watcher = fs.watch(path.dirname(entry), { recursive: true }, (_kind, name) => {
+        if (!name || !/\.mol$/.test(name)) return
+        clearTimeout(wait)
+        wait = setTimeout(() => apply(id, entry), 300) // an editor's save is often a few writes
+      })
+    } catch { watcher = null }
+  }
+  /** The tick the game shows, from its frame header. */
+  function tickOf(frames) {
+    try {
+      const fd = fs.openSync(frames, 'r'), head = Buffer.alloc(20)
+      fs.readSync(fd, head, 0, 20, 0)
+      fs.closeSync(fd)
+      return head.readUInt32LE(12)
+    } catch { return 0 }
+  }
+  async function apply(id, entry) {
+    if (applying) { applying.again = true; return applying.done }
+    const was = running
+    if (!was?.app || was.id !== id) return { error: 'Only a game playing inside the editor takes changes as it runs' }
+    const job = { again: false }
+    applying = job
+    job.done = (async () => {
+      const mine = run, began = Date.now()
+      tell({ id, state: 'playing', frames: was.frames, applying: true })
+      log({ from: id, kind: 'info', text: `The game changed: building it again while it plays` })
+      const next = path.join(userData, 'play', `${id}-next`)
+      fs.rmSync(next, { recursive: true, force: true })
+      fs.mkdirSync(next, { recursive: true })
+      const replay = replayOf(entry, id)
+      const r = await molten(['build', '--target', id, entry, '-o', next, ...(fs.existsSync(replay) ? ['--replay', replay] : [])], id)
+      if (mine !== run || running !== was) return { error: 'Stopped' }
+      if (!r.ok) {
+        for (const d of r.diagnostics ?? [{ message: why(r) }]) log({ from: id, kind: 'error', text: d.message, code: d.code, at: d.file ? `${path.basename(d.file)}${d.span?.line ? `:${d.span.line}` : ''}` : '' })
+        log({ from: id, kind: 'error', text: 'Can\'t apply the change, so the game plays on as it was' })
+        tell({ id, state: 'playing', frames: was.frames, applied: { error: why(r) } })
+        return { error: why(r) }
+      }
+      // What's been played, and where: the new build takes the same tape to the same tick.
+      const tape = path.join(userData, 'play', `${id}-resume.tape`)
+      fs.rmSync(tape, { force: true })
+      const saved = was.until(/^(Saved|Couldn't save) the tape/)
+      was.send(`w ${tape}`)
+      if (!/^Saved the tape/.test(await saved)) {
+        log({ from: id, kind: 'error', text: 'Can\'t apply the change: the game didn\'t save its tape' })
+        tell({ id, state: 'playing', frames: was.frames, applied: { error: 'the game didn\'t save its tape' } })
+        return { error: 'no tape' }
+      }
+      const tick = tickOf(was.frames) // read once the tape is saved: a game that's playing has gone on meanwhile
+      if (mine !== run || running !== was) return { error: 'Stopped' }
+      running = null // the old game's exit isn't a stop
+      was.stop()
+      await was.exited
+      const dir = path.join(userData, 'play', id)
+      fs.rmSync(dir, { recursive: true, force: true })
+      fs.renameSync(next, dir)
+      const now = inEditor(id, path.join(dir, path.relative(next, r.rom)))
+      if (now.error) { tell({ id, state: 'failed', message: now.error }); return now }
+      running = now
+      // One at a time: the game reads a seek before a tape in the same frame, so it goes to the tick once the tape is in.
+      // Paused first: a game that plays on records over the tape it just opened.
+      const opened = now.until(/^(Opened|Couldn't open) the tape/, 30000)
+      now.send('p 1')
+      now.send(`l ${tape}`)
+      if (!/^Opened/.test(await opened)) {
+        log({ from: id, kind: 'error', text: 'The changed game started, but didn\'t take the tape: it plays from the start' })
+        tell({ id, state: 'playing', frames: now.frames, applied: { error: 'the changed game didn\'t take the tape' } })
+        return { error: 'no tape' }
+      }
+      now.send(`g ${tick}`)
+      now.send(was.paused ? 'p 1' : 'p 0')
+      const took = (Date.now() - began) / 1000
+      log({ from: id, kind: 'info', text: `Applied the change in ${took.toFixed(1)} s: back at tick ${tick}` })
+      tell({ id, state: 'playing', frames: now.frames, applied: { tick, took } })
+      return { ok: true, tick, took }
+    })()
+    try { return await job.done } finally {
+      applying = null
+      if (job.again && running?.app) apply(id, entry) // changed again while building: once more, with the newest
+    }
   }
 
   // Tapes of play, kept with the project so a run can be played again: a bug, a speedrun, a test.
@@ -521,7 +627,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const forget = () => { list = null }
   const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
 
-  return { targets, art, set, start, stop, watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, apply: () => (running?.app ? apply(running.id, entryFile(read())) : { error: 'Only a game playing inside the editor takes changes as it runs' }), watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }
