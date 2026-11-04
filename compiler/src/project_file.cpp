@@ -69,7 +69,7 @@ ProjectFile read_project_file(const fs::path& file) {
   }
   static const std::set<std::string> v1 = {"schema", "root", "prefix", "paths", "lint"};
   static const std::set<std::string> v2 = {"schema", "name", "title", "entry", "root", "prefix", "paths", "host", "targets",
-                                           "replays", "replay", "assets", "saves", "lint", "deterministic", "weight", "record"};
+                                           "replays", "replay", "assets", "saves", "lint", "deterministic", "weight", "record", "cameras"};
   const std::set<std::string>& fields = p.version == 2 ? v2 : v1;
   for (const auto& [name, value] : j.fields) {
     if (fields.count(name) == 0) {
@@ -102,6 +102,18 @@ ProjectFile read_project_file(const fs::path& file) {
         return p;
       }
       p.record = value.yes;
+      continue;
+    }
+    if (name == "cameras") {
+      // The camera kinds this game can use (M16). cameras.cpp checks each name.
+      bool ok = value.kind == JsonValue::Arr;
+      for (size_t i = 0; ok && i < value.items.size(); i += 1) ok = value.items[i].kind == JsonValue::Str;
+      if (!ok) {
+        p.error = "cameras is a list of camera kinds: [\"follow\", \"orbit\"]";
+        return p;
+      }
+      for (const JsonValue& k : value.items) p.cameras.push_back(k.text);
+      p.has_cameras = true;
       continue;
     }
     if (name != "lint" && name != "paths" && name != "targets" && value.kind != JsonValue::Str) {

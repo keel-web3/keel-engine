@@ -407,6 +407,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
       d_.add(Code::MOL0318, e.span, "pure code can't read rows");
       return t_.error();
     }
+    if (!face_here(*f, e.span)) return t_.error();
     e.ref = Ref::Face;
     e.decl = f;
     return t_.of_decl(TK::Query, f);
@@ -555,8 +556,12 @@ const Type* Checker::field_of(Expr& e, const Type* base) {
     }
     case TK::Row: {
       if (name == "key") {
-        if (Decl* id = any_named(types_, "Id")) return t_.of_decl(TK::Struct, id);
-        return t_.int_lit();
+        Decl* key = face_key(*base->decl);
+        if (key == nullptr) {
+          d_.add(Code::MOL0431, e.span, "no kind that joins " + base->decl->name + " has a key, so its rows have none");
+          return t_.error();
+        }
+        return decl_type(*key);
       }
       for (DeclP& m : base->decl->members) {
         if (m->name == name) return decl_type(*m);

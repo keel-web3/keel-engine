@@ -10,6 +10,7 @@
 #include <sstream>
 #include <unistd.h>
 
+#include "cameras.hpp"
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
@@ -366,8 +367,12 @@ int run_triggers(const Args& a) {
   for (const char* e : {"enter", "leave"}) {
     if (!regions.empty()) add(events, std::string("{\"name\":\"") + e + "\",\"region\":true,\"fields\":[],\"on\":" + q(std::string("on ") + e + "(region \"" + regions[0] + "\")") + "}");
   }
+  // The game's cameras (M16): a trigger switches to one by making its `when` hold, the last that holds is live.
+  std::string cameras;
+  for (const CamPlan& c : camera_plan(g.project, nullptr).cams) add(cameras, camera_json(c));
   const std::string out = "{\"schema\":\"molten-triggers@1\",\"entry\":" + q(entry) + ",\"regions\":[" + region_list + "],\"events\":[" + events + "],\"owners\":[" + owners + "],\"actions\":[" + actions +
-                          "],\"fns\":[" + fns + "],\"syntax\":" + q("on EVENT(e) [trigger \"NAME\"] [folder \"FOLDER\"] [off] [when CONDITION] { ACTIONS }") + ",\"triggers\":[" + triggers + "]}\n";
+                          "],\"fns\":[" + fns + "],\"syntax\":" + q("on EVENT(e) [trigger \"NAME\"] [folder \"FOLDER\"] [off] [when CONDITION] { ACTIONS }") + ",\"triggers\":[" + triggers + "]" +
+                          (cameras.empty() ? std::string() : ",\"cameras\":[" + cameras + "]") + "}\n";
   if (a.json) {
     std::fputs(out.c_str(), stdout);
   } else {
@@ -824,7 +829,7 @@ int run_edit(const Args& a) {
   };
   if (!parse_lj(op_text, op, why) || op.kind != LJ::Obj) return refuse(Code::MOL0808, entry, "the op isn't a JSON object: " + why);
   // A level op goes to the game's level, as `molten level edit` takes it.
-  static const std::set<std::string> level_ops = {"place", "move", "delete", "set-field", "region", "layer", "paint", "upgrade", "pin"};
+  static const std::set<std::string> level_ops = {"place", "move", "delete", "set-field", "region", "layer", "paint", "upgrade", "pin", "lock", "unlock", "burn", "put", "seed"};
   Game g;
   load(entry, g);
   if (!g.loaded) return report(g.problems, a.json, "error", false);

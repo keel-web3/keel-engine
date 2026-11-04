@@ -26,7 +26,13 @@ bool allowed(const std::string& word, Scope scope) {
     case Scope::State:
       return in({"var", "let", "on", "action", "pause", "rule"});
     case Scope::Screen:
-      return in({"tier", "var", "let", "title", "note", "tabs", "table", "list", "alert", "button", "action", "text"});
+      return in({"tier", "var", "let", "title", "note", "tabs", "table", "list", "alert", "button", "action", "text", "style", "on", "bar", "panel",
+                 "scroll", "menu", "popup", "dialog", "hud", "inventory", "slot", "chat", "subtitle", "tooltip"});
+    case Scope::Widget:
+      return in({"title", "note", "table", "list", "alert", "button", "text", "style", "on", "bar", "panel", "scroll", "menu", "popup", "dialog",
+                 "hud", "inventory", "slot", "chat", "subtitle", "tooltip"});
+    case Scope::Theme:
+      return true;
     case Scope::Table:
       return in({"each", "column", "button", "text"});
   }
@@ -36,7 +42,8 @@ bool allowed(const std::string& word, Scope scope) {
 bool known_member(const std::string& word) {
   static const char* const words[] = {"key",   "tier",  "in",    "art",  "var",    "let",  "always", "join",  "rule", "on",     "draw",  "show",  "home",
                                       "spawn", "identity", "level", "part", "cells", "keep", "item", "action", "pause", "title", "note", "tabs",  "table", "list",
-                                      "alert", "button", "text", "each", "column", "wear"};
+                                      "alert", "button", "text", "each", "column", "wear", "style", "bar", "panel", "scroll", "menu",
+                                      "popup", "dialog", "hud", "inventory", "slot", "chat", "subtitle", "tooltip"};
   for (const char* w : words) {
     if (word == w) return true;
   }
@@ -234,6 +241,58 @@ DeclP Parser::button_decl() {
   return d;
 }
 
+// A widget of the UI layer (M17), in a screen or another widget.
+DeclP Parser::widget_decl(const std::string& word) {
+  DeclP d = make_decl(DK::Widget);
+  d->name = word;
+  if (word == "bar") {
+    // `bar "Hull" = hull of 100`
+    if (cur().kind != Tok::Str) unexpected("the bar's label");
+    d->label = cur().text;
+    advance();
+    expect("=", "a bar reads `bar \"Hull\" = value of most`");
+    d->value = expression();
+    if (!accept_word("of")) fail(Code::MOL0110, cur().span, "a bar says what's full: `bar \"Hull\" = hull of 100`");
+    d->target = expression();
+    return d;
+  }
+  if (word == "slot") {
+    // A slot reads as a button does: `slot "Key" = game.use(0)`.
+    DeclP b = button_decl();
+    b->kind = DK::Widget;
+    b->name = "slot";
+    return b;
+  }
+  if (word == "subtitle" || word == "tooltip") {
+    d->value = expression();
+    return d;
+  }
+  if (word == "chat") {
+    d->value = expression();
+    if (accept_word("rows")) {
+      if (cur().kind != Tok::Int) unexpected("how many rows the chat shows");
+      d->count = cur().text;
+      advance();
+    }
+    return d;
+  }
+  // A block: `menu`, `panel`, `hud`, `popup NAME`, `dialog NAME`, `scroll rows N`, `inventory cols N`, each `when C`.
+  if (cur().kind == Tok::Ident && cur().text != "when" && cur().text != "rows" && cur().text != "cols") {
+    d->bind = expect_ident("the widget's name");
+    d->span = join(d->span, prev().span);
+  } else if (word == "popup" || word == "dialog") {
+    unexpected("the " + word + "'s name, as `" + word + " confirm {`");
+  }
+  if ((word == "scroll" && accept_word("rows")) || (word == "inventory" && accept_word("cols"))) {
+    if (cur().kind != Tok::Int) unexpected(word == "scroll" ? "how many rows show" : "how many columns");
+    d->count = cur().text;
+    advance();
+  }
+  if (accept_word("when")) d->cond = expression();
+  members(*d, Scope::Widget);
+  return d;
+}
+
 DeclP Parser::keep_decl() {
   DeclP d = make_decl(DK::Keep);
   while (true) {
@@ -250,6 +309,16 @@ DeclP Parser::keep_decl() {
 }
 
 DeclP Parser::member_keyword(const std::string& word, Scope scope) {
+  if (scope == Scope::Theme) {
+    // A theme's line is a style without the word: `accent = 0xffb347`.
+    DeclP d = make_decl(DK::Style);
+    d->ui_on = "theme";
+    d->name = expect_ident("a style name");
+    d->span = join(d->span, prev().span);
+    expect("=", "a theme line reads `name = value`");
+    d->value = expression();
+    return d;
+  }
   if (!allowed(word, scope)) {
     if (known_member(word)) fail(Code::MOL0114, cur().span, "`" + word + "` isn't allowed here");
     fail(Code::MOL0111, cur().span, "`" + word + "` doesn't start a declaration or member");
@@ -350,6 +419,19 @@ DeclP Parser::member_keyword(const std::string& word, Scope scope) {
     return d;
   }
   if (word == "rule") return rule_decl();
+  if (word == "on" && (scope == Scope::Screen || scope == Scope::Widget)) {
+    // `on back = game.close()`: what an input does here, over the widget's own behaviour.
+    DeclP d = make_decl(DK::UiOn);
+    d->name = expect_ident("an input: up, down, left, right, confirm or back");
+    d->span = join(d->span, prev().span);
+    expect("=", "an input reads `on back = game.close()`");
+    d->value = expression();
+    return d;
+  }
+  if (word == "style") return named_value(DK::Style);
+  if (word == "bar" || word == "panel" || word == "scroll" || word == "menu" || word == "popup" || word == "dialog" || word == "hud" || word == "inventory" ||
+      word == "slot" || word == "chat" || word == "subtitle" || word == "tooltip")
+    return widget_decl(word);
   if (word == "on") return on_decl();
   if (word == "draw") return draw_decl(DK::Draw);
   if (word == "show") return draw_decl(DK::Show);

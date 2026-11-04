@@ -1,0 +1,17 @@
+// expect: MOL0433 line 15
+module fixture
+face Logs {
+  n: i32
+  at: Vec3
+}
+
+kind Log {
+  key id: u32
+  var n: i32 = 1
+  var at: Vec3 = Vec3(0, 0, 0)
+  join Logs { n, at }
+
+  rule count {
+    n = min(1000, n + Logs.where(n > 0).near(at, 5).count)
+  }
+}

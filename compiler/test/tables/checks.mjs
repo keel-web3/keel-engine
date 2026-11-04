@@ -193,4 +193,44 @@ export default async function tables({ bin, scratch, check, compiler, here }) {
       check('words: and GBDK builds the ROM', rom.status === 0, (rom.stdout + rom.stderr).slice(0, 600))
     }
   }
+
+  // --- A level with the catalog's generators (sprint/gen-draw): the table, the table ops and the generators' own ops
+  // (lock, unlock, burn) all go through `molten edit`, each undone by its inverse, and none disturbs the others. ---
+  {
+    const field = join(root, 'gens')
+    mkdirSync(field, { recursive: true })
+    for (const f of ['field.mol', 'field.level.json']) copyFileSync(join(here, 'gens', f), join(field, f))
+    const entry = join(field, 'field.mol'), levelFile = join(field, 'field.level.json')
+    writeFileSync(entry, readFileSync(entry, 'utf8') + '\nkind Barrel from Crate {\n  age = 5\n}\n')
+    const genv = { ...env, KEEL_CATALOG: join(compiler, '../catalog/catalog.json') }
+    const grun = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: compiler, env: genv })
+    const edit = (op) => json(grun('edit', entry, JSON.stringify(op), '--json'))
+    const files = () => readFileSync(entry, 'utf8') + '\0' + readFileSync(levelFile, 'utf8')
+    edit({ op: 'seed', seed: 5 })  // The level in its canonical form, as every edit writes it.
+    const t = json(grun('table', entry, '--json'))
+    const crate = t?.kinds?.find((k) => k.name === 'Crate')
+    check('gens: the table of a game whose level places generators: its kinds, the from tree and the level\'s rows', JSON.stringify(t?.kinds?.map((k) => k.name)) === '["Crate","Barrel"]' && crate.rows.length === 1 && crate.rows[0].values.x?.value === 2 && JSON.stringify(t.tree) === '[{"kind":"Crate","module":"field","derived":[{"kind":"Barrel","module":"field","derived":[]}]}]', JSON.stringify(t)?.slice(0, 400))
+    const trip = (label, op, after = () => true) => {
+      const before = files()
+      const r = edit(op)
+      const changed = files()
+      const u = edit(r?.inverse ?? {})
+      const back = files() === before
+      const again = edit(u?.inverse ?? {})
+      const redo = files() === changed
+      edit(again?.inverse ?? {})
+      check(`gens: ${label}, and its inverse, and the inverse's inverse`, r?.ok === true && changed !== before && after(changed) && u?.ok === true && back && again?.ok === true && redo && files() === before, JSON.stringify([r, u])?.slice(0, 400))
+    }
+    trip('molten edit locks a generator', { op: 'lock', id: 'holly_wood' }, (s) => JSON.parse(s.split('\0')[1]).gens.find((g) => g.id === 'holly_wood').locked?.seed === 5)
+    trip('a static burn', { op: 'burn', id: 'creek_bridges', mode: 'static' }, (s) => JSON.parse(s.split('\0')[1]).gens.find((g) => g.id === 'creek_bridges').from?.genSeed === 1)
+    edit({ op: 'lock', id: 'holly_wood' })
+    const locked = readFileSync(levelFile, 'utf8')
+    const gens = (s) => JSON.stringify([JSON.parse(s).gens, JSON.parse(s).terrain, JSON.parse(s).regions])
+    trip('copy-as-custom beside them', { op: 'copy-as-custom', from: 'Crate', name: 'Box' }, (s) => s.includes('kind Box from Crate {\n}') && gens(s.split('\0')[1]) === gens(locked))
+    trip('set-field on a derived kind', { op: 'set-field', kind: 'Barrel', field: 'age', how: 'add', value: '2' }, (s) => s.includes('  age = 5\n  age += 2\n'))
+    trip('rename renames the level\'s things and keeps its generators and their locks', { op: 'rename', kind: 'Crate', name: 'Chest' }, (s) => s.includes('kind Barrel from Chest {') && s.includes('"kind": "Chest", "key": 1') && gens(s.split('\0')[1]) === gens(locked))
+    const g = json(grun('graph', entry, '--json'))
+    check('gens: the graph of that game has the from edge and every kind, rule and inherited rule', g?.edges?.some((e) => e.from === 'Barrel' && e.to === 'Crate' && e.type === 'from') && g.nodes.some((n) => n.id === 'Crate.rule.grow') && g.nodes.find((n) => n.id === 'Barrel.rule.grow')?.inherited === 'Crate.rule.grow', JSON.stringify(g)?.slice(0, 400))
+    check('gens: and the level still checks', json(grun('level', 'check', levelFile, '--entry', entry, '--json'))?.ok === true)
+  }
 }

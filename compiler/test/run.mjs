@@ -3108,6 +3108,30 @@ await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compil
 
 await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Reading a face's rows: check and every build agree on each query. rows/checks.mjs. ---
+
+await (await import('./rows/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- `molten snapshot --level L`: the game started on another level, as a build naming it. levels/snapshot.mjs. ---
+
+await (await import('./levels/snapshot.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- A level's catalog generators in the running game: the ports, ids, pick, sel, frame, re-roll, locks, versions. gens/checks.mjs. ---
+
+await (await import('./gens/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- M16 cameras: C++ and TS bits, the replay with and without them, `read`, and the build. cameras/checks.mjs. ---
+
+await (await import('./cameras/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- Asset import (M20): the sidecar, reimport, --watch, the decoders, assets and the build. import/checks.mjs. ---
+
+await (await import('./import/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
+// --- The UI layer (M17): syntax, C++ and TS pixels at three scales, a replay's navigation, digests with and without it. ui/checks.mjs. ---
+
+await (await import('./ui/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 // --- Data tables (M21): `from`, `molten table`, the object editor's edit ops, tunables. tables/checks.mjs. ---
 
 await (await import('./tables/checks.mjs')).default({ bin, scratch, check, compiler, here })

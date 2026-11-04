@@ -140,7 +140,7 @@ const f64_bits = (x) => (word_view.setFloat64(0, x), word_view.getBigUint64(0))
 const f32_bits = (x) => (word_view.setFloat32(0, x), word_view.getUint32(0))
 const bits_f64 = (x) => (word_view.setBigUint64(0, BigInt.asUintN(64, x)), word_view.getFloat64(0))
 const bits_f32 = (x) => (word_view.setUint32(0, x >>> 0), word_view.getFloat32(0))
-/*DMATH*/
+/*DMATH*//*UI*/
 const bmin = (a, b) => (b < a ? b : a)
 const bmax = (a, b) => (b > a ? b : a)
 const in_range = (x, low, high) => x >= low && x <= high
@@ -701,7 +701,7 @@ export function new_game(G, seed) {
     g.failures += 1
     if (g.failed.length < 64) g.failed.push({ table: report.table, what, row: which })
   }
-  G.start(g.w)
+/*UI-GAME*/  G.start(g.w)
   G.begin(g.w, seed)
   G.settle(g.w)
   return g
@@ -760,19 +760,19 @@ export function game_snapshot(g, with_lets = true) {
   return out + '}'
 }
 
-function apply_input(g, j) {
+/*UI-FNS*/function apply_input(g, j) {
   const { G, w } = g
   const has = (name) => j[name] !== undefined && j[name] !== null
   let known = false
   if (has('set')) known = G.set_input(j.set, j.value)
   else if (has('send')) { known = G.do_send(w, j.send, j); G.settle(w) }
   else if (has('spawn')) { known = G.do_spawn(w, j.spawn, j.value); G.settle(w) }
-  else if (has('action')) { known = G.do_action(w, j.action, j.value); G.settle(w) }
-  if (!known && g.bad === '') g.bad = 'input at frame ' + g.frame + ' names nothing this build has: ' + (j.set ?? '') + (j.send ?? '') + (j.spawn ?? '') + (j.action ?? '')
+  else if (has('action')) { known = G.do_action(w, j.action, j.value); G.settle(w) }/*UI-INPUT*/
+  if (!known && g.bad === '') g.bad = 'input at frame ' + g.frame + ' names nothing this build has: ' + (j.set ?? '') + (j.send ?? '') + (j.spawn ?? '') + (j.action ?? '')/*UI-NAME*/
 }
 
 export function one_frame(g, inputs) {
-  for (const j of inputs) apply_input(g, j)
+/*UI-FRAME*/  for (const j of inputs) apply_input(g, j)
   g.G.step(g.w)
   g.frame += 1
   for (const k of known_missed) {
@@ -1080,7 +1080,7 @@ export default {
   TICK, bool, text, vec3, row, handle, real, i8, i16, i32, i64, u8, u16, u32, u64, opt, list, arr, struct, enumeration, zero,
   vadd, vsub, vneg, vmul, smul, vdiv, length, unit, i, u, to_i64, to_u64, f32_of, round, pow, powf, ipow, mix, mixf, wrap, bmin, bmax, in_range,
   rmul, rdiv, wrap_range, qmul, qdiv, to_fixed, clamp_int, clamp_real, clamp_real64, clamp_fixed, step_down, bstep_down, known, known_at, sin8, cos8, code_at, text_size, shown, text_of_real, dcos, dsin,
-  utf16_at, div, rem, clz, rotl, f64_bits, f32_bits, bits_f64, bits_f32, /*DMATH-NAMES*/
+  utf16_at, div, rem, clz, rotl, f64_bits, f32_bits, bits_f64, bits_f32, /*DMATH-NAMES*//*UI-NAMES*/
   near, where, every, get_row, first_row, closest_row, deliver, settle_ends, erase_rows, with_item,
   bits, bits_of, same, part, select, finish, number_of, path_of, fnv, from_json, set_seed, Report, Sample, Digest,
   drawn_at: { x: 0, y: 0, z: 0 },
@@ -1155,12 +1155,12 @@ const char* const kTsPage = R"RUNTIME(<!doctype html>
 import { Player, game_snapshot, new_game, one_frame, save_name, save_text, save_of_text, Keeper, SaveSlots, IdbStore, LocalStore } from './molten.js'
 import { game, host } from './game.js'
 import * as hosted from './host.js'
-
+/*UI-IMPORT*/
 const params = new URLSearchParams(location.search)
 let view = document.getElementById('view')
 const tell = document.getElementById('tell')
 const paint = hosted.attach(host, view, game)
-const stops = (params.get('stops') ?? '').split(',').filter(Boolean).map(Number)
+/*UI-SETUP*/const stops = (params.get('stops') ?? '').split(',').filter(Boolean).map(Number)
 const post = (path, body) => (params.has('report') ? fetch(path, { method: 'POST', body }) : Promise.resolve())
 const wasm_count = () => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.wasm')).length
 // A host with a GPU says when it's ready and what it got; the plain view is ready at once.
@@ -1194,7 +1194,7 @@ async function play_fast(run, got) {
       if (seen.has(player.g.frame)) break
     }
     game.draw(player.g.w)
-    paint(player.g)
+    paint(player.g)/*UI-PAINT-FAST*/
     draws += 1
     tell.textContent = `frame ${player.g.frame} of ${run.frames}\ntick ${player.g.w.tick}`
     if (seen.has(player.g.frame)) {
@@ -1247,9 +1247,9 @@ async function play_live(run, got) {
   const gaps = [], cpu = [], ticks_drawn = []
   let then = performance.now(), debt = 0, first = null, began = then, frames = 0
   const step_once = () => {
-    if (!taken && player && !player.done) return player.step()
+/*UI-TAKEN*/    if (!taken && player && !player.done) return player.step()
     if (pilot) pilot.apply(host, keys)
-    one_frame(g, [])
+    one_frame(g, [/*UI-TAKE*/])
     if (by_hand || taken) saves.tick(g)
   }
   // ?clock=timer paces by a 60 Hz timer instead of the display, for a browser that stops drawing a page nobody can see (Safari
@@ -1275,7 +1275,7 @@ async function play_live(run, got) {
         click = null
       }
       game.draw(g.w)
-      paint(g)
+      paint(g)/*UI-PAINT*/
       cpu.push(performance.now() - t0)
       ticks_drawn.push(n)
       frames += 1

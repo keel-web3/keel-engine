@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "activity.hpp"
+#include "cameras.hpp"
 #include "json.hpp"
 #include "project_file.hpp"
 #include "tools.hpp"
@@ -49,6 +50,17 @@ const Field kFields[] = {
      [](const std::string& v, std::string& out) {
        out = v;
        return v == "true" || v == "false";
+     }},
+    {"cameras", "the camera kinds the game can use, joined by commas: follow,orbit,side_scroller (see `molten support`)",
+     [](const std::string& v, std::string& out) {
+       std::string list, kind;
+       std::istringstream in(v);
+       while (std::getline(in, kind, ',')) {
+         if (camera_kind(kind) == nullptr) return false;
+         list += (list.empty() ? "" : ", ") + json_string(kind);
+       }
+       out = "[" + list + "]";
+       return !list.empty();
      }},
 };
 

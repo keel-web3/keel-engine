@@ -103,6 +103,11 @@ struct WorldParts {
   std::vector<std::string> apply;
   std::vector<std::string> faces;
   std::vector<std::string> draws;
+  // The UI layer (M17), for a game on it: each screen's call into mol_ui::Layer `ui`, and the theme's lines, if this
+  // module has the theme. `ui` is the same in every module of a build.
+  bool ui = false;
+  std::vector<std::string> ui_draws;
+  std::string ui_theme;
   std::string box;  // This module's Outbox type, or empty.
   std::string box_name;
   bool level = false;                    // The game's `level` line is in this module, and project.level_text is its text.
@@ -112,6 +117,8 @@ struct WorldParts {
   std::vector<BuiltRegion> level_regions;  // The regions its triggers test, from project.built_regions.
   bool level_shapes = false;  // Its level hands the app the editor's shapes: the level has some, or it's a play build.
   int shape_line = -1;        // A play build's: the views line every shape is drawn by, so a pick, sel and frame find it.
+  bool level_gens = false;    // Its level hands the app the catalog's generators: the level places some, or it's a play build.
+  int gen_line = -1;          // A play build's: the views line each generator's pieces are drawn by, its row the generator's.
 };
 
 // One number in the source, as a probe build knows it.

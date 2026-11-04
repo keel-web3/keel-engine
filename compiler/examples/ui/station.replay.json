@@ -1,0 +1,17 @@
+{
+  "schema": "molten-replay@1",
+  "entry": "station.mol",
+  "seed": 1,
+  "frames": 120,
+  "inputs": [
+    { "frame": 5, "ui": "confirm" },
+    { "frame": 6, "ui": "confirm" },
+    { "frame": 8, "ui": "back" },
+    { "frame": 20, "ui": "back" },
+    { "frame": 30, "ui": "down" },
+    { "frame": 31, "ui": "confirm" },
+    { "frame": 32, "ui": "confirm" },
+    { "frame": 40, "ui": "up" },
+    { "frame": 41, "ui": "confirm" }
+  ]
+}

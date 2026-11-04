@@ -1,0 +1,88 @@
+// One small use of each way to read a face's rows. check takes it, so the C++, TS and browser builds must too.
+module rows
+
+event poke { by: i32 }
+
+face Crates {
+  hp: i32
+  at: Vec3
+}
+
+face Rocks {
+  size: i32
+}
+
+kind Crate {
+  key id: u32
+  in start: Vec3
+  var hp: i32 = 10
+  var at: Vec3 = start
+  join Crates { hp, at }
+
+  on poke(p) {
+    hp = max(0, hp - p.by)
+  }
+}
+
+kind Rock {
+  key id: u64
+  var size: i32 = 3
+  join Rocks { size }
+}
+
+kind Watch {
+  key id: u32
+  in want: u32?
+  var by_key: i32 = 0
+  var by_want: i32 = 0
+  var by_none: i32 = 0
+  var rock: i32 = 0
+  var first: i32 = 0
+  var closest: i32 = 0
+  var counts: i32 = 0
+  var keys: u32 = 0
+
+  let strong = Crates.where(hp > 8)
+  let close = Crates.near(Vec3(0, 0, 0), 5)
+
+  rule look {
+    let one = Crates.get(0)
+    if one != none {
+      by_key = one.hp
+    }
+    let two = Crates.get(want)
+    if two != none {
+      by_want = two.hp
+    }
+    let three = Crates.get(none)
+    if three != none {
+      by_none = 1
+    }
+    let four = Rocks.get(0)
+    if four != none {
+      rock = four.size
+    }
+    let five = Crates.where(hp > 0).first(r => r.at.x > 1)
+    if five != none {
+      first = five.hp
+      keys = five.key
+    }
+    let six = Crates.closest(r => length(r.at - Vec3(9, 0, 0)))
+    if six != none {
+      closest = six.hp
+    }
+    counts = Crates.count * 1000 + Crates.where(hp > 8).count * 100 + Crates.near(Vec3(0, 0, 0), 5).count * 10 + strong.count + close.count
+  }
+
+  rule prod {
+    for r in Crates {
+      send r.key poke { by: 1 }
+    }
+    for r in Crates.near(Vec3(0, 0, 0), 5).where(hp > 7) {
+      send r.key poke { by: 1 }
+    }
+    for r in strong {
+      send r.key poke { by: 1 }
+    }
+  }
+}

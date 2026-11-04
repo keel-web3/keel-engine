@@ -91,6 +91,7 @@ struct Slice {
   std::vector<ProbeNumber> numbers;  // A probe build: every number it can change.
   std::string tunables;              // A play build: tunables.json.
   std::string views;                 // A play build: views.json, its class views.
+  std::string cameras;               // A play build of a game with cameras: cameras.json (M16). Empty for none.
   bool deterministic = true;  // molten.json's "deterministic" for this build. False: a replay plays, and proves nothing.
 };
 

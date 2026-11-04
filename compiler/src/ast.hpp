@@ -119,6 +119,15 @@ enum class DK {
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
   Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
   LevelFile,  // `level "arena.level.json"`: the molten-level@1 file the game starts on. label is the path with quotes.
+  // M16. `camera NAME KIND [on TARGET] [when COND] [blend N [EASE] | cut] [read] { FIELD: VALUE, ... }`: label is the kind,
+  // target the target, cond the when, every the blend's ticks, bind its ease, rank "cut" when written, back for `read`, and
+  // fields the params. `cameras KIND, KIND`: names, the kinds this game can use. cameras.hpp has the rest.
+  Camera, Cameras,
+  // The UI layer (M17). `theme { accent = 0xffb347 }`, one per game; `style NAME = VALUE` in a theme, screen or widget.
+  Theme, Style,
+  // A widget block or line in a screen: name is its word (menu, popup, bar...), bind its own name if written.
+  Widget,
+  UiOn,  // `on down = game.next()` in a screen or widget: name is the input, value what it fires.
   Override,   // In a kind or state with a `from`: `hp = 45`, `hp += 5`, `hp *= 2`, `hp in 10..60`. how is =, +=, *= or in; value,
               // and else_value the high end of a clamp. from.cpp makes them into the inherited member's value.
 };
@@ -163,6 +172,11 @@ struct Decl : Trivia {
   Block body;                 // fn, rule, on, action
   std::vector<DeclP> members; // kind, screen, state, recipe, space, target, table, list
   std::vector<Comment> closing;
+  // A screen on the UI layer: `on screen ANCHOR`, `on world at V width W`, `on panel "NAME"`, `size W by H`. ui_on is
+  // empty for a screen that doesn't say. A widget's count is its rows or columns, as written.
+  std::string ui_on, ui_anchor, ui_panel, size_w, size_h, count;
+  ExprP width;
+  Decl* ui_action = nullptr;  // checker: a button's or slot's state action
   std::string filter;  // `target where FILTER`: the filter as written, spaces made single. name is "where".
 
   // Clauses on draw and show.

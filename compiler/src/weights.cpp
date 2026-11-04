@@ -1,9 +1,11 @@
 // Weights and `need`: the words, what each piece weighs, and the checks that read them like types. See weights.hpp.
 #include "weights.hpp"
+#include "ui_layer.hpp"
 
 #include <algorithm>
 #include <set>
 
+#include "cameras.hpp"
 #include "format.hpp"
 #include "json.hpp"
 #include "project.hpp"
@@ -536,6 +538,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
   if (!load_project(paths, base, base_diags)) return grid;
   check_project(base, base_diags);
   grid.loaded = true;
+  grid.ui = on_ui_layer(base);
   // A game that doesn't compile has no grid: what check says of it is the answer. A use of a less essential piece
   // (MOL0526) still compiles, and the grid is what names the pipelines it's swapped or dropped on.
   for (auto& item : visible(base, base_diags)) {
@@ -564,12 +567,14 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
     grid.rows.push_back(row);
     decls.push_back(d);
   }
+  const CameraPlan cams = camera_plan(base, nullptr);
   std::vector<bool> own_section;  // Whether each pipeline's build takes a section of its machine alone.
   for (const TargetProfile* t : pipelines) {
     SupportPipeline pipe;
     pipe.id = t->id;
     pipe.label = t->label;
     pipe.cls = t->cls;
+    if (cams.any()) pipe.cameras = camera_support_json(cams, t->cls);
     const TargetClass* cls = find_class(t->cls);
     pipe.cut = cls != nullptr && !cls->cut.empty();
     WeightDefault wd = weight_default_for(layout, t);
@@ -867,7 +872,9 @@ std::string support_json(const SupportGrid& grid) {
            std::to_string(pipe.weight_default) + ",\"from\":" + json_string(pipe.weight_from) + ",\"why\":" + json_string(pipe.weight_why) + "},\"group\":{\"name\":" +
            json_string(pipe.group) + ",\"label\":" + json_string(pipe.group_label) + ",\"from\":" + json_string(pipe.group_from) + "},\"sections\":[";
     for (size_t i = 0; i < pipe.sections.size(); i += 1) out += std::string(i > 0 ? "," : "") + json_string(pipe.sections[i]);
-    out += "],\"counts\":{";
+    out += "]";
+    if (grid.ui) out += ",\"ui\":" + ui_support_json(pipe.cls);
+    out += ",\"counts\":{";
     bool first = true;
     for (const char* o : {"exact", "hybrid", "custom", "dropped", "failed"}) {
       out += std::string(first ? "" : ",") + json_string(o) + ":" + std::to_string(counts[o]);
@@ -879,7 +886,9 @@ std::string support_json(const SupportGrid& grid) {
       out += std::string(i > 0 ? "," : "") + "{\"code\":" + json_string(catalog_entry(d.code).name) + ",\"file\":" + json_string(base_name(pipe.problem_files[i])) +
              ",\"line\":" + std::to_string(d.span.line) + ",\"message\":" + json_string(d.message) + "}";
     }
-    out += "]}";
+    out += "]";
+    if (!pipe.cameras.empty()) out += ",\"cameras\":" + pipe.cameras;
+    out += "}";
   }
   out += "],\n\"rows\":[";
   for (size_t r = 0; r < grid.rows.size(); r += 1) {

@@ -1,4 +1,5 @@
 #include "lower_cpp.hpp"
+#include "ui_layer.hpp"
 #include "weights.hpp"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <set>
 
 #include "format.hpp"
+#include "import.hpp"
 #include "json.hpp"
 #include "level.hpp"
 #include "tunables.hpp"
@@ -92,7 +94,7 @@ std::string hex64(uint64_t value) {
   return text;
 }
 
-// A part from a file: its bytes are weighed here, and nothing imports them yet.
+// A part from a file: its bytes are weighed here, or, when `molten import` made it ready, its class's outputs.
 FileFacts file_facts(const Project& project, const Module& module, const Decl& part, std::vector<LowerProblem>& problems) {
   FileFacts out;
   std::string name = part.label.substr(1, part.label.size() - 2);
@@ -104,6 +106,8 @@ FileFacts file_facts(const Project& project, const Module& module, const Decl& p
     problems.push_back({Code::MOL0603, part.span, "can't open " + name});
     return out;
   }
+  // An imported file (a fresh FILE.import.json beside it) weighs what its import made for this build's class.
+  if (import_facts(path, out.size, out.digest)) return out;
   std::stringstream buffer;
   buffer << in.rdbuf();
   std::string bytes = buffer.str();
@@ -120,6 +124,7 @@ FileFacts file_facts(const Project& project, const Module& module, const Decl& p
 class Lowering {
  public:
   Lowering(const Project& project, Module& module, const Reached& reached) : project_(project), module_(module), reached_(reached) {
+    world_.ui = on_ui_layer(project_);
     for (const auto& m : project.modules) {
       for (const DeclP& d : m->decls) home_[d.get()] = m.get();
     }
@@ -141,6 +146,13 @@ class Lowering {
         world_.shape_line = int(reached_.views->lines.size()) - 1;
         reached_.views->kinds.push_back({project_.level_decl, &module_, "shape", "kind", ""});
       }
+      // The catalog's generators likewise: one views line and one Scene kind, `gen`, a row each (terrain's first).
+      world_.level_gens = gens_level(world_.level_text) || (reached_.views != nullptr && play_gens(project_));
+      if (world_.level_gens && reached_.views != nullptr && play_gens(project_)) {
+        reached_.views->lines.push_back({project_.level_decl, &module_, "draw", "gen", "gen"});
+        world_.gen_line = int(reached_.views->lines.size()) - 1;
+        reached_.views->kinds.push_back({project_.level_decl, &module_, "gen", "generator", ""});
+      }
     }
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;
@@ -160,6 +172,7 @@ class Lowering {
       if (d->kind == DK::Vector) piece_vector(*d);
       if (d->kind == DK::State) piece_state(*d);
       if (d->kind == DK::Screen) piece_screen(*d);
+      if (d->kind == DK::Theme) piece_theme(*d);
       if (d->kind == DK::Target) cuts_note_ += "// The cut for " + d->name + " is left out: this build isn't for that target.\n";
     }
     for (DeclP& d : module_.decls) {
@@ -648,7 +661,13 @@ class Lowering {
     const Expr& base = *callee.kids[0];
     if (callee.text == "get") {
       if (base.kind != EK::Name || base.ref != Ref::Face || base.decl == nullptr) throw Unsupported{"get runs on a face"};
-      return "mol::get_row(" + face_param(*base.decl) + ", " + expr(*e.kids[1], 0) + ")";
+      // get_row takes an optional key. A plain key, or none, is made one of the face's key type.
+      const Expr& key = *e.kids[1];
+      std::string value = expr(key, 0);
+      Decl* held = face_key(*base.decl);
+      if (held == nullptr) throw Unsupported{"get on a face with no key"};
+      if (key.kind == EK::None || key.type == nullptr || key.type->kind != TK::Optional) value = "std::optional<" + cpp_type(held->vtype) + ">(" + value + ")";
+      return "mol::get_row(" + face_param(*base.decl) + ", " + value + ")";
     }
     if (callee.text == "first") {
       const Expr& arrow = *e.kids[1];
@@ -1028,6 +1047,17 @@ class Lowering {
         out += pad(depth) + lose_text(s) + "\n";
         break;
       case SK::For:
+        if (s.a->type != nullptr && s.a->type->kind == TK::Query) {
+          // A query holds row numbers: each is made the row a `first` test or a `get` gives.
+          std::string name = cpp_name(s.name, in_rule_);
+          std::string rows = query_rows(*s.a);
+          std::string face = query_base(*s.a);
+          out += pad(depth) + "for (const size_t " + name + "at : " + rows + ") {\n";
+          out += pad(depth + 1) + "const " + cpp_type(project_.types->of_decl(TK::Row, s.a->type->decl)) + " " + name + "{&" + face + ", " + name + "at};\n";
+          block(s.then_block, depth + 1, out);
+          out += pad(depth) + "}\n";
+          break;
+        }
         out += pad(depth) + "for (const auto& " + cpp_name(s.name, in_rule_) + " : " + expr(*s.a, 0) + ") {\n";
         block(s.then_block, depth + 1, out);
         out += pad(depth) + "}\n";
@@ -1706,6 +1736,7 @@ class Lowering {
   // A screen is plain lines into the engine's `ui`, off its module's state. A button names a state action and its whole-number arguments, so
   // a click and a replay's input land in the same place. A list's each line walks; its rows and buttons sit inside the loop.
   void piece_screen(Decl& screen) {
+    if (world_.ui) return piece_screen_ui(screen);
     Decl* state = nullptr;
     for (DeclP& d : module_.decls) {
       if (d->kind == DK::State && state == nullptr) state = d.get();
@@ -1740,6 +1771,150 @@ class Lowering {
       skip(screen.span, "screen " + screen.name, u.reason);
     }
     in_rule_ = false;
+  }
+
+  // The game's theme, as lines setting mol_ui::Theme `t` (M17).
+  void piece_theme(Decl& theme) {
+    for (DeclP& m : theme.members) {
+      if (m->kind == DK::Style && ui_key(m->name) >= 0) world_.ui_theme += "  t.v[" + std::to_string(ui_key(m->name)) + "] = " + format_expr(*m->value) + ";  // " + m->name + "\n";
+    }
+  }
+
+  // A screen on the UI layer (M17): it builds its ScreenDoc into `ui` each frame, in the layer's own pass after the
+  // world's. Its ids are SCREEN.PATH, a row's with its key in brackets, so focus stays on a row as the list changes.
+  void piece_screen_ui(Decl& screen) {
+    Decl* state = nullptr;
+    for (DeclP& d : module_.decls) {
+      if (d->kind == DK::State && state == nullptr) state = d.get();
+    }
+    try {
+      if (state == nullptr) throw Unsupported{"a screen reads its module's state"};
+      for (DeclP& m : screen.members) {
+        if (m->kind == DK::Let || m->kind == DK::Var || m->kind == DK::Action || m->kind == DK::Tabs) throw Unsupported{"a screen's own let, var, action and tabs: put them on the state"};
+      }
+      std::string table = state->name + "s";
+      start_row();
+      cur_kind_ = state;
+      indent_ = 1;
+      const int target = screen.ui_on == "world" ? 1 : screen.ui_on == "panel" ? 2 : 0;
+      std::string at = "0, 0, 0";
+      if (screen.at) {
+        std::string v = expr(*screen.at, 0);
+        at = "double((" + v + ").x), double((" + v + ").y), double((" + v + ").z)";
+      }
+      std::string width = screen.width ? "double(" + expr(*screen.width, 0) + ")" : "0";
+      std::string open = pad(1) + "ui.screen(" + cpp_string(screen.name) + ", mol_ui::Target(" + std::to_string(target) + "), mol_ui::Anchor(" + std::to_string(ui_anchor(screen.ui_anchor)) + "), " +
+                         cpp_string(unquoted(screen.ui_panel)) + ", " + at + ", " + width + ", " + (screen.size_w.empty() ? "0" : screen.size_w) + ", " + (screen.size_h.empty() ? "0" : screen.size_h) + ");\n";
+      std::string body = ui_lines(screen, cpp_string(screen.name), 1);
+      std::string guard = screen.cond ? pad(1) + "if (!(" + test(*screen.cond, 0) + ")) return;\n" : "";
+      if (reached_.views != nullptr) guard += pad(1) + "if (!" + view_gate(screen, "screen", state->name, screen.name, "0") + ") return;\n";
+      rules_ += "// The screen " + screen.name + " on the UI layer. From " + source_line(screen) + ".\ninline void ui_screen_" + screen.name + "(const " + table + "& t" + row_params() +
+                ", mol_ui::Layer& ui) {\n  const size_t r = 0;\n  (void)r;\n" + prelude_ + guard + open + body + pad(1) + "ui.end_screen();\n}\n\n";
+      world_.ui_draws.push_back(namespace_of(module_.name) + "::ui_screen_" + screen.name + "(w." + world_name() + table + world_args() + ", ui);");
+      finish_row(table);
+    } catch (const Unsupported& u) {
+      skip(screen.span, "screen " + screen.name, u.reason);
+    }
+    in_rule_ = false;
+  }
+
+  // A button's or `on` line's action, and its arguments as JSON with their parameter names: what a press fires.
+  std::pair<std::string, std::string> ui_action(Decl& m) {
+    if (m.target || m.value->kind != EK::Call || m.value->kids[0]->kind != EK::Field || m.ui_action == nullptr) throw Unsupported{"a button calls a state's action: `button \"Buy\" = game.buy(1)`"};
+    // std::string("{\"by\":") + mol_ui::number(double(1)) + "}": the names as the action has them, so do_action reads them.
+    std::string json, text = "{";
+    for (size_t i = 1; i < m.value->kids.size(); i += 1) {
+      text += std::string(i > 1 ? "," : "") + "\"" + m.ui_action->params[i - 1].name + "\":";
+      json += (json.empty() ? "std::string(" + cpp_string(text) + ")" : " + " + cpp_string(text)) + " + mol_ui::number(double(" + expr(*m.value->kids[i], 0) + "))";
+      text.clear();
+    }
+    json = json.empty() ? "std::string(\"{}\")" : json + " + \"}\"";
+    return {cpp_string(format_expr(*m.value->kids[0])), json};
+  }
+
+  std::string ui_lines(Decl& holder, const std::string& id, int depth) {
+    std::string out;
+    indent_ = depth;
+    size_t index = 0;
+    for (DeclP& m : holder.members) {
+      std::string type = ui_type(*m);
+      std::string me = id.front() == '"' && id.back() == '"' && id.find("\" + ") == std::string::npos ? id.substr(0, id.size() - 1) + "." + ui_part(*m, index) + "\""
+                                                                                                    : id + " + \"." + ui_part(*m, index) + "\"";
+      if (!type.empty() || m->kind == DK::Column) index += 1;
+      std::string line;
+      switch (m->kind) {
+        case DK::Title:
+        case DK::Note:
+        case DK::Text:
+        case DK::Alert:
+          line = pad(depth) + "ui.text(mol_ui::" + type + ", " + me + ", mol::shown(" + expr(*m->value, 0) + "));\n";
+          break;
+        case DK::Column:
+          line = pad(depth) + "ui.text(mol_ui::CELL, " + me + ", mol::shown(" + expr(*m->value, 0) + "), " + cpp_string(unquoted(m->label)) + ");\n";
+          break;
+        case DK::Style:
+          line = pad(depth) + "ui.style(mol_ui::Key(" + std::to_string(ui_key(m->name)) + "), " + format_expr(*m->value) + ");\n";
+          break;
+        case DK::UiOn: {
+          auto [action, value] = ui_action(*m);
+          line = pad(depth) + "ui.on(mol_ui::Input(" + std::to_string(ui_input(m->name)) + "), " + action + ", " + value + ");\n";
+          break;
+        }
+        case DK::Button: {
+          auto [action, value] = ui_action(*m);
+          std::string off = m->off ? test(*m->off, 0) : "false";
+          line = pad(depth) + "ui.button(mol_ui::BUTTON, " + me + ", " + cpp_string(unquoted(m->label)) + ", !(" + off + "), " + (m->back ? "true" : "false") + ", " + action + ", " + value + ");\n";
+          break;
+        }
+        case DK::Table:
+        case DK::List: {
+          if (m->cut_none) break;
+          Decl* each = nullptr;
+          for (DeclP& k : m->members) {
+            if (k->kind == DK::Each) each = k.get();
+          }
+          int inner = depth + (m->cond ? 1 : 0);
+          std::string rows;
+          if (each != nullptr) {
+            std::string row_id = "(std::string(" + me + ") + \"[\" + mol::shown(" + expr(*each->key, 0) + ") + \"]\")";
+            // The key reads the row's name, so it's worked out inside the loop.
+            rows = pad(inner + 1) + "for (const auto& " + cpp_name(each->bind, in_rule_) + " : " + expr(*each->value, 0) + ") {\n";
+            std::string cells = ui_lines(*m, row_id, inner + 2);
+            rows += pad(inner + 2) + "ui.open(mol_ui::ROW, " + row_id + ");\n" + cells + pad(inner + 2) + "ui.close();\n" + pad(inner + 1) + "}\n";
+          } else {
+            rows = ui_lines(*m, me, inner + 1);
+          }
+          line = pad(inner) + "ui.open(mol_ui::" + type + ", " + me + ");\n" + rows + pad(inner) + "ui.close();\n";
+          if (m->cond) line = pad(depth) + "if (" + test(*m->cond, 0) + ") {\n" + line + pad(depth) + "}\n";
+          indent_ = depth;
+          break;
+        }
+        case DK::Widget: {
+          const std::string& w = m->name;
+          if (w == "bar") {
+            line = pad(depth) + "ui.bar(" + me + ", " + cpp_string(unquoted(m->label)) + ", double(" + expr(*m->value, 0) + "), double(" + expr(*m->target, 0) + "));\n";
+          } else if (w == "slot") {
+            auto [action, value] = ui_action(*m);
+            std::string off = m->off ? test(*m->off, 0) : "false";
+            line = pad(depth) + "ui.button(mol_ui::SLOT, " + me + ", " + cpp_string(unquoted(m->label)) + ", !(" + off + "), " + (m->back ? "true" : "false") + ", " + action + ", " + value + ");\n";
+          } else if (w == "subtitle" || w == "tooltip") {
+            line = pad(depth) + "ui.text(mol_ui::" + type + ", " + me + ", mol::shown(" + expr(*m->value, 0) + "));\n";
+          } else if (w == "chat") {
+            line = pad(depth) + "ui.open(mol_ui::CHAT, " + me + ", " + (m->count.empty() ? "0" : m->count) + ");\n" + pad(depth) + "for (const auto& line_ : " + expr(*m->value, 0) + ") ui.text(mol_ui::LINE, std::string(" + me + ") + \".line\", mol::shown(line_));\n" + pad(depth) + "ui.close();\n";
+          } else {
+            int inner = depth + (m->cond ? 1 : 0);
+            std::string kids = ui_lines(*m, me, inner + 1);
+            line = pad(inner) + "ui.open(mol_ui::" + type + ", " + me + ", " + (m->count.empty() ? "0" : m->count) + ");\n" + kids + pad(inner) + "ui.close();\n";
+            if (m->cond) line = pad(depth) + "if (" + test(*m->cond, 0) + ") {\n" + line + pad(depth) + "}\n";
+            indent_ = depth;
+          }
+          break;
+        }
+        default: break;
+      }
+      out += line;
+    }
+    return out;
   }
 
   // `mol_view::on(ID, ROW)`, and the line it names, for views.cpp to write molten_view.hpp from.
@@ -2377,6 +2552,7 @@ class Lowering {
     if (reached_.probe) out += "#include \"molten_probe.hpp\"\n";
     if (reached_.tune != nullptr) out += "#include \"molten_tune.hpp\"\n";
     if (reached_.views != nullptr) out += "#include \"molten_view.hpp\"\n";
+    if (!world_.ui_draws.empty()) out += "#include \"molten_ui.hpp\"\n";
     for (Module* m : uses_) out += "#include \"" + m->short_name + ".hpp\"\n";
     out += "\n";
     if (uses_live_) out += kLiveCpp;
@@ -2577,6 +2753,12 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   if (!any) return "";
   std::string out = "// Generated by molten: every table, face and queue of this build, and one tick over them. Change the source, not this file.\n#pragma once\n";
   for (Module* m : order) {
+    if (lowered[m].world.ui) {
+      out += "#include \"molten_ui.hpp\"\n";
+      break;
+    }
+  }
+  for (Module* m : order) {
     if (m->name != "stubs") out += "#include \"" + m->short_name + ".hpp\"\n";
   }
   out += "\nnamespace molten_world {\n\nstruct World {\n  int64_t tick = 0;\n";
@@ -2632,12 +2814,39 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   if (shapes && shape_line < 0) hand = "    for (const LevelShape& s : level_shapes()) level_draw_shape(s.key, s.at, s.node);\n";
   if (shapes && shape_line >= 0) hand = "    for (size_t i = 0; i < level_shapes().size(); i += 1) {\n      if (mol_view::on(" + std::to_string(shape_line) + ", i)) level_draw_shape(level_shapes()[i].key, level_shapes()[i].at, level_shapes()[i].node);\n    }\n";
   if (shapes) hand = "// Hands each shape to the app: draw does, every frame. An app that draws nothing else of the game's can call it alone.\ninline void draw_shapes() {\n  if (level_draw_shape != nullptr) {\n" + hand + "  }\n}\n\n";
-  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
+  bool gens = false;
+  int gen_line = -1;
+  for (Module* m : order) {
+    if (lowered[m].world.level && lowered[m].world.level_gens) gens = true, gen_line = lowered[m].world.gen_line;
+  }
+  // Each generator, with the gate its pieces ask: a play build's views line, its row the generator's place in the list.
+  std::string gen_hand;
+  if (gens) {
+    const std::string on = gen_line >= 0 ? "[](size_t row) { return mol_view::on(" + std::to_string(gen_line) + ", row); }" : "[](size_t) { return true; }";
+    gen_hand = "// Hands each of the level's catalog generators to the app: draw does, every frame. An app that draws nothing else of the\n"
+               "// game's can call it alone.\ninline void draw_gens() {\n  if (level_draw_gen != nullptr) {\n"
+               "    for (size_t i = 0; i < level_gens().size(); i += 1) level_draw_gen(level_gens()[i], i, " + on + ");\n  }\n}\n\n";
+  }
+  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + hand + std::string(gens ? kWorldGensCpp : "") + gen_hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.draws) out += "  " + line + "\n";
   }
   if (shapes) out += "  draw_shapes();\n";
-  return out + "}\n\n}  // namespace molten_world\n";
+  if (gens) out += "  draw_gens();\n";
+  out += "}\n\n";
+  // The UI layer (M17): its own pass, after the world's. The host lays the layer out and paints it; the game never reads it.
+  bool ui = false;
+  std::string theme;
+  for (Module* m : order) ui = ui || lowered[m].world.ui, theme += lowered[m].world.ui_theme;
+  if (ui) {
+    out += "// The game's theme: the layer's defaults, with what its `theme` says.\ninline mol_ui::Theme ui_theme() {\n  mol_ui::Theme t;\n" + theme + "  return t;\n}\n\n";
+    out += "// The UI layer's pass: each screen builds its ScreenDoc into `ui`. Focus, scroll and what's shut stay in `ui`.\ninline void draw_ui(const World& w, mol_ui::Layer& ui) {\n  (void)w;\n  ui.theme = ui_theme();\n  ui.begin();\n";
+    for (Module* m : order) {
+      for (const std::string& line : lowered[m].world.ui_draws) out += "  " + line + "\n";
+    }
+    out += "  ui.end();\n}\n\n";
+  }
+  return out + "}  // namespace molten_world\n";
 }
 
 std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered, bool play) {
@@ -2685,13 +2894,13 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
   std::string level_text, level_path;
   std::vector<std::string> level_kinds;
   std::vector<BuiltRegion> level_regions;
-  bool level = false, level_shapes = false;
+  bool level = false, level_shapes = false, level_gens = false;
   for (Module* m : order) {
-    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes;
+    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes, level_gens = lowered[m].world.level_gens;
     level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
   }
   out += "}\n\n";
-  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes);
+  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes, level_gens);
   // A play build keeps the level text the world last started from: the editor's `objects` says which values it set, and a
   // `level FILE` taken waits for the next fresh start. Only a play build of a game with a level has it.
   if (level && play) out += "// The level the world last started from, for the editor's `objects` (molten_view_link.hpp). A play build's.\ninline std::string& level_started() {\n  static std::string text;\n  return text;\n}\n\n";

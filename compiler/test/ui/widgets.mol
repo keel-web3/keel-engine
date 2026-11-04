@@ -1,0 +1,86 @@
+// Every widget of the UI layer in one game, for the checks: an inventory grid, a scroll, a popup, chat, a table of rows,
+// a subtitle and an alert, with a style or two and a game's own `on`.
+
+module widgets
+
+event begin { seed: u32 }
+
+theme {
+  accent = 0x7fd4ff
+  outline = 1
+  title = 30
+}
+
+state bag {
+  var held: i32 = -1
+  var asked: bool = false
+  var sold: i32 = 0
+  var pick: i32 = 0
+
+  let items = list(n in 0..6, n)
+  let lines = list(n in 0..8, "Line {n}: the dock is quiet")
+
+  rule keep_pick {
+    if pick > 3 {
+      pick = 3
+    }
+  }
+
+  action hold(slot: i32) {
+    held = slot
+  }
+
+  action ask {
+    asked = true
+  }
+
+  action yes {
+    asked = false
+    sold = sold + 1
+  }
+
+  action no {
+    asked = false
+  }
+
+  action choose(n: i32) {
+    pick = n
+  }
+}
+
+screen Bag on screen top_left {
+  title "Bag"
+  inventory slots cols 3 {
+    slot "Key" = bag.hold(0)
+    slot "Map" = bag.hold(1)
+    slot "Rope" = bag.hold(2)
+    slot "Lamp" = bag.hold(3)
+    slot "Coin" = bag.hold(4)
+    slot "Gem" = bag.hold(5) off bag.held == 5
+  }
+  button "Sell" = bag.ask()
+  popup confirm when bag.asked {
+    title "Sell it?"
+    button "Yes" = bag.yes()
+    button "No" = bag.no() back
+  }
+}
+
+screen Log on screen top_right {
+  style accent = 0xff9f6b
+  panel {
+    chat bag.lines rows 3
+  }
+  scroll picks rows 2 {
+    button "First" = bag.choose(1)
+    button "Second" = bag.choose(2)
+    button "Third" = bag.choose(3)
+  }
+  table items {
+    each n in bag.items key n
+    column "Item" = n
+    column "Price" = n * 3
+  }
+  subtitle "Held {bag.held}"
+  alert if bag.sold > 0 { "Sold {bag.sold}" } else { "" }
+}

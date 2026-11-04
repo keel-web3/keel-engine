@@ -34,6 +34,8 @@ void print_diagnostic(const Diagnostic& d, const std::string& file);
 
 // Set while a level command loads its game: it checks the level itself, with the text it's about to write.
 bool g_level_skip = false;
+std::string g_level_path;
+bool g_level_taken = false;
 
 const LJ* LJ::find(const std::string& name) const {
   for (const auto& f : fields) {
@@ -319,7 +321,7 @@ struct Shape {
     if (const LJ* r = g.find("region")) out.region = text(r, out.gen + "'s \"region\"");
     if (const LJ* d = g.find("density")) out.density = *d;
     if (out.density.kind != LJ::Null && out.density.kind != LJ::Num) bad(g.line, out.gen + "'s \"density\" is a number");
-    for (auto [name, to] : {std::pair<const char*, LJ*>{"count", &out.count}, {"key", &out.key}, {"radius", &out.radius}, {"apart", &out.apart}, {"locked", &out.locked}}) {
+    for (auto [name, to] : {std::pair<const char*, LJ*>{"count", &out.count}, {"key", &out.key}, {"radius", &out.radius}, {"apart", &out.apart}, {"locked", &out.locked}, {"from", &out.from}}) {
       if (const LJ* v = g.find(name)) *to = *v;
     }
     if (out.locked.kind == LJ::Arr && out.locked.items.empty()) out.locked = LJ{};  // None locked is no list.
@@ -405,7 +407,7 @@ bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& 
   }
   std::stable_sort(out.things.begin(), out.things.end(), [](const LevelThing& a, const LevelThing& b) { return a.kind != b.kind ? a.kind < b.kind : before(a.key, b.key); });
   for (const LJ& g : list("gens")) {
-    if (!s.keys(g, {"id", "gen", "version", "seed", "params", "at", "region", "density", "count", "key", "radius", "apart", "locked"}, "a placed generator")) continue;
+    if (!s.keys(g, {"id", "gen", "version", "seed", "params", "at", "region", "density", "count", "key", "radius", "apart", "locked", "from"}, "a placed generator")) continue;
     LevelGen x;
     x.id = s.text(g.find("id"), "a placed generator's \"id\"");
     s.gen_fields(g, x, false);
@@ -436,7 +438,7 @@ bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& 
   }
   std::stable_sort(out.regions.begin(), out.regions.end(), [](const LevelRegion& a, const LevelRegion& b) { return a.name < b.name; });
   if (const LJ* t = root.find("terrain")) {
-    if (s.keys(*t, {"gen", "version", "seed", "params", "layers"}, "terrain")) {
+    if (s.keys(*t, {"gen", "version", "seed", "params", "layers", "locked", "from"}, "terrain")) {
       out.has_terrain = true;
       s.gen_fields(*t, out.terrain, true);
       out.terrain.id = "terrain";
@@ -494,6 +496,7 @@ LJ gen_object(const LevelGen& g, bool terrain) {
   if (g.apart.kind != LJ::Null) f.emplace_back("apart", g.apart);
   if (!g.params.empty()) f.emplace_back("params", obj(g.params));
   if (g.locked.kind != LJ::Null) f.emplace_back("locked", g.locked);
+  if (g.from.kind != LJ::Null) f.emplace_back("from", g.from);
   return obj(std::move(f));
 }
 
@@ -1070,6 +1073,17 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
     if (g.at.kind != LJ::Null && !g.region.empty()) bad(g.line, name + " is placed \"at\" a point or over a \"region\", not both");
     if (g.at.kind != LJ::Null && !inside(g.at)) bad(g.line, name + " at " + where(g.at) + " is outside the level");
     if (!g.region.empty() && regions.count(g.region) == 0) bad(g.line, name + "'s region " + g.region + " isn't in \"regions\"");
+    // A catalog generator locked keeps a scene seed; one a static burn fixed keeps the seed it drew from (gen_seed).
+    const auto seed_fits = [](const LJ* s) {
+      Exact raw;
+      return s != nullptr && (s->kind == LJ::Null || (s->kind == LJ::Num && raw_of(s->text, 0, raw) && raw >= 0 && raw <= 0xffffffffLL));
+    };
+    if (g.locked.kind != LJ::Null && (g.locked.kind != LJ::Obj || g.locked.fields.size() != 1 || !seed_fits(g.locked.find("seed"))))
+      bad(g.line, name + "'s \"locked\" is {\"seed\": S}, the scene seed it keeps (0 to 4294967295, or null for a level with none)", Code::MOL0803);
+    if (g.from.kind != LJ::Null && (g.from.kind != LJ::Obj || g.from.fields.size() != 3 || !seed_fits(g.from.find("seed")) || !seed_fits(g.from.find("genSeed")) || g.from.find("genSeed")->kind == LJ::Null ||
+                                    g.from.find("version") == nullptr || g.from.find("version")->text != "molten-gen@1"))
+      bad(g.line, name + "'s \"from\" is {\"genSeed\", \"seed\", \"version\": \"molten-gen@1\"}, as a static burn writes it", Code::MOL0803);
+    if (g.locked.kind != LJ::Null && g.from.kind != LJ::Null) bad(g.line, name + " is locked or burned, not both: a burned one keeps its seed already", Code::MOL0803);
     if (pal == nullptr || pal->catalog.empty() || g.gen.empty()) return;
     const GenInfo* info = gen_named(pal->gens, g.gen);
     if (info == nullptr) {
@@ -1530,6 +1544,7 @@ void check_game_level(Project& project, Diagnostics& diags) {
       project.level_decl = d.get();
       std::string name = d->label.substr(1, d->label.size() - 2);
       fs::path at = fs::path(project.files[size_t(m->file)].path).parent_path() / name;
+      if (!g_level_path.empty()) at = g_level_path, name = fs::path(g_level_path).filename().string(), g_level_taken = true;
       project.level_path = at.string();
       // Through the overlay, so `molten edit` checks a rename's new level with its new source before it writes either.
       const bool ok = read_source(project.level_path, project.level_text);
@@ -2017,6 +2032,51 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     o.fields.insert(o.fields.begin(), {"op", str("place")});
     return o;
   };
+  // A catalog generator (gen has a colon), or terrain's by id "terrain": the whole of it, never a row.
+  auto catalog_gen = [&]() -> LevelGen* {
+    if (id == "terrain" && level.has_terrain && !level.terrain.gen.empty()) return &level.terrain;
+    LevelGen* g = find_gen();
+    return g != nullptr && g->gen.find(':') != std::string::npos ? g : nullptr;
+  };
+  if ((name == "lock" || name == "unlock") && on_gen && catalog_gen() != nullptr) {
+    // Locked, it keeps drawing from scene seed S ("seed", else the level's own now), whatever seed the scene plays.
+    const bool lock = name == "lock";
+    if (!known(lock ? std::initializer_list<const char*>{"op", "id", "seed"} : std::initializer_list<const char*>{"op", "id"})) return;
+    LevelGen* g = catalog_gen();
+    if (key != nullptr) return fail("generator " + id + " is the catalog's " + g->gen + ": it's locked whole, with no \"key\"");
+    if (!lock) {
+      if (g->locked.kind == LJ::Null) return fail("generator " + id + " isn't locked");
+      e.inverse = obj({{"op", str("lock")}, {"id", str(id)}, {"seed", *g->locked.find("seed")}});
+      g->locked = LJ{};
+      return;
+    }
+    if (g->locked.kind != LJ::Null) return fail("generator " + id + " is locked already");
+    if (g->from.kind != LJ::Null) return fail("generator " + id + " is burned: it keeps its seed already");
+    const LJ* given = field(op, "seed");
+    const LJ seed = given != nullptr ? *given : level.seed;
+    if (seed.kind != LJ::Null && (seed.kind != LJ::Num || seed.text.find_first_not_of("0123456789") != std::string::npos || seed.text.size() > 10 || std::strtoull(seed.text.c_str(), nullptr, 10) > 0xffffffffULL))
+      return fail("lock's \"seed\" is the scene seed it keeps: a whole number from 0 to 4294967295, or null");
+    g->locked = obj({{"seed", seed}});
+    e.op = obj({{"op", str("lock")}, {"id", str(id)}, {"seed", seed}});
+    e.inverse = obj({{"op", str("unlock")}, {"id", str(id)}});
+    return;
+  }
+  if (name == "burn" && on_gen && catalog_gen() != nullptr) {
+    // A static burn fixes the seed it draws from now: its "seed" becomes that one, and "from" says what it was. It's still
+    // placed and made at run time, never baked. Dynamic has nothing to add: an unburned one draws per seed already.
+    if (!known({"op", "mode", "id"})) return;
+    LevelGen* g = catalog_gen();
+    if (text_field(op, "mode") != "static") return fail("generator " + id + " is the catalog's " + g->gen + ": it burns static (its seed fixed as it draws now); unburned, it draws per seed already");
+    if (g->from.kind != LJ::Null) return fail("generator " + id + " is burned already");
+    const LJ scene = g->locked.kind == LJ::Obj ? *g->locked.find("seed") : level.seed;
+    const uint32_t own = uint32_t(std::strtoull(g->seed.text.c_str(), nullptr, 10));
+    const uint32_t drawn = scene.kind == LJ::Num ? mol_scene::mix(mol_scene::mix(uint32_t(std::strtoull(scene.text.c_str(), nullptr, 10)), mol_scene::fnv(id)), own) : mol_scene::mix(mol_scene::fnv(id), own);
+    e.inverse = obj({{"op", str("put")}, {g == &level.terrain ? "terrain" : "gen", gen_object(*g, g == &level.terrain)}});
+    g->from = obj({{"genSeed", g->seed}, {"seed", scene}, {"version", str("molten-gen@1")}});
+    g->seed = num((long long)drawn);
+    g->locked = LJ{};
+    return;
+  }
   if (name == "lock" || name == "unlock") {
     const bool lock = name == "lock";
     if (on_gen) {
@@ -2091,7 +2151,21 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
   }
   if (name == "put") {
     // A placed thing or a generator, whole, over the one with its name: what a burn's undo puts back.
-    if (!known({"op", "thing", "gen"})) return;
+    if (!known({"op", "thing", "gen", "terrain"})) return;
+    if (const LJ* t = field(op, "terrain")) {
+      // Terrain's generator, over the one there: its layers stay as they are.
+      if (field(op, "thing") != nullptr || field(op, "gen") != nullptr || t->kind != LJ::Obj) return fail("put takes a whole \"thing\", \"gen\" or \"terrain\", as the level writes it");
+      if (!level.has_terrain) return fail("the level has no terrain to put over");
+      Level one;
+      std::vector<LevelProblem> problems;
+      LJ wrap = obj({{"schema", str("molten-level@1")}, {"size", arr({num(1), num(1)})}, {"terrain", *t}});
+      if (!read_level(write_lj(wrap), one, problems)) return fail("put's terrain isn't one a level holds: " + (problems.empty() ? std::string("?") : problems[0].message));
+      e.inverse = obj({{"op", str("put")}, {"terrain", gen_object(level.terrain, true)}});
+      const int line = level.terrain.line;
+      level.terrain = one.terrain;
+      level.terrain.line = line;
+      return;
+    }
     const LJ* thing = field(op, "thing");
     const LJ* gen = field(op, "gen");
     if ((thing == nullptr) == (gen == nullptr) || (thing != nullptr ? thing : gen)->kind != LJ::Obj) return fail("put takes a whole \"thing\" or \"gen\", as the level writes it");
@@ -2552,6 +2626,55 @@ bool shapes_in(const LJ& level) {
   return false;
 }
 
+// A catalog generator a level places (a gen whose "gen" has a colon), or terrain's.
+bool gens_in(const LJ& level) {
+  if (const LJ* gens = level.find("gens"))
+    for (const LJ& g : gens->items) {
+      const LJ* gen = g.find("gen");
+      if (gen != nullptr && gen->kind == LJ::Str && gen->text.find(':') != std::string::npos) return true;
+    }
+  const LJ* terrain = level.find("terrain");
+  return terrain != nullptr && terrain->find("gen") != nullptr;
+}
+
+// The catalog's generators as a build knows them, from what the level pins, so the build doesn't move when the catalog
+// does (an old pin builds byte for byte): each (gen, version) the level places, with the entry that makes it (a kept
+// version's own) and whether that has a C++ port; and each generator the level doesn't place as "*", today's entry, so
+// one placed live is drawn without a rebuild. A version the level pins that nothing makes is left out: check refuses it.
+std::string gen_table_cpp(const std::string& path, const LJ& level) {
+  const Palette pal = level_palette(path.empty() ? std::string(".") : path);
+  std::vector<std::pair<std::string, std::string>> pins;
+  auto pin = [&](const LJ& g) {
+    const LJ* gen = g.find("gen");
+    const LJ* version = g.find("version");
+    if (gen == nullptr || gen->kind != LJ::Str || version == nullptr || version->kind != LJ::Str) return;
+    const std::pair<std::string, std::string> p{gen->text, version->text};
+    if (std::find(pins.begin(), pins.end(), p) == pins.end()) pins.push_back(p);
+  };
+  if (const LJ* terrain = level.find("terrain"); terrain != nullptr && terrain->kind == LJ::Obj) pin(*terrain);
+  if (const LJ* gens = level.find("gens"))
+    for (const LJ& g : gens->items) pin(g);
+  std::string rows;
+  auto row = [&](const GenInfo& g, const std::string& version, const std::string& entry) {
+    rows += "      {" + json_string(g.id) + ", " + json_string(version) + ", " + json_string(entry) + ", " + (g.native ? "true" : "false") + "},\n";
+  };
+  for (const GenInfo& g : pal.gens) {
+    bool placed = false;
+    for (const auto& [gen, version] : pins) {
+      if (gen != g.id) continue;
+      placed = true;
+      if (version == g.version) {
+        row(g, version, g.entry);
+        continue;
+      }
+      for (const GenKept& k : g.kept)
+        if (k.version == version) row(g, version, k.entry.empty() ? g.entry : k.entry);
+    }
+    if (!placed) row(g, "*", g.entry);
+  }
+  return rows;
+}
+
 }  // namespace
 
 bool scene_level(const std::string& text) {
@@ -2579,6 +2702,157 @@ bool shapes_level(const std::string& text) {
   return parse_lj(text, root, why) && root.kind == LJ::Obj && shapes_in(root);
 }
 
+bool gens_level(const std::string& text) {
+  LJ root;
+  std::string why;
+  return parse_lj(text, root, why) && root.kind == LJ::Obj && gens_in(root);
+}
+
+bool play_gens(const Project& project) { return project.level_decl != nullptr && !project.level_text.empty() && kinds_named(project, "gen").empty(); }
+
+const char* const kWorldGensCpp = R"CPP(// The level's catalog generators (keel/biome:relief, keel/flora:scatter, keel/terrain:bridges, ...): placed, never baked.
+// level_start fills them, each with the seed it draws from; each frame hands each one to the app, which runs the
+// generator's C++ port at that seed (keel/platform/level_gens.hpp) and draws what it makes. Nothing a step reads is here,
+// so the game and its digest are the same with them or without. No app hook: nothing is drawn, and nothing changes.
+#define MOLTEN_LEVEL_GENS 1
+struct LevelGen {
+  std::string id, gen, version;
+  // What makes it: its generators.json entry (a kept version's own), or "" when the app picks by gen. `why` says when it
+  // has no C++ port (browser only): the app draws a stand-in box.
+  std::string entry, why;
+  uint32_t seed = 0;            // What it draws from: the scene seed mixed with its id and its own seed, or kept by a lock or a burn.
+  std::string params;           // Its params, as JSON.
+  std::string place;            // region, at or map.
+  std::vector<double> area;     // A rect's x0, y0, x1, y1; a polygon's x, y pairs; a point's x, y. Map cells, x and y.
+  bool polygon = false;
+  double density = -1;          // A scatter's, per 32x32 cells; -1 for none.
+  std::string origin;           // generator, locked or burned.
+};
+inline std::vector<LevelGen>& level_gens() {
+  static std::vector<LevelGen> gens;
+  return gens;
+}
+// The app's: `on(row)` before each piece it draws of the gen at `row`, which a play build's views gate answers (a class
+// view, a pick, sel and cam frame leave pieces out so). A piece `on` refuses isn't drawn.
+inline void (*level_draw_gen)(const LevelGen& gen, size_t row, bool (*on)(size_t row)) = nullptr;
+
+)CPP";
+
+// The runtime's part for a level's catalog generators: what makes each, the seed it draws from, and where it goes.
+const char* const kLevelGensCpp = R"CPP(// The catalog's generators this build knows: each version it can make, the entry that makes it (a kept version's own),
+// whether it has a C++ port, and the catalog's version now. Written from catalog/catalog.json when the game was built.
+struct LevelGenMade {
+  const char* gen;
+  const char* version;
+  const char* entry;
+  bool native;
+};
+inline const std::vector<LevelGenMade>& level_gen_table() {
+  static const std::vector<LevelGenMade> table = {
+@TABLE@  };
+  return table;
+}
+// scene_solve.hpp's mix and fnv: a catalog generator draws from mix(mix(scene seed, fnv(id)), its own seed), as a kind
+// generator does; a level with no scene seed, mix(fnv(id), its own seed).
+inline uint32_t level_gen_fmix(uint32_t h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+inline uint32_t level_gen_mix(uint32_t a, uint32_t b) { return level_gen_fmix(a ^ (b + 0x9e3779b9u + (a << 6) + (a >> 2))); }
+inline uint32_t level_gen_fnv(const std::string& s) {
+  uint32_t h = 2166136261u;
+  for (unsigned char c : s) {
+    h ^= c;
+    h *= 16777619u;
+  }
+  return h;
+}
+// The level's catalog generators, terrain's first: each with what makes it, the seed it draws from now (`given` is the
+// editor's `seed N`, or -1 for the level's own) and where it goes. Empty when it took them, else why not.
+inline std::string level_gens_of(const mol::Json& level, long long given, std::vector<molten_world::LevelGen>& out) {
+  const mol::Json& own = level.at("seed");
+  const bool seeded = given >= 0 || own.kind == mol::Json::Num;
+  const uint32_t base = given >= 0 ? uint32_t(given) : own.kind == mol::Json::Num ? uint32_t(std::strtoull(own.text.c_str(), nullptr, 10)) : 0u;
+  const mol::Json& size = level.at("size");
+  const bool sized = size.items.size() == 2;
+  const auto one = [&](const mol::Json& g, const std::string& id) -> std::string {
+    molten_world::LevelGen x;
+    x.id = id, x.gen = g.at("gen").text, x.version = g.at("version").text;
+    const std::string name = id == "terrain" ? std::string("terrain") : "generator " + id;
+    const uint32_t mine = uint32_t(std::strtoull(g.at("seed").text.c_str(), nullptr, 10));
+    const mol::Json& locked = g.at("locked");
+    if (g.at("from").kind == mol::Json::Obj) {
+      x.seed = mine, x.origin = "burned";
+    } else if (locked.kind == mol::Json::Obj) {
+      const mol::Json& s = locked.at("seed");
+      x.seed = s.kind == mol::Json::Num ? level_gen_mix(level_gen_mix(uint32_t(std::strtoull(s.text.c_str(), nullptr, 10)), level_gen_fnv(id)), mine) : level_gen_mix(level_gen_fnv(id), mine);
+      x.origin = "locked";
+    } else {
+      x.seed = seeded ? level_gen_mix(level_gen_mix(base, level_gen_fnv(id)), mine) : level_gen_mix(level_gen_fnv(id), mine);
+      x.origin = "generator";
+    }
+    x.params = g.has("params") ? level_json_text(g.at("params")) : std::string("{}");
+    if (g.has("region")) {
+      const std::string r = g.at("region").text;
+      bool found = false;
+      for (const mol::Json& reg : level.at("regions").items) {
+        if (reg.at("name").text != r) continue;
+        found = true, x.place = "region", x.polygon = reg.has("polygon");
+        for (const mol::Json& p : reg.at(x.polygon ? "polygon" : "rect").items) {
+          if (p.kind == mol::Json::Arr) {
+            for (const mol::Json& q : p.items) x.area.push_back(q.number());
+          } else {
+            x.area.push_back(p.number());
+          }
+        }
+      }
+      if (!found) return name + "'s region " + r + " isn't in the level";
+    } else if (g.at("at").items.size() == 2) {
+      x.place = "at", x.area = {g.at("at").items[0].number(), g.at("at").items[1].number()};
+    } else {
+      x.place = "map", x.area = {0, 0, sized ? size.items[0].number() : 0.0, sized ? size.items[1].number() : 0.0};
+    }
+    x.density = g.has("density") ? g.at("density").number() : -1;
+    // What makes this version: the row of the version the level pinned when the build was made (the catalog's, or one
+    // generators.json keeps, MOL0807 as a notice), or "*" for a generator it didn't place, today's entry. Another version
+    // of a pinned one isn't what this build was checked for: a live level with it is refused, MOL0807, until a rebuild.
+    const LevelGenMade* made = nullptr;
+    std::string versions;
+    bool known = false;
+    for (const LevelGenMade& m : level_gen_table()) {
+      if (m.gen != x.gen) continue;
+      known = true;
+      if (m.version == x.version || std::string(m.version) == "*") made = &m;
+      versions += std::string(versions.empty() ? "" : ", ") + m.version;
+    }
+    if (made != nullptr) {
+      x.entry = made->entry;
+      if (!made->native) x.why = x.gen + " has no C++ port: it runs in the browser only";
+    } else if (known) {
+      return name + " is " + x.gen + " version " + x.version + ", and this build makes it only at " + versions + ", the version its level pinned when it was built (MOL0807): `molten level check` says whether anything makes " + x.version + ", and a rebuild takes it";
+    } else if (!level_gen_table().empty()) {
+      return name + " is " + x.gen + ", and the catalog this build was made with has no generator by that name (MOL0806)";
+    }
+    out.push_back(std::move(x));
+    return "";
+  };
+  const mol::Json& terrain = level.at("terrain");
+  if (terrain.kind == mol::Json::Obj && terrain.has("gen")) {
+    if (std::string why = one(terrain, "terrain"); !why.empty()) return why;
+  }
+  for (const mol::Json& g : level.at("gens").items) {
+    if (g.at("gen").text.find(':') == std::string::npos) continue;
+    if (std::string why = one(g, g.at("id").text); !why.empty()) return why;
+  }
+  return "";
+}
+
+)CPP";
+
 const char* const kWorldShapesCpp = R"CPP(// The level's shapes: things of kind "shape", each a packages/shapes node (a ShapeNode or an OpNode, as JSON) at its
 // level spot, x and y of the map on x and z. level_start fills them; each frame hands each one to the app, which meshes
 // it (keel::shapes::mesh_of, or @keel-engine/shapes' meshOf) and draws it. No app hook: nothing is drawn, and nothing changes.
@@ -2596,7 +2870,7 @@ inline void (*level_draw_shape)(const std::string& key, const mol::Vec3& at, con
 
 )CPP";
 
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on) {
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on, bool gens_on) {
   std::string delim = "MOLLEVEL";
   while (text.find(")" + delim + "\"") != std::string::npos) delim += "_";
   std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
@@ -2662,8 +2936,8 @@ inline std::string level_start(World* w, const std::string& text) {
   LJ root;
   std::string why;
   parse_lj(text, root, why);
-  const bool scene = scene_level(text), shapes = shapes_on || shapes_in(root);
-  if (!scene && !shapes) return out;
+  const bool scene = scene_level(text), shapes = shapes_on || shapes_in(root), gens = gens_on || gens_in(root);
+  if (!scene && !shapes && !gens) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
     if (at != std::string::npos) out.replace(at, from.size(), to);
@@ -2684,8 +2958,16 @@ inline std::string level_start(World* w, const std::string& text) {
     prelude += "inline std::string level_walk_sig(const mol::Json& level) {\n  for (const mol::Json& l : level.at(\"terrain\").at(\"layers\").items) {\n    if (l.at(\"name\").text != \"walk\") continue;\n    std::string sig = (l.has(\"fill\") ? l.at(\"fill\").text : std::string(\"0\")) + \";\";\n    for (const mol::Json& c : l.at(\"chunks\").items) {\n      if (c.at(\"at\").items.size() == 2) sig += c.at(\"at\").items[0].text + \",\" + c.at(\"at\").items[1].text + \",\" + c.at(\"digest\").text + \";\";\n    }\n    return sig;\n  }\n  return \"\";\n}\n\n";
     swap("  std::vector<std::pair<std::string, mol::Json>> spawns;\n", "  if (level_walk_sig(level) != " + json_string(walk_sig(root)) + ") return \"its walk layer isn't the one this build was made with: a walk change takes a rebuild\";\n  std::vector<std::pair<std::string, mol::Json>> spawns;\n");
   }
-  if (shapes) {
-    prelude += "// A shape's node as JSON text, for the app's mesher.\ninline std::string level_json_text(const mol::Json& j) {\n  std::string out;\n  switch (j.kind) {\n    case mol::Json::Null: return \"null\";\n    case mol::Json::Bool: return j.yes ? \"true\" : \"false\";\n    case mol::Json::Num: return j.text;\n    case mol::Json::Str:\n      out = \"\\\"\";\n      for (char c : j.text) out += c == '\"' || c == '\\\\' ? std::string(\"\\\\\") + c : std::string(1, c);\n      return out + \"\\\"\";\n    case mol::Json::Arr:\n      for (const mol::Json& i : j.items) out += (out.empty() ? \"\" : \",\") + level_json_text(i);\n      return \"[\" + out + \"]\";\n    case mol::Json::Obj:\n      for (const auto& [k, v] : j.fields) out += (out.empty() ? \"\" : \",\") + level_json_text(mol::Json{mol::Json::Str, false, k, {}, {}}) + \":\" + level_json_text(v);\n      return \"{\" + out + \"}\";\n  }\n  return out;\n}\n\n";
+  if (shapes || gens) {
+    prelude += "// A shape's node or a generator's params as JSON text, for the app.\ninline std::string level_json_text(const mol::Json& j) {\n  std::string out;\n  switch (j.kind) {\n    case mol::Json::Null: return \"null\";\n    case mol::Json::Bool: return j.yes ? \"true\" : \"false\";\n    case mol::Json::Num: return j.text;\n    case mol::Json::Str:\n      out = \"\\\"\";\n      for (char c : j.text) out += c == '\"' || c == '\\\\' ? std::string(\"\\\\\") + c : std::string(1, c);\n      return out + \"\\\"\";\n    case mol::Json::Arr:\n      for (const mol::Json& i : j.items) out += (out.empty() ? \"\" : \",\") + level_json_text(i);\n      return \"[\" + out + \"]\";\n    case mol::Json::Obj:\n      for (const auto& [k, v] : j.fields) out += (out.empty() ? \"\" : \",\") + level_json_text(mol::Json{mol::Json::Str, false, k, {}, {}}) + \":\" + level_json_text(v);\n      return \"{\" + out + \"}\";\n  }\n  return out;\n}\n\n";
+  }
+  if (gens) {
+    // The seed `seed N` sets: the scene's own, or one of its own for a level with no scene.
+    if (!scene) prelude += "// The seed the editor's `seed N` set, or -1 for the level's own: the catalog's generators draw from it.\ninline long long& level_seed_given() {\n  static long long seed = -1;\n  return seed;\n}\n";
+    std::string table = kLevelGensCpp;
+    table.replace(table.find("@TABLE@"), 7, gen_table_cpp(path, root));
+    prelude += table;
+    swap("  std::vector<std::pair<std::string, mol::Json>> spawns;\n", "  std::vector<molten_world::LevelGen> gens;\n  if (std::string why = level_gens_of(level, level_seed_given(), gens); !why.empty()) return why;\n  std::vector<std::pair<std::string, mol::Json>> spawns;\n");
   }
   swap("// Spawns each placed thing, in the level's order.", prelude + "// Spawns each placed thing, in the level's order.");
   std::string loop = scene ? "  std::vector<std::string> notes;\n  const std::vector<mol::Json> things = mol_scene::scene_things(level, level_seed_given(), level_walk(), notes);\n" : "  const std::vector<mol::Json>& things = level.at(\"things\").items;\n";
@@ -2693,7 +2975,7 @@ inline std::string level_start(World* w, const std::string& text) {
   loop += "  for (const mol::Json& t : things) {\n    const std::string kind = t.at(\"kind\").text, name = kind + \" \" + t.at(\"key\").text;\n";
   if (shapes) loop += "    if (kind == \"shape\") {\n      const mol::Json& at = t.at(\"at\");\n      const bool two = at.items.size() == 2;\n      shapes.push_back({t.at(\"key\").text, mol::Vec3{two ? at.items[0].number() : 0.0, 0.0, two ? at.items[1].number() : 0.0}, level_json_text(t.at(\"fields\").at(\"node\"))});\n      continue;\n    }\n";
   swap("  for (const mol::Json& t : level.at(\"things\").items) {\n    const std::string kind = t.at(\"kind\").text, name = kind + \" \" + t.at(\"key\").text;\n", loop);
-  swap("  if (w != nullptr) {\n    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n", std::string("  if (w != nullptr) {\n") + (scene ? "    level_notes() = notes;\n" : "") + (shapes ? "    molten_world::level_shapes() = shapes;\n" : "") + "    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n");
+  swap("  if (w != nullptr) {\n    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n", std::string("  if (w != nullptr) {\n") + (scene ? "    level_notes() = notes;\n" : "") + (shapes ? "    molten_world::level_shapes() = shapes;\n" : "") + (gens ? "    molten_world::level_gens() = gens;\n" : "") + "    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n");
   return out;
 }
 
@@ -2716,6 +2998,21 @@ extern "C" const char* keel_seed(long long seed) {
   line.clear();
   for (const std::string& n : notes) line += "; nothing fits " + n;
   return line.c_str();
+}
+)CPP";
+
+const char* const kGenSeedLinkCpp = R"CPP(
+// The scene seed for a level whose only generators are the catalog's: `seed N` on the editor link. The next fresh start
+// plays from tick 0 with each of them drawing from N (level_gens_of); it places no things, so nothing fails to fit.
+#define MOLTEN_SCENE_SEED 1
+extern "C" long long keel_level_seed() {
+  mol::JsonReader reader(molten_game::level_text());
+  const mol::Json level = reader.value();
+  return level.at("seed").kind == mol::Json::Num ? level.at("seed").whole() : -1;
+}
+extern "C" const char* keel_seed(long long seed) {
+  molten_game::level_seed_given() = seed;
+  return "";
 }
 )CPP";
 

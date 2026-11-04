@@ -1,0 +1,12 @@
+// pass: no diagnostics
+module fix.main
+
+use fix.far
+
+kind Counter {
+  key id: u32
+  var ticks: i32 = 0
+  rule count {
+    ticks = min(1000, ticks + 1)
+  }
+}

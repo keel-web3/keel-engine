@@ -7,6 +7,8 @@
 #include "target.hpp"
 #include "tunables.hpp"
 #include "level.hpp"
+#include "cameras.hpp"
+#include "ui_layer.hpp"
 
 #include <unistd.h>
 
@@ -156,6 +158,8 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   files["molten.hpp"] = kRuntimeHeader;
   files["molten_run.hpp"] = kRunHeader;
   files["molten_world.hpp"] = world;
+  const bool ui = on_ui_layer(project);
+  if (ui) files["molten_ui.hpp"] = kUiHeader;
   files["molten_game.hpp"] = game_header(order, lowered, play);
   for (Module* m : order) files[m->short_name + ".hpp"] = lowered[m].header;
   std::string main_text = std::string(probe ? "#define MOLTEN_PROBE 1\n" : "") + "#include \"molten_game.hpp\"\n";
@@ -176,7 +180,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
       std::error_code ec;
       const fs::path folder = fs::absolute(fs::path(entry), ec).parent_path();
       const fs::path built = fs::absolute(fs::path(project.level_path), ec).lexically_relative(folder);
-      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : "") +
+      // `seed N` reaches a level's generators: the scene's, else, in a build that carries catalog generators, theirs alone.
+      const bool gens_seed = !scene_level(project.level_text) && (gens_level(played_level(project)) || play_gens(project));
+      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : gens_seed ? kGenSeedLinkCpp : "") +
                                        level_link_places_cpp(built.empty() ? project.level_path : built.generic_string());
       main_text += "#include \"molten_level_link.hpp\"\n";
     }
@@ -207,7 +213,19 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
-  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
+  // The game's cameras (M16): the rig in the World, run after each tick; a play build's link for the editor. None, byte for
+  // byte, for a game with no camera line.
+  std::string run_main = kRunMain, cam_link;
+  if (const CameraPlan cams = camera_plan(project, nullptr); cams.any()) {
+    files["molten_camera.hpp"] = camera_cpp(cams);
+    camera_into_cpp(cams, files["molten_world.hpp"], files["molten_game.hpp"], run_main);
+    if (play) {
+      files["molten_camera_link.hpp"] = camera_link_cpp(cams);
+      cam_link = "#include \"molten_camera_link.hpp\"\n";
+      out.cameras = cameras_json(cams, base_name(entry));
+    }
+  }
+  files["game.cpp"] = main_text + ui_run_main(run_main, ui) + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }
@@ -614,8 +632,18 @@ int run_snapshot(const Args& a) {
   Slice slice;
   JsonValue replay;
   std::string file;
+  const std::string level = a.opt("level");
+  if (!level.empty()) {
+    std::error_code ec;
+    if (!fs::is_regular_file(level, ec)) return tool_error(Code::MOL0801, level, "there's no level at " + level, a.json);
+    g_level_path = level;
+    g_level_taken = false;
+  }
   int code = open_run(a, slice, replay, file);
+  const bool taken = g_level_taken;
+  g_level_path.clear();
   if (code != -1) return code;
+  if (!level.empty() && !taken) return usage("--level starts the game on another level, and this game has no `level` line", a.json);
   std::string path = !a.opt("replay").empty() ? (a.plain.empty() ? "" : a.plain[0]) : (a.plain.size() > 1 ? a.plain[1] : "");
   long long frame = std::strtoll(a.opt("frame", std::to_string(replay.num("frames"))).c_str(), nullptr, 10);
   if (frame > replay.num("frames")) {

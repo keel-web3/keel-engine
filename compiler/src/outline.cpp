@@ -61,6 +61,11 @@ const char* kind_name(DK kind) {
     case DK::Part: return "part";
     case DK::Entry: return "show";
     case DK::Override: return "override";
+    case DK::Theme: return "theme";
+    case DK::Style: return "style";
+    case DK::Widget: return "widget";
+    case DK::UiOn: return "on";
+    default: break;
   }
   return "";
 }

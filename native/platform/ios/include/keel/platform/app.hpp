@@ -79,6 +79,11 @@ class App {
       hi[i]. The editor calls it with keel_view_only set, so it's one object's triangles. False when it emits none, or the app
       can't say; the editor then frames the object's pos with a radius. */
   virtual bool drawn_box(const double axes[9], double lo[3], double hi[3]) { (void)axes, (void)lo, (void)hi; return false; }
+  /** Where a spot on the game's level (x and y as the level file places things) is in the game's world, for what the editor
+      says is there: a level shape's `pos` in `objects`, and so where `cam frame` looks when it has no triangles. A game that
+      draws its level's things somewhere else, as one that lays the level's map over its own world does, says where; any
+      placed level thing the engine lists goes through it. By default the level lies on the ground: (x, 0, y). */
+  virtual void level_to_world(double x, double y, double out[3]) { out[0] = x, out[1] = 0, out[2] = y; }
 };
 
 /** Defined by the game. `replay` is empty when it's played by hand. */

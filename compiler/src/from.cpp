@@ -452,6 +452,13 @@ DeclP clone_decl(const Decl& d) {
   c->base = d.base;
   c->base_span = d.base_span;
   c->how = d.how;
+  c->ui_on = d.ui_on;
+  c->ui_anchor = d.ui_anchor;
+  c->ui_panel = d.ui_panel;
+  c->size_w = d.size_w;
+  c->size_h = d.size_h;
+  c->count = d.count;
+  c->width = maybe(d.width);
   return c;
 }
 

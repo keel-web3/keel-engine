@@ -302,6 +302,36 @@ DeclP Parser::screen_decl() {
   d->name = expect_ident("a screen name");
   d->span = join(d->span, prev().span);
   d->whole = accept_word("whole");
+  // Where it goes on the UI layer (M17): `on screen ANCHOR`, `on world at V width W`, `on panel "NAME"`, then `size W by H`.
+  if (accept_word("on")) {
+    static const std::set<std::string> anchors = {"top_left", "top", "top_right", "left", "middle", "right", "bottom_left", "bottom", "bottom_right"};
+    d->ui_on = expect_ident("screen, world or panel");
+    if (d->ui_on == "screen") {
+      if (cur().kind == Tok::Ident && anchors.count(cur().text) != 0) {
+        d->ui_anchor = cur().text;
+        advance();
+      }
+    } else if (d->ui_on == "world") {
+      if (!accept_word("at")) fail(Code::MOL0110, cur().span, "a world screen says where: `on world at vec3(0, 2, 0) width 3`");
+      d->at = expression();
+      if (accept_word("width")) d->width = expression();
+    } else if (d->ui_on == "panel") {
+      if (cur().kind != Tok::Str) unexpected("the panel's name, as `on panel \"monitor\"`");
+      d->ui_panel = cur().text;
+      advance();
+    } else {
+      fail(Code::MOL0110, prev().span, "a screen goes `on screen`, `on world` or `on panel`");
+    }
+  }
+  if (accept_word("size")) {
+    if (cur().kind != Tok::Int) unexpected("the screen's width in layer units");
+    d->size_w = cur().text;
+    advance();
+    if (!accept_word("by")) fail(Code::MOL0110, cur().span, "size reads `size 400 by 240`");
+    if (cur().kind != Tok::Int) unexpected("the screen's height in layer units");
+    d->size_h = cur().text;
+    advance();
+  }
   if (accept_word("when")) d->cond = expression();
   members(*d, Scope::Screen);
   return d;
@@ -512,10 +542,46 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
     field_inits(d->fields);
     return d;
   }
+  if (word == "cameras" && !stub && next_token().kind == Tok::Ident) {
+    // `cameras follow, orbit`: the camera kinds this game can use (M16), as molten.json's "cameras" says them.
+    advance();
+    DeclP d = make_decl(DK::Cameras);
+    d->names.push_back(expect_ident("a camera kind"));
+    while (accept(",")) d->names.push_back(expect_ident("a camera kind"));
+    d->span = join(d->span, prev().span);
+    return d;
+  }
+  if (word == "camera" && !stub && next_token().kind == Tok::Ident) {
+    // `camera NAME KIND [on TARGET] [when COND] [blend N [EASE] | cut] [read] { FIELD: VALUE }`: one camera (M16).
+    advance();
+    DeclP d = make_decl(DK::Camera);
+    d->name = expect_ident("a camera's name");
+    d->label = expect_ident("a camera kind: follow, orbit, first_person, third_person, top_down, side_scroller, iso, rts, rail or cinematic");
+    if (accept_word("on")) d->target = postfix();
+    if (accept_word("when")) d->cond = expression();
+    if (accept_word("blend")) {
+      d->every = postfix();
+      if (cur().kind == Tok::Ident && !is_word("read")) d->bind = expect_ident("an ease: linear, ease_in, ease_out or smooth");
+    } else if (accept_word("cut")) {
+      d->rank = "cut";
+    }
+    d->back = accept_word("read");
+    d->span = join(d->span, prev().span);
+    if (is("{")) field_inits(d->fields);
+    return d;
+  }
   if (word == "kind") { advance(); return block_decl(DK::Kind, Scope::Kind); }
   if (word == "space") { advance(); return block_decl(DK::Space, Scope::Space); }
   if (word == "state") { advance(); return block_decl(DK::State, Scope::State); }
   if (word == "screen") { advance(); return screen_decl(); }
+  if (word == "theme" && next_token().kind == Tok::Punct && next_token().text == "{") {
+    // The game's one theme (M17): `theme { accent = 0xffb347  radius = 8 }`. Each line is a style.
+    DeclP d = make_decl(DK::Theme);
+    advance();
+    d->name = "theme";
+    members(*d, Scope::Theme);
+    return d;
+  }
   if (word == "vector") { advance(); return vector_decl(); }
   if (word == "target") {
     advance();

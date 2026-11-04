@@ -1,0 +1,23 @@
+module fix.far
+
+face Far {
+  hp: i32
+}
+
+kind Thing {
+  key id: u32
+  var hp: i32 = 1
+  join Far { hp }
+
+  rule wear {
+    hp = max(0, hp - 1)
+  }
+}
+
+kind Reader {
+  key id: u32
+  var seen: i32 = 0
+  rule look {
+    seen = min(1000, seen + Far.count)
+  }
+}

@@ -1,0 +1,87 @@
+// The UI layer (M17): a HUD, a pause menu, a dialog, a sign in the world and a monitor panel, over a small game.
+// The layer draws in its own pass after the world's; what a widget fires is an action, so a replay drives it.
+
+module station
+
+event begin { seed: u32 }
+
+theme {
+  accent = 0xffb347
+  radius = 8
+}
+
+state game {
+  var hull: i32 = 100
+  var score: i32 = 0
+  var paused: bool = false
+  var talk: i32 = 1
+  var volume: i32 = 5
+
+  rule wear every 30 {
+    hull = max(hull - 1, 0)
+  }
+
+  rule count {
+    score = score + 1
+  }
+
+  action pause {
+    paused = true
+  }
+
+  action resume {
+    paused = false
+  }
+
+  action louder(by: i32) {
+    volume = min(volume + by, 10)
+  }
+
+  action next {
+    talk = if talk >= 2 { 0 } else { talk + 1 }
+  }
+
+  action hush {
+    talk = 0
+  }
+
+  pause when paused
+}
+
+screen Hud on screen top_left {
+  hud {
+    bar "Hull" = game.hull of 100
+    text "Score {game.score}"
+  }
+  on back = game.pause()
+}
+
+screen Pause on screen when game.paused {
+  title "Paused"
+  note "The station keeps turning."
+  menu {
+    button "Resume" = game.resume()
+    button "Louder" = game.louder(1) off game.volume >= 10
+    tooltip "Volume {game.volume} of 10"
+    button "Back" = game.resume() back
+  }
+}
+
+screen Talk on screen bottom when game.talk > 0 {
+  dialog captain {
+    title "Captain"
+    text if game.talk == 1 { "We dock in ten. Keep the hull in one piece." } else { "Good. Now hold still." }
+    button "Next" = game.next()
+    on back = game.hush()
+  }
+}
+
+screen Sign on world at Vec3(0, 2, -6) width 3.0 size 400 by 200 {
+  title "Dock 7"
+  bar "Air" = game.hull of 100
+}
+
+screen Monitor on panel "monitor" size 400 by 240 {
+  title "Monitor"
+  text "Score {game.score}"
+}
