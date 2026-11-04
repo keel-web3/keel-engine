@@ -194,7 +194,7 @@ export default async function imports({ bin, scratch, check, here }) {
   // --- molten assets, a level thing and the build: an imported model placed in a game. ---
   {
     const game = join(dir, 'game')
-    writeFileSync(join(game, 'molten.json'), JSON.stringify({ entry: 'post.mol', assets: 'art' }, null, 2) + '\n')
+    writeFileSync(join(game, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'post', entry: 'post.mol', assets: 'art' }, null, 2) + '\n')
     writeFileSync(join(game, 'post.mol'), [
       'module post',
       '',

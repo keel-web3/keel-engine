@@ -1281,6 +1281,7 @@ struct Seen {
   long long size = -1;
   long long mtime = 0;
   long long side_mtime = -1;
+  std::string sidecar;  // What it last wrote or read there: an edit is reported against this, not against itself.
 };
 
 long long mtime_of(const fs::path& p) {
@@ -1350,6 +1351,10 @@ int run_watch(const Args& a) {
         if ((long long)fs::file_size(path, ec) != now.size) continue;
       }
       Result r = import_one(path.string(), {}, true);
+      if (r.ok && it != seen.end() && !it->second.sidecar.empty()) {
+        JsonValue prior;
+        if (parse_json(it->second.sidecar, prior)) r.before = prior, r.had = true;
+      }
       if (!r.ok) {
         JsonValue e = event("failed");
         e.set("file") = json_text(rel);
@@ -1373,6 +1378,7 @@ int run_watch(const Args& a) {
         emit(e);
       }
       now.side_mtime = mtime_of(import_sidecar(path.string()));  // Its own write doesn't count as a settings change.
+      read_bytes(import_sidecar(path.string()), now.sidecar);
       seen[rel] = now;
     }
     for (auto it = seen.begin(); it != seen.end();) {
