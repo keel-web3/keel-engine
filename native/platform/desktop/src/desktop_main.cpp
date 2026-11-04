@@ -506,15 +506,14 @@ int main(int argc, char** argv) {
   long long sel_row = 0, sel_at = 0;
   std::string sel_said, sel_id;
   std::string ui_sel;  // `sel ui:ID`: a UI element, outlined by its rect wherever it's shown, held or playing.
-  // The selection's masks, kept while what the held picture shows is the same: the camera, the selection, the tick, the
-  // view's size and colours, and `changed`, counted up by each line that changes the game where it stands (a tuning, a
-  // level, a seed, a class, a place, a state or a tape opened, a tap). Drawn again only when one of those moves, and then
-  // only once it has stayed put for 100 ms: while the camera orbits or a burst of sel lines comes, no outline at all, and
-  // the `sel` replies wait for the frame that draws it.
+  // The selection's ring, kept while what the picture shows is the same: the camera it's drawn from, the selection, the
+  // tick, the view's size and colours, and `changed`, counted up by each line that changes the game where it stands (a
+  // tuning, a level, a seed, a class, a place, a state or a tape opened, a tap). keel_editor::OutlinePace says when it's
+  // drawn again: whole for a new selection and once things stay put, quick every 250 ms while they move (an orbit, the game
+  // playing under a chase camera), so a moving selection keeps its ring. `sel` replies wait for the frame that draws it.
   keel_editor::Ring sel_ring;
-  std::string sel_key, sel_seen;
-  bool sel_has = false;
-  auto sel_still = Clock::now();
+  keel_editor::OutlinePace sel_pace;
+  const auto sel_clock = Clock::now();
   int sel_waiting = 0;
   long long changed = 0;
   struct SceneAsk {
@@ -1275,18 +1274,37 @@ int main(int argc, char** argv) {
         // The object drawn alone against nothing at all is its own pixels (no HUD its show lines put up, no other line's
         // change); the frame without its row says which of them show.
         const int ui_was = keel_ui_shown();
-        const auto outline_of = [&](int kind, long long row) {
+        // Quick (the selection moving): alone and bare only, so no `behind`.
+        const auto outline_of = [&](int kind, long long row, bool quick) {
           if (ui_was == 1) keel_ui_show(0);  // The object's own pixels: the UI layer over it isn't them.
-          keel_view_hide(kind, row);
-          bool ok = drawn(0, 0, 0, without);
+          bool ok = true;
+          if (!quick) {
+            keel_view_hide(kind, row);
+            ok = drawn(0, 0, 0, without);
+          }
           keel_view_only(kind, row);
           ok = ok && drawn(0, 0, 0, alone);
           keel_view_only(-2, 0);
           ok = ok && drawn(0, 0, 0, bare);
           keel_view_only(-1, 0);
           if (ui_was == 1) keel_ui_show(1);
-          return ok && keel_editor::mask_alone(rgba, without, alone, bare, ew, eh, mask, box);
+          static const std::vector<std::uint8_t> none;
+          return ok && keel_editor::mask_alone(quick ? none : rgba, quick ? none : without, alone, bare, ew, eh, mask, box);
         };
+        // The frame's own camera, held for every other draw of it (the outline's and a pick's). A game whose camera is one
+        // of its own show lines (the space game's `show eye` of the player) loses it when keel_view_only or a pick leaves
+        // that line out: those draws would be from no camera at all, so the ring was empty and a pick found the eye line.
+        // In the Scene, or through one of the game's cameras (M16), the camera is already the host's.
+        EditorCamera pin;
+        const bool pinned = !editing && !cam_driven && app->game_camera(pin) && app->view_from(&pin);
+        std::string pin_key;
+        if (pinned) {
+          std::ostringstream k;
+          k.precision(9);
+          for (const double* v : {pin.eye, pin.target, pin.up}) k << v[0] << ' ' << v[1] << ' ' << v[2] << ' ';
+          k << pin.fov;
+          pin_key = k.str();
+        }
         for (const SceneAsk& a : std::exchange(scene_asks, {})) {
           if (a.what == "sel") {
             replies.push_back("sel ");  // Said once the outline is drawn, below.
@@ -1324,32 +1342,31 @@ int main(int argc, char** argv) {
         }
 #endif
 #if !defined(_WIN32)
-        // The selection's outline, in the edit view or the game held paused: the pixels its lines draw, found before the
-        // colours are cut, ringed in orange. Held at another tick, the id is found again: its row may have moved.
+        // The selection's outline, in the edit view, the game held paused and the game playing: the pixels its lines draw,
+        // found before the colours are cut, ringed in orange. At another tick the id is found again: its row may have moved.
         int ringed = 0;
-        const bool held = editing || editor->paused();
-        if (!sel_id.empty() && held && at != sel_at) {
-          const char* text = "";
-          int k = -1;
-          long long r = 0;
-          sel_kind = keel_object_find(sel_id.c_str(), &k, &r, &text) != 0 ? k : -1;  // Not there at this tick: no outline.
-          sel_row = r, sel_at = at;
-          if (sel_kind >= 0) sel_said = text;
-        }
-        std::string key;
-        if (sel_kind >= 0 && held) {
+        std::string key, ident;
+        if (!sel_id.empty()) {
           std::ostringstream k;
-          k << scene_cam.json() << editing << ' ' << sel_kind << ' ' << sel_row << ' ' << at << ' ' << ew << 'x' << eh << ' ' << depth << ' ' << colours << ' ' << changed;
+          k << (pinned ? pin_key : scene_cam.json()) << editing << ' ' << sel_id << ' ' << at << ' ' << ew << 'x' << eh << ' ' << depth << ' ' << colours << ' ' << changed;
           key = k.str();
+          ident = sel_id + ' ' + std::to_string(ew) + 'x' + std::to_string(eh) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
         }
-        if (key != sel_seen) sel_seen = key, sel_still = Clock::now();
-        const bool settled = Clock::now() - sel_still >= std::chrono::milliseconds(100);
-        if (key.empty()) sel_key.clear(), sel_has = false;
-        else if (key != sel_key && settled) {
-          sel_has = outline_of(sel_kind, sel_row), sel_key = key;
-          if (sel_has) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
+        const double now_ms = std::chrono::duration<double, std::milli>(Clock::now() - sel_clock).count();
+        if (const auto how = sel_pace.due(key, ident, now_ms); how != keel_editor::OutlinePace::keep) {
+          if (at != sel_at) {
+            const char* text = "";
+            int k = -1;
+            long long r = 0;
+            sel_kind = keel_object_find(sel_id.c_str(), &k, &r, &text) != 0 ? k : -1;  // Not there at this tick: no outline.
+            sel_row = r, sel_at = at;
+            if (sel_kind >= 0) sel_said = text;
+          }
+          const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
+          if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
+          sel_pace.drawn(how, key, ident, now_ms, ring);
         }
-        const bool selected = sel_has && key == sel_key;
+        const bool selected = sel_pace.ready(ident) && sel_pace.has;
         // A UI element's outline: its rect on the screen layer at this size, while the layer is drawn.
         int ui_rect[4] = {0, 0, 0, 0}, ui_ringed = 0;
         const char* ui_text = "";
@@ -1362,6 +1379,7 @@ int main(int argc, char** argv) {
           for (int y = box_ui[1]; y <= box_ui[3]; y += 1) std::fill_n(&mask[std::size_t(y) * std::size_t(ew) + std::size_t(box_ui[0])], std::max(0, box_ui[2] - box_ui[0] + 1), std::uint8_t(2));
           ui_ring = keel_editor::ring_of(mask, ew, eh, box_ui);
         }
+        if (pinned) app->view_from(nullptr);  // The game's own camera again, for the next frame.
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
@@ -1375,9 +1393,9 @@ int main(int argc, char** argv) {
                        : "Refused sel " + ui_sel + ": " + ui_said;
         }
         sel_waiting += int(std::erase(replies, std::string("sel ")));
-        if (sel_waiting > 0 && (key.empty() || key == sel_key)) replies.insert(replies.end(), std::size_t(std::exchange(sel_waiting, 0)), std::string("sel "));
+        if (sel_waiting > 0 && (key.empty() || sel_pace.ready(ident))) replies.insert(replies.end(), std::size_t(std::exchange(sel_waiting, 0)), std::string("sel "));
         for (std::string& r : replies) {
-          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + (held ? "" : ", \"why\": \"the outline shows in edit mode, or while the game is held paused\"") + ", \"object\": " + sel_said + "}";
+          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + ", \"object\": " + sel_said + "}";
         }
 #endif
         editor->show(rgba, ew, eh, at, recording ? tape_end() : at);

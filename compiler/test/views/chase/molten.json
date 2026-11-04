@@ -1,0 +1,9 @@
+{
+  "schema": "molten-project@2",
+  "name": "chase",
+  "entry": "game.mol",
+  "prefix": "chase",
+  "targets": [
+    "steam-mac"
+  ]
+}

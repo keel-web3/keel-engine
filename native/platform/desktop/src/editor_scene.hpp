@@ -14,8 +14,9 @@
 //   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy. Each value's origin is
 //                               source, tunable or runtime; in a game with a level, what the level sets is level, generator,
 //                               locked or burned (with the level file, kind and key, and the generator or `from` record)
-//   sel ID | sel                outline the object in the edit view, or clear the selection: drawn alone (its draw lines
-//                               only, keel_view_only), so the ring is its own; half orange where something's in front
+//   sel ID | sel                outline the object, in the edit view, held or playing, or clear the selection: drawn alone
+//                               (its draw lines only, keel_view_only, from the frame's own camera), so the ring is its
+//                               own; half orange where something's in front; kept on it as it moves (OutlinePace)
 // Each says one line back in the frame that shows it: `edit {...}`, `cam {...}`, `objects {...}`, `sel {...}`, or
 // `Refused LINE: why`. Ids are the Scene's: `Kind#key` (a kind with a key, as a level thing is kind and key), `Kind@row`,
 // and a state's own name (the graph's id for it). `? X Y` says the same id as "object".
@@ -162,18 +163,59 @@ inline bool mask_alone(const std::vector<std::uint8_t>& full, const std::vector<
   mask.assign(std::size_t(w) * std::size_t(h), 0);
   box[0] = w, box[1] = h, box[2] = -1, box[3] = -1;
   const std::size_t n = std::size_t(w) * std::size_t(h) * 4;
-  if (full.size() != n || without.size() != n || alone.size() != n || bare.size() != n) return false;
+  // Quick (OutlinePace::quick): no `full` and `without`, so every pixel of it counts as one that shows.
+  const bool quick = full.empty() && without.empty();
+  if ((!quick && (full.size() != n || without.size() != n)) || alone.size() != n || bare.size() != n) return false;
   const auto differ = [](const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b, std::size_t i) { return a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2]; };
   for (int y = 0; y < h; y += 1) {
     for (int x = 0; x < w; x += 1) {
       const std::size_t p = std::size_t(y) * std::size_t(w) + std::size_t(x);
       if (!differ(alone, bare, p * 4)) continue;
-      mask[p] = differ(full, without, p * 4) ? 2 : 1;
+      mask[p] = quick || differ(full, without, p * 4) ? 2 : 1;
       box[0] = std::min(box[0], x), box[1] = std::min(box[1], y), box[2] = std::max(box[2], x), box[3] = std::max(box[3], y);
     }
   }
   return box[2] >= 0;
 }
+
+/** When the selection's outline is drawn again. Drawing it whole takes three more draws of the frame (`without`, `alone` and
+    `bare`, mask_alone's), so it's kept, keyed on what the picture shows: the camera the frame is drawn from, the selection,
+    the tick, the view and the game where it stands. `ident` is the selection and the view's size and colours, which the
+    ring's pixels belong to. Each frame `due` says what to draw:
+    - `whole` for a new ident (a `sel`, a resize, a class), so a `sel` reply says at once what's outlined and what's behind,
+      and once the key has stayed put for 100 ms;
+    - `quick` while the key moves (an orbit, a game playing, a chase camera): `alone` and `bare` only, no `behind`, at most
+      once every 250 ms, the last ring painted on the frames between. A moving selection keeps a ring that way for two more
+      draws every fifteen frames at 60 a second, where a whole ring every frame is three more a frame (each draw of the
+      space game with its readback costs about a frame of its own: at 100 ms the orbit's mean went up by 4 ms, a frame in
+      five over 16 ms);
+    - `keep` otherwise: paint the ring as it is.
+    `now` is milliseconds on any clock that only goes forward (the stand-in host's is its frames'). */
+struct OutlinePace {
+  enum Draw { keep, quick, whole };
+  static constexpr double settle_ms = 100, moving_ms = 250;
+  std::string key, seen, ident;  // The key the ring was drawn at, the key last seen, the ident it was drawn for.
+  double seen_at = 0, drawn_at = 0;
+  bool was_whole = false, has = false;
+  Draw due(const std::string& now_key, const std::string& now_ident, double now) {
+    if (now_key.empty()) {
+      key.clear(), seen.clear(), ident.clear(), has = false;
+      return keep;
+    }
+    if (now_key != seen) seen = now_key, seen_at = now;
+    if (now_ident != ident) return whole;
+    if (now_key == key && was_whole) return keep;
+    if (now - seen_at >= settle_ms) return whole;
+    if (now_key == key) return keep;
+    return now - drawn_at >= moving_ms ? quick : keep;
+  }
+  /** After a `due` draw: what it was drawn at, and whether the object drew anything (a ring to paint). */
+  void drawn(Draw how, const std::string& at_key, const std::string& at_ident, double now, bool ring) {
+    key = at_key, ident = at_ident, drawn_at = now, was_whole = how == whole, has = ring;
+  }
+  /** A ring for this ident is drawn: paint it, and a `sel` waiting on it can be said. */
+  bool ready(const std::string& now_ident) const { return !now_ident.empty() && now_ident == ident; }
+};
 
 /** The selection's outline: each pixel within two of the mask that isn't in it, `full` next to a part of it that shows,
     `half` next only to parts something covers. Only the box (mask_alone's) and two around it are looked at. */
