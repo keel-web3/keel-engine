@@ -259,6 +259,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
 
   function stop() {
     run += 1
+    watcher?.close()
+    watcher = null
     const was = running
     running = null
     was?.stop()
@@ -267,8 +269,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   }
 
   // What a running game prints goes to the Console: stdout as it is, stderr as warnings, and how it ended.
-  function talk(child, id) {
-    lines(child.stdout, (text) => log({ from: id, kind: 'game', text }))
+  function talk(child, id, hear) {
+    lines(child.stdout, (text) => { hear?.(text); log({ from: id, kind: 'game', text }) })
     lines(child.stderr, (text) => log({ from: id, kind: 'warn', text }))
     child.on('exit', (code, signal) => {
       if (signal === 'SIGTERM' || signal === 'SIGKILL') log({ from: id, kind: 'info', text: 'Stopped' })
@@ -329,8 +331,20 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     fs.rmSync(saves, { recursive: true, force: true })
     const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...(watching ? {} : { KEEL_NO_REPLAY: '1' }), KEEL_PACE: 'live', KEEL_EDITOR_FRAMES: frames, KEEL_SAVE_DIR: saves } })
     child.stdin.on('error', () => {})
-    talk(child, id)
-    const me = { id, frames, send: (line) => { if (!child.stdin.destroyed) child.stdin.write(line + '\n') }, stop: () => { child.stdin.end(); child.kill() } }
+    const ears = []
+    talk(child, id, (text) => { for (const e of ears.splice(0)) e(text) })
+    const me = {
+      id, frames, app, paused: false,
+      send: (line) => { if (/^p [01]$/.test(line)) me.paused = line === 'p 1'; if (!child.stdin.destroyed) child.stdin.write(line + '\n') },
+      /** The game's first line on stdout that matches, or '' after `ms`. */
+      until: (re, ms = 5000) => new Promise((ok) => {
+        const done = setTimeout(() => ok(''), ms)
+        const ear = (text) => { if (re.test(text)) { clearTimeout(done); ok(text) } else ears.push(ear) }
+        ears.push(ear)
+      }),
+      exited: new Promise((ok) => child.on('exit', ok)),
+      stop: () => { child.stdin.end(); child.kill() },
+    }
     child.on('exit', () => { if (running === me) { running = null; tell({ id, state: 'stopped' }) } })
     return me
   }
@@ -390,7 +404,10 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     const dir = path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
-    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(!inView && fs.existsSync(replay) ? ['--replay', replay] : [])], id)
+    const builder = list.find((x) => x.id === id).builder
+    // Played inside the editor, a game is built to take a changed number as it runs (`v`); shipping builds never are.
+    const tunable = !build && !watching && builder.startsWith('desktop') && process.platform === 'darwin'
+    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(!inView && fs.existsSync(replay) ? ['--replay', replay] : []), ...(tunable ? ['--play'] : [])], id)
     if (mine !== run) { log({ from: id, kind: 'info', text: 'Build stopped' }); return { error: 'Stopped' } }
     const took = ((Date.now() - began) / 1000).toFixed(1)
     if (!r.ok) {
@@ -403,7 +420,6 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       return { error: why(r) }
     }
     log({ from: id, kind: 'info', text: `Built in ${took} s: ${r.rom}` })
-    const builder = list.find((x) => x.id === id).builder
     let got
     if (builder === 'browser') {
       // No input tape yet: the game runs on its own for an hour of ticks.
@@ -429,7 +445,174 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
     tell({ id, state: 'playing', frames: got.frames ?? null, replay: watching, pixel: !!got.pixel })
+    if (got.app && !watching) { got.tune = tunablesOf(r, entry); watchGame(id, entry) }
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
+  }
+
+  // A change to the game while it plays inside the editor reaches it with no restart by hand: the game is built again
+  // beside the running one, and the new build starts on the same tape at the same tick, paused or not as it was. A build
+  // that fails leaves the old game playing and says why.
+  let watcher = null
+  let applying = null
+  function watchGame(id, entry) {
+    watcher?.close()
+    let wait = null
+    try {
+      watcher = fs.watch(path.dirname(entry), { recursive: true }, (_kind, name) => {
+        if (!name || !/\.mol$/.test(name)) return
+        clearTimeout(wait)
+        wait = setTimeout(() => apply(id, entry), 300) // an editor's save is often a few writes
+      })
+    } catch { watcher = null }
+  }
+  /** The tick the game shows, from its frame header. */
+  function tickOf(frames) {
+    try {
+      const fd = fs.openSync(frames, 'r'), head = Buffer.alloc(20)
+      fs.readSync(fd, head, 0, 20, 0)
+      fs.closeSync(fd)
+      return head.readUInt32LE(12)
+    } catch { return 0 }
+  }
+  // A number patch: when all that changed in the game's source is the value of numbers the build left tunable, the playing
+  // game takes the new values (`v`) and goes back to the same tick (`g`), with no build. Anything else builds again.
+  const molsIn = (dir, into = {}) => {
+    for (const e of ls(dir)) {
+      const f = path.join(dir, e)
+      if (e.endsWith('.mol')) into[f] = fs.readFileSync(f, 'utf8')
+      else if (!e.startsWith('.') && e !== 'node_modules' && fs.statSync(f).isDirectory()) molsIn(f, into)
+    }
+    return into
+  }
+  /** What the build says can change as it runs, and the source as it was built, to tell a number patch from the rest. */
+  function tunablesOf(r, entry) {
+    let t
+    try { t = JSON.parse(fs.readFileSync(r.tunables, 'utf8')) } catch { return null }
+    const root = path.dirname(entry), at = new Map()
+    for (const x of t.tunables ?? []) at.set(`${path.resolve(root, x.file)}:${x.line}`, { ...x })
+    const texts = molsIn(root)
+    for (const f of new Set([...at.values()].map((x) => path.resolve(root, x.file)))) if (!(f in texts)) try { texts[f] = fs.readFileSync(f, 'utf8') } catch {}
+    return { root, at, texts }
+  }
+  /** The numbers whose values changed, if nothing else did: [{ key, value }], [] for no change, null for more than numbers. */
+  function numbersOnly(t) {
+    const now = molsIn(t.root)
+    for (const f of Object.keys(t.texts)) if (!(f in now)) try { now[f] = fs.readFileSync(f, 'utf8') } catch { return null }
+    if (Object.keys(now).length !== Object.keys(t.texts).length) return null
+    const out = []
+    for (const [f, text] of Object.entries(now)) {
+      if (text === t.texts[f]) continue
+      const a = t.texts[f]?.split('\n'), b = text.split('\n')
+      if (!a || a.length !== b.length) return null
+      for (let i = 0; i < a.length; i += 1) {
+        if (a[i] === b[i]) continue
+        const x = t.at.get(`${f}:${i + 1}`)
+        const at = x ? a[i].indexOf(x.written, a[i].indexOf('=') + 1) : -1
+        if (at < 0) return null
+        const head = a[i].slice(0, at), tail = a[i].slice(at + x.written.length)
+        if (!b[i].startsWith(head) || !b[i].endsWith(tail) || b[i].length < head.length + tail.length) return null
+        const value = b[i].slice(head.length, b[i].length - tail.length).trim()
+        if (!/^-?(0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9_]+)?([eE][-+]?[0-9]+)?)$/.test(value)) return null
+        out.push({ key: x.key, name: x.name, value, x })
+      }
+    }
+    t.next = now
+    return out
+  }
+  async function retune(was, numbers, began) {
+    const id = was.id
+    for (const n of numbers) {
+      const said = was.until(/^(Tuned|Refused v) /)
+      was.send(`v ${n.key} ${n.value}`)
+      const text = await said
+      if (!/^Tuned/.test(text)) {
+        log({ from: id, kind: 'info', text: `${n.name} can't change as the game runs${text ? ` (${text.replace(/^Refused v \S+ \S+: /, '')})` : ''}, so it's built again` })
+        return { error: 'refused' }
+      }
+    }
+    const tick = tickOf(was.frames)
+    const there = was.until(/^tick \d+ /)
+    was.send(`g ${tick}`)
+    was.send('d') // answered once the jump is done, in the same frame
+    await there
+    for (const n of numbers) n.x.written = n.value
+    was.tune.texts = was.tune.next
+    const took = (Date.now() - began) / 1000
+    log({ from: id, kind: 'info', text: `Changed ${numbers.map((n) => `${n.name} to ${n.value}`).join(', ')} in ${Math.round(took * 1000)} ms: back at tick ${tick}` })
+    tell({ id, state: 'playing', frames: was.frames, applied: { tick, took, tuned: numbers.map((n) => n.name) } })
+    return { ok: true, tick, took, tuned: true }
+  }
+  async function apply(id, entry) {
+    if (applying) { applying.again = true; return applying.done }
+    const was = running
+    if (!was?.app || was.id !== id) return { error: 'Only a game playing inside the editor takes changes as it runs' }
+    const job = { again: false }
+    applying = job
+    job.done = (async () => {
+      const mine = run, began = Date.now()
+      const numbers = was.tune && numbersOnly(was.tune)
+      if (numbers && !numbers.length) return { ok: true } // saved, but nothing in it changed
+      if (numbers) {
+        const tuned = await retune(was, numbers, began)
+        if (tuned.ok || mine !== run || running !== was) return tuned
+      }
+      tell({ id, state: 'playing', frames: was.frames, applying: true })
+      log({ from: id, kind: 'info', text: `The game changed: building it again while it plays` })
+      const next = path.join(userData, 'play', `${id}-next`)
+      fs.rmSync(next, { recursive: true, force: true })
+      fs.mkdirSync(next, { recursive: true })
+      const replay = replayOf(entry, id)
+      const r = await molten(['build', '--target', id, entry, '-o', next, ...(fs.existsSync(replay) ? ['--replay', replay] : []), '--play'], id)
+      if (mine !== run || running !== was) return { error: 'Stopped' }
+      if (!r.ok) {
+        for (const d of r.diagnostics ?? [{ message: why(r) }]) log({ from: id, kind: 'error', text: d.message, code: d.code, at: d.file ? `${path.basename(d.file)}${d.span?.line ? `:${d.span.line}` : ''}` : '' })
+        log({ from: id, kind: 'error', text: 'Can\'t apply the change, so the game plays on as it was' })
+        tell({ id, state: 'playing', frames: was.frames, applied: { error: why(r) } })
+        return { error: why(r) }
+      }
+      // What's been played, and where: the new build takes the same tape to the same tick.
+      const tape = path.join(userData, 'play', `${id}-resume.tape`)
+      fs.rmSync(tape, { force: true })
+      const saved = was.until(/^(Saved|Couldn't save) the tape/)
+      was.send(`w ${tape}`)
+      if (!/^Saved the tape/.test(await saved)) {
+        log({ from: id, kind: 'error', text: 'Can\'t apply the change: the game didn\'t save its tape' })
+        tell({ id, state: 'playing', frames: was.frames, applied: { error: 'the game didn\'t save its tape' } })
+        return { error: 'no tape' }
+      }
+      const tick = tickOf(was.frames) // read once the tape is saved: a game that's playing has gone on meanwhile
+      if (mine !== run || running !== was) return { error: 'Stopped' }
+      running = null // the old game's exit isn't a stop
+      was.stop()
+      await was.exited
+      const dir = path.join(userData, 'play', id)
+      fs.rmSync(dir, { recursive: true, force: true })
+      fs.renameSync(next, dir)
+      const now = inEditor(id, path.join(dir, path.relative(next, r.rom)))
+      if (now.error) { tell({ id, state: 'failed', message: now.error }); return now }
+      now.tune = tunablesOf({ tunables: r.tunables && path.join(dir, path.relative(next, r.tunables)) }, entry)
+      running = now
+      // One at a time: the game reads a seek before a tape in the same frame, so it goes to the tick once the tape is in.
+      // Paused first: a game that plays on records over the tape it just opened.
+      const opened = now.until(/^(Opened|Couldn't open) the tape/, 30000)
+      now.send('p 1')
+      now.send(`l ${tape}`)
+      if (!/^Opened/.test(await opened)) {
+        log({ from: id, kind: 'error', text: 'The changed game started, but didn\'t take the tape: it plays from the start' })
+        tell({ id, state: 'playing', frames: now.frames, applied: { error: 'the changed game didn\'t take the tape' } })
+        return { error: 'no tape' }
+      }
+      now.send(`g ${tick}`)
+      now.send(was.paused ? 'p 1' : 'p 0')
+      const took = (Date.now() - began) / 1000
+      log({ from: id, kind: 'info', text: `Applied the change in ${took.toFixed(1)} s: back at tick ${tick}` })
+      tell({ id, state: 'playing', frames: now.frames, applied: { tick, took } })
+      return { ok: true, tick, took }
+    })()
+    try { return await job.done } finally {
+      applying = null
+      if (job.again && running?.app) apply(id, entry) // changed again while building: once more, with the newest
+    }
   }
 
   // Tapes of play, kept with the project so a run can be played again: a bug, a speedrun, a test.
@@ -462,6 +645,34 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (!t) return { error: `No tape called ${name} for this target` }
     running.send(`l ${t.file}`)
     return { ok: true }
+  }
+
+  // A moment worth coming back to: a saved tape and a tick on it, kept in tapes/moments.json by name.
+  const momentsFile = () => path.join(tapeDir(), 'moments.json')
+  const moments = () => { try { return JSON.parse(fs.readFileSync(momentsFile(), 'utf8')) } catch { return [] } }
+  async function keepMoment() {
+    if (!running?.until) return { error: 'Play inside the editor first' }
+    const tick = tickOf(running.frames)
+    const saved = running.until(/^(Saved|Couldn't save) the tape/)
+    const s = saveTape()
+    if (s.error) return s
+    if (!/^Saved the tape/.test(await saved)) return { error: 'the game didn\'t save its tape' }
+    const name = `${s.name} at tick ${tick}`
+    fs.writeFileSync(momentsFile(), JSON.stringify([...moments().filter((m) => m.name !== name), { name, tape: s.name, tick }], null, 2) + '\n')
+    return { ok: true, name }
+  }
+  /** Opens the moment's tape, paused, then goes to its tick once the tape is in. */
+  async function openMoment(name) {
+    const m = moments().find((x) => x.name === name)
+    if (!m) return { error: `No moment called ${name}` }
+    if (!running?.until) return { error: 'Play inside the editor first' }
+    const opened = running.until(/^(Opened|Couldn't open) the tape/, 30000)
+    running.send('p 1')
+    const r = openTape(m.tape)
+    if (r.error) return r
+    if (!/^Opened/.test(await opened)) return { error: `the game didn't take the tape ${m.tape}` }
+    running.send(`g ${m.tick}`)
+    return { ok: true, tick: m.tick }
   }
 
   /** The target that plays inside the editor: the project's default if it can, else the first desktop one. */
@@ -521,7 +732,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const forget = () => { list = null }
   const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
 
-  return { targets, art, set, start, stop, watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, apply: () => (running?.app ? apply(running.id, entryFile(read())) : { error: 'Only a game playing inside the editor takes changes as it runs' }), watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, moments, keepMoment, openMoment, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }

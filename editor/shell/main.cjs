@@ -422,6 +422,7 @@ ipcMain.handle('game-snapshot', (_e, frame) => play.snapshot(frame))
 ipcMain.handle('game-support', () => play.support())
 ipcMain.on('play-input', (_e, line) => play.input(line))
 ipcMain.handle('play-stop', () => play.stop())
+ipcMain.handle('play-apply', () => play.apply())
 ipcMain.handle('play-devices', (_e, fresh) => play.devices(fresh))
 ipcMain.handle('play-install', async (_e, id) => { const r = await play.install(id); toUi('play-list', await play.targets()); return r })
 ipcMain.handle('art-get', (_e, id) => play.art(id))
@@ -436,6 +437,9 @@ ipcMain.handle('tester-folder-open', async (_e, id, file) => {
 ipcMain.handle('play-tapes', () => play.tapes())
 ipcMain.handle('play-tape-save', () => play.saveTape())
 ipcMain.handle('play-tape-open', (_e, name) => play.openTape(name))
+ipcMain.handle('play-moments', () => play.moments())
+ipcMain.handle('play-moment-keep', () => play.keepMoment())
+ipcMain.handle('play-moment-open', (_e, name) => play.openMoment(name))
 ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
 // Chooses a project folder with the system's own dialog.
 ipcMain.handle('project-pick', async () => {
