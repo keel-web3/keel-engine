@@ -32,6 +32,7 @@ struct Args {
   bool mark_fail = false;
   bool update = false;
   bool fix = false;  // lint --fix
+  bool play = false;  // build --play: the build the editor plays, with its numbers open to `v` on the editor link
   std::string module, lang, proved;
   std::vector<std::string> include_dirs;
   std::string bad;
@@ -66,6 +67,8 @@ std::string shell_quote(const std::string& s);
 std::string sha256(const std::string& text);
 void lower_all(Project& project, const Reached& reached, std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
 std::string read_file(const std::string& path, bool* ok = nullptr);
+// sha256 of every source a build came from and its host, as a replay stamps it.
+std::string source_digest(const Project& project, const std::string& host);
 
 // molten.cpp text for a run: game_snapshot, game_step and main.
 extern const char* const kRunMain;
@@ -81,6 +84,7 @@ struct Slice {
   std::string exe;
   std::string source;  // sha256 of every source it was built from.
   std::vector<ProbeNumber> numbers;  // A probe build: every number it can change.
+  std::string tunables;              // A play build: tunables.json.
   bool deterministic = true;  // molten.json's "deterministic" for this build. False: a replay plays, and proves nothing.
 };
 
@@ -88,7 +92,10 @@ struct Slice {
 inline const char* const kNotAProof = "not a proof (deterministic: false)";
 
 // Reports its own errors, and returns -1 when it could carry on, or the exit code when it couldn't.
-int build_slice(const std::string& entry, bool json, Slice& out, bool probe = false);
+int build_slice(const std::string& entry, bool json, Slice& out, bool probe = false, bool play = false);
+// The files a slice is compiled from, by name, without compiling them. A play slice adds molten_tune.hpp and
+// molten_tune_link.hpp, and fills `out.tunables`.
+int slice_files(const std::string& entry, bool json, Slice& out, bool probe, bool play, std::map<std::string, std::string>& files);
 
 struct Ran {
   std::vector<JsonValue> snapshots;

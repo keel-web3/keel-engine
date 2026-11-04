@@ -1,0 +1,53 @@
+// M12: a game to tune while it plays. In a play build SPEED, DRAG, STEP and LIFE are read at run time, and PUSH is worked
+// out again from SPEED. LIMIT is a range's end and SHIFT a proved shift count, so they stay folded and aren't listed.
+module tune_game
+
+event begin { seed: u32 }
+
+type Push {
+  by: f64
+}
+
+const SPEED: f64 = 1.5
+const DRAG: f64 = SPEED / 8
+const STEP: q8 = 0.25
+const LIFE: u8 = 200
+const LIMIT: i32 = 1000
+const SHIFT: i32 = 3
+const PUSH: Push = Push(SPEED * 2)
+
+fn pushed(at: f64) -> f64 {
+  return at + PUSH.by * 0.01
+}
+
+kind Ball {
+  key id: u32
+
+  var x: f64 = 0
+  var v: f64 = 0
+  var y: q8 = 0
+  var age: u8 = 0
+  var ticks: int in 0..LIMIT saturates = 0
+  var mask: i32 = 0
+
+  rule roll {
+    v = v + SPEED - v * DRAG
+    x = pushed(x + v)
+    y = y + STEP
+    if age < LIFE {
+      age = age + 1
+    }
+    ticks = ticks + 1
+    mask = ((mask + 1) << SHIFT) & 65535
+  }
+}
+
+state play {
+  var started: bool = false
+
+  rule begin when !started {
+    spawn Ball { id: 1 }
+    spawn Ball { id: 2 }
+    started = true
+  }
+}

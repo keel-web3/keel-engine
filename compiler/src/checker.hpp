@@ -127,6 +127,7 @@ class Checker {
   void write_rules(Expr& e, const Type* want);
   bool cast_is_exact(const Expr& x, const Type* to);
   bool fold_int(const Expr& e, Exact& out, int depth = 0) const;
+  bool fold_walk(const Expr& e, Exact& out, int depth) const;
   Bounds bounds(const Expr& e) const;
   bool wraps_before_widening(const Expr& e, const Type* to) const;
   void narrow_sum(const Expr& e, const Type* to);
@@ -185,6 +186,7 @@ class Checker {
   Types& t_;
   Ctx c_;
   bool loose_literal_ = false;  // Settling the literal in a `near`: it's said how it rounds.
+  mutable std::vector<const Decl*>* folding_ = nullptr;  // The consts the fold under way has read.
 
   NameTable types_, kinds_, faces_, events_, states_, screens_, recipes_, spaces_;
   std::map<std::string, Decl*> stub_fns_, stub_consts_;

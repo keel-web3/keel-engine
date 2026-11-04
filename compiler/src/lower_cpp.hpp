@@ -13,6 +13,8 @@
 
 namespace molten {
 
+struct TunePlan;
+
 extern const char* const kRuntimeHeader;
 extern const char* const kProbeHeader;
 
@@ -122,6 +124,8 @@ struct LoweredCpp {
   std::vector<LowerProblem> problems;
   std::vector<Module*> uses;  // Real modules this one includes.
   std::vector<std::pair<std::string, std::string>> manifests;  // One file name and its JSON per recipe with parts.
+  std::set<const Decl*> consts;  // The consts it lowered.
+  bool tunes = false;            // A play build, and it has a tune_apply_(): something here reads a tunable.
 };
 
 // What a build holds: every piece its entry reaches. Everything else is left out of the output.
@@ -132,6 +136,7 @@ struct Reached {
   bool entries = false;  // The entry has `show` lines, so nothing else in it is a root.
   bool tools = false;    // A build for snapshot, step and replay: every stored field is a column, and every struct can be walked.
   bool probe = false;    // A build for `why` and `try`: each number can be changed by name at run time, and each fn says what it saw.
+  const TunePlan* tune = nullptr;  // A play build: these consts are read at run time, and worked out again at a fresh start.
   Module* entry = nullptr;
 };
 

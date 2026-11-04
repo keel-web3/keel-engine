@@ -3,6 +3,7 @@
 #pragma once
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -87,6 +88,9 @@ struct Project {
   std::vector<SpriteFix> sprites;
   std::vector<ReturnRange> return_ranges;
   std::vector<NumberFix> number_fixes;  // Filled by the checker: what keeps today's result, where a number rule refuses it.
+  // Filled by the checker: each whole-number const whose value a fold read, for a range, a proof or a check. A play build
+  // keeps these folded, since what was proved holds for that value only.
+  std::set<const Decl*> folded_consts;
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
   std::unique_ptr<Types> types;

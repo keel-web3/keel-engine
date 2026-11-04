@@ -4,6 +4,7 @@
 // write to part of a struct or list makes a new one and everything else can share.
 #include "project_file.hpp"
 #include "lower_ts.hpp"
+#include "tunables.hpp"
 
 #include <regex>
 
@@ -102,6 +103,7 @@ struct Whole {
   std::string aliases, descriptors;
   std::string save_store;  // A build has one store, as in C++.
   bool live = false;       // A rule reads `now` or `entropy()`: the game isn't deterministic.
+  std::map<Decl*, std::string> tune_values;  // A play build: what a fresh start sets each retuned const to.
 };
 
 struct On {
@@ -1148,6 +1150,15 @@ class Lowering {
     try {
       indent_ = 0;
       std::string value = as(*d.value, d.vtype, 0);
+      if (reached_.tune != nullptr && reached_.tune->retuned.count(&d) != 0) {
+        // A play build reads it at run time. A fresh start puts the kept value in place, or works it out again.
+        bool tunable = reached_.tune->tunable.count(&d) != 0;
+        std::string key = module_.name + "." + d.name;
+        w_.consts[&d] = "// const " + d.name + ". From " + source_line(d) + (tunable ? ". Tunable: `tune(" + js_string(key) + ", VALUE)`" : ". Worked out again when a tunable it reads changes") +
+                        ".\nexport let " + name_of(d) + note(d.vtype) + " = " + value + "\n";
+        w_.tune_values[&d] = name_of(d) + " = " + (tunable ? "tune$.pick(" + js_string(key) + ", " + value + ")" : value);
+        return;
+      }
       w_.consts[&d] = "// const " + d.name + ". From " + source_line(d) + ".\nexport const " + name_of(d) + note(d.vtype) + " = " + value + "\n";
     } catch (const Unsupported& u) {
       skip(d.span, "const " + d.name, u.reason);
@@ -2171,7 +2182,7 @@ std::string desc_of(Whole& w, const Type* t) {
 }  // namespace
 
 LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, const Reached& reached, const std::string& entry_name, bool typed) {
-  Whole whole{project, typed, {}, {}, {}, {}, {}, "", "", "", false};
+  Whole whole{project, typed, {}, {}, {}, {}, {}, "", "", "", false, {}};
   for (const auto& m : project.modules) {
     for (const DeclP& d : m->decls) whole.home[d.get()] = m.get();
   }
@@ -2211,7 +2222,13 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
       if (d->kind == DK::Const && whole.consts.count(d.get()) != 0) visit_const(whole, d.get(), seen, const_list);
     }
   }
-  for (Decl* d : const_list) code += whole.consts[d] + "\n";
+  std::string retune;
+  for (Decl* d : const_list) {
+    code += whole.consts[d] + "\n";
+    out.consts.insert(d);
+    if (whole.tune_values.count(d) != 0) retune += "  " + whole.tune_values[d] + "\n";
+  }
+  if (reached.tune != nullptr) code += "// Every tunable, from the kept values, and each const that reads one, for a fresh start.\nexport function retune()" + std::string(typed ? ": void" : "") + " {\n" + retune + "}\n\n";
   for (auto& p : pieces) code += p->body();
 
   // The whole world, and one tick over it, in the order molten_world.hpp has.
@@ -2369,7 +2386,8 @@ struct Lowered {
 };
 
 // Loads and lowers an entry as a tools build: every stored field is a column, as the replay digest needs.
-int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& out, std::string& name) {
+// With --play, its tunables too: the table and `tune` go on the end of the code, and `tunables` gets tunables.json.
+int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& out, std::string& name, std::string* tunables = nullptr) {
   Project project;
   Diagnostics diags;
   if (load_project({entry}, project, diags)) check_project(project, diags);
@@ -2384,10 +2402,18 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
   for (const auto& d : module->decls) holds = holds || (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target);
   Reached reached = reach_from(project, *module, !holds || a.keep_all);
   reached.tools = true;
+  TunePlan plan;
+  if (a.play) plan = plan_tunables(project), reached.tune = &plan;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> cpp;
   lower_all(project, reached, order, cpp);
   out = lower_ts(project, order, reached, base_name(entry), typed);
+  if (a.play && tunables != nullptr) {
+    std::string source = source_digest(project, read_file(sidecar_path(entry, ".host.hpp")));
+    std::vector<TuneItem> listed = tune_items(project, plan, order, out.consts);
+    out.code += tune_table_ts(project, listed, source);
+    *tunables = tunables_json(project, listed, entry, source);
+  }
   Items problems, skipped;
   for (auto& [m, p] : out.problems) {
     Diagnostics found;
@@ -2410,11 +2436,12 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
 int run_build_ts(const Args& a) {
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   LoweredTs lowered;
-  std::string name;
-  int code = lower_entry(a.plain[0], a, true, lowered, name);
+  std::string name, tunables;
+  int code = lower_entry(a.plain[0], a, true, lowered, name, &tunables);
   if (code != -1) return code;
   std::string error;
   if (!write_ts_run(lowered, a.out, "", error)) return tool_error(Code::MOL0603, a.out, error, a.json);
+  if (a.play) std::ofstream(fs::path(a.out) / "tunables.json", std::ios::binary) << tunables;
   if (a.json) std::puts("{\"ok\":true,\"diagnostics\":[]}");
   return 0;
 }
@@ -2424,12 +2451,13 @@ int run_build_browser(const Args& a) {
   if (a.plain.size() != 1 || a.out.empty()) return usage("build takes one file and -o DIR", a.json);
   const std::string& entry = a.plain[0];
   LoweredTs lowered;
-  std::string name;
-  int code = lower_entry(entry, a, false, lowered, name);
+  std::string name, tunables;
+  int code = lower_entry(entry, a, false, lowered, name, &tunables);
   if (code != -1) return code;
   fs::path dir(a.out);
   std::error_code ec;
   fs::create_directories(dir, ec);
+  if (a.play) std::ofstream(dir / "tunables.json", std::ios::binary) << tunables;
   std::ofstream(dir / "game.js", std::ios::binary) << lowered.code;
   std::ofstream(dir / "molten.js", std::ios::binary) << ts_runtime_for(lowered.code);
   std::ofstream(dir / "index.html", std::ios::binary) << kTsPage;

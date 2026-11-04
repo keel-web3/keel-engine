@@ -80,9 +80,14 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
 
   setenv("MOLTEN_RUN_SOURCE", source.c_str(), 1);
   Slice slice;
-  int code = build_slice(entry, a.json, slice);
+  int code = build_slice(entry, a.json, slice, false, a.play);
   unsetenv("MOLTEN_RUN_SOURCE");
   if (code != -1) return code;
+  // A play build lists its tunables beside the app, for the editor.
+  if (a.play) {
+    fs::create_directories(out, ec);
+    std::ofstream(out / "tunables.json", std::ios::binary) << slice.tunables;
+  }
 
   const auto step = [&](const std::string& what, const std::string& command) {
     int status = 0;
