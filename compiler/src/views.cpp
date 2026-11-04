@@ -227,6 +227,9 @@ extern "C" const char* keel_objects() {
   for (const auto& t : g.tables) {
     for (size_t r = 0; r < t.count; r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::object_json(g, t, r);
   }
+#ifdef MOLTEN_SHAPE_KIND
+  for (size_t r = 0; r < molten_world::level_shapes().size(); r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::shape_json(r);
+#endif
   out = "{\"tick\": " + std::to_string(molten_game::the_game != nullptr ? molten_game::the_game->w.tick : 0) + ", \"count\": " + std::to_string(n) + ", \"objects\": [" + list + "]}";
   return out.c_str();
 }
@@ -243,6 +246,15 @@ extern "C" int keel_object_find(const char* id, int* kind, long long* row, const
       return 1;
     }
   }
+#ifdef MOLTEN_SHAPE_KIND
+  for (size_t r = 0; r < molten_world::level_shapes().size(); r += 1) {
+    if (mol_scene::shape_id(r) != id) continue;
+    *kind = MOLTEN_SHAPE_KIND, *row = (long long)r;
+    out = mol_scene::shape_json(r);
+    *said = out.c_str();
+    return 1;
+  }
+#endif
   out = std::string("no object ") + id + " is in the game at this tick: `objects` lists them";
   *said = out.c_str();
   return 0;
@@ -406,6 +418,32 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
                    std::to_string(columns - first) + "},\n";
     if (!k.pose.empty()) poses += "    case " + std::to_string(i) + ": " + k.pose + ";\n      return true;\n";
   }
+  // The editor's shapes (a level's things of the built-in kind "shape"): a row each, in the level's order, by key.
+  int shape_kind = -1;
+  for (size_t k = 0; k < views.kinds.size(); k += 1) {
+    if (views.kinds[k].name == "shape" && views.kinds[k].decl == project.level_decl) shape_kind = int(k);
+  }
+  std::string shapes;
+  if (shape_kind >= 0) {
+    std::error_code ec;
+    fs::path rel = fs::absolute(project.level_path, ec).lexically_relative(fs::absolute(fs::path(entry), ec).parent_path());
+    const std::string file = json_string(rel.empty() ? project.level_path : rel.generic_string());
+    shapes = "\n// The level's shapes, as the Scene lists them: `shape#KEY`, at the level's spot, every value from the level.\n"
+             "#define MOLTEN_SHAPE_KIND " + std::to_string(shape_kind) + "\n"
+             "namespace mol_scene {\n"
+             "inline std::string shape_id(size_t r) { return \"shape#\" + molten_world::level_shapes()[r].key; }\n"
+             "inline std::string shape_json(size_t r) {\n"
+             "  const molten_world::LevelShape& s = molten_world::level_shapes()[r];\n"
+             "  const bool number = !s.key.empty() && s.key.find_first_not_of(\"-0123456789.\") == std::string::npos;\n"
+             "  const std::string key = number ? s.key : mol::text_json(s.key), from = std::string(\", \\\"origin\\\": \\\"level\\\", \\\"file\\\": \") + " + cpp_string(file) + ";\n"
+             "  std::string pos, at = \"[\" + mol::real_text(s.at.x) + \",\" + mol::real_text(s.at.z) + \"]\";\n"
+             "  mol::to_json(pos, s.at);\n"
+             "  return \"{\\\"id\\\": \" + mol::text_json(shape_id(r)) + \", \\\"name\\\": \" + mol::text_json(s.key) + \", \\\"kind\\\": \\\"shape\\\", \\\"what\\\": \\\"kind\\\", \\\"row\\\": \" + std::to_string(r) +\n"
+             "         \", \\\"parent\\\": null, \\\"pos\\\": \" + pos + \", \\\"rot\\\": null, \\\"scale\\\": null, \\\"values\\\": {\\\"key\\\": {\\\"value\\\": \" + key + from + \"}, \\\"at\\\": {\\\"value\\\": \" + at + from +\n"
+             "         \"}, \\\"node\\\": {\\\"value\\\": \" + s.node + from + \"}}}\";\n"
+             "}\n"
+             "}  // namespace mol_scene\n";
+  }
   for (size_t i = 0; i < n; i += 1) {
     int at = -1;
     for (size_t k = 0; k < views.kinds.size(); k += 1) {
@@ -523,10 +561,11 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
           "inline bool pose(int kind, size_t r, std::string& pos, std::string& rot, std::string& scale) {\n"
           "  if (molten_game::the_game == nullptr) return false;\n"
           "  molten_world::World& w = molten_game::the_game->w;\n  Sink sink{pos, rot, scale};\n  (void)w, (void)r, (void)sink;\n"
-          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + kSceneRuntime +
+          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + shapes + kSceneRuntime +
           "inline std::string keel_view_object(int line, size_t row) {\n"
           "  const int k = mol_view::line_kind[line];\n"
-          "  if (k < 0) return \"\";\n"
+          "  if (k < 0) return \"\";\n" +
+          std::string(shape_kind >= 0 ? "  if (k == MOLTEN_SHAPE_KIND) return row < molten_world::level_shapes().size() ? \", \\\"object\\\": \" + mol::text_json(mol_scene::shape_id(row)) : std::string();\n" : "") +
           "  const mol_scene::Grab g = mol_scene::grab(k);\n"
           "  if (g.tables.empty() || row >= g.tables[0].count) return \"\";\n"
           "  return \", \\\"object\\\": \" + mol::text_json(mol_scene::id_of(g, g.tables[0], row));\n"

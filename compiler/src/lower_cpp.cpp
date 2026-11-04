@@ -126,6 +126,16 @@ class Lowering {
     for (DeclP& d : module_.decls) {
       if (d.get() == project_.level_decl && !project_.level_text.empty()) world_.level = true, world_.level_text = project_.level_text, world_.level_path = project_.level_path, world_.level_regions = project_.built_regions;
     }
+    // The editor's shapes: a level with some hands them to the app each frame; a play build takes them whatever its level
+    // has, so one placed later shows after `level FILE`. There they're one views line and one Scene kind, `shape`, a row each.
+    if (world_.level) {
+      world_.level_shapes = shapes_level(world_.level_text) || (reached_.views != nullptr && play_shapes(project_));
+      if (world_.level_shapes && reached_.views != nullptr && play_shapes(project_)) {
+        reached_.views->lines.push_back({project_.level_decl, &module_, "draw", "shape", "shape"});
+        world_.shape_line = int(reached_.views->lines.size()) - 1;
+        reached_.views->kinds.push_back({project_.level_decl, &module_, "shape", "kind", ""});
+      }
+    }
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;
       if (d->kind == DK::Const) piece_const(*d);
@@ -2607,12 +2617,20 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
     for (const std::string& line : lowered[m].world.faces) out += "  " + line + "\n";
   }
   bool shapes = false;
-  for (Module* m : order) shapes = shapes || (lowered[m].world.level && shapes_level(lowered[m].world.level_text));
-  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
+  int shape_line = -1;
+  for (Module* m : order) {
+    if (lowered[m].world.level && lowered[m].world.level_shapes) shapes = true, shape_line = lowered[m].world.shape_line;
+  }
+  std::string hand;
+  // A play build asks the views gate for each, as every other drawn line does: its row is its place in the level's shapes.
+  if (shapes && shape_line < 0) hand = "    for (const LevelShape& s : level_shapes()) level_draw_shape(s.key, s.at, s.node);\n";
+  if (shapes && shape_line >= 0) hand = "    for (size_t i = 0; i < level_shapes().size(); i += 1) {\n      if (mol_view::on(" + std::to_string(shape_line) + ", i)) level_draw_shape(level_shapes()[i].key, level_shapes()[i].at, level_shapes()[i].node);\n    }\n";
+  if (shapes) hand = "// Hands each shape to the app: draw does, every frame. An app that draws nothing else of the game's can call it alone.\ninline void draw_shapes() {\n  if (level_draw_shape != nullptr) {\n" + hand + "  }\n}\n\n";
+  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.draws) out += "  " + line + "\n";
   }
-  if (shapes) out += "  if (level_draw_shape != nullptr) {\n    for (const LevelShape& s : level_shapes()) level_draw_shape(s.key, s.at, s.node);\n  }\n";
+  if (shapes) out += "  draw_shapes();\n";
   return out + "}\n\n}  // namespace molten_world\n";
 }
 
@@ -2661,13 +2679,13 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
   std::string level_text, level_path;
   std::vector<std::string> level_kinds;
   std::vector<BuiltRegion> level_regions;
-  bool level = false;
+  bool level = false, level_shapes = false;
   for (Module* m : order) {
-    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions;
+    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes;
     level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
   }
   out += "}\n\n";
-  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path);
+  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes);
   out += std::string("// The run's seed, to whatever handles `event begin`.\ninline void begin(World& w, uint32_t seed) {\n  (void)w;\n  (void)seed;\n") + (level ? "  level_start(&w, level_text());\n" : "");
   for (Module* m : order) {
     if (!lowered[m].world.begin.empty()) out += "  " + lowered[m].world.begin + "\n";

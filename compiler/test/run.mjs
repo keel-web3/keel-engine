@@ -3029,5 +3029,9 @@ if (!fast) {
 
 await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- The editor's shapes in the running game: ids, the gate, the live level, digests and the page. shapes/checks.mjs. ---
+
+await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

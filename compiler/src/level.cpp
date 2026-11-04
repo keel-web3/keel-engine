@@ -2397,6 +2397,8 @@ bool scene_level(const std::string& text) {
   return false;
 }
 
+bool play_shapes(const Project& project) { return project.level_decl != nullptr && !project.level_text.empty() && kinds_named(project, "shape").empty(); }
+
 bool shapes_level(const std::string& text) {
   LJ root;
   std::string why;
@@ -2420,7 +2422,7 @@ inline void (*level_draw_shape)(const std::string& key, const mol::Vec3& at, con
 
 )CPP";
 
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path) {
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on) {
   std::string delim = "MOLLEVEL";
   while (text.find(")" + delim + "\"") != std::string::npos) delim += "_";
   std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
@@ -2486,7 +2488,7 @@ inline std::string level_start(World* w, const std::string& text) {
   LJ root;
   std::string why;
   parse_lj(text, root, why);
-  const bool scene = scene_level(text), shapes = shapes_in(root);
+  const bool scene = scene_level(text), shapes = shapes_on || shapes_in(root);
   if (!scene && !shapes) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
@@ -2543,7 +2545,7 @@ extern "C" const char* keel_seed(long long seed) {
 }
 )CPP";
 
-std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed) {
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes_on) {
   const std::string any = typed ? ": any" : "";
   std::string table;
   for (const std::string& name : kinds) {
@@ -2610,7 +2612,7 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   LJ root;
   std::string why;
   parse_lj(project.level_text, root, why);
-  const bool scene = scene_level(project.level_text), shapes = shapes_in(root);
+  const bool scene = scene_level(project.level_text), shapes = shapes_on || shapes_in(root);
   if (!scene && !shapes) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
@@ -2637,6 +2639,7 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   if (shapes) {
     prelude += "// The level's shapes: packages/shapes nodes at their level spots, which draw hands to host.draw_shape.\nlet level_shapes$" + any + " = []\n";
     tail += std::string("export function level_shapes()") + any + " { return level_shapes$ }\n\n";
+    tail += std::string("// The level's size, [width, height]: a host's camera over it.\nexport function level_size()") + any + " {\n  const s = JSON.parse(level_text$).size\n  return Array.isArray(s) && s.length === 2 ? s : [16, 16]\n}\n\n";
   }
   swap("// Spawns each placed thing, in the level's order.", prelude + "// Spawns each placed thing, in the level's order.");
   std::string loop = scene ? "  const notes" + any + " = []\n  const things = scene_things$(level, level_seed_given$, level_walk$, notes)\n" : "  const things = level.things ?? []\n";

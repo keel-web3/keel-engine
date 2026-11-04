@@ -156,8 +156,12 @@ std::string level_kind_cpp(const Decl& kind);
 // With regions (a trigger tests them), a level whose regions differ is refused: region tests are built in.
 // A level that uses the scene (a seed, a kind generator or a spawn rule) carries scene_solve.hpp, its walk layer as built
 // from the chunks beside `path`, and the seed the editor sets: level_text is what it plays, solved per seed.
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "");
-std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed);
+// `shapes` gives it the editor's shapes even when the level as built has none, as a play build does: a shape placed later
+// then shows after `level FILE`, with no rebuild.
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "", bool shapes = false);
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes = false);
+// True when a play build of this game takes the editor's shapes: it has a level, and no kind of its own called "shape".
+bool play_shapes(const Project& project);
 // molten_level_link.hpp: `keel_level`, what the desktop host calls for `level FILE` on the editor link.
 extern const char* const kLevelLinkCpp;
 // True when a level's text uses the scene: a "seed", a gen whose "gen" names a game kind, or a thing with a "spawn".
