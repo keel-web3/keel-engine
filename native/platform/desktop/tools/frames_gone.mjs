@@ -1,8 +1,8 @@
 // The frame file goes while a desktop play app runs, as the editor's Play does it: deleted, or cut back to 64 zero bytes (a
 // new Play writing its header over the same name), with the link still open, and once more with the cut and the link closed
 // together. Each time the app must stop by itself, exit 0, say why on stderr, write "quitBy": "frame file gone" (or "editor
-// closed" when the link closed first) in last-run.json, and leave no crash report (~/Library/Logs/DiagnosticReports/KEEL*
-// newer than the run's start). Needs a Mac with a GPU and a --play app built:
+// closed" when the link closed first) in last-run.json, and leave no crash report (KEEL* in ~/Library/Logs/DiagnosticReports
+// or /Library/Logs/DiagnosticReports newer than the run's start). Needs a Mac with a GPU and a --play app built:
 //   node frames_gone.mjs APP_DIR/KEEL.app/Contents/MacOS/KEEL OUT_DIR
 // Prints one line a check and `passed N failed M`; exits 1 on a failure.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -22,8 +22,9 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : `: ${String(detail).slice(0, 900)}`}`)
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const reports = join(homedir(), 'Library/Logs/DiagnosticReports')
-const crashes = (since) => (existsSync(reports) ? readdirSync(reports) : []).filter((f) => f.startsWith('KEEL') && statSync(join(reports, f)).mtimeMs >= since)
+// A user's app crashing writes its report to ~/Library/Logs/DiagnosticReports; one started over ssh, to /Library's.
+const reports = [join(homedir(), 'Library/Logs/DiagnosticReports'), '/Library/Logs/DiagnosticReports']
+const crashes = (since) => reports.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).filter((f) => f.startsWith('KEEL') && statSync(join(d, f)).mtimeMs >= since).map((f) => join(d, f)))
 const exited = (child, wait) => new Promise((done) => {
   if (child.exitCode !== null || child.signalCode !== null) return done({ code: child.exitCode, signal: child.signalCode })
   const t = setTimeout(() => done(null), wait)
@@ -56,6 +57,6 @@ for (const [name, gone, said, quit] of cases) {
 }
 await sleep(3000)  // ReportCrash writes a report a moment after the crash.
 const made = crashes(started)
-check('no crash report (DiagnosticReports/KEEL*) since the first run started', made.length === 0, made.join(', '))
+check('no crash report (KEEL* in either DiagnosticReports) since the first run started', made.length === 0, made.join(', '))
 console.log(`passed ${passed} failed ${failed}`)
 process.exit(failed === 0 ? 0 : 1)
