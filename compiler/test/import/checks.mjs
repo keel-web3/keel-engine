@@ -112,9 +112,14 @@ export default async function imports({ bin, scratch, check, here }) {
     // The OGG decodes to the tone it was made from: its loudest sample near 0.5 in the modern WAV.
     const ogg = out(first['tone.ogg'], 'modern', 'sound')
     const wav = ogg ? readFileSync(join(cacheA, ogg.file)) : Buffer.alloc(0)
-    let peak = 0
-    for (let i = 44; i + 1 < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)))
-    check('decode: the OGG\'s samples are the tone (peak near 0.5)', peak > 14000 && peak < 19000, String(peak))
+    // Left is 440 Hz: about 440 sign changes in half a second. Vorbis is lossy, so its level is only roughly the WAV's.
+    let peak = 0, crossings = 0, last = 0
+    for (let i = 44; i + 3 < wav.length; i += 4) {
+      const v = wav.readInt16LE(i)
+      peak = Math.max(peak, Math.abs(v))
+      if (Math.abs(v) > 2000) { if (last !== 0 && Math.sign(v) !== last) crossings += 1; last = Math.sign(v) }
+    }
+    check('decode: the OGG\'s samples are the tone: 440 Hz on the left', peak > 10000 && Math.abs(crossings - 440) <= 12, `peak ${peak}, ${crossings} crossings`)
     const pcm = readFileSync(join(cacheA, out(first['tone.wav'], 'modern', 'sound').file))
     check('decode: the PCM WAV on modern is exact: the same samples back', out(first['tone.wav'], 'modern', 'sound').outcome === 'exact' && pcm.subarray(44).equals(readFileSync(join(art, 'tone.wav')).subarray(44)), '')
   }

@@ -6,7 +6,7 @@
 // way `molten art --target T` fits art, and each says exact, hybrid, dropped or failed, as `molten support` does.
 //
 // Import is deterministic: the same file and settings give the same outputs and the same sidecar, byte for byte. Outputs
-// live in a cache by key, KEEL_IMPORT_DIR or ~/.keel/imports, at KEY[0:2]/KEY.EXT with KEY.json beside it (outcome, why,
+// live in a cache by key, KEEL_IMPORT_DIR or ~/.keel/imports, at KEY[0:2]/KEY.EXT with KEY.about.json beside it (outcome, why,
 // size and digests). The key is sha256 of the importer, the kind, the source's digest, the output, its class and the
 // settings it was made with, so a key that's there is never made again, and a missing one is made again the same.
 //
@@ -740,7 +740,7 @@ bool make_outputs(Source& s, std::vector<Output>& outs, const JsonValue& setting
   for (Output& o : outs) {
     std::string meta;
     JsonValue m;
-    if (read_bytes(cache_path(o.key, ".json"), meta) && parse_json(meta, m) && m.str("key") == o.key) {
+    if (read_bytes(cache_path(o.key, ".about.json"), meta) && parse_json(meta, m) && m.str("key") == o.key) {
       o.outcome = m.str("outcome"), o.why = m.str("why"), o.digest = m.str("digest"), o.fnv = m.str("fnv64"), o.size = m.num("bytes");
       o.dropped = o.outcome == "dropped" || o.outcome == "failed";
       std::error_code ec;
@@ -875,7 +875,7 @@ bool make_outputs(Source& s, std::vector<Output>& outs, const JsonValue& setting
     }
     std::string meta = "{\"key\":" + json_string(o->key) + ",\"outcome\":" + json_string(o->outcome) + ",\"why\":" + json_string(o->why) + ",\"digest\":" + json_string(o->digest) + ",\"fnv64\":" + json_string(o->fnv) +
                        ",\"bytes\":" + std::to_string(o->size) + "}\n";
-    if (!write_bytes(cache_path(o->key, ".json"), meta)) {
+    if (!write_bytes(cache_path(o->key, ".about.json"), meta)) {
       why = "couldn't write the cache at " + cache_dir() + ": set KEEL_IMPORT_DIR";
       return false;
     }
