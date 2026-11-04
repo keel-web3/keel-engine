@@ -11,7 +11,9 @@
 //   cam frame ID                the target on the middle of the object's world box, the box around the triangles it
 //                               draws (App::drawn_box), at the distance that makes it about half the view; with no
 //                               triangles, its pos and a radius (its scale, else 1). Again on the same object, the same camera
-//   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy
+//   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy. Each value's origin is
+//                               source, tunable or runtime; in a game with a level, what the level sets is level, generator,
+//                               locked or burned (with the level file, kind and key, and the generator or `from` record)
 //   sel ID | sel                outline the object in the edit view, or clear the selection: drawn alone (its draw lines
 //                               only, keel_view_only), so the ring is its own; half orange where something's in front
 // Each says one line back in the frame that shows it: `edit {...}`, `cam {...}`, `objects {...}`, `sel {...}`, or

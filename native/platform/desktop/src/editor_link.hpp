@@ -34,7 +34,8 @@
 //                "line":..,"path":..,"row":2}`, or `"table": null` and why, answered in frame F, the one written with it
 //   P Rest       go to a place (`molten places`): `start` is tick 0; a screen (a menu) or a scene (`P play.mode == rest`) is the
 //                first tick of the tape where it shows, the tape played on from where it is if it hasn't shown yet. It prints
-//                "Went to the place NAME at tick T, paused" in the frame showing it, or "Couldn't go to the place NAME: why"
+//                "Went to the place NAME at tick T, paused" in the frame showing it, or "Couldn't go to the place NAME: why".
+//                A level place (NAME.level.json beside the entry) is taken as `level FILE` takes it, and goes to its tick 0
 //   edit on, cam ..., objects, sel ID   the Scene: the game held at tick 0 and drawn from an editor camera, its objects and
 //                a selection's outline (editor_scene.hpp has each line and its reply)
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a

@@ -194,7 +194,8 @@ LoweredWasm lower_wasm(const Project& project, Module& module, bool has_check);
 std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
 
 // molten_game.hpp: game_snapshot, game_step and how a run reaches into the world. Needs a build with `tools`.
-std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
+// A play build's also keeps, for a game with a level, the level text the world last started from (level_started).
+std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered, bool play = false);
 
 // The parts of molten_run.hpp that don't change from build to build.
 extern const char* const kRunHeader;

@@ -152,7 +152,7 @@ export function views({ bin, scratch, check }) {
   check('views: and the kept states beside it, each with the L line that loads it, and whether its sources fit', named('old')?.kind === 'state' && named('old').fits === false && /other sources/.test(named('old').why) && named('kept')?.fits === true && named('kept').file === 'tapes/kept.state' && named('kept').tick === 900 &&
     named('kept').link === 'L ' + join(own, 'tapes/kept.state') && !named('other'), JSON.stringify(full?.places))
   check('views: the editor\'s moments, as the l and g lines that go there', JSON.stringify(named('resting')?.link) === JSON.stringify(['l ' + join(own, 'tapes/run.tape'), 'g 150']) && named('resting').kind === 'moment' && named('lost')?.link === null, JSON.stringify([named('resting'), named('lost')]))
-  check('views: and a molten-level@1 file as a level, with no link until M15 loads levels', named('cave')?.kind === 'level' && named('cave').link === null && /M15/.test(named('cave').why) && !named('notes'), JSON.stringify(named('cave')))
+  check('views: and a molten-level@1 file as a level, with no link in a game with no level line, and why', named('cave')?.kind === 'level' && named('cave').link === null && /has no `level` line/.test(named('cave').why) && named('cave').own === false && !named('notes'), JSON.stringify(named('cave')))
   // --- EU. The Scene: edit, cam, objects, sel, on the views game held at tick 0. ---
   const reply = (out, word) => { const l = out.find((x) => x.startsWith(word + ' ')); try { return JSON.parse(l.slice(word.length + 1)) } catch { return null } }
   const at0 = drive(['d'])[0]
