@@ -21,18 +21,18 @@ Paths: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `ship(seed: 7, role: fighter).g
 | `check FILE` | is it valid |
 | `fmt FILE --write` | one format |
 | `outline NAME [FILE]` | a declaration's shape, no bodies |
-| `parts RECIPE [FILE] --seed N --ARG V` | what a recipe holds: path, tags, digest; give every argument it takes |
+| `parts RECIPE [FILE] --seed N --ARG V` | what a recipe holds; give every argument |
 | `step ENTRY --ticks N [--seed N] [--set input.fire=true] [--input JSON] --save RUN.run.json` | play and keep it |
 | `step --replay RUN --ticks N [--set ...]` | play on, added to the file |
 | `snapshot --replay RUN [PATH] [--frame N]` | every table and let, or one path |
 | `replay RUN [--mark-fail]` | same tables and ticks; or mark that it fails, before you fix it |
 | `test ENTRY` | every `*.replay.json` beside it failed once and holds now |
-| `why PATH [FILE] [--replay RUN --frame N --row N]` | the chain behind a value, into its fns; for a recipe path, what it reaches |
+| `why PATH [FILE] [--replay RUN --frame N --row N]` | the chain behind a value; for a recipe path, what it reaches |
 | `try PATH=VALUE --replay RUN [--frame N] [--set N=V]` | which number gives that value |
-| `try RECIPE_PATH [FILE] [--pixels HEX] [--set N=V]` | which numbers move this art, and which value gives those pixels |
+| `try RECIPE_PATH [FILE] [--pixels HEX] [--set N=V]` | which numbers move this art, or give those pixels |
 | `impact PATH [FILE]` | every read and write, through lets and faces |
 | `explain PATH|MOLxxxx|FILE.hpp:LINE` | source beside its C++; a code; the Molten behind a line |
-| `see PATH [FILE] --seed N [--view V] [-o PNG]` | a part as a picture, and a pixel digest |
+| `see PATH [FILE] --seed N [-o PNG]` | a part as a picture, and a pixel digest |
 | `see Ship.heat --replay RUN --row N` | a value over a run, as a graph and as numbers |
 | `diff PATH [FILE] --before OLD_FILE --seed N` | parts and pixels changed from an older copy |
 | `diff --replay RUN --before OLD_ENTRY` | the first frame two versions split |
@@ -41,7 +41,8 @@ Paths: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `ship(seed: 7, role: fighter).g
 | `numbers ENTRY [--target T]` | what each value holds |
 | `fit ENTRY --target T [--budget N]` | kept, lowered, dropped, real costs |
 | `build --target T ENTRY -o DIR [--replay R]` | a ROM of its class's cut |
-| `level check|edit|palette` | a map, its undoable edits, what to place |
+| `level check|edit|palette` | a map, undoable edits, what to place |
+| `activity post KIND TEXT` | tell the editor: start, step, blocked, done |
 
 A run file: `{"schema":"molten-replay@1","entry":"ship.mol","seed":7,"frames":600,"inputs":[...],"expect":[...]}`. An input lands before its frame: `{"frame":10,"set":"input.fire","value":true}`, `{"frame":10,"send":"hit","to":3,"value":{...}}`, `{"frame":0,"spawn":"Ship","value":{...}}`, `{"frame":5,"action":"game.undock","value":{}}`. An expect: `{"frame":600,"path":"Ship[1].shield","equals":4200}`, or `atLeast`, `atMost`. A stub the engine owns goes in `ENTRY.host.hpp` beside the entry.
 

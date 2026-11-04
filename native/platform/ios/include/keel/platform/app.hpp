@@ -21,6 +21,12 @@ struct TouchButton {
   std::string key, pad;
 };
 
+/** What App::state gives: a copy of everything a step reads, for App::restore to put back. */
+class AppState {
+ public:
+  virtual ~AppState() = default;
+};
+
 class App {
  public:
   virtual ~App() = default;
@@ -45,6 +51,12 @@ class App {
   virtual std::string snapshot() = 0;
   /** The same done line a molten run ends with, checkpoints and all. */
   virtual std::string done_line() = 0;
+
+  /** For the editor's saved states: a copy of everything a step reads, the game's and this app's own, so going back puts it back
+      and steps on rather than playing from tick 0. Null when the app can't say what that is, and the editor plays from tick 0. */
+  virtual std::unique_ptr<AppState> state() { return nullptr; }
+  /** Puts back what state() gave: the next step plays as it did from there. */
+  virtual void restore(const AppState& state) { (void)state; }
 };
 
 /** Defined by the game. `replay` is empty when it's played by hand. */

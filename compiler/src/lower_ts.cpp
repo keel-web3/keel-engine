@@ -5,6 +5,7 @@
 #include "project_file.hpp"
 #include "lower_ts.hpp"
 #include "level.hpp"
+#include "states.hpp"
 #include "tunables.hpp"
 
 #include <regex>
@@ -2423,7 +2424,7 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
   if (a.play && tunables != nullptr) {
     std::string source = source_digest(project, read_file(sidecar_path(entry, ".host.hpp")));
     std::vector<TuneItem> listed = tune_items(project, plan, order, out.consts);
-    out.code += tune_table_ts(project, listed, source);
+    out.code += tune_table_ts(project, listed, source) + state_ts();
     *tunables = tunables_json(project, listed, entry, source);
   }
   Items problems, skipped;

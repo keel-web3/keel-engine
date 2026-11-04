@@ -13,6 +13,10 @@
 //                It prints "Tuned KEY to VALUE: ..." or "Refused v NAME VALUE: why". `v NAME` alone puts the source's back
 //   level /a/b.level.json  a play build's level (molten-level@1) is read, and the next g plays it from tick 0, as after a v.
 //                It prints "Took the level: ..." or "Refused the level: why" (the rest of the line is the path)
+//   S /a/b.state save the state here: a play build's tick, its tape and tunings up to it, and its tables, as molten-state@1
+//   L /a/b.state load one, paused at its tick. A state saved from other sources is refused, with a line saying why
+//                A state is a starting point, never a proof: only a tape from tick 0 proves. (editor_states.hpp: a play build's
+//                `g` puts back a state held every 300 ticks and steps on from it, the same tick for tick as playing from 0.)
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds.
 // POSIX only for now: Windows keeps its own window.
 #pragma once
@@ -70,6 +74,11 @@ class Link {
   /** A tape to save to, or to open, since the last call: empty if none. */
   std::string save_to() { std::lock_guard<std::mutex> l(lock_); return std::exchange(save_to_, {}); }
   std::string open_from() { std::lock_guard<std::mutex> l(lock_); return std::exchange(open_from_, {}); }
+  /** A state to save to, or to load, since the last call: empty if none. */
+  std::string state_to() { std::lock_guard<std::mutex> l(lock_); return std::exchange(state_to_, {}); }
+  std::string state_from() { std::lock_guard<std::mutex> l(lock_); return std::exchange(state_from_, {}); }
+  /** Pauses as `p 1` does: a state loads paused. */
+  void pause() { paused_ = true; }
   /** True once if the editor asked for the game's state. */
   bool asked() { return asked_.exchange(false); }
   /** Tunings asked for since the last call, in order: a name and a value, empty to put the source's back. */
@@ -140,6 +149,11 @@ class Link {
           std::getline(std::cin >> std::ws, file);
           std::lock_guard<std::mutex> l(lock_);
           levels_.push_back(file);
+        } else if (kind == "S" || kind == "L") {
+          std::string file;
+          std::getline(std::cin >> std::ws, file);
+          std::lock_guard<std::mutex> l(lock_);
+          (kind == "S" ? state_to_ : state_from_) = file;
         } else if (kind == "v") {
           std::string rest, name, value;
           std::getline(std::cin, rest);
@@ -173,7 +187,7 @@ class Link {
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
   std::vector<std::string> levels_;
-  std::string save_to_, open_from_;
+  std::string save_to_, open_from_, state_to_, state_from_;
   std::uint8_t* mem_ = nullptr;
   std::size_t size_ = 0;
   std::uint32_t frame_ = 0;

@@ -30,6 +30,9 @@ molten project set [PATH] FIELD VALUE [--target T] [--json]
 molten project unset [PATH] FIELD [--target T] [--json]
 molten agents [-o FILE] [--check FILE]
 molten melt FILE... --module NAME -o DIR [--lang cpp|ts] [--proved FILE] [--strict] [--json]
+molten activity [--follow] [--since T] [--project P] [--agent A] [--json]
+molten activity post KIND TEXT [--files F...] [--project P] [--json]
+molten activity note TO TEXT [--json]
 molten codes [--json]
 molten level check LEVEL [--entry E] [--json]
 molten level edit LEVEL OP|@FILE|- [--entry E] [--json]
@@ -71,6 +74,27 @@ Each `support --json` pipeline has a `group`, naming what decides its build so a
 
 `fmt --numbers` rewrites each bare conversion that can lose a value to the word that gives the result it gave before, such as `u8(x)` to `u8(x, wrap)`. `numbers` lists what each fn and value can hold; with `--target`, what holds it there, and what the sums in between cost. The rules are in `test/numbers`: each one is a `.mol` with a `.vec` of answers that every backend runs, `plants.mjs` breaks each one for `mutants.mjs`, and `lock.mjs` ties every line of the Numbers doc to them. `tools/dmath_gen.mjs` writes `src/runtime_dmath.hpp` from `packages/core/src/dmath.ts`.
 
+Agent activity (M14) is one log that agents, molten and a Claude Code hook write to, so the editor can show live what each agent is doing and which files it touches. It's `~/.keel/activity/` (or `KEEL_ACTIVITY_DIR`), one `YYYY-MM-DD.jsonl` file per UTC day, so a reader opens only the days `--since` reaches and `--follow` moves to the next file when the date turns. Each line is `keel-activity@1`:
+
+```json
+{"schema":"keel-activity@1","t":"2026-11-03T14:02:11.123Z","agent":{"id":"2514a24e-…","name":"claude-2514a24e","provider":"claude-code"},"parent":null,"project":"/abs/game","cwd":"/abs/worktree","branch":"sprint/x","kind":"edit","files":["src/a.mol"],"text":"fmt --write: 1 file"}
+```
+
+`kind` is `start`, `step`, `edit`, `run`, `result`, `done`, `blocked` or `note`. `project` is the folder holding molten.json, else the repository's top, else cwd. `files` are relative to `cwd` when they're under it. A note adds `"to"`, the agent it's for, and its delivery is a `result` with `"of"`, the note's `t`. `"more"` counts files left out to fit. The agent is `KEEL_AGENT_ID`, `KEEL_AGENT_NAME`, `KEEL_AGENT_PROVIDER` and `KEEL_AGENT_PARENT` when set, else `CLAUDE_CODE_SESSION_ID` (which Claude Code sets in every Bash it runs: the hook's `session_id`, so both name the same agent) as `claude-XXXXXXXX`, provider `claude-code`, else `person`. molten's own lines carry the agent that ran it. Each line is one `write(2)` on an `O_APPEND` descriptor, at most 4096 bytes, so writers in many processes never tear or interleave a line; that's Linux's `PIPE_BUF`, and a note's 500 characters need more than POSIX's 512. A day's file takes no more lines past 16 MiB. That caps a runaway writer, and nothing is deleted, because the log is the person's. Lines hold paths and short text only (200 bytes, a note 500 characters): never a file's contents, a command, or an environment value besides the agent's own identity, and text that looks like a key, token or password is written `[redacted]`. `src/activity.cpp` writes and reads it.
+
+`tools/activity-hook.mjs` is the Claude Code hook. On PostToolUse it adds an `edit` line for Edit, Write and NotebookEdit (`tool_input.file_path`, or `notebook_path`) and a `run` line for Bash with `tool_input.description`, never `command`. Inside a subagent, Claude Code's input carries `agent_id` and `agent_type`: that's the agent, with `session_id` its `parent`. On PostToolUse and UserPromptSubmit it also hands the agent any `note` to its id or name that it hasn't shown, as `hookSpecificOutput.additionalContext`, records each as delivered, and keeps its place in `cursors/AGENT.json`, so each note is shown once. A note is text for the agent to read; the hook runs nothing from it. It is not installed. To turn it on, the owner adds this to `~/.claude/settings.json` (every project) or a project's `.claude/settings.json`, with the path to this checkout:
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node /path/to/keel-engine/compiler/tools/activity-hook.mjs" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node /path/to/keel-engine/compiler/tools/activity-hook.mjs" }] }]
+  }
+}
+```
+
+The matcher is `*` so a note arrives after any tool; only Edit, Write, NotebookEdit and Bash add lines.
+
 `AGENTS.md` is written by `molten agents` from `src/tools_agents.cpp`. Its bad lines are the lines the compiler flags in each code's fixture, and `test/run.mjs` holds them to that.
 
 | To change | Look in |
@@ -88,6 +112,7 @@ Each `support --json` pipeline has a `group`, naming what decides its build so a
 | why, impact, explain, fit | `src/tools_ask.cpp` |
 | see, diff | `src/tools_see.cpp` |
 | The guide for agents | `src/tools_agents.cpp` |
+| Agent activity | `src/activity.cpp`, `tools/activity-hook.mjs` |
 | Manifests | `src/main.cpp`, `recipe_manifest` in `src/lower_cpp.cpp` |
 | A missing engine name | `examples/stubs.mol` |
 

@@ -24,7 +24,20 @@ export function goTo(tick: number) {
 
 /** The project's saved tapes, newest first. */
 const saved = state<{ name: string }[]>([])
-const listTapes = async () => { saved.value = await ipc.invoke('play-tapes') }
+/** Moments kept on them: a tape and a tick, to come back to in one pick. */
+const kept = state<{ name: string }[]>([])
+const listTapes = async () => { saved.value = await ipc.invoke('play-tapes'); kept.value = await ipc.invoke('play-moments') }
+async function keepMoment() {
+  hold()
+  const r = await ipc.invoke('play-moment-keep')
+  status.value = r.error ? `Can't keep this moment: ${r.error}` : `Kept ${r.name}`
+  listTapes()
+}
+async function openMoment(name: string) {
+  hold()
+  const r = await ipc.invoke('play-moment-open', name)
+  status.value = r.error ? `Can't open the moment: ${r.error}` : `Opened ${name}`
+}
 async function saveTape() {
   const r = await ipc.invoke('play-tape-save')
   status.value = r.error ? `Can't save the tape: ${r.error}` : `Saved the tape as ${r.name}`
@@ -60,9 +73,11 @@ export function GameTape() {
         {!paused.value && <span class="tape-rec" data-testid="tape-rec">● Recording</span>}
         {smokeRun() && <span class="tape-smoke" data-testid="tape-smoke" title="This game isn't deterministic here: its rules may read the clock and randomness, so a replay of it checks it runs, not that it's the same">Smoke run, not a proof</span>}
         <button class="tape-word" title="Save this tape with the project" data-testid="tape-save" disabled={!t().length} onClick={saveTape}>Save</button>
-        <select class="tape-open" aria-label="Open a saved tape" data-testid="tape-open" value="" onFocus={listTapes} onPointerDown={listTapes} onChange={(e: Event) => { const el = e.currentTarget as HTMLSelectElement; openTape(el.value); el.value = '' }}>
+        <button class="tape-word" title="Save the tape and this tick on it, to come back to this moment" data-testid="tape-keep" disabled={!t().length} onClick={keepMoment}>Keep moment</button>
+        <select class="tape-open" aria-label="Open a saved tape" data-testid="tape-open" value="" onFocus={listTapes} onPointerDown={listTapes} onChange={(e: Event) => { const el = e.currentTarget as HTMLSelectElement; if (el.value.startsWith('moment:')) openMoment(el.value.slice(7)); else openTape(el.value); el.value = '' }}>
           <option value="">Open…</option>
-          {saved.value.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+          {kept.value.length > 0 && <optgroup label="Moments">{kept.value.map((x) => <option key={x.name} value={`moment:${x.name}`}>{x.name}</option>)}</optgroup>}
+          <optgroup label="Tapes">{saved.value.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</optgroup>
         </select>
       </div>
       <div

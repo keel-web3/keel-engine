@@ -43,6 +43,7 @@
 #endif
 
 #include "editor_link.hpp"
+#include "editor_states.hpp"
 #include "keel/exact/raster.hpp"
 #include "keel/platform/desktop.hpp"
 #include "keel/platform/ios.hpp"
@@ -190,6 +191,12 @@ extern "C" __attribute__((weak)) int keel_level(const char*, const char** said) 
   *said = "Refused the level: this build takes no level: build a game with a `level` line with --play";
   return 0;
 }
+// And its states, in its molten_state.hpp: `S` writes a state file and `L` reads one. Any other build keeps none.
+extern "C" __attribute__((weak)) const char* keel_state_save(const char*, const char*, long long, const char*) { return nullptr; }
+extern "C" __attribute__((weak)) int keel_state_load(const char*, const char**, long long*, const char**, const char** said) {
+  *said = "this build keeps no states: build it with --play";
+  return 0;
+}
 #endif
 
 int main(int, char**) {
@@ -233,8 +240,17 @@ int main(int, char**) {
   gpu::sdl_use_ahead_shaders(*gfx, ahead_finder());
 
   std::string replay;
-  // Inside the editor every Play starts the same fresh game, so what's on the tape plays the same again.
-  const std::string fresh = std::string("{\"seed\":") + (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") + ",\"frames\":0,\"inputs\":[]}";
+  // Inside the editor every Play starts the same fresh game, so what's on the tape plays the same again. A play build's start.json
+  // (molten-start@1) holds a replay's inputs at frame 0, and they're the fresh game's: the app plays them in at tick 0, as a
+  // replay does, so they're part of every tape, held state and state file.
+  std::string start_inputs = "[]";
+  {
+    std::ifstream in(fs::path(base) / "start.json", std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::size_t from = text.find("\"inputs\":"), end = text.rfind('}');
+    if (from != std::string::npos && end != std::string::npos && end > from + 9) start_inputs = text.substr(from + 9, end - from - 9);
+  }
+  const std::string fresh = std::string("{\"seed\":") + (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") + ",\"frames\":0,\"inputs\":" + start_inputs + "}";
   if (editor != nullptr) replay = fresh;
   else if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
     std::ifstream in(fs::path(base) / "replay.json", std::ios::binary);
@@ -322,21 +338,30 @@ int main(int, char**) {
   // was played with: KEY VALUE lines, empty for the source's own values.
   bool retune = false;
   std::string played;
+  // A play build's saved states (editor_states.hpp): one held every K ticks, before that tick's taps, so `g` puts back the
+  // nearest and steps on. An app with no state() holds none, and `g` back plays from tick 0 as it always has.
+  keel_editor::States<AppState> states;
+  const auto hold_state = [&] {
+    if (editor != nullptr && states.due(at)) states.hold(at, [&] { return app->state(); });
+  };
   const auto branch = [&] {
     if (at >= (long long)tape.size()) return;
     tape.resize(std::size_t(at));
     tape_taps.erase(tape_taps.lower_bound(at), tape_taps.end());
+    states.drop_after(at);
   };
   const auto record = [&](const Pad& p) {
     branch();
     tape.push_back(p);
     app->step_player(p);
     at += 1;
+    hold_state();
   };
   const auto again = [&] {
     if (auto it = tape_taps.find(at); it != tape_taps.end()) for (const auto& [x, y] : it->second) app->tap(x, y);
     app->step_player(tape[std::size_t(at)]);
     at += 1;
+    hold_state();
   };
   const auto restart = [&] {
     shell.app = nullptr;
@@ -350,10 +375,17 @@ int main(int, char**) {
     shell.app = app.get();
     input.buttons = app->buttons();
     at = 0;
+    // A fresh start plays something new: other tunings, or another tape.
+    states.clear();
+    hold_state();
   };
+  // To a tick: from the nearest held state at or before it, when that's back or ahead of here, else from a fresh start.
   const auto go_to = [&](long long to) {
     to = std::min(to, (long long)tape.size());
-    if (to < at || retune) restart();
+    long long from = 0;
+    const AppState* held = retune ? nullptr : states.nearest(to, from);
+    if (held != nullptr && (to < at || from > at)) app->restore(*held), at = from;
+    else if (to < at || retune) restart();
     while (at < to) again();
   };
   // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps. A play build adds the sources
@@ -364,31 +396,41 @@ int main(int, char**) {
   //   v <key> <value>
   //   source <sha256>
   //   proof false
-  const auto save_tape = [&](const std::string& file) {
-    std::ofstream o(file, std::ios::binary);
+  // The ticks before `upto` and the taps up to it; `tuned` adds the v, source and proof lines. A state keeps its tunings itself.
+  const auto tape_text = [&](long long upto, bool tuned) {
+    std::ostringstream o;
     o << "keel-tape 1 " << (std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1") << "\n";
     o.precision(9);
     const auto same = [](const Pad& a, const Pad& b) { return a.buttons == b.buttons && a.left_x == b.left_x && a.left_y == b.left_y && a.right_x == b.right_x && a.right_y == b.right_y; };
-    for (std::size_t i = 0; i < tape.size();) {
+    const std::size_t end = std::size_t(std::min(upto, (long long)tape.size()));
+    for (std::size_t i = 0; i < end;) {
       std::size_t n = 1;
-      while (i + n < tape.size() && same(tape[i], tape[i + n])) n += 1;
+      while (i + n < end && same(tape[i], tape[i + n])) n += 1;
       const Pad& p = tape[i];
       o << "r " << n << ' ' << p.buttons << ' ' << p.left_x << ' ' << p.left_y << ' ' << p.right_x << ' ' << p.right_y << "\n";
       i += n;
     }
-    for (const auto& [t, list] : tape_taps) for (const auto& [x, y] : list) o << "c " << t << ' ' << x << ' ' << y << "\n";
+    for (const auto& [t, list] : tape_taps) for (const auto& [x, y] : list) if (t <= upto) o << "c " << t << ' ' << x << ' ' << y << "\n";
 #if !defined(_WIN32)
-    std::istringstream tunings(played);
-    for (std::string line; std::getline(tunings, line);) o << "v " << line << "\n";
-    if (*keel_tune_source() != 0) o << "source " << keel_tune_source() << "\n";
-    if (!played.empty()) o << "proof false\n";
+    if (tuned) {
+      std::istringstream tunings(played);
+      for (std::string line; std::getline(tunings, line);) o << "v " << line << "\n";
+      if (*keel_tune_source() != 0) o << "source " << keel_tune_source() << "\n";
+      if (!played.empty()) o << "proof false\n";
+    }
+#else
+    (void)tuned;
 #endif
+    return o.str();
+  };
+  const auto save_tape = [&](const std::string& file) {
+    std::ofstream o(file, std::ios::binary);
+    o << tape_text((long long)tape.size(), true);
     return bool(o);
   };
   // Empty when it's open, else why not.
-  const auto open_tape = [&](const std::string& file) -> std::string {
+  const auto read_tape = [&](std::istream& in) -> std::string {
     const std::string not_a_tape = "it isn't a KEEL tape";
-    std::ifstream in(file, std::ios::binary);
     std::string magic, kind;
     int version = 0;
     if (!(in >> magic >> version) || magic != "keel-tape" || version != 1) return not_a_tape;
@@ -438,6 +480,52 @@ int main(int, char**) {
     tape = std::move(got), tape_taps = std::move(got_taps);
     restart();
     return "";
+  };
+  const auto open_tape = [&](const std::string& file) {
+    std::ifstream in(file, std::ios::binary);
+    return read_tape(in);
+  };
+  // A state file: its tape and tunings are opened as a tape is, played to its tick, and its taps there put in, as when it was
+  // saved. Its digest must be what that plays to. Empty when it's loaded, else why not; refused, what was playing stays.
+  const auto load_state = [&](const std::string& file) -> std::string {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return "it can't be read";
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const char *state_tape = "", *digest = "", *said = "";
+    long long tick = 0;
+#if !defined(_WIN32)
+    if (keel_state_load(text.c_str(), &state_tape, &tick, &digest, &said) == 0) return said;
+#else
+    return "only a play build keeps states";
+#endif
+    const auto kept_tape = tape;
+    const auto kept_taps = tape_taps;
+    const long long kept_at = at;
+    const std::string kept_played = played;
+    std::istringstream lines(state_tape);
+    if (std::string why = read_tape(lines); !why.empty()) return why;
+    std::string why;
+    if (tick > (long long)tape.size()) {
+      why = "its tape is " + std::to_string(tape.size()) + " ticks, short of tick " + std::to_string(tick);
+    } else {
+      go_to(tick);
+      if (auto it = tape_taps.find(at); it != tape_taps.end()) for (const auto& [x, y] : it->second) app->tap(x, y);
+      const std::string line = app->done_line();
+      const std::size_t d = line.find("\"digest\":\"");
+      const std::string now = d == std::string::npos ? "" : line.substr(d + 10, 16);
+      if (now != digest) why = "its tables aren't what its tape plays to: the file says digest " + std::string(digest) + ", and its tape gives " + now;
+    }
+    if (why.empty()) return "";
+    // Back to what was playing, as it was played.
+#if !defined(_WIN32)
+    keel_tune_clear();
+    std::istringstream before(kept_played);
+    for (std::string k, v; before >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
+#endif
+    tape = kept_tape, tape_taps = kept_taps;
+    restart();
+    go_to(kept_at);
+    return why;
   };
   std::string press;
   long long press_at = -1;
@@ -522,6 +610,30 @@ int main(int, char**) {
       if (const std::string file = editor->open_from(); !file.empty()) {
         if (const std::string why = open_tape(file); why.empty()) std::printf("Opened the tape %s, %zu ticks%s\n", file.c_str(), tape.size(), played.empty() ? "" : smoke);
         else std::printf("Couldn't open the tape %s: %s\n", file.c_str(), why.c_str());
+        std::fflush(stdout);
+      }
+      if (const std::string file = editor->state_to(); !file.empty()) {
+#if !defined(_WIN32)
+        const char* text = keel_state_save(tape_text(at, false).c_str(), played.c_str(), at, app->snapshot().c_str());
+#else
+        const char* text = nullptr;
+#endif
+        bool saved = false;
+        if (text != nullptr) {
+          std::ofstream o(file, std::ios::binary);
+          saved = bool(o << text);
+        }
+        if (saved) std::printf("Saved the state at tick %lld to %s\n", at, file.c_str());
+        else std::printf("Couldn't save the state to %s: %s\n", file.c_str(), text == nullptr ? "this build keeps no states: build it with --play" : "it couldn't be written there");
+        std::fflush(stdout);
+      }
+      if (const std::string file = editor->state_from(); !file.empty()) {
+        if (const std::string why = load_state(file); why.empty()) {
+          editor->pause();
+          std::printf("Loaded the state %s at tick %lld, paused: a starting point, not a proof\n", file.c_str(), at);
+        } else {
+          std::printf("Refused the state %s: %s\n", file.c_str(), why.c_str());
+        }
         std::fflush(stdout);
       }
       if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);
@@ -620,7 +732,9 @@ int main(int, char**) {
   std::ostringstream log;
   log << "{\"quitBy\":" << quoted(quit_by) << (injected ? ",\"injectedBy\":\"KEEL_PRESS\"" : "") << ",\"arch\":" << quoted(arch()) << ",\"platform\":" << quoted(platform.name()) << ",\"renderer\":" << quoted(gfx->renderer())
       << ",\"savesFolder\":" << quoted(folder) << ",\"entriesReadAtStart\":" << loaded << ",\"entriesWritten\":" << platform.writes()
-      << ",\"writtenAtQuit\":" << (platform.writes() - writes_before) << ",\"frame\":" << app->frame() << ",\"stats\":" << stats() << "}\n";
+      << ",\"writtenAtQuit\":" << (platform.writes() - writes_before) << ",\"frame\":" << app->frame();
+  if (editor != nullptr) log << ",\"states\":{\"every\":" << states.every() << ",\"held\":" << states.count() << ",\"bytes\":" << states.bytes() << "}";
+  log << ",\"stats\":" << stats() << "}\n";
   write_text(log_file, log.str());
   if (!out.empty()) write_text(out / "last-run.json", log.str());
   overlay.reset();
