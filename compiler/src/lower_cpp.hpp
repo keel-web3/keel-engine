@@ -110,6 +110,8 @@ struct WorldParts {
   std::string level_path;
   std::vector<std::string> level_kinds;  // level_kind_cpp of each kind this module can spawn.
   std::vector<BuiltRegion> level_regions;  // The regions its triggers test, from project.built_regions.
+  bool level_shapes = false;  // Its level hands the app the editor's shapes: the level has some, or it's a play build.
+  int shape_line = -1;        // A play build's: the views line every shape is drawn by, so a pick, sel and frame find it.
 };
 
 // One number in the source, as a probe build knows it.
@@ -197,7 +199,8 @@ LoweredWasm lower_wasm(const Project& project, Module& module, bool has_check);
 std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
 
 // molten_game.hpp: game_snapshot, game_step and how a run reaches into the world. Needs a build with `tools`.
-std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
+// A play build's also keeps, for a game with a level, the level text the world last started from (level_started).
+std::string game_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered, bool play = false);
 
 // The parts of molten_run.hpp that don't change from build to build.
 extern const char* const kRunHeader;

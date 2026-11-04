@@ -80,6 +80,7 @@ int main(int argc, char** argv) {
     std::string what, line;
     int kind;
     long long row;
+    std::string said;  // A frame's reply, worked out when the line came, as the host does.
   };
   std::vector<Ask> asks;
   const auto aim = [&] { views_canvas::cx = scam.target[0], views_canvas::cy = scam.target[1], views_canvas::half = scam.distance * std::tan(scam.fov * M_PI / 360); };
@@ -99,15 +100,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> said;
     for (const Ask& a : std::exchange(asks, {})) {
       if (a.what == "objects") said.push_back("objects {\"frame\": " + std::to_string(frame + 1) + ", " + std::string(keel_objects()).substr(1));
-      if (a.what == "frame") {
-        double fit = 0;
-        if (outline_of(a.kind, a.row)) {
-          fit = keel_editor::fit(scam, box, w, h);
-          if (editing) aim();
-          rgba = raw(w, h, picks.empty() ? 0 : 1, 0, 0);
-        }
-        said.push_back("cam " + scam.json().insert(1, "\"frame\": " + std::to_string(frame + 1) + ", \"was\": " + std::to_string(fit) + ", "));
-      }
+      if (a.what == "frame") said.push_back("cam " + scam.json().insert(1, "\"frame\": " + std::to_string(frame + 1) + ", " + a.said));
       if (a.what == "sel") said.push_back("sel ");
     }
     const long long calls = keel_view_calls();
@@ -159,10 +152,47 @@ int main(int argc, char** argv) {
         double p[3];
         if (!find(id, k, r, out)) std::printf("Refused %s: %s\n", line.c_str(), out.c_str());
         else {
-          const std::size_t pos = out.find("\"pos\": ");
-          if (pos != std::string::npos && keel_editor::three_of(out.substr(pos + 7), p)) scam.target[0] = p[0], scam.target[1] = p[1], scam.target[2] = p[2];
+          // The stand-in's drawn_box: one draw with only the object's lines, its boxes' triangles gathered, nothing painted.
+          int w = 0, h = 0, depth = 24, colours = 0;
+          keel_view_size(&w, &h, &depth, &colours);
+          if (w <= 0 || h <= 0) w = editor_w, h = editor_h;
+          static const double world[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+          double axes[9], lo[3], hi[3], at[3], to[3];
+          keel_editor::view_axes(scam, axes);
+          const auto gather = [&](const double* along, double* l, double* h) {
+            for (int i = 0; i < 9; i += 1) views_canvas::axes[i] = along[i];
+            keel_view_begin(0, 0, 0);
+            keel_view_only(k, r);
+            views_canvas::boxing = true, views_canvas::boxed = 0;
+            molten_world::draw(game.w);
+            views_canvas::boxing = false;
+            keel_view_only(-1, 0);
+            for (int i = 0; i < 3; i += 1) l[i] = views_canvas::lo[i], h[i] = views_canvas::hi[i];
+          };
+          gather(axes, lo, hi);
+          gather(world, at, to);
+          std::string from = "triangles", why;
+          if (views_canvas::boxed == 0 || !keel_editor::fit_box(scam, lo, hi, w, h)) {
+            const std::size_t pos = out.find("\"pos\": ");
+            const double rad = keel_editor::radius_of(out);
+            if (pos == std::string::npos || !keel_editor::three_of(out.substr(pos + 7), p)) {
+              std::printf("Refused %s: %s draws no triangles and has no pos to frame\n", line.c_str(), id.c_str());
+              std::fflush(stdout);
+              continue;
+            }
+            for (int q = 0; q < 3; q += 1) {
+              const double along = axes[q * 3] * p[0] + axes[q * 3 + 1] * p[1] + axes[q * 3 + 2] * p[2];
+              lo[q] = along - rad, hi[q] = along + rad, at[q] = p[q] - rad, to[q] = p[q] + rad;
+            }
+            keel_editor::fit_box(scam, lo, hi, w, h);
+            from = "pos", why = id + " draws no triangles here: its pos with a radius of its scale, else 1";
+          }
           if (editing) aim();
-          asks.push_back({"frame", line, k, r});
+          std::ostringstream o;
+          o.precision(9);
+          o << "\"framed\": \"" << id << "\", \"from\": \"" << from << "\", \"box\": {\"min\": [" << at[0] << ", " << at[1] << ", " << at[2] << "], \"max\": [" << to[0] << ", " << to[1] << ", " << to[2] << "]}, ";
+          if (!why.empty()) o << "\"why\": \"" << why << "\", ";
+          asks.push_back({"frame", line, k, r, o.str()});
         }
       } else if (kind == "cam") {
         std::vector<double> n;

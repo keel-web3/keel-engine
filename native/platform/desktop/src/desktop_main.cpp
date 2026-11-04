@@ -195,6 +195,9 @@ extern "C" __attribute__((weak)) int keel_level(const char*, const char** said) 
   *said = "Refused the level: this build takes no level: build a game with a `level` line with --play";
   return 0;
 }
+// And the file the next one came from, for `objects`; and `P NAME` for a level beside the entry (-1: there's none).
+extern "C" __attribute__((weak)) void keel_level_file(const char*) {}
+extern "C" __attribute__((weak)) int keel_level_place(const char*, const char*, const char**) { return -1; }
 // And its states, in its molten_state.hpp: `S` writes a state file and `L` reads one. Any other build keeps none.
 extern "C" __attribute__((weak)) const char* keel_state_save(const char*, const char*, long long, const char*, const char*, long long) { return nullptr; }
 extern "C" __attribute__((weak)) int keel_state_load(const char*, const char**, const char**, const char**, long long*, long long*, const char**, const char** said) {
@@ -228,6 +231,7 @@ extern "C" __attribute__((weak)) int keel_object_find(const char*, int*, long lo
   return 0;
 }
 extern "C" __attribute__((weak)) void keel_view_hide(int, long long) {}
+extern "C" __attribute__((weak)) void keel_view_only(int, long long) {}
 #endif
 
 int main(int argc, char** argv) {
@@ -237,6 +241,13 @@ int main(int argc, char** argv) {
     return 1;
   }
   const std::string base = SDL_GetBasePath() != nullptr ? SDL_GetBasePath() : "";
+  // A play build of a game with a level: the entry's folder, for `P NAME` (the builder's level_folder, or KEEL_LEVEL_FOLDER).
+  std::string level_folder;
+  if (std::getenv("KEEL_LEVEL_FOLDER") != nullptr) {
+    level_folder = std::getenv("KEEL_LEVEL_FOLDER");
+  } else if (std::ifstream in(fs::path(base) / "level_folder", std::ios::binary); in) {
+    std::getline(in, level_folder);
+  }
   std::string folder = std::getenv("KEEL_SAVE_DIR") != nullptr ? std::getenv("KEEL_SAVE_DIR") : desktop_save_folder("KEEL", KEEL_DESKTOP_NAME);
   if (folder.empty()) folder = (fs::path(base) / "saves").string();
   const fs::path out = std::getenv("KEEL_OUT") != nullptr ? fs::path(std::getenv("KEEL_OUT")) : fs::path();
@@ -438,6 +449,7 @@ int main(int argc, char** argv) {
     std::string what, line;
     int kind;
     long long row;
+    std::string said;  // A frame's reply, worked out when the line came.
   };
   std::vector<SceneAsk> scene_asks;  // Answered in the frame: objects, sel and cam frame.
   const auto editor_camera = [&] {
@@ -593,10 +605,39 @@ int main(int argc, char** argv) {
         int kind = -1;
         long long row = 0;
         if (!find(id, kind, row, said)) return refuse(said);
-        double p[3];
-        const std::size_t pos = said.find("\"pos\": ");
-        if (pos != std::string::npos && keel_editor::three_of(said.substr(pos + 7), p)) for (int i = 0; i < 3; i += 1) scene_cam.target[i] = p[i];
-        scene_asks.push_back({"frame", line, kind, row});
+        // The box around the triangles the object's own draw lines emit, in world units: no picture, no HUD, nothing shared.
+        // Along the view's axes to fit it (a box that hugs what's seen), and along the world's to say it.
+        static const double world[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+        double axes[9], lo[3], hi[3], at[3], to[3], p[3];
+        keel_editor::view_axes(scene_cam, axes);
+        int ew = 0, eh = 0, depth = 24, colours = 0;
+        view_size(ew, eh, depth, colours);
+#if !defined(_WIN32)
+        keel_view_only(kind, row);
+        const bool boxed = app->drawn_box(axes, lo, hi) && app->drawn_box(world, at, to);
+        keel_view_only(-1, 0);
+#else
+        const bool boxed = false;  // No object is found here, so this isn't reached.
+#endif
+        std::string from = "triangles", why;
+        if (!boxed || !keel_editor::fit_box(scene_cam, lo, hi, ew, eh)) {
+          const std::size_t pos = said.find("\"pos\": ");
+          if (pos == std::string::npos || !keel_editor::three_of(said.substr(pos + 7), p)) return refuse(id + " draws no triangles and has no pos to frame");
+          const double r = keel_editor::radius_of(said);
+          for (int k = 0; k < 3; k += 1) {
+            const double along = axes[k * 3] * p[0] + axes[k * 3 + 1] * p[1] + axes[k * 3 + 2] * p[2];
+            lo[k] = along - r, hi[k] = along + r, at[k] = p[k] - r, to[k] = p[k] + r;
+          }
+          keel_editor::fit_box(scene_cam, lo, hi, ew, eh);
+          from = "pos", why = id + (boxed ? "'s triangles have no size" : " draws no triangles here") + ": its pos with a radius of its scale, else 1";
+        }
+        const auto v = [](const double* x) {
+          std::ostringstream o;
+          o.precision(9);
+          o << "[" << x[0] + 0.0 << ", " << x[1] + 0.0 << ", " << x[2] + 0.0 << "]";
+          return o.str();
+        };
+        scene_asks.push_back({"frame", line, kind, row, "\"framed\": " + ::quoted(id) + ", \"from\": \"" + from + "\", \"box\": {\"min\": " + v(at) + ", \"max\": " + v(to) + "}, " + (why.empty() ? "" : "\"why\": " + ::quoted(why) + ", ")});
       } else if (!how.empty()) {
         std::vector<double> n;
         for (double x; words >> x;) n.push_back(x);
@@ -911,6 +952,7 @@ int main(int argc, char** argv) {
         std::stringstream text;
         text << in.rdbuf();
         const char* said = "Refused the level: can't read it";
+        if (in) keel_level_file(file.c_str());
         if (in && keel_level(text.str().c_str(), &said) != 0) retune = true;
         std::printf("%s\n", said);
         std::fflush(stdout);
@@ -1004,7 +1046,15 @@ int main(int argc, char** argv) {
           names += std::string(", ") + keel_place_name(i);
           if (name == keel_place_name(i)) place = i;
         }
-        if (why.empty() && name != "start" && place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
+        // A level beside the entry (`molten places`): taken as `level FILE` is, then tick 0 of it, in edit mode too.
+        int level_place = -1;
+        if (name != "start" && place < 0) {
+          const char* level_said = "";
+          level_place = keel_level_place(level_folder.c_str(), name.c_str(), &level_said);
+          if (level_place == 1) why.clear(), retune = true;
+          else if (level_place == 0) why = std::string("its level was refused: ") + level_said;
+        }
+        if (why.empty() && name != "start" && place < 0 && level_place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
         // A menu or a scene is found on the tape: with recording off there's none, and the game stays where it is.
         if (why.empty() && place >= 0 && !recording) why = "recording is off, so there's no tape to find it on, and it's at tick " + std::to_string(at) + ": `record on` keeps one from here";
 #else
@@ -1094,7 +1144,7 @@ int main(int argc, char** argv) {
       if (drawn(picks.empty() ? 0 : 1, 0, 0, rgba)) {
         std::vector<std::string> replies = std::exchange(place_replies, {});
 #if !defined(_WIN32)
-        // The Scene's, in this frame: a fit (the object's outline about half the view, then drawn again), and objects.
+        // The Scene's, in this frame: a fit (put when its line came, so this frame shows it), objects, and the outline.
         const std::string frame_no = std::to_string(editor->frames() + 1);
         std::vector<std::uint8_t> without, mask;
         int box[4] = {0, 0, 0, 0};
@@ -1110,16 +1160,7 @@ int main(int argc, char** argv) {
           } else if (a.what == "objects") {
             replies.push_back("objects {\"frame\": " + frame_no + ", " + std::string(keel_objects()).substr(1));
           } else if (a.what == "frame") {
-            double fit = 0;
-            if (outline_of(a.kind, a.row)) {
-              fit = keel_editor::fit(scene_cam, box, ew, eh);
-              if (editing) {
-                const EditorCamera c = editor_camera();
-                app->view_from(&c);
-              }
-              drawn(picks.empty() ? 0 : 1, 0, 0, rgba);
-            }
-            replies.push_back("cam " + scene_cam.json().insert(1, "\"frame\": " + frame_no + ", \"framed\": " + quoted(a.line.substr(10)) + ", \"was\": " + std::to_string(fit) + ", "));
+            replies.push_back("cam " + scene_cam.json().insert(1, "\"frame\": " + frame_no + ", " + a.said));  // The camera was put when the line came.
           }
         }
 #endif
