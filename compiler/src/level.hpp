@@ -59,6 +59,10 @@ struct LevelGen {
   // A kind generator's (gen is one of the game's kinds, no colon): how many rows, the first key, a radius about "at",
   // how far apart, and its locked rows [{key, at, fields}]. Each Null when it isn't there. scene_solve.hpp says how.
   LJ count, key, radius, apart, locked;
+  // A catalog generator's (gen has a colon): locked is {"seed": S|null}, the scene seed it keeps drawing from whatever seed
+  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@1"} once a static burn fixed what it draws from, its
+  // "seed" then the very seed it draws (gen_seed in level.cpp). Each Null when it isn't there.
+  LJ from;
   int line = 0;
 };
 
@@ -168,7 +172,9 @@ std::string level_kind_cpp(const Decl& kind);
 // from the chunks beside `path`, and the seed the editor sets: level_text is what it plays, solved per seed.
 // `shapes` gives it the editor's shapes even when the level as built has none, as a play build does: a shape placed later
 // then shows after `level FILE`, with no rebuild.
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "", bool shapes = false);
+// `gens` gives it the catalog's generators (level_gens, kWorldGensCpp) even when the level as built places none, as a play
+// build does; a level that places some always has them. Each draws from the scene seed (its own, `seed N`'s, or a lock's).
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "", bool shapes = false, bool gens = false);
 std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes = false);
 // True when a play build of this game takes the editor's shapes: it has a level, and no kind of its own called "shape".
 bool play_shapes(const Project& project);
@@ -185,6 +191,14 @@ extern const char* const kSceneLinkCpp;
 bool shapes_level(const std::string& text);
 // molten_world's holder of them and the app's hook, for such a level.
 extern const char* const kWorldShapesCpp;
+// True when a level places a catalog generator (a gen whose "gen" is MODULE:NAME) or has terrain's.
+bool gens_level(const std::string& text);
+// True when a play build of this game takes the catalog's generators: it has a level, and no kind of its own called "gen".
+bool play_gens(const Project& project);
+// molten_world's holder of a level's catalog generators and the app's hook (level_draw_gen), for such a level.
+extern const char* const kWorldGensCpp;
+// molten_level_link.hpp's `seed N` for a level with catalog generators and no scene: keel_seed sets the seed they draw from.
+extern const char* const kGenSeedLinkCpp;
 // scene_ts.cpp: the solver's TS twin, typed or not.
 std::string scene_solve_ts(bool typed);
 

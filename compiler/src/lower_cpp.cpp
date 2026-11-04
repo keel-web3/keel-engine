@@ -136,6 +136,13 @@ class Lowering {
         world_.shape_line = int(reached_.views->lines.size()) - 1;
         reached_.views->kinds.push_back({project_.level_decl, &module_, "shape", "kind", ""});
       }
+      // The catalog's generators likewise: one views line and one Scene kind, `gen`, a row each (terrain's first).
+      world_.level_gens = gens_level(world_.level_text) || (reached_.views != nullptr && play_gens(project_));
+      if (world_.level_gens && reached_.views != nullptr && play_gens(project_)) {
+        reached_.views->lines.push_back({project_.level_decl, &module_, "draw", "gen", "gen"});
+        world_.gen_line = int(reached_.views->lines.size()) - 1;
+        reached_.views->kinds.push_back({project_.level_decl, &module_, "gen", "generator", ""});
+      }
     }
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;
@@ -2627,11 +2634,25 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   if (shapes && shape_line < 0) hand = "    for (const LevelShape& s : level_shapes()) level_draw_shape(s.key, s.at, s.node);\n";
   if (shapes && shape_line >= 0) hand = "    for (size_t i = 0; i < level_shapes().size(); i += 1) {\n      if (mol_view::on(" + std::to_string(shape_line) + ", i)) level_draw_shape(level_shapes()[i].key, level_shapes()[i].at, level_shapes()[i].node);\n    }\n";
   if (shapes) hand = "// Hands each shape to the app: draw does, every frame. An app that draws nothing else of the game's can call it alone.\ninline void draw_shapes() {\n  if (level_draw_shape != nullptr) {\n" + hand + "  }\n}\n\n";
-  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
+  bool gens = false;
+  int gen_line = -1;
+  for (Module* m : order) {
+    if (lowered[m].world.level && lowered[m].world.level_gens) gens = true, gen_line = lowered[m].world.gen_line;
+  }
+  // Each generator, with the gate its pieces ask: a play build's views line, its row the generator's place in the list.
+  std::string gen_hand;
+  if (gens) {
+    const std::string on = gen_line >= 0 ? "[](size_t row) { return mol_view::on(" + std::to_string(gen_line) + ", row); }" : "[](size_t) { return true; }";
+    gen_hand = "// Hands each of the level's catalog generators to the app: draw does, every frame. An app that draws nothing else of the\n"
+               "// game's can call it alone.\ninline void draw_gens() {\n  if (level_draw_gen != nullptr) {\n"
+               "    for (size_t i = 0; i < level_gens().size(); i += 1) level_draw_gen(level_gens()[i], i, " + on + ");\n  }\n}\n\n";
+  }
+  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + hand + std::string(gens ? kWorldGensCpp : "") + gen_hand + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.draws) out += "  " + line + "\n";
   }
   if (shapes) out += "  draw_shapes();\n";
+  if (gens) out += "  draw_gens();\n";
   return out + "}\n\n}  // namespace molten_world\n";
 }
 
@@ -2680,13 +2701,13 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
   std::string level_text, level_path;
   std::vector<std::string> level_kinds;
   std::vector<BuiltRegion> level_regions;
-  bool level = false, level_shapes = false;
+  bool level = false, level_shapes = false, level_gens = false;
   for (Module* m : order) {
-    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes;
+    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes, level_gens = lowered[m].world.level_gens;
     level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
   }
   out += "}\n\n";
-  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes);
+  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes, level_gens);
   // A play build keeps the level text the world last started from: the editor's `objects` says which values it set, and a
   // `level FILE` taken waits for the next fresh start. Only a play build of a game with a level has it.
   if (level && play) out += "// The level the world last started from, for the editor's `objects` (molten_view_link.hpp). A play build's.\ninline std::string& level_started() {\n  static std::string text;\n  return text;\n}\n\n";

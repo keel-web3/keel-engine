@@ -176,7 +176,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
       std::error_code ec;
       const fs::path folder = fs::absolute(fs::path(entry), ec).parent_path();
       const fs::path built = fs::absolute(fs::path(project.level_path), ec).lexically_relative(folder);
-      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : "") +
+      // `seed N` reaches a level's generators: the scene's, else, in a build that carries catalog generators, theirs alone.
+      const bool gens_seed = !scene_level(project.level_text) && (gens_level(played_level(project)) || play_gens(project));
+      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : gens_seed ? kGenSeedLinkCpp : "") +
                                        level_link_places_cpp(built.empty() ? project.level_path : built.generic_string());
       main_text += "#include \"molten_level_link.hpp\"\n";
     }
