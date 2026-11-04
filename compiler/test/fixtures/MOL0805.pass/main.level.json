@@ -1,0 +1,15 @@
+{
+  "schema": "molten-level@1",
+  "size": [32, 32],
+  "biomes": [],
+  "teams": [],
+  "players": [],
+  "things": [
+    {"kind": "Unit", "key": 1, "at": [4, 4], "fields": {"hp": 5}}
+  ],
+  "gens": [],
+  "regions": [],
+  "terrain": {
+    "layers": []
+  }
+}

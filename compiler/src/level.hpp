@@ -1,0 +1,158 @@
+// molten-level@1: the map a game starts on. Players, teams and start spots; placed things (a kind's row, made at tick 0);
+// placed generators (a recipe, its version, seed and params, made from those and never stored baked); regions; the biome
+// table; and terrain, a generator plus painted layers in 32x32 chunks, one file per chunk with its digest in the level.
+// `molten level check|edit|palette`, and what `molten check` reads of a game's `level "FILE"` line.
+#pragma once
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "diag.hpp"
+#include "project.hpp"
+
+namespace molten {
+
+struct Args;
+
+inline constexpr int kChunk = 32;  // A painted layer's chunk is kChunk x kChunk cells.
+
+// A JSON value with the line it starts on, so a problem can say where.
+struct LJ {
+  enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
+  bool yes = false;
+  std::string text;  // A string, or a number as spelled.
+  std::vector<LJ> items;
+  std::vector<std::pair<std::string, LJ>> fields;
+  int line = 1;
+  const LJ* find(const std::string& name) const;
+};
+
+bool parse_lj(const std::string& text, LJ& out, std::string& why);
+// One line, `{"a": 1, "b": [2, 3]}`: the spelling a level and an op are written in.
+std::string write_lj(const LJ& v);
+
+// A placed row of a game kind, by kind and key.
+struct LevelThing {
+  std::string kind;
+  LJ key;
+  LJ owner;  // Null for none.
+  LJ at;     // [x, y], or Null.
+  std::vector<std::pair<std::string, LJ>> fields;  // By name.
+  int line = 0;
+};
+
+// A placed generator: made from gen, version, seed and params, at a point or over a region. Scatter has a density.
+struct LevelGen {
+  std::string id;  // The level's own name for it, so an op can find it.
+  std::string gen;      // module.recipe
+  std::string version;  // What it was placed with: the manifest's version, or the module's digest.
+  LJ seed;
+  std::vector<std::pair<std::string, LJ>> params;
+  LJ at;          // [x, y], or Null
+  std::string region;  // Or a region's name.
+  LJ density;     // Scatter: how many per 32x32 cells, or Null.
+  int line = 0;
+};
+
+struct LevelRegion {
+  std::string name;
+  bool polygon = false;
+  std::vector<LJ> points;  // A rect: x0, y0, x1, y1. A polygon: [x, y] pairs.
+  LJ biome;                // Overrides the biome layer inside it, or Null.
+  int line = 0;
+};
+
+struct LevelChunk {
+  int cx = 0, cy = 0;
+  std::string digest;
+  int line = 0;
+};
+
+struct LevelLayer {
+  std::string name;
+  int fill = 0;
+  std::vector<LevelChunk> chunks;  // By cy then cx.
+  int line = 0;
+};
+
+struct LevelEntry {  // A team, a player or a biome: an id, a name and what else it holds.
+  LJ id;
+  std::string name;
+  LJ team, start;  // A player's.
+  int line = 0;
+};
+
+struct Level {
+  LJ width, height;
+  std::vector<LevelEntry> biomes, teams, players;
+  std::vector<LevelThing> things;
+  std::vector<LevelGen> gens;
+  std::vector<LevelRegion> regions;
+  LevelGen terrain;  // gen empty for none. Its id is "terrain".
+  bool has_terrain = false;
+  std::vector<LevelLayer> layers;
+};
+
+struct LevelProblem {
+  Code code;
+  int line;
+  std::string message;
+  bool notice = false;  // Not a problem: an upgrade waiting. It never refuses an edit or stops a build.
+};
+
+// Reads a level's text. False with problems when it isn't molten-level@1.
+bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& problems);
+// The one canonical text: the same level always gives the same bytes, in a stable order.
+std::string write_level(Level& level);
+// Where a level's chunk files go: arena.level.json keeps them in arena.chunks/LAYER/CX_CY.hex.
+std::string chunk_path(const std::string& level_path, const std::string& layer, int cx, int cy);
+
+// A generator a level can place, from the engine's catalog (catalog/catalog.json) and the `keel-generators@1` file beside
+// each module's manifest. Its id is MODULE:NAME, as keel/flora:scatter, and its version is the module's in the catalog.
+struct GenParam {
+  std::string name, type;  // f64, f32, i32, u32, bool, text, biome or enum
+  std::string low, high, fallback;  // As written, empty for none. No default means a level gives it.
+  std::vector<std::string> values;  // enum
+};
+// A version a module still makes, besides its catalog version: generators.json's "kept". A level pinned to one builds as it
+// was saved; one pinned to a version neither the catalog nor "kept" has can't be made (MOL0807, an error).
+struct GenKept {
+  std::string version, entry;  // entry empty: the generator's own
+  std::vector<GenParam> params;
+  bool same_params = true;     // No "params": the generator's own
+};
+struct GenInfo {
+  std::string id, module, name, version, category, entry, manifest;
+  std::vector<GenKept> kept;
+  bool native = false;   // It has a C++ port, so the native play host makes it. Else it's browser only.
+  bool scatter = false;  // Placed over a region with a density.
+  std::vector<std::string> biomes;  // Empty: any biome.
+  std::vector<GenParam> params;
+};
+struct Palette {
+  std::string catalog;  // The catalog it came from, or empty when none was found.
+  std::vector<GenInfo> gens;
+  std::vector<std::string> biomes;  // keel/biome's ids, in its order.
+  std::vector<std::string> problems;  // A generators.json that's wrong: it's left out, and this says why.
+};
+// The catalog above `from` (a file or folder), else KEEL_CATALOG.
+Palette level_palette(const std::string& from);
+
+// What `molten check` says of the game's level, at its `level` line.
+void check_game_level(Project& project, Diagnostics& diags);
+
+// The run layer's level, for a game with a `level` line. A kind's entry says where a placed thing's key, `at` and owner
+// go, and which fields are fixed point. `begin` spawns the placed things, in the level's order, before `event begin`.
+std::string level_kind_cpp(const Decl& kind);
+// With regions (a trigger tests them), a level whose regions differ is refused: region tests are built in.
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {});
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed);
+// molten_level_link.hpp: `keel_level`, what the desktop host calls for `level FILE` on the editor link.
+extern const char* const kLevelLinkCpp;
+
+int run_level(const Args& a);
+// One op on the level at `path`, as `molten level edit` applies it: `molten edit` sends its level ops here.
+int level_edit(const Args& a, const std::string& path, std::string op_text);
+
+}  // namespace molten

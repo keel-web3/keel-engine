@@ -1,0 +1,19 @@
+{
+  "schema": "keel-generators@1",
+  "generators": [
+    {
+      "name": "scatter",
+      "entry": "scatter",
+      "native": true,
+      "category": "flora",
+      "scatter": true,
+      "biomes": ["deciduous", "taiga", "meadow", "rainforest", "monsoon", "prairie", "plains", "savanna", "chaparral", "moor", "bamboo"],
+      "params": [
+        {"name": "plant", "type": "text"},
+        {"name": "spacing", "type": "f64", "low": 0.1, "high": 64, "default": 1},
+        {"name": "jitter", "type": "f64", "low": 0, "high": 1, "default": 0.9},
+        {"name": "detail", "type": "f64", "low": 0, "high": 4, "default": 1}
+      ]
+    }
+  ]
+}

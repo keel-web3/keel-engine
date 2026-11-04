@@ -66,7 +66,9 @@ const char* kind_name(DK kind) {
 
 void text_of(const Decl& d, int depth, std::string& out) {
   out += std::string(static_cast<size_t>(depth) * 2, ' ') + format_header(d) + "\n";
-  for (const DeclP& m : d.members) text_of(*m, depth + 1, out);
+  for (const DeclP& m : d.members) {
+    if (!m->hidden) text_of(*m, depth + 1, out);
+  }
 }
 
 std::string json_of(const Decl& d) {
@@ -77,7 +79,12 @@ std::string json_of(const Decl& d) {
   if (d.vtype != nullptr) out += ",\"type\":" + json_string(d.vtype->name);
   if (!d.members.empty()) {
     out += ",\"members\":[";
-    for (size_t i = 0; i < d.members.size(); i += 1) out += (i > 0 ? "," : "") + json_of(*d.members[i]);
+    bool any = false;
+    for (size_t i = 0; i < d.members.size(); i += 1) {
+      if (d.members[i]->hidden) continue;
+      out += (any ? "," : "") + json_of(*d.members[i]);
+      any = true;
+    }
     out += "]";
   }
   return out + "}";

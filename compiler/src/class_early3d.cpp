@@ -820,7 +820,7 @@ int run_build_early3d(const TargetProfile& t, const Pack* pack, const Builder& b
   out.set("romBytes") = json_number((long long)fs::file_size(built.machine.artifact));
   out.set("usedBytes") = json_number(built.machine.rom);
   out.set("ram") = json_number(built.machine.ram);
-  if (a.json) std::puts(write_json(out).c_str());
+  if (a.json) std::puts(with_notices(write_json(out)).c_str());
   else std::printf("%s: %lld bytes, %lld of RAM\n", built.machine.artifact.c_str(), built.machine.rom, built.machine.ram);
   return 0;
 }

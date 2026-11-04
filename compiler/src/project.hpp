@@ -89,6 +89,13 @@ struct RangeProbe {
   std::vector<RangeBreak> breaks;
 };
 
+// A region a trigger tests, as the level was built: keel_level and level_set refuse a level whose regions differ from these.
+struct BuiltRegion {
+  std::string name;
+  bool polygon = false;
+  std::vector<std::string> numbers;  // As spelled in the level: x0 y0 x1 y1, or each point's x and y.
+};
+
 struct Project {
   std::string target;        // The target applied, or empty.
   Determinism determinism;   // molten.json's "deterministic", for the machine this build is for. load_project sets it.
@@ -110,6 +117,12 @@ struct Project {
   std::set<const Decl*> folded_consts;
   std::map<const Decl*, Exact> folded_values;  // Each const's value, as a fold worked it out.
   RangeProbe* probe = nullptr;                 // Set before checking, for a play build's range search. Null otherwise.
+  // The game's `level "FILE"` line, filled by the checker: the file, its text as read, and the line. A build embeds the
+  // text and spawns its placed things at tick 0, and a replay's source digest covers it.
+  std::string level_path, level_text;
+  const Decl* level_decl = nullptr;
+  bool triggers_lowered = false;          // triggers.cpp has run.
+  std::vector<BuiltRegion> built_regions; // Every region of the level, when a trigger tests one; else empty.
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
   std::unique_ptr<Types> types;

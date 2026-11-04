@@ -1,0 +1,12 @@
+// expect: MOL0807
+// M15: a level pinned to an older version the module keeps builds as saved, with a notice: exit 0.
+module main
+
+level "main.level.json"
+
+kind Unit {
+  key id: u32
+  in x: i32
+  in y: i32
+  in hp: u8
+}

@@ -1,0 +1,1 @@
+{"op": "add-action", "trigger": "Ship.on.hit \"Take a miss\"", "action": "shield = 0"}

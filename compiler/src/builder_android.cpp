@@ -75,7 +75,7 @@ int build_app(const TargetProfile& t, const Pack* pack, const std::string& entry
   out.set("rom") = json_text(c.artifact);
   out.set("romBytes") = json_number(c.rom);
   if (a.play) out.set("tunables") = json_text((std::filesystem::absolute(a.out) / "tunables.json").string());
-  if (a.json) std::puts(write_json(out).c_str());
+  if (a.json) std::puts(with_notices(write_json(out)).c_str());
   else std::printf("%s: %lld bytes\n", c.artifact.c_str(), c.rom);
   return 0;
 }

@@ -11,6 +11,8 @@
 //   w /a/b.tape  save the tape there; l /a/b.tape opens one and goes to its start, paused (the rest of the line is the path)
 //   v NAME VALUE a play build's tunable, from tunables.json, takes VALUE from tick 0: the next g plays from a fresh start with it.
 //                It prints "Tuned KEY to VALUE: ..." or "Refused v NAME VALUE: why". `v NAME` alone puts the source's back
+//   level /a/b.level.json  a play build's level (molten-level@1) is read, and the next g plays it from tick 0, as after a v.
+//                It prints "Took the level: ..." or "Refused the level: why" (the rest of the line is the path)
 //   S /a/b.state save the state here: a play build's tick, its tape and tunings up to it, and its tables, as molten-state@1
 //   L /a/b.state load one, paused at its tick. A state saved from other sources is refused, with a line saying why
 //                A state is a starting point, never a proof: only a tape from tick 0 proves. (editor_states.hpp: a play build's
@@ -122,6 +124,12 @@ class Link {
     return std::exchange(classes_, {});
   }
 
+  /** Level files sent since the last call, in order. */
+  std::vector<std::string> levels() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(levels_, {});
+  }
+
   /** One frame, rows top first in RGBA. */
   void show(const std::vector<std::uint8_t>& rgba, int w, int h, long long tick, long long length) {
 #if !defined(_WIN32)
@@ -173,6 +181,11 @@ class Link {
           std::getline(std::cin >> std::ws, file);
           std::lock_guard<std::mutex> l(lock_);
           (kind == "w" ? save_to_ : open_from_) = file;
+        } else if (kind == "level") {
+          std::string file;
+          std::getline(std::cin >> std::ws, file);
+          std::lock_guard<std::mutex> l(lock_);
+          levels_.push_back(file);
         } else if (kind == "S" || kind == "L") {
           std::string file;
           std::getline(std::cin >> std::ws, file);
@@ -235,6 +248,7 @@ class Link {
   std::vector<std::pair<std::string, std::string>> tunings_;
   std::vector<std::string> classes_, places_, scene_;
   std::vector<std::pair<int, int>> picks_;
+  std::vector<std::string> levels_;
   std::string save_to_, open_from_, state_to_, state_from_;
   std::uint8_t* mem_ = nullptr;
   std::size_t size_ = 0;

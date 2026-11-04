@@ -1,0 +1,1915 @@
+// molten-level@1: reading, the canonical writer, checks against the game, edits with their inverse, and the palette.
+// One edit is one undo step: it's checked before it's written, refused when it brings a problem the level didn't have,
+// written to files beside the old ones and renamed over them, and it answers with the op that undoes it.
+#include "level.hpp"
+
+#include <unistd.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <set>
+
+#include "check.hpp"
+#include "format.hpp"
+#include "json.hpp"
+#include "project_file.hpp"
+#include "tools.hpp"
+
+namespace fs = std::filesystem;
+
+namespace molten {
+
+std::string diagnostic_json(const Diagnostic& d, const std::string& file, const char* severity);
+void print_diagnostic(const Diagnostic& d, const std::string& file);
+
+// Set while a level command loads its game: it checks the level itself, with the text it's about to write.
+bool g_level_skip = false;
+
+const LJ* LJ::find(const std::string& name) const {
+  for (const auto& f : fields) {
+    if (f.first == name) return &f.second;
+  }
+  return nullptr;
+}
+
+namespace {
+
+// --- JSON with lines. ---
+
+class Reader {
+ public:
+  explicit Reader(const std::string& s) : s_(s) {}
+  bool whole(LJ& out, std::string& why) {
+    if (!value(out, 0)) {
+      why = why_.empty() ? "it isn't JSON" : why_;
+      why += " (line " + std::to_string(line_) + ")";
+      return false;
+    }
+    space();
+    if (i_ != s_.size()) {
+      why = "there's more after the value (line " + std::to_string(line_) + ")";
+      return false;
+    }
+    return true;
+  }
+
+ private:
+  void space() {
+    while (i_ < s_.size() && (s_[i_] == ' ' || s_[i_] == '\n' || s_[i_] == '\t' || s_[i_] == '\r')) {
+      if (s_[i_] == '\n') line_ += 1;
+      i_ += 1;
+    }
+  }
+  bool str(std::string& out) {
+    if (i_ >= s_.size() || s_[i_] != '"') return false;
+    i_ += 1;
+    while (i_ < s_.size() && s_[i_] != '"') {
+      char c = s_[i_];
+      if (c == '\n') return false;
+      if (c == '\\') {
+        if (i_ + 1 >= s_.size()) return false;
+        char e = s_[i_ + 1];
+        i_ += 2;
+        if (e == 'n') out += '\n';
+        else if (e == 't') out += '\t';
+        else if (e == 'r') out += '\r';
+        else if (e == 'b') out += '\b';
+        else if (e == 'f') out += '\f';
+        else if (e == 'u') {
+          if (i_ + 4 > s_.size()) return false;
+          unsigned v = unsigned(std::strtoul(s_.substr(i_, 4).c_str(), nullptr, 16));
+          i_ += 4;
+          if (v < 0x80) out += char(v);
+          else if (v < 0x800) out += char(0xc0 | (v >> 6)), out += char(0x80 | (v & 63));
+          else out += char(0xe0 | (v >> 12)), out += char(0x80 | ((v >> 6) & 63)), out += char(0x80 | (v & 63));
+        } else out += e;
+        continue;
+      }
+      out += c;
+      i_ += 1;
+    }
+    if (i_ >= s_.size()) return false;
+    i_ += 1;
+    return true;
+  }
+  bool value(LJ& v, int depth) {
+    if (depth > 64) return false;
+    space();
+    v.line = line_;
+    if (i_ >= s_.size()) return false;
+    char c = s_[i_];
+    if (c == '{') {
+      v.kind = LJ::Obj;
+      i_ += 1;
+      space();
+      if (i_ < s_.size() && s_[i_] == '}') return i_ += 1, true;
+      while (true) {
+        space();
+        std::string name;
+        if (!str(name)) return false;
+        for (const auto& f : v.fields) {
+          if (f.first == name) {
+            why_ = "\"" + name + "\" is given twice";
+            return false;
+          }
+        }
+        space();
+        if (i_ >= s_.size() || s_[i_] != ':') return false;
+        i_ += 1;
+        LJ item;
+        if (!value(item, depth + 1)) return false;
+        v.fields.emplace_back(name, std::move(item));
+        space();
+        if (i_ < s_.size() && s_[i_] == ',') { i_ += 1; continue; }
+        if (i_ < s_.size() && s_[i_] == '}') return i_ += 1, true;
+        return false;
+      }
+    }
+    if (c == '[') {
+      v.kind = LJ::Arr;
+      i_ += 1;
+      space();
+      if (i_ < s_.size() && s_[i_] == ']') return i_ += 1, true;
+      while (true) {
+        LJ item;
+        if (!value(item, depth + 1)) return false;
+        v.items.push_back(std::move(item));
+        space();
+        if (i_ < s_.size() && s_[i_] == ',') { i_ += 1; continue; }
+        if (i_ < s_.size() && s_[i_] == ']') return i_ += 1, true;
+        return false;
+      }
+    }
+    if (c == '"') {
+      v.kind = LJ::Str;
+      return str(v.text);
+    }
+    if (s_.compare(i_, 4, "true") == 0) return v.kind = LJ::Bool, v.yes = true, i_ += 4, true;
+    if (s_.compare(i_, 5, "false") == 0) return v.kind = LJ::Bool, i_ += 5, true;
+    if (s_.compare(i_, 4, "null") == 0) return v.kind = LJ::Null, i_ += 4, true;
+    size_t from = i_;
+    if (i_ < s_.size() && s_[i_] == '-') i_ += 1;
+    while (i_ < s_.size() && std::strchr("0123456789.eE+-", s_[i_]) != nullptr) i_ += 1;
+    if (from == i_) return false;
+    v.kind = LJ::Num;
+    v.text = s_.substr(from, i_ - from);
+    char* end = nullptr;
+    std::strtod(v.text.c_str(), &end);
+    return end == v.text.c_str() + v.text.size();
+  }
+
+  const std::string& s_;
+  size_t i_ = 0;
+  int line_ = 1;
+  std::string why_;
+};
+
+LJ num(long long n) {
+  LJ v;
+  v.kind = LJ::Num;
+  v.text = std::to_string(n);
+  return v;
+}
+LJ str(const std::string& s) {
+  LJ v;
+  v.kind = LJ::Str;
+  v.text = s;
+  return v;
+}
+LJ boolean(bool b) {
+  LJ v;
+  v.kind = LJ::Bool;
+  v.yes = b;
+  return v;
+}
+LJ obj(std::vector<std::pair<std::string, LJ>> fields) {
+  LJ v;
+  v.kind = LJ::Obj;
+  v.fields = std::move(fields);
+  return v;
+}
+LJ arr(std::vector<LJ> items) {
+  LJ v;
+  v.kind = LJ::Arr;
+  v.items = std::move(items);
+  return v;
+}
+
+bool is_whole(const LJ& v) { return v.kind == LJ::Num && v.text.find_first_of(".eE") == std::string::npos; }
+long long whole(const LJ& v) { return std::strtoll(v.text.c_str(), nullptr, 10); }
+bool same(const LJ& a, const LJ& b) { return write_lj(a) == write_lj(b); }
+
+// Numbers before text, numbers by value: keys and ids sort as a person reads them.
+bool before(const LJ& a, const LJ& b) {
+  if (a.kind == LJ::Num && b.kind == LJ::Num) {
+    double x = std::strtod(a.text.c_str(), nullptr), y = std::strtod(b.text.c_str(), nullptr);
+    if (x != y) return x < y;
+    return a.text < b.text;
+  }
+  if (a.kind != b.kind) return a.kind == LJ::Num;
+  return write_lj(a) < write_lj(b);
+}
+
+bool lower_snake(const std::string& s) {
+  if (s.empty() || !(s[0] >= 'a' && s[0] <= 'z')) return false;
+  for (char c : s) {
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+  }
+  return true;
+}
+
+void sort_fields(std::vector<std::pair<std::string, LJ>>& f) {
+  std::sort(f.begin(), f.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+}
+
+}  // namespace
+
+bool parse_lj(const std::string& text, LJ& out, std::string& why) { return Reader(text).whole(out, why); }
+
+std::string write_lj(const LJ& v) {
+  switch (v.kind) {
+    case LJ::Null: return "null";
+    case LJ::Bool: return v.yes ? "true" : "false";
+    case LJ::Num: return v.text;
+    case LJ::Str: return json_string(v.text);
+    case LJ::Arr: {
+      std::string out = "[";
+      for (size_t i = 0; i < v.items.size(); i += 1) out += (i > 0 ? ", " : "") + write_lj(v.items[i]);
+      return out + "]";
+    }
+    case LJ::Obj: {
+      std::string out = "{";
+      for (size_t i = 0; i < v.fields.size(); i += 1) out += (i > 0 ? ", " : "") + json_string(v.fields[i].first) + ": " + write_lj(v.fields[i].second);
+      return out + "}";
+    }
+  }
+  return "null";
+}
+
+// --- The level's shape. ---
+
+namespace {
+
+struct Shape {
+  std::vector<LevelProblem>& out;
+  void bad(int line, const std::string& message) { out.push_back({Code::MOL0801, line, message}); }
+  // Only these keys, so nothing a writer would drop is ever read.
+  bool keys(const LJ& o, std::initializer_list<const char*> allowed, const std::string& what) {
+    if (o.kind != LJ::Obj) {
+      bad(o.line, what + " is an object");
+      return false;
+    }
+    for (const auto& f : o.fields) {
+      bool known = false;
+      for (const char* a : allowed) known = known || f.first == a;
+      if (!known) bad(o.line, what + " has no \"" + f.first + "\": it takes " + [&] {
+        std::string list;
+        for (const char* a : allowed) list += std::string(list.empty() ? "" : ", ") + a;
+        return list;
+      }());
+    }
+    return true;
+  }
+  bool point(const LJ* p, const std::string& what) {
+    if (p == nullptr) return false;
+    if (p->kind != LJ::Arr || p->items.size() != 2 || p->items[0].kind != LJ::Num || p->items[1].kind != LJ::Num) {
+      bad(p->line, what + " is [x, y]");
+      return false;
+    }
+    return true;
+  }
+  std::vector<std::pair<std::string, LJ>> map(const LJ* m, const std::string& what) {
+    if (m == nullptr) return {};
+    if (m->kind != LJ::Obj) {
+      bad(m->line, what + " is an object of names and values");
+      return {};
+    }
+    auto f = m->fields;
+    sort_fields(f);
+    return f;
+  }
+  std::string text(const LJ* v, const std::string& what, bool needed = true) {
+    if (v == nullptr || v->kind != LJ::Str || v->text.empty()) {
+      if (needed || v != nullptr) bad(v != nullptr ? v->line : 0, what + " is a name in quotes");
+      return "";
+    }
+    return v->text;
+  }
+  void gen_fields(const LJ& g, LevelGen& out, bool terrain) {
+    out.line = g.line;
+    out.gen = text(g.find("gen"), (terrain ? "terrain's" : "a generator's") + std::string(" \"gen\""), !terrain);
+    if (!out.gen.empty() || g.find("version") != nullptr) out.version = text(g.find("version"), out.gen + "'s \"version\"");
+    if (const LJ* s = g.find("seed")) out.seed = *s;
+    if (!out.gen.empty() && !is_whole(out.seed)) bad(g.line, out.gen + "'s \"seed\" is a whole number");
+    out.params = map(g.find("params"), out.gen + "'s \"params\"");
+    if (const LJ* at = g.find("at"); point(at, out.gen + "'s \"at\"")) out.at = *at;
+    if (const LJ* r = g.find("region")) out.region = text(r, out.gen + "'s \"region\"");
+    if (const LJ* d = g.find("density")) out.density = *d;
+    if (out.density.kind != LJ::Null && out.density.kind != LJ::Num) bad(g.line, out.gen + "'s \"density\" is a number");
+  }
+};
+
+}  // namespace
+
+bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& problems) {
+  out = Level{};
+  LJ root;
+  std::string why;
+  if (!parse_lj(text, root, why)) {
+    problems.push_back({Code::MOL0801, 1, "the level isn't JSON: " + why});
+    return false;
+  }
+  size_t had = problems.size();
+  Shape s{problems};
+  if (!s.keys(root, {"schema", "size", "biomes", "teams", "players", "things", "gens", "regions", "terrain"}, "the level")) return false;
+  const LJ* schema = root.find("schema");
+  if (schema == nullptr || schema->kind != LJ::Str || schema->text != "molten-level@1") {
+    s.bad(schema != nullptr ? schema->line : 1, "\"schema\" is \"molten-level@1\"");
+    return false;
+  }
+  const LJ* size = root.find("size");
+  if (size == nullptr || size->kind != LJ::Arr || size->items.size() != 2 || !is_whole(size->items[0]) || !is_whole(size->items[1]) || whole(size->items[0]) < 1 || whole(size->items[1]) < 1 || whole(size->items[0]) > 65536 || whole(size->items[1]) > 65536) {
+    s.bad(size != nullptr ? size->line : 1, "\"size\" is [width, height] in cells, each 1 to 65536");
+    return false;
+  }
+  out.width = size->items[0];
+  out.height = size->items[1];
+  auto list = [&](const char* name) -> std::vector<LJ> {
+    const LJ* l = root.find(name);
+    if (l == nullptr) return {};
+    if (l->kind != LJ::Arr) {
+      s.bad(l->line, std::string("\"") + name + "\" is a list");
+      return {};
+    }
+    return l->items;
+  };
+  auto entries = [&](const char* name, std::vector<LevelEntry>& to, bool player) {
+    for (const LJ& e : list(name)) {
+      std::string what = std::string("a ") + (player ? "player" : name == std::string("teams") ? "team" : "biome");
+      if (!s.keys(e, player ? std::initializer_list<const char*>{"id", "name", "team", "start"} : std::initializer_list<const char*>{"id", "name"}, what)) continue;
+      LevelEntry x;
+      x.line = e.line;
+      if (const LJ* id = e.find("id"); id != nullptr && is_whole(*id) && whole(*id) > 0) x.id = *id;
+      else s.bad(e.line, what + "'s \"id\" is a whole number from 1");
+      x.name = s.text(e.find("name"), what + "'s \"name\"");
+      if (const LJ* t = e.find("team")) x.team = *t;
+      if (const LJ* st = e.find("start"); s.point(st, "a start spot")) x.start = *st;
+      to.push_back(std::move(x));
+    }
+    std::stable_sort(to.begin(), to.end(), [](const LevelEntry& a, const LevelEntry& b) { return before(a.id, b.id); });
+  };
+  entries("biomes", out.biomes, false);
+  entries("teams", out.teams, false);
+  entries("players", out.players, true);
+  for (const LJ& t : list("things")) {
+    if (!s.keys(t, {"kind", "key", "owner", "at", "fields"}, "a placed thing")) continue;
+    LevelThing x;
+    x.line = t.line;
+    x.kind = s.text(t.find("kind"), "a placed thing's \"kind\"");
+    if (const LJ* k = t.find("key"); k != nullptr && (k->kind == LJ::Num || k->kind == LJ::Str)) x.key = *k;
+    else s.bad(t.line, x.kind + "'s \"key\" is a number or a name");
+    if (const LJ* o = t.find("owner")) x.owner = *o;
+    if (const LJ* at = t.find("at"); s.point(at, x.kind + "'s \"at\"")) x.at = *at;
+    x.fields = s.map(t.find("fields"), x.kind + "'s \"fields\"");
+    out.things.push_back(std::move(x));
+  }
+  std::stable_sort(out.things.begin(), out.things.end(), [](const LevelThing& a, const LevelThing& b) { return a.kind != b.kind ? a.kind < b.kind : before(a.key, b.key); });
+  for (const LJ& g : list("gens")) {
+    if (!s.keys(g, {"id", "gen", "version", "seed", "params", "at", "region", "density"}, "a placed generator")) continue;
+    LevelGen x;
+    x.id = s.text(g.find("id"), "a placed generator's \"id\"");
+    s.gen_fields(g, x, false);
+    out.gens.push_back(std::move(x));
+  }
+  std::stable_sort(out.gens.begin(), out.gens.end(), [](const LevelGen& a, const LevelGen& b) { return a.id < b.id; });
+  for (const LJ& r : list("regions")) {
+    if (!s.keys(r, {"name", "rect", "polygon", "biome"}, "a region")) continue;
+    LevelRegion x;
+    x.line = r.line;
+    x.name = s.text(r.find("name"), "a region's \"name\"");
+    const LJ* rect = r.find("rect");
+    const LJ* poly = r.find("polygon");
+    if ((rect == nullptr) == (poly == nullptr)) s.bad(r.line, "region " + x.name + " has a \"rect\" or a \"polygon\"");
+    else if (rect != nullptr) {
+      if (rect->kind != LJ::Arr || rect->items.size() != 4 || std::any_of(rect->items.begin(), rect->items.end(), [](const LJ& n) { return n.kind != LJ::Num; })) s.bad(r.line, "region " + x.name + "'s \"rect\" is [x0, y0, x1, y1]");
+      else x.points = rect->items;
+    } else {
+      x.polygon = true;
+      if (poly->kind != LJ::Arr) s.bad(r.line, "region " + x.name + "'s \"polygon\" is a list of [x, y]");
+      else
+        for (const LJ& p : poly->items) {
+          if (s.point(&p, "region " + x.name + "'s corner")) x.points.push_back(p);
+        }
+    }
+    if (const LJ* b = r.find("biome")) x.biome = *b;
+    out.regions.push_back(std::move(x));
+  }
+  std::stable_sort(out.regions.begin(), out.regions.end(), [](const LevelRegion& a, const LevelRegion& b) { return a.name < b.name; });
+  if (const LJ* t = root.find("terrain")) {
+    if (s.keys(*t, {"gen", "version", "seed", "params", "layers"}, "terrain")) {
+      out.has_terrain = true;
+      s.gen_fields(*t, out.terrain, true);
+      out.terrain.id = "terrain";
+      if (const LJ* layers = t->find("layers"); layers != nullptr && layers->kind == LJ::Arr) {
+        for (const LJ& l : layers->items) {
+          if (!s.keys(l, {"name", "fill", "chunks"}, "a layer")) continue;
+          LevelLayer x;
+          x.line = l.line;
+          x.name = s.text(l.find("name"), "a layer's \"name\"");
+          const LJ* fill = l.find("fill");
+          if (fill != nullptr && is_whole(*fill) && whole(*fill) >= 0 && whole(*fill) <= 255) x.fill = int(whole(*fill));
+          else s.bad(l.line, "layer " + x.name + "'s \"fill\" is 0 to 255");
+          if (const LJ* chunks = l.find("chunks"); chunks != nullptr && chunks->kind == LJ::Arr) {
+            for (const LJ& c : chunks->items) {
+              if (!s.keys(c, {"at", "digest"}, "a chunk")) continue;
+              LevelChunk k;
+              k.line = c.line;
+              const LJ* at = c.find("at");
+              if (s.point(at, "a chunk's \"at\"") && is_whole(at->items[0]) && is_whole(at->items[1])) k.cx = int(whole(at->items[0])), k.cy = int(whole(at->items[1]));
+              else s.bad(c.line, "a chunk's \"at\" is its chunk column and row");
+              k.digest = s.text(c.find("digest"), "a chunk's \"digest\"");
+              x.chunks.push_back(std::move(k));
+            }
+          } else {
+            s.bad(l.line, "layer " + x.name + " has a \"chunks\" list");
+          }
+          std::stable_sort(x.chunks.begin(), x.chunks.end(), [](const LevelChunk& a, const LevelChunk& b) { return a.cy != b.cy ? a.cy < b.cy : a.cx < b.cx; });
+          out.layers.push_back(std::move(x));
+        }
+      } else if (t->find("layers") != nullptr) {
+        s.bad(t->line, "terrain's \"layers\" is a list");
+      }
+      std::stable_sort(out.layers.begin(), out.layers.end(), [](const LevelLayer& a, const LevelLayer& b) { return a.name < b.name; });
+    }
+  }
+  return problems.size() == had;
+}
+
+namespace {
+
+LJ gen_object(const LevelGen& g, bool terrain) {
+  std::vector<std::pair<std::string, LJ>> f;
+  if (!terrain) f.emplace_back("id", str(g.id));
+  if (!g.gen.empty()) {
+    f.emplace_back("gen", str(g.gen));
+    f.emplace_back("version", str(g.version));
+    f.emplace_back("seed", g.seed);
+  }
+  if (g.at.kind != LJ::Null) f.emplace_back("at", g.at);
+  if (!g.region.empty()) f.emplace_back("region", str(g.region));
+  if (g.density.kind != LJ::Null) f.emplace_back("density", g.density);
+  if (!g.params.empty()) f.emplace_back("params", obj(g.params));
+  return obj(std::move(f));
+}
+
+LJ thing_object(const LevelThing& t) {
+  std::vector<std::pair<std::string, LJ>> f = {{"kind", str(t.kind)}, {"key", t.key}};
+  if (t.owner.kind != LJ::Null) f.emplace_back("owner", t.owner);
+  if (t.at.kind != LJ::Null) f.emplace_back("at", t.at);
+  if (!t.fields.empty()) f.emplace_back("fields", obj(t.fields));
+  return obj(std::move(f));
+}
+
+LJ region_object(const LevelRegion& r) {
+  std::vector<std::pair<std::string, LJ>> f = {{"name", str(r.name)}, {r.polygon ? "polygon" : "rect", arr(r.points)}};
+  if (r.biome.kind != LJ::Null) f.emplace_back("biome", r.biome);
+  return obj(std::move(f));
+}
+
+LJ entry_object(const LevelEntry& e) {
+  std::vector<std::pair<std::string, LJ>> f = {{"id", e.id}, {"name", str(e.name)}};
+  if (e.team.kind != LJ::Null) f.emplace_back("team", e.team);
+  if (e.start.kind != LJ::Null) f.emplace_back("start", e.start);
+  return obj(std::move(f));
+}
+
+std::string lines(const std::vector<LJ>& items, const std::string& pad) {
+  if (items.empty()) return "[]";
+  std::string out = "[\n";
+  for (size_t i = 0; i < items.size(); i += 1) out += pad + "  " + write_lj(items[i]) + (i + 1 < items.size() ? ",\n" : "\n");
+  return out + pad + "]";
+}
+
+}  // namespace
+
+std::string write_level(Level& level) {
+  std::vector<LJ> biomes, teams, players, things, gens, regions;
+  for (const LevelEntry& e : level.biomes) biomes.push_back(entry_object(e));
+  for (const LevelEntry& e : level.teams) teams.push_back(entry_object(e));
+  for (const LevelEntry& e : level.players) players.push_back(entry_object(e));
+  for (const LevelThing& t : level.things) things.push_back(thing_object(t));
+  for (const LevelGen& g : level.gens) gens.push_back(gen_object(g, false));
+  for (const LevelRegion& r : level.regions) regions.push_back(region_object(r));
+  std::string out = "{\n  \"schema\": \"molten-level@1\",\n  \"size\": [" + level.width.text + ", " + level.height.text + "],\n";
+  out += "  \"biomes\": " + lines(biomes, "  ") + ",\n";
+  out += "  \"teams\": " + lines(teams, "  ") + ",\n";
+  out += "  \"players\": " + lines(players, "  ") + ",\n";
+  out += "  \"things\": " + lines(things, "  ") + ",\n";
+  out += "  \"gens\": " + lines(gens, "  ") + ",\n";
+  out += "  \"regions\": " + lines(regions, "  ") + ",\n";
+  out += "  \"terrain\": {\n";
+  LJ head = gen_object(level.terrain, true);
+  for (const auto& [name, value] : head.fields) out += "    " + json_string(name) + ": " + write_lj(value) + ",\n";
+  out += "    \"layers\": ";
+  if (level.layers.empty()) {
+    out += "[]\n";
+  } else {
+    out += "[\n";
+    for (size_t i = 0; i < level.layers.size(); i += 1) {
+      const LevelLayer& l = level.layers[i];
+      std::vector<LJ> chunks;
+      for (const LevelChunk& c : l.chunks) chunks.push_back(obj({{"at", arr({num(c.cx), num(c.cy)})}, {"digest", str(c.digest)}}));
+      out += "      {\"name\": " + json_string(l.name) + ", \"fill\": " + std::to_string(l.fill) + ", \"chunks\": " + lines(chunks, "      ") + "}" + (i + 1 < level.layers.size() ? ",\n" : "\n");
+    }
+    out += "    ]\n";
+  }
+  return out + "  }\n}\n";
+}
+
+std::string chunk_path(const std::string& level_path, const std::string& layer, int cx, int cy) {
+  fs::path p(level_path);
+  std::string stem = p.filename().string();
+  for (const char* tail : {".level.json", ".json"}) {
+    size_t n = std::strlen(tail);
+    if (stem.size() > n && stem.compare(stem.size() - n, n, tail) == 0) {
+      stem = stem.substr(0, stem.size() - n);
+      break;
+    }
+  }
+  return (p.parent_path() / (stem + ".chunks") / layer / (std::to_string(cx) + "_" + std::to_string(cy) + ".hex")).string();
+}
+
+// --- Chunks: files on disk, under what an edit is about to write. ---
+
+namespace {
+
+struct Chunks {
+  std::string level_path;
+  std::map<std::string, std::optional<std::string>> overlay;  // path -> new text, or nullopt for gone.
+  bool read(const std::string& path, std::string& text) {
+    auto it = overlay.find(path);
+    if (it != overlay.end()) {
+      if (!it->second) return false;
+      text = *it->second;
+      return true;
+    }
+    bool ok = false;
+    text = read_file(path, &ok);
+    return ok;
+  }
+};
+
+std::string digest_of(const std::string& text) { return sha256(text).substr(0, 16); }
+
+// 32 lines of 64 hex digits, a row of cells each.
+bool cells_of(const std::string& text, std::vector<int>& cells) {
+  cells.assign(kChunk * kChunk, 0);
+  if (text.size() != size_t(kChunk * (kChunk * 2 + 1))) return false;
+  for (int y = 0; y < kChunk; y += 1) {
+    for (int x = 0; x < kChunk; x += 1) {
+      char hi = text[size_t(y * (kChunk * 2 + 1) + x * 2)], lo = text[size_t(y * (kChunk * 2 + 1) + x * 2 + 1)];
+      auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+      if (hex(hi) < 0 || hex(lo) < 0) return false;
+      cells[size_t(y * kChunk + x)] = hex(hi) * 16 + hex(lo);
+    }
+    if (text[size_t(y * (kChunk * 2 + 1) + kChunk * 2)] != '\n') return false;
+  }
+  return true;
+}
+
+std::string text_of(const std::vector<int>& cells) {
+  static const char* digits = "0123456789abcdef";
+  std::string out;
+  for (int y = 0; y < kChunk; y += 1) {
+    for (int x = 0; x < kChunk; x += 1) {
+      int v = cells[size_t(y * kChunk + x)];
+      out += digits[v >> 4];
+      out += digits[v & 15];
+    }
+    out += '\n';
+  }
+  return out;
+}
+
+// --- Values against the game's types. ---
+
+// A decimal spelling as an exact fraction: value = m * 10^p. False when it's too long to hold.
+bool decimal(const std::string& text, Exact& m, int& p) {
+  m = 0;
+  p = 0;
+  size_t i = 0;
+  bool neg = false;
+  if (i < text.size() && (text[i] == '-' || text[i] == '+')) neg = text[i] == '-', i += 1;
+  int digits = 0;
+  bool dot = false;
+  for (; i < text.size() && text[i] != 'e' && text[i] != 'E'; i += 1) {
+    if (text[i] == '.') {
+      dot = true;
+      continue;
+    }
+    if (text[i] < '0' || text[i] > '9') return false;
+    if (m != 0 || text[i] != '0') digits += 1;
+    if (digits > 30) return false;
+    m = m * 10 + (text[i] - '0');
+    if (dot) p -= 1;
+  }
+  if (i < text.size()) p += std::atoi(text.c_str() + i + 1);
+  if (p > 30 || p < -60) return false;
+  if (neg) m = -m;
+  return true;
+}
+
+// The raw value of a number in a type with `frac` fraction bits, or false when it isn't a whole step.
+bool raw_of(const std::string& text, int frac, Exact& raw) {
+  Exact m;
+  int p;
+  if (!decimal(text, m, p)) return false;
+  Exact v = m;
+  for (int k = 0; k < frac; k += 1) v *= 2;
+  for (; p > 0; p -= 1) v *= 10;
+  for (; p < 0; p += 1) {
+    if (v % 10 != 0) return false;
+    v /= 10;
+  }
+  raw = v;
+  return true;
+}
+
+std::string type_name(const Type* t) {
+  if (t == nullptr) return "?";
+  if (t->kind == TK::Optional) return type_name(t->elem) + "?";
+  if (t->kind == TK::Array) return "[" + type_name(t->elem) + "; " + std::to_string(t->size) + "]";
+  if (t->kind == TK::List) return "[" + type_name(t->elem) + "]";
+  if (t->ranged) return (t->frac > 0 ? "real in " : "int in ") + number_text(t->lo, t->frac) + ".." + number_text(t->hi, t->frac);
+  return t->name.empty() && t->decl != nullptr ? t->decl->name : t->name;
+}
+
+// Empty when `v` is a value of `t` as a level writes one, else why not.
+std::string fits(const LJ& v, const Type* t, bool top) {
+  if (t == nullptr || t->kind == TK::Error) return "";
+  switch (t->kind) {
+    case TK::Bool: return v.kind == LJ::Bool ? "" : "it's a bool: true or false";
+    case TK::Text: return v.kind == LJ::Str ? "" : "it's text, in quotes";
+    case TK::Enum: {
+      if (v.kind == LJ::Str && t->decl != nullptr && std::find(t->decl->names.begin(), t->decl->names.end(), v.text) != t->decl->names.end()) return "";
+      std::string names;
+      if (t->decl != nullptr)
+        for (const std::string& n : t->decl->names) names += (names.empty() ? "" : ", ") + n;
+      return "it's one of " + names + ", in quotes";
+    }
+    case TK::Optional:
+      return v.kind == LJ::Null ? "" : fits(v, t->elem, top);
+    case TK::Float:
+      return v.kind == LJ::Num ? "" : "it's a number";
+    case TK::Int: {
+      if (v.kind != LJ::Num) return "it's a number";
+      if (t->frac > 0 && !top) return "fixed point is placed only as a field of its own";
+      Exact raw;
+      if (t->frac == 0 && v.text.find_first_of(".eE") != std::string::npos) return "it's a whole number";
+      if (!raw_of(v.text, t->frac, raw)) return "it's a step of 1/" + std::to_string(1 << t->frac);
+      Bounds b = bounds_of(t);
+      if (raw < b.lo || raw > b.hi) return "it's " + number_text(b.lo, t->frac) + " to " + number_text(b.hi, t->frac);
+      return "";
+    }
+    case TK::Vec3:
+      if (v.kind != LJ::Arr || v.items.size() != 3 || std::any_of(v.items.begin(), v.items.end(), [](const LJ& n) { return n.kind != LJ::Num; })) return "it's [x, y, z]";
+      return "";
+    case TK::Array:
+    case TK::List: {
+      if (v.kind != LJ::Arr) return "it's a list";
+      if (t->kind == TK::Array && long(v.items.size()) != t->size) return "it holds " + std::to_string(t->size);
+      for (const LJ& item : v.items) {
+        std::string why = fits(item, t->elem, false);
+        if (!why.empty()) return "an item: " + why;
+      }
+      return "";
+    }
+    case TK::Struct:
+      return v.kind == LJ::Obj ? "" : "it's an object of its fields";
+    default:
+      return "a level can't hold a " + type_name(t);
+  }
+}
+
+std::string where(const LJ& v) { return write_lj(v); }
+
+Decl* member(Decl& kind, DK dk, const std::string& name) {
+  for (DeclP& m : kind.members) {
+    if (m->kind == dk && m->name == name) return m.get();
+  }
+  return nullptr;
+}
+
+Decl* key_of(Decl& kind) {
+  for (DeclP& m : kind.members) {
+    if (m->kind == DK::Key) return m.get();
+  }
+  return nullptr;
+}
+
+// Where `at` goes in a kind: in x and in y, or in start_x and in start_y for a thing that moves from there.
+std::pair<Decl*, Decl*> at_fields(Decl& kind) {
+  if (Decl* x = member(kind, DK::In, "x"); x != nullptr && member(kind, DK::In, "y") != nullptr) return {x, member(kind, DK::In, "y")};
+  if (Decl* x = member(kind, DK::In, "start_x"); x != nullptr && member(kind, DK::In, "start_y") != nullptr) return {x, member(kind, DK::In, "start_y")};
+  return {nullptr, nullptr};
+}
+
+std::vector<Decl*> kinds_named(const Project& p, const std::string& name) {
+  std::vector<Decl*> out;
+  for (const auto& m : p.modules) {
+    for (const DeclP& d : m->decls) {
+      if (d->kind == DK::Kind && d->name == name) out.push_back(d.get());
+    }
+  }
+  return out;
+}
+
+const GenInfo* gen_named(const std::vector<GenInfo>& gens, const std::string& id) {
+  for (const GenInfo& g : gens) {
+    if (g.id == id) return &g;
+  }
+  return nullptr;
+}
+
+// Empty when `v` is a value of a generator's param, else why not.
+std::string param_fits(const LJ& v, const GenParam& p, const std::vector<std::string>& biomes) {
+  auto range = [&]() -> std::string {
+    double x = std::strtod(v.text.c_str(), nullptr);
+    if ((!p.low.empty() && x < std::strtod(p.low.c_str(), nullptr)) || (!p.high.empty() && x > std::strtod(p.high.c_str(), nullptr)))
+      return "it's " + (p.low.empty() ? std::string("at most ") + p.high : p.high.empty() ? "at least " + p.low : p.low + " to " + p.high);
+    return "";
+  };
+  if (p.type == "f64" || p.type == "f32") return v.kind != LJ::Num ? "it's a number" : range();
+  if (p.type == "i32" || p.type == "u32") {
+    if (!is_whole(v)) return "it's a whole number";
+    if (p.type == "u32" && (v.text[0] == '-' || std::strtoull(v.text.c_str(), nullptr, 10) > 0xffffffffULL)) return "it's 0 to 4294967295";
+    if (p.type == "i32" && (std::strtoll(v.text.c_str(), nullptr, 10) < -2147483648LL || std::strtoll(v.text.c_str(), nullptr, 10) > 2147483647LL)) return "it fits in 32 bits";
+    return range();
+  }
+  if (p.type == "bool") return v.kind == LJ::Bool ? "" : "it's true or false";
+  if (p.type == "text") return v.kind == LJ::Str ? "" : "it's text, in quotes";
+  if (p.type == "biome") {
+    if (v.kind != LJ::Str) return "it's a biome's name, in quotes";
+    if (!biomes.empty() && std::find(biomes.begin(), biomes.end(), v.text) == biomes.end()) return "keel/biome has no biome " + v.text;
+    return "";
+  }
+  if (p.type == "enum") {
+    if (v.kind == LJ::Str && std::find(p.values.begin(), p.values.end(), v.text) != p.values.end()) return "";
+    std::string l;
+    for (const std::string& x : p.values) l += (l.empty() ? "" : ", ") + x;
+    return "it's one of " + l + ", in quotes";
+  }
+  return "its type " + p.type + " isn't one a level holds";
+}
+
+// GENERATORS.md's categories. Terrain is ground that a level's terrain is made from.
+const char* const kCategories[] = {"ground", "water", "flora", "fauna", "people", "structure", "settlement", "road", "vehicle", "prop", "sky", "material"};
+
+// Everything wrong with a level as text, against the game when there's one. Lines are the text's.
+std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks, const Project* game, const Palette* pal, Level* keep = nullptr) {
+  std::vector<LevelProblem> out;
+  Level level;
+  if (!read_level(text, level, out)) return out;
+  auto bad = [&](int line, const std::string& m, Code c = Code::MOL0801) { out.push_back({c, line, m}); };
+  long long width = whole(level.width), height = whole(level.height);
+  auto inside = [&](const LJ& at) {
+    double x = std::strtod(at.items[0].text.c_str(), nullptr), y = std::strtod(at.items[1].text.c_str(), nullptr);
+    return x >= 0 && y >= 0 && x < double(width) && y < double(height);
+  };
+  auto ids = [&](const std::vector<LevelEntry>& list, const char* what) {
+    std::set<std::string> seen;
+    for (const LevelEntry& e : list) {
+      if (!seen.insert(e.id.text).second) bad(e.line, std::string(what) + " " + e.id.text + " is listed twice");
+    }
+    return seen;
+  };
+  std::set<std::string> biome_ids = ids(level.biomes, "biome"), team_ids = ids(level.teams, "team"), player_ids = ids(level.players, "player");
+  for (const LevelEntry& b : level.biomes) {
+    if (pal != nullptr && !pal->biomes.empty() && std::find(pal->biomes.begin(), pal->biomes.end(), b.name) == pal->biomes.end())
+      bad(b.line, "biome " + b.id.text + " is " + b.name + ", and keel/biome has no biome by that name", Code::MOL0806);
+  }
+  for (const LevelEntry& p : level.players) {
+    if (p.team.kind != LJ::Null && team_ids.count(p.team.text) == 0) bad(p.line, "player " + p.id.text + "'s team " + where(p.team) + " isn't in \"teams\"");
+    if (p.start.kind != LJ::Null && !inside(p.start)) bad(p.line, "player " + p.id.text + "'s start " + where(p.start) + " is outside the level");
+  }
+  std::set<std::string> regions;
+  for (const LevelRegion& r : level.regions) {
+    if (!lower_snake(r.name)) bad(r.line, "region \"" + r.name + "\" is named in lower_snake, so a rule can name it");
+    if (!regions.insert(r.name).second) bad(r.line, "region " + r.name + " is listed twice");
+    if (!r.polygon && r.points.size() == 4 && !(std::strtod(r.points[0].text.c_str(), nullptr) < std::strtod(r.points[2].text.c_str(), nullptr) && std::strtod(r.points[1].text.c_str(), nullptr) < std::strtod(r.points[3].text.c_str(), nullptr)))
+      bad(r.line, "region " + r.name + "'s rect goes from its low corner to its high one: x0 < x1 and y0 < y1");
+    if (r.polygon && r.points.size() < 3) bad(r.line, "region " + r.name + "'s polygon has 3 corners at least");
+    if (r.biome.kind != LJ::Null && biome_ids.count(r.biome.text) == 0) bad(r.line, "region " + r.name + "'s biome " + where(r.biome) + " isn't in \"biomes\"");
+  }
+  // Placed things.
+  std::set<std::string> things;
+  for (const LevelThing& t : level.things) {
+    std::string name = t.kind + " " + where(t.key);
+    if (!things.insert(t.kind + "\n" + write_lj(t.key)).second) bad(t.line, name + " is placed twice: a key is one row");
+    if (t.at.kind != LJ::Null && !inside(t.at)) bad(t.line, name + " at " + where(t.at) + " is outside the level");
+    if (t.owner.kind != LJ::Null && !level.players.empty() && player_ids.count(t.owner.text) == 0) bad(t.line, name + "'s owner " + where(t.owner) + " isn't in \"players\"");
+    if (game == nullptr) continue;
+    std::vector<Decl*> found = kinds_named(*game, t.kind);
+    if (found.size() != 1) {
+      bad(t.line, found.empty() ? "the game has no kind " + t.kind + " to place" : "two modules have a kind " + t.kind + ": a level names one", Code::MOL0802);
+      continue;
+    }
+    Decl& kind = *found[0];
+    Decl* key = key_of(kind);
+    if (key == nullptr) {
+      bad(t.line, t.kind + " has no key, so it can't be placed: give it `key id: u32`", Code::MOL0802);
+      continue;
+    }
+    auto fit = [&](const LJ& v, Decl* field, const std::string& what) {
+      std::string why = fits(v, field->vtype, true);
+      if (!why.empty()) bad(t.line, name + ": " + what + " " + where(v) + " doesn't fit " + field->name + ": " + why, Code::MOL0803);
+    };
+    fit(t.key, key, "key");
+    std::set<std::string> given;
+    if (t.at.kind != LJ::Null) {
+      auto [x, y] = at_fields(kind);
+      if (x == nullptr) bad(t.line, name + " has \"at\", and " + t.kind + " has no `in x` and `in y` (or `in start_x` and `in start_y`) for it", Code::MOL0803);
+      else fit(t.at.items[0], x, "at"), fit(t.at.items[1], y, "at"), given.insert(x->name), given.insert(y->name);
+    }
+    if (t.owner.kind != LJ::Null) {
+      if (Decl* o = member(kind, DK::In, "owner")) fit(t.owner, o, "owner"), given.insert("owner");
+      else bad(t.line, name + " has an owner, and " + t.kind + " has no `in owner` for it", Code::MOL0803);
+    }
+    for (const auto& [field, value] : t.fields) {
+      Decl* in = member(kind, DK::In, field);
+      if (in == nullptr) {
+        bad(t.line, name + ": " + t.kind + " has no `in " + field + "`: a placed thing sets its key and in fields", Code::MOL0803);
+        continue;
+      }
+      if (!given.insert(field).second) {
+        bad(t.line, name + ": " + field + " is given by \"" + (field == "owner" ? "owner" : "at") + "\" already", Code::MOL0803);
+        continue;
+      }
+      fit(value, in, "field " + field + " =");
+    }
+    for (DeclP& m : kind.members) {
+      if (m->kind == DK::In && given.count(m->name) == 0) bad(t.line, name + " is missing `" + m->name + "`: every in field is set when it's placed", Code::MOL0803);
+    }
+  }
+  // Placed generators, and terrain's.
+  auto check_gen = [&](const LevelGen& g, bool terrain) {
+    std::string name = terrain ? "terrain" : "generator " + g.id;
+    if (!terrain && g.at.kind == LJ::Null && g.region.empty()) bad(g.line, name + " is placed \"at\" a point or over a \"region\"");
+    if (g.at.kind != LJ::Null && !g.region.empty()) bad(g.line, name + " is placed \"at\" a point or over a \"region\", not both");
+    if (g.at.kind != LJ::Null && !inside(g.at)) bad(g.line, name + " at " + where(g.at) + " is outside the level");
+    if (!g.region.empty() && regions.count(g.region) == 0) bad(g.line, name + "'s region " + g.region + " isn't in \"regions\"");
+    if (pal == nullptr || pal->catalog.empty() || g.gen.empty()) return;
+    const GenInfo* info = gen_named(pal->gens, g.gen);
+    if (info == nullptr) {
+      bad(g.line, name + " is " + g.gen + ", and the catalog's palette has no generator by that name: `molten level palette` lists them", Code::MOL0806);
+      return;
+    }
+    // The version it was saved with: the catalog's, or one generators.json keeps. That one builds as saved, and an upgrade waits.
+    const std::vector<GenParam>* params = &info->params;
+    if (g.version != info->version) {
+      const GenKept* kept = nullptr;
+      for (const GenKept& k : info->kept) {
+        if (k.version == g.version) kept = &k;
+      }
+      if (kept == nullptr) {
+        bad(g.line, name + " is " + g.gen + " version " + g.version + ", which neither the catalog (" + info->version + ") nor " + info->module + "'s generators.json \"kept\" has, so nothing can make it: `molten level upgrade` moves it to " + info->version, Code::MOL0807);
+        return;
+      }
+      if (!kept->same_params) params = &kept->params;
+      out.push_back({Code::MOL0807, g.line, name + " is " + g.gen + " version " + g.version + ", and " + info->version + " is out: it builds as saved, and `molten level upgrade --gen " + (terrain ? "terrain" : g.id) + "` moves it", true});
+    }
+    if (info->scatter && g.region.empty()) bad(g.line, name + ": " + g.gen + " scatters over a region, with a density", Code::MOL0803);
+    if (info->scatter && g.density.kind == LJ::Null) bad(g.line, name + ": " + g.gen + " scatters, so it has a \"density\": how many per 32x32 cells", Code::MOL0803);
+    if (!info->scatter && g.density.kind != LJ::Null) bad(g.line, name + ": " + g.gen + " doesn't scatter, so it has no density", Code::MOL0803);
+    if (Exact raw; !raw_of(g.seed.text, 0, raw) || raw < 0 || raw > 0xffffffffLL) bad(g.line, name + "'s seed is 0 to 4294967295", Code::MOL0803);
+    std::set<std::string> given;
+    for (const auto& [p, value] : g.params) {
+      const GenParam* param = nullptr;
+      for (const GenParam& q : *params) {
+        if (q.name == p) param = &q;
+      }
+      if (param == nullptr) {
+        bad(g.line, name + ": " + g.gen + " takes no `" + p + "`", Code::MOL0803);
+        continue;
+      }
+      given.insert(p);
+      std::string why = param_fits(value, *param, pal->biomes);
+      if (!why.empty()) bad(g.line, name + ": param " + p + " " + where(value) + " doesn't fit " + param->type + ": " + why, Code::MOL0803);
+    }
+    for (const GenParam& q : *params) {
+      if (q.fallback.empty() && given.count(q.name) == 0) bad(g.line, name + " is missing param `" + q.name + "`: it has no default", Code::MOL0803);
+    }
+    // Over a region that sets its biome, it has to grow there.
+    for (const LevelRegion& r : level.regions) {
+      if (r.name != g.region || r.biome.kind == LJ::Null || info->biomes.empty()) continue;
+      for (const LevelEntry& b : level.biomes) {
+        if (b.id.text == r.biome.text && std::find(info->biomes.begin(), info->biomes.end(), b.name) == info->biomes.end())
+          bad(g.line, name + ": " + g.gen + " doesn't fit biome " + b.name + ", which region " + r.name + " sets: it fits " + [&] {
+            std::string l;
+            for (const std::string& x : info->biomes) l += (l.empty() ? "" : ", ") + x;
+            return l;
+          }(), Code::MOL0803);
+      }
+    }
+  };
+  if (pal != nullptr && pal->catalog.empty() && (!level.gens.empty() || !level.terrain.gen.empty()))
+    bad(level.gens.empty() ? level.terrain.line : level.gens[0].line, "there's no catalog/catalog.json above the level, and KEEL_CATALOG isn't set, so its generators can't be checked", Code::MOL0806);
+  std::set<std::string> gen_ids;
+  for (const LevelGen& g : level.gens) {
+    if (!lower_snake(g.id)) bad(g.line, "generator \"" + g.id + "\" is named in lower_snake");
+    if (!gen_ids.insert(g.id).second) bad(g.line, "generator " + g.id + " is listed twice");
+    check_gen(g, false);
+  }
+  if (level.has_terrain && !level.terrain.gen.empty()) check_gen(level.terrain, true);
+  // Painted layers: each chunk's file is there, holds what its digest says, and isn't all fill.
+  std::set<std::string> layers;
+  for (const LevelLayer& l : level.layers) {
+    if (!lower_snake(l.name)) bad(l.line, "layer \"" + l.name + "\" is named in lower_snake");
+    if (!layers.insert(l.name).second) bad(l.line, "layer " + l.name + " is listed twice");
+    if (l.name == "biome" && l.fill != 0 && biome_ids.count(std::to_string(l.fill)) == 0) bad(l.line, "the biome layer's fill " + std::to_string(l.fill) + " isn't in \"biomes\"");
+    std::set<std::pair<int, int>> seen;
+    for (const LevelChunk& c : l.chunks) {
+      std::string at = "layer " + l.name + "'s chunk " + std::to_string(c.cx) + "," + std::to_string(c.cy);
+      if (!seen.insert({c.cx, c.cy}).second) bad(c.line, at + " is listed twice");
+      if (c.cx < 0 || c.cy < 0 || (long long)c.cx * kChunk >= width || (long long)c.cy * kChunk >= height) {
+        bad(c.line, at + " is outside the level");
+        continue;
+      }
+      std::string file = chunk_path(chunks.level_path, l.name, c.cx, c.cy), body;
+      std::vector<int> cells;
+      if (!chunks.read(file, body)) bad(c.line, at + " has no file at " + file);
+      else if (digest_of(body) != c.digest) bad(c.line, at + "'s file doesn't match its digest: it changed outside `molten level edit`, or the digest is wrong");
+      else if (!cells_of(body, cells)) bad(c.line, at + "'s file isn't 32 lines of 64 hex digits");
+      else if (std::all_of(cells.begin(), cells.end(), [&](int v) { return v == l.fill; })) bad(c.line, at + " is all fill, so it's left out");
+      else if (l.name == "biome") {
+        std::set<int> wrong;
+        for (int v : cells)
+          if (v != 0 && biome_ids.count(std::to_string(v)) == 0) wrong.insert(v);
+        if (!wrong.empty()) bad(c.line, at + " paints biome " + std::to_string(*wrong.begin()) + ", which isn't in \"biomes\"");
+      }
+    }
+  }
+  if (keep != nullptr) *keep = std::move(level);
+  return out;
+}
+
+// --- The game behind a level. ---
+
+struct Game {
+  bool loaded = false;
+  Project project;
+  Palette pal;
+  Items problems;  // The game's own, which a level edit neither adds nor fixes.
+  std::string entry;
+};
+
+std::string entry_for(const Args& a, const std::string& level_path) {
+  if (!a.opt("entry").empty()) return a.opt("entry");
+  ProjectFile p = find_project_file(level_path);
+  if (p.found && p.error.empty()) return p.entry;
+  // Else the game beside it whose `level` line names it, the first by file name.
+  std::error_code ec;
+  const fs::path folder = fs::path(level_path).parent_path().empty() ? fs::path(".") : fs::path(level_path).parent_path();
+  const std::string line = "level \"" + fs::path(level_path).filename().string() + "\"";
+  std::vector<std::string> games;
+  for (const auto& f : fs::directory_iterator(folder, ec)) {
+    if (f.path().extension() != ".mol") continue;
+    std::istringstream text(read_file(f.path().string()));
+    for (std::string l; std::getline(text, l);) {
+      if (l.rfind(line, 0) == 0) games.push_back(f.path().string());
+    }
+  }
+  std::sort(games.begin(), games.end());
+  return games.empty() ? "" : games[0];
+}
+
+bool load_game(const std::string& entry, const std::string& level, Game& g) {
+  g.entry = entry;
+  g.pal = level_palette(level.empty() ? entry : level);
+  if (entry.empty()) return false;
+  Diagnostics diags;
+  g_level_skip = true;
+  if (load_project({entry}, g.project, diags)) check_project(g.project, diags);
+  g_level_skip = false;
+  g.problems = all_errors(g.project, diags);
+  g.loaded = true;
+  return true;
+}
+
+// The problems; a notice is left out, or added to the run's notices when `announce`.
+Items as_items(const std::vector<LevelProblem>& problems, const std::string& file, bool announce = false) {
+  Items out;
+  for (const LevelProblem& p : problems) {
+    const Span at{0, std::max(1, p.line), 1, std::max(1, p.line), 1};
+    if (!p.notice) out.push_back({Diagnostic{p.code, at, p.message}, file});
+    else if (announce) add_notice(p.code, at, p.message, file);
+  }
+  return out;
+}
+
+}  // namespace
+
+// --- Generators: the engine's catalog, and each module's generators.json. ---
+
+namespace {
+
+// keel/biome's ids: the keys of BIOMES in its biomes.ts, in order. The one biome table a level names.
+std::vector<std::string> biome_ids(const std::string& file) {
+  std::vector<std::string> out;
+  bool ok = false;
+  std::string text = read_file(file, &ok);
+  size_t at = text.find("export const BIOMES");
+  if (!ok || at == std::string::npos) return out;
+  size_t end = text.find("\n};", at);
+  std::string body = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+  for (size_t i = body.find("\n  "); i != std::string::npos; i = body.find("\n  ", i + 1)) {
+    size_t j = i + 3, k = j;
+    while (k < body.size() && ((body[k] >= 'a' && body[k] <= 'z') || body[k] == '_' || (body[k] >= '0' && body[k] <= '9'))) k += 1;
+    if (k > j && body.compare(k, 3, ": {") == 0) out.push_back(body.substr(j, k - j));
+  }
+  return out;
+}
+
+std::string find_catalog(const std::string& from) {
+  std::error_code ec;
+  fs::path dir = fs::absolute(from.empty() ? "." : from, ec);
+  if (!fs::is_directory(dir, ec)) dir = dir.parent_path();
+  for (; !dir.empty(); dir = dir.parent_path()) {
+    if (fs::is_regular_file(dir / "catalog" / "catalog.json", ec)) return (dir / "catalog" / "catalog.json").string();
+    if (dir == dir.parent_path()) break;
+  }
+  const char* env = std::getenv("KEEL_CATALOG");
+  return env != nullptr ? env : "";
+}
+
+}  // namespace
+
+Palette level_palette(const std::string& from) {
+  Palette out;
+  out.catalog = find_catalog(from);
+  if (out.catalog.empty()) return out;
+  LJ root;
+  std::string why;
+  if (!parse_lj(read_file(out.catalog), root, why) || root.kind != LJ::Obj) {
+    out.problems.push_back(out.catalog + " isn't JSON: " + why);
+    return out;
+  }
+  fs::path engine = fs::path(out.catalog).parent_path().parent_path();
+  const LJ* modules = root.find("modules");
+  if (modules == nullptr) return out;
+  for (const LJ& m : modules->items) {
+    const LJ* id = m.find("id");
+    const LJ* version = m.find("version");
+    const LJ* source = m.find("sourceRepository");
+    const LJ* path = source != nullptr ? source->find("path") : nullptr;
+    if (id == nullptr || version == nullptr || path == nullptr) continue;
+    if (id->text == "keel/biome") out.biomes = biome_ids((engine / path->text / "src" / "biomes.ts").string());
+    fs::path file = engine / path->text / "generators.json";
+    bool ok = false;
+    std::string text = read_file(file.string(), &ok);
+    if (!ok) continue;  // A module with no generators.json isn't in the palette.
+    LJ g;
+    if (!parse_lj(text, g, why) || g.kind != LJ::Obj || g.find("schema") == nullptr || g.find("schema")->text != "keel-generators@1" || g.find("generators") == nullptr) {
+      out.problems.push_back(file.string() + " isn't keel-generators@1" + (why.empty() ? "" : ": " + why));
+      continue;
+    }
+    for (const LJ& e : g.find("generators")->items) {
+      GenInfo info;
+      info.module = id->text;
+      info.version = version->text;
+      info.manifest = file.string();
+      auto text_of_field = [&](const char* name) { const LJ* f = e.find(name); return f != nullptr && f->kind == LJ::Str ? f->text : std::string(); };
+      info.name = text_of_field("name");
+      info.entry = text_of_field("entry");
+      info.category = text_of_field("category");
+      info.id = info.module + ":" + info.name;
+      if (const LJ* n = e.find("native")) info.native = n->yes;
+      if (const LJ* sc = e.find("scatter")) info.scatter = sc->yes;
+      if (const LJ* b = e.find("biomes"))
+        for (const LJ& x : b->items) info.biomes.push_back(x.text);
+      auto params_of = [](const LJ* ps, std::vector<GenParam>& to) {
+        if (ps == nullptr) return;
+        for (const LJ& q : ps->items) {
+          GenParam gp;
+          auto f = [&](const char* name) { const LJ* v = q.find(name); return v == nullptr || v->kind == LJ::Null ? std::string() : v->kind == LJ::Str ? v->text : write_lj(*v); };
+          gp.name = f("name");
+          gp.type = f("type");
+          gp.low = f("low");
+          gp.high = f("high");
+          gp.fallback = f("default");
+          if (const LJ* vs = q.find("values"))
+            for (const LJ& x : vs->items) gp.values.push_back(x.text);
+          to.push_back(std::move(gp));
+        }
+      };
+      params_of(e.find("params"), info.params);
+      if (const LJ* ks = e.find("kept"))
+        for (const LJ& k : ks->items) {
+          GenKept kept;
+          if (const LJ* v = k.find("version")) kept.version = v->text;
+          if (const LJ* en = k.find("entry")) kept.entry = en->text;
+          kept.same_params = k.find("params") == nullptr;
+          params_of(k.find("params"), kept.params);
+          if (!kept.version.empty()) info.kept.push_back(std::move(kept));
+        }
+      std::string wrong;
+      if (!lower_snake(info.name)) wrong = "its \"name\" is lower_snake";
+      else if (info.entry.empty()) wrong = "it names its \"entry\", the export that makes it";
+      else if (std::find(std::begin(kCategories), std::end(kCategories), info.category) == std::end(kCategories)) wrong = "\"" + info.category + "\" isn't a category";
+      for (const GenParam& gp : info.params) {
+        static const char* const types[] = {"f64", "f32", "i32", "u32", "bool", "text", "biome", "enum"};
+        if (wrong.empty() && std::find_if(std::begin(types), std::end(types), [&](const char* t) { return gp.type == t; }) == std::end(types)) wrong = "param " + gp.name + "'s type " + gp.type + " isn't one a level holds";
+      }
+      if (!wrong.empty()) {
+        out.problems.push_back(file.string() + ": generator " + info.name + " is left out: " + wrong);
+        continue;
+      }
+      out.gens.push_back(std::move(info));
+    }
+  }
+  std::sort(out.gens.begin(), out.gens.end(), [](const GenInfo& a, const GenInfo& b) { return a.id < b.id; });
+  return out;
+}
+
+void check_game_level(Project& project, Diagnostics& diags) {
+  for (const auto& m : project.modules) {
+    for (const DeclP& d : m->decls) {
+      if (d->kind != DK::LevelFile) continue;
+      if (project.level_decl != nullptr) {
+        diags.add(Code::MOL0801, d->span, "a game starts on one level, and it already has `level " + project.level_decl->label + "`");
+        continue;
+      }
+      project.level_decl = d.get();
+      std::string name = d->label.substr(1, d->label.size() - 2);
+      fs::path at = fs::path(project.files[size_t(m->file)].path).parent_path() / name;
+      bool ok = false;
+      project.level_path = at.string();
+      project.level_text = read_file(project.level_path, &ok);
+      if (!ok) {
+        project.level_text.clear();
+        diags.add(Code::MOL0801, d->span, "there's no level at " + project.level_path + ": `molten level edit` makes one from `{\"schema\": \"molten-level@1\", \"size\": [64, 64]}`");
+        continue;
+      }
+      if (g_level_skip) continue;
+      Chunks chunks{project.level_path, {}};
+      Palette pal = level_palette(project.level_path);
+      for (const LevelProblem& p : level_problems(project.level_text, chunks, &project, &pal)) {
+        if (p.notice) add_notice(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message, project.files[size_t(m->file)].path);
+        else diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message);
+      }
+    }
+  }
+}
+
+// --- Edits. ---
+
+namespace {
+
+struct Edit {
+  LJ op, inverse;
+  std::string error;  // A bad op: MOL0805, or `code`.
+  Code code = Code::MOL0805;
+  std::vector<std::string> files;
+};
+
+const LJ* field(const LJ& op, const char* name) { return op.find(name); }
+std::string text_field(const LJ& op, const char* name) {
+  const LJ* f = op.find(name);
+  return f != nullptr && f->kind == LJ::Str ? f->text : "";
+}
+
+std::vector<std::pair<std::string, LJ>> set_or_drop(std::vector<std::pair<std::string, LJ>> fields, const std::string& name, const LJ& value) {
+  fields.erase(std::remove_if(fields.begin(), fields.end(), [&](const auto& f) { return f.first == name; }), fields.end());
+  if (value.kind != LJ::Null) fields.emplace_back(name, value);
+  sort_fields(fields);
+  return fields;
+}
+
+LJ old_value(const std::vector<std::pair<std::string, LJ>>& fields, const std::string& name) {
+  for (const auto& f : fields) {
+    if (f.first == name) return f.second;
+  }
+  return LJ{};
+}
+
+// Applies one op to the level and the chunk overlay. Fills the inverse, or the error.
+void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit& e) {
+  e.op = op;
+  std::string name = text_field(op, "op");
+  auto fail = [&](const std::string& why) { e.error = why; };
+  const LJ* kind = field(op, "kind");
+  const LJ* key = field(op, "key");
+  std::string id = text_field(op, "id");
+  auto find_thing = [&]() -> LevelThing* {
+    for (LevelThing& t : level.things) {
+      if (kind != nullptr && key != nullptr && t.kind == kind->text && same(t.key, *key)) return &t;
+    }
+    return nullptr;
+  };
+  auto find_gen = [&]() -> LevelGen* {
+    for (LevelGen& g : level.gens) {
+      if (g.id == id) return &g;
+    }
+    return nullptr;
+  };
+  bool on_gen = !id.empty();
+  if (!on_gen && (name == "place" || name == "move" || name == "delete" || name == "set-field") && (kind == nullptr || kind->kind != LJ::Str || key == nullptr))
+    return fail(name + " names a placed thing by \"kind\" and \"key\", or a generator by \"id\"");
+  auto address = [&]() -> std::vector<std::pair<std::string, LJ>> {
+    if (on_gen) return {{"id", str(id)}};
+    return {{"kind", *kind}, {"key", *key}};
+  };
+  auto known = [&](std::initializer_list<const char*> allowed) {
+    for (const auto& f : op.fields) {
+      bool ok = false;
+      for (const char* a : allowed) ok = ok || f.first == a;
+      if (!ok) {
+        fail(name + " takes no \"" + f.first + "\"");
+        return false;
+      }
+    }
+    return true;
+  };
+  if (name == "place") {
+    if (on_gen) {
+      if (!known({"op", "id", "gen", "version", "seed", "params", "at", "region", "density"})) return;
+      if (find_gen() != nullptr) return fail("generator " + id + " is placed already: move it, or set a field");
+      LevelGen g;
+      g.id = id;
+      g.gen = text_field(op, "gen");
+      g.version = text_field(op, "version");
+      if (g.version.empty() && pal != nullptr)
+        if (const GenInfo* info = gen_named(pal->gens, g.gen)) g.version = info->version;
+      if (!g.gen.empty() && g.version.empty()) e.code = Code::MOL0806;
+      if (g.gen.empty() || g.version.empty()) return fail(g.gen.empty() ? "placing a generator takes \"gen\"" : g.gen + " isn't in the catalog's palette, so it takes a \"version\": `molten level palette` lists what is");
+      g.seed = field(op, "seed") != nullptr ? *field(op, "seed") : num(0);
+      if (const LJ* p = field(op, "params")) g.params = p->fields, sort_fields(g.params);
+      if (const LJ* at = field(op, "at")) g.at = *at;
+      g.region = text_field(op, "region");
+      if (const LJ* d = field(op, "density")) g.density = *d;
+      e.op = gen_object(g, false);
+      e.op.fields.insert(e.op.fields.begin(), {"op", str("place")});
+      level.gens.push_back(std::move(g));
+      std::stable_sort(level.gens.begin(), level.gens.end(), [](const LevelGen& a, const LevelGen& b) { return a.id < b.id; });
+    } else {
+      if (!known({"op", "kind", "key", "owner", "at", "fields"})) return;
+      if (find_thing() != nullptr) return fail(kind->text + " " + write_lj(*key) + " is placed already: move it, or set a field");
+      LevelThing t;
+      t.kind = kind->text;
+      t.key = *key;
+      if (const LJ* o = field(op, "owner")) t.owner = *o;
+      if (const LJ* at = field(op, "at")) t.at = *at;
+      if (const LJ* f = field(op, "fields")) t.fields = f->fields, sort_fields(t.fields);
+      level.things.push_back(std::move(t));
+      std::stable_sort(level.things.begin(), level.things.end(), [](const LevelThing& a, const LevelThing& b) { return a.kind != b.kind ? a.kind < b.kind : before(a.key, b.key); });
+    }
+    auto inv = address();
+    inv.insert(inv.begin(), {"op", str("delete")});
+    e.inverse = obj(inv);
+    return;
+  }
+  if (name == "delete") {
+    if (!known({"op", "kind", "key", "id"})) return;
+    LJ whole;
+    if (on_gen) {
+      LevelGen* g = find_gen();
+      if (g == nullptr) return fail("there's no generator " + id);
+      whole = gen_object(*g, false);
+      level.gens.erase(level.gens.begin() + (g - level.gens.data()));
+    } else {
+      LevelThing* t = find_thing();
+      if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
+      whole = thing_object(*t);
+      level.things.erase(level.things.begin() + (t - level.things.data()));
+    }
+    whole.fields.insert(whole.fields.begin(), {"op", str("place")});
+    e.inverse = whole;
+    return;
+  }
+  if (name == "move") {
+    if (!known({"op", "kind", "key", "id", "at"})) return;
+    const LJ* at = field(op, "at");
+    if (at == nullptr) return fail("move takes \"at\": [x, y]");
+    LJ* now = nullptr;
+    if (on_gen) {
+      LevelGen* g = find_gen();
+      if (g == nullptr) return fail("there's no generator " + id);
+      if (!g->region.empty()) return fail("generator " + id + " is over a region: resize the region, or set its \"region\"");
+      now = &g->at;
+    } else {
+      LevelThing* t = find_thing();
+      if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
+      now = &t->at;
+    }
+    if (now->kind == LJ::Null) return fail("it has no \"at\" to move: set-field at");
+    auto inv = address();
+    inv.insert(inv.begin(), {"op", str("move")});
+    inv.emplace_back("at", *now);
+    e.inverse = obj(inv);
+    *now = *at;
+    return;
+  }
+  if (name == "set-field") {
+    if (!known({"op", "kind", "key", "id", "field", "value"})) return;
+    std::string f = text_field(op, "field");
+    const LJ* value = field(op, "value");
+    if (f.empty() || value == nullptr) return fail("set-field takes \"field\" and \"value\" (null takes it away)");
+    LJ old;
+    if (on_gen) {
+      LevelGen* g = find_gen();
+      if (g == nullptr) return fail("there's no generator " + id);
+      if (f == "seed" || f == "version") {
+        if (value->kind == LJ::Null) return fail("a generator always has its " + f);
+        old = f == "seed" ? g->seed : str(g->version);
+        if (f == "seed") g->seed = *value;
+        else g->version = value->text;
+      } else if (f == "density") {
+        old = g->density, g->density = *value;
+      } else if (f == "at") {
+        old = g->at, g->at = *value;
+      } else if (f == "region") {
+        old = g->region.empty() ? LJ{} : str(g->region);
+        g->region = value->kind == LJ::Null ? "" : value->text;
+      } else if (f.rfind("params.", 0) == 0) {
+        old = old_value(g->params, f.substr(7));
+        g->params = set_or_drop(g->params, f.substr(7), *value);
+      } else {
+        return fail("a generator's fields are seed, version, density, at, region and params.NAME");
+      }
+    } else {
+      LevelThing* t = find_thing();
+      if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
+      if (f == "owner") old = t->owner, t->owner = *value;
+      else if (f == "at") old = t->at, t->at = *value;
+      else if (f == "key" || f == "kind") return fail("a placed thing's " + f + " is what names it: delete it and place another");
+      else old = old_value(t->fields, f), t->fields = set_or_drop(t->fields, f, *value);
+    }
+    auto inv = address();
+    inv.insert(inv.begin(), {"op", str("set-field")});
+    inv.emplace_back("field", str(f));
+    inv.emplace_back("value", old);
+    e.inverse = obj(inv);
+    return;
+  }
+  if (name == "region") {
+    if (!known({"op", "name", "rect", "polygon", "biome", "remove"})) return;
+    std::string rname = text_field(op, "name");
+    if (rname.empty()) return fail("region takes a \"name\"");
+    auto it = std::find_if(level.regions.begin(), level.regions.end(), [&](const LevelRegion& r) { return r.name == rname; });
+    LJ inv;
+    if (it == level.regions.end()) inv = obj({{"op", str("region")}, {"name", str(rname)}, {"remove", boolean(true)}});
+    else {
+      inv = region_object(*it);
+      inv.fields.insert(inv.fields.begin(), {"op", str("region")});
+    }
+    const LJ* remove = field(op, "remove");
+    if (remove != nullptr && remove->yes) {
+      if (it == level.regions.end()) return fail("there's no region " + rname);
+      level.regions.erase(it);
+    } else {
+      LevelRegion r;
+      r.name = rname;
+      const LJ* rect = field(op, "rect");
+      const LJ* poly = field(op, "polygon");
+      if ((rect == nullptr) == (poly == nullptr)) return fail("region takes a \"rect\" [x0, y0, x1, y1] or a \"polygon\" [[x, y], ...], or \"remove\": true");
+      r.polygon = poly != nullptr;
+      r.points = (rect != nullptr ? rect : poly)->items;
+      if (const LJ* b = field(op, "biome")) r.biome = *b;
+      if (it != level.regions.end()) *it = std::move(r);
+      else level.regions.push_back(std::move(r));
+      std::stable_sort(level.regions.begin(), level.regions.end(), [](const LevelRegion& a, const LevelRegion& b) { return a.name < b.name; });
+    }
+    e.inverse = inv;
+    return;
+  }
+  if (name == "layer") {
+    if (!known({"op", "name", "fill", "remove"})) return;
+    std::string lname = text_field(op, "name");
+    if (lname.empty()) return fail("layer takes a \"name\"");
+    auto it = std::find_if(level.layers.begin(), level.layers.end(), [&](const LevelLayer& l) { return l.name == lname; });
+    const LJ* remove = field(op, "remove");
+    if (remove != nullptr && remove->yes) {
+      if (it == level.layers.end()) return fail("there's no layer " + lname);
+      if (!it->chunks.empty()) return fail("layer " + lname + " has painted chunks: paint them back to its fill first");
+      e.inverse = obj({{"op", str("layer")}, {"name", str(lname)}, {"fill", num(it->fill)}});
+      level.layers.erase(it);
+      return;
+    }
+    if (it != level.layers.end()) return fail("there's a layer " + lname + " already");
+    const LJ* fill = field(op, "fill");
+    LevelLayer l;
+    l.name = lname;
+    l.fill = fill != nullptr && is_whole(*fill) ? int(whole(*fill)) : 0;
+    if (l.fill < 0 || l.fill > 255) return fail("a layer's fill is 0 to 255");
+    level.layers.push_back(std::move(l));
+    std::stable_sort(level.layers.begin(), level.layers.end(), [](const LevelLayer& a, const LevelLayer& b) { return a.name < b.name; });
+    level.has_terrain = true;
+    e.inverse = obj({{"op", str("layer")}, {"name", str(lname)}, {"remove", boolean(true)}});
+    return;
+  }
+  if (name == "paint") {
+    if (!known({"op", "layer", "cells"})) return;
+    std::string lname = text_field(op, "layer");
+    auto it = std::find_if(level.layers.begin(), level.layers.end(), [&](const LevelLayer& l) { return l.name == lname; });
+    if (it == level.layers.end()) return fail("there's no layer " + lname + ": add it with {\"op\": \"layer\", \"name\": \"" + lname + "\"}");
+    const LJ* cells = field(op, "cells");
+    if (cells == nullptr || cells->kind != LJ::Arr || cells->items.empty()) return fail("paint takes \"cells\": [[x, y, value], ...]");
+    long long w = whole(level.width), h = whole(level.height);
+    std::map<std::pair<int, int>, std::vector<int>> touched;
+    auto chunk = [&](int cx, int cy) -> std::vector<int>& {
+      auto [slot, fresh] = touched.try_emplace({cx, cy});
+      if (fresh) {
+        slot->second.assign(kChunk * kChunk, it->fill);
+        bool listed = std::any_of(it->chunks.begin(), it->chunks.end(), [&](const LevelChunk& c) { return c.cx == cx && c.cy == cy; });
+        std::string body;
+        std::vector<int> got;
+        if (listed && chunks.read(chunk_path(chunks.level_path, lname, cx, cy), body) && cells_of(body, got)) slot->second = got;
+      }
+      return slot->second;
+    };
+    std::vector<LJ> undo;
+    for (const LJ& c : cells->items) {
+      if (c.kind != LJ::Arr || c.items.size() != 3 || !is_whole(c.items[0]) || !is_whole(c.items[1]) || !is_whole(c.items[2])) return fail("a painted cell is [x, y, value], whole numbers");
+      long long x = whole(c.items[0]), y = whole(c.items[1]), v = whole(c.items[2]);
+      if (x < 0 || y < 0 || x >= w || y >= h) return fail("cell " + write_lj(c) + " is outside the level");
+      if (v < 0 || v > 255) return fail("cell " + write_lj(c) + ": a value is 0 to 255");
+      std::vector<int>& cs = chunk(int(x / kChunk), int(y / kChunk));
+      int& cell = cs[size_t((y % kChunk) * kChunk + x % kChunk)];
+      undo.push_back(arr({c.items[0], c.items[1], num(cell)}));
+      cell = int(v);
+    }
+    std::reverse(undo.begin(), undo.end());
+    for (auto& [at, cs] : touched) {
+      std::string file = chunk_path(chunks.level_path, lname, at.first, at.second);
+      auto listed = std::find_if(it->chunks.begin(), it->chunks.end(), [&](const LevelChunk& c) { return c.cx == at.first && c.cy == at.second; });
+      if (std::all_of(cs.begin(), cs.end(), [&](int v) { return v == it->fill; })) {
+        if (listed != it->chunks.end()) it->chunks.erase(listed), chunks.overlay[file] = std::nullopt, e.files.push_back(file);
+        continue;
+      }
+      std::string text = text_of(cs);
+      chunks.overlay[file] = text;
+      e.files.push_back(file);
+      if (listed != it->chunks.end()) listed->digest = digest_of(text);
+      else it->chunks.push_back({at.first, at.second, digest_of(text), 0});
+    }
+    std::stable_sort(it->chunks.begin(), it->chunks.end(), [](const LevelChunk& a, const LevelChunk& b) { return a.cy != b.cy ? a.cy < b.cy : a.cx < b.cx; });
+    e.inverse = obj({{"op", str("paint")}, {"layer", str(lname)}, {"cells", arr(undo)}});
+    return;
+  }
+  // Generator versions: `upgrade` moves each placed generator (or the one named, "terrain" for terrain's) to the catalog's
+  // version, and `pin` sets versions by id. Each one's inverse is a `pin` of the versions before.
+  auto gen_by_id = [&](const std::string& want) -> LevelGen* {
+    if (want == "terrain") return level.has_terrain && !level.terrain.gen.empty() ? &level.terrain : nullptr;
+    for (LevelGen& g : level.gens) {
+      if (g.id == want) return &g;
+    }
+    return nullptr;
+  };
+  if (name == "upgrade" || name == "pin") {
+    if (!known({"op", "id", "versions"})) return;
+    std::vector<std::pair<std::string, LJ>> before;
+    if (name == "upgrade") {
+      if (field(op, "versions") != nullptr) return fail("upgrade takes an \"id\", or none for every generator");
+      if (!id.empty() && gen_by_id(id) == nullptr) return fail("there's no generator " + id);
+      std::vector<LevelGen*> all;
+      if (!id.empty()) all.push_back(gen_by_id(id));
+      else {
+        if (level.has_terrain && !level.terrain.gen.empty()) all.push_back(&level.terrain);
+        for (LevelGen& g : level.gens) all.push_back(&g);
+      }
+      for (LevelGen* g : all) {
+        const GenInfo* info = pal != nullptr ? gen_named(pal->gens, g->gen) : nullptr;
+        if (info == nullptr) {
+          if (!id.empty()) return fail(g->gen + " isn't in the catalog's palette, so there's nothing to upgrade it to");
+          continue;
+        }
+        if (g->version == info->version) continue;
+        before.emplace_back(g == &level.terrain ? "terrain" : g->id, str(g->version));
+        g->version = info->version;
+      }
+    } else {
+      const LJ* versions = field(op, "versions");
+      if (!id.empty() || versions == nullptr || versions->kind != LJ::Obj) return fail("pin takes \"versions\": {\"ID\": \"VERSION\", ...}");
+      for (const auto& [gid, v] : versions->fields) {
+        LevelGen* g = gen_by_id(gid);
+        if (g == nullptr) return fail("there's no generator " + gid);
+        if (v.kind != LJ::Str || v.text.empty()) return fail(gid + "'s version is a string");
+        before.emplace_back(gid, str(g->version));
+        g->version = v.text;
+      }
+    }
+    std::sort(before.begin(), before.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    e.inverse = obj({{"op", str("pin")}, {"versions", obj(before)}});
+    return;
+  }
+  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade and pin; \"" + name + "\" isn't one");
+}
+
+bool write_beside(const std::string& path, const std::string& text) {
+  std::error_code ec;
+  fs::path real(path);
+  if (real.has_parent_path()) fs::create_directories(real.parent_path(), ec);
+  fs::path temp = real.parent_path() / ("." + real.filename().string() + "." + std::to_string(getpid()) + ".tmp");
+  {
+    std::ofstream out(temp, std::ios::binary);
+    out << text;
+    out.close();
+    if (!out) {
+      fs::remove(temp, ec);
+      return false;
+    }
+  }
+  fs::rename(temp, real, ec);
+  if (ec) fs::remove(temp, ec);
+  return !ec;
+}
+
+std::string key_of(const std::pair<Diagnostic, std::string>& item) {
+  return std::string(catalog_entry(item.first.code).name) + "\t" + item.first.message;
+}
+
+int edit_result(bool ok, bool changed, const std::string& level, const Edit& e, const Items& diagnostics, bool json) {
+  if (json) {
+    std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"changed\":" + (changed ? "true" : "false") + ",\"level\":" + json_string(level) +
+                      ",\"op\":" + (e.op.kind == LJ::Null ? "null" : write_lj(e.op)) + ",\"inverse\":" + (ok ? write_lj(e.inverse) : "null") + ",\"files\":[";
+    for (size_t i = 0; i < e.files.size() && ok; i += 1) out += (i > 0 ? "," : "") + json_string(e.files[i]);
+    out += "],\"diagnostics\":[";
+    for (size_t i = 0; i < diagnostics.size(); i += 1) out += (i > 0 ? ",\n" : "\n") + diagnostic_json(diagnostics[i].first, diagnostics[i].second, "error");
+    std::fputs((out + "]}\n").c_str(), stdout);
+  } else {
+    for (const auto& item : diagnostics) print_diagnostic(item.first, item.second);
+    if (ok) std::printf("%s: %s\n  undo: %s\n", level.c_str(), write_lj(e.op).c_str(), write_lj(e.inverse).c_str());
+    else std::printf("%s is as it was\n", level.c_str());
+  }
+  return ok ? 0 : 1;
+}
+
+
+int run_level_edit(const Args& a) {
+  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E]", a.json);
+  return level_edit(a, a.plain[1], a.plain[2]);
+}
+
+// `level upgrade [LEVEL] [--gen ID]`: the upgrade op, on the level named or the game's own.
+int run_level_upgrade(const Args& a) {
+  if (a.plain.size() > 2) return usage("level upgrade takes at most one LEVEL [--gen ID] [--entry E]", a.json);
+  std::string path = a.plain.size() == 2 ? a.plain[1] : "";
+  if (path.empty()) {
+    std::string entry = a.opt("entry");
+    if (entry.empty()) {
+      ProjectFile p = find_project_file(".");
+      if (p.found && p.error.empty()) entry = p.entry;
+    }
+    if (entry.empty()) return usage("level upgrade takes a LEVEL, or --entry E (or molten.json's entry) whose `level` line names one", a.json);
+    Game game;
+    load_game(entry, entry, game);
+    path = game.project.level_path;
+    if (path.empty()) return tool_error(Code::MOL0805, entry, entry + " has no `level` line, so there's no level to upgrade", a.json);
+  }
+  const std::string gen = a.opt("gen");
+  return level_edit(a, path, gen.empty() ? "{\"op\": \"upgrade\"}" : "{\"op\": \"upgrade\", \"id\": " + json_string(gen) + "}");
+}
+
+int run_level_check(const Args& a) {
+  if (a.plain.size() != 2) return usage("level check takes one LEVEL [--entry E]", a.json);
+  const std::string path = a.plain[1];
+  bool there = false;
+  std::string text = read_file(path, &there);
+  if (!there) return tool_error(Code::MOL0801, path, "there's no level at " + path, a.json);
+  Game game;
+  load_game(entry_for(a, path), path, game);
+  if (!game.problems.empty()) return report(game.problems, a.json, "error", false);
+  Chunks chunks{path, {}};
+  Items items = as_items(level_problems(text, chunks, game.loaded ? &game.project : nullptr, &game.pal), path, true);
+  return report(items, a.json, "error", items.empty());
+}
+
+int run_level_palette(const Args& a) {
+  std::string entry = a.opt("entry");
+  if (entry.empty() && a.plain.size() == 2) entry = a.plain[1];
+  if (entry.empty()) {
+    ProjectFile p = find_project_file(".");
+    if (p.found && p.error.empty()) entry = p.entry;
+  }
+  Game game;
+  load_game(entry, entry.empty() ? "." : entry, game);
+  if (!game.problems.empty()) return report(game.problems, a.json, "error", false);
+  if (game.pal.catalog.empty()) return tool_error(Code::MOL0806, entry.empty() ? "." : entry, "no catalog/catalog.json above here, and KEEL_CATALOG isn't set: the palette comes from the engine's catalog", a.json);
+  auto list = [](const std::vector<std::string>& xs) {
+    std::string out;
+    for (const std::string& x : xs) out += (out.empty() ? "" : ",") + json_string(x);
+    return "[" + out + "]";
+  };
+  std::string gens_json, kinds_json;
+  std::map<std::string, std::vector<std::string>> by_biome, by_category;
+  for (const GenInfo& g : game.pal.gens) {
+    std::string params;
+    auto opt = [](const std::string& v) { return v.empty() ? std::string("null") : json_string(v); };
+    for (const GenParam& p : g.params) {
+      params += std::string(params.empty() ? "" : ",") + "{\"name\":" + json_string(p.name) + ",\"type\":" + json_string(p.type) + ",\"low\":" + opt(p.low) + ",\"high\":" + opt(p.high) + ",\"default\":" + opt(p.fallback) +
+                (p.values.empty() ? "" : ",\"values\":" + list(p.values)) + "}";
+    }
+    // Grouped by biome: each it fits, or every biome when it names none.
+    for (const std::string& b : g.biomes.empty() ? game.pal.biomes : g.biomes) by_biome[b].push_back(g.id);
+    by_category[g.category].push_back(g.id);
+    gens_json += std::string(gens_json.empty() ? "\n" : ",\n") + "{\"id\":" + json_string(g.id) + ",\"module\":" + json_string(g.module) + ",\"name\":" + json_string(g.name) + ",\"version\":" + json_string(g.version) +
+                 ",\"entry\":" + json_string(g.entry) + ",\"category\":" + json_string(g.category) + ",\"scatter\":" + (g.scatter ? "true" : "false") + ",\"runs\":" + (g.native ? "\"native\"" : "\"browser only\"") +
+                 ",\"biomes\":" + list(g.biomes) + ",\"params\":[" + params + "],\"kept\":" + list([&] {
+                   std::vector<std::string> v;
+                   for (const GenKept& k : g.kept) v.push_back(k.version);
+                   return v;
+                 }()) + ",\"manifest\":" + json_string(g.manifest) + "}";
+  }
+  for (const auto& m : game.project.modules) {
+    for (const DeclP& d : m->decls) {
+      if (d->kind != DK::Kind || key_of(*d) == nullptr) continue;
+      auto [x, y] = at_fields(*d);
+      std::string fields;
+      for (const DeclP& f : d->members) {
+        if (f->kind != DK::In || f.get() == x || f.get() == y || f->name == "owner") continue;
+        fields += std::string(fields.empty() ? "" : ",") + "{\"name\":" + json_string(f->name) + ",\"type\":" + json_string(format_type(*f->type)) + "}";
+      }
+      kinds_json += std::string(kinds_json.empty() ? "\n" : ",\n") + "{\"kind\":" + json_string(d->name) + ",\"module\":" + json_string(m->name) + ",\"key\":" + json_string(key_of(*d)->name) +
+                    ",\"at\":" + (x != nullptr ? "true" : "false") + ",\"owner\":" + (member(*d, DK::In, "owner") != nullptr ? "true" : "false") + ",\"fields\":[" + fields + "]}";
+    }
+  }
+  auto groups = [&](const std::map<std::string, std::vector<std::string>>& g) {
+    std::string out;
+    for (const auto& [name, ids] : g) out += (out.empty() ? "" : ",") + json_string(name) + ":" + list(ids);
+    return "{" + out + "}";
+  };
+  std::vector<std::string> categories(std::begin(kCategories), std::end(kCategories));
+  if (a.json) {
+    std::printf("{\"schema\":\"molten-level-palette@1\",\"catalog\":%s,\"entry\":%s,\"biomes\":%s,\"categories\":%s,\"generators\":[%s],\"byBiome\":%s,\"byCategory\":%s,\"kinds\":[%s],\"problems\":%s,\"diagnostics\":[]}\n",
+                json_string(game.pal.catalog).c_str(), entry.empty() ? "null" : json_string(entry).c_str(), list(game.pal.biomes).c_str(), list(categories).c_str(), gens_json.c_str(), groups(by_biome).c_str(),
+                groups(by_category).c_str(), kinds_json.c_str(), list(game.pal.problems).c_str());
+  } else {
+    for (const GenInfo& g : game.pal.gens) std::printf("%-10s %s@%s%s%s\n", g.category.c_str(), g.id.c_str(), g.version.c_str(), g.scatter ? " scatter" : "", g.native ? "" : " (browser only)");
+    for (const std::string& p : game.pal.problems) std::printf("left out: %s\n", p.c_str());
+  }
+  return 0;
+}
+
+}  // namespace
+
+int level_edit(const Args& a, const std::string& path, std::string op_text) {
+  if (op_text.size() > 1 && op_text[0] == '@') op_text = read_file(op_text.substr(1));
+  if (op_text == "-") {
+    std::stringstream in;
+    in << std::cin.rdbuf();
+    op_text = in.str();
+  }
+  Edit e;
+  auto refuse = [&](Code code, const std::string& message) {
+    Items items;
+    items.push_back({Diagnostic{code, Span{0, 1, 1, 1, 1}, message}, path});
+    return edit_result(false, false, path, e, items, a.json);
+  };
+  LJ op;
+  std::string why;
+  if (!parse_lj(op_text, op, why) || op.kind != LJ::Obj) return refuse(Code::MOL0805, "the op isn't a JSON object: " + why);
+  bool there = false;
+  std::string before = read_file(path, &there);
+  if (!there) return refuse(Code::MOL0805, "there's no level at " + path + ": write {\"schema\": \"molten-level@1\", \"size\": [64, 64]} there first");
+  Game game;
+  load_game(entry_for(a, path), path, game);
+  const Project* gp = game.loaded ? &game.project : nullptr;
+  const Palette* gens = &game.pal;
+  Chunks chunks{path, {}};
+  Level level;
+  std::vector<LevelProblem> had_problems = level_problems(before, chunks, gp, gens, &level);
+  if (!read_level(before, level, had_problems)) {
+    Items items = as_items(had_problems, path);
+    return edit_result(false, false, path, e, items, a.json);
+  }
+  apply(level, chunks, op, gens, e);
+  if (!e.error.empty()) return refuse(e.code, e.error);
+  std::string next = write_level(level);
+  // Checked as it would be written: a problem the level didn't have refuses it, and nothing is written.
+  std::set<std::string> had;
+  for (const auto& item : as_items(had_problems, path)) had.insert(key_of(item));
+  Items fresh;
+  for (const auto& item : as_items(level_problems(next, chunks, gp, gens), path)) {
+    if (had.count(key_of(item)) == 0) fresh.push_back(item);
+  }
+  if (!fresh.empty()) return edit_result(false, false, path, e, fresh, a.json);
+  // Chunks first, then the level that names them, each beside its old self and renamed over it.
+  for (const auto& [file, text] : chunks.overlay) {
+    std::error_code ec;
+    if (text) {
+      if (!write_beside(file, *text)) return refuse(Code::MOL0603, "couldn't write " + file);
+    } else {
+      fs::remove(file, ec);
+      for (fs::path dir = fs::path(file).parent_path(); fs::is_directory(dir, ec) && fs::is_empty(dir, ec) && dir.filename().string() != ""; dir = dir.parent_path()) {
+        fs::remove(dir, ec);
+        if (dir.filename().string().size() > 7 && dir.filename().string().rfind(".chunks") == dir.filename().string().size() - 7) break;
+      }
+    }
+  }
+  bool changed = next != before;
+  if (changed && !write_beside(path, next)) return refuse(Code::MOL0603, "couldn't write " + path + ", so it's as it was");
+  e.files.insert(e.files.begin(), path);
+  return edit_result(true, changed, path, e, {}, a.json);
+}
+
+// --- The run layer. ---
+
+namespace {
+
+struct KindPlaces {
+  std::string key, x, y, owner;
+  std::vector<std::pair<std::string, int>> fixed;
+};
+
+KindPlaces places_of(const Decl& kind) {
+  KindPlaces k;
+  Decl& d = const_cast<Decl&>(kind);
+  if (Decl* key = key_of(d)) k.key = key->name;
+  auto [x, y] = at_fields(d);
+  if (x != nullptr) k.x = x->name, k.y = y->name;
+  if (member(d, DK::In, "owner") != nullptr) k.owner = "owner";
+  for (const DeclP& m : kind.members) {
+    if ((m->kind == DK::In || m->kind == DK::Key) && m->vtype != nullptr && m->vtype->kind == TK::Int && m->vtype->frac > 0) k.fixed.emplace_back(m->name, m->vtype->frac);
+  }
+  return k;
+}
+
+}  // namespace
+
+std::string level_kind_cpp(const Decl& kind) {
+  KindPlaces k = places_of(kind);
+  if (k.key.empty()) return "";
+  auto c = [](const std::string& s) { return s.empty() ? std::string("nullptr") : json_string(s); };
+  std::string fixed;
+  for (const auto& [name, frac] : k.fixed) fixed += (fixed.empty() ? "" : ", ") + std::string("{") + json_string(name) + ", " + std::to_string(frac) + "}";
+  return "{" + json_string(kind.name) + ", {" + c(k.key) + ", " + c(k.x) + ", " + c(k.y) + ", " + c(k.owner) + ", {" + fixed + "}}},";
+}
+
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions) {
+  std::string delim = "MOLLEVEL";
+  while (text.find(")" + delim + "\"") != std::string::npos) delim += "_";
+  std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
+  out += "inline std::string& level_text() {\n  static std::string text = R\"" + delim + "(" + text + ")" + delim + "\";\n  return text;\n}\n\n";
+  out += "// A kind a level places: where its key, `at` and owner go, and its fixed-point fields with their fraction bits.\n";
+  out += "struct LevelKind {\n  const char* key;\n  const char* x;\n  const char* y;\n  const char* owner;\n  std::vector<std::pair<const char*, int>> fixed;\n};\n\n";
+  out += "inline const LevelKind* level_kind(const std::string& kind) {\n  static const std::map<std::string, LevelKind> kinds = {\n";
+  for (const std::string& k : kinds) out += "    " + k + "\n";
+  out += "  };\n  auto it = kinds.find(kind);\n  return it == kinds.end() ? nullptr : &it->second;\n}\n\n";
+  out += "inline bool do_spawn(World& w, const std::string& name, const mol::Json& j);\n\n";
+  std::string check;
+  if (!regions.empty()) {
+    check = "  // The regions this build's triggers test, as built: a level whose regions differ takes a rebuild.\n  static const std::vector<std::pair<std::string, std::vector<double>>> built = {\n";
+    for (const BuiltRegion& r : regions) {
+      std::string ns;
+      for (const std::string& n : r.numbers) ns += (ns.empty() ? "" : ", ") + n;
+      check += "    {\"" + std::string(r.polygon ? "polygon " : "rect ") + r.name + "\", {" + ns + "}},\n";
+    }
+    check += "  };\n  const mol::Json& regions = level.at(\"regions\");\n  bool same = regions.items.size() == built.size();\n";
+    check += "  for (size_t i = 0; same && i < built.size(); i += 1) {\n    const mol::Json& r = regions.items[i];\n    const bool polygon = r.has(\"polygon\");\n";
+    check += "    std::vector<double> ns;\n    for (const mol::Json& p : r.at(polygon ? \"polygon\" : \"rect\").items) {\n      if (p.kind == mol::Json::Arr) {\n        for (const mol::Json& q : p.items) ns.push_back(q.number());\n      } else {\n        ns.push_back(p.number());\n      }\n    }\n";
+    check += "    same = built[i].first == std::string(polygon ? \"polygon \" : \"rect \") + r.at(\"name\").text && built[i].second == ns;\n  }\n";
+    check += "  if (!same) return \"its regions aren't the ones this build's region events test: a region change takes a rebuild\";\n";
+  }
+  out += R"CPP(// Spawns each placed thing, in the level's order. With no world it only reads the level. Empty when it took it, else why not.
+inline std::string level_start(World* w, const std::string& text) {
+  mol::JsonReader reader(text);
+  mol::Json level = reader.value();
+  if (reader.bad || level.at("schema").text != "molten-level@1") return "it isn't a molten-level@1 file";
+)CPP" + check + R"CPP(  std::vector<std::pair<std::string, mol::Json>> spawns;
+  for (const mol::Json& t : level.at("things").items) {
+    const std::string kind = t.at("kind").text, name = kind + " " + t.at("key").text;
+    const LevelKind* k = level_kind(kind);
+    if (k == nullptr) return "this build has no kind " + kind + " with a key to place";
+    mol::Json v;
+    v.kind = mol::Json::Obj;
+    v.fields.emplace_back(k->key, t.at("key"));
+    if (const mol::Json& at = t.at("at"); at.kind != mol::Json::Null) {
+      if (k->x == nullptr || at.items.size() != 2) return name + "'s at doesn't fit " + kind;
+      v.fields.emplace_back(k->x, at.items[0]);
+      v.fields.emplace_back(k->y, at.items[1]);
+    }
+    if (t.has("owner")) {
+      if (k->owner == nullptr) return name + " has an owner, and " + kind + " has no in owner";
+      v.fields.emplace_back(k->owner, t.at("owner"));
+    }
+    for (const auto& f : t.at("fields").fields) v.fields.push_back(f);
+    for (auto& f : v.fields) {
+      for (const auto& [field, frac] : k->fixed) {
+        if (f.first == field && f.second.kind == mol::Json::Num) f.second.text = std::to_string((long long)std::llround(f.second.number() * double(1LL << frac)));
+      }
+    }
+    spawns.emplace_back(kind, std::move(v));
+  }
+  if (w != nullptr) {
+    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);
+  }
+  return "";
+}
+
+)CPP";
+  return out;
+}
+
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed) {
+  const std::string any = typed ? ": any" : "";
+  std::string table;
+  for (const std::string& name : kinds) {
+    for (Decl* d : kinds_named(project, name)) {
+      KindPlaces k = places_of(*d);
+      if (k.key.empty()) continue;
+      auto q = [](const std::string& s) { return s.empty() ? std::string("null") : json_string(s); };
+      std::string fixed;
+      for (const auto& [f, frac] : k.fixed) fixed += (fixed.empty() ? "" : ", ") + std::string("[") + json_string(f) + ", " + std::to_string(frac) + "]";
+      table += "  " + json_string(name) + ": { key: " + q(k.key) + ", x: " + q(k.x) + ", y: " + q(k.y) + ", owner: " + q(k.owner) + ", fixed: [" + fixed + "] },\n";
+      break;
+    }
+  }
+  std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
+  out += "let level_text$" + any + " = " + json_string(project.level_text) + "\n\n";
+  out += "// A kind a level places: where its key, `at` and owner go, and its fixed-point fields with their fraction bits.\n";
+  out += "const level_kinds$" + any + " = {\n" + table + "}\n\n";
+  out += "// Spawns each placed thing, in the level's order. With no world it only reads the level. Empty when it took it, else why not.\n";
+  std::string check;
+  if (!project.built_regions.empty()) {
+    std::string built;
+    for (const BuiltRegion& r : project.built_regions) {
+      std::string ns;
+      for (const std::string& n : r.numbers) ns += (ns.empty() ? "" : ", ") + n;
+      built += std::string(built.empty() ? "" : ", ") + "[" + json_string(std::string(r.polygon ? "polygon " : "rect ") + r.name) + ", [" + ns + "]]";
+    }
+    check = "  // The regions this build's triggers test, as built: a level whose regions differ takes a rebuild.\n  const built = [" + built + "]\n";
+    check += "  const regions = level.regions ?? []\n  let same = regions.length === built.length\n";
+    check += "  for (let i = 0; same && i < built.length; i += 1) {\n    const r = regions[i]\n    const polygon = r.polygon !== undefined && r.polygon !== null\n";
+    check += "    const ns = (polygon ? r.polygon : r.rect ?? []).flat()\n    same = built[i][0] === (polygon ? 'polygon ' : 'rect ') + r.name && ns.length === built[i][1].length && ns.every((n" + any + ", j" + any + ") => n === built[i][1][j])\n  }\n";
+    check += "  if (!same) return \"its regions aren't the ones this build's region events test: a region change takes a rebuild\"\n";
+  }
+  out += "export function level_start(w" + any + ", text" + any + ")" + (typed ? ": string" : "") + " {\n";
+  out += R"TS(  let level
+  try { level = JSON.parse(text) } catch { return "it isn't a molten-level@1 file" }
+  if (level === null || typeof level !== 'object' || level.schema !== 'molten-level@1') return "it isn't a molten-level@1 file"
+)TS" + check + R"TS(  const spawns = []
+  for (const t of level.things ?? []) {
+    const name = t.kind + ' ' + String(t.key)
+    const k = Object.hasOwn(level_kinds$, t.kind) ? level_kinds$[t.kind] : undefined
+    if (k === undefined) return 'this build has no kind ' + t.kind + ' with a key to place'
+    const v = { [k.key]: t.key }
+    if (t.at !== undefined && t.at !== null) {
+      if (k.x === null || t.at.length !== 2) return name + "'s at doesn't fit " + t.kind
+      v[k.x] = t.at[0]
+      v[k.y] = t.at[1]
+    }
+    if (t.owner !== undefined && t.owner !== null) {
+      if (k.owner === null) return name + ' has an owner, and ' + t.kind + ' has no in owner'
+      v[k.owner] = t.owner
+    }
+    Object.assign(v, t.fields ?? {})
+    for (const [f, frac] of k.fixed) if (typeof v[f] === 'number') v[f] = Math.round(v[f] * 2 ** frac)
+    spawns.push([t.kind, v])
+  }
+  if (w !== null) for (const [kind, v] of spawns) do_spawn(w, kind, v)
+  return ''
+}
+
+// The editor's `level FILE` on a play build: read now, and played from tick 0 at the next fresh start.
+)TS";
+  out += "export function level_set(text" + any + ")" + (typed ? ": string" : "") + " {\n  const why = level_start(null, text)\n  if (why === '') level_text$ = text\n  return why\n}\n\n";
+  return out;
+}
+
+const char* const kLevelLinkCpp = R"CPP(// molten_level_link.hpp: a play build's level, open to the editor. Written by molten build --play. Do not edit.
+#pragma once
+#include <string>
+
+// `level FILE` on the editor link: the level is read now, and played from tick 0 at the next fresh start, as a `v` is.
+// 1 when it's taken, 0 when it's refused; `said` is the line the host prints.
+extern "C" int keel_level(const char* text, const char** said) {
+  static std::string line;
+  const std::string why = molten_game::level_start(nullptr, text);
+  if (why.empty()) {
+    molten_game::level_text() = text;
+    line = "Took the level: it plays from tick 0 at the next g";
+  } else {
+    line = "Refused the level: " + why;
+  }
+  *said = line.c_str();
+  return why.empty() ? 1 : 0;
+}
+)CPP";
+
+int run_level(const Args& a) {
+  std::string sub = a.plain.empty() ? "" : a.plain[0];
+  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (sub == "check") return run_level_check(a);
+  if (sub == "edit") return run_level_edit(a);
+  if (sub == "palette") return run_level_palette(a);
+  if (sub == "upgrade") return run_level_upgrade(a);
+  return usage("level takes check, edit, upgrade or palette: molten level check LEVEL [--entry E]", a.json);
+}
+
+}  // namespace molten

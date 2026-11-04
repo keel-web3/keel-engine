@@ -1,0 +1,18 @@
+{
+  "schema": "keel-generators@1",
+  "generators": [
+    {
+      "name": "relief",
+      "entry": "reliefHeight",
+      "native": true,
+      "category": "ground",
+      "scatter": false,
+      "biomes": [],
+      "params": [
+        {"name": "biome", "type": "biome"},
+        {"name": "cell", "type": "f64", "low": 0.125, "high": 4, "default": 0.5},
+        {"name": "detail", "type": "f64", "low": 0, "high": 4, "default": 1}
+      ]
+    }
+  ]
+}

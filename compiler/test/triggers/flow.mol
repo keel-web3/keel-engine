@@ -1,0 +1,35 @@
+// M15: a small state machine for `molten graph` and `molten edit` connect. A transition is a write of `mode`, and the
+// rule it goes to runs `when mode == VALUE`.
+module flow
+
+type Mode = idle | hunt | rest
+
+kind Bot {
+  key id: u32
+  var mode: Mode = idle
+  var t: u32 = 0
+
+  rule wake when mode == idle {
+    t = t + 1
+  }
+
+  rule chase when mode == hunt {
+    t = t + 2
+  }
+
+  rule nap when mode == rest {
+    t = t + 3
+  }
+}
+
+state game {
+  var turns: u32 = 0
+
+  action pass {
+    turns = turns + 1
+  }
+}
+
+screen Hud when game.turns > 0 {
+  title "Turns"
+}

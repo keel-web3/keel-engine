@@ -197,6 +197,7 @@ void Checker::check_shader(Decl& d) {
 void Checker::unique_members(Decl& d) {
   std::set<std::string> seen;
   for (DeclP& m : d.members) {
+    if (m->aside) continue;
     switch (m->kind) {
       case DK::Key: case DK::In: case DK::Art: case DK::Var: case DK::Let: case DK::Rule: case DK::On: case DK::Action: case DK::Home: case DK::Item: case DK::Level:
         if (!seen.insert(m->name).second) d_.add(Code::MOL0202, m->span, "`" + m->name + "` is already in " + d.name);
@@ -832,7 +833,9 @@ void Checker::check_member(Decl& m) {
     case DK::Wear: check_wear(m); break;
     case DK::Join: check_join(m); break;
     case DK::Rule: check_rule(m); break;
-    case DK::On: check_on(m); break;
+    case DK::On:
+      if (!m.aside) check_on(m);
+      break;
     case DK::Action: check_action(m); break;
     case DK::Draw:
     case DK::Show:

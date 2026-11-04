@@ -118,6 +118,7 @@ enum class DK {
   Fix, Key, Tier, In, Art, Var, Let, Join, Rule, On, Draw, Show, Home, SpawnEach, Action, Pause,
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
   Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
+  LevelFile,  // `level "arena.level.json"`: the molten-level@1 file the game starts on. label is the path with quotes.
 };
 
 struct Param {
@@ -198,6 +199,15 @@ struct Decl : Trivia {
   bool cut_none = false;            // table none, list none
   bool whole = false;               // a target cut that replaces the piece, not part of it
   bool paused = false;              // rule ... paused: it runs while the game is paused, and only then
+  // A trigger: an `on` with words after its event, as `on enter(region "gate") trigger "Open gate" folder "Doors" off when C`.
+  // region is the region's name, with quotes, for `on enter(region "x")` and `on leave(region "x")`; trigger_name and
+  // trigger_folder are as written, with quotes; an `off` one is checked as written and never runs.
+  std::string region, trigger_name, trigger_folder;
+  bool trigger_off = false;
+  bool hidden = false;              // Made by the compiler from triggers (triggers.cpp): never printed, outlined or graphed.
+  bool aside = false;               // An `on` triggers.cpp lowered into a hidden rule, or an `off` one: nothing checks or lowers it.
+  std::vector<Stmt*> moved;         // A region `on`: its statements, now in the hidden rule, for the graph to read.
+  Expr* moved_cond = nullptr;       // And its `when`.
 
   // fix: value is the path, target what replaces it, fields its options.
   // part: name is the path, key its `each` list, value its code, label its file, names its tags,

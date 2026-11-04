@@ -4,6 +4,7 @@
 // write to part of a struct or list makes a new one and everything else can share.
 #include "project_file.hpp"
 #include "lower_ts.hpp"
+#include "level.hpp"
 #include "states.hpp"
 #include "tunables.hpp"
 
@@ -1459,7 +1460,7 @@ class Lowering {
         continue;
       }
       if (m->kind == DK::Always) continue;
-      if (m->kind == DK::On) piece_on(kind, *m, table);
+      if (m->kind == DK::On && !m->aside) piece_on(kind, *m, table);
       if (m->kind == DK::Home) piece_home(kind, *m, table);
       if (m->kind == DK::SpawnEach) piece_spawn_each(kind, *m, table);
     }
@@ -1768,7 +1769,7 @@ class Lowering {
     std::string table = state.name + "s";
     cur_kind_ = &state;
     for (DeclP& m : state.members) {
-      if (m->kind == DK::On) piece_on(state, *m, table);
+      if (m->kind == DK::On && !m->aside) piece_on(state, *m, table);
       if (m->kind == DK::Action) piece_action(state, *m, table);
       if (m->kind == DK::Pause) piece_pause(state, *m, table);
       if (m->kind == DK::Rule) piece_rule(state, *m, table);
@@ -2301,7 +2302,18 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   all([&](World& w) {
     for (const std::string& line : w.always) code += "  " + line + "\n";
   });
-  code += "}\n\nfunction begin(w" + any + ", seed" + any + ") {\n";
+  // A game with a level: its placed things spawn first, then `event begin` runs.
+  bool level = false;
+  std::vector<std::string> spawnable;
+  for (const auto& m : order) {
+    for (const DeclP& d : m->decls) level = level || (d.get() == project.level_decl && !project.level_text.empty());
+  }
+  all([&](World& w) {
+    for (const Entry& e : w.spawns) spawnable.push_back(e.name);
+  });
+  code += "}\n\n";
+  if (level) code += level_runtime_ts(project, spawnable, typed);
+  code += "function begin(w" + any + ", seed" + any + ") {\n" + (level ? "  level_start(w, level_text$)\n" : "");
   all([&](World& w) {
     for (const std::string& line : w.begin) code += "  " + line + "\n";
   });
@@ -2445,7 +2457,8 @@ int run_build_ts(const Args& a) {
   std::string error;
   if (!write_ts_run(lowered, a.out, "", error)) return tool_error(Code::MOL0603, a.out, error, a.json);
   if (a.play) std::ofstream(fs::path(a.out) / "tunables.json", std::ios::binary) << tunables;
-  if (a.json) std::puts("{\"ok\":true,\"diagnostics\":[]}");
+  if (a.json) std::printf("{\"ok\":true,\"diagnostics\":[%s]}\n", notices_json(false).c_str());
+  else print_notices();
   return 0;
 }
 
@@ -2480,8 +2493,8 @@ int run_build_browser(const Args& a) {
   out.set("ok").yes = true;
   out.set("rom") = json_text((dir / "index.html").string());
   out.set("romBytes") = json_number(bytes);
-  if (a.json) std::puts(write_json(out).c_str());
-  else std::printf("%s: %lld bytes, no WASM\n", (dir / "index.html").c_str(), bytes);
+  if (a.json) std::puts(with_notices(write_json(out)).c_str());
+  else std::printf("%s: %lld bytes, no WASM\n", (dir / "index.html").c_str(), bytes), print_notices();
   return 0;
 }
 

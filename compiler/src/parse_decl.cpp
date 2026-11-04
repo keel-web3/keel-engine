@@ -528,6 +528,15 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
     members(*d, Scope::Target);
     return d;
   }
+  if (word == "level" && !stub && next_token().kind == Tok::Str) {
+    // `level "arena.level.json"`: the map the game starts on. A recipe's `level NAME = value` is a member, so never here.
+    DeclP d = make_decl(DK::LevelFile);
+    advance();
+    d->label = cur().text;
+    advance();
+    d->span = join(d->span, prev().span);
+    return d;
+  }
   if (word == "require") {
     DeclP d = make_decl(DK::Require);
     advance();

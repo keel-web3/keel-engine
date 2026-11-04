@@ -69,7 +69,31 @@ DeclP Parser::on_decl() {
   DeclP d = make_decl(DK::On);
   d->name = expect_ident("an event name");
   d->span = join(d->span, prev().span);
-  params(*d, false);
+  // A region event: `on enter(region "gate")`, `on leave(region "gate")`.
+  if ((d->name == "enter" || d->name == "leave") && is("(") && next_token().kind == Tok::Ident && next_token().text == "region") {
+    advance();
+    advance();
+    if (cur().kind != Tok::Str) unexpected("the region's name, as `region \"gate\"`");
+    d->region = cur().text;
+    advance();
+    expect(")", "a region event reads `on enter(region \"gate\")`");
+    d->has_params = true;
+  } else {
+    params(*d, false);
+  }
+  // A trigger's words, in this order: its name, its folder, off, and its condition.
+  if (accept_word("trigger")) {
+    if (cur().kind != Tok::Str) unexpected("the trigger's name, as `trigger \"Open gate\"`");
+    d->trigger_name = cur().text;
+    advance();
+  }
+  if (accept_word("folder")) {
+    if (cur().kind != Tok::Str) unexpected("the trigger's folder, as `folder \"Doors\"`");
+    d->trigger_folder = cur().text;
+    advance();
+  }
+  d->trigger_off = accept_word("off");
+  if (accept_word("when")) d->cond = expression();
   block(d->body);
   return d;
 }

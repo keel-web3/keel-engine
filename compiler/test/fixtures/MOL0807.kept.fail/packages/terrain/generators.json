@@ -1,0 +1,19 @@
+{
+  "schema": "keel-generators@1",
+  "generators": [
+    {
+      "name": "bridges",
+      "entry": "bridgeSpans",
+      "native": true,
+      "category": "road",
+      "scatter": false,
+      "biomes": [],
+      "kept": [{"version": "0.1.0"}],
+      "params": [
+        {"name": "max_span", "type": "i32", "low": 1, "high": 64, "default": 8},
+        {"name": "min_span", "type": "i32", "low": 1, "high": 64, "default": 1},
+        {"name": "preferred_only", "type": "bool", "default": false}
+      ]
+    }
+  ]
+}

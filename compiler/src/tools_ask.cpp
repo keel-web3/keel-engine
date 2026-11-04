@@ -440,7 +440,7 @@ void why_node(Project& project, Decl& d, Decl* owner, const JsonValue* row, std:
     };
     if (owner != nullptr) {
       for (DeclP& m : owner->members) {
-        if (m->kind != DK::Rule && m->kind != DK::On) continue;
+        if ((m->kind != DK::Rule && m->kind != DK::On) || m->aside) continue;
         bool writes = false;
         for (const Site& s : write_sites(project, d, owner)) writes = writes || s.in == owner->name + "." + m->name;
         if (writes) into.decl(*m);

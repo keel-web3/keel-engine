@@ -1,0 +1,20 @@
+// expect: MOL0804
+// M15: a region event runs when a row's x and y come into a region of the level.
+module main
+
+level "main.level.json"
+
+kind Walker {
+  key id: u32
+  var x: f64 = 0.0
+  var y: f64 = 15.0
+  var crossed: u32 = 0
+
+  on enter(region "gates") trigger "Count" folder "Gates" when crossed < 10 {
+    crossed = crossed + 1
+  }
+
+  rule walk {
+    x = x + 0.5
+  }
+}

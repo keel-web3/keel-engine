@@ -1,0 +1,15 @@
+// expect: MOL0808
+// run: edit {file} @{dir}/op.json
+// M15: a trigger `molten edit` reads and writes back.
+module main
+
+event hit { energy: u32 }
+
+kind Ship {
+  key id: u32
+  var shield: u32 = 100
+
+  on hit(h) trigger "Take a hit" {
+    shield = shield - h.energy
+  }
+}

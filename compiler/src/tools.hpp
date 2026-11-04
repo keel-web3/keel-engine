@@ -48,6 +48,11 @@ struct Args {
 using Items = std::vector<std::pair<Diagnostic, std::string>>;
 
 int report(const Items& items, bool json, const char* severity, bool ok);
+// This run's notices (diag.hpp), as diagnostics JSON objects: each after a comma when `after`. And as text.
+std::string notices_json(bool after);
+void print_notices();
+// A build's answer, with this run's notices as its "diagnostics" when there are any, and none added when there aren't.
+std::string with_notices(const std::string& answer);
 int tool_error(Code code, const std::string& where, const std::string& message, bool json);
 int usage(const std::string& message, bool json);
 int run_fmt_paths(const Args& a);  // fmt_tool.cpp: stdin, folders and projects

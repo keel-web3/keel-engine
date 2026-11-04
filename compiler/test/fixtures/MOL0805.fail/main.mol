@@ -1,0 +1,13 @@
+// expect: MOL0805
+// run: level edit {dir}/main.level.json @{dir}/op.json
+// M15: a game that starts on a level. main.level.json places its rows at tick 0.
+module main
+
+level "main.level.json"
+
+kind Unit {
+  key id: u32
+  in x: i32
+  in y: i32
+  in hp: u8
+}

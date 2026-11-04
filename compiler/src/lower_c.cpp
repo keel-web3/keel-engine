@@ -484,7 +484,7 @@ class CLower {
     cur_ = &kind;
     for (DeclP& m : kind.members) {
       if (m->kind == DK::Rule) guarded(m->span, [&] { rule_of(kind, *m); });
-      if (m->kind == DK::On) guarded(m->span, [&] { on_of(kind, *m); });
+      if (m->kind == DK::On && !m->aside) guarded(m->span, [&] { on_of(kind, *m); });
       if (m->kind == DK::Pause) guarded(m->span, [&] {
         cur_ = &kind;
         open_row();
