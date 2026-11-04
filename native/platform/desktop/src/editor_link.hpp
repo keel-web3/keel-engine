@@ -17,6 +17,14 @@
 //   L /a/b.state load one, paused at its tick. A state saved from other sources is refused, with a line saying why
 //                A state is a starting point, never a proof: only a tape from tick 0 proves. (editor_states.hpp: a play build's
 //                `g` puts back a state held every 300 ticks and steps on from it, the same tick for tick as playing from 0.)
+//   record on    keep a tape from here: the ticks played, their held states, and the taps. `record off` lets it go, and keeps
+//                none. Off is how a play build starts unless its molten.json says "record": true (or --record). It prints
+//                "Recording on: ..." or "Recording off: ...". With it off, `g` reaches only tick 0 and where it is, and `w`
+//                and `l` are refused; S and L still work, since a state holds the game itself
+//   seed 42      the scene seed: the world starts again from tick 0, with every generator of the level drawing from 42 and
+//                `event begin` given 42, as a build of the level with "seed": 42 would. `seed random` and `seed reroll` (a
+//                new one, never the one it has) pick it. It prints "Seeded N: the world starts again from tick 0", then
+//                "; nothing fits KIND KEY: why" for each thing with no valid spot at N, or "Refused seed X: why"
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds.
 // POSIX only for now: Windows keeps its own window.
 #pragma once
@@ -87,6 +95,17 @@ class Link {
     return std::exchange(tunings_, {});
   }
 
+  /** `record on` and `record off` since the last call, in order: true for on. */
+  std::vector<bool> records() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(records_, {});
+  }
+  /** `seed` lines since the last call, in order: the rest of the line, such as "42", "random" or "reroll". */
+  std::vector<std::string> seeds() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(seeds_, {});
+  }
+
   /** Level files sent since the last call, in order. */
   std::vector<std::string> levels() {
     std::lock_guard<std::mutex> l(lock_);
@@ -149,6 +168,13 @@ class Link {
           std::getline(std::cin >> std::ws, file);
           std::lock_guard<std::mutex> l(lock_);
           levels_.push_back(file);
+        } else if (kind == "record" || kind == "seed") {
+          std::string rest, word;
+          std::getline(std::cin, rest);
+          std::istringstream(rest) >> word;
+          std::lock_guard<std::mutex> l(lock_);
+          if (kind == "seed") seeds_.push_back(word);
+          else if (word == "on" || word == "off") records_.push_back(word == "on");
         } else if (kind == "S" || kind == "L") {
           std::string file;
           std::getline(std::cin >> std::ws, file);
@@ -187,6 +213,8 @@ class Link {
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
   std::vector<std::string> levels_;
+  std::vector<bool> records_;
+  std::vector<std::string> seeds_;
   std::string save_to_, open_from_, state_to_, state_from_;
   std::uint8_t* mem_ = nullptr;
   std::size_t size_ = 0;

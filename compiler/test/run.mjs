@@ -2459,7 +2459,7 @@ if (!fast) {
   const lines = [`g ${ticks}`, 'd', 'v SPEED 2.25', `g ${ticks}`, 'd', 'w', 'v STEP 0.5', 'v LIFE 100', `g ${ticks}`, 'd', 'v SPEED', 'v STEP', 'v LIFE 200', `g ${ticks}`, 'd',
     'v SPEED abc', 'v LIFE 300', 'v LIFE 1.5', 'v STEP 0.3', 'v LIMIT 5', 'v SHIFT -1', 'v NOPE 1', `g ${ticks}`, 'd']
   const drive = (command, args, cwd) => spawnSync(command, args, { encoding: 'utf8', cwd, input: lines.join('\n') + '\n' }).stdout.trim().split('\n')
-  const said = drive(join(dir, 'cpp/host'), [], join(dir, 'cpp'))
+  const said = drive(join(dir, 'cpp/host'), ['--record'], join(dir, 'cpp'))
   const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
   check('tunables: an untuned play build plays as the shipping one', digests[0] === source, JSON.stringify([digests[0], source]))
   check('tunables: v SPEED then g to the tick gives a full rebuild\'s digest there', digests[1] === faster, JSON.stringify([digests[1], faster]))
@@ -2714,7 +2714,7 @@ if (!fast) {
   check('tune ranges: the rebuilds differ', source && mid && edge && new Set([source, mid, edge]).size === 3, JSON.stringify([source, mid, edge]))
   const lines = [`g ${ticks}`, 'd', 'v SEED 1000', `g ${ticks}`, 'd', 'v SEED 138547332', `g ${ticks}`, 'd', 'v SEED 138547333', 'v CAP 60', 'v walk_frames 8', `g ${ticks}`, 'd']
   const drive = (command, args, cwd) => spawnSync(command, args, { encoding: 'utf8', cwd, input: lines.join('\n') + '\n' }).stdout.trim().split('\n')
-  const said = drive(join(dir, 'cpp/host'), [], join(dir, 'cpp'))
+  const said = drive(join(dir, 'cpp/host'), ['--record'], join(dir, 'cpp'))
   const digests = said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ')[2])
   check('tune ranges: an untuned play build plays as the shipping one', digests[0] === source, JSON.stringify([digests[0], source]))
   check('tune ranges: v SEED inside the range gives a full rebuild\'s digest', digests[1] === mid, JSON.stringify([digests[1], mid]))
@@ -2738,7 +2738,7 @@ if (!fast) {
   check('tune ranges: a const worked out from the seed bounds it too', d.status === 0 && JSON.stringify(dseed?.range) === '{"low":0,"high":67108862,"from":"proven"}' && dseed.breaks.above === 'derived.mol:36: `PILOT + 100` has to fit in u32', JSON.stringify(dseed) + d.stdout.slice(0, 300))
   copyFileSync(join(here, 'tunables/link_host.cpp'), join(derived, 'cpp/link_host.cpp'))
   spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(derived, 'cpp') })
-  const moved = spawnSync(join(derived, 'cpp/host'), [], { encoding: 'utf8', cwd: join(derived, 'cpp'), input: ['v SEED 1000', 'v PILOT 5', `g ${ticks}`, 'd'].join('\n') + '\n' }).stdout.trim().split('\n')
+  const moved = spawnSync(join(derived, 'cpp/host'), ['--record'], { encoding: 'utf8', cwd: join(derived, 'cpp'), input: ['v SEED 1000', 'v PILOT 5', `g ${ticks}`, 'd'].join('\n') + '\n' }).stdout.trim().split('\n')
   const again = join(derived, 'rebuilt')
   mkdirSync(again, { recursive: true })
   writeFileSync(join(again, 'derived.mol'), derive(readFileSync(game, 'utf8')).replace('const SEED: u32 = 7', 'const SEED: u32 = 1000'))
@@ -2760,7 +2760,7 @@ if (!fast) {
     copyFileSync(join(here, 'tunables/link_host.cpp'), join(at, 'link_host.cpp'))
     return spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: at })
   }
-  const drive = (at, lines, more = {}) => spawnSync(join(at, 'host'), [], { encoding: 'utf8', cwd: at, input: lines.join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  const drive = (at, lines, more = {}) => spawnSync(join(at, 'host'), ['--record'], { encoding: 'utf8', cwd: at, input: lines.join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
   const digestsOf = (said) => said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ').slice(1).join(' '))
   const replayed = (entry, text, ticks, edits = {}, engine = []) => {
     const at = join(dir, `replay-${Object.values(edits).join('-') || 'source'}-${ticks}`)
@@ -3017,6 +3017,10 @@ if (!fast) {
   const tg = json(run('graph', join(scratch, 'triggers/game/skirmish.mol'), '--json'))
   check('graph: a region trigger is an on node with its trigger, and its reads and writes', tg?.nodes?.some((n) => n.id === 'Unit.on.enter(gate) "Halve at the gate"' && n.type === 'on' && n.region === 'gate' && n.trigger === 'Halve at the gate' && n.folder === 'Gates') && tg.edges.some((e) => e.from === 'Unit.on.enter(gate) "Halve at the gate"' && e.type === 'writes' && e.field === 'hp') && !tg.nodes.some((n) => n.id.includes('trigger_region')), JSON.stringify(tg?.nodes?.map((n) => n.id)))
 }
+
+// --- The scene (EU): recording off by default, `molten assets`, the seed, lock and burn. scene/checks.mjs. ---
+
+await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

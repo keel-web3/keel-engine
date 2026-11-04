@@ -10,8 +10,9 @@
 namespace molten {
 
 // molten_state.hpp, which a play build's game.cpp includes last: molten_game::hold and put, a copy of everything a tick
-// reads, and the C calls that write and read a state file. `inputs` are the host's input slots, `entry` the entry's file name.
-std::string state_header_cpp(const std::vector<WorldInput>& inputs, const std::string& entry);
+// reads, held_text and held_read (the same as text, for a state saved with no tape), and the C calls that write and read a
+// state file. `inputs` are the host's input slots, `entry` the entry's file name, `walk` each World member's fields.
+std::string state_header_cpp(const std::vector<WorldInput>& inputs, const std::string& entry, const std::vector<std::pair<std::string, std::vector<std::string>>>& walk);
 
 // The same hold and put for game.ts and game.js, after their `tune`.
 std::string state_ts();

@@ -65,6 +65,12 @@ class PlainApp final : public App {
     return held;
   }
   void restore(const AppState& state) override { molten_game::put(game_, static_cast<const Held&>(state).game); }
+  std::string state_text(const AppState& state) override { return molten_game::held_text(static_cast<const Held&>(state).game, game_); }
+  std::unique_ptr<AppState> state_from(const std::string& text) override {
+    auto held = std::make_unique<Held>();
+    if (!molten_game::held_read(text, held->game, game_)) return nullptr;
+    return held;
+  }
 #endif
   std::string done_line() override {
     std::ostringstream out;

@@ -92,6 +92,8 @@ struct WorldParts {
   std::string begin;                // The handler of `event begin`, reading `w` and `e_`.
   std::vector<std::pair<std::string, size_t>> costs;  // tool builds: a piece's path and the C++ it became, in bytes.
   std::vector<std::string> members;
+  // Each member of World and the fields of its struct, in order: what a play build's state file writes out (states.cpp).
+  std::vector<std::pair<std::string, std::vector<std::string>>> walk;
   std::vector<std::string> start;
   std::vector<std::string> pauses;
   std::vector<WorldOn> ons;

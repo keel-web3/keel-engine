@@ -1874,12 +1874,22 @@ class Lowering {
 
   void fill_world() {
     std::string ns = namespace_of(module_.name);
-    for (const std::string& table : table_order_) world_.members.push_back(ns + "::" + table + " " + world_name() + table + ";");
+    for (const std::string& table : table_order_) {
+      world_.members.push_back(ns + "::" + table + " " + world_name() + table + ";");
+      std::vector<std::string> columns;
+      for (const auto& c : tables_[table]) columns.push_back(c.first);
+      columns.push_back("count");
+      world_.walk.emplace_back(world_name() + table, columns);
+    }
     if (!box_.empty()) {
       world_.box = ns + "::Outbox";
       world_.box_name = world_name();
       world_.members.push_back(ns + "::Outbox " + world_name() + "in;");
       world_.members.push_back(ns + "::Outbox " + world_name() + "out;");
+      std::vector<std::string> lists;
+      for (const auto& line : box_) lists.push_back(line.second);
+      world_.walk.emplace_back(world_name() + "in", lists);
+      world_.walk.emplace_back(world_name() + "out", lists);
     }
   }
 
@@ -1996,6 +2006,11 @@ class Lowering {
       rules_ += text;
       finish_row(table);
       world_.members.push_back(namespace_of(module_.name) + "::" + face->name + "Face " + world_name() + face->name + "Face;");
+      std::vector<std::string> face_fields;
+      for (DeclP& f : face->members) face_fields.push_back(cpp_name(f->name, false));
+      if (face_key(*face) != nullptr) face_fields.push_back("key");
+      face_fields.push_back("count");
+      world_.walk.emplace_back(world_name() + face->name + "Face", face_fields);
       world_.faces.push_back("w." + world_name() + face->name + "Face = " + namespace_of(module_.name) + "::snapshot(w." + world_name() + table + ");");
     } catch (const Unsupported& u) {
       skip(join.span, id, u.reason);

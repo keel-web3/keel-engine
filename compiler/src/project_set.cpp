@@ -45,6 +45,11 @@ const Field kFields[] = {
        out = json_string(v);
        return weight_level(v) >= 0;
      }},
+    {"record", "true or false: true keeps a tape of every Play in the editor, so it can go back to any tick",
+     [](const std::string& v, std::string& out) {
+       out = v;
+       return v == "true" || v == "false";
+     }},
 };
 
 const Field* field_named(const std::string& name) {
