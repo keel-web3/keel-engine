@@ -392,6 +392,8 @@ int main(int argc, char** argv) {
   double debt = 0;
   std::vector<double> frame_ms, draw_ms;
   frame_ms.reserve(1 << 16), draw_ms.reserve(1 << 16);
+  // KEEL_EDITOR_TIMES=FILE: each editor frame's number and the milliseconds its drawing took, a line each, for timings.
+  FILE* times = std::getenv("KEEL_EDITOR_TIMES") != nullptr ? std::fopen(std::getenv("KEEL_EDITOR_TIMES"), "w") : nullptr;
   auto then = Clock::now(), last_frame = Clock::now();
   const auto stats = [&] {
     std::ostringstream s;
@@ -445,6 +447,13 @@ int main(int argc, char** argv) {
   int sel_kind = -1;
   long long sel_row = 0, sel_at = 0;
   std::string sel_said, sel_id;
+  // The selection's masks, kept while what the held picture shows is the same: the camera, the selection, the tick, the
+  // view's size and colours, and `changed`, counted up by each line that changes the game where it stands (a tuning, a
+  // level, a seed, a class, a place, a state or a tape opened, a tap). Drawn again only when one of those moves.
+  keel_editor::Ring sel_ring;
+  std::string sel_key;
+  bool sel_has = false;
+  long long changed = 0;
   struct SceneAsk {
     std::string what, line;
     int kind;
@@ -943,6 +952,7 @@ int main(int argc, char** argv) {
       for (const auto& [name, value] : editor->tunings()) {
         const char* said = "";
         if (keel_tune(name.c_str(), value.c_str(), &said) != 0) retune = true;
+        changed += 1;
         std::printf("%s\n", said);
         std::fflush(stdout);
       }
@@ -954,6 +964,7 @@ int main(int argc, char** argv) {
         const char* said = "Refused the level: can't read it";
         if (in) keel_level_file(file.c_str());
         if (in && keel_level(text.str().c_str(), &said) != 0) retune = true;
+        changed += 1;
         std::printf("%s\n", said);
         std::fflush(stdout);
       }
@@ -962,6 +973,7 @@ int main(int argc, char** argv) {
       for (const bool on : editor->records()) std::printf("%s\n", (on ? record_on() : record_off()).c_str()), std::fflush(stdout);
       for (const std::string& word : editor->seeds()) {
         long long seed = -1;
+        changed += 1;
         const auto random = [&] {
           static std::random_device device;
           return (long long)device();
@@ -994,6 +1006,7 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
       }
       if (const std::string file = editor->open_from(); !file.empty()) {
+        changed += 1;
         if (const std::string why = open_tape(file); why.empty()) std::printf("Opened the tape %s, %zu ticks%s\n", file.c_str(), tape.size(), played.empty() ? "" : smoke);
         else std::printf("Couldn't open the tape %s: %s\n", file.c_str(), why.c_str());
         std::fflush(stdout);
@@ -1020,6 +1033,7 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
       }
       if (const std::string file = editor->state_from(); !file.empty()) {
+        changed += 1;
         if (editing) {
           std::printf("Refused the state %s: edit mode holds tick 0: edit off first\n", file.c_str());
         } else if (const std::string why = load_state(file); why.empty()) {
@@ -1032,12 +1046,14 @@ int main(int argc, char** argv) {
       }
       if (editor->asked()) std::printf("tick %lld %s\n", at, app->done_line().c_str()), std::fflush(stdout);
       for (const std::string& name : editor->classes()) {
+        changed += 1;
         if (!name.empty()) draw_as(name);
         else if (!class_said.empty()) std::printf("class %s\n", class_said.c_str()), std::fflush(stdout);
         else std::printf("class {\"class\": \"modern\", \"as\": null, \"width\": 0, \"height\": 0, \"depth\": 24, \"colours\": 0}\n"), std::fflush(stdout);
       }
       // `P NAME`: start is tick 0, and a menu or a scene is the first tick of the tape where it shows. Said with the frame.
       for (const std::string& name : editor->places()) {
+        changed += 1;
         std::string why = editing && name != "start" ? "edit mode holds tick 0: edit off first" : "";
         int place = -1;
 #if !defined(_WIN32)
@@ -1078,6 +1094,7 @@ int main(int argc, char** argv) {
       view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
         if (editing) continue;  // The Scene takes no player input.
+        changed += 1;
         const int px = int(x * float(vw)), py = int(y * float(vh));
         branch();
         if (recording) tape_taps[at].emplace_back(px, py);
@@ -1199,12 +1216,23 @@ int main(int argc, char** argv) {
           sel_row = r, sel_at = at;
           if (sel_kind >= 0) sel_said = text;
         }
-        const bool selected = sel_kind >= 0 && held && outline_of(sel_kind, sel_row);
+        std::string key;
+        if (sel_kind >= 0 && held) {
+          std::ostringstream k;
+          k << scene_cam.json() << editing << ' ' << sel_kind << ' ' << sel_row << ' ' << at << ' ' << ew << 'x' << eh << ' ' << depth << ' ' << colours << ' ' << changed;
+          key = k.str();
+        }
+        if (key.empty()) sel_key.clear(), sel_has = false;
+        else if (key != sel_key) {
+          sel_has = outline_of(sel_kind, sel_row), sel_key = key;
+          if (sel_has) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
+        }
+        const bool selected = sel_has;
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
         int faint = 0;
-        if (selected) ringed = keel_editor::outline(rgba, mask, ew, eh, &faint);
+        if (selected) ringed = keel_editor::paint_ring(rgba, sel_ring, &faint);
         for (std::string& r : replies) {
           if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + (held ? "" : ", \"why\": \"the outline shows in edit mode, or while the game is held paused\"") + ", \"object\": " + sel_said + "}";
         }
@@ -1215,6 +1243,7 @@ int main(int argc, char** argv) {
       }
       const auto end = Clock::now();
       draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+      if (times != nullptr) std::fprintf(times, "%lld %.3f\n", (long long)editor->frames(), draw_ms.back()), std::fflush(times);
       const double spare = 1000.0 / 60.0 - std::chrono::duration<double, std::milli>(end - last_frame).count();
       if (spare > 0) SDL_DelayNS(Uint64(spare * 1e6));
       frame_ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - last_frame).count());

@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
     const bool selected = sel_kind >= 0 && outline_of(sel_kind, sel_row);  // The stand-in is always held: it plays only on g.
     keel_editor::cut_colours(rgba, depth, colours);
     int faint = 0;
-    int ringed = selected ? keel_editor::outline(rgba, mask, w, h, &faint) : 0;
+    int ringed = selected ? keel_editor::paint_ring(rgba, keel_editor::ring_of(mask, w, h, box), &faint) : 0;
     for (std::string& l : said) {
       if (l == "sel ") l = "sel {\"frame\": " + std::to_string(frame + 1) + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + ", \"object\": " + sel_said + "}";
       std::printf("%s\n", l.c_str());

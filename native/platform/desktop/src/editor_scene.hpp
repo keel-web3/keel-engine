@@ -173,31 +173,38 @@ inline bool mask_alone(const std::vector<std::uint8_t>& full, const std::vector<
   return box[2] >= 0;
 }
 
-/** Paints the selection's outline: each pixel next to the mask that isn't in it, two wide, in the editor's orange; next only
-    to parts of it something is in front of, half orange. Gives how many it painted full, and `faint` the half ones. */
-inline int outline(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& mask, int w, int h, int* faint = nullptr) {
+/** The selection's outline: each pixel within two of the mask that isn't in it, `full` next to a part of it that shows,
+    `half` next only to parts something covers. Only the box (mask_alone's) and two around it are looked at. */
+struct Ring {
+  std::vector<std::uint32_t> full, half;  // Pixel indexes, row by row from the top.
+};
+inline Ring ring_of(const std::vector<std::uint8_t>& mask, int w, int h, const int box[4]) {
+  Ring ring;
   const auto at = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h ? mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] : std::uint8_t(0); };
-  int painted = 0, half = 0;
-  for (int y = 0; y < h; y += 1) {
-    for (int x = 0; x < w; x += 1) {
+  for (int y = std::max(0, box[1] - 2); y <= std::min(h - 1, box[3] + 2); y += 1) {
+    for (int x = std::max(0, box[0] - 2); x <= std::min(w - 1, box[2] + 2); x += 1) {
       if (at(x, y) != 0) continue;
       std::uint8_t near = 0;
       for (int dy = -2; dy <= 2 && near < 2; dy += 1) {
         for (int dx = -2; dx <= 2 && near < 2; dx += 1) near = std::max(near, at(x + dx, y + dy));
       }
-      if (near == 0) continue;
-      std::uint8_t* p = &rgba[(std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4];
-      if (near == 2) {
-        p[0] = 0xff, p[1] = 0x9a, p[2] = 0x1f;
-        painted += 1;
-      } else {
-        p[0] = std::uint8_t((p[0] + 0xff) / 2), p[1] = std::uint8_t((p[1] + 0x9a) / 2), p[2] = std::uint8_t((p[2] + 0x1f) / 2);
-        half += 1;
-      }
+      if (near != 0) (near == 2 ? ring.full : ring.half).push_back(std::uint32_t(y * w + x));
     }
   }
-  if (faint != nullptr) *faint = half;
-  return painted;
+  return ring;
+}
+/** Paints a ring in the editor's orange, its half pixels half orange. Gives how many it painted full, `faint` the half. */
+inline int paint_ring(std::vector<std::uint8_t>& rgba, const Ring& ring, int* faint = nullptr) {
+  for (const std::uint32_t i : ring.full) {
+    std::uint8_t* p = &rgba[std::size_t(i) * 4];
+    p[0] = 0xff, p[1] = 0x9a, p[2] = 0x1f;
+  }
+  for (const std::uint32_t i : ring.half) {
+    std::uint8_t* p = &rgba[std::size_t(i) * 4];
+    p[0] = std::uint8_t((p[0] + 0xff) / 2), p[1] = std::uint8_t((p[1] + 0x9a) / 2), p[2] = std::uint8_t((p[2] + 0x1f) / 2);
+  }
+  if (faint != nullptr) *faint = int(ring.half.size());
+  return int(ring.full.size());
 }
 
 }  // namespace keel_editor
