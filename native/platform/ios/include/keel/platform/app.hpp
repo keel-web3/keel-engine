@@ -27,6 +27,12 @@ class AppState {
   virtual ~AppState() = default;
 };
 
+/** The editor's Scene camera, in the game's own units: the eye, the point it looks at, which way is up, the vertical fov. */
+struct EditorCamera {
+  double eye[3] = {0, 0, 10}, target[3] = {0, 0, 0}, up[3] = {0, 1, 0};
+  double fov = 60;
+};
+
 class App {
  public:
   virtual ~App() = default;
@@ -57,6 +63,12 @@ class App {
   virtual std::unique_ptr<AppState> state() { return nullptr; }
   /** Puts back what state() gave: the next step plays as it did from there. */
   virtual void restore(const AppState& state) { (void)state; }
+
+  /** For the editor's Scene: draw from this camera, or from the game's own again with nullptr. False when the app only
+      draws from its own; the editor then says so, and its Scene is the game's own view held at tick 0. */
+  virtual bool view_from(const EditorCamera* camera) { (void)camera; return false; }
+  /** Where the game's own camera is, for the editor's to start at. False when the app can't say. */
+  virtual bool game_camera(EditorCamera& out) { (void)out; return false; }
 };
 
 /** Defined by the game. `replay` is empty when it's played by hand. */

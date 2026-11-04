@@ -180,6 +180,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     }
     files["molten_state.hpp"] = state_header_cpp(inputs, base_name(entry));
     // And its class views: what each line is, and what each class drops.
+    for (const TuneItem& t : listed) {
+      if (t.why.empty()) views.tunable[t.decl] = t.key;
+    }
     view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";

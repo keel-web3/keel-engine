@@ -19,6 +19,7 @@ core kind Ship {
 
   draw box(x, y, 60, 0xff3020)
   extra draw box(x + 20, y + 20, 12, 0x20c0ff)
+  var lift: i32 = LIFT
 }
 
 core state play {
@@ -63,5 +64,17 @@ target gbc {
         made = made + 1
       }
     }
+  }
+}
+
+// How far a ship lifts: a tunable, so the Scene says its value comes from one.
+const LIFT: i32 = 3
+
+event begin { seed: u32 }
+
+// The Scene's ship: made at begin, so it's there at tick 0, before anything plays.
+core state stage {
+  on begin(e) {
+    spawn Ship { id: 9 }
   }
 }

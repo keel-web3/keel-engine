@@ -44,6 +44,7 @@
 #endif
 
 #include "editor_link.hpp"
+#include "editor_scene.hpp"
 #include "editor_states.hpp"
 #include "editor_view.hpp"
 #include "keel/exact/raster.hpp"
@@ -208,6 +209,13 @@ extern "C" __attribute__((weak)) const char* keel_view_thing(long long) { return
 extern "C" __attribute__((weak)) int keel_place_count() { return 0; }
 extern "C" __attribute__((weak)) const char* keel_place_name(int) { return ""; }
 extern "C" __attribute__((weak)) int keel_place_shows(int) { return 0; }
+// And its Scene's objects, for `objects`, `sel` and `cam frame`: none here.
+extern "C" __attribute__((weak)) const char* keel_objects() { return "{\"tick\": 0, \"count\": 0, \"objects\": [], \"why\": \"this build lists no objects: build it with --play\"}"; }
+extern "C" __attribute__((weak)) int keel_object_find(const char*, int*, long long*, const char** said) {
+  *said = "this build lists no objects: build it with --play";
+  return 0;
+}
+extern "C" __attribute__((weak)) void keel_view_hide(int, long long) {}
 #endif
 
 int main(int argc, char** argv) {
@@ -386,6 +394,27 @@ int main(int argc, char** argv) {
     if (editor != nullptr && states.due(at)) states.hold(at, [&] { return app->state(); });
   };
   std::vector<std::string> place_replies;  // `P NAME`'s, said with the frame that shows it.
+  // The Scene (editor_scene.hpp): held at tick 0 and drawn from the editor camera while `editing`.
+  bool editing = false, scene_cam_set = false;
+  keel_editor::SceneCamera scene_cam;
+  int sel_kind = -1;
+  long long sel_row = 0;
+  std::string sel_said;
+  struct SceneAsk {
+    std::string what, line;
+    int kind;
+    long long row;
+  };
+  std::vector<SceneAsk> scene_asks;  // Answered in the frame: objects, sel and cam frame.
+  const auto editor_camera = [&] {
+    EditorCamera c;
+    double f[3], r[3], u[3];
+    scene_cam.eye(c.eye);
+    scene_cam.axes(f, r, u);
+    for (int i = 0; i < 3; i += 1) c.target[i] = scene_cam.target[i], c.up[i] = u[i];
+    c.fov = scene_cam.fov;
+    return c;
+  };
   const auto branch = [&] {
     if (at >= (long long)tape.size()) return;
     tape.resize(std::size_t(at));
@@ -429,6 +458,86 @@ int main(int argc, char** argv) {
     if (held != nullptr && (to < at || from > at)) app->restore(*held), at = from;
     else if (to < at || retune) restart();
     while (at < to) again();
+  };
+  // One Scene line: edit, cam, objects or sel. What's said goes out with the frame.
+  const auto scene_line = [&](const std::string& line) {
+    std::istringstream words(line);
+    std::string verb, how;
+    words >> verb >> how;
+    const auto refuse = [&](const std::string& why) { place_replies.push_back("Refused " + line + ": " + why); };
+    const auto find = [&](const std::string& id, int& kind, long long& row, std::string& said) {
+      const char* text = "";
+#if !defined(_WIN32)
+      const int found = keel_object_find(id.c_str(), &kind, &row, &text);
+#else
+      const int found = 0;
+      text = "this build lists no objects";
+#endif
+      said = text;
+      return found != 0;
+    };
+    if (verb == "edit" && how == "on") {
+      if (!scene_cam_set) {
+        EditorCamera g;
+        if (app->game_camera(g)) scene_cam.look(g.eye, g.target), scene_cam.fov = g.fov;
+        scene_cam_set = true;
+      }
+      editing = true;
+      go_to(0);
+      editor->pause();
+      if (sel_kind >= 0) {
+        std::string id = sel_said.substr(8, sel_said.find('"', 8) - 8);
+        if (!find(id, sel_kind, sel_row, sel_said)) sel_kind = -1;
+      }
+      const EditorCamera c = editor_camera();
+      const bool own = app->view_from(&c);
+      place_replies.push_back("edit {\"on\": true, \"tick\": " + std::to_string(at) + ", \"camera\": \"" + (own ? "editor" : "game") + "\"" +
+                              (own ? std::string() : std::string(", \"why\": \"this app draws only from its own camera: the Scene is its own view held at tick 0, and cam moves only the editor's\"")) +
+                              ", \"cam\": " + scene_cam.json() + "}");
+    } else if (verb == "edit" && how == "off") {
+      editing = false;
+      app->view_from(nullptr);
+      editor->run();
+      place_replies.push_back("edit {\"on\": false, \"tick\": " + std::to_string(at) + "}");
+    } else if (verb == "edit") {
+      refuse("edit takes on or off");
+    } else if (verb == "cam") {
+      if (how == "frame") {
+        std::string id, said;
+        words >> id;
+        int kind = -1;
+        long long row = 0;
+        if (!find(id, kind, row, said)) return refuse(said);
+        double p[3];
+        const std::size_t pos = said.find("\"pos\": ");
+        if (pos != std::string::npos && keel_editor::three_of(said.substr(pos + 7), p)) for (int i = 0; i < 3; i += 1) scene_cam.target[i] = p[i];
+        scene_asks.push_back({"frame", line, kind, row});
+      } else if (!how.empty()) {
+        std::vector<double> n;
+        for (double x; words >> x;) n.push_back(x);
+        if (const std::string why = keel_editor::move_camera(scene_cam, how, n); !why.empty()) return refuse(why);
+        place_replies.push_back("cam " + scene_cam.json());
+      } else {
+        place_replies.push_back("cam " + scene_cam.json());
+      }
+      scene_cam_set = true;
+      if (editing) {
+        const EditorCamera c = editor_camera();
+        app->view_from(&c);
+      }
+    } else if (verb == "objects") {
+      scene_asks.push_back({"objects", line, -1, 0});
+    } else if (verb == "sel" && how.empty()) {
+      sel_kind = -1, sel_said.clear();
+      place_replies.push_back("sel null");
+    } else if (verb == "sel") {
+      int kind = -1;
+      long long row = 0;
+      std::string said;
+      if (!find(how, kind, row, said)) return refuse(said);
+      sel_kind = kind, sel_row = row, sel_said = said;
+      scene_asks.push_back({"sel", line, kind, row});
+    }
   };
   // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps. A play build adds the sources
   // it came from and each tuning it was played with. A tuned tape is a smoke run, not a proof, until the source says the same.
@@ -632,7 +741,12 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
       }
 #endif
-      if (to >= 0) go_to(to);
+      if (to >= 0 && editing) place_replies.push_back("Refused g " + std::to_string(to) + ": edit mode holds tick 0: edit off first");
+      else if (to >= 0) go_to(to);
+      if (editing) {
+        editor->pause();  // Held at tick 0: `p 0` doesn't play it, and a tuning plays tick 0 again with its value.
+        if (retune) go_to(0);
+      }
       const char* smoke = ", tuned: a smoke run (proof: false) until the source has these values";
       if (const std::string file = editor->save_to(); !file.empty()) {
         if (save_tape(file)) std::printf("Saved the tape, %zu ticks, to %s%s\n", tape.size(), file.c_str(), played.empty() ? "" : smoke);
@@ -660,7 +774,9 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
       }
       if (const std::string file = editor->state_from(); !file.empty()) {
-        if (const std::string why = load_state(file); why.empty()) {
+        if (editing) {
+          std::printf("Refused the state %s: edit mode holds tick 0: edit off first\n", file.c_str());
+        } else if (const std::string why = load_state(file); why.empty()) {
           editor->pause();
           std::printf("Loaded the state %s at tick %lld, paused: a starting point, not a proof\n", file.c_str(), at);
         } else {
@@ -676,7 +792,7 @@ int main(int argc, char** argv) {
       }
       // `P NAME`: start is tick 0, and a menu or a scene is the first tick of the tape where it shows. Said with the frame.
       for (const std::string& name : editor->places()) {
-        std::string why;
+        std::string why = editing && name != "start" ? "edit mode holds tick 0: edit off first" : "";
         int place = -1;
 #if !defined(_WIN32)
         std::string names = "start";
@@ -684,7 +800,7 @@ int main(int argc, char** argv) {
           names += std::string(", ") + keel_place_name(i);
           if (name == keel_place_name(i)) place = i;
         }
-        if (name != "start" && place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
+        if (why.empty() && name != "start" && place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
 #else
         if (name != "start") why = "no place called " + name + " is in this build: its places are start";
 #endif
@@ -701,9 +817,11 @@ int main(int argc, char** argv) {
         if (why.empty()) editor->pause();
         place_replies.push_back(why.empty() ? "Went to the place " + name + " at tick " + std::to_string(at) + ", paused" : "Couldn't go to the place " + name + ": " + why);
       }
+      for (const std::string& line : editor->scene()) scene_line(line);
       int vw = 0, vh = 0, vdepth = 24, vcolours = 0;
       view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
+        if (editing) continue;  // The Scene takes no player input.
         const int px = int(x * float(vw)), py = int(y * float(vh));
         branch();
         tape_taps[at].emplace_back(px, py);
@@ -727,7 +845,7 @@ int main(int argc, char** argv) {
       then = now;
       if (editor != nullptr && editor->paused()) {
         debt = 0;  // Paused in the editor: only the ticks it asks for, one at a time.
-        for (int n = editor->steps(); n > 0; n -= 1) {
+        for (int n = editing ? (editor->steps(), 0) : editor->steps(); n > 0; n -= 1) {
           if (at < (long long)tape.size()) again();
           else record(pad);
         }
@@ -770,6 +888,36 @@ int main(int argc, char** argv) {
       if (drawn(picks.empty() ? 0 : 1, 0, 0, rgba)) {
         std::vector<std::string> replies = std::exchange(place_replies, {});
 #if !defined(_WIN32)
+        // The Scene's, in this frame: a fit (the object's outline about half the view, then drawn again), and objects.
+        const std::string frame_no = std::to_string(editor->frames() + 1);
+        std::vector<std::uint8_t> without, mask;
+        int box[4] = {0, 0, 0, 0};
+        const auto outline_of = [&](int kind, long long row) {
+          keel_view_hide(kind, row);
+          const bool ok = drawn(0, 0, 0, without);
+          keel_view_hide(-1, 0);
+          return ok && keel_editor::mask_of(rgba, without, ew, eh, mask, box);
+        };
+        for (const SceneAsk& a : std::exchange(scene_asks, {})) {
+          if (a.what == "sel") {
+            replies.push_back("sel ");  // Said once the outline is drawn, below.
+          } else if (a.what == "objects") {
+            replies.push_back("objects {\"frame\": " + frame_no + ", " + std::string(keel_objects()).substr(1));
+          } else if (a.what == "frame") {
+            double fit = 0;
+            if (outline_of(a.kind, a.row)) {
+              fit = keel_editor::fit(scene_cam, box, ew, eh);
+              if (editing) {
+                const EditorCamera c = editor_camera();
+                app->view_from(&c);
+              }
+              drawn(picks.empty() ? 0 : 1, 0, 0, rgba);
+            }
+            replies.push_back("cam " + scene_cam.json().insert(1, "\"frame\": " + frame_no + ", \"framed\": " + quoted(a.line.substr(10)) + ", \"was\": " + std::to_string(fit) + ", "));
+          }
+        }
+#endif
+#if !defined(_WIN32)
         const long long calls = keel_view_calls();
         for (const auto& [x, y] : picks) {
           std::string thing, why = "nothing the game draws is there";
@@ -785,7 +933,18 @@ int main(int argc, char** argv) {
           replies.push_back("at " + std::to_string(x) + " " + std::to_string(y) + " " + keel_editor::picked(editor->frames() + 1, at, ew, eh, thing, why));
         }
 #endif
+#if !defined(_WIN32)
+        // The selection's outline, in the edit view: the pixels its lines draw, found before the colours are cut, ringed in orange.
+        int ringed = 0;
+        const bool selected = sel_kind >= 0 && editing && outline_of(sel_kind, sel_row);
+#endif
         keel_editor::cut_colours(rgba, depth, colours);
+#if !defined(_WIN32)
+        if (selected) ringed = keel_editor::outline(rgba, mask, ew, eh);
+        for (std::string& r : replies) {
+          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + (editing ? "" : ", \"why\": \"the outline shows in edit mode\"") + ", \"object\": " + sel_said + "}";
+        }
+#endif
         editor->show(rgba, ew, eh, at, (long long)tape.size());
         for (const std::string& r : replies) std::printf("%s\n", r.c_str());
         if (!replies.empty()) std::fflush(stdout);

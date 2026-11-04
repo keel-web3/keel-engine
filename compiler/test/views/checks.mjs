@@ -23,7 +23,7 @@ export function views({ bin, scratch, check }) {
   check('views: a play build writes views.json beside tunables.json', play.status === 0 && said?.views === join(dir, 'cpp/views.json') && existsSync(join(dir, 'cpp/molten_view.hpp')) && existsSync(join(dir, 'cpp/molten_view_link.hpp')), (play.stdout + play.stderr).slice(0, 600))
   const list = json(join(dir, 'cpp/views.json'))
   check('views: views.json names each drawn line: what, table, module, file, line and path', list?.schema === 'molten-views@1' && list.entry === 'game.mol' &&
-    JSON.stringify(list.lines.map((l) => [l.id, l.what, l.table, l.module, l.file, l.line])) === JSON.stringify([[0, 'draw', 'Ship', 'views_game', 'game.mol', 20], [1, 'draw', 'Ship', 'views_game', 'game.mol', 21], [2, 'screen', 'play', 'views_game', 'game.mol', 41]]) &&
+    JSON.stringify(list.lines.map((l) => [l.id, l.what, l.table, l.module, l.file, l.line])) === JSON.stringify([[0, 'draw', 'Ship', 'views_game', 'game.mol', 20], [1, 'draw', 'Ship', 'views_game', 'game.mol', 21], [2, 'screen', 'play', 'views_game', 'game.mol', 42]]) &&
     list.lines[1].path === 'Ship: draw box(x + 20, y + 20, 12, 0x20c0ff)', JSON.stringify(list?.lines))
   const view = (name) => list?.views.find((v) => v.names.includes(name))?.view
   check('views: each class has a view, by its class name, and the machines molten.json enables by theirs', ['tiles-8', 'tiles-16', 'early-3d', 'fixed-gpu', 'early-shaders', 'modern', 'gbc', 'steam-mac'].every((n) => view(n)) && view('gbc') === view('tiles-8') && view('steam-mac') === view('modern'), JSON.stringify(list?.views.map((v) => v.names)))
@@ -116,12 +116,12 @@ export function views({ bin, scratch, check }) {
   }
   const menu = drive(['g 150', '? 3 2', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'pick-menu.bin') })
   const onMenu = (() => { try { return JSON.parse(menu.find((l) => l.startsWith('at 3 2 '))?.slice(7)) } catch { return null } })()
-  check('views: ? on a screen names the screen, its state and its line', onMenu?.what === 'screen' && onMenu.table === 'play' && onMenu.row === 0 && onMenu.path === 'Rest' && onMenu.line === 41, menu.join('\n'))
+  check('views: ? on a screen names the screen, its state and its line', onMenu?.what === 'screen' && onMenu.table === 'play' && onMenu.row === 0 && onMenu.path === 'Rest' && onMenu.line === 42, menu.join('\n'))
   const gbcMenu = drive(['g 150', '? 1 1', 'f'], { KEEL_EDITOR_CLASS: 'tiles-8', KEEL_EDITOR_FRAMES: join(dir, 'pick-menu-gbc.bin') })
   check('views: and tiles-8, which drops the screen, doesn\'t name it', gbcMenu.some((l) => l.startsWith('at 1 1 ') && !/"what": "screen"/.test(l)), gbcMenu.join('\n'))
 
   // --- 4. Places: `molten places`, and `P NAME` on the link. ---
-  check('views: views.json lists start, each screen as a menu and each state enum value as a scene, with its P line', JSON.stringify(list?.places.map((p) => [p.name, p.kind, p.line ?? null, p.link])) === JSON.stringify([['start', 'start', null, 'P start'], ['play.mode == fly', 'scene', 27, 'P play.mode == fly'], ['play.mode == rest', 'scene', 27, 'P play.mode == rest'], ['Rest', 'menu', 41, 'P Rest']]) &&
+  check('views: views.json lists start, each screen as a menu and each state enum value as a scene, with its P line', JSON.stringify(list?.places.map((p) => [p.name, p.kind, p.line ?? null, p.link])) === JSON.stringify([['start', 'start', null, 'P start'], ['play.mode == fly', 'scene', 28, 'P play.mode == fly'], ['play.mode == rest', 'scene', 28, 'P play.mode == rest'], ['Rest', 'menu', 42, 'P Rest']]) &&
     list.places.find((p) => p.name === 'Rest').when === 'play.mode == rest', JSON.stringify(list?.places))
   const went = drive(['g 200', 'd', 'P Rest', 'd', 'P play.mode == fly', 'd', 'P play.mode == rest', 'P start', 'd', 'g 50', 'P Rest', 'd', 'P Nowhere', 'g 300', 'd'])
   const tick = (n) => went.filter((l) => l.startsWith('tick '))[n]?.split(' ')[1]
@@ -153,6 +153,48 @@ export function views({ bin, scratch, check }) {
     named('kept').link === 'L ' + join(own, 'tapes/kept.state') && !named('other'), JSON.stringify(full?.places))
   check('views: the editor\'s moments, as the l and g lines that go there', JSON.stringify(named('resting')?.link) === JSON.stringify(['l ' + join(own, 'tapes/run.tape'), 'g 150']) && named('resting').kind === 'moment' && named('lost')?.link === null, JSON.stringify([named('resting'), named('lost')]))
   check('views: and a molten-level@1 file as a level, with no link until M15 loads levels', named('cave')?.kind === 'level' && named('cave').link === null && /M15/.test(named('cave').why) && !named('notes'), JSON.stringify(named('cave')))
+  // --- EU. The Scene: edit, cam, objects, sel, on the views game held at tick 0. ---
+  const reply = (out, word) => { const l = out.find((x) => x.startsWith(word + ' ')); try { return JSON.parse(l.slice(word.length + 1)) } catch { return null } }
+  const at0 = drive(['d'])[0]
+  const scene = drive(['g 50', 'edit on', 'd', 'g 30', 'd', 'objects', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'scene.bin') })
+  const edit = reply(scene, 'edit')
+  check('scene: edit on holds the game at tick 0, from the editor camera, and says so', edit?.on === true && edit.tick === 0 && edit.camera === 'editor' && Math.abs(edit.cam?.distance * Math.tan(Math.PI / 6) - 500) < 1e-6 && scene.filter((l) => l.startsWith('tick '))[0] === at0, scene.join('\n'))
+  check('scene: while editing, g is refused and the tick stays 0', scene.includes('Refused g 30: edit mode holds tick 0: edit off first') && scene.filter((l) => l.startsWith('tick ')).every((l) => l === at0), scene.join('\n'))
+  const objects = reply(scene, 'objects')
+  const obj = (id) => objects?.objects.find((o) => o.id === id)
+  check('scene: objects lists each row and state at tick 0, by the ids the graph and levels use', objects?.frame === 1 && objects.tick === 0 && JSON.stringify(objects.objects.map((o) => o.id)) === JSON.stringify(['Ship#9', 'play', 'stage']) && objects.count === 3, JSON.stringify(objects)?.slice(0, 600))
+  check('scene: an object has its kind, row, parent, pos, rot and scale', obj('Ship#9')?.kind === 'Ship' && obj('Ship#9').what === 'kind' && obj('Ship#9').row === 0 && obj('Ship#9').parent === null && JSON.stringify(obj('Ship#9').pos) === '[100,100,0]' &&
+    obj('Ship#9').rot === null && obj('play')?.what === 'state' && obj('play').pos === null, JSON.stringify(obj('Ship#9')))
+  const v = (id, c) => obj(id)?.values?.[c]
+  check('scene: each value says where it comes from: source, tunable or runtime, with its line', v('Ship#9', 'x')?.origin === 'source' && v('Ship#9', 'x').value === 100 && v('Ship#9', 'x').from === '100' && v('Ship#9', 'x').line === 12 &&
+    v('Ship#9', 'lift')?.origin === 'tunable' && JSON.stringify(v('Ship#9', 'lift').keys) === '["views_game.LIFT"]' && v('Ship#9', 'id')?.origin === 'runtime' && v('Ship#9', 'id').why === 'set by the spawn that made it' && v('play', 'mode')?.origin === 'source' && v('play', 'mode').value === 'fly', JSON.stringify(obj('Ship#9')?.values) + JSON.stringify(obj('play')?.values))
+  const sf = frameOf(join(dir, 'scene.bin'))
+  // The editor camera's first view is the game's: the field, centred, half of it across half the height (1280x720).
+  const sx = (x) => Math.floor((x - 500) / 1000 * 720 + 640), sy = (y) => Math.floor(360 - (y - 500) / 1000 * 720)
+  check('scene: the edit view draws the begin-made ship where the editor camera puts it', sf?.w === 1280 && sf.px(sx(100) + 2, sy(100) - 2) === 0xff3020 && sf.px(sx(100) - 3, sy(100) + 3) === 0, JSON.stringify(sf && [sf.px(sx(100) + 2, sy(100) - 2).toString(16)]))
+  const cams = drive(['edit on', 'cam', 'cam pan 0.1 0', 'cam orbit 30 10', 'cam zoom 0.5', 'cam fly 0 0 0', 'cam look 0 0 10 0 0 0', 'cam spin 3', 'cam orbit 1'])
+  const camsSaid = cams.filter((l) => l.startsWith('cam ')).map((l) => JSON.parse(l.slice(4)))
+  check('scene: cam pans, orbits, zooms and looks, and says the camera each time', camsSaid.length === 6 && Math.abs(camsSaid[1].target[0] - 500 - 0.1 * camsSaid[0].distance) < 1e-4 && camsSaid[2].yaw === 30 && camsSaid[2].pitch === 10 && Math.abs(camsSaid[3].distance - camsSaid[0].distance / 2) < 1e-4 &&
+    camsSaid[5].eye.join() === '0,0,10' && camsSaid[5].target.join() === '0,0,0' && camsSaid[5].distance === 10, cams.join('\n'))
+  check('scene: a cam line it can\'t take is refused, saying the forms', cams.some((l) => l.startsWith('Refused cam spin 3: cam takes orbit YAW PITCH, pan RIGHT UP, fly FORWARD RIGHT UP, zoom F, look EX EY EZ TX TY TZ or frame ID')) && cams.includes('Refused cam orbit 1: orbit takes 2 numbers'), cams.join('\n'))
+  const sel = drive(['edit on', 'sel Ship#9', 'f', 'sel Ship#4', 'sel', '? ' + (sx(100) + 20) + ' ' + (sy(100) - 20), 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'sel.bin') })
+  const selSaid = reply(sel, 'sel')
+  check('scene: sel outlines the object in the edit view, said in the frame that shows it', selSaid?.frame === 1 && selSaid.outlined > 100 && selSaid.object?.id === 'Ship#9', sel.join('\n'))
+  check('scene: sel of an id that isn\'t there is refused, and sel alone clears it', sel.includes("Refused sel Ship#4: no object Ship#4 is in the game at this tick: `objects` lists them") && sel.includes('sel null'), sel.join('\n'))
+  const pickAt = reply(sel, 'at ' + (sx(100) + 20) + ' ' + (sy(100) - 20))
+  check('scene: ? X Y says the same object id', pickAt?.object === 'Ship#9' && pickAt.table === 'Ship' && pickAt.row === 0, sel.join('\n'))
+  const ringed = drive(['edit on', 'sel Ship#9', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'ring.bin') })
+  const rf = frameOf(join(dir, 'ring.bin'))
+  check('scene: the outline is orange, around the ship and not on it', rf?.px(sx(100) - 1, sy(100) - 10) === 0xff9a1f && rf.px(sx(100) + 5, sy(100) - 5) === 0xff3020 && rf.px(sx(100) - 6, sy(100) - 10) === 0, ringed.join('\n'))
+  const framed = drive(['edit on', 'cam frame Ship#9', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'framed.bin') })
+  const ff = frameOf(join(dir, 'framed.bin'))
+  let top = ff?.h ?? 0, bottom = -1, left = ff?.w ?? 0, right = -1
+  for (let y = 0; ff && y < ff.h; y += 1) for (let x = 0; x < ff.w; x += 1) if (ff.px(x, y) === 0xff3020 || ff.px(x, y) === 0x20c0ff) top = Math.min(top, y), bottom = Math.max(bottom, y), left = Math.min(left, x), right = Math.max(right, x)
+  const framedSaid = reply(framed, 'cam')
+  check('scene: cam frame ID puts the object in the middle, about half the view high', framedSaid?.frame === 1 && Math.abs(framedSaid.target[0] - 130) < 2 && Math.abs(framedSaid.target[1] - 130) < 2 && Math.abs((bottom - top + 1) / 720 - 0.5) < 0.02 && Math.abs((left + right) / 2 - 640) < 3 && Math.abs((top + bottom) / 2 - 360) < 3, JSON.stringify({ framedSaid, top, bottom, left, right }))
+  const back = drive(['edit on', 'edit off', 'g 100', 'd'])
+  check('scene: edit off plays again, from tick 0, to the same digest', reply(back, 'edit')?.on === true && back.some((l) => l === 'edit {"on": false, "tick": 0}') && back.at(-1) === drive(['g 100', 'd'])[0], back.join('\n'))
+
   const text = places().stdout
   check('views: without --json it\'s a line a place', places().status === 0 && text.split('\n').filter(Boolean).length === full?.places.length && /^menu +Rest +P Rest$/m.test(text), text)
 }

@@ -8,6 +8,7 @@
 #include <set>
 
 #include "diag.hpp"
+#include "format.hpp"
 #include "json.hpp"
 #include "json_read.hpp"
 #include "project_file.hpp"
@@ -80,6 +81,175 @@ struct Drawn {
   std::string drop;  // One '0' or '1' a line.
   std::string said;  // The reply's JSON.
 };
+
+// Where a value a kind or state starts with comes from, as the editor's Scene says: `source` (a literal or a const in the
+// source), `tunable` (a const `v` changes), or `runtime` (worked out from other values, or set by the spawn that made the
+// row). Levels and generators (M15) are the hook: a level thing's `in` values will say `level`, a generator's `generator`.
+struct Origin {
+  std::string origin, detail;  // detail: more JSON fields, each starting ", "
+};
+
+void reads(const Expr& e, bool& other, std::vector<const Decl*>& consts) {
+  if (e.kind == EK::Name || e.kind == EK::Self) {
+    if (e.ref == Ref::Const && e.decl != nullptr) consts.push_back(e.decl);
+    else if (e.ref != Ref::Builtin && e.ref != Ref::Enum && e.ref != Ref::Cast && e.ref != Ref::Recipe) other = true;
+  }
+  if (e.kind == EK::Field && !e.kids.empty() && e.kids[0]->ref == Ref::Enum) return;
+  if (e.kind == EK::Call && !e.kids.empty() && (e.kids[0]->ref == Ref::Fn || e.kids[0]->ref == Ref::Stub || e.kids[0]->ref == Ref::Method)) other = true;
+  for (const ExprP& k : e.kids) if (k) reads(*k, other, consts);
+  for (const ExprP& k : e.parts) if (k) reads(*k, other, consts);
+}
+
+Origin origin_of(const Decl& m, const ViewLines& views, const Project& project, const std::string& entry) {
+  const std::string at = ", \"file\": " + json_string(file_from(project, m, entry)) + ", \"line\": " + std::to_string(m.span.line);
+  if (m.kind == DK::Key || m.kind == DK::In) return {"runtime", ", \"why\": \"set by the spawn that made it\"" + at};
+  if (m.value == nullptr) return {"runtime", at};
+  bool other = false;
+  std::vector<const Decl*> consts;
+  reads(*m.value, other, consts);
+  if (other) return {"runtime", ", \"from\": " + json_string(format_expr(*m.value)) + at};
+  std::string keys;
+  for (const Decl* c : consts) {
+    auto it = views.tunable.find(c);
+    if (it != views.tunable.end()) keys += std::string(keys.empty() ? "" : ", ") + json_string(it->second);
+  }
+  if (!keys.empty()) return {"tunable", ", \"keys\": [" + keys + "], \"from\": " + json_string(format_expr(*m.value)) + at};
+  return {"source", ", \"from\": " + json_string(format_expr(*m.value)) + at};
+}
+
+// The Scene's runtime, after the tables views.cpp writes: objects, finding one, and its id for a pick.
+const char* const kSceneRuntime = R"(
+namespace mol_scene {
+
+inline int kind_of(const char* table) {
+  for (int k = 0; k < kKindCount; k += 1) {
+    if (std::strcmp(kKinds[k].table, table) == 0) return k;
+  }
+  return -1;
+}
+
+// Every row's columns as JSON, by table: molten_game::tables walks them as a snapshot does.
+struct Grab {
+  int want = -1;
+  struct Table {
+    int kind;
+    size_t count;
+    std::vector<std::pair<std::string, std::vector<std::string>>> columns;
+  };
+  std::vector<Table> tables;
+  bool on = false;
+  void table(const char* name, const char*, size_t count) {
+    const int k = kind_of(name);
+    on = k >= 0 && (want < 0 || want == k);
+    if (on) tables.push_back({k, count, {}});
+  }
+  template <class C> void column(const char* name, const C& c) {
+    if (!on) return;
+    std::vector<std::string> values;
+    for (size_t r = 0; r < tables.back().count; r += 1) {
+      std::string v;
+      typename C::value_type x = c[r];
+      mol::to_json(v, x);
+      values.push_back(std::move(v));
+    }
+    std::string shown = name;
+    if (!shown.empty() && shown.back() == '_') shown.pop_back();
+    tables.back().columns.emplace_back(shown, std::move(values));
+  }
+  const std::string* value(const Table& t, const char* column, size_t r) const {
+    for (const auto& [name, values] : t.columns) {
+      if (name == column && r < values.size()) return &values[r];
+    }
+    return nullptr;
+  }
+};
+
+inline std::string bare(const std::string& v) { return v.size() >= 2 && v.front() == '"' ? v.substr(1, v.size() - 2) : v; }
+
+inline std::string id_of(const Grab& g, const Grab::Table& t, size_t r) {
+  const Kind& k = kKinds[t.kind];
+  if (std::strcmp(k.what, "state") == 0) return k.table;
+  const std::string* key = *k.key != 0 ? g.value(t, k.key, r) : nullptr;
+  return key != nullptr ? std::string(k.table) + "#" + bare(*key) : std::string(k.table) + "@" + std::to_string(r);
+}
+
+inline std::string object_json(const Grab& g, const Grab::Table& t, size_t r) {
+  const Kind& k = kKinds[t.kind];
+  const std::string id = id_of(g, t, r);
+  std::string name = id;
+  if (const std::string* n = g.value(t, "name", r); n != nullptr && !n->empty() && n->front() == '"') name = bare(*n);
+  std::string parent = "null";
+  if (*k.parent != 0) {
+    if (const std::string* p = g.value(t, k.parent, r); p != nullptr && *p != "null") parent = mol::text_json(std::string(k.parent_table) + "#" + bare(*p));
+  }
+  std::string pos, rot, scale;
+  pose(t.kind, r, pos, rot, scale);
+  const auto first = [&](std::initializer_list<const char*> names) {
+    for (const char* n : names) {
+      if (const std::string* v = g.value(t, n, r)) return *v;
+    }
+    return std::string();
+  };
+  if (pos.empty()) pos = first({"at", "pos", "position", "place"});
+  if (pos.empty()) {
+    const std::string *x = g.value(t, "x", r), *y = g.value(t, "y", r), *z = g.value(t, "z", r);
+    if (x != nullptr && y != nullptr) pos = "[" + *x + "," + *y + "," + (z != nullptr ? *z : std::string("0")) + "]";
+  }
+  if (rot.empty()) rot = first({"turn", "rot", "rotation", "attitude", "angle"});
+  if (scale.empty()) scale = first({"scale", "size"});
+  std::string values;
+  for (const auto& [column, all] : t.columns) {
+    std::string origin = "\"runtime\"", detail;
+    for (int c = k.first; c < k.first + k.count; c += 1) {
+      if (column == kColumns[c].name) origin = std::string("\"") + kColumns[c].origin + "\"", detail = kColumns[c].detail;
+    }
+    values += std::string(values.empty() ? "" : ", ") + mol::text_json(column) + ": {\"value\": " + all[r] + ", \"origin\": " + origin + detail + "}";
+  }
+  return "{\"id\": " + mol::text_json(id) + ", \"name\": " + mol::text_json(name) + ", \"kind\": " + mol::text_json(k.table) + ", \"what\": \"" + k.what + "\", \"row\": " + std::to_string(r) +
+         ", \"parent\": " + parent + ", \"pos\": " + (pos.empty() ? "null" : pos) + ", \"rot\": " + (rot.empty() ? "null" : rot) + ", \"scale\": " + (scale.empty() ? "null" : scale) + ", \"values\": {" + values + "}}";
+}
+
+inline Grab grab(int want = -1) {
+  Grab g;
+  g.want = want;
+  if (molten_game::the_game != nullptr) molten_game::tables(molten_game::the_game->w, g);
+  return g;
+}
+
+}  // namespace mol_scene
+
+// Every object, as the editor's Hierarchy lists them: kinds' rows and states, in table order.
+extern "C" const char* keel_objects() {
+  static std::string out;
+  const mol_scene::Grab g = mol_scene::grab();
+  std::string list;
+  size_t n = 0;
+  for (const auto& t : g.tables) {
+    for (size_t r = 0; r < t.count; r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::object_json(g, t, r);
+  }
+  out = "{\"tick\": " + std::to_string(molten_game::the_game != nullptr ? molten_game::the_game->w.tick : 0) + ", \"count\": " + std::to_string(n) + ", \"objects\": [" + list + "]}";
+  return out.c_str();
+}
+// The object with this id: its kind's index and its row, and its JSON in `said`; or 0 and why.
+extern "C" int keel_object_find(const char* id, int* kind, long long* row, const char** said) {
+  static std::string out;
+  const mol_scene::Grab g = mol_scene::grab();
+  for (const auto& t : g.tables) {
+    for (size_t r = 0; r < t.count; r += 1) {
+      if (mol_scene::id_of(g, t, r) != id) continue;
+      *kind = t.kind, *row = (long long)r;
+      out = mol_scene::object_json(g, t, r);
+      *said = out.c_str();
+      return 1;
+    }
+  }
+  out = std::string("no object ") + id + " is in the game at this tick: `objects` lists them";
+  *said = out.c_str();
+  return 0;
+}
+// Draws leave out every line of this kind's row until it's called again with -1: the selection's outline is what changes.
+extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row); }
+)";
 
 }  // namespace
 
@@ -208,6 +378,42 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     names += std::string(names.empty() ? "" : ", ") + d.name;
   }
 
+  // The Scene's kinds and states, with what each column starts from, and which kind each line draws.
+  std::map<std::string, const ViewKind*> key_types;  // A kind's key type, for the kind an owner or parent field names.
+  for (const ViewKind& k : views.kinds) {
+    for (const DeclP& m : k.decl->members) {
+      if (m->kind == DK::Key && m->vtype != nullptr) key_types.emplace(m->vtype->name, &k);
+    }
+  }
+  std::string kinds_table, columns_table, poses, line_kinds;
+  int columns = 0;
+  for (size_t i = 0; i < views.kinds.size(); i += 1) {
+    const ViewKind& k = views.kinds[i];
+    std::string key, parent, parent_table;
+    const int first = columns;
+    for (const DeclP& m : k.decl->members) {
+      if (m->kind != DK::Key && m->kind != DK::In && m->kind != DK::Var) continue;
+      if (m->kind == DK::Key && key.empty()) key = m->name;
+      if ((m->name == "parent" || m->name == "owner") && parent.empty() && m->vtype != nullptr) {
+        const Type* t = m->vtype->kind == TK::Optional && m->vtype->elem != nullptr ? m->vtype->elem : m->vtype;
+        if (auto it = key_types.find(t->name); it != key_types.end()) parent = m->name, parent_table = it->second->name;
+      }
+      const Origin o = origin_of(*m, views, project, entry);
+      columns_table += "    {" + cpp_string(m->name) + ", " + cpp_string(o.origin) + ", " + cpp_string(o.detail) + "},\n";
+      columns += 1;
+    }
+    kinds_table += "    {" + cpp_string(k.name) + ", " + cpp_string(k.what) + ", " + cpp_string(key) + ", " + cpp_string(parent) + ", " + cpp_string(parent_table) + ", " + std::to_string(first) + ", " +
+                   std::to_string(columns - first) + "},\n";
+    if (!k.pose.empty()) poses += "    case " + std::to_string(i) + ": " + k.pose + ";\n      return true;\n";
+  }
+  for (size_t i = 0; i < n; i += 1) {
+    int at = -1;
+    for (size_t k = 0; k < views.kinds.size(); k += 1) {
+      if (views.kinds[k].name == views.lines[i].table) at = int(k);
+    }
+    line_kinds += std::to_string(at) + ", ";
+  }
+
   header = "// molten_view.hpp: this play build's drawn lines, for the editor's class views. Written by the molten tools. Do not edit.\n"
            "// Every draw, show and screen asks mol_view::on first, with its line's id and row: a class view drops the lines its\n"
            "// pipeline drops. Nothing here is read by a step, so a view never changes the game. MOLTEN.md, \"Class views (EW)\".\n"
@@ -220,10 +426,14 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
            "inline uint8_t dropped[kLines > 0 ? kLines : 1] = {};\n"
            "inline long long calls = 0, skip_from = 0, skip_to = 0;\n"
            "inline bool census = false;\n"
+           "// The kind each line draws (an index of the Scene's kinds), and the one row `sel` leaves out to find its outline.\n"
+           "inline const int line_kind[kLines > 0 ? kLines : 1] = {" + line_kinds + "};\n"
+           "inline int hide_kind = -1;\n"
+           "inline size_t hide_row = 0;\n"
            "struct Call {\n  int line;\n  size_t row;\n};\n"
            "inline std::vector<Call> called;\n\n"
            "inline bool on(int line, size_t row) {\n"
-           "  if (dropped[line] != 0) return false;\n"
+           "  if (dropped[line] != 0 || (hide_kind >= 0 && line_kind[line] == hide_kind && row == hide_row)) return false;\n"
            "  const long long at = calls++;\n"
            "  if (census) called.push_back({line, row});\n"
            "  return at < skip_from || at >= skip_to;\n"
@@ -242,7 +452,9 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
          "// keel_view_class takes a class (tiles-8, tiles-16, early-3d, fixed-gpu, early-shaders, modern) or a machine molten.json\n"
          "// enables, and says what it draws as JSON. keel_view_size is its picture: a size of 0 is the editor's, a depth of 24 and 0\n"
          "// colours keep every colour.\n"
-         "#pragma once\n#include <cstring>\n#include <string>\n\n#include \"molten_view.hpp\"\n\nnamespace mol_view {\n\n"
+         "#pragma once\n#include <cstring>\n#include <initializer_list>\n#include <string>\n#include <utility>\n#include <vector>\n\n#include \"molten_view.hpp\"\n\n"
+         "// A pick's object id (the Scene's, as `objects` and `sel` name it), after the Scene's tables below.\n"
+         "inline std::string keel_view_object(int line, size_t row);\n\nnamespace mol_view {\n\n"
          "struct Rules {\n  const char* name;\n  int width, height, depth, colours;\n  const char* drop;\n  const char* said;\n};\n"
          "inline const Rules kRules[] = {\n" + table + "};\n"
          "inline const Rules* drawing = nullptr;\n"
@@ -271,7 +483,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
          "  static std::string out;\n"
          "  if (call < 0 || call >= (long long)mol_view::called.size()) return \"\";\n"
          "  const mol_view::Call& c = mol_view::called[size_t(call)];\n"
-         "  out = std::string(mol_view::kThings[c.line]) + \", \\\"row\\\": \" + std::to_string(c.row);\n"
+         "  out = std::string(mol_view::kThings[c.line]) + \", \\\"row\\\": \" + std::to_string(c.row) + keel_view_object(c.line, c.row);\n"
          "  return out.c_str();\n"
          "}\n"
          "extern \"C\" void keel_view_size(int* width, int* height, int* depth, int* colours) {\n"
@@ -297,6 +509,28 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
           "  if (molten_game::the_game == nullptr) return 0;\n"
           "  const molten_world::World& w = molten_game::the_game->w;\n  (void)w;\n"
           "  switch (i) {\n" + place_tests + "    default: return 0;\n  }\n}\n";
+
+  link += "\n// The editor's Scene: each kind and state the Hierarchy lists, what each column starts from, and where a row is drawn.\n"
+          "namespace mol_scene {\nstruct Column {\n  const char* name;\n  const char* origin;\n  const char* detail;\n};\n"
+          "struct Kind {\n  const char* table;\n  const char* what;\n  const char* key;\n  const char* parent;\n  const char* parent_table;\n  int first, count;\n};\n"
+          "inline const Column kColumns[] = {\n" + columns_table + "    {\"\", \"\", \"\"}};\n"
+          "inline const Kind kKinds[] = {\n" + kinds_table + "    {\"\", \"\", \"\", \"\", \"\", 0, 0}};\n"
+          "inline constexpr int kKindCount = " + std::to_string(views.kinds.size()) + ";\n"
+          "struct Sink {\n  std::string &at, &turn, &size;\n"
+          "  template <class T> void pos(const T& v) { mol::to_json(at, v); }\n"
+          "  template <class T> void rot(const T& v) { mol::to_json(turn, v); }\n"
+          "  template <class T> void scale(const T& v) { mol::to_json(size, v); }\n};\n"
+          "inline bool pose(int kind, size_t r, std::string& pos, std::string& rot, std::string& scale) {\n"
+          "  if (molten_game::the_game == nullptr) return false;\n"
+          "  molten_world::World& w = molten_game::the_game->w;\n  Sink sink{pos, rot, scale};\n  (void)w, (void)r, (void)sink;\n"
+          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + kSceneRuntime +
+          "inline std::string keel_view_object(int line, size_t row) {\n"
+          "  const int k = mol_view::line_kind[line];\n"
+          "  if (k < 0) return \"\";\n"
+          "  const mol_scene::Grab g = mol_scene::grab(k);\n"
+          "  if (g.tables.empty() || row >= g.tables[0].count) return \"\";\n"
+          "  return \", \\\"object\\\": \" + mol::text_json(mol_scene::id_of(g, g.tables[0], row));\n"
+          "}\n";
 
   std::string classes;
   for (const Drawn& d : drawn) {

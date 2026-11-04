@@ -1,6 +1,7 @@
 // What the views game draws when it runs with no engine behind it: each box painted into a canvas, the stand-in host's
 // picture (view_host.cpp). The field is 1000 by 1000, so a box lands where it should at any size a view draws at.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -8,6 +9,10 @@
 namespace views_canvas {
 inline int width = 1000, height = 1000;
 inline std::vector<uint8_t> rgba;  // Top row first.
+// The editor's Scene camera, as the stand-in draws it: the field face on, +y up, centred on (cx, cy), `half` of it across
+// half the picture's height. Off, the field fills the picture as the game's own camera does.
+inline bool cam = false;
+inline double cx = 500, cy = 500, half = 500;
 inline void clear(int w, int h) {
   width = w, height = h;
   rgba.assign(std::size_t(w) * std::size_t(h) * 4, 0);
@@ -27,6 +32,12 @@ namespace stubs {
 namespace draw {
 Art box(int32_t x, int32_t y, int32_t size, uint32_t colour) {
   using namespace views_canvas;
+  if (cam) {
+    const auto px = [&](double v) { return int(std::floor((v - cx) / (2 * half) * height + width / 2.0)); };
+    const auto py = [&](double v) { return int(std::floor(height / 2.0 - (v - cy) / (2 * half) * height)); };
+    fill(px(x), py(y + size), px(x + size), py(y), colour);
+    return {};
+  }
   fill(x * width / 1000, y * height / 1000, (x + size) * width / 1000, (y + size) * height / 1000, colour);
   return {};
 }

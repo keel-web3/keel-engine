@@ -1632,13 +1632,55 @@ class Lowering {
         skip(m->span, kind.name + ": " + piece_header(*m), u.reason);
       }
     }
+    std::string pose = reached_.views != nullptr && !body.empty() ? view_pose(kind, table) : "";
     if (!body.empty()) {
       std::string params = "const " + table + "& t" + row_params();
       rules_ += "// What " + kind.name + " draws and shows.\ninline void draw_" + kind.name + "(" + params + ") {\n  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + body + "  }\n}\n\n";
       world_.draws.push_back(namespace_of(module_.name) + "::draw_" + kind.name + "(w." + world_name() + table + world_args() + ");");
       finish_row(table);
     }
+    if (reached_.views != nullptr) reached_.views->kinds.push_back({&kind, &module_, kind.name, "kind", pose});
     in_rule_ = false;
+  }
+
+  // A play build's pose of a row, for the editor's Scene: what its first draw that says is drawn at, turned by and sized
+  // as. A named `at:`, `turn:` or `scale:` says, and so does `draw ... at P`; else the first vec3 is where, and the first
+  // argument whose type is a turn (a Quat, a Turn, a Rotation) is how it's turned.
+  std::string view_pose(Decl& kind, const std::string& table) {
+    const Expr *at = nullptr, *turn = nullptr, *scale = nullptr;
+    for (DeclP& m : kind.members) {
+      if ((m->kind != DK::Draw && m->kind != DK::Show) || m->value == nullptr || at != nullptr) continue;
+      const Expr& e = *m->value;
+      if (m->at) at = m->at.get();
+      for (size_t i = 1; i < e.kids.size() && e.kind == EK::Call; i += 1) {
+        const std::string named = i - 1 < e.arg_names.size() ? e.arg_names[i - 1] : "";
+        const Expr* a = e.kids[i].get();
+        const Type* ty = a->type;
+        const std::string tname = ty != nullptr ? ty->name : "";
+        if (named == "at" || (named.empty() && at == nullptr && ty != nullptr && ty->kind == TK::Vec3)) { if (at == nullptr) at = a; }
+        else if (named == "turn" || named == "rot" || named == "attitude" || (named.empty() && (tname == "Quat" || tname == "Turn" || tname == "Rotation"))) { if (turn == nullptr) turn = a; }
+        else if (named == "scale" || named == "size") { if (scale == nullptr) scale = a; }
+      }
+    }
+    if (at == nullptr && turn == nullptr && scale == nullptr) return "";
+    std::string kept = prelude_;
+    auto kept_lets = hoisted_;
+    prelude_.clear(), hoisted_.clear();
+    std::string fill;
+    try {
+      indent_ = 1;
+      if (at != nullptr) fill += "  sink.pos(" + (at->type != nullptr && at->type->kind == TK::Vec3 ? expr(*at, 0) : as(*at, project_.types->vec3(), 0)) + ");\n";
+      if (turn != nullptr) fill += "  sink.rot(" + expr(*turn, 0) + ");\n";
+      if (scale != nullptr) fill += "  sink.scale(" + expr(*scale, 0) + ");\n";
+    } catch (const Unsupported&) {
+      fill.clear();
+    }
+    const std::string lets = prelude_;
+    prelude_ = kept, hoisted_ = kept_lets;
+    if (fill.empty()) return "";
+    rules_ += "// Where a row of " + kind.name + " is drawn, for the editor's Scene: a play build's. The sink writes each as JSON.\ntemplate <class Sink> inline void view_pose_" + kind.name + "(const " + table + "& t" + row_params() +
+              ", size_t r, Sink& sink) {\n" + lets + fill + "}\n\n";
+    return namespace_of(module_.name) + "::view_pose_" + kind.name + "(w." + world_name() + table + world_args() + ", r, sink)";
   }
 
   // A screen is plain lines into the engine's `ui`, off its module's state. A button names a state action and its whole-number arguments, so
@@ -1835,6 +1877,7 @@ class Lowering {
       if (m->kind == DK::Rule) piece_rule(state, *m, table);
     }
     if (reached_.tools) piece_columns(state, table);
+    if (reached_.views != nullptr) reached_.views->kinds.push_back({&state, &module_, state.name, "state", ""});
     // A play build's scenes: each value of each enum var the state keeps, for the editor's `P`.
     for (DeclP& m : state.members) {
       if (reached_.views == nullptr || !reached_.tools || m->kind != DK::Var || m->vtype == nullptr || m->vtype->kind != TK::Enum || m->vtype->decl == nullptr) continue;

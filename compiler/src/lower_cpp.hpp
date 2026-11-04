@@ -141,9 +141,18 @@ struct ViewPlace {
   const Module* module = nullptr;
   std::string name, kind, when, test;  // Dock, menu, its `when` as written, and the C++; or play.mode == rest, scene
 };
+// A kind or state the editor's Scene lists (`objects`), one object a row. `pose` is C++ reading `w` and `r` that fills `pos`,
+// `rot` and `scale` with JSON from what its first draw is drawn at, or empty when no draw says.
+struct ViewKind {
+  const Decl* decl = nullptr;
+  const Module* module = nullptr;
+  std::string name, what, pose;  // Ship, kind or state, the call
+};
 struct ViewLines {
   std::vector<ViewLine> lines;
   std::vector<ViewPlace> places;
+  std::vector<ViewKind> kinds;
+  std::map<const Decl*, std::string> tunable;  // Each tunable const, by its `v` key: a value it starts is `tunable`.
 };
 
 // What a build holds: every piece its entry reaches. Everything else is left out of the output.
