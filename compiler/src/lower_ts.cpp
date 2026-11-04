@@ -2293,7 +2293,7 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   all([&](World& w) {
     for (const std::string& line : w.draws) code += "  " + line + "\n";
   });
-  if (project.level_decl != nullptr && shapes_level(project.level_text)) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
+  if (project.level_decl != nullptr && shapes_level(played_level(project))) code += "  for (const s of level_shapes$) host.draw_shape?.(s.key, s.at, s.node)\n";
   code += "}\n\n// What a tick does after its rules, for inputs that land between ticks.\nfunction settle(w" + any + ") {\n";
   all([&](World& w) {
     for (const std::string& line : w.apply) code += "  " + line + "\n";
@@ -2307,7 +2307,7 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   bool level = false;
   std::vector<std::string> spawnable;
   for (const auto& m : order) {
-    for (const DeclP& d : m->decls) level = level || (d.get() == project.level_decl && !project.level_text.empty());
+    for (const DeclP& d : m->decls) level = level || (d.get() == project.level_decl && !played_level(project).empty());
   }
   all([&](World& w) {
     for (const Entry& e : w.spawns) spawnable.push_back(e.name);

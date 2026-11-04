@@ -124,7 +124,8 @@ class Lowering {
     std::string source = base_name(project_.files[module_.file].path);
     source_ = source;
     for (DeclP& d : module_.decls) {
-      if (d.get() == project_.level_decl && !project_.level_text.empty()) world_.level = true, world_.level_text = project_.level_text, world_.level_path = project_.level_path, world_.level_regions = project_.built_regions;
+      // A cut plays its own level (level.hpp's played_level): what its ROM places too.
+      if (d.get() == project_.level_decl && !played_level(project_).empty()) world_.level = true, world_.level_text = played_level(project_), world_.level_path = project_.level_path, world_.level_regions = project_.built_regions;
     }
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;

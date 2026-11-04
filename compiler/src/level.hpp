@@ -150,6 +150,16 @@ Palette level_palette(const std::string& from);
 // What `molten check` says of the game's level, at its `level` line.
 void check_game_level(Project& project, Diagnostics& diags);
 
+// The level a build plays: a cut's own (Project::cut_level_text) when it lowers a cut, else the level as read.
+inline const std::string& played_level(const Project& p) { return p.lowers_cut ? p.cut_level_text : p.level_text; }
+// A row of a cut's level, for its ROM: the kind it's held in (a whole one), and each of its key and in fields' values,
+// in the kind's order.
+struct LevelRow {
+  Decl* kind = nullptr;
+  std::vector<std::pair<Decl*, LJ>> values;
+};
+std::vector<LevelRow> cut_level_rows(const Project& project);
+
 // The run layer's level, for a game with a `level` line. A kind's entry says where a placed thing's key, `at` and owner
 // go, and which fields are fixed point. `begin` spawns the placed things, in the level's order, before `event begin`.
 std::string level_kind_cpp(const Decl& kind);

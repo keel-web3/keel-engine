@@ -2679,6 +2679,74 @@ if (!fast) {
   check('levels: a shipping build has no level link', ship.status === 0 && !existsSync(join(dir, 'ship/molten_level_link.hpp')) && !readdirSync(join(dir, 'ship')).some((f) => readFileSync(join(dir, 'ship', f), 'utf8').includes('keel_level')))
 }
 
+// --- A cut's level: the GBC cut starts on the game's level, less what it drops, and places a kind it replaces whole by
+// key, x, y and same-named fields. Its C++, its TS and its C (on the host here) start on the same rows. ---
+
+{
+  const dir = join(scratch, 'level-cut')
+  cpSync(join(here, 'levels/cut'), dir, { recursive: true })
+  const entry = join(dir, 'main.mol')
+  const level = join(dir, 'cut.level.json')
+  const original = readFileSync(level, 'utf8')
+  const run = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: dir, env: { ...process.env, MOLTEN_PATH: '', KEEL_CATALOG: '' } })
+  const json = (r) => { try { return JSON.parse(r.stdout) } catch { return null } }
+  const replayFile = (name, target) => {
+    const file = join(dir, `${name}.replay.json`)
+    writeFileSync(file, JSON.stringify({ schema: 'molten-replay@1', entry: 'main.mol', ...(target ? { target } : {}), seed: 7, frames: 64, inputs: [] }))
+    return file
+  }
+  const tableAt = (file, name, frame = 1) => json(run('snapshot', '--replay', file, '--frame', String(frame), '--json'))?.tables?.find((t) => t.name === name)
+  const hostC = (file, tag) => {
+    const out = join(dir, `c-${tag}`)
+    const built = run('build', '--target', 'gbc', entry, '-o', out, '--replay', file, '--c-only', '--json')
+    if (built.status !== 0) return { built: built.stdout + built.stderr }
+    for (const f of ['rt.h', 'main.c']) writeFileSync(join(out, f === 'rt.h' ? 'rt.h' : 'host_main.c'), readFileSync(join(here, 'gbc_host', f)))
+    const cc = spawnSync('clang', ['-std=c11', '-w', '-fpack-struct=1', 'host_main.c', '-o', 'run'], { cwd: out, encoding: 'utf8' })
+    if (cc.status !== 0) return { cc: cc.stderr.slice(0, 400) }
+    spawnSync(join(out, 'run'), [join(out, 'host.sav')])
+    const same = spawnSync('node', [join(here, 'replay_compare.mjs'), out, join(out, 'host.sav'), file, bin], { encoding: 'utf8' })
+    return { c: readFileSync(join(out, 'game.c'), 'utf8'), status: same.status, report: same.status === 0 ? JSON.parse(same.stdout.trim().split('\n').pop()) : same.stdout + same.stderr.slice(0, 400) }
+  }
+
+  check('level cut: the game and its GBC cut check clean', run('check', entry, '--json').status === 0 && run('check', entry, '--target', 'gbc', '--json').status === 0, run('check', entry, '--target', 'gbc', '--json').stdout.slice(0, 400))
+  const full = replayFile('full')
+  const gbc = replayFile('gbc', 'gbc')
+  const fullStations = tableAt(full, 'Station')
+  check('level cut: the full game places every station and gate', fullStations?.count === 2 && tableAt(full, 'Gate')?.count === 1, JSON.stringify(fullStations))
+  const cutStations = tableAt(gbc, 'Station')
+  check('level cut: the cut\'s C++ places its own stations by key, x, y and seed', cutStations?.count === 2 && JSON.stringify(cutStations.columns.x) === '[48,88]' && JSON.stringify(cutStations.columns.y) === '[64,96]' && JSON.stringify(cutStations.columns.seed) === '[7,9]', JSON.stringify(cutStations))
+  check('level cut: and leaves out the gates it drops', (tableAt(gbc, 'Gate')?.count ?? 0) === 0, JSON.stringify(tableAt(gbc, 'Gate')))
+  const digest = (file, engine = []) => json(run('replay', file, '--json', ...engine))?.digest
+  check('level cut: the cut\'s TS plays the cut\'s level as its C++ does', digest(gbc) && digest(gbc, ['--engine', 'ts']) === digest(gbc), JSON.stringify([digest(gbc), digest(gbc, ['--engine', 'ts'])]))
+  if (spawnSync('clang', ['--version']).status === 0) {
+    const host = hostC(gbc, 'placed')
+    check('level cut: the cut\'s C places the level\'s rows as a fixed table', /level_Station\[2\]/.test(host.c ?? '') && !/level_Gate/.test(host.c ?? ''), JSON.stringify(host).slice(0, 400))
+    check('level cut: the cut\'s C equals its C++, field by field', host.status === 0 && host.report.different === 0 && host.report.compared > 0, JSON.stringify(host).slice(0, 400))
+  }
+
+  // A scene: a seed and a kind generator, solved at build time at the level's own seed, to the full game's spots.
+  writeFileSync(level, original.replace('"size": [16, 16],', '"size": [16, 16],\n  "seed": 5,').replace(',\n    {"kind": "Station", "key": 0, "at": [3, 4], "fields": {"seed": 7}},\n    {"kind": "Station", "key": 1, "at": [5.5, 6], "fields": {"seed": 9}}', '').replace('"gens": [],', '"gens": [\n    {"id": "ring", "gen": "Station", "seed": 3, "count": 2, "key": 0, "at": [8, 8], "radius": 5, "params": {"seed": {"range": [1, 9]}}}\n  ],'))
+  check('level cut: a scene level checks clean on the cut', run('check', entry, '--json').status === 0, run('check', entry, '--json').stdout.slice(0, 400))
+  const sceneFull = tableAt(full, 'Station'), sceneCut = tableAt(gbc, 'Station')
+  check('level cut: the cut\'s generated stations stand where the full game\'s do', sceneFull?.count === 2 && sceneCut?.count === 2 && JSON.stringify(sceneCut.columns.x) === JSON.stringify(sceneFull.columns.x.map((v) => v * 16)) && JSON.stringify(sceneCut.columns.y) === JSON.stringify(sceneFull.columns.y.map((v) => v * 16)) && JSON.stringify(sceneCut.columns.seed) === JSON.stringify(sceneFull.columns.seed), JSON.stringify([sceneFull, sceneCut]))
+  if (spawnSync('clang', ['--version']).status === 0) {
+    const host = hostC(gbc, 'scene')
+    check('level cut: the cut\'s C equals its C++ on a scene level', host.status === 0 && host.report.different === 0, JSON.stringify(host).slice(0, 400))
+  }
+
+  // What can't map is MOL0810, naming the cut and the field, never a quiet drop.
+  writeFileSync(level, original.replace('"fields": {"seed": 7}', '"fields": {"seed": 7, "hue": 3}'))
+  writeFileSync(join(dir, 'game.mol'), readFileSync(join(here, 'levels/cut/game.mol'), 'utf8').replace('  in seed: u32\n  var spin: f64', '  in seed: u32\n  in hue: u8\n  var spin: f64'))
+  writeFileSync(level, readFileSync(level, 'utf8').replace('"fields": {"seed": 9}', '"fields": {"seed": 9, "hue": 1}'))
+  const unmapped = json(run('check', entry, '--json'))?.diagnostics ?? []
+  check('level cut: a field the cut\'s kind hasn\'t is MOL0810, naming the cut and the field', unmapped.length > 0 && unmapped.every((d) => d.code === 'MOL0810') && unmapped.some((d) => d.message.includes('`Station whole` in `target gbc` has no `in hue`')), JSON.stringify(unmapped).slice(0, 600))
+  writeFileSync(join(dir, 'game.mol'), readFileSync(join(here, 'levels/cut/game.mol'), 'utf8'))
+  writeFileSync(level, original.replace('{"kind": "Station", "key": 1,', '{"kind": "Station", "key": 2, "at": [7, 7], "fields": {"seed": 1}},\n    {"kind": "Station", "key": 1,'))
+  const over = [json(run('check', entry, '--json'))?.diagnostics ?? [], json(run('build', '--target', 'gbc', entry, '-o', join(dir, 'c-over'), '--c-only', '--json'))?.diagnostics ?? []]
+  check('level cut: more rows than the cut keeps is MOL0810, in check and build', over.every((ds) => ds.some((d) => d.code === 'MOL0810' && d.message.includes('places 3 rows of Station') && d.message.includes('`Station whole` in `target gbc` keeps 2'))), JSON.stringify(over).slice(0, 600))
+  writeFileSync(level, original)
+}
+
 // --- Tunable ranges: a const the compiler proved things from is tunable inside the values every one of those proofs holds for. ---
 
 {

@@ -1,0 +1,53 @@
+// The full game: stations and gates the level places, and a clock.
+module cut.game
+
+core kind Station {
+  key id: u32
+  in x: f64
+  in y: f64
+  in seed: u32
+  var spin: f64 = 0
+
+  rule turn {
+    spin = spin + 0.5
+  }
+}
+
+// Only the full game has gates. The GBC cut drops them, and the level's gates with them.
+extra kind Gate {
+  key id: u32
+  in x: f64
+  in y: f64
+}
+
+core state play {
+  var ticks: u32 = 0
+
+  rule count {
+    ticks = ticks + 1
+  }
+}
+
+target gbc {
+  // The GBC's own station, a design of its own: the level places it by its key, x, y and seed.
+  core kind Station whole {
+    key id: u8
+    keep gbc 2
+    in x: q4
+    in y: q4
+    in seed: u32
+    var spin: u8 = 0
+
+    rule turn {
+      spin = spin + 1
+    }
+  }
+
+  core state play whole {
+    var ticks: u16 = 0
+
+    rule count {
+      ticks = ticks + 1
+    }
+  }
+}
