@@ -1,6 +1,7 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
 #include "project_file.hpp"
 #include "tools.hpp"
+#include "views.hpp"
 #include "lower_ts.hpp"
 #include "states.hpp"
 #include "target.hpp"
@@ -109,6 +110,8 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   reached.tools = true;
   reached.probe = probe;
   if (play) reached.tune = &plan;
+  ViewLines views;
+  if (play) reached.views = &views;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   lower_all(project, reached, order, lowered);
@@ -195,9 +198,14 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
                                    "#pragma once\n#define MOLTEN_RECORD 1\n\nextern \"C\" int keel_record() { return 1; }\n";
       main_text += "#include \"molten_record.hpp\"\n";
     }
+    // And its class views: what each line is, and what each class drops.
+    for (const TuneItem& t : listed) {
+      if (t.why.empty()) views.tunable[t.decl] = t.key;
+    }
+    view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
-  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_state.hpp\"\n" : "");
+  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }

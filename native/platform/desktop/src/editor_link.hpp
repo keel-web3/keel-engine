@@ -25,7 +25,20 @@
 //                `event begin` given 42, as a build of the level with "seed": 42 would. `seed random` and `seed reroll` (a
 //                new one, never the one it has) pick it. It prints "Seeded N: the world starts again from tick 0", then
 //                "; nothing fits KIND KEY: why" for each thing with no valid spot at N, or "Refused seed X: why"
-// Header words 3 and 4 are the tick shown and how many ticks the tape holds.
+//   C tiles-8    draw as that class (or a machine molten.json enables): its size, colours and lines, from views.json. The game
+//                plays on as it was, so its digest doesn't change. It prints "class {JSON}" (the same as views.json's) or
+//                "Refused the class NAME: why". `C` alone says the class it draws as now. KEEL_EDITOR_CLASS or --class C at the
+//                start does the same (editor_view.hpp)
+//   ? 80 72      what's at that pixel of the picture, in its own size (a class view's is its machine's): it prints
+//                `at 80 72 {"frame":F,"tick":T,"width":W,"height":H,"id":..,"what":"draw","table":"Ship","module":..,"file":..,
+//                "line":..,"path":..,"row":2}`, or `"table": null` and why, answered in frame F, the one written with it
+//   P Rest       go to a place (`molten places`): `start` is tick 0; a screen (a menu) or a scene (`P play.mode == rest`) is the
+//                first tick of the tape where it shows, the tape played on from where it is if it hasn't shown yet. It prints
+//                "Went to the place NAME at tick T, paused" in the frame showing it, or "Couldn't go to the place NAME: why"
+//   edit on, cam ..., objects, sel ID   the Scene: the game held at tick 0 and drawn from an editor camera, its objects and
+//                a selection's outline (editor_scene.hpp has each line and its reply)
+// Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
+// class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
 #pragma once
 #include <SDL3/SDL.h>
@@ -93,6 +106,30 @@ class Link {
   std::vector<std::pair<std::string, std::string>> tunings() {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(tunings_, {});
+  }
+  /** Pixels asked about since the last call, in the picture's own pixels. */
+  std::vector<std::pair<int, int>> picks() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(picks_, {});
+  }
+  /** Places asked for since the last call, in order, by name. */
+  std::vector<std::string> places() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(places_, {});
+  }
+  /** The Scene's lines since the last call (editor_scene.hpp), whole: edit, cam, objects and sel. */
+  std::vector<std::string> scene() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(scene_, {});
+  }
+  /** Runs again, as `p 0` does: `edit off` plays. */
+  void run() { paused_ = false; }
+  /** The frames written so far: the last one's number. */
+  std::uint32_t frames() const { return frame_; }
+  /** Classes asked for since the last call, in order: a name, or empty to ask which. */
+  std::vector<std::string> classes() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(classes_, {});
   }
 
   /** `record on` and `record off` since the last call, in order: true for on. */
@@ -187,6 +224,29 @@ class Link {
           words >> name >> value;
           std::lock_guard<std::mutex> l(lock_);
           tunings_.emplace_back(name, value);
+        } else if (kind == "?") {
+          int x = 0, y = 0;
+          std::cin >> x >> y;
+          std::lock_guard<std::mutex> l(lock_);
+          picks_.emplace_back(x, y);
+        } else if (kind == "C") {
+          std::string rest, name;
+          std::getline(std::cin, rest);
+          std::istringstream(rest) >> name;
+          std::lock_guard<std::mutex> l(lock_);
+          classes_.push_back(name);
+        } else if (kind == "P") {
+          std::string name;
+          std::getline(std::cin >> std::ws, name);
+          while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
+          std::lock_guard<std::mutex> l(lock_);
+          places_.push_back(name);
+        } else if (kind == "edit" || kind == "cam" || kind == "objects" || kind == "sel") {
+          // The Scene's lines (EU, editor_scene.hpp), whole, in order: the host answers each in a frame.
+          std::string rest;
+          std::getline(std::cin, rest);
+          std::lock_guard<std::mutex> l(lock_);
+          scene_.push_back(kind + rest);
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -212,6 +272,8 @@ class Link {
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
+  std::vector<std::string> classes_, places_, scene_;
+  std::vector<std::pair<int, int>> picks_;
   std::vector<std::string> levels_;
   std::vector<bool> records_;
   std::vector<std::string> seeds_;

@@ -88,6 +88,7 @@ int desktop_compile(const std::string& out_dir, const std::string& entry, const 
   if (a.play) {
     fs::create_directories(out, ec);
     std::ofstream(out / "tunables.json", std::ios::binary) << slice.tunables;
+    std::ofstream(out / "views.json", std::ios::binary) << slice.views;
   }
   // And what it starts from: a replay's inputs at frame 0, which the host plays in at tick 0 inside the editor.
   const std::string start = a.play ? start_json(entry) : "";

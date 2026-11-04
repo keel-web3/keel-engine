@@ -33,6 +33,7 @@
 #include "level.hpp"
 #include "triggers.hpp"
 #include "numbers.hpp"
+#include "views.hpp"
 #include "weights.hpp"
 
 using namespace molten;
@@ -72,7 +73,9 @@ static const char* const kHelp =
     "                                           const it needn't fold is read at run time, listed in tunables.json, and\n"
     "                                           `v NAME VALUE` on the editor link changes it from tick 0; it holds a state\n"
     "                                           every 300 ticks for a fast `g`, `S FILE`/`L FILE` save and load molten-state@1,\n"
-    "                                           and start.json gives tick 0 a replay's frame-0 inputs. Shipping builds\n"
+    "                                           and start.json gives tick 0 a replay's frame-0 inputs; views.json is what\n"
+    "                                           a desktop app draws as with KEEL_EDITOR_CLASS or --class C: tiles-8,\n"
+    "                                           tiles-16, early-3d, fixed-gpu, early-shaders or modern. Shipping builds\n"
     "                                           are unchanged\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
     "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
@@ -97,6 +100,8 @@ static const char* const kHelp =
     "molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]   source beside its C++, or what a code means\n"
     "molten fit ENTRY --target T [--budget N] [--cut T] [--measured REPORT] [--json]   what's kept, lowered and dropped for a target,\n"
     "                                           the heaviest level first: extra (4), loose (3), close (2), then faithful (1)\n"
+    "molten places ENTRY [--json]                where the editor can put the game: start, its screens and its states' enum\n"
+    "                                           values (`P NAME` on the link), kept states (`L FILE`), moments and levels\n"
     "molten support ENTRY [--target T] [--json]   the support grid: each weighted piece on each pipeline molten.json enables, as\n"
     "                                           exact, hybrid (a section's version or else), custom (a `need` part), dropped or failed,\n"
     "                                           with its level, need, where it comes from and why; JSON is molten-support@1.\n"
@@ -596,11 +601,13 @@ int run_build_play(const Args& a) {
   std::filesystem::path dir(a.out);
   for (const auto& [name, text] : files) std::ofstream(dir / name, std::ios::binary) << text;
   std::ofstream(dir / "tunables.json", std::ios::binary) << slice.tunables;
+  std::ofstream(dir / "views.json", std::ios::binary) << slice.views;
   // What it starts from: a replay's inputs at frame 0, played in at tick 0 as the desktop host does.
   const std::string start = start_json(a.plain[0]);
   std::filesystem::remove(dir / "start.json", ec);
   if (!start.empty()) std::ofstream(dir / "start.json", std::ios::binary) << start;
-  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"start\":%s,\"diagnostics\":[%s]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
+  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"views\":%s,\"start\":%s,\"diagnostics\":[%s]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
+                          json_string((std::filesystem::absolute(dir) / "views.json").string()).c_str(),
                           start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str(), notices_json(false).c_str());
   else print_notices();
   return 0;
@@ -872,6 +879,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
   if (command == "support") return run_support(args);
+  if (command == "places") return run_places(args);
   if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);

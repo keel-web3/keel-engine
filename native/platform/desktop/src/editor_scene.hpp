@@ -1,0 +1,167 @@
+// The editor's Scene (EU): a play build held at tick 0 and drawn from an editor camera, with the same build and renderer as
+// Play, so a world the game's code makes shows before anything plays. KEEL's [ExecuteAlways] / @tool. Lines on the link:
+//   edit on | edit off          hold at tick 0, paused, take no player input, and draw from the editor camera; off goes back
+//                               to the game's camera and plays from there
+//   cam                         say the camera
+//   cam orbit YAW PITCH         turn about the target, in degrees (pitch stops at +-89)
+//   cam pan RIGHT UP            slide the target and eye across the view, in distances (1 is the distance to the target)
+//   cam fly FORWARD RIGHT UP    move the target and eye along the view's axes, in the game's own units
+//   cam zoom F                  the distance to the target times F
+//   cam look EX EY EZ TX TY TZ  the eye and the target, in the game's units
+//   cam frame ID                the target on the object's pos, then on the middle of what it draws, at the distance that
+//                               makes that half the view
+//   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy
+//   sel ID | sel                outline the object in the edit view, or clear the selection
+// Each says one line back in the frame that shows it: `edit {...}`, `cam {...}`, `objects {...}`, `sel {...}`, or
+// `Refused LINE: why`. Ids are the Scene's: `Kind#key` (a kind with a key, as a level thing is kind and key), `Kind@row`,
+// and a state's own name (the graph's id for it). `? X Y` says the same id as "object".
+// No SDL here: the suite's stand-in host runs the same camera and outline.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace keel_editor {
+
+/** The editor camera: a target, and the eye at a distance from it, turned by yaw (about +y) and pitch. +y is up. */
+struct SceneCamera {
+  double target[3] = {0, 0, 0};
+  double yaw = 0, pitch = 20, distance = 10, fov = 60;
+
+  void eye(double out[3]) const {
+    const double y = yaw * M_PI / 180, p = pitch * M_PI / 180;
+    out[0] = target[0] + distance * std::cos(p) * std::sin(y);
+    out[1] = target[1] + distance * std::sin(p);
+    out[2] = target[2] + distance * std::cos(p) * std::cos(y);
+  }
+  /** The view's axes: forward (eye to target), right and up. */
+  void axes(double f[3], double r[3], double u[3]) const {
+    double e[3];
+    eye(e);
+    for (int i = 0; i < 3; i += 1) f[i] = target[i] - e[i];
+    const double fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    for (int i = 0; i < 3; i += 1) f[i] = fl > 0 ? f[i] / fl : (i == 2 ? -1 : 0);
+    // right = forward x up(0,1,0), up = right x forward
+    r[0] = -f[2], r[1] = 0, r[2] = f[0];
+    const double rl = std::sqrt(r[0] * r[0] + r[2] * r[2]);
+    if (rl > 1e-9) r[0] /= rl, r[2] /= rl;
+    else r[0] = 1, r[2] = 0;
+    u[0] = r[1] * f[2] - r[2] * f[1], u[1] = r[2] * f[0] - r[0] * f[2], u[2] = r[0] * f[1] - r[1] * f[0];
+  }
+  /** Points the camera from `eye` at `at`. */
+  void look(const double e[3], const double at[3]) {
+    for (int i = 0; i < 3; i += 1) target[i] = at[i];
+    const double dx = e[0] - at[0], dy = e[1] - at[1], dz = e[2] - at[2];
+    distance = std::max(1e-6, std::sqrt(dx * dx + dy * dy + dz * dz));
+    pitch = std::asin(std::clamp(dy / distance, -1.0, 1.0)) * 180 / M_PI;
+    yaw = std::atan2(dx, dz) * 180 / M_PI;
+  }
+  std::string json() const {
+    double e[3], f[3], r[3], u[3];
+    eye(e);
+    axes(f, r, u);
+    std::ostringstream o;
+    o.precision(9);
+    const auto v = [&](const double* x) { o << "[" << x[0] + 0.0 << ", " << x[1] + 0.0 << ", " << x[2] + 0.0 << "]"; };
+    o << "{\"eye\": ";
+    v(e);
+    o << ", \"target\": ";
+    v(target);
+    o << ", \"forward\": ";
+    v(f);
+    o << ", \"up\": ";
+    v(u);
+    o << ", \"yaw\": " << yaw << ", \"pitch\": " << pitch << ", \"distance\": " << distance << ", \"fov\": " << fov << "}";
+    return o.str();
+  }
+};
+
+/** Reads a JSON array of three numbers at the start of `text` (an object's pos), or false. */
+inline bool three_of(const std::string& text, double out[3]) {
+  std::string s = text;
+  std::replace(s.begin(), s.end(), ',', ' ');
+  if (s.empty() || s[0] != '[') return false;
+  std::istringstream in(s.substr(1));
+  return bool(in >> out[0] >> out[1] >> out[2]);
+}
+
+/** A `cam` line's verb and numbers: it moves the camera and gives "", or gives why it can't. `frame` is the host's. */
+inline std::string move_camera(SceneCamera& c, const std::string& verb, const std::vector<double>& n) {
+  const auto need = [&](size_t k) { return n.size() == k ? std::string() : verb + " takes " + std::to_string(k) + " numbers"; };
+  if (verb == "orbit") {
+    if (auto why = need(2); !why.empty()) return why;
+    c.yaw = std::fmod(c.yaw + n[0], 360.0), c.pitch = std::clamp(c.pitch + n[1], -89.0, 89.0);
+  } else if (verb == "pan" || verb == "fly") {
+    if (auto why = need(verb == "pan" ? 2 : 3); !why.empty()) return why;
+    double f[3], r[3], u[3];
+    c.axes(f, r, u);
+    const double a = verb == "pan" ? 0 : n[0], b = verb == "pan" ? n[0] * c.distance : n[1], d = verb == "pan" ? n[1] * c.distance : n[2];
+    for (int i = 0; i < 3; i += 1) c.target[i] += f[i] * a + r[i] * b + u[i] * d;
+  } else if (verb == "zoom") {
+    if (auto why = need(1); !why.empty()) return why;
+    if (!(n[0] > 0)) return "zoom takes a factor over 0";
+    c.distance *= n[0];
+  } else if (verb == "look") {
+    if (auto why = need(6); !why.empty()) return why;
+    const double e[3] = {n[0], n[1], n[2]}, t[3] = {n[3], n[4], n[5]};
+    c.look(e, t);
+  } else {
+    return "cam takes orbit YAW PITCH, pan RIGHT UP, fly FORWARD RIGHT UP, zoom F, look EX EY EZ TX TY TZ or frame ID";
+  }
+  return "";
+}
+
+/** Fits the camera to what an object draws, `box` its pixels in a w x h picture from this camera: the box's middle to the
+    view's, and the distance that makes it half the view across its longer side. Gives how much of the view it was. */
+inline double fit(SceneCamera& c, const int box[4], int w, int h) {
+  const double was = std::max(double(box[2] - box[0] + 1) / w, double(box[3] - box[1] + 1) / h);
+  // World units a pixel at the target's distance, then the box's middle moved to the view's.
+  const double per = 2 * c.distance * std::tan(c.fov * M_PI / 360) / h;
+  const double right = ((box[0] + box[2] + 1) / 2.0 - w / 2.0) * per, up = (h / 2.0 - (box[1] + box[3] + 1) / 2.0) * per;
+  double f[3], r[3], u[3];
+  c.axes(f, r, u);
+  for (int i = 0; i < 3; i += 1) c.target[i] += r[i] * right + u[i] * up;
+  c.distance *= std::clamp(was / 0.5, 1e-3, 1e3);
+  return was;
+}
+
+/** The pixels of `full` that `without` doesn't have: what one object draws. Its bounding box, or false when it's hidden. */
+inline bool mask_of(const std::vector<std::uint8_t>& full, const std::vector<std::uint8_t>& without, int w, int h, std::vector<std::uint8_t>& mask, int box[4]) {
+  mask.assign(std::size_t(w) * std::size_t(h), 0);
+  box[0] = w, box[1] = h, box[2] = -1, box[3] = -1;
+  if (full.size() != without.size()) return false;
+  for (int y = 0; y < h; y += 1) {
+    for (int x = 0; x < w; x += 1) {
+      const std::size_t i = (std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4;
+      if (full[i] == without[i] && full[i + 1] == without[i + 1] && full[i + 2] == without[i + 2]) continue;
+      mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] = 1;
+      box[0] = std::min(box[0], x), box[1] = std::min(box[1], y), box[2] = std::max(box[2], x), box[3] = std::max(box[3], y);
+    }
+  }
+  return box[2] >= 0;
+}
+
+/** Paints the selection's outline: each pixel next to the mask that isn't in it, two wide, in the editor's orange. */
+inline int outline(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& mask, int w, int h) {
+  const auto in = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] != 0; };
+  int painted = 0;
+  for (int y = 0; y < h; y += 1) {
+    for (int x = 0; x < w; x += 1) {
+      if (in(x, y)) continue;
+      bool near = false;
+      for (int dy = -2; dy <= 2 && !near; dy += 1) {
+        for (int dx = -2; dx <= 2 && !near; dx += 1) near = in(x + dx, y + dy);
+      }
+      if (!near) continue;
+      std::uint8_t* p = &rgba[(std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4];
+      p[0] = 0xff, p[1] = 0x9a, p[2] = 0x1f;
+      painted += 1;
+    }
+  }
+  return painted;
+}
+
+}  // namespace keel_editor

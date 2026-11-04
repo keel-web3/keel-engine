@@ -90,6 +90,7 @@ struct Slice {
   std::string source;  // sha256 of every source it was built from.
   std::vector<ProbeNumber> numbers;  // A probe build: every number it can change.
   std::string tunables;              // A play build: tunables.json.
+  std::string views;                 // A play build: views.json, its class views.
   bool deterministic = true;  // molten.json's "deterministic" for this build. False: a replay plays, and proves nothing.
 };
 

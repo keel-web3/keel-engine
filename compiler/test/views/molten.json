@@ -1,0 +1,10 @@
+{
+  "schema": "molten-project@2",
+  "name": "views",
+  "entry": "game.mol",
+  "prefix": "views",
+  "targets": [
+    "steam-mac",
+    "gbc"
+  ]
+}

@@ -1628,19 +1628,63 @@ class Lowering {
         std::string cond = m->cond ? test(*m->cond, 0) : "";
         std::string line = draw_line(*m) + ";";
         if (m->else_value) line += "  // " + weight_label(line_weight(*m, kind, project_.weight_default.value)) + ", else " + format_expr(*m->else_value);
-        body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
         world_.costs.emplace_back(kind.name + ": " + piece_header(*m), line.size() + cond.size());
+        // A play build asks the editor's view first: its class may drop the line, and its pick takes lines out one by one.
+        if (reached_.views != nullptr) cond = (cond.empty() ? "" : "(" + cond + ") && ") + view_gate(*m, m->kind == DK::Draw ? "draw" : "show", kind.name, kind.name + ": " + piece_header(*m), "r");
+        body += pad(2) + (cond.empty() ? line : "if (" + cond + ") " + line) + "\n";
       } catch (const Unsupported& u) {
         skip(m->span, kind.name + ": " + piece_header(*m), u.reason);
       }
     }
+    std::string pose = reached_.views != nullptr && !body.empty() ? view_pose(kind, table) : "";
     if (!body.empty()) {
       std::string params = "const " + table + "& t" + row_params();
       rules_ += "// What " + kind.name + " draws and shows.\ninline void draw_" + kind.name + "(" + params + ") {\n  for (size_t r = 0; r < t.count; r += 1) {\n" + prelude_ + body + "  }\n}\n\n";
       world_.draws.push_back(namespace_of(module_.name) + "::draw_" + kind.name + "(w." + world_name() + table + world_args() + ");");
       finish_row(table);
     }
+    if (reached_.views != nullptr) reached_.views->kinds.push_back({&kind, &module_, kind.name, "kind", pose});
     in_rule_ = false;
+  }
+
+  // A play build's pose of a row, for the editor's Scene: what its first draw that says is drawn at, turned by and sized
+  // as. A named `at:`, `turn:` or `scale:` says, and so does `draw ... at P`; else the first vec3 is where, and the first
+  // argument whose type is a turn (a Quat, a Turn, a Rotation) is how it's turned.
+  std::string view_pose(Decl& kind, const std::string& table) {
+    const Expr *at = nullptr, *turn = nullptr, *scale = nullptr;
+    for (DeclP& m : kind.members) {
+      if ((m->kind != DK::Draw && m->kind != DK::Show) || m->value == nullptr || at != nullptr) continue;
+      const Expr& e = *m->value;
+      if (m->at) at = m->at.get();
+      for (size_t i = 1; i < e.kids.size() && e.kind == EK::Call; i += 1) {
+        const std::string named = i - 1 < e.arg_names.size() ? e.arg_names[i - 1] : "";
+        const Expr* a = e.kids[i].get();
+        const Type* ty = a->type;
+        const std::string tname = ty != nullptr ? ty->name : "";
+        if (named == "at" || (named.empty() && at == nullptr && ty != nullptr && ty->kind == TK::Vec3)) { if (at == nullptr) at = a; }
+        else if (named == "turn" || named == "rot" || named == "attitude" || (named.empty() && (tname == "Quat" || tname == "Turn" || tname == "Rotation"))) { if (turn == nullptr) turn = a; }
+        else if (named == "scale" || named == "size") { if (scale == nullptr) scale = a; }
+      }
+    }
+    if (at == nullptr && turn == nullptr && scale == nullptr) return "";
+    std::string kept = prelude_;
+    auto kept_lets = hoisted_;
+    prelude_.clear(), hoisted_.clear();
+    std::string fill;
+    try {
+      indent_ = 1;
+      if (at != nullptr) fill += "  sink.pos(" + (at->type != nullptr && at->type->kind == TK::Vec3 ? expr(*at, 0) : as(*at, project_.types->vec3(), 0)) + ");\n";
+      if (turn != nullptr) fill += "  sink.rot(" + expr(*turn, 0) + ");\n";
+      if (scale != nullptr) fill += "  sink.scale(" + expr(*scale, 0) + ");\n";
+    } catch (const Unsupported&) {
+      fill.clear();
+    }
+    const std::string lets = prelude_;
+    prelude_ = kept, hoisted_ = kept_lets;
+    if (fill.empty()) return "";
+    rules_ += "// Where a row of " + kind.name + " is drawn, for the editor's Scene: a play build's. The sink writes each as JSON.\ntemplate <class Sink> inline void view_pose_" + kind.name + "(const " + table + "& t" + row_params() +
+              ", size_t r, Sink& sink) {\n" + lets + fill + "}\n\n";
+    return namespace_of(module_.name) + "::view_pose_" + kind.name + "(w." + world_name() + table + world_args() + ", r, sink)";
   }
 
   // A screen is plain lines into the engine's `ui`, off its module's state. A button names a state action and its whole-number arguments, so
@@ -1661,6 +1705,18 @@ class Lowering {
       indent_ = 1;
       std::string body = screen_lines(screen, 1);
       std::string guard = screen.cond ? pad(1) + "if (!(" + test(*screen.cond, 0) + ")) return;\n" : "";
+      if (reached_.views != nullptr) {
+        guard += pad(1) + "if (!" + view_gate(screen, "screen", state->name, screen.name, "0") + ") return;\n";
+        // And whether it shows, for the editor's `P`: its `when`, with only the lets that reads.
+        std::string shows = "true";
+        std::string kept = prelude_;
+        auto kept_lets = hoisted_;
+        prelude_.clear(), hoisted_.clear();
+        if (screen.cond) shows = test(*screen.cond, 0);
+        rules_ += "// Whether the screen " + screen.name + " shows: a play build's place.\ninline bool shows_" + screen.name + "(const " + table + "& t" + row_params() + ") {\n  const size_t r = 0;\n  (void)r;\n" + prelude_ + "  return " + shows + ";\n}\n\n";
+        reached_.views->places.push_back({&screen, &module_, screen.name, "menu", screen.cond ? format_expr(*screen.cond) : "", namespace_of(module_.name) + "::shows_" + screen.name + "(w." + world_name() + table + world_args() + ")"});
+        prelude_ = kept, hoisted_ = kept_lets;
+      }
       rules_ += "// What the screen " + screen.name + " shows. From " + source_line(screen) + ".\ninline void screen_" + screen.name + "(const " + table + "& t" + row_params() + ") {\n  const size_t r = 0;\n" + prelude_ + guard + body + "}\n\n";
       world_.draws.push_back(namespace_of(module_.name) + "::screen_" + screen.name + "(w." + world_name() + table + world_args() + ");");
       finish_row(table);
@@ -1668,6 +1724,12 @@ class Lowering {
       skip(screen.span, "screen " + screen.name, u.reason);
     }
     in_rule_ = false;
+  }
+
+  // `mol_view::on(ID, ROW)`, and the line it names, for views.cpp to write molten_view.hpp from.
+  std::string view_gate(const Decl& d, const char* what, const std::string& table, const std::string& path, const char* row) {
+    reached_.views->lines.push_back({&d, &module_, what, table, path});
+    return "mol_view::on(" + std::to_string(reached_.views->lines.size() - 1) + ", " + row + ")";
   }
 
   static std::string unquoted(const std::string& s) { return s.size() >= 2 && s.front() == '"' && s.back() == '"' ? s.substr(1, s.size() - 2) : s; }
@@ -1820,6 +1882,16 @@ class Lowering {
       if (m->kind == DK::Rule) piece_rule(state, *m, table);
     }
     if (reached_.tools) piece_columns(state, table);
+    if (reached_.views != nullptr) reached_.views->kinds.push_back({&state, &module_, state.name, "state", ""});
+    // A play build's scenes: each value of each enum var the state keeps, for the editor's `P`.
+    for (DeclP& m : state.members) {
+      if (reached_.views == nullptr || !reached_.tools || m->kind != DK::Var || m->vtype == nullptr || m->vtype->kind != TK::Enum || m->vtype->decl == nullptr) continue;
+      const std::vector<std::string>& names = m->vtype->decl->names;
+      for (size_t i = 0; i < names.size(); i += 1) {
+        const std::string name = state.name + "." + m->name + " == " + names[i];
+        reached_.views->places.push_back({m.get(), &module_, name, "scene", name, "int(w." + world_name() + table + "." + cpp_name(m->name, false) + "[0]) == " + std::to_string(i)});
+      }
+    }
     for (DeclP& m : state.members) {
       if (m->kind == DK::Var && !m->save.empty() && !world_.saves.empty() && world_.saves[0].store != m->save.substr(1, m->save.size() - 2)) skip(m->span, state.name + "." + m->name, "a module saves to one name so far");
       else if (m->kind == DK::Var && !m->save.empty()) world_.saves.push_back({m->save.substr(1, m->save.size() - 2), m->name, "w." + world_name() + table + "." + cpp_name(m->name, false) + "[0]"});
@@ -2288,6 +2360,7 @@ class Lowering {
     out += "// Build with -ffp-contract=off. molten.hpp says why.\n#pragma once\n#include \"molten.hpp\"\n";
     if (reached_.probe) out += "#include \"molten_probe.hpp\"\n";
     if (reached_.tune != nullptr) out += "#include \"molten_tune.hpp\"\n";
+    if (reached_.views != nullptr) out += "#include \"molten_view.hpp\"\n";
     for (Module* m : uses_) out += "#include \"" + m->short_name + ".hpp\"\n";
     out += "\n";
     if (uses_live_) out += kLiveCpp;

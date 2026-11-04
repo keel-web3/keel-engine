@@ -2862,6 +2862,13 @@ if (!fast) {
   check('states: and its digest is molten replay\'s of the same inputs, at 1 and 600, back and forth', shipDigests[0] === `1 ${shipReplay(1)}` && shipDigests[1] === `600 ${shipReplay(600)}` && shipDigests[2] === shipDigests[0], JSON.stringify([shipDigests, shipReplay(1)]))
 }
 
+// --- The editor's views (EW): class views, what's at a pixel, and places. compiler/test/views/checks.mjs. ---
+
+{
+  const { views } = await import(join(here, 'views/checks.mjs'))
+  views({ bin, scratch, check })
+}
+
 // --- Triggers (M15): `on EVENT(e) trigger "NAME" folder "F" off when C { ... }`, region events, `molten triggers` and `molten edit`. ---
 
 {

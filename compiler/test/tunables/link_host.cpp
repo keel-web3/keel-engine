@@ -15,6 +15,8 @@
 //   level FILE    keel_level, for a build with a level, and its line; the next g plays it from tick 0
 //   draw          (stand-in only) one frame's draw: `shape KEY at X Y Z NODE` for each level shape, then `drawn N`
 //   h             (stand-in only) `held COUNT every K bytes B at T,T,...`: the states held now
+//   edit on|off   the Scene's edit mode, as the host has it (editor_scene.hpp), with no camera: held at tick 0, where g, n and L
+//                 are refused or do nothing; a seed, a level or a tuning starts again from tick 0 and stays in it
 // Every tick is one with no input, as a fresh Play is until a key goes down. A start.json beside the build gives tick 0's
 // inputs, as the host's start.json does.
 #define main molten_run_main
@@ -54,6 +56,7 @@ int main(int argc, char** argv) {
   std::unique_ptr<Held> base;
   bool retune = false;
   std::string played;
+  bool editing = false;
   long long scene_seed = keel_level_seed();
   const auto run_seed = [&] { return uint32_t(scene_seed >= 0 ? scene_seed : 1); };
   std::ifstream start_file("start.json", std::ios::binary);
@@ -137,6 +140,21 @@ int main(int argc, char** argv) {
         if (keel_level(text.str().c_str(), &said) != 0) retune = true;
         std::printf("%s\n", said);
       }
+    } else if (kind == "edit") {
+      std::string how;
+      words >> how;
+      if (how == "on") editing = true, go_to(0);
+      else if (how == "off") editing = false;
+      if (how == "on" || how == "off") std::printf("edit {\"on\": %s, \"tick\": %lld}\n", editing ? "true" : "false", at);
+      else std::printf("Refused %s: edit takes on or off\n", line.c_str());
+    } else if (kind == "g" && editing) {
+      std::printf("Refused %s: edit mode holds tick 0: edit off first\n", line.c_str());
+    } else if (kind == "n" && editing) {
+      // Held: the host's steps do nothing in edit mode.
+    } else if (kind == "L" && editing) {
+      std::string file;
+      std::getline(words >> std::ws, file);
+      std::printf("Refused the state %s: edit mode holds tick 0: edit off first\n", file.c_str());
     } else if (kind == "g") {
       long long to = 0;
       words >> to;
@@ -315,6 +333,7 @@ int main(int argc, char** argv) {
         }
       }
     }
+    if (editing && retune) go_to(0);  // As the host: held at tick 0, a tuning or a level plays it again with its value.
     std::fflush(stdout);
   }
   return 0;

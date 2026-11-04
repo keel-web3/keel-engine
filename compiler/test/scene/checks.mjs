@@ -292,6 +292,13 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const random = /^Seeded (\d+): the world starts again from tick 0$/.exec(said[5] ?? ''), reroll = /^Seeded (\d+): the world starts again from tick 0$/.exec(said[6] ?? '')
     check('scene: `seed random` says the N it chose, and `seed reroll` picks another', random && reroll && random[1] !== reroll[1], said.join('\n'))
     check('scene: a seed that isn\'t one is refused', said[7] === 'Refused seed x: a seed is a whole number from 0 to 4294967295, random or reroll', said.join('\n'))
+    // Edit mode (editor_scene.hpp) holds tick 0: a seed starts again from tick 0 and stays in it; recording comes on with a tape
+    // from tick 0 that holds nothing until edit off plays on.
+    const fresh8 = drive(join(dir, 'play'), ['seed 8', 'd'], [], senv)[1]
+    const edited = drive(join(dir, 'play'), ['edit on', 'n 30', 'seed 8', 'd', 'g 10', 'n 5', 'd', 'record on', 'd', 'record on', 'edit off', 'n 30', 'd', 'g 0', 'd', 'g 30', 'd'], [], senv)
+    check('scene: in edit mode, `seed N` starts again from tick 0 and stays held there', edited[0] === 'edit {"on": true, "tick": 0}' && edited[1] === 'Seeded 8: the world starts again from tick 0' && edited[2] === fresh8 && edited[3] === 'Refused g 10: edit mode holds tick 0: edit off first' && edited[4] === fresh8, JSON.stringify([edited, fresh8]))
+    check('scene: and `record on` in it keeps a tape from tick 0, empty until edit off', edited[5] === 'Recording on: the tape starts at tick 0' && edited[6] === fresh8 && edited[7] === 'Recording on already: the tape holds ticks 0 to 0' && edited[8] === 'edit {"on": false, "tick": 0}', edited.join('\n'))
+    check('scene: which then plays the seed as a fresh build of it, and goes back and on along the tape', edited[9] === `tick 30 ${tick30(8)}` && edited[10] === fresh8 && edited[11] === edited[9], edited.join('\n'))
     check('scene: each frame hands the app each shape, its node and spot', said.includes('shape tower at 5 0 5 {"shape":"box","params":{"x":1}}') && said.includes('drawn 1'), said.join('\n'))
     const ts = run('build', '--target', 'ts', '--play', join(dir, 'field.mol'), '-o', join(dir, 'ts'), '--json')
     const tsText = (() => { try { return readFileSync(join(dir, 'ts/game.ts'), 'utf8') } catch { try { return readFileSync(join(dir, 'ts/game.js'), 'utf8') } catch { return '' } } })()
