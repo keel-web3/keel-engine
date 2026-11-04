@@ -6,7 +6,7 @@
 
 namespace molten {
 
-JsonValue::JsonValue() = default;
+JsonValue::JsonValue() noexcept = default;
 JsonValue::JsonValue(const JsonValue&) = default;
 JsonValue::JsonValue(JsonValue&&) noexcept = default;
 JsonValue& JsonValue::operator=(const JsonValue&) = default;

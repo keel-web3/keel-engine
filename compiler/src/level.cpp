@@ -30,7 +30,7 @@ namespace fs = std::filesystem;
 
 namespace molten {
 
-LJ::LJ() = default;
+LJ::LJ() noexcept = default;
 LJ::LJ(const LJ&) = default;
 LJ::LJ(LJ&&) noexcept = default;
 LJ& LJ::operator=(const LJ&) = default;

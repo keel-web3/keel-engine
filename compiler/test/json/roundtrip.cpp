@@ -2,9 +2,14 @@
 
 #include <cassert>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 using namespace molten;
+
+static_assert(std::is_nothrow_default_constructible_v<JsonValue>);
+static_assert(std::is_nothrow_move_constructible_v<JsonValue>);
+static_assert(std::is_nothrow_move_assignable_v<JsonValue>);
 
 int main() {
   const std::string input = R"({"z":[1,{"x":true},null],"a":{"s":"hi"},"z":2})";

@@ -8,7 +8,7 @@ namespace molten {
 
 struct JsonValue {
   // Define these after JsonValue is complete, for the recursive object fields.
-  JsonValue();
+  JsonValue() noexcept;
   JsonValue(const JsonValue&);
   JsonValue(JsonValue&&) noexcept;
   JsonValue& operator=(const JsonValue&);

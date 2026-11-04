@@ -2,9 +2,14 @@
 
 #include <cassert>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 using namespace molten;
+
+static_assert(std::is_nothrow_default_constructible_v<LJ>);
+static_assert(std::is_nothrow_move_constructible_v<LJ>);
+static_assert(std::is_nothrow_move_assignable_v<LJ>);
 
 int main() {
   const std::string input = "{\n  \"z\": [1, {\"x\": true}, null],\n  \"a\": {\"s\": \"hi\"}\n}";
