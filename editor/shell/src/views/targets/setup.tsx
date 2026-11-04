@@ -94,7 +94,7 @@ function Machine({ l }: { l: () => Layers }) {
       )}
       {p()?.toolchain && <Forced k="Toolchain" v={`${p()!.toolchain!.name}${p()!.toolchain!.version ? ` ${p()!.toolchain!.version}` : ''}`} why={t().locked ? 'Needs its private pack.' : t().elsewhere ? 'Builds on the PC.' : t().ready ? 'Builds on this computer.' : t().why} />}
       {t().testerFiles.length > 0 && <Forced k="Your files" v={t().testerFiles.map((f) => `${f.file}${f.have ? ' (have it)' : ' (needed)'}`).join(', ')} why="From your own console. KEEL never downloads them." />}
-      <Forced k="Proven" v={t().proven.length ? t().proven.join('; ') : 'Not on an emulator yet'} />
+      <Forced k="Proven" v={t().proven.length ? t().proven.join("; ") : "Not on an emulator yet"} why="By KEEL's own test of the machine, not this game." />
     </div>
   )
 }

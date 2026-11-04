@@ -3,7 +3,7 @@
 import { derived, effect, onMount, state } from 'weft'
 import { revealPanel } from '../../Dock'
 import { paint, type Picture } from './draw'
-import { arts, classLabel, hasPictures, listError, loadArt, loadMachines, machines, pick, picked, type Machine } from './live'
+import { arts, classLabel, gameReach, hasPictures, listError, loadArt, loadMachines, machineStand, machines, pick, picked, type Machine } from './live'
 
 const only = state<'art' | 'all'>('art')
 
@@ -41,7 +41,11 @@ function RulesLine({ id }: { id: string }) {
   return <>{a.value && <span class={a.value.rules ? 'pass' : 'pass n'}>{a.value.rules ? 'Own art rules' : 'No art rules yet'}{a.value.example ? ' · example game' : ''}</span>}</>
 }
 
-const standing = (m: Machine) => (m.locked ? 'Needs its private pack' : m.why === 'No builder yet' ? 'No builder yet' : m.proven.length ? `Proven: ${m.proven[0]}` : 'Not proven yet')
+/** The machine's line: KEEL's own proof of it, never the open game's. */
+const standing = (m: Machine) => {
+  const st = machineStand(m)
+  return `This machine: ${st.builds}${st.proof ? `, proven by KEEL's own test (${st.proof})` : ', not proven yet'}`
+}
 
 export function Grid() {
   onMount(() => { loadMachines() })
@@ -64,8 +68,8 @@ export function Grid() {
               <div class="im">{hasPictures(m.cls) && !m.locked ? <Thumb id={m.id} /> : <span class="dim3">{m.locked ? 'Private pack' : 'No pictures yet'}</span>}</div>
               <div class="m">
                 <span class="nm">{m.label}<span class="mono dim3">{classLabel[m.cls] ?? m.cls}</span></span>
-                <span class="dim">{m.elsewhere ? 'Builds on the PC' : m.ready ? 'Builds here' : m.why}</span>
-                <span class={m.proven.length ? 'pass' : 'pass n'}>{standing(m)}</span>
+                {gameReach(m) && <span class={gameReach(m)!.ok ? 'pass' : 'pass n'} data-testid={`card-game-${m.id}`} title={gameReach(m)!.long}>{gameReach(m)!.short}</span>}
+                <span class="dim" data-testid={`card-machine-${m.id}`} title={standing(m)}>{standing(m)}</span>
                 {hasPictures(m.cls) && !m.locked && <RulesLine id={m.id} />}
               </div>
             </button>

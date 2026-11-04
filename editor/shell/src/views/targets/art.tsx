@@ -3,7 +3,7 @@
 import { derived, effect, onMount, state } from 'weft'
 import { status, ipc } from '../../store'
 import { drawMesh, paint, type Look, type Mesh, type Picture, type Side } from './draw'
-import { arts, classLabel, hasPictures, loadArt, loadMachines, machines, pick, picked, type Art, type Machine } from './live'
+import { arts, classLabel, gameReach, hasPictures, loadArt, loadMachines, machineStand, machines, pick, picked, type Art, type Machine } from './live'
 
 const compare = state<'both' | 'before' | 'after'>('both')
 const mb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`)
@@ -116,25 +116,35 @@ function Standing({ m }: { m: Machine }) {
     status.value = r?.error ? `Couldn't install for ${m.label}: ${r.error}` : `Installed what ${m.label} needs`
     loadMachines()
   }
+  const reach = derived(() => gameReach(m)), st = derived(() => machineStand(m))
   return (
     <div class="ma-stand" data-testid="art-standing">
-      <div class="sec"><span>Where it stands</span></div>
+      {reach.value && (
+        <>
+          <div class="sec"><span>This game</span></div>
+          <ul class="ma-list" data-testid="art-game">
+            <li class={reach.value.ok ? '' : 'ma-ask'}>{reach.value.long}</li>
+            {!reach.value.ok && m.example && <li>See how in KEEL's <span class="mono">{m.example}</span>.</li>}
+          </ul>
+        </>
+      )}
+      <div class="sec"><span>This machine</span></div>
       <ul class="ma-list">
-        <li data-testid="art-build">{m.locked ? 'Needs its private pack to build.' : m.elsewhere ? 'Builds on the PC.' : m.ready ? 'Builds on this computer.' : m.why}</li>
+        <li data-testid="art-build">{st.value.builds}.</li>
         {m.need.length > 0 && (
           <li>
             Needs {m.need.map((x) => x.name).join(' and ')}, which KEEL can fetch.{' '}
             <button class="btn" data-testid="art-install" disabled={installing.value} onClick={install}>{installing.value ? 'Installing…' : `Install · ${mb(m.need.reduce((a, x) => a + x.bytes, 0))}`}</button>
           </li>
         )}
-        {m.emulator && <li>{m.emulator.exe ? `Plays here in ${m.emulator.name}.` : m.emulator.fetch ? `Play gets ${m.emulator.fetch.name} the first time.` : `${m.emulator.why || 'Nothing plays this here yet'}, so Build makes the file only.`}</li>}
+        {m.emulator && <li>{m.viewport ? 'Its builds play here, in the viewport.' : m.emulator.exe ? `Its builds play here in ${m.emulator.name}.` : m.emulator.fetch ? `Play gets ${m.emulator.fetch.name} the first time.` : `${m.emulator.why || 'Nothing plays its builds here yet'}, so Build makes the file only.`}</li>}
         {m.testerFiles.map((f) => (
           <li key={f.file} class={f.have ? '' : 'ma-ask'} data-testid={`art-file-${f.file}`}>
             {f.have ? `Has your ${f.file}.` : <>Its emulator test needs <b>{f.file}</b>, from your own console. Only you can supply it: KEEL never downloads it, and it stays on this computer. Put it at <span class="mono">{m.testerFolder}/{f.file}</span>.{' '}
               <button class="btn ghost" data-testid="art-files-open" onClick={() => ipc.invoke('tester-folder-open', m.id, f.file)}>Open the folder</button></>}
           </li>
         ))}
-        {m.proven.length > 0 ? m.proven.map((p) => <li key={p} class="ma-ok">Proven: {p}.</li>) : <li class="dim3">Not proven on an emulator yet.</li>}
+        {m.proven.length > 0 ? m.proven.map((p) => <li key={p} class="ma-ok">Proven by KEEL's own test: {p}.</li>) : <li class="dim3">KEEL hasn't proven it on an emulator yet.</li>}
       </ul>
     </div>
   )

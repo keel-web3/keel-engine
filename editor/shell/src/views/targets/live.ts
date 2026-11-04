@@ -8,7 +8,7 @@ export type Need = { name: string; bytes: number; role: string }
 export type Machine = {
   id: string; label: string; cls: string; section: string | null; sections: string[] | null; sectionNote: string | null; ready: boolean; why: string; on: boolean; locked: boolean; elsewhere: boolean; noBlock: boolean
   need: Need[]; emulator: { name: string; exe: string; fetch?: { name: string; bytes: number }; why?: string } | null; viewport?: boolean; viewportWhy?: string | null; proven: string[]; tester: string | null
-  testerFiles: { file: string; have: boolean }[]; testerFolder: string | null
+  testerFiles: { file: string; have: boolean }[]; testerFolder: string | null; era: string | null; example: string | null
 }
 export type Art = {
   target: string; label: string; class: string; rules: boolean; sections?: string[]; sectionNote?: string; shown?: boolean; entry: string; example: boolean; reason?: string
@@ -55,6 +55,31 @@ export async function loadArt(id: string, again = false) {
   arts.value = { ...arts.value, [id]: 'loading' }
   const a = await ipc.invoke('art-get', id)
   arts.value = { ...arts.value, [id]: a }
+}
+
+/** A section as the game wrote it: `target gbc`, or a shared `where` one. */
+const sectionName = (x: string) => (x.startsWith('where ') ? `a shared \`${x}\` section` : `\`target ${x}\``)
+/** Whether the open game reaches a machine. It's the game's own answer, kept apart from what KEEL has proven of the
+ *  machine: a machine KEEL builds for still gets nothing of a game with no section for its cut. Null with no game. */
+export function gameReach(m: Machine): { ok: boolean; short: string; long: string } | null {
+  if (m.sections === null) return null
+  if (!m.section) return { ok: true, short: 'This game: goes as written', long: 'This game goes to it as written. Machines this big need no section of their own.' }
+  if (m.noBlock) return {
+    ok: false,
+    short: `This game: not cut for ${m.era} machines yet`,
+    long: `This game isn't cut for ${m.era} machines yet, so nothing of it reaches ${m.label}. Add a \`target ${m.section}\` section, or \`target ${m.id}\` for ${m.label} alone.`,
+  }
+  return { ok: true, short: 'This game: cut for it', long: `This game is cut for it by ${m.sections.map(sectionName).join(' and ')}.` }
+}
+/** What KEEL can do for the machine, whatever game is open: its builder, its tools, and the proof from KEEL's own tests. */
+export function machineStand(m: Machine): { builds: string; proof: string | null } {
+  const builds = m.locked ? 'Needs its private pack to build'
+    : m.why === 'No builder yet' ? 'KEEL has no builder for it yet'
+    : m.need.length ? `KEEL builds for it once ${m.need.map((x) => x.name).join(' and ')} ${m.need.length > 1 ? 'are' : 'is'} installed`
+    : m.elsewhere ? 'KEEL builds for it on the PC'
+    : m.ready || m.noBlock ? 'KEEL builds for it on this computer'
+    : m.why
+  return { builds, proof: m.proven[0] ?? null }
 }
 
 /** The 8 and 16-bit and early 3D classes are the ones art rules are written for so far. */

@@ -114,7 +114,7 @@ const mb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} MB
 /** Under a target that's on: why it can't play yet, what to install, where it builds, and what it plays in. */
 function Note({ t }: { t: Target }) {
   const total = () => t.need.reduce((a, x) => a + x.bytes, 0)
-  const where = () => t.viewport ? 'Plays here, in the viewport' : !t.emulator ? '' : t.emulator.exe ? `Plays in ${t.emulator.name}` : t.emulator.fetch ? `Play gets ${t.emulator.fetch.name}${t.emulator.fetch.bytes ? ` (${mb(t.emulator.fetch.bytes)})` : ''} the first time` : `${t.emulator.why || 'Nothing plays this here yet'}, so Build makes the file only`
+  const where = () => t.noBlock ? '' : t.viewport ? 'Plays here, in the viewport' : !t.emulator ? '' : t.emulator.exe ? `Plays in ${t.emulator.name}` : t.emulator.fetch ? `Play gets ${t.emulator.fetch.name}${t.emulator.fetch.bytes ? ` (${mb(t.emulator.fetch.bytes)})` : ''} the first time` : `${t.emulator.why || 'Nothing plays this here yet'}, so Build makes the file only`
   return (
     <div class="pm-note" data-target={t.id} data-testid={`note-${t.id}`}>
       {!t.ready && <div class="pm-why">{t.why}</div>}

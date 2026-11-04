@@ -76,6 +76,8 @@ function playerFor(t) {
 const needsBlock = (cls) => cls !== 'modern-gpu' && cls !== 'browser'
 // KEEL's own games with each class's section, shown when the project's game doesn't have one yet.
 const exampleFor = { tiles8: 'gbc_game.mol', tiles16: 'gbc_game.mol', early3d: 'early3d_game.mol', fixedgpu: 'early3d_game.mol', earlyshaders: 'early3d_game.mol' }
+// Each cut's machines in a few words, for "not cut for … yet".
+const eraOf = { tiles8: '8-bit tile', tiles16: '16-bit tile', early3d: 'early 3D', fixedgpu: 'fixed-GPU 3D', earlyshaders: 'early shader' }
 
 function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell, log = () => {} }) {
   let list = null // `molten targets ENTRY`, read again when the game's files change
@@ -171,6 +173,8 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         section: t.section ?? null,
         sections: t.sections ?? null,
         sectionNote: t.sectionNote ?? null,
+        era: t.section ? eraOf[t.section] ?? t.section : null,
+        example: exampleFor[t.section] ?? null,
         viewport: !!t.viewport && !(emulators[t.tester]?.env && process.env[emulators[t.tester].env]), // a named emulator means its window
         viewportWhy: t.viewportWhy ?? null,
         ...state(t),
@@ -188,7 +192,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     const out = { need: need.map((x) => ({ name: `${x.name} ${x.version}`, bytes: x.bytes, role: x.role })), elsewhere, emulator: emu, noBlock: !!t.section && !t.sections?.length }
     if (t.locked) return { ...out, ready: false, why: 'Needs its private pack' }
     if (t.builder === 'none') return { ...out, ready: false, why: 'No builder yet' }
-    if (out.noBlock) return { ...out, ready: false, why: `The game has no \`target ${t.section}\` section yet (or \`target ${t.id}\` for ${t.label} alone)` }
+    if (out.noBlock) return { ...out, ready: false, why: `This game isn't cut for ${eraOf[t.section] ?? t.section} machines yet: add a \`target ${t.section}\` section (or \`target ${t.id}\` for ${t.label} alone)` }
     if (need.length) return { ...out, ready: false, why: `Needs ${need.map((x) => x.name).join(' and ')} installed` }
     if (t.present === 'missing') {
       const manual = tools.find((x) => x.state === 'unpinned')
