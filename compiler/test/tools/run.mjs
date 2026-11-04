@@ -20,6 +20,8 @@ const check = (name, condition, why = 'not as expected') => {
 
 rmSync(scratch, { recursive: true, force: true })
 mkdirSync(scratch, { recursive: true })
+// molten's own writes go to the activity log (M14): here, never the person's.
+process.env.KEEL_ACTIVITY_DIR = join(scratch, 'activity')
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 // --- Small archives, as a release would hold them. ---
@@ -148,6 +150,9 @@ const leftovers = (folder) => (existsSync(join(scratch, folder, '.partial')) ? r
   check('targets says it\'s installed', after.installed === true && after.downloadBytes === 0 && after.testerReady === true && after.tools.find((t) => t.role === 'tester').dir === join(scratch, 'a/faketester/2'), JSON.stringify(after))
   const again = await molten('a', ['tools', 'install', 'fake', '--json'])
   check('a second install fetches nothing', again.code === 0 && events(again.out).filter((e) => e.event === 'skip' && e.state === 'installed').length === 2 && hits.get('fakekit.tar.gz') === 1, again.out)
+  const logged = existsSync(join(scratch, 'activity')) ? readdirSync(join(scratch, 'activity')).flatMap((f) => lines(readFileSync(join(scratch, 'activity', f), 'utf8'))).map((l) => JSON.parse(l)) : []
+  const installs = logged.filter((l) => l.kind === 'run' && l.text === 'tools install fake')
+  check('an install says so in the activity log, with the tools folder', installs.length === 2 && installs.every((l) => l.files.length === 1 && l.files[0].endsWith('build/test/tools/a')), JSON.stringify(logged).slice(0, 600))
   const listed = JSON.parse((await molten('a', ['tools', 'list', '--json'])).out)
   check('list shows what\'s installed and for what', listed.tools.length === 2 && listed.tools.find((t) => t.id === 'fakekit').usedBy.includes('fake'), JSON.stringify(listed))
   const text = await molten('a', ['tools', 'list', 'fake'])
