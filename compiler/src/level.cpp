@@ -30,6 +30,13 @@ namespace fs = std::filesystem;
 
 namespace molten {
 
+LJ::LJ() noexcept = default;
+LJ::LJ(const LJ&) = default;
+LJ::LJ(LJ&&) noexcept = default;
+LJ& LJ::operator=(const LJ&) = default;
+LJ& LJ::operator=(LJ&&) noexcept = default;
+LJ::~LJ() = default;
+
 std::string diagnostic_json(const Diagnostic& d, const std::string& file, const char* severity);
 void print_diagnostic(const Diagnostic& d, const std::string& file);
 

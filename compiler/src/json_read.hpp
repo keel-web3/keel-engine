@@ -7,6 +7,14 @@
 namespace molten {
 
 struct JsonValue {
+  // Define these after JsonValue is complete, for the recursive object fields.
+  JsonValue() noexcept;
+  JsonValue(const JsonValue&);
+  JsonValue(JsonValue&&) noexcept;
+  JsonValue& operator=(const JsonValue&);
+  JsonValue& operator=(JsonValue&&) noexcept;
+  ~JsonValue();
+
   enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
   bool yes = false;
   std::string text;  // A string, or a number as spelled.
