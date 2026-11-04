@@ -125,7 +125,7 @@ const std::vector<Def>& defs(Kind k) {
   static const std::vector<Def> image = {
       {"weight", 'e', "core", "core|faithful|close|loose|extra", 0, 0}, {"filter", 'e', "nearest", "nearest|linear", 0, 0},
       {"mips", 'b', "false", "", 0, 0}, {"colour", 'e', "auto", "auto|rgba|indexed", 0, 0}, {"colours", 'i', "0", "", 0, 256},
-      {"palette", 'e', "auto", "auto|rgba|rgb555|nes|dmg|sms|gg", 0, 0}, {"atlas", 's', "", "", 0, 0}};
+      {"palette", 'e', "auto", "auto|rgba|rgb555|nes|dmg|mono|sms|gg", 0, 0}, {"atlas", 's', "", "", 0, 0}};
   static const std::vector<Def> model = {
       {"weight", 'e', "core", "core|faithful|close|loose|extra", 0, 0}, {"scale", 'n', "1", "", 0, 0}, {"up", 'e', "y", "y|z", 0, 0},
       {"keep.mesh", 'b', "true", "", 0, 0}, {"keep.skin", 'b', "true", "", 0, 0}, {"keep.animations", 'b', "true", "", 0, 0},
@@ -544,7 +544,8 @@ void make_image(const Source& s, Output& o) {
     bool moved = false;
     for (size_t i = 0; i < im.rgba.size(); i += 4) {
       art::Rgb from{im.rgba[i], im.rgba[i + 1], im.rgba[i + 2]};
-      art::Rgb to = art::machine_rgb(palette, art::machine_code(palette, from));
+      const std::string model = palette == "mono" ? "dmg" : palette;  // A target's `mono` is the DMG's four greens.
+      art::Rgb to = art::machine_rgb(model, art::machine_code(model, from));
       if (to != from) moved = true;
       for (int k = 0; k < 3; k += 1) im.rgba[i + size_t(k)] = uint8_t(to[size_t(k)]);
     }
