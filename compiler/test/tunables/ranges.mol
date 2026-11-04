@@ -1,0 +1,37 @@
+// Tunable ranges: SEED is read as a value in `SEED + 1` and `SEED * 31 + next`, so the compiler proved those fit in u32
+// from 7 alone. A play build checks them again for a range of values and lets `v` move SEED inside the widest that holds.
+// CAP ends a range type and walk's frames cut the art, so they stay fixed.
+module seeded
+
+event begin { seed: u32 }
+
+const SEED: u32 = 7
+const CAP: i32 = 50
+
+anim walk on Rock { frames: 4, view: eight }
+
+kind Rock {
+  key id: u32
+  in seed: u32
+
+  var pilot: u32 = 0
+  var hops: int in 0..CAP saturates = 0
+  var frames: i32 = 0
+
+  rule hop {
+    pilot = pilot * 3 + seed
+    hops = hops + 1
+    frames = walk_frames
+  }
+}
+
+state play {
+  var started: bool = false
+  var next: u32 = 1
+
+  rule begin when !started {
+    spawn Rock { id: 1, seed: SEED + 1 }
+    spawn Rock { id: 2, seed: SEED * 31 + next }
+    started = true
+  }
+}

@@ -89,6 +89,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   if (load_project({entry}, project, diags)) check_project(project, diags);
   Items items = all_errors(project, diags);
   if (!items.empty()) return report(items, json, "error", false);
+  // A play build checks its folded consts again as ranges first: what's lowered then holds across them.
+  TunePlan plan;
+  if (play) plan = plan_tunables(project, {entry}, &diags);
   out.deterministic = project.determinism.value;
   Module* module = nullptr;
   for (auto& m : project.modules) {
@@ -101,8 +104,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   Reached reached = reach_from(project, *module, !holds);
   reached.tools = true;
   reached.probe = probe;
-  TunePlan plan;
-  if (play) plan = plan_tunables(project), reached.tune = &plan;
+  if (play) reached.tune = &plan;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   lower_all(project, reached, order, lowered);

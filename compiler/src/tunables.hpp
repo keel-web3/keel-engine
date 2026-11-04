@@ -1,5 +1,6 @@
 // A play build's tunables: each top-level number const whose value the compiler doesn't need fixed is read at run time, so
 // `v NAME VALUE` on the editor link reaches a playing game without a rebuild. MOLTEN.md, "Tuning a playing game".
+// One the compiler proved things from is tunable too, inside the values every one of those proofs was checked again for.
 // A shipping build never asks for any of this, so its bytes are what they were.
 #pragma once
 #include <map>
@@ -13,14 +14,24 @@ namespace molten {
 
 struct LoweredCpp;
 
+// A whole-number const the compiler proved things from, and the values every one of those proofs holds for.
+struct Proven {
+  Bounds range;
+  std::string below, above;  // What breaks past each end, as `file:line: what it checks`. Empty at the type's own end.
+};
+
 // Which consts a play build reads at run time.
 struct TunePlan {
   std::set<const Decl*> tunable;  // Read from the tunables table, so `v` changes them.
   std::set<const Decl*> retuned;  // Worked out again at a fresh start: the tunables, and every const that reads one.
   std::map<const Decl*, std::string> fixed;  // A number const that isn't tunable, and why. Only `v`'s refusal says it.
+  std::map<const Decl*, Proven> proven;      // A tunable the compiler worked a proof out from: `v` keeps inside its range.
 };
 
-TunePlan plan_tunables(const Project& project);
+// With `paths`, the files `project` was loaded from with no errors in `checked`, each whole-number const a proof was worked
+// out from is checked again as a range of values, and is tunable inside the widest one every proof holds for. `project` is
+// then the one checked with those ranges, so what's lowered from it holds for any value in them. Without, those stay fixed.
+TunePlan plan_tunables(Project& project, const std::vector<std::string>& paths = {}, const Diagnostics* checked = nullptr);
 
 // One tunable or fixed const as a build lists it, in source order.
 struct TuneItem {
@@ -28,6 +39,7 @@ struct TuneItem {
   const Module* module = nullptr;
   std::string key;  // module.NAME, as `v` and the tape name it
   std::string why;  // Empty for a tunable; for a fixed const, why it's fixed.
+  const Proven* proven = nullptr;  // A tunable whose range is narrower than its type's, or null.
 };
 
 // The tunables and fixed number consts among `lowered`, the consts this build has, module by module in `order`.

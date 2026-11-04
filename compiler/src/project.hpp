@@ -72,6 +72,23 @@ struct WeightUse {
   std::string used;  // The used piece's path.
 };
 
+// What a range check said when a const was read as a range rather than its value. tunables.cpp asks.
+struct RangeBreak {
+  Span at;
+  std::string why;       // What it checks, as `v`'s refusal says it.
+  bool narrows = false;  // `fits` is how far the const under search goes with this check holding.
+  Bounds fits;
+};
+
+// A play build's search for how far a folded const can move: the checker reads each const in `ranges` as every value
+// in its range, and notes each check that doesn't hold for all of them.
+struct RangeProbe {
+  std::map<const Decl*, Bounds> ranges;
+  const Decl* searching = nullptr;  // The const whose range is being found. Each break says how far it could go.
+  Exact value = 0;                  // Its own value, which every range it gets holds.
+  std::vector<RangeBreak> breaks;
+};
+
 struct Project {
   std::string target;        // The target applied, or empty.
   Determinism determinism;   // molten.json's "deterministic", for the machine this build is for. load_project sets it.
@@ -91,6 +108,8 @@ struct Project {
   // Filled by the checker: each whole-number const whose value a fold read, for a range, a proof or a check. A play build
   // keeps these folded, since what was proved holds for that value only.
   std::set<const Decl*> folded_consts;
+  std::map<const Decl*, Exact> folded_values;  // Each const's value, as a fold worked it out.
+  RangeProbe* probe = nullptr;                 // Set before checking, for a play build's range search. Null otherwise.
   std::vector<SourceFile> files;
   std::vector<std::unique_ptr<Module>> modules;
   std::unique_ptr<Types> types;
