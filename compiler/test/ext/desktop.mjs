@@ -107,11 +107,11 @@ const rowsAt = async (app) => {
 const liveRows = await rowsAt(a), bakedRows = await rowsAt(b)
 check('desktop: live, the feed gives the same rows at the same tick as built in', liveRows?.tick === 60 && JSON.stringify(liveRows.rows) === JSON.stringify(bakedRows?.rows), JSON.stringify([liveRows, bakedRows]))
 // Unit 2 at tick 60: the level is 64 by 48, and Unit 2 walks from x 56 at a quarter a tick, so it's past the edge. The game
-// draws no units of its own (objects gives them no pos): the box is where the row is, off the map.
+// draws no units of its own; objects still exposes the row's position, where its debug box goes, off the map.
 const unit2 = liveRows?.rows?.find((r) => r.id === 'Unit#2')
 check('desktop: Unit#2 is at x 71 at tick 60, past the level\'s 64: off the map, where its box is drawn', unit2?.x === 71 && unit2.y === 40, JSON.stringify(unit2))
 const objects = parse(await say(a, 'objects', /^objects /))
-check('desktop: and the game draws no unit of its own to compare with: objects gives Unit#2 no pos', objects?.objects?.find((o) => o.id === 'Unit#2')?.pos === null, JSON.stringify(objects?.objects?.find((o) => o.id === 'Unit#2'))?.slice(0, 200))
+check('desktop: objects gives Unit#2 the position reported by its feed', JSON.stringify(objects?.objects?.find((o) => o.id === 'Unit#2')?.pos) === JSON.stringify([unit2?.x, unit2?.y, 0]), JSON.stringify(objects?.objects?.find((o) => o.id === 'Unit#2'))?.slice(0, 200))
 const gone = parse(await say(a, 'ext unload keel.skirmish-debug', /^(ext \{|Refused ext)/))
 const after = await still(a)
 check('desktop: ext unload, and the pixels are the ones before it loaded', gone?.unloaded === true && Buffer.compare(pixels(after), pixels(off0)) === 0, JSON.stringify(gone))
@@ -153,7 +153,7 @@ check('desktop: the crate\'s box is drawn', lm?.loaded === true && x1 >= 0, JSON
 await say(m, 'view off crates', /^view \{"frame": \d+, "name": "crates", "on": false/)
 await still(m)
 const pick = parse(await say(m, `? ${cx} ${cy}`, /^at /))
-check('desktop: `?` at the middle of the crate\'s box picks the shape placed on the crate\'s spot', pick?.id === 'shape#post', JSON.stringify(pick)?.slice(0, 300))
+check('desktop: `?` at the middle of the crate\'s box picks the shape placed on the crate\'s spot', pick?.object === 'shape#post' && pick.table === 'shape' && pick.row === 0, JSON.stringify(pick)?.slice(0, 300))
 await m.close()
 writeFileSync(join(dir, 'transcript.txt'), transcript.join('\n') + '\n')
 console.log(`${passed} passed, ${failed} failed`)
