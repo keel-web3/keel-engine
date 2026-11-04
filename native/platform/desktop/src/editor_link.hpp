@@ -38,6 +38,8 @@
 //                A level place (NAME.level.json beside the entry) is taken as `level FILE` takes it, and goes to its tick 0
 //   edit on, cam ..., objects, sel ID   the Scene: the game held at tick 0 and drawn from an editor camera, its objects and
 //                a selection's outline (editor_scene.hpp has each line and its reply)
+//   cams, cam use|set|blend   the game's own cameras (M16): list them, look through one, tune one, preview a blend
+//                (editor_cameras.hpp has each line and its reply)
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
 // class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
@@ -118,7 +120,7 @@ class Link {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(places_, {});
   }
-  /** The Scene's lines since the last call (editor_scene.hpp), whole: edit, cam, objects and sel. */
+  /** The Scene's lines since the last call (editor_scene.hpp), whole: edit, cam, cams, objects and sel. */
   std::vector<std::string> scene() {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(scene_, {});
@@ -242,7 +244,7 @@ class Link {
           while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
           std::lock_guard<std::mutex> l(lock_);
           places_.push_back(name);
-        } else if (kind == "edit" || kind == "cam" || kind == "objects" || kind == "sel") {
+        } else if (kind == "edit" || kind == "cam" || kind == "cams" || kind == "objects" || kind == "sel") {
           // The Scene's lines (EU, editor_scene.hpp), whole, in order: the host answers each in a frame.
           std::string rest;
           std::getline(std::cin, rest);
