@@ -2455,7 +2455,8 @@ int run_build_ts(const Args& a) {
   std::string error;
   if (!write_ts_run(lowered, a.out, "", error)) return tool_error(Code::MOL0603, a.out, error, a.json);
   if (a.play) std::ofstream(fs::path(a.out) / "tunables.json", std::ios::binary) << tunables;
-  if (a.json) std::puts("{\"ok\":true,\"diagnostics\":[]}");
+  if (a.json) std::printf("{\"ok\":true,\"diagnostics\":[%s]}\n", notices_json(false).c_str());
+  else print_notices();
   return 0;
 }
 
@@ -2490,8 +2491,8 @@ int run_build_browser(const Args& a) {
   out.set("ok").yes = true;
   out.set("rom") = json_text((dir / "index.html").string());
   out.set("romBytes") = json_number(bytes);
-  if (a.json) std::puts(write_json(out).c_str());
-  else std::printf("%s: %lld bytes, no WASM\n", (dir / "index.html").c_str(), bytes);
+  if (a.json) std::puts(with_notices(write_json(out)).c_str());
+  else std::printf("%s: %lld bytes, no WASM\n", (dir / "index.html").c_str(), bytes), print_notices();
   return 0;
 }
 

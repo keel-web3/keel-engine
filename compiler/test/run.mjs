@@ -90,7 +90,10 @@ for (const code of only ? [only] : codes) {
     }
     const hits = found.filter((d) => d.code === code)
     const others = found.filter((d) => d.code !== code)
-    check(name + ' fails', result.code !== 0, 'exit code 0')
+    // A notice (MOL0807's upgrade waiting) is reported and never changes the exit code.
+    const notice = hits.length > 0 && hits.every((d) => d.severity === 'notice')
+    if (notice) check(name + ' is a notice: it exits 0', result.code === 0, `exit code ${result.code}`)
+    else check(name + ' fails', result.code !== 0, 'exit code 0')
     check(name + ' reports it', hits.length > 0, JSON.stringify(found.map((d) => `${d.code}:${d.span.line}`)))
     check(name + ' reports only it', others.length === 0, JSON.stringify(others.map((d) => `${d.code}:${d.span.line}`)))
     if (want[2]) check(name + ' on its line', hits.some((d) => d.span.line === Number(want[2])), JSON.stringify(hits.map((d) => d.span.line)))
@@ -2606,6 +2609,63 @@ if (!fast) {
   check('levels: a taken level says so', said.filter((l) => l === 'Took the level: it plays from tick 0 at the next g').length === 2, said.join('\n'))
   const web = drive(process.execPath, ['--no-warnings', join(here, 'levels/drive.mjs'), join(dir, 'ts')], dir)
   check('levels: TS level_set gives the same digests and lines as C++', JSON.stringify(web) === JSON.stringify(said), JSON.stringify([web, said]))
+
+  // A newer generator in the catalog is a notice: the level builds as it was saved, and only `level upgrade` moves it.
+  const engineAt = (name, flora, kept) => {
+    const root = join(dir, name)
+    for (const m of ['biome', 'flora', 'terrain']) {
+      mkdirSync(join(root, 'packages', m), { recursive: true })
+      let g = readFileSync(join(compiler, '..', 'packages', m, 'generators.json'), 'utf8')
+      if (m === 'flora' && kept) g = g.replace('"params": [', `"kept": [{"version": "${kept}"}],\n      "params": [`)
+      writeFileSync(join(root, 'packages', m, 'generators.json'), g)
+    }
+    mkdirSync(join(root, 'packages/biome/src'), { recursive: true })
+    copyFileSync(join(compiler, '../packages/biome/src/biomes.ts'), join(root, 'packages/biome/src/biomes.ts'))
+    const cat = JSON.parse(readFileSync(join(compiler, '../catalog/catalog.json'), 'utf8'))
+    cat.modules = cat.modules.filter((m) => ['keel/biome', 'keel/flora', 'keel/terrain'].includes(m.id)).map((m) => (m.id === 'keel/flora' ? { ...m, version: flora } : m))
+    mkdirSync(join(root, 'catalog'), { recursive: true })
+    writeFileSync(join(root, 'catalog/catalog.json'), JSON.stringify(cat, null, 2))
+    cpSync(join(compiler, 'examples/skirmish'), join(root, 'game'), { recursive: true })
+    return join(root, 'game')
+  }
+  const was = engineAt('engine-was', '0.1.0')
+  const bumped = engineAt('engine-bumped', '0.2.0', '0.1.0')
+  const lost = engineAt('engine-lost', '0.2.0')
+  const outputs = (game, tag) => {
+    const out = {}
+    for (const [target, play] of [['cpp', false], ['cpp', true], ['ts', false], ['ts', true], ['browser', false]]) {
+      const at = join(dir, `out-${tag}-${target}${play ? '-play' : ''}`)
+      const r = run('build', '--target', target, ...(play ? ['--play'] : []), join(game, 'skirmish.mol'), '-o', at, '--json')
+      out[`${target}${play ? '-play' : ''}`] = { status: r.status, diagnostics: json(r)?.diagnostics, files: files(at) }
+    }
+    return out
+  }
+  const before7 = outputs(was, 'was'), after7 = outputs(bumped, 'bumped')
+  check('levels: an old pin builds byte for byte as before the catalog moved on, on every target', Object.keys(before7).every((t) => before7[t].status === 0 && after7[t].status === 0 && before7[t].files === after7[t].files), JSON.stringify(Object.keys(before7).map((t) => [t, before7[t].status, after7[t].status, before7[t].files === after7[t].files])))
+  check('levels: each build says an upgrade waits, as a notice', Object.values(after7).every((o) => o.diagnostics?.length === 1 && o.diagnostics[0].code === 'MOL0807' && o.diagnostics[0].severity === 'notice') && Object.values(before7).every((o) => (o.diagnostics ?? []).length === 0), JSON.stringify(after7['cpp'].diagnostics))
+  const checked = run('check', join(bumped, 'skirmish.mol'), '--json'), checkedText = run('check', join(bumped, 'skirmish.mol'))
+  check('levels: check exits 0 with the notice, in JSON and text', checked.status === 0 && json(checked)?.ok === true && json(checked)?.diagnostics?.[0]?.severity === 'notice' && checkedText.status === 0 && /: notice: MOL0807: skirmish\.level\.json:\d+: generator north_woods is keel\/flora:scatter version 0\.1\.0, and 0\.2\.0 is out/.test(checkedText.stdout), checked.stdout + checkedText.stdout)
+  const levelChecked = run('level', 'check', join(bumped, 'skirmish.level.json'), '--json')
+  check('levels: level check exits 0 with the notice', levelChecked.status === 0 && json(levelChecked)?.diagnostics?.some((d) => d.code === 'MOL0807' && d.severity === 'notice'), levelChecked.stdout)
+  const gone = run('check', join(lost, 'skirmish.mol'), '--json')
+  check('levels: a pin nothing keeps is an error, MOL0807', gone.status === 1 && json(gone)?.diagnostics?.some((d) => d.code === 'MOL0807' && d.severity === 'error' && d.message.includes('nothing can make it')), gone.stdout)
+  const pinned = readFileSync(join(bumped, 'skirmish.level.json'), 'utf8')
+  const bumpedFiles = files(bumped)
+  const up = json(spawnSync(bin, ['level', 'upgrade', '--entry', 'skirmish.mol', '--json'], { encoding: 'utf8', cwd: bumped, env: { ...process.env, MOLTEN_PATH: '' } }))
+  const upgraded = readFileSync(join(bumped, 'skirmish.level.json'), 'utf8')
+  check('levels: level upgrade changes only the pin', up?.ok === true && up.changed === true && upgraded === pinned.replace('"version": "0.1.0", "seed": 7', '"version": "0.2.0", "seed": 7') && upgraded !== pinned, JSON.stringify(up))
+  check('levels: and answers a pin as its inverse', JSON.stringify(up?.inverse) === JSON.stringify({ op: 'pin', versions: { north_woods: '0.1.0' } }), JSON.stringify(up?.inverse))
+  check('levels: an upgraded level has no notice', json(run('check', join(bumped, 'skirmish.mol'), '--json'))?.diagnostics?.length === 0)
+  const back = edit(up?.inverse ?? {}, join(bumped, 'skirmish.level.json'))
+  check('levels: the pin gives back the file exactly', back?.ok === true && files(bumped) === bumpedFiles, JSON.stringify(back))
+  const one = json(run('level', 'upgrade', join(bumped, 'skirmish.level.json'), '--gen', 'north_woods', '--json'))
+  const none = json(run('level', 'upgrade', join(bumped, 'skirmish.level.json'), '--json'))
+  check('levels: upgrade --gen ID upgrades that one, and then there is nothing left to', one?.ok === true && one.changed === true && none?.ok === true && none.changed === false && JSON.stringify(none.inverse) === '{"op":"pin","versions":{}}', JSON.stringify([one, none]))
+  check('levels: upgrade refuses a generator that isn\'t placed, and changes nothing', json(run('level', 'upgrade', join(bumped, 'skirmish.level.json'), '--gen', 'nope', '--json'))?.diagnostics?.[0]?.code === 'MOL0805')
+  const lostUp = json(run('level', 'upgrade', join(lost, 'skirmish.level.json'), '--json'))
+  check('levels: a level whose pin can\'t be found upgrades out of it', lostUp?.ok === true && run('check', join(lost, 'skirmish.mol'), '--json').status === 0, JSON.stringify(lostUp))
+  const palette7 = json(run('level', 'palette', '--entry', join(bumped, 'skirmish.mol'), '--json'))
+  check('levels: the palette lists the versions a generator keeps', JSON.stringify(palette7?.generators?.find((g) => g.id === 'keel/flora:scatter')?.kept) === '["0.1.0"]', JSON.stringify(palette7?.generators?.find((g) => g.id === 'keel/flora:scatter')))
 
   // A shipping build has no link, and a game with no level is as it was: the tunables goldens above hold that.
   const ship = build('--target', 'cpp', entry, '-o', join(dir, 'ship'))

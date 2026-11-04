@@ -870,7 +870,20 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
       bad(g.line, name + " is " + g.gen + ", and the catalog's palette has no generator by that name: `molten level palette` lists them", Code::MOL0806);
       return;
     }
-    if (g.version != info->version) bad(g.line, name + " is " + g.gen + " version " + g.version + ", and the palette has version " + info->version + ": upgrading is an edit, `set-field version`", Code::MOL0807);
+    // The version it was saved with: the catalog's, or one generators.json keeps. That one builds as saved, and an upgrade waits.
+    const std::vector<GenParam>* params = &info->params;
+    if (g.version != info->version) {
+      const GenKept* kept = nullptr;
+      for (const GenKept& k : info->kept) {
+        if (k.version == g.version) kept = &k;
+      }
+      if (kept == nullptr) {
+        bad(g.line, name + " is " + g.gen + " version " + g.version + ", which neither the catalog (" + info->version + ") nor " + info->module + "'s generators.json \"kept\" has, so nothing can make it: `molten level upgrade` moves it to " + info->version, Code::MOL0807);
+        return;
+      }
+      if (!kept->same_params) params = &kept->params;
+      out.push_back({Code::MOL0807, g.line, name + " is " + g.gen + " version " + g.version + ", and " + info->version + " is out: it builds as saved, and `molten level upgrade --gen " + (terrain ? "terrain" : g.id) + "` moves it", true});
+    }
     if (info->scatter && g.region.empty()) bad(g.line, name + ": " + g.gen + " scatters over a region, with a density", Code::MOL0803);
     if (info->scatter && g.density.kind == LJ::Null) bad(g.line, name + ": " + g.gen + " scatters, so it has a \"density\": how many per 32x32 cells", Code::MOL0803);
     if (!info->scatter && g.density.kind != LJ::Null) bad(g.line, name + ": " + g.gen + " doesn't scatter, so it has no density", Code::MOL0803);
@@ -878,7 +891,7 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
     std::set<std::string> given;
     for (const auto& [p, value] : g.params) {
       const GenParam* param = nullptr;
-      for (const GenParam& q : info->params) {
+      for (const GenParam& q : *params) {
         if (q.name == p) param = &q;
       }
       if (param == nullptr) {
@@ -889,7 +902,7 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
       std::string why = param_fits(value, *param, pal->biomes);
       if (!why.empty()) bad(g.line, name + ": param " + p + " " + where(value) + " doesn't fit " + param->type + ": " + why, Code::MOL0803);
     }
-    for (const GenParam& q : info->params) {
+    for (const GenParam& q : *params) {
       if (q.fallback.empty() && given.count(q.name) == 0) bad(g.line, name + " is missing param `" + q.name + "`: it has no default", Code::MOL0803);
     }
     // Over a region that sets its biome, it has to grow there.
@@ -989,9 +1002,14 @@ bool load_game(const std::string& entry, const std::string& level, Game& g) {
   return true;
 }
 
-Items as_items(const std::vector<LevelProblem>& problems, const std::string& file) {
+// The problems; a notice is left out, or added to the run's notices when `announce`.
+Items as_items(const std::vector<LevelProblem>& problems, const std::string& file, bool announce = false) {
   Items out;
-  for (const LevelProblem& p : problems) out.push_back({Diagnostic{p.code, Span{0, std::max(1, p.line), 1, std::max(1, p.line), 1}, p.message}, file});
+  for (const LevelProblem& p : problems) {
+    const Span at{0, std::max(1, p.line), 1, std::max(1, p.line), 1};
+    if (!p.notice) out.push_back({Diagnostic{p.code, at, p.message}, file});
+    else if (announce) add_notice(p.code, at, p.message, file);
+  }
   return out;
 }
 
@@ -1075,7 +1093,8 @@ Palette level_palette(const std::string& from) {
       if (const LJ* sc = e.find("scatter")) info.scatter = sc->yes;
       if (const LJ* b = e.find("biomes"))
         for (const LJ& x : b->items) info.biomes.push_back(x.text);
-      if (const LJ* ps = e.find("params"))
+      auto params_of = [](const LJ* ps, std::vector<GenParam>& to) {
+        if (ps == nullptr) return;
         for (const LJ& q : ps->items) {
           GenParam gp;
           auto f = [&](const char* name) { const LJ* v = q.find(name); return v == nullptr || v->kind == LJ::Null ? std::string() : v->kind == LJ::Str ? v->text : write_lj(*v); };
@@ -1086,7 +1105,18 @@ Palette level_palette(const std::string& from) {
           gp.fallback = f("default");
           if (const LJ* vs = q.find("values"))
             for (const LJ& x : vs->items) gp.values.push_back(x.text);
-          info.params.push_back(std::move(gp));
+          to.push_back(std::move(gp));
+        }
+      };
+      params_of(e.find("params"), info.params);
+      if (const LJ* ks = e.find("kept"))
+        for (const LJ& k : ks->items) {
+          GenKept kept;
+          if (const LJ* v = k.find("version")) kept.version = v->text;
+          if (const LJ* en = k.find("entry")) kept.entry = en->text;
+          kept.same_params = k.find("params") == nullptr;
+          params_of(k.find("params"), kept.params);
+          if (!kept.version.empty()) info.kept.push_back(std::move(kept));
         }
       std::string wrong;
       if (!lower_snake(info.name)) wrong = "its \"name\" is lower_snake";
@@ -1129,7 +1159,10 @@ void check_game_level(Project& project, Diagnostics& diags) {
       if (g_level_skip) continue;
       Chunks chunks{project.level_path, {}};
       Palette pal = level_palette(project.level_path);
-      for (const LevelProblem& p : level_problems(project.level_text, chunks, &project, &pal)) diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message);
+      for (const LevelProblem& p : level_problems(project.level_text, chunks, &project, &pal)) {
+        if (p.notice) add_notice(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message, project.files[size_t(m->file)].path);
+        else diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message);
+      }
     }
   }
 }
@@ -1429,7 +1462,53 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     e.inverse = obj({{"op", str("paint")}, {"layer", str(lname)}, {"cells", arr(undo)}});
     return;
   }
-  fail("the ops are place, move, delete, set-field, region, layer and paint; \"" + name + "\" isn't one");
+  // Generator versions: `upgrade` moves each placed generator (or the one named, "terrain" for terrain's) to the catalog's
+  // version, and `pin` sets versions by id. Each one's inverse is a `pin` of the versions before.
+  auto gen_by_id = [&](const std::string& want) -> LevelGen* {
+    if (want == "terrain") return level.has_terrain && !level.terrain.gen.empty() ? &level.terrain : nullptr;
+    for (LevelGen& g : level.gens) {
+      if (g.id == want) return &g;
+    }
+    return nullptr;
+  };
+  if (name == "upgrade" || name == "pin") {
+    if (!known({"op", "id", "versions"})) return;
+    std::vector<std::pair<std::string, LJ>> before;
+    if (name == "upgrade") {
+      if (field(op, "versions") != nullptr) return fail("upgrade takes an \"id\", or none for every generator");
+      if (!id.empty() && gen_by_id(id) == nullptr) return fail("there's no generator " + id);
+      std::vector<LevelGen*> all;
+      if (!id.empty()) all.push_back(gen_by_id(id));
+      else {
+        if (level.has_terrain && !level.terrain.gen.empty()) all.push_back(&level.terrain);
+        for (LevelGen& g : level.gens) all.push_back(&g);
+      }
+      for (LevelGen* g : all) {
+        const GenInfo* info = pal != nullptr ? gen_named(pal->gens, g->gen) : nullptr;
+        if (info == nullptr) {
+          if (!id.empty()) return fail(g->gen + " isn't in the catalog's palette, so there's nothing to upgrade it to");
+          continue;
+        }
+        if (g->version == info->version) continue;
+        before.emplace_back(g == &level.terrain ? "terrain" : g->id, str(g->version));
+        g->version = info->version;
+      }
+    } else {
+      const LJ* versions = field(op, "versions");
+      if (!id.empty() || versions == nullptr || versions->kind != LJ::Obj) return fail("pin takes \"versions\": {\"ID\": \"VERSION\", ...}");
+      for (const auto& [gid, v] : versions->fields) {
+        LevelGen* g = gen_by_id(gid);
+        if (g == nullptr) return fail("there's no generator " + gid);
+        if (v.kind != LJ::Str || v.text.empty()) return fail(gid + "'s version is a string");
+        before.emplace_back(gid, str(g->version));
+        g->version = v.text;
+      }
+    }
+    std::sort(before.begin(), before.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    e.inverse = obj({{"op", str("pin")}, {"versions", obj(before)}});
+    return;
+  }
+  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade and pin; \"" + name + "\" isn't one");
 }
 
 bool write_beside(const std::string& path, const std::string& text) {
@@ -1471,10 +1550,7 @@ int edit_result(bool ok, bool changed, const std::string& level, const Edit& e, 
   return ok ? 0 : 1;
 }
 
-int run_level_edit(const Args& a) {
-  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E]", a.json);
-  const std::string path = a.plain[1];
-  std::string op_text = a.plain[2];
+int level_edit(const Args& a, const std::string& path, std::string op_text) {
   if (op_text.size() > 1 && op_text[0] == '@') op_text = read_file(op_text.substr(1));
   if (op_text == "-") {
     std::stringstream in;
@@ -1534,6 +1610,31 @@ int run_level_edit(const Args& a) {
   return edit_result(true, changed, path, e, {}, a.json);
 }
 
+int run_level_edit(const Args& a) {
+  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E]", a.json);
+  return level_edit(a, a.plain[1], a.plain[2]);
+}
+
+// `level upgrade [LEVEL] [--gen ID]`: the upgrade op, on the level named or the game's own.
+int run_level_upgrade(const Args& a) {
+  if (a.plain.size() > 2) return usage("level upgrade takes at most one LEVEL [--gen ID] [--entry E]", a.json);
+  std::string path = a.plain.size() == 2 ? a.plain[1] : "";
+  if (path.empty()) {
+    std::string entry = a.opt("entry");
+    if (entry.empty()) {
+      ProjectFile p = find_project_file(".");
+      if (p.found && p.error.empty()) entry = p.entry;
+    }
+    if (entry.empty()) return usage("level upgrade takes a LEVEL, or --entry E (or molten.json's entry) whose `level` line names one", a.json);
+    Game game;
+    load_game(entry, entry, game);
+    path = game.project.level_path;
+    if (path.empty()) return tool_error(Code::MOL0805, entry, entry + " has no `level` line, so there's no level to upgrade", a.json);
+  }
+  const std::string gen = a.opt("gen");
+  return level_edit(a, path, gen.empty() ? "{\"op\": \"upgrade\"}" : "{\"op\": \"upgrade\", \"id\": " + json_string(gen) + "}");
+}
+
 int run_level_check(const Args& a) {
   if (a.plain.size() != 2) return usage("level check takes one LEVEL [--entry E]", a.json);
   const std::string path = a.plain[1];
@@ -1544,7 +1645,7 @@ int run_level_check(const Args& a) {
   load_game(entry_for(a, path), path, game);
   if (!game.problems.empty()) return report(game.problems, a.json, "error", false);
   Chunks chunks{path, {}};
-  Items items = as_items(level_problems(text, chunks, game.loaded ? &game.project : nullptr, &game.pal), path);
+  Items items = as_items(level_problems(text, chunks, game.loaded ? &game.project : nullptr, &game.pal), path, true);
   return report(items, a.json, "error", items.empty());
 }
 
@@ -1578,7 +1679,11 @@ int run_level_palette(const Args& a) {
     by_category[g.category].push_back(g.id);
     gens_json += std::string(gens_json.empty() ? "\n" : ",\n") + "{\"id\":" + json_string(g.id) + ",\"module\":" + json_string(g.module) + ",\"name\":" + json_string(g.name) + ",\"version\":" + json_string(g.version) +
                  ",\"entry\":" + json_string(g.entry) + ",\"category\":" + json_string(g.category) + ",\"scatter\":" + (g.scatter ? "true" : "false") + ",\"runs\":" + (g.native ? "\"native\"" : "\"browser only\"") +
-                 ",\"biomes\":" + list(g.biomes) + ",\"params\":[" + params + "],\"manifest\":" + json_string(g.manifest) + "}";
+                 ",\"biomes\":" + list(g.biomes) + ",\"params\":[" + params + "],\"kept\":" + list([&] {
+                   std::vector<std::string> v;
+                   for (const GenKept& k : g.kept) v.push_back(k.version);
+                   return v;
+                 }()) + ",\"manifest\":" + json_string(g.manifest) + "}";
   }
   for (const auto& m : game.project.modules) {
     for (const DeclP& d : m->decls) {
@@ -1774,7 +1879,8 @@ int run_level(const Args& a) {
   if (sub == "check") return run_level_check(a);
   if (sub == "edit") return run_level_edit(a);
   if (sub == "palette") return run_level_palette(a);
-  return usage("level takes check, edit or palette: molten level check LEVEL [--entry E]", a.json);
+  if (sub == "upgrade") return run_level_upgrade(a);
+  return usage("level takes check, edit, upgrade or palette: molten level check LEVEL [--entry E]", a.json);
 }
 
 }  // namespace molten

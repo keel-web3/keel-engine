@@ -669,7 +669,7 @@ int run_build_target(const Args& a) {
   out.set("romBytes") = json_number((long long)fs::file_size(built.machine.artifact));
   out.set("usedBytes") = json_number(built.machine.rom);
   out.set("wram") = json_number(built.machine.ram);
-  if (a.json) std::puts(write_json(out).c_str());
+  if (a.json) std::puts(with_notices(write_json(out)).c_str());
   else std::printf("%s: %lld bytes used, %lld of WRAM\n", built.machine.artifact.c_str(), built.machine.rom, built.machine.ram);
   return 0;
 }

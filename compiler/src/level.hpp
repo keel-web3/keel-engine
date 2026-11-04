@@ -98,6 +98,7 @@ struct LevelProblem {
   Code code;
   int line;
   std::string message;
+  bool notice = false;  // Not a problem: an upgrade waiting. It never refuses an edit or stops a build.
 };
 
 // Reads a level's text. False with problems when it isn't molten-level@1.
@@ -114,8 +115,16 @@ struct GenParam {
   std::string low, high, fallback;  // As written, empty for none. No default means a level gives it.
   std::vector<std::string> values;  // enum
 };
+// A version a module still makes, besides its catalog version: generators.json's "kept". A level pinned to one builds as it
+// was saved; one pinned to a version neither the catalog nor "kept" has can't be made (MOL0807, an error).
+struct GenKept {
+  std::string version, entry;  // entry empty: the generator's own
+  std::vector<GenParam> params;
+  bool same_params = true;     // No "params": the generator's own
+};
 struct GenInfo {
   std::string id, module, name, version, category, entry, manifest;
+  std::vector<GenKept> kept;
   bool native = false;   // It has a C++ port, so the native play host makes it. Else it's browser only.
   bool scatter = false;  // Placed over a region with a density.
   std::vector<std::string> biomes;  // Empty: any biome.

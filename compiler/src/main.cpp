@@ -137,7 +137,9 @@ static const char* const kHelp =
     "                                           region, layer or paint. One undo step: it answers with the op that undoes it, is\n"
     "                                           refused when it brings a new problem, and writes nothing then\n"
     "molten level palette [--entry E] [--json]  what a level can place: the catalog's generators by biome and category, with\n"
-    "                                           their params, and the game's kinds with their fields\n";
+    "                                           their params, and the game's kinds with their fields\n"
+    "molten level upgrade [LEVEL] [--gen ID] [--entry E] [--json]   each placed generator pinned to an older version (or ID's),\n"
+    "                                           to the catalog's: the edit op {\"op\":\"upgrade\",\"id\":ID}, undone by a pin\n";
 
 Args parse_args(int argc, char** argv) {
   Args a;
@@ -171,7 +173,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
     else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
@@ -196,14 +198,32 @@ void print_diagnostic(const Diagnostic& d, const std::string& file) {
   std::printf("%s:%d:%d: %s: %s\n  why: %s\n  fix: %s\n", file.c_str(), d.span.line, d.span.col, c.name, d.message.c_str(), c.why, c.fix);
 }
 
+std::string notices_json(bool after) {
+  std::string out;
+  for (const Notice& n : notices()) out += (after || !out.empty() ? ",\n" : "\n") + diagnostic_json(n.d, n.file, "notice");
+  return out;
+}
+
+void print_notices() {
+  for (const Notice& n : notices()) {
+    std::printf("%s:%d:%d: notice: %s: %s\n  fix: %s\n", n.file.c_str(), n.d.span.line, n.d.span.col, catalog_entry(n.d.code).name, n.d.message.c_str(), catalog_entry(n.d.code).fix);
+  }
+}
+
+std::string with_notices(const std::string& answer) {
+  if (notices().empty() || answer.empty() || answer.back() != '}') return answer;
+  return answer.substr(0, answer.size() - 1) + ",\"diagnostics\":[" + notices_json(false) + "]}";
+}
+
 int report(const std::vector<std::pair<Diagnostic, std::string>>& items, bool json, const char* severity, bool ok) {
   if (json) {
     std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"diagnostics\":[";
     for (size_t i = 0; i < items.size(); i += 1) out += (i > 0 ? ",\n" : "\n") + diagnostic_json(items[i].first, items[i].second, severity);
-    out += "]}\n";
+    out += notices_json(!items.empty()) + "]}\n";
     std::fputs(out.c_str(), stdout);
   } else {
     for (const auto& item : items) print_diagnostic(item.first, item.second);
+    print_notices();
     if (items.empty() && ok) std::puts("no problems");
   }
   return ok ? 0 : 1;
@@ -561,8 +581,9 @@ int run_build_play(const Args& a) {
   const std::string start = start_json(a.plain[0]);
   std::filesystem::remove(dir / "start.json", ec);
   if (!start.empty()) std::ofstream(dir / "start.json", std::ios::binary) << start;
-  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"start\":%s,\"diagnostics\":[]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
-                          start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str());
+  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"start\":%s,\"diagnostics\":[%s]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
+                          start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str(), notices_json(false).c_str());
+  else print_notices();
   return 0;
 }
 
