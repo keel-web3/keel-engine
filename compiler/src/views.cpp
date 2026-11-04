@@ -628,13 +628,25 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
   }
   std::string gens;
   if (gen_kind >= 0) {
-    // Each value says origin generator (or locked, or burned): the level file, the catalog generator and its version, the
-    // scene seed it draws from now (`seed N`'s, the level's, or a lock's), its own seed, the seed it draws, and where the
-    // level sets the value. The level is the one the world started from, as level_origins reads it.
+    // Each value says origin generator (or locked, or burned): the level file, where in it (`in`), the catalog generator and
+    // its version, the scene seed it draws from now (`seed N`'s, the level's, or a lock's), its own seed, the seed it draws,
+    // and where the level sets the value. The level is the one the world started from, as level_origins reads it. Terrain
+    // isn't one of the level's "gens": a level holds it as its own top-level "terrain" object (one a level, with no id of its
+    // own, and its "layers" beside it), so its origin is `terrain` and `in` says "terrain"; `id` stays "terrain", the id
+    // `molten level edit` and its ops take for it. A pick of a generator's piece says the same origin, file and `in`.
     gens = "\n// The level's catalog generators, as the Scene lists them: `gen:ID`, at the middle of where it goes.\n"
            "#define MOLTEN_GEN_KIND " + std::to_string(gen_kind) + "\n"
            R"(namespace mol_scene {
 inline std::string gen_id(size_t r) { return "gen:" + molten_world::level_gens()[r].id; }
+// Terrain's origin is its own: the level's "terrain" object, not an entry of "gens". A lock or a burn still says so first.
+inline std::string gen_origin(const molten_world::LevelGen& g) { return g.id == "terrain" && g.origin == "generator" ? std::string("terrain") : g.origin; }
+// What a pick of a generator's piece adds: its origin, the level file, and where in it.
+inline std::string gen_where(size_t r) {
+  if (r >= molten_world::level_gens().size()) return "";
+  const molten_world::LevelGen& g = molten_world::level_gens()[r];
+  const std::string& text = molten_game::level_started().empty() ? molten_game::level_text() : molten_game::level_started();
+  return ", \"origin\": " + mol::text_json(gen_origin(g)) + ", \"level\": " + mol::text_json(keel_level_file_of(text)) + ", \"in\": " + mol::text_json(g.id == "terrain" ? "terrain" : "gens");
+}
 inline std::string gen_json(size_t r) {
   const molten_world::LevelGen& g = molten_world::level_gens()[r];
   const std::string& text = molten_game::level_started().empty() ? molten_game::level_text() : molten_game::level_started();
@@ -649,11 +661,11 @@ inline std::string gen_json(size_t r) {
   std::string scene = given >= 0 ? std::to_string(given) : own.kind == mol::Json::Num ? own.text : std::string("null");
   if (placed->at("locked").kind == mol::Json::Obj) scene = level_json(placed->at("locked").at("seed"));
   if (placed->at("from").kind == mol::Json::Obj) scene = level_json(placed->at("from").at("seed"));
-  std::string detail = ", \"level\": " + mol::text_json(keel_level_file_of(text)) + ", \"gen\": " + mol::text_json(g.gen) + ", \"id\": " + mol::text_json(g.id) + ", \"version\": " + mol::text_json(g.version) +
+  std::string detail = ", \"level\": " + mol::text_json(keel_level_file_of(text)) + ", \"in\": " + mol::text_json(g.id == "terrain" ? "terrain" : "gens") + ", \"gen\": " + mol::text_json(g.gen) + ", \"id\": " + mol::text_json(g.id) + ", \"version\": " + mol::text_json(g.version) +
                        ", \"seed\": " + scene + ", \"genSeed\": " + (placed->at("from").kind == mol::Json::Obj ? level_json(placed->at("from").at("genSeed")) : level_json(placed->at("seed"))) +
                        ", \"drawn\": " + std::to_string(g.seed);
   if (placed->at("from").kind == mol::Json::Obj) detail += ", \"from\": " + level_json(placed->at("from"));
-  const auto value = [&](const std::string& v, const std::string& set) { return "{\"value\": " + v + ", \"origin\": " + mol::text_json(g.origin) + detail + ", \"set\": " + mol::text_json(set) + "}"; };
+  const auto value = [&](const std::string& v, const std::string& set) { return "{\"value\": " + v + ", \"origin\": " + mol::text_json(gen_origin(g)) + detail + ", \"set\": " + mol::text_json(set) + "}"; };
   std::string values = "\"gen\": " + value(mol::text_json(g.gen), "gen") + ", \"version\": " + value(mol::text_json(g.version), "version") + ", \"seed\": " + value(level_json(placed->at("seed")), "seed");
   if (g.place == "region") values += ", \"region\": " + value(level_json(placed->at("region")), "region");
   if (g.place == "at") values += ", \"at\": " + value(level_json(placed->at("at")), "at");
@@ -801,7 +813,7 @@ inline std::string gen_json(size_t r) {
           "  const int k = mol_view::line_kind[line];\n"
           "  if (k < 0) return \"\";\n" +
           std::string(shape_kind >= 0 ? "  if (k == MOLTEN_SHAPE_KIND) return row < molten_world::level_shapes().size() ? \", \\\"object\\\": \" + mol::text_json(mol_scene::shape_id(row)) : std::string();\n" : "") +
-          std::string(gen_kind >= 0 ? "  if (k == MOLTEN_GEN_KIND) return row < molten_world::level_gens().size() ? \", \\\"object\\\": \" + mol::text_json(mol_scene::gen_id(row)) : std::string();\n" : "") +
+          std::string(gen_kind >= 0 ? "  if (k == MOLTEN_GEN_KIND) return row < molten_world::level_gens().size() ? \", \\\"object\\\": \" + mol::text_json(mol_scene::gen_id(row)) + mol_scene::gen_where(row) : std::string();\n" : "") +
           "  const mol_scene::Grab g = mol_scene::grab(k);\n"
           "  if (g.tables.empty() || row >= g.tables[0].count) return \"\";\n"
           "  return \", \\\"object\\\": \" + mol::text_json(mol_scene::id_of(g, g.tables[0], row));\n"
