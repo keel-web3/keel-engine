@@ -3,7 +3,9 @@
 //   recipe:NAME          the game's recipes                       thumbnail: `molten see NAME`, iso
 //   part:RECIPE.PART     each part of those                       thumbnail: `molten see RECIPE.PART`
 //   generator:MOD:NAME   the catalog's generators (generators.json) no thumbnail: they draw in the browser
-//   file:PATH            each `part = file "..."`, molten.json's assets folder and the level: a .png is its own thumbnail
+//   file:PATH            each `part = file "..."`, molten.json's assets folder and the level: a .png is its own thumbnail;
+//                        an imported file (a FILE.import.json beside it) has "import": its kind, settings, per-class
+//                        outcomes and freshness, and its import's thumbnail. Sidecars themselves aren't listed
 //   thing:KIND:KEY       the level's placed things                 thumbnail: their kind's `art` recipe
 //   gen:ID, region:NAME  the level's generators and regions
 // Thumbnails are drawn lazily: a list only says where each one goes and whether it's there. `--thumbnail ID` draws that
@@ -19,6 +21,7 @@
 
 #include "check.hpp"
 #include "format.hpp"
+#include "import.hpp"
 #include "json.hpp"
 #include "level.hpp"
 #include "project_file.hpp"
@@ -157,13 +160,17 @@ int run_assets(const Args& a) {
   }
   if (!project.level_path.empty()) files.emplace(rel(project.level_path, base), rel(project.level_path, base) + ":1");
   for (const auto& [path, span] : files) {
+    if (is_import_sidecar(path)) continue;
     Asset f;
     f.id = "file:" + path, f.kind = "file", f.name = fs::path(path).filename().string(), f.span = span;
     fs::path on_disk = fs::path(path).is_absolute() ? fs::path(path) : base / path;
     std::string ext = fs::path(path).extension().string();
-    if (ext == ".png" && fs::is_regular_file(on_disk, ec)) f.thumb = on_disk.string();
-    else f.why = ext == ".png" ? "it isn't there" : "only a .png is its own thumbnail";
+    ImportView imported = import_view(on_disk.string());
+    if (imported.found) f.thumb = imported.thumbnail, f.why = imported.thumbnail.empty() ? imported.why : "";
+    else if (ext == ".png" && fs::is_regular_file(on_disk, ec)) f.thumb = on_disk.string();
+    else f.why = ext == ".png" ? "it isn't there" : "only a .png is its own thumbnail, or an imported file's: `molten import " + path + "`";
     f.extra = ",\"there\":" + std::string(fs::is_regular_file(on_disk, ec) ? "true" : "false");
+    if (imported.found) f.extra += ",\"import\":" + imported.json, f.see = "import:" + on_disk.string();
     out.push_back(f);
   }
   // The level's things, generators and regions.
@@ -241,7 +248,11 @@ int run_assets(const Args& a) {
     if (from->thumb.empty()) return tool_error(Code::MOL0605, entry, wanted + " has no thumbnail: " + it->why, a.json);
     bool made = false;
     std::string pixels;
-    if (!from->see.empty() && !fs::is_regular_file(from->thumb, ec)) {
+    if (from->see.rfind("import:", 0) == 0) {
+      // An imported file's thumbnail is its import's, made again into the cache if it isn't there.
+      std::string png, error;
+      if (!import_thumbnail(from->see.substr(7), png, made, error)) return tool_error(Code::MOL0605, entry, wanted + "'s thumbnail couldn't be made: " + error, a.json);
+    } else if (!from->see.empty() && !fs::is_regular_file(from->thumb, ec)) {
       fs::create_directories(dir, ec);
       std::string error;
       if (!see_thumbnail(entry, from->see, from->thumb, pixels, error)) return tool_error(Code::MOL0605, entry, wanted + "'s thumbnail couldn't be drawn: " + error, a.json);

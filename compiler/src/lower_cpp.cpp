@@ -9,6 +9,7 @@
 #include <set>
 
 #include "format.hpp"
+#include "import.hpp"
 #include "json.hpp"
 #include "level.hpp"
 #include "tunables.hpp"
@@ -87,7 +88,7 @@ std::string hex64(uint64_t value) {
   return text;
 }
 
-// A part from a file: its bytes are weighed here, and nothing imports them yet.
+// A part from a file: its bytes are weighed here, or, when `molten import` made it ready, its class's outputs.
 FileFacts file_facts(const Project& project, const Module& module, const Decl& part, std::vector<LowerProblem>& problems) {
   FileFacts out;
   std::string name = part.label.substr(1, part.label.size() - 2);
@@ -99,6 +100,8 @@ FileFacts file_facts(const Project& project, const Module& module, const Decl& p
     problems.push_back({Code::MOL0603, part.span, "can't open " + name});
     return out;
   }
+  // An imported file (a fresh FILE.import.json beside it) weighs what its import made for this build's class.
+  if (import_facts(path, out.size, out.digest)) return out;
   std::stringstream buffer;
   buffer << in.rdbuf();
   std::string bytes = buffer.str();

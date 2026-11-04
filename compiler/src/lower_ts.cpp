@@ -5,6 +5,7 @@
 #include "project_file.hpp"
 #include "lower_ts.hpp"
 #include "level.hpp"
+#include "import.hpp"
 #include "states.hpp"
 #include "tunables.hpp"
 
@@ -1333,6 +1334,7 @@ class Lowering {
       problems.push_back({Code::MOL0603, part.span, "can't open " + name});
       return;
     }
+    if (import_facts(path, size, digest)) return;  // Imported: its class's outputs, as the C++ weighs them.
     uint64_t h = 0xcbf29ce484222325ull;
     for (unsigned char c : bytes) {
       h ^= c;
