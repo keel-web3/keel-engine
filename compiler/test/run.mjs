@@ -3108,6 +3108,10 @@ await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compil
 
 await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Level transforms (EU1): rot, scale and parent, checked, edited, spawned the same in C++ and TS. xform/checks.mjs. ---
+
+await (await import('./xform/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 // --- Reading a face's rows: check and every build agree on each query. rows/checks.mjs. ---
 
 await (await import('./rows/checks.mjs')).default({ bin, scratch, check, compiler, here })
