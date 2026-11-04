@@ -35,8 +35,9 @@ test('the target menu lists what the project has on, and why the rest can\'t pla
   await expect(menu.locator('.pm-add[data-target=ps5]')).toContainText('private pack')
   // A target that's on but can't play says why under it, offers what KEEL can fetch, and names what it plays in.
   const gbc = (await stateOf()).targets.find((t) => t.id === 'gbc')
-  await expect(menu.getByTestId('note-gbc')).toContainText('no `target tiles8` section')
-  await expect(menu.getByTestId('note-gbc')).toContainText('SameBoy')
+  await expect(menu.getByTestId('note-gbc')).toContainText('isn\'t cut for 8-bit tile machines yet: add a `target tiles8` section')
+  // Nothing of the game reaches it, so what would play it isn't named.
+  await expect(menu.getByTestId('play-where-gbc')).toHaveCount(0)
   if (gbc.need.length) await expect(menu.getByTestId('install-gbc')).toContainText(/Install GBDK-2020 · .* MB/)
   else await expect(menu.getByTestId('install-gbc')).toHaveCount(0)
   // One with a builder can be turned on to see what it lacks; one without stays off.

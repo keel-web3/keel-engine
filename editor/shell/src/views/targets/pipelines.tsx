@@ -6,6 +6,7 @@ import { revealPanel } from '../../Dock'
 import { ipc } from '../../store'
 import { fits, machines, pick, showSource } from './live'
 import { groups, lastScope, reachOf, rememberScope, type Scope } from './scope'
+import { config, DeterministicCell, loadConfig, WeightCell } from './settings'
 
 type Cell = { section: string; filter: string; layer: 'all' | 'group' | 'class' | 'machine'; file: string; line: number; fields: string; over: string | null }
 type Row = { key: string; kind: 'fix' | 'generate' | 'piece' | 'require'; label: string; cells: Record<string, Cell> }
@@ -36,6 +37,8 @@ function Matrix() {
     return (d().targets ?? []).filter((t) => !only.value || !ids || ids.includes(t.id))
   })
   const byClass = derived(() => d().classes.map((c) => ({ c, ts: shown.value.filter((t) => t.cls === c.id) })).filter((g) => g.ts.length))
+  // The columns in their classes' order, so each class heading stands over its own targets.
+  const cols = derived(() => byClass.value.flatMap((g) => g.ts))
   const inScope = (id: string) => !!reach.value?.targets?.includes(id)
   const over = (id: string) => { const f = fits.value[id]; return !!f && f !== 'loading' && !f.error && f.limits.some((m) => m.used !== null && m.used > m.budget) }
   const cell = (r: Row, t: Target) => {
@@ -53,23 +56,26 @@ function Matrix() {
     return <td key={t.id} class={`pl-c${inScope(t.id) ? ' in' : ''}`}><span class="pl-chip forced" title={cls?.[what] ?? ''}>machine</span></td>
   }
   // One list of rows, each with a key of its own: group titles, what machines force, and what the game sets.
-  type Line = { key: string; title?: string; forced?: 'art' | 'generate'; label?: string; row?: Row }
+  type Line = { key: string; title?: string; forced?: 'art' | 'generate'; label?: string; row?: Row; setting?: 'deterministic' | 'weight' }
   const lines = derived(() => {
     const out: Line[] = [{ key: 'g:forced', title: 'Forced by the machine' }, { key: 'f:art', forced: 'art', label: 'Art rules' }, { key: 'f:generate', forced: 'generate', label: 'Generation' }]
+    // A game with a molten.json of its own keeps its settings there, per target.
+    if (config.value && !config.value.error) out.push({ key: 'g:config', title: 'Set in molten.json' }, { key: 's:det', setting: 'deterministic', label: 'Deterministic' }, { key: 's:weight', setting: 'weight', label: 'Default weight' })
     const set = d().rows.filter((r) => r.kind !== 'require'), need = d().rows.filter((r) => r.kind === 'require')
     if (set.length) out.push({ key: 'g:set', title: 'Set by your game' }, ...set.map((r) => ({ key: r.key, row: r })))
     if (need.length) out.push({ key: 'g:need', title: 'Required' }, ...need.map((r) => ({ key: r.key, row: r })))
     return out
   })
-  const line = (l: Line) => (l.title ? <tr key={l.key} class="pl-group"><th colSpan={shown.value.length + 1}>{l.title}</th></tr>
-    : l.forced ? <tr key={l.key} class="pl-forced"><th class="pl-k">{l.label}</th>{shown.value.map((t) => forced(l.forced!, t))}</tr>
-    : <tr key={l.key} data-testid={`pl-row-${l.key}`}><th class="pl-k mono" title={l.row!.label}>{l.row!.label}</th>{shown.value.map((t) => cell(l.row!, t))}</tr>)
+  const line = (l: Line) => (l.title ? <tr key={l.key} class="pl-group"><th colSpan={cols.value.length + 1}>{l.title}</th></tr>
+    : l.setting ? <tr key={l.key} class="pl-config" data-testid={`pl-row-${l.key}`}><th class="pl-k">{l.label}</th>{cols.value.map((t) => (l.setting === 'deterministic' ? <DeterministicCell key={t.id} id={t.id} /> : <WeightCell key={t.id} id={t.id} />))}</tr>
+    : l.forced ? <tr key={l.key} class="pl-forced"><th class="pl-k">{l.label}</th>{cols.value.map((t) => forced(l.forced!, t))}</tr>
+    : <tr key={l.key} data-testid={`pl-row-${l.key}`}><th class="pl-k mono" title={l.row!.label}>{l.row!.label}</th>{cols.value.map((t) => cell(l.row!, t))}</tr>)
   return (
     <div class="pl-wrap">
       <table class="pl" data-testid="pipelines-table">
         <thead>
           <tr><th />{byClass.value.map((g) => <th key={g.c.id} colSpan={g.ts.length} class="pl-cls" title={g.c.art}>{g.c.label}</th>)}</tr>
-          <tr><th />{shown.value.map((t) => (
+          <tr><th />{cols.value.map((t) => (
             <th key={t.id} class={`pl-t${inScope(t.id) ? ' in' : ''}${over(t.id) ? ' over' : ''}`} data-testid={`pl-col-${t.id}`} title={`${t.label}${over(t.id) ? ' · over a budget' : ''}`}>
               <button onClick={() => { pick(t.id); revealPanel('Setup') }}>{t.id}</button>
             </th>
@@ -82,7 +88,7 @@ function Matrix() {
 }
 
 export function Pipelines() {
-  onMount(() => { load(); const first = machines.value[0]?.id ?? 'gbc'; reachFor(scope.value, first) })
+  onMount(() => { load(); loadConfig(); const first = machines.value[0]?.id ?? 'gbc'; reachFor(scope.value, first) })
   const firstOf = (cls: string) => data.value?.targets.find((t) => t.cls === cls)?.id ?? ''
   const reachKey = state('')
   const chip = (s: Scope, label: string, id = machines.value[0]?.id ?? 'gbc', test = s) => (

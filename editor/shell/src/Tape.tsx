@@ -1,7 +1,7 @@
 // The tape of a game playing inside the editor: every tick played, kept so you can go back to any of them. [private]
 // Drag along it to scrub; the game jumps there and pauses. Playing on from an earlier tick cuts the rest and records anew.
 import { state } from 'weft'
-import { paused, play, togglePause } from './Play'
+import { paused, play, smokeRun, togglePause } from './Play'
 import { ipc, status } from './store'
 
 /** The tick on show and how many the tape holds, from the game's own frame header. */
@@ -58,6 +58,7 @@ export function GameTape() {
         <span class="sp" />
         {paused.value && t().at < t().length && <span class="dim3" data-testid="tape-cut">Playing on from here records over the rest</span>}
         {!paused.value && <span class="tape-rec" data-testid="tape-rec">● Recording</span>}
+        {smokeRun() && <span class="tape-smoke" data-testid="tape-smoke" title="This game isn't deterministic here: its rules may read the clock and randomness, so a replay of it checks it runs, not that it's the same">Smoke run, not a proof</span>}
         <button class="tape-word" title="Save this tape with the project" data-testid="tape-save" disabled={!t().length} onClick={saveTape}>Save</button>
         <select class="tape-open" aria-label="Open a saved tape" data-testid="tape-open" value="" onFocus={listTapes} onPointerDown={listTapes} onChange={(e: Event) => { const el = e.currentTarget as HTMLSelectElement; openTape(el.value); el.value = '' }}>
           <option value="">Open…</option>

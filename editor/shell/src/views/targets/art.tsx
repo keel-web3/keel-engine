@@ -158,6 +158,8 @@ export function MachineArt() {
   const m = derived(() => machines.value.find((x) => x.id === picked.value) ?? null)
   const a = derived(() => { const v = arts.value[picked.value]; return v && v !== 'loading' ? v : null })
   const loading = derived(() => arts.value[picked.value] === 'loading')
+  // A game with no section for the machine's cut makes no art for it: there's nothing to make or show.
+  const uncut = derived(() => !!m.value && gameReach(m.value)?.ok === false)
   return (
     <div class="pb ma" data-testid="machine-art">
       <div class="scrub">
@@ -169,9 +171,10 @@ export function MachineArt() {
         </div>
         <button class="btn ghost" title="Make it again from the game and the profile" data-testid="art-again" onClick={() => loadArt(picked.value, true)}>↻</button>
       </div>
-      {loading.value && <p class="note">Making the art…</p>}
-      {a.value?.error && <p class="note ma-ask" data-testid="art-error">{a.value.error}</p>}
-      {a.value && !a.value.error && (
+      {uncut.value && <p class="note dim3" data-testid="art-uncut">No art for this machine until the game is cut for it.</p>}
+      {!uncut.value && loading.value && <p class="note">Making the art…</p>}
+      {!uncut.value && a.value?.error && <p class="note ma-ask" data-testid="art-error">{a.value.error}</p>}
+      {!uncut.value && a.value && !a.value.error && (
         <>
           <div class="ma-title">
             <b>{a.value.label}</b><span class="dim">{a.value.art?.style ?? classLabel[a.value.class] ?? a.value.class}</span>

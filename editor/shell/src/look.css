@@ -461,3 +461,9 @@
 .sg-key .sg-o{font-weight:500;font-size:11px}
 .sg-why{margin:0;padding:6px 10px;border-top:1px solid var(--line);font-size:11px;white-space:normal}
 .gt-sec{padding:8px 8px 2px;font:600 10px var(--sans);text-transform:uppercase;letter-spacing:.04em;border-top:1px solid var(--line);margin-top:6px}
+.su-switch{display:flex;align-items:center;gap:6px;color:var(--tx)}
+.su-weights{align-self:flex-start}.su-weights button[aria-checked=true]{background:var(--acs);color:var(--ac2)}
+.pl-config th.pl-k{font-family:inherit}
+.pl-set{font:400 10px var(--mono);color:var(--tx3);background:transparent;border:1px solid transparent;border-radius:2px;max-width:110px;padding:0 2px}
+.pl-set:hover{border-color:var(--line)}.pl-set.own{color:var(--ac2);border-color:var(--acs)}
+.tape-smoke{color:var(--am);font-size:11px}
