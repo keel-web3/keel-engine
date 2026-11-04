@@ -146,23 +146,26 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   }
   copyFileSync(join(engine, 'packages/biome/src/biomes.ts'), join(vdir, 'packages/biome/src/biomes.ts'))
   const venv = { ...env, KEEL_CATALOG: join(vdir, 'catalog/catalog.json') }
-  const vrun = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: dir, env: venv })
+  // The game sits in the fake engine, so the catalog found above it is that one (one above the level wins over KEEL_CATALOG).
+  const vgamedir = join(vdir, 'game')
+  mkdirSync(vgamedir, { recursive: true })
+  const vrun = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: vgamedir, env: venv })
   const old = JSON.parse(canon)
   old.gens.find((g) => g.id === 'creek_bridges').version = '0.0.9'
-  writeFileSync(join(dir, 'old.level.json'), JSON.stringify(old, null, 2) + '\n')
-  writeFileSync(join(dir, 'old.mol'), readFileSync(join(dir, 'field.mol'), 'utf8').replace('field.level.json', 'old.level.json'))
+  writeFileSync(join(vgamedir, 'old.level.json'), JSON.stringify(old, null, 2) + '\n')
+  writeFileSync(join(vgamedir, 'old.mol'), readFileSync(join(dir, 'field.mol'), 'utf8').replace('field.level.json', 'old.level.json'))
   const oldCheck = (() => { try { return JSON.parse(vrun('level', 'check', 'old.level.json', '--entry', 'old.mol', '--json').stdout) } catch { return null } })()
   check('gens: a version generators.json keeps checks, with MOL0807 as a notice', oldCheck?.ok === true && oldCheck.diagnostics?.some((d) => d.code === 'MOL0807' && d.severity === 'notice'), JSON.stringify(oldCheck))
   const vplay = vrun('build', '--target', 'cpp', '--play', 'old.mol', '-o', join(dir, 'vplay'), '--json')
   const vgame = (() => { try { return readFileSync(join(dir, 'vplay/molten_game.hpp'), 'utf8') } catch { return '' } })()
-  check('gens: its build knows the kept version and the entry that makes it', vplay.status === 0 && vgame.includes('{"keel/terrain:bridges", "0.0.9", "bridgeSpans", true, "0.1.0"}'), vplay.stdout.slice(0, 300) + vgame.slice(0, 0))
+  check('gens: its build knows the kept version and the entry that makes it', vplay.status === 0 && vgame.includes('{"keel/terrain:bridges", "0.0.9", "bridgeSpans", true}'), vplay.stdout.slice(0, 300) + vgame.slice(0, 0))
   standIn(join(dir, 'vplay'))
   const gone = JSON.parse(canon)
   gone.gens.find((g) => g.id === 'creek_bridges').version = '0.0.1'
-  writeFileSync(join(dir, 'gone.level.json'), JSON.stringify(gone, null, 2) + '\n')
-  const vsaid = drive(join(dir, 'vplay'), ['draw', `level ${join(dir, 'gone.level.json')}`, 'draw'])
+  writeFileSync(join(vgamedir, 'gone.level.json'), JSON.stringify(gone, null, 2) + '\n')
+  const vsaid = drive(join(dir, 'vplay'), ['draw', `level ${join(vgamedir, 'gone.level.json')}`, 'draw'])
   check('gens: and it runs: the 0.0.9 bridges are made by bridgeSpans, as 0.1.0\'s are', vsaid.some((l) => /^gen creek_bridges row 1 pieces [1-9]/.test(l)), vsaid.join('\n'))
-  check('gens: a version nothing keeps is refused live, as it\'s MOL0807 in check', /^Refused the level: generator creek_bridges is keel\/terrain:bridges version 0\.0\.1, which neither the catalog \(0\.1\.0\) nor its generators\.json "kept" has, so nothing can make it \(MOL0807\)/.test(vsaid.find((l) => l.startsWith('Refused')) ?? '') &&
+  check('gens: a version nothing keeps is refused live, as it\'s MOL0807 in check', /^Refused the level: generator creek_bridges is keel\/terrain:bridges version 0\.0\.1, and this build makes it only at 0\.0\.9, the version its level pinned when it was built \(MOL0807\)/.test(vsaid.find((l) => l.startsWith('Refused')) ?? '') &&
     vrun('level', 'check', 'gone.level.json', '--entry', 'old.mol', '--json').status !== 0, vsaid.join('\n'))
 
   // --- A shipping build of a level with none has no generator code; one with some draws them too. ---

@@ -2634,14 +2634,40 @@ bool gens_in(const LJ& level) {
   return terrain != nullptr && terrain->find("gen") != nullptr;
 }
 
-// The catalog's generators as a build knows them: each (gen, version) it can make, with the entry that makes it and
-// whether that has a C++ port, and the catalog's version beside. A level's kept version runs its kept entry.
-std::string gen_table_cpp(const std::string& path) {
+// The catalog's generators as a build knows them, from what the level pins, so the build doesn't move when the catalog
+// does (an old pin builds byte for byte): each (gen, version) the level places, with the entry that makes it (a kept
+// version's own) and whether that has a C++ port; and each generator the level doesn't place as "*", today's entry, so
+// one placed live is drawn without a rebuild. A version the level pins that nothing makes is left out: check refuses it.
+std::string gen_table_cpp(const std::string& path, const LJ& level) {
   const Palette pal = level_palette(path.empty() ? std::string(".") : path);
+  std::vector<std::pair<std::string, std::string>> pins;
+  auto pin = [&](const LJ& g) {
+    const LJ* gen = g.find("gen");
+    const LJ* version = g.find("version");
+    if (gen == nullptr || gen->kind != LJ::Str || version == nullptr || version->kind != LJ::Str) return;
+    const std::pair<std::string, std::string> p{gen->text, version->text};
+    if (std::find(pins.begin(), pins.end(), p) == pins.end()) pins.push_back(p);
+  };
+  if (const LJ* terrain = level.find("terrain"); terrain != nullptr && terrain->kind == LJ::Obj) pin(*terrain);
+  if (const LJ* gens = level.find("gens"))
+    for (const LJ& g : gens->items) pin(g);
   std::string rows;
+  auto row = [&](const GenInfo& g, const std::string& version, const std::string& entry) {
+    rows += "      {" + json_string(g.id) + ", " + json_string(version) + ", " + json_string(entry) + ", " + (g.native ? "true" : "false") + "},\n";
+  };
   for (const GenInfo& g : pal.gens) {
-    rows += "      {" + json_string(g.id) + ", " + json_string(g.version) + ", " + json_string(g.entry) + ", " + (g.native ? "true" : "false") + ", " + json_string(g.version) + "},\n";
-    for (const GenKept& k : g.kept) rows += "      {" + json_string(g.id) + ", " + json_string(k.version) + ", " + json_string(k.entry.empty() ? g.entry : k.entry) + ", " + (g.native ? "true" : "false") + ", " + json_string(g.version) + "},\n";
+    bool placed = false;
+    for (const auto& [gen, version] : pins) {
+      if (gen != g.id) continue;
+      placed = true;
+      if (version == g.version) {
+        row(g, version, g.entry);
+        continue;
+      }
+      for (const GenKept& k : g.kept)
+        if (k.version == version) row(g, version, k.entry.empty() ? g.entry : k.entry);
+    }
+    if (!placed) row(g, "*", g.entry);
   }
   return rows;
 }
@@ -2717,7 +2743,6 @@ struct LevelGenMade {
   const char* version;
   const char* entry;
   bool native;
-  const char* now;
 };
 inline const std::vector<LevelGenMade>& level_gen_table() {
   static const std::vector<LevelGenMade> table = {
@@ -2789,20 +2814,23 @@ inline std::string level_gens_of(const mol::Json& level, long long given, std::v
       x.place = "map", x.area = {0, 0, sized ? size.items[0].number() : 0.0, sized ? size.items[1].number() : 0.0};
     }
     x.density = g.has("density") ? g.at("density").number() : -1;
-    // What makes this version: the catalog's, or one generators.json keeps (MOL0807 as a notice). A version neither has
-    // can't be made, which `level check` says is MOL0807 as an error: a live level with one is refused, as a build is.
+    // What makes this version: the row of the version the level pinned when the build was made (the catalog's, or one
+    // generators.json keeps, MOL0807 as a notice), or "*" for a generator it didn't place, today's entry. Another version
+    // of a pinned one isn't what this build was checked for: a live level with it is refused, MOL0807, until a rebuild.
     const LevelGenMade* made = nullptr;
-    const LevelGenMade* any = nullptr;
+    std::string versions;
+    bool known = false;
     for (const LevelGenMade& m : level_gen_table()) {
       if (m.gen != x.gen) continue;
-      any = &m;
-      if (m.version == x.version) made = &m;
+      known = true;
+      if (m.version == x.version || std::string(m.version) == "*") made = &m;
+      versions += std::string(versions.empty() ? "" : ", ") + m.version;
     }
     if (made != nullptr) {
       x.entry = made->entry;
       if (!made->native) x.why = x.gen + " has no C++ port: it runs in the browser only";
-    } else if (any != nullptr) {
-      return name + " is " + x.gen + " version " + x.version + ", which neither the catalog (" + any->now + ") nor its generators.json \"kept\" has, so nothing can make it (MOL0807): `molten level upgrade` moves it";
+    } else if (known) {
+      return name + " is " + x.gen + " version " + x.version + ", and this build makes it only at " + versions + ", the version its level pinned when it was built (MOL0807): `molten level check` says whether anything makes " + x.version + ", and a rebuild takes it";
     } else if (!level_gen_table().empty()) {
       return name + " is " + x.gen + ", and the catalog this build was made with has no generator by that name (MOL0806)";
     }
@@ -2934,7 +2962,7 @@ inline std::string level_start(World* w, const std::string& text) {
     // The seed `seed N` sets: the scene's own, or one of its own for a level with no scene.
     if (!scene) prelude += "// The seed the editor's `seed N` set, or -1 for the level's own: the catalog's generators draw from it.\ninline long long& level_seed_given() {\n  static long long seed = -1;\n  return seed;\n}\n";
     std::string table = kLevelGensCpp;
-    table.replace(table.find("@TABLE@"), 7, gen_table_cpp(path));
+    table.replace(table.find("@TABLE@"), 7, gen_table_cpp(path, root));
     prelude += table;
     swap("  std::vector<std::pair<std::string, mol::Json>> spawns;\n", "  std::vector<molten_world::LevelGen> gens;\n  if (std::string why = level_gens_of(level, level_seed_given(), gens); !why.empty()) return why;\n  std::vector<std::pair<std::string, mol::Json>> spawns;\n");
   }
