@@ -44,6 +44,7 @@
 #include <sys/sysctl.h>
 #endif
 
+#include "editor_cameras.hpp"
 #include "editor_link.hpp"
 #include "editor_scene.hpp"
 #include "editor_states.hpp"
@@ -237,6 +238,23 @@ extern "C" __attribute__((weak)) void keel_level_to_world(void (*)(void*, double
 namespace {
 void level_to_world_of(void* app, double x, double y, double out[3]) { static_cast<App*>(app)->level_to_world(x, y, out); }
 }  // namespace
+
+// A play build of a game with `camera` lines defines these in its molten_camera_link.hpp (M16, editor_cameras.hpp): its
+// cameras, for `cams` and `cam use|set|blend`. Any other build has none.
+extern "C" __attribute__((weak)) int keel_cam_count() { return 0; }
+extern "C" __attribute__((weak)) const char* keel_cams() { return "{\"tick\": 0, \"live\": null, \"blend\": null, \"count\": 0, \"cameras\": [], \"why\": \"this build has no cameras: a game's `camera` lines, built with --play\"}"; }
+extern "C" __attribute__((weak)) int keel_cam_frame(const char*, double*, const char** said) {
+  *said = "this build has no cameras: a game's `camera` lines, built with --play";
+  return 0;
+}
+extern "C" __attribute__((weak)) void keel_cam_mix(const double* a, const double*, double, const char*, double* out) {
+  for (int i = 0; i < 11; i += 1) out[i] = a[i];
+}
+extern "C" __attribute__((weak)) int keel_cam_set(const char*, const char*, const char*, const char** said) {
+  *said = "Refused cam set: this build has no cameras";
+  return 0;
+}
+extern "C" __attribute__((weak)) const char* keel_cam_objects() { return ""; }
 #endif
 
 int main(int argc, char** argv) {
@@ -473,6 +491,10 @@ int main(int argc, char** argv) {
     std::string said;  // A frame's reply, worked out when the line came.
   };
   std::vector<SceneAsk> scene_asks;  // Answered in the frame: objects, sel and cam frame.
+#if !defined(_WIN32)
+  keel_editor::GameCams game_cams;  // The game's own cameras (M16): which one the view draws from.
+#endif
+  bool cam_driven = false;  // The last frame was drawn from one of the game's cameras.
   const auto editor_camera = [&] {
     EditorCamera c;
     double f[3], r[3], u[3];
@@ -589,6 +611,11 @@ int main(int argc, char** argv) {
     std::string verb, how;
     words >> verb >> how;
     const auto refuse = [&](const std::string& why) { place_replies.push_back("Refused " + line + ": " + why); };
+#if !defined(_WIN32)
+    // The game's cameras: `cams` is answered in the frame, at its tick; `cam use|set|blend` now, said in the frame.
+    if (verb == "cams") return scene_asks.push_back({"cams", line, -1, 0});
+    if (std::string said; game_cams.line(line, editing, said)) return scene_asks.push_back({"cam", line, -1, 0, said});
+#endif
     const auto find = [&](const std::string& id, int& kind, long long& row, std::string& said) {
       const char* text = "";
 #if !defined(_WIN32)
@@ -607,6 +634,9 @@ int main(int argc, char** argv) {
         scene_cam_set = true;
       }
       editing = true;
+#if !defined(_WIN32)
+      game_cams.editing(true);
+#endif
       go_to(0);
       editor->pause();
       sel_at = -1;  // Found again at tick 0, as the frame is drawn.
@@ -617,7 +647,10 @@ int main(int argc, char** argv) {
                               ", \"cam\": " + scene_cam.json() + "}");
     } else if (verb == "edit" && how == "off") {
       editing = false;
-      app->view_from(nullptr);
+#if !defined(_WIN32)
+      game_cams.editing(false);
+#endif
+      app->view_from(nullptr), cam_driven = false;
       editor->run();
       place_replies.push_back("edit {\"on\": false, \"tick\": " + std::to_string(at) + "}");
     } else if (verb == "edit") {
@@ -1172,6 +1205,18 @@ int main(int argc, char** argv) {
         gfx->finish();
         return gfx->read_rgba8(picture, rgba, true);
       };
+#if !defined(_WIN32)
+      // The game's camera the view draws from this frame, if any: once a frame, so a blend preview moves on a frame.
+      if (double f[11]; game_cams.view(editing, f)) {
+        EditorCamera c;
+        for (int i = 0; i < 3; i += 1) c.eye[i] = f[i], c.target[i] = f[3 + i], c.up[i] = f[6 + i];
+        c.fov = f[9] > 0 ? f[9] : scene_cam.fov;
+        app->view_from(&c), cam_driven = true;
+      } else if (cam_driven) {
+        const EditorCamera c = editor_camera();
+        app->view_from(editing ? &c : nullptr), cam_driven = false;
+      }
+#endif
       std::vector<std::uint8_t> rgba;
       if (drawn(picks.empty() ? 0 : 1, 0, 0, rgba)) {
         std::vector<std::string> replies = std::exchange(place_replies, {});
@@ -1196,7 +1241,13 @@ int main(int argc, char** argv) {
           if (a.what == "sel") {
             replies.push_back("sel ");  // Said once the outline is drawn, below.
           } else if (a.what == "objects") {
-            replies.push_back("objects {\"frame\": " + frame_no + ", " + std::string(keel_objects()).substr(1));
+            replies.push_back("objects {\"frame\": " + frame_no + ", " + keel_editor::GameCams::with_cameras(keel_objects()).substr(1));
+          } else if (a.what == "cams") {
+            std::string said;
+            game_cams.line(a.line, editing, said);
+            replies.push_back("cams {\"frame\": " + frame_no + ", " + said.substr(6));
+          } else if (a.what == "cam") {
+            replies.push_back(a.said.rfind("cam {", 0) == 0 ? "cam {\"frame\": " + frame_no + ", " + a.said.substr(5) : a.said);
           } else if (a.what == "frame") {
             replies.push_back("cam " + scene_cam.json().insert(1, "\"frame\": " + frame_no + ", " + a.said));  // The camera was put when the line came.
           }

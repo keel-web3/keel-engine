@@ -1,0 +1,6 @@
+{
+  "schema": "molten-project@2",
+  "name": "fixture",
+  "entry": "main.mol",
+  "cameras": ["follow", "side_scroller"]
+}

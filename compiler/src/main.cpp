@@ -604,6 +604,8 @@ int run_build_play(const Args& a) {
   for (const auto& [name, text] : files) std::ofstream(dir / name, std::ios::binary) << text;
   std::ofstream(dir / "tunables.json", std::ios::binary) << slice.tunables;
   std::ofstream(dir / "views.json", std::ios::binary) << slice.views;
+  std::filesystem::remove(dir / "cameras.json", ec);
+  if (!slice.cameras.empty()) std::ofstream(dir / "cameras.json", std::ios::binary) << slice.cameras;
   // What it starts from: a replay's inputs at frame 0, played in at tick 0 as the desktop host does.
   const std::string start = start_json(a.plain[0]);
   std::filesystem::remove(dir / "start.json", ec);

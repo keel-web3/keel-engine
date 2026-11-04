@@ -119,6 +119,10 @@ enum class DK {
   Title, Note, Tabs, Table, List, Alert, Button, Text, Each, Column, Cells, Keep, Item, Level, Identity, FaceField, Part, Entry, Wear,
   Require,  // `require NAME` in a target section: the game declares NAME on every target it reaches.
   LevelFile,  // `level "arena.level.json"`: the molten-level@1 file the game starts on. label is the path with quotes.
+  // M16. `camera NAME KIND [on TARGET] [when COND] [blend N [EASE] | cut] [read] { FIELD: VALUE, ... }`: label is the kind,
+  // target the target, cond the when, every the blend's ticks, bind its ease, rank "cut" when written, back for `read`, and
+  // fields the params. `cameras KIND, KIND`: names, the kinds this game can use. cameras.hpp has the rest.
+  Camera, Cameras,
 };
 
 struct Param {

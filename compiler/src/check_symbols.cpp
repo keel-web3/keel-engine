@@ -7,6 +7,7 @@
 #include "format.hpp"
 #include "level.hpp"
 #include "triggers.hpp"
+#include "cameras.hpp"
 
 namespace molten {
 
@@ -32,6 +33,7 @@ void Checker::run() {
   const_cycles();
   check_weights(p_, d_);
   check_game_level(p_, d_);
+  check_cameras(p_, d_);
 }
 
 void Checker::declare(NameTable& table, Decl& d) {
