@@ -60,15 +60,26 @@ struct Problems {
 
 // --- molten project ---
 
-int run_project(const Args& a) {
-  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
-  if (a.plain.size() > 1) return usage("project takes one folder", a.json);
-  std::string at = a.plain.empty() ? "." : a.plain[0];
-  ProjectFile p = find_project_file(at);
-  if (!p.found) return tool_error(Code::MOL0731, at, "there's no molten.json here or above it: `molten new NAME` makes a project", a.json);
-  if (!p.error.empty()) return tool_error(Code::MOL0730, p.path, p.error, a.json);
+namespace {
 
+// The project at `at`, printed as `molten project` prints it, or with `only`, just its problems, into it.
+int view_project(const std::string& at, bool json, Items* only) {
+  ProjectFile p = find_project_file(at);
   Problems problems;
+  if (!p.found) {
+    const char* message = "there's no molten.json here or above it: `molten new NAME` makes a project";
+    if (only == nullptr) return tool_error(Code::MOL0731, at, message, json);
+    problems.add(at, message);
+    *only = problems.items;
+    return 1;
+  }
+  if (!p.error.empty()) {
+    if (only == nullptr) return tool_error(Code::MOL0730, p.path, p.error, json);
+    problems.add(p.path, p.error, Code::MOL0730);
+    *only = problems.items;
+    return 1;
+  }
+
   if (p.version < 2) problems.add(p.path, "this is molten-project@1, which names no entry: an editor opens molten-project@2");
   auto need = [&](const std::string& field, const std::string& path, bool folder) {
     std::error_code ec;
@@ -85,7 +96,8 @@ int run_project(const Args& a) {
   // The modules, as a build loads them from the entry, and every source file the project owns.
   Project project;
   Diagnostics diags;
-  bool loaded = exists(p.entry) && load_project({p.entry}, project, diags);
+  // Problems alone don't need the modules: `molten check` reads those.
+  bool loaded = only == nullptr && exists(p.entry) && load_project({p.entry}, project, diags);
   if (loaded) check_project(project, diags);
   size_t errors = 0;
   for (const Diagnostic& d : diags.all()) errors += static_cast<size_t>(d.span.file) < project.files.size() ? 1 : 0;
@@ -203,7 +215,11 @@ int run_project(const Args& a) {
   }
 
   bool ok = problems.items.empty();
-  if (a.json) {
+  if (only != nullptr) {
+    *only = problems.items;
+    return ok ? 0 : 1;
+  }
+  if (json) {
     std::string out = std::string("{\"ok\":") + (ok ? "true" : "false") + ",\"diagnostics\":[";
     for (size_t i = 0; i < problems.items.size(); i += 1) out += (i > 0 ? ",\n" : "\n") + diagnostic_json(problems.items[i].first, problems.items[i].second, "error");
     out += "],\n\"project\":{\"schema\":\"molten-project-view@1\",\"file\":" + q(p.path) + ",\"version\":" + std::to_string(p.version) +
@@ -233,6 +249,21 @@ int run_project(const Args& a) {
     for (const auto& item : problems.items) print_diagnostic(item.first, item.second);
   }
   return ok ? 0 : 1;
+}
+
+}  // namespace
+
+Items project_problems(const std::string& at) {
+  Items items;
+  view_project(at, false, &items);
+  return items;
+}
+
+int run_project(const Args& a) {
+  if (!a.plain.empty() && (a.plain[0] == "set" || a.plain[0] == "unset")) return run_project_set(a);
+  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  if (a.plain.size() > 1) return usage("project takes one folder", a.json);
+  return view_project(a.plain.empty() ? "." : a.plain[0], a.json, nullptr);
 }
 
 // --- molten examples ---

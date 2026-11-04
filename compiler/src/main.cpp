@@ -48,6 +48,12 @@ static const char* const kHelp =
     "molten project [PATH] [--json]             a game as an editor opens it: entry, modules, targets and their sections,\n"
     "                                           replays and assets, from molten.json; says what it lists that isn't there;\n"
     "                                           each target's \"deterministic\" and what set it: the project, its entry, or the target\n"
+    "molten project set [PATH] FIELD VALUE [--target T] [--json]   one field of molten.json, the rest of its text kept: deterministic\n"
+    "                                           true|false, weight core|faithful|close|loose|extra; --target sets it on that targets\n"
+    "                                           entry, which must be named there. Checked as project and check would first: a change that\n"
+    "                                           brings a new problem is refused, and the file stays as it was\n"
+    "molten project unset [PATH] FIELD [--target T] [--json]   the field gone, so it takes its default; a target left with only its\n"
+    "                                           name is a bare name again. --json: field, old, new, target, file, diagnostics\n"
     "molten new FOLDER [--example ID | --from FOLDER] [--name N] [--title T]   a project: an empty game that builds and plays,\n"
     "                                           or a copy of an example made the user's own\n"
     "molten examples [--json]                   the examples there are to start from (examples.json)\n"
@@ -210,8 +216,7 @@ std::vector<std::pair<Diagnostic, std::string>> all_errors(const Project& projec
   return out;
 }
 
-int run_check(const Args& a) {
-  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+Items check_items(const Args& a) {
   std::vector<std::string> paths = a.plain.empty() ? std::vector<std::string>{"."} : a.plain;
   Project project;
   Diagnostics diags;
@@ -295,6 +300,12 @@ int run_check(const Args& a) {
       else if (from_project) items = grid_problems(grid, false);
     }
   }
+  return items;
+}
+
+int run_check(const Args& a) {
+  if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
+  Items items = check_items(a);
   return report(items, a.json, "error", items.empty());
 }
 

@@ -49,6 +49,10 @@ struct ProjectFile {
 // The project file above `path` (a file or a folder), or one with found == false.
 ProjectFile find_project_file(const std::string& path);
 
+// The text molten.json at `path` reads as, in place of what's on disk: what `project set` would write, checked before
+// it's written. Null for the file as it is.
+void set_project_text(const std::string& path, const std::string* text);
+
 // Where module `name` lives under a project's root, or empty when the prefix doesn't cover it.
 std::string module_path(const ProjectFile& project, const std::string& name);
 

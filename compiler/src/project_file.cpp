@@ -41,13 +41,21 @@ void read_codes(const JsonValue* list, std::set<std::string>& into, const std::s
   }
 }
 
+// set_project_text's file, as weakly_canonical gives it, and its text.
+std::string overlay_path, overlay_text;
+
 ProjectFile read_project_file(const fs::path& file) {
   ProjectFile p;
   p.found = true;
   p.path = file.string();
-  std::ifstream in(file, std::ios::binary);
   std::stringstream text;
-  text << in.rdbuf();
+  std::error_code ec;
+  if (!overlay_path.empty() && fs::weakly_canonical(file, ec).string() == overlay_path) {
+    text << overlay_text;
+  } else {
+    std::ifstream in(file, std::ios::binary);
+    text << in.rdbuf();
+  }
   JsonValue j;
   if (!parse_json(text.str(), j) || j.kind != JsonValue::Obj) {
     p.error = "it isn't a JSON object";
@@ -251,6 +259,12 @@ ProjectFile read_project_file(const fs::path& file) {
 }
 
 }  // namespace
+
+void set_project_text(const std::string& path, const std::string* text) {
+  std::error_code ec;
+  overlay_path = text == nullptr ? "" : fs::weakly_canonical(fs::absolute(path, ec), ec).string();
+  overlay_text = text == nullptr ? "" : *text;
+}
 
 ProjectFile find_project_file(const std::string& path) {
   std::error_code ec;
