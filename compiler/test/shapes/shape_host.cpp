@@ -114,10 +114,15 @@ int main() {
       keel_view_hide(k, row);
       const std::vector<uint8_t> without = raw(0, 0, 0);
       keel_view_hide(-1, 0);
+      keel_view_only(k, row);
+      const std::vector<uint8_t> alone = raw(0, 0, 0);
+      keel_view_only(-2, 0);
+      const std::vector<uint8_t> bare = raw(0, 0, 0);
+      keel_view_only(-1, 0);
       std::vector<uint8_t> mask;
       int box[4] = {0, 0, 0, 0};
       std::vector<uint8_t> rgba = full;
-      const int ringed = keel_editor::mask_of(full, without, kSize, kSize, mask, box) ? keel_editor::outline(rgba, mask, kSize, kSize) : 0;
+      const int ringed = keel_editor::mask_alone(full, without, alone, bare, kSize, kSize, mask, box) ? keel_editor::paint_ring(rgba, keel_editor::ring_of(mask, kSize, kSize, box)) : 0;
       std::printf("sel %s outlined %d box %d %d %d %d\n", id.c_str(), ringed, box[0], box[1], box[2], box[3]);
     } else if (kind == "level") {
       std::string file;
