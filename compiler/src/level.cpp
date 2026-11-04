@@ -1485,6 +1485,7 @@ Palette level_palette(const std::string& from) {
       info.entry = text_of_field("entry");
       info.category = text_of_field("category");
       info.id = info.module + ":" + info.name;
+      if (!text_of_field("version").empty()) info.version = text_of_field("version");  // A generator's own version, over its module's.
       if (const LJ* n = e.find("native")) info.native = n->yes;
       if (const LJ* sc = e.find("scatter")) info.scatter = sc->yes;
       if (const LJ* b = e.find("biomes"))
@@ -1517,7 +1518,7 @@ Palette level_palette(const std::string& from) {
       std::string wrong;
       if (!lower_snake(info.name)) wrong = "its \"name\" is lower_snake";
       else if (info.entry.empty()) wrong = "it names its \"entry\", the export that makes it";
-      else if (std::find(std::begin(kCategories), std::end(kCategories), info.category) == std::end(kCategories)) wrong = "\"" + info.category + "\" isn't a category";
+      else if (info.category != "ui" && std::find(std::begin(kCategories), std::end(kCategories), info.category) == std::end(kCategories)) wrong = "\"" + info.category + "\" isn't a category";
       for (const GenParam& gp : info.params) {
         static const char* const types[] = {"f64", "f32", "i32", "u32", "bool", "text", "biome", "enum"};
         if (wrong.empty() && std::find_if(std::begin(types), std::end(types), [&](const char* t) { return gp.type == t; }) == std::end(types)) wrong = "param " + gp.name + "'s type " + gp.type + " isn't one a level holds";
@@ -1526,10 +1527,11 @@ Palette level_palette(const std::string& from) {
         out.problems.push_back(file.string() + ": generator " + info.name + " is left out: " + wrong);
         continue;
       }
-      out.gens.push_back(std::move(info));
+      (info.category == "ui" ? out.ui : out.gens).push_back(std::move(info));
     }
   }
   std::sort(out.gens.begin(), out.gens.end(), [](const GenInfo& a, const GenInfo& b) { return a.id < b.id; });
+  std::sort(out.ui.begin(), out.ui.end(), [](const GenInfo& a, const GenInfo& b) { return a.id < b.id; });
   return out;
 }
 

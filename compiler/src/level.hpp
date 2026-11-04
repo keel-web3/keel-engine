@@ -145,6 +145,7 @@ struct GenInfo {
 struct Palette {
   std::string catalog;  // The catalog it came from, or empty when none was found.
   std::vector<GenInfo> gens;
+  std::vector<GenInfo> ui;  // Category "ui" (M18's UI kit recipes): a game's theme names one, a level never places it.
   std::vector<std::string> biomes;  // keel/biome's ids, in its order.
   std::vector<std::string> problems;  // A generators.json that's wrong: it's left out, and this says why.
 };

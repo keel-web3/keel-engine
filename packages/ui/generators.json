@@ -1,0 +1,18 @@
+{
+  "schema": "keel-generators@1",
+  "generators": [
+    {
+      "name": "kit",
+      "entry": "generateKit",
+      "native": true,
+      "category": "ui",
+      "version": "1",
+      "scatter": false,
+      "biomes": [],
+      "params": [
+        {"name": "family", "type": "enum", "values": ["clean", "scifi", "fantasy", "pixel"], "default": "clean"},
+        {"name": "seed", "type": "u32", "low": 0, "high": 4294967295, "default": 0}
+      ]
+    }
+  ]
+}
