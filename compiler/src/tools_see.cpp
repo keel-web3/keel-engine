@@ -835,6 +835,32 @@ bool see_pixels(const std::string& entry, const std::string& path, const std::st
   return true;
 }
 
+// A thumbnail for `molten assets`: the part or recipe at `path`, drawn iso at 128 pixels, into `png`. Quiet, as see_pixels.
+bool see_thumbnail(const std::string& entry, const std::string& path, const std::string& png, std::string& pixels, std::string& error) {
+  Args quiet;
+  quiet.json = true;
+  quiet.out = png;
+  RecipePath wanted = read_recipe_path(path, {});
+  RecipeRun run;
+  fflush(stdout);
+  int saved = dup(1);
+  FILE* null = std::freopen("/dev/null", "w", stdout);
+  int code = recipe_rows(entry, wanted, quiet, run);
+  fflush(stdout);
+  dup2(saved, 1);
+  close(saved);
+  (void)null;
+  if (code != 0) {
+    error = "`" + path + "` doesn't draw: `molten see " + path + "` says why";
+    return false;
+  }
+  Mesh info;
+  Image im = draw_mesh(run.art, "iso", 128, info);
+  pixels = hex16(fnv_bytes(im.rgb));
+  write_png(im, quiet, "");
+  return true;
+}
+
 int recipe_mesh(const std::string& where, const std::string& name, const std::vector<std::pair<std::string, std::string>>& args, const Args& a, std::vector<float>& art, std::vector<double>& colours) {
   RecipePath path;
   path.name = name;

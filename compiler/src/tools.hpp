@@ -126,6 +126,8 @@ extern RecipeProbe recipe_probe;
 std::string resolve_set(const std::string& set, const std::vector<ProbeNumber>& numbers);
 
 bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error);
+bool see_thumbnail(const std::string& entry, const std::string& path, const std::string& png, std::string& pixels, std::string& error);
+int run_assets(const Args& a);
 
 // Finding a thing by its path.
 struct Found {

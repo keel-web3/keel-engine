@@ -1,7 +1,7 @@
 // The scene (EU): recording off by default, `molten assets`, the scene seed, lock and burn. run.mjs calls this with its
 // check(); each part says what it proves.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 export default async function scene({ bin, scratch, check, compiler, here }) {
@@ -15,7 +15,7 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     copyFileSync(join(here, 'tunables/link_host.cpp'), join(at, 'link_host.cpp'))
     return spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: at })
   }
-  const drive = (at, lines, flags = []) => spawnSync(join(at, 'host'), flags, { encoding: 'utf8', cwd: at, input: lines.join('\n') + '\n', env }).stdout.trim().split('\n')
+  const drive = (at, lines, flags = [], denv = env) => spawnSync(join(at, 'host'), flags, { encoding: 'utf8', cwd: at, input: lines.join('\n') + '\n', env: denv }).stdout.trim().split('\n')
   const digests = (said) => said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ').slice(1).join(' '))
   const replayDigest = (folder, entry, ticks, seed = 1) => {
     const file = join(folder, `run-${ticks}-${seed}.replay.json`)
@@ -80,5 +80,62 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const refused = drive(join(dir, 'off'), ['n 7', `L ${join(dir, 'bent.state')}`, `L ${join(dir, 'cut.state')}`, 'd'])
     check('record: a held game that isn\'t what its file says is refused', /^Refused the state .*bent\.state: its held game isn't what it says: the file says digest 0000000000000000, and its game gives [0-9a-f]{16}$/.test(refused[0] ?? ''), refused.join('\n'))
     check('record: a held game cut short is refused, and what was playing stays', /cut\.state: its held game isn't one this build reads$/.test(refused[1] ?? '') && digests(refused)[0] === `7 ${replayDigest(dir, 'game.mol', 7)}`, refused.join('\n'))
+  }
+
+  // --- molten assets: recipes, parts, files and level things, each with an id, kind, file:line and a lazy thumbnail. ---
+  {
+    const dir = join(root, 'assets')
+    mkdirSync(join(dir, 'art'), { recursive: true })
+    writeFileSync(join(dir, 'main.mol'), [
+      'module crates',
+      'level "main.level.json"',
+      'fn art(seed: u32) -> [f32] {',
+      '  return list(i in 0..24, f32(seed + u32(i, wrap), near))',
+      '}',
+      'recipe crate(seed: u32) {',
+      '  identity = seed',
+      '  part body = art(identity)',
+      '  part sound = file "art/hit.wav"',
+      '  level full = art(seed)',
+      '}',
+      'kind Crate {',
+      '  key id: u32',
+      '  in x: i32',
+      '  in y: i32',
+      '  in seed: u32',
+      '  art look = crate(seed)',
+      '}',
+      ''].join('\n'))
+    writeFileSync(join(dir, 'main.level.json'), '{\n  "schema": "molten-level@1",\n  "size": [16, 16],\n  "things": [\n    {"kind": "Crate", "key": 1, "at": [2, 3], "fields": {"seed": 4}}\n  ],\n  "regions": [\n    {"name": "dock", "rect": [0, 0, 4, 4]}\n  ]\n}\n')
+    writeFileSync(join(dir, 'art/hit.wav'), 'RIFF')
+    writeFileSync(join(dir, 'art/icon.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64'))
+    writeFileSync(join(dir, 'molten.json'), JSON.stringify({ schema: 'molten-project@2', name: 'crates', title: 'Crates', entry: 'main.mol', assets: 'art' }, null, 2) + '\n')
+    const thumbs = join(dir, 'thumbs')
+    rmSync(thumbs, { recursive: true, force: true })
+    const aenv = { ...env, KEEL_THUMBS_DIR: thumbs, KEEL_CATALOG: '' }
+    const arun = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: dir, env: aenv })
+    const listed = json(arun('assets', 'main.mol', '--json'))
+    const by = Object.fromEntries((listed?.assets ?? []).map((x) => [x.id, x]))
+    check('assets: molten-assets@1 lists the recipe, its parts, the files and the level\'s things', listed?.schema === 'molten-assets@1' &&
+      ['recipe:crate', 'part:crate.body', 'part:crate.sound', 'file:art/hit.wav', 'file:art/icon.png', 'file:main.level.json', 'thing:Crate:1', 'region:dock'].every((id) => by[id]), JSON.stringify(listed)?.slice(0, 1500))
+    check('assets: each says where it\'s written', by['recipe:crate']?.span === 'main.mol:6' && by['part:crate.body']?.span === 'main.mol:8' && by['thing:Crate:1']?.span === 'main.level.json:5' && by['region:dock']?.span === 'main.level.json:8', JSON.stringify(by))
+    check('assets: a list draws nothing: each thumbnail is a path, not ready yet', by['recipe:crate']?.ready === false && by['part:crate.body']?.ready === false && !existsSync(thumbs) && by['thing:Crate:1']?.thumbnail === by['recipe:crate']?.thumbnail && by['thing:Crate:1']?.thumbnailOf === 'recipe:crate', JSON.stringify(by))
+    check('assets: a .png is its own thumbnail, other files and file parts have none and say why', by['file:art/icon.png']?.thumbnail === join(dir, 'art/icon.png') && by['file:art/hit.wav']?.thumbnail === null && by['part:crate.sound']?.thumbnail === null && by['part:crate.sound']?.file === 'art/hit.wav', JSON.stringify(by))
+    const drawn = json(arun('assets', 'main.mol', '--thumbnail', 'part:crate.body', '--json'))
+    const again = json(arun('assets', 'main.mol', '--thumbnail', 'part:crate.body', '--json'))
+    const see = json(spawnSync(bin, ['see', 'crate(seed: 1).body', 'main.mol', '--json', '-o', join(dir, 'see.png')], { encoding: 'utf8', cwd: dir, env: aenv }))
+    check('assets: --thumbnail draws one, once', drawn?.made === true && existsSync(drawn.thumbnail) && readFileSync(drawn.thumbnail).subarray(1, 4).toString() === 'PNG' && again?.made === false && again.thumbnail === drawn.thumbnail && see?.parts === 1, JSON.stringify([drawn, again, see]))
+    const relisted = json(arun('assets', 'main.mol', '--json'))
+    check('assets: and the list says it\'s ready, while the others still aren\'t', relisted?.assets?.find((x) => x.id === 'part:crate.body')?.ready === true && relisted.assets.find((x) => x.id === 'recipe:crate')?.ready === false, JSON.stringify(relisted)?.slice(0, 600))
+    const thing = json(arun('assets', 'main.mol', '--thumbnail', 'thing:Crate:1', '--json'))
+    check('assets: a thing\'s thumbnail is its kind\'s art recipe\'s', thing?.made === true && thing.thumbnail === by['recipe:crate'].thumbnail && existsSync(thing.thumbnail), JSON.stringify(thing))
+    writeFileSync(join(dir, 'main.mol'), readFileSync(join(dir, 'main.mol'), 'utf8').replace('0..24', '0..48'))
+    const edited = json(arun('assets', 'main.mol', '--json'))
+    check('assets: an edit to the source names new thumbnails, never the stale ones', edited?.assets?.find((x) => x.id === 'part:crate.body')?.ready === false && edited.assets.find((x) => x.id === 'part:crate.body').thumbnail !== drawn.thumbnail && edited.assets.map((x) => x.id).join() === listed.assets.map((x) => x.id).join(), JSON.stringify(edited)?.slice(0, 600))
+    const none = json(arun('assets', 'main.mol', '--thumbnail', 'region:dock', '--json'))
+    const missing = json(arun('assets', 'main.mol', '--thumbnail', 'recipe:nope', '--json'))
+    check('assets: an asset with no thumbnail, or no such id, is refused with why', none?.ok === false && /has no thumbnail: a region is drawn by the editor's map/.test(none.diagnostics?.[0]?.message ?? '') && missing?.ok === false && /no asset has the id `recipe:nope`/.test(missing.diagnostics?.[0]?.message ?? ''), JSON.stringify([none, missing]))
+    const plain = arun('assets', '--json')
+    check('assets: with no entry it takes molten.json\'s', json(plain)?.assets?.length === listed.assets.length, plain.stdout.slice(0, 300) + plain.stderr)
   }
 }

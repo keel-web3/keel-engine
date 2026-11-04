@@ -153,6 +153,10 @@ static const char* const kHelp =
 
 Args parse_args(int argc, char** argv) {
   Args a;
+    "molten assets [ENTRY] [--thumbnail ID] [--json]   what the editor's asset browser lists, molten-assets@1: recipes, parts,\n"
+    "                                           the catalog's generators, files and the level's things, each with an id, kind, file:line\n"
+    "                                           and a thumbnail path. --thumbnail ID draws that one (molten see, iso), lazily, into\n"
+    "                                           KEEL_THUMBS_DIR or ~/.keel/thumbs, named by a hash of the source\n"
   for (int i = 2; i < argc; i += 1) {
     std::string s = argv[i];
     if (s == "--json") a.json = true;
@@ -183,7 +187,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
     else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen" || s == "--thumbnail") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
@@ -881,6 +885,7 @@ static int molten_main(int argc, char** argv) {
 
 // Each command that changes files says so in the activity log, the one place the editor follows agents (M14).
 int main(int argc, char** argv) {
+  if (command == "assets") return run_assets(args);
   if (argc >= 2 && std::strcmp(argv[1], "activity") == 0) return molten::run_activity(argc, argv);
   int code = molten_main(argc, argv);
   molten::activity_after(argc, argv, code);
