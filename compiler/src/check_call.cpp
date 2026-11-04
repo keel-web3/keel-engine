@@ -273,6 +273,15 @@ const Type* Checker::call_builtin(Expr& e, const std::string& name, const Type* 
 const Type* Checker::call_query(Expr& e, const Type* base, const std::string& method) {
   Decl* face = base->decl;
   e.ref = Ref::Method;
+  // `near` and `get` read the whole face, each lowering as one call on it.
+  if (method == "near" || method == "get") {
+    const Expr& on = *e.kids[0]->kids[0];
+    if (on.kind != EK::Name || on.ref != Ref::Face) {
+      const std::string& name = face->name;
+      d_.add(Code::MOL0433, e.kids[0]->span, method == "near" ? "near runs on a face itself: put it first, as `" + name + ".near(at, radius).where(...)`" : "get runs on a face itself: `" + name + ".get(key)`, then test the row");
+      return t_.error();
+    }
+  }
   if (method == "near") {
     if (!arg_count(e, 2, "near")) return t_.error();
     expect(*e.kids[1], t_.vec3());
@@ -289,13 +298,15 @@ const Type* Checker::call_query(Expr& e, const Type* base, const std::string& me
   }
   if (method == "get") {
     if (!arg_count(e, 1, "get")) return t_.error();
-    Decl* id = any_named(types_, "Id");
-    const Type* want = id != nullptr ? t_.optional(t_.of_decl(TK::Struct, id)) : nullptr;
-    if (want != nullptr) {
-      expect(*e.kids[1], want);
-    } else {
-      settled(*e.kids[1]);
+    // The key is the joining kind's own, as it or as an optional, so every lowering compares like with like.
+    Decl* key = face_key(*face);
+    if (key == nullptr) {
+      d_.add(Code::MOL0431, e.span, "get finds a row by its key, and no kind that joins " + face->name + " has one: give it `key id: u32`, or use `first`");
+      return t_.error();
     }
+    const Type* type = decl_type(*key);
+    if (type->kind == TK::Error) return type;
+    expect(*e.kids[1], t_.optional(type));
     return t_.optional(t_.of_decl(TK::Row, face));
   }
   if (method == "first") {

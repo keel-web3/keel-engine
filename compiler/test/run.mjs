@@ -3108,5 +3108,9 @@ await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compil
 
 await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Reading a face's rows: check and every build agree on each query. rows/checks.mjs. ---
+
+await (await import('./rows/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

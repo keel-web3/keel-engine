@@ -1,0 +1,12 @@
+// expect: MOL0432 line 10
+module fix.main
+
+use fix.far
+
+kind Reader {
+  key id: u32
+  var seen: i32 = 0
+  rule look {
+    seen = min(1000, seen + Far.count)
+  }
+}

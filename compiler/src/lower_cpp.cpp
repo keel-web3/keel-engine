@@ -643,7 +643,13 @@ class Lowering {
     const Expr& base = *callee.kids[0];
     if (callee.text == "get") {
       if (base.kind != EK::Name || base.ref != Ref::Face || base.decl == nullptr) throw Unsupported{"get runs on a face"};
-      return "mol::get_row(" + face_param(*base.decl) + ", " + expr(*e.kids[1], 0) + ")";
+      // get_row takes an optional key. A plain key, or none, is made one of the face's key type.
+      const Expr& key = *e.kids[1];
+      std::string value = expr(key, 0);
+      Decl* held = face_key(*base.decl);
+      if (held == nullptr) throw Unsupported{"get on a face with no key"};
+      if (key.kind == EK::None || key.type == nullptr || key.type->kind != TK::Optional) value = "std::optional<" + cpp_type(held->vtype) + ">(" + value + ")";
+      return "mol::get_row(" + face_param(*base.decl) + ", " + value + ")";
     }
     if (callee.text == "first") {
       const Expr& arrow = *e.kids[1];
@@ -1023,6 +1029,17 @@ class Lowering {
         out += pad(depth) + lose_text(s) + "\n";
         break;
       case SK::For:
+        if (s.a->type != nullptr && s.a->type->kind == TK::Query) {
+          // A query holds row numbers: each is made the row a `first` test or a `get` gives.
+          std::string name = cpp_name(s.name, in_rule_);
+          std::string rows = query_rows(*s.a);
+          std::string face = query_base(*s.a);
+          out += pad(depth) + "for (const size_t " + name + "at : " + rows + ") {\n";
+          out += pad(depth + 1) + "const " + cpp_type(project_.types->of_decl(TK::Row, s.a->type->decl)) + " " + name + "{&" + face + ", " + name + "at};\n";
+          block(s.then_block, depth + 1, out);
+          out += pad(depth) + "}\n";
+          break;
+        }
         out += pad(depth) + "for (const auto& " + cpp_name(s.name, in_rule_) + " : " + expr(*s.a, 0) + ") {\n";
         block(s.then_block, depth + 1, out);
         out += pad(depth) + "}\n";

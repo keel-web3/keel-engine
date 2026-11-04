@@ -1062,6 +1062,16 @@ class Lowering {
         out += pad(depth) + lose_text(s) + "\n";
         break;
       case SK::For:
+        if (s.a->type != nullptr && s.a->type->kind == TK::Query) {
+          // A query holds row numbers: each is made the row a `first` test or a `get` gives.
+          std::string name = js_name(s.name, in_rule_);
+          std::string rows = query_rows(*s.a);
+          out += pad(depth) + "for (const " + name + "at of " + rows + ") {\n";
+          out += pad(depth + 1) + "const " + name + " = { face: " + query_base(*s.a) + ", i: " + name + "at }\n";
+          block(s.then_block, depth + 1, out);
+          out += pad(depth) + "}\n";
+          break;
+        }
         out += pad(depth) + "for (const " + js_name(s.name, in_rule_) + " of " + expr(*s.a, 0) + ") {\n";
         block(s.then_block, depth + 1, out);
         out += pad(depth) + "}\n";

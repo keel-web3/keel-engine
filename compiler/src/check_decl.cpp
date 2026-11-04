@@ -681,6 +681,7 @@ void Checker::check_join(Decl& m) {
     d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't a face");
     return;
   }
+  if (!face_here(*face, m.span)) return;
   m.join_face = face;
   std::set<std::string> given;
   for (FieldInit& f : m.fields) {

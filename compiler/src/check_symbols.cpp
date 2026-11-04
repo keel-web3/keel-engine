@@ -76,6 +76,32 @@ Decl* Checker::named(const NameTable& table, const std::string& name, const Span
   return it->second[0];
 }
 
+// The lowerings fill a face's key column from the kind in the face's module that joins it, and `get` and `row.key`
+// read that column, so check asks the same kind.
+Decl* Checker::face_key(Decl& face) {
+  Module* home = decl_home_[&face];
+  for (auto& [name, same] : kinds_) {
+    for (Decl* kind : same) {
+      if (decl_home_[kind] != home) continue;
+      bool joins = false;
+      for (DeclP& m : kind->members) joins = joins || (m->kind == DK::Join && m->name == face.name);
+      if (!joins) continue;
+      for (DeclP& m : kind->members) {
+        if (m->kind == DK::Key) return m.get();
+      }
+    }
+  }
+  return nullptr;
+}
+
+// Each module's build holds the faces it declares, so a face is joined and read where it's declared.
+bool Checker::face_here(Decl& face, const Span& at) {
+  auto here = file_module_.find(at.file);
+  if (here == file_module_.end() || decl_home_[&face] == here->second) return true;
+  d_.add(Code::MOL0432, at, "face `" + face.name + "` is in " + decl_home_[&face]->name + ": a face is joined and read in its own module");
+  return false;
+}
+
 Decl* Checker::any_named(const NameTable& table, const std::string& name) const {
   auto it = table.find(name);
   return it == table.end() ? nullptr : it->second[0];

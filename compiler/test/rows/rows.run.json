@@ -1,0 +1,12 @@
+{
+  "schema": "molten-replay@1",
+  "entry": "rows.mol",
+  "seed": 1,
+  "frames": 0,
+  "inputs": [
+    { "frame": 0, "spawn": "Crate", "value": { "id": 0, "start": [0, 0, 0] } },
+    { "frame": 0, "spawn": "Crate", "value": { "id": 1, "start": [10, 0, 0] } },
+    { "frame": 0, "spawn": "Rock", "value": { "id": 0 } },
+    { "frame": 0, "spawn": "Watch", "value": { "id": 0, "want": 1 } }
+  ]
+}

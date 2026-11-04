@@ -92,6 +92,9 @@ ENTRY(MOL0430, "clock or entropy in generation", "Generation is a pure function 
 ENTRY(MOL0425, "show needs a recipe", "A top-level `show` is a recipe and a key, with optional parts after it, so a build knows exactly what it holds.", "Write it as `show ship(seed: 7).gun[0]`.", false)
 ENTRY(MOL0426, "each needs an enum", "`each` fills an argument with one of every value, so the argument needs a known list of values.", "Pass one value, or leave the argument open.", false)
 ENTRY(MOL0427, "part reads the key", "A part is made from the identity, so one seed's identity is enough to make any part alone.", "Put what it needs in identity and read it from there.", false)
+ENTRY(MOL0431, "row has no key", "`get` finds a row by its key, and `row.key` reads it, from the kind that joins the face. Here no kind that joins it has a key, so there's none to find or read.", "Give the kind a `key`, as in `key id: u32`, or find the row with `first`.", false)
+ENTRY(MOL0432, "face outside its module", "Each module's build holds the faces it declares, so a face is joined and read in the module that declares it.", "Move the face, or the kind or rule that uses it, into one module.", false)
+ENTRY(MOL0433, "query needs its face", "`near` and `get` run on a face itself, as one pass over last tick's rows. After `where` there's no such pass to run.", "Put `near` first, as `Ships.near(at, r).where(...)`, or `get` the row and test it.", false)
 ENTRY(MOL0418, "hidden write through a call", "A call that changes its argument has to say so where it's called, so one search for `mut` finds every write.", "Write `mut` before that argument, on a value this code may write.", true)
 ENTRY(MOL0419, "mut with no write", "`mut` means this call changes this argument, and only a stub fn can. A fn is pure.", "Remove `mut`, or return the new value and assign it.", false)
 
