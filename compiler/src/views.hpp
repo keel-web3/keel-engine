@@ -19,4 +19,10 @@ struct Project;
 // ps2, ps3 and steam-mac. Each machine molten.json enables can be drawn as too, by its own id.
 void view_files(const ViewLines& views, const Project& project, const std::string& entry, std::string& header, std::string& link, std::string& json);
 
+// `molten places ENTRY [--json]`: where the editor can put the game, as molten-places@1. The play build's own: `start`, each
+// screen (a menu) and each value of a state's enum var (a scene), each reached with `P NAME` on the link; and what's kept
+// beside it: molten-state@1 files (`L FILE`), the editor's moments (tapes/moments.json: `l TAPE`, then `g TICK`), and levels.
+struct Args;
+int run_places(const Args& a);
+
 }  // namespace molten

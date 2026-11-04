@@ -1659,7 +1659,18 @@ class Lowering {
       indent_ = 1;
       std::string body = screen_lines(screen, 1);
       std::string guard = screen.cond ? pad(1) + "if (!(" + test(*screen.cond, 0) + ")) return;\n" : "";
-      if (reached_.views != nullptr) guard += pad(1) + "if (!" + view_gate(screen, "screen", state->name, screen.name, "0") + ") return;\n";
+      if (reached_.views != nullptr) {
+        guard += pad(1) + "if (!" + view_gate(screen, "screen", state->name, screen.name, "0") + ") return;\n";
+        // And whether it shows, for the editor's `P`: its `when`, with only the lets that reads.
+        std::string shows = "true";
+        std::string kept = prelude_;
+        auto kept_lets = hoisted_;
+        prelude_.clear(), hoisted_.clear();
+        if (screen.cond) shows = test(*screen.cond, 0);
+        rules_ += "// Whether the screen " + screen.name + " shows: a play build's place.\ninline bool shows_" + screen.name + "(const " + table + "& t" + row_params() + ") {\n  const size_t r = 0;\n  (void)r;\n" + prelude_ + "  return " + shows + ";\n}\n\n";
+        reached_.views->places.push_back({&screen, &module_, screen.name, "menu", screen.cond ? format_expr(*screen.cond) : "", namespace_of(module_.name) + "::shows_" + screen.name + "(w." + world_name() + table + world_args() + ")"});
+        prelude_ = kept, hoisted_ = kept_lets;
+      }
       rules_ += "// What the screen " + screen.name + " shows. From " + source_line(screen) + ".\ninline void screen_" + screen.name + "(const " + table + "& t" + row_params() + ") {\n  const size_t r = 0;\n" + prelude_ + guard + body + "}\n\n";
       world_.draws.push_back(namespace_of(module_.name) + "::screen_" + screen.name + "(w." + world_name() + table + world_args() + ");");
       finish_row(table);
@@ -1824,6 +1835,15 @@ class Lowering {
       if (m->kind == DK::Rule) piece_rule(state, *m, table);
     }
     if (reached_.tools) piece_columns(state, table);
+    // A play build's scenes: each value of each enum var the state keeps, for the editor's `P`.
+    for (DeclP& m : state.members) {
+      if (reached_.views == nullptr || !reached_.tools || m->kind != DK::Var || m->vtype == nullptr || m->vtype->kind != TK::Enum || m->vtype->decl == nullptr) continue;
+      const std::vector<std::string>& names = m->vtype->decl->names;
+      for (size_t i = 0; i < names.size(); i += 1) {
+        const std::string name = state.name + "." + m->name + " == " + names[i];
+        reached_.views->places.push_back({m.get(), &module_, name, "scene", name, "int(w." + world_name() + table + "." + cpp_name(m->name, false) + "[0]) == " + std::to_string(i)});
+      }
+    }
     for (DeclP& m : state.members) {
       if (m->kind == DK::Var && !m->save.empty() && !world_.saves.empty() && world_.saves[0].store != m->save.substr(1, m->save.size() - 2)) skip(m->span, state.name + "." + m->name, "a module saves to one name so far");
       else if (m->kind == DK::Var && !m->save.empty()) world_.saves.push_back({m->save.substr(1, m->save.size() - 2), m->name, "w." + world_name() + table + "." + cpp_name(m->name, false) + "[0]"});

@@ -3,11 +3,15 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <set>
 
 #include "diag.hpp"
 #include "json.hpp"
+#include "json_read.hpp"
+#include "project_file.hpp"
+#include "tools.hpp"
 #include "project.hpp"
 #include "target.hpp"
 #include "targets.hpp"
@@ -275,6 +279,25 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
          "  *width = r ? r->width : 0, *height = r ? r->height : 0, *depth = r ? r->depth : 24, *colours = r ? r->colours : 0;\n"
          "}\n";
 
+  // The places a `P NAME` goes to: start, then each screen and each scene, by the test the lowering wrote.
+  std::string place_table, place_tests, places_json = "\n    {\"name\": \"start\", \"kind\": \"start\", \"link\": \"P start\", \"why\": \"the fresh game at tick 0, with start.json's inputs\"}";
+  for (size_t i = 0; i < views.places.size(); i += 1) {
+    const ViewPlace& v = views.places[i];
+    place_table += "    {" + cpp_string(v.name) + ", " + cpp_string(v.kind) + "},\n";
+    place_tests += "    case " + std::to_string(i) + ": return " + v.test + ";\n";
+    places_json += ",\n    {\"name\": " + json_string(v.name) + ", \"kind\": " + json_string(v.kind) + ", \"module\": " + json_string(v.module->name) + ", \"file\": " + json_string(file_from(project, *v.decl, entry)) +
+                   ", \"line\": " + std::to_string(v.decl->span.line) + ", \"when\": " + json_string(v.when) + ", \"link\": " + json_string("P " + v.name) + "}";
+  }
+  link += "\n// The places `P NAME` goes to, besides start: the first tick of the tape where each one's test holds.\n"
+          "namespace mol_view {\nstruct Place {\n  const char* name;\n  const char* kind;\n};\n"
+          "inline const Place kPlaces[] = {\n" + place_table + "    {\"\", \"\"}};\n}  // namespace mol_view\n"
+          "extern \"C\" int keel_place_count() { return " + std::to_string(views.places.size()) + "; }\n"
+          "extern \"C\" const char* keel_place_name(int i) { return i >= 0 && i < keel_place_count() ? mol_view::kPlaces[i].name : \"\"; }\n"
+          "extern \"C\" int keel_place_shows(int i) {\n"
+          "  if (molten_game::the_game == nullptr) return 0;\n"
+          "  const molten_world::World& w = molten_game::the_game->w;\n  (void)w;\n"
+          "  switch (i) {\n" + place_tests + "    default: return 0;\n  }\n}\n";
+
   std::string classes;
   for (const Drawn& d : drawn) {
     std::string also;
@@ -282,7 +305,95 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     classes += std::string(classes.empty() ? "\n    " : ",\n    ") + "{\"names\": [" + json_string(d.name) + (also.empty() ? "" : ", " + also) + "], \"view\": " + d.said + "}";
   }
   json = "{\n  \"schema\": \"molten-views@1\",\n  \"entry\": " + json_string(fs::path(entry).filename().string()) + ",\n  \"lines\": [" + lines_json + (n ? "\n  " : "") + "],\n  \"views\": [" + classes +
-         (classes.empty() ? "" : "\n  ") + "]\n}\n";
+         (classes.empty() ? "" : "\n  ") + "],\n  \"places\": [" + places_json + "\n  ]\n}\n";
+}
+
+namespace {
+
+std::string rel_to(const fs::path& file, const fs::path& from) {
+  std::error_code ec;
+  fs::path rel = fs::absolute(file, ec).lexically_relative(fs::absolute(from, ec));
+  return rel.empty() ? file.generic_string() : rel.generic_string();
+}
+
+std::vector<fs::path> files_in(const fs::path& dir, const std::string& ending) {
+  std::vector<fs::path> out;
+  std::error_code ec;
+  for (const auto& f : fs::directory_iterator(dir, ec)) {
+    const std::string name = f.path().filename().string();
+    if (f.is_regular_file(ec) && name.size() > ending.size() && name.compare(name.size() - ending.size(), ending.size(), ending) == 0) out.push_back(f.path());
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+}  // namespace
+
+int run_places(const Args& a) {
+  if (!a.bad.empty() || a.plain.size() != 1) return usage("places takes one entry .mol, and --json", a.json);
+  const std::string entry = a.plain[0];
+  Slice slice;
+  std::map<std::string, std::string> files;
+  {
+    KeepActive keep;
+    const int code = slice_files(entry, a.json, slice, false, true, files);
+    if (code != -1) return code;
+  }
+  JsonValue built;
+  parse_json(slice.views, built);
+  std::vector<std::string> places;
+  if (const JsonValue* list = built.find("places")) {
+    for (const JsonValue& p : list->items) places.push_back(write_json(p));
+  }
+  const fs::path here = fs::absolute(fs::path(entry)).parent_path();
+  ProjectFile layout = find_project_file(entry);
+  const fs::path root = layout.found ? fs::path(layout.dir) : here;
+  // Kept states: molten-state@1 files beside the entry, and in the project's tapes/ and states/ folders.
+  std::set<fs::path> looked;
+  for (const fs::path& dir : {here, root / "tapes", root / "states"}) {
+    if (!looked.insert(fs::weakly_canonical(dir)).second) continue;
+    for (const fs::path& f : files_in(dir, ".state")) {
+      JsonValue st;
+      if (!parse_json(read_file(f.string()), st) || st.str("schema") != "molten-state@1" || st.str("entry") != base_name(entry)) continue;
+      const bool fits = st.str("source") == slice.source;
+      places.push_back("{\"name\":" + json_string(f.stem().string()) + ",\"kind\":\"state\",\"file\":" + json_string(rel_to(f, here)) + ",\"tick\":" + std::to_string(st.num("tick")) +
+                       ",\"fits\":" + (fits ? "true" : "false") + ",\"link\":" + json_string("L " + fs::absolute(f).string()) +
+                       (fits ? std::string() : ",\"why\":\"it was saved from other sources: L refuses it until they're the same again\"") + "}");
+    }
+  }
+  // The editor's moments: a tape and a tick on it, by name.
+  JsonValue moments;
+  if (parse_json(read_file((root / "tapes" / "moments.json").string()), moments)) {
+    for (const JsonValue& m : moments.items) {
+      const fs::path tape = root / "tapes" / (m.str("tape") + ".tape");
+      const bool there = fs::exists(tape);
+      places.push_back("{\"name\":" + json_string(m.str("name")) + ",\"kind\":\"moment\",\"tape\":" + json_string(rel_to(tape, here)) + ",\"tick\":" + std::to_string(m.num("tick")) + ",\"link\":" +
+                       (there ? "[" + json_string("l " + fs::absolute(tape).string()) + "," + json_string("g " + std::to_string(m.num("tick"))) + "]" : std::string("null,\"why\":\"its tape isn't in tapes/\"")) + "}");
+    }
+  }
+  // Levels (M15, sprint/levels): the hook. A molten-level@1 file beside the entry is listed; once `level "NAME.level.json"`
+  // lines parse, list those the entry names here instead, and give each a link that loads it. Until then none has one.
+  for (const fs::path& f : files_in(here, ".level.json")) {
+    JsonValue lv;
+    if (!parse_json(read_file(f.string()), lv) || lv.str("schema") != "molten-level@1") continue;
+    const std::string name = f.filename().string();
+    places.push_back("{\"name\":" + json_string(name.substr(0, name.size() - 11)) + ",\"kind\":\"level\",\"file\":" + json_string(rel_to(f, here)) +
+                     ",\"link\":null,\"why\":\"a level is listed; going to one waits for M15's level loading\"}");
+  }
+  if (a.json) {
+    std::string out = "{\"schema\":\"molten-places@1\",\"entry\":" + json_string(base_name(entry)) + ",\"source\":" + json_string(slice.source) + ",\"places\":[";
+    for (size_t i = 0; i < places.size(); i += 1) out += std::string(i ? ",\n" : "\n") + places[i];
+    std::printf("%s\n]}\n", out.c_str());
+    return 0;
+  }
+  for (const std::string& p : places) {
+    JsonValue v;
+    parse_json(p, v);
+    const JsonValue* link = v.find("link");
+    std::string go = link == nullptr || link->kind == JsonValue::Null ? v.str("why") : link->kind == JsonValue::Str ? link->text : link->items[0].text + "; " + link->items[1].text;
+    std::printf("%-8s %-30s %s\n", v.str("kind").c_str(), v.str("name").c_str(), go.c_str());
+  }
+  return 0;
 }
 
 }  // namespace molten

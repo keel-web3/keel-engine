@@ -128,15 +128,22 @@ struct LoweredCpp {
   bool tunes = false;            // A play build, and it has a tune_apply_(): something here reads a tunable.
 };
 
-// A play build's drawn lines, for the editor's class views (views.hpp). Each draw, show and screen asks
-// `mol_view::on(ID, r)` before it draws, ID its place in `lines`.
+// A play build's drawn lines and places, for the editor's class views, its pick and its `P` (views.hpp). Each draw, show
+// and screen asks `mol_view::on(ID, r)` before it draws, ID its place in `lines`. A place is a screen (a menu), or one value
+// of a state's enum var (a scene): `test` is C++ reading `w`, true while the game is there.
 struct ViewLine {
   const Decl* decl = nullptr;
   const Module* module = nullptr;
   std::string what, table, path;  // draw, show or screen; the kind or state it's drawn from; Weights::path's spelling
 };
+struct ViewPlace {
+  const Decl* decl = nullptr;
+  const Module* module = nullptr;
+  std::string name, kind, when, test;  // Dock, menu, its `when` as written, and the C++; or play.mode == rest, scene
+};
 struct ViewLines {
   std::vector<ViewLine> lines;
+  std::vector<ViewPlace> places;
 };
 
 // What a build holds: every piece its entry reaches. Everything else is left out of the output.

@@ -119,6 +119,42 @@ export function views({ bin, scratch, check }) {
   check('views: ? on a screen names the screen, its state and its line', onMenu?.what === 'screen' && onMenu.table === 'play' && onMenu.row === 0 && onMenu.path === 'Rest' && onMenu.line === 41, menu.join('\n'))
   const gbcMenu = drive(['g 150', '? 1 1', 'f'], { KEEL_EDITOR_CLASS: 'tiles-8', KEEL_EDITOR_FRAMES: join(dir, 'pick-menu-gbc.bin') })
   check('views: and tiles-8, which drops the screen, doesn\'t name it', gbcMenu.some((l) => l.startsWith('at 1 1 ') && !/"what": "screen"/.test(l)), gbcMenu.join('\n'))
+
+  // --- 4. Places: `molten places`, and `P NAME` on the link. ---
+  check('views: views.json lists start, each screen as a menu and each state enum value as a scene, with its P line', JSON.stringify(list?.places.map((p) => [p.name, p.kind, p.line ?? null, p.link])) === JSON.stringify([['start', 'start', null, 'P start'], ['play.mode == fly', 'scene', 27, 'P play.mode == fly'], ['play.mode == rest', 'scene', 27, 'P play.mode == rest'], ['Rest', 'menu', 41, 'P Rest']]) &&
+    list.places.find((p) => p.name === 'Rest').when === 'play.mode == rest', JSON.stringify(list?.places))
+  const went = drive(['g 200', 'd', 'P Rest', 'd', 'P play.mode == fly', 'd', 'P play.mode == rest', 'P start', 'd', 'g 50', 'P Rest', 'd', 'P Nowhere', 'g 300', 'd'])
+  const tick = (n) => went.filter((l) => l.startsWith('tick '))[n]?.split(' ')[1]
+  check('views: P goes to the first tick where a menu or a scene shows, and says so', went.includes('Went to the place Rest at tick 120, paused') && tick(1) === '120' && went.includes('Went to the place play.mode == fly at tick 0, paused') && tick(2) === '0' &&
+    went.includes('Went to the place play.mode == rest at tick 120, paused') && went.includes('Went to the place start at tick 0, paused') && tick(3) === '0', went.join('\n'))
+  check('views: a place the tape hasn\'t reached is still found on the tape played so far', went.filter((l) => l === 'Went to the place Rest at tick 120, paused').length === 2 && tick(4) === '120', went.join('\n'))
+  check('views: a place that isn\'t there is refused, naming the ones that are', went.includes("Couldn't go to the place Nowhere: no place called Nowhere is in this build: its places are start, play.mode == fly, play.mode == rest, Rest"), went.join('\n'))
+  const short = drive(['g 60', 'P Rest', 'd'])
+  check('views: one that doesn\'t show on the tape is refused, and the game stays where it was', short[0] === "Couldn't go to the place Rest: it doesn't show in the tape's 60 ticks: play on to it, or open a tape that gets there" && short[1]?.startsWith('tick 60 '), short.join('\n'))
+  check('views: going to places leaves the digest at each tick as it was', went.at(-1) === digests(runs.modern.out).split('|')[2] && went[0] === drive(['g 200', 'd'])[0] && went.filter((l) => l.startsWith('tick '))[1] === drive(['g 120', 'd'])[0], went.join('\n'))
+
+  const own = join(dir, 'places')
+  mkdirSync(join(own, 'tapes'), { recursive: true })
+  for (const f of ['game.mol', 'stubs.mol', 'game.host.hpp', 'molten.json']) copyFileSync(join(here, f), join(own, f))
+  const places = (...a) => spawnSync(bin, ['places', join(own, 'game.mol'), ...a], { encoding: 'utf8', cwd: compiler, env })
+  const bare = (() => { try { return JSON.parse(places('--json').stdout) } catch { return null } })()
+  check('views: molten places lists what the game declares, as molten-places@1', bare?.schema === 'molten-places@1' && bare.entry === 'game.mol' && /^[0-9a-f]{64}$/.test(bare.source) && JSON.stringify(bare.places.map((p) => p.name)) === JSON.stringify(['start', 'play.mode == fly', 'play.mode == rest', 'Rest']), places('--json').stdout.slice(0, 600))
+  const state = (source) => JSON.stringify({ schema: 'molten-state@1', entry: 'game.mol', source, tick: 900, tape: '', tunings: '', tables: {} })
+  writeFileSync(join(own, 'tapes/kept.state'), state(bare?.source))
+  writeFileSync(join(own, 'old.state'), state('0'.repeat(64)))
+  writeFileSync(join(own, 'other.state'), JSON.stringify({ schema: 'molten-state@1', entry: 'another.mol', source: bare?.source, tick: 3 }))
+  writeFileSync(join(own, 'tapes/run.tape'), 'keel-tape 1 1\nr 300 0 0 0 0 0\n')
+  writeFileSync(join(own, 'tapes/moments.json'), JSON.stringify([{ name: 'resting', tape: 'run', tick: 150 }, { name: 'lost', tape: 'gone', tick: 9 }]))
+  writeFileSync(join(own, 'cave.level.json'), JSON.stringify({ schema: 'molten-level@1' }))
+  writeFileSync(join(own, 'notes.level.json'), JSON.stringify({ schema: 'something-else@1' }))
+  const full = (() => { try { return JSON.parse(places('--json').stdout) } catch { return null } })()
+  const named = (n) => full?.places.find((p) => p.name === n)
+  check('views: and the kept states beside it, each with the L line that loads it, and whether its sources fit', named('old')?.kind === 'state' && named('old').fits === false && /other sources/.test(named('old').why) && named('kept')?.fits === true && named('kept').file === 'tapes/kept.state' && named('kept').tick === 900 &&
+    named('kept').link === 'L ' + join(own, 'tapes/kept.state') && !named('other'), JSON.stringify(full?.places))
+  check('views: the editor\'s moments, as the l and g lines that go there', JSON.stringify(named('resting')?.link) === JSON.stringify(['l ' + join(own, 'tapes/run.tape'), 'g 150']) && named('resting').kind === 'moment' && named('lost')?.link === null, JSON.stringify([named('resting'), named('lost')]))
+  check('views: and a molten-level@1 file as a level, with no link until M15 loads levels', named('cave')?.kind === 'level' && named('cave').link === null && /M15/.test(named('cave').why) && !named('notes'), JSON.stringify(named('cave')))
+  const text = places().stdout
+  check('views: without --json it\'s a line a place', places().status === 0 && text.split('\n').filter(Boolean).length === full?.places.length && /^menu +Rest +P Rest$/m.test(text), text)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -9,12 +9,14 @@
 //   C NAME     draw as NAME, with the host's line; `C` alone says the class again
 //   s W H      the editor's size, for a view drawn at it
 //   ? X Y      what's at that pixel of the next frame, as the host answers it, with the host's own pick_call; then that frame
+//   P NAME     to a place, as the host goes: start is tick 0, a menu or scene the first tick played so far where it shows
 //   f          (stand-in only) draw a frame and write it to the frame file, as the host does each frame
 #define main molten_run_main
 #include "game.cpp"
 #undef main
 
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <iostream>
 #include <sstream>
@@ -47,9 +49,11 @@ int main(int argc, char** argv) {
     new_game(game, 1);
     at = 0;
   };
+  long long played = 0;  // The stand-in's tape: every tick played so far, with no inputs.
   const auto go_to = [&](long long to) {
     if (to < at) restart();
     while (at < to) one_frame(game, {}), at += 1;
+    played = std::max(played, at);
   };
   // One draw of the game into the canvas, as App::draw is one into its texture: with keel_view_begin's census and skip.
   const auto raw = [&](int w, int h, int census, long long from, long long to) {
@@ -99,6 +103,25 @@ int main(int argc, char** argv) {
       int x = 0, y = 0;
       words >> x >> y;
       picks.emplace_back(x, y);
+    } else if (kind == "P") {
+      std::string name, why;
+      std::getline(words >> std::ws, name);
+      int place = -1;
+      std::string names = "start";
+      for (int i = 0; i < keel_place_count(); i += 1) {
+        names += std::string(", ") + keel_place_name(i);
+        if (name == keel_place_name(i)) place = i;
+      }
+      if (name != "start" && place < 0) why = "no place called " + name + " is in this build: its places are " + names;
+      if (why.empty()) {
+        const long long was = at;
+        go_to(0);
+        if (place >= 0) {
+          while (!keel_place_shows(place) && at < played) one_frame(game, {}), at += 1;
+          if (!keel_place_shows(place)) why = "it doesn't show in the tape's " + std::to_string(played) + " ticks: play on to it, or open a tape that gets there", go_to(was);
+        }
+      }
+      std::printf("%s\n", why.empty() ? ("Went to the place " + name + " at tick " + std::to_string(at) + ", paused").c_str() : ("Couldn't go to the place " + name + ": " + why).c_str());
     } else if (kind == "s") {
       words >> editor_w >> editor_h;
     } else if (kind == "f" && frames != nullptr) {

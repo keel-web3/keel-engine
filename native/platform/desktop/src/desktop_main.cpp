@@ -26,6 +26,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -203,6 +204,10 @@ extern "C" __attribute__((weak)) void keel_view_size(int* width, int* height, in
 extern "C" __attribute__((weak)) void keel_view_begin(int, long long, long long) {}
 extern "C" __attribute__((weak)) long long keel_view_calls() { return 0; }
 extern "C" __attribute__((weak)) const char* keel_view_thing(long long) { return ""; }
+// And its places, for `P NAME`: the menus and scenes it declares, and whether each shows now. Any other build has only start.
+extern "C" __attribute__((weak)) int keel_place_count() { return 0; }
+extern "C" __attribute__((weak)) const char* keel_place_name(int) { return ""; }
+extern "C" __attribute__((weak)) int keel_place_shows(int) { return 0; }
 #endif
 
 int main(int argc, char** argv) {
@@ -380,6 +385,7 @@ int main(int argc, char** argv) {
   const auto hold_state = [&] {
     if (editor != nullptr && states.due(at)) states.hold(at, [&] { return app->state(); });
   };
+  std::vector<std::string> place_replies;  // `P NAME`'s, said with the frame that shows it.
   const auto branch = [&] {
     if (at >= (long long)tape.size()) return;
     tape.resize(std::size_t(at));
@@ -668,6 +674,33 @@ int main(int argc, char** argv) {
         else if (!class_said.empty()) std::printf("class %s\n", class_said.c_str()), std::fflush(stdout);
         else std::printf("class {\"class\": \"modern\", \"as\": null, \"width\": 0, \"height\": 0, \"depth\": 24, \"colours\": 0}\n"), std::fflush(stdout);
       }
+      // `P NAME`: start is tick 0, and a menu or a scene is the first tick of the tape where it shows. Said with the frame.
+      for (const std::string& name : editor->places()) {
+        std::string why;
+        int place = -1;
+#if !defined(_WIN32)
+        std::string names = "start";
+        for (int i = 0; i < keel_place_count(); i += 1) {
+          names += std::string(", ") + keel_place_name(i);
+          if (name == keel_place_name(i)) place = i;
+        }
+        if (name != "start" && place < 0) why = "no place called " + name + " is in this build: its places are " + names + (keel_place_count() == 0 ? " (build it with --play for its menus and scenes)" : "");
+#else
+        if (name != "start") why = "no place called " + name + " is in this build: its places are start";
+#endif
+        if (why.empty()) {
+          const long long was = at;
+          go_to(0);
+#if !defined(_WIN32)
+          if (place >= 0) {
+            while (!keel_place_shows(place) && at < (long long)tape.size()) again();
+            if (!keel_place_shows(place)) why = "it doesn't show in the tape's " + std::to_string(tape.size()) + " ticks: play on to it, or open a tape that gets there", go_to(was);
+          }
+#endif
+        }
+        if (why.empty()) editor->pause();
+        place_replies.push_back(why.empty() ? "Went to the place " + name + " at tick " + std::to_string(at) + ", paused" : "Couldn't go to the place " + name + ": " + why);
+      }
       int vw = 0, vh = 0, vdepth = 24, vcolours = 0;
       view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
@@ -735,7 +768,7 @@ int main(int argc, char** argv) {
       };
       std::vector<std::uint8_t> rgba;
       if (drawn(picks.empty() ? 0 : 1, 0, 0, rgba)) {
-        std::vector<std::string> replies;
+        std::vector<std::string> replies = std::exchange(place_replies, {});
 #if !defined(_WIN32)
         const long long calls = keel_view_calls();
         for (const auto& [x, y] : picks) {

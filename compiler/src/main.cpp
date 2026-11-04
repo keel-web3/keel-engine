@@ -31,6 +31,7 @@
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
 #include "numbers.hpp"
+#include "views.hpp"
 #include "weights.hpp"
 
 using namespace molten;
@@ -97,6 +98,8 @@ static const char* const kHelp =
     "molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]   source beside its C++, or what a code means\n"
     "molten fit ENTRY --target T [--budget N] [--cut T] [--measured REPORT] [--json]   what's kept, lowered and dropped for a target,\n"
     "                                           the heaviest level first: extra (4), loose (3), close (2), then faithful (1)\n"
+    "molten places ENTRY [--json]                where the editor can put the game: start, its screens and its states' enum\n"
+    "                                           values (`P NAME` on the link), kept states (`L FILE`), moments and levels\n"
     "molten support ENTRY [--target T] [--json]   the support grid: each weighted piece on each pipeline molten.json enables, as\n"
     "                                           exact, hybrid (a section's version or else), custom (a `need` part), dropped or failed,\n"
     "                                           with its level, need, where it comes from and why; JSON is molten-support@1.\n"
@@ -828,6 +831,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "explain") return run_explain(args);
   if (command == "fit") return run_fit(args);
   if (command == "support") return run_support(args);
+  if (command == "places") return run_places(args);
   if (command == "numbers") return run_numbers(args);
   if (command == "targets") return run_targets(args);
   if (command == "art-check") return run_art_check(args);

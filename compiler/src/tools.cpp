@@ -181,10 +181,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     files["molten_state.hpp"] = state_header_cpp(inputs, base_name(entry));
     // And its class views: what each line is, and what each class drops.
     view_files(views, project, entry, files["molten_view.hpp"], files["molten_view_link.hpp"], out.views);
-    main_text += "#include \"molten_view_link.hpp\"\n";
   }
   if (has_host) main_text += "#include \"host.hpp\"\n";
-  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_state.hpp\"\n" : "");
+  files["game.cpp"] = main_text + kRunMain + (play ? "#include \"molten_state.hpp\"\n#include \"molten_view_link.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }
