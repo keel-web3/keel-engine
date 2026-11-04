@@ -3,6 +3,7 @@
 #   keel       the engine, no platform code: deterministic math, seeds, colour, the bit codec, specimen programs, meshes, rigs,
 #              matter, particles. See keel/CMakeLists.txt.
 #   keel_exact the exact renderer, Level 3 of Pixels: integer triangles on the CPU, no platform code.
+#   keel_media the files a game imports: PNG, WAV, OGG Vorbis, TTF and OTF (media/), shared with `molten import`.
 #   keel_generate when things generate: paths, prepare, targets, fix, the cache, shipped packs, level sources, envelopes.
 #   keel_gpu   the live mesh renderer: keel_gpu_core on keel::gpu::Gfx, keel_gpu with SDL3's GPU layer (Metal, Vulkan, D3D12),
 #              keel_gpu_gl with GL (WebGL2, desktop GL). Off unless KEEL_BUILD_GPU is on. Under emscripten it needs no SDL.
@@ -45,6 +46,7 @@ include(cmake/plugin.cmake)
 add_subdirectory(keel)
 add_subdirectory(exact)
 add_subdirectory(generate)
+add_subdirectory(media)
 add_subdirectory(platform)
 
 if(KEEL_BUILD_GPU)

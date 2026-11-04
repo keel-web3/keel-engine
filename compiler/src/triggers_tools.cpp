@@ -10,6 +10,7 @@
 #include <sstream>
 #include <unistd.h>
 
+#include "cameras.hpp"
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
@@ -336,8 +337,12 @@ int run_triggers(const Args& a) {
   for (const char* e : {"enter", "leave"}) {
     if (!regions.empty()) add(events, std::string("{\"name\":\"") + e + "\",\"region\":true,\"fields\":[],\"on\":" + q(std::string("on ") + e + "(region \"" + regions[0] + "\")") + "}");
   }
+  // The game's cameras (M16): a trigger switches to one by making its `when` hold, the last that holds is live.
+  std::string cameras;
+  for (const CamPlan& c : camera_plan(g.project, nullptr).cams) add(cameras, camera_json(c));
   const std::string out = "{\"schema\":\"molten-triggers@1\",\"entry\":" + q(entry) + ",\"regions\":[" + region_list + "],\"events\":[" + events + "],\"owners\":[" + owners + "],\"actions\":[" + actions +
-                          "],\"fns\":[" + fns + "],\"syntax\":" + q("on EVENT(e) [trigger \"NAME\"] [folder \"FOLDER\"] [off] [when CONDITION] { ACTIONS }") + ",\"triggers\":[" + triggers + "]}\n";
+                          "],\"fns\":[" + fns + "],\"syntax\":" + q("on EVENT(e) [trigger \"NAME\"] [folder \"FOLDER\"] [off] [when CONDITION] { ACTIONS }") + ",\"triggers\":[" + triggers + "]" +
+                          (cameras.empty() ? std::string() : ",\"cameras\":[" + cameras + "]") + "}\n";
   if (a.json) {
     std::fputs(out.c_str(), stdout);
   } else {

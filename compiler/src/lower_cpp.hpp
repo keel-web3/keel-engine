@@ -117,6 +117,8 @@ struct WorldParts {
   std::vector<BuiltRegion> level_regions;  // The regions its triggers test, from project.built_regions.
   bool level_shapes = false;  // Its level hands the app the editor's shapes: the level has some, or it's a play build.
   int shape_line = -1;        // A play build's: the views line every shape is drawn by, so a pick, sel and frame find it.
+  bool level_gens = false;    // Its level hands the app the catalog's generators: the level places some, or it's a play build.
+  int gen_line = -1;          // A play build's: the views line each generator's pieces are drawn by, its row the generator's.
 };
 
 // One number in the source, as a probe build knows it.

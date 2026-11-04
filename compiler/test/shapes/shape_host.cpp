@@ -14,6 +14,7 @@
 //   sel ID        the outline's size: `sel ID outlined N`
 //   level FILE    `level FILE` as the host takes it: the line it says, and a fresh start from tick 0 when it's taken
 //   px X Y        the canvas's colour there, as RRGGBB
+//   world         from now, the app lays the level elsewhere, as App::level_to_world says: (1000 + 2x, 7, 3y - 500)
 #define main molten_run_main
 #include "game.cpp"
 #undef main
@@ -134,6 +135,10 @@ int main() {
       const bool taken = in && keel_level(text.str().c_str(), &said) != 0;
       std::printf("%s\n", said);
       if (taken) restart();
+    } else if (kind == "world") {
+      // desktop_main.cpp hands over App::level_to_world this way, after make_app.
+      keel_level_to_world([](void*, double x, double y, double out[3]) { out[0] = 1000 + 2 * x, out[1] = 7, out[2] = 3 * y - 500; }, nullptr);
+      std::printf("world\n");
     } else if (kind == "px") {
       int x = 0, y = 0;
       words >> x >> y;

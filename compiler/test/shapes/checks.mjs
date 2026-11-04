@@ -46,6 +46,11 @@ export default async function shapes({ bin, scratch, check, compiler, here }) {
   check('shapes: a shape\'s entry: kind shape, row, pos [x,0,y], key, at and node all origin level, with the level file and where it sets them', tower?.kind === 'shape' && tower.row === 0 && tower.name === 'tower' && JSON.stringify(tower.pos) === '[5,0,5]' &&
     tower.values?.key?.value === 'tower' && JSON.stringify(tower.values?.at?.value) === '[5,5]' && tower.values?.node?.value?.op === 'union' && Object.entries({ key: 'key', at: 'at', node: 'fields.node' }).every(([k, set]) => tower.values[k].origin === 'level' && tower.values[k].level === 'field.level.json' && tower.values[k].set === set), JSON.stringify(tower))
   check('shapes: keel_object_find finds shape#tower, and says why for one that isn\'t', /^found \d+ 0 \{"id": "shape#tower"/.test(said[4] ?? '') && said[5] === 'missing no object shape#nope is in the game at this tick: `objects` lists them', said.slice(4, 6).join('\n'))
+  // An app that lays the level elsewhere says where (App::level_to_world): a shape's pos is there, its level values aren't moved.
+  const laid = drive(join(dir, 'play'), ['world', 'objects', 'find shape#tower', 'draw'])
+  const mapped = JSON.parse(laid[1]?.slice(8) ?? '{}').objects?.find((o) => o.id === 'shape#tower')
+  check('shapes: with App::level_to_world, a shape\'s pos is where the app puts its level spot, and its at stays the level\'s', laid[0] === 'world' && JSON.stringify(mapped?.pos) === '[1010,7,-485]' && JSON.stringify(mapped?.values?.at?.value) === '[5,5]', laid.slice(0, 2).join('\n'))
+  check('shapes: keel_object_find says the same pos, for cam frame, and the shapes handed to draw are still at the level spot', /"pos": \[1010,7,-485\]/.test(laid[2] ?? '') && laid[3] === 'shape tower at 5 0 5', laid.slice(2, 4).join('\n'))
   const pick = (line) => JSON.parse(line.replace(/^at \d+ \d+ /, ''))
   check('shapes: ? X Y on each says its id, with the shapes\' line and its row', pick(said[6]).object === 'shape#tower' && pick(said[6]).table === 'shape' && pick(said[6]).row === 0 && pick(said[7]).object === 'shape#block' && pick(said[7]).row === 1, said.slice(6, 8).join('\n'))
   check('shapes: and off them, nothing', pick(said[8]).table === null, said[8])

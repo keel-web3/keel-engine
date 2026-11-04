@@ -19,6 +19,8 @@
 // Each says one line back in the frame that shows it: `edit {...}`, `cam {...}`, `objects {...}`, `sel {...}`, or
 // `Refused LINE: why`. Ids are the Scene's: `Kind#key` (a kind with a key, as a level thing is kind and key), `Kind@row`,
 // and a state's own name (the graph's id for it). `? X Y` says the same id as "object".
+// These move the editor's own camera. The game's cameras (M16: `cams`, `cam use|set|blend`, and the cameras `objects` adds)
+// are editor_cameras.hpp's.
 // No SDL here: the suite's stand-in host runs the same camera and outline.
 #pragma once
 #include <algorithm>

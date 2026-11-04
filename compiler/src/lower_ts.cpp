@@ -5,6 +5,7 @@
 #include "project_file.hpp"
 #include "lower_ts.hpp"
 #include "level.hpp"
+#include "import.hpp"
 #include "states.hpp"
 #include "tunables.hpp"
 #include "ui_layer.hpp"
@@ -12,6 +13,7 @@
 #include <regex>
 
 #include "runtime_dmath.hpp"
+#include "cameras.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1068,6 +1070,16 @@ class Lowering {
         out += pad(depth) + lose_text(s) + "\n";
         break;
       case SK::For:
+        if (s.a->type != nullptr && s.a->type->kind == TK::Query) {
+          // A query holds row numbers: each is made the row a `first` test or a `get` gives.
+          std::string name = js_name(s.name, in_rule_);
+          std::string rows = query_rows(*s.a);
+          out += pad(depth) + "for (const " + name + "at of " + rows + ") {\n";
+          out += pad(depth + 1) + "const " + name + " = { face: " + query_base(*s.a) + ", i: " + name + "at }\n";
+          block(s.then_block, depth + 1, out);
+          out += pad(depth) + "}\n";
+          break;
+        }
         out += pad(depth) + "for (const " + js_name(s.name, in_rule_) + " of " + expr(*s.a, 0) + ") {\n";
         block(s.then_block, depth + 1, out);
         out += pad(depth) + "}\n";
@@ -1339,6 +1351,7 @@ class Lowering {
       problems.push_back({Code::MOL0603, part.span, "can't open " + name});
       return;
     }
+    if (import_facts(path, size, digest)) return;  // Imported: its class's outputs, as the C++ weighs them.
     uint64_t h = 0xcbf29ce484222325ull;
     for (unsigned char c : bytes) {
       h ^= c;
@@ -2519,6 +2532,8 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
     for (const std::string& name : p->check_names()) calls += "  " + name + "(report, samples)\n";
   }
   code += "\n" + checks + "// The vectors and always lines of the entry. Every check goes through the same report as C++.\nexport function check_all(report" + any + ", samples" + any + " = 4096n) {\n" + calls + "}\n";
+  // The game's cameras (M16): the rig in world(), run after each tick. Nothing for a game with no camera line.
+  camera_into_ts(camera_plan(project, nullptr), code);
   out.code = std::move(code);
   return out;
 }

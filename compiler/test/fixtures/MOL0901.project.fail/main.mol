@@ -1,0 +1,15 @@
+// expect: MOL0901 line 15
+// M16: molten.json's "cameras" lists side_scroller and follow, so a third_person camera is refused.
+module main
+
+kind Runner {
+  key id: u32
+  var x: i32 = 0
+  var y: i32 = 0
+
+  rule run {
+    x = wrap(x + i32(id, wrap) + 1, 1000)
+  }
+}
+
+camera behind tps on Runner[1] { distance: 8 }

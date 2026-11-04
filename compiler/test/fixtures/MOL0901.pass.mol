@@ -1,0 +1,17 @@
+// M16: a game uses only the camera kinds it lists.
+module fixture
+
+cameras follow, orbit
+
+kind Runner {
+  key id: u32
+  var x: i32 = 0
+  var y: i32 = 0
+
+  rule run {
+    x = wrap(x + i32(id, wrap) + 1, 1000)
+  }
+}
+
+camera chase follow on Runner[1] { distance: 200 }
+camera spin orbit on Runner[1] when tick > 100 blend 30 { spin: 2 }

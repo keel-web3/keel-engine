@@ -1,0 +1,22 @@
+{
+  "schema": "molten-level@1",
+  "size": [32, 24],
+  "seed": 5,
+  "things": [
+    {"kind": "Crate", "key": 1, "at": [2, 3]}
+  ],
+  "gens": [
+    {"id": "creek_bridges", "gen": "keel/terrain:bridges", "version": "0.1.0", "seed": 1, "region": "creek", "params": {"max_span": 6}},
+    {"id": "holly_wood", "gen": "keel/flora:scatter", "version": "0.1.0", "seed": 7, "region": "wood", "density": 160, "params": {"plant": "holly", "spacing": 1.5}}
+  ],
+  "regions": [
+    {"name": "creek", "rect": [16, 0, 32, 24]},
+    {"name": "wood", "rect": [1, 1, 14, 12]}
+  ],
+  "terrain": {
+    "gen": "keel/biome:relief",
+    "version": "0.1.0",
+    "seed": 3,
+    "params": {"biome": "marsh", "cell": 0.5}
+  }
+}

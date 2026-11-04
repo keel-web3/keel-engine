@@ -1,0 +1,22 @@
+// expect: MOL0433 line 17
+module fixture
+face Logs {
+  n: i32
+}
+
+kind Log {
+  key id: u32
+  var n: i32 = 1
+  join Logs { n }
+}
+
+kind Reader {
+  key id: u32
+  var seen: i32 = 0
+  rule look {
+    let one = Logs.where(n > 0).get(0)
+    if one != none {
+      seen = one.n
+    }
+  }
+}
