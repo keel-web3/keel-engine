@@ -28,13 +28,21 @@ export async function loadConfig() {
 }
 ipc.on('play-list', () => { if (asked && !saving.value) loadConfig() })
 
-async function change(c: { key: 'deterministic' | 'weight'; value: boolean | string | null; target?: string }) {
+/** Saves one value. The control is set back to what molten.json then says: a refused value leaves the state as it was,
+ *  so nothing else would redraw the box the person just changed. */
+async function change(c: { key: 'deterministic' | 'weight'; value: boolean | string | null; target?: string }, el?: HTMLInputElement | HTMLSelectElement) {
   saving.value = true
   const r = await ipc.invoke('game-config-set', c)
   saving.value = false
   asked += 1
+  if (!r.error) config.value = r
+  const now = config.value
+  if (el && now && !now.error) {
+    const t = c.target ? now.targets.find((x) => x.id === c.target) : null
+    if (el instanceof HTMLInputElement) el.checked = now.deterministic
+    else if (t) el.value = c.key === 'weight' ? t.own.weight ?? '' : t.own.deterministic === null ? '' : t.own.deterministic ? 'yes' : 'no'
+  }
   if (r.error) { status.value = r.error; return }
-  config.value = r
   status.value = r.refused ? `Molten refused it, so molten.json is as it was: ${r.refused}` : `Saved in ${r.file.split('/').slice(-2).join('/')}`
 }
 
@@ -49,6 +57,9 @@ export const weightWords: Record<string, string> = {
 const fromWords: Record<string, string> = { 'project default': 'the game', 'target override': 'its targets entry', 'forced by target': 'the machine' }
 const from = (f: string) => fromWords[f] ?? f
 
+/** Why the last change didn't stay: Molten refused it, and molten.json is as it was. */
+export const Refused = () => <>{config.value?.refused && <p class="note ma-ask" data-testid="settings-refused">Molten refused it, so molten.json is as it was. {config.value.refused}</p>}</>
+
 /** Setup's block: the game's two settings, and what the picked target ends with. */
 export function GameSettings({ id }: { id: () => string }) {
   const c = () => config.value
@@ -56,12 +67,13 @@ export function GameSettings({ id }: { id: () => string }) {
   return (
     <div class="su-layer" data-testid="setup-game-settings">
       <div class="su-head"><b>Set by the game</b><span class="dim3">in its molten.json, for every target unless a target says otherwise</span></div>
+      <Refused />
       {!c() ? <p class="note dim3">Reading molten.json…</p> : c()!.error ? <p class="note ma-ask" data-testid="setup-settings-error">{c()!.error}</p> : (
         <>
           <div class="su-row">
             <span class="su-k">Deterministic</span>
             <span class="su-v">
-              <label class="su-switch"><input type="checkbox" data-testid="setup-deterministic" disabled={saving.value} checked={c()!.deterministic} onChange={(e: Event) => change({ key: 'deterministic', value: (e.currentTarget as HTMLInputElement).checked })} />
+              <label class="su-switch"><input type="checkbox" data-testid="setup-deterministic" disabled={saving.value} checked={c()!.deterministic} onChange={(e: Event) => { const el = e.currentTarget as HTMLInputElement; change({ key: 'deterministic', value: el.checked }, el) }} />
                 {c()!.deterministic ? 'Yes: a replay is a proof, the same inputs give the same game on every machine' : 'No: rules may read the clock and randomness, so a replay is a smoke run, not a proof'}</label>
               <span class="su-why dim3">{c()!.deterministicWhy}.</span>
             </span>
@@ -94,11 +106,11 @@ export function GameSettings({ id }: { id: () => string }) {
 export function DeterministicCell({ id }: { id: string }) {
   const t = () => config.value?.targets?.find((x) => x.id === id) ?? null
   const forced = () => t()?.deterministicFrom === 'forced by target'
-  const pick = (v: string) => change({ key: 'deterministic', target: id, value: v === '' ? null : v === 'yes' })
+  const pick = (el: HTMLSelectElement) => change({ key: 'deterministic', target: id, value: el.value === '' ? null : el.value === 'yes' }, el)
   return (
     <td class="pl-c">
       {!t() ? <span class="pl-none" title="Not in molten.json's targets">—</span> : (
-        <select class={`pl-set${t()!.own.deterministic !== null ? ' own' : ''}`} data-testid={`pl-det-${id}`} disabled={forced() || saving.value} title={`${t()!.deterministicWhy}${!t()!.clock || !t()!.entropy ? `. ${t()!.label} has no ${!t()!.clock ? 'clock' : 'randomness'}, so a game that reads one can't be built for it as not deterministic` : ''}`} onChange={(e: Event) => pick((e.currentTarget as HTMLSelectElement).value)}>
+        <select class={`pl-set${t()!.own.deterministic !== null ? ' own' : ''}`} data-testid={`pl-det-${id}`} disabled={forced() || saving.value} title={`${t()!.deterministicWhy}${!t()!.clock || !t()!.entropy ? `. ${t()!.label} has no ${!t()!.clock ? 'clock' : 'randomness'}, so a game that reads one can't be built for it as not deterministic` : ''}`} onChange={(e: Event) => pick(e.currentTarget as HTMLSelectElement)}>
           <option value="" selected={t()!.own.deterministic === null}>{forced() ? 'always' : t()!.own.deterministic === null ? `${t()!.deterministic ? 'yes' : 'no'} · ${from(t()!.deterministicFrom)}` : 'as the game'}</option>
           {!forced() && <option value="yes" selected={t()!.own.deterministic === true}>yes</option>}
           {!forced() && <option value="no" selected={t()!.own.deterministic === false}>no</option>}
@@ -112,7 +124,7 @@ export function WeightCell({ id }: { id: string }) {
   return (
     <td class="pl-c">
       {!t() ? <span class="pl-none" title="Not in molten.json's targets">—</span> : (
-        <select class={`pl-set${t()!.own.weight !== null ? ' own' : ''}`} data-testid={`pl-weight-${id}`} disabled={saving.value} title={t()!.weightWhy} onChange={(e: Event) => { const v = (e.currentTarget as HTMLSelectElement).value; change({ key: 'weight', target: id, value: v || null }) }}>
+        <select class={`pl-set${t()!.own.weight !== null ? ' own' : ''}`} data-testid={`pl-weight-${id}`} disabled={saving.value} title={t()!.weightWhy} onChange={(e: Event) => { const el = e.currentTarget as HTMLSelectElement; change({ key: 'weight', target: id, value: el.value || null }, el) }}>
           <option value="" selected={t()!.own.weight === null}>{t()!.own.weight === null ? `${t()!.weight} · ${from(t()!.weightFrom)}` : 'as the game'}</option>
           {(config.value?.words ?? []).map((w) => <option key={w} value={w} selected={t()!.own.weight === w} title={weightWords[w]}>{w}</option>)}
         </select>

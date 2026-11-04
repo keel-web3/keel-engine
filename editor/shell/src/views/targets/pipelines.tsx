@@ -6,7 +6,7 @@ import { revealPanel } from '../../Dock'
 import { ipc } from '../../store'
 import { fits, machines, pick, showSource } from './live'
 import { groups, lastScope, reachOf, rememberScope, type Scope } from './scope'
-import { config, DeterministicCell, loadConfig, WeightCell } from './settings'
+import { config, DeterministicCell, loadConfig, Refused, WeightCell } from './settings'
 
 type Cell = { section: string; filter: string; layer: 'all' | 'group' | 'class' | 'machine'; file: string; line: number; fields: string; over: string | null }
 type Row = { key: string; kind: 'fix' | 'generate' | 'piece' | 'require'; label: string; cells: Record<string, Cell> }
@@ -119,6 +119,7 @@ export function Pipelines() {
           </>
         )}
       </div>
+      <Refused />
       {!data.value ? <p class="dim3 pl-note">Reading the targets…</p> : data.value.error ? <p class="ma-ask pl-note">{data.value.error}</p> : <Matrix />}
       {data.value && !data.value.error && !data.value.entry && <p class="dim3 pl-note">This project has no game yet, so only what the machines force shows.</p>}
     </div>

@@ -62,14 +62,20 @@ function makeConfig({ play }) {
       parse(after)
     } catch (e) { return { error: `molten.json couldn't be changed safely: ${e.message}` } }
     if (after === before) return read()
+    // Molten has the last word: a value it refuses (MOL0522), or one the game can't keep (it reads the clock in a game
+    // now deterministic, MOL0405/0406, or where there's none, MOL0523), goes back. Errors the game had before aren't this change's.
+    const errors = async () => {
+      const p = await play.molten(['project', path.dirname(file)])
+      const c = p.ok ? await play.molten(['check', play.entryFile()]) : p
+      return (c.diagnostics ?? []).filter((d) => d.severity !== 'warning' && d.severity !== 'note')
+    }
+    const spot = (d) => `${d.code}:${d.file}:${d.span?.line}`
+    const had = new Set((await errors()).map(spot))
     fs.writeFileSync(file, after)
-    // Molten has the last word: a value it refuses, or one the game can't keep (it reads the clock where there's none), goes back.
-    const p = await play.molten(['project', path.dirname(file)])
-    const c = p.ok ? await play.molten(['check', play.entryFile()]) : null
-    const refused = !p.ok ? p.diagnostics : (c.diagnostics ?? []).filter((d) => /^MOL052[23]$/.test(d.code ?? ''))
-    if (refused?.length) {
+    const fresh = (await errors()).filter((d) => !had.has(spot(d)))
+    if (fresh.length) {
       fs.writeFileSync(file, before)
-      return { ...(await read()), refused: refused[0].message }
+      return { ...(await read()), refused: `${fresh[0].code}: ${fresh[0].message}` }
     }
     play.forget() // builds and the target list read the new value
     return read()
