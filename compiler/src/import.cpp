@@ -1406,6 +1406,29 @@ int run_watch(const Args& a) {
   return 0;
 }
 
+// A sidecar is fresh when importing now would make the outputs it records: the same source (and fallback), the same
+// importer, and every output's key the same for its settings, which the editor may have changed since.
+bool sidecar_fresh(const std::string& path, const JsonValue& j, std::string& why) {
+  Source s;
+  if (!load_source(path, s, why)) return false;
+  if (j.str("kind") != kind_name(s.kind)) return why = "its sidecar is for " + j.str("kind") + ", and the file is " + kind_name(s.kind), false;
+  if (j.str("digest") != s.digest) return why = "the file changed since it was imported", false;
+  if (j.num("importer") != kImporter) return why = "it was imported by another importer version", false;
+  JsonValue settings, classes;
+  if (!clean_settings(s.kind, j.find("settings"), settings, why) || !clean_classes(s.kind, j.find("classes"), classes, why)) return why = "its settings don't read: " + why, false;
+  if (const JsonValue* f = j.find("facts")) s.facts = *f;
+  if (s.kind == Kind::Font && !str_of(settings, "fallback").empty()) {
+    if (!read_bytes((fs::path(path).parent_path() / str_of(settings, "fallback")).string(), s.fallback_bytes)) return why = "its fallback font isn't there", false;
+    s.fallback_digest = "sha256:" + sha256(s.fallback_bytes);
+  }
+  const std::vector<Output> outs = plan_outputs(s, settings, classes);
+  const JsonValue* list = j.find("outputs");
+  bool same = list != nullptr && list->items.size() == outs.size();
+  for (size_t i = 0; same && i < outs.size(); i += 1) same = list->items[i].str("key") == outs[i].key;
+  if (!same) return why = "its settings changed since its outputs were made", false;
+  return true;
+}
+
 }  // namespace
 
 std::string import_sidecar(const std::string& path) { return path + ".import.json"; }
@@ -1416,10 +1439,11 @@ bool is_import_sidecar(const std::string& path) {
 }
 
 bool import_facts(const std::string& path, uint64_t& size, uint64_t& digest) {
-  std::string text, bytes;
+  std::string text;
   JsonValue j;
   if (!read_bytes(import_sidecar(path), text) || !parse_json(text, j) || j.str("schema") != "molten-import@1") return false;
-  if (!read_bytes(path, bytes) || j.str("digest") != "sha256:" + sha256(bytes)) return false;
+  std::string why;
+  if (!sidecar_fresh(path, j, why)) return false;
   const std::string cls = build_class();
   const JsonValue* list = j.find("outputs");
   if (list == nullptr) return false;
@@ -1442,9 +1466,8 @@ ImportView import_view(const std::string& path) {
   JsonValue j;
   if (!read_bytes(import_sidecar(path), text) || !parse_json(text, j) || j.str("schema") != "molten-import@1") return v;
   v.found = true;
-  std::string bytes;
-  v.fresh = read_bytes(path, bytes) && j.str("digest") == "sha256:" + sha256(bytes) && j.num("importer") == kImporter;
-  if (!v.fresh) v.why = "its sidecar is stale: `molten import " + path + "` makes it again";
+  v.fresh = sidecar_fresh(path, j, v.why);
+  if (!v.fresh) v.why = "its sidecar is stale (" + v.why + "): `molten import " + path + "` makes it again";
   if (const JsonValue* list = j.find("outputs"))
     for (const JsonValue& o : list->items)
       if (o.str("name") == "thumbnail" && !o.str("file").empty()) v.thumbnail = (fs::path(cache_dir()) / o.str("file")).string();
