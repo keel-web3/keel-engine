@@ -2415,9 +2415,7 @@ int lower_entry(const std::string& entry, const Args& a, bool typed, LoweredTs& 
     if (project.files[size_t(m->file)].requested) module = m.get();
   }
   if (module == nullptr) return tool_error(Code::MOL0603, entry, "can't read " + entry, a.json);
-  bool holds = false;
-  for (const auto& d : module->decls) holds = holds || (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target);
-  Reached reached = reach_from(project, *module, !holds || a.keep_all);
+  Reached reached = reach_from(project, *module, whole_game_entry(*module) || a.keep_all);
   reached.tools = true;
   if (a.play) reached.tune = &plan;
   std::vector<Module*> order = {module};

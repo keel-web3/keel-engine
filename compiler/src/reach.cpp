@@ -135,6 +135,13 @@ class Walk {
 
 }  // namespace
 
+bool whole_game_entry(const Module& entry) {
+  for (const auto& d : entry.decls) {
+    if (d->kind != DK::Module && d->kind != DK::Use && d->kind != DK::Target && d->kind != DK::LevelFile) return false;
+  }
+  return true;
+}
+
 Reached reach_from(Project& project, Module& entry, bool all) {
   Reached out;
   out.entry = &entry;

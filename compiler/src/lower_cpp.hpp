@@ -177,6 +177,9 @@ struct Reached {
 
 // `all` keeps everything loaded, for a host or a test that calls in by name.
 Reached reach_from(Project& project, Module& entry, bool all = false);
+// An entry that holds only its `use`s and targets (and the game's `level` line, which names a map, not a piece) is a whole
+// game: rules in other modules run it, so the tools and the TS build keep everything.
+bool whole_game_entry(const Module& entry);
 // What a target's cut holds: its whole pieces, what they reach, and what its baked sheets reach.
 std::set<const Decl*> reach_cut(Project& project);
 LoweredCpp lower_cpp(const Project& project, Module& module, const Reached& reached);

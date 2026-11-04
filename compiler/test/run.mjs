@@ -2573,8 +2573,8 @@ if (!fast) {
 
   // The game: placed things are spawned at tick 0, the same on C++ and TS, and the level is in the source digest.
   const ticks = 60
-  const replayOf = (folder, engine = []) => {
-    writeFileSync(join(folder, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'skirmish.mol', seed: 1, frames: ticks, inputs: [] }))
+  const replayOf = (folder, engine = [], entryFile = 'skirmish.mol') => {
+    writeFileSync(join(folder, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: entryFile, seed: 1, frames: ticks, inputs: [] }))
     try { return JSON.parse(run('replay', join(folder, 'run.replay.json'), '--json', ...engine).stdout).digest } catch { return null }
   }
   const moved = join(dir, 'moved')
@@ -2587,6 +2587,13 @@ if (!fast) {
   check('levels: TS spawns the level as C++ does', replayOf(game, ['--engine', 'ts']) === before && replayOf(moved, ['--engine', 'ts']) === after)
   const step = json(run('step', entry, '--ticks', '1', '--json'))
   check('levels: the placed rows are there at tick 1', JSON.stringify(step).includes('"Unit"') && JSON.stringify(step).includes('"Tower"'), JSON.stringify(step).slice(0, 300))
+  // An entry of `use`s, targets and the `level` line is the whole game, as one of `use`s and targets is: replay runs it all.
+  const named = join(dir, 'named')
+  cpSync(game, named, { recursive: true })
+  writeFileSync(join(named, 'skirmish.mol'), readFileSync(entry, 'utf8').replace('level "skirmish.level.json"\n', ''))
+  writeFileSync(join(named, 'game.mol'), 'module game\n\nuse skirmish\n\nlevel "skirmish.level.json"\n')
+  check('levels: an entry naming the level from its uses checks clean', run('check', join(named, 'game.mol'), '--json').status === 0, run('check', join(named, 'game.mol'), '--json').stdout.slice(0, 400))
+  check('levels: an entry of uses and a level line is the whole game, on C++ and TS', replayOf(named, [], 'game.mol') === before && replayOf(named, ['--engine', 'ts'], 'game.mol') === before, JSON.stringify([replayOf(named, [], 'game.mol'), before]))
 
   // A play build takes `level FILE` the way it takes `v`, and the next g plays the edited level from tick 0.
   const build = (...a) => run('build', ...a, '--json')
