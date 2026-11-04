@@ -9,6 +9,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { makePlay } = require('./play.cjs')
 const { makeSetup, gameList } = require('./setup.cjs')
+const { makeConfig } = require('./config.cjs')
 const { makeProjects, nameOf } = require('./projects.cjs')
 const { makeWork, defaultNotes } = require('./work.cjs')
 const { makeLsp } = require('./lsp.cjs')
@@ -355,6 +356,7 @@ const play = makePlay({
   project: () => core.project, tell: (m) => toUi('play-state', m), log: (m) => toUi('play-log', { ...m, t: Date.now() }),
 })
 const setup = makeSetup({ play, userData: app.getPath('userData') })
+const config = makeConfig({ play })
 const projects = makeProjects({ play, settings: () => settings, saveSettings })
 // The code view's language server: Molten's own diagnostics, hover, outline and definitions.
 const lsp = makeLsp({ exe: () => play.moltenExe, env: () => play.moltenEnv(), modulePaths: () => play.moltenEnv().MOLTEN_PATH.split(path.delimiter), tell: (d) => toUi('lsp-diagnostics', d) })
@@ -403,6 +405,13 @@ ipcMain.handle('setup-apply', async (_e, token) => { const r = setup.apply(token
 ipcMain.handle('setup-fit', (_e, id, token) => setup.fit(id, token))
 ipcMain.handle('setup-covers', (_e, scope, id) => setup.covers(scope, id))
 ipcMain.handle('setup-pipelines', () => setup.pipelines())
+// The game's own settings: deterministic or not, and the weight a piece with no word takes, for the game and per target.
+ipcMain.handle('game-config', () => config.read())
+ipcMain.handle('game-config-set', async (_e, change) => {
+  const r = await config.set(change)
+  if (!r.refused && !r.error) toUi('play-list', await play.targets())
+  return r
+})
 ipcMain.handle('setup-source', (_e, file) => setup.source(file))
 ipcMain.on('setup-reveal', (_e, file) => { if (/\.(json|mol)$/.test(file ?? '')) shell.showItemInFolder(file) })
 ipcMain.handle('play-set', async (_e, change) => { const r = await play.set(change); toUi('play-list', r); return r })

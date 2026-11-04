@@ -113,6 +113,8 @@ test('a card says what the game reaches apart from what KEEL has proven of the m
   await choose('n64')
   await expect(panel().getByTestId('art-game')).toContainText('Add a `target early3d` section')
   await expect(panel().getByTestId('art-game')).toContainText('early3d_game.mol')
+  await expect(panel().getByTestId('art-uncut')).toHaveText('No art for this machine until the game is cut for it.')
+  await expect(panel().getByTestId('art-after')).toHaveCount(0)
   await expect(panel().getByTestId('art-standing')).toContainText('Proven by KEEL\'s own test: replay on ares')
   await shot('n64-not-cut')
   await page.evaluate(() => window.require('electron').ipcRenderer.invoke('game-open', 'gbc_game.mol'))

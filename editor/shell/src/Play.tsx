@@ -8,7 +8,7 @@ import { ipc, status } from './store'
 type Need = { name: string; bytes: number; role: string }
 type Target = {
   id: string; label: string; on: boolean; ready: boolean; why: string; devices: 'ios' | 'android' | null; device: string | null
-  need: Need[]; elsewhere: boolean; noBlock: boolean; emulator: { name: string; exe: string; fetch?: { name: string; bytes: number }; why?: string } | null; viewport?: boolean; viewportWhy?: string | null
+  need: Need[]; elsewhere: boolean; noBlock: boolean; deterministic?: boolean; emulator: { name: string; exe: string; fetch?: { name: string; bytes: number }; why?: string } | null; viewport?: boolean; viewportWhy?: string | null
 }
 type Device = { id: string; label: string; detail: string; kind: string; on: boolean; ready: boolean; why?: string }
 type List = { entry: string | null; default: string; playing: string | null; targets: Target[]; error?: string }
@@ -58,6 +58,8 @@ export async function startBuild(id?: string) {
   if (r?.error) status.value = `Can't build: ${r.error}`
   refresh()
 }
+/** A game that isn't deterministic on what's playing: its replay is a smoke run, never compared as a proof. */
+export const smokeRun = () => list.value?.targets.find((t) => t.id === play.value?.id)?.deterministic === false
 export const stopPlay = () => ipc.invoke('play-stop')
 export const busy = () => play.value?.state === 'building' || play.value?.state === 'playing'
 /** Pause and Step work on a game that plays inside the editor. */

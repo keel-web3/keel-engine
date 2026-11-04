@@ -5,6 +5,7 @@ import { derived, effect, onMount, state, untrack } from 'weft'
 import { ipc, status } from '../../store'
 import { SideView } from './art'
 import { ScopePicker, lastScope, type Scope } from './scope'
+import { GameSettings, loadConfig } from './settings'
 import { arts, checkFit, classLabel, fits, forgetGame, layers, loadArt, loadLayers, loadMachines, machines, pick, picked, showSource, type Art, type Field, type Final, type Fit, type Layers, type Limit, type Section } from './live'
 
 const base = (f: string) => f.split(/[\\/]/).pop()!
@@ -286,7 +287,7 @@ function Result({ l }: { l: () => Layers }) {
 export const setupHead = () => <span class="st live">from molten targets</span>
 
 export function Setup() {
-  onMount(() => { if (!machines.value.length) loadMachines() })
+  onMount(() => { if (!machines.value.length) loadMachines(); loadConfig() })
   effect(() => { if (picked.value) { loadLayers(picked.value); loadArt(picked.value) } })
   effect(() => { picked.value; editing.value = null; preview.value = null })
   const l = derived(() => { const v = layers.value[picked.value]; return v && v !== 'loading' ? v : null })
@@ -303,6 +304,7 @@ export function Setup() {
       </div>
       {layers.value[picked.value] === 'loading' && <p class="note">Reading the game…</p>}
       {l.value?.error && <p class="note ma-ask">{l.value.error}</p>}
+      <GameSettings id={() => picked.value} />
       {ready.value && <Machine l={() => ready.value!} />}
       {ready.value && !ready.value.game && <p class="note ma-ask" data-testid="setup-no-game">This project names no game yet. Set its `entry` in molten.json.</p>}
       {ready.value?.game?.error && <p class="note ma-ask">{ready.value.game.error}</p>}

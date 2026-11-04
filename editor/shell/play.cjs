@@ -177,6 +177,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
         example: exampleFor[t.section] ?? null,
         viewport: !!t.viewport && !(emulators[t.tester]?.env && process.env[emulators[t.tester].env]), // a named emulator means its window
         viewportWhy: t.viewportWhy ?? null,
+        deterministic: t.deterministic !== false, // false: a replay of it is a smoke run, not a proof
         ...state(t),
       })),
     }
