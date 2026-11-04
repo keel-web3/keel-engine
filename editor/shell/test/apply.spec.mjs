@@ -45,6 +45,7 @@ test('a changed number reaches the playing game at the same tick, with a fresh r
   edit('const GAME_SEED: u32 = 7', 'const GAME_SEED: u32 = 8')
   await expect(note()).toContainText('Applying the change', { timeout: 10000 })
   await expect(note()).toContainText(`back at tick ${before.tick}`, { timeout: 5 * 60_000 })
+  console.log(`apply: ${await note().textContent()}`) // how long it took, for the E4 results
   const after = await digest()
   expect(after.tick).toBe(before.tick)
   expect(after.digest).not.toBe(before.digest)
