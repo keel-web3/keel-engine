@@ -404,7 +404,10 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     const dir = path.join(userData, 'play', id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
-    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(!inView && fs.existsSync(replay) ? ['--replay', replay] : [])], id)
+    const builder = list.find((x) => x.id === id).builder
+    // Played inside the editor, a game is built to take a changed number as it runs (`v`); shipping builds never are.
+    const tunable = !build && !watching && builder.startsWith('desktop') && process.platform === 'darwin'
+    const r = await molten(['build', '--target', id, entry, '-o', dir, ...(!inView && fs.existsSync(replay) ? ['--replay', replay] : []), ...(tunable ? ['--play'] : [])], id)
     if (mine !== run) { log({ from: id, kind: 'info', text: 'Build stopped' }); return { error: 'Stopped' } }
     const took = ((Date.now() - began) / 1000).toFixed(1)
     if (!r.ok) {
@@ -417,7 +420,6 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       return { error: why(r) }
     }
     log({ from: id, kind: 'info', text: `Built in ${took} s: ${r.rom}` })
-    const builder = list.find((x) => x.id === id).builder
     let got
     if (builder === 'browser') {
       // No input tape yet: the game runs on its own for an hour of ticks.
@@ -443,7 +445,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     if (got.error) { log({ from: id, kind: 'error', text: got.error }); tell({ id, state: 'failed', message: got.error }); return got }
     running = got
     tell({ id, state: 'playing', frames: got.frames ?? null, replay: watching, pixel: !!got.pixel })
-    if (got.app && !watching) watchGame(id, entry)
+    if (got.app && !watching) { got.tune = tunablesOf(r, entry); watchGame(id, entry) }
     return { ok: true, id, rom: r.rom, inEditor: !!got.frames }
   }
 
@@ -472,6 +474,74 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       return head.readUInt32LE(12)
     } catch { return 0 }
   }
+  // A number patch: when all that changed in the game's source is the value of numbers the build left tunable, the playing
+  // game takes the new values (`v`) and goes back to the same tick (`g`), with no build. Anything else builds again.
+  const molsIn = (dir, into = {}) => {
+    for (const e of ls(dir)) {
+      const f = path.join(dir, e)
+      if (e.endsWith('.mol')) into[f] = fs.readFileSync(f, 'utf8')
+      else if (!e.startsWith('.') && e !== 'node_modules' && fs.statSync(f).isDirectory()) molsIn(f, into)
+    }
+    return into
+  }
+  /** What the build says can change as it runs, and the source as it was built, to tell a number patch from the rest. */
+  function tunablesOf(r, entry) {
+    let t
+    try { t = JSON.parse(fs.readFileSync(r.tunables, 'utf8')) } catch { return null }
+    const root = path.dirname(entry), at = new Map()
+    for (const x of t.tunables ?? []) at.set(`${path.resolve(root, x.file)}:${x.line}`, { ...x })
+    const texts = molsIn(root)
+    for (const f of new Set([...at.values()].map((x) => path.resolve(root, x.file)))) if (!(f in texts)) try { texts[f] = fs.readFileSync(f, 'utf8') } catch {}
+    return { root, at, texts }
+  }
+  /** The numbers whose values changed, if nothing else did: [{ key, value }], [] for no change, null for more than numbers. */
+  function numbersOnly(t) {
+    const now = molsIn(t.root)
+    for (const f of Object.keys(t.texts)) if (!(f in now)) try { now[f] = fs.readFileSync(f, 'utf8') } catch { return null }
+    if (Object.keys(now).length !== Object.keys(t.texts).length) return null
+    const out = []
+    for (const [f, text] of Object.entries(now)) {
+      if (text === t.texts[f]) continue
+      const a = t.texts[f]?.split('\n'), b = text.split('\n')
+      if (!a || a.length !== b.length) return null
+      for (let i = 0; i < a.length; i += 1) {
+        if (a[i] === b[i]) continue
+        const x = t.at.get(`${f}:${i + 1}`)
+        const at = x ? a[i].indexOf(x.written, a[i].indexOf('=') + 1) : -1
+        if (at < 0) return null
+        const head = a[i].slice(0, at), tail = a[i].slice(at + x.written.length)
+        if (!b[i].startsWith(head) || !b[i].endsWith(tail) || b[i].length < head.length + tail.length) return null
+        const value = b[i].slice(head.length, b[i].length - tail.length).trim()
+        if (!/^-?(0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9_]+)?([eE][-+]?[0-9]+)?)$/.test(value)) return null
+        out.push({ key: x.key, name: x.name, value, x })
+      }
+    }
+    t.next = now
+    return out
+  }
+  async function retune(was, numbers, began) {
+    const id = was.id
+    for (const n of numbers) {
+      const said = was.until(/^(Tuned|Refused v) /)
+      was.send(`v ${n.key} ${n.value}`)
+      const text = await said
+      if (!/^Tuned/.test(text)) {
+        log({ from: id, kind: 'info', text: `${n.name} can't change as the game runs${text ? ` (${text.replace(/^Refused v \S+ \S+: /, '')})` : ''}, so it's built again` })
+        return { error: 'refused' }
+      }
+    }
+    const tick = tickOf(was.frames)
+    const there = was.until(/^tick \d+ /)
+    was.send(`g ${tick}`)
+    was.send('d') // answered once the jump is done, in the same frame
+    await there
+    for (const n of numbers) n.x.written = n.value
+    was.tune.texts = was.tune.next
+    const took = (Date.now() - began) / 1000
+    log({ from: id, kind: 'info', text: `Changed ${numbers.map((n) => `${n.name} to ${n.value}`).join(', ')} in ${Math.round(took * 1000)} ms: back at tick ${tick}` })
+    tell({ id, state: 'playing', frames: was.frames, applied: { tick, took, tuned: numbers.map((n) => n.name) } })
+    return { ok: true, tick, took, tuned: true }
+  }
   async function apply(id, entry) {
     if (applying) { applying.again = true; return applying.done }
     const was = running
@@ -480,13 +550,19 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     applying = job
     job.done = (async () => {
       const mine = run, began = Date.now()
+      const numbers = was.tune && numbersOnly(was.tune)
+      if (numbers && !numbers.length) return { ok: true } // saved, but nothing in it changed
+      if (numbers) {
+        const tuned = await retune(was, numbers, began)
+        if (tuned.ok || mine !== run || running !== was) return tuned
+      }
       tell({ id, state: 'playing', frames: was.frames, applying: true })
       log({ from: id, kind: 'info', text: `The game changed: building it again while it plays` })
       const next = path.join(userData, 'play', `${id}-next`)
       fs.rmSync(next, { recursive: true, force: true })
       fs.mkdirSync(next, { recursive: true })
       const replay = replayOf(entry, id)
-      const r = await molten(['build', '--target', id, entry, '-o', next, ...(fs.existsSync(replay) ? ['--replay', replay] : [])], id)
+      const r = await molten(['build', '--target', id, entry, '-o', next, ...(fs.existsSync(replay) ? ['--replay', replay] : []), '--play'], id)
       if (mine !== run || running !== was) return { error: 'Stopped' }
       if (!r.ok) {
         for (const d of r.diagnostics ?? [{ message: why(r) }]) log({ from: id, kind: 'error', text: d.message, code: d.code, at: d.file ? `${path.basename(d.file)}${d.span?.line ? `:${d.span.line}` : ''}` : '' })
@@ -514,6 +590,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
       fs.renameSync(next, dir)
       const now = inEditor(id, path.join(dir, path.relative(next, r.rom)))
       if (now.error) { tell({ id, state: 'failed', message: now.error }); return now }
+      now.tune = tunablesOf({ tunables: r.tunables && path.join(dir, path.relative(next, r.tunables)) }, entry)
       running = now
       // One at a time: the game reads a seek before a tape in the same frame, so it goes to the tick once the tape is in.
       // Paused first: a game that plays on records over the tape it just opened.

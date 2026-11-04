@@ -1,6 +1,6 @@
-// A change to the game while it plays inside the editor: it's built again beside the running game, which comes back at
-// the same tick with the digest a fresh run of the changed game has there. A change that doesn't build leaves the game
-// playing and says why. It plays a copy of the space game, so it needs the private repo (KEEL_PRIVATE_DIR) and a Mac. [private]
+// A change to the game while it plays inside the editor comes back at the same tick with the digest a fresh build of the
+// changed game has there. A changed number reaches the running game with no build; anything else is built again beside
+// it. A change that doesn't build leaves the game playing and says why. It plays a copy of the space game, so it needs the private repo (KEEL_PRIVATE_DIR) and a Mac. [private]
 import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -35,17 +35,17 @@ const digest = async () => {
 }
 const edit = (from, to) => fs.writeFileSync(ship, fs.readFileSync(ship, 'utf8').replace(from, to))
 
-test('a changed number reaches the playing game at the same tick, with a fresh run\'s digest', async () => {
+test('a changed number reaches the playing game with no build, at the same tick, with a fresh build\'s digest', async () => {
   await page.getByTestId('play').click()
   await expect(page.getByTestId('game-tape')).toBeVisible({ timeout: 10 * 60_000 })
   await expect.poll(tick, { timeout: 20000 }).toBeGreaterThan(120)
   await page.getByTestId('pause').click()
   const before = await digest()
-  // The game seed: every ship and the world come from it, so the state at this tick changes with it.
-  edit('const GAME_SEED: u32 = 7', 'const GAME_SEED: u32 = 8')
-  await expect(note()).toContainText('Applying the change', { timeout: 10000 })
-  await expect(note()).toContainText(`back at tick ${before.tick}`, { timeout: 5 * 60_000 })
-  console.log(`apply: ${await note().textContent()}`) // how long it took, for the E4 results
+  // The first wave comes in before this tick instead of after it, so the state here changes with it.
+  edit('const FIRST_WAVE: i64 = 960', 'const FIRST_WAVE: i64 = 100')
+  await expect(note()).toContainText(`Changed FIRST_WAVE · back at tick ${before.tick}`, { timeout: 30000 })
+  console.log(`number: ${await note().textContent()}`) // how long it took, for the E4 results
+  await expect(page.getByTestId('console-list')).not.toContainText('building it again')
   const after = await digest()
   expect(after.tick).toBe(before.tick)
   expect(after.digest).not.toBe(before.digest)
@@ -67,13 +67,25 @@ test('a changed number reaches the playing game at the same tick, with a fresh r
   expect(await digest()).toEqual(after)
 })
 
+test('a change that isn\'t only numbers builds the game again, back at the same tick', async () => {
+  await page.getByTestId('pause').click() // it plays on a little
+  await page.waitForTimeout(500)
+  await page.getByTestId('pause').click()
+  const before = await digest()
+  fs.appendFileSync(ship, '\n// A line more: the game is built again, and plays the same.\n')
+  await expect(note()).toContainText('Applying the change', { timeout: 10000 })
+  await expect(note()).toContainText(`Changed · back at tick ${before.tick}`, { timeout: 5 * 60_000 })
+  console.log(`rebuild: ${await note().textContent()}`)
+  expect(await digest()).toEqual(before)
+})
+
 test('a change that doesn\'t build leaves the game playing and says why', async () => {
   const at = await tick()
-  edit('const GAME_SEED: u32 = 8', 'const GAME_SEED: u32 = ')
+  edit('const FIRST_WAVE: i64 = 100', 'const FIRST_WAVE: i64 = ')
   await expect(note()).toContainText('Change not applied', { timeout: 5 * 60_000 })
   await expect(page.getByTestId('console-list')).toContainText('Can\'t apply the change, so the game plays on as it was')
   expect((await digest()).tick).toBe(at) // the same game, still paused where it was
-  edit('const GAME_SEED: u32 = ', 'const GAME_SEED: u32 = 7')
+  edit('const FIRST_WAVE: i64 = ', 'const FIRST_WAVE: i64 = 960')
   await expect(note()).toContainText(`back at tick ${at}`, { timeout: 5 * 60_000 })
   await page.getByTestId('play').click()
   await expect(page.getByTestId('game-tape')).toHaveCount(0)
