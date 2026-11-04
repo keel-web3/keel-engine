@@ -449,10 +449,14 @@ int main(int argc, char** argv) {
   std::string sel_said, sel_id;
   // The selection's masks, kept while what the held picture shows is the same: the camera, the selection, the tick, the
   // view's size and colours, and `changed`, counted up by each line that changes the game where it stands (a tuning, a
-  // level, a seed, a class, a place, a state or a tape opened, a tap). Drawn again only when one of those moves.
+  // level, a seed, a class, a place, a state or a tape opened, a tap). Drawn again only when one of those moves, and then
+  // only once it has stayed put for 100 ms: while the camera orbits or a burst of sel lines comes, no outline at all, and
+  // the `sel` replies wait for the frame that draws it.
   keel_editor::Ring sel_ring;
-  std::string sel_key;
+  std::string sel_key, sel_seen;
   bool sel_has = false;
+  auto sel_still = Clock::now();
+  int sel_waiting = 0;
   long long changed = 0;
   struct SceneAsk {
     std::string what, line;
@@ -1222,17 +1226,21 @@ int main(int argc, char** argv) {
           k << scene_cam.json() << editing << ' ' << sel_kind << ' ' << sel_row << ' ' << at << ' ' << ew << 'x' << eh << ' ' << depth << ' ' << colours << ' ' << changed;
           key = k.str();
         }
+        if (key != sel_seen) sel_seen = key, sel_still = Clock::now();
+        const bool settled = Clock::now() - sel_still >= std::chrono::milliseconds(100);
         if (key.empty()) sel_key.clear(), sel_has = false;
-        else if (key != sel_key) {
+        else if (key != sel_key && settled) {
           sel_has = outline_of(sel_kind, sel_row), sel_key = key;
           if (sel_has) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
         }
-        const bool selected = sel_has;
+        const bool selected = sel_has && key == sel_key;
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
         int faint = 0;
         if (selected) ringed = keel_editor::paint_ring(rgba, sel_ring, &faint);
+        sel_waiting += int(std::erase(replies, std::string("sel ")));
+        if (sel_waiting > 0 && (key.empty() || key == sel_key)) replies.insert(replies.end(), std::size_t(std::exchange(sel_waiting, 0)), std::string("sel "));
         for (std::string& r : replies) {
           if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + (held ? "" : ", \"why\": \"the outline shows in edit mode, or while the game is held paused\"") + ", \"object\": " + sel_said + "}";
         }
