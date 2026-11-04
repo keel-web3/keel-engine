@@ -19,6 +19,14 @@ inline constexpr int kChunk = 32;  // A painted layer's chunk is kChunk x kChunk
 
 // A JSON value with the line it starts on, so a problem can say where.
 struct LJ {
+  // Define these after LJ is complete, for the recursive object fields.
+  LJ();
+  LJ(const LJ&);
+  LJ(LJ&&) noexcept;
+  LJ& operator=(const LJ&);
+  LJ& operator=(LJ&&) noexcept;
+  ~LJ();
+
   enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
   bool yes = false;
   std::string text;  // A string, or a number as spelled.
