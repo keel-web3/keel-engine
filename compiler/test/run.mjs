@@ -3124,5 +3124,9 @@ await (await import('./gens/checks.mjs')).default({ bin, scratch, check, compile
 
 await (await import('./cameras/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Asset import (M20): the sidecar, reimport, --watch, the decoders, assets and the build. import/checks.mjs. ---
+
+await (await import('./import/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

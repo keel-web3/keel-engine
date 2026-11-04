@@ -23,7 +23,7 @@ namespace molten {
 void activity_touch(const std::string& path);
 
 // main: after a command, one line when it was one that changes files (fmt --write, lint --fix, project set|unset,
-// build, tools install|remove|update, new, step --save, replay --save|--update|--mark-fail).
+// build, tools install|remove|update, new, step --save, replay --save|--update|--mark-fail, import with a sidecar written).
 void activity_after(int argc, char** argv, int code);
 
 // molten activity [--follow] [--since T] [--project P] [--agent A] [--json], molten activity post KIND TEXT, and

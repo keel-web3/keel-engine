@@ -3,7 +3,9 @@
 //   recipe:NAME          the game's recipes                       thumbnail: `molten see NAME`, iso
 //   part:RECIPE.PART     each part of those                       thumbnail: `molten see RECIPE.PART`
 //   generator:MOD:NAME   the catalog's generators (generators.json) no thumbnail: they draw in the browser
-//   file:PATH            each `part = file "..."`, molten.json's assets folder and the level: a .png is its own thumbnail
+//   file:PATH            each `part = file "..."`, molten.json's assets folder and the level: a .png is its own thumbnail;
+//                        an imported file (a FILE.import.json beside it) has "import": its kind, settings, per-class
+//                        outcomes and freshness, and its import's thumbnail. Sidecars themselves aren't listed
 //   thing:KIND:KEY       the level's placed things                 thumbnail: their kind's `art` recipe
 //   gen:ID, region:NAME  the level's generators and regions
 //   camera:NAME          the game's cameras (M16), each with its molten-cameras@1 entry no thumbnail: `cam use NAME`
@@ -21,6 +23,7 @@
 #include "cameras.hpp"
 #include "check.hpp"
 #include "format.hpp"
+#include "import.hpp"
 #include "json.hpp"
 #include "level.hpp"
 #include "project_file.hpp"
@@ -115,7 +118,10 @@ int run_assets(const Args& a) {
       for (const Param& p : d->params) params += (params.empty() ? "" : ",") + json_string(p.name);
       r.extra = ",\"module\":" + json_string(m->name) + ",\"params\":[" + params + "]";
       recipe_thumb[d->name] = r.id;
+      const size_t at = out.size();
       out.push_back(r);
+      bool drawn = false;           // A part the recipe draws itself.
+      std::string imported_thumb;   // Else its first imported file's thumbnail (a model placed as a level thing).
       for (const DeclP& p : d->members) {
         if (p->kind != DK::Part) continue;
         Asset part;
@@ -123,14 +129,23 @@ int run_assets(const Args& a) {
         part.extra = ",\"recipe\":" + json_string(d->name);
         if (p->value) {
           part.see = recipe_call(*d) + "." + p->name, part.thumb = thumb_for(part.id);
+          drawn = true;
         } else {
           std::string file = p->label.size() >= 2 ? p->label.substr(1, p->label.size() - 2) : p->label;
-          file_parts.emplace_back(rel(fs::path(project.files[size_t(p->span.file)].path).parent_path() / file, base), part.span);
-          part.why = "a file part is drawn by what reads " + file + ": its file:" + file_parts.back().first + " asset";
+          fs::path on_disk = fs::path(project.files[size_t(p->span.file)].path).parent_path() / file;
+          file_parts.emplace_back(rel(on_disk, base), part.span);
           part.extra += ",\"file\":" + json_string(file_parts.back().first);
+          ImportView imported = import_view(on_disk.string());
+          if (imported.found && !imported.thumbnail.empty()) {
+            part.see = "import:" + on_disk.string(), part.thumb = imported.thumbnail;
+            if (imported_thumb.empty()) imported_thumb = on_disk.string();
+          } else {
+            part.why = "a file part is drawn by what reads " + file + ": its file:" + file_parts.back().first + " asset";
+          }
         }
         out.push_back(part);
       }
+      if (!drawn && !imported_thumb.empty()) out[at].see = "import:" + imported_thumb, out[at].thumb = import_view(imported_thumb).thumbnail;
     }
   }
   // The game's cameras (M16): no thumbnail, the editor previews through one with `cam use`.
@@ -167,13 +182,17 @@ int run_assets(const Args& a) {
   }
   if (!project.level_path.empty()) files.emplace(rel(project.level_path, base), rel(project.level_path, base) + ":1");
   for (const auto& [path, span] : files) {
+    if (is_import_sidecar(path)) continue;
     Asset f;
     f.id = "file:" + path, f.kind = "file", f.name = fs::path(path).filename().string(), f.span = span;
     fs::path on_disk = fs::path(path).is_absolute() ? fs::path(path) : base / path;
     std::string ext = fs::path(path).extension().string();
-    if (ext == ".png" && fs::is_regular_file(on_disk, ec)) f.thumb = on_disk.string();
-    else f.why = ext == ".png" ? "it isn't there" : "only a .png is its own thumbnail";
+    ImportView imported = import_view(on_disk.string());
+    if (imported.found) f.thumb = imported.thumbnail, f.why = imported.thumbnail.empty() ? imported.why : "";
+    else if (ext == ".png" && fs::is_regular_file(on_disk, ec)) f.thumb = on_disk.string();
+    else f.why = ext == ".png" ? "it isn't there" : "only a .png is its own thumbnail, or an imported file's: `molten import " + path + "`";
     f.extra = ",\"there\":" + std::string(fs::is_regular_file(on_disk, ec) ? "true" : "false");
+    if (imported.found) f.extra += ",\"import\":" + imported.json, f.see = "import:" + on_disk.string();
     out.push_back(f);
   }
   // The level's things, generators and regions.
@@ -204,6 +223,8 @@ int run_assets(const Args& a) {
           auto recipe = art == art_of.end() ? recipe_thumb.end() : recipe_thumb.find(art->second);
           if (recipe != recipe_thumb.end()) {
             x.thumb = thumb_for(recipe->second);
+            for (const Asset& r : out)
+              if (r.id == recipe->second) x.thumb = r.thumb;  // An imported model's, when its recipe draws one.
             x.extra = ",\"thumbnailOf\":" + json_string(recipe->second);
           } else {
             x.why = "kind " + kind->text + " has no `art` line that names one of the game's recipes";
@@ -251,7 +272,11 @@ int run_assets(const Args& a) {
     if (from->thumb.empty()) return tool_error(Code::MOL0605, entry, wanted + " has no thumbnail: " + it->why, a.json);
     bool made = false;
     std::string pixels;
-    if (!from->see.empty() && !fs::is_regular_file(from->thumb, ec)) {
+    if (from->see.rfind("import:", 0) == 0) {
+      // An imported file's thumbnail is its import's, made again into the cache if it isn't there.
+      std::string png, error;
+      if (!import_thumbnail(from->see.substr(7), png, made, error)) return tool_error(Code::MOL0605, entry, wanted + "'s thumbnail couldn't be made: " + error, a.json);
+    } else if (!from->see.empty() && !fs::is_regular_file(from->thumb, ec)) {
       fs::create_directories(dir, ec);
       std::string error;
       if (!see_thumbnail(entry, from->see, from->thumb, pixels, error)) return tool_error(Code::MOL0605, entry, wanted + "'s thumbnail couldn't be drawn: " + error, a.json);

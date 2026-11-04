@@ -16,6 +16,7 @@
 #include "activity.hpp"
 #include "check.hpp"
 #include "format.hpp"
+#include "import.hpp"
 #include "json.hpp"
 #include "lower_cpp.hpp"
 #include "melt.hpp"
@@ -164,6 +165,14 @@ static const char* const kHelp =
     "                                           the catalog's generators, files and the level's things, each with an id, kind, file:line\n"
     "                                           and a thumbnail path. --thumbnail ID draws that one (molten see, iso), lazily, into\n"
     "                                           KEEL_THUMBS_DIR or ~/.keel/thumbs, named by a hash of the source\n"
+    "molten import FILE [--set K=V]... [--target T] [--check] [--json]   a PNG, GLB/glTF (OBJ, STL, .vox), TTF/OTF, WAV or OGG\n"
+    "                                           made ready for every class, its settings in FILE.import.json (molten-import@1):\n"
+    "                                           kind, digest, settings, per-class overrides (--set class.tiles-8.colours=3) and\n"
+    "                                           each class's outputs by digest, exact, hybrid or dropped. Same file and settings,\n"
+    "                                           same bytes; outputs are cached by key in KEEL_IMPORT_DIR or ~/.keel/imports.\n"
+    "                                           Says what changed. --set K=default resets one. --check: is the sidecar fresh\n"
+    "molten import --watch DIR [--every MS] [--json]   imports what's new or stale under DIR, then each change to a file\n"
+    "                                           or its sidecar, as keel-import@1 lines: watch, ready, imported, failed, removed\n"
     "molten graph [ENTRY] [--json]              the logic graph: kinds, states, flows (screens), rules, ons and actions by id, with\n"
     "                                           their spans, and the reads, writes, spawns, sends and transitions between them\n";
 
@@ -199,7 +208,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--set" && i + 1 < argc) a.sets.push_back(argv[++i]);
     else if (s == "--input" && i + 1 < argc) a.inputs.push_back(argv[++i]);
     else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
-    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen" || s == "--thumbnail") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
+    else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen" || s == "--thumbnail" || s == "--watch" || s == "--every") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
@@ -898,6 +907,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "edit") return run_edit(args);
   if (command == "graph") return run_graph(args);
   if (command == "assets") return run_assets(args);
+  if (command == "import") return run_import(args);
   return usage("unknown command " + command, args.json);
 }
 
