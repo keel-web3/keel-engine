@@ -14,8 +14,8 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/draw-mesh.ts",
    "verbatim": false,
-   "sha256": "4fd0dd372a5a16eaeaf85436c6d69a3bdcbdcb18dc9713c886700cb160dae5cb",
-   "note": "CRUCIBLE sky removed (SkyStyle, draw_sky)"
+   "sha256": "9606d45c767e631449bb7fc2d723c8256ac5d7e8f77006602f164463fc64a6b8",
+   "note": "CRUCIBLE sky removed (SkyStyle, draw_sky); current engine adaptation recorded through 6f238f0"
   },
   {
    "path": "native/gpu/shaders/keelmesh_bloom.frag",
@@ -317,8 +317,8 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "packages/bake/src/draw-mesh.ts",
    "verbatim": false,
-   "sha256": "9edce558788610ac72c47ecc6474a9beb9d7cbfc3904bc97b08e3e7bd2bf261c",
-   "note": "CRUCIBLE sky removed"
+   "sha256": "5b979df56a0366c5af9caaad38c043d52b578e859b88f0146019d8cfaceb0175",
+   "note": "CRUCIBLE sky removed; current engine adaptation recorded through 6f238f0"
   },
   {
    "path": "native/gpu/src/mesh_pass_project.cpp",
@@ -464,7 +464,8 @@
    "licence": "MIT (owner-authored port of MIT TypeScript in this repository)",
    "ancestor": "V8 12.4 src/base/ieee754.cc, see NOTICE",
    "verbatim": false,
-   "sha256": "40d53f50f5a1936538abc0986027f5d5ba0e1007556cdfd8163529c555ffef2f"
+   "sha256": "23e290f5fc439f82697ce617a9b4ad73011f2d369e7e9b02525b6ca7abf0448c",
+   "note": "; current engine adaptation recorded through a78d0cf"
   },
   {
    "path": "native/keel/include/keel/json.hpp",
