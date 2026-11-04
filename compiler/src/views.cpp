@@ -345,6 +345,9 @@ extern "C" const char* keel_objects() {
 #ifdef MOLTEN_SHAPE_KIND
   for (size_t r = 0; r < molten_world::level_shapes().size(); r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::shape_json(r);
 #endif
+#ifdef MOLTEN_GEN_KIND
+  for (size_t r = 0; r < molten_world::level_gens().size(); r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::gen_json(r);
+#endif
   out = "{\"tick\": " + std::to_string(molten_game::the_game != nullptr ? molten_game::the_game->w.tick : 0) + ", \"count\": " + std::to_string(n) + ", \"objects\": [" + list + "]}";
   return out.c_str();
 }
@@ -366,6 +369,15 @@ extern "C" int keel_object_find(const char* id, int* kind, long long* row, const
     if (mol_scene::shape_id(r) != id) continue;
     *kind = MOLTEN_SHAPE_KIND, *row = (long long)r;
     out = mol_scene::shape_json(r);
+    *said = out.c_str();
+    return 1;
+  }
+#endif
+#ifdef MOLTEN_GEN_KIND
+  for (size_t r = 0; r < molten_world::level_gens().size(); r += 1) {
+    if (mol_scene::gen_id(r) != id) continue;
+    *kind = MOLTEN_GEN_KIND, *row = (long long)r;
+    out = mol_scene::gen_json(r);
     *said = out.c_str();
     return 1;
   }
@@ -604,6 +616,58 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
              "  mol_scene::level_world_app = app;\n"
              "}\n";
   }
+  // The catalog's generators a level places (keel/biome:relief, keel/flora:scatter, ...): a row each, terrain's first, by id.
+  int gen_kind = -1, gen_line = -1;
+  for (size_t k = 0; k < views.kinds.size(); k += 1) {
+    if (views.kinds[k].name == "gen" && views.kinds[k].decl == project.level_decl) gen_kind = int(k);
+  }
+  for (size_t i = 0; i < n; i += 1) {
+    if (views.lines[i].table == "gen" && views.lines[i].decl == project.level_decl) gen_line = int(i);
+  }
+  std::string gens;
+  if (gen_kind >= 0) {
+    // Each value says origin generator (or locked, or burned): the level file, the catalog generator and its version, the
+    // scene seed it draws from now (`seed N`'s, the level's, or a lock's), its own seed, the seed it draws, and where the
+    // level sets the value. The level is the one the world started from, as level_origins reads it.
+    gens = "\n// The level's catalog generators, as the Scene lists them: `gen:ID`, at the middle of where it goes.\n"
+           "#define MOLTEN_GEN_KIND " + std::to_string(gen_kind) + "\n"
+           R"(namespace mol_scene {
+inline std::string gen_id(size_t r) { return "gen:" + molten_world::level_gens()[r].id; }
+inline std::string gen_json(size_t r) {
+  const molten_world::LevelGen& g = molten_world::level_gens()[r];
+  const std::string& text = molten_game::level_started().empty() ? molten_game::level_text() : molten_game::level_started();
+  mol::JsonReader reader(text);
+  const mol::Json level = reader.value();
+  const mol::Json* placed = &level.at("terrain");
+  for (const mol::Json& p : level.at("gens").items) {
+    if (g.id != "terrain" && p.at("id").text == g.id) placed = &p;
+  }
+  const mol::Json& own = level.at("seed");
+  const long long given = molten_game::level_seed_given();
+  std::string scene = given >= 0 ? std::to_string(given) : own.kind == mol::Json::Num ? own.text : std::string("null");
+  if (placed->at("locked").kind == mol::Json::Obj) scene = level_json(placed->at("locked").at("seed"));
+  if (placed->at("from").kind == mol::Json::Obj) scene = level_json(placed->at("from").at("seed"));
+  std::string detail = ", \"level\": " + mol::text_json(keel_level_file_of(text)) + ", \"gen\": " + mol::text_json(g.gen) + ", \"id\": " + mol::text_json(g.id) + ", \"version\": " + mol::text_json(g.version) +
+                       ", \"seed\": " + scene + ", \"genSeed\": " + (placed->at("from").kind == mol::Json::Obj ? level_json(placed->at("from").at("genSeed")) : level_json(placed->at("seed"))) +
+                       ", \"drawn\": " + std::to_string(g.seed);
+  if (placed->at("from").kind == mol::Json::Obj) detail += ", \"from\": " + level_json(placed->at("from"));
+  const auto value = [&](const std::string& v, const std::string& set) { return "{\"value\": " + v + ", \"origin\": " + mol::text_json(g.origin) + detail + ", \"set\": " + mol::text_json(set) + "}"; };
+  std::string values = "\"gen\": " + value(mol::text_json(g.gen), "gen") + ", \"version\": " + value(mol::text_json(g.version), "version") + ", \"seed\": " + value(level_json(placed->at("seed")), "seed");
+  if (g.place == "region") values += ", \"region\": " + value(level_json(placed->at("region")), "region");
+  if (g.place == "at") values += ", \"at\": " + value(level_json(placed->at("at")), "at");
+  if (g.density >= 0) values += ", \"density\": " + value(level_json(placed->at("density")), "density");
+  for (const auto& [name, v] : placed->at("params").fields) values += ", " + mol::text_json("params." + name) + ": " + value(level_json(v), "params." + name);
+  double lo[2] = {0, 0}, hi[2] = {0, 0};
+  for (size_t i = 0; i + 1 < g.area.size(); i += 2) {
+    for (int k = 0; k < 2; k += 1) lo[k] = i == 0 ? g.area[i + k] : std::min(lo[k], g.area[i + k]), hi[k] = i == 0 ? g.area[i + k] : std::max(hi[k], g.area[i + k]);
+  }
+  const std::string pos = "[" + mol::real_text((lo[0] + hi[0]) / 2) + ",0," + mol::real_text((lo[1] + hi[1]) / 2) + "]";
+  return "{\"id\": " + mol::text_json(gen_id(r)) + ", \"name\": " + mol::text_json(g.id) + ", \"kind\": \"gen\", \"what\": \"generator\", \"row\": " + std::to_string(r) +
+         ", \"parent\": null, \"pos\": " + pos + ", \"rot\": null, \"scale\": null, \"values\": {" + values + "}}";
+}
+}  // namespace mol_scene
+)";
+  }
   for (size_t i = 0; i < n; i += 1) {
     int at = -1;
     for (size_t k = 0; k < views.kinds.size(); k += 1) {
@@ -688,6 +752,9 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
          "  if (call < 0 || call >= (long long)mol_view::called.size()) return \"\";\n"
          "  const mol_view::Call& c = mol_view::called[size_t(call)];\n"
          "  out = std::string(mol_view::kThings[c.line]) + \", \\\"row\\\": \" + std::to_string(c.row) + keel_view_object(c.line, c.row);\n"
+         + (gen_line >= 0 ? "  // A generator's piece: its instance, the how-manyth of that generator's pieces this draw made (a plant, a span).\n"
+                            "  if (c.line == " + std::to_string(gen_line) + ") {\n    long long nth = 0;\n    for (long long i = 0; i < call; i += 1) nth += mol_view::called[size_t(i)].line == c.line && mol_view::called[size_t(i)].row == c.row;\n"
+                            "    out += \", \\\"instance\\\": \" + std::to_string(nth);\n  }\n" : std::string()) +
          "  return out.c_str();\n"
          "}\n"
          "extern \"C\" void keel_view_size(int* width, int* height, int* depth, int* colours) {\n"
@@ -727,11 +794,12 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
           "inline bool pose(int kind, size_t r, std::string& pos, std::string& rot, std::string& scale) {\n"
           "  if (molten_game::the_game == nullptr) return false;\n"
           "  molten_world::World& w = molten_game::the_game->w;\n  Sink sink{pos, rot, scale};\n  (void)w, (void)r, (void)sink;\n"
-          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + scene_runtime(project, shapes) +
+          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + scene_runtime(project, shapes + gens) +
           "inline std::string keel_view_object(int line, size_t row) {\n"
           "  const int k = mol_view::line_kind[line];\n"
           "  if (k < 0) return \"\";\n" +
           std::string(shape_kind >= 0 ? "  if (k == MOLTEN_SHAPE_KIND) return row < molten_world::level_shapes().size() ? \", \\\"object\\\": \" + mol::text_json(mol_scene::shape_id(row)) : std::string();\n" : "") +
+          std::string(gen_kind >= 0 ? "  if (k == MOLTEN_GEN_KIND) return row < molten_world::level_gens().size() ? \", \\\"object\\\": \" + mol::text_json(mol_scene::gen_id(row)) : std::string();\n" : "") +
           "  const mol_scene::Grab g = mol_scene::grab(k);\n"
           "  if (g.tables.empty() || row >= g.tables[0].count) return \"\";\n"
           "  return \", \\\"object\\\": \" + mol::text_json(mol_scene::id_of(g, g.tables[0], row));\n"

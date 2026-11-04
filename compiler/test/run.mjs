@@ -3116,5 +3116,9 @@ await (await import('./rows/checks.mjs')).default({ bin, scratch, check, compile
 
 await (await import('./levels/snapshot.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- A level's catalog generators in the running game: the ports, ids, pick, sel, frame, re-roll, locks, versions. gens/checks.mjs. ---
+
+await (await import('./gens/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
