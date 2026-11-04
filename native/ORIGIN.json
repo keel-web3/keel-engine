@@ -1208,6 +1208,48 @@
    "verbatim": false,
    "sha256": "ed6e0be494b7578c56ee2cb5efc8c1b2161152c9b8307cbe8a4b6d0437dbd619",
    "note": "Edited for the SDL set under Pixels Level 1; MSL behind __APPLE__ (MSVC caps a string literal)"
+  },
+  {
+   "path": "native/media/third_party/stb/LICENSE",
+   "source": {
+    "repo": "nothings/stb",
+    "path": "LICENSE",
+    "commit": "6e9f34d5429cf16790ec43c9bac3f1ee4ad1f760",
+    "blob": "a77ae91f3ec0abb0028c9d9bd8d34d880b454d38"
+   },
+   "licence": "MIT (stb dual licence, alternative A)",
+   "ancestor": "https://github.com/nothings/stb/blob/6e9f34d5429cf16790ec43c9bac3f1ee4ad1f760/LICENSE",
+   "verbatim": true,
+   "sha256": "bebfe904b14301657e4e5d655c811d51fd31b97c455b9cc2d8600d6bac6cff63",
+   "note": "Pinned upstream bytes recorded in native/media/third_party/stb/README.md"
+  },
+  {
+   "path": "native/media/third_party/stb/stb_truetype.h",
+   "source": {
+    "repo": "nothings/stb",
+    "path": "stb_truetype.h",
+    "commit": "6e9f34d5429cf16790ec43c9bac3f1ee4ad1f760",
+    "blob": "90a5c2e2b3fe563c98585294ca7a949876aec94c"
+   },
+   "licence": "MIT (stb dual licence, alternative A)",
+   "ancestor": "https://github.com/nothings/stb/blob/6e9f34d5429cf16790ec43c9bac3f1ee4ad1f760/stb_truetype.h",
+   "verbatim": true,
+   "sha256": "ecd30b05e0dd4fea3a13c26810dd9e1992dc379049482c393d5a19e6b5090aab",
+   "note": "Pinned upstream bytes recorded in native/media/third_party/stb/README.md"
+  },
+  {
+   "path": "native/media/third_party/stb/stb_vorbis.c",
+   "source": {
+    "repo": "nothings/stb",
+    "path": "stb_vorbis.c",
+    "commit": "6e9f34d5429cf16790ec43c9bac3f1ee4ad1f760",
+    "blob": "3e5c2504c08f76b9d04e4adfbce80818631e835e"
+   },
+   "licence": "MIT (stb dual licence, alternative A)",
+   "ancestor": "https://github.com/nothings/stb/blob/6e9f34d5429cf16790ec43c9bac3f1ee4ad1f760/stb_vorbis.c",
+   "verbatim": true,
+   "sha256": "4c7cb2ff1f7011e9d67950446b7eb9ca044f2e464d76bfbb0b84dd2e23e65636",
+   "note": "Pinned upstream bytes recorded in native/media/third_party/stb/README.md"
   }
  ],
  "authored": [
@@ -1764,6 +1806,34 @@
   "native/tools/bake-hybrid-schema.ts",
   "native/tools/bake-shaders.ts",
   "native/tools/meshpass/compile-gles.mjs",
-  "native/tools/meshpass/gles.mjs"
+  "native/tools/meshpass/gles.mjs",
+  "native/keel/include/keel/shapes.hpp",
+  "native/keel/include/keel/shapes_json.hpp",
+  "native/keel/manifest/shapes.json",
+  "native/keel/src/shapes/catalog.cpp",
+  "native/keel/src/shapes/compose.cpp",
+  "native/keel/src/shapes/facets.cpp",
+  "native/keel/src/shapes/js.hpp",
+  "native/keel/src/shapes/mesh.cpp",
+  "native/keel/src/shapes/nets.cpp",
+  "native/keel/src/shapes/sdf.cpp",
+  "native/keel/src/shapes/solid.cpp",
+  "native/keel/test/vectors/shapes_ops.cpp",
+  "native/media/CMakeLists.txt",
+  "native/media/include/keel/media.hpp",
+  "native/media/src/audio.cpp",
+  "native/media/src/font.cpp",
+  "native/media/src/png.cpp",
+  "native/media/third_party/stb/README.md",
+  "native/platform/desktop/src/editor_cameras.hpp",
+  "native/platform/desktop/src/editor_link.hpp",
+  "native/platform/desktop/src/editor_states.hpp",
+  "native/platform/desktop/src/editor_view.hpp",
+  "native/platform/desktop/tools/editor_link.mjs",
+  "native/platform/ios/include/keel/platform/gen_mesh.hpp",
+  "native/platform/ios/include/keel/platform/level_gens.hpp",
+  "native/platform/ios/include/keel/platform/level_shapes.hpp",
+  "native/platform/ios/include/keel/platform/ui_overlay.hpp",
+  "native/platform/ios/src/plain.app.cmake"
  ]
 }
