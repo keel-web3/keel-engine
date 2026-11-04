@@ -300,9 +300,10 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     check('scene: and `record on` in it keeps a tape from tick 0, empty until edit off', edited[5] === 'Recording on: the tape starts at tick 0' && edited[6] === fresh8 && edited[7] === 'Recording on already: the tape holds ticks 0 to 0' && edited[8] === 'edit {"on": false, "tick": 0}', edited.join('\n'))
     check('scene: which then plays the seed as a fresh build of it, and goes back and on along the tape', edited[9] === `tick 30 ${tick30(8)}` && edited[10] === fresh8 && edited[11] === edited[9], edited.join('\n'))
     check('scene: each frame hands the app each shape, its node and spot', said.includes('shape tower at 5 0 5 {"shape":"box","params":{"x":1}}') && said.includes('drawn 1'), said.join('\n'))
+    // A play build carries the level's transforms (EU1), so each shape goes to the host with its turn.
     const ts = run('build', '--target', 'ts', '--play', join(dir, 'field.mol'), '-o', join(dir, 'ts'), '--json')
     const tsText = (() => { try { return readFileSync(join(dir, 'ts/game.ts'), 'utf8') } catch { try { return readFileSync(join(dir, 'ts/game.js'), 'utf8') } catch { return '' } } })()
-    check('scene: the TS build solves the scene, takes a seed and hands its host the shapes', ts.status === 0 && tsText.includes('function scene_things$(') && tsText.includes('export function level_seed_set(') && tsText.includes('host.draw_shape?.(s.key, s.at, s.node)'), ts.stdout.slice(0, 400) + ts.stderr.slice(0, 400))
+    check('scene: the TS build solves the scene, takes a seed and hands its host the shapes', ts.status === 0 && tsText.includes('function scene_things$(') && tsText.includes('export function level_seed_set(') && tsText.includes('host.draw_shape?.(s.key, s.at, s.node, s.turn)'), ts.stdout.slice(0, 400) + ts.stderr.slice(0, 400))
   }
 
   // --- Origins: `objects` says which values the level set (level, generator, locked, burned), after a seed and a live level;
