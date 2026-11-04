@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "format.hpp"
+#include "activity.hpp"
 #include "json.hpp"
 #include "parser.hpp"
 #include "project_file.hpp"
@@ -136,7 +137,10 @@ int run_fmt_paths(const Args& a) {
       }
       continue;
     }
-    if (a.write && !same) std::ofstream(file, std::ios::binary) << f.out;
+    if (a.write && !same) {
+      std::ofstream(file, std::ios::binary) << f.out;
+      activity_touch(file);
+    }
     if (!a.write && !a.json) std::fputs(f.out.c_str(), stdout);
   }
   if (a.json) std::printf("{\"ok\":%s,\"files\":%s]}\n", ok ? "true" : "false", json.c_str());

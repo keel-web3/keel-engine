@@ -14,6 +14,7 @@
 
 #include "check.hpp"
 #include "format.hpp"
+#include "activity.hpp"
 #include "json.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
@@ -1041,6 +1042,8 @@ int run_lint(const Args& a) {
         continue;
       }
       fixed.push_back(std::string(catalog_entry(pick->d.code).name) + " " + pick->file + ": " + pick->d.message);
+      for (const auto& [file, text] : kept) activity_touch(file);
+      for (const Move& m : done) activity_touch(m.to);
     }
   }
   LintRun run;

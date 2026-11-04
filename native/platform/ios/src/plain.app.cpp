@@ -33,7 +33,8 @@ class PlainApp final : public App {
     molten_game::one_frame(game_, inputs_[game_.frame]);
     if (game_.frame % 60 == 0 && game_.frame != 0) checkpoints_ += (checkpoints_.empty() ? "\"" : ",\"") + std::to_string(game_.frame) + "\":\"" + molten_game::digest_of(game_) + "\"";
   }
-  void step_player(const Pad&) override { molten_game::one_frame(game_, {}); }
+  // A replay's inputs at frame 0 are where the game starts, played by hand or not: the editor's Play passes them so.
+  void step_player(const Pad&) override { molten_game::one_frame(game_, game_.frame == 0 ? inputs_[0] : std::vector<const mol::Json*>{}); }
   void tap(int, int) override {}
   gpu::Texture draw(int width, int height, bool) override {
     if (width != width_ || height != height_) {
@@ -53,6 +54,18 @@ class PlainApp final : public App {
   void keep() override {}
   long long frame() const override { return game_.frame; }
   std::string snapshot() override { return molten_game::game_snapshot(game_); }
+#ifdef MOLTEN_STATES
+  // A play build's held game. The plain app keeps nothing of its own that a step reads.
+  struct Held final : AppState {
+    molten_game::Held game;
+  };
+  std::unique_ptr<AppState> state() override {
+    auto held = std::make_unique<Held>();
+    held->game = molten_game::hold(game_);
+    return held;
+  }
+  void restore(const AppState& state) override { molten_game::put(game_, static_cast<const Held&>(state).game); }
+#endif
   std::string done_line() override {
     std::ostringstream out;
     out << "{\"type\":\"done\",\"frames\":" << game_.frame << ",\"tick\":" << game_.w.tick << ",\"digest\":\"" << molten_game::digest_of(game_) << "\",\"failures\":" << game_.failures << ",\"checkpoints\":{" << checkpoints_ << "}}";

@@ -11,6 +11,7 @@
 #include <set>
 #include <sstream>
 
+#include "activity.hpp"
 #include "json.hpp"
 #include "project_file.hpp"
 #include "tools.hpp"
@@ -402,6 +403,7 @@ int run_project_set(const Args& a) {
   }
   o.ok = true;
   o.changed = true;
+  activity_touch(p.path);
   return finish(o, a.json);
 }
 

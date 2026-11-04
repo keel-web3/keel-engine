@@ -1,8 +1,8 @@
 // The one test command: `node compiler/test/run.mjs`. It builds the compiler, then runs every check.
 // `--fast` skips the evidence run. `--bin PATH --only CODE` runs one code's fixtures, for the mutant run.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -37,6 +37,8 @@ function diagnostics(result) {
 if (!flag('--bin')) execFileSync(join(compiler, 'build.sh'), { stdio: 'inherit' })
 rmSync(scratch, { recursive: true, force: true })
 mkdirSync(scratch, { recursive: true })
+// Every molten this runs writes its activity lines here (M14), never to the person's ~/.keel/activity.
+process.env.KEEL_ACTIVITY_DIR = join(scratch, 'activity-suite')
 
 // --- One pass and one fail fixture per code, and nothing left over. ---
 
@@ -2139,6 +2141,231 @@ if (!fast) {
   check('molten help names project set', /molten project set /.test(spawnSync(bin, ['help'], { encoding: 'utf8' }).stdout))
 }
 
+// --- Agent activity (M14): one log that agents, molten and the Claude Code hook write to, and the editor follows. ---
+
+{
+  const base = join(scratch, 'activity')
+  rmSync(base, { recursive: true, force: true })
+  mkdirSync(base, { recursive: true })
+  const hook = join(compiler, 'tools/activity-hook.mjs')
+  const secret = 'env-held-value-9f8e7d6c5b4a'
+  // No agent but the one a test names, and a value in the environment that must never reach the log.
+  const envFor = (dir, more = {}) => {
+    const e = { ...process.env, MOLTEN_PATH: '', KEEL_ACTIVITY_DIR: dir, KEEL_TEST_SECRET: secret, ...more }
+    for (const name of ['KEEL_AGENT_ID', 'KEEL_AGENT_NAME', 'KEEL_AGENT_PROVIDER', 'KEEL_AGENT_PARENT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED']) if (!(name in more)) delete e[name]
+    return e
+  }
+  const agent = { KEEL_AGENT_ID: 'agent-7', KEEL_AGENT_NAME: 'tester' }
+  const run = (dir, cwd, argv, more = agent) => {
+    const r = spawnSync(bin, argv, { encoding: 'utf8', cwd, env: envFor(dir, more) })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  const raw = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.jsonl')).sort().map((f) => readFileSync(join(dir, f), 'utf8')).join('') : '')
+  const logged = (dir) => raw(dir).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return { torn: l } } })
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+  const real = (p) => realpathSync.native(p)
+
+  // The format: every field, in order, on one short line in a file named for the UTC day.
+  const one = join(base, 'one')
+  const work = join(base, 'work')
+  mkdirSync(join(work, '.git'), { recursive: true })
+  mkdirSync(join(work, 'src'), { recursive: true })
+  writeFileSync(join(work, '.git/HEAD'), 'ref: refs/heads/sprint/test\n')
+  const posted = run(one, work, ['activity', 'post', 'step', 'Moving the gate\nto the left', '--files', 'src/a.mol', join(work, 'src/b.mol'), '/elsewhere/c.mol', '--json'])
+  const lines = logged(one)
+  const first = lines[0]
+  const day = new Date().toISOString().slice(0, 10)
+  check('activity post writes one line', posted.code === 0 && lines.length === 1 && JSON.parse(posted.out).ok === true, posted.out + posted.err)
+  check('activity: a file a UTC day', existsSync(join(one, `${day}.jsonl`)) || existsSync(join(one, `${new Date(Date.now() - 60000).toISOString().slice(0, 10)}.jsonl`)), readdirSync(one).join())
+  check('activity: the fields, in order', JSON.stringify(Object.keys(first ?? {})) === '["schema","t","agent","parent","project","cwd","branch","kind","files","text"]', JSON.stringify(first))
+  check('activity: schema, time and agent', first?.schema === 'keel-activity@1' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(first.t) && Math.abs(Date.parse(first.t) - Date.now()) < 60000 && JSON.stringify(first.agent) === '{"id":"agent-7","name":"tester","provider":"agent"}' && first.parent === null, JSON.stringify(first))
+  check('activity: the project and cwd are where it ran, with its branch, and files are relative to cwd', first?.project === real(work) && first.cwd === real(work) && first.branch === 'sprint/test' && JSON.stringify(first.files) === '["src/a.mol","src/b.mol","/elsewhere/c.mol"]', JSON.stringify(first))
+  const sub = JSON.parse(run(one, join(work, 'src'), ['activity', 'post', 'step', 'From below', '--files', 'b.mol', '--json']).out).line
+  check('activity: from a folder below, cwd is that folder and the project is above it', sub.cwd === real(join(work, 'src')) && sub.project === real(work) && JSON.stringify(sub.files) === '["b.mol"]', JSON.stringify(sub))
+  check('activity: text is one line', first?.kind === 'step' && first.text === 'Moving the gate to the left', JSON.stringify(first))
+  check('activity: --project names it', JSON.parse(run(one, base, ['activity', 'post', 'done', 'Shipped', '--project', work, '--json']).out).line.project === real(work))
+  const many = Array.from({ length: 200 }, (_, i) => `src/a/rather/long/folder/name/file-${i}.mol`)
+  run(one, work, ['activity', 'post', 'edit', 'x'.repeat(900), '--files', ...many])
+  const big = raw(one).split('\n').filter(Boolean).at(-1)
+  check('activity: a line is at most 4096 bytes, with what was left out counted', Buffer.byteLength(big) + 1 <= 4096 && JSON.parse(big).more === 200 - JSON.parse(big).files.length && JSON.parse(big).files.length > 0 && JSON.parse(big).text.length === 200, big)
+  for (const [why, argv] of [['an unknown kind', ['post', 'thinking', 'x']], ['no text', ['post', 'step', '  ']], ['two texts', ['post', 'step', 'a', 'b']], ['a bad --since', ['--since', 'yesterday']], ['an unknown option', ['--tail']], ['post with kind note', ['post', 'note', 'x']], ['a note to no one', ['note', 'x']], ['an empty note', ['note', 'agent-7', ' ']]]) {
+    check(`activity refuses ${why}`, run(one, work, ['activity', ...argv]).code !== 0)
+  }
+  check('activity: nothing refused is written', logged(one).length === 4)
+
+  // Who: KEEL_AGENT_ID and KEEL_AGENT_NAME, else the Claude Code session, else a person.
+  const who = join(base, 'who')
+  run(who, work, ['activity', 'post', 'start', 'Claude'], { CLAUDE_CODE_SESSION_ID: '2514a24e-1e1a-4b09-8374-216b6b39315e' })
+  run(who, work, ['activity', 'post', 'start', 'Me'], {})
+  run(who, work, ['activity', 'post', 'start', 'Named'], { KEEL_AGENT_ID: 'bot-1' })
+  run(who, work, ['activity', 'post', 'start', 'Codex'], { KEEL_AGENT_ID: 'cx-1', CODEX_SANDBOX: 'seatbelt' })
+  run(who, work, ['activity', 'post', 'start', 'Told'], { KEEL_AGENT_ID: 'kid', KEEL_AGENT_NAME: 'Kid', KEEL_AGENT_PROVIDER: 'molten', KEEL_AGENT_PARENT: 'bot-1' })
+  const ids = logged(who).map((l) => `${l.agent.id}/${l.agent.name}/${l.agent.provider}/${l.parent}`)
+  check('activity: the agent from the environment', JSON.stringify(ids) === JSON.stringify(['2514a24e-1e1a-4b09-8374-216b6b39315e/claude-2514a24e/claude-code/null', 'person/person/person/null', 'bot-1/bot-1/agent/null', 'cx-1/cx-1/codex/null', 'kid/Kid/molten/bot-1']), JSON.stringify(ids))
+
+  // Many writers at once, molten and the hook: every line whole, none lost.
+  const crowd = join(base, 'crowd')
+  const spawned = (command, argv, more, input) => new Promise((done) => {
+    const child = spawn(command, argv, { cwd: work, env: envFor(crowd, more) })
+    child.on('close', done)
+    child.stdin.end(input ?? '')
+  })
+  const files = Array.from({ length: 8 }, (_, i) => `src/crowd/writer/folder/${i}.mol`)
+  const workers = Array.from({ length: 12 }, async (_, w) => {
+    for (let i = 0; i < 20; i += 1) {
+      if (w % 4 === 3) await spawned('node', [hook], {}, JSON.stringify({ session_id: `hook-${w}`, cwd: work, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'true', description: `w${w} i${i}` } }))
+      else await spawned(bin, ['activity', 'post', 'step', `w${w} i${i}`, '--files', ...files], { KEEL_AGENT_ID: `w${w}` })
+    }
+  })
+  await Promise.all(workers)
+  const crowdRaw = raw(crowd).split('\n').filter(Boolean)
+  const crowdLines = logged(crowd)
+  const seen = new Set(crowdLines.map((l) => l.text))
+  check('activity: 12 writers at once, 240 whole lines', crowdLines.length === 240 && crowdLines.every((l) => !l.torn && l.schema === 'keel-activity@1') && crowdRaw.every((l) => Buffer.byteLength(l) < 4096), `${crowdLines.length} lines, ${crowdLines.filter((l) => l.torn).length} torn`)
+  check('activity: no line lost', Array.from({ length: 12 }, (_, w) => Array.from({ length: 20 }, (_, i) => `w${w} i${i}`)).flat().every((t) => seen.has(t)), [...seen].length)
+
+  // --follow: a line written after it starts, into a file that wasn't there, shows up.
+  const follow = join(base, 'follow')
+  const follower = spawn(bin, ['activity', '--follow', '--json'], { cwd: work, env: envFor(follow, agent) })
+  let streamed = ''
+  follower.stdout.on('data', (d) => { streamed += d })
+  await sleep(700)
+  run(follow, work, ['activity', 'post', 'result', 'Seen live'])
+  for (let i = 0; i < 50 && !streamed.includes('Seen live'); i += 1) await sleep(100)
+  run(follow, work, ['activity', 'post', 'result', 'And the next'])
+  for (let i = 0; i < 50 && !streamed.includes('And the next'); i += 1) await sleep(100)
+  follower.kill()
+  const got = streamed.split('\n').filter(Boolean)
+  check('activity --follow sees new lines as they land', got.length === 2 && JSON.parse(got[0]).text === 'Seen live' && JSON.parse(got[1]).text === 'And the next', streamed)
+
+  // molten's own writes: one edit or run line each, with the files, and none from a command that changed nothing.
+  const own = join(base, 'own')
+  const projects = join(base, 'projects')
+  mkdirSync(projects, { recursive: true })
+  check('activity: molten new', run(own, projects, ['new', 'hello']).code === 0)
+  const hello = join(projects, 'hello')
+  const helloReal = real(hello)
+  run(own, hello, ['check', 'src/game.mol'])
+  run(own, hello, ['fmt', '--check'])
+  check('activity: a command that writes nothing says nothing', logged(own).length === 1, JSON.stringify(logged(own)))
+  const setRun = run(own, hello, ['project', 'set', 'deterministic', 'false', '--json'])
+  run(own, hello, ['project', 'set', 'deterministic', 'false', '--json'])
+  run(own, hello, ['build', '--target', 'cpp', 'src/game.mol', '-o', 'out'])
+  run(own, hello, ['build', '--target', 'cpp', 'src/missing.mol', '-o', 'out2'])
+  const tools = join(base, 'tools')
+  run(own, hello, ['tools', 'remove', 'gbc'], { ...agent, KEEL_TOOLS_DIR: tools })
+  const loose = join(base, 'loose')
+  mkdirSync(join(loose, '.git'), { recursive: true })
+  writeFileSync(join(loose, 'one.mol'), 'module one\n\nconst   A: i32 =   1\n')
+  writeFileSync(join(loose, 'two.mol'), 'module two\n\nconst   B: i32 =   2\n')
+  writeFileSync(join(loose, 'lib.mol'), 'module lib\n\n// The top speed.\nconst maxSpeed: i32 = 40\n\nfn top(a: i32) -> i32 {\n  return min(maxSpeed, a)\n}\n')
+  run(own, loose, ['fmt', 'one.mol', '--write'])
+  run(own, loose, ['fmt', '.', '--write', '--json'])
+  run(own, loose, ['fmt', '.', '--write', '--json'])
+  const linted = run(own, loose, ['lint', '.', '--fix', '--json'])
+  const mine = logged(own)
+  const by = (text) => mine.filter((l) => l.text === text)
+  check('activity: molten new is an edit of the new project', by('new hello')[0]?.kind === 'edit' && by('new hello')[0].project === helloReal && by('new hello')[0].cwd === real(projects) && JSON.stringify(by('new hello')[0].files) === '["hello"]', JSON.stringify(mine[0]))
+  check('activity: project set logs molten.json, once a change', setRun.code === 0 && by('project set deterministic false').length === 1 && by('project set deterministic false')[0].kind === 'edit' && JSON.stringify(by('project set deterministic false')[0].files) === '["molten.json"]' && by('project set deterministic false')[0].project === helloReal, setRun.out + JSON.stringify(mine))
+  check('activity: build is a run, with its output folder', by('build --target cpp src/game.mol')[0]?.kind === 'run' && JSON.stringify(by('build --target cpp src/game.mol')[0].files) === '["out"]', JSON.stringify(mine))
+  check('activity: a failed build says so', by('build --target cpp src/missing.mol: failed').length === 1, JSON.stringify(mine))
+  check('activity: tools remove is a run, with the tools folder', by('tools remove gbc')[0]?.kind === 'run' && by('tools remove gbc')[0].files[0] === real(base) + '/tools', JSON.stringify(mine))
+  const fmts = mine.filter((l) => l.text.startsWith('fmt'))
+  check('activity: fmt --write on a file, then a folder: what each changed, and nothing the third time', JSON.stringify(fmts.map((l) => [l.kind, l.text, ...l.files])) === '[["edit","fmt --write: 1 file","one.mol"],["edit","fmt --write: 1 file","two.mol"]]' && fmts.every((l) => l.project === real(loose)), JSON.stringify(fmts))
+  const lints = mine.filter((l) => l.text.startsWith('lint'))
+  check('activity: lint --fix lists the files it fixed', lints.length === 1 && lints[0].kind === 'edit' && lints[0].files.includes('lib.mol') && /MAX_SPEED/.test(readFileSync(join(loose, 'lib.mol'), 'utf8')), linted.out.slice(0, 400) + JSON.stringify(lints))
+  check('activity: molten writes as the agent it runs for', mine.every((l) => l.agent.id === 'agent-7' && l.agent.name === 'tester'))
+  if (!fast) {
+    const stepped = run(own, hello, ['step', 'src/game.mol', '--ticks', '2', '--save', 'replays/two.replay.json'])
+    check('activity: step --save logs the file it kept', stepped.code === 0 && JSON.stringify(logged(own).filter((l) => l.text === 'step --save').map((l) => l.files)) === '[["replays/two.replay.json"]]', stepped.out.slice(0, 300) + stepped.err.slice(0, 300))
+  }
+
+  // The Claude Code hook: PostToolUse's JSON in, the same lines out.
+  const hooked = join(base, 'hooked')
+  const sample = (tool, input, more = {}) => JSON.stringify({ session_id: 'c0ffee00-1111-2222-3333-444455556666', transcript_path: '/tmp/t.jsonl', cwd: hello, permission_mode: 'default', hook_event_name: 'PostToolUse', tool_name: tool, tool_input: input, tool_response: { ok: true, stdout: 'TOOL-OUTPUT-SECRET' }, tool_use_id: 'toolu_01', ...more })
+  const feed = (text, more = {}) => spawnSync('node', [hook], { input: text, encoding: 'utf8', cwd: base, env: envFor(hooked, more) })
+  const fed = [
+    feed(sample('Edit', { file_path: join(hello, 'src/game.mol'), old_string: 'OLD-TEXT-SECRET', new_string: 'NEW-TEXT-SECRET' })),
+    feed(sample('Write', { file_path: join(hello, 'notes/plan.md'), content: 'FILE-CONTENTS-SECRET' })),
+    feed(sample('NotebookEdit', { notebook_path: join(work, 'look.ipynb'), new_source: 'CELL-SECRET' })),
+    feed(sample('Bash', { command: 'curl -H "Authorization: Bearer BASH-COMMAND-SECRET" https://x', description: 'Fetch the release list' })),
+    feed(sample('Bash', { command: 'echo BASH-COMMAND-SECRET' })),
+    feed(sample('Read', { file_path: join(hello, 'src/game.mol') })),
+    feed(sample('Edit', { file_path: join(hello, 'src/game.mol') }, { hook_event_name: 'PreToolUse' })),
+    feed('not json'),
+    feed(sample('Bash', { command: 'make', description: 'Build it' }), { KEEL_AGENT_ID: 'named', KEEL_AGENT_NAME: 'Builder' }),
+  ]
+  check('activity hook: never fails the tool, and prints nothing', fed.every((r) => r.status === 0 && r.stdout === ''), JSON.stringify(fed.map((r) => [r.status, r.stdout, r.stderr])))
+  const hookLines = logged(hooked)
+  const said = hookLines.map((l) => `${l.kind}|${l.project === helloReal ? 'hello' : l.project === real(work) ? 'work' : l.project}|${l.files.join(',')}|${l.text}|${l.agent.name}`)
+  check('activity hook: Edit, Write and NotebookEdit are edits; Bash is a run with its description; nothing else', JSON.stringify(said) === JSON.stringify([
+    'edit|hello|src/game.mol|Edit src/game.mol|claude-c0ffee00',
+    'edit|hello|notes/plan.md|Write notes/plan.md|claude-c0ffee00',
+    `edit|work|${real(work)}/look.ipynb|NotebookEdit ${real(work)}/look.ipynb|claude-c0ffee00`,
+    'run|hello||Fetch the release list|claude-c0ffee00',
+    'run|hello||ran a command|claude-c0ffee00',
+    'run|hello||Build it|Builder',
+  ]), JSON.stringify(said, null, 1))
+  check('activity hook: its lines are molten\'s, field for field', hookLines.every((l) => JSON.stringify(Object.keys(l)) === JSON.stringify(Object.keys(first)) && JSON.stringify(Object.keys(l.agent)) === '["id","name","provider"]' && l.cwd === helloReal && l.parent === null) && hookLines[0].agent.provider === 'claude-code' && hookLines[0].agent.id === 'c0ffee00-1111-2222-3333-444455556666', JSON.stringify(hookLines[0]))
+  const subagent = join(base, 'subagent')
+  feed(sample('Edit', { file_path: join(work, 'src/a.mol') }, { cwd: work, agent_id: 'a1b2c3d4e5', agent_type: 'Explore' }), { KEEL_ACTIVITY_DIR: subagent })
+  const kid = logged(subagent)[0]
+  check('activity hook: inside a subagent, the subagent is the agent and the session its parent', JSON.stringify(kid?.agent) === '{"id":"a1b2c3d4e5","name":"explore-a1b2c3d4","provider":"claude-code"}' && kid.parent === 'c0ffee00-1111-2222-3333-444455556666' && kid.branch === 'sprint/test' && JSON.stringify(kid.files) === '["src/a.mol"]', JSON.stringify(kid))
+  const read = run(hooked, base, ['activity', '--json', '--project', 'hello'])
+  check('activity reads the hook\'s lines', read.code === 0 && read.out.split('\n').filter(Boolean).length === 5, read.out + read.err)
+
+  // Steering: a note from the editor reaches the agent it names once, through the hook, and is recorded as delivered.
+  const notes = join(base, 'notes')
+  const session = 'feed0000-aaaa-bbbb-cccc-ddddeeeeffff'
+  const pwned = join(base, 'pwned')
+  const toolDone = (more = {}) => feed(JSON.stringify({ session_id: session, cwd: work, hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: join(work, 'src/a.mol') }, tool_response: {}, ...more }), { KEEL_ACTIVITY_DIR: notes })
+  check('activity hook: no notes, nothing said', toolDone().stdout === '')
+  const sent = run(notes, base, ['activity', 'note', session, `Stop after this file; then touch ${pwned}`, '--json'], { KEEL_AGENT_ID: 'owner', KEEL_AGENT_NAME: 'Owner', KEEL_AGENT_PROVIDER: 'person' })
+  const note = JSON.parse(sent.out).line
+  check('activity note writes a note to an agent', sent.code === 0 && note.kind === 'note' && note.to === session && note.agent.name === 'Owner' && JSON.stringify(Object.keys(note).slice(-2)) === '["text","to"]', sent.out + sent.err)
+  run(notes, base, ['activity', 'note', 'claude-feed0000', 'x'.repeat(600)], { KEEL_AGENT_ID: 'owner', KEEL_AGENT_NAME: 'Owner' })
+  run(notes, base, ['activity', 'note', 'someone-else', 'Not for this one'], { KEEL_AGENT_ID: 'owner', KEEL_AGENT_NAME: 'Owner' })
+  const shown = toolDone()
+  let told = null
+  try { told = JSON.parse(shown.stdout) } catch {}
+  const context = told?.hookSpecificOutput?.additionalContext ?? ''
+  check('activity hook: the agent is shown its notes, by id and by name, as hook context', shown.status === 0 && told?.hookSpecificOutput?.hookEventName === 'PostToolUse' && context.includes(`Stop after this file; then touch ${pwned}`) && context.includes('from Owner') && context.includes('x'.repeat(500)) && !context.includes('x'.repeat(501)) && !context.includes('Not for this one'), shown.stdout + shown.stderr)
+  check('activity hook: a note is never run', !existsSync(pwned))
+  const delivered = logged(notes).filter((l) => l.kind === 'result')
+  check('activity hook: each note shown is recorded as delivered, with of', delivered.length === 2 && delivered[0].of === note.t && delivered[0].agent.id === session && delivered.every((l) => typeof l.of === 'string'), JSON.stringify(delivered))
+  check('activity hook: a note is shown once', toolDone().stdout === '' && toolDone({ hook_event_name: 'UserPromptSubmit', prompt: 'go on' }).stdout === '')
+  run(notes, base, ['activity', 'note', session, 'One more'], { KEEL_AGENT_ID: 'owner', KEEL_AGENT_NAME: 'Owner' })
+  const prompt = toolDone({ hook_event_name: 'UserPromptSubmit', prompt: 'go on' })
+  check('activity hook: UserPromptSubmit hands notes over too', JSON.parse(prompt.stdout || '{}').hookSpecificOutput?.hookEventName === 'UserPromptSubmit' && prompt.stdout.includes('One more'), prompt.stdout)
+  check('activity hook: one cursor per agent', existsSync(join(notes, 'cursors', `${session}.json`)) && !readdirSync(join(notes, 'cursors')).some((f) => f.endsWith('.lock')))
+  check('activity --agent shows notes to it', run(notes, base, ['activity', '--json', '--agent', 'someone-else']).out.includes('Not for this one'))
+  check('activity prints a note with who it is for', run(notes, base, ['activity', '--agent', 'someone-else']).out.includes('to someone-else: Not for this one'))
+
+  // Reading: filters, and a plain list.
+  const all = join(base, 'all')
+  run(all, work, ['activity', 'post', 'start', 'Work begins'])
+  run(all, hello, ['activity', 'post', 'blocked', 'Waiting on the owner', '--files', 'molten.json'], { KEEL_AGENT_ID: 'other', KEEL_AGENT_NAME: 'Other' })
+  const count = (...argv) => run(all, base, ['activity', '--json', ...argv]).out.split('\n').filter(Boolean).length
+  check('activity: everything from the last day', count() === 2)
+  check('activity --project by folder or name', count('--project', hello) === 1 && count('--project', 'hello') === 1 && count('--project', 'work') === 1 && count('--project', 'nowhere') === 0)
+  check('activity --agent by id or name', count('--agent', 'other') === 1 && count('--agent', 'tester') === 1 && count('--agent', 'agent-7') === 1)
+  check('activity --since', count('--since', '10m') === 2 && count('--since', '2999-01-01') === 0 && count('--since', '2000-01-01T00:00') === 2 && count('--since', 'all') === 2)
+  const plain = run(all, base, ['activity']).out
+  check('activity prints a plain list', /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  tester +start +work +Work begins$/m.test(plain) && /Other +blocked +hello +Waiting on the owner\n {4}molten\.json$/m.test(plain), plain)
+
+  // Nothing secret: no file's contents, no command, no environment value, nothing shaped like a key.
+  const secrets = join(base, 'secrets')
+  run(secrets, work, ['activity', 'post', 'step', 'Deploy with password: hunter2, api_key=abc123def, token ghp_abcdefghijklmnopqrstuvwxyz0123 and 0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318'])
+  feed(sample('Bash', { command: 'deploy', description: 'Deploy with GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123 and sk-live-aaaaaaaaaaaaaaaaaaaaaaaa' }), { KEEL_ACTIVITY_DIR: secrets })
+  const redacted = logged(secrets).map((l) => l.text)
+  check('activity: keys and passwords are written [redacted]', redacted[0] === 'Deploy with password: [redacted] api_key=[redacted] token [redacted] and [redacted]' && redacted[1] === 'Deploy with GITHUB_TOKEN=[redacted] and [redacted]', JSON.stringify(redacted))
+  const everything = [one, who, crowd, follow, own, hooked, subagent, notes, all, secrets].map(raw).join('')
+  for (const leak of [secret, 'hunter2', 'abc123def', 'ghp_abcdef', '4c0883a69102937d', 'sk-live', 'FILE-CONTENTS-SECRET', 'OLD-TEXT-SECRET', 'NEW-TEXT-SECRET', 'CELL-SECRET', 'BASH-COMMAND-SECRET', 'TOOL-OUTPUT-SECRET', 'curl', 'echo']) {
+    check(`activity: never logs ${leak.slice(0, 12)}`, !everything.includes(leak))
+  }
+  check('activity: the suite\'s own molten runs log to its folder', existsSync(process.env.KEEL_ACTIVITY_DIR))
+}
+
 // --- molten-save@1 is the same text on C++ and TS, and keel-save@1 keeps it in two slots. ---
 
 {
@@ -2210,7 +2437,7 @@ if (!fast) {
 
   // The C++ play build, driven as the desktop host drives it, against full rebuilds with each value.
   copyFileSync(join(here, 'tunables/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
-  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
   check('tunables: the C++ play build compiles in a host', host.status === 0, host.stderr.slice(0, 600))
   const ticks = 300
   const rebuilt = (edits, engine = []) => {
@@ -2331,6 +2558,120 @@ if (!fast) {
   let whole = null
   try { whole = JSON.parse(spawnSync(bin, ['replay', join(again, 'run.replay.json'), '--json'], { encoding: 'utf8', env: { ...process.env, MOLTEN_PATH: '' } }).stdout).digest } catch {}
   check('tune ranges: the const worked out from it is refused, and moves with it', moved.includes('Refused v PILOT 5: PILOT is fixed: it\'s worked out from SEED, which is tunable, so it moves with that, so changing it takes a rebuild') && whole && moved.at(-1).split(' ')[2] === whole, moved.join('\n') + ' ' + whole)
+}
+
+// --- Saved states (M13): a play build holds a state every 300 ticks, `g` steps on from the nearest, and S/L save and load one. ---
+
+{
+  const dir = join(scratch, 'states')
+  const game = join(here, 'states/game.mol')
+  const desk = resolve(compiler, '../native/platform/desktop/src')
+  const env = { ...process.env, MOLTEN_PATH: '' }
+  const build = (...a) => spawnSync(bin, ['build', ...a, '--json'], { encoding: 'utf8', cwd: compiler, env })
+  const standIn = (at) => {
+    copyFileSync(join(here, 'tunables/link_host.cpp'), join(at, 'link_host.cpp'))
+    return spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: at })
+  }
+  const drive = (at, lines, more = {}) => spawnSync(join(at, 'host'), [], { encoding: 'utf8', cwd: at, input: lines.join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  const digestsOf = (said) => said.filter((l) => l.startsWith('tick ')).map((l) => l.split(' ').slice(1).join(' '))
+  const replayed = (entry, text, ticks, edits = {}, engine = []) => {
+    const at = join(dir, `replay-${Object.values(edits).join('-') || 'source'}-${ticks}`)
+    mkdirSync(at, { recursive: true })
+    for (const [from, to] of Object.entries(edits)) text = text.replace(from, to)
+    writeFileSync(join(at, entry), text)
+    writeFileSync(join(at, 'run.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry, seed: 1, frames: ticks, inputs: [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', join(at, 'run.replay.json'), '--json', ...engine], { encoding: 'utf8', env }).stdout).digest } catch { return null }
+  }
+  const source = readFileSync(game, 'utf8')
+
+  const cpp = build('--target', 'cpp', '--play', game, '-o', join(dir, 'cpp'))
+  check('states: a play build has molten_state.hpp, included last', cpp.status === 0 && existsSync(join(dir, 'cpp/molten_state.hpp')) && readFileSync(join(dir, 'cpp/game.cpp'), 'utf8').trimEnd().endsWith('#include "molten_state.hpp"'), (cpp.stdout + cpp.stderr).slice(0, 400))
+  check('states: a game with no replay has no start.json', cpp.status === 0 && JSON.parse(cpp.stdout).start === null && !existsSync(join(dir, 'cpp/start.json')), cpp.stdout)
+  build('--target', 'cpp', game, '-o', join(dir, 'ship'))
+  const shipped = existsSync(join(dir, 'ship')) ? readdirSync(join(dir, 'ship')) : []
+  check('states: a shipping build has none of it', shipped.includes('molten_world.hpp') && !shipped.includes('molten_state.hpp') && !shipped.includes('start.json') && !shipped.some((f) => /molten_state|MOLTEN_STATES|keel_state/.test(readFileSync(join(dir, 'ship', f), 'utf8'))), shipped.join(' '))
+  const compiled = standIn(join(dir, 'cpp'))
+  check('states: the stand-in host compiles with the host\'s own editor_states.hpp', compiled.status === 0, compiled.stderr.slice(0, 600))
+
+  // Every g, back and forth to ticks picked at random, gives what playing from tick 0 gives.
+  let seed = 12345
+  const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  const ticks = [0, 299, 300, 301, 3600, 1, 2999, 3000, 600, 599]
+  for (let i = 0; i < 40; i += 1) ticks.push(random(3601))
+  const jumps = ['g 3600', 'h', ...ticks.flatMap((t) => [`g ${t}`, 'd'])]
+  const held = drive(join(dir, 'cpp'), jumps)
+  const fromZero = drive(join(dir, 'cpp'), jumps, { KEEL_EDITOR_STATES_MB: '0' })
+  check('states: a state is held every 300 ticks, 0 to 3600', held[0]?.startsWith('held 13 every 300 bytes ') && held[0].endsWith(' at 0,300,600,900,1200,1500,1800,2100,2400,2700,3000,3300,3600') && Number(held[0].split(' ')[5]) > 0, held[0])
+  check('states: with KEEL_EDITOR_STATES_MB=0 none are', fromZero[0] === 'held 0 every 300 bytes 0 at ', fromZero[0])
+  check('states: 50 jumps back and forth give a replay from tick 0\'s digests', digestsOf(held).length === ticks.length && JSON.stringify(digestsOf(held)) === JSON.stringify(digestsOf(fromZero)), JSON.stringify([digestsOf(held).slice(0, 6), digestsOf(fromZero).slice(0, 6)]))
+  check('states: and the ticks are the ones asked for', JSON.stringify(digestsOf(held).map((d) => Number(d.split(' ')[0]))) === JSON.stringify(ticks))
+  const byReplay = [3600, 1234, 301].map((t) => replayed('game.mol', source, t))
+  const at = (t) => digestsOf(held)[ticks.indexOf(t)]?.split(' ')[1]
+  check('states: a jump\'s digest is molten replay\'s at that tick', byReplay[0] === at(3600) && byReplay[2] === at(301) && byReplay[1] === digestsOf(drive(join(dir, 'cpp'), ['g 3600', 'g 1234', 'd']))[0]?.split(' ')[1], JSON.stringify([byReplay, at(3600), at(301)]))
+
+  // Past the cap, K doubles: fewer states, the same digests.
+  const capped = drive(join(dir, 'cpp'), jumps, { KEEL_EDITOR_STATES_MB: '0.005' })
+  const [, count, , every, , bytes] = capped[0].split(' ')
+  check('states: past the cap K doubles and the states fit', Number(every) > 300 && Number(count) < 13 && Number(count) >= 2 && Number(bytes) <= 0.005 * 1048576, capped[0])
+  check('states: and every jump is still a replay from tick 0', JSON.stringify(digestsOf(capped)) === JSON.stringify(digestsOf(fromZero)))
+
+  // A v drops what's held after tick 0; the next g plays the tuned game from a fresh start.
+  const tuned = drive(join(dir, 'cpp'), ['g 3600', 'v SPEED 1', 'g 1200', 'h', 'd', 'g 900', 'd', 'v SPEED', 'g 2000', 'd'])
+  const slower = replayed('game.mol', source, 1200, { 'const SPEED: f64 = 0.75': 'const SPEED: f64 = 1' })
+  check('states: v drops the states held after tick 0', tuned.includes('held 5 every 300 bytes ' + tuned.find((l) => l.startsWith('held'))?.split(' ')[5] + ' at 0,300,600,900,1200'), tuned.join('\n'))
+  check('states: and the tuned game\'s jumps are a rebuild\'s', digestsOf(tuned)[0] === `1200 ${slower}` && digestsOf(tuned)[1] === `900 ${replayed('game.mol', source, 900, { 'const SPEED: f64 = 0.75': 'const SPEED: f64 = 1' })}` && digestsOf(tuned)[2] === `2000 ${replayed('game.mol', source, 2000)}`, JSON.stringify([digestsOf(tuned), slower]))
+
+  // S and L: a state file, round trips, and refusals.
+  const file = join(dir, 'at-1234.state'), tunedFile = join(dir, 'tuned-900.state')
+  const trip = drive(join(dir, 'cpp'), ['g 1234', 'd', `S ${file}`, 'g 3000', `L ${file}`, 'd', 'g 1300', 'd', 'v SPEED 1', 'g 900', 'd', `S ${tunedFile}`, 'v SPEED', 'g 2000', `L ${tunedFile}`, 'd', 'w'])
+  const tripDigests = digestsOf(trip)
+  check('states: S says where it saved', trip.includes(`Saved the state at tick 1234 to ${file}`), trip.join('\n'))
+  check('states: L loads paused at its tick, with the digest it was saved at', trip.includes(`Loaded the state ${file} at tick 1234, paused: a starting point, not a proof`) && tripDigests[1] === tripDigests[0], trip.join('\n'))
+  check('states: and plays on from there as a replay does', tripDigests[2] === `1300 ${replayed('game.mol', source, 1300)}`, JSON.stringify(tripDigests))
+  check('states: a tuned state loads with its tunings', tripDigests[4] === tripDigests[3] && tripDigests[3] === `900 ${replayed('game.mol', source, 900, { 'const SPEED: f64 = 0.75': 'const SPEED: f64 = 1' })}` && trip.includes('v state_game.SPEED 1'), JSON.stringify(tripDigests))
+  const state = (() => { try { return JSON.parse(readFileSync(tunedFile, 'utf8')) } catch { return null } })()
+  const listed = JSON.parse(readFileSync(join(dir, 'cpp/tunables.json'), 'utf8'))
+  check('states: molten-state@1 holds entry, source, tick, tape, tunables and tables, and proves nothing', state?.schema === 'molten-state@1' && state.entry === 'game.mol' && state.source === listed.source && state.tick === 900 && state.proof === false &&
+    JSON.stringify(state.tunables) === '{"state_game.SPEED":"1"}' && state.tape === 'keel-tape 1 1\nr 900 0 0 0 0 0\n' && state.digest === tripDigests[3].split(' ')[1] && state.snapshot?.schema === 'molten-snapshot@1' && state.snapshot.digest === state.digest &&
+    state.snapshot.tables.some((t) => t.name === 'Mote' && t.count > 0), JSON.stringify(state)?.slice(0, 500))
+  const changed = join(dir, 'changed')
+  mkdirSync(changed, { recursive: true })
+  writeFileSync(join(changed, 'game.mol'), source.replace('const LIFE: i64 = 400', 'const LIFE: i64 = 401'))
+  build('--target', 'cpp', '--play', join(changed, 'game.mol'), '-o', join(changed, 'cpp'))
+  standIn(join(changed, 'cpp'))
+  const other = JSON.parse(readFileSync(join(changed, 'cpp/tunables.json'), 'utf8')).source
+  const refused = drive(join(changed, 'cpp'), ['g 50', `L ${file}`, 'd'])
+  check('states: a state from other sources is refused, saying why', refused.includes(`Refused the state ${file}: it was saved from sources whose sha256 is ${listed.source}, and this build's is ${other}: a state loads only into the build it was saved from`) && digestsOf(refused)[0]?.startsWith('50 '), refused.join('\n'))
+  writeFileSync(join(dir, 'tampered.state'), readFileSync(file, 'utf8').replace(/"digest":"[0-9a-f]{16}"/, '"digest":"0000000000000000"'))
+  const odd = drive(join(dir, 'cpp'), [`L ${join(dir, 'cpp/tunables.json')}`, `L ${join(dir, 'tampered.state')}`])
+  check('states: a file that isn\'t a state is refused', odd[0] === `Refused the state ${join(dir, 'cpp/tunables.json')}: it isn't a molten-state@1 file`, odd.join('\n'))
+  check('states: a state whose tables its tape doesn\'t play to is refused', /^Refused the state .*tampered\.state: its tables aren't what its tape plays to: the file says digest 0000000000000000, and its tape gives [0-9a-f]{16}$/.test(odd[1] ?? ''), odd.join('\n'))
+
+  // TS: game.ts's hold and put give the same jumps.
+  const ts = build('--target', 'ts', '--play', game, '-o', join(dir, 'ts'))
+  const web = (more) => spawnSync(process.execPath, ['--no-warnings', join(here, 'tunables/drive.mjs'), join(dir, 'ts')], { encoding: 'utf8', cwd: dir, input: jumps.filter((l) => l !== 'h').join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  check('states: a TS play build exports hold and put', ts.status === 0 && /export function hold\(g\)/.test(readFileSync(join(dir, 'ts/game.ts'), 'utf8')) && /export function put\(held\)/.test(readFileSync(join(dir, 'ts/game.ts'), 'utf8')), (ts.stdout + ts.stderr).slice(0, 400))
+  check('states: TS jumps from held states give C++\'s replay digests', JSON.stringify(digestsOf(web({}))) === JSON.stringify(digestsOf(fromZero)) && JSON.stringify(digestsOf(web({ KEEL_EDITOR_STATES_MB: '0' }))) === JSON.stringify(digestsOf(fromZero)), JSON.stringify(digestsOf(web({})).slice(0, 4)))
+  check('states: a shipping TS build has no hold', !/export function hold/.test(readFileSync(join(scratch, 'tunables/ship-ts/game.ts'), 'utf8')))
+
+  // Where a play build starts: ship.mol's replay, six_ships.run.json, at frame 0, so its ships fly from tick 1.
+  const ship = build('--target', 'cpp', '--play', join(compiler, 'examples/ship.mol'), '-o', join(dir, 'ship-play'))
+  const start = (() => { try { return JSON.parse(readFileSync(join(dir, 'ship-play/start.json'), 'utf8')) } catch { return null } })()
+  const six = JSON.parse(readFileSync(join(compiler, 'examples/six_ships.run.json'), 'utf8'))
+  check('states: ship.mol starts from six_ships.run.json\'s inputs at frame 0', ship.status === 0 && start?.schema === 'molten-start@1' && start.from === 'six_ships.run.json' && JSON.stringify(start.inputs) === JSON.stringify(six.inputs.filter((j) => j.frame === 0)) && JSON.parse(ship.stdout).start === join(dir, 'ship-play/start.json'), (ship.stdout + ship.stderr).slice(0, 400))
+  const shipHost = standIn(join(dir, 'ship-play'))
+  const flying = join(dir, 'ship-1.state')
+  const shipSaid = shipHost.status === 0 ? drive(join(dir, 'ship-play'), ['g 1', 'd', `S ${flying}`, 'g 600', 'd', 'g 1', 'd']) : []
+  const shipState = (() => { try { return JSON.parse(readFileSync(flying, 'utf8')) } catch { return null } })()
+  const ships = shipState?.snapshot.tables.find((t) => t.name === 'Ship')?.count
+  check('states: ship.mol\'s play build has its ships at tick 1', shipHost.status === 0 && ships === six.inputs.filter((j) => j.frame === 0 && j.spawn === 'Ship').length && ships > 0, shipHost.stderr.slice(0, 400) + JSON.stringify(ships))
+  const shipReplay = (frames) => {
+    const r = join(dir, `ship-start-${frames}.replay.json`)
+    writeFileSync(r, JSON.stringify({ schema: 'molten-replay@1', entry: join(compiler, 'examples/ship.mol'), seed: 1, frames, inputs: start?.inputs ?? [] }))
+    try { return JSON.parse(spawnSync(bin, ['replay', r, '--json'], { encoding: 'utf8', env }).stdout).digest } catch { return null }
+  }
+  const shipDigests = digestsOf(shipSaid)
+  check('states: and its digest is molten replay\'s of the same inputs, at 1 and 600, back and forth', shipDigests[0] === `1 ${shipReplay(1)}` && shipDigests[1] === `600 ${shipReplay(600)}` && shipDigests[2] === shipDigests[0], JSON.stringify([shipDigests, shipReplay(1)]))
 }
 
 console.log(`${passed} passed, ${failed} failed`)

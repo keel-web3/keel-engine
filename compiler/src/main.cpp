@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "activity.hpp"
 #include "check.hpp"
 #include "format.hpp"
 #include "json.hpp"
@@ -22,6 +23,7 @@
 #include "parser.hpp"
 #include "project.hpp"
 #include "project_file.hpp"
+#include "states.hpp"
 #include "tools.hpp"
 #include "target.hpp"
 #include "targets.hpp"
@@ -66,7 +68,9 @@ static const char* const kHelp =
     "                                           --keep-all keeps what nothing reaches, for a host calling in;\n"
     "                                           --play is what the editor plays (cpp, ts, browser, desktop): each number\n"
     "                                           const it needn't fold is read at run time, listed in tunables.json, and\n"
-    "                                           `v NAME VALUE` on the editor link changes it from tick 0. Shipping builds\n"
+    "                                           `v NAME VALUE` on the editor link changes it from tick 0; it holds a state\n"
+    "                                           every 300 ticks for a fast `g`, `S FILE`/`L FILE` save and load molten-state@1,\n"
+    "                                           and start.json gives tick 0 a replay's frame-0 inputs. Shipping builds\n"
     "                                           are unchanged\n"
     "molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]  what one key holds: path, kind, tags, values, parent, size, digest;\n"
     "                                           --art keeps the geometry at FILE, little-endian: for each row, in row order (by number),\n"
@@ -115,6 +119,16 @@ static const char* const kHelp =
     "molten play TARGET ROM --frames FILE [--entry ENTRY] [--json]   its tester, live, for the editor's viewport: frames into\n"
     "                                           FILE and keys and tapes on stdin, as a desktop build with KEEL_EDITOR_FRAMES; a tape\n"
     "                                           it saves is a replay of ENTRY\n"
+    "molten activity [--follow] [--since T] [--project P] [--agent A] [--json]   what each agent and molten did, and the\n"
+    "                                           files it touched: keel-activity@1 lines in ~/.keel/activity or KEEL_ACTIVITY_DIR, a\n"
+    "                                           file a UTC day. --since 30s|10m|2h|3d|2026-11-03T14:02|all, a day by default;\n"
+    "                                           --follow streams new lines, as tail -f; --json prints the lines as written\n"
+    "molten activity post KIND TEXT [--files F...] [--project P] [--json]   one line for an agent: KIND is start, step,\n"
+    "                                           edit, run, result, done or blocked. Who from KEEL_AGENT_ID, _NAME, _PROVIDER and\n"
+    "                                           _PARENT, else the Claude Code session. fmt --write, lint --fix, project set|unset,\n"
+    "                                           build, tools, new, step --save and replay's writes add their own line\n"
+    "molten activity note TO TEXT [--json]      a note to agent TO (its id or name), at most 500 characters: the activity hook\n"
+    "                                           shows it to that agent once, as text, and records it delivered\n"
     "molten codes [--json]                      the diagnostics catalog\n";
 
 Args parse_args(int argc, char** argv) {
@@ -362,6 +376,7 @@ int run_fmt(const Args& a) {
   }
   if (a.write) {
     std::ofstream(a.plain[0], std::ios::binary) << out;
+    if (out != text) activity_touch(a.plain[0]);
     return 0;
   }
   std::fputs(out.c_str(), stdout);
@@ -534,7 +549,12 @@ int run_build_play(const Args& a) {
   std::filesystem::path dir(a.out);
   for (const auto& [name, text] : files) std::ofstream(dir / name, std::ios::binary) << text;
   std::ofstream(dir / "tunables.json", std::ios::binary) << slice.tunables;
-  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"diagnostics\":[]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str());
+  // What it starts from: a replay's inputs at frame 0, played in at tick 0 as the desktop host does.
+  const std::string start = start_json(a.plain[0]);
+  std::filesystem::remove(dir / "start.json", ec);
+  if (!start.empty()) std::ofstream(dir / "start.json", std::ios::binary) << start;
+  if (a.json) std::printf("{\"ok\":true,\"tunables\":%s,\"start\":%s,\"diagnostics\":[]}\n", json_string((std::filesystem::absolute(dir) / "tunables.json").string()).c_str(),
+                          start.empty() ? "null" : json_string((std::filesystem::absolute(dir) / "start.json").string()).c_str());
   return 0;
 }
 
@@ -772,7 +792,7 @@ int run_codes(const Args& a) {
 
 }  // namespace molten
 
-int main(int argc, char** argv) {
+static int molten_main(int argc, char** argv) {
   if (argc < 2 || std::strcmp(argv[1], "help") == 0) {
     std::fputs(kHelp, stdout);
     return argc < 2 ? 1 : 0;
@@ -814,4 +834,12 @@ int main(int argc, char** argv) {
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);
   return usage("unknown command " + command, args.json);
+}
+
+// Each command that changes files says so in the activity log, the one place the editor follows agents (M14).
+int main(int argc, char** argv) {
+  if (argc >= 2 && std::strcmp(argv[1], "activity") == 0) return molten::run_activity(argc, argv);
+  int code = molten_main(argc, argv);
+  molten::activity_after(argc, argv, code);
+  return code;
 }
