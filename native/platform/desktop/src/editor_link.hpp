@@ -36,8 +36,12 @@
 //                first tick of the tape where it shows, the tape played on from where it is if it hasn't shown yet. It prints
 //                "Went to the place NAME at tick T, paused" in the frame showing it, or "Couldn't go to the place NAME: why".
 //                A level place (NAME.level.json beside the entry) is taken as `level FILE` takes it, and goes to its tick 0
+//   ui off       the UI layer (M17) not drawn, `ui on` drawn again, `ui` alone says which: "ui {"on": false}". It routes and
+//                holds focus either way, and is never the game's state. A game with no layer refuses it
 //   edit on, cam ..., objects, sel ID   the Scene: the game held at tick 0 and drawn from an editor camera, its objects and
-//                a selection's outline (editor_scene.hpp has each line and its reply)
+//                a selection's outline (editor_scene.hpp has each line and its reply). A game on the UI layer adds its screen
+//                layer's elements: `? X Y` over one says its {"id": "ui:SCREEN.PART", "layer": "ui", "rect": ..}, `objects`
+//                lists them with the game's ("what": "ui"), and `sel ui:ID` outlines its rect
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
 // class view's is its machine's screen, whatever `s` says.
 // POSIX only for now: Windows keeps its own window.
@@ -242,7 +246,7 @@ class Link {
           while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
           std::lock_guard<std::mutex> l(lock_);
           places_.push_back(name);
-        } else if (kind == "edit" || kind == "cam" || kind == "objects" || kind == "sel") {
+        } else if (kind == "edit" || kind == "cam" || kind == "objects" || kind == "sel" || kind == "ui") {
           // The Scene's lines (EU, editor_scene.hpp), whole, in order: the host answers each in a frame.
           std::string rest;
           std::getline(std::cin, rest);

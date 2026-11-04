@@ -232,6 +232,38 @@ extern "C" __attribute__((weak)) int keel_object_find(const char*, int*, long lo
 }
 extern "C" __attribute__((weak)) void keel_view_hide(int, long long) {}
 extern "C" __attribute__((weak)) void keel_view_only(int, long long) {}
+// And its UI layer (M17: plain.app.cpp has a game's), for `ui on|off`, `? X Y`, `objects` and `sel ui:ID`: none here, so
+// keel_ui_shown says -1.
+extern "C" __attribute__((weak)) void keel_ui_show(int) {}
+extern "C" __attribute__((weak)) int keel_ui_shown() { return -1; }
+extern "C" __attribute__((weak)) const char* keel_ui_elements(int, int) { return "[]"; }
+extern "C" __attribute__((weak)) const char* keel_ui_at(int, int, int, int) { return ""; }
+extern "C" __attribute__((weak)) int keel_ui_find(const char*, int, int, int*, const char** said) {
+  *said = "this game has no UI layer";
+  return 0;
+}
+// `objects` with a game's UI elements in its list too, each {"id": "ui:SCREEN.PART", "what": "ui", "layer": "ui", "type",
+// "screen", "rect", "focus"}, laid out at the picture's size, and its count with them.
+static std::string with_ui(const std::string& objects, int width, int height) {
+  if (keel_ui_shown() < 0) return objects;
+  std::string ui = keel_ui_elements(width, height);
+  if (ui.size() <= 2) return objects;
+  ui = ui.substr(1, ui.size() - 2);
+  std::string out = objects;
+  const std::size_t list = out.find("\"objects\": [");
+  const std::size_t end = list == std::string::npos ? list : out.rfind(']');
+  if (end == std::string::npos || end < list) return out;
+  out.insert(end, (end == list + 12 ? "" : ", ") + ui);
+  std::size_t more = 0;
+  for (std::size_t at = ui.find("\"what\": \"ui\""); at != std::string::npos; at = ui.find("\"what\": \"ui\"", at + 1)) more += 1;
+  const std::size_t count = out.find("\"count\": ");
+  if (count != std::string::npos && count < list) {
+    std::size_t n = 0, at = count + 9;
+    while (at < out.size() && out[at] >= '0' && out[at] <= '9') n = n * 10 + std::size_t(out[at] - '0'), at += 1;
+    out.replace(count + 9, at - count - 9, std::to_string(n + more));
+  }
+  return out;
+}
 #endif
 
 int main(int argc, char** argv) {
@@ -447,6 +479,7 @@ int main(int argc, char** argv) {
   int sel_kind = -1;
   long long sel_row = 0, sel_at = 0;
   std::string sel_said, sel_id;
+  std::string ui_sel;  // `sel ui:ID`: a UI element, outlined by its rect wherever it's shown, held or playing.
   // The selection's masks, kept while what the held picture shows is the same: the camera, the selection, the tick, the
   // view's size and colours, and `changed`, counted up by each line that changes the game where it stands (a tuning, a
   // level, a seed, a class, a place, a state or a tape opened, a tap). Drawn again only when one of those moves, and then
@@ -666,10 +699,24 @@ int main(int argc, char** argv) {
       }
     } else if (verb == "objects") {
       scene_asks.push_back({"objects", line, -1, 0});
+    } else if (verb == "ui") {
+      // The UI layer drawn or not (M17). It's never the game's state, so nothing it holds or routes changes.
+#if !defined(_WIN32)
+      if (keel_ui_shown() < 0) return refuse("this game has no UI layer: a theme, or a screen on screen, world or panel, puts it on one");
+      if (how == "on" || how == "off") keel_ui_show(how == "on" ? 1 : 0), changed += 1;
+      else if (!how.empty()) return refuse("ui takes on or off");
+      place_replies.push_back(std::string("ui {\"on\": ") + (keel_ui_shown() == 1 ? "true" : "false") + "}");
+#else
+      refuse("this build has no UI layer");
+#endif
     } else if (verb == "sel" && how.empty()) {
-      sel_kind = -1, sel_said.clear(), sel_id.clear();
+      sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel.clear();
       place_replies.push_back("sel null");
+    } else if (verb == "sel" && how.rfind("ui:", 0) == 0) {
+      sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel = how;
+      scene_asks.push_back({"uisel", line, -1, 0});
     } else if (verb == "sel") {
+      ui_sel.clear();
       int kind = -1;
       long long row = 0;
       std::string said;
@@ -1171,7 +1218,9 @@ int main(int argc, char** argv) {
         int box[4] = {0, 0, 0, 0};
         // The object drawn alone against nothing at all is its own pixels (no HUD its show lines put up, no other line's
         // change); the frame without its row says which of them show.
+        const int ui_was = keel_ui_shown();
         const auto outline_of = [&](int kind, long long row) {
+          if (ui_was == 1) keel_ui_show(0);  // The object's own pixels: the UI layer over it isn't them.
           keel_view_hide(kind, row);
           bool ok = drawn(0, 0, 0, without);
           keel_view_only(kind, row);
@@ -1179,13 +1228,16 @@ int main(int argc, char** argv) {
           keel_view_only(-2, 0);
           ok = ok && drawn(0, 0, 0, bare);
           keel_view_only(-1, 0);
+          if (ui_was == 1) keel_ui_show(1);
           return ok && keel_editor::mask_alone(rgba, without, alone, bare, ew, eh, mask, box);
         };
         for (const SceneAsk& a : std::exchange(scene_asks, {})) {
           if (a.what == "sel") {
             replies.push_back("sel ");  // Said once the outline is drawn, below.
+          } else if (a.what == "uisel") {
+            replies.push_back("uisel ");  // Said once the outline is drawn, below.
           } else if (a.what == "objects") {
-            replies.push_back("objects {\"frame\": " + frame_no + ", " + std::string(keel_objects()).substr(1));
+            replies.push_back("objects {\"frame\": " + frame_no + ", " + with_ui(keel_objects(), ew, eh).substr(1));
           } else if (a.what == "frame") {
             replies.push_back("cam " + scene_cam.json().insert(1, "\"frame\": " + frame_no + ", " + a.said));  // The camera was put when the line came.
           }
@@ -1197,6 +1249,8 @@ int main(int argc, char** argv) {
           std::string thing, why = "nothing the game draws is there";
           if (x < 0 || y < 0 || x >= ew || y >= eh) {
             why = "it's outside the " + std::to_string(ew) + "x" + std::to_string(eh) + " picture";
+          } else if (const std::string ui = keel_ui_at(x, y, ew, eh); !ui.empty()) {
+            thing = ui.substr(1, ui.size() - 2);  // The UI layer is over the game's picture: its element is what's there.
           } else {
             std::vector<std::uint8_t> again;
             const long long call = keel_editor::pick_call(calls, keel_editor::pixel_at(rgba, ew, x, y), [&](long long from, long long to) {
@@ -1234,11 +1288,30 @@ int main(int argc, char** argv) {
           if (sel_has) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
         }
         const bool selected = sel_has && key == sel_key;
+        // A UI element's outline: its rect on the screen layer at this size, while the layer is drawn.
+        int ui_rect[4] = {0, 0, 0, 0}, ui_ringed = 0;
+        const char* ui_text = "";
+        const bool ui_found = !ui_sel.empty() && keel_ui_find(ui_sel.c_str(), ew, eh, ui_rect, &ui_text) != 0;
+        const std::string ui_said = ui_text;
+        keel_editor::Ring ui_ring;
+        if (ui_found && keel_ui_shown() == 1 && ui_rect[2] > 0 && ui_rect[3] > 0) {
+          mask.assign(std::size_t(ew) * std::size_t(eh), 0);
+          const int box_ui[4] = {std::max(0, ui_rect[0]), std::max(0, ui_rect[1]), std::min(ew, ui_rect[0] + ui_rect[2]) - 1, std::min(eh, ui_rect[1] + ui_rect[3]) - 1};
+          for (int y = box_ui[1]; y <= box_ui[3]; y += 1) std::fill_n(&mask[std::size_t(y) * std::size_t(ew) + std::size_t(box_ui[0])], std::max(0, box_ui[2] - box_ui[0] + 1), std::uint8_t(2));
+          ui_ring = keel_editor::ring_of(mask, ew, eh, box_ui);
+        }
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
         int faint = 0;
         if (selected) ringed = keel_editor::paint_ring(rgba, sel_ring, &faint);
+        if (!ui_ring.full.empty()) ui_ringed = keel_editor::paint_ring(rgba, ui_ring);
+        for (std::string& r : replies) {
+          if (r != "uisel ") continue;
+          r = ui_found ? "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ui_ringed) + ", \"behind\": 0" +
+                             (keel_ui_shown() == 1 ? "" : ", \"why\": \"the UI layer is off: ui on draws it\"") + ", \"object\": " + ui_said + "}"
+                       : "Refused sel " + ui_sel + ": " + ui_said;
+        }
         sel_waiting += int(std::erase(replies, std::string("sel ")));
         if (sel_waiting > 0 && (key.empty() || key == sel_key)) replies.insert(replies.end(), std::size_t(std::exchange(sel_waiting, 0)), std::string("sel "));
         for (std::string& r : replies) {
