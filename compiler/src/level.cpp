@@ -34,6 +34,8 @@ void print_diagnostic(const Diagnostic& d, const std::string& file);
 
 // Set while a level command loads its game: it checks the level itself, with the text it's about to write.
 bool g_level_skip = false;
+std::string g_level_path;
+bool g_level_taken = false;
 
 const LJ* LJ::find(const std::string& name) const {
   for (const auto& f : fields) {
@@ -1530,6 +1532,7 @@ void check_game_level(Project& project, Diagnostics& diags) {
       project.level_decl = d.get();
       std::string name = d->label.substr(1, d->label.size() - 2);
       fs::path at = fs::path(project.files[size_t(m->file)].path).parent_path() / name;
+      if (!g_level_path.empty()) at = g_level_path, name = fs::path(g_level_path).filename().string(), g_level_taken = true;
       bool ok = false;
       project.level_path = at.string();
       project.level_text = read_file(project.level_path, &ok);

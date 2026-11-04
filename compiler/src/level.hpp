@@ -148,6 +148,10 @@ struct Palette {
 Palette level_palette(const std::string& from);
 
 // What `molten check` says of the game's level, at its `level` line.
+// `snapshot --level L`: the game starts on L in place of its `level` line's file, as a build of it with that line
+// would. g_level_taken says a `level` line took it.
+extern std::string g_level_path;
+extern bool g_level_taken;
 void check_game_level(Project& project, Diagnostics& diags);
 
 // The level a build plays: a cut's own (Project::cut_level_text) when it lowers a cut, else the level as read.

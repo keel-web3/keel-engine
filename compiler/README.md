@@ -16,7 +16,7 @@ molten outline NAME [PATH] [--json]
 molten build --target cpp|wasm FILE -o DIR [--partial] [--keep-all] [--emcc PATH] [--json]
 molten parts RECIPE [PATH] --seed N [--ARG VALUE] [--art FILE] [--json]
 molten why PATH [FILE] [--replay F --frame N --row N] [--json]
-molten snapshot [ENTRY | --replay F] [PATH] [--frame N] [--json]
+molten snapshot [ENTRY | --replay F] [PATH] [--frame N] [--level L] [--json]
 molten step [ENTRY | --replay F] [--ticks N] [--seed N] [--set NAME=VALUE] [--input JSON] [--save F] [--json]
 molten replay FILE [--mark-fail] [--update] [--json]
 molten test ENTRY [--json]
@@ -72,7 +72,7 @@ A build with nothing left unlowered also writes `molten_world.hpp`: every table,
 
 `melt` writes `DIR/NAME.mol`, a `stubs.mol` holding the typed interface of everything wrapped, and `NAME.melt.json`. What converts is only `converted` until `--proved` names it: `test/melt/prove.mjs` swaps each function for compiled Molten in Sprint 2's runner, keeps those its suites pass with and fail on when planted wrong, and that list is `test/melt/proved/`.
 
-A run is a seed and inputs, in a `molten-replay@1` file, so any bug report is a replay. `snapshot`, `step` and `replay` build the slice once with `Reached.tools`, which keeps every field as a column and adds walkers to JSON and to a digest, and play it in a program kept in the system temp folder by what it was made from. A `stub const input.*` is set from the run. Other stubs come from `ENTRY.host.hpp` beside the entry. `protocol/game.ts` is the same `game_snapshot` and `game_step` for the TS engine, and `test/protocol/` plays one slice through both, to the byte.
+A run is a seed and inputs, in a `molten-replay@1` file, so any bug report is a replay. `snapshot`, `step` and `replay` build the slice once with `Reached.tools`, which keeps every field as a column and adds walkers to JSON and to a digest, and play it in a program kept in the system temp folder by what it was made from. `snapshot --level L` starts the game on the level file L in place of the one its `level` line names (checked against the game as that line's would be), so it gives what a build naming L gives; a game with no `level` line refuses it. A `stub const input.*` is set from the run. Other stubs come from `ENTRY.host.hpp` beside the entry. `protocol/game.ts` is the same `game_snapshot` and `game_step` for the TS engine, and `test/protocol/` plays one slice through both, to the byte.
 
 A game is deterministic unless its molten.json says `"deterministic": false`, and a `targets` entry may say otherwise for what it names. `src/determinism.cpp` works it out per machine: an entry naming the machine beats its class, then its lane, then the project. No machine is always deterministic: on chain is the browser shell, takes false as a browser does, and its runs are then smoke runs too (MOL0522, which once refused that, is retired and keeps its catalog entry). False lets a rule or an on read `now` and `entropy()` (MOL0430 anywhere else: generation stays a function of its key); the maths doesn't change. Only a module that reads them gets `mol_live` in its header, or `live$` in the TS, so a deterministic build is the same bytes as before. A replay of such a game plays and holds its `always` and `see` lines, and is never compared as a proof. A machine whose profile says `clock` or `entropy` false (every C class) is MOL0523, and `check` plays each machine molten.json names that can't take the reads.
 

@@ -3112,5 +3112,9 @@ await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compi
 
 await (await import('./rows/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- `molten snapshot --level L`: the game started on another level, as a build naming it. levels/snapshot.mjs. ---
+
+await (await import('./levels/snapshot.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

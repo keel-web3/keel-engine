@@ -614,8 +614,18 @@ int run_snapshot(const Args& a) {
   Slice slice;
   JsonValue replay;
   std::string file;
+  const std::string level = a.opt("level");
+  if (!level.empty()) {
+    std::error_code ec;
+    if (!fs::is_regular_file(level, ec)) return tool_error(Code::MOL0801, level, "there's no level at " + level, a.json);
+    g_level_path = level;
+    g_level_taken = false;
+  }
   int code = open_run(a, slice, replay, file);
+  const bool taken = g_level_taken;
+  g_level_path.clear();
   if (code != -1) return code;
+  if (!level.empty() && !taken) return usage("--level starts the game on another level, and this game has no `level` line", a.json);
   std::string path = !a.opt("replay").empty() ? (a.plain.empty() ? "" : a.plain[0]) : (a.plain.size() > 1 ? a.plain[1] : "");
   long long frame = std::strtoll(a.opt("frame", std::to_string(replay.num("frames"))).c_str(), nullptr, 10);
   if (frame > replay.num("frames")) {

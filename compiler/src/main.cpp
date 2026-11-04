@@ -87,6 +87,8 @@ static const char* const kHelp =
     "                                           the chain behind a value, with real numbers from a run;\n"
     "                                           or what a recipe path like ship(seed: 7).gun[0] reaches\n"
     "molten snapshot [ENTRY | --replay F] [--frame N] [--level L] [--json]   every table and let at one frame\n"
+    "                                           --level L: the game started on level file L, as a build whose\n"
+    "                                           `level` line names L would start\n"
     "molten step [ENTRY] [--replay F] [--ticks N] [--seed N] [--set input.x=V] [--input JSON] [--save F] [--json]\n"
     "                                           play on from a run and keep it, as a file of seed and inputs\n"
     "molten replay FILE [--expect PATH=VALUE --save F] [--mark-fail] [--update] [--json]   same tables and ticks, or it says where they split\n"
