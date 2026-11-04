@@ -77,6 +77,14 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
     holly?.kind === 'gen' && holly.what === 'generator' && holly.row === 2 && JSON.stringify(holly.pos) === '[7.5,0,6.5]' &&
     Object.entries({ gen: 'gen', version: 'version', seed: 'seed', region: 'region', density: 'density', 'params.plant': 'params.plant', 'params.spacing': 'params.spacing' }).every(([k, set]) => holly.values?.[k]?.origin === 'generator' && holly.values[k].set === set && holly.values[k].gen === 'keel/flora:scatter' && holly.values[k].version === '0.1.0' && holly.values[k].seed === 5 && holly.values[k].genSeed === 7 && holly.values[k].level === 'field.level.json' && typeof holly.values[k].drawn === 'number') &&
     holly.values.seed.value === 7 && holly.values['params.plant'].value === 'holly', JSON.stringify(holly))
+  // Terrain isn't one of the level's "gens": the level holds it as its own top-level "terrain" object. So its origin is its
+  // own, terrain, and `in` says where it is in the file; a catalog generator's is an entry of "gens".
+  const ground = listed.objects?.find((o) => o.id === 'gen:terrain')
+  check('gens: gen:terrain\'s values say origin terrain, in the level\'s "terrain", with its gen, version, seeds and set', ground?.kind === 'gen' && ground.row === 0 &&
+    Object.entries({ gen: 'gen', version: 'version', seed: 'seed', 'params.biome': 'params.biome', 'params.cell': 'params.cell' }).every(([k, set]) => ground.values?.[k]?.origin === 'terrain' && ground.values[k].in === 'terrain' && ground.values[k].level === 'field.level.json' &&
+      ground.values[k].set === set && ground.values[k].gen === 'keel/biome:relief' && ground.values[k].version === '0.1.0' && ground.values[k].id === 'terrain' && ground.values[k].seed === 5 && ground.values[k].genSeed === 3) &&
+    ground.values['params.biome'].value === 'marsh' && Object.keys(ground.values).length === 5, JSON.stringify(ground))
+  check('gens: and a catalog generator\'s say in "gens"', Object.values(holly?.values ?? {}).every((v) => v.in === 'gens') && Object.values(listed.objects?.find((o) => o.id === 'gen:creek_bridges')?.values ?? {}).every((v) => v.in === 'gens'), JSON.stringify(holly?.values?.gen))
   check('gens: keel_object_find finds gen:holly_wood, and says why for one that isn\'t', /^found \d+ 2 \{"id": "gen:holly_wood"/.test(said[13] ?? '') && said[14] === 'missing no object gen:nope is in the game at this tick: `objects` lists them', said.slice(13, 15).join('\n'))
 
   // --- Pick, sel and frame on generated geometry. ---
@@ -86,6 +94,8 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   check('gens: ? X Y on a plant says gen:holly_wood, its row and which plant', pick(picks[0]).object === 'gen:holly_wood' && pick(picks[0]).table === 'gen' && pick(picks[0]).row === 2 && pick(picks[0]).instance === 0 && pick(picks[1]).object === 'gen:holly_wood' && pick(picks[1]).instance === 3, picks.slice(0, 2).join('\n') + spots.join('\n'))
   check('gens: on a span, gen:creek_bridges and its span', pick(picks[2]).object === 'gen:creek_bridges' && pick(picks[2]).row === 1 && pick(picks[2]).instance === 0, picks[2])
   check('gens: on bare ground, gen:terrain, piece 0 its ground', pick(picks[3]).object === 'gen:terrain' && pick(picks[3]).row === 0 && [0, 1].includes(pick(picks[3]).instance), picks[3])
+  check('gens: a pick says where in the level a generator is: terrain from the level\'s "terrain", a plant from "gens"', pick(picks[3]).origin === 'terrain' && pick(picks[3]).in === 'terrain' && pick(picks[3]).level === 'field.level.json' &&
+    pick(picks[0]).origin === 'generator' && pick(picks[0]).in === 'gens' && pick(picks[0]).level === 'field.level.json', [picks[3], picks[0]].join('\n'))
   check('gens: sel gen:holly_wood outlines its plants, inside the wood', /^sel gen:holly_wood outlined \d+ box/.test(picks[4] ?? '') && Number(picks[4].split(' ')[3]) > 50 && picks[4].split(' ').slice(5).map(Number).every((v, i) => i % 2 === 0 ? v >= 0 && v <= 120 : v >= 0 && v <= 104), picks[4])
   check('gens: sel gen:creek_bridges outlines its spans', /^sel gen:creek_bridges outlined \d+ box/.test(picks[5] ?? '') && Number(picks[5].split(' ')[3]) > 5 && Number(picks[5].split(' ')[5]) >= 128, picks[5])
   const fb = (line) => line?.split(' ').slice(3).map(Number) ?? []
@@ -120,7 +130,7 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
     return a?.replace(/origin \w+/, '') === handed.find((l) => l.startsWith(`gen ${id} `))?.replace(/origin \w+/, '') && a === b
   }), kept.join('\n'))
   const after = JSON.parse(kept[12]?.slice(8) ?? '{}').objects ?? []
-  check('gens: objects says origin locked for a lock and burned for a burn, with its from', after.find((o) => o.id === 'gen:holly_wood')?.values?.gen?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.origin === 'locked' &&
+  check('gens: objects says origin locked for a lock and burned for a burn, with its from', after.find((o) => o.id === 'gen:holly_wood')?.values?.gen?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.in === 'terrain' &&
     after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.origin === 'burned' && after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.from?.genSeed === 1, JSON.stringify(after.slice(1).map((o) => o.values?.seed)))
   const undo = [edit(locks[2].inverse), edit(locks[1].inverse), edit(locks[0].inverse)]
   check('gens: and the inverses put the level back byte for byte', undo.every((u) => u?.ok) && readFileSync(level, 'utf8') === beforeLocks, JSON.stringify(undo))

@@ -78,14 +78,39 @@ class LevelShapes {
   static void take(const std::string& key, double x, double y, double z, const std::string& node) {
     if (hooked() != nullptr) hooked()->add(key, x, y, z, node);
   }
+  /** For molten_world::level_draw_shape_turned (a build with the level's transforms, MOLTEN_SHAPE_TURNS): the shape's world
+      yaw, pitch and roll in degrees, and its scale along x, up and the map's y. */
+  static void take_turned(const std::string& key, double x, double y, double z, double yaw, double pitch, double roll, double sx, double sy, double sz, const std::string& node) {
+    if (hooked() != nullptr) hooked()->add(key, x, y, z, node, turn_of(yaw, pitch, roll, sx, sy, sz));
+  }
+  /**
+   * A level transform as a 3x3 matrix, rows first, in the world's axes (x, up, and the map's y on z): R = Ryaw Rpitch Rroll,
+   * then the scale along each axis. Yaw turns +x onto +z (on the map, +x onto +y), pitch raises +x toward up, and roll turns
+   * up toward +z: compiler/src/level_xform.hpp's convention.
+   */
+  static std::array<double, 9> turn_of(double yaw, double pitch, double roll, double sx, double sy, double sz) {
+    const double a = yaw * M_PI / 180, b = pitch * M_PI / 180, g = roll * M_PI / 180;
+    const double ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b), cg = std::cos(g), sg = std::sin(g);
+    const double ry[9] = {ca, 0, -sa, 0, 1, 0, sa, 0, ca}, rp[9] = {cb, -sb, 0, sb, cb, 0, 0, 0, 1}, rr[9] = {1, 0, 0, 0, cg, -sg, 0, sg, cg};
+    auto mul = [](const double* l, const double* r, double* o) {
+      for (int i = 0; i < 3; i += 1)
+        for (int j = 0; j < 3; j += 1) o[i * 3 + j] = l[i * 3] * r[j] + l[i * 3 + 1] * r[3 + j] + l[i * 3 + 2] * r[6 + j];
+    };
+    double yp[9], m[9];
+    mul(ry, rp, yp);
+    mul(yp, rr, m);
+    std::array<double, 9> out;
+    for (int i = 0; i < 3; i += 1) out[i * 3] = m[i * 3] * sx, out[i * 3 + 1] = m[i * 3 + 1] * sy, out[i * 3 + 2] = m[i * 3 + 2] * sz;
+    return out;
+  }
 
   /** A frame's list starts empty. */
   void begin() { frame_.clear(); }
   /** One shape this frame: its level key, where it stands, and its node as JSON. */
-  void add(const std::string& key, double x, double y, double z, const std::string& node) {
+  void add(const std::string& key, double x, double y, double z, const std::string& node, const std::array<double, 9>& turn = {1, 0, 0, 0, 1, 0, 0, 0, 1}) {
     Meshed& m = meshed(key, node);
     m.seen = draws_;  // So it isn't let go while this frame holds it.
-    frame_.push_back({key, {x, y, z}, &m});
+    frame_.push_back({key, {x, y, z}, &m, turn});
   }
   /** This frame's shapes so far. */
   std::size_t count() const { return frame_.size(); }
@@ -119,6 +144,9 @@ class LevelShapes {
       gpu::MeshDraw d;
       d.mesh = m.id;
       d.look = looks_[m.hue];
+      // Its turn and scale, mirrored in x on both sides as its mesh is (look_mesh), columns first.
+      for (int r = 0; r < 3; r += 1)
+        for (int c = 0; c < 3; c += 1) d.matrix[c * 4 + r] = float(p.turn[r * 3 + c] * ((r == 0) != (c == 0) ? -1 : 1));
       d.matrix[12] = float(-p.at[0]), d.matrix[13] = float(p.at[1]), d.matrix[14] = float(p.at[2]);  // Mirrored in x (look_mesh).
       draws.push_back(d);
     }
@@ -163,7 +191,8 @@ class LevelShapes {
     for (const Placed& p : frame_) {
       const std::vector<float>& v = p.mesh->mesh.positions;
       for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
-        const double w[3] = {v[i] + p.at[0], v[i + 1] + p.at[1], v[i + 2] + p.at[2]};
+        const double* t = p.turn.data();
+        const double w[3] = {t[0] * v[i] + t[1] * v[i + 1] + t[2] * v[i + 2] + p.at[0], t[3] * v[i] + t[4] * v[i + 1] + t[5] * v[i + 2] + p.at[1], t[6] * v[i] + t[7] * v[i + 1] + t[8] * v[i + 2] + p.at[2]};
         for (int k = 0; k < 3; k += 1) {
           const double along = axes[k * 3] * w[0] + axes[k * 3 + 1] * w[1] + axes[k * 3 + 2] * w[2];
           lo[k] = std::min(lo[k], along), hi[k] = std::max(hi[k], along);
@@ -208,6 +237,7 @@ class LevelShapes {
     std::string key;
     std::array<double, 3> at;
     Meshed* mesh;
+    std::array<double, 9> turn;  // Its turn and scale, rows first (turn_of); the identity for none.
   };
 
   // The key's mesh, meshed again only when its node changed: a move is only a new place.

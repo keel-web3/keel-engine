@@ -223,6 +223,12 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
       ['burn', 'thing:Crate:1', 'dynamic', 'anchor:Crate:60+1,0'],
       ['burn', 'thing:Crate:1', 'dynamic', 'point:4,20@2~1'],
       ['seed', '12'],
+      { op: 'set-spawn', kind: 'Crate', key: 50, spawn: { anchor: { kind: 'Crate', key: 1 }, radius: 6 } },
+      { op: 'set-spawn', kind: 'Crate', key: 60, spawn: { region: 'yard', apart: 1 } },
+      { op: 'set-spawn', id: 'crates', spawn: { point: [16, 16], radius: 6, apart: 1 } },
+      { op: 'set-spawn', id: 'crates', spawn: {} },
+      ['spawn', 'thing:Crate:60', 'point:4,20@2~1'],
+      ['spawn', 'gen:crates', 'region:yard~3'],
     ]
     const trips = []
     for (const op of ops) {
@@ -238,6 +244,34 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     writeFileSync(level, canon)
     const loop = edit(['burn', 'Crate:1', 'dynamic', 'anchor:Crate:50@3'])
     check('scene: two spawn rules anchored on each other are refused: neither is ever placed', loop?.ok === false && loop.diagnostics?.[0]?.code === 'MOL0809' && /its anchor Crate 50 is never placed/.test(loop.diagnostics[0].message) && text() === canon, JSON.stringify(loop))
+    // set-spawn: a spawn rule changed after the burn, a thing's or a kind generator's; its inverse is the rule it had.
+    const respawn = edit(['spawn', 'Crate:60', 'anchor:Crate:1@2'])
+    check('scene: spawn ID RULE is set-spawn, with the rule it had as its inverse', respawn?.ok === true && JSON.stringify(respawn.op) === '{"op":"set-spawn","kind":"Crate","key":60,"spawn":{"anchor":{"kind":"Crate","key":1},"radius":2}}' &&
+      JSON.stringify(respawn.inverse) === '{"op":"set-spawn","kind":"Crate","key":60,"spawn":{"player":1,"radius":3}}' && JSON.parse(text()).things.find((t) => t.key === 60)?.spawn?.anchor?.key === 1, JSON.stringify(respawn))
+    writeFileSync(level, canon)
+    const genSpawn = edit({ op: 'set-spawn', id: 'crates', spawn: { point: [16, 16], radius: 5 } })
+    const g0 = JSON.parse(text()).gens[0]
+    const genRows = rows()
+    check('scene: set-spawn on a kind generator moves its rows: about the point now, none in the old region\'s rule', genSpawn?.ok === true && JSON.stringify(genSpawn.inverse) === '{"op":"set-spawn","id":"crates","spawn":{"apart":2,"region":"yard"}}' && JSON.stringify(g0.at) === '[16,16]' && g0.radius === 5 && g0.region === undefined && g0.apart === undefined &&
+      [10, 11, 12, 13, 14].every((k) => genRows?.[k] && Math.hypot(genRows[k][0] - 16, genRows[k][1] - 16) <= 5.0001), JSON.stringify([genSpawn, g0, genRows]))
+    writeFileSync(level, canon)
+    const viaEdit = json(srun('edit', 'field.mol', JSON.stringify({ op: 'set-spawn', kind: 'Crate', key: 60, spawn: { region: 'yard' } }), '--json'))
+    check('scene: molten edit sends set-spawn to the game\'s level, as the other level ops', viaEdit?.ok === true && JSON.parse(text()).things.find((t) => t.key === 60)?.spawn?.region === 'yard' && JSON.stringify(viaEdit.inverse?.spawn) === '{"player":1,"radius":3}', JSON.stringify(viaEdit))
+    writeFileSync(level, canon)
+    const spawnRefused = [
+      [edit({ op: 'set-spawn', kind: 'Crate', key: 1, spawn: { region: 'yard' } }), /placed at \[2, ?2\], with no spawn rule: burn it dynamic to give it one \(burn thing:Crate:1 dynamic RULE\)/],
+      [edit({ op: 'set-spawn', id: 'crates', key: 11, spawn: { region: 'yard' } }), /set-spawn the generator, with no "key", or burn the row dynamic/],
+      [edit({ op: 'set-spawn', id: 'crates', spawn: { anchor: { kind: 'Crate', key: 1 }, radius: 2 } }), /an anchor or a player's start is a placed thing's rule/],
+      [edit({ op: 'set-spawn', kind: 'Crate', key: 60, spawn: { around: 1 } }), /a spawn rule takes no "around"/],
+      [edit({ op: 'set-spawn', kind: 'Crate', key: 99, spawn: {} }), /there's no Crate 99 placed/],
+      [edit(['spawn', 'gen:crates:11', 'map']), /set-spawn the generator/],
+    ]
+    check('scene: set-spawn refuses a thing with no rule, a generator\'s row, an anchor for a generator, an unknown field and no thing, and leaves the level', spawnRefused.every(([r, why]) => r?.ok === false && why.test(r.diagnostics?.[0]?.message ?? '')) && text() === canon,
+      JSON.stringify(spawnRefused.map(([r]) => r?.diagnostics?.[0]?.message)))
+    const spawnLoop = edit({ op: 'set-spawn', kind: 'Crate', key: 50, spawn: { anchor: { kind: 'Crate', key: 60 }, radius: 2 } })
+    const spawnLoop2 = edit({ op: 'batch', ops: [{ op: 'set-spawn', kind: 'Crate', key: 60, spawn: { anchor: { kind: 'Crate', key: 50 }, radius: 2 } }, { op: 'set-spawn', kind: 'Crate', key: 50, spawn: { anchor: { kind: 'Crate', key: 60 }, radius: 2 } }] })
+    check('scene: set-spawn that anchors two things on each other is refused as MOL0809, the level as it was', spawnLoop?.ok === true && spawnLoop2?.ok === false && spawnLoop2.diagnostics?.[0]?.code === 'MOL0809' && /is never placed/.test(spawnLoop2.diagnostics[0].message), JSON.stringify([spawnLoop?.diagnostics, spawnLoop2]))
+    writeFileSync(level, canon)
     const badShort = edit(['burn', 'thing:Crate:1', 'dynamic', 'around:here'])
     check('scene: a short form that isn\'t one is refused, with the forms', badShort?.ok === false && /isn't a spawn rule: map, region:NAME/.test(badShort.diagnostics?.[0]?.message ?? ''), JSON.stringify(badShort))
     // Locked and static-burned things keep their spot and values across seeds; dynamic-burned ones move and stay valid.
@@ -300,9 +334,10 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     check('scene: and `record on` in it keeps a tape from tick 0, empty until edit off', edited[5] === 'Recording on: the tape starts at tick 0' && edited[6] === fresh8 && edited[7] === 'Recording on already: the tape holds ticks 0 to 0' && edited[8] === 'edit {"on": false, "tick": 0}', edited.join('\n'))
     check('scene: which then plays the seed as a fresh build of it, and goes back and on along the tape', edited[9] === `tick 30 ${tick30(8)}` && edited[10] === fresh8 && edited[11] === edited[9], edited.join('\n'))
     check('scene: each frame hands the app each shape, its node and spot', said.includes('shape tower at 5 0 5 {"shape":"box","params":{"x":1}}') && said.includes('drawn 1'), said.join('\n'))
+    // A play build carries the level's transforms (EU1), so each shape goes to the host with its turn.
     const ts = run('build', '--target', 'ts', '--play', join(dir, 'field.mol'), '-o', join(dir, 'ts'), '--json')
     const tsText = (() => { try { return readFileSync(join(dir, 'ts/game.ts'), 'utf8') } catch { try { return readFileSync(join(dir, 'ts/game.js'), 'utf8') } catch { return '' } } })()
-    check('scene: the TS build solves the scene, takes a seed and hands its host the shapes', ts.status === 0 && tsText.includes('function scene_things$(') && tsText.includes('export function level_seed_set(') && tsText.includes('host.draw_shape?.(s.key, s.at, s.node)'), ts.stdout.slice(0, 400) + ts.stderr.slice(0, 400))
+    check('scene: the TS build solves the scene, takes a seed and hands its host the shapes', ts.status === 0 && tsText.includes('function scene_things$(') && tsText.includes('export function level_seed_set(') && tsText.includes('host.draw_shape?.(s.key, s.at, s.node, s.turn)'), ts.stdout.slice(0, 400) + ts.stderr.slice(0, 400))
   }
 
   // --- Origins: `objects` says which values the level set (level, generator, locked, burned), after a seed and a live level;
@@ -336,14 +371,18 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const play = run('build', '--target', 'cpp', '--play', join(dir, 'field.mol'), '-o', join(dir, 'play'), '--json')
     const built = standIn(join(dir, 'play'))
     check('origins: the play build and the stand-in host build', play.status === 0 && built.status === 0, (play.stderr + built.stderr).slice(0, 1200))
-    const said = drive(join(dir, 'play'), ['objects', 'seed 8', 'objects', 'seed reroll', 'objects', `level ${other}`, 'objects', 'g 0', 'objects', 'd'], [], oenv)
+    // The same level with its spawn rules changed (set-spawn), taken live: objects says the new rules, and the rows are there.
+    const moved = join(dir, 'moved.level.json')
+    copyFileSync(level, moved)
+    const movedEdits = [['spawn', 'gen:crates', 'point:16,16@4'], ['spawn', 'thing:Crate:60', 'region:yard~1']].map((o) => json(orun('level', 'edit', 'moved.level.json', ...o, '--entry', 'field.mol', '--json')))
+    const said = drive(join(dir, 'play'), ['objects', 'seed 8', 'objects', 'seed reroll', 'objects', `level ${other}`, 'objects', 'g 0', 'objects', `level ${moved}`, 'g 0', 'objects', 'd'], [], oenv)
     const objects = (i) => { const l = said.filter((x) => x.startsWith('objects '))[i]; try { return Object.fromEntries(JSON.parse(l.slice(8)).objects.map((o) => [o.id, o])) } catch { return null } }
     const at7 = objects(0)
     const v = (o, id, col) => o?.[id]?.values?.[col]
     const fields = (x) => x && Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'value'))
     check('origins: a placed thing\'s values are level, with its file, kind, key and where in the level', JSON.stringify(fields(v(at7, 'Crate#1', 'hp'))) === '{"origin":"level","level":"field.level.json","kind":"Crate","key":1,"set":"fields.hp"}' &&
       v(at7, 'Crate#1', 'x')?.set === 'at[0]' && v(at7, 'Crate#1', 'y')?.set === 'at[1]' && v(at7, 'Crate#1', 'id')?.origin === 'level' && v(at7, 'Crate#1', 'id')?.set === 'key' && v(at7, 'Crate#1', 'age')?.origin === 'source', JSON.stringify(at7?.['Crate#1']))
-    check('origins: a generator\'s row is generator, with its id, version, the scene seed, its own seed, the key and a param\'s range', JSON.stringify(fields(v(at7, 'Crate#10', 'hp'))) === '{"origin":"generator","level":"field.level.json","kind":"Crate","key":10,"gen":"crates","version":"molten-spawn@1","seed":7,"genSeed":3,"set":"params.hp","range":[1,9]}' &&
+    check('origins: a generator\'s row is generator, with its id, version, the scene seed, its own seed, the key and a param\'s range', JSON.stringify(fields(v(at7, 'Crate#10', 'hp'))) === '{"origin":"generator","level":"field.level.json","kind":"Crate","key":10,"gen":"crates","version":"molten-spawn@1","seed":7,"genSeed":3,"spawn":{"apart":2,"region":"yard"},"set":"params.hp","range":[1,9]}' &&
       v(at7, 'Crate#14', 'x')?.origin === 'generator' && v(at7, 'Crate#14', 'x')?.set === 'at[0]', JSON.stringify(at7?.['Crate#10']))
     check('origins: a locked row and a locked thing are locked', v(at7, 'Crate#11', 'hp')?.origin === 'locked' && v(at7, 'Crate#11', 'hp')?.gen === 'crates' && v(at7, 'Crate#11', 'hp')?.set === 'fields.hp' &&
       v(at7, 'Crate#50', 'x')?.origin === 'locked' && v(at7, 'Crate#50', 'hp')?.set === 'fields.hp', JSON.stringify([at7?.['Crate#11'], at7?.['Crate#50']]))
@@ -358,6 +397,10 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const waiting = objects(3), taken = objects(4)
     check('origins: a live level taken waits for the next start: until then objects is the world that plays', said.includes('Took the level: it plays from tick 0 at the next g') && v(waiting, 'Crate#1', 'hp')?.level === 'field.level.json' && !waiting?.['Crate#2'], JSON.stringify(Object.keys(waiting ?? {})))
     check('origins: after g 0 its things are level, named by the file the host read; locked is locked, and nothing is a generator\'s', v(taken, 'Crate#2', 'hp')?.origin === 'level' && v(taken, 'Crate#2', 'hp')?.level === other && v(taken, 'Crate#3', 'x')?.origin === 'locked' && !taken?.['Crate#1'] && !taken?.['Crate#10'], JSON.stringify(taken))
+    const respawned = objects(5)
+    check('origins: a level whose spawn rules set-spawn changed, taken live, says the new rules, and its rows keep to them', movedEdits.every((r) => r?.ok === true) && JSON.stringify(v(respawned, 'Crate#10', 'hp')?.spawn) === '{"point":[16,16],"radius":4}' && JSON.stringify(v(respawned, 'Crate#60', 'x')?.spawn) === '{"apart":1,"region":"yard"}' &&
+      [10, 14].every((k) => Math.hypot(v(respawned, `Crate#${k}`, 'x')?.value - 16, v(respawned, `Crate#${k}`, 'y')?.value - 16) <= 4.0001) && v(respawned, 'Crate#60', 'x')?.value >= 8 && v(respawned, 'Crate#60', 'x')?.value <= 24,
+      JSON.stringify([movedEdits.map((r) => r?.diagnostics), respawned?.['Crate#10'], respawned?.['Crate#60']]))
     // P NAME for a level beside the entry: the same world as `level FILE` then g 0, said at once.
     const byLevel = drive(join(dir, 'play'), [`level ${other}`, 'g 0', 'n 10', 'd'], [], oenv)
     const fenv = { ...oenv, KEEL_LEVEL_FOLDER: dir }

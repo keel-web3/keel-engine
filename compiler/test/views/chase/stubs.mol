@@ -1,0 +1,7 @@
+// What the chase game draws with: boxes on a 1000 by 1000 field, and the eye the game's camera follows (game.host.hpp).
+module stubs
+
+stub type Art
+
+stub fn draw.box(x: i32, y: i32, size: i32, colour: u32) -> Art
+stub fn show.eye(x: i32, y: i32) -> Art

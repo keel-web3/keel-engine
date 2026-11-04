@@ -73,7 +73,8 @@ try {
   check('a frame shows the generators over the level: the middle is drawn, not the plain shade', f.px(...view([16, 0, 12])) !== f.px(4, 4), JSON.stringify({ mid: f.px(...view([16, 0, 12])), corner: f.px(4, 4) }))
   const objects = JSON.parse((await app.ask('objects', /^objects /)).slice(8))
   const gens = objects.objects.filter((o) => o.kind === 'gen')
-  check('objects lists gen:terrain, gen:creek_bridges and gen:holly_wood, origin generator', JSON.stringify(gens.map((o) => o.id)) === '["gen:terrain","gen:creek_bridges","gen:holly_wood"]' && gens.every((o) => Object.values(o.values).every((v) => v.origin === 'generator' && v.seed === 5)), JSON.stringify(gens.map((o) => [o.id, o.values?.gen])))
+  check('objects lists gen:terrain (origin terrain, in the level\'s "terrain"), gen:creek_bridges and gen:holly_wood (origin generator, in "gens")', JSON.stringify(gens.map((o) => o.id)) === '["gen:terrain","gen:creek_bridges","gen:holly_wood"]' &&
+    gens.every((o) => Object.values(o.values).every((v) => (o.id === 'gen:terrain' ? v.origin === 'terrain' && v.in === 'terrain' : v.origin === 'generator' && v.in === 'gens') && v.seed === 5)), JSON.stringify(gens.map((o) => [o.id, o.values?.gen])))
   // A plant: the first pixel over the wood that a pick says is holly.
   let plant = null
   for (let z = 2; z <= 11 && !plant; z += 1.5) {
@@ -85,7 +86,7 @@ try {
   }
   check('? X Y on a plant says gen:holly_wood, its row and which plant', plant !== null && plant.a.table === 'gen' && plant.a.row === 2 && Number.isInteger(plant.a.instance), JSON.stringify(plant))
   const ground = at(await app.ask(`? ${view([20, -0.3, 22]).join(' ')}`, /^at /))
-  check('and on the ground or water, gen:terrain', ground.object === 'gen:terrain' && ground.row === 0, JSON.stringify(ground))
+  check('and on the ground or water, gen:terrain, from the level\'s "terrain"', ground.object === 'gen:terrain' && ground.row === 0 && ground.origin === 'terrain' && ground.in === 'terrain', JSON.stringify(ground))
   const editOn = await app.ask('edit on', /^edit /)
   check('edit on draws from the editor camera', /"camera": "editor"/.test(editOn), editOn)
   const sel = JSON.parse((await app.ask('sel gen:holly_wood', /^sel /)).slice(4))

@@ -1,0 +1,21 @@
+// expect: MOL1401
+// EU1: a rot is degrees to a thousandth, so every engine turns the tower the same: 12.3456 is a step too fine.
+module main
+
+level "main.level.json"
+
+kind Tower {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+}
+
+kind Flag {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+}

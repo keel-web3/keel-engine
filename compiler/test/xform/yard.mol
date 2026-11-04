@@ -1,0 +1,43 @@
+// EU1's test game: towers, flags, posts, lamps and shapes, turned, scaled and parented by its level. Each kind takes its
+// transform its own way (reals, fixed point, whole numbers and vec3s), so C++ and TS are held to the same bits on each.
+module yard
+
+level "yard.level.json"
+
+kind Tower {
+  key id: u32
+  in x: f64
+  in y: f64
+  in yaw: f64
+  in scale: f64
+  var age: u32 = 0
+
+  rule grow {
+    age = age + 1
+  }
+}
+
+kind Flag {
+  key id: u32
+  in x: q8
+  in y: q8
+  in yaw: q8
+  in scale_x: q8
+  in scale_y: q8
+  in scale_z: q8
+}
+
+kind Post {
+  key id: u32
+  in x: i32
+  in y: i32
+  in yaw: i32
+}
+
+kind Lamp {
+  key id: u32
+  in x: f64
+  in y: f64
+  in rot: Vec3
+  in scale: Vec3
+}

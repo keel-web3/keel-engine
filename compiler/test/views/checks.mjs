@@ -216,6 +216,51 @@ export function views({ bin, scratch, check }) {
   const back = drive(['edit on', 'edit off', 'g 100', 'd'])
   check('scene: edit off plays again, from tick 0, to the same digest', reply(back, 'edit')?.on === true && back.some((l) => l === 'edit {"on": false, "tick": 0}') && back.at(-1) === drive(['g 100', 'd'])[0], back.join('\n'))
 
+  // --- E0. sel on a moving object: the ring is kept while the camera or the game moves, drawn again quick every 250 ms. ---
+  const outlines = (out) => out.filter((l) => l.startsWith('outlines ')).map((l) => JSON.parse(l.slice(9)))
+  const panned = drive(['edit on', 'sel Ship#9', 'f', 'o', ...Array(30).fill(['cam pan 0.01 0', 'f', 'o']).flat(), ...Array(8).fill('f'), 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'panned.bin') })
+  const pans = outlines(panned)
+  check('scene: sel keeps its ring while the edit camera pans every frame, drawn again quick at most every 250 ms', pans.length === 32 && pans.slice(0, 31).every((o) => o.ringed > 100) && pans[0].whole === 1 && pans[30].whole === 1 && pans[30].quick >= 1 && pans[30].quick <= 2 && reply(panned, 'sel')?.outlined > 100,
+    JSON.stringify(pans))
+  const pf = frameOf(join(dir, 'panned.bin'))
+  let red = null
+  for (let y = 0; pf && y < pf.h; y += 1) for (let x = 0; x < pf.w; x += 1) if (pf.px(x, y) === 0xff3020) red = red ?? [x, y]
+  check('scene: and once it stays put for 100 ms, it\'s drawn whole again, round the object where it is now', pans[31]?.whole === 2 && pans[31].ringed > 100 && red && red[0] < sx(100) - 100 && pf.px(red[0] - 1, red[1] + 5) === 0xff9a1f && pf.px(red[0] - 6, red[1] + 5) === 0, JSON.stringify({ last: pans[31], red }))
+  // A game whose camera is its player's own show line, as the space game's `show eye` is: in Play the outline's draws and a
+  // pick hold the frame's camera, since keel_view_only and a pick leave that line out.
+  const chaseGame = join(here, 'chase/game.mol')
+  const chase = build('--target', 'cpp', '--play', chaseGame, '-o', join(dir, 'chase'))
+  copyFileSync(join(here, 'view_host.cpp'), join(dir, 'chase/view_host.cpp'))
+  const chaseHost = chase.status === 0 && spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'view_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'chase') })
+  check('scene: the chase game\'s play build and its stand-in host build', chaseHost?.status === 0, (chase.stdout + chase.stderr + (chaseHost?.stderr ?? '')).slice(0, 800))
+  const chaseDrive = (lines, more = {}) => spawnSync(join(dir, 'chase/host'), [], { encoding: 'utf8', cwd: join(dir, 'chase'), input: lines.join('\n') + '\n', env: { ...process.env, ...more } }).stdout.trim().split('\n')
+  const ticks = Array.from({ length: 30 }, (_, i) => [`g ${11 + i}`, 'f', 'o']).flat()
+  const played = chaseDrive(['g 10', 'sel Ship#1', '? 640 360', 'f', 'o', ...ticks], { KEEL_EDITOR_FRAMES: join(dir, 'chase.bin') })
+  const plays = outlines(played)
+  check('scene: sel in Play rings the player under its chase camera, said with the frame', reply(played, 'sel')?.outlined > 100 && reply(played, 'sel').object?.id === 'Ship#1', played.slice(0, 6).join('\n'))
+  check('scene: and keeps the ring as the game plays on every frame, drawn again quick at most every 250 ms', plays.length === 31 && plays.every((o) => o.ringed > 100) && plays[30].whole === 1 && plays[30].quick >= 1 && plays[30].quick <= 2, JSON.stringify(plays))
+  const chasePick = reply(played, 'at 640 360')
+  check('scene: ? X Y in Play finds the ship\'s box under the chase camera, not the show line that puts the camera there', chasePick?.object === 'Ship#1' && chasePick.what === 'draw', JSON.stringify(chasePick))
+  const other = chaseDrive(['g 8', 'sel Ship#2', 'f', 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'other.bin') })
+  check('scene: and rings another ship there too, from the player\'s camera', reply(other, 'sel')?.outlined > 100 && outlines(other)[0]?.ringed > 100, other.join('\n'))
+
+  const oc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'outline_check.cpp'), '-o', join(dir, 'outline_check')], { encoding: 'utf8' })
+  const or = oc.status === 0 ? spawnSync(join(dir, 'outline_check'), [], { encoding: 'utf8' }) : null
+  check('scene: quick outline keeps its old ring for frame N, completes at N+1, and cancels stale work', oc.status === 0 && or?.status === 0, (oc.stderr + (or?.stderr ?? '')).slice(0, 600))
+
+  // --- E0. The frame file goes before the app stops: the writer stops writing and says why, never a bus error. ---
+  const fc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'frames_check.cpp'), '-o', join(dir, 'frames_check')], { encoding: 'utf8' })
+  const fdir = join(dir, 'frames-gone')
+  mkdirSync(fdir, { recursive: true })
+  const fr = fc.status === 0 ? spawnSync(join(dir, 'frames_check'), [fdir], { encoding: 'utf8' }) : null
+  const fj = (() => { try { return JSON.parse(fr.stdout) } catch { return null } })()
+  check('frames: the frame file writer builds without SDL', fc.status === 0, fc.stderr.slice(0, 600))
+  check('frames: deleted under the app, nothing more is written and it says so', fj?.deleted.first === true && fj.deleted.after === false && fj.deleted.frames === 1 && /^the frame file .*deleted\.bin was deleted$/.test(fj.deleted.lost), fr && (fr.stdout + fr.stderr + ' status ' + fr.status + ' ' + fr.signal))
+  check('frames: cut back to 64 bytes (a new Play\'s file), it stops before writing past the end', fj?.cut.first === true && fj.cut.after === false && /was cut to 64 bytes, short of a frame's 230464$/.test(fj.cut.lost), JSON.stringify(fj?.cut))
+  check('frames: cut as a frame is copied, the bus error is caught and the frame lost, not the app', fr?.status === 0 && fr.signal === null && fj?.raced.first === true && fj.raced.after === false && /cut short while a frame was written$/.test(fj.raced.lost), JSON.stringify([fj?.raced, fr?.status, fr?.signal]))
+  check('frames: made again by another run, the file is left to it', fj?.remade.after === false && /made again by another run$/.test(fj.remade.lost), JSON.stringify(fj?.remade))
+  check('frames: left alone, it writes every frame, and a new size remaps the same file', fj?.kept.first === true && fj.kept.after === true && fj.kept.frames === 4 && fj.kept.lost === '', JSON.stringify(fj?.kept))
+
   const text = places().stdout
   check('views: without --json it\'s a line a place', places().status === 0 && text.split('\n').filter(Boolean).length === full?.places.length && /^menu +Rest +P Rest$/m.test(text), text)
 }
