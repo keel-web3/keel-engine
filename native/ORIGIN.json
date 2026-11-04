@@ -1740,6 +1740,7 @@
   "native/platform/desktop/src/desktop_main.cpp",
   "native/platform/desktop/src/desktop_platform.cpp",
   "native/platform/desktop/src/editor_frames.hpp",
+  "native/platform/desktop/src/editor_scene.hpp",
   "native/platform/desktop/tools/frames_gone.mjs",
   "native/platform/desktop/tools/pc_build.sh",
   "native/platform/include/keel/platform/platform.hpp",

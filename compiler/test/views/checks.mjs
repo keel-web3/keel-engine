@@ -244,6 +244,10 @@ export function views({ bin, scratch, check }) {
   const other = chaseDrive(['g 8', 'sel Ship#2', 'f', 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'other.bin') })
   check('scene: and rings another ship there too, from the player\'s camera', reply(other, 'sel')?.outlined > 100 && outlines(other)[0]?.ringed > 100, other.join('\n'))
 
+  const oc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'outline_check.cpp'), '-o', join(dir, 'outline_check')], { encoding: 'utf8' })
+  const or = oc.status === 0 ? spawnSync(join(dir, 'outline_check'), [], { encoding: 'utf8' }) : null
+  check('scene: quick outline keeps its old ring for frame N, completes at N+1, and cancels stale work', oc.status === 0 && or?.status === 0, (oc.stderr + (or?.stderr ?? '')).slice(0, 600))
+
   // --- E0. The frame file goes before the app stops: the writer stops writing and says why, never a bus error. ---
   const fc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'frames_check.cpp'), '-o', join(dir, 'frames_check')], { encoding: 'utf8' })
   const fdir = join(dir, 'frames-gone')

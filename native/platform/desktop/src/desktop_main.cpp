@@ -513,6 +513,9 @@ int main(int argc, char** argv) {
   // playing under a chase camera), so a moving selection keeps its ring. `sel` replies wait for the frame that draws it.
   keel_editor::Ring sel_ring;
   keel_editor::OutlinePace sel_pace;
+  keel_editor::OutlineWork sel_work;
+  EditorCamera sel_pending_camera;
+  long long sel_serial = 0;
   const auto sel_clock = Clock::now();
   int sel_waiting = 0;
   long long changed = 0;
@@ -753,9 +756,11 @@ int main(int argc, char** argv) {
       refuse("this build has no UI layer");
 #endif
     } else if (verb == "sel" && how.empty()) {
+      sel_serial += 1;
       sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel.clear();
       place_replies.push_back("sel null");
     } else if (verb == "sel" && how.rfind("ui:", 0) == 0) {
+      sel_serial += 1;
       sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel = how;
       scene_asks.push_back({"uisel", line, -1, 0});
     } else if (verb == "sel") {
@@ -764,6 +769,7 @@ int main(int argc, char** argv) {
       long long row = 0;
       std::string said;
       if (!find(how, kind, row, said)) return refuse(said);
+      sel_serial += 1;
       sel_kind = kind, sel_row = row, sel_said = said, sel_id = how, sel_at = at;
       scene_asks.push_back({"sel", line, kind, row});
     }
@@ -1086,6 +1092,7 @@ int main(int argc, char** argv) {
       if (to >= 0 && editing) {
         place_replies.push_back("Refused g " + std::to_string(to) + ": edit mode holds tick 0: edit off first");
       } else if (to >= 0) {
+        changed += 1;  // A seek can replace the scene between a quick outline's two frames.
         if (const std::string why = go_to(to); !why.empty()) std::printf("Couldn't go to tick %lld: %s\n", to, why.c_str()), std::fflush(stdout);
       }
       // Held at tick 0 in edit mode: `p 0` doesn't play it, and a tuning, a level or a seed plays tick 0 again with its value.
@@ -1253,10 +1260,12 @@ int main(int argc, char** argv) {
       };
 #if !defined(_WIN32)
       // The game's camera the view draws from this frame, if any: once a frame, so a blend preview moves on a frame.
+      EditorCamera driven_camera;
       if (double f[11]; game_cams.view(editing, f)) {
         EditorCamera c;
         for (int i = 0; i < 3; i += 1) c.eye[i] = f[i], c.target[i] = f[3 + i], c.up[i] = f[6 + i];
         c.fov = f[9] > 0 ? f[9] : scene_cam.fov;
+        driven_camera = c;
         app->view_from(&c), cam_driven = true;
       } else if (cam_driven) {
         const EditorCamera c = editor_camera();
@@ -1353,7 +1362,24 @@ int main(int argc, char** argv) {
           ident = sel_id + ' ' + std::to_string(ew) + 'x' + std::to_string(eh) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
         }
         const double now_ms = std::chrono::duration<double, std::milli>(Clock::now() - sel_clock).count();
-        if (const auto how = sel_pace.due(key, ident, now_ms); how != keel_editor::OutlinePace::keep) {
+        const std::string scene = ident + ' ' + std::to_string(editing) + ' ' + std::to_string(changed) + ' ' + std::to_string(sel_serial);
+        if (sel_work.valid(key, scene)) {
+          // The bare draw uses the camera from the alone draw, even if the current camera has moved.
+          app->view_from(&sel_pending_camera);
+          if (ui_was == 1) keel_ui_show(0);
+          keel_view_only(-2, 0);
+          const bool ok = drawn(0, 0, 0, bare);
+          keel_view_only(-1, 0);
+          if (ui_was == 1) keel_ui_show(1);
+          if (cam_driven) app->view_from(&driven_camera);
+          else if (editing) { const EditorCamera c = editor_camera(); app->view_from(&c); }
+          else app->view_from(pinned ? &pin : nullptr);
+          static const std::vector<std::uint8_t> none;
+          const bool ring = ok && keel_editor::mask_alone(none, none, sel_work.alone, bare, ew, eh, mask, box);
+          if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
+          if (ok) sel_pace.drawn(keel_editor::OutlinePace::quick, sel_work.key, sel_work.ident, sel_work.at, ring);
+          sel_work.cancel();
+        } else if (const auto how = sel_pace.due(key, ident, now_ms); how != keel_editor::OutlinePace::keep) {
           if (at != sel_at) {
             const char* text = "";
             int k = -1;
@@ -1362,9 +1388,27 @@ int main(int argc, char** argv) {
             sel_row = r, sel_at = at;
             if (sel_kind >= 0) sel_said = text;
           }
-          const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
-          if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
-          sel_pace.drawn(how, key, ident, now_ms, ring);
+          EditorCamera frame_camera;
+          const bool have_camera = cam_driven ? (frame_camera = driven_camera, true) :
+                                   editing ? (frame_camera = editor_camera(), true) :
+                                   pinned ? (frame_camera = pin, true) : app->game_camera(frame_camera);
+          // A host that cannot hold its camera keeps the old one-frame path.
+          const bool split = how == keel_editor::OutlinePace::quick && sel_kind >= 0 && have_camera && app->view_from(&frame_camera);
+          if (split) {
+            if (ui_was == 1) keel_ui_show(0);
+            keel_view_only(sel_kind, sel_row);
+            const bool ok = drawn(0, 0, 0, sel_work.alone);
+            keel_view_only(-1, 0);
+            if (ui_was == 1) keel_ui_show(1);
+            if (ok) {
+              sel_work.begin(key, ident, scene, now_ms);
+              sel_pending_camera = frame_camera;
+            }
+          } else {
+            const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
+            if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
+            sel_pace.drawn(how, key, ident, now_ms, ring);
+          }
         }
         const bool selected = sel_pace.ready(ident) && sel_pace.has;
         // A UI element's outline: its rect on the screen layer at this size, while the layer is drawn.
