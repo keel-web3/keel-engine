@@ -232,6 +232,11 @@ extern "C" __attribute__((weak)) int keel_object_find(const char*, int*, long lo
 }
 extern "C" __attribute__((weak)) void keel_view_hide(int, long long) {}
 extern "C" __attribute__((weak)) void keel_view_only(int, long long) {}
+// And, with a level's shapes, where the app puts a spot on the level (App::level_to_world), for their pos in `objects`.
+extern "C" __attribute__((weak)) void keel_level_to_world(void (*)(void*, double, double, double*), void*) {}
+namespace {
+void level_to_world_of(void* app, double x, double y, double out[3]) { static_cast<App*>(app)->level_to_world(x, y, out); }
+}  // namespace
 #endif
 
 int main(int argc, char** argv) {
@@ -315,6 +320,9 @@ int main(int argc, char** argv) {
   SDL_AddEventWatch(watch, &shell);
   std::unique_ptr<App> app = make_app(*gfx, platform, replay);
   if (!app->error().empty()) return fail(app->error());
+#if !defined(_WIN32)
+  keel_level_to_world(&level_to_world_of, app.get());
+#endif
   // Inside the editor, the class it draws as (editor_view.hpp): KEEL_EDITOR_CLASS, or --class C. Only the picture changes.
   std::string drawn_as;
   for (int i = 1; i + 1 < argc; i += 1) {
@@ -509,6 +517,9 @@ int main(int argc, char** argv) {
     retune = false;
     app = make_app(*gfx, platform, fresh());
     shell.app = app.get();
+#if !defined(_WIN32)
+    keel_level_to_world(&level_to_world_of, app.get());
+#endif
     input.buttons = app->buttons();
     at = 0;
     if (editing) {

@@ -579,17 +579,30 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
              "#endif\n"
              "  return \"{\\\"value\\\": \" + value + \", \\\"origin\\\": \\\"level\\\", \\\"level\\\": \" + std::string(" + cpp_string(file) + ") + \", \\\"set\\\": \\\"\" + set + \"\\\"}\";\n"
              "}\n"
+             "// Where the app puts a spot on the level: App::level_to_world, which the host hands over with keel_level_to_world.\n"
+             "// Until it does, (x, 0, y), where the level's things stand when nothing moves them.\n"
+             "inline void (*level_to_world)(void* app, double x, double y, double out[3]) = nullptr;\n"
+             "inline void* level_world_app = nullptr;\n"
+             "inline mol::Vec3 level_world(double x, double y) {\n"
+             "  double out[3] = {x, 0.0, y};\n"
+             "  if (level_to_world != nullptr) level_to_world(level_world_app, x, y, out);\n"
+             "  return mol::Vec3{out[0], out[1], out[2]};\n"
+             "}\n"
              "inline std::string shape_json(size_t r) {\n"
              "  const molten_world::LevelShape& s = molten_world::level_shapes()[r];\n"
              "  const bool number = !s.key.empty() && s.key.find_first_not_of(\"-0123456789.\") == std::string::npos;\n"
              "  const std::string id = shape_id(r), key = number ? s.key : mol::text_json(s.key);\n"
              "  std::string pos, at = \"[\" + mol::real_text(s.at.x) + \",\" + mol::real_text(s.at.z) + \"]\";\n"
-             "  mol::to_json(pos, s.at);\n"
+             "  mol::to_json(pos, level_world(s.at.x, s.at.z));\n"
              "  return \"{\\\"id\\\": \" + mol::text_json(id) + \", \\\"name\\\": \" + mol::text_json(s.key) + \", \\\"kind\\\": \\\"shape\\\", \\\"what\\\": \\\"kind\\\", \\\"row\\\": \" + std::to_string(r) +\n"
              "         \", \\\"parent\\\": null, \\\"pos\\\": \" + pos + \", \\\"rot\\\": null, \\\"scale\\\": null, \\\"values\\\": {\\\"key\\\": \" + shape_value(id, key, \"key\") +\n"
              "         \", \\\"at\\\": \" + shape_value(id, at, \"at\") + \", \\\"node\\\": \" + shape_value(id, s.node, \"fields.node\") + \"}}\";\n"
              "}\n"
-             "}  // namespace mol_scene\n";
+             "}  // namespace mol_scene\n"
+             "extern \"C\" void keel_level_to_world(void (*to)(void* app, double x, double y, double out[3]), void* app) {\n"
+             "  mol_scene::level_to_world = to;\n"
+             "  mol_scene::level_world_app = app;\n"
+             "}\n";
   }
   for (size_t i = 0; i < n; i += 1) {
     int at = -1;
