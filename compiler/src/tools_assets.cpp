@@ -3,6 +3,8 @@
 //   recipe:NAME          the game's recipes                       thumbnail: `molten see NAME`, iso
 //   part:RECIPE.PART     each part of those                       thumbnail: `molten see RECIPE.PART`
 //   generator:MOD:NAME   the catalog's generators (generators.json) no thumbnail: they draw in the browser
+//   ui-recipe:MOD:NAME   the catalog's UI recipes (category "ui")   thumbnail: each family at seed 0, in the kit cache
+//   kit:theme, kit:PIECE the theme's UI kit (M18) and each piece    thumbnail: its sheet and each piece's PNG, by the kit's key
 //   file:PATH            each `part = file "..."`, molten.json's assets folder and the level: a .png is its own thumbnail;
 //                        an imported file (a FILE.import.json beside it) has "import": its kind, settings, per-class
 //                        outcomes and freshness, and its import's thumbnail. Sidecars themselves aren't listed
@@ -28,6 +30,7 @@
 #include "level.hpp"
 #include "project_file.hpp"
 #include "tools.hpp"
+#include "ui_layer.hpp"
 
 namespace molten {
 
@@ -170,6 +173,32 @@ int run_assets(const Args& a) {
     x.extra = ",\"module\":" + json_string(g.module) + ",\"version\":" + json_string(g.version) + ",\"category\":" + json_string(g.category);
     out.push_back(x);
   }
+  // UI recipes (M18): each catalog recipe of category "ui", its thumbnail each family at seed 0; the game's kit, its sheet and
+  // each piece, drawn into the kit cache by its key.
+  for (const GenInfo& g : pal.ui) {
+    Asset x;
+    x.id = "ui-recipe:" + g.id, x.kind = "ui-recipe", x.name = g.name, x.span = g.manifest + ":1";
+    const int v = std::atoi(g.version.c_str());
+    x.see = "kit-recipe:" + std::to_string(v), x.thumb = recipe_thumbnail_path(v);
+    x.extra = ",\"module\":" + json_string(g.module) + ",\"version\":" + json_string(g.version) + ",\"category\":\"ui\"";
+    out.push_back(x);
+  }
+  {
+    const KitCache kit = kit_paths(project);
+    const KitPlan plan = kit_plan(project);
+    if (!kit.dir.empty()) {
+      const std::string span = where(*plan.decl);
+      Asset x;
+      x.id = "kit:theme", x.kind = "kit", x.name = "seed " + std::to_string(plan.seed), x.span = span, x.see = "kit:", x.thumb = kit.sheet;
+      x.extra = ",\"dir\":" + json_string(kit.dir);
+      out.push_back(x);
+      for (const KitPiece& p : kit.pieces) {
+        Asset y;
+        y.id = "kit:" + p.name, y.kind = "kit-" + p.kind, y.name = p.name, y.span = span, y.see = "kit:", y.thumb = p.png;
+        out.push_back(y);
+      }
+    }
+  }
   // Files: each file part, the assets folder, and the level.
   std::map<std::string, std::string> files;
   for (const auto& [path, span] : file_parts) files.emplace(path, span);
@@ -272,7 +301,11 @@ int run_assets(const Args& a) {
     if (from->thumb.empty()) return tool_error(Code::MOL0605, entry, wanted + " has no thumbnail: " + it->why, a.json);
     bool made = false;
     std::string pixels;
-    if (from->see.rfind("import:", 0) == 0) {
+    if (from->see.rfind("kit-recipe:", 0) == 0) {
+      recipe_thumbnail(std::atoi(from->see.c_str() + 11), made);
+    } else if (from->see == "kit:") {
+      made = !kit_cache(project).hit;
+    } else if (from->see.rfind("import:", 0) == 0) {
       // An imported file's thumbnail is its import's, made again into the cache if it isn't there.
       std::string png, error;
       if (!import_thumbnail(from->see.substr(7), png, made, error)) return tool_error(Code::MOL0605, entry, wanted + "'s thumbnail couldn't be made: " + error, a.json);

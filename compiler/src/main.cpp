@@ -166,6 +166,9 @@ static const char* const kHelp =
     "                                           the catalog's generators, files and the level's things, each with an id, kind, file:line\n"
     "                                           and a thumbnail path. --thumbnail ID draws that one (molten see, iso), lazily, into\n"
     "                                           KEEL_THUMBS_DIR or ~/.keel/thumbs, named by a hash of the source\n"
+    "molten ui kit [ENTRY] [--family F] [--seed N] [--version V] [--json]   the game's UI kit (M18, keel/ui:kit from its theme's\n"
+    "                                           `kit`, `seed` and `version`, or these), keel-ui-kit@1, with each piece's digest and\n"
+    "                                           preview PNG, cached by the kit's key in KEEL_KITS_DIR or ~/.keel/kits\n"
     "molten import FILE [--set K=V]... [--target T] [--check] [--json]   a PNG, GLB/glTF (OBJ, STL, .vox), TTF/OTF, WAV or OGG\n"
     "                                           made ready for every class, its settings in FILE.import.json (molten-import@1):\n"
     "                                           kind, digest, settings, per-class overrides (--set class.tiles-8.colours=3) and\n"
@@ -211,6 +214,7 @@ Args parse_args(int argc, char** argv) {
     else if (s == "--role" && std::strcmp(argv[1], "tools") == 0 && i + 1 < argc) a.opts["role"] = argv[++i];
     else if ((s == "--expect" || s == "--view" || s == "--field" || s == "--replay" || s == "--save" || s == "--before" || s == "--level" || s == "--entry" || s == "--ticks" || s == "--frame" || s == "--row" || s == "--seed-of" || s == "--budget" || s == "--to" || s == "--depth" || s == "--into" || s == "--pixels" || s == "--frames" || s == "--stride" || s == "--measured" || s == "--cut" || s == "--engine" || s == "--path" || s == "--allow" || s == "--deny" || s == "--from" || s == "--example" || s == "--name" || s == "--title" || s == "--where" || s == "--gen" || s == "--thumbnail" || s == "--watch" || s == "--every") && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--art" && std::strcmp(argv[1], "parts") == 0 && i + 1 < argc) a.opts["art"] = argv[++i];
+    else if ((s == "--family" || s == "--version") && std::strcmp(argv[1], "ui") == 0 && i + 1 < argc) a.opts[s.substr(2)] = argv[++i];
     else if (s == "--seed" && std::strcmp(argv[1], "parts") != 0 && std::strcmp(argv[1], "see") != 0 && std::strcmp(argv[1], "try") != 0 && i + 1 < argc) a.opts["seed"] = argv[++i];
     else if (s.rfind("--", 0) == 0 && (std::strcmp(argv[1], "parts") == 0 || std::strcmp(argv[1], "see") == 0 || std::strcmp(argv[1], "diff") == 0 || std::strcmp(argv[1], "try") == 0) && i + 1 < argc) { a.named.emplace_back(s.substr(2), argv[i + 1]); i += 1; }
     else if (s.rfind("-", 0) == 0) a.bad = s;
@@ -694,7 +698,7 @@ int run_build(const Args& a) {
   if (reached.partial.empty() && skipped.empty()) {
     std::string world = world_header(order, lowered);
     if (!world.empty()) std::ofstream(dir / "molten_world.hpp", std::ios::binary) << world;
-    if (!world.empty() && on_ui_layer(project)) std::ofstream(dir / "molten_ui.hpp", std::ios::binary) << kUiHeader;
+    if (!world.empty() && on_ui_layer(project)) std::ofstream(dir / "molten_ui.hpp", std::ios::binary) << ui_header(on_ui_kit(project));
   }
   if (a.target == "wasm") {
     LoweredWasm wasm = lower_wasm(project, *module, !lowered[module].check.empty());
@@ -910,6 +914,7 @@ static int molten_main(int argc, char** argv) {
   if (command == "graph") return run_graph(args);
   if (command == "assets") return run_assets(args);
   if (command == "import") return run_import(args);
+  if (command == "ui") return run_ui(args);
   return usage("unknown command " + command, args.json);
 }
 

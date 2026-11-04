@@ -130,6 +130,7 @@ std::string resolve_set(const std::string& set, const std::vector<ProbeNumber>& 
 bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error);
 bool see_thumbnail(const std::string& entry, const std::string& path, const std::string& png, std::string& pixels, std::string& error);
 int run_assets(const Args& a);
+int run_ui(const Args& a);  // ui_kit_tool.cpp: `molten ui kit`, a game's UI kit (M18) with each piece's preview
 
 // Finding a thing by its path.
 struct Found {

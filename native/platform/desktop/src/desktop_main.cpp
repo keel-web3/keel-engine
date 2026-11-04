@@ -261,6 +261,9 @@ extern "C" __attribute__((weak)) void keel_ui_show(int) {}
 extern "C" __attribute__((weak)) int keel_ui_shown() { return -1; }
 extern "C" __attribute__((weak)) const char* keel_ui_elements(int, int) { return "[]"; }
 extern "C" __attribute__((weak)) const char* keel_ui_at(int, int, int, int) { return ""; }
+// The game's UI kit (M18), for the link's `kit` lines: the line in, its reply out ("" for a game with no kit, "!" and why
+// for a line it refuses).
+extern "C" __attribute__((weak)) const char* keel_ui_kit(const char*) { return ""; }
 extern "C" __attribute__((weak)) int keel_ui_find(const char*, int, int, int*, const char** said) {
   *said = "this game has no UI layer";
   return 0;
@@ -750,6 +753,18 @@ int main(int argc, char** argv) {
       if (how == "on" || how == "off") keel_ui_show(how == "on" ? 1 : 0), changed += 1;
       else if (!how.empty()) return refuse("ui takes on or off");
       place_replies.push_back(std::string("ui {\"on\": ") + (keel_ui_shown() == 1 ? "true" : "false") + "}");
+#else
+      refuse("this build has no UI layer");
+#endif
+    } else if (verb == "kit") {
+      // The UI kit (M18): `kit` says it, `kit reroll`, `kit seed N` and `kit family F` preview another, `kit game` goes back to
+      // the theme's. Like `ui`, it's never the game's state: its tables and digest don't see it.
+#if !defined(_WIN32)
+      const std::string said = keel_ui_kit(line.c_str());
+      if (said.empty()) return refuse("this game's theme names no UI kit: `kit = clean` (or scifi, fantasy, pixel) and `seed = N` in it make one");
+      if (said[0] == '!') return refuse(said.substr(1));
+      if (!how.empty()) changed += 1;
+      place_replies.push_back("kit " + said);
 #else
       refuse("this build has no UI layer");
 #endif

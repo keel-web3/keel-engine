@@ -38,6 +38,8 @@
 //                A level place (NAME.level.json beside the entry) is taken as `level FILE` takes it, and goes to its tick 0
 //   ui off       the UI layer (M17) not drawn, `ui on` drawn again, `ui` alone says which: "ui {"on": false}". It routes and
 //                holds focus either way, and is never the game's state. A game with no layer refuses it
+//   kit          the UI kit (M18) the layer draws from: `kit seed N`, `kit family F` and `kit reroll` preview another, `kit
+//                game` goes back to the theme's; each says "kit {"family", "seed", "digest", ..}". A game with no kit refuses it
 //   edit on, cam ..., objects, sel ID   the Scene: the game held at tick 0 and drawn from an editor camera, its objects and
 //                a selection's outline (editor_scene.hpp has each line and its reply). A game on the UI layer adds its screen
 //                layer's elements: `? X Y` over one says its {"id": "ui:SCREEN.PART", "layer": "ui", "rect": ..}, `objects`
@@ -248,7 +250,7 @@ class Link {
           while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
           std::lock_guard<std::mutex> l(lock_);
           places_.push_back(name);
-        } else if (kind == "edit" || kind == "cam" || kind == "cams" || kind == "objects" || kind == "sel" || kind == "ui") {
+        } else if (kind == "edit" || kind == "cam" || kind == "cams" || kind == "objects" || kind == "sel" || kind == "ui" || kind == "kit") {
           // The Scene's lines (EU, editor_scene.hpp), whole, in order: the host answers each in a frame.
           std::string rest;
           std::getline(std::cin, rest);
