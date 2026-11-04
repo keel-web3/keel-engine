@@ -317,6 +317,7 @@ inline std::string type_range_json(const std::string& t) {
 }
 
 /** The facts as a play build carries them (keel_ext_facts), and back. */
+// What a play build carries of the game. Never its entry's path: a build's bytes don't depend on where the game is.
 inline std::string facts_json(Facts& g) {
   g.need();
   std::string owners, tunables, cams, gens, things;
@@ -330,7 +331,7 @@ inline std::string facts_json(Facts& g) {
   for (const std::string& c : g.cameras) cams += std::string(cams.empty() ? "" : ",") + quote(c);
   for (const std::string& x : g.gens) gens += std::string(gens.empty() ? "" : ",") + quote(x);
   for (const std::string& x : g.things) things += std::string(things.empty() ? "" : ",") + quote(x);
-  return "{\"api\":\"keel-editor-ext@1\",\"entry\":" + quote(g.entry) + ",\"level\":" + (g.level ? "true" : "false") + ",\"owners\":[" + owners + "],\"tunables\":[" + tunables + "],\"tunablesWhy\":" + quote(g.tune_why) +
+  return std::string("{\"api\":\"keel-editor-ext@1\",\"level\":") + (g.level ? "true" : "false") + ",\"owners\":[" + owners + "],\"tunables\":[" + tunables + "],\"tunablesWhy\":" + quote(g.tune_why) +
          ",\"cameras\":[" + cams + "],\"gens\":[" + gens + "],\"things\":[" + things + "]}";
 }
 inline bool facts_from_json(const std::string& text, Facts& g) {
@@ -340,7 +341,6 @@ inline bool facts_from_json(const std::string& text, Facts& g) {
   if (!parse_strict(text, j, why, line) || j.kind != J::Obj) return false;
   const auto str = [](const J* v) { return v != nullptr && v->kind == J::Str ? v->text : std::string(); };
   g = Facts{};
-  g.entry = str(j.find("entry"));
   g.level = j.find("level") != nullptr && j.find("level")->yes;
   g.tune_why = str(j.find("tunablesWhy"));
   if (const J* os = j.find("owners")) {

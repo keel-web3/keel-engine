@@ -236,7 +236,8 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     if (!out.exts.empty()) out.extensions = ext.plan + "\n";
     ext_link = "#include \"molten_ext_link.hpp\"\n";
   }
-  files["game.cpp"] = main_text + ui_run_main(run_main, ui) + cam_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "") + ext_link;
+  // molten_state.hpp stays last.
+  files["game.cpp"] = main_text + ui_run_main(run_main, ui) + cam_link + ext_link + (play ? "#include \"molten_view_link.hpp\"\n#include \"molten_state.hpp\"\n" : "");
   if (has_host) files["host.hpp"] = host;
   return -1;
 }
