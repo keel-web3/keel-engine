@@ -244,6 +244,19 @@ export function views({ bin, scratch, check }) {
   const other = chaseDrive(['g 8', 'sel Ship#2', 'f', 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'other.bin') })
   check('scene: and rings another ship there too, from the player\'s camera', reply(other, 'sel')?.outlined > 100 && outlines(other)[0]?.ringed > 100, other.join('\n'))
 
+  // --- E0. The frame file goes before the app stops: the writer stops writing and says why, never a bus error. ---
+  const fc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'frames_check.cpp'), '-o', join(dir, 'frames_check')], { encoding: 'utf8' })
+  const fdir = join(dir, 'frames-gone')
+  mkdirSync(fdir, { recursive: true })
+  const fr = fc.status === 0 ? spawnSync(join(dir, 'frames_check'), [fdir], { encoding: 'utf8' }) : null
+  const fj = (() => { try { return JSON.parse(fr.stdout) } catch { return null } })()
+  check('frames: the frame file writer builds without SDL', fc.status === 0, fc.stderr.slice(0, 600))
+  check('frames: deleted under the app, nothing more is written and it says so', fj?.deleted.first === true && fj.deleted.after === false && fj.deleted.frames === 1 && /^the frame file .*deleted\.bin was deleted$/.test(fj.deleted.lost), fr && (fr.stdout + fr.stderr + ' status ' + fr.status + ' ' + fr.signal))
+  check('frames: cut back to 64 bytes (a new Play\'s file), it stops before writing past the end', fj?.cut.first === true && fj.cut.after === false && /was cut to 64 bytes, short of a frame's 230464$/.test(fj.cut.lost), JSON.stringify(fj?.cut))
+  check('frames: cut as a frame is copied, the bus error is caught and the frame lost, not the app', fr?.status === 0 && fr.signal === null && fj?.raced.first === true && fj.raced.after === false && /cut short while a frame was written$/.test(fj.raced.lost), JSON.stringify([fj?.raced, fr?.status, fr?.signal]))
+  check('frames: made again by another run, the file is left to it', fj?.remade.after === false && /made again by another run$/.test(fj.remade.lost), JSON.stringify(fj?.remade))
+  check('frames: left alone, it writes every frame, and a new size remaps the same file', fj?.kept.first === true && fj.kept.after === true && fj.kept.frames === 4 && fj.kept.lost === '', JSON.stringify(fj?.kept))
+
   const text = places().stdout
   check('views: without --json it\'s a line a place', places().status === 0 && text.split('\n').filter(Boolean).length === full?.places.length && /^menu +Rest +P Rest$/m.test(text), text)
 }

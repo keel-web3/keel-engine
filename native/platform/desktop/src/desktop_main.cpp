@@ -1038,7 +1038,7 @@ int main(int argc, char** argv) {
       }
     }
     if (editor != nullptr) {
-      if (editor->gone()) running = false, quit_by = "editor closed";
+      if (editor->gone()) running = false, quit_by = editor->lost().empty() ? "editor closed" : "frame file gone";
       if (editor->pressed()) input.taken = true;
       // The tick asked for first, then the tunings: a `g` read after a `v` finds that `v` taken here, whatever the timing.
       const long long to = editor->seek();
