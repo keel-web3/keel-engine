@@ -207,7 +207,7 @@ void Checker::send(Stmt& s) {
     s.a->ref = Ref::State;
     s.a->decl = state;
     for (DeclP& m : state->members) {
-      if (m->kind == DK::On && m->name == s.name) handled = handled || named(events_, m->name, m->span) == event;
+      if (m->kind == DK::On && !m->aside && m->name == s.name) handled = handled || named(events_, m->name, m->span) == event;
     }
   } else {
     Decl* id = any_named(types_, "Id");
@@ -227,7 +227,7 @@ void Checker::send(Stmt& s) {
     for (auto& [name, same] : kinds_) {
       for (Decl* kind : same) {
         for (DeclP& m : kind->members) {
-          if (m->kind == DK::On && m->name == s.name) handled = handled || named(events_, m->name, m->span) == event;
+          if (m->kind == DK::On && !m->aside && m->name == s.name) handled = handled || named(events_, m->name, m->span) == event;
         }
       }
     }

@@ -2862,5 +2862,161 @@ if (!fast) {
   check('states: and its digest is molten replay\'s of the same inputs, at 1 and 600, back and forth', shipDigests[0] === `1 ${shipReplay(1)}` && shipDigests[1] === `600 ${shipReplay(600)}` && shipDigests[2] === shipDigests[0], JSON.stringify([shipDigests, shipReplay(1)]))
 }
 
+// --- Triggers (M15): `on EVENT(e) trigger "NAME" folder "F" off when C { ... }`, region events, `molten triggers` and `molten edit`. ---
+
+{
+  const dir = join(scratch, 'triggers')
+  const game = join(dir, 'game')
+  cpSync(join(compiler, 'examples/skirmish'), game, { recursive: true })
+  const entry = join(game, 'skirmish.mol')
+  const env = { ...process.env, MOLTEN_PATH: '', KEEL_CATALOG: '' }
+  const run = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: compiler, env })
+  const json = (r) => { try { return JSON.parse(r.stdout) } catch { return null } }
+  const edit = (op) => json(run('edit', entry, typeof op === 'string' ? op : JSON.stringify(op), '--json'))
+  const source = () => readFileSync(entry, 'utf8')
+
+  // The one form: every word fmt writes back byte for byte, in its order.
+  const forms = join(dir, 'forms.mol')
+  const text = 'module forms\n\nevent hit { energy: u32 }\n\nkind Ship {\n  key id: u32\n  var shield: u32 = 100\n\n  on hit(h) trigger "Take a hit" folder "Combat" off when shield > h.energy {\n    shield = shield - h.energy\n  }\n}\n'
+  writeFileSync(forms, text)
+  check('triggers: fmt writes a trigger\'s words back byte for byte', run('fmt', forms, '--check').status === 0, run('fmt', forms).stdout)
+  writeFileSync(forms, text.replace(' off when', ' when').replace(' folder "Combat"', ''))
+  check('triggers: and each word on its own', run('fmt', forms, '--check').status === 0 && run('check', forms, '--json').status === 0, run('check', forms, '--json').stdout.slice(0, 300))
+  writeFileSync(forms, text.replace('trigger "Take a hit" folder "Combat"', 'folder "Combat" trigger "Take a hit"'))
+  check('triggers: the words go in one order', run('check', forms, '--json').status === 1)
+
+  // A trigger made only with `molten edit` ops, each one undo step: the inverse gives back the bytes.
+  const original = source()
+  const level = readFileSync(join(game, 'skirmish.level.json'), 'utf8')
+  const gate = edit({ op: 'region', name: 'gate', rect: [28, 0, 36, 12] })
+  check('triggers: molten edit sends a level op to the game\'s level', gate?.ok === true && readFileSync(join(game, 'skirmish.level.json'), 'utf8') !== level, JSON.stringify(gate).slice(0, 300))
+  const id = 'Unit.on.enter(gate)'
+  const named = 'Unit.on.enter(gate) "Halve at the gate"'
+  const ops = [
+    { op: 'add-trigger', owner: 'Unit', event: 'enter', region: 'gate' },
+    { op: 'add-condition', trigger: id, when: 'hp > 10' },
+    { op: 'add-action', trigger: id, action: 'hp = hp - 5' },
+    { op: 'set-trigger', trigger: id, name: 'Halve at the gate', folder: 'Gates' },
+    { op: 'set-argument', node: named, index: 0, value: 'hp - 7' },
+  ]
+  for (const op of ops) {
+    const before = source()
+    const did = edit(op)
+    const after = source()
+    const undo = did?.ok ? edit(did.inverse) : null
+    const back = source()
+    const again = undo?.ok ? edit(op) : null
+    check(`triggers: ${op.op} applies through fmt`, did?.ok === true && did.changed === true && after !== before && run('fmt', entry, '--check').status === 0, JSON.stringify(did).slice(0, 400))
+    check(`triggers: ${op.op}'s inverse gives back the bytes`, undo?.ok === true && back === before && again?.ok === true && source() === after, JSON.stringify([did?.inverse, undo]).slice(0, 400))
+  }
+  check('triggers: the edits wrote one canonical trigger', source().includes('  on enter(region "gate") trigger "Halve at the gate" folder "Gates" when hp > 10 {\n    hp = hp - 7\n  }\n'), source())
+
+  // It plays: a replay proves it, on C++ and TS.
+  const replay = join(game, 'gate.replay.json')
+  writeFileSync(replay, JSON.stringify({ schema: 'molten-replay@1', entry: 'skirmish.mol', seed: 1, frames: 200, inputs: [], expect: [{ frame: 80, path: 'Unit[0].hp', equals: 50 }, { frame: 200, path: 'Unit[0].hp', equals: 43 }, { frame: 200, path: 'Unit[1].hp', equals: 40 }] }))
+  const proved = json(spawnSync(bin, ['replay', replay, '--json'], { encoding: 'utf8', env }))
+  const provedTs = json(spawnSync(bin, ['replay', replay, '--json', '--engine', 'ts'], { encoding: 'utf8', env }))
+  check('triggers: a trigger made only by edit ops plays, and molten replay proves it', proved?.ok === true && proved.failures === 0 && provedTs?.ok === true && provedTs.digest === proved.digest, JSON.stringify([proved, provedTs]).slice(0, 600))
+  writeFileSync(join(dir, 'unmade.mol'), original)
+  copyFileSync(join(game, 'skirmish.level.json'), join(dir, 'skirmish.level.json'))
+  writeFileSync(join(dir, 'unmade.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'unmade.mol', seed: 1, frames: 200, inputs: [], expect: [{ frame: 200, path: 'Unit[0].hp', equals: 43 }] }))
+  check('triggers: and without it the same expect fails', json(spawnSync(bin, ['replay', join(dir, 'unmade.replay.json'), '--json'], { encoding: 'utf8', env }))?.ok === false)
+
+  // Refusals leave the file as it was.
+  const kept = source()
+  const refusals = [
+    [{ op: 'add-action', trigger: named, action: 'hp = 300' }, 'MOL0305'],
+    [{ op: 'add-action', trigger: 'Unit.on.nope', action: 'hp = 1' }, 'MOL0808'],
+    [{ op: 'add-trigger', owner: 'Unit', event: 'enter', region: 'nowhere' }, 'MOL0804'],
+    [{ op: 'add-condition', trigger: named, when: 'hp >' }, 'MOL0808'],
+    [{ op: 'teleport' }, 'MOL0808'],
+  ]
+  for (const [op, code] of refusals) {
+    const r = edit(op)
+    check(`triggers: a refused ${op.op} (${code}) leaves the file as it was`, r?.ok === false && source() === kept && r.diagnostics.some((d) => d.code === code), JSON.stringify(r).slice(0, 400))
+  }
+  writeFileSync(entry, kept.replace('rule walk {', 'rule  walk {'))
+  check('triggers: a file not in fmt\'s form is refused, untouched', edit({ op: 'add-action', trigger: named, action: 'hp = 1' })?.diagnostics?.[0]?.message.includes('molten fmt') && source() === kept.replace('rule walk {', 'rule  walk {'))
+  writeFileSync(entry, kept)
+
+  // The palette, from the game's own declarations.
+  const palette = json(run('triggers', entry, '--json'))
+  const t = palette?.triggers?.[0]
+  check('triggers: the palette has the level\'s regions and the region events', palette?.schema === 'molten-triggers@1' && JSON.stringify(palette.regions) === '["gate","woods"]' && palette.events.some((e) => e.name === 'enter' && e.region), JSON.stringify(palette).slice(0, 400))
+  check('triggers: kinds with their fields and what can be written', palette?.owners?.find((o) => o.name === 'Unit')?.fields?.find((f) => f.name === 'hp')?.writable === true && palette.owners.find((o) => o.name === 'Unit').regionEvents === true && palette.owners.find((o) => o.name === 'Tower').regionEvents === true)
+  check('triggers: actions from the game: spawn each kind, set, end', ['spawn', 'set', 'end'].every((f) => palette?.actions?.some((x) => x.form === f)) && palette.actions.some((x) => x.kind === 'Tower'))
+  check('triggers: each trigger by id, with its name, folder, on, when, actions and span', t?.id === named && t.name === 'Halve at the gate' && t.folder === 'Gates' && t.on === true && t.when === 'hp > 10' && JSON.stringify(t.actions) === '["hp = hp - 7"]' && t.span.line > 0, JSON.stringify(t))
+  const off = edit({ op: 'set-trigger', trigger: named, off: true })
+  const offReplay = json(spawnSync(bin, ['replay', replay, '--json'], { encoding: 'utf8', env }))
+  check('triggers: an off trigger never runs', off?.ok === true && source().includes('folder "Gates" off when') && offReplay?.ok === false, JSON.stringify(offReplay).slice(0, 300))
+  edit(off?.inverse ?? {})
+  check('triggers: and on again it does', json(spawnSync(bin, ['replay', replay, '--json'], { encoding: 'utf8', env }))?.ok === true && source() === kept)
+
+  // A region event tests the region the game was built with: a play build refuses a level whose regions moved.
+  const cpp = run('build', '--target', 'cpp', '--play', entry, '-o', join(dir, 'cpp'), '--json')
+  const ts = run('build', '--target', 'ts', '--play', entry, '-o', join(dir, 'ts'), '--json')
+  copyFileSync(join(here, 'levels/link_host.cpp'), join(dir, 'cpp/link_host.cpp'))
+  const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + resolve(compiler, '../native/platform/desktop/src'), 'link_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
+  const moved = join(dir, 'moved.level.json'), placed = join(dir, 'placed.level.json')
+  const now = readFileSync(join(game, 'skirmish.level.json'), 'utf8')
+  writeFileSync(moved, now.replace('"rect": [28, 0, 36, 12]', '"rect": [28, 0, 36, 13]'))
+  writeFileSync(placed, now.replace('"at": [6, 5.5]', '"at": [7, 5.5]'))
+  const lines = [`level ${moved}`, `level ${placed}`, 'g 200', 'd'].join('\n') + '\n'
+  const said = host.status === 0 ? spawnSync(join(dir, 'cpp/host'), [], { encoding: 'utf8', cwd: join(dir, 'cpp'), input: lines }).stdout.trim().split('\n') : []
+  const web = spawnSync(process.execPath, ['--no-warnings', join(here, 'levels/drive.mjs'), join(dir, 'ts')], { encoding: 'utf8', cwd: dir, input: lines }).stdout.trim().split('\n')
+  check('triggers: a play build refuses a level whose regions moved, and takes one whose things did', cpp.status === 0 && host.status === 0 && said[0] === 'Refused the level: its regions aren\'t the ones this build\'s region events test: a region change takes a rebuild' && said[1] === 'Took the level: it plays from tick 0 at the next g', JSON.stringify([said, host.stderr.slice(0, 300)]))
+  check('triggers: TS says the same', ts.status === 0 && JSON.stringify(web) === JSON.stringify(said), JSON.stringify([web, said]))
+}
+
+// --- The graph (M15): `molten graph` nodes by id with spans, edges, and `molten edit` connect. ---
+
+{
+  const dir = join(scratch, 'graph')
+  mkdirSync(dir, { recursive: true })
+  const entry = join(dir, 'flow.mol')
+  copyFileSync(join(here, 'triggers/flow.mol'), entry)
+  const env = { ...process.env, MOLTEN_PATH: '' }
+  const run = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: compiler, env })
+  const json = (r) => { try { return JSON.parse(r.stdout) } catch { return null } }
+  const graph = () => json(run('graph', entry, '--json'))
+  const edit = (op) => json(run('edit', entry, JSON.stringify(op), '--json'))
+  const g = graph()
+  const ids = (x) => JSON.stringify((x?.nodes ?? []).map((n) => n.id).sort())
+  check('graph: nodes are kinds, states, flows, rules, ons and actions, by id, with spans', JSON.stringify(g?.nodes?.map((n) => [n.id, n.type])) === JSON.stringify([['Bot', 'kind'], ['Bot.rule.wake', 'rule'], ['Bot.rule.chase', 'rule'], ['Bot.rule.nap', 'rule'], ['game', 'state'], ['game.action.pass', 'action'], ['Hud', 'flow']]) && g.nodes.every((n) => n.span.line > 0 && n.span.endLine >= n.span.line), JSON.stringify(g?.nodes))
+  check('graph: there is room for material nodes', g?.nodeTypes?.includes('material'))
+  check('graph: reads and writes, and a flow reads the state it shows by', g?.edges?.some((e) => e.from === 'Bot.rule.wake' && e.to === 'Bot' && e.type === 'writes' && e.field === 't') && g.edges.some((e) => e.from === 'Hud' && e.to === 'game' && e.type === 'reads' && e.field === 'turns'), JSON.stringify(g?.edges))
+  // Ids hold across fmt and reordering.
+  const text = readFileSync(entry, 'utf8')
+  const reordered = text.replace(/  rule wake[^]*?\n  }\n\n/, '').replace('  rule nap when', '  rule wake when mode == idle {\n    t = t + 1\n  }\n\n  rule nap when')
+  writeFileSync(entry, reordered)
+  const after = graph()
+  check('graph: ids hold when members are reordered', reordered !== text && ids(after) === ids(g) && after.nodes.findIndex((n) => n.id === 'Bot.rule.wake') > g.nodes.findIndex((n) => n.id === 'Bot.rule.wake'), JSON.stringify(after?.nodes?.map((n) => n.id)))
+  writeFileSync(entry, reordered.replaceAll('  ', '    '))
+  run('fmt', entry, '--write')
+  check('graph: and across fmt', ids(graph()) === ids(g) && readFileSync(entry, 'utf8') === reordered, readFileSync(entry, 'utf8'))
+  writeFileSync(entry, text)
+  // connect: a transition between states is the write the target's `when` reads; a spawn, a spawn.
+  const before = readFileSync(entry, 'utf8')
+  const linked = edit({ op: 'connect', from: 'Bot.rule.wake', to: 'Bot.rule.chase', type: 'transition' })
+  const withLink = graph()
+  check('graph: connect adds the transition, through fmt', linked?.ok === true && readFileSync(entry, 'utf8').includes('  rule wake when mode == idle {\n    t = t + 1\n    mode = hunt\n  }') && run('fmt', entry, '--check').status === 0, JSON.stringify(linked))
+  check('graph: and the graph shows it', withLink?.edges?.some((e) => e.from === 'Bot.rule.wake' && e.to === 'Bot.rule.chase' && e.type === 'transition' && e.field === 'mode' && e.value === 'hunt'), JSON.stringify(withLink?.edges))
+  const undone = edit(linked?.inverse ?? {})
+  check('graph: its inverse gives back the bytes', undone?.ok === true && readFileSync(entry, 'utf8') === before, JSON.stringify(undone))
+  edit({ op: 'connect', from: 'Bot.rule.wake', to: 'Bot.rule.chase', type: 'transition' })
+  const cut = edit({ op: 'disconnect', from: 'Bot.rule.wake', to: 'Bot.rule.chase', type: 'transition' })
+  check('graph: disconnect takes it away, and its inverse puts it back', cut?.ok === true && readFileSync(entry, 'utf8') === before && edit(cut.inverse)?.ok === true && readFileSync(entry, 'utf8').includes('mode = hunt'), JSON.stringify(cut))
+  writeFileSync(entry, before)
+  const spawned = edit({ op: 'connect', from: 'Bot.rule.nap', to: 'Bot', type: 'spawn', fields: { id: 't + 100' } })
+  const withSpawn = graph()
+  check('graph: connect a spawn', spawned?.ok === true && readFileSync(entry, 'utf8').includes('    spawn Bot { id: t + 100 }\n') && withSpawn?.edges?.some((e) => e.from === 'Bot.rule.nap' && e.to === 'Bot' && e.type === 'spawns'), JSON.stringify(spawned))
+  check('graph: and undo it', edit(spawned?.inverse ?? {})?.ok === true && readFileSync(entry, 'utf8') === before)
+  const refused = edit({ op: 'connect', from: 'Bot.rule.wake', to: 'game.action.pass', type: 'transition' })
+  check('graph: a transition to what has no `when VAR == VALUE` is refused, untouched', refused?.ok === false && refused.diagnostics[0].code === 'MOL0808' && readFileSync(entry, 'utf8') === before, JSON.stringify(refused))
+  // A region trigger is an on node, its edges read from the rule it runs in.
+  const tg = json(run('graph', join(scratch, 'triggers/game/skirmish.mol'), '--json'))
+  check('graph: a region trigger is an on node with its trigger, and its reads and writes', tg?.nodes?.some((n) => n.id === 'Unit.on.enter(gate) "Halve at the gate"' && n.type === 'on' && n.region === 'gate' && n.trigger === 'Halve at the gate' && n.folder === 'Gates') && tg.edges.some((e) => e.from === 'Unit.on.enter(gate) "Halve at the gate"' && e.type === 'writes' && e.field === 'hp') && !tg.nodes.some((n) => n.id.includes('trigger_region')), JSON.stringify(tg?.nodes?.map((n) => n.id)))
+}
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

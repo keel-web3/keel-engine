@@ -199,6 +199,15 @@ struct Decl : Trivia {
   bool cut_none = false;            // table none, list none
   bool whole = false;               // a target cut that replaces the piece, not part of it
   bool paused = false;              // rule ... paused: it runs while the game is paused, and only then
+  // A trigger: an `on` with words after its event, as `on enter(region "gate") trigger "Open gate" folder "Doors" off when C`.
+  // region is the region's name, with quotes, for `on enter(region "x")` and `on leave(region "x")`; trigger_name and
+  // trigger_folder are as written, with quotes; an `off` one is checked as written and never runs.
+  std::string region, trigger_name, trigger_folder;
+  bool trigger_off = false;
+  bool hidden = false;              // Made by the compiler from triggers (triggers.cpp): never printed, outlined or graphed.
+  bool aside = false;               // An `on` triggers.cpp lowered into a hidden rule, or an `off` one: nothing checks or lowers it.
+  std::vector<Stmt*> moved;         // A region `on`: its statements, now in the hidden rule, for the graph to read.
+  Expr* moved_cond = nullptr;       // And its `when`.
 
   // fix: value is the path, target what replaces it, fields its options.
   // part: name is the path, key its `each` list, value its code, label its file, names its tags,

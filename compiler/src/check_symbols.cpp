@@ -6,6 +6,7 @@
 #include "weights.hpp"
 #include "format.hpp"
 #include "level.hpp"
+#include "triggers.hpp"
 
 namespace molten {
 
@@ -25,6 +26,7 @@ void check_project(Project& project, Diagnostics& diags) {
 }
 
 void Checker::run() {
+  lower_triggers(p_, d_);
   collect();
   for (auto& m : p_.modules) check_module(*m);
   const_cycles();

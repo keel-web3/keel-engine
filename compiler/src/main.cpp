@@ -31,6 +31,7 @@
 #include "tiles16.hpp"
 #include "lower_ts.hpp"
 #include "level.hpp"
+#include "triggers.hpp"
 #include "numbers.hpp"
 #include "weights.hpp"
 
@@ -139,7 +140,16 @@ static const char* const kHelp =
     "molten level palette [--entry E] [--json]  what a level can place: the catalog's generators by biome and category, with\n"
     "                                           their params, and the game's kinds with their fields\n"
     "molten level upgrade [LEVEL] [--gen ID] [--entry E] [--json]   each placed generator pinned to an older version (or ID's),\n"
-    "                                           to the catalog's: the edit op {\"op\":\"upgrade\",\"id\":ID}, undone by a pin\n";
+    "                                           to the catalog's: the edit op {\"op\":\"upgrade\",\"id\":ID}, undone by a pin\n"
+    "molten triggers [ENTRY] [--json]           the trigger palette, from the game's declarations: its events (and region\n"
+    "                                           enter and leave), kinds and states with their fields, actions and fns, and every\n"
+    "                                           trigger, `on EVENT(e) [trigger \"NAME\"] [folder \"F\"] [off] [when C] { ... }`, by id\n"
+    "molten edit ENTRY OP [--json]              one op on the source, through fmt, checked first, answered with the op that undoes\n"
+    "                                           it: add-trigger, remove-trigger, set-trigger, add-condition, set-condition,\n"
+    "                                           remove-condition, add-action, remove-action, set-argument, connect, disconnect,\n"
+    "                                           and the level ops, sent to the game's level\n"
+    "molten graph [ENTRY] [--json]              the logic graph: kinds, states, flows (screens), rules, ons and actions by id, with\n"
+    "                                           their spans, and the reads, writes, spawns, sends and transitions between them\n";
 
 Args parse_args(int argc, char** argv) {
   Args a;
@@ -863,6 +873,9 @@ static int molten_main(int argc, char** argv) {
   if (command == "melt") return run_melt(args);
   if (command == "codes") return run_codes(args);
   if (command == "level") return run_level(args);
+  if (command == "triggers") return run_triggers(args);
+  if (command == "edit") return run_edit(args);
+  if (command == "graph") return run_graph(args);
   return usage("unknown command " + command, args.json);
 }
 

@@ -145,11 +145,14 @@ void check_game_level(Project& project, Diagnostics& diags);
 // The run layer's level, for a game with a `level` line. A kind's entry says where a placed thing's key, `at` and owner
 // go, and which fields are fixed point. `begin` spawns the placed things, in the level's order, before `event begin`.
 std::string level_kind_cpp(const Decl& kind);
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds);
+// With regions (a trigger tests them), a level whose regions differ is refused: region tests are built in.
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {});
 std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed);
 // molten_level_link.hpp: `keel_level`, what the desktop host calls for `level FILE` on the editor link.
 extern const char* const kLevelLinkCpp;
 
 int run_level(const Args& a);
+// One op on the level at `path`, as `molten level edit` applies it: `molten edit` sends its level ops here.
+int level_edit(const Args& a, const std::string& path, std::string op_text);
 
 }  // namespace molten

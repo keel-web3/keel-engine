@@ -1460,7 +1460,7 @@ class Lowering {
         continue;
       }
       if (m->kind == DK::Always) continue;
-      if (m->kind == DK::On) piece_on(kind, *m, table);
+      if (m->kind == DK::On && !m->aside) piece_on(kind, *m, table);
       if (m->kind == DK::Home) piece_home(kind, *m, table);
       if (m->kind == DK::SpawnEach) piece_spawn_each(kind, *m, table);
     }
@@ -1769,7 +1769,7 @@ class Lowering {
     std::string table = state.name + "s";
     cur_kind_ = &state;
     for (DeclP& m : state.members) {
-      if (m->kind == DK::On) piece_on(state, *m, table);
+      if (m->kind == DK::On && !m->aside) piece_on(state, *m, table);
       if (m->kind == DK::Action) piece_action(state, *m, table);
       if (m->kind == DK::Pause) piece_pause(state, *m, table);
       if (m->kind == DK::Rule) piece_rule(state, *m, table);

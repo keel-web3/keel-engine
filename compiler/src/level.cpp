@@ -1550,65 +1550,6 @@ int edit_result(bool ok, bool changed, const std::string& level, const Edit& e, 
   return ok ? 0 : 1;
 }
 
-int level_edit(const Args& a, const std::string& path, std::string op_text) {
-  if (op_text.size() > 1 && op_text[0] == '@') op_text = read_file(op_text.substr(1));
-  if (op_text == "-") {
-    std::stringstream in;
-    in << std::cin.rdbuf();
-    op_text = in.str();
-  }
-  Edit e;
-  auto refuse = [&](Code code, const std::string& message) {
-    Items items;
-    items.push_back({Diagnostic{code, Span{0, 1, 1, 1, 1}, message}, path});
-    return edit_result(false, false, path, e, items, a.json);
-  };
-  LJ op;
-  std::string why;
-  if (!parse_lj(op_text, op, why) || op.kind != LJ::Obj) return refuse(Code::MOL0805, "the op isn't a JSON object: " + why);
-  bool there = false;
-  std::string before = read_file(path, &there);
-  if (!there) return refuse(Code::MOL0805, "there's no level at " + path + ": write {\"schema\": \"molten-level@1\", \"size\": [64, 64]} there first");
-  Game game;
-  load_game(entry_for(a, path), path, game);
-  const Project* gp = game.loaded ? &game.project : nullptr;
-  const Palette* gens = &game.pal;
-  Chunks chunks{path, {}};
-  Level level;
-  std::vector<LevelProblem> had_problems = level_problems(before, chunks, gp, gens, &level);
-  if (!read_level(before, level, had_problems)) {
-    Items items = as_items(had_problems, path);
-    return edit_result(false, false, path, e, items, a.json);
-  }
-  apply(level, chunks, op, gens, e);
-  if (!e.error.empty()) return refuse(e.code, e.error);
-  std::string next = write_level(level);
-  // Checked as it would be written: a problem the level didn't have refuses it, and nothing is written.
-  std::set<std::string> had;
-  for (const auto& item : as_items(had_problems, path)) had.insert(key_of(item));
-  Items fresh;
-  for (const auto& item : as_items(level_problems(next, chunks, gp, gens), path)) {
-    if (had.count(key_of(item)) == 0) fresh.push_back(item);
-  }
-  if (!fresh.empty()) return edit_result(false, false, path, e, fresh, a.json);
-  // Chunks first, then the level that names them, each beside its old self and renamed over it.
-  for (const auto& [file, text] : chunks.overlay) {
-    std::error_code ec;
-    if (text) {
-      if (!write_beside(file, *text)) return refuse(Code::MOL0603, "couldn't write " + file);
-    } else {
-      fs::remove(file, ec);
-      for (fs::path dir = fs::path(file).parent_path(); fs::is_directory(dir, ec) && fs::is_empty(dir, ec) && dir.filename().string() != ""; dir = dir.parent_path()) {
-        fs::remove(dir, ec);
-        if (dir.filename().string().size() > 7 && dir.filename().string().rfind(".chunks") == dir.filename().string().size() - 7) break;
-      }
-    }
-  }
-  bool changed = next != before;
-  if (changed && !write_beside(path, next)) return refuse(Code::MOL0603, "couldn't write " + path + ", so it's as it was");
-  e.files.insert(e.files.begin(), path);
-  return edit_result(true, changed, path, e, {}, a.json);
-}
 
 int run_level_edit(const Args& a) {
   if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E]", a.json);
@@ -1717,6 +1658,66 @@ int run_level_palette(const Args& a) {
 
 }  // namespace
 
+int level_edit(const Args& a, const std::string& path, std::string op_text) {
+  if (op_text.size() > 1 && op_text[0] == '@') op_text = read_file(op_text.substr(1));
+  if (op_text == "-") {
+    std::stringstream in;
+    in << std::cin.rdbuf();
+    op_text = in.str();
+  }
+  Edit e;
+  auto refuse = [&](Code code, const std::string& message) {
+    Items items;
+    items.push_back({Diagnostic{code, Span{0, 1, 1, 1, 1}, message}, path});
+    return edit_result(false, false, path, e, items, a.json);
+  };
+  LJ op;
+  std::string why;
+  if (!parse_lj(op_text, op, why) || op.kind != LJ::Obj) return refuse(Code::MOL0805, "the op isn't a JSON object: " + why);
+  bool there = false;
+  std::string before = read_file(path, &there);
+  if (!there) return refuse(Code::MOL0805, "there's no level at " + path + ": write {\"schema\": \"molten-level@1\", \"size\": [64, 64]} there first");
+  Game game;
+  load_game(entry_for(a, path), path, game);
+  const Project* gp = game.loaded ? &game.project : nullptr;
+  const Palette* gens = &game.pal;
+  Chunks chunks{path, {}};
+  Level level;
+  std::vector<LevelProblem> had_problems = level_problems(before, chunks, gp, gens, &level);
+  if (!read_level(before, level, had_problems)) {
+    Items items = as_items(had_problems, path);
+    return edit_result(false, false, path, e, items, a.json);
+  }
+  apply(level, chunks, op, gens, e);
+  if (!e.error.empty()) return refuse(e.code, e.error);
+  std::string next = write_level(level);
+  // Checked as it would be written: a problem the level didn't have refuses it, and nothing is written.
+  std::set<std::string> had;
+  for (const auto& item : as_items(had_problems, path)) had.insert(key_of(item));
+  Items fresh;
+  for (const auto& item : as_items(level_problems(next, chunks, gp, gens), path)) {
+    if (had.count(key_of(item)) == 0) fresh.push_back(item);
+  }
+  if (!fresh.empty()) return edit_result(false, false, path, e, fresh, a.json);
+  // Chunks first, then the level that names them, each beside its old self and renamed over it.
+  for (const auto& [file, text] : chunks.overlay) {
+    std::error_code ec;
+    if (text) {
+      if (!write_beside(file, *text)) return refuse(Code::MOL0603, "couldn't write " + file);
+    } else {
+      fs::remove(file, ec);
+      for (fs::path dir = fs::path(file).parent_path(); fs::is_directory(dir, ec) && fs::is_empty(dir, ec) && dir.filename().string() != ""; dir = dir.parent_path()) {
+        fs::remove(dir, ec);
+        if (dir.filename().string().size() > 7 && dir.filename().string().rfind(".chunks") == dir.filename().string().size() - 7) break;
+      }
+    }
+  }
+  bool changed = next != before;
+  if (changed && !write_beside(path, next)) return refuse(Code::MOL0603, "couldn't write " + path + ", so it's as it was");
+  e.files.insert(e.files.begin(), path);
+  return edit_result(true, changed, path, e, {}, a.json);
+}
+
 // --- The run layer. ---
 
 namespace {
@@ -1750,7 +1751,7 @@ std::string level_kind_cpp(const Decl& kind) {
   return "{" + json_string(kind.name) + ", {" + c(k.key) + ", " + c(k.x) + ", " + c(k.y) + ", " + c(k.owner) + ", {" + fixed + "}}},";
 }
 
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds) {
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions) {
   std::string delim = "MOLLEVEL";
   while (text.find(")" + delim + "\"") != std::string::npos) delim += "_";
   std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
@@ -1761,12 +1762,26 @@ std::string level_runtime_cpp(const std::string& text, const std::vector<std::st
   for (const std::string& k : kinds) out += "    " + k + "\n";
   out += "  };\n  auto it = kinds.find(kind);\n  return it == kinds.end() ? nullptr : &it->second;\n}\n\n";
   out += "inline bool do_spawn(World& w, const std::string& name, const mol::Json& j);\n\n";
+  std::string check;
+  if (!regions.empty()) {
+    check = "  // The regions this build's triggers test, as built: a level whose regions differ takes a rebuild.\n  static const std::vector<std::pair<std::string, std::vector<double>>> built = {\n";
+    for (const BuiltRegion& r : regions) {
+      std::string ns;
+      for (const std::string& n : r.numbers) ns += (ns.empty() ? "" : ", ") + n;
+      check += "    {\"" + std::string(r.polygon ? "polygon " : "rect ") + r.name + "\", {" + ns + "}},\n";
+    }
+    check += "  };\n  const mol::Json& regions = level.at(\"regions\");\n  bool same = regions.items.size() == built.size();\n";
+    check += "  for (size_t i = 0; same && i < built.size(); i += 1) {\n    const mol::Json& r = regions.items[i];\n    const bool polygon = r.has(\"polygon\");\n";
+    check += "    std::vector<double> ns;\n    for (const mol::Json& p : r.at(polygon ? \"polygon\" : \"rect\").items) {\n      if (p.kind == mol::Json::Arr) {\n        for (const mol::Json& q : p.items) ns.push_back(q.number());\n      } else {\n        ns.push_back(p.number());\n      }\n    }\n";
+    check += "    same = built[i].first == std::string(polygon ? \"polygon \" : \"rect \") + r.at(\"name\").text && built[i].second == ns;\n  }\n";
+    check += "  if (!same) return \"its regions aren't the ones this build's region events test: a region change takes a rebuild\";\n";
+  }
   out += R"CPP(// Spawns each placed thing, in the level's order. With no world it only reads the level. Empty when it took it, else why not.
 inline std::string level_start(World* w, const std::string& text) {
   mol::JsonReader reader(text);
   mol::Json level = reader.value();
   if (reader.bad || level.at("schema").text != "molten-level@1") return "it isn't a molten-level@1 file";
-  std::vector<std::pair<std::string, mol::Json>> spawns;
+)CPP" + check + R"CPP(  std::vector<std::pair<std::string, mol::Json>> spawns;
   for (const mol::Json& t : level.at("things").items) {
     const std::string kind = t.at("kind").text, name = kind + " " + t.at("key").text;
     const LevelKind* k = level_kind(kind);
@@ -1820,11 +1835,25 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   out += "// A kind a level places: where its key, `at` and owner go, and its fixed-point fields with their fraction bits.\n";
   out += "const level_kinds$" + any + " = {\n" + table + "}\n\n";
   out += "// Spawns each placed thing, in the level's order. With no world it only reads the level. Empty when it took it, else why not.\n";
+  std::string check;
+  if (!project.built_regions.empty()) {
+    std::string built;
+    for (const BuiltRegion& r : project.built_regions) {
+      std::string ns;
+      for (const std::string& n : r.numbers) ns += (ns.empty() ? "" : ", ") + n;
+      built += std::string(built.empty() ? "" : ", ") + "[" + json_string(std::string(r.polygon ? "polygon " : "rect ") + r.name) + ", [" + ns + "]]";
+    }
+    check = "  // The regions this build's triggers test, as built: a level whose regions differ takes a rebuild.\n  const built = [" + built + "]\n";
+    check += "  const regions = level.regions ?? []\n  let same = regions.length === built.length\n";
+    check += "  for (let i = 0; same && i < built.length; i += 1) {\n    const r = regions[i]\n    const polygon = r.polygon !== undefined && r.polygon !== null\n";
+    check += "    const ns = (polygon ? r.polygon : r.rect ?? []).flat()\n    same = built[i][0] === (polygon ? 'polygon ' : 'rect ') + r.name && ns.length === built[i][1].length && ns.every((n" + any + ", j" + any + ") => n === built[i][1][j])\n  }\n";
+    check += "  if (!same) return \"its regions aren't the ones this build's region events test: a region change takes a rebuild\"\n";
+  }
   out += "export function level_start(w" + any + ", text" + any + ")" + (typed ? ": string" : "") + " {\n";
   out += R"TS(  let level
   try { level = JSON.parse(text) } catch { return "it isn't a molten-level@1 file" }
   if (level === null || typeof level !== 'object' || level.schema !== 'molten-level@1') return "it isn't a molten-level@1 file"
-  const spawns = []
+)TS" + check + R"TS(  const spawns = []
   for (const t of level.things ?? []) {
     const name = t.kind + ' ' + String(t.key)
     const k = Object.hasOwn(level_kinds$, t.kind) ? level_kinds$[t.kind] : undefined

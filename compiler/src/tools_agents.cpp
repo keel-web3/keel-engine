@@ -40,12 +40,12 @@ const Bad kBad[] = {
 
 const char kTop[] = R"(# Molten, for agents
 
-Molten is a game language: tables of things, rules on a fixed tick, art from a seed. You change `.mol` files. Don't read the compiler or its C++: every question below has a command. `--json` gives the whole answer.
+Molten is a game language: tables of things, rules on a fixed tick, art from a seed. You change `.mol` files. Don't read the compiler: every question below has a command. `--json` gives the whole answer.
 
 ## The loop
 
-1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says it's wrong, pin the report in a new file beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' [--frame N] --save NAME.replay.json` then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `"expect":[{"see":"PATH","pixels":"HEX"}]` to the file, and mark it the same way. `see` also gives the bounds, in the model's units.
-2. `molten why 'Ship.heat' --replay RUN --frame 300 --row 1` gives the chain behind a value with real numbers, who writes it, and what each fn got and worked out on that frame: `--into FN` opens one, `--depth N` goes deeper. `why Ship.design --replay RUN --row 1` shows the fns that made its art. `see Ship.heat --replay RUN` graphs a value. Find the first frame it goes wrong.
+1. Reproduce. `molten replay RUN.run.json`. If it holds but the report says it's wrong, pin it beside the entry: `molten replay RUN.run.json --expect 'Ship[2].shield=4200' [--frame N] --save NAME.replay.json` then `molten replay NAME.replay.json --mark-fail`. For art: `molten step ENTRY --ticks 1 --save NAME.replay.json`, add `"expect":[{"see":"PATH","pixels":"HEX"}]` to the file, and mark it the same way. `see` gives bounds too, in model units.
+2. `molten why 'Ship.heat' --replay RUN --frame 300 --row 1` gives the chain behind a value with real numbers, who writes it, and what each fn got and made on that frame: `--into FN` opens one, `--depth N` goes deeper. `why Ship.design --replay RUN --row 1` shows the fns that made its art. `see Ship.heat --replay RUN` graphs a value. Find the first frame it goes wrong.
 3. Which number? Don't guess, and don't edit. `molten try 'Ship[1].speed=214.6' --replay RUN --frame 300` tries every number in the build and says which give that value. For art: `molten try 'ship(seed: 7, role: fighter).fin' --pixels HEX`. `--set NUMBER=VALUE` plays one change: NUMBER is a const or `flight.mol:21:26`.
 4. `molten impact PATH` before you change a shared thing. `molten check ENTRY` after every edit. Quote paths: `'Ship[1]'`.
 5. `molten test ENTRY` must pass, and it fails with no replay. Edit a replay after marking it and it needs `--update`. After a change you meant, `replay RUN --update` restamps the old run's digest.
@@ -82,6 +82,7 @@ Paths: `Ship`, `Ship.heat`, `Ship[2].flight.at`, `ship(seed: 7, role: fighter).g
 | `fit ENTRY --target T [--budget N]` | kept, lowered, dropped, real costs |
 | `build --target T ENTRY -o DIR [--replay R]` | a ROM of its class's cut |
 | `level check|edit|palette` | a map, undoable edits, what to place |
+| `triggers|graph|edit ENTRY` | triggers, the logic graph, undoable edits |
 | `activity post KIND TEXT` | tell the editor: start, step, blocked, done |
 
 A run file: `{"schema":"molten-replay@1","entry":"ship.mol","seed":7,"frames":600,"inputs":[...],"expect":[...]}`. An input lands before its frame: `{"frame":10,"set":"input.fire","value":true}`, `{"frame":10,"send":"hit","to":3,"value":{...}}`, `{"frame":0,"spawn":"Ship","value":{...}}`, `{"frame":5,"action":"game.undock","value":{}}`. An expect: `{"frame":600,"path":"Ship[1].shield","equals":4200}`, or `atLeast`, `atMost`. A stub the engine owns goes in `ENTRY.host.hpp` beside the entry.
@@ -128,7 +129,7 @@ core kind Ship {                  // a table, at a level: core, faithful, close,
 - `T?` is optional: `none`, `if x != none`.
 - Every `int` and `real` has a range: `int in 0..1000` (`wraps`, `saturates`, `exact`), `real in -8..8 step 1/256`; writes must fit. `u8`..`i64` wrap. A lossy conversion says how: `u8(x, clamp)`. `div` and `rem` are whole.
 - `every 6` on a rule runs it each 6th tick. `tick` is the clock, and `TICK` ticks make a second. `input.fire` and `input.stick` are the player's.
-- `recipe r(seed: u32) { part hull = ... tag armour }` is art from a key. `shader f(a: i32) -> i32 level 2 { }` is checked for the render levels: 1 is exact maths, 2 and 3 whole numbers.
+- `recipe r(seed: u32) { part hull = ... tag armour }` is art from a key. `shader f(a: i32) -> i32 level 2 { }` has render levels: 1 is exact maths, 2 and 3 whole.
 
 ## Errors you'll hit
 

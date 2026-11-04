@@ -410,7 +410,8 @@ std::string format_header(const Decl& d) {
     case DK::Rule:
       return "rule " + d.name + (d.paused ? " paused" : "") + (d.every ? " every " + format_expr(*d.every) : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
     case DK::On:
-      return "on " + d.name + params;
+      return "on " + d.name + (d.region.empty() ? params : "(region " + d.region + ")") + (d.trigger_name.empty() ? "" : " trigger " + d.trigger_name) +
+             (d.trigger_folder.empty() ? "" : " folder " + d.trigger_folder) + (d.trigger_off ? " off" : "") + (d.cond ? " when " + format_expr(*d.cond) : "");
     case DK::Draw:
       return std::string("draw ") + (d.draw_space ? "space " : "") + format_expr(*d.value) + clause_text(d);
     case DK::Show:
