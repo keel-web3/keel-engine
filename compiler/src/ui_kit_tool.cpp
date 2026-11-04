@@ -3,6 +3,7 @@
 // digest and preview PNG, cached by the kit's key), the kit's assets and what each class keeps of it for `support`.
 // The recipe itself is ui_kit.hpp, which molten_ui.hpp carries too.
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -28,6 +29,12 @@ namespace {
 
 const int64_t kThemeDefaults[19] = {0xe8eef6, 0x93a1b5, 0x161d2a, 0x25324a, 0xffb347, 0x6fdc8c, 0xff6b6b, 0x3a4a66, 0xa0000000, 8, 12, 6, 2, 22, 34, 16, 0, 0, 0};
 const char* const kRecipe = "keel/ui:kit";
+
+int recipe_version(const std::string& text) {
+  int version = 0;
+  const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), version);
+  return ec == std::errc{} && end == text.data() + text.size() && version > 0 ? version : 0;
+}
 
 int latest_version() {
   int v = 0;
@@ -101,14 +108,14 @@ void check_ui_kit(Project& project, Diagnostics& diags) {
     if (!mol_kit::makes(p.version)) diags.add(Code::MOL0807, at, "the theme's kit is keel/ui:kit version " + std::to_string(p.version) + ", and this molten makes version " + makes);
     return;
   }
-  const int current = std::atoi(gen->version.c_str());
+  const int current = recipe_version(gen->version);
   const int want = p.pinned ? p.version : current;
   if (want == current) {
     if (!mol_kit::makes(current)) diags.add(Code::MOL0807, at, "the catalog's keel/ui:kit is version " + gen->version + ", and this molten makes version " + makes + ": build with a molten that makes it, or pin `version = " + std::to_string(latest_version()) + "`");
     return;
   }
   bool kept = false;
-  for (const GenKept& k : gen->kept) kept = kept || std::atoi(k.version.c_str()) == want;
+  for (const GenKept& k : gen->kept) kept = kept || recipe_version(k.version) == want;
   if (!kept || !mol_kit::makes(want)) {
     diags.add(Code::MOL0807, at, "the theme's kit is keel/ui:kit version " + std::to_string(want) + ", which neither the catalog (" + gen->version + ") nor " + gen->manifest + "'s \"kept\" has, so nothing can make it: `version = " + gen->version + "` moves it");
     return;
@@ -415,7 +422,7 @@ int run_ui(const Args& a) {
     if (v < 1 || v > std::numeric_limits<int>::max()) return tool_error(Code::MOL1201, entry, "--version is 1 to 2147483647", a.json);
     p.version = int(v), p.pinned = true;
   }
-  else if (!p.pinned && !current.empty()) p.version = std::atoi(current.c_str());
+  else if (!p.pinned && !current.empty()) p.version = recipe_version(current);
   if (!mol_kit::makes(p.version)) {
     std::string makes;
     for (int v : mol_kit::kVersions) makes += (makes.empty() ? "" : ", ") + std::to_string(v);

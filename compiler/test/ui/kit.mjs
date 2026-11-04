@@ -173,4 +173,28 @@ export default async function kit({ bin, scratch, check, compiler, here }) {
   check('kit: support says nine-slice on vector targets, with the kit\'s digest', kitOf('steam-mac')?.form === 'nine-slice' && kitOf('browser')?.form === 'nine-slice' && kitOf('steam-mac')?.digest === first?.digest && kitOf('steam-mac')?.lowered === true, JSON.stringify(kitOf('steam-mac')))
   check('kit: tiles on tiles-8, counted, with what they drop', kitOf('gbc')?.form === 'tiles' && kitOf('gbc').grid === 8 && kitOf('gbc').tiles > 4 && kitOf('gbc').drops.includes('glow') && kitOf('gbc').lowered === false, JSON.stringify(kitOf('gbc')))
   check('kit: a baked nine-slice on early-3d', kitOf('n64')?.form === 'nine-slice' && kitOf('n64').lowered === false && /baked/.test(kitOf('n64').bitmap ?? ''), JSON.stringify(kitOf('n64')))
+
+  // Catalog and kept pins must not narrow an unsupported version to a supported one.
+  const generatorFile = join(main, 'packages/ui/generators.json')
+  const generatorText = readFileSync(generatorFile, 'utf8')
+  for (const version of ['4294967297', '1-extra']) {
+    const manifest = JSON.parse(generatorText)
+    manifest.generators[0].version = version
+    writeFileSync(generatorFile, JSON.stringify(manifest))
+    for (const command of [['check', 'hangar.mol'], ['ui', 'kit', 'hangar.mol']]) {
+      const result = run(main, ...command, '--json')
+      check(`kit: ${command[0]} refuses catalog version ${version} without narrowing`, result.status !== 0 && json(result)?.diagnostics?.some((d) => d.code === 'MOL0807' && d.severity === 'error'), result.stdout)
+    }
+  }
+  const entry = join(main, 'hangar.mol'), entryText = readFileSync(entry, 'utf8')
+  const manifest = JSON.parse(generatorText)
+  manifest.generators[0].version = '2'
+  manifest.generators[0].kept = [{ version: '4294967297' }]
+  writeFileSync(generatorFile, JSON.stringify(manifest))
+  writeFileSync(entry, entryText.replace('kit = scifi', 'kit = scifi\n  version = 1'))
+  const kept = run(main, 'check', 'hangar.mol', '--json')
+  check('kit: a wrapped kept version cannot authorize the saved version', kept.status !== 0 && json(kept)?.diagnostics?.some((d) => d.code === 'MOL0807' && d.severity === 'error'), kept.stdout)
+  writeFileSync(generatorFile, generatorText)
+  writeFileSync(entry, entryText)
+
 }
