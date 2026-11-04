@@ -437,6 +437,9 @@ ipcMain.handle('tester-folder-open', async (_e, id, file) => {
 ipcMain.handle('play-tapes', () => play.tapes())
 ipcMain.handle('play-tape-save', () => play.saveTape())
 ipcMain.handle('play-tape-open', (_e, name) => play.openTape(name))
+ipcMain.handle('play-moments', () => play.moments())
+ipcMain.handle('play-moment-keep', () => play.keepMoment())
+ipcMain.handle('play-moment-open', (_e, name) => play.openMoment(name))
 ipcMain.handle('core-pid', () => coreFile(core.project)?.pid)
 // Chooses a project folder with the system's own dialog.
 ipcMain.handle('project-pick', async () => {

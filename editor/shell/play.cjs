@@ -570,6 +570,34 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
     return { ok: true }
   }
 
+  // A moment worth coming back to: a saved tape and a tick on it, kept in tapes/moments.json by name.
+  const momentsFile = () => path.join(tapeDir(), 'moments.json')
+  const moments = () => { try { return JSON.parse(fs.readFileSync(momentsFile(), 'utf8')) } catch { return [] } }
+  async function keepMoment() {
+    if (!running?.until) return { error: 'Play inside the editor first' }
+    const tick = tickOf(running.frames)
+    const saved = running.until(/^(Saved|Couldn't save) the tape/)
+    const s = saveTape()
+    if (s.error) return s
+    if (!/^Saved the tape/.test(await saved)) return { error: 'the game didn\'t save its tape' }
+    const name = `${s.name} at tick ${tick}`
+    fs.writeFileSync(momentsFile(), JSON.stringify([...moments().filter((m) => m.name !== name), { name, tape: s.name, tick }], null, 2) + '\n')
+    return { ok: true, name }
+  }
+  /** Opens the moment's tape, paused, then goes to its tick once the tape is in. */
+  async function openMoment(name) {
+    const m = moments().find((x) => x.name === name)
+    if (!m) return { error: `No moment called ${name}` }
+    if (!running?.until) return { error: 'Play inside the editor first' }
+    const opened = running.until(/^(Opened|Couldn't open) the tape/, 30000)
+    running.send('p 1')
+    const r = openTape(m.tape)
+    if (r.error) return r
+    if (!/^Opened/.test(await opened)) return { error: `the game didn't take the tape ${m.tape}` }
+    running.send(`g ${m.tick}`)
+    return { ok: true, tick: m.tick }
+  }
+
   /** The target that plays inside the editor: the project's default if it can, else the first desktop one. */
   async function inEditorTarget() {
     if (process.platform !== 'darwin') return null
@@ -627,7 +655,7 @@ function makePlay({ BrowserWindow, moltenExe, examples, userData, project, tell,
   const forget = () => { list = null }
   const setPrivate = (dir) => { privateFolder = dir || ''; list = null }
 
-  return { targets, art, set, start, stop, apply: () => (running?.app ? apply(running.id, entryFile(read())) : { error: 'Only a game playing inside the editor takes changes as it runs' }), watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
+  return { targets, art, set, start, stop, apply: () => (running?.app ? apply(running.id, entryFile(read())) : { error: 'Only a game playing inside the editor takes changes as it runs' }), watch, live, snapshot, support, defaultReplay, install, openGame, forget, setPrivate, privateDir, molten, moltenExe, manifest, moltenEnv, entryFile: () => entryFile(read()), keyOf, examples, devices: (fresh) => phones.devices(fresh), tapes, saveTape, openTape, moments, keepMoment, openMoment, input: (line) => running?.send?.(line), window: () => running?.window ?? null }
 }
 
 module.exports = { makePlay }
