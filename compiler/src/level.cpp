@@ -2274,7 +2274,54 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     e.inverse = obj({{"op", str("put")}, {"thing", before_burn}});
     return;
   }
-  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade, pin, seed, lock, unlock, burn, put and batch; \"" + name + "\" isn't one");
+  if (name == "set-spawn") {
+    // A spawn rule, changed: a placed thing's own (a dynamic burn gave it one, or it was placed with one), or a kind
+    // generator's, which its rows spawn by: its region, or its point ("at") and radius, or the whole map, and apart. The
+    // inverse is the rule it had, so the level goes back byte for byte. The level is checked after, as every op's is: a rule
+    // that gives the thing no spot (MOL0809) is refused.
+    if (!known({"op", "kind", "key", "id", "spawn"})) return;
+    const LJ* rule = field(op, "spawn");
+    const char* forms = "{\"region\"}, {\"anchor\": {\"kind\", \"key\"}, \"radius\" or \"offset\"}, {\"point\", \"radius\"}, {\"player\", \"radius\"} or {} for the whole map, each with \"apart\"";
+    if (rule == nullptr || rule->kind != LJ::Obj) return fail(std::string("set-spawn takes its \"spawn\" rule: ") + forms);
+    for (const auto& f : rule->fields) {
+      if (f.first != "region" && f.first != "anchor" && f.first != "radius" && f.first != "offset" && f.first != "point" && f.first != "player" && f.first != "apart")
+        return fail("a spawn rule takes no \"" + f.first + "\": it's " + forms);
+    }
+    LJ now = *rule;
+    sort_fields(now.fields);
+    if (on_gen) {
+      if (key != nullptr) return fail("generator " + id + "'s rows spawn by its rule: set-spawn the generator, with no \"key\", or burn the row dynamic to give it a rule of its own");
+      if (LevelGen* c = catalog_gen()) return fail("generator " + id + " is the catalog's " + c->gen + ": it has no spawn rule, it's placed over its region or at its point: set-field region or at");
+      LevelGen* g = kind_gen();
+      if (g == nullptr) return;
+      if (rule->find("anchor") != nullptr || rule->find("player") != nullptr || rule->find("offset") != nullptr)
+        return fail("generator " + id + "'s rows spawn in a region, about a point with a radius, or over the whole map: an anchor or a player's start is a placed thing's rule");
+      const LJ* region = rule->find("region");
+      if (region != nullptr && region->kind != LJ::Str) return fail("a spawn rule's \"region\" is a region's name");
+      // The rule it has now, from where it's placed: each field only when it's there, so the inverse puts back these bytes.
+      std::vector<std::pair<std::string, LJ>> had;
+      if (g->apart.kind != LJ::Null) had.emplace_back("apart", g->apart);
+      if (g->at.kind != LJ::Null) had.emplace_back("point", g->at);
+      if (g->radius.kind != LJ::Null) had.emplace_back("radius", g->radius);
+      if (!g->region.empty()) had.emplace_back("region", str(g->region));
+      const auto of = [&](const char* n) { const LJ* v = rule->find(n); return v != nullptr ? *v : LJ{}; };
+      g->region = region != nullptr ? region->text : "";
+      g->at = of("point"), g->radius = of("radius"), g->apart = of("apart");
+      e.op = obj({{"op", str("set-spawn")}, {"id", str(id)}, {"spawn", now}});
+      e.inverse = obj({{"op", str("set-spawn")}, {"id", str(id)}, {"spawn", obj(had)}});
+      return;
+    }
+    if (kind == nullptr || key == nullptr) return fail("set-spawn names a placed thing by \"kind\" and \"key\", or a generator of the game's own kinds by \"id\"");
+    LevelThing* t = find_thing();
+    if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
+    if (t->spawn.kind == LJ::Null)
+      return fail(t->kind + " " + t->key.text + " is placed at " + write_lj(t->at) + ", with no spawn rule: burn it dynamic to give it one (burn thing:" + t->kind + ":" + t->key.text + " dynamic RULE)");
+    e.op = obj({{"op", str("set-spawn")}, {"kind", *kind}, {"key", *key}, {"spawn", now}});
+    e.inverse = obj({{"op", str("set-spawn")}, {"kind", *kind}, {"key", *key}, {"spawn", t->spawn}});
+    t->spawn = now;
+    return;
+  }
+  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade, pin, seed, lock, unlock, burn, set-spawn, put and batch; \"" + name + "\" isn't one");
 }
 
 bool write_beside(const std::string& path, const std::string& text) {
@@ -2318,7 +2365,8 @@ int edit_result(bool ok, bool changed, const std::string& level, const Edit& e, 
 
 
 // The short forms the editor calls, each the JSON op it stands for (EU):
-//   lock ID | unlock ID | burn ID static | burn ID dynamic [RULE] | seed N|none
+//   lock ID | unlock ID | burn ID static | burn ID dynamic [RULE] | spawn ID RULE | seed N|none
+// `spawn ID RULE` is set-spawn: a dynamic thing's rule, or a kind generator's (gen:ID).
 // ID is gen:ID (every row), gen:ID:KEY (one row), or thing:KIND:KEY (KIND:KEY too). RULE is a spawn rule:
 //   map | region:NAME | anchor:KIND:KEY@R | anchor:KIND:KEY+DX,DY | point:X,Y@R | player:ID@R, then ~D for apart.
 // Empty with `why` set when it isn't one.
@@ -2385,18 +2433,24 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
     if (w.size() == 4 && r.empty()) return "";
     return "{\"op\": \"burn\", \"mode\": \"" + w[2] + "\", " + t + (r.empty() ? "" : ", \"spawn\": " + r) + "}";
   }
-  why = "the short forms are lock ID, unlock ID, burn ID static, burn ID dynamic [RULE] and seed N|none";
+  if (verb == "spawn" && w.size() == 3) {
+    std::string t = target(w[1]);
+    if (t.empty()) return "";
+    std::string r = rule(w[2]);
+    return r.empty() ? "" : "{\"op\": \"set-spawn\", " + t + ", \"spawn\": " + r + "}";
+  }
+  why = "the short forms are lock ID, unlock ID, burn ID static, burn ID dynamic [RULE], spawn ID RULE and seed N|none";
   return "";
 }
 
 int run_level_edit(const Args& a) {
-  if (a.plain.size() >= 4 && (a.plain[2] == "lock" || a.plain[2] == "unlock" || a.plain[2] == "burn" || a.plain[2] == "seed")) {
+  if (a.plain.size() >= 4 && (a.plain[2] == "lock" || a.plain[2] == "unlock" || a.plain[2] == "burn" || a.plain[2] == "spawn" || a.plain[2] == "seed")) {
     std::string why;
     std::string op = short_op(std::vector<std::string>(a.plain.begin() + 2, a.plain.end()), why);
     if (op.empty()) return tool_error(Code::MOL0805, a.plain[1], why, a.json);
     return level_edit(a, a.plain[1], op);
   }
-  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E], or a short form: lock ID, unlock ID, burn ID static, burn ID dynamic [RULE], seed N|none", a.json);
+  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E], or a short form: lock ID, unlock ID, burn ID static, burn ID dynamic [RULE], spawn ID RULE, seed N|none", a.json);
   return level_edit(a, a.plain[1], a.plain[2]);
 }
 

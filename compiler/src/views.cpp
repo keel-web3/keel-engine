@@ -200,6 +200,13 @@ inline const std::map<std::string, LevelOrigin>& level_origins() {
       o.detail += ", \"gen\": " + mol::text_json(gen->at("id").text) + ", \"version\": " + (version.kind == mol::Json::Str ? mol::text_json(version.text) : std::string("\"molten-spawn@1\"")) +
                   ", \"seed\": " + scene_seed + ", \"genSeed\": " + level_json(gen->at("seed"));
       if (!locked) {
+        // The rule its rows spawn by (set-spawn changes it): the generator's region, or point and radius, and apart.
+        std::string rule;
+        for (const auto& [name, field] : {std::pair<const char*, const char*>{"apart", "apart"}, {"point", "at"}, {"radius", "radius"}, {"region", "region"}}) {
+          const mol::Json& v = gen->at(field);
+          if (v.kind != mol::Json::Null) rule += (rule.empty() ? "" : ", ") + mol::text_json(name) + ": " + level_json(v);
+        }
+        o.detail += ", \"spawn\": {" + rule + "}";
         fields_at = "params.";
         for (const auto& [name, value] : gen->at("params").fields) params.emplace_back(name, &value);
       }
