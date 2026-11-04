@@ -124,7 +124,7 @@ class Lowering {
     std::string source = base_name(project_.files[module_.file].path);
     source_ = source;
     for (DeclP& d : module_.decls) {
-      if (d.get() == project_.level_decl && !project_.level_text.empty()) world_.level = true, world_.level_text = project_.level_text, world_.level_regions = project_.built_regions;
+      if (d.get() == project_.level_decl && !project_.level_text.empty()) world_.level = true, world_.level_text = project_.level_text, world_.level_path = project_.level_path, world_.level_regions = project_.built_regions;
     }
     for (DeclP& d : module_.decls) {
       if (!kept(*d)) continue;
@@ -2533,10 +2533,13 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.faces) out += "  " + line + "\n";
   }
-  out += "  w.tick += 1;\n}\n\n// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
+  bool shapes = false;
+  for (Module* m : order) shapes = shapes || (lowered[m].world.level && shapes_level(lowered[m].world.level_text));
+  out += "  w.tick += 1;\n}\n\n" + std::string(shapes ? kWorldShapesCpp : "") + "// What this frame draws and shows.\ninline void draw(const World& w) {\n  (void)w;\n";
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.draws) out += "  " + line + "\n";
   }
+  if (shapes) out += "  if (level_draw_shape != nullptr) {\n    for (const LevelShape& s : level_shapes()) level_draw_shape(s.key, s.at, s.node);\n  }\n";
   return out + "}\n\n}  // namespace molten_world\n";
 }
 
@@ -2582,16 +2585,16 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
     for (const std::string& line : lowered[m].world.always) out += "  " + line + "\n";
   }
   // A game with a level: its placed things spawn first, then `event begin` runs.
-  std::string level_text;
+  std::string level_text, level_path;
   std::vector<std::string> level_kinds;
   std::vector<BuiltRegion> level_regions;
   bool level = false;
   for (Module* m : order) {
-    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_regions = lowered[m].world.level_regions;
+    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions;
     level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
   }
   out += "}\n\n";
-  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions);
+  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path);
   out += std::string("// The run's seed, to whatever handles `event begin`.\ninline void begin(World& w, uint32_t seed) {\n  (void)w;\n  (void)seed;\n") + (level ? "  level_start(&w, level_text());\n" : "");
   for (Module* m : order) {
     if (!lowered[m].world.begin.empty()) out += "  " + lowered[m].world.begin + "\n";

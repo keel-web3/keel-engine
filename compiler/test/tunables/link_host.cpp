@@ -13,6 +13,7 @@
 //   record on|off recording, and the host's line. Off unless the build's molten.json says "record": true, or --record
 //   seed N        the scene seed (or random, reroll), and the host's line: a fresh start from tick 0 with it
 //   level FILE    keel_level, for a build with a level, and its line; the next g plays it from tick 0
+//   draw          (stand-in only) one frame's draw: `shape KEY at X Y Z NODE` for each level shape, then `drawn N`
 //   h             (stand-in only) `held COUNT every K bytes B at T,T,...`: the states held now
 // Every tick is one with no input, as a fresh Play is until a key goes down. A start.json beside the build gives tick 0's
 // inputs, as the host's start.json does.
@@ -198,6 +199,21 @@ int main(int argc, char** argv) {
         std::printf("source %s\n", keel_tune_source());
         if (!played.empty()) std::printf("proof false\n");
       }
+    } else if (kind == "draw") {
+      // (stand-in only) a frame's draw, and each level shape it hands the app: `shape KEY at X Y Z NODE`, then `drawn N`.
+#ifdef MOLTEN_LEVEL_SHAPES
+      static int drawn = 0;
+      drawn = 0;
+      molten_world::level_draw_shape = [](const std::string& key, const mol::Vec3& p, const std::string& node) {
+        std::printf("shape %s at %g %g %g %s\n", key.c_str(), p.x, p.y, p.z, node.c_str());
+        drawn += 1;
+      };
+      molten_world::draw(game.w);
+      std::printf("drawn %d\n", drawn);
+#else
+      molten_world::draw(game.w);
+      std::printf("drawn 0\n");
+#endif
     } else if (kind == "h") {
       std::string ticks;
       for (long long t = 0; t <= length; t += 1) {

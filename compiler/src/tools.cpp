@@ -172,7 +172,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     main_text += "#include \"molten_tune_link.hpp\"\n";
     // A game with a level takes `level FILE` too.
     if (project.level_decl != nullptr && !project.level_text.empty()) {
-      files["molten_level_link.hpp"] = kLevelLinkCpp;
+      files["molten_level_link.hpp"] = std::string(kLevelLinkCpp) + (scene_level(project.level_text) ? kSceneLinkCpp : "");
       main_text += "#include \"molten_level_link.hpp\"\n";
     }
     // And its saved states, which read the game, so they go after it.

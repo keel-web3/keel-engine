@@ -107,6 +107,7 @@ struct WorldParts {
   std::string box_name;
   bool level = false;                    // The game's `level` line is in this module, and project.level_text is its text.
   std::string level_text;
+  std::string level_path;
   std::vector<std::string> level_kinds;  // level_kind_cpp of each kind this module can spawn.
   std::vector<BuiltRegion> level_regions;  // The regions its triggers test, from project.built_regions.
 };

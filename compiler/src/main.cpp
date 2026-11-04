@@ -136,7 +136,12 @@ static const char* const kHelp =
     "                                           generators and biomes, and its chunk digests; E defaults to molten.json's entry\n"
     "molten level edit LEVEL OP [--entry E] [--json]   one op, as JSON (or @FILE, or - for stdin): place, move, delete, set-field,\n"
     "                                           region, layer or paint. One undo step: it answers with the op that undoes it, is\n"
-    "                                           refused when it brings a new problem, and writes nothing then\n"
+    "                                           refused when it brings a new problem, and writes nothing then. The scene's ops: seed,\n"
+    "                                           lock, unlock, burn (static or dynamic), put and batch; short forms: lock ID, unlock ID,\n"
+    "                                           burn ID static, burn ID dynamic [RULE], seed N|none. ID is gen:ID, gen:ID:KEY or\n"
+    "                                           thing:KIND:KEY; RULE map, region:NAME, anchor:KIND:KEY@R, anchor:KIND:KEY+DX,DY,\n"
+    "                                           point:X,Y@R or player:ID@R, then ~D for apart. A thing of kind \"shape\" is an\n"
+    "                                           editor's shape: {\"node\": a packages/shapes node}, handed to the app each frame\n"
     "molten level palette [--entry E] [--json]  what a level can place: the catalog's generators by biome and category, with\n"
     "                                           their params, and the game's kinds with their fields\n"
     "molten level upgrade [LEVEL] [--gen ID] [--entry E] [--json]   each placed generator pinned to an older version (or ID's),\n"
@@ -148,15 +153,15 @@ static const char* const kHelp =
     "                                           it: add-trigger, remove-trigger, set-trigger, add-condition, set-condition,\n"
     "                                           remove-condition, add-action, remove-action, set-argument, connect, disconnect,\n"
     "                                           and the level ops, sent to the game's level\n"
+    "molten assets [ENTRY] [--thumbnail ID] [--json]   what the editor's asset browser lists, molten-assets@1: recipes, parts,\n"
+    "                                           the catalog's generators, files and the level's things, each with an id, kind, file:line\n"
+    "                                           and a thumbnail path. --thumbnail ID draws that one (molten see, iso), lazily, into\n"
+    "                                           KEEL_THUMBS_DIR or ~/.keel/thumbs, named by a hash of the source\n"
     "molten graph [ENTRY] [--json]              the logic graph: kinds, states, flows (screens), rules, ons and actions by id, with\n"
     "                                           their spans, and the reads, writes, spawns, sends and transitions between them\n";
 
 Args parse_args(int argc, char** argv) {
   Args a;
-    "molten assets [ENTRY] [--thumbnail ID] [--json]   what the editor's asset browser lists, molten-assets@1: recipes, parts,\n"
-    "                                           the catalog's generators, files and the level's things, each with an id, kind, file:line\n"
-    "                                           and a thumbnail path. --thumbnail ID draws that one (molten see, iso), lazily, into\n"
-    "                                           KEEL_THUMBS_DIR or ~/.keel/thumbs, named by a hash of the source\n"
   for (int i = 2; i < argc; i += 1) {
     std::string s = argv[i];
     if (s == "--json") a.json = true;
@@ -880,12 +885,12 @@ static int molten_main(int argc, char** argv) {
   if (command == "triggers") return run_triggers(args);
   if (command == "edit") return run_edit(args);
   if (command == "graph") return run_graph(args);
+  if (command == "assets") return run_assets(args);
   return usage("unknown command " + command, args.json);
 }
 
 // Each command that changes files says so in the activity log, the one place the editor follows agents (M14).
 int main(int argc, char** argv) {
-  if (command == "assets") return run_assets(args);
   if (argc >= 2 && std::strcmp(argv[1], "activity") == 0) return molten::run_activity(argc, argv);
   int code = molten_main(argc, argv);
   molten::activity_after(argc, argv, code);

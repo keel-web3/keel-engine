@@ -138,4 +138,163 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const plain = arun('assets', '--json')
     check('assets: with no entry it takes molten.json\'s', json(plain)?.assets?.length === listed.assets.length, plain.stdout.slice(0, 300) + plain.stderr)
   }
+
+  // --- The scene: a seed, kind generators, lock, burn and spawn rules; and the editor's shapes. ---
+  {
+    const dir = join(root, 'field')
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'field.mol'), ['module field', '', 'level "field.level.json"', '', 'kind Crate {', '  key id: u32', '  in x: i32', '  in y: i32', '  in hp: u8', '  var age: u32 = 0', '', '  rule grow {', '    age = age + 1', '  }', '}', ''].join('\n'))
+    const level = join(dir, 'field.level.json')
+    const start = {
+      schema: 'molten-level@1', size: [32, 32], seed: 7,
+      players: [{ id: 1, name: 'one', start: [28, 4] }],
+      things: [
+        { kind: 'Crate', key: 1, at: [2, 2], fields: { hp: 3 } },
+        { kind: 'Crate', key: 50, fields: { hp: 1 }, spawn: { anchor: { kind: 'Crate', key: 1 }, radius: 4 } },
+        { kind: 'Crate', key: 60, fields: { hp: 2 }, spawn: { player: 1, radius: 3 } },
+        { kind: 'shape', key: 'tower', at: [5, 5], fields: { node: { shape: 'box', params: { x: 1 } } } },
+      ],
+      gens: [{ id: 'crates', gen: 'Crate', seed: 3, count: 5, key: 10, region: 'yard', apart: 2, params: { hp: { range: [1, 9] } } }],
+      regions: [{ name: 'yard', rect: [8, 8, 24, 24] }],
+    }
+    writeFileSync(level, JSON.stringify(start, null, 2) + '\n')
+    const senv = { ...env, KEEL_CATALOG: '' }
+    const srun = (...a) => spawnSync(bin, a, { encoding: 'utf8', cwd: dir, env: senv })
+    const edit = (op) => json(srun('level', 'edit', 'field.level.json', ...(typeof op === 'string' ? [op] : Array.isArray(op) ? op : [JSON.stringify(op)]), '--entry', 'field.mol', '--json'))
+    const text = () => readFileSync(level, 'utf8')
+    const rows = () => {
+      const snap = json(srun('snapshot', 'field.mol', '--json'))
+      const c = snap?.tables?.find((t) => t.name === 'Crate')?.columns
+      return c ? Object.fromEntries(c.id.map((id, i) => [id, [c.x[i], c.y[i], c.hp[i]]])) : null
+    }
+    const digestOf = (engine, seed = 1) => {
+      writeFileSync(join(dir, 'r.replay.json'), JSON.stringify({ schema: 'molten-replay@1', entry: 'field.mol', seed, frames: 30, inputs: [] }))
+      return json(srun('replay', 'r.replay.json', '--json', ...(engine === 'ts' ? ['--engine', 'ts'] : [])))?.digest ?? null
+    }
+    const checked = json(srun('level', 'check', 'field.level.json', '--entry', 'field.mol', '--json'))
+    check('scene: a level with a seed, a kind generator, spawn rules and a shape checks', checked?.ok === true, JSON.stringify(checked))
+    const first = edit({ op: 'seed', seed: 7 })
+    check('scene: an edit writes it canonical, the seed after the size', first?.ok === true && /"size": \[32, 32\],\n  "seed": 7,\n/.test(text()), JSON.stringify(first) + text().slice(0, 200))
+    const canon = text()
+    // The same seed, the same digest in both engines; another seed, another digest.
+    const bySeed = {}
+    for (const seed of [7, 8, 9]) {
+      edit({ op: 'seed', seed })
+      bySeed[seed] = { cpp: digestOf('cpp', seed), ts: digestOf('ts', seed), rows: rows() }
+    }
+    edit({ op: 'seed', seed: 7 })
+    check('scene: each seed gives one digest in C++ and TS', [7, 8, 9].every((k) => bySeed[k].cpp && bySeed[k].cpp === bySeed[k].ts), JSON.stringify(bySeed))
+    check('scene: and each seed its own', new Set([7, 8, 9].map((k) => bySeed[k].cpp)).size === 3, JSON.stringify(bySeed))
+    check('scene: the seed op goes back to the same bytes', text() === canon)
+    const inside = (p, r) => p[0] >= r[0] && p[1] >= r[1] && p[0] < r[2] && p[1] < r[3]
+    const valid = (rs) => [10, 11, 12, 13, 14].every((k) => rs[k] && inside(rs[k], [8, 8, 24, 24]) && rs[k][2] >= 1 && rs[k][2] <= 9) &&
+      [10, 11, 12, 13, 14].every((a) => [10, 11, 12, 13, 14].every((b) => a === b || (rs[a][0] - rs[b][0]) ** 2 + (rs[a][1] - rs[b][1]) ** 2 >= 4)) &&
+      (rs[50][0] - 2) ** 2 + (rs[50][1] - 2) ** 2 <= 16 && (rs[60][0] - 28) ** 2 + (rs[60][1] - 4) ** 2 <= 9 && JSON.stringify(rs[1]) === '[2,2,3]'
+    check('scene: every seed\'s rows are inside their region, apart, in range, and spawned ones within their radius', [7, 8, 9].every((k) => bySeed[k].rows && valid(bySeed[k].rows)), JSON.stringify(bySeed))
+    const unseeded = edit({ op: 'seed', seed: null })
+    check('scene: a level without a seed still makes its rows, the same in both engines', unseeded?.ok === true && !text().includes('"seed": 7,\n  "biomes"') && digestOf('cpp') === digestOf('ts') && valid(rows()), JSON.stringify(unseeded))
+    edit(unseeded.inverse)
+    check('scene: and seed null goes back', text() === canon)
+    // Every op and its inverse, byte for byte.
+    const ops = [
+      { op: 'seed', seed: 9 },
+      { op: 'lock', id: 'crates', key: 11 },
+      { op: 'lock', kind: 'Crate', key: 50 },
+      { op: 'lock', kind: 'Crate', key: 1 },
+      { op: 'burn', mode: 'static', id: 'crates' },
+      { op: 'burn', mode: 'static', id: 'crates', key: 12 },
+      { op: 'burn', mode: 'dynamic', id: 'crates' },
+      { op: 'burn', mode: 'dynamic', id: 'crates', key: 13 },
+      { op: 'burn', mode: 'dynamic', kind: 'Crate', key: 1, spawn: { region: 'yard', apart: 2 } },
+      { op: 'burn', mode: 'static', kind: 'Crate', key: 50 },
+      { op: 'batch', ops: [{ op: 'seed', seed: 3 }, { op: 'lock', id: 'crates', key: 10 }, { op: 'burn', mode: 'static', id: 'crates', key: 14 }] },
+      { op: 'place', kind: 'shape', key: 'gate', at: [20, 3], fields: { node: { op: 'union', parts: [{ shape: 'box' }, { shape: 'sphere', at: [0, 1, 0] }] } } },
+      { op: 'move', kind: 'shape', key: 'tower', at: [6, 7] },
+      { op: 'delete', kind: 'shape', key: 'tower' },
+      { op: 'set-field', kind: 'shape', key: 'tower', field: 'node', value: { shape: 'sphere' } },
+      ['lock', 'thing:Crate:60'],
+      ['lock', 'gen:crates:13'],
+      ['burn', 'gen:crates', 'static'],
+      ['burn', 'gen:crates:10', 'dynamic'],
+      ['burn', 'thing:Crate:1', 'dynamic', 'region:yard~2'],
+      ['burn', 'Crate:1', 'dynamic', 'anchor:Crate:60@3'],
+      ['burn', 'Crate:1', 'dynamic', 'map~3'],
+      ['burn', 'thing:Crate:1', 'dynamic', 'anchor:Crate:60+1,0'],
+      ['burn', 'thing:Crate:1', 'dynamic', 'point:4,20@2~1'],
+      ['seed', '12'],
+    ]
+    const trips = []
+    for (const op of ops) {
+      const done = edit(op)
+      const after = text()
+      const undone = done?.ok ? edit(done.inverse) : null
+      trips.push({ op, ok: done?.ok === true && after !== canon && undone?.ok === true && text() === canon, why: done?.diagnostics?.[0]?.message ?? undone?.diagnostics?.[0]?.message })
+      if (text() !== canon) writeFileSync(level, canon)
+    }
+    check('scene: every edit op and its inverse go back to the same bytes (' + ops.length + ' ops)', trips.every((t) => t.ok), JSON.stringify(trips.filter((t) => !t.ok)))
+    const short = edit(['burn', 'thing:Crate:1', 'dynamic', 'anchor:Crate:60+1,0'])
+    check('scene: a short form is the op it stands for', short?.op?.op === 'burn' && JSON.stringify(short.op.spawn) === '{"anchor":{"kind":"Crate","key":60},"offset":[1,0]}', JSON.stringify(short?.op))
+    writeFileSync(level, canon)
+    const loop = edit(['burn', 'Crate:1', 'dynamic', 'anchor:Crate:50@3'])
+    check('scene: two spawn rules anchored on each other are refused: neither is ever placed', loop?.ok === false && loop.diagnostics?.[0]?.code === 'MOL0809' && /its anchor Crate 50 is never placed/.test(loop.diagnostics[0].message) && text() === canon, JSON.stringify(loop))
+    const badShort = edit(['burn', 'thing:Crate:1', 'dynamic', 'around:here'])
+    check('scene: a short form that isn\'t one is refused, with the forms', badShort?.ok === false && /isn't a spawn rule: map, region:NAME/.test(badShort.diagnostics?.[0]?.message ?? ''), JSON.stringify(badShort))
+    // Locked and static-burned things keep their spot and values across seeds; dynamic-burned ones move and stay valid.
+    edit({ op: 'batch', ops: [{ op: 'lock', id: 'crates', key: 11 }, { op: 'lock', kind: 'Crate', key: 50 }, { op: 'burn', mode: 'static', id: 'crates', key: 12 }, { op: 'burn', mode: 'dynamic', id: 'crates', key: 13 }] })
+    const held = {}
+    for (const seed of [7, 8, 9]) {
+      edit({ op: 'seed', seed })
+      held[seed] = rows()
+    }
+    const same = (k) => JSON.stringify(held[7][k]) === JSON.stringify(held[8][k]) && JSON.stringify(held[8][k]) === JSON.stringify(held[9][k])
+    check('scene: locked and static-burned things don\'t move across 3 seeds', same(11) && same(12) && same(50) && same(1), JSON.stringify(held))
+    check('scene: dynamic-burned and generated ones move, and stay valid', !same(13) && !(same(10) && same(14)) && [7, 8, 9].every((k) => valid(held[k])), JSON.stringify(held))
+    const burned = JSON.parse(text()).things.find((t) => t.key === 12)
+    check('scene: a burn keeps where it came from: generator, id, key, seed and version', JSON.stringify(burned?.from) === '{"gen":"Crate","id":"crates","key":12,"seed":7,"version":"molten-spawn@1"}' && Array.isArray(burned.at), JSON.stringify(burned))
+    writeFileSync(level, canon)
+    // A walk layer: spots are only on its painted cells. A live level with another walk layer takes a rebuild.
+    const cells = [...Array.from({ length: 16 }, (_, i) => [8 + i, 8, 1]), [3, 3, 1], [28, 5, 1]]
+    const walked = edit({ op: 'batch', ops: [{ op: 'layer', name: 'walk', fill: 0 }, { op: 'paint', layer: 'walk', cells }] })
+    const onWalk = rows()
+    check('scene: with a walk layer every spot is on walkable ground', walked?.ok === true && [10, 11, 12, 13, 14].every((k) => onWalk?.[k]?.[1] === 8) && JSON.stringify(onWalk?.[50]?.slice(0, 2)) === '[3,3]' && JSON.stringify(onWalk?.[60]?.slice(0, 2)) === '[28,5]' && digestOf('cpp') === digestOf('ts'), JSON.stringify([walked?.diagnostics, onWalk]))
+    const walkBuild = run('build', '--target', 'cpp', '--play', join(dir, 'field.mol'), '-o', join(dir, 'walk'), '--json')
+    standIn(join(dir, 'walk'))
+    edit({ op: 'paint', layer: 'walk', cells: [[9, 9, 1]] })
+    const relevel = drive(join(dir, 'walk'), [`level ${level}`], [], senv)
+    check('scene: a live level whose walk layer changed is refused: it takes a rebuild', walkBuild.status === 0 && relevel[0] === 'Refused the level: its walk layer isn\'t the one this build was made with: a walk change takes a rebuild', relevel.join('\n'))
+    edit(walked.inverse.ops ? { op: 'batch', ops: [{ op: 'paint', layer: 'walk', cells: [[9, 9, 0]] }, ...walked.inverse.ops] } : walked.inverse)
+    check('scene: and the walk layer\'s batch goes back to the same bytes', text() === canon, text().slice(0, 300))
+    writeFileSync(level, canon)
+    // Nothing fits: a check says so, and an edit that makes it so is refused.
+    const crowd = edit({ op: 'set-field', id: 'crates', field: 'count', value: 300 })
+    check('scene: an edit that leaves rows with nowhere to go is refused with MOL0809, and writes nothing', crowd?.ok === false && crowd.diagnostics?.[0]?.code === 'MOL0809' && /nothing fits \d+ rows, Crate \d+ to Crate 309: Crate \d+: of the 256 cells of region yard, /.test(crowd.diagnostics[0].message) && text() === canon, JSON.stringify(crowd))
+    const lockGone = edit({ op: 'lock', kind: 'Crate', key: 99 })
+    check('scene: lock names what\'s there', lockGone?.ok === false && /there's no Crate 99 placed/.test(lockGone.diagnostics?.[0]?.message ?? ''), JSON.stringify(lockGone))
+    const badShape = edit({ op: 'place', kind: 'shape', key: 'blob', at: [1, 1], fields: { node: { op: 'melt', parts: [] } } })
+    check('scene: a shape\'s node is a packages/shapes node', badShape?.ok === false && badShape.diagnostics?.[0]?.code === 'MOL0803' && /its "op" is union, smooth, cut or intersect/.test(badShape.diagnostics[0].message), JSON.stringify(badShape))
+    // The play build: `seed N` starts again from tick 0 as a build of the level with that seed does; the shapes are drawn.
+    const play = run('build', '--target', 'cpp', '--play', join(dir, 'field.mol'), '-o', join(dir, 'play'), '--json')
+    check('scene: the play build has the seed link and the shapes', play.status === 0 && readFileSync(join(dir, 'play/molten_level_link.hpp'), 'utf8').includes('#define MOLTEN_SCENE_SEED 1') && readFileSync(join(dir, 'play/molten_world.hpp'), 'utf8').includes('level_draw_shape'), play.stdout.slice(0, 600) + play.stderr.slice(0, 600))
+    const host = standIn(join(dir, 'play'))
+    check('scene: the stand-in host compiles with it', host.status === 0, host.stderr.slice(0, 1200))
+    const said = drive(join(dir, 'play'), ['d', 'seed 8', 'n 30', 'd', 'seed 7', 'n 30', 'd', 'seed random', 'seed reroll', 'seed x', 'draw'], [], senv)
+    const tick30 = (seed) => {
+      const t = JSON.parse(canon)
+      t.seed = seed
+      writeFileSync(level, JSON.stringify(t, null, 2) + '\n')
+      const d = digestOf('cpp', seed)
+      writeFileSync(level, canon)
+      return d
+    }
+    check('scene: `seed N` replies and starts again from tick 0', said[1] === 'Seeded 8: the world starts again from tick 0' && said[3] === 'Seeded 7: the world starts again from tick 0', said.join('\n'))
+    check('scene: and plays as a fresh build of the level with that seed', digests(said)[1] === `30 ${tick30(8)}` && digests(said)[2] === `30 ${tick30(7)}`, JSON.stringify([said, tick30(8), tick30(7)]))
+    const random = /^Seeded (\d+): the world starts again from tick 0$/.exec(said[5] ?? ''), reroll = /^Seeded (\d+): the world starts again from tick 0$/.exec(said[6] ?? '')
+    check('scene: `seed random` says the N it chose, and `seed reroll` picks another', random && reroll && random[1] !== reroll[1], said.join('\n'))
+    check('scene: a seed that isn\'t one is refused', said[7] === 'Refused seed x: a seed is a whole number from 0 to 4294967295, random or reroll', said.join('\n'))
+    check('scene: each frame hands the app each shape, its node and spot', said.includes('shape tower at 5 0 5 {"shape":"box","params":{"x":1}}') && said.includes('drawn 1'), said.join('\n'))
+    const ts = run('build', '--target', 'ts', '--play', join(dir, 'field.mol'), '-o', join(dir, 'ts'), '--json')
+    const tsText = (() => { try { return readFileSync(join(dir, 'ts/game.ts'), 'utf8') } catch { try { return readFileSync(join(dir, 'ts/game.js'), 'utf8') } catch { return '' } } })()
+    check('scene: the TS build solves the scene, takes a seed and hands its host the shapes', ts.status === 0 && tsText.includes('function scene_things$(') && tsText.includes('export function level_seed_set(') && tsText.includes('host.draw_shape?.(s.key, s.at, s.node)'), ts.stdout.slice(0, 400) + ts.stderr.slice(0, 400))
+  }
 }
