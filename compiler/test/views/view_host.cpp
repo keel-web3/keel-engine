@@ -89,13 +89,17 @@ int main(int argc, char** argv) {
     keel_view_size(&w, &h, &depth, &colours);
     if (w <= 0 || h <= 0) w = editor_w, h = editor_h;
     std::vector<uint8_t> rgba = raw(w, h, picks.empty() ? 0 : 1, 0, 0);
-    std::vector<uint8_t> without, mask;
+    std::vector<uint8_t> without, alone, bare, mask;
     int box[4] = {0, 0, 0, 0};
-    const auto outline_of = [&](int kind, long long row) {
+    const auto outline_of = [&](int kind, long long row) {  // As the host does: the object alone against nothing at all.
       keel_view_hide(kind, row);
       without = raw(w, h, 0, 0, 0);
-      keel_view_hide(-1, 0);
-      return keel_editor::mask_of(rgba, without, w, h, mask, box);
+      keel_view_only(kind, row);
+      alone = raw(w, h, 0, 0, 0);
+      keel_view_only(-2, 0);
+      bare = raw(w, h, 0, 0, 0);
+      keel_view_only(-1, 0);
+      return keel_editor::mask_alone(rgba, without, alone, bare, w, h, mask, box);
     };
     std::vector<std::string> said;
     for (const Ask& a : std::exchange(asks, {})) {
@@ -117,9 +121,10 @@ int main(int argc, char** argv) {
     picks.clear();
     const bool selected = sel_kind >= 0 && outline_of(sel_kind, sel_row);  // The stand-in is always held: it plays only on g.
     keel_editor::cut_colours(rgba, depth, colours);
-    int ringed = selected ? keel_editor::outline(rgba, mask, w, h) : 0;
+    int faint = 0;
+    int ringed = selected ? keel_editor::outline(rgba, mask, w, h, &faint) : 0;
     for (std::string& l : said) {
-      if (l == "sel ") l = "sel {\"frame\": " + std::to_string(frame + 1) + ", \"outlined\": " + std::to_string(ringed) + ", \"object\": " + sel_said + "}";
+      if (l == "sel ") l = "sel {\"frame\": " + std::to_string(frame + 1) + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + ", \"object\": " + sel_said + "}";
       std::printf("%s\n", l.c_str());
     }
     return rgba;

@@ -1127,13 +1127,19 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32)
         // The Scene's, in this frame: a fit (put when its line came, so this frame shows it), objects, and the outline.
         const std::string frame_no = std::to_string(editor->frames() + 1);
-        std::vector<std::uint8_t> without, mask;
+        std::vector<std::uint8_t> without, alone, bare, mask;
         int box[4] = {0, 0, 0, 0};
+        // The object drawn alone against nothing at all is its own pixels (no HUD its show lines put up, no other line's
+        // change); the frame without its row says which of them show.
         const auto outline_of = [&](int kind, long long row) {
           keel_view_hide(kind, row);
-          const bool ok = drawn(0, 0, 0, without);
-          keel_view_hide(-1, 0);
-          return ok && keel_editor::mask_of(rgba, without, ew, eh, mask, box);
+          bool ok = drawn(0, 0, 0, without);
+          keel_view_only(kind, row);
+          ok = ok && drawn(0, 0, 0, alone);
+          keel_view_only(-2, 0);
+          ok = ok && drawn(0, 0, 0, bare);
+          keel_view_only(-1, 0);
+          return ok && keel_editor::mask_alone(rgba, without, alone, bare, ew, eh, mask, box);
         };
         for (const SceneAsk& a : std::exchange(scene_asks, {})) {
           if (a.what == "sel") {
@@ -1178,9 +1184,10 @@ int main(int argc, char** argv) {
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
-        if (selected) ringed = keel_editor::outline(rgba, mask, ew, eh);
+        int faint = 0;
+        if (selected) ringed = keel_editor::outline(rgba, mask, ew, eh, &faint);
         for (std::string& r : replies) {
-          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + (held ? "" : ", \"why\": \"the outline shows in edit mode, or while the game is held paused\"") + ", \"object\": " + sel_said + "}";
+          if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + (held ? "" : ", \"why\": \"the outline shows in edit mode, or while the game is held paused\"") + ", \"object\": " + sel_said + "}";
         }
 #endif
         editor->show(rgba, ew, eh, at, recording ? tape_end() : at);

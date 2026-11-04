@@ -188,6 +188,18 @@ export function views({ bin, scratch, check }) {
   check('scene: the outline is orange, around the ship and not on it', rf?.px(sx(100) - 1, sy(100) - 10) === 0xff9a1f && rf.px(sx(100) + 5, sy(100) - 5) === 0xff3020 && rf.px(sx(100) - 6, sy(100) - 10) === 0, ringed.join('\n'))
   const heldSel = drive(['g 100', 'sel Ship#2', 'f', 'd'], { KEEL_EDITOR_FRAMES: join(dir, 'held.bin') })
   check('scene: sel outlines in the game held paused too, not only in edit mode', reply(heldSel, 'sel')?.outlined > 50 && reply(heldSel, 'sel').object.id === 'Ship#2' && heldSel.at(-1) === drive(['g 100', 'd'])[0], heldSel.join('\n'))
+  // At tick 130 Ship#2 is half under the Rest screen's title band (the top eighth): it's drawn alone for its outline, so the
+  // part the band covers is ringed half orange and only the part that shows in full orange.
+  const under = drive(['g 130', 'sel Ship#2', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'under.bin') })
+  const uf = frameOf(join(dir, 'under.bin')), band = Math.floor(720 / 8)
+  let fullAbove = 0, halfAbove = 0, fullBelow = 0
+  for (let y = 0; uf && y < 160; y += 1) for (let x = 560; x < 740; x += 1) {
+    const c = uf.px(x, y)
+    if (c === 0xff9a1f) y < band - 3 ? fullAbove += 1 : fullBelow += 1
+    if (c === 0x9f7d4f && y < band) halfAbove += 1
+  }
+  const underSaid = reply(under, 'sel')
+  check('scene: sel rings what shows of the object in orange, and what something covers half orange', underSaid?.object?.id === 'Ship#2' && underSaid.outlined > 0 && underSaid.behind > 0 && fullAbove === 0 && halfAbove > 50 && fullBelow > 50, JSON.stringify({ underSaid: underSaid && { ...underSaid, object: underSaid.object?.id }, fullAbove, halfAbove, fullBelow }))
   const framed = drive(['edit on', 'cam frame Ship#9', 'f'], { KEEL_EDITOR_FRAMES: join(dir, 'framed.bin') })
   const ff = frameOf(join(dir, 'framed.bin'))
   let top = ff?.h ?? 0, bottom = -1, left = ff?.w ?? 0, right = -1

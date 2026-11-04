@@ -12,7 +12,8 @@
 //                               draws (App::drawn_box), at the distance that makes it about half the view; with no
 //                               triangles, its pos and a radius (its scale, else 1). Again on the same object, the same camera
 //   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy
-//   sel ID | sel                outline the object in the edit view, or clear the selection
+//   sel ID | sel                outline the object in the edit view, or clear the selection: drawn alone (its draw lines
+//                               only, keel_view_only), so the ring is its own; half orange where something's in front
 // Each says one line back in the frame that shows it: `edit {...}`, `cam {...}`, `objects {...}`, `sel {...}`, or
 // `Refused LINE: why`. Ids are the Scene's: `Kind#key` (a kind with a key, as a level thing is kind and key), `Kind@row`,
 // and a state's own name (the graph's id for it). `? X Y` says the same id as "object".
@@ -148,39 +149,52 @@ inline double radius_of(const std::string& said) {
   return one > 0 && std::isfinite(one) ? one : 1;
 }
 
-/** The pixels of `full` that `without` doesn't have: what one object draws. Its bounding box, or false when it's hidden. */
-inline bool mask_of(const std::vector<std::uint8_t>& full, const std::vector<std::uint8_t>& without, int w, int h, std::vector<std::uint8_t>& mask, int box[4]) {
+/** What one object draws, from four pictures of the same frame and camera: `alone` (only its draw lines, keel_view_only) and
+    `bare` (no line at all) give its own pixels, nothing else's: not the HUD its show lines put up, nor anything another
+    line draws. `full` and `without` (its row hidden) say which of those are seen in the scene: 2 for a pixel of it that
+    shows, 1 for one something else is in front of. Its bounding box, or false when it draws nothing here. */
+inline bool mask_alone(const std::vector<std::uint8_t>& full, const std::vector<std::uint8_t>& without, const std::vector<std::uint8_t>& alone, const std::vector<std::uint8_t>& bare, int w, int h,
+                       std::vector<std::uint8_t>& mask, int box[4]) {
   mask.assign(std::size_t(w) * std::size_t(h), 0);
   box[0] = w, box[1] = h, box[2] = -1, box[3] = -1;
-  if (full.size() != without.size()) return false;
+  const std::size_t n = std::size_t(w) * std::size_t(h) * 4;
+  if (full.size() != n || without.size() != n || alone.size() != n || bare.size() != n) return false;
+  const auto differ = [](const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b, std::size_t i) { return a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2]; };
   for (int y = 0; y < h; y += 1) {
     for (int x = 0; x < w; x += 1) {
-      const std::size_t i = (std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4;
-      if (full[i] == without[i] && full[i + 1] == without[i + 1] && full[i + 2] == without[i + 2]) continue;
-      mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] = 1;
+      const std::size_t p = std::size_t(y) * std::size_t(w) + std::size_t(x);
+      if (!differ(alone, bare, p * 4)) continue;
+      mask[p] = differ(full, without, p * 4) ? 2 : 1;
       box[0] = std::min(box[0], x), box[1] = std::min(box[1], y), box[2] = std::max(box[2], x), box[3] = std::max(box[3], y);
     }
   }
   return box[2] >= 0;
 }
 
-/** Paints the selection's outline: each pixel next to the mask that isn't in it, two wide, in the editor's orange. */
-inline int outline(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& mask, int w, int h) {
-  const auto in = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] != 0; };
-  int painted = 0;
+/** Paints the selection's outline: each pixel next to the mask that isn't in it, two wide, in the editor's orange; next only
+    to parts of it something is in front of, half orange. Gives how many it painted full, and `faint` the half ones. */
+inline int outline(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& mask, int w, int h, int* faint = nullptr) {
+  const auto at = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h ? mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] : std::uint8_t(0); };
+  int painted = 0, half = 0;
   for (int y = 0; y < h; y += 1) {
     for (int x = 0; x < w; x += 1) {
-      if (in(x, y)) continue;
-      bool near = false;
-      for (int dy = -2; dy <= 2 && !near; dy += 1) {
-        for (int dx = -2; dx <= 2 && !near; dx += 1) near = in(x + dx, y + dy);
+      if (at(x, y) != 0) continue;
+      std::uint8_t near = 0;
+      for (int dy = -2; dy <= 2 && near < 2; dy += 1) {
+        for (int dx = -2; dx <= 2 && near < 2; dx += 1) near = std::max(near, at(x + dx, y + dy));
       }
-      if (!near) continue;
+      if (near == 0) continue;
       std::uint8_t* p = &rgba[(std::size_t(y) * std::size_t(w) + std::size_t(x)) * 4];
-      p[0] = 0xff, p[1] = 0x9a, p[2] = 0x1f;
-      painted += 1;
+      if (near == 2) {
+        p[0] = 0xff, p[1] = 0x9a, p[2] = 0x1f;
+        painted += 1;
+      } else {
+        p[0] = std::uint8_t((p[0] + 0xff) / 2), p[1] = std::uint8_t((p[1] + 0x9a) / 2), p[2] = std::uint8_t((p[2] + 0x1f) / 2);
+        half += 1;
+      }
     }
   }
+  if (faint != nullptr) *faint = half;
   return painted;
 }
 

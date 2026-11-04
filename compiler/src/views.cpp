@@ -249,8 +249,9 @@ extern "C" int keel_object_find(const char* id, int* kind, long long* row, const
 }
 // Draws leave out every line of this kind's row until it's called again with -1: the selection's outline is what changes.
 extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = false; }
-// Draws leave out every line but this kind's row until it's called again with -1: `cam frame` gathers its triangles so.
-extern "C" void keel_view_only(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = kind >= 0; }
+// Draws leave out every line but this kind's row's draws until it's called again with -1: `cam frame` gathers its triangles
+// so, and `sel` draws it alone. A kind below -1 leaves out every line: the scene with no object in it.
+extern "C" void keel_view_only(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = kind != -1; }
 )";
 
 }  // namespace
@@ -387,7 +388,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
       if (m->kind == DK::Key && m->vtype != nullptr) key_types.emplace(m->vtype->name, &k);
     }
   }
-  std::string kinds_table, columns_table, poses, line_kinds;
+  std::string kinds_table, columns_table, poses, line_kinds, line_draws;
   int columns = 0;
   for (size_t i = 0; i < views.kinds.size(); i += 1) {
     const ViewKind& k = views.kinds[i];
@@ -414,6 +415,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
       if (views.kinds[k].name == views.lines[i].table) at = int(k);
     }
     line_kinds += std::to_string(at) + ", ";
+    line_draws += views.lines[i].what == "draw" ? "1, " : "0, ";
   }
 
   header = "// molten_view.hpp: this play build's drawn lines, for the editor's class views. Written by the molten tools. Do not edit.\n"
@@ -432,12 +434,15 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
            "inline const int line_kind[kLines > 0 ? kLines : 1] = {" + line_kinds + "};\n"
            "inline int hide_kind = -1;\n"
            "inline size_t hide_row = 0;\n"
-           "// Or every row but that one, for `cam frame` to gather the triangles of one object.\n"
+           "// Or only that row's draw lines (no show or screen: what they put up isn't in the world), for `cam frame` to gather\n"
+           "// one object's triangles and `sel` to draw it alone; a hide_kind below -1 leaves out every line.\n"
            "inline bool hide_others = false;\n"
+           "inline const uint8_t line_draws[kLines > 0 ? kLines : 1] = {" + line_draws + "};\n"
            "struct Call {\n  int line;\n  size_t row;\n};\n"
            "inline std::vector<Call> called;\n\n"
            "inline bool on(int line, size_t row) {\n"
-           "  if (dropped[line] != 0 || (hide_kind >= 0 && (line_kind[line] == hide_kind && row == hide_row) != hide_others)) return false;\n"
+           "  const bool one = line_kind[line] == hide_kind && row == hide_row;\n"
+           "  if (dropped[line] != 0 || (hide_others ? !(one && line_draws[line] != 0) : hide_kind >= 0 && one)) return false;\n"
            "  const long long at = calls++;\n"
            "  if (census) called.push_back({line, row});\n"
            "  return at < skip_from || at >= skip_to;\n"
