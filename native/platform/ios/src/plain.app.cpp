@@ -43,6 +43,12 @@ class PlainApp final : public App {
     LevelShapes::hook(&shapes_);
     molten_world::level_draw_shape = [](const std::string& key, const mol::Vec3& at, const std::string& node) { LevelShapes::take(key, at.x, at.y, at.z, node); };
 #endif
+#ifdef MOLTEN_SHAPE_TURNS
+    // A level's shapes turned and scaled (EU1): each with its world yaw, pitch, roll and scale.
+    molten_world::level_draw_shape_turned = [](const std::string& key, const mol::Vec3& at, const molten_world::LevelTurn& t, const std::string& node) {
+      LevelShapes::take_turned(key, at.x, at.y, at.z, t.yaw, t.pitch, t.roll, t.sx, t.sy, t.sz, node);
+    };
+#endif
 #ifdef MOLTEN_LEVEL_DRAWN
     // The game's own camera: over the whole level, from its "size".
     mol::JsonReader level_reader(molten_game::level_text());

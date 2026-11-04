@@ -181,8 +181,19 @@ std::string level_kind_cpp(const Decl& kind);
 // then shows after `level FILE`, with no rebuild.
 // `gens` gives it the catalog's generators (level_gens, kWorldGensCpp) even when the level as built places none, as a play
 // build does; a level that places some always has them. Each draws from the scene seed (its own, `seed N`'s, or a lock's).
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "", bool shapes = false, bool gens = false);
-std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes = false);
+// `xform` gives it the transforms (rot, scale and parent, level_xform.hpp) even when the level as built has none, as a play
+// build does; `takes` is level_kind_takes_cpp of each kind it can spawn.
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "", bool shapes = false, bool gens = false, bool xform = false,
+                              const std::vector<std::string>& takes = {});
+// What a kind takes of a placed thing's world transform (EU1), as a level_takes entry, or "" when it takes nothing.
+std::string level_kind_takes_cpp(const Decl& kind);
+// True when a level's text gives a placed thing a rot, a scale or a parent.
+bool xform_level(const std::string& text);
+// molten_world's shapes' turns and the app's hook for them (level_draw_shape_turned), for a build with shapes and transforms.
+extern const char* const kWorldTurnsCpp;
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes = false, bool xform = false);
+// level_xform.hpp's TS twin (level_xform_ts.cpp), typed or not: BigInt, so it makes C++'s bits.
+std::string level_xform_ts(bool typed);
 // True when a play build of this game takes the editor's shapes: it has a level, and no kind of its own called "shape".
 bool play_shapes(const Project& project);
 // molten_level_link.hpp: `keel_level`, what the desktop host calls for `level FILE` on the editor link.

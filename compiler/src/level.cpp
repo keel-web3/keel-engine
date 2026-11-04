@@ -925,41 +925,19 @@ std::vector<Takes> takes_of(Decl& kind) {
   return out;
 }
 
-// A world value of what `what` takes, as the field's kind writes it (level_xform.hpp's value).
-std::string world_value(const mol_xform::Xf& w, int what, int kind) {
-  using namespace mol_xform;
-  auto v = [&](i64 u, i64 unit) { return value(u, unit, kind == -2 ? -1 : kind); };
-  switch (what) {
-    case 0: return v(w.x, kSpot);
-    case 1: return v(w.y, kSpot);
-    case 2: return v(w.yaw, kTurn);
-    case 3: return v(w.pitch, kTurn);
-    case 4: return v(w.roll, kTurn);
-    case 5: return v(w.sx, kSpot);
-    case 6: return v(w.sx, kSpot);
-    case 7: return v(w.sy, kSpot);
-    case 8: return v(w.sz, kSpot);
-    case 9: return "[" + v(w.yaw, kTurn) + ", " + v(w.pitch, kTurn) + ", " + v(w.roll, kTurn) + "]";
-    case 10: return "[" + v(w.sx, kSpot) + ", " + v(w.sy, kSpot) + ", " + v(w.sz, kSpot) + "]";
-  }
-  return "null";
+// A world value as a level writes it for a field (`kind` as Takes'): a real or a whole number as take gives it, and fixed
+// point as the number its raw value is, so it's a step of the field's type.
+std::string spelled_take(const mol_xform::Xf& w, int what, int kind) {
+  const std::string v = mol_xform::take(w, what, kind);
+  return kind > 0 ? number_text(Exact(std::strtoll(v.c_str(), nullptr, 10)), kind) : v;
 }
 
 // The level's things as the game spawns them at the level's own seed, each with its world transform: the scene solves
 // the things with no parent (a parented one takes no part in it), then each parented thing follows its parent. `notes`
 // are what the scene couldn't make.
-// A level without its parented things, which go to `children`: what the scene solver plays.
-LJ without_children(LJ root, std::vector<LJ>* children = nullptr) {
-  for (auto& [name, value] : root.fields) {
-    if (name != "things") continue;
-    std::vector<LJ> roots;
-    for (const LJ& t : value.items) {
-      if (mol_xform::part(t, std::string("parent")).kind == LJ::Null) roots.push_back(t);
-      else if (children != nullptr) children->push_back(t);
-    }
-    value.items = roots;
-  }
-  return root;
+LJ without_children(const LJ& root) {
+  std::vector<LJ> children;
+  return mol_xform::rooted(root, children);
 }
 
 std::vector<LJ> placed_worlds(const std::string& text, const Level& level, Chunks& chunks, std::map<std::string, mol_xform::Xf>& worlds, std::string& why) {
@@ -967,7 +945,7 @@ std::vector<LJ> placed_worlds(const std::string& text, const Level& level, Chunk
   std::string bad;
   parse_lj(text, whole_level, bad);
   std::vector<LJ> children;
-  const LJ root = without_children(whole_level, &children);
+  const LJ root = mol_xform::rooted(whole_level, children);
   std::vector<std::string> notes;
   std::vector<LJ> things;
   if (scene_of(level)) things = mol_scene::scene_things(root, -1, walk_of(level, chunks), notes);
@@ -1106,7 +1084,7 @@ void xform_problems(const Level& level, const std::string& source, Chunks& chunk
     for (const Takes& k : takes) {
       if (k.what <= 1 && t.parent.kind == LJ::Null) continue;  // Its own at, checked as any at is.
       Decl* field = member(kind, DK::In, k.field);
-      const std::string v = world_value(w, k.what, k.kind);
+      const std::string v = spelled_take(w, k.what, k.kind);
       LJ value;
       std::string unread;
       parse_lj(v, value, unread);
@@ -1115,7 +1093,7 @@ void xform_problems(const Level& level, const std::string& source, Chunks& chunk
         continue;
       }
       // A whole-number field takes it rounded, and says so.
-      if (k.kind == 0 && world_value(w, k.what, -1).find('.') != std::string::npos) notice(t.line, name + "'s " + k.field + " is a whole number, so it takes " + world_value(w, k.what, -1) + " as " + v);
+      if (k.kind == 0 && mol_xform::take(w, k.what, -1).find('.') != std::string::npos) notice(t.line, name + "'s " + k.field + " is a whole number, so it takes " + mol_xform::take(w, k.what, -1) + " as " + v);
     }
   }
 }
@@ -1248,7 +1226,7 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
       fit(value, in, "field " + field + " =");
     }
     for (DeclP& m : kind.members) {
-      if (m->kind == DK::In && given.count(m->name) == 0 && !(turned && taken_by(kind, m->name) >= 2)) bad(t.line, name + " is missing `" + m->name + "`: every in field is set when it's placed", Code::MOL0803);
+      if (m->kind == DK::In && given.count(m->name) == 0 && !(turned && taken_by(kind, m->name) >= 2)) bad(t.line, name + " is missing `" + m->name + "`: every in field is set when it's placed" + (taken_by(kind, m->name) >= 2 ? std::string(" (with no rot, scale or parent its fields give it: set it in fields in the same batch)") : std::string()), Code::MOL0803);
     }
   }
   xform_problems(level, text, chunks, game, out);
@@ -1586,9 +1564,52 @@ std::vector<LevelProblem> check_cut_level(Project& project, Chunks& chunks) {
   std::vector<LevelProblem> unread;
   if (!parse_lj(project.level_text, root, why) || !read_level(project.level_text, level, unread)) return out;
   std::vector<std::string> notes;
-  const std::vector<LJ> solved = scene_of(level) ? mol_scene::scene_things(root, -1, walk_of(level, chunks), notes) : std::vector<LJ>{};
-  const LJ* placed = root.find("things");
-  const std::vector<LJ>& things = scene_of(level) ? solved : placed != nullptr ? placed->items : solved;
+  // Transforms (EU1) are baked: a cut plays rows, each at its world spot with its kind's turn and scale fields set.
+  std::vector<LJ> children;
+  const LJ rootless = mol_xform::rooted(root, children);
+  std::vector<LJ> things = scene_of(level) ? mol_scene::scene_things(rootless, -1, walk_of(level, chunks), notes) : rootless.find("things") != nullptr ? rootless.find("things")->items : std::vector<LJ>{};
+  things.insert(things.end(), children.begin(), children.end());
+  std::map<std::string, mol_xform::Xf> worlds;
+  if (!mol_xform::place(things, worlds, &notes).empty()) return out;  // The level's own check says why.
+  for (LJ& t : things) {
+    if (!mol_xform::moved(t)) continue;
+    const LJ* kind_of = t.find("kind");
+    Decl* kind = held_kind(project, kind_of != nullptr ? kind_of->text : "");
+    if (kind == nullptr) continue;
+    const mol_xform::Xf w = worlds[mol_xform::name_of(t)];
+    const bool parented = t.find("parent") != nullptr && t.find("parent")->kind != LJ::Null;
+    auto spelled = [&](const std::string& field, int what) {
+      Decl* m = member(*kind, DK::In, field);
+      return spelled_take(w, what, m != nullptr ? value_kind(m->vtype) : -1);
+    };
+    std::vector<std::pair<std::string, LJ>> baked;
+    LJ fields;
+    fields.kind = LJ::Obj;
+    for (const auto& [name, value] : t.fields) {
+      if (name == "fields") fields = value;
+      else if (name != "rot" && name != "scale" && name != "parent" && !(name == "at" && parented)) baked.emplace_back(name, value);
+    }
+    if (parented) {
+      auto [x, y] = at_fields(*kind);
+      LJ at, ax, ay;
+      std::string why;
+      parse_lj(spelled(x != nullptr ? x->name : "", 0), ax, why);
+      parse_lj(spelled(y != nullptr ? y->name : "", 1), ay, why);
+      at.kind = LJ::Arr, at.items = {ax, ay};
+      baked.emplace_back("at", at);
+    }
+    for (const Takes& k : takes_of(*kind)) {
+      if (k.what <= 1) continue;
+      LJ v;
+      std::string why;
+      parse_lj(spelled(k.field, k.what), v, why);
+      fields.fields.erase(std::remove_if(fields.fields.begin(), fields.fields.end(), [&](const auto& f) { return f.first == k.field; }), fields.fields.end());
+      fields.fields.emplace_back(k.field, v);
+      sort_fields(fields.fields);
+    }
+    if (!fields.fields.empty()) baked.emplace_back("fields", fields);
+    t.fields = baked;
+  }
   LJ kept;
   kept.kind = LJ::Arr;
   std::set<std::pair<int, std::string>> said;
@@ -2170,6 +2191,8 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       else if (f == "spawn") old = t->spawn, t->spawn = *value, sort_fields(t->spawn.fields);
       else if (f == "from") old = t->from, t->from = *value, sort_fields(t->from.fields);
       else if (f == "key" || f == "kind") return fail("a placed thing's " + f + " is what names it: delete it and place another");
+      // fields.NAME is always the kind's field, so one named rot, scale or parent (or at, owner...) can be set too.
+      else if (f.rfind("fields.", 0) == 0 && f.size() > 7) old = old_value(t->fields, f.substr(7)), t->fields = set_or_drop(t->fields, f.substr(7), *value);
       else if (f == "rot" || f == "scale" || f == "parent") {
         const std::string why = xform_set(level, chunks, *t, f, *value, text_field(op, "keep"), e);
         if (!why.empty()) return fail(why);
@@ -3324,7 +3347,43 @@ inline void (*level_draw_shape)(const std::string& key, const mol::Vec3& at, con
 
 )CPP";
 
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on, bool gens_on) {
+std::string level_kind_takes_cpp(const Decl& kind) {
+  std::vector<Takes> takes = takes_of(const_cast<Decl&>(kind));
+  if (takes.empty() || key_of(const_cast<Decl&>(kind)) == nullptr) return "";
+  std::string list;
+  for (const Takes& t : takes) list += (list.empty() ? "" : ", ") + std::string("{") + json_string(t.field) + ", " + std::to_string(t.what) + ", " + std::to_string(t.kind) + "}";
+  return "{" + json_string(kind.name) + ", {" + list + "}},";
+}
+
+bool xform_level(const std::string& text) {
+  LJ root;
+  std::string why;
+  if (!parse_lj(text, root, why)) return false;
+  if (const LJ* things = root.find("things"))
+    for (const LJ& t : things->items) {
+      if (mol_xform::moved(t)) return true;
+    }
+  return false;
+}
+
+const char* const kWorldTurnsCpp = R"CPP(// The shapes' turns and scales (EU1), one a shape in level_shapes()' order: yaw, pitch and roll in degrees, and the scale
+// along x, up and the map's y. An app that turns its shapes sets level_draw_shape_turned, and draw_shapes hands it each
+// shape with its turn in place of level_draw_shape.
+#define MOLTEN_SHAPE_TURNS 1
+struct LevelTurn {
+  double yaw = 0, pitch = 0, roll = 0;
+  double sx = 1, sy = 1, sz = 1;
+};
+inline std::vector<LevelTurn>& level_shape_turns() {
+  static std::vector<LevelTurn> turns;
+  return turns;
+}
+inline void (*level_draw_shape_turned)(const std::string& key, const mol::Vec3& at, const LevelTurn& turn, const std::string& node) = nullptr;
+
+)CPP";
+
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on, bool gens_on, bool xform_on,
+                              const std::vector<std::string>& takes) {
   std::string delim = "MOLLEVEL";
   while (text.find(")" + delim + "\"") != std::string::npos) delim += "_";
   std::string out = "// The level the game starts on, molten-level@1: what the build was made with, or what the editor sent since.\n";
@@ -3390,8 +3449,8 @@ inline std::string level_start(World* w, const std::string& text) {
   LJ root;
   std::string why;
   parse_lj(text, root, why);
-  const bool scene = scene_level(text), shapes = shapes_on || shapes_in(root), gens = gens_on || gens_in(root);
-  if (!scene && !shapes && !gens) return out;
+  const bool scene = scene_level(text), shapes = shapes_on || shapes_in(root), gens = gens_on || gens_in(root), xform = xform_on || xform_level(text);
+  if (!scene && !shapes && !gens && !xform) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
     if (at != std::string::npos) out.replace(at, from.size(), to);
@@ -3423,13 +3482,45 @@ inline std::string level_start(World* w, const std::string& text) {
     prelude += table;
     swap("  std::vector<std::pair<std::string, mol::Json>> spawns;\n", "  std::vector<molten_world::LevelGen> gens;\n  if (std::string why = level_gens_of(level, level_seed_given(), gens); !why.empty()) return why;\n  std::vector<std::pair<std::string, mol::Json>> spawns;\n");
   }
+  if (xform) {
+    std::string table;
+    for (const std::string& t : takes) table += "    " + t + "\n";
+    prelude += "// Transforms (EU1): level_xform.hpp, as the compiler runs it. Do not edit.\n" + std::string(kLevelXformCpp) + "\n\n";
+    prelude += "// What a kind takes of a placed thing's world transform: the field, what it takes and how it's written (level_xform.hpp).\n";
+    prelude += "struct LevelTake {\n  const char* field;\n  int what;\n  int kind;\n};\n";
+    prelude += "inline const std::vector<LevelTake>* level_takes(const std::string& kind) {\n  static const std::map<std::string, std::vector<LevelTake>> kinds = {\n" + table + "  };\n  auto it = kinds.find(kind);\n  return it == kinds.end() ? nullptr : &it->second;\n}\n";
+    prelude += "// The world transform each thing spawned with at the last start, by \"KIND KEY\": `objects` reads it.\n";
+    prelude += "inline std::map<std::string, mol_xform::Xf>& level_worlds() {\n  static std::map<std::string, mol_xform::Xf> worlds;\n  return worlds;\n}\n";
+    prelude += "// A thing with a rot, a scale or a parent: its kind's fields take its world transform, written as each holds it.\n";
+    prelude += "inline void level_take(mol::Json& v, const std::string& kind, const mol::Json& t, const mol_xform::Xf& w) {\n  const std::vector<LevelTake>* takes = level_takes(kind);\n  if (takes == nullptr) return;\n"
+               "  for (const LevelTake& k : *takes) {\n    if (k.what <= 1 && !t.has(\"parent\")) continue;\n    const std::string spelled = mol_xform::take(w, k.what, k.kind);\n    mol::JsonReader reader(spelled);\n    const mol::Json value = reader.value();\n    bool put = false;\n"
+               "    for (auto& f : v.fields) {\n      if (f.first == k.field) f.second = value, put = true;\n    }\n    if (!put) v.fields.emplace_back(k.field, value);\n  }\n}\n\n";
+    swap("    spawns.emplace_back(kind, std::move(v));\n", "    if (mol_xform::moved(t)) level_take(v, kind, t, worlds[name]);\n    spawns.emplace_back(kind, std::move(v));\n");
+  }
   swap("// Spawns each placed thing, in the level's order.", prelude + "// Spawns each placed thing, in the level's order.");
-  std::string loop = scene ? "  std::vector<std::string> notes;\n  const std::vector<mol::Json> things = mol_scene::scene_things(level, level_seed_given(), level_walk(), notes);\n" : "  const std::vector<mol::Json>& things = level.at(\"things\").items;\n";
+  std::string loop = scene ? "  std::vector<std::string> notes;\n" : "";
+  if (xform) {
+    // A parented thing takes no part in the scene: it's placed after its parent, at its parent's world transform.
+    loop += "  std::vector<mol::Json> children;\n  const mol::Json rooted = mol_xform::rooted(level, children);\n";
+    loop += std::string("  std::vector<mol::Json> things = ") + (scene ? "mol_scene::scene_things(rooted, level_seed_given(), level_walk(), notes)" : "rooted.at(\"things\").items") + ";\n";
+    loop += "  things.insert(things.end(), children.begin(), children.end());\n  std::map<std::string, mol_xform::Xf> worlds;\n";
+    loop += std::string("  if (std::string why = mol_xform::place(things, worlds, ") + (scene ? "&notes" : "nullptr") + "); !why.empty()) return why;\n";
+  } else {
+    loop += scene ? "  const std::vector<mol::Json> things = mol_scene::scene_things(level, level_seed_given(), level_walk(), notes);\n" : "  const std::vector<mol::Json>& things = level.at(\"things\").items;\n";
+  }
   if (shapes) loop += "  std::vector<molten_world::LevelShape> shapes;\n";
+  if (shapes && xform) loop += "  std::vector<molten_world::LevelTurn> turns;\n";
   loop += "  for (const mol::Json& t : things) {\n    const std::string kind = t.at(\"kind\").text, name = kind + \" \" + t.at(\"key\").text;\n";
-  if (shapes) loop += "    if (kind == \"shape\") {\n      const mol::Json& at = t.at(\"at\");\n      const bool two = at.items.size() == 2;\n      shapes.push_back({t.at(\"key\").text, mol::Vec3{two ? at.items[0].number() : 0.0, 0.0, two ? at.items[1].number() : 0.0}, level_json_text(t.at(\"fields\").at(\"node\"))});\n      continue;\n    }\n";
+  if (shapes && !xform) loop += "    if (kind == \"shape\") {\n      const mol::Json& at = t.at(\"at\");\n      const bool two = at.items.size() == 2;\n      shapes.push_back({t.at(\"key\").text, mol::Vec3{two ? at.items[0].number() : 0.0, 0.0, two ? at.items[1].number() : 0.0}, level_json_text(t.at(\"fields\").at(\"node\"))});\n      continue;\n    }\n";
+  // With transforms, a parented shape stands at its world spot, and each is drawn with its world turn and scale.
+  if (shapes && xform)
+    loop += "    if (kind == \"shape\") {\n      const mol::Json& at = t.at(\"at\");\n      const bool two = at.items.size() == 2;\n      const mol_xform::Xf& xw = worlds[name];\n"
+            "      auto real = [](mol_xform::i64 u, mol_xform::i64 unit) { return std::strtod(mol_xform::text(u, unit).c_str(), nullptr); };\n"
+            "      const bool parented = t.has(\"parent\");\n"
+            "      shapes.push_back({t.at(\"key\").text, mol::Vec3{parented ? real(xw.x, mol_xform::kSpot) : two ? at.items[0].number() : 0.0, 0.0, parented ? real(xw.y, mol_xform::kSpot) : two ? at.items[1].number() : 0.0}, level_json_text(t.at(\"fields\").at(\"node\"))});\n"
+            "      turns.push_back({real(xw.yaw, mol_xform::kTurn), real(xw.pitch, mol_xform::kTurn), real(xw.roll, mol_xform::kTurn), real(xw.sx, mol_xform::kSpot), real(xw.sy, mol_xform::kSpot), real(xw.sz, mol_xform::kSpot)});\n      continue;\n    }\n";
   swap("  for (const mol::Json& t : level.at(\"things\").items) {\n    const std::string kind = t.at(\"kind\").text, name = kind + \" \" + t.at(\"key\").text;\n", loop);
-  swap("  if (w != nullptr) {\n    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n", std::string("  if (w != nullptr) {\n") + (scene ? "    level_notes() = notes;\n" : "") + (shapes ? "    molten_world::level_shapes() = shapes;\n" : "") + (gens ? "    molten_world::level_gens() = gens;\n" : "") + "    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n");
+  swap("  if (w != nullptr) {\n    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n", std::string("  if (w != nullptr) {\n") + (scene ? "    level_notes() = notes;\n" : "") + (shapes ? "    molten_world::level_shapes() = shapes;\n" : "") + (shapes && xform ? "    molten_world::level_shape_turns() = turns;\n" : "") + (xform ? "    level_worlds() = worlds;\n" : "") + (gens ? "    molten_world::level_gens() = gens;\n" : "") + "    for (const auto& [kind, v] : spawns) do_spawn(*w, kind, v);\n  }\n");
   return out;
 }
 
@@ -3470,7 +3561,7 @@ extern "C" const char* keel_seed(long long seed) {
 }
 )CPP";
 
-std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes_on) {
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes_on, bool xform_on) {
   const std::string any = typed ? ": any" : "";
   std::string table;
   for (const std::string& name : kinds) {
@@ -3537,8 +3628,8 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   LJ root;
   std::string why;
   parse_lj(played_level(project), root, why);
-  const bool scene = scene_level(played_level(project)), shapes = shapes_on || shapes_in(root);
-  if (!scene && !shapes) return out;
+  const bool scene = scene_level(played_level(project)), shapes = shapes_on || shapes_in(root), xform = xform_on || xform_level(played_level(project));
+  if (!scene && !shapes && !xform) return out;
   auto swap = [&](const std::string& from, const std::string& to) {
     const size_t at = out.find(from);
     if (at != std::string::npos) out.replace(at, from.size(), to);
@@ -3566,13 +3657,47 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
     tail += std::string("export function level_shapes()") + any + " { return level_shapes$ }\n\n";
     tail += std::string("// The level's size, [width, height]: a host's camera over it.\nexport function level_size()") + any + " {\n  const s = JSON.parse(level_text$).size\n  return Array.isArray(s) && s.length === 2 ? s : [16, 16]\n}\n\n";
   }
+  if (xform) {
+    std::string takes;
+    for (const std::string& name : kinds) {
+      for (Decl* d : kinds_named(project, name)) {
+        std::vector<Takes> t = takes_of(*d);
+        if (t.empty() || key_of(*d) == nullptr) break;
+        std::string list;
+        for (const Takes& k : t) list += (list.empty() ? "" : ", ") + std::string("[") + json_string(k.field) + ", " + std::to_string(k.what) + ", " + std::to_string(k.kind) + "]";
+        takes += "  " + json_string(name) + ": [" + list + "],\n";
+        break;
+      }
+    }
+    prelude += "// Transforms (EU1): level_xform.hpp's TS twin. Do not edit.\n" + level_xform_ts(typed);
+    prelude += "// What a kind takes of a placed thing's world transform: [field, what, how it's written] (level_xform.hpp).\nconst level_takes$" + any + " = {\n" + takes + "}\n";
+    prelude += "// The world transform each thing spawned with at the last start, by \"KIND KEY\".\nlet level_worlds$" + any + " = new Map()\n";
+    prelude += "// A thing with a rot, a scale or a parent: its kind's fields take its world transform, written as each holds it.\n";
+    prelude += "function level_take$(v" + any + ", kind" + any + ", t" + any + ", w" + any + ")" + (typed ? ": void" : "") + " {\n  const takes = Object.hasOwn(level_takes$, kind) ? level_takes$[kind] : undefined\n  if (takes === undefined) return\n"
+               "  for (const [field, what, k] of takes) {\n    if (what <= 1 && !xf_has$(t.parent)) continue\n    v[field] = JSON.parse(xf_take$(w, what, k))\n  }\n}\n\n";
+    swap("    spawns.push([t.kind, v])\n", "    if (xf_moved$(t)) level_take$(v, t.kind, t, worlds.get(name))\n    spawns.push([t.kind, v])\n");
+    tail += std::string("// The world transform each thing spawned with at the last start: {x, y} in ten-thousandths, {yaw, pitch, roll} in\n// thousandths of a degree and {sx, sy, sz} in ten-thousandths, BigInts, by \"KIND KEY\".\nexport function level_worlds()") + any + " { return level_worlds$ }\n\n";
+  }
   swap("// Spawns each placed thing, in the level's order.", prelude + "// Spawns each placed thing, in the level's order.");
-  std::string loop = scene ? "  const notes" + any + " = []\n  const things = scene_things$(level, level_seed_given$, level_walk$, notes)\n" : "  const things = level.things ?? []\n";
+  std::string loop = scene ? "  const notes" + any + " = []\n" : "";
+  if (xform) {
+    // A parented thing takes no part in the scene: it's placed after its parent, at its parent's world transform.
+    loop += "  const children" + any + " = []\n  const rooted = xf_rooted$(level, children)\n";
+    loop += std::string("  const solved = ") + (scene ? "scene_things$(rooted, level_seed_given$, level_walk$, notes)" : "rooted.things ?? []") + "\n";
+    loop += "  const worlds = new Map()\n  const [why, things] = xf_place$([...solved, ...children], worlds, " + std::string(scene ? "notes" : "null") + ")\n  if (why !== '') return why\n";
+  } else {
+    loop += scene ? "  const things = scene_things$(level, level_seed_given$, level_walk$, notes)\n" : "  const things = level.things ?? []\n";
+  }
   if (shapes) loop += "  const shapes" + any + " = []\n";
   loop += "  for (const t of things) {\n    const name = t.kind + ' ' + String(t.key)\n";
-  if (shapes) loop += "    if (t.kind === 'shape') {\n      const two = Array.isArray(t.at) && t.at.length === 2\n      shapes.push({ key: String(t.key), at: { x: two ? t.at[0] : 0, y: 0, z: two ? t.at[1] : 0 }, node: t.fields?.node ?? null })\n      continue\n    }\n";
+  if (shapes && !xform) loop += "    if (t.kind === 'shape') {\n      const two = Array.isArray(t.at) && t.at.length === 2\n      shapes.push({ key: String(t.key), at: { x: two ? t.at[0] : 0, y: 0, z: two ? t.at[1] : 0 }, node: t.fields?.node ?? null })\n      continue\n    }\n";
+  // With transforms, a parented shape stands at its world spot, and each carries its world turn and scale.
+  if (shapes && xform)
+    loop += "    if (t.kind === 'shape') {\n      const two = Array.isArray(t.at) && t.at.length === 2\n      const xw = worlds.get(name)\n      const real = (u" + any + ", unit" + any + ") => Number(xf_text$(u, unit))\n      const parented = xf_has$(t.parent)\n"
+            "      const turn = { yaw: real(xw.yaw, xf_turn$), pitch: real(xw.pitch, xf_turn$), roll: real(xw.roll, xf_turn$), sx: real(xw.sx, xf_spot$), sy: real(xw.sy, xf_spot$), sz: real(xw.sz, xf_spot$) }\n"
+            "      shapes.push({ key: String(t.key), at: { x: parented ? real(xw.x, xf_spot$) : two ? t.at[0] : 0, y: 0, z: parented ? real(xw.y, xf_spot$) : two ? t.at[1] : 0 }, node: t.fields?.node ?? null, turn })\n      continue\n    }\n";
   swap("  for (const t of level.things ?? []) {\n    const name = t.kind + ' ' + String(t.key)\n", loop);
-  swap("  if (w !== null) for (const [kind, v] of spawns) do_spawn(w, kind, v)\n", std::string("  if (w !== null) {\n") + (scene ? "    level_notes$ = notes\n" : "") + (shapes ? "    level_shapes$ = shapes\n" : "") + "    for (const [kind, v] of spawns) do_spawn(w, kind, v)\n  }\n");
+  swap("  if (w !== null) for (const [kind, v] of spawns) do_spawn(w, kind, v)\n", std::string("  if (w !== null) {\n") + (scene ? "    level_notes$ = notes\n" : "") + (shapes ? "    level_shapes$ = shapes\n" : "") + (xform ? "    level_worlds$ = worlds\n" : "") + "    for (const [kind, v] of spawns) do_spawn(w, kind, v)\n  }\n");
   return out + tail;
 }
 

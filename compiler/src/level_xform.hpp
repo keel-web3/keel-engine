@@ -232,6 +232,39 @@ std::string local_of(const J& t, Xf& out) {
   return "";
 }
 
+// What a kind's field takes of a world transform (`what`: 0 x, 1 y, 2 yaw, 3 pitch, 4 roll, 5 scale, 6 scale_x, 7 scale_y,
+// 8 scale_z, 9 rot as a vec3, 10 scale as a vec3), as JSON, written as the field holds it (`kind`: -1 a real, 0 a whole
+// number, F fixed point's raw value, -2 a vec3 of reals).
+inline std::string take(const Xf& w, int what, int kind) {
+  const int k = kind == -2 ? -1 : kind;
+  switch (what) {
+    case 0: return value(w.x, kSpot, k);
+    case 1: return value(w.y, kSpot, k);
+    case 2: return value(w.yaw, kTurn, k);
+    case 3: return value(w.pitch, kTurn, k);
+    case 4: return value(w.roll, kTurn, k);
+    case 5: return value(w.sx, kSpot, k);
+    case 6: return value(w.sx, kSpot, k);
+    case 7: return value(w.sy, kSpot, k);
+    case 8: return value(w.sz, kSpot, k);
+    case 9: return "[" + value(w.yaw, kTurn, k) + ", " + value(w.pitch, kTurn, k) + ", " + value(w.roll, kTurn, k) + "]";
+    case 10: return "[" + value(w.sx, kSpot, k) + ", " + value(w.sy, kSpot, k) + ", " + value(w.sz, kSpot, k) + "]";
+  }
+  return "null";
+}
+
+// The level without its parented things, which go to `children`: what the scene solver plays, as they take no part in it.
+template <class J>
+J rooted(J level, std::vector<J>& children) {
+  for (auto& f : level.fields) {
+    if (f.first != "things") continue;
+    std::vector<J> roots;
+    for (const J& t : f.second.items) (part(t, std::string("parent")).kind == J::Null ? roots : children).push_back(t);
+    f.second.items = roots;
+  }
+  return level;
+}
+
 template <class J>
 std::string place(std::vector<J>& things, std::map<std::string, Xf>& worlds, std::vector<std::string>* notes) {
   std::map<std::string, size_t> named;
