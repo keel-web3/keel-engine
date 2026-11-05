@@ -1,0 +1,12 @@
+{
+  "id": "fixture.sel",
+  "name": "Fixture",
+  "version": "1.0.0",
+  "api": "keel-editor@1",
+  "engine": {
+    "api": "keel-editor-ext@1",
+    "commands": [
+      { "id": "engine.sel", "title": "Select", "args": { "id": { "type": "id" } }, "run": [{ "op": "select", "id": { "arg": "id" } }] }
+    ]
+  }
+}

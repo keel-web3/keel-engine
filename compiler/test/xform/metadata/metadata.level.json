@@ -1,0 +1,25 @@
+{
+  "schema": "molten-level@1",
+  "size": [32, 24],
+  "seed": 7,
+  "biomes": [],
+  "teams": [],
+  "players": [],
+  "things": [
+    {"kind": "BareVessel", "key": 1, "at": [1, 2, 3], "fields": {"scale": true}},
+    {"kind": "FixedVessel", "key": 1, "at": [-4, 5, 6], "fields": {"scale": 1.5, "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "VectorVessel", "key": 1, "at": [7, -8, 9], "fields": {"scale": [2, 3, 4], "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "VectorVessel", "key": 2, "at": [10, 11, -12], "rot": [-65, 20, 9], "scale": [0.5, 1.25, 2.5], "fields": {"scale": [7, 8, 9], "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "Vessel", "key": 1, "at": [-600000000000.125, 7271000.25, -300.5], "fields": {"scale": 2.75, "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "Vessel", "key": 2, "at": [-10, 20, 30], "rot": [42.125, -17.25, 8.75], "scale": 1.5, "fields": {"scale": 9, "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "Vessel", "key": 3, "spawn": {"point": [-100, -200, -300], "radius": 12, "apart": 0}, "fields": {"scale": 0.75, "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "Vessel", "key": 4, "at": [100, -200, 300], "locked": true, "spawn": {"point": [100, -200, 300], "radius": 12, "apart": 0}, "fields": {"scale": 3.25, "turn": {"x": -0.3, "y": 0.1, "z": 0.2, "w": 0.8}}},
+    {"kind": "Vessel", "key": 5, "at": [4, 5, 6], "fields": {"scale": 2.5, "turn": {"x": 0, "y": 0, "z": 0, "w": 0}}},
+    {"kind": "Vessel", "key": 6, "at": [6, 7, 8], "fields": {"scale": 1, "turn": {"x": 0.7071067811865476, "y": 0, "z": 0, "w": 0.7071067811865476}}}
+  ],
+  "gens": [
+    {"id": "fleet", "gen": "Vessel", "seed": 19, "count": 2, "key": 10, "at": [-1000, 20, -30], "radius": 12, "apart": 0, "params": {"scale": {"range": [2, 4]}, "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}, "locked": [{"key": 11, "at": [-1001, -20, 30], "fields": {"scale": 8.5, "turn": {"x": 0.2, "y": 0.3, "z": -0.1, "w": 0.8}}}]}
+  ],
+  "regions": [],
+  "terrain": {"layers": []}
+}

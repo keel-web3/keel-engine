@@ -38,12 +38,17 @@
 //                A level place (NAME.level.json beside the entry) is taken as `level FILE` takes it, and goes to its tick 0
 //   ui off       the UI layer (M17) not drawn, `ui on` drawn again, `ui` alone says which: "ui {"on": false}". It routes and
 //                holds focus either way, and is never the game's state. A game with no layer refuses it
+//   kit          the UI kit (M18) the layer draws from: `kit seed N`, `kit family F` and `kit reroll` preview another, `kit
+//                game` goes back to the theme's; each says "kit {"family", "seed", "digest", ..}". A game with no kit refuses it
 //   edit on, cam ..., objects, sel ID   the Scene: the game held at tick 0 and drawn from an editor camera, its objects and
 //                a selection's outline (editor_scene.hpp has each line and its reply). A game on the UI layer adds its screen
 //                layer's elements: `? X Y` over one says its {"id": "ui:SCREEN.PART", "layer": "ui", "rect": ..}, `objects`
 //                lists them with the game's ("what": "ui"), and `sel ui:ID` outlines its rect
 //   cams, cam use|set|blend   the game's own cameras (M16): list them, look through one, tune one, preview a blend
 //                (editor_cameras.hpp has each line and its reply)
+//   feed, view, engine {...}, ext   the editor's extensions (M19, keel-editor-ext@1): a play build's feeds of game data,
+//                debug views on their own layer, engine.* commands as JSON, and extensions loaded live (editor_ext.hpp has
+//                each line and its reply)
 // The frame file is the editor's (editor_frames.hpp): deleted or cut short before the app stops, the app writes no more and
 // stops as it does when stdin closes, with quitBy "frame file gone", never a bus error or a crash report.
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
@@ -133,6 +138,13 @@ class Link {
   }
   /** Runs again, as `p 0` does: `edit off` plays. */
   void run() { paused_ = false; }
+  /** Ticks to take one at a time while paused, as `n` asks: an extension's step op. */
+  void step(int n) { steps_ += n; }
+  /** The extensions' lines since the last call (editor_ext.hpp), whole: feed, view, engine and ext. */
+  std::vector<std::string> ext() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(ext_, {});
+  }
   /** The frames written so far: the last one's number. */
   std::uint32_t frames() const { return out_.frames(); }
   /** Classes asked for since the last call, in order: a name, or empty to ask which. */
@@ -241,12 +253,18 @@ class Link {
           while (!name.empty() && (name.back() == ' ' || name.back() == '\r')) name.pop_back();
           std::lock_guard<std::mutex> l(lock_);
           places_.push_back(name);
-        } else if (kind == "edit" || kind == "cam" || kind == "cams" || kind == "objects" || kind == "sel" || kind == "ui") {
+        } else if (kind == "edit" || kind == "cam" || kind == "cams" || kind == "objects" || kind == "sel" || kind == "ui" || kind == "kit") {
           // The Scene's lines (EU, editor_scene.hpp), whole, in order: the host answers each in a frame.
           std::string rest;
           std::getline(std::cin, rest);
           std::lock_guard<std::mutex> l(lock_);
           scene_.push_back(kind + rest);
+        } else if (kind == "feed" || kind == "view" || kind == "engine" || kind == "ext") {
+          // The extensions' lines (M19, editor_ext.hpp), whole: an engine line's JSON is read there, never split here.
+          std::string rest;
+          std::getline(std::cin, rest);
+          std::lock_guard<std::mutex> l(lock_);
+          ext_.push_back(kind + rest);
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -272,7 +290,7 @@ class Link {
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
-  std::vector<std::string> classes_, places_, scene_;
+  std::vector<std::string> classes_, places_, scene_, ext_;
   std::vector<std::pair<int, int>> picks_;
   std::vector<std::string> levels_;
   std::vector<bool> records_;

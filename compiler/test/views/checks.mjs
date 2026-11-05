@@ -40,6 +40,19 @@ export function views({ bin, scratch, check }) {
   const shipped = existsSync(join(dir, 'ship')) ? readdirSync(join(dir, 'ship')) : []
   check('views: a shipping build has none of it', ship.status === 0 && shipped.includes('views_game.hpp') && !shipped.some((f) => /^molten_view|views\.json/.test(f) || /mol_view|molten_view/.test(readFileSync(join(dir, 'ship', f), 'utf8'))), shipped.join(' '))
 
+  const partsDir = join(dir, 'parts')
+  const partsBuild = build('--target', 'cpp', '--play', join(compiler, 'examples/ship.mol'), '-o', partsDir)
+  check('views: public ship recipe builds for play', partsBuild.status === 0, (partsBuild.stdout + partsBuild.stderr).slice(0, 800))
+  if (partsBuild.status === 0) {
+    copyFileSync(join(here, 'parts_check.cpp'), join(partsDir, 'parts_check.cpp'))
+    const compiled = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', 'parts_check.cpp', '-o', 'parts_check'], { encoding: 'utf8', cwd: partsDir })
+    check('views: public ship parts host compiles', compiled.status === 0, compiled.stderr.slice(0, 800))
+    if (compiled.status === 0) {
+      const tested = spawnSync(join(partsDir, 'parts_check'), [], { encoding: 'utf8', cwd: partsDir })
+      check('views: current indexed parts and owner selection', tested.status === 0 && tested.stdout.includes('runtime part checks passed'), (tested.stdout + tested.stderr).slice(0, 800))
+    }
+  }
+
   copyFileSync(join(here, 'view_host.cpp'), join(dir, 'cpp/view_host.cpp'))
   const host = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'view_host.cpp', '-o', 'host'], { encoding: 'utf8', cwd: join(dir, 'cpp') })
   check('views: the stand-in host compiles with the host\'s own editor_view.hpp', host.status === 0, host.stderr.slice(0, 600))
@@ -253,7 +266,7 @@ export function views({ bin, scratch, check }) {
 
   const oc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'outline_check.cpp'), '-o', join(dir, 'outline_check')], { encoding: 'utf8' })
   const or = oc.status === 0 ? spawnSync(join(dir, 'outline_check'), [], { encoding: 'utf8' }) : null
-  check('scene: quick outline keeps its old ring for frame N, completes at N+1, and cancels stale work', oc.status === 0 && or?.status === 0, (oc.stderr + (or?.stderr ?? '')).slice(0, 600))
+  check('scene: the outline\'s pacing (traced every frame, else quick every 250 ms), its fast ring and the traced mask are exact', oc.status === 0 && or?.status === 0, (oc.stderr + (or?.stderr ?? '')).slice(0, 600))
 
   // --- E0. The frame file goes before the app stops: the writer stops writing and says why, never a bus error. ---
   const fc = spawnSync('clang++', ['-std=c++20', '-O1', '-I' + desk, join(here, 'frames_check.cpp'), '-o', join(dir, 'frames_check')], { encoding: 'utf8' })

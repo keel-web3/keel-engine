@@ -90,6 +90,13 @@ class App {
       draws its level's things somewhere else, as one that lays the level's map over its own world does, says where; any
       placed level thing the engine lists goes through it. By default the level lies on the ground: (x, 0, y). */
   virtual void level_to_world(double x, double y, double out[3]) { out[0] = x, out[1] = 0, out[2] = y; }
+  /** For the editor's debug layer (M19, an extension's views): where a point in the game's units lands in the width x height
+      picture this app draws now, in pixels from the top left, as its own draw projects it. 1 with `out` set, 0 when it's
+      behind the camera, -1 when the app can't say; the editor then projects through the camera it knows. */
+  virtual int picture_of(const double world[3], int width, int height, double out[2]) {
+    (void)world, (void)width, (void)height, (void)out;
+    return -1;
+  }
 };
 
 /** Defined by the game. `replay` is empty when it's played by hand. */

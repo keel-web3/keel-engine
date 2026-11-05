@@ -9,6 +9,7 @@
 #include "from.hpp"
 #include "triggers.hpp"
 #include "cameras.hpp"
+#include "ui_layer.hpp"
 
 namespace molten {
 
@@ -35,6 +36,7 @@ void Checker::run() {
   const_cycles();
   check_weights(p_, d_);
   check_game_level(p_, d_);
+  check_ui_kit(p_, d_);
   check_cameras(p_, d_);
 }
 

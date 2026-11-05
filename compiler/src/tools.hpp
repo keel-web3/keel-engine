@@ -39,6 +39,7 @@ struct Args {
   std::vector<std::pair<std::string, std::string>> named;  // --seed 7, for a recipe's arguments.
   std::map<std::string, std::string> opts;                 // --replay FILE and the like.
   std::vector<std::string> sets, inputs;                   // --set input.fire=true, --input '{...}'.
+  std::vector<std::string> exts;                           // --ext DIR: a play build's editor extensions (M19), and ext inspect's.
   std::string opt(const std::string& name, const std::string& otherwise = "") const {
     auto it = opts.find(name);
     return it == opts.end() ? otherwise : it->second;
@@ -92,6 +93,8 @@ struct Slice {
   std::string tunables;              // A play build: tunables.json.
   std::string views;                 // A play build: views.json, its class views.
   std::string cameras;               // A play build of a game with cameras: cameras.json (M16). Empty for none.
+  std::vector<std::string> exts;     // In: a play build's editor extensions (--ext). Out: extensions.json, empty for none (M19).
+  std::string extensions;
   bool deterministic = true;  // molten.json's "deterministic" for this build. False: a replay plays, and proves nothing.
 };
 
@@ -130,6 +133,7 @@ std::string resolve_set(const std::string& set, const std::vector<ProbeNumber>& 
 bool see_pixels(const std::string& entry, const std::string& path, const std::string& view, std::string& pixels, std::string& error);
 bool see_thumbnail(const std::string& entry, const std::string& path, const std::string& png, std::string& pixels, std::string& error);
 int run_assets(const Args& a);
+int run_ui(const Args& a);  // ui_kit_tool.cpp: `molten ui kit`, a game's UI kit (M18) with each piece's preview
 
 // Finding a thing by its path.
 struct Found {

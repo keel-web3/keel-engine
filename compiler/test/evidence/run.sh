@@ -14,6 +14,7 @@ pass() { echo "pass  $1"; }
 fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
 same() { if [ "$2" = "$3" ]; then pass "$1 ($2)"; else fail "$1: $2 vs $3"; fi; }
 hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
+edit() { sed "$1" "$2" > "$2.tmp" && mv "$2.tmp" "$2"; }
 
 rm -rf "$out"
 mkdir -p "$out/gen" "$out/gen2" "$out/n1" "$out/n2" "$out/w1" "$out/w2" "$out/other"
@@ -64,7 +65,7 @@ fi
 mkdir -p "$out/planted/gen"
 cp "$compiler"/examples/*.mol "$out/planted/"
 cp -R "$compiler/examples/vectors" "$out/planted/vectors"
-sed -i '' 's/{ 0.52 }/{ 0.53 }/' "$out/planted/terrain.mol"
+edit 's/{ 0.52 }/{ 0.53 }/' "$out/planted/terrain.mol"
 "$molten" build --target cpp "$out/planted/terrain.mol" -o "$out/planted/gen" > /dev/null || fail "build planted"
 clang++ $flags -I"$out/planted" -I"$here" "$here/compare.cpp" -o "$out/planted/compare" || fail "planted compile"
 planted="$("$out/planted/compare")"
@@ -110,7 +111,7 @@ mkdir -p "$out/plant"
 plant() {
   rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
   cp "$compiler"/examples/*.mol "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
-  sed -i '' "$2" "$out/plant/src/flight.mol"
+  edit "$2" "$out/plant/src/flight.mol"
   cmp -s "$out/plant/src/flight.mol" "$compiler/examples/flight.mol" && { fail "plant $1 changed nothing"; return; }
   "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" --partial --keep-all > /dev/null 2>&1 || fail "build plant $1"
   clang++ $flags -I"$out/plant/gen" -I"$out/fly" -I"$here/.." "$here/flight_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
@@ -127,7 +128,7 @@ plant "mass lock floor" 's/let asked = hands.cruise and cap == inf/let asked = h
 law_plant() {
   rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
   cp "$compiler"/examples/*.mol "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
-  sed -i '' "$2" "$out/plant/src/flight.mol"
+  edit "$2" "$out/plant/src/flight.mol"
   cmp -s "$out/plant/src/flight.mol" "$compiler/examples/flight.mol" && { fail "plant $1 changed nothing"; return; }
   "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" --partial --keep-all > /dev/null 2>&1 || fail "build plant $1"
   clang++ $flags -I"$out/plant/gen" -I"$out/fly" -I"$here/.." "$here/flight_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
@@ -189,7 +190,7 @@ same "the same in wasm" "$(tail -1 "$out/hits/wasm")" "shared 1 1 0 1"
 hit_plant() {
   rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
   cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
-  sed -i '' "$2" "$out/plant/src/damage.mol"
+  edit "$2" "$out/plant/src/damage.mol"
   cmp -s "$out/plant/src/damage.mol" "$compiler/examples/damage.mol" && { fail "plant $1 changed nothing"; return; }
   "$molten" build --target cpp "$out/plant/src/wreck.mol" -o "$out/plant/gen" > /dev/null 2>&1 || fail "build plant $1"
   clang++ $flags -I"$out/plant/gen" "$here/hits_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"
@@ -297,7 +298,7 @@ pass "world: $(head -1 "$out/game/native")"
 world_plant() {
   rm -rf "$out/plant/src" "$out/plant/gen"; mkdir -p "$out/plant/src" "$out/plant/gen"
   cp "$compiler"/examples/*.mol "$compiler"/examples/crate.bin "$out/plant/src/"; cp -R "$compiler/examples/vectors" "$out/plant/src/vectors"
-  sed -i '' "$2" "$out/plant/src/ship.mol"
+  edit "$2" "$out/plant/src/ship.mol"
   cmp -s "$out/plant/src/ship.mol" "$compiler/examples/ship.mol" && { fail "plant $1 changed nothing"; return; }
   "$molten" build --target cpp "$out/plant/src/ship.mol" -o "$out/plant/gen" > /dev/null 2>&1 || fail "build plant $1"
   clang++ $flags -I"$out/plant/gen" -I"$compiler/examples" "$here/world_compare.cpp" -o "$out/plant/run" || fail "compile plant $1"

@@ -774,10 +774,24 @@ target gbc {
 // --- lint: names, layout, and --fix that keeps what the code does. ---
 
 {
-  const examplesLint = JSON.parse(molten('lint', examples, '--json').out)
-  check('lint on the examples finds no naming or layout problem', examplesLint.diagnostics.every((d) => !/^MOL07(0|1)/.test(d.code)), JSON.stringify(examplesLint.diagnostics.map((d) => d.code + ' ' + d.message)))
-  check('lint on the examples is only warnings', examplesLint.ok === true)
-  check('lint --json repeats exactly', molten('lint', examples, '--json').out === molten('lint', examples, '--json').out)
+  // examples/kit is a game of its own with a theme, as examples/ui's station is, and a game has one theme: it's linted on its
+  // own, and every other example together, as before.
+  const kitGame = join(examples, 'kit')
+  const rest = []
+  const walk = (dir) => {
+    for (const d of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, d.name)
+      if (d.isDirectory() && at !== kitGame && !d.name.startsWith('.') && d.name !== 'build' && d.name !== 'node_modules') walk(at)
+      else if (d.isFile() && d.name.endsWith('.mol')) rest.push(at)
+    }
+  }
+  walk(examples)
+  rest.sort()
+  const lints = [rest, [kitGame]].map((paths) => JSON.parse(molten('lint', ...paths, '--json').out))
+  const said = lints.flatMap((l) => l.diagnostics)
+  check('lint on the examples finds no naming or layout problem', said.every((d) => !/^MOL07(0|1)/.test(d.code)), JSON.stringify(said.map((d) => d.code + ' ' + d.message)))
+  check('lint on the examples is only warnings', lints.every((l) => l.ok === true), JSON.stringify(said.filter((d) => d.severity !== 'warning').map((d) => `${d.code} ${d.file}:${d.span.line}`)))
+  check('lint --json repeats exactly', molten('lint', ...rest, '--json').out === molten('lint', ...rest, '--json').out)
 
   const dir = join(scratch, 'lint-fix')
   rmSync(dir, { recursive: true, force: true })
@@ -2208,10 +2222,20 @@ if (!fast) {
 
   // Many writers at once, molten and the hook: every line whole, none lost.
   const crowd = join(base, 'crowd')
+  const spawnFailures = []
   const spawned = (command, argv, more, input) => new Promise((done) => {
-    const child = spawn(command, argv, { cwd: work, env: envFor(crowd, more) })
-    child.on('close', done)
-    child.stdin.end(input ?? '')
+    const child = spawn(command, argv, { cwd: work, env: envFor(crowd, more), stdio: [input === undefined ? 'ignore' : 'pipe', 'ignore', 'pipe'] })
+    let err = ''
+    child.stderr.on('data', (chunk) => { err += chunk })
+    child.on('error', (error) => { spawnFailures.push(`${command}: ${error.message}`) })
+    child.on('close', (code, signal) => {
+      if (code !== 0) spawnFailures.push(`${command}: ${signal ?? code}: ${err}`)
+      done()
+    })
+    if (input !== undefined) {
+      child.stdin.on('error', (error) => { spawnFailures.push(`${command} stdin: ${error.message}`) })
+      child.stdin.end(input)
+    }
   })
   const files = Array.from({ length: 8 }, (_, i) => `src/crowd/writer/folder/${i}.mol`)
   const workers = Array.from({ length: 12 }, async (_, w) => {
@@ -2221,6 +2245,7 @@ if (!fast) {
     }
   })
   await Promise.all(workers)
+  check('activity: all concurrent writers succeed', spawnFailures.length === 0, spawnFailures.join('\n'))
   const crowdRaw = raw(crowd).split('\n').filter(Boolean)
   const crowdLines = logged(crowd)
   const seen = new Set(crowdLines.map((l) => l.text))
@@ -3111,6 +3136,7 @@ await (await import('./shapes/checks.mjs')).default({ bin, scratch, check, compi
 // --- Level transforms (EU1): rot, scale and parent, checked, edited, spawned the same in C++ and TS. xform/checks.mjs. ---
 
 await (await import('./xform/checks.mjs')).default({ bin, scratch, check, compiler, here })
+await (await import('./xform/world-checks.mjs')).default({ bin, scratch, check, compiler, here })
 
 // --- Reading a face's rows: check and every build agree on each query. rows/checks.mjs. ---
 
@@ -3132,10 +3158,17 @@ await (await import('./cameras/checks.mjs')).default({ bin, scratch, check, comp
 
 await (await import('./import/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- M19 editor extensions (keel-editor-ext@1): check, list, inspect, the build, the stand-in host, the golden lines. ext/checks.mjs. ---
+
+await (await import('./ext/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 // --- The UI layer (M17): syntax, C++ and TS pixels at three scales, a replay's navigation, digests with and without it. ui/checks.mjs. ---
 
 await (await import('./ui/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- The UI kit (M18): the recipe's JSON in C++ and TS, its cache, the layer drawing from it on both, seeds, families, support. ui/kit.mjs. ---
+
+await (await import('./ui/kit.mjs')).default({ bin, scratch, check, compiler, here })
 // --- Data tables (M21): `from`, `molten table`, the object editor's edit ops, tunables. tables/checks.mjs. ---
 
 await (await import('./tables/checks.mjs')).default({ bin, scratch, check, compiler, here })

@@ -19,6 +19,14 @@ inline constexpr int kChunk = 32;  // A painted layer's chunk is kChunk x kChunk
 
 // A JSON value with the line it starts on, so a problem can say where.
 struct LJ {
+  // Define these after LJ is complete, for the recursive object fields.
+  LJ() noexcept;
+  LJ(const LJ&);
+  LJ(LJ&&) noexcept;
+  LJ& operator=(const LJ&);
+  LJ& operator=(LJ&&) noexcept;
+  ~LJ();
+
   enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
   bool yes = false;
   std::string text;  // A string, or a number as spelled.
@@ -37,11 +45,11 @@ struct LevelThing {
   std::string kind;
   LJ key;
   LJ owner;  // Null for none.
-  LJ at;     // [x, y], or Null.
+  LJ at;     // Map [x, y], world [x, y, z], or Null.
   std::vector<std::pair<std::string, LJ>> fields;  // By name.
   // The scene (EU), each Null when it isn't there. locked: true keeps it where it is across seeds. spawn: a rule it's
   // solved by per seed, {"region"}, {"anchor", "radius" | "offset"}, {"point", "radius"} or {"player", "radius"}, with
-  // "apart". from: where a burn made it, {"gen", "id", "version", "seed", "key"}.
+  // "apart". from: where a bake made it, {"gen", "id", "version", "seed", "key"}.
   LJ locked, spawn, from;
   // Its transform (EU1), each Null when it isn't there: rot, degrees (a yaw, or [yaw, pitch, roll]); scale (one, or
   // [x, up, y]); parent, {"kind", "key"} of another placed thing, which makes `at` its parent's. level_xform.hpp.
@@ -56,14 +64,14 @@ struct LevelGen {
   std::string version;  // What it was placed with: the manifest's version, or the module's digest.
   LJ seed;
   std::vector<std::pair<std::string, LJ>> params;
-  LJ at;          // [x, y], or Null
+  LJ at;          // Map [x, y], world [x, y, z] for kind generators, or Null
   std::string region;  // Or a region's name.
   LJ density;     // Scatter: how many per 32x32 cells, or Null.
   // A kind generator's (gen is one of the game's kinds, no colon): how many rows, the first key, a radius about "at",
   // how far apart, and its locked rows [{key, at, fields}]. Each Null when it isn't there. scene_solve.hpp says how.
   LJ count, key, radius, apart, locked;
   // A catalog generator's (gen has a colon): locked is {"seed": S|null}, the scene seed it keeps drawing from whatever seed
-  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@1"} once a static burn fixed what it draws from, its
+  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@2"} once a static bake fixed what it draws from, its
   // "seed" then the very seed it draws (gen_seed in level.cpp). Each Null when it isn't there.
   LJ from;
   int line = 0;
@@ -148,6 +156,7 @@ struct GenInfo {
 struct Palette {
   std::string catalog;  // The catalog it came from, or empty when none was found.
   std::vector<GenInfo> gens;
+  std::vector<GenInfo> ui;  // Category "ui" (M18's UI kit recipes): a game's theme names one, a level never places it.
   std::vector<std::string> biomes;  // keel/biome's ids, in its order.
   std::vector<std::string> problems;  // A generators.json that's wrong: it's left out, and this says why.
 };
@@ -189,6 +198,8 @@ std::string level_runtime_cpp(const std::string& text, const std::vector<std::st
 std::string level_kind_takes_cpp(const Decl& kind);
 // True when a level's text gives a placed thing a rot, a scale or a parent.
 bool xform_level(const std::string& text);
+// True when a game has an in at: Vec3 placement input. World helpers are emitted only for these games.
+bool world_level(const Project& project);
 // molten_world's shapes' turns and the app's hook for them (level_draw_shape_turned), for a build with shapes and transforms.
 extern const char* const kWorldTurnsCpp;
 std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes = false, bool xform = false);

@@ -1613,6 +1613,12 @@ class Lowering {
     t.module = module_.name;
     t.member = world_name() + table;
     for (DeclP& m : kind.members) {
+      // The play view reads the same identity the row uses, without making its art.
+      if (reached_.views != nullptr && m->kind == DK::Art && m->value && m->value->type && m->value->type->kind == TK::Recipe &&
+          m->value->type->decl && has_parts(*m->value->type->decl)) {
+        try { column(cpp_name(m->name, false), identity_of(*m)); }
+        catch (const Unsupported& u) { skip(m->span, kind.name + "." + m->name, u.reason); }
+      }
       if (m->kind != DK::Key && m->kind != DK::In && m->kind != DK::Var) continue;
       try {
         column(cpp_name(m->name, false), m->vtype);
@@ -1780,6 +1786,7 @@ class Lowering {
     for (DeclP& m : theme.members) {
       if (m->kind == DK::Style && ui_key(m->name) >= 0) world_.ui_theme += "  t.v[" + std::to_string(ui_key(m->name)) + "] = " + format_expr(*m->value) + ";  // " + m->name + "\n";
     }
+    world_.ui_kit = ui_kit_call_cpp(theme);
   }
 
   // A screen on the UI layer (M17): it builds its ScreenDoc into `ui` each frame, in the layer's own pass after the
@@ -2697,6 +2704,8 @@ class Lowering {
 
 }  // namespace
 
+std::string view_cpp_member(const std::string& name) { return cpp_name(name, false); }
+
 namespace {
 
 std::string jq(const std::string& s) {
@@ -2845,11 +2854,11 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
   out += "}\n\n";
   // The UI layer (M17): its own pass, after the world's. The host lays the layer out and paints it; the game never reads it.
   bool ui = false;
-  std::string theme;
-  for (Module* m : order) ui = ui || lowered[m].world.ui, theme += lowered[m].world.ui_theme;
+  std::string theme, kit;
+  for (Module* m : order) ui = ui || lowered[m].world.ui, theme += lowered[m].world.ui_theme, kit += lowered[m].world.ui_kit;
   if (ui) {
     out += "// The game's theme: the layer's defaults, with what its `theme` says.\ninline mol_ui::Theme ui_theme() {\n  mol_ui::Theme t;\n" + theme + "  return t;\n}\n\n";
-    out += "// The UI layer's pass: each screen builds its ScreenDoc into `ui`. Focus, scroll and what's shut stay in `ui`.\ninline void draw_ui(const World& w, mol_ui::Layer& ui) {\n  (void)w;\n  ui.theme = ui_theme();\n  ui.begin();\n";
+    out += "// The UI layer's pass: each screen builds its ScreenDoc into `ui`. Focus, scroll and what's shut stay in `ui`.\ninline void draw_ui(const World& w, mol_ui::Layer& ui) {\n  (void)w;\n  ui.theme = ui_theme();\n" + (kit.empty() ? "" : "  " + kit + "\n") + "  ui.begin();\n";
     for (Module* m : order) {
       for (const std::string& line : lowered[m].world.ui_draws) out += "  " + line + "\n";
     }

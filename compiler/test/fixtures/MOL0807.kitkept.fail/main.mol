@@ -1,0 +1,17 @@
+// expect: MOL0807 line 16
+// M18: a theme's kit pinned to a version its recipe keeps builds as saved, with a notice: exit 0.
+module main
+
+state game {
+  var hp: i32 = 10
+
+  rule tick {
+    hp = hp
+  }
+}
+
+theme {
+  kit = fantasy
+  seed = 5
+  version = 1
+}

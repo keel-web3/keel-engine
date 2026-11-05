@@ -7,6 +7,7 @@
 #include "game.cpp"
 #undef main
 
+#include <cstdlib>
 #include <sstream>
 
 #include "keel/platform/app.hpp"
@@ -207,6 +208,18 @@ class PlainApp final : public App {
     out = camera_;
     return true;
   }
+  // The editor's debug layer (M19): a point as this draw projects it, through the same camera, mirrored in x as LevelShapes
+  // draws (look_mesh), so an extension's view lies on what's drawn.
+  int picture_of(const double p[3], int width, int height, double out[2]) override {
+    const EditorCamera& c = editor_ ? editor_camera_ : camera_;
+    const gpu::Projection view = gpu::projection_of(gpu::PerspShot{{-c.eye[0], c.eye[1], c.eye[2]}, {-c.target[0], c.target[1], c.target[2]}, c.fov * M_PI / 180}, width, height);
+    const gpu::Vec3d at{-p[0], p[1], p[2]};
+    const double ahead = (at[0] - view.origin[0]) * view.forward[0] + (at[1] - view.origin[1]) * view.forward[1] + (at[2] - view.origin[2]) * view.forward[2];
+    if (!(ahead > 1e-4)) return 0;
+    const auto q = view.project(at);
+    out[0] = q[0], out[1] = q[1];
+    return 1;
+  }
   // `cam frame`: the shapes this draw would hand over (keel_view_only leaves one), their triangles' box.
   bool drawn_box(const double axes[9], double lo[3], double hi[3]) override {
     bool any = false;
@@ -366,6 +379,43 @@ extern "C" int keel_ui_find(const char* id, int width, int height, int rect[4], 
   ui_said = std::string(id) + " isn't on the screen layer now: `objects` lists what is";
   *said = ui_said.c_str();
   return 0;
+}
+#endif
+
+#ifdef MOLTEN_UI_KIT
+// The link's `kit` lines (M18): the kit the layer draws from, previewed at another seed or family. The layer keeps what's said
+// (kit_said) over the theme's until `kit game`; each kit made is kept by its key, so going back to one makes nothing.
+namespace {
+std::string kit_said_text;
+}
+extern "C" const char* keel_ui_kit(const char* text) {
+  mol_ui::Layer& ui = PlainApp::layer();
+  std::istringstream words(text);
+  std::string verb, how, arg, more;
+  words >> verb >> how >> arg >> more;
+  const auto refuse = [&](const std::string& why) { return (kit_said_text = "!" + why).c_str(); };
+  if (!more.empty()) return refuse("kit takes reroll, seed N, family F or game");
+  if (how == "reroll" && arg.empty()) {
+    ui.kit_said = true, ui.kit_seed = ui.kit_seed * 1664525u + 1013904223u;
+  } else if (how == "seed") {
+    char* end = nullptr;
+    const unsigned long long n = std::strtoull(arg.c_str(), &end, 0);
+    if (arg.empty() || *end != 0 || arg[0] == '-' || n > 0xffffffffull) return refuse("kit seed takes a whole number, 0 to 4294967295");
+    ui.kit_said = true, ui.kit_seed = uint32_t(n);
+  } else if (how == "family") {
+    const int f = mol_kit::family_of(arg);
+    if (f < 0) return refuse("kit family takes clean, scifi, fantasy or pixel");
+    ui.kit_said = true, ui.kit_family = f;
+  } else if (how == "game" && arg.empty()) {
+    ui.kit_said = false;
+  } else if (!how.empty()) {
+    return refuse("kit takes reroll, seed N, family F or game");
+  }
+  ui.kit_use(ui.kit_game_family, ui.kit_game_seed, ui.kit_game_version);  // what's said wins over the theme's while kit_said
+  kit_said_text = std::string("{\"family\": \"") + mol_kit::family_name(ui.kit_family) + "\", \"seed\": " + std::to_string(ui.kit_seed) + ", \"version\": " +
+                  std::to_string(ui.kit_version) + ", \"key\": \"" + ui.kit.key + "\", \"digest\": \"" + ui.kit.digest + "\", \"said\": " + (ui.kit_said ? "true" : "false") +
+                  ", \"made\": " + std::to_string(ui.kits_made.size()) + ", \"hits\": " + std::to_string(ui.kit_hits) + "}";
+  return kit_said_text.c_str();
 }
 #endif
 

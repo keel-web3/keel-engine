@@ -1,0 +1,17 @@
+// expect: MOL1201 line 15
+// M18: the kit is the whole game's, so only the theme names one; a screen's style can't.
+module main
+
+state game {
+  var hp: i32 = 10
+
+  rule tick {
+    hp = hp
+  }
+}
+
+screen Hud on screen {
+  style accent = 0xff9f6b
+  style kit = scifi
+  bar "HP" = game.hp of 10
+}

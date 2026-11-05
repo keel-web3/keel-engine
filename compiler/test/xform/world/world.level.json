@@ -1,0 +1,19 @@
+{
+  "schema": "molten-level@1",
+  "size": [32, 24],
+  "seed": 7,
+  "biomes": [],
+  "teams": [],
+  "players": [],
+  "things": [
+    {"kind": "Vessel", "key": 1, "at": [-600000000000.125, 7271000.25, -300.5], "fields": {"scale": 1, "seed": 11, "turn": {"x": 0.1, "y": -0.2, "z": 0.3, "w": 0.9}}},
+    {"kind": "Vessel", "key": 2, "at": [-7271000.25, 50.5, 600000000000.125], "rot": [90, 30, -20], "scale": 1.5, "fields": {"seed": 12}},
+    {"kind": "Vessel", "key": 3, "spawn": {"point": [-600000000000.125, -50.5, 7271000.25], "radius": 20, "apart": 2}, "fields": {"scale": 0.75, "seed": 13, "turn": {"x": 0, "y": 0, "z": 0, "w": 1}}},
+    {"kind": "Vessel", "key": 4, "spawn": {"anchor": {"kind": "Vessel", "key": 1}, "offset": [0, -250.25, 300.5], "apart": 0}, "fields": {"scale": 1, "seed": 14, "turn": {"x": 0, "y": 0, "z": 0, "w": 1}}}
+  ],
+  "gens": [
+    {"id": "fleet", "gen": "Vessel", "seed": 19, "count": 3, "key": 10, "at": [-7271000.25, -100.5, 600000000000.125], "radius": 12, "apart": 2, "params": {"scale": 1.25, "seed": {"range": [100, 200]}, "turn": {"x": 0, "y": 0, "z": 0, "w": 1}}}
+  ],
+  "regions": [],
+  "terrain": {"layers": []}
+}

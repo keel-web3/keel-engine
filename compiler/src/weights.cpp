@@ -539,6 +539,7 @@ SupportGrid support_grid(const std::vector<std::string>& paths, const std::vecto
   check_project(base, base_diags);
   grid.loaded = true;
   grid.ui = on_ui_layer(base);
+  if (grid.ui) grid.kit = kit_support_inputs(base);
   // A game that doesn't compile has no grid: what check says of it is the answer. A use of a less essential piece
   // (MOL0526) still compiles, and the grid is what names the pipelines it's swapped or dropped on.
   for (auto& item : visible(base, base_diags)) {
@@ -873,7 +874,12 @@ std::string support_json(const SupportGrid& grid) {
            json_string(pipe.group) + ",\"label\":" + json_string(pipe.group_label) + ",\"from\":" + json_string(pipe.group_from) + "},\"sections\":[";
     for (size_t i = 0; i < pipe.sections.size(); i += 1) out += std::string(i > 0 ? "," : "") + json_string(pipe.sections[i]);
     out += "]";
-    if (grid.ui) out += ",\"ui\":" + ui_support_json(pipe.cls);
+    if (grid.ui) {
+      std::string ui = ui_support_json(pipe.cls);
+      const std::string kit = ui_kit_support_json(pipe.cls, grid.kit);
+      if (!kit.empty()) ui.insert(ui.size() - 1, kit);
+      out += ",\"ui\":" + ui;
+    }
     out += ",\"counts\":{";
     bool first = true;
     for (const char* o : {"exact", "hybrid", "custom", "dropped", "failed"}) {

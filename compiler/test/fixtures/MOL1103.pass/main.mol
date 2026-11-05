@@ -1,0 +1,16 @@
+// run: ext check {dir}/ext --entry {file}
+// M19: an extension that checks clean against this game.
+module main
+
+const SPEED: f64 = 0.25
+
+kind Ball {
+  key id: u32
+  var x: f64 = 0
+  var y: f64 = 0
+  var hp: u8 = 9
+
+  rule roll {
+    x = x + SPEED
+  }
+}

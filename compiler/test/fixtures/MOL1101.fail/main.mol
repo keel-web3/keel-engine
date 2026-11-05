@@ -1,0 +1,17 @@
+// run: ext check {dir}/ext --entry {file}
+// expect: MOL1101 line 10
+// M19: a feed's field misspelt (evry) is refused with its path, engine.feeds[0].evry.
+module main
+
+const SPEED: f64 = 0.25
+
+kind Ball {
+  key id: u32
+  var x: f64 = 0
+  var y: f64 = 0
+  var hp: u8 = 9
+
+  rule roll {
+    x = x + SPEED
+  }
+}

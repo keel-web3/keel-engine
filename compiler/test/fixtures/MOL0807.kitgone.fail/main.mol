@@ -1,0 +1,17 @@
+// expect: MOL0807 line 16
+// M18: a theme's kit pinned to a version neither the catalog nor "kept" has: nothing can make it.
+module main
+
+state game {
+  var hp: i32 = 10
+
+  rule tick {
+    hp = hp
+  }
+}
+
+theme {
+  kit = fantasy
+  seed = 5
+  version = 3
+}

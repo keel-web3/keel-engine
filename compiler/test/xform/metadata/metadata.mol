@@ -1,0 +1,42 @@
+module metadata
+
+level "metadata.level.json"
+
+type Quat {
+  x: f64
+  y: f64
+  z: f64
+  w: f64
+}
+
+kind Vessel {
+  key id: u32
+  in at: Vec3
+  in turn: Quat
+  in scale: f64
+  var age: u32 = 0
+
+  rule grow {
+    age = age + 1
+  }
+}
+
+kind VectorVessel {
+  key id: u32
+  in at: Vec3
+  in turn: Quat
+  in scale: Vec3
+}
+
+kind BareVessel {
+  key id: u32
+  in at: Vec3
+  in scale: bool
+}
+
+kind FixedVessel {
+  key id: u32
+  in at: Vec3
+  in turn: Quat
+  in scale: q8
+}

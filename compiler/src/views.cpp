@@ -86,7 +86,7 @@ struct Drawn {
 // Where a value a kind or state starts with comes from, as the editor's Scene says: `source` (a literal or a const in the
 // source), `tunable` (a const `v` changes), or `runtime` (worked out from other values, or set by the spawn that made the
 // row). In a game with a level, what the level sets of a row says so at run time instead (kLevelOrigins): `level`,
-// `generator`, `locked` or `burned`.
+// `generator`, `locked` or `baked`.
 struct Origin {
   std::string origin, detail;  // detail: more JSON fields, each starting ", "
 };
@@ -125,7 +125,7 @@ Origin origin_of(const Decl& m, const ViewLines& views, const Project& project, 
 // things: scene_things for a level that uses the scene, else its own list.
 const char* const kLevelOrigins = R"(
 // Where the level sets a row (M15): origin level (a placed thing), generator (a kind generator's row), locked (a locked
-// thing or row) or burned (a thing a burn made, with its `from`). `detail` is the origin's fields, each after ", ", and
+// thing or row) or baked (a thing a bake made, with its `from`). `detail` is the origin's fields, each after ", ", and
 // `columns` the columns it sets, each with where in the level ("set"). Ids are the Scene's: `Kind#key`.
 #define MOLTEN_LEVEL_ORIGINS 1
 namespace mol_scene {
@@ -185,7 +185,7 @@ inline const std::map<std::string, LevelOrigin>& level_origins() {
     std::vector<std::pair<std::string, const mol::Json*>> params;
     if (placed != nullptr) {
       const mol::Json& from = placed->at("from");
-      o.origin = placed->at("locked").yes ? "locked" : from.kind == mol::Json::Obj ? "burned" : "level";
+      o.origin = placed->at("locked").yes ? "locked" : from.kind == mol::Json::Obj ? "baked" : "level";
       if (from.kind == mol::Json::Obj) o.detail += ", \"from\": " + level_json(from);
       if (placed->has("spawn")) o.detail += ", \"spawn\": " + level_json(placed->at("spawn")) + ", \"seed\": " + scene_seed;
     } else {
@@ -373,6 +373,22 @@ inline Grab grab(int want = -1, const char* only = nullptr) {
   return g;
 }
 
+inline std::string part_id(const std::string& owner, const std::string& art, const mol::Part& part) {
+  return owner + "/part/" + art + "/" + part.path;
+}
+inline std::string part_json(const std::string& owner, const ScenePart& part) {
+  const mol::Part& p = part.part;
+  std::string tags;
+  for (const auto& tag : p.tags) tags += (tags.empty() ? "" : ", ") + mol::text_json(tag);
+  return "{\"id\": " + mol::text_json(part_id(owner, part.art, p)) + ", \"name\": " + mol::text_json(p.path) +
+         ", \"kind\": \"part\", \"what\": \"part\", \"parent\": " + mol::text_json(owner) +
+         ", \"asset\": " + mol::text_json("part:" + part.recipe + "." + p.base) +
+         ", \"recipe\": " + mol::text_json("recipe:" + part.recipe) + ", \"art\": " + mol::text_json(part.art) +
+         ", \"path\": " + mol::text_json(p.path) + ", \"index\": " + std::to_string(p.index) +
+         ", \"number\": " + std::to_string(p.number) + ", \"partParent\": " + std::to_string(p.parent) +
+         ", \"partParentPath\": " + mol::text_json(p.parent_path) + ", \"tags\": [" + tags + "], \"destroyed\": null}";
+}
+
 }  // namespace mol_scene
 
 // Every object, as the editor's Hierarchy lists them: kinds' rows and states, in table order.
@@ -382,7 +398,11 @@ extern "C" const char* keel_objects() {
   std::string list;
   size_t n = 0;
   for (const auto& t : g.tables) {
-    for (size_t r = 0; r < t.count; r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::object_json(g, t, r);
+    for (size_t r = 0; r < t.count; r += 1, n += 1) {
+      list += std::string(list.empty() ? "" : ", ") + mol_scene::object_json(g, t, r);
+      const std::string owner = mol_scene::id_of(g, t, r);
+      for (const auto& p : mol_scene::parts(t.kind, r)) list += ", " + mol_scene::part_json(owner, p), n += 1;
+    }
   }
 #ifdef MOLTEN_SHAPE_KIND
   for (size_t r = 0; r < molten_world::level_shapes().size(); r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::shape_json(r);
@@ -393,14 +413,14 @@ extern "C" const char* keel_objects() {
   out = "{\"tick\": " + std::to_string(molten_game::the_game != nullptr ? molten_game::the_game->w.tick : 0) + ", \"count\": " + std::to_string(n) + ", \"objects\": [" + list + "]}";
   return out.c_str();
 }
-// The object with this id: its kind's index and its row, and its JSON in `said`; or 0 and why.
 namespace mol_scene {
 // The kind and row with this id at this tick, and with `said` its JSON (or why there's none). An id starts with its kind's
-// table (Ship#4, Shot@2, a state's own name), so only that table is read out; without `said`, only its key column.
+// table (Ship#4, Shot@2, a state's own name, a part's OWNER/part/ART/PATH), so only that table is read out; without
+// `said`, only its key column.
 inline int find_object(const char* id, int* kind, long long* row, const char** said) {
   static std::string out;
   const std::string text = id;
-  const int k = kind_of(text.substr(0, text.find_first_of("#@")).c_str());
+  const int k = kind_of(text.substr(0, text.find_first_of("#@/")).c_str());
   const Grab g = grab(k >= 0 ? k : -1, said == nullptr && k >= 0 ? kKinds[k].key : nullptr);
   for (const auto& t : g.tables) {
     for (size_t r = 0; r < t.count; r += 1) {
@@ -408,6 +428,18 @@ inline int find_object(const char* id, int* kind, long long* row, const char** s
       *kind = t.kind, *row = (long long)r;
       if (said != nullptr) out = object_json(g, t, r), *said = out.c_str();
       return 1;
+    }
+  }
+  // A part's id is its owner's, then /part/ART/PATH: the same table.
+  for (const auto& t : g.tables) {
+    for (size_t r = 0; r < t.count; r += 1) {
+      const std::string owner = id_of(g, t, r);
+      for (const auto& p : parts(t.kind, r)) {
+        if (part_id(owner, p.art, p.part) != id) continue;
+        *kind = t.kind, *row = (long long)r;
+        if (said != nullptr) out = part_json(owner, p), *said = out.c_str();
+        return 1;
+      }
     }
   }
 #ifdef MOLTEN_SHAPE_KIND
@@ -440,6 +472,101 @@ extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = 
 extern "C" void keel_view_only(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = kind != -1; }
 )";
 
+// World objects report the inputs the game actually received, after fallback/override resolution. Only world-input
+// play builds carry this reader. Grab already serializes the real typed columns through the snapshot API.
+const char* const kWorldObjectTransform = R"CPP(
+inline mol::Json world_column(const Grab& g, const Grab::Table& t, size_t r, const char* field) {
+  const std::string* value = g.value(t, field, r);
+  if (value == nullptr) return {};
+  mol::JsonReader reader(*value);
+  return reader.value();
+}
+
+inline mol::Json world_number(double value) {
+  mol::Json out;
+  out.kind = mol::Json::Num;
+  out.text = mol::real_text(value == 0 ? 0.0 : value);
+  return out;
+}
+
+// YXZ extraction in the engine's +y-up, +z-front frame (lit/euler.cpp's YXZ matrix convention). The quaternion remains
+// authoritative; normalize only this display calculation. atan2 with cos(pitch) also retains precision near the poles.
+inline mol::Json world_degrees(const mol::Json& turn) {
+  if (turn.kind != mol::Json::Obj) return {};
+  for (const char* field : {"x", "y", "z", "w"})
+    if (turn.at(field).kind != mol::Json::Num || !std::isfinite(turn.at(field).number())) return {};
+  double x = turn.at("x").number(), y = turn.at("y").number(), z = turn.at("z").number(), w = turn.at("w").number();
+  const double largest = std::max({std::abs(x), std::abs(y), std::abs(z), std::abs(w)});
+  if (largest == 0) return {};  // A zero quaternion has no orientation.
+  x /= largest, y /= largest, z /= largest, w /= largest;
+  const double norm = std::sqrt((x*x + y*y) + (z*z + w*w));
+  x /= norm, y /= norm, z /= norm, w /= norm;
+  const double m11 = 1 - 2*(y*y + z*z), m13 = 2*(x*z + y*w);
+  const double m21 = 2*(x*y + z*w), m22 = 1 - 2*(x*x + z*z);
+  const double m23 = 2*(y*z - x*w), m31 = 2*(x*z - y*w), m33 = 1 - 2*(x*x + y*y);
+  const double cp = mol::dhypot(m13, m33);
+  const double pitch = mol::datan2(-m23, cp);
+  const double yaw = cp > 1e-12 ? mol::datan2(m13, m33) : mol::datan2(-m31, m11);
+  const double roll = cp > 1e-12 ? mol::datan2(m21, m22) : 0.0;
+  constexpr double degrees = 180.0 / 3.14159265358979323846;
+  mol::Json out;
+  out.kind = mol::Json::Arr;
+  out.items = {world_number(yaw*degrees), world_number(pitch*degrees), world_number(roll*degrees)};
+  return out;
+}
+
+inline std::string world_transform(const Grab& g, const Grab::Table& t, size_t r, const LevelOrigin* level) {
+  const auto* kind = molten_game::level_kind(kKinds[t.kind].table);
+  if (kind == nullptr || kind->x == nullptr || kind->y != nullptr) return level != nullptr ? level->transform : std::string();
+  mol::Json turn, scale;
+  std::string shape = "unsupported";
+  if (const auto* takes = molten_game::level_takes(kKinds[t.kind].table))
+    for (const auto& take : *takes) {
+      if (take.what == 11) turn = world_column(g, t, r, take.field);
+      if (take.what == 5) {
+        shape = "scalar";
+        const mol::Json value = world_column(g, t, r, take.field);
+        if (value.kind != mol::Json::Num && value.kind != mol::Json::Str) continue;
+        const double scalar = std::ldexp(value.number(), take.kind > 0 ? -take.kind : 0);
+        if (!std::isfinite(scalar)) continue;
+        scale.kind = mol::Json::Arr;
+        scale.items = {world_number(scalar), world_number(scalar), world_number(scalar)};
+      }
+      if (take.what == 10) {
+        shape = "vector";
+        scale = world_column(g, t, r, take.field);
+      }
+    }
+  mol::Json world;
+  world.kind = mol::Json::Obj;
+  world.fields = {{"at", world_column(g, t, r, kind->x)}, {"turn", turn}, {"rot", world_degrees(turn)}, {"scale", scale}};
+  mol::Json out;
+  if (level != nullptr && !level->transform.empty()) {
+    mol::JsonReader reader(level->transform);
+    out = reader.value();
+  } else {
+    // Generated and runtime-spawned rows have no editable top-level transform until placed/Baked.
+    out.kind = mol::Json::Obj;
+    for (const char* field : {"rot", "scale", "parent"}) {
+      mol::Json value;
+      value.kind = mol::Json::Obj;
+      value.fields = {{"value", mol::Json{}}, {"set", mol::Json{}}};
+      out.fields.emplace_back(field, value);
+    }
+  }
+  const auto put = [&](const std::string& name, const mol::Json& value) {
+    for (auto& field : out.fields) if (field.first == name) { field.second = value; return; }
+    out.fields.emplace_back(name, value);
+  };
+  mol::Json input;
+  input.kind = mol::Json::Str, input.text = shape;
+  put("world", world);
+  put("scaleInput", input);
+  return level_json(out);
+}
+
+)CPP";
+
 // The Scene's runtime, and for a game with a level, what the level set of each row: every other build's is as it was.
 // A level's shapes (`shapes`, which reads level_origin) go after the origins and before the runtime that lists them.
 std::string scene_runtime(const Project& project, const std::string& shapes) {
@@ -460,6 +587,21 @@ std::string scene_runtime(const Project& project, const std::string& shapes) {
        "      if (column == kColumns[c].name) origin = std::string(\"\\\"\") + kColumns[c].origin + \"\\\"\", detail = kColumns[c].detail;\n    }\n"
        "    for (const auto& [name, set] : level != nullptr ? level->columns : std::vector<std::pair<std::string, std::string>>{}) {\n"
        "      if (column == name) origin = \"\\\"\" + level->origin + \"\\\"\", detail = level->detail + set;\n    }\n");
+  if (world_level(project)) {
+    swap(runtime, "inline std::string object_json(", std::string(kWorldObjectTransform) + "inline std::string object_json(");
+    swap(runtime, "  const LevelOrigin* level = level_origin(id);\n", "  const LevelOrigin* level = level_origin(id);\n  const std::string transform = world_transform(g, t, r, level);\n");
+    swap(runtime, R"CPP(level != nullptr && !level->transform.empty() ? ", \"transform\": " + level->transform : std::string())CPP",
+                  R"CPP(!transform.empty() ? ", \"transform\": " + transform : std::string())CPP");
+    swap(origins, R"CPP(      if (t.at("at").items.size() == 2 && lk->x != nullptr))CPP",
+         R"CPP(      if (t.at("at").items.size() == 3 && lk->x != nullptr && lk->y == nullptr) o.columns.emplace_back(lk->x, ", \"set\": \"at\"");
+      else if (t.at("at").items.size() == 2 && lk->x != nullptr))CPP");
+    swap(origins, R"CPP(world = "{\"at\": [" + spot(x.x) + ", " + spot(x.y) + "], \"rot\": [")CPP",
+         R"CPP(world = "{\"at\": " + (t.at("at").items.size() == 3 ? level_json(t.at("at")) : "[" + spot(x.x) + ", " + spot(x.y) + "]") + ", \"rot\": [")CPP");
+    swap(origins, "            if (k.what <= 1) continue;", R"CPP(            if (k.what <= 1) continue;
+            if (t.at("at").items.size() == 3 && !(k.what == 11 ? rot.kind != mol::Json::Null : k.what >= 5 && k.what <= 10 ? scale.kind != mol::Json::Null : false)) continue;)CPP");
+    swap(origins, "const bool turn = k.what <= 4 || k.what == 9;", "const bool turn = k.what <= 4 || k.what == 9 || k.what == 11;");
+    swap(origins, "if (own.kind == mol::Json::Arr && k.what != 9 && k.what != 10)", "if (own.kind == mol::Json::Arr && k.what != 9 && k.what != 10 && k.what != 11)");
+  }
   return origins + shapes + runtime;
 }
 
@@ -599,7 +741,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
       if (m->kind == DK::Key && m->vtype != nullptr) key_types.emplace(m->vtype->name, &k);
     }
   }
-  std::string kinds_table, columns_table, poses, line_kinds, line_draws;
+  std::string kinds_table, columns_table, poses, part_cases, line_kinds, line_draws;
   int columns = 0;
   for (size_t i = 0; i < views.kinds.size(); i += 1) {
     const ViewKind& k = views.kinds[i];
@@ -619,6 +761,24 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     kinds_table += "    {" + cpp_string(k.name) + ", " + cpp_string(k.what) + ", " + cpp_string(key) + ", " + cpp_string(parent) + ", " + cpp_string(parent_table) + ", " + std::to_string(first) + ", " +
                    std::to_string(columns - first) + "},\n";
     if (!k.pose.empty()) poses += "    case " + std::to_string(i) + ": " + k.pose + ";\n      return true;\n";
+    if (k.what == "kind") {
+      std::string body;
+      for (const DeclP& art : k.decl->members) {
+        if (art->kind != DK::Art || !art->value || !art->value->type || art->value->type->kind != TK::Recipe || !art->value->type->decl) continue;
+        const Decl* recipe = art->value->type->decl;
+        bool has_parts = false;
+        for (const DeclP& p : recipe->members) has_parts = has_parts || p->kind == DK::Part;
+        if (!has_parts) continue;
+        const Module* home = nullptr;
+        for (const auto& module : project.modules) for (const auto& d : module->decls) if (d.get() == recipe) home = module.get();
+        if (!home) continue;
+        std::string ns = home->name, table = k.module->name;
+        for (size_t at = 0; (at = ns.find('.', at)) != std::string::npos; at += 2) ns.replace(at, 1, "::");
+        std::replace(table.begin(), table.end(), '.', '_');
+        body += "      for (auto& p : " + ns + "::" + recipe->name + "_recipe::rows(w." + table + "_" + k.name + "s." + view_cpp_member(art->name) + "[r])) out.push_back({" + cpp_string(art->name) + ", " + cpp_string(recipe->name) + ", std::move(p)});\n";
+      }
+      if (!body.empty()) part_cases += "    case " + std::to_string(i) + ": {\n" + body + "      break;\n    }\n";
+    }
   }
   // The editor's shapes (a level's things of the built-in kind "shape"): a row each, in the level's order, by key.
   int shape_kind = -1;
@@ -630,7 +790,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     std::error_code ec;
     fs::path rel = fs::absolute(project.level_path, ec).lexically_relative(fs::absolute(fs::path(entry), ec).parent_path());
     const std::string file = json_string(rel.empty() ? project.level_path : rel.generic_string());
-    // Each value's origin is level_origin's for `shape#KEY` (level, locked or burned, with the level file and where it's
+    // Each value's origin is level_origin's for `shape#KEY` (level, locked or baked, with the level file and where it's
     // set); a shape the started level doesn't hold yet (a `level FILE` waiting for the next start) says level and the file.
     shapes = "\n// The level's shapes, as the Scene lists them: `shape#KEY`, at the level's spot, every value from the level.\n"
              "#define MOLTEN_SHAPE_KIND " + std::to_string(shape_kind) + "\n"
@@ -696,7 +856,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
   }
   std::string gens;
   if (gen_kind >= 0) {
-    // Each value says origin generator (or locked, or burned): the level file, where in it (`in`), the catalog generator and
+    // Each value says origin generator (or locked, or baked): the level file, where in it (`in`), the catalog generator and
     // its version, the scene seed it draws from now (`seed N`'s, the level's, or a lock's), its own seed, the seed it draws,
     // and where the level sets the value. The level is the one the world started from, as level_origins reads it. Terrain
     // isn't one of the level's "gens": a level holds it as its own top-level "terrain" object (one a level, with no id of its
@@ -706,7 +866,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
            "#define MOLTEN_GEN_KIND " + std::to_string(gen_kind) + "\n"
            R"(namespace mol_scene {
 inline std::string gen_id(size_t r) { return "gen:" + molten_world::level_gens()[r].id; }
-// Terrain's origin is its own: the level's "terrain" object, not an entry of "gens". A lock or a burn still says so first.
+// Terrain's origin is its own: the level's "terrain" object, not an entry of "gens". A lock or a bake still says so first.
 inline std::string gen_origin(const molten_world::LevelGen& g) { return g.id == "terrain" && g.origin == "generator" ? std::string("terrain") : g.origin; }
 // What a pick of a generator's piece adds: its origin, the level file, and where in it.
 inline std::string gen_where(size_t r) {
@@ -876,7 +1036,12 @@ inline std::string gen_json(size_t r) {
           "inline bool pose(int kind, size_t r, std::string& pos, std::string& rot, std::string& scale) {\n"
           "  if (molten_game::the_game == nullptr) return false;\n"
           "  molten_world::World& w = molten_game::the_game->w;\n  Sink sink{pos, rot, scale};\n  (void)w, (void)r, (void)sink;\n"
-          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + scene_runtime(project, shapes + gens) +
+          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n"
+          "struct ScenePart { std::string art, recipe; mol::Part part; };\n"
+          "inline std::vector<ScenePart> parts(int kind, size_t r) {\n"
+          "  std::vector<ScenePart> out;\n  if (!molten_game::the_game) return out;\n"
+          "  const auto& w = molten_game::the_game->w;\n  (void)w; (void)r;\n"
+          "  switch (kind) {\n" + part_cases + "    default: break;\n  }\n  return out;\n}\n}  // namespace mol_scene\n" + scene_runtime(project, shapes + gens) +
           "inline std::string keel_view_object(int line, size_t row) {\n"
           "  const int k = mol_view::line_kind[line];\n"
           "  if (k < 0) return \"\";\n" +

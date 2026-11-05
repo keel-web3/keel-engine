@@ -1,5 +1,6 @@
 // Declarations and their members.
 #include <functional>
+#include <limits>
 #include <set>
 
 #include <algorithm>
@@ -10,6 +11,8 @@
 #include "target_groups.hpp"
 #include "format.hpp"
 #include "targets.hpp"
+#include "ui_kit.hpp"
+#include "ui_layer.hpp"
 
 namespace molten {
 
@@ -961,15 +964,40 @@ void Checker::check_screen(Decl& d) {
 void Checker::check_theme(Decl& d) {
   if (themes_ += 1; themes_ > 1) d_.add(Code::MOL0202, d.span, "a game has one theme; a screen or widget changes it with `style`");
   std::set<std::string> seen;
+  const Decl* kit = nullptr;
   for (DeclP& m : d.members) {
     if (!seen.insert(m->name).second) d_.add(Code::MOL0202, m->span, "`" + m->name + "` is already in the theme");
-    check_style(*m);
+    if (m->name != "kit" && m->name != "seed" && m->name != "version") {
+      check_style(*m);
+      continue;
+    }
+    // M18: the theme's UI kit, made by keel/ui:kit from its family, its seed and the theme's own values.
+    Expr* v = m->value.get();
+    if (m->name == "kit") {
+      kit = m.get();
+      if (v->kind != EK::Name || mol_kit::family_of(v->text) < 0) d_.add(Code::MOL1201, m->value->span, "a kit is one of the recipe's families: clean, scifi, fantasy or pixel");
+      continue;
+    }
+    if (v->kind != EK::Int) {
+      d_.add(Code::MOL0301, m->value->span, "a kit's " + m->name + " is a whole number written out");
+      continue;
+    }
+    const int64_t n = ui_int(v->text);
+    if (m->name == "seed" && (n < 0 || n > 0xffffffffLL)) d_.add(Code::MOL1201, m->value->span, "a kit's seed is 0 to 4294967295");
+    if (m->name == "version" && (n < 1 || n > std::numeric_limits<int>::max())) d_.add(Code::MOL1201, m->value->span, "a kit's version is 1 to 2147483647: the recipe's version it was made with");
+  }
+  for (DeclP& m : d.members) {
+    if (kit == nullptr && (m->name == "seed" || m->name == "version")) d_.add(Code::MOL1201, m->span, "`" + m->name + "` goes with a kit: add `kit = clean` (or scifi, fantasy, pixel) to the theme");
   }
 }
 
 void Checker::check_style(Decl& m) {
   static const std::set<std::string> keys = {"ink", "dim", "surface", "raised", "accent", "good", "bad", "line", "shade", "gap", "pad", "radius", "border",
                                              "text", "title", "small", "outline", "shadow"};
+  if (m.ui_on != "theme" && (m.name == "kit" || m.name == "seed" || m.name == "version")) {
+    d_.add(Code::MOL1201, m.span, "`" + m.name + "` is the theme's: a game has one UI kit, said in its `theme`, and a `style` changes only its colours and sizes");
+    return;
+  }
   if (keys.count(m.name) == 0) {
     d_.add(Code::MOL0201, m.span, "`" + m.name + "` isn't a style: ink, dim, surface, raised, accent, good, bad, line, shade, gap, pad, radius, border, text, title, small, outline or shadow");
     return;

@@ -45,6 +45,7 @@
 #endif
 
 #include "editor_cameras.hpp"
+#include "editor_ext.hpp"
 #include "editor_link.hpp"
 #include "editor_scene.hpp"
 #include "editor_states.hpp"
@@ -260,12 +261,25 @@ extern "C" __attribute__((weak)) int keel_cam_set(const char*, const char*, cons
   return 0;
 }
 extern "C" __attribute__((weak)) const char* keel_cam_objects() { return ""; }
+// A play build defines these in its molten_ext_link.hpp (M19, editor_ext.hpp): the game's facts, the plan of the extensions
+// built in with --ext, and the game's columns. A build without them refuses the feed, view, engine and ext lines.
+extern "C" __attribute__((weak)) const char* keel_ext_facts() { return ""; }
+extern "C" __attribute__((weak)) const char* keel_ext_plan() { return ""; }
+extern "C" __attribute__((weak)) void keel_ext_want(int, int) {}
+extern "C" __attribute__((weak)) void keel_ext_read() {}
+extern "C" __attribute__((weak)) long long keel_ext_tick() { return 0; }
+extern "C" __attribute__((weak)) long long keel_ext_rows(int) { return 0; }
+extern "C" __attribute__((weak)) const char* keel_ext_cell(int, long long) { return ""; }
+extern "C" __attribute__((weak)) int keel_ext_num(int, long long, double*) { return 0; }
 // And its UI layer (M17: plain.app.cpp has a game's), for `ui on|off`, `? X Y`, `objects` and `sel ui:ID`: none here, so
 // keel_ui_shown says -1.
 extern "C" __attribute__((weak)) void keel_ui_show(int) {}
 extern "C" __attribute__((weak)) int keel_ui_shown() { return -1; }
 extern "C" __attribute__((weak)) const char* keel_ui_elements(int, int) { return "[]"; }
 extern "C" __attribute__((weak)) const char* keel_ui_at(int, int, int, int) { return ""; }
+// The game's UI kit (M18), for the link's `kit` lines: the line in, its reply out ("" for a game with no kit, "!" and why
+// for a line it refuses).
+extern "C" __attribute__((weak)) const char* keel_ui_kit(const char*) { return ""; }
 extern "C" __attribute__((weak)) int keel_ui_find(const char*, int, int, int*, const char** said) {
   *said = "this game has no UI layer";
   return 0;
@@ -342,11 +356,10 @@ int main(int argc, char** argv) {
   gpu::sdl_use_ahead_shaders(*gfx, ahead_finder());
 
   std::string replay;
-  // Inside the editor every Play starts the same fresh game, so what's on the tape plays the same again. A play build's start.json
-  // (molten-start@1) holds a replay's inputs at frame 0, and they're the fresh game's: the app plays them in at tick 0, as a
-  // replay does, so they're part of every tape, held state and state file.
+  // Replay previews keep start.json's frame-zero inputs. Manual Play starts as the standalone game does, without
+  // importing the replay's controls; its own input then goes on the tape.
   std::string start_inputs = "[]";
-  {
+  if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
     std::ifstream in(fs::path(base) / "start.json", std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const std::size_t from = text.find("\"inputs\":"), end = text.rfind('}');
@@ -520,7 +533,6 @@ int main(int argc, char** argv) {
   // playing under a chase camera), so a moving selection keeps its ring. `sel` replies wait for the frame that draws it.
   keel_editor::Ring sel_ring;
   keel_editor::OutlinePace sel_pace;
-  keel_editor::OutlineWork sel_work;
   double sel_ms = 0;  // What the selection's ring took this frame, for KEEL_EDITOR_TIMES.
   // Whether the app traced the selection's triangles (App::drawn_screen) for this ident, and their pixels.
   bool sel_traced = false;
@@ -528,8 +540,6 @@ int main(int argc, char** argv) {
   int sel_tbox[4] = {0, 0, -1, -1}, sel_twas[4] = {0, 0, -1, -1};
   std::string sel_traced_for;
   std::vector<float> sel_xy;
-  EditorCamera sel_pending_camera;
-  long long sel_serial = 0;
   const auto sel_clock = Clock::now();
   int sel_waiting = 0;
   long long changed = 0;
@@ -544,6 +554,10 @@ int main(int argc, char** argv) {
   keel_editor::GameCams game_cams;  // The game's own cameras (M16): which one the view draws from.
 #endif
   bool cam_driven = false;  // The last frame was drawn from one of the game's cameras.
+  EditorCamera cam_seen;    // Which, when it was.
+#if !defined(_WIN32)
+  keel_editor::Ext ext;  // The editor's extensions this build carries (M19): feeds, views and engine.* commands.
+#endif
   const auto editor_camera = [&] {
     EditorCamera c;
     double f[3], r[3], u[3];
@@ -769,12 +783,22 @@ int main(int argc, char** argv) {
 #else
       refuse("this build has no UI layer");
 #endif
+    } else if (verb == "kit") {
+      // The UI kit (M18): `kit` says it, `kit reroll`, `kit seed N` and `kit family F` preview another, `kit game` goes back to
+      // the theme's. Like `ui`, it's never the game's state: its tables and digest don't see it.
+#if !defined(_WIN32)
+      const std::string said = keel_ui_kit(line.c_str());
+      if (said.empty()) return refuse("this game's theme names no UI kit: `kit = clean` (or scifi, fantasy, pixel) and `seed = N` in it make one");
+      if (said[0] == '!') return refuse(said.substr(1));
+      if (!how.empty()) changed += 1;
+      place_replies.push_back("kit " + said);
+#else
+      refuse("this build has no UI layer");
+#endif
     } else if (verb == "sel" && how.empty()) {
-      sel_serial += 1;
       sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel.clear();
       place_replies.push_back("sel null");
     } else if (verb == "sel" && how.rfind("ui:", 0) == 0) {
-      sel_serial += 1;
       sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel = how;
       scene_asks.push_back({"uisel", line, -1, 0});
     } else if (verb == "sel") {
@@ -783,7 +807,6 @@ int main(int argc, char** argv) {
       long long row = 0;
       std::string said;
       if (!find(how, kind, row, said)) return refuse(said);
-      sel_serial += 1;
       sel_kind = kind, sel_row = row, sel_said = said, sel_id = how, sel_at = at, sel_said_at = at;
       scene_asks.push_back({"sel", line, kind, row});
     }
@@ -1106,7 +1129,6 @@ int main(int argc, char** argv) {
       if (to >= 0 && editing) {
         place_replies.push_back("Refused g " + std::to_string(to) + ": edit mode holds tick 0: edit off first");
       } else if (to >= 0) {
-        changed += 1;  // A seek can replace the scene between a quick outline's two frames.
         if (const std::string why = go_to(to); !why.empty()) std::printf("Couldn't go to tick %lld: %s\n", to, why.c_str()), std::fflush(stdout);
       }
       // Held at tick 0 in edit mode: `p 0` doesn't play it, and a tuning, a level or a seed plays tick 0 again with its value.
@@ -1205,6 +1227,60 @@ int main(int argc, char** argv) {
         place_replies.push_back(why.empty() ? "Went to the place " + name + " at tick " + std::to_string(at) + ", paused" : "Couldn't go to the place " + name + ": " + why);
       }
       for (const std::string& line : editor->scene()) scene_line(line);
+#if !defined(_WIN32)
+      // The extensions' lines (M19): an engine.* command's ops run here, each through the line it stands for.
+      for (const std::string& line : editor->ext()) {
+        keel_editor::ExtOps ops;
+        ops.tune = [&](const std::string& key, const std::string& value, std::string& said) {
+          const char* text = "";
+          const int took = keel_tune(key.c_str(), value.c_str(), &text);
+          said = text;
+          if (took != 0) retune = true;
+          changed += 1;
+          if (took != 0 && editing) go_to(0);
+          return took != 0;
+        };
+        ops.seed = [&](const std::string& word, std::string& said) {
+          long long seed = -1;
+          static std::random_device device;
+          if (word == "random" || word == "reroll") {
+            seed = (long long)device();
+            while (word == "reroll" && std::to_string(seed) == run_seed()) seed = (long long)device();
+          } else if (!word.empty() && word.size() <= 10 && word.find_first_not_of("0123456789") == std::string::npos && std::stoll(word) <= 4294967295LL) {
+            seed = std::stoll(word);
+          }
+          if (seed < 0) return said = "Refused seed " + word + ": a seed is a whole number from 0 to 4294967295, random or reroll", false;
+          changed += 1;
+          said = "Seeded " + std::to_string(seed) + ": the world starts again from tick 0" + set_seed(seed);
+          return true;
+        };
+        const auto scene_said = [&](const std::string& line, std::string& said) {
+          const std::size_t before = place_replies.size(), asks = scene_asks.size();
+          scene_line(line);
+          if (place_replies.size() > before && place_replies.back().rfind("Refused ", 0) == 0) return said = place_replies.back(), false;
+          said = scene_asks.size() > asks || place_replies.size() > before ? "its own reply comes in this frame" : "done";
+          return true;
+        };
+        ops.select = [&](const std::string& id, std::string& said) { return scene_said(id.empty() ? "sel" : "sel " + id, said); };
+        ops.frame = [&](const std::string& id, std::string& said) { return scene_said("cam frame " + id, said); };
+        ops.pause = [&](bool paused, std::string& said) {
+          if (paused) editor->pause();
+          else if (editing) return said = "edit mode holds tick 0: edit off first", false;
+          else editor->run();
+          said = paused ? "paused" : "playing";
+          return true;
+        };
+        ops.step = [&](long long ticks, std::string& said) {
+          if (editing) return said = "edit mode holds tick 0: edit off first", false;
+          editor->pause();
+          editor->step(int(ticks));
+          said = "paused, and " + std::to_string(ticks) + (ticks == 1 ? " tick" : " ticks") + " on";
+          return true;
+        };
+        ops.edit = [&](bool on, std::string& said) { return scene_said(on ? "edit on" : "edit off", said); };
+        ext.line(line, ops);
+      }
+#endif
       int vw = 0, vh = 0, vdepth = 24, vcolours = 0;
       view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
@@ -1274,13 +1350,11 @@ int main(int argc, char** argv) {
       };
 #if !defined(_WIN32)
       // The game's camera the view draws from this frame, if any: once a frame, so a blend preview moves on a frame.
-      EditorCamera driven_camera;
       if (double f[11]; game_cams.view(editing, f)) {
         EditorCamera c;
         for (int i = 0; i < 3; i += 1) c.eye[i] = f[i], c.target[i] = f[3 + i], c.up[i] = f[6 + i];
         c.fov = f[9] > 0 ? f[9] : scene_cam.fov;
-        driven_camera = c;
-        app->view_from(&c), cam_driven = true;
+        app->view_from(&c), cam_driven = true, cam_seen = c;
       } else if (cam_driven) {
         const EditorCamera c = editor_camera();
         app->view_from(editing ? &c : nullptr), cam_driven = false;
@@ -1377,24 +1451,7 @@ int main(int argc, char** argv) {
           ident = sel_id + ' ' + std::to_string(ew) + 'x' + std::to_string(eh) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
         }
         const double now_ms = std::chrono::duration<double, std::milli>(Clock::now() - sel_clock).count();
-        const std::string scene = ident + ' ' + std::to_string(editing) + ' ' + std::to_string(changed) + ' ' + std::to_string(sel_serial);
-        if (sel_work.valid(key, scene)) {
-          // The bare draw uses the camera from the alone draw, even if the current camera has moved.
-          app->view_from(&sel_pending_camera);
-          if (ui_was == 1) keel_ui_show(0);
-          keel_view_only(-2, 0);
-          const bool ok = drawn(0, 0, 0, bare);
-          keel_view_only(-1, 0);
-          if (ui_was == 1) keel_ui_show(1);
-          if (cam_driven) app->view_from(&driven_camera);
-          else if (editing) { const EditorCamera c = editor_camera(); app->view_from(&c); }
-          else app->view_from(pinned ? &pin : nullptr);
-          static const std::vector<std::uint8_t> none;
-          const bool ring = ok && keel_editor::mask_alone(none, none, sel_work.alone, bare, ew, eh, mask, box);
-          if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
-          if (ok) sel_pace.drawn(keel_editor::OutlinePace::quick, sel_work.key, sel_work.ident, sel_work.at, ring);
-          sel_work.cancel();
-        } else if (const auto how = sel_pace.due(key, ident, now_ms, sel_traced && ident == sel_traced_for); how != keel_editor::OutlinePace::keep) {
+        if (const auto how = sel_pace.due(key, ident, now_ms, sel_traced && ident == sel_traced_for); how != keel_editor::OutlinePace::keep) {
           if (at != sel_at) {
             // Its row at this tick; its JSON only when a `sel` reply says it (below).
             int k = -1;
@@ -1414,12 +1471,6 @@ int main(int argc, char** argv) {
             return keel_editor::mask_triangles(sel_xy, ew, eh, sel_tmask, sel_tbox, sel_twas) ? 1 : 0;
           };
           const int tr = how == keel_editor::OutlinePace::trace || how == keel_editor::OutlinePace::whole ? traced() : -1;
-          EditorCamera frame_camera;
-          const bool have_camera = cam_driven ? (frame_camera = driven_camera, true) :
-                                   editing ? (frame_camera = editor_camera(), true) :
-                                   pinned ? (frame_camera = pin, true) : app->game_camera(frame_camera);
-          // A host that cannot hold its camera keeps the old one-frame path.
-          const bool split = how == keel_editor::OutlinePace::quick && sel_kind >= 0 && have_camera && app->view_from(&frame_camera);
           if (tr >= 0 && how == keel_editor::OutlinePace::whole) {
             // Whole from the triangles: one draw without the object's row says which of its pixels show (2) and which
             // something covers (1), for `behind`.
@@ -1435,17 +1486,8 @@ int main(int argc, char** argv) {
             // Moving: the triangles' ring, every frame, all of it full orange (nothing drawn to say what's behind).
             if (tr == 1) sel_ring = keel_editor::ring_of(sel_tmask, ew, eh, sel_tbox);
             sel_pace.drawn(how, key, ident, now_ms, tr == 1);
-          } else if (split) {
-            if (ui_was == 1) keel_ui_show(0);
-            keel_view_only(sel_kind, sel_row);
-            const bool ok = drawn(0, 0, 0, sel_work.alone);
-            keel_view_only(-1, 0);
-            if (ui_was == 1) keel_ui_show(1);
-            if (ok) {
-              sel_work.begin(key, ident, scene, now_ms);
-              sel_pending_camera = frame_camera;
-            }
           } else {
+            // An app that can't trace: alone, bare and (whole) without, drawn in this frame.
             const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
             if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
             sel_pace.drawn(how, key, ident, now_ms, ring);
@@ -1469,6 +1511,25 @@ int main(int argc, char** argv) {
 #endif
         keel_editor::cut_colours(rgba, depth, colours);
 #if !defined(_WIN32)
+        // The extensions' views (M19), on their own layer: over the world, under the selection's ring. None on, none drawn.
+        if (ext.drawing()) {
+          keel_editor::ExtPicture picture;
+          picture.rgba = &rgba, picture.width = ew, picture.height = eh;
+          // Through the camera the picture is drawn from: the app's own projection when it can say, else the one it was
+          // given this frame (the editor's, or one of the game's cameras), else the app's own camera, else the editor's.
+          EditorCamera seen = cam_driven ? cam_seen : editor_camera();
+          const bool own = !editing && !cam_driven && app->game_camera(seen);
+          picture.through = editing ? "editor" : cam_driven || own ? "game" : "editor";
+          picture.project = [&](const double w[3], double out[2]) {
+            const int said = app->picture_of(w, ew, eh, out);
+            if (said >= 0) return said == 1;
+            return keel_editor::Ext::project_through(seen.eye, seen.target, seen.up, seen.fov, ew, eh, w, out);
+          };
+          picture.level = [&](double x, double y, double out[3]) { app->level_to_world(x, y, out); };
+          ext.draw(picture);
+        }
+#endif
+#if !defined(_WIN32)
         int faint = 0;
         const auto paint_from = Clock::now();
         if (selected) ringed = keel_editor::paint_ring(rgba, sel_ring, &faint);
@@ -1491,6 +1552,9 @@ int main(int argc, char** argv) {
         for (std::string& r : replies) {
           if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + ", \"object\": " + sel_said + "}";
         }
+#endif
+#if !defined(_WIN32)
+        ext.said(editor->frames() + 1, replies);
 #endif
         editor->show(rgba, ew, eh, at, recording ? tape_end() : at);
         for (const std::string& r : replies) std::printf("%s\n", r.c_str());

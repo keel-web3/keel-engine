@@ -13,7 +13,7 @@
 //                               triangles, its pos and a radius (its scale, else 1). Again on the same object, the same camera
 //   objects                     every object (molten_view_link.hpp's keel_objects): the Hierarchy. Each value's origin is
 //                               source, tunable or runtime; in a game with a level, what the level sets is level, generator,
-//                               locked or burned (with the level file, kind and key, and the generator or `from` record)
+//                               locked or baked (with the level file, kind and key, and the generator or `from` record)
 //   sel ID | sel                outline the object, in the edit view, held or playing, or clear the selection: drawn alone
 //                               (its draw lines only, keel_view_only, from the frame's own camera), so the ring is its
 //                               own; half orange where something's in front; kept on it as it moves (OutlinePace)
@@ -186,8 +186,7 @@ inline bool mask_alone(const std::vector<std::uint8_t>& full, const std::vector<
     - `whole` for a new ident (a `sel`, a resize, a class), so a `sel` reply says at once what's outlined and what's behind,
       and once the key has stayed put for 100 ms;
     - `quick` while the key moves (an orbit, a game playing, a chase camera): `alone` and `bare` only, no `behind`, at most
-      once every 250 ms, the last ring painted on the frames between. The desktop host draws alone and bare on successive
-      frames from the same camera when the app can hold it, else together. A moving selection keeps a ring that way for two more
+      once every 250 ms, the last ring painted on the frames between, for an app that can't trace. A moving selection keeps a ring that way for two more
       draws every fifteen frames at 60 a second, where a whole ring every frame is three more a frame (each draw of the
       space game with its readback costs about a frame of its own: at 100 ms the orbit's mean went up by 4 ms, a frame in
       five over 16 ms);
@@ -221,22 +220,6 @@ struct OutlinePace {
   }
   /** A ring for this ident is drawn: paint it, and a `sel` waiting on it can be said. */
   bool ready(const std::string& now_ident) const { return !now_ident.empty() && now_ident == ident; }
-};
-
-/** A quick outline is held until the next frame, unless its selection, scene or view changed. */
-struct OutlineWork {
-  std::string key, ident, scene;
-  std::vector<std::uint8_t> alone;
-  double at = 0;
-  bool pending() const { return !key.empty(); }
-  void cancel() { key.clear(), alone.clear(); }
-  bool valid(const std::string& now_key, const std::string& now_scene) {
-    if (pending() && (now_key.empty() || scene != now_scene)) cancel();
-    return pending();
-  }
-  void begin(const std::string& k, const std::string& i, const std::string& s, double now) {
-    key = k, ident = i, scene = s, at = now;
-  }
 };
 
 /** The selection's outline: each pixel within two of the mask that isn't in it, `full` next to a part of it that shows,

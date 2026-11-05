@@ -108,6 +108,7 @@ struct WorldParts {
   bool ui = false;
   std::vector<std::string> ui_draws;
   std::string ui_theme;
+  std::string ui_kit;  // Its UI kit's line (M18), if the theme names one.
   std::string box;  // This module's Outbox type, or empty.
   std::string box_name;
   bool level = false;                    // The game's `level` line is in this module, and project.level_text is its text.

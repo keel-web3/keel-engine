@@ -1,0 +1,23 @@
+module world
+
+level "world.level.json"
+
+type Quat {
+  x: f64
+  y: f64
+  z: f64
+  w: f64
+}
+
+kind Vessel {
+  key id: u32
+  in at: Vec3
+  in turn: Quat
+  in scale: f64
+  in seed: u32
+  var age: u32 = 0
+
+  rule grow {
+    age = age + 1
+  }
+}

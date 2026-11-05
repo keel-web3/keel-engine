@@ -1,0 +1,16 @@
+// M19: a crate on a level, with a shape placed on the same spot, so a view's box over the crate can be checked against
+// what the app draws there (`?` at the box's middle picks the shape). The shape block sits elsewhere, to pick wrong.
+module marks
+
+level "marks.level.json"
+
+kind Crate {
+  key id: u32
+  in x: i32
+  in y: i32
+  var age: u32 = 0
+
+  rule grow {
+    age = age + 1
+  }
+}
