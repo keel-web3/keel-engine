@@ -8,7 +8,7 @@ const root=resolve(process.argv[2]), runner=resolve(process.argv[3]), scratch=jo
 const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex')
 mkdirSync(scratch,{recursive:true})
 const rom=join(root,'e3-3ds-fixture/e3-3ds-fixture.3dsx')
-const base={schema:'molten-capture-request@1',entry:join(root,'fixture.mol'),target:'3ds',exact:false,rom,expectedRom:'sha256:'+hash(rom),tester:join(root,'bin/azahar_v2'),scratch,at:[0,60,120]}
+const base={schema:'molten-capture-request@1',entry:join(root,'fixture.mol'),target:'3ds',exact:false,rom,expectedRom:'sha256:'+hash(rom),tester:join(root,'bin/azahar_v3'),scratch,at:[0,60,120]}
 function run(req,ok,name) {
  const q=join(root,`azahar-${name}.request.json`), s=join(root,`azahar-${name}.summary.json`)
  writeFileSync(q,JSON.stringify(req));const p=spawnSync(process.execPath,[runner,q,s],{encoding:'utf8',timeout:130000})

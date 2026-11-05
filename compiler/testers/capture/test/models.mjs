@@ -15,7 +15,7 @@ function run(req,ok,name) {
 for(const target of ['3ds','new3ds']) {
  const tape=join(root,`e3-${target}-tape.json`)
  const t={schema:'keel-controller-tape@1',target,rom:'sha256:'+hash(rom),tickDomain:'emulator-video-frame',frames:121,inputs:[{frame:20,buttons:1}]};writeFileSync(tape,JSON.stringify(t))
- const base={schema:'molten-capture-request@1',entry:join(root,'fixture.mol'),target,exact:false,rom,expectedRom:t.rom,tester:join(root,'bin/azahar_v2'),scratch,at:[0,60,120]}
+ const base={schema:'molten-capture-request@1',entry:join(root,'fixture.mol'),target,exact:false,rom,expectedRom:t.rom,tester:join(root,'bin/azahar_v3'),scratch,at:[0,60,120]}
  const a=run({...base,tape,output:join(root,`e3-${target}-on`)},true,target+'-on')
  const b=run({...base,tape,output:join(root,`e3-${target}-repeat`)},true,target+'-repeat')
  const c=run({...base,output:join(root,`e3-${target}-off`)},true,target+'-off')
