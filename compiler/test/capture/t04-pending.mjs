@@ -20,7 +20,7 @@ function call(target, ...args) {
   return result
 }
 try {
-  for (const [target, family, backend] of [['wiiu', 'cemu', /Cemu/], ['ps3', 'rpcs3', /RPCS3/]]) {
+  for (const [target, family, backend] of [['wiiu', 'cemu', /Cemu/], ['ps3', 'rpcs3', /RPCS3/], ['ps2', 'pcsx2', /unsupported tester target/], ['xbox', 'xemu', /unsupported tester target/], ['xbox360', 'xenia', /unsupported tester target/]]) {
     const setup = call(target)
     assert.equal(setup.stage, 'host')
     assert.match(setup.errors[0], new RegExp(`could not set up ${family} capture tester`))
