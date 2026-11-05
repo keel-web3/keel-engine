@@ -286,6 +286,7 @@ inline int kind_of(const char* table) {
 // Every row's columns as JSON, by table: molten_game::tables walks them as a snapshot does.
 struct Grab {
   int want = -1;
+  const char* only = nullptr;  // One column (a kind's key, to find a row by its id), or all of them.
   struct Table {
     int kind;
     size_t count;
@@ -300,6 +301,9 @@ struct Grab {
   }
   template <class C> void column(const char* name, const C& c) {
     if (!on) return;
+    std::string shown = name;
+    if (!shown.empty() && shown.back() == '_') shown.pop_back();
+    if (only != nullptr && shown != only) return;
     std::vector<std::string> values;
     for (size_t r = 0; r < tables.back().count; r += 1) {
       std::string v;
@@ -307,8 +311,6 @@ struct Grab {
       mol::to_json(v, x);
       values.push_back(std::move(v));
     }
-    std::string shown = name;
-    if (!shown.empty() && shown.back() == '_') shown.pop_back();
     tables.back().columns.emplace_back(shown, std::move(values));
   }
   const std::string* value(const Table& t, const char* column, size_t r) const {
@@ -364,9 +366,9 @@ inline std::string object_json(const Grab& g, const Grab::Table& t, size_t r) {
          ", \"parent\": " + parent + ", \"pos\": " + (pos.empty() ? "null" : pos) + ", \"rot\": " + (rot.empty() ? "null" : rot) + ", \"scale\": " + (scale.empty() ? "null" : scale) + ", \"values\": {" + values + "}}";
 }
 
-inline Grab grab(int want = -1) {
+inline Grab grab(int want = -1, const char* only = nullptr) {
   Grab g;
-  g.want = want;
+  g.want = want, g.only = only;
   if (molten_game::the_game != nullptr) molten_game::tables(molten_game::the_game->w, g);
   return g;
 }
@@ -411,55 +413,58 @@ extern "C" const char* keel_objects() {
   out = "{\"tick\": " + std::to_string(molten_game::the_game != nullptr ? molten_game::the_game->w.tick : 0) + ", \"count\": " + std::to_string(n) + ", \"objects\": [" + list + "]}";
   return out.c_str();
 }
-// The object with this id: its kind's index and its row, and its JSON in `said`; or 0 and why.
-extern "C" int keel_object_find(const char* id, int* kind, long long* row, const char** said) {
+namespace mol_scene {
+// The kind and row with this id at this tick, and with `said` its JSON (or why there's none). An id starts with its kind's
+// table (Ship#4, Shot@2, a state's own name, a part's OWNER/part/ART/PATH), so only that table is read out; without
+// `said`, only its key column.
+inline int find_object(const char* id, int* kind, long long* row, const char** said) {
   static std::string out;
-  const mol_scene::Grab g = mol_scene::grab();
+  const std::string text = id;
+  const int k = kind_of(text.substr(0, text.find_first_of("#@/")).c_str());
+  const Grab g = grab(k >= 0 ? k : -1, said == nullptr && k >= 0 ? kKinds[k].key : nullptr);
   for (const auto& t : g.tables) {
     for (size_t r = 0; r < t.count; r += 1) {
-      const std::string owner = mol_scene::id_of(g, t, r);
-      if (owner == id) {
-        *kind = t.kind, *row = (long long)r;
-        out = mol_scene::object_json(g, t, r);
-        *said = out.c_str();
-        return 1;
-      }
+      if (id_of(g, t, r) != id) continue;
+      *kind = t.kind, *row = (long long)r;
+      if (said != nullptr) out = object_json(g, t, r), *said = out.c_str();
+      return 1;
     }
   }
+  // A part's id is its owner's, then /part/ART/PATH: the same table.
   for (const auto& t : g.tables) {
     for (size_t r = 0; r < t.count; r += 1) {
-      const std::string owner = mol_scene::id_of(g, t, r);
-      for (const auto& p : mol_scene::parts(t.kind, r)) {
-        if (mol_scene::part_id(owner, p.art, p.part) != id) continue;
+      const std::string owner = id_of(g, t, r);
+      for (const auto& p : parts(t.kind, r)) {
+        if (part_id(owner, p.art, p.part) != id) continue;
         *kind = t.kind, *row = (long long)r;
-        out = mol_scene::part_json(owner, p);
-        *said = out.c_str();
+        if (said != nullptr) out = part_json(owner, p), *said = out.c_str();
         return 1;
       }
     }
   }
 #ifdef MOLTEN_SHAPE_KIND
   for (size_t r = 0; r < molten_world::level_shapes().size(); r += 1) {
-    if (mol_scene::shape_id(r) != id) continue;
+    if (shape_id(r) != id) continue;
     *kind = MOLTEN_SHAPE_KIND, *row = (long long)r;
-    out = mol_scene::shape_json(r);
-    *said = out.c_str();
+    if (said != nullptr) out = shape_json(r), *said = out.c_str();
     return 1;
   }
 #endif
 #ifdef MOLTEN_GEN_KIND
   for (size_t r = 0; r < molten_world::level_gens().size(); r += 1) {
-    if (mol_scene::gen_id(r) != id) continue;
+    if (gen_id(r) != id) continue;
     *kind = MOLTEN_GEN_KIND, *row = (long long)r;
-    out = mol_scene::gen_json(r);
-    *said = out.c_str();
+    if (said != nullptr) out = gen_json(r), *said = out.c_str();
     return 1;
   }
 #endif
-  out = std::string("no object ") + id + " is in the game at this tick: `objects` lists them";
-  *said = out.c_str();
+  if (said != nullptr) out = std::string("no object ") + id + " is in the game at this tick: `objects` lists them", *said = out.c_str();
   return 0;
 }
+}  // namespace mol_scene
+extern "C" int keel_object_find(const char* id, int* kind, long long* row, const char** said) { return mol_scene::find_object(id, kind, row, said); }
+// Only the kind and row, not the JSON: `sel` finds its object again each tick a game plays, for the ring.
+extern "C" int keel_object_row(const char* id, int* kind, long long* row) { return mol_scene::find_object(id, kind, row, nullptr); }
 // Draws leave out every line of this kind's row until it's called again with -1: the selection's outline is what changes.
 extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = false; }
 // Draws leave out every line but this kind's row's draws until it's called again with -1: `cam frame` gathers its triangles

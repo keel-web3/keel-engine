@@ -241,6 +241,11 @@ extern "C" __attribute__((weak)) int keel_object_find(const char*, int*, long lo
   *said = "this build lists no objects: build it with --play";
   return 0;
 }
+// Only the kind and row (no JSON): `sel` finds its object again each tick a game plays.
+extern "C" __attribute__((weak)) int keel_object_row(const char* id, int* kind, long long* row) {
+  const char* said = "";
+  return keel_object_find(id, kind, row, &said);
+}
 extern "C" __attribute__((weak)) void keel_view_hide(int, long long) {}
 extern "C" __attribute__((weak)) void keel_view_only(int, long long) {}
 // And, with a level's shapes, where the app puts a spot on the level (App::level_to_world), for their pos in `objects`.
@@ -492,7 +497,8 @@ int main(int argc, char** argv) {
   double debt = 0;
   std::vector<double> frame_ms, draw_ms;
   frame_ms.reserve(1 << 16), draw_ms.reserve(1 << 16);
-  // KEEL_EDITOR_TIMES=FILE: each editor frame's number and the milliseconds its drawing took, a line each, for timings.
+  // KEEL_EDITOR_TIMES=FILE: each editor frame's number, the milliseconds its drawing took and those of them the selection's
+  // ring took (finding it, tracing or drawing it, painting it), a line each, for timings.
   FILE* times = std::getenv("KEEL_EDITOR_TIMES") != nullptr ? std::fopen(std::getenv("KEEL_EDITOR_TIMES"), "w") : nullptr;
   auto then = Clock::now(), last_frame = Clock::now();
   const auto stats = [&] {
@@ -561,6 +567,7 @@ int main(int argc, char** argv) {
   int sel_kind = -1;
   long long sel_row = 0, sel_at = 0;
   std::string sel_said, sel_id;
+  long long sel_said_at = -1;  // The tick sel_said is from.
   std::string ui_sel;  // `sel ui:ID`: a UI element, outlined by its rect wherever it's shown, held or playing.
   // The selection's ring, kept while what the picture shows is the same: the camera it's drawn from, the selection, the
   // tick, the view's size and colours, and `changed`, counted up by each line that changes the game where it stands (a
@@ -569,9 +576,13 @@ int main(int argc, char** argv) {
   // playing under a chase camera), so a moving selection keeps its ring. `sel` replies wait for the frame that draws it.
   keel_editor::Ring sel_ring;
   keel_editor::OutlinePace sel_pace;
-  keel_editor::OutlineWork sel_work;
-  EditorCamera sel_pending_camera;
-  long long sel_serial = 0;
+  double sel_ms = 0;  // What the selection's ring took this frame, for KEEL_EDITOR_TIMES.
+  // Whether the app traced the selection's triangles (App::drawn_screen) for this ident, and their pixels.
+  bool sel_traced = false;
+  std::vector<std::uint8_t> sel_tmask;  // The traced mask, kept: each frame clears only the box it was last made in.
+  int sel_tbox[4] = {0, 0, -1, -1}, sel_twas[4] = {0, 0, -1, -1};
+  std::string sel_traced_for;
+  std::vector<float> sel_xy;
   const auto sel_clock = Clock::now();
   int sel_waiting = 0;
   long long changed = 0;
@@ -670,7 +681,7 @@ int main(int argc, char** argv) {
       // Edit mode stays on across a fresh start (a seed, a level, a tuning): the new app draws from the editor camera too.
       const EditorCamera c = editor_camera();
       app->view_from(&c);
-      sel_at = -1;
+      sel_at = -1, sel_said_at = -1;
     }
     // A fresh start plays something new: other tunings, or another tape. A tape that started mid-play can't be played from 0.
     if (tape_from > 0) drop_tape();
@@ -765,7 +776,7 @@ int main(int argc, char** argv) {
 #endif
       go_to(0);
       editor->pause();
-      sel_at = -1;  // Found again at tick 0, as the frame is drawn.
+      sel_at = -1, sel_said_at = -1;  // Found again at tick 0, as the frame is drawn.
       const EditorCamera c = editor_camera();
       const bool own = app->view_from(&c);
       place_replies.push_back("edit {\"on\": true, \"tick\": " + std::to_string(at) + ", \"camera\": \"" + (own ? "editor" : "game") + "\"" +
@@ -859,11 +870,9 @@ int main(int argc, char** argv) {
       refuse("this build has no UI layer");
 #endif
     } else if (verb == "sel" && how.empty()) {
-      sel_serial += 1;
       sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel.clear();
       place_replies.push_back("sel null");
     } else if (verb == "sel" && how.rfind("ui:", 0) == 0) {
-      sel_serial += 1;
       sel_kind = -1, sel_said.clear(), sel_id.clear(), ui_sel = how;
       scene_asks.push_back({"uisel", line, -1, 0});
     } else if (verb == "sel") {
@@ -872,8 +881,7 @@ int main(int argc, char** argv) {
       long long row = 0;
       std::string said;
       if (!find(how, kind, row, said)) return refuse(said);
-      sel_serial += 1;
-      sel_kind = kind, sel_row = row, sel_said = said, sel_id = how, sel_at = at;
+      sel_kind = kind, sel_row = row, sel_said = said, sel_id = how, sel_at = at, sel_said_at = at;
       scene_asks.push_back({"sel", line, kind, row});
     }
   };
@@ -1391,7 +1399,6 @@ int main(int argc, char** argv) {
       if (to >= 0 && editing) {
         place_replies.push_back("Refused g " + std::to_string(to) + ": edit mode holds tick 0: edit off first");
       } else if (to >= 0) {
-        changed += 1;  // A seek can replace the scene between a quick outline's two frames.
         if (const std::string why = go_to(to); !why.empty()) std::printf("Couldn't go to tick %lld: %s\n", to, why.c_str()), std::fflush(stdout);
       }
       // Held at tick 0 in edit mode: `p 0` doesn't play it, and a tuning, a level or a seed plays tick 0 again with its value.
@@ -1656,12 +1663,10 @@ int main(int argc, char** argv) {
       };
 #if !defined(_WIN32)
       // The game's camera the view draws from this frame, if any: once a frame, so a blend preview moves on a frame.
-      EditorCamera driven_camera;
       if (double f[11]; game_cams.view(editing, f)) {
         EditorCamera c;
         for (int i = 0; i < 3; i += 1) c.eye[i] = f[i], c.target[i] = f[3 + i], c.up[i] = f[6 + i];
         c.fov = f[9] > 0 ? f[9] : scene_cam.fov;
-        driven_camera = c;
         app->view_from(&c), cam_driven = true, cam_seen = c;
       } else if (cam_driven) {
         const EditorCamera c = editor_camera();
@@ -1749,6 +1754,7 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32)
         // The selection's outline, in the edit view, the game held paused and the game playing: the pixels its lines draw,
         // found before the colours are cut, ringed in orange. At another tick the id is found again: its row may have moved.
+        const auto sel_from = Clock::now();
         int ringed = 0;
         std::string key, ident;
         if (!sel_id.empty()) {
@@ -1758,55 +1764,50 @@ int main(int argc, char** argv) {
           ident = sel_id + ' ' + std::to_string(ew) + 'x' + std::to_string(eh) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
         }
         const double now_ms = std::chrono::duration<double, std::milli>(Clock::now() - sel_clock).count();
-        const std::string scene = ident + ' ' + std::to_string(editing) + ' ' + std::to_string(changed) + ' ' + std::to_string(sel_serial);
-        if (sel_work.valid(key, scene)) {
-          // The bare draw uses the camera from the alone draw, even if the current camera has moved.
-          app->view_from(&sel_pending_camera);
-          if (ui_was == 1) keel_ui_show(0);
-          keel_view_only(-2, 0);
-          const bool ok = drawn(0, 0, 0, bare);
-          keel_view_only(-1, 0);
-          if (ui_was == 1) keel_ui_show(1);
-          if (cam_driven) app->view_from(&driven_camera);
-          else if (editing) { const EditorCamera c = editor_camera(); app->view_from(&c); }
-          else app->view_from(pinned ? &pin : nullptr);
-          static const std::vector<std::uint8_t> none;
-          const bool ring = ok && keel_editor::mask_alone(none, none, sel_work.alone, bare, ew, eh, mask, box);
-          if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
-          if (ok) sel_pace.drawn(keel_editor::OutlinePace::quick, sel_work.key, sel_work.ident, sel_work.at, ring);
-          sel_work.cancel();
-        } else if (const auto how = sel_pace.due(key, ident, now_ms); how != keel_editor::OutlinePace::keep) {
+        if (const auto how = sel_pace.due(key, ident, now_ms, sel_traced && ident == sel_traced_for); how != keel_editor::OutlinePace::keep) {
           if (at != sel_at) {
-            const char* text = "";
+            // Its row at this tick; its JSON only when a `sel` reply says it (below).
             int k = -1;
             long long r = 0;
-            sel_kind = keel_object_find(sel_id.c_str(), &k, &r, &text) != 0 ? k : -1;  // Not there at this tick: no outline.
+            sel_kind = keel_object_row(sel_id.c_str(), &k, &r) != 0 ? k : -1;  // Not there at this tick: no outline.
             sel_row = r, sel_at = at;
-            if (sel_kind >= 0) sel_said = text;
           }
-          EditorCamera frame_camera;
-          const bool have_camera = cam_driven ? (frame_camera = driven_camera, true) :
-                                   editing ? (frame_camera = editor_camera(), true) :
-                                   pinned ? (frame_camera = pin, true) : app->game_camera(frame_camera);
-          // A host that cannot hold its camera keeps the old one-frame path.
-          const bool split = how == keel_editor::OutlinePace::quick && sel_kind >= 0 && have_camera && app->view_from(&frame_camera);
-          if (split) {
-            if (ui_was == 1) keel_ui_show(0);
+          // Where the object's triangles land in this frame, from the app with no draw (App::drawn_screen): 1 with pixels,
+          // 0 with none in the picture, -1 when the app can't say.
+          const auto traced = [&]() -> int {
+            if (sel_kind < 0) return 0;
             keel_view_only(sel_kind, sel_row);
-            const bool ok = drawn(0, 0, 0, sel_work.alone);
+            const bool said = app->drawn_screen(ew, eh, sel_xy);
             keel_view_only(-1, 0);
-            if (ui_was == 1) keel_ui_show(1);
-            if (ok) {
-              sel_work.begin(key, ident, scene, now_ms);
-              sel_pending_camera = frame_camera;
+            sel_traced = said, sel_traced_for = ident;
+            if (!said) return -1;
+            return keel_editor::mask_triangles(sel_xy, ew, eh, sel_tmask, sel_tbox, sel_twas) ? 1 : 0;
+          };
+          const int tr = how == keel_editor::OutlinePace::trace || how == keel_editor::OutlinePace::whole ? traced() : -1;
+          if (tr >= 0 && how == keel_editor::OutlinePace::whole) {
+            // Whole from the triangles: one draw without the object's row says which of its pixels show (2) and which
+            // something covers (1), for `behind`.
+            bool ring = tr == 1;
+            if (ring) {
+              keel_view_hide(sel_kind, sel_row);
+              ring = drawn(0, 0, 0, without) && keel_editor::mark_covered(rgba, without, ew, eh, sel_tmask, sel_tbox);
+              keel_view_only(-1, 0);
             }
+            if (ring) sel_ring = keel_editor::ring_of(sel_tmask, ew, eh, sel_tbox);
+            sel_pace.drawn(how, key, ident, now_ms, ring);
+          } else if (tr >= 0) {
+            // Moving: the triangles' ring, every frame, all of it full orange (nothing drawn to say what's behind).
+            if (tr == 1) sel_ring = keel_editor::ring_of(sel_tmask, ew, eh, sel_tbox);
+            sel_pace.drawn(how, key, ident, now_ms, tr == 1);
           } else {
+            // An app that can't trace: alone, bare and (whole) without, drawn in this frame.
             const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
             if (ring) sel_ring = keel_editor::ring_of(mask, ew, eh, box);
             sel_pace.drawn(how, key, ident, now_ms, ring);
           }
         }
         const bool selected = sel_pace.ready(ident) && sel_pace.has;
+        sel_ms = std::chrono::duration<double, std::milli>(Clock::now() - sel_from).count();
         // A UI element's outline: its rect on the screen layer at this size, while the layer is drawn.
         int ui_rect[4] = {0, 0, 0, 0}, ui_ringed = 0;
         const char* ui_text = "";
@@ -1843,7 +1844,9 @@ int main(int argc, char** argv) {
 #endif
 #if !defined(_WIN32)
         int faint = 0;
+        const auto paint_from = Clock::now();
         if (selected) ringed = keel_editor::paint_ring(rgba, sel_ring, &faint);
+        sel_ms += std::chrono::duration<double, std::milli>(Clock::now() - paint_from).count();
         if (!ui_ring.full.empty()) ui_ringed = keel_editor::paint_ring(rgba, ui_ring);
         for (std::string& r : replies) {
           if (r != "uisel ") continue;
@@ -1853,6 +1856,12 @@ int main(int argc, char** argv) {
         }
         sel_waiting += int(std::erase(replies, std::string("sel ")));
         if (sel_waiting > 0 && (key.empty() || sel_pace.ready(ident))) replies.insert(replies.end(), std::size_t(std::exchange(sel_waiting, 0)), std::string("sel "));
+        if (sel_kind >= 0 && sel_said_at != sel_at && std::find(replies.begin(), replies.end(), std::string("sel ")) != replies.end()) {
+          const char* text = "";
+          int k = -1;
+          long long r = 0;
+          if (keel_object_find(sel_id.c_str(), &k, &r, &text) != 0) sel_said = text, sel_said_at = sel_at;
+        }
         for (std::string& r : replies) {
           if (r == "sel ") r = "sel {\"frame\": " + frame_no + ", \"outlined\": " + std::to_string(ringed) + ", \"behind\": " + std::to_string(faint) + ", \"object\": " + sel_said + "}";
         }
@@ -1866,7 +1875,8 @@ int main(int argc, char** argv) {
       }
       const auto end = Clock::now();
       draw_ms.push_back(std::chrono::duration<double, std::milli>(end - start).count());
-      if (times != nullptr) std::fprintf(times, "%lld %.3f\n", (long long)editor->frames(), draw_ms.back()), std::fflush(times);
+      if (times != nullptr) std::fprintf(times, "%lld %.3f %.3f\n", (long long)editor->frames(), draw_ms.back(), sel_ms), std::fflush(times);
+      sel_ms = 0;
       const double spare = 1000.0 / 60.0 - std::chrono::duration<double, std::milli>(end - last_frame).count();
       if (spare > 0) SDL_DelayNS(Uint64(spare * 1e6));
       frame_ms.push_back(std::chrono::duration<double, std::milli>(Clock::now() - last_frame).count());

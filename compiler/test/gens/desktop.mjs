@@ -101,8 +101,10 @@ try {
   png(f, join(out, 'framed.png'))
   const span = at(await app.ask('? 640 360', /^at /))
   check('and the frame shows a span in the middle: ? there says gen:creek_bridges', span.object === 'gen:creek_bridges' && span.row === 1 && Number.isInteger(span.instance), JSON.stringify(span))
+  // The selection's ring stays on while the game plays, so it goes first: the pictures below are the generators' own.
+  await app.ask('sel', /^sel /)
   await app.ask('edit off', /^edit /)
-  // The picture to come back to: after edit off (the selection's outline and the editor's camera may stay), at seed 5.
+  // The picture to come back to: after edit off, at seed 5.
   f = await fresh()
   f = await app.until(f.frame + 2)
   const base = picture(f)

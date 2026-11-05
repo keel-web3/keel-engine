@@ -99,6 +99,12 @@ class App {
       hi[i]. The editor calls it with keel_view_only set, so it's one object's triangles. False when it emits none, or the app
       can't say; the editor then frames the object's pos with a radius. */
   virtual bool drawn_box(const double axes[9], double lo[3], double hi[3]) { (void)axes, (void)lo, (void)hi; return false; }
+  /** For the editor's outline of a moving selection: where every triangle one draw of the game would emit now lands in a
+      picture `width` by `height` drawn from the camera the last draw used, worked out without drawing. `xy` gets x, y in
+      picture pixels (top row 0) a vertex, three a triangle, cut at the near plane. The editor calls it with keel_view_only
+      set, so it's one object's, and rings those pixels on every frame the object or the camera moves, with no draw. False
+      when the app can't say; the editor then draws the object to find its pixels, every so often. */
+  virtual bool drawn_screen(int width, int height, std::vector<float>& xy) { (void)width, (void)height, (void)xy; return false; }
   /** Where a spot on the game's level (x and y as the level file places things) is in the game's world, for what the editor
       says is there: a level shape's `pos` in `objects`, and so where `cam frame` looks when it has no triangles. A game that
       draws its level's things somewhere else, as one that lays the level's map over its own world does, says where; any

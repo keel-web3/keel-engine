@@ -15,6 +15,7 @@
 // It draws a level: from a camera over it, or the editor's.
 #define MOLTEN_LEVEL_DRAWN 1
 #include "keel/platform/level_shapes.hpp"
+#include "keel/platform/screen_triangles.hpp"
 #endif
 #ifdef MOLTEN_LEVEL_GENS
 #include "keel/platform/level_gens.hpp"
@@ -256,6 +257,36 @@ class PlainApp final : public App {
     gens_begin();
 #endif
     return any;
+  }
+  // The editor's ring on a moving selection: the triangles drawn_box boxes, where this frame's camera puts them in the
+  // picture (mirrored in x, as the shapes and the generators draw). None, or a relief too big to trace each frame: false,
+  // and the editor draws the object to find it.
+  bool drawn_screen(int width, int height, std::vector<float>& xy) override {
+    const gpu::Projection view = LevelShapes::view_of(editor_ ? editor_camera_ : camera_, width, height);
+    ScreenCamera sc;
+    sc.eye = view.origin, sc.right = view.right, sc.up = view.up, sc.forward = view.forward;
+    sc.tan_half_fov = view.tan_half_fov, sc.width = width, sc.height = height;
+    const auto add = [&](const std::array<double, 3>& a, const std::array<double, 3>& b, const std::array<double, 3>& c) {
+      sc.add({-a[0], a[1], a[2]}, {-b[0], b[1], b[2]}, {-c[0], c[1], c[2]}, xy);
+    };
+    xy.clear();
+    std::size_t n = 0;
+#ifdef MOLTEN_LEVEL_SHAPES
+    shapes_.begin();
+    molten_world::draw_shapes();
+    n += shapes_.triangles(add);
+    shapes_.begin();
+#endif
+#ifdef MOLTEN_LEVEL_GENS
+    constexpr std::size_t kMost = 200000;
+    gens_begin();
+    molten_world::draw_gens();
+    const std::size_t g = gens_.triangles(add, kMost);
+    gens_begin();
+    if (g > kMost) return false;
+    n += g;
+#endif
+    return n > 0;
   }
 #endif
 #ifdef MOLTEN_LEVEL_GENS

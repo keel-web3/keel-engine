@@ -49,6 +49,19 @@ inline void flush() {
   const auto py = [&](double v) { return int(std::floor(height / 2.0 - (v - y) / (2 * hw) * height)); };
   for (const Box& b : boxes) fill(px(b.x), py(b.y + b.size), px(b.x + b.size), py(b.y), b.colour);
 }
+/** App::drawn_screen's, for this draw's boxes (listed, not painted): two triangles a box, in picture pixels, from the camera
+    the last draw used. A box covers the pixels fill paints: their middles are inside its corners. */
+inline void trace(std::vector<float>& xy) {
+  const double x = last_x, y = last_y, hw = cam ? half : chase_half;
+  const auto px = [&](double v) { return float(std::floor((v - x) / (2 * hw) * height + width / 2.0)); };
+  const auto py = [&](double v) { return float(std::floor(height / 2.0 - (v - y) / (2 * hw) * height)); };
+  xy.clear();
+  for (const Box& b : boxes) {
+    const float x0 = px(b.x), x1 = px(b.x + b.size), y0 = py(b.y + b.size), y1 = py(b.y);
+    const float t[12] = {x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1};
+    xy.insert(xy.end(), t, t + 12);
+  }
+}
 }  // namespace views_canvas
 
 namespace stubs {
