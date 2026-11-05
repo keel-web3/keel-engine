@@ -10,7 +10,7 @@ const root = mkdtempSync(join(tmpdir(), 'capture pending '))
 const scope = join(root, 'scope'), testers = join(root, 'testers')
 mkdirSync(scope); mkdirSync(testers)
 const env = { ...process.env, TMPDIR: scope, KEEL_CAPTURE_TESTERS_DIR: testers, KEEL_CAPTURE_ONLY_ENV:'1' }
-for (const name of ['KEEL_CAPTURE_RPCS3_SOURCE','KEEL_CAPTURE_PCSX2_SOURCE','KEEL_CAPTURE_XEMU_SOURCE','KEEL_CAPTURE_XENIA_SOURCE','KEEL_CAPTURE_PS2_BIOS','KEEL_CAPTURE_XEMU_QEMU_IMG']) delete env[name]
+for (const name of ['KEEL_CAPTURE_RPCS3_SOURCE','KEEL_CAPTURE_PCSX2_SOURCE','KEEL_CAPTURE_XEMU_SOURCE','KEEL_CAPTURE_XENIA_SOURCE','KEEL_CAPTURE_PS2_BIOS','KEEL_CAPTURE_XEMU_QEMU_IMG','KEEL_CAPTURE_XENIA_WINDOWS_CORE','KEEL_CAPTURE_XENIA_WINDOWS_NODE','KEEL_CAPTURE_XENIA_WINDOWS_PYTHON','KEEL_CAPTURE_XENIA_WINDOWS_STAGE']) delete env[name]
 function call(target, ...args) {
   const p = spawnSync(molten, ['shot', entry, '--target', target, '-o', join(root, target), '--json', ...args], { env, encoding: 'utf8', timeout: 30000 })
   assert.notEqual(p.status, null, p.stderr)
