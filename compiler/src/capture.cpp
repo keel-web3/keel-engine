@@ -315,9 +315,9 @@ int run_capture(int argc, char** argv) {
   const bool browser = target == "browser" || target == "web";
   const bool ares = target == "nes" || target == "sms" || target == "gg";
   const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "md" ||
-                            target == "snes" || target == "n64" || target == "ds" || target == "ps1";
+                            target == "snes" || target == "n64" || target == "ds" || target == "ps1" || target == "psp";
   if (target != "native" && !browser && !ares && !tester_route)
-    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds and ps1");
+    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds, ps1 and psp");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -512,12 +512,31 @@ int run_capture(int argc, char** argv) {
         return fail("owner-local SameBoy boot file is missing under KEEL_TESTERS_DIR/sameboy");
       request.set("boot") = json_text(boot.string());
     }
+    if (target == "psp") {
+      const char* assets_env = std::getenv("KEEL_CAPTURE_PPSSPP_ASSETS");
+      const char* source_env = std::getenv("KEEL_CAPTURE_PPSSPP_SOURCE");
+      fs::path assets;
+      if (assets_env && *assets_env)
+        assets = assets_env;
+      else if (source_env && *source_env)
+        assets = fs::path(source_env) / "assets";
+      else {
+        assets = testers_folder() / "ppsspp/src/assets";
+        const char* only_env = std::getenv("KEEL_CAPTURE_ONLY_ENV");
+        if (!fs::is_directory(assets / "flash0") && (!only_env || std::string(only_env) != "1"))
+          assets = "/root/work/tools/fg/ppsspp/assets";
+      }
+      assets = fs::absolute(assets, ec);
+      if (ec || !fs::is_directory(assets / "flash0"))
+        return fail("PSP needs local PPSSPP assets/flash0; set KEEL_CAPTURE_PPSSPP_ASSETS or KEEL_CAPTURE_PPSSPP_SOURCE", "host");
+      request.set("assets") = json_text(assets.string());
+    }
     const char* configured = std::getenv("KEEL_CAPTURE_TESTERS_DIR");
     const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
     const char* family = target == "gba" ? "mgba" : target == "md" || target == "snes" ? "ares16" :
-                         target == "n64" ? "ares-n64" : target == "ds" ? "melonds" : "sameboy";
+                         target == "n64" ? "ares-n64" : target == "ds" ? "melonds" : target == "psp" ? "ppsspp" : "sameboy";
     const char* tester_name = target == "gba" ? "mgba_capture" : target == "md" || target == "snes" ? "ares16_capture" :
-                              target == "n64" ? "ares_n64_capture" : target == "ds" ? "melonds_capture" : "sameboy_capture";
+                              target == "n64" ? "ares_n64_capture" : target == "ds" ? "melonds_capture" : target == "psp" ? "ppsspp_capture" : "sameboy_capture";
     fs::path tester = target == "ps1" ? dispatcher.parent_path() / "pcsx_capture.sh" : fs::absolute(tester_dir / tester_name, ec);
     if (target != "ps1" && (!fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)) {
       const fs::path setup = dispatcher.parent_path() / "setup.mjs";
