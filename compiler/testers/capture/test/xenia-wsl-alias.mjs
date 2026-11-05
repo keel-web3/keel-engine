@@ -18,5 +18,6 @@ try {
  const bad=call('bad',{KEEL_CAPTURE_XENIA_WINDOWS_CORE:wsl('-w',fixture)});assert.notEqual(bad.p.status,0);assert.match(bad.result.errors[0],/does not match/)
  const absent={...process.env};for(const name of ['CORE','NODE','PYTHON','STAGE'])delete absent[`KEEL_CAPTURE_XENIA_WINDOWS_${name}`]
  const p=spawnSync(process.execPath,[setup,'xenia',join(root,'not-opted-in')],{env:absent,encoding:'utf8'});assert.notEqual(p.status,0);assert.match(JSON.parse(p.stdout).errors[0],/requires Windows/)
+ const partial=spawnSync(process.execPath,[setup,'xenia',join(root,'partial')],{env:{...absent,KEEL_CAPTURE_XENIA_WINDOWS_CORE:process.env.KEEL_CAPTURE_XENIA_WINDOWS_CORE},encoding:'utf8'});assert.notEqual(partial.status,0);assert.match(JSON.parse(partial.stdout).errors[0],/KEEL_CAPTURE_XENIA_WINDOWS_NODE/)
  assert.equal(digest(real),before);console.log('WSL Xenia alias core/receipt identity, collision, mismatch and default refusal pass')
 } finally {rmSync(root,{recursive:true,force:true})}
