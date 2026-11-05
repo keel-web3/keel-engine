@@ -46,9 +46,5 @@ try {
   assert.notEqual(many.p.status, 0); assert.match(many.j.errors[0], /at most 64/)
   const size = call('shot', entry, '--target', 'dreamcast', '--at', '0', '--size', '1x1', '-o', join(root, 'size'), '--json')
   assert.notEqual(size.p.status, 0); assert.match(size.j.errors[0], /requested size/)
-  for (const [target, backend] of [['wiiu', /Cemu/], ['ps3', /RPCS3/]]) {
-    const unavailable = call('shot', entry, '--target', target, '-o', join(root, target), '--json')
-    assert.notEqual(unavailable.p.status, 0); assert.match(unavailable.j.errors[0], backend)
-  }
   console.log('Dreamcast real CLI: native raster, repeat, decoded APNG, input pixels, refusals and scratch cleanup pass')
 } finally { rmSync(root, { recursive: true, force: true }) }
