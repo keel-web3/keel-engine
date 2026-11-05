@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join, resolve } from 'node:path'
 import { inflateSync } from 'node:zlib'
 const [root, runner, entry, gx2, tester] = process.argv.slice(2).map(x => resolve(x))
+const sample = process.argv[7] && resolve(process.argv[7])
 const scratch = join(root, 'scratch')
 mkdirSync(scratch, { recursive: true })
 const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex')
@@ -31,6 +32,11 @@ assert.equal(a.renderer, 'rpcs3-opengl-egl-rsx-texture'); assert.equal(a.tickDom
 assert(a.frames.every(f => f.width === 1280 && f.height === 720))
 assert(nonblank(a.frames[2].path), 'real PS3 frame is blank')
 assert.deepEqual(a.frames.map(f => hash(f.path)), b.frames.map(f => hash(f.path)), 'same-PC PS3 repeat differs')
+if (sample) {
+  const realSample = run('upstream-cube', {rom:sample, expectedRom:'sha256:'+hash(sample)})
+  assert(realSample.frames.every(f => f.width === 1280 && f.height === 720))
+  assert(nonblank(realSample.frames[2].path), 'upstream RSX sample is blank')
+}
 for (const [name,patch,reason] of [
   ['exact',{exact:true},/exact/], ['rom',{expectedRom:'0'.repeat(64)},/ROM identity/],
   ['source',{expectedSource:'0'.repeat(64)},/source identity/], ['input',{input:'/tmp/input'},/unsupported RPCS3 request field/],
