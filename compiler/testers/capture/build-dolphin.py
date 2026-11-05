@@ -16,7 +16,7 @@ replace('pad','namespace SerialInterface\n{','u16 KeelDolphinButtons();\n\nnames
 replace('pad','  HandleMoviePadStatus(m_system.GetMovie(), m_device_number, &pad_status);','  HandleMoviePadStatus(m_system.GetMovie(), m_device_number, &pad_status);\n  if (std::getenv("KEEL_DOLPHIN_PADS") && m_device_number == 0) {\n    pad_status.button = KeelDolphinButtons();\n    pad_status.analogA = (pad_status.button & PAD_BUTTON_A) ? 255 : 0;\n    pad_status.analogB = (pad_status.button & PAD_BUTTON_B) ? 255 : 0;\n    pad_status.isConnected = true;\n  }')
 replace('vi','namespace VideoInterface\n{','#include "dolphin_capture.inc"\n\nnamespace VideoInterface\n{')
 replace('vi','  LogField(field, xfbAddr);','  LogField(field, xfbAddr);\n  KeelCaptureXfb(m_system, xfbAddr, fbWidth, fbStride, fbHeight);')
-replace('main','int main(const int argc, char* argv[])\n{','int main(const int argc, char* argv[])\n{\n  if (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-dolphin-capture@1"); return 0; }')
+replace('main','int main(const int argc, char* argv[])\n{','int main(const int argc, char* argv[])\n{\n  if (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-dolphin-capture@2"); return 0; }')
 replace('swmain','  std::unique_ptr<SWOGLWindow> window = SWOGLWindow::Create(wsi);\n  if (!window)\n    return false;', '  std::unique_ptr<SWOGLWindow> window;\n  if (!std::getenv("KEEL_DOLPHIN_OUT")) {\n    window = SWOGLWindow::Create(wsi);\n    if (!window) return false;\n  }')
 replace('gfx','  return m_window->IsHeadless();','  return !m_window || m_window->IsHeadless();')
 replace('gfx','  // Look for framebuffer resizes','  if (!m_window) return true;\n  // Look for framebuffer resizes')

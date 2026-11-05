@@ -26,6 +26,11 @@ static void KeelCaptureXfb(Core::System& system, u32 addr, u32 width, u32 stride
   static bool initialized = false;
   if (!initialized) {
     initialized = true;
+    const char* model = std::getenv("KEEL_DOLPHIN_MODEL");
+    if (!model || (std::string(model) != "wii" && std::string(model) != "gamecube") ||
+        (std::string(model) == "wii") != system.IsWii()) {
+      std::fprintf(stderr, "dolphin target does not match detected ROM system\n"); std::_Exit(2);
+    }
     const char* s = std::getenv("KEEL_DOLPHIN_FRAMES");
     if (!s || !std::getenv("KEEL_DOLPHIN_OUT")) std::_Exit(2);
     std::istringstream in(s); std::string part;
