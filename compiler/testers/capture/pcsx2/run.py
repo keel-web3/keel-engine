@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import signal
 from pathlib import Path
 import struct
 import subprocess
@@ -20,6 +21,29 @@ def absolute(value, name):
     if not isinstance(value, str) or not os.path.isabs(value):
         raise ValueError(f'{name} must be an absolute path')
     return Path(value)
+
+def run_owned(args, *, timeout, **kwargs):
+    """Bound the entire owned emulator process group, including TERM-resistant children."""
+    proc = subprocess.Popen(args, start_new_session=True, **kwargs)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.communicate(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.communicate()
+        raise subprocess.TimeoutExpired(args, timeout)
+    return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
 
 def main(req):
     allowed = {'schema', 'tester', 'bios', 'rom', 'output', 'at', 'width', 'height'}
@@ -53,7 +77,7 @@ def main(req):
             (root / 'bios/ps2-bios.bin').symlink_to(bios)
             env = os.environ.copy(); env.pop('DISPLAY', None); env.pop('WAYLAND_DISPLAY', None)
             env.update(HOME=str(root), XDG_CONFIG_HOME=str(root / 'config'), XDG_DATA_HOME=str(root / 'data'), KEEL_PS2_BIOS_DIR=str(root / 'bios'), KEEL_PS2_FRAMES=','.join(map(str, ticks)), KEEL_PS2_OUT=str(root))
-            proc = subprocess.run([str(core), '-surfaceless', '-renderer', 'vulkan', '--', str(rom)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+            proc = run_owned([str(core), '-surfaceless', '-renderer', 'vulkan', '--', str(rom)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
             if proc.returncode:
                 raise ValueError(f'pcsx2 failed ({proc.returncode}): {proc.stdout.decode(errors="replace")[-1500:]}')
             frames = []; pixels = 0
