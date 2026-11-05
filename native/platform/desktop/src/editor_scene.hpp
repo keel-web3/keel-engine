@@ -26,6 +26,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdint>
 #include <sstream>
 #include <string>
@@ -190,15 +191,18 @@ inline bool mask_alone(const std::vector<std::uint8_t>& full, const std::vector<
       draws every fifteen frames at 60 a second, where a whole ring every frame is three more a frame (each draw of the
       space game with its readback costs about a frame of its own: at 100 ms the orbit's mean went up by 4 ms, a frame in
       five over 16 ms);
+    - `trace` instead of quick, every frame the key moves, when the app can say where the object's triangles land
+      (App::drawn_screen, `traced`): no draw at all, so the ring is on the object every frame. A traced whole is the
+      triangles and one draw, `without`, for what shows and what's behind (mark_covered), not three;
     - `keep` otherwise: paint the ring as it is.
     `now` is milliseconds on any clock that only goes forward (the stand-in host's is its frames'). */
 struct OutlinePace {
-  enum Draw { keep, quick, whole };
+  enum Draw { keep, trace, quick, whole };
   static constexpr double settle_ms = 100, moving_ms = 250;
   std::string key, seen, ident;  // The key the ring was drawn at, the key last seen, the ident it was drawn for.
   double seen_at = 0, drawn_at = 0;
   bool was_whole = false, has = false;
-  Draw due(const std::string& now_key, const std::string& now_ident, double now) {
+  Draw due(const std::string& now_key, const std::string& now_ident, double now, bool traced = false) {
     if (now_key.empty()) {
       key.clear(), seen.clear(), ident.clear(), has = false;
       return keep;
@@ -208,6 +212,7 @@ struct OutlinePace {
     if (now_key == key && was_whole) return keep;
     if (now - seen_at >= settle_ms) return whole;
     if (now_key == key) return keep;
+    if (traced) return trace;
     return now - drawn_at >= moving_ms ? quick : keep;
   }
   /** After a `due` draw: what it was drawn at, and whether the object drew anything (a ring to paint). */
@@ -240,19 +245,114 @@ struct Ring {
   std::vector<std::uint32_t> full, half;  // Pixel indexes, row by row from the top.
 };
 inline Ring ring_of(const std::vector<std::uint8_t>& mask, int w, int h, const int box[4]) {
+  // Each pixel's nearest (in the 5 x 5 square round it) is the most of the mask there: the most along its row first, then
+  // the most of those up and down its column, each a straight run of bytes the compiler does sixteen at a time. Nothing
+  // outside the box is in the mask, so a row's ends and the rows past the box count as 0. A ring round half the view is
+  // found again every frame a selection moves for a few tenths of a millisecond.
   Ring ring;
-  const auto at = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h ? mask[std::size_t(y) * std::size_t(w) + std::size_t(x)] : std::uint8_t(0); };
-  for (int y = std::max(0, box[1] - 2); y <= std::min(h - 1, box[3] + 2); y += 1) {
-    for (int x = std::max(0, box[0] - 2); x <= std::min(w - 1, box[2] + 2); x += 1) {
-      if (at(x, y) != 0) continue;
-      std::uint8_t near = 0;
-      for (int dy = -2; dy <= 2 && near < 2; dy += 1) {
-        for (int dx = -2; dx <= 2 && near < 2; dx += 1) near = std::max(near, at(x + dx, y + dy));
-      }
-      if (near != 0) (near == 2 ? ring.full : ring.half).push_back(std::uint32_t(y * w + x));
+  const int x0 = std::max(0, box[0] - 2), x1 = std::min(w - 1, box[2] + 2), y0 = std::max(0, box[1] - 2), y1 = std::min(h - 1, box[3] + 2);
+  if (x1 < x0 || y1 < y0) return ring;
+  const std::size_t bw = std::size_t(x1 - x0 + 1), bh = std::size_t(y1 - y0 + 1);
+  static thread_local std::vector<std::uint8_t> across_, padded_, near_;
+  across_.resize(bw * bh), padded_.assign(bw + 4, 0), near_.resize(bw);
+  // Plain pointers, each its own: a byte written through one could otherwise be any vector's insides, and nothing would
+  // be done sixteen at a time.
+  std::uint8_t* __restrict across = across_.data();
+  std::uint8_t* __restrict padded = padded_.data();
+  std::uint8_t* __restrict near = near_.data();
+  const std::uint8_t* const all = mask.data();
+  for (std::size_t r = 0; r < bh; r += 1) {
+    std::memcpy(padded + 2, all + (std::size_t(y0) + r) * std::size_t(w) + std::size_t(x0), bw);
+    std::uint8_t* __restrict out = across + r * bw;
+    for (std::size_t i = 0; i < bw; i += 1) out[i] = std::max(std::max(std::max(padded[i], padded[i + 1]), std::max(padded[i + 2], padded[i + 3])), padded[i + 4]);
+  }
+  for (std::size_t r = 0; r < bh; r += 1) {
+    const std::size_t from = r < 2 ? 0 : r - 2, to = std::min(bh - 1, r + 2);
+    std::memcpy(near, across + from * bw, bw);
+    for (std::size_t k = from + 1; k <= to; k += 1) {
+      const std::uint8_t* __restrict more = across + k * bw;
+      for (std::size_t i = 0; i < bw; i += 1) near[i] = std::max(near[i], more[i]);
+    }
+    const std::size_t at = (std::size_t(y0) + r) * std::size_t(w) + std::size_t(x0);
+    const std::uint8_t* __restrict row = all + at;
+    for (std::size_t i = 0; i < bw; i += 1) near[i] = row[i] != 0 ? 0 : near[i];  // On the ring: near it, not in it.
+    for (std::size_t i = 0; i < bw; i += 8) {
+      std::uint64_t eight = 0;
+      std::memcpy(&eight, near + i, std::min<std::size_t>(8, bw - i));
+      if (eight == 0) continue;  // Most of a row is inside or far off: eight at a look.
+      for (std::size_t j = i; j < std::min(bw, i + 8); j += 1)
+        if (near[j] != 0) (near[j] == 2 ? ring.full : ring.half).push_back(std::uint32_t(at + j));
     }
   }
   return ring;
+}
+/** The mask (as mask_alone's, 2 for each pixel) of triangles in picture pixels, top row 0: x, y a vertex, three a triangle,
+    as App::drawn_screen gives them. A pixel is in when its middle is in a triangle (or on its edge). False when none is.
+    With `was`, the box this mask was last made in (by this, or mark_covered after it), only that is cleared, not the
+    whole picture; it's then this one's box. */
+inline bool mask_triangles(const std::vector<float>& xy, int w, int h, std::vector<std::uint8_t>& mask, int box[4], int* was = nullptr) {
+  if (was == nullptr || mask.size() != std::size_t(w) * std::size_t(h)) mask.assign(std::size_t(w) * std::size_t(h), 0);
+  else if (was[2] >= was[0] && was[3] >= was[1])
+    for (int y = std::max(0, was[1]); y <= std::min(h - 1, was[3]); y += 1) {
+      const int from = std::max(0, was[0]), to = std::min(w - 1, was[2]);
+      if (from <= to) std::memset(&mask[std::size_t(y) * std::size_t(w) + std::size_t(from)], 0, std::size_t(to - from + 1));
+    }
+  // Locals, not `box` or the vector: a byte written into the mask could be either, so they'd be read again each one.
+  int x_lo = w, y_lo = h, x_hi = -1, y_hi = -1;
+  std::uint8_t* const data = mask.data();
+  const float* const v = xy.data();
+  for (std::size_t t = 0; t + 5 < xy.size(); t += 6) {
+    double ax = v[t], ay = v[t + 1], bx = v[t + 2], by = v[t + 3], cx = v[t + 4], cy = v[t + 5];
+    const double area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (!(std::fabs(area) > 1e-12)) continue;  // On edge, or not a number.
+    if (area < 0) std::swap(bx, cx), std::swap(by, cy);
+    const int lx = std::max(0, int(std::floor(std::min({ax, bx, cx}) - 0.5))), hx = std::min(w - 1, int(std::ceil(std::max({ax, bx, cx}) - 0.5)));
+    const int ly = std::max(0, int(std::floor(std::min({ay, by, cy}) - 0.5))), hy = std::min(h - 1, int(std::ceil(std::max({ay, by, cy}) - 0.5)));
+    if (lx > hx || ly > hy) continue;
+    // Each edge p to q keeps the middles where (qx - px) * (y - py) - (qy - py) * (x - px) >= 0: a bound on x for the row,
+    // x <= or >= px + (y - py) * (qx - px) / (qy - py) as qy - py is more or less than 0 (a level edge keeps a row whole
+    // or none of it). The three bounds leave one run of the row, filled at once. The slopes are worked out once a triangle.
+    const double px[3] = {ax, bx, cx}, py[3] = {ay, by, cy};
+    double slope[3];
+    int kind[3];  // 1 an upper bound, -1 a lower one, 0 level.
+    for (int k = 0; k < 3; k += 1) {
+      const double dx = px[(k + 1) % 3] - px[k], dy = py[(k + 1) % 3] - py[k];
+      kind[k] = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+      slope[k] = kind[k] != 0 ? dx / dy : dx;
+    }
+    for (int y = ly; y <= hy; y += 1) {
+      const double my = y + 0.5;
+      double lo = lx + 0.5, hi = hx + 0.5;
+      bool none = false;
+      for (int k = 0; k < 3; k += 1) {
+        if (kind[k] == 0) { none = none || slope[k] * (my - py[k]) < 0; continue; }
+        const double at = px[k] + (my - py[k]) * slope[k];
+        if (kind[k] > 0) hi = std::min(hi, at);
+        else lo = std::max(lo, at);
+      }
+      if (none) continue;
+      const int from = std::max(lx, int(std::ceil(lo - 0.5))), to = std::min(hx, int(std::floor(hi - 0.5)));
+      if (from > to) continue;
+      std::memset(data + std::size_t(y) * std::size_t(w) + std::size_t(from), 2, std::size_t(to - from + 1));
+      x_lo = std::min(x_lo, from), x_hi = std::max(x_hi, to), y_lo = std::min(y_lo, y), y_hi = std::max(y_hi, y);
+    }
+  }
+  box[0] = x_lo, box[1] = y_lo, box[2] = x_hi, box[3] = y_hi;
+  if (was != nullptr) std::copy(box, box + 4, was);
+  return box[2] >= 0;
+}
+/** A traced mask's pixels the frame shows the object at (2) and those something covers (1): the same pixel in the frame
+    without the object's row (`without`) is one it doesn't show. Only the box is looked at. */
+inline bool mark_covered(const std::vector<std::uint8_t>& full, const std::vector<std::uint8_t>& without, int w, int h, std::vector<std::uint8_t>& mask, const int box[4]) {
+  const std::size_t n = std::size_t(w) * std::size_t(h) * 4;
+  if (full.size() != n || without.size() != n || box[2] < 0) return false;
+  for (int y = box[1]; y <= box[3]; y += 1) {
+    for (int x = box[0]; x <= box[2]; x += 1) {
+      const std::size_t p = std::size_t(y) * std::size_t(w) + std::size_t(x), i = p * 4;
+      if (mask[p] != 0 && full[i] == without[i] && full[i + 1] == without[i + 1] && full[i + 2] == without[i + 2]) mask[p] = 1;
+    }
+  }
+  return true;
 }
 /** Paints a ring in the editor's orange, its half pixels half orange. Gives how many it painted full, `faint` the half. */
 inline int paint_ring(std::vector<std::uint8_t>& rgba, const Ring& ring, int* faint = nullptr) {

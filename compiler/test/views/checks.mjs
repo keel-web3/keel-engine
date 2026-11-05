@@ -216,7 +216,8 @@ export function views({ bin, scratch, check }) {
   const back = drive(['edit on', 'edit off', 'g 100', 'd'])
   check('scene: edit off plays again, from tick 0, to the same digest', reply(back, 'edit')?.on === true && back.some((l) => l === 'edit {"on": false, "tick": 0}') && back.at(-1) === drive(['g 100', 'd'])[0], back.join('\n'))
 
-  // --- E0. sel on a moving object: the ring is kept while the camera or the game moves, drawn again quick every 250 ms. ---
+  // --- E0. sel on a moving object: the ring is kept while the camera or the game moves: traced every frame from the object's
+  // triangles when the app can say where they land (the chase game), else drawn again quick every 250 ms (this game). ---
   const outlines = (out) => out.filter((l) => l.startsWith('outlines ')).map((l) => JSON.parse(l.slice(9)))
   const panned = drive(['edit on', 'sel Ship#9', 'f', 'o', ...Array(30).fill(['cam pan 0.01 0', 'f', 'o']).flat(), ...Array(8).fill('f'), 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'panned.bin') })
   const pans = outlines(panned)
@@ -238,7 +239,13 @@ export function views({ bin, scratch, check }) {
   const played = chaseDrive(['g 10', 'sel Ship#1', '? 640 360', 'f', 'o', ...ticks], { KEEL_EDITOR_FRAMES: join(dir, 'chase.bin') })
   const plays = outlines(played)
   check('scene: sel in Play rings the player under its chase camera, said with the frame', reply(played, 'sel')?.outlined > 100 && reply(played, 'sel').object?.id === 'Ship#1', played.slice(0, 6).join('\n'))
-  check('scene: and keeps the ring as the game plays on every frame, drawn again quick at most every 250 ms', plays.length === 31 && plays.every((o) => o.ringed > 100) && plays[30].whole === 1 && plays[30].quick >= 1 && plays[30].quick <= 2, JSON.stringify(plays))
+  check('scene: and keeps the ring on it as the game plays, every frame from its triangles (App::drawn_screen), with no draw', plays.length === 31 && plays.every((o) => o.ringed > 100) && plays[30].whole === 1 && plays[30].quick === 0 && plays[30].trace === 30, JSON.stringify(plays))
+  // The player's box is the chase camera's middle, 60 of its 300 across: 144 pixels of 720, from x 568. Its ring is the two
+  // pixels left of that on the last frame played, not where an older frame had it.
+  const cf = frameOf(join(dir, 'chase.bin'))
+  check('scene: the traced ring is round the box on the frame it was traced for', cf && cf.px(566, 360) === 0xff9a1f && cf.px(567, 360) === 0xff9a1f && cf.px(565, 360) !== 0xff9a1f && cf.px(568, 360) === 0xff3020, cf && JSON.stringify([564, 565, 566, 567, 568].map((x) => cf.px(x, 360).toString(16))))
+  const chasePans = outlines(chaseDrive(['g 10', 'sel Ship#1', 'f', 'o', ...Array.from({ length: 20 }, (_, i) => [`g ${11 + i}`, 'f', 'o']).flat(), ...Array(8).fill('f'), 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'chase-pan.bin') }))
+  check('scene: playing, the ring is traced every frame; held still 100 ms, it\'s whole again (one draw, for behind)', chasePans.length === 22 && chasePans.every((o) => o.ringed > 100) && chasePans[20].trace === 20 && chasePans[20].quick === 0 && chasePans[20].whole === 1 && chasePans[21].whole === 2, JSON.stringify(chasePans.map((o) => [o.whole, o.quick, o.trace, o.ringed])))
   const chasePick = reply(played, 'at 640 360')
   check('scene: ? X Y in Play finds the ship\'s box under the chase camera, not the show line that puts the camera there', chasePick?.object === 'Ship#1' && chasePick.what === 'draw', JSON.stringify(chasePick))
   const other = chaseDrive(['g 8', 'sel Ship#2', 'f', 'o'], { KEEL_EDITOR_FRAMES: join(dir, 'other.bin') })

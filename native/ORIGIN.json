@@ -1834,6 +1834,7 @@
   "native/platform/ios/include/keel/platform/gen_mesh.hpp",
   "native/platform/ios/include/keel/platform/level_gens.hpp",
   "native/platform/ios/include/keel/platform/level_shapes.hpp",
+  "native/platform/ios/include/keel/platform/screen_triangles.hpp",
   "native/platform/ios/include/keel/platform/ui_overlay.hpp",
   "native/platform/ios/src/plain.app.cmake"
  ]

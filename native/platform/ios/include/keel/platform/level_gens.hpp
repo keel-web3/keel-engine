@@ -176,6 +176,31 @@ class LevelGens {
   }
 
   /** The box round this frame's triangles along `axes`, as LevelShapes::box gives it. False when there are none. */
+  /** Each of this frame's triangles in the world (the game's space, as box has it), corner by corner, for App::drawn_screen;
+      none past `most` in all (a relief is a great many): gives how many, or more than `most` when it stopped there. */
+  template <class Each>
+  std::size_t triangles(Each&& each, std::size_t most) const {
+    std::size_t n = 0;
+    for (const Placed& p : frame_) {
+      const GenPiece& piece = p.made->made.pieces[p.piece];
+      if (piece.mesh < 0) continue;
+      const GenMesh& mesh = p.made->made.meshes[std::size_t(piece.mesh)];
+      const std::vector<float>& v = mesh.positions;
+      const std::array<float, 16>& m = piece.matrix;
+      const auto at = [&](std::uint32_t i) {
+        const std::size_t k = std::size_t(i) * 3;
+        return std::array<double, 3>{m[0] * v[k] + m[4] * v[k + 1] + m[8] * v[k + 2] + m[12], m[1] * v[k] + m[5] * v[k + 1] + m[9] * v[k + 2] + m[13], m[2] * v[k] + m[6] * v[k + 1] + m[10] * v[k + 2] + m[14]};
+      };
+      for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        if (++n > most) return n;
+        const std::uint32_t a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
+        if (std::size_t(std::max({a, b, c})) * 3 + 2 >= v.size()) continue;
+        each(at(a), at(b), at(c));
+      }
+    }
+    return n;
+  }
+
   bool box(const double axes[9], double lo[3], double hi[3]) const {
     bool any = false;
     for (int k = 0; k < 3; k += 1) lo[k] = INFINITY, hi[k] = -INFINITY;

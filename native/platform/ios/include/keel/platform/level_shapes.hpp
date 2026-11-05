@@ -203,6 +203,27 @@ class LevelShapes {
     return any;
   }
 
+  /** Each of this frame's triangles in the world (the game's space, as box has it), corner by corner: for App::drawn_screen.
+      Gives how many. */
+  template <class Each>
+  std::size_t triangles(Each&& each) const {
+    std::size_t n = 0;
+    for (const Placed& p : frame_) {
+      const std::vector<float>& v = p.mesh->mesh.positions;
+      const double* t = p.turn.data();
+      const auto at = [&](std::uint32_t i) {
+        const std::size_t k = std::size_t(i) * 3;
+        return std::array<double, 3>{t[0] * v[k] + t[1] * v[k + 1] + t[2] * v[k + 2] + p.at[0], t[3] * v[k] + t[4] * v[k + 1] + t[5] * v[k + 2] + p.at[1], t[6] * v[k] + t[7] * v[k + 1] + t[8] * v[k + 2] + p.at[2]};
+      };
+      const std::vector<std::uint32_t>& ix = p.mesh->mesh.indices;
+      for (std::size_t i = 0; i + 2 < ix.size(); i += 3) {
+        if (std::size_t(std::max({ix[i], ix[i + 1], ix[i + 2]})) * 3 + 2 >= v.size()) continue;
+        each(at(ix[i]), at(ix[i + 1]), at(ix[i + 2])), n += 1;
+      }
+    }
+    return n;
+  }
+
   /** The projection draw uses for `camera`, in its own space: the game's mirrored in x (look_mesh). */
   static gpu::Projection view_of(const EditorCamera& camera, int width, int height) {
     const double eye[3] = {-camera.eye[0], camera.eye[1], camera.eye[2]}, at[3] = {-camera.target[0], camera.target[1], camera.target[2]};  // Mirrored in x (look_mesh).

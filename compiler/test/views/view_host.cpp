@@ -15,8 +15,8 @@
 //              (so its edit view is the game's upside down): yaw and pitch don't turn it
 //   f          (stand-in only) draw a frame and write it to the frame file, as the host does each frame. Frames are 1/60 s
 //              apart on the outline's clock (keel_editor::OutlinePace), whatever the real time
-//   o          (stand-in only) `outlines {"whole": W, "quick": Q, "ringed": N}`: how often the selection's ring was drawn
-//              again, whole and quick, and how many pixels of ring the last frame painted
+//   o          (stand-in only) `outlines {"whole": W, "quick": Q, "trace": T, "ringed": N}`: how often the selection's ring
+//              was drawn again, whole, quick and from its triangles, and how many pixels of ring the last frame painted
 // Built against chase/ (a game whose camera is its player's `show eye`, game.host.hpp's VIEWS_CANVAS_DEFERRED), a frame's
 // other draws hold the camera its picture was drawn from, as the host does with App::game_camera and view_from.
 #define main molten_run_main
@@ -76,6 +76,18 @@ int main(int argc, char** argv) {
 #endif
     return views_canvas::rgba;
   };
+  // App::drawn_screen's: where the draw's triangles land, worked out with no picture. Only a deferred canvas can say.
+  const auto drawn_screen = [&](int w, int h, std::vector<float>& xy) {
+#ifdef VIEWS_CANVAS_DEFERRED
+    views_canvas::clear(w, h);
+    molten_world::draw(game.w);
+    views_canvas::trace(xy);
+    return true;
+#else
+    (void)w, (void)h, (void)xy;
+    return false;
+#endif
+  };
   std::vector<std::pair<int, int>> picks;
   // The Scene: held at tick 0 while editing, drawn from the editor camera; the stand-in's game camera is the whole field.
   bool editing = false;
@@ -87,7 +99,10 @@ int main(int argc, char** argv) {
   // The ring, drawn again as the host draws it (OutlinePace), on the frames' clock.
   keel_editor::Ring sel_ring;
   keel_editor::OutlinePace pace;
-  int wholes = 0, quicks = 0, sel_waiting = 0, last_ringed = 0;
+  int wholes = 0, quicks = 0, traces = 0, sel_waiting = 0, last_ringed = 0;
+  bool traced_ok = false;
+  std::string traced_for;
+  std::vector<float> xy;
   struct Ask {
     std::string what, line;
     int kind;
@@ -148,7 +163,7 @@ int main(int argc, char** argv) {
       ident = sel_id + ' ' + std::to_string(w) + 'x' + std::to_string(h) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
     }
     const double now = double(frame) * 1000.0 / 60.0;
-    if (const auto how = pace.due(key, ident, now); how != keel_editor::OutlinePace::keep) {
+    if (const auto how = pace.due(key, ident, now, traced_ok && traced_for == ident); how != keel_editor::OutlinePace::keep) {
       if (at != sel_at) {
         const char* text = "";
         int k = -1;
@@ -157,10 +172,26 @@ int main(int argc, char** argv) {
         sel_row = r, sel_at = at;
         if (sel_kind >= 0) sel_said = text;
       }
-      const bool ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
+      // As the host: the object's triangles where the app says they land (1, 0 with none in the picture, -1 it can't say).
+      int tr = -1;
+      if (sel_kind >= 0 && (how == keel_editor::OutlinePace::trace || how == keel_editor::OutlinePace::whole)) {
+        keel_view_only(sel_kind, sel_row);
+        traced_ok = drawn_screen(w, h, xy), traced_for = ident;
+        keel_view_only(-1, 0);
+        if (traced_ok) tr = keel_editor::mask_triangles(xy, w, h, mask, box) ? 1 : 0;
+      }
+      bool ring = false;
+      if (tr >= 0 && how == keel_editor::OutlinePace::whole) {
+        ring = tr == 1;
+        if (ring) keel_view_hide(sel_kind, sel_row), without = raw(w, h, 0, 0, 0), keel_view_only(-1, 0), ring = keel_editor::mark_covered(rgba, without, w, h, mask, box);
+      } else if (tr >= 0) {
+        ring = tr == 1;
+      } else {
+        ring = sel_kind >= 0 && outline_of(sel_kind, sel_row, how == keel_editor::OutlinePace::quick);
+      }
       if (ring) sel_ring = keel_editor::ring_of(mask, w, h, box);
       pace.drawn(how, key, ident, now, ring);
-      (how == keel_editor::OutlinePace::quick ? quicks : wholes) += 1;
+      (how == keel_editor::OutlinePace::quick ? quicks : how == keel_editor::OutlinePace::trace ? traces : wholes) += 1;
     }
 #ifdef VIEWS_CANVAS_DEFERRED
     views_canvas::held = false;
@@ -304,7 +335,7 @@ int main(int argc, char** argv) {
       }
       std::printf("%s\n", why.empty() ? ("Went to the place " + name + " at tick " + std::to_string(at) + ", paused").c_str() : ("Couldn't go to the place " + name + ": " + why).c_str());
     } else if (kind == "o") {
-      std::printf("outlines {\"whole\": %d, \"quick\": %d, \"ringed\": %d}\n", wholes, quicks, last_ringed);
+      std::printf("outlines {\"whole\": %d, \"quick\": %d, \"trace\": %d, \"ringed\": %d}\n", wholes, quicks, traces, last_ringed);
     } else if (kind == "s") {
       words >> editor_w >> editor_h;
     } else if (kind == "f" && frames != nullptr) {
