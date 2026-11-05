@@ -285,7 +285,7 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     check('scene: locked and static-baked things don\'t move across 3 seeds', same(11) && same(12) && same(50) && same(1), JSON.stringify(held))
     check('scene: dynamic-baked and generated ones move, and stay valid', !same(13) && !(same(10) && same(14)) && [7, 8, 9].every((k) => valid(held[k])), JSON.stringify(held))
     const baked = JSON.parse(text()).things.find((t) => t.key === 12)
-    check('scene: a bake keeps where it came from: generator, id, key, seed and version', JSON.stringify(baked?.from) === '{"gen":"Crate","id":"crates","key":12,"seed":7,"version":"molten-spawn@1"}' && Array.isArray(baked.at), JSON.stringify(baked))
+    check('scene: a bake keeps where it came from: generator, id, key, seed and version', JSON.stringify(baked?.from) === '{"gen":"Crate","id":"crates","key":12,"seed":7,"version":"molten-spawn@2"}' && Array.isArray(baked.at), JSON.stringify(baked))
     writeFileSync(level, canon)
     // A walk layer: spots are only on its painted cells. A live level with another walk layer takes a rebuild.
     const cells = [...Array.from({ length: 16 }, (_, i) => [8 + i, 8, 1]), [3, 3, 1], [28, 5, 1]]
@@ -386,7 +386,7 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
       v(at7, 'Crate#14', 'x')?.origin === 'generator' && v(at7, 'Crate#14', 'x')?.set === 'at[0]', JSON.stringify(at7?.['Crate#10']))
     check('origins: a locked row and a locked thing are locked', v(at7, 'Crate#11', 'hp')?.origin === 'locked' && v(at7, 'Crate#11', 'hp')?.gen === 'crates' && v(at7, 'Crate#11', 'hp')?.set === 'fields.hp' &&
       v(at7, 'Crate#50', 'x')?.origin === 'locked' && v(at7, 'Crate#50', 'hp')?.set === 'fields.hp', JSON.stringify([at7?.['Crate#11'], at7?.['Crate#50']]))
-    check('origins: a baked thing is baked, with its from record', v(at7, 'Crate#12', 'hp')?.origin === 'baked' && JSON.stringify(v(at7, 'Crate#12', 'hp')?.from) === '{"gen":"Crate","id":"crates","key":12,"seed":7,"version":"molten-spawn@1"}' &&
+    check('origins: a baked thing is baked, with its from record', v(at7, 'Crate#12', 'hp')?.origin === 'baked' && JSON.stringify(v(at7, 'Crate#12', 'hp')?.from) === '{"gen":"Crate","id":"crates","key":12,"seed":7,"version":"molten-spawn@2"}' &&
       v(at7, 'Crate#13', 'x')?.origin === 'baked' && v(at7, 'Crate#13', 'x')?.from?.key === 13 && v(at7, 'Crate#13', 'x')?.spawn !== undefined, JSON.stringify([at7?.['Crate#12'], at7?.['Crate#13']]))
     check('origins: a spawned thing is level, with its rule and the seed', v(at7, 'Crate#60', 'x')?.origin === 'level' && v(at7, 'Crate#60', 'x')?.seed === 7 && v(at7, 'Crate#60', 'x')?.spawn?.player === 1, JSON.stringify(at7?.['Crate#60']))
     const at8 = objects(1), rerolled = objects(2)
@@ -431,7 +431,7 @@ export default async function scene({ bin, scratch, check, compiler, here }) {
     const plainDir = join(dir, 'plain')
     mkdirSync(plainDir, { recursive: true })
     writeFileSync(join(plainDir, 'plain.mol'), ['module plain', '', 'level "plain.level.json"', '', ...kind].join('\n'))
-    writeFileSync(join(plainDir, 'plain.level.json'), JSON.stringify({ schema: 'molten-level@1', size: [16, 16], things: [{ kind: 'Crate', key: 2, at: [5, 6], fields: { hp: 8 } }, { kind: 'Crate', key: 3, at: [7, 8], locked: true, fields: { hp: 4 } }, { kind: 'Crate', key: 4, at: [9, 9], fields: { hp: 5 }, from: { gen: 'Crate', id: 'old', key: 4, seed: 2, version: 'molten-spawn@1' } }] }) + '\n')
+    writeFileSync(join(plainDir, 'plain.level.json'), JSON.stringify({ schema: 'molten-level@1', size: [16, 16], things: [{ kind: 'Crate', key: 2, at: [5, 6], fields: { hp: 8 } }, { kind: 'Crate', key: 3, at: [7, 8], locked: true, fields: { hp: 4 } }, { kind: 'Crate', key: 4, at: [9, 9], fields: { hp: 5 }, from: { gen: 'Crate', id: 'old', key: 4, seed: 2, version: 'molten-spawn@2' } }] }) + '\n')
     const plain = run('build', '--target', 'cpp', '--play', join(plainDir, 'plain.mol'), '-o', join(plainDir, 'play'), '--json')
     standIn(join(plainDir, 'play'))
     const plainSaid = drive(join(plainDir, 'play'), ['objects'], [], oenv)

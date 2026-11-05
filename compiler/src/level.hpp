@@ -71,7 +71,7 @@ struct LevelGen {
   // how far apart, and its locked rows [{key, at, fields}]. Each Null when it isn't there. scene_solve.hpp says how.
   LJ count, key, radius, apart, locked;
   // A catalog generator's (gen has a colon): locked is {"seed": S|null}, the scene seed it keeps drawing from whatever seed
-  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@1"} once a static bake fixed what it draws from, its
+  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@2"} once a static bake fixed what it draws from, its
   // "seed" then the very seed it draws (gen_seed in level.cpp). Each Null when it isn't there.
   LJ from;
   int line = 0;

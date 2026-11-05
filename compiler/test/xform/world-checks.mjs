@@ -108,16 +108,40 @@ export default async function world({ bin, scratch, check, compiler, here }) {
     ['malformed generator quaternion', (d) => { d.gens[0].params.turn = { x: 0 } }],
     ['overflowing world offset', (d) => { d.things[3].spawn.offset = [1e12, 1e12, 1e12] }],
   ]
+  for (const [kind, marker] of [['thing', 'molten-spawn'], ['generator', 'molten-gen']]) {
+    for (const version of [marker + '@1', undefined, marker + '@99']) {
+      negatives.push([`${kind} provenance ${version ?? 'missing'}`, (d) => {
+        const row = kind === 'thing' ? d.things[0] : d.gens[0]
+        row.from = version === undefined ? {} : { version }
+      }])
+    }
+  }
   for (const [name, mutate] of negatives) {
     const d = structuredClone(document); mutate(d)
     const bad = join(dir, `bad-${negatives.findIndex((n) => n[0] === name)}.level.json`)
     writeFileSync(bad, JSON.stringify(d))
     const result = json(run('level', 'check', bad, '--entry', 'world.mol', '--json'))
-    check(`world: CLI rejects ${name}`, result?.ok === false && result.diagnostics.some((d) => d.severity === 'error'), JSON.stringify(result))
+    check(`world: CLI rejects ${name}`, result?.ok === false && result.diagnostics.some((d) => d.severity === 'error') && (!name.includes('provenance') || (JSON.stringify(result).includes('re-Bake from source') && JSON.stringify(result).includes(name.startsWith('thing') ? 'molten-spawn@1' : 'molten-gen@1'))), JSON.stringify(result))
   }
+  for (const [kind, marker] of [['thing', 'molten-spawn'], ['generator', 'molten-gen']]) {
+    for (const version of [marker + '@1', undefined, marker + '@99']) {
+      const bad = structuredClone(document)
+      const row = kind === 'thing' ? bad.things[0] : bad.gens[0]
+      row.from = version === undefined ? {} : { version }
+      writeFileSync(level, JSON.stringify(bad))
+      const checked = run('check', 'world.mol', '--json')
+      const built = run('build', '--target', 'cpp', 'world.mol', '-o', join(dir, 'refused-build'), '--json')
+      check(`world: compiler check and build reject ${kind} ${version ?? 'missing'}`, checked.status !== 0 && built.status !== 0 && checked.stdout.includes('re-Bake from source') && built.stdout.includes('re-Bake from source'), checked.stdout + built.stdout)
+    }
+  }
+  writeFileSync(level, canon)
   for (const [field, value] of [['at', [1, 2]], ['rot', [0, 1000, 0]], ['scale', [1, 2, 3]], ['fields.turn', { x: 0 }]]) {
     const before = text(), result = edit({ op: 'set-field', kind: 'Vessel', key: 1, field, value })
     check(`world: malformed ${field} edit leaves saved bytes intact`, result?.ok === false && text() === before, JSON.stringify(result))
+  }
+  for (const version of ['molten-spawn@1', 'molten-spawn@99', null]) {
+    const before = text(), result = edit({ op: 'set-field', kind: 'Vessel', key: 1, field: 'from', value: version === null ? {} : { version } })
+    check(`world: rejected provenance edit ${version ?? 'missing'} preserves bytes`, result?.ok === false && text() === before && JSON.stringify(result).includes('re-Bake from source'), JSON.stringify(result))
   }
   const playDir = join(dir, 'play')
   const build = run('build', '--target', 'cpp', '--play', 'world.mol', '-o', playDir, '--json')
@@ -145,7 +169,7 @@ export default async function world({ bin, scratch, check, compiler, here }) {
       for (let i = 0; i < negatives.length; i++) {
         const lines = drive(['n 3', 'd', `level ${join(dir, `bad-${i}.level.json`)}`, 'd'])
         const ticks = lines.filter((l) => l.startsWith('tick '))
-        check(`world: native reload rejects ${negatives[i][0]} without changing the running state`, lines.some((l) => l.startsWith('Refused the level:')) && ticks.length === 2 && ticks[0] === ticks[1], lines.join('\n').slice(0, 1800))
+        check(`world: native reload rejects ${negatives[i][0]} without changing the running state`, lines.some((l) => l.startsWith('Refused the level:') && (!negatives[i][0].includes('provenance') || (l.includes('re-Bake from source') && l.includes(negatives[i][0].startsWith('thing') ? 'molten-spawn@1' : 'molten-gen@1')))) && ticks.length === 2 && ticks[0] === ticks[1], lines.join('\n').slice(0, 1800))
       }
     }
   }
@@ -155,9 +179,11 @@ export default async function world({ bin, scratch, check, compiler, here }) {
   if (web.status === 0) {
     try {
       const built = await import(pathToFileURL(join(webDir, 'game.js')).href)
+      const runtime = await import(pathToFileURL(join(webDir, 'molten.js')).href)
+      const before = runtime.game_snapshot(runtime.new_game(built.game, 0))
       for (let i = 0; i < negatives.length; i++) {
         const why = built.level_set(readFileSync(join(dir, `bad-${i}.level.json`), 'utf8'))
-        check(`world: TS loader rejects ${negatives[i][0]}`, typeof why === 'string' && why.length > 0, why)
+        check(`world: TS loader rejects ${negatives[i][0]}`, typeof why === 'string' && why.length > 0 && (!negatives[i][0].includes('provenance') || (why.includes('re-Bake from source') && why.includes(negatives[i][0].startsWith('thing') ? 'molten-spawn@1' : 'molten-gen@1'))) && runtime.game_snapshot(runtime.new_game(built.game, 0)) === before, why)
       }
       check('world: TS loader retains and accepts the valid document after rejections', built.level_set(canon) === '')
     } catch (e) { check('world: generated browser loader runs', false, e.stack) }
