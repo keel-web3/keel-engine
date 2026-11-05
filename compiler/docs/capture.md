@@ -1,35 +1,19 @@
 # Molten capture
 
-The E3 capture interface supports headless shots, recordings and tape replay
-when the installed Molten build provides these commands:
+`molten shot ENTRY --at 0,60 -o DIR --json` writes PNGs. `molten record ENTRY --from 0 --to 60 --every 2 --fps 30 -o DIR --json` also writes an APNG. A summary identifies the route, paths and frame sizes. Native and browser default to 640x360; console routes report the tester's actual raster when size is omitted. An explicit console size must match every frame. A record with changing native dimensions fails rather than resize; individual shot frames report their own dimensions.
 
-```sh
-molten shot ./game --at 0,60,600 --size 640x360 --exact -o ./captures --json
-molten record ./game --from 0 --to 60 --every 2 --fps 30 -o ./clip --json
-molten shot ./game --tape ./session.tape --at 60 -o ./replay --json
-```
+Native capture builds the game's normal App host in Release mode and renders offscreen. With no seed or replay option it keeps the App's fresh-start seed and applies frame-zero inputs from the project's selected replay, if one exists; it does not play the replay's later inputs. `KEEL_NO_REPLAY` controls manual desktop Play: manual Play starts without importing replay controls. It does not switch off capture's frame-zero inputs. `--seed` is an optional uint32 override; `--input` supplies a scripted `molten-replay@1`. `--tape` or its alias `--replay` requests a saved native play tape. The host checks the tape's source identity and supported edits, applies its inputs in their recorded timing, and refuses mismatches or unsupported data. Named `--camera` and `--object`, and `--exact`, use the integrated App's hooks and fail if the App cannot provide them.
 
-Entry is a project directory or `.mol` file. Shot defaults to tick 0 and target to native. Native/browser size defaults to
-640x360; console size follows the actual raster. Record produces PNG frames and an APNG clip.
-`--exact` requests exact rendering. `--camera NAME` and `--object Kind#key`
-select framing and are mutually exclusive. `--tape FILE` replays a saved tape;
-`--replay FILE` is its alias. Alternatively `--input FILE` uses a
-`molten-replay@1` scripted input. Tape recording is off by default and must be
-requested during play. Output is local; `--json` returns the capture summary,
-including frame paths, ticks, camera, objects and errors.
+The native summary's `sourceIdentity` identifies the Molten source dependencies, host declarations and built level used by the host; it is not by itself an identity for every renderer input or a claim of cross-machine pixel equality. A render-aware T01 host also reports `renderSourceIdentity` and `renderSourceScope`, and reports `tapeRenderSourceIdentity` for a tape. It rejects a mismatched render identity; a legacy tape without one may run non-exact but is refused in exact mode. Older host versions do not enforce that render-identity rule. Do not treat a missing render identity as proof that an exact tape matches its renderer; inspect the summary and host refusal.
 
-Node agents and editors can use `moltenShot`, `moltenRecord`, and
-`moltenTapeReplay` from `@keel/sdk/molten-capture`, or MCP tools
-`keel-molten-shot`, `keel-molten-record`, and `keel-molten-replay`. Editors can
-use these for previews and tests without real input; they do not replace tests
-that require real input. See the SDK's `docs/MOLTEN_CAPTURE.md` for inputs,
-process limits and error handling. Availability and supported targets depend on
-the installed Molten build.
+Browser/web uses headless WebGL2 and a sized host draw/readback when available; fixed-size hosts refuse other sizes. Browser refuses tape, camera, object and exact requests. NES/SMS/GG use ares video callbacks starting at frame 1. Their scripted input is embedded in the target ROM; a seed override must match that input. They refuse controller tapes, camera, object and exact requests.
 
-## Targets and replay domains
+GB/GBC, GBA, MD, SNES, N64, DS, PS1 and PSP use the T04 capture tester dispatcher, where frame 0 is the first completed emulator video callback, not simulation tick zero. GB/GBC use SameBoy; GBA uses mGBA; MD/SNES use ares16; N64 uses ares Vulkan; DS uses melonDS; PS1 uses PCSX-Redux's software GPU. PSP uses the PPSSPP software display framebuffer; its tick domain is emulator-display-flip, with tick 0 the first flip with an allocated framebuffer. No route substitutes another target's renderer. These routes refuse camera, object, explicit seed and exact. Unsupported targets fail with MOL1501; the JSON response keeps underlying compiler diagnostics.
 
-Native uses the App host. Browser/web uses headless WebGL2 and a sized host draw/readback when available; fixed-size hosts refuse other sizes. NES/SMS/GG use ares video callbacks starting at frame 1. GB/GBC, GBA, MD, SNES, N64, DS and PS1 use the capture tester dispatcher, where frame 0 is the first completed emulator video callback, not simulation tick zero. No target is replaced by a different target's renderer.
+The console dispatcher looks in `KEEL_CAPTURE_TESTERS_DIR` for its family binary. Missing binaries are built in capture scratch with `compiler/testers/capture/setup.mjs`; setup needs the pinned family sources and objects and reports what is unavailable. GB/GBC also need the matching owner-local SameBoy boot file under `KEEL_TESTERS_DIR/sameboy`. PS1 needs `KEEL_CAPTURE_PS1_EMULATOR` and `KEEL_CAPTURE_PS1_BOOT` pointing to the owner's local PCSX-Redux and OpenBIOS files. PSP needs local PPSSPP assets/flash0, located through `KEEL_CAPTURE_PPSSPP_ASSETS` or `KEEL_CAPTURE_PPSSPP_SOURCE`. Neither firmware nor licensed code is supplied by capture.
 
-The console dispatcher looks in `KEEL_CAPTURE_TESTERS_DIR` for its family binary. Missing binaries are built in capture scratch with `compiler/testers/capture/setup.mjs`; setup needs the pinned family sources and objects and reports what is unavailable. GB/GBC also need the matching owner-local SameBoy boot file under `KEEL_TESTERS_DIR/sameboy`. PS1 needs `KEEL_CAPTURE_PS1_EMULATOR` and `KEEL_CAPTURE_PS1_BOOT` pointing to the owner's local PCSX-Redux and OpenBIOS files. Neither firmware nor licensed code is supplied by capture.
+For T04 targets, `--input` builds the normal target ROM with a source replay and supplies an entry, input and ROM hash receipt to the dispatcher. The receipt identifies these inputs; it does not independently prove the complete source graph. `--tape` is separate: GB/GBC accept a ROM-bound SameBoy live tape in game-input-read time; GBA, MD, SNES, N64 and DS accept a ROM-bound `keel-controller-tape@1` in emulator-video-frame time; PSP accepts one in emulator-display-flip time. PS1 refuses tape. Console summaries report the ROM and tester identities, and unknown camera/object visibility where the target cannot supply it. Console exactness is not claimed.
 
-`--input` builds the normal target ROM with a source replay and supplies an entry, input and ROM hash receipt to the dispatcher. The receipt identifies the build inputs; it does not independently prove the complete source graph. `--tape` is separate: GB/GBC accept a ROM-bound SameBoy live tape in game-input-read time; GBA, MD, SNES, N64 and DS accept a ROM-bound `keel-controller-tape@1` in emulator-video-frame time. PS1 and NES/SMS/GG refuse controller tapes. Browser refuses tape, camera and object requests; the T04 console routes refuse camera, object, explicit seed and exact. NES/SMS/GG accept a seed override only when it matches the scripted input. No console exact result is claimed. Native host features depend on the integrated host version. Unsupported targets fail with MOL1501; compiler build diagnostics are retained in the same JSON response.
+To record a fresh desktop session, build with `--play` and pass `--tape-out /absolute/session.tape` to the produced game executable. This turns recording on for that session and saves on normal exit. Recording is otherwise off. A saved tape includes its seed, input timing, taps, effective start inputs, supported level edits and tunings. Saving refuses a recording that starts after tick zero; return to tick zero with recording on first. A state restored from a later point is a starting point, not a replay proof.
+
+Node agents and editors can import `moltenShot`, `moltenRecord` and `moltenTapeReplay` from `@keel/sdk/molten-capture`. MCP exposes `keel-molten-shot`, `keel-molten-record` and `keel-molten-replay` in its configured workspace. They return the same local paths and JSON; large MCP metadata uses an authenticated local JSON file. See the SDK's `docs/MOLTEN_CAPTURE.md` for bounds, cancellation and result delivery. Use these APIs for previews and tests that do not need trusted native input; they do not replace the editor's real click/key gates.
