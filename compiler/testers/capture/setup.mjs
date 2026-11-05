@@ -11,7 +11,30 @@ const result = { schema: 'keel-capture-setup@1', ok: false, family, errors: [] }
 let temp, stage, buildStage
 const choose = (...paths) => process.env.KEEL_CAPTURE_ONLY_ENV === '1' ? (paths[0] && existsSync(paths[0]) ? paths[0] : undefined) : paths.find(p => p && existsSync(p))
 try {
-  if (!['sameboy', 'mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin', 'azahar', 'flycast', 'cemu', 'rpcs3'].includes(family) || !output || !isAbsolute(output) || process.argv.length !== 4) throw Error('usage: node setup.mjs sameboy|mgba|ares16|ares-n64|melonds|ppsspp|dolphin|azahar|flycast|cemu|rpcs3 /absolute/output')
+  if (!['sameboy', 'mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin', 'azahar', 'flycast', 'cemu', 'rpcs3', 'pcsx2', 'xemu', 'xenia'].includes(family) || !output || !isAbsolute(output) || process.argv.length !== 4) throw Error('usage: node setup.mjs FAMILY /absolute/output')
+  if (['pcsx2','xemu','xenia'].includes(family)) {
+    if (family === 'xenia' && process.platform !== 'win32') throw Error('Xenia D3D12 capture requires Windows')
+    const variable = `KEEL_CAPTURE_${family.toUpperCase()}_SOURCE`
+    const source = choose(process.env[variable], join(home, `.keel/testers/${family}/src`))
+    if (!source) throw Error(`pinned ${family} source and build dependencies are unavailable; set ${variable} to the clean pinned source`)
+    if ([output,output+'.bundle',output+'.json',output+'.exe',output+'.exe.json'].some(existsSync)) throw Error('output exists; choose a new capture tester path')
+    mkdirSync(dirname(output), {recursive:true})
+    buildStage = mkdtempSync(join(dirname(output), '.keel-tester-'))
+    const builtPath = join(buildStage, family === 'pcsx2' ? 'bundle' : family === 'xenia' ? 'core.exe' : 'core')
+    const built = spawnSync(process.platform === 'win32' ? 'python' : 'python3', [join(here,family,'setup.py'), resolve(source), builtPath], {encoding:'utf8',timeout:1800000,maxBuffer:16*1024*1024})
+    if (built.error || built.status !== 0) throw Error(`${family} setup failed: ${built.error?.message || built.stdout.slice(-2000) || built.stderr.slice(-2000) || built.status}`)
+    const info = JSON.parse(built.stdout.trim().split('\n').at(-1))
+    if (!info.ok || info.schema !== `keel-${family}-capture@1`) throw Error(`${family} setup returned an invalid receipt`)
+    const created=[]
+    const link = (from,to) => { linkSync(from,to); created.push(to) }
+    const linkTree = (from,to) => { mkdirSync(to); created.push(to); for (const file of readdirSync(from,{withFileTypes:true})) { if (file.isDirectory()) linkTree(join(from,file.name),join(to,file.name)); else if (file.isFile()) link(join(from,file.name),join(to,file.name)); else throw Error('unsupported tester resource') } }
+    try {
+      if (family === 'pcsx2') { linkTree(builtPath,output+'.bundle'); link(join(output+'.bundle','pcsx2-gsrunner'),output) }
+      else if (family === 'xenia') { link(builtPath,output+'.exe'); link(builtPath+'.json',output+'.exe.json'); link(builtPath,output) }
+      else { link(builtPath+'.json',output+'.json'); link(builtPath,output) }
+    } catch (e) { for (const path of created.reverse()) rmSync(path,{recursive:true,force:true}); throw e }
+    result.ok = true; result.tester = resolve(output); result.coreSource = resolve(source); result.version = info.schema
+  } else {
   let src = family === 'sameboy' ? choose(process.env.KEEL_CAPTURE_SAMEBOY_SOURCE, join(home,'.keel/testers/sameboy-tester/src'))
     : family === 'mgba' ? choose(process.env.KEEL_CAPTURE_MGBA_SOURCE, join(home,'.keel/testers/mgba-tester/src'), '/root/work/tools/t16/mgba')
     : family === 'rpcs3' ? choose(process.env.KEEL_CAPTURE_RPCS3_SOURCE, join(home,'.keel/testers/rpcs3/src'))
@@ -78,6 +101,7 @@ try {
     linkSync(temp,output); published = true; unlinkSync(temp); temp = undefined
   } catch (e) { if (published) unlinkSync(output); for (const dir of sidecars) rmSync(dir,{recursive:true,force:true}); throw e }
   result.ok = true; result.tester = resolve(output); result.coreSource = stage ? 'temporary verified source' : resolve(src); result.version = probeVersion
+  }
 } catch (e) { result.errors.push(e.message) }
 finally { if (buildStage) rmSync(buildStage,{recursive:true,force:true}); if (stage) rmSync(stage,{recursive:true,force:true}) }
 process.stdout.write(JSON.stringify(result)+'\n')
