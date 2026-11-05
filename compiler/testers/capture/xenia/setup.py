@@ -55,6 +55,16 @@ def main(source, output):
         shutil.copytree(source, copy, symlinks=False, ignore=ignore)
         subprocess.run([sys.executable, str(Path(__file__).with_name('patch.py')), str(copy)], check=True)
         subprocess.run([sys.executable, 'xenia-build.py', 'premake'], cwd=copy, check=True, stdout=sys.stderr, stderr=sys.stderr, timeout=600)
+        version = copy / 'build/version.h'
+        text = version.read_text()
+        markers = {'#define XE_BUILD_BRANCH "tarball"': '#define XE_BUILD_BRANCH "capture"',
+                   '#define XE_BUILD_COMMIT ":(-dont-do-this"': f'#define XE_BUILD_COMMIT "{PIN}"',
+                   '#define XE_BUILD_COMMIT_SHORT ":("': f'#define XE_BUILD_COMMIT_SHORT "{PIN[:7]}"'}
+        for old, new in markers.items():
+            if text.count(old) != 1:
+                raise ValueError('unexpected generated Xenia version metadata')
+            text = text.replace(old, new)
+        version.write_text(text)
         subprocess.run([str(msbuild), str(copy / 'build/xenia-app.vcxproj'), '/m:' + jobs, '/p:Configuration=Release Windows', '/p:Platform=x64', '/p:PreferredToolArchitecture=x64', '/v:minimal'], cwd=copy, check=True, stdout=sys.stderr, stderr=sys.stderr, timeout=1800)
         core = copy / 'build/bin/Windows/Release/xenia_canary.exe'
         sha = digest(core); staged = root / 'core.exe'; shutil.copy2(core, staged)

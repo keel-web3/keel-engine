@@ -40,6 +40,8 @@ def main(source, output):
         root = Path(tmp)
         copy = root / 'source'
         shutil.copytree(source, copy, symlinks=True, ignore=shutil.ignore_patterns('.git', 'build', 'dist', '__pycache__'))
+        (copy / 'XEMU_VERSION').write_text('0.8.139')
+        (copy / 'XEMU_COMMIT').write_text(PIN)
         call([sys.executable, str(Path(__file__).with_name('patch.py')), str(copy)])
         build = copy / 'build'
         jobs = os.environ.get('KEEL_JOBS', '2')
