@@ -15,6 +15,17 @@ const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex')
 const base = { schema: 'molten-capture-request@1', target: 'xbox360', exact: false, entry, rom,
   tester: '/unused', scratch: join(root, 'scratch'), at: [0, 10, 11], expectedSource: hash(entry), expectedRom: hash(rom) }
 const delay = ms => new Promise(r => setTimeout(r, ms))
+async function assertGone(pid, name) {
+  let output = ''
+  for (let i = 0; i < 30; i++) {
+    const task = spawnSync('/mnt/c/Windows/System32/tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 10000 })
+    assert.equal(task.status, 0, task.stderr)
+    output = task.stdout
+    if (!new RegExp(`"${pid}"`).test(output)) return
+    await delay(100)
+  }
+  assert.doesNotMatch(output, new RegExp(`"${pid}"`), `${name}: owned Windows PID ${pid} remains`)
+}
 function request(name, patch = {}) {
   const path = join(root, name + '.request.json'), summary = join(root, name + '.summary.json')
   writeFileSync(path, JSON.stringify({ ...base, output: join(root, name), ...patch }))
@@ -33,26 +44,24 @@ async function run(name, patch = {}, env = {}) {
 async function interrupted(name, signal, patch = {}) {
   const { path, summary } = request(name, { at: [1000000], ...patch })
   const child = spawn(process.execPath, [bridge, path, summary], { stdio: 'ignore' })
-  let pids = []
+  let pids = [], supervisor
   for (let i = 0; i < 300; i++) {
     await delay(100)
     for (const dir of readdirSync(stage)) {
       const file = join(stage, dir, 'job-pids.json')
       try { pids = JSON.parse(readFileSync(file, 'utf8')) } catch {}
+      try { supervisor = JSON.parse(readFileSync(join(stage, dir, 'ready.json'), 'utf8')).supervisorPid } catch {}
     }
-    if (pids.length >= 3) break
+    if (pids.length >= 3 && supervisor) break
   }
-  assert.ok(pids.length >= 3, `${name}: actual Windows process tree did not start`)
+  assert.ok(pids.length >= 3 && supervisor, `${name}: actual Windows process tree did not start`)
   child.kill(signal)
   await new Promise(r => child.once('close', r))
   for (let i = 0; i < 200 && readdirSync(stage).length; i++) await delay(100)
   assert.deepEqual(readdirSync(stage), [], `${name}: Windows staging remains`)
-  for (const pid of pids) {
-    const task = spawnSync('/mnt/c/Windows/System32/tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 10000 })
-    assert.doesNotMatch(task.stdout, new RegExp(`"${pid}"`), `${name}: owned Windows PID ${pid} remains`)
-  }
+  for (const pid of [...pids, supervisor]) await assertGone(pid, name)
   if (signal !== 'SIGKILL') assert.equal(JSON.parse(readFileSync(summary, 'utf8')).ok, false)
-  writeFileSync(join(root, name + '.pids.json'), JSON.stringify(pids))
+  writeFileSync(join(root, name + '.pids.json'), JSON.stringify({ job: pids, supervisor }))
 }
 async function earlyKill() {
   const { path, summary } = request('early-killed', { at: [1000000] })
@@ -68,6 +77,28 @@ async function earlyKill() {
   for (let i = 0; i < 200 && readdirSync(stage).length; i++) await delay(100)
   assert.deepEqual(readdirSync(stage), [], 'startup stage remains after caller death')
 }
+async function outerKill() {
+  const { path, summary } = request('outer-killed', { at: [1000000] })
+  const pidFile = join(root, 'outer-bridge.pid')
+  const script = "const {spawn}=require('child_process'); const fs=require('fs'); const p=spawn(process.execPath,process.argv.slice(1,4),{stdio:'ignore'}); fs.writeFileSync(process.argv[4],String(p.pid)); setInterval(()=>{},1000)"
+  const outer = spawn(process.execPath, ['-e', script, bridge, path, summary, pidFile], { stdio: 'ignore' })
+  let pids = [], supervisor
+  for (let i = 0; i < 300; i++) {
+    await delay(100)
+    for (const dir of readdirSync(stage)) {
+      try { pids = JSON.parse(readFileSync(join(stage, dir, 'job-pids.json'), 'utf8')) } catch {}
+      try { supervisor = JSON.parse(readFileSync(join(stage, dir, 'ready.json'), 'utf8')).supervisorPid } catch {}
+    }
+    if (pids.length >= 3 && supervisor) break
+  }
+  assert.ok(pids.length >= 3 && supervisor, 'outer-killed: actual Windows process tree did not start')
+  outer.kill('SIGKILL')
+  await new Promise(r => outer.once('close', r))
+  for (let i = 0; i < 200 && readdirSync(stage).length; i++) await delay(100)
+  assert.deepEqual(readdirSync(stage), [], 'outer-killed: Windows staging remains')
+  for (const pid of [...pids, supervisor]) await assertGone(pid, 'outer-killed')
+  writeFileSync(join(root, 'outer-killed.pids.json'), JSON.stringify({ job: pids, supervisor }))
+}
 try {
   assert.deepEqual(readdirSync(stage), [])
   const real = await run('real')
@@ -78,6 +109,7 @@ try {
     assert.equal(frame.width, 1280); assert.equal(frame.height, 720)
     assert.equal(readFileSync(frame.path).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
   }
+  assert.equal(hash(real.result.frames[1].path), 'baf5ac4f8e115b42167215ac13d6f1d9ab65f83148e6f9f4ed2eeb30cfbc1906', 'real frame differs from the inspected Molten XEX fixture')
   for (const [name, patch, detail] of [
     ['source', { expectedSource: 'bad' }, /source identity/], ['rom', { expectedRom: 'bad' }, /ROM identity/],
     ['exact', { exact: true }, /exact/], ['input', { input: '/bad' }, /unsupported xenia request field/],
@@ -105,6 +137,7 @@ try {
   await interrupted('term', 'SIGTERM')
   await interrupted('killed', 'SIGKILL')
   await earlyKill()
+  await outerKill()
   console.log('Real Xenia bridge, structured refusals, timeout and owned Windows job cleanup pass')
   console.log(JSON.stringify({ rom: real.result.rom, tester: real.result.tester, frames: real.result.frames.map(f => hash(f.path)) }))
 } finally { if (!keep) rmSync(root, { recursive: true, force: true }) }

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 const [requestPath, summaryPath] = process.argv.slice(2)
 if (!requestPath || !summaryPath || process.argv.length !== 4) process.exit(2)
 const failure = { schema: 'molten-capture@1', ok: false, target: 'xbox360', exact: false, frames: [], errors: [] }
+const parentPid = process.ppid
 let root, child, childDone, heartbeat, beat, timeout, interrupted = false, ownsRoot = false
 const created = []
 function wslpath(flag, value) {
@@ -58,7 +59,10 @@ try {
   ])
   ownsRoot = true
   if (interrupted) throw Error('Xenia bridge interrupted or timed out')
-  beat = setInterval(() => { try { const now = new Date(); utimesSync(heartbeat, now, now) } catch {} }, 1000)
+  beat = setInterval(() => {
+    if (process.ppid !== parentPid) { stop(); return }
+    try { const now = new Date(); utimesSync(heartbeat, now, now) } catch {}
+  }, 1000)
   const capture = join(root, 'capture')
   mkdirSync(join(capture, 'xenia'), { recursive: true })
   for (const name of ['run.mjs', 'owned-child.mjs', 'owned-process.py'])
@@ -85,7 +89,10 @@ try {
   if (!existsSync(summaryFile)) throw Error(`Windows capture did not produce a summary (exit ${status})`)
   const result = JSON.parse(readFileSync(summaryFile, 'utf8'))
   result.entry = req.entry
-  if (!result.ok || status !== 0) { atomicSummary(result); process.exitCode = 1 }
+  if (!result.ok || status !== 0) {
+    if (status !== 0 && result.ok) { result.ok = false; result.errors = [`Windows capture exited ${status}`] }
+    atomicSummary(result); process.exitCode = 1
+  }
   else {
     if (result.schema !== 'molten-capture@1' || result.route !== 'xenia' || result.tickDomain !== 'xenia-d3d12-guest-presentation' || !Array.isArray(result.frames) || result.frames.length !== req.at.length) throw Error('Windows capture returned an invalid summary')
     mkdirSync(req.output, { recursive: true })

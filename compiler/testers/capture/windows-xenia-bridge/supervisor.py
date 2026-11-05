@@ -48,7 +48,7 @@ try:
     proc = subprocess.Popen(cmd, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             creationflags=subprocess.CREATE_NO_WINDOW | 0x4)
     job.attach_and_resume(proc)
-    (root / 'ready.json').write_text(json.dumps({'runnerPid': proc.pid}), encoding='utf-8')
+    (root / 'ready.json').write_text(json.dumps({'runnerPid': proc.pid, 'supervisorPid': os.getpid()}), encoding='utf-8')
     def drain():
         for data in iter(lambda: proc.stdout.read(8192), b''):
             tail.extend(data)
