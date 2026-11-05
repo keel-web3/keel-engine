@@ -316,13 +316,10 @@ int run_capture(int argc, char** argv) {
   const bool ares = target == "nes" || target == "sms" || target == "gg";
   const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "md" ||
                             target == "snes" || target == "n64" || target == "ds" || target == "ps1" || target == "psp" ||
-                            target == "gamecube" || target == "wii" || target == "3ds" || target == "new3ds" || target == "dreamcast";
-  if (target == "wiiu")
-    return fail("capture route unavailable for wiiu: Cemu needs no-window graphics and bounded framebuffer readback");
-  if (target == "ps3")
-    return fail("capture route unavailable for ps3: RPCS3 needs a drawable headless frontend and bounded framebuffer readback");
+                            target == "gamecube" || target == "wii" || target == "3ds" || target == "new3ds" || target == "dreamcast" ||
+                            target == "wiiu" || target == "ps3";
   if (target != "native" && !browser && !ares && !tester_route)
-    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds, ps1, psp, gamecube, wii, 3ds, new3ds and dreamcast");
+    return fail("unsupported capture target: " + target + "; known targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds, ps1, psp, gamecube, wii, 3ds, new3ds, dreamcast, wiiu and ps3");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -397,7 +394,7 @@ int run_capture(int argc, char** argv) {
     if (total > 100000)
       return fail("ares capture exceeds the 100000 video-frame execution budget");
   }
-  if ((target == "gamecube" || target == "wii" || target == "3ds" || target == "new3ds" || target == "dreamcast") && ticks.size() > 64)
+  if (tester_route && ticks.size() > 64)
     return fail("this tester accepts at most 64 frames, fields or presentations");
   if (uint64_t(w) * uint64_t(h) * ticks.size() > 268435456ull)
     return fail("capture exceeds the 268435456 pixel frame budget");
@@ -564,10 +561,12 @@ int run_capture(int argc, char** argv) {
     const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
     const char* family = target == "gba" ? "mgba" : target == "md" || target == "snes" ? "ares16" :
                          target == "n64" ? "ares-n64" : target == "ds" ? "melonds" : target == "psp" ? "ppsspp" :
-                         target == "gamecube" || target == "wii" ? "dolphin" : target == "3ds" || target == "new3ds" ? "azahar" : target == "dreamcast" ? "flycast" : "sameboy";
+                         target == "gamecube" || target == "wii" ? "dolphin" : target == "3ds" || target == "new3ds" ? "azahar" :
+                         target == "dreamcast" ? "flycast" : target == "wiiu" ? "cemu" : target == "ps3" ? "rpcs3" : "sameboy";
     const char* tester_name = target == "gba" ? "mgba_capture" : target == "md" || target == "snes" ? "ares16_capture" :
                               target == "n64" ? "ares_n64_capture" : target == "ds" ? "melonds_capture" : target == "psp" ? "ppsspp_capture" :
-                              target == "gamecube" || target == "wii" ? "dolphin_capture" : target == "3ds" || target == "new3ds" ? "azahar_capture" : target == "dreamcast" ? "flycast_capture" : "sameboy_capture";
+                              target == "gamecube" || target == "wii" ? "dolphin_capture" : target == "3ds" || target == "new3ds" ? "azahar_capture" :
+                              target == "dreamcast" ? "flycast_capture" : target == "wiiu" ? "cemu_capture" : target == "ps3" ? "rpcs3_capture" : "sameboy_capture";
     fs::path tester = target == "ps1" ? dispatcher.parent_path() / "pcsx_capture.sh" : fs::absolute(tester_dir / tester_name, ec);
     if (target != "ps1" && (!fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)) {
       const fs::path setup = dispatcher.parent_path() / "setup.mjs";
