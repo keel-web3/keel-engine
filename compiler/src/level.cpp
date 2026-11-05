@@ -2492,7 +2492,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     e.inverse = obj({{"op", str("unlock")}, {"id", str(id)}});
     return;
   }
-  if ((name == "bake") && on_gen && catalog_gen() != nullptr) {
+  if (name == "bake" && on_gen && catalog_gen() != nullptr) {
     // A static bake fixes the seed it draws from now: its "seed" becomes that one, and "from" says what it was. It's still
     // placed and made at run time, never turned into static geometry. Dynamic has nothing to add: an unbaked one draws per seed already.
     if (!known({"op", "mode", "id"})) return;
@@ -2915,7 +2915,7 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
     std::string t = target(w[1]);
     return t.empty() ? "" : "{\"op\": \"" + verb + "\", " + t + "}";
   }
-  if ((verb == "bake") && (w.size() == 3 || (w.size() == 4 && w[2] == "dynamic")) && (w[2] == "static" || w[2] == "dynamic")) {
+  if (verb == "bake" && (w.size() == 3 || (w.size() == 4 && w[2] == "dynamic")) && (w[2] == "static" || w[2] == "dynamic")) {
     std::string t = target(w[1]);
     if (t.empty()) return "";
     std::string r = w.size() == 4 ? rule(w[3]) : "";
