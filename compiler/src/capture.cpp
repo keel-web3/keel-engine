@@ -231,6 +231,9 @@ int run_capture(int argc, char** argv) {
     else
       return fail("expected one entry");
   }
+  answer.set("entry") = json_text(entry);
+  answer.set("target") = json_text(opts.count("--target") ? opts["--target"] : "native");
+  answer.set("exact") = boolean(exact);
   if (entry.empty() || !opts.count("-o") || opts["-o"].empty())
     return fail("entry and -o directory are required");
   if (opts.count("--target") && opts["--target"] != "native")
@@ -243,7 +246,7 @@ int run_capture(int argc, char** argv) {
     return fail("--at is for shot");
   if (!recording && (opts.count("--from") || opts.count("--to") || opts.count("--every") || opts.count("--fps")))
     return fail("range and fps options are for record");
-  long long w = 640, h = 360, seed = 7, fps = 30;
+  long long w = 640, h = 360, seed = 0, fps = 30;
   std::string size = opts.count("--size") ? opts["--size"] : "640x360";
   size_t x = size.find('x');
   if (x == std::string::npos || !integer(size.substr(0, x), w, 4096) || !integer(size.substr(x + 1), h, 4096) || !w || !h ||
@@ -254,10 +257,10 @@ int run_capture(int argc, char** argv) {
   std::vector<long long> ticks;
   if (recording) {
     long long from = 0, to = 0, every = 1;
-    if (!opts.count("--to") || (opts.count("--from") && !integer(opts["--from"], from, 10000000)) || !integer(opts["--to"], to, 10000000) ||
-        (opts.count("--every") && !integer(opts["--every"], every, 10000000)) || !every || from > to ||
+    if (!opts.count("--to") || (opts.count("--from") && !integer(opts["--from"], from, 1000000)) || !integer(opts["--to"], to, 1000000) ||
+        (opts.count("--every") && !integer(opts["--every"], every, 1000000)) || !every || from > to ||
         (opts.count("--fps") && !integer(opts["--fps"], fps, 240)) || !fps || (to - from) / every + 1 > 1000)
-      return fail("invalid record range, frame count (maximum 1000), or fps (1..240)");
+      return fail("invalid record range (ticks 0..1000000), frame count (maximum 1000), or fps (1..240)");
     for (long long t = from; t <= to; t += every) ticks.push_back(t);
   } else {
     std::string at = opts.count("--at") ? opts["--at"] : "0";
@@ -265,8 +268,8 @@ int run_capture(int argc, char** argv) {
     do {
       size_t end = at.find(',', start);
       long long t;
-      if (!integer(at.substr(start, end == std::string::npos ? end : end - start), t, 10000000))
-        return fail("invalid --at tick");
+      if (!integer(at.substr(start, end == std::string::npos ? end : end - start), t, 1000000))
+        return fail("invalid --at tick; ticks must be integers from 0 to 1000000");
       ticks.push_back(t);
       if (ticks.size() > 1000)
         return fail("at most 1000 frames are allowed");
@@ -314,9 +317,7 @@ int run_capture(int argc, char** argv) {
     long long input_seed;
     if (!value || value->kind != JsonValue::Num || !integer(value->text, input_seed, 2147483647))
       return fail("input has an invalid seed");
-    if (!opts.count("--seed"))
-      seed = input_seed;
-    else if (seed != input_seed)
+    if (opts.count("--seed") && seed != input_seed)
       return fail("input and requested seeds differ");
   }
   JsonValue request = object();
@@ -327,7 +328,8 @@ int run_capture(int argc, char** argv) {
   request.set("height") = json_number(h);
   request.set("schema") = json_text("molten-capture-request@1");
   request.set("output") = json_text(output.string());
-  request.set("seed") = json_number(seed);
+  if (opts.count("--seed"))
+    request.set("seed") = json_number(seed);
   request.set("at") = array();
   for (auto t : ticks) request.set("at").items.push_back(json_number(t));
   for (const char* key : {"--tape", "--replay", "--input"})
@@ -372,15 +374,13 @@ int run_capture(int argc, char** argv) {
     if (!write_file(generated / name, content))
       return fail("could not write generated game source");
   fs::path native = fs::path(engine_folder()) / "native";
-  fs::path glue = sidecar_path(source.string(), ".app.cpp");
+  fs::path glue = fs::absolute(sidecar_path(source.string(), ".app.cpp"));
   if (const char* v = std::getenv("KEEL_APP_GLUE"); v && *v) {
     glue = fs::absolute(v);
     if (!fs::is_regular_file(glue))
       return fail("KEEL_APP_GLUE does not name a file");
   } else if (!fs::exists(glue))
     glue = native / "platform/ios/src/plain.app.cpp";
-  if (glue != native / "platform/ios/src/plain.app.cpp" && !opts.count("--seed") && !opts.count("--input"))
-    return fail("custom App default seed is unknown: supply --seed until the host supports its default");
   fs::path host;
   const char* stub = std::getenv("MOLTEN_CAPTURE_TEST_HOST");
   if (stub && *stub)
