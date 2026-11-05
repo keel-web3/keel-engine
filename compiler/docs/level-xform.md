@@ -50,3 +50,17 @@ World generation draws whole-unit offsets from a sphere around the supplied cent
 A world spawn rule is `{ "point": [x,y,z], "radius": R, "apart": D }`, or `{ "anchor": {"kind":"Vessel","key":1}, "offset": [dx,dy,dz], "apart": D }`. An anchor offset retains all three components and uses world axes. Anchors must resolve to world rows. World rules cannot use map, region or player placement. Dynamic Bake keeps the generator's point/radius/apart rule and current non-position input values; reroll changes its placement by that rule. Static Bake fixes its position and inputs. Inverses restore the original generator/placement records.
 
 Only games with `in at: Vec3` emit world helpers. Existing map-only C++/TS/browser output remains unchanged. `test/xform/world-checks.mjs` covers actual CLI builds, C++/TS snapshots, field overrides, exact inverses, save/reload, generators, spawn rules, native editor-link reloads and malformed input rejection. The native host check exercises the generated live reader without a graphics window.
+
+## Resolved native object metadata
+
+For a world kind, native `objects` reports `transform.world` from the actual typed input columns that loading gives the game. This includes fallback fields, top-level overrides, generated params, locked generator rows and spawn rules. It does not guess from a zero-initialized level transform or re-evaluate game code. Reading it leaves the level and game state unchanged.
+
+- `world.at`: all three resolved position components.
+- `world.turn`: the exact resolved structural quaternion `{x,y,z,w}`, including the loader's top-level rotation override when present. The original value is authoritative and is not normalized or rewritten by reporting. A kind with no supported quaternion input reports null.
+- `world.rot`: unquantized floating `[yaw,pitch,roll]` degrees for the normalized quaternion, using the same YXZ matrix convention as the engine's Euler math (`qY * qX * qZ`, +y up, +z front). Yaw and roll are in [-180,180]; pitch is in [-90,90]. The display chooses roll zero at a pitch pole (cos(pitch) <= 1e-12). A zero quaternion has no orientation and reports null.
+- `world.scale`: the actual resolved scale as `[x,y,z]`. A scalar repeats on all three axes; Vec3 preserves each component. Fixed-point scalar inputs are converted from their stored raw value to their physical factor. An unsupported scale input reports null.
+- `transform.scaleInput`: `"scalar"`, `"vector"` or `"unsupported"`, derived from the kind's supported `in scale` declaration. This is an input capability, not an inference from the current scale value. A bool or absent scale input is unsupported even if its ordinary field happens to be named scale.
+
+Euler angles are display/edit coordinates, not a lossless serialization of a quaternion. They are non-unique, and rounding them to the edit contract's 0.001-degree step can change the quaternion. Keep `world.turn` (or the original fallback field) for exact restoration. Converting the display to a level `rot` is an explicit user edit. A non-unit quaternion is normalized only for this display calculation; its genuine resolved components remain in `world.turn` and `values.turn.value`.
+
+A placed row keeps its existing top-level `transform.rot/scale/parent` descriptors. A generated or runtime-spawned row with no placed transform reports `value:null, set:null` for those descriptors; its genuine field origins remain under `values`. `scaleInput` does not grant editing permission to a row that must first be placed/Baked.

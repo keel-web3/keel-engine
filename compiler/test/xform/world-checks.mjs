@@ -189,4 +189,5 @@ export default async function world({ bin, scratch, check, compiler, here }) {
     } catch (e) { check('world: generated browser loader runs', false, e.stack) }
   }
   writeFileSync(level, canon)
+  await (await import('./metadata-checks.mjs')).default({ bin, scratch, check, compiler, here })
 }

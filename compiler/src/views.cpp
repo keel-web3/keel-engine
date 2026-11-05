@@ -467,6 +467,101 @@ extern "C" void keel_view_hide(int kind, long long row) { mol_view::hide_kind = 
 extern "C" void keel_view_only(int kind, long long row) { mol_view::hide_kind = kind, mol_view::hide_row = size_t(row < 0 ? 0 : row), mol_view::hide_others = kind != -1; }
 )";
 
+// World objects report the inputs the game actually received, after fallback/override resolution. Only world-input
+// play builds carry this reader. Grab already serializes the real typed columns through the snapshot API.
+const char* const kWorldObjectTransform = R"CPP(
+inline mol::Json world_column(const Grab& g, const Grab::Table& t, size_t r, const char* field) {
+  const std::string* value = g.value(t, field, r);
+  if (value == nullptr) return {};
+  mol::JsonReader reader(*value);
+  return reader.value();
+}
+
+inline mol::Json world_number(double value) {
+  mol::Json out;
+  out.kind = mol::Json::Num;
+  out.text = mol::real_text(value == 0 ? 0.0 : value);
+  return out;
+}
+
+// YXZ extraction in the engine's +y-up, +z-front frame (lit/euler.cpp's YXZ matrix convention). The quaternion remains
+// authoritative; normalize only this display calculation. atan2 with cos(pitch) also retains precision near the poles.
+inline mol::Json world_degrees(const mol::Json& turn) {
+  if (turn.kind != mol::Json::Obj) return {};
+  for (const char* field : {"x", "y", "z", "w"})
+    if (turn.at(field).kind != mol::Json::Num || !std::isfinite(turn.at(field).number())) return {};
+  double x = turn.at("x").number(), y = turn.at("y").number(), z = turn.at("z").number(), w = turn.at("w").number();
+  const double largest = std::max({std::abs(x), std::abs(y), std::abs(z), std::abs(w)});
+  if (largest == 0) return {};  // A zero quaternion has no orientation.
+  x /= largest, y /= largest, z /= largest, w /= largest;
+  const double norm = std::sqrt((x*x + y*y) + (z*z + w*w));
+  x /= norm, y /= norm, z /= norm, w /= norm;
+  const double m11 = 1 - 2*(y*y + z*z), m13 = 2*(x*z + y*w);
+  const double m21 = 2*(x*y + z*w), m22 = 1 - 2*(x*x + z*z);
+  const double m23 = 2*(y*z - x*w), m31 = 2*(x*z - y*w), m33 = 1 - 2*(x*x + y*y);
+  const double cp = mol::dhypot(m13, m33);
+  const double pitch = mol::datan2(-m23, cp);
+  const double yaw = cp > 1e-12 ? mol::datan2(m13, m33) : mol::datan2(-m31, m11);
+  const double roll = cp > 1e-12 ? mol::datan2(m21, m22) : 0.0;
+  constexpr double degrees = 180.0 / 3.14159265358979323846;
+  mol::Json out;
+  out.kind = mol::Json::Arr;
+  out.items = {world_number(yaw*degrees), world_number(pitch*degrees), world_number(roll*degrees)};
+  return out;
+}
+
+inline std::string world_transform(const Grab& g, const Grab::Table& t, size_t r, const LevelOrigin* level) {
+  const auto* kind = molten_game::level_kind(kKinds[t.kind].table);
+  if (kind == nullptr || kind->x == nullptr || kind->y != nullptr) return level != nullptr ? level->transform : std::string();
+  mol::Json turn, scale;
+  std::string shape = "unsupported";
+  if (const auto* takes = molten_game::level_takes(kKinds[t.kind].table))
+    for (const auto& take : *takes) {
+      if (take.what == 11) turn = world_column(g, t, r, take.field);
+      if (take.what == 5) {
+        shape = "scalar";
+        const mol::Json value = world_column(g, t, r, take.field);
+        if (value.kind != mol::Json::Num && value.kind != mol::Json::Str) continue;
+        const double scalar = std::ldexp(value.number(), take.kind > 0 ? -take.kind : 0);
+        if (!std::isfinite(scalar)) continue;
+        scale.kind = mol::Json::Arr;
+        scale.items = {world_number(scalar), world_number(scalar), world_number(scalar)};
+      }
+      if (take.what == 10) {
+        shape = "vector";
+        scale = world_column(g, t, r, take.field);
+      }
+    }
+  mol::Json world;
+  world.kind = mol::Json::Obj;
+  world.fields = {{"at", world_column(g, t, r, kind->x)}, {"turn", turn}, {"rot", world_degrees(turn)}, {"scale", scale}};
+  mol::Json out;
+  if (level != nullptr && !level->transform.empty()) {
+    mol::JsonReader reader(level->transform);
+    out = reader.value();
+  } else {
+    // Generated and runtime-spawned rows have no editable top-level transform until placed/Baked.
+    out.kind = mol::Json::Obj;
+    for (const char* field : {"rot", "scale", "parent"}) {
+      mol::Json value;
+      value.kind = mol::Json::Obj;
+      value.fields = {{"value", mol::Json{}}, {"set", mol::Json{}}};
+      out.fields.emplace_back(field, value);
+    }
+  }
+  const auto put = [&](const std::string& name, const mol::Json& value) {
+    for (auto& field : out.fields) if (field.first == name) { field.second = value; return; }
+    out.fields.emplace_back(name, value);
+  };
+  mol::Json input;
+  input.kind = mol::Json::Str, input.text = shape;
+  put("world", world);
+  put("scaleInput", input);
+  return level_json(out);
+}
+
+)CPP";
+
 // The Scene's runtime, and for a game with a level, what the level set of each row: every other build's is as it was.
 // A level's shapes (`shapes`, which reads level_origin) go after the origins and before the runtime that lists them.
 std::string scene_runtime(const Project& project, const std::string& shapes) {
@@ -488,6 +583,10 @@ std::string scene_runtime(const Project& project, const std::string& shapes) {
        "    for (const auto& [name, set] : level != nullptr ? level->columns : std::vector<std::pair<std::string, std::string>>{}) {\n"
        "      if (column == name) origin = \"\\\"\" + level->origin + \"\\\"\", detail = level->detail + set;\n    }\n");
   if (world_level(project)) {
+    swap(runtime, "inline std::string object_json(", std::string(kWorldObjectTransform) + "inline std::string object_json(");
+    swap(runtime, "  const LevelOrigin* level = level_origin(id);\n", "  const LevelOrigin* level = level_origin(id);\n  const std::string transform = world_transform(g, t, r, level);\n");
+    swap(runtime, R"CPP(level != nullptr && !level->transform.empty() ? ", \"transform\": " + level->transform : std::string())CPP",
+                  R"CPP(!transform.empty() ? ", \"transform\": " + transform : std::string())CPP");
     swap(origins, R"CPP(      if (t.at("at").items.size() == 2 && lk->x != nullptr))CPP",
          R"CPP(      if (t.at("at").items.size() == 3 && lk->x != nullptr && lk->y == nullptr) o.columns.emplace_back(lk->x, ", \"set\": \"at\"");
       else if (t.at("at").items.size() == 2 && lk->x != nullptr))CPP");
