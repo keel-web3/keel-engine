@@ -1008,7 +1008,7 @@ void xform_problems(const Level& level, const std::string& source, Chunks& chunk
       } else if (things.count(k->text + " " + key->text) == 0) {
         bool row = false;
         for (const LevelGen& g : level.gens) row = row || g.gen == k->text;
-        bad(t.line, name + "'s parent " + k->text + " " + where(*key) + " isn't placed" + (row ? ": a generator's row is a parent once it's burned" : ""), Code::MOL1402);
+        bad(t.line, name + "'s parent " + k->text + " " + where(*key) + " isn't placed" + (row ? ": a generator's row is a parent once it's baked" : ""), Code::MOL1402);
       }
       if (t.spawn.kind != LJ::Null) bad(t.line, name + " has a parent and a spawn rule: a parented thing is placed from its parent, so it has no spawn rule", Code::MOL1401);
     }
@@ -1340,7 +1340,7 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
     if (g.at.kind != LJ::Null && !g.region.empty()) bad(g.line, name + " is placed \"at\" a point or over a \"region\", not both");
     if (g.at.kind != LJ::Null && !inside(g.at)) bad(g.line, name + " at " + where(g.at) + " is outside the level");
     if (!g.region.empty() && regions.count(g.region) == 0) bad(g.line, name + "'s region " + g.region + " isn't in \"regions\"");
-    // A catalog generator locked keeps a scene seed; one a static burn fixed keeps the seed it drew from (gen_seed).
+    // A catalog generator locked keeps a scene seed; one a static bake fixed keeps the seed it drew from (gen_seed).
     const auto seed_fits = [](const LJ* s) {
       Exact raw;
       return s != nullptr && (s->kind == LJ::Null || (s->kind == LJ::Num && raw_of(s->text, 0, raw) && raw >= 0 && raw <= 0xffffffffLL));
@@ -1349,8 +1349,8 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
       bad(g.line, name + "'s \"locked\" is {\"seed\": S}, the scene seed it keeps (0 to 4294967295, or null for a level with none)", Code::MOL0803);
     if (g.from.kind != LJ::Null && (g.from.kind != LJ::Obj || g.from.fields.size() != 3 || !seed_fits(g.from.find("seed")) || !seed_fits(g.from.find("genSeed")) || g.from.find("genSeed")->kind == LJ::Null ||
                                     g.from.find("version") == nullptr || g.from.find("version")->text != "molten-gen@1"))
-      bad(g.line, name + "'s \"from\" is {\"genSeed\", \"seed\", \"version\": \"molten-gen@1\"}, as a static burn writes it", Code::MOL0803);
-    if (g.locked.kind != LJ::Null && g.from.kind != LJ::Null) bad(g.line, name + " is locked or burned, not both: a burned one keeps its seed already", Code::MOL0803);
+      bad(g.line, name + "'s \"from\" is {\"genSeed\", \"seed\", \"version\": \"molten-gen@1\"}, as a static bake writes it", Code::MOL0803);
+    if (g.locked.kind != LJ::Null && g.from.kind != LJ::Null) bad(g.line, name + " is locked or baked, not both: a baked one keeps its seed already", Code::MOL0803);
     if (pal == nullptr || pal->catalog.empty() || g.gen.empty()) return;
     const GenInfo* info = gen_named(pal->gens, g.gen);
     if (info == nullptr) {
@@ -2371,7 +2371,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     e.inverse = obj({{"op", str("pin")}, {"versions", obj(before)}});
     return;
   }
-  // --- The scene's ops (EU): seed, lock, unlock, burn, put and batch. ---
+  // --- The scene's ops (EU): seed, lock, unlock, bake, put and batch. ---
   if (name == "seed") {
     if (!known({"op", "seed"})) return;
     const LJ* seed = field(op, "seed");
@@ -2482,7 +2482,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       return;
     }
     if (g->locked.kind != LJ::Null) return fail("generator " + id + " is locked already");
-    if (g->from.kind != LJ::Null) return fail("generator " + id + " is burned: it keeps its seed already");
+    if (g->from.kind != LJ::Null) return fail("generator " + id + " is baked: it keeps its seed already");
     const LJ* given = field(op, "seed");
     const LJ seed = given != nullptr ? *given : level.seed;
     if (seed.kind != LJ::Null && (seed.kind != LJ::Num || seed.text.find_first_not_of("0123456789") != std::string::npos || seed.text.size() > 10 || std::strtoull(seed.text.c_str(), nullptr, 10) > 0xffffffffULL))
@@ -2492,9 +2492,9 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     e.inverse = obj({{"op", str("unlock")}, {"id", str(id)}});
     return;
   }
-  if ((name == "bake" || name == "burn") && on_gen && catalog_gen() != nullptr) {
-    // A static burn fixes the seed it draws from now: its "seed" becomes that one, and "from" says what it was. It's still
-    // placed and made at run time, never baked. Dynamic has nothing to add: an unburned one draws per seed already.
+  if ((name == "bake") && on_gen && catalog_gen() != nullptr) {
+    // A static bake fixes the seed it draws from now: its "seed" becomes that one, and "from" says what it was. It's still
+    // placed and made at run time, never turned into static geometry. Dynamic has nothing to add: an unbaked one draws per seed already.
     if (!known({"op", "mode", "id"})) return;
     LevelGen* g = catalog_gen();
     if (text_field(op, "mode") != "static") return fail("generator " + id + " is the catalog's " + g->gen + ": it bakes static (its seed fixed as it draws now); unbaked, it draws per seed already");
@@ -2581,7 +2581,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     return;
   }
   if (name == "put") {
-    // A placed thing or a generator, whole, over the one with its name: what a burn's undo puts back.
+    // A placed thing or a generator, whole, over the one with its name: what a bake's undo puts back.
     if (!known({"op", "thing", "gen", "terrain"})) return;
     if (const LJ* t = field(op, "terrain")) {
       // Terrain's generator, over the one there: its layers stay as they are.
@@ -2619,12 +2619,12 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     }
     return;
   }
-  if (name == "bake" || name == "burn") {
+  if (name == "bake") {
     if (!known({"op", "mode", "id", "kind", "key", "spawn"})) return;
     const std::string mode = text_field(op, "mode");
     if (mode != "static" && mode != "dynamic") return fail("bake takes \"mode\": static (placed where it is now, with these values, on every seed) or dynamic (placed with these values, at a spot its spawn rule finds per seed)");
     const bool fixed = mode == "static";
-    // The level's seed, or null: what a burned thing was made with, beside its generator and the solver's version.
+    // The level's seed, or null: what a baked thing was made with, beside its generator and the solver's version.
     auto from = [&](const std::string& gen, const std::string& gid, const LJ& k) {
       std::vector<std::pair<std::string, LJ>> f;
       if (!gen.empty()) f.emplace_back("gen", str(gen));
@@ -2683,7 +2683,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     LevelThing* t = find_thing();
     if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
     const std::string who = t->kind + " " + t->key.text;
-    const LJ before_burn = thing_object(*t);
+    const LJ before_bake = thing_object(*t);
     if (fixed) {
       if (field(op, "spawn") != nullptr) return fail("a static bake has no spawn rule: it stays where it is now");
       if (t->spawn.kind == LJ::Null) return fail(who + " is placed where it is already: a static bake fixes a spawned thing");
@@ -2702,11 +2702,11 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       t->locked = LJ{};
       if (t->from.kind == LJ::Null) t->from = from("", "", LJ{});
     }
-    e.inverse = obj({{"op", str("put")}, {"thing", before_burn}});
+    e.inverse = obj({{"op", str("put")}, {"thing", before_bake}});
     return;
   }
   if (name == "set-spawn") {
-    // A spawn rule, changed: a placed thing's own (a dynamic burn gave it one, or it was placed with one), or a kind
+    // A spawn rule, changed: a placed thing's own (a dynamic bake gave it one, or it was placed with one), or a kind
     // generator's, which its rows spawn by: its region, or its point ("at") and radius, or the whole map, and apart. The
     // inverse is the rule it had, so the level goes back byte for byte. The level is checked after, as every op's is: a rule
     // that gives the thing no spot (MOL0809) is refused.
@@ -2721,7 +2721,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     LJ now = *rule;
     sort_fields(now.fields);
     if (on_gen) {
-      if (key != nullptr) return fail("generator " + id + "'s rows spawn by its rule: set-spawn the generator, with no \"key\", or burn the row dynamic to give it a rule of its own");
+      if (key != nullptr) return fail("generator " + id + "'s rows spawn by its rule: set-spawn the generator, with no \"key\", or bake the row dynamic to give it a rule of its own");
       if (LevelGen* c = catalog_gen()) return fail("generator " + id + " is the catalog's " + c->gen + ": it has no spawn rule, it's placed over its region or at its point: set-field region or at");
       LevelGen* g = kind_gen();
       if (g == nullptr) return;
@@ -2746,13 +2746,13 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     LevelThing* t = find_thing();
     if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
     if (t->spawn.kind == LJ::Null)
-      return fail(t->kind + " " + t->key.text + " is placed at " + write_lj(t->at) + ", with no spawn rule: burn it dynamic to give it one (burn thing:" + t->kind + ":" + t->key.text + " dynamic RULE)");
+      return fail(t->kind + " " + t->key.text + " is placed at " + write_lj(t->at) + ", with no spawn rule: bake it dynamic to give it one (bake thing:" + t->kind + ":" + t->key.text + " dynamic RULE)");
     e.op = obj({{"op", str("set-spawn")}, {"kind", *kind}, {"key", *key}, {"spawn", now}});
     e.inverse = obj({{"op", str("set-spawn")}, {"kind", *kind}, {"key", *key}, {"spawn", t->spawn}});
     t->spawn = now;
     return;
   }
-  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade, pin, seed, lock, unlock, bake, burn, set-spawn, put and batch; \"" + name + "\" isn't one");
+  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade, pin, seed, lock, unlock, bake, set-spawn, put and batch; \"" + name + "\" isn't one");
 }
 
 bool write_beside(const std::string& path, const std::string& text) {
@@ -2854,7 +2854,7 @@ std::string xform_short_op(const std::vector<std::string>& w, std::string& why) 
 }
 
 // The short forms the editor calls, each the JSON op it stands for (EU):
-//   lock ID | unlock ID | burn ID static | burn ID dynamic [RULE] | spawn ID RULE | seed N|none
+//   lock ID | unlock ID | bake ID static | bake ID dynamic [RULE] | spawn ID RULE | seed N|none
 // `spawn ID RULE` is set-spawn: a dynamic thing's rule, or a kind generator's (gen:ID).
 // ID is gen:ID (every row), gen:ID:KEY (one row), or thing:KIND:KEY (KIND:KEY too). RULE is a spawn rule:
 //   map | region:NAME | anchor:KIND:KEY@R | anchor:KIND:KEY+DX,DY | point:X,Y@R | player:ID@R, then ~D for apart.
@@ -2915,7 +2915,7 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
     std::string t = target(w[1]);
     return t.empty() ? "" : "{\"op\": \"" + verb + "\", " + t + "}";
   }
-  if ((verb == "bake" || verb == "burn") && (w.size() == 3 || (w.size() == 4 && w[2] == "dynamic")) && (w[2] == "static" || w[2] == "dynamic")) {
+  if ((verb == "bake") && (w.size() == 3 || (w.size() == 4 && w[2] == "dynamic")) && (w[2] == "static" || w[2] == "dynamic")) {
     std::string t = target(w[1]);
     if (t.empty()) return "";
     std::string r = w.size() == 4 ? rule(w[3]) : "";
@@ -2934,7 +2934,7 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
 }
 
 int run_level_edit(const Args& a) {
-  if (a.plain.size() >= 4 && (a.plain[2] == "lock" || a.plain[2] == "unlock" || a.plain[2] == "burn" || a.plain[2] == "bake" || a.plain[2] == "spawn" || a.plain[2] == "seed" || a.plain[2] == "rot" || a.plain[2] == "scale" || a.plain[2] == "parent")) {
+  if (a.plain.size() >= 4 && (a.plain[2] == "lock" || a.plain[2] == "unlock" || a.plain[2] == "bake" || a.plain[2] == "spawn" || a.plain[2] == "seed" || a.plain[2] == "rot" || a.plain[2] == "scale" || a.plain[2] == "parent")) {
     std::string why;
     std::string op = short_op(std::vector<std::string>(a.plain.begin() + 2, a.plain.end()), why);
     if (op.empty()) return tool_error(Code::MOL0805, a.plain[1], why, a.json);
@@ -3264,13 +3264,13 @@ struct LevelGen {
   // What makes it: its generators.json entry (a kept version's own), or "" when the app picks by gen. `why` says when it
   // has no C++ port (browser only): the app draws a stand-in box.
   std::string entry, why;
-  uint32_t seed = 0;            // What it draws from: the scene seed mixed with its id and its own seed, or kept by a lock or a burn.
+  uint32_t seed = 0;            // What it draws from: the scene seed mixed with its id and its own seed, or kept by a lock or a bake.
   std::string params;           // Its params, as JSON.
   std::string place;            // region, at or map.
   std::vector<double> area;     // A rect's x0, y0, x1, y1; a polygon's x, y pairs; a point's x, y. Map cells, x and y.
   bool polygon = false;
   double density = -1;          // A scatter's, per 32x32 cells; -1 for none.
-  std::string origin;           // generator, locked or burned.
+  std::string origin;           // generator, locked or baked.
 };
 inline std::vector<LevelGen>& level_gens() {
   static std::vector<LevelGen> gens;
@@ -3330,7 +3330,7 @@ inline std::string level_gens_of(const mol::Json& level, long long given, std::v
     const uint32_t mine = uint32_t(std::strtoull(g.at("seed").text.c_str(), nullptr, 10));
     const mol::Json& locked = g.at("locked");
     if (g.at("from").kind == mol::Json::Obj) {
-      x.seed = mine, x.origin = "burned";
+      x.seed = mine, x.origin = "baked";
     } else if (locked.kind == mol::Json::Obj) {
       const mol::Json& s = locked.at("seed");
       x.seed = s.kind == mol::Json::Num ? level_gen_mix(level_gen_mix(uint32_t(std::strtoull(s.text.c_str(), nullptr, 10)), level_gen_fnv(id)), mine) : level_gen_mix(level_gen_fnv(id), mine);

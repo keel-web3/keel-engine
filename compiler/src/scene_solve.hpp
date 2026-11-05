@@ -1,5 +1,5 @@
 // The scene solver (EU): what a level's seed, kind generators, locks and spawn rules make, as the list of things a
-// game spawns at tick 0. One source: the compiler runs it for `level check` and `level edit` (lock and burn), and a build
+// game spawns at tick 0. One source: the compiler runs it for `level check` and `level edit` (lock and bake), and a build
 // of a level that uses any of it carries the same text, kSceneSolveCpp, beside level_start. level_ts.cpp has its TS twin,
 // which the suite holds to this one digest for digest. [private]
 //
@@ -12,7 +12,7 @@
 //                "count" rows from "key" up, in "region", or within "radius" of "at", or anywhere, each "apart" (1) from
 //                every other thing. "params" are values, or {"range": [LO, HI]}, a whole number drawn for each row.
 //                "locked": [{"key", "at", "fields"}] rows keep those and draw nothing. A key a placed thing holds is that
-//                thing's: a burned row.
+//                thing's: a baked row.
 //   things       a placed thing with "spawn" is solved per seed: {"region"}, {"anchor": {"kind", "key"}, "radius" |
 //                "offset": [dx, dy]}, {"point": [x, y], "radius"} or {"player": ID, "radius"}, and "apart". One that's
 //                "locked" with an "at" stays there.

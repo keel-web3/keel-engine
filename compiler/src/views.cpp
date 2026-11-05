@@ -86,7 +86,7 @@ struct Drawn {
 // Where a value a kind or state starts with comes from, as the editor's Scene says: `source` (a literal or a const in the
 // source), `tunable` (a const `v` changes), or `runtime` (worked out from other values, or set by the spawn that made the
 // row). In a game with a level, what the level sets of a row says so at run time instead (kLevelOrigins): `level`,
-// `generator`, `locked` or `burned`.
+// `generator`, `locked` or `baked`.
 struct Origin {
   std::string origin, detail;  // detail: more JSON fields, each starting ", "
 };
@@ -125,7 +125,7 @@ Origin origin_of(const Decl& m, const ViewLines& views, const Project& project, 
 // things: scene_things for a level that uses the scene, else its own list.
 const char* const kLevelOrigins = R"(
 // Where the level sets a row (M15): origin level (a placed thing), generator (a kind generator's row), locked (a locked
-// thing or row) or burned (a thing a burn made, with its `from`). `detail` is the origin's fields, each after ", ", and
+// thing or row) or baked (a thing a bake made, with its `from`). `detail` is the origin's fields, each after ", ", and
 // `columns` the columns it sets, each with where in the level ("set"). Ids are the Scene's: `Kind#key`.
 #define MOLTEN_LEVEL_ORIGINS 1
 namespace mol_scene {
@@ -185,7 +185,7 @@ inline const std::map<std::string, LevelOrigin>& level_origins() {
     std::vector<std::pair<std::string, const mol::Json*>> params;
     if (placed != nullptr) {
       const mol::Json& from = placed->at("from");
-      o.origin = placed->at("locked").yes ? "locked" : from.kind == mol::Json::Obj ? "burned" : "level";
+      o.origin = placed->at("locked").yes ? "locked" : from.kind == mol::Json::Obj ? "baked" : "level";
       if (from.kind == mol::Json::Obj) o.detail += ", \"from\": " + level_json(from);
       if (placed->has("spawn")) o.detail += ", \"spawn\": " + level_json(placed->at("spawn")) + ", \"seed\": " + scene_seed;
     } else {
@@ -623,7 +623,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     std::error_code ec;
     fs::path rel = fs::absolute(project.level_path, ec).lexically_relative(fs::absolute(fs::path(entry), ec).parent_path());
     const std::string file = json_string(rel.empty() ? project.level_path : rel.generic_string());
-    // Each value's origin is level_origin's for `shape#KEY` (level, locked or burned, with the level file and where it's
+    // Each value's origin is level_origin's for `shape#KEY` (level, locked or baked, with the level file and where it's
     // set); a shape the started level doesn't hold yet (a `level FILE` waiting for the next start) says level and the file.
     shapes = "\n// The level's shapes, as the Scene lists them: `shape#KEY`, at the level's spot, every value from the level.\n"
              "#define MOLTEN_SHAPE_KIND " + std::to_string(shape_kind) + "\n"
@@ -689,7 +689,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
   }
   std::string gens;
   if (gen_kind >= 0) {
-    // Each value says origin generator (or locked, or burned): the level file, where in it (`in`), the catalog generator and
+    // Each value says origin generator (or locked, or baked): the level file, where in it (`in`), the catalog generator and
     // its version, the scene seed it draws from now (`seed N`'s, the level's, or a lock's), its own seed, the seed it draws,
     // and where the level sets the value. The level is the one the world started from, as level_origins reads it. Terrain
     // isn't one of the level's "gens": a level holds it as its own top-level "terrain" object (one a level, with no id of its
@@ -699,7 +699,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
            "#define MOLTEN_GEN_KIND " + std::to_string(gen_kind) + "\n"
            R"(namespace mol_scene {
 inline std::string gen_id(size_t r) { return "gen:" + molten_world::level_gens()[r].id; }
-// Terrain's origin is its own: the level's "terrain" object, not an entry of "gens". A lock or a burn still says so first.
+// Terrain's origin is its own: the level's "terrain" object, not an entry of "gens". A lock or a bake still says so first.
 inline std::string gen_origin(const molten_world::LevelGen& g) { return g.id == "terrain" && g.origin == "generator" ? std::string("terrain") : g.origin; }
 // What a pick of a generator's piece adds: its origin, the level file, and where in it.
 inline std::string gen_where(size_t r) {

@@ -23,18 +23,15 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   kindLevel.gens.push({ id: 'crates', gen: 'Crate', seed: 3, count: 2, key: 10, region: 'wood', params: {} })
   for (const [target, mode] of [['catalog', 'static'], ['row', 'static'], ['row', 'dynamic']]) {
     for (const form of ['json', 'short']) {
-      const results = []
-      for (const op of ['burn', 'bake']) {
-        writeFileSync(level, target === 'catalog' ? canon : JSON.stringify(kindLevel, null, 2) + '\n')
-        const id = target === 'catalog' ? 'creek_bridges' : 'crates'
-        const key = target === 'row' ? 10 : undefined
-        const result = edit(form === 'json' ? { op, id, mode, ...(key === undefined ? {} : { key }) } : `${op} gen:${id}${key === undefined ? '' : ':' + key} ${mode}`)
-        const echo = result?.op?.op
-        if (result?.op) result.op.op = 'alias'
-        results.push({ echo, result, saved: readFileSync(level, 'utf8') })
-      }
-      const [burn, bake] = results
-      check(`gens: ${target} ${mode} ${form} bake matches burn`, burn.echo === 'burn' && bake.echo === 'bake' && burn.result?.ok === true && JSON.stringify(burn.result) === JSON.stringify(bake.result) && burn.saved === bake.saved, JSON.stringify(results))
+      const original = target === 'catalog' ? canon : JSON.stringify(kindLevel, null, 2) + '\n'
+      const id = target === 'catalog' ? 'creek_bridges' : 'crates'
+      const key = target === 'row' ? 10 : undefined
+      const command = (op) => form === 'json' ? { op, id, mode, ...(key === undefined ? {} : { key }) } : `${op} gen:${id}${key === undefined ? '' : ':' + key} ${mode}`
+      writeFileSync(level, original)
+      const rejected = edit(command('burn'))
+      check(`gens: ${target} ${mode} ${form} rejects burn`, rejected?.ok === false && readFileSync(level, 'utf8') === original, JSON.stringify(rejected))
+      const result = edit(command('bake'))
+      check(`gens: ${target} ${mode} ${form} accepts bake`, result?.ok === true && result.op?.op === 'bake' && readFileSync(level, 'utf8') !== original, JSON.stringify(result))
     }
   }
   writeFileSync(level, canon)
@@ -132,26 +129,26 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   check('gens: a level with generators plays to the same digest as without them, in C++ and in TS', withGens[0] !== null && withGens[0] === without[0] && withGens[1] === without[1] && withGens[0] === withGens[1], JSON.stringify([withGens, without]))
   check('gens: and the play build\'s digest is that one, at tick 0 and 120', said[15] === `tick 0 ${drive(P, ['d'])[0]?.split(' ')[2]}` && drive(P, ['n 120', 'd'])[0] === `tick 120 ${withGens[0]}`, JSON.stringify([said[15], withGens[0]]))
 
-  // --- Re-roll: a new scene seed draws each again; a lock and a static burn keep theirs. ---
+  // --- Re-roll: a new scene seed draws each again; a lock and a static bake keep theirs. ---
   const rolled = drive(P, ['seed 9', 'pixels', 'draw', 'seed 5', 'pixels', 'n 120', 'd'])
   check('gens: seed 9 draws every generator from a new seed: other pixels', rolled[0] === 'seeded 9' && rolled[1] !== startPixels && !rolled.slice(2, 5).some((l) => handed.includes(l)), rolled.slice(0, 5).join('\n'))
   check('gens: seed 5 again draws the same pixels as at the start, and the digest is still the game\'s', rolled[7] === startPixels && rolled[8] === `tick 120 ${withGens[0]}`, JSON.stringify(rolled.slice(6)))
   edit({ op: 'seed', seed: 5 })  // The level in its canonical form, as every edit writes it.
   const beforeLocks = readFileSync(level, 'utf8')
-  const locks = [edit('lock gen:holly_wood'), edit('lock gen:terrain'), edit('burn gen:creek_bridges static')]
+  const locks = [edit('lock gen:holly_wood'), edit('lock gen:terrain'), edit('bake gen:creek_bridges static')]
   const lockedLevel = JSON.parse(readFileSync(level, 'utf8'))
-  check('gens: lock gen:ID keeps its scene seed, a static burn fixes the seed it draws from, each with its inverse', locks.every((l) => l?.ok === true) && locks[0].inverse.op === 'unlock' && locks[2].inverse.op === 'put' &&
+  check('gens: lock gen:ID keeps its scene seed, a static bake fixes the seed it draws from, each with its inverse', locks.every((l) => l?.ok === true) && locks[0].inverse.op === 'unlock' && locks[2].inverse.op === 'put' &&
     JSON.stringify(lockedLevel.gens.find((g) => g.id === 'holly_wood').locked) === '{"seed":5}' && JSON.stringify(lockedLevel.terrain.locked) === '{"seed":5}' && lockedLevel.gens.find((g) => g.id === 'creek_bridges').from?.genSeed === 1, JSON.stringify(locks))
   check('gens: and the level still checks', json(run('level', 'check', 'field.level.json', '--entry', 'field.mol', '--json'))?.ok === true)
   const kept = drive(P, [`level ${level}`, 'pixels', 'draw', 'seed 9', 'pixels', 'draw', 'objects'])
-  check('gens: live, locked and burned draw what they drew at seed 5, at seed 9 too: the same pixels', kept[0] === 'Took the level: it plays from tick 0 at the next g' && kept[1] === startPixels && kept[7] === startPixels, JSON.stringify([kept[1], kept[7], startPixels]))
+  check('gens: live, locked and baked draw what they drew at seed 5, at seed 9 too: the same pixels', kept[0] === 'Took the level: it plays from tick 0 at the next g' && kept[1] === startPixels && kept[7] === startPixels, JSON.stringify([kept[1], kept[7], startPixels]))
   check('gens: and their seeds don\'t move: what each draws from is the one it drew at seed 5', ['terrain', 'creek_bridges', 'holly_wood'].every((id) => {
     const a = kept.slice(2, 6).find((l) => l.startsWith(`gen ${id} `)), b = kept.slice(8, 12).find((l) => l.startsWith(`gen ${id} `))
     return a?.replace(/origin \w+/, '') === handed.find((l) => l.startsWith(`gen ${id} `))?.replace(/origin \w+/, '') && a === b
   }), kept.join('\n'))
   const after = JSON.parse(kept[12]?.slice(8) ?? '{}').objects ?? []
-  check('gens: objects says origin locked for a lock and burned for a burn, with its from', after.find((o) => o.id === 'gen:holly_wood')?.values?.gen?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.in === 'terrain' &&
-    after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.origin === 'burned' && after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.from?.genSeed === 1, JSON.stringify(after.slice(1).map((o) => o.values?.seed)))
+  check('gens: objects says origin locked for a lock and baked for a bake, with its from', after.find((o) => o.id === 'gen:holly_wood')?.values?.gen?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.origin === 'locked' && after.find((o) => o.id === 'gen:terrain')?.values?.seed?.in === 'terrain' &&
+    after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.origin === 'baked' && after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.from?.genSeed === 1, JSON.stringify(after.slice(1).map((o) => o.values?.seed)))
   const undo = [edit(locks[2].inverse), edit(locks[1].inverse), edit(locks[0].inverse)]
   check('gens: and the inverses put the level back byte for byte', undo.every((u) => u?.ok) && readFileSync(level, 'utf8') === beforeLocks, JSON.stringify(undo))
 

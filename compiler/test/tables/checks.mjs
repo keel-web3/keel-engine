@@ -195,7 +195,7 @@ export default async function tables({ bin, scratch, check, compiler, here }) {
   }
 
   // --- A level with the catalog's generators (sprint/gen-draw): the table, the table ops and the generators' own ops
-  // (lock, unlock, burn) all go through `molten edit`, each undone by its inverse, and none disturbs the others. ---
+  // (lock, unlock, bake) all go through `molten edit`, each undone by its inverse, and none disturbs the others. ---
   {
     const field = join(root, 'gens')
     mkdirSync(field, { recursive: true })
@@ -222,7 +222,7 @@ export default async function tables({ bin, scratch, check, compiler, here }) {
       check(`gens: ${label}, and its inverse, and the inverse's inverse`, r?.ok === true && changed !== before && after(changed) && u?.ok === true && back && again?.ok === true && redo && files() === before, JSON.stringify([r, u])?.slice(0, 400))
     }
     trip('molten edit locks a generator', { op: 'lock', id: 'holly_wood' }, (s) => JSON.parse(s.split('\0')[1]).gens.find((g) => g.id === 'holly_wood').locked?.seed === 5)
-    trip('a static burn', { op: 'burn', id: 'creek_bridges', mode: 'static' }, (s) => JSON.parse(s.split('\0')[1]).gens.find((g) => g.id === 'creek_bridges').from?.genSeed === 1)
+    trip('a static bake', { op: 'bake', id: 'creek_bridges', mode: 'static' }, (s) => JSON.parse(s.split('\0')[1]).gens.find((g) => g.id === 'creek_bridges').from?.genSeed === 1)
     edit({ op: 'lock', id: 'holly_wood' })
     const locked = readFileSync(levelFile, 'utf8')
     const gens = (s) => JSON.stringify([JSON.parse(s).gens, JSON.parse(s).terrain, JSON.parse(s).regions])

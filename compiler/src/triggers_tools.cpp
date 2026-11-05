@@ -829,7 +829,7 @@ int run_edit(const Args& a) {
   };
   if (!parse_lj(op_text, op, why) || op.kind != LJ::Obj) return refuse(Code::MOL0808, entry, "the op isn't a JSON object: " + why);
   // A level op goes to the game's level, as `molten level edit` takes it.
-  static const std::set<std::string> level_ops = {"place", "move", "delete", "set-field", "set-spawn", "region", "layer", "paint", "upgrade", "pin", "lock", "unlock", "burn", "put", "seed"};
+  static const std::set<std::string> level_ops = {"place", "move", "delete", "set-field", "set-spawn", "region", "layer", "paint", "upgrade", "pin", "lock", "unlock", "bake", "put", "seed"};
   Game g;
   load(entry, g);
   if (!g.loaded) return report(g.problems, a.json, "error", false);

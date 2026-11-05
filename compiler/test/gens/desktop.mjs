@@ -121,16 +121,16 @@ try {
   f = await app.until(f.frame + 2)
   png(f, join(out, 'seed5.png'))
   check('seed 5 draws the same picture again, pixel for pixel', picture(f) === base, diff(picture(f), base))
-  // A lock and a static burn keep what they draw across a re-roll, sent live.
-  const locks = [edit('lock', 'gen:holly_wood'), edit('lock', 'gen:terrain'), edit('burn', 'gen:creek_bridges', 'static')]
+  // A lock and a static bake keep what they draw across a re-roll, sent live.
+  const locks = [edit('lock', 'gen:holly_wood'), edit('lock', 'gen:terrain'), edit('bake', 'gen:creek_bridges', 'static')]
   const took = await app.ask(`level ${level}`, /^(Took|Refused) the level/)
   await app.ask('seed 9', /^Seeded/)
   f = await fresh()
   f = await app.until(f.frame + 2)
   png(f, join(out, 'locked9.png'))
-  check('locked and burned, seed 9 draws seed 5\'s picture: they keep their seeds', locks.every((l) => l.ok) && /^Took/.test(took) && picture(f) === base, diff(picture(f), base) + ' ' + took + JSON.stringify(locks.map((l) => l.ok)))
+  check('locked and baked, seed 9 draws seed 5\'s picture: they keep their seeds', locks.every((l) => l.ok) && /^Took/.test(took) && picture(f) === base, diff(picture(f), base) + ' ' + took + JSON.stringify(locks.map((l) => l.ok)))
   const objs2 = JSON.parse((await app.ask('objects', /^objects /)).slice(8)).objects
-  check('and objects says locked and burned', objs2.find((o) => o.id === 'gen:holly_wood')?.values?.gen?.origin === 'locked' && objs2.find((o) => o.id === 'gen:creek_bridges')?.values?.gen?.origin === 'burned', JSON.stringify(objs2.filter((o) => o.kind === 'gen').map((o) => o.values.gen)))
+  check('and objects says locked and baked', objs2.find((o) => o.id === 'gen:holly_wood')?.values?.gen?.origin === 'locked' && objs2.find((o) => o.id === 'gen:creek_bridges')?.values?.gen?.origin === 'baked', JSON.stringify(objs2.filter((o) => o.kind === 'gen').map((o) => o.values.gen)))
   // Live: a new holly seed after `level FILE`.
   writeFileSync(level, canon)
   edit(JSON.stringify({ op: 'set-field', id: 'holly_wood', field: 'seed', value: 8 }))
