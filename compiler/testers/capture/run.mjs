@@ -46,10 +46,9 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : req.target === 'dreamcast' ? 'flycast' : null
   if (!family) {
     const reason = {
-      dreamcast: 'Flycast requires a no-window graphics context and bounded renderer framebuffer readback',
       wiiu: 'Cemu requires a no-window graphics frontend and bounded renderer framebuffer readback',
       ps3: 'RPCS3 requires a headless frontend with a drawable renderer and bounded framebuffer readback',
     }[req.target]
@@ -62,7 +61,7 @@ try {
   if (w && ((req.width !== undefined && req.width !== w) || (req.height !== undefined && req.height !== h))) throw Error(`native resolution is ${w}x${h}; resizing is unsupported`)
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
   if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
-  if (['dolphin','azahar'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
+  if (['dolphin','azahar','flycast'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
   if (req.at.length * w * h > 268435456) throw Error('capture exceeds pixel budget')
   summary.route = family; summary.tickDomain = 'emulator-video-frame'; summary.width = w; summary.height = h
   summary.rom = 'sha256:' + hash(req.rom); summary.tester = 'sha256:' + hash(req.tester)
@@ -83,7 +82,7 @@ try {
     if (input.entry !== undefined && (typeof input.entry !== 'string' || resolve(dirname(req.input), input.entry) !== resolve(req.entry))) throw Error('input entry does not match capture entry')
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
-  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin' && family !== 'azahar') throw Error('tape is not supported by this tester route')
+  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin' && family !== 'azahar' && family !== 'flycast') throw Error('tape is not supported by this tester route')
   const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'azahar', 'dolphin'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
@@ -168,6 +167,32 @@ try {
       process.env.KEEL_PSP_MEMSTICK = join(temp, 'memstick')
     } else args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
   }
+  else if (family === 'flycast') {
+    let pads = Buffer.alloc((req.at[req.at.length-1] + 1) * 2)
+    if (req.tape !== undefined) {
+      absolute(req.tape, 'tape')
+      const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
+      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== 'emulator-render-presentation' || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or presentation domain')
+      pads = Buffer.alloc(tape.frames * 2); let from = 0, held = 0
+      for (const event of tape.inputs) {
+        if (!event || Object.keys(event).some(k => k !== 'frame' && k !== 'buttons') || !Number.isSafeInteger(event.frame) || event.frame < from || event.frame >= tape.frames || !Number.isSafeInteger(event.buttons) || event.buttons < 0 || event.buttons > 0x6fe || (event.buttons & ~0x6fe)) throw Error('invalid controller tape input')
+        while (from < event.frame) { pads.writeUInt16LE(held, from * 2); from++ }
+        held = event.buttons
+      }
+      while (from < tape.frames) { pads.writeUInt16LE(held, from * 2); from++ }
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-controller-tape'; summary.tapeTickDomain = tape.tickDomain
+    }
+    const config = join(temp,'config'), data = join(temp,'data')
+    mkdirSync(join(config,'flycast'),{recursive:true}); mkdirSync(data)
+    writeFileSync(join(config,'flycast','emu.cfg'),'[config]\nrend.vsync = no\nrend.ThreadedRendering = no\nUseReios = yes\nDreamcast.Cable = 3\n')
+    process.env.XDG_CONFIG_HOME=config; process.env.XDG_DATA_HOME=data
+    process.env.SDL_AUDIODRIVER='dummy'; process.env.LIBGL_ALWAYS_SOFTWARE='1'; process.env.EGL_PLATFORM='surfaceless'
+    delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
+    process.env.KEEL_FLYCAST_OUT=temp; process.env.KEEL_FLYCAST_FRAMES=req.at.join(',')
+    process.env.KEEL_FLYCAST_PADS=join(temp,'pads'); writeFileSync(process.env.KEEL_FLYCAST_PADS,pads)
+    summary.tickDomain='emulator-render-presentation'; summary.renderer='flycast-opengl-egl-pbuffer'; summary.boot='flycast-hle-reios'
+    args=[req.rom]
+  }
   else if (family === 'azahar') {
     mkdirSync(join(temp, 'user'))
     delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
@@ -220,7 +245,7 @@ try {
       '-C','GFX.Hacks.XFBToTextureEnable=False','-C','GFX.Hacks.ImmediateXFBEnable=False','-C','Dolphin.Core.FallbackRegion=1','-e',req.rom]
   }
   else args = [req.rom, temp]
-  const result = spawnSync(req.tester, [...args, ...(['pcsx', 'ppsspp', 'dolphin'].includes(family) ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
+  const result = spawnSync(req.tester, [...args, ...(['pcsx', 'ppsspp', 'dolphin', 'flycast'].includes(family) ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
   if (result.error || result.status !== 0) throw Error(`${family} capture failed: ${result.error?.message || result.stderr || `exit ${result.status}`}`)
   const pending = []; let pixels = 0
   for (const tick of req.at) {
