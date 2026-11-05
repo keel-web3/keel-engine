@@ -1,8 +1,8 @@
 // Capture builds are isolated from the shipping builders and use the game's normal App glue.
 #include "capture.hpp"
-#include "tools.hpp"
-#include "project_file.hpp"
-#include "targets.hpp"
+
+#include <unistd.h>
+
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
@@ -12,125 +12,453 @@
 #include <map>
 #include <numeric>
 #include <set>
-#include <unistd.h>
+
+#include "project_file.hpp"
+#include "targets.hpp"
+#include "tools.hpp"
 
 namespace fs = std::filesystem;
 namespace molten {
 namespace {
-JsonValue boolean(bool b) { JsonValue v; v.kind = JsonValue::Bool; v.yes = b; return v; }
-JsonValue array() { JsonValue v; v.kind = JsonValue::Arr; return v; }
-JsonValue object() { JsonValue v; v.kind = JsonValue::Obj; return v; }
+JsonValue boolean(bool b) {
+  JsonValue v;
+  v.kind = JsonValue::Bool;
+  v.yes = b;
+  return v;
+}
+JsonValue array() {
+  JsonValue v;
+  v.kind = JsonValue::Arr;
+  return v;
+}
+JsonValue object() {
+  JsonValue v;
+  v.kind = JsonValue::Obj;
+  return v;
+}
 bool integer(const std::string& s, long long& n, long long max) {
-  if (s.empty()) return false;
-  auto r = std::from_chars(s.data(), s.data()+s.size(), n);
-  return r.ec == std::errc() && r.ptr == s.data()+s.size() && n >= 0 && n <= max;
+  if (s.empty())
+    return false;
+  auto r = std::from_chars(s.data(), s.data() + s.size(), n);
+  return r.ec == std::errc() && r.ptr == s.data() + s.size() && n >= 0 && n <= max;
 }
 bool write_file(const fs::path& p, const std::string& s) {
-  std::ofstream f(p, std::ios::binary); f.write(s.data(), std::streamsize(s.size())); f.close(); return bool(f);
+  std::ofstream f(p, std::ios::binary);
+  f.write(s.data(), std::streamsize(s.size()));
+  f.close();
+  return bool(f);
 }
 uint32_t u32(const std::string& s, size_t p) {
-  return (uint32_t(uint8_t(s[p]))<<24)|(uint32_t(uint8_t(s[p+1]))<<16)|(uint32_t(uint8_t(s[p+2]))<<8)|uint8_t(s[p+3]);
+  return (uint32_t(uint8_t(s[p])) << 24) | (uint32_t(uint8_t(s[p + 1])) << 16) | (uint32_t(uint8_t(s[p + 2])) << 8) | uint8_t(s[p + 3]);
 }
-void put32(std::string& s, uint32_t n) { for (int i=24;i>=0;i-=8) s.push_back(char(n>>i)); }
-void put16(std::string& s, uint16_t n) { s.push_back(char(n>>8)); s.push_back(char(n)); }
+void put32(std::string& s, uint32_t n) {
+  for (int i = 24; i >= 0; i -= 8) s.push_back(char(n >> i));
+}
+void put16(std::string& s, uint16_t n) {
+  s.push_back(char(n >> 8));
+  s.push_back(char(n));
+}
 uint32_t crc(const char* p, size_t n) {
-  uint32_t c=0xffffffffu;
-  for (size_t i=0;i<n;++i) { c ^= uint8_t(p[i]); for (int j=0;j<8;++j) c=(c>>1)^(0xedb88320u & (0u-(c&1))); }
+  uint32_t c = 0xffffffffu;
+  for (size_t i = 0; i < n; ++i) {
+    c ^= uint8_t(p[i]);
+    for (int j = 0; j < 8; ++j) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1)));
+  }
   return ~c;
 }
 void chunk(std::string& out, const char* type, const std::string& data) {
-  put32(out, uint32_t(data.size())); size_t start=out.size(); out.append(type,4); out+=data; put32(out,crc(out.data()+start,4+data.size()));
+  put32(out, uint32_t(data.size()));
+  size_t start = out.size();
+  out.append(type, 4);
+  out += data;
+  put32(out, crc(out.data() + start, 4 + data.size()));
 }
 // Copy the compressed PNG streams unchanged. Each frame must use the same IHDR and palette.
 bool apng(const std::vector<std::string>& paths, int width, int height, int fps, const fs::path& out, std::string& error) {
-  std::string result="\x89PNG\r\n\x1a\n", ihdr, common; uint32_t seq=0;
-  for (size_t frame=0;frame<paths.size();++frame) {
-    bool ok=false; std::string png=read_file(paths[frame], &ok);
-    if (!ok || png.size()<33 || png.compare(0,8,"\x89PNG\r\n\x1a\n",8)!=0 || png.size()>128u*1024*1024) { error="invalid or oversized PNG frame"; return false; }
-    size_t pos=8; std::string header, prefix, pixels; bool end=false, data=false, after_data=false;
-    while (pos+12<=png.size()) {
-      uint32_t n=u32(png,pos); if (n>png.size()-pos-12) { error="truncated PNG chunk"; return false; }
-      std::string type=png.substr(pos+4,4), body=png.substr(pos+8,n);
-      if (crc(png.data()+pos+4,size_t(n)+4)!=u32(png,pos+8+n)) { error="PNG CRC mismatch"; return false; }
-      if (type=="IHDR") { if (pos!=8 || n!=13 || u32(body,0)!=uint32_t(width) || u32(body,4)!=uint32_t(height)) { error="PNG dimensions or header mismatch"; return false; } header=body; }
-      else if (type=="IDAT") { if (after_data) { error="nonconsecutive PNG data"; return false; } data=true; pixels+=body; }
-      else if (type=="IEND") { end=n==0 && pos+12==png.size(); break; }
-      else if (type=="acTL" || type=="fcTL" || type=="fdAT") { error="animated input PNG unsupported"; return false; }
-      else if (!data) prefix+=png.substr(pos,size_t(n)+12);
-      else { after_data=true; if ((uint8_t(type[0])&32)==0) { error="unsupported critical PNG chunk"; return false; } }
-      pos+=size_t(n)+12;
+  std::string result = "\x89PNG\r\n\x1a\n", ihdr, common;
+  uint32_t seq = 0;
+  for (size_t frame = 0; frame < paths.size(); ++frame) {
+    bool ok = false;
+    std::string png = read_file(paths[frame], &ok);
+    if (!ok || png.size() < 33 || png.compare(0, 8, "\x89PNG\r\n\x1a\n", 8) != 0 || png.size() > 128u * 1024 * 1024) {
+      error = "invalid or oversized PNG frame";
+      return false;
     }
-    if (!end || !data || header.empty()) { error="incomplete PNG"; return false; }
-    if (!frame) { ihdr=header; common=prefix; chunk(result,"IHDR",header); result+=prefix; std::string actl; put32(actl,uint32_t(paths.size())); put32(actl,0); chunk(result,"acTL",actl); }
-    else if (header!=ihdr || prefix!=common) { error="PNG frames have different formats or palettes"; return false; }
-    std::string control; put32(control,seq++); put32(control,width); put32(control,height); put32(control,0); put32(control,0); put16(control,1); put16(control,uint16_t(fps)); control.push_back(0); control.push_back(0); chunk(result,"fcTL",control);
-    if (!frame) chunk(result,"IDAT",pixels); else { std::string fd; put32(fd,seq++); fd+=pixels; chunk(result,"fdAT",fd); }
+    size_t pos = 8;
+    std::string header, prefix, pixels;
+    bool end = false, data = false, after_data = false;
+    while (pos + 12 <= png.size()) {
+      uint32_t n = u32(png, pos);
+      if (n > png.size() - pos - 12) {
+        error = "truncated PNG chunk";
+        return false;
+      }
+      std::string type = png.substr(pos + 4, 4), body = png.substr(pos + 8, n);
+      if (crc(png.data() + pos + 4, size_t(n) + 4) != u32(png, pos + 8 + n)) {
+        error = "PNG CRC mismatch";
+        return false;
+      }
+      if (type == "IHDR") {
+        if (pos != 8 || n != 13 || u32(body, 0) != uint32_t(width) || u32(body, 4) != uint32_t(height)) {
+          error = "PNG dimensions or header mismatch";
+          return false;
+        }
+        header = body;
+      } else if (type == "IDAT") {
+        if (after_data) {
+          error = "nonconsecutive PNG data";
+          return false;
+        }
+        data = true;
+        pixels += body;
+      } else if (type == "IEND") {
+        end = n == 0 && pos + 12 == png.size();
+        break;
+      } else if (type == "acTL" || type == "fcTL" || type == "fdAT") {
+        error = "animated input PNG unsupported";
+        return false;
+      } else if (!data)
+        prefix += png.substr(pos, size_t(n) + 12);
+      else {
+        after_data = true;
+        if ((uint8_t(type[0]) & 32) == 0) {
+          error = "unsupported critical PNG chunk";
+          return false;
+        }
+      }
+      pos += size_t(n) + 12;
+    }
+    if (!end || !data || header.empty()) {
+      error = "incomplete PNG";
+      return false;
+    }
+    if (!frame) {
+      ihdr = header;
+      common = prefix;
+      chunk(result, "IHDR", header);
+      result += prefix;
+      std::string actl;
+      put32(actl, uint32_t(paths.size()));
+      put32(actl, 0);
+      chunk(result, "acTL", actl);
+    } else if (header != ihdr || prefix != common) {
+      error = "PNG frames have different formats or palettes";
+      return false;
+    }
+    std::string control;
+    put32(control, seq++);
+    put32(control, width);
+    put32(control, height);
+    put32(control, 0);
+    put32(control, 0);
+    put16(control, 1);
+    put16(control, uint16_t(fps));
+    control.push_back(0);
+    control.push_back(0);
+    chunk(result, "fcTL", control);
+    if (!frame)
+      chunk(result, "IDAT", pixels);
+    else {
+      std::string fd;
+      put32(fd, seq++);
+      fd += pixels;
+      chunk(result, "fdAT", fd);
+    }
   }
-  chunk(result,"IEND",""); if (!write_file(out,result)) { error="could not write APNG"; return false; } return true;
+  chunk(result, "IEND", "");
+  if (!write_file(out, result)) {
+    error = "could not write APNG";
+    return false;
+  }
+  return true;
 }
-struct Temp { fs::path path; ~Temp() { std::error_code ec; if (!path.empty()) fs::remove_all(path,ec); } };
-}
+struct Temp {
+  fs::path path;
+  ~Temp() {
+    std::error_code ec;
+    if (!path.empty())
+      fs::remove_all(path, ec);
+  }
+};
+}  // namespace
 int run_capture(int argc, char** argv) {
-  bool recording=std::string(argv[1])=="record", json=false, exact=false;
-  std::map<std::string,std::string> opts; std::string entry, error; std::set<std::string> flags={"--at","--size","--target","--tape","--replay","--input","--seed","--camera","--object","--from","--to","--every","--fps","-o"};
-  for(int i=2;i<argc;++i) { std::string s=argv[i]; if(s=="--json") json=true; }
-  JsonValue answer=object(); answer.set("schema")=json_text("molten-capture@1"); answer.set("ok")=boolean(false); answer.set("entry")=json_text(""); answer.set("target")=json_text("native"); answer.set("exact")=boolean(false); answer.set("width")=json_number(640); answer.set("height")=json_number(360); answer.set("frames")=array(); answer.set("errors")=array();
-  auto fail=[&](const std::string& why) { answer.set("ok")=boolean(false); answer.set("errors")=array(); answer.set("errors").items.push_back(json_text(why)); if(json) std::puts(write_json(answer).c_str()); else std::fprintf(stderr,"capture: %s\n",why.c_str()); return 1; };
-  for(int i=2;i<argc;++i) { std::string s=argv[i]; if(s=="--json") continue; if(s=="--exact") { if(exact) return fail("duplicate --exact"); exact=true; } else if(flags.count(s)) { if(i+1==argc || opts.count(s)) return fail("missing or duplicate option " + s); opts[s]=argv[++i]; } else if(!s.empty() && s[0]=='-') return fail("unknown option " + s); else if(entry.empty()) entry=s; else return fail("expected one entry"); }
-  if(entry.empty() || !opts.count("-o") || opts["-o"].empty()) return fail("entry and -o directory are required");
-  if(opts.count("--target") && opts["--target"]!="native") return fail("unsupported capture target: " + opts["--target"] + "; only native is available");
-  if((opts.count("--tape")+opts.count("--replay")+opts.count("--input"))>1) return fail("choose one of --tape, --replay and --input");
-  if(opts.count("--camera") && opts.count("--object")) return fail("choose either --camera or --object");
-  if(recording && opts.count("--at")) return fail("--at is for shot");
-  if(!recording && (opts.count("--from")||opts.count("--to")||opts.count("--every")||opts.count("--fps"))) return fail("range and fps options are for record");
-  long long w=640,h=360,seed=7,fps=30; std::string size=opts.count("--size")?opts["--size"]:"640x360"; size_t x=size.find('x');
-  if(x==std::string::npos || !integer(size.substr(0,x),w,4096) || !integer(size.substr(x+1),h,4096) || !w || !h || w*h>16777216) return fail("size must be 1..4096 by 1..4096");
-  if(opts.count("--seed") && !integer(opts["--seed"],seed,2147483647)) return fail("seed must be an integer from 0 to 2147483647");
+  bool recording = std::string(argv[1]) == "record", json = false, exact = false;
+  std::map<std::string, std::string> opts;
+  std::string entry, error;
+  std::set<std::string> flags = {"--at",     "--size",   "--target", "--tape", "--replay", "--input", "--seed",
+                                 "--camera", "--object", "--from",   "--to",   "--every",  "--fps",   "-o"};
+  for (int i = 2; i < argc; ++i) {
+    std::string s = argv[i];
+    if (s == "--json")
+      json = true;
+  }
+  JsonValue answer = object();
+  answer.set("schema") = json_text("molten-capture@1");
+  answer.set("ok") = boolean(false);
+  answer.set("entry") = json_text("");
+  answer.set("target") = json_text("native");
+  answer.set("exact") = boolean(false);
+  answer.set("width") = json_number(640);
+  answer.set("height") = json_number(360);
+  answer.set("frames") = array();
+  answer.set("errors") = array();
+  auto fail = [&](const std::string& why) {
+    answer.set("ok") = boolean(false);
+    answer.set("errors") = array();
+    answer.set("errors").items.push_back(json_text(why));
+    if (json)
+      std::puts(write_json(answer).c_str());
+    else
+      std::fprintf(stderr, "capture: %s\n", why.c_str());
+    return 1;
+  };
+  for (int i = 2; i < argc; ++i) {
+    std::string s = argv[i];
+    if (s == "--json")
+      continue;
+    if (s == "--exact") {
+      if (exact)
+        return fail("duplicate --exact");
+      exact = true;
+    } else if (flags.count(s)) {
+      if (i + 1 == argc || opts.count(s))
+        return fail("missing or duplicate option " + s);
+      opts[s] = argv[++i];
+    } else if (!s.empty() && s[0] == '-')
+      return fail("unknown option " + s);
+    else if (entry.empty())
+      entry = s;
+    else
+      return fail("expected one entry");
+  }
+  if (entry.empty() || !opts.count("-o") || opts["-o"].empty())
+    return fail("entry and -o directory are required");
+  if (opts.count("--target") && opts["--target"] != "native")
+    return fail("unsupported capture target: " + opts["--target"] + "; only native is available");
+  if ((opts.count("--tape") + opts.count("--replay") + opts.count("--input")) > 1)
+    return fail("choose one of --tape, --replay and --input");
+  if (opts.count("--camera") && opts.count("--object"))
+    return fail("choose either --camera or --object");
+  if (recording && opts.count("--at"))
+    return fail("--at is for shot");
+  if (!recording && (opts.count("--from") || opts.count("--to") || opts.count("--every") || opts.count("--fps")))
+    return fail("range and fps options are for record");
+  long long w = 640, h = 360, seed = 7, fps = 30;
+  std::string size = opts.count("--size") ? opts["--size"] : "640x360";
+  size_t x = size.find('x');
+  if (x == std::string::npos || !integer(size.substr(0, x), w, 4096) || !integer(size.substr(x + 1), h, 4096) || !w || !h ||
+      w * h > 16777216)
+    return fail("size must be 1..4096 by 1..4096");
+  if (opts.count("--seed") && !integer(opts["--seed"], seed, 2147483647))
+    return fail("seed must be an integer from 0 to 2147483647");
   std::vector<long long> ticks;
-  if(recording) { long long from=0,to=0,every=1; if(!opts.count("--to") || (opts.count("--from")&&!integer(opts["--from"],from,10000000)) || !integer(opts["--to"],to,10000000) || (opts.count("--every")&&!integer(opts["--every"],every,10000000)) || !every || from>to || (opts.count("--fps")&&!integer(opts["--fps"],fps,240)) || !fps || (to-from)/every+1>1000) return fail("invalid record range, frame count (maximum 1000), or fps (1..240)"); for(long long t=from;t<=to;t+=every) ticks.push_back(t); }
-  else { std::string at=opts.count("--at")?opts["--at"]:"0"; size_t start=0; do { size_t end=at.find(',',start); long long t; if(!integer(at.substr(start,end==std::string::npos?end:end-start),t,10000000)) return fail("invalid --at tick"); ticks.push_back(t); if(ticks.size()>1000) return fail("at most 1000 frames are allowed"); if(end==std::string::npos) break; start=end+1; } while(true); std::sort(ticks.begin(),ticks.end()); if(std::unique(ticks.begin(),ticks.end())!=ticks.end()) return fail("duplicate ticks are not allowed"); }
-  if (uint64_t(w)*uint64_t(h)*ticks.size()>268435456ull) return fail("capture exceeds the 268435456 pixel frame budget");
-  std::error_code ec; fs::path source=fs::absolute(entry,ec); if(ec || !fs::exists(source)) return fail("entry does not exist");
-  if(fs::is_directory(source)) { ProjectFile p=find_project_file(source.string()); if(!p.error.empty() || p.entry.empty()) return fail("project has no valid entry"); source=fs::absolute(p.entry,ec); }
-  if(ec || !fs::is_regular_file(source)) return fail("entry is not a file");
-  fs::path output=fs::absolute(opts["-o"],ec); if(ec) return fail("invalid output directory"); fs::create_directories(output,ec); if(ec || !fs::is_directory(output)) return fail("cannot create output directory");
-  answer.set("entry")=json_text(source.string()); answer.set("target")=json_text("native"); answer.set("exact")=boolean(exact); answer.set("width")=json_number(w); answer.set("height")=json_number(h);
+  if (recording) {
+    long long from = 0, to = 0, every = 1;
+    if (!opts.count("--to") || (opts.count("--from") && !integer(opts["--from"], from, 10000000)) || !integer(opts["--to"], to, 10000000) ||
+        (opts.count("--every") && !integer(opts["--every"], every, 10000000)) || !every || from > to ||
+        (opts.count("--fps") && !integer(opts["--fps"], fps, 240)) || !fps || (to - from) / every + 1 > 1000)
+      return fail("invalid record range, frame count (maximum 1000), or fps (1..240)");
+    for (long long t = from; t <= to; t += every) ticks.push_back(t);
+  } else {
+    std::string at = opts.count("--at") ? opts["--at"] : "0";
+    size_t start = 0;
+    do {
+      size_t end = at.find(',', start);
+      long long t;
+      if (!integer(at.substr(start, end == std::string::npos ? end : end - start), t, 10000000))
+        return fail("invalid --at tick");
+      ticks.push_back(t);
+      if (ticks.size() > 1000)
+        return fail("at most 1000 frames are allowed");
+      if (end == std::string::npos)
+        break;
+      start = end + 1;
+    } while (true);
+    std::sort(ticks.begin(), ticks.end());
+    if (std::unique(ticks.begin(), ticks.end()) != ticks.end())
+      return fail("duplicate ticks are not allowed");
+  }
+  if (uint64_t(w) * uint64_t(h) * ticks.size() > 268435456ull)
+    return fail("capture exceeds the 268435456 pixel frame budget");
+  std::error_code ec;
+  fs::path source = fs::absolute(entry, ec);
+  if (ec || !fs::exists(source))
+    return fail("entry does not exist");
+  if (fs::is_directory(source)) {
+    ProjectFile p = find_project_file(source.string());
+    if (!p.error.empty() || p.entry.empty())
+      return fail("project has no valid entry");
+    source = fs::absolute(p.entry, ec);
+  }
+  if (ec || !fs::is_regular_file(source))
+    return fail("entry is not a file");
+  fs::path output = fs::absolute(opts["-o"], ec);
+  if (ec)
+    return fail("invalid output directory");
+  fs::create_directories(output, ec);
+  if (ec || !fs::is_directory(output))
+    return fail("cannot create output directory");
+  answer.set("entry") = json_text(source.string());
+  answer.set("target") = json_text("native");
+  answer.set("exact") = boolean(exact);
+  answer.set("width") = json_number(w);
+  answer.set("height") = json_number(h);
   // Scripted inputs carry their own seed unless the caller explicitly chooses one.
   if (opts.count("--input")) {
-    bool ok=false; std::string text=read_file(opts["--input"], &ok); JsonValue input;
-    if (!ok || !parse_json(text,input) || input.str("schema")!="molten-replay@1") return fail("--input must be a molten-replay@1 JSON file");
-    const JsonValue* value=input.find("seed"); long long input_seed;
-    if (!value || value->kind!=JsonValue::Num || !integer(value->text,input_seed,2147483647)) return fail("input has an invalid seed");
-    if (!opts.count("--seed")) seed=input_seed;
-    else if (seed!=input_seed) return fail("input and requested seeds differ");
+    bool ok = false;
+    std::string text = read_file(opts["--input"], &ok);
+    JsonValue input;
+    if (!ok || !parse_json(text, input) || input.str("schema") != "molten-replay@1")
+      return fail("--input must be a molten-replay@1 JSON file");
+    const JsonValue* value = input.find("seed");
+    long long input_seed;
+    if (!value || value->kind != JsonValue::Num || !integer(value->text, input_seed, 2147483647))
+      return fail("input has an invalid seed");
+    if (!opts.count("--seed"))
+      seed = input_seed;
+    else if (seed != input_seed)
+      return fail("input and requested seeds differ");
   }
-  JsonValue request=object(); request.set("entry")=json_text(source.string()); request.set("target")=json_text("native"); request.set("exact")=boolean(exact); request.set("width")=json_number(w); request.set("height")=json_number(h); request.set("schema")=json_text("molten-capture-request@1"); request.set("output")=json_text(output.string()); request.set("seed")=json_number(seed); request.set("at")=array(); for(auto t:ticks) request.set("at").items.push_back(json_number(t));
-  for(const char* key:{"--tape","--replay","--input"}) if(opts.count(key)) { fs::path p=fs::absolute(opts[key],ec); if(ec || !fs::is_regular_file(p)) return fail(std::string(key)+" file does not exist"); request.set(std::string(key)=="--input"?"input":"tape")=json_text(p.string()); }
-  for(const char* key:{"--camera","--object"}) if(opts.count(key)) { if(opts[key].empty()) return fail(std::string(key)+" cannot be empty"); request.set(std::string(key).substr(2))=json_text(opts[key]); }
-  char temp[]="/tmp/molten-capture-XXXXXX"; char* made=mkdtemp(temp); if(!made) return fail("cannot create capture build directory"); Temp tempdir{made}; fs::path generated=tempdir.path/"source"; fs::create_directories(generated,ec); if(ec) return fail("cannot create generated source directory");
+  JsonValue request = object();
+  request.set("entry") = json_text(source.string());
+  request.set("target") = json_text("native");
+  request.set("exact") = boolean(exact);
+  request.set("width") = json_number(w);
+  request.set("height") = json_number(h);
+  request.set("schema") = json_text("molten-capture-request@1");
+  request.set("output") = json_text(output.string());
+  request.set("seed") = json_number(seed);
+  request.set("at") = array();
+  for (auto t : ticks) request.set("at").items.push_back(json_number(t));
+  for (const char* key : {"--tape", "--replay", "--input"})
+    if (opts.count(key)) {
+      fs::path p = fs::absolute(opts[key], ec);
+      if (ec || !fs::is_regular_file(p))
+        return fail(std::string(key) + " file does not exist");
+      request.set(std::string(key) == "--input" ? "input" : "tape") = json_text(p.string());
+    }
+  for (const char* key : {"--camera", "--object"})
+    if (opts.count(key)) {
+      if (opts[key].empty())
+        return fail(std::string(key) + " cannot be empty");
+      request.set(std::string(key).substr(2)) = json_text(opts[key]);
+    }
+  char temp[] = "/tmp/molten-capture-XXXXXX";
+  char* made = mkdtemp(temp);
+  if (!made)
+    return fail("cannot create capture build directory");
+  Temp tempdir{made};
+  fs::path generated = tempdir.path / "source";
+  fs::create_directories(generated, ec);
+  if (ec)
+    return fail("cannot create generated source directory");
   // Diagnostics from the slicer go to stderr, leaving a single JSON answer on stdout.
-  std::fflush(stdout); int saved=dup(STDOUT_FILENO); if(saved<0 || dup2(STDERR_FILENO,STDOUT_FILENO)<0) { if(saved>=0) close(saved); return fail("cannot redirect diagnostics"); }
-  Slice slice; std::map<std::string,std::string> files; int slice_code=slice_files(source.string(),false,slice,false,true,files); std::fflush(stdout); dup2(saved,STDOUT_FILENO); close(saved);
-  if(slice_code!=-1 || files.empty()) return fail("could not generate game source; see diagnostics");
-  for(const auto& [name,content]:files) if(!write_file(generated/name,content)) return fail("could not write generated game source");
-  fs::path native=fs::path(engine_folder())/"native"; fs::path glue=sidecar_path(source.string(),".app.cpp"); if(const char* v=std::getenv("KEEL_APP_GLUE"); v && *v) { glue=fs::absolute(v); if(!fs::is_regular_file(glue)) return fail("KEEL_APP_GLUE does not name a file"); } else if(!fs::exists(glue)) glue=native/"platform/ios/src/plain.app.cpp";
-  if (glue != native/"platform/ios/src/plain.app.cpp" && !opts.count("--seed") && !opts.count("--input")) return fail("custom App default seed is unknown: supply --seed until the host supports its default");
-  fs::path host; const char* stub=std::getenv("MOLTEN_CAPTURE_TEST_HOST");
-  if(stub && *stub) host=fs::absolute(stub); else {
-    fs::path build=tempdir.path/"build"; std::string flags=" -DKEEL_APP_SHOT=ON -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_GPU_SDL=OFF -DKEEL_APP_GLUE="+shell_quote(glue.string())+" -DKEEL_APP_SOURCE="+shell_quote(generated.string())+" -DKEEL_PRIVATE_DIR="+shell_quote(private_folder()); int status=0;
-    std::string log=run_shell("cmake -S "+shell_quote(native.string())+" -B "+shell_quote(build.string())+flags+" 2>&1",status); if(!log.empty()) std::fputs(log.c_str(),stderr); if(status) return fail("native capture configuration failed");
-    const char* j=std::getenv("KEEL_JOBS"); std::string jobs=j&&*j?j:"2"; long long count; if(!integer(jobs,count,256)||!count) return fail("invalid KEEL_JOBS");
-    log=run_shell("cmake --build "+shell_quote(build.string())+" --target keel_app_shot --parallel "+jobs+" 2>&1",status); if(!log.empty()) std::fputs(log.c_str(),stderr); if(status) return fail("native capture build failed"); host=build/"platform/shot/keel_app_shot";
+  std::fflush(stdout);
+  int saved = dup(STDOUT_FILENO);
+  if (saved < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
+    if (saved >= 0)
+      close(saved);
+    return fail("cannot redirect diagnostics");
   }
-  fs::path req=tempdir.path/"request.json", summary=tempdir.path/"summary.json"; if(!write_file(req,write_json(request))) return fail("cannot write capture request"); int status=0;
-  std::string log=run_shell(shell_quote(host.string())+" "+shell_quote(req.string())+" "+shell_quote(summary.string())+" 2>&1",status); if(!log.empty()) std::fputs(log.c_str(),stderr);
-  JsonValue got; if(!parse_json(read_file(summary.string()),got) || got.kind!=JsonValue::Obj) return fail("native capture did not write a valid summary");
-  const JsonValue* success=got.find("ok"); const JsonValue* frames=got.find("frames"); if(status || !success || success->kind!=JsonValue::Bool || !success->yes) { const JsonValue* errors=got.find("errors"); if(errors && errors->kind==JsonValue::Arr && !errors->items.empty()) answer.set("errors")=*errors; else answer.set("errors").items.push_back(json_text("native host failed")); if(json) std::puts(write_json(answer).c_str()); else std::fprintf(stderr,"capture: native host failed\n"); return 1; }
-  if(got.str("schema")!="molten-capture@1" || !frames || frames->kind!=JsonValue::Arr || frames->items.size()!=ticks.size()) return fail("native capture returned an invalid frame summary");
-  std::vector<std::string> paths; for(size_t i=0;i<ticks.size();++i) { const auto& f=frames->items[i]; fs::path p=f.str("path"); if(f.kind!=JsonValue::Obj || f.num("tick",-1)!=ticks[i] || !p.is_absolute() || !fs::is_regular_file(p)) return fail("native capture returned a missing or incorrect frame"); paths.push_back(p.string()); }
-  answer=got;
-  if(recording) { fs::path clip=output/"record.apng"; if(!apng(paths,int(w),int(h),int(fps),clip,error)) return fail(error); answer.set("clip")=json_text(clip.string()); answer.set("fps")=json_number(fps); }
-  if(json) std::puts(write_json(answer).c_str()); else { for(const auto& p:paths) std::puts(p.c_str()); if(recording) std::puts(answer.str("clip").c_str()); }
+  Slice slice;
+  std::map<std::string, std::string> files;
+  int slice_code = slice_files(source.string(), false, slice, false, true, files);
+  std::fflush(stdout);
+  dup2(saved, STDOUT_FILENO);
+  close(saved);
+  if (slice_code != -1 || files.empty())
+    return fail("could not generate game source; see diagnostics");
+  for (const auto& [name, content] : files)
+    if (!write_file(generated / name, content))
+      return fail("could not write generated game source");
+  fs::path native = fs::path(engine_folder()) / "native";
+  fs::path glue = sidecar_path(source.string(), ".app.cpp");
+  if (const char* v = std::getenv("KEEL_APP_GLUE"); v && *v) {
+    glue = fs::absolute(v);
+    if (!fs::is_regular_file(glue))
+      return fail("KEEL_APP_GLUE does not name a file");
+  } else if (!fs::exists(glue))
+    glue = native / "platform/ios/src/plain.app.cpp";
+  if (glue != native / "platform/ios/src/plain.app.cpp" && !opts.count("--seed") && !opts.count("--input"))
+    return fail("custom App default seed is unknown: supply --seed until the host supports its default");
+  fs::path host;
+  const char* stub = std::getenv("MOLTEN_CAPTURE_TEST_HOST");
+  if (stub && *stub)
+    host = fs::absolute(stub);
+  else {
+    fs::path build = tempdir.path / "build";
+    std::string flags =
+        " -DKEEL_APP_SHOT=ON -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_GPU_SDL=OFF -DKEEL_APP_GLUE=" + shell_quote(glue.string()) +
+        " -DKEEL_APP_SOURCE=" + shell_quote(generated.string()) + " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());
+    int status = 0;
+    std::string log =
+        run_shell("cmake -S " + shell_quote(native.string()) + " -B " + shell_quote(build.string()) + flags + " 2>&1", status);
+    if (!log.empty())
+      std::fputs(log.c_str(), stderr);
+    if (status)
+      return fail("native capture configuration failed");
+    const char* j = std::getenv("KEEL_JOBS");
+    std::string jobs = j && *j ? j : "2";
+    long long count;
+    if (!integer(jobs, count, 256) || !count)
+      return fail("invalid KEEL_JOBS");
+    log = run_shell("cmake --build " + shell_quote(build.string()) + " --target keel_app_shot --parallel " + jobs + " 2>&1", status);
+    if (!log.empty())
+      std::fputs(log.c_str(), stderr);
+    if (status)
+      return fail("native capture build failed");
+    host = build / "platform/shot/keel_app_shot";
+  }
+  fs::path req = tempdir.path / "request.json", summary = tempdir.path / "summary.json";
+  if (!write_file(req, write_json(request)))
+    return fail("cannot write capture request");
+  int status = 0;
+  std::string log =
+      run_shell(shell_quote(host.string()) + " " + shell_quote(req.string()) + " " + shell_quote(summary.string()) + " 2>&1", status);
+  if (!log.empty())
+    std::fputs(log.c_str(), stderr);
+  JsonValue got;
+  if (!parse_json(read_file(summary.string()), got) || got.kind != JsonValue::Obj)
+    return fail("native capture did not write a valid summary");
+  const JsonValue* success = got.find("ok");
+  const JsonValue* frames = got.find("frames");
+  if (status || !success || success->kind != JsonValue::Bool || !success->yes) {
+    const JsonValue* errors = got.find("errors");
+    if (errors && errors->kind == JsonValue::Arr && !errors->items.empty())
+      answer.set("errors") = *errors;
+    else
+      answer.set("errors").items.push_back(json_text("native host failed"));
+    if (json)
+      std::puts(write_json(answer).c_str());
+    else
+      std::fprintf(stderr, "capture: native host failed\n");
+    return 1;
+  }
+  if (got.str("schema") != "molten-capture@1" || !frames || frames->kind != JsonValue::Arr || frames->items.size() != ticks.size())
+    return fail("native capture returned an invalid frame summary");
+  std::vector<std::string> paths;
+  for (size_t i = 0; i < ticks.size(); ++i) {
+    const auto& f = frames->items[i];
+    fs::path p = f.str("path");
+    if (f.kind != JsonValue::Obj || f.num("tick", -1) != ticks[i] || !p.is_absolute() || !fs::is_regular_file(p))
+      return fail("native capture returned a missing or incorrect frame");
+    paths.push_back(p.string());
+  }
+  answer = got;
+  if (recording) {
+    fs::path clip = output / "record.apng";
+    if (!apng(paths, int(w), int(h), int(fps), clip, error))
+      return fail(error);
+    answer.set("clip") = json_text(clip.string());
+    answer.set("fps") = json_number(fps);
+  }
+  if (json)
+    std::puts(write_json(answer).c_str());
+  else {
+    for (const auto& p : paths) std::puts(p.c_str());
+    if (recording)
+      std::puts(answer.str("clip").c_str());
+  }
   return 0;
 }
-}
+}  // namespace molten
