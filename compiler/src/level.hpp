@@ -49,7 +49,7 @@ struct LevelThing {
   std::vector<std::pair<std::string, LJ>> fields;  // By name.
   // The scene (EU), each Null when it isn't there. locked: true keeps it where it is across seeds. spawn: a rule it's
   // solved by per seed, {"region"}, {"anchor", "radius" | "offset"}, {"point", "radius"} or {"player", "radius"}, with
-  // "apart". from: where a burn made it, {"gen", "id", "version", "seed", "key"}.
+  // "apart". from: where a bake made it, {"gen", "id", "version", "seed", "key"}.
   LJ locked, spawn, from;
   // Its transform (EU1), each Null when it isn't there: rot, degrees (a yaw, or [yaw, pitch, roll]); scale (one, or
   // [x, up, y]); parent, {"kind", "key"} of another placed thing, which makes `at` its parent's. level_xform.hpp.
@@ -71,7 +71,7 @@ struct LevelGen {
   // how far apart, and its locked rows [{key, at, fields}]. Each Null when it isn't there. scene_solve.hpp says how.
   LJ count, key, radius, apart, locked;
   // A catalog generator's (gen has a colon): locked is {"seed": S|null}, the scene seed it keeps drawing from whatever seed
-  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@1"} once a static burn fixed what it draws from, its
+  // the scene plays; from is {"seed", "genSeed", "version": "molten-gen@1"} once a static bake fixed what it draws from, its
   // "seed" then the very seed it draws (gen_seed in level.cpp). Each Null when it isn't there.
   LJ from;
   int line = 0;
