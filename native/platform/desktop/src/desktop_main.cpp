@@ -1172,13 +1172,17 @@ int main(int argc, char** argv) {
       }
 #endif
 #if !defined(_WIN32)
+#ifdef KEEL_APP_PLAY_TAPES
       if (why.empty()) {
-        keel_tune_clear();
-        std::istringstream lines(tunings);
-        for (std::string k, v; lines >> k >> v;) {
-          if (keel_tune(k.c_str(), v.c_str(), &said) == 0 && why.empty()) why = std::string(said).substr(std::strlen("Refused "));
-        }
+#endif
+      keel_tune_clear();
+      std::istringstream lines(tunings);
+      for (std::string k, v; lines >> k >> v;) {
+        if (keel_tune(k.c_str(), v.c_str(), &said) == 0 && why.empty()) why = std::string(said).substr(std::strlen("Refused "));
       }
+#ifdef KEEL_APP_PLAY_TAPES
+      }
+#endif
       if (why.empty()) {
         keel_tune_apply();
         played = keel_tunings();
@@ -1417,10 +1421,7 @@ int main(int argc, char** argv) {
 #ifdef KEEL_APP_PLAY_TAPES
         if (retune) why = "a tuning or level edit has not started yet: go to tick 0 before saving";
         else if (!level_edit_error.empty()) why = level_edit_error;
-        else
-#endif
-        {
-#ifdef KEEL_APP_PLAY_TAPES
+        else {
         const bool with_context = taped || !held.empty();
         const std::string tape_now = with_context ? tape_text(taped ? at : 0, false, !taped) : "";
 #else
@@ -1438,7 +1439,9 @@ int main(int argc, char** argv) {
         } else if (*keel_tune_source() != 0) {
           why = "recording is off, and this game's app can't write its state without a tape: `record on`, then g 0";
         }
+#ifdef KEEL_APP_PLAY_TAPES
         }
+#endif
 #endif
         if (why.empty()) std::printf("Saved the state at tick %lld to %s\n", at, file.c_str());
         else std::printf("Couldn't save the state to %s: %s\n", file.c_str(), why.c_str());
