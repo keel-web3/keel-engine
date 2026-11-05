@@ -14,6 +14,12 @@ printf 'fixture\n' > "$root/owner flash/vsh/module/vsh.self"
 '
 test ! -e "$root/owner flash/must-not-exist"
 test -z "$(ls -A "$root/scratch")"
+set +e
+"$wrapper" "$root/owner flash" "$root/scratch" sh -c 'exit 37'
+rc=$?
+set -e
+[ "$rc" -eq 37 ]
+test -z "$(ls -A "$root/scratch")"
 if "$wrapper" "$root/missing" "$root/scratch" true > "$root/refusal.log" 2>&1; then exit 1; fi
 grep -q 'owner-local dev_flash marker is unavailable' "$root/refusal.log"
-printf '%s\n' 'RPCS3 private read-only VFS, space paths, refusal and cleanup pass'
+printf '%s\n' 'RPCS3 private read-only VFS, space paths, child exit, refusal and cleanup pass'
