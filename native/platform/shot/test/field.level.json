@@ -1,0 +1,9 @@
+{
+  "schema": "molten-level@1",
+  "size": [16, 16],
+  "things": [
+    {"kind": "Crate", "key": 1, "at": [2, 3]},
+    {"kind": "shape", "key": "tower", "at": [5, 5], "fields": {"node": {"op": "union", "parts": [{"shape": "cylinder", "params": {"radius": 0.8, "height": 3}}, {"shape": "cone", "params": {"radius": 1.1, "height": 1.4}, "at": [0, 2.2, 0]}]}}},
+    {"kind": "shape", "key": "block", "at": [11, 9], "fields": {"node": {"shape": "box", "params": {"width": 2, "height": 2, "depth": 2}}}}
+  ]
+}

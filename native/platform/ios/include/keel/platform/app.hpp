@@ -49,6 +49,20 @@ class App {
 
   /** Draws, and gives the picture: rgba8, row 0 at the bottom. `settle` loads everything first, for a picture that's kept. */
   virtual gpu::Texture draw(int width, int height, bool settle) = 0;
+#ifdef KEEL_APP_EXACT
+  /** Attach generated frame-zero inputs to a fresh app without changing its default seed. */
+  virtual bool fresh_inputs(const std::string& inputs, std::string& why) {
+    (void)inputs;
+    why = "this app cannot apply its frame-zero inputs to a fresh start";
+    return false;
+  }
+  /** Opt-in CPU reference picture, top row first. False reports the unsupported feature without substituting a GPU frame. */
+  virtual bool draw_exact(int width, int height, std::vector<std::uint8_t>& rgba, std::string& why) {
+    (void)width, (void)height, (void)rgba;
+    why = "this app does not provide a full-scene exact renderer";
+    return false;
+  }
+#endif
   /** Writes the save, however little time is left. */
   virtual void keep() = 0;
 
