@@ -47,9 +47,11 @@ try {
   }
   ({ result, summary } = call('--input', replay, '--seed', '20'));
   assert.notEqual(result.status, 0);
+  assert.equal(summary.code, 'CAPTURE_ERROR');
   assert.match(summary.errors[0], /seeds differ/);
   ({ result, summary } = call('--exact'));
   assert.notEqual(result.status, 0);
+  assert.equal(summary.code, 'CAPTURE_HOST_ERROR');
   assert.match(summary.errors[0], /exact/);
   console.log('real fixture host: default, nonzero input seed, matching override and refusals pass');
 } finally {

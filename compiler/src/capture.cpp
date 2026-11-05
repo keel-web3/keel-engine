@@ -9,11 +9,14 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <numeric>
 #include <set>
 
+#include "lower_ts.hpp"
 #include "project_file.hpp"
+#include "target_tools.hpp"
 #include "targets.hpp"
 #include "tools.hpp"
 
@@ -172,6 +175,30 @@ bool apng(const std::vector<std::string>& paths, int width, int height, int fps,
   }
   return true;
 }
+// Keep the build's structured diagnostics while leaving stdout to the capture summary.
+bool capture_build_output(const std::function<int()>& build, int& code, std::string& text) {
+  FILE* file = std::tmpfile();
+  if (!file)
+    return false;
+  std::fflush(stdout);
+  int saved = dup(STDOUT_FILENO);
+  if (saved < 0 || dup2(fileno(file), STDOUT_FILENO) < 0) {
+    if (saved >= 0)
+      close(saved);
+    std::fclose(file);
+    return false;
+  }
+  code = build();
+  std::fflush(stdout);
+  bool restored = dup2(saved, STDOUT_FILENO) >= 0;
+  close(saved);
+  std::rewind(file);
+  char buffer[4096];
+  size_t count;
+  while ((count = std::fread(buffer, 1, sizeof buffer, file)) != 0) text.append(buffer, count);
+  std::fclose(file);
+  return restored;
+}
 struct Temp {
   fs::path path;
   ~Temp() {
@@ -202,8 +229,9 @@ int run_capture(int argc, char** argv) {
   answer.set("height") = json_number(360);
   answer.set("frames") = array();
   answer.set("errors") = array();
-  auto fail = [&](const std::string& why) {
+  auto fail = [&](const std::string& why, const char* code = "CAPTURE_ERROR") {
     answer.set("ok") = boolean(false);
+    answer.set("code") = json_text(code);
     answer.set("errors") = array();
     answer.set("errors").items.push_back(json_text(why));
     if (json)
@@ -236,8 +264,25 @@ int run_capture(int argc, char** argv) {
   answer.set("exact") = boolean(exact);
   if (entry.empty() || !opts.count("-o") || opts["-o"].empty())
     return fail("entry and -o directory are required");
-  if (opts.count("--target") && opts["--target"] != "native")
-    return fail("unsupported capture target: " + opts["--target"] + "; only native is available");
+  const std::string target = opts.count("--target") ? opts["--target"] : "native";
+  const bool browser = target == "browser" || target == "web";
+  const bool ares = target == "nes" || target == "sms" || target == "gg";
+  if (target != "native" && !browser && !ares)
+    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms and gg");
+  if (browser && exact)
+    return fail("browser exact capture is not supported");
+  if (browser && (opts.count("--tape") || opts.count("--replay")))
+    return fail("browser tape capture is not supported");
+  if (browser && (opts.count("--camera") || opts.count("--object")))
+    return fail("browser camera and object capture are not supported");
+  if (ares && exact)
+    return fail("ares exact capture is not supported");
+  if (ares && (opts.count("--tape") || opts.count("--replay")))
+    return fail("ares play tape capture is not supported");
+  if (ares && (opts.count("--camera") || opts.count("--object")))
+    return fail("ares camera and object capture are not supported");
+  if (ares && opts.count("--seed") && !opts.count("--input"))
+    return fail("ares seed overrides require a matching scripted input");
   if ((opts.count("--tape") + opts.count("--replay") + opts.count("--input")) > 1)
     return fail("choose one of --tape, --replay and --input");
   if (opts.count("--camera") && opts.count("--object"))
@@ -281,6 +326,14 @@ int run_capture(int argc, char** argv) {
     if (std::unique(ticks.begin(), ticks.end()) != ticks.end())
       return fail("duplicate ticks are not allowed");
   }
+  if (ares) {
+    long long total = 0;
+    for (auto tick : ticks) total += tick;
+    if (ticks.front() == 0)
+      return fail("ares capture begins at video frame 1; frame 0 is unavailable");
+    if (total > 100000)
+      return fail("ares capture exceeds the 100000 video-frame execution budget");
+  }
   if (uint64_t(w) * uint64_t(h) * ticks.size() > 268435456ull)
     return fail("capture exceeds the 268435456 pixel frame budget");
   std::error_code ec;
@@ -302,7 +355,7 @@ int run_capture(int argc, char** argv) {
   if (ec || !fs::is_directory(output))
     return fail("cannot create output directory");
   answer.set("entry") = json_text(source.string());
-  answer.set("target") = json_text("native");
+  answer.set("target") = json_text(target);
   answer.set("exact") = boolean(exact);
   answer.set("width") = json_number(w);
   answer.set("height") = json_number(h);
@@ -319,10 +372,42 @@ int run_capture(int argc, char** argv) {
       return fail("input has an invalid seed");
     if (opts.count("--seed") && seed != input_seed)
       return fail("input and requested seeds differ");
+    if (ares && (input.str("entry").empty() || input.str("target") != target))
+      return fail("ares input must name this entry and target");
+    if ((browser || ares) && !input.str("entry").empty()) {
+      fs::path named = input.str("entry");
+      if (named.is_relative())
+        named = fs::absolute(opts["--input"]).parent_path() / named;
+      std::error_code identity_error;
+      fs::path expected = fs::weakly_canonical(source, identity_error);
+      if (identity_error)
+        return fail("cannot resolve capture entry identity");
+      fs::path actual = fs::weakly_canonical(named, identity_error);
+      if (identity_error || actual != expected)
+        return fail("input entry does not match request entry");
+    }
+    if (ares) {
+      const JsonValue* length = input.find("frames");
+      long long count = 0;
+      const JsonValue* events = input.find("inputs");
+      if (!length || length->kind != JsonValue::Num || !integer(length->text, count, 65535) || !count || !events ||
+          events->kind != JsonValue::Arr || events->items.size() > 4096)
+        return fail("ares input needs 1..65535 replay frames and at most 4096 input changes");
+      long long last = -1;
+      for (const auto& event : events->items) {
+        const JsonValue* frame = event.find("frame");
+        const JsonValue* value = event.find("value");
+        long long at = 0, pad = 0;
+        if (event.str("set") != "input.pad" || !frame || frame->kind != JsonValue::Num || !integer(frame->text, at, count - 1) ||
+            at < last || !value || value->kind != JsonValue::Num || !integer(value->text, pad, 255))
+          return fail("ares input accepts ordered input.pad values from 0 to 255");
+        last = at;
+      }
+    }
   }
   JsonValue request = object();
   request.set("entry") = json_text(source.string());
-  request.set("target") = json_text("native");
+  request.set("target") = json_text(target);
   request.set("exact") = boolean(exact);
   request.set("width") = json_number(w);
   request.set("height") = json_number(h);
@@ -354,67 +439,143 @@ int run_capture(int argc, char** argv) {
   fs::create_directories(generated, ec);
   if (ec)
     return fail("cannot create generated source directory");
-  // Diagnostics from the slicer go to stderr, leaving a single JSON answer on stdout.
-  std::fflush(stdout);
-  int saved = dup(STDOUT_FILENO);
-  if (saved < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
-    if (saved >= 0)
-      close(saved);
-    return fail("cannot redirect diagnostics");
-  }
-  Slice slice;
-  std::map<std::string, std::string> files;
-  int slice_code = slice_files(source.string(), false, slice, false, true, files);
-  std::fflush(stdout);
-  dup2(saved, STDOUT_FILENO);
-  close(saved);
-  if (slice_code != -1 || files.empty())
-    return fail("could not generate game source; see diagnostics");
-  for (const auto& [name, content] : files)
-    if (!write_file(generated / name, content))
-      return fail("could not write generated game source");
-  fs::path native = fs::path(engine_folder()) / "native";
-  fs::path glue = fs::absolute(sidecar_path(source.string(), ".app.cpp"));
-  if (const char* v = std::getenv("KEEL_APP_GLUE"); v && *v) {
-    glue = fs::absolute(v);
-    if (!fs::is_regular_file(glue))
-      return fail("KEEL_APP_GLUE does not name a file");
-  } else if (!fs::exists(glue))
-    glue = native / "platform/ios/src/plain.app.cpp";
   fs::path host;
-  const char* stub = std::getenv("MOLTEN_CAPTURE_TEST_HOST");
-  if (stub && *stub)
-    host = fs::absolute(stub);
-  else {
-    fs::path build = tempdir.path / "build";
-    std::string flags =
-        " -DKEEL_APP_SHOT=ON -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_GPU_SDL=OFF -DKEEL_APP_GLUE=" + shell_quote(glue.string()) +
-        " -DKEEL_APP_SOURCE=" + shell_quote(generated.string()) + " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());
-    int status = 0;
-    std::string log =
-        run_shell("cmake -S " + shell_quote(native.string()) + " -B " + shell_quote(build.string()) + flags + " 2>&1", status);
-    if (!log.empty())
-      std::fputs(log.c_str(), stderr);
-    if (status)
-      return fail("native capture configuration failed");
-    const char* j = std::getenv("KEEL_JOBS");
-    std::string jobs = j && *j ? j : "2";
-    long long count;
-    if (!integer(jobs, count, 256) || !count)
-      return fail("invalid KEEL_JOBS");
-    log = run_shell("cmake --build " + shell_quote(build.string()) + " --target keel_app_shot --parallel " + jobs + " 2>&1", status);
-    if (!log.empty())
-      std::fputs(log.c_str(), stderr);
-    if (status)
-      return fail("native capture build failed");
-    host = build / "platform/shot/keel_app_shot";
+  if (ares) {
+    const TargetProfile* profile = target_list().find(target);
+    if (!profile)
+      return fail("target profile is unavailable");
+    std::string tester_dir;
+    if (const char* env = std::getenv("KEEL_TESTER_HOME"); env && *env)
+      tester_dir = env;
+    else
+      tester_dir = installed_tool_dir(*profile, "tester");
+    fs::path tester = fs::absolute(fs::path(tester_dir) / "ares_tester", ec);
+    if (tester_dir.empty() || ec || !fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)
+      return fail("ares tester is not installed; set KEEL_TESTER_HOME to the installed tester directory");
+    Args build;
+    build.plain.push_back(source.string());
+    build.target = target;
+    build.out = generated.string();
+    build.json = true;
+    if (opts.count("--input"))
+      build.opts["replay"] = fs::absolute(opts["--input"]).string();
+    int code = 0;
+    std::string diagnostics;
+    if (!capture_build_output([&] { return run_build_target(build); }, code, diagnostics))
+      return fail("cannot collect console build diagnostics");
+    JsonValue result;
+    if (!parse_json(diagnostics, result) || code) {
+      if (const JsonValue* list = result.find("diagnostics"))
+        answer.set("diagnostics") = *list;
+      return fail("could not build the requested console ROM", "CAPTURE_BUILD_ERROR");
+    }
+    fs::path rom = fs::absolute(result.str("rom"), ec);
+    if (ec || !fs::is_regular_file(rom))
+      return fail("console build did not return a ROM");
+    request.set("rom") = json_text(rom.string());
+    request.set("tester") = json_text(tester.string());
+    request.set("scratch") = json_text(tempdir.path.string());
+    if (opts.count("--input")) {
+      JsonValue input;
+      parse_json(read_file(opts["--input"]), input);
+      if (!input.str("rom").empty())
+        request.set("expectedRom") = json_text(input.str("rom"));
+    }
+    host = fs::path(engine_folder()) / "compiler/testers/ares/capture.mjs";
+  } else if (browser) {
+    Args build;
+    build.plain.push_back(source.string());
+    build.out = generated.string();
+    build.json = true;
+    int code = 0;
+    std::string diagnostics;
+    if (!capture_build_output([&] { return run_build_browser(build); }, code, diagnostics))
+      return fail("cannot collect browser build diagnostics");
+    if (code) {
+      JsonValue result;
+      if (parse_json(diagnostics, result)) {
+        if (const JsonValue* list = result.find("diagnostics"))
+          answer.set("diagnostics") = *list;
+      }
+      return fail("could not build browser capture source", "CAPTURE_BUILD_ERROR");
+    }
+    const fs::path chrome = fs::path(engine_folder()) / "compiler/testers/chrome";
+    bool ok = false;
+    std::string page = read_file((generated / "index.html").string(), &ok);
+    const std::string hook = read_file((chrome / "capture-page.js").string());
+    const std::string marker = "const saving = params.get('save')";
+    const size_t pos = page.find(marker);
+    const std::string play = "saving === 'trip' ? save_trip()";
+    const size_t choice = page.find(play);
+    if (!ok || hook.empty() || pos == std::string::npos || choice == std::string::npos)
+      return fail("browser capture page is incompatible with this engine");
+    page.replace(choice, play.size(), "params.has('capture_request') ? capture_frames() : " + play);
+    page.insert(pos, hook + "\n");
+    if (!write_file(generated / "index.html", page))
+      return fail("cannot write browser capture page");
+    host = chrome / "capture.mjs";
+  } else {
+    Slice slice;
+    std::map<std::string, std::string> files;
+    int slice_code = 0;
+    std::string diagnostics;
+    if (!capture_build_output([&] { return slice_files(source.string(), true, slice, false, true, files); }, slice_code, diagnostics))
+      return fail("cannot collect game build diagnostics");
+    if (slice_code != -1 || files.empty()) {
+      JsonValue result;
+      if (parse_json(diagnostics, result)) {
+        if (const JsonValue* list = result.find("diagnostics"))
+          answer.set("diagnostics") = *list;
+      }
+      return fail("could not generate game source", "CAPTURE_BUILD_ERROR");
+    }
+    for (const auto& [name, content] : files)
+      if (!write_file(generated / name, content))
+        return fail("could not write generated game source");
+    fs::path native = fs::path(engine_folder()) / "native";
+    fs::path glue = fs::absolute(sidecar_path(source.string(), ".app.cpp"));
+    if (const char* v = std::getenv("KEEL_APP_GLUE"); v && *v) {
+      glue = fs::absolute(v);
+      if (!fs::is_regular_file(glue))
+        return fail("KEEL_APP_GLUE does not name a file");
+    } else if (!fs::exists(glue))
+      glue = native / "platform/ios/src/plain.app.cpp";
+    const char* stub = std::getenv("MOLTEN_CAPTURE_TEST_HOST");
+    if (stub && *stub)
+      host = fs::absolute(stub);
+    else {
+      fs::path build = tempdir.path / "build";
+      std::string flags = " -DKEEL_APP_SHOT=ON -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_GPU_SDL=OFF -DKEEL_APP_GLUE=" +
+                          shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(generated.string()) +
+                          " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());
+      int status = 0;
+      std::string log =
+          run_shell("cmake -S " + shell_quote(native.string()) + " -B " + shell_quote(build.string()) + flags + " 2>&1", status);
+      if (!log.empty())
+        std::fputs(log.c_str(), stderr);
+      if (status)
+        return fail("native capture configuration failed");
+      const char* j = std::getenv("KEEL_JOBS");
+      std::string jobs = j && *j ? j : "2";
+      long long count;
+      if (!integer(jobs, count, 256) || !count)
+        return fail("invalid KEEL_JOBS");
+      log = run_shell("cmake --build " + shell_quote(build.string()) + " --target keel_app_shot --parallel " + jobs + " 2>&1", status);
+      if (!log.empty())
+        std::fputs(log.c_str(), stderr);
+      if (status)
+        return fail("native capture build failed");
+      host = build / "platform/shot/keel_app_shot";
+    }
   }
   fs::path req = tempdir.path / "request.json", summary = tempdir.path / "summary.json";
   if (!write_file(req, write_json(request)))
     return fail("cannot write capture request");
   int status = 0;
-  std::string log =
-      run_shell(shell_quote(host.string()) + " " + shell_quote(req.string()) + " " + shell_quote(summary.string()) + " 2>&1", status);
+  std::string command = browser ? "node " + shell_quote(host.string()) + " " + shell_quote(generated.string())
+                        : ares  ? "node " + shell_quote(host.string())
+                                : shell_quote(host.string());
+  std::string log = run_shell(command + " " + shell_quote(req.string()) + " " + shell_quote(summary.string()) + " 2>&1", status);
   if (!log.empty())
     std::fputs(log.c_str(), stderr);
   JsonValue got;
@@ -424,6 +585,7 @@ int run_capture(int argc, char** argv) {
   const JsonValue* frames = got.find("frames");
   if (status || !success || success->kind != JsonValue::Bool || !success->yes) {
     const JsonValue* errors = got.find("errors");
+    answer.set("code") = json_text("CAPTURE_HOST_ERROR");
     if (errors && errors->kind == JsonValue::Arr && !errors->items.empty())
       answer.set("errors") = *errors;
     else

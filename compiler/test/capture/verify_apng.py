@@ -10,7 +10,7 @@ summary = json.loads(pathlib.Path(sys.argv[1]).read_text())
 expected = [int(n) for n in sys.argv[2].split(',')]
 fps = int(sys.argv[3])
 assert summary['ok'] and summary['schema'] == 'molten-capture@1'
-assert summary['target'] == 'native' and summary['fps'] == fps
+assert summary['target'] == (sys.argv[4] if len(sys.argv) > 4 else 'native') and summary['fps'] == fps
 assert [frame['tick'] for frame in summary['frames']] == expected
 assert summary['errors'] == []
 
