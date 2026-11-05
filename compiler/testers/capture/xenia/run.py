@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Capture Xenia's D3D12 guest output without a window."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,14 @@ def absolute(value, name):
     if not isinstance(value, str) or not os.path.isabs(value):
         raise ValueError(f'{name} must be an absolute path')
     return Path(value)
+
+def load_owned_process():
+    path = Path(__file__).resolve().parent.parent / 'owned-process.py'
+    spec = importlib.util.spec_from_file_location('owned_process', path)
+    module = importlib.util.module_from_spec(spec); exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)
+    return module
+
+owned = load_owned_process()
 
 def main(req):
     if os.name != 'nt':
@@ -56,9 +65,7 @@ def main(req):
             env = os.environ.copy()
             env.update(KEEL_XENIA_ROM=str(local_rom), KEEL_XENIA_FRAMES=','.join(map(str, ticks)), KEEL_XENIA_OUT=str(root))
             args = [str(core), '--gpu=d3d12', '--apu=nop', '--hid=nop', '--discord=false', '--vsync=false', '--allow_game_relative_writes=false', f'--storage_root={root / "storage"}', f'--content_root={root / "content"}', f'--cache_root={root / "cache"}', f'--log_file={root / "xenia.log"}']
-            stderr_path = root / 'stderr.log'
-            with stderr_path.open('wb') as stderr:
-                proc = subprocess.run(args, env=env, stdout=subprocess.DEVNULL, stderr=stderr, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
+            proc = owned.run(args, env=env, cwd=root, timeout=120)
             if proc.returncode:
                 log = root / 'xenia.log'
                 def tail(path):
@@ -66,7 +73,7 @@ def main(req):
                     with path.open('rb') as f:
                         f.seek(0, os.SEEK_END); f.seek(max(0, f.tell() - 1500))
                         return f.read().decode(errors='replace')
-                raise ValueError(f'xenia failed ({proc.returncode}): {tail(stderr_path)} {tail(log)}')
+                raise ValueError(f'xenia failed ({proc.returncode}): {proc.stdout.decode(errors="replace")[-1500:]} {tail(log)}')
             frames = []; pixels = 0
             for tick, dest in zip(ticks, destinations):
                 path = root / f'frame-{tick}.ppm'
@@ -81,9 +88,7 @@ def main(req):
                 if width is not None and (w != width or h != height):
                     raise ValueError('requested raster does not match native raster')
                 frames.append((tick,dest,data,w,h))
-            for tick,dest,data,w,h in frames:
-                with open(dest, 'xb') as f:
-                    written.append(dest); f.write(data)
+            owned.publish(((dest, data) for _, dest, data, _, _ in frames), written)
             return {'schema': VERSION, 'ok': True, 'source': PIN, 'core': receipt['sha256'], 'rom': digest(rom), 'tickDomain': 'xenia-d3d12-guest-presentation', 'firstFrame': 'first D3D12 guest-output presentation', 'frames': [{'tick': t, 'path': str(p), 'width': w, 'height': h} for t,p,_,w,h in frames], 'errors': []}
     except Exception:
         for path in written:
@@ -96,7 +101,8 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) != 2:
             raise ValueError('usage: run.py REQUEST.json')
-        result = main(json.loads(Path(sys.argv[1]).read_text()))
+        with owned.interruptible():
+            result = main(json.loads(Path(sys.argv[1]).read_text()))
     except Exception as exc:
         result = {'schema': VERSION, 'ok': False, 'errors': [str(exc)]}
     print(json.dumps(result)); sys.exit(0 if result['ok'] else 1)

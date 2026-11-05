@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Capture PCSX2's merged GS output at presentation callbacks."""
 import hashlib
+import importlib.util
 import json
 import os
-import signal
 from pathlib import Path
 import struct
 import subprocess
@@ -22,28 +22,13 @@ def absolute(value, name):
         raise ValueError(f'{name} must be an absolute path')
     return Path(value)
 
-def run_owned(args, *, timeout, **kwargs):
-    """Bound the entire owned emulator process group, including TERM-resistant children."""
-    proc = subprocess.Popen(args, start_new_session=True, **kwargs)
-    try:
-        stdout, stderr = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            proc.communicate(timeout=2)
-        except subprocess.TimeoutExpired:
-            pass
-        finally:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.communicate()
-        raise subprocess.TimeoutExpired(args, timeout)
-    return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+def load_owned_process():
+    path = Path(__file__).resolve().parent.parent / 'owned-process.py'
+    spec = importlib.util.spec_from_file_location('owned_process', path)
+    module = importlib.util.module_from_spec(spec); exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)
+    return module
+
+owned = load_owned_process()
 
 def main(req):
     allowed = {'schema', 'tester', 'bios', 'rom', 'output', 'at', 'width', 'height'}
@@ -76,8 +61,8 @@ def main(req):
             root = Path(scratch); (root / 'config').mkdir(); (root / 'bios').mkdir()
             (root / 'bios/ps2-bios.bin').symlink_to(bios)
             env = os.environ.copy(); env.pop('DISPLAY', None); env.pop('WAYLAND_DISPLAY', None)
-            env.update(HOME=str(root), XDG_CONFIG_HOME=str(root / 'config'), XDG_DATA_HOME=str(root / 'data'), KEEL_PS2_BIOS_DIR=str(root / 'bios'), KEEL_PS2_FRAMES=','.join(map(str, ticks)), KEEL_PS2_OUT=str(root))
-            proc = run_owned([str(core), '-surfaceless', '-renderer', 'vulkan', '--', str(rom)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+            env.update(XDG_CONFIG_HOME=str(root / 'config'), XDG_DATA_HOME=str(root / 'data'), XDG_CACHE_HOME=str(root / 'cache'), KEEL_PS2_BIOS_DIR=str(root / 'bios'), KEEL_PS2_FRAMES=','.join(map(str, ticks)), KEEL_PS2_OUT=str(root))
+            proc = owned.run([str(core), '-surfaceless', '-renderer', 'vulkan', '--', str(rom)], env=env, cwd=root, timeout=120)
             if proc.returncode:
                 raise ValueError(f'pcsx2 failed ({proc.returncode}): {proc.stdout.decode(errors="replace")[-1500:]}')
             frames = []; pixels = 0
@@ -94,9 +79,7 @@ def main(req):
                 if width is not None and (w != width or h != height):
                     raise ValueError('requested raster does not match native raster')
                 frames.append((tick, dest, data, w, h))
-            for tick, dest, data, w, h in frames:
-                with open(dest, 'xb') as f:
-                    written.append(dest); f.write(data)
+            owned.publish(((dest, data) for _, dest, data, _, _ in frames), written)
             return {'schema': VERSION, 'ok': True, 'source': PIN, 'core': receipt['sha256'], 'rom': digest(rom), 'tickDomain': 'pcsx2-gs-presentation', 'firstFrame': 'first GS presentation callback with an allocated output', 'frames': [{'tick': t, 'path': str(p), 'width': w, 'height': h} for t,p,_,w,h in frames], 'errors': []}
     except Exception:
         for path in written:
@@ -109,7 +92,8 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) != 2:
             raise ValueError('usage: run.py REQUEST.json')
-        result = main(json.loads(Path(sys.argv[1]).read_text()))
+        with owned.interruptible():
+            result = main(json.loads(Path(sys.argv[1]).read_text()))
     except Exception as exc:
         result = {'schema': VERSION, 'ok': False, 'errors': [str(exc)]}
     print(json.dumps(result)); sys.exit(0 if result['ok'] else 1)

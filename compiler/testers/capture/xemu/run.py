@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Capture xemu guest textures at frontend presentation callbacks."""
 import hashlib
+import importlib.util
 import json
 import os
-import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -24,28 +24,13 @@ def absolute(value, name):
         raise ValueError(f'{name} must be an absolute path')
     return Path(value)
 
-def run_owned(args, *, timeout, **kwargs):
-    """Bound the entire owned emulator process group, including TERM-resistant children."""
-    proc = subprocess.Popen(args, start_new_session=True, **kwargs)
-    try:
-        stdout, stderr = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            proc.communicate(timeout=2)
-        except subprocess.TimeoutExpired:
-            pass
-        finally:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.communicate()
-        raise subprocess.TimeoutExpired(args, timeout)
-    return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+def load_owned_process():
+    path = Path(__file__).resolve().parent.parent / 'owned-process.py'
+    spec = importlib.util.spec_from_file_location('owned_process', path)
+    module = importlib.util.module_from_spec(spec); exec(compile(path.read_bytes(), str(path), 'exec'), module.__dict__)
+    return module
+
+owned = load_owned_process()
 
 def main(req):
     allowed = {'schema', 'tester', 'qemuImg', 'bootrom', 'flashrom', 'disk', 'rom', 'output', 'at', 'width', 'height'}
@@ -81,17 +66,17 @@ def main(req):
         with tempfile.TemporaryDirectory(prefix='keel-xemu-') as scratch:
             root = Path(scratch)
             overlay = root / 'disk.qcow2'
-            overlay_result = run_owned([str(qemu_img), 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', str(firmware[2]), str(overlay)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+            overlay_result = owned.run([str(qemu_img), 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', str(firmware[2]), str(overlay)], cwd=root, timeout=30)
             overlay_result.check_returncode()
             config = root / 'xemu.toml'
             quote = lambda value: json.dumps(str(value))
             config.write_text('[general]\nshow_welcome = false\nskip_boot_anim = true\n[general.updates]\ncheck = false\n[sys.files]\n' + ''.join(f'{key} = {quote(value)}\n' for key, value in [('bootrom_path', firmware[0]), ('flashrom_path', firmware[1]), ('hdd_path', overlay), ('dvd_path', rom)]))
             env = os.environ.copy()
             env.pop('DISPLAY', None); env.pop('WAYLAND_DISPLAY', None)
-            env.update(HOME=str(root), SDL_VIDEODRIVER='offscreen', SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1', KEEL_XEMU_FRAMES=','.join(map(str, ticks)), KEEL_XEMU_OUT=str(root))
-            proc = run_owned([str(tester), '-config_path', str(config)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+            env.update(XDG_CONFIG_HOME=str(root / 'config'), XDG_DATA_HOME=str(root / 'data'), XDG_CACHE_HOME=str(root / 'cache'), SDL_VIDEODRIVER='offscreen', SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1', KEEL_XEMU_FRAMES=','.join(map(str, ticks)), KEEL_XEMU_OUT=str(root))
+            proc = owned.run([str(tester), '-config_path', str(config)], env=env, cwd=root, timeout=120)
             if proc.returncode:
-                raise ValueError(f'xemu failed ({proc.returncode}): {proc.stderr.decode(errors="replace")[-1500:]}')
+                raise ValueError(f'xemu failed ({proc.returncode}): {proc.stdout.decode(errors="replace")[-1500:]}')
             frames = []
             pixels = 0
             for tick, dest in zip(ticks, destinations):
@@ -106,10 +91,7 @@ def main(req):
                 if width is not None and (w != width or h != height):
                     raise ValueError('requested raster does not match native raster')
                 frames.append((tick, dest, data, w, h))
-            for tick, dest, data, w, h in frames:
-                with open(dest, 'xb') as f:
-                    written.append(dest)
-                    f.write(data)
+            owned.publish(((dest, data) for _, dest, data, _, _ in frames), written)
             return {'schema': VERSION, 'ok': True, 'source': PIN, 'core': receipt['sha256'], 'rom': digest(rom), 'tickDomain': 'xemu-frontend-presentation', 'firstFrame': 'first frontend presentation callback', 'frames': [{'tick': t, 'path': str(p), 'width': w, 'height': h} for t,p,_,w,h in frames], 'errors': []}
     except Exception:
         for path in written:
@@ -122,7 +104,8 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) != 2:
             raise ValueError('usage: run.py REQUEST.json')
-        result = main(json.loads(Path(sys.argv[1]).read_text()))
+        with owned.interruptible():
+            result = main(json.loads(Path(sys.argv[1]).read_text()))
     except Exception as exc:
         result = {'schema': VERSION, 'ok': False, 'errors': [str(exc)]}
     print(json.dumps(result))
