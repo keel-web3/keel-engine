@@ -315,9 +315,10 @@ int run_capture(int argc, char** argv) {
   const bool browser = target == "browser" || target == "web";
   const bool ares = target == "nes" || target == "sms" || target == "gg";
   const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "md" ||
-                            target == "snes" || target == "n64" || target == "ds" || target == "ps1" || target == "psp";
+                            target == "snes" || target == "n64" || target == "ds" || target == "ps1" || target == "psp" ||
+                            target == "gamecube" || target == "3ds";
   if (target != "native" && !browser && !ares && !tester_route)
-    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds, ps1 and psp");
+    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds, ps1, psp, gamecube and 3ds");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -338,8 +339,8 @@ int run_capture(int argc, char** argv) {
     return fail("seed override is not supported by this tester route");
   if (tester_route && (opts.count("--camera") || opts.count("--object")))
     return fail("camera and object capture are not supported by this tester route");
-  if (target == "ps1" && (opts.count("--tape") || opts.count("--replay")))
-    return fail("PS1 controller tape is not supported by this tester route");
+  if ((target == "ps1" || target == "3ds") && (opts.count("--tape") || opts.count("--replay")))
+    return fail(target + " controller tape is not supported by this tester route");
   if ((opts.count("--tape") + opts.count("--replay") + opts.count("--input")) > 1)
     return fail("choose one of --tape, --replay and --input");
   if (opts.count("--camera") && opts.count("--object"))
@@ -392,6 +393,8 @@ int run_capture(int argc, char** argv) {
     if (total > 100000)
       return fail("ares capture exceeds the 100000 video-frame execution budget");
   }
+  if ((target == "gamecube" || target == "3ds") && ticks.size() > 64)
+    return fail("this tester accepts at most 64 frames or fields");
   if (uint64_t(w) * uint64_t(h) * ticks.size() > 268435456ull)
     return fail("capture exceeds the 268435456 pixel frame budget");
   std::error_code ec;
@@ -537,9 +540,11 @@ int run_capture(int argc, char** argv) {
     const char* configured = std::getenv("KEEL_CAPTURE_TESTERS_DIR");
     const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
     const char* family = target == "gba" ? "mgba" : target == "md" || target == "snes" ? "ares16" :
-                         target == "n64" ? "ares-n64" : target == "ds" ? "melonds" : target == "psp" ? "ppsspp" : "sameboy";
+                         target == "n64" ? "ares-n64" : target == "ds" ? "melonds" : target == "psp" ? "ppsspp" :
+                         target == "gamecube" ? "dolphin" : target == "3ds" ? "azahar" : "sameboy";
     const char* tester_name = target == "gba" ? "mgba_capture" : target == "md" || target == "snes" ? "ares16_capture" :
-                              target == "n64" ? "ares_n64_capture" : target == "ds" ? "melonds_capture" : target == "psp" ? "ppsspp_capture" : "sameboy_capture";
+                              target == "n64" ? "ares_n64_capture" : target == "ds" ? "melonds_capture" : target == "psp" ? "ppsspp_capture" :
+                              target == "gamecube" ? "dolphin_capture" : target == "3ds" ? "azahar_capture" : "sameboy_capture";
     fs::path tester = target == "ps1" ? dispatcher.parent_path() / "pcsx_capture.sh" : fs::absolute(tester_dir / tester_name, ec);
     if (target != "ps1" && (!fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)) {
       const fs::path setup = dispatcher.parent_path() / "setup.mjs";

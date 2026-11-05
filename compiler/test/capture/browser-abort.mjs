@@ -13,11 +13,11 @@ assert.ok(chrome && existsSync(chrome), 'set MOLTEN_BROWSER_EXECUTABLE to a real
 const root = mkdtempSync(join(tmpdir(), 'capture abort '))
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 function processes() {
-  const p = spawnSync('ps', ['-eo', 'pid=,pgid=,stat=,args='], { encoding: 'utf8' })
+  const p = spawnSync('ps', ['-eo', 'pid=,ppid=,pgid=,stat=,args='], { encoding: 'utf8' })
   assert.equal(p.status, 0, p.stderr)
   return p.stdout.split('\n').map(line => {
-    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/)
-    return m && { pid: Number(m[1]), group: Number(m[2]), state: m[3], args: m[4] }
+    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/)
+    return m && { pid: Number(m[1]), parent: Number(m[2]), group: Number(m[3]), state: m[4], args: m[5] }
   }).filter(Boolean)
 }
 async function until(test, ms, message) {
@@ -44,15 +44,20 @@ try {
       assert.equal(leader.pid, chromeGroup, 'Chrome must own its process group')
       await until(() => processes().some(p => p.group === chromeGroup && p.args.includes('--type=renderer')), 60000, 'Chrome renderer did not start')
       assert.ok(readdirSync(scope).some(x => x.startsWith('molten-capture-') && !x.startsWith('molten-capture-browser-')), 'CLI scratch was not scoped')
-      const exited = once(cli, 'exit')
+      const before = processes(), owned = new Set(before.filter(p => p.group === chromeGroup || p.args.includes(profilePath)).map(p => p.pid))
+      for (let changed = true; changed;) {
+        changed = false
+        for (const p of before) if (owned.has(p.parent) && !owned.has(p.pid)) { owned.add(p.pid); changed = true }
+      }
+      const started = Date.now(), exited = once(cli, 'exit')
       process.kill(-cli.pid, signal)
       await exited
-      await until(() => !processes().some(p => p.group === chromeGroup && !p.state.startsWith('Z')), 6500, 'owned Chrome group is still running')
+      await until(() => !processes().some(p => (p.group === chromeGroup || owned.has(p.pid)) && !p.state.startsWith('Z')), 6500, 'owned Chrome process is still running')
       await until(() => !existsSync(profilePath), 6500, 'browser profile remains after signal')
       // The SDK owns and removes the per-call TMPDIR after the process group has stopped.
       rmSync(scope, { recursive: true, force: true })
       assert.equal(existsSync(scope), false)
-      console.log(`${signal}: real Chrome group stopped, profile removed and SDK-scoped temp removed`)
+      console.log(`${signal}: real Chrome pid=${leader.pid} group=${chromeGroup} processes=${owned.size} stopped in ${Date.now()-started}ms; profile and SDK-scoped temp removed`)
     } finally {
       try { process.kill(-cli.pid, 'SIGKILL') } catch {}
       if (chromeGroup) { try { process.kill(-chromeGroup, 'SIGKILL') } catch {} }
