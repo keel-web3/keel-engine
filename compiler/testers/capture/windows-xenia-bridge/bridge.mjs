@@ -1,7 +1,7 @@
 // Run the existing Windows Xenia capture route from WSL without a window.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { constants, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,9 +22,14 @@ function envPath(name) {
   return value
 }
 function atomicSummary(summary) {
-  const path = resolve(summaryPath), temp = `${path}.${process.pid}.tmp`
-  try { writeFileSync(temp, JSON.stringify(summary) + '\n', { flag: 'wx' }); linkSync(temp, path) }
-  finally { rmSync(temp, { force: true }) }
+  const path = resolve(summaryPath), temp = `${path}.${randomBytes(16).toString('hex')}.tmp`
+  let owned = false
+  try {
+    const fd = openSync(temp, 'wx')
+    owned = true
+    try { writeFileSync(fd, JSON.stringify(summary) + '\n') } finally { closeSync(fd) }
+    linkSync(temp, path)
+  } finally { if (owned) rmSync(temp, { force: true }) }
 }
 function stop() {
   interrupted = true
@@ -90,7 +95,11 @@ try {
   const result = JSON.parse(readFileSync(summaryFile, 'utf8'))
   result.entry = req.entry
   if (!result.ok || status !== 0) {
-    if (status !== 0 && result.ok) { result.ok = false; result.errors = [`Windows capture exited ${status}`] }
+    if (status !== 0) {
+      result.ok = false
+      result.frames = []
+      if (!Array.isArray(result.errors) || !result.errors.length) result.errors = [`Windows capture exited ${status}`]
+    }
     atomicSummary(result); process.exitCode = 1
   }
   else {
