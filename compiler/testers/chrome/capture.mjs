@@ -33,21 +33,24 @@ const finish = (error) => {
       rmSync(profile, { recursive: true, force: true })
       process.exitCode = summary.ok ? 0 : 1
     } catch (e) {
-      if (attempt < 5) setTimeout(() => cleanup(attempt + 1), 300)
+      if (attempt < 4) setTimeout(() => cleanup(attempt + 1), 250)
       else { console.error('cannot remove browser profile:', e.message); process.exitCode = 1 }
     }
   }
   server.close()
+  if (error) server.closeAllConnections?.()
   if (child?.pid && child.exitCode === null && child.signalCode === null) {
-    child.once('exit', () => cleanup())
     const signal = name => {
       try { if (process.platform !== 'win32') process.kill(-child.pid, name); else child.kill(name) } catch {}
     }
+    child.once('exit', () => { signal('SIGKILL'); cleanup() })
     signal('SIGTERM')
-    const stop = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) signal('SIGKILL') }, 5000)
+    const stop = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) signal('SIGKILL') }, 4000)
     stop.unref()
   } else cleanup()
 }
+process.on('SIGTERM', () => finish('browser capture interrupted by SIGTERM'))
+process.on('SIGINT', () => finish('browser capture interrupted by SIGINT'))
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost')
   if (url.pathname === '/capture-request') { res.end(JSON.stringify(request)); return }
