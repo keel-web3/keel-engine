@@ -1837,6 +1837,27 @@
   "native/platform/ios/include/keel/platform/ui_overlay.hpp",
   "native/platform/ios/src/plain.app.cmake",
   "native/platform/desktop/src/editor_ext.hpp",
-  "native/platform/desktop/src/ext_check.hpp"
+  "native/platform/desktop/src/ext_check.hpp",
+  "native/exact/include/keel/exact/mesh_scene.hpp",
+  "native/exact/include/keel/exact/particles.hpp",
+  "native/platform/capture_identity.cmake",
+  "native/platform/desktop/src/play_tape.hpp",
+  "native/platform/desktop/src/play_tape_io.hpp",
+  "native/platform/include/keel/platform/atomic_file.hpp",
+  "native/platform/shot/CMakeLists.txt",
+  "native/platform/shot/README.md",
+  "native/platform/shot/shot.cpp",
+  "native/platform/shot/test/check.py",
+  "native/platform/shot/test/field.level.json",
+  "native/platform/shot/test/field.mol",
+  "native/platform/shot/test/fixture.cpp",
+  "native/platform/shot/test/identity_test.py",
+  "native/platform/shot/test/mesh_test.cpp",
+  "native/platform/shot/test/molten_tune_link.hpp",
+  "native/platform/shot/test/particle_test.cpp",
+  "native/platform/shot/test/record_tape.py",
+  "native/platform/shot/test/start.json",
+  "native/platform/shot/test/tape_test.cpp",
+  "native/platform/shot/test/windows_tape_test.cpp"
  ]
 }
