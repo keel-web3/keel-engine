@@ -2,9 +2,9 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, extname, join, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 
 function atomicWrite(path, bytes) {
   const temporary = `${path}.tmp-${randomBytes(12).toString('hex')}`
@@ -17,7 +17,29 @@ const summary = { schema: 'molten-capture@1', ok: false, entry: request.entry, t
 if (request.input) request.inputData = JSON.parse(readFileSync(request.input, 'utf8'))
 const chrome = [process.env.MOLTEN_BROWSER_EXECUTABLE, process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p))
 if (!chrome || (chrome.toLowerCase().endsWith('.exe') && process.platform !== 'win32')) { summary.errors.push('no native headless Chrome executable found'); writeFileSync(summaryPath, JSON.stringify(summary)); process.exit(1) }
-const profile = mkdtempSync(join(tmpdir(), 'molten-capture-browser-'))
+// Chromium creates a Unix socket under TMPDIR; leave room for its generated directory and socket name.
+let profile, ipc, ownedIpc = false
+try {
+  const supplied = process.env.MOLTEN_CAPTURE_IPC_DIR
+  if (supplied !== undefined) {
+    if (!isAbsolute(supplied)) throw Error('MOLTEN_CAPTURE_IPC_DIR must be an absolute directory')
+    ipc = realpathSync(supplied)
+  } else {
+    ipc = mkdtempSync('/tmp/mci-')
+    ownedIpc = true
+  }
+  if (!statSync(ipc).isDirectory()) throw Error('MOLTEN_CAPTURE_IPC_DIR must be a directory')
+  accessSync(ipc, constants.W_OK | constants.X_OK)
+  const socketPath = path => join(path, 'org.chromium.Chromium.XXXXXX', 'SingletonSocket')
+  if (Math.max(Buffer.byteLength(socketPath(ipc)), Buffer.byteLength(socketPath(realpathSync(ipc)))) > 103)
+    throw Error('MOLTEN_CAPTURE_IPC_DIR is too long for a Chromium Unix socket')
+  profile = mkdtempSync(join(tmpdir(), 'molten-capture-browser-'))
+} catch (e) {
+  if (ownedIpc) { try { rmSync(ipc, { recursive: true, force: true }) } catch (cleanupError) { console.error(cleanupError) } }
+  summary.errors.push(`browser IPC setup failed: ${e.message}`)
+  writeFileSync(summaryPath, JSON.stringify(summary))
+  process.exit(1)
+}
 let child, finished = false, timer
 const finish = (error) => {
   if (finished) return
@@ -31,6 +53,7 @@ const finish = (error) => {
   const cleanup = (attempt = 0) => {
     try {
       rmSync(profile, { recursive: true, force: true })
+      if (ownedIpc) rmSync(ipc, { recursive: true, force: true })
       process.exitCode = summary.ok ? 0 : 1
     } catch (e) {
       if (attempt < 4) setTimeout(() => cleanup(attempt + 1), 250)
@@ -84,7 +107,7 @@ const server = createServer((req, res) => {
 })
 server.listen(0, '127.0.0.1', () => {
   const browserLog = openSync(join(pageDir, 'capture-browser.log'), 'w')
-  child = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--no-proxy-server', '--disable-background-networking', '--disable-extensions', '--disable-crash-reporter', '--disable-breakpad', '--enable-logging=stderr', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', `http://127.0.0.1:${server.address().port}/?report=1&capture_request=1&gpu=webgl2&size=${request.width}x${request.height}`], { stdio: ['ignore', 'ignore', browserLog], detached: process.platform !== 'win32', env: { ...process.env, XDG_CONFIG_HOME: profile } })
+  child = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--no-proxy-server', '--disable-background-networking', '--disable-extensions', '--disable-crash-reporter', '--disable-breakpad', '--enable-logging=stderr', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', `http://127.0.0.1:${server.address().port}/?report=1&capture_request=1&gpu=webgl2&size=${request.width}x${request.height}`], { stdio: ['ignore', 'ignore', browserLog], detached: process.platform !== 'win32', env: { ...process.env, XDG_CONFIG_HOME: profile, TMPDIR: ipc } })
   closeSync(browserLog)
   child.on('error', e => finish(e.message))
   child.on('exit', code => { if (!finished) finish(`browser exited before capture (${code})`) })
