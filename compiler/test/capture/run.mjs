@@ -1,6 +1,6 @@
 // CLI contract regression. MOLTEN_CAPTURE_TEST_HOST is only a stub, not native proof.
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -19,10 +19,12 @@ try {
  while(i<bytes.length) { const n=bytes.readUInt32BE(i), type=bytes.toString('ascii',i+4,i+8), b=bytes.subarray(i+8,i+8+n); if(type==='acTL') assert.equal(b.readUInt32BE(0),4); if(type==='fcTL') { assert.equal(b.readUInt16BE(20),1); assert.equal(b.readUInt16BE(22),25); current=[]; streams.push(current); count++; } if(type==='IDAT') current.push(b); if(type==='fdAT') current.push(b.subarray(4)); i+=n+12; }
  assert.equal(count,4); assert.deepEqual(streams.map(s=>inflateSync(Buffer.concat(s))[1]),[2,4,6,8]);
  const first=Buffer.from(bytes); r=call('record',entry,'--from','2','--to','8','--every','2','--fps','25','--size','4x3','--input',tape,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.deepEqual(readFileSync(r.json.clip),first);
+ rmSync(join(output,'record.apng')); mkdirSync(join(output,'record.apng')); r=call('record',entry,'--to','1','--size','4x3','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.match(r.json.errors[0],/replace APNG/); assert.ok(!readdirSync(output).some(x=>x.startsWith('.molten-apng-'))); rmSync(join(output,'record.apng'),{recursive:true});
  const glue=join(dir,'custom.app.cpp'); writeFileSync(glue,''); process.env.KEEL_APP_GLUE=glue; r=call('shot',entry,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.equal('seed' in JSON.parse(readFileSync(join(output,'stub-request.json'))),false); r=call('shot',entry,'--seed','7','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); delete process.env.KEEL_APP_GLUE;
  r=call('shot',entry,'--input',tape,'--seed','9','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); r=call('shot',entry,'--input',tape,'--seed','10','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.match(r.json.errors[0],/seeds differ/);
  for(const args of [['--at','1000001'],['--at','1,1'],['--at','-1'],['--size','0x1'],['--target','gbc'],['--tape',tape,'--input',tape]]) { r=call('shot',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); assert.equal(r.json.code,'CAPTURE_ERROR'); assert.ok(r.json.errors.length); }
  r=call('shot',entry,'--at','1000000','--size','1x1','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.equal(r.json.frames[0].tick,1000000);
+ for (const option of ['--camera','--object','--tape']) { r=call('shot',entry,'--target','browser',option,option==='--tape'?tape:'Ship#0','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'CAPTURE_ERROR'); assert.match(r.json.errors[0],option==='--tape'?/tape/:/camera and object/); }
  r=call('shot',entry,'--target','web','--exact','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.target,'web'); assert.equal(r.json.code,'CAPTURE_ERROR');
  r=call('shot',entry,'--target','gbc','-o',output,'--json'); assert.equal(r.json.target,'gbc'); assert.equal(r.json.schema,'molten-capture@1');
  for(const args of [['--to','1000001'],['--from','4','--to','2'],['--to','1001'],['--to','3','--every','0'],['--to','3','--fps','0']]) { r=call('record',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); }

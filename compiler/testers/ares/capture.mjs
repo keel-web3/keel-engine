@@ -1,10 +1,15 @@
 // Run the existing ares tester at bounded video-frame stops. The ROM owns its replay.
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 
+function atomicWrite(path, bytes) {
+  const temporary = `${path}.tmp-${randomBytes(12).toString('hex')}`
+  try { writeFileSync(temporary, bytes, { flag: 'wx' }); renameSync(temporary, path) }
+  finally { try { unlinkSync(temporary) } catch (e) { if (e.code !== 'ENOENT') throw e } }
+}
 const [requestPath, summaryPath] = process.argv.slice(2).map(x => resolve(x))
 const req = JSON.parse(readFileSync(requestPath, 'utf8'))
 const summary = { schema: 'molten-capture@1', ok: false, entry: req.entry, target: req.target, exact: req.exact,
@@ -24,6 +29,11 @@ function pngFromPpm(path) {
   const match = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(ppm.toString('latin1', 0, Math.min(100, ppm.length)))
   if (!match) throw Error('ares returned an invalid PPM')
   const width = Number(match[1]), height = Number(match[2]), offset = Buffer.byteLength(match[0])
+  if (req.sizeAuto && !req.width && !req.height) {
+    if (!width || !height || width > 4096 || height > 4096 || width * height * req.at.length > 268435456) throw Error('ares native raster exceeds capture limits')
+    req.width = width; req.height = height
+    summary.width = width; summary.height = height; summary.sizeSource = 'tester-native'
+  }
   if (width !== req.width || height !== req.height) throw Error(`ares returned ${width}x${height}; requested ${req.width}x${req.height}`)
   if (ppm.length !== offset + width * height * 3) throw Error('ares returned a truncated PPM')
   const rows = Buffer.alloc((width * 4 + 1) * height)
@@ -45,7 +55,7 @@ try {
     const run = spawnSync(req.tester, [req.target, req.rom, prefix, String(tick)], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
     if (run.error || run.status !== 0) throw Error(`ares tester failed at video frame ${tick}: ${run.error?.message ?? run.stderr ?? run.status}`)
     const path = join(req.output, `frame-${tick}.png`)
-    writeFileSync(path, pngFromPpm(prefix + '.ppm'))
+    atomicWrite(path, pngFromPpm(prefix + '.ppm'))
     summary.frames.push({ tick, path, tickDomain: 'emulator-video-frame', camera: null, objects: [], visibility: 'unknown', errors: [] })
   }
   summary.ok = true

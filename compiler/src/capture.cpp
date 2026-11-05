@@ -169,8 +169,26 @@ bool apng(const std::vector<std::string>& paths, int width, int height, int fps,
     }
   }
   chunk(result, "IEND", "");
-  if (!write_file(out, result)) {
+  std::string pattern = (out.parent_path() / ".molten-apng-XXXXXX").string();
+  std::vector<char> name(pattern.begin(), pattern.end());
+  name.push_back(0);
+  int fd = mkstemp(name.data());
+  if (fd < 0) {
+    error = "could not create APNG temporary file";
+    return false;
+  }
+  close(fd);
+  const fs::path temporary(name.data());
+  std::error_code ec;
+  if (!write_file(temporary, result)) {
+    fs::remove(temporary, ec);
     error = "could not write APNG";
+    return false;
+  }
+  fs::rename(temporary, out, ec);
+  if (ec) {
+    fs::remove(temporary, ec);
+    error = "could not replace APNG";
     return false;
   }
   return true;
@@ -291,11 +309,12 @@ int run_capture(int argc, char** argv) {
     return fail("--at is for shot");
   if (!recording && (opts.count("--from") || opts.count("--to") || opts.count("--every") || opts.count("--fps")))
     return fail("range and fps options are for record");
-  long long w = 640, h = 360, seed = 0, fps = 30;
+  const bool auto_size = ares && !opts.count("--size");
+  long long w = auto_size ? 0 : 640, h = auto_size ? 0 : 360, seed = 0, fps = 30;
   std::string size = opts.count("--size") ? opts["--size"] : "640x360";
   size_t x = size.find('x');
-  if (x == std::string::npos || !integer(size.substr(0, x), w, 4096) || !integer(size.substr(x + 1), h, 4096) || !w || !h ||
-      w * h > 16777216)
+  if (!auto_size && (x == std::string::npos || !integer(size.substr(0, x), w, 4096) || !integer(size.substr(x + 1), h, 4096) || !w || !h ||
+                     w * h > 16777216))
     return fail("size must be 1..4096 by 1..4096");
   if (opts.count("--seed") && !integer(opts["--seed"], seed, 2147483647))
     return fail("seed must be an integer from 0 to 2147483647");
@@ -411,6 +430,8 @@ int run_capture(int argc, char** argv) {
   request.set("exact") = boolean(exact);
   request.set("width") = json_number(w);
   request.set("height") = json_number(h);
+  if (auto_size)
+    request.set("sizeAuto") = boolean(true);
   request.set("schema") = json_text("molten-capture-request@1");
   request.set("output") = json_text(output.string());
   if (opts.count("--seed"))
@@ -598,6 +619,15 @@ int run_capture(int argc, char** argv) {
   }
   if (got.str("schema") != "molten-capture@1" || !frames || frames->kind != JsonValue::Arr || frames->items.size() != ticks.size())
     return fail("native capture returned an invalid frame summary");
+  if (ares) {
+    const long long width = got.num("width", -1), height = got.num("height", -1);
+    if (width < 1 || height < 1 || width > 4096 || height > 4096 || uint64_t(width) * uint64_t(height) * ticks.size() > 268435456ull)
+      return fail("ares returned an invalid or oversized native raster");
+    if (!auto_size && (width != w || height != h))
+      return fail("ares returned a different raster size");
+    w = width;
+    h = height;
+  }
   std::vector<std::string> paths;
   for (size_t i = 0; i < ticks.size(); ++i) {
     const auto& f = frames->items[i];
