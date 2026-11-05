@@ -12,7 +12,7 @@ export function runOwned(command, args, timeoutMs = 120000, graceMs = 1000, opti
       killTimer = setTimeout(() => signal('SIGKILL'), graceMs)
     }
     const signal = name => {
-      if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+      if (!child.pid) return
       try { if (process.platform === 'win32') child.kill(name); else process.kill(-child.pid, name) } catch (e) { if (e.code !== 'ESRCH') stderr += `\n${e.message}` }
     }
     const onTerm = () => stop('interrupted by SIGTERM')
@@ -31,6 +31,8 @@ export function runOwned(command, args, timeoutMs = 120000, graceMs = 1000, opti
       resolve({ status, stderr, error: reason || error })
     }
     child.once('error', e => finish(null, e.message))
+    // A descendant may keep stderr open after its launcher exits.
+    child.once('exit', () => signal('SIGKILL'))
     child.once('close', status => finish(status))
   })
 }
