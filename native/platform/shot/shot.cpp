@@ -1,0 +1,158 @@
+// An opt-in offscreen host for the real App and its normal renderer.
+#include <cmath>
+#include <dlfcn.h>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "keel/exact/raster.hpp"
+#include "keel/gpu/gfx_gl.hpp"
+#include "keel/json.hpp"
+#include "keel/platform/app.hpp"
+#ifdef __APPLE__
+#include <OpenGL/OpenGL.h>
+#endif
+
+namespace fs = std::filesystem;
+using namespace keel;
+using namespace keel::platform;
+
+namespace {
+class MemoryPlatform final : public Platform, public SaveStore, public Users, public Controllers, public Achievements, public Online {
+ public:
+  std::string name() const override { return "capture"; }
+  SaveStore& saves() override { return *this; }
+  Users& users() override { return *this; }
+  Controllers& controllers() override { return *this; }
+  Achievements& achievements() override { return *this; }
+  Online& online() override { return *this; }
+  void on_lifecycle(std::function<void(Lifecycle)>) override {}
+  bool read(const std::string&, std::vector<std::uint8_t>&) override { return false; }
+  bool write(const std::string&, const std::vector<std::uint8_t>&) override { return false; }
+  bool remove(const std::string&) override { return false; }
+  std::vector<User> signed_in() override { return {{"local", "Player"}}; }
+  int count() override { return 0; }
+  bool read(int, Pad&) override { return false; }
+  bool unlock(const std::string&) override { return false; }
+  bool unlocked(const std::string&) override { return false; }
+  bool available() override { return false; }
+};
+
+class Context {
+ public:
+#ifdef __APPLE__
+  CGLContextObj context = nullptr;
+  Context() {
+    CGLPixelFormatAttribute attrs[] = {kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core, (CGLPixelFormatAttribute)0};
+    CGLPixelFormatObj format = nullptr; GLint n = 0;
+    if (CGLChoosePixelFormat(attrs, &format, &n) != kCGLNoError || !format) throw std::runtime_error("CGL could not choose an offscreen OpenGL format");
+    auto err = CGLCreateContext(format, nullptr, &context); CGLReleasePixelFormat(format);
+    if (err != kCGLNoError || !context || CGLSetCurrentContext(context) != kCGLNoError) throw std::runtime_error("CGL could not create an offscreen OpenGL context");
+  }
+  ~Context() { CGLSetCurrentContext(nullptr); if (context) CGLReleaseContext(context); }
+  static void* proc(const char* name) { return dlsym(RTLD_DEFAULT, name); }
+#else
+  using D = void*; using I = int; using B = unsigned int;
+  void* lib = nullptr; D display = nullptr, context = nullptr, surface = nullptr;
+  using GetProc = void* (*)(const char*); static GetProc get_proc;
+  template<class T> T sym(const char* n) { auto p = reinterpret_cast<T>(dlsym(lib, n)); if (!p) throw std::runtime_error(std::string("EGL missing ") + n); return p; }
+  Context() {
+    lib = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL); if (!lib) throw std::runtime_error("libEGL.so.1 unavailable");
+    get_proc = sym<GetProc>("eglGetProcAddress");
+    auto platform = reinterpret_cast<D (*)(unsigned int, D, const I*)>(get_proc("eglGetPlatformDisplayEXT"));
+    if (!platform) throw std::runtime_error("EGL surfaceless platform unavailable");
+    display = platform(0x31DD, nullptr, nullptr); I major = 0, minor = 0;
+    if (!display || !sym<B (*)(D,I*,I*)>("eglInitialize")(display, &major, &minor)) throw std::runtime_error("EGL surfaceless initialization failed");
+    if (!sym<B (*)(unsigned int)>("eglBindAPI")(0x30A2)) throw std::runtime_error("EGL OpenGL API unavailable");
+    const I attrs[] = {0x3033, 0x0001, 0x3040, 0x0008, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3038};
+    D config = nullptr; I count = 0;
+    if (!sym<B (*)(D,const I*,D*,I,I*)>("eglChooseConfig")(display, attrs, &config, 1, &count) || !count) throw std::runtime_error("EGL OpenGL config unavailable");
+    const I pbuffer[] = {0x3057, 1, 0x3056, 1, 0x3038};
+    surface = sym<D (*)(D,D,const I*)>("eglCreatePbufferSurface")(display, config, pbuffer);
+    const I context_attrs[] = {0x3098, 4, 0x30FB, 1, 0x30FD, 1, 0x3038};
+    context = sym<D (*)(D,D,D,const I*)>("eglCreateContext")(display, config, nullptr, context_attrs);
+    if (!surface || !context || !sym<B (*)(D,D,D,D)>("eglMakeCurrent")(display, surface, surface, context)) throw std::runtime_error("EGL could not create an offscreen OpenGL 4.1 context");
+  }
+  ~Context() {
+    if (display) { sym<B (*)(D,D,D,D)>("eglMakeCurrent")(display, nullptr, nullptr, nullptr); if (context) sym<B (*)(D,D)>("eglDestroyContext")(display, context); if (surface) sym<B (*)(D,D)>("eglDestroySurface")(display, surface); sym<B (*)(D)>("eglTerminate")(display); }
+    if (lib) dlclose(lib);
+  }
+  static void* proc(const char* n) { return get_proc(n); }
+#endif
+};
+#ifndef __APPLE__
+Context::GetProc Context::get_proc = nullptr;
+#endif
+std::string read_file(const fs::path& p) { std::ifstream in(p, std::ios::binary); if (!in) throw std::runtime_error("cannot read " + p.string()); return {std::istreambuf_iterator<char>(in), {}}; }
+void write_file(const fs::path& p, const std::string& s) { std::ofstream out(p, std::ios::binary); out.write(s.data(), std::streamsize(s.size())); if (!out) throw std::runtime_error("cannot write " + p.string()); }
+int integer(const json::Value& v, int max, const char* name) { double n = v.as_number(); if (!std::isfinite(n) || n < 0 || n > max || std::floor(n) != n) throw std::runtime_error(std::string("invalid ") + name); return int(n); }
+}
+
+int main(int argc, char** argv) {
+  if (argc != 3) return 2;
+  json::Value summary(json::Object{{"ok", false}, {"frames", json::Array{}}, {"errors", json::Array{}}});
+  try {
+    const auto req = json::parse(read_file(argv[1]));
+    if (req["schema"].as_string() != "molten-capture-request@1") throw std::runtime_error("unsupported request schema");
+    const auto entry = req["entry"].as_string(), output = req["output"].as_string(), target = req["target"].as_string();
+    const bool exact = req["exact"].as_bool();
+    int w = integer(req["width"], 4096, "width"), h = integer(req["height"], 4096, "height");
+    if (!w || !h || !fs::path(entry).is_absolute() || !fs::path(output).is_absolute()) throw std::runtime_error("entry and output must be absolute, and size must be nonzero");
+    summary.set("entry", entry); summary.set("target", target); summary.set("exact", exact); summary.set("width", w); summary.set("height", h);
+    summary.set("sourceIdentity", "unverified: the host uses the generated build");
+    if (target != "native") throw std::runtime_error("unsupported target: " + target);
+    if (exact) throw std::runtime_error("exact full-scene capture is not implemented for this app");
+    for (const char* key : {"tape", "camera", "object"}) if (req.find(key)) throw std::runtime_error(std::string(key) + " is not supported by this capture host yet");
+    std::vector<int> ticks; for (const auto& v : req["at"].as_array()) { int n = integer(v, 1000000, "tick"); if (!ticks.empty() && n <= ticks.back()) throw std::runtime_error("ticks must be sorted and unique"); ticks.push_back(n); }
+    if (ticks.empty()) throw std::runtime_error("at must contain at least one tick");
+    std::string replay;
+    bool scripted = false;
+    if (const auto* input = req.find("input")) {
+      const fs::path path(input->as_string());
+      if (!path.is_absolute()) throw std::runtime_error("input path must be absolute");
+      replay = read_file(path);
+      auto value = json::parse(replay);
+      if (value["schema"].as_string() != "molten-replay@1") throw std::runtime_error("unsupported input schema");
+      int frames = integer(value["frames"], 1000000, "input frames");
+      if (frames < ticks.back()) throw std::runtime_error("input ends before the requested tick");
+      (void)value["inputs"].as_array();
+      if (const auto* source = value.find("entry")) {
+        fs::path named(source->as_string());
+        if (named.is_relative()) named = path.parent_path() / named;
+        if (fs::weakly_canonical(named) != fs::weakly_canonical(entry)) throw std::runtime_error("input entry does not match request entry");
+      }
+      int seed = integer(value["seed"], 2147483647, "input seed");
+      if (const auto* requested = req.find("seed")) if (integer(*requested, 2147483647, "seed") != seed) throw std::runtime_error("input and request seeds differ");
+      scripted = true;
+    } else if (const auto* seed = req.find("seed")) {
+      int n = integer(*seed, 2147483647, "seed");
+      replay = json::canonical(json::Object{{"schema", "molten-replay@1"}, {"seed", n}, {"frames", ticks.back() + 1}, {"inputs", json::Array{}}});
+    }
+    Context context; std::string error;
+    auto gfx = gpu::make_gl_gfx(Context::proc, &error); if (!gfx) throw std::runtime_error(error);
+    MemoryPlatform platform; auto app = make_app(*gfx, platform, replay);
+    if (!app) throw std::runtime_error("app construction failed");
+    if (!app->error().empty()) throw std::runtime_error(app->error());
+    if (!replay.empty() && !app->scripted()) throw std::runtime_error("app does not accept scripted initialization");
+    fs::create_directories(output); json::Array frames; int tick = 0;
+    for (int at : ticks) {
+      while (tick < at) { if (scripted) { if (!app->scripted()) throw std::runtime_error("app stopped before the requested tick"); app->step_script(); } else app->step_player(Pad{}); ++tick; }
+      auto picture = app->draw(w, h, true);
+      if (!app->error().empty()) throw std::runtime_error(app->error());
+      std::vector<std::uint8_t> rgba;
+      if (!picture || !gfx->read_rgba8(picture, rgba, true)) throw std::runtime_error("could not read app picture");
+      auto bytes = exact::png_of(rgba, w, h); fs::path file = fs::path(output) / ("frame-" + std::to_string(at) + ".png");
+      write_file(file, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+      EditorCamera cam; json::Value camera;
+      if (app->game_camera(cam)) camera = json::Object{{"eye", json::Array{cam.eye[0], cam.eye[1], cam.eye[2]}}, {"target", json::Array{cam.target[0], cam.target[1], cam.target[2]}}, {"up", json::Array{cam.up[0], cam.up[1], cam.up[2]}}, {"fov", cam.fov}};
+      frames.emplace_back(json::Object{{"tick", at}, {"path", file.string()}, {"camera", camera}, {"objects", json::Array{}}, {"visibility", "unknown"}, {"errors", json::Array{}}});
+    }
+    summary.set("frames", std::move(frames)); summary.set("ok", true);
+  } catch (const std::exception& e) { summary.set("errors", json::Array{json::Value(e.what())}); }
+  try { summary.set("schema", "molten-capture@1"); write_file(argv[2], json::canonical(summary) + "\n"); }
+  catch (...) { return 2; }
+  return summary["ok"].as_bool() ? 0 : 1;
+}
