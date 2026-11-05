@@ -500,7 +500,7 @@ int run_capture(int argc, char** argv) {
   fs::path generated = tempdir.path / "source";
   fs::create_directories(generated, ec);
   if (ec)
-    return fail("cannot create generated source directory");
+    return fail("cannot create generated source directory", "build");
   fs::path host;
   if (tester_route) {
     const fs::path dispatcher = fs::path(engine_folder()) / "compiler/testers/capture/run.mjs";
@@ -663,7 +663,7 @@ int run_capture(int argc, char** argv) {
     int slice_code = 0;
     std::string diagnostics;
     if (!capture_build_output([&] { return slice_files(source.string(), true, slice, false, true, files); }, slice_code, diagnostics))
-      return fail("cannot collect game build diagnostics");
+      return fail("cannot collect game build diagnostics", "build");
     if (slice_code != -1 || files.empty()) {
       JsonValue result;
       if (parse_json(diagnostics, result)) {
@@ -674,10 +674,10 @@ int run_capture(int argc, char** argv) {
     }
     for (const auto& [name, content] : files)
       if (!write_file(generated / name, content))
-        return fail("could not write generated game source");
+        return fail("could not write generated game source", "build");
     const std::string start = start_json(source.string());
     if (!start.empty() && !write_file(generated / "start.json", start))
-      return fail("could not write generated frame-zero inputs");
+      return fail("could not write generated frame-zero inputs", "build");
     fs::path native = fs::path(engine_folder()) / "native";
     fs::path glue = fs::absolute(sidecar_path(source.string(), ".app.cpp"));
     if (const char* v = std::getenv("KEEL_APP_GLUE"); v && *v) {
@@ -691,7 +691,7 @@ int run_capture(int argc, char** argv) {
       host = fs::absolute(stub);
     else {
       fs::path build = tempdir.path / "build";
-      std::string flags = " -DKEEL_APP_SHOT=ON -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_GPU_SDL=OFF -DKEEL_APP_GLUE=" +
+      std::string flags = " -DCMAKE_BUILD_TYPE=Release -DKEEL_APP_SHOT=ON -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_GPU_SDL=OFF -DKEEL_APP_GLUE=" +
                           shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(generated.string()) +
                           " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());
       int status = 0;

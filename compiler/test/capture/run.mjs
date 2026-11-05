@@ -37,5 +37,13 @@ try {
  r=call('shot',bad,'--target','browser','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'MOL1501'); assert.equal(r.json.stage,'build'); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL0209')); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL1501'));
  const failedHost=join(dir,'failed-host'); writeFileSync(failedHost,`#!/bin/sh\nprintf '%s' '{"ok":false,"errors":["host detail"]}' > "$2"\nexit 1\n`,{mode:0o755}); process.env.MOLTEN_CAPTURE_TEST_HOST=failedHost;
  r=call('shot',entry,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'MOL1501'); assert.equal(r.json.stage,'host'); assert.equal(r.json.errors[0],'host detail'); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL1501' && d.message==='host detail')); delete process.env.MOLTEN_CAPTURE_TEST_HOST;
+ const fakeBin=join(dir,'fake tools'); mkdirSync(fakeBin); const fakeCmake=join(fakeBin,'cmake'), cmakeArgs=join(dir,'cmake args');
+ writeFileSync(fakeCmake,`#!/bin/sh\nprintf '%s\n' "$@" > "$CAPTURE_CMAKE_ARGS"\nif [ "$1" = --build ]; then echo fake-build-failure >&2; exit 9; fi\nif [ "$CAPTURE_CMAKE_FAILURE" = configure ]; then echo fake-configure-failure >&2; exit 8; fi\nexit 0\n`,{mode:0o755});
+ for (const stage of ['configure','build']) {
+  const env={...process.env,PATH:fakeBin+':'+process.env.PATH,CAPTURE_CMAKE_ARGS:cmakeArgs,CAPTURE_CMAKE_FAILURE:stage}; delete env.MOLTEN_CAPTURE_TEST_HOST;
+  const p=spawnSync(molten,['shot',entry,'-o',output,'--json'],{encoding:'utf8',env}); const j=JSON.parse(p.stdout);
+  assert.notEqual(p.status,0); assert.equal(j.code,'MOL1501'); assert.equal(j.stage,'build'); assert.match(p.stderr,new RegExp('fake-'+stage+'-failure'));
+  if(stage==='configure') assert.match(readFileSync(cmakeArgs,'utf8'),/^\-DCMAKE_BUILD_TYPE=Release$/m);
+ }
  console.log('capture CLI stub: passed (not native proof)');
 } finally { rmSync(dir,{recursive:true,force:true}); }
