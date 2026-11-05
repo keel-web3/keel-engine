@@ -46,7 +46,7 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : req.target === 'gamecube' ? 'dolphin' : req.target === '3ds' ? 'azahar' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : req.target === '3ds' ? 'azahar' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
@@ -77,7 +77,7 @@ try {
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
   if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin') throw Error('tape is not supported by this tester route')
-  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp'].includes(family) ? 2 : 1
+  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
   mkdirSync(req.output, { recursive: true }); mkdirSync(req.scratch, { recursive: true })
@@ -188,9 +188,10 @@ try {
       process.env.KEEL_DOLPHIN_PADS = join(temp, 'pads')
       writeFileSync(process.env.KEEL_DOLPHIN_PADS, Buffer.alloc((req.at[req.at.length-1] + 1) * 2))
     }
+    process.env.KEEL_DOLPHIN_MODEL = req.target
     process.env.KEEL_DOLPHIN_OUT = temp; process.env.KEEL_DOLPHIN_FRAMES = req.at.join(',')
     delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
-    summary.tickDomain = 'emulator-video-field'; summary.renderer = 'dolphin-software-xfb'; summary.boot = 'dolphin-hle-ipl'
+    summary.tickDomain = 'emulator-video-field'; summary.renderer = 'dolphin-software-xfb'; summary.boot = req.target === 'wii' ? 'dolphin-hle-ios' : 'dolphin-hle-ipl'
     args = ['-u',join(temp,'user'),'-p','headless','-v','Software Renderer','-a','HLE',
       '-C','Dolphin.Core.EmulationSpeed=0','-C','Dolphin.DSP.Backend=No','-C','Dolphin.Core.CPUThread=False',
       '-C','GFX.Hacks.XFBToTextureEnable=False','-C','GFX.Hacks.ImmediateXFBEnable=False','-C','Dolphin.Core.FallbackRegion=1','-e',req.rom]
