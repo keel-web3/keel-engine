@@ -26,8 +26,8 @@ try {
   r = call('shot', entry, '--target', 'gba', '--at', '0', '--size', '320x240', '-o', join(root, 'wrong-size'), '--json')
   assert.notEqual(r.p.status, 0); assert.match(r.j.errors[0], /native resolution is 240x160/)
   r = call('shot', entry, '--target', 'gba', '--input', 'missing', '-o', root, '--json')
-  assert.notEqual(r.p.status, 0); assert.match(r.j.errors[0], /scripted input and seed/)
+  assert.notEqual(r.p.status, 0); assert.match(r.j.errors[0], /--input must be/)
   r = call('shot', entry, '--target', 'gba', '--tape', 'missing', '-o', root, '--json')
-  assert.notEqual(r.p.status, 0); assert.match(r.j.errors[0], /tape is not supported/)
+  assert.notEqual(r.p.status, 0); assert.match(r.j.errors[0], /tape.*does not exist|does not exist.*tape|tape.*file|file.*tape/)
   console.log('T04 GBA: real mGBA, native-size discovery, frame-zero record and refusals passed')
 } finally { rmSync(root, { recursive: true, force: true }) }

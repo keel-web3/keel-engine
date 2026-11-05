@@ -314,9 +314,10 @@ int run_capture(int argc, char** argv) {
   const std::string target = opts.count("--target") ? opts["--target"] : "native";
   const bool browser = target == "browser" || target == "web";
   const bool ares = target == "nes" || target == "sms" || target == "gg";
-  const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "snes";
+  const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "md" ||
+                            target == "snes" || target == "n64" || target == "ds" || target == "ps1";
   if (target != "native" && !browser && !ares && !tester_route)
-    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba and snes");
+    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds and ps1");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -333,12 +334,12 @@ int run_capture(int argc, char** argv) {
     return fail("ares seed overrides require a matching scripted input");
   if (tester_route && exact)
     return fail("exact capture is not proven for this tester");
-  if (tester_route && (opts.count("--input") || opts.count("--seed")))
-    return fail("scripted input and seed are not supported by this tester route");
+  if (tester_route && opts.count("--seed"))
+    return fail("seed override is not supported by this tester route");
   if (tester_route && (opts.count("--camera") || opts.count("--object")))
     return fail("camera and object capture are not supported by this tester route");
-  if ((target == "gba" || target == "snes") && (opts.count("--tape") || opts.count("--replay")))
-    return fail("tape is not supported by this tester route");
+  if (target == "ps1" && (opts.count("--tape") || opts.count("--replay")))
+    return fail("PS1 controller tape is not supported by this tester route");
   if ((opts.count("--tape") + opts.count("--replay") + opts.count("--input")) > 1)
     return fail("choose one of --tape, --replay and --input");
   if (opts.count("--camera") && opts.count("--object"))
@@ -505,18 +506,36 @@ int run_capture(int argc, char** argv) {
     const fs::path dispatcher = fs::path(engine_folder()) / "compiler/testers/capture/run.mjs";
     if (!fs::is_regular_file(dispatcher))
       return fail("T04 capture dispatcher is not installed");
-    const char* configured = std::getenv("KEEL_CAPTURE_TESTERS_DIR");
-    const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
-    const char* tester_name = target == "gba" ? "mgba_capture" :
-                              target == "snes" ? "ares16_capture" : "sameboy_capture";
-    fs::path tester = fs::absolute(tester_dir / tester_name, ec);
-    if (ec || !fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)
-      return fail("opt-in capture tester is not installed; set KEEL_CAPTURE_TESTERS_DIR");
     if (target == "gb" || target == "gbc") {
       fs::path boot = fs::absolute(testers_folder() / "sameboy" / (target == "gb" ? "dmg_boot.bin" : "cgb_boot.bin"), ec);
       if (ec || !fs::is_regular_file(boot))
         return fail("owner-local SameBoy boot file is missing under KEEL_TESTERS_DIR/sameboy");
       request.set("boot") = json_text(boot.string());
+    }
+    const char* configured = std::getenv("KEEL_CAPTURE_TESTERS_DIR");
+    const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
+    const char* family = target == "gba" ? "mgba" : target == "md" || target == "snes" ? "ares16" :
+                         target == "n64" ? "ares-n64" : target == "ds" ? "melonds" : "sameboy";
+    const char* tester_name = target == "gba" ? "mgba_capture" : target == "md" || target == "snes" ? "ares16_capture" :
+                              target == "n64" ? "ares_n64_capture" : target == "ds" ? "melonds_capture" : "sameboy_capture";
+    fs::path tester = target == "ps1" ? dispatcher.parent_path() / "pcsx_capture.sh" : fs::absolute(tester_dir / tester_name, ec);
+    if (target != "ps1" && (!fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)) {
+      const fs::path setup = dispatcher.parent_path() / "setup.mjs";
+      tester = tempdir.path / tester_name;
+      int setup_status = 0;
+      std::string setup_log = run_shell("node " + shell_quote(setup.string()) + " " + family + " " + shell_quote(tester.string()) + " 2>&1", setup_status);
+      if (setup_status || !fs::is_regular_file(tester))
+        return fail("could not set up " + std::string(family) + " capture tester: " + setup_log, "host");
+    }
+    if (ec || !fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)
+      return fail("capture tester is unavailable", "host");
+    if (target == "ps1") {
+      const char* emulator = std::getenv("KEEL_CAPTURE_PS1_EMULATOR");
+      const char* boot = std::getenv("KEEL_CAPTURE_PS1_BOOT");
+      if (!emulator || !boot || !fs::is_regular_file(emulator) || !fs::is_regular_file(boot))
+        return fail("PS1 needs owner-local KEEL_CAPTURE_PS1_EMULATOR and KEEL_CAPTURE_PS1_BOOT files", "host");
+      request.set("emulator") = json_text(fs::absolute(emulator).string());
+      request.set("boot") = json_text(fs::absolute(boot).string());
     }
     bool entry_ok = false;
     std::string entry_text = read_file(source.string(), &entry_ok);
@@ -528,9 +547,11 @@ int run_capture(int argc, char** argv) {
     build.target = target;
     build.out = generated.string();
     build.json = true;
+    if (opts.count("--input"))
+      build.opts["replay"] = fs::absolute(opts["--input"]).string();
     int code = 0;
     std::string diagnostics;
-    if (!capture_build_output([&] { return target == "gba" || target == "snes" ? run_build_tiles16(build) : run_build_target(build); }, code, diagnostics))
+    if (!capture_build_output([&] { return target == "gba" || target == "md" || target == "snes" ? run_build_tiles16(build) : run_build_target(build); }, code, diagnostics))
       return fail("cannot collect console build diagnostics");
     JsonValue result;
     if (!parse_json(diagnostics, result) || code) {
@@ -542,6 +563,23 @@ int run_capture(int argc, char** argv) {
     if (ec || !fs::is_regular_file(rom))
       return fail("console build did not return a ROM");
     request.set("rom") = json_text(rom.string());
+    if (opts.count("--input")) {
+      bool input_ok = false, rom_ok = false;
+      std::string input_text = read_file(fs::absolute(opts["--input"]).string(), &input_ok);
+      std::string rom_bytes = read_file(rom.string(), &rom_ok);
+      if (!input_ok || !rom_ok)
+        return fail("cannot hash embedded input or ROM");
+      JsonValue receipt = object();
+      receipt.set("schema") = json_text("molten-embedded-input@1");
+      receipt.set("target") = json_text(target);
+      receipt.set("entry") = json_text("sha256:" + sha256(entry_text));
+      receipt.set("input") = json_text("sha256:" + sha256(input_text));
+      receipt.set("rom") = json_text("sha256:" + sha256(rom_bytes));
+      fs::path path = tempdir.path / "input-receipt.json";
+      if (!write_file(path, write_json(receipt)))
+        return fail("cannot write embedded input receipt");
+      request.set("inputReceipt") = json_text(path.string());
+    }
     request.set("tester") = json_text(tester.string());
     request.set("scratch") = json_text(tempdir.path.string());
     host = dispatcher;
@@ -662,7 +700,7 @@ int run_capture(int argc, char** argv) {
       if (!log.empty())
         std::fputs(log.c_str(), stderr);
       if (status)
-        return fail("native capture configuration failed");
+        return fail("native capture configuration failed", "build");
       const char* j = std::getenv("KEEL_JOBS");
       std::string jobs = j && *j ? j : "2";
       long long count;
@@ -672,7 +710,7 @@ int run_capture(int argc, char** argv) {
       if (!log.empty())
         std::fputs(log.c_str(), stderr);
       if (status)
-        return fail("native capture build failed");
+        return fail("native capture build failed", "build");
       host = build / "platform/shot/keel_app_shot";
     }
   }
@@ -688,7 +726,7 @@ int run_capture(int argc, char** argv) {
     std::fputs(log.c_str(), stderr);
   JsonValue got;
   if (!parse_json(read_file(summary.string()), got) || got.kind != JsonValue::Obj)
-    return fail("native capture did not write a valid summary");
+    return fail("capture host did not write a valid summary", "host");
   const JsonValue* success = got.find("ok");
   const JsonValue* frames = got.find("frames");
   if (status || !success || success->kind != JsonValue::Bool || !success->yes) {
@@ -721,12 +759,27 @@ int run_capture(int argc, char** argv) {
     h = height;
   }
   std::vector<std::string> paths;
+  uint64_t total_pixels = 0;
+  bool size_varies = false;
   for (size_t i = 0; i < ticks.size(); ++i) {
     const auto& f = frames->items[i];
     fs::path p = f.str("path");
     if (f.kind != JsonValue::Obj || f.num("tick", -1) != ticks[i] || !p.is_absolute() || !fs::is_regular_file(p))
       return fail("native capture returned a missing or incorrect frame");
+    if (tester_route) {
+      const long long fw = f.num("width", -1), fh = f.num("height", -1);
+      if (fw < 1 || fh < 1 || fw > 4096 || fh > 4096)
+        return fail("tester returned invalid frame dimensions", "host");
+      total_pixels += uint64_t(fw) * uint64_t(fh);
+      if (total_pixels > 268435456ull)
+        return fail("tester frames exceed the pixel budget", "host");
+      size_varies = size_varies || fw != w || fh != h;
+    }
     paths.push_back(p.string());
+  }
+  if (recording && size_varies) {
+    answer = got;
+    return fail("recording frames have different native sizes; resizing is unsupported", "host");
   }
   if ((ares || tester_route) && auto_size)
     got.set("sizeSource") = json_text("tester-native");
