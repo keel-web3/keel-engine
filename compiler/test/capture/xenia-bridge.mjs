@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -15,6 +15,41 @@ const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex')
 const base = { schema: 'molten-capture-request@1', target: 'xbox360', exact: false, entry, rom,
   tester: '/unused', scratch: join(root, 'scratch'), at: [0, 10, 11], expectedSource: hash(entry), expectedRom: hash(rom) }
 const delay = ms => new Promise(r => setTimeout(r, ms))
+async function summaryCollision(name, forced) {
+  const fifo = join(root, `${name}.fifo`), summary = join(root, `${name}.summary.json`)
+  assert.equal(spawnSync('mkfifo', [fifo]).status, 0)
+  const env = { ...process.env }
+  if (forced) {
+    const hook = join(root, 'fixed-random.cjs')
+    writeFileSync(hook, "const c=require('node:crypto');c.randomBytes=n=>Buffer.alloc(n,0x42);require('node:module').syncBuiltinESMExports()\n")
+    env.NODE_OPTIONS = `--require="${hook}"`
+  }
+  const child = spawn(process.execPath, [bridge, fifo, summary], { env, stdio: 'ignore' })
+  const guard = forced ? `${summary}.${'42'.repeat(16)}.tmp` : `${summary}.${child.pid}.tmp`
+  writeFileSync(guard, 'other owner', { flag: 'wx' })
+  writeFileSync(fifo, JSON.stringify({ schema: 'invalid' }))
+  const code = await new Promise(r => child.once('close', r))
+  assert.notEqual(code, 0)
+  assert.equal(readFileSync(guard, 'utf8'), 'other owner', `${name}: another owner's file was removed`)
+  if (!forced) assert.equal(JSON.parse(readFileSync(summary, 'utf8')).ok, false)
+}
+async function failedTransport(name, errors) {
+  // Lifecycle fixture: this supervisor does not launch or claim a renderer.
+  const fixture = join(root, `transport-${name}`)
+  mkdirSync(fixture)
+  const fakeBridge = join(fixture, 'bridge.mjs')
+  copyFileSync(bridge, fakeBridge)
+  writeFileSync(join(fixture, 'supervisor.py'), `import json, pathlib, sys, time\nr=pathlib.Path(sys.argv[1]); r.mkdir(); (r/'heartbeat').write_text('alive'); print('ready',flush=True)\nwhile not (r/'config.json').exists(): time.sleep(.05)\nq=json.loads((r/'request.json').read_text()); s={'schema':'molten-capture@1','ok':True,'entry':q['entry'],'target':'xbox360','route':'xenia','tickDomain':'xenia-d3d12-guest-presentation','renderer':'xenia-d3d12-guest-texture','width':1280,'height':720,'frames':[{'tick':0,'path':'C:\\\\owned\\\\frame.png','width':1280,'height':720}],'errors':json.loads(${JSON.stringify(JSON.stringify(errors))})}\n(r/'summary.json').write_text(json.dumps(s)); sys.exit(7)\n`)
+  const { path, summary } = request(`transport-${name}`, { at: [0] })
+  const child = spawn(process.execPath, [fakeBridge, path, summary], { env: process.env, stdio: 'ignore' })
+  const code = await new Promise(r => child.once('close', r))
+  assert.notEqual(code, 0)
+  const result = JSON.parse(readFileSync(summary, 'utf8'))
+  assert.equal(result.ok, false); assert.deepEqual(result.frames, [])
+  if (errors.length) assert.deepEqual(result.errors, errors)
+  else assert.match(result.errors[0], /Windows capture exited 7/)
+  assert.deepEqual(readdirSync(stage), [])
+}
 async function assertGone(pid, name) {
   let output = ''
   for (let i = 0; i < 30; i++) {
@@ -101,6 +136,10 @@ async function outerKill() {
 }
 try {
   assert.deepEqual(readdirSync(stage), [])
+  await summaryCollision('pid-collision', false)
+  await summaryCollision('random-collision', true)
+  await failedTransport('existing-error', ['underlying transport error'])
+  await failedTransport('no-error', [])
   const real = await run('real')
   assert.equal(real.status, 0, JSON.stringify(real.result.errors)); assert.equal(real.result.ok, true)
   assert.equal(real.result.renderer, 'xenia-d3d12-guest-texture'); assert.equal(real.result.tickDomain, 'xenia-d3d12-guest-presentation')
