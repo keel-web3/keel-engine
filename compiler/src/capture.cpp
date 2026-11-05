@@ -18,6 +18,7 @@
 #include "project_file.hpp"
 #include "target_tools.hpp"
 #include "targets.hpp"
+#include "tiles16.hpp"
 #include "tools.hpp"
 
 namespace fs = std::filesystem;
@@ -285,8 +286,9 @@ int run_capture(int argc, char** argv) {
   const std::string target = opts.count("--target") ? opts["--target"] : "native";
   const bool browser = target == "browser" || target == "web";
   const bool ares = target == "nes" || target == "sms" || target == "gg";
-  if (target != "native" && !browser && !ares)
-    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms and gg");
+  const bool tester_route = target == "gb" || target == "gbc" || target == "gba";
+  if (target != "native" && !browser && !ares && !tester_route)
+    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc and gba");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -301,6 +303,14 @@ int run_capture(int argc, char** argv) {
     return fail("ares camera and object capture are not supported");
   if (ares && opts.count("--seed") && !opts.count("--input"))
     return fail("ares seed overrides require a matching scripted input");
+  if (tester_route && exact)
+    return fail("exact capture is not proven for this tester");
+  if (tester_route && (opts.count("--input") || opts.count("--seed")))
+    return fail("scripted input and seed are not supported by this tester route");
+  if (tester_route && (opts.count("--camera") || opts.count("--object")))
+    return fail("camera and object capture are not supported by this tester route");
+  if (target == "gba" && (opts.count("--tape") || opts.count("--replay")))
+    return fail("tape is not supported by the GBA tester route");
   if ((opts.count("--tape") + opts.count("--replay") + opts.count("--input")) > 1)
     return fail("choose one of --tape, --replay and --input");
   if (opts.count("--camera") && opts.count("--object"))
@@ -309,7 +319,7 @@ int run_capture(int argc, char** argv) {
     return fail("--at is for shot");
   if (!recording && (opts.count("--from") || opts.count("--to") || opts.count("--every") || opts.count("--fps")))
     return fail("range and fps options are for record");
-  const bool auto_size = ares && !opts.count("--size");
+  const bool auto_size = (ares || tester_route) && !opts.count("--size");
   long long w = auto_size ? 0 : 640, h = auto_size ? 0 : 360, seed = 0, fps = 30;
   std::string size = opts.count("--size") ? opts["--size"] : "640x360";
   size_t x = size.find('x');
@@ -428,9 +438,11 @@ int run_capture(int argc, char** argv) {
   request.set("entry") = json_text(source.string());
   request.set("target") = json_text(target);
   request.set("exact") = boolean(exact);
-  request.set("width") = json_number(w);
-  request.set("height") = json_number(h);
-  if (auto_size)
+  if (!(tester_route && auto_size)) {
+    request.set("width") = json_number(w);
+    request.set("height") = json_number(h);
+  }
+  if (ares && auto_size)
     request.set("sizeAuto") = boolean(true);
   request.set("schema") = json_text("molten-capture-request@1");
   request.set("output") = json_text(output.string());
@@ -461,7 +473,49 @@ int run_capture(int argc, char** argv) {
   if (ec)
     return fail("cannot create generated source directory");
   fs::path host;
-  if (ares) {
+  if (tester_route) {
+    const fs::path dispatcher = fs::path(engine_folder()) / "compiler/testers/capture/run.mjs";
+    if (!fs::is_regular_file(dispatcher))
+      return fail("T04 capture dispatcher is not installed");
+    const char* configured = std::getenv("KEEL_CAPTURE_TESTERS_DIR");
+    const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
+    fs::path tester = fs::absolute(tester_dir / (target == "gba" ? "mgba_capture" : "sameboy_capture"), ec);
+    if (ec || !fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)
+      return fail("opt-in capture tester is not installed; set KEEL_CAPTURE_TESTERS_DIR");
+    if (target != "gba") {
+      fs::path boot = fs::absolute(testers_folder() / "sameboy" / (target == "gb" ? "dmg_boot.bin" : "cgb_boot.bin"), ec);
+      if (ec || !fs::is_regular_file(boot))
+        return fail("owner-local SameBoy boot file is missing under KEEL_TESTERS_DIR/sameboy");
+      request.set("boot") = json_text(boot.string());
+    }
+    bool entry_ok = false;
+    std::string entry_text = read_file(source.string(), &entry_ok);
+    if (!entry_ok)
+      return fail("cannot read console entry for identity checking");
+    request.set("expectedSource") = json_text(sha256(entry_text));
+    Args build;
+    build.plain.push_back(source.string());
+    build.target = target;
+    build.out = generated.string();
+    build.json = true;
+    int code = 0;
+    std::string diagnostics;
+    if (!capture_build_output([&] { return target == "gba" ? run_build_tiles16(build) : run_build_target(build); }, code, diagnostics))
+      return fail("cannot collect console build diagnostics");
+    JsonValue result;
+    if (!parse_json(diagnostics, result) || code) {
+      if (const JsonValue* list = result.find("diagnostics"))
+        answer.set("diagnostics") = *list;
+      return fail("could not build the requested console ROM", "CAPTURE_BUILD_ERROR");
+    }
+    fs::path rom = fs::absolute(result.str("rom"), ec);
+    if (ec || !fs::is_regular_file(rom))
+      return fail("console build did not return a ROM");
+    request.set("rom") = json_text(rom.string());
+    request.set("tester") = json_text(tester.string());
+    request.set("scratch") = json_text(tempdir.path.string());
+    host = dispatcher;
+  } else if (ares) {
     const TargetProfile* profile = target_list().find(target);
     if (!profile)
       return fail("target profile is unavailable");
@@ -593,9 +647,9 @@ int run_capture(int argc, char** argv) {
   if (!write_file(req, write_json(request)))
     return fail("cannot write capture request");
   int status = 0;
-  std::string command = browser ? "node " + shell_quote(host.string()) + " " + shell_quote(generated.string())
-                        : ares  ? "node " + shell_quote(host.string())
-                                : shell_quote(host.string());
+  std::string command = browser                  ? "node " + shell_quote(host.string()) + " " + shell_quote(generated.string())
+                        : (ares || tester_route) ? "node " + shell_quote(host.string())
+                                                 : shell_quote(host.string());
   std::string log = run_shell(command + " " + shell_quote(req.string()) + " " + shell_quote(summary.string()) + " 2>&1", status);
   if (!log.empty())
     std::fputs(log.c_str(), stderr);
@@ -619,12 +673,12 @@ int run_capture(int argc, char** argv) {
   }
   if (got.str("schema") != "molten-capture@1" || !frames || frames->kind != JsonValue::Arr || frames->items.size() != ticks.size())
     return fail("native capture returned an invalid frame summary");
-  if (ares) {
+  if (ares || tester_route) {
     const long long width = got.num("width", -1), height = got.num("height", -1);
     if (width < 1 || height < 1 || width > 4096 || height > 4096 || uint64_t(width) * uint64_t(height) * ticks.size() > 268435456ull)
-      return fail("ares returned an invalid or oversized native raster");
+      return fail("tester returned an invalid or oversized native raster");
     if (!auto_size && (width != w || height != h))
-      return fail("ares returned a different raster size");
+      return fail("tester returned a different raster size");
     w = width;
     h = height;
   }
@@ -636,6 +690,8 @@ int run_capture(int argc, char** argv) {
       return fail("native capture returned a missing or incorrect frame");
     paths.push_back(p.string());
   }
+  if ((ares || tester_route) && auto_size)
+    got.set("sizeSource") = json_text("tester-native");
   answer = got;
   if (recording) {
     fs::path clip = output / "record.apng";
