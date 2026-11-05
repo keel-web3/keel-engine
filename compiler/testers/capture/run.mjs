@@ -1,8 +1,8 @@
 // Run one pinned tester process through all requested native video frames.
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 
 const [requestPath, summaryPath] = process.argv.slice(2)
@@ -46,12 +46,12 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
   for (const key of ['width', 'height']) if (req[key] !== undefined && (!Number.isInteger(req[key]) || req[key] < 1 || req[key] > 2048)) throw Error(`invalid ${key}`)
-  const [w, h] = family === 'sameboy' ? [160, 144] : family === 'mgba' ? [240, 160] : [0, 0]
+  const [w, h] = family === 'sameboy' ? [160, 144] : family === 'mgba' ? [240, 160] : family === 'ppsspp' ? [480, 272] : [0, 0]
   if (w && ((req.width !== undefined && req.width !== w) || (req.height !== undefined && req.height !== h))) throw Error(`native resolution is ${w}x${h}; resizing is unsupported`)
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
   if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
@@ -75,7 +75,7 @@ try {
     if (input.entry !== undefined && (typeof input.entry !== 'string' || resolve(dirname(req.input), input.entry) !== resolve(req.entry))) throw Error('input entry does not match capture entry')
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
-  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds') throw Error('tape is not supported by this tester route')
+  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp') throw Error('tape is not supported by this tester route')
   const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
@@ -126,13 +126,13 @@ try {
     writeFileSync(join(temp,'capture-config.lua'), `OUT=${JSON.stringify(temp)}\nFRAMES={${req.at.join(',')}}\n`)
     args = [req.rom, temp, req.emulator, req.boot]
   }
-  else if (family === 'ares16' || family === 'ares-n64') {
+  else if (family === 'ares16' || family === 'ares-n64' || family === 'ppsspp') {
     let padFile = '-'
     if (req.tape !== undefined) {
       absolute(req.tape, 'tape')
       const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
-      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== 'emulator-video-frame' || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or frame domain')
-      const masks = { md: 0x23ff, snes: 0x3dbf, n64: 0x3ee3f }
+      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== (family === 'ppsspp' ? 'emulator-display-flip' : 'emulator-video-frame') || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or frame domain')
+      const masks = { md: 0x23ff, snes: 0x3dbf, n64: 0x3ee3f, psp: 0xf3f9 }
       const allowed = masks[req.target]
       const pads = Buffer.alloc(tape.frames * 4); let from = 0, held = 0
       for (const event of tape.inputs) {
@@ -142,12 +142,26 @@ try {
       }
       while (from < tape.frames) { pads.writeUInt32LE(held, from * 4); from++ }
       padFile = join(temp, 'pads'); writeFileSync(padFile, pads)
-      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-video-frame-controller-tape'; summary.tapeTickDomain = 'emulator-video-frame'
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-controller-tape'; summary.tapeTickDomain = tape.tickDomain
     }
-    args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
+    if (family === 'ppsspp') {
+      absolute(req.assets, 'assets'); if (!existsSync(join(req.assets, 'flash0'))) throw Error('PPSSPP assets/flash0 is unavailable')
+      summary.assetsIdentity = 'caller-supplied-local-assets'; process.env.KEEL_PSP_ASSETS = req.assets
+      const romSize = statSync(req.rom).size
+      if (romSize > 256 * 1024 * 1024) throw Error('PSP ROM exceeds the 256 MiB temporary-copy limit')
+      const fs = statfsSync(temp)
+      if (fs.bavail * fs.bsize < romSize + 64 * 1024 * 1024) throw Error('insufficient scratch space for PSP ROM')
+      const localRom = join(temp, 'game' + extname(req.rom)); copyFileSync(req.rom, localRom)
+      args = ['--root', temp, '--graphics=software', '--timeout=110', localRom]
+      summary.tickDomain = 'emulator-display-flip'; summary.renderer = 'ppsspp-software'
+      process.env.KEEL_PSP_OUT = temp; process.env.KEEL_PSP_FRAMES = req.at.join(',')
+      if (padFile !== '-') process.env.KEEL_PSP_PADS = padFile
+      else delete process.env.KEEL_PSP_PADS
+      process.env.HOME = temp; process.env.XDG_CONFIG_HOME = temp; process.env.XDG_DATA_HOME = temp
+    } else args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
   }
   else args = [req.rom, temp]
-  const result = spawnSync(req.tester, [...args, ...(family === 'pcsx' ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
+  const result = spawnSync(req.tester, [...args, ...(['pcsx', 'ppsspp'].includes(family) ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
   if (result.error || result.status !== 0) throw Error(`${family} capture failed: ${result.error?.message || result.stderr || `exit ${result.status}`}`)
   const pending = []; let pixels = 0
   for (const tick of req.at) {
