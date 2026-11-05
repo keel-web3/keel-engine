@@ -22,5 +22,5 @@ try {
  assert.equal(large.status,0);assert.equal(JSON.parse(large.stdout).frames.length,128);assert(Buffer.byteLength(large.stdout)>8192);assert(Buffer.byteLength(large.stderr)<=8192)
  const overflow=await runOwned(process.execPath,['-e',`process.stdout.write('x'.repeat(20000));setInterval(()=>{},1000)`],10000,250,{stdoutLimit:10000})
  assert.equal(overflow.error,'structured stdout exceeds limit');assert(Buffer.byteLength(overflow.stderr)<=8192)
- console.log('64/128-frame structured summaries, bounded diagnostics and overflow refusal pass (synthetic)')
+ console.log(`64/128-frame structured summaries, bounded diagnostics and overflow refusal pass (synthetic); direct stdout ${Buffer.byteLength(large.stdout)} bytes, stderr tail ${Buffer.byteLength(large.stderr)} bytes`)
 } finally {rmSync(root,{recursive:true,force:true})}
