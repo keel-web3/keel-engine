@@ -32,7 +32,7 @@ source = source.replace('if (!PSP_IsInited()) {', 'if (!PSP_IsInited()) {\n\t\tf
 source = source.replace('bool passed = RunAutoTest(headlessHost, coreParameter, testOptions);', 'bool passed = RunAutoTest(headlessHost, coreParameter, testOptions); if (!passed && !testOptions.compare) failedTests.push_back(coreParameter.fileToStart.ToString());')
 assets = '\tPath nextPath = exePath;'
 if source.count(assets) != 1: raise SystemExit('pinned assets setup differs')
-source = source.replace(assets, '\tconst char *keelAssets = getenv("KEEL_PSP_ASSETS");\n\tif (keelAssets && *keelAssets) {\n\t\tg_Config.flash0Directory = Path(keelAssets) / "flash0";\n\t\tg_VFS.Register("", new DirectoryReader(Path(keelAssets)));\n\t}\n' + assets)
+source = source.replace(assets, '\tconst char *keelMemstick = getenv("KEEL_PSP_MEMSTICK");\n\tif (!keelMemstick || !*keelMemstick) return 1;\n\tg_Config.memStickDirectory = Path(keelMemstick);\n\tFile::CreateDir(g_Config.memStickDirectory);\n\tCreateSysDirectories();\n\tconst char *keelAssets = getenv("KEEL_PSP_ASSETS");\n\tif (keelAssets && *keelAssets) {\n\t\tg_Config.flash0Directory = Path(keelAssets) / "flash0";\n\t\tg_VFS.Register("", new DirectoryReader(Path(keelAssets)));\n\t}\n' + assets)
 source = source.replace(start, '#include "ppsspp_capture.inc"\n\n' + start)
 source = source.replace(loop, '''\tbool passed = true;
 \tKeelPspCapture keel;
@@ -48,7 +48,7 @@ source = source.replace(next_frame, '''\t\tif (coreState == CORE_NEXTFRAME) {
 \t\t\tif (keel.next == keel.frames.size()) { Core_Stop(); break; }
 \t\t\tif (!keel.setPad()) { fprintf(stderr, "keel-psp: controller tape ended\\n"); passed = false; Core_Stop(); break; }
 \t\t\tcoreState = CORE_RUNNING_CPU;''')
-source = source.replace(main, main + '\n\tif (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-ppsspp-capture@1"); return 0; }')
+source = source.replace(main, main + '\n\tif (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-ppsspp-capture@2"); return 0; }')
 commands = subprocess.check_output(['ninja', '-t', 'commands', 'PPSSPPHeadless'], cwd=build, text=True).splitlines()
 compile_line = next((x for x in commands if ' -o CMakeFiles/PPSSPPHeadless.dir/headless/Headless.cpp.o ' in x), None)
 link_line = next((x for x in reversed(commands) if ' -o PPSSPPHeadless ' in x), None)
