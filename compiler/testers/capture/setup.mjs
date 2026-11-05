@@ -1,0 +1,62 @@
+// Build and probe one opt-in tester against already installed pinned core sources.
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, unlinkSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+const [family, output] = process.argv.slice(2)
+const here = dirname(fileURLToPath(import.meta.url)), home = homedir()
+const result = { schema: 'keel-capture-setup@1', ok: false, family, errors: [] }
+let temp, stage, buildStage
+const choose = (...paths) => process.env.KEEL_CAPTURE_ONLY_ENV === '1' ? (paths[0] && existsSync(paths[0]) ? paths[0] : undefined) : paths.find(p => p && existsSync(p))
+try {
+  if (!['sameboy', 'mgba', 'ares16', 'ares-n64', 'melonds'].includes(family) || !output || !isAbsolute(output) || process.argv.length !== 4) throw Error('usage: node setup.mjs sameboy|mgba|ares16|ares-n64|melonds /absolute/output')
+  let src = family === 'sameboy' ? choose(process.env.KEEL_CAPTURE_SAMEBOY_SOURCE, join(home,'.keel/testers/sameboy-tester/src'))
+    : family === 'mgba' ? choose(process.env.KEEL_CAPTURE_MGBA_SOURCE, join(home,'.keel/testers/mgba-tester/src'), '/root/work/tools/t16/mgba')
+    : family === 'melonds' ? choose(process.env.KEEL_CAPTURE_MELONDS_SOURCE, join(home,'.keel/testers/melonds-tester/src'), '/root/work/tools/melonds')
+    : choose(process.env.KEEL_CAPTURE_ARES_SOURCE, join(home,'.keel/testers/ares16-tester/src'), '/root/work/tools/ares')
+  if (src && family === 'sameboy' && !existsSync(join(src,'build/obj/Core'))) src = undefined
+  if (src && family === 'mgba' && !existsSync(join(src,'build/libmgba.a'))) src = undefined
+  mkdirSync(dirname(output), { recursive: true })
+  if (existsSync(output)) throw Error('output exists; choose a new capture tester path')
+  const disk = statfsSync(dirname(output)), free = Number(disk.bavail) * Number(disk.bsize)
+  const floor = (process.platform === 'darwin' ? 30 : 3) * 1024 ** 3
+  if (free < floor) throw Error(`insufficient free space for capture tester setup: ${free} bytes`)
+  if (!src && ['sameboy','mgba'].includes(family)) {
+    stage = mkdtempSync(join(dirname(output), '.keel-core-'))
+    const pins = family === 'sameboy' ? ['https://github.com/LIJI32/SameBoy/archive/refs/tags/v1.0.4.tar.gz','5786552a51e3d1d26d768eec65485b5e8bebd4dc295fbd6194026edec1b7d474'] : ['https://github.com/mgba-emu/mgba/archive/refs/tags/0.10.5.tar.gz','91d6fbd32abcbdf030d58d3f562de25ebbc9d56040d513ff8e5c19bee9dacf14']
+    const archive = join(stage,'source.tar.gz'); src = join(stage,'src'); mkdirSync(src)
+    const call = (bin,args) => { const p=spawnSync(bin,args,{encoding:'utf8',timeout:900000,maxBuffer:4*1024*1024}); if(p.error || p.status !== 0) throw Error(`${bin} failed: ${p.error?.message || p.stderr.slice(-1200) || p.status}`) }
+    call('curl',['-fsSL',pins[0],'-o',archive])
+    if(createHash('sha256').update(readFileSync(archive)).digest('hex') !== pins[1]) throw Error('pinned emulator source SHA-256 mismatch')
+    call('tar',['-xzf',archive,'-C',src,'--strip-components=1'])
+    if(family === 'sameboy') call('make',['-C',src,'-j2','build/bin/tester/sameboy_tester','CONF=release'])
+    else {
+      call('cmake',['-S',src,'-B',join(src,'build'),'-DBUILD_QT=OFF','-DBUILD_SDL=OFF','-DUSE_DEBUGGERS=OFF','-DBUILD_GL=OFF','-DBUILD_GLES2=OFF','-DBUILD_GLES3=OFF','-DM_CORE_GB=OFF','-DBUILD_STATIC=ON'])
+      call('cmake',['--build',join(src,'build'),'--parallel','2'])
+    }
+    result.sourceArchive = 'sha256:' + pins[1]
+  }
+  if (!src) throw Error(`pinned ${family} source/core build is unavailable; set KEEL_CAPTURE_${family === 'melonds' ? 'MELONDS' : 'ARES'}_SOURCE to its installed source directory`)
+  let command, args
+  buildStage = mkdtempSync(join(dirname(output), '.keel-tester-'))
+  temp = join(buildStage, 'tester')
+  if (family === 'sameboy' || family === 'mgba') {
+    command = join(here, 'build-family.sh'); args = [family, src, temp]
+  } else if (family === 'ares16') {
+    const obj = choose(process.env.KEEL_CAPTURE_ARES16_OBJECTS, join(home,'.keel/testers/ares16-tester/obj'), '/root/work/tools/t16/ares16')
+    if (!obj) throw Error('ares16 core objects are unavailable; set KEEL_CAPTURE_ARES16_OBJECTS')
+    command = join(here,'build-ares16.sh'); args = [src,obj,temp]
+  } else if (family === 'melonds') { command = join(here,'build-melonds.sh'); args = [src,temp] }
+  else { command = join(here,'build-ares-n64.sh'); args = [src,temp] }
+  const built = spawnSync('sh', [command,...args], { encoding:'utf8', timeout:300000, maxBuffer:1024*1024 })
+  if (built.error || built.status !== 0) throw Error(`build failed: ${built.error?.message || built.stderr.slice(-2000) || built.status}`)
+  const probe = spawnSync(temp,['--keel-capture-version'],{encoding:'utf8',timeout:5000,maxBuffer:4096})
+  if (probe.error || probe.status !== 0 || probe.stdout.trim() !== `keel-${family}-capture@${['mgba', 'ares16', 'ares-n64', 'melonds'].includes(family) ? 2 : 1}`) throw Error('new tester failed its version probe')
+  linkSync(temp,output); unlinkSync(temp); temp = undefined
+  result.ok = true; result.tester = resolve(output); result.coreSource = stage ? 'temporary verified source' : resolve(src); result.version = probe.stdout.trim()
+} catch (e) { result.errors.push(e.message) }
+finally { if (buildStage) rmSync(buildStage,{recursive:true,force:true}); if (stage) rmSync(stage,{recursive:true,force:true}) }
+process.stdout.write(JSON.stringify(result)+'\n')
+if (!result.ok) process.exitCode = 1

@@ -51,7 +51,7 @@ for (const target of ['gb', 'gbc', 'gba', 'snes']) {
     scratch:join(root,'scratch'), output:join(root,'tape proof'), at:[0,300,360], width:160, height:144, tape}
   const a=run(req,true), b=run({...req, output:join(root,'tape repeat')},true)
   assert.deepEqual(a.frames.map(f=>digest(f.path)),b.frames.map(f=>digest(f.path)))
-  assert.equal(a.inputIdentity,'rom-sha256-and-entry'); assert.equal(a.tapeTickDomain,'game-input-read')
+  assert.equal(a.inputIdentity,'rom-sha256-and-entry-path'); assert.equal(a.tapeTickDomain,'game-input-read')
   const plain=run({...req,tape:undefined,output:join(root,'tape no input')},true)
   assert.notEqual(digest(a.frames[2].path),digest(plain.frames[2].path),'recorded input must change the actual picture')
   const bad = JSON.parse(readFileSync(tape,'utf8')); bad.rom='sha256:'+'0'.repeat(64)
