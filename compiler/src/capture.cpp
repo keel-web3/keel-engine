@@ -286,9 +286,9 @@ int run_capture(int argc, char** argv) {
   const std::string target = opts.count("--target") ? opts["--target"] : "native";
   const bool browser = target == "browser" || target == "web";
   const bool ares = target == "nes" || target == "sms" || target == "gg";
-  const bool tester_route = target == "gb" || target == "gbc" || target == "gba";
+  const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "snes";
   if (target != "native" && !browser && !ares && !tester_route)
-    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc and gba");
+    return fail("unsupported capture target: " + target + "; supported targets are native, browser, web, nes, sms, gg, gb, gbc, gba and snes");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -309,8 +309,8 @@ int run_capture(int argc, char** argv) {
     return fail("scripted input and seed are not supported by this tester route");
   if (tester_route && (opts.count("--camera") || opts.count("--object")))
     return fail("camera and object capture are not supported by this tester route");
-  if (target == "gba" && (opts.count("--tape") || opts.count("--replay")))
-    return fail("tape is not supported by the GBA tester route");
+  if ((target == "gba" || target == "snes") && (opts.count("--tape") || opts.count("--replay")))
+    return fail("tape is not supported by this tester route");
   if ((opts.count("--tape") + opts.count("--replay") + opts.count("--input")) > 1)
     return fail("choose one of --tape, --replay and --input");
   if (opts.count("--camera") && opts.count("--object"))
@@ -479,10 +479,12 @@ int run_capture(int argc, char** argv) {
       return fail("T04 capture dispatcher is not installed");
     const char* configured = std::getenv("KEEL_CAPTURE_TESTERS_DIR");
     const fs::path tester_dir = configured && *configured ? fs::path(configured) : tools_folder() / "capture-testers";
-    fs::path tester = fs::absolute(tester_dir / (target == "gba" ? "mgba_capture" : "sameboy_capture"), ec);
+    const char* tester_name = target == "gba" ? "mgba_capture" :
+                              target == "snes" ? "ares16_capture" : "sameboy_capture";
+    fs::path tester = fs::absolute(tester_dir / tester_name, ec);
     if (ec || !fs::is_regular_file(tester) || access(tester.c_str(), X_OK) != 0)
       return fail("opt-in capture tester is not installed; set KEEL_CAPTURE_TESTERS_DIR");
-    if (target != "gba") {
+    if (target == "gb" || target == "gbc") {
       fs::path boot = fs::absolute(testers_folder() / "sameboy" / (target == "gb" ? "dmg_boot.bin" : "cgb_boot.bin"), ec);
       if (ec || !fs::is_regular_file(boot))
         return fail("owner-local SameBoy boot file is missing under KEEL_TESTERS_DIR/sameboy");
@@ -500,7 +502,7 @@ int run_capture(int argc, char** argv) {
     build.json = true;
     int code = 0;
     std::string diagnostics;
-    if (!capture_build_output([&] { return target == "gba" ? run_build_tiles16(build) : run_build_target(build); }, code, diagnostics))
+    if (!capture_build_output([&] { return target == "gba" || target == "snes" ? run_build_tiles16(build) : run_build_target(build); }, code, diagnostics))
       return fail("cannot collect console build diagnostics");
     JsonValue result;
     if (!parse_json(diagnostics, result) || code) {
