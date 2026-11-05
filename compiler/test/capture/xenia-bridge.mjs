@@ -1,0 +1,110 @@
+// WSL bridge regression against a retained real Molten XEX and Windows D3D12 core.
+import { strict as assert } from 'node:assert'
+import { createHash } from 'node:crypto'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+
+const [bridge, entry, rom] = process.argv.slice(2).map(x => resolve(x))
+const keep = process.env.T02_XENIA_EVIDENCE
+const root = keep ? resolve(keep) : mkdtempSync(join(tmpdir(), 'xenia bridge '))
+const stage = process.env.KEEL_CAPTURE_XENIA_WINDOWS_STAGE
+mkdirSync(root, { recursive: true }); mkdirSync(join(root, 'scratch'), { recursive: true })
+const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex')
+const base = { schema: 'molten-capture-request@1', target: 'xbox360', exact: false, entry, rom,
+  tester: '/unused', scratch: join(root, 'scratch'), at: [0, 10, 11], expectedSource: hash(entry), expectedRom: hash(rom) }
+const delay = ms => new Promise(r => setTimeout(r, ms))
+function request(name, patch = {}) {
+  const path = join(root, name + '.request.json'), summary = join(root, name + '.summary.json')
+  writeFileSync(path, JSON.stringify({ ...base, output: join(root, name), ...patch }))
+  return { path, summary }
+}
+async function run(name, patch = {}, env = {}) {
+  const { path, summary } = request(name, patch)
+  const child = spawn(process.execPath, [bridge, path, summary], { env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'] })
+  let stderr = ''; child.stderr.on('data', data => { stderr = (stderr + data).slice(-65536) })
+  const status = await new Promise((r, reject) => { child.once('error', reject); child.once('close', r) })
+  writeFileSync(join(root, name + '.stderr'), stderr)
+  const result = JSON.parse(readFileSync(summary, 'utf8'))
+  assert.deepEqual(readdirSync(stage), [], `${name}: Windows stage remains`)
+  return { status, result }
+}
+async function interrupted(name, signal, patch = {}) {
+  const { path, summary } = request(name, { at: [1000000], ...patch })
+  const child = spawn(process.execPath, [bridge, path, summary], { stdio: 'ignore' })
+  let pids = []
+  for (let i = 0; i < 300; i++) {
+    await delay(100)
+    for (const dir of readdirSync(stage)) {
+      const file = join(stage, dir, 'job-pids.json')
+      try { pids = JSON.parse(readFileSync(file, 'utf8')) } catch {}
+    }
+    if (pids.length >= 3) break
+  }
+  assert.ok(pids.length >= 3, `${name}: actual Windows process tree did not start`)
+  child.kill(signal)
+  await new Promise(r => child.once('close', r))
+  for (let i = 0; i < 200 && readdirSync(stage).length; i++) await delay(100)
+  assert.deepEqual(readdirSync(stage), [], `${name}: Windows staging remains`)
+  for (const pid of pids) {
+    const task = spawnSync('/mnt/c/Windows/System32/tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 10000 })
+    assert.doesNotMatch(task.stdout, new RegExp(`"${pid}"`), `${name}: owned Windows PID ${pid} remains`)
+  }
+  if (signal !== 'SIGKILL') assert.equal(JSON.parse(readFileSync(summary, 'utf8')).ok, false)
+  writeFileSync(join(root, name + '.pids.json'), JSON.stringify(pids))
+}
+async function earlyKill() {
+  const { path, summary } = request('early-killed', { at: [1000000] })
+  const child = spawn(process.execPath, [bridge, path, summary], { stdio: 'ignore' })
+  let seen = false
+  for (let i = 0; i < 500; i++) {
+    await delay(10)
+    if (readdirSync(stage).length) { seen = true; break }
+  }
+  assert.ok(seen, 'startup stage did not appear')
+  child.kill('SIGKILL')
+  await new Promise(r => child.once('close', r))
+  for (let i = 0; i < 200 && readdirSync(stage).length; i++) await delay(100)
+  assert.deepEqual(readdirSync(stage), [], 'startup stage remains after caller death')
+}
+try {
+  assert.deepEqual(readdirSync(stage), [])
+  const real = await run('real')
+  assert.equal(real.status, 0, JSON.stringify(real.result.errors)); assert.equal(real.result.ok, true)
+  assert.equal(real.result.renderer, 'xenia-d3d12-guest-texture'); assert.equal(real.result.tickDomain, 'xenia-d3d12-guest-presentation')
+  assert.deepEqual(real.result.frames.map(f => f.tick), [0, 10, 11])
+  for (const frame of real.result.frames) {
+    assert.equal(frame.width, 1280); assert.equal(frame.height, 720)
+    assert.equal(readFileSync(frame.path).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  }
+  for (const [name, patch, detail] of [
+    ['source', { expectedSource: 'bad' }, /source identity/], ['rom', { expectedRom: 'bad' }, /ROM identity/],
+    ['exact', { exact: true }, /exact/], ['input', { input: '/bad' }, /unsupported xenia request field/],
+    ['tape', { tape: '/bad' }, /unsupported xenia request field/], ['camera', { camera: 'x' }, /unsupported xenia request field/],
+    ['seed', { seed: 1 }, /unsupported xenia request field/], ['size', { width: 1, height: 1 }, /requested/]
+  ]) {
+    const result = await run(name, patch)
+    assert.notEqual(result.status, 0, name); assert.equal(result.result.ok, false); assert.match(result.result.errors[0], detail)
+  }
+  const original = hash(real.result.frames[0].path)
+  const collision = await run('collision', { output: join(root, 'real'), at: [0] })
+  assert.notEqual(collision.status, 0); assert.match(collision.result.errors[0], /already exists/)
+  assert.equal(hash(real.result.frames[0].path), original)
+  const fake = mkdtempSync(join(dirname(stage), 'keel-xenia-test-'))
+  try {
+    const core = join(fake, 'bad.exe'); writeFileSync(core, 'not a Windows executable')
+    writeFileSync(core + '.json', JSON.stringify({ schema: 'keel-xenia-capture@1', source: '93694643967809a787c450a8683ff51e4085f033', sha256: hash(core) }))
+    const win = spawnSync('wslpath', ['-w', core], { encoding: 'utf8' })
+    assert.equal(win.status, 0)
+    const failed = await run('child-failure', { at: [0] }, { KEEL_CAPTURE_XENIA_WINDOWS_CORE: win.stdout.trim() })
+    assert.notEqual(failed.status, 0); assert.equal(failed.result.ok, false); assert.match(failed.result.errors[0], /xenia capture failed/)
+  } finally { rmSync(fake, { recursive: true, force: true }) }
+  const timeout = await run('timeout', { at: [1000000] }, { KEEL_CAPTURE_XENIA_BRIDGE_TIMEOUT_MS: '1000' })
+  assert.notEqual(timeout.status, 0); assert.match(timeout.result.errors[0], /timed out/)
+  await interrupted('term', 'SIGTERM')
+  await interrupted('killed', 'SIGKILL')
+  await earlyKill()
+  console.log('Real Xenia bridge, structured refusals, timeout and owned Windows job cleanup pass')
+  console.log(JSON.stringify({ rom: real.result.rom, tester: real.result.tester, frames: real.result.frames.map(f => hash(f.path)) }))
+} finally { if (!keep) rmSync(root, { recursive: true, force: true }) }
