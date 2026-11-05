@@ -55,12 +55,24 @@ with tempfile.TemporaryDirectory(prefix='keel-cemu-',dir=out.parent) as temp:
  args[args.index('src/CMakeFiles/CemuBin.dir/main.cpp.o')]=str(objs['main'])
  args[args.index('-o')+1]=str(out)
  idx=args.index('src/Cafe/libCemuCafe.a');args[idx:idx]=[str(objs['renderer']),str(objs['canvas']),str(objs['system']),str(proto/'egl.o')]
+ # Keep the build's library search paths for linking and dependency discovery,
+ # while the published executable uses only its adjacent runtime bundle.
+ library_dirs=[]
+ for i,arg in enumerate(args):
+  if arg == '-L': library_dirs.append(args[i+1])
+  elif arg.startswith('-L'): library_dirs.append(arg[2:])
+  elif arg.startswith('-Wl,-rpath,'): library_dirs.extend(arg[len('-Wl,-rpath,'):].split(':'))
+  elif pathlib.Path(arg).is_absolute() and '.so' in pathlib.Path(arg).name: library_dirs.append(str(pathlib.Path(arg).parent))
+ library_dirs=list(dict.fromkeys(p for p in library_dirs if p and pathlib.Path(p).is_dir()))
  args = [a for a in args if not a.startswith('-Wl,-rpath,')]
  args += ['-Wl,--disable-new-dtags', '-Wl,-rpath,$ORIGIN/'+final_name+'.libs', '-lEGL']
+ if library_dirs: args.append('-Wl,-rpath-link,'+':'.join(library_dirs))
  subprocess.run(args,cwd=build,check=True)
  # Bundle only non-system shared libraries from the existing capture build.
  libs=out.parent/(final_name+'.libs'); libs.mkdir()
- found=subprocess.check_output(['ldd',str(out)],text=True,env=os.environ.copy())
+ dependency_env=os.environ.copy()
+ dependency_env['LD_LIBRARY_PATH']=':'.join(library_dirs)
+ found=subprocess.check_output(['ldd',str(out)],text=True,env=dependency_env)
  if 'not found' in found: raise SystemExit('Cemu runtime dependency missing: '+found)
  for line in found.splitlines():
   fields=line.split()
