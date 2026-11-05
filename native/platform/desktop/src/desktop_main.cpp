@@ -1032,9 +1032,17 @@ int main(int argc, char** argv) {
   };
   const auto open_tape = [&](const std::string& file) -> std::string {
     if (!recording) return "recording is off: `record on`, then open it";
+    std::error_code ec;
+    const auto size = fs::file_size(file, ec);
+    if (ec) return "it can't be read";
+    if (size > keel_tape::max_bytes * 3) return "the tape exceeds the size limit";
     std::ifstream in(file, std::ios::binary);
     if (!in) return "it can't be read";
-    return read_tape(in, true);
+    std::string text(std::size_t(size), '\0');
+    if (size && !in.read(text.data(), std::streamsize(size))) return "the tape changed while reading";
+    if (in.peek() != std::char_traits<char>::eof() || in.bad()) return "the tape changed while reading";
+    std::istringstream lines(text);
+    return read_tape(lines, true);
   };
 #else
   const auto read_tape = [&](std::istream& in) -> std::string {

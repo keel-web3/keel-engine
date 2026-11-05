@@ -122,7 +122,18 @@ class Context {
 #ifndef __APPLE__
 Context::GetProc Context::get_proc = nullptr;
 #endif
-std::string read_file(const fs::path& p) { std::ifstream in(p, std::ios::binary); if (!in) throw std::runtime_error("cannot read " + p.string()); return {std::istreambuf_iterator<char>(in), {}}; }
+std::string read_file(const fs::path& p, std::size_t limit = keel_tape::max_bytes) {
+  std::error_code ec;
+  const auto size = fs::file_size(p, ec);
+  if (ec) throw std::runtime_error("cannot read " + p.string());
+  if (size > limit) throw std::runtime_error("input file exceeds the size limit: " + p.string());
+  std::ifstream in(p, std::ios::binary);
+  if (!in) throw std::runtime_error("cannot read " + p.string());
+  std::string text(std::size_t(size), '\0');
+  if (size && !in.read(text.data(), std::streamsize(size))) throw std::runtime_error("input file changed while reading: " + p.string());
+  if (in.peek() != std::char_traits<char>::eof() || in.bad()) throw std::runtime_error("input file changed while reading: " + p.string());
+  return text;
+}
 void write_file(const fs::path& p, const std::string& s) {
   std::string why;
   if (!write_atomic(p, s, why)) throw std::runtime_error("cannot write " + p.string() + ": " + why);
@@ -156,8 +167,12 @@ int main(int argc, char** argv) {
     std::string camera_name, object_name;
     if (const auto* camera = req.find("camera")) { camera_name = camera->as_string(); if (camera_name.empty()) throw std::runtime_error("camera name is empty"); }
     if (const auto* object = req.find("object")) { object_name = object->as_string(); if (object_name.empty()) throw std::runtime_error("object id is empty"); }
-    std::vector<int> ticks; for (const auto& v : req["at"].as_array()) { int n = integer(v, 1000000, "tick"); if (!ticks.empty() && n <= ticks.back()) throw std::runtime_error("ticks must be sorted and unique"); ticks.push_back(n); }
+    std::vector<int> ticks; for (const auto& v : req["at"].as_array()) {
+      if (ticks.size() == 1000) throw std::runtime_error("at most 1000 frames are allowed");
+      int n = integer(v, 1000000, "tick"); if (!ticks.empty() && n <= ticks.back()) throw std::runtime_error("ticks must be sorted and unique"); ticks.push_back(n);
+    }
     if (ticks.empty()) throw std::runtime_error("at must contain at least one tick");
+    if (std::uint64_t(w) * std::uint64_t(h) * ticks.size() > 268435456ull) throw std::runtime_error("capture exceeds the 268435456 pixel frame budget");
     std::string replay, fresh_start;
     bool scripted = false, taped = false;
     keel_tape::Tape tape;
@@ -165,8 +180,10 @@ int main(int argc, char** argv) {
     if (const auto* tape_path = req.find("tape")) {
       const fs::path path(tape_path->as_string());
       if (!path.is_absolute()) throw std::runtime_error("tape path must be absolute");
-      std::ifstream in(path, std::ios::binary);
-      if (!in) throw std::runtime_error("cannot read tape " + path.string());
+      std::string text;
+      try { text = read_file(path, keel_tape::max_bytes * 3); }
+      catch (const std::exception& e) { throw std::runtime_error("tape: " + std::string(e.what())); }
+      std::istringstream in(text);
       if (const std::string why = keel_tape::read(in, tape); !why.empty()) throw std::runtime_error(why);
       if (source.empty() || tape.source != source) throw std::runtime_error("tape source digest does not match this build (including its built level)");
       summary.set("tapeRenderSourceIdentity", tape.render.empty() ? "unavailable" : tape.render);
@@ -178,6 +195,7 @@ int main(int argc, char** argv) {
       }
       for (const auto& [tick, taps] : tape.taps) for (const auto& tap : taps)
         if (!tap.width || !tap.height) throw std::runtime_error("tape has a tap without its original picture size; its replay is unsupported");
+        else if (tap.width > 4096 || tap.height > 4096) throw std::runtime_error("tape tap picture exceeds the 4096 dimension limit");
       std::string start = "[]";
       if (tape.has_start) start = tape.start;
       else {
