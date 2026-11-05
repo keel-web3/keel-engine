@@ -53,10 +53,41 @@ int main() {
   shadowed.bloom = 2;
   auto [with_effects, effect_image] = make(draw, shadowed, why);
   require(with_effects, "shadow and bloom pass fails");
+
+  RoleLook front_role = role;
+  front_role.hue = 20;
+  LayerPaint front_paint(1);
+  front_paint[0] = SlotPaint{front_role};
+  auto front = draw;
+  front.look = looks.add(front_paint);
+  front.matrix[14] = -1;
+  const auto layered = [&](double fade, bool invert) {
+    front.fade = fade;
+    front.fade_invert = invert;
+    exact::Image image(32, 24);
+    const bool drawn = exact::mesh_scene(image, camera, right, up, forward, style, {draw, front}, meshes, looks, why);
+    require(drawn, why.c_str());
+    return image;
+  };
+  const auto background = layered(0, false), opaque = layered(1, false);
+  const auto faded = layered(.5, false), inverted = layered(.5, true), repeated_fade = layered(.5, false);
+  require(faded.rgba == repeated_fade.rgba && faded.depth == repeated_fade.depth, "fade does not repeat");
+  int foreground = 0, behind = 0;
+  for (std::size_t i = 0; i < faded.depth.size(); ++i) {
+    if (background.depth[i] == opaque.depth[i]) continue;
+    const bool shows_front = faded.depth[i] == opaque.depth[i];
+    require(shows_front || faded.depth[i] == background.depth[i], "fade has the wrong depth");
+    require(inverted.depth[i] == (shows_front ? background.depth[i] : opaque.depth[i]), "inverted fade does not complement fade");
+    const auto& expected = shows_front ? opaque.rgba : background.rgba;
+    for (std::size_t c = 0; c < 4; ++c)
+      require(faded.rgba[i * 4 + c] == expected[i * 4 + c], "fade has the wrong colour");
+    shows_front ? ++foreground : ++behind;
+  }
+  require(foreground > 0 && behind > 0, "fade does not show both layers");
   auto unsupported = draw;
-  unsupported.fade = .5;
+  unsupported.wipe = std::array<double, 2>{.5, 0};
   why.clear();
-  require(!make(unsupported, style, why).first && why.find("fade") != std::string::npos, "fade is silently accepted");
+  require(!make(unsupported, style, why).first && why.find("wipe") != std::string::npos, "wipe is silently accepted");
   auto unknown_shadow = style;
   unknown_shadow.shadows = gpu::ShadowStyle{};
   why.clear();
@@ -64,5 +95,6 @@ int main() {
   meshes[0].attrs[1] = .5f;
   why.clear();
   require(!make(draw, style, why).first && why.find("surface-coordinate") != std::string::npos, "surface material is silently accepted");
-  std::cout << "exact real mesh, repeat, shadow/bloom and unsupported features pass: " << sha256_hex(first.rgba) << '\n';
+  std::cout << "exact real mesh, repeat, shadow/bloom, fade and unsupported features pass: " << sha256_hex(first.rgba)
+            << " fade " << sha256_hex(faded.rgba) << '\n';
 }

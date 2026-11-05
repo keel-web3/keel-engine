@@ -96,8 +96,8 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
       return false;
     }
     const auto& mesh = found->second;
-    if (draw.look < 0 || draw.look >= table.count() || !std::isfinite(draw.light) || mesh.indices.size() % 3 != 0) {
-      why = "invalid mesh look, light or triangle indices";
+    if (draw.look < 0 || draw.look >= table.count() || !std::isfinite(draw.light) || !std::isfinite(draw.fade) || mesh.indices.size() % 3 != 0) {
+      why = "invalid mesh look, light, fade or triangle indices";
       return false;
     }
     const std::size_t vertices = mesh.positions.size() / 3;
@@ -163,6 +163,7 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
     shadow_camera = Camera{size, size, size * shadow_distance / (2 * reach), 0.5};
     shadow = std::make_unique<Image>(size, size);
     for (const auto& draw : draws) {
+      if (draw.fade <= 0) continue;
       const auto it = meshes.find(draw.mesh);
       if (it == meshes.end()) {
         why = "mesh bytes are unavailable to the exact renderer";
@@ -203,6 +204,7 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
     }
   }
   for (const auto& draw : draws) {
+    if (draw.fade <= 0) continue;
     const auto it = meshes.find(draw.mesh);
     if (it == meshes.end()) {
       why = "mesh bytes are unavailable to the exact renderer";
@@ -227,11 +229,24 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
       why = "facade or body-space mesh shaders are not supported by the exact renderer";
       return false;
     }
-    if (draw.fade != 1 || draw.wipe || draw.chunk != 1 || draw.range || draw.flash != 0 || draw.fade_invert || draw.anchor || draw.owner != 0 || draw.seam != 0 || draw.marked ||
+    if (draw.wipe || draw.chunk != 1 || draw.range || draw.flash != 0 || draw.anchor || draw.owner != 0 || draw.seam != 0 || draw.marked ||
         draw.snow != 1) {
-      why = "fade, wipe, chunk, range, flash or per-object effects are not supported by the exact renderer";
+      why = "wipe, chunk, range, flash or per-object effects are not supported by the exact renderer";
       return false;
     }
+    // A faded draw uses the same screen-door pattern as MeshPass. Draw into its
+    // own depth so discarded pixels cannot hide the geometry behind them.
+    std::unique_ptr<Image> faded;
+    if (draw.fade < 0.999) {
+      faded = std::make_unique<Image>(image.width, image.height);
+      faded->depth = image.depth;
+    }
+    static constexpr int bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    const auto keeps = [&](int x, int y) {
+      const double threshold = (bayer[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0;
+      return draw.fade_invert ? threshold >= 1 - draw.fade : threshold < draw.fade;
+    };
+    Image& target = faded ? *faded : image;
     for (std::size_t k = 0; k < vertices; ++k)
       if (mesh.attrs[k * 4 + 1] != 0 || mesh.attrs[k * 4 + 2] != 0) {
         why = "surface-coordinate materials are not supported by the exact renderer";
@@ -272,6 +287,7 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
       }
       const Corner tri[3] = {points[a], points[b], points[c]};
       const auto shade = [&](int x, int y, const Pixel& pixel, std::uint8_t*) {
+        if (faded && !keeps(x, y)) return;
         V3 n = unit({double(pixel.a[0]) / 256, double(pixel.a[1]) / 256, double(pixel.a[2]) / 256});
         if (dot(n, forward) > 0)
           for (double& v : n) v = -v;
@@ -316,10 +332,14 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
           for (int k = 0; k < 3; ++k) emission[at][std::size_t(k)] = std::uint8_t(std::clamp(int(bloom[k] * bloom[3] * 255 + 0.5f), 0, 255));
         }
       };
-      draw_triangle(image, camera, tri, 3, shade);
+      draw_triangle(target, camera, tri, 3, shade);
       const Corner reverse[3] = {tri[0], tri[2], tri[1]};
-      draw_triangle(image, camera, reverse, 3, shade);
+      draw_triangle(target, camera, reverse, 3, shade);
     }
+    if (faded)
+      for (int y = 0; y < image.height; ++y)
+        for (int x = 0; x < image.width; ++x)
+          if (keeps(x, y)) image.depth[std::size_t(y) * image.width + x] = faded->depth[std::size_t(y) * image.width + x];
     used.insert(draw.look);
   }
   const PortraitTextures textures = textures_of(table);
