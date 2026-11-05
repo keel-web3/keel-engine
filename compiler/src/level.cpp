@@ -2437,7 +2437,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       return nullptr;
     }
     if (g->gen.empty() || g->gen.find(':') != std::string::npos) {
-      fail("generator " + id + " is the catalog's " + g->gen + ": lock and burn work on a generator of the game's own kinds");
+      fail("generator " + id + " is the catalog's " + g->gen + ": lock and bake work on a generator of the game's own kinds");
       return nullptr;
     }
     return g;
@@ -2497,8 +2497,8 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     // placed and made at run time, never baked. Dynamic has nothing to add: an unburned one draws per seed already.
     if (!known({"op", "mode", "id"})) return;
     LevelGen* g = catalog_gen();
-    if (text_field(op, "mode") != "static") return fail("generator " + id + " is the catalog's " + g->gen + ": it burns static (its seed fixed as it draws now); unburned, it draws per seed already");
-    if (g->from.kind != LJ::Null) return fail("generator " + id + " is burned already");
+    if (text_field(op, "mode") != "static") return fail("generator " + id + " is the catalog's " + g->gen + ": it bakes static (its seed fixed as it draws now); unbaked, it draws per seed already");
+    if (g->from.kind != LJ::Null) return fail("generator " + id + " is baked already");
     const LJ scene = g->locked.kind == LJ::Obj ? *g->locked.find("seed") : level.seed;
     const uint32_t own = uint32_t(std::strtoull(g->seed.text.c_str(), nullptr, 10));
     const uint32_t drawn = scene.kind == LJ::Num ? mol_scene::mix(mol_scene::mix(uint32_t(std::strtoull(scene.text.c_str(), nullptr, 10)), mol_scene::fnv(id)), own) : mol_scene::mix(mol_scene::fnv(id), own);
@@ -2622,7 +2622,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
   if (name == "bake" || name == "burn") {
     if (!known({"op", "mode", "id", "kind", "key", "spawn"})) return;
     const std::string mode = text_field(op, "mode");
-    if (mode != "static" && mode != "dynamic") return fail("burn takes \"mode\": static (placed where it is now, with these values, on every seed) or dynamic (placed with these values, at a spot its spawn rule finds per seed)");
+    if (mode != "static" && mode != "dynamic") return fail("bake takes \"mode\": static (placed where it is now, with these values, on every seed) or dynamic (placed with these values, at a spot its spawn rule finds per seed)");
     const bool fixed = mode == "static";
     // The level's seed, or null: what a burned thing was made with, beside its generator and the solver's version.
     auto from = [&](const std::string& gen, const std::string& gid, const LJ& k) {
@@ -2635,7 +2635,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       return obj(f);
     };
     if (on_gen) {
-      if (field(op, "kind") != nullptr || field(op, "spawn") != nullptr) return fail("burn names a generator by \"id\" (and one row's \"key\"), or a placed thing by \"kind\" and \"key\"");
+      if (field(op, "kind") != nullptr || field(op, "spawn") != nullptr) return fail("bake names a generator by \"id\" (and one row's \"key\"), or a placed thing by \"kind\" and \"key\"");
       LevelGen* g = kind_gen();
       if (g == nullptr) return;
       auto [k0, k1] = key_range(*g);
@@ -2679,14 +2679,14 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       e.inverse = undo.size() == 1 ? undo[0] : obj({{"op", str("batch")}, {"ops", arr(undo)}});
       return;
     }
-    if (kind == nullptr || key == nullptr) return fail("burn names a generator by \"id\", or a placed thing by \"kind\" and \"key\"");
+    if (kind == nullptr || key == nullptr) return fail("bake names a generator by \"id\", or a placed thing by \"kind\" and \"key\"");
     LevelThing* t = find_thing();
     if (t == nullptr) return fail("there's no " + kind->text + " " + write_lj(*key) + " placed");
     const std::string who = t->kind + " " + t->key.text;
     const LJ before_burn = thing_object(*t);
     if (fixed) {
-      if (field(op, "spawn") != nullptr) return fail("a static burn has no spawn rule: it stays where it is now");
-      if (t->spawn.kind == LJ::Null) return fail(who + " is placed where it is already: a static burn fixes a spawned thing");
+      if (field(op, "spawn") != nullptr) return fail("a static bake has no spawn rule: it stays where it is now");
+      if (t->spawn.kind == LJ::Null) return fail(who + " is placed where it is already: a static bake fixes a spawned thing");
       LJ now;
       if (!made_or_fail(who, now)) return;
       t->at = *now.find("at");
@@ -2695,7 +2695,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       t->from = from(t->from.find("gen") != nullptr ? t->from.find("gen")->text : "", t->from.find("id") != nullptr ? t->from.find("id")->text : "", t->key);
     } else {
       const LJ* rule = field(op, "spawn");
-      if (rule == nullptr || rule->kind != LJ::Obj) return fail("a dynamic burn of a placed thing takes its \"spawn\" rule: {\"region\"}, {\"anchor\": {\"kind\", \"key\"}, \"radius\" or \"offset\"}, {\"point\", \"radius\"} or {\"player\", \"radius\"}, with \"apart\"");
+      if (rule == nullptr || rule->kind != LJ::Obj) return fail("a dynamic bake of a placed thing takes its \"spawn\" rule: {\"region\"}, {\"anchor\": {\"kind\", \"key\"}, \"radius\" or \"offset\"}, {\"point\", \"radius\"} or {\"player\", \"radius\"}, with \"apart\"");
       t->spawn = *rule;
       sort_fields(t->spawn.fields);
       t->at = LJ{};
@@ -2920,7 +2920,7 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
     if (t.empty()) return "";
     std::string r = w.size() == 4 ? rule(w[3]) : "";
     if (w.size() == 4 && r.empty()) return "";
-    return "{\"op\": \"burn\", \"mode\": \"" + w[2] + "\", " + t + (r.empty() ? "" : ", \"spawn\": " + r) + "}";
+    return "{\"op\": \"" + verb + "\", \"mode\": \"" + w[2] + "\", " + t + (r.empty() ? "" : ", \"spawn\": " + r) + "}";
   }
   if (verb == "spawn" && w.size() == 3) {
     std::string t = target(w[1]);

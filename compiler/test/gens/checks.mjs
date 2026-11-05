@@ -19,14 +19,23 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   const canon = readFileSync(level, 'utf8')
   const edit = (op, file = 'field.level.json') => json(run('level', 'edit', file, ...(typeof op === 'string' ? op.split(' ') : [JSON.stringify(op)]), '--entry', 'field.mol', '--json'))
 
-  for (const form of ['json', 'short']) {
-    const results = []
-    for (const op of ['burn', 'bake']) {
-      writeFileSync(level, canon)
-      const result = edit(form === 'json' ? { op, id: 'creek_bridges', mode: 'static' } : `${op} gen:creek_bridges static`)
-      results.push({ result, saved: readFileSync(level, 'utf8') })
+  const kindLevel = JSON.parse(canon)
+  kindLevel.gens.push({ id: 'crates', gen: 'Crate', seed: 3, count: 2, key: 10, region: 'wood', params: {} })
+  for (const [target, mode] of [['catalog', 'static'], ['row', 'static'], ['row', 'dynamic']]) {
+    for (const form of ['json', 'short']) {
+      const results = []
+      for (const op of ['burn', 'bake']) {
+        writeFileSync(level, target === 'catalog' ? canon : JSON.stringify(kindLevel, null, 2) + '\n')
+        const id = target === 'catalog' ? 'creek_bridges' : 'crates'
+        const key = target === 'row' ? 10 : undefined
+        const result = edit(form === 'json' ? { op, id, mode, ...(key === undefined ? {} : { key }) } : `${op} gen:${id}${key === undefined ? '' : ':' + key} ${mode}`)
+        const echo = result?.op?.op
+        if (result?.op) result.op.op = 'alias'
+        results.push({ echo, result, saved: readFileSync(level, 'utf8') })
+      }
+      const [burn, bake] = results
+      check(`gens: ${target} ${mode} ${form} bake matches burn`, burn.echo === 'burn' && bake.echo === 'bake' && burn.result?.ok === true && JSON.stringify(burn.result) === JSON.stringify(bake.result) && burn.saved === bake.saved, JSON.stringify(results))
     }
-    check(`gens: ${form} bake matches burn`, results[0].result?.ok === true && JSON.stringify(results[0]) === JSON.stringify(results[1]), JSON.stringify(results))
   }
   writeFileSync(level, canon)
 
