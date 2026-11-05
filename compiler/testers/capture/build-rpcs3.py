@@ -48,11 +48,27 @@ with tempfile.TemporaryDirectory(prefix='keel-rpcs3-',dir=out.parent) as temp:
  args[args.index('rpcs3/CMakeFiles/rpcs3.dir/main.cpp.o')]=str(objects['main'])
  args[args.index('-o')+1]=str(out); i=args.index('rpcs3/librpcs3_lib.a')
  args[i:i]=[str(objects[n]) for n in ('headless','present','system')]
+ # Reuse the pinned build's search paths without retaining them in the
+ # published binary or relying on the caller's library environment.
+ library_dirs=[]
+ for i,arg in enumerate(args):
+  if arg == '-L': library_dirs.append(args[i+1])
+  elif arg.startswith('-L'): library_dirs.append(arg[2:])
+  elif arg.startswith('-Wl,-rpath,'): library_dirs.extend(arg[len('-Wl,-rpath,'):].split(':'))
+  elif pathlib.Path(arg).is_absolute() and '.so' in pathlib.Path(arg).name: library_dirs.append(str(pathlib.Path(arg).parent))
+ for line in cache:
+  if line.startswith(('CMAKE_PREFIX_PATH:', 'CMAKE_LIBRARY_PATH:')):
+   for path in line.split('=',1)[1].split(';'):
+    if path: library_dirs.extend((path,str(pathlib.Path(path)/'lib')))
+ library_dirs=list(dict.fromkeys(p for p in library_dirs if p and pathlib.Path(p).is_dir()))
  args=[a for a in args if not a.startswith('-Wl,-rpath,')]
+ args[1:1]=['-L'+p for p in library_dirs]
  args += ['-Wl,--disable-new-dtags','-Wl,-rpath,$ORIGIN/'+final_name+'.libs','3rdparty/ffmpeg/lib/libavutil.a','-lEGL']
+ if library_dirs: args.append('-Wl,-rpath-link,'+':'.join(library_dirs))
  subprocess.run(args,cwd=build,check=True)
  libs=out.parent/(final_name+'.libs');libs.mkdir()
- result=subprocess.check_output(['ldd',str(out)],text=True,env=os.environ.copy())
+ dependency_env=os.environ.copy();dependency_env['LD_LIBRARY_PATH']=':'.join(library_dirs)
+ result=subprocess.check_output(['ldd',str(out)],text=True,env=dependency_env)
  if 'not found' in result:raise SystemExit('RPCS3 runtime dependency missing: '+result)
  for line in result.splitlines():
   fields=line.split()
