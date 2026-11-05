@@ -11,9 +11,10 @@ const result = { schema: 'keel-capture-setup@1', ok: false, family, errors: [] }
 let temp, stage, buildStage
 const choose = (...paths) => process.env.KEEL_CAPTURE_ONLY_ENV === '1' ? (paths[0] && existsSync(paths[0]) ? paths[0] : undefined) : paths.find(p => p && existsSync(p))
 try {
-  if (!['sameboy', 'mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) || !output || !isAbsolute(output) || process.argv.length !== 4) throw Error('usage: node setup.mjs sameboy|mgba|ares16|ares-n64|melonds|ppsspp|dolphin /absolute/output')
+  if (!['sameboy', 'mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin', 'azahar'].includes(family) || !output || !isAbsolute(output) || process.argv.length !== 4) throw Error('usage: node setup.mjs sameboy|mgba|ares16|ares-n64|melonds|ppsspp|dolphin|azahar /absolute/output')
   let src = family === 'sameboy' ? choose(process.env.KEEL_CAPTURE_SAMEBOY_SOURCE, join(home,'.keel/testers/sameboy-tester/src'))
     : family === 'mgba' ? choose(process.env.KEEL_CAPTURE_MGBA_SOURCE, join(home,'.keel/testers/mgba-tester/src'), '/root/work/tools/t16/mgba')
+    : family === 'azahar' ? choose(process.env.KEEL_CAPTURE_AZAHAR_SOURCE, join(home,'.keel/testers/azahar/src'), '/root/work/tools/fg/azahar')
     : family === 'dolphin' ? choose(process.env.KEEL_CAPTURE_DOLPHIN_SOURCE, join(home,'.keel/testers/dolphin/src'), '/root/work/tools/fg/dolphin')
     : family === 'ppsspp' ? choose(process.env.KEEL_CAPTURE_PPSSPP_SOURCE, join(home,'.keel/testers/ppsspp/src'), '/root/work/tools/fg/ppsspp')
     : family === 'melonds' ? choose(process.env.KEEL_CAPTURE_MELONDS_SOURCE, join(home,'.keel/testers/melonds-tester/src'), '/root/work/tools/melonds')
@@ -40,7 +41,7 @@ try {
     }
     result.sourceArchive = 'sha256:' + pins[1]
   }
-  if (!src) throw Error(`pinned ${family} source/core build is unavailable; set KEEL_CAPTURE_${family === 'melonds' ? 'MELONDS' : family === 'ppsspp' ? 'PPSSPP' : family === 'dolphin' ? 'DOLPHIN' : 'ARES'}_SOURCE to its installed source directory`)
+  if (!src) throw Error(`pinned ${family} source/core build is unavailable; set KEEL_CAPTURE_${family === 'melonds' ? 'MELONDS' : family === 'ppsspp' ? 'PPSSPP' : family === 'dolphin' ? 'DOLPHIN' : family === 'azahar' ? 'AZAHAR' : 'ARES'}_SOURCE to its installed source directory`)
   let command, args
   buildStage = mkdtempSync(join(dirname(output), '.keel-tester-'))
   temp = join(buildStage, 'tester')
@@ -50,11 +51,12 @@ try {
     const obj = choose(process.env.KEEL_CAPTURE_ARES16_OBJECTS, join(home,'.keel/testers/ares16-tester/obj'), '/root/work/tools/t16/ares16')
     if (!obj) throw Error('ares16 core objects are unavailable; set KEEL_CAPTURE_ARES16_OBJECTS')
     command = join(here,'build-ares16.sh'); args = [src,obj,temp]
-  } else if (family === 'dolphin') { command = join(here,'build-dolphin.py'); args = [src, process.env.KEEL_CAPTURE_DOLPHIN_BUILD || join(src,'build'), temp] }
+  } else if (family === 'azahar') { command = join(here,'build-azahar.py'); args = [src, process.env.KEEL_CAPTURE_AZAHAR_BUILD || join(src,'build'), temp] }
+  else if (family === 'dolphin') { command = join(here,'build-dolphin.py'); args = [src, process.env.KEEL_CAPTURE_DOLPHIN_BUILD || join(src,'build'), temp] }
   else if (family === 'ppsspp') { command = join(here,'build-ppsspp.py'); args = [src, process.env.KEEL_CAPTURE_PPSSPP_BUILD || join(src,'build'), temp] }
   else if (family === 'melonds') { command = join(here,'build-melonds.sh'); args = [src,temp] }
   else { command = join(here,'build-ares-n64.sh'); args = [src,temp] }
-  const built = spawnSync(['ppsspp','dolphin'].includes(family) ? 'python3' : 'sh', [command,...args], { encoding:'utf8', timeout:300000, maxBuffer:1024*1024 })
+  const built = spawnSync(['ppsspp','dolphin','azahar'].includes(family) ? 'python3' : 'sh', [command,...args], { encoding:'utf8', timeout:300000, maxBuffer:1024*1024 })
   if (built.error || built.status !== 0) throw Error(`build failed: ${built.error?.message || built.stderr.slice(-2000) || built.status}`)
   const probe = spawnSync(temp,['--keel-capture-version'],{encoding:'utf8',timeout:5000,maxBuffer:4096})
   if (probe.error || probe.status !== 0 || probe.stdout.trim() !== `keel-${family}-capture@${['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp'].includes(family) ? 2 : 1}`) throw Error('new tester failed its version probe')

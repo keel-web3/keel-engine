@@ -46,16 +46,16 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : req.target === 'gamecube' ? 'dolphin' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : req.target === 'gamecube' ? 'dolphin' : req.target === '3ds' ? 'azahar' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
   for (const key of ['width', 'height']) if (req[key] !== undefined && (!Number.isInteger(req[key]) || req[key] < 1 || req[key] > 2048)) throw Error(`invalid ${key}`)
-  const [w, h] = family === 'sameboy' ? [160, 144] : family === 'mgba' ? [240, 160] : family === 'ppsspp' ? [480, 272] : [0, 0]
+  const [w, h] = family === 'sameboy' ? [160, 144] : family === 'mgba' ? [240, 160] : family === 'ppsspp' ? [480, 272] : family === 'azahar' ? [400, 480] : [0, 0]
   if (w && ((req.width !== undefined && req.width !== w) || (req.height !== undefined && req.height !== h))) throw Error(`native resolution is ${w}x${h}; resizing is unsupported`)
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
   if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
-  if (['dolphin'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
+  if (['dolphin','azahar'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
   if (req.at.length * w * h > 268435456) throw Error('capture exceeds pixel budget')
   summary.route = family; summary.tickDomain = 'emulator-video-frame'; summary.width = w; summary.height = h
   summary.rom = 'sha256:' + hash(req.rom); summary.tester = 'sha256:' + hash(req.tester)
@@ -160,6 +160,13 @@ try {
       else delete process.env.KEEL_PSP_PADS
       process.env.KEEL_PSP_MEMSTICK = join(temp, 'memstick')
     } else args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
+  }
+  else if (family === 'azahar') {
+    mkdirSync(join(temp, 'user'))
+    delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
+    summary.tickDomain = 'emulator-video-frame'; summary.renderer = 'azahar-software-screens'
+    summary.screenLayout = 'top-400x240-bottom-320x240-centered'
+    args = [req.rom, temp, join(temp,'user')]
   }
   else if (family === 'dolphin') {
     mkdirSync(join(temp, 'user'))
