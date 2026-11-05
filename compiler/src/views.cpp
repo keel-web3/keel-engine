@@ -371,6 +371,22 @@ inline Grab grab(int want = -1) {
   return g;
 }
 
+inline std::string part_id(const std::string& owner, const std::string& art, const mol::Part& part) {
+  return owner + "/part/" + art + "/" + part.path;
+}
+inline std::string part_json(const std::string& owner, const ScenePart& part) {
+  const mol::Part& p = part.part;
+  std::string tags;
+  for (const auto& tag : p.tags) tags += (tags.empty() ? "" : ", ") + mol::text_json(tag);
+  return "{\"id\": " + mol::text_json(part_id(owner, part.art, p)) + ", \"name\": " + mol::text_json(p.path) +
+         ", \"kind\": \"part\", \"what\": \"part\", \"parent\": " + mol::text_json(owner) +
+         ", \"asset\": " + mol::text_json("part:" + part.recipe + "." + p.base) +
+         ", \"recipe\": " + mol::text_json("recipe:" + part.recipe) + ", \"art\": " + mol::text_json(part.art) +
+         ", \"path\": " + mol::text_json(p.path) + ", \"index\": " + std::to_string(p.index) +
+         ", \"number\": " + std::to_string(p.number) + ", \"partParent\": " + std::to_string(p.parent) +
+         ", \"partParentPath\": " + mol::text_json(p.parent_path) + ", \"tags\": [" + tags + "], \"destroyed\": null}";
+}
+
 }  // namespace mol_scene
 
 // Every object, as the editor's Hierarchy lists them: kinds' rows and states, in table order.
@@ -380,7 +396,11 @@ extern "C" const char* keel_objects() {
   std::string list;
   size_t n = 0;
   for (const auto& t : g.tables) {
-    for (size_t r = 0; r < t.count; r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::object_json(g, t, r);
+    for (size_t r = 0; r < t.count; r += 1, n += 1) {
+      list += std::string(list.empty() ? "" : ", ") + mol_scene::object_json(g, t, r);
+      const std::string owner = mol_scene::id_of(g, t, r);
+      for (const auto& p : mol_scene::parts(t.kind, r)) list += ", " + mol_scene::part_json(owner, p), n += 1;
+    }
   }
 #ifdef MOLTEN_SHAPE_KIND
   for (size_t r = 0; r < molten_world::level_shapes().size(); r += 1, n += 1) list += std::string(list.empty() ? "" : ", ") + mol_scene::shape_json(r);
@@ -397,11 +417,25 @@ extern "C" int keel_object_find(const char* id, int* kind, long long* row, const
   const mol_scene::Grab g = mol_scene::grab();
   for (const auto& t : g.tables) {
     for (size_t r = 0; r < t.count; r += 1) {
-      if (mol_scene::id_of(g, t, r) != id) continue;
-      *kind = t.kind, *row = (long long)r;
-      out = mol_scene::object_json(g, t, r);
-      *said = out.c_str();
-      return 1;
+      const std::string owner = mol_scene::id_of(g, t, r);
+      if (owner == id) {
+        *kind = t.kind, *row = (long long)r;
+        out = mol_scene::object_json(g, t, r);
+        *said = out.c_str();
+        return 1;
+      }
+    }
+  }
+  for (const auto& t : g.tables) {
+    for (size_t r = 0; r < t.count; r += 1) {
+      const std::string owner = mol_scene::id_of(g, t, r);
+      for (const auto& p : mol_scene::parts(t.kind, r)) {
+        if (mol_scene::part_id(owner, p.art, p.part) != id) continue;
+        *kind = t.kind, *row = (long long)r;
+        out = mol_scene::part_json(owner, p);
+        *said = out.c_str();
+        return 1;
+      }
     }
   }
 #ifdef MOLTEN_SHAPE_KIND
@@ -603,7 +637,7 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
       if (m->kind == DK::Key && m->vtype != nullptr) key_types.emplace(m->vtype->name, &k);
     }
   }
-  std::string kinds_table, columns_table, poses, line_kinds, line_draws;
+  std::string kinds_table, columns_table, poses, part_cases, line_kinds, line_draws;
   int columns = 0;
   for (size_t i = 0; i < views.kinds.size(); i += 1) {
     const ViewKind& k = views.kinds[i];
@@ -623,6 +657,24 @@ void view_files(const ViewLines& views, const Project& project, const std::strin
     kinds_table += "    {" + cpp_string(k.name) + ", " + cpp_string(k.what) + ", " + cpp_string(key) + ", " + cpp_string(parent) + ", " + cpp_string(parent_table) + ", " + std::to_string(first) + ", " +
                    std::to_string(columns - first) + "},\n";
     if (!k.pose.empty()) poses += "    case " + std::to_string(i) + ": " + k.pose + ";\n      return true;\n";
+    if (k.what == "kind") {
+      std::string body;
+      for (const DeclP& art : k.decl->members) {
+        if (art->kind != DK::Art || !art->value || !art->value->type || art->value->type->kind != TK::Recipe || !art->value->type->decl) continue;
+        const Decl* recipe = art->value->type->decl;
+        bool has_parts = false;
+        for (const DeclP& p : recipe->members) has_parts = has_parts || p->kind == DK::Part;
+        if (!has_parts) continue;
+        const Module* home = nullptr;
+        for (const auto& module : project.modules) for (const auto& d : module->decls) if (d.get() == recipe) home = module.get();
+        if (!home) continue;
+        std::string ns = home->name, table = k.module->name;
+        for (size_t at = 0; (at = ns.find('.', at)) != std::string::npos; at += 2) ns.replace(at, 1, "::");
+        std::replace(table.begin(), table.end(), '.', '_');
+        body += "      for (auto& p : " + ns + "::" + recipe->name + "_recipe::rows(w." + table + "_" + k.name + "s." + view_cpp_member(art->name) + "[r])) out.push_back({" + cpp_string(art->name) + ", " + cpp_string(recipe->name) + ", std::move(p)});\n";
+      }
+      if (!body.empty()) part_cases += "    case " + std::to_string(i) + ": {\n" + body + "      break;\n    }\n";
+    }
   }
   // The editor's shapes (a level's things of the built-in kind "shape"): a row each, in the level's order, by key.
   int shape_kind = -1;
@@ -880,7 +932,12 @@ inline std::string gen_json(size_t r) {
           "inline bool pose(int kind, size_t r, std::string& pos, std::string& rot, std::string& scale) {\n"
           "  if (molten_game::the_game == nullptr) return false;\n"
           "  molten_world::World& w = molten_game::the_game->w;\n  Sink sink{pos, rot, scale};\n  (void)w, (void)r, (void)sink;\n"
-          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n}  // namespace mol_scene\n" + scene_runtime(project, shapes + gens) +
+          "  switch (kind) {\n" + poses + "    default:\n      return false;\n  }\n}\n"
+          "struct ScenePart { std::string art, recipe; mol::Part part; };\n"
+          "inline std::vector<ScenePart> parts(int kind, size_t r) {\n"
+          "  std::vector<ScenePart> out;\n  if (!molten_game::the_game) return out;\n"
+          "  const auto& w = molten_game::the_game->w;\n  (void)w; (void)r;\n"
+          "  switch (kind) {\n" + part_cases + "    default: break;\n  }\n  return out;\n}\n}  // namespace mol_scene\n" + scene_runtime(project, shapes + gens) +
           "inline std::string keel_view_object(int line, size_t row) {\n"
           "  const int k = mol_view::line_kind[line];\n"
           "  if (k < 0) return \"\";\n" +

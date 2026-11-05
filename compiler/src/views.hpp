@@ -11,6 +11,9 @@ namespace molten {
 
 struct Project;
 
+// The lowerer's spelling of a stored member, for play-view access.
+std::string view_cpp_member(const std::string& name);
+
 // What a play build writes for its views, from the lines its lowering gated (Reached::views):
 //   molten_view.hpp       each module's header reads it: mol_view::on, the gate every draw, show and screen asks first
 //   molten_view_link.hpp  game.cpp includes it after the game: the C calls the desktop host makes (keel_view_*)

@@ -1613,6 +1613,12 @@ class Lowering {
     t.module = module_.name;
     t.member = world_name() + table;
     for (DeclP& m : kind.members) {
+      // The play view reads the same identity the row uses, without making its art.
+      if (reached_.views != nullptr && m->kind == DK::Art && m->value && m->value->type && m->value->type->kind == TK::Recipe &&
+          m->value->type->decl && has_parts(*m->value->type->decl)) {
+        try { column(cpp_name(m->name, false), identity_of(*m)); }
+        catch (const Unsupported& u) { skip(m->span, kind.name + "." + m->name, u.reason); }
+      }
       if (m->kind != DK::Key && m->kind != DK::In && m->kind != DK::Var) continue;
       try {
         column(cpp_name(m->name, false), m->vtype);
@@ -2697,6 +2703,8 @@ class Lowering {
 };
 
 }  // namespace
+
+std::string view_cpp_member(const std::string& name) { return cpp_name(name, false); }
 
 namespace {
 
