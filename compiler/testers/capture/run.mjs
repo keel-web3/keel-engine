@@ -46,7 +46,7 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : req.target === 'gamecube' ? 'dolphin' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
@@ -55,6 +55,7 @@ try {
   if (w && ((req.width !== undefined && req.width !== w) || (req.height !== undefined && req.height !== h))) throw Error(`native resolution is ${w}x${h}; resizing is unsupported`)
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
   if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
+  if (['dolphin'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
   if (req.at.length * w * h > 268435456) throw Error('capture exceeds pixel budget')
   summary.route = family; summary.tickDomain = 'emulator-video-frame'; summary.width = w; summary.height = h
   summary.rom = 'sha256:' + hash(req.rom); summary.tester = 'sha256:' + hash(req.tester)
@@ -75,7 +76,7 @@ try {
     if (input.entry !== undefined && (typeof input.entry !== 'string' || resolve(dirname(req.input), input.entry) !== resolve(req.entry))) throw Error('input entry does not match capture entry')
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
-  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp') throw Error('tape is not supported by this tester route')
+  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin') throw Error('tape is not supported by this tester route')
   const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
@@ -160,8 +161,35 @@ try {
       process.env.KEEL_PSP_MEMSTICK = join(temp, 'memstick')
     } else args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
   }
+  else if (family === 'dolphin') {
+    mkdirSync(join(temp, 'user'))
+    delete process.env.KEEL_DOLPHIN_PADS
+    if (req.tape !== undefined) {
+      absolute(req.tape, 'tape')
+      const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
+      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== 'emulator-video-field' || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or field domain')
+      const pads = Buffer.alloc(tape.frames * 2); let from = 0, held = 0
+      for (const event of tape.inputs) {
+        if (!event || Object.keys(event).some(k => k !== 'frame' && k !== 'buttons') || !Number.isSafeInteger(event.frame) || event.frame < from || event.frame >= tape.frames || !Number.isSafeInteger(event.buttons) || event.buttons < 0 || event.buttons > 0x1f7f || (event.buttons & ~0x1f7f)) throw Error('invalid controller tape input')
+        while (from < event.frame) { pads.writeUInt16LE(held, from * 2); from++ }
+        held = event.buttons
+      }
+      while (from < tape.frames) { pads.writeUInt16LE(held, from * 2); from++ }
+      process.env.KEEL_DOLPHIN_PADS = join(temp, 'pads'); writeFileSync(process.env.KEEL_DOLPHIN_PADS, pads)
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-controller-tape'; summary.tapeTickDomain = tape.tickDomain
+    } else {
+      process.env.KEEL_DOLPHIN_PADS = join(temp, 'pads')
+      writeFileSync(process.env.KEEL_DOLPHIN_PADS, Buffer.alloc((req.at[req.at.length-1] + 1) * 2))
+    }
+    process.env.KEEL_DOLPHIN_OUT = temp; process.env.KEEL_DOLPHIN_FRAMES = req.at.join(',')
+    delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
+    summary.tickDomain = 'emulator-video-field'; summary.renderer = 'dolphin-software-xfb'; summary.boot = 'dolphin-hle-ipl'
+    args = ['-u',join(temp,'user'),'-p','headless','-v','Software Renderer','-a','HLE',
+      '-C','Dolphin.Core.EmulationSpeed=0','-C','Dolphin.DSP.Backend=No','-C','Dolphin.Core.CPUThread=False',
+      '-C','GFX.Hacks.XFBToTextureEnable=False','-C','GFX.Hacks.ImmediateXFBEnable=False','-C','Dolphin.Core.FallbackRegion=1','-e',req.rom]
+  }
   else args = [req.rom, temp]
-  const result = spawnSync(req.tester, [...args, ...(['pcsx', 'ppsspp'].includes(family) ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
+  const result = spawnSync(req.tester, [...args, ...(['pcsx', 'ppsspp', 'dolphin'].includes(family) ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
   if (result.error || result.status !== 0) throw Error(`${family} capture failed: ${result.error?.message || result.stderr || `exit ${result.status}`}`)
   const pending = []; let pixels = 0
   for (const tick of req.at) {
