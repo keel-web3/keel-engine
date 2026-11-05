@@ -17,6 +17,7 @@
 #include "diag.hpp"
 #include "lower_ts.hpp"
 #include "project_file.hpp"
+#include "states.hpp"
 #include "target_tools.hpp"
 #include "targets.hpp"
 #include "tiles16.hpp"
@@ -636,6 +637,9 @@ int run_capture(int argc, char** argv) {
     for (const auto& [name, content] : files)
       if (!write_file(generated / name, content))
         return fail("could not write generated game source");
+    const std::string start = start_json(source.string());
+    if (!start.empty() && !write_file(generated / "start.json", start))
+      return fail("could not write generated frame-zero inputs");
     fs::path native = fs::path(engine_folder()) / "native";
     fs::path glue = fs::absolute(sidecar_path(source.string(), ".app.cpp"));
     if (const char* v = std::getenv("KEEL_APP_GLUE"); v && *v) {
