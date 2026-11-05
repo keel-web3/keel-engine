@@ -13,6 +13,9 @@ int main() {
   assert(got.taps[0][0].width == 100 && got.tunes == tape.tunes && got.start == tape.start && got.level == tape.level);
   assert(got.render == tape.render);
   assert(keel_tape::write(got) == text);
+  std::istringstream state_tape(keel_tape::write(tape, false));
+  keel_tape::Tape state; assert(keel_tape::read(state_tape, state, false).empty());
+  assert(state.start == tape.start && state.level == tape.level && state.tunes.empty() && state.source.empty());
   for (const std::string& bad : {std::string("keel-tape 1 1\nr 1000001 0 0 0 0 0\n"),
         std::string("keel-tape 1 -1\n"), std::string("keel-tape 1 1\nr 1 0 nan 0 0 0\n"),
         std::string("keel-tape 1 1\nc 1 0 0\n"), std::string("keel-tape 1 1\nunknown edit\n")}) {

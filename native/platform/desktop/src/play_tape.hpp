@@ -143,10 +143,10 @@ inline std::string write(const Tape& tape, bool metadata = true) {
     for (const auto& [key, value] : tape.tunes) o << "v " << key << ' ' << value << "\n";
     if (!tape.source.empty()) o << "source " << tape.source << "\n";
     if (!tape.render.empty()) o << "render " << tape.render << "\n";
-    if (tape.has_start) o << "start " << keel::sha256_hex(tape.start) << ' ' << hex(tape.start) << "\n";
-    if (tape.has_level) o << "level " << keel::sha256_hex(tape.level) << ' ' << hex(tape.level) << "\n";
-    if (!tape.proof || !tape.tunes.empty() || tape.has_level) o << "proof false\n";
   }
+  if (tape.has_start) o << "start " << keel::sha256_hex(tape.start) << ' ' << hex(tape.start) << "\n";
+  if (tape.has_level) o << "level " << keel::sha256_hex(tape.level) << ' ' << hex(tape.level) << "\n";
+  if (metadata && (!tape.proof || !tape.tunes.empty() || tape.has_level)) o << "proof false\n";
   return o.str();
 }
 }  // namespace keel_tape
