@@ -1,6 +1,7 @@
 // Run one pinned tester process through all requested native video frames.
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import { runOwned } from './owned-child.mjs'
 import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
@@ -46,13 +47,17 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : req.target === 'dreamcast' ? 'flycast' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : req.target === 'dreamcast' ? 'flycast' : req.target === 'wiiu' ? 'cemu' : null
   if (!family) {
     const reason = {
-      wiiu: 'Cemu requires a no-window graphics frontend and bounded renderer framebuffer readback',
       ps3: 'RPCS3 requires a headless frontend with a drawable renderer and bounded framebuffer readback',
     }[req.target]
     throw Error(reason ? `capture route unavailable for ${req.target}: ${reason}` : `unsupported tester target: ${req.target}`)
+  }
+  if (family === 'cemu') {
+    const allowed = new Set(['schema','entry','target','exact','output','sizeAuto','width','height','at','rom','tester','scratch','expectedRom','expectedSource'])
+    for (const key of Object.keys(req)) if (!allowed.has(key)) throw Error(`unsupported Cemu request field: ${key}`)
+    if (req.sizeAuto !== undefined && typeof req.sizeAuto !== 'boolean') throw Error('sizeAuto must be boolean')
   }
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
@@ -61,7 +66,7 @@ try {
   if (w && ((req.width !== undefined && req.width !== w) || (req.height !== undefined && req.height !== h))) throw Error(`native resolution is ${w}x${h}; resizing is unsupported`)
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
   if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
-  if (['dolphin','azahar','flycast'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
+  if (['dolphin','azahar','flycast','cemu'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
   if (req.at.length * w * h > 268435456) throw Error('capture exceeds pixel budget')
   summary.route = family; summary.tickDomain = 'emulator-video-frame'; summary.width = w; summary.height = h
   summary.rom = 'sha256:' + hash(req.rom); summary.tester = 'sha256:' + hash(req.tester)
@@ -193,6 +198,15 @@ try {
     summary.tickDomain='emulator-render-presentation'; summary.renderer='flycast-opengl-egl-pbuffer'; summary.boot='flycast-hle-reios'
     args=[req.rom]
   }
+  else if (family === 'cemu') {
+    mkdirSync(join(temp, 'user'))
+    delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
+    process.env.LIBGL_ALWAYS_SOFTWARE = '1'; process.env.EGL_PLATFORM = 'surfaceless'
+    process.env.KEEL_CEMU_OUTPUT = temp; process.env.KEEL_CEMU_FRAMES = req.at.join(',')
+    summary.tickDomain = 'emulator-tv-presentation'; summary.renderer = 'cemu-opengl-egl-latte-texture'
+    summary.clock = 'cemu-host-system-time'
+    args = [req.rom, join(temp, 'user')]
+  }
   else if (family === 'azahar') {
     mkdirSync(join(temp, 'user'))
     delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
@@ -245,8 +259,9 @@ try {
       '-C','GFX.Hacks.XFBToTextureEnable=False','-C','GFX.Hacks.ImmediateXFBEnable=False','-C','Dolphin.Core.FallbackRegion=1','-e',req.rom]
   }
   else args = [req.rom, temp]
-  const result = spawnSync(req.tester, [...args, ...(['pcsx', 'ppsspp', 'dolphin', 'flycast'].includes(family) ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
-  if (result.error || result.status !== 0) throw Error(`${family} capture failed: ${result.error?.message || result.stderr || `exit ${result.status}`}`)
+  const childArgs = [...args, ...(['pcsx', 'ppsspp', 'dolphin', 'flycast', 'cemu'].includes(family) ? [] : req.at.map(String))]
+  const result = family === 'cemu' ? await runOwned(req.tester, childArgs) : spawnSync(req.tester, childArgs, { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
+  if (result.error || result.status !== 0) throw Error(`${family} capture failed: ${result.error?.message || result.error || result.stderr || `exit ${result.status}`}`)
   const pending = []; let pixels = 0
   for (const tick of req.at) {
     const item = { tick, path: join(req.output, `frame-${tick}.png`), ...png(join(temp, `frame-${tick}.ppm`), req.width || w, req.height || h) }

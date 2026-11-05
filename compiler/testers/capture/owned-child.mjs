@@ -1,0 +1,32 @@
+// Run a capture-only process group and reap it on timeout or interruption.
+import { spawn } from 'node:child_process'
+
+export function runOwned(command, args, timeoutMs = 120000, graceMs = 1000) {
+  return new Promise(resolve => {
+    const child = spawn(command, args, { detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] })
+    let stderr = '', reason, killTimer, settled = false
+    const stop = why => {
+      if (reason) return
+      reason = why
+      signal('SIGTERM')
+      killTimer = setTimeout(() => signal('SIGKILL'), graceMs)
+    }
+    const signal = name => {
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
+      try { if (process.platform === 'win32') child.kill(name); else process.kill(-child.pid, name) } catch (e) { if (e.code !== 'ESRCH') stderr += `\n${e.message}` }
+    }
+    const onTerm = () => stop('interrupted by SIGTERM')
+    const onInt = () => stop('interrupted by SIGINT')
+    process.once('SIGTERM', onTerm); process.once('SIGINT', onInt)
+    const timer = setTimeout(() => stop('capture timed out'), timeoutMs)
+    child.stderr.on('data', bytes => { stderr = (stderr + bytes.toString()).slice(-8192) })
+    const finish = (status, error) => {
+      if (settled) return
+      settled = true; clearTimeout(timer); clearTimeout(killTimer)
+      process.removeListener('SIGTERM', onTerm); process.removeListener('SIGINT', onInt)
+      resolve({ status, stderr, error: reason || error })
+    }
+    child.once('error', e => finish(null, e.message))
+    child.once('close', status => finish(status))
+  })
+}

@@ -6,7 +6,7 @@ public:
  void CafeRecreateCanvas() override {}
 };
 static int KeelCemuMain(int argc,char** argv) {
- if(argc == 2 && std::string(argv[1]) == "--keel-capture-version") { std::puts("keel-cemu-experimental@1"); return 0; }
+ if(argc == 2 && std::string(argv[1]) == "--keel-capture-version") { std::puts("keel-cemu-capture@1"); return 0; }
  if(argc != 3)return 2;
  std::set<fs::path> failed;
  const fs::path dir=fs::absolute(argv[2]);

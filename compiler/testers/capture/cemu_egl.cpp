@@ -13,7 +13,7 @@ extern "C" bool KeelCemuInit() {
  if(!eglChooseConfig(d,at,&cfg,1,&n)||n!=1)return false;
  EGLint sz[]={EGL_WIDTH,1280,EGL_HEIGHT,720,EGL_NONE};
  s=eglCreatePbufferSurface(d,cfg,sz);
- EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,3,EGL_NONE};
+ EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,4,EGL_CONTEXT_MINOR_VERSION,3,EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR,EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT_KHR,EGL_NONE};
  c=eglCreateContext(d,cfg,EGL_NO_CONTEXT,ca);
  return s!=EGL_NO_SURFACE && c!=EGL_NO_CONTEXT;
 }
