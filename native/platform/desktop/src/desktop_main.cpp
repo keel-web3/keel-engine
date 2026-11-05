@@ -366,11 +366,10 @@ int main(int argc, char** argv) {
   gpu::sdl_use_ahead_shaders(*gfx, ahead_finder());
 
   std::string replay;
-  // Inside the editor every Play starts the same fresh game, so what's on the tape plays the same again. A play build's start.json
-  // (molten-start@1) holds a replay's inputs at frame 0, and they're the fresh game's: the app plays them in at tick 0, as a
-  // replay does, so they're part of every tape, held state and state file.
+  // Replay previews keep start.json's frame-zero inputs. Manual Play starts as the standalone game does, without
+  // importing the replay's controls; its own input then goes on the tape.
   std::string start_inputs = "[]";
-  {
+  if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
     std::ifstream in(fs::path(base) / "start.json", std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const std::size_t from = text.find("\"inputs\":"), end = text.rfind('}');
