@@ -1,7 +1,7 @@
 // Run one pinned tester process through all requested native video frames.
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 
@@ -9,7 +9,12 @@ const [requestPath, summaryPath] = process.argv.slice(2)
 if (!requestPath || !summaryPath || process.argv.length !== 4) process.exit(2)
 const summary = { schema: 'molten-capture@1', ok: false, frames: [], errors: [] }
 let temp
-const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
+const hash = path => {
+  const digest = createHash('sha256'), fd = openSync(path, 'r'), buffer = Buffer.alloc(65536)
+  try { for (let n; (n = readSync(fd, buffer, 0, buffer.length, null)) > 0;) digest.update(buffer.subarray(0,n)) }
+  finally { closeSync(fd) }
+  return digest.digest('hex')
+}
 function crc(data) {
   let n = 0xffffffff
   for (const b of data) { n ^= b; for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0) }
@@ -25,7 +30,7 @@ function png(path, expectedW, expectedH) {
   const match = /^P6\n(\d+) (\d+)\n255\n/.exec(data.toString('latin1', 0, 64))
   if (!match) throw Error('tester returned an invalid frame header')
   const w = Number(match[1]), h = Number(match[2]), header = match[0]
-  if (!w || !h || w > 1024 || h > 1024 || (expectedW && expectedW !== w) || (expectedH && expectedH !== h)) throw Error(`tester returned ${w}x${h}; requested size does not match`)
+  if (!w || !h || w > 2048 || h > 2048 || (expectedW && expectedW !== w) || (expectedH && expectedH !== h)) throw Error(`tester returned ${w}x${h}; requested size does not match`)
   if (data.length !== Buffer.byteLength(header) + w * h * 3) throw Error('tester returned an invalid frame')
   const rows = Buffer.alloc((w * 4 + 1) * h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -41,15 +46,15 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : req.target === 'snes' ? 'ares16' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
-  for (const key of ['camera', 'object', 'input', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
-  for (const key of ['width', 'height']) if (req[key] !== undefined && (!Number.isInteger(req[key]) || req[key] < 1 || req[key] > 1024)) throw Error(`invalid ${key}`)
+  for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
+  for (const key of ['width', 'height']) if (req[key] !== undefined && (!Number.isInteger(req[key]) || req[key] < 1 || req[key] > 2048)) throw Error(`invalid ${key}`)
   const [w, h] = family === 'sameboy' ? [160, 144] : family === 'mgba' ? [240, 160] : [0, 0]
   if (w && ((req.width !== undefined && req.width !== w) || (req.height !== undefined && req.height !== h))) throw Error(`native resolution is ${w}x${h}; resizing is unsupported`)
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
-  if (family === 'ares16' && req.at.length > 200) throw Error('ares16 capture accepts at most 200 frames')
+  if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
   if (req.at.length * w * h > 268435456) throw Error('capture exceeds pixel budget')
   summary.route = family; summary.tickDomain = 'emulator-video-frame'; summary.width = w; summary.height = h
   summary.rom = 'sha256:' + hash(req.rom); summary.tester = 'sha256:' + hash(req.tester)
@@ -59,9 +64,21 @@ try {
     summary.sourceIdentity = 'entry-sha256-only'; summary.entrySha256 = 'sha256:' + hash(req.entry)
   }
   if (req.expectedRom && req.expectedRom.replace(/^sha256:/, '') !== summary.rom.slice(7)) throw Error('ROM identity mismatch')
-  if (req.tape !== undefined && family !== 'sameboy') throw Error('tape is not supported by this tester route')
+  if (req.inputReceipt !== undefined && req.input === undefined) throw Error('inputReceipt requires input')
+  if (req.input !== undefined) {
+    if (req.tape !== undefined) throw Error('input and tape cannot be combined')
+    absolute(req.input, 'input'); absolute(req.inputReceipt, 'inputReceipt')
+    const receipt = JSON.parse(readFileSync(req.inputReceipt, 'utf8'))
+    const input = JSON.parse(readFileSync(req.input, 'utf8'))
+    if (input.schema !== 'molten-replay@1' || receipt.schema !== 'molten-embedded-input@1' || receipt.target !== req.target || receipt.rom !== summary.rom || receipt.input !== 'sha256:' + hash(req.input) || receipt.entry !== 'sha256:' + hash(req.entry)) throw Error('embedded input receipt identity mismatch')
+    if (input.target !== undefined && input.target !== req.target) throw Error('input target does not match capture target')
+    if (input.entry !== undefined && (typeof input.entry !== 'string' || resolve(dirname(req.input), input.entry) !== resolve(req.entry))) throw Error('input entry does not match capture entry')
+    summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
+  }
+  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds') throw Error('tape is not supported by this tester route')
+  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
-  if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@1`) throw Error('tester lacks the required keel capture extension version 1')
+  if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
   mkdirSync(req.output, { recursive: true }); mkdirSync(req.scratch, { recursive: true })
   for (const tick of req.at) { const path = join(req.output, `frame-${tick}.png`); if (existsSync(path)) throw Error(`output already exists: ${path}`) }
   temp = mkdtempSync(join(req.scratch, 'keel-frames-'))
@@ -72,7 +89,7 @@ try {
     if (req.tape !== undefined) {
       absolute(req.tape, 'tape')
       const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
-      if (tape.schema !== 'molten-replay@1' || tape.target !== req.target || tape.rom !== summary.rom || typeof tape.entry !== 'string' || resolve(dirname(req.tape), tape.entry) !== resolve(req.entry)) throw Error('tape ROM, target or entry identity mismatch')
+      if (tape.schema !== 'molten-replay@1' || tape.target !== req.target || tape.rom !== summary.rom || typeof tape.entry !== 'string' || (resolve(dirname(req.tape), tape.entry) !== resolve(req.entry) && summary.sourceIdentity !== 'entry-sha256-only')) throw Error('tape ROM, target or entry identity mismatch')
       if (!Number.isSafeInteger(tape.frames) || tape.frames < 0 || tape.frames > 1000000 || !Array.isArray(tape.inputs)) throw Error('invalid tape frames or inputs')
       const pads = Buffer.alloc(tape.frames); let last = 0, previous = 0
       for (const item of tape.inputs) {
@@ -80,18 +97,68 @@ try {
         pads.fill(last, previous, item.frame); previous = item.frame; last = item.value
       }
       pads.fill(last, previous); padFile = join(temp, 'pads'); writeFileSync(padFile, pads)
-      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-entry'; summary.tapeTickDomain = 'game-input-read'
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = resolve(dirname(req.tape), tape.entry) === resolve(req.entry) ? 'rom-sha256-and-entry-path' : 'rom-sha256-and-current-entry-sha256'; summary.tapeTickDomain = 'game-input-read'
     }
     args = [req.target, req.rom, req.boot, temp, padFile]
   }
-  else if (family === 'ares16') args = [req.target, req.rom, temp]
+  else if (family === 'mgba' || family === 'melonds') {
+    let padFile = '-'
+    if (req.tape !== undefined) {
+      absolute(req.tape, 'tape')
+      const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
+      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== 'emulator-video-frame' || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or frame domain')
+      const pads = Buffer.alloc(tape.frames * 2); let from = 0, held = 0
+      for (const event of tape.inputs) {
+        if (!event || Object.keys(event).some(k => k !== 'frame' && k !== 'buttons') || !Number.isSafeInteger(event.frame) || event.frame < from || event.frame >= tape.frames || !Number.isSafeInteger(event.buttons) || event.buttons < 0 || event.buttons > (family === 'mgba' ? 1023 : 4095)) throw Error('invalid controller tape input')
+        while (from < event.frame) { pads.writeUInt16LE(held, from * 2); from++ }
+        held = event.buttons
+      }
+      while (from < tape.frames) { pads.writeUInt16LE(held, from * 2); from++ }
+      padFile = join(temp, 'pads'); writeFileSync(padFile, pads)
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-video-frame-controller-tape'; summary.tapeTickDomain = 'emulator-video-frame'
+    }
+    args = [req.rom, temp, padFile]
+  }
+  else if (family === 'pcsx') {
+    absolute(req.emulator, 'emulator'); absolute(req.boot, 'boot')
+    summary.emulator = 'sha256:' + hash(req.emulator); summary.boot = 'sha256:' + hash(req.boot)
+    summary.adapterScript = 'sha256:' + hash(join(dirname(req.tester), 'pcsx_capture.lua'))
+    writeFileSync(join(temp,'capture-config.lua'), `OUT=${JSON.stringify(temp)}\nFRAMES={${req.at.join(',')}}\n`)
+    args = [req.rom, temp, req.emulator, req.boot]
+  }
+  else if (family === 'ares16' || family === 'ares-n64') {
+    let padFile = '-'
+    if (req.tape !== undefined) {
+      absolute(req.tape, 'tape')
+      const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
+      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== 'emulator-video-frame' || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or frame domain')
+      const masks = { md: 0x23ff, snes: 0x3dbf, n64: 0x3ee3f }
+      const allowed = masks[req.target]
+      const pads = Buffer.alloc(tape.frames * 4); let from = 0, held = 0
+      for (const event of tape.inputs) {
+        if (!event || Object.keys(event).some(k => k !== 'frame' && k !== 'buttons') || !Number.isSafeInteger(event.frame) || event.frame < from || event.frame >= tape.frames || !Number.isSafeInteger(event.buttons) || event.buttons < 0 || event.buttons >= 2 ** 18 || (event.buttons & ~allowed) !== 0) throw Error('invalid controller tape input')
+        while (from < event.frame) { pads.writeUInt32LE(held, from * 4); from++ }
+        held = event.buttons
+      }
+      while (from < tape.frames) { pads.writeUInt32LE(held, from * 4); from++ }
+      padFile = join(temp, 'pads'); writeFileSync(padFile, pads)
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-video-frame-controller-tape'; summary.tapeTickDomain = 'emulator-video-frame'
+    }
+    args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
+  }
   else args = [req.rom, temp]
-  const result = spawnSync(req.tester, [...args, ...req.at.map(String)], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
+  const result = spawnSync(req.tester, [...args, ...(family === 'pcsx' ? [] : req.at.map(String))], { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
   if (result.error || result.status !== 0) throw Error(`${family} capture failed: ${result.error?.message || result.stderr || `exit ${result.status}`}`)
-  const pending = req.at.map(tick => ({ tick, path: join(req.output, `frame-${tick}.png`), ...png(join(temp, `frame-${tick}.ppm`), req.width || w, req.height || h) }))
+  const pending = []; let pixels = 0
+  for (const tick of req.at) {
+    const item = { tick, path: join(req.output, `frame-${tick}.png`), ...png(join(temp, `frame-${tick}.ppm`), req.width || w, req.height || h) }
+    pixels += item.width * item.height
+    if (pixels > 268435456) throw Error('frames exceed the pixel budget')
+    pending.push(item)
+  }
   const actualW = pending[0].width, actualH = pending[0].height
-  if (pending.some(x => x.width !== actualW || x.height !== actualH) || actualW * actualH * pending.length > 268435456) throw Error('frame sizes differ or exceed the pixel budget')
   summary.width = actualW; summary.height = actualH
+  summary.sizeVaries = pending.some(x => x.width !== actualW || x.height !== actualH)
   for (const item of pending) if (existsSync(item.path)) throw Error(`output already exists: ${item.path}`)
   const written = []
   try {
@@ -101,7 +168,7 @@ try {
       linkSync(staged, item.path); written.push(item.path); unlinkSync(staged)
     }
   } catch (e) { for (const file of written) rmSync(file, { force: true }); throw e }
-  summary.frames = pending.map(({ tick, path }) => ({ tick, path, camera: null, objects: [], visibility: 'unknown', errors: [] }))
+  summary.frames = pending.map(({ tick, path, width, height }) => ({ tick, path, width, height, camera: null, objects: [], visibility: 'unknown', errors: [] }))
   summary.ok = true
 } catch (e) { summary.errors.push(e.message) }
 finally { if (temp) rmSync(temp, { recursive: true, force: true }) }

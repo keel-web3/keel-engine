@@ -37,6 +37,17 @@ struct Host : ares::Platform {
   std::vector<u32> want;
   size_t next = 0;
   bool failed = false;
+  std::vector<u8> pads;
+  auto input(ares::Node::Input::Input node) -> void override {
+    if(auto button = node->cast<ares::Node::Input::Button>()) {
+      static const char* names[] = {"Up", "Down", "Left", "Right", "A", "B", "C", "X", "Y", "Z", "L", "R", "Select", "Start", "C-Up", "C-Down", "C-Left", "C-Right"};
+      u32 mask = 0;
+      size_t at = size_t(frames) * 4;
+      if(at + 4 <= pads.size()) for(int i = 0; i < 4; i++) mask |= u32(pads[at + i]) << (8 * i);
+      for(unsigned i = 0; i < sizeof(names)/sizeof(names[0]); i++) if(node->name() == names[i]) { button->setValue(mask & (1u << i)); return; }
+      button->setValue(false);
+    }
+  }
 
   auto pak(ares::Node::Object node) -> std::shared_ptr<vfs::directory> override {
     string name = node->name();
@@ -65,15 +76,16 @@ struct Host : ares::Platform {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if(argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-ares16-capture@1"); return 0; }
-  if(argc < 5) {
-    fprintf(stderr, "usage: ares16_capture md|snes ROM DIR FRAME...\n");
+  if(argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-ares16-capture@2"); return 0; }
+  if(argc < 6) {
+    fprintf(stderr, "usage: ares16_capture md|snes ROM DIR PADS|- FRAME...\n");
     exit(2);
   }
   string system = argv[1];
   Host host;
   host.out = argv[3];
-  for(int i = 4; i < argc; i++) host.want.push_back(u32(strtoul(argv[i], nullptr, 10)));
+  for(int i = 5; i < argc; i++) host.want.push_back(u32(strtoul(argv[i], nullptr, 10)));
+  if(std::string(argv[4]) != "-") { host.pads = slurp(argv[4]); if(host.pads.empty()) return fprintf(stderr, "invalid pad tape\n"), 2; }
   ares::platform = &host;
 
   std::vector<u8> rom = slurp(argv[2]);
@@ -107,6 +119,9 @@ int main(int argc, char** argv) {
   if(auto port = root->find<ares::Node::Port>("Cartridge Slot")) {
     port->allocate();
     port->connect();
+  }
+  if(!host.pads.empty()) if(auto port = root->find<ares::Node::Port>("Controller Port 1")) {
+    port->allocate(system == "md" ? "Fighting Pad" : "Gamepad"); port->connect();
   }
   root->power(false);
   while(host.next < host.want.size() && !host.failed) root->run();
