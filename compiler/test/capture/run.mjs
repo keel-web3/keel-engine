@@ -1,0 +1,26 @@
+// CLI contract regression. MOLTEN_CAPTURE_TEST_HOST is only a stub, not native proof.
+import { strict as assert } from 'node:assert';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { inflateSync } from 'node:zlib';
+const [molten, entry] = process.argv.slice(2).map(x => resolve(x));
+const dir=mkdtempSync(join(tmpdir(),'capture test '));
+const stub=resolve('compiler/test/capture/stub.mjs');
+const call=(...args)=>{ const p=spawnSync(molten,args,{encoding:'utf8',env:{...process.env,MOLTEN_CAPTURE_TEST_HOST:stub}}); let json; try { json=JSON.parse(p.stdout); } catch { throw Error(`not one JSON object: ${p.stdout}\n${p.stderr}`); } return {p,json}; };
+try {
+ const project=join(dir,'project space'); mkdirSync(project); copyFileSync(entry,join(project,'game.mol')); writeFileSync(join(project,'molten.json'),JSON.stringify({schema:'molten-project@2',name:'fixture',entry:'game.mol'}));
+ const output=join(dir,'output space'), tape=join(dir,'input tape.json'); writeFileSync(tape,JSON.stringify({schema:'molten-replay@1',seed:9,frames:20,inputs:[]}));
+ let r=call('shot',project,'--at','5,0,2','--size','4x3','--exact','--seed','9','--tape',tape,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.deepEqual(r.json.frames.map(x=>x.tick),[0,2,5]);
+ const req=JSON.parse(readFileSync(join(output,'stub-request.json'))); assert.equal(req.entry,join(project,'game.mol')); assert.equal(req.tape,tape); assert.equal(req.seed,9); assert.deepEqual(req.at,[0,2,5]); assert.equal(req.exact,true);
+ r=call('record',entry,'--from','2','--to','8','--every','2','--fps','25','--size','4x3','--input',tape,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.deepEqual(r.json.frames.map(x=>x.tick),[2,4,6,8]); assert.equal(JSON.parse(readFileSync(join(output,'stub-request.json'))).input,tape); assert.equal(JSON.parse(readFileSync(join(output,'stub-request.json'))).seed,9);
+ const bytes=readFileSync(r.json.clip), streams=[]; let i=8, current, count=0;
+ while(i<bytes.length) { const n=bytes.readUInt32BE(i), type=bytes.toString('ascii',i+4,i+8), b=bytes.subarray(i+8,i+8+n); if(type==='acTL') assert.equal(b.readUInt32BE(0),4); if(type==='fcTL') { assert.equal(b.readUInt16BE(20),1); assert.equal(b.readUInt16BE(22),25); current=[]; streams.push(current); count++; } if(type==='IDAT') current.push(b); if(type==='fdAT') current.push(b.subarray(4)); i+=n+12; }
+ assert.equal(count,4); assert.deepEqual(streams.map(s=>inflateSync(Buffer.concat(s))[1]),[2,4,6,8]);
+ const first=Buffer.from(bytes); r=call('record',entry,'--from','2','--to','8','--every','2','--fps','25','--size','4x3','--input',tape,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.deepEqual(readFileSync(r.json.clip),first);
+ const glue=join(dir,'custom.app.cpp'); writeFileSync(glue,''); process.env.KEEL_APP_GLUE=glue; r=call('shot',entry,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.match(r.json.errors[0],/default seed/); r=call('shot',entry,'--seed','7','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); delete process.env.KEEL_APP_GLUE;
+ for(const args of [['--at','1,1'],['--at','-1'],['--size','0x1'],['--target','gbc'],['--tape',tape,'--input',tape]]) { r=call('shot',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); assert.ok(r.json.errors.length); }
+ for(const args of [['--from','4','--to','2'],['--to','1001'],['--to','3','--every','0'],['--to','3','--fps','0']]) { r=call('record',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); }
+ console.log('capture CLI stub: passed (not native proof)');
+} finally { rmSync(dir,{recursive:true,force:true}); }
