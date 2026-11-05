@@ -119,9 +119,13 @@ try {
     const path=join(temp,'request.json');writeFileSync(path,JSON.stringify(request))
     process.env.TMPDIR=temp
     if (process.platform === 'win32') { process.env.TEMP=temp; process.env.TMP=temp }
-    const child=await runOwned(python,[t05runner,path],160000,5000)
-    if (child.error || child.status !== 0) throw Error(`${family} capture failed: ${child.error || child.stderr || `exit ${child.status}`}`)
-    try { t05Result=JSON.parse(child.stderr.trim().split('\n').at(-1)) } catch { throw Error(`${family} returned an invalid summary`) }
+    const child=await runOwned(python,[t05runner,path],160000,5000,{stdoutLimit:1048576})
+    try { t05Result=JSON.parse(child.stdout) } catch { /* A failed child may not return JSON. */ }
+    if (child.error || child.status !== 0) {
+      const detail=Array.isArray(t05Result?.errors) ? t05Result.errors.filter(e=>typeof e==='string').join('; ') : ''
+      throw Error(`${family} capture failed: ${child.error || detail || child.stderr || `exit ${child.status}`}`)
+    }
+    if (!t05Result) throw Error(`${family} returned an invalid summary`)
     if (!t05Result.ok || t05Result.schema !== `keel-${family}-capture@1` || t05Result.rom !== summary.rom.slice(7) || t05Result.core !== summary.tester.slice(7) || t05Result.tickDomain !== domain || !Array.isArray(t05Result.frames) || t05Result.frames.length !== req.at.length || t05Result.frames.some((f,i)=>f.tick !== req.at[i])) throw Error(`${family} returned a mismatched summary`)
     summary.coreSource=t05Result.source; summary.core='sha256:'+t05Result.core
   }
