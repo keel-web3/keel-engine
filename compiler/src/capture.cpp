@@ -14,6 +14,7 @@
 #include <numeric>
 #include <set>
 
+#include "diag.hpp"
 #include "lower_ts.hpp"
 #include "project_file.hpp"
 #include "target_tools.hpp"
@@ -248,15 +249,41 @@ int run_capture(int argc, char** argv) {
   answer.set("height") = json_number(360);
   answer.set("frames") = array();
   answer.set("errors") = array();
-  auto fail = [&](const std::string& why, const char* code = "CAPTURE_ERROR") {
+  auto add_diagnostic = [&](const std::string& why) {
+    const CatalogEntry& catalog = catalog_entry(Code::MOL1501);
+    JsonValue diagnostic = object();
+    diagnostic.set("code") = json_text(catalog.name);
+    diagnostic.set("severity") = json_text("error");
+    diagnostic.set("file") = json_text(entry);
+    JsonValue span = object();
+    span.set("line") = json_number(1);
+    span.set("col") = json_number(1);
+    span.set("endLine") = json_number(1);
+    span.set("endCol") = json_number(1);
+    diagnostic.set("span") = span;
+    diagnostic.set("title") = json_text(catalog.title);
+    diagnostic.set("message") = json_text(why);
+    diagnostic.set("why") = json_text(catalog.why);
+    diagnostic.set("fix") = json_text(catalog.fix);
+    diagnostic.set("safe") = boolean(catalog.safe);
+    const JsonValue* existing = answer.find("diagnostics");
+    if (!existing || existing->kind != JsonValue::Arr)
+      answer.set("diagnostics") = array();
+    answer.set("diagnostics").items.push_back(diagnostic);
+  };
+  auto fail = [&](const std::string& why, const char* stage = "input") {
     answer.set("ok") = boolean(false);
-    answer.set("code") = json_text(code);
+    answer.set("code") = json_text(catalog_entry(Code::MOL1501).name);
+    answer.set("stage") = json_text(stage);
+    add_diagnostic(why);
     answer.set("errors") = array();
     answer.set("errors").items.push_back(json_text(why));
     if (json)
       std::puts(write_json(answer).c_str());
-    else
-      std::fprintf(stderr, "capture: %s\n", why.c_str());
+    else {
+      const CatalogEntry& catalog = catalog_entry(Code::MOL1501);
+      std::fprintf(stderr, "%s: %s\n  why: %s\n  fix: %s\n", catalog.name, why.c_str(), catalog.why, catalog.fix);
+    }
     return 1;
   };
   for (int i = 2; i < argc; ++i) {
@@ -326,8 +353,8 @@ int run_capture(int argc, char** argv) {
   if (!auto_size && (x == std::string::npos || !integer(size.substr(0, x), w, 4096) || !integer(size.substr(x + 1), h, 4096) || !w || !h ||
                      w * h > 16777216))
     return fail("size must be 1..4096 by 1..4096");
-  if (opts.count("--seed") && !integer(opts["--seed"], seed, 2147483647))
-    return fail("seed must be an integer from 0 to 2147483647");
+  if (opts.count("--seed") && !integer(opts["--seed"], seed, 4294967295))
+    return fail("seed must be an integer from 0 to 4294967295");
   std::vector<long long> ticks;
   if (recording) {
     long long from = 0, to = 0, every = 1;
@@ -397,7 +424,7 @@ int run_capture(int argc, char** argv) {
       return fail("--input must be a molten-replay@1 JSON file");
     const JsonValue* value = input.find("seed");
     long long input_seed;
-    if (!value || value->kind != JsonValue::Num || !integer(value->text, input_seed, 2147483647))
+    if (!value || value->kind != JsonValue::Num || !integer(value->text, input_seed, 4294967295))
       return fail("input has an invalid seed");
     if (opts.count("--seed") && seed != input_seed)
       return fail("input and requested seeds differ");
@@ -508,7 +535,7 @@ int run_capture(int argc, char** argv) {
     if (!parse_json(diagnostics, result) || code) {
       if (const JsonValue* list = result.find("diagnostics"))
         answer.set("diagnostics") = *list;
-      return fail("could not build the requested console ROM", "CAPTURE_BUILD_ERROR");
+      return fail("could not build the requested console ROM", "build");
     }
     fs::path rom = fs::absolute(result.str("rom"), ec);
     if (ec || !fs::is_regular_file(rom))
@@ -544,7 +571,7 @@ int run_capture(int argc, char** argv) {
     if (!parse_json(diagnostics, result) || code) {
       if (const JsonValue* list = result.find("diagnostics"))
         answer.set("diagnostics") = *list;
-      return fail("could not build the requested console ROM", "CAPTURE_BUILD_ERROR");
+      return fail("could not build the requested console ROM", "build");
     }
     fs::path rom = fs::absolute(result.str("rom"), ec);
     if (ec || !fs::is_regular_file(rom))
@@ -574,7 +601,7 @@ int run_capture(int argc, char** argv) {
         if (const JsonValue* list = result.find("diagnostics"))
           answer.set("diagnostics") = *list;
       }
-      return fail("could not build browser capture source", "CAPTURE_BUILD_ERROR");
+      return fail("could not build browser capture source", "build");
     }
     const fs::path chrome = fs::path(engine_folder()) / "compiler/testers/chrome";
     bool ok = false;
@@ -604,7 +631,7 @@ int run_capture(int argc, char** argv) {
         if (const JsonValue* list = result.find("diagnostics"))
           answer.set("diagnostics") = *list;
       }
-      return fail("could not generate game source", "CAPTURE_BUILD_ERROR");
+      return fail("could not generate game source", "build");
     }
     for (const auto& [name, content] : files)
       if (!write_file(generated / name, content))
@@ -662,15 +689,20 @@ int run_capture(int argc, char** argv) {
   const JsonValue* frames = got.find("frames");
   if (status || !success || success->kind != JsonValue::Bool || !success->yes) {
     const JsonValue* errors = got.find("errors");
-    answer.set("code") = json_text("CAPTURE_HOST_ERROR");
+    answer.set("code") = json_text(catalog_entry(Code::MOL1501).name);
+    answer.set("stage") = json_text("host");
     if (errors && errors->kind == JsonValue::Arr && !errors->items.empty())
       answer.set("errors") = *errors;
     else
       answer.set("errors").items.push_back(json_text("native host failed"));
+    const JsonValue* details = answer.find("errors");
+    add_diagnostic(details && !details->items.empty() ? details->items.front().text : "capture host failed");
     if (json)
       std::puts(write_json(answer).c_str());
-    else
-      std::fprintf(stderr, "capture: native host failed\n");
+    else {
+      const CatalogEntry& catalog = catalog_entry(Code::MOL1501);
+      std::fprintf(stderr, "%s: capture host failed\n  why: %s\n  fix: %s\n", catalog.name, catalog.why, catalog.fix);
+    }
     return 1;
   }
   if (got.str("schema") != "molten-capture@1" || !frames || frames->kind != JsonValue::Arr || frames->items.size() != ticks.size())

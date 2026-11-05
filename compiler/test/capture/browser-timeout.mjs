@@ -11,7 +11,7 @@ try {
   const env = { ...process.env, MOLTEN_BROWSER_EXECUTABLE: chrome, MOLTEN_CAPTURE_TEST_TIMEOUT_MS: '300', TMPDIR: root }
   const p = spawnSync(molten, ['shot', entry, '--target', 'browser', '--size', '16x12', '-o', root, '--json'], { encoding: 'utf8', env, timeout: 20000 })
   const j = JSON.parse(p.stdout)
-  assert.notEqual(p.status, 0); assert.equal(j.code, 'CAPTURE_HOST_ERROR'); assert.match(j.errors[0], /timed out/)
+  assert.notEqual(p.status, 0); assert.equal(j.code, 'MOL1501'); assert.match(j.errors[0], /timed out/)
   const pid = Number(readFileSync(pidfile, 'utf8'))
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
   const child = Number(readFileSync(childfile, 'utf8'))

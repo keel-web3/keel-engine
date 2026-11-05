@@ -8,7 +8,7 @@ import { inflateSync } from 'node:zlib';
 const [molten, entry] = process.argv.slice(2).map(x => resolve(x));
 const dir=mkdtempSync(join(tmpdir(),'capture test '));
 const stub=resolve('compiler/test/capture/stub.mjs');
-const call=(...args)=>{ const p=spawnSync(molten,args,{encoding:'utf8',env:{...process.env,MOLTEN_CAPTURE_TEST_HOST:stub}}); let json; try { json=JSON.parse(p.stdout); } catch { throw Error(`not one JSON object: ${p.stdout}\n${p.stderr}`); } return {p,json}; };
+const call=(...args)=>{ const p=spawnSync(molten,args,{encoding:'utf8',env:{...process.env,MOLTEN_CAPTURE_TEST_HOST:process.env.MOLTEN_CAPTURE_TEST_HOST ?? stub}}); let json; try { json=JSON.parse(p.stdout); } catch { throw Error(`not one JSON object: ${p.stdout}\n${p.stderr}`); } return {p,json}; };
 try {
  const project=join(dir,'project space'); mkdirSync(project); copyFileSync(entry,join(project,'game.mol')); writeFileSync(join(project,'molten.json'),JSON.stringify({schema:'molten-project@2',name:'fixture',entry:'game.mol'}));
  const output=join(dir,'output space'), tape=join(dir,'input tape.json'); writeFileSync(tape,JSON.stringify({schema:'molten-replay@1',seed:9,frames:20,inputs:[]}));
@@ -22,11 +22,17 @@ try {
  rmSync(join(output,'record.apng')); mkdirSync(join(output,'record.apng')); r=call('record',entry,'--to','1','--size','4x3','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.match(r.json.errors[0],/replace APNG/); assert.ok(!readdirSync(output).some(x=>x.startsWith('.molten-apng-'))); rmSync(join(output,'record.apng'),{recursive:true});
  const glue=join(dir,'custom.app.cpp'); writeFileSync(glue,''); process.env.KEEL_APP_GLUE=glue; r=call('shot',entry,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.equal('seed' in JSON.parse(readFileSync(join(output,'stub-request.json'))),false); r=call('shot',entry,'--seed','7','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); delete process.env.KEEL_APP_GLUE;
  r=call('shot',entry,'--input',tape,'--seed','9','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); r=call('shot',entry,'--input',tape,'--seed','10','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.match(r.json.errors[0],/seeds differ/);
- for(const args of [['--at','1000001'],['--at','1,1'],['--at','-1'],['--size','0x1'],['--target','gbc'],['--tape',tape,'--input',tape]]) { r=call('shot',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); assert.equal(r.json.code,'CAPTURE_ERROR'); assert.ok(r.json.errors.length); }
+ for(const args of [['--at','1000001'],['--at','1,1'],['--at','-1'],['--size','0x1'],['--target','gbc'],['--tape',tape,'--input',tape]]) { r=call('shot',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); assert.equal(r.json.code,'MOL1501'); assert.ok(r.json.errors.length); }
+ r=call('shot',entry,'--seed','4294967295','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.equal(JSON.parse(readFileSync(join(output,'stub-request.json'))).seed,4294967295);
+ r=call('shot',entry,'--seed','4294967296','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'MOL1501'); assert.equal(r.json.stage,'input'); assert.match(r.json.errors[0],/4294967295/); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL1501' && d.why && d.fix && d.span.line===1));
  r=call('shot',entry,'--at','1000000','--size','1x1','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.equal(r.json.frames[0].tick,1000000);
- for (const option of ['--camera','--object','--tape']) { r=call('shot',entry,'--target','browser',option,option==='--tape'?tape:'Ship#0','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'CAPTURE_ERROR'); assert.match(r.json.errors[0],option==='--tape'?/tape/:/camera and object/); }
- r=call('shot',entry,'--target','web','--exact','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.target,'web'); assert.equal(r.json.code,'CAPTURE_ERROR');
+ for (const option of ['--camera','--object','--tape']) { r=call('shot',entry,'--target','browser',option,option==='--tape'?tape:'Ship#0','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'MOL1501'); assert.match(r.json.errors[0],option==='--tape'?/tape/:/camera and object/); }
+ r=call('shot',entry,'--target','web','--exact','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.target,'web'); assert.equal(r.json.code,'MOL1501');
  r=call('shot',entry,'--target','gbc','-o',output,'--json'); assert.equal(r.json.target,'gbc'); assert.equal(r.json.schema,'molten-capture@1');
  for(const args of [['--to','1000001'],['--from','4','--to','2'],['--to','1001'],['--to','3','--every','0'],['--to','3','--fps','0']]) { r=call('record',entry,...args,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.ok,false); }
+ const bad=join(dir,'bad.mol'); writeFileSync(bad,'module invalid\nstub const input.pad: u8\n');
+ r=call('shot',bad,'--target','browser','-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'MOL1501'); assert.equal(r.json.stage,'build'); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL0209')); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL1501'));
+ const failedHost=join(dir,'failed-host'); writeFileSync(failedHost,`#!/bin/sh\nprintf '%s' '{"ok":false,"errors":["host detail"]}' > "$2"\nexit 1\n`,{mode:0o755}); process.env.MOLTEN_CAPTURE_TEST_HOST=failedHost;
+ r=call('shot',entry,'-o',output,'--json'); assert.notEqual(r.p.status,0); assert.equal(r.json.code,'MOL1501'); assert.equal(r.json.stage,'host'); assert.equal(r.json.errors[0],'host detail'); assert.ok(r.json.diagnostics.some(d=>d.code==='MOL1501' && d.message==='host detail')); delete process.env.MOLTEN_CAPTURE_TEST_HOST;
  console.log('capture CLI stub: passed (not native proof)');
 } finally { rmSync(dir,{recursive:true,force:true}); }

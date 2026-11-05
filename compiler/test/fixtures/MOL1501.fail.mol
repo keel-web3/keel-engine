@@ -1,0 +1,4 @@
+// run: shot {file} --size 0x1 -o {out}
+// expect: MOL1501
+module fixture
+const A: i32 = 1
