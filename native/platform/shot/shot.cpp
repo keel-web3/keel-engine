@@ -148,6 +148,9 @@ int main(int argc, char** argv) {
     summary.set("entry", entry); summary.set("target", target); summary.set("exact", exact); summary.set("width", w); summary.set("height", h);
     const std::string source = keel_tune_source();
     summary.set("sourceIdentity", source.empty() ? "unavailable: build with --play" : source);
+    const std::string render = KEEL_CAPTURE_RENDER_IDENTITY;
+    summary.set("renderSourceIdentity", render.empty() ? "unavailable" : render);
+    summary.set("renderSourceScope", "keel-render-sources@1");
     if (target != "native") throw std::runtime_error("unsupported target: " + target);
     if (req.find("camera") && req.find("object")) throw std::runtime_error("camera and object cannot be used together");
     std::string camera_name, object_name;
@@ -166,6 +169,9 @@ int main(int argc, char** argv) {
       if (!in) throw std::runtime_error("cannot read tape " + path.string());
       if (const std::string why = keel_tape::read(in, tape); !why.empty()) throw std::runtime_error(why);
       if (source.empty() || tape.source != source) throw std::runtime_error("tape source digest does not match this build (including its built level)");
+      summary.set("tapeRenderSourceIdentity", tape.render.empty() ? "unavailable" : tape.render);
+      if (!tape.render.empty() && (render.empty() || tape.render != render)) throw std::runtime_error("tape render source digest does not match this build");
+      if (exact && tape.render.empty()) throw std::runtime_error("exact tape replay needs a render source digest; this legacy tape cannot identify its renderer");
       if (ticks.back() > int(tape.pads.size())) throw std::runtime_error("tape ends before the requested tick");
       if (const auto* requested = req.find("seed")) {
         if (seed_of(*requested, "seed") != tape.seed) throw std::runtime_error("tape and request seeds differ");

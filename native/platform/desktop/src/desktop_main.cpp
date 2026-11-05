@@ -890,6 +890,7 @@ int main(int argc, char** argv) {
       std::istringstream tunes(played);
       for (std::string key, value; tunes >> key >> value;) saved.tunes.emplace_back(key, value);
       saved.source = keel_tune_source();
+      saved.render = KEEL_CAPTURE_RENDER_IDENTITY;
       saved.start = start_inputs; saved.has_start = true;
       saved.level = level_edit; saved.has_level = has_level_edit;
     }
@@ -972,6 +973,7 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32)
     const std::string source = keel_tune_source();
     if (!got.source.empty() && (source.empty() || got.source != source)) return "the tape's source digest does not match this build (including its built level)";
+    if (!got.render.empty() && got.render != KEEL_CAPTURE_RENDER_IDENTITY) return "the tape's render source digest does not match this build";
     if (require_source && !got.has_level && has_level_edit) return "the current level has been edited and this tape does not carry its effective level; rebuild to restore the built level";
     // Validate all tunings before accepting the level or replacing the current tape.
     const std::string pending_tunings = keel_tunings();
