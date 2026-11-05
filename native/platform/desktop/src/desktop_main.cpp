@@ -52,9 +52,12 @@
 #include "editor_states.hpp"
 #include "editor_view.hpp"
 #ifdef KEEL_APP_PLAY_TAPES
-#include "play_tape.hpp"
+#include "play_tape_io.hpp"
 #include "keel/json.hpp"
 #include "keel/platform/atomic_file.hpp"
+#if defined(_WIN32)
+#include "molten_tune.hpp"
+#endif
 #endif
 #include "keel/exact/raster.hpp"
 #include "keel/platform/desktop.hpp"
@@ -885,16 +888,18 @@ int main(int argc, char** argv) {
     const std::size_t end = std::size_t(std::min(upto, (long long)tape.size()));
     saved.pads.assign(tape.begin(), tape.begin() + end);
     for (const auto& [t, list] : tape_taps) if (t <= upto) saved.taps[t] = list;
-#if !defined(_WIN32)
     if (metadata) {
+#if !defined(_WIN32)
       std::istringstream tunes(played);
       for (std::string key, value; tunes >> key >> value;) saved.tunes.emplace_back(key, value);
       saved.source = keel_tune_source();
+#else
+      saved.source = mol_tune::source;
+#endif
       saved.render = KEEL_CAPTURE_RENDER_IDENTITY;
       saved.start = start_inputs; saved.has_start = true;
       saved.level = level_edit; saved.has_level = has_level_edit;
     }
-#endif
     return keel_tape::write(saved, metadata);
   };
   const auto save_tape = [&](const std::string& file) -> std::string {
@@ -903,10 +908,7 @@ int main(int argc, char** argv) {
     if (retune) return "a tuning or level edit has not started yet: go to tick 0 before saving";
     if (!level_edit_error.empty()) return level_edit_error;
     const std::string text = tape_text((long long)tape.size(), true);
-    keel_tape::Tape checked; std::istringstream check(text);
-    if (const std::string why = keel_tape::read(check, checked); !why.empty()) return why;
-    std::string why;
-    return write_atomic(file, text, why) ? "" : "it couldn't be written there: " + why;
+    return keel_tape::save(file, text);
   };
 #else
   // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps. A play build adds the sources
@@ -972,8 +974,12 @@ int main(int argc, char** argv) {
     if (const std::string why = keel_tape::read(in, got, require_source); !why.empty()) return why;
 #if !defined(_WIN32)
     const std::string source = keel_tune_source();
+#else
+    const std::string source = mol_tune::source;
+#endif
     if (!got.source.empty() && (source.empty() || got.source != source)) return "the tape's source digest does not match this build (including its built level)";
     if (!got.render.empty() && got.render != KEEL_CAPTURE_RENDER_IDENTITY) return "the tape's render source digest does not match this build";
+#if !defined(_WIN32)
     if (require_source && !got.has_level && has_level_edit) return "the current level has been edited and this tape does not carry its effective level; rebuild to restore the built level";
     // Validate all tunings before accepting the level or replacing the current tape.
     const std::string pending_tunings = keel_tunings();
@@ -1000,7 +1006,10 @@ int main(int argc, char** argv) {
     else if (got.has_start) start_inputs = got.start;
     if (got.has_level) { level_edit = got.level; has_level_edit = true; level_edit_error.clear(); }
 #else
-    if (!got.tunes.empty() || got.has_level || got.has_start) return "this build cannot replay tape metadata";
+    if (!got.tunes.empty() || got.has_level) return "this Windows build cannot replay tunings or a live level";
+    if (require_source) start_inputs = got.has_start ? got.start : built_start_inputs;
+    else if (got.has_start) start_inputs = got.start;
+    scene_seed = got.seed;
 #endif
     drop_tape();
     tape = std::move(got.pads); tape_taps = std::move(got.taps);
