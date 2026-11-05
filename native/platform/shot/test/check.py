@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the offscreen App fixture and exercise the request and refusal contract."""
+import hashlib
 import json
 import pathlib
 import struct
@@ -51,4 +52,28 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     replay.write_text(json.dumps({'schema': 'molten-replay@1', 'seed': 7, 'frames': 60, 'inputs': []}))
     mismatch = run({**request, 'input': str(replay), 'seed': 8}, False)
     assert 'seeds differ' in mismatch['errors'][0]
-    print('offscreen App PNG, seed, scripted input, and eight refusal cases pass:', p0, p60)
+    def encoded(tag, text):
+        data = text.encode()
+        return f'{tag} {hashlib.sha256(data).hexdigest()} {data.hex()}\n'
+    tape = root / 'play tape.txt'
+    source = 'a' * 64
+    text = (f'keel-tape 1 7\nr 60 1 0 0 0 0\nc 0 12 8 32 24\nv test.value 1\nsource {source}\n'
+            + encoded('start', '[]') + encoded('level', 'edited level') + 'proof false\n')
+    tape.write_text(text)
+    taped = run({**request, 'tape': str(tape), 'seed': 7}, True)
+    assert pixel(taped['frames'][0]['path']) == (51, 153, 204, 255)
+    assert pixel(taped['frames'][1]['path']) == (204, 153, 204, 255)
+    first = [pathlib.Path(f['path']).read_bytes() for f in taped['frames']]
+    again = run({**request, 'tape': str(tape), 'seed': 7}, True)
+    assert first == [pathlib.Path(f['path']).read_bytes() for f in again['frames']]
+    for broken, word in [(text.replace(source, 'b' * 64), 'source digest'),
+                         (text.replace('r 60', 'r 1000001'), 'pad run'),
+                         (text.replace('c 0 12 8 32 24', 'c 0 12 8'), 'tap without'),
+                         (text.replace('test.value 1', 'no.such 1'), 'tuning refused'),
+                         (text.replace('proof false', 'proof true'), 'proof flag'),
+                         (text.replace('keel-tape 1 7', 'keel-tape 1 7 9'), 'seed')]:
+        tape.write_text(broken)
+        refused = root / 'refused'
+        assert word in run({**request, 'output': str(refused), 'tape': str(tape)}, False)['errors'][0]
+        assert not refused.exists()
+    print('offscreen PNG, scripted input, tape replay, identity and refusal cases pass:', p0, p60)

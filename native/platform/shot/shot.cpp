@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -12,9 +13,18 @@
 #include "keel/gpu/gfx_gl.hpp"
 #include "keel/json.hpp"
 #include "keel/platform/app.hpp"
+#include "../desktop/src/play_tape.hpp"
 #ifdef __APPLE__
 #include <OpenGL/OpenGL.h>
 #endif
+
+// A --play build supplies these through generated game.cpp. Missing hooks refuse tape features.
+extern "C" __attribute__((weak)) int keel_tune(const char*, const char*, const char** said) { *said = "this build takes no tunings"; return 0; }
+extern "C" __attribute__((weak)) void keel_tune_apply() {}
+extern "C" __attribute__((weak)) void keel_tune_clear() {}
+extern "C" __attribute__((weak)) const char* keel_tune_source() { return ""; }
+extern "C" __attribute__((weak)) int keel_level(const char*, const char** said) { *said = "this build takes no live level"; return 0; }
+extern "C" __attribute__((weak)) const char* keel_seed(long long) { return ""; }
 
 namespace fs = std::filesystem;
 using namespace keel;
@@ -102,15 +112,49 @@ int main(int argc, char** argv) {
     int w = integer(req["width"], 4096, "width"), h = integer(req["height"], 4096, "height");
     if (!w || !h || !fs::path(entry).is_absolute() || !fs::path(output).is_absolute()) throw std::runtime_error("entry and output must be absolute, and size must be nonzero");
     summary.set("entry", entry); summary.set("target", target); summary.set("exact", exact); summary.set("width", w); summary.set("height", h);
-    summary.set("sourceIdentity", "unverified: the host uses the generated build");
+    const std::string source = keel_tune_source();
+    summary.set("sourceIdentity", source.empty() ? "unavailable: build with --play" : source);
     if (target != "native") throw std::runtime_error("unsupported target: " + target);
     if (exact) throw std::runtime_error("exact full-scene capture is not implemented for this app");
-    for (const char* key : {"tape", "camera", "object"}) if (req.find(key)) throw std::runtime_error(std::string(key) + " is not supported by this capture host yet");
+    for (const char* key : {"camera", "object"}) if (req.find(key)) throw std::runtime_error(std::string(key) + " is not supported by this capture host yet");
     std::vector<int> ticks; for (const auto& v : req["at"].as_array()) { int n = integer(v, 1000000, "tick"); if (!ticks.empty() && n <= ticks.back()) throw std::runtime_error("ticks must be sorted and unique"); ticks.push_back(n); }
     if (ticks.empty()) throw std::runtime_error("at must contain at least one tick");
     std::string replay;
-    bool scripted = false;
-    if (const auto* input = req.find("input")) {
+    bool scripted = false, taped = false;
+    keel_tape::Tape tape;
+    if (req.find("tape") && req.find("input")) throw std::runtime_error("tape and input cannot be used together");
+    if (const auto* tape_path = req.find("tape")) {
+      const fs::path path(tape_path->as_string());
+      if (!path.is_absolute()) throw std::runtime_error("tape path must be absolute");
+      std::ifstream in(path, std::ios::binary);
+      if (!in) throw std::runtime_error("cannot read tape " + path.string());
+      if (const std::string why = keel_tape::read(in, tape); !why.empty()) throw std::runtime_error(why);
+      if (source.empty() || tape.source != source) throw std::runtime_error("tape source digest does not match this build (including its built level)");
+      if (ticks.back() > int(tape.pads.size())) throw std::runtime_error("tape ends before the requested tick");
+      if (const auto* requested = req.find("seed")) {
+        double n = requested->as_number();
+        if (!std::isfinite(n) || n < 0 || n > UINT32_MAX || std::floor(n) != n || n != tape.seed) throw std::runtime_error("tape and request seeds differ");
+      }
+      for (const auto& [tick, taps] : tape.taps) for (const auto& tap : taps)
+        if (!tap.width || !tap.height) throw std::runtime_error("tape has a tap without its original picture size; its replay is unsupported");
+      std::string start = "[]";
+      if (tape.has_start) start = tape.start;
+      else {
+        const fs::path file = fs::path(KEEL_SHOT_APP_SOURCE) / "start.json";
+        if (fs::exists(file)) start = json::canonical(json::parse(read_file(file))["inputs"]);
+      }
+      json::Value inputs = json::parse(start);
+      (void)inputs.as_array();
+      const char* said = "";
+      keel_tune_clear();
+      for (const auto& [key, value] : tape.tunes)
+        if (!keel_tune(key.c_str(), value.c_str(), &said)) throw std::runtime_error("tape tuning refused: " + std::string(said));
+      if (tape.has_level && !keel_level(tape.level.c_str(), &said)) throw std::runtime_error("tape level refused: " + std::string(said));
+      keel_tune_apply();
+      keel_seed(tape.seed);
+      replay = json::canonical(json::Object{{"schema", "molten-replay@1"}, {"seed", double(tape.seed)}, {"frames", ticks.back() + 1}, {"inputs", inputs}});
+      taped = true;
+    } else if (const auto* input = req.find("input")) {
       const fs::path path(input->as_string());
       if (!path.is_absolute()) throw std::runtime_error("input path must be absolute");
       replay = read_file(path);
@@ -119,8 +163,8 @@ int main(int argc, char** argv) {
       int frames = integer(value["frames"], 1000000, "input frames");
       if (frames < ticks.back()) throw std::runtime_error("input ends before the requested tick");
       (void)value["inputs"].as_array();
-      if (const auto* source = value.find("entry")) {
-        fs::path named(source->as_string());
+      if (const auto* named_entry = value.find("entry")) {
+        fs::path named(named_entry->as_string());
         if (named.is_relative()) named = path.parent_path() / named;
         if (fs::weakly_canonical(named) != fs::weakly_canonical(entry)) throw std::runtime_error("input entry does not match request entry");
       }
@@ -137,9 +181,24 @@ int main(int argc, char** argv) {
     if (!app) throw std::runtime_error("app construction failed");
     if (!app->error().empty()) throw std::runtime_error(app->error());
     if (!replay.empty() && !app->scripted()) throw std::runtime_error("app does not accept scripted initialization");
-    fs::create_directories(output); json::Array frames; int tick = 0;
+    auto apply_taps = [&](int tick) {
+      if (!taped) return;
+      auto it = tape.taps.find(tick);
+      if (it == tape.taps.end()) return;
+      for (const auto& tap : it->second) {
+        if (!app->draw(tap.width, tap.height, true) || !app->error().empty()) throw std::runtime_error("could not prepare tape tap picture");
+        app->tap(tap.x, tap.y);
+      }
+    };
+    fs::create_directories(output); json::Array frames; int tick = 0; bool tapped = false;
     for (int at : ticks) {
-      while (tick < at) { if (scripted) { if (!app->scripted()) throw std::runtime_error("app stopped before the requested tick"); app->step_script(); } else app->step_player(Pad{}); ++tick; }
+      while (tick < at) {
+        if (!tapped) apply_taps(tick);
+        if (scripted) { if (!app->scripted()) throw std::runtime_error("app stopped before the requested tick"); app->step_script(); }
+        else app->step_player(taped ? tape.pads[std::size_t(tick)] : Pad{});
+        ++tick; tapped = false;
+      }
+      if (!tapped) { apply_taps(tick); tapped = true; }
       auto picture = app->draw(w, h, true);
       if (!app->error().empty()) throw std::runtime_error(app->error());
       std::vector<std::uint8_t> rgba;
