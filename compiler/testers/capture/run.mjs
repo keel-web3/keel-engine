@@ -1,5 +1,5 @@
 // Run one pinned tester process through all requested native video frames.
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { runOwned } from './owned-child.mjs'
 import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, statfsSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -374,8 +374,12 @@ try {
   }
 } catch (e) { summary.errors.push(e.message) }
 finally { if (temp) rmSync(temp, { recursive: true, force: true }) }
-const summaryFile = resolve(summaryPath), stagedSummary = `${summaryFile}.${process.pid}.tmp`
+const summaryFile = resolve(summaryPath), stagedSummary = `${summaryFile}.${randomBytes(16).toString('hex')}.tmp`
+let ownsSummaryTemp = false
 try {
-  writeFileSync(stagedSummary, JSON.stringify(summary) + '\n', { flag: 'wx' }); renameSync(stagedSummary, summaryFile)
-} catch { rmSync(stagedSummary, { force: true }); process.exitCode = 2 }
+  const fd = openSync(stagedSummary, 'wx')
+  ownsSummaryTemp = true
+  try { writeFileSync(fd, JSON.stringify(summary) + '\n') } finally { closeSync(fd) }
+  renameSync(stagedSummary, summaryFile)
+} catch { if (ownsSummaryTemp) rmSync(stagedSummary, { force: true }); process.exitCode = 2 }
 if (!summary.ok) process.exitCode = 1
