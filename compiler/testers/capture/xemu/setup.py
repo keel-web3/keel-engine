@@ -23,7 +23,7 @@ def main(source, output):
     if output.exists() or output.with_suffix(output.suffix + '.json').exists():
         raise ValueError('output or receipt already exists')
     revision = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
-    if revision != PIN or subprocess.run(['git', '-C', str(source), 'diff', '--quiet', 'HEAD', '--']).returncode:
+    if revision != PIN or subprocess.check_output(['git', '-C', str(source), 'status', '--porcelain', '--untracked-files=all'], text=True).strip():
         raise ValueError('source is not the clean pinned xemu core')
     for wrap in (source / 'subprojects').glob('*.wrap'):
         dependency = wrap.with_suffix('')
