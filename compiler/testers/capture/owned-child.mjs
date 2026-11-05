@@ -2,9 +2,11 @@
 import { spawn } from 'node:child_process'
 
 export function runOwned(command, args, timeoutMs = 120000, graceMs = 1000, options = {}) {
+  if (options.stdoutLimit !== undefined && (!Number.isSafeInteger(options.stdoutLimit) || options.stdoutLimit < 1 || options.stdoutLimit > 1048576)) throw Error('invalid owned stdout limit')
   return new Promise(resolve => {
     const child = spawn(command, args, { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], cwd: options.cwd })
-    let stderr = '', reason, killTimer, settled = false
+    let stderr = '', reason, killTimer, settled = false, stdoutSize = 0
+    const stdoutChunks = []
     const stop = why => {
       if (reason) return
       reason = why
@@ -23,12 +25,18 @@ export function runOwned(command, args, timeoutMs = 120000, graceMs = 1000, opti
       stderr = (stderr + bytes.toString()).slice(-8192)
       if (options.fatalPattern && stderr.includes(options.fatalPattern)) stop('emulator reported fatal error')
     }
-    child.stdout.on('data', capture); child.stderr.on('data', capture)
+    child.stdout.on('data', bytes => {
+      if (options.stdoutLimit === undefined) return capture(bytes)
+      stdoutSize += bytes.length
+      if (stdoutSize > options.stdoutLimit) return stop('structured stdout exceeds limit')
+      stdoutChunks.push(bytes)
+    })
+    child.stderr.on('data', capture)
     const finish = (status, error) => {
       if (settled) return
       settled = true; clearTimeout(timer); clearTimeout(killTimer)
       process.removeListener('SIGTERM', onTerm); process.removeListener('SIGINT', onInt)
-      resolve({ status, stderr, error: reason || error })
+      resolve({ status, stderr, ...(options.stdoutLimit === undefined ? {} : { stdout: Buffer.concat(stdoutChunks).toString('utf8') }), error: reason || error })
     }
     child.once('error', e => finish(null, e.message))
     // A descendant may keep stderr open after its launcher exits.
