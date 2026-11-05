@@ -39,7 +39,7 @@ async function failedTransport(name, errors) {
   mkdirSync(fixture)
   const fakeBridge = join(fixture, 'bridge.mjs')
   copyFileSync(bridge, fakeBridge)
-  writeFileSync(join(fixture, 'supervisor.py'), `import json, pathlib, sys, time\nr=pathlib.Path(sys.argv[1]); r.mkdir(); (r/'heartbeat').write_text('alive'); print('ready',flush=True)\nwhile not (r/'config.json').exists(): time.sleep(.05)\nq=json.loads((r/'request.json').read_text()); s={'schema':'molten-capture@1','ok':True,'entry':q['entry'],'target':'xbox360','route':'xenia','frames':[{'tick':0,'path':'C:\\\\owned\\\\frame.png'}],'errors':json.loads(${JSON.stringify(JSON.stringify(errors))})}\n(r/'summary.json').write_text(json.dumps(s)); sys.exit(7)\n`)
+  writeFileSync(join(fixture, 'supervisor.py'), `import json, pathlib, sys, time\nr=pathlib.Path(sys.argv[1]); r.mkdir(); (r/'heartbeat').write_text('alive'); print('ready',flush=True)\nwhile not (r/'config.json').exists(): time.sleep(.05)\nq=json.loads((r/'request.json').read_text()); s={'schema':'molten-capture@1','ok':True,'entry':q['entry'],'target':'xbox360','route':'xenia','tickDomain':'xenia-d3d12-guest-presentation','renderer':'xenia-d3d12-guest-texture','width':1280,'height':720,'frames':[{'tick':0,'path':'C:\\\\owned\\\\frame.png','width':1280,'height':720}],'errors':json.loads(${JSON.stringify(JSON.stringify(errors))})}\n(r/'summary.json').write_text(json.dumps(s)); sys.exit(7)\n`)
   const { path, summary } = request(`transport-${name}`, { at: [0] })
   const child = spawn(process.execPath, [fakeBridge, path, summary], { env: process.env, stdio: 'ignore' })
   const code = await new Promise(r => child.once('close', r))
