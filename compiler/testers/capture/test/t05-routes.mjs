@@ -34,6 +34,6 @@ const child=spawn(process.execPath,[runner,request,summary],{env:{...process.env
 for(let i=0;i<200&&!existsSync(pid);i++) await new Promise(r=>setTimeout(r,50))
 assert(existsSync(pid),'owned emulator did not start');child.kill('SIGTERM')
 const status=await Promise.race([new Promise(r=>child.once('close',r)),new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error('interrupted runner did not exit')),15000);t.unref()})])
-assert.notEqual(status,0);assert.match(JSON.parse(readFileSync(summary)).errors[0],/SIGTERM/)
+const interrupted=JSON.parse(readFileSync(summary));assert.notEqual(status,0);assert.match(interrupted.errors[0],/SIGTERM/);assert.equal(interrupted.tickDomain,'xemu-frontend-presentation')
 assert.throws(()=>process.kill(Number(readFileSync(pid,'utf8')),0),{code:'ESRCH'});assert.deepEqual(readdirSync(scratch),[])
 console.log('PS2 and Xbox real frames, malformed requests, identity, child failure and cleanup pass')

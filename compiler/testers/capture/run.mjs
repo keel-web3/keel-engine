@@ -108,6 +108,9 @@ try {
   let args, command = req.tester, childCwd, t05Result
   if (t05) {
     args=[]
+    const domain={pcsx2:'pcsx2-gs-presentation',xemu:'xemu-frontend-presentation',xenia:'xenia-d3d12-guest-presentation'}[family]
+    summary.tickDomain=domain; summary.inputIdentity='none'
+    summary.renderer=family === 'pcsx2' ? 'pcsx2-vulkan-merged-gs' : family === 'xemu' ? 'xemu-sdl-offscreen-guest-texture' : 'xenia-d3d12-guest-texture'
     const core = family === 'pcsx2' ? req.tester+'.bundle' : family === 'xenia' ? req.tester+'.exe' : req.tester
     const request = {schema:`keel-${family}-capture-request@1`,tester:core,rom:req.rom,output:temp,at:req.at}
     const fields = family === 'pcsx2' ? {bios:'KEEL_CAPTURE_PS2_BIOS'} : family === 'xemu' ? {qemuImg:'KEEL_CAPTURE_XEMU_QEMU_IMG',bootrom:'KEEL_CAPTURE_XEMU_BOOTROM',flashrom:'KEEL_CAPTURE_XEMU_FLASHROM',disk:'KEEL_CAPTURE_XEMU_DISK'} : {}
@@ -119,10 +122,8 @@ try {
     const child=await runOwned(python,[t05runner,path],160000,5000)
     if (child.error || child.status !== 0) throw Error(`${family} capture failed: ${child.error || child.stderr || `exit ${child.status}`}`)
     try { t05Result=JSON.parse(child.stderr.trim().split('\n').at(-1)) } catch { throw Error(`${family} returned an invalid summary`) }
-    const domain={pcsx2:'pcsx2-gs-presentation',xemu:'xemu-frontend-presentation',xenia:'xenia-d3d12-guest-presentation'}[family]
     if (!t05Result.ok || t05Result.schema !== `keel-${family}-capture@1` || t05Result.rom !== summary.rom.slice(7) || t05Result.core !== summary.tester.slice(7) || t05Result.tickDomain !== domain || !Array.isArray(t05Result.frames) || t05Result.frames.length !== req.at.length || t05Result.frames.some((f,i)=>f.tick !== req.at[i])) throw Error(`${family} returned a mismatched summary`)
-    summary.tickDomain=t05Result.tickDomain; summary.renderer=family === 'pcsx2' ? 'pcsx2-vulkan-merged-gs' : family === 'xemu' ? 'xemu-sdl-offscreen-guest-texture' : 'xenia-d3d12-guest-texture'
-    summary.coreSource=t05Result.source; summary.core='sha256:'+t05Result.core; summary.inputIdentity='none'
+    summary.coreSource=t05Result.source; summary.core='sha256:'+t05Result.core
   }
   else if (family === 'sameboy') {
     absolute(req.boot, 'boot'); summary.boot = 'sha256:' + hash(req.boot)
