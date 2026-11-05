@@ -17,7 +17,7 @@ fi
 mkdir -p "$scratch"
 work=$(mktemp -d "$scratch/keel-rpcs3-XXXXXX")
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
-mkdir -p "$work/config/rpcs3" "$work/data" "$work/cache" "$work/flash"
+mkdir -p "$work/config/rpcs3" "$work/data" "$work/cache" "$work/flash" "$work/tmp"
 python3 - "$work" <<'PY'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
@@ -30,7 +30,7 @@ unshare -Urnm sh -c '
   shift 2
   mount --bind "$flash" "$work/flash"
   mount -o remount,bind,ro "$work/flash"
-  export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache"
+  export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" TMPDIR="$work/tmp"
   unset DISPLAY WAYLAND_DISPLAY
   exec "$@"
 ' sh "$flash" "$work" "$@"
