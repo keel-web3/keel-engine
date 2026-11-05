@@ -42,6 +42,16 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
                          ({'at': [60, 0]}, 'sorted'), ({'input': '/missing'}, 'cannot read')]:
         summary = run({**request, **update}, False)
         assert word in summary['errors'][0], summary
+    summary = run(request, True)
+    assert summary['frames'][0]['objects'][0]['id'] == 'Ship#7'
+    assert summary['frames'][0]['objects'][0]['visibility'] == 'visible'
+    assert summary['frames'][0]['objects'][1]['visibility'] == 'unknown'
+    framed = run({**request, 'object': 'Ship#7'}, True)
+    assert framed['frames'][0]['framing'] == {'object': 'Ship#7', 'from': 'triangles'}
+    assert framed['frames'][0]['objects'][0]['visibility'] == 'visible'
+    named = run({**request, 'camera': 'test'}, True)
+    assert named['frames'][0]['camera']['eye'] == [2, 3, 10]
+    assert 'camera' in run({**request, 'camera': 'missing'}, False)['errors'][0]
     seeded = run({**request, 'seed': 7}, True)
     assert len(seeded['frames']) == 2
     replay = root / 'input.json'
@@ -76,4 +86,4 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
         refused = root / 'refused'
         assert word in run({**request, 'output': str(refused), 'tape': str(tape)}, False)['errors'][0]
         assert not refused.exists()
-    print('offscreen PNG, scripted input, tape replay, identity and refusal cases pass:', p0, p60)
+    print('offscreen PNG, tape replay, real camera hooks, object summaries and refusal cases pass:', p0, p60)

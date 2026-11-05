@@ -14,6 +14,7 @@
 #include "keel/json.hpp"
 #include "keel/platform/app.hpp"
 #include "../desktop/src/play_tape.hpp"
+#include "../desktop/src/editor_scene.hpp"
 #ifdef __APPLE__
 #include <OpenGL/OpenGL.h>
 #endif
@@ -25,6 +26,14 @@ extern "C" __attribute__((weak)) void keel_tune_clear() {}
 extern "C" __attribute__((weak)) const char* keel_tune_source() { return ""; }
 extern "C" __attribute__((weak)) int keel_level(const char*, const char** said) { *said = "this build takes no live level"; return 0; }
 extern "C" __attribute__((weak)) const char* keel_seed(long long) { return ""; }
+extern "C" __attribute__((weak)) const char* keel_objects() { return "{\"objects\":[]}"; }
+extern "C" __attribute__((weak)) int keel_object_find(const char*, int*, long long*, const char** said) { *said = "this build lists no objects; build with --play"; return 0; }
+extern "C" __attribute__((weak)) void keel_view_begin(int, long long, long long) {}
+extern "C" __attribute__((weak)) void keel_view_only(int, long long) {}
+extern "C" __attribute__((weak)) void keel_view_hide(int, long long) {}
+extern "C" __attribute__((weak)) void keel_level_to_world(void (*)(void*, double, double, double*), void*) {}
+extern "C" __attribute__((weak)) int keel_cam_frame(const char*, double*, const char** said) { *said = "this build has no named cameras"; return 0; }
+extern "C" __attribute__((weak)) int keel_ui_shown() { return -1; }
 
 namespace fs = std::filesystem;
 using namespace keel;
@@ -116,7 +125,10 @@ int main(int argc, char** argv) {
     summary.set("sourceIdentity", source.empty() ? "unavailable: build with --play" : source);
     if (target != "native") throw std::runtime_error("unsupported target: " + target);
     if (exact) throw std::runtime_error("exact full-scene capture is not implemented for this app");
-    for (const char* key : {"camera", "object"}) if (req.find(key)) throw std::runtime_error(std::string(key) + " is not supported by this capture host yet");
+    if (req.find("camera") && req.find("object")) throw std::runtime_error("camera and object cannot be used together");
+    std::string camera_name, object_name;
+    if (const auto* camera = req.find("camera")) { camera_name = camera->as_string(); if (camera_name.empty()) throw std::runtime_error("camera name is empty"); }
+    if (const auto* object = req.find("object")) { object_name = object->as_string(); if (object_name.empty()) throw std::runtime_error("object id is empty"); }
     std::vector<int> ticks; for (const auto& v : req["at"].as_array()) { int n = integer(v, 1000000, "tick"); if (!ticks.empty() && n <= ticks.back()) throw std::runtime_error("ticks must be sorted and unique"); ticks.push_back(n); }
     if (ticks.empty()) throw std::runtime_error("at must contain at least one tick");
     std::string replay;
@@ -180,15 +192,27 @@ int main(int argc, char** argv) {
     MemoryPlatform platform; auto app = make_app(*gfx, platform, replay);
     if (!app) throw std::runtime_error("app construction failed");
     if (!app->error().empty()) throw std::runtime_error(app->error());
+    keel_level_to_world([](void* p, double x, double y, double out[3]) { static_cast<App*>(p)->level_to_world(x, y, out); }, app.get());
     if (!replay.empty() && !app->scripted()) throw std::runtime_error("app does not accept scripted initialization");
     auto apply_taps = [&](int tick) {
       if (!taped) return;
       auto it = tape.taps.find(tick);
       if (it == tape.taps.end()) return;
       for (const auto& tap : it->second) {
+        app->view_from(nullptr);
         if (!app->draw(tap.width, tap.height, true) || !app->error().empty()) throw std::runtime_error("could not prepare tape tap picture");
         app->tap(tap.x, tap.y);
       }
+    };
+    auto drawn = [&](int width, int height, std::vector<std::uint8_t>& pixels) {
+      keel_view_begin(0, 0, 0);
+      auto picture = app->draw(width, height, true);
+      if (!app->error().empty()) throw std::runtime_error(app->error());
+      if (!picture || !gfx->read_rgba8(picture, pixels, true)) throw std::runtime_error("could not read app picture");
+    };
+    auto camera_json = [](const EditorCamera& c) {
+      return json::Value(json::Object{{"eye", json::Array{c.eye[0], c.eye[1], c.eye[2]}}, {"target", json::Array{c.target[0], c.target[1], c.target[2]}},
+                                      {"up", json::Array{c.up[0], c.up[1], c.up[2]}}, {"fov", c.fov}});
     };
     fs::create_directories(output); json::Array frames; int tick = 0; bool tapped = false;
     for (int at : ticks) {
@@ -199,15 +223,82 @@ int main(int argc, char** argv) {
         ++tick; tapped = false;
       }
       if (!tapped) { apply_taps(tick); tapped = true; }
-      auto picture = app->draw(w, h, true);
-      if (!app->error().empty()) throw std::runtime_error(app->error());
+      // Start from the game's own camera at this tick before selecting another view.
+      app->view_from(nullptr);
       std::vector<std::uint8_t> rgba;
-      if (!picture || !gfx->read_rgba8(picture, rgba, true)) throw std::runtime_error("could not read app picture");
+      drawn(w, h, rgba);
+      EditorCamera cam;
+      bool has_camera = app->game_camera(cam);
+      json::Value framing;
+      if (!camera_name.empty() && camera_name != "game") {
+        const std::string name = camera_name.rfind("camera:", 0) == 0 ? camera_name.substr(7) : camera_name;
+        double f[11]; const char* said = "";
+        if (!keel_cam_frame(name.c_str(), f, &said)) throw std::runtime_error("camera " + name + ": " + said);
+        for (int i = 0; i < 3; ++i) cam.eye[i] = f[i], cam.target[i] = f[3 + i], cam.up[i] = f[6 + i];
+        cam.fov = f[9] > 0 ? f[9] : 60;
+        if (!app->view_from(&cam)) throw std::runtime_error("app cannot draw through the requested camera");
+        has_camera = true;
+        drawn(w, h, rgba);
+      } else if (!object_name.empty()) {
+        int kind = -1; long long row = 0; const char* said = "";
+        if (!keel_object_find(object_name.c_str(), &kind, &row, &said)) throw std::runtime_error("object " + object_name + ": " + said);
+        if (!has_camera) throw std::runtime_error("app cannot report a camera for object framing");
+        keel_editor::SceneCamera scene; scene.look(cam.eye, cam.target); scene.fov = cam.fov;
+        double axes[9], lo[3], hi[3], p[3];
+        keel_editor::view_axes(scene, axes);
+        keel_view_only(kind, row);
+        const bool boxed = app->drawn_box(axes, lo, hi);
+        keel_view_only(-1, 0);
+        std::string from = "triangles";
+        if (!boxed || !keel_editor::fit_box(scene, lo, hi, w, h)) {
+          const std::string info = said;
+          const auto pos = info.find("\"pos\": ");
+          if (pos == std::string::npos || !keel_editor::three_of(info.substr(pos + 7), p)) throw std::runtime_error(object_name + " draws no triangles and has no position to frame");
+          const double r = keel_editor::radius_of(info);
+          for (int k = 0; k < 3; ++k) {
+            const double along = axes[k * 3] * p[0] + axes[k * 3 + 1] * p[1] + axes[k * 3 + 2] * p[2];
+            lo[k] = along - r; hi[k] = along + r;
+          }
+          if (!keel_editor::fit_box(scene, lo, hi, w, h)) throw std::runtime_error("cannot frame object " + object_name);
+          from = "position";
+        }
+        double forward[3], right[3];
+        scene.eye(cam.eye); scene.axes(forward, right, cam.up);
+        for (int i = 0; i < 3; ++i) cam.target[i] = scene.target[i];
+        cam.fov = scene.fov;
+        if (!app->view_from(&cam)) throw std::runtime_error("app cannot draw through an object framing camera");
+        framing = json::Object{{"object", object_name}, {"from", from}};
+        drawn(w, h, rgba);
+      }
+      // List the real runtime objects. Verify a bounded number with the editor's own four-picture mask;
+      // retain every other row as unknown, rather than guessing that its position makes it visible.
+      json::Array objects = json::parse(keel_objects())["objects"].as_array();
+      bool pinned = has_camera && app->view_from(&cam);
+      int checked = 0;
+      for (auto& object : objects) {
+        object.set("visibility", "unknown");
+        const auto* id = object.find("id"); const auto* what = object.find("what");
+        if (!pinned || keel_ui_shown() == 1 || !id || !id->is_string() || !what || !what->is_string() || what->as_string() == "part") continue;
+        const bool wanted = id->as_string() == object_name;
+        if (checked >= 8 && !wanted) continue;
+        int kind = -1; long long row = 0; const char* said = "";
+        if (!keel_object_find(id->as_string().c_str(), &kind, &row, &said)) continue;
+        ++checked;
+        std::vector<std::uint8_t> without, alone, bare, mask; int box[4];
+        keel_view_hide(kind, row); drawn(w, h, without);
+        keel_view_only(kind, row); drawn(w, h, alone);
+        keel_view_only(-2, 0); drawn(w, h, bare);
+        keel_view_only(-1, 0);
+        if (keel_editor::mask_alone(rgba, without, alone, bare, w, h, mask, box)) {
+          if (std::find(mask.begin(), mask.end(), 2) != mask.end()) object.set("visibility", "visible");
+          else object.set("visibility", "occluded");
+        }
+      }
       auto bytes = exact::png_of(rgba, w, h); fs::path file = fs::path(output) / ("frame-" + std::to_string(at) + ".png");
       write_file(file, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
-      EditorCamera cam; json::Value camera;
-      if (app->game_camera(cam)) camera = json::Object{{"eye", json::Array{cam.eye[0], cam.eye[1], cam.eye[2]}}, {"target", json::Array{cam.target[0], cam.target[1], cam.target[2]}}, {"up", json::Array{cam.up[0], cam.up[1], cam.up[2]}}, {"fov", cam.fov}};
-      frames.emplace_back(json::Object{{"tick", at}, {"path", file.string()}, {"camera", camera}, {"objects", json::Array{}}, {"visibility", "unknown"}, {"errors", json::Array{}}});
+      json::Value result(json::Object{{"tick", at}, {"path", file.string()}, {"camera", has_camera ? camera_json(cam) : json::Value()}, {"objects", objects}, {"errors", json::Array{}}});
+      if (!framing.is_null()) result.set("framing", framing);
+      frames.emplace_back(std::move(result));
     }
     summary.set("frames", std::move(frames)); summary.set("ok", true);
   } catch (const std::exception& e) { summary.set("errors", json::Array{json::Value(e.what())}); }

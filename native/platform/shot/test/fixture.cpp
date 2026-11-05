@@ -4,9 +4,10 @@ using namespace keel;
 using namespace keel::platform;
 namespace {
 int tuned = 0;
+int filter = -1;
 std::string level;
 class Fixture final : public App {
-  gpu::Gfx& gfx_; gpu::Texture tex_ = nullptr; int tick_ = 0; int frames_ = 0; int inputs_ = 0;
+  gpu::Gfx& gfx_; gpu::Texture tex_ = nullptr; int tick_ = 0; int frames_ = 0; int inputs_ = 0; EditorCamera camera_;
  public:
   explicit Fixture(gpu::Gfx& gfx, const std::string& replay) : gfx_(gfx) { if (!replay.empty()) frames_ = int(json::parse(replay)["frames"].as_number()); }
   ~Fixture() override { if (tex_) gfx_.destroy(tex_); }
@@ -20,8 +21,15 @@ class Fixture final : public App {
     if (tex_) gfx_.destroy(tex_);
     gpu::TextureDesc desc; desc.width = w; desc.height = h; desc.use = gpu::use_colour_target;
     tex_ = gfx_.create_texture(desc); gfx_.begin_frame();
-    gpu::PassDesc pass; pass.colours.push_back({.texture = tex_, .clear = true, .clear_colour = {tick_ ? 0.8f : 0.2f, inputs_ ? 0.6f : 0.4f, tuned && !level.empty() ? 0.8f : 0.6f, 1.0f}});
+    gpu::PassDesc pass; pass.colours.push_back({.texture = tex_, .clear = true, .clear_colour = {tick_ ? 0.8f : 0.2f, inputs_ ? 0.6f : 0.4f, filter == 0 || filter == -2 ? 0.1f : tuned && !level.empty() ? 0.8f : 0.6f, 1.0f}});
     gfx_.begin_pass(pass); gfx_.end_pass(); gfx_.end_frame(); return tex_;
+  }
+  bool game_camera(EditorCamera& out) override { out = camera_; return true; }
+  bool view_from(const EditorCamera* camera) override { if (camera) camera_ = *camera; return true; }
+  bool drawn_box(const double*, double lo[3], double hi[3]) override {
+    if (filter != 1) return false;
+    for (int i = 0; i < 3; ++i) lo[i] = -1, hi[i] = 1;
+    return true;
   }
   void keep() override {}
   long long frame() const override { return tick_; }
@@ -43,3 +51,17 @@ extern "C" int keel_level(const char* text, const char** said) {
   *said = "invalid level"; return 0;
 }
 extern "C" const char* keel_seed(long long) { return ""; }
+
+extern "C" const char* keel_objects() { return "{\"objects\":[{\"id\":\"Ship#7\",\"what\":\"kind\",\"pos\":[0,0,0]},{\"id\":\"part:7\",\"what\":\"part\"}]}"; }
+extern "C" int keel_object_find(const char* id, int* kind, long long* row, const char** said) {
+  if (std::string(id) == "Ship#7") { *kind = 1; *row = 7; *said = "{\"pos\": [0,0,0], \"scale\": 1}"; return 1; }
+  *said = "no such object"; return 0;
+}
+extern "C" void keel_view_hide(int, long long) { filter = 0; }
+extern "C" void keel_view_only(int kind, long long) { filter = kind; }
+extern "C" int keel_cam_frame(const char* id, double out[11], const char** said) {
+  if (std::string(id) != "test") { *said = "no such camera"; return 0; }
+  const double frame[] = {2, 3, 10, 0, 0, 0, 0, 1, 0, 60, 0};
+  for (int i = 0; i < 11; ++i) out[i] = frame[i];
+  return 1;
+}
