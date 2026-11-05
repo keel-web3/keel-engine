@@ -453,6 +453,17 @@ std::string scene_runtime(const Project& project, const std::string& shapes) {
        "      if (column == kColumns[c].name) origin = std::string(\"\\\"\") + kColumns[c].origin + \"\\\"\", detail = kColumns[c].detail;\n    }\n"
        "    for (const auto& [name, set] : level != nullptr ? level->columns : std::vector<std::pair<std::string, std::string>>{}) {\n"
        "      if (column == name) origin = \"\\\"\" + level->origin + \"\\\"\", detail = level->detail + set;\n    }\n");
+  if (world_level(project)) {
+    swap(origins, R"CPP(      if (t.at("at").items.size() == 2 && lk->x != nullptr))CPP",
+         R"CPP(      if (t.at("at").items.size() == 3 && lk->x != nullptr && lk->y == nullptr) o.columns.emplace_back(lk->x, ", \"set\": \"at\"");
+      else if (t.at("at").items.size() == 2 && lk->x != nullptr))CPP");
+    swap(origins, R"CPP(world = "{\"at\": [" + spot(x.x) + ", " + spot(x.y) + "], \"rot\": [")CPP",
+         R"CPP(world = "{\"at\": " + (t.at("at").items.size() == 3 ? level_json(t.at("at")) : "[" + spot(x.x) + ", " + spot(x.y) + "]") + ", \"rot\": [")CPP");
+    swap(origins, "            if (k.what <= 1) continue;", R"CPP(            if (k.what <= 1) continue;
+            if (t.at("at").items.size() == 3 && !(k.what == 11 ? rot.kind != mol::Json::Null : k.what >= 5 && k.what <= 10 ? scale.kind != mol::Json::Null : false)) continue;)CPP");
+    swap(origins, "const bool turn = k.what <= 4 || k.what == 9;", "const bool turn = k.what <= 4 || k.what == 9 || k.what == 11;");
+    swap(origins, "if (own.kind == mol::Json::Arr && k.what != 9 && k.what != 10)", "if (own.kind == mol::Json::Arr && k.what != 9 && k.what != 10 && k.what != 11)");
+  }
   return origins + shapes + runtime;
 }
 

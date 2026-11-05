@@ -19,6 +19,8 @@
 //   walk         a painted layer named "walk": a spot is on a cell that isn't 0 there. No walk layer: every cell is.
 // When nothing fits, the thing isn't made and `notes` says why, "KIND KEY: why": the compiler makes that MOL0809.
 #pragma once
+#include <array>
+#include <cstdio>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -26,6 +28,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "level_xform.hpp"
 
 #define MOLTEN_SCENE_SOLVE(...) \
   __VA_ARGS__                   \
@@ -446,5 +450,165 @@ std::vector<J> scene_things(const J& level, long long seed, const Walk& walk, st
 
 }  // namespace mol_scene
 )
+
+
+// Signed world-space scenes are an opt-in extension; the map solver's emitted bytes stay unchanged.
+#define MOLTEN_WORLD_SCENE(...) __VA_ARGS__ inline constexpr const char* kWorldSceneCpp = #__VA_ARGS__;
+MOLTEN_WORLD_SCENE(
+namespace mol_scene {
+template <class J> bool world_row(const J& t) {
+  const J& rule = get(t,std::string("spawn"));
+  return get(t,std::string("at")).items.size()==3 || get(rule,std::string("point")).items.size()==3 || get(rule,std::string("offset")).items.size()==3;
+}
+template <class J> J real_j(double x) {
+  J j; j.kind=J::Num; char text[64]; std::snprintf(text,sizeof(text),"%.17g",x); j.text=text; return j;
+}
+template <class J> std::vector<J> world_things(const J& level,long long seed,const Walk& walk,std::vector<std::string>& notes) {
+  J map=level; std::vector<J> things,gens;
+  for (auto& f:map.fields) {
+    if (f.first=="things") { std::vector<J> kept; for (const J& t:f.second.items) (world_row(t)?things:kept).push_back(t); f.second.items=kept; }
+    if (f.first=="gens") { std::vector<J> kept; for (const J& g:f.second.items) (get(g,std::string("at")).items.size()==3?gens:kept).push_back(g); f.second.items=kept; }
+  }
+  std::vector<J> out=scene_things(map,seed,walk,notes);
+  using V=std::array<double,3>;
+  std::map<std::string,J> where; std::map<std::string,bool> held;
+  std::vector<V> taken;
+  auto name=[](const J& t) { return get(t,std::string("kind")).text+" "+get(t,std::string("key")).text; };
+  auto coords=[](const J& p) { return V{num(p.items[0]),num(p.items[1]),num(p.items[2])}; };
+  auto remember=[&](const J& t) { const J& at=get(t,std::string("at")); where[name(t)]=at; taken.push_back(coords(at)); };
+  for (const J& t:things) {
+    held[name(t)]=true;
+    if (get(t,std::string("spawn")).kind==J::Obj && !get(t,std::string("locked")).yes) continue;
+    out.push_back(t); if (get(t,std::string("at")).items.size()==3) remember(t);
+  }
+  for (const J& g:gens) for (const J& l:get(g,std::string("locked")).items)
+    if (get(l,std::string("at")).items.size()==3) taken.push_back(coords(get(l,std::string("at"))));
+  auto place=[&](const J& center,double radius,double apart,Rng& rng,J& at) {
+    if (std::string why=mol_world::spot(center);!why.empty()) return why;
+    if (!std::isfinite(radius)||radius<0||radius>1e9||!std::isfinite(apart)||apart<0||apart>1e12) return std::string("world radius is 0 to 1000000000 and apart is 0 to 1000000000000");
+    const V c=coords(center); const long long r=(long long)std::floor(radius); const uint64_t span=uint64_t(r)*2+1;
+    for (int attempt=0;attempt<64;attempt+=1) {
+      V offset{0,0,0}; if (radius>0) for (double& v:offset) v=double((long long)(rng.next()%span)-r);
+      const double xx=offset[0]*offset[0], yy=offset[1]*offset[1], zz=offset[2]*offset[2];
+      if ((xx+yy)+zz>radius*radius) continue;
+      V p{c[0]+offset[0],c[1]+offset[1],c[2]+offset[2]}; bool free=true;
+      for (double v:p) if (!std::isfinite(v)||std::abs(v)>1e12) free=false;
+      for (const V& other:taken) { const double dx=p[0]-other[0],dy=p[1]-other[1],dz=p[2]-other[2]; const double x2=dx*dx,y2=dy*dy,z2=dz*dz; if ((x2+y2)+z2<apart*apart) free=false; }
+      if (!free) continue;
+      at=center; if (radius>0) for (size_t i=0;i<3;i+=1) at.items[i]=real_j<J>(p[i]);
+      taken.push_back(p); return std::string();
+    }
+    return std::string("64 world-space tries found no free spot within the coordinate bounds");
+  };
+  const J& own=get(level,std::string("seed")); const bool seeded=seed>=0||own.kind==J::Num;
+  const uint32_t base=seed>=0?uint32_t(seed):own.kind==J::Num?uint32_t(std::strtoull(own.text.c_str(),nullptr,10)):0u;
+  for (size_t i=1;i<gens.size();i+=1) for (size_t j=i;j>0&&get(gens[j],std::string("id")).text<get(gens[j-1],std::string("id")).text;j-=1) std::swap(gens[j],gens[j-1]);
+  for (const J& g:gens) {
+    const std::string kind=get(g,std::string("gen")).text,id=get(g,std::string("id")).text;
+    const uint32_t mine=uint32_t(std::strtoull(get(g,std::string("seed")).text.c_str(),nullptr,10));
+    const uint32_t from=seeded?mix(mix(base,fnv(id)),mine):mix(fnv(id),mine);
+    const long long count=std::min(10000LL,std::strtoll(get(g,std::string("count")).text.c_str(),nullptr,10));
+    const J& key=get(g,std::string("key")); const long long key0=key.kind==J::Num?std::strtoll(key.text.c_str(),nullptr,10):1;
+    for (long long i=0;i<count;i+=1) {
+      J t; t.kind=J::Obj; t.fields={{"kind",text_j<J>(kind)},{"key",whole_j<J>(key0+i)}};
+      if (held.count(name(t))) continue;
+      const J* lock=nullptr; for (const J& l:get(g,std::string("locked")).items) if (get(l,std::string("key")).text==std::to_string(key0+i)) lock=&l;
+      if (lock) { put(t,std::string("at"),get(*lock,std::string("at")));put(t,std::string("fields"),get(*lock,std::string("fields")));out.push_back(t);where[name(t)]=get(t,std::string("at"));continue; }
+      Rng rng{mix(from,uint32_t(i))}; J at;
+      const J& radius=get(g,std::string("radius"));const J& apart=get(g,std::string("apart"));
+      const std::string why=place(get(g,std::string("at")),radius.kind==J::Num?num(radius):0,apart.kind==J::Num?num(apart):1,rng,at);
+      if (!why.empty()) { notes.push_back(name(t)+": "+why);continue; }
+      J fields;fields.kind=J::Obj;
+      for (const auto& f:get(g,std::string("params")).fields) {
+        const J& range=get(f.second,std::string("range"));
+        if (f.second.kind==J::Obj&&range.items.size()==2) { const long long lo=std::strtoll(range.items[0].text.c_str(),nullptr,10),hi=std::strtoll(range.items[1].text.c_str(),nullptr,10); fields.fields.emplace_back(f.first,whole_j<J>(lo+(long long)(rng.next()%(uint64_t(hi-lo)+1)))); }
+        else fields.fields.push_back(f);
+      }
+      put(t,std::string("at"),at);put(t,std::string("fields"),fields);out.push_back(t);where[name(t)]=at;
+    }
+  }
+  std::vector<J> waiting;for(const J& t:things) if(get(t,std::string("spawn")).kind==J::Obj&&!get(t,std::string("locked")).yes) waiting.push_back(t);
+  for (bool moved=true;moved&&!waiting.empty();) {
+    moved=false;
+    for(size_t i=0;i<waiting.size();) {
+      J t=waiting[i];const J& rule=get(t,std::string("spawn"));J center=get(rule,std::string("point"));
+      const J& anchor=get(rule,std::string("anchor"));
+      if(anchor.kind==J::Obj) {
+        const std::string of=name(anchor);auto it=where.find(of);if(it==where.end()) { i+=1;continue; }
+        const J& offset=get(rule,std::string("offset"));center=it->second;
+        if(offset.items.size()!=3) { notes.push_back(name(t)+": world anchor needs a three-component offset");waiting.erase(waiting.begin()+i);moved=true;continue; }
+        for(size_t k=0;k<3;k+=1) center.items[k]=real_j<J>(num(center.items[k])+num(offset.items[k]));
+      }
+      Rng rng{seeded?mix(base,fnv(name(t))):fnv(name(t))}; J at;
+      const J& radius=get(rule,std::string("radius"));const J& apart=get(rule,std::string("apart"));
+      const std::string why=place(center,radius.kind==J::Num?num(radius):0,apart.kind==J::Num?num(apart):1,rng,at);
+      if(why.empty()) {put(t,std::string("at"),at);out.push_back(t);where[name(t)]=at;} else notes.push_back(name(t)+": "+why);
+      waiting.erase(waiting.begin()+i);moved=true;
+    }
+  }
+  for(const J& t:waiting) notes.push_back(name(t)+": its world anchor is never placed");
+  return out;
+}
+}
+)
+
+
+inline constexpr const char* kWorldSceneTs=R"TS(
+function world_row$(t$T)$T { return world_point$(t.at)||world_point$(t.spawn?.point)||world_point$(t.spawn?.offset) }
+function world_things$(level$T,seed$T,walk$T,notes$T)$T {
+  const things=(level.things??[]).filter(world_row$),gens=(level.gens??[]).filter((g$T)=>world_point$(g.at))
+  const out=scene_map_things$({...level,things:(level.things??[]).filter((t$T)=>!world_row$(t)),gens:(level.gens??[]).filter((g$T)=>!world_point$(g.at))},seed,walk,notes)
+  const where=new Map(),held=new Set(),taken$T=[]
+  const name=(t$T)=>t.kind+' '+String(t.key)
+  for(const t of things) { held.add(name(t));if(t.spawn&&!t.locked) continue;out.push(t);if(world_point$(t.at)){where.set(name(t),t.at);taken.push(t.at)} }
+  for(const g of gens) for(const l of g.locked??[]) if(world_point$(l.at)) taken.push(l.at)
+  const place=(center$T,radius$T,apart$T,rng$T)$T=>{
+    const why=world_spot$(center);if(why!=='') return [why,null]
+    if(!Number.isFinite(radius)||radius<0||radius>1e9||!Number.isFinite(apart)||apart<0||apart>1e12) return ['world radius is 0 to 1000000000 and apart is 0 to 1000000000000',null]
+    const r=Math.floor(radius),span=r*2+1
+    for(let attempt=0;attempt<64;attempt+=1) {
+      const offset=radius>0?[rng.next()%span-r,rng.next()%span-r,rng.next()%span-r]:[0,0,0]
+      const [x,y,z]=offset;if((x*x+y*y)+z*z>radius*radius) continue
+      const p=center.map((v$T,i$T)=>v+offset[i])
+      if(p.some((v$T)=>!Number.isFinite(v)||Math.abs(v)>1e12)) continue
+      if(taken.some((other$T)=>{const dx=p[0]-other[0],dy=p[1]-other[1],dz=p[2]-other[2];return (dx*dx+dy*dy)+dz*dz<apart*apart})) continue
+      taken.push(p);return ['',radius>0?p:center]
+    }
+    return ['64 world-space tries found no free spot within the coordinate bounds',null]
+  }
+  const seeded=seed>=0||typeof level.seed==='number',base=seed>=0?seed>>>0:typeof level.seed==='number'?level.seed>>>0:0
+  gens.sort((a$T,b$T)=>a.id<b.id?-1:a.id>b.id?1:0)
+  for(const g of gens) {
+    const from=seeded?scene_mix$(scene_mix$(base,scene_fnv$(g.id)),g.seed>>>0):scene_mix$(scene_fnv$(g.id),g.seed>>>0)
+    for(let i=0;i<Math.min(10000,g.count??0);i+=1) {
+      const t$T={kind:g.gen,key:(g.key??1)+i};if(held.has(name(t))) continue
+      const lock=(g.locked??[]).find((l$T)=>l.key===t.key)
+      if(lock){t.at=lock.at;t.fields=lock.fields;out.push(t);where.set(name(t),t.at);continue}
+      const rng=scene_rng$(scene_mix$(from,i)),[why,at]=place(g.at,g.radius??0,g.apart??1,rng)
+      if(why!==''){notes.push(name(t)+': '+why);continue}
+      const fields$T={}
+      for(const [field,value] of Object.entries(g.params??{}) as any) fields[field]=value!==null&&typeof value==='object'&&Array.isArray(value.range)&&value.range.length===2?value.range[0]+rng.next()%(value.range[1]-value.range[0]+1):value
+      t.at=at;t.fields=fields;out.push(t);where.set(name(t),at)
+    }
+  }
+  const waiting=things.filter((t$T)=>t.spawn&&!t.locked)
+  for(let moved=true;moved&&waiting.length;) {
+    moved=false
+    for(let i=0;i<waiting.length;) {
+      const t$T={...waiting[i]},rule=t.spawn;let center=rule.point
+      if(rule.anchor) {
+        const at=where.get(name(rule.anchor));if(at===undefined){i+=1;continue}
+        if(!world_point$(rule.offset)){notes.push(name(t)+': world anchor needs a three-component offset');waiting.splice(i,1);moved=true;continue}
+        center=at.map((v$T,k$T)=>v+rule.offset[k])
+      }
+      const rng=scene_rng$(seeded?scene_mix$(base,scene_fnv$(name(t))):scene_fnv$(name(t))),[why,at]=place(center,rule.radius??0,rule.apart??1,rng)
+      if(why===''){t.at=at;out.push(t);where.set(name(t),at)}else notes.push(name(t)+': '+why)
+      waiting.splice(i,1);moved=true
+    }
+  }
+  for(const t of waiting) notes.push(name(t)+': its world anchor is never placed')
+  return out
+}
+)TS";
 
 }  // namespace molten

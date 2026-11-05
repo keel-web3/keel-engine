@@ -45,7 +45,7 @@ struct LevelThing {
   std::string kind;
   LJ key;
   LJ owner;  // Null for none.
-  LJ at;     // [x, y], or Null.
+  LJ at;     // Map [x, y], world [x, y, z], or Null.
   std::vector<std::pair<std::string, LJ>> fields;  // By name.
   // The scene (EU), each Null when it isn't there. locked: true keeps it where it is across seeds. spawn: a rule it's
   // solved by per seed, {"region"}, {"anchor", "radius" | "offset"}, {"point", "radius"} or {"player", "radius"}, with
@@ -64,7 +64,7 @@ struct LevelGen {
   std::string version;  // What it was placed with: the manifest's version, or the module's digest.
   LJ seed;
   std::vector<std::pair<std::string, LJ>> params;
-  LJ at;          // [x, y], or Null
+  LJ at;          // Map [x, y], world [x, y, z] for kind generators, or Null
   std::string region;  // Or a region's name.
   LJ density;     // Scatter: how many per 32x32 cells, or Null.
   // A kind generator's (gen is one of the game's kinds, no colon): how many rows, the first key, a radius about "at",
@@ -198,6 +198,8 @@ std::string level_runtime_cpp(const std::string& text, const std::vector<std::st
 std::string level_kind_takes_cpp(const Decl& kind);
 // True when a level's text gives a placed thing a rot, a scale or a parent.
 bool xform_level(const std::string& text);
+// True when a game has an in at: Vec3 placement input. World helpers are emitted only for these games.
+bool world_level(const Project& project);
 // molten_world's shapes' turns and the app's hook for them (level_draw_shape_turned), for a build with shapes and transforms.
 extern const char* const kWorldTurnsCpp;
 std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes = false, bool xform = false);

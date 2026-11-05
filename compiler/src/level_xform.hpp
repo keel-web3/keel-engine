@@ -12,6 +12,8 @@
 // parent.scale.z * at.y), yaw = parent.yaw + yaw, pitch and roll its own, scale = parent.scale * scale per axis. On the
 // map, yaw 90 turns +x onto +y. A thing with no parent is its own world.
 #pragma once
+#include <cmath>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <utility>
@@ -308,5 +310,197 @@ std::string place(std::vector<J>& things, std::map<std::string, Xf>& worlds, std
 
 }  // namespace mol_xform
 )
+
+
+// World placements opt in separately, so map-only shipping helpers stay byte-identical.
+#define MOLTEN_WORLD_XFORM(...) __VA_ARGS__ inline constexpr const char* kWorldXformCpp = #__VA_ARGS__;
+MOLTEN_WORLD_XFORM(
+namespace mol_world {
+using namespace mol_xform;
+template <class J> bool point(const J& p) { return p.kind == J::Arr && p.items.size() == 3; }
+template <class J> std::string spot(const J& p) {
+  if (!point(p)) return "world at is [x, y, z]";
+  for (const J& v : p.items) {
+    const double x = std::strtod(v.text.c_str(), nullptr);
+    if (v.kind != J::Num || !std::isfinite(x) || std::abs(x) > 1e12) return "world coordinates are finite numbers within +/-1000000000000";
+  }
+  return "";
+}
+template <class J> std::string local(const J& t, Xf& xf) {
+  J copy = t;
+  if (point(part(t, std::string("at")))) {
+    if (std::string why = spot(part(t, std::string("at"))); !why.empty()) return why;
+    if (part(t, std::string("parent")).kind != J::Null) return "3D parenting is unsupported";
+    for (auto& f : copy.fields) if (f.first == "at") f.second = J{};
+  }
+  return local_of(copy, xf);
+}
+template <class J> std::string place(std::vector<J>& things, std::map<std::string, Xf>& worlds, std::vector<std::string>* notes) {
+  std::vector<J> maps, space;
+  for (const J& t : things) (point(part(t, std::string("at"))) ? space : maps).push_back(t);
+  for (const J& t : maps) for (const J& w : space)
+    if (parent_of(t) == name_of(w)) return "3D parenting is unsupported";
+  if (std::string why = mol_xform::place(maps, worlds, notes); !why.empty()) return why;
+  for (const J& t : space) {
+    Xf xf;
+    if (std::string why = local(t, xf); !why.empty()) return name_of(t) + ": " + why;
+    worlds[name_of(t)] = xf;
+    maps.push_back(t);
+  }
+  things = maps;
+  return "";
+}
+template <class J> std::string record(const J& t,bool world,bool quat,bool scalar,bool sized) {
+  const J& at=part(t,std::string("at")), &rot=part(t,std::string("rot")), &scale=part(t,std::string("scale"));
+  const J& fields=part(t,std::string("fields")), &rule=part(t,std::string("spawn"));
+  if (!world) return point(at)?"world at [x,y,z] cannot fit map inputs":std::string();
+  if (part(t,std::string("parent")).kind!=J::Null) return "3D parenting is unsupported";
+  if (at.kind!=J::Null) { if(std::string why=spot(at);!why.empty()) return why; }
+  else if(rule.kind!=J::Obj) return "world placement needs at [x,y,z] or a world spawn rule";
+  if(part(fields,std::string("at")).kind!=J::Null) return "world position is supplied by at, not fields.at";
+  if(rot.kind!=J::Null&&!quat) return "rot requires in turn with floating x/y/z/w quaternion fields";
+  if(scale.kind!=J::Null&&!sized) return "scale requires a numeric or Vec3 in scale";
+  Xf xf; if(std::string why=local(t,xf);!why.empty()) return why;
+  if(scalar&&scale.kind!=J::Null&&(xf.sx!=xf.sy||xf.sy!=xf.sz)) return "nonuniform world scale cannot fit scalar in scale";
+  for (const auto& entry: {std::pair<const J*,i64>{&rot,kTurn},{&scale,kSpot}}) {
+    std::vector<J> values=entry.first->kind==J::Arr?entry.first->items:std::vector<J>{*entry.first};
+    for(const J& v:values) { if(v.kind==J::Null) continue;i64 u=0;bool exact=false;if(v.kind!=J::Num||!units(v.text,entry.second,u,&exact)||!exact) return "world rot and scale must fit their exact decimal step"; }
+  }
+  const J& q=part(fields,std::string("turn"));
+  if(quat&&q.kind!=J::Null) {
+    if(q.kind!=J::Obj||q.fields.size()!=4) return "turn is a quaternion object with x/y/z/w";
+    for(const char* name:{"x","y","z","w"}) { const J& v=part(q,std::string(name)); if(v.kind!=J::Num||!std::isfinite(std::strtod(v.text.c_str(),nullptr))) return "turn needs four finite numeric x/y/z/w fields"; }
+  }
+  if(quat&&q.kind==J::Null&&rot.kind==J::Null) return "world placement is missing turn";
+  const J& size=part(fields,std::string("scale"));
+  if(sized&&size.kind==J::Null&&scale.kind==J::Null) return "world placement is missing scale";
+  if(sized&&size.kind!=J::Null) {
+    const std::vector<J> values=scalar?std::vector<J>{size}:size.items;
+    if(!scalar&&(size.kind!=J::Arr||size.items.size()!=3))return "scale input needs three finite numbers";
+    for(const J& v:values)if(v.kind!=J::Num||!std::isfinite(std::strtod(v.text.c_str(),nullptr)))return "scale input needs finite numbers";
+  }
+  if(rule.kind!=J::Null) {
+    const J& pt=part(rule,std::string("point")), &anchor=part(rule,std::string("anchor")), &offset=part(rule,std::string("offset"));
+    if(rule.kind!=J::Obj||(pt.kind!=J::Null)==(anchor.kind!=J::Null)||part(rule,std::string("region")).kind!=J::Null||part(rule,std::string("player")).kind!=J::Null) return "world spawn needs a point [x,y,z] or anchor with offset [dx,dy,dz]";
+    if(pt.kind!=J::Null) {if(std::string why=spot(pt);!why.empty())return why;if(offset.kind!=J::Null)return "offset needs an anchor";}
+    if(anchor.kind!=J::Null) {if(anchor.kind!=J::Obj||part(anchor,std::string("kind")).kind!=J::Str||part(anchor,std::string("key")).kind==J::Null)return "world anchor is {kind,key}";if(std::string why=spot(offset);!why.empty())return why;}
+    for(const char* f:{"radius","apart"}) {const J& v=part(rule,std::string(f));if(v.kind==J::Null)continue;const double x=std::strtod(v.text.c_str(),nullptr);if(v.kind!=J::Num||!std::isfinite(x)||x<0||x>(std::string(f)=="radius"?1e9:1e12))return "invalid world radius or apart";}
+  }
+  return "";
+}
+// Half-angle trig keeps the editor's 0.001 degree resolution, including odd thousandths.
+inline void half(i64 m, i64& s, i64& c) {
+  m %= 720000; if (m < 0) m += 720000;
+  const i64 quad = m / 180000, r = m % 180000;
+  const bool flip = r > 90000;
+  const i64 x = (flip ? 180000 - r : r) * kPi / 360000;
+  i64 sn = x, cs = kQ, ts = x, tc = kQ;
+  for (i64 n = 1; n <= 12; n += 1) {
+    ts = ts * x / kQ * x / kQ / ((2*n)*(2*n+1));
+    tc = tc * x / kQ * x / kQ / ((2*n-1)*(2*n));
+    if (n % 2) sn -= ts, cs -= tc; else sn += ts, cs += tc;
+  }
+  const i64 a = flip ? cs : sn, b = flip ? sn : cs;
+  if (quad == 0) s=a,c=b; if (quad == 1) s=b,c=-a;
+  if (quad == 2) s=-a,c=-b; if (quad == 3) s=-b,c=a;
+}
+inline std::string component(i64 u) {
+  std::string out = u < 0 ? "-" : ""; u = mag(u);
+  out += std::to_string(u / kQ); u %= kQ;
+  if (u) out += ".";
+  while (u) { u *= 10; out += char('0' + u / kQ); u %= kQ; }
+  return out;
+}
+inline std::string turn(const Xf& w) {
+  i64 sx,cx,sy,cy,sz,cz;
+  half(w.pitch,sx,cx); half(w.yaw,sy,cy); half(w.roll,sz,cz);
+  const auto mul = [](i64 a,i64 b) { return rdiv(a*b,kQ); };
+  const i64 x=mul(mul(cy,sx),cz)+mul(mul(sy,cx),sz);
+  const i64 y=mul(mul(sy,cx),cz)-mul(mul(cy,sx),sz);
+  const i64 z=mul(mul(cy,cx),sz)-mul(mul(sy,sx),cz);
+  const i64 q=mul(mul(cy,cx),cz)+mul(mul(sy,sx),sz);
+  return "{\"x\":"+component(x)+",\"y\":"+component(y)+",\"z\":"+component(z)+",\"w\":"+component(q)+"}";
+}
+inline std::string take(const Xf& w,int what,int kind) { return what == 11 ? turn(w) : mol_xform::take(w,what,kind); }
+}
+)
+
+inline constexpr const char* kWorldXformTs = R"TS(
+function world_point$(p$T)$T { return Array.isArray(p) && p.length === 3 }
+function world_spot$(p$T)$S {
+  if (!world_point$(p)) return 'world at is [x, y, z]'
+  for (const v of p) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 1e12) return 'world coordinates are finite numbers within +/-1000000000000'
+  }
+  return ''
+}
+function world_place$(things$T, worlds$T, notes$T)$T {
+  const space = things.filter((t$T) => world_point$(t.at))
+  const maps = things.filter((t$T) => !world_point$(t.at))
+  for (const t of maps) for (const w of space) if (xf_parent$(t) === xf_name$(w)) return ['3D parenting is unsupported', []]
+  const [why, placed] = xf_place$(maps, worlds, notes)
+  if (why !== '') return [why, []]
+  for (const t of space) {
+    const bad = world_spot$(t.at)
+    if (bad !== '') return [xf_name$(t) + ': ' + bad, []]
+    if (xf_has$(t.parent)) return ['3D parenting is unsupported', []]
+    const xf = xf_new$()
+    const badLocal = xf_local$({ ...t, at: null }, xf)
+    if (badLocal !== '') return [badLocal, []]
+    worlds.set(xf_name$(t), xf); placed.push(t)
+  }
+  return ['', placed]
+}
+function world_record$(t$T,world$T,quat$T,scalar$T,sized$T)$S {
+  if(!world) return world_point$(t.at)?'world at [x,y,z] cannot fit map inputs':''
+  if(xf_has$(t.parent)) return '3D parenting is unsupported'
+  if(xf_has$(t.at)){const why=world_spot$(t.at);if(why!=='')return why}else if(!t.spawn||typeof t.spawn!=='object')return 'world placement needs at [x,y,z] or a world spawn rule'
+  if(xf_has$(t.fields?.at))return 'world position is supplied by at, not fields.at'
+  if(xf_has$(t.rot)&&!quat)return 'rot requires in turn with floating x/y/z/w quaternion fields'
+  if(xf_has$(t.scale)&&!sized)return 'scale requires a numeric or Vec3 in scale'
+  const xf=xf_new$(),why=xf_local$({...t,at:null},xf);if(why!=='')return why
+  if(scalar&&xf_has$(t.scale)&&(xf.sx!==xf.sy||xf.sy!==xf.sz))return 'nonuniform world scale cannot fit scalar in scale'
+  for(const [value,unit] of [[t.rot,1000],[t.scale,10000]])for(const v of Array.isArray(value)?value:[value])if(xf_has$(v)&&(!Number.isFinite(v)||Number(xf_units$(v,BigInt(unit)))/unit!==v))return 'world rot and scale must fit their exact decimal step'
+  const q=t.fields?.turn
+  if(quat&&xf_has$(q)){if(typeof q!=='object'||Array.isArray(q)||Object.keys(q).length!==4||!['x','y','z','w'].every(n=>typeof q[n]==='number'&&Number.isFinite(q[n])))return 'turn needs four finite numeric x/y/z/w fields'}
+  if(quat&&!xf_has$(q)&&!xf_has$(t.rot))return 'world placement is missing turn'
+  if(sized&&!xf_has$(t.fields?.scale)&&!xf_has$(t.scale))return 'world placement is missing scale'
+  if(sized&&xf_has$(t.fields?.scale)){const v=t.fields.scale;if(scalar?typeof v!=='number'||!Number.isFinite(v):!Array.isArray(v)||v.length!==3||v.some((n$T)=>typeof n!=='number'||!Number.isFinite(n)))return 'scale input needs finite numbers'}
+  const rule=t.spawn
+  if(xf_has$(rule)) {
+    if(!rule||typeof rule!=='object'||xf_has$(rule.point)===xf_has$(rule.anchor)||xf_has$(rule.region)||xf_has$(rule.player))return 'world spawn needs a point [x,y,z] or anchor with offset [dx,dy,dz]'
+    if(xf_has$(rule.point)){const why=world_spot$(rule.point);if(why!=='')return why;if(xf_has$(rule.offset))return 'offset needs an anchor'}
+    if(xf_has$(rule.anchor)){if(typeof rule.anchor!=='object'||typeof rule.anchor.kind!=='string'||!xf_has$(rule.anchor.key))return 'world anchor is {kind,key}';const why=world_spot$(rule.offset);if(why!=='')return why}
+    for(const f of ['radius','apart']){const v=rule[f];if(xf_has$(v)&&(typeof v!=='number'||!Number.isFinite(v)||v<0||v>(f==='radius'?1e9:1e12)))return 'invalid world radius or apart'}
+  }
+  return ''
+}
+function world_half$(m$T)$T {
+  m %= 720000n; if (m < 0n) m += 720000n
+  const quad=m/180000n, r=m%180000n, flip=r>90000n
+  const x=(flip?180000n-r:r)*xf_pi$/360000n
+  let sn=x, cs=xf_q$, ts=x, tc=xf_q$
+  for (let n=1n;n<=12n;n+=1n) {
+    ts=ts*x/xf_q$*x/xf_q$/((2n*n)*(2n*n+1n)); tc=tc*x/xf_q$*x/xf_q$/((2n*n-1n)*(2n*n))
+    if (n%2n) { sn-=ts;cs-=tc } else { sn+=ts;cs+=tc }
+  }
+  const a=flip?cs:sn,b=flip?sn:cs
+  return quad===0n?[a,b]:quad===1n?[b,-a]:quad===2n?[-a,-b]:[-b,a]
+}
+function world_component$(u$T)$S {
+  let out=u<0n?'-':'';u=xf_mag$(u);out+=String(u/xf_q$);u%=xf_q$
+  if (u) out+='.'
+  while (u) { u*=10n;out+=String(u/xf_q$);u%=xf_q$ }
+  return out
+}
+function world_take$(w$T,what$T,kind$T)$S {
+  if (what!==11) return xf_take$(w,what,kind)
+  const [sx,cx]=world_half$(w.pitch),[sy,cy]=world_half$(w.yaw),[sz,cz]=world_half$(w.roll)
+  const mul=(a$T,b$T) => xf_rdiv$(a*b,xf_q$)
+  const x=mul(mul(cy,sx),cz)+mul(mul(sy,cx),sz),y=mul(mul(sy,cx),cz)-mul(mul(cy,sx),sz)
+  const z=mul(mul(cy,cx),sz)-mul(mul(sy,sx),cz),q=mul(mul(cy,cx),cz)+mul(mul(sy,sx),sz)
+  return '{"x":'+world_component$(x)+',"y":'+world_component$(y)+',"z":'+world_component$(z)+',"w":'+world_component$(q)+'}'
+}
+)TS";
 
 }  // namespace molten
