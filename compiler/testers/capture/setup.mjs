@@ -1,10 +1,11 @@
 // Build and probe one opt-in tester against already installed pinned core sources.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync, unlinkSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { bridgeCore, bridgeRequested } from './xenia-wsl-core.mjs'
 const [family, output] = process.argv.slice(2)
 const here = dirname(fileURLToPath(import.meta.url)), home = homedir()
 const result = { schema: 'keel-capture-setup@1', ok: false, family, errors: [] }
@@ -12,7 +13,19 @@ let temp, stage, buildStage
 const choose = (...paths) => process.env.KEEL_CAPTURE_ONLY_ENV === '1' ? (paths[0] && existsSync(paths[0]) ? paths[0] : undefined) : paths.find(p => p && existsSync(p))
 try {
   if (!['sameboy', 'mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin', 'azahar', 'flycast', 'cemu', 'rpcs3', 'pcsx2', 'xemu', 'xenia'].includes(family) || !output || !isAbsolute(output) || process.argv.length !== 4) throw Error('usage: node setup.mjs FAMILY /absolute/output')
-  if (['pcsx2','xemu','xenia'].includes(family)) {
+  if (family === 'xenia' && process.platform === 'linux' && bridgeRequested()) {
+    const core=bridgeCore()
+    if (existsSync(output) || existsSync(output+'.json')) throw Error('output exists; choose a new capture tester path')
+    mkdirSync(dirname(output),{recursive:true});buildStage=mkdtempSync(join(dirname(output),'.keel-xenia-alias-'))
+    const alias=join(buildStage,'core'),receipt=join(buildStage,'receipt.json')
+    copyFileSync(core.path,alias,constants.COPYFILE_EXCL)
+    if (createHash('sha256').update(readFileSync(alias)).digest('hex') !== core.sha256) throw Error('Xenia core changed while creating the alias')
+    chmodSync(alias,0o755);writeFileSync(receipt,core.receipt,{flag:'wx'})
+    const created=[]
+    try { linkSync(receipt,output+'.json');created.push(output+'.json');linkSync(alias,output);created.push(output) }
+    catch (e) { for (const path of created.reverse()) unlinkSync(path);throw e }
+    result.ok=true;result.tester=resolve(output);result.version='keel-xenia-capture@1';result.coreSource=core.source;result.testerSha256='sha256:'+core.sha256;result.route='xenia-wsl-alias'
+  } else if (['pcsx2','xemu','xenia'].includes(family)) {
     if (family === 'xenia' && process.platform !== 'win32') throw Error('Xenia D3D12 capture requires Windows')
     const variable = `KEEL_CAPTURE_${family.toUpperCase()}_SOURCE`
     const source = choose(process.env[variable], join(home, `.keel/testers/${family}/src`))

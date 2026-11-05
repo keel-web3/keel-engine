@@ -93,6 +93,41 @@ try {
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
   if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin' && family !== 'azahar' && family !== 'flycast') throw Error('tape is not supported by this tester route')
+  const wslBridge = family === 'xenia' && process.platform === 'linux' ? await import('./xenia-wsl-core.mjs') : null
+  if (wslBridge && wslBridge.bridgeRequested()) {
+    const core=wslBridge.bridgeCore()
+    summary.tickDomain='xenia-d3d12-guest-presentation';summary.renderer='xenia-d3d12-guest-texture';summary.inputIdentity='none'
+    summary.core='sha256:'+core.sha256;summary.coreSource=core.source
+    if (summary.tester !== 'sha256:'+core.sha256 || !readFileSync(req.tester+'.json').equals(core.receipt)) throw Error('Xenia tester alias does not match the configured Windows core and receipt')
+    const bridge=join(dirname(fileURLToPath(import.meta.url)),'windows-xenia-bridge','bridge.mjs')
+    if (!existsSync(bridge)) throw Error('the Windows Xenia bridge is unavailable')
+    mkdirSync(req.output,{recursive:true});mkdirSync(req.scratch,{recursive:true})
+    for (const tick of req.at) if (existsSync(join(req.output,`frame-${tick}.png`))) throw Error(`output already exists: ${join(req.output,`frame-${tick}.png`)}`)
+    temp=mkdtempSync(join(req.scratch,'keel-xenia-request-'))
+    const bridgeSummary=join(temp,'summary.json')
+    const child=await runOwned(process.execPath,[bridge,resolve(requestPath),bridgeSummary],200000,25000)
+    let result
+    try {
+      if (existsSync(bridgeSummary) && statSync(bridgeSummary).size > 1048576) throw Error('Xenia bridge summary exceeds limit')
+      result=existsSync(bridgeSummary) ? JSON.parse(readFileSync(bridgeSummary,'utf8')) : null
+    }
+    catch (e) { if (child.status === 0) for (const tick of req.at) rmSync(join(req.output,`frame-${tick}.png`),{force:true});throw e }
+    if (child.error || child.status !== 0 || !result?.ok) {
+      if (result?.ok || (child.status === 0 && !result)) for (const tick of req.at) rmSync(join(req.output,`frame-${tick}.png`),{force:true})
+      throw Error(`xenia bridge failed: ${child.error || result?.errors?.join('; ') || child.stderr || `exit ${child.status}`}`)
+    }
+    try {
+      if (result.schema !== 'molten-capture@1' || result.target !== 'xbox360' || result.exact !== false || result.route !== 'xenia' || result.tickDomain !== 'xenia-d3d12-guest-presentation' || result.entry !== req.entry || result.rom !== summary.rom || result.tester !== summary.tester || result.core !== summary.tester || result.coreSource !== core.source || result.sourceIdentity !== summary.sourceIdentity || (req.expectedSource !== undefined && result.entrySha256 !== summary.entrySha256) || !Array.isArray(result.frames) || result.frames.length !== req.at.length) throw Error('Xenia bridge returned a mismatched summary')
+      let pixels=0
+      for (let i=0;i<req.at.length;i++) {
+        const frame=result.frames[i],path=resolve(req.output,`frame-${req.at[i]}.png`)
+        if (frame.tick !== req.at[i] || frame.path !== path) throw Error('Xenia bridge returned an invalid frame path')
+        const picture=nativePng(path,req.width||0,req.height||0);pixels+=picture.width*picture.height
+        if (picture.width !== frame.width || picture.height !== frame.height || pixels > 268435456) throw Error('Xenia bridge returned invalid frame dimensions')
+      }
+      Object.assign(summary,result)
+    } catch (e) { for (const tick of req.at) rmSync(join(req.output,`frame-${tick}.png`),{force:true});throw e }
+  } else {
   const requiredVersion = family === 'azahar' ? 3 : ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) ? 2 : 1
   const t05 = ['pcsx2','xemu','xenia'].includes(family)
   if (family === 'xenia' && process.platform !== 'win32') throw Error('Xenia D3D12 capture requires Windows')
@@ -336,6 +371,7 @@ try {
   } catch (e) { for (const file of written) rmSync(file, { force: true }); throw e }
   summary.frames = pending.map(({ tick, path, width, height }) => ({ tick, path, width, height, camera: null, objects: [], visibility: 'unknown', errors: [] }))
   summary.ok = true
+  }
 } catch (e) { summary.errors.push(e.message) }
 finally { if (temp) rmSync(temp, { recursive: true, force: true }) }
 const summaryFile = resolve(summaryPath), stagedSummary = `${summaryFile}.${process.pid}.tmp`

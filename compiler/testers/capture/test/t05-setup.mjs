@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 const setup=resolve(process.argv[2]), root=mkdtempSync(join(tmpdir(),'keel-t05-setup-'))
 try {
- const fixture=join(root,'setup.mjs'),source=join(root,'source'); copyFileSync(setup,fixture);mkdirSync(source)
+ const fixture=join(root,'setup.mjs'),source=join(root,'source'); copyFileSync(setup,fixture);copyFileSync(join(dirname(setup),'xenia-wsl-core.mjs'),join(root,'xenia-wsl-core.mjs'));mkdirSync(source)
  for (const family of ['pcsx2','xemu']) {
   const dir=join(root,family);mkdirSync(dir)
   writeFileSync(join(dir,'setup.py'),`import json,pathlib,sys\np=pathlib.Path(sys.argv[2])\nif '${family}'=='pcsx2':\n p.mkdir(); (p/'resources').mkdir(); (p/'resources'/'asset').write_text('asset'); (p/'receipt.json').write_text('receipt'); (p/'pcsx2-gsrunner').write_text('core')\nelse:\n p.write_text('core'); pathlib.Path(str(p)+'.json').write_text('receipt')\nprint(json.dumps({'schema':'keel-${family}-capture@1','ok':True}))\n`)
