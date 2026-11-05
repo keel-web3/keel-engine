@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 #include "keel/platform/platform.hpp"
+#include "keel/json.hpp"
 #include "keel/sha256.hpp"
 
 namespace keel_tape {
@@ -88,7 +89,28 @@ inline std::string read(std::istream& in, Tape& out, bool require_source = true)
     } else if (kind == "start" || kind == "level") {
       std::string hash, encoded, decoded;
       if (!(words >> hash >> encoded) || (words >> extra) || !digest(hash) || !unhex(encoded, decoded) || keel::sha256_hex(decoded) != hash) return bad("bad " + kind + " bytes or digest");
-      if (kind == "start") { if (seen_start) return bad("duplicate start"); seen_start = got.has_start = true; got.start = std::move(decoded); }
+      if (kind == "start") {
+        if (seen_start) return bad("duplicate start");
+        try {
+          const auto input = keel::json::parse(decoded);
+          const auto& rows = input.as_array();
+          if (rows.size() > max_taps) return bad("too many frame-zero inputs");
+          for (const auto& row : rows) {
+            if (!row.is_object()) return bad("frame-zero input is not an object");
+            const auto* frame = row.find("frame");
+            if (!frame || !frame->is_number() || frame->as_number() != 0) return bad("frame-zero input has another frame");
+            int operations = 0;
+            for (const char* name : {"set", "send", "spawn", "action", "ui"}) {
+              if (const auto* operation = row.find(name)) {
+                if (!operation->is_string() || operation->as_string().empty()) return bad("frame-zero input has an invalid operation");
+                ++operations;
+              }
+            }
+            if (operations != 1) return bad("frame-zero input must have one operation");
+          }
+        } catch (const keel::json::Error&) { return bad("frame-zero inputs are not a JSON array"); }
+        seen_start = got.has_start = true; got.start = std::move(decoded);
+      }
       else { if (seen_level) return bad("duplicate level"); seen_level = got.has_level = true; got.level = std::move(decoded); }
     } else return bad("unknown record " + kind);
   }

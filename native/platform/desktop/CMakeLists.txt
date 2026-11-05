@@ -34,4 +34,11 @@ if(MSVC)
 else()
   target_compile_options(keel_app PRIVATE -w -ffp-contract=off)
 endif()
-target_link_libraries(keel_app PRIVATE keel_ios_touch keel_gpu keel_gpu_gl keel_exact keel_platform keel_codec ${KEEL_APP_LIBS})
+target_link_libraries(keel_app PRIVATE keel_ios_touch keel_gpu keel_gpu_gl keel_exact keel_platform ${KEEL_APP_LIBS})
+
+# A generated play build opts in to replayable recording; a shipping host keeps its original code and links.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${KEEL_APP_SOURCE}/molten_tune_link.hpp")
+if(EXISTS "${KEEL_APP_SOURCE}/molten_tune_link.hpp")
+  target_compile_definitions(keel_app PRIVATE KEEL_APP_PLAY_TAPES=1)
+  target_link_libraries(keel_app PRIVATE keel_codec)
+endif()

@@ -18,5 +18,8 @@ int main() {
     keel_tape::Tape keep; keep.seed = 99; std::istringstream wrong(bad);
     assert(!keel_tape::read(wrong, keep).empty() && keep.seed == 99);
   }
+  const std::string malformed_start = "[{\"frame\":1,\"set\":\"x\"}]";
+  std::istringstream invalid("keel-tape 1 1\nsource " + tape.source + "\nstart " + keel::sha256_hex(malformed_start) + " " + keel_tape::hex(malformed_start) + "\n");
+  assert(!keel_tape::read(invalid, got).empty());
   std::cout << "play tape round trip and strict refusals pass\n";
 }
