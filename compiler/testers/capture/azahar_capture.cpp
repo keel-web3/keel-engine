@@ -73,7 +73,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-azahar-capture@2"); return 0; }
+    if (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-azahar-capture@3"); return 0; }
     if (argc < 5 || argc > 68) return 2;
     std::vector<unsigned> frames;
     for (int i = 4; i < argc; ++i) {
@@ -98,6 +98,8 @@ int main(int argc, char** argv) {
     const int bits[] = {0, 1, 10, 11, 6, 7, 5, 4, 9, 8, 3, 2, -1, -1, 14, 15};
     for (unsigned i = 0; i < sizeof(bits)/sizeof(bits[0]); ++i)
         Settings::values.current_input_profile.buttons[i] = bits[i] < 0 ? "engine:null" : "engine:keel_capture,bit:" + std::to_string(bits[i]);
+    // Host-scheduled filesystem completions can move guest startup across video frames.
+    Settings::values.async_fs_operations.SetValue(false);
     Settings::values.is_new_3ds.SetValue(std::string(model) == "new3ds");
     FileUtil::SetUserPath(std::string(argv[3]) + "/");
     for (const auto& mod : Service::service_module_map) Settings::values.lle_modules.emplace(mod.name, false);

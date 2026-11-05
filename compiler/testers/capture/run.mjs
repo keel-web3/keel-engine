@@ -83,7 +83,7 @@ try {
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
   if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin' && family !== 'azahar' && family !== 'flycast') throw Error('tape is not supported by this tester route')
-  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'azahar', 'dolphin'].includes(family) ? 2 : 1
+  const requiredVersion = family === 'azahar' ? 3 : ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
   mkdirSync(req.output, { recursive: true }); mkdirSync(req.scratch, { recursive: true })
