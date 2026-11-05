@@ -492,10 +492,13 @@ int run_capture(int argc, char** argv) {
         return fail(std::string(key) + " cannot be empty");
       request.set(std::string(key).substr(2)) = json_text(opts[key]);
     }
-  char temp[] = "/tmp/molten-capture-XXXXXX";
-  char* made = mkdtemp(temp);
+  const fs::path temp_root = fs::temp_directory_path(ec);
+  if (ec)
+    return fail("cannot find capture temporary directory", "build");
+  std::string temp = (temp_root / "molten-capture-XXXXXX").string();
+  char* made = mkdtemp(temp.data());
   if (!made)
-    return fail("cannot create capture build directory");
+    return fail("cannot create capture build directory", "build");
   Temp tempdir{made};
   fs::path generated = tempdir.path / "source";
   fs::create_directories(generated, ec);

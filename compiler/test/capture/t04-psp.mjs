@@ -20,7 +20,12 @@ try {
   const summary = join(root, 'summary.json'); writeFileSync(summary, JSON.stringify(r.j))
   const checked = spawnSync('python3', [resolve('compiler/test/capture/verify_apng.py'), summary, '0,1,2', '10', 'psp'], { encoding: 'utf8' })
   assert.equal(checked.status, 0, checked.stderr)
+  const tape = join(root, 'controller.json')
+  writeFileSync(tape, JSON.stringify({ schema: 'keel-controller-tape@1', target: 'psp', rom: r.j.rom, tickDomain: 'emulator-display-flip', frames: 3, inputs: [{ frame: 0, buttons: 0x4000 }] }))
+  const taped = call('shot', entry, '--target', 'psp', '--at', '2', '--tape', tape, '-o', join(root, 'taped'), '--json')
+  assert.equal(taped.p.status, 0, taped.p.stderr + taped.p.stdout)
+  assert.equal(taped.j.tapeTickDomain, 'emulator-display-flip'); assert.equal(taped.j.inputIdentity, 'rom-sha256-and-controller-tape')
   const bad = call('shot', entry, '--target', 'psp', '--exact', '-o', join(root, 'bad'), '--json')
   assert.notEqual(bad.p.status, 0); assert.match(bad.j.errors[0], /exact capture is not proven/)
-  console.log('PSP real CLI: software display flips and decoded APNG pass; exact refuses')
+  console.log('PSP real CLI: software display flips, controller tape and decoded APNG pass; exact refuses')
 } finally { rmSync(root, { recursive: true, force: true }) }

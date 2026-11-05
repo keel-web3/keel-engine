@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { inflateSync } from 'node:zlib';
 const [molten, entry] = process.argv.slice(2).map(x => resolve(x));
 const dir=mkdtempSync(join(tmpdir(),'capture test '));
+const oldTmp=process.env.TMPDIR, scope=join(dir,'scoped tmp'); mkdirSync(scope); process.env.TMPDIR=scope;
 const stub=resolve('compiler/test/capture/stub.mjs');
 const call=(...args)=>{ const p=spawnSync(molten,args,{encoding:'utf8',env:{...process.env,MOLTEN_CAPTURE_TEST_HOST:process.env.MOLTEN_CAPTURE_TEST_HOST ?? stub}}); let json; try { json=JSON.parse(p.stdout); } catch { throw Error(`not one JSON object: ${p.stdout}\n${p.stderr}`); } return {p,json}; };
 try {
@@ -14,6 +15,7 @@ try {
  const output=join(dir,'output space'), tape=join(dir,'input tape.json'); writeFileSync(tape,JSON.stringify({schema:'molten-replay@1',seed:9,frames:20,inputs:[]}));
  writeFileSync(join(project,'game.replay.json'),JSON.stringify({schema:'molten-replay@1',seed:77,frames:20,inputs:[{frame:0,set:'input.pad',value:1},{frame:2,set:'input.pad',value:2}]}));
  let r=call('shot',project,'--at','5,0,2','--size','4x3','--exact','--seed','9','--tape',tape,'-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); assert.deepEqual(r.json.frames.map(x=>x.tick),[0,2,5]);
+ const scratch=readFileSync(join(output,'stub-scratch.txt'),'utf8'); assert.ok(scratch.startsWith(scope+'/molten-capture-')); assert.ok(!readdirSync(scope).some(x=>x.startsWith('molten-capture-')));
  const req=JSON.parse(readFileSync(join(output,'stub-request.json'))); assert.equal(req.entry,join(project,'game.mol')); assert.equal(req.tape,tape); assert.equal(req.seed,9); assert.deepEqual(req.at,[0,2,5]); assert.equal(req.exact,true);
  assert.deepEqual(req.testGeneratedStart.inputs,[{frame:0,set:'input.pad',value:1}]);
  r=call('shot',project,'--size','4x3','-o',output,'--json'); assert.equal(r.p.status,0,r.p.stderr); const fresh=JSON.parse(readFileSync(join(output,'stub-request.json'))); assert.equal('seed' in fresh,false); assert.deepEqual(fresh.testGeneratedStart.inputs,req.testGeneratedStart.inputs);
@@ -43,7 +45,10 @@ try {
   const env={...process.env,PATH:fakeBin+':'+process.env.PATH,CAPTURE_CMAKE_ARGS:cmakeArgs,CAPTURE_CMAKE_FAILURE:stage}; delete env.MOLTEN_CAPTURE_TEST_HOST;
   const p=spawnSync(molten,['shot',entry,'-o',output,'--json'],{encoding:'utf8',env}); const j=JSON.parse(p.stdout);
   assert.notEqual(p.status,0); assert.equal(j.code,'MOL1501'); assert.equal(j.stage,'build'); assert.match(p.stderr,new RegExp('fake-'+stage+'-failure'));
-  if(stage==='configure') assert.match(readFileSync(cmakeArgs,'utf8'),/^\-DCMAKE_BUILD_TYPE=Release$/m);
+  if(stage==='configure') { const args=readFileSync(cmakeArgs,'utf8'); assert.match(args,/^\-DCMAKE_BUILD_TYPE=Release$/m); assert.ok(args.includes(scope+'/molten-capture-')); }
+  assert.ok(!readdirSync(scope).some(x=>x.startsWith('molten-capture-')));
  }
+ const invalidTemp=join(dir,'missing-temp');
+ { const env={...process.env,TMPDIR:invalidTemp,MOLTEN_CAPTURE_TEST_HOST:stub}; const p=spawnSync(molten,['shot',entry,'-o',output,'--json'],{encoding:'utf8',env}); const j=JSON.parse(p.stdout); assert.notEqual(p.status,0); assert.equal(j.code,'MOL1501'); assert.equal(j.stage,'build'); assert.match(j.errors[0],/temporary directory|capture build directory/); }
  console.log('capture CLI stub: passed (not native proof)');
-} finally { rmSync(dir,{recursive:true,force:true}); }
+} finally { if(oldTmp===undefined) delete process.env.TMPDIR; else process.env.TMPDIR=oldTmp; rmSync(dir,{recursive:true,force:true}); }
