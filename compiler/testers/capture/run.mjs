@@ -47,7 +47,14 @@ try {
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
   const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : null
-  if (!family) throw Error(`unsupported tester target: ${req.target}`)
+  if (!family) {
+    const reason = {
+      dreamcast: 'Flycast requires a no-window graphics context and bounded renderer framebuffer readback',
+      wiiu: 'Cemu requires a no-window graphics frontend and bounded renderer framebuffer readback',
+      ps3: 'RPCS3 requires a headless frontend with a drawable renderer and bounded framebuffer readback',
+    }[req.target]
+    throw Error(reason ? `capture route unavailable for ${req.target}: ${reason}` : `unsupported tester target: ${req.target}`)
+  }
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
   for (const key of ['width', 'height']) if (req[key] !== undefined && (!Number.isInteger(req[key]) || req[key] < 1 || req[key] > 2048)) throw Error(`invalid ${key}`)
