@@ -51,6 +51,27 @@ inline bool digest(const std::string& s) {
 inline bool same(const Pad& a, const Pad& b) {
   return a.buttons == b.buttons && a.left_x == b.left_x && a.left_y == b.left_y && a.right_x == b.right_x && a.right_y == b.right_y;
 }
+inline std::string check_start(const std::string& text) {
+  try {
+    const auto input = keel::json::parse(text);
+    const auto& rows = input.as_array();
+    if (rows.size() > max_taps) return "too many frame-zero inputs";
+    for (const auto& row : rows) {
+      if (!row.is_object()) return "frame-zero input is not an object";
+      const auto* frame = row.find("frame");
+      if (!frame || !frame->is_number() || frame->as_number() != 0) return "frame-zero input has another frame";
+      int operations = 0;
+      for (const char* name : {"set", "send", "spawn", "action", "ui"}) {
+        if (const auto* operation = row.find(name)) {
+          if (!operation->is_string() || operation->as_string().empty()) return "frame-zero input has an invalid operation";
+          ++operations;
+        }
+      }
+      if (operations != 1) return "frame-zero input must have one operation";
+    }
+  } catch (const keel::json::Error&) { return "frame-zero inputs are not a JSON array"; }
+  return {};
+}
 // `require_source` is false only for the tape inside an already source-checked state file.
 inline std::string read(std::istream& in, Tape& out, bool require_source = true) {
   Tape got; std::string line, kind, extra; std::size_t bytes = 0, tap_count = 0; bool header = false, seen_source = false, seen_start = false, seen_level = false, seen_proof = false;
@@ -91,24 +112,7 @@ inline std::string read(std::istream& in, Tape& out, bool require_source = true)
       if (!(words >> hash >> encoded) || (words >> extra) || !digest(hash) || !unhex(encoded, decoded) || keel::sha256_hex(decoded) != hash) return bad("bad " + kind + " bytes or digest");
       if (kind == "start") {
         if (seen_start) return bad("duplicate start");
-        try {
-          const auto input = keel::json::parse(decoded);
-          const auto& rows = input.as_array();
-          if (rows.size() > max_taps) return bad("too many frame-zero inputs");
-          for (const auto& row : rows) {
-            if (!row.is_object()) return bad("frame-zero input is not an object");
-            const auto* frame = row.find("frame");
-            if (!frame || !frame->is_number() || frame->as_number() != 0) return bad("frame-zero input has another frame");
-            int operations = 0;
-            for (const char* name : {"set", "send", "spawn", "action", "ui"}) {
-              if (const auto* operation = row.find(name)) {
-                if (!operation->is_string() || operation->as_string().empty()) return bad("frame-zero input has an invalid operation");
-                ++operations;
-              }
-            }
-            if (operations != 1) return bad("frame-zero input must have one operation");
-          }
-        } catch (const keel::json::Error&) { return bad("frame-zero inputs are not a JSON array"); }
+        if (const std::string why = check_start(decoded); !why.empty()) return bad(why);
         seen_start = got.has_start = true; got.start = std::move(decoded);
       }
       else { if (seen_level) return bad("duplicate level"); seen_level = got.has_level = true; got.level = std::move(decoded); }

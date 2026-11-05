@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
         return tuple(raw[1:5])
     p0, p60 = [pixel(f['path']) for f in summary['frames']]
     assert p0 != p60 and p0[3] == p60[3] == 255, (p0, p60)
+    assert p0[1] == 102 and p60[1] == 153, 'fresh frame-zero input did not reach the first step'
     for update, word in [({'target': 'other'}, 'target'),
                          ({'tape': '/missing'}, 'tape'), ({'object': 'Ship#0'}, 'object'),
                          ({'at': [60, 0]}, 'sorted'), ({'input': '/missing'}, 'cannot read')]:
@@ -66,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     assert not list(blocked.glob('*.tmp.*'))
     seeded = run({**request, 'seed': 7}, True)
     assert len(seeded['frames']) == 2
+    assert pixel(seeded['frames'][1]['path']) == p60
     assert len(run({**request, 'seed': 4294967295}, True)['frames']) == 2
     assert 'invalid seed' in run({**request, 'seed': 4294967296}, False)['errors'][0]
     replay = root / 'input.json'

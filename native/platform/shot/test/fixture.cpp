@@ -8,15 +8,21 @@ bool live_texture = false;
 int filter = -1;
 std::string level;
 class Fixture final : public App {
-  gpu::Gfx& gfx_; gpu::Texture tex_ = nullptr; int tick_ = 0; int frames_ = 0; int inputs_ = 0; EditorCamera camera_;
+  gpu::Gfx& gfx_; gpu::Texture tex_ = nullptr; int tick_ = 0; int frames_ = 0; int inputs_ = 0; bool start_ = false; EditorCamera camera_;
  public:
-  explicit Fixture(gpu::Gfx& gfx, const std::string& replay) : gfx_(gfx) { if (!replay.empty()) frames_ = int(json::parse(replay)["frames"].as_number()); }
+  explicit Fixture(gpu::Gfx& gfx, const std::string& replay) : gfx_(gfx) {
+    if (!replay.empty()) {
+      const auto value = json::parse(replay);
+      frames_ = int(value["frames"].as_number());
+      start_ = !value["inputs"].as_array().empty();
+    }
+  }
   ~Fixture() override { if (tex_) gfx_.destroy(tex_); }
   std::string error() const override { return {}; }
   std::vector<TouchButton> buttons() const override { return {}; }
   bool scripted() const override { return tick_ < frames_; }
-  void step_script() override { ++tick_; }
-  void step_player(const Pad& pad) override { ++tick_; inputs_ += int(pad.buttons); }
+  void step_script() override { if (tick_ == 0 && start_) ++inputs_; ++tick_; }
+  void step_player(const Pad& pad) override { if (tick_ == 0 && start_) ++inputs_; ++tick_; inputs_ += int(pad.buttons); }
   void tap(int, int) override { inputs_ += 2; }
   gpu::Texture draw(int w, int h, bool) override {
     if (tex_) gfx_.destroy(tex_);
@@ -26,6 +32,7 @@ class Fixture final : public App {
     gfx_.begin_pass(pass); gfx_.end_pass(); gfx_.end_frame(); return tex_;
   }
 #ifdef KEEL_APP_EXACT
+  bool fresh_inputs(const std::string& inputs, std::string&) override { start_ = !json::parse(inputs).as_array().empty(); return true; }
   bool draw_exact(int w, int h, std::vector<std::uint8_t>& rgba, std::string& why) override {
     if (live_texture) { why = "live texture has no exact CPU form"; return false; }
     rgba.resize(std::size_t(w) * h * 4);

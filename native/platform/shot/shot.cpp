@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
     if (const auto* object = req.find("object")) { object_name = object->as_string(); if (object_name.empty()) throw std::runtime_error("object id is empty"); }
     std::vector<int> ticks; for (const auto& v : req["at"].as_array()) { int n = integer(v, 1000000, "tick"); if (!ticks.empty() && n <= ticks.back()) throw std::runtime_error("ticks must be sorted and unique"); ticks.push_back(n); }
     if (ticks.empty()) throw std::runtime_error("at must contain at least one tick");
-    std::string replay;
+    std::string replay, fresh_start;
     bool scripted = false, taped = false;
     keel_tape::Tape tape;
     if (req.find("tape") && req.find("input")) throw std::runtime_error("tape and input cannot be used together");
@@ -214,12 +214,22 @@ int main(int argc, char** argv) {
       if (fs::exists(start)) inputs = json::parse(read_file(start))["inputs"];
       (void)inputs.as_array();
       replay = json::canonical(json::Object{{"schema", "molten-replay@1"}, {"seed", double(n)}, {"frames", ticks.back() + 1}, {"inputs", inputs}});
+    } else {
+      const fs::path start = fs::path(KEEL_SHOT_APP_SOURCE) / "start.json";
+      if (fs::exists(start)) {
+        fresh_start = json::canonical(json::parse(read_file(start))["inputs"]);
+        if (const std::string why = keel_tape::check_start(fresh_start); !why.empty()) throw std::runtime_error("invalid fresh start: " + why);
+      }
     }
     Context context; std::string error;
     auto gfx = gpu::make_gl_gfx(Context::proc, &error); if (!gfx) throw std::runtime_error(error);
     MemoryPlatform platform; auto app = make_app(*gfx, platform, replay);
     if (!app) throw std::runtime_error("app construction failed");
     if (!app->error().empty()) throw std::runtime_error(app->error());
+    if (!fresh_start.empty() && fresh_start != "[]") {
+      std::string why;
+      if (!app->fresh_inputs(fresh_start, why)) throw std::runtime_error("fresh start refused: " + why);
+    }
     keel_level_to_world([](void* p, double x, double y, double out[3]) { static_cast<App*>(p)->level_to_world(x, y, out); }, app.get());
     if (!replay.empty() && !app->scripted()) throw std::runtime_error("app does not accept scripted initialization");
     auto apply_taps = [&](int tick) {
