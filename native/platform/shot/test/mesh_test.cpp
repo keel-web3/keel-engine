@@ -44,6 +44,11 @@ int main() {
   require(first.rgba[centre] || first.rgba[centre + 1] || first.rgba[centre + 2], "real triangle is blank");
   auto [again, second] = make(draw, style, why);
   require(again && first.rgba == second.rgba && first.depth == second.depth, "mesh rendering does not repeat");
+  auto unoutlined = style;
+  unoutlined.outline = 0;
+  auto [without_ink, plain] = make(draw, unoutlined, why);
+  require(without_ink && first.depth == plain.depth && first.rgba != plain.rgba, "mesh outline is missing");
+  for (std::size_t c = 0; c < 4; ++c) require(first.rgba[centre + c] == plain.rgba[centre + c], "outline changed the interior");
   meshes[0].indices = {0, 2, 1};
   auto [back, reversed] = make(draw, style, why);
   require(back && first.rgba == reversed.rgba && first.depth == reversed.depth, "back-facing triangles do not draw");
@@ -65,7 +70,7 @@ int main() {
     front.fade = fade;
     front.fade_invert = invert;
     exact::Image image(32, 24);
-    const bool drawn = exact::mesh_scene(image, camera, right, up, forward, style, {draw, front}, meshes, looks, why);
+    const bool drawn = exact::mesh_scene(image, camera, right, up, forward, unoutlined, {draw, front}, meshes, looks, why);
     require(drawn, why.c_str());
     return image;
   };
@@ -95,6 +100,6 @@ int main() {
   meshes[0].attrs[1] = .5f;
   why.clear();
   require(!make(draw, style, why).first && why.find("surface-coordinate") != std::string::npos, "surface material is silently accepted");
-  std::cout << "exact real mesh, repeat, shadow/bloom, fade and unsupported features pass: " << sha256_hex(first.rgba)
+  std::cout << "exact real mesh, repeat, outline, shadow/bloom, fade and unsupported features pass: " << sha256_hex(first.rgba)
             << " fade " << sha256_hex(faded.rgba) << '\n';
 }

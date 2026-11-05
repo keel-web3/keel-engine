@@ -66,6 +66,7 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
   const std::size_t count = std::size_t(image.width) * image.height;
   std::vector<std::uint8_t> indexed(count * 4, 0);
   std::vector<int> looks(count, -1);
+  std::vector<std::uint64_t> owners(count, 0);
   std::set<int> used;
   for (const auto& light : style.lights) {
     if (light.dir || light.cone || light.tint != 0 || light.owner != 0) {
@@ -85,7 +86,7 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
   }
   const V3 sun = unit(sun_value);
   if (style.fog || style.filter || style.mark_filter || style.weather || style.mirror || style.time || style.dither_anchor_sprite || style.tie || style.ids || style.gap ||
-      (style.screen && *style.screen != 4) || (style.outline && *style.outline != 3)) {
+      (style.screen && *style.screen != 4) || (style.outline && *style.outline != 0 && *style.outline != 3)) {
     why = "fog, filters, weather, mirrors, custom screens or time-based shaders are not supported by the exact mesh path";
     return false;
   }
@@ -326,6 +327,7 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
         indexed[at * 4] = std::uint8_t(slot + 1);
         indexed[at * 4 + 1] = std::uint8_t(std::clamp(int(std::floor(light * 255 + 0.5)), 0, 255));
         looks[at] = draw.look;
+        owners[at] = (std::uint64_t(&draw - draws.data() + 1) << 32) | std::uint32_t(part);
         emission[at] = {0, 0, 0};
         if (std::size_t(slot) * 4 + 3 < draw.bloom.size()) {
           const float* bloom = draw.bloom.data() + std::size_t(slot) * 4;
@@ -342,13 +344,30 @@ inline bool mesh_scene(Image& image, const Camera& camera, const std::array<doub
           if (keeps(x, y)) image.depth[std::size_t(y) * image.width + x] = faded->depth[std::size_t(y) * image.width + x];
     used.insert(draw.look);
   }
+  const int outline = int(style.outline.value_or(3));
+  if (outline) {
+    static constexpr int offsets[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int y = 0; y < image.height; ++y) for (int x = 0; x < image.width; ++x) {
+      const auto at = std::size_t(y) * image.width + x;
+      if (!owners[at]) continue;
+      for (const auto& offset : offsets) {
+        const int nx = x + offset[0], ny = y + offset[1];
+        if (nx < 0 || ny < 0 || nx >= image.width || ny >= image.height) continue;
+        const auto next = std::size_t(ny) * image.width + nx;
+        if (!owners[next] || (owners[next] != owners[at] && double(image.depth[next]) > double(image.depth[at]) + 0.06 * 256)) {
+          indexed[at * 4] |= 128;
+          break;
+        }
+      }
+    }
+  }
   const PortraitTextures textures = textures_of(table);
   for (int look : used) {
     PortraitSprite sprite{image.width, image.height, indexed};
     for (std::size_t i = 0; i < count; ++i)
       if (looks[i] != look) sprite.rgba[i * 4] = 0;
     PaintOptions opt;
-    opt.outline = 0;
+    opt.outline = outline;
     opt.dither = style.dither.value_or(0.9);
     const auto painted = paint_indexed(sprite, look, textures, opt);
     for (std::size_t i = 0; i < count; ++i)
