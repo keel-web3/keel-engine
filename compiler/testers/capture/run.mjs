@@ -43,17 +43,24 @@ function png(path, expectedW, expectedH) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6
   return { width: w, height: h, data: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]) }
 }
+function nativePng(path, expectedW, expectedH) {
+  const data = readFileSync(path)
+  if (data.length < 24 || !data.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')) || data.toString('ascii',12,16) !== 'IHDR') throw Error('tester returned an invalid PNG')
+  const width=data.readUInt32BE(16), height=data.readUInt32BE(20)
+  if (!width || !height || width > 2048 || height > 2048 || (expectedW && expectedW !== width) || (expectedH && expectedH !== height)) throw Error(`tester returned ${width}x${height}; requested size does not match`)
+  return {width,height,data}
+}
 function absolute(value, name) { if (typeof value !== 'string' || !isAbsolute(value)) throw Error(`${name} must be an absolute path`); return value }
 try {
   const req = JSON.parse(readFileSync(requestPath, 'utf8'))
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : req.target === 'dreamcast' ? 'flycast' : req.target === 'wiiu' ? 'cemu' : req.target === 'ps3' ? 'rpcs3' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : req.target === 'dreamcast' ? 'flycast' : req.target === 'wiiu' ? 'cemu' : req.target === 'ps3' ? 'rpcs3' : req.target === 'ps2' ? 'pcsx2' : req.target === 'xbox' ? 'xemu' : req.target === 'xbox360' ? 'xenia' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
-  if (family === 'cemu' || family === 'rpcs3') {
+  if (['cemu','rpcs3','pcsx2','xemu','xenia'].includes(family)) {
     const allowed = new Set(['schema','entry','target','exact','output','sizeAuto','width','height','at','rom','tester','scratch','expectedRom','expectedSource'])
-    for (const key of Object.keys(req)) if (!allowed.has(key)) throw Error(`unsupported ${family === 'cemu' ? 'Cemu' : 'RPCS3'} request field: ${key}`)
+    for (const key of Object.keys(req)) if (!allowed.has(key)) throw Error(`unsupported ${family === 'cemu' ? 'Cemu' : family === 'rpcs3' ? 'RPCS3' : family} request field: ${key}`)
     if (req.sizeAuto !== undefined && typeof req.sizeAuto !== 'boolean') throw Error('sizeAuto must be boolean')
   }
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
@@ -64,6 +71,7 @@ try {
   if (!Array.isArray(req.at) || !req.at.length || req.at.length > 1000 || req.at.some((n, i) => !Number.isSafeInteger(n) || n < 0 || n > 1000000 || (i && n <= req.at[i-1]))) throw Error('at must be sorted unique video frames within 0..1000000 (maximum 1000)')
   if (['ares16', 'ares-n64'].includes(family) && req.at.length > 200) throw Error(`${family} capture accepts at most 200 frames`)
   if (['dolphin','azahar','flycast','cemu','rpcs3'].includes(family) && req.at.length > 64) throw Error(`${family} capture accepts at most 64 frames or fields`)
+  if (['pcsx2','xemu','xenia'].includes(family) && req.at.length > 128) throw Error(`${family} capture accepts at most 128 presentations`)
   if (req.at.length * w * h > 268435456) throw Error('capture exceeds pixel budget')
   summary.route = family; summary.tickDomain = 'emulator-video-frame'; summary.width = w; summary.height = h
   summary.rom = 'sha256:' + hash(req.rom); summary.tester = 'sha256:' + hash(req.tester)
@@ -86,14 +94,38 @@ try {
   }
   if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin' && family !== 'azahar' && family !== 'flycast') throw Error('tape is not supported by this tester route')
   const requiredVersion = family === 'azahar' ? 3 : ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) ? 2 : 1
-  const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
-  const versionLine = family === 'rpcs3' ? version.stdout.trim().split('\n').at(-1) : version.stdout.trim()
+  const t05 = ['pcsx2','xemu','xenia'].includes(family)
+  if (family === 'xenia' && process.platform !== 'win32') throw Error('Xenia D3D12 capture requires Windows')
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  const t05runner = t05 ? join(dirname(fileURLToPath(import.meta.url)),family,'run.py') : undefined
+  const version = t05 ? spawnSync(python, [t05runner,'--keel-capture-version'], { encoding:'utf8',timeout:5000,maxBuffer:4096 }) : spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
+  const versionOutput = (version.stdout || '').trim()
+  const versionLine = family === 'rpcs3' ? versionOutput.split('\n').at(-1) : versionOutput
   if (version.error || version.status !== 0 || versionLine !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
   mkdirSync(req.output, { recursive: true }); mkdirSync(req.scratch, { recursive: true })
   for (const tick of req.at) { const path = join(req.output, `frame-${tick}.png`); if (existsSync(path)) throw Error(`output already exists: ${path}`) }
   temp = mkdtempSync(join(req.scratch, 'keel-frames-'))
-  let args, command = req.tester, childCwd
-  if (family === 'sameboy') {
+  let args, command = req.tester, childCwd, t05Result
+  if (t05) {
+    args=[]
+    const domain={pcsx2:'pcsx2-gs-presentation',xemu:'xemu-frontend-presentation',xenia:'xenia-d3d12-guest-presentation'}[family]
+    summary.tickDomain=domain; summary.inputIdentity='none'
+    summary.renderer=family === 'pcsx2' ? 'pcsx2-vulkan-merged-gs' : family === 'xemu' ? 'xemu-sdl-offscreen-guest-texture' : 'xenia-d3d12-guest-texture'
+    const core = family === 'pcsx2' ? req.tester+'.bundle' : family === 'xenia' ? req.tester+'.exe' : req.tester
+    const request = {schema:`keel-${family}-capture-request@1`,tester:core,rom:req.rom,output:temp,at:req.at}
+    const fields = family === 'pcsx2' ? {bios:'KEEL_CAPTURE_PS2_BIOS'} : family === 'xemu' ? {qemuImg:'KEEL_CAPTURE_XEMU_QEMU_IMG',bootrom:'KEEL_CAPTURE_XEMU_BOOTROM',flashrom:'KEEL_CAPTURE_XEMU_FLASHROM',disk:'KEEL_CAPTURE_XEMU_DISK'} : {}
+    for (const [field,variable] of Object.entries(fields)) { if (!process.env[variable]) throw Error(`${family} requires owner-local ${variable}`); request[field]=absolute(process.env[variable],variable) }
+    if (req.width !== undefined || req.height !== undefined) { if (!req.width || !req.height) throw Error('width and height must both be specified'); request.width=req.width;request.height=req.height }
+    const path=join(temp,'request.json');writeFileSync(path,JSON.stringify(request))
+    process.env.TMPDIR=temp
+    if (process.platform === 'win32') { process.env.TEMP=temp; process.env.TMP=temp }
+    const child=await runOwned(python,[t05runner,path],160000,5000)
+    if (child.error || child.status !== 0) throw Error(`${family} capture failed: ${child.error || child.stderr || `exit ${child.status}`}`)
+    try { t05Result=JSON.parse(child.stderr.trim().split('\n').at(-1)) } catch { throw Error(`${family} returned an invalid summary`) }
+    if (!t05Result.ok || t05Result.schema !== `keel-${family}-capture@1` || t05Result.rom !== summary.rom.slice(7) || t05Result.core !== summary.tester.slice(7) || t05Result.tickDomain !== domain || !Array.isArray(t05Result.frames) || t05Result.frames.length !== req.at.length || t05Result.frames.some((f,i)=>f.tick !== req.at[i])) throw Error(`${family} returned a mismatched summary`)
+    summary.coreSource=t05Result.source; summary.core='sha256:'+t05Result.core
+  }
+  else if (family === 'sameboy') {
     absolute(req.boot, 'boot'); summary.boot = 'sha256:' + hash(req.boot)
     let padFile = '-'
     if (req.tape !== undefined) {
@@ -274,14 +306,14 @@ try {
   }
   else args = [req.rom, temp]
   const childArgs = [...args, ...(['pcsx', 'ppsspp', 'dolphin', 'flycast', 'cemu', 'rpcs3'].includes(family) ? [] : req.at.map(String))]
-  const result = ['cemu','rpcs3'].includes(family) ? await runOwned(command, childArgs, 120000, 1000, { cwd: childCwd, fatalPattern: family === 'rpcs3' ? 'SIG: Thread terminated due to fatal error' : undefined }) : spawnSync(req.tester, childArgs, { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
+  const result = t05 ? {status:0} : ['cemu','rpcs3'].includes(family) ? await runOwned(command, childArgs, 120000, 1000, { cwd: childCwd, fatalPattern: family === 'rpcs3' ? 'SIG: Thread terminated due to fatal error' : undefined }) : spawnSync(req.tester, childArgs, { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 })
   if (result.error || result.status !== 0) {
     const reason = result.error?.message || result.error || result.stderr || `exit ${result.status}`
     throw Error(`${family} capture failed: ${reason}${result.error && result.stderr ? ': ' + result.stderr.slice(-2000) : ''}`)
   }
   const pending = []; let pixels = 0
   for (const tick of req.at) {
-    const item = { tick, path: join(req.output, `frame-${tick}.png`), ...png(join(temp, `frame-${tick}.ppm`), req.width || w, req.height || h) }
+    const item = { tick, path: join(req.output, `frame-${tick}.png`), ...(family === 'pcsx2' ? nativePng(join(temp,`frame-${tick}.png`),req.width||w,req.height||h) : png(join(temp, `frame-${tick}.ppm`), req.width || w, req.height || h)) }
     pixels += item.width * item.height
     if (pixels > 268435456) throw Error('frames exceed the pixel budget')
     pending.push(item)
