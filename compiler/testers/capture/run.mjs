@@ -76,7 +76,7 @@ try {
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
   if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp') throw Error('tape is not supported by this tester route')
-  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds'].includes(family) ? 2 : 1
+  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
   mkdirSync(req.output, { recursive: true }); mkdirSync(req.scratch, { recursive: true })
@@ -157,7 +157,7 @@ try {
       process.env.KEEL_PSP_OUT = temp; process.env.KEEL_PSP_FRAMES = req.at.join(',')
       if (padFile !== '-') process.env.KEEL_PSP_PADS = padFile
       else delete process.env.KEEL_PSP_PADS
-      process.env.HOME = temp; process.env.XDG_CONFIG_HOME = temp; process.env.XDG_DATA_HOME = temp
+      process.env.KEEL_PSP_MEMSTICK = join(temp, 'memstick')
     } else args = family === 'ares16' ? [req.target, req.rom, temp, padFile] : [req.rom, temp, padFile]
   }
   else args = [req.rom, temp]
