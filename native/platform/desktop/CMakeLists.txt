@@ -39,6 +39,8 @@ target_link_libraries(keel_app PRIVATE keel_ios_touch keel_gpu keel_gpu_gl keel_
 # A generated play build opts in to replayable recording; a shipping host keeps its original code and links.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${KEEL_APP_SOURCE}/molten_tune_link.hpp")
 if(EXISTS "${KEEL_APP_SOURCE}/molten_tune_link.hpp")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../capture_identity.cmake")
+  keel_capture_identity(keel_app)
   target_compile_definitions(keel_app PRIVATE KEEL_APP_PLAY_TAPES=1)
   target_link_libraries(keel_app PRIVATE keel_codec)
 endif()

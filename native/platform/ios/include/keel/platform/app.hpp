@@ -47,6 +47,12 @@ class App {
   /** A tap in picture pixels, top row 0: a button of the game's own. */
   virtual void tap(int x, int y) = 0;
 
+#ifdef KEEL_APP_PLAY_TAPES
+  /** The current level bytes, for rolling back a refused state load. */
+  virtual bool level_bytes(std::string& out) const { (void)out; return false; }
+  /** Restore bytes previously returned by level_bytes without changing their source attribution. */
+  virtual bool restore_level_bytes(const std::string& text) { (void)text; return false; }
+#endif
   /** Draws, and gives the picture: rgba8, row 0 at the bottom. `settle` loads everything first, for a picture that's kept. */
   virtual gpu::Texture draw(int width, int height, bool settle) = 0;
 #ifdef KEEL_APP_EXACT

@@ -17,6 +17,10 @@
 #include "keel/json.hpp"
 #include "keel/sha256.hpp"
 
+#ifndef KEEL_CAPTURE_RENDER_IDENTITY
+#define KEEL_CAPTURE_RENDER_IDENTITY ""
+#endif
+
 namespace keel_tape {
 using keel::platform::Pad;
 constexpr std::size_t max_ticks = 1000000, max_bytes = 8 * 1024 * 1024, max_taps = 100000;
@@ -26,7 +30,7 @@ struct Tape {
   std::vector<Pad> pads;
   std::map<long long, std::vector<Tap>> taps;
   std::vector<std::pair<std::string, std::string>> tunes;
-  std::string source, start, level;
+  std::string source, render, start, level;
   bool has_start = false, has_level = false, proof = true;
 };
 inline std::string hex(const std::string& s) {
@@ -74,7 +78,7 @@ inline std::string check_start(const std::string& text) {
 }
 // `require_source` is false only for the tape inside an already source-checked state file.
 inline std::string read(std::istream& in, Tape& out, bool require_source = true) {
-  Tape got; std::string line, kind, extra; std::size_t bytes = 0, tap_count = 0; bool header = false, seen_source = false, seen_start = false, seen_level = false, seen_proof = false;
+  Tape got; std::string line, kind, extra; std::size_t bytes = 0, tap_count = 0; bool header = false, seen_source = false, seen_render = false, seen_start = false, seen_level = false, seen_proof = false;
   std::set<std::string> keys;
   auto bad = [](const std::string& why) { return "invalid KEEL tape: " + why; };
   while (std::getline(in, line)) {
@@ -105,6 +109,8 @@ inline std::string read(std::istream& in, Tape& out, bool require_source = true)
       got.tunes.emplace_back(key, value);
     } else if (kind == "source") {
       if (seen_source || !(words >> got.source) || (words >> extra) || !digest(got.source)) return bad("bad source digest"); seen_source = true;
+    } else if (kind == "render") {
+      if (seen_render || !(words >> got.render) || (words >> extra) || !digest(got.render)) return bad("bad render source digest"); seen_render = true;
     } else if (kind == "proof") {
       std::string value; if (seen_proof || !(words >> value) || (words >> extra) || value != "false") return bad("bad proof flag"); seen_proof = true; got.proof = false;
     } else if (kind == "start" || kind == "level") {
@@ -136,10 +142,11 @@ inline std::string write(const Tape& tape, bool metadata = true) {
   if (metadata) {
     for (const auto& [key, value] : tape.tunes) o << "v " << key << ' ' << value << "\n";
     if (!tape.source.empty()) o << "source " << tape.source << "\n";
-    if (tape.has_start) o << "start " << keel::sha256_hex(tape.start) << ' ' << hex(tape.start) << "\n";
-    if (tape.has_level) o << "level " << keel::sha256_hex(tape.level) << ' ' << hex(tape.level) << "\n";
-    if (!tape.proof || !tape.tunes.empty() || tape.has_level) o << "proof false\n";
+    if (!tape.render.empty()) o << "render " << tape.render << "\n";
   }
+  if (tape.has_start) o << "start " << keel::sha256_hex(tape.start) << ' ' << hex(tape.start) << "\n";
+  if (tape.has_level) o << "level " << keel::sha256_hex(tape.level) << ' ' << hex(tape.level) << "\n";
+  if (metadata && (!tape.proof || !tape.tunes.empty() || tape.has_level)) o << "proof false\n";
   return o.str();
 }
 }  // namespace keel_tape

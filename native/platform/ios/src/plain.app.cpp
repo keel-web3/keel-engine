@@ -73,6 +73,10 @@ class PlainApp final : public App {
     }
   }
   std::string error() const override { return ""; }
+#if defined(KEEL_APP_PLAY_TAPES) && defined(MOLTEN_LEVEL_DRAWN)
+  bool level_bytes(std::string& out) const override { out = molten_game::level_text(); return true; }
+  bool restore_level_bytes(const std::string& text) override { molten_game::level_text() = text; return true; }
+#endif
 #ifdef KEEL_APP_EXACT
   bool fresh_inputs(const std::string& text, std::string& why) override {
     if (game_.frame != 0 || !text_.empty()) { why = "the app is not a fresh start"; return false; }

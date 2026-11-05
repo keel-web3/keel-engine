@@ -52,9 +52,12 @@
 #include "editor_states.hpp"
 #include "editor_view.hpp"
 #ifdef KEEL_APP_PLAY_TAPES
-#include "play_tape.hpp"
+#include "play_tape_io.hpp"
 #include "keel/json.hpp"
 #include "keel/platform/atomic_file.hpp"
+#if defined(_WIN32)
+#include "molten_tune.hpp"
+#endif
 #endif
 #include "keel/exact/raster.hpp"
 #include "keel/platform/desktop.hpp"
@@ -405,6 +408,10 @@ int main(int argc, char** argv) {
   SDL_AddEventWatch(watch, &shell);
   std::unique_ptr<App> app = make_app(*gfx, platform, replay);
   if (!app->error().empty()) return fail(app->error());
+#ifdef KEEL_APP_PLAY_TAPES
+  std::string built_level;
+  const bool built_level_available = app->level_bytes(built_level);
+#endif
 #if !defined(_WIN32)
   keel_level_to_world(&level_to_world_of, app.get());
 #endif
@@ -872,7 +879,7 @@ int main(int argc, char** argv) {
   };
 #ifdef KEEL_APP_PLAY_TAPES
   // The same reader and writer are used by headless capture. A tape carries frame-zero inputs and any live level bytes.
-  const auto tape_text = [&](long long upto, bool metadata) {
+  const auto tape_text = [&](long long upto, bool metadata, bool force_level = false) {
     keel_tape::Tape saved;
     const std::string seed = run_seed();
     if (seed.empty() || !std::all_of(seed.begin(), seed.end(), [](char c) { return c >= '0' && c <= '9'; })) return std::string();
@@ -884,15 +891,19 @@ int main(int argc, char** argv) {
     const std::size_t end = std::size_t(std::min(upto, (long long)tape.size()));
     saved.pads.assign(tape.begin(), tape.begin() + end);
     for (const auto& [t, list] : tape_taps) if (t <= upto) saved.taps[t] = list;
-#if !defined(_WIN32)
     if (metadata) {
+#if !defined(_WIN32)
       std::istringstream tunes(played);
       for (std::string key, value; tunes >> key >> value;) saved.tunes.emplace_back(key, value);
       saved.source = keel_tune_source();
-      saved.start = start_inputs; saved.has_start = true;
-      saved.level = level_edit; saved.has_level = has_level_edit;
-    }
+#else
+      saved.source = mol_tune::source;
 #endif
+      saved.render = KEEL_CAPTURE_RENDER_IDENTITY;
+    }
+    saved.start = start_inputs; saved.has_start = true;
+    saved.level = level_edit; saved.has_level = has_level_edit;
+    if (force_level && !saved.has_level && built_level_available) { saved.level = built_level; saved.has_level = true; }
     return keel_tape::write(saved, metadata);
   };
   const auto save_tape = [&](const std::string& file) -> std::string {
@@ -901,10 +912,7 @@ int main(int argc, char** argv) {
     if (retune) return "a tuning or level edit has not started yet: go to tick 0 before saving";
     if (!level_edit_error.empty()) return level_edit_error;
     const std::string text = tape_text((long long)tape.size(), true);
-    keel_tape::Tape checked; std::istringstream check(text);
-    if (const std::string why = keel_tape::read(check, checked); !why.empty()) return why;
-    std::string why;
-    return write_atomic(file, text, why) ? "" : "it couldn't be written there: " + why;
+    return keel_tape::save(file, text);
   };
 #else
   // A tape on disk is text: the start, then each run of ticks with the same pad, then the taps. A play build adds the sources
@@ -970,8 +978,14 @@ int main(int argc, char** argv) {
     if (const std::string why = keel_tape::read(in, got, require_source); !why.empty()) return why;
 #if !defined(_WIN32)
     const std::string source = keel_tune_source();
+#else
+    const std::string source = mol_tune::source;
+#endif
     if (!got.source.empty() && (source.empty() || got.source != source)) return "the tape's source digest does not match this build (including its built level)";
-    if (require_source && !got.has_level && has_level_edit) return "the current level has been edited and this tape does not carry its effective level; rebuild to restore the built level";
+    if (!got.render.empty() && got.render != KEEL_CAPTURE_RENDER_IDENTITY) return "the tape's render source digest does not match this build";
+#if !defined(_WIN32)
+    const bool restore_built = !got.has_level && has_level_edit;
+    if (restore_built && !built_level_available) return "the current level has been edited and this app cannot restore the built level";
     // Validate all tunings before accepting the level or replacing the current tape.
     const std::string pending_tunings = keel_tunings();
     keel_tune_clear();
@@ -985,6 +999,7 @@ int main(int argc, char** argv) {
         return why;
       }
     }
+    if (got.has_level) keel_level_file("");
     if (got.has_level && !keel_level(got.level.c_str(), &said)) {
       const std::string why = said;
       keel_tune_clear();
@@ -992,12 +1007,22 @@ int main(int argc, char** argv) {
       for (std::string k, v; before >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
       return "the tape's level was refused: " + why;
     }
+    if (restore_built && !app->restore_level_bytes(built_level)) {
+      keel_tune_clear();
+      std::istringstream before(pending_tunings);
+      for (std::string k, v; before >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
+      return "the app could not restore the built level";
+    }
     if (std::to_string(got.seed) != run_seed()) keel_seed(got.seed), scene_seed = got.seed;
     if (require_source) start_inputs = got.has_start ? got.start : built_start_inputs;
     else if (got.has_start) start_inputs = got.start;
     if (got.has_level) { level_edit = got.level; has_level_edit = true; level_edit_error.clear(); }
+    else if (restore_built) { level_edit.clear(); has_level_edit = false; level_edit_error.clear(); }
 #else
-    if (!got.tunes.empty() || got.has_level || got.has_start) return "this build cannot replay tape metadata";
+    if (!got.tunes.empty() || got.has_level) return "this Windows build cannot replay tunings or a live level";
+    if (require_source) start_inputs = got.has_start ? got.start : built_start_inputs;
+    else if (got.has_start) start_inputs = got.start;
+    scene_seed = got.seed;
 #endif
     drop_tape();
     tape = std::move(got.pads); tape_taps = std::move(got.taps);
@@ -1006,9 +1031,17 @@ int main(int argc, char** argv) {
   };
   const auto open_tape = [&](const std::string& file) -> std::string {
     if (!recording) return "recording is off: `record on`, then open it";
+    std::error_code ec;
+    const auto size = fs::file_size(file, ec);
+    if (ec) return "it can't be read";
+    if (size > keel_tape::max_bytes * 3) return "the tape exceeds the size limit";
     std::ifstream in(file, std::ios::binary);
     if (!in) return "it can't be read";
-    return read_tape(in, true);
+    std::string text(std::size_t(size), '\0');
+    if (size && !in.read(text.data(), std::streamsize(size))) return "the tape changed while reading";
+    if (in.peek() != std::char_traits<char>::eof() || in.bad()) return "the tape changed while reading";
+    std::istringstream lines(text);
+    return read_tape(lines, true);
   };
 #else
   const auto read_tape = [&](std::istream& in) -> std::string {
@@ -1089,6 +1122,27 @@ int main(int argc, char** argv) {
 #else
     return "only a play build keeps states";
 #endif
+#ifdef KEEL_APP_PLAY_TAPES
+    keel_tape::Tape state_info;
+    if (state_tape != nullptr) {
+      std::istringstream check(state_tape);
+      if (const std::string why = keel_tape::read(check, state_info, false); !why.empty()) return why;
+    }
+    const bool tape_reaches_tick = state_tape != nullptr && tick <= (long long)state_info.pads.size();
+    std::string kept_level_bytes;
+    const bool kept_level_available = app->level_bytes(kept_level_bytes);
+    if (state_tape != nullptr && (state_info.has_level || has_level_edit) && !kept_level_available)
+      return "this app cannot preserve the current level if the state load is refused";
+    if (state_tape == nullptr && has_level_edit)
+      return "this held state does not identify its level while the current level is edited";
+    const std::string kept_start_inputs = start_inputs, kept_level_edit = level_edit, kept_level_error = level_edit_error;
+    const bool kept_has_level = has_level_edit, kept_retune = retune;
+#if !defined(_WIN32)
+    const std::string kept_pending = keel_tunings();
+#endif
+    auto kept_states = std::move(states);
+    states = keel_editor::States<AppState>{};
+#endif
     // What's playing, to put back on a refusal.
     std::unique_ptr<AppState> before = app->state();
     auto kept_tape = std::move(tape);
@@ -1105,13 +1159,25 @@ int main(int argc, char** argv) {
     };
     std::unique_ptr<AppState> put = held_text != nullptr ? app->state_from(held_text) : nullptr;
     std::string why;
-    if (put != nullptr && !(recording && state_tape != nullptr)) {
+    if (put != nullptr && !(recording && state_tape != nullptr
+#ifdef KEEL_APP_PLAY_TAPES
+                            && tape_reaches_tick
+#endif
+                            )) {
       // The held game, with its tunings and seed: no tape is played. With recording on, the tape starts here.
+#ifdef KEEL_APP_PLAY_TAPES
+      if (state_tape != nullptr) {
+        std::istringstream lines(state_tape);
+        why = read_tape(lines, false);
+      }
+#endif
 #if !defined(_WIN32)
-      keel_tune_clear();
-      std::istringstream lines(tunings);
-      for (std::string k, v; lines >> k >> v;) {
-        if (keel_tune(k.c_str(), v.c_str(), &said) == 0 && why.empty()) why = std::string(said).substr(std::strlen("Refused "));
+      if (why.empty()) {
+        keel_tune_clear();
+        std::istringstream lines(tunings);
+        for (std::string k, v; lines >> k >> v;) {
+          if (keel_tune(k.c_str(), v.c_str(), &said) == 0 && why.empty()) why = std::string(said).substr(std::strlen("Refused "));
+        }
       }
       if (why.empty()) {
         keel_tune_apply();
@@ -1165,6 +1231,14 @@ int main(int argc, char** argv) {
     keel_tune_clear();
     std::istringstream again_tuned(kept_played);
     for (std::string k, v; again_tuned >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
+#ifdef KEEL_APP_PLAY_TAPES
+    keel_tune_apply();
+    keel_tune_clear();
+    std::istringstream pending(kept_pending);
+    for (std::string k, v; pending >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
+    if (kept_level_available) app->restore_level_bytes(kept_level_bytes);
+    start_inputs = kept_start_inputs; level_edit = kept_level_edit; level_edit_error = kept_level_error; has_level_edit = kept_has_level;
+#endif
     if (kept_seed >= 0 && kept_seed != scene_seed) keel_seed(kept_seed);
 #endif
     scene_seed = kept_seed;
@@ -1173,10 +1247,16 @@ int main(int argc, char** argv) {
     tape = std::move(kept_tape), tape_taps = std::move(kept_taps), tape_from = kept_from, tape_base = std::move(kept_base);
     if (before != nullptr) {
 #if !defined(_WIN32)
+#ifndef KEEL_APP_PLAY_TAPES
       keel_tune_apply();
 #endif
+#endif
       played = kept_played;
+#ifdef KEEL_APP_PLAY_TAPES
+      retune = kept_retune;
+#else
       retune = false;
+#endif
       app->restore(*before);
       at = kept_at;
       hold_state();
@@ -1184,6 +1264,9 @@ int main(int argc, char** argv) {
       restart();
       if (recording) go_to(kept_at);
     }
+#ifdef KEEL_APP_PLAY_TAPES
+    states = std::move(kept_states);
+#endif
     return why;
   };
   std::string press;
@@ -1331,14 +1414,30 @@ int main(int argc, char** argv) {
         const std::unique_ptr<AppState> now = app->state();
         const std::string held = now != nullptr ? app->state_text(*now) : "";
         const bool taped = recording && tape_from == 0;
+#ifdef KEEL_APP_PLAY_TAPES
+        if (retune) why = "a tuning or level edit has not started yet: go to tick 0 before saving";
+        else if (!level_edit_error.empty()) why = level_edit_error;
+        else
+#endif
+        {
+#ifdef KEEL_APP_PLAY_TAPES
+        const bool with_context = taped || !held.empty();
+        const std::string tape_now = with_context ? tape_text(taped ? at : 0, false, !taped) : "";
+#else
         const std::string tape_now = taped ? tape_text(at, false) : "";
+#endif
         const char* text = nullptr;
+#ifdef KEEL_APP_PLAY_TAPES
+        if (taped || !held.empty()) text = keel_state_save(!tape_now.empty() ? tape_now.c_str() : nullptr, played.c_str(), at, app->snapshot().c_str(), held.empty() ? nullptr : held.c_str(), scene_seed);
+#else
         if (taped || !held.empty()) text = keel_state_save(taped ? tape_now.c_str() : nullptr, played.c_str(), at, app->snapshot().c_str(), held.empty() ? nullptr : held.c_str(), scene_seed);
+#endif
         if (text != nullptr) {
           std::ofstream o(file, std::ios::binary);
           why = (o << text) ? "" : "it couldn't be written there";
         } else if (*keel_tune_source() != 0) {
           why = "recording is off, and this game's app can't write its state without a tape: `record on`, then g 0";
+        }
         }
 #endif
         if (why.empty()) std::printf("Saved the state at tick %lld to %s\n", at, file.c_str());

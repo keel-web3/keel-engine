@@ -22,6 +22,8 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
         assert summary['ok'] == ok and summary['schema'] == 'molten-capture@1'
         return summary
     summary = run(request, True)
+    render = summary['renderSourceIdentity']
+    assert len(render) == 64 and summary['renderSourceScope'] == 'keel-render-sources@1'
     assert [x['tick'] for x in summary['frames']] == [0, 60]
     def pixel(path):
         data = pathlib.Path(path).read_bytes()
@@ -70,6 +72,20 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     assert pixel(seeded['frames'][1]['path']) == p60
     assert len(run({**request, 'seed': 4294967295}, True)['frames']) == 2
     assert 'invalid seed' in run({**request, 'seed': 4294967296}, False)['errors'][0]
+    for update, word in [({'at': list(range(1001))}, '1000 frames'),
+                         ({'width': 4096, 'height': 4096, 'at': list(range(17))}, 'pixel frame budget'),
+                         ({'width': 4097}, 'width'), ({'at': [1000001]}, 'tick')]:
+        refused = root / 'bounded-output'
+        assert word in run({**request, 'output': str(refused), **update}, False)['errors'][0]
+        assert not refused.exists()
+    huge = root / 'huge-input.json'
+    with huge.open('wb') as f: f.truncate(8 * 1024 * 1024 + 1)
+    assert 'size limit' in run({**request, 'output': str(root / 'huge-output'), 'input': str(huge)}, False)['errors'][0]
+    assert not (root / 'huge-output').exists()
+    huge_tape = root / 'huge-tape.txt'
+    with huge_tape.open('wb') as f: f.truncate(24 * 1024 * 1024 + 1)
+    assert 'size limit' in run({**request, 'output': str(root / 'huge-tape-output'), 'tape': str(huge_tape)}, False)['errors'][0]
+    assert not (root / 'huge-tape-output').exists()
     replay = root / 'input.json'
     replay.write_text(json.dumps({'schema': 'molten-replay@1', 'seed': 7, 'frames': 60, 'inputs': []}))
     assert len(run({**request, 'input': str(replay), 'seed': 7}, True)['frames']) == 2
@@ -78,12 +94,16 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     replay.write_text(json.dumps({'schema': 'molten-replay@1', 'seed': 7, 'frames': 60, 'inputs': []}))
     mismatch = run({**request, 'input': str(replay), 'seed': 8}, False)
     assert 'seeds differ' in mismatch['errors'][0]
+    replay.write_text(json.dumps({'schema': 'molten-replay@1', 'seed': 4294967295, 'frames': 60, 'inputs': []}))
+    assert len(run({**request, 'input': str(replay), 'seed': 4294967295}, True)['frames']) == 2
+    replay.write_text(json.dumps({'schema': 'molten-replay@1', 'seed': 4294967296, 'frames': 60, 'inputs': []}))
+    assert 'invalid input seed' in run({**request, 'input': str(replay)}, False)['errors'][0]
     def encoded(tag, text):
         data = text.encode()
         return f'{tag} {hashlib.sha256(data).hexdigest()} {data.hex()}\n'
     tape = root / 'play tape.txt'
     source = 'a' * 64
-    text = (f'keel-tape 1 7\nr 60 1 0 0 0 0\nc 0 12 8 32 24\nv test.value 1\nsource {source}\n'
+    text = (f'keel-tape 1 7\nr 60 1 0 0 0 0\nc 0 12 8 32 24\nv test.value 1\nsource {source}\nrender {render}\n'
             + encoded('start', '[]') + encoded('level', 'edited level') + 'proof false\n')
     tape.write_text(text)
     taped = run({**request, 'tape': str(tape), 'seed': 7}, True)
@@ -97,8 +117,10 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     assert 'live texture has no exact CPU form' in refused['errors'][0]
     assert not (root / 'live-texture' / 'frame-0.png').exists()
     for broken, word in [(text.replace(source, 'b' * 64), 'source digest'),
+                         (text.replace(render, 'f' * 64 if render != 'f' * 64 else 'e' * 64), 'render source digest'),
                          (text.replace('r 60', 'r 1000001'), 'pad run'),
                          (text.replace('c 0 12 8 32 24', 'c 0 12 8'), 'tap without'),
+                         (text.replace('c 0 12 8 32 24', 'c 0 12 8 5000 24'), 'tap picture exceeds'),
                          (text.replace('test.value 1', 'no.such 1'), 'tuning refused'),
                          (text.replace('proof false', 'proof true'), 'proof flag'),
                          (text.replace(encoded('start', '[]'), encoded('start', '[{"frame":1,"set":"input.x"}]')), 'frame-zero'),
@@ -107,4 +129,7 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
         refused = root / 'refused'
         assert word in run({**request, 'output': str(refused), 'tape': str(tape)}, False)['errors'][0]
         assert not refused.exists()
+    tape.write_text(text.replace(f'render {render}\n', ''))
+    assert run({**request, 'tape': str(tape)}, True)['tapeRenderSourceIdentity'] == 'unavailable'
+    assert 'legacy tape' in run({**request, 'exact': True, 'tape': str(tape)}, False)['errors'][0]
     print('offscreen PNG, tape replay, real camera hooks, object summaries and refusal cases pass:', p0, p60)
