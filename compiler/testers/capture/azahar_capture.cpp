@@ -1,4 +1,5 @@
 // Capture-only Azahar 2126.2 frontend. It has no window or graphics context.
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -10,10 +11,32 @@
 #include "core/core.h"
 #include "core/hle/service/service.h"
 #include "core/frontend/emu_window.h"
+#include "core/frontend/input.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/frontend/image_interface.h"
 #include "video_core/gpu.h"
 #include "video_core/renderer_software/renderer_software.h"
+
+// Buttons are supplied to the core through its ordinary HID input-device factory.
+static std::atomic<unsigned> capture_buttons{0};
+class CaptureButton final : public Input::ButtonDevice {
+public:
+    explicit CaptureButton(unsigned bit_) : bit(bit_) {}
+    bool GetStatus() const override { return (capture_buttons.load() & (1u << bit)) != 0; }
+private:
+    unsigned bit;
+};
+class CaptureButtonFactory final : public Input::Factory<Input::ButtonDevice> {
+public:
+    std::unique_ptr<Input::ButtonDevice> Create(const Common::ParamPackage& params) override {
+        return std::make_unique<CaptureButton>(params.Get("bit", 0));
+    }
+};
+static std::vector<unsigned> pads;
+static void SetPad(unsigned frame) {
+    if (frame >= pads.size()) { std::fprintf(stderr, "azahar controller tape ended\n"); std::_Exit(2); }
+    capture_buttons.store(pads[frame]);
+}
 
 class CaptureWindow final : public Frontend::EmuWindow {
 public:
@@ -40,6 +63,7 @@ public:
             if (++next == wanted.size()) std::_Exit(0);
         }
         ++frame;
+        SetPad(frame);
     }
 private:
     std::string output;
@@ -49,7 +73,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-azahar-capture@1"); return 0; }
+    if (argc == 2 && std::string(argv[1]) == "--keel-capture-version") { puts("keel-azahar-capture@2"); return 0; }
     if (argc < 5 || argc > 68) return 2;
     std::vector<unsigned> frames;
     for (int i = 4; i < argc; ++i) {
@@ -57,6 +81,24 @@ int main(int argc, char** argv) {
         if (!*argv[i] || *end || n > 1000000 || (!frames.empty() && n <= frames.back())) return 2;
         frames.push_back(static_cast<unsigned>(n));
     }
+    const char* model = std::getenv("KEEL_AZAHAR_MODEL");
+    const char* pad_path = std::getenv("KEEL_AZAHAR_PADS");
+    if (!model || (std::string(model) != "3ds" && std::string(model) != "new3ds") || !pad_path) return 2;
+    FILE* pad_file = std::fopen(pad_path, "rb");
+    if (!pad_file) return 2;
+    unsigned char bytes[2];
+    while (std::fread(bytes, 1, 2, pad_file) == 2) {
+        pads.push_back(unsigned(bytes[0]) | unsigned(bytes[1]) << 8);
+        if (pads.size() > 1000001) return 2;
+    }
+    std::fclose(pad_file);
+    if (pads.size() <= frames.back()) return 2;
+    SetPad(0);
+    Input::RegisterFactory<Input::ButtonDevice>("keel_capture", std::make_shared<CaptureButtonFactory>());
+    const int bits[] = {0, 1, 10, 11, 6, 7, 5, 4, 9, 8, 3, 2, -1, -1, 14, 15};
+    for (unsigned i = 0; i < sizeof(bits)/sizeof(bits[0]); ++i)
+        Settings::values.current_input_profile.buttons[i] = bits[i] < 0 ? "engine:null" : "engine:keel_capture,bit:" + std::to_string(bits[i]);
+    Settings::values.is_new_3ds.SetValue(std::string(model) == "new3ds");
     FileUtil::SetUserPath(std::string(argv[3]) + "/");
     for (const auto& mod : Service::service_module_map) Settings::values.lle_modules.emplace(mod.name, false);
     Settings::values.graphics_api.SetValue(Settings::GraphicsAPI::Software);

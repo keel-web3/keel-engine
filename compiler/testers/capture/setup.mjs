@@ -59,7 +59,7 @@ try {
   const built = spawnSync(['ppsspp','dolphin','azahar'].includes(family) ? 'python3' : 'sh', [command,...args], { encoding:'utf8', timeout:300000, maxBuffer:1024*1024 })
   if (built.error || built.status !== 0) throw Error(`build failed: ${built.error?.message || built.stderr.slice(-2000) || built.status}`)
   const probe = spawnSync(temp,['--keel-capture-version'],{encoding:'utf8',timeout:5000,maxBuffer:4096})
-  if (probe.error || probe.status !== 0 || probe.stdout.trim() !== `keel-${family}-capture@${['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) ? 2 : 1}`) throw Error('new tester failed its version probe')
+  if (probe.error || probe.status !== 0 || probe.stdout.trim() !== `keel-${family}-capture@${['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'azahar', 'dolphin'].includes(family) ? 2 : 1}`) throw Error('new tester failed its version probe')
   linkSync(temp,output); unlinkSync(temp); temp = undefined
   result.ok = true; result.tester = resolve(output); result.coreSource = stage ? 'temporary verified source' : resolve(src); result.version = probe.stdout.trim()
 } catch (e) { result.errors.push(e.message) }

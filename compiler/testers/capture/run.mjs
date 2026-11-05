@@ -46,7 +46,7 @@ try {
   for (const field of ['entry', 'target', 'exact']) summary[field] = req[field]
   if (req.schema !== 'molten-capture-request@1') throw Error('unsupported request schema')
   absolute(req.entry, 'entry'); absolute(req.output, 'output'); absolute(req.scratch, 'scratch'); absolute(req.rom, 'rom'); absolute(req.tester, 'tester')
-  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : req.target === '3ds' ? 'azahar' : null
+  const family = ['gb', 'gbc'].includes(req.target) ? 'sameboy' : req.target === 'gba' ? 'mgba' : ['snes', 'md'].includes(req.target) ? 'ares16' : req.target === 'n64' ? 'ares-n64' : req.target === 'ds' ? 'melonds' : req.target === 'ps1' ? 'pcsx' : req.target === 'psp' ? 'ppsspp' : ['gamecube','wii'].includes(req.target) ? 'dolphin' : ['3ds','new3ds'].includes(req.target) ? 'azahar' : null
   if (!family) throw Error(`unsupported tester target: ${req.target}`)
   if (req.exact !== false) throw Error('exact mode is not proven for this tester')
   for (const key of ['camera', 'object', 'seed']) if (req[key] !== undefined) throw Error(`${key} is not supported by this tester route`)
@@ -76,8 +76,8 @@ try {
     if (input.entry !== undefined && (typeof input.entry !== 'string' || resolve(dirname(req.input), input.entry) !== resolve(req.entry))) throw Error('input entry does not match capture entry')
     summary.inputIdentity = 'caller-supplied-builder-receipt'; summary.input = receipt.input
   }
-  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin') throw Error('tape is not supported by this tester route')
-  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'dolphin'].includes(family) ? 2 : 1
+  if (req.tape !== undefined && family !== 'sameboy' && family !== 'mgba' && family !== 'ares16' && family !== 'ares-n64' && family !== 'melonds' && family !== 'ppsspp' && family !== 'dolphin' && family !== 'azahar') throw Error('tape is not supported by this tester route')
+  const requiredVersion = ['mgba', 'ares16', 'ares-n64', 'melonds', 'ppsspp', 'azahar', 'dolphin'].includes(family) ? 2 : 1
   const version = spawnSync(req.tester, ['--keel-capture-version'], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 })
   if (version.error || version.status !== 0 || version.stdout.trim() !== `keel-${family}-capture@${requiredVersion}`) throw Error(`tester lacks required capture extension keel-${family}-capture@${requiredVersion}`)
   mkdirSync(req.output, { recursive: true }); mkdirSync(req.scratch, { recursive: true })
@@ -165,7 +165,23 @@ try {
     mkdirSync(join(temp, 'user'))
     delete process.env.DISPLAY; delete process.env.WAYLAND_DISPLAY
     summary.tickDomain = 'emulator-video-frame'; summary.renderer = 'azahar-software-screens'
-    summary.screenLayout = 'top-400x240-bottom-320x240-centered'
+    summary.screenLayout = 'top-400x240-bottom-320x240-centered'; summary.model = req.target
+    process.env.KEEL_AZAHAR_MODEL = req.target
+    let pads = Buffer.alloc((req.at[req.at.length-1] + 1) * 2)
+    if (req.tape !== undefined) {
+      absolute(req.tape, 'tape')
+      const tape = JSON.parse(readFileSync(req.tape, 'utf8'))
+      if (tape.schema !== 'keel-controller-tape@1' || tape.target !== req.target || tape.rom !== summary.rom || tape.tickDomain !== 'emulator-video-frame' || !Number.isSafeInteger(tape.frames) || tape.frames <= req.at[req.at.length-1] || tape.frames > 1000001 || !Array.isArray(tape.inputs)) throw Error('invalid controller tape identity or frame domain')
+      pads = Buffer.alloc(tape.frames * 2); let from = 0, held = 0
+      for (const event of tape.inputs) {
+        if (!event || Object.keys(event).some(k => k !== 'frame' && k !== 'buttons') || !Number.isSafeInteger(event.frame) || event.frame < from || event.frame >= tape.frames || !Number.isSafeInteger(event.buttons) || event.buttons < 0 || event.buttons > 0xcfff || (event.buttons & ~0xcfff)) throw Error('invalid controller tape input')
+        while (from < event.frame) { pads.writeUInt16LE(held, from * 2); from++ }
+        held = event.buttons
+      }
+      while (from < tape.frames) { pads.writeUInt16LE(held, from * 2); from++ }
+      summary.tape = 'sha256:' + hash(req.tape); summary.inputIdentity = 'rom-sha256-and-controller-tape'; summary.tapeTickDomain = tape.tickDomain
+    }
+    process.env.KEEL_AZAHAR_PADS = join(temp, 'pads'); writeFileSync(process.env.KEEL_AZAHAR_PADS, pads)
     args = [req.rom, temp, join(temp,'user')]
   }
   else if (family === 'dolphin') {
