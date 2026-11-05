@@ -119,10 +119,15 @@ int pc_compile(const std::string& out, const std::string& entry, const TargetPro
   fs::path dir = out;
   const std::string plat = plat_of(t);
   Recipe r = recipe_of(plat);
-  std::ofstream(dir / r.file, std::ios::binary) << r.text;
+  std::string remote = "/tmp/molten-" + plat + "-" + std::to_string(::getpid());
+  std::ofstream recipe(dir / r.file, std::ios::binary);
+  recipe << r.text;
+  // Capture tapes bind exact ROM bytes, so do not embed the per-process build path in DWARF.
+  if (plat == "dreamcast" && a.opt("capture-debug-prefix-map") == "1")
+    recipe << "\nKOS_CFLAGS += -fdebug-prefix-map=" << remote << "=.\n";
+  recipe.close();
   if (plat == "ps1") std::ofstream(dir / "mkexe.py", std::ios::binary) << kMakeExe;
   for (const auto& [name, text] : fixed_files(plat)) std::ofstream(dir / name, std::ios::binary) << text;
-  std::string remote = "/tmp/molten-" + plat + "-" + std::to_string(::getpid());
   std::string script = std::string("#!/bin/bash\ncd ") + remote + "\n" + r.steps + "test -f " + r.artifact + " || exit 1\ntest $(stat -c %s " + r.artifact + ") -lt 67108864 || { echo the image is far too big; exit 1; }\n" + r.size + " " + r.elf + " | tail -1 > size.txt\n";
   std::ofstream(dir / "build.sh", std::ios::binary) << script;
   std::string w = kWsl;
