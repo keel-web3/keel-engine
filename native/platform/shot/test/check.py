@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
         return summary
     summary = run(request, True)
     render = summary['renderSourceIdentity']
-    assert len(render) == 64 and summary['renderSourceScope'] == 'keel-render-sources@1'
+    assert len(render) == 64 and summary['renderSourceScope'] == 'keel-render-sources@2'
     assert [x['tick'] for x in summary['frames']] == [0, 60]
     def pixel(path):
         data = pathlib.Path(path).read_bytes()

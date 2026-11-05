@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
     summary.set("sourceIdentity", source.empty() ? "unavailable: build with --play" : source);
     const std::string render = KEEL_CAPTURE_RENDER_IDENTITY;
     summary.set("renderSourceIdentity", render.empty() ? "unavailable" : render);
-    summary.set("renderSourceScope", "keel-render-sources@1");
+    summary.set("renderSourceScope", "keel-render-sources@2");
     if (target != "native") throw std::runtime_error("unsupported target: " + target);
     if (req.find("camera") && req.find("object")) throw std::runtime_error("camera and object cannot be used together");
     std::string camera_name, object_name;
