@@ -16,6 +16,7 @@ try {
  const fixture=join(root,'fixture.exe');copyFileSync(real,fixture);copyFileSync(real+'.json',fixture+'.json')
  const receipt=JSON.parse(readFileSync(fixture+'.json'));receipt.sha256='0'.repeat(64);writeFileSync(fixture+'.json',JSON.stringify(receipt))
  const bad=call('bad',{KEEL_CAPTURE_XENIA_WINDOWS_CORE:wsl('-w',fixture)});assert.notEqual(bad.p.status,0);assert.match(bad.result.errors[0],/does not match/)
+ writeFileSync(fixture+'.json',' '.repeat(65537));const oversized=call('oversized',{KEEL_CAPTURE_XENIA_WINDOWS_CORE:wsl('-w',fixture)});assert.notEqual(oversized.p.status,0);assert.match(oversized.result.errors[0],/receipt exceeds limit/)
  const absent={...process.env};for(const name of ['CORE','NODE','PYTHON','STAGE'])delete absent[`KEEL_CAPTURE_XENIA_WINDOWS_${name}`]
  const p=spawnSync(process.execPath,[setup,'xenia',join(root,'not-opted-in')],{env:absent,encoding:'utf8'});assert.notEqual(p.status,0);assert.match(JSON.parse(p.stdout).errors[0],/requires Windows/)
  const partial=spawnSync(process.execPath,[setup,'xenia',join(root,'partial')],{env:{...absent,KEEL_CAPTURE_XENIA_WINDOWS_CORE:process.env.KEEL_CAPTURE_XENIA_WINDOWS_CORE},encoding:'utf8'});assert.notEqual(partial.status,0);assert.match(JSON.parse(partial.stdout).errors[0],/KEEL_CAPTURE_XENIA_WINDOWS_NODE/)
