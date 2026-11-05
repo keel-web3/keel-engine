@@ -56,10 +56,17 @@ def main(req):
             env = os.environ.copy()
             env.update(KEEL_XENIA_ROM=str(local_rom), KEEL_XENIA_FRAMES=','.join(map(str, ticks)), KEEL_XENIA_OUT=str(root))
             args = [str(core), '--gpu=d3d12', '--apu=nop', '--hid=nop', '--discord=false', '--vsync=false', '--allow_game_relative_writes=false', f'--storage_root={root / "storage"}', f'--content_root={root / "content"}', f'--cache_root={root / "cache"}', f'--log_file={root / "xenia.log"}']
-            proc = subprocess.run(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
+            stderr_path = root / 'stderr.log'
+            with stderr_path.open('wb') as stderr:
+                proc = subprocess.run(args, env=env, stdout=subprocess.DEVNULL, stderr=stderr, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
             if proc.returncode:
-                log = root / 'xenia.log'; detail = log.read_text(errors='replace')[-1500:] if log.exists() else ''
-                raise ValueError(f'xenia failed ({proc.returncode}): {detail}')
+                log = root / 'xenia.log'
+                def tail(path):
+                    if not path.exists(): return ''
+                    with path.open('rb') as f:
+                        f.seek(0, os.SEEK_END); f.seek(max(0, f.tell() - 1500))
+                        return f.read().decode(errors='replace')
+                raise ValueError(f'xenia failed ({proc.returncode}): {tail(stderr_path)} {tail(log)}')
             frames = []; pixels = 0
             for tick, dest in zip(ticks, destinations):
                 path = root / f'frame-{tick}.ppm'

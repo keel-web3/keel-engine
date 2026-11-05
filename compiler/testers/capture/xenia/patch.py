@@ -17,9 +17,20 @@ def patch(path, replacements):
     p.write_text(text, encoding='utf-8')
 
 patch('ui/windowed_app_main_win.cc', [
+    ('int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE hinstance_prev,', 'static LONG WINAPI keel_capture_exception(_EXCEPTION_POINTERS*) { return EXCEPTION_EXECUTE_HANDLER; }\n\nint WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE hinstance_prev,'),
+    ('  SetUnhandledExceptionFilter(_UnhandledExceptionFilter);', '  SetUnhandledExceptionFilter(std::getenv("KEEL_XENIA_FRAMES") ? keel_capture_exception : _UnhandledExceptionFilter);'),
     ('    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {', '    if (FAILED(CoInitializeEx(nullptr, std::getenv("KEEL_XENIA_FRAMES") ? COINIT_MULTITHREADED : COINIT_APARTMENTTHREADED))) {')])
+patch('base/system_win.cc', [
+    ('#include <map>', '#include <cstdio>\n#include <cstdlib>\n#include <map>'),
+    ('void ShowSimpleMessageBox(SimpleMessageBoxType type,\n                          const std::string_view message) {', 'void ShowSimpleMessageBox(SimpleMessageBoxType type,\n                          const std::string_view message) {\n  if (std::getenv("KEEL_XENIA_FRAMES")) {\n    std::fprintf(stderr, "%.*s\\n", int(message.size()), message.data());\n    return;\n  }')])
+patch('gpu/d3d12/d3d12_graphics_system.cc', [
+    ('#include \"xenia/gpu/d3d12/d3d12_graphics_system.h\"', '#include <cstdlib>\n#include \"xenia/gpu/d3d12/d3d12_graphics_system.h\"'),
+    ('  provider_ = xe::ui::d3d12::D3D12Provider::Create();', '  provider_ = xe::ui::d3d12::D3D12Provider::Create();\n  if (!provider_ && std::getenv(\"KEEL_XENIA_FRAMES\")) return X_STATUS_UNSUCCESSFUL;')])
 patch('ui/windowed_app_context_win.cc', [
     ('bool Win32WindowedAppContext::Initialize() {', 'bool Win32WindowedAppContext::Initialize() {\n  if (std::getenv("KEEL_XENIA_FRAMES")) return true;')])
+patch('gpu/graphics_system.cc', [
+    ('#include \"xenia/gpu/graphics_system.h\"', '#include <cstdlib>\n#include \"xenia/gpu/graphics_system.h\"'),
+    ('  // Create command processor. This will spin up a thread to process all', '  if (std::getenv("KEEL_XENIA_FRAMES") && !presenter_) return X_STATUS_UNSUCCESSFUL;\n\n  // Create command processor. This will spin up a thread to process all')])
 patch('emulator.cc', [
     ('#include <ranges>', '#include <cstdlib>\n#include <ranges>'),
     ('  imgui_drawer_->LoadInputSystem(input_system_.get());', '  if (imgui_drawer_) imgui_drawer_->LoadInputSystem(input_system_.get());'),
