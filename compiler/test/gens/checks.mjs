@@ -19,6 +19,17 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   const canon = readFileSync(level, 'utf8')
   const edit = (op, file = 'field.level.json') => json(run('level', 'edit', file, ...(typeof op === 'string' ? op.split(' ') : [JSON.stringify(op)]), '--entry', 'field.mol', '--json'))
 
+  for (const form of ['json', 'short']) {
+    const results = []
+    for (const op of ['burn', 'bake']) {
+      writeFileSync(level, canon)
+      const result = edit(form === 'json' ? { op, id: 'creek_bridges', mode: 'static' } : `${op} gen:creek_bridges static`)
+      results.push({ result, saved: readFileSync(level, 'utf8') })
+    }
+    check(`gens: ${form} bake matches burn`, results[0].result?.ok === true && JSON.stringify(results[0]) === JSON.stringify(results[1]), JSON.stringify(results))
+  }
+  writeFileSync(level, canon)
+
   // The engine's sources the ports need, compiled once for every stand-in here, six at a time.
   const keel = join(engine, 'native/keel')
   const objs = join(dir, 'objs')

@@ -2492,7 +2492,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     e.inverse = obj({{"op", str("unlock")}, {"id", str(id)}});
     return;
   }
-  if (name == "burn" && on_gen && catalog_gen() != nullptr) {
+  if ((name == "bake" || name == "burn") && on_gen && catalog_gen() != nullptr) {
     // A static burn fixes the seed it draws from now: its "seed" becomes that one, and "from" says what it was. It's still
     // placed and made at run time, never baked. Dynamic has nothing to add: an unburned one draws per seed already.
     if (!known({"op", "mode", "id"})) return;
@@ -2619,7 +2619,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     }
     return;
   }
-  if (name == "burn") {
+  if (name == "bake" || name == "burn") {
     if (!known({"op", "mode", "id", "kind", "key", "spawn"})) return;
     const std::string mode = text_field(op, "mode");
     if (mode != "static" && mode != "dynamic") return fail("burn takes \"mode\": static (placed where it is now, with these values, on every seed) or dynamic (placed with these values, at a spot its spawn rule finds per seed)");
@@ -2752,7 +2752,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     t->spawn = now;
     return;
   }
-  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade, pin, seed, lock, unlock, burn, set-spawn, put and batch; \"" + name + "\" isn't one");
+  fail("the ops are place, move, delete, set-field, region, layer, paint, upgrade, pin, seed, lock, unlock, bake, burn, set-spawn, put and batch; \"" + name + "\" isn't one");
 }
 
 bool write_beside(const std::string& path, const std::string& text) {
@@ -2915,7 +2915,7 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
     std::string t = target(w[1]);
     return t.empty() ? "" : "{\"op\": \"" + verb + "\", " + t + "}";
   }
-  if (verb == "burn" && (w.size() == 3 || (w.size() == 4 && w[2] == "dynamic")) && (w[2] == "static" || w[2] == "dynamic")) {
+  if ((verb == "bake" || verb == "burn") && (w.size() == 3 || (w.size() == 4 && w[2] == "dynamic")) && (w[2] == "static" || w[2] == "dynamic")) {
     std::string t = target(w[1]);
     if (t.empty()) return "";
     std::string r = w.size() == 4 ? rule(w[3]) : "";
@@ -2929,18 +2929,18 @@ std::string short_op(const std::vector<std::string>& w, std::string& why) {
     return r.empty() ? "" : "{\"op\": \"set-spawn\", " + t + ", \"spawn\": " + r + "}";
   }
   if (std::string op = xform_short_op(w, why); !op.empty() || !why.empty()) return op;
-  why = "the short forms are lock ID, unlock ID, burn ID static, burn ID dynamic [RULE], spawn ID RULE, seed N|none, rot ID DEGREES, scale ID FACTOR and parent ID PARENT [world|local]";
+  why = "the short forms are lock ID, unlock ID, bake ID static, bake ID dynamic [RULE], spawn ID RULE, seed N|none, rot ID DEGREES, scale ID FACTOR and parent ID PARENT [world|local]";
   return "";
 }
 
 int run_level_edit(const Args& a) {
-  if (a.plain.size() >= 4 && (a.plain[2] == "lock" || a.plain[2] == "unlock" || a.plain[2] == "burn" || a.plain[2] == "spawn" || a.plain[2] == "seed" || a.plain[2] == "rot" || a.plain[2] == "scale" || a.plain[2] == "parent")) {
+  if (a.plain.size() >= 4 && (a.plain[2] == "lock" || a.plain[2] == "unlock" || a.plain[2] == "burn" || a.plain[2] == "bake" || a.plain[2] == "spawn" || a.plain[2] == "seed" || a.plain[2] == "rot" || a.plain[2] == "scale" || a.plain[2] == "parent")) {
     std::string why;
     std::string op = short_op(std::vector<std::string>(a.plain.begin() + 2, a.plain.end()), why);
     if (op.empty()) return tool_error(Code::MOL0805, a.plain[1], why, a.json);
     return level_edit(a, a.plain[1], op);
   }
-  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E], or a short form: lock ID, unlock ID, burn ID static, burn ID dynamic [RULE], spawn ID RULE, seed N|none, rot ID DEGREES, scale ID FACTOR, parent ID PARENT|none [world|local]", a.json);
+  if (a.plain.size() != 3) return usage("level edit takes LEVEL and one op as JSON: molten level edit arena.level.json '{\"op\":\"place\",...}' [--entry E], or a short form: lock ID, unlock ID, bake ID static, bake ID dynamic [RULE], spawn ID RULE, seed N|none, rot ID DEGREES, scale ID FACTOR, parent ID PARENT|none [world|local]", a.json);
   return level_edit(a, a.plain[1], a.plain[2]);
 }
 
