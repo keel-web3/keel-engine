@@ -342,8 +342,7 @@ int main(int argc, char** argv) {
   const SDL_WindowFlags api = SDL_WINDOW_VULKAN;
 #endif
   keel_editor::Link* editor = keel_editor::Link::from_env();
-  const bool observe_sdl = editor != nullptr && std::getenv("KEEL_EDITOR_SDL") != nullptr;
-  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api | (editor != nullptr && !observe_sdl ? SDL_WINDOW_HIDDEN : 0));
+  SDL_Window* window = SDL_CreateWindow(KEEL_DESKTOP_NAME, 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | api | (editor != nullptr ? SDL_WINDOW_HIDDEN : 0));
   if (window == nullptr) return fail(SDL_GetError());
   SDL_GPUDevice* device = SDL_CreateGPUDevice(format, false, driver);
   if (device == nullptr) return fail(std::string("no ") + driver + " device: " + SDL_GetError());
@@ -372,7 +371,7 @@ int main(int argc, char** argv) {
     return std::getenv("KEEL_EDITOR_SEED") != nullptr ? std::getenv("KEEL_EDITOR_SEED") : "1";
   };
   const auto fresh = [&] { return std::string("{\"seed\":") + run_seed() + ",\"frames\":0,\"inputs\":" + start_inputs + "}"; };
-  if (editor != nullptr && !observe_sdl) replay = fresh();
+  if (editor != nullptr) replay = fresh();
   else if (std::getenv("KEEL_NO_REPLAY") == nullptr) {
     std::ifstream in(fs::path(base) / "replay.json", std::ios::binary);
     replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -422,7 +421,7 @@ int main(int argc, char** argv) {
 
   Input input;
   input.buttons = app->buttons();
-  if (editor != nullptr && !observe_sdl) input.editor_keys = editor->keys();
+  if (editor != nullptr) input.editor_keys = editor->keys();
   for (const TouchButton& b : input.buttons) input.bound = input.bound || !b.key.empty() || !b.pad.empty();
   // A game that names no keys gets its touch buttons drawn, and the mouse as a finger.
   TouchPad touch;
@@ -590,7 +589,7 @@ int main(int argc, char** argv) {
     played = keel_tunings();
 #endif
     retune = false;
-    app = make_app(*gfx, platform, observe_sdl ? replay : fresh());
+    app = make_app(*gfx, platform, fresh());
     shell.app = app.get();
 #if !defined(_WIN32)
     keel_level_to_world(&level_to_world_of, app.get());
@@ -1075,7 +1074,7 @@ int main(int argc, char** argv) {
     }
     if (editor != nullptr) {
       if (editor->gone()) running = false, quit_by = editor->lost().empty() ? "editor closed" : "frame file gone";
-      if (editor->pressed() && !observe_sdl) input.taken = true;
+      if (editor->pressed()) input.taken = true;
       // The tick asked for first, then the tunings: a `g` read after a `v` finds that `v` taken here, whatever the timing.
       const long long to = editor->seek();
 #if !defined(_WIN32)
@@ -1278,7 +1277,7 @@ int main(int argc, char** argv) {
       int vw = 0, vh = 0, vdepth = 24, vcolours = 0;
       view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
-        if (editing || observe_sdl) continue;  // The Scene and SDL observer take no Link clicks.
+        if (editing) continue;  // The Scene takes no player input.
         changed += 1;
         const int px = int(x * float(vw)), py = int(y * float(vh));
         branch();
@@ -1326,7 +1325,7 @@ int main(int argc, char** argv) {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window, &w, &h);
     w &= ~1, h &= ~1;
-    if (editor != nullptr && !observe_sdl) {
+    if (editor != nullptr) {
       // The editor shows it: read the picture back and hand it over, at about 60 a second.
       const auto start = Clock::now();
       int ew = 0, eh = 0, depth = 24, colours = 0;
@@ -1569,11 +1568,6 @@ int main(int argc, char** argv) {
     const auto start = Clock::now();
     const gpu::Texture picture = app->draw(w, h, false);
     if (overlay) overlay->draw(picture, w, h, touch.buttons(), touch.pad().buttons);
-    if (observe_sdl) {
-      gfx->finish();
-      std::vector<std::uint8_t> rgba;
-      if (gfx->read_rgba8(picture, rgba, true)) editor->show(rgba, w, h, at, recording ? tape_end() : at);
-    }
     SDL_GPUCommandBuffer* frame = SDL_AcquireGPUCommandBuffer(device);
     SDL_GPUTexture* chain = nullptr;
     Uint32 cw = 0, ch = 0;
