@@ -378,6 +378,16 @@ bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& 
     s.bad(schema != nullptr ? schema->line : 1, "\"schema\" is \"molten-level@1\"");
     return false;
   }
+  auto provenance = [&](const LJ& row, const char* expected, const char* retired) {
+    const LJ* f = row.find("from");
+    if (f == nullptr) return;
+    const LJ* v = f->find("version");
+    if (f->kind != LJ::Obj || v == nullptr || v->kind != LJ::Str || v->text != expected)
+      s.bad(f->line, std::string("unsupported bake provenance (retired ") + retired + "); recreate and re-Bake from source (expected " + expected + ")");
+  };
+  if (const LJ* rows = root.find("things")) for (const LJ& row : rows->items) provenance(row, "molten-spawn@2", "molten-spawn@1");
+  if (const LJ* rows = root.find("gens")) for (const LJ& row : rows->items) provenance(row, "molten-gen@2", "molten-gen@1");
+  if (const LJ* terrain = root.find("terrain")) provenance(*terrain, "molten-gen@2", "molten-gen@1");
   const LJ* size = root.find("size");
   if (size == nullptr || size->kind != LJ::Arr || size->items.size() != 2 || !is_whole(size->items[0]) || !is_whole(size->items[1]) || whole(size->items[0]) < 1 || whole(size->items[1]) < 1 || whole(size->items[0]) > 65536 || whole(size->items[1]) > 65536) {
     s.bad(size != nullptr ? size->line : 1, "\"size\" is [width, height] in cells, each 1 to 65536");
@@ -1412,8 +1422,8 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
     if (g.locked.kind != LJ::Null && (g.locked.kind != LJ::Obj || g.locked.fields.size() != 1 || !seed_fits(g.locked.find("seed"))))
       bad(g.line, name + "'s \"locked\" is {\"seed\": S}, the scene seed it keeps (0 to 4294967295, or null for a level with none)", Code::MOL0803);
     if (g.from.kind != LJ::Null && (g.from.kind != LJ::Obj || g.from.fields.size() != 3 || !seed_fits(g.from.find("seed")) || !seed_fits(g.from.find("genSeed")) || g.from.find("genSeed")->kind == LJ::Null ||
-                                    g.from.find("version") == nullptr || g.from.find("version")->text != "molten-gen@1"))
-      bad(g.line, name + "'s \"from\" is {\"genSeed\", \"seed\", \"version\": \"molten-gen@1\"}, as a static bake writes it", Code::MOL0803);
+                                    g.from.find("version") == nullptr || g.from.find("version")->text != "molten-gen@2"))
+      bad(g.line, name + "'s \"from\" is {\"genSeed\", \"seed\", \"version\": \"molten-gen@2\"}, as a static bake writes it", Code::MOL0803);
     if (g.locked.kind != LJ::Null && g.from.kind != LJ::Null) bad(g.line, name + " is locked or baked, not both: a baked one keeps its seed already", Code::MOL0803);
     if (pal == nullptr || pal->catalog.empty() || g.gen.empty()) return;
     const GenInfo* info = gen_named(pal->gens, g.gen);
@@ -2570,7 +2580,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
     const uint32_t own = uint32_t(std::strtoull(g->seed.text.c_str(), nullptr, 10));
     const uint32_t drawn = scene.kind == LJ::Num ? mol_scene::mix(mol_scene::mix(uint32_t(std::strtoull(scene.text.c_str(), nullptr, 10)), mol_scene::fnv(id)), own) : mol_scene::mix(mol_scene::fnv(id), own);
     e.inverse = obj({{"op", str("put")}, {g == &level.terrain ? "terrain" : "gen", gen_object(*g, g == &level.terrain)}});
-    g->from = obj({{"genSeed", g->seed}, {"seed", scene}, {"version", str("molten-gen@1")}});
+    g->from = obj({{"genSeed", g->seed}, {"seed", scene}, {"version", str("molten-gen@2")}});
     g->seed = num((long long)drawn);
     g->locked = LJ{};
     return;
@@ -2698,7 +2708,7 @@ void apply(Level& level, Chunks& chunks, const LJ& op, const Palette* pal, Edit&
       if (!gid.empty()) f.emplace_back("id", str(gid));
       if (k.kind != LJ::Null) f.emplace_back("key", k);
       f.emplace_back("seed", level.seed);
-      f.emplace_back("version", str("molten-spawn@1"));
+      f.emplace_back("version", str("molten-spawn@2"));
       return obj(f);
     };
     if (on_gen) {
@@ -3568,6 +3578,17 @@ inline std::string level_start(World* w, const std::string& text) {
   mol::JsonReader reader(text);
   mol::Json level = reader.value();
   if (reader.bad || level.at("schema").text != "molten-level@1") return "it isn't a molten-level@1 file";
+  auto provenance = [](const mol::Json& row, const char* expected, const char* retired) -> std::string {
+    if (!row.has("from")) return "";
+    const mol::Json& from = row.at("from");
+    const mol::Json& version = from.at("version");
+    if (from.kind != mol::Json::Obj || version.kind != mol::Json::Str || version.text != expected)
+      return std::string("unsupported bake provenance (retired ") + retired + "); recreate and re-Bake from source (expected " + expected + ")";
+    return "";
+  };
+  for (const auto& row : level.at("things").items) if (auto why = provenance(row, "molten-spawn@2", "molten-spawn@1"); !why.empty()) return why;
+  for (const auto& row : level.at("gens").items) if (auto why = provenance(row, "molten-gen@2", "molten-gen@1"); !why.empty()) return why;
+  if (auto why = provenance(level.at("terrain"), "molten-gen@2", "molten-gen@1"); !why.empty()) return why;
 )CPP" + check + R"CPP(  std::vector<std::pair<std::string, mol::Json>> spawns;
   for (const mol::Json& t : level.at("things").items) {
     const std::string kind = t.at("kind").text, name = kind + " " + t.at("key").text;
@@ -3805,6 +3826,9 @@ std::string level_runtime_ts(const Project& project, const std::vector<std::stri
   out += R"TS(  let level
   try { level = JSON.parse(text) } catch { return "it isn't a molten-level@1 file" }
   if (level === null || typeof level !== 'object' || level.schema !== 'molten-level@1') return "it isn't a molten-level@1 file"
+  for (const [rows, expected, retired] of [[level.things ?? [], 'molten-spawn@2', 'molten-spawn@1'], [level.gens ?? [], 'molten-gen@2', 'molten-gen@1'], [[level.terrain ?? {}], 'molten-gen@2', 'molten-gen@1']]) {
+    for (const row of rows) if (Object.hasOwn(row, 'from') && (row.from === null || typeof row.from !== 'object' || Array.isArray(row.from) || row.from.version !== expected)) return 'unsupported bake provenance (retired ' + retired + '); recreate and re-Bake from source (expected ' + expected + ')'
+  }
 )TS" + check + R"TS(  const spawns = []
   for (const t of level.things ?? []) {
     const name = t.kind + ' ' + String(t.key)

@@ -138,7 +138,7 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
   const locks = [edit('lock gen:holly_wood'), edit('lock gen:terrain'), edit('bake gen:creek_bridges static')]
   const lockedLevel = JSON.parse(readFileSync(level, 'utf8'))
   check('gens: lock gen:ID keeps its scene seed, a static bake fixes the seed it draws from, each with its inverse', locks.every((l) => l?.ok === true) && locks[0].inverse.op === 'unlock' && locks[2].inverse.op === 'put' &&
-    JSON.stringify(lockedLevel.gens.find((g) => g.id === 'holly_wood').locked) === '{"seed":5}' && JSON.stringify(lockedLevel.terrain.locked) === '{"seed":5}' && lockedLevel.gens.find((g) => g.id === 'creek_bridges').from?.genSeed === 1, JSON.stringify(locks))
+    JSON.stringify(lockedLevel.gens.find((g) => g.id === 'holly_wood').locked) === '{"seed":5}' && JSON.stringify(lockedLevel.terrain.locked) === '{"seed":5}' && lockedLevel.gens.find((g) => g.id === 'creek_bridges').from?.genSeed === 1 && lockedLevel.gens.find((g) => g.id === 'creek_bridges').from?.version === 'molten-gen@2', JSON.stringify(locks))
   check('gens: and the level still checks', json(run('level', 'check', 'field.level.json', '--entry', 'field.mol', '--json'))?.ok === true)
   const kept = drive(P, [`level ${level}`, 'pixels', 'draw', 'seed 9', 'pixels', 'draw', 'objects'])
   check('gens: live, locked and baked draw what they drew at seed 5, at seed 9 too: the same pixels', kept[0] === 'Took the level: it plays from tick 0 at the next g' && kept[1] === startPixels && kept[7] === startPixels, JSON.stringify([kept[1], kept[7], startPixels]))
@@ -151,6 +151,21 @@ export default async function gens({ bin, scratch, check, compiler, here }) {
     after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.origin === 'baked' && after.find((o) => o.id === 'gen:creek_bridges')?.values?.seed?.from?.genSeed === 1, JSON.stringify(after.slice(1).map((o) => o.values?.seed)))
   const undo = [edit(locks[2].inverse), edit(locks[1].inverse), edit(locks[0].inverse)]
   check('gens: and the inverses put the level back byte for byte', undo.every((u) => u?.ok) && readFileSync(level, 'utf8') === beforeLocks, JSON.stringify(undo))
+
+  for (const target of ['generator', 'terrain']) {
+    for (const version of ['molten-gen@1', undefined, 'molten-gen@99']) {
+      const bad = structuredClone(lockedLevel)
+      const row = target === 'terrain' ? bad.terrain : bad.gens.find((g) => g.id === 'creek_bridges')
+      delete row.locked
+      row.from = { genSeed: 1, seed: 5, ...(version === undefined ? {} : { version }) }
+      const file = join(dir, `bad-${target}-${version ?? 'missing'}.level.json`)
+      writeFileSync(file, JSON.stringify(bad))
+      const checked = run('level', 'check', file, '--entry', 'field.mol', '--json')
+      const said = drive(P, ['n 3', 'd', `level ${file}`, 'd'])
+      const ticks = said.filter((line) => line.startsWith('tick '))
+      check(`gens: ${target} rejects ${version ?? 'missing'} provenance in CLI and live without changing state`, checked.status !== 0 && checked.stdout.includes('molten-gen@1') && checked.stdout.includes('re-Bake from source') && said.some((line) => line.startsWith('Refused the level:') && line.includes('molten-gen@1') && line.includes('re-Bake from source')) && ticks.length === 2 && ticks[0] === ticks[1], checked.stdout + said.join('\n'))
+    }
+  }
 
   // --- Live: a changed seed, a moved region and a new generator reach the running game with `level FILE`. ---
   const before = drive(P, ['draw'])
