@@ -13,6 +13,7 @@
 #include "keel/gpu/gfx_gl.hpp"
 #include "keel/json.hpp"
 #include "keel/platform/app.hpp"
+#include "keel/platform/atomic_file.hpp"
 #include "../desktop/src/play_tape.hpp"
 #include "../desktop/src/editor_scene.hpp"
 #ifdef __APPLE__
@@ -64,21 +65,26 @@ class Context {
  public:
 #ifdef __APPLE__
   CGLContextObj context = nullptr;
-  Context() {
+  Context() { try {
     CGLPixelFormatAttribute attrs[] = {kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core, (CGLPixelFormatAttribute)0};
     CGLPixelFormatObj format = nullptr; GLint n = 0;
-    if (CGLChoosePixelFormat(attrs, &format, &n) != kCGLNoError || !format) throw std::runtime_error("CGL could not choose an offscreen OpenGL format");
+    const auto chosen = CGLChoosePixelFormat(attrs, &format, &n);
+    if (chosen != kCGLNoError || !format) {
+      if (format) CGLReleasePixelFormat(format);
+      throw std::runtime_error("CGL could not choose an offscreen OpenGL format");
+    }
     auto err = CGLCreateContext(format, nullptr, &context); CGLReleasePixelFormat(format);
     if (err != kCGLNoError || !context || CGLSetCurrentContext(context) != kCGLNoError) throw std::runtime_error("CGL could not create an offscreen OpenGL context");
-  }
-  ~Context() { CGLSetCurrentContext(nullptr); if (context) CGLReleaseContext(context); }
+  } catch (...) { release(); throw; } }
+  ~Context() { release(); }
+  void release() noexcept { CGLSetCurrentContext(nullptr); if (context) CGLReleaseContext(context); context = nullptr; }
   static void* proc(const char* name) { return dlsym(RTLD_DEFAULT, name); }
 #else
   using D = void*; using I = int; using B = unsigned int;
   void* lib = nullptr; D display = nullptr, context = nullptr, surface = nullptr;
   using GetProc = void* (*)(const char*); static GetProc get_proc;
   template<class T> T sym(const char* n) { auto p = reinterpret_cast<T>(dlsym(lib, n)); if (!p) throw std::runtime_error(std::string("EGL missing ") + n); return p; }
-  Context() {
+  Context() { try {
     lib = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL); if (!lib) throw std::runtime_error("libEGL.so.1 unavailable");
     get_proc = sym<GetProc>("eglGetProcAddress");
     auto platform = reinterpret_cast<D (*)(unsigned int, D, const I*)>(get_proc("eglGetPlatformDisplayEXT"));
@@ -94,10 +100,21 @@ class Context {
     const I context_attrs[] = {0x3098, 4, 0x30FB, 1, 0x30FD, 1, 0x3038};
     context = sym<D (*)(D,D,D,const I*)>("eglCreateContext")(display, config, nullptr, context_attrs);
     if (!surface || !context || !sym<B (*)(D,D,D,D)>("eglMakeCurrent")(display, surface, surface, context)) throw std::runtime_error("EGL could not create an offscreen OpenGL 4.1 context");
-  }
-  ~Context() {
-    if (display) { sym<B (*)(D,D,D,D)>("eglMakeCurrent")(display, nullptr, nullptr, nullptr); if (context) sym<B (*)(D,D)>("eglDestroyContext")(display, context); if (surface) sym<B (*)(D,D)>("eglDestroySurface")(display, surface); sym<B (*)(D)>("eglTerminate")(display); }
+  } catch (...) { release(); throw; } }
+  ~Context() { release(); }
+  void release() noexcept {
+    if (display && lib) {
+      auto current = reinterpret_cast<B (*)(D,D,D,D)>(dlsym(lib, "eglMakeCurrent"));
+      auto destroy_context = reinterpret_cast<B (*)(D,D)>(dlsym(lib, "eglDestroyContext"));
+      auto destroy_surface = reinterpret_cast<B (*)(D,D)>(dlsym(lib, "eglDestroySurface"));
+      auto terminate = reinterpret_cast<B (*)(D)>(dlsym(lib, "eglTerminate"));
+      if (current) current(display, nullptr, nullptr, nullptr);
+      if (context && destroy_context) destroy_context(display, context);
+      if (surface && destroy_surface) destroy_surface(display, surface);
+      if (terminate) terminate(display);
+    }
     if (lib) dlclose(lib);
+    lib = display = context = surface = nullptr;
   }
   static void* proc(const char* n) { return get_proc(n); }
 #endif
@@ -106,8 +123,16 @@ class Context {
 Context::GetProc Context::get_proc = nullptr;
 #endif
 std::string read_file(const fs::path& p) { std::ifstream in(p, std::ios::binary); if (!in) throw std::runtime_error("cannot read " + p.string()); return {std::istreambuf_iterator<char>(in), {}}; }
-void write_file(const fs::path& p, const std::string& s) { std::ofstream out(p, std::ios::binary); out.write(s.data(), std::streamsize(s.size())); if (!out) throw std::runtime_error("cannot write " + p.string()); }
+void write_file(const fs::path& p, const std::string& s) {
+  std::string why;
+  if (!write_atomic(p, s, why)) throw std::runtime_error("cannot write " + p.string() + ": " + why);
+}
 int integer(const json::Value& v, int max, const char* name) { double n = v.as_number(); if (!std::isfinite(n) || n < 0 || n > max || std::floor(n) != n) throw std::runtime_error(std::string("invalid ") + name); return int(n); }
+std::uint32_t seed_of(const json::Value& v, const char* name) {
+  const double n = v.as_number();
+  if (!std::isfinite(n) || n < 0 || n > UINT32_MAX || std::floor(n) != n) throw std::runtime_error(std::string("invalid ") + name);
+  return static_cast<std::uint32_t>(n);
+}
 }
 
 int main(int argc, char** argv) {
@@ -124,7 +149,6 @@ int main(int argc, char** argv) {
     const std::string source = keel_tune_source();
     summary.set("sourceIdentity", source.empty() ? "unavailable: build with --play" : source);
     if (target != "native") throw std::runtime_error("unsupported target: " + target);
-    if (exact) throw std::runtime_error("exact full-scene capture is not implemented for this app");
     if (req.find("camera") && req.find("object")) throw std::runtime_error("camera and object cannot be used together");
     std::string camera_name, object_name;
     if (const auto* camera = req.find("camera")) { camera_name = camera->as_string(); if (camera_name.empty()) throw std::runtime_error("camera name is empty"); }
@@ -144,8 +168,7 @@ int main(int argc, char** argv) {
       if (source.empty() || tape.source != source) throw std::runtime_error("tape source digest does not match this build (including its built level)");
       if (ticks.back() > int(tape.pads.size())) throw std::runtime_error("tape ends before the requested tick");
       if (const auto* requested = req.find("seed")) {
-        double n = requested->as_number();
-        if (!std::isfinite(n) || n < 0 || n > UINT32_MAX || std::floor(n) != n || n != tape.seed) throw std::runtime_error("tape and request seeds differ");
+        if (seed_of(*requested, "seed") != tape.seed) throw std::runtime_error("tape and request seeds differ");
       }
       for (const auto& [tick, taps] : tape.taps) for (const auto& tap : taps)
         if (!tap.width || !tap.height) throw std::runtime_error("tape has a tap without its original picture size; its replay is unsupported");
@@ -163,7 +186,7 @@ int main(int argc, char** argv) {
         if (!keel_tune(key.c_str(), value.c_str(), &said)) throw std::runtime_error("tape tuning refused: " + std::string(said));
       if (tape.has_level && !keel_level(tape.level.c_str(), &said)) throw std::runtime_error("tape level refused: " + std::string(said));
       keel_tune_apply();
-      keel_seed(tape.seed);
+      if (const char* notes = keel_seed(tape.seed); notes && *notes) summary.set("seedNotes", notes);
       replay = json::canonical(json::Object{{"schema", "molten-replay@1"}, {"seed", double(tape.seed)}, {"frames", ticks.back() + 1}, {"inputs", inputs}});
       taped = true;
     } else if (const auto* input = req.find("input")) {
@@ -180,12 +203,17 @@ int main(int argc, char** argv) {
         if (named.is_relative()) named = path.parent_path() / named;
         if (fs::weakly_canonical(named) != fs::weakly_canonical(entry)) throw std::runtime_error("input entry does not match request entry");
       }
-      int seed = integer(value["seed"], 2147483647, "input seed");
-      if (const auto* requested = req.find("seed")) if (integer(*requested, 2147483647, "seed") != seed) throw std::runtime_error("input and request seeds differ");
+      const auto seed = seed_of(value["seed"], "input seed");
+      if (const auto* requested = req.find("seed")) if (seed_of(*requested, "seed") != seed) throw std::runtime_error("input and request seeds differ");
       scripted = true;
     } else if (const auto* seed = req.find("seed")) {
-      int n = integer(*seed, 2147483647, "seed");
-      replay = json::canonical(json::Object{{"schema", "molten-replay@1"}, {"seed", n}, {"frames", ticks.back() + 1}, {"inputs", json::Array{}}});
+      const auto n = seed_of(*seed, "seed");
+      if (const char* notes = keel_seed(n); notes && *notes) summary.set("seedNotes", notes);
+      json::Value inputs(json::Array{});
+      const fs::path start = fs::path(KEEL_SHOT_APP_SOURCE) / "start.json";
+      if (fs::exists(start)) inputs = json::parse(read_file(start))["inputs"];
+      (void)inputs.as_array();
+      replay = json::canonical(json::Object{{"schema", "molten-replay@1"}, {"seed", double(n)}, {"frames", ticks.back() + 1}, {"inputs", inputs}});
     }
     Context context; std::string error;
     auto gfx = gpu::make_gl_gfx(Context::proc, &error); if (!gfx) throw std::runtime_error(error);
@@ -206,9 +234,15 @@ int main(int argc, char** argv) {
     };
     auto drawn = [&](int width, int height, std::vector<std::uint8_t>& pixels) {
       keel_view_begin(0, 0, 0);
-      auto picture = app->draw(width, height, true);
-      if (!app->error().empty()) throw std::runtime_error(app->error());
-      if (!picture || !gfx->read_rgba8(picture, pixels, true)) throw std::runtime_error("could not read app picture");
+      if (exact) {
+        std::string why;
+        if (!app->draw_exact(width, height, pixels, why)) throw std::runtime_error("exact capture refused: " + why);
+        if (pixels.size() != std::size_t(width) * std::size_t(height) * 4) throw std::runtime_error("exact capture returned the wrong picture size");
+      } else {
+        auto picture = app->draw(width, height, true);
+        if (!app->error().empty()) throw std::runtime_error(app->error());
+        if (!picture || !gfx->read_rgba8(picture, pixels, true)) throw std::runtime_error("could not read app picture");
+      }
     };
     auto camera_json = [](const EditorCamera& c) {
       return json::Value(json::Object{{"eye", json::Array{c.eye[0], c.eye[1], c.eye[2]}}, {"target", json::Array{c.target[0], c.target[1], c.target[2]}},
@@ -294,11 +328,17 @@ int main(int argc, char** argv) {
           else object.set("visibility", "occluded");
         }
       }
+      json::Value state;
+      try { state = json::parse(app->done_line()); } catch (const json::Error&) {}
+      if (const auto* bad = state.find("bad"); bad && bad->is_string() && !bad->as_string().empty())
+        throw std::runtime_error("app replay failed: " + bad->as_string());
       auto bytes = exact::png_of(rgba, w, h); fs::path file = fs::path(output) / ("frame-" + std::to_string(at) + ".png");
       write_file(file, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
       json::Value result(json::Object{{"tick", at}, {"path", file.string()}, {"camera", has_camera ? camera_json(cam) : json::Value()}, {"objects", objects}, {"errors", json::Array{}}});
       if (!framing.is_null()) result.set("framing", framing);
+      if (const auto* digest = state.find("digest"); digest && digest->is_string()) result.set("digest", *digest);
       frames.emplace_back(std::move(result));
+      summary.set("frames", frames);
     }
     summary.set("frames", std::move(frames)); summary.set("ok", true);
   } catch (const std::exception& e) { summary.set("errors", json::Array{json::Value(e.what())}); }

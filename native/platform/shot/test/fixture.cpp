@@ -4,6 +4,7 @@ using namespace keel;
 using namespace keel::platform;
 namespace {
 int tuned = 0;
+bool live_texture = false;
 int filter = -1;
 std::string level;
 class Fixture final : public App {
@@ -24,6 +25,17 @@ class Fixture final : public App {
     gpu::PassDesc pass; pass.colours.push_back({.texture = tex_, .clear = true, .clear_colour = {tick_ ? 0.8f : 0.2f, inputs_ ? 0.6f : 0.4f, filter == 0 || filter == -2 ? 0.1f : tuned && !level.empty() ? 0.8f : 0.6f, 1.0f}});
     gfx_.begin_pass(pass); gfx_.end_pass(); gfx_.end_frame(); return tex_;
   }
+#ifdef KEEL_APP_EXACT
+  bool draw_exact(int w, int h, std::vector<std::uint8_t>& rgba, std::string& why) override {
+    if (live_texture) { why = "live texture has no exact CPU form"; return false; }
+    rgba.resize(std::size_t(w) * h * 4);
+    for (std::size_t i = 0; i < rgba.size(); i += 4) {
+      rgba[i] = tick_ ? 204 : 51; rgba[i + 1] = inputs_ ? 153 : 102;
+      rgba[i + 2] = filter == 0 || filter == -2 ? 26 : tuned && !level.empty() ? 204 : 153; rgba[i + 3] = 255;
+    }
+    return true;
+  }
+#endif
   bool game_camera(EditorCamera& out) override { out = camera_; return true; }
   bool view_from(const EditorCamera* camera) override { if (camera) camera_ = *camera; return true; }
   bool drawn_box(const double*, double lo[3], double hi[3]) override {
@@ -40,10 +52,11 @@ class Fixture final : public App {
 std::unique_ptr<App> keel::platform::make_app(gpu::Gfx& gfx, Platform&, const std::string& replay) { return std::make_unique<Fixture>(gfx, replay); }
 
 extern "C" const char* keel_tune_source() { return "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; }
-extern "C" void keel_tune_clear() { tuned = 0; }
+extern "C" void keel_tune_clear() { tuned = 0; live_texture = false; }
 extern "C" void keel_tune_apply() {}
 extern "C" int keel_tune(const char* key, const char* value, const char** said) {
   if (std::string(key) == "test.value" && std::string(value) == "1") { tuned = 1; return 1; }
+  if (std::string(key) == "test.shader" && std::string(value) == "1") { live_texture = true; return 1; }
   *said = "unknown tuning"; return 0;
 }
 extern "C" int keel_level(const char* text, const char** said) {

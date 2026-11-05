@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
         return tuple(raw[1:5])
     p0, p60 = [pixel(f['path']) for f in summary['frames']]
     assert p0 != p60 and p0[3] == p60[3] == 255, (p0, p60)
-    for update, word in [({'exact': True}, 'exact'), ({'target': 'other'}, 'target'),
+    for update, word in [({'target': 'other'}, 'target'),
                          ({'tape': '/missing'}, 'tape'), ({'object': 'Ship#0'}, 'object'),
                          ({'at': [60, 0]}, 'sorted'), ({'input': '/missing'}, 'cannot read')]:
         summary = run({**request, **update}, False)
@@ -52,8 +52,22 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     named = run({**request, 'camera': 'test'}, True)
     assert named['frames'][0]['camera']['eye'] == [2, 3, 10]
     assert 'camera' in run({**request, 'camera': 'missing'}, False)['errors'][0]
+    exact = run({**request, 'exact': True}, True)
+    assert [pixel(f['path']) for f in exact['frames']] == [p0, p60]
+    exact_bytes = [pathlib.Path(f['path']).read_bytes() for f in exact['frames']]
+    repeated = run({**request, 'exact': True}, True)
+    assert exact_bytes == [pathlib.Path(f['path']).read_bytes() for f in repeated['frames']]
+    blocked = root / 'partial output'
+    (blocked / 'frame-60.png').mkdir(parents=True)
+    partial = run({**request, 'output': str(blocked)}, False)
+    assert 'cannot write' in partial['errors'][0]
+    assert [f['tick'] for f in partial['frames']] == [0]
+    assert (blocked / 'frame-60.png').is_dir()
+    assert not list(blocked.glob('*.tmp.*'))
     seeded = run({**request, 'seed': 7}, True)
     assert len(seeded['frames']) == 2
+    assert len(run({**request, 'seed': 4294967295}, True)['frames']) == 2
+    assert 'invalid seed' in run({**request, 'seed': 4294967296}, False)['errors'][0]
     replay = root / 'input.json'
     replay.write_text(json.dumps({'schema': 'molten-replay@1', 'seed': 7, 'frames': 60, 'inputs': []}))
     assert len(run({**request, 'input': str(replay), 'seed': 7}, True)['frames']) == 2
@@ -76,11 +90,16 @@ with tempfile.TemporaryDirectory(prefix='keel-shot-test-') as temp:
     first = [pathlib.Path(f['path']).read_bytes() for f in taped['frames']]
     again = run({**request, 'tape': str(tape), 'seed': 7}, True)
     assert first == [pathlib.Path(f['path']).read_bytes() for f in again['frames']]
+    tape.write_text(text.replace('v test.value 1', 'v test.shader 1'))
+    refused = run({**request, 'exact': True, 'output': str(root / 'live-texture'), 'tape': str(tape)}, False)
+    assert 'live texture has no exact CPU form' in refused['errors'][0]
+    assert not (root / 'live-texture' / 'frame-0.png').exists()
     for broken, word in [(text.replace(source, 'b' * 64), 'source digest'),
                          (text.replace('r 60', 'r 1000001'), 'pad run'),
                          (text.replace('c 0 12 8 32 24', 'c 0 12 8'), 'tap without'),
                          (text.replace('test.value 1', 'no.such 1'), 'tuning refused'),
                          (text.replace('proof false', 'proof true'), 'proof flag'),
+                         (text.replace(encoded('start', '[]'), encoded('start', '[{"frame":1,"set":"input.x"}]')), 'frame-zero'),
                          (text.replace('keel-tape 1 7', 'keel-tape 1 7 9'), 'seed')]:
         tape.write_text(broken)
         refused = root / 'refused'
