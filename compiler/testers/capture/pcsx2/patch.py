@@ -21,6 +21,7 @@ replace('\tVMManager::SetDefaultSettings(si, true, true, true, true, true);', ''
 \t}''')
 replace('if (!VMManager::IsGSDumpFileName(params.filename))', 'if (!std::getenv("KEEL_PS2_FRAMES") && !VMManager::IsGSDumpFileName(params.filename))')
 replace('GSDumpReplayer::SetIsDumpRunner(true);', 'GSDumpReplayer::SetIsDumpRunner(!std::getenv("KEEL_PS2_FRAMES"));')
+replace('s_settings_interface.SetStringValue("SPU2/Output", "OutputModule", "nullout");', 's_settings_interface.SetStringValue("SPU2/Output", "Backend", "Null");')
 replace('\ts_settings_interface.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));', '''\ts_settings_interface.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
 \tif (std::getenv("KEEL_PS2_FRAMES"))
 \t\ts_settings_interface.SetIntValue("EmuCore/GS", "ScreenshotSize", static_cast<int>(GSScreenshotSize::InternalResolutionUncorrected));''')
@@ -35,16 +36,16 @@ replace('void Host::BeginPresentFrame()\n{', '''void Host::BeginPresentFrame()
 \t\t\tif (tick++ >= last + 3) VMManager::SetState(VMState::Stopping);
 \t\t\treturn;
 \t\t}
+\t\tGSTexture* current = g_gs_device->GetCurrent();
+\t\tif (!current || current->GetWidth() < 1 || current->GetHeight() < 1) return;
 \t\tchar* end;
 \t\tconst unsigned long wanted = std::strtoul(next, &end, 10);
-\t\tif (end == next || (*end && *end != ',')) std::exit(3);
+\t\tif (end == next || (*end && *end != ',')) std::_Exit(3);
 \t\tif (tick++ != wanted) return;
 \t\tconst char* dir = std::getenv("KEEL_PS2_OUT");
-\t\tGSTexture* current = g_gs_device->GetCurrent();
-\t\tif (!dir || !current || current->GetWidth() < 1 || current->GetHeight() < 1 ||
-\t\t\tcurrent->GetWidth() > 4096 || current->GetHeight() > 4096) std::exit(3);
+\t\tif (!dir || current->GetWidth() > 4096 || current->GetHeight() > 4096) std::_Exit(3);
 \t\tpixels += static_cast<unsigned long long>(current->GetWidth()) * current->GetHeight();
-\t\tif (pixels > 268435456ULL) std::exit(3);
+\t\tif (pixels > 268435456ULL) std::_Exit(3);
 \t\tGSJoinSnapshotThreads();
 \t\tGSQueueSnapshot(fmt::format("{}/frame-{}.png", dir, wanted));
 \t\tif (*end == ',') next = end + 1;

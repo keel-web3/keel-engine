@@ -73,7 +73,7 @@ def main(req):
             for tick, dest, data, w, h in frames:
                 with open(dest, 'xb') as f:
                     written.append(dest); f.write(data)
-            return {'schema': VERSION, 'ok': True, 'source': PIN, 'core': receipt['sha256'], 'rom': digest(rom), 'tickDomain': 'pcsx2-gs-presentation', 'firstFrame': 'first GS presentation callback', 'frames': [{'tick': t, 'path': str(p), 'width': w, 'height': h} for t,p,_,w,h in frames], 'errors': []}
+            return {'schema': VERSION, 'ok': True, 'source': PIN, 'core': receipt['sha256'], 'rom': digest(rom), 'tickDomain': 'pcsx2-gs-presentation', 'firstFrame': 'first GS presentation callback with an allocated output', 'frames': [{'tick': t, 'path': str(p), 'width': w, 'height': h} for t,p,_,w,h in frames], 'errors': []}
     except Exception:
         for path in written:
             path.unlink(missing_ok=True)
