@@ -11,6 +11,21 @@ module demo.booster
 use demo.model
 use demo.base
 
+face Ships {
+  energy: num
+}
+
+kind Ship {
+  key id: u32
+  in at: Vec3
+  var energy: num = 0
+  join Ships { energy }
+
+  on thrust(t) {
+    energy = energy + t.amount
+  }
+}
+
 behaviour Booster from Base {
   power += 1
   var mode: Mode = boost
@@ -30,7 +45,9 @@ behaviour Booster from Base {
 
 `Base` is a behaviour in an imported source file. Its fields and rules expand through the existing `from` pass.
 Field overrides in source keep the ordinary `=`, `+=`, `*=` and clamp semantics. `Mode`, `Ships`, `thrust` and `tune`
-are ordinary enum, face and event declarations. No new expression or event language is introduced.
+are ordinary enum, face and event declarations. The face, its joined Ship kind and the face-reading rule live in the
+same module, as MOL0432 requires; types and events may be imported. One behaviour per file still permits an ordinary
+kind in that file. No new expression or event language is introduced.
 
 The compiler supplies read-only `id: u32`, `owner_kind: text` and `owner_key: u32` inputs. Their names, key/in
 members and `mol_override_` names are reserved in behaviours. An owner is an existing game kind with an ordinary
