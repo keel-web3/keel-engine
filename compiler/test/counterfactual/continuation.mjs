@@ -17,7 +17,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex'), {open}=await import(p
 const apps=[], env={...process.env,KEEL_ENGINE:engine,KEEL_NO_REPLAY:'1',KEEL_ACTIVITY_DIR:join(out,'activity'),XDG_CONFIG_HOME:join(out,'config'),XDG_CACHE_HOME:join(out,'cache')}
 const openApp=async name => { const app=await open(build.exe,{frames:join(out,`${name}.frames`),args:['--record'],env:{...env,KEEL_SAVE_DIR:join(out,`${name}-saves`)},timeout:120000});apps.push(app);app.send('p 1');await app.go(0);await app.ask('record off',/^Recording off/);await app.ask('record on',/^Recording on/);return app }
 const json=s=>JSON.parse(s.slice(s.indexOf('{'))), say=(app,line,re)=>app.ask(line,re,60000)
-const run=async(app,args,n)=>json(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run:n,args})}`,/^engine \{/))
+const run=async(app,args,n)=>{const result=json(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run:n,args})}`,/^engine \{/));assert.equal(result.schema,'keel-counterfactual-response@1');return result}
 const args={schema:'keel-counterfactual-request@1',tape:join(first,'original.tape'),tapeSha256:sha(original),oldSource:old.source,oldRender:old.render,newSource:newId.source,newRender:newId.render,levelSha256:build.levelSha256,tick:215,pause:false}
 const receipt={schema:'counterfactual-continuation@1',sourceTapeSha256:sha(original)}
 try {

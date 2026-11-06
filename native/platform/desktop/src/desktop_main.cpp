@@ -1569,7 +1569,7 @@ int main(int argc, char** argv) {
           const std::string run_json = run.kind == J::Num && std::isfinite(run.num) && run.num >= 0 && run.num <= 2147483647 && std::floor(run.num) == run.num ? run.text : "null";
           bool mutated = false;
           const auto reply = [&](bool ok, const std::string& value) {
-            std::printf("engine {\"command\":\"engine.counterfactual\",\"run\":%s,\"ok\":%s,%s}\n", run_json.c_str(), ok ? "true" : "false", value.c_str());
+            std::printf("engine {\"schema\":\"keel-counterfactual-response@1\",\"command\":\"engine.counterfactual\",\"run\":%s,\"ok\":%s,%s}\n", run_json.c_str(), ok ? "true" : "false", value.c_str());
             std::fflush(stdout);
           };
           const auto refuse = [&](const std::string& why) {

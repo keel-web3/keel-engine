@@ -18,7 +18,7 @@ const inputLines = raw => raw.toString().trim().split('\n').filter(s=>/^(keel-ta
 const apps=[], proof={schema:'counterfactual-native-test@1',engine,compiler:molten,compilerSha256:fileHash(molten),builds:[],cases:[]}
 mkdirSync(root,{recursive:true})
 const save = () => writeFileSync(join(root,'result.json'),JSON.stringify(proof,null,2)+'\n')
-const env={...process.env, KEEL_ENGINE:engine, KEEL_JOBS:'2', KEEL_DESKTOP_BUILD:join(root,'build-cache'), TMPDIR:join(root,'tmp'), KEEL_ACTIVITY_DIR:join(root,'activity'), XDG_CONFIG_HOME:join(root,'config'), XDG_CACHE_HOME:join(root,'cache'), KEEL_NO_REPLAY:'1'}
+const env={...process.env, KEEL_ENGINE:engine, KEEL_JOBS:'2', KEEL_DESKTOP_BUILD:process.env.E4_REPLAY_CACHE || join(root,'build-cache'), TMPDIR:join(root,'tmp'), KEEL_ACTIVITY_DIR:join(root,'activity'), XDG_CONFIG_HOME:join(root,'config'), XDG_CACHE_HOME:join(root,'cache'), KEEL_NO_REPLAY:'1'}
 mkdirSync(env.TMPDIR,{recursive:true})
 const builds={}
 const build = (name, edit) => {
@@ -51,7 +51,7 @@ const prepareInputs=async app => {
 const saveTape=async (app,name) => { const path=join(root,`${name}.tape`); const reply=await say(app,`w ${path}`,/^(Saved|Couldn't save) the tape/); assert.match(reply,/^Saved/); return {path,raw:readFileSync(path)} }
 const parsed=line=>JSON.parse(line.slice(line.indexOf('{')))
 const identity=async (app,name) => { const saved=await saveTape(app,`${name}-identity`); const value=records(saved.raw); assert.match(value.source,/^[0-9a-f]{64}$/); assert.match(value.render,/^[0-9a-f]{64}$/); return value }
-const ask=async (app,args,run) => parsed(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run,args})}`,/^engine \{/))
+const ask=async (app,args,run) => { const result=parsed(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run,args})}`,/^engine \{/)); assert.equal(result.schema,'keel-counterfactual-response@1'); return result }
 try {
  builds.old=build('old',x=>x)
  builds.comment=build('comment',x=>x+'\n// counterfactual comment\n')

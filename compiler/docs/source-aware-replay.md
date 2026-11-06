@@ -39,7 +39,8 @@ that changed game code interprets those inputs identically. Unsupported or
 missing provenance is refused; ordinary `l` and `L` source/render identity
 checks remain unchanged.
 
-Success is one `engine` JSON reply with `command`, `run`, `ok:true` and a
+Every `engine` JSON reply has schema `keel-counterfactual-response@1`, the
+request's `command` and `run`, and `ok`. Success has `ok:true` and a
 `result` of schema `keel-counterfactual-result@1`. It includes actual `tick`,
 full App `digest`, `paused`, `proof:false`, old and new identities,
 `tapeSha256`, and `inputPrefixSha256`. The prefix hash is SHA-256 of the
