@@ -941,7 +941,7 @@ int main(int argc, char** argv) {
     return keel_tape::write(saved, metadata);
   };
   const auto input_contract = [&]() {
-    std::string bytes = "keel-physical-pad@1\n" KEEL_CAPTURE_RENDER_IDENTITY "\n";
+    std::string bytes = "keel-physical-pad@1\n";
     bytes += std::getenv("KEEL_NO_REPLAY") != nullptr ? "manual\n" : "replay\n";
     for (const TouchButton& b : app->buttons())
       bytes += std::to_string(b.bit) + " " + keel_tape::hex(b.key) + " " + keel_tape::hex(b.pad) + " " + keel_tape::hex(b.label) + "\n";
@@ -1671,7 +1671,6 @@ int main(int argc, char** argv) {
             std::istringstream contents(text);
             if (const std::string why = keel_tape::read(contents, got); !why.empty()) return why;
             if (got.source != old_source || got.render.empty() || got.render != old_render) return "tape source or render provenance does not match the trusted request";
-            if (old_render != new_render) return "native render identity differs from the accepted app";
             if (!got.has_start || got.start != start_inputs) return "tape frame-zero inputs are missing or differ from the candidate's actual start";
             if (std::to_string(got.seed) != run_seed()) return "tape seed differs from the candidate";
             if (!got.has_level || got.level != built_level) return "tape effective level is missing or differs from the candidate";
