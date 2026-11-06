@@ -21,6 +21,15 @@ const run=async(app,args,n)=>json(await say(app,`engine ${JSON.stringify({comman
 const args={schema:'keel-counterfactual-request@1',tape:join(first,'original.tape'),tapeSha256:sha(original),oldSource:old.source,oldRender:old.render,newSource:newId.source,newRender:newId.render,levelSha256:build.levelSha256,tick:215,pause:false}
 const receipt={schema:'counterfactual-continuation@1',sourceTapeSha256:sha(original)}
 try {
+ const early=await openApp('earlier')
+ const earlyResult=await run(early,{...args,tick:50,pause:true},0)
+ assert.equal(earlyResult.ok,true,JSON.stringify(earlyResult));assert.equal(earlyResult.result.tick,50);assert.equal(earlyResult.result.paused,true)
+ const earlyTape=join(out,'earlier.tape');assert.match(await say(early,`w ${earlyTape}`,/^(Saved|Couldn't save) the tape/),/^Saved/)
+ const earlyText=readFileSync(earlyTape,'utf8');assert.match(earlyText,/^proof false$/m)
+ const expand=text=>text.split('\n').filter(x=>x.startsWith('r ')).flatMap(x=>{const [_,n,...pad]=x.split(' ');return Array(Number(n)).fill(pad.join(' '))})
+ const taps=text=>text.split('\n').filter(x=>x.startsWith('c ') && Number(x.split(' ')[1])<50)
+ assert.deepEqual(expand(earlyText),expand(original.toString()).slice(0,50));assert.deepEqual(taps(earlyText),taps(original.toString()))
+ receipt.earlier=earlyResult;receipt.earlierTapeSha256=sha(earlyText)
  const app=await openApp('running')
  const missing=original.toString().replace(/^source .*\n/m,''); const missingPath=join(out,'missing-source.tape');writeFileSync(missingPath,missing)
  const refusal=await run(app,{...args,tape:missingPath,tapeSha256:sha(missing)},1)
