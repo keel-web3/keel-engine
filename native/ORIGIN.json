@@ -1844,6 +1844,7 @@
   "native/platform/capture_identity.cmake",
   "native/platform/desktop/src/play_tape.hpp",
   "native/platform/desktop/src/play_tape_io.hpp",
+  "native/platform/desktop/src/replay_export.hpp",
   "native/platform/include/keel/platform/atomic_file.hpp",
   "native/platform/shot/CMakeLists.txt",
   "native/platform/shot/README.md",
