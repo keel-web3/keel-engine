@@ -323,7 +323,9 @@ Items check_items(const Args& a) {
   Diagnostics diags;
   set_active_section(a.target);
   if (load_project(paths, project, diags)) check_project(project, diags);
-  auto items = a.target.empty() ? visible(project, diags) : all_errors(project, diags);
+  // An attached source failure belongs to the requested game, even when its actual span is in an imported base.
+  const bool attached_failure = std::any_of(diags.all().begin(), diags.all().end(), [](const Diagnostic& d) { return d.code == Code::MOL1602 || d.code == Code::MOL1603; });
+  auto items = a.target.empty() && !attached_failure ? visible(project, diags) : all_errors(project, diags);
   // A machine a game has no section for gets nothing of it, and check says so as fit and build do.
   if (const TargetProfile* t = a.target.empty() ? nullptr : target_list().find(a.target); t != nullptr && items.empty() && !project.cut && needs_section(*t)) {
     Diagnostic d{Code::MOL0516, Span{}, no_section_message(*t, "")};

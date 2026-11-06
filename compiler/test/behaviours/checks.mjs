@@ -116,6 +116,8 @@ export default async function behaviours({ bin, scratch, check, compiler, here }
     check(`behaviours: live readers reject ${name} without mutating the current world`, lines[0].startsWith(`level:${code}:`) && normal(lines[1]) === normal(states[1]), lines.join('\n'))
     // A build names the level in the actual source, rather than borrowing snapshot's --level override.
     writeFileSync(entry, readFileSync(entry, 'utf8').replace('level "game.level.json"', `level "${name}.level.json"`))
+    const checked = parse(run('check', entry, '--json'))
+    check(`behaviours: check refuses ${name} through the same contract`, checked?.ok === false && checked.diagnostics?.some((d) => d.code === code), JSON.stringify(checked))
     const build = parse(run('build', '--target', 'cpp', entry, '-o', join(root, 'refused-build'), '--json'))
     check(`behaviours: build refuses ${name} through the same contract`, build?.ok === false && build.diagnostics?.some((d) => d.code === code), JSON.stringify(build))
     writeFileSync(entry, readFileSync(entry, 'utf8').replace(`level "${name}.level.json"`, 'level "game.level.json"'))
