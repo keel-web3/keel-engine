@@ -56,8 +56,9 @@ export default async function foreignFaces({ bin, scratch, check, compiler, here
   const input = 'snapshot\ntick\nsnapshot\ntick\nsnapshot\ntick\nsnapshot\n'
   const states = compare('previous-tick snapshots and next-tick sends', input)
   const snapshots = states.map(JSON.parse)
+  writeFileSync(join(root, 'states.json'), JSON.stringify(snapshots, null, 2) + '\n')
   const table = (s, name) => s.tables.find((t) => t.name === name)
-  const energies = snapshots.map((s) => table(s, 'Ship').columns.energy)
+  const energies = snapshots.map((s) => { const c = table(s, 'Ship').columns; return [0, 1, 2].map((key) => c.energy[c.id.indexOf(key)]) })
   check('foreign faces: first send affects both attached owners only on tick two', JSON.stringify(energies.slice(0, 3)) === '[[0,0,0],[0,0,0],[13,12,0]]', JSON.stringify(energies))
   check('foreign faces: second send reads preceding owner snapshot, not just-delivered owner state', JSON.stringify(energies[3]) === '[26,24,0]', JSON.stringify(energies))
   check('foreign faces: only attachments run and imported base adds no rows', table(snapshots[0], 'Booster').count === 2 && table(snapshots[0], 'Base').count === 0 && table(snapshots[0], 'Other').count === 1 && table(snapshots[0], 'Booster').columns.power[0] === 3, JSON.stringify(snapshots[0]))
@@ -76,7 +77,8 @@ export default async function foreignFaces({ bin, scratch, check, compiler, here
   for (const [name, file, source, marker, replacement, code] of [
     ['foreign join', booster, boosterText, '  power += 1', '  join Owners { energy: power }\n  power += 1', 'MOL0432'],
     ['inherited foreign join', base, baseText, 'behaviour Base {', 'face BaseOwners {\n  power: num\n}\n\nbehaviour Base {\n  join BaseOwners { power }', 'MOL0432'],
-    ['cross-row write', booster, boosterText, 'send owner.key pulse', 'owner.energy = power\n      send owner.key pulse', 'MOL0403'],
+    ['write through let', booster, boosterText, 'send owner.key pulse', 'owner.energy = power\n      send owner.key pulse', 'MOL0401'],
+    ['cross-row write', booster, boosterText, '    let owner =', '    for published in Owners {\n      published.energy = power\n    }\n    let owner =', 'MOL0403'],
   ]) {
     writeFileSync(file, source.replace(marker, replacement))
     for (const [command, args] of [['check', ['check', entry, '--json']], ['build', ['build', '--target', 'cpp', entry, '-o', join(root, 'refused'), '--json']]]) {
