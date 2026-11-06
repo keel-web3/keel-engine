@@ -943,7 +943,7 @@ int main(int argc, char** argv) {
   const auto input_contract = [&]() {
     std::string bytes = "keel-physical-pad@1\n";
     bytes += std::getenv("KEEL_NO_REPLAY") != nullptr ? "manual\n" : "replay\n";
-    for (const TouchButton& b : app->buttons())
+    for (const TouchButton& b : input.buttons)
       bytes += std::to_string(b.bit) + " " + keel_tape::hex(b.key) + " " + keel_tape::hex(b.pad) + " " + keel_tape::hex(b.label) + "\n";
     return keel::sha256_hex(bytes);
   };
