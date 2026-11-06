@@ -31,14 +31,18 @@ bool object_type(const Type* t) {
   for (const auto& m : t->decl->members) { kind = kind || (m->name == "kind" && m->vtype && m->vtype->kind == TK::Text); key = key || (m->name == "key" && u32(m->vtype)); }
   return kind && key;
 }
+LJ float_descriptor(const std::string& name, int bits) {
+  const std::string high = bits == 32 ? "3.4028234663852886e38" : "1.7976931348623157e308";
+  return object({{"kind", text("number")}, {"name", text(name)}, {"floatBits", number(bits)}, {"low", text("-" + high)}, {"high", text(high)}});
+}
 LJ descriptor(const Type* t) {
   if (!t) return object({{"kind", text("unsupported")}});
   std::string kind;
   switch (t->kind) {
     case TK::Bool: kind = "bool"; break;
     case TK::Text: kind = "text"; break;
-    case TK::Vec3: kind = "vec3"; break;
-    case TK::Float: kind = "number"; break;
+    case TK::Vec3: return object({{"kind", text("vec3")}, {"name", text(t->name)}, {"element", float_descriptor("f64", 64)}});
+    case TK::Float: return float_descriptor(t->name, t->rank == 1 ? 32 : 64);
     case TK::Int: {
       const Bounds b = bounds_of(t);
       return object({{"kind", text("number")}, {"name", text(t->name)}, {"low", text(number_text(b.lo, t->frac))}, {"high", text(number_text(b.hi, t->frac))}, {"frac", number(t->frac)}});
@@ -135,14 +139,12 @@ LJ behaviour_schema(const Project& p, bool locations) {
       const Decl* origin = f->origin_kind ? f->origin_kind : d.get();
       LJ fallback; bool known = f->value && table_default(*f->value, fallback);
       if (known && !mol_behaviour::fits(fallback, descriptor(f->vtype), std::vector<LJ>{}).empty()) known = false;
-      if (known && f->vtype && f->vtype->kind == TK::Float && f->vtype->name == "f32" && fallback.kind == LJ::Num) {
-        const double value = std::strtod(fallback.text.c_str(), nullptr);
-        if (double(float(value)) != value) known = false;
-      }
+      if (known) fallback = mol_behaviour::logical(std::move(fallback), descriptor(f->vtype));
       if (!known) fallback = LJ{};
-      fields.push_back(object({{"name", text(f->name)}, {"type", descriptor(f->vtype)}, {"default", fallback}, {"defaultKnown", boolean(known)}, {"defaultExpression", text(f->value ? format_expr(*f->value) : "")}, {"inherited", boolean(f->inherited != nullptr)}, {"origin", text(qualified(p, *origin))}, {"span", span(p, f->span)}}));
+      const LJ field_type = f->vtype ? descriptor(f->vtype) : object({{"kind", text("unresolved")}, {"name", text(f->type ? format_type(*f->type) : "")}});
+      fields.push_back(object({{"name", text(f->name)}, {"type", field_type}, {"writtenType", text(f->type ? format_type(*f->type) : "")}, {"default", fallback}, {"defaultKnown", boolean(known)}, {"defaultExpression", text(f->value ? format_expr(*f->value) : "")}, {"inherited", boolean(f->inherited != nullptr)}, {"origin", text(qualified(p, *origin))}, {"span", span(p, f->span)}}));
     }
-    behaviours.push_back(object({{"name", text(m->name + "." + d->name)}, {"table", text(d->name)}, {"base", d->base_decl ? text(qualified(p, *d->base_decl)) : LJ{}}, {"span", span(p, d->span)}, {"fields", array(std::move(fields))}}));
+    behaviours.push_back(object({{"name", text(m->name + "." + d->name)}, {"table", text(d->name)}, {"base", d->base_decl ? text(qualified(p, *d->base_decl)) : LJ{}}, {"baseName", d->base.empty() ? LJ{} : text(d->base)}, {"module", text(m->name)}, {"span", span(p, d->span)}, {"fields", array(std::move(fields))}}));
   }
   if (!locations) for (LJ& b : behaviours) {
     b.fields.erase(std::remove_if(b.fields.begin(), b.fields.end(), [](const auto& f) { return f.first == "span"; }), b.fields.end());

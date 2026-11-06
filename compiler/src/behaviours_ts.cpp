@@ -39,7 +39,11 @@ function behaviour_fits$(v$T, t$T, owners$T)$S {
     case 'enum': return typeof v === 'string' && t.values.includes(v) ? '' : 'expected a declared enum member'
     case 'vec3':
       if (!Array.isArray(v) || v.length !== 3) return 'expected [x,y,z]'
-      return v.every((n$T) => typeof n === 'number' && Number.isFinite(n)) ? '' : 'expected finite Vec3 components'
+      for (const n of v) {
+        if (typeof n !== 'number' || !Number.isFinite(n)) return 'expected finite Vec3 components'
+        if (t.element !== undefined) { const why = behaviour_fits$(n, t.element, owners); if (why) return 'Vec3 component: ' + why }
+      }
+      return ''
     case 'object': return behaviour_ref$(v) && behaviour_exists$(v, owners) ? '' : 'object reference has no valid level target'
     case 'colour':
       if (v === null || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length !== 4) return 'colour is {r,g,b,a}'
@@ -50,6 +54,7 @@ function behaviour_fits$(v$T, t$T, owners$T)$S {
 }
 function behaviour_lowered$(v$T, t$T)$A {
   if (t.kind === 'optional') return v === null ? v : behaviour_lowered$(v, t.element)
+  if (t.kind === 'number' && t.floatBits === 32) return Math.fround(v)
   return t.kind === 'number' && t.frac > 0 ? v * 2 ** t.frac : v
 }
 function behaviour_outside$(level$T)$S {

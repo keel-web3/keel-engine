@@ -4,6 +4,7 @@
 #include "level.hpp"
 #include "level_xform.hpp"
 #include "behaviours.hpp"
+#include "behaviour_tools.hpp"
 #include "behaviour_runtime.hpp"
 #include "scene_solve.hpp"
 
@@ -3186,9 +3187,17 @@ int level_edit(const Args& a, const std::string& path, std::string op_text) {
   bool there = false;
   std::string before = read_file(path, &there);
   if (!there) return refuse(Code::MOL0805, "there's no level at " + path + ": write {\"schema\": \"molten-level@1\", \"size\": [64, 64]} there first");
+  const bool behaviour = is_behaviour_op(op);
+  const bool restore = text_field(op, "op") == "_restore-behaviour-level";
+  if (restore && (!mol_behaviour::keys(op, {"op", "expected", "text"}) || field(op, "expected") == nullptr || field(op, "expected")->kind != LJ::Str || field(op, "text") == nullptr || field(op, "text")->kind != LJ::Str || text_field(op, "expected") != sha256(before)))
+    return refuse(Code::MOL1603, "stale or invalid behaviour inverse: expected the exact current level hash and prior text");
   Game game;
   load_game(entry_for(a, path), path, game);
   const Project* gp = game.loaded ? &game.project : nullptr;
+  if (behaviour && (gp == nullptr || !game.problems.empty())) {
+    if (!game.problems.empty()) return edit_result(false, false, path, e, game.problems, a.json);
+    return refuse(Code::MOL1603, "behaviour edits require a checked game entry");
+  }
   const Palette* gens = &game.pal;
   Chunks chunks{path, {}};
   Level level;
@@ -3197,17 +3206,44 @@ int level_edit(const Args& a, const std::string& path, std::string op_text) {
     Items items = as_items(had_problems, path);
     return edit_result(false, false, path, e, items, a.json);
   }
-  apply(level, chunks, op, gens, e);
-  if (!e.error.empty()) return refuse(e.code, e.error);
-  std::string next = write_level(level);
+  std::string next;
+  if (behaviour) {
+    e.op = op;
+    if (restore) {
+      next = text_field(op, "text");
+      Level restored; std::vector<LevelProblem> problems;
+      if (!read_level(next, restored, problems)) return edit_result(false, false, path, e, as_items(problems, path), a.json);
+      Level current_rest = level, restored_rest = restored;
+      current_rest.behaviours.clear(); current_rest.behaviours_present = false;
+      restored_rest.behaviours.clear(); restored_rest.behaviours_present = false;
+      if (write_level(current_rest) != write_level(restored_rest)) return refuse(Code::MOL1603, "a behaviour inverse cannot change unrelated level content");
+    } else {
+      const std::string canonical_before = write_level(level);
+      if (std::string why = apply_behaviour_op(*gp, level, e.op); !why.empty()) return refuse(Code::MOL1603, why);
+      next = write_level(level);
+      if (next == canonical_before) next = before;
+    }
+    e.inverse = obj({{"op", str("_restore-behaviour-level")}, {"expected", str(sha256(next))}, {"text", str(before)}});
+  } else {
+    apply(level, chunks, op, gens, e);
+    if (!e.error.empty()) return refuse(e.code, e.error);
+    next = write_level(level);
+  }
   // Checked as it would be written: a problem the level didn't have refuses it, and nothing is written.
   std::set<std::string> had;
   for (const auto& item : as_items(had_problems, path)) had.insert(key_of(item));
   Items fresh;
   for (const auto& item : as_items(level_problems(next, chunks, gp, gens), path)) {
-    if (had.count(key_of(item)) == 0) fresh.push_back(item);
+    if (behaviour || had.count(key_of(item)) == 0) fresh.push_back(item);
   }
   if (!fresh.empty()) return edit_result(false, false, path, e, fresh, a.json);
+  if (behaviour) {
+    game.project.level_text = next;
+    Diagnostics lower;
+    check_behaviour_lowering(game.project, lower);
+    const Items errors = all_errors(game.project, lower);
+    if (!errors.empty()) return edit_result(false, false, path, e, errors, a.json);
+  }
   // Chunks first, then the level that names them, each beside its old self and renamed over it.
   for (const auto& [file, text] : chunks.overlay) {
     std::error_code ec;
