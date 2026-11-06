@@ -98,7 +98,7 @@ export default async function edits({ root, game, entry, level, run, parse, chec
     if (result?.ok) check(`behaviour floats: ${field} boundary inverse restores original bytes`, call(result.inverse)?.ok && readFileSync(level, 'utf8') === unchanged)
   }
   const base = join(game, 'base.mol'), source = readFileSync(base, 'utf8'), line = source.slice(0, source.indexOf('var power: num = 1')).split('\n').length
-  writeFileSync(base, source.replace('  on tune', '  var birth_tick: u32 = tick\n\n  on tune'))
+  writeFileSync(base, source.replace('  on tune', '  var birth_tick: i64 = tick\n\n  on tune'))
   const unlowered = query()
   const birth = unlowered?.behaviours.find((b) => b.table === 'Base')?.fields.find((f) => f.name === 'birth_tick')
   check('behaviour schema: unsupported dynamic initializer keeps its unknown expression and compiler refusal', unlowered?.canPlay === false && birth?.defaultKnown === false && birth.defaultExpression === 'tick' && unlowered.diagnostics.some((d) => d.code === 'MOL0601'), JSON.stringify(unlowered))
