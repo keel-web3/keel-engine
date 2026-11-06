@@ -27,14 +27,14 @@ const build=(name,comment)=>{
  const exe=join(out,'KEEL.app/Contents/MacOS/KEEL'),b={name,entry,level,exe,argv,sourceSha256:hash(source),hostSha256:hash(host),levelSha256:hash(readFileSync(level)),exeSha256:hash(readFileSync(exe))};receipt.builds.push(b);save();return b
 }
 const say=(app,line,re)=>app.ask(line,re,60000),json=s=>JSON.parse(s.slice(s.indexOf('{')))
-const start=async(name,b,extra={})=>{const app=await open(b.exe,{frames:join(root,`${name}.frames`),args:['--record'],env:{...env,...extra,KEEL_SAVE_DIR:join(root,`${name}-saves`)},timeout:120000});apps.push(app);app.send('p 1');await app.go(0);await say(app,'record off',/^Recording off/);await say(app,'record on',/^Recording on/);return app}
+const start=async(name,b,extra={})=>{const app=await open(b.exe,{frames:join(root,`${name}.frames`),args:['--record'],env:{...env,...extra,KEEL_SAVE_DIR:join(root,`${name}-saves`)},timeout:120000});apps.push(app);app.send('p 1');await app.go(0);await say(app,'record off',/^Recording off/);await say(app,'record on',/^Recording on/);assert.match(await say(app,'seed 7',/^Seeded /),/^Seeded 7/);return app}
 const state=async app=>{const d=await say(app,'d',/^tick /),objects=json(await say(app,'objects',/^objects /));delete objects.frame;return {d,objects}}
 const session=async(app,run,tape)=>json(await say(app,`engine ${JSON.stringify({command:'engine.replaySession',run,args:{schema:'keel-replay-session-request@1',...(tape?{tape}:{})}})}`,/^engine \{/))
 const replay=async(app,run,args)=>json(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run,args})}`,/^engine \{/))
 try {
  const oldBuild=build('old',false),newBuild=build('new',true),old=await start('old-app',oldBuild)
  while(old.frame().tick<215){const f=old.frame();old.send('n');await old.until(f.frame,f.tick+1,60000)}
- const before=await state(old),path=join(root,'original.tape'),producer=await session(old,1,path);assert.equal(producer.ok,true,JSON.stringify(producer));const original=readFileSync(path);assert.equal(hash(original),producer.result.tapeSha256)
+ const before=await state(old),path=join(root,'original.tape'),producer=await session(old,1,path);assert.equal(producer.ok,true,JSON.stringify(producer));const original=readFileSync(path);assert.equal(hash(original),producer.result.tapeSha256);assert.equal(producer.result.seed,7);assert.match(original.toString(),/^keel-tape 1 7$/m);assert.match(original.toString(),/^r 215 0 0 0 0 0$/m);assert.doesNotMatch(original.toString(),/^[cv] /m)
  const candidate=await start('candidate',newBuild,{E4_REPLAY_TEST_ERROR:'1'}),candidateDesc=await session(candidate,2)
  const args={schema:'keel-counterfactual-request@1',tape:path,tapeSha256:producer.result.tapeSha256,oldSource:producer.result.source,oldRender:producer.result.render,newSource:candidateDesc.result.source,newRender:candidateDesc.result.render,levelSha256:producer.result.levelSha256,inputContract:producer.result.inputContract,tick:215,pause:true}
  assert.equal(candidateDesc.result.inputContract,producer.result.inputContract);assert.notEqual(candidateDesc.result.render,producer.result.render)
