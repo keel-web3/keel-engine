@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -41,6 +41,6 @@ try {
  const bind=await start('different-binding',newBuild,{E4_REPLAY_TEST_BINDING:'1'}),bindDesc=await session(bind,3);assert.notEqual(bindDesc.result.inputContract,producer.result.inputContract)
  const bindBefore=await state(bind),badBind=await replay(bind,4,args);assert.equal(badBind.ok,false);assert.equal(badBind.candidateDiscardRequired,false);assert.match(badBind.error,/input contract/);assert.deepEqual(await state(bind),bindBefore)
  const late=await replay(candidate,5,args);assert.equal(late.ok,false,JSON.stringify(late));assert.equal(late.candidateDiscardRequired,true);assert.match(late.error,/injected late app error/)
- assert.deepEqual(await state(old),before);assert.equal(hash(readFileSync(path)),hash(original));assert.equal(hash(readFileSync(oldBuild.exe)),oldBuild.exeSha256);assert.equal(hash(readFileSync(oldBuild.level)),oldBuild.levelSha256)
- receipt.status='passed';receipt.producer=producer;receipt.candidate=candidateDesc;receipt.binding=bindDesc;receipt.badBinding=badBind;receipt.late=late;receipt.oldState=before;save();console.log('PASS actual host binding mismatch and late App error retain accepted world')
+ assert.deepEqual(await state(old),before);const after=await session(old,6);assert.deepEqual(after.result,{...producer.result,tapeSha256:null});assert.equal(hash(readFileSync(path)),hash(original));assert.equal(hash(readFileSync(oldBuild.exe)),oldBuild.exeSha256);assert.equal(hash(readFileSync(oldBuild.level)),oldBuild.levelSha256)
+ receipt.status='passed';receipt.producer=producer;receipt.candidate=candidateDesc;receipt.binding=bindDesc;receipt.badBinding=badBind;receipt.late=late;receipt.oldState=before;receipt.oldSessionAfter=after;save();console.log('PASS actual host binding mismatch and late App error retain accepted world')
 } catch(e){receipt.status='failed';receipt.error=String(e.stack||e);save();throw e} finally {for(const app of apps)await app.close()}
