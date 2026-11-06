@@ -122,14 +122,17 @@ export default async function behaviours({ bin, scratch, check, compiler, here }
   }
   const base = join(game, 'base.mol')
   const source = readFileSync(base, 'utf8')
+  const powerAt = source.indexOf('var power: num = 1')
+  check('behaviours: inherited error fixture names the original base field', powerAt >= 0)
+  const sourceLine = source.slice(0, powerAt).split('\n').length
   for (const [name, broken, code] of [
     ['type', source.replace('var power: num = 1', 'var power: num = "bad"'), 'MOL0301'],
     ['parser', source.replace('var power: num = 1', 'var power num = 1'), 'MOL0110'],
   ]) {
     writeFileSync(base, broken)
     const result = parse(run('check', entry, '--json'))
-    check(`behaviours: ordinary ${name} error retains its code and source span`, result?.diagnostics?.some((d) => d.code === code && d.file === base && d.span.line > 0), JSON.stringify(result))
-    check(`behaviours: broken inherited ${name} source also names the attached owner and original error`, result?.diagnostics?.some((d) => d.code === 'MOL1602' && d.message.includes('Ship#0') && d.message.includes(code) && d.file === base), JSON.stringify(result))
+    check(`behaviours: ordinary ${name} error retains its code and source span`, result?.diagnostics?.some((d) => d.code === code && d.file === base && d.span.line === sourceLine), JSON.stringify(result))
+    check(`behaviours: broken inherited ${name} source also names the attached owner and original error`, result?.diagnostics?.some((d) => d.code === 'MOL1602' && d.message.includes('Ship#0') && d.message.includes(code) && d.file === base && d.span.line === sourceLine), JSON.stringify(result))
     writeFileSync(base, source)
   }
   check('behaviours: repaired source checks clean', run('check', entry, '--json').status === 0)
