@@ -207,7 +207,7 @@ void behaviour_source_diagnostics(Project& p, Diagnostics& diags) {
 
 std::string behaviour_level_cpp(std::string code, const std::string& schema) {
   if (schema.empty()) return code;
-  const std::string helper = "inline bool do_attach(World& w, const std::string& name, const mol::Json& j);\n" + std::string(kBehaviourRuntimeCpp) + "\ninline const mol::Json& behaviour_schema() {\n  static const mol::Json schema = [] { mol::JsonReader r(" + json_string(schema) + "); return r.value(); }();\n  return schema;\n}\n";
+  const std::string helper = "inline bool do_attach(World& w, const std::string& name, const mol::Json& j);\n" + std::string(kBehaviourRuntimeCpp) + "\ninline const mol::Json& behaviour_schema() {\n  static const mol::Json schema = [] { const std::string text = " + json_string(schema) + "; mol::JsonReader r(text); return r.value(); }();\n  return schema;\n}\n";
   replace(code, "// Spawns each placed thing, in the level's order.", helper + "\n// Spawns each placed thing, in the level's order.");
   // spawns contains the actually solved/generated/locked rows, using each kind's ordinary key field.
   const std::string append = R"CPP(  std::vector<mol::Json> behaviour_owners;

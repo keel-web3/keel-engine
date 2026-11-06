@@ -38,7 +38,8 @@ int main() {
       std::cout << "reload:" << why << '\n';
       if (why.empty()) { level_text() = text.str(); g = Game{}; new_game(g, 7); }
     } else if (line == "tune") {
-      mol::JsonReader reader("{\"to\":17,\"value\":{\"power\":7}}");
+      const std::string request = "{\"to\":17,\"value\":{\"power\":7}}";
+      mol::JsonReader reader(request);
       do_send(g.w, "tune", reader.value());
       settle(g.w);
     }
