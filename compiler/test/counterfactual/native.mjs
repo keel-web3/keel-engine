@@ -51,6 +51,7 @@ const prepareInputs=async app => {
 const saveTape=async (app,name) => { const path=join(root,`${name}.tape`); const reply=await say(app,`w ${path}`,/^(Saved|Couldn't save) the tape/); assert.match(reply,/^Saved/); return {path,raw:readFileSync(path)} }
 const parsed=line=>JSON.parse(line.slice(line.indexOf('{')))
 const identity=async (app,name) => { const saved=await saveTape(app,`${name}-identity`); const value=records(saved.raw); assert.match(value.source,/^[0-9a-f]{64}$/); assert.match(value.render,/^[0-9a-f]{64}$/); return value }
+const session=async(app,run,tape)=>parsed(await say(app,`engine ${JSON.stringify({command:'engine.replaySession',run,args:{schema:'keel-replay-session-request@1',...(tape?{tape}:{})}})}`,/^engine \{/))
 const ask=async (app,args,run) => { const result=parsed(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run,args})}`,/^engine \{/)); assert.equal(result.schema,'keel-counterfactual-response@1'); return result }
 try {
  builds.old=build('old',x=>x)
@@ -58,14 +59,15 @@ try {
  builds.semantic=build('semantic',x=>x.replace('age = age + 1','age = age + 2'))
  assert.notEqual(builds.semantic.sourceSha256,builds.old.sourceSha256)
  const old=await start('old-app',builds.old); await prepareInputs(old)
- const original=await saveTape(old,'original'); const oldId=records(original.raw), oldState=await state(old), oldHash=hash(original.raw)
+ const ordinary=await saveTape(old,'ordinary'); assert.doesNotMatch(ordinary.raw.toString(),/^level /m)
+ const exportPath=join(root,'original.tape'), bound=await session(old,800,exportPath); assert.equal(bound.ok,true,JSON.stringify(bound)); const original={path:exportPath,raw:readFileSync(exportPath)}, oldId=records(original.raw), oldState=await state(old), oldHash=hash(original.raw); assert.equal(bound.result.tapeSha256,oldHash); assert.match(original.raw.toString(),/^level /m); proof.binding=bound
  assert.match(original.raw.toString(),/^c 10 /m); assert.match(original.raw.toString(),/^r [^\n]* 1 0 0 0$/m)
  const stable=async()=>{assert.deepEqual(await state(old),oldState);assert.equal(fileHash(original.path),oldHash);assert.equal(fileHash(builds.old.exe),builds.old.exeSha256);assert.equal(fileHash(builds.old.level),builds.old.levelSha256)}
  const reference=await start('semantic-reference',builds.semantic); await prepareInputs(reference); const freshState=await state(reference)
  const candidates={}
  for (const name of ['comment','semantic']) {
-  const app=await start(`${name}-candidate`,builds[name]); const id=await identity(app,name)
-  const args={schema:'keel-counterfactual-request@1',tape:original.path,tapeSha256:oldHash,oldSource:oldId.source,oldRender:oldId.render,newSource:id.source,newRender:id.render,levelSha256:builds.old.levelSha256,tick:215,pause:true}
+  const app=await start(`${name}-candidate`,builds[name]); const id=await identity(app,name), descriptor=await session(app,801); assert.equal(descriptor.ok,true); assert.equal(descriptor.result.inputContract,bound.result.inputContract)
+  const args={schema:'keel-counterfactual-request@1',tape:original.path,tapeSha256:oldHash,oldSource:oldId.source,oldRender:oldId.render,newSource:id.source,newRender:id.render,levelSha256:bound.result.levelSha256,inputContract:bound.result.inputContract,tick:215,pause:true}
   candidates[name]={app,id,args}
  }
  const candidate=candidates.comment.app, initial=await state(candidate), args=candidates.comment.args
@@ -84,9 +86,12 @@ try {
  await reject('unsupported schema',{schema:'keel-counterfactual-request@9'},/schema/)
  const variant=async (name,raw,needle) => { const path=join(root,`${name}.tape`); writeFileSync(path,raw); await reject(name,{tape:path,tapeSha256:hash(raw)},needle) }
  await variant('missing-render',original.raw.toString().replace(/^render .*\n/m,''),/provenance/)
+ await variant('different-seed',original.raw.toString().replace(/^keel-tape 1 [0-9]+/m,'keel-tape 1 4294967295'),/seed differs/)
  const alienStart='[{"frame":0,"set":"input.other","value":1}]'
  await variant('different-start',original.raw.toString().replace(/^start .*\n/m,`start ${hash(alienStart)} ${Buffer.from(alienStart).toString('hex')}\n`),/frame-zero/)
- const alienLevel='{}'; await variant('different-level',original.raw.toString()+`level ${hash(alienLevel)} ${Buffer.from(alienLevel).toString('hex')}\n`,/level/)
+ const alienLevel='{}'; await variant('different-level',original.raw.toString().replace(/^level .*$/m,`level ${hash(alienLevel)} ${Buffer.from(alienLevel).toString('hex')}`),/level/)
+ await variant('ordinary-without-level',ordinary.raw,/effective level/)
+ await reject('different-input-contract',{inputContract:'0'.repeat(64)},/input contract/)
  await variant('unknown-tuning',original.raw.toString()+'v speed 2\n',/recorded tuning was refused/)
  await variant('unsized-tap',original.raw.toString()+'c 3 1 1\n',/picture size/)
  await variant('target-tap',original.raw.toString()+'c 215 1 1 1280 720\n',/target tick/)
@@ -98,7 +103,7 @@ try {
   const {app,args:a}=candidates[name], result=await ask(app,a,100+proof.cases.length)
   assert.equal(result.ok,true,JSON.stringify(result)); assert.equal(result.result.tick,215); assert.equal(result.result.paused,true); assert.equal(result.result.proof,false)
   const now=await state(app), tape=await saveTape(app,`${name}-result`)
-  assert.match(tape.raw.toString(),/^proof false$/m); assert.equal(inputLines(tape.raw),inputLines(original.raw))
+  assert.match(tape.raw.toString(),/^proof false$/m); assert.equal(inputLines(tape.raw),inputLines(ordinary.raw))
   if (name==='semantic') assert.equal(now.d,freshState.d,'changed game must match independent fresh input run')
   proof.cases.push({name,request:a,response:result,state:now,resultTapeSha256:hash(tape.raw)}); save(); await stable()
  }
