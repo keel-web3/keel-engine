@@ -15,6 +15,14 @@ candidate after a failure with `candidateDiscardRequired:true`. A failure
 before mutation reports false. This contract does not claim transactional
 rollback of a candidate that fails during actual simulation.
 
+For a play build, the editor can obtain the candidate identities from an
+ordinary tick-zero `w /absolute/candidate-identity.tape` after `record on`;
+read its `source` and `render` records. Hash the original accepted tape bytes,
+and read its original `source` and `render` records before sending the
+request. The trusted level hash is over the actual accepted level file bytes,
+not the path or a reconstructed JSON document. Keep that original tape and
+accepted App intact until the response has been checked.
+
 The original file is read once, bounded and hashed, and parsed by the ordinary
 strict tape parser. The source and render in the tape must match the trusted
 old identities; both must be present. The candidate's actual identities must
