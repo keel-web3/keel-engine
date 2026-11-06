@@ -1,20 +1,38 @@
 // Real desktop editor link; build compiler/test/shapes/field.mol with --play for steam-mac.
-// node compiler/test/cameras/native.mjs EXE compiler/test/shapes/field.level.json
+// node compiler/test/cameras/native.mjs EXE compiler/test/shapes/field.level.json [EVIDENCE_DIR]
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { open } from '../../../native/platform/desktop/tools/editor_link.mjs'
 
-const [exe, level] = process.argv.slice(2)
-if (!exe || !level) throw new Error('usage: node native.mjs EXE field.level.json')
+const [exe, level, evidenceDir] = process.argv.slice(2)
+if (!exe || !level || process.argv.length > 5) throw new Error('usage: node native.mjs EXE field.level.json [EVIDENCE_DIR]')
+const evidence = []
+const index = evidenceDir && join(resolve(evidenceDir), 'index.json')
+if (index) {
+  mkdirSync(resolve(evidenceDir), { recursive: true })
+  writeFileSync(index, JSON.stringify({ frames: evidence }, null, 2) + '\n', { flag: 'wx' })
+}
 const root = mkdtempSync(join(tmpdir(), 'keel-camera-'))
 const levelHash = () => createHash('sha256').update(readFileSync(level)).digest('hex')
 const levelBefore = levelHash()
 const apps = []
 const json = (s) => JSON.parse(s.slice(s.indexOf('{')))
 const pixels = (frame) => Buffer.from(frame.bytes.subarray(64))
+const capture = (frame, tick, view) => {
+  if (index) {
+    assert.equal(frame.tick, tick)
+    const length = 64 + frame.width * frame.height * 4
+    assert.ok(frame.bytes.length >= length, 'complete frame')
+    const file = `tick-${tick}-${view}.bin`
+    writeFileSync(join(resolve(evidenceDir), file), frame.bytes.subarray(0, length), { flag: 'wx' })
+    evidence.push({ file, view, width: frame.width, height: frame.height, tick: frame.tick, frame: frame.frame })
+    writeFileSync(index, JSON.stringify({ frames: evidence }, null, 2) + '\n')
+  }
+  return pixels(frame)
+}
 const changed = (a, b) => !a.equals(b)
 const start = async (name) => {
   const app = await open(resolve(exe), { frames: join(root, `${name}.frames`), args: ['--record'], env: { KEEL_NO_REPLAY: '1' } })
@@ -52,7 +70,7 @@ const camera = async (app, name, tick, paused = true) => {
 }
 const exercise = async (app, tick) => {
   const before = await state(app)
-  const game = pixels(await waitFrame(app, 8))
+  const game = capture(await waitFrame(app, 8), tick, 'game')
   await camera(app, 'editor', tick)
   assert.deepEqual(await state(app), before, 'editor choice changes state')
   const framed = json(await say(app, 'cam frame shape#tower', /^cam /))
@@ -62,13 +80,13 @@ const exercise = async (app, tick) => {
   assert.ok(selected.outlined > 0, 'selection is outlined')
   const pick = json(await say(app, '? 640 360', /^at /))
   assert.equal(pick.object, 'shape#tower', 'scene projection picks framed tower')
-  const scene = pixels(await waitFrame(app, 8))
+  const scene = capture(await waitFrame(app, 8), tick, 'framed-scene')
   await say(app, 'cam orbit 35 0', /^cam /)
-  const moved = pixels(await waitFrame(app, 12))
+  const moved = capture(await waitFrame(app, 12), tick, 'moved-scene')
   assert.ok(changed(scene, moved), 'orbit changes the scene pixels')
   assert.deepEqual(await state(app), before, 'camera movement changes state')
   await camera(app, 'game', tick)
-  const restored = pixels(await waitFrame(app, 12))
+  const restored = capture(await waitFrame(app, 12), tick, 'restored-game')
   assert.ok(!changed(game, restored), 'game picture is restored')
   assert.deepEqual(await state(app), before, 'return to game changes state')
 }

@@ -36,7 +36,7 @@ actual desktop App, not the stand-in host:
 
 ```
 molten build --target steam-mac --play compiler/test/shapes/field.mol -o /tmp/e4-camera-app
-node compiler/test/cameras/native.mjs /tmp/e4-camera-app/KEEL.app/Contents/MacOS/KEEL compiler/test/shapes/field.level.json
+node compiler/test/cameras/native.mjs /tmp/e4-camera-app/KEEL.app/Contents/MacOS/KEEL compiler/test/shapes/field.level.json [EVIDENCE_DIR]
 ```
 
 The runner needs a working GPU and editor link. It compares a separate control
@@ -47,3 +47,17 @@ Scene clicks and held keys across a switch back to game. It removes its frame
 files and closes both Apps. Space and a game with declared cameras need separate native
 integration checks; this fixture has no declared camera lines. The runner and
 contract remain subject to the native gate on the candidate build.
+
+An optional third argument retains eight raw editor frame files and an
+`index.json`: game, framed Scene, moved Scene and restored game at ticks 0 and
+12. Each file includes the 64-byte editor frame header followed by BGRA rows;
+the index records its filename, view, width, height, tick and frame number.
+The index is updated as frames are captured, so a failed run can retain
+partial evidence. Use a new directory: existing index or frame files are not
+overwritten. Without this argument, only temporary frames are written and
+they are removed on exit.
+
+The editor link and camera dispatch are compiled for non-Windows native hosts
+(`!_WIN32`), including macOS and Linux. A native Windows build does not expose
+this link; running a Linux build under WSL exercises the Linux host, not the
+Windows host.
