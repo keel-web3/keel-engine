@@ -148,7 +148,7 @@ export default async function cameras({ bin, scratch, check, compiler, here }) {
   check('cameras: edit mode starts on the editor camera, kept apart', editCams?.using === 'editor' && editCams.editing === true && out[at('cams ', ed) + 1] === 'view editor', out.slice(ed, ed + 3).join('\n'))
   const edUse = at('cam {', ed)
   check('cameras: in edit mode `cam use chase` previews through chase, `cam use editor` goes back', obj(out[edUse])?.using === 'chase' && out[edUse + 1].startsWith('view game ') && out.some((l, i) => i > edUse && l.startsWith('cam {') && obj(l)?.using === 'editor' && out[i + 1] === 'view editor'), out.slice(edUse, edUse + 8).join('\n'))
-  check('cameras: `cam use game` is Play\'s, refused in edit mode', out.some((l) => l.startsWith('Refused cam use game: in edit mode')), out.filter((l) => l.startsWith('Refused cam use')).join('\n'))
+  check('cameras: `cam use game` works in edit mode', out.some((l, i) => i > edUse && l.startsWith('cam {') && obj(l)?.using === 'game' && out[i + 1]?.startsWith('view game ')), out.slice(edUse, edUse + 8).join('\n'))
   const after = obj(out[at('cams ', at('edit {"on": false'))])
   check('cameras: out of edit mode, Play keeps the game\'s live camera', after?.using === 'game' && after.editing === false, JSON.stringify(after)?.slice(0, 200))
   {
@@ -157,8 +157,8 @@ export default async function cameras({ bin, scratch, check, compiler, here }) {
     copyFileSync(join(here, 'cameras/cam_host.cpp'), join(noCam, 'cam_host.cpp'))
     writeFileSync(join(noCam, 'weak.cpp'), '#include <cstring>\nextern "C" int keel_cam_count() { return 0; }\nextern "C" const char* keel_cams() { return "{\\"tick\\": 0, \\"live\\": null, \\"blend\\": null, \\"count\\": 0, \\"cameras\\": []}"; }\nextern "C" int keel_cam_frame(const char*, double*, const char** s) { *s = "no cameras"; return 0; }\nextern "C" void keel_cam_mix(const double*, const double*, double, const char*, double*) {}\nextern "C" int keel_cam_set(const char*, const char*, const char*, const char** s) { *s = "Refused cam set: this build has no cameras"; return 0; }\nextern "C" const char* keel_cam_objects() { return ""; }\n')
     const nb = spawnSync('clang++', ['-std=c++20', '-O1', '-ffp-contract=off', '-w', '-I.', '-I' + desk, 'cam_host.cpp', 'weak.cpp', '-o', 'cam_host'], { encoding: 'utf8', cwd: noCam })
-    const none = nb.status === 0 ? spawnSync(join(noCam, 'cam_host'), [], { encoding: 'utf8', cwd: noCam, input: 'cams\ncam use chase\nf\n' }).stdout.trim().split('\n') : [nb.stderr.slice(0, 400)]
-    check('cameras: a game with none says so: `cams` is empty, `cam use` is refused, the view is the app\'s', obj(none[0])?.count === 0 && none[2]?.startsWith('Refused cam use chase: this game declares no cameras') && none[4] === 'view app', none.join('\n'))
+    const none = nb.status === 0 ? spawnSync(join(noCam, 'cam_host'), [], { encoding: 'utf8', cwd: noCam, input: 'cams\ncam use chase\ncam use editor\ncam use game\n' }).stdout.trim().split('\n') : [nb.stderr.slice(0, 400)]
+    check('cameras: a game with none can still choose editor and app views', obj(none[0])?.count === 0 && none[2]?.startsWith('Refused cam use chase: this game declares no cameras') && obj(none[4])?.using === 'editor' && none[5] === 'view editor' && obj(none[6])?.using === 'game' && none[7] === 'view app', none.join('\n'))
   }
 
   // --- Shipping builds: no camera files, and a game with none gets none of it. ---

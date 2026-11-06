@@ -554,7 +554,15 @@ int main(int argc, char** argv) {
   keel_editor::GameCams game_cams;  // The game's own cameras (M16): which one the view draws from.
 #endif
   bool cam_driven = false;  // The last frame was drawn from one of the game's cameras.
+  bool scene_view_applied = false, camera_view_applied = true, scene_input_release = false;
   EditorCamera cam_seen;    // Which, when it was.
+  const auto scene_view = [&] {
+#if !defined(_WIN32)
+    return editor != nullptr && game_cams.editor_view(editing);
+#else
+    return editor != nullptr && editing;
+#endif
+  };
 #if !defined(_WIN32)
   keel_editor::Ext ext;  // The editor's extensions this build carries (M19): feeds, views and engine.* commands.
 #endif
@@ -677,7 +685,16 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32)
     // The game's cameras: `cams` is answered in the frame, at its tick; `cam use|set|blend` now, said in the frame.
     if (verb == "cams") return scene_asks.push_back({"cams", line, -1, 0});
-    if (std::string said; game_cams.line(line, editing, said)) return scene_asks.push_back({"cam", line, -1, 0, said});
+    const bool was_scene = scene_view();
+    if (std::string said; game_cams.line(line, editing, said)) {
+      if (scene_view() != was_scene) scene_input_release = true;
+      if (scene_view() && !scene_cam_set) {
+        EditorCamera g;
+        if (app->game_camera(g)) scene_cam.look(g.eye, g.target), scene_cam.fov = g.fov;
+        scene_cam_set = true;
+      }
+      return scene_asks.push_back({"cam", line, -1, 0, said});
+    }
 #endif
     const auto find = [&](const std::string& id, int& kind, long long& row, std::string& said) {
       const char* text = "";
@@ -697,6 +714,7 @@ int main(int argc, char** argv) {
         scene_cam_set = true;
       }
       editing = true;
+      scene_input_release = true;
 #if !defined(_WIN32)
       game_cams.editing(true);
 #endif
@@ -710,6 +728,7 @@ int main(int argc, char** argv) {
                               ", \"cam\": " + scene_cam.json() + "}");
     } else if (verb == "edit" && how == "off") {
       editing = false;
+      scene_input_release = true;
 #if !defined(_WIN32)
       game_cams.editing(false);
 #endif
@@ -767,7 +786,7 @@ int main(int argc, char** argv) {
         place_replies.push_back("cam " + scene_cam.json());
       }
       scene_cam_set = true;
-      if (editing) {
+      if (scene_view()) {
         const EditorCamera c = editor_camera();
         app->view_from(&c);
       }
@@ -1054,7 +1073,7 @@ int main(int argc, char** argv) {
       if (e.type == SDL_EVENT_QUIT) running = false, quit_by = quit_by == "replay done" ? "quit" : quit_by;
       else if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) running = false, quit_by = "window closed";
       else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) running = false, quit_by = "escape";
-      else if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) input.taken = true;
+      else if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) && !scene_view() && !editing) input.taken = true;
       else if (e.type == SDL_EVENT_GAMEPAD_ADDED) {
         if (SDL_Gamepad* g = SDL_OpenGamepad(e.gdevice.which)) input.pads.push_back(g);
       } else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {
@@ -1069,12 +1088,12 @@ int main(int argc, char** argv) {
         app->keep();
       } else if (e.type == SDL_EVENT_WINDOW_RESTORED) {
         platform.tell(Lifecycle::resumed);
-      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && !overlay) {
+      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP && e.button.button == SDL_BUTTON_LEFT && !overlay && !scene_view() && !editing) {
         const float density = SDL_GetWindowPixelDensity(window);
         app->tap(int(e.button.x * density), int(e.button.y * density));
       }
       float x = 0, y = 0;
-      if (overlay && touch.feed(e, x, y)) {
+      if (overlay && !scene_view() && !editing && touch.feed(e, x, y)) {
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window, &w, &h);
         app->tap(int(x * float(w & ~1)), int(y * float(h & ~1)));
@@ -1082,7 +1101,7 @@ int main(int argc, char** argv) {
     }
     if (editor != nullptr) {
       if (editor->gone()) running = false, quit_by = editor->lost().empty() ? "editor closed" : "frame file gone";
-      if (editor->pressed()) input.taken = true;
+      if (editor->pressed() && !scene_view() && !editing) input.taken = true;
       // The tick asked for first, then the tunings: a `g` read after a `v` finds that `v` taken here, whatever the timing.
       const long long to = editor->seek();
 #if !defined(_WIN32)
@@ -1284,7 +1303,7 @@ int main(int argc, char** argv) {
       int vw = 0, vh = 0, vdepth = 24, vcolours = 0;
       view_size(vw, vh, vdepth, vcolours);
       for (const auto& [x, y] : editor->clicks()) {
-        if (editing) continue;  // The Scene takes no player input.
+        if (scene_view() || editing) continue;  // The Scene takes no player input.
         changed += 1;
         const int px = int(x * float(vw)), py = int(y * float(vh));
         branch();
@@ -1294,6 +1313,9 @@ int main(int argc, char** argv) {
     }
     if (!running) break;
     Pad pad = overlay ? touch.pad() : input.read();
+    if (scene_view() || editing) scene_input_release = true;
+    else if (scene_input_release && pad.buttons == 0 && pad.left_x == 0 && pad.left_y == 0 && pad.right_x == 0 && pad.right_y == 0) scene_input_release = false;
+    if (scene_view() || editing || scene_input_release) pad = {};
     platform.set_pads({pad});
     const bool handed = input.taken || touch.touched();
     if (app->scripted() && !handed && !live) {
@@ -1350,14 +1372,18 @@ int main(int argc, char** argv) {
       };
 #if !defined(_WIN32)
       // The game's camera the view draws from this frame, if any: once a frame, so a blend preview moves on a frame.
-      if (double f[11]; game_cams.view(editing, f)) {
+      if (scene_view()) {
+        const EditorCamera c = editor_camera();
+        scene_view_applied = app->view_from(&c);
+        cam_driven = false;
+      } else if (double f[11]; game_cams.view(editing, f)) {
         EditorCamera c;
         for (int i = 0; i < 3; i += 1) c.eye[i] = f[i], c.target[i] = f[3 + i], c.up[i] = f[6 + i];
         c.fov = f[9] > 0 ? f[9] : scene_cam.fov;
-        app->view_from(&c), cam_driven = true, cam_seen = c;
-      } else if (cam_driven) {
-        const EditorCamera c = editor_camera();
-        app->view_from(editing ? &c : nullptr), cam_driven = false;
+        camera_view_applied = app->view_from(&c);
+        cam_driven = camera_view_applied, cam_seen = c, scene_view_applied = false;
+      } else {
+        app->view_from(nullptr), cam_driven = false, scene_view_applied = false, camera_view_applied = true;
       }
 #endif
       std::vector<std::uint8_t> rgba;
@@ -1393,7 +1419,7 @@ int main(int argc, char** argv) {
         // that line out: those draws would be from no camera at all, so the ring was empty and a pick found the eye line.
         // In the Scene, or through one of the game's cameras (M16), the camera is already the host's.
         EditorCamera pin;
-        const bool pinned = !editing && !cam_driven && app->game_camera(pin) && app->view_from(&pin);
+        const bool pinned = !scene_view() && !cam_driven && app->game_camera(pin) && app->view_from(&pin);
         std::string pin_key;
         if (pinned) {
           std::ostringstream k;
@@ -1414,7 +1440,8 @@ int main(int argc, char** argv) {
             game_cams.line(a.line, editing, said);
             replies.push_back("cams {\"frame\": " + frame_no + ", " + said.substr(6));
           } else if (a.what == "cam") {
-            replies.push_back(a.said.rfind("cam {", 0) == 0 ? "cam {\"frame\": " + frame_no + ", " + a.said.substr(5) : a.said);
+            const std::string& selected = ui_sel.empty() ? sel_id : ui_sel;
+            replies.push_back(a.said.rfind("cam {", 0) == 0 ? "cam {\"frame\": " + frame_no + ", \"tick\": " + std::to_string(at) + ", \"selection\": " + (selected.empty() ? "null" : ::quoted(selected)) + ", \"paused\": " + (editor->paused() ? "true" : "false") + ", \"view_applied\": " + ((scene_view() ? scene_view_applied : camera_view_applied) ? "true" : "false") + ", " + a.said.substr(5) : a.said);
           } else if (a.what == "frame") {
             replies.push_back("cam " + scene_cam.json().insert(1, "\"frame\": " + frame_no + ", " + a.said));  // The camera was put when the line came.
           }
@@ -1446,7 +1473,9 @@ int main(int argc, char** argv) {
         std::string key, ident;
         if (!sel_id.empty()) {
           std::ostringstream k;
-          k << (pinned ? pin_key : scene_cam.json()) << editing << ' ' << sel_id << ' ' << at << ' ' << ew << 'x' << eh << ' ' << depth << ' ' << colours << ' ' << changed;
+          k << (pinned ? pin_key : scene_cam.json()) << editing << ' ' << scene_view() << ' ' << cam_driven << ' ' << sel_id << ' ' << at << ' ' << ew << 'x' << eh << ' ' << depth << ' ' << colours << ' ' << changed;
+          if (cam_driven) for (const double* v : {cam_seen.eye, cam_seen.target, cam_seen.up}) k << ' ' << v[0] << ' ' << v[1] << ' ' << v[2];
+          if (cam_driven) k << ' ' << cam_seen.fov;
           key = k.str();
           ident = sel_id + ' ' + std::to_string(ew) + 'x' + std::to_string(eh) + ' ' + std::to_string(depth) + ' ' + std::to_string(colours);
         }
@@ -1518,8 +1547,8 @@ int main(int argc, char** argv) {
           // Through the camera the picture is drawn from: the app's own projection when it can say, else the one it was
           // given this frame (the editor's, or one of the game's cameras), else the app's own camera, else the editor's.
           EditorCamera seen = cam_driven ? cam_seen : editor_camera();
-          const bool own = !editing && !cam_driven && app->game_camera(seen);
-          picture.through = editing ? "editor" : cam_driven || own ? "game" : "editor";
+          const bool own = !scene_view() && !cam_driven && app->game_camera(seen);
+          picture.through = scene_view() ? "editor" : cam_driven || own ? "game" : "editor";
           picture.project = [&](const double w[3], double out[2]) {
             const int said = app->picture_of(w, ew, eh, out);
             if (said >= 0) return said == 1;
