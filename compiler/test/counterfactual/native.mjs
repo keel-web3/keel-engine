@@ -102,6 +102,7 @@ try {
  for (const name of ['comment','semantic']) {
   const {app,args:a}=candidates[name], result=await ask(app,a,100+proof.cases.length)
   assert.equal(result.ok,true,JSON.stringify(result)); assert.equal(result.result.tick,215); assert.equal(result.result.paused,true); assert.equal(result.result.proof,false)
+  const prefix=original.raw.toString().replace(/^source .*\n/m,'').replace(/^render .*\n/m,''); assert.equal(result.result.inputPrefixSha256,hash(`keel-counterfactual-prefix@1\n${bound.result.inputContract}\n${prefix}`))
   const now=await state(app), tape=await saveTape(app,`${name}-result`)
   assert.match(tape.raw.toString(),/^proof false$/m); assert.equal(inputLines(tape.raw),inputLines(ordinary.raw))
   if (name==='semantic') assert.equal(now.d,freshState.d,'changed game must match independent fresh input run')
