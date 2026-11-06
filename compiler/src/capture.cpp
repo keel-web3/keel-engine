@@ -18,6 +18,7 @@
 #include "lower_ts.hpp"
 #include "project_file.hpp"
 #include "states.hpp"
+#include "target.hpp"
 #include "target_tools.hpp"
 #include "targets.hpp"
 #include "tiles16.hpp"
@@ -228,6 +229,19 @@ struct Temp {
       fs::remove_all(path, ec);
   }
 };
+struct ScopedEnv {
+  std::string name, before;
+  bool had = false, changed = false;
+  ScopedEnv(const char* key, const char* value) : name(key) {
+    if (const char* old = std::getenv(key)) { had = true; before = old; }
+    changed = setenv(key, value, 1) == 0;
+  }
+  ~ScopedEnv() {
+    if (!changed) return;
+    if (had) setenv(name.c_str(), before.c_str(), 1);
+    else unsetenv(name.c_str());
+  }
+};
 }  // namespace
 int run_capture(int argc, char** argv) {
   bool recording = std::string(argv[1]) == "record", json = false, exact = false;
@@ -314,12 +328,22 @@ int run_capture(int argc, char** argv) {
   const std::string target = opts.count("--target") ? opts["--target"] : "native";
   const bool browser = target == "browser" || target == "web";
   const bool ares = target == "nes" || target == "sms" || target == "gg";
+  const bool mobile = target == "ios" || target == "android";
+  const TargetProfile* desktop_profile = target_list().find(target);
+  const bool desktop = target == "mac" || target == "steam-linux" ||
+                       (desktop_profile && desktop_profile->builder == "cmake-native" &&
+                        (desktop_profile->tester == "native" || desktop_profile->tester == "mac-app" ||
+                         desktop_profile->tester == "windows-pc") && desktop_profile->facts.str("draws") == "gpu-modern");
+  if (desktop && !desktop_profile)
+    return fail("target profile is not installed: " + target, "build");
+  if (desktop && desktop_profile->builder == "none")
+    return fail("target profile has no build backend: " + target, "build");
   const bool tester_route = target == "gb" || target == "gbc" || target == "gba" || target == "md" ||
                             target == "snes" || target == "n64" || target == "ds" || target == "ps1" || target == "psp" ||
                             target == "gamecube" || target == "wii" || target == "3ds" || target == "new3ds" || target == "dreamcast" ||
                             target == "wiiu" || target == "ps3" || target == "ps2" || target == "xbox" || target == "xbox360";
-  if (target != "native" && !browser && !ares && !tester_route)
-    return fail("unsupported capture target: " + target + "; known targets are native, browser, web, nes, sms, gg, gb, gbc, gba, md, snes, n64, ds, ps1, psp, gamecube, wii, 3ds, new3ds, dreamcast, wiiu, ps3, ps2, xbox and xbox360");
+  if (target != "native" && !browser && !ares && !tester_route && !desktop && !mobile)
+    return fail("unsupported capture target: " + target + "; see molten targets for installed profiles");
   if (browser && exact)
     return fail("browser exact capture is not supported");
   if (browser && (opts.count("--tape") || opts.count("--replay")))
@@ -334,6 +358,20 @@ int run_capture(int argc, char** argv) {
     return fail("ares camera and object capture are not supported");
   if (ares && opts.count("--seed") && !opts.count("--input"))
     return fail("ares seed overrides require a matching scripted input");
+  if (mobile && exact)
+    return fail("exact capture is not supported by mobile App capture");
+  if (mobile && (opts.count("--tape") || opts.count("--replay")))
+    return fail("mobile play tape capture is not supported");
+  if (mobile && (opts.count("--camera") || opts.count("--object")))
+    return fail("mobile camera and object capture are not supported");
+  if (mobile && opts.count("--seed"))
+    return fail("mobile capture does not support a seed override; input carries its own seed");
+  if (mobile) {
+    const char* jobs = std::getenv("KEEL_JOBS");
+    long long count = 0;
+    if (jobs && *jobs && (!integer(jobs, count, 256) || !count))
+      return fail("invalid KEEL_JOBS");
+  }
   if (tester_route && exact)
     return fail("exact capture is not proven for this tester");
   if (tester_route && opts.count("--seed"))
@@ -423,6 +461,10 @@ int run_capture(int argc, char** argv) {
   answer.set("height") = json_number(h);
   // Scripted inputs carry their own seed unless the caller explicitly chooses one.
   if (opts.count("--input")) {
+    if (mobile) {
+      const auto bytes = fs::file_size(opts["--input"], ec);
+      if (ec || bytes > 8 * 1024 * 1024) return fail("mobile input is missing or exceeds 8 MiB");
+    }
     bool ok = false;
     std::string text = read_file(opts["--input"], &ok);
     JsonValue input;
@@ -436,7 +478,7 @@ int run_capture(int argc, char** argv) {
       return fail("input and requested seeds differ");
     if (ares && (input.str("entry").empty() || input.str("target") != target))
       return fail("ares input must name this entry and target");
-    if ((browser || ares) && !input.str("entry").empty()) {
+    if ((browser || ares || mobile) && !input.str("entry").empty()) {
       fs::path named = input.str("entry");
       if (named.is_relative())
         named = fs::absolute(opts["--input"]).parent_path() / named;
@@ -469,7 +511,9 @@ int run_capture(int argc, char** argv) {
   }
   JsonValue request = object();
   request.set("entry") = json_text(source.string());
-  request.set("target") = json_text(target);
+  // The App reference host accepts its own native route; the selected profile
+  // is applied to the generated source and restored in the public summary.
+  request.set("target") = json_text(desktop ? "native" : target);
   request.set("exact") = boolean(exact);
   if (!(tester_route && auto_size)) {
     request.set("width") = json_number(w);
@@ -636,6 +680,44 @@ int run_capture(int argc, char** argv) {
     request.set("tester") = json_text(tester.string());
     request.set("scratch") = json_text(tempdir.path.string());
     host = dispatcher;
+  } else if (mobile) {
+    ScopedEnv capture_env("KEEL_MOBILE_CAPTURE_BUILD", "1");
+    if (!capture_env.changed) return fail("cannot configure mobile capture build", "build");
+    ScopedEnv build_tmp("TMPDIR", tempdir.path.c_str());
+    if (!build_tmp.changed) return fail("cannot scope mobile build temporary files", "build");
+    const TargetList& list = target_list();
+    const TargetProfile* profile = list.find(target);
+    if (!profile)
+      return fail("mobile target profile is not installed: " + target, "build");
+    const Pack* pack = list.pack_of(*profile);
+    const Builder* builder = builder_for(*profile, pack);
+    std::string why;
+    if (!builder || !builder->ready(*profile, pack, why))
+      return fail("mobile build prerequisites are unavailable: " + (why.empty() ? target : why), "build");
+    Args build;
+    build.plain.push_back(source.string());
+    build.target = target;
+    build.out = generated.string();
+    build.json = true;
+    build.opts["mobile-capture"] = "1";
+    if (opts.count("--input")) build.opts["replay"] = fs::absolute(opts["--input"]).string();
+    int code = 0;
+    std::string diagnostics;
+    KeepActive keep_target;
+    set_active_build(profile->cls, profile->id);
+    if (!capture_build_output([&] { return run_build_target(build); }, code, diagnostics))
+      return fail("cannot collect mobile build diagnostics", "build");
+    JsonValue built;
+    if (!parse_json(diagnostics, built) || code) {
+      if (const JsonValue* list = built.find("diagnostics")) answer.set("diagnostics") = *list;
+      return fail("could not build the requested mobile App", "build");
+    }
+    fs::path artifact = fs::absolute(built.str("rom"), ec);
+    if (ec || !fs::exists(artifact)) return fail("mobile build did not return an App", "build");
+    request.set("artifact") = json_text(artifact.string());
+    request.set("scratch") = json_text(tempdir.path.string());
+    host = fs::path(engine_folder()) / "compiler/testers/mobile/capture.mjs";
+    if (!fs::is_regular_file(host)) return fail("mobile capture runner is not installed", "host");
   } else if (ares) {
     const TargetProfile* profile = target_list().find(target);
     if (!profile)
@@ -711,6 +793,9 @@ int run_capture(int argc, char** argv) {
       return fail("cannot write browser capture page");
     host = chrome / "capture.mjs";
   } else {
+    KeepActive keep_target;
+    if (desktop)
+      set_active_build(desktop_profile->cls, desktop_profile->id);
     Slice slice;
     std::map<std::string, std::string> files;
     int slice_code = 0;
@@ -771,8 +856,9 @@ int run_capture(int argc, char** argv) {
   if (!write_file(req, write_json(request)))
     return fail("cannot write capture request");
   int status = 0;
-  std::string command = browser                  ? "node " + shell_quote(host.string()) + " " + shell_quote(generated.string())
-                        : (ares || tester_route) ? "node " + shell_quote(host.string())
+  std::string command = mobile                   ? "exec node " + shell_quote(host.string())
+                        : browser                ? "node " + shell_quote(host.string()) + " " + shell_quote(generated.string())
+                        : (ares || tester_route || mobile) ? "node " + shell_quote(host.string())
                                                  : shell_quote(host.string());
   std::string log = run_shell(command + " " + shell_quote(req.string()) + " " + shell_quote(summary.string()) + " 2>&1", status);
   if (!log.empty())
@@ -838,6 +924,11 @@ int run_capture(int argc, char** argv) {
     got.set("sizeSource") = json_text("tester-native");
   if (target == "dreamcast")
     got.set("romBuild") = json_text("capture-debug-prefix-mapped");
+  if (desktop) {
+    got.set("target") = json_text(target);
+    got.set("route") = json_text("desktop-app-reference");
+    got.set("profile") = json_text(desktop_profile->id);
+  }
   answer = got;
   if (recording) {
     fs::path clip = output / "record.apng";

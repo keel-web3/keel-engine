@@ -1,0 +1,22 @@
+module capture.profile
+
+event begin { seed: u32 }
+
+kind A {
+  tier core
+  key id: u32
+  var heat: i32 = 0
+  rule cool {
+    heat = heat - 1
+  }
+}
+
+state game {
+  on begin(e) {
+    spawn A { id: 0 }
+  }
+}
+
+target where bits >= 64 {
+  fix A.rule.cool = heat - 2
+}

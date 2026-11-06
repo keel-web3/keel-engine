@@ -59,7 +59,7 @@ long long bytes_in(const fs::path& dir) {
 int ios_compile(const std::string& out_dir, const std::string& entry, const TargetProfile&, const Pack*, Compiled& c, const Args& a) {
   fs::path out = fs::absolute(out_dir);
   fs::path tree = out / "build";  // KEEL_IOS_BUILD keeps one native tree across builds.
-  if (const char* keep = std::getenv("KEEL_IOS_BUILD"); keep != nullptr && *keep != 0) tree = fs::absolute(keep);
+  if (const char* keep = std::getenv("KEEL_IOS_BUILD"); keep != nullptr && *keep != 0 && a.opt("mobile-capture") != "1") tree = fs::absolute(keep);
   fs::path source = tree / "source";
   std::error_code ec;
   fs::create_directories(source, ec);
@@ -72,7 +72,7 @@ int ios_compile(const std::string& out_dir, const std::string& entry, const Targ
 
   setenv("MOLTEN_RUN_SOURCE", source.c_str(), 1);
   Slice slice;
-  int code = build_slice(entry, a.json, slice);
+  int code = build_slice(entry, a.json, slice, false, a.opt("mobile-capture") == "1");
   unsetenv("MOLTEN_RUN_SOURCE");
   if (code != -1) return code;
 
@@ -86,13 +86,16 @@ int ios_compile(const std::string& out_dir, const std::string& entry, const Targ
   };
   const std::string common = " -G Ninja -DCMAKE_BUILD_TYPE=Release -DKEEL_BUILD_TESTS=OFF -DKEEL_BUILD_GPU=ON -DKEEL_APP_GLUE=" + shell_quote(glue.string()) + " -DKEEL_APP_SOURCE=" + shell_quote(source.string()) +
                              " -DKEEL_PRIVATE_DIR=" + shell_quote(private_folder());  // always, as on desktop: it's a cache path
+  const std::string mobile_capture = a.opt("mobile-capture") == "1" ? " -DKEEL_MOBILE_CAPTURE=ON" : "";
+  const char* jobs = std::getenv("KEEL_JOBS");
+  const std::string capture_jobs = mobile_capture.empty() ? "" : " -j " + shell_quote(jobs && *jobs ? jobs : "2");
 
   // The build machine's half: every shader the game asks for, on a Gfx that draws nothing.
   fs::path host = tree / "host", programs = tree / "programs.json", replay_file = tree / "capture.replay.json";
   if (!a.opt("replay").empty()) fs::copy_file(a.opt("replay"), replay_file, fs::copy_options::overwrite_existing, ec);
   else std::ofstream(replay_file, std::ios::binary) << "";
   if (!step("the shader capture wouldn't configure", "cmake -S " + shell_quote(native.string()) + " -B " + shell_quote(host.string()) + common + " -DKEEL_GPU_SDL=OFF -DKEEL_APP_CAPTURE=ON")) return 1;
-  if (!step("the shader capture wouldn't build", "ninja -C " + shell_quote(host.string()) + " keel_app_capture")) return 1;
+  if (!step("the shader capture wouldn't build", "ninja" + capture_jobs + " -C " + shell_quote(host.string()) + " keel_app_capture")) return 1;
   if (!step("the shader capture failed", "cd " + shell_quote(tree.string()) + " && " + shell_quote((host / "platform/ios/keel_app_capture").string()) + " " + shell_quote(replay_file.string()) + " " + shell_quote(programs.string()))) return 1;
   if (!step("a shader wouldn't compile ahead", "node " + shell_quote((native / "platform/ios/tools/ahead-shaders.mjs").string()) + " " + shell_quote(programs.string()) + " " + shell_quote((tree / "ahead.inc").string()))) return 1;
 
@@ -101,8 +104,8 @@ int ios_compile(const std::string& out_dir, const std::string& entry, const Targ
   int status = 0;
   std::string sdk = run_shell("xcrun --sdk iphonesimulator --show-sdk-path", status);
   while (!sdk.empty() && (sdk.back() == '\n' || sdk.back() == '\r')) sdk.pop_back();
-  if (!step("the app wouldn't configure", "cmake -S " + shell_quote(native.string()) + " -B " + shell_quote(sim.string()) + common + " -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=" + shell_quote(sdk) + " -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DKEEL_SDL_SOURCE=" + shell_quote(sdl_source()) + " -DKEEL_APP_AHEAD_DIR=" + shell_quote(tree.string()))) return 1;
-  if (!step("the app wouldn't build", "ninja -C " + shell_quote(sim.string()) + " keel_app")) return 1;
+  if (!step("the app wouldn't configure", "cmake -S " + shell_quote(native.string()) + " -B " + shell_quote(sim.string()) + common + mobile_capture + " -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=" + shell_quote(sdk) + " -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DKEEL_SDL_SOURCE=" + shell_quote(sdl_source()) + " -DKEEL_APP_AHEAD_DIR=" + shell_quote(tree.string()))) return 1;
+  if (!step("the app wouldn't build", "ninja" + capture_jobs + " -C " + shell_quote(sim.string()) + " keel_app")) return 1;
 
   fs::path app = out / "KEEL.app";
   fs::remove_all(app, ec);
