@@ -142,7 +142,7 @@ int run_behaviours(const Args& a) {
     for(const LJ& a:get(root,"behaviours").items){
       const std::string context=mol_behaviour::context(a);
       bool matches=item.first.message.find(context)!=std::string::npos;
-      if(!matches)for(const auto& other:problems)if(other.first.code==Code::MOL1602 && other.second==item.second && other.first.span.line==item.first.span.line && other.first.message.find(context)!=std::string::npos)matches=true;
+      if(!matches && item.first.code!=Code::MOL1602 && item.first.code!=Code::MOL1603)for(const auto& other:problems)if(other.first.code==Code::MOL1602 && other.second==item.second && other.first.span.line==item.first.span.line && other.first.message.find(context)!=std::string::npos)matches=true;
       if(matches)owners.push_back(&a);
     }
     auto add=[&](const LJ* owner){LJ row;std::string error;parse_lj(diagnostic_json(item.first,item.second,"error"),row,error);put(row,"owner",owner?get(*owner,"owner"):LJ{});put(row,"attachmentId",owner?get(*owner,"id"):LJ{});diagnostics.push_back(std::move(row));};

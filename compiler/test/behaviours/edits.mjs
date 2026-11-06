@@ -111,6 +111,8 @@ export default async function edits({ root, game, entry, level, run, parse, chec
     check(`behaviour schema: broken ${name} keeps SAME versioned schema and available metadata`, result?.schema === 'molten-behaviours@1' && result.canPlay === false && result.ok === false && result.attachments.length === 2 && result.modules.length > 0 && result.behaviours.some((b) => b.module === 'behaviours.booster'), JSON.stringify(result))
     if (name === 'parser') check('behaviour schema: partial parser metadata keeps the actual written type unresolved', result.behaviours.find((b) => b.table === 'Booster').fields.some((f) => f.writtenType === 'Mode' && f.type.kind === 'unresolved'))
     check(`behaviour schema: broken ${name} has original base code/line and structured object`, result?.diagnostics?.some((d) => d.code === code && d.file === base && d.span.line === line && d.owner?.kind === 'Ship' && d.owner.key === 0 && d.attachmentId === 17), JSON.stringify(result))
+    const contextual = result?.diagnostics?.filter((d) => d.code === 'MOL1602') ?? []
+    check(`behaviour schema: broken ${name} context names its own attachment`, contextual.length > 0 && contextual.every((d) => d.message.includes(`${d.owner?.kind}#${d.owner?.key} attachment ${d.attachmentId} (`)), JSON.stringify(contextual))
     check(`behaviour schema: check/build refuse the same broken ${name} code`, parse(run('check', entry, '--json'))?.diagnostics?.some((d) => d.code === code) && parse(run('build', '--target', 'cpp', entry, '-o', join(root, 'broken-schema-build'), '--json'))?.diagnostics?.some((d) => d.code === code))
     writeFileSync(base, source)
   }
