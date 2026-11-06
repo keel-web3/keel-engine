@@ -106,10 +106,14 @@ Decl* Checker::face_key(Decl& face) {
   return nullptr;
 }
 
-// Each module's build holds the faces it declares, so a face is joined and read where it's declared.
-bool Checker::face_here(Decl& face, const Span& at) {
+// Joins publish in the owning module. A behaviour may read an imported owner's existing snapshot.
+bool Checker::face_here(Decl& face, const Span& at, bool read_only) {
   auto here = file_module_.find(at.file);
-  if (here == file_module_.end() || decl_home_[&face] == here->second) return true;
+  Module* owner = here == file_module_.end() ? nullptr : here->second;
+  // An inherited join still belongs to the actual kind, not the source span it was cloned from.
+  if (!read_only && c_.owner != nullptr) owner = decl_home_[c_.owner];
+  if (owner == nullptr || decl_home_[&face] == owner) return true;
+  if (read_only && c_.owner != nullptr && c_.owner->behaviour) return true;
   d_.add(Code::MOL0432, at, "face `" + face.name + "` is in " + decl_home_[&face]->name + ": a face is joined and read in its own module");
   return false;
 }

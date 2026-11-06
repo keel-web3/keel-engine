@@ -1,0 +1,33 @@
+module behaviours.model
+
+type Mode = idle | boost
+
+type Colour {
+  r: u8
+  g: u8
+  b: u8
+  a: u8
+}
+
+type ObjectRef {
+  kind: text
+  key: u32
+}
+
+event pulse { amount: num }
+event tune { power: num }
+
+face Owners {
+  energy: num
+}
+
+kind Ship {
+  key id: u32
+  in at: Vec3
+  var energy: num = 0
+  join Owners { energy }
+
+  on pulse(p) {
+    energy = energy + p.amount
+  }
+}

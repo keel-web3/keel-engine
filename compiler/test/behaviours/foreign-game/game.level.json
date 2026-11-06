@@ -1,0 +1,92 @@
+{
+  "schema": "molten-level@1",
+  "size": [
+    32,
+    24
+  ],
+  "seed": 7,
+  "things": [
+    {
+      "kind": "Ship",
+      "key": 0,
+      "at": [
+        -4,
+        2,
+        -7
+      ]
+    },
+    {
+      "kind": "Other",
+      "key": 99
+    }
+  ],
+  "gens": [
+    {
+      "id": "fleet",
+      "gen": "Ship",
+      "seed": 19,
+      "count": 2,
+      "key": 1,
+      "at": [
+        -12,
+        -3,
+        8
+      ],
+      "radius": 4,
+      "apart": 1,
+      "params": {},
+      "locked": [
+        {
+          "key": 1,
+          "at": [
+            -8,
+            3,
+            5
+          ],
+          "fields": {}
+        }
+      ]
+    }
+  ],
+  "behaviours": [
+    {
+      "schema": "molten-behaviour@1",
+      "id": 41,
+      "behaviour": "behaviours.booster.Booster",
+      "owner": {
+        "kind": "Ship",
+        "key": 1
+      },
+      "fields": {}
+    },
+    {
+      "schema": "molten-behaviour@1",
+      "id": 17,
+      "behaviour": "behaviours.booster.Booster",
+      "owner": {
+        "kind": "Ship",
+        "key": 0
+      },
+      "fields": {
+        "power": 3,
+        "label": "override",
+        "offset": [
+          -9,
+          4,
+          -12
+        ],
+        "colour": {
+          "r": 10,
+          "g": 20,
+          "b": 30,
+          "a": 255
+        },
+        "target": {
+          "kind": "Ship",
+          "key": 1
+        },
+        "mode": "idle"
+      }
+    }
+  ]
+}

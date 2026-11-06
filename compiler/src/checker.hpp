@@ -55,7 +55,7 @@ class Checker {
   Decl* any_named(const NameTable& table, const std::string& name) const;
   bool uses_module(Module& from, Module& home) const;
   Decl* face_key(Decl& face);                     // The key of the kind that joins this face, as the lowerings find it.
-  bool face_here(Decl& face, const Span& at);     // A face is joined and read in its own module: MOL0432 if not.
+  bool face_here(Decl& face, const Span& at, bool read_only = false);  // Only behaviour expression reads may import a face; joins stay owned.
   const Type* resolve(const TypeRef& ref);
   const Type* param_type(Param& p);
   const Type* decl_type(Decl& d);
