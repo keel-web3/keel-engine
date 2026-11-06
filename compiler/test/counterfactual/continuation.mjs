@@ -21,6 +21,11 @@ const run=async(app,args,n)=>{const result=json(await say(app,`engine ${JSON.str
 const args={schema:'keel-counterfactual-request@1',tape:join(first,'original.tape'),tapeSha256:sha(original),oldSource:old.source,oldRender:old.render,newSource:newId.source,newRender:newId.render,levelSha256:build.levelSha256,tick:215,pause:false}
 const receipt={schema:'counterfactual-continuation@1',sourceTapeSha256:sha(original)}
 try {
+ const guard=await openApp('guards'); const guardBefore=await say(guard,'d',/^tick /)
+ const sourceTapeReply=await say(guard,`l ${args.tape}`,/^Couldn't open the tape/);assert.match(sourceTapeReply,/source digest/)
+ const renderTapePath=join(out,'tape-bad-render.tape');writeFileSync(renderTapePath,original.toString().replace(/^source .*$/m,`source ${newId.source}`).replace(/^render .*$/m,`render ${'0'.repeat(64)}`))
+ const renderTapeReply=await say(guard,`l ${renderTapePath}`,/^Couldn't open the tape/);assert.match(renderTapeReply,/render source digest/);assert.equal(await say(guard,'d',/^tick /),guardBefore)
+ receipt.tapeRefusals={source:sourceTapeReply,render:renderTapeReply}
  const early=await openApp('earlier')
  const earlyResult=await run(early,{...args,tick:50,pause:true},0)
  assert.equal(earlyResult.ok,true,JSON.stringify(earlyResult));assert.equal(earlyResult.result.tick,50);assert.equal(earlyResult.result.paused,true)
