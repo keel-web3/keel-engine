@@ -122,7 +122,7 @@
           }
         },
         {
-          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(?:(stub)\\s+)?(kind|face|screen|type|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "^\\s*((?:(?:\\bcore|\\bfaithful|\\bclose|\\bloose|\\bextra)\\s+)?(?:\\bneed\\s+)?)(?:(stub)\\s+)?(kind|behaviour|face|screen|type|state)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.modifier.level.molten"
