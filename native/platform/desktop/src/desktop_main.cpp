@@ -53,6 +53,9 @@
 #include "editor_view.hpp"
 #ifdef KEEL_APP_PLAY_TAPES
 #include "play_tape_io.hpp"
+#if !defined(_WIN32)
+#include "replay_export.hpp"
+#endif
 #include "keel/json.hpp"
 #include "keel/platform/atomic_file.hpp"
 #if defined(_WIN32)
@@ -937,6 +940,13 @@ int main(int argc, char** argv) {
     if (force_level && !saved.has_level && built_level_available) { saved.level = built_level; saved.has_level = true; }
     return keel_tape::write(saved, metadata);
   };
+  const auto input_contract = [&]() {
+    std::string bytes = "keel-physical-pad@1\n" KEEL_CAPTURE_RENDER_IDENTITY "\n";
+    bytes += std::getenv("KEEL_NO_REPLAY") != nullptr ? "manual\n" : "replay\n";
+    for (const TouchButton& b : app->buttons())
+      bytes += std::to_string(b.bit) + " " + keel_tape::hex(b.key) + " " + keel_tape::hex(b.pad) + " " + keel_tape::hex(b.label) + "\n";
+    return keel::sha256_hex(bytes);
+  };
   const auto save_tape = [&](const std::string& file) -> std::string {
     if (!recording) return "recording is off, so there's no tape: `record on` keeps one";
     if (tape_from > 0) return "it starts at tick " + std::to_string(tape_from) + ", where recording came on, and a tape plays from tick 0: g 0 with recording on records one";
@@ -1594,18 +1604,14 @@ int main(int argc, char** argv) {
           else if (args.fields.size() == 2) {
             const std::string file = args.at("tape").text;
             if (file.empty() || !fs::path(file).is_absolute()) error = "tape must be an absolute path";
+            else if (!editor->paused()) error = "the accepted app must be paused before export";
             else if (!recording || tape_from != 0) error = "the current session has no complete recording from tick 0";
             else {
-              std::error_code ec;
-              const auto size = fs::file_size(file, ec);
-              if (ec || size > keel_tape::max_bytes * 3) error = "tape cannot be read or exceeds its size limit";
-              else {
-                std::ifstream in(file, std::ios::binary);
-                std::string text(std::size_t(size), '\0');
-                if (!in || (size && !in.read(text.data(), std::streamsize(size))) || in.peek() != std::char_traits<char>::eof() || in.bad()) error = "tape cannot be read or changed while reading";
-                else if (text != tape_text((long long)tape.size(), true)) error = "tape bytes are not the current session's saved recording";
-                else tape_hash = keel::sha256_hex(text);
-              }
+              const std::string text = tape_text((long long)tape.size(), true, true);
+              keel_tape::Tape checked; std::istringstream in(text);
+              if (const std::string why = keel_tape::read(in, checked); !why.empty()) error = why;
+              else if (const std::string why = replay_export(file, text); !why.empty()) error = "could not export a new recording: " + why;
+              else tape_hash = keel::sha256_hex(text);
             }
           }
           if (!error.empty()) {
@@ -1619,8 +1625,8 @@ int main(int argc, char** argv) {
             for (const auto& [key, value] : current) tunes_json += (tunes_json.empty() ? "" : ",") + std::string("{\"key\":") + J::quote(key) + ",\"value\":" + J::quote(value) + "}";
             const std::string& level = has_level_edit ? level_edit : built_level;
             const bool proven = history_proof && current.empty() && !has_level_edit;
-            std::printf("engine {\"schema\":\"keel-replay-session-response@1\",\"command\":\"engine.replaySession\",\"run\":%s,\"ok\":true,\"result\":{\"schema\":\"keel-replay-session@1\",\"tick\":%lld,\"paused\":%s,\"source\":%s,\"render\":%s,\"startSha256\":%s,\"levelSha256\":%s,\"seed\":%s,\"tunings\":[%s],\"proof\":%s,\"tapeSha256\":%s}}\n",
-                        run_json.c_str(), at, editor->paused() ? "true" : "false", J::quote(keel_tune_source()).c_str(), J::quote(KEEL_CAPTURE_RENDER_IDENTITY).c_str(), J::quote(keel::sha256_hex(start_inputs)).c_str(), J::quote(keel::sha256_hex(level)).c_str(), seed.c_str(), tunes_json.c_str(), proven ? "true" : "false", tape_hash.empty() ? "null" : J::quote(tape_hash).c_str());
+            std::printf("engine {\"schema\":\"keel-replay-session-response@1\",\"command\":\"engine.replaySession\",\"run\":%s,\"ok\":true,\"result\":{\"schema\":\"keel-replay-session@1\",\"tick\":%lld,\"prefixBoundary\":%zu,\"startMode\":%s,\"paused\":%s,\"source\":%s,\"render\":%s,\"startSha256\":%s,\"levelSha256\":%s,\"seed\":%s,\"tunings\":[%s],\"inputContract\":%s,\"proof\":%s,\"tapeSha256\":%s}}\n",
+                        run_json.c_str(), at, tape.size(), J::quote(std::getenv("KEEL_NO_REPLAY") != nullptr ? "manual" : "replay").c_str(), editor->paused() ? "true" : "false", J::quote(keel_tune_source()).c_str(), J::quote(KEEL_CAPTURE_RENDER_IDENTITY).c_str(), J::quote(keel::sha256_hex(start_inputs)).c_str(), J::quote(keel::sha256_hex(level)).c_str(), seed.c_str(), tunes_json.c_str(), J::quote(input_contract()).c_str(), proven ? "true" : "false", tape_hash.empty() ? "null" : J::quote(tape_hash).c_str());
           }
           std::fflush(stdout);
           continue;
@@ -1639,17 +1645,19 @@ int main(int argc, char** argv) {
             reply(false, "\"error\":" + J::quote(why) + ",\"candidateDiscardRequired\":" + (mutated ? "true" : "false"));
           };
           const auto execute = [&]() -> std::string {
-            if (request.kind != J::Obj || request.fields.size() != 3 || run_json == "null" || args.kind != J::Obj || args.fields.size() != 10) return "request must contain command, run and exactly ten args";
+            if (request.kind != J::Obj || request.fields.size() != 3 || run_json == "null" || args.kind != J::Obj || args.fields.size() != 11) return "request must contain command, run and exactly eleven args";
             const auto string = [&](const char* key) { const J& v = args.at(key); return v.kind == J::Str ? v.text : std::string(); };
             if (string("schema") != "keel-counterfactual-request@1") return "unsupported request schema";
-            const std::string file = string("tape"), expected_hash = string("tapeSha256"), old_source = string("oldSource"), old_render = string("oldRender"), new_source = string("newSource"), new_render = string("newRender"), level_hash = string("levelSha256");
+            const std::string file = string("tape"), expected_hash = string("tapeSha256"), old_source = string("oldSource"), old_render = string("oldRender"), new_source = string("newSource"), new_render = string("newRender"), level_hash = string("levelSha256"), input_hash = string("inputContract");
             if (file.empty() || !fs::path(file).is_absolute()) return "tape must be an absolute path";
-            for (const std::string* h : {&expected_hash, &old_source, &old_render, &new_source, &new_render, &level_hash}) if (!keel_tape::digest(*h)) return "identities must be 64 lowercase hexadecimal characters";
+            for (const std::string* h : {&expected_hash, &old_source, &old_render, &new_source, &new_render, &level_hash, &input_hash}) if (!keel_tape::digest(*h)) return "identities must be 64 lowercase hexadecimal characters";
             const J& tick = args.at("tick"), &pause = args.at("pause");
             if (tick.kind != J::Num || !std::isfinite(tick.num) || tick.num < 0 || tick.num > keel_tape::max_ticks || std::floor(tick.num) != tick.num) return "tick must be a whole number within the tape limit";
             if (pause.kind != J::Bool) return "pause must be a boolean";
             if (editing || !editor->paused() || at != 0 || !tape.empty() || tape_from != 0 || retune || has_level_edit || !played.empty() || *keel_tunings() != 0) return "candidate must be fresh, paused and unedited at tick 0";
             if (new_source != keel_tune_source() || new_render != KEEL_CAPTURE_RENDER_IDENTITY) return "candidate source or render identity does not match the request";
+            if (input_hash != input_contract()) return "physical input contract differs from the accepted app";
+            if (start_inputs != built_start_inputs) return "candidate actual start was changed after launch";
             if (!built_level_available || keel::sha256_hex(built_level) != level_hash) return "candidate built level is missing or differs from the accepted level";
             std::error_code ec;
             const auto size = fs::file_size(file, ec);
@@ -1663,9 +1671,11 @@ int main(int argc, char** argv) {
             std::istringstream contents(text);
             if (const std::string why = keel_tape::read(contents, got); !why.empty()) return why;
             if (got.source != old_source || got.render.empty() || got.render != old_render) return "tape source or render provenance does not match the trusted request";
+            if (old_render != new_render) return "native render identity differs from the accepted app";
             if (!got.has_start || got.start != start_inputs) return "tape frame-zero inputs are missing or differ from the candidate's actual start";
             if (std::to_string(got.seed) != run_seed()) return "tape seed differs from the candidate";
-            if (got.has_level && got.level != built_level) return "tape effective level differs from the candidate";
+            if (!got.has_level || got.level != built_level) return "tape effective level is missing or differs from the candidate";
+            if (got.start != "[]") return "nonempty frame-zero inputs are not supported";
             const long long target = static_cast<long long>(tick.num);
             if (target > static_cast<long long>(got.pads.size())) return "requested tick is beyond the recorded input";
             if (got.taps.count(target)) return "a tap at the target tick cannot be imported unambiguously";
@@ -1681,14 +1691,16 @@ int main(int argc, char** argv) {
             got.pads.resize(std::size_t(target));
             got.taps.erase(got.taps.lower_bound(target), got.taps.end());
             got.proof = false;
-            const std::string prefix_hash = keel::sha256_hex(keel_tape::write(got, false));
+            const std::string prefix_hash = keel::sha256_hex(std::string("keel-counterfactual-prefix@1\n") + input_hash + "\n" + keel_tape::write(got, false));
             mutated = true;
             recording = true;
             drop_tape();
             tape = std::move(got.pads); tape_taps = std::move(got.taps); history_proof = false; history_tunings = got.tunes;
             restart();
             if (!app || !app->error().empty()) return "candidate fresh start failed: " + (app ? app->error() : std::string("no app"));
+            if (input_contract() != input_hash) return "candidate physical input contract changed after fresh start";
             if (const std::string why = go_to(target); !why.empty()) return "candidate re-simulation failed: " + why;
+            if (!app || !app->error().empty()) return "candidate re-simulation failed: " + (app ? app->error() : std::string("no app"));
             std::string digest;
             try { digest = keel::json::parse(app->done_line())["digest"].as_string(); } catch (const keel::json::Error&) { return "candidate did not report a digest"; }
             if (digest.empty()) return "candidate did not report a digest";

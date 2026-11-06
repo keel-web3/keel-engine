@@ -1,69 +1,32 @@
 # Counterfactual input re-simulation
 
-This is an editor-link operation on a newly launched candidate App. Keep the
-accepted App and its original tape until the candidate acknowledges success.
+This editor-link protocol resimulates recorded physical input on a separate fresh candidate App. It does not prove that changed code reproduces the old world. Core owns both processes and pins each response to its current project, revision and run. No key or signing is involved: producer identity comes from that owned link and Core's retained receipt, not from a freely supplied file hash.
 
-## Read-only session descriptor
-
-Send either line to the relevant actual App (one JSON object per line):
+## Describe and export
 
 ```
-engine {"command":"engine.replaySession","run":1,"args":{"schema":"keel-replay-session-request@1"}}
-engine {"command":"engine.replaySession","run":2,"args":{"schema":"keel-replay-session-request@1","tape":"/absolute/path/session.tape"}}
+engine {"command":"engine.replaySession","run":1,"args":{"schema":"keel-replay-session-request@1","tape":"/absolute/new/session.tape"}}
+engine {"command":"engine.replaySession","run":2,"args":{"schema":"keel-replay-session-request@1"}}
 ```
 
-The `keel-replay-session-response@1` reply has `ok` and, on success, a
-`keel-replay-session@1` result with actual `tick`, `paused`, `source`,
-`render`, `startSha256`, effective `levelSha256`, `seed`, applied `tunings`
-(array of `{key,value}`), `proof`, and `tapeSha256` or null. The level and
-start hashes are over the App's own bytes; manual Play's actual `[]` start is
-not the unused compiled replay cue. When a tape is supplied, the App reads it
-once and requires its exact bytes to equal the current session's canonical
-saved recording; the returned SHA-256 binds those bytes to that App's actual
-identities, start, seed, level and applied tunings. Obtain this descriptor from
-the paused accepted App after `w` and before preparing the replacement.
-Descriptor requests never change the world. Missing identities/level bytes,
-pending edits, or a tape that is not the session's current saved recording are
-refused explicitly. Obtain the candidate's own descriptor from its fresh App.
+The first request is sent to the paused accepted App. It atomically creates a new file, never replaces an existing path, and exports the current tick-zero recording through the ordinary tape writer with the effective level bytes forced into it. Ordinary `w` may omit those bytes and is not the producer export. Preserve any existing recording unchanged. The second request is a read-only candidate descriptor; the export does not change the world either. A complete recording from tick zero, valid identities, actual level bytes and no pending level/tuning edit are required. The versioned `keel-replay-session-response@1` contains `ok` and `result` with `schema:keel-replay-session@1`, `tick`, `prefixBoundary` (recorded pad count), `paused`, `startMode` (`manual` or `replay`), `source`, `render`, `startSha256`, effective `levelSha256`, numeric `seed`, typed `tunings`, `inputContract`, `proof`, and `tapeSha256` (null without export). The export's tape proof may be false because it embeds level bytes even when the live session has proof true.
+
+Core pins the producer receipt and file hash to the accepted run before requesting a candidate. Preserve accepted binary, level, process, frame stream, save directory, IPC and build resources; give the candidate separate instances of each. On refusal, late error, timeout, exit, cancellation, owner/revision change or obsolete ACK, discard the candidate and retain the accepted resources. Commit only a current-owner success ACK at the requested tick, with the expected digest and prefix. The native side does not promise candidate rollback after mutation.
+
+## Candidate preparation and input policy
+
+Launch the candidate in the accepted `startMode`. For manual Play set `KEEL_NO_REPLAY=1` even when the build contains a selected replay cue. If the descriptor's seed differs from the accepted seed, send the ordinary `seed N` command at tick zero, await `Seeded N`, and obtain a new candidate descriptor; verify the seed, mode, actual start, effective level and input contract against the producer before proceeding. A candidate must remain paused, unedited and at tick zero, with actual start equal to its launch start. Ordinary `l` can change the actual start and is not candidate preparation.
+
+`inputContract` is SHA-256 of UTF-8 `keel-physical-pad@1\n`, the native render identity and newline, `manual\n` or `replay\n`, followed by each actual App `buttons()` entry in returned order: decimal bit, space, lowercase hex UTF-8 key, space, hex pad binding, space, hex label, newline. The same native/render identity and contract are required independently of source identity. This conservative policy fixes the desktop pad codec and actual bindings without deriving a contract from edited source text. It permits game logic changes that preserve these inputs; it does not claim the changed game interprets inputs identically. Only exact `[]` initial inputs are supported in v1. Recorded sized taps use the existing draw/tap path; unsized taps or a tap at the target tick are refused. Recorded tunings use the actual typed tuning API and incompatible keys/values are refused; accepted values are retained. The strict parser refuses malformed inputs rather than coercing them.
 
 ## Re-simulate
 
 ```
-engine {"command":"engine.counterfactual","run":3,"args":{"schema":"keel-counterfactual-request@1","tape":"/absolute/path/session.tape","tapeSha256":"<sha256>","oldSource":"<sha256>","oldRender":"<sha256>","newSource":"<sha256>","newRender":"<sha256>","levelSha256":"<sha256>","tick":215,"pause":true}}
+engine {"command":"engine.counterfactual","run":3,"args":{"schema":"keel-counterfactual-request@1","tape":"/absolute/new/session.tape","tapeSha256":"<producer tape sha256>","oldSource":"<producer source>","oldRender":"<producer render>","newSource":"<candidate source>","newRender":"<candidate render>","levelSha256":"<producer effective level sha256>","inputContract":"<producer input contract>","tick":215,"pause":true}}
 ```
 
-The trusted editor uses the bound old descriptor's tape/source/render/level
-hashes and the candidate descriptor's source/render identities. All six hashes
-are lowercase SHA-256 hex. The candidate must be newly started, paused, unedited
-and at tick 0. A refusal before mutation reports `candidateDiscardRequired:false`;
-a failure during re-simulation reports true, and the editor must discard that
-candidate. No rollback of a mutated candidate is promised.
+All identity values are 64 lowercase hex digits from the pinned descriptors. The candidate reads the exported file once, enforces its SHA and strict tape parser, checks old identities and embedded effective level against the pinned producer values, and checks actual candidate source/render, start, seed, level and input contract. The trusted Core must pass the pinned producer values; native cannot distinguish fabricated matching claims from the producer response without that process boundary. The requested tick must fit the recorded pads. Pads before the tick and sized earlier taps run through the real App stepping and draw/tap paths; future input is excluded. No old held tables are restored. Ordinary `l` and `L` retain their exact source/render guards.
 
-The original file is read once, bounded and hashed, and parsed by the ordinary
-strict tape parser. Its source/render must match the trusted old identities;
-both must be present. The candidate's identities must match the requested new
-identities. Its built level must be available and match the trusted effective
-level hash; embedded live-level bytes must also match. Seed and explicitly
-recorded frame-zero inputs must match the candidate's actual fresh start.
-Each recorded tuning is checked through the candidate's ordinary typed
-`keel_tune` path before re-simulation. Unknown keys, invalid values and values
-outside the candidate's permitted range are refused without changing its
-running world. Accepted values, including values equal to the rebuilt source,
-remain recorded in resulting false-proof tapes and state-contained tapes.
+The `keel-counterfactual-response@1` reply has `command`, `run`, `ok` and either an exact `error` with `candidateDiscardRequired`, or a `keel-counterfactual-result@1` with actual `tick`, full `digest`, `paused`, `proof:false`, old/new source/render, `tapeSha256` and `inputPrefixSha256`. A failure after candidate mutation, including a reported App error after stepping, requires discarding it. `pause:false` resumes after the acknowledged tick.
 
-The requested tick must be inside the recorded pad stream. Unsized earlier
-taps and taps at the target tick are refused. Sized earlier taps use the real
-App draw/tap path; pad frames use its ordinary player stepping. Future input is
-not imported. This preserves physical inputs but does not promise changed code
-interprets them identically. Ordinary `l` and `L` source/render guards remain
-unchanged.
-
-Every response has schema `keel-counterfactual-response@1`, the request's
-`command` and `run`, and `ok`. Success has a `keel-counterfactual-result@1`
-result containing actual `tick`, full App `digest`, `paused`, `proof:false`,
-old/new identities, `tapeSha256` and `inputPrefixSha256`. The prefix hash is
-SHA-256 of the canonical metadata-free KEEL tape writer's selected pad/tap
-prefix with seed, start, any level, recorded tunings and `proof false`.
-`pause:false` resumes only after the acknowledged tick. This is a new-source
-counterfactual, never proof of the old result. False-proof status survives
-saving and reloading both tapes and state-contained tapes.
+The prefix hash is SHA-256 of UTF-8 `keel-counterfactual-prefix@1\n`, the lowercase input contract hash, `\n`, then the canonical metadata-free KEEL tape writer output for the consumed pads `[0,T)`, taps strictly before T, seed, exact start bytes, effective level bytes, typed tunings and `proof false`. The writer uses classic locale and its standard float/run encoding. It omits old/new source and render records; the input contract includes native render identity. `proof:false` remains sticky through subsequent `w`, `l`, `S` and `L`; only a genuinely fresh run can discard that history.
