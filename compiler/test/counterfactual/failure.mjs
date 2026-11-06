@@ -12,7 +12,7 @@ const engine=resolve(engineArg),molten=resolve(moltenArg),root=resolve(rootArg),
 const {open}=await import(pathToFileURL(join(engine,'native/platform/desktop/tools/editor_link.mjs')).href)
 const apps=[],receipt={schema:'counterfactual-fault-test@1',compilerSha256:hash(readFileSync(molten)),builds:[],cases:[]}
 mkdirSync(root,{recursive:true})
-const env={...process.env,KEEL_ENGINE:engine,KEEL_JOBS:'2',KEEL_DESKTOP_BUILD:process.env.E4_REPLAY_CACHE||join(root,'build-cache'),TMPDIR:join(root,'tmp'),KEEL_ACTIVITY_DIR:join(root,'activity'),XDG_CONFIG_HOME:join(root,'config'),XDG_CACHE_HOME:join(root,'cache'),KEEL_NO_REPLAY:'1'}
+const env={...process.env,KEEL_ENGINE:engine,KEEL_JOBS:'2',KEEL_DESKTOP_BUILD:process.env.E4_REPLAY_CACHE||join(root,'build-cache'),TMPDIR:join(root,'tmp'),KEEL_ACTIVITY_DIR:join(root,'activity'),XDG_CONFIG_HOME:join(root,'config'),XDG_CACHE_HOME:join(root,'cache'),KEEL_NO_REPLAY:'1',CPLUS_INCLUDE_PATH:join(engine,'native/keel/include')+(process.env.CPLUS_INCLUDE_PATH?':'+process.env.CPLUS_INCLUDE_PATH:'')}
 mkdirSync(env.TMPDIR,{recursive:true})
 const save=()=>writeFileSync(join(root,'result.json'),JSON.stringify(receipt,null,2)+'\n')
 const build=(name,comment)=>{
