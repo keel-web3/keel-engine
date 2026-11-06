@@ -73,7 +73,16 @@ class PlainApp final : public App {
       for (const mol::Json& j : replay_.at("inputs").items) inputs_[j.at("frame").whole()].push_back(&j);
     }
   }
-  std::string error() const override { return ""; }
+#ifdef KEEL_MOBILE_CAPTURE
+  ~PlainApp() override { gfx_.destroy(picture_); }
+#endif
+  std::string error() const override {
+#ifdef KEEL_MOBILE_CAPTURE
+    return error_;
+#else
+    return "";
+#endif
+  }
 #if defined(KEEL_APP_PLAY_TAPES) && defined(MOLTEN_LEVEL_DRAWN)
   bool level_bytes(std::string& out) const override { out = molten_game::level_text(); return true; }
   bool restore_level_bytes(const std::string& text) override { molten_game::level_text() = text; return true; }
@@ -148,11 +157,17 @@ class PlainApp final : public App {
     gens_begin();
     molten_world::draw_gens();
     drawn = gens_.draw(picture_, width, height, editor_ ? editor_camera_ : camera_, &clear);
+#ifdef KEEL_MOBILE_CAPTURE
+    if (!drawn) error_ = "the level generator renderer failed";
+#endif
 #endif
 #ifdef MOLTEN_LEVEL_SHAPES
     shapes_.begin();
     molten_world::draw_shapes();
     drawn = shapes_.draw(picture_, width, height, editor_ ? editor_camera_ : camera_, drawn ? nullptr : &clear);
+#ifdef KEEL_MOBILE_CAPTURE
+    if (!drawn) error_ = "the level shape renderer failed";
+#endif
 #endif
     if (drawn) {
 #ifdef MOLTEN_UI_LAYER
@@ -312,6 +327,9 @@ class PlainApp final : public App {
  private:
   static inline molten_game::Game game_;
   gpu::Gfx& gfx_;
+#ifdef KEEL_MOBILE_CAPTURE
+  std::string error_;
+#endif
   gpu::Texture picture_ = nullptr;
   int width_ = 0, height_ = 0;
   std::string text_, checkpoints_;

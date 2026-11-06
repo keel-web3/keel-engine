@@ -20,6 +20,9 @@
 
 #include "keel/exact/raster.hpp"
 #include "keel/platform/ios.hpp"
+#ifdef KEEL_MOBILE_CAPTURE
+#include "keel/platform/mobile_capture.hpp"
+#endif
 
 using namespace keel::platform;
 namespace gpu = keel::gpu;
@@ -72,12 +75,35 @@ int main(int, char**) {
   const fs::path saves = fs::path(home != nullptr ? home : ".") / "Library" / "Application Support" / "keel-saves";
   std::error_code ec;
   fs::create_directories(documents, ec);
+#ifdef KEEL_MOBILE_CAPTURE
+  const bool capturing = std::getenv("KEEL_MOBILE_CAPTURE") != nullptr && std::string(std::getenv("KEEL_MOBILE_CAPTURE")) == "1";
+  mobile_capture::Receipt capture;
+  capture.target = "ios";
+  const auto env = [](const char* name) -> std::string { const char* v = std::getenv(name); return v != nullptr ? v : ""; };
+#endif
   const auto fail = [&](const std::string& why) {
+#ifdef KEEL_MOBILE_CAPTURE
+    if (capturing) {
+      capture.error = why;
+      std::string write_error;
+      if (!capture.write(documents, write_error)) std::fprintf(stderr, "keel capture receipt: %s\n", write_error.c_str());
+      std::fprintf(stderr, "keel capture: %s\n", why.c_str());
+      return 1;
+    }
+#endif
     std::fprintf(stderr, "keel app: %s\n", why.c_str());
     write_text(documents / "report.json", "{\"type\":\"done\",\"bad\":\"" + why + "\"}\n");
     return 1;
   };
 
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing) {
+    std::string why;
+    if (!mobile_capture::parse(env("KEEL_MOBILE_TICKS"), env("KEEL_MOBILE_WIDTH"), env("KEEL_MOBILE_HEIGHT"), capture.request, why)) return fail(why);
+    for (const char* name : {"KEEL_MOBILE_TAPE", "KEEL_MOBILE_EXACT", "KEEL_MOBILE_CAMERA", "KEEL_MOBILE_OBJECT", "KEEL_MOBILE_SEED"})
+      if (std::getenv(name) != nullptr) return fail(std::string(name) + " is not supported by mobile capture");
+  }
+#endif
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
   if (!SDL_Init(SDL_INIT_VIDEO)) return fail(SDL_GetError());
   SDL_Window* window = SDL_CreateWindow("KEEL", 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_METAL);
@@ -94,6 +120,14 @@ int main(int, char**) {
     std::ifstream in(base + "replay.json", std::ios::binary);
     replay.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing && std::getenv("KEEL_MOBILE_INPUT") != nullptr) {
+    const std::string name = env("KEEL_MOBILE_INPUT");
+    if (!mobile_capture::basename(name)) return fail("input replay must be a basename in Documents");
+    std::string why;
+    if (!mobile_capture::read_input(documents / name, replay, why)) return fail(why);
+  }
+#endif
   TouchPad touch;
   IosPlatform platform(saves.string(), touch);
   Shell shell;
@@ -101,7 +135,49 @@ int main(int, char**) {
   SDL_AddEventWatch(watch, &shell);
   std::unique_ptr<App> app = make_app(*gfx, platform, replay);
   if (!app->error().empty()) return fail(app->error());
+#ifdef KEEL_MOBILE_CAPTURE
+  if (!capturing) shell.app = app.get();
+#else
   shell.app = app.get();
+#endif
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing) {
+    capture.renderer = gfx->renderer();
+    if (app->frame() != 0) capture.error = "the app did not start at tick 0";
+    else if (!replay.empty() && !app->scripted()) capture.error = "the replay cannot start or has no frames";
+    bool running = true;
+    for (long long tick : capture.request.ticks) {
+      while (capture.error.empty() && app->frame() < tick) {
+        if ((app->frame() % 60) == 0) {
+          SDL_Event event;
+          while (SDL_PollEvent(&event)) if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_TERMINATING) running = false;
+          if (!running || shell.away) { capture.error = "the app was interrupted during capture"; break; }
+        }
+        if (!replay.empty() && !app->scripted()) { capture.error = "the replay ends before tick " + std::to_string(tick); break; }
+        const long long before = app->frame();
+        if (replay.empty()) app->step_player(Pad{}); else app->step_script();
+        if (app->frame() != before + 1) capture.error = "the app did not advance one tick";
+      }
+      if (!capture.error.empty()) break;
+      const gpu::Texture picture = app->draw(capture.request.width, capture.request.height, true);
+      if (!app->error().empty()) { capture.error = app->error(); break; }
+      if (!mobile_capture::save_frame(*gfx, picture, documents, capture, tick)) break;
+    }
+    std::string why;
+    const bool wrote = capture.write(documents, why);
+    if (!wrote) std::fprintf(stderr, "keel capture receipt: %s\n", why.c_str());
+    const int code = capture.error.empty() && wrote ? 0 : 1;
+    shell.app = nullptr;
+    SDL_RemoveEventWatch(watch, &shell);
+    app.reset();
+    gfx.reset();
+    SDL_ReleaseWindowFromGPUDevice(device, window);
+    SDL_DestroyGPUDevice(device);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return code;
+  }
+#endif
   touch.set_buttons(app->buttons());
   auto overlay = std::make_unique<TouchOverlay>(*gfx);
   if (!overlay->error.empty()) return fail(overlay->error);

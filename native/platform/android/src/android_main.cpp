@@ -30,6 +30,13 @@
 #include "keel/platform/android.hpp"
 #include "keel/platform/android_game.hpp"
 #include "keel/platform/save.hpp"
+#ifdef KEEL_MOBILE_CAPTURE
+#include "keel/platform/mobile_capture.hpp"
+#endif
+// Keep the ordinary build's debug locations and linked build ID stable.
+#ifndef KEEL_MOBILE_CAPTURE
+#line 32
+#endif
 
 namespace {
 #include KEEL_TEXT_SHADERS
@@ -429,6 +436,32 @@ int main(int argc, char** argv) {
   bool replay_run = false, self_test = false, keep_after = false, log_input = false;
   int w = 1280, h = 720;
   std::string replay_file;
+#ifdef KEEL_MOBILE_CAPTURE
+  bool capturing = false;
+  for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--keel-capture") capturing = true;
+  platform::mobile_capture::Receipt capture;
+  capture.target = "android";
+  std::string capture_ticks, capture_width, capture_height, capture_error;
+  bool replay_named = false;
+  if (capturing) {
+    for (int i = 1; i < argc; ++i) {
+      const std::string a = argv[i];
+      if (a == "--keel-capture") continue;
+      if (a == "--keel-ticks" || a == "--keel-width" || a == "--keel-height" || a == "--replay-file") {
+        if (++i >= argc) { capture_error = "missing value for " + a; break; }
+        if (a == "--keel-ticks") capture_ticks = argv[i];
+        else if (a == "--keel-width") capture_width = argv[i];
+        else if (a == "--keel-height") capture_height = argv[i];
+        else replay_file = argv[i], replay_named = true;
+      } else { capture_error = "unsupported mobile capture option: " + a; break; }
+    }
+    if (capture_error.empty()) platform::mobile_capture::parse(capture_ticks, capture_width, capture_height, capture.request, capture_error);
+    if (capture_error.empty() && replay_named && !platform::mobile_capture::basename(replay_file)) capture_error = "input replay must be a basename in app files";
+  } else
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 431
+#endif
   for (int i = 1; i < argc; i += 1) {
     const std::string a = argv[i];
     const auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
@@ -452,9 +485,31 @@ int main(int argc, char** argv) {
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;
   const char* external = SDL_GetAndroidExternalStoragePath();
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing) {
+    const char* internal = SDL_GetAndroidInternalStoragePath();
+    if (internal == nullptr) { SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "keel capture: app files are unavailable"); SDL_Quit(); return 1; }
+    outbox = internal;
+  } else
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 454
+#endif
   outbox = external != nullptr ? external : SDL_GetAndroidInternalStoragePath();
   the_platform = platform::make_android_platform();
+#ifdef KEEL_MOBILE_CAPTURE
+  const bool playing = !replay_run && bench == 0 && free_frames == 0 && !self_test && !capturing
+#ifdef KEEL_ANDROID_PLAIN_CAPTURE
+      && false
+#endif
+      ;
+#else
+#line 457
   const bool playing = !replay_run && bench == 0 && free_frames == 0 && !self_test;
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 457
+#endif
   SDL_Window* window = nullptr;
   SDL_GPUDevice* device = nullptr;
   bool claimed = false;
@@ -479,12 +534,34 @@ int main(int argc, char** argv) {
   };
   // A run that can't start says why: in report.json and the log always, and to a player in a box, not by vanishing.
   const auto fail = [&](const std::string& why) {
+#ifdef KEEL_MOBILE_CAPTURE
+    if (capturing) {
+      capture.error = why;
+      std::string write_error;
+      if (!capture.write(outbox, write_error)) SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "keel capture receipt: %s", write_error.c_str());
+      SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "keel capture: %s", why.c_str());
+      end_run();
+      return 1;
+    }
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 481
+#endif
     write_file("report.json", "{\"type\":\"failed\",\"why\":" + quoted(why) + "}\n");
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "keel: %s", why.c_str());
     if (playing) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "This game can't start", why.c_str(), nullptr);
     end_run();
     return 1;
   };
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing && !capture_error.empty()) return fail(capture_error);
+#ifdef KEEL_ANDROID_PLAIN_CAPTURE
+  if (!capturing) return fail("this plain App adapter supports mobile capture only");
+#endif
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 487
+#endif
   if (self_test) {
     const int code = run_self_test();
     end_run();
@@ -524,6 +601,15 @@ int main(int argc, char** argv) {
 
   std::string replay;
   std::size_t size = 0;
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing && replay_named) {
+    std::string why;
+    if (!platform::mobile_capture::read_input(std::filesystem::path(outbox) / replay_file, replay, why)) return fail(why);
+  } else
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 526
+#endif
   if (void* text = SDL_LoadFile(replay_file.empty() ? "replay.json" : (outbox + "/" + replay_file).c_str(), &size)) {
     replay.assign(static_cast<const char*>(text), size);
     SDL_free(text);
@@ -533,6 +619,40 @@ int main(int argc, char** argv) {
   game = keel_make_game(*gfx, replay);
   if (!game->ok()) return fail(game->error());
   int code = 0;
+#ifdef KEEL_MOBILE_CAPTURE
+  if (capturing) {
+    capture.renderer = gfx->renderer();
+    if (game->frame() != 0) capture.error = "the game did not start at tick 0";
+    else if (!replay.empty() && (!game->by_replay() || game->replay_done())) capture.error = "the replay cannot start or has no frames";
+    bool on = true;
+    for (long long tick : capture.request.ticks) {
+      while (capture.error.empty() && game->frame() < tick) {
+        if ((game->frame() % 60) == 0) {
+          pump(on, nullptr, nullptr);
+          if (!on || shown.away) { capture.error = "the app was interrupted during capture"; break; }
+        }
+        if (!replay.empty() && game->replay_done()) { capture.error = "the replay ends before tick " + std::to_string(tick); break; }
+        const long long before = game->frame();
+        if (replay.empty()) game->step({}); else game->step_replay();
+        if (!game->ok()) capture.error = game->error();
+        else if (game->frame() != before + 1) capture.error = "the game did not advance one tick";
+      }
+      if (!capture.error.empty()) break;
+      game->draw(capture.request.width, capture.request.height, true);
+      if (!game->ok()) { capture.error = game->error(); break; }
+      if (!platform::mobile_capture::save_frame(*gfx, game->picture(), outbox, capture, tick)) break;
+    }
+    std::string why;
+    const bool wrote = capture.write(outbox, why);
+    if (!wrote) SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "keel capture receipt: %s", why.c_str());
+    code = capture.error.empty() && wrote ? 0 : 1;
+    end_run();
+    return code;
+  }
+#endif
+#ifndef KEEL_MOBILE_CAPTURE
+#line 535
+#endif
   if (free_frames > 0) code = run_free(*gfx, *game, free_frames, w, h);
   else if (replay_run) code = run_replay(*gfx, *game, shots, stop, keep_after, w, h);
   else if (bench > 0) code = run_bench(device, window, *gfx, *game, format, bench, from, w, h);
