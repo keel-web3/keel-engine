@@ -36,6 +36,7 @@
 #include "tables.hpp"
 #include "ui_layer.hpp"
 #include "triggers.hpp"
+#include "behaviour_tools.hpp"
 #include "numbers.hpp"
 #include "views.hpp"
 #include "ext.hpp"
@@ -165,6 +166,7 @@ static const char* const kHelp =
     "                                           their params, and the game's kinds with their fields\n"
     "molten level upgrade [LEVEL] [--gen ID] [--entry E] [--json]   each placed generator pinned to an older version (or ID's),\n"
     "                                           to the catalog's: the edit op {\"op\":\"upgrade\",\"id\":ID}, undone by a pin\n"
+    "molten behaviours ENTRY --json            typed behaviour fields, attachments, values and compiler diagnostics\n"
     "molten triggers [ENTRY] [--json]           the trigger palette, from the game's declarations: its events (and region\n"
     "                                           enter and leave), kinds and states with their fields, actions and fns, and every\n"
     "                                           trigger, `on EVENT(e) [trigger \"NAME\"] [folder \"F\"] [off] [when C] { ... }`, by id\n"
@@ -972,7 +974,8 @@ static int molten_main(int argc, char** argv) {
   if (command == "codes") return run_codes(args);
   if (command == "level") return run_level(args);
   if (command == "triggers") return run_triggers(args);
-  if (command == "edit") return run_edit(args);
+  if (command == "edit") return route_behaviour_edit(args);
+  if (command == "behaviours") return run_behaviours(args);
   if (command == "graph") return run_graph(args);
   if (command == "table") return run_table(args);
   if (command == "assets") return run_assets(args);

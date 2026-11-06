@@ -8,6 +8,10 @@ behaviour Base {
   var offset: Vec3 = Vec3(-3, 2, -7)
   var colour: Colour = Colour(1, 2, 3, 255)
   var target: ObjectRef? = none
+  var narrow: f32 = 0.1
+  var wide: f64 = 2
+  var maybe: f32? = none
+  var born: u32 = owner_key
 
   on tune(t) {
     power = t.power

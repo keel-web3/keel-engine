@@ -20,7 +20,8 @@ template<class J> const J& get(const J& j, const std::string& name) {
 }
 template<class J> J str(const std::string& text) { J j; j.kind = J::Str; j.text = text; return j; }
 template<class J> J object(std::vector<std::pair<std::string, J>> fields) { J j; j.kind = J::Obj; j.fields = std::move(fields); return j; }
-template<class J> long double number(const J& j) { return std::strtold(j.text.c_str(), nullptr); }
+// JSON numbers use the same IEEE binary64 conversion on Mac, Linux and TS.
+template<class J> double number(const J& j) { return std::strtod(j.text.c_str(), nullptr); }
 template<class J> bool u32(const J& j, bool nonzero = false) {
   const long double n = number(j);
   return j.kind == J::Num && std::isfinite(n) && n >= (nonzero ? 1 : 0) && n <= 4294967295.0L && std::floor(n) == n;
@@ -87,7 +88,10 @@ template<class J> std::string fits(const J& v, const J& type, const std::vector<
   }
   if (kind == "vec3") {
     if (v.kind != J::Arr || v.items.size() != 3) return "expected [x,y,z]";
-    for (const J& n : v.items) if (n.kind != J::Num || !std::isfinite(number(n))) return "expected finite Vec3 components";
+    for (const J& n : v.items) {
+      if (n.kind != J::Num || !std::isfinite(number(n))) return "expected finite Vec3 components";
+      if (get(type, "element").kind != J::Null) if (std::string why = fits(n, get(type, "element"), owners); !why.empty()) return "Vec3 component: " + why;
+    }
     return "";
   }
   if (kind == "object") return reference(v) && exists(v, owners) ? "" : "object reference has no valid level target";
@@ -101,8 +105,19 @@ template<class J> std::string fits(const J& v, const J& type, const std::vector<
   }
   return "unsupported behaviour field type";
 }
+// Typed JSON conversion, without evaluating expressions. Preserve logical values for schema consumers.
+template<class J> J logical(J value, const J& type) {
+  const std::string kind = get(type, "kind").text;
+  if (kind == "optional") return value.kind == J::Null ? value : logical(value, get(type, "element"));
+  if (kind == "number" && value.kind == J::Num && get(type, "floatBits").text == "32") {
+    const double n = double(float(number(value)));
+    if (std::isfinite(n)) { char text[64]; std::snprintf(text, sizeof text, "%.17g", n); value.text = text; }
+  }
+  return value;
+}
 // Fixed-point overrides become the same raw values that the normal spawn reader accepts.
 template<class J> J lowered(J value, const J& type) {
+  value = logical(std::move(value), type);
   const std::string kind = get(type, "kind").text;
   if (kind == "optional") return value.kind == J::Null ? value : lowered(value, get(type, "element"));
   if (kind == "number" && get(type, "frac").kind != J::Null) {
