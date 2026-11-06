@@ -44,12 +44,13 @@ try {
  const forged=join(root,'forged.tape');writeFileSync(forged,Buffer.concat([original.raw,Buffer.from('\n')]));const rejectedBinding=await session(old,2,forged);assert.equal(rejectedBinding.ok,false);assert.match(rejectedBinding.error,/not the current session/);assert.deepEqual(await state(old),oldState);assert.equal(hash(readFileSync(original.file)),hash(original.raw))
  const candidate=await start('candidate',newBuild),candidateStart=await state(candidate),newSession=await session(candidate,3)
  assert.equal(newSession.ok,true);assert.equal(newSession.result.startSha256,hash('[]'));assert.equal(newSession.result.levelSha256,binding.result.levelSha256);assert.equal(newSession.result.seed,binding.result.seed)
+ receipt.oldState=oldState;receipt.candidateBefore=candidateStart;save()
  const reference=await start('fresh-reference',newBuild);await step(reference,215);const fresh=await state(reference)
  const args={schema:'keel-counterfactual-request@1',tape:original.file,tapeSha256:binding.result.tapeSha256,oldSource:binding.result.source,oldRender:binding.result.render,newSource:newSession.result.source,newRender:newSession.result.render,levelSha256:binding.result.levelSha256,tick:215,pause:true}
  const v=original.raw.toString().match(/^v (\S+) 100$/m);assert.ok(v)
- for(const [name,replacement] of [['unknown','v no_such_tunable 100'],['invalid',`v ${v[1]} nope`]]){
+ for(const [name,replacement] of [['unknown','v no_such_tunable 100'],['invalid',`v ${v[1]} nope`],['outside-range',`v ${v[1]} 4294967296`]]){
   const bad=original.raw.toString().replace(v[0],replacement),path=join(root,`${name}.tape`);writeFileSync(path,bad)
-  const r=await replay(candidate,10+receipt.cases.length,{...args,tape:path,tapeSha256:hash(bad)});assert.equal(r.ok,false);assert.equal(r.candidateDiscardRequired,false);assert.match(r.error,/recorded tuning was refused/);assert.deepEqual(await state(candidate),candidateStart);assert.deepEqual(await state(old),oldState);assert.equal(hash(readFileSync(original.file)),hash(original.raw));receipt.cases.push({name,response:r});save()
+  const request={...args,tape:path,tapeSha256:hash(bad)},r=await replay(candidate,10+receipt.cases.length,request);assert.equal(r.ok,false);assert.equal(r.candidateDiscardRequired,false);assert.match(r.error,/recorded tuning was refused/);const candidateAfter=await state(candidate),oldAfter=await state(old);assert.deepEqual(candidateAfter,candidateStart);assert.deepEqual(oldAfter,oldState);assert.equal(hash(readFileSync(original.file)),hash(original.raw));receipt.cases.push({name,request,response:r,candidateAfter,oldAfter});save()
  }
  const accepted=await replay(candidate,20,args);assert.equal(accepted.ok,true,JSON.stringify(accepted));assert.equal(accepted.result.tick,215);assert.equal(accepted.result.paused,true);assert.equal(accepted.result.proof,false)
  const actual=await state(candidate);assert.equal(actual.d,fresh.d,'tuned replay matches independently fresh rebuilt source');assert.deepEqual(await state(old),oldState);assert.equal(hash(readFileSync(original.file)),hash(original.raw))
