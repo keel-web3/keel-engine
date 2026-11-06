@@ -541,6 +541,7 @@ int main(int argc, char** argv) {
   std::string level_edit;
   bool has_level_edit = false;
   bool history_proof = true;
+  std::vector<std::pair<std::string, std::string>> history_tunings;
   std::string level_edit_error;
 #else
   std::map<long long, std::vector<std::pair<int, int>>> tape_taps;
@@ -929,6 +930,7 @@ int main(int argc, char** argv) {
 #endif
       saved.render = KEEL_CAPTURE_RENDER_IDENTITY;
     }
+    if (!history_proof && !history_tunings.empty()) saved.tunes = history_tunings;
     saved.start = start_inputs; saved.has_start = true;
     saved.proof = history_proof;
     saved.level = level_edit; saved.has_level = has_level_edit;
@@ -998,6 +1000,7 @@ int main(int argc, char** argv) {
     scene_seed = seed;
 #ifdef KEEL_APP_PLAY_TAPES
     history_proof = true;
+    history_tunings.clear();
 #endif
     drop_tape();
     restart();
@@ -1059,6 +1062,7 @@ int main(int argc, char** argv) {
     drop_tape();
     tape = std::move(got.pads); tape_taps = std::move(got.taps);
     history_proof = got.proof;
+    history_tunings = got.proof ? std::vector<std::pair<std::string, std::string>>{} : got.tunes;
     restart();
     return "";
   };
@@ -1170,6 +1174,7 @@ int main(int argc, char** argv) {
       return "this held state does not identify its level while the current level is edited";
     const std::string kept_start_inputs = start_inputs, kept_level_edit = level_edit, kept_level_error = level_edit_error;
     const bool kept_has_level = has_level_edit, kept_retune = retune, kept_history_proof = history_proof;
+    const auto kept_history_tunings = history_tunings;
 #if !defined(_WIN32)
     const std::string kept_pending = keel_tunings();
 #endif
@@ -1265,6 +1270,7 @@ int main(int argc, char** argv) {
     if (why.empty()) {
 #ifdef KEEL_APP_PLAY_TAPES
       history_proof = false; // A held state is a starting point, never a proof.
+      if (state_tape == nullptr) history_tunings.clear();
 #endif
       return "";
     }
@@ -1279,7 +1285,7 @@ int main(int argc, char** argv) {
     std::istringstream pending(kept_pending);
     for (std::string k, v; pending >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
     if (kept_level_available) app->restore_level_bytes(kept_level_bytes);
-    start_inputs = kept_start_inputs; level_edit = kept_level_edit; level_edit_error = kept_level_error; has_level_edit = kept_has_level; history_proof = kept_history_proof;
+    start_inputs = kept_start_inputs; level_edit = kept_level_edit; level_edit_error = kept_level_error; has_level_edit = kept_has_level; history_proof = kept_history_proof; history_tunings = kept_history_tunings;
 #endif
     if (kept_seed >= 0 && kept_seed != scene_seed) keel_seed(kept_seed);
 #endif
@@ -1384,7 +1390,12 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32)
       for (const auto& [name, value] : editor->tunings()) {
         const char* said = "";
-        if (keel_tune(name.c_str(), value.c_str(), &said) != 0) retune = true;
+        if (keel_tune(name.c_str(), value.c_str(), &said) != 0) {
+          retune = true;
+#ifdef KEEL_APP_PLAY_TAPES
+          history_tunings.clear();
+#endif
+        }
         changed += 1;
         std::printf("%s\n", said);
         std::fflush(stdout);
@@ -1466,7 +1477,7 @@ int main(int argc, char** argv) {
 #endif
         const char* text = nullptr;
 #ifdef KEEL_APP_PLAY_TAPES
-        if (taped || !held.empty()) text = keel_state_save(!tape_now.empty() ? tape_now.c_str() : nullptr, played.c_str(), at, app->snapshot().c_str(), held.empty() ? nullptr : held.c_str(), scene_seed);
+        if (taped || !held.empty()) text = keel_state_save(!tape_now.empty() ? tape_now.c_str() : nullptr, (!history_proof && !history_tunings.empty()) ? "" : played.c_str(), at, app->snapshot().c_str(), held.empty() ? nullptr : held.c_str(), scene_seed);
 #else
         if (taped || !held.empty()) text = keel_state_save(taped ? tape_now.c_str() : nullptr, played.c_str(), at, app->snapshot().c_str(), held.empty() ? nullptr : held.c_str(), scene_seed);
 #endif
@@ -1563,6 +1574,57 @@ int main(int argc, char** argv) {
         // This private link command runs only on a fresh candidate. The accepted App remains owned by the editor.
         keel_editor::ExtJson request;
         if (line.rfind("engine ", 0) == 0 && keel_editor::ExtJson::parse(line.substr(7), request) &&
+            request.at("command").kind == keel_editor::ExtJson::Str && request.at("command").text == "engine.replaySession") {
+          using J = keel_editor::ExtJson;
+          const J& run = request.at("run"), &args = request.at("args");
+          const std::string run_json = run.kind == J::Num && std::isfinite(run.num) && run.num >= 0 && run.num <= 2147483647 && std::floor(run.num) == run.num ? run.text : "null";
+          std::string error, tape_hash;
+          const std::string seed = run_seed();
+          bool seed_ok = !seed.empty() && std::all_of(seed.begin(), seed.end(), [](char c) { return c >= '0' && c <= '9'; });
+          if (seed_ok) { try { seed_ok = std::stoull(seed) <= UINT32_MAX; } catch (...) { seed_ok = false; } }
+          if (request.kind != J::Obj || request.fields.size() != 3 || run_json == "null" || args.kind != J::Obj ||
+              (args.fields.size() != 1 && args.fields.size() != 2) || args.at("schema").kind != J::Str ||
+              args.at("schema").text != "keel-replay-session-request@1") error = "request must contain command, run and session schema with optional tape";
+          else if (args.fields.size() == 2 && args.at("tape").kind != J::Str) error = "tape must be an absolute path";
+          else if (retune || !level_edit_error.empty()) error = "a pending tuning or level has not started yet";
+          else if (!seed_ok) error = "the current seed is not a 32-bit integer";
+          else if (!built_level_available) error = "this app cannot expose its effective level bytes";
+          else if (!keel_tape::digest(keel_tune_source()) || !keel_tape::digest(KEEL_CAPTURE_RENDER_IDENTITY)) error = "this app cannot expose its source and render identities";
+          else if (args.fields.size() == 2) {
+            const std::string file = args.at("tape").text;
+            if (file.empty() || !fs::path(file).is_absolute()) error = "tape must be an absolute path";
+            else if (!recording || tape_from != 0) error = "the current session has no complete recording from tick 0";
+            else {
+              std::error_code ec;
+              const auto size = fs::file_size(file, ec);
+              if (ec || size > keel_tape::max_bytes * 3) error = "tape cannot be read or exceeds its size limit";
+              else {
+                std::ifstream in(file, std::ios::binary);
+                std::string text(std::size_t(size), '\0');
+                if (!in || (size && !in.read(text.data(), std::streamsize(size))) || in.peek() != std::char_traits<char>::eof() || in.bad()) error = "tape cannot be read or changed while reading";
+                else if (text != tape_text((long long)tape.size(), true)) error = "tape bytes are not the current session's saved recording";
+                else tape_hash = keel::sha256_hex(text);
+              }
+            }
+          }
+          if (!error.empty()) {
+            std::printf("engine {\"schema\":\"keel-replay-session-response@1\",\"command\":\"engine.replaySession\",\"run\":%s,\"ok\":false,\"error\":%s}\n", run_json.c_str(), J::quote(error).c_str());
+          } else {
+            std::string tunes_json;
+            const auto& known = history_tunings;
+            std::vector<std::pair<std::string, std::string>> current;
+            if (!history_proof && !known.empty()) current = known;
+            else { std::istringstream in(played); for (std::string k, v; in >> k >> v;) current.emplace_back(k, v); }
+            for (const auto& [key, value] : current) tunes_json += (tunes_json.empty() ? "" : ",") + std::string("{\"key\":") + J::quote(key) + ",\"value\":" + J::quote(value) + "}";
+            const std::string& level = has_level_edit ? level_edit : built_level;
+            const bool proven = history_proof && current.empty() && !has_level_edit;
+            std::printf("engine {\"schema\":\"keel-replay-session-response@1\",\"command\":\"engine.replaySession\",\"run\":%s,\"ok\":true,\"result\":{\"schema\":\"keel-replay-session@1\",\"tick\":%lld,\"paused\":%s,\"source\":%s,\"render\":%s,\"startSha256\":%s,\"levelSha256\":%s,\"seed\":%s,\"tunings\":[%s],\"proof\":%s,\"tapeSha256\":%s}}\n",
+                        run_json.c_str(), at, editor->paused() ? "true" : "false", J::quote(keel_tune_source()).c_str(), J::quote(KEEL_CAPTURE_RENDER_IDENTITY).c_str(), J::quote(keel::sha256_hex(start_inputs)).c_str(), J::quote(keel::sha256_hex(level)).c_str(), seed.c_str(), tunes_json.c_str(), proven ? "true" : "false", tape_hash.empty() ? "null" : J::quote(tape_hash).c_str());
+          }
+          std::fflush(stdout);
+          continue;
+        }
+        if (line.rfind("engine ", 0) == 0 && keel_editor::ExtJson::parse(line.substr(7), request) &&
             request.at("command").kind == keel_editor::ExtJson::Str && request.at("command").text == "engine.counterfactual") {
           using J = keel_editor::ExtJson;
           const J& run = request.at("run"), &args = request.at("args");
@@ -1600,14 +1662,21 @@ int main(int argc, char** argv) {
             std::istringstream contents(text);
             if (const std::string why = keel_tape::read(contents, got); !why.empty()) return why;
             if (got.source != old_source || got.render.empty() || got.render != old_render) return "tape source or render provenance does not match the trusted request";
-            if (!got.has_start || got.start != built_start_inputs) return "tape frame-zero inputs are missing or differ from the candidate";
+            if (!got.has_start || got.start != start_inputs) return "tape frame-zero inputs are missing or differ from the candidate's actual start";
             if (std::to_string(got.seed) != run_seed()) return "tape seed differs from the candidate";
             if (got.has_level && got.level != built_level) return "tape effective level differs from the candidate";
-            if (!got.tunes.empty()) return "recorded tunings are not supported by this compatibility policy";
             const long long target = static_cast<long long>(tick.num);
             if (target > static_cast<long long>(got.pads.size())) return "requested tick is beyond the recorded input";
             if (got.taps.count(target)) return "a tap at the target tick cannot be imported unambiguously";
             for (const auto& [t, taps] : got.taps) if (t < target) for (const auto& tap : taps) if (!tap.width || !tap.height) return "recorded taps must include their original picture size";
+            const char* tune_said = "";
+            for (const auto& [key, value] : got.tunes) {
+              if (keel_tune(key.c_str(), value.c_str(), &tune_said) == 0) {
+                const std::string why = tune_said;
+                keel_tune_clear();
+                return "recorded tuning was refused: " + why;
+              }
+            }
             got.pads.resize(std::size_t(target));
             got.taps.erase(got.taps.lower_bound(target), got.taps.end());
             got.proof = false;
@@ -1615,7 +1684,7 @@ int main(int argc, char** argv) {
             mutated = true;
             recording = true;
             drop_tape();
-            tape = std::move(got.pads); tape_taps = std::move(got.taps); history_proof = false;
+            tape = std::move(got.pads); tape_taps = std::move(got.taps); history_proof = false; history_tunings = got.tunes;
             restart();
             if (!app || !app->error().empty()) return "candidate fresh start failed: " + (app ? app->error() : std::string("no app"));
             if (const std::string why = go_to(target); !why.empty()) return "candidate re-simulation failed: " + why;
@@ -1635,7 +1704,12 @@ int main(int argc, char** argv) {
           const char* text = "";
           const int took = keel_tune(key.c_str(), value.c_str(), &text);
           said = text;
-          if (took != 0) retune = true;
+          if (took != 0) {
+            retune = true;
+#ifdef KEEL_APP_PLAY_TAPES
+            history_tunings.clear();
+#endif
+          }
           changed += 1;
           if (took != 0 && editing) go_to(0);
           return took != 0;

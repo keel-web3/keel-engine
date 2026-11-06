@@ -139,8 +139,10 @@ inline std::string write(const Tape& tape, bool metadata = true) {
   for (const auto& [t, taps] : tape.taps) for (const Tap& tap : taps) {
     o << "c " << t << ' ' << tap.x << ' ' << tap.y; if (tap.width && tap.height) o << ' ' << tap.width << ' ' << tap.height; o << "\n";
   }
-  if (metadata) {
+  if (metadata || !tape.proof) {
     for (const auto& [key, value] : tape.tunes) o << "v " << key << ' ' << value << "\n";
+  }
+  if (metadata) {
     if (!tape.source.empty()) o << "source " << tape.source << "\n";
     if (!tape.render.empty()) o << "render " << tape.render << "\n";
   }

@@ -87,7 +87,7 @@ try {
  const alienStart='[{"frame":0,"set":"input.other","value":1}]'
  await variant('different-start',original.raw.toString().replace(/^start .*\n/m,`start ${hash(alienStart)} ${Buffer.from(alienStart).toString('hex')}\n`),/frame-zero/)
  const alienLevel='{}'; await variant('different-level',original.raw.toString()+`level ${hash(alienLevel)} ${Buffer.from(alienLevel).toString('hex')}\n`,/level/)
- await variant('tuning',original.raw.toString()+'v speed 2\n',/tunings/)
+ await variant('unknown-tuning',original.raw.toString()+'v speed 2\n',/recorded tuning was refused/)
  await variant('unsized-tap',original.raw.toString()+'c 3 1 1\n',/picture size/)
  await variant('target-tap',original.raw.toString()+'c 215 1 1 1280 720\n',/target tick/)
  assert.deepEqual(await state(candidate),initial)

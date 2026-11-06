@@ -20,6 +20,7 @@ int main() {
   std::istringstream unproven(keel_tape::write(tape, false));
   keel_tape::Tape unproven_state;
   assert(keel_tape::read(unproven, unproven_state, false).empty() && !unproven_state.proof);
+  assert(unproven_state.tunes == tape.tunes);
   std::istringstream unproven_file(keel_tape::write(tape));
   keel_tape::Tape unproven_tape;
   assert(keel_tape::read(unproven_file, unproven_tape).empty() && !unproven_tape.proof);
