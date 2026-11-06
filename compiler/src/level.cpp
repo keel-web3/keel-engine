@@ -3090,10 +3090,6 @@ int run_level_check(const Args& a) {
   bool there = false;
   std::string text = read_file(path, &there);
   if (!there) return tool_error(Code::MOL0801, path, "there's no level at " + path, a.json);
-  const bool behaviour = is_behaviour_op(op);
-  const bool restore = text_field(op, "op") == "_restore-behaviour-level";
-  if (restore && (!mol_behaviour::keys(op, {"op", "expected", "text"}) || field(op, "expected") == nullptr || field(op, "expected")->kind != LJ::Str || field(op, "text") == nullptr || field(op, "text")->kind != LJ::Str || text_field(op, "expected") != sha256(before)))
-    return refuse(Code::MOL1603, "stale or invalid behaviour inverse: expected the exact current level hash and prior text");
   Game game;
   load_game(entry_for(a, path), path, game);
   if (!game.problems.empty()) return report(game.problems, a.json, "error", false);
@@ -3191,6 +3187,10 @@ int level_edit(const Args& a, const std::string& path, std::string op_text) {
   bool there = false;
   std::string before = read_file(path, &there);
   if (!there) return refuse(Code::MOL0805, "there's no level at " + path + ": write {\"schema\": \"molten-level@1\", \"size\": [64, 64]} there first");
+  const bool behaviour = is_behaviour_op(op);
+  const bool restore = text_field(op, "op") == "_restore-behaviour-level";
+  if (restore && (!mol_behaviour::keys(op, {"op", "expected", "text"}) || field(op, "expected") == nullptr || field(op, "expected")->kind != LJ::Str || field(op, "text") == nullptr || field(op, "text")->kind != LJ::Str || text_field(op, "expected") != sha256(before)))
+    return refuse(Code::MOL1603, "stale or invalid behaviour inverse: expected the exact current level hash and prior text");
   Game game;
   load_game(entry_for(a, path), path, game);
   const Project* gp = game.loaded ? &game.project : nullptr;
