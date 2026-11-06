@@ -13,6 +13,7 @@ let root, device, emulator, adbServer, adb, adbPort, reconnect, interrupted = fa
 const published = []
 const nonce = randomBytes(12).toString('hex')
 const name = `keel-capture-${nonce}`
+const uuid = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i
 const timeout = Number(process.env.KEEL_MOBILE_TIMEOUT_MS || 600000)
 let deadline = Date.now() + timeout
 const onSignal = () => { interrupted = true }
@@ -38,11 +39,17 @@ async function stream(bin, args, output, input, maxBytes = 80 * 1024 * 1024) {
   let child, timer, killTimer, term, reason, written = 0, error = '', owned = false
   try {
     child = spawn(bin, args, { detached: true, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
-    const kill = signal => { if (child.pid && child.exitCode === null && child.signalCode === null) try { process.kill(-child.pid, signal) } catch {} }
+    const kill = signal => {
+      if (!child.pid) return false
+      try { process.kill(-child.pid, signal); return true } catch { return false }
+    }
     const stop = why => { if (reason) return; reason = why; kill('SIGTERM'); killTimer = setTimeout(() => kill('SIGKILL'), 1500) }
     term = () => stop('mobile capture interrupted')
     process.once('SIGTERM', term); process.once('SIGINT', term)
     timer = setTimeout(() => stop('mobile capture timed out'), remaining)
+    child.once('exit', () => {
+      if (kill('SIGKILL') && !reason) reason = 'owned stream left descendants after launcher exit'
+    })
     child.stdout.on('data', data => {
       written += data.length
       if (written > maxBytes) { stop('mobile output exceeds its byte limit'); return }
@@ -157,8 +164,9 @@ try {
     if (!runtime) throw Error('no available iOS Simulator runtime is installed')
     const type = process.env.KEEL_MOBILE_IOS_DEVICE_TYPE || runtime.supportedDeviceTypes?.find(t => t.name.startsWith('iPhone'))?.identifier
     if (!type) throw Error('no iPhone Simulator device type is installed')
-    device = await command('xcrun', ['simctl', 'create', name, type, runtime.identifier])
-    if (!/^[0-9A-F-]{36}$/.test(device)) throw Error('simctl returned an invalid owned device identifier')
+    const created = await command('xcrun', ['simctl', 'create', name, type, runtime.identifier])
+    if (!uuid.test(created)) throw Error('simctl returned an invalid owned device identifier')
+    device = created
     await command('xcrun', ['simctl', 'boot', device])
     await command('xcrun', ['simctl', 'bootstatus', device, '-b'], 300000)
     await command('xcrun', ['simctl', 'install', device, req.artifact], 300000)
@@ -282,7 +290,7 @@ try {
     const list = spawnSync('xcrun', ['simctl', 'list', 'devices', '--json'], { timeout: 30000, encoding: 'utf8' })
     try {
       for (const group of Object.values(JSON.parse(list.stdout).devices)) for (const d of group)
-        if (d.name === name && /^[0-9A-F-]{36}$/.test(d.udid)) spawnSync('xcrun', ['simctl', 'delete', d.udid], { timeout: 30000, stdio: 'ignore' })
+        if (d.name === name && uuid.test(d.udid)) spawnSync('xcrun', ['simctl', 'delete', d.udid], { timeout: 30000, stdio: 'ignore' })
     } catch {}
   }
   const children = [emulator, adbServer].filter(p => p?.pid)
