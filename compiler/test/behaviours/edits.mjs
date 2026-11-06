@@ -102,7 +102,7 @@ export default async function edits({ root, game, entry, level, run, parse, chec
   const unlowered = query()
   const birth = unlowered?.behaviours.find((b) => b.table === 'Base')?.fields.find((f) => f.name === 'birth_tick')
   check('behaviour schema: unsupported dynamic initializer keeps its unknown expression and compiler refusal', unlowered?.canPlay === false && birth?.defaultKnown === false && birth.defaultExpression === 'tick' && unlowered.diagnostics.some((d) => d.code === 'MOL0601'), JSON.stringify(unlowered))
-  check('behaviour schema: check/build reject the same actual lowering failure', parse(run('check', entry, '--json'))?.diagnostics?.some((d) => d.code === 'MOL0601') && parse(run('build', '--target', 'cpp', entry, '-o', join(root, 'unlowered-schema-build'), '--json'))?.diagnostics?.some((d) => d.code === 'MOL0601'))
+  check('behaviour schema: check/Play build reject the same actual lowering failure', parse(run('check', entry, '--json'))?.diagnostics?.some((d) => d.code === 'MOL0601') && parse(run('build', '--target', 'cpp', '--play', entry, '-o', join(root, 'unlowered-schema-build'), '--json'))?.diagnostics?.some((d) => d.code === 'MOL0601'))
   refuse('unsupported source initializer', { op: 'set-behaviour-field', id: 17, field: 'power', value: 4 })
   writeFileSync(base, source)
   for (const [name, broken, code] of [['type', source.replace('var power: num = 1', 'var power: num = "bad"'), 'MOL0301'], ['parser', source.replace('var power: num = 1', 'var power num = 1'), 'MOL0110']]) {
