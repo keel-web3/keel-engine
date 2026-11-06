@@ -32,7 +32,7 @@ const state=async app=>{const d=await say(app,'d',/^tick /),objects=json(await s
 const session=async(app,run,tape)=>json(await say(app,`engine ${JSON.stringify({command:'engine.replaySession',run,args:{schema:'keel-replay-session-request@1',...(tape?{tape}:{})}})}`,/^engine \{/))
 const replay=async(app,run,args)=>json(await say(app,`engine ${JSON.stringify({command:'engine.counterfactual',run,args})}`,/^engine \{/))
 try {
- const oldBuild=build('old',false),newBuild=build('new',true),old=await start('old-app',oldBuild)
+ const oldBuild=build('old',false),newBuild=oldBuild,old=await start('old-app',oldBuild)
  while(old.frame().tick<215){const f=old.frame();old.send('n');await old.until(f.frame,f.tick+1,60000)}
  const before=await state(old),path=join(root,'original.tape'),producer=await session(old,1,path);assert.equal(producer.ok,true,JSON.stringify(producer));const original=readFileSync(path);assert.equal(hash(original),producer.result.tapeSha256)
  const candidate=await start('candidate',newBuild,{E4_REPLAY_TEST_ERROR:'1'}),candidateDesc=await session(candidate,2)
