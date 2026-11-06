@@ -98,10 +98,17 @@ export default async function edits({ root, game, entry, level, run, parse, chec
     if (result?.ok) check(`behaviour floats: ${field} boundary inverse restores original bytes`, call(result.inverse)?.ok && readFileSync(level, 'utf8') === unchanged)
   }
   const base = join(game, 'base.mol'), source = readFileSync(base, 'utf8'), line = source.slice(0, source.indexOf('var power: num = 1')).split('\n').length
+  writeFileSync(base, source.replace('  on tune', '  var birth_tick: u32 = tick\n\n  on tune'))
+  const unlowered = query()
+  const birth = unlowered?.behaviours.find((b) => b.table === 'Base')?.fields.find((f) => f.name === 'birth_tick')
+  check('behaviour schema: unsupported dynamic initializer keeps its unknown expression and compiler refusal', unlowered?.canPlay === false && birth?.defaultKnown === false && birth.defaultExpression === 'tick' && unlowered.diagnostics.some((d) => d.code === 'MOL0601'), JSON.stringify(unlowered))
+  check('behaviour schema: check/build reject the same actual lowering failure', parse(run('check', entry, '--json'))?.diagnostics?.some((d) => d.code === 'MOL0601') && parse(run('build', '--target', 'cpp', entry, '-o', join(root, 'unlowered-schema-build'), '--json'))?.diagnostics?.some((d) => d.code === 'MOL0601'))
+  writeFileSync(base, source)
   for (const [name, broken, code] of [['type', source.replace('var power: num = 1', 'var power: num = "bad"'), 'MOL0301'], ['parser', source.replace('var power: num = 1', 'var power num = 1'), 'MOL0110']]) {
     writeFileSync(base, broken)
     const result = query()
     check(`behaviour schema: broken ${name} keeps SAME versioned schema and available metadata`, result?.schema === 'molten-behaviours@1' && result.canPlay === false && result.ok === false && result.attachments.length === 2 && result.modules.length > 0 && result.behaviours.some((b) => b.module === 'behaviours.booster'), JSON.stringify(result))
+    if (name === 'parser') check('behaviour schema: partial parser metadata keeps the actual written type unresolved', result.behaviours.find((b) => b.table === 'Booster').fields.some((f) => f.writtenType === 'Mode' && f.type.kind === 'unresolved'))
     check(`behaviour schema: broken ${name} has original base code/line and structured object`, result?.diagnostics?.some((d) => d.code === code && d.file === base && d.span.line === line && d.owner?.kind === 'Ship' && d.owner.key === 0 && d.attachmentId === 17), JSON.stringify(result))
     check(`behaviour schema: check/build refuse the same broken ${name} code`, parse(run('check', entry, '--json'))?.diagnostics?.some((d) => d.code === code) && parse(run('build', '--target', 'cpp', entry, '-o', join(root, 'broken-schema-build'), '--json'))?.diagnostics?.some((d) => d.code === code))
     writeFileSync(base, source)

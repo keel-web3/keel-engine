@@ -141,7 +141,8 @@ LJ behaviour_schema(const Project& p, bool locations) {
       if (known && !mol_behaviour::fits(fallback, descriptor(f->vtype), std::vector<LJ>{}).empty()) known = false;
       if (known) fallback = mol_behaviour::logical(std::move(fallback), descriptor(f->vtype));
       if (!known) fallback = LJ{};
-      fields.push_back(object({{"name", text(f->name)}, {"type", descriptor(f->vtype)}, {"default", fallback}, {"defaultKnown", boolean(known)}, {"defaultExpression", text(f->value ? format_expr(*f->value) : "")}, {"inherited", boolean(f->inherited != nullptr)}, {"origin", text(qualified(p, *origin))}, {"span", span(p, f->span)}}));
+      const LJ field_type = f->vtype ? descriptor(f->vtype) : object({{"kind", text("unresolved")}, {"name", text(f->type ? format_type(*f->type) : "")}});
+      fields.push_back(object({{"name", text(f->name)}, {"type", field_type}, {"writtenType", text(f->type ? format_type(*f->type) : "")}, {"default", fallback}, {"defaultKnown", boolean(known)}, {"defaultExpression", text(f->value ? format_expr(*f->value) : "")}, {"inherited", boolean(f->inherited != nullptr)}, {"origin", text(qualified(p, *origin))}, {"span", span(p, f->span)}}));
     }
     behaviours.push_back(object({{"name", text(m->name + "." + d->name)}, {"table", text(d->name)}, {"base", d->base_decl ? text(qualified(p, *d->base_decl)) : LJ{}}, {"baseName", d->base.empty() ? LJ{} : text(d->base)}, {"module", text(m->name)}, {"span", span(p, d->span)}, {"fields", array(std::move(fields))}}));
   }

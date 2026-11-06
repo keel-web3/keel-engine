@@ -324,7 +324,7 @@ Items check_items(const Args& a) {
   Project project;
   Diagnostics diags;
   set_active_section(a.target);
-  if (load_project(paths, project, diags)) check_project(project, diags);
+  if (load_project(paths, project, diags)) { check_project(project, diags); check_behaviour_lowering(project, diags); }
   // An attached source failure belongs to the requested game, even when its actual span is in an imported base.
   const bool attached_failure = std::any_of(diags.all().begin(), diags.all().end(), [](const Diagnostic& d) { return d.code == Code::MOL1602 || d.code == Code::MOL1603; });
   auto items = a.target.empty() && !attached_failure ? visible(project, diags) : all_errors(project, diags);

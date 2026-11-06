@@ -94,12 +94,31 @@ int route_behaviour_edit(Args a) {
   return level_edit(a,p.level_path,text);
 }
 
+void check_behaviour_lowering(Project& p, Diagnostics& diags) {
+  if (!has_behaviours(p) || !diags.empty()) return;
+  Module* entry = nullptr;
+  for (const auto& m : p.modules) {
+    if (!entry && p.files[size_t(m->file)].requested) entry = m.get();
+    for (const auto& d : m->decls) if (d->kind == DK::LevelFile) entry = m.get();
+  }
+  if (!entry) return;
+  Reached reached = reach_from(p, *entry, whole_game_entry(*entry));
+  reached.tools = true;
+  std::vector<Module*> order{entry}; std::map<Module*, LoweredCpp> lowered;
+  lower_all(p, reached, order, lowered);
+  for (Module* m : order) {
+    for (const auto& error : lowered[m].problems) diags.add(error.code, error.span, error.message);
+    for (const auto& error : lowered[m].skipped) diags.add(Code::MOL0601, error.span, error.piece + ": " + error.reason);
+  }
+  behaviour_source_diagnostics(p, diags);
+}
+
 int run_behaviours(const Args& a) {
   if(!a.bad.empty() || a.plain.size()>1)return usage("behaviours takes ENTRY and --json",a.json);
   const std::string entry=entry_of(a);if(entry.empty())return usage("behaviours needs an entry or molten.json entry",a.json);
   set_active_section(a.target);
   Project p;Diagnostics d;const bool loaded=load_project({entry},p,d);
-  if(loaded)check_project(p,d);
+  if(loaded){check_project(p,d);check_behaviour_lowering(p,d);}
   find_level(p);
   LJ root;std::string why;parse_lj(p.level_text,root,why);
   LJ schema=behaviour_schema(p);
