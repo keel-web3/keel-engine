@@ -19,8 +19,9 @@ const save=()=>writeFileSync(join(root,'result.json'),JSON.stringify(receipt,nul
 const build=(name,value)=>{
  for (;;) { const fs=statfsSync(root,{bigint:true}),available=fs.bavail*fs.bsize,load=loadavg()[0];(receipt.preflights??=[]).push({name,availableBytes:String(available),load,jobs:2});save();console.log('preflight',name,String(available),load);if(available>=17n*1024n**3n&&load<=40) break;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,30000) }
  const dir=join(root,name),entry=join(dir,'field.mol'),level=join(dir,'field.level.json'),out=join(dir,'out');mkdirSync(join(dir,'replays'),{recursive:true})
- const source=`module field\n\nlevel "field.level.json"\n\nstub const input.pad: u8\nconst FIRST_WAVE: u32 = ${value}\n\nkind Crate {\n  key id: u32\n  in x: i32\n  in y: i32\n  var age: u32 = 0\n  rule grow {\n    age = age + FIRST_WAVE\n    if input.pad == 1 {\n      age = age + 1\n    }\n  }\n}\n`+(name==='new'?'\n// source-only edit after numeric Apply\n':'')
+ const source=`module field\n\nuse stubs\n\nlevel "field.level.json"\n\nconst FIRST_WAVE: u32 = ${value}\n\nkind Crate {\n  key id: u32\n  in x: i32\n  in y: i32\n  var age: u32 = 0\n  rule grow {\n    age = age + FIRST_WAVE\n    if input.pad == 1 {\n      age = age + 1\n    }\n  }\n}\n`+(name==='new'?'\n// source-only edit after numeric Apply\n':'')
  writeFileSync(entry,source);copyFileSync(join(engine,'compiler/test/shapes/field.level.json'),level)
+ writeFileSync(join(dir,'stubs.mol'),'module stubs\n\nstub const input.pad: u8\n')
  writeFileSync(join(dir,'molten.json'),JSON.stringify({schema:'molten-project@2',name:'manual-tuning',title:'Manual tuning',entry:'field.mol',replay:'replays/cue.replay.json'}))
  writeFileSync(join(dir,'replays/cue.replay.json'),JSON.stringify({schema:'molten-replay@1',entry:'../field.mol',seed:7,frames:30,inputs:[{frame:0,set:'input.pad',value:1}]}))
  const args=['build','--target','steam-mac','--play',entry,'-o',out,'--json'],r=spawnSync(molten,args,{cwd:dir,env,encoding:'utf8',timeout:1800000,maxBuffer:8*1024*1024})
