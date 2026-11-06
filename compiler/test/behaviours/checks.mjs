@@ -138,4 +138,5 @@ export default async function behaviours({ bin, scratch, check, compiler, here }
     writeFileSync(base, source)
   }
   check('behaviours: repaired source checks clean', run('check', entry, '--json').status === 0)
+  await (await import('./foreign.mjs')).default({ bin, scratch, check, compiler, here })
 }

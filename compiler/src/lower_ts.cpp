@@ -566,9 +566,28 @@ class Lowering {
   }
 
   std::string face_param(Decl& face) {
-    if (w_.home[&face] != &module_) throw Unsupported{"reads face `" + face.name + "` from another module"};
+    const bool foreign = w_.home[&face] != &module_;
+    if (foreign && (cur_kind_ == nullptr || !cur_kind_->behaviour)) throw Unsupported{"reads face `" + face.name + "` from another module"};
     std::string name;
     for (char c : face.name) name += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    if (foreign) {
+      // Keep the existing local spelling; imported aliases encode the exact module and face identities.
+      auto hex = [](const std::string& text) {
+        std::string out;
+        for (unsigned char c : text) { out += "0123456789abcdef"[c >> 4]; out += "0123456789abcdef"[c & 15]; }
+        return out;
+      };
+      name = "face_" + hex(w_.home[&face]->name) + "_" + hex(face.name);
+      bool collision = true;
+      while (collision) {
+        collision = false;
+        for (const auto& d : module_.decls) if (d->kind == DK::Face) {
+          std::string local;
+          for (char c : d->name) local += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+          if (local == name) { name += "_"; collision = true; break; }
+        }
+      }
+    }
     if (std::find(rule_faces_.begin(), rule_faces_.end(), &face) == rule_faces_.end()) rule_faces_.push_back(&face);
     return name;
   }
@@ -1277,7 +1296,7 @@ class Lowering {
   }
 
   Decl* face_key(Decl& face) {
-    for (DeclP& d : module_.decls) {
+    for (DeclP& d : w_.home[&face]->decls) {
       if (d->kind != DK::Kind) continue;
       for (DeclP& m : d->members) {
         if (m->kind != DK::Join || m->join_face != &face) continue;
@@ -2113,7 +2132,7 @@ class Lowering {
 
   std::string world_args() {
     std::string out;
-    for (Decl* face : rule_faces_) out += ", w." + world_name() + face->name + "Face";
+    for (Decl* face : rule_faces_) out += ", w." + dotless(w_.home[face]->name) + "_" + face->name + "Face";
     for (Decl* state : rule_states_) out += ", w." + world_name() + state->name + "s";
     if (uses_tick_) out += ", w.tick";
     if (uses_box_) out += ", w." + world_name() + "out";

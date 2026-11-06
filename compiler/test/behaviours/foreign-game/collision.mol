@@ -1,0 +1,11 @@
+module behaviours.collision
+
+face OWNERS {
+  energy: num
+}
+
+kind Other {
+  key serial: u32
+  var energy: num = 10
+  join OWNERS { energy }
+}

@@ -1,0 +1,18 @@
+module behaviours.base
+
+use behaviours.model
+
+behaviour Base {
+  var power: num = 1
+  var label: text = "base"
+  var offset: Vec3 = Vec3(-3, 2, -7)
+  var colour: Colour = Colour(1, 2, 3, 255)
+  var target: ObjectRef? = none
+
+  on tune(t) {
+    let owner = Owners.get(owner_key)
+    if owner != none {
+      power = t.power + owner.energy
+    }
+  }
+}

@@ -515,9 +515,29 @@ class Lowering {
   }
 
   std::string face_param(Decl& face) {
-    if (home_[&face] != &module_) throw Unsupported{"reads face `" + face.name + "` from another module"};
+    const bool foreign = home_[&face] != &module_;
+    if (foreign && (cur_kind_ == nullptr || !cur_kind_->behaviour)) throw Unsupported{"reads face `" + face.name + "` from another module"};
     std::string name;
     for (char c : face.name) name += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    if (foreign) {
+      uses(home_[&face]);
+      // Keep the existing local spelling; imported aliases encode the exact module and face identities.
+      auto hex = [](const std::string& text) {
+        std::string out;
+        for (unsigned char c : text) { out += "0123456789abcdef"[c >> 4]; out += "0123456789abcdef"[c & 15]; }
+        return out;
+      };
+      name = "face_" + hex(home_[&face]->name) + "_" + hex(face.name);
+      bool collision = true;
+      while (collision) {
+        collision = false;
+        for (const auto& d : module_.decls) if (d->kind == DK::Face) {
+          std::string local;
+          for (char c : d->name) local += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+          if (local == name) { name += "_"; collision = true; break; }
+        }
+      }
+    }
     if (std::find(rule_faces_.begin(), rule_faces_.end(), &face) == rule_faces_.end()) rule_faces_.push_back(&face);
     return name;
   }
@@ -1256,7 +1276,7 @@ class Lowering {
 
   // The key of the kind that fills this face, which is what `s.key` and `Ships.get` read.
   Decl* face_key(Decl& face) {
-    for (DeclP& d : module_.decls) {
+    for (DeclP& d : home_[&face]->decls) {
       if (d->kind != DK::Kind) continue;
       for (DeclP& m : d->members) {
         if (m->kind != DK::Join || m->join_face != &face) continue;
@@ -2224,7 +2244,7 @@ class Lowering {
   // What a row function takes after its table, and the same as `w` holds it.
   std::string row_params() {
     std::string out;
-    for (Decl* face : rule_faces_) out += ", const " + face->name + "Face& " + face_param(*face);
+    for (Decl* face : rule_faces_) out += ", const " + (home_[face] == &module_ ? face->name + "Face" : namespace_of(home_[face]->name) + "::" + face->name + "Face") + "& " + face_param(*face);
     for (Decl* state : rule_states_) out += ", const " + state->name + "s& state_" + state->name;
     if (uses_tick_) out += ", int64_t tick";
     if (uses_box_) out += ", Outbox& out_";
@@ -2233,7 +2253,7 @@ class Lowering {
 
   std::string world_args() {
     std::string out;
-    for (Decl* face : rule_faces_) out += ", w." + world_name() + face->name + "Face";
+    for (Decl* face : rule_faces_) out += ", w." + dotless(home_[face]->name) + "_" + face->name + "Face";
     for (Decl* state : rule_states_) out += ", w." + world_name() + state->name + "s";
     if (uses_tick_) out += ", w.tick";
     if (uses_box_) out += ", w." + world_name() + "out";

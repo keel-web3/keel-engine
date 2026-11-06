@@ -407,7 +407,7 @@ const Type* Checker::check_name(Expr& e, const Type* want) {
       d_.add(Code::MOL0318, e.span, "pure code can't read rows");
       return t_.error();
     }
-    if (!face_here(*f, e.span)) return t_.error();
+    if (!face_here(*f, e.span, true)) return t_.error();
     e.ref = Ref::Face;
     e.decl = f;
     return t_.of_decl(TK::Query, f);

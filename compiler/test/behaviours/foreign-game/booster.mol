@@ -1,0 +1,18 @@
+module behaviours.booster
+
+use behaviours.base
+use behaviours.model
+use behaviours.collision
+
+behaviour Booster from Base {
+  power += 1
+  var mode: Mode = boost
+
+  rule act when tick < 2 {
+    let owner = Owners.get(owner_key)
+    let other = OWNERS.get(99)
+    if owner != none and other != none {
+      send owner.key pulse { amount: power + owner.energy + other.energy }
+    }
+  }
+}

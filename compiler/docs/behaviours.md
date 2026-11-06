@@ -6,10 +6,7 @@ One source file declares one behaviour; it may also declare ordinary types, enum
 Imports stay explicit `use` lines. A missing import or broken attached source refuses check and build.
 
 ```molten
-module demo.booster
-
-use demo.model
-use demo.base
+module demo.ship
 
 face Ships {
   energy: num
@@ -25,6 +22,16 @@ kind Ship {
     energy = energy + t.amount
   }
 }
+```
+
+A separate behaviour file imports that owner module, its base and its ordinary enum/event declarations:
+
+```molten
+module demo.booster
+
+use demo.ship
+use demo.model
+use demo.base
 
 behaviour Booster from Base {
   power += 1
@@ -45,9 +52,16 @@ behaviour Booster from Base {
 
 `Base` is a behaviour in an imported source file. Its fields and rules expand through the existing `from` pass.
 Field overrides in source keep the ordinary `=`, `+=`, `*=` and clamp semantics. `Mode`, `Ships`, `thrust` and `tune`
-are ordinary enum, face and event declarations. The face, its joined Ship kind and the face-reading rule live in the
-same module, as MOL0432 requires; types and events may be imported. One behaviour per file still permits an ordinary
-kind in that file. No new expression or event language is introduced.
+are ordinary enum, face and event declarations. The face and the Ship kind that joins it stay in `demo.ship`.
+A behaviour may read an explicitly imported face. Both backends pass the owning World's existing preceding-tick
+snapshot by read-only reference; the behaviour module creates no face table or second snapshot. Face keys come from
+the joined kind in the face's own module. Imported face types, parameters and World members retain that module's
+identity even when face names in different modules have the same lowercase spelling.
+
+MOL0432 still rejects an ordinary kind reading a foreign face and every kind or behaviour joining a foreign face.
+That join restriction also applies to inherited joins: cloning source through `from` does not transfer face ownership.
+Only behaviour expression reads receive the imported-face permission. Cross-row writes remain forbidden; `send`
+uses the existing next-tick event queue. No new expression or event language is introduced.
 
 The compiler supplies read-only `id: u32`, `owner_kind: text` and `owner_key: u32` inputs. Their names, key/in
 members and `mol_override_` names are reserved in behaviours. An owner is an existing game kind with an ordinary
