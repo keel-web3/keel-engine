@@ -8,6 +8,8 @@ Imports stay explicit `use` lines. A missing import or broken attached source re
 ```molten
 module demo.ship
 
+use demo.model
+
 face Ships {
   energy: num
 }
