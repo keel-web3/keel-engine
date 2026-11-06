@@ -8,6 +8,7 @@
 #include "level.hpp"
 #include "from.hpp"
 #include "behaviours.hpp"
+#include "behaviour_tools.hpp"
 #include "triggers.hpp"
 #include "cameras.hpp"
 #include "ui_layer.hpp"
@@ -27,6 +28,7 @@ bool in_list(const std::string& s, std::initializer_list<const char*> list) {
 
 void check_project(Project& project, Diagnostics& diags) {
   Checker(project, diags).run();
+  check_behaviour_lowering(project, diags);
 }
 
 void Checker::run() {

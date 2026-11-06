@@ -118,7 +118,7 @@ int run_behaviours(const Args& a) {
   const std::string entry=entry_of(a);if(entry.empty())return usage("behaviours needs an entry or molten.json entry",a.json);
   set_active_section(a.target);
   Project p;Diagnostics d;const bool loaded=load_project({entry},p,d);
-  if(loaded){check_project(p,d);check_behaviour_lowering(p,d);}
+  if(loaded)check_project(p,d);
   find_level(p);
   LJ root;std::string why;parse_lj(p.level_text,root,why);
   LJ schema=behaviour_schema(p);
