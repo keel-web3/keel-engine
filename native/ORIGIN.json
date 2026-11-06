@@ -1859,6 +1859,10 @@
   "native/platform/shot/test/record_tape.py",
   "native/platform/shot/test/start.json",
   "native/platform/shot/test/tape_test.cpp",
-  "native/platform/shot/test/windows_tape_test.cpp"
+  "native/platform/shot/test/windows_tape_test.cpp",
+  "native/platform/android/src/plain_capture.android.cpp",
+  "native/platform/android/test/adapter_path_test.py",
+  "native/platform/include/keel/platform/mobile_capture.hpp",
+  "native/platform/ios/test/mobile_capture_test.cpp"
  ]
 }
