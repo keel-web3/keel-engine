@@ -1,0 +1,14 @@
+// expect: MOL1601
+module fixture
+
+event begin { }
+
+behaviour Booster {
+  var power: num = 1
+}
+
+state game {
+  on begin(b) {
+    spawn Booster { }
+  }
+}

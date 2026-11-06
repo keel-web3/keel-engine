@@ -15,6 +15,8 @@ namespace molten {
 struct Args;
 
 int run_table(const Args& a);
+// Known constant metadata, using the table evaluator; false for values that need the generated runtime.
+bool table_default(const Expr& value, LJ& out, int depth = 0);
 
 // The object editor's source ops: copy-as-custom, remove-kind, add-kind, set-field (with no "key" or "id": a level
 // thing's is the level's), reset-field, restore-field and rename.

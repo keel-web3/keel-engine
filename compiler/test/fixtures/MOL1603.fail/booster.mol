@@ -1,0 +1,5 @@
+module booster
+
+behaviour Booster {
+  var power: num = 1
+}

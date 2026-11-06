@@ -185,7 +185,7 @@ struct World {
   std::vector<std::string> members, start, pauses, rules, paused, apply, faces, draws, always, begin;
   std::vector<On> ons;
   std::vector<Queue> queues;
-  std::vector<Entry> sends, spawns, actions;
+  std::vector<Entry> sends, spawns, actions, attachments;
   std::string box, box_name;
   bool ui = false;                    // The game is on the UI layer (M17).
   std::vector<std::string> ui_draws;  // Each screen's call into the layer `ui`.
@@ -1908,6 +1908,7 @@ class Lowering {
       std::string fields;
       for (DeclP& m : kind.members) {
         if (m->kind == DK::Key || m->kind == DK::In) fields += "[" + js_string(m->name) + ", " + ty(m->vtype) + "], ";
+        if (kind.behaviour && m->kind == DK::Var) fields += "[" + js_string(m->name) + ", " + ty(m->vtype) + "], [" + js_string("mol_override_" + m->name) + ", M.bool], ";
       }
       std::string body;
       for (int pass = 0; pass < 8; pass += 1) {
@@ -1936,7 +1937,9 @@ class Lowering {
           if (m->kind == DK::SpawnEach && has_column(columns, "spawned_" + m->name)) inputs += "  t.spawned_" + m->name + ".push(false)\n";
           if (m->kind == DK::Var && has_column(columns, name)) {
             indent_ = 1;
-            vars += "  t." + name + ".push(" + as(*m->value, m->vtype, 0) + ")\n";
+            std::string initial = as(*m->value, m->vtype, 0);
+            if (kind.behaviour) initial = "n.mol_override_" + m->name + " ? n." + name + " : " + initial;
+            vars += "  t." + name + ".push(" + initial + ")\n";
           }
         }
         if (!rule_faces_.empty() || uses_tick_) throw Unsupported{"a start value reads the running game"};
@@ -1946,10 +1949,10 @@ class Lowering {
       }
       if (!state) w_.descriptors += "export const " + prefix() + kind.name + "New$T = M.struct([" + fields + "])\n";
       spawns_ += "// Starts a row of " + kind.name + ".\nexport function " + prefix() + "spawn_" + kind.name + "(t" + any() + (state ? "" : ", n" + any()) + ") {\n  const r = t.count\n" + body + "  t.count += 1\n}\n\n";
-      if (!state) world.spawns.push_back({kind.name, "const n = M.from_json(" + prefix() + kind.name + "New$T, j, M.zero(" + prefix() + kind.name + "New$T))\n    " + prefix() + "spawn_" + kind.name + "(w." + world_name() + table + ", n)"});
+      if (!state) (kind.behaviour ? world.attachments : world.spawns).push_back({kind.name, "const n = M.from_json(" + prefix() + kind.name + "New$T, j, M.zero(" + prefix() + kind.name + "New$T))\n    " + prefix() + "spawn_" + kind.name + "(w." + world_name() + table + ", n)"});
       if (state) world.start.push_back(prefix() + "spawn_" + kind.name + "(w." + world_name() + table + ")");
     } catch (const Unsupported& u) {
-      if (state || spawned_.count(kind.name) != 0) skip(kind.span, id, u.reason);
+      if (state || kind.behaviour || spawned_.count(kind.name) != 0) skip(kind.span, id, u.reason);
     }
     in_rule_ = false;
   }
@@ -2559,6 +2562,9 @@ LoweredTs lower_ts(const Project& project, const std::vector<Module*>& order, co
   };
   entries("do_send", &World::sends, "j");
   entries("do_spawn", &World::spawns, "j");
+  bool attachments = false;
+  all([&](World& w) { attachments = attachments || !w.attachments.empty(); });
+  if (attachments) entries("do_attach", &World::attachments, "j");
   entries("do_action", &World::actions, "j");
   std::string tables;
   all([&](World& w) {

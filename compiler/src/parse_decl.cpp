@@ -394,7 +394,7 @@ size_t Parser::mark_length() const {
 
 bool Parser::mark_here(bool group_ok) const {
   // What a leading word may stand before. Any other word after it, or a `:` or `=`, means it's a name.
-  static const std::set<std::string> starts = {"fn", "var", "let", "kind", "rule", "on", "recipe", "screen", "state", "art", "part", "key", "in",
+  static const std::set<std::string> starts = {"fn", "var", "let", "kind", "behaviour", "rule", "on", "recipe", "screen", "state", "art", "part", "key", "in",
                                                "draw", "show", "table", "list", "action", "stub", "shader", "type", "const", "space", "spawn"};
   size_t n = mark_length();
   if (n == 0) return false;
@@ -568,6 +568,12 @@ DeclP Parser::top_keyword(const std::string& word, bool stub) {
     d->back = accept_word("read");
     d->span = join(d->span, prev().span);
     if (is("{")) field_inits(d->fields);
+    return d;
+  }
+  if (word == "behaviour") {
+    advance();
+    DeclP d = block_decl(DK::Kind, Scope::Kind);
+    d->behaviour = true;
     return d;
   }
   if (word == "kind") { advance(); return block_decl(DK::Kind, Scope::Kind); }

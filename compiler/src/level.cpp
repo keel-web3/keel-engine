@@ -3,6 +3,8 @@
 // written to files beside the old ones and renamed over them, and it answers with the op that undoes it.
 #include "level.hpp"
 #include "level_xform.hpp"
+#include "behaviours.hpp"
+#include "behaviour_runtime.hpp"
 #include "scene_solve.hpp"
 
 #include <unistd.h>
@@ -372,7 +374,7 @@ bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& 
   }
   size_t had = problems.size();
   Shape s{problems};
-  if (!s.keys(root, {"schema", "size", "seed", "biomes", "teams", "players", "things", "gens", "regions", "terrain"}, "the level")) return false;
+  if (!s.keys(root, {"schema", "size", "seed", "biomes", "teams", "players", "things", "gens", "regions", "terrain", "behaviours"}, "the level")) return false;
   const LJ* schema = root.find("schema");
   if (schema == nullptr || schema->kind != LJ::Str || schema->text != "molten-level@1") {
     s.bad(schema != nullptr ? schema->line : 1, "\"schema\" is \"molten-level@1\"");
@@ -427,6 +429,19 @@ bool read_level(const std::string& text, Level& out, std::vector<LevelProblem>& 
   entries("biomes", out.biomes, false);
   entries("teams", out.teams, false);
   entries("players", out.players, true);
+  if (const LJ* rows = root.find("behaviours")) {
+    out.behaviours_present = true;
+    if (rows->kind != LJ::Arr) problems.push_back({Code::MOL1603, rows->line, "behaviours is an array"});
+    else {
+      std::set<unsigned long long> ids;
+      for (const LJ& row : rows->items) {
+        if (std::string why = mol_behaviour::shape(row); !why.empty()) problems.push_back({Code::MOL1603, row.line, mol_behaviour::context(row) + ": " + why});
+        else if (!ids.insert((unsigned long long)mol_behaviour::number(mol_behaviour::get(row, "id"))).second)
+          problems.push_back({Code::MOL1603, row.line, mol_behaviour::context(row) + ": duplicate attachment id"});
+        out.behaviours.push_back(row);
+      }
+    }
+  }
   for (const LJ& t : list("things")) {
     if (!s.keys(t, {"kind", "key", "owner", "at", "rot", "scale", "parent", "fields", "locked", "spawn", "from"}, "a placed thing")) continue;
     LevelThing x;
@@ -593,6 +608,7 @@ std::string write_level(Level& level) {
   out += "  \"teams\": " + lines(teams, "  ") + ",\n";
   out += "  \"players\": " + lines(players, "  ") + ",\n";
   out += "  \"things\": " + lines(things, "  ") + ",\n";
+  if (level.behaviours_present || !level.behaviours.empty()) out += "  \"behaviours\": " + lines(level.behaviours, "  ") + ",\n";
   out += "  \"gens\": " + lines(gens, "  ") + ",\n";
   out += "  \"regions\": " + lines(regions, "  ") + ",\n";
   out += "  \"terrain\": {\n";
@@ -1117,6 +1133,7 @@ void xform_problems(const Level& level, const std::string& source, Chunks& chunk
     }
     if (!turned) continue;
     std::vector<Decl*> found = kinds_named(*game, t.kind);
+    if (found.size() == 1 && found[0]->behaviour) { bad(t.line, name + ": behaviour rows come from attachments, never things", Code::MOL1603); continue; }
     if (found.size() != 1) continue;  // The built-in shape draws its whole transform; another is MOL0802's.
     Decl& kind = *found[0];
     std::vector<Takes> takes = takes_of(kind);
@@ -1541,6 +1558,16 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
       bad(line, "nothing fits " + std::to_string(n.size()) + " rows, " + head(n[0]) + " to " + head(n.back()) + ": " + head(n[0]) + n[0].substr(n[0].find(':')), Code::MOL0809);
     }
   }
+  if (!level.behaviours.empty() && game != nullptr && std::none_of(out.begin(), out.end(), [](const LevelProblem& p) { return !p.notice; })) {
+    if (game->lowers_cut) bad(level.behaviours.front().line, "behaviour attachments require a full-table target; supply an explicit cut without attachments", Code::MOL1603);
+    else {
+      LJ root; std::string why; parse_lj(text, root, why);
+      std::map<std::string, mol_xform::Xf> worlds;
+      const auto owners = placed_worlds(text, level, chunks, worlds, why);
+      const auto problems = validate_behaviours(*game, root, owners);
+      out.insert(out.end(), problems.begin(), problems.end());
+    }
+  }
   if (keep != nullptr) *keep = std::move(level);
   return out;
 }
@@ -1947,7 +1974,15 @@ void check_game_level(Project& project, Diagnostics& diags) {
       bool clean = true;
       for (const LevelProblem& p : level_problems(project.level_text, chunks, &project, &pal)) {
         if (p.notice) add_notice(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message, project.files[size_t(m->file)].path);
-        else diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message), clean = false;
+        else {
+          Span at = d->span;
+          if (p.code == Code::MOL1602 || p.code == Code::MOL1603) {
+            at = Span{}; at.file = int(project.files.size()); at.line = at.end_line = p.line;
+            project.files.push_back({project.level_path, project.level_text, false, false});
+          }
+          diags.add(p.code, at, name + ":" + std::to_string(p.line) + ": " + p.message);
+          clean = false;
+        }
       }
       if (clean && project.lowers_cut) {
         for (const LevelProblem& p : check_cut_level(project, chunks)) diags.add(p.code, d->span, name + ":" + std::to_string(p.line) + ": " + p.message);
@@ -3210,6 +3245,7 @@ KindPlaces places_of(const Decl& kind) {
 }  // namespace
 
 std::string level_kind_cpp(const Decl& kind) {
+  if (kind.behaviour) return "";
   KindPlaces k = places_of(kind);
   if (k.key.empty()) return "";
   auto c = [](const std::string& s) { return s.empty() ? std::string("nullptr") : json_string(s); };
@@ -3545,7 +3581,7 @@ inline void (*level_draw_shape_turned)(const std::string& key, const mol::Vec3& 
 
 )CPP";
 
-std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on, bool gens_on, bool xform_on,
+static std::string level_runtime_cpp_plain(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes_on, bool gens_on, bool xform_on,
                               const std::vector<std::string>& takes) {
   bool world = false;
   for (const std::string& k : kinds) world = world || k.find(", \"at\", nullptr,") != std::string::npos;
@@ -3787,12 +3823,18 @@ extern "C" const char* keel_seed(long long seed) {
 }
 )CPP";
 
-std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes_on, bool xform_on) {
+std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions, const std::string& path, bool shapes, bool gens, bool xform,
+                              const std::vector<std::string>& takes, const std::string& behaviours) {
+  return behaviour_level_cpp(level_runtime_cpp_plain(text, kinds, regions, path, shapes, gens, xform, takes), behaviours);
+}
+
+static std::string level_runtime_ts_plain(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes_on, bool xform_on) {
   const std::string any = typed ? ": any" : "";
   bool world = false;
   std::string table;
   for (const std::string& name : kinds) {
     for (Decl* d : kinds_named(project, name)) {
+      if (d->behaviour) continue;
       KindPlaces k = places_of(*d);
       if (k.key.empty()) continue;
       world = world || (k.x == "at" && k.y.empty());
@@ -3972,6 +4014,10 @@ function level_world_check$(level$T)$S {
     replace_all(out, "    if (what <= 1 && !xf_has$(t.parent)) continue", "    if (what <= 1 && !xf_has$(t.parent)) continue\n    if (world_point$(t.at) && !(what === 11 ? xf_has$(t.rot) : what >= 5 && what <= 10 ? xf_has$(t.scale) : false)) continue");
   }
   return out + tail;
+}
+
+std::string level_runtime_ts(const Project& project, const std::vector<std::string>& kinds, bool typed, bool shapes, bool xform) {
+  return behaviour_level_ts(level_runtime_ts_plain(project, kinds, typed, shapes, xform), project, typed);
 }
 
 const char* const kLevelLinkCpp = R"CPP(// molten_level_link.hpp: a play build's level, open to the editor. Written by molten build --play. Do not edit.

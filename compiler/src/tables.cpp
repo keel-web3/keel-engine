@@ -273,6 +273,35 @@ bool table_like(const Decl& d) {
 
 }  // namespace
 
+bool table_default(const Expr& e, LJ& out, int depth) {
+  if (depth > 32) return false;
+  if (e.kind == EK::Paren) return table_default(*e.kids[0], out, depth + 1);
+  if (e.kind == EK::Name && e.ref == Ref::Const && e.decl && e.decl->value) return table_default(*e.decl->value, out, depth + 1);
+  if (e.kind == EK::None && e.ref != Ref::Enum) { out = LJ{}; return true; }
+  if (e.kind == EK::Str && e.parts.empty()) { std::string why; return parse_lj(e.text, out, why); }
+  if (e.kind == EK::Call && e.ref == Ref::Build && e.type) {
+    out = LJ{};
+    out.kind = e.type->kind == TK::Vec3 ? LJ::Arr : LJ::Obj;
+    for (size_t i = 1; i < e.kids.size(); ++i) {
+      LJ value;
+      if (!table_default(*e.kids[i], value, depth + 1)) return false;
+      if (out.kind == LJ::Arr) out.items.push_back(std::move(value));
+      else {
+        const std::string name = i - 1 < e.arg_names.size() && !e.arg_names[i - 1].empty() ? e.arg_names[i - 1] : e.type->decl->members[i - 1]->name;
+        out.fields.emplace_back(name, std::move(value));
+      }
+    }
+    return true;
+  }
+  Worked w;
+  if (!work_out(e, w, depth)) return false;
+  out = LJ{};
+  if (w.kind == Worked::Enum) { out.kind = LJ::Str; out.text = w.text; }
+  else if (w.kind == Worked::Bool) { out.kind = LJ::Bool; out.yes = w.n != 0; }
+  else { if (!std::isfinite(w.n)) return false; out.kind = LJ::Num; out.text = number(w.n); }
+  return true;
+}
+
 int run_table(const Args& a) {
   if (!a.bad.empty()) return usage("unknown option " + a.bad, a.json);
   std::string entry = a.plain.empty() ? "" : a.plain[0];

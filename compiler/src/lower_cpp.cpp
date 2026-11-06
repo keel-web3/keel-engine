@@ -13,6 +13,7 @@
 #include "import.hpp"
 #include "json.hpp"
 #include "level.hpp"
+#include "behaviours.hpp"
 #include "tunables.hpp"
 #include "types.hpp"
 #include "vector_file.hpp"
@@ -140,6 +141,7 @@ class Lowering {
     // The editor's shapes: a level with some hands them to the app each frame; a play build takes them whatever its level
     // has, so one placed later shows after `level FILE`. There they're one views line and one Scene kind, `shape`, a row each.
     if (world_.level) {
+      if (has_behaviours(project_)) world_.behaviour_schema = write_lj(behaviour_schema(project_, false));
       world_.level_shapes = shapes_level(world_.level_text) || (reached_.views != nullptr && play_shapes(project_));
       if (world_.level_shapes && reached_.views != nullptr && play_shapes(project_)) {
         reached_.views->lines.push_back({project_.level_decl, &module_, "draw", "shape", "shape"});
@@ -1991,6 +1993,7 @@ class Lowering {
       std::string fields;
       for (DeclP& m : kind.members) {
         if (m->kind == DK::Key || m->kind == DK::In) fields += "  " + cpp_type(m->vtype) + " " + cpp_name(m->name, false) + "{};\n";
+        if (kind.behaviour && m->kind == DK::Var) fields += "  " + cpp_type(m->vtype) + " " + cpp_name(m->name, false) + "{};\n  bool mol_override_" + m->name + " = false;\n";
       }
       std::string body;
       for (int pass = 0; pass < 8; pass += 1) {
@@ -2021,7 +2024,9 @@ class Lowering {
           if (m->kind == DK::SpawnEach && has_column(columns, "spawned_" + m->name)) inputs += "  t.spawned_" + m->name + ".push_back(false);\n";
           if (m->kind == DK::Var && has_column(columns, name)) {
             indent_ = 1;
-            vars += "  t." + name + ".push_back(" + as(*m->value, m->vtype, 0) + ");\n";
+            std::string initial = as(*m->value, m->vtype, 0);
+            if (kind.behaviour) initial = "n.mol_override_" + m->name + " ? n." + name + " : " + initial;
+            vars += "  t." + name + ".push_back(" + initial + ");\n";
           }
         }
         if (!rule_faces_.empty() || uses_tick_) throw Unsupported{"a start value reads the running game"};
@@ -2034,19 +2039,20 @@ class Lowering {
         walk = "template <class V> void mol_fields(" + kind.name + "New& s, V& v) {\n";
         for (DeclP& m : kind.members) {
           if (m->kind == DK::Key || m->kind == DK::In) walk += "  v.field(" + cpp_string(m->name) + ", s." + cpp_name(m->name, false) + ");\n";
+          if (kind.behaviour && m->kind == DK::Var) walk += "  v.field(" + cpp_string(m->name) + ", s." + cpp_name(m->name, false) + ");\n  v.field(" + cpp_string("mol_override_" + m->name) + ", s.mol_override_" + m->name + ");\n";
         }
         walk += "}\n\n";
       }
       news_ += state ? "" : "// What a spawn of " + kind.name + " gives.\nstruct " + kind.name + "New {\n" + fields + "};\n\n" + walk;
       spawns_ += "// Starts a row of " + kind.name + ".\ninline void spawn_" + kind.name + "(" + table + "& t" + (state ? "" : ", const " + kind.name + "New& n") + ") {\n  const size_t r = t.count;\n  (void)r;\n" + body + "  t.count += 1;\n}\n\n";
       if (!state) {
-        world_.spawns.push_back({kind.name, namespace_of(module_.name) + "::" + kind.name + "New n{};\n    mol::from_json(j, n);\n    " + namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ", n);"});
+        (kind.behaviour ? world_.attachments : world_.spawns).push_back({kind.name, namespace_of(module_.name) + "::" + kind.name + "New n{};\n    mol::from_json(j, n);\n    " + namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ", n);"});
         if (std::string entry = level_kind_cpp(kind); !entry.empty()) world_.level_kinds.push_back(entry);
         if (std::string takes = level_kind_takes_cpp(kind); !takes.empty()) world_.level_takes.push_back(takes);
       }
       if (state) world_.start.push_back(namespace_of(module_.name) + "::spawn_" + kind.name + "(w." + world_name() + table + ");");
     } catch (const Unsupported& u) {
-      if (state || spawned_.count(kind.name) != 0) skip(kind.span, id, u.reason);
+      if (state || kind.behaviour || spawned_.count(kind.name) != 0) skip(kind.span, id, u.reason);
       else cuts_note_ += "// No spawn_" + kind.name + ": " + u.reason + ".\n";
     }
     in_rule_ = false;
@@ -2909,18 +2915,18 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
     for (const std::string& line : lowered[m].world.always) out += "  " + line + "\n";
   }
   // A game with a level: its placed things spawn first, then `event begin` runs.
-  std::string level_text, level_path;
+  std::string level_text, level_path, behaviours;
   std::vector<std::string> level_kinds;
   std::vector<BuiltRegion> level_regions;
   std::vector<std::string> level_takes;
   bool level = false, level_shapes = false, level_gens = false, level_xform = false;
   for (Module* m : order) {
-    if (lowered[m].world.level) level = true, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes, level_gens = lowered[m].world.level_gens, level_xform = lowered[m].world.level_xform;
+    if (lowered[m].world.level) level = true, behaviours = lowered[m].world.behaviour_schema, level_text = lowered[m].world.level_text, level_path = lowered[m].world.level_path, level_regions = lowered[m].world.level_regions, level_shapes = lowered[m].world.level_shapes, level_gens = lowered[m].world.level_gens, level_xform = lowered[m].world.level_xform;
     level_kinds.insert(level_kinds.end(), lowered[m].world.level_kinds.begin(), lowered[m].world.level_kinds.end());
     level_takes.insert(level_takes.end(), lowered[m].world.level_takes.begin(), lowered[m].world.level_takes.end());
   }
   out += "}\n\n";
-  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes, level_gens, level_xform, level_takes);
+  if (level) out += level_runtime_cpp(level_text, level_kinds, level_regions, level_path, level_shapes, level_gens, level_xform, level_takes, behaviours);
   // A play build keeps the level text the world last started from: the editor's `objects` says which values it set, and a
   // `level FILE` taken waits for the next fresh start. Only a play build of a game with a level has it.
   if (level && play) out += "// The level the world last started from, for the editor's `objects` (molten_view_link.hpp). A play build's.\ninline std::string& level_started() {\n  static std::string text;\n  return text;\n}\n\n";
@@ -2940,6 +2946,7 @@ std::string game_header(const std::vector<Module*>& order, std::map<Module*, Low
   };
   entries("do_send", &WorldParts::sends);
   entries("do_spawn", &WorldParts::spawns);
+  if (std::any_of(order.begin(), order.end(), [&](Module* m) { return !lowered[m].world.attachments.empty(); })) entries("do_attach", &WorldParts::attachments);
   entries("do_action", &WorldParts::actions);
   out += "}  // namespace molten_game\n";
   return out;

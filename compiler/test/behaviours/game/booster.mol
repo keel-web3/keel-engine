@@ -1,0 +1,9 @@
+module behaviours.booster
+
+use behaviours.base
+use behaviours.model
+
+behaviour Booster from Base {
+  power += 1
+  var mode: Mode = boost
+}
