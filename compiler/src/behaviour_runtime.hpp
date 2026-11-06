@@ -116,6 +116,20 @@ template<class J> J lowered(J value, const J& type) {
   }
   return value;
 }
+// A behaviour table is never a placed thing or a kind generator, even when identity inputs are supplied.
+template<class J> std::string outside(const J& level, const J& schema, const J** record = nullptr) {
+  for (const auto& section : std::vector<std::pair<std::string, std::string>>{{"things", "kind"}, {"gens", "gen"}}) {
+    for (const J& row : get(level, section.first).items) {
+      for (const J& b : get(schema, "behaviours").items) {
+        if (get(row, section.second).text != get(b, "table").text) continue;
+        if (record) *record = &row;
+        const std::string who = section.first == "things" ? get(row, "kind").text + "#" + get(row, "key").text : "generator " + get(row, "id").text;
+        return who + ": behaviour rows come from attachments, never " + section.first;
+      }
+    }
+  }
+  return "";
+}
 template<class J> std::string append(const J& level, const J& schema, const std::vector<J>& owners, std::vector<std::pair<std::string, J>>& spawns, std::string* code = nullptr, size_t* index = nullptr) {
   auto bad = [&](const std::string& message, const char* c, size_t i) { if (code) *code = c; if (index) *index = i; return message; };
   const J& rows = get(level, "behaviours");

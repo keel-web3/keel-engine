@@ -105,11 +105,13 @@ export default async function behaviours({ bin, scratch, check, compiler, here }
     ['vec3', (v) => { v.behaviours[0].fields.offset = [-3, -2] }, 'MOL1603'],
     ['colour', (v) => { v.behaviours[1].fields.colour.r = 256 }, 'MOL1603'],
     ['zero-id', (v) => { v.behaviours[0].id = 0 }, 'MOL1603'],
+    ['direct-thing', (v) => { v.things.push({ kind: 'Booster', key: 99, fields: { owner_kind: 'Ship', owner_key: 0 } }) }, 'MOL1603', 'Booster#99'],
+    ['kind-generator', (v) => { v.gens.push({ id: 'rogue', gen: 'Booster', seed: 1, count: 1, key: 99, at: [2, 2], params: { owner_kind: 'Ship', owner_key: 0 } }) }, 'MOL1603', 'generator rogue'],
   ]
-  for (const [name, mutate, code] of invalid) {
+  for (const [name, mutate, code, who = 'Ship#'] of invalid) {
     const file = write(name, mutate)
     const refused = parse(run('snapshot', entry, '--level', file, '--frame', '0', '--json'))
-    check(`behaviours: invalid ${name} has stable object-scoped diagnostic and real file/line`, refused?.ok === false && refused.diagnostics?.some((d) => d.code === code && d.file === file && d.span.line > 0 && (d.message.includes('Ship#') || name === 'owner-kind')), JSON.stringify(refused))
+    check(`behaviours: invalid ${name} has stable object-scoped diagnostic and real file/line`, refused?.ok === false && refused.diagnostics?.some((d) => d.code === code && d.file === file && d.span.line > 0 && (d.message.includes(who) || name === 'owner-kind')), JSON.stringify(refused))
     const lines = compare(`invalid ${name}`, `level ${file}\nsnapshot\n`)
     check(`behaviours: live readers reject ${name} without mutating the current world`, lines[0].startsWith(`level:${code}:`) && normal(lines[1]) === normal(states[1]), lines.join('\n'))
     // A build names the level in the actual source, rather than borrowing snapshot's --level override.

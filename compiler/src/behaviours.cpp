@@ -218,6 +218,7 @@ std::string behaviour_level_cpp(std::string code, const std::string& schema) {
   std::string behaviour_code;
   if (std::string why = mol_behaviour::append(level, behaviour_schema(), behaviour_owners, spawns, &behaviour_code); !why.empty()) return behaviour_code + ": " + why;
 )CPP";
+  replace(code, "  std::vector<std::pair<std::string, mol::Json>> spawns;\n", "  if (std::string why = mol_behaviour::outside(level, behaviour_schema()); !why.empty()) return \"MOL1603: \" + why;\n  std::vector<std::pair<std::string, mol::Json>> spawns;\n");
   replace(code, "  if (w != nullptr) {\n", append + "  if (w != nullptr) {\n");
   replace(code, "do_spawn(*w, kind, v);", "if (!do_spawn(*w, kind, v)) do_attach(*w, kind, v);");
   return code;

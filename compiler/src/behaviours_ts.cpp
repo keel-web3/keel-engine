@@ -52,6 +52,16 @@ function behaviour_lowered$(v$T, t$T)$A {
   if (t.kind === 'optional') return v === null ? v : behaviour_lowered$(v, t.element)
   return t.kind === 'number' && t.frac > 0 ? v * 2 ** t.frac : v
 }
+function behaviour_outside$(level$T)$S {
+  for (const [section, field] of [['things','kind'],['gens','gen']]) {
+    for (const row of level[section] ?? []) {
+      if (!behaviour_schema$.behaviours.some((b$T) => b.table === row[field])) continue
+      const who = section === 'things' ? row.kind + '#' + String(row.key) : 'generator ' + row.id
+      return 'MOL1603: ' + who + ': behaviour rows come from attachments, never ' + section
+    }
+  }
+  return ''
+}
 function behaviour_append$(level$T, owners$T, spawns$T)$S {
   if (!Object.hasOwn(level, 'behaviours')) return ''
   if (!Array.isArray(level.behaviours)) return 'MOL1603: behaviours is an array'
@@ -98,6 +108,7 @@ function behaviour_append$(level$T, owners$T, spawns$T)$S {
   std::string append = "  const behaviour_owners" + std::string(typed ? ": any" : "") + " = []\n";
   append += "  for (const [name, v] of spawns) {\n    const kind = behaviour_schema$.kinds.find((k" + std::string(typed ? ": any" : "") + ") => k.name === name)\n    if (kind !== undefined) behaviour_owners.push({ kind: name, key: v[kind.key] })\n  }\n";
   append += "  const behaviour_why = behaviour_append$(level, behaviour_owners, spawns)\n  if (behaviour_why !== '') return behaviour_why\n";
+  replace(code, "  const spawns = []\n", "  const outsideWhy = behaviour_outside$(level)\n  if (outsideWhy !== '') return outsideWhy\n  const spawns = []\n");
   replace(code, "  if (w !== null)", append + "  if (w !== null)");
   replace(code, "do_spawn(w, kind, v)", "(do_spawn(w, kind, v) || do_attach(w, kind, v))");
   return code;

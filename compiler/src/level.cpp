@@ -1133,7 +1133,6 @@ void xform_problems(const Level& level, const std::string& source, Chunks& chunk
     }
     if (!turned) continue;
     std::vector<Decl*> found = kinds_named(*game, t.kind);
-    if (found.size() == 1 && found[0]->behaviour) { bad(t.line, name + ": behaviour rows come from attachments, never things", Code::MOL1603); continue; }
     if (found.size() != 1) continue;  // The built-in shape draws its whole transform; another is MOL0802's.
     Decl& kind = *found[0];
     std::vector<Takes> takes = takes_of(kind);
@@ -1180,6 +1179,14 @@ std::vector<LevelProblem> level_problems(const std::string& text, Chunks& chunks
   std::vector<LevelProblem> out;
   Level level;
   if (!read_level(text, level, out)) return out;
+  if (game != nullptr && has_behaviours(*game)) {
+    LJ root; std::string why; parse_lj(text, root, why);
+    const LJ* record = nullptr;
+    if (std::string problem = mol_behaviour::outside(root, behaviour_schema(*game, false), &record); !problem.empty()) {
+      out.push_back({Code::MOL1603, record != nullptr ? record->line : 1, problem});
+      return out;
+    }
+  }
   auto bad = [&](int line, const std::string& m, Code c = Code::MOL0801) { out.push_back({c, line, m}); };
   long long width = whole(level.width), height = whole(level.height);
   auto inside = [&](const LJ& at) {
