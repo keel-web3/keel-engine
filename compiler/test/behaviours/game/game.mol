@@ -1,0 +1,6 @@
+module behaviours.game
+
+use behaviours.model
+use behaviours.booster
+
+level "game.level.json"

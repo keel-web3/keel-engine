@@ -88,7 +88,7 @@ struct WorldParts {
   std::vector<WorldSave> saves;
   std::vector<std::string> stubs;   // Names the engine must provide for this build.
   std::vector<std::string> always;  // Calls reading `w` and `report_`.
-  std::vector<WorldEntry> sends, spawns, actions;
+  std::vector<WorldEntry> sends, spawns, actions, attachments;
   std::string begin;                // The handler of `event begin`, reading `w` and `e_`.
   std::vector<std::pair<std::string, size_t>> costs;  // tool builds: a piece's path and the C++ it became, in bytes.
   std::vector<std::string> members;
@@ -113,6 +113,7 @@ struct WorldParts {
   std::string box_name;
   bool level = false;                    // The game's `level` line is in this module, and project.level_text is its text.
   std::string level_text;
+  std::string behaviour_schema;  // Empty for a game without behaviour declarations.
   std::string level_path;
   std::vector<std::string> level_kinds;  // level_kind_cpp of each kind this module can spawn.
   std::vector<BuiltRegion> level_regions;  // The regions its triggers test, from project.built_regions.

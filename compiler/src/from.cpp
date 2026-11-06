@@ -226,7 +226,7 @@ struct Lowering {
     Decl* base = find_base(d);
     if (base == nullptr) {
       diags.add(Code::MOL1001, d.base_span, std::string("there's no ") + sort_word(d.kind) + " `" + d.base + "` for " + d.name + " to start from: its module has none, and neither does any it uses");
-    } else if (base->kind != d.kind) {
+    } else if (base->kind != d.kind || base->behaviour != d.behaviour) {
       diags.add(Code::MOL1001, d.base_span, "`" + d.base + "` is a " + sort_word(base->kind) + ", and a " + sort_word(d.kind) + " starts from a " + sort_word(d.kind));
       base = nullptr;
     } else if (state[base] == 1) {
@@ -448,6 +448,7 @@ DeclP clone_decl(const Decl& d) {
   c->trigger_folder = d.trigger_folder;
   c->trigger_off = d.trigger_off;
   c->hidden = d.hidden;
+  c->behaviour = d.behaviour;
   c->aside = d.aside;
   c->base = d.base;
   c->base_span = d.base_span;

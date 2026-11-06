@@ -395,7 +395,7 @@ std::string format_header(const Decl& d) {
     case DK::Face:
       return "face " + d.name;
     case DK::Kind:
-      return "kind " + d.name + (d.whole ? " whole" : "") + from_text(d);
+      return std::string(d.behaviour ? "behaviour " : "kind ") + d.name + (d.whole ? " whole" : "") + from_text(d);
     case DK::Space:
       return "space " + d.name + params;
     case DK::State:

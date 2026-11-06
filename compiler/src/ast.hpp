@@ -158,6 +158,7 @@ struct Decl : Trivia {
   Span span;
   std::string name;
   bool stub = false;
+  bool behaviour = false;  // A kind whose rows come only from persisted level attachments.
   bool shader = false;   // A fn the GPU runs, held to the render levels.
   int level = 1;
   bool has_params = false;

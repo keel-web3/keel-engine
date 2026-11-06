@@ -242,6 +242,10 @@ Decl* Checker::spawn_fields(const Span& span, const std::string& kind_name, std:
     d_.add(Code::MOL0201, span, "`" + kind_name + "` isn't a kind");
     return nullptr;
   }
+  if (kind->behaviour) {
+    d_.add(Code::MOL1601, span, "a behaviour row comes from a level attachment, never spawn");
+    return kind;
+  }
   std::map<std::string, Decl*> needed;
   for (DeclP& m : kind->members) {
     if (m->kind == DK::Key || m->kind == DK::In) needed[m->name] = m.get();

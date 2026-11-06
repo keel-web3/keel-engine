@@ -1,0 +1,31 @@
+module behaviours.booster
+
+use behaviours.base
+use behaviours.model
+
+face Owners {
+  energy: num
+}
+
+kind Ship {
+  key id: u32
+  in at: Vec3
+  var energy: num = 0
+  join Owners { energy }
+
+  on pulse(p) {
+    energy = energy + p.amount
+  }
+}
+
+behaviour Booster from Base {
+  power += 1
+  var mode: Mode = boost
+
+  rule act when tick == 0 {
+    let owner = Owners.get(owner_key)
+    if owner != none {
+      send owner_key pulse { amount: power + owner.energy }
+    }
+  }
+}

@@ -3173,5 +3173,9 @@ await (await import('./ui/kit.mjs')).default({ bin, scratch, check, compiler, he
 
 await (await import('./tables/checks.mjs')).default({ bin, scratch, check, compiler, here })
 
+// --- Attached behaviours share the real kind/rule/event tables and the native/TS level readers. ---
+
+await (await import('./behaviours/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 console.log(`${passed} passed, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

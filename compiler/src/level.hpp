@@ -110,6 +110,8 @@ struct Level {
   LJ seed;  // The scene seed every generator draws from, or Null: scene_solve.hpp.
   std::vector<LevelEntry> biomes, teams, players;
   std::vector<LevelThing> things;
+  bool behaviours_present = false;
+  std::vector<LJ> behaviours;  // molten-behaviour@1 attachments in saved presentation order.
   std::vector<LevelGen> gens;
   std::vector<LevelRegion> regions;
   LevelGen terrain;  // gen empty for none. Its id is "terrain".
@@ -193,7 +195,7 @@ std::string level_kind_cpp(const Decl& kind);
 // `xform` gives it the transforms (rot, scale and parent, level_xform.hpp) even when the level as built has none, as a play
 // build does; `takes` is level_kind_takes_cpp of each kind it can spawn.
 std::string level_runtime_cpp(const std::string& text, const std::vector<std::string>& kinds, const std::vector<BuiltRegion>& regions = {}, const std::string& path = "", bool shapes = false, bool gens = false, bool xform = false,
-                              const std::vector<std::string>& takes = {});
+                              const std::vector<std::string>& takes = {}, const std::string& behaviours = "");
 // What a kind takes of a placed thing's world transform (EU1), as a level_takes entry, or "" when it takes nothing.
 std::string level_kind_takes_cpp(const Decl& kind);
 // True when a level's text gives a placed thing a rot, a scale or a parent.

@@ -1,0 +1,10 @@
+// expect: MOL1601 line 8
+module fixture
+
+behaviour First {
+  var power: num = 1
+}
+
+behaviour Second {
+  var power: num = 2
+}

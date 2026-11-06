@@ -7,6 +7,7 @@
 #include "format.hpp"
 #include "level.hpp"
 #include "from.hpp"
+#include "behaviours.hpp"
 #include "triggers.hpp"
 #include "cameras.hpp"
 #include "ui_layer.hpp"
@@ -30,14 +31,17 @@ void check_project(Project& project, Diagnostics& diags) {
 
 void Checker::run() {
   lower_from(p_, d_);
+  prepare_behaviours(p_, d_);
   lower_triggers(p_, d_);
   collect();
   for (auto& m : p_.modules) check_module(*m);
   const_cycles();
   check_weights(p_, d_);
+  check_behaviours(p_, d_);
   check_game_level(p_, d_);
   check_ui_kit(p_, d_);
   check_cameras(p_, d_);
+  behaviour_source_diagnostics(p_, d_);
 }
 
 void Checker::declare(NameTable& table, Decl& d) {

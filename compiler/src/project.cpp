@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "parser.hpp"
+#include "behaviours.hpp"
 #include "project_file.hpp"
 #include "target.hpp"
 #include "targets.hpp"
@@ -190,6 +191,7 @@ bool load_project(const std::vector<std::string>& paths, Project& project, Diagn
   project.determinism = determinism_for(layout, machine);
   project.weight_default = weight_default_for(layout, machine);
   if (ok && !active_target().empty()) apply_target(project, active_target(), diags);
+  if (!ok) behaviour_source_diagnostics(project, diags);
   return ok;
 }
 

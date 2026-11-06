@@ -78,7 +78,7 @@ void text_of(const Decl& d, int depth, std::string& out) {
 }
 
 std::string json_of(const Decl& d) {
-  std::string out = "{\"kind\":" + json_string(kind_name(d.kind));
+  std::string out = "{\"kind\":" + json_string(d.behaviour ? "behaviour" : kind_name(d.kind));
   if (!d.name.empty()) out += ",\"name\":" + json_string(d.name);
   out += ",\"line\":" + std::to_string(d.span.line);
   out += ",\"sig\":" + json_string(format_header(d));

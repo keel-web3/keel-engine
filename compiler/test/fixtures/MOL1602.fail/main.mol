@@ -1,0 +1,10 @@
+// expect: MOL1602
+module fixture
+
+use booster
+
+level "main.level.json"
+
+kind Ship {
+  key id: u32
+}
