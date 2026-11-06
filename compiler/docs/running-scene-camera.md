@@ -1,38 +1,49 @@
-# Running-world camera work
+# Running-world camera link
 
-This is an implementation note, not a supported editor contract. At engine
-51ac9e193d9cfd56a0e219486d36dbf87f8bcdd3, `cam use editor` does not select
-the Scene camera during Play. Do not use it to switch the editor's tabs yet.
+`cam use editor` selects the free Scene camera. `cam use game` restores the
+live game camera or the app's own view when it declares no camera lines. The
+commands select a view on the current App; they do not pause, run, seek, reset,
+change the selection or reload the level. They work while paused or playing,
+including tick 0. `cam orbit`, `pan`, `fly`, `zoom`, `look` and `frame` move
+the editor camera. Picks and outlines use the chosen projection.
 
-The link accepts `cam use editor` and `cam use game` on stdin. Its current
-implementation in `editor_cameras.hpp` keeps separate edit and Play choices,
-maps editor to game outside edit mode, refuses game in edit mode, and refuses
-both when the app declares no camera lines. `edit on` in `desktop_main.cpp`
-also goes to tick 0 and pauses; `edit off` runs. Those explicit edit commands
-must keep their existing semantics, but tab camera selection cannot use them.
+The existing `edit on` still stops to edit: it seeks tick 0 and pauses.
+`edit off` still runs. Edit and Play each retain a camera choice; edit starts
+on editor each time and Play starts on game. Camera choice within either mode
+is independent of the simulation state. Scene camera input does not go to the
+game; held pad/key input must return to neutral before game input resumes.
 
-The implementation needs a camera choice independent of edit and pause state.
-The chosen editor camera must be installed with `App::view_from` on the same
-App before every scene draw, including the auxiliary draws for picks and
-outlines. Restore the app's own view for game mode, including an app with its
-own `game_camera`/`view_from` and no declared camera lines. Update the outline
-cache key and extension projection to reflect the camera actually used.
-Camera movement and frame commands must update that view while playing.
+Send one line on the existing `KEEL_EDITOR_FRAMES` stdin link and wait for its
+`cam` reply. Example for an app with no declared cameras, paused at tick 12:
 
-The host currently suppresses link clicks only when `editing` is true, and
-reads keyboard and pad input separately. Suppress gameplay input while the
-editor camera is selected without pausing the simulation, and account for
-held keys across mode switches. Keep selection and level identity intact.
-Replies need the current tick, camera, selection, edit and pause/run state;
-the exact JSON is pending implementation and native verification.
+```
+cam use editor
+cam {"frame": 42, "tick": 12, "selection": "shape#tower", "paused": true, "view_applied": true, "using": "editor", "editing": false}
+cam use game
+cam {"frame": 43, "tick": 12, "selection": "shape#tower", "paused": true, "view_applied": true, "using": "game", "editing": false, "camera": null}
+```
 
-For the real-link regression, start an actual native App with
-`KEEL_EDITOR_FRAMES` set, and drive stdin one acknowledged command at a
-time. The existing link supports `p 1`, `n`, `d`, `sel ID`, `? X Y` and
-`cam ...`; its frame header stores the frame number, dimensions and tick.
-At tick 0 and mid-play compare normalized state and digest before and after
-game/editor/game, then compare the expected state after a controlled tick.
-Save images before and after editor camera movement, verify the changed Scene
-projection, pick and outline, and check the selected ID persists. Include a
-camera-free app and one with its own camera. The stand-in camera and view hosts
-do not prove this native rendering or input behavior.
+`frame` is the frame showing the response, `tick` is that frame's simulation
+tick, `selection` is the current object or UI ID or null, and `paused` is the
+link's pause state. `view_applied: false` means the App did not accept the
+requested editor or declared-camera override; a caller must not claim that
+view is displayed. A game with declared cameras includes its live camera frame
+in the game reply. Unsupported names and malformed lines return `Refused ...`.
+While playing, successive replies can report different ticks.
+
+The real-link check uses the existing camera-free shape-level fixture and its
+actual desktop App, not the stand-in host:
+
+```
+molten build --target steam-mac --play compiler/test/shapes/field.mol -o /tmp/e4-camera-app
+node compiler/test/cameras/native.mjs /tmp/e4-camera-app/KEEL.app/Contents/MacOS/KEEL compiler/test/shapes/field.level.json
+```
+
+The runner needs a working GPU and editor link. It compares a separate control
+App's normalized objects and digest at controlled ticks, verifies the level's
+bytes, compares game and Scene pixels, picks and outlines the framed tower,
+checks both choices while the clock runs, and checks the recorded tape for
+Scene clicks and held keys across a switch back to game. It removes its frame
+files and closes both Apps. Space and a game with declared cameras need separate native
+integration checks; this fixture has no declared camera lines. The runner and
+contract remain subject to the native gate on the candidate build.

@@ -3,9 +3,8 @@
 //   cams                  every camera the game declares: its id, kind, target, when, transition, params (tuned or not),
 //                         path, frame and whether it's live; which one is live, a blend under way, and what the view uses
 //   cam use ID            draw through that camera (ID is its name or camera:NAME), at the tick the game is at: its own
-//                         frame, not the live one's. Play and edit mode each keep their own: Play starts on `game` (the live
-//                         camera, blends and all) and `cam use game` goes back to it; edit mode starts on the editor camera
-//                         each time, which stays apart (cam orbit|pan|... move it), and `cam use editor` goes back to it
+//                         frame, not the live one's. Play and edit mode each keep their own choice: Play starts on `game`,
+//                         edit starts on `editor`. Either mode can choose either view without changing simulation state.
 //   cam set ID FIELD VALUE  tune one param live, from this frame, as `v` does a const: `cam set ID FIELD` puts the
 //                         source's back. A camera the game reads (`read`) is refused: it's part of the replay
 //   cam blend A B TICKS [EASE]  preview a blend from A's frame to B's over TICKS frames of the editor (linear, ease_in,
@@ -45,10 +44,6 @@ class GameCams {
     }
     if (verb != "cam" || (how != "use" && how != "set" && how != "blend")) return false;
     const auto refuse = [&](const std::string& why) { reply = "Refused " + line + ": " + why; };
-    if (keel_cam_count() == 0) {
-      refuse("this game declares no cameras: a `camera` line adds one (and a play build carries them)");
-      return true;
-    }
     if (how == "use") {
       std::string id, more;
       words >> id >> more;
@@ -56,11 +51,14 @@ class GameCams {
       if (id.rfind("camera:", 0) == 0) id = id.substr(7);
       double f[11];
       const char* said = "";
+      if (id != "game" && id != "editor" && keel_cam_count() == 0) return refuse("this game declares no cameras: a `camera` line adds one (and a play build carries them)"), true;
       if (id != "game" && id != "editor" && keel_cam_frame(id.c_str(), f, &said) == 0) return refuse(said), true;
-      if (id == "game" && editing) return refuse("in edit mode the view is the editor camera's or one camera's: cam use editor, or cam use NAME"), true;
-      if (id == "editor" && !editing) id = "game";  // Play has no editor camera: its view is the game's.
       use(editing) = id;
       reply = "cam {\"using\": \"" + id + "\", \"editing\": " + (editing ? "true" : "false") + (id == "editor" ? std::string() : ", \"camera\": " + frame_json(id == "game" ? "live" : id)) + "}";
+      return true;
+    }
+    if (keel_cam_count() == 0) {
+      refuse("this game declares no cameras: a `camera` line adds one (and a play build carries them)");
       return true;
     }
     if (how == "set") {
@@ -92,8 +90,8 @@ class GameCams {
     return true;
   }
 
-  /** The camera this frame draws from: eye 3, look 3, up 3, fov, size. False for the editor camera in edit mode and the
-      app's own outside it (a game with no cameras, or `cam use editor`). Once a frame: it moves a blend preview on. */
+  /** A declared game camera's frame: eye 3, look 3, up 3, fov, size. False for the editor camera or an app without
+      declared cameras. Once a frame: it moves a blend preview on. */
   bool view(bool editing, double out[11]) {
     if (keel_cam_count() == 0) return false;
     std::string& now = use(editing);
@@ -114,6 +112,8 @@ class GameCams {
   void editing(bool on) {
     if (on) edit_ = "editor";
   }
+
+  bool editor_view(bool editing) { return use(editing) == "editor"; }
 
   /** `objects`' JSON with the cameras added to its list and count. */
   static std::string with_cameras(const std::string& objects) {
