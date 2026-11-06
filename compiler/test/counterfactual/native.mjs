@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs'
+import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -21,6 +22,12 @@ const env={...process.env, KEEL_ENGINE:engine, KEEL_JOBS:'2', KEEL_DESKTOP_BUILD
 mkdirSync(env.TMPDIR,{recursive:true})
 const builds={}
 const build = (name, edit) => {
+  for (;;) {
+    const fs=statfsSync(root,{bigint:true}), available=fs.bavail*fs.bsize, load=loadavg()[0]
+    const preflight={name,availableBytes:String(available),load,jobs:2}; (proof.preflights??=[]).push(preflight); save(); console.log('preflight',JSON.stringify(preflight))
+    if (available>=17n*1024n**3n && load<=40) break
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,30000)
+  }
   const dir=join(root,name), src=join(dir,'field.mol'), level=join(dir,'field.level.json'), out=join(dir,'out')
   mkdirSync(dir,{recursive:true}); let text=readFileSync(join(engine,'compiler/test/shapes/field.mol'),'utf8'); text=edit(text)
   writeFileSync(src,text); copyFileSync(join(engine,'compiler/test/shapes/field.level.json'),level)
