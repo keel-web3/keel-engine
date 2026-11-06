@@ -3237,6 +3237,13 @@ int level_edit(const Args& a, const std::string& path, std::string op_text) {
     if (behaviour || had.count(key_of(item)) == 0) fresh.push_back(item);
   }
   if (!fresh.empty()) return edit_result(false, false, path, e, fresh, a.json);
+  if (behaviour) {
+    game.project.level_text = next;
+    Diagnostics lower;
+    check_behaviour_lowering(game.project, lower);
+    const Items errors = all_errors(game.project, lower);
+    if (!errors.empty()) return edit_result(false, false, path, e, errors, a.json);
+  }
   // Chunks first, then the level that names them, each beside its old self and renamed over it.
   for (const auto& [file, text] : chunks.overlay) {
     std::error_code ec;
