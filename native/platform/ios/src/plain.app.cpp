@@ -74,6 +74,22 @@ class PlainApp final : public App {
     }
   }
   std::string error() const override { return ""; }
+#if defined(KEEL_APP_PLAY_TAPES) && defined(MOLTEN_LEVEL_DRAWN)
+  bool level_bytes(std::string& out) const override { out = molten_game::level_text(); return true; }
+  bool restore_level_bytes(const std::string& text) override { molten_game::level_text() = text; return true; }
+#endif
+#ifdef KEEL_APP_EXACT
+  bool fresh_inputs(const std::string& text, std::string& why) override {
+    if (game_.frame != 0 || !text_.empty()) { why = "the app is not a fresh start"; return false; }
+    mol::JsonReader reader(text);
+    mol::Json start = reader.value();
+    if (reader.bad || start.kind != mol::Json::Arr) { why = "invalid frame-zero inputs"; return false; }
+    replay_ = std::move(start);
+    inputs_.clear();
+    for (const mol::Json& input : replay_.items) inputs_[0].push_back(&input);
+    return true;
+  }
+#endif
 #ifdef MOLTEN_UI_LAYER
   // The UI layer's confirm (Return, pad a) and back (Backspace, pad b: Escape quits a desktop window). Arrows and the stick
   // move its focus; a tap points.

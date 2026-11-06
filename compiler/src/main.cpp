@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "activity.hpp"
+#include "capture.hpp"
 #include "check.hpp"
 #include "format.hpp"
 #include "import.hpp"
@@ -47,6 +48,8 @@ using namespace molten;
 namespace molten {
 
 static const char* const kHelp =
+    "molten shot ENTRY --at TICKS --size WxH -o DIR [--exact] [--json]\n"
+    "molten record ENTRY --from N --to N --every N --fps N -o DIR [--json]\n"
     "molten check PATH... [--json]              names, types and the model\n"
     "molten numbers ENTRY [--target T] [--json]  what each fn can return; with a target, what holds each value\n"
     "molten fmt PATH... [--write | --check] [--json] [--numbers] [--sections] [--weights]   one canonical format; a folder is every .mol\n"
@@ -936,6 +939,7 @@ static int molten_main(int argc, char** argv) {
     return argc < 2 ? 1 : 0;
   }
   std::string command = argv[1];
+  if (command == "shot" || command == "record") return run_capture(argc, argv);
   Args args = parse_args(argc, argv);
   run_on_ts = args.opt("engine") == "ts";
   if (run_on_ts && command != "replay" && command != "step") return usage("--engine ts runs replay and step: try, why and probes read C++ internals", args.json);

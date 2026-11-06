@@ -2,6 +2,8 @@
 
 C++20 with no third-party dependencies. `docs/MOLTEN.md` in keel-space is the language. `examples/` began as the M0 files and now carries what M2 changed.
 
+For pictures of the running game, use [`shot` and `record`](docs/capture.md). The same local commands are available through `@keel/sdk/molten-capture` and the `keel-molten-shot`, `keel-molten-record` and `keel-molten-replay` MCP tools.
+
 ```bash
 compiler/build.sh                 # or: cmake -S compiler -B compiler/build/cmake && cmake --build compiler/build/cmake
 node compiler/test/run.mjs        # every test, including the evidence run
@@ -21,6 +23,8 @@ molten step [ENTRY | --replay F] [--ticks N] [--seed N] [--set NAME=VALUE] [--in
 molten replay FILE [--mark-fail] [--update] [--json]
 molten test ENTRY [--json]
 molten see PATH [FILE] [--replay F] [--row N] [--frame N] [--view V] [-o PNG] [--json]
+molten shot ENTRY --at 0,60,600 [--tape FILE | --input FILE] [--exact] -o DIR --json
+molten record ENTRY --from 0 --to 60 --every 2 --fps 30 [--tape FILE] -o DIR --json
 molten diff [PATH] [FILE] --before OLD [--replay F] [--json]
 molten impact PATH [FILE] [--json]
 molten explain PATH [FILE] | CODE | FILE.hpp:LINE [--json]
