@@ -9,13 +9,6 @@ behaviour Base {
   var colour: Colour = Colour(1, 2, 3, 255)
   var target: ObjectRef? = none
 
-  rule act when tick == 0 {
-    let owner = Owners.get(owner_key)
-    if owner != none {
-      send owner_key pulse { amount: power + owner.energy }
-    }
-  }
-
   on tune(t) {
     power = t.power
   }

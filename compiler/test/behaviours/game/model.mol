@@ -16,7 +16,3 @@ type ObjectRef {
 
 event pulse { amount: num }
 event tune { power: num }
-
-face Owners {
-  energy: num
-}

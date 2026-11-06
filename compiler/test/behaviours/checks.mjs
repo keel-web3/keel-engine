@@ -41,7 +41,7 @@ export default async function behaviours({ bin, scratch, check, compiler, here }
   const drive = (target, input) => {
     const r = target === 'cpp'
       ? spawnSync(native, [], { input, env, encoding: 'utf8' })
-      : spawnSync(process.execPath, ['--no-warnings', join(here, 'behaviours/drive.mjs'), builds.get('ts')], { input, env, encoding: 'utf8' })
+      : spawnSync(process.execPath, ['--no-use-std-math-pow', '--no-warnings', join(here, 'behaviours/drive.mjs'), builds.get('ts')], { input, env, encoding: 'utf8' })
     check(`behaviours: ${target} reader exits cleanly`, r.status === 0, r.stdout + r.stderr)
     return r.stdout.trim().split('\n').filter(Boolean)
   }

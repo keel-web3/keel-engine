@@ -4,14 +4,3 @@ use behaviours.model
 use behaviours.booster
 
 level "game.level.json"
-
-kind Ship {
-  key id: u32
-  in at: Vec3
-  var energy: num = 0
-  join Owners { energy }
-
-  on pulse(p) {
-    energy = energy + p.amount
-  }
-}
