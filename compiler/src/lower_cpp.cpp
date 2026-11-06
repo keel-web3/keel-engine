@@ -164,6 +164,7 @@ class Lowering {
       if (d->kind == DK::Fn) piece_fn(*d);
       if (d->kind == DK::TypeStruct && !d->stub) piece_type(*d);
       if (d->kind == DK::TypeEnum) piece_type(*d);
+      if (d->kind == DK::Event && has_behaviours(project_)) piece_type(*d);
       if (d->kind == DK::Face) piece_face(*d);
     }
     for (DeclP& d : module_.decls) {
