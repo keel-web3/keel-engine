@@ -1573,7 +1573,8 @@ int main(int argc, char** argv) {
 #ifdef KEEL_APP_PLAY_TAPES
         // This private link command runs only on a fresh candidate. The accepted App remains owned by the editor.
         keel_editor::ExtJson request;
-        if (line.rfind("engine ", 0) == 0 && keel_editor::ExtJson::parse(line.substr(7), request) &&
+        const bool engine_request = line.rfind("engine ", 0) == 0 && keel_editor::ExtJson::parse(line.substr(7), request);
+        if (engine_request &&
             request.at("command").kind == keel_editor::ExtJson::Str && request.at("command").text == "engine.replaySession") {
           using J = keel_editor::ExtJson;
           const J& run = request.at("run"), &args = request.at("args");
@@ -1624,7 +1625,7 @@ int main(int argc, char** argv) {
           std::fflush(stdout);
           continue;
         }
-        if (line.rfind("engine ", 0) == 0 && keel_editor::ExtJson::parse(line.substr(7), request) &&
+        if (engine_request &&
             request.at("command").kind == keel_editor::ExtJson::Str && request.at("command").text == "engine.counterfactual") {
           using J = keel_editor::ExtJson;
           const J& run = request.at("run"), &args = request.at("args");
