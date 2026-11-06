@@ -16,6 +16,13 @@ int main() {
   std::istringstream state_tape(keel_tape::write(tape, false));
   keel_tape::Tape state; assert(keel_tape::read(state_tape, state, false).empty());
   assert(state.start == tape.start && state.level == tape.level && state.tunes.empty() && state.source.empty());
+  tape.proof = false;
+  std::istringstream unproven(keel_tape::write(tape, false));
+  keel_tape::Tape unproven_state;
+  assert(keel_tape::read(unproven, unproven_state, false).empty() && !unproven_state.proof);
+  std::istringstream unproven_file(keel_tape::write(tape));
+  keel_tape::Tape unproven_tape;
+  assert(keel_tape::read(unproven_file, unproven_tape).empty() && !unproven_tape.proof);
   for (const std::string& bad : {std::string("keel-tape 1 1\nr 1000001 0 0 0 0 0\n"),
         std::string("keel-tape 1 -1\n"), std::string("keel-tape 1 1\nr 1 0 nan 0 0 0\n"),
         std::string("keel-tape 1 1\nc 1 0 0\n"), std::string("keel-tape 1 1\nunknown edit\n")}) {

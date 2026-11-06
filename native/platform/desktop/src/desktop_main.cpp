@@ -540,6 +540,7 @@ int main(int argc, char** argv) {
   std::map<long long, std::vector<keel_tape::Tap>> tape_taps;
   std::string level_edit;
   bool has_level_edit = false;
+  bool history_proof = true;
   std::string level_edit_error;
 #else
   std::map<long long, std::vector<std::pair<int, int>>> tape_taps;
@@ -929,6 +930,7 @@ int main(int argc, char** argv) {
       saved.render = KEEL_CAPTURE_RENDER_IDENTITY;
     }
     saved.start = start_inputs; saved.has_start = true;
+    saved.proof = history_proof;
     saved.level = level_edit; saved.has_level = has_level_edit;
     if (force_level && !saved.has_level && built_level_available) { saved.level = built_level; saved.has_level = true; }
     return keel_tape::write(saved, metadata);
@@ -994,6 +996,9 @@ int main(int argc, char** argv) {
     notes = keel_seed(seed);
 #endif
     scene_seed = seed;
+#ifdef KEEL_APP_PLAY_TAPES
+    history_proof = true;
+#endif
     drop_tape();
     restart();
     return notes;
@@ -1053,6 +1058,7 @@ int main(int argc, char** argv) {
 #endif
     drop_tape();
     tape = std::move(got.pads); tape_taps = std::move(got.taps);
+    history_proof = got.proof;
     restart();
     return "";
   };
@@ -1163,7 +1169,7 @@ int main(int argc, char** argv) {
     if (state_tape == nullptr && has_level_edit)
       return "this held state does not identify its level while the current level is edited";
     const std::string kept_start_inputs = start_inputs, kept_level_edit = level_edit, kept_level_error = level_edit_error;
-    const bool kept_has_level = has_level_edit, kept_retune = retune;
+    const bool kept_has_level = has_level_edit, kept_retune = retune, kept_history_proof = history_proof;
 #if !defined(_WIN32)
     const std::string kept_pending = keel_tunings();
 #endif
@@ -1256,7 +1262,12 @@ int main(int argc, char** argv) {
       recording = kept_recording;
       if (why.empty() && !recording) drop_tape();
     }
-    if (why.empty()) return "";
+    if (why.empty()) {
+#ifdef KEEL_APP_PLAY_TAPES
+      history_proof = false; // A held state is a starting point, never a proof.
+#endif
+      return "";
+    }
     // Back to what was playing, as it was played.
 #if !defined(_WIN32)
     keel_tune_clear();
@@ -1268,7 +1279,7 @@ int main(int argc, char** argv) {
     std::istringstream pending(kept_pending);
     for (std::string k, v; pending >> k >> v;) keel_tune(k.c_str(), v.c_str(), &said);
     if (kept_level_available) app->restore_level_bytes(kept_level_bytes);
-    start_inputs = kept_start_inputs; level_edit = kept_level_edit; level_edit_error = kept_level_error; has_level_edit = kept_has_level;
+    start_inputs = kept_start_inputs; level_edit = kept_level_edit; level_edit_error = kept_level_error; has_level_edit = kept_has_level; history_proof = kept_history_proof;
 #endif
     if (kept_seed >= 0 && kept_seed != scene_seed) keel_seed(kept_seed);
 #endif
@@ -1548,6 +1559,77 @@ int main(int argc, char** argv) {
 #if !defined(_WIN32)
       // The extensions' lines (M19): an engine.* command's ops run here, each through the line it stands for.
       for (const std::string& line : editor->ext()) {
+#ifdef KEEL_APP_PLAY_TAPES
+        // This private link command runs only on a fresh candidate. The accepted App remains owned by the editor.
+        keel_editor::ExtJson request;
+        if (line.rfind("engine ", 0) == 0 && keel_editor::ExtJson::parse(line.substr(7), request) &&
+            request.at("command").kind == keel_editor::ExtJson::Str && request.at("command").text == "engine.counterfactual") {
+          using J = keel_editor::ExtJson;
+          const J& run = request.at("run"), &args = request.at("args");
+          const std::string run_json = run.kind == J::Num && std::isfinite(run.num) && run.num >= 0 && run.num <= 2147483647 && std::floor(run.num) == run.num ? run.text : "null";
+          bool mutated = false;
+          const auto reply = [&](bool ok, const std::string& value) {
+            std::printf("engine {\"command\":\"engine.counterfactual\",\"run\":%s,\"ok\":%s,%s}\n", run_json.c_str(), ok ? "true" : "false", value.c_str());
+            std::fflush(stdout);
+          };
+          const auto refuse = [&](const std::string& why) {
+            reply(false, "\"error\":" + J::quote(why) + ",\"candidateDiscardRequired\":" + (mutated ? "true" : "false"));
+          };
+          const auto execute = [&]() -> std::string {
+            if (request.kind != J::Obj || request.fields.size() != 3 || run_json == "null" || args.kind != J::Obj || args.fields.size() != 10) return "request must contain command, run and exactly ten args";
+            const auto string = [&](const char* key) { const J& v = args.at(key); return v.kind == J::Str ? v.text : std::string(); };
+            if (string("schema") != "keel-counterfactual-request@1") return "unsupported request schema";
+            const std::string file = string("tape"), expected_hash = string("tapeSha256"), old_source = string("oldSource"), old_render = string("oldRender"), new_source = string("newSource"), new_render = string("newRender"), level_hash = string("levelSha256");
+            if (file.empty() || !fs::path(file).is_absolute()) return "tape must be an absolute path";
+            for (const std::string* h : {&expected_hash, &old_source, &old_render, &new_source, &new_render, &level_hash}) if (!keel_tape::digest(*h)) return "identities must be 64 lowercase hexadecimal characters";
+            const J& tick = args.at("tick"), &pause = args.at("pause");
+            if (tick.kind != J::Num || !std::isfinite(tick.num) || tick.num < 0 || tick.num > keel_tape::max_ticks || std::floor(tick.num) != tick.num) return "tick must be a whole number within the tape limit";
+            if (pause.kind != J::Bool) return "pause must be a boolean";
+            if (editing || !editor->paused() || at != 0 || !tape.empty() || tape_from != 0 || retune || has_level_edit || !played.empty() || *keel_tunings() != 0) return "candidate must be fresh, paused and unedited at tick 0";
+            if (new_source != keel_tune_source() || new_render != KEEL_CAPTURE_RENDER_IDENTITY) return "candidate source or render identity does not match the request";
+            if (!built_level_available || keel::sha256_hex(built_level) != level_hash) return "candidate built level is missing or differs from the accepted level";
+            std::error_code ec;
+            const auto size = fs::file_size(file, ec);
+            if (ec || size > keel_tape::max_bytes * 3) return "tape cannot be read or exceeds its size limit";
+            std::ifstream in(file, std::ios::binary);
+            if (!in) return "tape cannot be read";
+            std::string text(std::size_t(size), '\0');
+            if ((size && !in.read(text.data(), std::streamsize(size))) || in.peek() != std::char_traits<char>::eof() || in.bad()) return "tape changed while reading";
+            if (keel::sha256_hex(text) != expected_hash) return "tape SHA-256 does not match the trusted request";
+            keel_tape::Tape got;
+            std::istringstream contents(text);
+            if (const std::string why = keel_tape::read(contents, got); !why.empty()) return why;
+            if (got.source != old_source || got.render.empty() || got.render != old_render) return "tape source or render provenance does not match the trusted request";
+            if (!got.has_start || got.start != built_start_inputs) return "tape frame-zero inputs are missing or differ from the candidate";
+            if (std::to_string(got.seed) != run_seed()) return "tape seed differs from the candidate";
+            if (got.has_level && got.level != built_level) return "tape effective level differs from the candidate";
+            if (!got.tunes.empty()) return "recorded tunings are not supported by this compatibility policy";
+            const long long target = static_cast<long long>(tick.num);
+            if (target > static_cast<long long>(got.pads.size())) return "requested tick is beyond the recorded input";
+            if (got.taps.count(target)) return "a tap at the target tick cannot be imported unambiguously";
+            for (const auto& [t, taps] : got.taps) if (t < target) for (const auto& tap : taps) if (!tap.width || !tap.height) return "recorded taps must include their original picture size";
+            got.pads.resize(std::size_t(target));
+            got.taps.erase(got.taps.lower_bound(target), got.taps.end());
+            got.proof = false;
+            const std::string prefix_hash = keel::sha256_hex(keel_tape::write(got, false));
+            mutated = true;
+            recording = true;
+            drop_tape();
+            tape = std::move(got.pads); tape_taps = std::move(got.taps); history_proof = false;
+            restart();
+            if (!app || !app->error().empty()) return "candidate fresh start failed: " + (app ? app->error() : std::string("no app"));
+            if (const std::string why = go_to(target); !why.empty()) return "candidate re-simulation failed: " + why;
+            std::string digest;
+            try { digest = keel::json::parse(app->done_line())["digest"].as_string(); } catch (const keel::json::Error&) { return "candidate did not report a digest"; }
+            if (digest.empty()) return "candidate did not report a digest";
+            if (pause.yes) editor->pause(); else editor->run();
+            reply(true, "\"result\":{\"schema\":\"keel-counterfactual-result@1\",\"tick\":" + std::to_string(at) + ",\"digest\":" + J::quote(digest) + ",\"paused\":" + (pause.yes ? "true" : "false") + ",\"proof\":false,\"oldSource\":" + J::quote(old_source) + ",\"oldRender\":" + J::quote(old_render) + ",\"newSource\":" + J::quote(new_source) + ",\"newRender\":" + J::quote(new_render) + ",\"tapeSha256\":" + J::quote(expected_hash) + ",\"inputPrefixSha256\":" + J::quote(prefix_hash) + "}");
+            return "";
+          };
+          if (const std::string why = execute(); !why.empty()) refuse(why);
+          continue;
+        }
+#endif
         keel_editor::ExtOps ops;
         ops.tune = [&](const std::string& key, const std::string& value, std::string& said) {
           const char* text = "";

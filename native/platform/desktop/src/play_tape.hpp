@@ -146,7 +146,7 @@ inline std::string write(const Tape& tape, bool metadata = true) {
   }
   if (tape.has_start) o << "start " << keel::sha256_hex(tape.start) << ' ' << hex(tape.start) << "\n";
   if (tape.has_level) o << "level " << keel::sha256_hex(tape.level) << ' ' << hex(tape.level) << "\n";
-  if (metadata && (!tape.proof || !tape.tunes.empty() || tape.has_level)) o << "proof false\n";
+  if (!tape.proof || (metadata && (!tape.tunes.empty() || tape.has_level))) o << "proof false\n";
   return o.str();
 }
 }  // namespace keel_tape
