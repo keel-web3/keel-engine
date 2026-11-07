@@ -1,5 +1,6 @@
 // Snapshot, step, replay and test: a run is a seed and inputs, kept in a file, played by a program built from the slice.
 #include "project_file.hpp"
+#include "flow_graph.hpp"
 #include "tools.hpp"
 #include "ext.hpp"
 #include "views.hpp"
@@ -113,6 +114,9 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
   if (play) reached.tune = &plan;
   ViewLines views;
   if (play) reached.views = &views;
+  // And its Flow trace (E5): the rules report by `molten graph`'s ids, off until the host's `trace on`.
+  FlowGraph flow;
+  if (play) flow = flow_graph(project), reached.flow = &flow;
   std::vector<Module*> order = {module};
   std::map<Module*, LoweredCpp> lowered;
   lower_all(project, reached, order, lowered);
@@ -152,7 +156,7 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     out.source = source_digest(project, host);
     return -1;
   }
-  std::string world = world_header(order, lowered);
+  std::string world = world_header(order, lowered, play);
   if (world.empty()) return tool_error(Code::MOL0601, entry, "this entry has no rules and no events, so there's nothing to run: try `molten parts` or `molten see`", json);
 
   out.source = source_digest(project, host);
@@ -176,6 +180,11 @@ int slice_files(const std::string& entry, bool json, Slice& out, bool probe, boo
     tune_headers_cpp(project, listed, modules, out.source, files["molten_tune.hpp"], files["molten_tune_link.hpp"]);
     out.tunables = tunables_json(project, listed, entry, out.source);
     main_text += "#include \"molten_tune_link.hpp\"\n";
+    std::set<int> traced_nodes, traced_edges;
+    for (Module* m : order) traced_nodes.insert(lowered[m].traced_nodes.begin(), lowered[m].traced_nodes.end()), traced_edges.insert(lowered[m].traced_edges.begin(), lowered[m].traced_edges.end());
+    files["molten_trace.hpp"] = kTraceHeader;
+    files["molten_trace_link.hpp"] = trace_link_cpp(flow, out.source, traced_nodes, traced_edges);
+    main_text += "#include \"molten_trace_link.hpp\"\n";
     // A game with a level takes `level FILE` too.
     if (project.level_decl != nullptr && !project.level_text.empty()) {
       std::error_code ec;

@@ -14,9 +14,14 @@
 namespace molten {
 
 struct TunePlan;
+struct FlowGraph;
 
 extern const char* const kRuntimeHeader;
 extern const char* const kProbeHeader;
+// A play build's Flow trace (E5): the recorder its rules report to, and its graph's ids with the host's C calls
+// (trace_header.cpp, compiler/docs/flow-trace.md).
+extern const char* const kTraceHeader;
+std::string trace_link_cpp(const FlowGraph& graph, const std::string& source, const std::set<int>& traced_nodes, const std::set<int>& traced_edges);
 
 // A fixed-point literal as its raw value: nearest, with halves away from zero. Every backend bakes this one number.
 // True if a write of `e` to this range could land outside it. A literal took the type as it was checked.
@@ -146,6 +151,7 @@ struct LoweredCpp {
   std::vector<std::pair<std::string, std::string>> manifests;  // One file name and its JSON per recipe with parts.
   std::set<const Decl*> consts;  // The consts it lowered.
   bool tunes = false;            // A play build, and it has a tune_apply_(): something here reads a tunable.
+  std::set<int> traced_nodes, traced_edges;  // A play build's Flow trace: the graph's nodes and edges a hook here reports.
 };
 
 // A play build's drawn lines and places, for the editor's class views, its pick and its `P` (views.hpp). Each draw, show
@@ -185,6 +191,7 @@ struct Reached {
   bool probe = false;    // A build for `why` and `try`: each number can be changed by name at run time, and each fn says what it saw.
   const TunePlan* tune = nullptr;  // A play build: these consts are read at run time, and worked out again at a fresh start.
   ViewLines* views = nullptr;      // A play build: every drawn line is gated and named.
+  const FlowGraph* flow = nullptr; // A play build: rules, ons and actions report to its Flow trace (molten_trace.hpp), by graph id.
   Module* entry = nullptr;
 };
 
@@ -207,7 +214,8 @@ struct LoweredWasm {
 LoweredWasm lower_wasm(const Project& project, Module& module, bool has_check);
 
 // world.hpp: every table, face and queue of a build, and one tick over them. Empty when nothing has a rule.
-std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered);
+// With `trace`, a play build's: each tick is one sample of its Flow trace (molten_trace.hpp).
+std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered, bool trace = false);
 
 // molten_game.hpp: game_snapshot, game_step and how a run reaches into the world. Needs a build with `tools`.
 // A play build's also keeps, for a game with a level, the level text the world last started from (level_started).

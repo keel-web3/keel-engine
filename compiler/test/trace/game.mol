@@ -1,0 +1,53 @@
+// E5: a game for the Flow trace. Beacons blink between two modes (a transition each way), a rule writes the same value
+// every tick, a ping sent this tick lands on the next, and the state spawns the beacons and counts its ticks.
+module trace_game
+
+event begin { seed: u32 }
+event ping { by: u32 }
+
+type Mode = dim | lit
+
+kind Beacon {
+  key id: u32
+  var mode: Mode = dim
+  var age: i64 = 0
+  var steady: bool = true
+  var heard: u32 = 0
+
+  rule tick {
+    age = age + 1
+    steady = true
+  }
+
+  rule light when mode == dim {
+    if wrap(age, 4) == 0 {
+      mode = lit
+    }
+  }
+
+  rule darken when mode == lit {
+    mode = dim
+    send id ping { by: id }
+  }
+
+  on ping(p) {
+    heard = heard + p.by
+  }
+}
+
+state sky {
+  var made: u32 = 0
+  var ticks: i64 = 0
+
+  rule make {
+    if made < 3 {
+      spawn Beacon { id: made + 1 }
+      made = made + 1
+    }
+    ticks = ticks + 1
+  }
+
+  action hush {
+    ticks = 0
+  }
+}

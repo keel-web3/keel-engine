@@ -50,6 +50,7 @@
 #include "editor_link.hpp"
 #include "editor_scene.hpp"
 #include "editor_states.hpp"
+#include "editor_trace.hpp"
 #include "editor_view.hpp"
 #ifdef KEEL_APP_PLAY_TAPES
 #include "play_tape_io.hpp"
@@ -283,6 +284,14 @@ extern "C" __attribute__((weak)) long long keel_ext_tick() { return 0; }
 extern "C" __attribute__((weak)) long long keel_ext_rows(int) { return 0; }
 extern "C" __attribute__((weak)) const char* keel_ext_cell(int, long long) { return ""; }
 extern "C" __attribute__((weak)) int keel_ext_num(int, long long, double*) { return 0; }
+// And its Flow trace (E5, molten_trace_link.hpp, editor_trace.hpp): a build with none says "" and refuses `trace on`.
+extern "C" __attribute__((weak)) const char* keel_trace_graph() { return ""; }
+extern "C" __attribute__((weak)) int keel_trace_start(const char*, long long, long long, const char** said) {
+  *said = "this build has no Flow trace: build it with molten build --play";
+  return 0;
+}
+extern "C" __attribute__((weak)) void keel_trace_stop() {}
+extern "C" __attribute__((weak)) const char* keel_trace_take(int) { return "{\"samples\":[],\"dropped\":0,\"waiting\":0,\"firstSeq\":null,\"lastSeq\":null,\"seq\":0}"; }
 // And its UI layer (M17: plain.app.cpp has a game's), for `ui on|off`, `? X Y`, `objects` and `sel ui:ID`: none here, so
 // keel_ui_shown says -1.
 extern "C" __attribute__((weak)) void keel_ui_show(int) {}
@@ -550,6 +559,14 @@ int main(int argc, char** argv) {
   std::map<long long, std::vector<std::pair<int, int>>> tape_taps;
 #endif
   long long at = 0;
+  // Each new world the game plays (a fresh start, a state loaded, a held state put back) counts here, and stops the Flow
+  // trace at once: its subscription ends with the old world (editor_trace.hpp).
+  long long world_serial = 0;
+  std::string world_why;
+  const auto new_world = [&](const char* why) {
+    world_serial += 1, world_why = why;
+    keel_trace_stop();
+  };
   // A tape starts at tick 0 of a fresh start, or at the tick recording came on, when it came on mid-play: `tape_base` is the game
   // then, and nothing before it can be reached.
   long long tape_from = 0;
@@ -676,6 +693,7 @@ int main(int argc, char** argv) {
     states.clear();
   };
   const auto restart = [&] {
+    new_world("a fresh start from tick 0");
     shell.app = nullptr;
     app.reset();
 #if !defined(_WIN32)
@@ -719,9 +737,9 @@ int main(int argc, char** argv) {
     long long from = 0;
     const AppState* held = retune ? nullptr : states.nearest(to, from);
     if (held != nullptr && from < tape_from) held = nullptr;
-    if (held != nullptr && (to < at || from > at)) app->restore(*held), at = from;
+    if (held != nullptr && (to < at || from > at)) app->restore(*held), at = from, new_world("a held state put back to go to a tick");
     else if (retune) restart();
-    else if (to < at && tape_from > 0) app->restore(*tape_base), at = tape_from;
+    else if (to < at && tape_from > 0) app->restore(*tape_base), at = tape_from, new_world("the tape's start put back to go to a tick");
     else if (to < at) restart();
     if (to > tape_end()) to = tape_end();
 #ifdef KEEL_APP_PLAY_TAPES
@@ -1241,6 +1259,7 @@ int main(int argc, char** argv) {
       if (why.empty()) {
         states.clear();
         app->restore(*put);
+        new_world("a state loaded");
         at = tick;
         if (recording) {
           tape_from = at;
@@ -1316,6 +1335,7 @@ int main(int argc, char** argv) {
       retune = false;
 #endif
       app->restore(*before);
+      new_world("the game put back after a state was refused");
       at = kept_at;
       hold_state();
     } else {
@@ -1327,6 +1347,10 @@ int main(int argc, char** argv) {
 #endif
     return why;
   };
+#if !defined(_WIN32)
+  keel_editor::Trace trace;  // The Flow trace's App and world identity and its subscription (editor_trace.hpp).
+  long long trace_serial = world_serial;
+#endif
   std::string press;
   long long press_at = -1;
   bool injected = false;
@@ -1828,6 +1852,19 @@ int main(int argc, char** argv) {
         }
       }
     }
+#if !defined(_WIN32)
+    if (editor != nullptr) {
+      // The Flow trace (editor_trace.hpp): a new world ends a subscription first; then its lines, answered after this loop's
+      // ticks, so a poll after `n` has that tick's sample.
+      const long long world_tick = keel_ext_tick();
+      if (world_serial != trace_serial) {
+        trace_serial = world_serial;
+        if (const std::string ended = trace.replaced(world_why, at, world_tick, editor->paused()); !ended.empty()) std::printf("%s\n", ended.c_str());
+      }
+      for (const std::string& line : editor->traces()) std::printf("%s\n", trace.line(line, at, world_tick, editor->paused()).c_str());
+      std::fflush(stdout);
+    }
+#endif
     if (!reported && !app->scripted()) {
       report();
       if (quit_when_done) break;
@@ -2110,6 +2147,11 @@ int main(int argc, char** argv) {
     const std::string why = save_tape(tape_out);
     if (why.empty()) std::printf("Saved the tape, %zu ticks, to %s\n", tape.size(), tape_out.c_str());
     else { std::fprintf(stderr, "Couldn't save the tape to %s: %s\n", tape_out.c_str(), why.c_str()); tape_status = 1; }
+  }
+#endif
+#if !defined(_WIN32)
+  if (editor != nullptr) {
+    if (const std::string ended = trace.exit(at, keel_ext_tick(), editor->paused()); !ended.empty()) std::printf("%s\n", ended.c_str()), std::fflush(stdout);
   }
 #endif
   // The save lands before anything closes. Then everything that holds a GPU object goes before the Gfx, and the Gfx before its device.

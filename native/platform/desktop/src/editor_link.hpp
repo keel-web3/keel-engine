@@ -49,6 +49,9 @@
 //   feed, view, engine {...}, ext   the editor's extensions (M19, keel-editor-ext@1): a play build's feeds of game data,
 //                debug views on their own layer, engine.* commands as JSON, and extensions loaded live (editor_ext.hpp has
 //                each line and its reply)
+//   trace on|poll|off   the Flow trace (E5, keel-flow-trace@1): a play build's rules run, the values on its graph's edges
+//                and the events fired, a sample a tick, while it plays. It never pauses or changes the game
+//                (editor_trace.hpp has each line and its reply; compiler/docs/flow-trace.md the contract)
 // The frame file is the editor's (editor_frames.hpp): deleted or cut short before the app stops, the app writes no more and
 // stops as it does when stdin closes, with quitBy "frame file gone", never a bus error or a crash report.
 // Header words 3 and 4 are the tick shown and how many ticks the tape holds. Words 1 and 2 are the picture's own size: a
@@ -144,6 +147,11 @@ class Link {
   std::vector<std::string> ext() {
     std::lock_guard<std::mutex> l(lock_);
     return std::exchange(ext_, {});
+  }
+  /** The Flow trace's lines since the last call (editor_trace.hpp), each the rest after `trace`. */
+  std::vector<std::string> traces() {
+    std::lock_guard<std::mutex> l(lock_);
+    return std::exchange(traces_, {});
   }
   /** The frames written so far: the last one's number. */
   std::uint32_t frames() const { return out_.frames(); }
@@ -265,6 +273,11 @@ class Link {
           std::getline(std::cin, rest);
           std::lock_guard<std::mutex> l(lock_);
           ext_.push_back(kind + rest);
+        } else if (kind == "trace") {
+          std::string rest;
+          std::getline(std::cin, rest);
+          std::lock_guard<std::mutex> l(lock_);
+          traces_.push_back(rest);
         } else if (kind == "d") {
           asked_ = true;
         } else if (kind == "g") {
@@ -290,7 +303,7 @@ class Link {
   std::mutex lock_;
   std::vector<std::pair<float, float>> clicks_;
   std::vector<std::pair<std::string, std::string>> tunings_;
-  std::vector<std::string> classes_, places_, scene_, ext_;
+  std::vector<std::string> classes_, places_, scene_, ext_, traces_;
   std::vector<std::pair<int, int>> picks_;
   std::vector<std::string> levels_;
   std::vector<bool> records_;

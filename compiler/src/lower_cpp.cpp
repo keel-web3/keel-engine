@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 
+#include "flow_graph.hpp"
 #include "format.hpp"
 #include "import.hpp"
 #include "json.hpp"
@@ -195,6 +196,7 @@ class Lowering {
     out.uses = std::vector<Module*>(uses_.begin(), uses_.end());
     for (const auto& c : consts_) out.consts.insert(c.first);
     out.tunes = !tune_values_.empty();
+    out.traced_nodes = traced_nodes_, out.traced_edges = traced_edges_;
     for (DeclP& d : module_.decls) {
       if (d->kind == DK::Recipe && kept(*d) && has_parts(*d)) out.manifests.emplace_back(d->name + ".parts.json", recipe_manifest(project_, module_, *d, out.problems));
     }
@@ -354,6 +356,81 @@ class Lowering {
     return expr(e, parent);
   }
 
+  // --- The Flow trace (E5): a play build's hooks, by the graph's node and edge numbers (flow_graph.hpp). Each is one test of
+  // mol_trace::on, and none writes anything the game reads, so a play build plays the same with the trace on or off. ---
+
+  int trace_node_of(const Decl& d) const { return reached_.flow != nullptr ? reached_.flow->node(&d) : -1; }
+
+  // The edge from the node being lowered, if the graph has it.
+  int trace_edge(const std::string& type, const Decl* to, const std::string& label) {
+    if (reached_.flow == nullptr || trace_node_ < 0 || to == nullptr) return -1;
+    auto it = reached_.flow->id_of.find(to);
+    if (it == reached_.flow->id_of.end()) return -1;
+    const int e = reached_.flow->edge(flow_edge_id(reached_.flow->nodes[size_t(trace_node_)].id, type, it->second, label));
+    if (e >= 0) traced_edges_.insert(e);
+    return e;
+  }
+
+  // Its sends of this event: an edge to each `on` it reaches.
+  std::vector<int> trace_edges(const std::string& type, const std::string& event) {
+    std::vector<int> out;
+    if (reached_.flow == nullptr || trace_node_ < 0) return out;
+    const std::string& from = reached_.flow->nodes[size_t(trace_node_)].id;
+    for (size_t i = 0; i < reached_.flow->edges.size(); i += 1) {
+      const FlowEdge& e = reached_.flow->edges[i];
+      if (e.from == from && e.type == type && e.event == event) out.push_back(int(i)), traced_edges_.insert(int(i));
+    }
+    return out;
+  }
+
+  // A read of a field, reported where it's read: the value goes with the row that read it.
+  std::string traced_read(const Decl& field, const std::string& text) {
+    if (lvalue_) return text;
+    const int e = trace_edge("reads", field.owner, field.name);
+    return e < 0 ? text : "mol_trace::rd(" + std::to_string(e) + ", " + text + ")";
+  }
+
+  // The row being run, as the Scene's `objects` names it (views.cpp): KIND#KEY, KIND@ROW for a kind with no key, or a
+  // state's own name. A lambda, so it's only spelled when the trace has room for it.
+  std::string trace_object() {
+    if (cur_kind_->kind == DK::State) return "[&] { return mol_trace::state(" + cpp_string(cur_kind_->name) + "); }";
+    for (DeclP& m : cur_kind_->members) {
+      if (m->kind == DK::Key) return "[&] { return mol_trace::keyed(" + cpp_string(cur_kind_->name) + ", " + column(cpp_name(m->name, false), m->vtype) + ", r); }";
+    }
+    return "[&] { return mol_trace::at(" + cpp_string(cur_kind_->name) + ", r); }";
+  }
+
+  // `x = v` in a traced node: the value before and after, on its writes edge, and a transition it takes.
+  void traced_assign(const Stmt& s, int depth, std::string& out) {
+    lvalue_ = true;
+    const std::string lhs = expr(*s.a, 0);
+    lvalue_ = false;
+    const std::string rhs = as(*s.b, s.a->type, 0);
+    const Decl* var = s.a->decl;
+    const int e = var != nullptr && var->kind == DK::Var ? trace_edge("writes", var->owner, var->name) : -1;
+    if (e < 0) {
+      out += pad(depth) + lhs + " = " + rhs + ";\n";
+      return;
+    }
+    out += pad(depth) + "if (mol_trace::on) mol_trace::before(" + lhs + ");\n";
+    out += pad(depth) + lhs + " = " + rhs + ";\n";
+    out += pad(depth) + "if (mol_trace::on) mol_trace::wrote(" + std::to_string(e) + ", " + lhs + ");\n";
+    if (s.b->kind != EK::Name) return;
+    const std::string& from = reached_.flow->nodes[size_t(trace_node_)].id;
+    for (size_t i = 0; i < reached_.flow->edges.size(); i += 1) {
+      const FlowEdge& t = reached_.flow->edges[i];
+      if (t.type != "transition" || t.from != from || t.field != var->name || t.value != s.b->text) continue;
+      // The `when VAR == VALUE` it goes to reads this same var.
+      const int to = reached_.flow->node_at.count(t.to) ? reached_.flow->node_at.at(t.to) : -1;
+      if (to < 0) continue;
+      const Decl& target = *reached_.flow->nodes[size_t(to)].decl;
+      const Expr* cond = target.cond ? target.cond.get() : target.moved_cond;
+      if (cond == nullptr || cond->kids.size() != 2 || (cond->kids[0]->decl != var && cond->kids[1]->decl != var)) continue;
+      traced_edges_.insert(int(i));
+      out += pad(depth) + "if (mol_trace::on) mol_trace::moved(" + std::to_string(i) + ", " + lhs + ");\n";
+    }
+  }
+
   std::string name_expr(const Expr& e) {
     switch (e.ref) {
       case Ref::Local:
@@ -419,15 +496,15 @@ class Lowering {
     }
     if (m == nullptr) throw Unsupported{"`" + format_expr(e) + "` isn't a value of that state"};
     if (cur_kind_ == &state) {
-      if (m->kind == DK::Let) return let_read(*m);
-      return column(cpp_name(e.text, false), m->vtype);
+      if (m->kind == DK::Let) return m->vtype != nullptr && m->vtype->kind == TK::Query ? let_read(*m) : traced_read(*m, let_read(*m));
+      return traced_read(*m, column(cpp_name(e.text, false), m->vtype));
     }
     if (m->kind != DK::Var) throw Unsupported{"a state's let is read inside its own module's state and screens, so far"};
     if (std::find(rule_states_.begin(), rule_states_.end(), &state) == rule_states_.end()) rule_states_.push_back(&state);
     auto& columns = tables_[state.name + "s"];
     std::pair<std::string, std::string> column_entry{cpp_name(e.text, false), cpp_type(m->vtype)};
     if (std::find(columns.begin(), columns.end(), column_entry) == columns.end()) columns.push_back(column_entry);
-    return "state_" + state.name + "." + cpp_name(e.text, false) + "[0]";
+    return traced_read(*m, "state_" + state.name + "." + cpp_name(e.text, false) + "[0]");
   }
 
   std::string member_read(const Expr& e) {
@@ -437,9 +514,9 @@ class Lowering {
       case DK::Var:
       case DK::In:
       case DK::Key:
-        return column(cpp_name(e.text, false), m->vtype);
+        return traced_read(*m, column(cpp_name(e.text, false), m->vtype));
       case DK::Let:
-        return let_read(*m);
+        return m->vtype != nullptr && m->vtype->kind == TK::Query ? let_read(*m) : traced_read(*m, let_read(*m));
       case DK::Art:
         return column(cpp_name(e.text, false), identity_of(*m));
       default:
@@ -1042,6 +1119,22 @@ class Lowering {
   }
 
   void stmt(const Stmt& s, int depth, std::string& out) {
+    // A region `on`'s statement, moved into its hidden rule: it reports as that `on`, which runs from its first one.
+    if (reached_.flow != nullptr) {
+      if (auto moved = reached_.flow->moved.find(&s); moved != reached_.flow->moved.end()) {
+        const int saved = trace_node_;
+        trace_node_ = moved->second.first;
+        if (moved->second.second) {
+          out += pad(depth) + "if (mol_trace::on) mol_trace::fire(" + std::to_string(trace_node_) + ", " + trace_object() + ");\n";
+          traced_nodes_.insert(trace_node_);
+        }
+        stmt_body(s, depth, out);
+        trace_node_ = saved;
+        written_.insert(pending_writes_.begin(), pending_writes_.end());
+        pending_writes_.clear();
+        return;
+      }
+    }
     stmt_body(s, depth, out);
     written_.insert(pending_writes_.begin(), pending_writes_.end());
     pending_writes_.clear();
@@ -1059,7 +1152,11 @@ class Lowering {
         else out += pad(depth) + "return " + as(*s.a, current_ret_, 0) + ";\n";
         break;
       case SK::Assign:
-        out += pad(depth) + expr(*s.a, 0) + " = " + as(*s.b, s.a->type, 0) + ";\n";
+        if (reached_.flow != nullptr && trace_node_ >= 0) {
+          traced_assign(s, depth, out);
+        } else {
+          out += pad(depth) + expr(*s.a, 0) + " = " + as(*s.b, s.a->type, 0) + ";\n";
+        }
         pending_writes_.insert(root_column(*s.a));
         break;
       case SK::If:
@@ -1120,6 +1217,7 @@ class Lowering {
         if (p.name == "id") text += pad(depth + 1) + "sent_.id = " + target + ";\n";
       }
     }
+    for (int e : trace_edges("sends", s.name)) text += pad(depth + 1) + "if (mol_trace::on) mol_trace::sent(" + std::to_string(e) + ", sent_);\n";
     text += pad(depth + 1) + "out_." + queue + ".emplace_back(" + (to_state ? "0" : target) + ", sent_);\n" + pad(depth) + "}\n";
     out += text;
   }
@@ -1143,6 +1241,9 @@ class Lowering {
       first = false;
     }
     out += text + "});\n";
+    if (s.event != nullptr && reached_.flow != nullptr) {
+      if (const int e = trace_edge("spawns", s.event, ""); e >= 0) out += pad(depth) + "if (mol_trace::on) mol_trace::flow(" + std::to_string(e) + ");\n";
+    }
   }
 
   void need_box(const std::string& type, const std::string& name, Decl* event) {
@@ -2137,9 +2238,16 @@ class Lowering {
       std::string params = table + "& t";
       for (Param& p : action.params) params += ", " + param_decl(p.resolved, cpp_name(p.name, true));
       std::string body;
+      trace_node_ = trace_node_of(action);
       block(action.body, 1, body);
       params += row_params();
-      rules_ += "// action " + action.name + ". From " + source_line(action) + ": the host calls this.\ninline void action_" + action.name + "(" + params + ") {\n  const size_t r = 0;\n" + prelude_ + body + "}\n\n";
+      std::string hook;
+      if (trace_node_ >= 0) {
+        hook = "  if (mol_trace::on) mol_trace::run(" + std::to_string(trace_node_) + ", " + trace_object() + ");\n";
+        traced_nodes_.insert(trace_node_);
+      }
+      trace_node_ = -1;
+      rules_ += "// action " + action.name + ". From " + source_line(action) + ": the host calls this.\ninline void action_" + action.name + "(" + params + ") {\n  const size_t r = 0;\n" + hook + prelude_ + body + "}\n\n";
       {
         std::string call, args;
         qualify_ = true;
@@ -2154,6 +2262,7 @@ class Lowering {
     } catch (const Unsupported& u) {
       skip(action.span, id, u.reason);
     }
+    trace_node_ = -1;
     in_rule_ = false;
   }
 
@@ -2202,12 +2311,19 @@ class Lowering {
       std::string event = cpp_type(on.params[0].resolved);
       std::string body;
       probe_piece_ = id;
+      trace_node_ = trace_node_of(on);
       block(on.body, 1, body);
       probe_piece_.clear();
       if (reached_.probe && reached_.tools) {
         prelude_ = "  molp::row(\"" + kind.name + "\", \"" + id + "\", r);\n" + prelude_;
         body += "  molp::stop();\n";
       }
+      // The Flow trace: the event reached this row, and its handler runs.
+      if (trace_node_ >= 0) {
+        prelude_ = "  if (mol_trace::on) mol_trace::fire(" + std::to_string(trace_node_) + ", " + trace_object() + ", " + cpp_name(on.params[0].name, true) + ");\n" + prelude_;
+        traced_nodes_.insert(trace_node_);
+      }
+      trace_node_ = -1;
       std::string params = table + "& t, size_t r, const " + event + "& " + cpp_name(on.params[0].name, true) + row_params();
       rules_ += "// on " + on.name + ". From " + source_line(on) + ", " + id + ".\ninline void on_" + on.name + "(" + params + ") {\n" + prelude_ + body + "}\n\n";
       std::string keys;
@@ -2238,6 +2354,7 @@ class Lowering {
     } catch (const Unsupported& u) {
       skip(on.span, id, u.reason);
     }
+    trace_node_ = -1;
     in_rule_ = false;
   }
 
@@ -2491,6 +2608,7 @@ class Lowering {
     cur_kind_ = &kind;
     try {
       start_row();
+      trace_node_ = trace_node_of(rule);
       std::string cond;
       if (rule.every) {
         uses_tick_ = true;
@@ -2507,6 +2625,12 @@ class Lowering {
       probe_piece_.clear();
       if (saw_known_) prelude_ = "    mol::known_table = \"" + kind.name + "\"; mol::known_row = r;\n" + prelude_;
       if (reached_.probe && reached_.tools) prelude_ = "    molp::row(\"" + kind.name + "\", \"" + id + "\", r);\n" + prelude_;
+      // The Flow trace: each row is checked, and runs once its condition holds.
+      if (trace_node_ >= 0) {
+        prelude_ = "    if (mol_trace::on) mol_trace::row(" + std::to_string(trace_node_) + ", " + trace_object() + ");\n" + prelude_;
+        cond += "    if (mol_trace::on) mol_trace::ran();\n";
+        traced_nodes_.insert(trace_node_);
+      }
       std::string params = table + "& t" + row_params();
       (rule.paused ? world_.paused : world_.rules).push_back(namespace_of(module_.name) + "::" + rule.name + "(w." + world_name() + table + world_args() + ");");
       std::string text = "// rule " + rule.name + ". From " + source_line(rule) + ", " + id + ".\n";
@@ -2518,6 +2642,7 @@ class Lowering {
     } catch (const Unsupported& u) {
       skip(rule.span, id, u.reason);
     }
+    trace_node_ = -1;
     in_rule_ = false;
   }
 
@@ -2587,6 +2712,7 @@ class Lowering {
     std::string out = "// Generated by molten from " + source + ". Change the source, not this file.\n";
     out += "// Build with -ffp-contract=off. molten.hpp says why.\n#pragma once\n#include \"molten.hpp\"\n";
     if (reached_.probe) out += "#include \"molten_probe.hpp\"\n";
+    if (reached_.flow != nullptr) out += "#include \"molten_trace.hpp\"\n";
     if (reached_.tune != nullptr) out += "#include \"molten_tune.hpp\"\n";
     if (reached_.views != nullptr) out += "#include \"molten_view.hpp\"\n";
     if (!world_.ui_draws.empty()) out += "#include \"molten_ui.hpp\"\n";
@@ -2680,6 +2806,9 @@ class Lowering {
   Module& module_;
   std::string source_;
   std::string probe_piece_;
+  int trace_node_ = -1;  // A play build's: the graph node whose code this is, for the Flow trace; -1 for none.
+  bool lvalue_ = false;  // Lowering what an assignment writes: not a read.
+  std::set<int> traced_nodes_, traced_edges_;
   bool in_fn_ = false;
   std::vector<ProbeNumber> numbers_;
   std::map<const Decl*, Module*> home_;
@@ -2786,7 +2915,7 @@ std::string recipe_manifest(const Project& project, const Module& module, Decl& 
   return out + "\n  ]\n}\n";
 }
 
-std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered) {
+std::string world_header(const std::vector<Module*>& order, std::map<Module*, LoweredCpp>& lowered, bool trace) {
   bool any = false;
   for (Module* m : order) any = any || !lowered[m].world.rules.empty() || !lowered[m].world.ons.empty();
   if (!any) return "";
@@ -2797,6 +2926,7 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
       break;
     }
   }
+  if (trace) out += "#include \"molten_trace.hpp\"\n";
   for (Module* m : order) {
     if (m->name != "stubs") out += "#include \"" + m->short_name + ".hpp\"\n";
   }
@@ -2809,6 +2939,8 @@ std::string world_header(const std::vector<Module*>& order, std::map<Module*, Lo
     for (const std::string& line : lowered[m].world.start) out += "  " + line + "\n";
   }
   out += "}\n\n// One tick: last tick's sends land, every rule runs, ends and spawns apply, and each face is taken.\ninline void step(World& w) {\n";
+  // A play build's Flow trace: what this step ran is one sample, named by the tick it makes.
+  if (trace) out += "  mol_trace::Step trace_step_(w.tick);\n";
   for (Module* m : order) {
     for (const std::string& line : lowered[m].world.pauses) {
       std::string run;

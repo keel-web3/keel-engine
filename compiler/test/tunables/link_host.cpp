@@ -18,6 +18,9 @@
 //   objects       the Scene's objects (keel_objects), as the host's `objects {...}` line, with no frame
 //   draw          (stand-in only) one frame's draw: `shape KEY at X Y Z NODE` for each level shape, then `drawn N`
 //   h             (stand-in only) `held COUNT every K bytes B at T,T,...`: the states held now
+//   trace ...     the Flow trace (editor_trace.hpp), as the host answers it: a fresh start, a state loaded or a held state put
+//                 back ends a subscription with the host's `trace {"reply": "ended"}` line
+//   act NAME JSON (stand-in only) a state's action, as a button's press lands between ticks
 //   edit on|off   the Scene's edit mode, as the host has it (editor_scene.hpp), with no camera: held at tick 0, where g, n and L
 //                 are refused or do nothing; a seed, a level or a tuning starts again from tick 0 and stays in it
 // Every tick is one with no input, as a fresh Play is until a key goes down. A start.json beside the build gives tick 0's
@@ -35,6 +38,7 @@
 #include <sstream>
 
 #include "editor_states.hpp"
+#include "editor_trace.hpp"
 
 #ifndef MOLTEN_RECORD
 extern "C" int keel_record() { return 0; }
@@ -72,6 +76,14 @@ int main(int argc, char** argv) {
   std::vector<const mol::Json*> first;
   for (const mol::Json& j : start.at("inputs").items) first.push_back(&j);
   keel_editor::States<Held> states;
+  // As the host: each new world stops the trace, and its subscription ends with an `ended` line.
+  keel_editor::Trace trace;
+  long long world_serial = 0, trace_serial = 0;
+  std::string world_why;
+  const auto new_world = [&](const char* why) {
+    world_serial += 1, world_why = why;
+    keel_trace_stop();
+  };
   const auto hold_state = [&] {
     if (recording && states.due(at)) states.hold(at, [&] { return std::make_unique<Held>(hold(game)); });
   };
@@ -87,6 +99,7 @@ int main(int argc, char** argv) {
     states.clear();
   };
   const auto restart = [&] {
+    new_world("a fresh start from tick 0");
     keel_tune_apply();
     played = keel_tunings();
     retune = false;
@@ -114,9 +127,9 @@ int main(int argc, char** argv) {
     long long from = 0;
     const Held* held = retune ? nullptr : states.nearest(to, from);
     if (held != nullptr && from < tape_from) held = nullptr;
-    if (held != nullptr && (to < at || from > at)) put(game, *held), at = from;
+    if (held != nullptr && (to < at || from > at)) put(game, *held), at = from, new_world("a held state put back to go to a tick");
     else if (retune) restart();
-    else if (to < at && tape_from > 0) put(game, *base), at = tape_from;
+    else if (to < at && tape_from > 0) put(game, *base), at = tape_from, new_world("the tape's start put back to go to a tick");
     else if (to < at) restart();
     while (at < to) step();
     return "";
@@ -163,6 +176,19 @@ int main(int argc, char** argv) {
       } else {
         std::printf("Couldn't go to the place %s: no place called %s is in this build: its places are start\n", name.c_str(), name.c_str());
       }
+    } else if (kind == "trace") {
+      std::string rest;
+      std::getline(words, rest);
+      std::printf("%s\n", trace.line(rest, at, game.w.tick, true).c_str());
+    } else if (kind == "act") {
+      std::string name, value;
+      words >> name;
+      std::getline(words >> std::ws, value);
+      mol::JsonReader reader(value.empty() ? std::string("{}") : value);
+      const mol::Json j = reader.value();
+      const bool known = do_action(game.w, name, j);
+      settle(game.w);
+      std::printf("acted %s %s\n", name.c_str(), known ? "true" : "false");
     } else if (kind == "objects") {
       std::printf("objects {\"frame\": 0, %s\n", keel_objects() + 1);
     } else if (kind == "edit") {
@@ -336,6 +362,7 @@ int main(int argc, char** argv) {
             retune = false;
             if (seed >= 0) keel_seed(seed), scene_seed = seed;
             put(game, h);
+            new_world("a state loaded");
             at = tick;
             drop_tape();
             if (recording) base = std::make_unique<Held>(hold(game)), hold_state();
@@ -352,6 +379,7 @@ int main(int argc, char** argv) {
           keel_tune_apply();
           played = kept_played, scene_seed = kept_seed;
           put(game, before);
+          new_world("the game put back after a state was refused");
           at = kept_at, length = kept_length, tape_from = kept_from;
           states.clear();
           std::printf("Refused the state %s: %s\n", file.c_str(), why.c_str());
@@ -359,7 +387,12 @@ int main(int argc, char** argv) {
       }
     }
     if (editing && retune) go_to(0);  // As the host: held at tick 0, a tuning or a level plays it again with its value.
+    if (world_serial != trace_serial) {
+      trace_serial = world_serial;
+      if (const std::string ended = trace.replaced(world_why, at, game.w.tick, true); !ended.empty()) std::printf("%s\n", ended.c_str());
+    }
     std::fflush(stdout);
   }
+  if (const std::string ended = trace.exit(at, game.w.tick, true); !ended.empty()) std::printf("%s\n", ended.c_str());
   return 0;
 }

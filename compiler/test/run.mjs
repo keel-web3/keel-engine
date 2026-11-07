@@ -3125,6 +3125,10 @@ if (!fast) {
   check('graph: a region trigger is an on node with its trigger, and its reads and writes', tg?.nodes?.some((n) => n.id === 'Unit.on.enter(gate) "Halve at the gate"' && n.type === 'on' && n.region === 'gate' && n.trigger === 'Halve at the gate' && n.folder === 'Gates') && tg.edges.some((e) => e.from === 'Unit.on.enter(gate) "Halve at the gate"' && e.type === 'writes' && e.field === 'hp') && !tg.nodes.some((n) => n.id.includes('trigger_region')), JSON.stringify(tg?.nodes?.map((n) => n.id)))
 }
 
+// --- The Flow trace (E5): a play build's rules, edge values and events on the link, by the graph's ids. trace/checks.mjs. ---
+
+await (await import('./trace/checks.mjs')).default({ bin, scratch, check, compiler, here })
+
 // --- The scene (EU): recording off by default, `molten assets`, the seed, lock and burn. scene/checks.mjs. ---
 
 await (await import('./scene/checks.mjs')).default({ bin, scratch, check, compiler, here })

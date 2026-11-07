@@ -1829,6 +1829,7 @@
   "native/platform/desktop/src/editor_cameras.hpp",
   "native/platform/desktop/src/editor_link.hpp",
   "native/platform/desktop/src/editor_states.hpp",
+  "native/platform/desktop/src/editor_trace.hpp",
   "native/platform/desktop/src/editor_view.hpp",
   "native/platform/desktop/tools/editor_link.mjs",
   "native/platform/ios/include/keel/platform/gen_mesh.hpp",
