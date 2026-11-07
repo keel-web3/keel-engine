@@ -12,6 +12,7 @@
 
 #include "cameras.hpp"
 #include "check.hpp"
+#include "flow_graph.hpp"
 #include "format.hpp"
 #include "json.hpp"
 #include "level.hpp"
@@ -38,46 +39,10 @@ std::string span_json(const Span& s) {
   return "{\"line\":" + std::to_string(s.line) + ",\"col\":" + std::to_string(s.col) + ",\"endLine\":" + std::to_string(s.end_line) + ",\"endCol\":" + std::to_string(s.end_col) + "}";
 }
 
-// --- Ids: from names only, so they hold across fmt and reordering. ---
+// --- Ids: from names only, so they hold across fmt and reordering (flow_graph.hpp). ---
 
-// A node of the graph: a kind, a state, a flow (screen), or a rule, on or action in one. Triggers are its `on` nodes.
-struct Node {
-  std::string id, type, name;
-  Decl* decl = nullptr;
-  Decl* owner = nullptr;  // A member's kind, state or screen.
-  Module* module = nullptr;
-};
-
-std::string base_id(const Decl& d, const Decl* owner) {
-  if (owner == nullptr) return d.name;
-  if (d.kind == DK::Rule) return owner->name + ".rule." + d.name;
-  if (d.kind == DK::Action) return owner->name + ".action." + d.name;
-  std::string id = owner->name + ".on." + d.name + (d.region.empty() ? "" : "(" + unquote(d.region) + ")");
-  return id + (d.trigger_name.empty() ? "" : " " + d.trigger_name);
-}
-
-// Every node of these modules, in file order, each with its id. A second node with the same id gets #2, and so on.
-std::vector<Node> nodes_of(const std::vector<Module*>& modules) {
-  std::vector<Node> out;
-  std::map<std::string, int> seen;
-  auto add = [&](Node n) {
-    int& count = seen[n.id];
-    count += 1;
-    if (count > 1) n.id += "#" + std::to_string(count);
-    out.push_back(std::move(n));
-  };
-  for (Module* m : modules) {
-    for (const DeclP& d : m->decls) {
-      if (d->hidden || (d->kind != DK::Kind && d->kind != DK::State && d->kind != DK::Screen)) continue;
-      add({base_id(*d, nullptr), d->kind == DK::Kind ? "kind" : d->kind == DK::State ? "state" : "flow", d->name, d.get(), nullptr, m});
-      for (const DeclP& x : d->members) {
-        if (x->hidden || (x->kind != DK::Rule && x->kind != DK::On && x->kind != DK::Action)) continue;
-        add({base_id(*x, d.get()), x->kind == DK::Rule ? "rule" : x->kind == DK::On ? "on" : "action", x->name, x.get(), d.get(), m});
-      }
-    }
-  }
-  return out;
-}
+using Node = FlowNode;
+std::vector<Node> nodes_of(const std::vector<Module*>& modules) { return flow_nodes(modules); }
 
 std::vector<Module*> modules_of(Project& p) {
   std::vector<Module*> out;
@@ -229,44 +194,6 @@ std::string type_text(const Decl& d) {
   return "";
 }
 
-// Each statement and expression under a body, the region `on`s' moved ones included.
-void walk_stmts(const std::vector<Stmt*>& stmts, const std::function<void(const Stmt&)>& on_stmt, const std::function<void(const Expr&)>& on_expr);
-void walk_expr(const Expr& e, const std::function<void(const Expr&)>& on_expr) {
-  on_expr(e);
-  for (const ExprP& k : e.kids) walk_expr(*k, on_expr);
-  for (const ExprP& k : e.parts) walk_expr(*k, on_expr);
-}
-void walk_block(const Block& b, const std::function<void(const Stmt&)>& on_stmt, const std::function<void(const Expr&)>& on_expr) {
-  std::vector<Stmt*> list;
-  for (const StmtP& s : b.stmts) list.push_back(s.get());
-  walk_stmts(list, on_stmt, on_expr);
-}
-void walk_stmts(const std::vector<Stmt*>& stmts, const std::function<void(const Stmt&)>& on_stmt, const std::function<void(const Expr&)>& on_expr) {
-  for (const Stmt* s : stmts) {
-    on_stmt(*s);
-    if (s->a) walk_expr(*s->a, on_expr);
-    if (s->b) walk_expr(*s->b, on_expr);
-    for (const FieldInit& f : s->fields) {
-      if (f.value) walk_expr(*f.value, on_expr);
-    }
-    walk_block(s->then_block, on_stmt, on_expr);
-    walk_block(s->else_block, on_stmt, on_expr);
-  }
-}
-void walk_node(const Decl& d, const std::function<void(const Stmt&)>& on_stmt, const std::function<void(const Expr&)>& on_expr) {
-  if (d.cond) walk_expr(*d.cond, on_expr);
-  if (d.moved_cond != nullptr) walk_expr(*d.moved_cond, on_expr);
-  if (d.every) walk_expr(*d.every, on_expr);
-  if (d.aside && !d.moved.empty()) walk_stmts(d.moved, on_stmt, on_expr);
-  else walk_block(d.body, on_stmt, on_expr);
-}
-
-// The owner (kind or state) a member read or write lands in.
-const Decl* owner_of(const Expr& e) {
-  if (e.decl == nullptr) return nullptr;
-  return e.decl->owner;
-}
-
 std::string trigger_json(const Node& n, const std::string& file) {
   const Decl& d = *n.decl;
   std::string actions;
@@ -392,24 +319,9 @@ int run_graph(const Args& a) {
   Game g;
   load(entry, g);
   if (!g.loaded || !g.problems.empty()) return report(g.problems, a.json, "error", false);
-  std::vector<Module*> mods = modules_of(g.project);
-  std::vector<Node> nodes = nodes_of(mods);
-  std::map<const Decl*, std::string> id_of;
-  for (const Node& n : nodes) id_of[n.decl] = n.id;
+  const FlowGraph graph = flow_graph(g.project);
   std::string node_list, edge_list;
-  std::set<std::string> edges;
-  auto edge = [&](const std::string& from, const std::string& to, const std::string& type, const std::string& extra) {
-    const std::string e = "{\"from\":" + q(from) + ",\"to\":" + q(to) + ",\"type\":\"" + type + "\"" + extra + "}";
-    if (edges.insert(e).second) edge_list += (edge_list.empty() ? "\n" : ",\n") + e;
-  };
-  // Who writes which var with which enum value, for transitions.
-  struct Write {
-    std::string from;
-    const Decl* var;
-    std::string value;
-  };
-  std::vector<Write> writes;
-  for (const Node& n : nodes) {
+  for (const Node& n : graph.nodes) {
     const std::string file = g.project.files[size_t(n.module->file)].path;
     std::string extra;
     if (n.type == "on") {
@@ -418,66 +330,19 @@ int run_graph(const Args& a) {
               ",\"folder\":" + (d.trigger_folder.empty() ? "null" : q(unquote(d.trigger_folder))) + ",\"on\":" + (d.trigger_off ? "false" : "true");
     }
     // A rule, on or action a derived kind takes from its base unchanged: the base's node, where its code is edited.
-    if (n.owner != nullptr && n.decl->inherited != nullptr && n.decl->origin_kind != n.owner && id_of.count(n.decl->inherited)) extra += ",\"inherited\":" + q(id_of[n.decl->inherited]);
-    node_list += (node_list.empty() ? "\n" : ",\n") + std::string("{\"id\":") + q(n.id) + ",\"type\":\"" + n.type + "\",\"name\":" + q(n.name) + ",\"owner\":" + (n.owner ? q(id_of[n.owner]) : "null") +
+    if (n.owner != nullptr && n.decl->inherited != nullptr && n.decl->origin_kind != n.owner && graph.id_of.count(n.decl->inherited)) extra += ",\"inherited\":" + q(graph.id_of.at(n.decl->inherited));
+    node_list += (node_list.empty() ? "\n" : ",\n") + std::string("{\"id\":") + q(n.id) + ",\"type\":\"" + n.type + "\",\"name\":" + q(n.name) + ",\"owner\":" + (n.owner ? q(graph.id_of.at(n.owner)) : "null") +
                  ",\"module\":" + q(n.module->name) + ",\"file\":" + q(file) + ",\"span\":" + span_json(n.decl->extent) + extra + "}";
-    if (n.owner == nullptr && n.type != "flow") continue;
-    const std::string from = n.id;
-    walk_node(
-        *n.decl,
-        [&](const Stmt& s) {
-          if (s.kind == SK::Assign && s.a && s.a->decl != nullptr && s.a->decl->kind == DK::Var && s.a->decl->owner != nullptr && id_of.count(s.a->decl->owner)) {
-            edge(from, id_of[s.a->decl->owner], "writes", ",\"field\":" + q(s.a->decl->name));
-            if (s.b && s.b->kind == EK::Name) writes.push_back({from, s.a->decl, s.b->text});
-          }
-          if (s.kind == SK::Spawn && s.event != nullptr && id_of.count(s.event)) edge(from, id_of[s.event], "spawns", "");
-          if (s.kind == SK::Send) {
-            for (const Node& to : nodes) {
-              if (to.type == "on" && to.decl->name == s.name && to.decl->region.empty()) edge(from, to.id, "sends", ",\"event\":" + q(s.name));
-            }
-          }
-        },
-        [&](const Expr& e) {
-          const Decl* owner = owner_of(e);
-          if (owner == nullptr || e.decl == nullptr || !id_of.count(owner)) return;
-          if (e.decl->kind != DK::Var && e.decl->kind != DK::Let && e.decl->kind != DK::In && e.decl->kind != DK::Key) return;
-          edge(from, id_of[owner], "reads", ",\"field\":" + q(e.decl->name));
-        });
   }
-  // A transition: a node writes VAR = VALUE, and another runs when VAR == VALUE.
-  for (const Node& to : nodes) {
-    const Expr* cond = to.decl->cond ? to.decl->cond.get() : to.decl->moved_cond;
-    if (cond == nullptr || cond->kind != EK::Binary || cond->text != "==" || cond->kids.size() != 2) continue;
-    const Expr* var = cond->kids[0].get();
-    const Expr* value = cond->kids[1].get();
-    if (var->decl == nullptr) std::swap(var, value);
-    if (var->decl == nullptr || value->kind != EK::Name) continue;
-    for (const Write& w : writes) {
-      if (w.var == var->decl && w.value == value->text && w.from != to.id) edge(w.from, to.id, "transition", ",\"field\":" + q(var->decl->name) + ",\"value\":" + q(value->text));
-    }
-  }
-  // M21: a derived kind to its base, and a field whose value names a kind (a tech tree's requires) to that kind.
-  std::map<std::string, std::string> kind_ids;
-  for (const Node& n : nodes) {
-    if (n.owner == nullptr && n.type != "flow") kind_ids[n.decl->name] = n.id;
-  }
-  for (const Node& n : nodes) {
-    if (n.owner != nullptr || n.type == "flow") continue;
-    if (n.decl->base_decl != nullptr && id_of.count(n.decl->base_decl)) edge(n.id, id_of[n.decl->base_decl], "from", "");
-    for (const DeclP& m : n.decl->members) {
-      if (m->hidden || (m->kind != DK::Var && m->kind != DK::Let) || !m->value) continue;
-      const Expr* v = m->value.get();
-      while (v->kind == EK::Paren) v = v->kids[0].get();
-      if (v->kind == EK::Name && v->ref == Ref::Enum && kind_ids.count(v->text) && kind_ids[v->text] != n.id) edge(n.id, kind_ids[v->text], "refers", ",\"field\":" + q(m->name));
-    }
-  }
-  const std::string out = "{\"schema\":\"molten-graph@1\",\"entry\":" + q(entry) +
+  // Each edge's id is what a play build's Flow trace names it by (flow_graph.hpp).
+  for (const FlowEdge& e : graph.edges) edge_list += (edge_list.empty() ? "\n" : ",\n") + std::string("{\"id\":") + q(e.id) + ",\"from\":" + q(e.from) + ",\"to\":" + q(e.to) + ",\"type\":\"" + e.type + "\"" + e.extra + "}";
+  const std::string out = "{\"schema\":\"molten-graph@1\",\"entry\":" + q(entry) + ",\"revision\":" + q(graph.revision) +
                           ",\"nodeTypes\":[\"kind\",\"state\",\"flow\",\"rule\",\"on\",\"action\",\"material\"],\"edgeTypes\":[\"reads\",\"writes\",\"spawns\",\"sends\",\"transition\",\"from\",\"refers\"],\"nodes\":[" +
                           node_list + "],\"edges\":[" + edge_list + "]}\n";
   if (a.json) {
     std::fputs(out.c_str(), stdout);
   } else {
-    for (const Node& n : nodes) std::printf("%s %s\n", n.type.c_str(), n.id.c_str());
+    for (const Node& n : graph.nodes) std::printf("%s %s\n", n.type.c_str(), n.id.c_str());
   }
   return 0;
 }
