@@ -4,6 +4,8 @@
 import { createRoll, deriveSeed, stream } from "@keel-engine/core";
 import { CHOICES, LOOK, SPECIES, contractOf } from "@keel-engine/entity";
 import type { Kind } from "@keel-engine/entity";
+import { DEFAULT_STACK, LAYER_NAME, layerStack } from "@keel-engine/entity/layers";
+import type { LayerStack } from "@keel-engine/entity/layers";
 import { proportionNames } from "./character.ts";
 import { OPS, buildSession, createSession, runOps, validateOps } from "./ops.ts";
 import type { AgentOp, Built, Session } from "./ops.ts";
@@ -11,7 +13,13 @@ import type { AgentOp, Built, Session } from "./ops.ts";
 export const GENERATIVE_PROGRAM_FORMAT = "keel-generative-program@1" as const;
 export const GENERATIVE_RECIPE_FORMAT = "keel-generative-recipe@1" as const;
 /** Increment when this entry's interpretation, defaults, or native output changes. */
-export const GENERATIVE_RUNTIME_VERSION = "keel-generative-runtime@1.0.0" as const;
+export const GENERATIVE_RUNTIME_VERSION = "keel-generative-runtime@1.1.0" as const;
+/**
+ * Saved recipes this runtime replays exactly. 1.1.0 added garment layers (character.layers, part.layer,
+ * target.layer); a 1.0.0 program has none of them and resolves and builds byte for byte as it did.
+ */
+export const GENERATIVE_RUNTIME_READS = Object.freeze(["keel-generative-runtime@1.0.0", GENERATIVE_RUNTIME_VERSION] as const);
+export type GenerativeRuntimeVersion = (typeof GENERATIVE_RUNTIME_READS)[number];
 export const GENERATIVE_LIMITS = Object.freeze({
   jsonBytes: 131072, nodes: 16384, depth: 12, stringLength: 256, ops: 128,
   pickOptions: 32, coordinate: 64, voxelVisits: 131072, denseVolume: 262144,
@@ -30,7 +38,7 @@ export interface GenerativeProgram {
 }
 export interface GenerativeRecipe {
   readonly format: typeof GENERATIVE_RECIPE_FORMAT;
-  readonly runtime: typeof GENERATIVE_RUNTIME_VERSION;
+  readonly runtime: GenerativeRuntimeVersion;
   readonly program: GenerativeProgram;
   /** The user-facing seed, retained exactly (a numeric input becomes a string). */
   readonly seed: string;
@@ -50,9 +58,24 @@ export interface ValidGenerativeProgram {
 }
 export interface InvalidGenerativeProgram { readonly ok: false; readonly errors: readonly GenerativeError[] }
 export type GenerativeValidation = ValidGenerativeProgram | InvalidGenerativeProgram;
+/**
+ * What a program says is worn on which layer (@keel-engine/entity/layers): the stack (lowest first, "skin" the
+ * body), each character part given a layer, and a primitive attribute's own layer. The native ops never see
+ * these fields; a host fits the built geometry with fitLayers() by this table.
+ */
+export interface GenerativeLayers {
+  readonly stack: readonly string[];
+  /** Part id -> layer (the last op for an id decides). */
+  readonly parts: Readonly<Record<string, string>>;
+  /** A primitive program that targets an attribute: the layer it is worn on. */
+  readonly attribute?: string;
+}
 export interface ResolvedGenerativeProgram extends ValidGenerativeProgram {
   readonly seed: string;
+  /** Native builder ops (layer fields removed). */
   readonly ops: readonly AgentOp[];
+  /** Present when the program uses garment layers. */
+  readonly layers?: GenerativeLayers;
 }
 export type GenerativeResolution = ResolvedGenerativeProgram | InvalidGenerativeProgram;
 export interface GenerativeRun extends ResolvedGenerativeProgram { readonly session: Session }
@@ -67,6 +90,9 @@ const ID = /^[a-z0-9][a-z0-9.-]{0,63}$/i;
 const ROLE = /^[a-z][a-z0-9-]{0,31}$/;
 // Native pack export includes titles in a line comment as well as a string.
 const singleLineTitle = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= 120 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(v);
+/** Fields this entry adds to native ops: interpreted here, never passed to the builder. */
+const LAYER_FIELDS: Readonly<Record<string, readonly string[]>> = { character: ["layers"], part: ["layer"], target: ["layer"] };
+const usesLayers = (ops: readonly unknown[]): boolean => ops.some((o) => isRecord(o) && (LAYER_FIELDS[o["op"] as string] ?? []).some((k) => Object.hasOwn(o, k)));
 const CHARACTER_ROLES = ["fur", "furAlt", "cloth", "clothAlt", "accent", "dark", "blush", "hair", "primary", "secondary", "trim", "skin", "glow"];
 const isRecord = (v: unknown): v is RecordValue => v !== null && typeof v === "object" && !Array.isArray(v);
 const scalar = (v: unknown): v is Scalar => v === null || typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
@@ -225,7 +251,12 @@ export function validateGenerativeProgram(input: unknown): GenerativeValidation 
     requireThat(opCount <= GENERATIVE_LIMITS.ops, "$.ops", "At most 128 operations including the implicit final target");
     requireThat(isRecord(ops[0]) && (ops[0]["op"] === "new" || ops[0]["op"] === "character"), "$.ops[0]", "Start with new (primitive object) or character (capsule entity)");
     const character = ops[0]["op"] === "character";
-    let kind: Kind = "humanoid", species: string[] = [];
+    let kind: Kind = "humanoid", species: string[] = [], stack: LayerStack = DEFAULT_STACK;
+    const layerName = (v: unknown, path: string): void => {
+      literal(v, path);
+      requireThat(typeof v === "string" && LAYER_NAME.test(v), path, "A layer is a literal lowercase name (letters, digits, dashes; up to 32)");
+      requireThat(v !== "skin", path, "skin is the body itself; wear a piece on a layer above it");
+    };
     let visits = 0, parts = 0, groups = 0;
     const roles = new Set<string>();
     const lower = [Infinity, Infinity, Infinity], upper = [-Infinity, -Infinity, -Infinity];
@@ -240,7 +271,7 @@ export function validateGenerativeProgram(input: unknown): GenerativeValidation 
       const o = ops[i], path = `$.ops[${i}]`;
       requireThat(isRecord(o) && typeof o["op"] === "string" && ALLOWED.has(o["op"]), path, `Unsupported op; allowed: ${GENERATIVE_OPS.join(", ")}`);
       const op = o["op"], spec = OPS[op]!;
-      fields(o, ["op", ...Object.keys(spec.fields)], path);
+      fields(o, ["op", ...Object.keys(spec.fields), ...(LAYER_FIELDS[op] ?? [])], path);
       for (const [name, f] of Object.entries(spec.fields)) {
         requireThat(!f.required || Object.hasOwn(o, name), `${path}.${name}`, "Required field is missing");
         if (Object.hasOwn(o, name)) genericField(f.type, o[name], `${path}.${name}`, op === "character" && name === "seed");
@@ -248,8 +279,15 @@ export function validateGenerativeProgram(input: unknown): GenerativeValidation 
       requireThat(i === 0 || (op !== "new" && op !== "character"), path, "A program starts exactly one fresh model");
       if (op === "target") {
         requireThat(i === ops.length - 1, path, "target, when present, must be last");
-        fields(o, ["op", "as", "id", "title", "tags", "front", "smooth"], path);
-        requireThat(o["as"] === (character ? "entity" : "object"), `${path}.as`, character ? "Characters target entity" : "Primitive programs target object in v1");
+        const attribute = !character && o["as"] === "attribute";
+        fields(o, ["op", "as", "id", "title", "tags", "front", "smooth", ...(attribute ? ["slot", "fit", "fill", "anchor", "layer"] : [])], path);
+        requireThat(o["as"] === (character ? "entity" : "object") || attribute, `${path}.as`, character ? "Characters target entity" : "Primitive programs target object, or attribute (with a slot)");
+        if (attribute) {
+          literal(o["slot"], `${path}.slot`);
+          const slots = [...new Set((["humanoid", "quadruped"] as const).flatMap((plan) => contractOf({ plan }).sockets.map((s) => s.name)))];
+          requireThat(slots.includes(o["slot"] as string), `${path}.slot`, `An attribute needs a body socket for its slot: ${slots.join(", ")}`);
+          if (o["layer"] !== undefined) layerName(o["layer"], `${path}.layer`);
+        }
         if (o["title"] !== undefined) every(o["title"], `${path}.title`, singleLineTitle, "Expected a nonempty, single-line title up to 120 characters, without control characters");
       } else if (op !== "new" && op !== "character") {
         requireThat(character ? ["pin", "proportion", "part"].includes(op) : !["pin", "proportion", "part"].includes(op), path, `Op ${op} is incompatible with this model kind`);
@@ -283,6 +321,11 @@ export function validateGenerativeProgram(input: unknown): GenerativeValidation 
           if (o["species"] !== undefined) every(o["species"], `${path}.species`, (s) => (options as readonly unknown[]).includes(s), `Species must be one of ${options.join(", ")}`);
           species = o["species"] === undefined ? options : values(o["species"], `${path}.species`) as string[];
           if (o["size"] !== undefined) number(o["size"], `${path}.size`, 0.05, 4);
+          if (o["layers"] !== undefined) {
+            const l = o["layers"];
+            requireThat(Array.isArray(l) && l.every((x) => typeof x === "string"), `${path}.layers`, "layers is a literal list of names, lowest first (skin, then what is worn over it)");
+            try { stack = layerStack(l as string[]); } catch (e) { throw new Invalid(`${path}.layers`, e instanceof Error ? e.message : "Invalid layer stack"); }
+          }
           break;
         }
         case "pin": {
@@ -304,11 +347,15 @@ export function validateGenerativeProgram(input: unknown): GenerativeValidation 
           requireThat(sites.includes(o["on"] as string), `${path}.on`, `Expected a native bone or socket: ${sites.join(", ")}`);
           requireThat(o["on"] !== "tail" || species.every((s) => LOOK[s as keyof typeof LOOK].tail[0] !== "none"), `${path}.on`, "Every possible species needs a tail for the tail socket");
           every(o["role"], `${path}.role`, (r) => (CHARACTER_ROLES as readonly unknown[]).includes(r), "Invalid character part role");
+          if (o["layer"] !== undefined) {
+            layerName(o["layer"], `${path}.layer`);
+            requireThat(Object.hasOwn(stack.order, o["layer"] as string), `${path}.layer`, `No layer "${String(o["layer"])}" in the stack: ${stack.names.join(" < ")}`);
+          }
           if (o["shape"] === "capsule") {
-            fields(o, ["op", "id", "shape", "on", "role", "units", "a", "b", "r"], path);
+            fields(o, ["op", "id", "shape", "on", "role", "units", "a", "b", "r", "layer"], path);
             vector(o["a"], `${path}.a`, -4, 4); vector(o["b"], `${path}.b`, -4, 4); number(o["r"], `${path}.r`, 0.001, 2);
           } else {
-            fields(o, ["op", "id", "shape", "on", "role", "units", "c", "h", "yaw", ...(o["shape"] === "wedge" ? ["lo"] : [])], path);
+            fields(o, ["op", "id", "shape", "on", "role", "units", "c", "h", "yaw", "layer", ...(o["shape"] === "wedge" ? ["lo"] : [])], path);
             vector(o["c"], `${path}.c`, -4, 4); vector(o["h"], `${path}.h`, 0.001, 2);
             if (o["yaw"] !== undefined) number(o["yaw"], `${path}.yaw`, -6.283186, 6.283186);
             if (o["lo"] !== undefined) number(o["lo"], `${path}.lo`, 0, 0.98);
@@ -353,14 +400,27 @@ export function resolveGenerativeProgram(input: unknown, seed: unknown): Generat
       }
       return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x, `${path}.${k}`)]));
     };
-    const ops = accepted.program.ops.map((o, i) => resolve(o, `ops[${i}]`) as AgentOp);
+    const raw = accepted.program.ops.map((o, i) => resolve(o, `ops[${i}]`) as AgentOp);
+    // garment layers: read off, then removed (the native ops never see them)
+    let layers: GenerativeLayers | undefined;
+    if (usesLayers(raw)) {
+      const parts: Record<string, string> = {};
+      let attribute: string | undefined;
+      for (const o of raw) {
+        if (o.op === "part") { if (typeof o["layer"] === "string") parts[o["id"] as string] = o["layer"]; else delete parts[o["id"] as string]; }
+        if (o.op === "target" && typeof o["layer"] === "string") attribute = o["layer"];
+      }
+      const first = raw[0]!;
+      layers = { stack: Array.isArray(first["layers"]) ? [...first["layers"] as string[]] : [...DEFAULT_STACK.names], parts, ...(attribute ? { attribute } : {}) };
+    }
+    const ops = raw.map((o) => { const strip = LAYER_FIELDS[o.op]; if (!strip || !strip.some((k) => Object.hasOwn(o, k))) return o; const c: Record<string, unknown> = { ...o }; for (const k of strip) delete c[k]; return c as AgentOp; });
     if (ops[0]!.op === "character" && ops[0]!["seed"] === undefined) ops[0] = { ...ops[0]!, seed: root };
     const last = ops.at(-1)!;
     if (last.op === "target") ops[ops.length - 1] = { ...last, id: last["id"] ?? accepted.program.id, title: last["title"] ?? accepted.program.title };
     else ops.push({ op: "target", as: ops[0]!.op === "character" ? "entity" : "object", id: accepted.program.id, title: accepted.program.title });
     const check = validateOps(ops);
     if (!check.ok) return { ok: false, errors: check.errors.map((e) => ({ path: `$.ops[${e.index}]${e.field ? `.${e.field}` : ""}`, message: e.message })) };
-    return { ...accepted, seed: text, ops };
+    return { ...accepted, seed: text, ops, ...(layers ? { layers } : {}) };
   } catch (e) { return invalid(e); }
 }
 
@@ -395,8 +455,10 @@ export function parseGenerativeRecipe(input: unknown): GenerativeResolution {
     const r = jsonData(input, true);
     requireThat(isRecord(r), "$", "Expected a saved recipe"); fields(r, ["format", "runtime", "program", "seed"], "$");
     requireThat(r["format"] === GENERATIVE_RECIPE_FORMAT, "$.format", `Expected ${GENERATIVE_RECIPE_FORMAT}`);
-    requireThat(r["runtime"] === GENERATIVE_RUNTIME_VERSION, "$.runtime", `Recipe requires runtime ${GENERATIVE_RUNTIME_VERSION}; never replay with a silently different runtime`);
-    return resolveGenerativeProgram(r["program"], r["seed"]);
+    requireThat((GENERATIVE_RUNTIME_READS as readonly unknown[]).includes(r["runtime"]), "$.runtime", `Recipe requires runtime ${String(r["runtime"])}; this runtime replays ${GENERATIVE_RUNTIME_READS.join(", ")}, never a silently different one`);
+    const program = r["program"];
+    requireThat(r["runtime"] !== "keel-generative-runtime@1.0.0" || !(isRecord(program) && Array.isArray(program["ops"]) && usesLayers(program["ops"])), "$.program", "Garment layer fields need keel-generative-runtime@1.1.0; a 1.0.0 recipe cannot carry them");
+    return resolveGenerativeProgram(program, r["seed"]);
   } catch (e) { return invalid(e); }
 }
 
@@ -421,7 +483,9 @@ export function generativeProgramReference(): string {
       "Character size 0.05..4 m; proportion value 0.001..4 or scale 0.25..2, exactly one. Part coordinates -4..4; capsule radius/box half-extents 0.001..2; yaw +/-6.283186; wedge lo 0..0.98. Capsule requires a,b,r; box/wedge requires c,h.",
       "Pin numeric catalogue choices only within listed ranges. ears/coat must be valid for every possible species. Colours use OKLCH L 0..1, C 0..0.37, hue 0..360. furColour/hairColour are vectors; outfitColour is {cloth:[...],clothAlt:[...],accent:[...]}. look applies only to primitive objects.",
       "V1 does not expose animation, arbitrary variation ops, auto-rig, attached or registry-worn attributes, imported source meshes or source replacement. Characters retain their native idle/walk/run rig and clips.",
+      "Garment layers (runtime 1.1.0): character.layers optionally names the stack, lowest first, starting with skin (default skin, base, mid, outer, accessory). part.layer puts a part on a layer of that stack (not skin). A primitive program may end with target as attribute, a literal body socket slot, optional fit/fill/anchor and layer. Layer names are literal; the host fits worn layers so none pokes through another.",
     ],
+    layers: { default: DEFAULT_STACK.names, name: LAYER_NAME.source },
     limits: GENERATIVE_LIMITS,
     species: Object.fromEntries(Object.entries(SPECIES).map(([k, list]) => [k, list.map(([s]) => s)])),
     choices: CHOICES.filter((c) => c.name !== "kind" && c.name !== "species").map((c) => ({ name: c.name, ...(c.range ? { range: c.range } : {}), ...(c.options ? { options: c.options } : {}) })),
@@ -435,6 +499,7 @@ export function generativeProgramReference(): string {
         { op: "character", kind: "anthro", species: "fox", seed: { $seed: true }, size: { $range: [0.9, 1.2], key: "height" } },
         { op: "proportion", name: "headR", scale: { $range: [1, 1.3], key: "head" } },
         { op: "part", id: "crest", shape: "capsule", on: "head", a: [0, 0.2, 0], b: [0, { $range: [0.5, 0.9], key: "crest" }, 0], r: 0.12, role: "accent" },
+        { op: "part", id: "scarf", shape: "capsule", on: "neck", a: [-0.5, 0, 0], b: [0.5, 0, 0], r: 0.6, role: "cloth", layer: "outer" },
         { op: "target", as: "entity", id: "forest-fox" },
       ],
     },

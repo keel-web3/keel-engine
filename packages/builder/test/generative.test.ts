@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  GENERATIVE_LIMITS, GENERATIVE_PROGRAM_FORMAT, GENERATIVE_RECIPE_FORMAT, GENERATIVE_RUNTIME_VERSION,
+  GENERATIVE_LIMITS, GENERATIVE_PROGRAM_FORMAT, GENERATIVE_RECIPE_FORMAT, GENERATIVE_RUNTIME_READS, GENERATIVE_RUNTIME_VERSION,
   buildGenerativeProgram, generativeProgramReference, parseGenerativeRecipe,
   resolveGenerativeProgram, runGenerativeProgram, serializeGenerativeRecipe, validateGenerativeProgram,
 } from "@keel-engine/builder/generative";
@@ -198,8 +198,9 @@ test("prompt reference matches supported format, bounds, native ops and buildabl
   assert.equal(buildGenerativeProgram(r.example, "reference").ok, true);
 });
 
-test("runtime v1 golden pins native resolution and character geometry", () => {
-  assert.equal(GENERATIVE_RUNTIME_VERSION, "keel-generative-runtime@1.0.0");
+test("runtime v1 golden pins native resolution and character geometry (unchanged since 1.0.0)", () => {
+  assert.equal(GENERATIVE_RUNTIME_VERSION, "keel-generative-runtime@1.1.0");
+  assert.deepEqual(GENERATIVE_RUNTIME_READS, ["keel-generative-runtime@1.0.0", "keel-generative-runtime@1.1.0"]);
   const p = { format: GENERATIVE_PROGRAM_FORMAT, id: "golden-character", title: "Golden character", ops: [
     { op: "character", kind: "anthro", species: "fox", seed: { $seed: true }, size: { $range: [0.9, 1.2], key: "height" } },
     { op: "pin", choice: "top", value: { $pick: ["jacket", "hoodie", "vest"], key: "top" } },
@@ -211,4 +212,70 @@ test("runtime v1 golden pins native resolution and character geometry", () => {
   assert.equal(r.ops[0]!["size"], 1.0864700317382812); assert.equal(r.ops[1]!["value"], "vest"); assert.equal(r.ops[2]!["scale"], 1.2005416870117187);
   assert.equal(contentHash(JSON.stringify(r.built.design!.pose("idle", 0))), "996f64c3e791cf86");
   assert.equal(contentHash(JSON.stringify(r.built.spec)), "1a5ef598f17476d5");
+  // a recipe saved by runtime 1.0.0 replays exactly as it did
+  const old = { format: GENERATIVE_RECIPE_FORMAT, runtime: "keel-generative-runtime@1.0.0", program: p, seed: "0x7" };
+  const replay = parseGenerativeRecipe(JSON.stringify(old)); assert.ok(replay.ok);
+  assert.deepEqual(replay.ops, r.ops); assert.equal(replay.layers, undefined);
+});
+
+// ---------------------------------------------------------------- garment layers (runtime 1.1.0)
+const dressed = (extra: Record<string, unknown> = {}) => program([
+  { op: "character", kind: "humanoid", seed: "dressed", ...extra },
+  { op: "part", id: "vest", shape: "box", on: "chest", c: [0, 0, 0.1], h: [0.5, 0.4, 0.2], role: "cloth", layer: "mid" },
+  { op: "part", id: "coat", shape: "box", on: "chest", c: [0, 0, 0.1], h: [0.6, 0.5, 0.3], role: "clothAlt", layer: "outer" },
+  { op: "part", id: "badge", shape: "capsule", on: "chest", a: [0.2, 0.2, 0.4], b: [0.2, 0.2, 0.4], r: 0.05, role: "accent", layer: "accessory" },
+  { op: "part", id: "horn", shape: "capsule", on: "head", a: [0, 0.2, 0], b: [0, 0.6, 0], r: 0.1, role: "accent" },
+], "dressed");
+
+test("parts target garment layers; the native ops and geometry are exactly those of the same program without them", () => {
+  const p = dressed(), r = buildGenerativeProgram(p, "1");
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.layers, { stack: ["skin", "base", "mid", "outer", "accessory"], parts: { vest: "mid", coat: "outer", badge: "accessory" } });
+  for (const o of r.ops) assert.equal("layer" in o || "layers" in o, false, "layer fields never reach the builder");
+  const bare = program((p.ops as AgentOp[]).map((o) => { const { layer: _layer, ...rest } = o as AgentOp & { layer?: unknown }; return rest as AgentOp; }), "dressed");
+  const b = buildGenerativeProgram(bare, "1"); assert.ok(b.ok);
+  assert.deepEqual(r.ops, b.ops); assert.equal(b.layers, undefined);
+  assert.deepEqual(r.built.design!.pose("idle", 0), b.built.design!.pose("idle", 0));
+  // a recipe with layers saves as 1.1.0 and replays; stamped 1.0.0 it is refused (that runtime had no layers)
+  const text = serializeGenerativeRecipe(p, "1"), stored = JSON.parse(text) as Record<string, unknown>;
+  assert.equal(stored["runtime"], "keel-generative-runtime@1.1.0");
+  assert.deepEqual(parseGenerativeRecipe(text), resolveGenerativeProgram(p, "1"));
+  const forged = parseGenerativeRecipe({ ...stored, runtime: "keel-generative-runtime@1.0.0" });
+  assert.ok(!forged.ok); assert.match(forged.errors[0]!.message, /1\.1\.0/);
+});
+
+test("custom stacks name their layers in order; layer fields are literal and checked against the stack", () => {
+  const custom = buildGenerativeProgram(program([
+    { op: "character", kind: "humanoid", layers: ["skin", "base", "jewellery", "outer"] },
+    { op: "part", id: "chain", shape: "capsule", on: "chest", a: [-0.2, 0.3, 0.4], b: [0.2, 0.3, 0.4], r: 0.03, role: "accent", layer: "jewellery" },
+    { op: "part", id: "chain", shape: "capsule", on: "chest", a: [-0.2, 0.3, 0.4], b: [0.2, 0.3, 0.4], r: 0.03, role: "accent", layer: "outer" },
+  ]), "c");
+  assert.ok(custom.ok, JSON.stringify(custom));
+  assert.deepEqual(custom.layers, { stack: ["skin", "base", "jewellery", "outer"], parts: { chain: "outer" } }, "the last op for an id decides");
+  const part = (layer: unknown, layers?: unknown) => program([{ op: "character", kind: "humanoid", ...(layers ? { layers } : {}) }, { op: "part", id: "p", shape: "box", on: "chest", c: [0, 0, 0], h: [0.1, 0.1, 0.1], role: "cloth", layer }]);
+  rejected(part("cape"), /No layer "cape"/);
+  rejected(part("skin"), /body itself/);
+  rejected(part({ $pick: ["base", "outer"] }), /literal/);
+  rejected(part("Outer"), /lowercase/);
+  rejected(part("base", ["base", "skin"]), /lowest/);
+  rejected(part("base", ["skin", "base", "base"]), /unique/);
+  rejected(part("vest", ["skin", "base", "outer"]), /No layer "vest"/);
+  rejected(program([{ op: "character", kind: "humanoid" }, { op: "target", as: "entity", layer: "outer" }]), /Unknown field layer/);
+  rejected(program([{ op: "new" }, { op: "proportion", name: "headR", value: 1, layer: "outer" }]), /Unknown field layer|incompatible/);
+});
+
+test("a primitive program may target an attribute for a socket, on a layer", () => {
+  const scarf = program([
+    { op: "new", unit: 0.02 },
+    { op: "box", from: [-6, 0, -2], to: [6, 2, 2], role: "primary" },
+    { op: "target", as: "attribute", slot: "neck", fit: "width", anchor: "center", layer: "outer" },
+  ], "scarf");
+  const r = buildGenerativeProgram(scarf, "s");
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.built.kind, "attribute"); assert.deepEqual(r.layers, { stack: ["skin", "base", "mid", "outer", "accessory"], parts: {}, attribute: "outer" });
+  assert.equal(r.ops.at(-1)!["slot"], "neck"); assert.equal("layer" in r.ops.at(-1)!, false);
+  const plain = buildGenerativeProgram(program([scarf.ops[0]!, scarf.ops[1]!, { op: "target", as: "attribute", slot: "neck" }], "scarf"), "s");
+  assert.ok(plain.ok); assert.equal(plain.layers, undefined);
+  rejected(program([{ op: "new" }, { op: "box", from: [0, 0, 0], to: [1, 1, 1], role: "primary" }, { op: "target", as: "attribute", slot: "pocket" }]), /socket/);
+  rejected(program([{ op: "new" }, { op: "box", from: [0, 0, 0], to: [1, 1, 1], role: "primary" }, { op: "target", as: "object", layer: "outer" }]), /Unknown field layer/);
 });
