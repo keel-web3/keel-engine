@@ -135,7 +135,8 @@ float crispVeilCov(float v) { return clamp(v > 0.0 ? v / 0.2 : -v / 0.08, 0.0, 1
  *     crisp lettering with the veil's share (at most half) laid over it;
  *   - a surface whose code a denser layer lifted out of the band is found by depth instead;
  *   - additive light in front of it (a glow, sparks) rides on the crisp colour, so no low-res ghost returns;
- *   - modelled lettering (LAYER_DEPTH) shows wherever it is no farther than the scene's depth, under its veil.
+ *   - modelled lettering (LAYER_DEPTH) shows wherever it is no farther than the scene's depth, under its veil (read from the
+ *     code of the surface under it: CRISP_CODE, 1 or a piece's own integer style class).
  * The crisp layer is linear HDR: CRISP_TONE maps it to display (default: hue-preserving ACES and gamma 2.2,
  * so a red headline stays red). Define CRISP_TONE(c) and CRISP_LIGHT (added HDR light, e.g. a flash) first to
  * match the piece's own grade.
@@ -181,7 +182,10 @@ vec3 crispComposite(vec3 col, vec2 uv) {
     bool inBand = sa >= ${f(CRISP_BAND[0])} && sa < ${f(CRISP_BAND[1])};
     float veilCov = inBand ? crispVeilCov(sa - ${f(CRISP_CODE)}) : 0.0;
     if (abs(cr.a - CRISP_LAYER_DEPTH_C) < 0.2) {
-      m = vis * (1.0 - 0.5 * veilCov); // modelled lettering: the depth test alone, under its veil
+      // modelled lettering: the depth test alone, under its veil. The scene shows the surface under the lettering here, so
+      // its code is that surface's: 1 or a piece's own style class (an integer), with the veil riding on it
+      if (sa >= ${f(CRISP_BAND[1])}) veilCov = crispVeilCov(sa - floor(sa + 0.5));
+      m = vis * (1.0 - 0.5 * veilCov);
       cr.a = 1.0;
     } else {
       m = inBand ? 1.0 - 0.5 * veilCov : vis * 0.75 * step(${f(CRISP_BAND[1])}, sa);

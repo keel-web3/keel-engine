@@ -108,7 +108,8 @@ target.
   crisp lettering, and the veil takes at most half of the pixel.
 - A code that a denser layer lifted out of the band is found by depth.
 - Additive light in front (a glow, sparks) rides on the crisp colour.
-- Modelled lettering is depth-tested against the scene, within one scene pixel's depth slope.
+- Modelled lettering is depth-tested against the scene, within one scene pixel's depth slope, under the veil on the
+  code of the surface behind it (1 or a piece's own integer style class).
 
 The crisp layer is linear HDR. `CRISP_TONE(c)` maps it to the display (default:
 hue-preserving ACES); define it and `CRISP_LIGHT` to match the piece's grade.

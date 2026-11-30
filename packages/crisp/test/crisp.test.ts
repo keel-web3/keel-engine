@@ -144,6 +144,8 @@ test("crisp: the GLSL chunks carry the codec and the functions their readers cal
   assert.match(CRISP_DECODE_GLSL, /step\(0\.15, a\) \* step\(a, 0\.62\)/);
   assert.match(CRISP_COMPOSITE_GLSL, new RegExp(`abs\\(cr\\.a - ${LAYER_DEPTH.toFixed(1)}\\)`));
   assert.doesNotMatch(CRISP_COMPOSITE_GLSL, /CRISP_LAYER_DEPTH_C/);
+  // (modelled lettering reads its veil off the code of the surface behind it, a piece's integer style class included)
+  assert.match(CRISP_COMPOSITE_GLSL, /veilCov = crispVeilCov\(sa - floor\(sa \+ 0\.5\)\)/);
 });
 
 test("crisp: crispMaterial patches a keel/lit material once, sharing one program across classes", () => {
