@@ -17,8 +17,8 @@
 import { Attribute, Color, CustomMaterial, DepthTexture, Geometry, Mesh, OrthoCamera, RenderTarget, Stage } from "@keel-engine/lit";
 import type { LitRenderer, Material, Node, Texture, CompileShader } from "@keel-engine/lit";
 import { CRISP_COMPOSITE_GLSL, CRISP_DECODE_GLSL, CRISP_FRAGMENT_GLSL, CRISP_GLSL } from "./glsl.ts";
-import { IMPORTANCE_CLASSES, importanceRank, isImportance } from "./importance.ts";
-import type { Importance } from "./importance.ts";
+import { IMPORTANCE_CLASSES, importanceOfPart, importanceRank, isImportance } from "./importance.ts";
+import type { Importance, ImportanceTable } from "./importance.ts";
 import type { CrispPlan } from "./ladder.ts";
 
 /** The camera layer the crisp pass draws (importance meshes are on it as well as on their own). */
@@ -122,6 +122,30 @@ export function markImportance(node: Node, c: Importance, u: CrispUniforms, opti
     const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const m of ms as Material[]) if (!(m as Partial<CustomMaterial>).isShaderMaterial) crispMaterial(m, u, c, featureM);
   });
+}
+
+/**
+ * A recipe's importance table applied to what it built: every node is a part named by its `name` (the engine's
+ * dotted part names, "sign.text", "head.eye.L"), and takes its class by importanceOfPart (longest named prefix;
+ * `hints` adds IMPORTANCE_HINTS). Nodes of a class above normal (or background, which is recorded only) are
+ * marked; `featureM(node, class)` gives the size that must stay legible. Returns how many nodes each class took.
+ */
+export function applyImportance(root: Node, table: ImportanceTable, u: CrispUniforms, options: { readonly hints?: boolean; readonly layer?: number; readonly featureM?: (node: Node, c: Importance) => number } = {}): Readonly<Record<Importance, number>> {
+  const counts = Object.fromEntries(IMPORTANCE_CLASSES.map((c) => [c, 0])) as Record<Importance, number>;
+  const hits: [Node, Importance][] = [];
+  root.traverse((o) => {
+    if (!o.name) return;
+    const c = importanceOfPart(o.name, table, options.hints ? { hints: true } : {});
+    if (c === "normal") return;
+    hits.push([o, c]);
+  });
+  // (outermost first, so a named child overrides the part it hangs on)
+  for (const [o, c] of hits) {
+    counts[c] += 1;
+    if (c === "background") { o.userData.importance = { importance: c, featureM: 0 } satisfies ImportanceData; continue; }
+    markImportance(o, c, u, { featureM: options.featureM?.(o, c) ?? 0, ...(options.layer === undefined ? {} : { layer: options.layer }) });
+  }
+  return counts;
 }
 
 /** The importance a node was marked with (markImportance), if any. */

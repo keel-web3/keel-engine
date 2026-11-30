@@ -19,7 +19,7 @@ export { CRISP_LADDER, crispRungAt, lodTau, planCrisp } from "./ladder.ts";
 export type { CrispPlan, CrispRung, PlanOptions } from "./ladder.ts";
 export { CRISP_COMPOSITE_GLSL, CRISP_DECODE_GLSL, CRISP_FRAGMENT_GLSL, CRISP_GLSL, CRISP_VERTEX_GLSL } from "./glsl.ts";
 export {
-  CRISP_LAYER, applyPlan, createCrispComposite, createCrispLayer, createCrispUniforms, crispCompositeUniforms, crispMaterial, crispUniformsFor,
+  CRISP_LAYER, applyImportance, applyPlan, createCrispComposite, createCrispLayer, createCrispUniforms, crispCompositeUniforms, crispMaterial, crispUniformsFor,
   guardCrispAlpha, importanceOf, markCrispParts, markImportance,
 } from "./layer.ts";
 export type { CameraLike, CrispComposite, CrispLayer, CrispLayerOptions, CrispUniforms } from "./layer.ts";
