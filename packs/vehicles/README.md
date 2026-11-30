@@ -57,6 +57,27 @@ const wheel = table.add(wheelPaint(car));
 - Lights are slots too (`lights.ts`), so `uSlotGlow` turns a brake lamp on
   without touching geometry or a texture.
 
+## Anchors: a body as a parameter set
+
+`anchors.ts` is for bodies made by hand rather than rolled from the dials. A body
+is a `CarParams` set: length, wheelbase, axle split, wheel sizes, the tyre face's
+flush against the flank, ride, roof, steering lock, spring travel, a stow retract,
+the tyre-to-arch gap, and global or per-axis scales. `deriveAnchors` turns it
+into axles, a track per axle (optionally measured on the shell's real flank
+through a `BodyProbe`), arches, contacts, a liner and the body's own named
+hardpoints.
+
+- `archFor` sizes each arch for the tyre's whole swept envelope: every steer
+  angle to the lock, every lift between droop and bump or the retract. It is the
+  smallest arch that keeps the gap.
+- A body declares its hardpoints as rules over the derived anchors. When a
+  parameter changes, every hardpoint moves with it. `attachAt` places a part on
+  a hardpoint by name, mirrored if asked.
+- `ANCHOR_TAGS` puts BODY_SLOT's and WHEEL_SLOT's names first, so a part is found
+  by what it is.
+- `paramsOf(car)` reads a generated car as a parameter set. `wellReport(car)`
+  measures `wellsOf` against the swept tyre.
+
 ## The rest of the pack
 
 `car.ts` the generated car and its panels · `traits.ts` what a seed rolls ·

@@ -17,6 +17,10 @@ export type { PaintOptions } from "./paint.ts";
 export { carDecals, sprayDecal } from "./decals.ts";
 export { PLATE_HALF, PLATE_HEIGHT, carPlate, isVanity, plateCard, plateDecal, plateDesign, plateFit, platePrints, plateText, vanityMax } from "./plate.ts";
 export type { PlateFit, PlatePaint, PlateTexture } from "./plate.ts";
+// Anchors: a body as a parameter set, its axles, tracks, steer- and travel-aware arches and named hardpoints derived from
+// it, parts attached by name and tagged by slot (anchors.ts).
+export { ANCHOR_TAGS, PART_TAGS, archClear, archFor, archLine, attachAt, deriveAnchors, linerOf, paramsOf, scaled, sweptOutline, tyreOutline, wellReport, wheelEnvelope } from "./anchors.ts";
+export type { AnchorTag, Anchors, ArchAnchor, BodyProbe, CarParams, Envelope, Hardpoint, WheelAnchor, WheelKey, WheelSize } from "./anchors.ts";
 // How a car sits on its springs and axles as it drives (dive, squat, lean; solid rear axles).
 export { carStance, springsOf, stepStance } from "./stance.ts";
 export type { SpringSpec, Stance, StanceInput } from "./stance.ts";
