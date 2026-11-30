@@ -2,12 +2,12 @@
 // before/after sheet across the quality ladder and a JSON report.
 //
 //   node packages/crisp/tools/crisp-sheet.mjs --out=/absolute/dir [--w=1280 --h=720 --seed=7] [--chrome=path]
+//   [--bundle=demo.js: write the bundle and stop] [--js=demo.js: render a bundle made earlier, e.g. on another machine]
 //
 // Bundles the demo with esbuild (the repository's own), opens it from a file URL in a fresh, private Chrome
 // profile over the DevTools protocol, waits for window.__crisp, and closes that Chrome (Browser.close: only
 // the browser it started). Run `uptime` first: it is a GPU render.
 
-import { build } from "esbuild";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -22,8 +22,15 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 mkdirSync(out, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), "keel-crisp-"));
-const res = await build({ entryPoints: [join(here, "signs-demo.ts")], bundle: true, format: "iife", target: "es2022", write: false, logLevel: "warning" });
-writeFileSync(join(work, "demo.js"), res.outputFiles[0].text);
+const prebuilt = arg("js", "");
+if (prebuilt) writeFileSync(join(work, "demo.js"), readFileSync(prebuilt));
+else {
+  const { build } = await import("esbuild");
+  const res = await build({ entryPoints: [join(here, "signs-demo.ts")], bundle: true, format: "iife", target: "es2022", write: false, logLevel: "warning" });
+  writeFileSync(join(work, "demo.js"), res.outputFiles[0].text);
+  const only = arg("bundle", "");
+  if (only) { writeFileSync(only, res.outputFiles[0].text); rmSync(work, { recursive: true, force: true }); console.log(only); process.exit(0); }
+}
 writeFileSync(join(work, "index.html"), `<!doctype html><meta charset="utf-8"><title>keel/crisp sheet</title><body style="background:#111"><script src="demo.js"></script>`);
 
 const profile = join(work, "profile");
@@ -67,6 +74,7 @@ try {
 } finally {
   await send("Browser.close").catch(() => {});
   ws.close();
-  await sleep(300);
-  rmSync(work, { recursive: true, force: true });
+  // (wait for that Chrome to exit before removing its profile: it writes on the way out)
+  if (proc.exitCode === null) await Promise.race([new Promise((r) => proc.once("exit", r)), sleep(10000)]);
+  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

@@ -1,0 +1,181 @@
+{
+  "tool": "packages/crisp/tools/crisp-sheet.mjs",
+  "size": [
+    1280,
+    720
+  ],
+  "seed": 7,
+  "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+  "frames": [
+    "crisp-sheet-1280x720-seed7.png (the sheet; the single frames are not kept)"
+  ],
+  "shots": {
+    "reference": {
+      "scene": [
+        1280,
+        720
+      ],
+      "crisp": null,
+      "scenePx": 1,
+      "crispBytes": 0,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "stylize",
+        "text": "stylize"
+      },
+      "ms": 631
+    },
+    "rung0-before": {
+      "scene": [
+        640,
+        360
+      ],
+      "crisp": null,
+      "scenePx": 2,
+      "crispBytes": 0,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "stylize",
+        "text": "stylize"
+      },
+      "ms": 29.5
+    },
+    "rung0-after": {
+      "scene": [
+        640,
+        360
+      ],
+      "crisp": [
+        1280,
+        720
+      ],
+      "scenePx": 2,
+      "crispBytes": 11059200,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "crisp",
+        "face": "crisp",
+        "text": "crisp"
+      },
+      "ms": 114
+    },
+    "rung2-before": {
+      "scene": [
+        480,
+        270
+      ],
+      "crisp": null,
+      "scenePx": 2.667,
+      "crispBytes": 0,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "stylize",
+        "text": "stylize"
+      },
+      "ms": 12.8
+    },
+    "rung2-after": {
+      "scene": [
+        480,
+        270
+      ],
+      "crisp": [
+        1280,
+        720
+      ],
+      "scenePx": 2.667,
+      "crispBytes": 11059200,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "protect",
+        "face": "crisp",
+        "text": "crisp"
+      },
+      "ms": 13.9
+    },
+    "rung4-before": {
+      "scene": [
+        371,
+        209
+      ],
+      "crisp": null,
+      "scenePx": 3.448,
+      "crispBytes": 0,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "stylize",
+        "text": "stylize"
+      },
+      "ms": 9.3
+    },
+    "rung4-after": {
+      "scene": [
+        371,
+        209
+      ],
+      "crisp": [
+        1280,
+        720
+      ],
+      "scenePx": 3.448,
+      "crispBytes": 11059200,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "protect",
+        "text": "crisp"
+      },
+      "ms": 11.7
+    },
+    "rung5-before": {
+      "scene": [
+        320,
+        180
+      ],
+      "crisp": null,
+      "scenePx": 4,
+      "crispBytes": 0,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "stylize",
+        "text": "stylize"
+      },
+      "ms": 6.9
+    },
+    "rung5-after": {
+      "scene": [
+        320,
+        180
+      ],
+      "crisp": [
+        1280,
+        720
+      ],
+      "scenePx": 4,
+      "crispBytes": 11059200,
+      "layer": {
+        "background": "stylize",
+        "normal": "stylize",
+        "detail": "stylize",
+        "face": "protect",
+        "text": "crisp"
+      },
+      "ms": 9.8
+    }
+  },
+  "machine": "yuna-mbp (this Mac was over load 140)",
+  "note": "ms is wall time per shot including first-use shader compiles, the PNG copy and toDataURL: not a frame-cost measurement"
+}
