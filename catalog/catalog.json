@@ -32,6 +32,8 @@
     "keel/camera",
     "keel/capture",
     "keel/controls",
+    "keel/lod",
+    "keel/crisp",
     "keel/decal",
     "keel/vehicle",
     "keel/driver",
@@ -42,7 +44,6 @@
     "keel/world",
     "keel/terrain",
     "keel/level",
-    "keel/lod",
     "keel/materials",
     "keel/pipeline",
     "keel/targets",
@@ -1948,6 +1949,84 @@
       "vectors": {
         "path": "packages/core/test/vectors.mjs",
         "sha256": "0x4846e4af49af8d4e5c63bf4fda99475f145f38cd79332c373e47435b40b648aa"
+      },
+      "deployments": [],
+      "deployed": false
+    },
+    {
+      "id": "keel/crisp",
+      "version": "0.1.0",
+      "kind": "runtime",
+      "phase": "runtime",
+      "weight": -1000,
+      "needs": [
+        "keel/lit@^0.1",
+        "keel/lod@^0.1"
+      ],
+      "provides": [],
+      "compatible": [],
+      "name": "keel-engine-crisp",
+      "license": "MIT",
+      "summary": "Importance and crisp layers: recipes mark text, faces and detail by importance, and the renderer keeps them legible while the rest is stylized or drawn at a lower resolution.",
+      "sourceRepository": {
+        "url": "https://github.com/keel-web3/keel-engine",
+        "revision": null,
+        "path": "packages/crisp"
+      },
+      "githubPath": "packages/crisp/keel/entry.ts",
+      "sourceFiles": [
+        {
+          "path": "packages/crisp/keel/entry.ts",
+          "sha256": "0x13b7d0aa77b287290fdbc63e6844ae7ec196969aae3569e80dd752b455ae8001"
+        },
+        {
+          "path": "packages/crisp/keel/link.json",
+          "sha256": "0xd6ed9761616f344717290bba9016d0397027e7fb55d30faeb2739b333891fc62"
+        },
+        {
+          "path": "packages/crisp/src/glsl.ts",
+          "sha256": "0xdc3b7832e48201e61dbc652dcbf9ffad1b0951bcf732de47c549d1f22e8f0c51"
+        },
+        {
+          "path": "packages/crisp/src/importance.ts",
+          "sha256": "0x52bad14875be6389d33fb4592d93dd4fb648b3f1fca24bffbb32b6558ccfe08c"
+        },
+        {
+          "path": "packages/crisp/src/index.ts",
+          "sha256": "0x4714fe35ebff2fe464167ffda61eca2de08973923956070a3931c0daa5b8be7e"
+        },
+        {
+          "path": "packages/crisp/src/ladder.ts",
+          "sha256": "0x8b09e283172c7f0324453919cf2a60b784689adc859f9c0798b18d65a4181f5a"
+        },
+        {
+          "path": "packages/crisp/src/layer.ts",
+          "sha256": "0x75dd429d7a1b2bd228aa5c94659ff5fde1b631bb07e3ec910cf8f7848b410dd1"
+        },
+        {
+          "path": "packages/crisp/src/route.ts",
+          "sha256": "0xb38c9972a385077bec527bd781093acad9b5d998fc25d6ef1567755d849f8f84"
+        }
+      ],
+      "build": {
+        "format": "iife",
+        "external": [
+          "@keel-engine/lit",
+          "@keel-engine/lod"
+        ]
+      },
+      "output": {
+        "digest": "0x4444dd7bb19171347eeff45121228e1bd54d0ed553524ca9034f39449f8c4f58",
+        "byteLength": 20752
+      },
+      "sourceDigest": "0xd3c3f45f9cae5baafa9ca519147a9dc5e4f019f39e9b1bb0c571b717646407bc",
+      "recipeDigest": "0x2eb4c5159c136ad112d90b43743987d481db33e572db5f9b9323d6f7acf8d003",
+      "receiptDigest": "0x40572a84ce4ad2310278a18c069052f524d3ba5efdbe122fc45002e57333f737",
+      "disposition": "reproducible-build",
+      "verified": true,
+      "vectors": {
+        "path": "packages/crisp/test/vectors.mjs",
+        "sha256": "0x49454bd1c843b8a7d1124a6e709562fea6bf64e46c921446b1671c3ebc7e5805"
       },
       "deployments": [],
       "deployed": false
