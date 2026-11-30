@@ -1,0 +1,15 @@
+{
+  "name": "@keel-engine/crisp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Importance and crisp layers: recipes mark text, faces and detail by importance, and the renderer keeps them legible while the rest is stylized or drawn at a lower resolution.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@keel-engine/lit": "workspace:*",
+    "@keel-engine/lod": "workspace:*",
+    "@keel-engine/runtime": "workspace:*"
+  }
+}
