@@ -110,6 +110,12 @@ export interface CompileProgressiveOptions {
   readonly onProgress?: ((p: number) => void) | undefined;
   /** Give up waiting for links after this long (ms); they finish on first use. Default 30000. */
   readonly timeoutMs?: number;
+  /** Compile for this render target's output (colour space, tone mapping), as the frames that will use them. Default: the current one. */
+  readonly target?: RenderTarget | null;
+  /** Programs linking at once (with KHR_parallel_shader_compile). Default 6. */
+  readonly maxInFlight?: number;
+  /** Also upload every drawable's geometry buffers, a slice at a time, ahead of its first draw. Default true. */
+  readonly upload?: boolean;
 }
 export interface CompileProgressiveResult { readonly materials: number; readonly programs: number; readonly ms: number; readonly parallel: boolean }
 
@@ -121,6 +127,8 @@ export interface LitRenderer {
   readonly debug: {
     checkShaderErrors: boolean;
     onShaderError: ((gl: WebGL2RenderingContext, program: WebGLProgram, glVertexShader: WebGLShader, glFragmentShader: WebGLShader) => void) | null;
+    /** With checkShaderErrors, read a program's info logs only when its link failed (see ProgramRenderer). */
+    lazyShaderLogs?: boolean;
   };
   autoClear: boolean;
   autoClearColor: boolean;
@@ -187,6 +195,15 @@ export interface LitRenderer {
    * loading screen; leave it false for frames people see. pendingPrograms() counts them.
    */
   deferUnreadyPrograms: boolean;
+  /**
+   * While deferring: the time (ms) first uses of linked programs (their uniform lookups: synchronous queries) may take
+   * since the last resetFirstUseBudget(); past it, draws of programs not yet used are deferred too. Default Infinity.
+   */
+  firstUseBudgetMs: number;
+  /** While deferring: at most this many programs linking at once; a draw that needs another waits. Default Infinity. */
+  maxProgramsInFlight: number;
+  /** Start a new first-use budget (a warm-up pass calls it once per frame). */
+  resetFirstUseBudget(): void;
   /** Programs still compiling or linking (always 0 without KHR_parallel_shader_compile). */
   pendingPrograms(): number;
   /** Draws skipped by deferUnreadyPrograms since the renderer was made. */
@@ -452,6 +469,8 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
       onShaderError: null,
     },
     deferUnreadyPrograms: false,
+    firstUseBudgetMs: Infinity,
+    maxProgramsInFlight: Infinity,
 
     // clearing
 
@@ -998,6 +1017,9 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
   // compileProgressive
 
   let _deferredDraws = 0;
+  let _firstUseMs = 0;
+  let _linking = 0;
+  _this.resetFirstUseBudget = function () { _firstUseMs = 0; _linking = _this.deferUnreadyPrograms === true ? _this.pendingPrograms() : 0; };
   Object.defineProperty(_this, "deferredDraws", { get: () => _deferredDraws, enumerable: true });
 
   _this.pendingPrograms = function () {
@@ -1016,8 +1038,15 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     // what to compile: every material on every drawable (visible or not), as compile() does
     const work: [Any, Any][] = [];
     const seen = new Set<Any>();
+    const uploads: Any[] = [];
+    let u = 0;
+    const uploadObject = (object: Any): void => {
+      const geometry = objects.update(object);
+      if (geometry.index !== null && geometry.index !== undefined) attributes.update(geometry.index, _gl.ELEMENT_ARRAY_BUFFER);
+    };
     scene.traverse(function (object: Any) {
       if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite)) return;
+      if (object.geometry) uploads.push(object);
       const m = object.material;
       if (!m) return;
       for (const material of Array.isArray(m) ? m : [m]) {
@@ -1029,6 +1058,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
     // the render state compile() sets up: the camera and the lights of the target scene
     const begin = (): void => {
+      if (opts.target !== undefined) { prevTarget = _this.getRenderTarget(); _this.setRenderTarget(opts.target); }
       currentRenderState = renderStates.get(targetScene);
       currentRenderState.init(camera);
       renderStateStack.push(currentRenderState);
@@ -1040,45 +1070,51 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
       });
       currentRenderState.setupLights();
     };
-    const end = (): void => { currentRenderState = renderStateStack.pop(); };
+    let prevTarget: RenderTarget | null = null;
+    const end = (): void => { currentRenderState = renderStateStack.pop(); if (opts.target !== undefined) _this.setRenderTarget(prevTarget); };
 
-    // 1. create the programs (compile and link are issued; with the extension the driver runs them in parallel)
-    slicer.reset();
-    let i = 0;
-    while (i < work.length) {
-      begin();
-      try {
-        do {
-          const [material, object] = work[i++]!;
-          prepareMaterial(material, targetScene, object);
-        } while (i < work.length && !slicer.spent());
-      } finally { end(); }
-      opts.onProgress?.(0.5 * (i / Math.max(1, work.length)));
-      if (i < work.length) await slicer.pause();
-    }
-
-    // 2. wait for the links without blocking, and make each program's first use (its uniform and
-    //    attribute lookups, and the error check) as soon as it is linked, a few per frame
-    const programsOf = (): Any[] => {
-      const out: Any[] = [];
-      for (const [material] of work) { const p = properties.get(material).currentProgram; if (p && !out.includes(p)) out.push(p); }
-      return out;
-    };
-    const todo = programsOf();
-    const total = Math.max(1, todo.length);
+    // Programs are created a few at a time and first used once linked, with at most `maxInFlight` linking at once:
+    // a program's first use is a synchronous query, and it waits for everything queued to the GPU process before it
+    // (a burst of compiles, big uploads), so the queue is kept short. Without the extension: one at a time.
+    const maxInFlight = parallel ? Math.max(1, opts.maxInFlight ?? 6) : 1;
+    const seenPrograms = new Set<Any>();
+    const inFlight: Any[] = [];
     const deadline = t0 + (opts.timeoutMs ?? 30000);
-    await slicer.pause();
-    while (todo.length) {
+    let i = 0;
+    slicer.reset();
+    while (i < work.length || inFlight.length) {
       let progressed = false;
-      for (let k = 0, first = true; k < todo.length && (first || !slicer.spent()); first = false) {
-        const p = todo[k];
-        if (!parallel || p.isReady()) { p.getUniforms(); p.getAttributes(); todo.splice(k, 1); progressed = true; } else k++;
+      // first uses of the linked ones
+      for (let k = 0; k < inFlight.length && !(progressed && slicer.spent());) {
+        const p = inFlight[k];
+        if (!parallel || p.isReady()) { if (!p.used()) { p.getUniforms(); p.getAttributes(); } inFlight.splice(k, 1); progressed = true; } else k++;
       }
-      opts.onProgress?.(0.5 + 0.5 * (1 - todo.length / total));
-      if (!todo.length) break;
+      // new programs while few are linking
+      if (i < work.length && inFlight.length < maxInFlight && !(progressed && slicer.spent())) {
+        begin();
+        try {
+          while (i < work.length && inFlight.length < maxInFlight && !(progressed && slicer.spent())) {
+            const [material, object] = work[i++]!;
+            prepareMaterial(material, targetScene, object);
+            const p = properties.get(material).currentProgram;
+            if (p && !seenPrograms.has(p)) { seenPrograms.add(p); if (!p.used()) inFlight.push(p); }
+            progressed = true;
+          }
+        } finally { end(); }
+      }
+      // the geometry's buffers, uploaded ahead of the first draw (a slice at a time)
+      while (opts.upload !== false && u < uploads.length && !(progressed && slicer.spent())) { uploadObject(uploads[u++]); progressed = true; }
+      opts.onProgress?.(0.98 * Math.max(0, i - inFlight.length) / Math.max(1, work.length));
       if (!progressed && performance.now() > deadline) break; // leave the rest to their first use
       await slicer.pause();
     }
+    while (opts.upload !== false && u < uploads.length) { uploadObject(uploads[u++]); if (slicer.spent()) await slicer.pause(); }
+    opts.onProgress?.(1);
+    const programsOf = (): Any[] => {
+      const out = new Set<Any>();
+      for (const [material] of work) { const p = properties.get(material).currentProgram; if (p) out.add(p); }
+      return [...out];
+    };
     return { materials: work.length, programs: programsOf().length, ms: performance.now() - t0, parallel };
   };
 
@@ -1633,13 +1669,25 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     let program = materialProperties.currentProgram;
 
     if (needsProgramChange === true) {
+      // warm-up passes: no new programs while enough are linking (a first use waits for every compile queued before it)
+      if (_this.deferUnreadyPrograms === true && _linking >= _this.maxProgramsInFlight) {
+        _deferredDraws++;
+        return null;
+      }
+      const n0 = programCache.programs.length;
       program = getProgram(material, scene, object);
+      if (programCache.programs.length > n0 && program.isReady() === false) _linking++;
     }
 
     // A program still linking: skip this draw (warm-up passes) rather than stall on its first use.
-    if (_this.deferUnreadyPrograms === true && program.isReady() === false) {
-      _deferredDraws++;
-      return null;
+    if (_this.deferUnreadyPrograms === true && program.used() === false) {
+      if (program.isReady() === false || _firstUseMs >= _this.firstUseBudgetMs) {
+        _deferredDraws++;
+        return null;
+      }
+      const t = performance.now();
+      program.getUniforms();
+      _firstUseMs += performance.now() - t;
     }
 
     let refreshProgram = false;

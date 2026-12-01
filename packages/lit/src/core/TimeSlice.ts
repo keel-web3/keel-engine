@@ -17,8 +17,12 @@
 export interface SliceOptions {
   /** Work this long (ms) before giving the browser a frame. Default 10. */
   readonly budgetMs?: number;
-  /** Called after every step: the value it yielded and how long it took (ms). */
-  readonly onStep?: ((label: unknown, ms: number) => void) | undefined;
+  /**
+   * Called after every step: the value it yielded and how long it took (ms). Return true to give the browser a frame
+   * before the next step whatever the budget (say, so a CSS animation it just started is running on the compositor
+   * before a step that is known to block for long).
+   */
+  readonly onStep?: ((label: unknown, ms: number) => void | boolean) | undefined;
   /** Stop between steps (the promise rejects with the signal's reason). */
   readonly signal?: AbortSignal | undefined;
 }
@@ -97,9 +101,9 @@ export async function runSliced<T>(steps: Iterator<unknown, T, void>, opts: Slic
     if (opts.signal?.aborted) { steps.return?.(undefined as never); throw opts.signal.reason ?? new Error("aborted"); }
     const t0 = now();
     const r = steps.next();
-    if (onStep && !r.done) onStep(r.value, now() - t0);
     if (r.done) return r.value;
-    await slicer.breathe();
+    if (onStep && onStep(r.value, now() - t0) === true) await slicer.pause();
+    else await slicer.breathe();
   }
 }
 

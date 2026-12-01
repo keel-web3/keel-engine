@@ -100,3 +100,47 @@ test("deferUnreadyPrograms skips the draws of programs still linking instead of 
   assert.ok(draws() > 0);
   renderer.deferUnreadyPrograms = false;
 });
+
+test("firstUseBudgetMs spreads first uses of linked programs over passes; lazyShaderLogs reads no logs on a good link", async () => {
+  const s = standIn();
+  const renderer = createLitRenderer({ canvas: s.canvas as never, context: s.gl });
+  renderer.debug.lazyShaderLogs = true;
+  const { stage, cam } = scene();
+  renderer.deferUnreadyPrograms = true;
+  renderer.firstUseBudgetMs = 0; // nothing may be first-used: every draw waits
+  renderer.render(stage, cam);
+  const draws = () => s.calls.filter((c) => c[0] === "drawElements" || c[0] === "drawArrays").length;
+  assert.equal(draws(), 0);
+  assert.ok(renderer.deferredDraws > 0);
+  renderer.firstUseBudgetMs = Infinity;
+  renderer.resetFirstUseBudget();
+  renderer.render(stage, cam);
+  assert.ok(draws() > 0);
+  assert.equal(s.calls.filter((c) => c[0] === "getProgramInfoLog" || c[0] === "getShaderInfoLog").length, 0);
+  renderer.deferUnreadyPrograms = false;
+});
+
+test("runSliced gives a frame before the next step when onStep asks", async () => {
+  const order: string[] = [];
+  function* quick(): Generator<string, void> { for (let i = 0; i < 3; i++) { order.push(`step ${i}`); setImmediate(() => order.push(`task after ${i}`)); yield `s${i}`; } }
+  await runSliced(quick(), { budgetMs: 1e9, onStep: (l) => l === "s0" });
+  assert.deepEqual(order.slice(0, 3), ["step 0", "task after 0", "step 1"]);
+});
+
+test("maxProgramsInFlight keeps a warm-up pass from queueing more links than that", () => {
+  const s = standIn();
+  let linked = false;
+  const gpp = s.gl.getProgramParameter.bind(s.gl);
+  (s.gl as any).getProgramParameter = (p: WebGLProgram, k: number) => (k === 0x91b1 ? linked : gpp(p, k));
+  const renderer = createLitRenderer({ canvas: s.canvas as never, context: s.gl });
+  const { stage, cam } = scene();
+  renderer.deferUnreadyPrograms = true;
+  renderer.maxProgramsInFlight = 1;
+  renderer.resetFirstUseBudget();
+  renderer.render(stage, cam);
+  assert.equal(renderer.pendingPrograms(), 1);
+  linked = true;
+  for (let i = 0; i < 6; i++) { renderer.resetFirstUseBudget(); renderer.render(stage, cam); }
+  assert.ok(renderer.info.programs!.length >= 2);
+  renderer.deferUnreadyPrograms = false;
+});

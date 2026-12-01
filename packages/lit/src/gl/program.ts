@@ -424,6 +424,12 @@ export interface ProgramRenderer {
   readonly debug: {
     checkShaderErrors: boolean;
     onShaderError: ((gl: WebGL2RenderingContext, program: WebGLProgram, glVertexShader: WebGLShader, glFragmentShader: WebGLShader) => void) | null;
+    /**
+     * With checkShaderErrors: read the info logs only when the link failed (one synchronous query per program on its
+     * first use instead of four; each waits for the GPU process to drain). Driver warnings in a successful link's
+     * logs then go unreported. Default false (r180's behaviour).
+     */
+    lazyShaderLogs?: boolean;
   };
 }
 
@@ -444,6 +450,8 @@ export interface LitProgram {
   getUniforms(): ProgramUniforms;
   getAttributes(): Record<string, ProgramAttribute>;
   isReady(): boolean;
+  /** Has its first use (uniform and attribute lookups, the error check) happened? */
+  used(): boolean;
   destroy(): void;
   type: string;
   name: string;
@@ -879,7 +887,9 @@ export function createProgram(renderer: ProgramRenderer, cacheKey: string, param
 
   function onFirstUse(self: LitProgram): void {
     // check for link errors
-    if (renderer.debug.checkShaderErrors) {
+    if (renderer.debug.checkShaderErrors && renderer.debug.lazyShaderLogs === true && gl.getProgramParameter(program, gl.LINK_STATUS) !== false) {
+      // linked: no logs read (lazyShaderLogs)
+    } else if (renderer.debug.checkShaderErrors) {
       const programInfoLog = gl.getProgramInfoLog(program) || "";
       const vertexShaderInfoLog = gl.getShaderInfoLog(glVertexShader) || "";
       const fragmentShaderInfoLog = gl.getShaderInfoLog(glFragmentShader) || "";
@@ -980,6 +990,10 @@ export function createProgram(renderer: ProgramRenderer, cacheKey: string, param
       }
 
       return cachedAttributes!;
+    },
+
+    used() {
+      return cachedUniforms !== undefined;
     },
 
     isReady() {
