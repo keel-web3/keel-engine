@@ -51,3 +51,13 @@ export type { SpeciesEntityOptions } from "./define.ts";
 
 export { fittedParts, placeAttribute, socketFrame, socketToWorld, wear, worldToSocket } from "./fit.ts";
 export type { AttributeBox, AttributeCapsule, AttributeShape, Fitted, FittedBox, PlaceOptions, SocketFrame, Worn } from "./fit.ts";
+
+export {
+  HUMANOID_JOINT_AXES, ROM, checkRotation, describeViolations, eulerOf, humanoidJointLimits, jointAngles, jointRotation, jointViolations, limitAngles,
+  limitFrom, limitLocal, limitPose, limitRotation, mat3FromBasis, mat3FromQuat, mirrorLimit, qAxisAngle, qConj, qFromMat3, qMul, restFromBasis,
+  sampleJointLimits, skeletonAngles, softClamp, solveTwoBoneLimited, splitTwist,
+} from "./joints.ts";
+export type {
+  Channel, HumanoidLimitOptions, JointAngles, JointLimit, JointLimitSet, JointReport, JointType, JointViolation, LimitPoseResult, LimitedTwoBone,
+  LimitedTwoBoneInput, Quat, QuatLike, Range, RomEntry, RomJoint, RomProfile, RomTable,
+} from "./joints.ts";

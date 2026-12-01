@@ -326,3 +326,18 @@ test("the engine's schemas register, and a generic reader decodes an engine docu
   for (const s of x.spans) { assert.equal(s.bit, at, s.path); at += s.bits; }
   assert.equal(at, doc.length * 8);
 });
+
+test("keel/set/shell: a corridor, a hall and the bore between them come back to the millimetre", async () => {
+  const { SET_SHELL } = await import("../src/index.ts");
+  const set = {
+    name: "hall", note: "a tube, a hall and a side bore",
+    pieces: [
+      { kind: "prism" as const, id: "tube", group: "tube", material: 0, open: ["end" as const], profile: [[-4, 0], [4, 0], [4, 3], [0, 4], [-4, 3]] as [number, number][], z: [-40, 0] as [number, number], step: 10 },
+      { kind: "room" as const, id: "hall", group: "hall", material: 1, open: [], min: [5, 0, -30] as [number, number, number], max: [20, 3, -14] as [number, number, number] },
+      { kind: "sweep" as const, id: "bore", group: "tube", material: 2, open: [], left: [[3, -21], [6, -20.875]] as [number, number][], right: [[3, -23], [6, -23.125]] as [number, number][], along: [12.5, 15.5], floor: 0, height: 2.5 },
+    ],
+    portals: [["tube", "bore"], ["hall", "bore"]] as [string, string][],
+  };
+  const back = decode(SET_SHELL, encode(SET_SHELL, set));
+  assert.deepEqual(back, set);
+});
