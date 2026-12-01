@@ -31,18 +31,24 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
   readonly isInstances = true;
 
   instanceMatrix: InstanceAttribute<Float32Array>;
+  #matrixlessCapacity: number | null;
   instanceColor: InstanceAttribute<Float32Array> | null;
   morphTexture: DataTexture | null;
 
   boundingBox: Box3 | null;
   boundingSphere: Sphere | null;
 
-  constructor(geometry: G | undefined, material: M | undefined, count: number) {
+  get instanceTransforms(): boolean { return this.#matrixlessCapacity === null; }
+
+  /** Disable transforms only for a shader that supplies its own instance positions. */
+  constructor(geometry: G | undefined, material: M | undefined, count: number, options: { instanceTransforms?: boolean } = {}) {
     super(geometry, material);
 
     this.type = "Instances";
 
-    this.instanceMatrix = new InstanceAttribute(new Float32Array(count * 16), 16);
+    this.#matrixlessCapacity = options.instanceTransforms === false ? count : null;
+    const matrices = this.instanceTransforms ? count : 0;
+    this.instanceMatrix = new InstanceAttribute(new Float32Array(matrices * 16), 16);
     this.instanceColor = null;
     this.morphTexture = null;
 
@@ -51,7 +57,7 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
     this.boundingBox = null;
     this.boundingSphere = null;
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < matrices; i++) {
       this.setMatrixAt(i, _identity);
     }
   }
@@ -69,6 +75,10 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
       geometry.computeBoundingBox();
     }
 
+    if (count > 0 && !this.instanceTransforms) {
+      this.boundingBox.copy(geometry.boundingBox!);
+      return;
+    }
     this.boundingBox.makeEmpty();
 
     for (let i = 0; i < count; i++) {
@@ -93,6 +103,10 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
       geometry.computeBoundingSphere();
     }
 
+    if (count > 0 && !this.instanceTransforms) {
+      this.boundingSphere.copy(geometry.boundingSphere!);
+      return;
+    }
     this.boundingSphere.makeEmpty();
 
     for (let i = 0; i < count; i++) {
@@ -113,6 +127,7 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
     if (source.instanceColor !== null) this.instanceColor = source.instanceColor.clone();
 
     this.count = source.count;
+    this.#matrixlessCapacity = source.#matrixlessCapacity;
 
     if (source.boundingBox !== null) this.boundingBox = source.boundingBox.clone();
     if (source.boundingSphere !== null) this.boundingSphere = source.boundingSphere.clone();
@@ -125,7 +140,8 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
   }
 
   getMatrixAt(index: number, matrix: Matrix4): void {
-    matrix.fromArray(this.instanceMatrix.array, index * 16);
+    if (!this.instanceTransforms) matrix.identity();
+    else matrix.fromArray(this.instanceMatrix.array, index * 16);
   }
 
   /** Reads instance `index`'s morph influences into `object.morphTargetInfluences`. */
@@ -146,13 +162,15 @@ export class Instances<G extends Geometry = Geometry, M extends Material | Mater
   /** The colour (its r, g, b as they are: linear) of instance `index`. Makes instanceColor (white) the first time. */
   setColorAt(index: number, color: Color): void {
     if (this.instanceColor === null) {
-      this.instanceColor = new InstanceAttribute(new Float32Array(this.instanceMatrix.count * 3).fill(1), 3);
+      const capacity = this.#matrixlessCapacity ?? this.instanceMatrix.count;
+      this.instanceColor = new InstanceAttribute(new Float32Array(capacity * 3).fill(1), 3);
     }
 
     color.toArray(this.instanceColor.array, index * 3);
   }
 
   setMatrixAt(index: number, matrix: Matrix4): void {
+    if (!this.instanceTransforms) throw new Error("Instances were created without instance transforms");
     matrix.toArray(this.instanceMatrix.array, index * 16);
   }
 

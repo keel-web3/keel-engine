@@ -15,6 +15,7 @@ export interface ObjectsObject<G extends GeometriesGeometry = GeometriesGeometry
   geometry: G;
   readonly isInstancedMesh?: boolean;
   instanceMatrix?: AttributesAttribute;
+  instanceTransforms?: boolean;
   instanceColor?: AttributesAttribute | null;
   addEventListener(type: string, listener: Listener): void;
   removeEventListener(type: string, listener: Listener): void;
@@ -50,7 +51,9 @@ export function createObjects(gl: WebGL2RenderingContext, geometries: Geometries
       }
 
       if (updateMap.get(object) !== frame) {
-        attributes.update(object.instanceMatrix!, gl.ARRAY_BUFFER);
+        if (object.instanceTransforms !== false) {
+          attributes.update(object.instanceMatrix!, gl.ARRAY_BUFFER);
+        }
 
         if (object.instanceColor !== null) {
           attributes.update(object.instanceColor!, gl.ARRAY_BUFFER);
