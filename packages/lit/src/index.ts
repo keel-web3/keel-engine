@@ -40,7 +40,7 @@ export { createFrameScheduler } from "./core/FrameHooks.ts";
 export type { HookPhase, FrameHook, HookStats, FrameScheduler } from "./core/FrameHooks.ts";
 export { createPool, createResourcePool, createSharedGeometryPool, shareBaseGeometry } from "./core/Pool.ts";
 export type { ObjectPool, PoolStats, SharedResourcePool, ResourcePoolStats, SharedGeometryPool } from "./core/Pool.ts";
-export { KEEL_GLSL_HASH, KEEL_GLSL_DITHER, KEEL_GLSL_TONE, KEEL_GLSL_BORDER, KEEL_SHADER_CHUNKS } from "./shaders/keel-chunks.ts";
+export { KEEL_GLSL_HASH, KEEL_GLSL_DITHER, KEEL_GLSL_TONE, KEEL_GLSL_BORDER, KEEL_GLSL_BODY_HAIR, KEEL_SHADER_CHUNKS } from "./shaders/keel-chunks.ts";
 
 export * from "./constants.ts";
 
