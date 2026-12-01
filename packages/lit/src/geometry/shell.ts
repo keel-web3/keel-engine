@@ -63,10 +63,12 @@ export interface SetBuild { readonly groups: Readonly<Record<string, Geometry>>;
 
 // ------------------------------------------------------------------------------------------------ cells and faces
 
-const EPS = 1e-5;
+const EPS = 1e-4; // 0.1 mm: planes this close are one (a wall run down tangentially onto another), as the weld
 /** aShell per vertex: material, along, across (-1 right .. 1 left), surface (0 floor, 1 wall, 2 ceiling: set at output) */
 type Attr = [number, number, number];
-interface Poly { p: V3[]; a: Attr[]; n: V3; d: number; open: boolean; cell: number }
+/** a face (or what is left of it): `n` its outward plane normal; `src` each vertex's index in the face as given (a cut
+ *  point takes the index of the corner it cut off); `inward` when the face as given winds counter-clockwise seen from inside */
+interface Poly { p: V3[]; a: Attr[]; src: number[]; n: V3; d: number; open: boolean; inward: boolean; cell: number }
 interface Plane { n: V3; d: number }
 interface Cell { piece: number; planes: Plane[]; faces: Poly[]; lo: V3; hi: V3 }
 
@@ -84,7 +86,7 @@ function newell(p: V3[]): V3 {
   return l > 0 ? [n[0] / l, n[1] / l, n[2] / l] : n;
 }
 
-/** A convex cell from its faces (any winding): each face is turned to face out, its plane kept for clipping. */
+/** A convex cell from its faces (any winding, kept): each face's plane, facing out, is kept for clipping. */
 function cell(piece: number, index: number, faces: { p: V3[]; a: Attr[]; open: boolean }[]): Cell {
   const all = faces.flatMap((f) => f.p);
   const c: V3 = [0, 0, 0];
@@ -94,16 +96,17 @@ function cell(piece: number, index: number, faces: { p: V3[]; a: Attr[]; open: b
   const polys: Poly[] = [], planes: Plane[] = [];
   for (const f of faces) {
     // drop repeated points (a sweep's zero half-width), keep the face if it still has area
-    const p: V3[] = [], a: Attr[] = [];
-    f.p.forEach((q, i) => { const last = p[p.length - 1]; if (!last || Math.hypot(...sub(q, last)) > EPS) { p.push(q); a.push(f.a[i]!); } });
-    while (p.length > 1 && Math.hypot(...sub(p[0]!, p[p.length - 1]!)) <= EPS) { p.pop(); a.pop(); }
+    const p: V3[] = [], a: Attr[] = [], src: number[] = [];
+    f.p.forEach((q, i) => { const last = p[p.length - 1]; if (!last || Math.hypot(...sub(q, last)) > EPS) { p.push(q); a.push(f.a[i]!); src.push(i); } });
+    while (p.length > 1 && Math.hypot(...sub(p[0]!, p[p.length - 1]!)) <= EPS) { p.pop(); a.pop(); src.pop(); }
     if (p.length < 3) continue;
     let n = newell(p);
     if (n[0] === 0 && n[1] === 0 && n[2] === 0) continue;
     const fc = p.reduce<V3>((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length, s[2] + q[2] / p.length], [0, 0, 0]);
-    if (dot(n, sub(fc, c)) < 0) { p.reverse(); a.reverse(); n = [-n[0], -n[1], -n[2]]; }
+    const inward = dot(n, sub(fc, c)) < 0;
+    if (inward) n = [-n[0], -n[1], -n[2]];
     const d = dot(n, p[0]!);
-    polys.push({ p, a, n, d, open: f.open, cell: index });
+    polys.push({ p, a, src, n, d, open: f.open, inward, cell: index });
     planes.push({ n, d });
   }
   return { piece, planes, faces: polys, lo, hi };
@@ -173,17 +176,18 @@ function split(poly: Poly, pl: Plane): [Poly | null, Poly | null] {
   for (const d of ds) { if (d > EPS) fr = true; else if (d < -EPS) bk = true; }
   if (!bk) return [poly, null];
   if (!fr) return [null, poly];
-  const F: V3[] = [], FA: Attr[] = [], B: V3[] = [], BA: Attr[] = [];
+  const F: V3[] = [], FA: Attr[] = [], FS: number[] = [], B: V3[] = [], BA: Attr[] = [], BS: number[] = [];
   for (let i = 0; i < poly.p.length; i++) {
     const j = (i + 1) % poly.p.length, a = poly.p[i]!, b = poly.p[j]!, da = ds[i]!, db = ds[j]!;
-    if (da >= -EPS) { F.push(a); FA.push(poly.a[i]!); }
-    if (da <= EPS) { B.push(a); BA.push(poly.a[i]!); }
+    if (da >= -EPS) { F.push(a); FA.push(poly.a[i]!); FS.push(poly.src[i]!); }
+    if (da <= EPS) { B.push(a); BA.push(poly.a[i]!); BS.push(poly.src[i]!); }
     if ((da > EPS && db < -EPS) || (da < -EPS && db > EPS)) {
       const t = da / (da - db), q = lerp3(a, b, t), qa = lerpA(poly.a[i]!, poly.a[j]!, t);
-      F.push(q); FA.push(qa); B.push(q); BA.push(qa);
+      // (the cut point stands in for the corner it cut off)
+      F.push(q); FA.push(qa); FS.push(poly.src[da > 0 ? j : i]!); B.push(q); BA.push(qa); BS.push(poly.src[da > 0 ? i : j]!);
     }
   }
-  return [{ ...poly, p: F, a: FA }, { ...poly, p: B, a: BA }];
+  return [{ ...poly, p: F, a: FA, src: FS }, { ...poly, p: B, a: BA, src: BS }];
 }
 
 /**
@@ -249,10 +253,16 @@ export function buildSet(recipe: SetRecipe): SetBuild {
       for (const oi of near(lo, hi)) {
         if (oi === ci || !parts.length) continue;
         const o = cells[oi]!, next: Poly[] = [];
+        // a piece's own cells only meet face to face (a prism's lengths, a sweep's steps): the face they share goes,
+        // nothing else is cut (cutting by a neighbour's planes would only splinter the floor into slivers)
+        if (o.piece === c.piece) {
+          if (o.faces.some((g) => dot(g.n, face.n) < -1 + 1e-9 && face.p.every((q) => Math.abs(dot(g.n, q) - g.d) <= EPS))) parts = [];
+          continue;
+        }
         for (const part of parts) {
           const hit = { through: false };
           next.push(...outside(part, ci, o, oi, hit));
-          if (hit.through && o.piece !== c.piece) overlaps.add([recipe.pieces[c.piece]!.id, recipe.pieces[o.piece]!.id].sort().join("\u0000"));
+          if (hit.through) overlaps.add([recipe.pieces[c.piece]!.id, recipe.pieces[o.piece]!.id].sort().join("\u0000"));
         }
         parts = next;
       }
@@ -262,7 +272,8 @@ export function buildSet(recipe: SetRecipe): SetBuild {
   for (const o of overlaps) if (!portals.has(o)) throw new Error(`set "${recipe.name}": "${o.split("\u0000").join("\" and \"")}" overlap or touch with no portal between them`);
   for (const p of portals) if (!overlaps.has(p)) throw new Error(`set "${recipe.name}": the portal between "${p.split("\u0000").join("\" and \"")}" does not open: the piece does not reach into its host`);
 
-  // ---- weld, conform the T-junctions, triangulate (a fan round each polygon's centre)
+  // ---- weld, conform the T-junctions, triangulate: a fan from each face's first corner (a quad split along its first
+  // diagonal, as given), wound counter-clockwise seen from inside
   const W = 1e-4, wgrid = new Map<string, number[]>(), wpos: V3[] = [];
   const wkey = (q: V3) => `${Math.floor(q[0] / W)},${Math.floor(q[1] / W)},${Math.floor(q[2] / W)}`;
   const weld = (q: V3): number => {
@@ -272,7 +283,13 @@ export function buildSet(recipe: SetRecipe): SetBuild {
     const i = wpos.length; wpos.push(q); const k = wkey(q); (wgrid.get(k) ?? wgrid.set(k, []).get(k)!).push(i);
     return i;
   };
-  const polys = kept.map((p) => ({ src: p, v: p.p.map(weld) }));
+  const polys = kept.map((p) => {
+    let r = 0; // start at the face's first corner (or what stands in for it)
+    p.src.forEach((x, k) => { if (x < p.src[r]!) r = k; });
+    const rot = <T>(l: T[]) => [...l.slice(r), ...l.slice(0, r)];
+    const q = { ...p, p: rot(p.p), a: rot(p.a), src: rot(p.src) };
+    return { src: q, v: q.p.map(weld) };
+  });
   const openPolys = openFaces.map((p) => ({ src: p, v: p.p.map(weld) }));
   // vertices by a 1 m grid, to find the ones lying on an edge
   const VG = 1, vgrid = new Map<string, number[]>();
@@ -293,8 +310,7 @@ export function buildSet(recipe: SetRecipe): SetBuild {
   };
 
   const out = new Map<string, { pos: number[]; nor: number[]; att: number[]; idx: number[] }>();
-  const tri: [number, number, number][] = []; // welded ids (the centre gets a fresh id), for the seam check
-  let centre = wpos.length;
+  const tri: [number, number, number][] = []; // welded ids, for the seam check
   for (const { src, v } of polys) {
     const ring: { i: number; a: Attr }[] = [];
     v.forEach((vi, k) => {
@@ -309,15 +325,12 @@ export function buildSet(recipe: SetRecipe): SetBuild {
     const n: V3 = [-src.n[0], -src.n[1], -src.n[2]]; // seen from inside
     const surf = n[1] > 0.7 ? 0 : n[1] < -0.7 ? 2 : 1;
     const base = o.pos.length / 3;
-    const c: V3 = [0, 0, 0], ca: Attr = [src.a[0]![0], 0, 0];
-    for (const x of r) { const q = wpos[x.i]!; c[0] += q[0] / r.length; c[1] += q[1] / r.length; c[2] += q[2] / r.length; ca[1] += x.a[1] / r.length; ca[2] += x.a[2] / r.length; }
-    for (const [q, a] of [[c, ca] as const, ...r.map((x) => [wpos[x.i]!, x.a] as const)]) { o.pos.push(q[0], q[1], q[2]); o.nor.push(n[0], n[1], n[2]); o.att.push(a[0], a[1], a[2], surf); }
-    for (let k = 0; k < r.length; k++) {
-      const k1 = (k + 1) % r.length;
-      o.idx.push(base, base + 1 + k1, base + 1 + k); // (centre, next, this): counter-clockwise seen from inside
-      tri.push([centre, r[k1]!.i, r[k]!.i]);
+    for (const x of r) { const q = wpos[x.i]!; o.pos.push(q[0], q[1], q[2]); o.nor.push(n[0], n[1], n[2]); o.att.push(x.a[0], x.a[1], x.a[2], surf); }
+    for (let k = 1; k < r.length - 1; k++) {
+      const [b1, b2] = src.inward ? [k, k + 1] : [k + 1, k];
+      o.idx.push(base, base + b1, base + b2);
+      tri.push([r[0]!.i, r[b1]!.i, r[b2]!.i]);
     }
-    centre++;
   }
 
   // ---- every seam closed: an edge used by one triangle must lie on a declared opening
