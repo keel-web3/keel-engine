@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./runtime": "./src/runtime.ts",
-    "./layers": "./src/layers.ts"
+    "./layers": "./src/layers.ts",
+    "./head-fit": "./src/head-fit.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
