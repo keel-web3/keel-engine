@@ -142,3 +142,23 @@ test("pieces that keep their skin, pierce, or don't hide; bad input is refused",
   const f2 = fitLayers(arm(), [{ ...top(), layer: "jewellery" }], { stack: custom });
   assert.equal(f2.surfaces[1]!.order, 2);
 });
+
+test("fitLayersSteps yields and returns the same fit as fitLayers", async () => {
+  const { fitLayersSteps, fitLayers: fit2 } = await import("../src/layers.ts");
+  const mk = (r: number, n = 40) => {
+    const pos: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, y = j / n - 0.5; pos.push(Math.cos(a) * r, y, Math.sin(a) * r); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    return { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
+  };
+  const b = mk(0.1), nb = b.positions.length / 3;
+  const body = { ...b, bones: new Uint16Array(nb * 4), weights: new Float32Array(nb * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)) };
+  const piece = { id: "sleeve", layer: "outer", ...mk(0.1005, 33) };
+  const steps = fitLayersSteps(body, [piece], { reach: 0.04, cover: 0.025, smooth: 1 });
+  let yields = 0, r = steps.next();
+  while (!r.done) { yields++; r = steps.next(); }
+  const once = fit2(body, [piece], { reach: 0.04, cover: 0.025, smooth: 1 });
+  assert.ok(yields > 0);
+  assert.deepEqual(Array.from(r.value.surfaces[1]!.positions), Array.from(once.surfaces[1]!.positions));
+  assert.deepEqual(Array.from(r.value.surfaces[0]!.hidden), Array.from(once.surfaces[0]!.hidden));
+});

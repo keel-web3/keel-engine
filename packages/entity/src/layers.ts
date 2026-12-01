@@ -616,6 +616,23 @@ function cloneLayerFit(fit: LayerFit): LayerFit {
  * and finds no skinned surface within 8 x reach.
  */
 export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], options: LayerFitOptions = {}): LayerFit {
+  const steps = fitLayersSteps(body, pieces, options);
+  for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+
+/** A clock for a steps generator's loops: true about every `ms` of work (read every `every` calls). */
+function stepDue(ms = 3, every = 32): () => boolean {
+  const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  let n = 0, last = now();
+  return () => { if (++n < every) return false; n = 0; const t = now(); if (t - last < ms) return false; last = t; return true; };
+}
+
+/**
+ * fitLayers as steps: the same fit, yielding about every 3 ms of work so a caller can spread it over frames
+ * (run it with lit's runSliced; fitLayers runs it to the end at once).
+ */
+export function* fitLayersSteps(body: LayerSurface, pieces: readonly GarmentPiece[], options: LayerFitOptions = {}): Generator<string, LayerFit, void> {
+  const due = stepDue();
   const stack = options.stack ?? DEFAULT_STACK;
   const conform = options.conform ?? true, smoothPasses = options.smooth ?? 2;
   if (!Number.isInteger(smoothPasses) || smoothPasses < 0 || smoothPasses > 16) throw new RangeError("smooth is a whole number of passes, 0..16.");
@@ -654,13 +671,16 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
   const acc = new BoneAcc();
   for (const level of levels) {
     const below = (mi: number): boolean => work[mi]!.order < level;
+    yield "fit layers";
     const grid = new TriGrid(meshes(), reach, below);
+    yield "fit layers";
     const skinned = (mi: number): boolean => below(mi) && work[mi]!.weights !== null;
     const anySkin = work.some((w, mi) => skinned(mi));
     for (const w of work) {
       if (w.order !== level) continue;
       const n = w.pos.length / 3, orig = w.pos.slice();
       if (w.push) for (let i = 0; i < n; i += 1) {
+        if (due()) yield "fit layers";
         const i3 = i * 3;
         for (let it = 0; it < 2; it += 1) {
           pt[0] = w.pos[i3]!; pt[1] = w.pos[i3 + 1]!; pt[2] = w.pos[i3 + 2]!;
@@ -684,6 +704,7 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
       if (!w.transfer || !anySkin) continue;
       const bones = new Uint16Array(n * 4), weights = new Float32Array(n * 4);
       for (let i = 0; i < n; i += 1) {
+        if (due()) yield "fit layers";
         pt[0] = w.pos[i * 3]!; pt[1] = w.pos[i * 3 + 1]!; pt[2] = w.pos[i * 3 + 2]!;
         let h: Hit | null = null;
         for (let r = reach; !h && r <= reach * 8; r *= 2) h = grid.closest(pt, r, skinned);
@@ -701,15 +722,19 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
         }
         acc.writeTop4(bones, weights, i * 4);
       }
+      yield "fit layers";
       smoothSkin(w.idx, bones, weights, smoothPasses);
+      yield "fit layers";
       w.bones = bones; w.weights = weights;
     }
   }
 
   // ---- 1. what covers what: from each vertex out along its normal, the first triangle of each higher layer
   const minOrder = work.reduce((lo, w) => Math.min(lo, w.order), Infinity);
+  yield "fit layers";
   const grid = new TriGrid(meshes(), coverLen, (mi) => work[mi]!.order > minOrder);
-  const covers = work.map((w, si) => {
+  yield "fit layers";
+  const coverOf = function* (w: Work, si: number) {
     const n = w.pos.length / 3;
     const by = new Uint32Array(n), surface = new Int16Array(n).fill(-1), tri = new Uint32Array(n), bary = new Float32Array(n * 3), side = new Int8Array(n);
     const opaqueBy = new Uint8Array(n), under: (Hit | null)[] = new Array<Hit | null>(n).fill(null);
@@ -717,6 +742,7 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
     if (!hasHigher) return { by, surface, tri, bary, side, opaqueBy, under, conformed: 0 };
     const higher = (mi: number): boolean => mi !== si && work[mi]!.order > w.order;
     for (let i = 0; i < n; i += 1) {
+      if (due()) yield "fit layers";
       const i3 = i * 3;
       pt[0] = w.pos[i3]!; pt[1] = w.pos[i3 + 1]!; pt[2] = w.pos[i3 + 2]!;
       dv[0] = w.nor[i3]!; dv[1] = w.nor[i3 + 1]!; dv[2] = w.nor[i3 + 2]!;
@@ -738,13 +764,16 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
       side[i] = dv[0] * fnx + dv[1] * fny + dv[2] * fnz > 0 ? -1 : 1;
     }
     return { by, surface, tri, bary, side, opaqueBy, under, conformed: 0 };
-  });
+  };
+  const covers: { by: Uint32Array; surface: Int16Array; tri: Uint32Array; bary: Float32Array; side: Int8Array; opaqueBy: Uint8Array; under: (Hit | null)[]; conformed: number }[] = [];
+  for (let si = 0; si < work.length; si += 1) covers.push(yield* coverOf(work[si]!, si));
   // ---- conform: from the top layer down, a covered skinned vertex takes the skin of the opaque piece over it
   if (conform) {
     for (const si of work.map((_, k) => k).sort((x, y) => work[y]!.order - work[x]!.order || x - y)) {
       const w = work[si]!, cv = covers[si]!;
       if (!w.bones || !w.weights) continue;
       for (let i = 0; i < cv.under.length; i += 1) {
+        if (due()) yield "fit layers";
         const h = cv.under[i];
         const m = h ? work[h.s]! : null;
         if (!h || !m || !m.bones || !m.weights) continue;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLitRenderer, createTimeSlicer, runSliced, runSync, Stage, Mesh, PerspectiveCamera, box, LitMaterial, FlatMaterial, SunLight } from "../src/index.ts";
+import { createLitRenderer, createTimeSlicer, runSliced, runSync, stepPacer, Stage, Mesh, PerspectiveCamera, box, LitMaterial, FlatMaterial, SunLight } from "../src/index.ts";
 import { standIn } from "./gl-stand-in.ts";
 
 function* job(log: string[]): Generator<string, number> {
@@ -143,4 +143,14 @@ test("maxProgramsInFlight keeps a warm-up pass from queueing more links than tha
   for (let i = 0; i < 6; i++) { renderer.resetFirstUseBudget(); renderer.render(stage, cam); }
   assert.ok(renderer.info.programs!.length >= 2);
   renderer.deferUnreadyPrograms = false;
+});
+
+test("stepPacer says yield about every everyMs of work, reading the clock every checkEvery calls", () => {
+  const due = stepPacer(2, 1);
+  assert.equal(due(), false);
+  const s = performance.now(); while (performance.now() - s < 3) { /* work */ }
+  assert.equal(due(), true);
+  assert.equal(due(), false);
+  const sparse = stepPacer(0, 4);
+  assert.deepEqual([sparse(), sparse(), sparse(), sparse()], [false, false, false, true]);
 });

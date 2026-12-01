@@ -90,6 +90,24 @@ export function createTimeSlicer(budgetMs = 10): TimeSlicer {
 }
 
 /**
+ * For the inner loops of a steps generator: `const due = stepPacer(); for (...) { if (due()) yield "label"; ... }`.
+ * due() is true about every `everyMs` of work, so a loop yields often enough to slice well and rarely enough to cost
+ * nothing, whatever an iteration costs. The clock is read every `checkEvery` calls (1 for heavy iterations). Yielding
+ * never changes what the loop computes, so runSync still gives the same result.
+ */
+export function stepPacer(everyMs = 4, checkEvery = 16): () => boolean {
+  let n = 0, last = now();
+  return () => {
+    if (++n < checkEvery) return false;
+    n = 0;
+    const t = now();
+    if (t - last < everyMs) return false;
+    last = t;
+    return true;
+  };
+}
+
+/**
  * Run a generator's steps across frames: as many steps as fit in each slice's budget, then a
  * frame for the browser. A single step longer than the budget still runs whole (split it with
  * more yields); the slicer only ever pauses between steps. Resolves with the generator's return.
