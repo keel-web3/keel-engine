@@ -48,6 +48,16 @@ pool.release(sameGeometry); // Final release also deletes this geometry's automa
 
 Use `meshDetailReport(mesh)` during preparation to inspect canonical/candidate triangles, vertices, bytes, error and eligible capsule count. These are preparation buffer sizes; GPU timing decides whether a candidate helps. The pool reports `preparedGeometryBytes` without retaining source arrays or claiming a live JavaScript heap measurement. `renderer.meshStats` exposes `meshBytes`, `instanceBytes`, logical `drawn`, camera geometry `submissions`, `instanced`, `triangles`, `shaderReduced`, `shadowReduced`, shadow triangles and target workspace bytes/pixels. These submission counters cover the G-buffer geometry pass; shadow and fullscreen/effect work must be profiled separately. Candidates add residency while preserving the reference. Release every acquisition, including duplicate keys; deduplicating releases leaks references.
 
+## Pack compiled recipe catalogs
+
+At build time, collect compiled designs with `recipeLibrary.archiveDesigns(byteCost)`.
+The archive compares the original shared-solid format against a format with separate exact
+shape and finish tables. It also shares repeated ordered solid lists across recipe IDs.
+Pass the delivery compressor’s byte count when publishing compressed catalogs, for
+example `(text) => brotliCompressSync(text).length` in a Node build. The default cost is
+UTF-8 JSON size. `unpackRecipeDesigns` restores canonical designs with their original
+geometry, appearance, order and metadata and accepts both archive versions.
+
 ## Defaults and overrides
 
 Automatic capsule preparation is enabled for eligible recipes. Default selection (absent or `shaderLod: "auto"`) requires at least 4,096 triangles in the currently available polygon representation and runs of at least eight adjacent eligible camera draws to amortize program changes. The small spinner fixture saved little GPU time while increasing CPU submission; inexpensive polygons retain their existing path by default. Short mixed runs keep polygon LOD; `shaderLod: true` explicitly forces geometrically eligible detail and requires scene measurements. The historical partial street fixture found that forcing four shader wheels between ordinary car bodies could slow that fixture despite wheel-only savings. Low-resolution templates and mixtures dominated by cheap polygons are excluded. A scene/target can also set `createSpriteRenderer(canvas, { width, height, shaderLod: false })` to suppress automatic analytic uploads and programs. REDLINE defaults its generator and renderer target policy off because an actual-game benefit has not been established; explicit development experiments remain available. Disable preparation through `lookMesh(world, { shaderLod: false })`; disable camera selection through `MeshStyle.shaderLod = false`. Disable camera mesh detail selection with `lod: false`; independent shadow selection uses `shadowLod`. Per-part deformations, unsupported transforms and ranges retain the existing representation unless the exact path explicitly supports them. Shader compiler failure falls back and is not retried per frame.

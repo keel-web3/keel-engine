@@ -12,12 +12,28 @@ type Placement = Center | Endpoints;
 type RecipeMetadata = Omit<Design, "solids">;
 
 /** JSON-compatible recipe designs with shared solid templates and ordered placements. */
-export interface RecipeDesignArchive {
+export interface RecipeDesignArchiveV1 {
   readonly version: 1;
   readonly templates: readonly Template[];
   readonly strings: readonly string[];
   readonly designs: readonly (readonly [id: string, metadata: RecipeMetadata, parts: readonly (DesignSolid | Placement)[]])[];
 }
+
+type GeometryOf<S> = S extends Template ? Omit<S, "role" | "collide" | "styles" | "yaw"> : never;
+type Geometry = GeometryOf<Template>;
+type Finish = Pick<DesignSolid, "role" | "name" | "group" | "collide" | "styles">;
+type ShapePlacement = readonly [shape: number, finish: number, start: Vec3Like, endOrYaw?: Vec3Like | number];
+
+/** Independent geometry and finish tables, with references to ordered solid lists. */
+export interface RecipeDesignArchiveV2 {
+  readonly version: 2;
+  readonly templates: readonly Geometry[];
+  readonly finishes: readonly Finish[];
+  readonly layouts: readonly (readonly ShapePlacement[])[];
+  readonly designs: readonly (readonly [id: string, metadata: RecipeMetadata, layout: number])[];
+}
+
+export type RecipeDesignArchive = RecipeDesignArchiveV1 | RecipeDesignArchiveV2;
 
 function templateOf(solid: DesignSolid): Template {
   if (solid.kind === "capsule") {
@@ -35,9 +51,7 @@ function placementOf(template: number, solid: DesignSolid, textIndex: (text: str
   return labels ? [template, solid.c, labels] : [template, solid.c];
 }
 
-/** Pack compiled designs for storage. Coordinates, dimensions, paint order and metadata
- * keep the precision of the original JSON. The approximate render prototype keys aren't used. */
-export function packRecipeDesigns(recipes: Iterable<RecipeDesign>): RecipeDesignArchive {
+function packSolidTemplates(recipes: readonly RecipeDesign[]): RecipeDesignArchiveV1 {
   const shared = new Map<string, { template: Template; uses: number; index?: number }>();
   const staged = Array.from(recipes, ({ id, design }) => {
     const { solids, ...metadata } = design;
@@ -60,7 +74,7 @@ export function packRecipeDesigns(recipes: Iterable<RecipeDesign>): RecipeDesign
     textIndices.set(text, strings.length);
     return strings.push(text) - 1;
   };
-  const designs: RecipeDesignArchive["designs"] = staged.map(({ id, metadata, parts }) => [id, metadata, parts.map(({ solid, entry }) => {
+  const designs: RecipeDesignArchiveV1["designs"] = staged.map(({ id, metadata, parts }) => [id, metadata, parts.map(({ solid, entry }) => {
     if (entry.uses === 1) return solid;
     if (entry.index === undefined) {
       entry.index = templates.length;
@@ -69,6 +83,74 @@ export function packRecipeDesigns(recipes: Iterable<RecipeDesign>): RecipeDesign
     return placementOf(entry.index, solid, textIndex);
   })]);
   return { version: 1, templates, strings, designs };
+}
+
+function intern<T>(values: T[]) {
+  const indices = new Map<string, number>();
+  return (value: T, key = JSON.stringify(value)): number => {
+    const existing = indices.get(key);
+    if (existing !== undefined) return existing;
+    const index = values.push(value) - 1;
+    indices.set(key, index);
+    return index;
+  };
+}
+
+function packSharedLayouts(recipes: readonly RecipeDesign[]): RecipeDesignArchiveV2 {
+  const templates: Geometry[] = [], finishes: Finish[] = [], layouts: ShapePlacement[][] = [];
+  const internGeometry = intern(templates), finishIndex = intern(finishes), layoutIndex = intern(layouts);
+  const geometryIndex = (geometry: Geometry) => internGeometry(
+    geometry, JSON.stringify(Object.entries(geometry).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)),
+  );
+  const designs: RecipeDesignArchiveV2["designs"] = recipes.map(({ id, design: { solids, ...metadata } }) => {
+    const placements = solids.map((solid): ShapePlacement => {
+      const { role, name, group, collide, styles, a, b, c, yaw, ...geometry } = solid as DesignSolid & {
+        readonly a?: Vec3Like; readonly b?: Vec3Like; readonly c?: Vec3Like; readonly yaw?: number;
+      };
+      const finish = finishIndex({
+        role,
+        ...(name === undefined ? {} : { name }),
+        ...(group === undefined ? {} : { group }),
+        ...(collide === undefined ? {} : { collide }),
+        ...(styles === undefined ? {} : { styles }),
+      });
+      const shape = geometryIndex(geometry);
+      if (solid.kind === "capsule") return [shape, finish, solid.a, solid.b];
+      return yaw === undefined ? [shape, finish, solid.c] : [shape, finish, solid.c, yaw];
+    });
+    return [id, metadata, layoutIndex(placements)];
+  });
+  return { version: 2, templates, finishes, layouts, designs };
+}
+
+/** Choose the smallest build representation. A build can supply its delivery compressor's
+ * byte cost. Exact coordinates, paint order, metadata and authored recipes are preserved. */
+export function packRecipeDesigns(
+  recipes: Iterable<RecipeDesign>,
+  byteCost: (serialized: string) => number = (serialized) => new TextEncoder().encode(serialized).length,
+): RecipeDesignArchive {
+  const designs = Array.from(recipes);
+  const templates = packSolidTemplates(designs);
+  const layouts = packSharedLayouts(designs);
+  return byteCost(JSON.stringify(layouts)) < byteCost(JSON.stringify(templates)) ? layouts : templates;
+}
+
+function unpackSharedLayouts(archive: RecipeDesignArchiveV2): RecipeDesign[] {
+  return archive.designs.map(([id, metadata, layout]) => {
+    const placements = archive.layouts[layout];
+    if (!placements) throw new Error(`Missing solid layout ${layout} in recipe ${id}`);
+    const solids = placements.map(([shape, style, start, endOrYaw]): DesignSolid => {
+      const geometry = archive.templates[shape], finish = archive.finishes[style];
+      if (!geometry || !finish) throw new Error(`Missing shape or finish in recipe ${id}`);
+      if (geometry.kind === "capsule") {
+        if (endOrYaw === undefined || typeof endOrYaw === "number") throw new Error(`Missing capsule endpoint in recipe ${id}`);
+        return { ...geometry, ...finish, a: start, b: endOrYaw };
+      }
+      if (endOrYaw !== undefined && typeof endOrYaw !== "number") throw new Error(`Invalid yaw in recipe ${id}`);
+      return { ...geometry, ...finish, c: start, ...(endOrYaw === undefined ? {} : { yaw: endOrYaw }) };
+    });
+    return { id, design: { ...metadata, solids } };
+  });
 }
 
 const isPlacement = (part: DesignSolid | Placement): part is Placement => Array.isArray(part);
@@ -85,6 +167,7 @@ function labelsOf(labels: Labels | undefined, strings: readonly string[]): Pick<
 
 /** Rebuild standard KEEL designs, leaving shared template geometry in its original precision. */
 export function unpackRecipeDesigns(archive: RecipeDesignArchive): RecipeDesign[] {
+  if (archive.version === 2) return unpackSharedLayouts(archive);
   if (archive.version !== 1) throw new Error("Unsupported recipe design archive version");
   return archive.designs.map(([id, metadata, parts]) => ({
     id,

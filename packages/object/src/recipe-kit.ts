@@ -587,8 +587,8 @@ export interface RecipeLibrary {
   extractCommonParts(minUses?: number): readonly CommonPartReport[];
   /** Compact structured manifest for agents building or testing recipes. */
   manifest(): readonly RecipeIndexEntry[];
-  /** Save compiled standard designs with shared solid templates. */
-  archiveDesigns(): RecipeDesignArchive;
+  /** Save compiled standard designs using the smallest measured archive. */
+  archiveDesigns(byteCost?: (serialized: string) => number): RecipeDesignArchive;
 }
 
 export function createRecipeLibrary(): RecipeLibrary {
@@ -691,8 +691,8 @@ export function createRecipeLibrary(): RecipeLibrary {
     manifest(): readonly RecipeIndexEntry[] {
       return [...indexed.values()].sort((a, b) => a.id.localeCompare(b.id));
     },
-    archiveDesigns(): RecipeDesignArchive {
-      return packRecipeDesigns(compiled.values());
+    archiveDesigns(byteCost?: (serialized: string) => number): RecipeDesignArchive {
+      return packRecipeDesigns(compiled.values(), byteCost);
     },
   };
 

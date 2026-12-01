@@ -51,4 +51,4 @@ export type {
 } from "./recipe-kit.ts";
 
 export { packRecipeDesigns, unpackRecipeDesigns } from "./recipe-archive.ts";
-export type { RecipeDesignArchive } from "./recipe-archive.ts";
+export type { RecipeDesignArchive, RecipeDesignArchiveV1, RecipeDesignArchiveV2 } from "./recipe-archive.ts";
