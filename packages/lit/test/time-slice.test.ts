@@ -12,7 +12,7 @@ function* job(log: string[]): Generator<string, number> {
 test("runSliced and runSync run the same steps in the same order to the same result", async () => {
   const a: string[] = [], b: string[] = [];
   const steps: [unknown, number][] = [];
-  const sliced = await runSliced(job(a), { budgetMs: 0, onStep: (l, ms) => steps.push([l, ms]) });
+  const sliced = await runSliced(job(a), { budgetMs: 0, onStep: (l, ms) => { steps.push([l, ms]); } });
   const sync = runSync(job(b));
   assert.equal(sliced, 55);
   assert.equal(sync, 55);
