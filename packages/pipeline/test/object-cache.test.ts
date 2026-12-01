@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createObjectCache } from "../src/index.ts";
+import { createObjectCache, packTypedBundle, unpackTypedBundle } from "../src/index.ts";
+
+test("packTypedBundle / unpackTypedBundle round-trips aligned typed arrays losslessly", () => {
+  const pos = new Float32Array([1.5, -2.25, 3.75, 0, 1, -1]);
+  const idx = new Uint32Array([0, 1, 2, 2, 1, 0]);
+  const bones = new Uint16Array([1, 2, 3, 4]);
+  const flags = new Uint8Array([7, 42, 255]);
+  const packed = packTypedBundle({ pos, idx, bones, flags });
+  const out = unpackTypedBundle(packed);
+  assert.deepEqual(Array.from(out.pos as Float32Array), Array.from(pos));
+  assert.deepEqual(Array.from(out.idx as Uint32Array), Array.from(idx));
+  assert.deepEqual(Array.from(out.bones as Uint16Array), Array.from(bones));
+  assert.deepEqual(Array.from(out.flags as Uint8Array), Array.from(flags));
+});
 
 test("createObjectCache shares built objects and invalidates dependents when a source file updates", async () => {
   const backing = new Map<string, any>();

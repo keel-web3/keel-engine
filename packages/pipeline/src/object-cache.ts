@@ -195,3 +195,76 @@ export function createObjectCache<T = unknown>(options: ObjectCacheOptions<T> = 
     },
   };
 }
+
+export type TypedBundleArray = Float32Array | Uint32Array | Uint16Array | Int32Array | Uint8Array;
+
+const TAG_F32 = 1, TAG_U32 = 2, TAG_U16 = 3, TAG_I32 = 4, TAG_U8 = 5;
+const BUNDLE_MAGIC = 0x4b45454c; // "KEEL"
+
+/**
+ * Pack named typed arrays (geometry buffers, SDF tables, skin weights) into one aligned
+ * ArrayBuffer for fast zero-JSON IndexedDB / OPFS / Worker transfer.
+ */
+export function packTypedBundle(fields: Readonly<Record<string, TypedBundleArray>>): Uint8Array {
+  const enc = new TextEncoder();
+  const entries = Object.entries(fields).map(([name, arr]) => {
+    const tag = arr instanceof Float32Array ? TAG_F32
+      : arr instanceof Uint32Array ? TAG_U32
+      : arr instanceof Uint16Array ? TAG_U16
+      : arr instanceof Int32Array ? TAG_I32
+      : TAG_U8;
+    const nameBytes = enc.encode(name);
+    const raw = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    return { nameBytes, tag, raw };
+  });
+  let total = 8;
+  for (const e of entries) {
+    total += 8 + e.nameBytes.length;
+    total = (total + 3) & ~3;
+    total += e.raw.byteLength;
+    total = (total + 3) & ~3;
+  }
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, BUNDLE_MAGIC, true);
+  dv.setUint32(4, entries.length, true);
+  let off = 8;
+  for (const e of entries) {
+    dv.setUint32(off, (e.tag & 0xff) | ((e.nameBytes.length & 0xffffff) << 8), true);
+    dv.setUint32(off + 4, e.raw.byteLength, true);
+    off += 8;
+    out.set(e.nameBytes, off);
+    off = (off + e.nameBytes.length + 3) & ~3;
+    out.set(e.raw, off);
+    off = (off + e.raw.byteLength + 3) & ~3;
+  }
+  return out;
+}
+
+/** Unpack a binary bundle produced by `packTypedBundle` into freshly aligned typed arrays. */
+export function unpackTypedBundle(bytes: Uint8Array): Record<string, TypedBundleArray> {
+  if (bytes.byteLength < 8) throw new RangeError("packTypedBundle: truncated header");
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== BUNDLE_MAGIC) throw new RangeError("packTypedBundle: bad magic");
+  const count = dv.getUint32(4, true);
+  const dec = new TextDecoder();
+  const out: Record<string, TypedBundleArray> = {};
+  let off = 8;
+  for (let i = 0; i < count; i++) {
+    const meta = dv.getUint32(off, true);
+    const tag = meta & 0xff;
+    const nameLen = meta >>> 8;
+    const byteLen = dv.getUint32(off + 4, true);
+    off += 8;
+    const name = dec.decode(bytes.subarray(off, off + nameLen));
+    off = (off + nameLen + 3) & ~3;
+    const copy = bytes.slice(off, off + byteLen);
+    off = (off + byteLen + 3) & ~3;
+    out[name] = tag === TAG_F32 ? new Float32Array(copy.buffer)
+      : tag === TAG_U32 ? new Uint32Array(copy.buffer)
+      : tag === TAG_U16 ? new Uint16Array(copy.buffer)
+      : tag === TAG_I32 ? new Int32Array(copy.buffer)
+      : copy;
+  }
+  return out;
+}

@@ -192,3 +192,57 @@ export function planDevicePipeline(
   const cls: DeviceClass = typeof input === "string" ? input : detectDeviceClass(input);
   return Object.freeze({ ...PIPELINE_PROFILES[cls], ...overrides });
 }
+
+export type GpuBackend = "webgpu" | "webgl2" | "webgl1" | "none";
+
+export interface GpuCapabilities {
+  readonly preferredBackend: GpuBackend;
+  readonly webgpu: boolean;
+  readonly webgl2: boolean;
+  readonly parallelShaderCompile: boolean;
+  readonly timerQuery: boolean;
+  readonly multiDraw: boolean;
+  readonly floatColorBuffer: boolean;
+  readonly maxUniformBufferBindings: number;
+  readonly maxTextureSize: number;
+  readonly wasm: boolean;
+}
+
+/**
+ * Inspect WebGL2 / WebGPU / WebAssembly runtime capabilities so renderers and pipelines can
+ * pick the strongest GPU path (WebGPU, WebGL2 UBOs/VAOs/instancing, parallel shader compile)
+ * while cleanly falling back on older hardware.
+ */
+export function detectGpuCapabilities(gl?: WebGLRenderingContext | WebGL2RenderingContext | null): GpuCapabilities {
+  const g = globalThis as Record<string, any>;
+  const webgpu = typeof g.navigator?.gpu === "object" && g.navigator.gpu !== null;
+  const isGl2 = !!gl && (typeof (gl as WebGL2RenderingContext).createVertexArray === "function");
+  const hasExt = (name: string): boolean => {
+    if (!gl) return false;
+    try { return gl.getExtension(name) !== null; } catch { return false; }
+  };
+  let maxUniformBufferBindings = 0;
+  let maxTextureSize = 0;
+  if (gl) {
+    try {
+      maxTextureSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0;
+      if (isGl2) {
+        const gl2 = gl as WebGL2RenderingContext;
+        maxUniformBufferBindings = Number(gl2.getParameter(gl2.MAX_UNIFORM_BUFFER_BINDINGS)) || 0;
+      }
+    } catch { /* ignore restricted GL contexts */ }
+  }
+  const preferredBackend: GpuBackend = webgpu ? "webgpu" : isGl2 ? "webgl2" : gl ? "webgl1" : "none";
+  return Object.freeze({
+    preferredBackend,
+    webgpu,
+    webgl2: isGl2,
+    parallelShaderCompile: hasExt("KHR_parallel_shader_compile"),
+    timerQuery: hasExt("EXT_disjoint_timer_query_webgl2"),
+    multiDraw: hasExt("WEBGL_multi_draw"),
+    floatColorBuffer: hasExt("EXT_color_buffer_float") || hasExt("EXT_color_buffer_half_float"),
+    maxUniformBufferBindings,
+    maxTextureSize,
+    wasm: typeof WebAssembly === "object" && typeof WebAssembly.Module === "function",
+  });
+}

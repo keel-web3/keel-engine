@@ -918,6 +918,9 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
   _this.compileAsync = function (scene, camera, targetScene = null) {
     const materials = this.compile(scene, camera, targetScene);
+    if (materials.size === 0) return Promise.resolve(scene);
+    const hasParallel = extensions.get("KHR_parallel_shader_compile") !== null;
+    const pollMs = hasParallel ? 2 : 8;
 
     // Wait for all the materials in the new object to indicate that they're
     // ready to be used before resolving the promise.
@@ -928,7 +931,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
           const materialProperties = properties.get(material);
           const program = materialProperties.currentProgram;
 
-          if (program.isReady()) {
+          if (!program || program.isReady()) {
             // remove any programs that report they're ready to use from the list
             materials.delete(material);
           }
@@ -943,10 +946,10 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
         // if some materials are still not ready, wait a bit and check again
 
-        setTimeout(checkMaterialsReady, 10);
+        setTimeout(checkMaterialsReady, pollMs);
       }
 
-      if (extensions.get("KHR_parallel_shader_compile") !== null) {
+      if (hasParallel) {
         // If we can check the compilation status of the materials without
         // blocking then do so right away.
 
@@ -955,7 +958,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
         // Otherwise start by waiting a bit to give the materials we just
         // initialized a chance to finish.
 
-        setTimeout(checkMaterialsReady, 10);
+        setTimeout(checkMaterialsReady, pollMs);
       }
     });
   };

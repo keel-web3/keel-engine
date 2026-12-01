@@ -86,5 +86,5 @@ export function resolveTarget(age: Age, device: Device): TargetPlan {
   };
 }
 
-export { PIPELINE_PROFILES, detectDeviceClass, planDevicePipeline, readRuntimeEnvironment } from "./profile.ts";
-export type { DeviceClass, DeviceEnvironment, PipelineProfile, ShaderPrecision } from "./profile.ts";
+export { PIPELINE_PROFILES, detectDeviceClass, planDevicePipeline, readRuntimeEnvironment, detectGpuCapabilities } from "./profile.ts";
+export type { DeviceClass, DeviceEnvironment, PipelineProfile, ShaderPrecision, GpuBackend, GpuCapabilities } from "./profile.ts";
