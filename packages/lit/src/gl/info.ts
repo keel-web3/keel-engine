@@ -1,18 +1,21 @@
 // Ported from Three.js r180's renderers/webgl/WebGLInfo.js (MIT, see
 // packages/lit/NOTICE): what the renderer holds and what the last frame drew.
 
+import type { PassProfiler } from "./pass-profiler.ts";
+
 /** r180's WebGLInfo. */
 export interface Info {
   memory: { geometries: number; textures: number };
   render: { frame: number; calls: number; triangles: number; points: number; lines: number };
   /** The live programs (the renderer sets this to its program cache's list). */
   programs: unknown[] | null;
+  readonly passProfiler: PassProfiler | null;
   autoReset: boolean;
   reset(): void;
   update(count: number, mode: number, instanceCount: number): void;
 }
 
-export function createInfo(gl: WebGL2RenderingContext): Info {
+export function createInfo(gl: WebGL2RenderingContext, profiler?: { api: PassProfiler; recordDraw(triangles: number): void }): Info {
   const memory = {
     geometries: 0,
     textures: 0,
@@ -28,6 +31,7 @@ export function createInfo(gl: WebGL2RenderingContext): Info {
 
   function update(count: number, mode: number, instanceCount: number): void {
     render.calls++;
+    profiler?.recordDraw(mode === gl.TRIANGLES ? instanceCount * (count / 3) : 0);
 
     switch (mode) {
       case gl.TRIANGLES:
@@ -67,6 +71,7 @@ export function createInfo(gl: WebGL2RenderingContext): Info {
     memory: memory,
     render: render,
     programs: null,
+    passProfiler: profiler?.api ?? null,
     autoReset: true,
     reset: reset,
     update: update,

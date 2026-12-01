@@ -264,7 +264,7 @@ export function createCrispLayer(renderer: Pick<LitRenderer, "setRenderTarget" |
       renderer.setClearColor(0x000000, 0);
       renderer.clear(true, true, false);
       renderer.autoClear = false;
-      try { renderer.render(stage, camera); } finally {
+      try { renderer.render(stage, camera, "crisp"); } finally {
         renderer.autoClear = auto;
         stage.matrixWorldAutoUpdate = prevWorldAuto;
         u.uCrispPass.value = 0; u.uCrispPassPx.value = plan.scenePx;

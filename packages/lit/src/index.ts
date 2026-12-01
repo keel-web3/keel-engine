@@ -99,3 +99,4 @@ export type { RenderTargetOptions } from "./texture/RenderTarget.ts";
 // ---- the renderer
 export { createLitRenderer } from "./gl/renderer.ts";
 export type { LitRenderer, LitRendererOptions, ViewCull } from "./gl/renderer.ts";
+export type { PassProfiler, PassTiming } from "./gl/pass-profiler.ts";

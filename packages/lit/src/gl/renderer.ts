@@ -39,6 +39,7 @@ import { createGeometries } from "./geometries.ts";
 import { createIndexedBufferRenderer } from "./indexed-buffer-renderer.ts";
 import { createInfo } from "./info.ts";
 import type { Info } from "./info.ts";
+import { createPassProfiler } from "./pass-profiler.ts";
 import { createMaterials } from "./materials.ts";
 import { createObjects } from "./objects.ts";
 import { createPrograms } from "./programs.ts";
@@ -93,6 +94,8 @@ export interface LitRendererOptions {
   reversedDepthBuffer?: boolean;
   precision?: Precision;
   logarithmicDepthBuffer?: boolean;
+  /** Enable opt-in CPU and GPU pass capture through info.passProfiler. */
+  profilePasses?: boolean;
 }
 
 /** The size setters write into (a Vector2 fits). */
@@ -162,7 +165,7 @@ export interface LitRenderer {
   compile(scene: Any, camera: Any, targetScene?: Any): Set<Any>;
   compileAsync(scene: Any, camera: Any, targetScene?: Any): Promise<Any>;
   setAnimationLoop(callback: AnimationLoop | null): void;
-  render(scene: Any, camera: Any): void;
+  render(scene: Any, camera: Any, pass?: string | { name: string; transparent: string }): void;
   getActiveCubeFace(): number;
   getActiveMipmapLevel(): number;
   getRenderTarget(): RenderTarget | null;
@@ -362,6 +365,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
   let programCache: Any, materials: Any, renderLists: Any, renderStates: Any, clipping: Any, shadowMap: Any;
   let background: Any, bufferRenderer: Any, indexedBufferRenderer: Any;
   let utils: Any, bindingStates: Any;
+  let passProfiler: ReturnType<typeof createPassProfiler> | undefined;
 
   // (the renderer object; its members are assigned below, in r180's order)
   const _this = {} as Any as LitRenderer & Record<string, Any>;
@@ -380,7 +384,8 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
       state.buffers.depth.setReversed(true);
     }
 
-    info = createInfo(_gl);
+    passProfiler = parameters.profilePasses ? createPassProfiler(_gl) : undefined;
+    info = createInfo(_gl, passProfiler);
     properties = createProperties();
     textures = createTextures(_gl, extensions, state, properties, capabilities, utils, info);
     cubemaps = createCubeMaps(_this);
@@ -666,6 +671,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     canvas.removeEventListener("webglcontextrestored", onContextRestore, false);
     canvas.removeEventListener("webglcontextcreationerror", onContextCreationError as EventListener, false);
 
+    passProfiler?.dispose();
     background.dispose();
     renderLists.dispose();
     renderStates.dispose();
@@ -687,6 +693,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     console.log("keel/lit renderer: Context Lost.");
 
     _isContextLost = true;
+    passProfiler?.dispose();
   }
 
   function onContextRestore(/* event */): void {
@@ -984,7 +991,26 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
   // Rendering
 
-  _this.render = function (scene, camera) {
+  _this.render = function (scene, camera, pass = "scene") {
+    const profiler = passProfiler;
+    let scope = profiler?.begin(typeof pass === "string" ? pass : pass.name);
+    if (!scope || !profiler) {
+      renderFrame.call(this, scene, camera);
+      return;
+    }
+
+    const splitTransparent = typeof pass === "string" ? undefined : () => {
+      if (scope) profiler.end(scope);
+      scope = profiler.begin(pass.transparent);
+    };
+    try {
+      renderFrame.call(this, scene, camera, splitTransparent);
+    } finally {
+      if (scope) profiler.end(scope);
+    }
+  };
+
+  function renderFrame(this: LitRenderer, scene: Any, camera: Any, splitTransparent?: () => void): void {
     if (camera !== undefined && camera.isCamera !== true) {
       console.error("keel/lit renderer.render: camera is not a Camera.");
       return;
@@ -1088,7 +1114,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
     if (_renderBackground) background.render(scene);
 
-    renderScene(currentRenderList, scene, camera);
+    renderScene(currentRenderList, scene, camera, splitTransparent);
 
     //
 
@@ -1127,7 +1153,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     } else {
       currentRenderList = null;
     }
-  };
+  }
 
   function projectObject(object: Any, camera: Any, groupOrder: number, sortObjects: boolean): void {
     if (object.visible === false) return;
@@ -1219,7 +1245,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     }
   }
 
-  function renderScene(currentRenderList: Any, scene: Any, camera: Any, viewport?: Vector4): void {
+  function renderScene(currentRenderList: Any, scene: Any, camera: Any, splitTransparent?: () => void): void {
     const opaqueObjects = currentRenderList.opaque;
     const transmissiveObjects = currentRenderList.transmissive;
     const transparentObjects = currentRenderList.transparent;
@@ -1228,11 +1254,12 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
     if (_clippingEnabled === true) clipping.setGlobalState(_this.clippingPlanes, camera);
 
-    if (viewport) state.viewport(_currentViewport.copy(viewport));
-
     if (opaqueObjects.length > 0) renderObjects(opaqueObjects, scene, camera);
     if (transmissiveObjects.length > 0) renderObjects(transmissiveObjects, scene, camera);
-    if (transparentObjects.length > 0) renderObjects(transparentObjects, scene, camera);
+    if (transparentObjects.length > 0) {
+      splitTransparent?.();
+      renderObjects(transparentObjects, scene, camera);
+    }
 
     // Ensure depth buffer writing is enabled so it can be cleared on next render
 
