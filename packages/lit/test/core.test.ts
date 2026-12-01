@@ -181,3 +181,18 @@ test("the renderer hooks are there to replace", () => {
   };
   assert.notEqual(m.customProgramCacheKey(), key);
 });
+
+test("combined geometry bounds match the separate scans with absolute and relative morphs", () => {
+  for (const relative of [false, true]) {
+    const geometry = new lit.Geometry();
+    geometry.setAttribute("position", new lit.Attribute(new Float32Array([-1, 2, 3, 5, 0, -2, 1, -3, 0]), 3));
+    geometry.morphAttributes["position"] = [new lit.Attribute(new Float32Array([2, 5, 2, -8, 4, 1, 2, 1, -1]), 3)];
+    geometry.morphTargetsRelative = relative;
+    const separately = geometry.clone();
+    separately.computeBoundingBox();
+    separately.computeBoundingSphere();
+    geometry.computeBounds();
+    assert.deepEqual(geometry.boundingBox, separately.boundingBox);
+    assert.deepEqual(geometry.boundingSphere, separately.boundingSphere);
+  }
+});

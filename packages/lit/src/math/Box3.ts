@@ -65,12 +65,16 @@ export class Box3 {
   }
 
   setFromBufferAttribute(attribute: Pick<AttributeLike, "count" | "getX" | "getY" | "getZ">): this {
-    this.makeEmpty();
-
-    for (let i = 0, il = attribute.count; i < il; i++) {
-      this.expandByPoint(_vector.fromBufferAttribute(attribute, i));
+    let xMin = Infinity, yMin = Infinity, zMin = Infinity;
+    let xMax = -Infinity, yMax = -Infinity, zMax = -Infinity;
+    for (let i = 0, count = attribute.count; i < count; i++) {
+      const x = attribute.getX(i), y = attribute.getY(i), z = attribute.getZ(i);
+      xMin = Math.min(xMin, x); xMax = Math.max(xMax, x);
+      yMin = Math.min(yMin, y); yMax = Math.max(yMax, y);
+      zMin = Math.min(zMin, z); zMax = Math.max(zMax, z);
     }
-
+    this.min.set(xMin, yMin, zMin);
+    this.max.set(xMax, yMax, zMax);
     return this;
   }
 

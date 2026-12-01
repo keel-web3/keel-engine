@@ -295,7 +295,17 @@ export class Geometry extends Emitter {
     }
   }
 
+  /** Compute both bounds from the same position and morph scan. */
+  computeBounds(): void {
+    this.computeBoundingBox();
+    this.#computeBoundingSphere(this.boundingBox);
+  }
+
   computeBoundingSphere(): void {
+    this.#computeBoundingSphere(null);
+  }
+
+  #computeBoundingSphere(box: Box3 | null): void {
     if (this.boundingSphere === null) {
       this.boundingSphere = new Sphere();
     }
@@ -307,27 +317,30 @@ export class Geometry extends Emitter {
       // (first the centre: the box's)
       const center = this.boundingSphere.center;
 
-      _box.setFromBufferAttribute(position);
+      if (box) box.getCenter(center);
+      else {
+        _box.setFromBufferAttribute(position);
 
-      if (morphAttributesPosition) {
-        for (let i = 0, il = morphAttributesPosition.length; i < il; i++) {
-          const morphAttribute = morphAttributesPosition[i]!;
-          _boxMorphTargets.setFromBufferAttribute(morphAttribute);
+        if (morphAttributesPosition) {
+          for (let i = 0, il = morphAttributesPosition.length; i < il; i++) {
+            const morphAttribute = morphAttributesPosition[i]!;
+            _boxMorphTargets.setFromBufferAttribute(morphAttribute);
 
-          if (this.morphTargetsRelative) {
-            _vector.addVectors(_box.min, _boxMorphTargets.min);
-            _box.expandByPoint(_vector);
+            if (this.morphTargetsRelative) {
+              _vector.addVectors(_box.min, _boxMorphTargets.min);
+              _box.expandByPoint(_vector);
 
-            _vector.addVectors(_box.max, _boxMorphTargets.max);
-            _box.expandByPoint(_vector);
-          } else {
-            _box.expandByPoint(_boxMorphTargets.min);
-            _box.expandByPoint(_boxMorphTargets.max);
+              _vector.addVectors(_box.max, _boxMorphTargets.max);
+              _box.expandByPoint(_vector);
+            } else {
+              _box.expandByPoint(_boxMorphTargets.min);
+              _box.expandByPoint(_boxMorphTargets.max);
+            }
           }
         }
-      }
 
-      _box.getCenter(center);
+        _box.getCenter(center);
+      }
 
       // (then the radius: the farthest vertex from it, which may be tighter than the box's)
       let maxRadiusSq = 0;
