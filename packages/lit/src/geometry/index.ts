@@ -48,3 +48,7 @@ export * as interpolations from "./Interpolations.ts";
 // ---- triangulation
 export { shapeUtils } from "./shapeUtils.ts";
 export { earcut, earcutDeviation, Earcut } from "./earcut.ts";
+
+// ---- watertight interior shells (KEEL's own: open edges, seam skirts, a hull behind the set)
+export { openEdges, sealSeams, hullBox } from "./shell.ts";
+export type { OpenEdge, SealOptions, HullFace, HullHole } from "./shell.ts";
