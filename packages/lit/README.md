@@ -86,3 +86,27 @@ Constants are typed strings: `side: "front" | "back" | "both"`, `blending:
 | `src/shader/*.ts` | the GLSL: chunks, libraries, uniforms |
 | `src/gl/*.ts` | the renderer: programs, uniforms, state, buffers, textures, render lists, lights, shadow maps |
 | `src/index.ts` | the public API |
+
+## Interior sets
+
+`src/geometry/shell.ts` builds corridors, rooms and the connectors between them watertight. A set is air: a `prism`
+(a convex profile along z: a tunnel tube), `room`s (boxes) and `sweep`s (a floor-to-ceiling section between two walls: a
+ramp, a lane, a bore). Each piece is cut into convex cells and the shell is the boundary of their union, seen from
+inside, so a portal's hole is exactly the connecting piece's section and every seam is shared by two triangles.
+The recipe is codec data, `keel/set/shell` (`SET_SHELL` in `@keel-engine/codec`): decode it and hand it over.
+
+```ts
+import { decode, SET_SHELL } from "@keel-engine/codec";
+import { createSetLoader } from "@keel-engine/lit";
+
+const sets = createSetLoader();                       // on the shared resource pool
+const set = sets.acquire(`tunnel:${seed}`, () => decode(SET_SHELL, bytes)); // built once per key
+sets.persist(`tunnel:${seed}`);                       // keep it across scene swaps
+for (const [group, geometry] of Object.entries(set.groups)) scene.add(new Mesh(geometry, materials[group]));
+sets.release(`tunnel:${seed}`); sets.dispose();       // explicit
+```
+
+Each group's geometry carries `aShell` (material, along, across, surface: 0 floor, 1 wall, 2 ceiling). `buildSet`
+throws, naming the pieces, when pieces overlap or touch without a declared portal, when a portal's piece does not
+reach into its host, or when any seam is left open outside a face the recipe declares `open`. `openEdges(geometry)`
+lists a mesh's unshared edges.
