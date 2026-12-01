@@ -34,18 +34,25 @@
 // LitMaterial -> "lit" here, and so on.)
 
 export * from "./math/index.ts";
+export { wasmKernelsReady, batchFrustumCullSpheres, batchGuideCatmullRom, batchComputeNormals } from "./math/wasm-kernels.ts";
+export type { GuideFrameLike } from "./math/wasm-kernels.ts";
+export { createFrameScheduler } from "./core/FrameHooks.ts";
+export type { HookPhase, FrameHook, HookStats, FrameScheduler } from "./core/FrameHooks.ts";
+export { createPool, createResourcePool, createSharedGeometryPool, shareBaseGeometry } from "./core/Pool.ts";
+export type { ObjectPool, PoolStats, SharedResourcePool, ResourcePoolStats, SharedGeometryPool } from "./core/Pool.ts";
+export { KEEL_GLSL_HASH, KEEL_GLSL_DITHER, KEEL_GLSL_TONE, KEEL_GLSL_BORDER, KEEL_SHADER_CHUNKS } from "./shaders/keel-chunks.ts";
 
 export * from "./constants.ts";
 
 // ---- core
 export { Emitter } from "./core/Emitter.ts";
 export type { EmitterEvent, Listener } from "./core/Emitter.ts";
-export { Layers } from "./core/Layers.ts";
+export { Layers, layersRevision } from "./core/Layers.ts";
 export { Attribute, InstanceAttribute } from "./core/Attribute.ts";
 export type { AttributeArray, UpdateRange } from "./core/Attribute.ts";
 export { Geometry } from "./core/Geometry.ts";
 export type { GeometryGroup, DrawRange } from "./core/Geometry.ts";
-export { Node } from "./core/Node.ts";
+export { Node, graphRevision, bumpGraphRevision } from "./core/Node.ts";
 export type { DrawGroup } from "./core/Node.ts";
 
 // ---- geometry
@@ -91,4 +98,4 @@ export type { RenderTargetOptions } from "./texture/RenderTarget.ts";
 
 // ---- the renderer
 export { createLitRenderer } from "./gl/renderer.ts";
-export type { LitRenderer, LitRendererOptions } from "./gl/renderer.ts";
+export type { LitRenderer, LitRendererOptions, ViewCull } from "./gl/renderer.ts";

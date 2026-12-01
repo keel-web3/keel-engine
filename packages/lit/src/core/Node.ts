@@ -23,6 +23,17 @@ export interface DrawGroup {
 }
 
 let _object3DId = 0;
+let _graphRev = 1;
+
+/** Monotonic revision bumped whenever scene-graph parent/child structure changes. */
+export function graphRevision(): number {
+  return _graphRev;
+}
+
+/** Manually bump the scene-graph revision (e.g. after splicing children directly). */
+export function bumpGraphRevision(): void {
+  _graphRev++;
+}
 
 const _v1 = /*@__PURE__*/ new Vector3();
 const _q1 = /*@__PURE__*/ new Quaternion();
@@ -297,6 +308,7 @@ export class Node extends Emitter {
       object.removeFromParent();
       object.parent = this;
       this.children.push(object);
+      _graphRev++;
 
       object.dispatchEvent(_addedEvent);
 
@@ -325,6 +337,7 @@ export class Node extends Emitter {
     if (index !== - 1) {
       object!.parent = null;
       this.children.splice(index, 1);
+      _graphRev++;
 
       object!.dispatchEvent(_removedEvent);
 
@@ -366,6 +379,7 @@ export class Node extends Emitter {
     object.removeFromParent();
     object.parent = this;
     this.children.push(object);
+    _graphRev++;
 
     object.updateWorldMatrix(false, true);
 

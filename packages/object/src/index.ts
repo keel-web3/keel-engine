@@ -42,3 +42,10 @@ export type {
 export { checkWorldRoles, defineProfile, lookRolesOf, rendererLook, slotOf, worldLook } from "./world-look.ts";
 export type { ProfileRole, WorldLookOptions, WorldMaterial, WorldProfile, WorldRoleSpec, WorldRoles } from "./world-look.ts";
 export { phaseAt, swayPose, swayShift, swaySignal, swayWeight } from "./sway.ts";
+export {
+  shapes, transformSolid, solidsBounds, stripSolids, canonicalShapeKey, defineComposableRecipe, compileRecipe, createRecipeLibrary,
+} from "./recipe-kit.ts";
+export type {
+  AttachFace, PartFilter, SubRecipeUse, ComposableRecipe, CompiledPrototype, CompiledInstance, CompiledRecipe,
+  RecipeIndexEntry, RecipeSearchQuery, CommonPartReport, RecipeLibrary,
+} from "./recipe-kit.ts";

@@ -92,6 +92,10 @@ export class PlantBuilder {
   private readonly own: number[] = [];
   private readonly index: number[] = [];
   private readonly color = new Color();
+  private lastTone: ColorRepresentation | undefined = undefined;
+  private lastR = 0;
+  private lastG = 0;
+  private lastB = 0;
 
   constructor(seed: number, detail = 1) {
     this.random = seeded(seed);
@@ -107,15 +111,30 @@ export class PlantBuilder {
   get vertices(): number { return this.position.length / 3; }
   get triangles(): number { return this.index.length / 3; }
 
-  private vertex(p: V3, n: V3, style: PartStyle): number {
+  private setTone(tone: ColorRepresentation | undefined): void {
+    const t = tone ?? "#6b4f38";
+    if (t !== this.lastTone) {
+      this.color.set(t);
+      this.lastTone = t;
+      this.lastR = this.color.r;
+      this.lastG = this.color.g;
+      this.lastB = this.color.b;
+    }
+  }
+
+  private vertexRaw(px: number, py: number, pz: number, nx: number, ny: number, nz: number, role: number, phase: number, flutter: number, shade: number, along: number): number {
     const at = this.position.length / 3;
-    this.position.push(p[0], p[1], p[2]);
-    this.normal.push(n[0], n[1], n[2]);
-    this.part.push(style.role ?? ROLE_LEAF, 0, style.phase ?? 0, style.flutter ?? 0);
-    this.shade.push(style.shade ?? 1, style.along ?? 0);
-    this.color.set(style.tone ?? "#6b4f38");
-    this.own.push(this.color.r, this.color.g, this.color.b);
+    this.position.push(px, py, pz);
+    this.normal.push(nx, ny, nz);
+    this.part.push(role, 0, phase, flutter);
+    this.shade.push(shade, along);
+    this.own.push(this.lastR, this.lastG, this.lastB);
     return at;
+  }
+
+  private vertex(p: V3, n: V3, style: PartStyle): number {
+    this.setTone(style.tone);
+    return this.vertexRaw(p[0], p[1], p[2], n[0], n[1], n[2], style.role ?? ROLE_LEAF, style.phase ?? 0, style.flutter ?? 0, style.shade ?? 1, style.along ?? 0);
   }
 
   /** A tapering tube along a path. */
@@ -124,16 +143,21 @@ export class PlantBuilder {
     if (n < 2) return;
     let side: V3 = unit(cross(unit(add(path[1]!, mul(path[0]!, -1))), [0.31, 0.11, 0.94]));
     const base = this.vertices;
+    this.setTone(style.tone);
+    const role = style.role ?? ROLE_LEAF, phase = style.phase ?? 0, flutter = style.flutter ?? 0, shade = style.shade ?? 1;
+    const hasAlong = style.along !== undefined, along0 = style.along ?? 0;
+    const stepA = (Math.PI * 2) / sides;
     for (let i = 0; i < n; i += 1) {
       const ahead = unit(add(path[Math.min(n - 1, i + 1)]!, mul(path[Math.max(0, i - 1)]!, -1)));
       side = unit(cross(cross(ahead, side), ahead));
       const other = cross(ahead, side);
       const t = i / (n - 1), r = r0 + (r1 - r0) * t;
-      const along = style.along === undefined ? {} : { along: style.along + t * 0.02 };
+      const along = hasAlong ? along0 + t * 0.02 : 0;
+      const p = path[i]!;
       for (let s = 0; s < sides; s += 1) {
-        const a = (s / sides) * Math.PI * 2;
-        const out = add(mul(side, Math.cos(a)), mul(other, Math.sin(a)));
-        this.vertex(add(path[i]!, mul(out, r)), out, { ...style, ...along });
+        const a = s * stepA, ca = Math.cos(a), sa = Math.sin(a);
+        const ox = side[0] * ca + other[0] * sa, oy = side[1] * ca + other[1] * sa, oz = side[2] * ca + other[2] * sa;
+        this.vertexRaw(p[0] + ox * r, p[1] + oy * r, p[2] + oz * r, ox, oy, oz, role, phase, flutter, shade, along);
       }
     }
     for (let i = 0; i < n - 1; i += 1) {

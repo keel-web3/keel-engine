@@ -133,6 +133,90 @@ export function removeGroup(m: VoxelModel, group: string): void {
   m.groups.delete(group);
 }
 
+export interface StripPartsOptions {
+  /** Remove these named groups. */
+  readonly groups?: readonly string[] | undefined;
+  /** Keep ONLY these named groups (all other named groups are removed). */
+  readonly keepGroups?: readonly string[] | undefined;
+  /** Remove every voxel carrying any of these role names. */
+  readonly roles?: readonly string[] | undefined;
+  /** Remove every voxel inside this box region. */
+  readonly region?: { readonly from: Vec3i; readonly to: Vec3i } | undefined;
+}
+
+/**
+ * Strip selected groups, roles, or regions out of a VoxelModel in place (returns number of voxels removed).
+ * Lets builders reuse a familiar voxel object and cleanly carve out sub-parts they don't need.
+ */
+export function stripParts(m: VoxelModel, opts: StripPartsOptions): number {
+  let removed = 0;
+  if (opts.keepGroups) {
+    const keep = new Set(opts.keepGroups);
+    for (const g of [...m.groups.keys()]) {
+      if (!keep.has(g)) {
+        const cs = cellsOf(m, g);
+        for (const [x, y, z] of cs) { m.setIndex(x, y, z, 0); removed++; }
+        m.groups.delete(g);
+      }
+    }
+  }
+  for (const g of opts.groups ?? []) {
+    const cs = cellsOf(m, g);
+    for (const [x, y, z] of cs) { m.setIndex(x, y, z, 0); removed++; }
+    m.groups.delete(g);
+  }
+  if (opts.roles && opts.roles.length > 0) {
+    const roleSet = new Set(opts.roles);
+    const toClear: Vec3i[] = [];
+    m.forEach((x, y, z, v) => {
+      const name = m.roles[v - 1];
+      if (name && roleSet.has(name)) toClear.push([x, y, z]);
+    });
+    for (const [x, y, z] of toClear) { m.setIndex(x, y, z, 0); removed++; }
+  }
+  if (opts.region) {
+    const cs = cellsOf(m, opts.region);
+    for (const [x, y, z] of cs) { m.setIndex(x, y, z, 0); removed++; }
+  }
+  return removed;
+}
+
+export interface ComposeVoxelPart {
+  readonly model: VoxelModel;
+  readonly offset?: Vec3i | undefined;
+  /** Optional role remapping (`oldRole -> newRole`). */
+  readonly roles?: Readonly<Record<string, string>> | undefined;
+  /** Optional group name for the attached part's bounding box. */
+  readonly asGroup?: string | undefined;
+}
+
+/**
+ * Compose one or more familiar reusable VoxelModels onto a cloned base model with offsets,
+ * role remaps, and group registration.
+ */
+export function composeVoxels(base: VoxelModel, parts: readonly ComposeVoxelPart[]): VoxelModel {
+  const out = base.clone();
+  for (const p of parts) {
+    const [ox, oy, oz] = p.offset ?? [0, 0, 0];
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    p.model.forEach((x, y, z, v) => {
+      const srcRole = p.model.roles[v - 1];
+      if (!srcRole) return;
+      const role = p.roles?.[srcRole] ?? srcRole;
+      const nx = x + ox, ny = y + oy, nz = z + oz;
+      out.set(nx, ny, nz, role);
+      if (nx < x0) x0 = nx; if (ny < y0) y0 = ny; if (nz < z0) z0 = nz;
+      if (nx > x1) x1 = nx; if (ny > y1) y1 = ny; if (nz > z1) z1 = nz;
+    });
+    if (p.asGroup && x0 <= x1) {
+      const list = out.groups.get(p.asGroup) ?? [];
+      list.push({ min: [x0, y0, z0], max: [x1, y1, z1] });
+      out.groups.set(p.asGroup, list);
+    }
+  }
+  return out;
+}
+
 /** A seed from a stream: four 16-bit draws (what every rule's own stream is derived from). */
 const seedOf = (S: Pick<Stream, "f">): string => { let h = "0x"; for (let i = 0; i < 4; i += 1) h += Math.floor(S.f() * 65536).toString(16).padStart(4, "0"); return h; };
 
