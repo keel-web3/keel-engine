@@ -25,6 +25,8 @@ export {
 } from "./audio.ts";
 export type { BandTables, MusicRecipe, SfxSettings, Song } from "./audio.ts";
 export { VOXELS, opListSchema, voxelRecordOf } from "./voxel.ts";
+export { JOINT_LIMIT, JOINT_TYPES, RIG_JOINTS } from "./rig.ts";
+export type { JointLimitRecord, RigJointsRecord } from "./rig.ts";
 export { SET_SHELL } from "./set.ts";
 export { HYBRID_POPULATION, POPULATION_RECIPE, UNIT_ANIM, UNIT_EXCEPTION, UNIT_PART, UNIT_PINS } from "./hybrid.ts";
 export type { HybridRecord, UnitExceptionRecord, UnitPinsRecord } from "./hybrid.ts";
@@ -41,6 +43,7 @@ import { MUSIC_RECIPE, SFX_SETTINGS, SONG } from "./audio.ts";
 import { SPECIMEN_PROGRAM, SPECIMEN_PROGRAM_NATIVE, SPECIMEN_PROGRAM_NATIVE_PRE_TIER, SPECIMEN_PROGRAM_PLACEMENT } from "./specimen.ts";
 import { VOXEL_CONSTRUCTION } from "./construction.ts";
 import { VOXELS } from "./voxel.ts";
+import { RIG_JOINTS } from "./rig.ts";
 import { SET_SHELL } from "./set.ts";
 import { HYBRID_POPULATION } from "./hybrid.ts";
 import { SCHEMA_SCHEMA } from "../canonical.ts";
@@ -56,6 +59,7 @@ export const ENGINE_SCHEMAS = {
   "keel/audio/recipe": MUSIC_RECIPE, "keel/audio/song": SONG, "keel/audio/sfx": SFX_SETTINGS,
   "keel/builder/voxels": VOXELS,
   "keel/builder/construction": VOXEL_CONSTRUCTION,
+  "keel/rig/joints": RIG_JOINTS,
   "keel/set/shell": SET_SHELL,
   "keel/bake/specimen/native-pre-tier": SPECIMEN_PROGRAM_NATIVE_PRE_TIER,
   "keel/bake/specimen/native": SPECIMEN_PROGRAM_NATIVE,

@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./runtime": "./src/runtime.ts",
     "./layers": "./src/layers.ts",
-    "./head-fit": "./src/head-fit.ts"
+    "./head-fit": "./src/head-fit.ts",
+    "./joints": "./src/joints.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
