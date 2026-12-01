@@ -37,6 +37,8 @@ export * from "./math/index.ts";
 export { wasmKernelsReady, batchFrustumCullSpheres, batchGuideCatmullRom, batchComputeNormals } from "./math/wasm-kernels.ts";
 export type { GuideFrameLike } from "./math/wasm-kernels.ts";
 export { createFrameScheduler } from "./core/FrameHooks.ts";
+export { afterPaint, createTimeSlicer, nextTask, runSliced, runSync } from "./core/TimeSlice.ts";
+export type { SliceOptions, TimeSlicer } from "./core/TimeSlice.ts";
 export type { HookPhase, FrameHook, HookStats, FrameScheduler } from "./core/FrameHooks.ts";
 export { createPool, createResourcePool, createSharedGeometryPool, shareBaseGeometry } from "./core/Pool.ts";
 export type { ObjectPool, PoolStats, SharedResourcePool, ResourcePoolStats, SharedGeometryPool } from "./core/Pool.ts";
@@ -98,4 +100,4 @@ export type { RenderTargetOptions } from "./texture/RenderTarget.ts";
 
 // ---- the renderer
 export { createLitRenderer } from "./gl/renderer.ts";
-export type { LitRenderer, LitRendererOptions, ViewCull } from "./gl/renderer.ts";
+export type { CompileProgressiveOptions, CompileProgressiveResult, LitRenderer, LitRendererOptions, ViewCull } from "./gl/renderer.ts";

@@ -16,6 +16,7 @@ import { Vector3 } from "../math/Vector3.ts";
 import { Vector4 } from "../math/Vector4.ts";
 import { graphRevision } from "../core/Node.ts";
 import { layersRevision } from "../core/Layers.ts";
+import { createTimeSlicer } from "../core/TimeSlice.ts";
 import type { ColorRepresentation } from "../math/Color.ts";
 import type { ColorSpace } from "../math/types.ts";
 import { colorManagement } from "../math/ColorManagement.ts";
@@ -100,6 +101,18 @@ interface SizeTarget {
   set(x: number, y: number): SizeTarget & { floor(): SizeTarget };
 }
 
+export interface CompileProgressiveOptions {
+  /** Main-thread time per frame (ms). Default 8. */
+  readonly budgetMs?: number;
+  /** Render state from this scene's lights (as compile's targetScene). */
+  readonly targetScene?: Any;
+  /** Progress 0..1 over creating and then linking the programs. */
+  readonly onProgress?: ((p: number) => void) | undefined;
+  /** Give up waiting for links after this long (ms); they finish on first use. Default 30000. */
+  readonly timeoutMs?: number;
+}
+export interface CompileProgressiveResult { readonly materials: number; readonly programs: number; readonly ms: number; readonly parallel: boolean }
+
 /** The renderer (r180's WebGLRenderer, with its public members). */
 export interface LitRenderer {
   readonly isLitRenderer: true;
@@ -161,6 +174,23 @@ export interface LitRenderer {
   renderBufferDirect(camera: Any, scene: Any, geometry: Any, material: Any, object: Any, group: Any): void;
   compile(scene: Any, camera: Any, targetScene?: Any): Set<Any>;
   compileAsync(scene: Any, camera: Any, targetScene?: Any): Promise<Any>;
+  /**
+   * Compile every material in `scene` without blocking the main thread: programs are created a
+   * few at a time within `budgetMs` per frame, linked in parallel (KHR_parallel_shader_compile),
+   * polled for completion instead of waited on, and first used (uniform and attribute lookups)
+   * only once linked. Without the extension it still slices the work, one stall per program.
+   */
+  compileProgressive(scene: Any, camera: Any, opts?: CompileProgressiveOptions): Promise<CompileProgressiveResult>;
+  /**
+   * While true, a draw whose program is still compiling (KHR_parallel_shader_compile) is skipped
+   * instead of stalling until it links; the program keeps compiling. For warm-up passes behind a
+   * loading screen; leave it false for frames people see. pendingPrograms() counts them.
+   */
+  deferUnreadyPrograms: boolean;
+  /** Programs still compiling or linking (always 0 without KHR_parallel_shader_compile). */
+  pendingPrograms(): number;
+  /** Draws skipped by deferUnreadyPrograms since the renderer was made. */
+  readonly deferredDraws: number;
   setAnimationLoop(callback: AnimationLoop | null): void;
   render(scene: Any, camera: Any): void;
   getActiveCubeFace(): number;
@@ -421,6 +451,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
       checkShaderErrors: true,
       onShaderError: null,
     },
+    deferUnreadyPrograms: false,
 
     // clearing
 
@@ -751,6 +782,7 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     const frontFaceCW = object.isMesh && object.matrixWorld.determinant() < 0;
 
     const program = setProgram(camera, scene, geometry, material, object);
+    if (program === null) return; // deferUnreadyPrograms: still linking
 
     state.setMaterial(material, frontFaceCW);
 
@@ -961,6 +993,93 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
         setTimeout(checkMaterialsReady, pollMs);
       }
     });
+  };
+
+  // compileProgressive
+
+  let _deferredDraws = 0;
+  Object.defineProperty(_this, "deferredDraws", { get: () => _deferredDraws, enumerable: true });
+
+  _this.pendingPrograms = function () {
+    let n = 0;
+    for (const p of programCache.programs) if (p.isReady() === false) n++;
+    return n;
+  };
+
+  _this.compileProgressive = async function (scene, camera, opts = {}) {
+    const t0 = performance.now();
+    const budget = opts.budgetMs ?? 8;
+    const targetScene = opts.targetScene ?? scene;
+    const parallel = extensions.get("KHR_parallel_shader_compile") !== null;
+    const slicer = createTimeSlicer(budget);
+
+    // what to compile: every material on every drawable (visible or not), as compile() does
+    const work: [Any, Any][] = [];
+    const seen = new Set<Any>();
+    scene.traverse(function (object: Any) {
+      if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite)) return;
+      const m = object.material;
+      if (!m) return;
+      for (const material of Array.isArray(m) ? m : [m]) {
+        if (seen.has(material)) continue;
+        seen.add(material);
+        work.push([material, object]);
+      }
+    });
+
+    // the render state compile() sets up: the camera and the lights of the target scene
+    const begin = (): void => {
+      currentRenderState = renderStates.get(targetScene);
+      currentRenderState.init(camera);
+      renderStateStack.push(currentRenderState);
+      targetScene.traverseVisible(function (object: Any) {
+        if (object.isLight && object.layers.test(camera.layers)) {
+          currentRenderState.pushLight(object);
+          if (object.castShadow) currentRenderState.pushShadow(object);
+        }
+      });
+      currentRenderState.setupLights();
+    };
+    const end = (): void => { currentRenderState = renderStateStack.pop(); };
+
+    // 1. create the programs (compile and link are issued; with the extension the driver runs them in parallel)
+    slicer.reset();
+    let i = 0;
+    while (i < work.length) {
+      begin();
+      try {
+        do {
+          const [material, object] = work[i++]!;
+          prepareMaterial(material, targetScene, object);
+        } while (i < work.length && !slicer.spent());
+      } finally { end(); }
+      opts.onProgress?.(0.5 * (i / Math.max(1, work.length)));
+      if (i < work.length) await slicer.pause();
+    }
+
+    // 2. wait for the links without blocking, and make each program's first use (its uniform and
+    //    attribute lookups, and the error check) as soon as it is linked, a few per frame
+    const programsOf = (): Any[] => {
+      const out: Any[] = [];
+      for (const [material] of work) { const p = properties.get(material).currentProgram; if (p && !out.includes(p)) out.push(p); }
+      return out;
+    };
+    const todo = programsOf();
+    const total = Math.max(1, todo.length);
+    const deadline = t0 + (opts.timeoutMs ?? 30000);
+    await slicer.pause();
+    while (todo.length) {
+      let progressed = false;
+      for (let k = 0, first = true; k < todo.length && (first || !slicer.spent()); first = false) {
+        const p = todo[k];
+        if (!parallel || p.isReady()) { p.getUniforms(); p.getAttributes(); todo.splice(k, 1); progressed = true; } else k++;
+      }
+      opts.onProgress?.(0.5 + 0.5 * (1 - todo.length / total));
+      if (!todo.length) break;
+      if (!progressed && performance.now() > deadline) break; // leave the rest to their first use
+      await slicer.pause();
+    }
+    return { materials: work.length, programs: programsOf().length, ms: performance.now() - t0, parallel };
   };
 
   // Animation Loop
@@ -1515,6 +1634,12 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
     if (needsProgramChange === true) {
       program = getProgram(material, scene, object);
+    }
+
+    // A program still linking: skip this draw (warm-up passes) rather than stall on its first use.
+    if (_this.deferUnreadyPrograms === true && program.isReady() === false) {
+      _deferredDraws++;
+      return null;
     }
 
     let refreshProgram = false;
