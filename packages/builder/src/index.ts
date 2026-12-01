@@ -41,8 +41,8 @@ export type { Axis, Motion, MotionKind, ObjectAnimation, ObjectClip, ObjectRig, 
 export { HUMANOID_CLIPS, QUADRUPED_CLIPS, characterBakeDesign, contentHash, creatureDesign, entityMaterials, objectDesign } from "./design.ts";
 export type { BuilderDesign, DesignClip, DesignClipInfo, DesignOptions, WornAttribute } from "./design.ts";
 
-export { applyVariation, checkVariation, removeGroup, scaleRegion, variantsOf, variationChoices } from "./variation.ts";
-export type { ScaleAnchor, ScaleRule, VariationRules } from "./variation.ts";
+export { applyVariation, checkVariation, composeVoxels, removeGroup, scaleRegion, stripParts, variantsOf, variationChoices } from "./variation.ts";
+export type { ComposeVoxelPart, ScaleAnchor, ScaleRule, StripPartsOptions, VariationRules } from "./variation.ts";
 
 export { GENERATOR_KINDS, generate } from "./generate.ts";
 export type { GenerateOptions, Generated, GeneratorKind } from "./generate.ts";
