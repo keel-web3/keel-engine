@@ -18,6 +18,8 @@ import type { Bounds, FrontSpec } from "@keel-engine/scene";
 import { designBounds, hashText, solid, solidBounds } from "./design.ts";
 import type { BallSolid, BoxSolid, CapsuleSolid, ConeSolid, CylinderSolid, Design, DesignSolid, SwaySpec, WedgeSolid } from "./design.ts";
 import type { ColliderSpec, RestMode, SocketSpec } from "./object.ts";
+import { packRecipeDesigns } from "./recipe-archive.ts";
+import type { RecipeDesignArchive } from "./recipe-archive.ts";
 
 type Extra = Omit<BoxSolid, "kind" | "role" | "c" | "h" | "yaw">;
 
@@ -392,7 +394,7 @@ export function defineComposableRecipe(spec: ComposableRecipe): ComposableRecipe
  * and instances, applying all sub-recipe compositions, role remaps, socket attachments, removals,
  * and part replacements.
  */
-export function compileRecipe(recipe: ComposableRecipe, library?: RecipeLibrary): CompiledRecipe {
+export function compileRecipe(recipe: ComposableRecipe, library?: Pick<RecipeLibrary, "get">): CompiledRecipe {
   const visiting = new Set<string>();
 
   const flatten = (rec: ComposableRecipe): {
@@ -585,6 +587,8 @@ export interface RecipeLibrary {
   extractCommonParts(minUses?: number): readonly CommonPartReport[];
   /** Compact structured manifest for agents building or testing recipes. */
   manifest(): readonly RecipeIndexEntry[];
+  /** Save compiled standard designs with shared solid templates. */
+  archiveDesigns(): RecipeDesignArchive;
 }
 
 export function createRecipeLibrary(): RecipeLibrary {
@@ -686,6 +690,9 @@ export function createRecipeLibrary(): RecipeLibrary {
     },
     manifest(): readonly RecipeIndexEntry[] {
       return [...indexed.values()].sort((a, b) => a.id.localeCompare(b.id));
+    },
+    archiveDesigns(): RecipeDesignArchive {
+      return packRecipeDesigns(compiled.values());
     },
   };
 

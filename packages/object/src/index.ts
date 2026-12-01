@@ -49,3 +49,6 @@ export type {
   AttachFace, PartFilter, SubRecipeUse, ComposableRecipe, CompiledPrototype, CompiledInstance, CompiledRecipe,
   RecipeIndexEntry, RecipeSearchQuery, CommonPartReport, RecipeLibrary,
 } from "./recipe-kit.ts";
+
+export { packRecipeDesigns, unpackRecipeDesigns } from "./recipe-archive.ts";
+export type { RecipeDesignArchive } from "./recipe-archive.ts";
