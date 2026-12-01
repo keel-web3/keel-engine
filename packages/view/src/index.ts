@@ -23,3 +23,6 @@ export type { TerrainMesh, TerrainMeshOptions } from "./terrain-mesh.ts";
 
 export { pushWorld, worldExtent } from "./solids.ts";
 export type { Placement } from "./solids.ts";
+
+export { boundsSphere, fovForAspect, fovToFitBounds, sphereScreenPx, testRecipeVisibility } from "./fov.ts";
+export type { BoundsLike, BoundingSphere, RecipeVisibility, Vec3Like } from "./fov.ts";

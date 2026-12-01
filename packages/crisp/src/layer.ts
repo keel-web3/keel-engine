@@ -14,7 +14,7 @@
 // carry their own class (the `crisp` attribute: lettering merged into a body). A CustomMaterial a piece
 // writes itself takes CRISP_GLSL and crispUniformsFor(class) instead.
 
-import { Attribute, Color, CustomMaterial, DepthTexture, Geometry, Mesh, OrthoCamera, RenderTarget, Stage } from "@keel-engine/lit";
+import { Attribute, Color, CustomMaterial, DepthTexture, Geometry, Mesh, OrthoCamera, RenderTarget, Stage, graphRevision } from "@keel-engine/lit";
 import type { LitRenderer, Material, Node, Texture, CompileShader } from "@keel-engine/lit";
 import { CRISP_COMPOSITE_GLSL, CRISP_DECODE_GLSL, CRISP_FRAGMENT_GLSL, CRISP_GLSL } from "./glsl.ts";
 import { IMPORTANCE_CLASSES, importanceOfPart, importanceRank, isImportance } from "./importance.ts";
@@ -155,11 +155,14 @@ export function importanceOf(node: Node): Importance | null {
 }
 
 const partsSeen = new WeakMap<object, boolean>();
+const partsRootRev = new WeakMap<object, number>();
 /**
  * Put every mesh under `root` whose geometry has a `crisp` attribute carrying a class above normal on the crisp
- * layer (once per geometry; cheap to run every frame). The material reads the attribute (CRISP_VERTEX_GLSL).
+ * layer (once per geometry; O(1) when the scene graph has not changed since the last call).
  */
 export function markCrispParts(root: Node, layer = CRISP_LAYER): void {
+  const rev = graphRevision() * 32 + layer;
+  if (partsRootRev.get(root) === rev) return;
   const normal = importanceRank("normal");
   root.traverse((o) => {
     const g = (o as Partial<Mesh>).geometry as Geometry | undefined;
@@ -173,10 +176,14 @@ export function markCrispParts(root: Node, layer = CRISP_LAYER): void {
     }
     if (has) o.layers.enable(layer);
   });
+  partsRootRev.set(root, rev);
 }
 
+const guardRootRev = new WeakMap<object, number>();
 /** Translucent layers that are not veils must leave the scene's code alone: their alpha blends with MAX. */
 export function guardCrispAlpha(root: Node): void {
+  const rev = graphRevision();
+  if (guardRootRev.get(root) === rev) return;
   root.traverse((o) => {
     const mm = (o as Partial<Mesh>).material;
     if (!mm) return;
@@ -189,6 +196,7 @@ export function guardCrispAlpha(root: Node): void {
       m.blending = "custom";
     }
   });
+  guardRootRev.set(root, rev);
 }
 
 export interface CrispLayerOptions {
@@ -222,6 +230,7 @@ export function createCrispLayer(renderer: Pick<LitRenderer, "setRenderTarget" |
   const u = options.uniforms ?? createCrispUniforms();
   const layer = options.layer ?? CRISP_LAYER, type = options.type ?? "half";
   let target: RenderTarget | null = null, key = "", plan: CrispPlan | null = null;
+  const _cc = new Color();
   const free = (): void => { if (target) { target.depthTexture?.dispose(); target.dispose(); target = null; key = ""; } };
   return {
     uniforms: u,
@@ -244,9 +253,12 @@ export function createCrispLayer(renderer: Pick<LitRenderer, "setRenderTarget" |
     render(stage, camera) {
       if (!target || !plan) return;
       const was = renderer.getRenderTarget(), mask = camera.layers.mask, bg = stage.background;
-      const cc = renderer.getClearColor(new Color()), ca = renderer.getClearAlpha(), auto = renderer.autoClear;
+      const cc = renderer.getClearColor(_cc), ca = renderer.getClearAlpha(), auto = renderer.autoClear;
+      const prevWorldAuto = stage.matrixWorldAutoUpdate;
       camera.layers.mask = (1 << layer) >>> 0;
       stage.background = null;
+      // The scene pass already updated every world matrix this frame; reuse them without traversing the full graph again.
+      stage.matrixWorldAutoUpdate = false;
       u.uCrispPass.value = 1; u.uCrispPassPx.value = plan.crispPx;
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
@@ -254,6 +266,7 @@ export function createCrispLayer(renderer: Pick<LitRenderer, "setRenderTarget" |
       renderer.autoClear = false;
       try { renderer.render(stage, camera); } finally {
         renderer.autoClear = auto;
+        stage.matrixWorldAutoUpdate = prevWorldAuto;
         u.uCrispPass.value = 0; u.uCrispPassPx.value = plan.scenePx;
         camera.layers.mask = mask; stage.background = bg;
         renderer.setClearColor(cc, ca);
@@ -266,8 +279,12 @@ export function createCrispLayer(renderer: Pick<LitRenderer, "setRenderTarget" |
       set("tCrispSceneDepth", scene.depthTexture);
       set("tCrispLayer", target ? target.texture : null);
       set("tCrispLayerDepth", target ? target.depthTexture : null);
-      set("uCrispLowRes", [scene.width, scene.height]);
-      set("uCrispCamera", [camera.near, camera.far, camera.isOrthographicCamera ? 1 : 0, target ? 1 : 0]);
+      const lr = uniforms.uCrispLowRes?.value as number[] | undefined;
+      if (Array.isArray(lr) && lr.length === 2) { lr[0] = scene.width; lr[1] = scene.height; }
+      else set("uCrispLowRes", [scene.width, scene.height]);
+      const cm = uniforms.uCrispCamera?.value as number[] | undefined;
+      if (Array.isArray(cm) && cm.length === 4) { cm[0] = camera.near; cm[1] = camera.far; cm[2] = camera.isOrthographicCamera ? 1 : 0; cm[3] = target ? 1 : 0; }
+      else set("uCrispCamera", [camera.near, camera.far, camera.isOrthographicCamera ? 1 : 0, target ? 1 : 0]);
       set("uCrispVeils", o.veils === false ? 0 : 1);
       set("uCrispExposure", o.exposure ?? 1);
     },

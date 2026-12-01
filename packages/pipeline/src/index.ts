@@ -140,3 +140,6 @@ export async function runPipeline(recipe: Recipe, modules: readonly PipelineModu
   }
   return { artifacts, stages: records };
 }
+
+export { createObjectCache } from "./object-cache.ts";
+export type { BackingStore, ObjectCache, ObjectCacheOptions, ObjectCacheStats } from "./object-cache.ts";

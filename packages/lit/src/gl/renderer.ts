@@ -11,8 +11,11 @@
 import { Color } from "../math/Color.ts";
 import { Frustum } from "../math/Frustum.ts";
 import { Matrix4 } from "../math/Matrix4.ts";
+import { Sphere } from "../math/Sphere.ts";
 import { Vector3 } from "../math/Vector3.ts";
 import { Vector4 } from "../math/Vector4.ts";
+import { graphRevision } from "../core/Node.ts";
+import { layersRevision } from "../core/Layers.ts";
 import type { ColorRepresentation } from "../math/Color.ts";
 import type { ColorSpace } from "../math/types.ts";
 import { colorManagement } from "../math/ColorManagement.ts";
@@ -55,6 +58,24 @@ import { createUtils } from "./utils.ts";
 // (r180's renderer reads whatever its objects carry; keel/lit's classes fit)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
+
+/**
+ * Per-camera view culling and multi-view sharing hints (attach to `camera.userData.viewCull`).
+ * Lets multiple views (main, crisp, mirror, PiP/LCD) render one shared stage without mutating
+ * node visibility, duplicating geometry, or recomputing world matrices.
+ */
+export interface ViewCull {
+  /** Subtrees skipped for this camera without toggling `.visible`. */
+  readonly exclude?: ReadonlySet<unknown>;
+  /** Cull objects whose bounding sphere lies farther than this distance (m) from the camera. */
+  readonly maxDistance?: number;
+  /** Cull objects whose projected bounding-sphere diameter is smaller than this many pixels. */
+  readonly minScreenPx?: number;
+  /** Viewport height (px) used for `minScreenPx` (defaults to current target or canvas height). */
+  readonly viewportHeight?: number;
+  /** Reuse the stage's already-updated `matrixWorld` (skip redundant traversal within the same frame). */
+  readonly reuseWorldMatrices?: boolean;
+}
 
 /** The options (r180's WebGLRenderer parameters). */
 export interface LitRendererOptions {
@@ -248,6 +269,37 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
   const _projScreenMatrix = new Matrix4();
 
   const _vector3 = new Vector3();
+  const _cullSphere = new Sphere();
+  const _camPos = new Vector3();
+
+  // smart subtree layer masks: cached per scene and rebuilt only when graph structure or layer masks change
+  const _layerCache = new WeakMap<Any, { grev: number; lrev: number; masks: Map<Any, number> }>();
+  function buildSubtreeMasks(node: Any, masks: Map<Any, number>): number {
+    let m = node.layers.mask;
+    const ch = node.children;
+    for (let i = 0, l = ch.length; i < l; i++) m |= buildSubtreeMasks(ch[i], masks);
+    masks.set(node, m);
+    return m;
+  }
+  function getSubtreeMasks(scene: Any): Map<Any, number> {
+    const grev = graphRevision(), lrev = layersRevision();
+    let entry = _layerCache.get(scene);
+    if (!entry || entry.grev !== grev || entry.lrev !== lrev) {
+      const masks = entry ? entry.masks : new Map<Any, number>();
+      masks.clear();
+      buildSubtreeMasks(scene, masks);
+      entry = { grev, lrev, masks };
+      _layerCache.set(scene, entry);
+    }
+    return entry.masks;
+  }
+
+  let _curSubtreeMasks: Map<Any, number> | null = null;
+  let _curCamMask = 1;
+  let _curExclude: ReadonlySet<unknown> | null = null;
+  let _curMaxDist = 0;
+  let _curMinPx = 0;
+  let _curFocalPx = 0;
 
   const _vector4 = new Vector4();
 
@@ -937,9 +989,11 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
     if (_isContextLost === true) return;
 
+    const viewCull: ViewCull | undefined = camera.userData?.viewCull;
+
     // update scene graph
 
-    if (scene.matrixWorldAutoUpdate === true) scene.updateMatrixWorld();
+    if (scene.matrixWorldAutoUpdate === true && viewCull?.reuseWorldMatrices !== true) scene.updateMatrixWorld();
 
     // update camera matrices and frustum
 
@@ -964,7 +1018,32 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
     renderListStack.push(currentRenderList);
 
-    projectObject(scene, camera, 0, _this.sortObjects);
+    const prevSubtreeMasks = _curSubtreeMasks, prevCamMask = _curCamMask, prevExclude = _curExclude;
+    const prevMaxDist = _curMaxDist, prevMinPx = _curMinPx, prevFocalPx = _curFocalPx;
+    _curCamMask = camera.layers.mask;
+    _curSubtreeMasks = _curCamMask !== 1 && scene.children.length > 0 ? getSubtreeMasks(scene) : null;
+    _curExclude = viewCull?.exclude ?? null;
+    _curMaxDist = viewCull?.maxDistance ?? 0;
+    _curMinPx = viewCull?.minScreenPx ?? 0;
+    if (_curMaxDist > 0 || _curMinPx > 0) {
+      _camPos.setFromMatrixPosition(camera.matrixWorld);
+      if (_curMinPx > 0) {
+        const vh = viewCull?.viewportHeight ?? (_currentRenderTarget ? _currentRenderTarget.height : _height);
+        // projectionMatrix.elements[5] is 1 / tan(fov/2) for perspective, or 2 / (top - bottom) for ortho
+        _curFocalPx = Math.abs(camera.projectionMatrix.elements[5] || 1) * vh * 0.5;
+      }
+    }
+
+    try {
+      projectObject(scene, camera, 0, _this.sortObjects);
+    } finally {
+      _curSubtreeMasks = prevSubtreeMasks;
+      _curCamMask = prevCamMask;
+      _curExclude = prevExclude;
+      _curMaxDist = prevMaxDist;
+      _curMinPx = prevMinPx;
+      _curFocalPx = prevFocalPx;
+    }
 
     currentRenderList.finish();
 
@@ -1049,11 +1128,20 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
 
   function projectObject(object: Any, camera: Any, groupOrder: number, sortObjects: boolean): void {
     if (object.visible === false) return;
+    if (_curExclude !== null && _curExclude.has(object)) return;
+    if (_curSubtreeMasks !== null) {
+      const subMask = _curSubtreeMasks.get(object);
+      if (subMask !== undefined && (subMask & _curCamMask) === 0) return;
+    }
 
     const visible = object.layers.test(camera.layers);
 
     if (visible) {
       if (object.isGroup) {
+        if (object.frustumCulled && object.boundingSphere != null) {
+          _cullSphere.copy(object.boundingSphere).applyMatrix4(object.matrixWorld);
+          if (!_frustum.intersectsSphere(_cullSphere)) return;
+        }
         groupOrder = object.renderOrder;
       } else if (object.isLight) {
         currentRenderState.pushLight(object);
@@ -1076,34 +1164,46 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
         }
       } else if (object.isMesh) {
         if (!object.frustumCulled || _frustum.intersectsObject(object)) {
-          const geometry = objects.update(object);
-          const material = object.material;
-
-          if (sortObjects) {
-            if (object.boundingSphere !== undefined) {
-              if (object.boundingSphere === null) object.computeBoundingSphere();
-              _vector4.copy(object.boundingSphere.center);
-            } else {
-              if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
-              _vector4.copy(geometry.boundingSphere.center);
+          let viewCulled = false;
+          if (object.frustumCulled && (_curMaxDist > 0 || _curMinPx > 0)) {
+            const sp = object.boundingSphere !== undefined ? object.boundingSphere : object.geometry.boundingSphere;
+            if (sp !== null && sp.radius >= 0 && Number.isFinite(sp.radius)) {
+              _cullSphere.copy(sp).applyMatrix4(object.matrixWorld);
+              const dist = _cullSphere.center.distanceTo(_camPos) - _cullSphere.radius;
+              if (_curMaxDist > 0 && dist > _curMaxDist) viewCulled = true;
+              else if (_curMinPx > 0 && dist > 0 && (2 * _cullSphere.radius * _curFocalPx) / dist < _curMinPx) viewCulled = true;
             }
-
-            _vector4.applyMatrix4(object.matrixWorld).applyMatrix4(_projScreenMatrix);
           }
+          if (!viewCulled) {
+            const geometry = objects.update(object);
+            const material = object.material;
 
-          if (Array.isArray(material)) {
-            const groups = geometry.groups;
-
-            for (let i = 0, l = groups.length; i < l; i++) {
-              const group = groups[i];
-              const groupMaterial = material[group.materialIndex];
-
-              if (groupMaterial && groupMaterial.visible) {
-                currentRenderList.push(object, geometry, groupMaterial, groupOrder, _vector4.z, group);
+            if (sortObjects) {
+              if (object.boundingSphere !== undefined) {
+                if (object.boundingSphere === null) object.computeBoundingSphere();
+                _vector4.copy(object.boundingSphere.center);
+              } else {
+                if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+                _vector4.copy(geometry.boundingSphere.center);
               }
+
+              _vector4.applyMatrix4(object.matrixWorld).applyMatrix4(_projScreenMatrix);
             }
-          } else if (material.visible) {
-            currentRenderList.push(object, geometry, material, groupOrder, _vector4.z, null);
+
+            if (Array.isArray(material)) {
+              const groups = geometry.groups;
+
+              for (let i = 0, l = groups.length; i < l; i++) {
+                const group = groups[i];
+                const groupMaterial = material[group.materialIndex];
+
+                if (groupMaterial && groupMaterial.visible) {
+                  currentRenderList.push(object, geometry, groupMaterial, groupOrder, _vector4.z, group);
+                }
+              }
+            } else if (material.visible) {
+              currentRenderList.push(object, geometry, material, groupOrder, _vector4.z, null);
+            }
           }
         }
       }
@@ -1165,7 +1265,6 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     object.onBeforeRender(_this, scene, camera, geometry, material, group);
 
     object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
-    object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
 
     material.onBeforeRender(_this, scene, camera, geometry, object, group);
 
@@ -1531,7 +1630,10 @@ export function createLitRenderer(parameters: LitRendererOptions = {}): LitRende
     // common matrices
 
     p_uniforms.setValue(_gl, "modelViewMatrix", object.modelViewMatrix);
-    p_uniforms.setValue(_gl, "normalMatrix", object.normalMatrix);
+    if (p_uniforms.map.normalMatrix !== undefined) {
+      object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
+      p_uniforms.setValue(_gl, "normalMatrix", object.normalMatrix);
+    }
     p_uniforms.setValue(_gl, "modelMatrix", object.matrixWorld);
 
     // UBOs

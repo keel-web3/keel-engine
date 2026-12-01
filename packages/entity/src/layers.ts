@@ -237,96 +237,233 @@ interface Hit { s: number; t: number; u: number; v: number; w: number; d: number
 class TriGrid {
   private readonly cells = new Map<number, number[]>();
   private readonly stamp: Uint32Array[];
+  private readonly aabb: Float32Array[];
   private tick = 0;
+  private readonly bc: [number, number, number] = [0, 0, 0];
+  private readonly rayStamp: Uint32Array;
+  private readonly rayT: Uint32Array;
+  private readonly rayU: Float64Array;
+  private readonly rayV: Float64Array;
+  private readonly rayW: Float64Array;
+  private readonly rayD: Float64Array;
+  private rayTick = 0;
   readonly meshes: readonly Mesh[];
   readonly cell: number;
-  constructor(meshes: readonly Mesh[], cell: number) {
-    this.meshes = meshes; this.cell = cell;
-    this.stamp = meshes.map((m) => new Uint32Array(m.idx.length / 3));
-    meshes.forEach((m, mi) => {
-      for (let t = 0; t < m.idx.length / 3; t += 1) {
-        let lo0 = Infinity, lo1 = Infinity, lo2 = Infinity, hi0 = -Infinity, hi1 = -Infinity, hi2 = -Infinity;
-        for (let k = 0; k < 3; k += 1) {
-          const o = m.idx[t * 3 + k]! * 3;
-          lo0 = Math.min(lo0, m.pos[o]!); hi0 = Math.max(hi0, m.pos[o]!);
-          lo1 = Math.min(lo1, m.pos[o + 1]!); hi1 = Math.max(hi1, m.pos[o + 1]!);
-          lo2 = Math.min(lo2, m.pos[o + 2]!); hi2 = Math.max(hi2, m.pos[o + 2]!);
+  readonly invCell: number;
+  constructor(meshes: readonly Mesh[], cell: number, include?: (mi: number) => boolean) {
+    this.meshes = meshes; this.cell = cell; this.invCell = 1 / cell;
+    const nm = meshes.length;
+    this.stamp = new Array(nm);
+    this.aabb = new Array(nm);
+    this.rayStamp = new Uint32Array(nm);
+    this.rayT = new Uint32Array(nm);
+    this.rayU = new Float64Array(nm);
+    this.rayV = new Float64Array(nm);
+    this.rayW = new Float64Array(nm);
+    this.rayD = new Float64Array(nm);
+    const inv = this.invCell;
+    for (let mi = 0; mi < nm; mi += 1) {
+      const m = meshes[mi]!;
+      const nt = m.idx.length / 3;
+      this.stamp[mi] = new Uint32Array(nt);
+      if (include && !include(mi)) { this.aabb[mi] = new Float32Array(0); continue; }
+      const box = new Float32Array(nt * 6);
+      this.aabb[mi] = box;
+      const P = m.pos, I = m.idx;
+      for (let t = 0; t < nt; t += 1) {
+        const a = I[t * 3]! * 3, b = I[t * 3 + 1]! * 3, c = I[t * 3 + 2]! * 3;
+        const ax = P[a]!, ay = P[a + 1]!, az = P[a + 2]!;
+        const bx = P[b]!, by = P[b + 1]!, bz = P[b + 2]!;
+        const cx = P[c]!, cy = P[c + 1]!, cz = P[c + 2]!;
+        const lo0 = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+        const hi0 = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+        const lo1 = ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy);
+        const hi1 = ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy);
+        const lo2 = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+        const hi2 = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+        const bo = t * 6;
+        box[bo] = lo0; box[bo + 1] = lo1; box[bo + 2] = lo2;
+        box[bo + 3] = hi0; box[bo + 4] = hi1; box[bo + 5] = hi2;
+        const x0 = this.c(lo0 * inv), x1 = this.c(hi0 * inv);
+        const y0 = this.c(lo1 * inv), y1 = this.c(hi1 * inv);
+        const z0 = this.c(lo2 * inv), z1 = this.c(hi2 * inv);
+        // 51-bit safe integer key (3 x 17-bit signed coords in [-65536, 65535], max 2^51 - 1 < MAX_SAFE_INTEGER)
+        for (let x = x0; x <= x1; x += 1) {
+          const kx = (x + 65536) * 131072;
+          for (let y = y0; y <= y1; y += 1) {
+            const kxy = (kx + (y + 65536)) * 131072;
+            for (let z = z0; z <= z1; z += 1) {
+              const key = kxy + (z + 65536);
+              let list = this.cells.get(key);
+              if (!list) { list = []; this.cells.set(key, list); }
+              list.push(mi, t);
+            }
+          }
         }
-        this.each(lo0, lo1, lo2, hi0, hi1, hi2, (key) => {
-          let list = this.cells.get(key);
-          if (!list) { list = []; this.cells.set(key, list); }
-          list.push(mi, t);
-        });
       }
-    });
+    }
   }
-  private c(x: number): number { return Math.max(-1000000, Math.min(1000000, Math.floor(x / this.cell))); }
-  private each(lx: number, ly: number, lz: number, hx: number, hy: number, hz: number, f: (key: number) => void): void {
-    const x0 = this.c(lx), x1 = this.c(hx), y0 = this.c(ly), y1 = this.c(hy), z0 = this.c(lz), z1 = this.c(hz);
-    for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) for (let z = z0; z <= z1; z += 1) f(((x + 1048576) * 2097152 + (y + 1048576)) * 2097152 + (z + 1048576));
+  private c(scaled: number): number {
+    const v = Math.floor(scaled);
+    return v < -65536 ? -65536 : v > 65535 ? 65535 : v;
   }
-  /** Every triangle in the cells round a box, once each. */
-  private visit(lx: number, ly: number, lz: number, hx: number, hy: number, hz: number, f: (mi: number, t: number) => void): void {
+  /** The closest point within r of (px, py, pz) on the meshes `accept` allows (ties: the earlier mesh, then triangle). */
+  closest(p: readonly number[], r: number, accept: (mi: number) => boolean): Hit | null {
+    const px = p[0]!, py = p[1]!, pz = p[2]!;
+    const inv = this.invCell;
+    const x0 = this.c((px - r) * inv), x1 = this.c((px + r) * inv);
+    const y0 = this.c((py - r) * inv), y1 = this.c((py + r) * inv);
+    const z0 = this.c((pz - r) * inv), z1 = this.c((pz + r) * inv);
     this.tick += 1;
     if (this.tick === 0xffffffff) { for (const s of this.stamp) s.fill(0); this.tick = 1; }
-    const tick = this.tick;
-    this.each(lx, ly, lz, hx, hy, hz, (key) => {
-      const list = this.cells.get(key);
-      if (!list) return;
-      for (let i = 0; i < list.length; i += 2) {
-        const mi = list[i]!, t = list[i + 1]!, st = this.stamp[mi]!;
-        if (st[t] === tick) continue;
-        st[t] = tick;
-        f(mi, t);
+    const tick = this.tick, bc = this.bc, cells = this.cells, stamps = this.stamp, aabbs = this.aabb, meshes = this.meshes;
+    let bestD = r * r, bestS = -1, bestT = 0, bestU = 0, bestV = 0, bestW = 0;
+    for (let x = x0; x <= x1; x += 1) {
+      const kx = (x + 65536) * 131072;
+      for (let y = y0; y <= y1; y += 1) {
+        const kxy = (kx + (y + 65536)) * 131072;
+        for (let z = z0; z <= z1; z += 1) {
+          const list = cells.get(kxy + (z + 65536));
+          if (!list) continue;
+          for (let i = 0, len = list.length; i < len; i += 2) {
+            const mi = list[i]!, t = list[i + 1]!;
+            const st = stamps[mi]!;
+            if (st[t] === tick) continue;
+            st[t] = tick;
+            if (!accept(mi)) continue;
+            const box = aabbs[mi]!, bo = t * 6;
+            const dx = px < box[bo]! ? box[bo]! - px : px > box[bo + 3]! ? px - box[bo + 3]! : 0;
+            const dy = py < box[bo + 1]! ? box[bo + 1]! - py : py > box[bo + 4]! ? py - box[bo + 4]! : 0;
+            const dz = pz < box[bo + 2]! ? box[bo + 2]! - pz : pz > box[bo + 5]! ? pz - box[bo + 5]! : 0;
+            if (dx * dx + dy * dy + dz * dz > bestD) continue;
+            const m = meshes[mi]!, P = m.pos, I = m.idx;
+            const a = I[t * 3]! * 3, b = I[t * 3 + 1]! * 3, c = I[t * 3 + 2]! * 3;
+            closestBary(px, py, pz, P, a, b, c, bc);
+            const u = bc[0], v = bc[1], w = bc[2];
+            const qx = u * P[a]! + v * P[b]! + w * P[c]!;
+            const qy = u * P[a + 1]! + v * P[b + 1]! + w * P[c + 1]!;
+            const qz = u * P[a + 2]! + v * P[b + 2]! + w * P[c + 2]!;
+            const d = (px - qx) * (px - qx) + (py - qy) * (py - qy) + (pz - qz) * (pz - qz);
+            if (d > bestD) continue;
+            if (bestS < 0 || d < bestD || (d === bestD && (mi < bestS || (mi === bestS && t < bestT)))) {
+              bestS = mi; bestT = t; bestU = u; bestV = v; bestW = w; bestD = d;
+            }
+          }
+        }
       }
-    });
-  }
-  /** The closest point within r of p on the meshes `accept` allows (ties: the earlier mesh, then triangle). */
-  closest(p: readonly number[], r: number, accept: (mi: number) => boolean): Hit | null {
-    let best: Hit | null = null;
-    const bc = [0, 0, 0];
-    this.visit(p[0]! - r, p[1]! - r, p[2]! - r, p[0]! + r, p[1]! + r, p[2]! + r, (mi, t) => {
-      if (!accept(mi)) return;
-      const m = this.meshes[mi]!, a = m.idx[t * 3]! * 3, b = m.idx[t * 3 + 1]! * 3, c = m.idx[t * 3 + 2]! * 3;
-      closestBary(p[0]!, p[1]!, p[2]!, m.pos, a, b, c, bc);
-      const qx = bc[0]! * m.pos[a]! + bc[1]! * m.pos[b]! + bc[2]! * m.pos[c]!;
-      const qy = bc[0]! * m.pos[a + 1]! + bc[1]! * m.pos[b + 1]! + bc[2]! * m.pos[c + 1]!;
-      const qz = bc[0]! * m.pos[a + 2]! + bc[1]! * m.pos[b + 2]! + bc[2]! * m.pos[c + 2]!;
-      const d = (p[0]! - qx) ** 2 + (p[1]! - qy) ** 2 + (p[2]! - qz) ** 2;
-      if (d > r * r) return;
-      if (!best || d < best.d || (d === best.d && (mi < best.s || (mi === best.s && t < best.t)))) best = { s: mi, t, u: bc[0]!, v: bc[1]!, w: bc[2]!, d };
-    });
-    return best;
+    }
+    return bestS < 0 ? null : { s: bestS, t: bestT, u: bestU, v: bestV, w: bestW, d: bestD };
   }
   /** Every triangle the segment p .. p + dir * len crosses (either face), nearest first per mesh: f(hit). */
   ray(p: readonly number[], dir: readonly number[], len: number, accept: (mi: number) => boolean, f: (h: Hit) => void): void {
-    const ex = p[0]! + dir[0]! * len, ey = p[1]! + dir[1]! * len, ez = p[2]! + dir[2]! * len;
-    const near = new Map<number, Hit>();
-    this.visit(Math.min(p[0]!, ex), Math.min(p[1]!, ey), Math.min(p[2]!, ez), Math.max(p[0]!, ex), Math.max(p[1]!, ey), Math.max(p[2]!, ez), (mi, t) => {
-      if (!accept(mi)) return;
-      const m = this.meshes[mi]!, P = m.pos, a = m.idx[t * 3]! * 3, b = m.idx[t * 3 + 1]! * 3, c = m.idx[t * 3 + 2]! * 3;
-      // Moller-Trumbore
-      const e1x = P[b]! - P[a]!, e1y = P[b + 1]! - P[a + 1]!, e1z = P[b + 2]! - P[a + 2]!;
-      const e2x = P[c]! - P[a]!, e2y = P[c + 1]! - P[a + 1]!, e2z = P[c + 2]! - P[a + 2]!;
-      const hx = dir[1]! * e2z - dir[2]! * e2y, hy = dir[2]! * e2x - dir[0]! * e2z, hz = dir[0]! * e2y - dir[1]! * e2x;
-      const det = e1x * hx + e1y * hy + e1z * hz;
-      if (det > -1e-14 && det < 1e-14) return;
-      const inv = 1 / det, sx = p[0]! - P[a]!, sy = p[1]! - P[a + 1]!, sz = p[2]! - P[a + 2]!;
-      const u = (sx * hx + sy * hy + sz * hz) * inv;
-      if (u < 0 || u > 1) return;
-      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
-      const v = (dir[0]! * qx + dir[1]! * qy + dir[2]! * qz) * inv;
-      if (v < 0 || u + v > 1) return;
-      const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
-      if (d < 0 || d > len) return;
-      const cur = near.get(mi);
-      if (!cur || d < cur.d || (d === cur.d && t < cur.t)) near.set(mi, { s: mi, t, u: 1 - u - v, v: u, w: v, d });
-    });
-    for (const mi of [...near.keys()].sort((x, y) => x - y)) f(near.get(mi)!);
+    const px = p[0]!, py = p[1]!, pz = p[2]!;
+    const dx = dir[0]!, dy = dir[1]!, dz = dir[2]!;
+    const ex = px + dx * len, ey = py + dy * len, ez = pz + dz * len;
+    const lx = px < ex ? px : ex, hx = px > ex ? px : ex;
+    const ly = py < ey ? py : ey, hy = py > ey ? py : ey;
+    const lz = pz < ez ? pz : ez, hz = pz > ez ? pz : ez;
+    const inv = this.invCell;
+    const x0 = this.c(lx * inv), x1 = this.c(hx * inv);
+    const y0 = this.c(ly * inv), y1 = this.c(hy * inv);
+    const z0 = this.c(lz * inv), z1 = this.c(hz * inv);
+    this.tick += 1;
+    if (this.tick === 0xffffffff) { for (const s of this.stamp) s.fill(0); this.tick = 1; }
+    this.rayTick += 1;
+    if (this.rayTick === 0xffffffff) { this.rayStamp.fill(0); this.rayTick = 1; }
+    const tick = this.tick, rtick = this.rayTick;
+    const cells = this.cells, stamps = this.stamp, aabbs = this.aabb, meshes = this.meshes;
+    const rStamp = this.rayStamp, rT = this.rayT, rU = this.rayU, rV = this.rayV, rW = this.rayW, rD = this.rayD;
+    let hits = 0;
+    for (let x = x0; x <= x1; x += 1) {
+      const kx = (x + 65536) * 131072;
+      for (let y = y0; y <= y1; y += 1) {
+        const kxy = (kx + (y + 65536)) * 131072;
+        for (let z = z0; z <= z1; z += 1) {
+          const list = cells.get(kxy + (z + 65536));
+          if (!list) continue;
+          for (let i = 0, llen = list.length; i < llen; i += 2) {
+            const mi = list[i]!, t = list[i + 1]!;
+            const st = stamps[mi]!;
+            if (st[t] === tick) continue;
+            st[t] = tick;
+            if (!accept(mi)) continue;
+            const box = aabbs[mi]!, bo = t * 6;
+            if (box[bo + 3]! < lx || box[bo]! > hx || box[bo + 4]! < ly || box[bo + 1]! > hy || box[bo + 5]! < lz || box[bo + 2]! > hz) continue;
+            const m = meshes[mi]!, P = m.pos, I = m.idx;
+            const a = I[t * 3]! * 3, b = I[t * 3 + 1]! * 3, c = I[t * 3 + 2]! * 3;
+            // Moller-Trumbore
+            const e1x = P[b]! - P[a]!, e1y = P[b + 1]! - P[a + 1]!, e1z = P[b + 2]! - P[a + 2]!;
+            const e2x = P[c]! - P[a]!, e2y = P[c + 1]! - P[a + 1]!, e2z = P[c + 2]! - P[a + 2]!;
+            const hx2 = dy * e2z - dz * e2y, hy2 = dz * e2x - dx * e2z, hz2 = dx * e2y - dy * e2x;
+            const det = e1x * hx2 + e1y * hy2 + e1z * hz2;
+            if (det > -1e-14 && det < 1e-14) continue;
+            const invDet = 1 / det, sx = px - P[a]!, sy = py - P[a + 1]!, sz = pz - P[a + 2]!;
+            const u = (sx * hx2 + sy * hy2 + sz * hz2) * invDet;
+            if (u < 0 || u > 1) continue;
+            const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+            const v = (dx * qx + dy * qy + dz * qz) * invDet;
+            if (v < 0 || u + v > 1) continue;
+            const d = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+            if (d < 0 || d > len) continue;
+            if (rStamp[mi] !== rtick || d < rD[mi]! || (d === rD[mi]! && t < rT[mi]!)) {
+              if (rStamp[mi] !== rtick) { rStamp[mi] = rtick; hits += 1; }
+              rT[mi] = t; rU[mi] = 1 - u - v; rV[mi] = u; rW[mi] = v; rD[mi] = d;
+            }
+          }
+        }
+      }
+    }
+    if (hits === 0) return;
+    for (let mi = 0, nm = meshes.length; mi < nm; mi += 1) {
+      if (rStamp[mi] === rtick) f({ s: mi, t: rT[mi]!, u: rU[mi]!, v: rV[mi]!, w: rW[mi]!, d: rD[mi]! });
+    }
   }
 }
 
 // ---------------------------------------------------------------- the fit
+
+/** Small allocation-free bone weight accumulator: merges weights by bone id and writes top 4 (ties: lower bone id). */
+class BoneAcc {
+  private bones = new Int32Array(32);
+  private weights = new Float64Array(32);
+  private len = 0;
+  clear(): void { this.len = 0; }
+  add(bone: number, wt: number): void {
+    if (!(wt > 0)) return;
+    const B = this.bones, W = this.weights, n = this.len;
+    for (let i = 0; i < n; i += 1) {
+      if (B[i] === bone) { W[i] = W[i]! + wt; return; }
+    }
+    if (n === B.length) {
+      const nb = new Int32Array(n * 2), nw = new Float64Array(n * 2);
+      nb.set(B); nw.set(W); this.bones = nb; this.weights = nw;
+    }
+    this.bones[n] = bone; this.weights[n] = wt; this.len = n + 1;
+  }
+  writeTop4(outB: Uint16Array, outW: Float32Array, offset: number): void {
+    const n = this.len, B = this.bones, W = this.weights;
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0;
+    let w0 = -1, w1 = -1, w2 = -1, w3 = -1;
+    for (let i = 0; i < n; i += 1) {
+      const bi = B[i]!, wi = W[i]!;
+      if (wi > w0 || (wi === w0 && bi < b0)) {
+        b3 = b2; w3 = w2; b2 = b1; w2 = w1; b1 = b0; w1 = w0; b0 = bi; w0 = wi;
+      } else if (wi > w1 || (wi === w1 && bi < b1)) {
+        b3 = b2; w3 = w2; b2 = b1; w2 = w1; b1 = bi; w1 = wi;
+      } else if (wi > w2 || (wi === w2 && bi < b2)) {
+        b3 = b2; w3 = w2; b2 = bi; w2 = wi;
+      } else if (wi > w3 || (wi === w3 && bi < b3)) {
+        b3 = bi; w3 = wi;
+      }
+    }
+    const s0 = w0 > 0 ? w0 : 0, s1 = w1 > 0 ? w1 : 0, s2 = w2 > 0 ? w2 : 0, s3 = w3 > 0 ? w3 : 0;
+    const sum = s0 + s1 + s2 + s3 || 1;
+    outB[offset] = s0 > 0 ? b0 : 0; outW[offset] = s0 / sum;
+    outB[offset + 1] = s1 > 0 ? b1 : 0; outW[offset + 1] = s1 / sum;
+    outB[offset + 2] = s2 > 0 ? b2 : 0; outW[offset + 2] = s2 / sum;
+    outB[offset + 3] = s3 > 0 ? b3 : 0; outW[offset + 3] = s3 / sum;
+  }
+}
 
 /** Laplacian passes over 4-bone skin weights (each vertex half its own, half its neighbours' mean; top 4, renormalised). */
 function smoothSkin(idx: Uint32Array, bones: Uint16Array, weights: Float32Array, passes: number): void {
@@ -337,19 +474,22 @@ function smoothSkin(idx: Uint32Array, bones: Uint16Array, weights: Float32Array,
     if (!nb[a]!.includes(b)) nb[a]!.push(b);
     if (!nb[b]!.includes(a)) nb[b]!.push(a);
   }
-  const acc = new Map<number, number>();
+  const acc = new BoneAcc();
   for (let p = 0; p < passes; p += 1) {
     const B = bones.slice(), W = weights.slice();
     for (let i = 0; i < n; i += 1) {
       const list = nb[i]!;
-      if (!list.length) continue;
+      const deg = list.length;
+      if (!deg) continue;
       acc.clear();
-      const add = (v: number, f: number) => { for (let j = 0; j < 4; j += 1) { const wt = W[v * 4 + j]! * f; if (wt > 0) acc.set(B[v * 4 + j]!, (acc.get(B[v * 4 + j]!) ?? 0) + wt); } };
-      add(i, 0.5);
-      for (const v of list) add(v, 0.5 / list.length);
-      const top = [...acc.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, 4);
-      const sum = top.reduce((sm, e) => sm + e[1], 0) || 1;
-      for (let j = 0; j < 4; j += 1) { bones[i * 4 + j] = top[j]?.[0] ?? 0; weights[i * 4 + j] = (top[j]?.[1] ?? 0) / sum; }
+      const io = i * 4;
+      for (let j = 0; j < 4; j += 1) { const wt = W[io + j]! * 0.5; if (wt > 0) acc.add(B[io + j]!, wt); }
+      const f = 0.5 / deg;
+      for (let m = 0; m < deg; m += 1) {
+        const vo = list[m]! * 4;
+        for (let j = 0; j < 4; j += 1) { const wt = W[vo + j]! * f; if (wt > 0) acc.add(B[vo + j]!, wt); }
+      }
+      acc.writeTop4(bones, weights, io);
     }
   }
 }
@@ -389,6 +529,86 @@ function surfaceOf(s: LayerSurface, what: string): { pos: Float32Array; nor: Flo
   return { pos, nor, idx, bones, weights };
 }
 
+const FIT_CACHE_MAX = 8;
+const fitCache = new Map<string, LayerFit>();
+
+function hashArrayInto(h: [number, number], a: ArrayLike<number> | undefined): void {
+  if (!a) { h[0] = Math.imul(h[0] ^ 0x55, 0x01000193) >>> 0; return; }
+  const len = a.length;
+  h[0] = Math.imul(h[0] ^ len, 0x01000193) >>> 0;
+  h[1] = Math.imul(h[1] ^ len, 0x5bd1e995) >>> 0;
+  if (ArrayBuffer.isView(a)) {
+    const u32 = new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2);
+    let h1 = h[0], h2 = h[1];
+    for (let i = 0, n = u32.length; i < n; i += 1) {
+      const v = u32[i]!;
+      h1 = Math.imul(h1 ^ v, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ (v >>> 16) ^ (v << 16), 0x5bd1e995) >>> 0;
+    }
+    const rem = new Uint8Array(a.buffer, a.byteOffset + (u32.length << 2), a.byteLength & 3);
+    for (let i = 0; i < rem.length; i += 1) h1 = Math.imul(h1 ^ rem[i]!, 0x01000193) >>> 0;
+    h[0] = h1; h[1] = h2;
+    return;
+  }
+  const f = new Float64Array(1), u = new Uint32Array(f.buffer);
+  let h1 = h[0], h2 = h[1];
+  for (let i = 0; i < len; i += 1) {
+    f[0] = a[i]!;
+    h1 = Math.imul(h1 ^ u[0]!, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ u[1]!, 0x5bd1e995) >>> 0;
+  }
+  h[0] = h1; h[1] = h2;
+}
+
+function hashStrInto(h: [number, number], s: string): void {
+  let h1 = h[0], h2 = h[1];
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x5bd1e995) >>> 0;
+  }
+  h[0] = h1; h[1] = h2;
+}
+
+function fitCacheKey(work: readonly Work[], stack: LayerStack, conform: boolean, smoothPasses: number, reach: number, coverLen: number, facing: number, margin: number, epsilon: number): string {
+  const h: [number, number] = [0x811c9dc5, 0x9e3779b9];
+  hashStrInto(h, stack.names.join("|"));
+  hashArrayInto(h, [conform ? 1 : 0, smoothPasses, reach, coverLen, facing, margin, epsilon]);
+  for (const w of work) {
+    hashStrInto(h, `${w.id}:${w.layer}:${w.order}:${w.opaque ? 1 : 0}:${w.gap}:${w.push ? 1 : 0}:${w.transfer ? 1 : 0}`);
+    hashArrayInto(h, w.pos);
+    hashArrayInto(h, w.nor);
+    hashArrayInto(h, w.idx);
+    hashArrayInto(h, w.bones ?? undefined);
+    hashArrayInto(h, w.weights ?? undefined);
+  }
+  return `${h[0].toString(36)}-${h[1].toString(36)}-${work.length}`;
+}
+
+function cloneLayerFit(fit: LayerFit): LayerFit {
+  return {
+    stack: fit.stack,
+    margin: fit.margin,
+    surfaces: fit.surfaces.map((s) => ({
+      ...s,
+      positions: s.positions.slice(),
+      normals: s.normals.slice(),
+      bones: s.bones ? s.bones.slice() : null,
+      weights: s.weights ? s.weights.slice() : null,
+      indices: s.indices.slice(),
+      triangles: s.triangles.slice(),
+      hidden: s.hidden.slice(),
+      cover: {
+        by: s.cover.by.slice(),
+        surface: s.cover.surface.slice(),
+        tri: s.cover.tri.slice(),
+        bary: s.cover.bary.slice(),
+        side: s.cover.side.slice(),
+      },
+    })),
+  };
+}
+
 /**
  * Fit pieces over a body, layer by layer (stable: pieces on one layer keep their given order and don't push each
  * other). Returns the body and every piece with their pushed positions, transferred skins, drawn triangles and
@@ -418,58 +638,68 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
     if (!transfer && !s.bones) throw new RangeError(`Piece ${p.id}: skin "keep" needs its own bones and weights.`);
     work.push({ id: p.id, layer: p.layer, order, opaque: p.opaque ?? true, gap, push: p.push ?? true, transfer, ...s, pushed: 0, maxPush: 0 });
   }
+  const cacheKey = fitCacheKey(work, stack, conform, smoothPasses, reach, coverLen, facing, margin, epsilon);
+  const cached = fitCache.get(cacheKey);
+  if (cached) {
+    fitCache.delete(cacheKey);
+    fitCache.set(cacheKey, cached);
+    return cloneLayerFit(cached);
+  }
   const meshes = (): Mesh[] => work.map((w, s) => ({ pos: w.pos, idx: w.idx, nor: w.nor, s }));
 
   // ---- 2. ordered push-out and skin transfer, lowest layer first
   const levels = [...new Set(work.slice(1).map((w) => w.order))].sort((x, y) => x - y);
+  const pt: [number, number, number] = [0, 0, 0];
+  const dv: [number, number, number] = [0, 0, 0];
+  const acc = new BoneAcc();
   for (const level of levels) {
-    const grid = new TriGrid(meshes(), reach);
     const below = (mi: number): boolean => work[mi]!.order < level;
+    const grid = new TriGrid(meshes(), reach, below);
     const skinned = (mi: number): boolean => below(mi) && work[mi]!.weights !== null;
     const anySkin = work.some((w, mi) => skinned(mi));
     for (const w of work) {
       if (w.order !== level) continue;
       const n = w.pos.length / 3, orig = w.pos.slice();
       if (w.push) for (let i = 0; i < n; i += 1) {
+        const i3 = i * 3;
         for (let it = 0; it < 2; it += 1) {
-          const p = [w.pos[i * 3]!, w.pos[i * 3 + 1]!, w.pos[i * 3 + 2]!];
-          const h = grid.closest(p, reach, below);
+          pt[0] = w.pos[i3]!; pt[1] = w.pos[i3 + 1]!; pt[2] = w.pos[i3 + 2]!;
+          const h = grid.closest(pt, reach, below);
           if (!h) break;
           const m = work[h.s]!, a = m.idx[h.t * 3]! * 3, bb = m.idx[h.t * 3 + 1]! * 3, c = m.idx[h.t * 3 + 2]! * 3;
           let nx = h.u * m.nor[a]! + h.v * m.nor[bb]! + h.w * m.nor[c]!, ny = h.u * m.nor[a + 1]! + h.v * m.nor[bb + 1]! + h.w * m.nor[c + 1]!, nz = h.u * m.nor[a + 2]! + h.v * m.nor[bb + 2]! + h.w * m.nor[c + 2]!;
           const l = sqrt(nx * nx + ny * ny + nz * nz);
           if (!(l > 0)) break;
           nx /= l; ny /= l; nz /= l;
-          if (w.nor[i * 3]! * nx + w.nor[i * 3 + 1]! * ny + w.nor[i * 3 + 2]! * nz < facing) break;
+          if (w.nor[i3]! * nx + w.nor[i3 + 1]! * ny + w.nor[i3 + 2]! * nz < facing) break;
           const qx = h.u * m.pos[a]! + h.v * m.pos[bb]! + h.w * m.pos[c]!, qy = h.u * m.pos[a + 1]! + h.v * m.pos[bb + 1]! + h.w * m.pos[c + 1]!, qz = h.u * m.pos[a + 2]! + h.v * m.pos[bb + 2]! + h.w * m.pos[c + 2]!;
-          const need = w.gap - ((p[0]! - qx) * nx + (p[1]! - qy) * ny + (p[2]! - qz) * nz);
+          const need = w.gap - ((pt[0] - qx) * nx + (pt[1] - qy) * ny + (pt[2] - qz) * nz);
           if (!(need > 1e-7)) break;
-          w.pos[i * 3] = p[0]! + nx * need; w.pos[i * 3 + 1] = p[1]! + ny * need; w.pos[i * 3 + 2] = p[2]! + nz * need;
+          w.pos[i3] = pt[0] + nx * need; w.pos[i3 + 1] = pt[1] + ny * need; w.pos[i3 + 2] = pt[2] + nz * need;
         }
-        const dx = w.pos[i * 3]! - orig[i * 3]!, dy = w.pos[i * 3 + 1]! - orig[i * 3 + 1]!, dz = w.pos[i * 3 + 2]! - orig[i * 3 + 2]!;
+        const dx = w.pos[i3]! - orig[i3]!, dy = w.pos[i3 + 1]! - orig[i3 + 1]!, dz = w.pos[i3 + 2]! - orig[i3 + 2]!;
         const moved = sqrt(dx * dx + dy * dy + dz * dz);
         if (moved > 0) { w.pushed += 1; w.maxPush = Math.max(w.maxPush, moved); }
       }
       if (!w.transfer || !anySkin) continue;
       const bones = new Uint16Array(n * 4), weights = new Float32Array(n * 4);
-      const acc = new Map<number, number>();
       for (let i = 0; i < n; i += 1) {
-        const p = [w.pos[i * 3]!, w.pos[i * 3 + 1]!, w.pos[i * 3 + 2]!];
+        pt[0] = w.pos[i * 3]!; pt[1] = w.pos[i * 3 + 1]!; pt[2] = w.pos[i * 3 + 2]!;
         let h: Hit | null = null;
-        for (let r = reach; !h && r <= reach * 8; r *= 2) h = grid.closest(p, r, skinned);
+        for (let r = reach; !h && r <= reach * 8; r *= 2) h = grid.closest(pt, r, skinned);
         if (!h) {
           if (w.bones && w.weights) { bones.set(w.bones.subarray(i * 4, i * 4 + 4), i * 4); weights.set(w.weights.subarray(i * 4, i * 4 + 4), i * 4); continue; }
           throw new RangeError(`Piece ${w.id}: vertex ${i} has no skinned surface below it within ${reach * 8} m to take its weights from.`);
         }
-        const m = work[h.s]!, vs = [m.idx[h.t * 3]!, m.idx[h.t * 3 + 1]!, m.idx[h.t * 3 + 2]!], bw = [h.u, h.v, h.w];
+        const m = work[h.s]!, v0 = m.idx[h.t * 3]! * 4, v1 = m.idx[h.t * 3 + 1]! * 4, v2 = m.idx[h.t * 3 + 2]! * 4;
+        const mW = m.weights!, mB = m.bones!;
         acc.clear();
-        for (let k = 0; k < 3; k += 1) for (let j = 0; j < 4; j += 1) {
-          const wt = m.weights![vs[k]! * 4 + j]! * bw[k]!;
-          if (wt > 0) { const bone = m.bones![vs[k]! * 4 + j]!; acc.set(bone, (acc.get(bone) ?? 0) + wt); }
+        for (let j = 0; j < 4; j += 1) {
+          const wt0 = mW[v0 + j]! * h.u; if (wt0 > 0) acc.add(mB[v0 + j]!, wt0);
+          const wt1 = mW[v1 + j]! * h.v; if (wt1 > 0) acc.add(mB[v1 + j]!, wt1);
+          const wt2 = mW[v2 + j]! * h.w; if (wt2 > 0) acc.add(mB[v2 + j]!, wt2);
         }
-        const top = [...acc.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, 4);
-        const sum = top.reduce((s, e) => s + e[1], 0) || 1;
-        top.forEach(([bone, wt], j) => { bones[i * 4 + j] = bone; weights[i * 4 + j] = wt / sum; });
+        acc.writeTop4(bones, weights, i * 4);
       }
       smoothSkin(w.idx, bones, weights, smoothPasses);
       w.bones = bones; w.weights = weights;
@@ -477,16 +707,21 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
   }
 
   // ---- 1. what covers what: from each vertex out along its normal, the first triangle of each higher layer
-  const grid = new TriGrid(meshes(), coverLen);
+  const minOrder = work.reduce((lo, w) => Math.min(lo, w.order), Infinity);
+  const grid = new TriGrid(meshes(), coverLen, (mi) => work[mi]!.order > minOrder);
   const covers = work.map((w, si) => {
     const n = w.pos.length / 3;
     const by = new Uint32Array(n), surface = new Int16Array(n).fill(-1), tri = new Uint32Array(n), bary = new Float32Array(n * 3), side = new Int8Array(n);
     const opaqueBy = new Uint8Array(n), under: (Hit | null)[] = new Array<Hit | null>(n).fill(null);
+    const hasHigher = work.some((o, mi) => mi !== si && o.order > w.order);
+    if (!hasHigher) return { by, surface, tri, bary, side, opaqueBy, under, conformed: 0 };
     const higher = (mi: number): boolean => mi !== si && work[mi]!.order > w.order;
     for (let i = 0; i < n; i += 1) {
-      const p = [w.pos[i * 3]!, w.pos[i * 3 + 1]!, w.pos[i * 3 + 2]!], d = [w.nor[i * 3]!, w.nor[i * 3 + 1]!, w.nor[i * 3 + 2]!];
+      const i3 = i * 3;
+      pt[0] = w.pos[i3]!; pt[1] = w.pos[i3 + 1]!; pt[2] = w.pos[i3 + 2]!;
+      dv[0] = w.nor[i3]!; dv[1] = w.nor[i3 + 1]!; dv[2] = w.nor[i3 + 2]!;
       let nearest: Hit | null = null, opaque: Hit | null = null;
-      grid.ray(p, d, coverLen, higher, (h) => {
+      grid.ray(pt, dv, coverLen, higher, (h) => {
         by[i] = by[i]! | (1 << h.s);
         if (!nearest || h.d < nearest.d) nearest = h;
         if (work[h.s]!.opaque) { opaqueBy[i] = 1; if (!opaque || h.d < opaque.d) opaque = h; }
@@ -495,17 +730,17 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
       const h = nearest as Hit | null;
       if (!h) continue;
       const m = work[h.s]!, a = m.idx[h.t * 3]! * 3, bb = m.idx[h.t * 3 + 1]! * 3, c = m.idx[h.t * 3 + 2]! * 3;
-      surface[i] = h.s; tri[i] = h.t; bary[i * 3] = h.u; bary[i * 3 + 1] = h.v; bary[i * 3 + 2] = h.w;
-      const e1 = [m.pos[bb]! - m.pos[a]!, m.pos[bb + 1]! - m.pos[a + 1]!, m.pos[bb + 2]! - m.pos[a + 2]!], e2 = [m.pos[c]! - m.pos[a]!, m.pos[c + 1]! - m.pos[a + 1]!, m.pos[c + 2]! - m.pos[a + 2]!];
-      const fn = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!];
+      surface[i] = h.s; tri[i] = h.t; bary[i3] = h.u; bary[i3 + 1] = h.v; bary[i3 + 2] = h.w;
+      const e1x = m.pos[bb]! - m.pos[a]!, e1y = m.pos[bb + 1]! - m.pos[a + 1]!, e1z = m.pos[bb + 2]! - m.pos[a + 2]!;
+      const e2x = m.pos[c]! - m.pos[a]!, e2y = m.pos[c + 1]! - m.pos[a + 1]!, e2z = m.pos[c + 2]! - m.pos[a + 2]!;
+      const fnx = e1y * e2z - e1z * e2y, fny = e1z * e2x - e1x * e2z, fnz = e1x * e2y - e1y * e2x;
       // the vertex is h.d back along d from the hit: its side of the triangle is -sign(d . n)
-      side[i] = d[0]! * fn[0]! + d[1]! * fn[1]! + d[2]! * fn[2]! > 0 ? -1 : 1;
+      side[i] = dv[0] * fnx + dv[1] * fny + dv[2] * fnz > 0 ? -1 : 1;
     }
     return { by, surface, tri, bary, side, opaqueBy, under, conformed: 0 };
   });
   // ---- conform: from the top layer down, a covered skinned vertex takes the skin of the opaque piece over it
   if (conform) {
-    const acc = new Map<number, number>();
     for (const si of work.map((_, k) => k).sort((x, y) => work[y]!.order - work[x]!.order || x - y)) {
       const w = work[si]!, cv = covers[si]!;
       if (!w.bones || !w.weights) continue;
@@ -514,14 +749,14 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
         const m = h ? work[h.s]! : null;
         if (!h || !m || !m.bones || !m.weights) continue;
         acc.clear();
-        const vs = [m.idx[h.t * 3]!, m.idx[h.t * 3 + 1]!, m.idx[h.t * 3 + 2]!], bw = [h.u, h.v, h.w];
-        for (let k = 0; k < 3; k += 1) for (let j = 0; j < 4; j += 1) {
-          const wt = m.weights[vs[k]! * 4 + j]! * bw[k]!;
-          if (wt > 0) { const bone = m.bones[vs[k]! * 4 + j]!; acc.set(bone, (acc.get(bone) ?? 0) + wt); }
+        const v0 = m.idx[h.t * 3]! * 4, v1 = m.idx[h.t * 3 + 1]! * 4, v2 = m.idx[h.t * 3 + 2]! * 4;
+        const mW = m.weights, mB = m.bones;
+        for (let j = 0; j < 4; j += 1) {
+          const wt0 = mW[v0 + j]! * h.u; if (wt0 > 0) acc.add(mB[v0 + j]!, wt0);
+          const wt1 = mW[v1 + j]! * h.v; if (wt1 > 0) acc.add(mB[v1 + j]!, wt1);
+          const wt2 = mW[v2 + j]! * h.w; if (wt2 > 0) acc.add(mB[v2 + j]!, wt2);
         }
-        const top = [...acc.entries()].sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, 4);
-        const sum = top.reduce((sm, e) => sm + e[1], 0) || 1;
-        for (let j = 0; j < 4; j += 1) { w.bones[i * 4 + j] = top[j]?.[0] ?? 0; w.weights[i * 4 + j] = (top[j]?.[1] ?? 0) / sum; }
+        acc.writeTop4(w.bones, w.weights, i * 4);
         cv.conformed += 1;
       }
     }
@@ -549,7 +784,13 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
       conformed, bias: layerBias(w.order, epsilon), opaque: w.opaque,
     };
   });
-  return { stack, surfaces, margin };
+  const result: LayerFit = { stack, surfaces, margin };
+  if (fitCache.size >= FIT_CACHE_MAX) {
+    const oldest = fitCache.keys().next().value;
+    if (oldest !== undefined) fitCache.delete(oldest);
+  }
+  fitCache.set(cacheKey, cloneLayerFit(result));
+  return result;
 }
 
 /**

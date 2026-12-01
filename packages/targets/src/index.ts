@@ -85,3 +85,6 @@ export function resolveTarget(age: Age, device: Device): TargetPlan {
     reduced: (Object.keys(q) as (keyof Quality)[]).filter((k) => q[k] !== a[k]),
   };
 }
+
+export { PIPELINE_PROFILES, detectDeviceClass, planDevicePipeline, readRuntimeEnvironment } from "./profile.ts";
+export type { DeviceClass, DeviceEnvironment, PipelineProfile, ShaderPrecision } from "./profile.ts";
