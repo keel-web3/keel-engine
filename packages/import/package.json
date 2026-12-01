@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./asset-compiler": "./src/asset-compiler.ts",
+    "./asset-buffer-codec": "./src/asset-buffer-codec.ts",
     "./native-asset-compiler": "./src/asset-compiler-v6.ts",
     "./native-asset-compiler-v3": "./src/asset-compiler-v3.ts",
     "./native-asset-compiler-v2": "./src/asset-compiler-v2.ts",
