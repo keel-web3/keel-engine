@@ -18,6 +18,7 @@ import { Attribute } from "../core/Attribute.ts";
 import { Geometry } from "../core/Geometry.ts";
 import { createResourcePool } from "../core/Pool.ts";
 import type { ResourcePoolStats } from "../core/Pool.ts";
+import { runSync, stepPacer } from "../core/TimeSlice.ts";
 
 type V3 = [number, number, number];
 
@@ -219,6 +220,12 @@ function outside(poly: Poly, self: number, other: Cell, oi: number, hit: { throu
 
 /** Build a set recipe into one watertight Geometry per group (see the file's header). Throws on a bad recipe. */
 export function buildSet(recipe: SetRecipe): SetBuild {
+  return runSync(buildSetSteps(recipe));
+}
+
+/** buildSet as steps: it yields every few ms of work (runSliced spreads it across frames); the same result as buildSet. */
+export function* buildSetSteps(recipe: SetRecipe): Generator<string, SetBuild, void> {
+  const due = stepPacer(3, 8);
   const ids = new Map<string, number>();
   recipe.pieces.forEach((p, i) => { if (ids.has(p.id)) throw new Error(`set "${recipe.name}": two pieces are "${p.id}"`); ids.set(p.id, i); });
   const portals = new Set<string>();
@@ -227,7 +234,7 @@ export function buildSet(recipe: SetRecipe): SetBuild {
     portals.add([h, p].sort().join("\u0000"));
   }
   const cells: Cell[] = [];
-  recipe.pieces.forEach((p, i) => cells.push(...cellsOf(p, i, cells.length)));
+  for (let i = 0; i < recipe.pieces.length; i++) { cells.push(...cellsOf(recipe.pieces[i]!, i, cells.length)); if (due()) yield "set cells"; }
 
   // a coarse grid over the cells' boxes, for "which cells could touch this polygon"
   const G = 8, grid = new Map<string, number[]>();
@@ -245,7 +252,9 @@ export function buildSet(recipe: SetRecipe): SetBuild {
 
   const overlaps = new Set<string>();
   const kept: Poly[] = [], openFaces: Poly[] = [];
-  cells.forEach((c, ci) => {
+  for (let ci = 0; ci < cells.length; ci++) {
+    const c = cells[ci]!;
+    if (due()) yield "set cut";
     for (const face of c.faces) {
       const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
       for (const q of face.p) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[k]!); hi[k] = Math.max(hi[k]!, q[k]!); }
@@ -268,7 +277,7 @@ export function buildSet(recipe: SetRecipe): SetBuild {
       }
       for (const part of parts) (face.open ? openFaces : kept).push(part);
     }
-  });
+  }
   for (const o of overlaps) if (!portals.has(o)) throw new Error(`set "${recipe.name}": "${o.split("\u0000").join("\" and \"")}" overlap or touch with no portal between them`);
   for (const p of portals) if (!overlaps.has(p)) throw new Error(`set "${recipe.name}": the portal between "${p.split("\u0000").join("\" and \"")}" does not open: the piece does not reach into its host`);
 
@@ -283,13 +292,16 @@ export function buildSet(recipe: SetRecipe): SetBuild {
     const i = wpos.length; wpos.push(q); const k = wkey(q); (wgrid.get(k) ?? wgrid.set(k, []).get(k)!).push(i);
     return i;
   };
-  const polys = kept.map((p) => {
+  yield "set weld";
+  const polys: { src: Poly; v: number[] }[] = [];
+  for (const p of kept) {
+    if (due()) yield "set weld";
     let r = 0; // start at the face's first corner (or what stands in for it)
     p.src.forEach((x, k) => { if (x < p.src[r]!) r = k; });
     const rot = <T>(l: T[]) => [...l.slice(r), ...l.slice(0, r)];
     const q = { ...p, p: rot(p.p), a: rot(p.a), src: rot(p.src) };
-    return { src: q, v: q.p.map(weld) };
-  });
+    polys.push({ src: q, v: q.p.map(weld) });
+  }
   const openPolys = openFaces.map((p) => ({ src: p, v: p.p.map(weld) }));
   // vertices by a 1 m grid, to find the ones lying on an edge
   const VG = 1, vgrid = new Map<string, number[]>();
@@ -311,7 +323,9 @@ export function buildSet(recipe: SetRecipe): SetBuild {
 
   const out = new Map<string, { pos: number[]; nor: number[]; att: number[]; idx: number[] }>();
   const tri: [number, number, number][] = []; // welded ids, for the seam check
+  yield "set conform";
   for (const { src, v } of polys) {
+    if (due()) yield "set conform";
     const ring: { i: number; a: Attr }[] = [];
     v.forEach((vi, k) => {
       const k1 = (k + 1) % v.length;
@@ -334,6 +348,7 @@ export function buildSet(recipe: SetRecipe): SetBuild {
   }
 
   // ---- every seam closed: an edge used by one triangle must lie on a declared opening
+  yield "set seams";
   const uses = new Map<string, { n: number; a: number; b: number }>();
   for (const t of tri) for (let k = 0; k < 3; k++) {
     const a = t[k]!, b = t[(k + 1) % 3]!, key = a < b ? `${a}:${b}` : `${b}:${a}`;
@@ -347,6 +362,7 @@ export function buildSet(recipe: SetRecipe): SetBuild {
   let seams = 0, first = "";
   for (const u of uses.values()) {
     if (u.n === 2) continue;
+    if (due()) yield "set seams";
     const pa = wpos[u.a], pb = wpos[u.b];
     if (u.n === 1 && pa && pb && onOpening(lerp3(pa, pb, 0.5))) continue;
     seams++;
@@ -354,6 +370,7 @@ export function buildSet(recipe: SetRecipe): SetBuild {
   }
   if (seams) throw new Error(`set "${recipe.name}": ${seams} seam${seams > 1 ? "s" : ""} not closed, the first ${first}`);
 
+  yield "set geometry";
   const groups: Record<string, Geometry> = {};
   let triangles = 0;
   for (const [g, o] of out) {
@@ -373,6 +390,8 @@ export function buildSet(recipe: SetRecipe): SetBuild {
 export interface SetLoader {
   /** The set built for `key` (a scene, a seed): built on first use, shared after. `recipe` may be a thunk (decode lazily). */
   acquire(key: string, recipe: SetRecipe | (() => SetRecipe)): SetBuild;
+  /** acquire as steps (the build sliced across frames by runSliced); the same set, shared the same way. */
+  acquireSteps(key: string, recipe: SetRecipe | (() => SetRecipe)): Generator<string, SetBuild, void>;
   /** Keep `key` built across scene swaps and revisits, whatever its users release. */
   persist(key: string): void;
   /** One user done with `key`: disposed when the last lets go (unless persisted). */
@@ -387,6 +406,13 @@ export function createSetLoader(): SetLoader {
   const pool = createResourcePool<SetBuild>((b) => { for (const g of Object.values(b.groups)) g.dispose(); });
   return {
     acquire: (key, recipe) => pool.acquire(key, () => buildSet(typeof recipe === "function" ? recipe() : recipe)),
+    *acquireSteps(key, recipe) {
+      if (pool.has(key)) return pool.acquire(key, () => { throw new Error("unreachable"); });
+      const r = typeof recipe === "function" ? recipe() : recipe;
+      yield "set recipe";
+      const built = yield* buildSetSteps(r);
+      return pool.acquire(key, () => built); // (one that a caller built meanwhile wins; this one is dropped unused)
+    },
     persist: (key) => pool.pin(key),
     release: (key) => pool.release(key),
     dispose: () => pool.clear(),

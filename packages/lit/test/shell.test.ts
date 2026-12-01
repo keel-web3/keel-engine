@@ -1,7 +1,7 @@
 // Interior sets (src/geometry/shell.ts): open edges, the watertight set builder, the set loader.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Attribute, Geometry, buildSet, createSetLoader, openEdges } from "../src/index.ts";
+import { Attribute, Geometry, buildSet, buildSetSteps, createSetLoader, openEdges, runSync } from "../src/index.ts";
 
 /** Quads (four corners each, counter-clockwise from the front) as one indexed geometry, each with its own vertices. */
 function quads(list: number[][][]): Geometry {
@@ -119,4 +119,17 @@ test("createSetLoader: builds once per key, shares, persists, disposes", () => {
   assert.equal(builds, 2);
   loader.dispose();
   assert.notEqual(loader.acquire("scene-1", recipe), a);
+});
+
+test("buildSetSteps / acquireSteps: the same set as buildSet / acquire, shared with it", () => {
+  const room = { kind: "room", id: "hall", group: "hall", min: [5, 0, -30], max: [20, 3, -14] } as const;
+  const bore = { kind: "sweep", id: "bore", group: "tube", left: [[3, -21], [6, -21]], right: [[3, -23], [6, -23]], floor: 0, height: 2.5 } as const;
+  const recipe = { name: "x", pieces: [TUBE, room, bore], portals: [["tube", "bore"], ["hall", "bore"]] } as const;
+  const a = buildSet(recipe as any), b = runSync(buildSetSteps(recipe as any));
+  assert.deepEqual(b.report, a.report);
+  for (const g of Object.keys(a.groups)) for (const k of ["position", "normal", "aShell"]) assert.deepEqual(Array.from(b.groups[g]!.attributes[k]!.array as Float32Array), Array.from(a.groups[g]!.attributes[k]!.array as Float32Array));
+  const loader = createSetLoader();
+  const s = runSync(loader.acquireSteps("k", () => recipe as any));
+  assert.equal(loader.acquire("k", () => { throw new Error("built twice"); }), s);
+  assert.equal(runSync(loader.acquireSteps("k", () => { throw new Error("built twice"); })), s);
 });
