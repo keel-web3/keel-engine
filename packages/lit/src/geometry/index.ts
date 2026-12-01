@@ -51,7 +51,4 @@ export { earcut, earcutDeviation, Earcut } from "./earcut.ts";
 
 // ---- interior sets: corridors, rooms and portals built watertight (KEEL's own), the set loader, open edges
 export { buildSet, createSetLoader, openEdges } from "./shell.ts";
-// deprecated: until SKYWAY stops importing them
-export { sealSeams, hullBox } from "./shell-legacy.ts";
-export type { SealOptions, HullFace, HullHole } from "./shell-legacy.ts";
 export type { OpenEdge, SetBuild, SetFace, SetLoader, SetPiece, SetPrism, SetRecipe, SetReport, SetRoom, SetSweep } from "./shell.ts";
