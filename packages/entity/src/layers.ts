@@ -678,10 +678,11 @@ export function* fitLayersSteps(body: LayerSurface, pieces: readonly GarmentPiec
     const anySkin = work.some((w, mi) => skinned(mi));
     for (const w of work) {
       if (w.order !== level) continue;
-      const n = w.pos.length / 3, orig = w.pos.slice();
+      const n = w.pos.length / 3;
       if (w.push) for (let i = 0; i < n; i += 1) {
         if (due()) yield "fit layers";
         const i3 = i * 3;
+        const ox = w.pos[i3]!, oy = w.pos[i3 + 1]!, oz = w.pos[i3 + 2]!;
         for (let it = 0; it < 2; it += 1) {
           pt[0] = w.pos[i3]!; pt[1] = w.pos[i3 + 1]!; pt[2] = w.pos[i3 + 2]!;
           const h = grid.closest(pt, reach, below);
@@ -697,7 +698,7 @@ export function* fitLayersSteps(body: LayerSurface, pieces: readonly GarmentPiec
           if (!(need > 1e-7)) break;
           w.pos[i3] = pt[0] + nx * need; w.pos[i3 + 1] = pt[1] + ny * need; w.pos[i3 + 2] = pt[2] + nz * need;
         }
-        const dx = w.pos[i3]! - orig[i3]!, dy = w.pos[i3 + 1]! - orig[i3 + 1]!, dz = w.pos[i3 + 2]! - orig[i3 + 2]!;
+        const dx = w.pos[i3]! - ox, dy = w.pos[i3 + 1]! - oy, dz = w.pos[i3 + 2]! - oz;
         const moved = sqrt(dx * dx + dy * dy + dz * dz);
         if (moved > 0) { w.pushed += 1; w.maxPush = Math.max(w.maxPush, moved); }
       }
