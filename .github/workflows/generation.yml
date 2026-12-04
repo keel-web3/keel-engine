@@ -1,5 +1,6 @@
 name: generation
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ["native/**", "packages/shapes/**", "packages/plugins/**", "tools/*world*.mjs", "tools/test-shape-targets.mjs", ".github/workflows/generation.yml"]
