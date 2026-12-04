@@ -13,3 +13,6 @@ packages/*/tools/dist/
 
 # Rust build output (zk proofs)
 zk/**/target/
+
+# Local native and WebAssembly builds
+/native/build/

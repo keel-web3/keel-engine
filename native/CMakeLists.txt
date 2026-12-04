@@ -1,0 +1,33 @@
+# Headless KEEL generation libraries shared by the CLI, native games and WebAssembly.
+cmake_minimum_required(VERSION 3.20)
+project(keel_native VERSION 0.1.0 LANGUAGES C CXX)
+option(KEEL_BUILD_TESTS "Build generation tests" ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Bit-exact floating point everywhere, not just in keel: a fused multiply-add rounds once instead of twice, and the TypeScript
+# engine (and the golden vectors) never fuse. This must hold for every translation unit that inlines keel headers.
+if(MSVC)
+  add_compile_options(/fp:precise /utf-8)
+else()
+  add_compile_options(-ffp-contract=off -fno-fast-math)
+endif()
+# KEEL's JSON reader throws, and WebAssembly builds turn exceptions off unless asked.
+if(EMSCRIPTEN)
+  add_compile_options(-fexceptions)
+  add_link_options(-fexceptions)
+endif()
+
+if(KEEL_BUILD_TESTS)
+  enable_testing()
+endif()
+add_subdirectory(keel)
+add_subdirectory(exact)
+add_library(keel_media STATIC media/src/png.cpp)
+target_include_directories(keel_media PUBLIC media/include)
+add_library(keel_platform INTERFACE)
+target_include_directories(keel_platform INTERFACE platform/include)
+add_subdirectory(generate)

@@ -1,0 +1,5 @@
+{"chair.seat.art.level[full]", "d94f4dc169cd6383ae65cda9c8232242394675d153adcc22e3681342aa7b1010"},
+{"chair.seat.art.level[low]", "d94f4dc169cd6383ae65cda9c8232242394675d153adcc22e3681342aa7b1010"},
+{"chair.seat.art.level[sprite]", "220d533cc849c632a62094c7c049041e13a04e4dc3fa6b241f49887f3fde01e0"},
+{"chair.seat.art.level[tiles]", "cf49f35e2fcf2b84067acece050c1933970cd22f7a10313c80727c36c5c62ce1"},
+{"chair.art.level[low]", "905cb4fe61a03a45843c2bad3459602a31e4d14d489379c9b97990fd9e18a79f"},
