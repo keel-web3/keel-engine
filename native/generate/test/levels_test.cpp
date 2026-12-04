@@ -1,4 +1,5 @@
 // `file` and `derive` level sources, on a small .glb built here: two named nodes, one with a parent and a transform, and one unnamed mesh.
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <random>
