@@ -91,6 +91,21 @@ shapes::Mesh build_shape(const json::Value& source, double detail) {
   return generate_mesh(parse_shape(source), detail);
 }
 
+BakedShape bake_shape(const json::Value& source, ShapeOutputs outputs, double detail, std::string_view view, int size) {
+  if (outputs != ShapeOutputs::glb) {
+    if (size < 1 || size > 1024) throw std::invalid_argument("invalid PNG size");
+    view_count(view);
+  }
+  const auto node = parse_shape(source);
+  auto mesh = generate_mesh(node, detail);
+  if (mesh.indices.empty()) throw std::invalid_argument("the shape has no triangles at this detail");
+  BakedShape result{{}, {}, mesh.indices.size() / 3};
+  if (outputs != ShapeOutputs::png)
+    result.glb = mesh_glb(mesh, node.op == shapes::Op::none ? node.shape : source["op"].as_string());
+  if (outputs != ShapeOutputs::glb) result.png = mesh_png(std::move(mesh), view, size);
+  return result;
+}
+
 std::string add_shape_source(Engine& engine, const json::Value& source) {
   const auto definition = source.is_string() ? json::Value(json::Object{{"shape", source}}) : source;
   const auto node = std::make_shared<const shapes::Node>(parse_shape(definition));

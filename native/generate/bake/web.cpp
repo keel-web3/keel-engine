@@ -25,10 +25,30 @@ keel::shapes::Mesh input_mesh(const val& mesh) {
           convertJSArrayToNumberVector<std::uint32_t>(mesh["indices"])};
 }
 
+int png_size(double size) {
+  if (!(size >= 1 && size <= 1024 && size == std::trunc(size))) throw std::invalid_argument("invalid PNG size");
+  return static_cast<int>(size);
+}
+
+keel::json::Value shape_source(const val& node) {
+  return keel::json::parse(val::global("JSON").call<std::string>("stringify", node));
+}
+
+val bake_shape(val node, double detail, const std::string& view, double size) {
+  return checked([&] {
+    const auto bake = keel::generate::bake_shape(shape_source(node), keel::generate::ShapeOutputs::glb_and_png,
+                                                  detail, view, png_size(size));
+    val result = val::object();
+    result.set("glb", copy_array(bake.glb));
+    result.set("png", copy_array(bake.png));
+    result.set("triangles", static_cast<double>(bake.triangles));
+    return result;
+  });
+}
+
 val mesh_shape(val node, double detail) {
   return checked([&] {
-    const auto source = keel::json::parse(val::global("JSON").call<std::string>("stringify", node));
-    const auto mesh = keel::generate::build_shape(source, detail);
+    const auto mesh = keel::generate::build_shape(shape_source(node), detail);
     val result = val::object();
     result.set("positions", copy_array(mesh.positions));
     result.set("normals", copy_array(mesh.normals));
@@ -42,13 +62,13 @@ val mesh_glb(val mesh, const std::string& name) {
 
 val mesh_png(val mesh, const std::string& view, double size) {
   return checked([&] {
-    if (!(size >= 1 && size <= 1024 && size == std::trunc(size))) throw std::invalid_argument("invalid PNG size");
-    return copy_array(keel::generate::mesh_png(input_mesh(mesh), view, static_cast<int>(size)));
+    return copy_array(keel::generate::mesh_png(input_mesh(mesh), view, png_size(size)));
   });
 }
 }  // namespace
 
 EMSCRIPTEN_BINDINGS(keel_shape_modeling) {
+  emscripten::function("bakeShape", &bake_shape);
   emscripten::function("meshShape", &mesh_shape);
   emscripten::function("meshGlb", &mesh_glb);
   emscripten::function("meshPng", &mesh_png);
