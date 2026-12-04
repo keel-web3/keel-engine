@@ -45,6 +45,12 @@ CASE("shape_bake.capture_and_media_png_match_the_original_stored_blocks") {
   }
 });
 
+CASE("shape_bake.turntable_preserves_transparent_rows_and_resets_each_view") {
+  const auto node = json::parse(R"({"op":"union","parts":[{"shape":"box","scale":0.5,"at":[0.35,0.15,-0.1]},{"shape":"cone","scale":0.7,"at":[-0.3,-0.2,0.25]}]})");
+  const auto png = mesh_png(build_shape(node), "four", 32);
+  REQUIRE(sha256_hex(png) == "49e9281566189323821923c2c8fa5a9e4243c534170681012763286e32720271");
+});
+
 CASE("shape_bake.portable_mesh_matches_live_shape_and_preserves_normal_accessor") {
   const auto node = json::parse(R"({"op":"cut","parts":[{"shape":"gear","params":{"teeth":8}},{"shape":"cylinder","params":{"radius":0.1}}]})");
   const auto mesh = build_shape(node, 1);

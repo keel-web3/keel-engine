@@ -96,6 +96,20 @@ test("readers with different cursors see the right edits through the history bou
   assert.deepEqual(await h.reader.updates(66), { revision: 67, changes: [change(67)] });
 });
 
+test("shutdown releases an update request still awaiting authorization", async (t) => {
+  const entered = Promise.withResolvers(), permit = Promise.withResolvers();
+  const api = await openWorldApi({ authorize() { entered.resolve(); return permit.promise; } });
+  const server = createServer(api.handle);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); });
+  const reading = fetch("http://127.0.0.1:" + server.address().port + "/keel/updates?after=0",
+    { signal: AbortSignal.timeout(5000) });
+  await entered.promise;
+  await api.close();
+  permit.resolve(true);
+  assert.equal((await reading).status, 503);
+});
+
 test("SQLite commits changed keys and the revision together, then restores them on restart", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "keel-world-db-"));
   const db = join(dir, "world.sqlite");
