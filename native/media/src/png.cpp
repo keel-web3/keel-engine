@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "../include/keel/media.hpp"
+#include "rgba_png.hpp"
 
 namespace keel::media {
 
@@ -162,27 +163,7 @@ bool inflate_raw(const uint8_t* src, std::size_t size, std::vector<uint8_t>& out
   return false;
 }
 
-uint32_t crc32(const uint8_t* data, std::size_t size, uint32_t crc = 0xffffffffu) {
-  for (std::size_t i = 0; i < size; i += 1) {
-    crc ^= data[i];
-    for (int k = 0; k < 8; k += 1) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-  }
-  return crc;
-}
-
 uint32_t be32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]); }
-
-void put32(std::vector<uint8_t>& out, uint32_t v) {
-  for (int s = 24; s >= 0; s -= 8) out.push_back(uint8_t(v >> s));
-}
-
-void chunk(std::vector<uint8_t>& out, const char* type, const std::vector<uint8_t>& body) {
-  put32(out, uint32_t(body.size()));
-  std::size_t at = out.size();
-  out.insert(out.end(), type, type + 4);
-  out.insert(out.end(), body.begin(), body.end());
-  put32(out, ~crc32(out.data() + at, out.size() - at));
-}
 
 int paeth(int a, int b, int c) {
   int p = a + b - c, pa = p > a ? p - a : a - p, pb = p > b ? p - b : b - p, pc = p > c ? p - c : c - p;
@@ -327,33 +308,7 @@ bool decode_png(const uint8_t* d, std::size_t n, Image& out, std::string& error)
 }
 
 std::vector<uint8_t> encode_png(const Image& im) {
-  std::vector<uint8_t> raw;
-  raw.reserve(std::size_t(im.height) * (std::size_t(im.width) * 4 + 1));
-  for (int y = 0; y < im.height; y += 1) {
-    raw.push_back(0);
-    const uint8_t* row = im.rgba.data() + std::size_t(y) * std::size_t(im.width) * 4;
-    raw.insert(raw.end(), row, row + std::size_t(im.width) * 4);
-  }
-  std::vector<uint8_t> z{0x78, 0x01};
-  std::size_t blocks = raw.empty() ? 1 : (raw.size() + 65534) / 65535;
-  for (std::size_t i = 0; i < blocks; i += 1) {
-    std::size_t from = i * 65535, len = std::min<std::size_t>(65535, raw.size() - from);
-    z.push_back(i + 1 == blocks ? 1 : 0);
-    z.push_back(uint8_t(len & 255)), z.push_back(uint8_t(len >> 8));
-    z.push_back(uint8_t(~len & 255)), z.push_back(uint8_t((~len >> 8) & 255));
-    z.insert(z.end(), raw.begin() + long(from), raw.begin() + long(from + len));
-  }
-  uint32_t a = 1, b = 0;
-  for (uint8_t v : raw) a = (a + v) % 65521, b = (b + a) % 65521;
-  put32(z, (b << 16) | a);
-  std::vector<uint8_t> out{137, 80, 78, 71, 13, 10, 26, 10};
-  std::vector<uint8_t> head;
-  put32(head, uint32_t(im.width)), put32(head, uint32_t(im.height));
-  head.insert(head.end(), {8, 6, 0, 0, 0});
-  chunk(out, "IHDR", head);
-  chunk(out, "IDAT", z);
-  chunk(out, "IEND", {});
-  return out;
+  return detail::rgba_png(im.rgba, im.width, im.height);
 }
 
 }  // namespace keel::media

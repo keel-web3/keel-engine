@@ -1,4 +1,7 @@
 #include "check.hpp"
+#include "keel/exact/raster.hpp"
+#include "keel/media.hpp"
+#include "keel/sha256.hpp"
 #include "keel/generate/levels.hpp"
 #include "keel/generate/shape_bake.hpp"
 
@@ -24,6 +27,22 @@ CASE("shape_bake.world_source_shares_geometry_and_keeps_edits_addressable") {
   REQUIRE(*engine.get(edit + "(format:glb)").bytes != *first.bytes);
   REQUIRE(engine.get(path).bytes == first.bytes);
   REQUIRE(*engine.get(id + "(format:png,size:32)").bytes == mesh_png(build_shape(json::Value("gear")), "iso", 32));
+});
+
+CASE("shape_bake.capture_and_media_png_match_the_original_stored_blocks") {
+  // The 64x255 case fills a block exactly. Other fixtures split a row or span several blocks per row.
+  struct Fixture { int width, height; const char* hash; };
+  for (const Fixture f : {
+      Fixture{64, 255, "56d48e34326f3ea02534f01099763c78af7b60bc584e22d039f8ee8ea1d31770"},
+      Fixture{64, 256, "54ce27865ffd2c875d5eea783188a59bb968f162f0309f71cb67e3a455502415"},
+      Fixture{20000, 2, "d099f4e0b676112afe1c1508115521564af15ccbe3c7334220a2ee469ec740a7"},
+      Fixture{0, 0, "d4ca55be91c6ab736629c380960244ed48267e8f1f8b66a0f91126aaa274654f"}}) {
+    media::Image image{f.width, f.height, Bytes(static_cast<std::size_t>(f.width) * f.height * 4)};
+    for (std::size_t i = 0; i < image.rgba.size(); ++i) image.rgba[i] = static_cast<std::uint8_t>(i * 37 + i / 257);
+    const auto png = media::encode_png(image);
+    REQUIRE(sha256_hex(png) == f.hash);
+    REQUIRE(exact::png_of(image.rgba, f.width, f.height) == png);
+  }
 });
 
 CASE("shape_bake.portable_mesh_matches_live_shape_and_preserves_normal_accessor") {
