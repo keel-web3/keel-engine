@@ -9,7 +9,8 @@
     "./runtime": "./src/runtime.ts",
     "./layers": "./src/layers.ts",
     "./head-fit": "./src/head-fit.ts",
-    "./joints": "./src/joints.ts"
+    "./joints": "./src/joints.ts",
+    "./authored-motion": "./src/authored-motion.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
