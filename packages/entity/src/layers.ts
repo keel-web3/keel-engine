@@ -23,6 +23,9 @@
 // fit is done once and the same weights deform every layer). Plain arithmetic
 // and square roots only: the same input gives the same bytes on every platform.
 
+import { datan2 } from "@keel-engine/core";
+import { stepDue } from "./step-due.ts";
+
 type Num = ArrayLike<number>;
 
 /** The standard stack, lowest first: the body, then what is worn over it. */
@@ -620,13 +623,6 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
   for (;;) { const r = steps.next(); if (r.done) return r.value; }
 }
 
-/** A clock for a steps generator's loops: true about every `ms` of work (read every `every` calls). */
-function stepDue(ms = 3, every = 32): () => boolean {
-  const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  let n = 0, last = now();
-  return () => { if (++n < every) return false; n = 0; const t = now(); if (t - last < ms) return false; last = t; return true; };
-}
-
 /**
  * fitLayers as steps: the same fit, yielding about every 3 ms of work so a caller can spread it over frames
  * (run it with lit's runSliced; fitLayers runs it to the end at once).
@@ -866,7 +862,7 @@ export function windingNumber(T: Num, Q: Num, px: number, py: number, pz: number
     const la = sqrt(ax * ax + ay * ay + az * az), lb = sqrt(bx * bx + by * by + bz * bz), lc = sqrt(cx * cx + cy * cy + cz * cz);
     const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
     const den = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb;
-    sum += 2 * Math.atan2(det, den);
+    sum += 2 * datan2(det, den);
   }
   return sum / (4 * Math.PI);
 }

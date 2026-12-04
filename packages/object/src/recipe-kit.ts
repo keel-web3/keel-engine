@@ -12,7 +12,7 @@
 // canonical shapes into shared `prototypes` + lightweight `instances`, and returns a standard
 // KEEL `Design` ready for every renderer/style/physics baker.
 
-import { dcos, dsin } from "@keel-engine/core";
+import { datan2, dcos, dhypot, dsin } from "@keel-engine/core";
 import type { Vec3, Vec3Like } from "@keel-engine/core";
 import type { Bounds, FrontSpec } from "@keel-engine/scene";
 import { designBounds, hashText, solid, solidBounds } from "./design.ts";
@@ -151,8 +151,8 @@ export const shapes = {
     const step = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
       const a0 = i * step, a1 = (i + 1) * step;
-      const p0: Vec3 = [center[0] + Math.cos(a0) * radius, center[1], center[2] + Math.sin(a0) * radius];
-      const p1: Vec3 = [center[0] + Math.cos(a1) * radius, center[1], center[2] + Math.sin(a1) * radius];
+      const p0: Vec3 = [center[0] + dcos(a0) * radius, center[1], center[2] + dsin(a0) * radius];
+      const p1: Vec3 = [center[0] + dcos(a1) * radius, center[1], center[2] + dsin(a1) * radius];
       out.push(solid.capsule(role, p0, p1, thickness, extra));
     }
     return out;
@@ -335,14 +335,15 @@ export function canonicalShapeKey(s: DesignSolid): { readonly key: string; reado
     }
     case "capsule": {
       const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], dz = s.b[2] - s.a[2];
-      const len = round4(Math.hypot(dx, dy, dz));
+      const len = round4(dhypot(dx, dy, dz));
       const r = round4(s.r);
       const mid: Vec3 = [(s.a[0] + s.b[0]) * 0.5, (s.a[1] + s.b[1]) * 0.5, (s.a[2] + s.b[2]) * 0.5];
-      const yaw = Math.atan2(dx, dz);
+      const yaw = datan2(dx, dz);
+      const halfSpan = dhypot(dx, dz) * 0.5;
       // Key by length, vertical delta, and radius so horizontal/vertical struts & frame edges pool cleanly
       return {
         key: `cap:${s.role}:${len}:${round4(Math.abs(dy))}:${r}`,
-        proto: { kind: "capsule", role: s.role, a: [0, -dy * 0.5, -Math.hypot(dx, dz) * 0.5], b: [0, dy * 0.5, Math.hypot(dx, dz) * 0.5], r },
+        proto: { kind: "capsule", role: s.role, a: [0, -dy * 0.5, -halfSpan], b: [0, dy * 0.5, halfSpan], r },
         pos: mid,
         yaw,
       };

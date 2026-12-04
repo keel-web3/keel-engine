@@ -11,7 +11,7 @@ export default await engineVectors(import.meta.url, [
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "4e874fb0027814e066700e4f12a5ad665fd65fe484b51cd24017508bf970e03d",
+    expect: "5681d5ec945ce27565c7ef4fbd2bced1251461c30fb9b8d58c260693e3ed27de",
   },
   {
     name: "gate widths and sag lines",

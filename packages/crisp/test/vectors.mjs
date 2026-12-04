@@ -11,7 +11,7 @@ export default await engineVectors(import.meta.url, [
   {
     name: "its tables, constants and GLSL are intact",
     run: (api) => dataDigest(api),
-    expect: "22a745bd601cc7863208eb8fe336ea5b438a6cb078333e5895d83bcb5052ba0f",
+    expect: "2c48a1d991d7413c72dab8a1cd2f12403d0a7641bab321de4816a2ab21ef8635",
   },
   {
     name: "the ladder's plans at 1080p and 4K: sizes and packed rules",
