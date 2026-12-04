@@ -4612,7 +4612,10 @@
       "receiptDigest": "0xfae70ec9bea6313c6b8ea5567c44b080c14fafa632848267ae6fa857ba41fe76",
       "disposition": "reproducible-build",
       "verified": true,
-      "vectors": null,
+      "vectors": {
+        "path": "packages/shapes/test/vectors.mjs",
+        "sha256": "0x18f9e81ddf84c4d8ef48938314344cb65320bdd01e674c07a5e4bf0a03ad4c41"
+      },
       "deployments": [],
       "deployed": false
     },
