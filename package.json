@@ -42,6 +42,9 @@
     "build:native-v5": "node tools/build-native-v5.mjs",
     "compile:native-v6": "node tools/compile-native-v6.mjs",
     "build:native-v6": "node tools/build-native-v6.mjs",
+    "native:origin": "node tools/check-native-origin.mjs",
+    "native:generate": "cmake -S native -B native/build/engine -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build native/build/engine --target keel_generate_test keel_generate_tool keel_shape_bake && native/build/engine/generate/keel_generate_test",
+    "serve:world": "node tools/world-api.mjs",
     "plugins": "node tools/plugins.mjs",
     "test:plugins": "node --test packages/plugins/test/*.test.mjs packages/react/test/*.test.mjs"
   },

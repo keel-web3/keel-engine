@@ -46,6 +46,7 @@
     "keel/level",
     "keel/materials",
     "keel/pipeline",
+    "keel/shapes",
     "keel/targets",
     "keel/tree-mechanics",
     "keel/ui",
@@ -1226,7 +1227,7 @@
         },
         {
           "path": "packages/builder/src/index.ts",
-          "sha256": "0x0fb7c03f6fd206f5e7bed70d70275c2bedc7b20ff964ca2a2621d5caf8670a8c"
+          "sha256": "0x9ef18d8f187f19d1d56d2fc59a8e98b1bfa80e495976329321455085bddf6e7c"
         },
         {
           "path": "packages/builder/src/live.ts",
@@ -1266,7 +1267,7 @@
         },
         {
           "path": "packages/builder/src/variation.ts",
-          "sha256": "0x25db433a2c8b2d017d2194f502d8d9986c3b6aea71703d01103c4d1ae98c55f3"
+          "sha256": "0x7c77093c1f49df0c0cb137383dc1dca74a1e1c49b58e54b1a93d57b16dd6f402"
         },
         {
           "path": "packages/builder/src/voxel-store.ts",
@@ -1293,12 +1294,12 @@
         ]
       },
       "output": {
-        "digest": "0xb748769a085b7cc477db585340e124d3182192025107fcb30f8171fab12eeae8",
-        "byteLength": 134667
+        "digest": "0x07138cb2f4ac6f4ed45c686e369341b3078f4ab8c00b7bc77e41389248aa62bd",
+        "byteLength": 135692
       },
-      "sourceDigest": "0x3ad0fa3e34c68cf751b4a0e572ac45fd964519076673c8b42914893243252e57",
-      "recipeDigest": "0x53d4f3b496fe666f4d7bd47d8d414c6e6b3c1ffb52f2c705d657579a29678193",
-      "receiptDigest": "0xa6233c620c55e4b1d93dddff154785107184765e400363cdad490244e412a782",
+      "sourceDigest": "0x7b68f97d07a1df8a3f251e111300511f28c2b8647f4e0c664350ccc6e3887665",
+      "recipeDigest": "0x0e936ff96bd81a3f26f1d80fd9cfd24e566147cbd7ee650b9f6f2b5cd21b8b05",
+      "receiptDigest": "0x680011b3b70fe47655b50c9c66241ce5bb793389a3b3a2fa7036162c757a9125",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -1678,7 +1679,7 @@
         },
         {
           "path": "packages/codec/src/schemas/index.ts",
-          "sha256": "0x0564c58e3704aff3f81c8cba9fb9cc8d73093a276ad4329774d07b9b4074b287"
+          "sha256": "0xd3c0eeeb651b009fd2700d2a87800f1cc71a8b03d6be3156900ff16e109b7441"
         },
         {
           "path": "packages/codec/src/schemas/look.ts",
@@ -1693,8 +1694,16 @@
           "sha256": "0xa38b368eed8abbe76d0ece139309ef3ee3d75a34d0254f9365c9effdb093161b"
         },
         {
+          "path": "packages/codec/src/schemas/rig.ts",
+          "sha256": "0x870add61c1ceb92d823fe583923fc753e99cb320b67cbe102e99e10404401289"
+        },
+        {
           "path": "packages/codec/src/schemas/script.ts",
           "sha256": "0x6052369f5fc4927d7882d2c8431a7a65a7abd95fd79aed2f2e6f27bc5fd91087"
+        },
+        {
+          "path": "packages/codec/src/schemas/set.ts",
+          "sha256": "0x8ef7b7910c66d78aea4737197b51b9e68b8611781d96b1c4432c7c03b88a5127"
         },
         {
           "path": "packages/codec/src/schemas/specimen-legacy.ts",
@@ -1726,12 +1735,12 @@
         "external": []
       },
       "output": {
-        "digest": "0xf3f1336528df69a1bd7bafa3021a3364439c47bd36c58e155aefbb3b83f422e9",
-        "byteLength": 131911
+        "digest": "0xc370bb133af6df55986a01ba5878b685b4ff923a1af4423496f8458e7d5905eb",
+        "byteLength": 133624
       },
-      "sourceDigest": "0x3546eea08410b6b88188924b29c36b352962f55fa6fe18e22b8a925d0d86d6a6",
-      "recipeDigest": "0xadc30c6e42fc1d0735da3d2639dc74ef9ec4d693e1926c2da16759cd971335f6",
-      "receiptDigest": "0x7e8f91c1b442e22f1d32892e2d41b4c7f63b8cc7830a9cfe8b431237b918035c",
+      "sourceDigest": "0x897f05554a4970836f996d413957ac35b7aa28fc12cdd3223a666832cdb33d1b",
+      "recipeDigest": "0x5f5f1cb236a6097074431595c747735d62b43e925d1c54618e92dc6dfc313a36",
+      "receiptDigest": "0x12455ab19d100d07cc77ccdc34039583a8ddcc82fe12c7ad813167ee485ca94d",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -1985,7 +1994,7 @@
         },
         {
           "path": "packages/crisp/src/glsl.ts",
-          "sha256": "0xdc3b7832e48201e61dbc652dcbf9ffad1b0951bcf732de47c549d1f22e8f0c51"
+          "sha256": "0x1851d51a3fd93b7a1e7588d4c2154a0b71eac2d39752bcb8dd5e98ae3832c3b2"
         },
         {
           "path": "packages/crisp/src/importance.ts",
@@ -2001,7 +2010,7 @@
         },
         {
           "path": "packages/crisp/src/layer.ts",
-          "sha256": "0x75dd429d7a1b2bd228aa5c94659ff5fde1b631bb07e3ec910cf8f7848b410dd1"
+          "sha256": "0xfa28a6e1d8c100b3de5ef21de64afa5e293e83c41cd0d5652c66818c16f61446"
         },
         {
           "path": "packages/crisp/src/route.ts",
@@ -2016,12 +2025,12 @@
         ]
       },
       "output": {
-        "digest": "0x4444dd7bb19171347eeff45121228e1bd54d0ed553524ca9034f39449f8c4f58",
-        "byteLength": 20752
+        "digest": "0x8f72f8e06c6da521a6257d6c91f9600d9aa726d682b1904acbf71e3095071c1f",
+        "byteLength": 21459
       },
-      "sourceDigest": "0xd3c3f45f9cae5baafa9ca519147a9dc5e4f019f39e9b1bb0c571b717646407bc",
-      "recipeDigest": "0x2eb4c5159c136ad112d90b43743987d481db33e572db5f9b9323d6f7acf8d003",
-      "receiptDigest": "0x40572a84ce4ad2310278a18c069052f524d3ba5efdbe122fc45002e57333f737",
+      "sourceDigest": "0x998a129f0d9b3db4485bdfcae6b2fa0039386f5ce3a788f4959c6882e7e8b7c1",
+      "recipeDigest": "0xa0c6eaf9473f6e04a1561af96e9083db414a25d6695ce94dc16d98a659a6cc5c",
+      "receiptDigest": "0x12c0a69ce6040b573d437a616b4ec4773668da7ce979bc3134e7580627fef063",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -2326,7 +2335,11 @@
         },
         {
           "path": "packages/entity/src/index.ts",
-          "sha256": "0x8076b96db03a2a368f0eeb96f865aff8b439a0216ad73f4581b940e48a1b4500"
+          "sha256": "0xade22c10b832bf648f93a678e06207ff139e092657a93d738d7372c8c1c84ef7"
+        },
+        {
+          "path": "packages/entity/src/joints.ts",
+          "sha256": "0x694227647da628d7aa5e54a06ee9e1d957d6804b936457319c8e5e8c61948d9e"
         },
         {
           "path": "packages/entity/src/rig.ts",
@@ -2350,12 +2363,12 @@
         ]
       },
       "output": {
-        "digest": "0xd8a7df7490eb67c19bb7d79592fb0d4ecce2cb56e0ec4347c13bffa65068a4ee",
-        "byteLength": 61419
+        "digest": "0x34ea177ef3436830b155cd82fbbd5c3fc1b922282a9f9ba22898517ad063f660",
+        "byteLength": 76495
       },
-      "sourceDigest": "0x98fe3c7896556b21dec337803e0ff04ae0f421decd2c0a91fd7602ed247cfe80",
-      "recipeDigest": "0x6cbd2759c540e08db48de169026be778a8172f1c5fb08c138ae54b078f7ccf96",
-      "receiptDigest": "0xd032d138fd554564f8392bab035578d3a54c18bbb29f4ac65884848f6a42381a",
+      "sourceDigest": "0x63077987e3fac69e9bb5d18de791a6d7ae371ef602217239c4ac0349f96c6fe4",
+      "recipeDigest": "0x06a74e628acd0c270b09d4c0003eedb0ce37874af7bba7d3e4e2881a509b5575",
+      "receiptDigest": "0x20d57c61f55e1d67954fb1c5642518d1a1d9feeb22d65318c9cf33095c80dd5b",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -2424,7 +2437,7 @@
         },
         {
           "path": "packages/flora/src/shapes.ts",
-          "sha256": "0xac9fc6bb1a122c953eee8229495d595f49f28e81d31ad9cfbfb5a48c745bf6f6"
+          "sha256": "0x0fae9333bbeb6088bb4152c30628acb56538781cccab5b356f0f8accc6a19f3e"
         },
         {
           "path": "packages/flora/src/shells.ts",
@@ -2446,12 +2459,12 @@
         ]
       },
       "output": {
-        "digest": "0x6ce9bcf5f64728707cfcf31f44ab29fd0daf423fe85dc5a4b6737fad90f0f92f",
-        "byteLength": 61191
+        "digest": "0x22aeefe7224636453e30b8d6e2d679667af80646678276e9d1a7dac629d014af",
+        "byteLength": 61592
       },
-      "sourceDigest": "0xbcd6066777e4741ab9252aeb9cbe5e62a65eb16477dafe104385b178ec43d986",
-      "recipeDigest": "0x88186549abe9babdf2d57611a3a28b031cbd9e675f6ee247146cc6224e29acbd",
-      "receiptDigest": "0x76c68b89116f0f3a7dc2a99d98a14cc65483ca62b7885024d390f12143139e59",
+      "sourceDigest": "0xf8fb11cb45faaa3b0d1446b5a01fc87e6ca66bc3f57ba7b24cf92a4c4ff2a162",
+      "recipeDigest": "0x475a47b81a1e700e641c43cd3a0e48b4ebd630127e1c7070f68a618f5aca0594",
+      "receiptDigest": "0xa86f616ee65f1a65456ca1bf626899bd01cbf0a30db82028103523db57a82c15",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": null,
@@ -2890,16 +2903,28 @@
           "sha256": "0x084428c1ea64c3fcc4499b2199b05d18b55c836f20f97628120e85e1dbfcc5d7"
         },
         {
+          "path": "packages/lit/src/core/FrameHooks.ts",
+          "sha256": "0x63ee4c0eec829b034721c15e8066548cd2246c6560f3d0890638e6a691e8ed72"
+        },
+        {
           "path": "packages/lit/src/core/Geometry.ts",
-          "sha256": "0xb716623d75811677cfb5902a51a15a6e504110058b8121d52cd207152adfd3ab"
+          "sha256": "0x943a17eb8d188e66eed5912fcf733ed16503d19e092487c75765e652b13265ae"
         },
         {
           "path": "packages/lit/src/core/Layers.ts",
-          "sha256": "0x9dad677ca5d5881a0fd1ca6fe8e62bee9f0359845be8881d8e7cc3588d97cb0b"
+          "sha256": "0x8198500e9d8cba5b4c54d1bb761fb14be0e22feea05d6220773df56781135025"
         },
         {
           "path": "packages/lit/src/core/Node.ts",
-          "sha256": "0xedc8b7e83cb217f12cc5e7d09285db0aac3313a6f575c01f8d5a67cefc598dfe"
+          "sha256": "0xb75b5369b0c390d7f79add84c65402e6d58a59e1299ee55e61c95f760f87ee13"
+        },
+        {
+          "path": "packages/lit/src/core/Pool.ts",
+          "sha256": "0x0f66c3e7bdec37de3e29f7bc3ed4ab8dcd05cea6c24d454faddae1b6f289296c"
+        },
+        {
+          "path": "packages/lit/src/core/TimeSlice.ts",
+          "sha256": "0x16a30ca516838e13ff849d91a312640030ac6b7d73cf0b36560e58a266775188"
         },
         {
           "path": "packages/lit/src/geometry/ArcCurve.ts",
@@ -2983,7 +3008,7 @@
         },
         {
           "path": "packages/lit/src/geometry/index.ts",
-          "sha256": "0x4e6dc118fa2cdd7a007a315c681014f7471dee72fc0efc6c55bcf1b2156d5a3f"
+          "sha256": "0x5982923f4909ffb20e824266085e4ce05358adf89855f7e0c23a9a4dc5aef01a"
         },
         {
           "path": "packages/lit/src/geometry/lathe.ts",
@@ -3008,6 +3033,10 @@
         {
           "path": "packages/lit/src/geometry/shapeUtils.ts",
           "sha256": "0x809e9aac74f2740def6a640bc0483e844293a4052aadd76120bb0f1111cb57ba"
+        },
+        {
+          "path": "packages/lit/src/geometry/shell.ts",
+          "sha256": "0x8c5872bf488efd59528bc7d8f3dc022cbae9d94dd7b84d10848f202f77654683"
         },
         {
           "path": "packages/lit/src/geometry/sphere.ts",
@@ -3087,7 +3116,7 @@
         },
         {
           "path": "packages/lit/src/gl/program.ts",
-          "sha256": "0x6c0d3c6536277d2401f889e1afeecf973e2818bf78d265d4d03078de4ffdd9c6"
+          "sha256": "0xfc0bddadbaa46364ea281fc4c9d6a72e0e809a9686b52368daf2f022cafc0289"
         },
         {
           "path": "packages/lit/src/gl/programs.ts",
@@ -3107,7 +3136,7 @@
         },
         {
           "path": "packages/lit/src/gl/renderer.ts",
-          "sha256": "0xd375deec3e7e72059c6421fe6251273767b3dec2f11b8035f020196734f8e7f4"
+          "sha256": "0xbfdc24f1e6723959ad1e43f721ab0c9eb589726cdea4aeb940cda7719b49e029"
         },
         {
           "path": "packages/lit/src/gl/shader-cache.ts",
@@ -3135,7 +3164,7 @@
         },
         {
           "path": "packages/lit/src/index.ts",
-          "sha256": "0x9b79394a3d7d391b7c58ba8fe6b1e046d45420317e00d13b8b32c0880948db65"
+          "sha256": "0x4b73d7ed9a26ae7ef9553340e20148ec1f5e1d948e15eb053851f2fce476504f"
         },
         {
           "path": "packages/lit/src/material/BillboardMaterial.ts",
@@ -3171,7 +3200,7 @@
         },
         {
           "path": "packages/lit/src/math/Box3.ts",
-          "sha256": "0x60bad3b435d6b4b28f24f469cee3afe8525814163221b09d32fb4bd184810f67"
+          "sha256": "0x3d58d6a83dd2458d28ffc08fbc84cfee1f824fcdc23144bf9e4b771079168f01"
         },
         {
           "path": "packages/lit/src/math/Color.ts",
@@ -3234,6 +3263,10 @@
           "sha256": "0xbf6785622a9ef9530c90cae9ef9a1e7ad09eabfcbcbf2b2795e1e914efdc438b"
         },
         {
+          "path": "packages/lit/src/math/wasm-kernels.ts",
+          "sha256": "0x60b14808e32eb1bb8086f0bc1ad3946fde007ec0b57ba4d7cd46e73d3bcef0ed"
+        },
+        {
           "path": "packages/lit/src/scene/Billboard.ts",
           "sha256": "0x895a5867880c8da2c6442acf02606b4a021c5b5c5e821d3bd63004a930aa3681"
         },
@@ -3294,6 +3327,10 @@
           "sha256": "0xafcbde93f10a81f0b8ed841f76a5691b9fe72cbbfc1d8308b800cc27f60f3de5"
         },
         {
+          "path": "packages/lit/src/shaders/keel-chunks.ts",
+          "sha256": "0xa1b526ced12fd1022469cb3480eecba5cbc4406229e99cf406c421c7df66aa20"
+        },
+        {
           "path": "packages/lit/src/texture/CanvasTexture.ts",
           "sha256": "0x3a94964d87b9ca3b0be6d04407b795728d0aa406ba06f8bac52d6abaaa1c7a6c"
         },
@@ -3323,12 +3360,12 @@
         "external": []
       },
       "output": {
-        "digest": "0x0370049da9847977b225035bda3c7986082be0097d3270406da237f81cd1f735",
-        "byteLength": 423740
+        "digest": "0x48b3a441c46ac849c563a05740a5f891c853e5b4e05c70c1b925de3de0b05ad3",
+        "byteLength": 459749
       },
-      "sourceDigest": "0x7ed068df30d1666970a06b0c0c7f272d9538de7c1f804f189af70263c8cbc344",
-      "recipeDigest": "0xea9200c67f45a1489d2041d2bb93b2276f34675a4b953bdfcc1f6c0d3ad44cb3",
-      "receiptDigest": "0x647147aafc0b9f95c3859d069c7a57a6d7e4cbce4582d8ed5c2a34fbbca7f6e1",
+      "sourceDigest": "0xdea83b0c98b4b377289dd7825b3d5e09870bf171dc0b8d1348d2c70b95d7e61b",
+      "recipeDigest": "0x2297b200e9a2cad52b334cecce5ab3728852ebba3e5e98c32af790b1ee8e26b0",
+      "receiptDigest": "0x31460ae10ee3e65f3ade9a8a24071f8b81ffb57b0d6fb7b718b057521030419d",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": null,
@@ -3523,7 +3560,7 @@
         },
         {
           "path": "packages/object/src/index.ts",
-          "sha256": "0xe5617f1040acb8bc26f5e01eb2933f16f4a3cbba82addca2183034c130555e54"
+          "sha256": "0x948e014333aa413f18318ed18c9f985a8d0369a1300f5b89c10d7d9180e5cd7c"
         },
         {
           "path": "packages/object/src/object.ts",
@@ -3532,6 +3569,14 @@
         {
           "path": "packages/object/src/pixel.ts",
           "sha256": "0xa6a3e43c0183afb242ab45dd694eb365bc498da046b51b58f7c4b25e3ac91e2e"
+        },
+        {
+          "path": "packages/object/src/recipe-archive.ts",
+          "sha256": "0x158e54d700606b6fce909209741ae59e133220db838a87abbad52edf30fe555f"
+        },
+        {
+          "path": "packages/object/src/recipe-kit.ts",
+          "sha256": "0x80f68e1b0d24e33c222f3a4c87574e4ead71f9e960a87c0e3b908ab7fe5a6a4b"
         },
         {
           "path": "packages/object/src/style.ts",
@@ -3563,12 +3608,12 @@
         ]
       },
       "output": {
-        "digest": "0xe18953bee04683efd12644cb7934adae8b406aecf3ad5fee67093af626eb8d8d",
-        "byteLength": 41197
+        "digest": "0xc6048932257726c56cd9dfaae95b58a1e4d9bd3f9e9e2b5f12cfdc25f1be0aa9",
+        "byteLength": 52184
       },
-      "sourceDigest": "0xef2b8ed606b72d97f18fc690ea979b67ec1dafdd518b0359ded683243871558c",
-      "recipeDigest": "0x2a631a7e6661401a4b30da4d0ec904053af9df46ba41f9f2c071a79e13bd9c51",
-      "receiptDigest": "0xeadb3c7acc3b533941dd008eeee0d4a1ff0cef74ff6210b04a2441984b5c0e18",
+      "sourceDigest": "0x67cc9975f61f3a56f60829f38a9a04eef00b7b4c454441f1021bd07fc285fa09",
+      "recipeDigest": "0x54612094c1262b3fd11851209e2373c70879c45165dc4594e612aad781d3ac25",
+      "receiptDigest": "0x77c4f2e51d13e3ee5158cf27c0120e542293cd0520431b96afd069c22019006c",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -3977,7 +4022,11 @@
         },
         {
           "path": "packages/pipeline/src/index.ts",
-          "sha256": "0x150abcb0838127a1977c158e9a3c45773fbb16243c1a6f5dd640b3a75a3beb1f"
+          "sha256": "0x1ddf3eb3f249230f0031ae15b815a748fd5f1e3fc8fb3620a7754ab2cee30a10"
+        },
+        {
+          "path": "packages/pipeline/src/object-cache.ts",
+          "sha256": "0xad8f4c8d43b711558143a4bc224fcb78e41db0cdbf6c77e56a96c025d6b08edf"
         }
       ],
       "build": {
@@ -3987,12 +4036,12 @@
         ]
       },
       "output": {
-        "digest": "0xa8c8175cc530880299f005b66029816e72d0eced1a199c2ba3ec9585d7722fc0",
-        "byteLength": 5046
+        "digest": "0xc3ffa7056987aac42d227c911d6315196c900bc4fa9c48131d88adf5fe8ce0b4",
+        "byteLength": 8394
       },
-      "sourceDigest": "0x806e99f69ca30f9c8b72b54133b1d80a9ff55479e97b6e712b16cefa035011d5",
-      "recipeDigest": "0x555341bb2fe1c4ac7de5d7a4d0efff68c020f6a3a96de77a3fc84a0479894a65",
-      "receiptDigest": "0x884426c6da21da930db14c8edd4441af731d983eb207c088224f94cc3ac5a38f",
+      "sourceDigest": "0x83f91727f1097125fc0d594d7eb1763cd0e86f94196e897c3b37dd7974ed75d1",
+      "recipeDigest": "0x6ca9cf84d44916ae90a315963e8bdc7aa7f7be5f5dda43589d0d96924f292e2c",
+      "receiptDigest": "0x1e3cc2fa55c945aad2b292b6a9f59b7505630cb9e5eadd9fcd392def2090ae0b",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -4181,8 +4230,8 @@
         "byteLength": 69558
       },
       "sourceDigest": "0x42b92150def4d24f03dba396b85cf9fb771c39a94103c3fb4af42205007f4491",
-      "recipeDigest": "0x7fbd5124d9d2073f2b71a93abf7e248a652bac0e0e024093829535aabbbe1de2",
-      "receiptDigest": "0x994103d69aea808a1b1cf618abd24b6b8fdb729eeac01b85359dfc4d8ef83160",
+      "recipeDigest": "0xf52529deb6116a470f10964b8c2c2903801d8853cd8230986223cf51c3c2514b",
+      "receiptDigest": "0x0aa16342e6f60f43347023479fbf4f2f8a4c13516078e8cf8e119c0de82d9e11",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -4487,6 +4536,90 @@
       "deployed": false
     },
     {
+      "id": "keel/shapes",
+      "version": "0.1.0",
+      "kind": "runtime",
+      "phase": "runtime",
+      "weight": -1000,
+      "needs": [],
+      "provides": [],
+      "compatible": [],
+      "name": "keel-engine-shapes",
+      "license": "MIT",
+      "summary": "Every primitive shape, defined once: named parameters, a signed distance, triangles at any detail, low-poly facets with points to move, and solids for the bake mesh, physics and voxels. Booleans over placed parts.",
+      "sourceRepository": {
+        "url": "https://github.com/keel-web3/keel-engine",
+        "revision": null,
+        "path": "packages/shapes"
+      },
+      "githubPath": "packages/shapes/keel/entry.ts",
+      "sourceFiles": [
+        {
+          "path": "packages/shapes/keel/entry.ts",
+          "sha256": "0x13b7d0aa77b287290fdbc63e6844ae7ec196969aae3569e80dd752b455ae8001"
+        },
+        {
+          "path": "packages/shapes/keel/link.json",
+          "sha256": "0x7f54b0e70894a02b84d2d8caaab1e6868c0f9b9ea229f112f566270f907dabc3"
+        },
+        {
+          "path": "packages/shapes/src/catalog.ts",
+          "sha256": "0xf80fb5ad2f461df5202cf7e87eb3c0026c7e89bb1c0f366cd536e8f44de863d0"
+        },
+        {
+          "path": "packages/shapes/src/check.ts",
+          "sha256": "0x604f01cfd1564e843f71f24206dd8d61bfd261d4f031555e3ca375b339c1737b"
+        },
+        {
+          "path": "packages/shapes/src/compose.ts",
+          "sha256": "0xad70c4fff129fe880c4dd05f22cea0807ab9029dbcd381fa78ab38d24a03d4de"
+        },
+        {
+          "path": "packages/shapes/src/facets.ts",
+          "sha256": "0xfefecf6a6428bc952b30e3815f05bfbfa452695345698e0f68ec1b180eea23c6"
+        },
+        {
+          "path": "packages/shapes/src/index.ts",
+          "sha256": "0x96cf66137313c22f00072d55b9442ef8512013289f3aafe50cfce9df43dd6363"
+        },
+        {
+          "path": "packages/shapes/src/mesh.ts",
+          "sha256": "0xdf11a3d2f3e597c70289ebc3148eb04751fb3da27dc1aa3149fd32ecf8101f40"
+        },
+        {
+          "path": "packages/shapes/src/nets.ts",
+          "sha256": "0xf604ced90d9ff884cb6eadca7a0a5a5c89318eb9dbf9c708a86b8fad827b257f"
+        },
+        {
+          "path": "packages/shapes/src/sdf.ts",
+          "sha256": "0x692097aabcf47b47c5283246370415ccd4bbed7f302270bcb3cbfaebf978dcbd"
+        },
+        {
+          "path": "packages/shapes/src/solid.ts",
+          "sha256": "0xff197db5cbe94b2510e5e9f38211d5cb5f7c04d15ffcc1c31690b13b9534c72c"
+        }
+      ],
+      "build": {
+        "format": "iife",
+        "external": []
+      },
+      "output": {
+        "digest": "0xafb834c7ad1c8c83db6cffaa83403041492a0e656122b30aacb90d2d2e4d0b7c",
+        "byteLength": 33996
+      },
+      "sourceDigest": "0xbd33d52b5ffb51ab99626a2ca8fa2bed33ceee6d0123d39c7cb4aab06437b675",
+      "recipeDigest": "0x4f9c99b7e264c6cfc28e491a28e732726170698efbf9f8c4f6242e1611e81213",
+      "receiptDigest": "0xfae70ec9bea6313c6b8ea5567c44b080c14fafa632848267ae6fa857ba41fe76",
+      "disposition": "reproducible-build",
+      "verified": true,
+      "vectors": {
+        "path": "packages/shapes/test/vectors.mjs",
+        "sha256": "0x18f9e81ddf84c4d8ef48938314344cb65320bdd01e674c07a5e4bf0a03ad4c41"
+      },
+      "deployments": [],
+      "deployed": false
+    },
+    {
       "id": "keel/studio",
       "version": "0.1.0",
       "kind": "runtime",
@@ -4595,7 +4728,11 @@
         },
         {
           "path": "packages/targets/src/index.ts",
-          "sha256": "0xc5a515ea321b8cbf2dfcf37b6a26253ad767869fb1a3f076c9896d6cd6aaa4ce"
+          "sha256": "0x52d937ebe2e8cf4454dc364626c0faf56a3b439d5672ae260113cfdc068fec13"
+        },
+        {
+          "path": "packages/targets/src/profile.ts",
+          "sha256": "0x7388bf9d37f83048d6b4cd21c9868ceffb5039d8785195579489f4b5f1a50e3a"
         }
       ],
       "build": {
@@ -4603,12 +4740,12 @@
         "external": []
       },
       "output": {
-        "digest": "0x31a5c36ed554d1f662f2bc9f5cf3b3aefc7eb46b9fad240cb37ba1f9ee22d36c",
-        "byteLength": 3401
+        "digest": "0x01e98610d94610daa59b465de77ee326426fe0010c12ceb07ca1a4130cfe3f1b",
+        "byteLength": 7126
       },
-      "sourceDigest": "0x2095824460404f2323cbb7d159b2c4d2ffd1b5b290dd6c4be8c0b80be540c5ee",
-      "recipeDigest": "0x4c363193e56c9042ab1a6c581541183a23c08d1ea26458e40526c5e4aebd49da",
-      "receiptDigest": "0x7be28a89ff9c0234646a734d71d8e4851e47b99ac7ea7092fca3655d35c9ca26",
+      "sourceDigest": "0xf157b8e978557577bab453a11f7800683ffd417835cd9245f678b28111fe0b54",
+      "recipeDigest": "0x050e87c5acab5b9903d7bc0c6baf10dc51e991fb233b1d4cace370ed5c9cf5e4",
+      "receiptDigest": "0x3007b92bd5ff2596f8e3a7aa0b4995b7e124ef85c036cb7b3290904e42c78eab",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {
@@ -4856,11 +4993,11 @@
         },
         {
           "path": "packages/tree-mechanics/src/index.ts",
-          "sha256": "0x90a0176acf3ec4e41273e5cf3e944ec327296c34ba215d5e5c267afe6946fbb9"
+          "sha256": "0xc56a1e498b2f29df7c5f8e5dcb4d2c1c8c7c316036ffb3de38b7aa79f76109cc"
         },
         {
           "path": "packages/tree-mechanics/src/mechanics.ts",
-          "sha256": "0x025bed95a47d3a68b9da0ee7d3191a3ceab40ca41fa4cb076fe4bce6580e14b7"
+          "sha256": "0xb5e82c7c800da3fd6a32b2a5da7bdfd6f4e5b1a8d7b7aae6ebadffd5df4df4d8"
         }
       ],
       "build": {
@@ -4868,12 +5005,12 @@
         "external": []
       },
       "output": {
-        "digest": "0x2b09af41d9a816d0834838815a89b9007ceb654996a18ba51826bcab40d87c0b",
-        "byteLength": 13841
+        "digest": "0x530a82fb6a145d1a1809d0b6cf25a69c0edbcd81c8f9e62aba2d1d180e8745a5",
+        "byteLength": 15340
       },
-      "sourceDigest": "0x54c32380ee40f5dcc5057ed63b83739f957da8535d46c83588411c5d551b5b60",
-      "recipeDigest": "0xe8a27c501d9e4f3650e3db4f03a596960b464089214b0ce19be4ac7a5cb62d94",
-      "receiptDigest": "0x647d06fe3c9688ea9aab80fa571d0dd4dd88a81de01d5900b928094b704e020e",
+      "sourceDigest": "0xca446787ee68a19984bf3f41990ee9080b6120fd14c07bf743649c7dedde4c41",
+      "recipeDigest": "0x62b768b378ef8d0c7ce35f82fc6426a231ae0c6e3b9596ddd3c16b86fef55998",
+      "receiptDigest": "0xc112f5c81157a88aeb3279f7c212e91427a08d363fc9cfc76d8521556d91353b",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": null,
@@ -5240,8 +5377,12 @@
           "sha256": "0xfc3146015179cb7a2d7eb4dae818f0034ac7a6c41c9935e866b5a4436c499886"
         },
         {
+          "path": "packages/view/src/fov.ts",
+          "sha256": "0x59ee8e6c21524d5400abc2e04c576ca7b573b637cd73b87b368adbc7fd08db77"
+        },
+        {
           "path": "packages/view/src/index.ts",
-          "sha256": "0xb9491ad2b924a44bd9e8958abbb641cda603067cc390f092c3aae48f0a9c2649"
+          "sha256": "0x88e4f9f1860dfe363c90015f2c5fb4fdd9a7b5877b2e50fd0ebc947054a7bb1c"
         },
         {
           "path": "packages/view/src/lod.ts",
@@ -5277,12 +5418,12 @@
         ]
       },
       "output": {
-        "digest": "0xbe69e2a71b7d7eae9ba6acec272cd4a0129b1c6b1d735150751ba85ec86875d7",
-        "byteLength": 15055
+        "digest": "0xd7250bc0c86b19962a5bd5be49e8fe05141017f02db1563ac11ec80b0f983960",
+        "byteLength": 16875
       },
-      "sourceDigest": "0xda1934d8b1416263baa184b6bcef781c3d128c2dca9a736686b2fe0fc27a1a29",
-      "recipeDigest": "0x5243f3398da8e5fce203408bec286890d3272603ab0409a9faf61ef8b291bdf6",
-      "receiptDigest": "0x4b577a60811510985df3481893b744dcb41e76a8d6f7b84fc2f63a0ec2061f64",
+      "sourceDigest": "0xd67283e8948ee7318cd960bd423379cc0a799d5384b8638e361ae4e8d22266d5",
+      "recipeDigest": "0x469b6a637adbf25fc78476616983a01796148085f97f99ace966b979118a0cc9",
+      "receiptDigest": "0x78eaced74ab5132b87ebbf65c9e8db361ddb59d9f57413cd6d2534d775995dd7",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {

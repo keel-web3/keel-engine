@@ -1,0 +1,37 @@
+name: generation
+on:
+  push:
+    branches: [main]
+    paths: ["native/**", "packages/shapes/**", "packages/plugins/**", "tools/*world*.mjs", "tools/test-shape-targets.mjs", ".github/workflows/generation.yml"]
+  pull_request:
+    paths: ["native/**", "packages/shapes/**", "packages/plugins/**", "tools/*world*.mjs", "tools/test-shape-targets.mjs", ".github/workflows/generation.yml"]
+jobs:
+  native-and-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Check source provenance and shared-world behavior
+        run: |
+          node tools/check-native-origin.mjs
+          node --test packages/plugins/test/*.test.mjs packages/shapes/test/*.test.ts
+      - name: Build and test native generation
+        run: |
+          cmake -S native -B native/build/engine -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/build/engine --parallel 3
+          ctest --test-dir native/build/engine --output-on-failure
+      - uses: actions/checkout@v4
+        with:
+          repository: emscripten-core/emsdk
+          ref: dfb9d1a46c3bb8f52e1e6324be23123b9d73c190
+          path: emsdk
+      - name: Check C++ WebAssembly output against native packs and bakes
+        run: |
+          emsdk/emsdk install 6.0.5
+          emsdk/emsdk activate 6.0.5
+          source emsdk/emsdk_env.sh
+          emcmake cmake -S native -B native/build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/build/wasm --target keel_shape_web keel_generate_web --parallel 3
+          node tools/test-shape-targets.mjs
