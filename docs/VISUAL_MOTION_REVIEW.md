@@ -1,0 +1,33 @@
+# Reviewing animated art in KEEL
+
+Start with the authored film, model and scene. Record which shot supplies the lens, silhouette, material response, scale and performance. If an action is new, identify the closest reference for each element. Preserve the artist's proportions and lighting in the ordinary player view.
+
+## Artist and independent critic
+
+1. Record the whole player journey through normal controls. Keep the start, anticipation, contact, weight transfer, hold, release and next shot. Include the return trip, alternate actors and assets, portrait and desktop. Record audio when timing matters. Record the source and build identities, body, costume, object, lens, viewport, input, capture rate, and whether this is normal gameplay or an inspection fixture.
+2. Watch the full take at normal speed. Compare matched shots with the original. Step through **every recorded frame** of each changed action and both adjoining cuts. Mark anything unreadable or hidden. Use additional front, side, rear and three-quarter inspection views to resolve depth and silhouette while retaining the normal camera as its own review. Slow host captures can miss poses. Use the fixed-step capture path to cover those intervals.
+3. In the picture, check the outline and internal form, material and illumination, weight shifts and joint flexion, foot and hand plants, contact with the actual surfaces, occlusion, lens movement, screen hierarchy and sound sync. For a staged cut inspect the final outgoing and first incoming frames for a flash, duplicate actor or equipment popping through.
+4. Record each defect with its clip, frame span, camera, expected reference detail and visible difference. The artist changes the source, then supplies the same take from the new build. A second reviewer watches the full revised take and its neighbors, records which findings persist and lists all uncovered shots. Leave an occluded joint, missing driver, unrecorded input or untested device open. The owner makes the art-direction call.
+
+## Evidence tools
+
+Use the ordinary renderer for the beauty take. The capture package also exposes fixed-step film and still export. For one complete take:
+
+```sh
+python3 tools/review_frames.py boarding.webm original-cockpit.png review/boarding --revision COMMIT
+ffmpeg -i boarding.webm -vf "select=eq(n\,135)" -frames:v 1 frame-135.png
+```
+
+The first command requires Python 3.11+, Pillow, ffprobe and ffmpeg. Each numbered sheet contains the reference and up to eight consecutive source frames. The index records source timestamps, hashes and frame count. Zoom the full-resolution source frame for detail. The sheet shows what the recording captured. Logged simulation steps and browser paints can have different rates.
+
+For a matched pose and lens, render a separate binary mask of the visible object or body part, white on black, including the same depth occluders. Compare against the accepted art mask. Treat side, front and rear views independently. A threshold belongs to a specific shot and expected change. A mask of a whole scene can hide a missing calf.
+
+```sh
+python3 tools/compare_silhouettes.py original-side-leg.png candidate-side-leg.png --min-iou 0.9
+```
+
+The output gives excess and missing pixels, the bounding boxes and intersection over union. A deliberate pose or camera change requires a new matched reference. Check photometric details in the beauty take because binary masks discard shading and material.
+
+Import `measureSpanRatios` and `jointFlexionDegrees` from `@keel-engine/entity/motion-review` in pose tests. Pass rest and posed XYZ buffers for the **rendered clothing or object** in the same units, with corresponding vertex pairs across width, depth and length. Evaluate every authored timestep, both sides and the poses between keys. Track the worst frame, body part and view. Calibrate ranges against the original sculpt and intended movement. For seating, additionally evaluate contact against the finite surface of the real cushion, the sill and the floor during entry, hold and exit. A passing joint solve alone says nothing about the surrounding skin or how the shot reads.
+
+Run the tool regressions with `python3 tools/test/test_visual_review.py` and the entity package's `test/motion-review.test.ts`.

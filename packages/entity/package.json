@@ -9,6 +9,7 @@
     "./runtime": "./src/runtime.ts",
     "./layers": "./src/layers.ts",
     "./head-fit": "./src/head-fit.ts",
+    "./motion-review": "./src/motion-review.ts",
     "./joints": "./src/joints.ts",
     "./authored-motion": "./src/authored-motion.ts"
   },
