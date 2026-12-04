@@ -29,7 +29,7 @@ endforeach()
 file(GLOB_RECURSE _engine_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false
   "${CMAKE_CURRENT_SOURCE_DIR}/bake/shape.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/bake/glb.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/../keel/src/shapes/*" "${CMAKE_CURRENT_SOURCE_DIR}/../keel/include/keel/shapes*.hpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/../media/src/png.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/../exact/include/keel/exact/*"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../media/src/png.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/../media/src/rgba_png.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/../exact/include/keel/exact/*"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/keel/generate/*.hpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/../keel/src/flora/*" "${CMAKE_CURRENT_SOURCE_DIR}/../keel/src/elevation/*" "${CMAKE_CURRENT_SOURCE_DIR}/../keel/src/lit/*" "${CMAKE_CURRENT_SOURCE_DIR}/../keel/src/core/*" "${CMAKE_CURRENT_SOURCE_DIR}/../exact/src/*")
 list(SORT _engine_inputs)
@@ -69,7 +69,7 @@ endif()
 
 if(KEEL_BUILD_TESTS)
   add_executable(keel_generate_test test/main.cpp test/levels_test.cpp test/shape_bake_test.cpp)
-  target_link_libraries(keel_generate_test PRIVATE keel_generate_sources keel_generate_levels keel_shape_export)
+  target_link_libraries(keel_generate_test PRIVATE keel_generate_sources keel_generate_levels keel_shape_export keel_media)
   if(EMSCRIPTEN)
     target_link_options(keel_generate_test PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=2MB -sENVIRONMENT=node -sEXIT_RUNTIME=1)
     set_target_properties(keel_generate_test PROPERTIES SUFFIX ".cjs")

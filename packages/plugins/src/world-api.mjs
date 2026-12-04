@@ -12,7 +12,7 @@ const jsonCopy = (v) => JSON.parse(JSON.stringify(v));
 const reply = (res, status, value) => {
   if (res.destroyed) return;
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(value));
+  res.end(Buffer.isBuffer(value) ? value : JSON.stringify(value));
 };
 
 async function bodyOf(req) {
@@ -55,10 +55,18 @@ export async function openWorldApi({ authorize, stateFile, databaseFile, basePat
   }
   const methods = new Map(), history = [], waiters = new Set();
   let pending = Promise.resolve(), closed = false;
+  // All readers of the latest edit receive the same JSON. Encode it only when one asks.
+  let latestUpdate;
   function updates(after) {
     if (after === revision) return { revision, changes: [] };
-    if (history.length && after >= history[0].revision - 1 && after < revision)
-      return { revision, changes: history.filter((e) => e.revision > after) };
+    const firstCursor = revision - history.length;
+    if (after >= firstCursor && after < revision) {
+      if (after === revision - 1) {
+        latestUpdate ??= Buffer.from(JSON.stringify({ revision, changes: [history.at(-1)] }));
+        return latestUpdate;
+      }
+      return { revision, changes: history.slice(after - firstCursor) };
+    }
     return { revision, values: Object.fromEntries(values) };
   }
   async function call(name, body, principal) {
@@ -86,9 +94,10 @@ export async function openWorldApi({ authorize, stateFile, databaseFile, basePat
     for (const key of change.remove) values.delete(key);
     for (const [key, value] of Object.entries(set)) values.set(key, value);
     revision = change.revision;
+    latestUpdate = undefined;
     history.push(change);
     if (history.length > 64) history.shift();
-    for (const wake of [...waiters]) wake();
+    for (const wake of waiters) wake();
     return { revision, result };
   }
   async function handle(req, res) {
@@ -112,6 +121,7 @@ export async function openWorldApi({ authorize, stateFile, databaseFile, basePat
       const op = name === null ? { kind: "read", path } : { kind: "call", name };
       const principal = await authorize(req, op);
       if (!principal) throw new HttpError(403, "Access denied");
+      if (closed) throw new HttpError(503, "World closed");
       if (name !== null) {
         const body = await bodyOf(req);
         const work = pending.then(() => call(name, body, principal));
@@ -153,7 +163,7 @@ export async function openWorldApi({ authorize, stateFile, databaseFile, basePat
     async close() {
       const first = !closed;
       closed = true;
-      for (const wake of [...waiters]) wake();
+      for (const wake of waiters) wake();
       await pending;
       if (first) database?.close();
     },

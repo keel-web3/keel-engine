@@ -6,10 +6,21 @@
 
 namespace keel::exact {
 
-Image::Image(int w, int h) : width(w), height(h), rgba(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4), depth(static_cast<std::size_t>(w) * static_cast<std::size_t>(h)) { clear(); }
+Image::Image(int w, int h) : Image(w, h, 255) {}
 
-void Image::clear() {
-  for (std::size_t i = 0; i < rgba.size(); i += 4) rgba[i] = 0, rgba[i + 1] = 0, rgba[i + 2] = 0, rgba[i + 3] = 255;
+Image::Image(int w, int h, std::uint8_t background_alpha) : width(w), height(h), rgba(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4), depth(static_cast<std::size_t>(w) * static_cast<std::size_t>(h)) { clear(background_alpha); }
+
+void Image::clear() { clear(255); }
+
+void Image::clear(std::uint8_t background_alpha) {
+  if (background_alpha == 0) {
+    std::fill(rgba.begin(), rgba.end(), 0);
+  } else {
+    for (std::size_t i = 0; i < rgba.size(); i += 4) {
+      rgba[i] = rgba[i + 1] = rgba[i + 2] = 0;
+      rgba[i + 3] = background_alpha;
+    }
+  }
   std::fill(depth.begin(), depth.end(), 0xffffffffu);
 }
 

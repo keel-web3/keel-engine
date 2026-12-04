@@ -605,6 +605,7 @@
   "native/keel/src/shapes/solid.cpp",
   "native/media/include/keel/media.hpp",
   "native/media/src/png.cpp",
+  "native/media/src/rgba_png.hpp",
   "native/exact/include/keel/exact/mesh_scene.hpp",
   "native/exact/include/keel/exact/particles.hpp",
   "native/platform/include/keel/platform/atomic_file.hpp"

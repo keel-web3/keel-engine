@@ -80,6 +80,36 @@ test("explicit browser origins, custom calls, removals and old cursors", async (
   await assert.rejects(h.owner.call("sample.set", 1, 66), (e) => e.status === 404);
 });
 
+test("readers with different cursors see the right edits through the history boundary", async (t) => {
+  const h = await host();
+  t.after(h.close);
+  h.api.register("edit", "Set the value", async (value) => ({ set: { value } }));
+  const change = (revision) => ({ revision, set: { value: revision }, remove: [] });
+  for (let i = 1; i <= 66; ++i) await h.owner.call("edit", i, i - 1);
+  assert.deepEqual(await h.reader.updates(1), { revision: 66, values: { value: 66 } });
+  assert.deepEqual((await h.reader.updates(2)).changes, Array.from({ length: 64 }, (_, i) => change(i + 3)));
+  for (const after of [65, 64, 65]) {
+    const changes = after === 65 ? [change(66)] : [change(65), change(66)];
+    assert.deepEqual(await h.reader.updates(after), { revision: 66, changes });
+  }
+  await h.owner.call("edit", 67, 66);
+  assert.deepEqual(await h.reader.updates(66), { revision: 67, changes: [change(67)] });
+});
+
+test("shutdown releases an update request still awaiting authorization", async (t) => {
+  const entered = Promise.withResolvers(), permit = Promise.withResolvers();
+  const api = await openWorldApi({ authorize() { entered.resolve(); return permit.promise; } });
+  const server = createServer(api.handle);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); return new Promise((resolve) => server.close(resolve)); });
+  const reading = fetch("http://127.0.0.1:" + server.address().port + "/keel/updates?after=0",
+    { signal: AbortSignal.timeout(5000) });
+  await entered.promise;
+  await api.close();
+  permit.resolve(true);
+  assert.equal((await reading).status, 503);
+});
+
 test("SQLite commits changed keys and the revision together, then restores them on restart", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "keel-world-db-"));
   const db = join(dir, "world.sqlite");

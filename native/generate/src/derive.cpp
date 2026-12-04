@@ -137,7 +137,9 @@ Sheet derive_sprite(const MeshPart& mesh, std::string_view view, int size) {
   // The model is scaled to a reach of 256, so depth has the same 1/256 steps whatever units the file used.
   const double unit = 256 / reach, distance = 8192, focal = (static_cast<double>(size) / 2) * distance / (256 * 1.02);
   const exact::Camera camera{size, size, focal, distance - 512};
+  exact::Image image(size, size, 0);
   for (int cell = 0; cell < cells; cell += 1) {
+    if (cell) image.clear(0);
     const double yaw = view == "iso" ? kTurn / 8 : view == "side" ? kTurn / 4 : kTurn * cell / cells;
     const double pitch = view == "top" ? kTurn / 4 : view == "iso" ? 0.6154797086703874 : 0;
     const double cy = dcos(yaw), sy = dsin(yaw), cp = dcos(pitch), sp = dsin(pitch);
@@ -145,9 +147,6 @@ Sheet derive_sprite(const MeshPart& mesh, std::string_view view, int size) {
       const double rx = cy * x - sy * z, rz = sy * x + cy * z;
       return {rx, cp * y - sp * rz, sp * y + cp * rz};
     };
-    exact::Image image(size, size);
-    image.clear();
-    std::vector<bool> drawn(static_cast<std::size_t>(size) * size, false);
     for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
       exact::Corner corners[3];
       for (int c = 0; c < 3; c += 1) {
@@ -163,20 +162,18 @@ Sheet derive_sprite(const MeshPart& mesh, std::string_view view, int size) {
       std::array<exact::Filled, 8> clipped;
       const int count = exact::clip_triangle(camera, corners, 1, clipped);
       for (int f = 0; f < count; f += 1) {
-        exact::fill_triangle(image, clipped[static_cast<std::size_t>(f)], 1, [&](int x, int y, const exact::Pixel& p, std::uint8_t* rgba) {
+        exact::fill_triangle(image, clipped[static_cast<std::size_t>(f)], 1, [&](int, int, const exact::Pixel& p, std::uint8_t* rgba) {
           const std::int64_t light = std::clamp<std::int64_t>(p.a[0], 0, 256);
-          drawn[static_cast<std::size_t>(y) * size + x] = true;
           for (int k = 0; k < 3; k += 1) rgba[k] = static_cast<std::uint8_t>(mesh.colour[static_cast<std::size_t>(k)] * light >> 8);
           rgba[3] = 255;
         });
       }
     }
-    const std::vector<std::uint8_t> top = image.top_first();
-    for (int y = 0; y < size; y += 1) {
-      for (int x = 0; x < size; x += 1) {
-        if (!drawn[static_cast<std::size_t>(size - 1 - y) * size + x]) continue;
-        std::memcpy(sheet.rgba.data() + (static_cast<std::size_t>(y) * sheet.width + cell * size + x) * 4, top.data() + (static_cast<std::size_t>(y) * size + x) * 4, 4);
-      }
+    const auto row_bytes = static_cast<std::size_t>(size) * 4;
+    for (int y = 0; y < size; ++y) {
+      const auto* source = image.rgba.data() + (size - 1 - y) * row_bytes;
+      auto* target = sheet.rgba.data() + (static_cast<std::size_t>(y) * cells + cell) * row_bytes;
+      std::memcpy(target, source, row_bytes);
     }
   }
   return sheet;

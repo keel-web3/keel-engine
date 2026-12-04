@@ -47,8 +47,10 @@ struct Image {
   std::vector<std::uint8_t> rgba;
   std::vector<std::uint32_t> depth;
   Image(int w, int h);
+  Image(int w, int h, std::uint8_t background_alpha);
   /** Every pixel opaque black, and every depth the farthest there is. */
   void clear();
+  void clear(std::uint8_t background_alpha);
   /** Rows swapped, so the first in memory is the picture's top row: what a readback gives. */
   std::vector<std::uint8_t> top_first() const;
 };
