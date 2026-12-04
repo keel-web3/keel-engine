@@ -63,3 +63,5 @@ copy path, the >255-colour refusal).
 | `PixelSource` | `{ read(): Uint8Array }` RGBA bottom row first (`@keel-engine/render`'s renderer is one) |
 | `VideoOptions` | `{ seconds = 10, fps (video 60, film 30), type = null, scale = null }` |
 | `GifOptions` | `{ seconds = 8, fps = 25, palette = null, loop = 0 }` |
+
+For frame-by-frame art review, matched silhouettes and visible mesh checks, see [visual motion review](../../docs/VISUAL_MOTION_REVIEW.md).
