@@ -31,8 +31,14 @@ bake=native/build/engine/generate/keel_shape_bake
 
 "$bake" gear gear.glb
 "$bake" gear gear.png --size 192 --view iso
+"$bake" gear gear.bake --size 192 --view iso
 echo '{"op":"cut","parts":[{"shape":"box"},{"shape":"cylinder","params":{"radius":0.25,"height":2}}]}' | "$bake" - plate.glb
 ```
+
+For a model and preview together, give the baker a fresh `.bake` directory name. It meshes the source once
+and publishes `model.glb` and `preview.png` together. A successful run prints their combined byte count and
+the mesh's triangle count. An existing bundle is preserved. C++ callers can use
+`keel::generate::bake_shape(source, keel::generate::ShapeOutputs::glb_and_png, detail, view, size)`.
 
 The input can also be a shape node in a `.json` file. A GLB contains a static indexed mesh in metres, Y-up,
 with the live mesh's positions and normals. Choose `--detail 0..6` as in the game. For a transparent PNG,
@@ -74,6 +80,9 @@ outside this model.
 The worker can also export its existing mesh with `engine.meshGlb(mesh, "plate")` or
 `engine.meshPng(mesh, "eight", 96)`. Each returns an owned `Uint8Array` suitable for download, local storage
 or transfer to another worker. Bake before transferring the mesh buffers to the renderer.
+
+An agent or worker that wants both files can call `const { glb, png, triangles } = engine.bakeShape(node, 3, "iso", 192)`.
+It meshes once and keeps the intermediate vertices in WebAssembly memory. Only the two finished files cross into JavaScript.
 
 ### Choosing when a modeled asset loads
 

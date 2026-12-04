@@ -20,6 +20,18 @@ Bytes mesh_glb(const shapes::Mesh& mesh, std::string_view name);
 /** Rasterise one existing mesh as a transparent PNG view or turntable sheet. Move a temporary mesh to avoid copying it. */
 Bytes mesh_png(shapes::Mesh mesh, std::string_view view = "iso", int size = 128);
 
+enum class ShapeOutputs { glb, png, glb_and_png };
+
+struct BakedShape {
+  Bytes glb;
+  Bytes png;
+  std::size_t triangles;
+};
+
+/** Mesh once and encode the requested files. A PNG may contain one view or a turntable. */
+BakedShape bake_shape(const json::Value& source, ShapeOutputs outputs = ShapeOutputs::glb_and_png,
+                      double detail = 3, std::string_view view = "iso", int size = 128);
+
 /** Register an immutable shape definition; its returned content address can be used across scenes and targets. */
 std::string add_shape_source(Engine& engine, const json::Value& source);
 
