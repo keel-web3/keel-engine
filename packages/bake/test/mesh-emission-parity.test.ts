@@ -26,7 +26,7 @@ function fingerprint(world: BakeWorld, options: LookMeshOptions): string {
   return hash.digest("hex");
 }
 
-// Recorded from the canonical mesh emitter before per-vertex scratch reuse.
+// Canonical mesh fingerprints. The point capsule uses zero for its collapsed longitudinal UV.
 const expected = [
   [
     "f31a88ff1f80fac414d3f0d62cad047b2cbd04cbc44fa69e80f3bc4226fa9358",
@@ -41,10 +41,10 @@ const expected = [
     "556d968255dfa68f044147535c56b66348ec3defc2c956164041ce118133db24"
   ],
   [
-    "5712baf2a08bb7d3f3b87135ac667c6cb942dfe44ee0b62fcb669407ff2d4645",
-    "aec3ddb1f2f63b99b3313712fdc2b2a1280cfbd31015ce4ed94eabf687de5947",
-    "1c9b44da6a68a24c2dd6ba8f0ff6bb557adeb2b803cd212bd1caf1d057ca44ef",
-    "907456a4ddadb5abda30a6423c26ffedccd60fe5756c19e67a0976fca9d6b2a2"
+    "2b1173cc4c0af0c9a76ec0ae467c8384bb71fa8a636a937957de9e1990ead43f",
+    "6bfad1c6d5e6d8d8994aee470daf2a801ec154ca0179c295401a1dcf08ab6735",
+    "c318a9da2b495bb524555621b46bbb09acbfe0821d239d18ce4a5bd276695dd9",
+    "ca7e8b8b11483b1bd6f058de0c79deee46eb97741a1d847d649089c1e5019b12"
   ],
   [
     "ff16ad0f92a24cda0224b26d4992846a4f505adcae76b0305f425debf85d465a",
@@ -58,6 +58,13 @@ test("mesh emission keeps exact Float32 geometry, normals, UVs, part IDs, facade
   for (let w = 0; w < worlds.length; w++) for (let o = 0; o < options.length; o++) {
     assert.equal(fingerprint(worlds[w]!, options[o]!), expected[w]![o], "world " + w + ", options " + o);
   }
+});
+
+test("a point capsule has finite longitudinal UVs at every vertex", () => {
+  const point: BakeWorld = { capsules: [{ a: [1, 2, 3], b: [1, 2, 3], r: 0 }] };
+  const mesh = lookMesh(point);
+  assert.ok(mesh.attrs.length > 0);
+  for (let i = 2; i < mesh.attrs.length; i += 4) assert.equal(mesh.attrs[i], 0);
 });
 
 test("yielding mesh construction shares finalization without changing pauses or mutating inputs", () => {

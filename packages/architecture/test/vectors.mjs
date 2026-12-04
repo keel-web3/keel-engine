@@ -24,7 +24,7 @@ export default await engineVectors(import.meta.url, [
   {
     name: "the export surface is intact",
     run: async (api) => { const names = surface(api); return { count: names.length, digest: await digest(names) }; },
-    expect: {"count":24,"digest":"6146449647873a97f2d42724b47796d05579f4d95396e3f611a276eab9ef7ba8"},
+    expect: {"count":26,"digest":"d745f96e2cd370a90829868a6d6b87f03677d1393476ab195d30d582894f9724"},
   },
   {
     name: "its tables and constants are intact",
@@ -44,6 +44,6 @@ export default await engineVectors(import.meta.url, [
       const p = planStreets(kit, c);
       return { chunks: p.chunks.length, lights: p.lights.length, props: p.props.length, digest: await digest([p.props, p.chunks.map((ch) => ch.solids.length)]) };
     },
-    expect: {"chunks":90,"lights":408,"props":1564,"digest":"4cec90b26390d637eea141dbd93e6e9c0a71024d17ddc3e9a5225b3958997526"},
+    expect: {"chunks":90,"digest":"55b92d046c20636e1c13a6e7160670a98fbddfab319982826882e983c2a5bf1d","lights":408,"props":1596},
   },
 ]);

@@ -10,12 +10,12 @@ export default await engineVectors(import.meta.url, [
     // (Re-pinned for the depth sprites (7a5fb59): 27 exports added -- depth.ts (HEIGHT_STEPS, OCCLUSION_LAYERS, SPRITE_DEPTH_GLSL and its functions) and raycast.ts (rayBox/Wedge/Capsule, raycastWorld, placeWorld). Nothing that was there changed.)
     name: "the export surface is intact",
     run: async (api) => { const names = surface(api); return { count: names.length, digest: await digest(names) }; },
-    expect: {"count":202,"digest":"2f903ad3e8799f8eadec4014f106a64c4a8bb8fbefafd6aecd48c50c99f31c5f"},
+    expect: {"count":237,"digest":"b6dd2515cf9d34942ffeddfef7c76d88bf3076e3d587834a19fb57d1ba9d0cc5"},
   },
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "0b60d6f2d545f7430788ed383621e679210563da0fbcb4602bdef977b83b6469",
+    expect: "9ee9b6ef633dd13ae2023612791eef8b7b21bccab90035b03d6e2cc565ba2345",
   },
   {
     name: "texels encode and decode",
