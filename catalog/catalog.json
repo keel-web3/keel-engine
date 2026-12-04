@@ -4242,8 +4242,8 @@
         "byteLength": 69558
       },
       "sourceDigest": "0x42b92150def4d24f03dba396b85cf9fb771c39a94103c3fb4af42205007f4491",
-      "recipeDigest": "0x53060e8ca8364ccba919d922ba2bdca0a771dd1257a7a93514974abdae38ed74",
-      "receiptDigest": "0xeb30cf23d3aacd3ca715a38016b6761cd1c2687b447c32e24d0ee7535fdfd4b8",
+      "recipeDigest": "0x7fbd5124d9d2073f2b71a93abf7e248a652bac0e0e024093829535aabbbe1de2",
+      "receiptDigest": "0x994103d69aea808a1b1cf618abd24b6b8fdb729eeac01b85359dfc4d8ef83160",
       "disposition": "reproducible-build",
       "verified": true,
       "vectors": {

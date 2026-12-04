@@ -140,8 +140,10 @@ Then, for each module in dependency order:
    - output, recipe and receipt digests;
    - deployments.
 
-   It is built from committed files and verified bytes only. Indexing twice
-   gives an identical file.
+   The index uses committed files and verified bytes. To reproduce it, use the
+   official Node.js distribution pinned in `.node-version`.
+   Its bundled zlib determines the gzip build receipts. A system Node build can report the
+   same Node version and produce different receipts.
 
 The bytes a game document carries are exactly `dist/<name>.min.js`: nothing
 is wrapped around them afterwards.
