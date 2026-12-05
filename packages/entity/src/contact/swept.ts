@@ -32,7 +32,7 @@ import { dhypot, sdBox } from "@keel-engine/core";
 import { boundBox, boundDistance, invertAffine, partOverlap, type ContactBound, type Mat4, type ShellBound } from "../contact-layers.ts";
 import {
   TICK_HZ, TIERS, collisionReport, createObligationTracker, obligationGap, obligationTiers, resolveTier,
-  type ActionContract, type ActiveObligation, type CollisionEvent, type CollisionProxy, type CollisionReport, type CollisionRule, type CompiledPair,
+  type ActionContract, type ActiveObligation, type CollisionEvent, type CollisionProxy, type CollisionReport, type CollisionRule, type ClassFieldRef, type CompiledPair,
   type ContactWorld, type EventKind, type EventSide, type LodSample, type PairBehaviour, type ProxySelector, type Tier, type TierPin, type V3,
 } from "./collision.ts";
 import type { LawField, ResolvedLaw } from "./classes.ts";
@@ -215,7 +215,7 @@ export interface CheckInput {
   readonly timings?: Record<string, number>;
 }
 
-interface Run { kind: EventKind; tier: Tier; pin?: string; a: EventSide; b: EventSide; t0: number; t1: number; worst: { tick: number; value: number; point: number[] }; limit: number; behaviour: PairBehaviour; rule: CollisionRule; action: { id: string; at: string } | null; sweep?: { from: number; to: number; toi: number }; holdTicks?: number; also?: CollisionRule; signed?: boolean; unverified?: readonly LawField[] }
+interface Run { kind: EventKind; tier: Tier; pin?: string; a: EventSide; b: EventSide; t0: number; t1: number; worst: { tick: number; value: number; point: number[] }; limit: number; behaviour: PairBehaviour; rule: CollisionRule; action: { id: string; at: string } | null; sweep?: { from: number; to: number; toi: number }; holdTicks?: number; also?: CollisionRule; signed?: boolean; unverified?: readonly LawField[]; unverifiedClass?: readonly ClassFieldRef[] }
 
 const globRe = (g: string) => new RegExp("^" + g.split("*").map(s => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
 /** An obligation selector against a proxy: "<layer>:<proxy glob>" (id or any id it covers) or "<layer>@<anchor>" (the proxy of that id). */
@@ -350,7 +350,8 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
           }
         }
         const dent = band !== undefined && depth <= -band.lo;
-        const owned = (bd: NonNullable<typeof band>) => ({ rule: { kind: "obligation" as const, id: bd.ob.id, at: bd.ob.at ?? bd.action.at }, action: { id: bd.action.id, at: bd.action.at } });
+        // the limit is the obligation's solved sink: its unverified class inputs (gapSource) come with it
+        const owned = (bd: NonNullable<typeof band>) => ({ rule: { kind: "obligation" as const, id: bd.ob.id, at: bd.ob.at ?? bd.action.at }, action: { id: bd.action.id, at: bd.action.at }, ...(bd.ob.gapSource?.length ? { unverifiedClass: bd.ob.gapSource } : {}) });
         if (band) { sunk.add(`${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}`); sunk.add(`${cp.b.object}:${cp.b.proxy}|${cp.a.object}:${cp.a.proxy}`); }
         if (dent) { const bd = band!; extend(`${key}|awaiting-dent`, () => ({ ...base("awaiting-dent", bd.lo), ...owned(bd), signed: true, ...unv(law, ["allowance", "behaviour"]) }), tick, depth, point); }
         else close(`${key}|awaiting-dent`);
@@ -410,7 +411,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         above.set(key, n);
         const settle = Math.round(Math.min(.25, ob.settle ?? 0) * TICK_HZ);
         if ((up && n > settle) || down) {
-          extend(key, () => ({ kind: "missed-contact", tier, a: world.side(b.oa, tier, b.ia), b: world.side(b.ob, tier, b.ib), limit: up ? gmax : gmin, behaviour: law.behaviour === "ignore" ? "soft" : law.behaviour, rule: { kind: "obligation", id: ob.id, at: ob.at ?? action.at }, action: { id: action.id, at: action.at }, ...unv(law, up ? (ob.gap?.[1] == null ? ["touch"] : []) : (ob.gap?.[0] == null ? ["allowance"] : [])) }), tick, up ? b.d : gmin - b.d, b.point);
+          extend(key, () => ({ kind: "missed-contact", tier, a: world.side(b.oa, tier, b.ia), b: world.side(b.ob, tier, b.ib), limit: up ? gmax : gmin, behaviour: law.behaviour === "ignore" ? "soft" : law.behaviour, rule: { kind: "obligation", id: ob.id, at: ob.at ?? action.at }, action: { id: action.id, at: action.at }, ...unv(law, up ? (ob.gap?.[1] == null ? ["touch"] : []) : (ob.gap?.[0] == null ? ["allowance"] : [])), ...(!up && ob.gap?.[0] != null && ob.gapSource?.length ? { unverifiedClass: ob.gapSource } : {}) }), tick, up ? b.d : gmin - b.d, b.point);
         } else close(key);
       }
       for (const k of [...open.keys()]) if (k.startsWith("obl|") && !boundNow.has(k)) { close(k); above.delete(k); }
@@ -425,7 +426,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
     kind: r.kind, tier: r.tier, ...(r.pin !== undefined ? { pin: r.pin } : {}), a: r.a, b: r.b, ticks: [r.t0, r.t1] as const,
     // awaiting-dent reads as the obligation does: a signed gap (negative = into the foam) against the gap's lower bound
     worst: { tick: r.worst.tick, value: r.signed ? -r.worst.value : r.worst.value, point: [r.worst.point[0]!, r.worst.point[1]!, r.worst.point[2]!] as const },
-    limit: r.limit, behaviour: r.behaviour, rule: r.rule, ...(r.also ? { also: r.also } : {}), ...(r.unverified ? { unverified: r.unverified } : {}), action: r.action, ...(r.sweep ? { sweep: r.sweep } : {}),
+    limit: r.limit, behaviour: r.behaviour, rule: r.rule, ...(r.also ? { also: r.also } : {}), ...(r.unverified ? { unverified: r.unverified } : {}), ...(r.unverifiedClass ? { unverifiedClass: r.unverifiedClass } : {}), action: r.action, ...(r.sweep ? { sweep: r.sweep } : {}),
   }));
   return collisionReport({ contactHash: world.contactHash, take: input.take, tiersRun: tiers, events });
 }
