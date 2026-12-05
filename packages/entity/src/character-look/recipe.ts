@@ -309,11 +309,13 @@ const SHAPE_W = (fam: Family | undefined, sun: boolean): Weighted<EyewearShape> 
   return [s, w] as const;
 }));
 
-function seedEyewear(seed: unknown, fam: Family | undefined): EyewearSpec | null {
+function seedEyewear(seed: unknown, fam: Family | undefined, underBrim = false): EyewearSpec | null {
   const r = S(seed, "accessories.eyewear");
   if (r.f() >= 0.35 * famK(fam, { TAILOR: 1.25, NIGHT: 1.2, SYNTH: 1.15, WORK: 0.85 })) return null;
   const sun = r.f() < 0.6;
-  const shape = r.weighted(SHAPE_W(fam, sun));
+  // (under a cap's brim the frame is held 2 mm below it: the tall shapes were squeezed to a strip there)
+  const shapeW = SHAPE_W(fam, sun);
+  const shape = r.weighted(underBrim ? shapeW.filter(([s]) => s !== "browline" && s !== "oversized" && s !== "visor") as Weighted<EyewearShape> : shapeW);
   const metalShape = shape === "aviator" || shape === "rimless";
   const frames = (Object.keys(FRAME_FINISHES) as FrameFinish[]).filter((f) => f !== "rose-pink" && (metalShape ? FRAME_FINISHES[f].kind !== "acetate" : shape === "browline" || shape === "sport-wrap" || shape === "visor" ? true : FRAME_FINISHES[f].kind === "acetate" || r.f() < 0.25));
   // (a browline's top bar is 6 mm of acetate across the brow: the classic finishes only; in neon it read as a slab)
@@ -404,6 +406,7 @@ export function lookOf(seed: unknown, ctx: LookContext, pins: LookPins = {}): Ch
   const handsPolish = pins.hands?.polish ?? seedPolish(seed, "hands.polish", ctx.frame, fam);
   const nails = pins.hands?.nails ?? seedNails(seed, ctx.frame, handsPolish.kind !== "none");
   const tr = S(seed, "footwear.toePolish");
+  const headwear = pins.headwear ?? seedHeadwear(seed, ctx.frame, fam, dye);
   const toePolish = pins.toePolish ?? (tr.f() < 0.75 ? "match" : seedPolish(seed, "footwear.toePolish.own", ctx.frame, fam));
   return {
     version: "keel.character.look@1",
@@ -411,9 +414,9 @@ export function lookOf(seed: unknown, ctx: LookContext, pins: LookPins = {}): Ch
     eyes: pins.eyes ?? seedEyes(seed, sp.pigment),
     hands: { nails, polish: handsPolish },
     toePolish,
-    eyewear: pins.eyewear !== undefined ? pins.eyewear : seedEyewear(seed, fam),
+    eyewear: pins.eyewear !== undefined ? pins.eyewear : seedEyewear(seed, fam, headwear.kind === "cap"),
     makeup: pins.makeup ?? seedMakeup(seed, ctx.frame, fam),
-    headwear: pins.headwear ?? seedHeadwear(seed, ctx.frame, fam, dye),
+    headwear,
   };
 }
 
