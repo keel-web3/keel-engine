@@ -25,6 +25,9 @@ export const BANGS = ["none", "blunt", "curtain", "side-swept", "wispy"] as cons
 export type Bangs = (typeof BANGS)[number];
 export const BEARDS = ["none", "stubble", "shadow", "moustache", "chevron", "handlebar", "horseshoe", "goatee", "van-dyke", "anchor", "chin-strap", "short-boxed", "full", "long", "mutton-chops"] as const;
 export type BeardKind = (typeof BEARDS)[number];
+/** facial hair's own texture (the growth's curl: beard hair is coarser and curlier than the scalp's) */
+export const BEARD_TEXTURES = ["straight", "wavy", "curly", "coily"] as const;
+export type BeardTexture = (typeof BEARD_TEXTURES)[number];
 export type Frame = "f" | "m";
 export type V3 = readonly [number, number, number];
 
@@ -71,6 +74,10 @@ export interface BeardStyle {
   readonly cheekLine: number;
   /** the neckline: 0 natural (fades down the throat) .. 1 crisp (trimmed under the jaw) */
   readonly neckline: number;
+  /** the curl (absent: "wavy", the common beard: wavy to slightly curly) */
+  readonly texture?: BeardTexture;
+  /** 0 fine .. 1 coarse (absent: 0.6) */
+  readonly coarse?: number;
   readonly legacy?: "him";
 }
 
@@ -124,6 +131,7 @@ const CUT_W: Record<Frame, Weighted<Cut>> = {
   m: W([["buzz", 13], ["fade", 14], ["crop", 14], ["quiff", 9], ["slick-back", 6], ["undercut", 8], ["mid", 6], ["long", 5], ["afro", 6], ["bald", 8], ["shag", 4], ["bob", 1], ["lob", 2], ["pixie", 4]]),
 };
 const TEXTURE_W: Weighted<Texture> = W([["straight", 44], ["wavy", 30], ["curly", 15], ["coily", 11]]);
+const BEARD_TEXTURE_W: Weighted<BeardTexture> = W([["straight", 22], ["wavy", 48], ["curly", 22], ["coily", 8]]);
 const TIE_W: Weighted<Tie> = W([["none", 52], ["ponytail", 16], ["high-ponytail", 7], ["low-ponytail", 7], ["bun", 9], ["top-knot", 4], ["braid", 5]]);
 const BEARD_W: Record<Frame, Weighted<BeardKind>> = {
   m: W([["none", 17], ["stubble", 20], ["shadow", 10], ["moustache", 5], ["chevron", 3], ["handlebar", 2], ["horseshoe", 2], ["goatee", 6], ["van-dyke", 4], ["anchor", 2], ["chin-strap", 3], ["short-boxed", 13], ["full", 9], ["long", 3], ["mutton-chops", 2]]),
@@ -216,6 +224,8 @@ function seedBeard(seed: unknown, frame: Frame, pins: Partial<BeardStyle>): Bear
     sideburns: pins.sideburns ?? (["full", "long", "short-boxed", "chin-strap", "mutton-chops", "stubble", "shadow"].includes(kind) ? 1 : s("sideburns").between(0, 0.6)),
     cheekLine: pins.cheekLine ?? s("cheekLine").between(0.1, 0.8),
     neckline: pins.neckline ?? s("neckline").between(0.3, 1),
+    texture: pins.texture ?? s("texture").weighted(BEARD_TEXTURE_W),
+    coarse: pins.coarse ?? s("coarse").between(0.4, 0.85),
   };
 }
 
