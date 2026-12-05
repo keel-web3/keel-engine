@@ -9,6 +9,7 @@ import {
   bindShoe, buildShoe, OPEN_PROGRAMS, openFootCheck, FOOT_MEAN, footPokeThrough, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rigidMul, rotateAbout, scaleFoot, skinShoe, IDENTITY,
   type ProgramId, type ShoeMesh,
 } from "@keel-engine/entity/footwear";
+import { POST_TAG } from "../src/footwear/open.ts";
 import { sha256 } from "../src/wardrobe/sha256.ts";
 
 const hashMesh = (m: ShoeMesh) => {
@@ -191,7 +192,7 @@ test("open programs: the straps clear a foot inside the last, the foot stands on
     // way up (the anatomy foot's own check, footwear spike openCheck, covers the real cleft)
     if (p === "flipflop") {
       const M = shoe.mesh, post: number[][] = [];
-      for (let i = 0; i < M.positions.length / 3; i++) if (M.psd[i * 8]! > 0) post.push([M.positions[i * 3]!, M.positions[i * 3 + 1]!, M.positions[i * 3 + 2]!]);
+      for (let i = 0; i < M.positions.length / 3; i++) if (M.psd[i * 8 + 7] === POST_TAG) post.push([M.positions[i * 3]!, M.positions[i * 3 + 1]!, M.positions[i * 3 + 2]!]);
       const keep = (i: number) => { const x = foot.positions[i * 3]!, z = foot.positions[i * 3 + 2]!; return !post.some((q) => Math.hypot(q[0]! - x, q[2]! - z) < 0.008); };
       const ids = [...Array(foot.positions.length / 3).keys()].filter(keep), pick = (a: Float64Array, k: number) => Float64Array.from(ids.flatMap((i) => Array.from(a.subarray(i * k, i * k + k))));
       foot = { positions: pick(foot.positions, 3), normals: pick(foot.normals, 3), plantar: pick(foot.plantar, 1) };

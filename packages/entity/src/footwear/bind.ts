@@ -15,7 +15,8 @@ import { dcos, dsin } from "@keel-engine/core/dmath";
 import { footbed, smooth, type V3 } from "./last.ts";
 import type { AnatomyFit } from "./anatomy.ts";
 import type { ShoeStance } from "./build.ts";
-import type { ShoeMesh } from "./mesh.ts";
+import { PANELS, type ShoeMesh } from "./mesh.ts";
+import { POST_TAG } from "./open.ts";
 import { OPEN_PROGRAMS, type ShoeGeometry } from "./recipe.ts";
 
 /** A rigid world transform: p -> R p + t (R row-major 3x3). */
@@ -121,7 +122,7 @@ export function bindShoe(shoe: { readonly mesh: ShoeMesh; readonly stance: ShoeS
       const ws = near(x, y, z);
       const h = y - (shoe.stance.floor + bed(z));
       // (a thong's post rides the toes' cleft it stands in: the skin right round it, not the forefoot's average)
-      const post = g.program === "flipflop" && m.psd[i * 8]! > 0;
+      const post = g.program === "flipflop" && m.psd[i * 8 + PANELS - 1] === POST_TAG;
       const wb = nearBed ? nearBed(x, y, z) : -1;
       if (post && wb >= 0) ball = wb;
       else if (ws >= 0) ball = ball + (ws - ball) * smooth((h - 0.002) / 0.012);

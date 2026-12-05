@@ -27,6 +27,9 @@ export interface OpenInfo extends SoleInfo {
 const PI = Math.PI;
 const BASE: number[] = Array.from({ length: PANELS }, () => -20);
 const ACCENT: number[] = BASE.map((v, k) => (k === 0 ? 20 : v));
+/** a thong's stem: the base colour (no panel), tagged in the last panel's distance so binding and checks find it */
+export const POST_TAG = -7;
+const POST_PSD: number[] = BASE.map((v, k) => (k === PANELS - 1 ? POST_TAG : v));
 /** the straps' inner face, relative to the last (the last carries a few mm of ease over the foot: a strap sits on it,
  *  pressed in a little) */
 const LVL = -0.0016;
@@ -331,9 +334,14 @@ export function buildOpen(last: Last, mb: MeshBuilder): OpenInfo {
     const top: V3 = [xg, yKnot, zg - 0.0035];
     const postPath: V3[] = [];
     for (let k = 0; k <= 6; k++) { const u = k / 6; postPath.push([xg, base[1] + (top[1] - base[1]) * u, zg - 0.0035 * u * u]); }
-    sweep(mb, postPath, postPath.map(() => [1, 0, 0] as V3), () => THONG_POST.wide, () => THONG_POST.thick, MAT.leather, SLOT.upper, true, true, ACCENT);
-    // the knot over the post where the straps meet
-    blob(mb, add(top, [0, 0.0008, -0.0015]), [0.0034, 0, 0], [0, 0.0026, 0], [0, 0, 0.005], MAT.leather, SLOT.accent);
+    // a moulded rubber stem, the straps' own colour: thin across the cleft, swelling above the toes into the plug that
+    // holds the straps (and a little where it leaves the footbed), never a pin with a bead on it
+    const yToes = tg ? tg.top[1] : yTop - 0.0012;
+    const stemTh = (k: number) => { const y = postPath[k]![1]; return THONG_POST.thick + (0.005 - THONG_POST.thick) * smooth((y - yToes) / 0.003) + 0.0012 * smooth((base[1] + 0.004 - y) / 0.004); };
+    const stemW = (k: number) => { const y = postPath[k]![1]; return THONG_POST.wide + 0.0015 * smooth((y - yToes) / 0.003); };
+    sweep(mb, postPath, postPath.map(() => [1, 0, 0] as V3), stemW, stemTh, MAT.leather, SLOT.upper, true, true, POST_PSD);
+    // the plug over the post where the straps meet: a flattened rubber boss, wider than the stem
+    blob(mb, add(top, [0, 0.0004, -0.0018]), [0.0042, 0, 0], [0, 0.0017, 0], [0, 0, 0.0075], MAT.leather, SLOT.upper);
     // the straps lie on the FOOT over its top (its measured points, FootSpec.hull: the toes' bases and the first
     // metatarsal head stand above the last's toe box) and on the last down the sides to the slab
     const STH = 0.0028, SW = 0.0105;
@@ -380,8 +388,8 @@ export function buildOpen(last: Last, mb: MeshBuilder): OpenInfo {
         }
         for (let k = 1; k < n - 1; k++) { path[k] = P2[k]!; ups[k] = unit(U2[k]!); }
       }
-      // (narrow where it leaves the post, full width over the foot)
-      sweep(mb, path, ups, (k) => SW * (0.55 + 0.45 * smooth(k / (0.3 * (n - 1)))), () => STH, MAT.leather, SLOT.upper, false, true, BASE);
+      // (a little narrower where it leaves the plug, full width over the foot)
+      sweep(mb, path, ups, (k) => SW * (0.8 + 0.2 * smooth(k / (0.3 * (n - 1)))), () => STH, MAT.leather, SLOT.upper, false, true, BASE);
     }
   } else if (prog === "strappy") {
     // a toe band, a slim strap over the instep, an ankle ring with its buckle, a back strap up to it

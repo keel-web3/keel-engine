@@ -7,6 +7,7 @@
 import type { BarefootMesh, BarefootRecipe } from "./barefoot.ts";
 import type { Polish } from "./polish.ts";
 import { polishUniformValues } from "./polish.ts";
+import { NAIL_POLISH_CLIP_GLSL } from "../nail-plate.ts";
 
 export const BAREFOOT_VERT = /* glsl */ `
 attribute float mat;
@@ -56,7 +57,7 @@ varying vec4 vCrease;
 varying vec4 vZone;
 varying vec4 vNail;
 varying float vMat;
-`;
+${NAIL_POLISH_CLIP_GLSL}`;
 
 export const BAREFOOT_FRAG_BODY = /* glsl */ `
 #define PI 3.14159265
@@ -150,10 +151,11 @@ void main() {
     alb = plate * (0.96 + 0.06 * rid);
     rough = 0.26; oil = 1.0; f0 = 0.04;
     if (face > 0.5 && face < 1.5) { alb = mix(bed, vec3(0.7, 0.66, 0.6), freeE) * 0.8; rough = 0.6; }
-    // ---- polish on the top and the walls (never the underside), a hair back from the cuticle
-    if (uPolishKind < 0.5 || face > 0.5 && face < 1.5) H += ridH;
-    if (uPolishKind > 0.5 && face < 0.5 || uPolishKind > 0.5 && face > 1.5) {
-      float edge = smoothstep(0.015, 0.045, v);
+    // ---- polish: a film on the plate's top only, a hairline short of the cuticle and the lateral folds (the shared
+    // clip, nail-plate.ts; vZone.xy carries the plate's width and length in mm)
+    if (uPolishKind < 0.5 || face > 0.5) H += ridH;
+    if (uPolishKind > 0.5 && face < 0.5) {
+      float edge = nailPolishClip(u, v, vZone.x, vZone.y, 1.0);
       // chips: bites out of the free edge, then scuffs over the plate (placed by the pattern so feet differ)
       vec2 cq = vec2(u * 3.2 + uPolishPattern * 31.0, vCrease.w * 3.7);
       float bite = bn2(cq * 2.0) * 0.7 + bn2(cq * 7.0) * 0.3;
