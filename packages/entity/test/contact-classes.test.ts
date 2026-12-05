@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CLASS_TABLE, decode, encode } from "@keel-engine/codec";
-import { ContactFreezeError, classTableHash, defineClassTable, extendClassTable, matches, specificity, type ClassTableInput } from "../src/contact/classes.ts";
+import { ContactFreezeError, LAW_FIELDS, allowanceCap, classTableHash, defineClassTable, extendClassTable, heldVerdict, matches, specificity, transientCap, type ClassTableInput } from "../src/contact/classes.ts";
 import { LEGACY_GATE_OBJECT_CLASSES, LEGACY_LAYER_CLASSES, LEGACY_PROXY_CLASSES, SURFACE_CLASSES, legacyClass } from "../src/contact/table.ts";
 import { DEFAULT_LAYER_RULES } from "../src/layer-solver.ts";
 import { BODY_CONTACT_TOLERANCES, contactPresetLines } from "../src/body-contact.ts";
@@ -120,10 +120,10 @@ test("codec: the table round-trips; the hash is stable, ignores notes and file:l
 
 /* ------------------------------------------------------------------ the engine table, and parity with today's numbers */
 
-test("keel/surface-classes@1.0.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
+test("keel/surface-classes@1.1.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
   assert.equal(SURFACE_CLASSES.id, "keel/surface-classes");
-  assert.equal(SURFACE_CLASSES.version, "1.0.0");
-  assert.equal(SURFACE_CLASSES.hash, "82064bc257fe0e0d");
+  assert.equal(SURFACE_CLASSES.version, "1.1.0");
+  assert.equal(SURFACE_CLASSES.hash, "b6006352d52d2bf5");
   assert.equal(SURFACE_CLASSES.at, "packages/entity/src/contact/table.ts:16");
   assert.equal(SURFACE_CLASSES.classOf({ material: "glass" }), "glass");
   assert.equal(SURFACE_CLASSES.classOf({ role: "cloth" }), "fabric");
@@ -139,6 +139,8 @@ test("parity: the solver's DEFAULT_LAYER_RULES allowances, pair by pair (first r
     const rule = DEFAULT_LAYER_RULES.find(r => r.proxies.some(x => glob(x).test(p)) && glob(r.layer.startsWith("self:") ? r.layer : r.layer).test(l));
     if (!rule) continue;
     const law = SURFACE_CLASSES.law(legacyClass(LEGACY_PROXY_CLASSES, p)!, legacyClass(LEGACY_LAYER_CLASSES, l)!);
+    // 1.1.0, intentional: the bolster compression law (skin x seat.foam.bolster 15 mm; the solver's rule said 10 mm).
+    if (law.name === "skin×seat.foam.bolster") { assert.equal(law.allowance, .015); assert.equal(rule.allowance, .010); checked++; continue; }
     assert.equal(law.allowance, rule.allowance, `${p} × ${l}: table ${law.allowance} (${law.name}) != solver ${rule.allowance}`);
     checked++;
   }
@@ -147,7 +149,8 @@ test("parity: the solver's DEFAULT_LAYER_RULES allowances, pair by pair (first r
 
 test("parity: boundary-set layer allowances (SKYWAY cockpitSeatSet v4, loungeChairSet v1, BAY_FLOOR v1)", () => {
   // Values as written in SKYWAY 7650f125 src/cars/boundary-sets.ts.
-  const layers: [string, number][] = [["seat.back", .010], ["seat.cushion", .010], ["seat.bolster.left", .010], ["seat.bolster.right", .010], ["roof.headliner", 0], ["floor", .002]];
+  // 1.1.0, intentional: the bolster layers read the bolster compression law, 15 mm (the set's field says 10 mm).
+  const layers: [string, number][] = [["seat.back", .010], ["seat.cushion", .010], ["seat.bolster.left", .015], ["seat.bolster.right", .015], ["roof.headliner", 0], ["floor", .002]];
   for (const [id, a] of layers) assert.equal(SURFACE_CLASSES.law("skin", legacyClass(LEGACY_LAYER_CLASSES, id)!).allowance, a, id);
   assert.equal(SURFACE_CLASSES.law("skin", "seat.foam.lounge").allowance, .004, "lounge-chair seat.cushion");
 });
@@ -196,4 +199,88 @@ test("parity: SKYWAY CONTACT_TOLERANCES (src/cars/contact-layers.ts @ 7650f125) 
   assert.equal(L("skin", "seat.foam.lounge").tolerance, C.seat);
   assert.equal(L("skin", "seat.foam.lounge").touch, C.seatTouch);
   assert.equal(L("skin", "rigid.frame").tolerance, C.shell);
+});
+
+/* ------------------------------------------------------------------ 1.1.0: the bolster compression law, phase rows, held laws */
+
+/** keel/surface-classes@1.0.0's content, rebuilt from 1.1.0 (the bolster at .008, without the four bolster rows). */
+const BEFORE_1_1 = defineClassTable({
+  id: SURFACE_CLASSES.id, version: "1.0.0", byMaterial: SURFACE_CLASSES.byMaterial, byRole: SURFACE_CLASSES.byRole,
+  classes: SURFACE_CLASSES.classes.map(c => c.id === "seat.foam.bolster" ? { ...c, compress: .008 } : c),
+  pairs: SURFACE_CLASSES.pairs.filter(r => !(r.b === "seat.foam.bolster" && (r.a === "skin" || r.a === "fabric"))).map(({ at: _at, ...r }) => r),
+});
+
+test("1.1.0 parity: every class pair, static and in every phase, reads as 1.0.0 unless one side is seat.foam.bolster", () => {
+  const ids = SURFACE_CLASSES.classes.map(c => c.id);
+  let same = 0, changed = 0;
+  for (const a of ids) for (const b of ids) for (const ph of [undefined, ...SURFACE_CLASSES.phases]) {
+    const x = BEFORE_1_1.law(a, b, ph), y = SURFACE_CLASSES.law(a, b, ph);
+    const fields = LAW_FIELDS.filter(f => f !== "hold" && JSON.stringify(x[f]) !== JSON.stringify(y[f]));
+    if (a !== "seat.foam.bolster" && b !== "seat.foam.bolster") { assert.deepEqual(fields, [], `${a}×${b} ${ph ?? "static"} changed: ${fields.join(", ")}`); assert.equal(y.hold, 0); same++; }
+    else if (fields.length) changed++;
+  }
+  assert.ok(same > 3000 && changed > 0, `${same} unchanged, ${changed} bolster reads changed`);
+});
+
+test("the bolster compression law (contact engineer, NOTES 2026-12-05 12:10): static 15 / 21 mm; in / out 30 / 36 mm held 0.25 s", () => {
+  const L = SURFACE_CLASSES.law;
+  assert.equal(SURFACE_CLASSES.cls("seat.foam.bolster").compress, .012);
+  for (const body of ["skin", "fabric", "fabric.denim", "fabric.nylon"]) {
+    for (const ph of [undefined, "seated", "recline", "waiting", "latch", "departure"]) {
+      const l = L(body, "seat.foam.bolster", ph);
+      assert.deepEqual([l.allowance, l.tolerance, l.hold], [.015, .021, 0], `${body} ${ph ?? "static"}`);
+    }
+    for (const ph of ["transfer", "egress", "stand"]) {
+      const l = L(body, "seat.foam.bolster", ph);
+      assert.deepEqual([l.allowance, l.tolerance, l.hold], [.030, .036, .25], `${body} ${ph}`);
+      assert.match(l.name, /during transfer\|egress\|stand/);
+    }
+  }
+  // The cushion, the back and hair are not loosened.
+  for (const ph of [undefined, "transfer"]) {
+    assert.deepEqual([L("skin", "seat.foam", ph).allowance, L("skin", "seat.foam", ph).tolerance], [.010, .012]);
+    assert.deepEqual([L("skin", "seat.foam.back", ph).allowance, L("skin", "seat.foam.back", ph).tolerance], [.010, .012]);
+    assert.deepEqual([L("strand.hair", "seat.foam.bolster", ph).allowance, L("strand.hair", "seat.foam.bolster", ph).tolerance], [.005, .012]);
+  }
+  assert.deepEqual([...SURFACE_CLASSES.phases], ["egress", "stand", "transfer"]);
+});
+
+test("phase rows: outrank static rows only in their phases; transient cap 2 x compress + tissue + 4 mm; hold at most 0.5 s", () => {
+  const base = { id: "fixture/phases", version: "1.0.0", classes: [
+    { id: "skin", kind: "skin" as const, compress: .003 }, { id: "fabric", kind: "cloth" as const, compress: .001, thickness: .001 },
+    { id: "seat", kind: "compliant" as const, compress: .012 }, { id: "rigid", kind: "rigid" as const },
+  ] };
+  const T = defineClassTable({ ...base, pairs: [
+    { a: "skin", b: "seat", law: { allowance: .015, tolerance: .021 } },
+    { a: "skin", b: "seat", during: ["transfer"], law: { allowance: .031 } },
+  ] });
+  assert.equal(T.law("skin", "seat").allowance, .015);
+  assert.equal(T.law("skin", "seat", "seated").allowance, .015, "a phase no row names is static");
+  assert.equal(T.law("skin", "seat", "transfer").allowance, .031, "31 mm = 2 x 12 + 3 + 4: at the skin transient cap");
+  assert.equal(T.law("skin", "seat", "transfer").tolerance, .021, "a field the phase row leaves out falls through to the static row");
+  assert.equal(transientCap(T.cls("fabric"), T.cls("seat"), .003), .032, "a garment's tissue is its give plus the skin's");
+  assert.equal(transientCap(T.cls("skin"), T.cls("rigid"), .003), allowanceCap(T.cls("skin"), T.cls("rigid")), "no compliant side: no transient loosening");
+  assert.throws(() => defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["transfer"], law: { allowance: .032 } }] }), /during transfer: allowance 32\.0 mm is past/);
+  assert.throws(() => defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", law: { allowance: .031 } }] }), /allowance 31\.0 mm is past/, "the static cap still holds without a phase");
+  assert.throws(() => defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["transfer"], law: { hold: .6 } }] }), /hold 0\.6 s is outside/);
+  assert.throws(() => defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: [], law: { allowance: .01 } }] }), /during must list phase names/);
+  assert.throws(() => defineClassTable({ ...base, pairs: [
+    { a: "skin", b: "seat", during: ["transfer"], law: { allowance: .02 } }, { a: "skin", b: "seat", during: ["transfer", "stand"], law: { allowance: .025 } },
+  ] }), /ambiguous allowance for skin×seat/);
+  // The hold travels through the codec and the hash.
+  const H = defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["transfer"], law: { allowance: .03, hold: .25 } }] });
+  const H2 = defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["transfer"], law: { allowance: .03, hold: .2 } }] });
+  const H3 = defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["stand"], law: { allowance: .03, hold: .25 } }] });
+  assert.equal(new Set([H.hash, H2.hash, H3.hash]).size, 3);
+});
+
+test("heldVerdict: a held law is red only above the allowance for longer than the hold, or 2 cm past it at all", () => {
+  const held = SURFACE_CLASSES.law("skin", "seat.foam.bolster", "transfer"), still = SURFACE_CLASSES.law("skin", "seat.foam.bolster");
+  const series = (mm: number, ticks: number, pad = 10) => [...Array(pad).fill(0), ...Array(ticks).fill(mm / 1000), ...Array(pad).fill(0)];
+  assert.deepEqual(heldVerdict(held, series(40, 15)), { red: false, amber: true, worst: .04, longestAbove: .25 }, "40 mm for exactly 0.25 s: amber (above 36), not red");
+  assert.equal(heldVerdict(held, series(40, 16)).red, true, "held past 0.25 s");
+  assert.equal(heldVerdict(held, series(33, 12)).amber, false, "33 mm briefly: within the tolerance");
+  assert.equal(heldVerdict(held, series(51, 2)).red, true, "2 cm past the allowance is red at once: a hold never hides a 2 cm+ defect");
+  assert.equal(heldVerdict(still, series(22, 1)).red, true, "a static law is red above its tolerance at once, as before");
+  assert.equal(heldVerdict(still, series(21, 60)).red, false);
 });

@@ -80,14 +80,21 @@ export interface ContactLaw {
   readonly settle: ClothSettle | undefined;
   /** Above this raw depth, or held this many frames above 5 mm, the contact is an authoring defect. */
   readonly red: { readonly depth: number; readonly sustainFrames: number };
+  /** Held laws (phase rows for transients): the gate marks red only when the overlap stays above the allowance for
+   *  longer than this, s; 0 = not held (red beyond the tolerance, as before). See heldVerdict(). */
+  readonly hold: number;
 }
 export type LawField = keyof ContactLaw;
-export const LAW_FIELDS: readonly LawField[] = ["allowance", "tolerance", "skin", "yieldA", "friction", "slide", "touch", "settle", "red"];
+export const LAW_FIELDS: readonly LawField[] = ["allowance", "tolerance", "skin", "yieldA", "friction", "slide", "touch", "settle", "red", "hold"];
 
 /** A row of the class-pair table: unordered (a, b). */
 export interface PairRule {
   readonly a: ClassGlob; readonly b: ClassGlob;
   readonly law: Partial<ContactLaw>;
+  /** Phase rows: the row applies only while the contact is in one of these phases ("transfer", "egress", "stand"),
+   *  and then outranks every static row. Without it a row applies in every phase (as before phases existed). Phase
+   *  rows are capped by the transient cap (transientCap), not the static one. */
+  readonly during?: readonly string[];
   readonly note?: string;
   /** Where it was written (defaults to the table's file:line and the row index). Not hashed. */
   readonly at?: string;
@@ -130,7 +137,10 @@ export interface FrozenClassTable {
   readonly packs: readonly string[];
   has(id: ClassId): boolean;
   cls(id: ClassId): ResolvedClass;
-  law(a: ClassId, b: ClassId): ResolvedLaw;
+  /** The law for a class pair; with `phase`, phase rows for that phase apply (outranking static rows field by field). */
+  law(a: ClassId, b: ClassId, phase?: string): ResolvedLaw;
+  /** Every phase a row of this table names. */
+  readonly phases: readonly string[];
   /** The class for a generated part with no label: by material, then by role. */
   classOf(part: { readonly material?: string; readonly role?: string }): ClassId | undefined;
 }
@@ -163,6 +173,35 @@ export function allowanceCap(A: ResolvedClass, B: ResolvedClass): number {
   return A.compress + B.compress + .004;   // skin×cloth
 }
 export const toleranceCap = (A: ResolvedClass, B: ResolvedClass) => allowanceCap(A, B) + .006;
+/**
+ * The cap for phase (transient) rows: getting in or out, a thigh dragged over a bolster takes the foam toward
+ * densification. 2 x the compliant side's compress + the body side's tissue + 4 mm, where a garment side's tissue is
+ * its own give plus the skin under it (`skinCompress`). With no compliant side, the static cap (no transient loosening).
+ * Tolerance: + 6 mm, as for the static cap.
+ */
+export function transientCap(A: ResolvedClass, B: ResolvedClass, skinCompress: number): number {
+  const [C, O] = A.kind === "compliant" ? [A, B] : B.kind === "compliant" ? [B, A] : [undefined, undefined];
+  if (!C || !O || O.kind === "compliant") return allowanceCap(A, B);
+  const tissue = O.compress + (O.kind === "cloth" ? skinCompress : 0);
+  return 2 * C.compress + tissue + .004;
+}
+/** Longest hold a held row may ask for (s): the solver's red sustain (RED_SUSTAIN frames at 60 Hz). */
+export const MAX_HOLD = RED_SUSTAIN / 60;
+
+/**
+ * The gate's verdict on one contact's overlap series (m per tick, `hz` ticks per second) under a law.
+ *   held law (hold > 0): red when the overlap stays above the allowance for longer than `hold`, or ever exceeds the
+ *     allowance by more than red.depth (2 cm: a hold never hides a 2 cm+ defect); above the tolerance otherwise: amber;
+ *   other laws: red above the tolerance (as the gate reads today).
+ */
+export function heldVerdict(law: Pick<ContactLaw, "allowance" | "tolerance" | "hold" | "red">, depths: ArrayLike<number>, hz = 60): { red: boolean; amber: boolean; worst: number; longestAbove: number } {
+  let worst = 0, run = 0, longest = 0;
+  for (let i = 0; i < depths.length; i++) { const d = depths[i]!; worst = Math.max(worst, d); run = d > law.allowance ? run + 1 : 0; longest = Math.max(longest, run); }
+  const longestAbove = longest / hz;
+  if (!(law.hold > 0)) return { red: worst > law.tolerance, amber: false, worst, longestAbove };
+  const red = longestAbove > law.hold + 1e-9 || worst - law.allowance > law.red.depth;
+  return { red, amber: !red && worst > law.tolerance, worst, longestAbove };
+}
 
 /* ------------------------------------------------------------------ matching */
 
@@ -197,7 +236,7 @@ function recordOf(t: ClassTableInput) {
   return {
     id: t.id, version: t.version,
     classes: t.classes.map(c => strip({ ...c })) as never,
-    pairs: t.pairs.map(p => ({ a: p.a, b: p.b, law: law(p.law) })),
+    pairs: t.pairs.map(p => ({ a: p.a, b: p.b, law: law(p.law), ...(p.during ? { during: [...p.during] } : {}) })),
     byMaterial: { ...(t.byMaterial ?? {}) }, byRole: { ...(t.byRole ?? {}) },
   };
 }
@@ -267,6 +306,8 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
   // Rows: patterns must name defined classes; red thresholds may only be stricter.
   for (const r of pairs) {
     for (const p of [r.a, r.b]) if (normal(p) !== "*" && !byId.has(normal(p))) bad(`row ${r.a}×${r.b}: no class "${normal(p)}" (at ${r.at})`);
+    if (r.during && (!r.during.length || r.during.some(p => !/^[a-z][a-z0-9-]*$/.test(p)))) bad(`row ${r.a}×${r.b}: during must list phase names (got ${JSON.stringify(r.during)}) (at ${r.at})`);
+    if (r.law.hold !== undefined && !(r.law.hold >= 0 && r.law.hold <= MAX_HOLD + 1e-9)) bad(`row ${r.a}×${r.b}: hold ${r.law.hold} s is outside 0..${MAX_HOLD} s: a longer hold would hide a sustained defect (at ${r.at})`);
     if (r.law.red && (r.law.red.depth > RED_DEPTH || r.law.red.sustainFrames > RED_SUSTAIN))
       bad(`row ${r.a}×${r.b}: red ${r.law.red.depth * 100} cm / ${r.law.red.sustainFrames} frames is looser than ${RED_DEPTH * 100} cm / ${RED_SUSTAIN} frames: large corrections stay authoring defects (at ${r.at})`);
   }
@@ -274,16 +315,22 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
   const hash = classTableHash({ ...input, pairs });
 
   const cache = new Map<string, ResolvedLaw>();
-  function lawOf(a: ClassId, b: ClassId): ResolvedLaw {
-    const key = a + "|" + b, hit = cache.get(key); if (hit) return hit;
+  const phases = [...new Set(pairs.flatMap(r => r.during ?? []))].sort();
+  function lawOf(a: ClassId, b: ClassId, phase?: string): ResolvedLaw {
+    // A phase no row names resolves exactly as no phase (static rows only).
+    if (phase !== undefined && !phases.includes(phase)) phase = undefined;
+    const key = a + "|" + b + "|" + (phase ?? ""), hit = cache.get(key); if (hit) return hit;
     const A = resolved.get(a) ?? bad(`no class "${a}"`), B = resolved.get(b) ?? bad(`no class "${b}"`);
     // Candidate rows, with the side they matched on and their specificity.
     const cands: { r: PairRule; flip: boolean; s: number }[] = [];
     for (const r of pairs) {
-      if (matches(r.a, a) && matches(r.b, b)) cands.push({ r, flip: false, s: specificity(r.a) + specificity(r.b) });
-      else if (matches(r.a, b) && matches(r.b, a)) cands.push({ r, flip: true, s: specificity(r.a) + specificity(r.b) });
+      // A phase row applies only in its phases, and there it outranks every static row (+100 specificity).
+      if (r.during && (phase === undefined || !r.during.includes(phase))) continue;
+      const s = specificity(r.a) + specificity(r.b) + (r.during ? 100 : 0);
+      if (matches(r.a, a) && matches(r.b, b)) cands.push({ r, flip: false, s });
+      else if (matches(r.a, b) && matches(r.b, a)) cands.push({ r, flip: true, s });
     }
-    const prov = (r: PairRule): Provenance => ({ layer: "global", id: `${input.id}@${input.version} ${r.a}×${r.b}`, hash, at: r.at! });
+    const prov = (r: PairRule): Provenance => ({ layer: "global", id: `${input.id}@${input.version} ${r.a}×${r.b}${r.during ? ` during ${r.during.join("|")}` : ""}`, hash, at: r.at! });
     const from: Partial<Record<LawField, Provenance>> = {};
     const pick = <F extends LawField>(f: F): ContactLaw[F] | undefined => {
       const setting = cands.filter(c => c.r.law[f] !== undefined);
@@ -312,15 +359,21 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       touch: or("touch", () => grid(allowance + .002)),
       settle: or("settle", () => (A.kind === "cloth" || A.kind === "strand" ? A.settle : undefined) ?? (B.kind === "cloth" || B.kind === "strand" ? B.settle : undefined)),
       red: or("red", () => ({ depth: RED_DEPTH, sustainFrames: RED_SUSTAIN })),
+      hold: or("hold", () => 0),
     };
     // Caps: a ROW past its cap is an error (it would hide a defect); a DERIVED value past it (two soft classes' gives
     // summed) is held to the cap.
-    const capA = allowanceCap(A, B), capT = toleranceCap(A, B);
+    // A field set by a phase row is capped by the transient cap; every other field by the static cap.
+    const phased = (f: LawField) => from[f]?.layer === "global" && / during /.test(from[f]!.id);
+    const skinCompress = resolved.get("skin")?.compress ?? 0;
+    const capA = phased("allowance") ? transientCap(A, B, skinCompress) : allowanceCap(A, B);
+    const capT = phased("tolerance") ? transientCap(A, B, skinCompress) + .006 : toleranceCap(A, B);
     const eps = 1e-9;
     if (from.allowance?.layer === "derived" && law.allowance > capA) (law as { allowance: number }).allowance = grid(capA);
     if (from.tolerance?.layer === "derived" && law.tolerance > capT) (law as { tolerance: number }).tolerance = grid(capT);
-    if (law.allowance > capA + eps) bad(`${a}×${b}: allowance ${(law.allowance * 1000).toFixed(1)} mm is past the ${A.kind}×${B.kind} cap ${(capA * 1000).toFixed(1)} mm: an override or row may not hide a defect (at ${from.allowance?.at})`);
-    if (law.tolerance > capT + eps) bad(`${a}×${b}: tolerance ${(law.tolerance * 1000).toFixed(1)} mm is past the ${A.kind}×${B.kind} cap ${(capT * 1000).toFixed(1)} mm (at ${from.tolerance?.at})`);
+    const where = phase !== undefined ? ` during ${phase}` : "";
+    if (law.allowance > capA + eps) bad(`${a}×${b}${where}: allowance ${(law.allowance * 1000).toFixed(1)} mm is past the ${A.kind}×${B.kind} cap ${(capA * 1000).toFixed(1)} mm: an override or row may not hide a defect (at ${from.allowance?.at})`);
+    if (law.tolerance > capT + eps) bad(`${a}×${b}${where}: tolerance ${(law.tolerance * 1000).toFixed(1)} mm is past the ${A.kind}×${B.kind} cap ${(capT * 1000).toFixed(1)} mm (at ${from.tolerance?.at})`);
     const name = from.allowance?.layer === "global" ? from.allowance.id.split(" ").slice(1).join(" ") : "derived";
     const out: ResolvedLaw = freezeDeep({ ...law, a, b, name, from });
     cache.set(key, out);
@@ -328,7 +381,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
   }
   // Every pair of the table's classes resolves (ambiguity and caps are freeze errors, not first-use errors).
   const ids = [...byId.keys()];
-  for (let i = 0; i < ids.length; i++) for (let j = i; j < ids.length; j++) lawOf(ids[i]!, ids[j]!);
+  for (let i = 0; i < ids.length; i++) for (let j = i; j < ids.length; j++) for (const ph of [undefined, ...phases]) lawOf(ids[i]!, ids[j]!, ph);
 
   const byMaterial = Object.freeze({ ...(input.byMaterial ?? {}) }), byRole = Object.freeze({ ...(input.byRole ?? {}) });
   return Object.freeze({
@@ -336,6 +389,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
     has: (id: ClassId) => byId.has(id),
     cls: (id: ClassId) => resolved.get(id) ?? bad(`no class "${id}"`),
     law: lawOf,
+    phases: Object.freeze(phases),
     classOf: (p: { readonly material?: string; readonly role?: string }) => (p.material !== undefined ? byMaterial[p.material] : undefined) ?? (p.role !== undefined ? byRole[p.role] : undefined),
   });
 }

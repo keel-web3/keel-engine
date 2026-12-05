@@ -1,4 +1,4 @@
-// keel/surface-classes@1.0.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
+// keel/surface-classes@1.1.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
 // in use on keel-contact (bdc19e18) and SKYWAY 7650f125, so the recipe system reads exactly what the solver and the
 // gate read today (test/contact-classes.test.ts pins every one):
 //   layer-solver.ts DEFAULT_LAYER_RULES          -> allowance   (the solver pushes only beyond it)
@@ -14,7 +14,7 @@ import { defineClassTable, type FrozenClassTable } from "./classes.ts";
 const drape = (stickBelow: number, rest: number) => ({ mode: "drape" as const, stickBelow, rest });
 
 export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
-  id: "keel/surface-classes", version: "1.0.0",
+  id: "keel/surface-classes", version: "1.1.0",
   classes: [
     // a body's own surface
     { id: "skin", kind: "skin", compress: .003, priority: 50, friction: { static: .8, kinetic: .6 }, note: "bare skin, and a body proxy with no garment over it" },
@@ -33,7 +33,9 @@ export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
     { id: "seat", kind: "compliant", compress: .010, stiffness: .3, priority: 80, friction: { static: .7, kinetic: .5 } },
     { id: "seat.foam", note: "cushion" },
     { id: "seat.foam.back", note: "seat back and headrest" },
-    { id: "seat.foam.bolster", compress: .008 },
+    // 1.1.0: .008 -> .012 (contact engineer, NOTES 2026-12-05 12:10 "bolster compression law"): a side bolster is firmer
+    // per unit load but thicker (40-60 mm over the frame) and takes side load on a small patch.
+    { id: "seat.foam.bolster", compress: .012 },
     { id: "seat.foam.lounge", compress: .004, note: "the VOLTZ lounge chair's firmer cushion" },
     { id: "upholstery", kind: "compliant", compress: .003, stiffness: .5, priority: 80, friction: { static: .6, kinetic: .45 } },
     { id: "upholstery.headliner" },
@@ -62,6 +64,14 @@ export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
     // the lounge cushion: loungeChairSet allowance 4 mm, LOUNGE_CONTACT_RULES 12 mm
     { a: "skin", b: "seat.foam.lounge", law: { allowance: .004, tolerance: .012, touch: .012 } },
     { a: "fabric", b: "seat.foam.lounge", law: { allowance: .004, tolerance: .012, touch: .012 } },
+    // 1.1.0, the bolster compression law (contact engineer, NOTES 2026-12-05 12:10): a thigh on the side bolster.
+    // Seated (static): foam 8-12 mm + lateral thigh tissue 3-5 mm + denim 1 mm = 15 mm; tolerance + 6 mm.
+    { a: "skin", b: "seat.foam.bolster", law: { allowance: .015, tolerance: .021 } },
+    { a: "fabric", b: "seat.foam.bolster", law: { allowance: .015, tolerance: .021 } },
+    // Getting in / out: the thigh drags over the bolster top carrying body weight (foam toward densification, 25-30 mm,
+    // + tissue): 30 mm as a transient, red only when held above it for more than 0.25 s (15 ticks).
+    { a: "skin", b: "seat.foam.bolster", during: ["transfer", "egress", "stand"], law: { allowance: .030, tolerance: .036, hold: .25 } },
+    { a: "fabric", b: "seat.foam.bolster", during: ["transfer", "egress", "stand"], law: { allowance: .030, tolerance: .036, hold: .25 } },
     // hair on the seat back (DEFAULT_LAYER_RULES hair seat.back* 5 mm; the gate's head-into-seat reads hair at 12 mm)
     { a: "strand", b: "seat", law: { allowance: .005, tolerance: .012 } },
     // self contact (DEFAULT_LAYER_RULES self: 3 mm; body-contact skin / hand 3 mm, hair 5 mm)

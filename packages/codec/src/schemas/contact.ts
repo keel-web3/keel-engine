@@ -50,10 +50,12 @@ export const CONTACT_LAW_PATCH = struct({
   touch: optional(contactLength),
   settle: optional(CLOTH_SETTLE),
   red: optional(struct({ depth: contactLength, sustainFrames: varuint() })),
+  /** Held rows: red only when the overlap stays above the allowance longer than this, s (at most 0.5 s). */
+  hold: optional(fixed(0, .5, .001, { off: "strict" })),
 }, { open: true });
 
 /** A row of the class-pair table: unordered (a, b), class ids or globs ("fabric.*", "*"). */
-export const PAIR_RULE = struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH, note: optional(string()) }, { open: true });
+export const PAIR_RULE = struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), note: optional(string()) }, { open: true });
 
 export const CLASS_TABLE = named("keel/surface-classes", struct({
   id: string(),
