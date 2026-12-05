@@ -30,6 +30,9 @@ export interface FrameResult {
   readonly depth: Float64Array;
   /** 0 ok, 1 amber, 2 red per pair. */
   readonly status: Uint8Array;
+  /** Per pair, 1 when this frame's verdict read a law field the table marks unverified (amber, never a silent pass or
+   *  fail; the fields are `unverifiedFields[pair]`). */
+  readonly unverified: Uint8Array;
   red: number;
   amber: number;
   /** Pairs that reached the narrow phase. */
@@ -40,6 +43,8 @@ export interface FrameResult {
 export interface FrameChecker {
   readonly tier: Tier;
   readonly pairs: readonly CompiledPair[];
+  /** Per pair, the unverified law fields its verdict can read (the source note of an amber `unverified` status). */
+  readonly unverifiedFields: readonly (readonly string[])[];
   /** Proxies the runtime cannot read (sdf, box, footprint): ids, for the shipping report. */
   readonly offlineOnly: readonly string[];
   check(frame: FramePose, phase?: string): FrameResult;
@@ -74,7 +79,8 @@ export function createFrameChecker(world: ContactWorld, objects: readonly string
   const order = new Int32Array(n); for (let i = 0; i < n; i++) order[i] = i;
   const active = new Int32Array(n);
   const depth = new Float64Array(pairs.length).fill(NaN), status = new Uint8Array(pairs.length);
-  const result: FrameResult = { depth, status, red: 0, amber: 0, tested: 0, coherent: 0 };
+  const unverified = new Uint8Array(pairs.length);
+  const result: FrameResult = { depth, status, unverified, red: 0, amber: 0, tested: 0, coherent: 0 };
   const prevSeg = new Float64Array(n * 7), travel = new Float64Array(n), moved = new Uint8Array(n), prevM = new Float64Array(n * 16).fill(NaN);
   const lastD = new Float64Array(pairs.length).fill(NaN), snapA = new Float64Array(pairs.length), snapB = new Float64Array(pairs.length);
   const cand = new Int32Array(pairs.length * 3);
@@ -83,7 +89,12 @@ export function createFrameChecker(world: ContactWorld, objects: readonly string
   const corner = new Float64Array(3);
   // phase limits per pair, resolved lazily per phase name (compiled pairs carry them)
   const lim = (cp: CompiledPair, phase?: string) => (phase !== undefined && cp.phased?.[phase]) || cp;
-  const reds = pairs.map(cp => { const pa = world.proxies(cp.a.object, tier)[cp.a.proxy]!, pb = world.proxies(cp.b.object, tier)[cp.b.proxy]!; return world.law({ object: cp.a.object, proxy: pa.id }, { object: cp.b.object, proxy: pb.id }, tier).law.red.depth; });
+  const laws = pairs.map(cp => { const pa = world.proxies(cp.a.object, tier)[cp.a.proxy]!, pb = world.proxies(cp.b.object, tier)[cp.b.proxy]!; return world.law({ object: cp.a.object, proxy: pa.id }, { object: cp.b.object, proxy: pb.id }, tier).law; });
+  const reds = laws.map(l => l.red.depth);
+  const tolF = tier === "hero" ? "tolerance" : "tierTolerance";
+  const verdictFields = (cp: CompiledPair) => cp.hold > 0 ? ["allowance", "hold", "red", "behaviour"] : [tolF, "allowance", "behaviour"];
+  const unverifiedFields = pairs.map((cp, i) => verdictFields(cp).filter(f => (laws[i]!.unverified as readonly string[]).includes(f)));
+  const tolUnverified = Uint8Array.from(laws, l => (l.unverified as readonly string[]).includes(tolF) ? 1 : 0);
 
   const put = (m: ArrayLike<number>, p: readonly number[], o: number) => {
     const x = p[0]!, y = p[1]!, z = p[2]!;
@@ -180,7 +191,7 @@ export function createFrameChecker(world: ContactWorld, objects: readonly string
     const t1 = now(); timings.pose = t1 - t0; t0 = t1;
     // SAP on x: insertion sort of the coherent order, then the active list
     for (let i = 1; i < n; i++) { const v = order[i]!, key = box[v * 6]!; let j = i - 1; while (j >= 0 && box[order[j]! * 6]! > key) { order[j + 1] = order[j]!; j--; } order[j + 1] = v; }
-    status.fill(0);
+    status.fill(0); unverified.fill(0);
     result.red = 0; result.amber = 0; result.tested = 0; result.coherent = 0;
     let na = 0, nc = 0;
     for (let k = 0; k < n; k++) {
@@ -209,10 +220,13 @@ export function createFrameChecker(world: ContactWorld, objects: readonly string
       const cp = pairs[k0]!, L = lim(cp, phase), dep = -d;
       depth[k0] = d; lastD[k0] = d; snapA[k0] = travel[i]!; snapB[k0] = travel[j]!; result.tested++;
       const red = L.hold > 0 ? dep - L.allowance > reds[k0]! : dep > L.tolerance;
-      if (red) { status[k0] = 2; result.red++; } else if (cp.behaviour === "soft" && dep > L.allowance) { status[k0] = 1; result.amber++; }
+      // an unverified deciding field: amber with its fields named, not red / not a silent pass (past the allowance)
+      const unv = unverifiedFields[k0]!.length > 0 && (red || (dep > L.allowance && (cp.behaviour === "soft" || tolUnverified[k0] === 1)));
+      if (unv) { unverified[k0] = 1; status[k0] = 1; result.amber++; }
+      else if (red) { status[k0] = 2; result.red++; } else if (cp.behaviour === "soft" && dep > L.allowance) { status[k0] = 1; result.amber++; }
     }
     timings.narrow = now() - t2;
     return result;
   }
-  return { tier, pairs, offlineOnly, check, timings };
+  return { tier, pairs, unverifiedFields, offlineOnly, check, timings };
 }

@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import { type Mat4 } from "../src/contact-layers.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
+import { defineClassTable } from "../src/contact/classes.ts";
 import { compileContactWorld, type CollisionProxy, type WorldObject } from "../src/contact/collision.ts";
 import { createFrameChecker } from "../src/contact/frame-check.ts";
 import { checkTake } from "../src/contact/swept.ts";
@@ -43,4 +44,20 @@ test("coherence: the same statuses and depths as the exhaustive pass on a random
   }
   expect(reds).toBeGreaterThan(0);
   expect(skipped).toBeGreaterThan(0);
+});
+
+test("unverified: a verdict that reads an unverified field is amber (flagged), never red or a silent pass", () => {
+  const T = defineClassTable({ id: SURFACE_CLASSES.id, version: SURFACE_CLASSES.version, byMaterial: SURFACE_CLASSES.byMaterial, byRole: SURFACE_CLASSES.byRole, classes: SURFACE_CLASSES.classes,
+    pairs: SURFACE_CLASSES.pairs.map(({ at: _at, ...r }) => r.a === "skin" && r.b === "rigid.panel" ? { ...r, unverified: ["tolerance"] } : r) } as never);
+  const L = T.law("skin", "rigid.panel");
+  const rigid = proxies.map(p => p.id === "torso" ? { ...p, class: "rigid.panel" } : p);
+  const PANEL: WorldObject = { ...HER, collision: { hero: rigid, mid: rigid, far: [{ ...rigid[0]!, covers: ["hand.right", "torso"] }] } };
+  const fc = createFrameChecker(compileContactWorld({ table: T, objects: [PANEL] }), ["her"], "hero");
+  expect(fc.unverifiedFields[0]).toEqual(["tolerance"]);
+  for (const into of [L.allowance + .002, L.tolerance + .01]) {
+    const r = fc.check({ objects: { her: { bones: bones(.13 + .035 - into) } } });
+    expect([r.red, r.amber, r.unverified[0], r.status[0]]).toEqual([0, 1, 1, 1]);
+  }
+  const cited = createFrameChecker(compileContactWorld({ table: SURFACE_CLASSES, objects: [PANEL] }), ["her"], "hero");
+  expect(cited.check({ objects: { her: { bones: bones(.13 + .035 - (L.tolerance + .01)) } } }).red).toBe(1);
 });
