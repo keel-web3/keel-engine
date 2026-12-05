@@ -1,0 +1,24 @@
+// [wardrobe] Draft slots for the paused wardrobe spike (pattern-cut tee and bomber, XPBD drape). Draft recipes are
+// resolvable but never seeded; outfits compose garments by layer.
+import type { Pack, Primitive } from "../types.ts";
+import { recipe } from "./util.ts";
+
+const O = "wardrobe";
+const G = (id: string, node: string, values: string[], d: string): Primitive => ({ id, node, owner: O, type: { kind: "enum", values }, stage: "wardrobe.drape", description: d, vis128: "high", tier: "core" });
+const N = (id: string, node: string, lo: number, hi: number, d: string): Primitive => ({ id, node, owner: O, type: { kind: "number", lo, hi, unit: "cm" }, stage: "wardrobe.drape", description: d, vis128: "medium", tier: "core" });
+export const WARDROBE_PACK: Pack = {
+  id: "wardrobe", owner: O, version: "0.1.0", description: "keel.character@1 wardrobe (draft: the paused spike's tee and bomber programs)",
+  primitives: [
+    G("wardrobe.top.program", "wardrobe.top", ["tee"], "top garment program"), N("wardrobe.top.ease", "wardrobe.top", 0, 20, "chest ease (cm): snug 2 .. loose 12"), N("wardrobe.top.sleeveLen", "wardrobe.top", 0, 70, "sleeve length (cm)"),
+    { id: "wardrobe.top.colour", node: "wardrobe.top", owner: O, type: { kind: "rgb" }, stage: "wardrobe.material", description: "top fabric colour (linear)", vis128: "high", tier: "core" },
+    G("wardrobe.outer.program", "wardrobe.outer", ["bomber"], "outer garment program"), N("wardrobe.outer.ease", "wardrobe.outer", 0, 30, "outer ease (cm)"),
+    { id: "wardrobe.outer.colour", node: "wardrobe.outer", owner: O, type: { kind: "rgb" }, stage: "wardrobe.material", description: "outer fabric colour (linear)", vis128: "high", tier: "core" },
+    G("wardrobe.bottom.program", "wardrobe.bottom", ["jeans"], "bottom garment program"),
+  ],
+  recipes: [
+    recipe("wardrobe.top", "tee", O, "crew-neck tee", { "wardrobe.top.program": "tee", "wardrobe.top.ease": 5, "wardrobe.top.sleeveLen": 13 }, { layer: 1, status: "draft", features: ["short-sleeve crew-neck"] }),
+    recipe("wardrobe.outer", "bomber", O, "bomber jacket with rib cuffs and band", { "wardrobe.outer.program": "bomber", "wardrobe.outer.ease": 15 }, { layer: 2, status: "draft", features: ["blouson jacket, ribbed hem and cuffs"], requires: ["node:wardrobe.top"] }),
+    recipe("wardrobe.bottom", "jeans", O, "five-pocket jeans", { "wardrobe.bottom.program": "jeans" }, { layer: 1, status: "draft", features: ["denim jeans"] }),
+    recipe("wardrobe.outfit", "street.bomber-tee-jeans", O, "street: bomber over a tee, jeans", {}, { uses: ["wardrobe.top/tee", "wardrobe.outer/bomber", "wardrobe.bottom/jeans"], status: "draft", features: ["bomber jacket", "tee", "jeans"], tags: ["STREET"] }),
+  ],
+};

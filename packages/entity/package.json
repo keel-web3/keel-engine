@@ -29,11 +29,14 @@
     "./body-diagnostics": "./src/body-diagnostics.ts",
     "./parametric-body": "./src/parametric-body.ts",
     "./body-recipe": "./src/body-recipe.ts",
-    "./body-weights": "./src/body-weights.ts"
+    "./body-weights": "./src/body-weights.ts",
+    "./character-catalogue": "./src/character-catalogue/index.ts",
+    "./proportion": "./src/proportion.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
     "@keel-engine/scene": "workspace:*",
-    "@keel-engine/runtime": "workspace:*"
+    "@keel-engine/runtime": "workspace:*",
+    "@keel-engine/codec": "workspace:*"
   }
 }
