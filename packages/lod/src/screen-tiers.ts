@@ -12,6 +12,12 @@
 //   renderNear   300  shadow capsule / PCSS near level (SKYWAY shadow chain; look-matched, pairing/lighting/shadows)
 //   mid          160  all three: collision mid, hair mid, shadow mid (shadow moved 170 -> 160, inside its +/-18 % band)
 //   far          128  all three: the 128 px sprite LOD (pixel floors at far are measured here)
+//
+// Listed LOD systems with NO screen-size row (audit them here too; manager ruling 2026-12-05):
+//   bake shadowLod  KEEL packages/bake/src/draw-mesh.ts (style.shadowLod): swaps in a caster's coarse shadow mesh by
+//                   shadow-map error (under a quarter texel and the depth budget, shadow-mesh-lod.ts shadowMeshError),
+//                   independent of camera distance by design (test/capsule-shader.test.ts). Texel error is the better
+//                   perceptual criterion for a light map, so it reads no row from this table.
 
 export const SCREEN_TIERS_ORDER = ["hero", "mid", "far"] as const;
 export type ScreenTier = typeof SCREEN_TIERS_ORDER[number];
@@ -35,9 +41,14 @@ export interface ScreenTierPolicy {
   readonly farPx: number;
 }
 
-/** The consumers and the near row each one owns (mid and far are shared). */
+/** The consumers and the near row each one owns (mid and far are shared). Error-based LOD with no row (bake
+ *  shadowLod) is listed in SCREEN_TIER_ERROR_BASED. */
 export const SCREEN_TIER_CONSUMERS = { collision: "contactHero", hair: "contactHero", shadow: "renderNear" } as const;
 export type ScreenTierConsumer = keyof typeof SCREEN_TIER_CONSUMERS;
+/** LOD systems that reduce by an error budget, not screen size: no row here, listed so an audit sees every LOD system. */
+export const SCREEN_TIER_ERROR_BASED = {
+  bakeShadowLod: "packages/bake/src/draw-mesh.ts style.shadowLod: shadow-map error < 1/4 texel and the depth budget (shadowMeshError); camera-independent",
+} as const;
 
 /** A policy from its named rows (the deprecated aliases derived, never set separately). */
 export function screenTierPolicy(o: Omit<ScreenTierPolicy, "heroPx" | "midPx" | "farPx">): ScreenTierPolicy {
