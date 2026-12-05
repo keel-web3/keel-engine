@@ -120,15 +120,31 @@ test("codec: the table round-trips; the hash is stable, ignores notes and file:l
 
 /* ------------------------------------------------------------------ the engine table, and parity with today's numbers */
 
-test("keel/surface-classes@1.4.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
+test("keel/surface-classes@1.5.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
   assert.equal(SURFACE_CLASSES.id, "keel/surface-classes");
-  assert.equal(SURFACE_CLASSES.version, "1.4.0");
-  assert.equal(SURFACE_CLASSES.hash, "08152e6ddcf5d6bd");
+  assert.equal(SURFACE_CLASSES.version, "1.5.0");
+  assert.equal(SURFACE_CLASSES.hash, "97c620c1496d1609");
+  // 1.5.0 strands on layered clothing (SYSTEM.md §9): strand x fabric is solid, rests on the cloth, friction per fabric
+  // flagged unverified (row-level); every other law reads as before.
+  const hc = SURFACE_CLASSES.law("strand.hair", "fabric.cotton");
+  assert.equal(hc.behaviour, "solid");
+  assert.deepEqual([hc.allowance, hc.skin, hc.tolerance], [0, .001, .002]);
+  assert.deepEqual(hc.friction, { static: .406, kinetic: .283 });
+  assert.deepEqual(hc.unverified, ["friction"]);
+  assert.deepEqual(SURFACE_CLASSES.law("strand.hair", "fabric.knit").friction, { static: .442, kinetic: .316 });
+  assert.equal(SURFACE_CLASSES.law("fabric.nylon", "strand.hair").behaviour, "solid", "either side order");
+  assert.deepEqual(SURFACE_CLASSES.law("strand.hair", "skin").unverified, [], "rows without the flag read as cited");
+  assert.equal(SURFACE_CLASSES.law("strand.hair", "skin").behaviour, "soft", "bare skin unchanged");
+  // The friction rows equal today's derived geometric mean of the class estimates (no number moved, only its owner).
+  for (const f of ["fabric", "fabric.knit", "fabric.denim", "fabric.leather", "fabric.nylon"]) {
+    const A = SURFACE_CLASSES.cls("strand.hair").friction, B = SURFACE_CLASSES.cls(f).friction, r = SURFACE_CLASSES.law("strand.hair", f).friction;
+    assert.ok(Math.abs(r.static - Math.sqrt(A.static * B.static)) < 5e-4 && Math.abs(r.kinetic - Math.sqrt(A.kinetic * B.kinetic)) < 5e-4, f);
+  }
   // 1.4.0 seated tissue rows: cited in their notes; the values not yet verified are flagged (amber in the sit report).
   assert.deepEqual(SURFACE_CLASSES.cls("skin.glute").unverified, ["halfPressure"]);
   assert.deepEqual(SURFACE_CLASSES.cls("skin.thigh").unverified, ["compress", "halfPressure"]);
   assert.deepEqual(SURFACE_CLASSES.cls("skin").unverified, [], "not inherited");
-  assert.equal(SURFACE_CLASSES.at, "packages/entity/src/contact/table.ts:29");
+  assert.equal(SURFACE_CLASSES.at, "packages/entity/src/contact/table.ts:41");
   assert.equal(SURFACE_CLASSES.classOf({ material: "glass" }), "glass");
   assert.equal(SURFACE_CLASSES.classOf({ role: "cloth" }), "fabric");
   assert.equal(SURFACE_CLASSES.classOf({ material: "unobtainium", role: "skin" }), "skin");
@@ -302,27 +318,35 @@ test("codec layouts: an old table keeps its pinned hash as the codec grows (SYST
   const as0 = (version: string, over: Partial<ClassTableInput> = {}): ClassTableInput => ({ id: SURFACE_CLASSES.id, version, classes: SURFACE_CLASSES.classes, pairs: SURFACE_CLASSES.pairs, byMaterial: SURFACE_CLASSES.byMaterial, byRole: SURFACE_CLASSES.byRole, ...over });
   // keel/surface-classes@1.1.0 as pinned at 8d1df447, and @1.0.0 as pinned at 910a910d (the bolster at .008, no bolster rows).
   // 1.3.0's sit fields (foam, halfPressure) are the only class change since 1.1.0: without them it is 1.1.0 / 1.2.0.
+  // 1.5.0 added only the strand x fabric rows: without them the table is 1.4.0, byte for byte.
+  const pre15 = SURFACE_CLASSES.pairs.filter(r => !(r.a === "strand" && r.b.startsWith("fabric")));
+  assert.equal(SURFACE_CLASSES.pairs.length - pre15.length, 5);
+  assert.equal(classTableHash(as0("1.4.0", { pairs: pre15 })), "08152e6ddcf5d6bd", "1.4.0 as accepted (a3b7fe32)");
+  assert.equal(classTableLayout(as0("1.4.0", { pairs: pre15 })).version, "1.4.0");
+  assert.equal(classTableLayout(as0("1.5.0")).version, "1.5.0");
+  // A row without the flag fits the 1.4.0 layout (the row field alone picks the new layout).
+  const noFlag = SURFACE_CLASSES.pairs.map(({ unverified: _u, ...r }) => r);
+  assert.equal(classTableLayout(as0("1.5.0", { pairs: noFlag })).version, "1.4.0");
   // 1.4.0 added only the classes skin.glute / skin.thigh: without them the table is 1.3.0, byte for byte.
   const pre14 = SURFACE_CLASSES.classes.filter(c => c.id !== "skin.glute" && c.id !== "skin.thigh");
-  assert.equal(classTableHash(as0("1.3.0", { classes: pre14 })), "c5c447461a6591da", "1.3.0 as accepted (05aaf55d)");
-  assert.equal(classTableLayout(as0("1.3.0", { classes: pre14 })).version, "1.3.0");
-  assert.equal(classTableLayout(as0("1.4.0")).version, "1.4.0");
+  assert.equal(classTableHash(as0("1.3.0", { classes: pre14, pairs: pre15 })), "c5c447461a6591da", "1.3.0 as accepted (05aaf55d)");
+  assert.equal(classTableLayout(as0("1.3.0", { classes: pre14, pairs: pre15 })).version, "1.3.0");
   const no13 = pre14.map(({ foam: _f, halfPressure: _h, ...c }) => c);
-  const as = (version: string, over: Partial<ClassTableInput> = {}): ClassTableInput => as0(version, { classes: no13, ...over });
+  const as = (version: string, over: Partial<ClassTableInput> = {}): ClassTableInput => as0(version, { classes: no13, pairs: pre15, ...over });
   assert.equal(classTableHash(as("1.1.0")), "b6006352d52d2bf5");
   assert.equal(classTableLayout(as("1.1.0")).version, "1.1.0");
   assert.equal(classTableHash(as("1.2.0")), "8159d689961c89f1", "1.2.0 as accepted (e52a5d11)");
   const v10 = as("1.0.0", {
     classes: no13.map(c => c.id === "seat.foam.bolster" ? { ...c, compress: .008 } : c),
-    pairs: SURFACE_CLASSES.pairs.filter(r => !(r.b === "seat.foam.bolster" && (r.a === "skin" || r.a === "fabric"))),
+    pairs: pre15.filter(r => !(r.b === "seat.foam.bolster" && (r.a === "skin" || r.a === "fabric"))),
   });
   assert.equal(classTableLayout(v10).version, "1.0.0");
   assert.equal(classTableHash(v10), "82064bc257fe0e0d");
   // A table that uses a newer field takes the layout that holds it (and its bytes round-trip there).
-  const v12 = as("1.2.0", { pairs: [...SURFACE_CLASSES.pairs, { a: "strand", b: "strand", law: { behaviour: "ignore" } }] });
+  const v12 = as("1.2.0", { pairs: [...pre15, { a: "strand", b: "strand", law: { behaviour: "ignore" } }] });
   assert.equal(classTableLayout(v12).version, "1.2.0");
   assert.notEqual(classTableHash(v12), SURFACE_CLASSES.hash);
-  const v12t = as("1.2.0", { pairs: [...SURFACE_CLASSES.pairs, { a: "skin", b: "rigid.panel", law: { tierTolerance: { mid: .011 } } }] });
+  const v12t = as("1.2.0", { pairs: [...pre15, { a: "skin", b: "rigid.panel", law: { tierTolerance: { mid: .011 } } }] });
   assert.equal(classTableLayout(v12t).version, "1.2.0");
   const rec = { id: "x", version: "1.2.0", classes: [], pairs: [{ a: "skin", b: "rigid", law: { tolerance: .004, behaviour: "soft", tierTolerance: { mid: .008 } } }], byMaterial: {}, byRole: {} };
   assert.deepEqual(JSON.parse(JSON.stringify(decode(CLASS_TABLE, encode(CLASS_TABLE, rec as never)))), rec);

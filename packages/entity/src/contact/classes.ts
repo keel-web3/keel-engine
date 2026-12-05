@@ -134,6 +134,8 @@ export interface PairRule {
    *  rows are capped by the transient cap (transientCap), not the static one. */
   readonly during?: readonly string[];
   readonly note?: string;
+  /** 1.5.0: law fields this row sets whose value is not yet verified against a cited source (amber where read). */
+  readonly unverified?: readonly LawField[];
   /** Where it was written (defaults to the table's file:line and the row index). Not hashed. */
   readonly at?: string;
 }
@@ -150,6 +152,8 @@ export interface ResolvedLaw extends ContactLaw {
   /** "fabric.*×seat.foam" (the row that set the allowance) or "derived". */
   readonly name: string;
   readonly from: Readonly<Partial<Record<LawField, Provenance>>>;
+  /** 1.5.0: the fields whose value came from a row that flags it unverified ([] when every value is cited). */
+  readonly unverified: readonly LawField[];
 }
 
 export interface ClassTableInput {
@@ -293,7 +297,7 @@ function recordOf(t: ClassTableInput) {
   return {
     id: t.id, version: t.version,
     classes: t.classes.map(c => strip({ ...c })) as never,
-    pairs: t.pairs.map(p => ({ a: p.a, b: p.b, law: law(p.law), ...(p.during ? { during: [...p.during] } : {}) })),
+    pairs: t.pairs.map(p => ({ a: p.a, b: p.b, law: law(p.law), ...(p.during ? { during: [...p.during] } : {}), ...(p.unverified ? { unverified: [...p.unverified] } : {}) })),
     byMaterial: { ...(t.byMaterial ?? {}) }, byRole: { ...(t.byRole ?? {}) },
   };
 }
@@ -380,6 +384,8 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
   for (const r of pairs) {
     for (const p of [r.a, r.b]) if (normal(p) !== "*" && !byId.has(normal(p))) bad(`row ${r.a}×${r.b}: no class "${normal(p)}" (at ${r.at})`);
     if (r.during && (!r.during.length || r.during.some(p => !/^[a-z][a-z0-9-]*$/.test(p)))) bad(`row ${r.a}×${r.b}: during must list phase names (got ${JSON.stringify(r.during)}) (at ${r.at})`);
+    if (r.unverified) for (const f of r.unverified) if ((r.law as Record<string, unknown>)[f] === undefined)
+      bad(`row ${r.a}×${r.b}: unverified "${f}" must name a law field the row sets (at ${r.at})`);
     if (r.law.behaviour !== undefined && !PAIR_BEHAVIOURS.includes(r.law.behaviour)) bad(`row ${r.a}×${r.b}: behaviour "${r.law.behaviour}" is not one of ${PAIR_BEHAVIOURS.join(", ")} (at ${r.at})`);
     if (r.law.tierTolerance && Object.keys(r.law.tierTolerance).some(k => k !== "mid" && k !== "far")) bad(`row ${r.a}×${r.b}: tierTolerance sets only mid / far (hero is the tolerance) (at ${r.at})`);
     if (r.law.ifdScale !== undefined && !(r.law.ifdScale >= .25 && r.law.ifdScale <= 4)) bad(`row ${r.a}×${r.b}: ifdScale ${r.law.ifdScale} is outside 0.25..4 (at ${r.at})`);
@@ -408,6 +414,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
     }
     const prov = (r: PairRule): Provenance => ({ layer: "global", id: `${input.id}@${input.version} ${r.a}×${r.b}${r.during ? ` during ${r.during.join("|")}` : ""}`, hash, at: r.at! });
     const from: Partial<Record<LawField, Provenance>> = {};
+    const unverified: LawField[] = [];
     const pick = <F extends LawField>(f: F): ContactLaw[F] | undefined => {
       const setting = cands.filter(c => c.r.law[f] !== undefined);
       if (!setting.length) return undefined;
@@ -416,6 +423,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       for (const c of best.slice(1)) if (!sameValue(value(c), value(best[0]!)))
         bad(`ambiguous ${f} for ${a}×${b}: rows ${best[0]!.r.a}×${best[0]!.r.b} (at ${best[0]!.r.at}) and ${c.r.a}×${c.r.b} (at ${c.r.at}) are equally specific and disagree`);
       from[f] = prov(best[0]!.r);
+      if (best[0]!.r.unverified?.includes(f)) unverified.push(f);
       return value(best[0]!);
     };
     const derived = (): Provenance => ({ layer: "derived", id: `${input.id}@${input.version} from ${a}, ${b}`, hash, at });
@@ -470,7 +478,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       (law as { tierTolerance: TierTolerance }).tierTolerance = { hero: law.tolerance, mid, far };
     }
     const name = from.allowance?.layer === "global" ? from.allowance.id.split(" ").slice(1).join(" ") : "derived";
-    const out: ResolvedLaw = freezeDeep({ ...law, a, b, name, from });
+    const out: ResolvedLaw = freezeDeep({ ...law, a, b, name, from, unverified: LAW_FIELDS.filter(f => unverified.includes(f)) });
     cache.set(key, out);
     return out;
   }

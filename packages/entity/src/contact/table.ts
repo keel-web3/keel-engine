@@ -1,4 +1,4 @@
-// keel/surface-classes@1.3.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
+// keel/surface-classes@1.5.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
 // in use on keel-contact (bdc19e18) and SKYWAY 7650f125, so the recipe system reads exactly what the solver and the
 // gate read today (test/contact-classes.test.ts pins every one):
 //   layer-solver.ts DEFAULT_LAYER_RULES          -> allowance   (the solver pushes only beyond it)
@@ -21,13 +21,25 @@
 // over the pan (ASTM D3574 B1; supplier seat specs); lounge cushions firmer and thinner; bolsters firmer than the
 // cushion. Tissue: seated gluteal tissue takes half its give near 5 kPa (MRI seated-compression studies report ~40-60 %
 // thickness loss at 10-20 kPa interface pressure); garments are thin and stiff (padding, not tissue).
+//
+// 1.4.0 (seated tissue rows, accepted 2026-12-05): skin.glute / skin.thigh with cited compressions; class-level
+// `unverified` marks the values no source pins yet (amber in the sit report).
+//
+// 1.5.0 (strands on layered clothing, SYSTEM.md §9, owner): hair never passes through the first clothing layer it lies
+// on. strand x fabric is `solid` (was derived soft) with no allowance and a 2 mm reading: a strand rests ON the cloth.
+// The collision contract (collision.ts, "garment stack") pairs a strand only with the outermost garment layer at each
+// body region, or with the layer a named tuck ("hair.tuck", "under:<layer>") puts it on; the layers beneath are
+// compiled out. Friction is a row per fabric, equal to today's derived geometric mean of the class estimates, flagged
+// unverified: the hair-on-textile tribology reachable as abstracts (head-scarf hair friction: cotton highest, nylon
+// lower; Schwartz & Knowlton, J. Soc. Cosmet. Chem. 14 (1963), capstan on wool challis) supports the order, not the
+// numbers. Nothing else changes; rows set no new phases.
 
 import { defineClassTable, type FrozenClassTable } from "./classes.ts";
 
 const drape = (stickBelow: number, rest: number) => ({ mode: "drape" as const, stickBelow, rest });
 
 export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
-  id: "keel/surface-classes", version: "1.4.0",
+  id: "keel/surface-classes", version: "1.5.0",
   classes: [
     // a body's own surface
     { id: "skin", kind: "skin", compress: .003, halfPressure: 5000, priority: 50, friction: { static: .8, kinetic: .6 }, note: "bare skin, and a body proxy with no garment over it" },
@@ -102,6 +114,13 @@ export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
     // self contact (DEFAULT_LAYER_RULES self: 3 mm; body-contact skin / hand 3 mm, hair 5 mm)
     { a: "skin", b: "skin", law: { allowance: .003, tolerance: .003 } },
     { a: "strand", b: "skin", law: { allowance: .003, tolerance: .005 } },
+    // 1.5.0 strands on layered clothing (SYSTEM.md §9): solid against the outer layer, never into it; the layers beneath
+    // are not paired at all (collision.ts garment stack). Friction per fabric, unverified (see the header).
+    { a: "strand", b: "fabric", law: { behaviour: "solid", allowance: 0, skin: .001, tolerance: .002, friction: { static: .406, kinetic: .283 } }, unverified: ["friction"] },
+    { a: "strand", b: "fabric.knit", law: { friction: { static: .442, kinetic: .316 } }, unverified: ["friction"], note: "a sweater holds hair" },
+    { a: "strand", b: "fabric.denim", law: { friction: { static: .424, kinetic: .300 } }, unverified: ["friction"] },
+    { a: "strand", b: "fabric.leather", law: { friction: { static: .387, kinetic: .265 } }, unverified: ["friction"] },
+    { a: "strand", b: "fabric.nylon", law: { friction: { static: .324, kinetic: .224 } }, unverified: ["friction"], note: "slick shells: hair slides" },
     // the car's hard parts (DEFAULT_LAYER_RULES car.door* / car.sill* / car.wheel* 2 mm; the gate: door 5 mm, shell 10 mm)
     { a: "*", b: "rigid", law: { allowance: .002 } },
     { a: "rigid", b: "rigid", law: { allowance: 0, tolerance: .002 } },

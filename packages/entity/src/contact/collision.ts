@@ -9,11 +9,14 @@
 //   proxies    a ProxyChain per object type (ContactType.collision): hero / mid / far proxy sets, with `covers`.
 //   actions    ActionContract: contact obligations as data, registered by begin / end hooks.
 //   world      compileContactWorld: a flat CompiledPair[] per (objects, tier), compiled once; Hc identifies it.
+//   garments   strands on layered clothing (SYSTEM.md §9): worn proxies name their garment stack layer and body
+//              regions; a strand pairs only with the outermost layer at a region (or a tuck's lower layer).
 //   events     CollisionEvent / CollisionReport: deterministic bytes (codec keel/collision-report), sorted, gridded.
 //
 // Plain arithmetic only (no platform transcendental Math): the same inputs give the same bits everywhere.
 
-import { COLLISION_REPORT_LAYOUTS, CONTACT_WORLD, PROXY_CHAIN, encode, sha256, toHex } from "@keel-engine/codec";
+import { COLLISION_REPORT_LAYOUTS, CONTACT_WORLD_LAYOUTS, PROXY_CHAIN_LAYOUTS, encode, sha256, toHex } from "@keel-engine/codec";
+import { GARMENT_LAYERS, LAYER_NAME, layerStack, type LayerStack } from "../layers.ts";
 import { SCREEN_TIERS, SCREEN_TIERS_ORDER, coarserTier, screenTierOf, type ScreenTierPolicy } from "@keel-engine/lod";
 import {
   ContactFreezeError, MAX_HOLD, PAIR_BEHAVIOURS, RED_DEPTH, RED_SUSTAIN, allowanceCap, callerLine, matches, pixelFloor, toleranceCap, transientCap,
@@ -183,13 +186,26 @@ export interface CollisionProxy {
   readonly covers?: readonly string[];
   /** Proxies of one rigid body (per object) never pair. */
   readonly rigidGroup?: string;
+  /** A worn surface (strands on layered clothing): its garment stack layer and the body regions it covers. Body
+   *  capsules under clothes are layer "skin". A strand pairs only with the pair layer at a region (garmentPairLayer). */
+  readonly garment?: ProxyGarment;
 }
+export interface ProxyGarment {
+  /** A layer of the chain's stack (layers.ts GARMENT_LAYERS by default: skin < base < mid < outer < accessory). */
+  readonly layer: string;
+  /** Body regions (TUCK_REGION names: collar, shoulder.l, shoulder.r, upper-back, chest, upper-arm.l, upper-arm.r). */
+  readonly regions: readonly string[];
+}
+/** A body region name: lowercase words with dashes, an optional side suffix ".l" / ".r". */
+export const TUCK_REGION = /^[a-z][a-z0-9-]*(\.[lr])?$/;
 export interface ProxyChain {
   readonly hero: readonly CollisionProxy[];
   readonly mid: readonly CollisionProxy[];
   readonly far: readonly CollisionProxy[];
   /** Hero proxies with no coarser stand-in, and why. */
   readonly dropped?: Readonly<Record<string, string>>;
+  /** The garment stack its worn proxies use, lowest first (default GARMENT_LAYERS). */
+  readonly stack?: readonly string[];
 }
 
 /** The bones a proxy hangs on (none for boundary layers). */
@@ -222,6 +238,13 @@ export function validateProxyChain(chain: ProxyChain, table?: FrozenClassTable, 
       if (t !== "hero") for (const c of coversOf(p, t)) if (!hero.has(c)) bad(`${where}: ${t} proxy "${p.id}" covers "${c}", which is no hero proxy`);
     }
   }
+  const stack = chainStack(chain, where);
+  for (const t of TIERS) for (const p of chain[t]) if (p.garment) {
+    const g = p.garment;
+    if (!Object.hasOwn(stack.order, g.layer)) bad(`${where}: ${t} proxy "${p.id}" garment layer "${g.layer}" is not in its stack (${stack.names.join(" < ")})`);
+    if (!g.regions.length || g.regions.some(r => !TUCK_REGION.test(r)) || new Set(g.regions).size !== g.regions.length) bad(`${where}: ${t} proxy "${p.id}" garment regions ${JSON.stringify(g.regions)} must list distinct region names`);
+    if (table?.has(p.class) && table.cls(p.class).kind === "strand") bad(`${where}: ${t} proxy "${p.id}" is a strand: strands are not worn layers`);
+  }
   const dropped = chain.dropped ?? {};
   for (const [id, why] of Object.entries(dropped)) { if (!hero.has(id)) bad(`${where}: dropped "${id}" is no hero proxy`); if (!why) bad(`${where}: dropped "${id}" needs a reason`); }
   for (const t of ["mid", "far"] as const) {
@@ -232,12 +255,24 @@ export function validateProxyChain(chain: ProxyChain, table?: FrozenClassTable, 
   return chain;
 }
 
+/** A chain's garment stack (its own, or GARMENT_LAYERS). */
+export function chainStack(chain: ProxyChain, where = "proxy chain"): LayerStack {
+  try { return chain.stack ? layerStack(chain.stack) : DEFAULT_GARMENT_STACK; } catch (e) { return bad(`${where}: stack: ${(e as Error).message}`); }
+}
+const DEFAULT_GARMENT_STACK = layerStack(GARMENT_LAYERS);
 const shapeRecord = (s: ProxyShape) => strip({ ...s }) as never;
-const proxyRecord = (p: CollisionProxy) => strip({ id: p.id, layer: p.layer, class: p.class, shape: shapeRecord(p.shape), covers: p.covers ? [...p.covers] : undefined, rigidGroup: p.rigidGroup });
+const proxyRecord = (p: CollisionProxy) => strip({ id: p.id, layer: p.layer, class: p.class, shape: shapeRecord(p.shape), covers: p.covers ? [...p.covers] : undefined, rigidGroup: p.rigidGroup, garment: p.garment ? { layer: p.garment.layer, regions: [...p.garment.regions] } : undefined });
 /** The chain's codec record (keel/collision-proxies). */
-export const proxyChainRecord = (c: ProxyChain) => strip({ hero: c.hero.map(proxyRecord), mid: c.mid.map(proxyRecord), far: c.far.map(proxyRecord), dropped: c.dropped ? { ...c.dropped } : undefined });
+export const proxyChainRecord = (c: ProxyChain) => strip({ hero: c.hero.map(proxyRecord), mid: c.mid.map(proxyRecord), far: c.far.map(proxyRecord), dropped: c.dropped ? { ...c.dropped } : undefined, stack: c.stack ? [...c.stack] : undefined });
+/** The oldest proxy-chain layout that holds the chain (a chain with no garment keeps its @1 bytes and Hs / Hc). */
+export function proxyChainLayout(c: ProxyChain): (typeof PROXY_CHAIN_LAYOUTS)[number] {
+  const worn = c.stack !== undefined || TIERS.some(t => c[t].some(p => p.garment !== undefined));
+  return PROXY_CHAIN_LAYOUTS[worn ? 1 : 0];
+}
+/** The chain's canonical bytes (codec keel/collision-proxies, in the oldest layout that holds it). */
+export const encodeProxyChain = (c: ProxyChain): Uint8Array => encode(proxyChainLayout(c).schema as (typeof PROXY_CHAIN_LAYOUTS)[1]["schema"], proxyChainRecord(c) as never);
 /** sha256 of the chain's codec bytes, 16 hex. */
-export const proxyChainHash = (c: ProxyChain) => hex16(encode(PROXY_CHAIN, proxyChainRecord(c) as never));
+export const proxyChainHash = (c: ProxyChain) => hex16(encodeProxyChain(c));
 
 /**
  * Today's flat body proxies (capsules from joint to joint, ContactType.proxies) as a chain: they are the mid tier, and
@@ -305,7 +340,9 @@ export function applyOverride(table: FrozenClassTable, law: ResolvedLaw, o: Cont
     if (v < m.tolerance - eps || v > cap + eps) bad(`override ${o.id}: ${law.a}×${law.b} tierTolerance.${t} ${(v * 1000).toFixed(1)} mm is outside ${(m.tolerance * 1000).toFixed(1)}..${(cap * 1000).toFixed(1)} mm (at ${at})`);
   }
   if (far < mid - eps) bad(`override ${o.id}: tierTolerance far is tighter than mid (at ${at})`);
-  return freezeDeep({ ...m, tierTolerance: { hero: m.tolerance, mid, far }, name: `override ${o.id}` });
+  // A field the override sets is the override's (named, reasoned) value, no longer the row's unverified one.
+  const unverified = law.unverified.filter(f => !(f in patch) && !(f === "tierTolerance" && tierPatch));
+  return freezeDeep({ ...m, tierTolerance: { hero: m.tolerance, mid, far }, name: `override ${o.id}`, unverified });
 }
 
 /* ================================================================== 4. obligations (actions declare expected contacts) */
@@ -332,7 +369,60 @@ export interface ActionContract {
   readonly at: string;
   readonly obligations: readonly ContactObligation[];
   readonly pins?: readonly TierPin[];
+  /** Tucks honoured only while the action is active (a hand tucking hair into a collar, a jacket put on over it). */
+  readonly tucks?: readonly ContactTuck[];
 }
+
+/**
+ * A tuck (strands on layered clothing, SYSTEM.md §9): the strands a selector picks lie UNDER a garment stack layer,
+ * at the regions listed (all regions where that layer is worn when none), so they pair with the highest layer below
+ * it there instead of the outermost. The recipe's `hair.tuck` (parseTuck) is a world tuck, always active and hashed in
+ * Hc; an action's tucks bind only while it is active. A tuck is a named state, never a collision accident.
+ */
+export interface ContactTuck {
+  /** "hair.tuck" for the recipe field. */
+  readonly id: string;
+  /** "<layer>:<proxy glob>": the strand proxies it moves ("her/hair:*"). */
+  readonly strands: ProxySelector;
+  /** A garment stack layer name ("outer": the strands go under the outer layer, onto the next one present). */
+  readonly under: string;
+  readonly regions?: readonly string[];
+  readonly at?: string;
+}
+const TUCK_STRANDS = /^[a-z0-9][a-z0-9/._-]*:[A-Za-z0-9*._-]+$/;
+/** Validate tucks: unique ids, a "<layer>:<glob>" strand selector, a layer name, region names. */
+export function validateTucks(tucks: readonly ContactTuck[], where = callerLine(/\/contact\/collision\.ts:/)): readonly ContactTuck[] {
+  const ids = new Set<string>();
+  for (const t of tucks) {
+    const at = t.at ?? where;
+    if (!t.id || ids.has(t.id)) bad(`tuck "${t.id}" is ${t.id ? "declared twice" : "unnamed"} (at ${at})`);
+    ids.add(t.id);
+    if (!TUCK_STRANDS.test(t.strands)) bad(`tuck ${t.id}: strands "${t.strands}" is not "<layer>:<proxy glob>" (at ${at})`);
+    if (!LAYER_NAME.test(t.under) || t.under === "skin") bad(`tuck ${t.id}: under "${t.under}" is not a garment layer name (nothing lies under the skin) (at ${at})`);
+    if (t.regions && (!t.regions.length || t.regions.some(r => !TUCK_REGION.test(r)) || new Set(t.regions).size !== t.regions.length)) bad(`tuck ${t.id}: regions ${JSON.stringify(t.regions)} must list distinct region names (at ${at})`);
+  }
+  return freezeDeep(tucks.map(t => ({ ...t, ...(t.regions ? { regions: [...t.regions] } : {}) })));
+}
+/**
+ * The recipe field `hair.tuck` as tucks: "none" (the hair lies over the outermost layer everywhere), or clauses
+ * "under:<layer>[@<region>[+<region>...]]" joined by ",". One clause is id `id`; several are `id#1`, `id#2` ...
+ *   "under:outer"                       inside an open jacket / cardigan, over the shirt
+ *   "under:outer@collar"                tucked into the back collar
+ *   "under:outer@shoulder.l+upper-arm.l" one side inside the jacket
+ */
+export function parseTuck(value: string, o: { readonly strands: ProxySelector; readonly id?: string; readonly at?: string }): readonly ContactTuck[] {
+  const id = o.id ?? "hair.tuck";
+  if (value === "none") return [];
+  const clauses = value.split(",");
+  const out = clauses.map((c, i): ContactTuck => {
+    const m = /^under:([a-z][a-z0-9-]{0,31})(?:@([a-z0-9.+-]+))?$/.exec(c);
+    if (!m) bad(`${id}: "${c}" is not "none" or "under:<layer>[@<region>[+<region>...]]"${o.at ? ` (at ${o.at})` : ""}`);
+    return { id: clauses.length > 1 ? `${id}#${i + 1}` : id, strands: o.strands, under: m![1]!, ...(m![2] ? { regions: m![2].split("+") } : {}), ...(o.at ? { at: o.at } : {}) };
+  });
+  return validateTucks(out, o.at);
+}
+/** A tuck's identity for caches and Hc (file:line never). */
+const tuckRecord = (t: ContactTuck) => strip({ id: t.id, strands: t.strands, under: t.under, regions: t.regions ? [...t.regions] : undefined });
 export interface ObligationHooks {
   begin(action: ActionContract, tick: number): void;
   end(actionId: string, tick: number): void;
@@ -373,7 +463,8 @@ export function defineAction(c: Omit<ActionContract, "at"> & { readonly at?: str
   }
   const pins = validatePins(c.pins ?? [], where);
   for (const p of pins) if (p.scope.kind === "action" && p.scope.action !== c.id) bad(`action ${c.id}: pin ${p.id} is scoped to action ${p.scope.action}`);
-  return freezeDeep({ id: c.id, at: where, obligations: c.obligations.map(o => ({ ...o, at: o.at ?? where })), ...(pins.length ? { pins } : {}) });
+  const tucks = validateTucks((c.tucks ?? []).map(t => ({ ...t, at: t.at ?? where })), where);
+  return freezeDeep({ id: c.id, at: where, obligations: c.obligations.map(o => ({ ...o, at: o.at ?? where })), ...(pins.length ? { pins } : {}), ...(tucks.length ? { tucks } : {}) });
 }
 
 export interface ActiveObligation {
@@ -391,6 +482,8 @@ export interface ActiveObligation {
 export function createObligationTracker(): ObligationHooks & {
   active(tick: number, phase?: string): readonly ActiveObligation[];
   pins(tick: number): readonly TierPin[];
+  /** The tucks of the actions active at a tick (pass them to world.pairs). */
+  tucks(tick: number): readonly ContactTuck[];
   /** The action that owns a tick (the most recently begun active action), for an event's `action`. */
   owner(tick: number): { readonly id: string; readonly at: string } | null;
   readonly log: readonly { readonly tick: number; readonly kind: "begin" | "end"; readonly action: string }[];
@@ -421,6 +514,7 @@ export function createObligationTracker(): ObligationHooks & {
       return out;
     },
     pins(tick) { return spans.filter(s => tick >= s.began && tick <= s.ended).flatMap(s => s.action.pins ?? []); },
+    tucks(tick) { return spans.filter(s => tick >= s.began && tick <= s.ended).flatMap(s => s.action.tucks ?? []); },
     owner(tick) {
       let best: { action: ActionContract; began: number } | undefined;
       for (const s of spans) if (tick >= s.began && tick <= s.ended && (!best || s.began >= best.began)) best = s;
@@ -563,12 +657,15 @@ export interface ContactWorld {
   readonly overrides: readonly ContactOverride[];
   readonly pins: readonly TierPin[];
   readonly policy: TierPolicy;
+  /** World tucks (the recipe's hair.tuck): always active. */
+  readonly tucks: readonly ContactTuck[];
   /** Hc: a report and a runtime frame both carry it; a mismatch means they read different data. */
   readonly contactHash: string;
   /** An object's proxies at a tier (the indices CompiledPair uses). */
   proxies(object: string, tier: Tier): readonly CollisionProxy[];
-  /** The flat pair list of these objects at a tier: compiled once per (object set, tier), then cached. */
-  pairs(objects: readonly string[], tier: Tier): readonly CompiledPair[];
+  /** The flat pair list of these objects at a tier: compiled once per (object set, tier, active tucks), then cached.
+   *  `tucks`: the active actions' tucks (tracker.tucks(tick)), on top of the world's. */
+  pairs(objects: readonly string[], tier: Tier, tucks?: readonly ContactTuck[]): readonly CompiledPair[];
   /** The resolved law (table + overrides) for two proxies, in a phase: what a pair's limits came from. */
   law(a: { readonly object: string; readonly proxy: string }, b: { readonly object: string; readonly proxy: string }, tier: Tier, phase?: string): { readonly law: ResolvedLaw; readonly override?: string };
   /** An event side for a proxy at a tier. */
@@ -578,7 +675,7 @@ export interface ContactWorld {
 }
 
 /** Hc: sha256 of the codec bytes of (table, every object's Hs and proxy-chain hash, overrides, pins, tier policy). */
-export function contactWorldHash(o: { readonly table: FrozenClassTable; readonly objects: readonly WorldObject[]; readonly overrides: readonly ContactOverride[]; readonly pins: readonly TierPin[]; readonly policy: TierPolicy }): string {
+export function contactWorldHash(o: { readonly table: FrozenClassTable; readonly objects: readonly WorldObject[]; readonly overrides: readonly ContactOverride[]; readonly pins: readonly TierPin[]; readonly policy: TierPolicy; readonly tucks?: readonly ContactTuck[] }): string {
   const law = (l: LawPatch) => strip({ ...l, ...(l.tierTolerance ? { tierTolerance: strip({ ...l.tierTolerance }) } : {}) });
   const rec = {
     table: `${o.table.id}@${o.table.version}`, tableHash: o.table.hash,
@@ -587,8 +684,11 @@ export function contactWorldHash(o: { readonly table: FrozenClassTable; readonly
     pins: o.pins.map(p => strip({ id: p.id, mode: p.mode, tier: p.tier, scope: strip({ ...p.scope }), during: p.during ? [...p.during] : undefined, reason: p.reason })),
     // The collision's rows (codec keys as shipped: heroPx = contactHero, so Hc is unchanged).
     policy: { heroPx: o.policy.contactHero, midPx: o.policy.mid, farPx: o.policy.far, lodToTier: [...o.policy.lodToTier] },
+    // @2: world tucks (a world without any keeps its @1 Hc).
+    ...(o.tucks?.length ? { tucks: o.tucks.map(tuckRecord) } : {}),
   };
-  return hex16(encode(CONTACT_WORLD, rec as never));
+  const layout = CONTACT_WORLD_LAYOUTS[o.tucks?.length ? 1 : 0];
+  return hex16(encode(layout.schema as (typeof CONTACT_WORLD_LAYOUTS)[1]["schema"], rec as never));
 }
 
 /**
@@ -603,6 +703,8 @@ export function compileContactWorld(o: {
   readonly overrides?: readonly ContactOverride[];
   readonly pins?: readonly TierPin[];
   readonly policy?: TierPolicy;
+  /** World tucks: the recipe's hair.tuck (parseTuck). */
+  readonly tucks?: readonly ContactTuck[];
 }, at = callerLine(/\/contact\/collision\.ts:/)): ContactWorld {
   const { table } = o, policy = o.policy ?? TIER_POLICY;
   const seen = new Set<string>();
@@ -611,10 +713,10 @@ export function compileContactWorld(o: {
     seen.add(w.object);
     validateProxyChain(w.collision, table, `object ${w.object} (${w.type})`);
   }
-  const overrides = validateOverrides(o.overrides ?? [], at), pins = validatePins(o.pins ?? [], at);
+  const overrides = validateOverrides(o.overrides ?? [], at), pins = validatePins(o.pins ?? [], at), worldTucks = validateTucks(o.tucks ?? [], at);
   const objects = freezeDeep([...o.objects].sort((x, y) => cmp(x.object, y.object)));
   const byId = new Map(objects.map(w => [w.object, w]));
-  const contactHash = contactWorldHash({ table, objects, overrides, pins, policy });
+  const contactHash = contactWorldHash({ table, objects, overrides, pins, policy, tucks: worldTucks });
   const objectOf = (id: string) => byId.get(id) ?? bad(`contact world: no object "${id}"`);
   const proxiesOf = (id: string, tier: Tier) => objectOf(id).collision[tier];
 
@@ -643,10 +745,43 @@ export function compileContactWorld(o: {
   const phases = [...new Set([...table.phases, ...overrides.flatMap(v => v.during ?? [])])].sort();
   const cache = new Map<string, readonly CompiledPair[]>();
 
-  function compile(ids: readonly string[], tier: Tier): readonly CompiledPair[] {
+  // Strands on layered clothing: a tuck must name a layer some object wears at (one of) its regions.
+  const wornAt = (w: WorldObject, layer: string, regions: readonly string[] | undefined) =>
+    TIERS.some(t => w.collision[t].some(p => p.garment?.layer === layer && (!regions || p.garment.regions.some(r => regions.includes(r)))));
+  const checkTucks = (tucks: readonly ContactTuck[]) => {
+    for (const t of tucks) if (!objects.some(w => wornAt(w, t.under, t.regions)))
+      bad(`tuck ${t.id}: no object wears a "${t.under}" layer${t.regions ? ` at ${t.regions.join(", ")}` : ""}: the outfit doesn't allow it (at ${t.at ?? at})`);
+  };
+  checkTucks(worldTucks);
+  const isStrand = (p: CollisionProxy) => table.cls(p.class).kind === "strand";
+
+  function compile(ids: readonly string[], tier: Tier, tucks: readonly ContactTuck[]): readonly CompiledPair[] {
     const sides: Side[] = [];
     for (const id of [...new Set(ids)].sort()) for (const p of proxiesOf(id, tier)) sides.push({ object: objectOf(id), proxy: p });
     const index = (s: Side) => objectOf(s.object.object).collision[tier].indexOf(s.proxy);
+    // Per worn object: the layers present at each region at this tier (ranks in its stack).
+    const worn = new Map<string, { stack: LayerStack; at: Map<string, number[]> }>();
+    const wornOf = (w: WorldObject) => {
+      let hit = worn.get(w.object);
+      if (!hit) {
+        const stack = chainStack(w.collision), at2 = new Map<string, number[]>();
+        for (const p of w.collision[tier]) if (p.garment) for (const r of p.garment.regions) { const l = at2.get(r) ?? []; l.push(stack.order[p.garment.layer]!); at2.set(r, l); }
+        worn.set(w.object, hit = { stack, at: at2 });
+      }
+      return hit;
+    };
+    /** Does strand side `s` pair with worn side `g`? Only if g's layer is the pair layer at one of its regions. */
+    const strandPairs = (s: Side, g: Side): boolean => {
+      const { stack, at: present } = wornOf(g.object), rank = stack.order[g.proxy.garment!.layer]!;
+      const mine = tucks.filter(t => sideSelects(t.strands, { layer: s.proxy.layer, proxy: s.proxy.id, class: s.proxy.class }) && Object.hasOwn(stack.order, t.under));
+      return g.proxy.garment!.regions.some(r => {
+        // The most-tucked clause at this region wins: strands go under the lowest named layer.
+        let limit = Infinity;
+        for (const t of mine) if (!t.regions || t.regions.includes(r)) limit = Math.min(limit, stack.order[t.under]!);
+        const below = (present.get(r) ?? []).filter(k => k < limit);
+        return below.length > 0 && Math.max(...below) === rank;
+      });
+    };
     const out: CompiledPair[] = [];
     for (let i = 0; i < sides.length; i++) for (let j = i + 1; j < sides.length; j++) {
       let x = sides[i]!, y = sides[j]!;
@@ -654,6 +789,9 @@ export function compileContactWorld(o: {
       if (same && x.proxy.rigidGroup !== undefined && x.proxy.rigidGroup === y.proxy.rigidGroup) continue;
       if (same && sharesBone(x.proxy.shape, y.proxy.shape)) continue;
       if (x.proxy.shape.kind === "layer" && y.proxy.shape.kind === "layer") continue;
+      // Strands on layered clothing: a strand never pairs with a worn layer beneath the pair layer at its regions.
+      if (x.proxy.garment && isStrand(y.proxy) && !strandPairs(y, x)) continue;
+      if (y.proxy.garment && isStrand(x.proxy) && !strandPairs(x, y)) continue;
       if (`${y.proxy.layer}\u0000${y.proxy.id}` < `${x.proxy.layer}\u0000${x.proxy.id}`) [x, y] = [y, x];
       const { law, override } = lawFor(x, y);
       if (law.behaviour === "ignore") continue;
@@ -678,13 +816,15 @@ export function compileContactWorld(o: {
   const resolve = resolveTier(pins, policy);
   return Object.freeze({
     table: Object.freeze({ id: table.id, version: table.version, hash: table.hash }),
-    objects, overrides, pins, policy, contactHash,
+    objects, overrides, pins, policy, tucks: worldTucks, contactHash,
     proxies: proxiesOf,
-    pairs(ids: readonly string[], tier: Tier) {
+    pairs(ids: readonly string[], tier: Tier, extra: readonly ContactTuck[] = []) {
       if (!isTier(tier)) bad(`contact world: tier "${tier}" is not one of ${TIERS.join(", ")}`);
-      const k = `${tier}|${[...new Set(ids)].sort().join("\u0000")}`;
+      const tucks = extra.length ? [...worldTucks, ...extra] : worldTucks;
+      const tk = extra.length ? [...new Set(extra.map(t => JSON.stringify(tuckRecord(t))))].sort().join("\u0001") : "";
+      const k = `${tier}|${[...new Set(ids)].sort().join("\u0000")}|${tk}`;
       let hit = cache.get(k);
-      if (!hit) { hit = compile(ids, tier); cache.set(k, hit); }
+      if (!hit) { if (extra.length) checkTucks(extra); hit = compile(ids, tier, tucks); cache.set(k, hit); }
       return hit;
     },
     law(a: { object: string; proxy: string }, b: { object: string; proxy: string }, tier: Tier, phase?: string) {
