@@ -534,6 +534,27 @@ export interface Band { id: string; label: string; lo: number; hi: number; unit:
  * Stylised characters get `tolerance` on top (default 10% of the band's centre). These are checks for gross errors
  * (a knee 6 cm off, a seat below the thighs), not a model sheet.
  */
+/**
+ * Standing buttock depth behind the hip joint: the rearmost seat surface (within the hip breadth, 16 cm under to 6 cm
+ * over the hip joints) behind the hip-joint centre, in the profile, / H. The hip-joint centre sits about mid-depth of the
+ * pelvis section through the buttocks' apex, so the band is half the [AN] buttock depth range (adult women and men
+ * ~23-25 cm mean, +- about 2 SD of ~2.2 cm, rounded outward) over the survey's mean stature. THE bar for a standing seat:
+ * diagnose (checkProportions, landmark `buttockBehindHip`) and the SKYWAY gait gate (driver-gait-carriage.test.ts,
+ * via `bandAt`) both read it here.
+ */
+export const BUTTOCK_DEPTH: Record<"female" | "male", Band> = {
+  female: { id: "buttock-depth", label: "standing buttock surface behind the hip joint / H", lo: .058, hi: .086, unit: "H",
+    source: "[AN] buttock depth ~23.5 cm (19-28 cm), halved, / 162.9 cm", landmarks: "hip-joint centre, rearmost seat surface" },
+  male: { id: "buttock-depth", label: "standing buttock surface behind the hip joint / H", lo: .056, hi: .081, unit: "H",
+    source: "[AN] buttock depth ~24 cm (19.5-28.5 cm), halved, / 175.6 cm", landmarks: "hip-joint centre, rearmost seat surface" },
+};
+/** A band in metres for a body of stature H (bands in units of H), with the stylisation tolerance's outer limits. */
+export function bandAt(sex: "female" | "male", id: string, H: number, tolerance = .10) {
+  const b = ANATOMY_BANDS[sex].find(x => x.id === id);
+  if (!b) throw new Error(`no anatomy band ${id}`);
+  const k = b.unit === "H" ? H : 1, c = (b.lo + b.hi) / 2;
+  return { lo: b.lo * k, hi: b.hi * k, redLo: (b.lo - c * tolerance) * k, redHi: (b.hi + c * tolerance) * k, band: b };
+}
 export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
   female: [
     { id: "head-height", label: "head (vertex-menton) / H", lo: .118, hi: .142, unit: "H", source: "[DC] .130H; [AN] head height ~21.5 cm / 162.9 cm", landmarks: "crown, chin" },
@@ -554,6 +575,7 @@ export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
     { id: "shoulder-hip", label: "shoulder breadth (bideltoid) : hip breadth", lo: 1.02, hi: 1.30, unit: "ratio", source: "[AN] bideltoid ~43 cm, hip breadth ~37 cm (female)", landmarks: "shoulder breadth, hip breadth" },
     { id: "waist-hip", label: "waist breadth : hip breadth", lo: .68, hi: .88, unit: "ratio", source: "[AN] waist breadth ~28-30 cm / hip ~37 cm; [WHO] WHR (circumference) typical .70-.85", landmarks: "waist breadth, hip breadth" },
     { id: "hip-breadth", label: "hip breadth / H", lo: .19, hi: .25, unit: "H", source: "[DC] .191H (bitrochanteric); [AN] hip breadth ~37/163 cm", landmarks: "hip breadth" },
+    BUTTOCK_DEPTH.female,
   ],
   male: [
     { id: "head-height", label: "head (vertex-menton) / H", lo: .118, hi: .142, unit: "H", source: "[DC] .130H; [AN] head height ~23 cm / 175.6 cm", landmarks: "crown, chin" },
@@ -574,6 +596,7 @@ export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
     { id: "shoulder-hip", label: "shoulder breadth (bideltoid) : hip breadth", lo: 1.20, hi: 1.55, unit: "ratio", source: "[AN] bideltoid ~51 cm, hip breadth ~35 cm (male)", landmarks: "shoulder breadth, hip breadth" },
     { id: "waist-hip", label: "waist breadth : hip breadth", lo: .80, hi: .98, unit: "ratio", source: "[AN] waist breadth ~31-33 cm / hip ~35 cm; [WHO] WHR (circumference) typical .85-.95", landmarks: "waist breadth, hip breadth" },
     { id: "hip-breadth", label: "hip breadth / H", lo: .18, hi: .23, unit: "H", source: "[DC] .191H (bitrochanteric); [AN] hip breadth ~35/176 cm", landmarks: "hip breadth" },
+    BUTTOCK_DEPTH.male,
   ],
 };
 
@@ -586,6 +609,8 @@ export interface Landmarks {
   crotch: M3; waist: { y: number; breadth: number }; hip: { y: number; breadth: number }; shoulder: { y: number; breadth: number };
   /** Footwear lift under the heel (m), subtracted from heights so the bands read barefoot. */
   lift?: number;
+  /** Standing: the rearmost seat surface behind the hip-joint centre (m, profile); unset: that band is not checked. */
+  buttockBehindHip?: number;
 }
 
 export interface AnatomyFinding { rule: string; label: string; value: number; lo: number; hi: number; unit: string; status: "red" | "amber" | "ok"; off: string; landmarks: string; source: string }
@@ -612,8 +637,9 @@ export function checkProportions(L: Landmarks, sex: "female" | "male", tolerance
     "shoulder-hip": L.shoulder.breadth / L.hip.breadth,
     "waist-hip": L.waist.breadth / L.hip.breadth,
     "hip-breadth": L.hip.breadth / H,
+    ...(L.buttockBehindHip !== undefined ? { "buttock-depth": L.buttockBehindHip / H } : {}),
   };
-  return ANATOMY_BANDS[sex].map(b => {
+  return ANATOMY_BANDS[sex].filter(b => b.id in values).map(b => {
     const v = values[b.id]!, c = (b.lo + b.hi) / 2, lo = b.lo - c * tolerance, hi = b.hi + c * tolerance;
     const status = !Number.isFinite(v) ? "amber" : v < lo || v > hi ? "red" : v < b.lo || v > b.hi ? "amber" : "ok";
     const by = v < b.lo ? v - b.lo : v > b.hi ? v - b.hi : 0;
