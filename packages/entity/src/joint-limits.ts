@@ -95,7 +95,53 @@ export interface LimbRom {
   readonly fingers: { readonly mcp: Range; readonly pip: Range; readonly dip: Range; readonly spread: Range; readonly tcmc: Range; readonly tmcp: Range; readonly tip: Range; readonly tspread: Range };
   /** The longest a bone may read off its rest length (fraction). */
   readonly stretch: number;
+  /** population bands replacing a range's end ("elbow.pron.hi" ...): amber past mean + 1 SD, red past the clamp */
+  readonly bands?: Readonly<Record<string, RomBand>>;
 }
+
+// ======================================================================================== population bands
+
+/** A joint motion as a population band: the mean and SD of healthy adults (20-44) of one sex, the hard clamp (red past
+ *  it; default mean + 2 SD), its source and how far it is checked. A pose past mean + 1 SD is amber (unusual for the
+ *  population, still human), past the clamp red. `side`: "hi" bands the range's positive end, "lo" its negative end
+ *  (as a positive magnitude). */
+export interface RomBand {
+  readonly key: string; readonly side: "hi" | "lo"; readonly sex: "male" | "female";
+  readonly mean: number; readonly sd: number; readonly clamp: number;
+  readonly source: string; readonly url: string;
+  /** verified: the number is on the cited page; derived: computed from it (the note says how); unverified: not checked */
+  readonly status: { readonly mean: "verified" | "derived" | "unverified"; readonly sd: "verified" | "derived" | "unverified" };
+  readonly note?: string;
+}
+const CDC = "CDC Normal Joint Range of Motion Study (Soucie et al., Haemophilia 2011;17:500-507), reference values, ages 20-44";
+const CDC_URL = "https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html";
+/** SD from the page's 95 % CI of the mean: half-width x sqrt(n) / 1.96, with n = 84 (674 subjects over 2 sexes x 4 age
+ *  bands; the page gives no per-cell n, so the SD is derived, not verified). */
+const sdOfCI = (lo: number, hi: number, n = 84) => ((hi - lo) / 2) * Math.sqrt(n) / 1.96;
+const cdc = (key: string, side: "hi" | "lo", sex: "male" | "female", mean: number, lo: number, hi: number): RomBand => {
+  const sd = sdOfCI(lo, hi);
+  return { key, side, sex, mean, sd, clamp: mean + 2 * sd, source: CDC, url: CDC_URL, status: { mean: "verified", sd: "derived" },
+    note: `mean ${mean} (95% CI ${lo}-${hi}) as listed; SD from the CI with n=84 assumed` };
+};
+/** The bands with a checked source (CDC table, ages 20-44, both sexes). checkPose uses the forearm's (pronation,
+ *  supination); the others are listed for the tables' next revision -- switching a hard limit to its band moves gate
+ *  verdicts, so it is done row by row. */
+export const ROM_BANDS: readonly RomBand[] = [
+  cdc("elbow.pron", "hi", "male", 76.9, 75.6, 78.2), cdc("elbow.pron", "hi", "female", 82.0, 81.0, 83.0),
+  cdc("elbow.pron", "lo", "male", 85.0, 83.8, 86.2), cdc("elbow.pron", "lo", "female", 90.6, 89.2, 92.0),
+  cdc("elbow.flex", "hi", "male", 144.6, 143.6, 145.6), cdc("elbow.flex", "hi", "female", 150.0, 149.1, 150.9),
+  cdc("elbow.flex", "lo", "male", 0.8, 0.1, 1.5), cdc("elbow.flex", "lo", "female", 4.7, 3.9, 5.5),
+  cdc("shoulder.flex", "hi", "male", 168.8, 167.3, 170.3), cdc("shoulder.flex", "hi", "female", 172.0, 170.9, 173.1),
+  cdc("hip.flex", "hi", "male", 130.4, 129.0, 131.8), cdc("hip.flex", "hi", "female", 133.8, 132.5, 135.1),
+  cdc("hip.flex", "lo", "male", 17.4, 16.3, 18.5), cdc("hip.flex", "lo", "female", 18.1, 17.0, 19.2),
+  cdc("knee.flex", "hi", "male", 137.7, 136.5, 138.9), cdc("knee.flex", "hi", "female", 141.9, 140.9, 142.9),
+  cdc("knee.flex", "lo", "male", 1.0, 0.6, 1.4), cdc("knee.flex", "lo", "female", 1.6, 1.1, 2.1),
+  cdc("ankle.flex", "hi", "male", 12.7, 11.6, 13.8), cdc("ankle.flex", "hi", "female", 13.8, 12.9, 14.7),
+  cdc("ankle.flex", "lo", "male", 54.6, 53.2, 56.0), cdc("ankle.flex", "lo", "female", 62.1, 60.6, 63.6),
+];
+/** The bands checkPose applies (key.side -> band), by sex. */
+const BANDS_USED = ["elbow.pron"];
+const bandsOf = (sex: "male" | "female") => Object.fromEntries(ROM_BANDS.filter((b) => b.sex === sex && BANDS_USED.includes(b.key)).map((b) => [`${b.key}.${b.side}`, b]));
 
 /** Healthy adult (20-44) male. The shoulder cone per Engin & Chen / Wang: flexion and abduction to ~170, horizontal
  *  abduction ~45 behind the frontal plane, extension 60, the arm across the front only as far as the trunk allows
@@ -107,7 +153,8 @@ const ADULT_MALE: LimbRom = {
     // (internal to 95: the hand behind the back, Kendall's functional IR; external 90)
     twist: [-90, 95],
   },
-  elbow: { flex: [-2, 145], pron: [-85, 80], twistPerBone: 60 },
+  // (pronation / supination: the CDC bands, ROM_BANDS; the range's ends are their clamps)
+  elbow: { flex: [-2, 145], pron: [-(85.0 + 2 * sdOfCI(83.8, 86.2)), 76.9 + 2 * sdOfCI(75.6, 78.2)], twistPerBone: 60 },
   wrist: { flex: [-80, 70], dev: [-20, 30] },
   // (extension to 30: AAOS; gait reaches 20-25 at toe-off with the pelvis tilting forward)
   hip: { flex: [-30, 125], abd: [-30, 45], twist: [-45, 40] },
@@ -117,12 +164,13 @@ const ADULT_MALE: LimbRom = {
   neck: { flex: [-65, 55], lat: 45, twist: 80 },
   fingers: { mcp: [-20, 90], pip: [0, 105], dip: [-5, 80], spread: [-20, 20], tcmc: [-40, 50], tmcp: [-10, 60], tip: [-15, 80], tspread: [-35, 35] },
   stretch: 0.015,
+  bands: bandsOf("male"),
 };
 /** Women: a few degrees more almost everywhere, more elbow and knee hyperextension (Soucie 2011). */
 const ADULT_FEMALE: LimbRom = {
   ...ADULT_MALE, profile: "adult-female",
   shoulder: { cone: ADULT_MALE.shoulder.cone.map(([p, e]) => [p, Math.min(178, e + 5)] as const), twist: [-95, 100] },
-  elbow: { flex: [-8, 150], pron: [-90, 85], twistPerBone: 60 },
+  elbow: { flex: [-8, 150], pron: [-(90.6 + 2 * sdOfCI(89.2, 92.0)), 82.0 + 2 * sdOfCI(81.0, 83.0)], twistPerBone: 60 },
   wrist: { flex: [-85, 75], dev: [-22, 35] },
   hip: { flex: [-32, 128], abd: [-32, 48], twist: [-48, 44] },
   knee: { flex: [-5, 145] },
@@ -130,6 +178,7 @@ const ADULT_FEMALE: LimbRom = {
   spine: { flex: [-32, 83], lat: 40, twist: 37 },
   neck: { flex: [-70, 60], lat: 47, twist: 85 },
   fingers: { mcp: [-30, 90], pip: [0, 110], dip: [-8, 85], spread: [-22, 22], tcmc: [-45, 50], tmcp: [-15, 65], tip: [-20, 85], tspread: [-35, 35] },
+  bands: bandsOf("female"),
 };
 
 /** What a body recipe says about its range: sex, age (years) or band, and a flexibility scalar (-1 stiff .. +1
@@ -356,11 +405,16 @@ const NAMES = ["index", "middle", "ring", "little", "thumb"];
 export function checkPose(a: PoseAngles, rom: LimbRom, { amber = false }: { amber?: boolean } = {}): LimbFinding[] {
   const out: LimbFinding[] = [];
   const S = rom.soft;
-  const range = (joint: string, kind: string, v: number | undefined, r: Range, note?: string) => {
+  const range = (joint: string, kind: string, v: number | undefined, r: Range, note?: string, band?: string) => {
     if (v === undefined || !Number.isFinite(v)) return;
     const over = v > r[1] ? v - r[1] : v < r[0] ? r[0] - v : 0;
+    const B = band ? rom.bands?.[`${band}.${v >= 0 ? "hi" : "lo"}`] : undefined;
     if (over > 0.05) out.push({ joint, kind, severity: "red", value: v, limit: r, excess: over, ...(note ? { note } : {}) });
-    else if (amber) {
+    else if (B) {
+      // (a population band: amber past mean + 1 SD, for the share of healthy adults beyond it)
+      const past = Math.abs(v) - (B.mean + B.sd);
+      if (amber && past > 0) out.push({ joint, kind, severity: "amber", value: v, limit: r, excess: past, note: `past the ${B.sex} mean + 1 SD (${(B.mean + B.sd).toFixed(1)}): ${B.source}` });
+    } else if (amber) {
       const inner = Math.min(v - r[0], r[1] - v);
       if (inner < S) out.push({ joint, kind, severity: "amber", value: v, limit: r, excess: S - inner, ...(note ? { note } : {}) });
     }
@@ -376,7 +430,7 @@ export function checkPose(a: PoseAngles, rom: LimbRom, { amber = false }: { ambe
         out.push({ joint: `${j}.elbow`, kind: "reverse-bend", severity: "red", value: A.twist, limit: rom.shoulder.twist, excess: Math.abs(A.twist) - 135, note: "the forearm folds toward the back of the upper arm" });
       } else range(`${j}.shoulder`, "twist", A.rotation ?? A.twist, rom.shoulder.twist);
       range(`${j}.elbow`, "flex", A.elbow, [0, rom.elbow.flex[1]]);
-      range(`${j}.forearm`, "pronation", A.pron, rom.elbow.pron);
+      range(`${j}.forearm`, "pronation", A.pron, rom.elbow.pron, undefined, "elbow.pron");
       range(`${j}.forearm`, "twist-per-bone", A.twistPerBone, [0, rom.elbow.twistPerBone]);
       range(`${j}.wrist`, "extension", A.wristFlex, rom.wrist.flex);
       range(`${j}.wrist`, "deviation", A.wristDev, rom.wrist.dev);
