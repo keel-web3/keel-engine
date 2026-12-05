@@ -6,10 +6,11 @@ import assert from "node:assert/strict";
 import { WALK } from "../src/clips.ts";
 import { pitchedAnkle, planWalk, sampleWalk, walkFootfalls, type GaitBody, type GaitRest, type GaitSide } from "../src/gait-kernel.ts";
 
-// A 1.63 m adult measured the way a host rig is: hips, bone lengths, ankle and sole pivots.
+// A 1.63 m adult measured the way a host rig is (SKYWAY Her): hips, bone lengths, ankle and sole pivots.
+// She stands in contrapposto: weight on the straight right leg, the longer free left leg bent.
 const body: GaitBody = {
   hips: { right: [-.088, .875, -.012], left: [.088, .865, .004] },
-  reach: { right: .823, left: .823 }, ankleHeight: .068, toe: .19, heel: -.05, hipHalfWidth: .166, stepWidth: .10,
+  reach: { right: .823, left: .845 }, ankleHeight: .068, toe: .19, heel: -.05, hipHalfWidth: .166, stepWidth: .10,
 };
 const rest: GaitRest = { right: [-.082, .148], left: [.11, .258] };
 const SIDES: GaitSide[] = ["right", "left"];
@@ -134,5 +135,17 @@ test("the closing step takes a real step's time after the pelvis arrives", () =>
     const plan = planWalk({ distance, speed: 1.22, body, rest });
     const falls = walkFootfalls(plan);
     for (let i = 1; i < falls.length; i++) assert.ok((falls[i]!.at - falls[i - 1]!.at) * plan.duration > .3, `${distance} m step ${i}`);
+  }
+});
+
+test("at either standing pose a leg on its rest spot is not lowered or heeled up (the host knee stays as authored)", () => {
+  const plan = planWalk({ distance: 3.3, speed: 1.22, body, rest });
+  for (const g of run(plan, 2000)) for (const side of SIDES) {
+    const f = g.feet[side];
+    const atStart = Math.hypot(f.x - rest[side][0], f.z - rest[side][1]) < 1e-9 && g.pelvis.z < .002;
+    const atEnd = Math.hypot(f.x - rest[side][0], f.z - 3.3 - rest[side][1]) < 1e-9 && g.pelvis.z > 3.3 - .002;
+    if (!(atStart || atEnd) || !f.planted) continue;
+    assert.ok(body.hips[side][0] * g.pelvis.roll - g.pelvis.drop > -1e-3, `${side} hip lowered ${g.pelvis.drop} at ${g.pelvis.z}`);
+    if (atStart) assert.ok(f.pitch < .002, `${side} heel up before the pelvis moves`);
   }
 });

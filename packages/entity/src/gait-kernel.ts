@@ -117,6 +117,8 @@ export interface WalkPlan {
   readonly bob: number;
   /** Pelvis bob below midstance for the leg taking the weight (a longer leg strikes higher). */
   readonly bobSide: Readonly<Record<GaitSide, number>>;
+  /** Longest hip-ankle distance per leg: REACH of the bones, or the standing pose's own if longer. */
+  readonly limit: Readonly<Record<GaitSide, number>>;
   /** Pelvis drop at midstance over each leg (negative: above the standing pose's hip height). */
   readonly midDrop: Readonly<Record<GaitSide, number>>;
 }
@@ -185,7 +187,7 @@ export function planWalk(o: PlanOptions): WalkPlan {
   const swing = 2 * (1 - duty);
   const plan: WalkPlan = {
     distance, duration, running, style, body, rest, speed, stepLength: step, cadence: 60 * speed / Math.max(1e-3, step),
-    steps, duty, swing, lead: running ? swing / 2 : .5, accel, tail, level: 0, bob: 0, bobSide: { right: 0, left: 0 }, midDrop: { right: 0, left: 0 }, knots: [],
+    steps, duty, swing, lead: running ? swing / 2 : .5, accel, tail, level: 0, bob: 0, limit: { right: 0, left: 0 }, bobSide: { right: 0, left: 0 }, midDrop: { right: 0, left: 0 }, knots: [],
   };
   // Each landing happens with the pelvis (1 - lead) of a step behind the landing foot, so the
   // standing pose's forward rest offsets are reached by landing later, not by reaching further.
@@ -223,7 +225,12 @@ export function planWalk(o: PlanOptions): WalkPlan {
     return clamp(hipY(side, level) - strikeHip - midDrop[side], .03, .055);
   };
   const bobSide = { right: bobFor("right"), left: bobFor("left") };
-  Object.assign(plan, { midDrop, bobSide, level, bob: (bobSide.right + bobSide.left) / 2 });
+  const limit = {} as Record<GaitSide, number>;
+  for (const side of SIDES) {
+    const h = body.hips[side];
+    limit[side] = Math.max(REACH * body.reach[side], Math.hypot(rest[side][0] - h[0], body.ankleHeight - h[1], rest[side][1] - h[2]));
+  }
+  Object.assign(plan, { midDrop, bobSide, level, limit, bob: (bobSide.right + bobSide.left) / 2 });
   return plan;
 }
 
@@ -241,6 +248,8 @@ export function pelvisDistance(plan: WalkPlan, timeFraction: number) {
 
 /** Phase held after the last landing so its heel-to-flat loading completes before the pose stops. */
 const SETTLE = .2;
+/** Pelvis distance (m) from either end over which the walk blends from the standing pose. */
+const ARRIVE = .06;
 /** Share of the closing step taken while the pelvis still travels; the rest runs on time. */
 const CLOSING = .3;
 /**
@@ -339,7 +348,11 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   const n = steps.length;
   const s = pelvisDistance(plan, timeFraction);
   const phi = gaitPhase(plan, timeFraction);
-  const weight = smooth(Math.max(0, Math.min(phi, n - phi) / .9));
+  // Within a few centimetres of either standing pose the pelvis is in that pose: a leg standing
+  // straight on its rest spot (a contrapposto's weight leg) is not lowered, rolled or heeled up,
+  // so a host's knee never has to bend before the foot has moved off its rest spot.
+  const away = smooth(Math.min(s, plan.distance - s) / ARRIVE);
+  const weight = smooth(Math.max(0, Math.min(phi, n - phi) / .9)) * away;
   const step = Math.min(n - 1, Math.floor(phi)), stepFraction = phi - step;
   const active = steps[step]?.side ?? "right";
   const rightFirst = steps[0]?.side !== "left";
@@ -353,23 +366,33 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   const rightStance = .5 + .5 * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - plan.lead));
   const midDrop = mix(plan.midDrop.left, plan.midDrop.right, rightStance);
   // Pelvis roll (+ raises the LEFT hip): level the standing pose, then list the stance hip up.
-  const roll = weight * (plan.level + style.list * (1 - 2 * rightStance));
+  let roll = weight * (plan.level + style.list * (1 - 2 * rightStance));
   // The bob belongs to the leg that last struck (it loads at the low point).
   const loading = .5 + .5 * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - low));
   const bob = mix(plan.bobSide.left, plan.bobSide.right, loading);
-  let drop = style.crouch * smooth(Math.max(0, Math.min(phi, n - phi) / .5)) + weight * (midDrop + bob * bobWave);
+  let drop = style.crouch * away * smooth(Math.max(0, Math.min(phi, n - phi) / .5)) + weight * (midDrop + bob * bobWave);
   // Over the stance foot: the pelvis shifts toward the foot that carries it.
   const sway = -style.sway * weight * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - (1 - plan.lead)));
   const yaw = style.pelvisYaw * weight * rightLead;
   const feet = { right: footAt(plan, "right", phi), left: footAt(plan, "left", phi) };
-  // A leg never reaches further than its bones: lower the pelvis where a long stride needs it.
+  // The first foot's heel rises only once the pelvis is under way.
+  for (const side of SIDES) if (feet[side].planted && feet[side].step === 0 && feet[side].pitch > 0 && steps[0]!.side === side) feet[side].pitch *= away;
+  // A leg never reaches further than its bones. Each hip is lowered only as far as its own leg
+  // needs: an over-reaching leg drops its side of the pelvis (pelvic list toward it), a leg that
+  // has room is not bent for the other's sake.
+  const over = {} as Record<GaitSide, number>;
   for (const side of SIDES) {
     const h = body.hips[side], c = Math.cos(yaw), sn = Math.sin(yaw);
     const hx = sway + h[0] * c + h[2] * sn, hz = s - h[0] * sn + h[2] * c;
     const ankle = pitchedAnkle(body, feet[side]);
     const flat = (ankle[0] - hx) ** 2 + (ankle[2] - hz) ** 2;
-    const highest = ankle[1] + Math.sqrt(Math.max(0, (REACH * body.reach[side]) ** 2 - flat));
-    drop = Math.max(drop, h[1] + h[0] * roll - highest);
+    const highest = ankle[1] + Math.sqrt(Math.max(0, plan.limit[side] ** 2 - flat));
+    over[side] = Math.max(0, h[1] + h[0] * roll - drop - highest);
+  }
+  if (over.left > 0 || over.right > 0) {
+    const xl = body.hips.left[0], xr = body.hips.right[0];
+    const r = (over.right - over.left) / (xl - xr);
+    roll += r; drop += over.left + xl * r;
   }
   // Thorax counter-rotates (right shoulder forward when the left leg leads), head stays on the path.
   const thoraxYaw = -style.thoraxYaw * weight * rightLead;
