@@ -69,14 +69,18 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
   // the natural nail: the bed's pink over the skin, a paler lunula at the cuticle, the white free edge past the tip
   vec3 bed = mix(natural, natural * vec3(1.06, 0.86, 0.86), 0.5);
   bed = mix(bed, vec3(0.62, 0.55, 0.52) * dot(natural, vec3(0.6, 0.3, 0.1)) * 2.2, smoothstep(0.14, 0.04, u) * 0.35);
-  bed = mix(bed, vec3(0.78, 0.76, 0.72) * 0.8, smoothstep(0.35, 0.85, free));
+  bed = mix(bed, vec3(0.78, 0.76, 0.72) * 0.66, smoothstep(0.35, 0.85, free));   // (an ivory free edge, not a white sliver)
   // chips: worn off at the free edge first, and a few flakes
   // (the edge wears in a ragged band whose depth grows with chip; a flake or two off the body only when badly chipped)
+  // (a chip is a few smooth scallops, not a torn sawtooth: low-frequency noise only on the edge line)
   float chipN = vn3(p * 1400.0) * 0.7 + vn3(p * 4200.0) * 0.3;
-  float edge = 1.0 - uNailLook.w * 0.45 + (chipN - 0.5) * 0.18;
+  float edgeN = vn3(p * 700.0) * 0.75 + vn3(p * 1500.0) * 0.25;
+  float edge = 1.0 - uNailLook.w * 0.45 + (edgeN - 0.5) * 0.16;
   float chipped = uNailLook.w > 0.0 ? max(step(edge, u), step(chipN, uNailLook.w * 0.22 - 0.06)) : 0.0;
   float lac = kind < 0.5 ? 0.0 : (kind < 1.5 ? 0.15 : 1.0);
   lac *= 1.0 - chipped;
+  // (the polish starts just past the cuticle: a hairline of bare plate, the lunula's edge, shows under it)
+  lac *= smoothstep(0.012, 0.032, u);
   vec3 c = uNailColor;
   if (kind > 5.5) {
     // french: a natural / sheer pink body and an opaque tip band

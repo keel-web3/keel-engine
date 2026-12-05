@@ -1,12 +1,12 @@
 // The portrait commission's vocabulary: named, explicit look fields a commission agent maps a photo onto
 // (BIBLE §3-6, PIPELINE stage 4). Every name resolves to the same parameters the seeded looks use; a measured colour
 // (linear RGB from the photo) is accepted wherever a name is, and fitted to the model (melaninOfColour).
-import { DYE_COLOURS, NATURAL_SHADES, PLACEMENT_ID, colourOfMelanin, melaninOfColour, type DyeColour, type HairDye, type NaturalShade, type Placement, type RGB } from "./pigment.ts";
+import { DYE_COLOURS, NATURAL_SHADES, PLACEMENT_ID, colourOfMelanin, melaninOfColour, type DyeColour, type HairDye, type HairPigment, type NaturalShade, type Placement, type RGB } from "./pigment.ts";
 import { CONTACT_COLOURS, EYE_COLOURS, type ContactLens, type EyeColour, type IrisSpec } from "./iris.ts";
 import { POLISH_COLOURS, polish, type PolishColour, type PolishKind, type PolishSpec } from "./polish.ts";
 import { NAIL_LENGTHS, type NailLength, type NailShape } from "./nails.ts";
 import { eyewear, type EyewearShape, type FrameFinish, type LensName } from "./eyewear.ts";
-import { hairDerived, type LookPins, type MakeupLook } from "./recipe.ts";
+import { hairDerived, type BeardRelation, type HeadwearKind, type LookPins, type MakeupLook } from "./recipe.ts";
 
 export interface CommissionLook {
   hair?: {
@@ -15,11 +15,15 @@ export interface CommissionLook {
     grey?: number; sun?: number;
     dye?: { colour: DyeColour | NaturalShade | RGB; placement: Placement; amount?: number; softness?: number; value?: number; lift?: number; fade?: number; regrowth?: number; colour2?: DyeColour | RGB };
     brows?: RGB;
+    /** the beard against the hair: "match" (default), "darker", "grey-salted", or "dyed" (takes the hair's dye colour) */
+    beard?: BeardRelation;
   };
   eyes?: { colour: EyeColour | { outer: EyeColour; inner: EyeColour }; limbal?: number; otherEye?: EyeColour; contacts?: { colour: keyof typeof CONTACT_COLOURS | RGB; pattern?: ContactLens["pattern"]; opacity?: number } };
   nails?: { shape: NailShape; length: NailLength | number; polish?: { kind: PolishKind; colour?: PolishColour | RGB; matte?: boolean; chip?: number; tip?: PolishColour | RGB }; toes?: "match" | { kind: PolishKind; colour?: PolishColour | RGB } };
   eyewear?: null | { shape: EyewearShape; frame: FrameFinish; lens: LensName; size?: number };
   makeup?: Partial<MakeupLook>;
+  /** headwear over the character's own hair: "none" shows the hair (and any dye) */
+  headwear?: HeadwearKind | { kind: HeadwearKind; colour: RGB };
 }
 
 const rgbOf = <K extends string>(v: K | RGB, table: Record<string, RGB>): RGB => (typeof v === "string" ? table[v]! : v);
@@ -45,6 +49,15 @@ export function commissionPins(c: CommissionLook): LookPins {
       ...(pigment ? hairDerived(pigment) : {}),
       ...(c.hair.brows ? { brows: c.hair.brows } : {}),
     };
+    const rel = c.hair.beard;
+    if (rel && rel !== "match") {
+      const f = pigment ? (hairDerived(pigment).facial as { mode: "pigment"; pigment: HairPigment; dyed: boolean }) : null;
+      if (f) {
+        const m = f.pigment.melanin;
+        const fp: HairPigment = rel === "darker" ? { ...f.pigment, melanin: { eu: m.eu * 1.6 + 0.35, pheo: m.pheo * 1.15 } } : rel === "grey-salted" ? { ...f.pigment, grey: Math.min(0.85, f.pigment.grey + 0.45) } : f.pigment;
+        pins.hair = { ...pins.hair, facial: { mode: "pigment", pigment: fp, dyed: rel === "dyed" } };
+      }
+    }
   }
   if (c.eyes) {
     const e = c.eyes.colour;
@@ -62,6 +75,7 @@ export function commissionPins(c: CommissionLook): LookPins {
     if (n.toes) pins.toePolish = n.toes === "match" ? "match" : pol(n.toes);
   }
   if (c.eyewear !== undefined) pins.eyewear = c.eyewear === null ? null : eyewear(c.eyewear.shape, c.eyewear.frame, c.eyewear.lens, c.eyewear.size ? { sizeK: c.eyewear.size } : {});
+  if (c.headwear !== undefined) pins.headwear = typeof c.headwear === "string" ? { kind: c.headwear, colour: [0.028, 0.028, 0.031] } : c.headwear;
   if (c.makeup) pins.makeup = { lip: null, lipGloss: 0.6, liner: 0, shadow: 0, ...c.makeup };
   return pins;
 }

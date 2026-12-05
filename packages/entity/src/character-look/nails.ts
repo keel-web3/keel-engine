@@ -14,11 +14,12 @@ export interface NailSpec {
   readonly thumb: number;
 }
 
-export const NAIL_LENGTHS = { trimmed: 0.0002, short: 0.0012, medium: 0.0035, long: 0.0072, "extra-long": 0.011 } as const;
+/** The free edge past the fingertip, by name (m, on a mean finger: SKYWAY scales it per finger and keeps it under 10.5 mm). */
+export const NAIL_LENGTHS = { trimmed: 0.0003, short: 0.0012, medium: 0.0025, long: 0.0045, "extra-long": 0.007 } as const;
 export type NailLength = keyof typeof NAIL_LENGTHS;
 
 /** Shapes need a free edge to read: the shortest length each one is drawn at. */
-export const SHAPE_MIN_LENGTH: Readonly<Record<NailShape, number>> = { square: 0.0002, squoval: 0.0002, round: 0.0002, oval: 0.0015, almond: 0.003, coffin: 0.005, stiletto: 0.006 };
+export const SHAPE_MIN_LENGTH: Readonly<Record<NailShape, number>> = { square: 0.0002, squoval: 0.0002, round: 0.0002, oval: 0.0015, almond: 0.003, coffin: 0.004, stiletto: 0.005 };
 
 /**
  * Where the tip's closing starts (m before the fingertip) and the width factor at u (0 there .. 1 the free edge).
