@@ -27,7 +27,8 @@
     "./locomotion": "./src/locomotion.ts",
     "./locomotion-review": "./src/locomotion-review.ts",
     "./body-diagnostics": "./src/body-diagnostics.ts",
-    "./character-look": "./src/character-look/index.ts"
+    "./character-look": "./src/character-look/index.ts",
+    "./character-hair": "./src/character-hair/index.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
