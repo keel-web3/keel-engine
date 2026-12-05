@@ -17,11 +17,11 @@ export const CUTS = ["long", "mid", "lob", "bob", "shag", "pixie", "crop", "quif
 export type Cut = (typeof CUTS)[number];
 export const TEXTURES = ["straight", "wavy", "curly", "coily"] as const;
 export type Texture = (typeof TEXTURES)[number];
-export const TIES = ["none", "ponytail", "high-ponytail", "low-ponytail", "bun", "top-knot", "braid"] as const;
+export const TIES = ["none", "ponytail", "high-ponytail", "low-ponytail", "bun", "low-bun", "top-knot", "braid"] as const;
 export type Tie = (typeof TIES)[number];
 export const PARTS = ["centre", "left", "right", "none"] as const;
 export type PartKind = (typeof PARTS)[number];
-export const BANGS = ["none", "blunt", "curtain", "side-swept", "wispy"] as const;
+export const BANGS = ["none", "blunt", "curtain", "side-swept", "wispy", "micro"] as const;
 export type Bangs = (typeof BANGS)[number];
 export const BEARDS = ["none", "stubble", "shadow", "moustache", "chevron", "handlebar", "horseshoe", "goatee", "van-dyke", "anchor", "chin-strap", "short-boxed", "full", "long", "mutton-chops"] as const;
 export type BeardKind = (typeof BEARDS)[number];
@@ -121,6 +121,7 @@ export const TIE_POINTS: Record<Exclude<Tie, "none">, V3> = {
   "high-ponytail": [0, 0.068, -0.108],
   "low-ponytail": [0, -0.038, -0.112],
   bun: [0, 0.034, -0.12],
+  "low-bun": [0, -0.03, -0.114],
   "top-knot": [0, 0.104, -0.062],
   braid: [0, -0.01, -0.122],
 };
@@ -132,7 +133,7 @@ const CUT_W: Record<Frame, Weighted<Cut>> = {
 };
 const TEXTURE_W: Weighted<Texture> = W([["straight", 44], ["wavy", 30], ["curly", 15], ["coily", 11]]);
 const BEARD_TEXTURE_W: Weighted<BeardTexture> = W([["straight", 22], ["wavy", 48], ["curly", 22], ["coily", 8]]);
-const TIE_W: Weighted<Tie> = W([["none", 52], ["ponytail", 16], ["high-ponytail", 7], ["low-ponytail", 7], ["bun", 9], ["top-knot", 4], ["braid", 5]]);
+const TIE_W: Weighted<Tie> = W([["none", 52], ["ponytail", 16], ["high-ponytail", 7], ["low-ponytail", 7], ["bun", 9], ["low-bun", 5], ["top-knot", 4], ["braid", 5]]);
 const BEARD_W: Record<Frame, Weighted<BeardKind>> = {
   m: W([["none", 17], ["stubble", 20], ["shadow", 10], ["moustache", 5], ["chevron", 3], ["handlebar", 2], ["horseshoe", 2], ["goatee", 6], ["van-dyke", 4], ["anchor", 2], ["chin-strap", 3], ["short-boxed", 13], ["full", 9], ["long", 3], ["mutton-chops", 2]]),
   f: W([["none", 98], ["shadow", 1], ["stubble", 1]]),
@@ -174,8 +175,8 @@ function seedStyle(seed: unknown, frame: Frame, pins: Partial<HairStyle>): HairS
     ? { kind: "none" as const, x: 0 }
     : (() => { const kind = pk.weighted<PartKind>(W([["centre", 4], ["left", 3], ["right", 3], ["none", short ? 3 : 1]])); return { kind, x: kind === "centre" ? pk.between(-0.006, 0.006) : kind === "left" ? pk.between(0.022, 0.04) : kind === "right" ? -pk.between(0.022, 0.04) : 0 }; })());
   const bg = s("bangs");
-  const bangKind = pins.bangs?.kind ?? (["long", "mid", "lob", "bob", "shag"].includes(cut) && tie === "none" ? bg.weighted<Bangs>(W([["none", 6], ["blunt", 1.4], ["curtain", 2], ["side-swept", 1.4], ["wispy", 1.2]])) : cut === "pixie" ? bg.weighted<Bangs>(W([["none", 2], ["side-swept", 2], ["wispy", 1]])) : "none");
-  const bangs = pins.bangs ?? { kind: bangKind, length: bangKind === "none" ? 0 : bg.between(0.07, 0.11) };
+  const bangKind = pins.bangs?.kind ?? (["long", "mid", "lob", "bob", "shag"].includes(cut) && tie === "none" ? bg.weighted<Bangs>(W([["none", 6], ["blunt", 1.4], ["curtain", 2], ["side-swept", 1.4], ["wispy", 1.2], ["micro", 0.6]])) : cut === "pixie" || cut === "crop" ? bg.weighted<Bangs>(W([["none", cut === "crop" ? 6 : 2], ["side-swept", cut === "crop" ? 0 : 2], ["wispy", cut === "crop" ? 0 : 1], ["micro", 1]])) : "none");
+  const bangs = pins.bangs ?? { kind: bangKind, length: bangKind === "none" ? 0 : bangKind === "micro" ? bg.between(0.025, 0.04) : bg.between(0.07, 0.11) };
   const fd = s("fade");
   const fade = pins.fade ?? (cut === "fade" ? { height: fd.between(0.025, 0.05), length: fd.between(0.0005, 0.002) } : cut === "undercut" ? { height: fd.between(0.04, 0.065), length: length.sides } : { height: 0, length: 0 });
   const rc = s("recession");
