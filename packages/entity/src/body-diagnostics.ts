@@ -792,6 +792,61 @@ export function checkSeatedPelvis(i: SeatedPelvisInput): SeatedFinding[] {
   return out;
 }
 
+/**
+ * Standing profile flow (the owner: "the right fluidness and connectedness, especially the front"): the side silhouette
+ * of the lower trunk and thighs, front and back, from the waist (16 cm over the hip joints) down to mid-thigh (22 cm
+ * under them), in 1 cm rows across the hip breadth (|lateral| < 17 cm of the hips' midpoint). A healthy profile is one
+ * smooth S: in front, a flat to gently convex lower abdomen into the mons and over the front of the hip into the thigh;
+ * behind, the lumbar curve out into the buttock and down into the back of the thigh, the gluteal fold the only crease
+ * (at the bottom, under `foldY`).
+ *  - notch: a row sitting `depth` in from the silhouette both above and below it within 8 cm (a dent or a step back in):
+ *    red > 8 mm, amber > 4 mm (behind, rows under foldY + 2 cm are the fold's and are not read).
+ *  - kink: the silhouette turning by more than 6 mm per cm per cm (second difference over 1 cm rows): a crease where a
+ *    bulge is stuck on (amber; red > 12 mm).
+ */
+export interface ProfileFinding { rule: string; side: "front" | "back"; status: "red" | "amber" | "ok"; value: number; y: number; point: M3; detail: string }
+export function checkProfileFlow(i: { hips: { left: V3; right: V3 }; forward: V3; foldY: number; points: readonly V3[]; up?: V3 }): ProfileFinding[] {
+  const up = i.up ?? [0, 1, 0] as V3, fl = Math.hypot(i.forward[0], i.forward[2]) || 1, f: V3 = [i.forward[0] / fl, 0, i.forward[2] / fl], lat: V3 = [-f[2], 0, f[0]];
+  const m: V3 = [(i.hips.left[0] + i.hips.right[0]) / 2, (i.hips.left[1] + i.hips.right[1]) / 2, (i.hips.left[2] + i.hips.right[2]) / 2];
+  const y0 = -.22, y1 = .16, n = Math.round((y1 - y0) / .01) + 1;
+  const front = new Float64Array(n).fill(-Infinity), back = new Float64Array(n).fill(-Infinity), cf = new Int32Array(n), cb = new Int32Array(n);
+  for (const p of i.points) {
+    const d: V3 = [p[0] - m[0], p[1] - m[1], p[2] - m[2]], y = dot(d, up), k = Math.round((y - y0) / .01);
+    if (k < 0 || k >= n || Math.abs(dot(d, lat)) > .17) continue;
+    const z = dot(d, f);
+    if (z > front[k]!) front[k] = z;
+    if (-z > back[k]!) back[k] = -z;
+    if (z > 0) cf[k]++; else cb[k]++;
+  }
+  // (the rows the part really covers: up to 2 cm under its top edge on that side -- a waistband's edge is not a crease)
+  const clip = (a: Float64Array, c: Int32Array) => { let top = -1; for (let k = 0; k < n; k++) if (c[k]! >= 12) top = k; for (let k = Math.max(0, top - 1); k < n; k++) a[k] = -Infinity; };
+  clip(front, cf); clip(back, cb);
+  const out: ProfileFinding[] = [];
+  const read = (side: "front" | "back", a: Float64Array) => {
+    // (a light 3-row smoothing: the mesh's own facets are not kinks)
+    const s = Array.from(a, (_, k) => { let t = 0, c = 0; for (let j = k - 1; j <= k + 1; j++) if (j >= 0 && j < n && Number.isFinite(a[j]!)) { t += a[j]!; c++; } return c ? t / c : NaN; });
+    let notch = { v: 0, k: -1 }, kink = { v: 0, k: -1 };
+    for (let k = 1; k < n - 1; k++) {
+      const y = y0 + k * .01;
+      if (!Number.isFinite(s[k]!)) continue;
+      if (side === "back" && m[1] + y < i.foldY + .02) continue;
+      let hiA = -Infinity, hiB = -Infinity;
+      for (let j = k + 1; j <= Math.min(n - 1, k + 8); j++) if (Number.isFinite(s[j]!)) hiA = Math.max(hiA, s[j]!);
+      for (let j = Math.max(0, k - 8); j < k; j++) if (Number.isFinite(s[j]!)) hiB = Math.max(hiB, s[j]!);
+      const dip = Math.min(hiA, hiB) - s[k]!;
+      if (dip > notch.v) notch = { v: dip, k };
+      if (Number.isFinite(s[k - 1]!) && Number.isFinite(s[k + 1]!)) { const c = Math.abs(s[k + 1]! - 2 * s[k]! + s[k - 1]!); if (c > kink.v) kink = { v: c, k }; }
+    }
+    const at = (k: number): M3 => { const y = y0 + k * .01, z = side === "front" ? s[k]! : -s[k]!; return [m[0] + up[0] * y + f[0] * z, m[1] + up[1] * y + f[1] * z, m[2] + up[2] * y + f[2] * z]; };
+    out.push({ rule: `profile:${side}-notch`, side, status: notch.v > .008 ? "red" : notch.v > .004 ? "amber" : "ok", value: notch.v, y: notch.k < 0 ? NaN : y0 + notch.k * .01, point: notch.k < 0 ? m : at(notch.k),
+      detail: `${side} silhouette ${(notch.v * 1000).toFixed(1)} mm in from above and below${notch.k < 0 ? "" : ` at ${((y0 + notch.k * .01) * 100).toFixed(0)} cm from the hip joints`}` });
+    out.push({ rule: `profile:${side}-kink`, side, status: kink.v > .012 ? "red" : kink.v > .006 ? "amber" : "ok", value: kink.v, y: kink.k < 0 ? NaN : y0 + kink.k * .01, point: kink.k < 0 ? m : at(kink.k),
+      detail: `${side} silhouette turns ${(kink.v * 1000).toFixed(1)} mm per cm per cm${kink.k < 0 ? "" : ` at ${((y0 + kink.k * .01) * 100).toFixed(0)} cm from the hip joints`}` });
+  };
+  read("front", front); read("back", back);
+  return out;
+}
+
 /** Standing gluteal fold: where the buttock's underside meets the back of the thigh, against crotch and trochanter. */
 export function checkGlutealFold(i: { hips: { left: V3; right: V3 }; crotchY: number; forward: V3; up?: V3; legPoints: { left: readonly V3[]; right: readonly V3[] }; tolerance?: number }): SeatedFinding[] {
   const up = unit(i.up ?? [0, 1, 0]), fwd = unit(i.forward), out: SeatedFinding[] = [];
