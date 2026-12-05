@@ -658,7 +658,11 @@ export const POLE_FIELD: Readonly<Record<LimbKind, { readonly a0: V3; readonly p
 export function anatomicalPole(kind: LimbKind, side: Side, axes: BodyAxes, reach: V3): M3 {
   const F = POLE_FIELD[kind];
   const d = unit(outward(axes, side, reach));
-  const p = swingApply(F.a0, d, F.p0);
+  let p = swingApply(F.a0, d, F.p0);
+  // (an arm reaching across the body -- a hand on the belly, the other hip, across the chest -- takes its elbow out to
+  // the side: the swing field alone leaves it straight back. The bias grows smoothly with the medial reach and only
+  // adds the outward axis, which the field's pole already leans toward there, so the sum never vanishes)
+  if (kind === "arm" && d[0] < 0) p = add(p, [-d[0], 0, 0]);
   const pp = unit(sub(p, scl(d, dot(p, d))));
   return fromOutward(axes, side, pp);
 }
