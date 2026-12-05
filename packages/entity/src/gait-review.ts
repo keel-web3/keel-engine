@@ -27,6 +27,8 @@ export interface GaitSample {
   knee: Readonly<Record<Side, number>>;
   ankle?: Readonly<Record<Side, V3>> | undefined;
   wrist?: Readonly<Record<Side, V3>> | undefined;
+  /** Elbow joints (optional; with shoulders and wrists they judge the arm carriage). */
+  elbows?: Readonly<Record<Side, V3>> | undefined;
 }
 export type GaitStatus = "ok" | "amber" | "red" | "n/a";
 export interface GaitMetric {
@@ -57,6 +59,19 @@ export const GAIT_NOMINAL = {
   stepWidth: { nominal: [8, 12], slack: 4, unit: "cm" },
   midline: { nominal: [0, 0], slack: 0, unit: "crossings" },
   skate: { nominal: [0, 1.2], slack: .8, unit: "cm" },
+  // Posture (needs shoulders): the trunk stays near upright (forward lean +), and at mid-stance the pelvis is over the
+  // stance foot with the hip near neutral (a hip flexed with the pelvis behind the foot reads as "sitting back").
+  trunkLean: { nominal: [-3, 5], slack: 3, unit: "deg" },
+  pelvisOverFoot: { nominal: [-3, 6], slack: 3, unit: "cm" },
+  hipFlexMidstance: { nominal: [-8, 8], slack: 5, unit: "deg" },
+  // Arm carriage (needs shoulders, elbows and wrists; handToThigh also hipHalfWidth): the upper arm hangs close to the
+  // trunk, the shoulder swings ~+-15-20 deg, the elbow is slightly bent (~10-25 deg) and bends more forward than back,
+  // and the hand passes just outside the thigh.
+  armAbduction: { nominal: [0, 12], slack: 6, unit: "deg" },
+  shoulderSwing: { nominal: [22, 45], slack: 10, unit: "deg p-p" },
+  elbowFlexion: { nominal: [8, 28], slack: 8, unit: "deg" },
+  elbowSwing: { nominal: [6, 25], slack: 6, unit: "deg p-p" },
+  handToThigh: { nominal: [0, 6], slack: 3, unit: "cm" },
 } as const satisfies Record<string, Band>;
 /**
  * Running bands: recreational running, 2.5-4 m/s (Novacheck, "The biomechanics of running", Gait & Posture 7, 1998;
@@ -75,6 +90,14 @@ export const GAIT_NOMINAL_RUN = {
   pelvisBob: { nominal: [5, 10], slack: 2, unit: "cm" },
   stepWidth: { nominal: [0, 8], slack: 4, unit: "cm" },
   skate: { nominal: [0, 1.5], slack: 1, unit: "cm" },
+  trunkLean: { nominal: [0, 12], slack: 4, unit: "deg" },
+  pelvisOverFoot: { nominal: [-4, 10], slack: 4, unit: "cm" },
+  hipFlexMidstance: { nominal: [-5, 20], slack: 6, unit: "deg" },
+  armAbduction: { nominal: [0, 18], slack: 6, unit: "deg" },
+  shoulderSwing: { nominal: [30, 80], slack: 12, unit: "deg p-p" },
+  elbowFlexion: { nominal: [60, 105], slack: 12, unit: "deg" },
+  elbowSwing: { nominal: [5, 40], slack: 8, unit: "deg p-p" },
+  handToThigh: { nominal: [0, 10], slack: 4, unit: "cm" },
 } as const satisfies Record<keyof typeof GAIT_NOMINAL, Band>;
 
 const median = (a: number[]) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
@@ -98,7 +121,7 @@ function status(m: { nominal: readonly [number, number]; slack: number }, value:
  * `mode`: which band set judges the span. Decide it from the PLANNED motion (the sampler's gait mode or planned speed),
  * never from the measured result, or a broken walk could talk itself into the run bands.
  */
-export function gaitReview(samples: readonly GaitSample[], { contact = .012, smooth = .25, mode = "walk" }: { contact?: number; smooth?: number; mode?: GaitMode } = {}) {
+export function gaitReview(samples: readonly GaitSample[], { contact = .012, smooth = .25, mode = "walk", hipHalfWidth }: { contact?: number; smooth?: number; mode?: GaitMode; hipHalfWidth?: number } = {}) {
   const bands: Record<keyof typeof GAIT_NOMINAL, Band> = mode === "run" ? GAIT_NOMINAL_RUN : GAIT_NOMINAL;
   const n = samples.length;
   const metrics: GaitMetric[] = [];
@@ -231,6 +254,74 @@ export function gaitReview(samples: readonly GaitSample[], { contact = .012, smo
   add("midline", "feet landing across the midline", lat.length ? crossings.length : NaN,
     crossings.length ? crossings.map(l => `${l.side} ${(Math.abs(l.x) * 100).toFixed(1)}cm over @${l.tick}`).join(", ") : `${lat.length} strikes, all on their own side of the stride-averaged pelvis line`, worstCross?.tick);
   add("skate", "sole skate in stance (worst)", skate.length ? worstOf(skate).v : NaN, `per flat stance (cm): ${skate.map(x => `${x.v.toFixed(1)}@${x.tick}`).join(", ") || "-"}`, worstOf(skate).tick);
+
+  // Posture. Trunk: pelvis centre to the shoulders' midpoint, its lean from vertical in the travel direction.
+  const deg = 180 / Math.PI, up = (v: readonly number[]) => v[1]!;
+  const hasShoulders = samples.every(s => s.shoulders);
+  // Trunk and arms are judged over the steady gait (first strike to the strike before the closing one), not the
+  // standing holds around it or the closing step, where the arms settle back into the host's standing pose.
+  const s0 = strikes.length ? Math.max(0, idx(strikes[0]!.tick)) : 0, s1 = strikes.length > 2 ? idx(strikes.at(-2)!.tick) : n - 1;
+  const span = samples.map((_, i) => i).filter(i => i >= s0 && i <= Math.max(s0, s1));
+  const neck = (s: GaitSample): V3 => [(s.shoulders!.left[0] + s.shoulders!.right[0]) / 2, (s.shoulders!.left[1] + s.shoulders!.right[1]) / 2, (s.shoulders!.left[2] + s.shoulders!.right[2]) / 2];
+  const lean = (i: number) => Math.atan2(along(i, neck(samples[i]!)), up(neck(samples[i]!)) - samples[i]!.pelvis[1]) * deg;
+  if (hasShoulders) {
+    const leans = span.map(i => lean(i));
+    const worst = leans.reduce((w, v, i) => Math.abs(v) > Math.abs(leans[w]!) ? i : w, 0);
+    add("trunkLean", "trunk lean (forward +)", median(leans), `range ${Math.min(...leans).toFixed(1)}..${Math.max(...leans).toFixed(1)} deg (pelvis to mid-shoulders)`, samples[span[worst]!]!.tick);
+  } else add("trunkLean", "trunk lean (forward +)", NaN, "no shoulder samples");
+  // Mid-stance: the tick, within each stance, where the other ankle passes this one (fore-aft).
+  const midstance: { side: Side; i: number }[] = [];
+  for (const side of ["left", "right"] as const) {
+    const other = side === "left" ? "right" : "left";
+    const ankleAt = (i: number, sd: Side): V3 => samples[i]!.ankle?.[sd] ?? samples[i]!.heel[sd];
+    for (const e of strikes.filter(x => x.side === side)) {
+      const a = idx(e.tick), off = offs.find(o => o.side === side && o.tick > e.tick);
+      const b = off ? idx(off.tick) : -1;
+      if (b < 0) continue;
+      for (let i = a + 1; i <= b; i++) {
+        const d0 = along(i - 1, ankleAt(i - 1, other), ankleAt(i - 1, side)), d1 = along(i, ankleAt(i, other), ankleAt(i, side));
+        if (d0 < 0 && d1 >= 0) { midstance.push({ side, i }); break; }
+      }
+    }
+  }
+  const pelvisOver = midstance.map(m => (along(m.i, samples[m.i]!.pelvis, samples[m.i]!.ankle?.[m.side] ?? samples[m.i]!.heel[m.side])) * 100);
+  add("pelvisOverFoot", "pelvis over the stance foot at mid-stance (ahead +)", pelvisOver.length ? median(pelvisOver) : NaN,
+    `per mid-stance (cm): ${pelvisOver.map(v => v.toFixed(1)).join(", ") || "-"}`);
+  if (hasShoulders && midstance.length) {
+    // Hip flexion at mid-stance: the trunk's lean minus the stance leg's (hip to ankle) lean, sagittal plane.
+    const flex = midstance.map(m => {
+      const s = samples[m.i]!, hip = s.hips[m.side], ank = s.ankle?.[m.side] ?? s.heel[m.side];
+      const leg = Math.atan2(along(m.i, hip, ank), hip[1] - ank[1]) * deg;
+      return lean(m.i) - leg;
+    });
+    add("hipFlexMidstance", "hip flexion at mid-stance (trunk vs stance leg)", median(flex), `per mid-stance (deg): ${flex.map(v => v.toFixed(1)).join(", ")}`);
+  } else add("hipFlexMidstance", "hip flexion at mid-stance (trunk vs stance leg)", NaN, hasShoulders ? "no mid-stance found" : "no shoulder samples");
+
+  // Arm carriage.
+  if (hasShoulders && samples.every(s => s.elbows && s.wrist)) {
+    const abd: number[] = [], flexS: Record<Side, number[]> = { left: [], right: [] }, elb: Record<Side, number[]> = { left: [], right: [] }, gap: number[] = [];
+    span.forEach(i => {
+      const s = samples[i]!;
+      for (const side of ["left", "right"] as const) {
+        const S = s.shoulders![side], E = s.elbows![side], W = s.wrist![side];
+        const out = (side === "left" ? 1 : -1) * across(i, E, S), drop = S[1] - E[1];
+        abd.push(Math.atan2(out, drop) * deg);
+        flexS[side].push(Math.atan2(along(i, E, S), drop) * deg);
+        const u = [S[0] - E[0], S[1] - E[1], S[2] - E[2]], f = [W[0] - E[0], W[1] - E[1], W[2] - E[2]];
+        const c = (u[0]! * f[0]! + u[1]! * f[1]! + u[2]! * f[2]!) / (Math.hypot(u[0]!, u[1]!, u[2]!) * Math.hypot(f[0]!, f[1]!, f[2]!));
+        elb[side].push(180 - Math.acos(Math.max(-1, Math.min(1, c))) * deg);
+        if (hipHalfWidth !== undefined) gap.push((Math.abs(across(i, W)) - hipHalfWidth) * 100);
+      }
+    });
+    const pp = (a: number[]) => Math.max(...a) - Math.min(...a);
+    add("armAbduction", "upper arm abduction", median(abd), `range ${Math.min(...abd).toFixed(1)}..${Math.max(...abd).toFixed(1)} deg (shoulder to elbow, out from vertical)`);
+    add("shoulderSwing", "shoulder swing", Math.min(pp(flexS.left), pp(flexS.right)), `left ${pp(flexS.left).toFixed(1)}, right ${pp(flexS.right).toFixed(1)} deg p-p (upper arm, sagittal)`);
+    const allE = [...elb.left, ...elb.right];
+    add("elbowFlexion", "elbow flexion (median)", median(allE), `range ${Math.min(...allE).toFixed(1)}..${Math.max(...allE).toFixed(1)} deg`);
+    add("elbowSwing", "elbow flexion swing", Math.min(pp(elb.left), pp(elb.right)), `left ${pp(elb.left).toFixed(1)}, right ${pp(elb.right).toFixed(1)} deg p-p (a stiff pendulum is ~0)`);
+    add("handToThigh", "wrist outside the thigh", gap.length ? median(gap) : NaN, gap.length ? `range ${Math.min(...gap).toFixed(1)}..${Math.max(...gap).toFixed(1)} cm (wrist off the pelvis line minus the hip half-width)` : "no hipHalfWidth given");
+  } else for (const [id, label] of [["armAbduction", "upper arm abduction"], ["shoulderSwing", "shoulder swing"], ["elbowFlexion", "elbow flexion (median)"], ["elbowSwing", "elbow flexion swing"], ["handToThigh", "wrist outside the thigh"]] as const)
+    add(id, label, NaN, "no shoulder / elbow / wrist samples");
   return { metrics, events, duration, mode };
 }
 

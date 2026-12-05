@@ -91,3 +91,41 @@ test("a walk forced into the run bands is flagged (the mode comes from the plan,
   const g = byId(gaitReview(walk(), { mode: "run" }));
   for (const id of ["cadence", "stance", "kneeSwing"]) assert.equal(g[id]!.status, "red", formatGaitMetric(g[id]!));
 });
+
+/** Arms hung from walk()'s shoulders by forward kinematics: shoulder flexion swinging opposite the legs, elbow bend
+ *  (rest + more on the forward swing), abduction from vertical; the trunk leaned forward by `lean` (deg). */
+function carriage(samples: GaitSample[], { swing = 18, elbowRest = 16, elbowFore = 9, abduct = 4, lean = 2, hz = 1.0 } = {}): GaitSample[] {
+  const r = Math.PI / 180;
+  return samples.map(s => {
+    const phase = 2 * Math.PI * s.seconds * hz;
+    const shoulders = {} as Record<"left" | "right", V3>, elbows = {} as Record<"left" | "right", V3>, wrist = {} as Record<"left" | "right", V3>;
+    for (const side of ["left", "right"] as const) {
+      const sg = side === "left" ? 1 : -1, base = s.shoulders![side];
+      // Trunk lean: the shoulder moves forward over the pelvis.
+      const S: V3 = [base[0], s.pelvis[1] + (base[1] - s.pelvis[1]) * Math.cos(lean * r), s.pelvis[2] + (base[1] - s.pelvis[1]) * Math.sin(lean * r)];
+      // walk(): the left foot lands at phase 0 and is ahead in its stance, so the left arm is back then.
+      const w = side === "left" ? -Math.cos(phase) : Math.cos(phase);
+      const flex = swing * r * w, elbow = (elbowRest + elbowFore * w) * r, ab = abduct * r;
+      const E: V3 = [S[0] + sg * .3 * Math.sin(ab), S[1] - .3 * Math.cos(ab) * Math.cos(flex), S[2] + .3 * Math.sin(flex)];
+      const W: V3 = [E[0] + sg * .26 * Math.sin(ab), E[1] - .26 * Math.cos(ab) * Math.cos(flex + elbow), E[2] + .26 * Math.sin(flex + elbow)];
+      shoulders[side] = S; elbows[side] = E; wrist[side] = W;
+    }
+    return { ...s, shoulders, elbows, wrist };
+  });
+}
+
+test("posture and arm carriage: a person's carriage is in band; chicken-wing arms and a stooped trunk are not", () => {
+  const ids = ["trunkLean", "armAbduction", "shoulderSwing", "elbowFlexion", "elbowSwing", "handToThigh"];
+  const good = byId(gaitReview(carriage(walk()), { hipHalfWidth: .17 }));
+  for (const id of ids) assert.equal(good[id]!.status, "ok", formatGaitMetric(good[id]!));
+  // O9 (c2): arms held out and bent ~75 deg the whole way, a stiff pendulum from the shoulder.
+  const wings = byId(gaitReview(carriage(walk(), { abduct: 24, elbowRest: 76, elbowFore: 0, swing: 12 }), { hipHalfWidth: .17 }));
+  for (const id of ["armAbduction", "elbowFlexion"]) assert.equal(wings[id]!.status, "red", formatGaitMetric(wings[id]!));
+  assert.notEqual(wings.elbowSwing!.status, "ok", formatGaitMetric(wings.elbowSwing!));
+  // O8: a trunk pitched forward over the hips (chest out front, seat out behind).
+  const stoop = byId(gaitReview(carriage(walk(), { lean: 14 }), { hipHalfWidth: .17 }));
+  assert.equal(stoop.trunkLean!.status, "red", formatGaitMetric(stoop.trunkLean!));
+  // Without joints the carriage is n/a, not a pass.
+  const bare = byId(gaitReview(walk()));
+  assert.equal(bare.elbowSwing!.status, "n/a");
+});

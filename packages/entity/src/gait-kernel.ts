@@ -46,6 +46,10 @@ export interface GaitBody {
   readonly hipHalfWidth: number;
   /** Ankle-to-ankle width while walking (centre to centre). Default .10. */
   readonly stepWidth?: number;
+  /** The arms, when the host knows them: each shoulder joint relative to the pelvis centre at hip-joint height
+   *  (x left +, y up from the hip joints, z forward) and the upper-arm / forearm lengths. The hands then come from a
+   *  hanging arm (shoulder swing, elbow bend) instead of a fixed path beside the hips. */
+  readonly arm?: { readonly shoulder: Readonly<Record<GaitSide, readonly [number, number, number]>>; readonly upper: number; readonly fore: number };
 }
 
 /** Where each foot stands (x, z) when the walk starts and when it stops, relative to the pelvis. */
@@ -80,6 +84,14 @@ export interface GaitStyle {
   /** Arm swing as a fraction of full; elbow bend (rad) the host may use. */
   readonly arm: number;
   readonly elbow: number;
+  /** Arm carriage for body.arm (rad): shoulder flexion at the forward peak / extension at the back peak; elbow bend at
+   *  neutral, added at the forward peak, taken off at the back peak (human walking: ~+20 / -15 deg, elbow ~15 deg
+   *  that rises toward ~30 forward and relaxes to ~10 back). */
+  readonly shoulderFore?: number;
+  readonly shoulderBack?: number;
+  readonly elbowRest?: number;
+  readonly elbowFore?: number;
+  readonly elbowBack?: number;
   /** Where the arm swing peaks, in steps after the opposite foot lands (default .08, a slight lag).
    *  A run's swing foot passes the stance foot early in the step (short stance, then flight), so its
    *  arms peak ahead of the landing to stay opposite the legs through the whole stride. */
@@ -89,10 +101,12 @@ export interface GaitStyle {
 export const HUMAN_WALK: Readonly<GaitStyle> = {
   stepPerReach: .78, maxStepPerReach: .9, referenceSpeed: 1.25, pelvisYaw: .06, thoraxYaw: .06, sway: .016, crouch: .004, lean: .03,
   clearance: .028, toeOff: .58, heelStrike: .30, swingHeel: 1.25, accel: .85, tail: .42, list: .052, arm: 1, elbow: .30,
+  shoulderFore: .33, shoulderBack: .27, elbowRest: .27, elbowFore: .14, elbowBack: .10,
 };
 export const HUMAN_RUN: Readonly<GaitStyle> = {
   stepPerReach: 1.3, maxStepPerReach: 1.6, referenceSpeed: 3, pelvisYaw: .10, thoraxYaw: .13, sway: .01, crouch: .045, lean: .14,
   clearance: .13, toeOff: .62, heelStrike: .10, swingHeel: 1.6, accel: .6, tail: .22, list: .03, arm: 1, elbow: 1.35, armLag: -.12,
+  shoulderFore: .6, shoulderBack: .45, elbowRest: 1.4, elbowFore: .2, elbowBack: .2,
 };
 
 export interface WalkPlan {
@@ -292,6 +306,10 @@ export interface GaitArm {
   /** Suggested wrist target in the THORAX frame, relative to the pelvis centre at rest hip height. */
   hand: [number, number, number];
   elbow: number;
+  /** With body.arm: shoulder flexion (+ forward), abduction (out) and elbow flexion of that hand target (rad). */
+  shoulderFlex?: number;
+  abduction?: number;
+  elbowFlex?: number;
 }
 export interface WalkSample {
   time: number; phase: number; weight: number;
@@ -414,8 +432,29 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   // and settle, so an arm never travels forward with its own leg on the way into the stop.
   const armWeight = smooth(Math.max(0, Math.min(phi / .9, (n + SETTLE - phi) / (1 + SETTLE))));
   const armWave = -Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - (style.armLag ?? .08)));
+  // The forearm trails the upper arm a little (a loose, not a stiff, pendulum).
+  const elbowWave = -Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - (style.armLag ?? .08) - .12));
   const arms = {} as Record<GaitSide, GaitArm>;
+  const limb = body.arm;
   for (const side of SIDES) {
+    if (limb) {
+      const a = clamp(style.arm * armWeight * (side === "right" ? armWave : -armWave), -1, 1);
+      const ae = clamp(style.arm * armWeight * (side === "right" ? elbowWave : -elbowWave), -1, 1);
+      const flex = a > 0 ? (style.shoulderFore ?? .33) * a : (style.shoulderBack ?? .27) * a;
+      const elbow = Math.max(0, (style.elbowRest ?? .27) * (plan.running ? 1 : armWeight + (1 - armWeight) * .6)
+        + (ae > 0 ? (style.elbowFore ?? .26) * ae : (style.elbowBack ?? .12) * ae));
+      const sh = limb.shoulder[side], sgn = sideSign(side);
+      // Abduct only as far as the hand needs to pass the hips (the hand's half-thickness, ~2.5 cm, clear of them).
+      const drop = limb.upper * Math.cos(flex) + limb.fore * Math.cos(flex + elbow);
+      const need = body.hipHalfWidth + .025 - Math.abs(sh[0]);
+      const abduction = need > 0 ? Math.asin(clamp(need / Math.max(.2, drop), 0, .35)) : 0;
+      const reachZ = limb.upper * Math.sin(flex) + limb.fore * Math.sin(flex + elbow);
+      arms[side] = {
+        swing: a, elbow: style.elbow, shoulderFlex: flex, abduction, elbowFlex: elbow,
+        hand: [sh[0] + sgn * drop * Math.sin(abduction), sh[1] - drop * Math.cos(abduction), sh[2] + reachZ],
+      };
+      continue;
+    }
     const a = clamp(style.arm * armWeight * (side === "right" ? armWave : -armWave), -1, 1);
     const out = body.hipHalfWidth + (plan.running ? .055 : .065);
     const fore = a > 0 ? .15 * a : .11 * a;

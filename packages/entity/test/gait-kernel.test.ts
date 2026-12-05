@@ -115,6 +115,32 @@ test("arms swing opposite the same-side leg, the hand passes outside the hips", 
   }
 });
 
+test("with the host's arms, a walk carries them like a person: hanging close, a loose elbow, hands by the thighs", () => {
+  // SKYWAY Her: shoulders relative to the pelvis at hip-joint height, upper arm .318, forearm .257.
+  const arm = { shoulder: { right: [-.148, .47, -.01], left: [.148, .47, -.01] } as const, upper: .318, fore: .257 };
+  const plan = planWalk({ distance: 6, speed: 1.25, body: { ...body, arm }, rest });
+  const mid = run(plan, 1500).filter(g => g.phase > 2 && g.phase < plan.steps.length - 2);
+  const deg = (r: number) => r * 180 / Math.PI;
+  for (const side of SIDES) {
+    const a = mid.map(g => g.arms[side]);
+    const flex = a.map(x => deg(x.shoulderFlex!)), elbow = a.map(x => deg(x.elbowFlex!)), abd = a.map(x => deg(x.abduction!));
+    // Shoulder ~+20 / -15 deg opposite the legs (Murray 1967), not a stiff pendulum from the hips.
+    assert.ok(Math.max(...flex) > 15 && Math.max(...flex) < 25 && Math.min(...flex) < -10 && Math.min(...flex) > -20, `${side} shoulder ${Math.min(...flex)}..${Math.max(...flex)}`);
+    // Upper arm hangs close: only as much abduction as the hand needs to clear the hips.
+    assert.ok(Math.max(...abd) < 12, `${side} abduction ${Math.max(...abd)}`);
+    // Elbow relaxed 8-30 deg, bending more on the forward swing than the back swing.
+    assert.ok(Math.min(...elbow) > 5 && Math.max(...elbow) < 32 && Math.max(...elbow) - Math.min(...elbow) > 6, `${side} elbow ${Math.min(...elbow)}..${Math.max(...elbow)}`);
+    const fwd = a.filter(x => x.shoulderFlex! > .15).map(x => x.elbowFlex!), back = a.filter(x => x.shoulderFlex! < -.12).map(x => x.elbowFlex!);
+    assert.ok(fwd.reduce((p, q) => p + q) / fwd.length > back.reduce((p, q) => p + q) / back.length + .1);
+    // Hands pass beside the thighs: just outside the hip width, the wrist at or below the hip joints (it reaches
+    // trochanter height at the forward peak), never held out at the side.
+    for (const x of a) {
+      assert.ok(Math.abs(x.hand[0]) >= body.hipHalfWidth + .02 && Math.abs(x.hand[0]) <= body.hipHalfWidth + .07, `${side} hand x ${x.hand[0]}`);
+      assert.ok(x.hand[1] < .02 && x.hand[1] > -.2, `${side} hand y ${x.hand[1]}`);
+    }
+  }
+});
+
 test("walking and running, the leading hand is the one opposite the leading foot through the whole stride", () => {
   // A run's stance is short, so its swing foot passes the stance foot early in the step: the arms must
   // cross with the feet, not half a stride-phase later (a same-side arm and leg forward together).
