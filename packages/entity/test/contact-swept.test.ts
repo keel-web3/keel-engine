@@ -149,6 +149,10 @@ test("awaiting-dent: a soft pair past the allowance but within the obligation's 
   // no gapSource: awaiting-dent stays layout @2
   const quiet = defineAction({ id: "sit:redline-driver", at: "x:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "redline/seat:seat.cushion", gap: [-sink, null], span: { during: ["seated"] } }] });
   expect(collisionReportLayout(run(law.allowance + .008, quiet)).version).toBe(2);
+  // no solved sink, deeper than the law's tolerance: still ONE event, the obligation's, the table row as also
+  const noSink = defineAction({ id: "sit:redline-driver", at: "x:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "redline/seat:seat.cushion", span: { during: ["seated"] } }] });
+  const one = run(law.tolerance + .02, noSink);
+  expect(one.events.map(e => `${e.kind} ${e.rule.kind} ${e.also?.kind}`)).toEqual(["penetration obligation table"]);
   const plain = defineAction({ id: "sit:redline-driver", at: "x:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "redline/seat:seat.cushion", span: { during: ["seated"] } }] });
   expect(run(law.allowance + .008, plain).events.some(x => x.kind === "awaiting-dent")).toBe(false);
 });

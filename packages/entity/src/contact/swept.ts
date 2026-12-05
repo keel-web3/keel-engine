@@ -321,7 +321,6 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
       // what binds this tick (any of the frame's phases): the missed-contact checks below, and the solved-sink bands
       const seen = new Set<string>();
       const binding = [...(phases.length ? phases : [undefined])].flatMap(p => tracker.active(tick, p)).filter(x => { const k = `${x.action.id}|${x.obligation.id}`; if (seen.has(k)) return false; seen.add(k); return true; });
-      const sinks = binding.filter(x => x.obligation.gap?.[0] != null && obligationTiers(x.obligation).includes(tier));
 
       for (const { cp, pin } of live) {
         const key = `${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}`;
@@ -341,12 +340,17 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         // dent / the body's seated flattening). Deeper is ONE red event (one event per cause): the obligation's (it names
         // the action), the pair's table / override rule as `also`, value and limit as signed gaps.
         let band: { lo: number; action: ActionContract; ob: ActiveObligation["obligation"] } | undefined;
-        if (depth > lim.allowance && sinks.length) {
+        // an obligation over this pair with no solved sink (its lower bound is the law's allowance): a red the law
+        // raises is still ONE event, the obligation's, with the law's rule as also (no second lower-side miss)
+        let bound: { lo: number; action: ActionContract; ob: ActiveObligation["obligation"] } | undefined;
+        if (depth > lim.allowance && binding.length) {
           const pa = world.proxies(cp.a.object, tier)[cp.a.proxy]!, pb = world.proxies(cp.b.object, tier)[cp.b.proxy]!;
-          for (const { action, obligation: ob } of sinks) {
+          for (const { action, obligation: ob } of binding) {
+            if (!obligationTiers(ob).includes(tier)) continue;
             if (!((selects(ob.a, pa) && selects(ob.b, pb)) || (selects(ob.a, pb) && selects(ob.b, pa)))) continue;
-            const lo = ob.gap![0]!;
-            if (-lo > lim.allowance && (!band || lo < band.lo)) band = { lo, action, ob };
+            const lo = ob.gap?.[0];
+            if (lo != null && -lo > lim.allowance) { if (!band || lo < band.lo) band = { lo, action, ob }; }
+            else if (lo == null) bound ??= { lo: -lim.allowance, action, ob };
           }
         }
         const dent = band !== undefined && depth <= -band.lo;
@@ -364,7 +368,8 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         // would be at the verified neighbour (the allowance), amber with the field named
         const silent = !pen && !dent && !past && cp.behaviour !== "soft" && !held && depth > lim.allowance && law.unverified.includes(tolF);
         const penFields: LawField[] = past ? ["allowance", "behaviour"] : silent ? [tolF, "behaviour"] : held ? ["allowance", "hold", "red", "behaviour"] : [tolF, "behaviour"];
-        const kindOf = (k: EventKind, limit: number, fields: readonly LawField[]) => ({ ...(past ? { ...base(k, past.lo), ...owned(past), also: cp.rule, signed: true } : base(k, limit)), ...unv(law, fields) });
+        const kindOf = (k: EventKind, limit: number, fields: readonly LawField[]) => ({ ...(past ? { ...base(k, past.lo), ...owned(past), also: cp.rule, signed: true } : bound ? { ...base(k, limit), ...owned(bound), also: cp.rule } : base(k, limit)), ...unv(law, fields) });
+        if (bound && !band && (pen || silent || over)) { sunk.add(`${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}`); sunk.add(`${cp.b.object}:${cp.b.proxy}|${cp.a.object}:${cp.a.proxy}`); }
         if (pen || silent) extend(`${key}|penetration`, () => kindOf("penetration", silent ? lim.allowance : held ? lim.allowance + rd : lim.tolerance, penFields), tick, depth, point); else close(`${key}|penetration`);
         if (over) extend(`${key}|over-compression`, () => ({ ...kindOf("over-compression", lim.allowance, past ? ["allowance", "behaviour"] : ["allowance", "hold", tolF, "behaviour"]), holdTicks: held && !past ? Math.round(lim.hold * TICK_HZ) : 0 }), tick, depth, point); else close(`${key}|over-compression`);
         lap("narrow", t0);
