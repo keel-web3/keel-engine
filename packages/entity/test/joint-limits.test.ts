@@ -208,3 +208,18 @@ test("clearPoint: a hand on the hip rests on the skin capsule, not through the w
   for (const c of cores) { const ab = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]] as V3, q = r.point, t = Math.max(0, Math.min(1, dot([q[0] - c.a[0], q[1] - c.a[1], q[2] - c.a[2]], ab) / (dot(ab, ab) || 1))); assert.ok(Math.hypot(q[0] - c.a[0] - ab[0] * t, q[1] - c.a[1] - ab[1] * t, q[2] - c.a[2] - ab[2] * t) >= c.r + 0.012 - 1e-6, c.name); }
   const out: V3 = [2, 2, 2]; assert.deepEqual(clearPoint(out, cores).point, [2, 2, 2]);
 });
+
+test("planLimbPath endsTouch: a hand that ends on the hip isn't routed round it as if blocked", () => {
+  const pose = body({ e: at(S, [0.2, -1, -0.1], L[0]), w: at(at(S, [0.2, -1, -0.1], L[0]), [0, -0.3, 1], L[1]) });
+  const skin = inflateCapsules(bodyCores(pose).filter((c) => c.name !== "head"), 0.05);
+  const rom = romFor({ sex: "female" });
+  const from = at(S, [0.25, -1, 0.35], 0.5);
+  // on the side of the hip, 2 cm inside the skin-level pelvis capsule (a hand resting on it)
+  const pc = skin.find((c) => c.name.startsWith("pelvis"))!, end = pc.a[0] > pc.b[0] ? pc.a : pc.b;
+  const hip: V3 = [end[0] + pc.r - 0.02, end[1], end[2]];
+  const strict = planLimbPath({ kind: "arm", side: "left", root: S, lengths: L, axes: AX, rom, from, to: hip, obstacles: skin, clearance: 0.01 });
+  const touch = planLimbPath({ kind: "arm", side: "left", root: S, lengths: L, axes: AX, rom, from, to: hip, obstacles: skin, clearance: 0.01, endsTouch: 0.25 });
+  assert.ok(touch.clearance > strict.clearance, `${touch.clearance} vs ${strict.clearance}`);
+  assert.ok(touch.keys.length <= strict.keys.length, "no extra via for a contact end");
+  near(Math.hypot(...touch.at(1).map((x, k) => x - hip[k]!)), 0, 0.02, "ends at the hip");
+});
