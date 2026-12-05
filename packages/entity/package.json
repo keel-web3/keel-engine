@@ -38,7 +38,8 @@
     "./character-hair": "./src/character-hair/index.ts",
     "./character-face": "./src/character-face/index.ts",
     "./parametric-body": "./src/parametric-body.ts",
-    "./body-recipe": "./src/body-recipe.ts"
+    "./body-recipe": "./src/body-recipe.ts",
+    "./body-weights": "./src/body-weights.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
