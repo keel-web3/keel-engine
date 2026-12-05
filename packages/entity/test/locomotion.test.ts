@@ -61,6 +61,25 @@ test("arrivals land on the planned stance in the requested facing", () => {
   assert.ok(Math.abs(wrap(route.legs[0]!.end.yaw - Math.PI / 2)) < .01 && Math.abs(wrap(route.legs[1]!.end.yaw)) < .01);
 });
 
+test("a step-turn's planted foot swivels about its toe contact, at most .2 rad, and steps the rest", () => {
+  // A close target behind: a big turn on the spot.
+  const r = planRoute({ ...goal, obstacles: [], to: [{ at: [.3, -1.2], stop: true }] }), turn = r.legs[0]!.turnIn!;
+  assert.ok(Math.abs(turn.to - turn.from) > 1.5);
+  const F = frames(r).filter(s => s.time <= turn.duration);
+  assert.ok(SIDES.some(side => F.some(s => s.feet[side].pivot)), "no foot swivelled on its ball");
+  for (const side of SIDES) {
+    const held = F.filter(s => s.feet[side].pivot);
+    if (!held.length) continue;
+    const swivel = Math.max(...held.map(s => Math.abs(wrap(s.feet[side].yaw - turn.from))));
+    assert.ok(swivel <= .2 + 1e-9, `${side} swivelled ${swivel.toFixed(3)} rad on its ball`);
+    // The pivot is the toe contact: body.toe ahead of the point under the ankle (no rocker here).
+    const s = held.at(-1)!, f = s.feet[side], toe = place([f.x, f.z], f.yaw, 0, body.toe);
+    assert.ok(Math.hypot(toe[0] - s.feet[side].pivot![0], toe[1] - s.feet[side].pivot![1]) < 1e-6);
+    // Lands on the new facing.
+    assert.ok(Math.abs(wrap(F.at(-1)!.feet[side].yaw - turn.to)) < 1e-6);
+  }
+});
+
 test("only big standstill turns are turned in place, as two steps", () => {
   for (const leg of route.legs) for (const t of [leg.turnIn, leg.turnOut]) if (t) {
     assert.ok(Math.abs(t.to - t.from) > TURN_IN_PLACE - .45 - 1e-6);

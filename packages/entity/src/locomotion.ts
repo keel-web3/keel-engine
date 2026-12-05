@@ -55,6 +55,8 @@ export interface RouteGoal {
 export const TURN_IN_PLACE = 1.75;
 /** Seconds of a step-turn: the lead foot opens onto the new facing, the other pivots on its ball and closes. */
 const TURN_STEP_TIME = .62;
+/** Most a planted foot swivels on its ball in a step-turn (rad): its forefoot edges stay within ~1 cm. */
+const PIVOT_MAX = .2;
 /** Comfortable lateral acceleration (m/s^2) and heading rate (rad/s): a tighter turn slows the walk (to at most
  *  SLOW_MIN of its speed) so neither is exceeded. */
 const A_LAT = 1.1, YAW_RATE = 1.35, SLOW_MIN = .45;
@@ -417,16 +419,24 @@ function sampleTurn(goal: RouteGoal, turn: TurnPlan, t: number) {
   // Step-turn: the foot on the turn's side opens first and lands on the rest stance turned by this
   // pair's share; the other foot closes. The pelvis turns between them, the head leads the turn.
   const T = turn.duration - .12, delta = turn.to - turn.from;
+  // The trailing foot turns about where its sole meets the floor heel-up: the toe pivot (body.toe ahead of the point
+  // under the ankle) less its rocker, the same point the host rolls the boot over (gait-kernel soleRoll). A fixed
+  // ball 13 cm ahead dragged the sole round a point it was not standing on (a longer toe slid by the difference).
+  const ballAhead = goal.body.toe - Math.min(goal.body.rocker ?? 0, Math.abs(goal.body.toe));
+  // How far it swivels on that ball before it steps: a third of the turn, at most PIVOT_MAX. The forefoot is a patch,
+  // not a point: its edges, ~5 cm out, sweep that angle times 5 cm across the floor (a 38 deg swivel slid them 3 cm).
+  // The rest of the turn is taken by the step, in the air.
+  const swivel = Math.sign(delta) * Math.min(.35 * Math.abs(delta), PIVOT_MAX);
   const feet = {} as Record<GaitSide, RouteFoot>;
   const yawFeet = { left: turn.from, right: turn.from } as Record<GaitSide, number>;
   for (const side of SIDES) {
     const lead = side === turn.lead, a = lead ? 0 : .45 * T, span = .52 * T, u = (t - a) / span;
     let yawAt = turn.from, lift = 0, planted = true, pitch = 0, ballAt: P2 | undefined;
     // The trailing foot pivots on its ball (planted, heel up a little) while the lead foot is in the air.
-    const pivot = lead ? 0 : .35 * delta * smooth(t / (.5 * T));
+    const pivot = lead ? 0 : swivel * smooth(t / (.5 * T));
     let p = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1]);
     if (!lead && u <= 0) {
-      const ball = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1] + .13);
+      const ball = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1] + ballAhead);
       const off: [number, number] = [p[0] - ball[0], p[1] - ball[1]], c = Math.cos(pivot), sn = Math.sin(pivot);
       // Rotating the foot about its ball (+ yaw turns left: x' = x cos + z sin, z' = -x sin + z cos).
       p = [ball[0] + off[0] * c + off[1] * sn, ball[1] - off[0] * sn + off[1] * c];
@@ -434,10 +444,10 @@ function sampleTurn(goal: RouteGoal, turn: TurnPlan, t: number) {
       yawAt = turn.from + pivot; pitch = .18 * Math.sin(Math.PI * clamp(t / (.5 * T), 0, 1)) * Math.min(1, Math.abs(delta));
     } else if (u >= 1) { yawAt = turn.to; p = place(turn.at, turn.to, goal.rest[side][0], goal.rest[side][1]); }
     else {
-      const e = smooth(u), y0 = turn.from + (lead ? 0 : .35 * delta);
+      const e = smooth(u), y0 = turn.from + (lead ? 0 : swivel);
       const from = lead ? place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1]) : (() => {
-        const ball = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1] + .13), q = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1]);
-        const off: [number, number] = [q[0] - ball[0], q[1] - ball[1]], c = Math.cos(.35 * delta), sn = Math.sin(.35 * delta);
+        const ball = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1] + ballAhead), q = place(turn.at, turn.from, goal.rest[side][0], goal.rest[side][1]);
+        const off: [number, number] = [q[0] - ball[0], q[1] - ball[1]], c = Math.cos(swivel), sn = Math.sin(swivel);
         return [ball[0] + off[0] * c + off[1] * sn, ball[1] - off[0] * sn + off[1] * c] as [number, number];
       })();
       const to = place(turn.at, turn.to, goal.rest[side][0], goal.rest[side][1]);
