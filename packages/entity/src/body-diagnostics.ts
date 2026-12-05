@@ -555,6 +555,32 @@ export const BUTTOCK_DEPTH: Record<"female" | "male", Band> = {
   male: { id: "buttock-depth", label: "standing buttock surface behind the hip joint / H", lo: .056, hi: .081, unit: "H",
     source: "[AN] buttock depth ~24 cm (19.5-28.5 cm), halved, / 175.6 cm", landmarks: "hip-joint centre, rearmost seat surface" },
 };
+/**
+ * Leg and trunk proportions from [AN] summary means over the survey's mean stature (female 162.9 cm, male 175.6 cm),
+ * +- about 2 SD rounded outward: the owner's "legs too long" check. Landmarks are the standing ones (Landmarks):
+ *  - trochanteric height: the hip joints' height (the trochanterion sits within ~1 cm of the joint centre's level).
+ *  - tibiale height: the knee joints' height (the tibial plateau, the joint line).
+ *  - sitting height: a standing proxy, crown less the hip joints' height plus the hip joint's height over a seat (.054 H;
+ *    Clauser [CL] / the ischia under the joint), so a standing body is checked for the seated trunk it will have.
+ *  - arm span: a standing proxy, the shoulder joints' span plus both arms (shoulder-elbow-wrist) plus two hands (.108 H,
+ *    [DC]), fingertip to fingertip.
+ * Values (cm): trochanterion F 83.6 / M 91.9; tibiale F 42.6 / M 46.6; sitting height F 85.2 / M 91.6; span F 162.8 /
+ * M 180.6 (approximate ANSUR II means as tabulated in Gordon et al. 2014; widen with `tolerance` for stylisation).
+ */
+export const LEG_TRUNK_BANDS: Record<"female" | "male", Band[]> = {
+  female: [
+    { id: "trochanteric-height", label: "trochanteric (hip joint) height / H", lo: .485, hi: .54, unit: "H", source: "[AN] trochanterion height ~83.6 / 162.9 cm = .513", landmarks: "hips, floor" },
+    { id: "tibiale-height", label: "tibiale (knee joint line) height / H", lo: .245, hi: .28, unit: "H", source: "[AN] tibiale height ~42.6 / 162.9 cm = .262", landmarks: "knees, floor" },
+    { id: "sitting-height", label: "sitting height (standing proxy) / H", lo: .50, hi: .545, unit: "H", source: "[AN] sitting height ~85.2 / 162.9 cm = .523", landmarks: "crown, hips (+ .054 H hip joint over the seat)" },
+    { id: "arm-span", label: "arm span (joint proxy) / H", lo: 1.00, hi: 1.08, unit: "H", source: "[AN] span ~162.8 / 162.9 cm = 1.00 fingertip to fingertip; the joint proxy reads ~.04 H over it (the shoulder joints sit inside the acromia, the wrist-to-fingertip is longer than [DC]'s hand)", landmarks: "shoulders, elbows, wrists (+ 2 x .108 H hands)" },
+  ],
+  male: [
+    { id: "trochanteric-height", label: "trochanteric (hip joint) height / H", lo: .495, hi: .55, unit: "H", source: "[AN] trochanterion height ~91.9 / 175.6 cm = .523", landmarks: "hips, floor" },
+    { id: "tibiale-height", label: "tibiale (knee joint line) height / H", lo: .245, hi: .285, unit: "H", source: "[AN] tibiale height ~46.6 / 175.6 cm = .265", landmarks: "knees, floor" },
+    { id: "sitting-height", label: "sitting height (standing proxy) / H", lo: .50, hi: .545, unit: "H", source: "[AN] sitting height ~91.6 / 175.6 cm = .522", landmarks: "crown, hips (+ .054 H hip joint over the seat)" },
+    { id: "arm-span", label: "arm span (joint proxy) / H", lo: 1.03, hi: 1.11, unit: "H", source: "[AN] span ~180.6 / 175.6 cm = 1.03 fingertip to fingertip; the joint proxy reads ~.04 H over it", landmarks: "shoulders, elbows, wrists (+ 2 x .108 H hands)" },
+  ],
+};
 /** A band in metres for a body of stature H (bands in units of H), with the stylisation tolerance's outer limits. */
 export function bandAt(sex: "female" | "male", id: string, H: number, tolerance = .10) {
   const b = ANATOMY_BANDS[sex].find(x => x.id === id);
@@ -583,6 +609,7 @@ export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
     { id: "waist-hip", label: "waist breadth : hip breadth", lo: .68, hi: .88, unit: "ratio", source: "[AN] waist breadth ~28-30 cm / hip ~37 cm; [WHO] WHR (circumference) typical .70-.85", landmarks: "waist breadth, hip breadth" },
     { id: "hip-breadth", label: "hip breadth / H", lo: .19, hi: .25, unit: "H", source: "[DC] .191H (bitrochanteric); [AN] hip breadth ~37/163 cm", landmarks: "hip breadth" },
     BUTTOCK_DEPTH.female,
+    ...LEG_TRUNK_BANDS.female,
   ],
   male: [
     { id: "head-height", label: "head (vertex-menton) / H", lo: .118, hi: .142, unit: "H", source: "[DC] .130H; [AN] head height ~23 cm / 175.6 cm", landmarks: "crown, chin" },
@@ -604,6 +631,7 @@ export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
     { id: "waist-hip", label: "waist breadth : hip breadth", lo: .80, hi: .98, unit: "ratio", source: "[AN] waist breadth ~31-33 cm / hip ~35 cm; [WHO] WHR (circumference) typical .85-.95", landmarks: "waist breadth, hip breadth" },
     { id: "hip-breadth", label: "hip breadth / H", lo: .18, hi: .23, unit: "H", source: "[DC] .191H (bitrochanteric); [AN] hip breadth ~35/176 cm", landmarks: "hip breadth" },
     BUTTOCK_DEPTH.male,
+    ...LEG_TRUNK_BANDS.male,
   ],
 };
 
@@ -645,6 +673,10 @@ export function checkProportions(L: Landmarks, sex: "female" | "male", tolerance
     "waist-hip": L.waist.breadth / L.hip.breadth,
     "hip-breadth": L.hip.breadth / H,
     ...(L.buttockBehindHip !== undefined ? { "buttock-depth": L.buttockBehindHip / H } : {}),
+    "trochanteric-height": (avg(L.hips, q => q[1]) - floor) / H,
+    "tibiale-height": (avg(L.knees, q => q[1]) - floor) / H,
+    "sitting-height": (L.crown[1] - avg(L.hips, q => q[1])) / H + .054,
+    "arm-span": (len(sub(L.shoulders.left, L.shoulders.right)) + 2 * (segAvg(L.shoulders, L.elbows) + segAvg(L.elbows, L.wrists))) / H + 2 * .108,
   };
   return ANATOMY_BANDS[sex].filter(b => b.id in values).map(b => {
     const v = values[b.id]!, c = (b.lo + b.hi) / 2, lo = b.lo - c * tolerance, hi = b.hi + c * tolerance;
