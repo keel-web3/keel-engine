@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { ACTIONS } from "../src/affordance-actions.ts";
 import type { ActionSocket } from "../src/affordance-actions.ts";
 import {
-  HUMANOID_CLIPS, IDLE_FIDGET_DEFS, IDLE_SETS, IDLE_STATES, entityOf, idleFidgetAction, idleLayers, idleStyle, layerIdle, poseSkeleton,
+  HUMANOID_CLIPS, IDLE_FIDGET_DEFS, IDLE_LEG, IDLE_SETS, IDLE_STATES, entityOf, idleFidgetAction, idleLayers, idleStyle, layerIdle, poseSkeleton,
 } from "../src/index.ts";
 import type { HumanoidSpec, IdleSample, IdleState } from "../src/index.ts";
 
@@ -119,22 +119,34 @@ test("authored motion wins: a layer the performance animates is off", () => {
     assert.equal(s.fidget, undefined);
     assert.deepEqual(s.fingers, [0, 0, 0, 0, 0]);
   }
-  assert.ok(p.events(0, 60).every((e) => e.layer === "settle" || e.layer === "blink"));
+  assert.ok(p.events(0, 60).every((e) => e.layer === "settle" || e.layer === "blink" || e.layer === "fatigue"));
 });
 
 test("contacts: planted feet stay planted, a seated pelvis stays on the seat, hands stay within grip tolerance", () => {
   for (const spec of specs) for (const state of IDLE_STATES) {
     const p = idleLayers(state, { seed: 11 });
-    let feet = 0, pelvis = 0;
+    let feet = 0, pelvis = 0, slide = 0;
+    const was: Record<string, { at: number[]; planted: boolean } | undefined> = {};
     for (const t of range(1, 90, 12)) {
       const base = HUMANOID_CLIPS.idle(spec, t, { phase: 0, landT: 99 });
-      // the held pose's feet pinned where they stand (an idle never decides where the feet are)
+      // the held pose's feet pinned where they stand (the idle moves a foot only by a step)
       for (const [side, x] of [["L", -1], ["R", 1]] as const) base.ik[`leg.${side}`] = { at: [x * spec.body.hipW * 1.1, spec.body.ankleH, 0], w: 1 };
-      const held = poseSkeleton(spec.rig, base).bones, live = poseSkeleton(spec.rig, layerIdle(spec, base, p.at(t), state)).bones;
-      for (const f of ["foot.L", "foot.R"]) feet = Math.max(feet, Math.hypot(...[0, 1, 2].map((k) => live[f]!.p[k]! - held[f]!.p[k]!)));
+      const s = p.at(t);
+      const held = poseSkeleton(spec.rig, base).bones, live = poseSkeleton(spec.rig, layerIdle(spec, base, s, state)).bones;
+      for (const [f, x, ft] of [["foot.L", -1, s.feet.left], ["foot.R", 1, s.feet.right]] as const) {
+        // the foot is where its steps put it (the held goal plus the step), however the hips shift over it
+        const legK = Math.min(1, (spec.body.hipH - spec.body.ankleH) / IDLE_LEG);
+        const want = [held[f]!.p[0]! + x * ft.out * legK, held[f]!.p[1]! + ft.lift * legK, held[f]!.p[2]! + ft.fwd * legK];
+        feet = Math.max(feet, Math.hypot(...[0, 1, 2].map((k) => live[f]!.p[k]! - want[k]!)));
+        // and while it is planted it does not travel
+        const prev = was[f];
+        if (ft.planted && prev?.planted) slide = Math.max(slide, Math.hypot(live[f]!.p[0]! - prev.at[0]!, live[f]!.p[2]! - prev.at[2]!));
+        was[f] = { at: [...live[f]!.p], planted: ft.planted };
+      }
       pelvis = Math.max(pelvis, Math.hypot(...[0, 1, 2].map((k) => live["hips"]!.p[k]! - held["hips"]!.p[k]!)));
     }
-    assert.ok(feet < 0.002, `${spec.species} ${state}: a foot moved ${(feet * 1000).toFixed(1)} mm`);
+    assert.ok(feet < 0.002, `${spec.species} ${state}: a foot is ${(feet * 1000).toFixed(1)} mm off its place`);
+    assert.ok(slide < 0.002, `${spec.species} ${state}: a planted foot slid ${(slide * 1000).toFixed(1)} mm`);
     if (SEATED.has(state)) assert.equal(pelvis, 0, `${state}: the pelvis left the seat`);
     else assert.ok(pelvis > 0.005 || state === "handoff", `${state}: the hips shift (${pelvis})`);
   }
@@ -164,7 +176,7 @@ test("fidgets: the state's own, each an affordance action on its object's socket
     for (const n of names) assert.ok(IDLE_SETS[state].fidgets.includes(n as never), `${state}: ${n} is not one of its fidgets`);
     const s = seen.get(state) ?? new Set(); for (const n of names) s.add(n); seen.set(state, s);
   }
-  assert.deepEqual([...seen.get("seated-car")!].sort(), ["glasses", "mirror", "tap"], "the driver taps the wheel, glances at the mirror, fixes the glasses");
+  assert.deepEqual([...seen.get("seated-car")!].sort(), ["glasses", "mirror", "regrip", "tap"], "the driver taps the wheel, re-grips it, glances at the mirror, fixes the glasses");
   assert.equal(seen.get("handoff")!.size, 0, "a hand-off keeps its hands to itself");
   assert.ok(seen.get("standing")!.size >= 4);
 
