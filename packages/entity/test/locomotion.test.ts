@@ -121,3 +121,10 @@ test("review: the scripted walk-stop-pivot route fails", () => {
   const red = metrics.filter(m => m.status === "red").map(m => m.id);
   for (const id of ["dwell", "startSteps", "turnSteps"]) assert.ok(red.includes(id as never), `${id} not red: ${red.join(", ")}`);
 });
+
+test("a close target well behind is turned toward on the spot, then walked straight (no S-whip)", () => {
+  // The Bay board's set-off: 1.1 m to the car door, 108 deg behind her right shoulder.
+  const r = planRoute({ from: { at: [1.12, .97], yaw: 1.13 }, body, rest, to: [{ at: [1.26, -.16], stop: true, facing: 3.02 }] });
+  assert.ok(r.legs[0]!.turnIn);
+  for (const s of frames(r)) if (s.mode === "walk") assert.ok(Math.abs(s.curvature) < 3.3, `k ${s.curvature.toFixed(2)} at ${s.time.toFixed(2)} s`);
+});

@@ -60,6 +60,9 @@ const TURN_STEP_TIME = .62;
 const A_LAT = 1.1, YAW_RATE = 1.35, SLOW_MIN = .45;
 /** Tightest bend a walking path is drawn with (1/m): about a 0.55 m radius at the pelvis. */
 const K_MAX = 1.8;
+/** Tighter than this (1/m, a 30 cm radius) a set-off is not walked: she turns toward the way on first. */
+const K_WALKABLE = 3.3;
+const maxCurvature = (path: RoutePath) => path.k.reduce((m, k) => Math.max(m, Math.abs(k)), 0);
 /** A person gets up to speed over ~2 steps and slows over ~2 (the kernel's ramps, in seconds). */
 const ROUTE_STYLE: Partial<GaitStyle> = { accel: 1.5 };
 /** Head look-ahead (s along the path, plus a fixed reach in m). */
@@ -281,9 +284,21 @@ export function planRoute(goal: RouteGoal): Route {
     let turnIn: TurnPlan | undefined;
     if (dist(at, first) > .05) {
       const want = headingOf(at, first), off = wrap(want - yaw);
-      if (Math.abs(off) > TURN_IN_PLACE) {
-        // Turn most of the way; the path curves out of the rest.
-        turnIn = turnPlan(at, yaw, yaw + off - Math.sign(off) * .45, t);
+      // Turn most of the way when the way on starts behind (> ~100 deg); the path curves out of the rest. A way on
+      // that cannot be walked off (a target close by and well to the side: the curve would need a sub-30 cm radius)
+      // is turned toward on the spot as well, as far as the walk needs.
+      const leave = (residual: number) => {
+        const y = Math.abs(off) > residual ? yaw + off - Math.sign(off) * residual : yaw;
+        const lead = Math.min(.45, Math.max(goal.rest.right[1], goal.rest.left[1], 0) + .08, .5 * dist(at, first));
+        return { y, k: maxCurvature(planPath(at, y, via, wp.at, wp.facing, goal.obstacles, goal.clearance, lead)) };
+      };
+      let residual = Math.abs(off) > TURN_IN_PLACE ? .45 : Math.PI;
+      for (const next of [.45, .2, 0]) {
+        if (next > residual || leave(residual).k <= K_WALKABLE) break;
+        residual = next;
+      }
+      if (Math.abs(off) > residual + .02) {
+        turnIn = turnPlan(at, yaw, yaw + off - Math.sign(off) * residual, t);
         yaw = turnIn!.to; t += turnIn!.duration;
       }
     }
