@@ -26,9 +26,13 @@
     "./idles": "./src/idles.ts",
     "./locomotion": "./src/locomotion.ts",
     "./locomotion-review": "./src/locomotion-review.ts",
-    "./body-diagnostics": "./src/body-diagnostics.ts"
+    "./body-diagnostics": "./src/body-diagnostics.ts",
+    "./contact/classes": "./src/contact/classes.ts",
+    "./contact/table": "./src/contact/table.ts",
+    "./contact/types": "./src/contact/types.ts"
   },
   "dependencies": {
+    "@keel-engine/codec": "workspace:*",
     "@keel-engine/core": "workspace:*",
     "@keel-engine/scene": "workspace:*",
     "@keel-engine/runtime": "workspace:*"

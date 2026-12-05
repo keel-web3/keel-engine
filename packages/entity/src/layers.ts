@@ -23,6 +23,8 @@
 // fit is done once and the same weights deform every layer). Plain arithmetic
 // and square roots only: the same input gives the same bytes on every platform.
 
+import { datan2 } from "@keel-engine/core";
+
 type Num = ArrayLike<number>;
 
 /** The standard stack, lowest first: the body, then what is worn over it. */
@@ -865,7 +867,7 @@ export function windingNumber(T: Num, Q: Num, px: number, py: number, pz: number
     const la = sqrt(ax * ax + ay * ay + az * az), lb = sqrt(bx * bx + by * by + bz * bz), lc = sqrt(cx * cx + cy * cy + cz * cz);
     const det = ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
     const den = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb;
-    sum += 2 * Math.atan2(det, den);
+    sum += 2 * datan2(det, den);
   }
   return sum / (4 * Math.PI);
 }
