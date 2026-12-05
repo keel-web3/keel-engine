@@ -32,6 +32,9 @@ export interface FootSpec {
    *  form (the medial arch of a foot pitched on a high heel, which the plan and dome profile do not describe), the
    *  last swells over it by the ease */
   readonly hull?: ArrayLike<number>;
+  /** optional: the cleft between the first and second toes in the stance (a thong's post goes there): its plantar
+   *  point and its dorsal point (ankle frame) */
+  readonly toeGap?: { readonly base: readonly [number, number, number]; readonly top: readonly [number, number, number] };
 }
 
 export interface FootProfile {
@@ -69,7 +72,8 @@ export function footKey(f: FootSpec): string {
   // the measured points: their count and a fixed-order checksum (0.1 mm), not the whole cloud
   let hk = "";
   if (f.hull && f.hull.length) { let h = 0; for (let i = 0; i < f.hull.length; i++) h = (Math.imul(h, 31) + Math.round(f.hull[i]! * 1e4)) | 0; hk = `|h${f.hull.length}:${h >>> 0}`; }
-  return base + prof + hk;
+  const tg = f.toeGap ? "|g" + [...f.toeGap.base, ...f.toeGap.top].map(n).join(",") : "";
+  return base + prof + hk + tg;
 }
 
 /** The same foot scaled (e.g. real metres -> a host's body space). */
@@ -79,6 +83,7 @@ export function scaleFoot(f: FootSpec, s: number): FootSpec {
     length: f.length * s, back: f.back * s, ankle: f.ankle * s, ballWidth: f.ballWidth * s, heelWidth: f.heelWidth * s, instep: f.instep * s,
     leg: { rx: f.leg.rx * s, rz: f.leg.rz * s, ...(f.leg.x !== undefined ? { x: f.leg.x * s } : {}), ...(f.leg.z !== undefined ? { z: f.leg.z * s } : {}) },
     ...(f.centre ? { centre: { heel: f.centre.heel * s, ball: f.centre.ball * s } } : {}),
+    ...(f.toeGap ? { toeGap: { base: f.toeGap.base.map((v) => v * s) as [number, number, number], top: f.toeGap.top.map((v) => v * s) as [number, number, number] } } : {}),
     ...(f.profile ? { profile: { z: m(f.profile.z), lat: m(f.profile.lat), med: m(f.profile.med), top: m(f.profile.top),
       ...(f.profile.leg ? { leg: { y: m(f.profile.leg.y), x0: m(f.profile.leg.x0), x1: m(f.profile.leg.x1), z0: m(f.profile.leg.z0), z1: m(f.profile.leg.z1) } } : {}) } } : {}),
   };

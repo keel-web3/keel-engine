@@ -16,7 +16,7 @@ import { footbed, smooth, type V3 } from "./last.ts";
 import type { AnatomyFit } from "./anatomy.ts";
 import type { ShoeStance } from "./build.ts";
 import type { ShoeMesh } from "./mesh.ts";
-import type { ShoeGeometry } from "./recipe.ts";
+import { OPEN_PROGRAMS, type ShoeGeometry } from "./recipe.ts";
 
 /** A rigid world transform: p -> R p + t (R row-major 3x3). */
 export interface Rigid { readonly R: readonly number[]; readonly t: V3 }
@@ -96,11 +96,17 @@ function skinWeightField(posed: Float64Array, w: ArrayLike<number>, r: number): 
 export function bindShoe(shoe: { readonly mesh: ShoeMesh; readonly stance: ShoeStance }, fit: AnatomyFit, g: ShoeGeometry, side: "l" | "r", ball: V3, skinBall?: ArrayLike<number>, skinRadius = 0.026): ShoeBind {
   const { bed } = footbed(fit.spec, g);
   const near = skinBall ? skinWeightField(fit.posed, skinBall, skinRadius) : null;
+  // (an open shoe's bed takes the sole skin right over it: a tight neighbourhood, the joint's own blend)
+  const nearBed = skinBall && OPEN_PROGRAMS.has(g.program) ? skinWeightField(fit.posed, skinBall, Math.min(skinRadius, 0.014)) : null;
   const { origin: o, x: X, y: Y, z: Z } = fit.frame;
   const m = shoe.mesh, n = m.positions.length / 3;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), W = new Float32Array(n * 3);
   // the shaft above the ankle rides the calf; below the malleoli and ahead of the leg it rides the foot
   const legFront = (fit.spec.leg.z ?? 0) + fit.spec.leg.rz;
+  // an open shoe's footbed flexes where the FOOT flexes (its MTP joints, the skin's own ball weights): the bed's top
+  // takes the weight of the sole skin standing on it, easing back to the crease rule toward the tread, so the plantar
+  // skin and the bed it stands on move together through toe-off (a closed shoe's insole is hidden: the crease rule)
+  const open = OPEN_PROGRAMS.has(g.program);
   for (let i = 0; i < n; i++) {
     const x = m.positions[i * 3]!, y = m.positions[i * 3 + 1]!, z = m.positions[i * 3 + 2]!;
     P[i * 3] = o[0] + x * X[0] + y * Y[0] + z * Z[0];
@@ -113,7 +119,13 @@ export function bindShoe(shoe: { readonly mesh: ShoeMesh; readonly stance: ShoeS
     let ball = m.bend[i]!;
     if (near) {
       const ws = near(x, y, z);
-      if (ws >= 0) { const u = smooth((y - (shoe.stance.floor + bed(z)) - 0.002) / 0.012); ball = ball + (ws - ball) * u; }
+      const h = y - (shoe.stance.floor + bed(z));
+      // (a thong's post rides the toes' cleft it stands in: the skin right round it, not the forefoot's average)
+      const post = g.program === "flipflop" && m.psd[i * 8]! > 0;
+      const wb = nearBed ? nearBed(x, y, z) : -1;
+      if (post && wb >= 0) ball = wb;
+      else if (ws >= 0) ball = ball + (ws - ball) * smooth((h - 0.002) / 0.012);
+      if (open && wb >= 0) ball = ball + (wb - ball) * smooth((h + 0.009) / 0.008) * (1 - smooth((h - 0.001) / 0.004));
     }
     const calf = (1 - ball) * smooth((y + 0.004) / 0.045) * (1 - smooth((z - legFront) / 0.02));
     W[i * 3] = 1 - ball - calf; W[i * 3 + 1] = ball; W[i * 3 + 2] = calf;

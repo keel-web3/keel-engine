@@ -15,6 +15,7 @@ import { MAT, PANELS, type MeshBuilder } from "./mesh.ts";
 import { SLOT } from "./design.ts";
 import { buildHeelBlock, type SoleInfo } from "./sole.ts";
 import { blob, sweep } from "./details.ts";
+import { THONG_POST } from "./barefoot.ts";
 
 export interface OpenInfo extends SoleInfo {
   /** the topmost strap ring / footbed rim (for trouser hems) and its height over the floor at the back */
@@ -231,7 +232,7 @@ export function buildOpen(last: Last, mb: MeshBuilder): OpenInfo {
     return S[1]!.p;
   };
   /** a strip draped along points on the last (each projected onto f = LVL, lifted by half the thickness) */
-  const line = (pts: V3[], w: number, th: number, accent = false, tuckEnd = false, lift: (u: number) => number = () => 0) => {
+  const line = (pts: V3[], w: number, th: number, accent = false, tuckEnd = false, lift: (u: number) => number = () => 0, raw?: (u: number) => number) => {
     const n = Math.max(6, Math.round(34 * mb.res.along));
     const R = resample(pts, n);
     const path: V3[] = [], ups: V3[] = [];
@@ -244,6 +245,9 @@ export function buildOpen(last: Last, mb: MeshBuilder): OpenInfo {
       let nn = last.normal(q);
       q = add(q, scl(nn, ease(q[1] - yBed(q[2])) + lift(k / (n - 1))));
       if (tuckEnd && k === n - 1) { q = [q[0], tuckY(q[2]), q[2]]; nn = ups[k - 1] ?? nn; }
+      // (a pinned stretch keeps to the given points: where a strap leaves a post, not the last's surface)
+      const rw = raw ? raw(k / (n - 1)) : 0;
+      if (rw > 0) { q = lerp3(q, p, rw); nn = unit(lerp3(nn, [0, 1, 0], rw)); }
       path.push(add(q, scl(nn, th / 2))); ups.push(nn);
     });
     sweep(mb, path, ups, () => w, () => th, MAT.leather, SLOT.upper, false, true, accent ? ACCENT : BASE);
@@ -284,26 +288,100 @@ export function buildOpen(last: Last, mb: MeshBuilder): OpenInfo {
     for (let j = 0; j < J; j++) { const tau = 0.32 + 1.45 * smooth(j / (J - 1)); planes.push({ c: A, u: [1, 0, 0], v: [0, dcos(tau), dsin(tau)] }); }
     band(planes, -SIDE, PI + SIDE, 0.0024);
   } else if (prog === "flipflop") {
-    // the thong: a post between the first and second toes, a Y of straps to the sole's sides behind the ball
-    const zg = ballZ + 0.026 * (L / 0.25);
-    const [xl, xm] = last.edges(zcl(zg));
-    const xg = xm + 0.4 * (xl - xm);
-    const base: V3 = [xg, yBed(zg) + rim * 0.5, zg];
-    const top: V3 = add(base, [0, 0.012, -0.013]);
-    sweep(mb, [add(base, [0, -0.003, 0]), top], [[1, 0, 0], [1, 0, 0]], () => 0.0034, () => 0.0034, MAT.leather, SLOT.upper, true, true, BASE);
-    blob(mb, top, [0.0042, 0, 0], [0, 0.0032, 0], [0, 0, 0.0042], MAT.leather, SLOT.accent);
-    for (const s of [1, -1] as const) {
-      const zEnd = s > 0 ? zAt(0.6) : zAt(0.6);
-      const [el, em] = last.edges(zcl(zEnd));
-      const end: V3 = [s > 0 ? el : em, yBed(zEnd) + 0.002, zEnd];
-      const pts: V3[] = [];
-      for (let k = 0; k <= 12; k++) {
-        const u = k / 12, p = lerp3(top, end, u);
-        // arch over the forefoot: lifted mid-way so the projection lands on the top, not under the toes
-        pts.push(add(p, [0, 0.014 * dsin(PI * u) * (1 - u * 0.3), 0]));
+    // the thong: a POST up through the cleft between the first and second toes (a flat cord, thin across the cleft,
+    // anchored in the footbed), and from its top a Y of two straps back over the forefoot to the sole's sides just
+    // behind the ball (the medial one over the first metatarsal head, the lateral one across the dorsum). The foot's
+    // own cleft (FootSpec.toeGap, measured on the toes) places it; the visible foot parts round it (barefoot thong).
+    const tg = F.toeGap;
+    const zg0 = tg ? tg.base[2] : ballZ + 0.026 * (L / 0.25);
+    const [xl0, xm0] = last.edges(zcl(zg0));
+    const xg = tg ? tg.base[0] : xm0 + 0.4 * (xl0 - xm0);
+    const zg = zg0;
+    // (no measured cleft: the toes' top is the last's toe box less its ease over the foot)
+    const boxTop = last.rayHit([xg, yBed(zg) + 0.2, zg], [xg, yBed(zg) + 0.002, zg], LVL);
+    const yTop = tg ? Math.max(tg.top[1] + 0.0012, yBed(zg) + 0.012) : Math.max(yBed(zg) + 0.012, (boxTop ? boxTop[1] : yBed(zg) + 0.03) - 0.006);
+    const hull = F.hull, HC = 0.003, hgrid = new Map<string, number>();
+    if (hull) for (let i = 0; i < hull.length; i += 3) {
+      const k = `${Math.floor(hull[i]! / HC)},${Math.floor(hull[i + 2]! / HC)}`;
+      hgrid.set(k, Math.max(hgrid.get(k) ?? -Infinity, hull[i + 1]!));
+    }
+    // (the skin's top under a point from the 3 mm cells round it; a plain 9 mm max floats a strap off the foot's
+    // falling sides, over the first metatarsal head)
+    const skinTop = (x: number, z: number, fall = 0.4): number | null => {
+      if (!hull) return null;
+      // (each cell's top counts less the further its nearest edge is from the point: a side falling away at fall:1;
+      // the medial strap crosses the first metatarsal head's falling side, the lateral one the flatter dorsum)
+      const cx = Math.floor(x / HC), cz = Math.floor(z / HC); let y = -Infinity;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const v = hgrid.get(`${cx + a},${cz + b}`); if (v === undefined) continue;
+        const dx = a < 0 ? x - cx * HC : a > 0 ? (cx + 1) * HC - x : 0, dz = b < 0 ? z - cz * HC : b > 0 ? (cz + 1) * HC - z : 0;
+        y = Math.max(y, v - fall * Math.hypot(dx, dz));
       }
-      // off the post the strap rides over the first toe's joint (the toes' tops stand above the last's toe box)
-      line(pts, 0.011, 0.0028, false, true, (u) => 0.003 + 0.009 * smooth(1 - u / 0.45));
+      return Number.isFinite(y) ? y : null;
+    };
+    // the knot stands level with the skin the straps first cross (the first metatarsal head and the toes' bases
+    // stand above the cleft): from there the straps fall back to the slab instead of climbing on edge up the big toe
+    let yKnot = yTop;
+    for (const s of [1, -1] as const) {
+      const zEnd = s > 0 ? crease - 0.036 : crease - 0.012, [el, em] = last.edges(zcl(zEnd)), ex = s > 0 ? el : em;
+      for (let u = 0.05; u <= 0.3; u += 0.05) { const y = skinTop(xg + (ex - xg) * u, zg + (zEnd - zg) * u); if (y !== null) yKnot = Math.max(yKnot, y - 0.0025); }
+    }
+    const base: V3 = [xg, yBed(zg) - 0.003, zg];
+    // the post leans back a little into the straps' pull
+    const top: V3 = [xg, yKnot, zg - 0.0035];
+    const postPath: V3[] = [];
+    for (let k = 0; k <= 6; k++) { const u = k / 6; postPath.push([xg, base[1] + (top[1] - base[1]) * u, zg - 0.0035 * u * u]); }
+    sweep(mb, postPath, postPath.map(() => [1, 0, 0] as V3), () => THONG_POST.wide, () => THONG_POST.thick, MAT.leather, SLOT.upper, true, true, ACCENT);
+    // the knot over the post where the straps meet
+    blob(mb, add(top, [0, 0.0008, -0.0015]), [0.0034, 0, 0], [0, 0.0026, 0], [0, 0, 0.005], MAT.leather, SLOT.accent);
+    // the straps lie on the FOOT over its top (its measured points, FootSpec.hull: the toes' bases and the first
+    // metatarsal head stand above the last's toe box) and on the last down the sides to the slab
+    const STH = 0.0028, SW = 0.0105;
+    for (const s of [1, -1] as const) {
+      // the strap ends on the slab's sides: laterally further back (the fifth metatarsal head is behind the first)
+      const zEnd = s > 0 ? crease - 0.036 : crease - 0.012;
+      const [el, em] = last.edges(zcl(zEnd));
+      const end: V3 = [s > 0 ? el : em, tuckY(zEnd), zEnd];
+      const start: V3 = add(top, [s * 0.0012, -0.0008, -0.002]);
+      const n = Math.max(8, Math.round(34 * mb.res.along)), top1 = (x: number, z: number) => skinTop(x, z, s < 0 ? 0.4 : 0);
+      const path: V3[] = [], ups: V3[] = [];
+      for (let k = 0; k < n; k++) {
+        const u = k / (n - 1), p = lerp3(start, end, u);
+        // on the last (down the side): the ray from the section's centre through the point, eased off the skin
+        const c = centreAt(p[2], 0.008), dir = unit(sub(add(p, [0, 0.01, 0]), c));
+        let q = last.rayHit(add(c, scl(dir, 0.12)), c, LVL) ?? last.project(p, LVL, 12);
+        let nn = last.normal(q);
+        q = add(q, scl(nn, ease(q[1] - yBed(q[2])) + 0.0012 + STH / 2));
+        // on the foot (over the top): its height there plus the strap's half thickness
+        const yt = top1(p[0], p[2]);
+        const wl = smooth((u - 0.5) / 0.35);
+        if (yt !== null) {
+          const e = 0.0012, gx = ((top1(p[0] + e, p[2]) ?? yt) - (top1(p[0] - e, p[2]) ?? yt)) / (2 * e), gz = ((top1(p[0], p[2] + e) ?? yt) - (top1(p[0], p[2] - e) ?? yt)) / (2 * e);
+          const nf = unit([-gx * 0.5, 1, -gz * 0.5]);
+          const qf: V3 = [p[0], yt + 0.0005 + STH / 2, p[2]];
+          q = lerp3(qf, q, wl); nn = unit(lerp3(nf, nn, wl));
+          // never under the foot's top over it
+          if (q[1] < yt + 0.0004 + STH / 2 && wl < 0.9) q = [q[0], yt + 0.0004 + STH / 2, q[2]];
+        }
+        if (k === 0) { q = start; nn = [0, 1, 0]; }
+        if (k === 1) ups[0] = nn;
+        if (k === n - 1) { q = end; nn = ups[k - 1] ?? nn; }
+        path.push(q); ups.push(nn);
+      }
+      // a strap is a taut band, not a contour line: smooth it (positions and ups), keeping it off the skin it rides
+      // (the smoothed line is pushed back over every point's floor: the skin's top + clearance where on the foot)
+      // (with no measured foot, the last's own surface is the floor over the top)
+      const floorAt = path.map((q, k) => { const yt = top1(q[0], q[2]); return !k || k >= n - 1 || k / (n - 1) >= 0.85 ? -Infinity : yt !== null ? yt + 0.0007 + STH / 2 : k > 1 && q[1] - yBed(q[2]) > 0.01 ? q[1] - 0.0005 : -Infinity; });
+      for (let it = 0; it < 12; it++) {
+        const P2 = path.map((q) => [...q] as V3), U2 = ups.map((q) => [...q] as V3);
+        for (let k = 1; k < n - 1; k++) {
+          for (let j = 0; j < 3; j++) { P2[k]![j] = (path[k - 1]![j]! + 2 * path[k]![j]! + path[k + 1]![j]!) / 4; U2[k]![j] = (ups[k - 1]![j]! + 2 * ups[k]![j]! + ups[k + 1]![j]!) / 4; }
+          if (P2[k]![1] < floorAt[k]!) P2[k]![1] = floorAt[k]!;
+        }
+        for (let k = 1; k < n - 1; k++) { path[k] = P2[k]!; ups[k] = unit(U2[k]!); }
+      }
+      // (narrow where it leaves the post, full width over the foot)
+      sweep(mb, path, ups, (k) => SW * (0.55 + 0.45 * smooth(k / (0.3 * (n - 1)))), () => STH, MAT.leather, SLOT.upper, false, true, BASE);
     }
   } else if (prog === "strappy") {
     // a toe band, a slim strap over the instep, an ankle ring with its buckle, a back strap up to it

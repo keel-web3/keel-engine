@@ -23,6 +23,8 @@ export interface AnatomyFootInput {
   readonly toe: ArrayLike<number>;
   /** rest vertices of the lower leg (the calf bone), for the collar's section above the ankle */
   readonly legVerts: ArrayLike<number>;
+  /** optional: the cleft between the first and second toes at rest (world; barefoot.ts footToeGap): it rides the toes */
+  readonly toeGap?: { readonly base: readonly number[]; readonly top: readonly number[] };
 }
 
 export interface ShoeFrame {
@@ -79,6 +81,15 @@ export function fitAnatomyFoot(f: AnatomyFootInput, g: ShoeGeometry): AnatomyFit
       out[i * 3] = a * sx; out[i * 3 + 1] = py; out[i * 3 + 2] = pz;
     }
     return out;
+  };
+  /** one rest point riding the toes (world) -> the final stance (shoe frame), as pose() moves the toe vertices */
+  const poseRest = (q: readonly number[]): V3 => {
+    const px = q[0]! - o[0], py0 = q[1]! - o[1], pz0 = q[2]! - o[2];
+    const a = px * A[0] + pz0 * A[2], y = py0, z = px * ax[0] + pz0 * ax[2];
+    const c = dcos(th), s = dsin(th), ct = dcos(th + tu), st = dsin(th + tu);
+    const by = bA[1] * c - bA[2] * s, bz = bA[1] * s + bA[2] * c;
+    const py = y * c - z * s, pz = y * s + z * c, ry = py - by, rz = pz - bz;
+    return [a * sx, by + ry * ct + rz * st, bz - ry * st + rz * ct];
   };
   const ballZ = (th: number) => bA[1] * dsin(th) + bA[2] * dcos(th);
   // plantar heights under the heel and the ball, and the foot's z range
@@ -189,6 +200,7 @@ export function fitAnatomyFoot(f: AnatomyFootInput, g: ShoeGeometry): AnatomyFit
     centre: { heel: (hl + hh) / 2, ball: (bl + bh) / 2 },
     profile: { ...prof, ...(legS.y.length > 2 ? { leg: legS } : {}) } as FootProfile,
     hull: P,
+    ...(f.toeGap ? { toeGap: { base: poseRest(f.toeGap.base), top: poseRest(f.toeGap.top) } } : {}),
   };
   const frame: ShoeFrame = { origin: [o[0], o[1], o[2]], x: X, y: Y, z: ax };
   const toShoe = (p: V3): V3 => { const d: V3 = [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; return [d[0] * X[0] + d[2] * X[2], d[1], d[0] * ax[0] + d[2] * ax[2]]; };

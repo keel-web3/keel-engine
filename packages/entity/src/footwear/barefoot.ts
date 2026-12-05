@@ -15,6 +15,7 @@
 // engine that skins them itself.
 import { choiceStream } from "../species.ts";
 import { sha256 } from "../wardrobe/sha256.ts";
+import { nailPlateSize } from "../nail-plate.ts";
 
 type V3 = [number, number, number];
 const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
@@ -39,10 +40,13 @@ export interface BarefootRecipe {
   readonly splay: number;
   /** heel / ball callus strength 0..1 (shader) */
   readonly callus: number;
+  /** a thong sandal's post between the first and second toes: the toes part round it (geometry) */
+  readonly thong: boolean;
 }
 export interface BarefootChoices {
   readonly toeForm?: ToeForm | "seeded"; readonly nailShape?: NailShape | "seeded";
   readonly nailFree?: number | "seeded"; readonly splay?: number | "seeded"; readonly callus?: number | "seeded";
+  readonly thong?: boolean;
 }
 /** The foot's own variance from a seed (streams "foot.<field>"); explicit values win. */
 export function barefootOf(seed: unknown, c: BarefootChoices = {}): BarefootRecipe {
@@ -52,10 +56,13 @@ export function barefootOf(seed: unknown, c: BarefootChoices = {}): BarefootReci
     : choiceStream(seed, "foot.nailShape").weighted<NailShape>([["squoval", 5], ["square", 3], ["round", 2]]);
   const r = (n: number) => Math.round(n * 1e6) / 1e6;
   const nailFree = typeof c.nailFree === "number" ? c.nailFree : r(choiceStream(seed, "foot.nailFree").between(0.0002, 0.0016));
-  const splay = typeof c.splay === "number" ? c.splay : r(choiceStream(seed, "foot.splay").between(0, 0.06));
+  const splay = typeof c.splay === "number" ? c.splay : r(choiceStream(seed, "foot.splay").between(0, 0.035));
   const callus = typeof c.callus === "number" ? c.callus : r(choiceStream(seed, "foot.callus").between(0.1, 0.7));
-  return { toeForm, nailShape, nailFree, splay, callus };
+  return { toeForm, nailShape, nailFree, splay, callus, thong: !!c.thong };
 }
+
+/** a thong sandal's post (m): its thickness across the toe cleft and its width front to back (open.ts builds it) */
+export const THONG_POST = { thick: 0.0032, wide: 0.0065 } as const;
 
 // ------------------------------------------------------------------------------------------------ input / output
 /** A region of the body's skin around the foot, at rest (barefoot standing), in the body's world frame. */
@@ -77,6 +84,8 @@ export interface ToeInfo {
   readonly web: number; readonly joints: readonly [number, number];
   readonly length: number; readonly width: number;
   readonly vertices: number;
+  /** the distal phalanx's width across the nail's station, and the nail plate's width and bed length (m) */
+  readonly distalWidth: number; readonly nailWidth: number; readonly nailBed: number;
 }
 export interface BarefootMesh {
   readonly key: string;
@@ -110,11 +119,27 @@ export function barefootKey(f: FootSkinInput, r: BarefootRecipe): string {
   const P = f.positions, q = (v: number) => Math.round(v * 1e4);
   let h1 = 0, h2 = 0;
   for (let i = 0; i < P.length; i++) { const v = q(P[i]!); h1 = (h1 * 31 + v) | 0; h2 = (h2 + v * (i % 97 + 1)) | 0; }
-  const txt = ["barefoot@1", f.side, P.length / 3, f.index.length / 3, h1, h2, ...[f.ankle, f.ball, f.toeTip].flat().map(q), r.toeForm, r.nailShape, r.nailFree, r.splay, r.callus].join("|");
+  const txt = ["barefoot@1", f.side, P.length / 3, f.index.length / 3, h1, h2, ...[f.ankle, f.ball, f.toeTip].flat().map(q), r.toeForm, r.nailShape, r.nailFree, r.splay, r.callus, r.thong ? "thong" : ""].join("|");
   return sha256(new TextEncoder().encode(txt));
 }
 
 // ------------------------------------------------------------------------------------------------ helpers
+/** nearest of a point set within r (a uniform grid of r cells): [index, squared distance] or [-1, r^2] */
+function nearestIn(B: readonly V3[], r: number): (p: V3) => [number, number] {
+  const key = (i: number, j: number, k: number) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
+  const g = new Map<number, number[]>();
+  B.forEach((q, m) => { const k = key(Math.floor(q[0] / r), Math.floor(q[1] / r), Math.floor(q[2] / r)); let l = g.get(k); if (!l) g.set(k, l = []); l.push(m); });
+  return (p) => {
+    const ci = Math.floor(p[0] / r), cj = Math.floor(p[1] / r), ck = Math.floor(p[2] / r);
+    let best = -1, bd = r * r;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const l = g.get(key(ci + a, cj + b, ck + c)); if (!l) continue;
+      for (const m of l) { const q = B[m]!, d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (d < bd) { bd = d; best = m; } }
+    }
+    return [best, bd];
+  };
+}
+
 function rayTri(o: V3, d: V3, a: V3, b: V3, c: V3): [number, number, number] | null {
   const e1 = sub(b, a), e2 = sub(c, a), p = cross(d, e2), det = dot(e1, p);
   if (Math.abs(det) < 1e-14) return null;
@@ -126,9 +151,10 @@ function rayTri(o: V3, d: V3, a: V3, b: V3, c: V3): [number, number, number] | n
   return t > 0 ? [t, u, v] : null;
 }
 
-/** Build the visible foot from the body's foot region at rest. */
-export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh {
-  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+type Toe = { id: number; verts: number[]; tip: V3; tipI: number; axis: V3; up: V3; across: V3; web: number; joints: [number, number]; length: number; width: number };
+
+/** The toes on the region at rest (five, big -> little) and the region's frame. */
+function findToes(f: FootSkinInput) {
   const n = f.positions.length / 3, I = f.index, nt = I.length / 3;
   const P0 = (i: number): V3 => [f.positions[i * 3]!, f.positions[i * 3 + 1]!, f.positions[i * 3 + 2]!];
   const N0 = (i: number): V3 => [f.normals[i * 3]!, f.normals[i * 3 + 1]!, f.normals[i * 3 + 2]!];
@@ -224,7 +250,6 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
   }
 
   // ---------------------------------------------------------------- per toe: tip, axis, web, joints, width
-  type Toe = { id: number; verts: number[]; tip: V3; tipI: number; axis: V3; up: V3; across: V3; web: number; joints: [number, number]; length: number; width: number };
   const toes: Toe[] = [];
   for (let rank = 0; rank < 5; rank++) {
     const k = ordK[rank]!, verts: number[] = [];
@@ -254,7 +279,51 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
     const joints: [number, number] = rank === 0 ? [-0.48 * L, -1.0 * L] : [-0.3 * L, -0.62 * L];
     toes.push({ id: rank + 1, verts, tip, tipI: best, axis, up: upT, across: acr, web: -(dot(sub(tip, ball), fwd) - webA), joints, length: L, width });
   }
+  return { n, I, nt, P0, N0, up, fwd, lat, ball, along, across, adj, label, toes, medialSign, webOfComp: ordK.map((k) => webOfComp[k]!) };
+}
 
+
+/**
+ * Where a thong's post goes: the cleft between the first and second toes, a little ahead of their web, at rest (the
+ * body's world frame). `base` on the plantar level under the cleft, `top` at the toes' dorsal height there, `across`
+ * the foot's medial -> lateral direction, `gap` the toes' clear gap there (m). Depends on the body's foot only.
+ */
+export interface ToeGap { readonly base: V3; readonly top: V3; readonly across: V3; readonly gap: number }
+export function footToeGap(f: FootSkinInput): ToeGap {
+  const T = findToes(f);
+  return toeGapOf(T, T.P0);
+}
+function toeGapOf(T: ReturnType<typeof findToes>, Q: (i: number) => V3): ToeGap {
+  const [t1, t2] = [T.toes[0]!, T.toes[1]!];
+  // the web's reach: where the two toes' skins first come within 1.2 mm of each other going back from the tips
+  const al = (i: number) => dot(sub(Q(i), T.ball), T.fwd);
+  let webR = -1;
+  for (let s = 0.07; s > 0; s -= 0.0005) {
+    let close = false;
+    for (const i of t1.verts) { if (Math.abs(al(i) - s) > 0.0012) continue; for (const j of t2.verts) { if (Math.abs(al(j) - s) > 0.0012) continue; if (len(sub(Q(i), Q(j))) < 0.0012) { close = true; break; } } if (close) break; }
+    if (close) { webR = s; break; }
+  }
+  if (webR < 0) webR = Math.min(...T.webOfComp.slice(0, 2));
+  // the closest pair of points of the two toes in a 3 mm slice just ahead of the web: the cleft between them
+  const at = webR + 0.0038;
+  let best = Infinity, pa: V3 = t1.tip, pb: V3 = t2.tip;
+  for (const i of t1.verts) { if (Math.abs(al(i) - at) > 0.0015) continue; for (const j of t2.verts) { if (Math.abs(al(j) - at) > 0.0015) continue; const d = len(sub(Q(i), Q(j))); if (d < best) { best = d; pa = Q(i); pb = Q(j); } } }
+  const mid = scl(add(pa, pb), 0.5);
+  // plantar and dorsal levels of the two toes in the slice
+  // (the dorsal level: nearer the lower toe's top beside the cleft than the big toe's crown)
+  let yLo = Infinity; const yTop = [-Infinity, -Infinity];
+  [t1, t2].forEach((t, k) => { for (const i of t.verts) { if (Math.abs(al(i) - at) > 0.002) continue; const y = Q(i)[1]; if (y < yLo) yLo = y; if (y > yTop[k]!) yTop[k] = y; } });
+  const yHi = 0.75 * Math.max(yTop[0]!, yTop[1]!) + 0.25 * Math.min(yTop[0]!, yTop[1]!);
+  const across = scl(T.lat, -T.medialSign);
+  return { base: [mid[0], yLo, mid[2]], top: [mid[0], yHi, mid[2]], across, gap: Number.isFinite(best) ? best : 0 };
+}
+
+/** Build the visible foot from the body's foot region at rest. */
+export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const T = findToes(f);
+  const { n, I, nt, P0, N0, fwd, lat, ball, label, toes, medialSign, adj } = T;
+  const toeGap = toeGapOf(T, P0);
   // ---------------------------------------------------------------- the toes' form: reach and splay (rest displacements)
   // Each toe's reach moves toward the form's (relative to the big toe, limited by its length) and the toes fan about
   // their webs. Toes sit close: the form is scaled back until no toe comes closer to its neighbour than the body's own
@@ -291,10 +360,9 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
       let worst = Infinity;
       for (let a = 0; a < 5; a++) for (const b of [a - 1, a + 1]) {
         if (b < 0 || b > 4 || only >= 0 && a !== only && b !== only) continue;
-        const B = distal[b]!.map(Q);
+        const B = distal[b]!.map(Q), near = nearestIn(B, 0.003);
         for (const i of toes[a]!.verts) {
-          const p = Q(i); let best = -1, bd = 0.003 * 0.003;
-          for (let m = 0; m < B.length; m++) { const q = B[m]!, d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (d < bd) { bd = d; best = m; } }
+          const p = Q(i), [best] = near(p);
           if (best >= 0) worst = Math.min(worst, dot(sub(p, B[best]!), N0(distal[b]![best]!)));
         }
       }
@@ -315,6 +383,168 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
     formScale = scales.reduce((a, b) => a + b, 0) / 5;
   }
   const Pd = (i: number): V3 => [f.positions[i * 3]! + disp[i * 3]!, f.positions[i * 3 + 1]! + disp[i * 3 + 1]!, f.positions[i * 3 + 2]! + disp[i * 3 + 2]!];
+
+  // ---------------------------------------------------------------- the toes' build: taper, curl, lie together
+  // Toes are not fingers: the lesser toes taper to the tip (the distal phalanx is narrower and flatter than the
+  // proximal), curl a little down at their middle joint, and lie against each other, opening only slightly toward the
+  // tips. The body's foot carries its toes apart (2.5-4 mm gaps): each toe moves toward its medial neighbour (big toe
+  // fixed) until their skins are TOE_GAP apart, ramped in from the web so the webs stay where they are.
+  const floorY0 = f.heelContact[1]!;
+  for (const t of toes) {
+    const lesser = t.id > 1, L = t.length;
+    const tau = lesser ? 0.15 : 0.1, flat = lesser ? 0.08 : 0.04, curl = lesser ? 0.17 + 0.02 * (t.id - 2) : 0;
+    const pivot = add(t.tip, scl(t.axis, lesser ? t.joints[1] : t.joints[0]));
+    const cc = Math.cos(curl), ss = Math.sin(curl);
+    for (const i of t.verts) {
+      const p = Pd(i), s0 = dot(sub(p, t.tip), t.axis);
+      const u = smooth((s0 + 0.62 * L) / (0.62 * L));                  // 0 at the proximal joint .. 1 at the tip
+      if (u <= 0) continue;
+      const rel = sub(p, add(t.tip, scl(t.axis, s0)));                   // off the toe's centre line
+      const c = dot(rel, t.across), h = dot(rel, t.up);
+      let q = add(p, add(scl(t.across, -c * tau * u), scl(t.up, -h * flat * u)));
+      if (curl) {
+        // the distal part turned down about the proximal joint's across axis (weight eased in past the joint)
+        const w = smooth((s0 - (pivot === t.tip ? 0 : t.joints[1])) / (0.25 * L));
+        const d = sub(q, pivot), da = dot(d, t.axis), du = dot(d, t.up), dc = dot(d, t.across);
+        const na = da * Math.cos(curl * w) + du * Math.sin(curl * w), nu = -da * Math.sin(curl * w) + du * Math.cos(curl * w);
+        q = add(pivot, add(add(scl(t.axis, na), scl(t.up, nu)), scl(t.across, dc)));
+        // never under the floor (the pad may come down to it, no further)
+        const lim = Math.min(p[1], floorY0 + 0.0008); if (q[1] < lim) q = [q[0], lim, q[2]];
+      }
+      disp[i * 3]! += q[0] - p[0]; disp[i * 3 + 1]! += q[1] - p[1]; disp[i * 3 + 2]! += q[2] - p[2];
+    }
+    if (curl) {
+      // the tip and frame follow the curl (the nail is laid on the curled toe)
+      const d = sub(t.tip, pivot), da = dot(d, t.axis), du = dot(d, t.up);
+      t.tip = add(pivot, add(scl(t.axis, da * cc + du * ss), scl(t.up, -da * ss + du * cc)));
+      const ax = unit(add(scl(t.axis, cc), scl(t.up, -ss))), upv = unit(add(scl(t.axis, ss), scl(t.up, cc)));
+      t.axis = ax; t.up = upv;
+    }
+  }
+  // the gaps: per neighbour pair, the closest any skin of one toe comes to the other's (signed along its normals)
+  const TOE_GAP = 0.0005;
+  const distalOf = toes.map((t) => t.verts.filter((i) => dot(sub(Pd(i), t.tip), t.axis) > -0.75 * t.length));
+  const medial = scl(lat, medialSign);
+  const alOf = (i: number) => dot(sub(Pd(i), ball), fwd);
+  const rampOf = (t: Toe, f0: number) => t.verts.map((i) => smooth((dot(sub(P0(i), t.tip), t.axis) + t.length) / (f0 * t.length)));
+  const longR = toes.map((t) => rampOf(t, 0.7)), shortR = toes.map((t) => rampOf(t, 0.12)), webR = toes.map((t) => rampOf(t, 0.04));
+  const moveToe = (k: number, d: number, R: number[][]) => toes[k]!.verts.forEach((i, m) => { const w = R[k]![m]! * d; disp[i * 3]! += medial[0] * w; disp[i * 3 + 2]! += medial[2] * w; });
+  /** the gap profile of toe a against toe b: per 2 mm station by reach (web -> tip), the least distance of a's skin to b's */
+  const ST = 0.002;
+  const profile = (a: number, b: number) => {
+    const t = toes[a]!, nb = distalOf[b]!, B = nb.map(Pd);
+    const tipA = dot(sub(t.tip, ball), fwd), webA = tipA - t.length, nS = Math.max(2, Math.ceil(t.length / ST) + 1);
+    const gap = new Float64Array(nS).fill(Infinity), near = nearestIn(B, 0.006);
+    for (const i of t.verts) {
+      const p = Pd(i), st = Math.round((alOf(i) - webA) / ST); if (st < 0 || st >= nS) continue;
+      const [best, bd] = near(p);
+      if (best >= 0) gap[st] = Math.min(gap[st]!, Math.min(Math.sqrt(bd), dot(sub(p, B[best]!), N0(nb[best]!))));
+    }
+    return { gap, webA, nS };
+  };
+  const target = (u: number) => 0.0003 + 0.0006 * u;                  // touching at the base, a hair open at the tips
+  const tip0 = toes.map((t) => [disp[t.tipI * 3]!, disp[t.tipI * 3 + 2]!]);
+  // 1. the toes come together about the second toe (the foot's axis): the big toe a little laterally, the lesser toes
+  //    medially, each by its gap's typical excess over the distal half, eased in along the toe (the web stays)
+  const typical = (a: number, b: number) => {
+    const { gap, nS } = profile(a, b), v: number[] = [];
+    for (let j = Math.floor(nS * 0.4); j < nS; j++) if (Number.isFinite(gap[j]!)) v.push(gap[j]! - target(j / (nS - 1)));
+    // (the least excess over the distal half: a rigid move never closes past the nearest point)
+    return v.length ? Math.max(0, Math.min(...v)) : 0;
+  };
+  moveToe(0, -Math.min(0.0015, typical(0, 1) * 0.6), longR);
+  let acc = 0;
+  for (let k = 2; k < 5; k++) { acc += Math.min(0.003, typical(k, k - 1) * 0.85); moveToe(k, acc, longR); }
+  // 2. what is left, station by station, half from each toe of the pair (short ease: closes up to the web)
+  for (let pass = 0; pass < 3; pass++) for (let k = 1; k < 5; k++) {
+    const { gap, webA, nS } = profile(k, k - 1);
+    const want = new Float64Array(nS);
+    for (let j = 0; j < nS; j++) want[j] = Number.isFinite(gap[j]!) ? Math.max(0, Math.min(0.003, gap[j]! - target(j / (nS - 1)))) : 0;
+    const sm = new Float64Array(nS);
+    for (let j = 0; j < nS; j++) { let mn = Infinity, v = 0, w = 0; for (let d = -2; d <= 2; d++) { const jj = Math.max(0, Math.min(nS - 1, j + d)); mn = Math.min(mn, want[jj]!); v += want[jj]! * (3 - Math.abs(d)); w += 3 - Math.abs(d); } sm[j] = Math.min(v / w, mn + 0.0003); }
+    const at = (i: number) => { const x = (alOf(i) - webA) / ST, j0 = Math.max(0, Math.min(nS - 1, Math.floor(x))), j1 = Math.min(nS - 1, j0 + 1), fr = Math.max(0, Math.min(1, x - j0)); return sm[j0]! * (1 - fr) + sm[j1]! * fr; };
+    const mvA = toes[k]!.verts.map(at), mvB = toes[k - 1]!.verts.map(at);
+    // (the big toe holds its line on the first metatarsal: the second toe closes to it alone)
+    const share = k === 1 ? 1 : 0.5;
+    toes[k]!.verts.forEach((i, m) => { const d = share * mvA[m]! * shortR[k]![m]!; disp[i * 3]! += medial[0] * d; disp[i * 3 + 2]! += medial[2] * d; });
+    if (k > 1) toes[k - 1]!.verts.forEach((i, m) => { const d = -0.5 * mvB[m]! * shortR[k - 1]![m]!; disp[i * 3]! += medial[0] * d; disp[i * 3 + 2]! += medial[2] * d; });
+  }
+  toes.forEach((t, k) => { t.tip = add(t.tip, [disp[t.tipI * 3]! - tip0[k]![0]!, 0, disp[t.tipI * 3 + 2]! - tip0[k]![1]!]); });
+  // 3. the sides meet: a toe's skin that faces its neighbour comes out to it (toes press together, flattening where
+  //    they touch: seen from above a line between them, not a V of floor), half from each, eased over the skin
+  const inToe = new Uint8Array(n); for (const t of toes) for (const i of t.verts) inToe[i] = 1;
+  for (let pass = 0; pass < 6; pass++) {
+    const add3 = new Float64Array(n * 3);
+    for (let a = 0; a < 5; a++) for (const b of [a - 1, a + 1]) {
+      if (b < 0 || b > 4) continue;
+      const Bi = toes[b]!.verts, B = Bi.map(Pd), t = toes[a]!;
+      const near = nearestIn(B, 0.005);
+      t.verts.forEach((i, m) => {
+        const w0 = webR[a]![m]!; if (w0 <= 0 || dot(N0(i), t.up) > 0.55) return;
+        const p = Pd(i), [best, bd] = near(p);
+        if (best < 0) return;
+        const to = sub(B[best]!, p), r0 = Math.sqrt(bd), dir = scl(to, 1 / Math.max(1e-9, r0));
+        const facing = dot(N0(i), dir); if (facing < 0.2) return;
+        if (t.id === 1) return;                                        // (the big toe holds; its neighbour comes to it)
+        // the gap is the distance off the neighbour's skin along ITS normal (a vertex distance overstates it on a
+        // coarse mesh); a neighbour turned away gives no push
+        const gap = Math.min(r0, Math.max(0, -dot(to, N0(Bi[best]!))));
+        const mv = Math.min(0.0015, Math.max(0, (gap - 0.00025) * 0.5)) * smooth((facing - 0.2) / 0.4) * w0;
+        add3[i * 3]! += dir[0] * mv; add3[i * 3 + 1]! += dir[1] * mv * 0.3; add3[i * 3 + 2]! += dir[2] * mv;
+      });
+    }
+    for (let it = 0; it < 2; it++) {
+      const nx = add3.slice();
+      for (let i = 0; i < n; i++) { if (!inToe[i]) continue; const nbs = adj[i]!; let x = 0, y = 0, z = 0; for (const j of nbs) { x += add3[j * 3]!; y += add3[j * 3 + 1]!; z += add3[j * 3 + 2]!; } const k = nbs.length || 1; nx[i * 3] = 0.6 * add3[i * 3]! + 0.4 * x / k; nx[i * 3 + 1] = 0.6 * add3[i * 3 + 1]! + 0.4 * y / k; nx[i * 3 + 2] = 0.6 * add3[i * 3 + 2]! + 0.4 * z / k; }
+      add3.set(nx);
+    }
+    for (let i = 0; i < n * 3; i++) disp[i]! += add3[i]!;
+  }
+  // 4. never into a neighbour: any toe skin past its neighbour's (along the neighbour's normal) goes back out, half
+  //    from each side (a few passes: the meshes are coarse and the pushes above are estimates)
+  for (let pass = 0; pass < 8; pass++) {
+    let moved = 0;
+    for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) {
+      if (b === a) continue;
+      const tb = toes[b]!, Bi = tb.verts.filter((w) => dot(sub(Pd(w), tb.tip), tb.axis) > -0.6 * tb.length), B = Bi.map(Pd);
+      const near = nearestIn(B, 0.003);
+      for (const i of toes[a]!.verts) {
+        const p = Pd(i), [best] = near(p);
+        if (best < 0) continue;
+        const nq = N0(Bi[best]!), d = dot(sub(p, B[best]!), nq);
+        if (d >= 0.00005) continue;
+        const k = (0.00005 - d) * 0.6;
+        disp[i * 3]! += nq[0] * k; disp[i * 3 + 1]! += nq[1] * k; disp[i * 3 + 2]! += nq[2] * k; moved = Math.max(moved, k);
+      }
+    }
+    if (moved < 0.00002) break;
+  }
+
+  // ---------------------------------------------------------------- a thong's post: the first two toes part round it
+  if (r.thong) {
+    // the post is a flat strip across the cleft: push the skin of the two toes off its plane (across only), most at
+    // the cleft and fading over a few mm along and up, so the toes part round it as they do round a real post;
+    // the post stands in the body's own cleft (footToeGap, as the shoe places it): each toe's skin inside the post's
+    // footprint (its length along the foot, base to top) must keep half a post off the post's plane, on its own side
+    const gp = toeGap, ax = gp.across, half = THONG_POST.thick / 2 + 0.0006;
+    const sx = 0.005, sz = 0.012;
+    for (let pass = 0; pass < 3; pass++) for (const t of [toes[0]!, toes[1]!]) {
+      const side = t.id === 1 ? -1 : 1;                                      // the big toe goes medial, the second lateral
+      let need = 0;
+      for (const i of t.verts) {
+        const p = Pd(i), d = sub(p, gp.base), a = dot(d, ax), z = dot(d, fwd);
+        if (Math.abs(z) > THONG_POST.wide / 2 + 0.001 || p[1] < gp.base[1] || p[1] > gp.top[1] + 0.001) continue;
+        need = Math.max(need, half - side * a);
+      }
+      if (need <= 0) continue;
+      for (const i of t.verts) {
+        const p = Pd(i), d = sub(p, gp.base);
+        const a = dot(d, ax), z = dot(d, fwd), y = p[1] - gp.top[1];
+        const k = need * Math.exp(-(a * a) / (sx * sx) - (z * z) / (sz * sz)) * (y > 0 ? Math.exp(-(y * y) / (0.004 * 0.004)) : 1);
+        disp[i * 3]! += ax[0] * side * k; disp[i * 3 + 2]! += ax[2] * side * k;
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- nails
   const addP: number[] = [], addN: number[] = [], addIdx: number[] = [], addMat: number[] = [], addNail: number[] = [];
@@ -361,7 +591,8 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
   };
   const pendQ: number[] = [], pendS: boolean[] = [];
   const n0 = n;
-  const bedSink = new Float64Array(n);                                  // the bed's sink per region vertex (m)
+  const bedSink = new Float64Array(n);
+  const nailInfo: [number, number, number][] = toes.map(() => [0, 0, 0]);                                  // the bed's sink per region vertex (m)
   for (const t of toes) {
     const bigT = t.id === 1, W = t.width;
     const sH = -(bigT ? 0.0022 : 0.0016);                              // the hyponychium, back from the tip
@@ -378,20 +609,27 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
       dors += edge; edges.push(edge);
     }
     const cOff = (edges[1]! - edges[0]!) / 2;                          // the dorsum's ridge, off the toe's axis
-    const nailW = Math.min((bigT ? 0.68 : 0.66) * W, (bigT ? 0.9 : 0.92) * dors), hw = nailW / 2;
-    const bedL = (bigT ? 0.88 : 0.8) * nailW;                          // root -> hyponychium
+    // the plate from the distal phalanx (the shared nail law, nail-plate.ts): the toe's width across the nail's station
+    let dlo = 1, dhi = -1;
+    for (const i of t.verts) { const d = sub(Pd(i), t.tip), s = dot(d, t.axis); if (s < -0.15 * t.length && s > -0.35 * t.length && dot(N0(i), t.up) > -0.3) { const c = dot(d, t.across); dlo = Math.min(dlo, c); dhi = Math.max(dhi, c); } }
+    const distalW = dhi > dlo ? dhi - dlo : 0.8 * W;
+    const size = nailPlateSize(bigT ? "hallux" : "toe", distalW, dors);
+    nailInfo[t.id - 1] = [distalW, size.width, size.bed];
+    const nailW = size.width, hw = nailW / 2;
+    const bedL = size.bed;                                             // root -> hyponychium
     const sP = sH - bedL, sF = sH + r.nailFree * (bigT ? 1 : 0.7);
     const thick = bigT ? 0.00055 : 0.0004, sink = thick * 0.75;
     const S = bigT ? 13 : 9, V = bigT ? 12 : 9;
     // the outline: the root a convex arc (the cuticle), the sides a gentle taper, the free edge by shape
-    const s0 = (c: number) => sP + 0.22 * bedL * c * c;
+    // (the big toe's a shield: a deeper cuticle arc and a root narrower than its free edge; never a box)
+    const s0 = (c: number) => sP + (bigT ? 0.3 : 0.22) * bedL * c * c;
     const s1 = (c: number) => {
       const a = Math.abs(c);
       return r.nailShape === "square" ? sF - 0.0006 * Math.pow(a, 8) / 1 - 0.0004 * smooth((a - 0.8) / 0.2)
         : r.nailShape === "round" ? sF - 0.42 * hw * (1 - Math.sqrt(Math.max(0, 1 - a * a)))
         : sF - 0.18 * hw * (1 - Math.sqrt(Math.max(0, 1 - a * a))) - 0.0005 * smooth((a - 0.75) / 0.25);
     };
-    const halfW = (v: number) => hw * (0.86 + 0.14 * smooth(v * 1.6));
+    const halfW = (v: number) => hw * ((bigT ? 0.8 : 0.86) + (bigT ? 0.2 : 0.14) * smooth(v * 1.6));
     const base = (c: number, s: number): V3 => add(add(t.tip, scl(t.axis, s)), scl(t.across, c + cOff));
     // the plate's underside on the (sunk) skin: rays down the toe's up axis; past the hyponychium, carried on straight
     const grid: { p: V3; n: V3; q: number; s: number; c: number }[][] = [];
@@ -550,7 +788,7 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
   idxAll.set(Array.from(I as ArrayLike<number>), 0); idxAll.set(addIdx, I.length);
   recomputeAddedNormals(positions, normals, idxAll, I.length, n, Uint8Array.from(addSkinN), mat);
   const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
-  const toeInfo: ToeInfo[] = toes.map((t) => ({ id: t.id, tip: t.tip, axis: t.axis, up: t.up, across: t.across, web: -t.length, joints: t.joints, length: t.length, width: t.width, vertices: t.verts.length }));
+  const toeInfo: ToeInfo[] = toes.map((t) => ({ id: t.id, tip: t.tip, axis: t.axis, up: t.up, across: t.across, web: -t.length, joints: t.joints, length: t.length, width: t.width, vertices: t.verts.length, distalWidth: nailInfo[t.id - 1]![0], nailWidth: nailInfo[t.id - 1]![1], nailBed: nailInfo[t.id - 1]![2] }));
   return {
     key: barefootKey(f, r), nRegion: n, positions, normals, index: idxAll, weights, mat, crease, zone, nail, toes: toeInfo,
     disp: dispL, ref, attachTri: Uint32Array.from(attT), attachBary: Float32Array.from(attB), attachOff: Float32Array.from(attO),

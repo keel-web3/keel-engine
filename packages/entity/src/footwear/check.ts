@@ -114,6 +114,8 @@ export interface OpenCheckResult {
 export function openFootCheck(
   shoe: Pick<BuiltShoe, "mesh" | "last">, skinned: { positions: ArrayLike<number>; normals: ArrayLike<number> },
   foot: { positions: ArrayLike<number>; normals: ArrayLike<number>; plantar?: ArrayLike<number> }, tol = 0.0015,
+  /** shoe vertices not to test against this foot (e.g. over a cleft a stand-in foot does not have) */
+  skip?: (i: number) => boolean,
 ): OpenCheckResult {
   const { mesh, last } = shoe, fp = foot.positions, fn = foot.normals, nf = fp.length / 3, cell = 0.004;
   const grid = new Map<string, number[]>();
@@ -135,7 +137,7 @@ export function openFootCheck(
   for (let i = 0; i < n; i++) {
     const rz = mesh.positions[i * 3 + 2]!, hb = mesh.positions[i * 3 + 1]! - (last.floor + last.bed(Math.max(last.z0, Math.min(last.z1, rz))));
     if (mesh.psd[i * 8]! > -60) {
-      if (hb < 0.0015) continue;
+      if (hb < 0.0015 || skip?.(i)) continue;
       straps++;
       const d = sdFoot(sp[i * 3]!, sp[i * 3 + 1]!, sp[i * 3 + 2]!);
       if (d !== null && d < -tol) { inside++; worst = Math.max(worst, -d); }

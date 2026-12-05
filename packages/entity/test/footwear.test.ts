@@ -185,8 +185,21 @@ test("open programs: the straps clear a foot inside the last, the foot stands on
     };
     // (5-6.5 mm inside: the ease a last carries over a foot; the shell's normals are the last's, a little off in the
     // ankle's front crease, so the margin is the crease's, not the straps')
-    const foot = skin(-0.0065, -0.005);
-    const r = openFootCheck(shoe, shoe.mesh, foot);
+    let foot = skin(-0.0065, -0.005), skip: ((i: number) => boolean) | undefined;
+    // a thong's post stands in the cleft between the first two toes and its straps leave it over the toes' bases; the
+    // stand-in shell has no toes (it is the toe box), so it gets the cleft cut round the post: 8 mm about it, all the
+    // way up (the anatomy foot's own check, footwear spike openCheck, covers the real cleft)
+    if (p === "flipflop") {
+      const M = shoe.mesh, post: number[][] = [];
+      for (let i = 0; i < M.positions.length / 3; i++) if (M.psd[i * 8]! > 0) post.push([M.positions[i * 3]!, M.positions[i * 3 + 1]!, M.positions[i * 3 + 2]!]);
+      const keep = (i: number) => { const x = foot.positions[i * 3]!, z = foot.positions[i * 3 + 2]!; return !post.some((q) => Math.hypot(q[0]! - x, q[2]! - z) < 0.008); };
+      const ids = [...Array(foot.positions.length / 3).keys()].filter(keep), pick = (a: Float64Array, k: number) => Float64Array.from(ids.flatMap((i) => Array.from(a.subarray(i * k, i * k + k))));
+      foot = { positions: pick(foot.positions, 3), normals: pick(foot.normals, 3), plantar: pick(foot.plantar, 1) };
+      assert.ok(post.length > 20, "flipflop: the post is built");
+      // (and the strap over that cleft is not tested against the toe box's walls either side of the cut)
+      skip = (i) => post.some((q) => Math.hypot(q[0]! - M.positions[i * 3]!, q[2]! - M.positions[i * 3 + 2]!) < 0.008);
+    }
+    const r = openFootCheck(shoe, shoe.mesh, foot, undefined, skip);
     assert.ok(r.straps > 50, `${p}: straps ${r.straps}`);
     assert.ok(r.sole > 50, `${p}: sole ${r.sole}`);
     assert.equal(r.inside, 0, `${p}: ${r.inside} strap points inside the foot, worst ${(r.worst * 1000).toFixed(1)} mm`);
