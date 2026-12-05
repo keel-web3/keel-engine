@@ -63,3 +63,7 @@ export type {
   Channel, HumanoidLimitOptions, JointAngles, JointLimit, JointLimitSet, JointReport, JointType, JointViolation, LimitPoseResult, LimitedTwoBone,
   LimitedTwoBoneInput, Quat, QuatLike, Range, RomEntry, RomJoint, RomProfile, RomTable,
 } from "./joints.ts";
+
+// Proportion bands (SKYWAY SYSTEM.md §8): populations, solve and validate. Also at @keel-engine/entity/proportion.
+export { checkPopulation, linkRow, populationHash, ratioRow, recordIntact, rowAt, segmentRow, solve as solveProportions, validate as validateProportions } from "./proportion.ts";
+export type { Driver, Drivers, Link, Population, ProportionFinding, ProportionRecord, ProportionReport, RatioCheck, SegmentBand } from "./proportion.ts";
