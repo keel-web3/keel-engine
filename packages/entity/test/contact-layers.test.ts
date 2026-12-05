@@ -5,7 +5,7 @@ import test from "node:test";
 import { encodePng } from "../../import/src/png.ts";
 import {
   boundDistance, boxFromPoints, capsuleFromPoints, contactHeatRaster, contactOverlay, createContactLayers, createContactLog, createFrameEvaluator,
-  formatContactHit, hullFromPoints, joinBody, labelBySegments, meshTriangles, parseContactRule, planeBound, shellFromMesh,
+  formatContactHit, hullFromPoints, joinBody, labelBySegments, meshTriangles, parseContactRule, partOverlap, planeBound, shellFromMesh,
   topSurfaceFromMesh, type ContactReport, type Mat4, type V3,
 } from "../src/contact-layers.ts";
 
@@ -377,4 +377,36 @@ test("measured skins: a lone body panel has a 5 mm skin, a double wall its real 
   const slab = shellFromMesh([...outer.t, ...wall(.8, -1).t], { thickness: .03, outward: [...outer.o, ...wall(.8, -1).o], measured: {} });
   assert.ok(slab.faceThickness!.subarray(0, 120).every(v => Math.abs(v - .03) < 1e-6));
   assert.ok(Math.abs(boundDistance(slab, .88, .25, 0) + .02) < 1e-3);
+});
+
+test("real-surface depth: a shin through a thin wheel rim reads how far the rim is inside the shin, not the rim's radius", () => {
+  // A closed rim tube along x (radius 1.3 cm, axis y .30 z 0) and a shin (radius 5 cm, axis along y at z .03).
+  const R = .013, tube: number[] = [], out: number[] = [];
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 16; j++) {
+    const x0 = -.2 + i * .01, x1 = x0 + .01, a0 = j / 16 * 2 * Math.PI, a1 = (j + 1) / 16 * 2 * Math.PI;
+    const p = (x: number, a: number) => [x, .30 + R * Math.cos(a), R * Math.sin(a)];
+    const o = (a: number) => [0, Math.cos(a), Math.sin(a)];
+    tube.push(...p(x0, a0), ...p(x1, a0), ...p(x1, a1), ...p(x0, a0), ...p(x1, a1), ...p(x0, a1));
+    out.push(...o(a0), ...o(a0), ...o(a1), ...o(a0), ...o(a1), ...o(a1));
+  }
+  const rim = shellFromMesh(tube, { thickness: .03, outward: out, measured: { floor: .005 } });
+  const shin: number[] = [];
+  for (let k = 0; k <= 60; k++) for (let j = 0; j < 36; j++) { const a = j / 36 * 2 * Math.PI; shin.push(.05 * Math.cos(a), .10 + k * .005, .03 + .05 * Math.sin(a)); }
+  // The rim's nearest surface is 3 - 1.3 = 1.7 cm from the shin's axis: 5 - 1.7 = 3.3 cm inside the shin.
+  const real = partOverlap(rim, shin);
+  assert.ok(Math.abs(real - .033) < .002, `real ${real}`);
+  const layers = createContactLayers({ objects: [{ id: "car.shell", bound: rim }], rules: ["driver.* NOT_INSIDE car.shell tol 10mm"] });
+  const r = layers.check({ tick: 0, body: { positions: new Float32Array(shin), parts: new Uint16Array(shin.length / 3), partNames: ["driver.calf.left"] } });
+  const h = r.violations[0]!;
+  assert.ok(h && h.skinDepth! <= R + 1e-3, `skin ${h?.skinDepth}`);
+  assert.ok(Math.abs(h.depth - .033) < .002 && h.surfaceDepth === h.depth, `depth ${h?.depth}`);
+  // Clear of the rim (axis 8 cm away): nothing.
+  const clear = shin.map((v, i) => i % 3 === 2 ? v + .05 : v);
+  assert.equal(layers.check({ tick: 0, body: { positions: new Float32Array(clear), parts: new Uint16Array(clear.length / 3), partNames: ["driver.calf.left"] } }).hits.length, 0);
+  // A sole 6 mm into a floor slab's surface: the real depth is the sink (a broad floor, big triangles).
+  const floor = [-.5, 0, -.5, .5, 0, .5, .5, 0, -.5, -.5, 0, -.5, -.5, 0, .5, .5, 0, .5];
+  const slab = shellFromMesh(floor, { thickness: .03, outward: Array(18).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0) });
+  const foot: number[] = [];
+  for (let k = 0; k <= 25; k++) for (let j = 0; j < 36; j++) { const a = j / 36 * 2 * Math.PI; foot.push(-.12 + k * .01, .034 + .04 * Math.cos(a), .04 * Math.sin(a)); }
+  assert.ok(Math.abs(partOverlap(slab, foot) - .006) < .002, `foot ${partOverlap(slab, foot)}`);
 });
