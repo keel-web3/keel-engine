@@ -60,6 +60,8 @@ export interface SeatAffordance {
   readonly wheel: SeatWheel;
   /** Inner roof height (headliner) over (x, z), or one height. */
   readonly roof: number | ((x: number, z: number) => number);
+  /** How much of the back's recline the neck and head follow (default 0.35: the head comes up to the road). */
+  readonly headLean?: number;
   /** Override any limit for this seat. */
   readonly limits?: Partial<FitLimits>;
 }
@@ -242,7 +244,10 @@ function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: Sea
   const grips: [V3, V3] = [g(1), g(-1)];
   const arm = body.upperArm + body.forearm;
   const armReach = [len(sub(grips[0], shoulders[0])) / arm, len(sub(grips[1], shoulders[1])) / arm];
-  const eye = add(hp, scl(spine, body.eye)), crown = add(hp, scl(spine, body.crown));
+  // the neck and head stay nearer upright than the back (the eyes on the road): above the shoulders they lean back by
+  // headLean of the recline
+  const neckBase = add(hp, scl(spine, body.shoulder)), hr = s.recline * (seat.headLean ?? 0.35), head: V3 = [0, Math.cos(hr), -Math.sin(hr)];
+  const eye = add(neckBase, scl(head, body.eye - body.shoulder)), crown = add(neckBase, scl(head, body.crown - body.shoulder));
   const rimTop = add(wheel.centre, scl(wheel.axisY, wheel.radius));
   const kneeGap = Math.min(rimDistance(pedal.knee, wheel), rimDistance(rest.knee, wheel)) - body.kneeRadius;
   const roof = roofAt(seat, crown[0], crown[2]);
