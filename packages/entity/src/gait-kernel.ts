@@ -28,6 +28,8 @@ const SIDES: readonly GaitSide[] = ["right", "left"];
 export const sideSign = (side: GaitSide) => side === "left" ? 1 : -1;
 const smooth = (v: number) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Hip-ankle distance as a fraction of the bones: at most (knee ~3 deg), and at midstance (~6 deg). */
+const REACH = .999, MIDSTANCE = .996;
 
 /** The body the gait carries: measured from the host's rig, path frame at rest (feet on y 0). */
 export interface GaitBody {
@@ -65,20 +67,26 @@ export interface GaitStyle {
   /** Heel-up pitch at toe off, toe-up pitch at heel strike (rad). */
   readonly toeOff: number;
   readonly heelStrike: number;
+  /** Peak heel-up pitch in early swing, as a multiple of toeOff. */
+  readonly swingHeel: number;
   /** Seconds to reach cruising speed (and to stop). */
   readonly accel: number;
+  /** Seconds the closing step takes after the pelvis has stopped travelling. */
+  readonly tail: number;
+  /** Pelvic list (rad): the stance hip rides this much higher than the swing hip, each side. */
+  readonly list: number;
   /** Arm swing as a fraction of full; elbow bend (rad) the host may use. */
   readonly arm: number;
   readonly elbow: number;
 }
 
 export const HUMAN_WALK: Readonly<GaitStyle> = {
-  stepPerReach: .82, referenceSpeed: 1.25, pelvisYaw: .075, thoraxYaw: .06, sway: .022, crouch: .004, lean: .03,
-  clearance: .028, toeOff: .58, heelStrike: .30, accel: .55, arm: 1, elbow: .30,
+  stepPerReach: .78, referenceSpeed: 1.25, pelvisYaw: .06, thoraxYaw: .06, sway: .016, crouch: .004, lean: .03,
+  clearance: .028, toeOff: .58, heelStrike: .30, swingHeel: 1.25, accel: .85, tail: .42, list: .052, arm: 1, elbow: .30,
 };
 export const HUMAN_RUN: Readonly<GaitStyle> = {
   stepPerReach: 1.3, referenceSpeed: 3, pelvisYaw: .10, thoraxYaw: .13, sway: .01, crouch: .045, lean: .14,
-  clearance: .13, toeOff: .62, heelStrike: .10, accel: .6, arm: 1, elbow: 1.35,
+  clearance: .13, toeOff: .62, heelStrike: .10, swingHeel: 1.6, accel: .6, tail: .22, list: .03, arm: 1, elbow: 1.35,
 };
 
 export interface WalkPlan {
@@ -102,7 +110,15 @@ export interface WalkPlan {
   /** Pelvis distance at each landing: a lead foot lands (1 - lead) of a step ahead of the pelvis. */
   readonly knots: readonly number[];
   readonly accel: number;
+  /** Seconds of the closing step after the pelvis stops (phase runs on time there). */
+  readonly tail: number;
+  /** Pelvis roll (rad, + raises the LEFT hip) that levels the standing pose's hips for walking. */
+  readonly level: number;
   readonly bob: number;
+  /** Pelvis bob below midstance for the leg taking the weight (a longer leg strikes higher). */
+  readonly bobSide: Readonly<Record<GaitSide, number>>;
+  /** Pelvis drop at midstance over each leg (negative: above the standing pose's hip height). */
+  readonly midDrop: Readonly<Record<GaitSide, number>>;
 }
 
 export interface PlanOptions {
@@ -133,15 +149,17 @@ export function planWalk(o: PlanOptions): WalkPlan {
   const reach = (body.reach.right + body.reach.left) / 2;
   // Speed profile: accelerate over `accel` s, cruise, settle over `accel` s (distance-weighted ramps
   // cover half their time at cruise speed).
-  let accel = style.accel, speed: number, duration: number;
+  let accel = style.accel, speed: number, duration: number, tail: number;
   if (o.duration !== undefined) {
     duration = Math.max(1e-3, o.duration);
-    accel = Math.min(accel, duration / 2);
-    speed = distance / Math.max(1e-3, duration - accel);
+    tail = Math.min(style.tail, duration / 4);
+    accel = Math.min(accel, (duration - tail) / 2);
+    speed = distance / Math.max(1e-3, duration - accel - tail / 2);
   } else {
     speed = Math.max(.05, o.speed ?? style.referenceSpeed);
     accel = Math.min(accel, distance / speed);
-    duration = distance / speed + accel;
+    tail = style.tail;
+    duration = distance / speed + accel + tail / 2;
   }
   // Stride length and cadence change together: step ~ sqrt(speed) (Grieve), cadence = speed/step.
   const target = style.stepPerReach * reach * Math.sqrt(Math.max(.1, speed) / style.referenceSpeed);
@@ -167,7 +185,7 @@ export function planWalk(o: PlanOptions): WalkPlan {
   const swing = 2 * (1 - duty);
   const plan: WalkPlan = {
     distance, duration, running, style, body, rest, speed, stepLength: step, cadence: 60 * speed / Math.max(1e-3, step),
-    steps, duty, swing, lead: running ? swing / 2 : .5, accel, bob: 0, knots: [],
+    steps, duty, swing, lead: running ? swing / 2 : .5, accel, tail, level: 0, bob: 0, bobSide: { right: 0, left: 0 }, midDrop: { right: 0, left: 0 }, knots: [],
   };
   // Each landing happens with the pelvis (1 - lead) of a step behind the landing foot, so the
   // standing pose's forward rest offsets are reached by landing later, not by reaching further.
@@ -176,40 +194,70 @@ export function planWalk(o: PlanOptions): WalkPlan {
   for (let k = 0; k < n; k++) {
     const want = steps[k]!.z - (1 - plan.lead) * step;
     const floor = k ? knots[k - 1]! + .08 * step : .15 * step;
-    knots.push(Math.min(Math.max(want, floor), distance - (n - 1 - k) * 1e-3 - .04 * step));
+    // The closing step (the last landing) runs on time after the pelvis stops: see stepPhase.
+    knots.push(k === n - 1 ? distance : Math.min(Math.max(want, floor), distance - (n - 1 - k) * 1e-3 - .04 * step));
   }
   (plan as { knots: number[] }).knots = knots;
-  // Pelvis bob: the drop a straight leg needs at heel strike (lead ankle ~(1 - lead) step ahead),
-  // against midstance, at least 3 cm walking.
-  const hipY = (body.hips.right[1] + body.hips.left[1]) / 2;
-  const ahead = (1 - plan.lead) * step, across = Math.abs(body.hips.right[0]) - width;
+  // Pelvis height. A standing pose may rest on one leg (contrapposto: the free leg's hip low and its
+  // knee bent); walking levels the pelvis first, rolling it so both legs have the same slack, so
+  // neither knee stays bent through its stance and alternate steps ride at the same height. At
+  // midstance the pelvis rides over a nearly straight leg (knee ~8 deg), higher than a soft-kneed
+  // standing pose (a negative drop), and the stance hip lists up by `list`. At heel strike the
+  // lead leg is straight with the ankle (1 - lead) of a step ahead: the bob is the difference.
+  const slack = (side: GaitSide) => body.ankleHeight + MIDSTANCE * body.reach[side] - body.hips[side][1];
+  const level = clamp((slack("left") - slack("right")) / (Math.abs(body.hips.left[0]) + Math.abs(body.hips.right[0])), -.2, .2);
+  const hipY = (side: GaitSide, roll: number) => body.hips[side][1] + body.hips[side][0] * roll;
+  const listUp = (side: GaitSide) => Math.abs(body.hips[side][0]) * style.list;
+  const mid = (side: GaitSide) => {
+    const across = Math.abs(body.hips[side][0]) - width;
+    return hipY(side, level) + listUp(side) - body.ankleHeight - Math.sqrt(Math.max(0, (MIDSTANCE * body.reach[side]) ** 2 - across * across));
+  };
+  const even = (mid("right") + mid("left")) / 2;
+  const midDrop = { right: even, left: even };
+  const ahead = (1 - plan.lead) * step;
   const strikeAnkle = body.ankleHeight - body.heel * Math.sin(style.heelStrike);
-  const strikeHip = strikeAnkle + Math.sqrt(Math.max(0, (.985 * reach) ** 2 - ahead * ahead - across * across));
-  const need = Math.max(0, hipY - strikeHip - style.crouch);
-  (plan as { bob: number }).bob = running ? .055 : clamp(need, .03, .065);
+  const bobFor = (side: GaitSide) => {
+    if (running) return .055;
+    const across = Math.abs(body.hips[side][0]) - width;
+    const strikeHip = strikeAnkle + Math.sqrt(Math.max(0, (REACH * body.reach[side]) ** 2 - ahead * ahead - across * across));
+    return clamp(hipY(side, level) - strikeHip - midDrop[side], .03, .055);
+  };
+  const bobSide = { right: bobFor("right"), left: bobFor("left") };
+  Object.assign(plan, { midDrop, bobSide, level, bob: (bobSide.right + bobSide.left) / 2 });
   return plan;
 }
 
 /** Pelvis distance along the path at a linear time fraction (trapezoid speed, smooth ramps). */
 export function pelvisDistance(plan: WalkPlan, timeFraction: number) {
-  const { duration, accel, speed, distance } = plan;
+  // The stop ramp is longer by the closing step's time: the pelvis creeps into place while it lands.
+  const { accel, speed, distance, duration } = plan, stop = accel + plan.tail;
   const t = clamp(timeFraction, 0, 1) * duration;
   if (distance <= 0) return 0;
-  const ramp = (tau: number) => { const x = clamp(tau / accel, 0, 1); return speed * accel * (x ** 3 - x ** 4 / 2); };
-  if (t <= accel) return ramp(t);
-  if (t >= duration - accel) return distance - ramp(duration - t);
+  const ramp = (tau: number, span: number) => { const x = clamp(tau / span, 0, 1); return speed * span * (x ** 3 - x ** 4 / 2); };
+  if (t <= accel) return ramp(t, accel);
+  if (t >= duration - stop) return distance - ramp(duration - t, stop);
   return speed * accel / 2 + speed * (t - accel);
 }
 
 /** Phase held after the last landing so its heel-to-flat loading completes before the pose stops. */
 const SETTLE = .2;
-/** Gait phase in step periods (step k swings over [k + 1 - swing, k + 1]) for a pelvis distance. */
-export function gaitPhase(plan: WalkPlan, s: number) {
+/** Share of the closing step taken while the pelvis still travels; the rest runs on time. */
+const CLOSING = .3;
+/**
+ * Gait phase in step periods (step k swings over [k + 1 - swing, k + 1]) at a linear time fraction.
+ * Driven by pelvis DISTANCE (planted feet cannot skate) until the pelvis stops; the closing step
+ * (the last landing, which brings the feet into the standing pose) then finishes on time.
+ */
+export function gaitPhase(plan: WalkPlan, timeFraction: number) {
   const knots = plan.knots, n = plan.steps.length;
   if (plan.distance <= 0) return 0;
+  const t = clamp(timeFraction, 0, 1) * plan.duration, travel = plan.duration - plan.tail;
+  if (t >= travel) return n - 1 + CLOSING + (1 - CLOSING + SETTLE) * clamp((t - travel) / Math.max(1e-6, plan.tail), 0, 1);
+  const s = pelvisDistance(plan, timeFraction);
   if (s <= knots[0]!) return s / knots[0]!;
-  for (let k = 1; k < n; k++) if (s <= knots[k]!) return k + (s - knots[k - 1]!) / (knots[k]! - knots[k - 1]!);
-  return n + SETTLE * clamp((s - knots[n - 1]!) / Math.max(1e-6, plan.distance - knots[n - 1]!), 0, 1);
+  for (let k = 1; k < n - 1; k++) if (s <= knots[k]!) return k + (s - knots[k - 1]!) / (knots[k]! - knots[k - 1]!);
+  const end = pelvisDistance(plan, travel / plan.duration);
+  return n - 1 + CLOSING * clamp((s - knots[n - 2]!) / Math.max(1e-6, end - knots[n - 2]!), 0, 1);
 }
 
 export interface GaitFoot {
@@ -231,7 +279,8 @@ export interface GaitArm {
 export interface WalkSample {
   time: number; phase: number; weight: number;
   step: number; stepFraction: number; active: GaitSide;
-  pelvis: { x: number; z: number; drop: number; yaw: number };
+  /** roll: + raises the LEFT hip (a hip's height changes by its x times roll). */
+  pelvis: { x: number; z: number; drop: number; yaw: number; roll: number };
   thorax: { yaw: number; lean: number };
   head: { yaw: number; pitch: number };
   feet: Record<GaitSide, GaitFoot>;
@@ -261,8 +310,12 @@ function footAt(plan: WalkPlan, side: GaitSide, phi: number): GaitFoot {
       const u = (phi - start) / (end - start);
       const c = footCycle(plan.duty + u * (1 - plan.duty), plan.duty, 1, 1);
       const along = c.z + .5;
-      const lift = style.clearance * c.y * (1 - .25 * u);
-      const pitch = mix(style.toeOff, -style.heelStrike, smooth(u * 1.15));
+      // The sole leaves the floor at once and clears it through the swing (lowest at mid swing).
+      const lift = style.clearance * Math.sin(Math.PI * u) ** .35 * (1 - .3 * Math.sin(Math.PI * u) ** 2);
+      // Initial swing: the heel keeps rising behind the body (the knee folds toward ~60 deg), then the
+      // shank swings through and the foot dorsiflexes so the heel leads into the next strike.
+      const pitch = u < .18 ? mix(style.toeOff, style.toeOff * style.swingHeel, smooth(u / .18))
+        : mix(style.toeOff * style.swingHeel, -style.heelStrike, smooth((u - .18) / .7));
       return { x: mix(x, s.x, along), y: lift, z: mix(z, s.z, along), pitch, planted: false, step: k };
     }
     // Planted until this swing: heel rises over the last part of stance before toe off.
@@ -283,7 +336,7 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   const { style, body, steps } = plan;
   const n = steps.length;
   const s = pelvisDistance(plan, timeFraction);
-  const phi = gaitPhase(plan, s);
+  const phi = gaitPhase(plan, timeFraction);
   const weight = smooth(Math.max(0, Math.min(phi, n - phi) / .9));
   const step = Math.min(n - 1, Math.floor(phi)), stepFraction = phi - step;
   const active = steps[step]?.side ?? "right";
@@ -291,11 +344,18 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   // Gait phase of the RIGHT foot's strikes: +1 when the right leg leads (right heel strike).
   const rightLead = Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2)));
   const frac = fract(phi);
-  // Walk: lowest just after double support (a fifth into the step), highest at midstance.
+  // Walk: lowest as the heel strikes (double support: the knee loads ~20 deg), highest at midstance.
   // Run: lowest at midstance (the leg loads), highest in flight.
-  const low = plan.running ? 1 - plan.swing / 2 + .5 * (1 - plan.lead) : .12;
-  const bobWave = .5 + .5 * Math.cos(2 * Math.PI * (frac - low));
-  let drop = style.crouch * smooth(Math.max(0, Math.min(phi, n - phi) / .5)) + plan.bob * weight * bobWave;
+  const low = plan.running ? 1 - plan.swing / 2 + .5 * (1 - plan.lead) : .06;
+  const bobWave = (.5 + .5 * Math.cos(2 * Math.PI * (frac - low))) ** (plan.running ? 1 : 2);
+  const rightStance = .5 + .5 * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - plan.lead));
+  const midDrop = mix(plan.midDrop.left, plan.midDrop.right, rightStance);
+  // Pelvis roll (+ raises the LEFT hip): level the standing pose, then list the stance hip up.
+  const roll = weight * (plan.level + style.list * (1 - 2 * rightStance));
+  // The bob belongs to the leg that last struck (it loads at the low point).
+  const loading = .5 + .5 * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - low));
+  const bob = mix(plan.bobSide.left, plan.bobSide.right, loading);
+  let drop = style.crouch * smooth(Math.max(0, Math.min(phi, n - phi) / .5)) + weight * (midDrop + bob * bobWave);
   // Over the stance foot: the pelvis shifts toward the foot that carries it.
   const sway = -style.sway * weight * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - (1 - plan.lead)));
   const yaw = style.pelvisYaw * weight * rightLead;
@@ -306,8 +366,8 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
     const hx = sway + h[0] * c + h[2] * sn, hz = s - h[0] * sn + h[2] * c;
     const ankle = pitchedAnkle(body, feet[side]);
     const flat = (ankle[0] - hx) ** 2 + (ankle[2] - hz) ** 2;
-    const highest = ankle[1] + Math.sqrt(Math.max(0, (.99 * body.reach[side]) ** 2 - flat));
-    drop = Math.max(drop, h[1] - highest);
+    const highest = ankle[1] + Math.sqrt(Math.max(0, (REACH * body.reach[side]) ** 2 - flat));
+    drop = Math.max(drop, h[1] + h[0] * roll - highest);
   }
   // Thorax counter-rotates (right shoulder forward when the left leg leads), head stays on the path.
   const thoraxYaw = -style.thoraxYaw * weight * rightLead;
@@ -326,7 +386,7 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   }
   return {
     time: clamp(timeFraction, 0, 1) * plan.duration, phase: phi, weight, step, stepFraction, active,
-    pelvis: { x: sway, z: s, drop, yaw }, thorax: { yaw: thoraxYaw, lean: style.lean * smooth(Math.max(0, Math.min(phi, n - phi))) },
+    pelvis: { x: sway, z: s, drop, yaw, roll }, thorax: { yaw: thoraxYaw, lean: style.lean * smooth(Math.max(0, Math.min(phi, n - phi))) },
     head: { yaw: 0, pitch: 0 }, feet, arms,
     speed: plan.distance > 0 ? (pelvisDistance(plan, timeFraction + 1e-3) - pelvisDistance(plan, timeFraction - 1e-3)) / (2e-3 * plan.duration) : 0,
   };
@@ -338,7 +398,7 @@ export function walkFootfalls(plan: WalkPlan) {
   plan.steps.forEach((step, k) => {
     // Invert phase(s(t)) = k + 1 by bisection (both monotone).
     let lo = 0, hi = 1;
-    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; gaitPhase(plan, pelvisDistance(plan, mid)) < k + 1 - 1e-9 ? lo = mid : hi = mid; }
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; gaitPhase(plan, mid) < k + 1 - 1e-9 ? lo = mid : hi = mid; }
     out.push({ at: hi, side: step.side, step: k });
   });
   return out;

@@ -74,7 +74,7 @@ test("legs never overreach; the pelvis bobs 3-6.5 cm, lowest at double support",
   const samples = run(plan, 1500);
   for (const g of samples) for (const side of SIDES) {
     const h = body.hips[side], c = Math.cos(g.pelvis.yaw), s = Math.sin(g.pelvis.yaw);
-    const hip = [g.pelvis.x + h[0] * c + h[2] * s, h[1] - g.pelvis.drop, g.pelvis.z - h[0] * s + h[2] * c];
+    const hip = [g.pelvis.x + h[0] * c + h[2] * s, h[1] + h[0] * g.pelvis.roll - g.pelvis.drop, g.pelvis.z - h[0] * s + h[2] * c];
     const a = pitchedAnkle(body, g.feet[side]);
     assert.ok(Math.hypot(hip[0]! - a[0], hip[1]! - a[1], hip[2]! - a[2]) <= body.reach[side] + 1e-9);
   }
@@ -108,5 +108,31 @@ test("arms swing opposite the same-side leg, the hand passes outside the hips", 
     arm.forEach((v, i) => { n += (v - ma) * (leg[i]! - ml); da += (v - ma) ** 2; dl += (leg[i]! - ml) ** 2; });
     assert.ok(n / Math.sqrt(da * dl) < -.6, `${side} arm vs leg ${n / Math.sqrt(da * dl)}`);
     for (const g of mid) assert.ok(Math.abs(g.arms[side].hand[0]) >= body.hipHalfWidth + .04);
+  }
+});
+
+test("the pelvis levels a contrapposto rest pose and lists the stance hip up; alternate steps ride level", () => {
+  // A standing pose on the right leg: the free left leg is longer than its hip height needs.
+  const leaning: GaitBody = { ...body, reach: { right: .823, left: .845 } };
+  const plan = planWalk({ distance: 6, speed: 1.25, body: leaning, rest });
+  assert.ok(plan.level > 0, "raises the free (left) hip");
+  assert.equal(plan.midDrop.right, plan.midDrop.left);
+  const a = sampleWalk(plan, 0), b = sampleWalk(plan, 1);
+  assert.equal(a.pelvis.roll, 0); assert.equal(b.pelvis.roll, 0);
+  const mid = run(plan, 1500).filter(g => g.phase > 2 && g.phase < plan.steps.length - 2);
+  const rolls = mid.map(g => g.pelvis.roll - plan.level);
+  assert.ok(Math.max(...rolls) > .04 && Math.min(...rolls) < -.04, "lists about 3 deg each way");
+  // Stance hip up: during right single support the left (swing) hip is lower than level.
+  for (const g of mid) if (g.feet.right.planted && !g.feet.left.planted && g.stepFraction > .4 && g.stepFraction < .7) assert.ok(g.pelvis.roll < plan.level);
+  // Peak pelvis height over the left stance equals the right stance (no limp).
+  const peak = (side: GaitSide) => Math.max(...mid.filter(g => g.feet[side].planted && !g.feet[side === "left" ? "right" : "left"].planted).map(g => -g.pelvis.drop));
+  assert.ok(Math.abs(peak("left") - peak("right")) < .004, `left ${peak("left")} right ${peak("right")}`);
+});
+
+test("the closing step takes a real step's time after the pelvis arrives", () => {
+  for (const distance of [1.5, 3.3, 6]) {
+    const plan = planWalk({ distance, speed: 1.22, body, rest });
+    const falls = walkFootfalls(plan);
+    for (let i = 1; i < falls.length; i++) assert.ok((falls[i]!.at - falls[i - 1]!.at) * plan.duration > .3, `${distance} m step ${i}`);
   }
 });
