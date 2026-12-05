@@ -19,6 +19,8 @@ const PRESETS: readonly [string, string, Record<string, { z: number }>, string[]
   ["wide-hips", "wide hips (hip breadth +1.3 SD)", { hipBreadth: { z: 1.3 } }, ["wide hips"]],
   ["narrow-hips", "narrow hips (hip breadth -1.3 SD)", { hipBreadth: { z: -1.3 } }, ["narrow hips"]],
   ["long-arms", "long arms (upper arm and forearm +1 SD)", { upperArm: { z: 1 }, forearm: { z: 1 } }, ["long arms", "hands low against the thigh"]],
+  ["heavy-build", "heavier for the stature (body mass +1.3 SD; breadths follow through their group)", { mass: { z: 1.3 } }, ["heavy build", "soft mass"]],
+  ["slight-build", "lighter for the stature (body mass -1.3 SD)", { mass: { z: -1.3 } }, ["slight build", "light frame"]],
   ["small-head", "small head for the body (head height -1.2 SD)", { headHeight: { z: -1.2 } }, ["small head"]],
   ["large-head", "large head for the body (head height +1.2 SD)", { headHeight: { z: 1.2 } }, ["large head"]],
 ];

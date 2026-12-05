@@ -39,9 +39,12 @@ test("the expected body at each band's mean is in band (amber only for unverifie
 
 test("pinned records: Her 1.653 m and Him 1.78 m (expected bodies), and one seeded body", () => {
   const her = solveHuman("female", 1.653), him = solveHuman("male", 1.78), s = solveHuman("female", 1.653, 7);
-  assert.equal(her.hash, "c9f47c319986d304");
-  assert.equal(him.hash, "69220139f300a03f");
-  assert.equal(s.hash, "0ce45e26958e9ce7");
+  assert.equal(her.hash, "7c6cdbef28639fcb");
+  assert.equal(him.hash, "ca272a7f17a0f5ac");
+  assert.equal(s.hash, "1f451677c01b1247");
+  // body mass (kg) beside the lengths: the band's expected mass for the stature, seeded within 2 SD
+  assert.ok(her.seg.mass! > 60 && her.seg.mass! < 75 && him.seg.mass! > 80 && him.seg.mass! < 95);
+  for (let k = 0; k < 30; k++) { const r = solveHuman("male", 1.78, k); assert.ok(Math.abs(r.z.mass!) <= 2 + 1e-3); }
   // the target leg chain body-B builds to (metres)
   assert.ok(Math.abs(her.seg.hipJointHeight! - 0.859) < 0.001 && Math.abs(her.seg.crotchHeight! - 0.794) < 0.001);
   assert.ok(Math.abs(him.seg.hipJointHeight! - 0.914) < 0.001 && Math.abs(him.seg.crotchHeight! - 0.858) < 0.001);

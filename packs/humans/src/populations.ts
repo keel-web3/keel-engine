@@ -5,7 +5,8 @@
 // Adult rows are read from the ANSUR II percentile table (P5 / P50 / P95 by sex, ergoassessment.cam's ANSUR II data
 // explorer, checked 2026-12-05): mean = the median, SD = (P95 - P5) / 3.29; stature's mean and SD from the same site's
 // height table. Rows with no ANSUR landmark are derived from verified rows (said so per row) or flagged unverified, which
-// floors their validate findings at amber. The child band is unverified (its tables are PDF / XLSX only). Links make the rig's chain exact: ankle + shank =
+// floors their validate findings at amber. Correlations with stature (rho) and group strengths are model estimates, not
+// survey values (ANSUR II's correlation tables were not checked). The child band is unverified (its tables are PDF / XLSX only). Links make the rig's chain exact: ankle + shank =
 // knee, knee + thigh = hip joint, hip joint + hip-to-acromion + acromion-to-crown = stature, neck + head = acromion to
 // crown, sitting height = hip-to-acromion + acromion-to-crown + seat-to-hip.
 import type { Pack } from "@keel-engine/entity/character-catalogue";
@@ -45,7 +46,7 @@ const pr = (...a: Parameters<typeof percentileRow>): SegmentBand => ({ ...percen
 const TABLE = "ergoassessment.cam ANSUR II data explorer, \"All 134 ANSUR II measurements\" table (https://ergoassessment.cam/ansur-2-data-explorer/, read 2026-12-05)";
 
 /** The record's segment ids for a person (what body / skeleton generators read). */
-export const HUMAN_SEGMENTS = ["stature", "ankleHeight", "shank", "kneeHeight", "thigh", "hipJointHeight", "crotchHeight", "sittingHeight", "seatToHip", "hipToAcromion", "acromionToCrown", "neck", "headHeight", "upperArm", "forearm", "hand", "armSpan", "foot", "biacromial", "hipBreadth", "waistBreadth", "buttockDepth", "thighThicknessSitting", "thighCircumference", "lowerThighCircumference", "hipBreadthSitting", "kneeHeightSitting", "buttockKneeLength", "buttockPoplitealLength"] as const;
+export const HUMAN_SEGMENTS = ["stature", "ankleHeight", "shank", "kneeHeight", "thigh", "hipJointHeight", "crotchHeight", "sittingHeight", "seatToHip", "hipToAcromion", "acromionToCrown", "neck", "headHeight", "upperArm", "forearm", "hand", "armSpan", "foot", "biacromial", "hipBreadth", "waistBreadth", "buttockDepth", "mass", "thighThicknessSitting", "thighCircumference", "lowerThighCircumference", "hipBreadthSitting", "kneeHeightSitting", "buttockKneeLength", "buttockPoplitealLength"] as const;
 
 const H_C6 = 1.155;
 /** child rows: fraction of the mean stature, SD in mm; none checked (the WHO / CDC / Snyder / Fredriks tables are PDF and XLSX only) */
@@ -78,6 +79,7 @@ export const HUMAN_FEMALE_ADULT: Population = {
     pr("hipBreadth", "hip breadth (standing)", "breadth", 311, 353, 400, 0.4, "breadth", "AN hip breadth, standing", { verified: `${TABLE}, women row "Hip width, standing (Hip breadth, standing)" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("waistBreadth", "waist breadth", "breadth", 250, 298, 356, 0.25, "breadth", "AN waist breadth", { verified: `${TABLE}, women row "Waist width (Waist breadth)" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("buttockDepth", "buttock surface behind the hip joint (standing), half the buttock depth", "depth", 98, 115.5, 138.5, .20, "breadth", "AN buttock depth, halved", { derived: `half of ${TABLE}, women row "Buttock depth" (P5 / P50 / P95 halved); the hip joint is assumed mid-depth` }),
+    { id: "mass", label: "body mass (kg)", kind: "mass", mean: 66.8, sd: 10.88, rho: .5, group: "breadth", source: "AN weight", verified: `${TABLE}, women row "Weight kg" (P5 51.3 / P50 66.8 / P95 87.1); mean = median, SD = (P95 - P5) / 3.29 (the real distribution is right-skewed: the normal under-reads the heavy tail)`, at: rowAt(1) },
     pr("thighThicknessSitting", "thigh thickness, sitting (seat to thigh top)", "depth", 145, 167, 191, 0.25, "soft", "AN thigh clearance", { verified: `${TABLE}, women row "Thigh thickness, sitting" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("thighCircumference", "thigh circumference (gluteal furrow)", "breadth", 527, 613, 711, 0.25, "soft", "AN thigh circumference", { verified: `${TABLE}, women row "Thigh circumference" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("lowerThighCircumference", "lower thigh circumference (above the knee)", "breadth", 347, 398, 465, 0.25, "soft", "AN lower thigh circumference", { verified: `${TABLE}, women row "Lower thigh circumference" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
@@ -114,6 +116,7 @@ export const HUMAN_MALE_ADULT: Population = {
     pr("hipBreadth", "hip breadth (standing)", "breadth", 308, 344, 387, 0.4, "breadth", "AN hip breadth, standing", { verified: `${TABLE}, men row "Hip width, standing (Hip breadth, standing)" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("waistBreadth", "waist breadth", "breadth", 272, 325, 385, 0.25, "breadth", "AN waist breadth", { verified: `${TABLE}, men row "Waist width (Waist breadth)" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("buttockDepth", "buttock surface behind the hip joint (standing), half the buttock depth", "depth", 102, 123, 145.5, .20, "breadth", "AN buttock depth, halved", { derived: `half of ${TABLE}, men row "Buttock depth" (P5 / P50 / P95 halved); the hip joint is assumed mid-depth` }),
+    { id: "mass", label: "body mass (kg)", kind: "mass", mean: 84.6, sd: 14.07, rho: .5, group: "breadth", source: "AN weight", verified: `${TABLE}, men row "Weight kg" (P5 64.4 / P50 84.6 / P95 110.7); mean = median, SD = (P95 - P5) / 3.29 (the real distribution is right-skewed: the normal under-reads the heavy tail)`, at: rowAt(1) },
     pr("thighThicknessSitting", "thigh thickness, sitting (seat to thigh top)", "depth", 157, 180, 207, 0.25, "soft", "AN thigh clearance", { verified: `${TABLE}, men row "Thigh thickness, sitting" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("thighCircumference", "thigh circumference (gluteal furrow)", "breadth", 532, 624, 723, 0.25, "soft", "AN thigh circumference", { verified: `${TABLE}, men row "Thigh circumference" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
     pr("lowerThighCircumference", "lower thigh circumference (above the knee)", "breadth", 359, 408, 463, 0.25, "soft", "AN lower thigh circumference", { verified: `${TABLE}, men row "Lower thigh circumference" (P5 / P50 / P95); mean = median, SD = (P95 - P5) / 3.29` }),
@@ -149,6 +152,7 @@ export const HUMAN_CHILD_6: Population = {
     C("biacromial", "shoulder breadth", "breadth", .225, 14, .45, "breadth", "SN shoulder breadth"),
     C("hipBreadth", "hip breadth", "breadth", .175, 13, .40, "breadth", "SN hip breadth"),
     C("waistBreadth", "waist breadth", "breadth", .160, 14, .25, "breadth", "SN waist breadth"),
+    { id: "mass", label: "body mass (kg)", kind: "mass", mean: 20.5, sd: 3, rho: .6, source: "WHO weight-for-age 6.0 y (~20.5 kg)", unverified: "WHO / CDC weight tables are PDF / XLSX only; not checked", at: rowAt(1) },
   ],
 };
 
