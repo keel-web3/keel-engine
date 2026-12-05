@@ -49,7 +49,7 @@ export interface ShoeRes {
 export const RES: readonly [ShoeRes, ShoeRes, ShoeRes] = [
   { lod: 0, col: 0.0017, rows: 1, roll: 5, soleH: 150, soleM: 18, soleSub: 2, heelN: 40, nubS: 12, nubR: 4, torusU: 14, torusV: 6, cordSides: 8, along: 1, bow: true },
   { lod: 1, col: 0.0052, rows: 0.4, roll: 2, soleH: 48, soleM: 6, soleSub: 0, heelN: 16, nubS: 5, nubR: 1, torusU: 6, torusV: 3, cordSides: 4, along: 0.45, bow: true },
-  { lod: 2, col: 0.013, rows: 0.17, roll: 1, soleH: 20, soleM: 2, soleSub: 0, heelN: 8, nubS: 0, nubR: 0, torusU: 0, torusV: 0, cordSides: 3, along: 0.25, bow: false },
+  { lod: 2, col: 0.014, rows: 0.15, roll: 1, soleH: 20, soleM: 2, soleSub: 0, heelN: 8, nubS: 0, nubR: 0, torusU: 0, torusV: 0, cordSides: 3, along: 0.25, bow: false },
 ];
 
 export class MeshBuilder {

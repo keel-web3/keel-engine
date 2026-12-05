@@ -71,9 +71,10 @@ export const PALETTES: Readonly<Record<ProgramId, readonly (readonly [Palette, n
     [P({ upper: "#1C1B1F", overlay: "#1C1B1F", accent: "#2A282D", cup: "#ECE8DF", lace: "#1C1B1F", lining: "#2A282D", thread: "#2A282D" }, SNEAKER_BASE), 0, 0.3],
   ],
   chelsea: [
-    [P({}, BOOT_BASE), 0, 0.45],                                                                   // black calf
+    [P({}, BOOT_BASE), 0, 0.22],                                                                   // black calf, soft (waxed, not mirrored)
     [P({ upper: "#5A3422", overlay: "#5A3422", accent: "#3A2419", lining: "#8A6A4A", thread: "#4A2E1E", edge: "#3A2419", cup: "#3A2419" }, BOOT_BASE), 1, 0.15], // tobacco suede
     [P({ upper: "#4A1E22", overlay: "#4A1E22", accent: "#2A1416", thread: "#3A1A1C" }, BOOT_BASE), 0, 0.55], // oxblood
+    [P({}, BOOT_BASE), 0, 0.5],                                                                    // black calf, polished
   ],
   driver: [
     [P({}, DRIVER_BASE), 1, 0.1],

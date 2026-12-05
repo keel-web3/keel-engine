@@ -269,6 +269,18 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
     const d2 = k1 > 0 ? k0 * (k0 - 1) / k1 : -Math.min(rx, rz);
     return smax(smax(d2, yLow - y, 0.01), y - shaftTop, 0.002);
   };
+  // under its widest section the leg tube (malleoli, Achilles) overhangs the narrower heel: the counter would undercut
+  // into a down-facing pocket. Behind the leg's middle, the widest section drops to the footbed with a slight lean
+  // (a heel counter's wall), so the quarter runs down from the collar without the pocket.
+  let yW = yLow, wMax = -1;
+  for (let y = yLow; y <= Math.min(0.02, shaftTop); y += 0.002) { const r = leg(y)[2]; if (r > wMax) { wMax = r; yW = y; } }
+  const lean = 0.2, dropOn = yW > yLow + 0.004;
+  const fDrop = (x: number, y: number, z: number) => {
+    if (!dropOn || y >= yW) return 1;
+    const [, cz] = leg(yW);
+    const d = fLeg(x, yW, z) + (yW - y) * lean;
+    return smax(smax(d, z - cz, 0.006), floor + 0.004 - y, 0.004);
+  };
   // ---------------------------------------------------------------- the field
   const rb = 0.0045;
   const fFoot = (x: number, y: number, z: number) => {
@@ -279,7 +291,7 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
     return smax(ri, gt, 0.004);
   };
   const kU = 0.016;
-  const fRaw = (x: number, y: number, z: number) => smin(fFoot(x, y, z), fLeg(x, y, z), kU);
+  const fRaw = (x: number, y: number, z: number) => smin(fFoot(x, y, z), Math.min(fLeg(x, y, z), fDrop(x, y, z)), kU);
   // ---------------------------------------------------------------- the smoothed field
   // The parts above meet in creases (the leg tube and the dome, the heel cup and the wall) and the dome is a height
   // field, not a distance. Sampled on a 1.5 mm grid, clamped to a band round the surface and blurred (two binomial
