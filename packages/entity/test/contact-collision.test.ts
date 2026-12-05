@@ -243,7 +243,7 @@ test("the compiled world: one flat pair list per (objects, tier), compiled once;
   assert.ok(thighBolster, names.join(", "));
   assert.deepEqual([thighBolster.behaviour, thighBolster.allowance, thighBolster.tolerance, thighBolster.hold], ["soft", .015, .021, 0]);
   for (const ph of ["transfer", "egress", "stand"]) assert.deepEqual(thighBolster.phased?.[ph], { allowance: .030, tolerance: .036, touch: thighBolster.touch, hold: .25 });
-  assert.deepEqual(thighBolster.rule, { kind: "table", table: "keel/surface-classes@1.2.0", row: "fabric×seat.foam.bolster", at: thighBolster.rule.kind === "table" ? thighBolster.rule.at : "" });
+  assert.deepEqual(thighBolster.rule, { kind: "table", table: `${SURFACE_CLASSES.id}@${SURFACE_CLASSES.version}`, row: "fabric×seat.foam.bolster", at: thighBolster.rule.kind === "table" ? thighBolster.rule.at : "" });
   assert.match((thighBolster.rule as { at: string }).at, /packages\/entity\/src\/contact\/table\.ts:\d+#pairs\[\d+\]/);
   // Tiers read their own tolerance column; coarse sides name the hero proxies they cover.
   const far = W.pairs(["her", "redline"], "far");

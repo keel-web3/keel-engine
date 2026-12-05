@@ -27,7 +27,8 @@ export const CLOTH_SETTLE = struct({
   rest: contactLength,
 });
 
-export const SURFACE_CLASS = struct({
+/** A surface class as of 1.0.0 .. 1.2.0 (frozen: the old table layouts hold it). */
+const SURFACE_CLASS_1_0 = struct({
   id: ClassId,
   parent: optional(ClassId),
   kind: optional(enumOf(["rigid", "compliant", "cloth", "skin", "strand"], { other: true })),
@@ -40,6 +41,14 @@ export const SURFACE_CLASS = struct({
   slide: optional(contactLength),
   note: optional(string()),
 }, { open: true });
+/** 1.3.0 (P4 sit): foam load curves and tissue pressure, so a seat compresses by load. */
+export const SURFACE_CLASS = extend(SURFACE_CLASS_1_0, {
+  /** Foam: its thickness over the frame (m), IFD at 25 % (N, ASTM D3574 on the 323 cm² indenter), and the sag factor
+   *  IFD65 / IFD25. */
+  foam: optional(struct({ depth: contactLength, ifd25: fixed(0, 2000, 1, { off: "strict" }), sag: fixed(1, 8, 0.01, { off: "strict" }) })),
+  /** Soft tissue / padding: the pressure (Pa) at which half of `compress` is taken up. */
+  halfPressure: optional(fixed(0, 500000, 100, { off: "strict" })),
+});
 
 /** The law patch as of keel/surface-classes 1.1.0. Later fields are extension groups (extend()), so a table that does
  *  not use them encodes to exactly its 1.1.0 bytes: old pinned tables keep their hashes (SYSTEM §1). */
@@ -56,11 +65,15 @@ const CONTACT_LAW_PATCH_1_1 = struct({
   /** Held rows: red only when the overlap stays above the allowance longer than this, s (at most 0.5 s). */
   hold: optional(fixed(0, .5, .001, { off: "strict" })),
 }, { open: true });
-export const CONTACT_LAW_PATCH = extend(CONTACT_LAW_PATCH_1_1, {
+const CONTACT_LAW_PATCH_1_2 = extend(CONTACT_LAW_PATCH_1_1, {
   /** 1.2.0 (collision contract): solid / soft / ignore. */
   behaviour: optional(enumOf(["solid", "soft", "ignore"])),
   /** 1.2.0: the per-tier tolerance column (hero is the tolerance; a row sets mid / far). */
   tierTolerance: optional(struct({ mid: optional(contactLength), far: optional(contactLength) })),
+});
+export const CONTACT_LAW_PATCH = extend(CONTACT_LAW_PATCH_1_2, {
+  /** 1.3.0 (P4 sit): scales the compliant side's IFD for this pair (a named override makes one car's seat firmer). */
+  ifdScale: optional(fixed(0.25, 4, 0.01, { off: "strict" })),
 });
 
 /** A row of the class-pair table: unordered (a, b), class ids or globs ("fabric.*", "*"). */
@@ -83,7 +96,8 @@ export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
  * keeps the hash it was pinned with when the codec grows (SYSTEM §1, old recipes keep rendering the same).
  *   1.0.0 (P1)   laws without hold, rows without during
  *   1.1.0        + hold, + during (the bolster law)
- *   1.2.0        + behaviour, + tierTolerance (the collision contract): CLASS_TABLE
+ *   1.2.0        + behaviour, + tierTolerance (the collision contract)
+ *   1.3.0        + class foam / halfPressure, + law ifdScale (P4 sit): CLASS_TABLE
  * Never edit these; add a layout instead.
  */
 const LAW_1_0 = struct({
@@ -92,16 +106,18 @@ const LAW_1_0 = struct({
   red: optional(struct({ depth: contactLength, sustainFrames: varuint() })),
 }, { open: true });
 const tableLayout = (pair: AnyStruct) => named("keel/surface-classes", struct({
-  id: string(), version: string(), classes: array(SURFACE_CLASS), pairs: array(pair),
+  id: string(), version: string(), classes: array(SURFACE_CLASS_1_0), pairs: array(pair),
   byMaterial: map(ref("mats"), ClassId), byRole: map(ref("roles"), ClassId),
 }, { open: true }), { doc: "The global surface classes and the class-pair contact law table." });
 export const CLASS_TABLE_1_0 = tableLayout(struct({ a: string(), b: string(), law: LAW_1_0, note: optional(string()) }, { open: true }));
 export const CLASS_TABLE_1_1 = tableLayout(struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH_1_1, during: optional(array(string())), note: optional(string()) }, { open: true }));
+export const CLASS_TABLE_1_2 = tableLayout(struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH_1_2, during: optional(array(string())), note: optional(string()) }, { open: true }));
 /** Layouts oldest first, with the law / row fields each one added. */
 export const CLASS_TABLE_LAYOUTS = [
-  { version: "1.0.0", schema: CLASS_TABLE_1_0, law: [] as readonly string[], row: [] as readonly string[] },
-  { version: "1.1.0", schema: CLASS_TABLE_1_1, law: ["hold"], row: ["during"] },
-  { version: "1.2.0", schema: CLASS_TABLE, law: ["behaviour", "tierTolerance"], row: [] },
+  { version: "1.0.0", schema: CLASS_TABLE_1_0, law: [] as readonly string[], row: [] as readonly string[], cls: [] as readonly string[] },
+  { version: "1.1.0", schema: CLASS_TABLE_1_1, law: ["hold"], row: ["during"], cls: [] },
+  { version: "1.2.0", schema: CLASS_TABLE_1_2, law: ["behaviour", "tierTolerance"], row: [], cls: [] },
+  { version: "1.3.0", schema: CLASS_TABLE, law: ["ifdScale"], row: [], cls: ["foam", "halfPressure"] },
 ] as const;
 
 /* ------------------------------------------------------------------ object types: typed anchors, classed layers (P2) */
@@ -236,3 +252,21 @@ export const COLLISION_REPORT = named("keel/collision-report", struct({
 
 export type CollisionEventRecord = Infer<typeof COLLISION_EVENT>;
 export type CollisionReportRecord = Infer<typeof COLLISION_REPORT>;
+
+/* ------------------------------------------------------------------ P4 sit: the body the sit solve reads (S1) */
+
+const sitLen = fixed(0, 3, 0.00001);
+const sitArea = fixed(0, 1, 0.000001);
+/** A sitting body: mass and the segment / patch geometry the sit solve reads (a bucket's or a person's). Hashed for the
+ *  sit cache key. Lengths at 10 µm, areas at 1 mm², mass at 10 g. */
+export const SIT_BODY = named("keel/sit-body", struct({
+  id: string(), layer: string(), sex: enumOf(["female", "male"]),
+  mass: fixed(0, 400, 0.01), massSource: string(),
+  hipHalfWidth: sitLen,
+  ischial: struct({ below: sitLen, behind: sitLen, halfWidth: sitLen, radius: sitLen, area: sitArea, class: string() }),
+  thigh: struct({ length: sitLen, radius: sitLen, radiusKnee: sitLen, area: sitArea, class: string() }),
+  shank: struct({ length: sitLen }),
+  sacrum: struct({ above: sitLen, behind: sitLen, area: sitArea, class: string() }),
+  trunk: struct({ length: sitLen, comAbove: sitLen, scapulaAt: fixed(0, 1, 0.001), scapulaBehind: sitLen, scapulaHalfWidth: sitLen, area: sitArea, class: string() }),
+  segmentsSource: string(),
+}, { open: true }), { doc: "A sitting body for the sit solve: mass, patches and segments." });
