@@ -88,6 +88,8 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
     c = mix(mix(bed, uNailColor, 0.55), uNailTip, tip);
   }
   vec3 a = mix(bed, c, lac);
+  // (where it chipped, the plate under the lacquer: a dulled, stained ivory, not a bright notch)
+  a = mix(a, bed * 0.72, chipped * smoothstep(0.35, 0.85, free) * step(1.5, kind));
   // glitter: sparse flakes in their own colour, each catching the light at its own angle
   float gl = 0.0;
   if (uNailLook.z > 0.0) {
