@@ -696,7 +696,7 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
       const cu = 2 * i / (S - 1) - 1, col: typeof grid[0] = [];
       for (let j = 0; j < V; j++) {
         const v = j / (V - 1), s = s0(cu) + (s1(cu) - s0(cu)) * v, c = cu * halfW(v);
-        if (s <= sH - 0.0008 || col.length < 2) {
+        if (s <= sH - 0.0002 || col.length < 2) {                         // (on the bed: right out to the hyponychium)
           let h = null as ReturnType<typeof hitSkin>, cc = c;
           for (let k = 0; k < (col.length < 2 ? 6 : 1) && !h; k++, cc *= 0.85) h = hitSkin(add(base(cc, s), scl(t.up, 0.012)), scl(t.up, -1), triOfToe[t.id - 1]!);
           // (the plate's C-curve: a nail is more curved across than the skin under it, its sides dipping into the
@@ -706,7 +706,8 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
         // free edge (or a miss): on from the last two rows, a nail grows near straight (a slight droop, never a claw)
         const a = col[col.length - 1]!, b = col[col.length - 2] ?? a;
         const dd = sub(a.p, b.p), da = dot(dd, t.axis);
-        const slope = Math.max(-0.25, Math.min(0.05, da > 1e-6 ? dot(dd, t.up) / da : 0)) - 0.04;
+        // (a trimmed nail follows the tip's curve a little past it: its free edge droops with the bed it left)
+        const slope = Math.max(-0.6, Math.min(0, da > 1e-6 ? dot(dd, t.up) / da : 0)) - 0.08;
         const ds = s - a.s;
         let pe = add(add(a.p, scl(t.axis, ds)), add(scl(t.up, slope * ds), scl(t.across, c - a.c)));
         // (never under the tip's skin: where the curled, padded tip still rises under the free edge, the plate rides it)
@@ -722,7 +723,7 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
       if (dot(N0(i), t.up) < 0.2) continue;
       const v = clamp01((s - sP) / (sF - sP)), hwv = halfW(v);
       const inS = Math.min(s - s0(c / hw), sH - s), inC = hwv - Math.abs(c);
-      const k = smooth(1 + Math.min(inS, inC) / 0.0008);
+      const k = smooth(1 + Math.min(inS, inC) / 0.0016);   // (a 1.6 mm ramp: wider than the skin's triangles, so no edge of skin cuts the plate)
       bedSink[i] = Math.max(bedSink[i]!, (sink + cCurve * hw * Math.min(1, (c / hwv) ** 2)) * k);   // (the bed follows the plate's C-curve)
     }
     // the plate: top, underside, walls (closed); thicker at the root, thin at the free edge
@@ -734,7 +735,8 @@ export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh
         const past = (g.s - sH) * 1000;
         // the plate's own transverse arch on top of the dorsum's (a nail is more curved than the skin under it)
         const arch = (bigT ? 0.0004 : 0.0002) * (1 - cu * cu);
-        const th = thick * (1 - 0.35 * smooth(v * 1.2 - 0.2)) * (0.75 + 0.25 * Math.sqrt(Math.max(0, 1 - cu * cu)));
+        // (a clean thin rim: the plate thins toward the free edge and to its sides, never a block edge)
+        const th = thick * (1 - 0.5 * smooth((past + 0.6) / 1.2)) * (0.4 + 0.6 * Math.sqrt(Math.max(0, 1 - cu * cu)));
         const tp = add(g.p, scl(g.n, th + arch));
         top[i]!.push(pushV(tp, g.n, 1, [cu, v, past, 0], g.q, false, t.id));
         bot[i]!.push(pushV(add(g.p, scl(g.n, 0.00002)), scl(g.n, -1), 1, [cu, v, past, 1], g.q, false, t.id));
