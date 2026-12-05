@@ -3,7 +3,7 @@
 // world and its hash, and the event / report bytes.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COLLISION_REPORT, COLLISION_REPORT_1, decode } from "@keel-engine/codec";
+import { COLLISION_REPORT, COLLISION_REPORT_1, COLLISION_REPORT_2, decode } from "@keel-engine/codec";
 import { SCREEN_TIERS, screenTierOf, tierMinPx } from "@keel-engine/lod";
 import { ContactFreezeError, PX_FLOOR, REFERENCE_HEIGHT, deriveBehaviour, defineClassTable, pixelFloor } from "../src/contact/classes.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
@@ -332,9 +332,24 @@ test("events: awaiting-dent (amber) takes report layout @2; reports without it k
   const two = collisionReport({ contactHash: "0123456789abcdef", take: "her-redline/seated", tiersRun: ["hero"], events: [FLOATING_HER, sink] });
   assert.equal(two.schema, "keel/collision-report@2");
   assert.deepEqual(two.events.map(e => e.kind), ["awaiting-dent", "missed-contact"], "sorted after over-compression, before missed-contact");
-  const back = decode(COLLISION_REPORT, encodeCollisionReport(two)) as unknown as { events: { kind: string }[] };
+  const back = decode(COLLISION_REPORT_2, encodeCollisionReport(two)) as unknown as { events: { kind: string }[] };
   assert.deepEqual(back.events.map(e => e.kind), ["awaiting-dent", "missed-contact"]);
   assert.throws(() => decode(COLLISION_REPORT, encodeCollisionReport(one)));
+  // Pinned: @2 bytes as shipped in 8d0beae3 (the @3 change leaves them alone).
+  assert.equal(two.hash, "d9214ddd2efde45a");
+});
+
+test("events: one event per cause; the secondary rule (also) takes layout @3", () => {
+  const deep = { ...FLOATING_HER, kind: "over-compression" as const, worst: { ...FLOATING_HER.worst, value: -.031 }, limit: -.024,
+    also: { kind: "table" as const, table: "keel/surface-classes@1.3.0", row: "skin×seat", at: "packages/entity/src/contact/table.ts:75" } };
+  const r = collisionReport({ contactHash: "0123456789abcdef", take: "her-redline/seated", tiersRun: ["hero"], events: [deep] });
+  assert.equal(r.schema, "keel/collision-report@3");
+  const e = r.events[0]!;
+  assert.deepEqual([e.rule.kind, e.also?.kind], ["obligation", "table"]);
+  assert.deepEqual(Object.keys(e), ["kind", "tier", "pin", "a", "b", "ticks", "worst", "limit", "behaviour", "rule", "also", "action"], "also right after rule");
+  const back = decode(COLLISION_REPORT, encodeCollisionReport(r)) as unknown as { events: { also: { kind: string; row: string } }[] };
+  assert.deepEqual([back.events[0]!.also.kind, back.events[0]!.also.row], ["table", "skin×seat"]);
+  assert.notEqual(r.hash, collisionReport({ contactHash: "0123456789abcdef", take: "her-redline/seated", tiersRun: ["hero"], events: [(({ also: _also, ...rest }) => rest)(deep)] }).hash);
 });
 
 test("events: the floating-Her acceptance example reads as the design says", () => {
