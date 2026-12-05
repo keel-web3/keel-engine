@@ -11,6 +11,7 @@
     "./head-fit": "./src/head-fit.ts",
     "./motion-review": "./src/motion-review.ts",
     "./joints": "./src/joints.ts",
+    "./joint-limits": "./src/joint-limits.ts",
     "./authored-motion": "./src/authored-motion.ts",
     "./motion-inspect": "./src/motion-inspect.ts",
     "./motion-inspect-png": "./src/motion-inspect-png.ts",
