@@ -1,4 +1,4 @@
-// keel/surface-classes@1.1.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
+// keel/surface-classes@1.2.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
 // in use on keel-contact (bdc19e18) and SKYWAY 7650f125, so the recipe system reads exactly what the solver and the
 // gate read today (test/contact-classes.test.ts pins every one):
 //   layer-solver.ts DEFAULT_LAYER_RULES          -> allowance   (the solver pushes only beyond it)
@@ -8,13 +8,18 @@
 // shell: 2 / 10 mm) both numbers are kept, as allowance and tolerance; NOTES lists them as candidates for one law.
 //
 // Friction, priority, stiffness and settle do not change any reading yet (P5 uses them); they are first estimates.
+//
+// 1.2.0 (collision contract, pairing/recipes/COLLISION-CONTRACT.md, approved 2026-12-05): every law gains `behaviour`
+// (solid / soft / ignore) and the per-tier tolerance column `tierTolerance { hero, mid, far }`. No row sets them yet:
+// both are derived (classes.ts deriveBehaviour; mid / far = the pixel floor at SCREEN_TIERS), so no existing number
+// changes: seats, hair x seat, hair x skin and cloth are soft; * x rigid, skin x skin and floors solid; hair x hair ignore.
 
 import { defineClassTable, type FrozenClassTable } from "./classes.ts";
 
 const drape = (stickBelow: number, rest: number) => ({ mode: "drape" as const, stickBelow, rest });
 
 export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
-  id: "keel/surface-classes", version: "1.1.0",
+  id: "keel/surface-classes", version: "1.2.0",
   classes: [
     // a body's own surface
     { id: "skin", kind: "skin", compress: .003, priority: 50, friction: { static: .8, kinetic: .6 }, note: "bare skin, and a body proxy with no garment over it" },

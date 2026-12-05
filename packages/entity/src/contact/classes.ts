@@ -20,6 +20,7 @@
 // Plain arithmetic and Math.sqrt only (IEEE-exact): the same table resolves to the same bits everywhere.
 
 import { CLASS_TABLE, encode, sha256, toHex } from "@keel-engine/codec";
+import { SCREEN_TIERS, tierMinPx, type ScreenTier } from "@keel-engine/lod";
 
 export type ClassId = string;
 /** A class id or a pattern: "seat.foam", "fabric.*", "*". */
@@ -36,6 +37,20 @@ export interface ClothSettle {
   readonly rest: number;
 }
 export interface Friction { readonly static: number; readonly kinetic: number }
+/**
+ * 1.2.0 (collision contract §1). solid: never interpenetrate beyond the tier's tolerance (the resolver pushes out
+ * beyond the allowance). soft: may compress up to the allowance (phase rows apply); beyond it over-compression, beyond
+ * the tolerance a penetration. ignore: the pair is never generated (not compiled, checked or resolved).
+ */
+export type PairBehaviour = "solid" | "soft" | "ignore";
+export const PAIR_BEHAVIOURS: readonly PairBehaviour[] = ["solid", "soft", "ignore"];
+/** Collision tiers, finest first: the renderer's screen tiers (@keel-engine/lod SCREEN_TIERS). */
+export type Tier = ScreenTier;
+export interface TierTolerance { readonly hero: number; readonly mid: number; readonly far: number }
+/** Pixel floors (approved 2026-12-05): below this much of a picture pixel at a tier's smallest size, nothing is read. */
+export const PX_FLOOR: { readonly [t in Tier]: number } = Object.freeze({ hero: 0, mid: .5, far: 1 });
+/** The reference height the pixel floors are measured on (a person's stature, m). */
+export const REFERENCE_HEIGHT = 1.7;
 
 export interface SurfaceClass {
   readonly id: ClassId;
@@ -83,14 +98,21 @@ export interface ContactLaw {
   /** Held laws (phase rows for transients): the gate marks red only when the overlap stays above the allowance for
    *  longer than this, s; 0 = not held (red beyond the tolerance, as before). See heldVerdict(). */
   readonly hold: number;
+  /** 1.2.0: how the pair collides (derived from the two kinds when no row sets it: deriveBehaviour). */
+  readonly behaviour: PairBehaviour;
+  /** 1.2.0: the tolerance per collision tier. hero is `tolerance`; mid / far are a row's value or the pixel floor
+   *  max(tolerance, PX_FLOOR[t] * REFERENCE_HEIGHT / tierMinPx(t)). */
+  readonly tierTolerance: TierTolerance;
 }
 export type LawField = keyof ContactLaw;
-export const LAW_FIELDS: readonly LawField[] = ["allowance", "tolerance", "skin", "yieldA", "friction", "slide", "touch", "settle", "red", "hold"];
+export const LAW_FIELDS: readonly LawField[] = ["allowance", "tolerance", "skin", "yieldA", "friction", "slide", "touch", "settle", "red", "hold", "behaviour", "tierTolerance"];
+/** What a row (or an override) may set: any law field; of the tier column only mid / far (hero is the tolerance). */
+export type LawPatch = Partial<Omit<ContactLaw, "tierTolerance">> & { readonly tierTolerance?: { readonly mid?: number; readonly far?: number } };
 
 /** A row of the class-pair table: unordered (a, b). */
 export interface PairRule {
   readonly a: ClassGlob; readonly b: ClassGlob;
-  readonly law: Partial<ContactLaw>;
+  readonly law: LawPatch;
   /** Phase rows: the row applies only while the contact is in one of these phases ("transfer", "egress", "stand"),
    *  and then outranks every static row. Without it a row applies in every phase (as before phases existed). Phase
    *  rows are capped by the transient cap (transientCap), not the static one. */
@@ -189,6 +211,25 @@ export function transientCap(A: ResolvedClass, B: ResolvedClass, skinCompress: n
 export const MAX_HOLD = RED_SUSTAIN / 60;
 
 /**
+ * The behaviour of two classes when no row sets one (collision contract §1): a rigid side with no compliant side ->
+ * solid; any compliant or cloth side -> soft; strand x strand -> ignore; skin x skin -> solid; strand x skin -> soft.
+ */
+export function deriveBehaviour(A: Pick<ResolvedClass, "kind">, B: Pick<ResolvedClass, "kind">): PairBehaviour {
+  const has = (k: SurfaceKind) => A.kind === k || B.kind === k;
+  if (has("rigid") && !has("compliant")) return "solid";
+  if (has("compliant") || has("cloth")) return "soft";
+  if (A.kind === "strand" && B.kind === "strand") return "ignore";
+  if (A.kind === "skin" && B.kind === "skin") return "solid";
+  return "soft";
+}
+const gridLen = (x: number) => Math.round(x * 1e4) / 1e4;
+/** The pixel floor of a tier, m, on the 0.1 mm grid: PX_FLOOR[t] picture pixels of a REFERENCE_HEIGHT body at the
+ *  tier's smallest size (mid 5.3 mm at 160 px, far 13.3 mm at the 128 px LOD). */
+export function pixelFloor(tier: Tier, policy = SCREEN_TIERS): number {
+  return PX_FLOOR[tier] > 0 ? gridLen(PX_FLOOR[tier] * REFERENCE_HEIGHT / tierMinPx(tier, policy)) : 0;
+}
+
+/**
  * The gate's verdict on one contact's overlap series (m per tick, `hz` ticks per second) under a law.
  *   held law (hold > 0): red when the overlap stays above the allowance for longer than `hold`, or ever exceeds the
  *     allowance by more than red.depth (2 cm: a hold never hides a 2 cm+ defect); above the tolerance otherwise: amber;
@@ -232,7 +273,7 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringi
 /** The table's hashed form: codec canonical bytes (strict grids; `at` and notes out). */
 function recordOf(t: ClassTableInput) {
   const strip = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== "note" && k !== "at")) as T;
-  const law = (l: Partial<ContactLaw>) => strip({ ...l, ...(l.red ? { red: { depth: l.red.depth, sustainFrames: l.red.sustainFrames } } : {}) }) as never;
+  const law = (l: LawPatch) => strip({ ...l, ...(l.red ? { red: { depth: l.red.depth, sustainFrames: l.red.sustainFrames } } : {}), ...(l.tierTolerance ? { tierTolerance: strip({ ...l.tierTolerance }) } : {}) }) as never;
   return {
     id: t.id, version: t.version,
     classes: t.classes.map(c => strip({ ...c })) as never,
@@ -307,6 +348,8 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
   for (const r of pairs) {
     for (const p of [r.a, r.b]) if (normal(p) !== "*" && !byId.has(normal(p))) bad(`row ${r.a}×${r.b}: no class "${normal(p)}" (at ${r.at})`);
     if (r.during && (!r.during.length || r.during.some(p => !/^[a-z][a-z0-9-]*$/.test(p)))) bad(`row ${r.a}×${r.b}: during must list phase names (got ${JSON.stringify(r.during)}) (at ${r.at})`);
+    if (r.law.behaviour !== undefined && !PAIR_BEHAVIOURS.includes(r.law.behaviour)) bad(`row ${r.a}×${r.b}: behaviour "${r.law.behaviour}" is not one of ${PAIR_BEHAVIOURS.join(", ")} (at ${r.at})`);
+    if (r.law.tierTolerance && Object.keys(r.law.tierTolerance).some(k => k !== "mid" && k !== "far")) bad(`row ${r.a}×${r.b}: tierTolerance sets only mid / far (hero is the tolerance) (at ${r.at})`);
     if (r.law.hold !== undefined && !(r.law.hold >= 0 && r.law.hold <= MAX_HOLD + 1e-9)) bad(`row ${r.a}×${r.b}: hold ${r.law.hold} s is outside 0..${MAX_HOLD} s: a longer hold would hide a sustained defect (at ${r.at})`);
     if (r.law.red && (r.law.red.depth > RED_DEPTH || r.law.red.sustainFrames > RED_SUSTAIN))
       bad(`row ${r.a}×${r.b}: red ${r.law.red.depth * 100} cm / ${r.law.red.sustainFrames} frames is looser than ${RED_DEPTH * 100} cm / ${RED_SUSTAIN} frames: large corrections stay authoring defects (at ${r.at})`);
@@ -360,6 +403,8 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       settle: or("settle", () => (A.kind === "cloth" || A.kind === "strand" ? A.settle : undefined) ?? (B.kind === "cloth" || B.kind === "strand" ? B.settle : undefined)),
       red: or("red", () => ({ depth: RED_DEPTH, sustainFrames: RED_SUSTAIN })),
       hold: or("hold", () => 0),
+      behaviour: or("behaviour", () => deriveBehaviour(A, B)),
+      tierTolerance: { hero: 0, mid: 0, far: 0 },
     };
     // Caps: a ROW past its cap is an error (it would hide a defect); a DERIVED value past it (two soft classes' gives
     // summed) is held to the cap.
@@ -374,6 +419,22 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
     const where = phase !== undefined ? ` during ${phase}` : "";
     if (law.allowance > capA + eps) bad(`${a}×${b}${where}: allowance ${(law.allowance * 1000).toFixed(1)} mm is past the ${A.kind}×${B.kind} cap ${(capA * 1000).toFixed(1)} mm: an override or row may not hide a defect (at ${from.allowance?.at})`);
     if (law.tolerance > capT + eps) bad(`${a}×${b}${where}: tolerance ${(law.tolerance * 1000).toFixed(1)} mm is past the ${A.kind}×${B.kind} cap ${(capT * 1000).toFixed(1)} mm (at ${from.tolerance?.at})`);
+    // The tier column (1.2.0): hero is the tolerance; mid / far a row's value or the pixel floor. Monotone (a coarser
+    // tier never reads tighter), and an authored value may loosen at most to the larger of the tolerance cap and the
+    // tier's pixel floor (an override cannot hide a defect the tier can see).
+    {
+      const row = pick("tierTolerance" as LawField) as unknown as { mid?: number; far?: number } | undefined;
+      if (!row) from.tierTolerance = derived();
+      const mid = row?.mid ?? Math.max(law.tolerance, pixelFloor("mid"));
+      const far = row?.far ?? Math.max(mid, law.tolerance, pixelFloor("far"));
+      for (const [t, v] of [["mid", mid], ["far", far]] as const) {
+        if (v < law.tolerance - eps) bad(`${a}×${b}${where}: tierTolerance.${t} ${(v * 1000).toFixed(1)} mm is tighter than the hero tolerance ${(law.tolerance * 1000).toFixed(1)} mm (at ${from.tierTolerance?.at})`);
+        const cap = Math.max(capT, law.tolerance, pixelFloor(t));
+        if (v > cap + eps) bad(`${a}×${b}${where}: tierTolerance.${t} ${(v * 1000).toFixed(1)} mm is past its cap ${(cap * 1000).toFixed(1)} mm (at ${from.tierTolerance?.at})`);
+      }
+      if (far < mid - eps) bad(`${a}×${b}${where}: tierTolerance far ${(far * 1000).toFixed(1)} mm is tighter than mid ${(mid * 1000).toFixed(1)} mm (at ${from.tierTolerance?.at})`);
+      (law as { tierTolerance: TierTolerance }).tierTolerance = { hero: law.tolerance, mid, far };
+    }
     const name = from.allowance?.layer === "global" ? from.allowance.id.split(" ").slice(1).join(" ") : "derived";
     const out: ResolvedLaw = freezeDeep({ ...law, a, b, name, from });
     cache.set(key, out);

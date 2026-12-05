@@ -29,11 +29,13 @@
     "./body-diagnostics": "./src/body-diagnostics.ts",
     "./contact/classes": "./src/contact/classes.ts",
     "./contact/table": "./src/contact/table.ts",
-    "./contact/types": "./src/contact/types.ts"
+    "./contact/types": "./src/contact/types.ts",
+    "./contact/collision": "./src/contact/collision.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
     "@keel-engine/core": "workspace:*",
+    "@keel-engine/lod": "workspace:*",
     "@keel-engine/scene": "workspace:*",
     "@keel-engine/runtime": "workspace:*"
   }

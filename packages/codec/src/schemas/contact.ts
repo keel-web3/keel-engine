@@ -6,7 +6,7 @@
 // Lengths are 0.1 mm on a strict grid (an off-grid value throws: what is hashed is what was written), friction and
 // shares are thousandths. Structural types only: the codec imports no engine package.
 
-import { alt, array, dyn, enumOf, fixed, map, named, num, optional, ref, string, struct, tuple, uint, union, varuint } from "../schema.ts";
+import { alt, array, dyn, enumOf, fixed, map, named, nullable, num, optional, ref, string, struct, tuple, uint, union, varuint } from "../schema.ts";
 import type { Infer } from "../schema.ts";
 
 /** 0..0.5 m to 0.1 mm, strict: allowances, skins, thickness, tolerances. */
@@ -52,6 +52,10 @@ export const CONTACT_LAW_PATCH = struct({
   red: optional(struct({ depth: contactLength, sustainFrames: varuint() })),
   /** Held rows: red only when the overlap stays above the allowance longer than this, s (at most 0.5 s). */
   hold: optional(fixed(0, .5, .001, { off: "strict" })),
+  /** 1.2.0 (collision contract): solid / soft / ignore. */
+  behaviour: optional(enumOf(["solid", "soft", "ignore"])),
+  /** 1.2.0: the per-tier tolerance column (hero is the tolerance; a row sets mid / far). */
+  tierTolerance: optional(struct({ mid: optional(contactLength), far: optional(contactLength) })),
 }, { open: true });
 
 /** A row of the class-pair table: unordered (a, b), class ids or globs ("fabric.*", "*"). */
@@ -121,3 +125,82 @@ export const CONTACT_INSTANCE = named("keel/contact-instance", struct({
 
 export type ContactTypeRecord = Infer<typeof CONTACT_TYPE>;
 export type ContactInstanceRecord = Infer<typeof CONTACT_INSTANCE>;
+
+/* ------------------------------------------------------------------ the collision contract (1.2.0, approved 2026-12-05) */
+// pairing/recipes/COLLISION-CONTRACT.md: tiers, pins, overrides, proxy chains, the compiled world's hash (Hc), and the
+// checker's events and report. Field order in every struct below IS the serialisation order.
+
+export const COLLISION_TIER = enumOf(["hero", "mid", "far"]);
+const PairSel = struct({ a: string(), b: string() });
+
+/** A collision proxy's shape (bone-relative positions at 10 µm). */
+export const PROXY_SHAPE = union("kind", {
+  sphere: struct({ bone: string(), center: C3, radius: contactCoord }),
+  capsule: struct({ a: struct({ bone: string(), at: C3 }), b: struct({ bone: string(), at: C3 }), radius: contactCoord }),
+  box: struct({ bone: string(), center: C3, half: C3, round: optional(contactCoord) }),
+  sdf: struct({ region: string(), bones: array(string()) }),
+  footprint: struct({ bone: string(), polygon: array(tuple([contactCoord, contactCoord])) }),
+  layer: struct({ layer: string() }),
+}, { capacity: 8 });
+export const COLLISION_PROXY = struct({
+  id: string(), layer: string(), class: string(), shape: PROXY_SHAPE,
+  covers: optional(array(string())), rigidGroup: optional(string()),
+});
+/** One object type's proxy chain (ContactType.collision): a proxy set per tier, and the hero proxies dropped coarser. */
+export const PROXY_CHAIN = named("keel/collision-proxies", struct({
+  hero: array(COLLISION_PROXY), mid: array(COLLISION_PROXY), far: array(COLLISION_PROXY),
+  dropped: optional(map(string(), string())),
+}), { doc: "A type's collision proxies per tier (hero / mid / far) and the hero proxies dropped at coarser tiers." });
+
+/** A tier pin: named recipe data forcing, flooring or capping a tier. */
+export const TIER_PIN = struct({
+  id: string(), mode: enumOf(["force", "floor", "cap"]), tier: COLLISION_TIER,
+  scope: union("kind", {
+    object: struct({ object: string() }),
+    pair: struct({ a: string(), b: string() }),
+    action: struct({ action: string(), pair: optional(PairSel) }),
+    shot: struct({ shot: string(), pair: optional(PairSel) }),
+  }),
+  during: optional(array(string())), reason: string(),
+});
+/** A named, logged override of the class-pair law for one type or one combo of types. */
+export const CONTACT_OVERRIDE = struct({
+  id: string(),
+  scope: union("kind", { type: struct({ type: string() }), combo: struct({ types: tuple([string(), string()]) }) }),
+  a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), reason: string(),
+});
+/** What Hc hashes: the table, every object's instance hash, the overrides and the pins (file:line never). */
+export const CONTACT_WORLD = named("keel/contact-world", struct({
+  table: string(), tableHash: string(),
+  objects: array(struct({ object: string(), hash: string(), proxies: optional(string()) })),
+  overrides: array(CONTACT_OVERRIDE), pins: array(TIER_PIN),
+  policy: struct({ heroPx: varuint(), midPx: varuint(), farPx: varuint(), lodToTier: array(COLLISION_TIER) }),
+}), { doc: "The compiled contact world's identity (Hc): table + instances + overrides + pins + tier policy." });
+
+/** A signed length on the 0.1 mm grid (depths, gaps, limits), ±10 m. */
+export const collisionLength = fixed(-10, 10, 0.0001);
+export const EVENT_SIDE = struct({ object: string(), layer: string(), proxy: string(), covers: array(string()), class: string() });
+export const COLLISION_EVENT = struct({
+  kind: enumOf(["tunnel", "penetration", "over-compression", "missed-contact"]),
+  tier: COLLISION_TIER,
+  pin: optional(string()),
+  a: EVENT_SIDE, b: EVENT_SIDE,
+  ticks: tuple([varuint(), varuint()]),
+  worst: struct({ tick: varuint(), value: collisionLength, point: C3 }),
+  limit: collisionLength,
+  behaviour: enumOf(["solid", "soft", "ignore"]),
+  rule: union("kind", {
+    table: struct({ table: string(), row: string(), at: string() }),
+    override: struct({ id: string(), at: string() }),
+    obligation: struct({ id: string(), at: string() }),
+  }),
+  action: nullable(struct({ id: string(), at: string() })),
+  sweep: optional(struct({ from: varuint(), to: varuint(), toi: fixed(0, 1, 0.0001) })),
+});
+/** The checker's report: deterministic bytes (events sorted; hash over everything else). */
+export const COLLISION_REPORT = named("keel/collision-report", struct({
+  contactHash: string(), take: string(), hz: varuint(), tiersRun: array(COLLISION_TIER), events: array(COLLISION_EVENT),
+}), { doc: "A collision checker report: Hc, the take, the tiers run, and the sorted events." });
+
+export type CollisionEventRecord = Infer<typeof COLLISION_EVENT>;
+export type CollisionReportRecord = Infer<typeof COLLISION_REPORT>;

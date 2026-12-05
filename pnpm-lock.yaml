@@ -347,6 +347,9 @@ importers:
       '@keel-engine/core':
         specifier: workspace:*
         version: link:../core
+      '@keel-engine/lod':
+        specifier: workspace:*
+        version: link:../lod
       '@keel-engine/runtime':
         specifier: workspace:*
         version: link:../runtime

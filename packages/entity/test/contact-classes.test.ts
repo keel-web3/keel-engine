@@ -120,11 +120,13 @@ test("codec: the table round-trips; the hash is stable, ignores notes and file:l
 
 /* ------------------------------------------------------------------ the engine table, and parity with today's numbers */
 
-test("keel/surface-classes@1.1.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
+test("keel/surface-classes@1.2.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
   assert.equal(SURFACE_CLASSES.id, "keel/surface-classes");
-  assert.equal(SURFACE_CLASSES.version, "1.1.0");
-  assert.equal(SURFACE_CLASSES.hash, "b6006352d52d2bf5");
-  assert.equal(SURFACE_CLASSES.at, "packages/entity/src/contact/table.ts:16");
+  assert.equal(SURFACE_CLASSES.version, "1.2.0");
+  // 1.2.0 adds the behaviour / tierTolerance law fields to the codec (both optional, no row sets them); the 1.1.0 rows
+  // are unchanged, so only the version and the codec layout move the hash (1.1.0 was b6006352d52d2bf5).
+  assert.equal(SURFACE_CLASSES.hash, "0c429a8d0607e49e");
+  assert.equal(SURFACE_CLASSES.at, "packages/entity/src/contact/table.ts:21");
   assert.equal(SURFACE_CLASSES.classOf({ material: "glass" }), "glass");
   assert.equal(SURFACE_CLASSES.classOf({ role: "cloth" }), "fabric");
   assert.equal(SURFACE_CLASSES.classOf({ material: "unobtainium", role: "skin" }), "skin");
