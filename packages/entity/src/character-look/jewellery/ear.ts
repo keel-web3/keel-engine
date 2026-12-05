@@ -392,10 +392,13 @@ const TILT_MAX = 0.26;
  * outside the shell (skin, and the outer layers beyond it). Deterministic grid search with a local refinement.
  * gravity: unit vector in head space (down).
  */
-export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0]): HoopState {
-  const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2;
+/** Where along the ring (rad from the hole) the wire has left the tissue: the half thickness of the lobe plus the wire and a margin. */
+export const channelAngle = (spec: EarringSpec, thick: number): number => Math.min(1.2, (thick / 2 + spec.gauge + 0.0008) / (spec.size / 2 + spec.gauge / 2));
+
+export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0], thick = 0.004): HoopState {
+  const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2, th0 = channelAngle(spec, thick);
   const gl: V3 = [dot(gravity, f.x), dot(gravity, f.y), dot(gravity, f.z)];   // gravity in item space
-  const ths = Array.from({ length: 24 }, (_, i) => 0.35 + (i / 23) * (Math.PI * 2 - 0.7));   // along the ring away from the hole
+  const ths = Array.from({ length: 24 }, (_, i) => th0 + (i / 23) * (Math.PI * 2 - 2 * th0));   // along the ring away from the hole
   // (the contract: `outer` is never above `skin`, the outer shell being the skin inflated by the clothing, so the one
   // outer query bounds both; it is also the cost, because each query samples the head, neck and trunk fields)
   const clear = (phi: number, tilt: readonly [number, number], stopBelow = -Infinity): number => {
@@ -436,12 +439,12 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
 export class HoopSim {
   phi: number; vel = 0;
   lo = -1.5; hi = 1.5;
-  constructor(readonly spec: EarringSpec, readonly frame: Frame, readonly rest: HoopState, private shell: EarShell) { this.phi = rest.phi; this.limits(); }
+  constructor(readonly spec: EarringSpec, readonly frame: Frame, readonly rest: HoopState, private shell: EarShell, private thick = 0.004) { this.phi = rest.phi; this.limits(); }
   private get Rc() { return this.spec.size / 2 + this.spec.gauge / 2; }
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
   limits(): void {
     const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, ok = (phi: number) => {
-      for (let k = 0; k < 14; k++) { const th = 0.35 + (k / 13) * (Math.PI * 2 - 0.7); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); if (this.shell.outer(q) - r < -0.0002) return false; }
+      const th0 = channelAngle(this.spec, this.thick); for (let k = 0; k < 14; k++) { const th = th0 + (k / 13) * (Math.PI * 2 - 2 * th0); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); if (this.shell.outer(q) - r < -0.0002) return false; }
       return true;
     };
     let lo = this.rest.phi, hi = this.rest.phi;
@@ -546,6 +549,7 @@ function freeVertices(b: BuiltEar, m: MeshArrays, rotate?: (p: V3) => V3): V3[] 
   for (let i = 0; i < m.pos.length; i += 3) {
     let p: V3 = [m.pos[i]!, m.pos[i + 1]!, m.pos[i + 2]!];
     if (Math.hypot(p[0], p[1]) < 0.0034 && p[2] < t / 2 + 0.0004) continue;   // (post, back and the stud's seat)
+    if (rotate && Math.hypot(p[0], p[1], p[2]) < t / 2 + 2 * (b.piercing.item as EarringSpec).gauge + 0.0008) continue;   // (a hoop's wire inside its channel)
     if (rotate) p = rotate(p);
     out.push(toWorld(b.site.frame, p));
   }

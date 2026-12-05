@@ -4,7 +4,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPoint,
-  resolveSite, seedEarJewellery, solveHoop, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
+  resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
 } from "../src/character-look/jewellery/index.ts";
 
 // A plain head: an ellipsoid, a neck column under it and a shoulder line with a jacket collar standing 1 cm off the neck.
@@ -94,7 +94,7 @@ test("a hoop hangs from its hole and stops against the neck, the jaw and the col
   assert.ok(h.valid, "a statement hoop finds a pose clear of the shell");
   // every point of the ring is outside the skin and the outer shell at its rest
   const Rc = huge.size / 2 + huge.gauge / 2;
-  for (let k = 0; k < 40; k++) { const q = toWorld(st.frame, hoopPoint(Rc, 0.35 + (k / 39) * (Math.PI * 2 - 0.7), h.phi, h.tilt)); assert.ok(skin(q) - 0.0008 >= -0.0004 && outer(q) - 0.0008 >= -0.0004, `k ${k}`); }
+  for (let k = 0; k < 40; k++) { const q = toWorld(st.frame, hoopPoint(Rc, channelAngle(huge, 0.004) + (k / 39) * (Math.PI * 2 - 2 * channelAngle(huge, 0.004)), h.phi, h.tilt)); assert.ok(skin(q) - 0.0008 >= -0.0004 && outer(q) - 0.0008 >= -0.0004, `k ${k}`); }
   // a hoop too big for the space between the lobe and the shoulder swings out (a lean away from the neck), never straight down through it
   const straight = [0, 0].map(() => 0);
   void straight;
