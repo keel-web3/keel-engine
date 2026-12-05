@@ -362,7 +362,18 @@ export interface ContactObligation {
   readonly settle?: number;
   /** The tiers it binds at (default: obligationTiers). */
   readonly tiers?: readonly Tier[];
+  /** The unverified class fields its gap bound was computed from (the sit solve's sink read skin.glute halfPressure
+   *  ...): the checker copies them onto the event as `unverifiedClass`, so the verdict is amber, never silent. */
+  readonly gapSource?: readonly ClassFieldRef[];
   readonly at?: string;
+}
+/** A class value field (SurfaceClass.unverified names it): { class: "skin.glute", field: "halfPressure" }. */
+export interface ClassFieldRef { readonly class: ClassId; readonly field: string }
+/** Class field refs in canonical order (class, then field), distinct; throws on an empty or repeated list. */
+export function classFieldRefs(refs: readonly ClassFieldRef[], where: string): readonly ClassFieldRef[] {
+  const keys = refs.map(r => `${r.class}\u0000${r.field}`);
+  if (!refs.length || new Set(keys).size !== keys.length || refs.some(r => !r.class || !r.field)) bad(`${where}: ${JSON.stringify(refs)} must list distinct { class, field } refs`);
+  return refs.map(r => ({ class: r.class, field: r.field })).sort((x, y) => cmp(x.class, y.class) || cmp(x.field, y.field));
 }
 export interface ActionContract {
   readonly id: string;
@@ -460,6 +471,7 @@ export function defineAction(c: Omit<ActionContract, "at"> & { readonly at?: str
     if ("ticks" in o.span) { const [t0, t1] = o.span.ticks; if (!(Number.isInteger(t0) && Number.isInteger(t1) && t0 >= 0 && t1 >= t0)) bad(`${w}: span ticks [${t0}, ${t1}] must be whole, from 0, in order`); }
     else if (!o.span.during.length || o.span.during.some(p => !/^[a-z][a-z0-9-]*$/.test(p))) bad(`${w}: span.during must list phase names`);
     if (o.tiers && (!o.tiers.length || o.tiers.some(t => !isTier(t)))) bad(`${w}: tiers must list ${TIERS.join(", ")}`);
+    if (o.gapSource) classFieldRefs(o.gapSource, `${w}: gapSource`);
   }
   const pins = validatePins(c.pins ?? [], where);
   for (const p of pins) if (p.scope.kind === "action" && p.scope.action !== c.id) bad(`action ${c.id}: pin ${p.id} is scoped to action ${p.scope.action}`);
@@ -565,12 +577,15 @@ export interface CollisionEvent {
    *  (ResolvedLaw.unverified). An event carrying it is amber wherever shown, whatever its kind; the list is the source
    *  note. Sorted in LAW_FIELDS order, never empty. Report layout @4. */
   readonly unverified?: readonly LawField[];
+  /** The unverified CLASS fields behind the event's bound (its obligation's gapSource). Amber like `unverified`;
+   *  sorted by class then field, never empty. Report layout @5. */
+  readonly unverifiedClass?: readonly ClassFieldRef[];
   readonly action: { readonly id: string; readonly at: string } | null;
   readonly sweep?: { readonly from: number; readonly to: number; readonly toi: number };
 }
 export interface CollisionReport {
-  /** @1 unless an event needs a later layout (@2: awaiting-dent; @3: also; @4: unverified); old reports keep their bytes. */
-  readonly schema: "keel/collision-report@1" | "keel/collision-report@2" | "keel/collision-report@3" | "keel/collision-report@4";
+  /** @1 unless an event needs a later layout (@2: awaiting-dent; @3: also; @4: unverified; @5: unverifiedClass); old reports keep their bytes. */
+  readonly schema: "keel/collision-report@1" | "keel/collision-report@2" | "keel/collision-report@3" | "keel/collision-report@4" | "keel/collision-report@5";
   readonly contactHash: string;
   readonly take: string;
   readonly hz: 120;
@@ -604,6 +619,7 @@ export function canonicalEvent(e: CollisionEvent): CollisionEvent {
     a: side(a), b: side(b), ticks: [e.ticks[0], e.ticks[1]],
     worst: { tick: e.worst.tick, value: q4(e.worst.value), point: [q5(e.worst.point[0]), q5(e.worst.point[1]), q5(e.worst.point[2])] },
     limit: q4(e.limit), behaviour: e.behaviour, rule, ...(e.also ? { also: ruleOf(e.also) } : {}), ...(unverified ? { unverified } : {}),
+    ...(e.unverifiedClass ? { unverifiedClass: classFieldRefs(e.unverifiedClass, "event unverifiedClass") } : {}),
     action: e.action ? { id: e.action.id, at: e.action.at } : null,
     ...(e.sweep ? { sweep: { from: e.sweep.from, to: e.sweep.to, toi: q4(e.sweep.toi) } } : {}),
   };
@@ -630,7 +646,7 @@ export function collisionReportLayout(r: Pick<CollisionReport, "events">): (type
 }
 /** The report's canonical bytes (codec keel/collision-report; the hash field is not part of them). */
 export function encodeCollisionReport(r: Pick<CollisionReport, "contactHash" | "take" | "hz" | "tiersRun" | "events">): Uint8Array {
-  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[3]["schema"], reportRecord(r) as never);
+  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[4]["schema"], reportRecord(r) as never);
 }
 /** The report as JSON: the codec record with keys in schema order, then the hash. Byte-identical for equal reports. */
 export function collisionReportJson(r: CollisionReport): string {
