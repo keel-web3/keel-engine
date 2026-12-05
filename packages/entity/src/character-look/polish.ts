@@ -74,9 +74,10 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
   // (the edge wears in a ragged band whose depth grows with chip; a flake or two off the body only when badly chipped)
   // (a chip is a few smooth scallops, not a torn sawtooth: low-frequency noise only on the edge line)
   float chipN = vn3(p * 1400.0) * 0.7 + vn3(p * 4200.0) * 0.3;
-  float edgeN = vn3(p * 700.0) * 0.75 + vn3(p * 1500.0) * 0.25;
-  float edge = 1.0 - uNailLook.w * 0.45 + (edgeN - 0.5) * 0.16;
-  float chipped = uNailLook.w > 0.0 ? max(step(edge, u), step(chipN, uNailLook.w * 0.22 - 0.06)) : 0.0;
+  float edgeN = vn3(p * 600.0);   // (one low octave: smooth scallops, no aliased break points at 128 px)
+  float edge = 1.0 - uNailLook.w * 0.3 + (edgeN - 0.5) * 0.3;   // (patchy wear along the tip: deeper in a scallop or two, intact between)
+  // (a soft worn edge line, not a hard sticker cut: the lacquer thins over ~2% of the plate)
+  float chipped = uNailLook.w > 0.0 ? max(smoothstep(edge - 0.04, edge + 0.04, u), smoothstep(chipN - 0.03, chipN + 0.03, uNailLook.w * 0.22 - 0.06)) : 0.0;
   float lac = kind < 0.5 ? 0.0 : (kind < 1.5 ? 0.15 : 1.0);
   lac *= 1.0 - chipped;
   // (the polish starts just past the cuticle: a hairline of bare plate, the lunula's edge, shows under it)
@@ -89,7 +90,9 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
   }
   vec3 a = mix(bed, c, lac);
   // (where it chipped, the plate under the lacquer: a dulled, stained ivory, not a bright notch)
-  a = mix(a, bed * 0.72, chipped * smoothstep(0.35, 0.85, free) * step(1.5, kind));
+  a = mix(a, bed * vec3(0.78, 0.70, 0.64), chipped * smoothstep(0.35, 0.85, free) * step(1.5, kind));   // (a warm, plate-coloured worn tip)
+  // (a worn chip keeps a stain of the lacquer in the plate's grain: dark polish leaves a dull, darkened plate, not a bright rim)
+  a = mix(a, mix(a, c, 0.15) * 0.92, chipped * step(1.5, kind) * step(kind, 5.5));
   // glitter: sparse flakes in their own colour, each catching the light at its own angle
   float gl = 0.0;
   if (uNailLook.z > 0.0) {
@@ -98,7 +101,7 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
     gl = step(1.0 - uNailLook.z * 0.6, hh) * lac;
     a = mix(a, uNailGlitC * 0.6, gl * 0.7);
   }
-  pol = vec3(lac * uNailGloss + (1.0 - lac) * 0.35, uNailLook.y * lac, gl);
+  pol = vec3(lac * uNailGloss + (1.0 - lac) * mix(0.35, 0.18, chipped * step(1.5, kind)), uNailLook.y * lac, gl);   // (a chip is matte: no rim highlight)
   return a;
 }
 `;
