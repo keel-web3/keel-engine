@@ -464,12 +464,15 @@ export interface CollisionEvent {
   readonly limit: number;
   readonly behaviour: PairBehaviour;
   readonly rule: CollisionRule;
+  /** One event per cause (ruling 2026-12-05): the secondary rule the same depth breaks (the pair's table / override
+   *  rule under an obligation's event). Report layout @3. */
+  readonly also?: CollisionRule;
   readonly action: { readonly id: string; readonly at: string } | null;
   readonly sweep?: { readonly from: number; readonly to: number; readonly toi: number };
 }
 export interface CollisionReport {
-  /** @1 unless an event needs a later layout (@2: awaiting-dent); old reports keep their bytes. */
-  readonly schema: "keel/collision-report@1" | "keel/collision-report@2";
+  /** @1 unless an event needs a later layout (@2: awaiting-dent; @3: also); old reports keep their bytes. */
+  readonly schema: "keel/collision-report@1" | "keel/collision-report@2" | "keel/collision-report@3";
   readonly contactHash: string;
   readonly take: string;
   readonly hz: 120;
@@ -493,12 +496,13 @@ export function canonicalEvent(e: CollisionEvent): CollisionEvent {
   const side = (s: EventSide): EventSide => ({ object: s.object, layer: s.layer, proxy: s.proxy, covers: [...s.covers].sort(), class: s.class });
   const [a, b] = sideKey(e.a) <= sideKey(e.b) ? [e.a, e.b] : [e.b, e.a];
   if (!(Number.isInteger(e.ticks[0]) && Number.isInteger(e.ticks[1]) && e.ticks[0] >= 0 && e.ticks[1] >= e.ticks[0])) bad(`event ticks [${e.ticks}] must be whole, from 0, in order`);
-  const rule: CollisionRule = e.rule.kind === "table" ? { kind: "table", table: e.rule.table, row: e.rule.row, at: e.rule.at } : { kind: e.rule.kind, id: e.rule.id, at: e.rule.at };
+  const ruleOf = (r: CollisionRule): CollisionRule => r.kind === "table" ? { kind: "table", table: r.table, row: r.row, at: r.at } : { kind: r.kind, id: r.id, at: r.at };
+  const rule = ruleOf(e.rule);
   return {
     kind: e.kind, tier: e.tier, ...(e.pin !== undefined ? { pin: e.pin } : {}),
     a: side(a), b: side(b), ticks: [e.ticks[0], e.ticks[1]],
     worst: { tick: e.worst.tick, value: q4(e.worst.value), point: [q5(e.worst.point[0]), q5(e.worst.point[1]), q5(e.worst.point[2])] },
-    limit: q4(e.limit), behaviour: e.behaviour, rule,
+    limit: q4(e.limit), behaviour: e.behaviour, rule, ...(e.also ? { also: ruleOf(e.also) } : {}),
     action: e.action ? { id: e.action.id, at: e.action.at } : null,
     ...(e.sweep ? { sweep: { from: e.sweep.from, to: e.sweep.to, toi: q4(e.sweep.toi) } } : {}),
   };
@@ -518,12 +522,14 @@ export function collisionReport(o: { readonly contactHash: string; readonly take
 /** The oldest report layout that holds these events. */
 export function collisionReportLayout(r: Pick<CollisionReport, "events">): (typeof COLLISION_REPORT_LAYOUTS)[number] {
   let i = COLLISION_REPORT_LAYOUTS.length - 1;
-  while (i > 0 && !r.events.some(e => (COLLISION_REPORT_LAYOUTS[i]!.kinds as readonly string[]).includes(e.kind))) i--;
+  const uses = (L: (typeof COLLISION_REPORT_LAYOUTS)[number]) => r.events.some(e =>
+    (L.kinds as readonly string[]).includes(e.kind) || (L.fields as readonly string[]).some(f => (e as unknown as Record<string, unknown>)[f] !== undefined));
+  while (i > 0 && !uses(COLLISION_REPORT_LAYOUTS[i]!)) i--;
   return COLLISION_REPORT_LAYOUTS[i]!;
 }
 /** The report's canonical bytes (codec keel/collision-report; the hash field is not part of them). */
 export function encodeCollisionReport(r: Pick<CollisionReport, "contactHash" | "take" | "hz" | "tiersRun" | "events">): Uint8Array {
-  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[1]["schema"], reportRecord(r) as never);
+  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[2]["schema"], reportRecord(r) as never);
 }
 /** The report as JSON: the codec record with keys in schema order, then the hash. Byte-identical for equal reports. */
 export function collisionReportJson(r: CollisionReport): string {
