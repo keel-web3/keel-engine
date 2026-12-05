@@ -17,11 +17,11 @@
 //
 // Derive ops are plain arithmetic over the type's own triangles (no transcendental Math): deterministic everywhere.
 
-import { CONTACT_INSTANCE, CONTACT_TYPE, PROXY_CHAIN, encode, sha256, toHex } from "@keel-engine/codec";
+import { CONTACT_INSTANCE, CONTACT_TYPE, encode, sha256, toHex } from "@keel-engine/codec";
 import { freezeBoundarySet, placeBoundarySet, type BoundaryLayer, type Mat4, type PlacedLayer, type BoundarySet, type FrozenBoundarySet, type Prim, type ProxySpec, type V3 } from "../layer-solver.ts";
 import { ContactFreezeError, callerLine, type ClassId, type FrozenClassTable } from "./classes.ts";
 import { SURFACE_CLASSES } from "./table.ts";
-import { proxyChainRecord, validateProxyChain, type ProxyChain } from "./collision.ts";
+import { encodeProxyChain, validateProxyChain, type ProxyChain } from "./collision.ts";
 
 /* ------------------------------------------------------------------ types */
 
@@ -240,7 +240,7 @@ export function contactTypeHash(def: ContactType): string {
   const bytes = encode(CONTACT_TYPE, rec as never);
   if (!def.collision) return hashOf(bytes);
   // A declared proxy chain joins Ht (a type without one hashes exactly as before 1.2.0).
-  const chain = encode(PROXY_CHAIN, proxyChainRecord(def.collision) as never), both = new Uint8Array(bytes.length + chain.length);
+  const chain = encodeProxyChain(def.collision), both = new Uint8Array(bytes.length + chain.length);
   both.set(bytes); both.set(chain, bytes.length);
   return hashOf(both);
 }
