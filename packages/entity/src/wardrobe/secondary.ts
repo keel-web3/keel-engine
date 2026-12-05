@@ -16,6 +16,8 @@ export interface SecondaryOptions {
   reach?: number;
   /** Damping ratio (default 0.22). */
   zeta?: number;
+  /** Rib bands (cuffs, hem band, collar) hold their shape on the body: they do not swing (default true). */
+  ribHolds?: boolean;
   /** Air drag acceleration (m/s^2) on a fully free vertex, in the bind frame (e.g. walking forward: [0, 0, -0.8]). */
   wind?: V3;
 }
@@ -26,6 +28,8 @@ export function secondaryFor(shell: Shell, o: SecondaryOptions = {}): Secondary 
   for (let i = 0; i < shell.vertices; i++) {
     const fd = shell.cloth[i * 4 + 1]!;
     if (fd >= reach) continue;
+    // a rib cuff or band is knitted to grip: it stays snug on the wrist / waist / neck instead of flaring
+    if ((o.ribHolds ?? true) && shell.cloth[i * 4 + 2]! === 1) continue;
     const u = (reach - fd) / (reach - 1.5);
     const w = u >= 1 ? 1 : u * u * (3 - 2 * u);
     ids.push(i); wts.push(w);
