@@ -31,7 +31,7 @@ export function facePack(Fc: Mod, samples = 60): Pack {
     "skin.marks.scars": { type: { kind: "json", shape: "[{ x, y, angle, length, width }]" }, description: "scars on the face", vis128: "medium", tier: "core", node: "skin.marks", stage: "skin.marks" },
   };
   for (const [f, r] of Object.entries(Fc.FIELD_RANGES as Record<string, { sd: number; lo: number; hi: number; unit: string; what: string }>))
-    META[`face.var.${f}`] = { type: { kind: "number", lo: r.lo, hi: r.hi, unit: r.unit }, scale: { kind: "linear", jnd: r.sd / 2 }, description: `${r.what}. 0 = the base head; one SD = ${r.sd} ${r.unit}; + is more.`, vis128: VIS_HIGH.has(f) ? "high" : "medium", tier: "core", node: REGION[f] ?? "face.shape", default: { any: { kind: "normal", mean: 0, sd: r.sd } } };
+    META[`face.var.${f}`] = { type: { kind: "number", lo: r.lo, hi: r.hi, unit: r.unit }, scale: { kind: "linear", jnd: r.sd / 2 }, description: `${r.what}. 0 = the base head; one SD = ${r.sd}${r.unit && !/^[0-9.]+\.\.[0-9.]+$/.test(r.unit) ? " " + r.unit : ""} (to think in SD: value = z x ${r.sd}; most faces lie within z -2..+2); + is more.`, vis128: VIS_HIGH.has(f) ? "high" : "medium", tier: "core", node: REGION[f] ?? "face.shape", default: { any: { kind: "normal", mean: 0, sd: r.sd } } };
   for (const k of ["acne", "flush", "vitiligo", "pores", "ageSpots", "stubble"]) META[`skin.marks.${k}`] = { type: { kind: "number", lo: 0, hi: 2, unit: "" }, description: `skin ${k} strength`, vis128: k === "vitiligo" || k === "stubble" ? "medium" : "low", tier: k === "pores" ? "detail" : "core", node: "skin.marks", stage: "skin.marks" };
   const faces: unknown[] = [Fc.HER_FACE, Fc.HIM_FACE], skins: unknown[] = [Fc.HER_SKIN, Fc.HIM_SKIN];
   for (let i = 0; i < samples; i++) { const fr = i % 2 ? "m" : "f"; const f = Fc.faceOf(i, { frame: fr }); faces.push(f); skins.push(Fc.skinOf(i, { frame: fr, face: f })); }
@@ -55,6 +55,24 @@ export function facePack(Fc: Mod, samples = 60): Pack {
   R.push(recipe("skin.marks", "freckles-face", O, "freckles over the whole face", { "skin.marks.freckles": { density: 0.8, spread: "face" } }, { features: ["freckles everywhere on the face"] }));
   R.push(recipe("skin.marks", "beauty-mark-lip", O, "a beauty mark above the lip", { "skin.marks.moles": [{ x: 0.016, y: -0.03, size: 0.0012, dark: 0.85, raised: 0 }] }, { features: ["a dark mark above the upper lip"], open: ["skin.marks.moles"] }));
   R.push(recipe("skin.marks", "clear", O, "clear skin, no marks", { "skin.marks.freckles": { density: 0, spread: "nose-cheeks" }, "skin.marks.moles": [], "skin.marks.scars": [], "skin.marks.acne": 0 }, { features: ["no visible marks"] }));
+  // named feature shapes (portrait classification, commissions): each fixes its defining fields at z x SD; rarity 0, the
+  // seeded face is the generator's own draw
+  const FEATURES: Record<string, Record<string, [string, Record<string, number>]>> = {
+    "face.eyes": { "almond-upturned": ["almond eyes, outer corners lifted", { canthalTilt: 1.5 }], "round-large": ["large round open eyes, visible lid crease", { eyeSize: 1.5, creaseHeight: 0.8 }], hooded: ["hooded lids: the fold covers the crease", { hooded: 1.8 }],
+      monolid: ["monolid: no visible upper-lid crease", { monolid: 2 }], "deep-set": ["deep-set eyes under the brow", { eyeDepth: 1.5 }], "wide-set": ["eyes set wide apart", { eyeSpacing: 1.5 }], "close-set": ["eyes set close together", { eyeSpacing: -1.5 }], downturned: ["outer corners turned down", { canthalTilt: -1.5 }] },
+    "face.brows": { "high-arched": ["high, arched brows", { browHeight: 1, browArch: 1.5 }], "straight-thick": ["straight, thick brows", { browArch: -1.2, browThick: 1.5 }], thin: ["thin brows", { browThick: -1.5 }], "heavy-ridge": ["a heavy brow ridge", { browRidge: 1.8 }], low: ["low brows close to the eyes", { browHeight: -1.3 }] },
+    "face.nose": { "broad-flat": ["broad nose, low flat bridge, short tip", { noseWidth: 1.5, alarWidth: 1.5, noseBridge: -1.2, tipProjection: -1 }], "narrow-high": ["narrow nose with a high bridge", { noseWidth: -1.3, noseBridge: 1.5 }],
+      aquiline: ["aquiline: a convex dorsum (hump), tip turned down", { dorsum: 1.8, tipRotation: -1 }], upturned: ["upturned tip, nostrils visible from the front", { tipRotation: 1.5 }], button: ["small rounded button nose", { tipWidth: 1, tipProjection: -1, noseBridge: -0.8 }], "long-projecting": ["long, projecting nose", { tipProjection: 1.5 }] },
+    "face.cheeks": { "high-prominent": ["high, prominent cheekbones", { cheekboneHeight: 1.2, cheekboneProm: 1.5 }], full: ["full, soft cheeks", { cheekFull: 1.5 }], hollow: ["hollow cheeks under the cheekbones", { cheekHollow: 1.5, cheekFull: -1 }] },
+    "face.lips": { full: ["full upper and lower lips", { upperLip: 1.5, lowerLip: 1.5 }], thin: ["thin lips", { upperLip: -1.5, lowerLip: -1.2 }], "wide-mouth": ["a wide mouth", { mouthWidth: 1.5 }], "small-mouth": ["a small mouth", { mouthWidth: -1.5 }], "defined-cupid": ["a sharply defined cupid's bow", { cupidBow: 1.8 }], "full-lower": ["a full lower lip, thinner upper", { lowerLip: 1.8, upperLip: -0.5 }] },
+    "face.jaw": { "square-wide": ["a wide, square jaw", { jawWidth: 1.5, chinWidth: 1 }], "narrow-pointed": ["a narrow jaw tapering to a pointed chin", { jawWidth: -1.3, chinWidth: -1.2, chinLength: 0.8 }], "strong-chin": ["a strong, projecting chin", { chinProjection: 1.5, chinLength: 0.8 }], "receding-chin": ["a receding chin", { chinProjection: -1.5 }], cleft: ["a cleft chin", { cleft: 2 }] },
+  };
+  const ranges = Fc.FIELD_RANGES as Record<string, { sd: number; lo: number; hi: number }>;
+  for (const [node, list] of Object.entries(FEATURES)) for (const [slug, [txt, z]] of Object.entries(list)) {
+    const sets: Record<string, Value> = {};
+    for (const [f, k] of Object.entries(z)) { const r = ranges[f]; if (r) sets[`face.var.${f}`] = Math.min(r.hi, Math.max(r.lo, k * r.sd)); }
+    if (Object.keys(sets).length) R.push(recipe(node, slug, O, `${txt} (${Object.entries(z).map(([f, k]) => `${f} ${k > 0 ? "+" : ""}${k} SD`).join(", ")})`, sets, { features: [txt], open: Object.keys(sets) }));
+  }
   R.push(recipe("face.archetype", "base", O, "the base head's own face (every field 0: Her's or Him's film face on their base)", { "face.version": "keel.character.face@1", "face.lineage": null, "face.shape": null, ...Object.fromEntries((Fc.FACE_FIELDS as string[]).map((f) => [`face.var.${f}`, 0])) }, { features: ["the saved film face"], tags: ["saved"] }));
   R.push(recipe("skin.marks", "none", O, "no marks at all (the shader's own pores, no stubble shadow)", Object.fromEntries(Object.entries(Fc.NO_MARKS as Record<string, Value>).map(([k, v]) => [`skin.marks.${k}`, v])), { features: ["even skin"] }));
   return {
