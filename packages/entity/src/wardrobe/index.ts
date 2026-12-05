@@ -22,6 +22,7 @@ export * from "./cloth.ts";
 export { sha256, hashF64 } from "./sha256.ts";
 export { FABRIC_GLSL, fabricShaders } from "./fabric-glsl.ts";
 export * from "./secondary.ts";
+export * from "./morph.ts";
 
 /** The garment frame the pattern programs place panels in, measured off the body's own rings and arms. */
 export function fitFrame(body: Body): FitFrame {
