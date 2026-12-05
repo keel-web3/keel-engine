@@ -23,6 +23,13 @@ describe("seams", () => {
     expect(r.status).toBe("red");
     expect(r.visibleGap).toBeGreaterThan(.008);
   });
+  test("the same band hidden behind a seat-like shell (another chain in front): visible 0, still red by its geometry", () => {
+    const r = measureSeam([tube("bottom", 0, .5, .15), tube("top", .51, 1, .15), tube("seat", .3, .7, .2, { kind: "prop", chain: "prop" })], lm, SEAM);
+    expect(r.visibleGap).toBe(0);
+    expect(r.maxGap).toBeGreaterThan(.008);
+    expect(r.gap).toBe(r.maxGap);
+    expect(r.status).toBe("red");
+  });
   test("a missing landmark is not ok", () => {
     expect(measureSeam([tube("bottom", 0, .5, .15), tube("top", .5, 1, .15)], { low: [0, 0, 0] }, SEAM).status).not.toBe("ok");
   });
