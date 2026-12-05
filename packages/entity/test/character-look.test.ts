@@ -97,10 +97,50 @@ test("rarity: natural looks common, unnatural rare, heterochromia ~1%", () => {
   }
   const pct = (n: number) => (100 * n) / N;
   console.log(`rarity over ${N}: dyed ${pct(dyed).toFixed(1)}% (unnatural ${pct(unnatural).toFixed(1)}%), complete heterochromia ${pct(het).toFixed(2)}%, sectoral ${pct(sector).toFixed(2)}%, contacts ${pct(contacts).toFixed(2)}%, eyewear ${pct(glasses).toFixed(1)}%, polish ${pct(polished).toFixed(1)}%, silver/white hair ${pct(grey).toFixed(1)}%`);
-  assert.ok(pct(dyed) > 26 && pct(dyed) < 36);   // (a neon city: about a third dyed, half of those unnatural)
-  assert.ok(pct(unnatural) > 11 && pct(unnatural) < 20);
+  assert.ok(pct(dyed) > 29 && pct(dyed) < 39);   // (a neon city: about a third dyed, ~60 % of those unnatural)
+  assert.ok(pct(unnatural) > 16 && pct(unnatural) < 24);
   assert.ok(pct(het) > 0.4 && pct(het) < 1.8);
   assert.ok(pct(glasses) > 28 && pct(glasses) < 42);
+});
+
+test("spread: any dozen consecutive token ids show the whole range (blacks, browns, blondes, reds, greys, 2-3 unnatural dyes)", () => {
+  const unnaturalSet = new Set(Object.values(DYE_COLOURS).map((c) => c.join()));
+  const group = (shade: string) => /black|darkest/.test(shade) ? "black" : /brown|chestnut/.test(shade) ? "brown" : /blonde|platinum/.test(shade) && !/strawberry/.test(shade) ? "blonde" : "red";
+  for (const [from, frame] of [[1000, "f"], [2000, "m"], [0, "f"], [4321, "m"], [77777, "f"]] as const) {
+    const groups = new Set<string>();
+    let unnatural = 0, grey = 0;
+    for (let i = from; i < from + 12; i++) {
+      const l = lookOf(i, { frame });
+      if (l.hair.colour.mode === "pigment") { groups.add(group(l.hair.colour.shade ?? "")); if (l.hair.colour.pigment.grey > 0.03) grey++; }
+      if (l.hair.dye && unnaturalSet.has(l.hair.dye.colour.join())) unnatural++;
+    }
+    assert.equal(groups.size, 4, `${from}: ${[...groups]}`);
+    assert.ok(unnatural >= 2 && unnatural <= 3, `${from}: unnatural ${unnatural}`);
+    assert.ok(grey >= 1, `${from}: grey ${grey}`);
+  }
+  // and over the collection the weights hold
+  let dyed = 0, unnatural = 0;
+  for (let i = 0; i < 3000; i++) { const l = lookOf(i, { frame: i % 2 ? "f" : "m" }); if (l.hair.dye) { dyed++; if (unnaturalSet.has(l.hair.dye.colour.join())) unnatural++; } }
+  assert.ok(dyed / 30 > 30 && dyed / 30 < 38 && unnatural / 30 > 17 && unnatural / 30 < 23, `${dyed / 30} ${unnatural / 30}`);
+});
+
+test("headwear and beard: seeded for him, a colour never rebuilds; the saved recipes keep her bare head and his cap", () => {
+  assert.equal(HER_LOOK.headwear?.kind, "none");
+  assert.equal(HIM_LOOK.headwear?.kind, "cap");
+  const kinds = new Map<string, number>(), rel = new Map<string, number>();
+  for (let i = 0; i < 1200; i++) {
+    const l = lookOf(i, { frame: "m" });
+    kinds.set(l.headwear!.kind, (kinds.get(l.headwear!.kind) ?? 0) + 1);
+    const f = l.hair.facial;
+    if (f.mode === "pigment") rel.set(f.dyed ? "dyed" : "other", (rel.get(f.dyed ? "dyed" : "other") ?? 0) + 1);
+    assert.equal(lookOf(i, { frame: "f" }).headwear!.kind, "none");
+  }
+  for (const k of ["none", "cap", "beanie"]) assert.ok((kinds.get(k) ?? 0) > 200, `${k} ${kinds.get(k)}`);
+  assert.ok((rel.get("dyed") ?? 0) > 20);
+  const a = lookOf(5, { frame: "m" }, { headwear: { kind: "beanie", colour: [0.5, 0, 0] } });
+  const b = { ...a, headwear: { kind: "beanie" as const, colour: [0, 0, 0.5] as const } };
+  assert.equal(lookStages(a).headwear, lookStages(b).headwear);
+  assert.notEqual(lookStages(a).material, lookStages(b).material);
 });
 
 test("stages: a colour change leaves the nail and eyewear keys alone; a shape change only its own", () => {

@@ -60,15 +60,17 @@ export function absorptionOfColour(c: RGB): RGB {
 export const colourOfMelanin = (m: Melanin): RGB => colourOfAbsorption(absorption(m));
 
 /** Named natural shades (the commission vocabulary; each a melanin mix). */
+// (the brown ladder spaced by appearance: at the film's exposure and at 128 px, melanin over ~0.3 already reads as near-black,
+// so the browns sit below it and the blacks above)
 export const NATURAL_SHADES = {
   "blue-black": { eu: 9, pheo: 0.05 },
   black: { eu: 5.5, pheo: 0.1 },
-  "soft-black": { eu: 3.2, pheo: 0.15 },
-  "darkest-brown": { eu: 2.0, pheo: 0.2 },
-  "dark-brown": { eu: 1.3, pheo: 0.22 },
-  "medium-brown": { eu: 0.75, pheo: 0.2 },
-  "chestnut": { eu: 0.55, pheo: 0.42 },
-  "light-brown": { eu: 0.4, pheo: 0.16 },
+  "soft-black": { eu: 2.0, pheo: 0.15 },
+  "darkest-brown": { eu: 0.85, pheo: 0.22 },
+  "dark-brown": { eu: 0.5, pheo: 0.22 },
+  "medium-brown": { eu: 0.32, pheo: 0.2 },
+  "chestnut": { eu: 0.22, pheo: 0.42 },
+  "light-brown": { eu: 0.24, pheo: 0.15 },
   "dark-blonde": { eu: 0.2, pheo: 0.12 },
   "ash-blonde": { eu: 0.11, pheo: 0.02 },
   "golden-blonde": { eu: 0.05, pheo: 0.09 },
@@ -76,10 +78,10 @@ export const NATURAL_SHADES = {
   "light-blonde": { eu: 0.022, pheo: 0.03 },
   platinum: { eu: 0.006, pheo: 0.008 },
   "strawberry-blonde": { eu: 0.04, pheo: 0.16 },
-  ginger: { eu: 0.035, pheo: 0.38 },
-  copper: { eu: 0.07, pheo: 0.55 },
-  auburn: { eu: 0.3, pheo: 0.62 },
-  mahogany: { eu: 0.7, pheo: 0.7 },
+  ginger: { eu: 0.004, pheo: 0.4 },
+  copper: { eu: 0.01, pheo: 0.45 },
+  auburn: { eu: 0.1, pheo: 0.5 },
+  mahogany: { eu: 0.2, pheo: 0.6 },
 } as const satisfies Record<string, Melanin>;
 export type NaturalShade = keyof typeof NATURAL_SHADES;
 
@@ -148,7 +150,7 @@ export function strandColour(p: HairPigment, dye: HairDye | null, s: number, m: 
   const nat = naturalAbsorption(p, s, j);
   if (!dye || m <= 0) return colourOfAbsorption(nat);
   const sun = p.sun * s * s;
-  const base = absorption(lifted({ eu: p.melanin.eu * j * (1 - 0.7 * sun), pheo: p.melanin.pheo * j * (1 - 0.3 * sun) }, dye.lift));
+  const base = absorption(lifted({ eu: p.melanin.eu * j * (1 - 0.7 * sun), pheo: p.melanin.pheo * j * (1 - 0.3 * sun) }, Math.min(1, Math.max(0, dye.lift + 0.06 * (s - 0.5)))));
   // (lifted(): eu x (1 - lift)^2.5, pheo x (1 - lift)^1.2, as the GLSL)
   const sd = absorptionOfColour(dye.colour);
   const dep = dye.deposit * (1 - dye.fade * (0.6 + 0.4 * s));
@@ -192,49 +194,54 @@ export function melaninOfColour(c: RGB): Melanin {
 
 /**
  * The strand mask of a placement (0 .. 1: how much of the dye this strand at fraction s carries).
- * root: the strand's root in head space (x right of the head, y up, z forward; metres, origin the head's centre),
+ * root: the strand's root in head space from the skull's centre (x right of the head, y up, z forward; metres),
  * layer: 0 inner .. 1 outer, h: the strand's own hash 0 .. 1. Mirrors HAIR_PIGMENT_GLSL placementMask.
  */
 export function placementMask(dye: HairDye, root: RGB, s: number, layer: number, h: number): number {
   const [amt, soft, v, sd] = dye.params;
   const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const fr = (x: number) => x - Math.floor(x);
+  // a chunk: the 1.6 cm cell of the root (a painted section is a ribbon of neighbouring strands, not single hairs)
+  const chunk = fr(dsin(Math.floor(root[0] * 62) * 12.9898 + Math.floor(root[1] * 62) * 78.233 + Math.floor(root[2] * 62) * 37.719) * 43758.5453);
+  const ch = 0.75 * chunk + 0.25 * h;
   let m = 0;
   switch (dye.placement) {
     case "full": m = 1; break;
     case "streaks": {
-      // chunky bands by the root's angle round the head's vertical axis: N bands (v), each amt wide
+      // bold bands by the root's angle round the head's vertical axis: N bands (v), each amt of its sector wide
       const az = datan2(root[0], root[2]) / (2 * Math.PI) + 0.5;
       const n = Math.max(2, Math.round(v));
       const b = fr(az * n + sd * 7.31);
-      const hb = fr(dsin(Math.floor(az * n + sd * 7.31) * 12.9898) * 43758.5453);
-      m = (1 - ss(amt * 0.5, amt * 0.5 + 0.04 + soft * 0.1, Math.abs(b - 0.5))) * (hb < 0.55 + 0.4 * amt ? 1 : 0);
+      m = 1 - ss(amt * 0.5, amt * 0.5 + 0.03 + soft * 0.08, Math.abs(b - 0.5));
       break;
     }
-    case "highlights": m = h < amt * (0.5 + 0.5 * layer) ? 1 : 0; break;
+    case "highlights": m = ch < amt * (0.55 + 0.45 * layer) ? 1 : 0; break;
     case "balayage": {
-      // hand-painted: more on the outer layer and the front, rising toward the tips (v: where the paint starts along the lengths)
+      // hand-painted sections: more on the outer layer and the front, rising toward the tips (v: where the paint starts)
       const front = ss(-0.06, 0.05, root[2]);
-      const share = amt * (0.45 + 0.55 * layer) * (0.7 + 0.5 * front);
-      m = (h < share ? 1 : 0) * ss(v - 0.12 - soft * 0.2, v + 0.15 + soft * 0.2, s + (h - 0.5) * 0.15);
+      const share = amt * (0.5 + 0.5 * layer) * (0.75 + 0.5 * front);
+      m = (ch < share ? 1 : 0) * ss(v - 0.12 - soft * 0.2, v + 0.15 + soft * 0.2, s + (h - 0.5) * 0.15);
       break;
     }
     case "ombre": m = ss(v - 0.1 - soft * 0.25, v + 0.1 + soft * 0.25, s); break;
     case "tips": m = ss(1 - amt - 0.05 - soft * 0.1, 1 - amt + 0.05 + soft * 0.1, s); break;
     case "money-pieces": {
-      // two face-framing sections at the front hairline, each side of the face
+      // two face-framing sections either side of the front hairline (from the skull's centre: the front is z > 4 cm)
       const fx = Math.abs(root[0]);
-      m = ss(0.0, 0.02, root[2] - 0.035 + amt * 0.03) * (1 - ss(0.025 + amt * 0.035, 0.045 + amt * 0.04, Math.abs(fx - 0.03))) * ss(-0.02, 0.02, root[1]);
+      m = ss(0.035, 0.05, root[2]) * ss(0.003, 0.009, fx) * (1 - ss(0.026 + amt * 0.02, 0.034 + amt * 0.02, fx));
       break;
     }
     case "two-tone": {
-      // v < 0.5: a top / underneath split at height amt; v >= 0.5: a left / right split (the "split dye")
-      m = v < 0.5 ? ss(amt * 0.08 - 0.03 - soft * 0.02, amt * 0.08 - 0.03 + soft * 0.02 + 0.004, root[1]) : (root[0] > 0 ? 1 : 0);
+      // v >= 0.5: the split dye (left / right); v < 0.5: the top over a natural underneath, split at a height by amt
+      const t = (amt - 0.5) * 0.04;
+      m = v >= 0.5 ? ss(-0.002, 0.002, root[0]) : ss(t - 0.006 - soft * 0.01, t + 0.006 + soft * 0.01, root[1]);
       break;
     }
     case "peekaboo": {
-      // the underlayer: low at the back and sides, the inner strands; hidden by the outer layer until the hair moves
-      m = (1 - ss(-0.01 + amt * 0.04, 0.01 + amt * 0.04, root[1])) * (1 - ss(0.35, 0.75, layer)) * ss(-0.02, 0.03, -root[2] + 0.02);
+      // the underlayer at the sides and back, below a line by amt; the inner strands most (it shows as the hair moves and
+      // at the sides under the outer layer)
+      const t = -0.005 + amt * 0.03;
+      m = (1 - ss(t - 0.008, t + 0.008, root[1])) * (1 - ss(0.03, 0.06, root[2])) * (1 - 0.6 * ss(0.5, 0.9, layer));
       break;
     }
   }
@@ -247,7 +254,7 @@ export const PLACEMENT_ID: Readonly<Record<Placement, number>> = { full: 1, stre
 
 /**
  * The strand shader's pigment block (src/hair-strands.ts patches it in when a groom's colour comes from a recipe).
- * Inputs: vS (0 root .. 1 tip), vRootP (the root, head space), layer, seed (0 .. 1), tint (0 .. 1).
+ * Inputs: vS (0 root .. 1 tip), vRootP (the root from the skull centre, head space), layer, seed (0 .. 1), tint (0 .. 1).
  * Uniforms: uMel (eu, pheo, sun, jitter), uGrey, uDyeOn, uDyeSig (the dye's absorption), uDyeP (lift, deposit, fade, glow),
  * uDyeKind, uDyeQ (amount, softness, value, seed), uDyeRegrow, uDye2On, uDye2Sig.
  */
@@ -261,26 +268,29 @@ vec3 hpColour(vec3 s) { return HP_CUT + (1.0 - HP_CUT) * exp(-HP_K * sqrt(max(s,
 float hpSS(float a, float b, float x) { return smoothstep(a, b, x); }
 float hpMask(float kind, vec4 q, float regrow, vec3 root, float s, float layer, float h) {
   float amt = q.x, soft = q.y, v = q.z, sd = q.w, m = 0.0;
+  float chunk = fract(sin(floor(root.x * 62.0) * 12.9898 + floor(root.y * 62.0) * 78.233 + floor(root.z * 62.0) * 37.719) * 43758.5453);
+  float ch = 0.75 * chunk + 0.25 * h;
   if (kind < 1.5) m = 1.0;
   else if (kind < 2.5) {
     float az = atan(root.x, root.z) / 6.2831853 + 0.5;
     float n = max(2.0, floor(v + 0.5));
     float b = fract(az * n + sd * 7.31);
-    float hb = fract(sin(floor(az * n + sd * 7.31) * 12.9898) * 43758.5453);
-    m = (1.0 - hpSS(amt * 0.5, amt * 0.5 + 0.04 + soft * 0.1, abs(b - 0.5))) * step(hb, 0.55 + 0.4 * amt);
-  } else if (kind < 3.5) m = step(h, amt * (0.5 + 0.5 * layer));
+    m = 1.0 - hpSS(amt * 0.5, amt * 0.5 + 0.03 + soft * 0.08, abs(b - 0.5));
+  } else if (kind < 3.5) m = step(ch, amt * (0.55 + 0.45 * layer));
   else if (kind < 4.5) {
     float front = hpSS(-0.06, 0.05, root.z);
-    float share = amt * (0.45 + 0.55 * layer) * (0.7 + 0.5 * front);
-    m = step(h, share) * hpSS(v - 0.12 - soft * 0.2, v + 0.15 + soft * 0.2, s + (h - 0.5) * 0.15);
+    float share = amt * (0.5 + 0.5 * layer) * (0.75 + 0.5 * front);
+    m = step(ch, share) * hpSS(v - 0.12 - soft * 0.2, v + 0.15 + soft * 0.2, s + (h - 0.5) * 0.15);
   } else if (kind < 5.5) m = hpSS(v - 0.1 - soft * 0.25, v + 0.1 + soft * 0.25, s);
   else if (kind < 6.5) {
     float fx = abs(root.x);
-    m = hpSS(0.0, 0.02, root.z - 0.035 + amt * 0.03) * (1.0 - hpSS(0.025 + amt * 0.035, 0.045 + amt * 0.04, abs(fx - 0.03))) * hpSS(-0.02, 0.02, root.y);
+    m = hpSS(0.035, 0.05, root.z) * hpSS(0.003, 0.009, fx) * (1.0 - hpSS(0.026 + amt * 0.02, 0.034 + amt * 0.02, fx));
   } else if (kind < 7.5) {
-    m = v < 0.5 ? hpSS(amt * 0.08 - 0.03 - soft * 0.02, amt * 0.08 - 0.03 + soft * 0.02 + 0.004, root.y) : step(0.0, root.x);
+    float t = (amt - 0.5) * 0.04;
+    m = v >= 0.5 ? hpSS(-0.002, 0.002, root.x) : hpSS(t - 0.006 - soft * 0.01, t + 0.006 + soft * 0.01, root.y);
   } else if (kind < 8.5) {
-    m = (1.0 - hpSS(-0.01 + amt * 0.04, 0.01 + amt * 0.04, root.y)) * (1.0 - hpSS(0.35, 0.75, layer)) * hpSS(-0.02, 0.03, -root.z + 0.02);
+    float t = -0.005 + amt * 0.03;
+    m = (1.0 - hpSS(t - 0.008, t + 0.008, root.y)) * (1.0 - hpSS(0.03, 0.06, root.z)) * (1.0 - 0.6 * hpSS(0.5, 0.9, layer));
   } else m = hpSS(1.0 - amt - 0.05 - soft * 0.1, 1.0 - amt + 0.05 + soft * 0.1, s);
   if (regrow > 0.0) m *= hpSS(regrow / 0.45, regrow / 0.45 + 0.03, s);
   return clamp(m, 0.0, 1.0);
@@ -296,8 +306,12 @@ vec3 hpStrand(float s, vec3 root, float layer, float seed, float tint, out float
   glowK = 0.0;
   if (uDyeOn > 0.5) {
     float m = hpMask(uDyeKind, uDyeQ, uDyeRegrow, root, s, layer, h);
-    vec3 base = mel.x * pow(1.0 - uDyeP.x, 2.5) * HP_EU + mel.y * pow(1.0 - uDyeP.x, 1.2) * HP_PH;
-    float dep = uDyeP.y * (1.0 - uDyeP.z * (0.6 + 0.4 * s));
+    // per strand and along it, not a flat tint: each strand lifts and takes the dye a little differently, the porous
+    // lengths lift further toward the tips (the mean over strands: the TS strandColour)
+    float hl = fract(seed * 53.71 + 0.29), hd = fract(seed * 29.33 + 0.71);
+    float lift = clamp(uDyeP.x + (hl - 0.5) * 0.14 + 0.06 * (s - 0.5), 0.0, 1.0);
+    vec3 base = mel.x * pow(1.0 - lift, 2.5) * HP_EU + mel.y * pow(1.0 - lift, 1.2) * HP_PH;
+    float dep = uDyeP.y * (1.0 - uDyeP.z * (0.6 + 0.4 * s)) * (0.72 + 0.56 * hd);
     vec3 dy = base + uDyeSig * dep;
     // a two-tone's other side / a peekaboo's outer hair: the second colour where the mask is off (when set)
     if (uDye2On > 0.5) sig = base + uDye2Sig * dep;
