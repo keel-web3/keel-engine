@@ -219,13 +219,21 @@ export function seatFromTriangles(triangles: ArrayLike<number>, s: SeatSelection
     if (Math.abs(mx - s.seatX) < bw && behind > bFront && behind < bDepth && my > bY0 && my < bY1) for (let k = 0; k < 9; k++) back.push(triangles[t + k]!);
   }
   const upholstery = up.length ? topSurfaceFromMesh(up, { up: [0, 1, 0], cell, depth: s.cushionDepth ?? .10 }) : undefined;
-  // The back's foam faces the driver: orient its faces away from a line behind it (the frame), at the back's depth.
+  // The seat back is a solid, not a foam skin: a torso buried right through the front face (critic, c1 transfer) must
+  // still read as inside, at its real depth. Faces point away from the back's own mid-line (per height band, so a
+  // reclined back works). For a closed back mesh the nearest face decides inside/outside, so the shell only needs half
+  // the back's thickness (10 cm covers a 20 cm back); a larger value makes every query scan far more triangles.
   let backBound: ShellBound | undefined;
   if (back.length) {
-    let zMin = Infinity, zMax = -Infinity;
-    for (let i = 2; i < back.length; i += 3) { zMin = Math.min(zMin, back[i]!); zMax = Math.max(zMax, back[i]!); }
-    const zBehind = fwd > 0 ? zMin - .2 : zMax + .2;
-    backBound = shellFromMesh(back, { thickness: s.backThickness ?? .04, cell: .04, outward: outwardFromAxis(back, [[s.seatX, bY0, zBehind], [s.seatX, bY1, zBehind]]) });
+    const bands = 8, lo = new Array<number>(bands).fill(Infinity), hi = new Array<number>(bands).fill(-Infinity);
+    for (let i = 0; i + 2 < back.length; i += 3) {
+      const k = Math.min(bands - 1, Math.max(0, Math.floor((back[i + 1]! - bY0) / (bY1 - bY0) * bands)));
+      lo[k] = Math.min(lo[k]!, back[i + 2]!); hi[k] = Math.max(hi[k]!, back[i + 2]!);
+    }
+    const axis: V3[] = [];
+    for (let k = 0; k < bands; k++) if (Number.isFinite(lo[k]!)) axis.push([s.seatX, bY0 + (k + .5) / bands * (bY1 - bY0), (lo[k]! + hi[k]!) / 2]);
+    if (axis.length === 1) axis.push([axis[0]![0], axis[0]![1] + .1, axis[0]![2]]);
+    backBound = shellFromMesh(back, { thickness: s.backThickness ?? .10, cell: .04, outward: outwardFromAxis(back, axis) });
   }
   return {
     upholstery, back: backBound, triangles: { upholstery: Float32Array.from(up), back: Float32Array.from(back) },

@@ -1,5 +1,25 @@
 # Reviewing animated art in KEEL
 
+## Agents: troubleshoot motion from text first (timeline -> at -> explain)
+
+Agents read numbers, not video. Each game wires one CLI over the KEEL pieces (contact layers and the named body rules in
+`@keel-engine/entity/body-contact`, gait review in `.../gait-review`, the event log and cause classifier in
+`.../motion-trace`). In SKYWAY:
+
+```sh
+bun skyway/tools/inspect/motion.ts timeline --rev <commit> --actor her --car wedge --take board   # beats, supports on/off, slides, violation spans
+bun skyway/tools/inspect/motion.ts at       --rev <commit> --actor her --car wedge --tick 252     # one tick: pose, supports, hits, ring widths, bone lengths
+bun skyway/tools/inspect/motion.ts explain  "her-wedge|board|head-into-seat|driver.head@252" --rev <commit>
+bun skyway/tools/inspect/motion.ts diff     --rev <before> --rev <after> --actor her --car wedge  # NEW / GONE / WORSE / BETTER per rule and part
+bun skyway/tools/inspect/motion.ts sheet    --rev <commit> --actor her --car wedge                # contact strip, red overlays
+bun skyway/tools/inspect/motion.ts gate     --rev <commit> --out DIR                              # = journey-gate.ts, exit 1 on NEW
+```
+
+`explain` traces clip -> anchor space -> world -> solved pose -> rendered vertices and names one cause (timing, anchor,
+solve, pose, deformation, geometry, camera) with the owning file and function. Fix the owner it names, then rerun the
+same `explain` id and `diff` against the previous commit. Output is short by default; add `--verbose`. Then watch the
+take as below: the CLI finds and localizes defects, the picture review still judges the art.
+
 Start with the authored film, model and scene. Record which shot supplies the lens, silhouette, material response, scale and performance. If an action is new, identify the closest reference for each element. Preserve the artist's proportions and lighting in the ordinary player view.
 
 ## Artist and independent critic

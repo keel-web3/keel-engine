@@ -177,6 +177,29 @@ test("seated-inside-seat: torso pushed into the seat back while seated fails on 
   assert.deepEqual(only(run(["seated-inside-seat"], () => driver(), 3), "seated-inside-seat"), []);
 });
 
+test("seat back is solid: a torso and head buried 10 cm behind the seat face (through a 4 cm foam skin) still fail, at their real depth", () => {
+  // Critic round 2 on c1: during the transfer her torso and head were entirely inside the seat back. A thin foam skin
+  // only sees the first few cm behind the face; a body further in (or right through) was clean. The back is solid.
+  const buried = (t: number) => {
+    const f = driver();
+    if (t !== 1) return f;
+    const P = f.body.positions;
+    for (const name of ["driver.torso", "driver.head", "driver.neck"]) {
+      const i = f.body.partNames.indexOf(name);
+      for (let v = 0; v < P.length / 3; v++) if (f.body.parts[v] === i) P[v * 3 + 2] = P[v * 3 + 2]! - .10; // torso back z -.295 -> -.395
+    }
+    return f;
+  };
+  const broken = only(run(["seated-inside-seat"], buried, 3), "seated-inside-seat");
+  const torso = broken.find(h => h.part === "driver.torso"), head = broken.find(h => h.part === "driver.head");
+  assert.ok(torso && head, broken.map(formatContactHit).join("\n") || "clean: the burial was missed");
+  // Depth inside a solid is the distance to its nearest face: deep in a 15 cm back that is ~7 cm (the old 4 cm foam
+  // skin read 2.9 cm here, and nothing at all once the body was past the skin).
+  assert.ok(torso!.depth > .06, formatContactHit(torso!));
+  assert.equal(torso!.tick, 1);
+  assert.deepEqual(only(run(["seated-inside-seat"], () => driver(), 3), "seated-inside-seat"), []);
+});
+
 test("hair-into-body: a ponytail swung into the far arm fails on driver.hair; hanging behind it passes", () => {
   const arm = limb([.17, 1.02, -.20], [.18, .76, -.14], .035);
   const frame = (t: number) => {
