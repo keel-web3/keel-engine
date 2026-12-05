@@ -19,7 +19,7 @@
 //
 // Plain arithmetic and Math.sqrt only (IEEE-exact): the same table resolves to the same bits everywhere.
 
-import { CLASS_TABLE, encode, sha256, toHex } from "@keel-engine/codec";
+import { CLASS_TABLE, CLASS_TABLE_LAYOUTS, encode, sha256, toHex } from "@keel-engine/codec";
 import { SCREEN_TIERS, tierMinPx, type ScreenTier } from "@keel-engine/lod";
 
 export type ClassId = string;
@@ -281,9 +281,16 @@ function recordOf(t: ClassTableInput) {
     byMaterial: { ...(t.byMaterial ?? {}) }, byRole: { ...(t.byRole ?? {}) },
   };
 }
+/** The oldest codec layout that holds the table's content (old tables keep their pinned hashes as the codec grows). */
+export function classTableLayout(t: ClassTableInput): (typeof CLASS_TABLE_LAYOUTS)[number] {
+  const uses = (L: (typeof CLASS_TABLE_LAYOUTS)[number]) => t.pairs.some(r => L.row.some(f => (r as unknown as Record<string, unknown>)[f] !== undefined) || L.law.some(f => (r.law as Record<string, unknown>)[f] !== undefined));
+  let i = CLASS_TABLE_LAYOUTS.length - 1;
+  while (i > 0 && !uses(CLASS_TABLE_LAYOUTS[i]!)) i--;
+  return CLASS_TABLE_LAYOUTS[i]!;
+}
 export function classTableHash(t: ClassTableInput): string {
   let bytes: Uint8Array;
-  try { bytes = encode(CLASS_TABLE, recordOf(t) as never); }
+  try { bytes = encode(classTableLayout(t).schema as typeof CLASS_TABLE, recordOf(t) as never); }
   catch (e) { throw new ContactFreezeError(`class table ${t.id}@${t.version}: not on the codec grid (lengths 0.1 mm, friction and shares 0.001): ${(e as Error).message}`); }
   return toHex(sha256(bytes)).slice(0, 16);
 }

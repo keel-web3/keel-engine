@@ -192,6 +192,18 @@ export interface ProxyChain {
   readonly dropped?: Readonly<Record<string, string>>;
 }
 
+/** The bones a proxy hangs on (none for boundary layers). */
+export function bonesOf(shape: ProxyShape): readonly string[] {
+  switch (shape.kind) {
+    case "sphere": case "box": case "footprint": return [shape.bone];
+    case "capsule": return shape.a.bone === shape.b.bone ? [shape.a.bone] : [shape.a.bone, shape.b.bone];
+    case "sdf": return shape.bones;
+    case "layer": return [];
+  }
+}
+/** Two proxies of one object that share a bone meet at a joint: the rig's business, never a contact pair. */
+export const sharesBone = (x: ProxyShape, y: ProxyShape) => { const b = bonesOf(x); return bonesOf(y).some(v => b.includes(v)); };
+
 /** The hero proxies a proxy stands for at its tier (sorted). */
 export const coversOf = (p: CollisionProxy, tier: Tier): readonly string[] => tier === "hero" ? [p.id] : [...(p.covers ?? [p.id])].sort();
 
@@ -564,7 +576,8 @@ export function contactWorldHash(o: { readonly table: FrozenClassTable; readonly
 /**
  * Compile the world: validate every chain, override and pin, hash Hc. Pair lists are built on first use per (object
  * set, tier) and cached: never per frame. A pair is dropped when its law is `ignore`, when both sides share a rigid
- * group on one object, or when both are static boundary layers.
+ * group on one object, when they share a bone on one object (a joint: the rig's, not a contact), or when both are
+ * static boundary layers.
  */
 export function compileContactWorld(o: {
   readonly table: FrozenClassTable;
@@ -621,6 +634,7 @@ export function compileContactWorld(o: {
       let x = sides[i]!, y = sides[j]!;
       const same = x.object === y.object;
       if (same && x.proxy.rigidGroup !== undefined && x.proxy.rigidGroup === y.proxy.rigidGroup) continue;
+      if (same && sharesBone(x.proxy.shape, y.proxy.shape)) continue;
       if (x.proxy.shape.kind === "layer" && y.proxy.shape.kind === "layer") continue;
       if (`${y.proxy.layer}\u0000${y.proxy.id}` < `${x.proxy.layer}\u0000${x.proxy.id}`) [x, y] = [y, x];
       const { law, override } = lawFor(x, y);

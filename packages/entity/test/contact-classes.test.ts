@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CLASS_TABLE, decode, encode } from "@keel-engine/codec";
-import { ContactFreezeError, LAW_FIELDS, allowanceCap, classTableHash, defineClassTable, extendClassTable, heldVerdict, matches, specificity, transientCap, type ClassTableInput } from "../src/contact/classes.ts";
+import { ContactFreezeError, LAW_FIELDS, allowanceCap, classTableHash, classTableLayout, defineClassTable, extendClassTable, heldVerdict, matches, specificity, transientCap, type ClassTableInput } from "../src/contact/classes.ts";
 import { LEGACY_GATE_OBJECT_CLASSES, LEGACY_LAYER_CLASSES, LEGACY_PROXY_CLASSES, SURFACE_CLASSES, legacyClass } from "../src/contact/table.ts";
 import { DEFAULT_LAYER_RULES, createLayerSolver, type Body, type LayerRule, type PlacedLayer } from "../src/layer-solver.ts";
 import { BODY_CONTACT_TOLERANCES, contactPresetLines } from "../src/body-contact.ts";
@@ -123,9 +123,9 @@ test("codec: the table round-trips; the hash is stable, ignores notes and file:l
 test("keel/surface-classes@1.2.0: hash pinned (any change to a class or row is a reviewed table version)", () => {
   assert.equal(SURFACE_CLASSES.id, "keel/surface-classes");
   assert.equal(SURFACE_CLASSES.version, "1.2.0");
-  // 1.2.0 adds the behaviour / tierTolerance law fields to the codec (both optional, no row sets them); the 1.1.0 rows
-  // are unchanged, so only the version and the codec layout move the hash (1.1.0 was b6006352d52d2bf5).
-  assert.equal(SURFACE_CLASSES.hash, "0c429a8d0607e49e");
+  // 1.2.0 changes no row (behaviour / tierTolerance are derived): it hashes in the 1.1.0 layout, and only the version
+  // string differs from 1.1.0's b6006352d52d2bf5.
+  assert.equal(SURFACE_CLASSES.hash, "8159d689961c89f1");
   assert.equal(SURFACE_CLASSES.at, "packages/entity/src/contact/table.ts:21");
   assert.equal(SURFACE_CLASSES.classOf({ material: "glass" }), "glass");
   assert.equal(SURFACE_CLASSES.classOf({ role: "cloth" }), "fabric");
@@ -294,6 +294,27 @@ test("phase rows: outrank static rows only in their phases; transient cap 2 x co
   const H2 = defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["transfer"], law: { allowance: .03, hold: .2 } }] });
   const H3 = defineClassTable({ ...base, pairs: [{ a: "skin", b: "seat", during: ["stand"], law: { allowance: .03, hold: .25 } }] });
   assert.equal(new Set([H.hash, H2.hash, H3.hash]).size, 3);
+});
+
+test("codec layouts: an old table keeps its pinned hash as the codec grows (SYSTEM §1)", () => {
+  const as = (version: string, over: Partial<ClassTableInput> = {}): ClassTableInput => ({ id: SURFACE_CLASSES.id, version, classes: SURFACE_CLASSES.classes, pairs: SURFACE_CLASSES.pairs, byMaterial: SURFACE_CLASSES.byMaterial, byRole: SURFACE_CLASSES.byRole, ...over });
+  // keel/surface-classes@1.1.0 as pinned at 8d1df447, and @1.0.0 as pinned at 910a910d (the bolster at .008, no bolster rows).
+  assert.equal(classTableHash(as("1.1.0")), "b6006352d52d2bf5");
+  assert.equal(classTableLayout(as("1.1.0")).version, "1.1.0");
+  const v10 = as("1.0.0", {
+    classes: SURFACE_CLASSES.classes.map(c => c.id === "seat.foam.bolster" ? { ...c, compress: .008 } : c),
+    pairs: SURFACE_CLASSES.pairs.filter(r => !(r.b === "seat.foam.bolster" && (r.a === "skin" || r.a === "fabric"))),
+  });
+  assert.equal(classTableLayout(v10).version, "1.0.0");
+  assert.equal(classTableHash(v10), "82064bc257fe0e0d");
+  // A table that uses a newer field takes the layout that holds it (and its bytes round-trip there).
+  const v12 = as("1.2.0", { pairs: [...SURFACE_CLASSES.pairs, { a: "strand", b: "strand", law: { behaviour: "ignore" } }] });
+  assert.equal(classTableLayout(v12).version, "1.2.0");
+  assert.notEqual(classTableHash(v12), SURFACE_CLASSES.hash);
+  const v12t = as("1.2.0", { pairs: [...SURFACE_CLASSES.pairs, { a: "skin", b: "rigid.panel", law: { tierTolerance: { mid: .011 } } }] });
+  assert.equal(classTableLayout(v12t).version, "1.2.0");
+  const rec = { id: "x", version: "1.2.0", classes: [], pairs: [{ a: "skin", b: "rigid", law: { tolerance: .004, behaviour: "soft", tierTolerance: { mid: .008 } } }], byMaterial: {}, byRole: {} };
+  assert.deepEqual(JSON.parse(JSON.stringify(decode(CLASS_TABLE, encode(CLASS_TABLE, rec as never)))), rec);
 });
 
 test("heldVerdict: a held law is red only above the allowance for longer than the hold, or 2 cm past it at all", () => {

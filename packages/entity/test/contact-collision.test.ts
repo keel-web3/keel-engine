@@ -230,6 +230,11 @@ test("the compiled world: one flat pair list per (objects, tier), compiled once;
   assert.ok(!names.includes("hair.fringe×hair.tail") && !names.includes("hair.tail×hair.fringe"), "hair × hair is ignore");
   assert.ok(!names.some(n => n === "finger.left×hand.left" || n === "hand.left×finger.left"), "one rigid group never pairs");
   assert.ok(!names.includes("bolster.left×cushion"), "static × static is not a pair");
+  // Joints: proxies of one object that share a bone never pair (the fixture's capsules each hang on their own bone).
+  const joint = compileContactWorld({ table: SURFACE_CLASSES, objects: [{ ...OBJECTS[1]!, collision: { ...HER, hero: [...HER.hero, { ...cap("forearm.left", "her/body", "skin"), shape: { kind: "capsule", a: { bone: "elbow.l", at: [0, 0, 0] }, b: { bone: "hand.left", at: [0, 0, 0] }, radius: .03 } }], dropped: { ...HER.dropped, "forearm.left": "fixture" } } }] });
+  const jn = joint.pairs(["her"], "hero").map(p => [joint.side("her", "hero", p.a.proxy).proxy, joint.side("her", "hero", p.b.proxy).proxy].sort().join("×"));
+  assert.ok(!jn.includes("forearm.left×hand.left"), "forearm × hand share the hand bone: a joint");
+  assert.ok(jn.includes("forearm.left×torso"), "the forearm still meets the torso");
   for (const p of P) {
     const a = W.side(p.a.object, "hero", p.a.proxy), b = W.side(p.b.object, "hero", p.b.proxy);
     assert.ok(`${a.layer}\u0000${a.proxy}` <= `${b.layer}\u0000${b.proxy}`, "sides ordered by (layer, proxy)");
