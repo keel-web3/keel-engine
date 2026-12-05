@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COLLISION_REPORT, COLLISION_REPORT_1, COLLISION_REPORT_2, decode } from "@keel-engine/codec";
-import { SCREEN_TIERS, screenTierOf, tierMinPx } from "@keel-engine/lod";
+import { SCREEN_TIERS, nearPx, screenTierOf, screenTierPolicy, tierMinPx } from "@keel-engine/lod";
 import { ContactFreezeError, PX_FLOOR, REFERENCE_HEIGHT, deriveBehaviour, defineClassTable, pixelFloor } from "../src/contact/classes.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
 import {
@@ -19,7 +19,10 @@ import { bodyContactType, contactTypeHash, resolveContactType } from "../src/con
 test("one screen-tier policy: the collision tiers ARE @keel-engine/lod SCREEN_TIERS (no collision-local default)", () => {
   assert.equal(TIER_POLICY, SCREEN_TIERS, "the collision policy is the renderer's object");
   assert.deepEqual([...TIERS], ["hero", "mid", "far"]);
-  assert.deepEqual([SCREEN_TIERS.heroPx, SCREEN_TIERS.midPx, SCREEN_TIERS.farPx], [540, 160, 128]);
+  // Ruling (c): collision owns contactHero and shares mid / far; it reads them from the table, never a literal.
+  assert.deepEqual([SCREEN_TIERS.contactHero, SCREEN_TIERS.mid, SCREEN_TIERS.far], [540, 160, 128]);
+  assert.equal(nearPx("collision"), SCREEN_TIERS.contactHero);
+  assert.deepEqual(TIERS.map(t => tierMinPx(t)), [SCREEN_TIERS.contactHero, SCREEN_TIERS.mid, SCREEN_TIERS.far]);
   assert.deepEqual([600, 540, 539, 160, 159, 128, 40].map(px => screenTierOf(px)), ["hero", "hero", "mid", "mid", "far", "far", "far"]);
   assert.equal(screenTierOf(900, 2), "mid", "a coarser mesh LOD wins");
   assert.equal(screenTierOf(200, 0), "mid", "a finer mesh LOD never refines past the size");
@@ -277,7 +280,8 @@ test("Hc: one hash for table + instances + chains + overrides + pins + policy; o
   assert.equal(compileContactWorld({ table: SURFACE_CLASSES, objects: OBJECTS, pins: [{ ...pin, at: "b:2" }] }).contactHash, hp, "file:line is not hashed");
   assert.notEqual(compileContactWorld({ table: SURFACE_CLASSES, objects: [{ ...OBJECTS[0]!, hash: "00000000000000ab" }, OBJECTS[1]!] }).contactHash, h, "an instance hash");
   assert.notEqual(compileContactWorld({ table: SURFACE_CLASSES, objects: [OBJECTS[0]!, { ...OBJECTS[1]!, collision: { ...HER, dropped: { ...HER.dropped, "hair.tail": "x" } } }] }).contactHash, h, "a proxy chain");
-  assert.notEqual(contactWorldHash({ table: SURFACE_CLASSES, objects: OBJECTS, overrides: [], pins: [], policy: { ...SCREEN_TIERS, midPx: 161 } }), h, "the tier policy");
+  assert.notEqual(contactWorldHash({ table: SURFACE_CLASSES, objects: OBJECTS, overrides: [], pins: [], policy: screenTierPolicy({ ...SCREEN_TIERS, mid: 161 }) }), h, "the tier policy");
+  assert.equal(contactWorldHash({ table: SURFACE_CLASSES, objects: OBJECTS, overrides: [], pins: [], policy: screenTierPolicy({ ...SCREEN_TIERS, renderNear: 310 }) }), h, "a render-only row is not the collision's");
   assert.throws(() => compileContactWorld({ table: SURFACE_CLASSES, objects: [OBJECTS[0]!, OBJECTS[0]!] }), /listed twice/);
 });
 

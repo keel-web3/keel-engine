@@ -585,7 +585,8 @@ export function contactWorldHash(o: { readonly table: FrozenClassTable; readonly
     objects: [...o.objects].sort((x, y) => cmp(x.object, y.object)).map(w => ({ object: w.object, hash: w.hash, proxies: proxyChainHash(w.collision) })),
     overrides: o.overrides.map(v => strip({ id: v.id, scope: v.scope.kind === "type" ? { kind: "type", type: v.scope.type } : { kind: "combo", types: [...v.scope.types] }, a: v.a, b: v.b, law: law(v.law), during: v.during ? [...v.during] : undefined, reason: v.reason })),
     pins: o.pins.map(p => strip({ id: p.id, mode: p.mode, tier: p.tier, scope: strip({ ...p.scope }), during: p.during ? [...p.during] : undefined, reason: p.reason })),
-    policy: { heroPx: o.policy.heroPx, midPx: o.policy.midPx, farPx: o.policy.farPx, lodToTier: [...o.policy.lodToTier] },
+    // The collision's rows (codec keys as shipped: heroPx = contactHero, so Hc is unchanged).
+    policy: { heroPx: o.policy.contactHero, midPx: o.policy.mid, farPx: o.policy.far, lodToTier: [...o.policy.lodToTier] },
   };
   return hex16(encode(CONTACT_WORLD, rec as never));
 }
