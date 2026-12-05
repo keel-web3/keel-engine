@@ -194,7 +194,7 @@ export class ChainSim {
   private readonly gravity: V3;
   private readonly iterations: number;
   /** frozen rest (after freeze()): positions, contact planes (surface point + normal), tether reach, friction */
-  private frozen: { rest: Float64Array; sp: Float64Array; sn: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
+  private frozen: { rest: Float64Array; sp: Float64Array; sn: Float64Array; sc: Float64Array; sr: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
 
   constructor(readonly spec: NecklaceSpec, readonly shell: ChainShell, readonly neck: NeckLandmarks, readonly opts: ChainSimOptions) {
     this.n = Math.max(32, opts.nodes ?? Math.round(spec.length / 0.007));
@@ -266,8 +266,16 @@ export class ChainSim {
     const F = this.frozen;
     let pen: number, nx: number, ny: number, nz: number, fs: number, fk: number;
     if (F) {
-      nx = F.sn[i]!; ny = F.sn[i + 1]!; nz = F.sn[i + 2]!;
-      pen = r - ((x - F.sp[i]!) * nx + (y - F.sp[i + 1]!) * ny + (z - F.sp[i + 2]!) * nz);
+      const R = F.sr[k]!;
+      if (R > 0) {
+        // (a convex patch: its osculating sphere, so sliding round a curve (the neck's side) never cuts into it)
+        const dx = x - F.sc[i]!, dy = y - F.sc[i + 1]!, dz = z - F.sc[i + 2]!, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        nx = dx / l; ny = dy / l; nz = dz / l;
+        pen = R + r - l;
+      } else {
+        nx = F.sn[i]!; ny = F.sn[i + 1]!; nz = F.sn[i + 2]!;
+        pen = r - ((x - F.sp[i]!) * nx + (y - F.sp[i + 1]!) * ny + (z - F.sp[i + 2]!) * nz);
+      }
       if (pen <= 0) { this.contact[k] = 0; return; }
       fs = F.fs[k]!; fk = F.fk[k]!;
     } else {
@@ -367,10 +375,20 @@ export class ChainSim {
    */
   freeze(maxReach = 0.01): void {
     const m = this.count, rest = this.pos.slice(), sp = new Float64Array(m * 3), sn = new Float64Array(m * 3);
+    const sc = new Float64Array(m * 3), sr = new Float64Array(m);
     const reach = new Float64Array(m), fs = new Float64Array(m), fk = new Float64Array(m), touch = new Uint8Array(m);
     for (let k = 0; k < m; k++) {
       const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!, d = this.shell.d(x, y, z), n = this.normal(x, y, z);
       sn.set(n, i); sp[i] = x - n[0] * d; sp[i + 1] = y - n[1] * d; sp[i + 2] = z - n[2] * d;
+      // the patch's sharpest convex curvature: normals 4 mm away along two tangents, how fast they turn away from n
+      const t1 = Math.abs(n[1]) < 0.9 ? nrm(crs(n, [0, 1, 0])) : nrm(crs(n, [1, 0, 0])), t2 = crs(n, t1), h = 0.004;
+      let kap = 0;
+      for (const t of [t1, t2]) for (const sg of [1, -1]) {
+        const q: V3 = [sp[i]! + t[0] * h * sg, sp[i + 1]! + t[1] * h * sg, sp[i + 2]! + t[2] * h * sg], nq = this.normal(q[0], q[1], q[2]);
+        // (convex: the normal there leans away along +t; its turn per metre is the curvature)
+        kap = Math.max(kap, (nq[0] * t[0] + nq[1] * t[1] + nq[2] * t[2]) * sg / h);
+      }
+      if (kap > 4 && Math.abs(d) < 0.015) { const R = 1 / kap; sr[k] = R; sc[i] = sp[i]! - n[0] * R; sc[i + 1] = sp[i + 1]! - n[1] * R; sc[i + 2] = sp[i + 2]! - n[2] * R; }
       const f = this.opts.friction(this.shell.surface?.(x, y, z) ?? "skin");
       fs[k] = f.static; fk[k] = f.kinetic;
       touch[k] = d - this.rad(k) < 0.0006 ? 1 : 0;
@@ -384,7 +402,7 @@ export class ChainSim {
     }
     for (let k = 0; k < n; k++) reach[k] = Math.min(maxReach, 0.0015 + 0.35 * (Number.isFinite(gap[k]!) ? gap[k]! : maxReach));
     if (this.hasPendant) reach[n] = Math.min(maxReach * 1.5, reach[0]! + this.bail * 0.6);
-    this.frozen = { rest, sp, sn, reach, fs, fk };
+    this.frozen = { rest, sp, sn, sc, sr, reach, fs, fk };
   }
   get isFrozen(): boolean { return this.frozen !== null; }
 
