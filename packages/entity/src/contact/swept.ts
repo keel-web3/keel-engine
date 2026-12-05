@@ -17,8 +17,8 @@
 //
 // Narrow phase: segment-segment closed form for capsules and spheres; otherwise samples of one side through the other's
 // distance field. A shell layer (contact-layers ShellBound) is measured against its REAL surface (partOverlap,
-// keel-contact edb7aa27), not its skin. Two proxies of one object that share a bone (a joint: forearm and hand) are not
-// checked against each other (the compiled world pairs them; the joint is the rig's, not a contact).
+// keel-contact edb7aa27), not its skin. Joints (two proxies of one object sharing a bone) never reach the checker:
+// compileContactWorld drops them (5ffe33b8), so the resolver and the checker read one rule.
 //
 // Tiers: with per-frame LOD samples a pair runs at the tier world.tier resolves (pins included, the pin named in the
 // event); without (inspect takes) every requested tier runs every pair, exhaustively.
@@ -222,11 +222,6 @@ export function selects(sel: ProxySelector, p: CollisionProxy): boolean {
   const g = globRe(rest);
   return g.test(p.id) || (p.covers ?? []).some(c => g.test(c));
 }
-const bonesOf = (p: CollisionProxy): readonly string[] => {
-  const s = p.shape;
-  return s.kind === "capsule" ? [s.a.bone, s.b.bone] : s.kind === "sdf" ? s.bones : s.kind === "layer" ? [] : [s.bone];
-};
-const joint = (x: CollisionProxy, y: CollisionProxy) => { const b = bonesOf(y); return bonesOf(x).some(n => b.includes(n)); };
 const now = () => performance.now();
 
 /** Offline: the exhaustive check of a take (every compiled pair, every tick, every tier asked). Deterministic bytes. */
@@ -263,13 +258,15 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
       return r;
     };
     const above = new Map<string, number>();
-    const pairs = world.pairs(objects, tier).filter(cp => cp.a.object !== cp.b.object || !joint(world.proxies(cp.a.object, tier)[cp.a.proxy]!, world.proxies(cp.b.object, tier)[cp.b.proxy]!));
+    const begun = new Set<TakeAction>(), ended = new Set<TakeAction>();
+    const pairs = world.pairs(objects, tier);
     let prev: { tick: number; posed: Map<string, Posed | undefined> } | undefined;
 
     for (const frame of frames) {
       const tick = frame.tick, phases = frame.phases ?? [];
-      for (const a of actions) if (a.end === tick) tracker.end(a.contract.id, tick);
-      for (const a of actions) if (a.begin === tick) tracker.begin(a.contract, tick);
+      // the action timeline: a take that starts (or skips) past a begin / end tick still fires it, at its own tick
+      for (const a of actions) if (!begun.has(a) && a.begin <= tick) { tracker.begin(a.contract, a.begin); begun.add(a); }
+      for (const a of actions) if (begun.has(a) && !ended.has(a) && a.end <= tick) { tracker.end(a.contract.id, a.end); ended.add(a); }
       const owner = tracker.owner(tick);
       let t0 = now();
       const posed = new Map<string, Posed | undefined>();

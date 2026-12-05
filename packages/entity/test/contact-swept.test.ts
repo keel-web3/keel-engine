@@ -83,6 +83,9 @@ test("(b) floating over the cushion while seated: missed-contact on sit.ischia, 
   expect(miss[0]!.worst.value).toBeCloseTo(.028, 3);   // gap 2.8 cm (3 cm lift less the 2 mm it sat in)
   expect(miss[0]!.limit).toBe(world.law({ object: "her", proxy: "pelvis" }, { object: "seat", proxy: "seat.cushion" }, "hero").law.touch);
   expect([miss[0]!.a.layer, miss[0]!.b.layer]).toEqual(["her/body", "redline/seat"]);
+  // a take cut from tick 20: the action begun at 0 still owns it (the hooks fire at their own ticks)
+  const cut = checkTake(world, { take: "synthetic:float", frames: frames.filter(f => f.tick >= 20), actions: [{ contract: sit, begin: 0, end: 1000 }], tiers: ["hero"] });
+  expect(cut.events.filter(e => e.kind === "missed-contact").map(e => e.ticks)).toEqual([[42, 60]]);
   // ended before the float: no obligation binds, no event
   expect(checkTake(world, { take: "synthetic:float", frames, actions: [{ contract: sit, begin: 0, end: 29 }], tiers: ["hero"] }).events.filter(e => e.kind === "missed-contact").length).toBe(0);
 });
