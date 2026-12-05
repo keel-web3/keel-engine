@@ -112,3 +112,28 @@ test("tiers: with LOD samples a pair runs at its resolved tier only; timings are
   expect(Object.keys(timings).sort()).toEqual(["broad", "obligations", "pose"].concat(Object.keys(timings).filter(k => k === "narrow" || k === "sweep")).sort());
   expect(checkTake(world, { take: "t", frames: far }).hash).toBe(r.hash);
 });
+
+test("awaiting-dent: a soft pair past the allowance but within the obligation's solved sink is amber; deeper is red", () => {
+  const cushion: number[] = [-.3, .4, -.3, .3, .4, .3, .3, .4, -.3, -.3, .4, -.3, -.3, .4, .3, .3, .4, .3];
+  const SEAT: WorldObject = { object: "seat", type: "redline-seat", hash: "0000000000000002", collision: { hero: [{ id: "seat.cushion", layer: "redline/seat", class: "seat.foam", shape: { kind: "layer", layer: "seat.cushion" } }], mid: [], far: [], dropped: { "seat.cushion": "static, hero only" } } };
+  const seat = topSurfaceFromMesh(cushion, { up: [0, 1, 0], cell: .02, depth: .10 });
+  const world = compileContactWorld({ table: SURFACE_CLASSES, objects: [HER, SEAT] });
+  const law = world.law({ object: "her", proxy: "pelvis" }, { object: "seat", proxy: "seat.cushion" }, "hero").law;
+  const sink = law.allowance + .012;   // the solved sink: 12 mm past the allowance
+  const sit = defineAction({ id: "sit:redline-driver", at: "skyway/src/lobby/driver-performance.ts:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "redline/seat:seat.cushion", gap: [-sink, null], span: { during: ["seated"] } }] });
+  const run = (into: number, contract = sit) => checkTake(world, { take: "t", tiers: ["hero"], actions: [{ contract, begin: 0, end: 100 }], frames: Array.from({ length: 10 }, (_, t) => ({ tick: t, phases: ["seated"], objects: {
+    her: { bones: { pelvis: at(0, 2, 0), chest: at(0, 2.4, 0), hips: at(0, .4 + .12 - into, 0), "wrist.r": at(1, 2, 0), "hand.r": at(1.08, 2, 0) } }, seat: { layers: { "seat.cushion": { bound: seat } } } } })) });
+  const mid = run(law.allowance + .008);
+  expect(mid.events.map(e => e.kind)).toEqual(["awaiting-dent"]);
+  const e = mid.events[0]!;
+  expect(e.rule).toEqual({ kind: "obligation", id: "sit.ischia", at: "skyway/src/lobby/driver-performance.ts:1" });
+  expect(e.worst.value).toBeCloseTo(-(law.allowance + .008), 3);
+  expect(e.limit).toBeCloseTo(-sink, 4);
+  expect(e.ticks).toEqual([0, 9]);
+  const deep = run(sink + .01);
+  expect(deep.events.some(x => x.kind === "awaiting-dent")).toBe(false);
+  expect(deep.events.some(x => x.kind === "penetration" || x.kind === "over-compression")).toBe(true);
+  // no solved sink on the obligation: past the allowance is what the law says (no amber band)
+  const plain = defineAction({ id: "sit:redline-driver", at: "x:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "redline/seat:seat.cushion", span: { during: ["seated"] } }] });
+  expect(run(law.allowance + .008, plain).events.some(x => x.kind === "awaiting-dent")).toBe(false);
+});
