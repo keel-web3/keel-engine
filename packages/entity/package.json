@@ -22,7 +22,8 @@
     "./motion-trace": "./src/motion-trace.ts",
     "./layer-solver": "./src/layer-solver.ts",
     "./gait-kernel": "./src/gait-kernel.ts",
-    "./seat-fit": "./src/seat-fit.ts"
+    "./seat-fit": "./src/seat-fit.ts",
+    "./idles": "./src/idles.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",

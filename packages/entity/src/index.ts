@@ -36,6 +36,8 @@ export type { ActionClipName } from "./actions.ts";
 
 export { IDLE_ACTS, IDLE_PERIOD, idleActFor, idleActPose, posedIdle } from "./idles.ts";
 export type { IdleAct } from "./idles.ts";
+export { IDLE_FIDGETS, IDLE_FIDGET_DEFS, IDLE_LAYERS, IDLE_SETS, IDLE_STATES, IDLE_STYLE, idleFidgetAction, idleLayers, idleStyle, layerIdle } from "./idles.ts";
+export type { IdleEvent, IdleFidget, IdleFidgetDef, IdleFidgetNow, IdleLayer, IdlePlayer, IdleSample, IdleSet, IdleState, IdleStyle } from "./idles.ts";
 
 export { animator } from "./animator.ts";
 export type { Animator, AnimatorBody, AnimatorOptions, AnimatorSave, AnimatorState, BodyMode, Layer, StepOptions } from "./animator.ts";

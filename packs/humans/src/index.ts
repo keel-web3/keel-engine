@@ -10,3 +10,4 @@ export { default as anthroFrog } from "./entities/anthro-frog.ts";
 export { default as anthroDog } from "./entities/anthro-dog.ts";
 export { anthro, person } from "./species.ts";
 export type { CharacterOptions } from "./species.ts";
+export { IDLE_STATES_OF_PACK, IDLE_STYLES, idlesFor } from "./idles.ts";

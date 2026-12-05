@@ -6,12 +6,12 @@ export default await engineVectors(import.meta.url, [
   {
     name: "the export surface is intact",
     run: async (api) => { const names = surface(api); return { count: names.length, digest: await digest(names) }; },
-    expect: {"count":11,"digest":"36563633520f7dd991fc803cf503d0c322123b5d345ac48c65ffe856f5bf3a08"},
+    expect: {"count":14,"digest":"295173a9cb593dec04be1f42553b8f80ee821e2275af4aa63453dc5a27f484c5"},
   },
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "41209108acb746c43b19e836acd3fcc96c06eae94962d1b3cfb944c72ca62357",
+    expect: "270bc2fe15a4a7edea19c50fc3961e991293f57b4df3366f8ad2a6c1d76707eb",
   },
   {
     name: "the pack's entities",
