@@ -57,6 +57,9 @@ test("speed changes stride length and cadence together; casual cadence is 100-12
   const casual = planWalk({ distance: 8, speed: 1.2, body, rest });
   assert.ok(casual.cadence > 100 && casual.cadence < 125, `cadence ${casual.cadence}`);
   assert.ok(casual.stepLength > .55 && casual.stepLength < .75, `step ${casual.stepLength}`);
+  // A hurried walk does not overstride: past ~.9 leg length the cadence quickens instead.
+  const hurried = planWalk({ distance: 1, duration: .82, body, rest });
+  assert.ok(hurried.stepLength <= .9 * (body.reach.right + body.reach.left) / 2 + 1e-9, `hurried step ${hurried.stepLength}`);
   const sprint = planWalk({ distance: 8, speed: 3.2, body, rest, running: true });
   assert.ok(sprint.cadence > 150 && sprint.duty < .5);
 });

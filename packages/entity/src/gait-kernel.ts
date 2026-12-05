@@ -54,6 +54,8 @@ export type GaitRest = Readonly<Record<GaitSide, readonly [x: number, z: number]
 export interface GaitStyle {
   /** Step length per metre of reach at the reference speed (walk .82, run 1.3). */
   readonly stepPerReach: number;
+  /** Longest step per metre of reach: past it a hurried walk quickens its cadence instead. */
+  readonly maxStepPerReach: number;
   readonly referenceSpeed: number;
   /** Pelvis rotation (rad, half of peak-to-peak), thorax counter-rotation, lateral sway (m). */
   readonly pelvisYaw: number;
@@ -81,11 +83,11 @@ export interface GaitStyle {
 }
 
 export const HUMAN_WALK: Readonly<GaitStyle> = {
-  stepPerReach: .78, referenceSpeed: 1.25, pelvisYaw: .06, thoraxYaw: .06, sway: .016, crouch: .004, lean: .03,
+  stepPerReach: .78, maxStepPerReach: .9, referenceSpeed: 1.25, pelvisYaw: .06, thoraxYaw: .06, sway: .016, crouch: .004, lean: .03,
   clearance: .028, toeOff: .58, heelStrike: .30, swingHeel: 1.25, accel: .85, tail: .42, list: .052, arm: 1, elbow: .30,
 };
 export const HUMAN_RUN: Readonly<GaitStyle> = {
-  stepPerReach: 1.3, referenceSpeed: 3, pelvisYaw: .10, thoraxYaw: .13, sway: .01, crouch: .045, lean: .14,
+  stepPerReach: 1.3, maxStepPerReach: 1.6, referenceSpeed: 3, pelvisYaw: .10, thoraxYaw: .13, sway: .01, crouch: .045, lean: .14,
   clearance: .13, toeOff: .62, heelStrike: .10, swingHeel: 1.6, accel: .6, tail: .22, list: .03, arm: 1, elbow: 1.35,
 };
 
@@ -164,7 +166,7 @@ export function planWalk(o: PlanOptions): WalkPlan {
     duration = distance / speed + accel + tail / 2;
   }
   // Stride length and cadence change together: step ~ sqrt(speed) (Grieve), cadence = speed/step.
-  const target = style.stepPerReach * reach * Math.sqrt(Math.max(.1, speed) / style.referenceSpeed);
+  const target = Math.min(style.maxStepPerReach, style.stepPerReach * Math.sqrt(Math.max(.1, speed) / style.referenceSpeed)) * reach;
   const first: GaitSide = o.first ?? (rest.right[1] <= rest.left[1] ? "right" : "left");
   const other: GaitSide = first === "right" ? "left" : "right";
   const restLead = (rest.right[1] + rest.left[1]) / 2;
@@ -248,6 +250,8 @@ export function pelvisDistance(plan: WalkPlan, timeFraction: number) {
 
 /** Phase held after the last landing so its heel-to-flat loading completes before the pose stops. */
 const SETTLE = .2;
+/** Most extra pelvic list (rad) an over-reaching leg may take before the whole pelvis lowers. */
+const LIST_CAP = .06;
 /** Pelvis distance (m) from either end over which the walk blends from the standing pose. */
 const ARRIVE = .06;
 /** Share of the closing step taken while the pelvis still travels; the rest runs on time. */
@@ -375,8 +379,12 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   const sway = -style.sway * weight * Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - (1 - plan.lead)));
   const yaw = style.pelvisYaw * weight * rightLead;
   const feet = { right: footAt(plan, "right", phi), left: footAt(plan, "left", phi) };
-  // The first foot's heel rises only once the pelvis is under way.
-  for (const side of SIDES) if (feet[side].planted && feet[side].step === 0 && feet[side].pitch > 0 && steps[0]!.side === side) feet[side].pitch *= away;
+  // The first foot's heel rises only once the pelvis is under way (a run's first swing starts at
+  // once, from the standing pose).
+  for (const side of SIDES) if (feet[side].step === 0 && feet[side].pitch > 0 && steps[0]!.side === side) feet[side].pitch *= away;
+  // The stopping stance is set down flat as the pelvis arrives: a heel strike onto the rest spot
+  // would have to fold a straight standing leg.
+  for (const side of SIDES) if (feet[side].step >= n - 2 && feet[side].pitch < 0) feet[side].pitch *= away;
   // A leg never reaches further than its bones. Each hip is lowered only as far as its own leg
   // needs: an over-reaching leg drops its side of the pelvis (pelvic list toward it), a leg that
   // has room is not bent for the other's sake.
@@ -390,9 +398,10 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
     over[side] = Math.max(0, h[1] + h[0] * roll - drop - highest);
   }
   if (over.left > 0 || over.right > 0) {
+    // Up to a few degrees of extra list; past that both hips come down.
     const xl = body.hips.left[0], xr = body.hips.right[0];
-    const r = (over.right - over.left) / (xl - xr);
-    roll += r; drop += over.left + xl * r;
+    const r = clamp((over.right - over.left) / (xl - xr), -LIST_CAP, LIST_CAP);
+    roll += r; drop += Math.max(over.left + xl * r, over.right + xr * r);
   }
   // Thorax counter-rotates (right shoulder forward when the left leg leads), head stays on the path.
   const thoraxYaw = -style.thoraxYaw * weight * rightLead;
