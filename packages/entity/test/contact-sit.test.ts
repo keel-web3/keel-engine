@@ -5,7 +5,7 @@ import test from "node:test";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
 import { applyOverride } from "../src/contact/collision.ts";
 import {
-  DE_LEVA, bodyMassEstimate, foamCompression, foamStrain, planeSupport, pressureFor, seriesCompression, sitBodyHash, sitBodyOf, sitSolve, supportField,
+  DE_LEVA, bodyMassEstimate, sitDent, foamCompression, foamStrain, planeSupport, pressureFor, seriesCompression, sitBodyHash, sitBodyOf, sitSolve, supportField,
   type SitSurface,
 } from "../src/contact/sit.ts";
 
@@ -98,22 +98,26 @@ test("slope sweep 0-40 deg: continuous, balanced, friction demand tan(slope), sl
   assert.equal(res(s, "stable").kind, "slide");
 });
 
-test("mass sweep 45-130 kg on a cushion: sink monotone, over-compression red past the allowance (never clamped)", () => {
-  let prev = 0, sawRed = false, sawGreen = false;
+test("mass sweep 45-130 kg on a cushion: sink monotone; past the allowance amber awaiting-dent, never clamped", () => {
+  let prev = 0, sawAmber = false;
   for (let m = 45; m <= 130; m += 5) {
     const r = sitSolve(flat("seat.foam"), her(m));
     assert.ok(r.balance < 1e-9, `${m} kg balance ${r.balance}`);
     const c = Math.max(...r.patches.filter(p => p.id.startsWith("ischial.")).map(p => p.compression));
     assert.ok(c > prev, `${m} kg sinks deeper`);
     prev = c;
-    const red = res(r, "sit.ischia.compression");
-    assert.equal(red.ok, c <= red.limit + 1e-9);
-    assert.equal(red.kind, "over-compression");
-    (red.ok ? (sawGreen = true) : (sawRed = true));
+    const oc = res(r, "sit.ischia.compression");
+    assert.equal(oc.kind, "over-compression");
+    assert.ok(Math.abs(oc.value - c) < 1e-5, "the residual reads the solved sink (not clamped to the allowance)");
+    if (c <= oc.limit + 1e-9) assert.equal(oc.severity, "green");
+    else { assert.equal(oc.severity, "amber"); assert.equal(oc.event, "awaiting-dent"); assert.equal(oc.ok, true); sawAmber = true; }
     assert.equal(res(r, "sit.ischia").ok, true, "rests, never floats");
   }
-  assert.ok(sawRed, "realistic foam sink passes the 10 mm allowance (reported, not clamped)");
-  void sawGreen;
+  assert.ok(sawAmber, "realistic foam sink passes the 10 mm allowance: amber until the dent is live");
+  // With the dent live the soft sink is drawn by the cushion: green.
+  const live = sitSolve(flat("seat.foam"), her(), { dent: "live" });
+  assert.equal(res(live, "sit.ischia.compression").severity, "green");
+  assert.match(res(live, "sit.ischia.compression").note, /drawn by the dent/);
 });
 
 test("a firm bench at her knee height: rests, thighs flat and squared, heels on the floor; tissue sink reported", () => {
@@ -121,10 +125,11 @@ test("a firm bench at her knee height: rests, thighs flat and squared, heels on 
   assert.ok(r.balance < 1e-9);
   for (const id of ["sit.ischia", "sit.thigh-underside", "thigh.cushion.l", "thigh.pelvis.l", "heel-reach.l", "heel-reach.r", "stable"]) assert.equal(res(r, id).ok, true, `${id}: ${res(r, id).note}`);
   assert.ok(Math.abs(r.loads.seat + r.loads.feet - r.loads.weight) / r.loads.weight < 1e-6);
-  // Open question to the manager (NOTES): the derived allowance on a rigid support (1 mm) is below the body's own
-  // tissue sink (2.5 mm here); it stays a red residual until the allowance-vs-sink ruling, never clamped.
+  // A rigid support has no dent: the body's own tissue sink (2.5 mm) past the derived 1 mm allowance stays red.
   const c = res(r, "sit.ischia.compression");
   assert.equal(c.ok, false);
+  assert.equal(c.severity, "red");
+  assert.equal(sitDent(r, her()).patches.length, 0, "no dent on a rigid support");
   assert.ok(c.value > .002 && c.value < .003, `${c.value}`);
 });
 
@@ -143,6 +148,11 @@ test("car seat with a back: least-friction posture, scapulae loaded, thighs foll
   // The contract the checker reads.
   assert.equal(r.contract.id, "sit:car");
   assert.deepEqual(r.contract.obligations.map(o => o.id), ["sit.ischia", "sit.thigh-underside", "sit.scapulae", "sit.feet"]);
+  // The solved sink is each soft obligation's gap lower bound (the checker's awaiting-dent band); 0.1 mm grid, rounded out.
+  const isch = r.contract.obligations.find(o => o.id === "sit.ischia")!, sink = Math.max(...r.patches.filter(p => p.id.startsWith("ischial.")).map(p => p.compression));
+  assert.ok(isch.gap && isch.gap[0]! <= -sink && isch.gap[0]! > -sink - 1e-4, `${isch.gap} vs ${sink}`);
+  assert.equal(isch.gap![1], null, "the upper bound stays the law's touch");
+  assert.equal(r.contract.obligations.find(o => o.id === "sit.feet")!.gap, undefined);
 });
 
 test("pedal too high: the thighs lift off the cushion, a missed sit.thigh-underside and the thigh-angle residuals", () => {
@@ -166,9 +176,45 @@ test("ifdScale override (a named car-specific law) firms the cushion", () => {
   assert.notEqual(firm.hash, base.hash);
 });
 
+test("thigh angles read the underside line; the femur axis is an info value", () => {
+  const r = sitSolve(flat("surface", .40), her());
+  const taper = Math.atan((her().thigh.radius - her().thigh.radiusKnee) / her().thigh.length);
+  assert.ok(Math.abs(r.legs.l.thighPitch - taper - r.legs.l.undersidePitch) < 1e-12);
+  assert.match(res(r, "thigh.cushion.l").note, /femur axis .* info/);
+  assert.match(res(r, "thigh.pelvis.l").note, /femur axis .* info/);
+});
+
+test("S4-pre cushion dent: under each soft patch the dented support meets the body (visible overlap 0)", () => {
+  const body = her(), r = sitSolve(car, body), dent = sitDent(r, body);
+  const soft = r.patches.filter(p => p.soft && p.compression > 0);
+  assert.equal(dent.patches.length, soft.length);
+  assert.ok(soft.some(p => p.on === "back"), "the back dents too");
+  for (const p of soft) {
+    const d = dent.patches.find(q => q.id === p.id)!;
+    // The undented support point over the patch is pressed exactly onto the body's skin.
+    assert.ok(Math.abs(dent.depthAt(d.centre) - p.compression) < 1e-12, p.id);
+    const moved = dent.apply(d.centre);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(moved[k]! - p.point[k]!) < 1e-6, `${p.id} axis ${k}`);
+  }
+  // Eases out over the class's foam depth; nothing past it.
+  const isch = dent.patches.find(d => d.id === "ischial.l")!;
+  assert.equal(isch.falloff, SURFACE_CLASSES.cls("seat.foam").foam!.depth);
+  const side = (k: number): [number, number, number] => {
+    // A point on the undented cushion plane, k metres from the patch centre across the seat (lateral axis x).
+    return [isch.centre[0] + k, isch.centre[1], isch.centre[2]];
+  };
+  const mid = dent.depthAt(side(isch.core + isch.falloff / 2));
+  assert.ok(mid > 0 && mid < isch.depth);
+  assert.equal(dent.depthAt([isch.centre[0] + 2, isch.centre[1], isch.centre[2]]), 0);
+  // A vertex far below the surface (the seat pan) is untouched.
+  assert.equal(dent.depthAt([isch.centre[0], isch.centre[1] - .2, isch.centre[2]]), 0);
+  assert.equal(dent.hash, sitDent(sitSolve(car, body), body).hash);
+  void side;
+});
+
 test("deterministic: the same inputs give the same bytes (pinned)", () => {
   const a = sitSolve(car, her()), b = sitSolve(car, her());
   assert.equal(a.hash, b.hash);
   assert.deepEqual(a.patches, b.patches);
-  assert.equal(a.hash, "a1b613b40075d85a");
+  assert.equal(a.hash, "e82ff9001ce5c536");
 });

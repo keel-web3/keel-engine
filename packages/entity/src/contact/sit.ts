@@ -272,13 +272,25 @@ export interface SitOptions {
   readonly thighBand?: { readonly cushion?: number; readonly pelvis?: number };
   /** The share of trunk recline the pelvis takes (lumbo-pelvic rhythm; default .5). */
   readonly pelvisShare?: number;
+  /**
+   * Whether the cushion dent (sitDent, drawn in the cushion's vertex pass) is live where this result is shown. The
+   * allowance is the visible-overlap budget (manager ruling, 2026-12-05): real sink is drawn by the cushion deforming.
+   * "pending" (default): soft-pair sink past the allowance is the amber event `awaiting-dent`. "live": the dent draws it
+   * (visible overlap 0), so it passes. A non-soft pair past its allowance is red either way.
+   */
+  readonly dent?: "pending" | "live";
 }
 export type SitResidualKind = "missed-contact" | "over-compression" | "thigh-angle" | "reach" | "slide" | "unsolved";
+export type SitSeverity = "green" | "amber" | "red";
 export interface SitResidual {
   /** The obligation or check: "sit.ischia", "sit.thigh-underside", "thigh.cushion.l", "heel-reach.l", "stable" ... */
   readonly id: string;
   readonly kind: SitResidualKind;
+  /** Passes the gate: green, or amber with a named event. */
   readonly ok: boolean;
+  readonly severity: SitSeverity;
+  /** The named event of an amber residual ("awaiting-dent"). */
+  readonly event?: string;
   readonly value: number;
   readonly limit: number;
   readonly note: string;
@@ -295,6 +307,9 @@ export interface SitPatch {
   readonly load: number;          // N
   readonly pressure: number;      // kPa
   readonly law: string;
+  /** The support class it presses into, and whether that pair's law is soft (its sink is drawn by the dent). */
+  readonly support: ClassId;
+  readonly soft: boolean;
 }
 export interface SitResult {
   readonly surface: string;
@@ -305,7 +320,9 @@ export interface SitResult {
   readonly pelvis: { readonly pos: V3; readonly tilt: number; readonly yaw: number };
   /** Trunk recline from vertical, rad (positive back). */
   readonly recline: number;
-  readonly legs: { readonly [side in "l" | "r"]: { readonly thighPitch: number; readonly knee: V3; readonly heel: V3 | null } };
+  /** thighPitch: the femur axis below horizontal (info); undersidePitch: the thigh's underside line, which the
+   *  thigh-angle residuals read (the silhouette the owner judges). */
+  readonly legs: { readonly [side in "l" | "r"]: { readonly thighPitch: number; readonly undersidePitch: number; readonly knee: V3; readonly heel: V3 | null } };
   readonly patches: readonly SitPatch[];
   readonly residuals: readonly SitResidual[];
   readonly loads: { readonly seat: number; readonly back: number; readonly feet: number; readonly weight: number };
@@ -414,7 +431,7 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
       let n: P2, gap: number, sup: ResolvedClass, lw: ResolvedLaw;
       if (on === "support") {
         const sf = surf(centre[0], v);
-        if (sf.y !== sf.y) { patches.push({ id, on, point: world(centre[0], v, centre[1]), normal: [0, 1, 0], gap: Infinity, compression: 0, load: 0, pressure: 0, law: "off the surface" }); return; }
+        if (sf.y !== sf.y) { patches.push({ id, on, point: world(centre[0], v, centre[1]), normal: [0, 1, 0], gap: Infinity, compression: 0, load: 0, pressure: 0, law: "off the surface", support: surface.support.class, soft: false }); return; }
         n = sf.n; gap = (centre[1] - sf.y) * n[1] - r; sup = supportCls; lw = law(cls, surface.support.class);
       } else {
         n = backN!; gap = (centre[0] - backP![0]) * n[0] + (centre[1] - backP![1]) * n[1] - r; sup = table.cls(back!.class); lw = law(cls, back!.class);
@@ -427,7 +444,7 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
       if (on === "support") seatN += F * n[1]; else backNsum += F;
       const rr: P2 = [point[0] - H[0], point[1] - H[1]];
       if (toHip === "seat") Mseat += cross(rr, Fv); else Mth[toHip] += cross(rr, Fv);
-      patches.push({ id, on, point: world(point[0], v, point[1]), normal: [n[0] * fx, n[1], n[0] * fz], gap: Math.max(0, gap), compression: depth, load: F, pressure: p / 1000, law: lw.name });
+      patches.push({ id, on, point: world(point[0], v, point[1]), normal: [n[0] * fx, n[1], n[0] * fz], gap: Math.max(0, gap), compression: depth, load: F, pressure: p / 1000, law: lw.name, support: on === "support" ? surface.support.class : back!.class, soft: lw.behaviour === "soft" });
     };
     // Seat body: ischia, sacrum, scapulae; the upper body's weight at its centre of mass.
     for (const [side, sv] of [["l", 1], ["r", -1]] as const) {
@@ -556,7 +573,9 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   const st = unpack(x), ev = cur;
   const balance = Math.sqrt(norm(ev.r));
   const residuals: SitResidual[] = [];
-  const R = (id: string, kind: SitResidualKind, ok: boolean, value: number, limit: number, note: string) => residuals.push({ id, kind, ok, value: g5(value), limit: g5(limit), note });
+  const R = (id: string, kind: SitResidualKind, ok: boolean, value: number, limit: number, note: string, amber?: string) =>
+    residuals.push({ id, kind, ok: ok || !!amber, severity: ok ? "green" : amber ? "amber" : "red", ...(amber && !ok ? { event: amber } : {}), value: g5(value), limit: g5(limit), note });
+  const dentLive = o.dent === "live";
   R("balance", "unsolved", balance < 1e-6, balance, 1e-6, "equilibrium residual (forces / weight)");
   // Rest, not float; over-compression against the pair's allowance (a red residual, never clamped).
   const group = (pre: string) => ev.patches.filter(p => p.id.startsWith(pre) && p.on === "support");
@@ -564,8 +583,12 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
     const lw = law(cls, surface.support.class), ps = group(pre);
     const worstGap = Math.max(...ps.map(p => p.gap)), lifted = ps.filter(p => p.gap > lw.touch).map(p => p.id);
     R(ob, "missed-contact", !lifted.length, worstGap, lw.touch, lifted.length ? `${lifted.join(", ")} ${(worstGap * 1000).toFixed(1)} mm above ${surface.layer}@sit.support (touch ${(lw.touch * 1000).toFixed(1)} mm)` : "resting");
-    const worstC = Math.max(...ps.map(p => p.compression));
-    R(`${ob}.compression`, "over-compression", worstC <= lw.allowance + 1e-9, worstC, lw.allowance, `${(worstC * 1000).toFixed(1)} mm into ${surface.support.class} at ${m} kg (${lw.name} allowance ${(lw.allowance * 1000).toFixed(1)} mm)`);
+    // The allowance is the visible-overlap budget. On a soft pair the solved sink is real and the dent draws it: amber
+    // `awaiting-dent` until the dent is live, then passes. Never traded away to pass the allowance (no clamping).
+    const worstC = Math.max(...ps.map(p => p.compression)), within = worstC <= lw.allowance + 1e-9, soft = lw.behaviour === "soft";
+    const said = `${(worstC * 1000).toFixed(1)} mm into ${surface.support.class} at ${m} kg (${lw.name} allowance ${(lw.allowance * 1000).toFixed(1)} mm)`;
+    R(`${ob}.compression`, "over-compression", within || (soft && dentLive), worstC, lw.allowance,
+      within ? said : soft ? `${said}: ${dentLive ? "drawn by the dent" : "awaiting-dent (sitDent draws it)"}` : `${said}: ${lw.behaviour} pair, no dent`, soft ? "awaiting-dent" : undefined);
   }
   if (hasBack) {
     const lw = law(body.trunk.class, back!.class), ps = ev.patches.filter(p => p.id.startsWith("scapula."));
@@ -579,9 +602,9 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
     const p1 = H[0] + .3 * L * dcos(phi), p3 = H[0] + .8 * L * dcos(phi), h1 = h(p1, sv * body.hipHalfWidth), h3 = h(p3, sv * body.hipHalfWidth);
     if (h1 === h1 && h3 === h3) {
       const cushion = datan2(h1 - h3, p3 - p1);
-      R(`thigh.cushion.${side}`, "thigh-angle", Math.abs(phi - cushion) <= bandC + 1e-12, Math.abs(phi - cushion) * DEG, bandC * DEG, `thigh ${(phi * DEG).toFixed(1)} deg vs cushion ${(cushion * DEG).toFixed(1)} deg below horizontal`);
+      R(`thigh.cushion.${side}`, "thigh-angle", Math.abs(phi - cushion) <= bandC + 1e-12, Math.abs(phi - cushion) * DEG, bandC * DEG, `thigh underside ${(phi * DEG).toFixed(1)} deg vs cushion ${(cushion * DEG).toFixed(1)} deg below horizontal (femur axis ${(ev.phi[i] * DEG).toFixed(1)} deg, info)`);
     }
-    R(`thigh.pelvis.${side}`, "thigh-angle", Math.abs(tp + phi) <= bandP + 1e-12, Math.abs(tp + phi) * DEG, bandP * DEG, `pelvis-to-thigh ${(90 + (tp + phi) * DEG).toFixed(1)} deg (squared: 90)`);
+    R(`thigh.pelvis.${side}`, "thigh-angle", Math.abs(tp + phi) <= bandP + 1e-12, Math.abs(tp + phi) * DEG, bandP * DEG, `pelvis-to-thigh underside ${(90 + (tp + phi) * DEG).toFixed(1)} deg (squared: 90; femur axis ${(90 + (tp + ev.phi[i]) * DEG).toFixed(1)} deg, info)`);
     if (feet.kind !== "free") {
       const v = ev.reach[i];
       R(`heel-reach.${side}`, "reach", Math.abs(v) <= .005, v, .005, v > 0 ? `the heel misses sit.feet by ${(v * 1000).toFixed(0)} mm` : v < 0 ? `the leg is ${(-v * 1000).toFixed(0)} mm too long for sit.feet (cramped)` : "reached");
@@ -595,13 +618,20 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   R("stable", "slide", slideMargin >= 0, demand, mu, slideMargin >= 0 ? `holds (${(slideMargin * DEG).toFixed(1)} deg to slide)` : `slides: needs mu ${demand.toFixed(3)} > ${mu}`);
 
   const H3 = world(ev.H[0], 0, ev.H[1]);
-  const legs = { l: { thighPitch: ev.phi[0], knee: world(ev.knees[0][0], body.hipHalfWidth, ev.knees[0][1]), heel: ev.heels[0] ? world(ev.heels[0][0], body.hipHalfWidth, ev.heels[0][1]) : null },
-    r: { thighPitch: ev.phi[1], knee: world(ev.knees[1][0], -body.hipHalfWidth, ev.knees[1][1]), heel: ev.heels[1] ? world(ev.heels[1][0], -body.hipHalfWidth, ev.heels[1][1]) : null } };
+  const legs = { l: { thighPitch: ev.phi[0], undersidePitch: ev.phi[0] - taper, knee: world(ev.knees[0][0], body.hipHalfWidth, ev.knees[0][1]), heel: ev.heels[0] ? world(ev.heels[0][0], body.hipHalfWidth, ev.heels[0][1]) : null },
+    r: { thighPitch: ev.phi[1], undersidePitch: ev.phi[1] - taper, knee: world(ev.knees[1][0], -body.hipHalfWidth, ev.knees[1][1]), heel: ev.heels[1] ? world(ev.heels[1][0], -body.hipHalfWidth, ev.heels[1][1]) : null } };
   const yaw = datan2(fx, fz);
+  // The solved sink as each obligation's gap lower bound (manager ruling 3): on a soft pair, depth past the law's
+  // allowance but within the solved sink is the checker's amber `awaiting-dent` until the dent is live; deeper is red.
+  // A bound is only set past the allowance (within it the law already holds); the upper bound stays the law's touch.
+  const sinkGap = (pre: string, cls: ClassId, sup: ClassId): Pick<ContactObligation, "gap"> => {
+    const lw = law(cls, sup), sink = Math.max(0, ...ev.patches.filter(p => p.id.startsWith(pre) && p.soft).map(p => p.compression));
+    return lw.behaviour === "soft" && sink > lw.allowance ? { gap: [-Math.ceil(sink * 1e4) / 1e4, null] } : {};
+  };
   const obligations: ContactObligation[] = [
-    { id: "sit.ischia", a: `${body.layer}:ischial.*`, b: `${surface.layer}@sit.support`, span: { during: ["seated"] }, tiers: ["hero", "mid"] },
-    { id: "sit.thigh-underside", a: `${body.layer}:thigh.post.*`, b: `${surface.layer}@sit.support`, span: { during: ["seated"] }, tiers: ["hero", "mid"] },
-    ...(hasBack ? [{ id: "sit.scapulae", a: `${body.layer}:scapula.*`, b: `${surface.layer}@sit.back`, span: { during: ["seated"] }, tiers: ["hero"] } as ContactObligation] : []),
+    { id: "sit.ischia", a: `${body.layer}:ischial.*`, b: `${surface.layer}@sit.support`, ...sinkGap("ischial.", body.ischial.class, surface.support.class), span: { during: ["seated"] }, tiers: ["hero", "mid"] },
+    { id: "sit.thigh-underside", a: `${body.layer}:thigh.post.*`, b: `${surface.layer}@sit.support`, ...sinkGap("thigh.post.", body.thigh.class, surface.support.class), span: { during: ["seated"] }, tiers: ["hero", "mid"] },
+    ...(hasBack ? [{ id: "sit.scapulae", a: `${body.layer}:scapula.*`, b: `${surface.layer}@sit.back`, ...sinkGap("scapula.", body.trunk.class, back!.class), span: { during: ["seated"] }, tiers: ["hero"] } as ContactObligation] : []),
     ...(feet.kind !== "free" ? [{ id: "sit.feet", a: `${body.layer}:heel.*`, b: `${surface.layer}@sit.feet`, span: { during: ["seated"] } } as ContactObligation] : []),
   ];
   const contract = defineAction({
@@ -614,12 +644,72 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
     surface: surface.id, body: body.id, bodyHash, hpoint: H3.map(g5), tilt: g5(tp), recline: g5(st.th), yaw: g5(yaw),
     legs: [legs.l.thighPitch, legs.r.thighPitch].map(g5),
     patches: ev.patches.map(p => [p.id, g5(p.gap), g5(p.compression), Math.round(p.load * 100) / 100]),
-    residuals: residuals.map(r => [r.id, r.ok, r.value, r.limit]),
+    residuals: residuals.map(r => [r.id, r.severity, r.value, r.limit]),
     loads: [loads.seat, loads.back, loads.feet].map(v => Math.round(v * 100) / 100),
   };
   const hash = toHex(sha256(new TextEncoder().encode(JSON.stringify(canon)))).slice(0, 16);
   return {
     surface: surface.id, body: body.id, bodyHash, hpoint: H3, pelvis: { pos: H3, tilt: tp, yaw }, recline: st.th, legs,
     patches: ev.patches, residuals, loads, stable: { ok: slideMargin >= 0, demand, mu, slideMargin }, contract, balance, hash,
+  };
+}
+
+/* ================================================================== S4-pre: the cushion dent */
+
+/** One patch's dent: the support pressed `depth` along -normal at `centre`, flat over `core`, easing to 0 by `core + falloff`. */
+export interface DentPatch { readonly id: string; readonly centre: V3; readonly normal: V3; readonly depth: number; readonly core: number; readonly falloff: number }
+export interface SitDent {
+  readonly patches: readonly DentPatch[];
+  /** The displacement (m, along -normal of the patch that wins) of a support point; 0 outside every patch. */
+  depthAt(p: V3): number;
+  /** The cushion's vertex pass: a copy of `positions` (xyz, 3 per vertex) with each vertex pressed by the deepest patch. */
+  apply(positions: ArrayLike<number>): Float32Array;
+  readonly hash: string;
+}
+/**
+ * The cushion dent of a sit (manager ruling 3, 2026-12-05: S4-pre). The allowance is the visible-overlap budget; the
+ * real sink is drawn by the cushion deforming, from the same numbers as the gate: one displacement per soft patch, by
+ * its solved compression, over its contact core (sqrt(area / pi)), easing out (smoothstep) over the support class's
+ * foam depth (a class with no foam eases out over the core). Overlapping patches take the deepest, in patch order:
+ * deterministic, and cheap (patches x vertices, no solve). Under each patch the dented support meets the body's
+ * surface, so the visible overlap there is 0.
+ */
+export function sitDent(r: SitResult, body: SitBody, o: { readonly table?: FrozenClassTable } = {}): SitDent {
+  const table = o.table ?? SURFACE_CLASSES;
+  const areaOf = (id: string) => id.startsWith("ischial.") ? body.ischial.area : id.startsWith("thigh.post.") ? body.thigh.area : id === "sacrum" ? body.sacrum.area : body.trunk.area;
+  const patches: DentPatch[] = [];
+  for (const p of r.patches) {
+    if (!p.soft || !(p.compression > 0)) continue;
+    const core = Math.sqrt(areaOf(p.id) / Math.PI), foam = table.cls(p.support).foam;
+    // The patch point is the body's skin; the undented support lies `compression` above it along the normal.
+    patches.push({ id: p.id, centre: [p.point[0] + p.normal[0] * p.compression, p.point[1] + p.normal[1] * p.compression, p.point[2] + p.normal[2] * p.compression], normal: p.normal, depth: p.compression, core, falloff: foam ? foam.depth : core });
+  }
+  const one = (d: DentPatch, x: number, y: number, z: number) => {
+    const dx = x - d.centre[0], dy = y - d.centre[1], dz = z - d.centre[2];
+    const along = dx * d.normal[0] + dy * d.normal[1] + dz * d.normal[2];
+    // Only the support's own surface layer: within the dent's depth plus a centimetre of the undented surface.
+    if (along > .01 || along < -(d.depth + .01)) return 0;
+    const px = dx - along * d.normal[0], py = dy - along * d.normal[1], pz = dz - along * d.normal[2], rho = Math.sqrt(px * px + py * py + pz * pz);
+    if (rho <= d.core) return d.depth;
+    const t = (rho - d.core) / d.falloff;
+    return t >= 1 ? 0 : d.depth * (1 - t * t * (3 - 2 * t));
+  };
+  const deepest = (x: number, y: number, z: number): [number, DentPatch | undefined] => {
+    let best = 0, by: DentPatch | undefined;
+    for (const d of patches) { const v = one(d, x, y, z); if (v > best) { best = v; by = d; } }
+    return [best, by];
+  };
+  const hash = toHex(sha256(new TextEncoder().encode(JSON.stringify(patches.map(d => [d.id, d.centre.map(g5), d.normal.map(g5), g5(d.depth), g5(d.core), g5(d.falloff)]))))).slice(0, 16);
+  return {
+    patches, hash,
+    depthAt: p => deepest(p[0], p[1], p[2])[0],
+    apply(positions) {
+      const out = Float32Array.from(positions as ArrayLike<number>);
+      for (let i = 0; i + 2 < out.length; i += 3) {
+        const [v, d] = deepest(positions[i]!, positions[i + 1]!, positions[i + 2]!);
+        if (d) { out[i] = positions[i]! - d.normal[0] * v; out[i + 1] = positions[i + 1]! - d.normal[1] * v; out[i + 2] = positions[i + 2]! - d.normal[2] * v; }
+      }
+      return out;
+    },
   };
 }
