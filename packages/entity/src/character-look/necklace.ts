@@ -183,8 +183,8 @@ export interface ChainSimOptions {
  * with Coulomb friction on the contact (static sticks, kinetic drags), so it rests where it settles and only swings.
  * Positions are in the space the shell is given in (the caller's torso space); accel is that frame's own acceleration.
  */
-/** Frozen contacts per node (a crease between two parts, and a third). */
-const CONTACTS = 3;
+/** Frozen contacts per node (a crease between parts; a valley's walls). */
+const CONTACTS = 5;
 
 export class ChainSim {
   readonly n: number;
@@ -417,21 +417,41 @@ export class ChainSim {
       const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!;
       // (the nearest part always: a pendant hanging off her chest at rest still meets it when it swings in)
       const near = parts.map((fn) => ({ fn, d: fn(x, y, z) })).sort((a, b) => a.d - b.d).filter((e, c) => c === 0 || e.d < reach[k]! + this.rad(k) + 0.003).slice(0, CONTACTS);
-      near.forEach((e, c) => {
-        const ci = k * CONTACTS + c, j = ci * 3, nn = grad(e.fn, x, y, z);
+      let used = 0;
+      const plane = (px: number, py: number, pz: number, q: V3) => {
+        if (used >= CONTACTS) return;
+        const ci = k * CONTACTS + used++, j = ci * 3;
+        ck[ci] = 1; cp[j] = px; cp[j + 1] = py; cp[j + 2] = pz; cn[j] = q[0]; cn[j + 1] = q[1]; cn[j + 2] = q[2];
+      };
+      near.forEach((e) => {
+        if (used >= CONTACTS) return;
+        const nn = grad(e.fn, x, y, z);
         if (!(Math.abs(nn[0]) + Math.abs(nn[1]) + Math.abs(nn[2]) > 0.5)) return;   // (a saturated field far off: no contact)
+        const ci = k * CONTACTS + used, j = ci * 3;
         const spx = x - nn[0] * e.d, spy = y - nn[1] * e.d, spz = z - nn[2] * e.d;
         // the patch's sharpest convex curvature: normals 4 mm away along two tangents, how fast they turn away from n
         const t1 = Math.abs(nn[1]) < 0.9 ? nrm(crs(nn, [0, 1, 0])) : nrm(crs(nn, [1, 0, 0])), t2 = crs(nn, t1), h = 0.004;
         let kap = Infinity;
+        const concave: V3[] = [];
         for (const t of [t1, t2]) for (const sg of [1, -1]) {
           const q = grad(e.fn, spx + t[0] * h * sg, spy + t[1] * h * sg, spz + t[2] * h * sg);
           // (convex: the normal there leans away along +t; the least turn of the four bounds the sphere: never fatter
           // than the surface in any direction)
-          kap = Math.min(kap, (q[0] * t[0] + q[1] * t[1] + q[2] * t[2]) * sg / h);
+          const kk = (q[0] * t[0] + q[1] * t[1] + q[2] * t[2]) * sg / h;
+          kap = Math.min(kap, kk);
+          if (kk < -2) concave.push([t[0] * sg, t[1] * sg, t[2] * sg]);
         }
+        used++;
         if (kap > 4) { const R = 1 / kap; ck[ci] = 2; cr[ci] = R; cp[j] = spx - nn[0] * R; cp[j + 1] = spy - nn[1] * R; cp[j + 2] = spz - nn[2] * R; }
         else { ck[ci] = 1; cp[j] = spx; cp[j + 1] = spy; cp[j + 2] = spz; cn[j] = nn[0]; cn[j + 1] = nn[1]; cn[j + 2] = nn[2]; }
+        // (a valley (the sternum between the bust, a fold): the tangent planes of its walls at the node's reach, so a
+        // node sliding across it meets the rising side instead of passing under it)
+        for (const t of concave) {
+          const R = reach[k]! + 0.002, qx = spx + t[0] * R, qy = spy + t[1] * R, qz = spz + t[2] * R;
+          let wx = qx, wy = qy, wz = qz;
+          for (let it = 0; it < 3; it++) { const dd = e.fn(wx, wy, wz), g = grad(e.fn, wx, wy, wz); wx -= g[0] * dd; wy -= g[1] * dd; wz -= g[2] * dd; }
+          plane(wx, wy, wz, grad(e.fn, wx, wy, wz));
+        }
       });
     }
     this.frozen = { rest, ck, cp, cn, cr, reach, fs, fk };
