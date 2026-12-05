@@ -1,0 +1,112 @@
+// Gait kernel: a human walk between two standing poses. Planted feet stay put, stride and cadence
+// follow speed, stance is ~60%, legs never overreach, the pelvis is lowest at double support, and
+// the arms swing opposite the same-side leg outside the hips. Timing is the crowd gait's footCycle.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { WALK } from "../src/clips.ts";
+import { pitchedAnkle, planWalk, sampleWalk, walkFootfalls, type GaitBody, type GaitRest, type GaitSide } from "../src/gait-kernel.ts";
+
+// A 1.63 m adult measured the way a host rig is: hips, bone lengths, ankle and sole pivots.
+const body: GaitBody = {
+  hips: { right: [-.088, .875, -.012], left: [.088, .865, .004] },
+  reach: { right: .823, left: .823 }, ankleHeight: .068, toe: .19, heel: -.05, hipHalfWidth: .166, stepWidth: .10,
+};
+const rest: GaitRest = { right: [-.082, .148], left: [.11, .258] };
+const SIDES: GaitSide[] = ["right", "left"];
+const run = (plan: ReturnType<typeof planWalk>, n = 600) => Array.from({ length: n + 1 }, (_, i) => sampleWalk(plan, i / n));
+
+test("one timing with the crowd gait: the walk duty is WALK.duty", () => {
+  assert.equal(planWalk({ distance: 3, speed: 1.25, body, rest }).duty, WALK.duty);
+});
+
+test("starts and stops in the standing pose, pelvis from 0 to the distance", () => {
+  const plan = planWalk({ distance: 3.3, speed: 1.2, body, rest });
+  const a = sampleWalk(plan, 0), b = sampleWalk(plan, 1);
+  for (const side of SIDES) {
+    assert.deepEqual([a.feet[side].x, a.feet[side].z], [rest[side][0], rest[side][1]]);
+    assert.ok(Math.abs(b.feet[side].z - (3.3 + rest[side][1])) < 1e-9 && Math.abs(b.feet[side].x - rest[side][0]) < 1e-9);
+    assert.equal(b.feet[side].pitch, 0);
+  }
+  assert.equal(a.pelvis.z, 0);
+  assert.ok(Math.abs(b.pelvis.z - 3.3) < 1e-9);
+  assert.equal(a.weight, 0); assert.equal(b.weight, 0);
+});
+
+test("a planted sole never slides, and footfalls alternate starting with the rear foot", () => {
+  const plan = planWalk({ distance: 4, speed: 1.3, body, rest });
+  const samples = run(plan, 1200);
+  for (const side of SIDES) {
+    let at: [number, number] | undefined;
+    for (const g of samples) {
+      const f = g.feet[side];
+      if (!f.planted) { at = undefined; continue; }
+      if (at) assert.ok(Math.hypot(f.x - at[0], f.z - at[1]) < 1e-12, `${side} slid`);
+      at = [f.x, f.z];
+    }
+  }
+  const falls = walkFootfalls(plan);
+  assert.equal(falls[0]!.side, "right");
+  falls.forEach((f, i) => { if (i) { assert.notEqual(f.side, falls[i - 1]!.side); assert.ok(f.at > falls[i - 1]!.at); } });
+});
+
+test("speed changes stride length and cadence together; casual cadence is 100-125 steps/min", () => {
+  const slow = planWalk({ distance: 8, speed: 1.0, body, rest }), fast = planWalk({ distance: 8, speed: 1.6, body, rest });
+  assert.ok(fast.stepLength > slow.stepLength);
+  assert.ok(fast.cadence > slow.cadence);
+  const casual = planWalk({ distance: 8, speed: 1.2, body, rest });
+  assert.ok(casual.cadence > 100 && casual.cadence < 125, `cadence ${casual.cadence}`);
+  assert.ok(casual.stepLength > .55 && casual.stepLength < .75, `step ${casual.stepLength}`);
+  const sprint = planWalk({ distance: 8, speed: 3.2, body, rest, running: true });
+  assert.ok(sprint.cadence > 150 && sprint.duty < .5);
+});
+
+test("stance is ~60% of the cycle at cruise, with double support", () => {
+  const plan = planWalk({ distance: 8, speed: 1.25, body, rest });
+  const mid = run(plan, 2000).filter(g => g.phase > 3 && g.phase < plan.steps.length - 3);
+  const stance = mid.reduce((n, g) => n + (Number(g.feet.right.planted) + Number(g.feet.left.planted)) / 2, 0) / mid.length;
+  const double = mid.filter(g => g.feet.right.planted && g.feet.left.planted).length / mid.length;
+  assert.ok(stance > .58 && stance < .66, `stance ${stance}`);
+  assert.ok(double > .15 && double < .32, `double ${double}`);
+});
+
+test("legs never overreach; the pelvis bobs 3-6.5 cm, lowest at double support", () => {
+  const plan = planWalk({ distance: 6, speed: 1.25, body, rest });
+  const samples = run(plan, 1500);
+  for (const g of samples) for (const side of SIDES) {
+    const h = body.hips[side], c = Math.cos(g.pelvis.yaw), s = Math.sin(g.pelvis.yaw);
+    const hip = [g.pelvis.x + h[0] * c + h[2] * s, h[1] - g.pelvis.drop, g.pelvis.z - h[0] * s + h[2] * c];
+    const a = pitchedAnkle(body, g.feet[side]);
+    assert.ok(Math.hypot(hip[0]! - a[0], hip[1]! - a[1], hip[2]! - a[2]) <= body.reach[side] + 1e-9);
+  }
+  const mid = samples.filter(g => g.phase > 2 && g.phase < plan.steps.length - 2);
+  const drops = mid.map(g => g.pelvis.drop);
+  const bob = Math.max(...drops) - Math.min(...drops);
+  assert.ok(bob > .03 && bob < .065, `bob ${bob}`);
+  const lowest = mid.filter(g => g.pelvis.drop > Math.max(...drops) - .25 * bob);
+  const atDouble = lowest.filter(g => g.feet.right.planted && g.feet.left.planted).length / lowest.length;
+  assert.ok(atDouble > .6, `lowest at double support ${atDouble}`);
+});
+
+test("heel strike, foot flat, heel off, toe off", () => {
+  const plan = planWalk({ distance: 6, speed: 1.25, body, rest });
+  const samples = run(plan, 3000);
+  for (let i = 1; i < samples.length; i++) for (const side of SIDES) {
+    const a = samples[i - 1]!.feet[side], b = samples[i]!.feet[side];
+    if (samples[i]!.phase < 2 || samples[i]!.phase > plan.steps.length - 2) continue;
+    if (!a.planted && b.planted) assert.ok(b.pitch < -.1, "lands heel first (toe up)");
+    if (a.planted && !b.planted) assert.ok(a.pitch > .4, "leaves from the toe (heel up)");
+  }
+});
+
+test("arms swing opposite the same-side leg, the hand passes outside the hips", () => {
+  const plan = planWalk({ distance: 6, speed: 1.25, body, rest });
+  const mid = run(plan, 1500).filter(g => g.phase > 2 && g.phase < plan.steps.length - 2);
+  for (const side of SIDES) {
+    const arm = mid.map(g => g.arms[side].hand[2]), leg = mid.map(g => g.feet[side].z - g.pelvis.z);
+    const ma = arm.reduce((a, b) => a + b) / arm.length, ml = leg.reduce((a, b) => a + b) / leg.length;
+    let n = 0, da = 0, dl = 0;
+    arm.forEach((v, i) => { n += (v - ma) * (leg[i]! - ml); da += (v - ma) ** 2; dl += (leg[i]! - ml) ** 2; });
+    assert.ok(n / Math.sqrt(da * dl) < -.6, `${side} arm vs leg ${n / Math.sqrt(da * dl)}`);
+    for (const g of mid) assert.ok(Math.abs(g.arms[side].hand[0]) >= body.hipHalfWidth + .04);
+  }
+});
