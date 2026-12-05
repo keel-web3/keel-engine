@@ -13,7 +13,7 @@ export type { LodSelector } from "./select.ts";
 export { gridTiles } from "./grid.ts";
 export type { Tile } from "./grid.ts";
 export { createWorkQueue } from "./queue.ts";
-export { SCREEN_TIERS, SCREEN_TIERS_ORDER, SCREEN_TIER_CONSUMERS, coarserTier, nearPx, screenTierOf, screenTierPolicy, tierMinPx } from "./screen-tiers.ts";
+export { SCREEN_TIERS, SCREEN_TIERS_ORDER, SCREEN_TIER_CONSUMERS, SCREEN_TIER_ERROR_BASED, coarserTier, nearPx, screenTierOf, screenTierPolicy, tierMinPx } from "./screen-tiers.ts";
 export type { ScreenTier, ScreenTierConsumer, ScreenTierPolicy } from "./screen-tiers.ts";
 export type { WorkJob, WorkQueue } from "./queue.ts";
 export type { Facing, LodNode, LodPick, LodPolicy, LodRange, LodStep, LodTerm, LodView, Vec3 } from "./types.ts";
