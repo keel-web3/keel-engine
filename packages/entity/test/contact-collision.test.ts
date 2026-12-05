@@ -3,7 +3,7 @@
 // world and its hash, and the event / report bytes.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COLLISION_REPORT, decode } from "@keel-engine/codec";
+import { COLLISION_REPORT, COLLISION_REPORT_1, decode } from "@keel-engine/codec";
 import { SCREEN_TIERS, screenTierOf, tierMinPx } from "@keel-engine/lod";
 import { ContactFreezeError, PX_FLOOR, REFERENCE_HEIGHT, deriveBehaviour, defineClassTable, pixelFloor } from "../src/contact/classes.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
@@ -243,7 +243,7 @@ test("the compiled world: one flat pair list per (objects, tier), compiled once;
   assert.ok(thighBolster, names.join(", "));
   assert.deepEqual([thighBolster.behaviour, thighBolster.allowance, thighBolster.tolerance, thighBolster.hold], ["soft", .015, .021, 0]);
   for (const ph of ["transfer", "egress", "stand"]) assert.deepEqual(thighBolster.phased?.[ph], { allowance: .030, tolerance: .036, touch: thighBolster.touch, hold: .25 });
-  assert.deepEqual(thighBolster.rule, { kind: "table", table: "keel/surface-classes@1.2.0", row: "fabric×seat.foam.bolster", at: thighBolster.rule.kind === "table" ? thighBolster.rule.at : "" });
+  assert.deepEqual(thighBolster.rule, { kind: "table", table: `${SURFACE_CLASSES.id}@${SURFACE_CLASSES.version}`, row: "fabric×seat.foam.bolster", at: thighBolster.rule.kind === "table" ? thighBolster.rule.at : "" });
   assert.match((thighBolster.rule as { at: string }).at, /packages\/entity\/src\/contact\/table\.ts:\d+#pairs\[\d+\]/);
   // Tiers read their own tolerance column; coarse sides name the hero proxies they cover.
   const far = W.pairs(["her", "redline"], "far");
@@ -312,7 +312,7 @@ test("events: canonical sides, grids and key order; the report sorts, hashes and
   assert.deepEqual(encodeCollisionReport(r2), encodeCollisionReport(r));
   assert.match(r.hash, /^[0-9a-f]{16}$/);
   // The codec bytes round-trip to the same record (on the grid).
-  const back = decode(COLLISION_REPORT, encodeCollisionReport(r)) as unknown as { events: { worst: { value: number } }[]; tiersRun: string[]; take: string };
+  const back = decode(COLLISION_REPORT_1, encodeCollisionReport(r)) as unknown as { events: { worst: { value: number } }[]; tiersRun: string[]; take: string };
   assert.deepEqual([back.take, back.tiersRun, Math.round(back.events[1]!.worst.value * 1e4) / 1e4], ["her-wedge/board", ["hero", "mid", "far"], .0341]);
   // Every field is part of the hash.
   assert.notEqual(collisionReport({ contactHash: "0123456789abcdef", take: "her-wedge/board", tiersRun: ["hero"], events: [{ ...FLOATING_HER, limit: .0121 }] }).hash,
@@ -321,6 +321,20 @@ test("events: canonical sides, grids and key order; the report sorts, hashes and
   assert.deepEqual(Object.keys(json), ["schema", "contactHash", "take", "hz", "tiersRun", "events", "hash"]);
   assert.equal(json.schema, "keel/collision-report@1");
   assert.equal(json.hz, 120);
+});
+
+test("events: awaiting-dent (amber) takes report layout @2; reports without it keep their @1 bytes", () => {
+  const one = collisionReport({ contactHash: "0123456789abcdef", take: "her-redline/seated", tiersRun: ["hero"], events: [FLOATING_HER] });
+  assert.equal(one.schema, "keel/collision-report@1");
+  // Pinned: the @1 bytes of this report are those of the layout shipped in 6315c7d6 (checked against HEAD's schema).
+  assert.equal(one.hash, "14e8c8bcd55bfc16");
+  const sink = { ...FLOATING_HER, kind: "awaiting-dent" as const, worst: { ...FLOATING_HER.worst, value: -.018 }, limit: -.024 };
+  const two = collisionReport({ contactHash: "0123456789abcdef", take: "her-redline/seated", tiersRun: ["hero"], events: [FLOATING_HER, sink] });
+  assert.equal(two.schema, "keel/collision-report@2");
+  assert.deepEqual(two.events.map(e => e.kind), ["awaiting-dent", "missed-contact"], "sorted after over-compression, before missed-contact");
+  const back = decode(COLLISION_REPORT, encodeCollisionReport(two)) as unknown as { events: { kind: string }[] };
+  assert.deepEqual(back.events.map(e => e.kind), ["awaiting-dent", "missed-contact"]);
+  assert.throws(() => decode(COLLISION_REPORT, encodeCollisionReport(one)));
 });
 
 test("events: the floating-Her acceptance example reads as the design says", () => {
