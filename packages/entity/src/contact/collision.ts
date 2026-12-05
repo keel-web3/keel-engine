@@ -13,7 +13,7 @@
 //
 // Plain arithmetic only (no platform transcendental Math): the same inputs give the same bits everywhere.
 
-import { COLLISION_REPORT, CONTACT_WORLD, PROXY_CHAIN, encode, sha256, toHex } from "@keel-engine/codec";
+import { COLLISION_REPORT_LAYOUTS, CONTACT_WORLD, PROXY_CHAIN, encode, sha256, toHex } from "@keel-engine/codec";
 import { SCREEN_TIERS, SCREEN_TIERS_ORDER, coarserTier, screenTierOf, type ScreenTierPolicy } from "@keel-engine/lod";
 import {
   ContactFreezeError, MAX_HOLD, PAIR_BEHAVIOURS, RED_DEPTH, RED_SUSTAIN, allowanceCap, callerLine, matches, pixelFloor, toleranceCap, transientCap,
@@ -432,9 +432,13 @@ export function createObligationTracker(): ObligationHooks & {
 
 /* ================================================================== 5. events and the report (deterministic bytes) */
 
-export type EventKind = "tunnel" | "penetration" | "over-compression" | "missed-contact";
+/**
+ * Event kinds. `awaiting-dent` (amber; manager ruling 2026-12-05): a soft pair's depth past the law's allowance but within
+ * the sit solve's solved sink (the obligation's gap lower bound), before the cushion dent is live. Deeper is red.
+ */
+export type EventKind = "tunnel" | "penetration" | "over-compression" | "awaiting-dent" | "missed-contact";
 /** Canonical order of kinds (for sorting). */
-export const EVENT_KIND_ORDER: readonly EventKind[] = ["tunnel", "penetration", "over-compression", "missed-contact"];
+export const EVENT_KIND_ORDER: readonly EventKind[] = ["tunnel", "penetration", "over-compression", "awaiting-dent", "missed-contact"];
 
 export interface EventSide {
   readonly object: string;
@@ -464,7 +468,8 @@ export interface CollisionEvent {
   readonly sweep?: { readonly from: number; readonly to: number; readonly toi: number };
 }
 export interface CollisionReport {
-  readonly schema: "keel/collision-report@1";
+  /** @1 unless an event needs a later layout (@2: awaiting-dent); old reports keep their bytes. */
+  readonly schema: "keel/collision-report@1" | "keel/collision-report@2";
   readonly contactHash: string;
   readonly take: string;
   readonly hz: 120;
@@ -508,11 +513,17 @@ export function collisionReport(o: { readonly contactHash: string; readonly take
   const tiersRun = TIERS.filter(t => o.tiersRun.includes(t));
   const events = o.events.map(canonicalEvent).sort(compareEvents);
   const body = { contactHash: o.contactHash, take: o.take, hz: TICK_HZ as 120, tiersRun, events };
-  return freezeDeep({ schema: "keel/collision-report@1" as const, ...body, hash: hex16(encodeCollisionReport(body)) });
+  return freezeDeep({ schema: `keel/collision-report@${collisionReportLayout(body).version}` as CollisionReport["schema"], ...body, hash: hex16(encodeCollisionReport(body)) });
+}
+/** The oldest report layout that holds these events. */
+export function collisionReportLayout(r: Pick<CollisionReport, "events">): (typeof COLLISION_REPORT_LAYOUTS)[number] {
+  let i = COLLISION_REPORT_LAYOUTS.length - 1;
+  while (i > 0 && !r.events.some(e => (COLLISION_REPORT_LAYOUTS[i]!.kinds as readonly string[]).includes(e.kind))) i--;
+  return COLLISION_REPORT_LAYOUTS[i]!;
 }
 /** The report's canonical bytes (codec keel/collision-report; the hash field is not part of them). */
 export function encodeCollisionReport(r: Pick<CollisionReport, "contactHash" | "take" | "hz" | "tiersRun" | "events">): Uint8Array {
-  return encode(COLLISION_REPORT, reportRecord(r) as never);
+  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[1]["schema"], reportRecord(r) as never);
 }
 /** The report as JSON: the codec record with keys in schema order, then the hash. Byte-identical for equal reports. */
 export function collisionReportJson(r: CollisionReport): string {
