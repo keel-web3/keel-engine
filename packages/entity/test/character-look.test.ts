@@ -161,8 +161,8 @@ test("saved recipes carry today's values exactly", () => {
   assert.deepEqual(HER_LOOK.hands.polish.colour, [0.28, 0.004, 0.025]);
   assert.equal(HER_LOOK.hands.polish.gloss * 4, 4);
   assert.equal(HIM_LOOK.hands.polish.gloss * 4, 0.35);
-  assert.equal(HER_LOOK.hands.nails.length, 0.0072);
-  assert.equal(HER_LOOK.hands.nails.thumb, 0.0055);
+  assert.equal(HER_LOOK.hands.nails.length, 0.0045);
+  assert.equal(HER_LOOK.hands.nails.thumb, 0.0035);
   assert.equal(HER_LOOK.eyewear?.legacy, "her-aviator");
   assert.equal(HIM_LOOK.eyewear?.legacy, "him-round");
 });

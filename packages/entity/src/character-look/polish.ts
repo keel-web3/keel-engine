@@ -80,7 +80,7 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
   float lac = kind < 0.5 ? 0.0 : (kind < 1.5 ? 0.15 : 1.0);
   lac *= 1.0 - chipped;
   // (the polish starts just past the cuticle: a hairline of bare plate, the lunula's edge, shows under it)
-  lac *= smoothstep(0.012, 0.032, u);
+  lac *= smoothstep(0.05, 0.07, u);   // (past the eponychium, which covers to u 0.035, and its crease)
   vec3 c = uNailColor;
   if (kind > 5.5) {
     // french: a natural / sheer pink body and an opaque tip band
