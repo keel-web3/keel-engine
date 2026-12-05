@@ -415,7 +415,8 @@ export class ChainSim {
     };
     for (let k = 0; k < m; k++) {
       const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!;
-      const near = parts.map((fn) => ({ fn, d: fn(x, y, z) })).filter((e) => e.d < reach[k]! + this.rad(k) + 0.003).sort((a, b) => a.d - b.d).slice(0, CONTACTS);
+      // (the nearest part always: a pendant hanging off her chest at rest still meets it when it swings in)
+      const near = parts.map((fn) => ({ fn, d: fn(x, y, z) })).sort((a, b) => a.d - b.d).filter((e, c) => c === 0 || e.d < reach[k]! + this.rad(k) + 0.003).slice(0, CONTACTS);
       near.forEach((e, c) => {
         const ci = k * CONTACTS + c, j = ci * 3, nn = grad(e.fn, x, y, z);
         if (!(Math.abs(nn[0]) + Math.abs(nn[1]) + Math.abs(nn[2]) > 0.5)) return;   // (a saturated field far off: no contact)
