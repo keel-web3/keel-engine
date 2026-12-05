@@ -23,7 +23,9 @@
     "./layer-solver": "./src/layer-solver.ts",
     "./gait-kernel": "./src/gait-kernel.ts",
     "./seat-fit": "./src/seat-fit.ts",
-    "./idles": "./src/idles.ts"
+    "./idles": "./src/idles.ts",
+    "./locomotion": "./src/locomotion.ts",
+    "./locomotion-review": "./src/locomotion-review.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
