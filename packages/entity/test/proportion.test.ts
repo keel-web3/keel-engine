@@ -14,14 +14,14 @@ const TOY: Population = {
   ],
   ratios: [ratioRow("thigh-shank", "thigh : shank", { thigh: 1 }, { shank: 1 }), ratioRow("hip-stature", "hip : stature", { hipJointHeight: 1 }, { stature: 1 })],
   segments: [
-    segmentRow(H, "stature", "stature", "size", 1, 65, 1, undefined, "T stature"),
-    segmentRow(H, "ankleHeight", "ankle", "height", .04, 5, .4, "leg", "T ankle"),
-    segmentRow(H, "shank", "shank", "length", .24, 15, .8, "leg", "T shank"),
-    segmentRow(H, "kneeHeight", "knee", "height", .28, 17, .85, "leg", "T knee"),
-    segmentRow(H, "thigh", "thigh", "length", .24, 17, .8, "leg", "T thigh"),
-    segmentRow(H, "hipJointHeight", "hip", "height", .52, 33, .9, "leg", "T hip"),
-    segmentRow(H, "trunk", "hip to crown", "length", .48, 30, .8, "trunk", "T trunk"),
-    segmentRow(H, "arm", "arm", "length", .33, 18, .75, undefined, "T arm"),
+    segmentRow(H, "stature", "stature", "size", 1, 65, 1, undefined, "T stature", { verified: "test fixture" }),
+    segmentRow(H, "ankleHeight", "ankle", "height", .04, 5, .4, "leg", "T ankle", { verified: "test fixture" }),
+    segmentRow(H, "shank", "shank", "length", .24, 15, .8, "leg", "T shank", { verified: "test fixture" }),
+    segmentRow(H, "kneeHeight", "knee", "height", .28, 17, .85, "leg", "T knee", { verified: "test fixture" }),
+    segmentRow(H, "thigh", "thigh", "length", .24, 17, .8, "leg", "T thigh", { verified: "test fixture" }),
+    segmentRow(H, "hipJointHeight", "hip", "height", .52, 33, .9, "leg", "T hip", { verified: "test fixture" }),
+    segmentRow(H, "trunk", "hip to crown", "length", .48, 30, .8, "trunk", "T trunk", { verified: "test fixture" }),
+    segmentRow(H, "arm", "arm", "length", .33, 18, .75, undefined, "T arm", { verified: "test fixture" }),
   ],
 };
 const linkResidual = (seg: Record<string, number>) => Math.max(...TOY.links!.map((l) => Math.abs(Object.entries(l.terms).reduce((s, [k, c]) => s + c * seg[k]!, 0))));
@@ -49,8 +49,8 @@ test("byte-identical: the same drivers, population and seed give the same record
   assert.ok(!recordIntact({ ...runs[0]!, seg: { ...runs[0]!.seg, thigh: 0.5 } }));
   assert.notEqual(solve({ stature: 1.653 }, TOY, 43).hash, runs[0]!.hash);
   // pinned: any change to the arithmetic, the stream or the canonical form shows here
-  assert.equal(solve({}, TOY, null).hash, "b429e56b1a54fa3c");
-  assert.equal(runs[0]!.hash, "10f4abefb86c7628");
+  assert.equal(solve({}, TOY, null).hash, "a0f3948a0ee68955");
+  assert.equal(runs[0]!.hash, "18e9bafab8512f66");
 });
 
 test("unset is derived: the expected body satisfies every link, at z = 0 at the mean size", () => {

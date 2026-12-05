@@ -32,6 +32,11 @@ export interface SegmentBand {
   readonly group?: string;
   /** "<source key> <variable>", the key into population.sources */
   readonly source: string;
+  /** provenance, exactly one: the table / page / row its mean (and SD) were checked against; or how it is derived
+   * from verified rows; or why it could not be verified (validate floors its findings at amber) */
+  readonly verified?: string;
+  readonly derived?: string;
+  readonly unverified?: string;
   /** where the row is written (file:line); diagnostics only, never hashed */
   readonly at?: string;
 }
@@ -163,6 +168,7 @@ export function checkPopulation(p: Population): string[] {
     if (!(s.rho >= -1 && s.rho <= 1)) out.push(`${p.id}: ${s.id} rho outside [-1, 1]`);
     if (!(s.source.split(" ")[0]! in p.sources)) out.push(`${p.id}: ${s.id} cites ${s.source.split(" ")[0]}, which is not in sources`);
     if (s.group && !(s.group in (p.groups ?? {}))) out.push(`${p.id}: ${s.id} group ${s.group} has no strength`);
+    if ([s.verified, s.derived, s.unverified].filter((x) => typeof x === "string" && x.length > 0).length !== 1) out.push(`${p.id}: ${s.id} needs exactly one of verified / derived / unverified`);
   }
   const size = p.segments.find((s) => s.id === p.size);
   if (!size) out.push(`${p.id}: size driver ${p.size} is not a segment`); else if (size.rho !== 1) out.push(`${p.id}: the size driver's rho must be 1`);
@@ -307,7 +313,8 @@ export const recordIntact = (r: ProportionRecord): boolean => { const { hash, ..
 
 const combo = (m: Model, terms: Readonly<Record<string, number>>): number[] => m.ids.map((id) => terms[id] ?? 0);
 const quad = (m: Model, a: number[], b: number[]): number => { let s = 0; for (let i = 0; i < a.length; i++) if (a[i]) for (let j = 0; j < b.length; j++) if (b[j]) s += a[i]! * m.cov[i]![j]! * b[j]!; return s; };
-const status = (z: number): "ok" | "amber" | "red" => (Math.abs(z) > 2 ? "red" : Math.abs(z) > 1.5 ? "amber" : "ok");
+const status = (z: number, unverified = false): "ok" | "amber" | "red" => (Math.abs(z) > 2 ? "red" : Math.abs(z) > 1.5 || unverified ? "amber" : "ok");
+const provenance = (b: SegmentBand): string => (b.verified ? `verified: ${b.verified}` : b.derived ? `derived: ${b.derived}` : `UNVERIFIED: ${b.unverified}`);
 
 /**
  * z-scores (given size) for every segment the record carries, ratio checks from the population's covariance (delta
@@ -324,17 +331,18 @@ export function validate(record: { readonly population: string; readonly seg: Re
     const v = seg[b.id];
     if (typeof v !== "number" || i === m.s) return;
     const e = givenSize(m, i, size), z = (v - e.mean) / e.sd;
-    findings.push({ rule: `segment:${b.id}`, id: b.id, label: b.label, value: v, expected: e.mean, lo: e.mean - 2 * e.sd, hi: e.mean + 2 * e.sd, z: round(z, 1e3), status: status(z),
-      off: `${v - e.mean >= 0 ? "+" : ""}${((v - e.mean) * 100).toFixed(1)} cm vs expected ${(e.mean * 100).toFixed(1)} cm at ${population.size} ${(size * 100).toFixed(1)} cm`, source: src(b.source), at: b.at ?? "" });
+    findings.push({ rule: `segment:${b.id}`, id: b.id, label: b.label, value: v, expected: e.mean, lo: e.mean - 2 * e.sd, hi: e.mean + 2 * e.sd, z: round(z, 1e3), status: status(z, !!b.unverified),
+      off: `${v - e.mean >= 0 ? "+" : ""}${((v - e.mean) * 100).toFixed(1)} cm vs expected ${(e.mean * 100).toFixed(1)} cm at ${population.size} ${(size * 100).toFixed(1)} cm${b.unverified ? " (band unverified)" : ""}`, source: `${src(b.source)} [${provenance(b)}]`, at: b.at ?? "" });
   });
   for (const r of population.ratios ?? []) {
     if (![...Object.keys(r.num), ...Object.keys(r.den)].every((k) => typeof seg[k] === "number")) continue;
     const a = combo(m, r.num), b = combo(m, r.den), vals = m.ids.map((id) => seg[id] ?? 0);
     const v = dot(a, vals) / dot(b, vals), mn = dot(a, m.mu), md = dot(b, m.mu), r0 = mn / md;
     const sdr = Math.sqrt(Math.max(quad(m, a, a) - 2 * r0 * quad(m, a, b) + r0 * r0 * quad(m, b, b), 0)) / md, z = (v - r0) / sdr;
+    const unv = [...Object.keys(r.num), ...Object.keys(r.den)].filter((k) => population.segments[m.at.get(k)!]!.unverified);
     const cites = [...new Set([...Object.keys(r.num), ...Object.keys(r.den)].map((k) => population.segments[m.at.get(k)!]!.source.split(" ")[0]!))];
-    findings.push({ rule: `ratio:${r.id}`, id: r.id, label: r.label, value: round(v, 1e4), expected: round(r0, 1e4), lo: round(r0 - 2 * sdr, 1e4), hi: round(r0 + 2 * sdr, 1e4), z: round(z, 1e3), status: status(z),
-      off: `${v - r0 >= 0 ? "+" : ""}${(v - r0).toFixed(3)} vs ${r0.toFixed(3)}`, source: cites.map((k) => `[${k}] ${population.sources[k] ?? ""}`).join("; "), at: r.at ?? "" });
+    findings.push({ rule: `ratio:${r.id}`, id: r.id, label: r.label, value: round(v, 1e4), expected: round(r0, 1e4), lo: round(r0 - 2 * sdr, 1e4), hi: round(r0 + 2 * sdr, 1e4), z: round(z, 1e3), status: status(z, unv.length > 0),
+      off: `${v - r0 >= 0 ? "+" : ""}${(v - r0).toFixed(3)} vs ${r0.toFixed(3)}${unv.length ? ` (unverified: ${unv.join(", ")})` : ""}`, source: cites.map((k) => `[${k}] ${population.sources[k] ?? ""}`).join("; "), at: r.at ?? "" });
   }
   for (const l of population.links ?? []) {
     if (!Object.keys(l.terms).every((k) => typeof seg[k] === "number")) continue;
@@ -348,8 +356,13 @@ export function validate(record: { readonly population: string; readonly seg: Re
 // ---------------------------------------------------------------- data helpers for packs
 
 /** A segment row in fractions of the population's mean size, SD in millimetres (records the caller's file:line). */
-export function segmentRow(meanSize: number, id: string, label: string, kind: SegmentBand["kind"], frac: number, sdMm: number, rho: number, group: string | undefined, source: string): SegmentBand {
-  return { id, label, kind, mean: round(frac * meanSize, 1e6), sd: sdMm / 1000, rho, ...(group ? { group } : {}), source, at: rowAt(2) };
+export type Provenance = { readonly verified: string } | { readonly derived: string } | { readonly unverified: string };
+export function segmentRow(meanSize: number, id: string, label: string, kind: SegmentBand["kind"], frac: number, sdMm: number, rho: number, group: string | undefined, source: string, prov: Provenance): SegmentBand {
+  return { id, label, kind, mean: round(frac * meanSize, 1e6), sd: sdMm / 1000, rho, ...(group ? { group } : {}), source, ...prov, at: rowAt(2) };
+}
+/** A row from a published percentile table: mean = the median (m), SD = (P95 - P5) / 3.29 (both from mm). */
+export function percentileRow(id: string, label: string, kind: SegmentBand["kind"], p5: number, p50: number, p95: number, rho: number, group: string | undefined, source: string, prov: Provenance): SegmentBand {
+  return { id, label, kind, mean: p50 / 1000, sd: round((p95 - p5) / 3.29, 1e3) / 1000, rho, ...(group ? { group } : {}), source, ...prov, at: rowAt(2) };
 }
 export const linkRow = (id: string, terms: Record<string, number>, note: string): Link => ({ id, terms, note, at: rowAt(2) });
 export const ratioRow = (id: string, label: string, num: Record<string, number>, den: Record<string, number>): RatioCheck => ({ id, label, num, den, at: rowAt(2) });
