@@ -46,7 +46,8 @@ function digest(value: unknown): string {
 }
 
 const PINS: Record<string, string> = {
-  "layer-solver": "263491debc2a551f",
+  // 1.1.0: the bolster compression law (body x seat.bolster* 10 -> 15 mm). With the old numbers it reads 263491debc2a551f.
+  "layer-solver": "14275cfdf144e39f",
   "seat-fit": "ae246e23193ca265",
   "affordance-actions": "2ee796db61932e5d",
   "contact-bounds": "8d67b66dcd1e998b",

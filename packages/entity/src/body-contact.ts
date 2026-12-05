@@ -24,6 +24,7 @@
 // `<body>.upperarm.<side>`, `<body>.forearm.<side>`, `<body>.hand.<side>`, `<body>.thigh.<side>`, `<body>.calf.<side>`,
 // `<body>.foot.<side>`, `<body>.sole.<side>`; side = left|right. Default body prefix "driver".
 import { dhypot } from "@keel-engine/core";
+import { SURFACE_CLASSES, bodyContactTolerances } from "./contact/table.ts";
 import {
   meshTriangles, parseContactRule, shellFromMesh, sphereBound, surfaceHeight, topSurfaceFromMesh,
   type ContactBound, type ContactObject, type ContactRule, type ShellBound, type V3,
@@ -35,7 +36,10 @@ export const CONTACT_PRESET_NAMES: readonly ContactPresetName[] = ["head-into-se
   "thigh-into-bolster", "foot-through-seat", "planted-foot-slide", "hand-through-prop"];
 
 /** Tolerances (m). Seat foam compresses 12 mm; skin against skin gets 3 mm (two garment layers' depth bias). */
-export const BODY_CONTACT_TOLERANCES = { foam: .012, skin: .003, hand: .003, hair: .005, prop: .006, slide: .012, floorContact: .004, footwellContact: .006 } as const;
+/** From the class-pair law table (contact/table.ts, keel/surface-classes): skin x seat.foam, skin x skin, strand.hair x
+ *  skin, skin x rigid.prop, and the floors' slide and plant contact. Before P3 these were literals (12, 3, 3, 5, 6, 12,
+ *  4, 6 mm); test/contact-classes.test.ts pins that the table reads the same. */
+export const BODY_CONTACT_TOLERANCES = bodyContactTolerances(SURFACE_CLASSES);
 
 export interface PresetOptions {
   /** Body part prefix (default "driver"). */

@@ -18,7 +18,7 @@
 // Derive ops are plain arithmetic over the type's own triangles (no transcendental Math): deterministic everywhere.
 
 import { CONTACT_INSTANCE, CONTACT_TYPE, encode, sha256, toHex } from "@keel-engine/codec";
-import { freezeBoundarySet, type BoundaryLayer, type BoundarySet, type FrozenBoundarySet, type Prim, type ProxySpec, type V3 } from "../layer-solver.ts";
+import { freezeBoundarySet, placeBoundarySet, type BoundaryLayer, type Mat4, type PlacedLayer, type BoundarySet, type FrozenBoundarySet, type Prim, type ProxySpec, type V3 } from "../layer-solver.ts";
 import { ContactFreezeError, callerLine, type ClassId, type FrozenClassTable } from "./classes.ts";
 import { SURFACE_CLASSES } from "./table.ts";
 
@@ -323,6 +323,13 @@ export function registerContactType(r: ResolvedType, where = callerLine(/\/conta
 export const contactTypeFor = (type: string, seed?: string) => registry.get(seed === undefined ? type : `${type}@${seed}`);
 /** Tests only: forget every registered instance. */
 export function resetContactTypes(): void { registry.clear(); }
+
+/* ------------------------------------------------------------------ placement */
+
+/** A resolved type's layers in world space, each carrying its class: the solver reads its law (P3), not the legacy id map. */
+export function placeContactType(r: ResolvedType, matrix?: Mat4): PlacedLayer[] {
+  return placeBoundarySet(r.set, matrix).map((l, i) => ({ ...l, class: r.layers[i]!.class }));
+}
 
 /* ------------------------------------------------------------------ body types */
 

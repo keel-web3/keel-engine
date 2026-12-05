@@ -8,7 +8,7 @@ import { CONTACT_TYPE, decode, encode } from "@keel-engine/codec";
 import { freezeBoundarySet, type BoundarySet } from "../src/layer-solver.ts";
 import { ContactFreezeError } from "../src/contact/classes.ts";
 import {
-  bodyContactType, boxTriangles, contactTypeFor, contactTypeHash, deriveAnchor, registerContactType, registerDeriver,
+  bodyContactType, boxTriangles, contactTypeFor, contactTypeHash, deriveAnchor, placeContactType, registerContactType, registerDeriver,
   resetContactTypes, resolveContactType, selects, type ContactGeometry, type ContactType,
 } from "../src/contact/types.ts";
 
@@ -194,4 +194,11 @@ test("registry: the first instance is THE instance; an equal one is fine; a diff
   assert.throws(() => registerDeriver("Chair", chairSet), /name@version/);
   assert.throws(() => resolveContactType({ ...CHAIR, boundary: { kind: "derived", deriver: "fixture/none@1" } }), /not registered/);
   resetContactTypes();
+});
+
+test("placement: placeContactType places the legacy set and carries each layer's class", () => {
+  const c = resolveContactType(CHAIR, { input: SEEDS["seed-a"], geometry: chairGeometry(.56, .45, .52), seed: "seed-a" });
+  const placed = placeContactType(c, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1]);
+  assert.deepEqual(placed.map(l => [l.id, l.class, l.hash]), [["seat.cushion", "seat.foam.lounge", c.set.hash]]);
+  assert.equal(placed[0]!.prim.kind === "box" && placed[0]!.prim.center[0], 2);
 });

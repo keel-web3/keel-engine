@@ -116,3 +116,21 @@ export function legacyClass(map: readonly (readonly [string, string])[], id: str
   for (const [p, c] of map) if (globRe(p).test(id)) return c;
   return undefined;
 }
+
+/**
+ * The body-contact presets' gate tolerances, read from a class table (P3): the body's skin and hair against seat foam,
+ * itself, props and floors. With keel/surface-classes@1.0.0 these are the numbers the presets used before P3.
+ */
+export function bodyContactTolerances(t: FrozenClassTable = SURFACE_CLASSES) {
+  const skinSkin = t.law("skin", "skin");
+  return {
+    foam: t.law("skin", "seat.foam").tolerance,
+    skin: skinSkin.tolerance,
+    hand: skinSkin.tolerance,
+    hair: t.law("strand.hair", "skin").tolerance,
+    prop: t.law("skin", "rigid.prop").tolerance,
+    slide: t.law("skin", "floor").slide,
+    floorContact: t.law("skin", "floor").touch,
+    footwellContact: t.law("skin", "floor.footwell").touch,
+  } as const;
+}

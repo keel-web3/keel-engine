@@ -6,7 +6,7 @@ import test from "node:test";
 import { CLASS_TABLE, decode, encode } from "@keel-engine/codec";
 import { ContactFreezeError, LAW_FIELDS, allowanceCap, classTableHash, defineClassTable, extendClassTable, heldVerdict, matches, specificity, transientCap, type ClassTableInput } from "../src/contact/classes.ts";
 import { LEGACY_GATE_OBJECT_CLASSES, LEGACY_LAYER_CLASSES, LEGACY_PROXY_CLASSES, SURFACE_CLASSES, legacyClass } from "../src/contact/table.ts";
-import { DEFAULT_LAYER_RULES } from "../src/layer-solver.ts";
+import { DEFAULT_LAYER_RULES, createLayerSolver, type Body, type LayerRule, type PlacedLayer } from "../src/layer-solver.ts";
 import { BODY_CONTACT_TOLERANCES, contactPresetLines } from "../src/body-contact.ts";
 import { parseContactRule } from "../src/contact-layers.ts";
 
@@ -130,23 +130,41 @@ test("keel/surface-classes@1.1.0: hash pinned (any change to a class or row is a
   assert.equal(SURFACE_CLASSES.classOf({ material: "unobtainium", role: "skin" }), "skin");
 });
 
-test("parity: the solver's DEFAULT_LAYER_RULES allowances, pair by pair (first rule wins, as the solver reads them)", () => {
-  const glob = (p: string) => new RegExp("^" + p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
-  const proxies = ["pelvis", "torso", "chest", "neck", "head", "upperarm.left", "forearm.right", "thigh.left", "thigh.right", "calf.right", "foot.left", "hand.right", "hair.0", "hair.7"];
-  const layers = ["seat.back", "seat.headrest", "seat.cushion", "seat.bolster.left", "seat.bolster.right", "floor", "car.door", "car.door.leaf", "car.sill", "car.wheel", "self:torso", "self:chest", "self:thigh.left", "self:thigh.right"];
-  let checked = 0;
-  for (const p of proxies) for (const l of layers) {
-    const rule = DEFAULT_LAYER_RULES.find(r => r.proxies.some(x => glob(x).test(p)) && glob(r.layer.startsWith("self:") ? r.layer : r.layer).test(l));
-    if (!rule) continue;
-    const law = SURFACE_CLASSES.law(legacyClass(LEGACY_PROXY_CLASSES, p)!, legacyClass(LEGACY_LAYER_CLASSES, l)!);
-    // 1.1.0, intentional: the bolster compression law (skin x seat.foam.bolster 15 mm; the solver's rule said 10 mm).
-    if (law.name === "skin×seat.foam.bolster") { assert.equal(law.allowance, .015); assert.equal(rule.allowance, .010); checked++; continue; }
-    assert.equal(law.allowance, rule.allowance, `${p} × ${l}: table ${law.allowance} (${law.name}) != solver ${rule.allowance}`);
-    checked++;
-  }
-  assert.ok(checked >= 80, `${checked} pairs checked`);
+/** DEFAULT_LAYER_RULES as they were before P3 (keel-contact f0db1f9c): numbers, not laws. */
+const BEFORE_P3_RULES: readonly LayerRule[] = [
+  { proxies: ["pelvis", "torso", "chest", "neck", "head", "upperarm.*", "forearm.*", "thigh.*", "calf.*", "foot.*", "hand.*"], layer: "seat.*", allowance: .010 },
+  { proxies: ["foot.*", "calf.*"], layer: "floor*", allowance: .002 },
+  { proxies: ["*"], layer: "car.door*", allowance: .002 },
+  { proxies: ["*"], layer: "car.sill*", allowance: .002 },
+  { proxies: ["thigh.*", "calf.*", "hand.*", "forearm.*"], layer: "car.wheel*", allowance: .002 },
+  { proxies: ["upperarm.*", "forearm.*"], layer: "self:torso", allowance: .003 },
+  { proxies: ["upperarm.*", "forearm.*"], layer: "self:chest", allowance: .003 },
+  { proxies: ["hand.*"], layer: "self:thigh.*", allowance: .003 },
+  { proxies: ["thigh.left", "calf.left"], layer: "self:thigh.right", allowance: .003 },
+  { proxies: ["hair.*"], layer: "self:torso", allowance: .003 },
+  { proxies: ["hair.*"], layer: "self:chest", allowance: .003 },
+  { proxies: ["hair.*"], layer: "seat.back*", allowance: .005 },
+];
+test("P3 parity: the solver's law-read allowances are the pre-P3 numbers, pair by pair; every default rule reads a law", () => {
+  const ids = ["pelvis", "torso", "chest", "neck", "head", "upperarm.left", "upperarm.right", "forearm.left", "forearm.right", "hand.left", "hand.right",
+    "thigh.left", "thigh.right", "calf.left", "calf.right", "foot.left", "foot.right"];
+  const body: Body = { joints: {}, spine: [], chains: {}, proxies: ids.map(id => ({ id, from: id, to: id, radius: .05 })), strands: { "hair.0": { points: [], radius: .01 }, "hair.7": { points: [], radius: .01 } } };
+  const box = { kind: "sphere", center: [0, 0, 0], radius: .1 } as const;
+  const layers: PlacedLayer[] = ["seat.back", "seat.headrest", "seat.cushion", "seat.bolster.left", "seat.bolster.right", "roof.headliner", "floor", "car.door", "car.door.leaf", "car.sill", "car.wheel"]
+    .map(id => ({ id, prim: box, allowance: id === "roof.headliner" ? 0 : .004, set: "fixture", hash: "0" }));
+  const before = createLayerSolver({ rules: BEFORE_P3_RULES }).pairs(body, layers), after = createLayerSolver().pairs(body, layers);
+  // Intentional (keel/surface-classes 1.1.0, the bolster compression law): body x seat.bolster.* 10 -> 15 mm; hair stays 5.
+  const bolster = (p: { proxy: string; layer: string }) => p.layer.startsWith("seat.bolster") && !p.proxy.startsWith("hair.");
+  assert.deepEqual(after.map(p => [p.proxy, p.layer, p.allowance]), before.map(p => [p.proxy, p.layer, bolster(p) ? .015 : p.allowance]));
+  assert.ok(before.filter(bolster).length >= 30 && before.filter(bolster).every(p => p.allowance === .010));
+  assert.ok(after.length >= 150, `${after.length} pairs`);
+  assert.ok(after.every(p => p.law), "every default pair names its law");
+  assert.ok(DEFAULT_LAYER_RULES.every(r => r.allowance === "law"));
+  // A classed layer reads its own class: the lounge cushion as seat.foam.lounge is one of the five P3 decisions (4 mm).
+  const lounge = createLayerSolver().pairs(body, [{ id: "seat.cushion", prim: box, allowance: .004, set: "lounge-chair", hash: "0", class: "seat.foam.lounge" }]);
+  assert.equal(lounge.find(p => p.proxy === "pelvis")!.allowance, .004);
+  assert.throws(() => createLayerSolver().pairs(body, [{ id: "seat.mystery", prim: box, allowance: 0, set: "x", hash: "0", class: "seat.nope" }]), /seat\.nope/);
 });
-
 test("parity: boundary-set layer allowances (SKYWAY cockpitSeatSet v4, loungeChairSet v1, BAY_FLOOR v1)", () => {
   // Values as written in SKYWAY 7650f125 src/cars/boundary-sets.ts.
   // 1.1.0, intentional: the bolster layers read the bolster compression law, 15 mm (the set's field says 10 mm).
@@ -173,6 +191,8 @@ test("parity: every body-contact preset's gate tolerance (and plant contact, sli
   assert.ok(lines.length >= 19, `${lines.length} preset lines`);
   // the named constants themselves
   const T2 = BODY_CONTACT_TOLERANCES, L = SURFACE_CLASSES.law;
+  // P3: the constants are read from the table; they are the pre-P3 literals.
+  assert.deepEqual({ ...T2 }, { foam: .012, skin: .003, hand: .003, hair: .005, prop: .006, slide: .012, floorContact: .004, footwellContact: .006 });
   assert.equal(L("skin", "seat.foam.back").tolerance, T2.foam);
   assert.equal(L("skin", "skin").tolerance, T2.skin);
   assert.equal(L("skin", "skin").tolerance, T2.hand);
