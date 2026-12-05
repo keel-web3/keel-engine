@@ -9,8 +9,10 @@
 // Per tick (120 Hz) and tier, for every compiled pair whose bounds overlap (sweep-and-prune on x, then AABB):
 //   penetration       depth past the pair's tier tolerance (held laws: past the allowance by more than red.depth)
 //   over-compression  soft pairs: past the allowance, within the tolerance (held laws: only when longer than `hold`)
-//   awaiting-dent     soft pairs past the allowance but within a binding obligation's solved sink (sitSolve writes it as
-//                     the gap's lower bound): amber until the cushion dent is live; value = the signed gap, limit = the bound
+//   awaiting-dent     past the allowance but within a binding obligation's solved sink (sitSolve writes it as the gap's
+//                     lower bound: the foam's on soft pairs, the tissue's on rigid ones): amber until the dent / the
+//                     flattening corrective draws it; value = the signed gap, limit = the bound. Deeper: one red event,
+//                     rule = the obligation, also = the pair's table / override rule (layout @3)
 // Between ticks, for every pair whose SWEPT bounds overlap and that is within the tolerance at both ends: conservative
 // advancement to the first contact (s += d / motion bound), then a march at <= 2 mm of relative motion per step; deeper
 // than the tolerance anywhere in between is a `tunnel` (the hand through the torso in one tick no frame shows).
@@ -212,7 +214,7 @@ export interface CheckInput {
   readonly timings?: Record<string, number>;
 }
 
-interface Run { kind: EventKind; tier: Tier; pin?: string; a: EventSide; b: EventSide; t0: number; t1: number; worst: { tick: number; value: number; point: number[] }; limit: number; behaviour: PairBehaviour; rule: CollisionRule; action: { id: string; at: string } | null; sweep?: { from: number; to: number; toi: number }; holdTicks?: number }
+interface Run { kind: EventKind; tier: Tier; pin?: string; a: EventSide; b: EventSide; t0: number; t1: number; worst: { tick: number; value: number; point: number[] }; limit: number; behaviour: PairBehaviour; rule: CollisionRule; action: { id: string; at: string } | null; sweep?: { from: number; to: number; toi: number }; holdTicks?: number; also?: CollisionRule; signed?: boolean }
 
 const globRe = (g: string) => new RegExp("^" + g.split("*").map(s => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
 /** An obligation selector against a proxy: "<layer>:<proxy glob>" (id or any id it covers) or "<layer>@<anchor>" (the proxy of that id). */
@@ -304,7 +306,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         live.push(pin !== undefined ? { cp, pin } : { cp });
       }
       lap("broad", t0);
-      const liveKeys = new Set<string>();
+      const liveKeys = new Set<string>(), sunk = new Set<string>();
       // what binds this tick (any of the frame's phases): the missed-contact checks below, and the solved-sink bands
       const seen = new Set<string>();
       const binding = [...(phases.length ? phases : [undefined])].flatMap(p => tracker.active(tick, p)).filter(x => { const k = `${x.action.id}|${x.obligation.id}`; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -322,10 +324,12 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         const depth = -d;
         const base = (kind: EventKind, limit: number) => ({ kind, tier, ...(pin !== undefined ? { pin } : {}), a: world.side(cp.a.object, tier, cp.a.proxy), b: world.side(cp.b.object, tier, cp.b.proxy), limit, behaviour: cp.behaviour as PairBehaviour, rule: cp.rule, action: owner });
         const held = lim.hold > 0, rd = held ? red(cp, tier, ph) : 0;
-        // the solved sink (sitSolve's gap lower bound on a binding obligation over this pair): a soft pair past the
-        // allowance but within it is amber `awaiting-dent` (the cushion dent draws it); deeper is red as always
+        // the solved sink (sitSolve's gap lower bound on a binding obligation over this pair; soft: the foam's, solid: the
+        // tissue's): past the allowance but within it is amber `awaiting-dent` (behaviour says who draws it: the cushion
+        // dent / the body's seated flattening). Deeper is ONE red event (one event per cause): the obligation's (it names
+        // the action), the pair's table / override rule as `also`, value and limit as signed gaps.
         let band: { lo: number; action: ActionContract; ob: ActiveObligation["obligation"] } | undefined;
-        if (cp.behaviour === "soft" && depth > lim.allowance && sinks.length) {
+        if (depth > lim.allowance && sinks.length) {
           const pa = world.proxies(cp.a.object, tier)[cp.a.proxy]!, pb = world.proxies(cp.b.object, tier)[cp.b.proxy]!;
           for (const { action, obligation: ob } of sinks) {
             if (!((selects(ob.a, pa) && selects(ob.b, pb)) || (selects(ob.a, pb) && selects(ob.b, pa)))) continue;
@@ -334,14 +338,18 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
           }
         }
         const dent = band !== undefined && depth <= -band.lo;
-        if (dent) {
-          const bd = band!;
-          extend(`${key}|awaiting-dent`, () => ({ ...base("awaiting-dent", bd.lo), behaviour: "soft" as PairBehaviour, rule: { kind: "obligation" as const, id: bd.ob.id, at: bd.ob.at ?? bd.action.at }, action: { id: bd.action.id, at: bd.action.at } }), tick, depth, point);
-        } else close(`${key}|awaiting-dent`);
-        const pen = !dent && (held ? depth - lim.allowance > rd : depth > lim.tolerance);
+        const owned = (bd: NonNullable<typeof band>) => ({ rule: { kind: "obligation" as const, id: bd.ob.id, at: bd.ob.at ?? bd.action.at }, action: { id: bd.action.id, at: bd.action.at } });
+        if (band) { sunk.add(`${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}`); sunk.add(`${cp.b.object}:${cp.b.proxy}|${cp.a.object}:${cp.a.proxy}`); }
+        if (dent) { const bd = band!; extend(`${key}|awaiting-dent`, () => ({ ...base("awaiting-dent", bd.lo), ...owned(bd), signed: true }), tick, depth, point); }
+        else close(`${key}|awaiting-dent`);
+        const lawPen = held ? depth - lim.allowance > rd : depth > lim.tolerance;
+        // past the solved sink: red whatever the law's own tolerance (the solve said this deep and no deeper)
+        const pen = !dent && (lawPen || (band !== undefined && cp.behaviour !== "soft"));
         const over = cp.behaviour === "soft" && !dent && !pen && depth > lim.allowance;
-        if (pen) extend(`${key}|penetration`, () => base("penetration", held ? lim.allowance + rd : lim.tolerance), tick, depth, point); else close(`${key}|penetration`);
-        if (over) extend(`${key}|over-compression`, () => ({ ...base("over-compression", lim.allowance), holdTicks: held ? Math.round(lim.hold * TICK_HZ) : 0 }), tick, depth, point); else close(`${key}|over-compression`);
+        const past = !dent && band !== undefined ? band : undefined;
+        const kindOf = (k: EventKind, limit: number) => past ? { ...base(k, past.lo), ...owned(past), also: cp.rule, signed: true } : base(k, limit);
+        if (pen) extend(`${key}|penetration`, () => kindOf("penetration", held ? lim.allowance + rd : lim.tolerance), tick, depth, point); else close(`${key}|penetration`);
+        if (over) extend(`${key}|over-compression`, () => ({ ...kindOf("over-compression", lim.allowance), holdTicks: held && !past ? Math.round(lim.hold * TICK_HZ) : 0 }), tick, depth, point); else close(`${key}|over-compression`);
         lap("narrow", t0);
 
         // swept: within the tolerance at both ends, a crossing deeper than it in between
@@ -380,7 +388,8 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         const pa = world.proxies(b.oa, tier)[b.ia]!, pb = world.proxies(b.ob, tier)[b.ib]!;
         const { law } = world.law({ object: b.oa, proxy: pa.id }, { object: b.ob, proxy: pb.id }, tier, phases.find(p => p) );
         const [gmin, gmax] = obligationGap(ob, law);
-        const up = b.d > gmax, down = b.d < gmin;
+        // too deep is reported once, by the pair check above, when it carries this sink (one event per cause)
+        const up = b.d > gmax, down = b.d < gmin && !sunk.has(`${b.oa}:${b.ia}|${b.ob}:${b.ib}`);
         const n = up ? (above.get(key) ?? 0) + 1 : 0;
         above.set(key, n);
         const settle = Math.round(Math.min(.25, ob.settle ?? 0) * TICK_HZ);
@@ -399,8 +408,8 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
   const events: CollisionEvent[] = finished.filter(r => !(r.kind === "over-compression" && r.holdTicks && r.t1 - r.t0 + 1 <= r.holdTicks)).map(r => ({
     kind: r.kind, tier: r.tier, ...(r.pin !== undefined ? { pin: r.pin } : {}), a: r.a, b: r.b, ticks: [r.t0, r.t1] as const,
     // awaiting-dent reads as the obligation does: a signed gap (negative = into the foam) against the gap's lower bound
-    worst: { tick: r.worst.tick, value: r.kind === "awaiting-dent" ? -r.worst.value : r.worst.value, point: [r.worst.point[0]!, r.worst.point[1]!, r.worst.point[2]!] as const },
-    limit: r.limit, behaviour: r.behaviour, rule: r.rule, action: r.action, ...(r.sweep ? { sweep: r.sweep } : {}),
+    worst: { tick: r.worst.tick, value: r.signed ? -r.worst.value : r.worst.value, point: [r.worst.point[0]!, r.worst.point[1]!, r.worst.point[2]!] as const },
+    limit: r.limit, behaviour: r.behaviour, rule: r.rule, ...(r.also ? { also: r.also } : {}), action: r.action, ...(r.sweep ? { sweep: r.sweep } : {}),
   }));
   return collisionReport({ contactHash: world.contactHash, take: input.take, tiersRun: tiers, events });
 }
