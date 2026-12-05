@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { createContactLayers, sphereBound, topSurfaceFromMesh, type Mat4 } from "../src/contact-layers.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
-import { collisionReportJson, compileContactWorld, defineAction, type ProxyChain, type WorldObject } from "../src/contact/collision.ts";
+import { collisionReportJson, collisionReportLayout, compileContactWorld, defineAction, type ProxyChain, type WorldObject } from "../src/contact/collision.ts";
 import { checkTake, type CollisionFrame } from "../src/contact/swept.ts";
 
 const at = (x: number, y: number, z: number): Mat4 => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
@@ -130,10 +130,35 @@ test("awaiting-dent: a soft pair past the allowance but within the obligation's 
   expect(e.worst.value).toBeCloseTo(-(law.allowance + .008), 3);
   expect(e.limit).toBeCloseTo(-sink, 4);
   expect(e.ticks).toEqual([0, 9]);
+  // past the sink: ONE red event (one event per cause): the obligation's, the table row it also broke as `also`
   const deep = run(sink + .01);
-  expect(deep.events.some(x => x.kind === "awaiting-dent")).toBe(false);
-  expect(deep.events.some(x => x.kind === "penetration" || x.kind === "over-compression")).toBe(true);
+  expect(deep.events.length).toBe(1);
+  const r = deep.events[0]!;
+  expect(["penetration", "over-compression"]).toContain(r.kind);
+  expect(r.rule).toEqual({ kind: "obligation", id: "sit.ischia", at: "skyway/src/lobby/driver-performance.ts:1" });
+  expect(r.also?.kind).toBe("table");
+  expect(r.action).toEqual({ id: "sit:redline-driver", at: "skyway/src/lobby/driver-performance.ts:1" });
+  expect(r.limit).toBeCloseTo(-sink, 4);
+  expect(r.worst.value).toBeCloseTo(-(sink + .01), 3);
+  expect(collisionReportLayout(deep).version).toBe(3);
+  expect(collisionReportLayout(mid).version).toBe(2);
   // no solved sink on the obligation: past the allowance is what the law says (no amber band)
   const plain = defineAction({ id: "sit:redline-driver", at: "x:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "redline/seat:seat.cushion", span: { during: ["seated"] } }] });
   expect(run(law.allowance + .008, plain).events.some(x => x.kind === "awaiting-dent")).toBe(false);
+});
+
+test("a hard seat: tissue sink on a solid pair is awaiting-dent (behaviour solid: the flattening corrective draws it); past it, one red", () => {
+  const BENCH: WorldObject = { object: "bench", type: "bench", hash: "0000000000000003", collision: { hero: [{ id: "bench.top", layer: "bench/seat", class: "rigid.panel", shape: { kind: "layer", layer: "bench.top" } }], mid: [], far: [], dropped: { "bench.top": "hero only" } } };
+  const top = topSurfaceFromMesh([-.3, .4, -.3, .3, .4, .3, .3, .4, -.3, -.3, .4, -.3, -.3, .4, .3, .3, .4, .3], { up: [0, 1, 0], cell: .02, depth: .10 });
+  const world = compileContactWorld({ table: SURFACE_CLASSES, objects: [HER, BENCH] });
+  const law = world.law({ object: "her", proxy: "pelvis" }, { object: "bench", proxy: "bench.top" }, "hero").law;
+  expect(law.behaviour).toBe("solid");
+  const tissue = law.allowance + .0015;
+  const sit = defineAction({ id: "sit:bench", at: "x.ts:1", obligations: [{ id: "sit.ischia", a: "her/body:pelvis", b: "bench/seat:bench.top", gap: [-tissue, null], span: { during: ["seated"] } }] });
+  const run = (into: number) => checkTake(world, { take: "t", tiers: ["hero"], actions: [{ contract: sit, begin: 0, end: 100 }], frames: Array.from({ length: 5 }, (_, t) => ({ tick: t, phases: ["seated"], objects: {
+    her: { bones: { pelvis: at(0, 2, 0), chest: at(0, 2.4, 0), hips: at(0, .4 + .12 - into, 0), "wrist.r": at(1, 2, 0), "hand.r": at(1.08, 2, 0) } }, bench: { layers: { "bench.top": { bound: top } } } } })) });
+  const amber = run(law.allowance + .0008);
+  expect(amber.events.map(e => `${e.kind} ${e.behaviour}`)).toEqual(["awaiting-dent solid"]);
+  const red = run(tissue + .002);
+  expect(red.events.map(e => `${e.kind} ${e.rule.kind} ${e.also?.kind}`)).toEqual(["penetration obligation table"]);
 });
