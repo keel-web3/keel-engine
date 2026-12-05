@@ -238,8 +238,10 @@ export class ChainSim {
       this.set(i, [cx + Math.sin(th) * a, cy + fy * f * b - drop, cz + fz * f * b]);
     }
     if (this.hasPendant) { const p = this.at(0); this.set(this.n, [p[0], p[1] - this.bail, p[2] + 0.002]); }
-    this.prev.set(this.pos);
+    // (pushed out of the shell where the ring started inside it, then at rest: a push left in prev would be a velocity of
+    // centimetres per substep and throw the chain off her)
     for (let k = 0; k < this.count; k++) this.collide(k, true);
+    this.prev.set(this.pos);
   }
 
   at(i: number): V3 { return [this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!]; }
