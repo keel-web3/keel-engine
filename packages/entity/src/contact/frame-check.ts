@@ -161,7 +161,7 @@ export function createFrameChecker(world: ContactWorld, objects: readonly string
         let mv = 0;
         for (let e = 0; e < 6; e += 3) { const dx = seg[q + e]! - prevSeg[q + e]!, dy = seg[q + e + 1]! - prevSeg[q + e + 1]!, dz = seg[q + e + 2]! - prevSeg[q + e + 2]!; const dd = Math.sqrt(dx * dx + dy * dy + dz * dz); if (dd > mv) mv = dd; }
         mv += Math.abs(rad - prevSeg[q + 6]!);
-        travel[i] += mv === mv ? mv : 1e9;
+        travel[i] = travel[i]! + (mv === mv ? mv : 1e9);
         for (let e = 0; e < 7; e++) prevSeg[q + e] = seg[q + e]!;
         box[b] = Math.min(seg[q]!, seg[q + 3]!) - rad; box[b + 1] = Math.min(seg[q + 1]!, seg[q + 4]!) - rad; box[b + 2] = Math.min(seg[q + 2]!, seg[q + 5]!) - rad;
         box[b + 3] = Math.max(seg[q]!, seg[q + 3]!) + rad; box[b + 4] = Math.max(seg[q + 1]!, seg[q + 4]!) + rad; box[b + 5] = Math.max(seg[q + 2]!, seg[q + 5]!) + rad;
