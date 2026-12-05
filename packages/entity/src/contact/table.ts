@@ -1,4 +1,4 @@
-// keel/surface-classes@1.2.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
+// keel/surface-classes@1.3.0: the engine's global surface classes and class-pair laws, seeded from the contact numbers
 // in use on keel-contact (bdc19e18) and SKYWAY 7650f125, so the recipe system reads exactly what the solver and the
 // gate read today (test/contact-classes.test.ts pins every one):
 //   layer-solver.ts DEFAULT_LAYER_RULES          -> allowance   (the solver pushes only beyond it)
@@ -13,18 +13,26 @@
 // (solid / soft / ignore) and the per-tier tolerance column `tierTolerance { hero, mid, far }`. No row sets them yet:
 // both are derived (classes.ts deriveBehaviour; mid / far = the pixel floor at SCREEN_TIERS), so no existing number
 // changes: seats, hair x seat, hair x skin and cloth are soft; * x rigid, skin x skin and floors solid; hair x hair ignore.
+//
+// 1.3.0 (P4 sit, approved 2026-12-05): foam load curves on the seat classes and the tissue's half pressure, read only by
+// the sit solve (sit.ts). One value per class for every car; a car whose seat should feel different takes a named
+// override (collision contract) with `ifdScale`, never a class per car. No law changes. First estimates within the
+// published ranges, to be measured: automotive HR cushion foam IFD25 150-300 N with sag (IFD65/IFD25) 2.4-3.2 at 50-80 mm
+// over the pan (ASTM D3574 B1; supplier seat specs); lounge cushions firmer and thinner; bolsters firmer than the
+// cushion. Tissue: seated gluteal tissue takes half its give near 5 kPa (MRI seated-compression studies report ~40-60 %
+// thickness loss at 10-20 kPa interface pressure); garments are thin and stiff (padding, not tissue).
 
 import { defineClassTable, type FrozenClassTable } from "./classes.ts";
 
 const drape = (stickBelow: number, rest: number) => ({ mode: "drape" as const, stickBelow, rest });
 
 export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
-  id: "keel/surface-classes", version: "1.2.0",
+  id: "keel/surface-classes", version: "1.3.0",
   classes: [
     // a body's own surface
-    { id: "skin", kind: "skin", compress: .003, priority: 50, friction: { static: .8, kinetic: .6 }, note: "bare skin, and a body proxy with no garment over it" },
+    { id: "skin", kind: "skin", compress: .003, halfPressure: 5000, priority: 50, friction: { static: .8, kinetic: .6 }, note: "bare skin, and a body proxy with no garment over it" },
     // garments (a body proxy under a garment takes the outer garment's class)
-    { id: "fabric", kind: "cloth", thickness: .001, compress: .001, stiffness: .2, priority: 30, friction: { static: .55, kinetic: .4 }, settle: drape(.05, 0) },
+    { id: "fabric", kind: "cloth", thickness: .001, compress: .001, halfPressure: 20000, stiffness: .2, priority: 30, friction: { static: .55, kinetic: .4 }, settle: drape(.05, 0) },
     { id: "fabric.denim", thickness: .0012, friction: { static: .6, kinetic: .45 } },
     { id: "fabric.leather", thickness: .001, compress: .0005, friction: { static: .5, kinetic: .35 }, settle: drape(.04, .0005) },
     { id: "fabric.cotton", thickness: .0006 },
@@ -35,14 +43,14 @@ export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
     { id: "strand.hair" },
     { id: "strand.hem" },
     // seats and soft trim
-    { id: "seat", kind: "compliant", compress: .010, stiffness: .3, priority: 80, friction: { static: .7, kinetic: .5 } },
+    { id: "seat", kind: "compliant", compress: .010, foam: { depth: .070, ifd25: 220, sag: 2.8 }, stiffness: .3, priority: 80, friction: { static: .7, kinetic: .5 } },
     { id: "seat.foam", note: "cushion" },
-    { id: "seat.foam.back", note: "seat back and headrest" },
+    { id: "seat.foam.back", foam: { depth: .050, ifd25: 150, sag: 2.6 }, note: "seat back and headrest" },
     // 1.1.0: .008 -> .012 (contact engineer, NOTES 2026-12-05 12:10 "bolster compression law"): a side bolster is firmer
     // per unit load but thicker (40-60 mm over the frame) and takes side load on a small patch.
-    { id: "seat.foam.bolster", compress: .012 },
-    { id: "seat.foam.lounge", compress: .004, note: "the VOLTZ lounge chair's firmer cushion" },
-    { id: "upholstery", kind: "compliant", compress: .003, stiffness: .5, priority: 80, friction: { static: .6, kinetic: .45 } },
+    { id: "seat.foam.bolster", compress: .012, foam: { depth: .050, ifd25: 300, sag: 3 } },
+    { id: "seat.foam.lounge", compress: .004, foam: { depth: .040, ifd25: 400, sag: 2.4 }, note: "the VOLTZ lounge chair's firmer cushion" },
+    { id: "upholstery", kind: "compliant", compress: .003, foam: { depth: .010, ifd25: 400, sag: 2.4 }, stiffness: .5, priority: 80, friction: { static: .6, kinetic: .45 } },
     { id: "upholstery.headliner" },
     // hard things
     { id: "rigid", kind: "rigid", compress: 0, stiffness: 1, priority: 100, friction: { static: .45, kinetic: .35 } },

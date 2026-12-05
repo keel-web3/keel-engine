@@ -69,11 +69,18 @@ export interface SurfaceClass {
   readonly settle?: ClothSettle;
   /** Planted slide tolerance on this surface (m). */
   readonly slide?: number;
+  /** 1.3.0 (P4 sit): a compliant class's foam: thickness over the frame (m), IFD25 (N, ASTM D3574, 323 cm² indenter),
+   *  sag factor IFD65 / IFD25. The sit solve compresses it by load (sit.ts foamCompression). */
+  readonly foam?: Foam;
+  /** 1.3.0: tissue / padding: the pressure (Pa) at which half of `compress` is taken up (sit.ts tissueCompression). */
+  readonly halfPressure?: number;
   readonly note?: string;
 }
+export interface Foam { readonly depth: number; readonly ifd25: number; readonly sag: number }
 /** A class with every field resolved (own, inherited or the root default). */
-export interface ResolvedClass extends Required<Omit<SurfaceClass, "parent" | "settle" | "note">> {
+export interface ResolvedClass extends Required<Omit<SurfaceClass, "parent" | "settle" | "note" | "foam">> {
   readonly parent: ClassId | undefined;
+  readonly foam: Foam | undefined;
   readonly settle: ClothSettle | undefined;
   readonly depth: number;
 }
@@ -103,9 +110,12 @@ export interface ContactLaw {
   /** 1.2.0: the tolerance per collision tier. hero is `tolerance`; mid / far are a row's value or the pixel floor
    *  max(tolerance, PX_FLOOR[t] * REFERENCE_HEIGHT / tierMinPx(t)). */
   readonly tierTolerance: TierTolerance;
+  /** 1.3.0 (P4 sit): scales the compliant side's IFD for this pair (default 1; a named override makes one car's seat
+   *  firmer without a class per car). */
+  readonly ifdScale: number;
 }
 export type LawField = keyof ContactLaw;
-export const LAW_FIELDS: readonly LawField[] = ["allowance", "tolerance", "skin", "yieldA", "friction", "slide", "touch", "settle", "red", "hold", "behaviour", "tierTolerance"];
+export const LAW_FIELDS: readonly LawField[] = ["allowance", "tolerance", "skin", "yieldA", "friction", "slide", "touch", "settle", "red", "hold", "behaviour", "tierTolerance", "ifdScale"];
 /** What a row (or an override) may set: any law field; of the tier column only mid / far (hero is the tolerance). */
 export type LawPatch = Partial<Omit<ContactLaw, "tierTolerance">> & { readonly tierTolerance?: { readonly mid?: number; readonly far?: number } };
 
@@ -174,7 +184,7 @@ export class ContactFreezeError extends Error { override name = "ContactFreezeEr
 export const CLASS_ID = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){0,3}$/;
 const KINDS: readonly SurfaceKind[] = ["rigid", "compliant", "cloth", "skin", "strand"];
 /** What a root class without a value gets. */
-const ROOT_DEFAULTS = { thickness: 0, compress: 0, stiffness: .5, friction: { static: .5, kinetic: .4 }, priority: 50, slide: .012 } as const;
+const ROOT_DEFAULTS = { thickness: 0, compress: 0, stiffness: .5, friction: { static: .5, kinetic: .4 }, priority: 50, slide: .012, halfPressure: 5000 } as const;
 /** The solver's default skin (layer-solver.ts createLayerSolver skin), and cloth's. */
 export const DEFAULT_SKIN = .002, CLOTH_SKIN = .0005;
 /** The solver's red thresholds (layer-solver.ts redCorrection / sustainFrames): no row may loosen them. */
@@ -283,7 +293,9 @@ function recordOf(t: ClassTableInput) {
 }
 /** The oldest codec layout that holds the table's content (old tables keep their pinned hashes as the codec grows). */
 export function classTableLayout(t: ClassTableInput): (typeof CLASS_TABLE_LAYOUTS)[number] {
-  const uses = (L: (typeof CLASS_TABLE_LAYOUTS)[number]) => t.pairs.some(r => L.row.some(f => (r as unknown as Record<string, unknown>)[f] !== undefined) || L.law.some(f => (r.law as Record<string, unknown>)[f] !== undefined));
+  const uses = (L: (typeof CLASS_TABLE_LAYOUTS)[number]) =>
+    t.pairs.some(r => L.row.some(f => (r as unknown as Record<string, unknown>)[f] !== undefined) || L.law.some(f => (r.law as Record<string, unknown>)[f] !== undefined))
+    || t.classes.some(c => L.cls.some(f => (c as unknown as Record<string, unknown>)[f] !== undefined));
   let i = CLASS_TABLE_LAYOUTS.length - 1;
   while (i > 0 && !uses(CLASS_TABLE_LAYOUTS[i]!)) i--;
   return CLASS_TABLE_LAYOUTS[i]!;
@@ -346,7 +358,11 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       thickness: c.thickness ?? up?.thickness ?? ROOT_DEFAULTS.thickness, compress: c.compress ?? up?.compress ?? ROOT_DEFAULTS.compress,
       stiffness: c.stiffness ?? up?.stiffness ?? ROOT_DEFAULTS.stiffness, friction: c.friction ?? up?.friction ?? ROOT_DEFAULTS.friction,
       priority: c.priority ?? up?.priority ?? ROOT_DEFAULTS.priority, settle: c.settle ?? up?.settle, slide: c.slide ?? up?.slide ?? ROOT_DEFAULTS.slide,
+      foam: c.foam ?? up?.foam, halfPressure: c.halfPressure ?? up?.halfPressure ?? ROOT_DEFAULTS.halfPressure,
     };
+    if (r.foam && r.kind !== "compliant") bad(`class ${id}: foam is for compliant classes (this one is ${r.kind}) (at ${at})`);
+    if (r.foam && !(r.foam.depth > 0 && r.foam.ifd25 > 0 && r.foam.sag >= 1)) bad(`class ${id}: foam needs depth > 0, ifd25 > 0 and sag >= 1 (at ${at})`);
+    if (!(r.halfPressure > 0)) bad(`class ${id}: halfPressure must be > 0 Pa (at ${at})`);
     resolved.set(id, freezeDeep(r));
     return r;
   };
@@ -357,6 +373,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
     if (r.during && (!r.during.length || r.during.some(p => !/^[a-z][a-z0-9-]*$/.test(p)))) bad(`row ${r.a}×${r.b}: during must list phase names (got ${JSON.stringify(r.during)}) (at ${r.at})`);
     if (r.law.behaviour !== undefined && !PAIR_BEHAVIOURS.includes(r.law.behaviour)) bad(`row ${r.a}×${r.b}: behaviour "${r.law.behaviour}" is not one of ${PAIR_BEHAVIOURS.join(", ")} (at ${r.at})`);
     if (r.law.tierTolerance && Object.keys(r.law.tierTolerance).some(k => k !== "mid" && k !== "far")) bad(`row ${r.a}×${r.b}: tierTolerance sets only mid / far (hero is the tolerance) (at ${r.at})`);
+    if (r.law.ifdScale !== undefined && !(r.law.ifdScale >= .25 && r.law.ifdScale <= 4)) bad(`row ${r.a}×${r.b}: ifdScale ${r.law.ifdScale} is outside 0.25..4 (at ${r.at})`);
     if (r.law.hold !== undefined && !(r.law.hold >= 0 && r.law.hold <= MAX_HOLD + 1e-9)) bad(`row ${r.a}×${r.b}: hold ${r.law.hold} s is outside 0..${MAX_HOLD} s: a longer hold would hide a sustained defect (at ${r.at})`);
     if (r.law.red && (r.law.red.depth > RED_DEPTH || r.law.red.sustainFrames > RED_SUSTAIN))
       bad(`row ${r.a}×${r.b}: red ${r.law.red.depth * 100} cm / ${r.law.red.sustainFrames} frames is looser than ${RED_DEPTH * 100} cm / ${RED_SUSTAIN} frames: large corrections stay authoring defects (at ${r.at})`);
@@ -411,6 +428,7 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       red: or("red", () => ({ depth: RED_DEPTH, sustainFrames: RED_SUSTAIN })),
       hold: or("hold", () => 0),
       behaviour: or("behaviour", () => deriveBehaviour(A, B)),
+      ifdScale: or("ifdScale", () => 1),
       tierTolerance: { hero: 0, mid: 0, far: 0 },
     };
     // Caps: a ROW past its cap is an error (it would hide a defect); a DERIVED value past it (two soft classes' gives
