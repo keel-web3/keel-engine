@@ -9,3 +9,4 @@ export * from "./recipe.ts";
 export * from "./validate.ts";
 export * from "./commission.ts";
 export * from "./catalogue.ts";
+export * as jewellery from "./jewellery/index.ts";

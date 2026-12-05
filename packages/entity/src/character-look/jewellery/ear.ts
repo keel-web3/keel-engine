@@ -1,0 +1,605 @@
+// Earrings: one generative program (keel.character@1 jewellery.earrings). Studs, hoops, huggies, drops and climbers are
+// ranges of a few primitives (a hoop is an inner-diameter range at a gauge; a huggie the small, thick end of it; a drop
+// a hang length under a post), with up to three lobe holes and cartilage piercings per ear, drawn from the population
+// priors (priors.ts). Where a piece rests or hangs is simulated, never authored: a hoop swings about its hole under
+// gravity and stops against the jaw, neck and collar (the outer shell); a drop is a short chain on the lobe, a pendulum.
+// Item space: origin at the hole's centre, +z the hole axis out of the ear (the stud's face), +y up. Head space: the
+// head's own (+x the character's left, +y up, +z forward).
+import { fnv1a32 } from "@keel-engine/core";
+import { choiceStream } from "../../species.ts";
+import {
+  add, append, arc, crs, dirToWorld, dot, empty, flatShade, frameOf, gem, lathe, len, nrm, part, scl, sphere, sub, teardrop, toWorld, tube, extrude, slab,
+  type Frame, type GemCut, type Part, type V3, type MeshArrays,
+} from "./geom.ts";
+import { JEWELLERY_METALS, STONES, GRAMS, type JewelleryMetal, type StoneName } from "./materials.ts";
+import { AGE_BANDS, ageBandOf, EAR_KIND_W, LOBE_HOLES, METAL_W, P_CARTILAGE, P_CARTILAGE_BASIS, P_LOBE_PIERCED, P_MATCHED_PAIR, pickW, seedAge, type AgeBand, type Sex } from "./priors.ts";
+import { OWNER, finding, type JewelleryFinding } from "./diagnose.ts";
+
+// ---------------------------------------------------------------- primitives
+
+export const EAR_SITES = ["lobe1", "lobe2", "lobe3", "helix", "upper-helix", "tragus", "conch"] as const;
+export type EarSiteName = (typeof EAR_SITES)[number];
+export const EARRING_KINDS = ["stud", "hoop", "huggie", "drop", "climber"] as const;
+export type EarringKind = (typeof EARRING_KINDS)[number];
+export const ORNAMENTS = ["none", "ball", "teardrop", "bar", "disc", "star", "pearl"] as const;
+export type Ornament = (typeof ORNAMENTS)[number];
+export const SETTINGS = ["prong", "bezel", "flat"] as const;
+export type Setting = (typeof SETTINGS)[number];
+
+/** Named variants as ranges of one primitive (metres). A hoop is an inner-diameter range; a stud head a width range. */
+export const EAR_RANGES = {
+  hoop: { small: [0.014, 0.022], medium: [0.023, 0.035], large: [0.036, 0.05], statement: [0.051, 0.07] },
+  huggie: { fine: [0.007, 0.009], regular: [0.009, 0.012], wide: [0.012, 0.016] },
+  stud: { pin: [0.0015, 0.0025], small: [0.0025, 0.004], medium: [0.004, 0.006], statement: [0.006, 0.009] },
+  drop: { short: [0.014, 0.024], mid: [0.025, 0.045], long: [0.046, 0.075] },
+  climber: { short: [0.014, 0.022], long: [0.023, 0.04] },
+  /** wire gauge (m): fine 0.8 mm .. thick 2.5 mm */
+  gauge: [0.0008, 0.0025],
+  /** a piercing's post / wire gauge standard: 20 g .. 14 g (0.8 .. 1.6 mm) for the lobe; the band a seed draws in */
+  post: [0.0006, 0.0012],
+} as const;
+type Range = readonly [number, number];
+const pickR = (r: ReturnType<typeof choiceStream>, w: readonly (readonly [Range, number])[]): Range => pickW(r, w);
+export function rangeName(kind: "hoop" | "huggie" | "stud" | "drop" | "climber", v: number): string {
+  const R = EAR_RANGES[kind] as Record<string, Range>;
+  let best = "", bd = Infinity;
+  for (const [k, [a, b]] of Object.entries(R)) { const d = v < a ? a - v : v > b ? v - b : 0; if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+
+export interface StoneSpec { readonly kind: GemCut | "pearl"; readonly colour: StoneName; /** width (m) */ readonly size: number; readonly setting: Setting }
+export interface EarringSpec {
+  readonly kind: EarringKind;
+  readonly metal: JewelleryMetal;
+  /** stud head width / hoop and huggie inner diameter / drop and climber length (m): the one size primitive */
+  readonly size: number;
+  /** wire (hoop, huggie band thickness, post) gauge (m) */
+  readonly gauge: number;
+  readonly stone: StoneSpec | null;
+  /** drops: what hangs at the end of the chain */
+  readonly ornament: Ornament;
+  /** pave: a row of tiny stones on a huggie / climber */
+  readonly pave: boolean;
+}
+export interface Piercing { readonly site: EarSiteName; readonly item: EarringSpec }
+export interface EarJewellery { readonly L: readonly Piercing[]; readonly R: readonly Piercing[] }
+
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(6) : x));
+/** The stage key: what the geometry and the sim read (the metal's colour is material only). */
+export function earringKey(e: EarJewellery): string {
+  const strip = (p: Piercing) => [p.site, p.item.kind, p.item.size, p.item.gauge, p.item.stone?.kind ?? null, p.item.stone?.size ?? null, p.item.stone?.setting ?? null, p.item.ornament, p.item.pave];
+  return fnv1a32(canon([e.L.map(strip), e.R.map(strip)])).toString(16).padStart(8, "0");
+}
+export const earringMaterialKey = (e: EarJewellery): string => fnv1a32(canon([e.L, e.R].map((s) => s.map((p) => [p.item.metal, p.item.stone?.colour])))).toString(16).padStart(8, "0");
+
+/** Mass (grams) from the geometry's volumes: wire, band, head, stone, chain and ornament. */
+export function earringMass(s: EarringSpec): number {
+  const d = JEWELLERY_METALS[s.metal].density, g = s.gauge, post = Math.PI * (EAR_RANGES.post[0] ** 2) * 0.009;
+  const stone = s.stone ? GRAMS((4 / 3) * Math.PI * (s.stone.size / 2) ** 3 * 0.55, STONES[s.stone.colour].density) : 0;
+  switch (s.kind) {
+    case "stud": return GRAMS(post + (s.stone ? 0 : (4 / 3) * Math.PI * (s.size / 2) ** 3 * 0.8) + 0.00000002, d) + stone;
+    case "hoop": return GRAMS(Math.PI * (g / 2) ** 2 * Math.PI * (s.size + g), d) + stone;
+    case "huggie": return GRAMS(Math.PI * (g / 2) * (g * 2.2) * Math.PI * (s.size + g) * 0.9, d) + stone + (s.pave ? 0.02 : 0);
+    case "drop": return GRAMS(post + Math.PI * (0.00035 ** 2) * s.size + ornamentVolume(s), d) + stone;
+    case "climber": return GRAMS(Math.PI * (g / 2) ** 2 * s.size * 1.1 + post, d) + stone + (s.pave ? 0.03 : 0);
+  }
+}
+const ornamentVolume = (s: EarringSpec) => { const r = Math.max(0.0012, s.size * 0.08); return (s.ornament === "none" ? 0 : (4 / 3) * Math.PI * r ** 3 * 0.7); };
+
+// ---------------------------------------------------------------- seeding
+
+export interface EarSeedCtx { readonly frame: Sex; /** years; absent: drawn from the seed's own age stream */ readonly age?: number }
+const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const between = (r: ReturnType<typeof S>, [a, b]: Range) => +(a + (b - a) * r.f()).toFixed(5);
+
+function seedItem(seed: unknown, key: string, frame: Sex, age: AgeBand, site: EarSiteName): EarringSpec {
+  const r = S(seed, `jewellery.earrings.${key}`);
+  const cart = site !== "lobe1" && site !== "lobe2" && site !== "lobe3";
+  const metal = pickW(S(seed, "jewellery.metal"), METAL_W[frame].value as readonly (readonly [JewelleryMetal, number])[]);
+  const lobe = site === "lobe1" ? "first" : site === "lobe2" || site === "lobe3" ? "stack" : "cart";
+  let kind: EarringKind;
+  if (cart) kind = r.f() < 0.55 ? "stud" : r.f() < 0.75 ? "huggie" : r.f() < 0.5 ? "hoop" : "stud";
+  else if (lobe === "stack") kind = r.f() < 0.75 ? "stud" : r.f() < 0.5 ? "huggie" : "hoop";
+  else kind = pickW(r, EAR_KIND_W[frame].value as readonly (readonly [EarringKind, number])[]);
+  const gr = S(seed, `jewellery.earrings.${key}.gauge`);
+  const gauge = between(gr, kind === "hoop" ? [0.0008, frame === "f" ? 0.0018 : 0.0022] : kind === "huggie" ? [0.001, 0.0016] : [0.0008, 0.0014]);
+  const sr = S(seed, `jewellery.earrings.${key}.size`);
+  let size: number;
+  switch (kind) {
+    case "stud": size = between(sr, cart ? EAR_RANGES.stud.small : frame === "f" ? [0.0025, 0.006] : [0.003, 0.0065]); break;
+    case "hoop": size = between(sr, cart ? EAR_RANGES.hoop.small : pickR(sr, [[EAR_RANGES.hoop.small, 0.34], [EAR_RANGES.hoop.medium, 0.38], [EAR_RANGES.hoop.large, 0.2], [EAR_RANGES.hoop.statement, frame === "f" ? 0.08 : 0.02]])); break;
+    case "huggie": size = between(sr, pickR(sr, [[EAR_RANGES.huggie.fine, 0.3], [EAR_RANGES.huggie.regular, 0.5], [EAR_RANGES.huggie.wide, 0.2]])); break;
+    case "drop": size = between(sr, pickR(sr, [[EAR_RANGES.drop.short, 0.38], [EAR_RANGES.drop.mid, 0.4], [EAR_RANGES.drop.long, 0.22]])); break;
+    case "climber": size = between(sr, pickR(sr, [[EAR_RANGES.climber.short, 0.55], [EAR_RANGES.climber.long, 0.45]])); break;
+  }
+  const tr = S(seed, `jewellery.earrings.${key}.stone`);
+  const wantStone = kind === "stud" ? tr.f() < 0.68 : kind === "drop" ? tr.f() < 0.8 : kind === "climber" ? tr.f() < 0.85 : kind === "huggie" ? tr.f() < 0.4 : tr.f() < 0.05;
+  const colour = pickW(tr, [["diamond", 0.3], ["cz-clear", 0.18], ["pearl", 0.12], ["sapphire", 0.06], ["ruby", 0.05], ["emerald", 0.04], ["amethyst", 0.05], ["topaz", 0.05], ["onyx", 0.06], ["opal", 0.04], ["garnet", 0.03], ["turquoise", 0.02]] as const) as StoneName;
+  const cut: GemCut | "pearl" = colour === "pearl" ? "pearl" : pickW(tr, [["round", 0.62], ["princess", 0.12], ["cabochon", colour === "opal" || colour === "turquoise" || colour === "onyx" ? 0.9 : 0.06], ["pear", 0.12], ["emerald", 0.06], ["marquise", 0.04]] as const) as GemCut;
+  const stoneSize = kind === "stud" ? Math.max(0.0018, size * (cut === "pearl" ? 1 : 0.92)) : kind === "drop" ? between(tr, [0.002, 0.0055]) : kind === "climber" ? between(tr, [0.0012, 0.0025]) : between(tr, [0.0012, 0.0025]);
+  const setting: Setting = size > 0.0035 && cut !== "pearl" && cut !== "cabochon" ? (tr.f() < 0.55 ? "prong" : "bezel") : tr.f() < 0.5 ? "bezel" : "flat";
+  const or = S(seed, `jewellery.earrings.${key}.ornament`);
+  const ornament: Ornament = kind === "drop" ? pickW(or, [["teardrop", 0.3], ["ball", 0.18], ["bar", 0.16], ["disc", 0.12], ["star", 0.08], ["pearl", 0.16]] as const) as Ornament : "none";
+  const pave = (kind === "huggie" || kind === "climber") && tr.f() < 0.5;
+  return { kind, metal, size, gauge, stone: wantStone || (kind === "climber" && pave) ? { kind: cut, colour, size: stoneSize, setting } : null, ornament, pave };
+}
+
+/** A seeded set of ear piercings and what is worn in them. Each choice draws its own stream: pinning one moves no other. */
+export function seedEarJewellery(seed: unknown, ctx: EarSeedCtx): EarJewellery {
+  const frame = ctx.frame, age = ageBandOf(ctx.age ?? seedAge(S(seed, "jewellery.age")));
+  const none = { L: [], R: [] } as EarJewellery;
+  if (S(seed, "jewellery.earrings").f() >= P_LOBE_PIERCED[frame][age].value) return none;
+  const hr = S(seed, "jewellery.earrings.holes"), lw = LOBE_HOLES[frame][age].value;
+  const u = hr.f(), holes = u < lw[0] ? 1 : u < lw[0] + lw[1] ? 2 : 3;
+  const matched = S(seed, "jewellery.earrings.pair").f() < P_MATCHED_PAIR.value;
+  const cr = S(seed, "jewellery.earrings.cartilage");
+  const sites: EarSiteName[][] = [[], []];
+  for (let e = 0; e < 2; e++) for (let k = 0; k < holes; k++) sites[e]!.push(`lobe${k + 1}` as EarSiteName);
+  // (cartilage: a helix first, then a tragus or a conch; mostly one ear for a single piercing)
+  if (cr.f() < P_CARTILAGE[frame][age]) {
+    const n = cr.f() < 0.6 ? 1 : cr.f() < 0.7 ? 2 : 3, both = cr.f() < 0.35;
+    const opts: EarSiteName[] = ["helix", "upper-helix", "tragus", "conch"];
+    const first = cr.f() < 0.5 ? 0 : 1;
+    for (let i = 0; i < n; i++) { const s = opts[i % opts.length]!; sites[first]!.push(s); if (both) sites[1 - first]!.push(s); }
+  }
+  const items = (side: "L" | "R", list: EarSiteName[]): Piercing[] => list.map((site) => {
+    const base = matched ? `${site}` : `${side}.${site}`;
+    return { site, item: seedItem(seed, base, frame, age, site) };
+  });
+  return { L: items("L", sites[0]!), R: items("R", sites[1]!) };
+}
+export { AGE_BANDS, P_CARTILAGE_BASIS };
+
+// ---------------------------------------------------------------- sites on the ear
+
+/** The wearer's ear (head space, one side): landmarks and the surface queries the site and the sims need. */
+export interface EarModel {
+  readonly side: "L" | "R";
+  readonly lobe: V3; readonly top: V3; readonly tragus: V3;
+  /** nearest point on the ear / head surface to p, its outward normal, and the signed distance (+ outside) */
+  snap(p: V3): { p: V3; n: V3; d: number };
+  /** the tissue's thickness at p (m): the lobe ~4 mm, the helix's rim ~2 mm */
+  thickness(p: V3): number;
+}
+export interface Site { readonly name: EarSiteName; readonly side: "L" | "R"; /** hole centre */ readonly p: V3; /** hole axis out of the ear */ readonly n: V3; readonly up: V3; readonly thick: number; readonly frame: Frame }
+
+export function resolveSite(m: EarModel, name: EarSiteName): Site {
+  const out = m.side === "L" ? 1 : -1;
+  const idx = name === "lobe1" ? 0 : name === "lobe2" ? 1 : name === "lobe3" ? 2 : -1;
+  let guess: V3;
+  if (idx >= 0) guess = add(m.lobe, [0, 0.0072 + 0.0078 * idx, 0]);
+  else if (name === "helix") guess = add(m.top, [out * 0.001, -0.016, -0.004]);
+  else if (name === "upper-helix") guess = add(m.top, [out * 0.001, -0.007, 0.0]);
+  else if (name === "tragus") guess = m.tragus;
+  else guess = lerpV(m.tragus, m.top, 0.5, [out * -0.002, 0, -0.012]);
+  const s = m.snap(guess);
+  const thick = Math.max(0.0012, Math.min(0.006, m.thickness(s.p)));
+  let n = s.n;
+  if (name === "tragus") n = nrm(add(scl(n, 0.2), [0, 0, 0.8]));
+  const p = sub(s.p, scl(n, thick / 2));
+  return { name, side: m.side, p, n, up: [0, 1, 0], thick, frame: frameOf(p, n, [0, 1, 0]) };
+}
+const lerpV = (a: V3, b: V3, t: number, o: V3): V3 => [a[0] + (b[0] - a[0]) * t + o[0], a[1] + (b[1] - a[1]) * t + o[1], a[2] + (b[2] - a[2]) * t + o[2]];
+
+// ---------------------------------------------------------------- geometry (item space)
+
+const setStone = (s: StoneSpec, centre: V3, toward: V3): Part[] => {
+  // a stone with its table facing +z of a local frame at `centre`; setting under it
+  const f = frameOf(centre, toward, [0, 1, 0]), r = s.size / 2, out: Part[] = [];
+  const rgb = STONES[s.colour].rgb;
+  if (s.kind === "pearl") { out.push(part("pearl", placeMeshLocal(sphere([0, 0, 0], r, 12), f), rgb)); return out; }
+  out.push(part("stone", placeMeshLocal(gem(s.kind, r), f), rgb));
+  const m = empty();
+  if (s.setting === "bezel") append(m, lathe([[r * 1.12, -r * 0.2], [r * 1.12, r * 0.12], [r * 0.92, r * 0.17], [r * 0.9, r * 0.1]], 18));
+  else if (s.setting === "prong") for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + Math.PI / 4, px = Math.cos(a) * r * 0.98, py = Math.sin(a) * r * 0.98; append(m, tube([[px, py, -r * 0.5], [px, py, r * 0.05], [px * 0.86, py * 0.86, r * 0.2]], Math.max(0.00022, r * 0.1), 5, { caps: true })); }
+  else append(m, lathe([[r * 1.0, -r * 0.35], [r * 1.0, 0.0], [0, 0.0]], 16));
+  out.push(part("metal", placeMeshLocal(m, f)));
+  return out;
+};
+function placeMeshLocal(m: MeshArrays, f: Frame): MeshArrays {
+  const o = empty();
+  for (let i = 0; i < m.pos.length; i += 3) { const p = toWorld(f, [m.pos[i]!, m.pos[i + 1]!, m.pos[i + 2]!]), n = dirToWorld(f, [m.nor[i]!, m.nor[i + 1]!, m.nor[i + 2]!]); o.pos.push(...p); o.nor.push(...n); }
+  o.ix = m.ix.slice();
+  return o;
+}
+
+/** The post and its back (a push-back disc), through tissue `thick` thick, head standing `headZ` off the front surface. */
+function postParts(thick: number, gauge: number, frontZ: number): Part[] {
+  const r = Math.max(0.00032, gauge / 2), m = empty();
+  append(m, tube([[0, 0, -thick / 2 - 0.0026], [0, 0, frontZ]], r, 8, { caps: true }));
+  const back = lathe([[0, 0], [0.0026, 0], [0.0029, 0.0003], [0.0026, 0.0007], [0.0012, 0.0009], [0, 0.0009]], 14);
+  append(m, placeMeshLocal(back, { o: [0, 0, -thick / 2 - 0.0008], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }));
+  return [part("metal", m)];
+}
+
+/** The hoop's centre line in item space (ring in the y-z plane, its top wire along z through the hole). Rc: centre-line radius. */
+export function hoopPath(Rc: number, gap = 0.12, n = 56): V3[] {
+  // from the top (theta 0) round to just short of it again, the clicker's gap at the bottom
+  const out: V3[] = [];
+  const a0 = Math.PI - (Math.PI - gap), a1 = Math.PI * 2 - gap;
+  void a0;
+  // start below-front of the gap, pass over the top: angles measured from the top, going round
+  for (let i = 0; i <= n; i++) { const th = gap + (i / n) * (Math.PI * 2 - 2 * gap) - Math.PI; /* -pi+gap .. pi-gap through 0 at the top */ out.push([0, -Rc + Rc * Math.cos(th), Rc * Math.sin(th)]); }
+  void a1;
+  return out;
+}
+
+export interface EarParts { readonly parts: readonly Part[]; /** item-space centre of mass (m) */ readonly com: V3; readonly mass: number }
+
+/** An earring's parts in item space. drop: nodes (item space, anchor first) from the sim, else a straight hang. */
+export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: readonly V3[]; tissueFrame?: Frame; climber?: readonly V3[] } = {}): EarParts {
+  const parts: Part[] = [];
+  const g = spec.gauge, mass = earringMass(spec);
+  let com: V3 = [0, 0, 0];
+  const front = thick / 2;
+  switch (spec.kind) {
+    case "stud": {
+      const r = spec.size / 2, base = front + 0.0001;
+      if (spec.stone) {
+        const sr = spec.stone.size / 2, cz = base + (spec.stone.kind === "pearl" ? sr * 0.95 : sr * 0.5);
+        parts.push(...postParts(thick, g, base + sr * 0.3));
+        parts.push(...setStone(spec.stone, [0, 0, cz], [0, 0, 1]));
+      } else {
+        parts.push(...postParts(thick, g, base + r * 0.5));
+        const m = empty();
+        append(m, lathe([[0, base], [r, base], [r * 1.0, base + r * 0.25], [r * 0.82, base + r * 0.8], [r * 0.4, base + r * 1.08], [0, base + r * 1.12]], 24));   // a domed ball stud
+        parts.push(part("metal", m));
+      }
+      com = [0, 0, base];
+      break;
+    }
+    case "hoop": case "huggie": {
+      const huggie = spec.kind === "huggie", Rc = spec.size / 2 + g / 2;
+      const m = empty();
+      const w = huggie ? Math.max(0.0022, g * 2.1) : g;   // (a huggie's band is wider along the hole than it is thick)
+      if (huggie) {
+        // a thick band: a ring in the y-z plane whose section is wider along the hole (x) than it is thick (radially)
+        const rr = g * 0.62, ww = w / 2, R2 = empty(), segs = 64, sec = 12;
+        for (let i = 0; i < segs; i++) for (let j = 0; j < sec; j++) {
+          const th = (i / segs) * Math.PI * 2 - Math.PI, a = (j / sec) * Math.PI * 2, rad = Rc + Math.cos(a) * rr;
+          R2.pos.push(Math.sin(a) * ww, -Rc + rad * Math.cos(th), rad * Math.sin(th));
+          const nx = Math.sin(a) / ww, nr = Math.cos(a) / rr, l = Math.hypot(nx, nr);
+          R2.nor.push(nx / l, (nr / l) * Math.cos(th), (nr / l) * Math.sin(th));
+        }
+        for (let i = 0; i < segs; i++) for (let j = 0; j < sec; j++) { const a = i * sec + j, b = i * sec + ((j + 1) % sec), c = ((i + 1) % segs) * sec + j, d = ((i + 1) % segs) * sec + ((j + 1) % sec); R2.ix.push(a, c, b, b, c, d); }
+        const rr_ = rr;
+        // the ring's top passes the hole along z: shift the band so its section's centre at the top is the hole
+        parts.push(part("metal", R2));
+        if (spec.pave) {
+          const n = Math.max(5, Math.round((Math.PI * 1.15 * Rc) / 0.0016));
+          for (let k = 0; k < n; k++) {
+            const th = Math.PI * 0.2 + (k / (n - 1)) * Math.PI * 1.6 - Math.PI, rad = Rc + rr * 0.98;
+            const p: V3 = [0, -Rc + rad * Math.cos(th), rad * Math.sin(th)];
+            parts.push(...setStone({ kind: "round", colour: spec.stone?.colour ?? "diamond", size: 0.0011, setting: "flat" }, p, [0, Math.cos(th), Math.sin(th)]));
+          }
+        }
+      } else {
+        append(m, tube(hoopPath(Rc, 0.1, 64), g / 2, g > 0.0014 ? 10 : 8, { caps: true, up: [1, 0, 0] }));
+        // the clicker: a short collar over the join, at the bottom
+        const jc: V3 = [0, -2 * Rc + Rc * (1 - Math.cos(0.1)) * 0 + 0.0, 0];
+        void jc;
+        parts.push(part("metal", m));
+        if (spec.stone) {
+          // one bead / stone slid on the wire at the bottom
+          parts.push(...setStone({ ...spec.stone, size: Math.min(spec.stone.size, Math.max(0.002, g * 2.4)) }, [0, -2 * Rc + 0.0, 0], [1, 0, 0]));
+        }
+      }
+      com = [0, -Rc, 0];
+      break;
+    }
+    case "drop": {
+      // post + a small head (ball or stone), a link, a fine chain, the ornament
+      const r = Math.max(0.0012, spec.size * 0.05), base = front + 0.0001;
+      parts.push(...postParts(thick, g, base + r));
+      const head = empty();
+      append(head, lathe([[0, base], [r, base], [r * 0.95, base + r * 0.6], [r * 0.5, base + r * 1.7], [0, base + r * 1.8]], 16));
+      parts.push(part("metal", head));
+      const nodes = o.nodes ?? defaultNodes(spec, 0);
+      const chain = empty();
+      append(chain, tube(nodes.slice(0, Math.max(2, nodes.length - 1)), 0.00026, 5, { caps: true }));
+      append(chain, torusRing(nodes[0]!, 0.0016, 0.00026));
+      parts.push(part("metal", chain));
+      const end = nodes[nodes.length - 1]!, up = nrm(sub(nodes[nodes.length - 2] ?? [0, 1, 0], end));
+      parts.push(...ornamentParts(spec, end, up, o.tissueFrame));
+      com = end;
+      break;
+    }
+    case "climber": {
+      const base = front + 0.0001, path = o.climber ?? defaultClimber(spec);
+      parts.push(...postParts(thick, g, base + 0.0006));
+      const m = empty();
+      append(m, tube(path, Math.max(0.00034, g * 0.4), 6, { caps: true }));
+      parts.push(part("metal", m));
+      const n = Math.max(3, Math.round(spec.size / 0.0042));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, i = Math.min(path.length - 1, Math.round(t * (path.length - 1))), p = path[i]!;
+        const sz = (spec.stone?.size ?? 0.002) * (1 - 0.45 * t);
+        parts.push(...setStone({ kind: spec.stone && spec.stone.kind !== "cabochon" ? spec.stone.kind : "round", colour: spec.stone?.colour ?? "diamond", size: sz, setting: "flat" }, add(p, [0, 0, sz * 0.4]), [0, 0, 1]));
+      }
+      com = path[Math.floor(path.length / 2)]!;
+      break;
+    }
+  }
+  return { parts, com, mass };
+}
+function torusRing(c: V3, R: number, r: number): MeshArrays { return tube(arc(c, [1, 0, 0], [0, 0, 1], R * 0.5, 0, Math.PI * 2, 14), r, 5, { closed: true }); }
+
+/** Item-space nodes of a straight hang (anchor under the head, ornament at the end). */
+export function defaultNodes(spec: EarringSpec, lean: number): V3[] {
+  const n = 6, L = spec.size, out: V3[] = [];
+  for (let i = 0; i < n; i++) out.push([Math.sin(lean) * (L * i) / (n - 1), -0.0014 - (L * i) / (n - 1), 0.0012]);
+  return out;
+}
+/** Item-space climber centre line: up from the hole, bowed back toward the ear's rim, lying on a plane just in front of the lobe. */
+export function defaultClimber(spec: EarringSpec): V3[] {
+  const n = 12, out: V3[] = [];
+  for (let i = 0; i < n; i++) { const t = i / (n - 1); out.push([0.0, 0.0006 + spec.size * t, 0.0006 + 0.0012 * Math.sin(t * Math.PI) - 0.0015 * t * t]); }
+  return out;
+}
+
+/** The drop's ornament, its top at `end` (hanging along -up). */
+function ornamentParts(spec: EarringSpec, end: V3, up: V3, _f?: Frame): Part[] {
+  const R = Math.max(0.0015, Math.min(0.0045, spec.size * 0.1)), out: Part[] = [];
+  const f = frameOf(end, [0, 0, 1], up);
+  // frame: y toward the chain (up), z the item's face
+  const local = (m: MeshArrays) => placeMeshLocal(m, { o: end, x: f.x, y: up, z: crs(f.x, up) });
+  const rgb = spec.stone ? STONES[spec.stone.colour].rgb : undefined;
+  switch (spec.ornament) {
+    case "ball": { out.push(part("metal", local(sphere([0, -R, 0], R * 0.85, 10)))); break; }
+    case "pearl": out.push(part("pearl", local(sphere([0, -R * 1.1, 0], R, 12)), STONES[spec.stone?.colour === "black-pearl" ? "black-pearl" : "pearl"].rgb)); break;
+    case "teardrop": {
+      const stone = spec.stone && spec.stone.kind !== "pearl";
+      if (stone) { out.push(part("stone", local(placeMeshLocal(gem("pear", R * 0.9), { o: [0, -R * 1.5, 0], x: [1, 0, 0], y: [0, 0, 1], z: [0, 0, 1] })), rgb)); const m = empty(); append(m, lathe([[R * 1.0, -0.0002], [R * 1.0, 0.0006], [R * 0.3, 0.0012]], 16)); out.push(part("metal", local(placeMeshLocal(m, { o: [0, -R * 0.35, 0], x: [1, 0, 0], y: [0, 0, 1], z: [0, 1, 0] })))); }
+      else out.push(part("metal", local(teardrop([0, -R * 1.5, 0], R * 0.8, R * 1.6))));
+      break;
+    }
+    case "bar": { out.push(part("metal", local(placeMeshLocal(slab(R * 0.42, R * 3.1, R * 0.34, R * 0.15), { o: [0, -R * 1.7, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] })))); break; }
+    case "disc": { out.push(part("metal", local(placeMeshLocal(lathe([[0, -R * 0.14], [R * 1.1, -R * 0.14], [R * 1.15, 0], [R * 1.1, R * 0.14], [0, R * 0.14]], 28), { o: [0, -R * 1.3, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] })))); break; }
+    case "star": {
+      const poly: [number, number][] = [];
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, rr = i % 2 ? R * 0.52 : R * 1.2; poly.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+      out.push(part("metal", local(placeMeshLocal(extrude(poly, R * 0.26), { o: [0, -R * 1.45, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }))));
+      break;
+    }
+    case "none": break;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the sims
+
+/** What an earring can hit, in head space: the head, jaw and ear (skin) and everything outside it (collar, shoulder). */
+export interface EarShell {
+  /** signed distance to the wearer's skin (head, ear, jaw, neck): + outside */
+  skin(p: V3): number;
+  /** signed distance to the outermost surface (skin or garment, whichever is outermost): + outside */
+  outer(p: V3): number;
+}
+
+export interface HoopState { phi: number; tilt: readonly [number, number]; valid: boolean; margin: number }
+const rotZ = (p: V3, a: number): V3 => [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a), p[2]];
+const rotX = (p: V3, a: number): V3 => [p[0], p[1] * Math.cos(a) - p[2] * Math.sin(a), p[1] * Math.sin(a) + p[2] * Math.cos(a)];
+const rotY = (p: V3, a: number): V3 => [p[0] * Math.cos(a) + p[2] * Math.sin(a), p[1], -p[0] * Math.sin(a) + p[2] * Math.cos(a)];
+/** Item-space position of a ring point at angle th from the top, swung phi about the hole axis and tilted in the channel. */
+export function hoopPoint(Rc: number, th: number, phi: number, tilt: readonly [number, number]): V3 {
+  const p: V3 = [0, -Rc + Rc * Math.cos(th), Rc * Math.sin(th)];
+  return rotY(rotX(rotZ(p, phi), tilt[0]), tilt[1]);
+}
+const TILT_MAX = 0.26;
+
+/**
+ * The hoop's rest: over (swing about the hole, small tilts in the channel) the lowest centre of mass whose wire stays
+ * outside the shell (skin, and the outer layers beyond it). Deterministic grid search with a local refinement.
+ * gravity: unit vector in head space (down).
+ */
+export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0]): HoopState {
+  const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2;
+  const gl: V3 = [dot(gravity, f.x), dot(gravity, f.y), dot(gravity, f.z)];   // gravity in item space
+  const ths = Array.from({ length: 24 }, (_, i) => 0.35 + (i / 23) * (Math.PI * 2 - 0.7));   // along the ring away from the hole
+  const clear = (phi: number, tilt: readonly [number, number]): number => {
+    let m = Infinity;
+    for (const th of ths) {
+      const q = toWorld(f, hoopPoint(Rc, th, phi, tilt));
+      m = Math.min(m, shell.skin(q) - r, shell.outer(q) - r);
+    }
+    return m;
+  };
+  const energy = (phi: number, tilt: readonly [number, number]) => { const c = hoopPoint(Rc, Math.PI, phi, tilt); return -(c[0] * gl[0] + c[1] * gl[1] + c[2] * gl[2]); };
+  let best: HoopState | null = null, bestE = Infinity;
+  const tol = -0.0002;
+  const tryAt = (phi: number, t0: number, t1: number) => {
+    const tilt: [number, number] = [t0, t1], m = clear(phi, tilt);
+    if (m < tol) return;
+    const e = energy(phi, tilt) + 0.0006 * (Math.abs(t0) + Math.abs(t1));   // (a hoop sits straight in its channel unless pushed)
+    if (e < bestE - 1e-9) { bestE = e; best = { phi, tilt, valid: true, margin: m }; }
+  };
+  for (let a = -1.45; a <= 1.451; a += 0.05) for (const t0 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) for (const t1 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) tryAt(a, t0, t1);
+  if (!best) {
+    // nothing clear: take the least-penetrating pose and report it invalid (diagnose reports it)
+    let wm = -Infinity, wp = 0;
+    for (let a = -1.45; a <= 1.451; a += 0.05) { const m = clear(a, [0, 0]); if (m > wm) { wm = m; wp = a; } }
+    return { phi: wp, tilt: [0, 0], valid: false, margin: wm };
+  }
+  const b: HoopState = best;
+  // refine the swing
+  let phi = b.phi;
+  for (let s = 0.025; s > 0.0015; s *= 0.5) for (const d of [-s, s]) { const m = clear(phi + d, b.tilt); if (m >= tol && energy(phi + d, b.tilt) < energy(phi, b.tilt) - 1e-12) phi += d; }
+  return { phi, tilt: b.tilt, valid: true, margin: clear(phi, b.tilt) };
+}
+
+/** The runtime hoop: swings about its hole under gravity and the head's acceleration, held out of the shell. */
+export class HoopSim {
+  phi: number; vel = 0;
+  lo = -1.5; hi = 1.5;
+  constructor(readonly spec: EarringSpec, readonly frame: Frame, readonly rest: HoopState, private shell: EarShell) { this.phi = rest.phi; this.limits(); }
+  private get Rc() { return this.spec.size / 2 + this.spec.gauge / 2; }
+  /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
+  limits(): void {
+    const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, ok = (phi: number) => {
+      for (let k = 0; k < 14; k++) { const th = 0.35 + (k / 13) * (Math.PI * 2 - 0.7); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); if (this.shell.skin(q) - r < -0.0002 || this.shell.outer(q) - r < -0.0002) return false; }
+      return true;
+    };
+    let lo = this.rest.phi, hi = this.rest.phi;
+    while (lo > -1.5 && ok(lo - 0.03)) lo -= 0.03;
+    while (hi < 1.5 && ok(hi + 0.03)) hi += 0.03;
+    this.lo = lo; this.hi = hi;
+    this.phi = Math.min(this.hi, Math.max(this.lo, this.phi));
+  }
+  setShell(s: EarShell): void { this.shell = s; this.limits(); }
+  /** gHead: gravity minus the head's acceleration, in head space (m/s^2). */
+  step(dt: number, gHead: V3, damping = 0.9): void {
+    const f = this.frame, gl: V3 = [dot(gHead, f.x), dot(gHead, f.y), dot(gHead, f.z)], Rc = this.Rc;
+    const subN = Math.max(1, Math.ceil(dt * 240));
+    const h = dt / subN;
+    for (let i = 0; i < subN; i++) {
+      // C(phi) = Rc (sin phi, -cos phi): torque = m g . dC/dphi, dC/dphi = Rc (cos phi, sin phi); I = 1.5 m Rc^2
+      const a = (gl[0] * Math.cos(this.phi) + gl[1] * Math.sin(this.phi)) / (1.5 * Rc);
+      this.vel = (this.vel + a * h) * Math.pow(damping, 120 * h);
+      this.phi += this.vel * h;
+      if (this.phi < this.lo) { this.phi = this.lo; this.vel = Math.abs(this.vel) * 0.15; }
+      if (this.phi > this.hi) { this.phi = this.hi; this.vel = -Math.abs(this.vel) * 0.15; }
+    }
+  }
+  /** The ring's centre-line points in head space now (for the mesh and the checks). */
+  points(n = 24): V3[] { return Array.from({ length: n }, (_, k) => toWorld(this.frame, hoopPoint(this.Rc, 0.2 + (k / (n - 1)) * (Math.PI * 2 - 0.4), this.phi, this.rest.tilt))); }
+  /** The rotation (about the item's z, with the channel tilts) that takes the rest mesh to now: item-space rotation. */
+  rotation(): { dphi: number } { return { dphi: this.phi - this.rest.phi }; }
+}
+
+/** A drop's chain: an open verlet chain from the hole, the ornament's weight at the end, held outside the shell. */
+export class DropSim {
+  readonly n: number;
+  readonly pos: Float64Array;
+  readonly prev: Float64Array;
+  readonly seg: number;
+  private readonly anchor: V3;
+  private readonly inv: Float64Array;
+  constructor(readonly spec: EarringSpec, readonly frame: Frame, private shell: EarShell, readonly radius = 0.0007) {
+    this.n = 6;
+    this.seg = spec.size / (this.n - 1);
+    this.anchor = toWorld(frame, [0, -0.0014, 0.0012]);
+    this.pos = new Float64Array(this.n * 3); this.prev = new Float64Array(this.n * 3);
+    const nodes = defaultNodes(spec, 0);
+    nodes.forEach((p, i) => { const w = toWorld(frame, p); this.pos.set(w, i * 3); this.prev.set(w, i * 3); });
+    this.inv = new Float64Array(this.n).fill(1);
+    this.inv[this.n - 1] = 1 / Math.max(1, (earringMass(spec) / 0.04));
+    // (the ornament's weight against the links: heavier ends hang straighter)
+  }
+  setShell(s: EarShell): void { this.shell = s; }
+  at(i: number): V3 { return [this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!]; }
+  step(dt: number, gHead: V3, iterations = 4): void {
+    const sub = Math.max(1, Math.ceil(dt * 240)), h = dt / sub;
+    for (let s = 0; s < sub; s++) {
+      for (let i = 1; i < this.n; i++) for (let c = 0; c < 3; c++) {
+        const k = i * 3 + c, x = this.pos[k]!, v = (x - this.prev[k]!) * Math.pow(0.96, 120 * h);
+        this.prev[k] = x; this.pos[k] = x + v + gHead[c]! * h * h;
+      }
+      this.pos.set(this.anchor, 0); this.prev.set(this.anchor, 0);
+      for (let it = 0; it < iterations; it++) {
+        for (let i = 0; i + 1 < this.n; i++) {
+          const a = i * 3, b = a + 3, dx = this.pos[b]! - this.pos[a]!, dy = this.pos[b + 1]! - this.pos[a + 1]!, dz = this.pos[b + 2]! - this.pos[a + 2]!, d = Math.hypot(dx, dy, dz) || 1e-9;
+          const wa = i === 0 ? 0 : this.inv[i]!, wb = this.inv[i + 1]!, c = (d - this.seg) / d / (wa + wb);
+          this.pos[a] = this.pos[a]! + dx * c * wa; this.pos[a + 1] = this.pos[a + 1]! + dy * c * wa; this.pos[a + 2] = this.pos[a + 2]! + dz * c * wa;
+          this.pos[b] = this.pos[b]! - dx * c * wb; this.pos[b + 1] = this.pos[b + 1]! - dy * c * wb; this.pos[b + 2] = this.pos[b + 2]! - dz * c * wb;
+        }
+        for (let i = 2; i < this.n; i++) this.collide(i);
+      }
+    }
+  }
+  private collide(i: number): void {
+    const p = this.at(i), r = this.radius + (i === this.n - 1 ? 0.0012 : 0);
+    for (const field of [this.shell.skin, this.shell.outer]) {
+      const d = field(p) - r;
+      if (d >= 0) continue;
+      const h = 2e-4, g = nrm([field([p[0] + h, p[1], p[2]]) - field([p[0] - h, p[1], p[2]]), field([p[0], p[1] + h, p[2]]) - field([p[0], p[1] - h, p[2]]), field([p[0], p[1], p[2] + h]) - field([p[0], p[1], p[2] - h])]);
+      this.pos[i * 3] = p[0] - g[0] * d; this.pos[i * 3 + 1] = p[1] - g[1] * d; this.pos[i * 3 + 2] = p[2] - g[2] * d;
+    }
+  }
+  settle(gHead: V3 = [0, -9.81, 0], steps = 300): void { for (let i = 0; i < steps; i++) this.step(1 / 120, gHead); this.prev.set(this.pos); }
+  /** Nodes in item space (for earringParts). */
+  itemNodes(): V3[] { return Array.from({ length: this.n }, (_, i) => { const w = sub(this.at(i), this.frame.o); return [dot(w, this.frame.x), dot(w, this.frame.y), dot(w, this.frame.z)] as V3; }); }
+  clearance(): number { let m = Infinity; for (let i = 1; i < this.n; i++) { const p = this.at(i); m = Math.min(m, this.shell.skin(p), this.shell.outer(p)); } return m - this.radius; }
+}
+
+// ---------------------------------------------------------------- diagnose
+
+export interface BuiltEar {
+  readonly side: "L" | "R";
+  readonly piercing: Piercing;
+  readonly site: Site;
+  readonly parts: readonly Part[];
+  /** hoop / huggie at rest */
+  readonly hoop?: HoopState;
+  readonly hoopSim?: HoopSim;
+  readonly drop?: DropSim;
+  readonly layer: string;
+}
+
+/** Part vertices in head space, those beyond the pierced tissue (the post, its back and the head sit in or on it by design). */
+function freeVertices(b: BuiltEar, m: MeshArrays, rotate?: (p: V3) => V3): V3[] {
+  const out: V3[] = [], t = b.site.thick;
+  for (let i = 0; i < m.pos.length; i += 3) {
+    let p: V3 = [m.pos[i]!, m.pos[i + 1]!, m.pos[i + 2]!];
+    if (Math.hypot(p[0], p[1]) < 0.0034 && p[2] < t / 2 + 0.0004) continue;   // (post, back and the stud's seat)
+    if (rotate) p = rotate(p);
+    out.push(toWorld(b.site.frame, p));
+  }
+  return out;
+}
+
+export function diagnoseEarring(b: BuiltEar, shell: EarShell, model: EarModel): JewelleryFinding[] {
+  const out: JewelleryFinding[] = [], it = `${b.side}.${b.site.name}.${b.piercing.item.kind}`, s = b.piercing.item;
+  // the hole sits in the tissue: its distance to the surface, within the tissue's half thickness
+  const sd = model.snap(b.site.p);
+  out.push(finding("ear.site-on-tissue", it, Math.abs(sd.d) * 1000, b.site.thick * 500 + 1.5, "mm", OWNER.site, { max: true, note: "hole centre to the ear's surface" }));
+  // size inside its band
+  const kind = s.kind;
+  const R = (kind === "hoop" ? [0.014, 0.07] : kind === "huggie" ? [0.007, 0.016] : kind === "stud" ? [0.0015, 0.009] : kind === "drop" ? [0.014, 0.075] : [0.014, 0.04]) as Range;
+  out.push(finding("ear.size-in-band", it, s.size >= R[0] - 1e-6 && s.size <= R[1] + 1e-6 ? 1 : 0, 1, "bool", OWNER.seed, { note: `${kind} size ${(s.size * 1000).toFixed(1)} mm, band ${R[0] * 1000}-${R[1] * 1000} mm` }));
+  out.push(finding("ear.gauge-in-band", it, s.gauge >= EAR_RANGES.gauge[0] - 1e-6 && s.gauge <= EAR_RANGES.gauge[1] + 1e-6 ? 1 : 0, 1, "bool", OWNER.seed));
+  out.push(finding("ear.layer", it, b.layer === "accessory" ? 1 : 0, 1, "bool", OWNER.layer, { note: `layer ${b.layer}` }));
+  // the piece clear of skin and of the outer shell (garments), excluding the seat in the tissue
+  let skinMin = Infinity, outerMin = Infinity;
+  const rot = b.hoopSim ? (p: V3) => hoopRotate(b, p) : undefined;
+  for (const p of b.parts) for (const w of freeVertices(b, p, rot)) {
+    skinMin = Math.min(skinMin, shell.skin(w));
+    outerMin = Math.min(outerMin, shell.outer(w));
+  }
+  const onEar = b.site.name !== "lobe1" && b.site.name !== "lobe2" && b.site.name !== "lobe3";
+  // (a stud's back sits on the skin by design; the check is for penetration beyond the contact tolerance)
+  out.push(finding("ear.clear-of-skin", it, (skinMin === Infinity ? 1 : skinMin) * 1000, -0.35, "mm", b.hoopSim ? OWNER.hoop : b.drop ? OWNER.drop : OWNER.build, { note: onEar ? "cartilage site" : "lobe" }));
+  out.push(finding("ear.clear-of-outer-shell", it, (outerMin === Infinity ? 1 : outerMin) * 1000, -0.35, "mm", b.hoopSim ? OWNER.hoop : OWNER.drop, { note: "collar, jacket and shoulder" }));
+  // floating: the hoop's top wire passes through the hole; a drop's anchor is at the hole
+  if (b.hoopSim) {
+    const Rc = s.size / 2 + s.gauge / 2, top = hoopRotate(b, [0, -Rc + Rc, 0]);
+    out.push(finding("ear.hoop-through-hole", it, Math.hypot(top[0], top[1]) * 1000, 0.5, "mm", OWNER.hoop, { max: true }));
+    out.push(finding("ear.hoop-tilt-in-channel", it, Math.max(Math.abs(b.hoopSim.rest.tilt[0]), Math.abs(b.hoopSim.rest.tilt[1])) * 57.2958, 15.1, "deg", OWNER.hoop, { max: true }));
+    out.push(finding("ear.hoop-solved", it, b.hoop?.valid ? 1 : 0, 1, "bool", OWNER.hoop, { note: "a pose clear of the shell exists" }));
+  }
+  if (b.drop) {
+    const a = b.drop.at(0), h = toWorld(b.site.frame, [0, 0, 0]);
+    out.push(finding("ear.drop-anchored", it, Math.hypot(a[0] - h[0], a[1] - h[1], a[2] - h[2]) * 1000, 4, "mm", OWNER.drop, { max: true }));
+    out.push(finding("ear.drop-clear", it, b.drop.clearance() * 1000, -0.35, "mm", OWNER.drop));
+  }
+  return out;
+}
+function hoopRotate(b: BuiltEar, p: V3): V3 {
+  // (the mesh is built unswung and untilted at the hole; the pose is the sim's swing and the rest's channel tilts)
+  const h = b.hoopSim!;
+  return rotY(rotX(rotZ(p, h.phi), h.rest.tilt[0]), h.rest.tilt[1]);
+}
+export { hoopRotate };
+
+/** The whole ear set's findings plus the count rules (at most three lobe holes, no two pieces on one site). */
+export function diagnoseEarJewellery(e: EarJewellery): JewelleryFinding[] {
+  const out: JewelleryFinding[] = [];
+  for (const side of ["L", "R"] as const) {
+    const sites = e[side].map((p) => p.site);
+    out.push(finding("ear.one-piece-per-site", side, new Set(sites).size === sites.length ? 1 : 0, 1, "bool", OWNER.seed));
+    out.push(finding("ear.lobe-holes", side, sites.filter((s) => s.startsWith("lobe")).length, 3, "count", OWNER.seed, { max: true }));
+    const lobes = sites.filter((s) => s.startsWith("lobe")).sort();
+    out.push(finding("ear.lobes-contiguous", side, lobes.every((s, i) => s === `lobe${i + 1}`) ? 1 : 0, 1, "bool", OWNER.seed));
+  }
+  return out;
+}
+export { len, flatShade };
