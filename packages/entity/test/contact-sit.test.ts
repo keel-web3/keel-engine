@@ -141,6 +141,8 @@ test("a firm bench at her knee height: rests, thighs flat and squared, heels on 
   // The checker's band: the solved tissue compression as the obligation's lower bound.
   const isch = r.contract.obligations.find(o => o.id === "sit.ischia")!;
   assert.ok(isch.gap && -isch.gap[0]! >= c.value - 1e-9);
+  // Its sources (report @5 unverifiedClass): the unverified class fields the sink was computed from.
+  assert.deepEqual(isch.gapSource, [{ class: "skin.glute", field: "halfPressure" }]);
   // 1.4.0 skin.glute: about 58 % of the cited 53.9 mm unloaded gluteal tissue (measured 47-64 %).
   assert.ok(c.value > .025 && c.value < .040, `${c.value}`);
 });
@@ -168,6 +170,8 @@ test("car seat with a back: least-friction posture, scapulae loaded, thighs foll
   assert.ok(isch.gap && isch.gap[0]! <= -sink && isch.gap[0]! > -sink - 1e-4, `${isch.gap} vs ${sink}`);
   assert.equal(isch.gap![1], null, "the upper bound stays the law's touch");
   assert.equal(r.contract.obligations.find(o => o.id === "sit.feet")!.gap, undefined);
+  assert.ok(isch.gapSource?.some(g => g.class === "skin.glute" && g.field === "halfPressure"), JSON.stringify(isch.gapSource));
+  assert.equal(r.contract.obligations.find(o => o.id === "sit.feet")!.gapSource, undefined, "no bound, no source");
 });
 
 test("pedal too high: the thighs lift off the cushion, a missed sit.thigh-underside and the thigh-angle residuals", () => {

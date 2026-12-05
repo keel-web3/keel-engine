@@ -20,7 +20,7 @@
 import { datan, datan2, dcos, dhypot, dsin } from "@keel-engine/core";
 import { SIT_BODY, SIT_BODY_1, encode, sha256, toHex } from "@keel-engine/codec";
 import { ContactFreezeError, type ClassId, type Foam, type FrozenClassTable, type ResolvedClass, type ResolvedLaw } from "./classes.ts";
-import { defineAction, type ActionContract, type ContactObligation } from "./collision.ts";
+import { classFieldRefs, defineAction, type ActionContract, type ContactObligation } from "./collision.ts";
 import { selects, type ContactGeometry, type Selector } from "./types.ts";
 import { SURFACE_CLASSES } from "./table.ts";
 
@@ -676,10 +676,15 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   // allowance but within the solved sink is the checker's amber `awaiting-dent` until the dent is live; deeper is red.
   // A bound is only set past the allowance (within it the law already holds); the upper bound stays the law's touch.
   // On a non-soft pair the bound is the solved tissue compression (the body's flattening draws it; target body).
-  const sinkGap = (pre: string, cls: ClassId, sup: ClassId): Pick<ContactObligation, "gap"> => {
+  // The bound's sources: every unverified field of the classes the sink was computed from (the body side, the support,
+  // each patch's tissue class), so the checker's event on it is amber with them named (report @5 unverifiedClass).
+  const sinkGap = (pre: string, cls: ClassId, sup: ClassId): Pick<ContactObligation, "gap" | "gapSource"> => {
     const lw = law(cls, sup), ps = ev.patches.filter(p => p.id.startsWith(pre));
     const sink = Math.max(0, ...ps.map(p => lw.behaviour === "soft" ? p.compression : p.tissue));
-    return sink > lw.allowance ? { gap: [-Math.ceil(sink * 1e4) / 1e4, null] } : {};
+    if (!(sink > lw.allowance)) return {};
+    const classes = new Set<ClassId>([cls, sup, ...ps.flatMap(p => { const t = tissueOf(p.id); return t ? [t.id] : []; })]);
+    const gapSource = [...classes].flatMap(c => table.cls(c).unverified.map(field => ({ class: c, field })));
+    return { gap: [-Math.ceil(sink * 1e4) / 1e4, null], ...(gapSource.length ? { gapSource: classFieldRefs(gapSource, `sit ${pre}`) } : {}) };
   };
   const obligations: ContactObligation[] = [
     { id: "sit.ischia", a: `${body.layer}:ischial.*`, b: `${surface.layer}@sit.support`, ...sinkGap("ischial.", body.ischial.class, surface.support.class), span: { during: ["seated"] }, tiers: ["hero", "mid"] },

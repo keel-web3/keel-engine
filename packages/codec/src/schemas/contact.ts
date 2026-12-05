@@ -283,13 +283,15 @@ export const EVENT_SIDE = struct({ object: string(), layer: string(), proxy: str
  *       that also breaks its pair's table / override rule names the obligation as `rule` and the pair's as `also`)
  *   @4  + unverified: the law fields the event's verdict reads that the table flags unverified (amber, the list is
  *       the source note; sorted in LAW_FIELDS order)
+ *   @5  + unverifiedClass: the unverified class fields behind the event's bound (an obligation's gapSource: the sit
+ *       solve's sink read skin.glute halfPressure ...), sorted by class then field
  */
 const COLLISION_RULE = union("kind", {
   table: struct({ table: string(), row: string(), at: string() }),
   override: struct({ id: string(), at: string() }),
   obligation: struct({ id: string(), at: string() }),
 });
-const eventLayout = (kinds: readonly string[], also = false, unverified = false) => struct({
+const eventLayout = (kinds: readonly string[], also = false, unverified = false, unverifiedClass = false) => struct({
   kind: enumOf(kinds as string[]),
   tier: COLLISION_TIER,
   pin: optional(string()),
@@ -301,6 +303,7 @@ const eventLayout = (kinds: readonly string[], also = false, unverified = false)
   rule: COLLISION_RULE,
   ...(also ? { also: optional(COLLISION_RULE) } : {}),
   ...(unverified ? { unverified: optional(array(string())) } : {}),
+  ...(unverifiedClass ? { unverifiedClass: optional(array(struct({ class: string(), field: string() }))) } : {}),
   action: nullable(struct({ id: string(), at: string() })),
   sweep: optional(struct({ from: varuint(), to: varuint(), toi: fixed(0, 1, 0.0001) })),
 });
@@ -311,10 +314,12 @@ const EVENT_KINDS_1 = ["tunnel", "penetration", "over-compression", "missed-cont
 export const COLLISION_EVENT_1 = eventLayout(EVENT_KINDS_1);
 export const COLLISION_EVENT_2 = eventLayout([...EVENT_KINDS_1, "awaiting-dent"]);
 export const COLLISION_EVENT_3 = eventLayout([...EVENT_KINDS_1, "awaiting-dent"], true);
-export const COLLISION_EVENT = eventLayout([...EVENT_KINDS_1, "awaiting-dent"], true, true);
+export const COLLISION_EVENT_4 = eventLayout([...EVENT_KINDS_1, "awaiting-dent"], true, true);
+export const COLLISION_EVENT = eventLayout([...EVENT_KINDS_1, "awaiting-dent"], true, true, true);
 export const COLLISION_REPORT_1 = reportLayout(COLLISION_EVENT_1);
 export const COLLISION_REPORT_2 = reportLayout(COLLISION_EVENT_2);
 export const COLLISION_REPORT_3 = reportLayout(COLLISION_EVENT_3);
+export const COLLISION_REPORT_4 = reportLayout(COLLISION_EVENT_4);
 /** The checker's report: deterministic bytes (events sorted; hash over everything else). */
 export const COLLISION_REPORT = reportLayout(COLLISION_EVENT);
 /** Oldest first: what each layout added (event kinds, event fields). */
@@ -322,7 +327,8 @@ export const COLLISION_REPORT_LAYOUTS = [
   { version: 1, schema: COLLISION_REPORT_1, kinds: [] as readonly string[], fields: [] as readonly string[] },
   { version: 2, schema: COLLISION_REPORT_2, kinds: ["awaiting-dent"], fields: [] },
   { version: 3, schema: COLLISION_REPORT_3, kinds: [], fields: ["also"] },
-  { version: 4, schema: COLLISION_REPORT, kinds: [], fields: ["unverified"] },
+  { version: 4, schema: COLLISION_REPORT_4, kinds: [], fields: ["unverified"] },
+  { version: 5, schema: COLLISION_REPORT, kinds: [], fields: ["unverifiedClass"] },
 ] as const;
 export type CollisionEventRecord = Infer<typeof COLLISION_EVENT>;
 export type CollisionReportRecord = Infer<typeof COLLISION_REPORT>;
