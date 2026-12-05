@@ -1,5 +1,18 @@
 # Contact layers: keep things on the right side of each other
 
+> **Agents: the one command.** From the SKYWAY worktree root:
+>
+> ```sh
+> bun skyway/tools/inspect/journey-gate.ts --rev <commit> --out DIR \
+>     [--rule head-into-seat,seated-inside-seat,arm-into-body,leg-into-body,hair-into-body,leg-into-leg,thigh-into-bolster,foot-through-seat,planted-foot-slide,hand-through-prop,car,lounge,unsupported-crouch,gait] \
+>     [--actor her|him] [--car wedge|nightwing] [--take board,bay-return,shop-arrival,shop-return]
+> ```
+>
+> Exit 1 on any NEW violation (not in the KNOWN baseline, or more than 1 cm deeper). `DIR/summary.json` is the
+> machine-readable list (rule, part, object, depth, tick ranges, worst tick, images). `DIR/REPORT.md` is the same,
+> ranked by severity, with a red worst frame (game lens + diagnostic lens) and a contact strip per violation.
+> The same named rules run as KEEL unit tests on synthetic fixtures: `node --test packages/entity/test/body-contact.test.ts`.
+
 `@keel-engine/entity/contact-layers` states which object must stay on which side of which body part, and flags every
 rendered vertex that goes through, in red. Garment layers (`layers.ts`) keep clothes in order on the body. Contact layers
 do the same between a posed actor and the things it touches: seats, floors, doors, car bodies and chairs.
@@ -110,3 +123,35 @@ check reports the part, tick, clip and depth with a red image. Then restore it a
 take already fails, do not loosen the tolerance. Keep the test as an expected failure (`test.failing`) and hand the
 report to the artist. See `packages/entity/test/contact-layers.test.ts` (synthetic) and SKYWAY's
 `skyway/tools/inspect/contact-layers.test.ts` (the real seat transfer and lounge chair).
+
+## Named body rules (`@keel-engine/entity/body-contact`)
+
+Reusable presets on the same grid. `contactPresetRules(names, { body, seatPhases, seatedPhases, footPhases, floors, props })`
+returns parsed rules; rule ids are the preset name, or `name:sub` when a preset expands (`arm-into-body:left-torso`).
+
+| preset | what it catches | objects it needs |
+|---|---|---|
+| `head-into-seat` | head, hair, neck, shoulders inside the seat back or headrest beyond 12 mm foam, every seat phase | `seat.back` |
+| `seated-inside-seat` | torso, shoulders, head, neck, hair inside the seat back while seated | `seat.back` |
+| `arm-into-body` | upper arm, forearm, hand inside the own torso (incl. hips) or a thigh; shoulder root and armpit excused (9-10 cm sphere, the film checker's rule) | `self.torso`, `self.leg.*`, `self.shoulder.*`, `self.crotch` |
+| `leg-into-body` | thigh, calf, boot inside the own chest (a knee hauled into the chest) | `self.chest`, `self.crotch` |
+| `hair-into-body` | hair inside the own chest or arms | `self.chest`, `self.arm.*` |
+| `leg-into-leg` | one leg inside the other (thighs crossing in the walk), crotch excused | `self.leg.*`, `self.crotch` |
+| `thigh-into-bolster` | pelvis, thighs, calves below the upholstery top (cushion and both bolsters) beyond 12 mm | `seat.upholstery` |
+| `foot-through-seat` | soles and boots below the upholstery top (the boot travelling to the pedal through the bolster front) | `seat.upholstery` |
+| `planted-foot-slide` | a planted sole sliding more than 12 mm on any floor | `ground`, `footwell`, ... |
+| `hand-through-prop` | hands below any prop or affordance top (armrest, rail) beyond 6 mm | `prop.*` |
+
+- `seatFromTriangles(cabinTriangles, { seatX, cushionZ })` is the one seat helper: `seat.upholstery` (top-facing faces
+  in the bucket, highest wins; `height(x, z)` is the surface the rig loads the legs on, same selection as
+  `seatSurfaceFromCar`) and `seat.back` (seat back and headrest as a 4 cm foam skin).
+- `selfContactObjects()` + `selfContactBounds({ torso, chest, legs, arms, shoulders, hips })` give the self skins per
+  tick from the posed triangles (`ContactTick.bounds`): dynamic objects have no static bound.
+
+## Gait (`@keel-engine/entity/gait-review`)
+
+`gaitReview(samples)` over one walking span (one sample per fixed tick: pelvis, hips, shoulders, heel/toe and ground per
+foot, knee flexion, ankles, wrists) returns metrics with a nominal band and ok/amber/red: cadence, stance %, heel-first
+strikes, toe-offs, knee flexion at loading and in swing, pelvis bob and rotation, shoulder counter-rotation, arm swing
+against the same-side leg, step width and midline crossing (against the stride-averaged travel line, so lateral sway
+does not shrink them), and stance skate. The journey gate reports every walking span with these numbers.
