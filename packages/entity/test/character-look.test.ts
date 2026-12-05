@@ -213,3 +213,14 @@ test("commission: 'dark brown with copper balayage, hazel eyes, almond nude nail
   assert.equal(l.eyewear?.shape, "wayfarer");
   assert.equal(l.eyes.mode === "iris" && l.eyes.name, "hazel");
 });
+
+test("catalogue: every LOOK category registers primitives and recipes, rarity measured from the seeds", async () => {
+  const { lookCatalogue } = await import("../src/character-look/catalogue.ts");
+  const cat = lookCatalogue(400);
+  assert.ok(cat.length >= 8);
+  for (const c of cat) { assert.ok(c.primitives.length > 0, c.id); assert.ok(c.recipes.length > 0, c.id); }
+  const ids = cat.flatMap((c) => c.recipes.map((r) => r.id));
+  assert.equal(new Set(ids).size, ids.length, "recipe ids unique");
+  const dyeNone = cat.find((c) => c.id === "look.hair.dye")!.recipes.find((r) => r.id === "look.hair.dye/none")!;
+  assert.ok(dyeNone.rarity && dyeNone.rarity.f! > 0.5 && dyeNone.rarity.f! < 0.8);
+});

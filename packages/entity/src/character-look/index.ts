@@ -7,3 +7,4 @@ export * from "./eyewear.ts";
 export * from "./recipe.ts";
 export * from "./validate.ts";
 export * from "./commission.ts";
+export * from "./catalogue.ts";
