@@ -34,3 +34,13 @@ test("walking cloth motion is deterministic on the fixed clock", async () => {
   assert.equal(a.h, b.h);
   assert.ok(a.moved > 0.002, `hem swings (${a.moved} m)`);
 });
+
+test("drape by delta: a 50/50 body from two base drapes passes the residual check, deterministically", async () => {
+  const W = await import("@keel-engine/entity/wardrobe");
+  const a = W.morphPrototype(W.herMeasurements(), W.altMeasurements(), 0.5);
+  const b = W.morphPrototype(W.herMeasurements(), W.altMeasurements(), 0.5);
+  for (let i = 0; i < a.rows.length; i++) {
+    assert.equal(a.rows[i]!.hash, b.rows[i]!.hash);
+    assert.equal(a.rows[i]!.fellBack, false, "no full-drape fallback for a blend inside the bases");
+  }
+});
