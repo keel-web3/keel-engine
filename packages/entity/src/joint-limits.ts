@@ -529,6 +529,12 @@ export interface MonitorOptions {
   readonly popSpeed?: number;
   /** swivel rate past which the bend plane "jumps" (deg/s, default 720) */
   readonly swivelRate?: number;
+  /** the body's record bone lengths (m), by bone joint name ("leg.left.thigh", "leg.right.shin", "arm.left.humerus",
+   *  "arm.left.forearm"): a bone given here is held to its record within `boneTolerance` (absolute), not to the
+   *  fraction `rom.stretch` of its first sampled length */
+  readonly boneLengths?: Readonly<Partial<Record<string, number>>>;
+  /** absolute tolerance on a record bone length (m, default 0.0005: half a millimetre) */
+  readonly boneTolerance?: number;
   readonly amber?: boolean;
 }
 export interface LimbEvent extends LimbFinding { readonly t: number }
@@ -537,6 +543,25 @@ export interface LimbMonitor {
    *  restarts the between-frame checks. */
   push(t: number, pose: PoseIn, angles?: PoseAngles): LimbEvent[];
   readonly events: readonly LimbEvent[];
+}
+/** A bone off its record length by more than `tol` (m, absolute; default 0.5 mm): a "stretch" finding in mm, or none. */
+export function boneLengthFinding(joint: string, length: number, record: number, tol = 0.0005): Omit<LimbEvent, "t"> | undefined {
+  const dv = length - record;
+  if (Math.abs(dv) <= tol) return undefined;
+  return { joint, kind: "stretch", severity: "red", value: dv * 1000, limit: [-tol * 1000, tol * 1000], excess: (Math.abs(dv) - tol) * 1000, note: `mm off its record length ${(record * 1000).toFixed(1)} mm` };
+}
+/** Every bone of a pose against the record lengths (absolute tolerance, default 0.5 mm): the bone-length gate. */
+export function checkBoneLengths(pose: PoseIn, record: Readonly<Partial<Record<string, number>>>, tol = 0.0005): Omit<LimbEvent, "t">[] {
+  const A = measurePose(pose), out: Omit<LimbEvent, "t">[] = [];
+  for (const side of ["left", "right"] as const) {
+    for (const [j, v] of [[`arm.${side}.humerus`, A.arms[side]?.upper], [`arm.${side}.forearm`, A.arms[side]?.lower], [`leg.${side}.thigh`, A.legs[side]?.upper], [`leg.${side}.shin`, A.legs[side]?.lower]] as const) {
+      const rec = record[j];
+      if (v === undefined || rec === undefined) continue;
+      const f = boneLengthFinding(j, v, rec, tol);
+      if (f) out.push(f);
+    }
+  }
+  return out;
 }
 export function createLimbMonitor(o: MonitorOptions): LimbMonitor {
   const events: LimbEvent[] = [];
@@ -576,6 +601,12 @@ export function createLimbMonitor(o: MonitorOptions): LimbMonitor {
       for (const side of ["left", "right"] as const) {
         for (const [j, v] of [[`arm.${side}.humerus`, A.arms[side]?.upper], [`arm.${side}.forearm`, A.arms[side]?.lower], [`leg.${side}.thigh`, A.legs[side]?.upper], [`leg.${side}.shin`, A.legs[side]?.lower]] as const) {
           if (v === undefined) continue;
+          const rec = o.boneLengths?.[j];
+          if (rec !== undefined) {
+            const f = boneLengthFinding(j, v, rec, o.boneTolerance);
+            if (f) found.push({ ...f, t });
+            continue;
+          }
           const r0 = rest.get(j) ?? (rest.set(j, v), v), dv = v / r0 - 1;
           if (Math.abs(dv) > o.rom.stretch) found.push({ t, joint: j, kind: "stretch", severity: "red", value: dv * 100, limit: [-o.rom.stretch * 100, o.rom.stretch * 100], excess: (Math.abs(dv) - o.rom.stretch) * 100, note: "% of its first length" });
         }
