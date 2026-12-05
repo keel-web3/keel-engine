@@ -38,7 +38,8 @@
     "./character-hair": "./src/character-hair/index.ts",
     "./character-face": "./src/character-face/index.ts",
     "./contact/sit": "./src/contact/sit.ts",
-    "./contact/swept": "./src/contact/swept.ts"
+    "./contact/swept": "./src/contact/swept.ts",
+    "./contact/frame-check": "./src/contact/frame-check.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
