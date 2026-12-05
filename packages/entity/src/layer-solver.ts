@@ -289,7 +289,7 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
   const layerClass = (l: PlacedLayer) => o.laws?.layerClass?.(l) ?? l.class ?? legacyClass(LEGACY_LAYER_CLASSES, l.id) ?? bad(`layer ${l.id} (${l.set}) has no class: give the placed layer a class or map its id`);
   const bad = (why: string): never => { throw new Error(`layer solver: ${why}`); };
   /** A pair's allowance: the rule's number, or the class-pair law's (with the law's name for reports). */
-  const lawOf = (a: ClassId, b: ClassId) => table.law(a, b);
+  const lawOf = (a: ClassId, b: ClassId, phase?: string) => table.law(a, b, phase);
   const skin = o.skin ?? .002, maxSpeed = o.maxSpeed ?? .006, redCorrection = o.redCorrection ?? .02, sustain = o.sustainFrames ?? 30, iterations = o.iterations ?? 6;
   /** Blended offsets per joint / strand point from the previous frame. */
   let applied = new Map<string, M3>();
@@ -302,23 +302,25 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
   // re-attaches the layers' placed primitives by index.
   type PairSpec = { proxy: string; layer: string; layerIndex: number; selfProxy?: string; allowance: number; skin: number; law?: string };
   let pairKey = "", pairSpecs: PairSpec[] = [];
-  function pairSpecsFor(body: Body, layers: readonly PlacedLayer[]): PairSpec[] {
+  function pairSpecsFor(body: Body, layers: readonly PlacedLayer[], phase?: string): PairSpec[] {
+    // Only phases the table has rows for change a law; any other phase reads (and caches) as static.
+    if (phase !== undefined && !table.phases.includes(phase)) phase = undefined;
     const proxyIds = [...body.proxies.map(p => p.id), ...Object.keys(body.strands ?? {}).map(id => id)];
-    const key = proxyIds.join(",") + "\n" + body.proxies.map(p => p.id).join(",") + "\n" + layers.map(l => `${l.id}@${l.allowance}:${l.class ?? ""}`).join(",");
+    const key = proxyIds.join(",") + "\n" + body.proxies.map(p => p.id).join(",") + "\n" + layers.map(l => `${l.id}@${l.allowance}:${l.class ?? ""}`).join(",") + "\n" + (phase ?? "");
     if (key === pairKey) return pairSpecs;
     const out: PairSpec[] = [];
     for (const r of rules) for (const id of proxyIds) {
       if (!r.proxyRe.some(re => re.test(id))) continue;
       if (r.selfLayer) {
         for (const p of body.proxies) if (p.id !== id && r.selfLayer.test(p.id)) {
-          const law = r.allowance === "law" ? lawOf(proxyClass(id), proxyClass(p.id)) : undefined;
+          const law = r.allowance === "law" ? lawOf(proxyClass(id), proxyClass(p.id), phase) : undefined;
           out.push({ proxy: id, layer: `self:${p.id}`, layerIndex: -1, selfProxy: p.id, allowance: law ? law.allowance : r.allowance as number | undefined ?? 0, skin: r.skin ?? skin, ...(law ? { law: law.name } : {}) });
         }
         continue;
       }
       layers.forEach((l, i) => {
         if (!r.layerRe.test(l.id)) return;
-        const law = r.allowance === "law" ? lawOf(proxyClass(id), layerClass(l)) : undefined;
+        const law = r.allowance === "law" ? lawOf(proxyClass(id), layerClass(l), phase) : undefined;
         out.push({ proxy: id, layer: l.id, layerIndex: i, allowance: law ? law.allowance : r.allowance as number | undefined ?? l.allowance, skin: r.skin ?? skin, ...(law ? { law: law.name } : {}) });
       });
     }
@@ -328,8 +330,8 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
     pairKey = key;
     return pairSpecs;
   }
-  function pairsFor(body: Body, layers: readonly PlacedLayer[]) {
-    return pairSpecsFor(body, layers).map(p => p.layerIndex < 0
+  function pairsFor(body: Body, layers: readonly PlacedLayer[], phase?: string) {
+    return pairSpecsFor(body, layers, phase).map(p => p.layerIndex < 0
       ? { proxy: p.proxy, layer: p.layer, selfProxy: p.selfProxy, allowance: p.allowance, skin: p.skin } as { proxy: string; layer: string; prim?: Prim; selfProxy?: string; allowance: number; skin: number }
       : { proxy: p.proxy, layer: p.layer, prim: layers[p.layerIndex]!.prim, allowance: p.allowance, skin: p.skin });
   }
@@ -425,8 +427,10 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
     return "end";
   }
 
-  function step(frame: number, body: Body, layers: readonly PlacedLayer[]) {
-    const pairs = pairsFor(body, layers);
+  /** One frame. `phase` (the take's phase this frame: "transfer", "seated", ...) selects the law table's phase rows
+   *  (the bolster's in/out transient); omitted, every pair reads its static law, as before phases existed. */
+  function step(frame: number, body: Body, layers: readonly PlacedLayer[], o?: { readonly phase?: string }) {
+    const pairs = pairsFor(body, layers, o?.phase);
     const none = new Map<string, M3>();
     const raw = compose(body, none);
     const rawHits = measure(body, raw.joints, raw.strands, pairs);
@@ -492,8 +496,8 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
     /** Closed and open correction spans, judged: red = an authoring defect the gate reports. */
     report(): CorrectionSpan[] { return [...closed, ...[...spans.values()].map(judge)].sort((a, b) => b.maxRaw - a.maxRaw); },
     /** The pair graph for a body and placed layers: every (proxy, layer) pair, its allowance and the law that set it. */
-    pairs(body: Body, layers: readonly PlacedLayer[]): readonly { proxy: string; layer: string; allowance: number; law?: string }[] {
-      return pairSpecsFor(body, layers).map(p => ({ proxy: p.proxy, layer: p.layer, allowance: p.allowance, ...(p.law ? { law: p.law } : {}) }));
+    pairs(body: Body, layers: readonly PlacedLayer[], phase?: string): readonly { proxy: string; layer: string; allowance: number; law?: string }[] {
+      return pairSpecsFor(body, layers, phase).map(p => ({ proxy: p.proxy, layer: p.layer, allowance: p.allowance, ...(p.law ? { law: p.law } : {}) }));
     },
     reset() { applied = new Map(); spans.clear(); closed.length = 0; log.length = 0; pairKey = ""; pairSpecs = []; },
   };

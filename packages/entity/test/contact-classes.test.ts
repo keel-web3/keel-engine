@@ -304,3 +304,20 @@ test("heldVerdict: a held law is red only above the allowance for longer than th
   assert.equal(heldVerdict(still, series(22, 1)).red, true, "a static law is red above its tolerance at once, as before");
   assert.equal(heldVerdict(still, series(21, 60)).red, false);
 });
+
+test("solver phases: step / pairs take the take's phase; the bolster reads 30 mm only in transfer|egress|stand", () => {
+  const body: Body = { joints: {}, spine: [], chains: {}, proxies: ["pelvis", "thigh.left"].map(id => ({ id, from: id, to: id, radius: .05 })), strands: { "hair.0": { points: [], radius: .01 } } };
+  const ball = { kind: "sphere", center: [0, 0, 0], radius: .1 } as const;
+  const layers: PlacedLayer[] = ["seat.cushion", "seat.bolster.left", "seat.back"].map(id => ({ id, prim: ball, allowance: .01, set: "fixture", hash: "0" }));
+  const solver = createLayerSolver(), at = (phase?: string) => Object.fromEntries(solver.pairs(body, layers, phase).map(p => [`${p.proxy}|${p.layer}`, p.allowance]));
+  const stat = at();
+  assert.deepEqual([stat["thigh.left|seat.bolster.left"], stat["thigh.left|seat.cushion"], stat["hair.0|seat.back"]], [.015, .010, .005]);
+  assert.deepEqual(at("seated"), stat, "a phase without rows is static");
+  for (const ph of ["transfer", "egress", "stand"]) {
+    const t = at(ph);
+    assert.equal(t["thigh.left|seat.bolster.left"], .030, ph);
+    assert.equal(t["thigh.left|seat.cushion"], .010, `${ph}: the cushion is not loosened`);
+    assert.equal(t["hair.0|seat.back"], .005);
+  }
+  assert.deepEqual(at(), stat, "back to static after a phase (the pair cache follows the phase)");
+});
