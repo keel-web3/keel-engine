@@ -271,7 +271,8 @@ export class ChainSim {
    */
   private collide(k: number, noFriction = false): void {
     const i = k * 3, x = this.pos[i]!, y = this.pos[i + 1]!, z = this.pos[i + 2]!, r = this.rad(k) + 0.00005;
-    const F = this.frozen;
+    // (the pendant, the one node that swings free and far: always against the full shell, a dozen field reads a frame)
+    const F = k === this.n ? null : this.frozen;
     let pen: number, nx: number, ny: number, nz: number, fs: number, fk: number;
     if (F) {
       // (each of the node's contacts in turn; the push and the friction along the deepest)
