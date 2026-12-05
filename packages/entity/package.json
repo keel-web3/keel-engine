@@ -19,7 +19,8 @@
     "./body-contact": "./src/body-contact.ts",
     "./gait-review": "./src/gait-review.ts",
     "./motion-trace": "./src/motion-trace.ts",
-    "./gait-kernel": "./src/gait-kernel.ts"
+    "./gait-kernel": "./src/gait-kernel.ts",
+    "./seat-fit": "./src/seat-fit.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
