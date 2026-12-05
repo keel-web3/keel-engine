@@ -6,6 +6,7 @@ import { NATURAL_SHADES, DYE_COLOURS, PLACEMENTS, NEON_DYES } from "./pigment.ts
 import { NAIL_SHAPES, NAIL_LENGTHS, SHAPE_MIN_LENGTH } from "./nails.ts";
 import { POLISH_KINDS, POLISH_COLOURS } from "./polish.ts";
 import { EYEWEAR_SHAPES, FRAME_FINISHES, LENSES } from "./eyewear.ts";
+import { CHAIN_GAUGES, CHAIN_TYPES, NECKLACE_LENGTHS, NECKLACE_METALS, PENDANT_KINDS, lengthName } from "./necklace.ts";
 import { BEARD_RELATIONS, HEADWEAR_KINDS, lookOf, type CharacterLook } from "./recipe.ts";
 
 export interface CataloguePrimitive {
@@ -63,6 +64,9 @@ export function lookCatalogue(n = 3000): readonly CatalogueCategory[] {
     ks.push(`look.nails.shape/${l.hands.nails.shape}`, `look.nails.polish/${l.hands.polish.kind}`);
     ks.push(l.eyewear ? `look.eyewear.shape/${l.eyewear.shape}` : "look.eyewear/none");
     ks.push(`look.headwear/${l.headwear?.kind ?? "none"}`);
+    const nk = l.necklace;
+    if (!nk) ks.push("accessories.necklace/none");
+    else ks.push(`accessories.necklace.length/${lengthName(nk.length)}`, `accessories.necklace.chain/${nk.chain}`, `accessories.necklace.pendant/${nk.pendant.kind}`);
     ks.push(l.makeup.liner > 0 ? "look.makeup/liner" : l.makeup.lip ? "look.makeup/lip" : "look.makeup/none");
     return ks;
   });
@@ -154,6 +158,26 @@ export function lookCatalogue(n = 3000): readonly CatalogueCategory[] {
         { id: "eyewear.sizeK", type: "number", range: [0.9, 1.12], description: "size against the face" },
       ],
       recipes: [rec("look.eyewear/none", "no glasses", {}), ...EYEWEAR_SHAPES.map((s) => rec(`look.eyewear.shape/${s}`, `${s} glasses`, { "eyewear.shape": s }))],
+    },
+    {
+      id: "accessories.necklace", owner: "look-variety",
+      description: "A chain simulated onto the wearer: its length (the jeweller's named lengths are ranges of one primitive), chain type and gauge, metal, pendant; where it rests comes from the chain sim against the outer shell (skin, collar), never authored.",
+      features: "Necklace or not; how low it sits (choker on the neck, princess at the collarbones, matinee on the chest, opera below); chain thickness and type; pendant.",
+      primitives: [
+        { id: "necklace.length", type: "number", range: [NECKLACE_LENGTHS.collar[0], NECKLACE_LENGTHS.opera[1]], unit: "m", description: "the loop's full length" },
+        { id: "necklace.chain", type: "enum", values: CHAIN_TYPES, description: "chain type" },
+        { id: "necklace.gauge", type: "number", range: [CHAIN_GAUGES.fine, CHAIN_GAUGES.heavy], unit: "m", description: "chain width" },
+        { id: "necklace.metal", type: "enum", values: names(NECKLACE_METALS), description: "metal" },
+        { id: "necklace.pendant.kind", type: "enum", values: PENDANT_KINDS, description: "pendant" },
+        { id: "necklace.pendant.size", type: "number", range: [0, 0.035], unit: "m", description: "pendant's largest dimension" },
+        { id: "necklace.pendant.mass", type: "number", range: [0, 12], unit: "g", description: "pendant mass (pulls the front's V)" },
+      ],
+      recipes: [
+        rec("accessories.necklace/none", "no necklace", {}),
+        ...names(NECKLACE_LENGTHS).map((l) => { const [a, b] = (NECKLACE_LENGTHS as any)[l]; return rec(`accessories.necklace.length/${l}`, `${l} necklace (${Math.round(a * 100)}-${Math.round(b * 100)} cm)`, { "necklace.length": +((a + b) / 2).toFixed(3) }); }),
+        ...CHAIN_TYPES.map((c) => rec(`accessories.necklace.chain/${c}`, `${c} chain`, { "necklace.chain": c })),
+        ...PENDANT_KINDS.map((k) => rec(`accessories.necklace.pendant/${k}`, k === "none" ? "plain chain" : `${k} pendant`, { "necklace.pendant.kind": k })),
+      ],
     },
     {
       id: "look.makeup", owner: "look-variety",
