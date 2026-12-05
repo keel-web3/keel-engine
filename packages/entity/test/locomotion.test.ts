@@ -128,3 +128,11 @@ test("a close target well behind is turned toward on the spot, then walked strai
   assert.ok(r.legs[0]!.turnIn);
   for (const s of frames(r)) if (s.mode === "walk") assert.ok(Math.abs(s.curvature) < 3.3, `k ${s.curvature.toFixed(2)} at ${s.time.toFixed(2)} s`);
 });
+
+test("an arrival facing a short walk cannot curve into is turned on the stance (no bulge out and back)", () => {
+  // The Bay return: 1.1 m back to where she stood, arriving 72 deg off the way in.
+  const r = planRoute({ from: { at: [1.26, -.16], yaw: -1.16 }, body, rest, to: [{ at: [1.12, .97], stop: true, facing: 1.13 }] });
+  assert.ok(r.legs[0]!.turnOut);
+  for (const s of frames(r)) if (s.mode === "walk") assert.ok(Math.abs(s.curvature) < 2.4 && s.pelvis.x < 1.3, `k ${s.curvature.toFixed(2)} x ${s.pelvis.x.toFixed(2)}`);
+  assert.ok(Math.abs(wrap(sampleRoute(r, r.duration).pelvis.yaw - 1.13)) < .01);
+});

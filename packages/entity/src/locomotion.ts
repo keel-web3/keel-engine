@@ -60,8 +60,8 @@ const TURN_STEP_TIME = .62;
 const A_LAT = 1.1, YAW_RATE = 1.35, SLOW_MIN = .45;
 /** Tightest bend a walking path is drawn with (1/m): about a 0.55 m radius at the pelvis. */
 const K_MAX = 1.8;
-/** Tighter than this (1/m, a 30 cm radius) a set-off is not walked: she turns toward the way on first. */
-const K_WALKABLE = 3.3;
+/** Tighter than this (1/m, a ~40 cm radius) a set-off or an arrival is not walked: she turns on the spot instead. */
+const K_WALKABLE = 2.4;
 const maxCurvature = (path: RoutePath) => path.k.reduce((m, k) => Math.max(m, Math.abs(k)), 0);
 /** A person gets up to speed over ~2 steps and slows over ~2 (the kernel's ramps, in seconds). */
 const ROUTE_STYLE: Partial<GaitStyle> = { accel: 1.5 };
@@ -311,7 +311,13 @@ export function planRoute(goal: RouteGoal): Route {
     let endAt: P2 = at, endFacing = yaw;
     if (dist(at, wp.at) > .03 || via.length) {
       const leadIn = Math.min(.45, Math.max(goal.rest.right[1], goal.rest.left[1], 0) + .08, .5 * dist(at, first));
-      const path = planPath(at, yaw, via, wp.at, endYaw, goal.obstacles, goal.clearance, leadIn);
+      let path = planPath(at, yaw, via, wp.at, endYaw, goal.obstacles, goal.clearance, leadIn);
+      // An arrival facing the walk cannot curve into (a short leg, a big change: the path would bulge out and back)
+      // is walked in straight and turned on the stance instead.
+      if (endYaw !== undefined && maxCurvature(path) > K_WALKABLE) {
+        const straight = planPath(at, yaw, via, wp.at, undefined, goal.obstacles, goal.clearance, leadIn);
+        if (maxCurvature(straight) < maxCurvature(path)) { path = straight; turnOutTo = endYaw; endYaw = undefined; }
+      }
       const plan = planWalk({ distance: path.length, speed: goal.speed, body: goal.body, rest: goal.rest, style: { ...ROUTE_STYLE, ...goal.style } });
       // Curvature slowdown: time runs slower (the walk is slower) where v^2 k passes A_LAT or v k passes YAW_RATE.
       const N = 400, warpT = new Float64Array(N + 1), warpU = new Float64Array(N + 1);
