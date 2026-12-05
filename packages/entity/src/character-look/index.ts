@@ -8,3 +8,4 @@ export * from "./recipe.ts";
 export * from "./validate.ts";
 export * from "./commission.ts";
 export * as jewellery from "./jewellery/index.ts";
+export { HER_JEWELLERY, HIM_JEWELLERY, seedJewellery, jewelleryStages, type JewelleryLook } from "./jewellery/look.ts";
