@@ -3,7 +3,12 @@
 // recipes) and taxonomy nodes (the one category tree an AI classifies a portrait against). A character is recipe picks
 // per node plus primitive overrides, and a seed for what both leave open.
 
-import type { Population } from "../proportion.ts";
+import type { Population, Provenance } from "../proportion.ts";
+
+/** Where a seed prior comes from (a recipe's rarity and bias, a primitive's default): exactly one of verified (the
+ * table, page or row it was checked against), derived (how, from what) or unverified (what it rests on). Unverified
+ * priors are amber wherever they are reported (cat.priors(), resolve issues, the viewer), as proportion bands are. */
+export type Prior = Provenance;
 
 export type Frame = "f" | "m";
 /** A primitive's value: any JSON leaf (a number, a string, a bool, null, a tuple or a structured leaf). */
@@ -59,6 +64,8 @@ export interface Primitive {
   readonly vis128: Visibility;
   /** core: a portrait reader should set it; detail: left to recipes and seeds */
   readonly tier: "core" | "detail";
+  /** the source of `default` when it is a population prior (who has it, how often); required in a `priors` node */
+  readonly prior?: Prior;
 }
 
 export type RecipeStatus = "live" | "draft" | "planned" | "retired";
@@ -88,6 +95,8 @@ export interface Recipe {
   readonly layer?: number;
   /** seed weight per frame; 0 or absent = never seeded (commission only) */
   readonly rarity: { readonly f: number; readonly m: number };
+  /** the source of `rarity` and `bias` (a population prior); required for seeded recipes in a `priors` node */
+  readonly prior?: Prior;
   readonly status: RecipeStatus;
 }
 
@@ -105,6 +114,9 @@ export interface TaxonomyNode {
   readonly optional?: boolean;
   /** seeded picks sweep token ids with the look engineer's low-discrepancy spread */
   readonly spread?: boolean;
+  /** seeded content here draws from population priors (tattoo prevalence, piercing rates): every seeded recipe
+   *  (rarity > 0) and every defaulted primitive must cite a `prior`; a missing or unverified one is amber */
+  readonly priors?: boolean;
 }
 
 /** A section a generator owns, and the generator's own seeded function (so today's seeds keep their look). */
@@ -164,4 +176,7 @@ export interface Resolved {
   readonly issues: readonly Issue[];
 }
 
-export interface Issue { readonly level: "error" | "warn"; readonly where: string; readonly message: string }
+/** error: the document is wrong; warn: incomplete or stale; amber: it rests on an unverified prior (ship only knowingly) */
+export interface Issue { readonly level: "error" | "warn" | "amber"; readonly where: string; readonly message: string }
+/** One row of cat.priors(): a seed prior and its source. */
+export interface PriorRow { readonly kind: "recipe" | "primitive"; readonly id: string; readonly node: string; readonly owner: string; readonly status: "ok" | "amber"; readonly provenance: string }

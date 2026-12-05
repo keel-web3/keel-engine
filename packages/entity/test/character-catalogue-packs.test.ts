@@ -69,5 +69,5 @@ test("changing one field re-keys only its stages", { skip }, () => {
   const cut = cat!.stageKeys(cat!.resolve({ ...base, picks: { "hair.cut": "hair.cut/bob" } }));
   const changed = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).filter((k) => a[k] !== b[k]).sort();
   assert.deepEqual(changed(k0, dye), ["look.material"]);
-  assert.deepEqual(changed(k0, cut), ["hair.groom", "look.headwear"]);
+  assert.deepEqual(changed(k0, cut), ["hair.groom", "jewellery.fit", "look.headwear"]);   // earrings and necklaces rest against the groom
 });

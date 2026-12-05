@@ -7,7 +7,7 @@ import { fnv1a32 } from "@keel-engine/core";
 import { sha256, toHex } from "@keel-engine/codec";
 import { choiceStream } from "../species.ts";
 import { checkPopulation, populationHash, solve, type Driver, type Population, type ProportionRecord } from "../proportion.ts";
-import type { CharacterDoc, Condition, Dist, Frame, Generator, Issue, Pack, Primitive, Recipe, Resolved, Source, TaxonomyNode, Value } from "./types.ts";
+import type { CharacterDoc, Condition, Dist, Frame, Generator, Issue, Pack, Primitive, Prior, PriorRow, Recipe, Resolved, Source, TaxonomyNode, Value } from "./types.ts";
 
 // ---------------------------------------------------------------- canonical JSON, equality, paths
 
@@ -82,6 +82,10 @@ export const STAGE_GRAPH: Readonly<Record<string, readonly string[]>> = {
   "footwear.last": ["skeleton"], "footwear.material": [],
   "look.material": [], "look.nails": ["skeleton"], "look.eyewear": ["face.shape"], "look.headwear": ["hair.groom"],
   "performance.idle": ["skeleton"], "performance.gait": ["skeleton"],
+  // SYSTEM.md §10: jewellery rests on the outer shell (accessory over outer), so it reads the drape; a watch strap reads
+  // the wrist circumference from the proportion record. Tattoos are laid out on the skinned surface, then inked.
+  "jewellery.fit": ["body.shape", "body.proportion", "wardrobe.drape", "hair.groom"], "jewellery.material": [],
+  "tattoo.layout": ["body.shape", "body.proportion"], "tattoo.ink": ["tattoo.layout", "skin.tone"],
 };
 
 // ---------------------------------------------------------------- the catalogue
@@ -113,6 +117,8 @@ export interface Catalogue {
   population(id: string): Population | undefined;
   /** the segment record for a resolved character: body.population + body.proportion.size / .drivers, the doc's seed */
   proportionOf(r: Resolved): { record: ProportionRecord; population: Population; skipped: string[] };
+  /** every seed prior and its source; amber = unverified, or missing in a node that declares `priors` */
+  priors(): readonly PriorRow[];
 }
 
 export interface Explanation {
@@ -143,6 +149,16 @@ export const packIndexText = (p: Pack): string => JSON.stringify(packIndex(p), n
 /** A pack, checked for its own shape (the registry checks it against everything else). */
 export const definePack = (p: Pack): Pack => Object.freeze(p);
 
+const priorText = (p: Prior): string => ("verified" in p ? `verified: ${p.verified}` : "derived" in p ? `derived: ${p.derived}` : `UNVERIFIED: ${p.unverified}`);
+/** a prior names exactly one of verified / derived / unverified, as a non-empty string */
+function priorProblems(p: Prior | undefined): string[] {
+  if (p === undefined) return [];
+  const keys = (["verified", "derived", "unverified"] as const).filter((k) => k in p);
+  if (keys.length !== 1) return [`must name exactly one of verified / derived / unverified (has ${keys.join(", ") || "none"})`];
+  const v = (p as Record<string, unknown>)[keys[0]!];
+  return typeof v === "string" && v.trim() ? [] : [`${keys[0]} must be a non-empty source`];
+}
+
 export function createCatalogue(packs: readonly Pack[]): Catalogue {
   const problems: string[] = [];
   const nodes: TaxonomyNode[] = [], prims: Primitive[] = [], recipes: Recipe[] = [], gens: Generator[] = [];
@@ -167,6 +183,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       if (!n) problems.push(`primitive ${p.id}: node ${p.node} is not registered`);
       else if (!owners.get(p.node)!.has(p.owner)) problems.push(`primitive ${p.id}: owner ${p.owner} does not own node ${p.node} (${n.owner})`);
       if (!/^[a-z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+)+$/.test(p.id)) problems.push(`primitive ${p.id}: id must be a dotted document path`);
+      for (const x of priorProblems(p.prior)) problems.push(`primitive ${p.id}: prior ${x}`);
       if (!(p.stage in STAGE_GRAPH)) problems.push(`primitive ${p.id}: stage ${p.stage} is not in the stage graph`);
       if (!p.description) problems.push(`primitive ${p.id}: no description`);
       if ((p.type.kind === "number" || p.type.kind === "int") && !(p.type.lo <= p.type.hi)) problems.push(`primitive ${p.id}: lo > hi`);
@@ -202,6 +219,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       if (!Number.isInteger(r.version) || r.version < 1) problems.push(`recipe ${r.id}: version must be a positive integer`);
       if (!(r.rarity.f >= 0 && r.rarity.m >= 0)) problems.push(`recipe ${r.id}: rarity must be >= 0`);
       if (!r.description) problems.push(`recipe ${r.id}: no description`);
+      for (const x of priorProblems(r.prior)) problems.push(`recipe ${r.id}: prior ${x}`);
       for (const [path, v] of Object.entries(r.sets)) {
         const p = primBy.get(path);
         if (!p) { problems.push(`recipe ${r.id}: sets ${path}, which is not a registered primitive`); continue; }
@@ -335,6 +353,12 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
         for (const r of cands) { if ((u -= r.rarity[doc.frame]) < 0) { pick = r; break; } }
         picks[n.id] = `${pick.id}@${pick.version}`; pickSource[n.id] = "seed";
       }
+    }
+    // a pick (seeded or chosen) that rests on an unverified or missing prior is amber, as proportion bands are
+    for (const [node, ref] of Object.entries(picks)) {
+      const r = ref ? recipe(ref) : undefined; if (!r) continue;
+      const row = priorRow("recipe", r, pickSource[node] === "seed");
+      if (row?.status === "amber") issues.push({ level: "amber", where: `picks.${node}`, message: `${r.id}: ${row.provenance}` });
     }
     // 2. section by section: generator draw, then picks, then overrides
     const sectionsAll = new Set<string>([...genOrder.map((g) => g.section), ...prims.map((p) => sectionOf(p.id))]);
@@ -475,9 +499,21 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
     node: (id) => nodeBy.get(id), primitive: (id) => primBy.get(id), recipe, recipesOf, primitivesOf,
     children: (id) => nodes.filter((n) => n.parent === id), search, expand: (ref) => expand(ref),
     resolve, assemble, flatten, decompose, explain, stageKeys,
-    populations: pops, population: (id) => popBy.get(id), proportionOf,
+    populations: pops, population: (id) => popBy.get(id), proportionOf, priors,
   };
 
+  function priorRow(kind: PriorRow["kind"], x: Primitive | Recipe, seeded: boolean): PriorRow | undefined {
+    const n = nodeBy.get(x.node);
+    if (!x.prior && !(seeded && n?.priors)) return undefined;
+    const status = !x.prior || "unverified" in x.prior ? "amber" : "ok";
+    return { kind, id: x.id, node: x.node, owner: x.owner, status, provenance: x.prior ? priorText(x.prior) : "MISSING: seeded in a priors node without a source" };
+  }
+  function priors(): PriorRow[] {
+    const rows: PriorRow[] = [];
+    for (const p of prims) { const row = priorRow("primitive", p, !!p.default); if (row) rows.push(row); }
+    for (const r of latest.values()) { const row = priorRow("recipe", r, r.status === "live" && (r.rarity.f > 0 || r.rarity.m > 0 || !!r.bias)); if (row) rows.push(row); }
+    return rows;
+  }
   function proportionOf(r: Resolved): { record: ProportionRecord; population: Population; skipped: string[] } {
     const id = r.values.get("body.population") ?? (r.doc.frame === "f" ? "human.female.adult" : "human.male.adult");
     const pop = popBy.get(String(id));

@@ -142,3 +142,22 @@ test("portrait run on recorded replies: picks, fit, critic round, provenance, ne
   assert.equal(retentionDue({ mode: "until-approval" }, 0, 1, false), false);
   assert.equal(retentionDue({ mode: "days", days: 2 }, 0, 3 * 86400000, false), true);
 });
+
+test("seed priors (SYSTEM.md §10): a source per prior, amber when unverified or missing, in priors() and resolve", () => {
+  const tat = (prior?: object, slug = "fine-line"): Pack => ({
+    id: "toy-tattoo", owner: "tattoo", version: "1.0.0", description: "toy tattoos",
+    primitives: [{ id: "tattoo.family", node: "skin.tattoo", owner: "tattoo", type: { kind: "enum", values: ["none", "fine-line", "traditional"] }, default: { any: { kind: "weighted", values: [["none", 2], ["fine-line", 1]] } }, stage: "tattoo.layout", description: "style family", vis128: "medium", tier: "core", prior: { verified: "Pew 2023 table 1: 32 % of US adults have a tattoo" } }],
+    recipes: [{ id: `skin.tattoo/${slug}`, version: 1, node: "skin.tattoo", owner: "tattoo", description: "fine line", tags: [], features: ["thin single-needle lines"], sets: { "tattoo.family": "fine-line" }, rarity: { f: 1, m: 1 }, status: "live", ...(prior ? { prior } : {}) } as Pack["recipes"] extends readonly (infer R)[] | undefined ? R : never],
+  });
+  const ok = createCatalogue([TAXONOMY, tat({ derived: "share of fine line among tattooed adults, from the families table" })]);
+  assert.deepEqual(ok.priors().map((r) => r.status), ["ok", "ok"]);
+  const un = createCatalogue([TAXONOMY, tat({ unverified: "studio estimate" })]);
+  assert.equal(un.priors().find((r) => r.kind === "recipe")!.status, "amber");
+  const r = un.resolve({ schema: "keel.character@1", engine: "lock", catalogue: un.hash, frame: "f", seed: null, picks: { "skin.tattoo": "skin.tattoo/fine-line" }, overrides: {} });
+  assert.deepEqual(r.issues.filter((i) => i.level === "amber").map((i) => i.where), ["picks.skin.tattoo"]);
+  assert.match(r.issues.find((i) => i.level === "amber")!.message, /UNVERIFIED: studio estimate/);
+  const missing = createCatalogue([TAXONOMY, tat()]);
+  assert.match(missing.priors().find((x) => x.kind === "recipe")!.provenance, /MISSING/);
+  const e = (() => { try { createCatalogue([TAXONOMY, tat({ verified: "a", unverified: "b" })]); } catch (x) { return x as CatalogueError; } })()!;
+  assert.match(e.problems.join("\n"), /prior must name exactly one/);
+});
