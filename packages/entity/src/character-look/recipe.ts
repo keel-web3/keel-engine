@@ -12,6 +12,7 @@ import { BARE, POLISH_COLOURS, polish, type PolishColour, type PolishKind, type 
 import { HER_NAILS, HIM_NAILS, NAIL_LENGTHS, SHAPE_MIN_LENGTH, type NailShape, type NailSpec } from "./nails.ts";
 import { EYEWEAR_SHAPES, FRAME_FINISHES, HER_AVIATOR, HIM_ROUND, LENSES, eyewear, type EyewearShape, type EyewearSpec, type FrameFinish, type LensName } from "./eyewear.ts";
 import { HER_JEWELLERY, HIM_JEWELLERY, jewelleryStages, seedJewellery, type JewelleryLook } from "./jewellery/look.ts";
+import { HER_NECKLACE, necklaceKey, seedNecklace, type NecklaceSpec } from "./necklace.ts";
 
 export type Family = "STREET" | "SYNTH" | "NIGHT" | "TECH" | "WORK" | "GLAM" | "TAILOR";
 /** The body frame (BIBLE §2.1: a fit choice, never a gender label); it only shifts a few seeded odds. */
@@ -74,6 +75,8 @@ export interface CharacterLook {
   readonly headwear?: HeadwearLook | undefined;
   /** earrings and a watch (optional for older recipes: absent = the character's own default); null: none worn */
   readonly jewellery?: JewelleryLook | null | undefined;
+  /** necklace (optional for older recipes: absent = the character's own default); null: none worn */
+  readonly necklace?: NecklaceSpec | null | undefined;
 }
 
 // ---------------------------------------------------------------- saved recipes (today's values, exactly)
@@ -92,6 +95,7 @@ export const HER_LOOK: CharacterLook = {
   makeup: { lip: [0.42, 0.03, 0.065], lipGloss: 2.6, liner: 1, shadow: 1 },
   headwear: { kind: "none", colour: [0, 0, 0] },
   jewellery: HER_JEWELLERY,
+  necklace: HER_NECKLACE,
 };
 
 export const HIM_LOOK: CharacterLook = {
@@ -108,6 +112,7 @@ export const HIM_LOOK: CharacterLook = {
   makeup: { lip: [0.33, 0.19, 0.16], lipGloss: 0.5, liner: 0, shadow: 0 },
   headwear: { kind: "cap", colour: [0.028, 0.028, 0.031] },
   jewellery: HIM_JEWELLERY,
+  necklace: null,
 };
 
 // ---------------------------------------------------------------- seeded draws
@@ -400,6 +405,7 @@ export interface LookPins {
   readonly makeup?: MakeupLook | undefined;
   readonly headwear?: HeadwearLook | undefined;
   readonly jewellery?: JewelleryLook | null | undefined;
+  readonly necklace?: NecklaceSpec | null | undefined;
 }
 
 /** A seed's look (deterministic), with pins on top. */
@@ -424,6 +430,7 @@ export function lookOf(seed: unknown, ctx: LookContext, pins: LookPins = {}): Ch
     makeup: pins.makeup ?? seedMakeup(seed, ctx.frame, fam),
     headwear,
     jewellery: pins.jewellery !== undefined ? pins.jewellery : seedJewellery(seed, { frame: ctx.frame }),
+    necklace: pins.necklace !== undefined ? pins.necklace : seedNecklace(seed, ctx.frame),
   };
 }
 
@@ -437,12 +444,14 @@ const h8 = (v: unknown): string => fnv1a32(canon(v)).toString(16).padStart(8, "0
  * nails: the plate shape and length (rebuilds the nail plates); eyewear: the frame's geometry (rebuilds frame, lens,
  * temples); none of them touches the face, hands, hair groom or body stages.
  */
-export function lookStages(look: CharacterLook): { material: string; nails: string; eyewear: string; headwear: string; jewellery: { ears: string; watch: string; material: string } } {
+export function lookStages(look: CharacterLook): { material: string; nails: string; eyewear: string; headwear: string; jewellery: { ears: string; watch: string; material: string }; necklace: string } {
   const e = look.eyewear;
   return {
     material: h8([look.hair, look.eyes, look.hands.polish, look.toePolish, look.makeup, e ? [e.frame, e.metal ?? null, e.lens] : null, look.headwear?.colour ?? null]),
     headwear: h8(look.headwear?.kind ?? null),
     jewellery: jewelleryStages(look.jewellery),
+    // (the chain sim and its mesh; its metal colour rides here too: one small mesh, rebuilt with it)
+    necklace: necklaceKey(look.necklace ?? null) + h8(look.necklace?.metal ?? null),
     nails: h8(look.hands.nails),
     eyewear: h8(e ? [e.shape, e.outline, e.rim, e.rimW, e.rimD, e.bridge, e.temple, e.wrap, e.dome, e.centre, e.sizeK, e.drop, e.hinge ?? null, e.legacy ?? null] : null),
   };
