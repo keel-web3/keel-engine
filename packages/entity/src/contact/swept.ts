@@ -35,6 +35,7 @@ import {
   type ActionContract, type ActiveObligation, type CollisionEvent, type CollisionProxy, type CollisionReport, type CollisionRule, type CompiledPair,
   type ContactWorld, type EventKind, type EventSide, type LodSample, type PairBehaviour, type ProxySelector, type Tier, type TierPin, type V3,
 } from "./collision.ts";
+import type { LawField, ResolvedLaw } from "./classes.ts";
 
 /* ================================================================== posing */
 
@@ -214,7 +215,7 @@ export interface CheckInput {
   readonly timings?: Record<string, number>;
 }
 
-interface Run { kind: EventKind; tier: Tier; pin?: string; a: EventSide; b: EventSide; t0: number; t1: number; worst: { tick: number; value: number; point: number[] }; limit: number; behaviour: PairBehaviour; rule: CollisionRule; action: { id: string; at: string } | null; sweep?: { from: number; to: number; toi: number }; holdTicks?: number; also?: CollisionRule; signed?: boolean }
+interface Run { kind: EventKind; tier: Tier; pin?: string; a: EventSide; b: EventSide; t0: number; t1: number; worst: { tick: number; value: number; point: number[] }; limit: number; behaviour: PairBehaviour; rule: CollisionRule; action: { id: string; at: string } | null; sweep?: { from: number; to: number; toi: number }; holdTicks?: number; also?: CollisionRule; signed?: boolean; unverified?: readonly LawField[] }
 
 const globRe = (g: string) => new RegExp("^" + g.split("*").map(s => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
 /** An obligation selector against a proxy: "<layer>:<proxy glob>" (id or any id it covers) or "<layer>@<anchor>" (the proxy of that id). */
@@ -238,6 +239,16 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
   const T = input.timings, lap = (k: string, t0: number) => { if (T) T[k] = (T[k] ?? 0) + now() - t0; };
   const finished: Run[] = [];
   // red depth of a held law per pair (the compiled pair carries the limits; the law carries red)
+  // the pair's resolved law (cached per pair, tier, phase): red depth for held laws, and which fields are unverified
+  const lawCache = new Map<string, ResolvedLaw>();
+  const lawOf = (cp: CompiledPair, tier: Tier, phase?: string): ResolvedLaw => {
+    const k = `${tier}|${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}|${phase ?? ""}`;
+    let v = lawCache.get(k);
+    if (!v) { const pa = world.proxies(cp.a.object, tier)[cp.a.proxy]!, pb = world.proxies(cp.b.object, tier)[cp.b.proxy]!; v = world.law({ object: cp.a.object, proxy: pa.id }, { object: cp.b.object, proxy: pb.id }, tier, phase).law; lawCache.set(k, v); }
+    return v;
+  };
+  /** The fields a verdict read that the law marks unverified (1.5.0 rows): an event carrying them is amber (layout @4). */
+  const unv = (law: Pick<ResolvedLaw, "unverified">, fields: readonly LawField[]) => { const u = fields.filter(f => law.unverified.includes(f)); return u.length ? { unverified: [...new Set(u)] } : {}; };
   const redOf = new Map<string, number>();
   const red = (cp: CompiledPair, tier: Tier, phase?: string) => {
     const k = `${tier}|${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}|${phase ?? ""}`;
@@ -324,6 +335,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         const depth = -d;
         const base = (kind: EventKind, limit: number) => ({ kind, tier, ...(pin !== undefined ? { pin } : {}), a: world.side(cp.a.object, tier, cp.a.proxy), b: world.side(cp.b.object, tier, cp.b.proxy), limit, behaviour: cp.behaviour as PairBehaviour, rule: cp.rule, action: owner });
         const held = lim.hold > 0, rd = held ? red(cp, tier, ph) : 0;
+        const law = lawOf(cp, tier, ph), tolF: LawField = tier === "hero" ? "tolerance" : "tierTolerance";
         // the solved sink (sitSolve's gap lower bound on a binding obligation over this pair; soft: the foam's, solid: the
         // tissue's): past the allowance but within it is amber `awaiting-dent` (behaviour says who draws it: the cushion
         // dent / the body's seated flattening). Deeper is ONE red event (one event per cause): the obligation's (it names
@@ -340,16 +352,20 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         const dent = band !== undefined && depth <= -band.lo;
         const owned = (bd: NonNullable<typeof band>) => ({ rule: { kind: "obligation" as const, id: bd.ob.id, at: bd.ob.at ?? bd.action.at }, action: { id: bd.action.id, at: bd.action.at } });
         if (band) { sunk.add(`${cp.a.object}:${cp.a.proxy}|${cp.b.object}:${cp.b.proxy}`); sunk.add(`${cp.b.object}:${cp.b.proxy}|${cp.a.object}:${cp.a.proxy}`); }
-        if (dent) { const bd = band!; extend(`${key}|awaiting-dent`, () => ({ ...base("awaiting-dent", bd.lo), ...owned(bd), signed: true }), tick, depth, point); }
+        if (dent) { const bd = band!; extend(`${key}|awaiting-dent`, () => ({ ...base("awaiting-dent", bd.lo), ...owned(bd), signed: true, ...unv(law, ["allowance", "behaviour"]) }), tick, depth, point); }
         else close(`${key}|awaiting-dent`);
         const lawPen = held ? depth - lim.allowance > rd : depth > lim.tolerance;
         // past the solved sink: red whatever the law's own tolerance (the solve said this deep and no deeper)
         const pen = !dent && (lawPen || (band !== undefined && cp.behaviour !== "soft"));
         const over = cp.behaviour === "soft" && !dent && !pen && depth > lim.allowance;
         const past = !dent && band !== undefined ? band : undefined;
-        const kindOf = (k: EventKind, limit: number) => past ? { ...base(k, past.lo), ...owned(past), also: cp.rule, signed: true } : base(k, limit);
-        if (pen) extend(`${key}|penetration`, () => kindOf("penetration", held ? lim.allowance + rd : lim.tolerance), tick, depth, point); else close(`${key}|penetration`);
-        if (over) extend(`${key}|over-compression`, () => ({ ...kindOf("over-compression", lim.allowance), holdTicks: held && !past ? Math.round(lim.hold * TICK_HZ) : 0 }), tick, depth, point); else close(`${key}|over-compression`);
+        // never a silent pass: a solid pair past its allowance but inside an UNVERIFIED tolerance is the penetration it
+        // would be at the verified neighbour (the allowance), amber with the field named
+        const silent = !pen && !dent && !past && cp.behaviour !== "soft" && !held && depth > lim.allowance && law.unverified.includes(tolF);
+        const penFields: LawField[] = past ? ["allowance", "behaviour"] : silent ? [tolF, "behaviour"] : held ? ["allowance", "hold", "red", "behaviour"] : [tolF, "behaviour"];
+        const kindOf = (k: EventKind, limit: number, fields: readonly LawField[]) => ({ ...(past ? { ...base(k, past.lo), ...owned(past), also: cp.rule, signed: true } : base(k, limit)), ...unv(law, fields) });
+        if (pen || silent) extend(`${key}|penetration`, () => kindOf("penetration", silent ? lim.allowance : held ? lim.allowance + rd : lim.tolerance, penFields), tick, depth, point); else close(`${key}|penetration`);
+        if (over) extend(`${key}|over-compression`, () => ({ ...kindOf("over-compression", lim.allowance, past ? ["allowance", "behaviour"] : ["allowance", "hold", tolF, "behaviour"]), holdTicks: held && !past ? Math.round(lim.hold * TICK_HZ) : 0 }), tick, depth, point); else close(`${key}|over-compression`);
         lap("narrow", t0);
 
         // swept: within the tolerance at both ends, a crossing deeper than it in between
@@ -358,7 +374,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
           const A0 = prev.posed.get(`${cp.a.object}|${cp.a.proxy}`), B0 = prev.posed.get(`${cp.b.object}|${cp.b.proxy}`);
           if (A0 && B0 && -separation(A0, B0).d <= lim.tolerance) {
             const hit = sweepPair(A0, A, B0, B, lim.tolerance);
-            if (hit) finished.push({ ...base("tunnel", lim.tolerance), t0: prev.tick, t1: tick, worst: { tick: hit.s < .5 ? prev.tick : tick, value: hit.depth, point: hit.point }, sweep: { from: prev.tick, to: tick, toi: hit.toi } });
+            if (hit) finished.push({ ...base("tunnel", lim.tolerance), ...unv(law, [tolF, "behaviour"]), t0: prev.tick, t1: tick, worst: { tick: hit.s < .5 ? prev.tick : tick, value: hit.depth, point: hit.point }, sweep: { from: prev.tick, to: tick, toi: hit.toi } });
           }
           lap("sweep", t0);
         }
@@ -394,7 +410,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
         above.set(key, n);
         const settle = Math.round(Math.min(.25, ob.settle ?? 0) * TICK_HZ);
         if ((up && n > settle) || down) {
-          extend(key, () => ({ kind: "missed-contact", tier, a: world.side(b.oa, tier, b.ia), b: world.side(b.ob, tier, b.ib), limit: up ? gmax : gmin, behaviour: law.behaviour === "ignore" ? "soft" : law.behaviour, rule: { kind: "obligation", id: ob.id, at: ob.at ?? action.at }, action: { id: action.id, at: action.at } }), tick, up ? b.d : gmin - b.d, b.point);
+          extend(key, () => ({ kind: "missed-contact", tier, a: world.side(b.oa, tier, b.ia), b: world.side(b.ob, tier, b.ib), limit: up ? gmax : gmin, behaviour: law.behaviour === "ignore" ? "soft" : law.behaviour, rule: { kind: "obligation", id: ob.id, at: ob.at ?? action.at }, action: { id: action.id, at: action.at }, ...unv(law, up ? (ob.gap?.[1] == null ? ["touch"] : []) : (ob.gap?.[0] == null ? ["allowance"] : [])) }), tick, up ? b.d : gmin - b.d, b.point);
         } else close(key);
       }
       for (const k of [...open.keys()]) if (k.startsWith("obl|") && !boundNow.has(k)) { close(k); above.delete(k); }
@@ -409,7 +425,7 @@ export function checkTake(world: ContactWorld, input: CheckInput): CollisionRepo
     kind: r.kind, tier: r.tier, ...(r.pin !== undefined ? { pin: r.pin } : {}), a: r.a, b: r.b, ticks: [r.t0, r.t1] as const,
     // awaiting-dent reads as the obligation does: a signed gap (negative = into the foam) against the gap's lower bound
     worst: { tick: r.worst.tick, value: r.signed ? -r.worst.value : r.worst.value, point: [r.worst.point[0]!, r.worst.point[1]!, r.worst.point[2]!] as const },
-    limit: r.limit, behaviour: r.behaviour, rule: r.rule, ...(r.also ? { also: r.also } : {}), action: r.action, ...(r.sweep ? { sweep: r.sweep } : {}),
+    limit: r.limit, behaviour: r.behaviour, rule: r.rule, ...(r.also ? { also: r.also } : {}), ...(r.unverified ? { unverified: r.unverified } : {}), action: r.action, ...(r.sweep ? { sweep: r.sweep } : {}),
   }));
   return collisionReport({ contactHash: world.contactHash, take: input.take, tiersRun: tiers, events });
 }

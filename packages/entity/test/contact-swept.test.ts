@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { createContactLayers, sphereBound, topSurfaceFromMesh, type Mat4 } from "../src/contact-layers.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
+import { defineClassTable } from "../src/contact/classes.ts";
 import { collisionReportJson, collisionReportLayout, compileContactWorld, defineAction, type ProxyChain, type WorldObject } from "../src/contact/collision.ts";
 import { checkTake, type CollisionFrame } from "../src/contact/swept.ts";
 
@@ -161,4 +162,28 @@ test("a hard seat: tissue sink on a solid pair is awaiting-dent (behaviour solid
   expect(amber.events.map(e => `${e.kind} ${e.behaviour}`)).toEqual(["awaiting-dent solid"]);
   const red = run(tissue + .002);
   expect(red.events.map(e => `${e.kind} ${e.rule.kind} ${e.also?.kind}`)).toEqual(["penetration obligation table"]);
+});
+
+test("unverified: a verdict that reads an unverified law field is amber with the field named (layout @4); never a silent pass", () => {
+  // the table with skin x rigid.panel's tolerance flagged unverified (as a 1.5.0 row would); the torso as a rigid panel
+  const T = defineClassTable({ id: SURFACE_CLASSES.id, version: SURFACE_CLASSES.version, byMaterial: SURFACE_CLASSES.byMaterial, byRole: SURFACE_CLASSES.byRole, classes: SURFACE_CLASSES.classes,
+    pairs: SURFACE_CLASSES.pairs.map(({ at: _at, ...r }) => r.a === "skin" && r.b === "rigid.panel" ? { ...r, unverified: ["tolerance"] } : r) } as never);
+  const L = T.law("skin", "rigid.panel");
+  expect(L.unverified).toEqual(["tolerance"]);
+  expect(L.allowance).toBeLessThan(L.tolerance);
+  const rigid = proxies.map(p => p.id === "torso" ? { ...p, class: "rigid.panel" } : p);
+  const PANEL: WorldObject = { ...HER, collision: { hero: rigid, mid: rigid, far: [{ ...rigid[0]!, covers: ["hand.right", "pelvis", "torso"] }] } };
+  const frames = (z: number) => Array.from({ length: 3 }, (_, t) => ({ tick: t, objects: { her: { bones: { pelvis: at(0, .9, 0), chest: at(0, 1.4, 0), hips: at(0, 2.5, 0), "wrist.r": at(0, 1.15, z), "hand.r": at(0, 1.15, z + .08) } } } }));
+  const world = compileContactWorld({ table: T, objects: [PANEL] });
+  // 2 mm past the allowance, inside the (unverified) tolerance: with a cited table a pass; here amber, the field named
+  const z = .13 + .035 - (L.allowance + .002);
+  const r = checkTake(world, { take: "t", tiers: ["hero"], frames: frames(z) });
+  expect(r.events.map(e => `${e.kind} ${e.unverified}`)).toEqual(["penetration tolerance"]);
+  expect(r.events[0]!.limit).toBeCloseTo(L.allowance, 4);
+  expect(collisionReportLayout(r).version).toBe(4);
+  expect(checkTake(compileContactWorld({ table: SURFACE_CLASSES, objects: [PANEL] }), { take: "t", tiers: ["hero"], frames: frames(z) }).events).toEqual([]);
+  // past the tolerance: red by an unverified number, so amber too, against the tolerance
+  const deep = checkTake(world, { take: "t", tiers: ["hero"], frames: frames(.13 + .035 - (L.tolerance + .01)) });
+  expect(deep.events.map(e => `${e.kind} ${e.unverified}`)).toEqual(["penetration tolerance"]);
+  expect(deep.events[0]!.limit).toBeCloseTo(L.tolerance, 4);
 });
