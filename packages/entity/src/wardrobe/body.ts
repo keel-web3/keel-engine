@@ -62,6 +62,8 @@ export interface Body {
   readonly min: V3; readonly max: V3;
   /** The torso rings (rest, y absolute), for placing panels. */
   readonly rings: readonly Ring[];
+  /** The bust point (rest): height and distance from the centre line (m). */
+  readonly bust: { y: number; x: number };
 }
 
 const girthAxes = (gcm: number, r: number): [number, number] => {
@@ -122,9 +124,9 @@ export function buildBody(m: BodyMeasurements): Body {
     // bust
     ell([s * 0.083, H + 0.272, bi.c + bi.b * 0.42], [0.072, 0.066, 0.062], B.chest, 0.035);
     // clavicle / trapezius line, neck to the shoulder's top
-    cone([s * 0.035, N - 0.02, -0.03], [s * (m.shoulderHalf - 0.01), S - 0.005, -0.016], 0.035, 0.03, B.chest, 0.03);
+    cone([s * 0.035, N - 0.02, -0.03], [s * (m.shoulderHalf - 0.01), S - 0.015, -0.016], 0.035, 0.03, B.chest, 0.03);
     // deltoid
-    ell(add(sh, [s * 0.004, -0.02, 0.0]), [0.04, 0.045, 0.046], B[`upperarm.${side}`], 0.022);
+    ell(add(sh, [s * 0.004, -0.028, 0.0]), [0.04, 0.045, 0.046], B[`upperarm.${side}`], 0.022);
     const ub = (m.bicep / 100) / (2 * 3.141592653589793);
     cone(sh, el, ub * 1.08, ub * 0.84, B[`upperarm.${side}`], 0.012);
     const wb = (m.wrist / 100) / (2 * 3.141592653589793);
@@ -253,7 +255,7 @@ export function buildBody(m: BodyMeasurements): Body {
     }
   };
   return {
-    m, joints: J, sdf: evalRest, sdfPosed, weights, rings,
+    m, joints: J, sdf: evalRest, sdfPosed, weights, rings, bust: { y: H + 0.272, x: 0.083 },
     min: [-0.75, 0, -0.3], max: [0.75, m.stature + 0.02, 0.32],
   };
 }

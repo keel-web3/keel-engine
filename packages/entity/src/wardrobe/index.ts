@@ -21,6 +21,7 @@ export * from "./pattern.ts";
 export * from "./cloth.ts";
 export { sha256, hashF64 } from "./sha256.ts";
 export { FABRIC_GLSL, fabricShaders } from "./fabric-glsl.ts";
+export * from "./secondary.ts";
 
 /** The garment frame the pattern programs place panels in, measured off the body's own rings and arms. */
 export function fitFrame(body: Body): FitFrame {
@@ -48,6 +49,7 @@ export function fitFrame(body: Body): FitFrame {
     arm: { L: arm("L"), R: arm("R") },
     neck: { y: m.neckBaseY, a: 0.062, b: 0.058, zc: -0.012 },
     waistY: m.hipY + 0.15, hipY: m.hipY,
+    bustY: body.bust.y, bustX: body.bust.x,
   };
 }
 
@@ -165,7 +167,7 @@ function grainOf(c: Cloth, X: Float64Array): Float64Array {
   return G;
 }
 
-export function buildShell(c: Cloth, spec: GarmentSpec, X: Float64Array, skin: Skin): Shell {
+export function buildShell(c: Cloth, spec: GarmentSpec, X: Float64Array, skin: Skin, ref: Float64Array = X): Shell {
   const N = vertexNormals(c, X), G = grainOf(c, X);
   const pos: number[] = [], nrm: number[] = [], pat: number[] = [], grn: number[] = [], clo: number[] = [], lay: number[] = [], bo: number[] = [], we: number[] = [], idx: number[] = [];
   const offOut = new Float64Array(c.n), offIn = new Float64Array(c.n);
@@ -248,7 +250,14 @@ export function buildShell(c: Cloth, spec: GarmentSpec, X: Float64Array, skin: S
       ns.push([nx / l, ny / l, nz / l]);
     }
     // the band's zip pair sits at the hem: keep only the pairs along the front edge (ordered by height)
-    const order = mids.map((m, i) => i).sort((p, q) => mids[p]![1] - mids[q]![1] || p - q);
+    // the order and the tooth count come from the bind drape (ref), so every pose's shell has the same vertices
+    const refY = c.zip.map(([a, b]) => (ref[a * 3 + 1]! + ref[b * 3 + 1]!) / 2);
+    const order = mids.map((m, i) => i).sort((p, q) => refY[p]! - refY[q]! || p - q);
+    const refLen = (p: number, q: number) => {
+      const [a0, b0] = c.zip[p]!, [a1, b1] = c.zip[q]!;
+      const dx = (ref[a1 * 3]! + ref[b1 * 3]! - ref[a0 * 3]! - ref[b0 * 3]!) / 2, dy = (ref[a1 * 3 + 1]! + ref[b1 * 3 + 1]! - ref[a0 * 3 + 1]! - ref[b0 * 3 + 1]!) / 2, dz = (ref[a1 * 3 + 2]! + ref[b1 * 3 + 2]! - ref[a0 * 3 + 2]! - ref[b0 * 3 + 2]!) / 2;
+      return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    };
     const src = c.zip[order[0]!]![0];
     const addBox = (cx: V3, ax: V3, up: V3, nn: V3, hw: number, hl: number, hh: number) => {
       const side: V3 = [up[1] * nn[2] - up[2] * nn[1], up[2] * nn[0] - up[0] * nn[2], up[0] * nn[1] - up[1] * nn[0]];
@@ -272,7 +281,7 @@ export function buildShell(c: Cloth, spec: GarmentSpec, X: Float64Array, skin: S
       const up: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const ul = Math.sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]) || 1;
       up[0] /= ul; up[1] /= ul; up[2] /= ul;
-      const TEETH = Math.max(2, Math.round(ul / 0.0034));
+      const TEETH = Math.max(2, Math.round(refLen(chain[q]!, chain[q + 1]!) / 0.0034));
       for (let t = 0; t < TEETH; t++) {
         const f = (t + 0.5) / TEETH;
         const cx: V3 = [a[0] + (b[0] - a[0]) * f + nn[0] * 0.0035, a[1] + (b[1] - a[1]) * f + nn[1] * 0.0035, a[2] + (b[2] - a[2]) * f + nn[2] * 0.0035];
@@ -313,13 +322,19 @@ export interface OutfitOut {
   hash: string;
   seat: { top: number; front: number; back: number; half: number };
 }
-export interface OutfitOptions { tee?: Partial<TeeParams>; bomber?: Partial<BomberParams>; frames?: number; substeps?: number; settleFrames?: number }
+export interface OutfitOptions {
+  tee?: Partial<TeeParams>; bomber?: Partial<BomberParams>; frames?: number; substeps?: number; settleFrames?: number;
+  /** The evaluated body to dress (keel.character@1's body section): any Body -- SDF at rest and posed, skin
+   *  weights, joints, torso rings, bust point -- with its measurements. Defaults to the measurement-driven stand-in
+   *  (buildBody(m)); the garments are cut from this body's measurements and skeleton, never from a fixed character. */
+  body?: Body;
+}
 
 const cloneCloth = (c: Cloth): Cloth => ({ ...c, x: c.x.slice() });
 
 export function dressOutfit(m: BodyMeasurements, o: OutfitOptions = {}): OutfitOut {
   const T0 = performance.now();
-  const body = buildBody(m);
+  const body = o.body ?? buildBody(m);
   const fit = fitFrame(body);
   const teeSpec = teeProgram(m, fit, { ...TEE_DEFAULT, ...o.tee });
   const bomSpec = bomberProgram(m, fit, { ...BOMBER_DEFAULT, ...o.bomber });
@@ -351,7 +366,9 @@ export function dressOutfit(m: BodyMeasurements, o: OutfitOptions = {}): OutfitO
     lbs(c.x, skin.bones, skin.weights, skinMatrices(rest, pose), k.x);
     const target = k.x.slice();
     const posed: SDF3 = (x, y, z) => body.sdfPosed(pose, x, y, z);
-    const st = drape(k, { frames: settleF, substeps: sub, closeFrames: 0, sdf: posed, margin, friction: 0.4, damping: 0.65, vmax: 1, seat, tether: { target, max: 0.06 } });
+    // seated: the hem must fall onto the thighs, so the cloth may travel further from its LBS spot and gravity is
+    // raised to beat the quasi-static damping (the settle is a relaxation, not a timed fall)
+    const st = drape(k, { frames: settleF, substeps: sub, closeFrames: 0, sdf: posed, margin, friction: seat ? 0.25 : 0.4, damping: 0.65, vmax: 1, seat, gravity: seat ? 40 : 9.81, tether: { target, max: seat ? 0.15 : 0.06 } });
     weldSeams(k);
     return { k, ms: st.ms, posed };
   };
@@ -366,7 +383,7 @@ export function dressOutfit(m: BodyMeasurements, o: OutfitOptions = {}): OutfitO
     name: spec.name, spec: { panels: spec.panels.length, seams: spec.seams.length },
     clothVerts: c.n, clothTris: c.tris.length / 3, constraints: stats.constraints,
     drapeMs: stats.ms, settleStandMs: st.ms, settleSeatMs: se.ms,
-    stand: buildShell(st.k, spec, st.k.x, skin), seated: buildShell(se.k, spec, se.k.x, skin), apose: buildShell(c, spec, c.x, skin),
+    stand: buildShell(st.k, spec, st.k.x, skin, c.x), seated: buildShell(se.k, spec, se.k.x, skin, c.x), apose: buildShell(c, spec, c.x, skin),
     hash: { apose: hashF64(c.x), stand: hashF64(st.k.x), seated: hashF64(se.k.x) },
   });
   const garments = [out(tee, teeSpec, teeSkin, teeStats, teeStand, teeSeat), out(bom, bomSpec, bomSkin, bomStats, bomStand, bomSeat)];
