@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POLE_FIELD, anatomicalPole, bodyCores, carriedPole, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
+  POLE_FIELD, anatomicalPole, bodyCores, carriedPole, clearPoint, inflateCapsules, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
   romFor, shoulderMaxElevation, solveLimb, spansOf,
 } from "../src/joint-limits.ts";
 import type { BodyAxes, PoseIn, V3 } from "../src/joint-limits.ts";
@@ -198,4 +198,13 @@ test("limitSwivel: a rig's pole passes near the anatomical side, eases back past
   assert.ok(Math.abs(sw(limitSwivel("leg", "left", AX, reach, pp(170)))) < 6, "a reversed knee pole comes back to the anatomical side");
   let prev = sw(limitSwivel("leg", "left", AX, reach, pp(-180)));
   for (let k = -179; k <= 180; k++) { const q = sw(limitSwivel("leg", "left", AX, reach, pp(k))); assert.ok(Math.abs(q - prev) < 1.2, `jump at ${k}`); prev = q; }
+});
+
+test("clearPoint: a hand on the hip rests on the skin capsule, not through the waist", () => {
+  const cores = inflateCapsules(bodyCores(body({ e: at(S, [0.2, -1, -0.1], L[0]), w: at(at(S, [0.2, -1, -0.1], L[0]), [0, -0.3, 1], L[1]) })), 0.05);
+  const pelvis = cores.find((c) => c.name.startsWith("pelvis"))!;
+  const inside: V3 = [pelvis.a[0], pelvis.a[1], pelvis.a[2] + 0.01];
+  const r = clearPoint(inside, cores, 0.012);
+  for (const c of cores) { const ab = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]] as V3, q = r.point, t = Math.max(0, Math.min(1, dot([q[0] - c.a[0], q[1] - c.a[1], q[2] - c.a[2]], ab) / (dot(ab, ab) || 1))); assert.ok(Math.hypot(q[0] - c.a[0] - ab[0] * t, q[1] - c.a[1] - ab[1] * t, q[2] - c.a[2] - ab[2] * t) >= c.r + 0.012 - 1e-6, c.name); }
+  const out: V3 = [2, 2, 2]; assert.deepEqual(clearPoint(out, cores).point, [2, 2, 2]);
 });

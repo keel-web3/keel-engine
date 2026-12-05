@@ -470,6 +470,29 @@ function segSeg(p1: V3, q1: V3, p2: V3, q2: V3): { d: number; s: number } {
   return { d: len(sub(add(p1, scl(d1, s)), add(p2, scl(d2, t)))), s };
 }
 /** How deep a segment goes into a capsule (m; <= 0 outside). */
+/** Capsules grown by `by` metres (the inner cores out to the skin, or past it for a hand's own thickness). */
+export function inflateCapsules(cs: readonly Capsule[], by: number): Capsule[] { return cs.map((c) => ({ ...c, r: c.r + by })); }
+/**
+ * A hand / foot target moved just out of every capsule it is inside (to the surface + `margin`, along the shortest way
+ * out; a few passes for overlapping capsules). For a hand that rests ON a body (hand on the hip, on a thigh): give the
+ * skin-level capsules (inflateCapsules(bodyCores(pose), skin)) and the palm's half thickness as the margin, and the
+ * hand sits on the surface instead of sinking through the waist. Continuous in the target; pure.
+ */
+export function clearPoint(p: V3, cs: readonly Capsule[], margin = 0.01, passes = 4): { point: M3; moved: number } {
+  let q: M3 = [p[0], p[1], p[2]];
+  for (let k = 0; k < passes; k++) {
+    let any = false;
+    for (const c of cs) {
+      const ab = sub(c.b, c.a), L2 = dot(ab, ab), t = L2 > 0 ? Math.max(0, Math.min(1, dot(sub(q, c.a), ab) / L2)) : 0;
+      const o = add(c.a, scl(ab, t)), v = sub(q, o), dist = len(v), need = c.r + margin;
+      if (dist >= need) continue;
+      const n = dist > 1e-9 ? scl(v, 1 / dist) : unit(Math.abs(ab[1]) < 0.9 * Math.sqrt(L2 || 1) ? cross(ab, [0, 1, 0]) : cross(ab, [1, 0, 0]));
+      q = add(o, scl(n, need)); any = true;
+    }
+    if (!any) break;
+  }
+  return { point: q, moved: len(sub(q, p)) };
+}
 export function segmentDepth(a: V3, b: V3, c: Capsule): number { return c.r - segSeg(a, b, c.a, c.b).d; }
 
 // ======================================================================================== a take, frame by frame
@@ -640,17 +663,20 @@ export function anatomicalPole(kind: LimbKind, side: Side, axes: BodyAxes, reach
   return fromOutward(axes, side, pp);
 }
 /**
- * An authored pole kept: exactly the author's pole at the author's rest reach, and everywhere else the anatomical field
- * turned about the reach by the same swivel the author chose at rest. Evolves a rig's fixed pole (which flips as the
+ * An authored pole kept: exactly the author's pole at the author's rest reach (and its swivel within `near` deg of it),
+ * the anatomical field's beyond `far`, eased between. Evolves a rig's fixed pole (which flips as the
  * target passes its pole line) without changing its rest pose. `rest`, `authored` and `reach` are world directions
  * (rest: shoulder to the authored rest hand). Continuous wherever the field is (all reaches outside the body).
  */
-export function carriedPole(kind: LimbKind, side: Side, axes: BodyAxes, rest: V3, authored: V3, reach: V3): M3 {
+export function carriedPole(kind: LimbKind, side: Side, axes: BodyAxes, rest: V3, authored: V3, reach: V3, near = 20, far = 60): M3 {
   const r = unit(rest), d = unit(reach);
   const f0 = anatomicalPole(kind, side, axes, r);
   const a0 = sub(authored, scl(r, dot(authored, r)));
   const off = len(a0) < 1e-6 ? 0 : datan2(dot(cross(f0, unit(a0)), r), dot(f0, unit(a0)));
-  return unit(rot(anatomicalPole(kind, side, axes, d), d, off));
+  // (the author's swivel holds near the rest reach and hands over to the anatomy's away from it: a hand at the belly
+  // takes the elbow out to the side, not wherever the hip-rest pole happened to point)
+  const u = Math.max(0, Math.min(1, (acosD(dot(r, d)) - near) / (far - near))), k = 1 - u * u * (3 - 2 * u);
+  return unit(rot(anatomicalPole(kind, side, axes, d), d, off * k));
 }
 /**
  * How much of a grip a limb can keep (0..1) for a reach: 1 anywhere a hand can hold, easing to 0 as the reach turns
