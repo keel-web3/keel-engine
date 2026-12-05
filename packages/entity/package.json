@@ -28,10 +28,17 @@
     "./locomotion-review": "./src/locomotion-review.ts",
     "./body-diagnostics": "./src/body-diagnostics.ts",
     "./character-look": "./src/character-look/index.ts",
-    "./character-hair": "./src/character-hair/index.ts"
+    "./character-hair": "./src/character-hair/index.ts",
+    "./contact/classes": "./src/contact/classes.ts",
+    "./contact/table": "./src/contact/table.ts",
+    "./contact/types": "./src/contact/types.ts",
+    "./contact/collision": "./src/contact/collision.ts",
+    "./contact/sit": "./src/contact/sit.ts"
   },
   "dependencies": {
+    "@keel-engine/codec": "workspace:*",
     "@keel-engine/core": "workspace:*",
+    "@keel-engine/lod": "workspace:*",
     "@keel-engine/scene": "workspace:*",
     "@keel-engine/runtime": "workspace:*"
   }

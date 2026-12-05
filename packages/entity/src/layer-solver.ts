@@ -21,6 +21,10 @@
 //   each frame: const out = solver.step(frame, body, [placeBoundarySet(car, car.cabin.matrixWorld)]);
 //               apply out.joints to the skeleton; out.corrections -> the log; solver.report() -> red spans.
 
+import { dhypot } from "@keel-engine/core";
+import type { ClassId, FrozenClassTable } from "./contact/classes.ts";
+import { LEGACY_LAYER_CLASSES, LEGACY_PROXY_CLASSES, SURFACE_CLASSES, legacyClass } from "./contact/table.ts";
+
 export type V3 = readonly [number, number, number];
 type M3 = [number, number, number];
 
@@ -37,7 +41,7 @@ const sub = (a: V3, b: V3): M3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): M3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a: V3, s: number): M3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const len = (a: V3) => dhypot(a[0], a[1], a[2]);
 const norm = (a: V3): M3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const lerp = (a: V3, b: V3, t: number): M3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const cross = (a: V3, b: V3): M3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -54,7 +58,7 @@ export function sdf(p: Prim, q: V3): number {
     case "box": {
       const d = sub(q, p.center), r = p.round ?? 0;
       const lx = Math.abs(dot(d, p.axes[0])) - (p.half[0] - r), ly = Math.abs(dot(d, p.axes[1])) - (p.half[1] - r), lz = Math.abs(dot(d, p.axes[2])) - (p.half[2] - r);
-      const out = Math.hypot(Math.max(lx, 0), Math.max(ly, 0), Math.max(lz, 0));
+      const out = dhypot(Math.max(lx, 0), Math.max(ly, 0), Math.max(lz, 0));
       return out + Math.min(Math.max(lx, ly, lz), 0) - r;
     }
   }
@@ -151,7 +155,11 @@ export type Mat4 = ArrayLike<number>;
 const xf = (m: Mat4, p: V3): M3 => [m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!, m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!, m[2]! * p[0] + m[6]! * p[1] + m[10]! * p[2] + m[14]!];
 const xv = (m: Mat4, v: V3): M3 => [m[0]! * v[0] + m[4]! * v[1] + m[8]! * v[2], m[1]! * v[0] + m[5]! * v[1] + m[9]! * v[2], m[2]! * v[0] + m[6]! * v[1] + m[10]! * v[2]];
 
-export interface PlacedLayer { id: string; prim: Prim; allowance: number; set: string; hash: string }
+export interface PlacedLayer {
+  id: string; prim: Prim; allowance: number; set: string; hash: string;
+  /** Surface class (a contact type's classed layer). Unset: the legacy id -> class map (contact/table.ts LEGACY_LAYER_CLASSES). */
+  class?: ClassId;
+}
 /** The object's layers in world space. Rigid transforms only (no scale): the boundary is the object's, never the scene's. */
 export function placeBoundarySet(set: FrozenBoundarySet, matrix: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]): PlacedLayer[] {
   return set.layers.map(l => {
@@ -199,27 +207,29 @@ export interface LayerRule {
   proxies: readonly string[];
   /** Layer id or glob ("seat.*"), or "self:<proxy id>" for the body's own capsule (torso NOT_INSIDE arms). */
   layer: string;
-  /** Overlap that is fine (overrides the layer's own allowance), m. */
-  allowance?: number;
+  /** Overlap that is fine (overrides the layer's own allowance), m; or "law": the class-pair law's allowance from the
+   *  solver's law table (proxy class x layer class). */
+  allowance?: number | "law";
   /** Clearance the push leaves beyond the surface, m (default the solver's skin). */
   skin?: number;
 }
 const glob = (pat: string) => new RegExp("^" + pat.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
 
-/** Default layer graph for a seated/walking person and a car: the same rules in every scene. */
+/** Default layer graph for a seated/walking person and a car: the same rules in every scene. Which pairs exist is the
+ *  graph; how much overlap each allows is the class-pair law (keel/surface-classes), not a number here. */
 export const DEFAULT_LAYER_RULES: readonly LayerRule[] = [
-  { proxies: ["pelvis", "torso", "chest", "neck", "head", "upperarm.*", "forearm.*", "thigh.*", "calf.*", "foot.*", "hand.*"], layer: "seat.*", allowance: .010 },
-  { proxies: ["foot.*", "calf.*"], layer: "floor*", allowance: .002 },
-  { proxies: ["*"], layer: "car.door*", allowance: .002 },
-  { proxies: ["*"], layer: "car.sill*", allowance: .002 },
-  { proxies: ["thigh.*", "calf.*", "hand.*", "forearm.*"], layer: "car.wheel*", allowance: .002 },
-  { proxies: ["upperarm.*", "forearm.*"], layer: "self:torso", allowance: .003 },
-  { proxies: ["upperarm.*", "forearm.*"], layer: "self:chest", allowance: .003 },
-  { proxies: ["hand.*"], layer: "self:thigh.*", allowance: .003 },
-  { proxies: ["thigh.left", "calf.left"], layer: "self:thigh.right", allowance: .003 },
-  { proxies: ["hair.*"], layer: "self:torso", allowance: .003 },
-  { proxies: ["hair.*"], layer: "self:chest", allowance: .003 },
-  { proxies: ["hair.*"], layer: "seat.back*", allowance: .005 },
+  { proxies: ["pelvis", "torso", "chest", "neck", "head", "upperarm.*", "forearm.*", "thigh.*", "calf.*", "foot.*", "hand.*"], layer: "seat.*", allowance: "law" },
+  { proxies: ["foot.*", "calf.*"], layer: "floor*", allowance: "law" },
+  { proxies: ["*"], layer: "car.door*", allowance: "law" },
+  { proxies: ["*"], layer: "car.sill*", allowance: "law" },
+  { proxies: ["thigh.*", "calf.*", "hand.*", "forearm.*"], layer: "car.wheel*", allowance: "law" },
+  { proxies: ["upperarm.*", "forearm.*"], layer: "self:torso", allowance: "law" },
+  { proxies: ["upperarm.*", "forearm.*"], layer: "self:chest", allowance: "law" },
+  { proxies: ["hand.*"], layer: "self:thigh.*", allowance: "law" },
+  { proxies: ["thigh.left", "calf.left"], layer: "self:thigh.right", allowance: "law" },
+  { proxies: ["hair.*"], layer: "self:torso", allowance: "law" },
+  { proxies: ["hair.*"], layer: "self:chest", allowance: "law" },
+  { proxies: ["hair.*"], layer: "seat.back*", allowance: "law" },
 ];
 
 /* ------------------------------------------------------------------ solver */
@@ -238,8 +248,18 @@ export interface CorrectionSpan {
   maxRaw: number; maxResolved: number; maxCorrection: number;
   red: boolean; why: string;
 }
+/** Where "law" allowances come from: a class table, and how proxies and layers map to its classes. */
+export interface LayerLaws {
+  table?: FrozenClassTable;
+  /** A proxy's (or strand's) class. Default: contact/table.ts LEGACY_PROXY_CLASSES (hair.* strand.hair, else skin). */
+  proxyClass?: (id: string) => ClassId | undefined;
+  /** A placed layer's class. Default: the layer's own `class`, else LEGACY_LAYER_CLASSES by id. */
+  layerClass?: (layer: PlacedLayer) => ClassId | undefined;
+}
 export interface LayerSolverOptions {
   rules?: readonly LayerRule[];
+  /** The law table "law" allowances read (default keel/surface-classes with the legacy class maps). */
+  laws?: LayerLaws;
   /** Clearance left beyond the surface (m). */
   skin?: number;
   /** Fastest a correction offset may change (m per frame): no pops. 6 mm at 60 Hz = .36 m/s. A joint re-solved by IK
@@ -264,6 +284,12 @@ export function twoBone(root: V3, end: V3, l1: number, l2: number, pole: V3): M3
 
 export function createLayerSolver(o: LayerSolverOptions = {}) {
   const rules = (o.rules ?? DEFAULT_LAYER_RULES).map(r => ({ ...r, proxyRe: r.proxies.map(glob), selfLayer: r.layer.startsWith("self:") ? glob(r.layer.slice(5)) : undefined, layerRe: glob(r.layer) }));
+  const table = o.laws?.table ?? SURFACE_CLASSES;
+  const proxyClass = (id: string) => o.laws?.proxyClass?.(id) ?? legacyClass(LEGACY_PROXY_CLASSES, id) ?? bad(`proxy ${id} has no class`);
+  const layerClass = (l: PlacedLayer) => o.laws?.layerClass?.(l) ?? l.class ?? legacyClass(LEGACY_LAYER_CLASSES, l.id) ?? bad(`layer ${l.id} (${l.set}) has no class: give the placed layer a class or map its id`);
+  const bad = (why: string): never => { throw new Error(`layer solver: ${why}`); };
+  /** A pair's allowance: the rule's number, or the class-pair law's (with the law's name for reports). */
+  const lawOf = (a: ClassId, b: ClassId, phase?: string) => table.law(a, b, phase);
   const skin = o.skin ?? .002, maxSpeed = o.maxSpeed ?? .006, redCorrection = o.redCorrection ?? .02, sustain = o.sustainFrames ?? 30, iterations = o.iterations ?? 6;
   /** Blended offsets per joint / strand point from the previous frame. */
   let applied = new Map<string, M3>();
@@ -271,17 +297,43 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
   const closed: CorrectionSpan[] = [];
   const log: Correction[] = [];
 
-  function pairsFor(body: Body, layers: readonly PlacedLayer[]) {
-    const out: { proxy: string; layer: string; prim?: Prim; selfProxy?: string; allowance: number; skin: number }[] = [];
+  // The pair list depends only on the body's proxy/strand ids and the placed layers' ids and allowances, not on the
+  // pose or the placement: it is built once per such key and reused (no glob matching per frame). Each frame only
+  // re-attaches the layers' placed primitives by index.
+  type PairSpec = { proxy: string; layer: string; layerIndex: number; selfProxy?: string; allowance: number; skin: number; law?: string };
+  let pairKey = "", pairSpecs: PairSpec[] = [];
+  function pairSpecsFor(body: Body, layers: readonly PlacedLayer[], phase?: string): PairSpec[] {
+    // Only phases the table has rows for change a law; any other phase reads (and caches) as static.
+    if (phase !== undefined && !table.phases.includes(phase)) phase = undefined;
     const proxyIds = [...body.proxies.map(p => p.id), ...Object.keys(body.strands ?? {}).map(id => id)];
+    const key = proxyIds.join(",") + "\n" + body.proxies.map(p => p.id).join(",") + "\n" + layers.map(l => `${l.id}@${l.allowance}:${l.class ?? ""}`).join(",") + "\n" + (phase ?? "");
+    if (key === pairKey) return pairSpecs;
+    const out: PairSpec[] = [];
     for (const r of rules) for (const id of proxyIds) {
       if (!r.proxyRe.some(re => re.test(id))) continue;
-      if (r.selfLayer) { for (const p of body.proxies) if (p.id !== id && r.selfLayer.test(p.id)) out.push({ proxy: id, layer: `self:${p.id}`, selfProxy: p.id, allowance: r.allowance ?? 0, skin: r.skin ?? skin }); continue; }
-      for (const l of layers) if (r.layerRe.test(l.id)) out.push({ proxy: id, layer: l.id, prim: l.prim, allowance: r.allowance ?? l.allowance, skin: r.skin ?? skin });
+      if (r.selfLayer) {
+        for (const p of body.proxies) if (p.id !== id && r.selfLayer.test(p.id)) {
+          const law = r.allowance === "law" ? lawOf(proxyClass(id), proxyClass(p.id), phase) : undefined;
+          out.push({ proxy: id, layer: `self:${p.id}`, layerIndex: -1, selfProxy: p.id, allowance: law ? law.allowance : r.allowance as number | undefined ?? 0, skin: r.skin ?? skin, ...(law ? { law: law.name } : {}) });
+        }
+        continue;
+      }
+      layers.forEach((l, i) => {
+        if (!r.layerRe.test(l.id)) return;
+        const law = r.allowance === "law" ? lawOf(proxyClass(id), layerClass(l), phase) : undefined;
+        out.push({ proxy: id, layer: l.id, layerIndex: i, allowance: law ? law.allowance : r.allowance as number | undefined ?? l.allowance, skin: r.skin ?? skin, ...(law ? { law: law.name } : {}) });
+      });
     }
     // One entry per (proxy, layer): the first rule wins.
     const seen = new Set<string>();
-    return out.filter(p => { const k = p.proxy + "|" + p.layer; if (seen.has(k)) return false; seen.add(k); return true; });
+    pairSpecs = out.filter(p => { const k = p.proxy + "|" + p.layer; if (seen.has(k)) return false; seen.add(k); return true; });
+    pairKey = key;
+    return pairSpecs;
+  }
+  function pairsFor(body: Body, layers: readonly PlacedLayer[], phase?: string) {
+    return pairSpecsFor(body, layers, phase).map(p => p.layerIndex < 0
+      ? { proxy: p.proxy, layer: p.layer, selfProxy: p.selfProxy, allowance: p.allowance, skin: p.skin } as { proxy: string; layer: string; prim?: Prim; selfProxy?: string; allowance: number; skin: number }
+      : { proxy: p.proxy, layer: p.layer, prim: layers[p.layerIndex]!.prim, allowance: p.allowance, skin: p.skin });
   }
 
   /** Overlaps of every pair on a pose (joints + strand points). */
@@ -375,8 +427,10 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
     return "end";
   }
 
-  function step(frame: number, body: Body, layers: readonly PlacedLayer[]) {
-    const pairs = pairsFor(body, layers);
+  /** One frame. `phase` (the take's phase this frame: "transfer", "seated", ...) selects the law table's phase rows
+   *  (the bolster's in/out transient); omitted, every pair reads its static law, as before phases existed. */
+  function step(frame: number, body: Body, layers: readonly PlacedLayer[], o?: { readonly phase?: string }) {
+    const pairs = pairsFor(body, layers, o?.phase);
     const none = new Map<string, M3>();
     const raw = compose(body, none);
     const rawHits = measure(body, raw.joints, raw.strands, pairs);
@@ -441,6 +495,10 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
     log,
     /** Closed and open correction spans, judged: red = an authoring defect the gate reports. */
     report(): CorrectionSpan[] { return [...closed, ...[...spans.values()].map(judge)].sort((a, b) => b.maxRaw - a.maxRaw); },
-    reset() { applied = new Map(); spans.clear(); closed.length = 0; log.length = 0; },
+    /** The pair graph for a body and placed layers: every (proxy, layer) pair, its allowance and the law that set it. */
+    pairs(body: Body, layers: readonly PlacedLayer[], phase?: string): readonly { proxy: string; layer: string; allowance: number; law?: string }[] {
+      return pairSpecsFor(body, layers, phase).map(p => ({ proxy: p.proxy, layer: p.layer, allowance: p.allowance, ...(p.law ? { law: p.law } : {}) }));
+    },
+    reset() { applied = new Map(); spans.clear(); closed.length = 0; log.length = 0; pairKey = ""; pairSpecs = []; },
   };
 }

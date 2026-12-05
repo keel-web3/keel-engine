@@ -40,7 +40,7 @@
 // result is exact for every rendered vertex at a fraction of the cost.
 // Distances are metres in the bound's space times the transform's uniform scale.
 
-import { sdBox, sdCapsule } from "@keel-engine/core";
+import { dcbrt, dcos, dhypot, dsin, sdBox, sdCapsule } from "@keel-engine/core";
 
 export type V3 = readonly [number, number, number];
 /** Column-major 4x4 affine (the elements of a three.js style matrixWorld). */
@@ -96,7 +96,7 @@ export type Box6 = [number, number, number, number, number, number];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const crossV = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const normalize = (a: V3): V3 => {
-  const l = Math.hypot(a[0], a[1], a[2]);
+  const l = dhypot(a[0], a[1], a[2]);
   if (!(l > 0) || !Number.isFinite(l)) throw new RangeError("Contact layers need a finite nonzero direction");
   return [a[0] / l, a[1] / l, a[2] / l];
 };
@@ -146,7 +146,7 @@ export function hullFromPoints(points: ArrayLike<number>, { directions = KDOP26,
 export function capsuleFromPoints(points: ArrayLike<number>): CapsuleBound {
   const { center: c, half: h } = boxFromPoints(points);
   const axis = h[0] >= h[1] && h[0] >= h[2] ? 0 : h[1] >= h[2] ? 1 : 2;
-  const radius = Math.hypot(...h.filter((_, i) => i !== axis) as [number, number]);
+  const radius = dhypot(...h.filter((_, i) => i !== axis) as [number, number]);
   const a = [...c] as [number, number, number], b = [...c] as [number, number, number];
   const reach = Math.max(0, h[axis]! - radius);
   a[axis] -= reach; b[axis] += reach;
@@ -206,7 +206,7 @@ export function topSurfaceFromMesh(triangles: ArrayLike<number>, { up = [0, 1, 0
   for (let t = 0; t + 8 < triangles.length; t += 9) {
     const a: V3 = [triangles[t]!, triangles[t + 1]!, triangles[t + 2]!], b: V3 = [triangles[t + 3]!, triangles[t + 4]!, triangles[t + 5]!], c: V3 = [triangles[t + 6]!, triangles[t + 7]!, triangles[t + 8]!];
     const f = crossV([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
-    const fl = Math.hypot(...f);
+    const fl = dhypot(...f);
     if (!(fl > 1e-12)) continue;
     // Winding may be either way on generated parts: an upward face is any face whose normal is near +-up; take the top by height.
     if (Math.abs(dot(f, n)) / fl < minFacing) continue;
@@ -293,7 +293,7 @@ export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, c
     const e1: V3 = [tri[o + 3]! - tri[o]!, tri[o + 4]! - tri[o + 1]!, tri[o + 5]! - tri[o + 2]!];
     const e2: V3 = [tri[o + 6]! - tri[o]!, tri[o + 7]! - tri[o + 1]!, tri[o + 8]! - tri[o + 2]!];
     let f = crossV(e1, e2);
-    const l = Math.hypot(...f) || 1;
+    const l = dhypot(...f) || 1;
     f = [f[0] / l, f[1] / l, f[2] / l];
     if (outward) {
       const s = (outward[o]! + outward[o + 3]! + outward[o + 6]!) * f[0] + (outward[o + 1]! + outward[o + 4]! + outward[o + 7]!) * f[1] + (outward[o + 2]! + outward[o + 5]! + outward[o + 8]!) * f[2];
@@ -365,7 +365,7 @@ function rimDistance(b: ShellBound, list: Uint32Array, p: readonly number[]): nu
       const a = t * 9 + e * 3, c = t * 9 + ((e + 1) % 3) * 3;
       const ex = T[c]! - T[a]!, ey = T[c + 1]! - T[a + 1]!, ez = T[c + 2]! - T[a + 2]!, l2 = ex * ex + ey * ey + ez * ez || 1;
       const u = Math.max(0, Math.min(1, ((p[0]! - T[a]!) * ex + (p[1]! - T[a + 1]!) * ey + (p[2]! - T[a + 2]!) * ez) / l2));
-      const d = Math.hypot(p[0]! - T[a]! - ex * u, p[1]! - T[a + 1]! - ey * u, p[2]! - T[a + 2]! - ez * u);
+      const d = dhypot(p[0]! - T[a]! - ex * u, p[1]! - T[a + 1]! - ey * u, p[2]! - T[a + 2]! - ez * u);
       if (d < best) best = d;
     }
   }
@@ -410,7 +410,7 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         const t = list[k]!;
         const feature = closestOnTriangle(x, y, z, b.triangles, t * 9, scratch);
         const dx = x - scratch[0]!, dy = y - scratch[1]!, dz = z - scratch[2]!;
-        const d = Math.hypot(dx, dy, dz);
+        const d = dhypot(dx, dy, dz);
         // Ties (shared edges): prefer the face that says "inside", so a point under a crease is not missed.
         // Nearest to an open rim (a garment's hem or cuff, a cut-out piece's border): the face normal says nothing
         // about a point beyond the rim, so it is outside.
@@ -447,14 +447,14 @@ function parityInside(b: ShellBound, x: number, y: number, z: number, layer: num
     const ab: V3 = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
     if (!(l2 > 1e-12)) continue;
     const t = Math.max(0, Math.min(1, ((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / l2));
-    const d = Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t, z - a[2] - ab[2] * t);
+    const d = dhypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t, z - a[2] - ab[2] * t);
     if (d < bestD) { bestD = d; const l = Math.sqrt(l2); dir = [ab[0] / l, ab[1] / l, ab[2] / l]; }
   }
   const ref: V3 = Math.abs(dir[0]) < .8 ? [1, 0, 0] : [0, 0, 1];
   const u = normalize(crossV(dir, ref)), v = crossV(dir, u);
   let odd = 0;
   for (let k = 0; k < 4; k++) {
-    const th = .31 + k * Math.PI / 2, ct = Math.cos(th), st = Math.sin(th);
+    const th = .31 + k * Math.PI / 2, ct = dcos(th), st = dsin(th);
     // a slight tilt along the bone keeps rays off shared edges of rings
     const d: V3 = [u[0] * ct + v[0] * st + dir[0] * .013, u[1] * ct + v[1] * st + dir[1] * .013, u[2] * ct + v[2] * st + dir[2] * .013];
     if (rayCrossings(b, x, y, z, d, layer) & 1) odd++;
@@ -875,7 +875,7 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
       if (!f) {
         const m = matrixOf(id, t.transforms);
         const det = m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
-        f = { inv: invertAffine(m), scale: Math.cbrt(Math.abs(det)), box: worldBox(boundBox(boundOf(id)!), m) };
+        f = { inv: invertAffine(m), scale: dcbrt(Math.abs(det)), box: worldBox(boundBox(boundOf(id)!), m) };
         frames.set(id, f);
       }
       return f;
@@ -958,7 +958,7 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
             // In-plane position: remove the component along the surface normal.
             const x = q[0]! - up[0] * (q[0]! * up[0] + q[1]! * up[1] + q[2]! * up[2]), y = q[1]! - up[1] * (q[0]! * up[0] + q[1]! * up[1] + q[2]! * up[2]), z = q[2]! - up[2] * (q[0]! * up[0] + q[1]! * up[1] + q[2]! * up[2]);
             if (Number.isNaN(state.at[v * 3]!)) { state.at[v * 3] = x; state.at[v * 3 + 1] = y; state.at[v * 3 + 2] = z; state.since[v] = t.tick; continue; }
-            const drift = Math.hypot(x - state.at[v * 3]!, y - state.at[v * 3 + 1]!, z - state.at[v * 3 + 2]!) * f.scale;
+            const drift = dhypot(x - state.at[v * 3]!, y - state.at[v * 3 + 1]!, z - state.at[v * 3 + 2]!) * f.scale;
             if (drift > amberAt) mark(v, drift);
           }
         }
@@ -1153,7 +1153,7 @@ export function contactHeatRaster(report: ContactReport, { right = [1, 0, 0] as 
   for (let v = 0; v < n; v++) if (!report.vertexStatus[v]) { const [a, b] = proj([P[v * 3]!, P[v * 3 + 1]!, P[v * 3 + 2]!]); plot(a, b, CONTACT_COLORS.clear); }
   for (const o of outlines) for (let i = 1; i < o.points.length; i++) {
     const [a0, b0] = proj(o.points[i - 1]!), [a1, b1] = proj(o.points[i]!);
-    const steps = Math.max(1, Math.ceil(Math.hypot(a1 - a0, b1 - b0) / px));
+    const steps = Math.max(1, Math.ceil(dhypot(a1 - a0, b1 - b0) / px));
     for (let s = 0; s <= steps; s++) plot(a0 + (a1 - a0) * s / steps, b0 + (b1 - b0) * s / steps, o.color);
   }
   const maxDepth = Math.max(...report.cells.map(c => c.depth), 1e-6);
