@@ -58,6 +58,11 @@ export interface HairStyle {
   readonly frizz: number;
   /** the comb's direction: -1 forward (fringe), 0 natural fall, 1 swept straight back (slick) */
   readonly sweep: number;
+  /** §9 strands on layered clothing: where the hair lies in the garment stack. "none": over the outermost layer;
+   *  "under:<layer>[@region+region]" (the contact grammar, entity/contact parseTuck): under that layer and over the next
+   *  (inside an open jacket; tucked into the back collar; one side). Explicit or seeded; an option is seeded only after
+   *  its look gate and only where the outfit's openings allow it (the world compile rejects the rest). */
+  readonly tuck?: string;
   /** the saved film grooms (Her's ponytail, His buzz under the cap): rendered by the film's own groom code, unchanged */
   readonly legacy?: "her" | "him";
 }
@@ -87,13 +92,13 @@ export interface HairRecipe { readonly style: HairStyle; readonly beard: BeardSt
 export const HER_STYLE: HairStyle = {
   cut: "long", length: { top: 0.52, front: 0.47, sides: 0.5, back: 0.56 }, part: { kind: "centre", x: 0.006 }, texture: "wavy",
   curl: { radius: 0.01, pitch: 0.08 }, volume: 0.25, layering: 0.1, bangs: { kind: "none", length: 0 }, tie: "ponytail",
-  fade: { height: 0, length: 0 }, recession: 0, thinning: 0, density: 1, frizz: 0.15, sweep: 0.4, legacy: "her",
+  fade: { height: 0, length: 0 }, recession: 0, thinning: 0, density: 1, frizz: 0.15, sweep: 0.4, tuck: "none", legacy: "her",
 };
 /** His saved groom (bald under the cap: a few mm of stubble at the back and sides). */
 export const HIM_STYLE: HairStyle = {
   cut: "buzz", length: { top: 0.0045, front: 0.0045, sides: 0.0045, back: 0.0045 }, part: { kind: "none", x: 0 }, texture: "straight",
   curl: { radius: 0, pitch: 0 }, volume: 0, layering: 0, bangs: { kind: "none", length: 0 }, tie: "none",
-  fade: { height: 0, length: 0 }, recession: 0.85, thinning: 0, density: 1, frizz: 0, sweep: 0, legacy: "him",
+  fade: { height: 0, length: 0 }, recession: 0.85, thinning: 0, density: 1, frizz: 0, sweep: 0, tuck: "none", legacy: "him",
 };
 export const NO_BEARD: BeardStyle = { kind: "none", length: { chin: 0, cheek: 0, moustache: 0 }, density: 0, sideburns: 0, cheekLine: 0.3, neckline: 0.8 };
 /** His saved beard (full, trimmed square, ~2 cm at the chin, grey at the chin). */
@@ -191,6 +196,8 @@ function seedStyle(seed: unknown, frame: Frame, pins: Partial<HairStyle>): HairS
     density: pins.density ?? s("density").between(0.82, 1.18),
     frizz: pins.frizz ?? s("frizz").between(0.02, texture === "straight" ? 0.3 : 0.6),
     sweep: pins.sweep ?? (cut === "slick-back" ? 1 : cut === "quiff" ? 0.7 : s("sweep").between(-0.2, 0.6)),
+    // (seeded variety joins option by option as each passes its look gate: none yet, so no stream is drawn)
+    tuck: pins.tuck ?? "none",
   };
 }
 
