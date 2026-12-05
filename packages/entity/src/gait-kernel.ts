@@ -278,6 +278,8 @@ export interface GaitArm {
 }
 export interface WalkSample {
   time: number; phase: number; weight: number;
+  /** How far the arms have left their standing pose (0..1): blend the host's hand targets by it. */
+  armWeight: number;
   step: number; stepFraction: number; active: GaitSide;
   /** roll: + raises the LEFT hip (a hip's height changes by its x times roll). */
   pelvis: { x: number; z: number; drop: number; yaw: number; roll: number };
@@ -371,11 +373,14 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   }
   // Thorax counter-rotates (right shoulder forward when the left leg leads), head stays on the path.
   const thoraxYaw = -style.thoraxYaw * weight * rightLead;
-  // Arms: opposite the same-side leg, lagging the legs slightly; outside the hips.
+  // Arms: opposite the same-side leg, lagging the legs slightly; outside the hips. They keep
+  // swinging through the last full step and return to the standing pose during the closing step
+  // and settle, so an arm never travels forward with its own leg on the way into the stop.
+  const armWeight = smooth(Math.max(0, Math.min(phi / .9, (n + SETTLE - phi) / (1 + SETTLE))));
   const armWave = -Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - .08));
   const arms = {} as Record<GaitSide, GaitArm>;
   for (const side of SIDES) {
-    const a = clamp(style.arm * weight * (side === "right" ? armWave : -armWave), -1, 1);
+    const a = clamp(style.arm * armWeight * (side === "right" ? armWave : -armWave), -1, 1);
     const out = body.hipHalfWidth + (plan.running ? .055 : .065);
     const fore = a > 0 ? .15 * a : .11 * a;
     const rise = plan.running ? .17 + .05 * Math.abs(a) : .035 * a * a + .012 * a;
@@ -385,7 +390,7 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
     };
   }
   return {
-    time: clamp(timeFraction, 0, 1) * plan.duration, phase: phi, weight, step, stepFraction, active,
+    time: clamp(timeFraction, 0, 1) * plan.duration, phase: phi, weight, armWeight, step, stepFraction, active,
     pelvis: { x: sway, z: s, drop, yaw, roll }, thorax: { yaw: thoraxYaw, lean: style.lean * smooth(Math.max(0, Math.min(phi, n - phi))) },
     head: { yaw: 0, pitch: 0 }, feet, arms,
     speed: plan.distance > 0 ? (pelvisDistance(plan, timeFraction + 1e-3) - pelvisDistance(plan, timeFraction - 1e-3)) / (2e-3 * plan.duration) : 0,
