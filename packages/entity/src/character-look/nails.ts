@@ -46,7 +46,7 @@ export function nailTip(shape: NailShape, length: number): { back: number; width
 export function nailEdge(shape: NailShape, length: number, plateHalf: number): { back: number; width: (u: number) => number } {
   switch (shape) {
     case "square": return { back: 0.0004 + length * 0.25, width: (u) => 1 - 0.1 * u ** 6 };
-    case "squoval": return { back: 0.0012 + length * 0.3, width: (u) => Math.sqrt(Math.max(0, 1 - 0.78 * u ** 3)) };
+    case "squoval": return { back: 0.0014 + length * 0.3, width: (u) => Math.sqrt(Math.max(0, 1 - 0.92 * u ** 2.4)) };   // (soft corners that read against square's at 128 px)
     case "round": return { back: plateHalf * 0.8, width: (u) => Math.sqrt(Math.max(0, 1 - u * u)) };
     case "oval": return { back: plateHalf * 0.8 + length * 0.35, width: (u) => Math.sqrt(Math.max(0, 1 - u * u)) };
     case "almond": return { back: plateHalf * 0.55 + length * 0.35, width: (u) => Math.max(0, 1 - u * u) ** 0.7 };
