@@ -25,7 +25,9 @@
     "./seat-fit": "./src/seat-fit.ts",
     "./idles": "./src/idles.ts",
     "./locomotion": "./src/locomotion.ts",
-    "./locomotion-review": "./src/locomotion-review.ts"
+    "./locomotion-review": "./src/locomotion-review.ts",
+    "./parametric-body": "./src/parametric-body.ts",
+    "./body-recipe": "./src/body-recipe.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
