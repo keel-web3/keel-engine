@@ -80,6 +80,10 @@ export interface GaitStyle {
   /** Arm swing as a fraction of full; elbow bend (rad) the host may use. */
   readonly arm: number;
   readonly elbow: number;
+  /** Where the arm swing peaks, in steps after the opposite foot lands (default .08, a slight lag).
+   *  A run's swing foot passes the stance foot early in the step (short stance, then flight), so its
+   *  arms peak ahead of the landing to stay opposite the legs through the whole stride. */
+  readonly armLag?: number;
 }
 
 export const HUMAN_WALK: Readonly<GaitStyle> = {
@@ -88,7 +92,7 @@ export const HUMAN_WALK: Readonly<GaitStyle> = {
 };
 export const HUMAN_RUN: Readonly<GaitStyle> = {
   stepPerReach: 1.3, maxStepPerReach: 1.6, referenceSpeed: 3, pelvisYaw: .10, thoraxYaw: .13, sway: .01, crouch: .045, lean: .14,
-  clearance: .13, toeOff: .62, heelStrike: .10, swingHeel: 1.6, accel: .6, tail: .22, list: .03, arm: 1, elbow: 1.35,
+  clearance: .13, toeOff: .62, heelStrike: .10, swingHeel: 1.6, accel: .6, tail: .22, list: .03, arm: 1, elbow: 1.35, armLag: -.12,
 };
 
 export interface WalkPlan {
@@ -405,11 +409,11 @@ export function sampleWalk(plan: WalkPlan, timeFraction: number): WalkSample {
   }
   // Thorax counter-rotates (right shoulder forward when the left leg leads), head stays on the path.
   const thoraxYaw = -style.thoraxYaw * weight * rightLead;
-  // Arms: opposite the same-side leg, lagging the legs slightly; outside the hips. They keep
+  // Arms: opposite the same-side leg (a walk's lag slightly, a run's lead; style.armLag); outside the hips. They keep
   // swinging through the last full step and return to the standing pose during the closing step
   // and settle, so an arm never travels forward with its own leg on the way into the stop.
   const armWeight = smooth(Math.max(0, Math.min(phi / .9, (n + SETTLE - phi) / (1 + SETTLE))));
-  const armWave = -Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - .08));
+  const armWave = -Math.cos(Math.PI * (phi - (rightFirst ? 1 : 2) - (style.armLag ?? .08)));
   const arms = {} as Record<GaitSide, GaitArm>;
   for (const side of SIDES) {
     const a = clamp(style.arm * armWeight * (side === "right" ? armWave : -armWave), -1, 1);

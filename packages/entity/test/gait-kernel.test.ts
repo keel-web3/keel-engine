@@ -115,6 +115,27 @@ test("arms swing opposite the same-side leg, the hand passes outside the hips", 
   }
 });
 
+test("walking and running, the leading hand is the one opposite the leading foot through the whole stride", () => {
+  // A run's stance is short, so its swing foot passes the stance foot early in the step: the arms must
+  // cross with the feet, not half a stride-phase later (a same-side arm and leg forward together).
+  for (const [plan, label] of [
+    [planWalk({ distance: 6, speed: 1.25, body, rest }), "walk"],
+    [planWalk({ distance: 6, speed: 3, body, rest, running: true }), "run"],
+    [planWalk({ distance: 3.3, body, rest, running: true }), "short run"],
+  ] as const) {
+    let strides = 0, opposed = 0;
+    for (const g of run(plan, 1500)) {
+      if (g.armWeight < .99) continue;
+      const feet = g.feet.right.z - g.feet.left.z - (rest.right[1] - rest.left[1]);
+      if (Math.abs(feet) < .14) continue;
+      strides++;
+      if (feet * (g.arms.left.hand[2] - g.arms.right.hand[2]) > 0) opposed++;
+    }
+    assert.ok(strides > 100, `${label} strides ${strides}`);
+    assert.ok(opposed / strides > .95, `${label} opposed ${opposed}/${strides}`);
+  }
+});
+
 test("the pelvis levels a contrapposto rest pose and lists the stance hip up; alternate steps ride level", () => {
   // A standing pose on the right leg: the free left leg is longer than its hip height needs.
   const leaning: GaitBody = { ...body, reach: { right: .823, left: .845 } };
