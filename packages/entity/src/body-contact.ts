@@ -221,8 +221,9 @@ export function seatFromTriangles(triangles: ArrayLike<number>, s: SeatSelection
   const upholstery = up.length ? topSurfaceFromMesh(up, { up: [0, 1, 0], cell, depth: s.cushionDepth ?? .10 }) : undefined;
   // The seat back is a solid, not a foam skin: a torso buried right through the front face (critic, c1 transfer) must
   // still read as inside, at its real depth. Faces point away from the back's own mid-line (per height band, so a
-  // reclined back works). For a closed back mesh the nearest face decides inside/outside, so the shell only needs half
-  // the back's thickness (10 cm covers a 20 cm back); a larger value makes every query scan far more triangles.
+  // reclined back works). For a closed back mesh the nearest face decides inside/outside, so the shell needs half the
+  // back's thickness: 20 cm covers a 40 cm bucket (SKYWAY's head sat 10+ cm deep, exactly at a 10 cm cap, and read
+  // clean past it). Larger values make each query scan more triangles.
   let backBound: ShellBound | undefined;
   if (back.length) {
     const bands = 8, lo = new Array<number>(bands).fill(Infinity), hi = new Array<number>(bands).fill(-Infinity);
@@ -233,7 +234,7 @@ export function seatFromTriangles(triangles: ArrayLike<number>, s: SeatSelection
     const axis: V3[] = [];
     for (let k = 0; k < bands; k++) if (Number.isFinite(lo[k]!)) axis.push([s.seatX, bY0 + (k + .5) / bands * (bY1 - bY0), (lo[k]! + hi[k]!) / 2]);
     if (axis.length === 1) axis.push([axis[0]![0], axis[0]![1] + .1, axis[0]![2]]);
-    backBound = shellFromMesh(back, { thickness: s.backThickness ?? .10, cell: .04, outward: outwardFromAxis(back, axis) });
+    backBound = shellFromMesh(back, { thickness: s.backThickness ?? .20, cell: .04, outward: outwardFromAxis(back, axis) });
   }
   return {
     upholstery, back: backBound, triangles: { upholstery: Float32Array.from(up), back: Float32Array.from(back) },
