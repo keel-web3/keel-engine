@@ -389,7 +389,8 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
       for (const h of hits) {
         const key = h.pair.proxy + "|" + h.pair.layer, was = lastDepth.get(key);
         // A limb push that did not remove at least half the overlap is blocked by its held end: escalate to the root.
-        if (was !== undefined && via.get(key) === "limb-ik" && h.depth > was * .5) escalated.add(key);
+        // Never for a self layer: moving what the limb hangs from moves that layer too (an arm in the ribs stays limb IK).
+        if (was !== undefined && via.get(key) === "limb-ik" && h.depth > was * .5 && !h.pair.layer.startsWith("self:")) escalated.add(key);
         const escalate = escalated.has(key);
         via.set(key, push(body, h, h.depth + h.pair.skin, target, escalate));
         lastDepth.set(key, h.depth);
