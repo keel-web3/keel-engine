@@ -13,7 +13,8 @@
     "./joints": "./src/joints.ts",
     "./authored-motion": "./src/authored-motion.ts",
     "./motion-inspect": "./src/motion-inspect.ts",
-    "./motion-inspect-png": "./src/motion-inspect-png.ts"
+    "./motion-inspect-png": "./src/motion-inspect-png.ts",
+    "./contact-layers": "./src/contact-layers.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
