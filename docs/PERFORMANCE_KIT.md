@@ -59,6 +59,23 @@ Behaviour:
 
 Tolerances per action: frame 15 mm, turn 0.35 rad, fingertips 4 mm in and 12 mm off. Tests: `packages/entity/test/affordance-actions.test.ts` (rod, thick handle, out of reach, a misdeclared frame, a turning wheel, override layering, every rule parsing).
 
+## 2b. Toss: hold a prop, then let it go with a throw
+
+`@keel-engine/entity/prop-toss`. One generic action for anything a hand lets go of: a cigarette butt, a dropped weapon, a
+thrown can. Only the preset and the release differ.
+
+- `tossProp({ p, dir, carry?, floor }, { preset, prop, body, objects })` returns `at(t)`: held until `preset.release`
+  (the wrist flick), then the free prop's position, velocity, spin, phase (`air`, `bounce`, `skid`, `rest`) and ember glow.
+  It lands on the floor (a height or a heightfield), bounces once, skids and stays at `restP`.
+- The motion model is the SKYWAY film's flick (`flick.ts butt()`), generalised. With the `flick` preset it reproduces the
+  film's butt to 2e-13 m (SKYWAY `skyway/src/prop-toss.test.ts`), so the website's toss is the film's motion.
+- Ember: `max(min, e^(-hit/tau))` on the floor, optionally out over a few seconds (`outAfter`, `outTau`).
+- Gate: `rules` = `floor BELOW prop.<prop>`, `prop.<prop> NOT_INSIDE <body>`, `prop.<prop> NOT_INSIDE <object>`; and
+  `tossClearance(toss, { car, body })` sweeps the path against signed distances and reports the first pass-through.
+- Tests: `packages/entity/test/prop-toss.test.ts` (short arc, never under the floor, stays put, the ember goes out, a
+  heightfield, a throw into the car fails and the throw away passes, rules parse).
+- SKYWAY's first user: `skyway/src/cig-toss.ts`, Her and Him toss the cigarette before boarding.
+
 ## 3. A new car or scene in ten lines
 
 ```ts
