@@ -121,3 +121,44 @@ export const CONTACT_INSTANCE = named("keel/contact-instance", struct({
 
 export type ContactTypeRecord = Infer<typeof CONTACT_TYPE>;
 export type ContactInstanceRecord = Infer<typeof CONTACT_INSTANCE>;
+
+/* ------------------------------------------------------------------ collision events (keel/collision-report@1) */
+// The swept collision checker's output (pairing/recipes/COLLISION-CONTRACT.md §5): field order IS the serialisation
+// order. Lengths on the 0.1 mm grid (the checker rounds before encoding), points at 10 µm, ticks at 120 Hz.
+
+/** A depth or gap, m, 0.1 mm, -4..4 m. */
+export const collisionLength = fixed(-4, 4, 0.0001);
+/** A world point component, 10 µm, ±1 km. */
+export const collisionCoord = fixed(-1000, 1000, 0.00001);
+const P3 = tuple([collisionCoord, collisionCoord, collisionCoord]);
+const TIER = enumOf(["hero", "mid", "far"]);
+export const COLLISION_SIDE = struct({ object: string(), layer: string(), proxy: string(), covers: array(string()), class: string() });
+export const COLLISION_RULE = union("kind", {
+  table: struct({ table: string(), row: string(), at: string() }),
+  override: struct({ id: string(), at: string() }),
+  obligation: struct({ id: string(), at: string() }),
+});
+export const COLLISION_EVENT = named("keel/collision-event", struct({
+  kind: enumOf(["tunnel", "penetration", "missed-contact", "over-compression"]),
+  tier: TIER,
+  pin: optional(string()),
+  a: COLLISION_SIDE,
+  b: COLLISION_SIDE,
+  ticks: tuple([varuint(), varuint()]),
+  worst: struct({ tick: varuint(), value: collisionLength, point: P3 }),
+  limit: collisionLength,
+  behaviour: enumOf(["solid", "soft", "ignore"]),
+  rule: COLLISION_RULE,
+  action: optional(struct({ id: string(), at: string() })),
+  sweep: optional(struct({ from: varuint(), to: varuint(), toi: fixed(0, 1, 0.0001) })),
+}), { doc: "One collision event: the pair, kind, tier, tick span, worst value, the rule it broke, the action that owns it." });
+export const COLLISION_REPORT = named("keel/collision-report", struct({
+  schema: string(),
+  contactHash: string(),
+  take: string(),
+  hz: varuint(),
+  tiersRun: array(TIER),
+  events: array(COLLISION_EVENT),
+}), { doc: "The swept collision checker's report for one take: deterministic bytes (hash = sha256 of these)." });
+export type CollisionEventRecord = Infer<typeof COLLISION_EVENT>;
+export type CollisionReportRecord = Infer<typeof COLLISION_REPORT>;
