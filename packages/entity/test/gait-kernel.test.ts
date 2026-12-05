@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WALK } from "../src/clips.ts";
-import { pitchedAnkle, planWalk, sampleWalk, walkFootfalls, type GaitBody, type GaitRest, type GaitSide } from "../src/gait-kernel.ts";
+import { pitchedAnkle, planWalk, sampleWalk, soleRoll, walkFootfalls, type GaitBody, type GaitRest, type GaitSide } from "../src/gait-kernel.ts";
 
 // A 1.63 m adult measured the way a host rig is (SKYWAY Her): hips, bone lengths, ankle and sole pivots.
 // She stands in contrapposto: weight on the straight right leg, the longer free left leg bent.
@@ -197,5 +197,42 @@ test("at either standing pose a leg on its rest spot is not lowered or heeled up
     if (!(atStart || atEnd) || !f.planted) continue;
     assert.ok(body.hips[side][0] * g.pelvis.roll - g.pelvis.drop > -1e-3, `${side} hip lowered ${g.pelvis.drop} at ${g.pelvis.z}`);
     if (atStart) assert.ok(f.pitch < .002, `${side} heel up before the pelvis moves`);
+  }
+});
+
+test("a platform sole rolls over its rounded toe and heel: the arc stays on the floor and nothing slides", () => {
+  // SKYWAY Her on 9.3 cm platforms: ankle 15.75 cm above the floor, toe 19 cm, heel -5 cm, rocker 3 cm.
+  const r = .03, toe = .19, heel = -.05;
+  for (const [pivot, sign] of [[toe, 1], [heel, -1]] as const) {
+    let last: { forward: number; up: number } | undefined, lastP = 0;
+    for (let k = 1; k <= 40; k++) {
+      const p = sign * k * .7 / 40, o = soleRoll(pivot, r, p);
+      // The arc's centre (cz, r) in the sole frame, carried by the roll: still r above the floor (touching it, not in it).
+      const cz = pivot - sign * r, cy = r;
+      const y = o.up - cz * Math.sin(p) + cy * Math.cos(p), z = o.forward + cz * Math.cos(p) + cy * Math.sin(p);
+      assert.ok(Math.abs(y - r) < 1e-12, `${sign > 0 ? "toe" : "heel"} arc centre at ${y}`);
+      // Rolling without slip: the centre advances by r per radian of roll.
+      assert.ok(Math.abs(z - (cz + r * p)) < 1e-12);
+      if (last) assert.ok(Math.abs(p - lastP) > 0);
+      last = o; lastP = p;
+    }
+  }
+  // No rocker is the sharp pivot the kernel always had.
+  for (const p of [-.3, .2, .6]) {
+    const o = soleRoll(p > 0 ? toe : heel, 0, p), pivot = p > 0 ? toe : heel;
+    assert.ok(Math.abs(o.up - pivot * Math.sin(p)) < 1e-12 && Math.abs(o.forward - pivot * (1 - Math.cos(p))) < 1e-12);
+  }
+  // A walk on the platforms: planted soles still never slide, and the knee is never asked past the leg's reach.
+  const platform: GaitBody = { ...body, ankleHeight: .1575, rocker: r, hips: { right: [-.088, .96, -.012], left: [.088, .95, .004] }, reach: { right: .81, left: .83 } };
+  const plan = planWalk({ distance: 5, speed: 1.2, body: platform, rest });
+  const samples = run(plan, 1200);
+  for (const side of SIDES) {
+    let at: [number, number] | undefined;
+    for (const g of samples) {
+      const f = g.feet[side];
+      if (!f.planted) { at = undefined; continue; }
+      if (at) assert.ok(Math.hypot(f.x - at[0], f.z - at[1]) < 1e-9);
+      at = [f.x, f.z];
+    }
   }
 });

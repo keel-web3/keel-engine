@@ -42,6 +42,9 @@ export interface GaitBody {
   /** Sole pivots, metres ahead of (+) / behind (-) the point under the ankle. */
   readonly toe: number;
   readonly heel: number;
+  /** Radius of a rigid sole's rounded toe and heel (m; a platform boot's rocker). The foot then rolls over that arc
+   *  instead of pivoting on a sharp toe tip / heel edge (default 0: the pivots above). */
+  readonly rocker?: number;
   /** Half width of the hips/thighs at hand height: the swinging hand stays outside it. */
   readonly hipHalfWidth: number;
   /** Ankle-to-ankle width while walking (centre to centre). Default .10. */
@@ -237,7 +240,9 @@ export function planWalk(o: PlanOptions): WalkPlan {
   const even = (mid("right") + mid("left")) / 2;
   const midDrop = { right: even, left: even };
   const ahead = (1 - plan.lead) * step;
-  const strikeAnkle = body.ankleHeight - body.heel * Math.sin(style.heelStrike);
+  // (A rocker sole lifts the struck heel's ankle by its arc: the rolled pose. Without one, the original estimate.)
+  const strikeAnkle = body.rocker ? pitchedAnkle(body, { x: 0, y: 0, z: 0, pitch: -style.heelStrike })[1]
+    : body.ankleHeight - body.heel * Math.sin(style.heelStrike);
   const bobFor = (side: GaitSide) => {
     if (running) return .055;
     const across = Math.abs(body.hips[side][0]) - width;
@@ -325,12 +330,25 @@ export interface WalkSample {
   speed: number;
 }
 
+/**
+ * Where the sole's origin (the point under the ankle, flat) goes when the rigid sole is pitched by `pitch` (+ heel up,
+ * rolling over the toe; - toe up, over the heel): forward / up offsets in the foot's own frame. `pivot` is the toe tip
+ * or heel edge (m ahead / behind the origin) and `rocker` the radius of the rounded toe / heel. The sole rolls without
+ * slipping over that arc: the arc's centre moves on by rocker * pitch and stays rocker above the floor, so the sole
+ * never sinks into the floor. rocker 0 is a pivot on the sharp tip / edge.
+ */
+export function soleRoll(pivot: number, rocker: number, pitch: number): { forward: number; up: number } {
+  const r = Math.max(0, Math.min(rocker, Math.abs(pivot))), p = pitch;
+  const cz = pivot - Math.sign(pivot) * r;
+  return { forward: cz + r * p - cz * Math.cos(p) - r * Math.sin(p), up: r + cz * Math.sin(p) - r * Math.cos(p) };
+}
+
 /** Ankle position of a sole pitched about its toe or heel (path frame, foot pointing +z). */
 export function pitchedAnkle(body: GaitBody, foot: { x: number; y: number; z: number; pitch: number }) {
-  const p = foot.pitch, pivot = p > 0 ? body.toe : body.heel, a = body.ankleHeight;
-  // Rotation about the lateral axis through the pivot: heel up (p > 0) tips +z down.
-  const oy = pivot * Math.sin(p), oz = pivot * (1 - Math.cos(p));
-  return [foot.x, foot.y + oy + a * Math.cos(p), foot.z + oz + a * Math.sin(p)] as const;
+  const p = foot.pitch, a = body.ankleHeight;
+  // Rotation about the lateral axis: heel up (p > 0) tips +z down; the sole rolls over its toe or heel.
+  const o = soleRoll(p > 0 ? body.toe : body.heel, body.rocker ?? 0, p);
+  return [foot.x, foot.y + o.up + a * Math.cos(p), foot.z + o.forward + a * Math.sin(p)] as const;
 }
 
 function footAt(plan: WalkPlan, side: GaitSide, phi: number): GaitFoot {
