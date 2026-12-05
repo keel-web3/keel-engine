@@ -317,3 +317,34 @@ test("NO_SLIDE: a planted sole that skates is red with how far; a heel-to-toe ro
   layers.check({ tick: 9, transforms: { car: car(.4) }, body: sole(.6, .05) });
   assert.equal(layers.check({ tick: 10, transforms: { car: car(.4) }, body: sole(.7) }).hits.length, 0);
 });
+
+test("a single-sided open panel has no inside past its rim: a foot over a sill's top edge and a head under a lifted door edge are outside", () => {
+  // Sill side panel: the plane x = .90 from y .10 to .40, facing +x (outside the car). Single-sided, open at the top.
+  const tris: number[] = [];
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) {
+    const z0 = -.5 + i * .1, z1 = z0 + .1, y0 = .10 + j * .05, y1 = y0 + .05;
+    tris.push(.9, y0, z0, .9, y1, z0, .9, y1, z1, .9, y0, z0, .9, y1, z1, .9, y0, z1);
+  }
+  const outward = new Float32Array(tris.length); for (let i = 0; i < outward.length; i += 3) outward[i] = 1;
+  const shell = shellFromMesh(tris, { thickness: .03, outward }), old = shellFromMesh(tris, { thickness: .03, outward, openRims: "face-sign" });
+  // 1.5 cm above the top edge and 1 cm inboard (the boot crossing the sill: Her x Wedge board tick 316).
+  assert.ok(old.kind === "shell" && boundDistance(old, .89, .415, 0) < 0, "face sign: read as inside (the 2.9 cm ceiling)");
+  assert.ok(boundDistance(shell, .89, .415, 0) > 0, "past the rim: outside");
+  // Behind the panel face, below the rim: still inside the 3 cm skin.
+  assert.ok(boundDistance(shell, .885, .30, 0) < -.01, "behind the face: inside");
+});
+
+test("an open panel's skin ends at its rim: just under the top edge and inboard, the depth is the way out past the rim", () => {
+  const tris: number[] = [];
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) {
+    const z0 = -.5 + i * .1, z1 = z0 + .1, y0 = .10 + j * .05, y1 = y0 + .05;
+    tris.push(.9, y0, z0, .9, y1, z0, .9, y1, z1, .9, y0, z0, .9, y1, z1, .9, y0, z1);
+  }
+  const outward = new Float32Array(tris.length); for (let i = 0; i < outward.length; i += 3) outward[i] = 1;
+  const shell = shellFromMesh(tris, { thickness: .03, outward });
+  // Sole 4 mm under the top edge (y .40), 2.9 cm inboard: 4 mm deep, not 2.9 cm (Her x Wedge board tick 316).
+  const d = boundDistance(shell, .871, .396, 0);
+  assert.ok(d < -.003 && d > -.006, `depth ${d}`);
+  // Mid-panel, 2 cm behind the face: the full 2 cm.
+  assert.ok(Math.abs(boundDistance(shell, .88, .25, 0) + .02) < 1e-3);
+});

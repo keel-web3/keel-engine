@@ -253,6 +253,12 @@ export function bottomSurfaceFromMesh(triangles: ArrayLike<number>, o: { down?: 
  * faces whose winding disagrees with the renderer's normals.
  */
 /**
+ * Rim flags for an open mesh (see ShellBound.rims). shellFromMesh uses them by default (`openRims: "outside"`): a skin
+ * has no inside past its own border. Generated car panels are single-sided and open (a sill's top edge, a door's
+ * lower edge): a foot over the sill or a head under a lifted door read up to the full thickness "inside" from the
+ * rim face's normal. `openRims: "face-sign"` keeps the old reading.
+ */
+/**
  * Rim flags for an open mesh (see ShellBound.rims). Vertices are welded by position (0.01 mm), so split UV seams
  * do not count as rims.
  */
@@ -274,7 +280,7 @@ export function meshRims(triangles: ArrayLike<number>): Uint8Array {
   return out;
 }
 
-export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims, groups, confirm }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside"; groups?: readonly number[]; confirm?: { axis: readonly V3[] } } = {}): ShellBound {
+export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims = "outside", groups, confirm }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside" | "face-sign"; groups?: readonly number[]; confirm?: { axis: readonly V3[] } } = {}): ShellBound {
   // The detector's grid cells are 1 cm by default (diagonal 1.7 cm): index far enough that a skipped cell is provably clear.
   const reach = Math.max(reachIn ?? thickness + .025, thickness);
   const count = Math.floor(triangles.length / 9);
@@ -349,7 +355,22 @@ function closestOnTriangle(px: number, py: number, pz: number, t: Float32Array, 
   return set(ax + abx * v + acx * w, ay + aby * v + acy * w, az + abz * v + acz * w, -1);
 }
 
-const scratch = [0, 0, 0];
+const scratch = [0, 0, 0], foot = [0, 0, 0];
+/** Distance from a point on the surface to the nearest open-rim edge among these triangles. */
+function rimDistance(b: ShellBound, list: Uint32Array, p: readonly number[]): number {
+  const T = b.triangles; let best = Infinity;
+  for (let k = 0; k < list.length; k++) {
+    const t = list[k]!, m = b.rims![t]! & 7; if (!m) continue;
+    for (let e = 0; e < 3; e++) if (m & (1 << e)) {
+      const a = t * 9 + e * 3, c = t * 9 + ((e + 1) % 3) * 3;
+      const ex = T[c]! - T[a]!, ey = T[c + 1]! - T[a + 1]!, ez = T[c + 2]! - T[a + 2]!, l2 = ex * ex + ey * ey + ez * ez || 1;
+      const u = Math.max(0, Math.min(1, ((p[0]! - T[a]!) * ex + (p[1]! - T[a + 1]!) * ey + (p[2]! - T[a + 2]!) * ez) / l2));
+      const d = Math.hypot(p[0]! - T[a]! - ex * u, p[1]! - T[a + 1]! - ey * u, p[2]! - T[a + 2]! - ez * u);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
 let layerBest = new Float64Array(16), layerSign = new Int8Array(16);
 /**
  * Signed distance of a local point to a bound: negative inside (by how much), positive outside.
@@ -395,7 +416,7 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         // about a point beyond the rim, so it is outside.
         const onRim = b.rims !== undefined && feature >= 0 && (b.rims[t]! & (1 << feature)) !== 0;
         const s = onRim ? 1 : dx * b.normals[t * 3]! + dy * b.normals[t * 3 + 1]! + dz * b.normals[t * 3 + 2]!;
-        if (d < best - 1e-7 || (Math.abs(d - best) <= 1e-7 && s < 0)) { best = d; sign = s < 0 ? -1 : 1; }
+        if (d < best - 1e-7 || (Math.abs(d - best) <= 1e-7 && s < 0)) { best = d; sign = s < 0 ? -1 : 1; foot[0] = scratch[0]!; foot[1] = scratch[1]!; foot[2] = scratch[2]!; }
         if (lBest) { const g = b.layer![t]!; if (d < lBest[g]! - 1e-7 || (Math.abs(d - lBest[g]!) <= 1e-7 && s < 0)) { lBest[g] = d; lSign![g] = s < 0 ? -1 : 1; } }
       }
       if (lBest) {
@@ -405,7 +426,12 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         if (deep >= 0) return -deep;
         return Math.min(best, b.reach);
       }
-      if (sign < 0 && best <= b.thickness && (!b.confirm || parityInside(b, x, y, z, -1))) return -best;
+      if (sign < 0 && best <= b.thickness && (!b.confirm || parityInside(b, x, y, z, -1))) {
+        // An open panel's skin is a slab behind the face that ends at the panel's rim: the way out may be sideways past
+        // the rim (a sole 4 mm under a sill's top edge, 3 cm inboard of the outer panel, is 4 mm in, not 3 cm).
+        if (b.rims) { const r = rimDistance(b, list, foot); if (r < best) return -Math.max(r, 1e-4); }
+        return -best;
+      }
       return Math.min(best, b.reach);
     }
   }
