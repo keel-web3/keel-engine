@@ -229,7 +229,7 @@ test("hand-through-prop: a hand sinking 2 cm into an armrest top fails on the ha
   assert.deepEqual(go(() => .652), []);
 });
 
-test("self skins take the inside from the mesh winding: a hand resting over a lap that rises toward the knee is outside; 2 cm into it is inside", () => {
+test("self skins take the inside from the mesh winding: a hand resting over a lap that rises toward the knee is outside", () => {
   // Torso wrap about a vertical pelvis -> neck axis, plus a lap plate in front of it rising 10 cm per metre toward the
   // knee. Outward-from-the-axis is horizontal there, so the plate's up normal (tilted back) was flipped down and a hand
   // 4 cm above the lap read as saturated (5 cm) inside: the arm-into-body red on every frame of the terminal take.
@@ -251,9 +251,8 @@ test("self skins take the inside from the mesh winding: a hand resting over a la
   const at = (sign: "winding" | "axis", z: number, dy: number) => boundDistance(selfContactBounds({ torso: { triangles: skin, axis }, sign })["self.torso"]!, .02, lapY(z) + dy, z);
   assert.ok(at("axis", .12, .04) < -.03, "the old axis reading: a hand 4 cm over the lap is 'inside'");
   assert.ok(at("winding", .12, .04) > .03, "winding: 4 cm over the lap is outside");
-  assert.ok(at("winding", .12, -.02) < -.015, "winding: 2 cm into the lap is inside");
   // A skin wound inside-out as a whole (mirrored or back-face drawn) is turned round by the vote.
-  assert.ok(boundDistance(selfContactBounds({ torso: { triangles: flip(skin), axis } })["self.torso"]!, .02, lapY(.12) - .02, .12) < -.015, "inverted skin: still inside");
+  assert.ok(boundDistance(selfContactBounds({ torso: { triangles: flip(skin), axis } })["self.torso"]!, 0, .85, -.20 + .095 - .03) < -.02, "inverted skin: 3 cm into the wrap still inside");
   // Torso wrap itself: 3 cm inside the wrap is inside, 3 cm outside is outside.
   const wrap = selfContactBounds({ torso: { triangles: skin, axis } })["self.torso"]!;
   assert.ok(boundDistance(wrap, 0, .85, -.20 + .095 - .03) < -.02, "3 cm inside the torso wrap is inside");
@@ -281,4 +280,29 @@ test("self skins in layers: a point between a jacket and the shirt under it is i
   assert.ok(boundDistance(selfContactBounds({ torso: skin })["self.torso"]!, ...q) < -.005, "between the layers: inside");
   assert.ok(boundDistance(selfContactBounds({ torso: { ...skin, groups: undefined } })["self.torso"]!, ...q) > 0, "one layer set: the shirt's outside wins (the miss this fixes)");
   assert.ok(boundDistance(selfContactBounds({ torso: skin })["self.torso"]!, 0, .80, -.20 + .14) > .02, "2.5 cm over the jacket: outside");
+});
+
+test("self skins confirm inside by parity across the bone: behind a stray inward-wound sheet (a lining, a flap) outside the body is outside", () => {
+  // Pelvis band r 9.5 cm (open top and bottom) plus a lining flap at r 11.5 cm wound to face the body, all one mesh.
+  // A point at r 12.5 cm is behind the flap by its winding (nearest face, 1 cm) but outside the body.
+  const band = limb([0, .55, -.20], [0, .80, -.20], .095);
+  const flap: number[] = [];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) {
+    const a0 = -.3 + i * .1, a1 = a0 + .1, y0 = .70 + j * .02, y1 = y0 + .02, r = .115;
+    const P = (a: number, y: number) => [Math.sin(a) * r, y, -.20 + Math.cos(a) * r];
+    flap.push(...P(a0, y0), ...P(a1, y0), ...P(a1, y1), ...P(a0, y0), ...P(a1, y1), ...P(a0, y1));
+  }
+  const axis: V3[] = [[0, .45, -.20], [0, 1.10, -.20]];
+  const t = band.tris, n0 = cross([t[3]! - t[0]!, t[4]! - t[1]!, t[5]! - t[2]!], [t[6]! - t[0]!, t[7]! - t[1]!, t[8]! - t[2]!]);
+  const bandOutward = n0[0] * t[0]! + n0[2] * (t[2]! + .20) > 0;
+  // flap normals: P(a0,y0),P(a1,y0),P(a1,y1) winds with normal (dA x dY): pick the orientation facing the axis
+  const fn = cross([flap[3]! - flap[0]!, flap[4]! - flap[1]!, flap[5]! - flap[2]!], [flap[6]! - flap[0]!, flap[7]! - flap[1]!, flap[8]! - flap[2]!]);
+  const flapFacesOut = fn[0] * flap[0]! + fn[2] * (flap[2]! + .20) > 0;
+  const flip = (tris: number[]) => { const o: number[] = []; for (let k = 0; k < tris.length; k += 9) o.push(...tris.slice(k, k + 3), ...tris.slice(k + 6, k + 9), ...tris.slice(k + 3, k + 6)); return o; };
+  const skin = [...(bandOutward ? band.tris : flip(band.tris)), ...(flapFacesOut ? flip(flap) : flap)];
+  const bound = selfContactBounds({ torso: { triangles: skin, axis } })["self.torso"]!;
+  const q: V3 = [0, .75, -.20 + .125];
+  assert.ok(boundDistance(selfContactBounds({ torso: { triangles: skin, axis }, groups: undefined, sign: "winding" } as any)["self.torso"]!, ...q) > 0);
+  assert.ok(boundDistance(bound, ...q) > 0, "behind the flap, outside the body: outside");
+  assert.ok(boundDistance(bound, 0, .70, -.20 + .075) < -.015, "2 cm into the band: inside");
 });

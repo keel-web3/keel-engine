@@ -81,6 +81,13 @@ export interface ShellBound {
    */
   layer?: Uint16Array;
   layers?: number;
+  /**
+   * Confirm every "inside" by ray parity (shellFromMesh `confirm`): 4 rays perpendicular to the nearest segment of
+   * this bone axis, inside only if at least 3 cross the layer an odd number of times. The nearest-face sign alone
+   * cannot tell a point behind a stray inward-wound sheet (a waistband lining, a collar, a pocket) from a point in
+   * the body; a skin wrapped round a bone is closed across the bone, so parity across it can.
+   */
+  confirm?: { axis: readonly V3[]; stamp: Uint32Array; mark: number };
 }
 export type ContactBound = PlaneBound | BoxBound | CapsuleBound | HullBound | HeightfieldBound | ShellBound;
 /** [minX, minY, minZ, maxX, maxY, maxZ] */
@@ -267,7 +274,7 @@ export function meshRims(triangles: ArrayLike<number>): Uint8Array {
   return out;
 }
 
-export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims, groups }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside"; groups?: readonly number[] } = {}): ShellBound {
+export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims, groups, confirm }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside"; groups?: readonly number[]; confirm?: { axis: readonly V3[] } } = {}): ShellBound {
   // The detector's grid cells are 1 cm by default (diagonal 1.7 cm): index far enough that a skipped cell is provably clear.
   const reach = Math.max(reachIn ?? thickness + .025, thickness);
   const count = Math.floor(triangles.length / 9);
@@ -313,6 +320,7 @@ export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, c
     groups.forEach((g, i) => { for (const end = Math.min(count, t + g); t < end; t++) layer[t] = i; });
     shell.layer = layer; shell.layers = groups.length;
   }
+  if (confirm && confirm.axis.length) shell.confirm = { axis: confirm.axis, stamp: new Uint32Array(count), mark: 0 };
   return shell;
 }
 
@@ -391,16 +399,76 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         if (lBest) { const g = b.layer![t]!; if (d < lBest[g]! - 1e-7 || (Math.abs(d - lBest[g]!) <= 1e-7 && s < 0)) { lBest[g] = d; lSign![g] = s < 0 ? -1 : 1; } }
       }
       if (lBest) {
-        // Inside any layer: report the deepest such reading.
+        // Inside any layer (confirmed, if asked): report the deepest such reading.
         let deep = -1;
-        for (let g = 0; g < L; g++) if (lSign![g]! < 0 && lBest[g]! <= b.thickness) deep = Math.max(deep, lBest[g]!);
+        for (let g = 0; g < L; g++) if (lSign![g]! < 0 && lBest[g]! <= b.thickness && lBest[g]! > deep && (!b.confirm || parityInside(b, x, y, z, g))) deep = lBest[g]!;
         if (deep >= 0) return -deep;
         return Math.min(best, b.reach);
       }
-      if (sign < 0 && best <= b.thickness) return -best;
+      if (sign < 0 && best <= b.thickness && (!b.confirm || parityInside(b, x, y, z, -1))) return -best;
       return Math.min(best, b.reach);
     }
   }
+}
+
+/** Ray parity across the bone axis for a shell with `confirm` (layer -1 = all triangles). */
+function parityInside(b: ShellBound, x: number, y: number, z: number, layer: number): boolean {
+  const c = b.confirm!, ax = c.axis;
+  // nearest axis segment direction
+  let dir: V3 = [0, 1, 0], bestD = Infinity;
+  for (let s = 0; s + 1 < Math.max(2, ax.length); s++) {
+    const a = ax[s]!, e = ax[Math.min(s + 1, ax.length - 1)]!;
+    const ab: V3 = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+    if (!(l2 > 1e-12)) continue;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / l2));
+    const d = Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t, z - a[2] - ab[2] * t);
+    if (d < bestD) { bestD = d; const l = Math.sqrt(l2); dir = [ab[0] / l, ab[1] / l, ab[2] / l]; }
+  }
+  const ref: V3 = Math.abs(dir[0]) < .8 ? [1, 0, 0] : [0, 0, 1];
+  const u = normalize(crossV(dir, ref)), v = crossV(dir, u);
+  let odd = 0;
+  for (let k = 0; k < 4; k++) {
+    const th = .31 + k * Math.PI / 2, ct = Math.cos(th), st = Math.sin(th);
+    // a slight tilt along the bone keeps rays off shared edges of rings
+    const d: V3 = [u[0] * ct + v[0] * st + dir[0] * .013, u[1] * ct + v[1] * st + dir[1] * .013, u[2] * ct + v[2] * st + dir[2] * .013];
+    if (rayCrossings(b, x, y, z, d, layer) & 1) odd++;
+    if (odd >= 3 || odd + (3 - k) < 3) break;
+  }
+  return odd >= 3;
+}
+
+/** Crossings of a ray with the shell's triangles (one layer, or all), marching its grid cells (3D DDA). */
+function rayCrossings(b: ShellBound, x: number, y: number, z: number, d: V3, layer: number): number {
+  const c = b.confirm!;
+  if (++c.mark >= 0xffffffff) { c.stamp.fill(0); c.mark = 1; }
+  const T = b.triangles, mark = c.mark;
+  let ix = Math.floor((x - b.origin[0]) / b.cell), iy = Math.floor((y - b.origin[1]) / b.cell), iz = Math.floor((z - b.origin[2]) / b.cell);
+  const step = [Math.sign(d[0]), Math.sign(d[1]), Math.sign(d[2])];
+  const next = (i: number, p: number, o: number, dd: number) => dd > 0 ? (o + (i + 1) * b.cell - p) / dd : dd < 0 ? (o + i * b.cell - p) / dd : Infinity;
+  let tx = next(ix, x, b.origin[0], d[0]), ty = next(iy, y, b.origin[1], d[1]), tz = next(iz, z, b.origin[2], d[2]);
+  const dtx = d[0] ? b.cell / Math.abs(d[0]) : Infinity, dty = d[1] ? b.cell / Math.abs(d[1]) : Infinity, dtz = d[2] ? b.cell / Math.abs(d[2]) : Infinity;
+  let hits = 0;
+  while (ix >= 0 && iy >= 0 && iz >= 0 && ix < b.dims[0] && iy < b.dims[1] && iz < b.dims[2]) {
+    const list = b.cells.get(ix + b.dims[0] * (iy + b.dims[1] * iz));
+    if (list) for (let k = 0; k < list.length; k++) {
+      const t = list[k]!;
+      if (c.stamp[t] === mark) continue; c.stamp[t] = mark;
+      if (layer >= 0 && b.layer![t] !== layer) continue;
+      const o = t * 9;
+      const e1x = T[o + 3]! - T[o]!, e1y = T[o + 4]! - T[o + 1]!, e1z = T[o + 5]! - T[o + 2]!;
+      const e2x = T[o + 6]! - T[o]!, e2y = T[o + 7]! - T[o + 1]!, e2z = T[o + 8]! - T[o + 2]!;
+      const hx = d[1] * e2z - d[2] * e2y, hy = d[2] * e2x - d[0] * e2z, hz = d[0] * e2y - d[1] * e2x;
+      const a = e1x * hx + e1y * hy + e1z * hz;
+      if (Math.abs(a) < 1e-14) continue;
+      const f = 1 / a, sx = x - T[o]!, sy = y - T[o + 1]!, sz = z - T[o + 2]!;
+      const uu = f * (sx * hx + sy * hy + sz * hz); if (uu < 0 || uu > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+      const vv = f * (d[0] * qx + d[1] * qy + d[2] * qz); if (vv < 0 || uu + vv > 1) continue;
+      if (f * (e2x * qx + e2y * qy + e2z * qz) > 1e-7) hits++;
+    }
+    if (tx <= ty && tx <= tz) { ix += step[0]!; tx += dtx; } else if (ty <= tz) { iy += step[1]!; ty += dty; } else { iz += step[2]!; tz += dtz; }
+  }
+  return hits;
 }
 
 /** Height of a local point above a surface along its up/normal; undefined outside the footprint. */
