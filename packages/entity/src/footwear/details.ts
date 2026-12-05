@@ -12,7 +12,7 @@ const PI = Math.PI;
 
 /** A strip swept along a path: a rectangle (w across, th through, the through axis the given normal) or a round cord. */
 function sweep(mb: MeshBuilder, path: readonly V3[], ups: readonly V3[], w: (k: number) => number, th: (k: number) => number, mat: number, slot: number, round: boolean, capped = true): void {
-  const n = path.length, sides = round ? 8 : 4;
+  const n = path.length, sides = round ? mb.res.cordSides : 4;
   const rings: number[][] = [];
   let along = 0;
   for (let k = 0; k < n; k++) {
@@ -50,7 +50,8 @@ function sweep(mb: MeshBuilder, path: readonly V3[], ups: readonly V3[], w: (k: 
 /** A torus (an eyelet's rolled rim) at c, its axis n. */
 function torus(mb: MeshBuilder, c: V3, n: V3, R: number, r: number, mat: number, slot: number): void {
   const a0 = unit(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b0 = cross(n, a0);
-  const U = 14, Vn = 6, ids: number[][] = [];
+  const U = mb.res.torusU, Vn = mb.res.torusV, ids: number[][] = [];
+  if (U === 0) return;
   for (let i = 0; i < U; i++) {
     const t = 2 * PI * i / U, rd = add(scl(a0, dcos(t)), scl(b0, dsin(t)));
     const row: number[] = [];
@@ -68,7 +69,7 @@ function torus(mb: MeshBuilder, c: V3, n: V3, R: number, r: number, mat: number,
 
 /** A small ellipsoid (a knot). */
 function blob(mb: MeshBuilder, c: V3, ax: V3, ay: V3, az: V3, mat: number, slot: number): void {
-  const U = 10, Vn = 6, ids: number[][] = [];
+  const U = mb.res.lod ? 6 : 10, Vn = mb.res.lod ? 3 : 6, ids: number[][] = [];
   for (let j = 0; j <= Vn; j++) {
     const ph = PI * j / Vn - PI / 2, row: number[] = [];
     for (let i = 0; i < U; i++) {
@@ -100,7 +101,7 @@ export function buildDetails(last: Last, d: Design, up: UpperInfo, mb: MeshBuild
 
 // ------------------------------------------------------------------------------------------------ sneaker
 function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
-  const V = d.rows, g = last.g;
+  const V = up.grid[0]![0]!.length - 1, g = last.g;
   // --- the lacing edges (outer face, top row of the eyestay columns), throat -> collar
   const edge = (h: number) => {
     const cols: { i: number; p: V3 }[] = [];
@@ -131,7 +132,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   const throat = last.project([0, last.floor + last.bed(d.zThroat) + 0.04, d.zThroat - 0.008]);
   const yTop = d.collarY(PI) + 0.013;
   const cl = traceCurve(last, (p) => p[0], throat, [0, 0.5, -1], 0.002, (q, i) => q[1] > yTop || i > 70, 400);
-  const C = resample(cl, 28);
+  const C = resample(cl, Math.max(8, Math.round(28 * mb.res.along)));
   const tl = C.length - 1;
   const xCut = (v: number) => {
     const end = v > 0.86 ? Math.sqrt(Math.max(0, 1 - ((v - 0.86) / 0.14) * ((v - 0.86) / 0.14))) : 1;
@@ -267,7 +268,7 @@ function chelsea(last: Last, d: Design, mb: MeshBuilder): void {
 
 // ------------------------------------------------------------------------------------------------ driver
 function driver(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
-  const V = d.rows;
+  const V = up.grid[0]![0]!.length - 1;
   // the thong runs round the collar 6 mm under its edge, on the binding, both halves, heel -> front
   const run = (h: number) => {
     const pts: V3[] = [], ups: V3[] = [];
@@ -282,7 +283,7 @@ function driver(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   const a = run(0), b = run(1);
   // one cord: medial front -> heel -> lateral front
   const path = [...[...b.pts].reverse(), ...a.pts.slice(1)], ups = [...[...b.ups].reverse(), ...a.ups.slice(1)];
-  const rp = resample(path, Math.max(24, Math.round(path.length / 2)));
+  const rp = resample(path, Math.max(12, Math.round(Math.max(24, path.length / 2) * mb.res.along)));
   const ru = rp.map((p) => last.normal(last.project(p, 0, 10)));
   // it goes through slots: dips under the leather every 22 mm for 5 mm (pushed in, so the binding covers it)
   let acc = 0;

@@ -23,7 +23,7 @@ type Prof = { d: number; y: number; mat: number; slot: number; seam?: [number, n
 
 export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: MeshBuilder): SoleInfo {
   const g = last.g, F = last.foot, L = F.length, prog = g.program;
-  const H = 150, Mc = prog === "driver" ? 22 : 18;
+  const H = mb.res.soleH, Mc = Math.max(2, Math.round(mb.res.soleM * (prog === "driver" ? 22 / 18 : 1)));
   const lat = resample(featherLat, H + 1), med = resample(featherMed, H + 1);
   med[0] = lat[0]!; med[H] = lat[H]!;
   const z0 = lat[0]![2], z1 = lat[H]![2];
@@ -118,7 +118,7 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
     // wall can follow the upper's bulge above the feather
     const P0 = prof(z, side, i), P: Prof[] = [P0[0]!];
     for (let k = 1; k < P0.length; k++) {
-      const a = P0[k - 1]!, b = P0[k]!, m = 2;
+      const a = P0[k - 1]!, b = P0[k]!, m = mb.res.soleSub;
       for (let s = 1; s <= m; s++) { const u = s / (m + 1); P.push({ d: a.d + (b.d - a.d) * u, y: a.y + (b.y - a.y) * u, mat: b.mat, slot: b.slot, seam: a.seam && b.seam ? [a.seam[0] + (b.seam[0] - a.seam[0]) * u, a.seam[1] + (b.seam[1] - a.seam[1]) * u, b.seam[2], b.seam[3]] : undefined }); }
       P.push(b);
     }
@@ -197,7 +197,7 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
   // ---------------------------------------------------------------- program extras
   let heelContact = z0 + 0.02;
   if (prog === "chelsea") heelContact = buildHeelBlock(last, lat, med, zBreast, bottom, mb);
-  if (prog === "driver") { heelContact = z0 + 0.03; buildNubs(last, lat, med, bottom, mb); }
+  if (prog === "driver") { heelContact = z0 + 0.03; if (mb.res.nubS > 0) buildNubs(last, lat, med, bottom, mb); }
   const outline = [...lat, ...med.slice(1, -1).reverse()];
   return { heelContact, toeTip: z1, heelBack: z0, outline, bottom };
 }
@@ -208,7 +208,7 @@ function buildHeelBlock(last: Last, lat: V3[], med: V3[], zBreast: number, botto
   const pick = (pts: V3[]) => { const out: V3[] = []; for (const p of pts) { if (p[2] > zBreast) break; out.push(p); } return out; };
   const hl = pick(lat), hm = pick(med);
   const n = Math.min(hl.length, hm.length);
-  const N = 40;
+  const N = mb.res.heelN;
   const L2 = resample(hl.slice(0, n), N + 1), M2 = resample(hm.slice(0, n), N + 1);
   L2[N] = [L2[N]![0], L2[N]![1], zBreast]; M2[N] = [M2[N]![0], M2[N]![1], zBreast];
   const floor = last.floor;
@@ -270,7 +270,7 @@ function buildNubs(last: Last, lat: V3[], med: V3[], bottom: (z: number) => numb
     const t1 = unit(Math.abs(up[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]);
     const ax = unit([up[1] * t1[2] - up[2] * t1[1], up[2] * t1[0] - up[0] * t1[2], up[0] * t1[1] - up[1] * t1[0]]);
     const ay: V3 = [up[1] * ax[2] - up[2] * ax[1], up[2] * ax[0] - up[0] * ax[2], up[0] * ax[1] - up[1] * ax[0]];
-    const S = 12, R = 4, rows: number[][] = [];
+    const S = mb.res.nubS, R = mb.res.nubR, rows: number[][] = [];
     for (let k = 0; k <= R; k++) {
       const a = (k / R) * Math.PI / 2, rr = r * dcos(a), hh = h * dsin(a);
       const row: number[] = [];

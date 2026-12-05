@@ -243,7 +243,8 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
     if (LP) {
       // the measured section (foot and leg at this height), eased; an ellipse round its extents
       const x0 = legAt(LP.x0, y), x1 = legAt(LP.x1, y), q0 = legAt(LP.z0, y), q1 = legAt(LP.z1, y);
-      return [(x0 + x1) / 2, (q0 + q1) / 2, (x1 - x0) / 2 * 1.06 + 0.003 + up, (q1 - q0) / 2 * 1.06 + 0.003 + up * 0.8];
+      const ek = 1.06, ea = 0.003;
+      return [(x0 + x1) / 2, (q0 + q1) / 2, (x1 - x0) / 2 * ek + ea + up, (q1 - q0) / 2 * ek + ea + up * 0.8];
     }
     const mal = 1 + (g.shaft > 0.02 ? 0.035 : 0.1) * smooth(1 - Math.abs(y) / 0.03);
     // below the malleoli the leg narrows into the heel (no ledge where its end meets the heel's cup)
@@ -251,8 +252,18 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
     return [xc, zc - 0.004 * smooth(y / 0.08), ((foot.leg.rx + 0.0025) * mal + up) * low, ((foot.leg.rz + 0.003) * mal + up * 0.8) * (0.5 + 0.5 * low)];
   };
   const yLow = LP ? LP.y[0]! : -ah + 0.018;
+  // a low-cut topline hugs the heel and Achilles behind the section's middle (the rear half's own, narrower extents,
+  // less ease: the smooth union with the foot adds its own few mm); ahead, the malleoli and the instep keep the ease
+  const hug = g.shaft < 0.02 && !!LP?.bx0 && !!LP?.bx1;
   const fLeg = (x: number, y: number, z: number) => {
-    const [cx, cz, rx, rz] = leg(y);
+    let [cx, cz, rx, rz] = leg(y);
+    if (hug) {
+      const w = smooth((cz - z) / (0.6 * rz));
+      if (w > 0) {
+        const b0 = legAt(LP!.bx0!, y), b1 = legAt(LP!.bx1!, y), rr = (b1 - b0) / 2 * 1.025 + 0.0012;
+        cx += ((b0 + b1) / 2 - cx) * w; rx += (Math.min(rx, rr) - rx) * w; rz += ((rz - 0.003) / 1.06 * 1.025 + 0.0012 - rz) * w;
+      }
+    }
     const qx = (x - cx) / rx, qz = (z - cz) / rz;
     const k0 = Math.sqrt(qx * qx + qz * qz), k1 = Math.sqrt(qx * qx / (rx * rx) + qz * qz / (rz * rz));
     const d2 = k1 > 0 ? k0 * (k0 - 1) / k1 : -Math.min(rx, rz);

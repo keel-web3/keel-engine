@@ -6,7 +6,7 @@ import { designFor, type Design } from "./design.ts";
 import { buildUpper, type UpperInfo } from "./upper.ts";
 import { buildSole, type SoleInfo } from "./sole.ts";
 import { buildDetails } from "./details.ts";
-import { MeshBuilder, type ShoeMesh } from "./mesh.ts";
+import { MeshBuilder, RES, type ShoeMesh, type ShoeRes } from "./mesh.ts";
 import type { FootSpec } from "./foot.ts";
 import type { ShoeGeometry } from "./recipe.ts";
 
@@ -36,13 +36,14 @@ export interface BuiltShoe {
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
-/** Build a shoe (a LEFT shoe in the ankle frame; mirror x for the right) for this foot and geometry. */
-export function buildShoe(foot: FootSpec, g: ShoeGeometry): BuiltShoe {
+/** Build a shoe (a LEFT shoe in the ankle frame; mirror x for the right) for this foot and geometry, at a level of
+ *  detail (RES[lod]); pass the last of an earlier level to build the others without rebuilding it. */
+export function buildShoe(foot: FootSpec, g: ShoeGeometry, res: ShoeRes = RES[0], prebuilt?: Last): BuiltShoe {
   const t0 = now();
-  const last = buildLast(foot, g);
+  const last = prebuilt ?? buildLast(foot, g);
   const t1 = now();
   const d: Design = designFor(last);
-  const mb = new MeshBuilder();
+  const mb = new MeshBuilder(res);
   const up: UpperInfo = buildUpper(last, d, mb);
   const t2 = now();
   const sole: SoleInfo = buildSole(last, up.featherLat, up.featherMed, mb);

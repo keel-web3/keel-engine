@@ -36,7 +36,10 @@ export interface FootProfile {
   readonly med: readonly number[];
   readonly top: readonly number[];
   /** sections of the ankle and leg (foot and calf together) by height y (ankle frame): x and z extents */
-  readonly leg?: { readonly y: readonly number[]; readonly x0: readonly number[]; readonly x1: readonly number[]; readonly z0: readonly number[]; readonly z1: readonly number[] };
+  readonly leg?: { readonly y: readonly number[]; readonly x0: readonly number[]; readonly x1: readonly number[]; readonly z0: readonly number[]; readonly z1: readonly number[];
+    /** the rear half's (behind the section's middle) lateral extents: the heel and the Achilles are narrower than the
+     *  malleoli ahead of them, so the topline hugs them */
+    readonly bx0?: readonly number[]; readonly bx1?: readonly number[] };
 }
 
 /** Linear lookup in a profile column (0 outside its stations). */
@@ -58,7 +61,7 @@ export function footKey(f: FootSpec): string {
   const n = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6);
   const base = [f.length, f.back, f.ankle, f.ballWidth, f.heelWidth, f.instep, f.leg.rx, f.leg.rz, f.leg.x ?? 0, f.leg.z ?? 0, f.centre?.heel ?? 0, f.centre?.ball ?? 0].map(n).join(",");
   const P = f.profile, Lg = P?.leg;
-  const prof = P ? "|" + [P.z, P.lat, P.med, P.top, ...(Lg ? [Lg.y, Lg.x0, Lg.x1, Lg.z0, Lg.z1] : [])].map((c) => c.map(n).join(",")).join(";") : "";
+  const prof = P ? "|" + [P.z, P.lat, P.med, P.top, ...(Lg ? [Lg.y, Lg.x0, Lg.x1, Lg.z0, Lg.z1, ...(Lg.bx0 && Lg.bx1 ? [Lg.bx0, Lg.bx1] : [])] : [])].map((c) => c.map(n).join(",")).join(";") : "";
   return base + prof;
 }
 

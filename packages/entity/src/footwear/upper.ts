@@ -86,7 +86,7 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
   tops.push(lat.pts, med.pts, centreLine);
   // ---------------------------------------------------------------- columns: landmarks F <-> T, resampled by arc length
   const zCross = (pts: V3[], z: number) => { let best = 0; for (let i = 0; i < pts.length; i++) if (Math.abs(pts[i]![2] - z) < Math.abs(pts[best]![2] - z)) best = i; return best; };
-  const target = 0.0017;
+  const target = mb.res.col;
   const segCounts: number[] = [];
   const halfCols = (feather: V3[], top: { pts: V3[]; marks: number[] }, shared?: number[]) => {
     const tSegs: V3[][] = [], fSegs: V3[][] = [];
@@ -117,7 +117,7 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
     return halfCols(featherMed, med, medShared);
   })();
   // ---------------------------------------------------------------- meridians
-  const V = d.rows;
+  const V = Math.max(4, Math.round(d.rows * mb.res.rows));
   const meridian = (A: V3, B: V3): V3[] => {
     // the last's section by the plane through A and B that stands normal to the surface (a pattern line)
     const AB = sub(B, A), dist = len(AB), ab = scl(AB, 1 / dist);
@@ -178,14 +178,31 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
     if (H.seg !== 2 && H.sTop < 0.007 && H.sTop * 1000 < best) { best = H.sTop * 1000; along = H.su * 1000; rows = 1; kind = 1; }
     void topSd;
     const panel = d.panels.map((P) => P.sd(H) * 1000);
-    // a lapped edge is 1.1 mm of leather standing proud; a gore lies .6 mm below the leather round it
+    // a lapped edge is 1.1 mm of leather standing proud, ramped over ~2.6 mm (about a grid cell: a sharper step
+    // staircases across the grid; the shader draws the crisp edge from the panel distance); a gore lies .6 mm below
     let t = d.thickness(H);
-    for (const P of d.panels) { const s = P.sd(H); if (P.layer > 0) t += 0.0011 * Math.min(P.layer, 2) * smooth(s / 0.0009 + 0.5) * (P.layer >= layer || s < 0.002 ? 1 : 1); else if (P.layer < 0) t -= 0.0006 * smooth(s / 0.0009 + 0.5); }
+    for (const P of d.panels) { const s = P.sd(H); if (P.layer > 0) t += 0.0011 * Math.min(P.layer, 2) * smooth(s / 0.0026 + 0.35) * (P.layer >= layer || s < 0.002 ? 1 : 1); else if (P.layer < 0) t -= 0.0006 * smooth(s / 0.0009 + 0.5); }
     return { mat: top ? top.mat : d.upperMat, slot: top ? top.slot : SLOT.upper, t, lin: d.lining(H), seam: [best, along, rows, kind], panel };
   };
   // ---------------------------------------------------------------- vertices: outer face, lining, rolled edge, bottom
   const outer: V3[][][] = [], outerN: V3[][][] = [];
   const idxO: number[][][] = [], idxI: number[][][] = [];
+  // the offset direction: the last's normal averaged over the neighbouring grid points (twice where the shell is thick,
+  // the padded collar): a 4-6 mm offset along a raw per-point normal turns the last's small ripples into lumps
+  const NS: V3[][][] = [0, 1].map((h) => {
+    const G = here[h]!, raw = G.map((col) => col.map((H) => last.normal(H.p)));
+    const avg = (src: V3[][], i: number, j: number): V3 => {
+      let a: V3 = [0, 0, 0];
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        const ii = i + di, jj = j + dj;
+        if (ii < 0 || ii >= src.length || jj < 0 || jj > V) continue;
+        a = add(a, src[ii]![jj]!);
+      }
+      return unit(a);
+    };
+    const s1 = raw.map((col, i) => col.map((_, j) => avg(raw, i, j)));
+    return s1.map((col, i) => col.map((n, j) => { const t = panelsOf(G[i]![j]!).t; return t > 0.0035 ? avg(s1, i, j) : n; }));
+  });
   for (let h = 0; h < 2; h++) {
     const G = grid[h]!;
     outer.push([]); outerN.push([]); idxO.push([]); idxI.push([]);
@@ -199,7 +216,7 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
           continue;
         }
         const H = here[h]![i]![j]!, info = panelsOf(H);
-        const n = last.normal(H.p);
+        const n = NS[h]![i]![j]!;
         const po = add(H.p, scl(n, info.t)), pi = add(H.p, scl(n, info.lin)), ni = scl(n, -1);
         oc.push(po); on.push(n);
         io.push(mb.v(po, n, info.mat, info.slot, [H.su, H.sBot], info.seam, info.panel));
@@ -227,7 +244,7 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
   }
   // the rolled edge round the cut (collar + lacing opening): columns before the front segment, both halves (one strip
   // through the heel's back column)
-  const R = 5;
+  const R = Math.max(1, mb.res.roll);
   const edgeRing = (h: number, i: number): number[] => {
     const G = grid[h]!, H = here[h]![i]![V]!;
     const po = outer[h]![i]![V]!, piIdx = idxI[h]![i]![V]!;

@@ -158,7 +158,7 @@ export function fitAnatomyFoot(f: AnatomyFootInput, g: ShoeGeometry): AnatomyFit
   const leg = Number.isFinite(lx0) ? { rx: (lx1 - lx0) / 2, rz: (lz1 - lz0) / 2, x: (lx0 + lx1) / 2, z: (lz0 + lz1) / 2 } : { rx: 0.034, rz: 0.043 };
   // sections of the ankle and leg by height (the foot's rear part and the calf together): the last's leg tube
   const zCut = (Number.isFinite(lz1) ? lz1 : 0.04) + 0.025;
-  const legS = { y: [] as number[], x0: [] as number[], x1: [] as number[], z0: [] as number[], z1: [] as number[] };
+  const legS = { y: [] as number[], x0: [] as number[], x1: [] as number[], z0: [] as number[], z1: [] as number[], bx0: [] as number[], bx1: [] as number[] };
   for (let y = -0.052; y <= 0.12; y += 0.005) {
     const zc = zCut - 0.019 + 0.03 * smoothstep((y + 0.06) / 0.035);
     let a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
@@ -166,10 +166,17 @@ export function fitAnatomyFoot(f: AnatomyFootInput, g: ShoeGeometry): AnatomyFit
     for (let i = 0; i < nF; i++) take(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!);
     for (let i = 0; i < Lg.length / 3; i++) take(Lg[i * 3]! * sx, Lg[i * 3 + 1]!, Lg[i * 3 + 2]!);
     if (!Number.isFinite(a0)) continue;
+    // the rear half's lateral extents
+    const zm = (c0 + c1) / 2;
+    let r0 = Infinity, r1 = -Infinity;
+    const takeR = (x: number, yy: number, z: number) => { if (Math.abs(yy - y) > (y > 0.03 ? 0.01 : 0.005) || z > zm) return; if (x < r0) r0 = x; if (x > r1) r1 = x; };
+    for (let i = 0; i < nF; i++) takeR(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!);
+    for (let i = 0; i < Lg.length / 3; i++) takeR(Lg[i * 3]! * sx, Lg[i * 3 + 1]!, Lg[i * 3 + 2]!);
     legS.y.push(y); legS.x0.push(a0); legS.x1.push(a1); legS.z0.push(c0); legS.z1.push(c1);
+    legS.bx0.push(Number.isFinite(r0) ? r0 : a0); legS.bx1.push(Number.isFinite(r1) ? r1 : a1);
   }
   // the cage rings are sparse up the shin: smooth the extents over neighbouring heights (5 taps)
-  for (const col of [legS.x0, legS.x1, legS.z0, legS.z1]) {
+  for (const col of [legS.x0, legS.x1, legS.z0, legS.z1, legS.bx0, legS.bx1]) {
     const src = [...col];
     for (let i = 0; i < src.length; i++) { let a = 0, w = 0; for (let k = -2; k <= 2; k++) { const j = i + k; if (j < 0 || j >= src.length) continue; const wk = 3 - Math.abs(k); a += src[j]! * wk; w += wk; } col[i] = a / w; }
   }
