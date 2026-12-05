@@ -93,7 +93,7 @@ function skinWeightField(posed: Float64Array, w: ArrayLike<number>, r: number): 
  *  bone's weight in the body's own skin: the upper then takes the weight of the skin under it, so the leather moves
  *  with the foot it covers (no foot through the vamp when the toes flex); the sole keeps the crease rule (mesh.bend),
  *  blended in under the footbed, so the forefoot's tread stays flat on the floor through toe-off. */
-export function bindShoe(shoe: { readonly mesh: ShoeMesh; readonly stance: ShoeStance }, fit: AnatomyFit, g: ShoeGeometry, side: "l" | "r", ball: V3, skinBall?: ArrayLike<number>, skinRadius = 0.022): ShoeBind {
+export function bindShoe(shoe: { readonly mesh: ShoeMesh; readonly stance: ShoeStance }, fit: AnatomyFit, g: ShoeGeometry, side: "l" | "r", ball: V3, skinBall?: ArrayLike<number>, skinRadius = 0.026): ShoeBind {
   const { bed } = footbed(fit.spec, g);
   const near = skinBall ? skinWeightField(fit.posed, skinBall, skinRadius) : null;
   const { origin: o, x: X, y: Y, z: Z } = fit.frame;

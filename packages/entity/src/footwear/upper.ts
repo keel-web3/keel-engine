@@ -133,7 +133,15 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
     while (pts.length > 2 && dot(sub(pts[pts.length - 1]!, A), ab) > dist) pts.pop();
     pts.push(B);
     void m;
-    return resample(pts, V + 1);
+    // a section that set off the wrong way round the last (under the toes, then a chord back through the inside to B: an
+    // internal fin the foot runs into) is replaced by A -> B over the outside, each point projected onto the last
+    const floorY = Math.min(A[1], B[1]) - 0.002, out = resample(pts, V + 1);
+    if (pts.some((q) => q[1] < floorY) || out.some((q) => last.f(q[0], q[1], q[2]) < -0.0015)) {
+      const nOut = unit(add(last.normal(A), last.normal(B))), alt: V3[] = [];
+      for (let k = 0; k <= 32; k++) { const t = k / 32; alt.push(k === 0 ? A : k === 32 ? B : last.project(add(lerp3(A, B, t), scl(nOut, 0.03 * Math.sin(Math.PI * t))), 0, 20)); }
+      return resample(alt, V + 1);
+    }
+    return out;
   };
   const grid: V3[][][] = [colsLat.map(([A, B]) => meridian(A, B)), colsMed.map(([A, B]) => meridian(A, B))];
   // weld exactly: heel back column, toe column, and the centre-line top row
