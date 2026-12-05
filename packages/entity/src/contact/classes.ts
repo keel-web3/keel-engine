@@ -74,11 +74,17 @@ export interface SurfaceClass {
   readonly foam?: Foam;
   /** 1.3.0: tissue / padding: the pressure (Pa) at which half of `compress` is taken up (sit.ts tissueCompression). */
   readonly halfPressure?: number;
+  /** 1.4.0: the class's own fields whose values are not yet verified against a cited source (amber until they are);
+   *  the citation for the rest is in `note`. Not inherited. */
+  readonly unverified?: readonly (keyof SurfaceClassValues)[];
   readonly note?: string;
 }
+type SurfaceClassValues = Omit<SurfaceClass, "id" | "parent" | "kind" | "note" | "unverified">;
 export interface Foam { readonly depth: number; readonly ifd25: number; readonly sag: number }
 /** A class with every field resolved (own, inherited or the root default). */
-export interface ResolvedClass extends Required<Omit<SurfaceClass, "parent" | "settle" | "note" | "foam">> {
+export interface ResolvedClass extends Required<Omit<SurfaceClass, "parent" | "settle" | "note" | "foam" | "unverified">> {
+  /** The class's own unverified fields ([] when every value is cited). */
+  readonly unverified: readonly string[];
   readonly parent: ClassId | undefined;
   readonly foam: Foam | undefined;
   readonly settle: ClothSettle | undefined;
@@ -359,7 +365,10 @@ function freezeTable(input: ClassTableInput, at: string, packs: readonly string[
       stiffness: c.stiffness ?? up?.stiffness ?? ROOT_DEFAULTS.stiffness, friction: c.friction ?? up?.friction ?? ROOT_DEFAULTS.friction,
       priority: c.priority ?? up?.priority ?? ROOT_DEFAULTS.priority, settle: c.settle ?? up?.settle, slide: c.slide ?? up?.slide ?? ROOT_DEFAULTS.slide,
       foam: c.foam ?? up?.foam, halfPressure: c.halfPressure ?? up?.halfPressure ?? ROOT_DEFAULTS.halfPressure,
+      unverified: [...(c.unverified ?? [])],
     };
+    for (const f of r.unverified) if ((c as unknown as Record<string, unknown>)[f] === undefined || ["id", "parent", "kind", "note", "unverified"].includes(f))
+      bad(`class ${id}: unverified "${f}" must name one of its own value fields (at ${at})`);
     if (r.foam && r.kind !== "compliant") bad(`class ${id}: foam is for compliant classes (this one is ${r.kind}) (at ${at})`);
     if (r.foam && !(r.foam.depth > 0 && r.foam.ifd25 > 0 && r.foam.sag >= 1)) bad(`class ${id}: foam needs depth > 0, ifd25 > 0 and sag >= 1 (at ${at})`);
     if (!(r.halfPressure > 0)) bad(`class ${id}: halfPressure must be > 0 Pa (at ${at})`);

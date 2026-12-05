@@ -18,7 +18,7 @@
 // runtime resolver and the offline checker read (collision contract); its residuals are the same checks offline.
 
 import { datan, datan2, dcos, dhypot, dsin } from "@keel-engine/core";
-import { SIT_BODY, encode, sha256, toHex } from "@keel-engine/codec";
+import { SIT_BODY, SIT_BODY_1, encode, sha256, toHex } from "@keel-engine/codec";
 import { ContactFreezeError, type ClassId, type Foam, type FrozenClassTable, type ResolvedClass, type ResolvedLaw } from "./classes.ts";
 import { defineAction, type ActionContract, type ContactObligation } from "./collision.ts";
 import { selects, type ContactGeometry, type Selector } from "./types.ts";
@@ -56,7 +56,9 @@ export const tissueCompression = (p: number, cls: Pick<ResolvedClass, "compress"
 
 /** The body side's give at a pressure: its own class, plus the skin under it when it is a garment. */
 function bodyGive(p: number, body: ResolvedClass, skin: ResolvedClass | undefined): number {
-  return tissueCompression(p, body) + (body.kind === "cloth" && skin ? tissueCompression(p, skin) : 0);
+  // A garment over the region's tissue; bare skin is the region's tissue (skin.glute under the ischia, ...).
+  if (body.kind === "cloth") return tissueCompression(p, body) + (skin ? tissueCompression(p, skin) : 0);
+  return tissueCompression(p, body.kind === "skin" && skin ? skin : body);
 }
 /** Total compression (m) of a body patch on a support at a pressure (Pa): foam and tissue in series, then the floor. */
 export function seriesCompression(p: number, body: ResolvedClass, support: ResolvedClass, scale = 1, skin?: ResolvedClass): number {
@@ -195,6 +197,8 @@ export interface SitBody {
   readonly sacrum: { readonly above: number; readonly behind: number; readonly area: number; readonly class: ClassId };
   /** Hip axis to shoulder line; the upper body's centre of mass above the hip axis; the scapula patches. */
   readonly trunk: { readonly length: number; readonly comAbove: number; readonly scapulaAt: number; readonly scapulaBehind: number; readonly scapulaHalfWidth: number; readonly area: number; readonly class: ClassId };
+  /** The tissue class under each region's garment (1.4.0: skin.glute, skin.thigh); absent: the table's "skin". */
+  readonly tissue?: { readonly ischial: ClassId; readonly thigh: ClassId; readonly sacrum: ClassId; readonly trunk: ClassId };
   /** Where the segment lengths came from. */
   readonly segmentsSource: string;
 }
@@ -210,23 +214,35 @@ export interface SitRecord {
  * has them; otherwise stature ratios (Drillis & Contini; ischial and tissue offsets from seated anthropometry) as a
  * stand-in, named in `segmentsSource` so a report shows which bodies still use it.
  */
-export function sitBodyOf(r: SitRecord, o: { readonly id: string; readonly layer: string; readonly classes?: { readonly seat?: ClassId; readonly thigh?: ClassId; readonly back?: ClassId } }): SitBody {
+/**
+ * The rigid-seat reference pressures (Pa) at which seated anthropometry is measured: the 1.3.0 solve of Her on a rigid
+ * bench (ischia 12.0 kPa, thigh underside about 4 kPa). The body's ratios are that LOADED shape; with region tissue
+ * classes the unloaded surface lies further out by what the region's tissue takes up there beyond plain skin, so on
+ * a rigid seat the body still sits where the anthropometry says (variant B; `rebase: false` is variant A).
+ */
+export const SIT_REFERENCE_PRESSURE = { ischial: 12000, thigh: 4000 } as const;
+export function sitBodyOf(r: SitRecord, o: { readonly id: string; readonly layer: string; readonly classes?: { readonly seat?: ClassId; readonly thigh?: ClassId; readonly back?: ClassId }; readonly tissue?: Partial<NonNullable<SitBody["tissue"]>>; readonly table?: FrozenClassTable; readonly rebase?: boolean }): SitBody {
   const H = r.stature;
   if (!(H > .5 && H < 2.6)) bad(`sitBodyOf ${o.id}: stature ${H} m is not a person's`);
   const mass = r.seg?.mass ?? bodyMassEstimate(H, r.sex, r.build ?? "average");
   const cs = o.classes?.seat ?? "skin", ct = o.classes?.thigh ?? cs, cb = o.classes?.back ?? cs;
   const ratio = !(r.seg?.thigh && r.seg?.shank);
+  const table = o.table ?? SURFACE_CLASSES;
+  const tissue = { ischial: o.tissue?.ischial ?? "skin.glute", thigh: o.tissue?.thigh ?? "skin.thigh", sacrum: o.tissue?.sacrum ?? "skin", trunk: o.tissue?.trunk ?? "skin" };
+  const extra = (c: ClassId, p: number) => o.rebase === false || !table.has(c) || !table.has("skin") ? 0 : Math.max(0, tissueCompression(p, table.cls(c)) - tissueCompression(p, table.cls("skin")));
+  const dI = Math.round(extra(tissue.ischial, SIT_REFERENCE_PRESSURE.ischial) * 1e5) / 1e5, dT = Math.round(extra(tissue.thigh, SIT_REFERENCE_PRESSURE.thigh) * 1e5) / 1e5;
   return {
     id: o.id, layer: o.layer, sex: r.sex, mass,
     massSource: r.seg?.mass !== undefined ? "record.seg.mass" : `bodyMassEstimate(${H}, ${r.sex}, ${r.build ?? "average"})`,
     hipHalfWidth: (r.seg?.hipBreadth ?? .104 * H) / 2,
     // The ischial patch is the buttock's load-bearing region (about 14 x 14 cm a side), not the bone's peak point.
-    ischial: { below: .052 * H, behind: .010 * H, halfWidth: .036 * H, radius: .018 * H, area: .0070 * H * H, class: cs },
-    thigh: { length: r.seg?.thigh ?? .245 * H, radius: .050 * H, radiusKnee: .036 * H, area: .0042 * H * H, class: ct },
+    ischial: { below: .052 * H + dI, behind: .010 * H, halfWidth: .036 * H, radius: .018 * H, area: .0070 * H * H, class: cs },
+    thigh: { length: r.seg?.thigh ?? .245 * H, radius: .050 * H + dT, radiusKnee: .036 * H + dT, area: .0042 * H * H, class: ct },
     shank: { length: r.seg?.shank ?? .285 * H },
     sacrum: { above: .04 * H, behind: .06 * H, area: .0028 * H * H, class: cb },
     trunk: { length: .288 * H, comAbove: .16 * H, scapulaAt: .8, scapulaBehind: .048 * H, scapulaHalfWidth: .05 * H, area: .0035 * H * H, class: cb },
-    segmentsSource: ratio ? "stature ratios (stand-in until the record carries segments)" : "record.seg",
+    segmentsSource: (ratio ? "stature ratios (stand-in until the record carries segments)" : "record.seg") + (dI || dT ? `; unloaded tissue +${(dI * 1000).toFixed(1)} / +${(dT * 1000).toFixed(1)} mm (ischia / thigh) over the rigid-seat anthropometry` : ""),
+    tissue,
   };
 }
 const g5 = (x: number) => Math.round(x * 1e5) / 1e5;
@@ -241,8 +257,10 @@ export function sitBodyHash(b: SitBody): string {
     sacrum: { above: L(b.sacrum.above), behind: L(b.sacrum.behind), area: A(b.sacrum.area), class: b.sacrum.class },
     trunk: { length: L(b.trunk.length), comAbove: L(b.trunk.comAbove), scapulaAt: Math.round(b.trunk.scapulaAt * 1000) / 1000, scapulaBehind: L(b.trunk.scapulaBehind), scapulaHalfWidth: L(b.trunk.scapulaHalfWidth), area: A(b.trunk.area), class: b.trunk.class },
     segmentsSource: b.segmentsSource,
+    ...(b.tissue ? { tissue: { ...b.tissue } } : {}),
   };
-  return toHex(sha256(encode(SIT_BODY, rec as never))).slice(0, 16);
+  // keel/sit-body @1 for a body without per-region tissue (its hash as shipped), @2 with it.
+  return toHex(sha256(encode((b.tissue ? SIT_BODY : SIT_BODY_1) as typeof SIT_BODY, rec as never))).slice(0, 16);
 }
 
 /* ================================================================== S2 / S3: the solve */
@@ -286,7 +304,7 @@ export interface SitOptions {
    */
   readonly bodyFlatten?: "pending" | "live";
 }
-export type SitResidualKind = "missed-contact" | "over-compression" | "thigh-angle" | "reach" | "slide" | "unsolved";
+export type SitResidualKind = "missed-contact" | "over-compression" | "thigh-angle" | "reach" | "slide" | "unsolved" | "source";
 export type SitSeverity = "green" | "amber" | "red";
 export interface SitResidual {
   /** The obligation or check: "sit.ischia", "sit.thigh-underside", "thigh.cushion.l", "heel-reach.l", "stable" ... */
@@ -298,7 +316,7 @@ export interface SitResidual {
   /** The named event of an amber residual ("awaiting-dent"). */
   readonly event?: string;
   /** Who draws an awaiting-dent sink: the cushion (sitDent) or the body (its seated flattening corrective). */
-  readonly target?: "cushion" | "body";
+  readonly target?: "cushion" | "body" | "table";
   readonly value: number;
   readonly limit: number;
   readonly note: string;
@@ -376,6 +394,14 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   const share = o.pelvisShare ?? .5;
   const bandC = (o.thighBand?.cushion ?? 3) / DEG, bandP = (o.thighBand?.pelvis ?? 3) / DEG;
   const skin = table.has("skin") ? table.cls("skin") : undefined;
+  // The tissue under each patch's garment: the body's region class where the table has it, else the table's skin.
+  const tissueCls = new Map<string, ResolvedClass | undefined>();
+  const tissueOf = (id: string): ResolvedClass | undefined => {
+    const t = body.tissue, c = !t ? undefined : id.startsWith("ischial.") ? t.ischial : id.startsWith("thigh.") ? t.thigh : id === "sacrum" ? t.sacrum : t.trunk;
+    if (c === undefined) return skin;
+    if (!tissueCls.has(c)) tissueCls.set(c, table.has(c) ? table.cls(c) : skin);
+    return tissueCls.get(c);
+  };
   const [ax, ay, az] = surface.anchor.pos;
   let fx = surface.anchor.axis[0], fz = surface.anchor.axis[2];
   { const l = dhypot(fx, fz); if (!(l > 0)) bad(`sit ${surface.id}: sit.support axis must be horizontal-ish`); fx /= l; fz /= l; }
@@ -450,7 +476,7 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
       }
       const point: P2 = [centre[0] - r * n[0], centre[1] - r * n[1]];
       const depth = Math.max(0, -gap);
-      const p = pressureFor(depth, table.cls(cls), sup, lw.ifdScale, skin), fc = Math.min(depth, foamCompression(p, sup, lw.ifdScale));
+      const p = pressureFor(depth, table.cls(cls), sup, lw.ifdScale, tissueOf(id)), fc = Math.min(depth, foamCompression(p, sup, lw.ifdScale));
       const F = p * area, t: P2 = [n[1], -n[0]], Fv: P2 = on === "support" ? add(mul(n, F), mul(t, s.tau * F)) : mul(n, F);
       Fy += Fv[1]; Fu += Fv[0]; normalSum += on === "support" ? F : 0;
       if (on === "support") seatN += F * n[1]; else backNsum += F;
@@ -585,7 +611,7 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   const st = unpack(x), ev = cur;
   const balance = Math.sqrt(norm(ev.r));
   const residuals: SitResidual[] = [];
-  const R = (id: string, kind: SitResidualKind, ok: boolean, value: number, limit: number, note: string, amber?: { event: string; target: "cushion" | "body" }) =>
+  const R = (id: string, kind: SitResidualKind, ok: boolean, value: number, limit: number, note: string, amber?: { event: string; target: "cushion" | "body" | "table" }) =>
     residuals.push({ id, kind, ok: ok || !!amber, severity: ok ? "green" : amber ? "amber" : "red", ...(amber && !ok ? amber : {}), value: g5(value), limit: g5(limit), note });
   const dentLive = o.dent === "live", flatLive = o.bodyFlatten === "live";
   R("balance", "unsolved", balance < 1e-6, balance, 1e-6, "equilibrium residual (forces / weight)");
@@ -629,6 +655,12 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
       R(`heel-reach.${side}`, "reach", Math.abs(v) <= .005, v, .005, v > 0 ? `the heel misses sit.feet by ${(v * 1000).toFixed(0)} mm` : v < 0 ? `the leg is ${(-v * 1000).toFixed(0)} mm too long for sit.feet (cramped)` : "reached");
     }
   }
+  // Sources: a class this solve read whose value is not yet verified against a cited source is amber (1.4.0 rows).
+  const read = new Map<string, readonly string[]>();
+  for (const c of [surface.support.class, ...(back ? [back.class] : [])]) read.set(c, table.cls(c).unverified);
+  for (const pa of ev.patches) { const t = tissueOf(pa.id); if (t) read.set(t.id, t.unverified); }
+  const unverified = [...read].filter(([, f]) => f.length).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([c, f]) => `${c}.${f.join("/")}`);
+  if (unverified.length) R("source", "source", false, unverified.length, 0, `unverified table values: ${unverified.join(", ")}`, { event: "unverified", target: "table" });
   // Friction: the tangential load the support must carry against what its static friction can.
   const mu = law(body.ischial.class, surface.support.class).friction.static;
   // Tangential balance: the contacts' forward components (back included) plus friction at the support sum to zero.
