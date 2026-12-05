@@ -28,8 +28,8 @@ export { VOXELS, opListSchema, voxelRecordOf } from "./voxel.ts";
 export { JOINT_LIMIT, JOINT_TYPES, RIG_JOINTS } from "./rig.ts";
 export type { JointLimitRecord, RigJointsRecord } from "./rig.ts";
 export { SET_SHELL } from "./set.ts";
-export { CLASS_TABLE, CLOTH_SETTLE, CONTACT_LAW_PATCH, PAIR_RULE, SURFACE_CLASS, contactLength, contactMu, contactShare } from "./contact.ts";
-export type { ClassTableRecord } from "./contact.ts";
+export { ANCHOR_KINDS, CLASSED_LAYER, CLASS_TABLE, CLOTH_SETTLE, CONTACT_INSTANCE, CONTACT_LAW_PATCH, CONTACT_PRIM, CONTACT_TYPE, DERIVE_SPEC, PAIR_RULE, SURFACE_CLASS, TYPED_ANCHOR, contactCoord, contactDir, contactLength, contactMu, contactShare } from "./contact.ts";
+export type { ClassTableRecord, ContactInstanceRecord, ContactTypeRecord } from "./contact.ts";
 export { HYBRID_POPULATION, POPULATION_RECIPE, UNIT_ANIM, UNIT_EXCEPTION, UNIT_PART, UNIT_PINS } from "./hybrid.ts";
 export type { HybridRecord, UnitExceptionRecord, UnitPinsRecord } from "./hybrid.ts";
 export { SPECIMEN_PROGRAM, SPECIMEN_PROGRAM_LEGACY, SPECIMEN_PROGRAM_NATIVE, SPECIMEN_PROGRAM_NATIVE_PRE_TIER, SPECIMEN_PROGRAM_PLACEMENT } from "./specimen.ts";
@@ -47,7 +47,7 @@ import { VOXEL_CONSTRUCTION } from "./construction.ts";
 import { VOXELS } from "./voxel.ts";
 import { RIG_JOINTS } from "./rig.ts";
 import { SET_SHELL } from "./set.ts";
-import { CLASS_TABLE } from "./contact.ts";
+import { CLASS_TABLE, CONTACT_INSTANCE, CONTACT_TYPE } from "./contact.ts";
 import { HYBRID_POPULATION } from "./hybrid.ts";
 import { SCHEMA_SCHEMA } from "../canonical.ts";
 
@@ -64,7 +64,7 @@ export const ENGINE_SCHEMAS = {
   "keel/builder/construction": VOXEL_CONSTRUCTION,
   "keel/rig/joints": RIG_JOINTS,
   "keel/set/shell": SET_SHELL,
-  "keel/surface-classes": CLASS_TABLE,
+  "keel/surface-classes": CLASS_TABLE, "keel/contact-type": CONTACT_TYPE, "keel/contact-instance": CONTACT_INSTANCE,
   "keel/bake/specimen/native-pre-tier": SPECIMEN_PROGRAM_NATIVE_PRE_TIER,
   "keel/bake/specimen/native": SPECIMEN_PROGRAM_NATIVE,
   "keel/bake/specimen@2": SPECIMEN_PROGRAM_PLACEMENT,

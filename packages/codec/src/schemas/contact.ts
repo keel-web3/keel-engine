@@ -6,7 +6,7 @@
 // Lengths are 0.1 mm on a strict grid (an off-grid value throws: what is hashed is what was written), friction and
 // shares are thousandths. Structural types only: the codec imports no engine package.
 
-import { array, enumOf, fixed, map, named, optional, ref, string, struct, uint, varuint } from "../schema.ts";
+import { alt, array, dyn, enumOf, fixed, map, named, num, optional, ref, string, struct, tuple, uint, union, varuint } from "../schema.ts";
 import type { Infer } from "../schema.ts";
 
 /** 0..0.5 m to 0.1 mm, strict: allowances, skins, thickness, tolerances. */
@@ -65,3 +65,57 @@ export const CLASS_TABLE = named("keel/surface-classes", struct({
 }, { open: true }), { doc: "The global surface classes and the class-pair contact law table." });
 
 export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
+
+/* ------------------------------------------------------------------ object types: typed anchors, classed layers (P2) */
+
+/** A position or size in an object's own frame at 10 µm (the boundary-set hash's precision), within ±100 m. */
+export const contactCoord = fixed(-100, 100, 0.00001);
+/** A direction component at 10 µm. */
+export const contactDir = fixed(-1, 1, 0.00001);
+const C3 = tuple([contactCoord, contactCoord, contactCoord]);
+const D3 = tuple([contactDir, contactDir, contactDir]);
+
+/** A boundary primitive (layer-solver.ts Prim). */
+export const CONTACT_PRIM = union("kind", {
+  plane: struct({ normal: D3, offset: contactCoord, halfExtent: optional(tuple([contactCoord, contactCoord])), origin: optional(C3), tangent: optional(D3) }),
+  sphere: struct({ center: C3, radius: contactCoord }),
+  capsule: struct({ a: C3, b: C3, radius: contactCoord }),
+  box: struct({ center: C3, axes: tuple([D3, D3, D3]), half: C3, round: optional(contactCoord) }),
+}, { capacity: 8 });
+
+export const ANCHOR_KINDS = ["seat", "top", "grab", "panel", "stand", "hang", "rest", "hpoint", "heel", "view", "range", "anchor"] as const;
+/** How an anchor was derived: an op over the type's own triangles, its selector and numeric params. */
+export const DERIVE_SPEC = struct({ op: string(), from: optional(string()), params: optional(map(string(), num())) }, { open: true });
+/** A typed anchor; a legacy anchor is a bare point ([x, y, z] == kind "anchor"). */
+export const TYPED_ANCHOR = alt([C3, struct({
+  kind: enumOf(ANCHOR_KINDS, { other: true }),
+  pos: C3, normal: optional(D3), axis: optional(D3), extent: optional(tuple([contactCoord, contactCoord])),
+  class: optional(ClassId), derive: optional(DERIVE_SPEC),
+}, { open: true })]);
+
+export const CLASSED_LAYER = struct({ id: ref("layers"), class: ClassId, prim: CONTACT_PRIM, allowance: optional(contactLength), note: optional(string()) }, { open: true });
+
+/** One object type's contact declaration: labels, its boundary recipe, typed anchors, recipes, body proxies. */
+export const CONTACT_TYPE = named("keel/contact-type", struct({
+  type: string(),
+  version: varuint(),
+  labels: array(struct({ select: string(), class: ClassId })),
+  boundary: union("kind", {
+    authored: struct({ layers: array(CLASSED_LAYER) }),
+    derived: struct({ deriver: string(), params: dyn() }),
+  }),
+  anchors: map(ref("anchors"), TYPED_ANCHOR, { order: "kept" }),
+  recipes: array(ref("recipes")),
+  proxies: optional(array(struct({ id: ref("proxies"), from: string(), to: string(), radius: contactCoord, class: ClassId }))),
+  source: string(),
+}, { open: true }), { doc: "One object type's contact declaration: surface labels, boundary recipe, typed anchors, recipes." });
+
+/** A resolved instance (a type at a seed / on its mesh): its classed layers and anchors, for the instance hash. */
+export const CONTACT_INSTANCE = named("keel/contact-instance", struct({
+  type: string(), version: varuint(), typeHash: string(), seed: optional(string()),
+  layers: array(CLASSED_LAYER),
+  anchors: map(ref("anchors"), TYPED_ANCHOR, { order: "kept" }),
+}, { open: true }), { doc: "A resolved contact type instance: classed layers and typed anchors (its Hs)." });
+
+export type ContactTypeRecord = Infer<typeof CONTACT_TYPE>;
+export type ContactInstanceRecord = Infer<typeof CONTACT_INSTANCE>;

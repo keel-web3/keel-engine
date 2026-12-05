@@ -180,7 +180,7 @@ export const specificity = (p: ClassGlob) => normal(p) === "*" ? 0 : segments(no
 
 export function callerLine(skip: RegExp = /\/contact\/classes\.ts:/): string {
   const lines = (new Error().stack ?? "").split("\n").slice(1).map(l => l.trim());
-  const ext = lines.find(l => /:\d+:\d+\)?$/.test(l) && !skip.test(l));
+  const ext = lines.find(l => /:\d+:\d+\)?$/.test(l) && !skip.test(l) && !/\/contact\/classes\.ts:/.test(l) && !/(^at |\()node:/.test(l));
   // Repo-relative where it can be (packages/..., packs/..., skyway/...): reports read the same on every machine.
   return ext?.replace(/^at\s+/, "").replace(/^.*\((.*)\)$/, "$1").replace(/^file:\/\//, "").replace(/:\d+$/, "").replace(/^.*?\/((?:packages|packs|skyway)\/)/, "$1") ?? "unknown";
 }
