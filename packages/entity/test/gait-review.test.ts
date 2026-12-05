@@ -3,14 +3,14 @@ import test from "node:test";
 import { formatGaitMetric, gaitReview, type GaitSample, type V3 } from "../src/gait-review.ts";
 
 /** A synthetic textbook walk along +Z: 1.1 Hz stride, 62% stance, heel-first, toe-off, 4 cm bob, counter-rotation. */
-function walk({ crossing = 0, sameSideArms = false, skate = 0, width = .10, sway = 0, seconds = 4, fps = 60 } = {}): GaitSample[] {
+function walk({ crossing = 0, sameSideArms = false, skate = 0, width = .10, sway = 0, seconds = 4, fps = 60, hz = 1.0, stance = .62, speed = 1.3, bob = .02, kneeSwing = 55, kneeLoad = 70 } = {}): GaitSample[] {
   const out: GaitSample[] = [];
-  const stride = 1 / 1.0, speed = 1.3, stance = .62;
+  const stride = 1 / hz;
   for (let t = 0; t <= seconds * fps; t++) {
     const s = t / fps, z = speed * s;
     // Lateral sway: the pelvis moves over each stance foot once per stride (left foot at phase 0).
     const sx = sway * Math.cos(2 * Math.PI * s / stride);
-    const pelvis: V3 = [sx, .95 + .02 * Math.cos(4 * Math.PI * s / stride), z];
+    const pelvis: V3 = [sx, .95 + bob * Math.cos(4 * Math.PI * s / stride), z];
     const rot = .07 * Math.sin(2 * Math.PI * s / stride);
     const foot = (side: "left" | "right") => {
       const phase = ((s / stride) + (side === "left" ? 0 : .5)) % 1;
@@ -21,11 +21,11 @@ function walk({ crossing = 0, sameSideArms = false, skate = 0, width = .10, sway
         // stance: heel down first 10%, flat, heel lifts after 70% of stance; skate drifts the planted foot
         const heelUp = phase > stance * .7 ? (phase - stance * .7) * .4 : 0, toeUp = phase < stance * .08 ? .03 * (1 - phase / (stance * .08)) : 0;
         const zz = strikeZ + skate * phase / stance;
-        return { heel: [lateral, heelUp, zz] as V3, toe: [lateral, toeUp, zz + .22] as V3, knee: phase < stance * .2 ? 5 + 70 * phase : 10 };
+        return { heel: [lateral, heelUp, zz] as V3, toe: [lateral, toeUp, zz + .22] as V3, knee: phase < stance * .2 ? 5 + kneeLoad * phase : 10 };
       }
       const u = (phase - stance) / (1 - stance);
       const zz = strikeZ + speed * stride * u;
-      return { heel: [lateral, .06 * Math.sin(Math.PI * u) + .02, zz] as V3, toe: [lateral, .03 + .02 * Math.sin(Math.PI * u), zz + .22] as V3, knee: 10 + 55 * Math.sin(Math.PI * Math.min(1, u * 1.3)) };
+      return { heel: [lateral, .06 * Math.sin(Math.PI * u) + .02, zz] as V3, toe: [lateral, .03 + .02 * Math.sin(Math.PI * u), zz + .22] as V3, knee: 10 + kneeSwing * Math.sin(Math.PI * Math.min(1, u * 1.3)) };
     };
     const L = foot("left"), Rt = foot("right");
     const hips = { left: [sx + .09 * Math.cos(rot), .95, z - .09 * Math.sin(rot)] as V3, right: [sx - .09 * Math.cos(rot), .95, z + .09 * Math.sin(rot)] as V3 };
@@ -73,4 +73,21 @@ test("step width does not depend on lateral sway: the same 10 cm feet read 10 cm
     assert.ok(Math.abs(g.stepWidth!.value - 10) < .5, `sway ${sway * 100} cm: ${formatGaitMetric(g.stepWidth!)}`);
     assert.equal(g.midline!.value, 0, `sway ${sway * 100} cm: ${formatGaitMetric(g.midline!)}`);
   }
+});
+
+/** A recreational run: 1.45 Hz stride (174 steps/min), 38% stance with flight, swing knee ~95 deg, 7 cm bob, 3.3 m/s. */
+const run = () => walk({ hz: 1.45, stance: .38, speed: 3.3, bob: .035, kneeSwing: 85, kneeLoad: 300, width: .05 });
+
+test("runs get running bands: judged as a walk the run is RED, judged as a run it is in band", () => {
+  const asWalk = byId(gaitReview(run()));
+  for (const id of ["cadence", "stance", "kneeSwing"]) assert.equal(asWalk[id]!.status, "red", formatGaitMetric(asWalk[id]!));
+  const asRun = gaitReview(run(), { mode: "run" });
+  assert.equal(asRun.mode, "run");
+  const r = byId(asRun);
+  for (const id of ["cadence", "stance", "kneeSwing", "pelvisBob", "stepWidth", "midline", "skate"]) assert.equal(r[id]!.status, "ok", formatGaitMetric(r[id]!));
+});
+
+test("a walk forced into the run bands is flagged (the mode comes from the plan, not the measurement)", () => {
+  const g = byId(gaitReview(walk(), { mode: "run" }));
+  for (const id of ["cadence", "stance", "kneeSwing"]) assert.equal(g[id]!.status, "red", formatGaitMetric(g[id]!));
 });

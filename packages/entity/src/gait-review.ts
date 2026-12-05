@@ -37,6 +37,12 @@ export interface GaitMetric {
 }
 export interface GaitEvent { side: Side; kind: "strike" | "off"; tick: number; seconds: number; first?: "heel" | "toe" | "flat"; last?: "heel" | "toe" | "flat" }
 
+type Band = { readonly nominal: readonly [number, number]; readonly slack: number; readonly unit: string };
+export type GaitMode = "walk" | "run";
+/**
+ * Walking bands: adult level walking at a self-selected speed (Perry & Burnfield, "Gait Analysis", 2nd ed.: cadence
+ * ~100-125 steps/min, stance ~60%, loading knee 15-20 deg, swing knee ~60 deg, pelvis bob 4-5 cm, step width 8-12 cm).
+ */
 export const GAIT_NOMINAL = {
   cadence: { nominal: [100, 125], slack: 15, unit: "steps/min" },
   stance: { nominal: [57, 65], slack: 6, unit: "% of cycle" },
@@ -51,7 +57,25 @@ export const GAIT_NOMINAL = {
   stepWidth: { nominal: [8, 12], slack: 4, unit: "cm" },
   midline: { nominal: [0, 0], slack: 0, unit: "crossings" },
   skate: { nominal: [0, 1.2], slack: .8, unit: "cm" },
-} as const;
+} as const satisfies Record<string, Band>;
+/**
+ * Running bands: recreational running, 2.5-4 m/s (Novacheck, "The biomechanics of running", Gait & Posture 7, 1998;
+ * Heiderscheit et al. 2011 for cadence): cadence ~150-185 steps/min, stance ~30-45% with a flight phase (both feet off),
+ * swing knee 80-110 deg, mid-stance knee ~35-50 deg, vertical oscillation 5-10 cm, a narrower base. Strike pattern
+ * varies (heel or midfoot) and is not judged. Bands are for an adult leg (thigh + shin ~.8-.9 m); a much shorter sculpt
+ * would raise cadence roughly with 1/sqrt(leg length).
+ */
+export const GAIT_NOMINAL_RUN = {
+  ...GAIT_NOMINAL,
+  cadence: { nominal: [150, 185], slack: 15, unit: "steps/min" },
+  stance: { nominal: [30, 45], slack: 5, unit: "% of cycle" },
+  heelFirst: { nominal: [0, 100], slack: 0, unit: "% of strikes" },
+  kneeLoading: { nominal: [30, 50], slack: 10, unit: "deg" },
+  kneeSwing: { nominal: [80, 110], slack: 12, unit: "deg" },
+  pelvisBob: { nominal: [5, 10], slack: 2, unit: "cm" },
+  stepWidth: { nominal: [0, 8], slack: 4, unit: "cm" },
+  skate: { nominal: [0, 1.5], slack: 1, unit: "cm" },
+} as const satisfies Record<keyof typeof GAIT_NOMINAL, Band>;
 
 const median = (a: number[]) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 const corr = (a: number[], b: number[]) => {
@@ -70,15 +94,20 @@ function status(m: { nominal: readonly [number, number]; slack: number }, value:
 }
 
 /** Review one walking span (consecutive fixed ticks). `contact`: how close to the ground a heel/toe counts as down. */
-export function gaitReview(samples: readonly GaitSample[], { contact = .012, smooth = .25 }: { contact?: number; smooth?: number } = {}) {
+/**
+ * `mode`: which band set judges the span. Decide it from the PLANNED motion (the sampler's gait mode or planned speed),
+ * never from the measured result, or a broken walk could talk itself into the run bands.
+ */
+export function gaitReview(samples: readonly GaitSample[], { contact = .012, smooth = .25, mode = "walk" }: { contact?: number; smooth?: number; mode?: GaitMode } = {}) {
+  const bands: Record<keyof typeof GAIT_NOMINAL, Band> = mode === "run" ? GAIT_NOMINAL_RUN : GAIT_NOMINAL;
   const n = samples.length;
   const metrics: GaitMetric[] = [];
   const events: GaitEvent[] = [];
   const add = (id: keyof typeof GAIT_NOMINAL, label: string, value: number, detail: string, tick?: number) => {
-    const m = GAIT_NOMINAL[id];
+    const m = bands[id];
     metrics.push({ id, label, value, unit: m.unit, nominal: m.nominal, slack: m.slack, status: status(m, value), detail, tick });
   };
-  if (n < 10) return { metrics, events, duration: 0 };
+  if (n < 10) return { metrics, events, duration: 0, mode };
   const dt = (samples[n - 1]!.seconds - samples[0]!.seconds) / (n - 1);
   // Travel direction per tick: pelvis velocity over +-smooth seconds.
   const k = Math.max(1, Math.round(smooth / dt));
@@ -202,7 +231,7 @@ export function gaitReview(samples: readonly GaitSample[], { contact = .012, smo
   add("midline", "feet landing across the midline", lat.length ? crossings.length : NaN,
     crossings.length ? crossings.map(l => `${l.side} ${(Math.abs(l.x) * 100).toFixed(1)}cm over @${l.tick}`).join(", ") : `${lat.length} strikes, all on their own side of the stride-averaged pelvis line`, worstCross?.tick);
   add("skate", "sole skate in stance (worst)", skate.length ? worstOf(skate).v : NaN, `per flat stance (cm): ${skate.map(x => `${x.v.toFixed(1)}@${x.tick}`).join(", ") || "-"}`, worstOf(skate).tick);
-  return { metrics, events, duration };
+  return { metrics, events, duration, mode };
 }
 
 export function formatGaitMetric(m: GaitMetric) {

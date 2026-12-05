@@ -66,8 +66,8 @@ export function contactPresetLines(names: readonly ContactPresetName[] | "all" =
     if (n === "seated-inside-seat") out.push({ id: n, text: `${b}.torso,${b}.shoulder.*,${b}.head,${b}.hair,${b}.neck NOT_INSIDE seat.back during ${(o.seatedPhases ?? ["seated", "recline", "waiting"]).join("|")} tol ${tol(n, BODY_CONTACT_TOLERANCES.foam)}` });
     if (n === "leg-into-body") out.push({ id: n, text: `${b}.thigh.*,${b}.calf.*,${b}.foot.* NOT_INSIDE self.chest except self.crotch tol ${tol(n, BODY_CONTACT_TOLERANCES.skin)}` });
     if (n === "hair-into-body") {
-      out.push({ id: `${n}:chest`, text: `${b}.hair NOT_INSIDE self.chest tol ${tol(n, BODY_CONTACT_TOLERANCES.hair)}` });
-      for (const side of ["left", "right"] as const) out.push({ id: `${n}:arm.${side}`, text: `${b}.hair NOT_INSIDE self.arm.${side} tol ${tol(n, BODY_CONTACT_TOLERANCES.hair)}` });
+      out.push({ id: `${n}:chest`, text: `${b}.hair NOT_INSIDE self.chest except self.neck tol ${tol(n, BODY_CONTACT_TOLERANCES.hair)}` });
+      for (const side of ["left", "right"] as const) out.push({ id: `${n}:arm.${side}`, text: `${b}.hair NOT_INSIDE self.arm.${side} except self.neck tol ${tol(n, BODY_CONTACT_TOLERANCES.hair)}` });
     }
     if (n === "hand-through-prop") for (const prop of o.props ?? []) out.push({ id: `${n}:${prop}`, text: `${prop} BELOW ${b}.hand.* tol ${tol(n, BODY_CONTACT_TOLERANCES.prop)}` });
     if (n === "arm-into-body") for (const side of ["left", "right"] as const) {
@@ -107,6 +107,7 @@ export function selfContactObjects(): ContactObject[] {
     { id: "self.shoulder.left", note: "shoulder root + armpit (excused for the arm)" },
     { id: "self.shoulder.right", note: "shoulder root + armpit (excused for the arm)" },
     { id: "self.crotch", note: "inner thighs at the crotch (excused)" },
+    { id: "self.neck", note: "the hair's roots against the neck and collar (excused for the hair)" },
   ];
 }
 
@@ -141,6 +142,9 @@ export interface PosedSelf {
   arms?: Partial<Record<"left" | "right", { triangles: ArrayLike<number>; axis: readonly V3[] }>> | undefined;
   /** Shoulder joints (the arm's root). The film checker excuses arm skin within 9 cm of it (sleeve head and armpit). */
   shoulders?: Partial<Record<"left" | "right", V3>> | undefined;
+  /** Neck centre: hair lying against the neck and collar within `neckRadius` (default 9 cm) is excused. */
+  neck?: V3 | undefined;
+  neckRadius?: number;
   /** Hip joints: the crotch exclusion sits between them, below. */
   hips?: Partial<Record<"left" | "right", V3>> | undefined;
   /** Skin thickness counted as "inside" (default 5 cm: deeper reads as >= 5 cm). */
@@ -164,6 +168,7 @@ export function selfContactBounds(p: PosedSelf): Record<string, ContactBound> {
     const sh = p.shoulders?.[side];
     if (sh) out[`self.shoulder.${side}`] = sphereBound(sh, p.shoulderRadius ?? .09);
   }
+  if (p.neck) out["self.neck"] = sphereBound(p.neck, p.neckRadius ?? .09);
   const L = p.hips?.left, R = p.hips?.right;
   if (L && R) {
     const w = Math.hypot(L[0] - R[0], L[1] - R[1], L[2] - R[2]);

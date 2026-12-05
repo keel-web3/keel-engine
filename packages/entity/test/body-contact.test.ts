@@ -183,7 +183,7 @@ test("hair-into-body: a ponytail swung into the far arm fails on driver.hair; ha
     const tail = t === 2 ? limb([.10, 1.20, -.20], [.18, .95, -.17], .012) : limb([0, 1.20, -.30], [0, 1.00, -.36], .012);
     const positions = new Float32Array([...arm.verts, ...tail.verts]);
     const parts = new Uint8Array(positions.length / 3).map((_, v) => v < arm.verts.length / 3 ? 0 : 1);
-    return { body: { positions, parts, partNames: ["driver.upperarm.left", "driver.hair"] }, bounds: selfContactBounds({ arms: { left: { triangles: arm.tris, axis: [[.17, 1.02, -.20], [.18, .76, -.14]] } } }) };
+    return { body: { positions, parts, partNames: ["driver.upperarm.left", "driver.hair"] }, bounds: selfContactBounds({ arms: { left: { triangles: arm.tris, axis: [[.17, 1.02, -.20], [.18, .76, -.14]] } }, neck: [0, 1.10, -.20] }) };
   };
   const broken = only(run(["hair-into-body"], frame, 4), "hair-into-body");
   assert.equal(broken.length, 1, broken.map(formatContactHit).join("\n"));
