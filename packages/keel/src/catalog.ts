@@ -67,6 +67,9 @@ export interface EngineCatalogEntry {
   readonly verified: boolean;
   /** The vectors `keel module test` runs, pinned by digest (null: none). */
   readonly vectors: { readonly path: string; readonly sha256: string } | null;
+  /** What a content pack registers in the character catalogue (keel.character-catalogue-pack@1: populations with their
+   * content hashes, recipe ids), from its committed keel/catalogue.json, pinned by digest. Absent: the module registers none. */
+  readonly characterCatalogue?: { readonly path: string; readonly sha256: string; readonly populations: readonly string[]; readonly recipes: readonly string[] };
   readonly deployments: readonly EngineDeployment[];
   readonly deployed: boolean;
 }
@@ -98,6 +101,7 @@ export async function catalogEntry(v: VerifiedModule, { revision = null, reposit
   const { readKeelModuleRevisions } = await builder();
   const pipeline = JSON.parse(readFileSync(join(v.dir, "keel.module.json"), "utf8")) as { license: string; description: string };
   const vectorsFile = join(v.dir, "test", "vectors.mjs");
+  const characterCatalogue = characterCatalogueOf(v.dir, v.sourcePath);
   const deployments = (await readKeelModuleRevisions(v.dir)).map((d) => ({ ...d })) as EngineDeployment[];
   const m = v.manifest;
   return {
@@ -113,8 +117,17 @@ export async function catalogEntry(v: VerifiedModule, { revision = null, reposit
     sourceDigest: v.sourceDigest, recipeDigest: v.recipeDigest, receiptDigest: v.receiptDigest,
     disposition: v.disposition, verified: VERIFIED.has(v.disposition),
     vectors: existsSync(vectorsFile) ? { path: `${v.sourcePath}/test/vectors.mjs`, sha256: sha256(readFileSync(vectorsFile)) } : null,
+    ...(characterCatalogue ? { characterCatalogue } : {}),
     deployments, deployed: deployments.length > 0,
   };
+}
+
+/** A module's character-catalogue registration (keel/catalogue.json), or null when it has none. */
+export function characterCatalogueOf(dir: string, sourcePath: string): EngineCatalogEntry["characterCatalogue"] | null {
+  const file = join(dir, "keel", "catalogue.json");
+  if (!existsSync(file)) return null;
+  const bytes = readFileSync(file), j = JSON.parse(bytes.toString("utf8")) as { populations?: { id: string }[]; recipes?: string[] };
+  return { path: `${sourcePath}/keel/catalogue.json`, sha256: sha256(bytes), populations: (j.populations ?? []).map((x) => x.id), recipes: j.recipes ?? [] };
 }
 
 export async function buildCatalog(verified: readonly VerifiedModule[], options: IndexOptions = {}): Promise<EngineCatalog> {
