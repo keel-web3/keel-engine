@@ -1,0 +1,113 @@
+// One `grip` for any object socket: a test rod, a thick handle, a turning wheel. The residual says when an object needs
+// an override and which one; with it set, the same check passes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ACTIONS, actionResidual, actionTarget, layer, socketOnPart, trigger, type ActionFrame, type ActionOverride, type ActionSocket, type V3 } from "../src/affordance-actions.ts";
+import { parseContactRule } from "../src/contact-layers.ts";
+import { solveTwoBone } from "../src/rig.ts";
+
+// A toy right arm and hand: shoulder, 0.30 + 0.27 m bones; the curled fingers' pads sit `wrap(curl)` from the bar's axis
+// (9 cm fingers: about 9 cm of pad travel per radian of curl).
+const SHOULDER: V3 = [0.2, 1.4, 0];
+const wrap = (curl: number) => .0172 - .09 * (curl - ACTIONS.grip!.curl);
+function pose(target: ActionFrame, socket: ActionSocket, curl: number) {
+  const arm = solveTwoBone(SHOULDER, target.p, .30, .27, [0, -1, 0]);
+  const palm = { ...target, p: arm.end as unknown as V3 };   // (the wrist turns the palm onto the frame; the reach may fall short)
+  const R = socket.extent![1];
+  const centre = (p: V3): V3 => [p[0] - target.y[0] * (R + ACTIONS.grip!.standoff), p[1] - target.y[1] * (R + ACTIONS.grip!.standoff), p[2] - target.y[2] * (R + ACTIONS.grip!.standoff)];
+  const c = centre(palm.p);
+  const tips = [-1.2, -1.8, -2.4, -3.0].map(a => {
+    const v: V3 = [Math.cos(a) * target.y[0] + Math.sin(a) * target.z[0], Math.cos(a) * target.y[1] + Math.sin(a) * target.z[1], Math.cos(a) * target.y[2] + Math.sin(a) * target.z[2]];
+    return [c[0] + v[0] * wrap(curl), c[1] + v[1] * wrap(curl), c[2] + v[2] * wrap(curl)] as V3;
+  });
+  return { palm, tips };
+}
+/** Signed distance to a bar (capsule) socket. */
+const barSurface = (s: ActionSocket) => (p: V3) => {
+  const d: V3 = [p[0] - s.pos[0], p[1] - s.pos[1], p[2] - s.pos[2]];
+  const along = d[0] * s.axis[0] + d[1] * s.axis[1] + d[2] * s.axis[2];
+  return Math.hypot(d[0] - along * s.axis[0], d[1] - along * s.axis[1], d[2] - along * s.axis[2]) - s.extent![1];
+};
+function grip(socket: ActionSocket, override: ActionOverride = {}) {
+  const play = trigger("grip", { side: "right", socket, override });
+  const s = play.at(.5);                       // held
+  const { palm, tips } = pose(s.frame, socket, s.curl);
+  return actionResidual("grip", socket, override, { palm, tips }, barSurface(socket));
+}
+
+const ROD: ActionSocket = { name: "fixture.rod grip", kind: "grab", pos: [.15, 1.05, .45], normal: [0, .2, -1], axis: [1, 0, 0], extent: [.12, .015] };
+const HANDLE: ActionSocket = { ...ROD, name: "fixture.handle grip", extent: [.06, .024] };
+
+test("grip on a test rod: default OK", () => {
+  const r = grip(ROD);
+  console.log(r.line);
+  assert.ok(r.ok, r.line);
+  assert.match(r.line, /^default OK/);
+});
+
+test("grip on a thick handle: NEEDS OVERRIDE (fingers in it), suggested curl applied -> override OK", () => {
+  const before = grip(HANDLE);
+  console.log(before.line);
+  assert.ok(!before.ok);
+  assert.match(before.line, /^NEEDS OVERRIDE fixture\.handle grip grip: fingers \d+ mm into .*curl -/);
+  const after = grip(HANDLE, layer({}, before.suggest));
+  console.log(after.line);
+  assert.ok(after.ok, after.line);
+  assert.match(after.line, /^override OK/);
+});
+
+test("grip out of reach: NEEDS POSITION (move the body), not an object override", () => {
+  const far: ActionSocket = { ...ROD, name: "fixture.far-rod grip", pos: [.15, 1.0, .75] };
+  const r = grip(far);
+  console.log(r.line);
+  assert.ok(!r.ok);
+  assert.match(r.line, /^NEEDS POSITION fixture\.far-rod grip grip: out of reach: hand \d+\.\d cm short; move the body \[/);
+  assert.equal(r.suggest.offset, undefined);
+});
+
+test("a declared frame that is off the real grip: NEEDS OVERRIDE offset, which closes it", () => {
+  // the object's declaration puts grip 3 cm along the bar from where the hand actually holds it
+  const declared: ActionSocket = { ...ROD, name: "fixture.rod-misdeclared grip", pos: [.18, 1.05, .45] };
+  const target = actionTarget("grip", ROD);
+  const { palm, tips } = pose(target, ROD, ACTIONS.grip!.curl);
+  const before = actionResidual("grip", declared, {}, { palm, tips }, barSurface(ROD));
+  console.log(before.line);
+  assert.match(before.line, /^NEEDS OVERRIDE .*3\.0 cm off frame; suggest offset \[-0\.030/);
+  const after = actionResidual("grip", declared, layer(before.suggest), { palm, tips }, barSurface(ROD));
+  assert.ok(after.ok, after.line);
+});
+
+test("a wheel's grip sockets turn with the steer; the hand stays within tolerance of them", () => {
+  // the wheel: centre ahead of the chest, rim radius .18, tube .017, normal toward the dash (+z); grip.right at 2 o'clock
+  const R = .18, local: ActionSocket = { name: "test.wheel grip.right", kind: "grab", pos: [R * Math.sin(1.05), R * Math.cos(1.05), 0],
+    normal: [Math.sin(1.05), Math.cos(1.05), -.6], axis: [-Math.cos(1.05), Math.sin(1.05), 0], extent: [.05, .017] };
+  const wheelAt = (steer: number) => {
+    const c = Math.cos(-steer), s = Math.sin(-steer);   // + steer turns the rim top to the right (-z axis spin seen from the seat)
+    return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, .2, 1.05, .32, 1];
+  };
+  let last: V3 | undefined;
+  for (const steer of [-.6, -.3, 0, .3, .6]) {
+    const socket = socketOnPart(local, wheelAt(steer));
+    const target = actionTarget("grip", socket);
+    if (last) assert.ok(Math.hypot(target.p[0] - last[0], target.p[1] - last[1], target.p[2] - last[2]) > .05, "the grip frame moves with the wheel");
+    last = target.p;
+    const r = grip(socket);
+    assert.ok(r.ok, `steer ${steer}: ${r.line}`);
+    assert.ok(r.frameOff < ACTIONS.grip!.tolerance.frame);
+  }
+});
+
+test("an override layers over the type's: offsets add, the rest replace", () => {
+  const o = layer({ offset: [0, .01, 0], curl: .1, note: "type" }, { offset: [.002, 0, 0], roll: .2, note: "seed 7" });
+  assert.deepEqual(o.offset, [.002, .01, 0]);
+  assert.equal(o.curl, .1); assert.equal(o.roll, .2); assert.equal(o.note, "seed 7");
+});
+
+test("every action's contact rules parse for the gate, filled in per body part and object", () => {
+  for (const name of Object.keys(ACTIONS)) {
+    const socket: ActionSocket = { ...ROD, kind: ACTIONS[name]!.accepts[0]! };
+    const play = trigger(name, { socket, partName: "driver.hand.R", objectName: "car.wheel" });
+    for (const rule of play.rules) assert.doesNotThrow(() => parseContactRule(rule), rule);
+  }
+  assert.throws(() => trigger("grip", { socket: { ...ROD, kind: "seat" } }), /grip takes sockets of kind grab/);
+});

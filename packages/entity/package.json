@@ -15,6 +15,7 @@
     "./motion-inspect": "./src/motion-inspect.ts",
     "./motion-inspect-png": "./src/motion-inspect-png.ts",
     "./contact-layers": "./src/contact-layers.ts",
+    "./affordance-actions": "./src/affordance-actions.ts",
     "./body-contact": "./src/body-contact.ts",
     "./gait-review": "./src/gait-review.ts",
     "./gait-kernel": "./src/gait-kernel.ts"
