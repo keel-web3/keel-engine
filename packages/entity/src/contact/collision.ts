@@ -19,8 +19,8 @@ import { COLLISION_REPORT_LAYOUTS, CONTACT_WORLD_LAYOUTS, PROXY_CHAIN_LAYOUTS, e
 import { GARMENT_LAYERS, LAYER_NAME, layerStack, type LayerStack } from "../layers.ts";
 import { SCREEN_TIERS, SCREEN_TIERS_ORDER, coarserTier, screenTierOf, type ScreenTierPolicy } from "@keel-engine/lod";
 import {
-  ContactFreezeError, MAX_HOLD, PAIR_BEHAVIOURS, RED_DEPTH, RED_SUSTAIN, allowanceCap, callerLine, matches, pixelFloor, toleranceCap, transientCap,
-  type ClassId, type FrozenClassTable, type LawPatch, type PairBehaviour, type ResolvedLaw, type Tier, type TierTolerance,
+  ContactFreezeError, LAW_FIELDS, MAX_HOLD, PAIR_BEHAVIOURS, RED_DEPTH, RED_SUSTAIN, allowanceCap, callerLine, matches, pixelFloor, toleranceCap, transientCap,
+  type ClassId, type FrozenClassTable, type LawField, type LawPatch, type PairBehaviour, type ResolvedLaw, type Tier, type TierTolerance,
 } from "./classes.ts";
 
 export type { PairBehaviour, Tier } from "./classes.ts";
@@ -561,12 +561,16 @@ export interface CollisionEvent {
   /** One event per cause (ruling 2026-12-05): the secondary rule the same depth breaks (the pair's table / override
    *  rule under an obligation's event). Report layout @3. */
   readonly also?: CollisionRule;
+  /** Unverified-source ruling (2026-12-05): the law fields this event's verdict reads that the table flags unverified
+   *  (ResolvedLaw.unverified). An event carrying it is amber wherever shown, whatever its kind; the list is the source
+   *  note. Sorted in LAW_FIELDS order, never empty. Report layout @4. */
+  readonly unverified?: readonly LawField[];
   readonly action: { readonly id: string; readonly at: string } | null;
   readonly sweep?: { readonly from: number; readonly to: number; readonly toi: number };
 }
 export interface CollisionReport {
-  /** @1 unless an event needs a later layout (@2: awaiting-dent; @3: also); old reports keep their bytes. */
-  readonly schema: "keel/collision-report@1" | "keel/collision-report@2" | "keel/collision-report@3";
+  /** @1 unless an event needs a later layout (@2: awaiting-dent; @3: also; @4: unverified); old reports keep their bytes. */
+  readonly schema: "keel/collision-report@1" | "keel/collision-report@2" | "keel/collision-report@3" | "keel/collision-report@4";
   readonly contactHash: string;
   readonly take: string;
   readonly hz: 120;
@@ -592,11 +596,14 @@ export function canonicalEvent(e: CollisionEvent): CollisionEvent {
   if (!(Number.isInteger(e.ticks[0]) && Number.isInteger(e.ticks[1]) && e.ticks[0] >= 0 && e.ticks[1] >= e.ticks[0])) bad(`event ticks [${e.ticks}] must be whole, from 0, in order`);
   const ruleOf = (r: CollisionRule): CollisionRule => r.kind === "table" ? { kind: "table", table: r.table, row: r.row, at: r.at } : { kind: r.kind, id: r.id, at: r.at };
   const rule = ruleOf(e.rule);
+  if (e.unverified !== undefined && (!e.unverified.length || e.unverified.some(f => !LAW_FIELDS.includes(f)) || new Set(e.unverified).size !== e.unverified.length))
+    bad(`event unverified ${JSON.stringify(e.unverified)} must list distinct law fields (${LAW_FIELDS.join(", ")})`);
+  const unverified = e.unverified ? LAW_FIELDS.filter(f => e.unverified!.includes(f)) : undefined;
   return {
     kind: e.kind, tier: e.tier, ...(e.pin !== undefined ? { pin: e.pin } : {}),
     a: side(a), b: side(b), ticks: [e.ticks[0], e.ticks[1]],
     worst: { tick: e.worst.tick, value: q4(e.worst.value), point: [q5(e.worst.point[0]), q5(e.worst.point[1]), q5(e.worst.point[2])] },
-    limit: q4(e.limit), behaviour: e.behaviour, rule, ...(e.also ? { also: ruleOf(e.also) } : {}),
+    limit: q4(e.limit), behaviour: e.behaviour, rule, ...(e.also ? { also: ruleOf(e.also) } : {}), ...(unverified ? { unverified } : {}),
     action: e.action ? { id: e.action.id, at: e.action.at } : null,
     ...(e.sweep ? { sweep: { from: e.sweep.from, to: e.sweep.to, toi: q4(e.sweep.toi) } } : {}),
   };
@@ -623,7 +630,7 @@ export function collisionReportLayout(r: Pick<CollisionReport, "events">): (type
 }
 /** The report's canonical bytes (codec keel/collision-report; the hash field is not part of them). */
 export function encodeCollisionReport(r: Pick<CollisionReport, "contactHash" | "take" | "hz" | "tiersRun" | "events">): Uint8Array {
-  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[2]["schema"], reportRecord(r) as never);
+  return encode(collisionReportLayout(r).schema as (typeof COLLISION_REPORT_LAYOUTS)[3]["schema"], reportRecord(r) as never);
 }
 /** The report as JSON: the codec record with keys in schema order, then the hash. Byte-identical for equal reports. */
 export function collisionReportJson(r: CollisionReport): string {
