@@ -33,7 +33,8 @@
     "./contact/collision": "./src/contact/collision.ts",
     "./character-catalogue": "./src/character-catalogue/index.ts",
     "./proportion": "./src/proportion.ts",
-    "./character-look": "./src/character-look/index.ts"
+    "./character-look": "./src/character-look/index.ts",
+    "./footwear": "./src/footwear/index.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
