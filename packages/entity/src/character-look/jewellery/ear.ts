@@ -396,11 +396,14 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
   const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2;
   const gl: V3 = [dot(gravity, f.x), dot(gravity, f.y), dot(gravity, f.z)];   // gravity in item space
   const ths = Array.from({ length: 24 }, (_, i) => 0.35 + (i / 23) * (Math.PI * 2 - 0.7));   // along the ring away from the hole
-  const clear = (phi: number, tilt: readonly [number, number]): number => {
+  // (the contract: `outer` is never above `skin`, the outer shell being the skin inflated by the clothing, so the one
+  // outer query bounds both; it is also the cost, because each query samples the head, neck and trunk fields)
+  const clear = (phi: number, tilt: readonly [number, number], stopBelow = -Infinity): number => {
     let m = Infinity;
     for (const th of ths) {
       const q = toWorld(f, hoopPoint(Rc, th, phi, tilt));
-      m = Math.min(m, shell.skin(q) - r, shell.outer(q) - r);
+      m = Math.min(m, shell.outer(q) - r);
+      if (m < stopBelow) return m;
     }
     return m;
   };
@@ -408,12 +411,14 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
   let best: HoopState | null = null, bestE = Infinity;
   const tol = -0.0002;
   const tryAt = (phi: number, t0: number, t1: number) => {
-    const tilt: [number, number] = [t0, t1], m = clear(phi, tilt);
+    const tilt: [number, number] = [t0, t1], m = clear(phi, tilt, tol);
     if (m < tol) return;
     const e = energy(phi, tilt) + 0.0006 * (Math.abs(t0) + Math.abs(t1));   // (a hoop sits straight in its channel unless pushed)
     if (e < bestE - 1e-9) { bestE = e; best = { phi, tilt, valid: true, margin: m }; }
   };
-  for (let a = -1.45; a <= 1.451; a += 0.05) for (const t0 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) for (const t1 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) tryAt(a, t0, t1);
+  // straight in the channel first; only if that has no clear pose do the tilts open up
+  for (let a = -1.45; a <= 1.451; a += 0.05) tryAt(a, 0, 0);
+  if (!best) for (let a = -1.45; a <= 1.451; a += 0.05) for (const t0 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) for (const t1 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) if (t0 !== 0 || t1 !== 0) tryAt(a, t0, t1);
   if (!best) {
     // nothing clear: take the least-penetrating pose and report it invalid (diagnose reports it)
     let wm = -Infinity, wp = 0;
@@ -436,7 +441,7 @@ export class HoopSim {
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
   limits(): void {
     const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, ok = (phi: number) => {
-      for (let k = 0; k < 14; k++) { const th = 0.35 + (k / 13) * (Math.PI * 2 - 0.7); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); if (this.shell.skin(q) - r < -0.0002 || this.shell.outer(q) - r < -0.0002) return false; }
+      for (let k = 0; k < 14; k++) { const th = 0.35 + (k / 13) * (Math.PI * 2 - 0.7); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); if (this.shell.outer(q) - r < -0.0002) return false; }
       return true;
     };
     let lo = this.rest.phi, hi = this.rest.phi;
