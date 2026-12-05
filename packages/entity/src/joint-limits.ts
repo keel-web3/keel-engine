@@ -843,6 +843,9 @@ export interface PathInput {
   readonly clearance?: number;
   /** samples checked along the path (default 24) */
   readonly samples?: number;
+  /** the ends are contacts themselves (a hand on the hip, on a thigh): the limb's own penetration at an end, eased out
+   *  over the first / last `endsTouch` of each leg's samples (default 0: every sample must clear) */
+  readonly endsTouch?: number;
 }
 export interface LimbPath {
   /** the hand / foot target at u (0..1 of the move's time; min-jerk timed along the joint-space arc) */
@@ -896,12 +899,19 @@ export function planLimbPath(i: PathInput): LimbPath {
   const A = jstateOf(i, i.from), B = jstateOf(i, i.to, A.sw);
   const segClear = (states: JState[], ts: number[]): number => {
     let worst = Infinity;
+    const et = Math.max(0, Math.min(0.5, i.endsTouch ?? 0)), last = states.length - 2;
+    // (an end that is a contact: its own depth there is allowed, fading to nothing over `et` of the leg)
+    const endDepth = (st: JState, c: Capsule) => { const { mid, end } = endOf(i, st, st, 0); return segmentDepth(mid, end, c); };
     for (let k = 0; k + 1 < states.length; k++) for (let s = 0; s <= N; s++) {
       const t = s / N;
       const { mid, end } = endOf(i, states[k]!, states[k + 1]!, t);
       const hand = end;
       const segs: [V3, V3][] = [[mix3(i.root, mid, 0.4), mid], [mid, hand]];
-      for (const c of i.obstacles) for (const [p, q] of segs) worst = Math.min(worst, -segmentDepth(p, q, c));
+      const wa = et > 0 && k === 0 ? Math.max(0, 1 - t / et) : 0, wb = et > 0 && k === last ? Math.max(0, 1 - (1 - t) / et) : 0;
+      for (const c of i.obstacles) {
+        const allow = Math.max(wa ? wa * Math.max(0, endDepth(states[0]!, c)) : 0, wb ? wb * Math.max(0, endDepth(states[states.length - 1]!, c)) : 0);
+        for (const [p, q] of segs) worst = Math.min(worst, allow - segmentDepth(p, q, c) + (allow > 0 ? clr : 0) * Math.max(wa, wb));
+      }
     }
     void ts;
     return worst;
