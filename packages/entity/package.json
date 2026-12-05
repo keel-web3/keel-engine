@@ -28,7 +28,8 @@
     "./locomotion-review": "./src/locomotion-review.ts",
     "./parametric-body": "./src/parametric-body.ts",
     "./body-recipe": "./src/body-recipe.ts",
-    "./body-weights": "./src/body-weights.ts"
+    "./body-weights": "./src/body-weights.ts",
+    "./body-diagnostics": "./src/body-diagnostics.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
