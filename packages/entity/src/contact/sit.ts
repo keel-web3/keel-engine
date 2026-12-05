@@ -279,6 +279,12 @@ export interface SitOptions {
    * (visible overlap 0), so it passes. A non-soft pair past its allowance is red either way.
    */
   readonly dent?: "pending" | "live";
+  /**
+   * Whether the body's seated flattening corrective (anatomy M2, glute / under-thigh) reads patches[].tissue where this
+   * result is shown (manager ruling, 2026-12-05). Flesh flattens on a hard seat: on a non-soft pair the body's solved
+   * tissue compression is `awaiting-dent` (target "body") while "pending", and passes once "live". Past it is red.
+   */
+  readonly bodyFlatten?: "pending" | "live";
 }
 export type SitResidualKind = "missed-contact" | "over-compression" | "thigh-angle" | "reach" | "slide" | "unsolved";
 export type SitSeverity = "green" | "amber" | "red";
@@ -291,6 +297,8 @@ export interface SitResidual {
   readonly severity: SitSeverity;
   /** The named event of an amber residual ("awaiting-dent"). */
   readonly event?: string;
+  /** Who draws an awaiting-dent sink: the cushion (sitDent) or the body (its seated flattening corrective). */
+  readonly target?: "cushion" | "body";
   readonly value: number;
   readonly limit: number;
   readonly note: string;
@@ -310,6 +318,10 @@ export interface SitPatch {
   /** The support class it presses into, and whether that pair's law is soft (its sink is drawn by the dent). */
   readonly support: ClassId;
   readonly soft: boolean;
+  /** The compression split (m; foam + tissue = compression): the support's foam (drawn by sitDent) and the body's
+   *  tissue under it, garment and skin (drawn by the body's seated flattening corrective, M2: glute / under-thigh). */
+  readonly foam: number;
+  readonly tissue: number;
 }
 export interface SitResult {
   readonly surface: string;
@@ -431,20 +443,20 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
       let n: P2, gap: number, sup: ResolvedClass, lw: ResolvedLaw;
       if (on === "support") {
         const sf = surf(centre[0], v);
-        if (sf.y !== sf.y) { patches.push({ id, on, point: world(centre[0], v, centre[1]), normal: [0, 1, 0], gap: Infinity, compression: 0, load: 0, pressure: 0, law: "off the surface", support: surface.support.class, soft: false }); return; }
+        if (sf.y !== sf.y) { patches.push({ id, on, point: world(centre[0], v, centre[1]), normal: [0, 1, 0], gap: Infinity, compression: 0, load: 0, pressure: 0, law: "off the surface", support: surface.support.class, soft: false, foam: 0, tissue: 0 }); return; }
         n = sf.n; gap = (centre[1] - sf.y) * n[1] - r; sup = supportCls; lw = law(cls, surface.support.class);
       } else {
         n = backN!; gap = (centre[0] - backP![0]) * n[0] + (centre[1] - backP![1]) * n[1] - r; sup = table.cls(back!.class); lw = law(cls, back!.class);
       }
       const point: P2 = [centre[0] - r * n[0], centre[1] - r * n[1]];
       const depth = Math.max(0, -gap);
-      const p = pressureFor(depth, table.cls(cls), sup, lw.ifdScale, skin);
+      const p = pressureFor(depth, table.cls(cls), sup, lw.ifdScale, skin), fc = Math.min(depth, foamCompression(p, sup, lw.ifdScale));
       const F = p * area, t: P2 = [n[1], -n[0]], Fv: P2 = on === "support" ? add(mul(n, F), mul(t, s.tau * F)) : mul(n, F);
       Fy += Fv[1]; Fu += Fv[0]; normalSum += on === "support" ? F : 0;
       if (on === "support") seatN += F * n[1]; else backNsum += F;
       const rr: P2 = [point[0] - H[0], point[1] - H[1]];
       if (toHip === "seat") Mseat += cross(rr, Fv); else Mth[toHip] += cross(rr, Fv);
-      patches.push({ id, on, point: world(point[0], v, point[1]), normal: [n[0] * fx, n[1], n[0] * fz], gap: Math.max(0, gap), compression: depth, load: F, pressure: p / 1000, law: lw.name, support: on === "support" ? surface.support.class : back!.class, soft: lw.behaviour === "soft" });
+      patches.push({ id, on, point: world(point[0], v, point[1]), normal: [n[0] * fx, n[1], n[0] * fz], gap: Math.max(0, gap), compression: depth, load: F, pressure: p / 1000, law: lw.name, support: on === "support" ? surface.support.class : back!.class, soft: lw.behaviour === "soft", foam: fc, tissue: Math.max(0, depth - fc) });
     };
     // Seat body: ischia, sacrum, scapulae; the upper body's weight at its centre of mass.
     for (const [side, sv] of [["l", 1], ["r", -1]] as const) {
@@ -573,9 +585,9 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   const st = unpack(x), ev = cur;
   const balance = Math.sqrt(norm(ev.r));
   const residuals: SitResidual[] = [];
-  const R = (id: string, kind: SitResidualKind, ok: boolean, value: number, limit: number, note: string, amber?: string) =>
-    residuals.push({ id, kind, ok: ok || !!amber, severity: ok ? "green" : amber ? "amber" : "red", ...(amber && !ok ? { event: amber } : {}), value: g5(value), limit: g5(limit), note });
-  const dentLive = o.dent === "live";
+  const R = (id: string, kind: SitResidualKind, ok: boolean, value: number, limit: number, note: string, amber?: { event: string; target: "cushion" | "body" }) =>
+    residuals.push({ id, kind, ok: ok || !!amber, severity: ok ? "green" : amber ? "amber" : "red", ...(amber && !ok ? amber : {}), value: g5(value), limit: g5(limit), note });
+  const dentLive = o.dent === "live", flatLive = o.bodyFlatten === "live";
   R("balance", "unsolved", balance < 1e-6, balance, 1e-6, "equilibrium residual (forces / weight)");
   // Rest, not float; over-compression against the pair's allowance (a red residual, never clamped).
   const group = (pre: string) => ev.patches.filter(p => p.id.startsWith(pre) && p.on === "support");
@@ -585,10 +597,17 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
     R(ob, "missed-contact", !lifted.length, worstGap, lw.touch, lifted.length ? `${lifted.join(", ")} ${(worstGap * 1000).toFixed(1)} mm above ${surface.layer}@sit.support (touch ${(lw.touch * 1000).toFixed(1)} mm)` : "resting");
     // The allowance is the visible-overlap budget. On a soft pair the solved sink is real and the dent draws it: amber
     // `awaiting-dent` until the dent is live, then passes. Never traded away to pass the allowance (no clamping).
+    // On a non-soft pair the tissue is the compliant side (ruling, 2026-12-05): up to its solved tissue compression the
+    // body's seated flattening corrective draws it (amber, target body); anything past that is red.
     const worstC = Math.max(...ps.map(p => p.compression)), within = worstC <= lw.allowance + 1e-9, soft = lw.behaviour === "soft";
+    const tissueOnly = !soft && ps.every(p => p.compression <= p.tissue + 1e-12);
     const said = `${(worstC * 1000).toFixed(1)} mm into ${surface.support.class} at ${m} kg (${lw.name} allowance ${(lw.allowance * 1000).toFixed(1)} mm)`;
-    R(`${ob}.compression`, "over-compression", within || (soft && dentLive), worstC, lw.allowance,
-      within ? said : soft ? `${said}: ${dentLive ? "drawn by the dent" : "awaiting-dent (sitDent draws it)"}` : `${said}: ${lw.behaviour} pair, no dent`, soft ? "awaiting-dent" : undefined);
+    R(`${ob}.compression`, "over-compression", within || (soft && dentLive) || (tissueOnly && flatLive), worstC, lw.allowance,
+      within ? said
+        : soft ? `${said}: ${dentLive ? "drawn by the dent" : "awaiting-dent (sitDent draws it)"}`
+        : tissueOnly ? `${said}: ${flatLive ? "drawn by the body's seated flattening" : "awaiting-dent (the body's seated flattening corrective draws the tissue)"}`
+        : `${said}: ${lw.behaviour} pair, past the solved tissue compression`,
+      soft ? { event: "awaiting-dent", target: "cushion" } : tissueOnly ? { event: "awaiting-dent", target: "body" } : undefined);
   }
   if (hasBack) {
     const lw = law(body.trunk.class, back!.class), ps = ev.patches.filter(p => p.id.startsWith("scapula."));
@@ -624,9 +643,11 @@ export function sitSolve(surface: SitSurface, body: SitBody, o: SitOptions = {})
   // The solved sink as each obligation's gap lower bound (manager ruling 3): on a soft pair, depth past the law's
   // allowance but within the solved sink is the checker's amber `awaiting-dent` until the dent is live; deeper is red.
   // A bound is only set past the allowance (within it the law already holds); the upper bound stays the law's touch.
+  // On a non-soft pair the bound is the solved tissue compression (the body's flattening draws it; target body).
   const sinkGap = (pre: string, cls: ClassId, sup: ClassId): Pick<ContactObligation, "gap"> => {
-    const lw = law(cls, sup), sink = Math.max(0, ...ev.patches.filter(p => p.id.startsWith(pre) && p.soft).map(p => p.compression));
-    return lw.behaviour === "soft" && sink > lw.allowance ? { gap: [-Math.ceil(sink * 1e4) / 1e4, null] } : {};
+    const lw = law(cls, sup), ps = ev.patches.filter(p => p.id.startsWith(pre));
+    const sink = Math.max(0, ...ps.map(p => lw.behaviour === "soft" ? p.compression : p.tissue));
+    return sink > lw.allowance ? { gap: [-Math.ceil(sink * 1e4) / 1e4, null] } : {};
   };
   const obligations: ContactObligation[] = [
     { id: "sit.ischia", a: `${body.layer}:ischial.*`, b: `${surface.layer}@sit.support`, ...sinkGap("ischial.", body.ischial.class, surface.support.class), span: { during: ["seated"] }, tiers: ["hero", "mid"] },
@@ -674,15 +695,18 @@ export interface SitDent {
  * deterministic, and cheap (patches x vertices, no solve). Under each patch the dented support meets the body's
  * surface, so the visible overlap there is 0.
  */
-export function sitDent(r: SitResult, body: SitBody, o: { readonly table?: FrozenClassTable } = {}): SitDent {
+export function sitDent(r: SitResult, body: SitBody, o: { readonly table?: FrozenClassTable; readonly bodyFlatten?: "pending" | "live" } = {}): SitDent {
   const table = o.table ?? SURFACE_CLASSES;
   const areaOf = (id: string) => id.startsWith("ischial.") ? body.ischial.area : id.startsWith("thigh.post.") ? body.thigh.area : id === "sacrum" ? body.sacrum.area : body.trunk.area;
   const patches: DentPatch[] = [];
   for (const p of r.patches) {
-    if (!p.soft || !(p.compression > 0)) continue;
+    // While the body's flattening corrective is pending the dent draws the whole sink (zero visible overlap); once it is
+    // live and draws patches[].tissue, the dent draws only the foam's share.
+    const depth = o.bodyFlatten === "live" ? p.foam : p.compression;
+    if (!p.soft || !(depth > 0)) continue;
     const core = Math.sqrt(areaOf(p.id) / Math.PI), foam = table.cls(p.support).foam;
     // The patch point is the body's skin; the undented support lies `compression` above it along the normal.
-    patches.push({ id: p.id, centre: [p.point[0] + p.normal[0] * p.compression, p.point[1] + p.normal[1] * p.compression, p.point[2] + p.normal[2] * p.compression], normal: p.normal, depth: p.compression, core, falloff: foam ? foam.depth : core });
+    patches.push({ id: p.id, centre: [p.point[0] + p.normal[0] * p.compression, p.point[1] + p.normal[1] * p.compression, p.point[2] + p.normal[2] * p.compression], normal: p.normal, depth, core, falloff: foam ? foam.depth : core });
   }
   const one = (d: DentPatch, x: number, y: number, z: number) => {
     const dx = x - d.centre[0], dy = y - d.centre[1], dz = z - d.centre[2];
