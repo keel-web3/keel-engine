@@ -75,7 +75,7 @@ const seedArg = (s: string): string | number => (/^\d+$/.test(s) && Number.isSaf
 
 /** Each stage and the stages whose output it reads. A stage's key folds its parents' keys in. */
 export const STAGE_GRAPH: Readonly<Record<string, readonly string[]>> = {
-  "body.proportion": [], "body.basis": [], "body.shape": ["body.basis", "body.proportion"], "skeleton": ["body.shape", "body.proportion"],
+  "body.proportion": [], "body.basis": [], "body.shape": ["body.basis", "body.proportion"], "skeleton": ["body.shape", "body.proportion"], "body.neck": ["body.shape", "body.proportion"],
   "face.shape": ["skeleton"], "skin.tone": [], "skin.marks": ["face.shape"],
   "hair.groom": ["face.shape"], "hair.beard": ["face.shape"],
   "wardrobe.drape": ["body.shape"], "wardrobe.material": [],
@@ -396,7 +396,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       if (best) { picks[n.id] = best; pickSource[n.id] = "inferred"; }
     }
     const res: Resolved = { doc, picks, pickSource, values, sources, order, issues };
-    for (const g of genOrder) if (g.validate) { const sec = assemble(res)[g.section]; if (sec !== undefined) for (const m of g.validate(sec)) issues.push({ level: "warn", where: g.section, message: m }); }
+    for (const g of genOrder) if (g.validate) { const sec = assemble(res)[g.section]; if (sec !== undefined) { let ms: readonly string[]; try { ms = g.validate(sec); } catch (e) { ms = [`section incomplete (${seed === null ? "seed null and open fields left" : "generator record malformed"}): ${(e as Error).message}`]; } for (const m of ms) issues.push({ level: "warn", where: g.section, message: m }); } }
     return res;
   }
 
