@@ -194,14 +194,14 @@ export function selfContactBounds(p: PosedSelf): Record<string, ContactBound> {
   const thickness = p.thickness ?? .05, out: Record<string, ContactBound> = {};
   const outward = (s: SelfSkin) => p.sign === "axis" ? outwardFromAxis(s.triangles, s.axis) : outwardByWinding(s.triangles, s.axis, s.groups);
   // Body skins are open (neck, cuffs, hems, and the pelvis piece cut from the jeans): nearest to a rim is outside.
-  const shell = (s: SelfSkin) => shellFromMesh(s.triangles, { thickness, cell: .04, outward: outward(s), openRims: "outside" });
+  const shell = (s: SelfSkin) => shellFromMesh(s.triangles, { thickness, cell: .04, outward: outward(s), openRims: "outside", groups: p.sign === "axis" ? undefined : s.groups });
   if (p.torso && p.torso.triangles.length >= 9) out["self.torso"] = shell(p.torso);
   if (p.chest && p.chest.triangles.length >= 9) out["self.chest"] = shell(p.chest);
   for (const side of ["left", "right"] as const) {
     const leg = p.legs?.[side];
     if (leg && leg.triangles.length >= 9) out[`self.leg.${side}`] = shell(leg);
     const arm = p.arms?.[side];
-    if (arm && arm.triangles.length >= 9) out[`self.arm.${side}`] = shellFromMesh(arm.triangles, { thickness: Math.min(thickness, .03), cell: .04, outward: outward(arm), openRims: "outside" });
+    if (arm && arm.triangles.length >= 9) out[`self.arm.${side}`] = shellFromMesh(arm.triangles, { thickness: Math.min(thickness, .03), cell: .04, outward: outward(arm), openRims: "outside", groups: p.sign === "axis" ? undefined : arm.groups });
     const sh = p.shoulders?.[side];
     if (sh) out[`self.shoulder.${side}`] = sphereBound(sh, p.shoulderRadius ?? .09);
   }

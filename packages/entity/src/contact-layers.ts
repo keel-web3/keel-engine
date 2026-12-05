@@ -74,6 +74,13 @@ export interface ShellBound {
    * triangle, bits 3-5 = corner A / B / C on such a rim. A point whose nearest feature is a rim is outside.
    */
   rims?: Uint8Array;
+  /**
+   * Layer id per triangle (shellFromMesh `groups`): each layer (a garment, the skin under it) decides inside from its
+   * own nearest face, and the point is inside if any layer says so. One nearest face over all layers misses a point
+   * between a jacket and the shirt under it (nearest = the shirt's outside).
+   */
+  layer?: Uint16Array;
+  layers?: number;
 }
 export type ContactBound = PlaneBound | BoxBound | CapsuleBound | HullBound | HeightfieldBound | ShellBound;
 /** [minX, minY, minZ, maxX, maxY, maxZ] */
@@ -260,7 +267,7 @@ export function meshRims(triangles: ArrayLike<number>): Uint8Array {
   return out;
 }
 
-export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside" } = {}): ShellBound {
+export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims, groups }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside"; groups?: readonly number[] } = {}): ShellBound {
   // The detector's grid cells are 1 cm by default (diagonal 1.7 cm): index far enough that a skipped cell is provably clear.
   const reach = Math.max(reachIn ?? thickness + .025, thickness);
   const count = Math.floor(triangles.length / 9);
@@ -300,6 +307,12 @@ export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, c
   for (const [k, list] of lists) cells.set(k, Uint32Array.from(list));
   const shell: ShellBound = { kind: "shell", triangles: tri, normals, thickness, reach, cell, origin, dims, cells, box };
   if (openRims === "outside") shell.rims = meshRims(tri);
+  if (groups && groups.length > 1) {
+    const layer = new Uint16Array(count);
+    let t = 0;
+    groups.forEach((g, i) => { for (const end = Math.min(count, t + g); t < end; t++) layer[t] = i; });
+    shell.layer = layer; shell.layers = groups.length;
+  }
   return shell;
 }
 
@@ -329,6 +342,7 @@ function closestOnTriangle(px: number, py: number, pz: number, t: Float32Array, 
 }
 
 const scratch = [0, 0, 0];
+let layerBest = new Float64Array(16), layerSign = new Int8Array(16);
 /**
  * Signed distance of a local point to a bound: negative inside (by how much), positive outside.
  * Surfaces (plane, heightfield) are solid below their top down to their depth window; outside their footprint they are +Infinity.
@@ -359,6 +373,10 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
       const list = b.cells.get(cx + b.dims[0] * (cy + b.dims[1] * cz));
       if (!list) return b.reach;
       let best = Infinity, sign = 1;
+      const L = b.layer && b.layers ? b.layers : 0;
+      const lBest = L ? (layerBest.length >= L ? layerBest : (layerBest = new Float64Array(L * 2))) : undefined;
+      const lSign = L ? (layerSign.length >= L ? layerSign : (layerSign = new Int8Array(L * 2))) : undefined;
+      if (L) { lBest!.fill(Infinity, 0, L); lSign!.fill(1, 0, L); }
       for (let k = 0; k < list.length; k++) {
         const t = list[k]!;
         const feature = closestOnTriangle(x, y, z, b.triangles, t * 9, scratch);
@@ -370,6 +388,14 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         const onRim = b.rims !== undefined && feature >= 0 && (b.rims[t]! & (1 << feature)) !== 0;
         const s = onRim ? 1 : dx * b.normals[t * 3]! + dy * b.normals[t * 3 + 1]! + dz * b.normals[t * 3 + 2]!;
         if (d < best - 1e-7 || (Math.abs(d - best) <= 1e-7 && s < 0)) { best = d; sign = s < 0 ? -1 : 1; }
+        if (lBest) { const g = b.layer![t]!; if (d < lBest[g]! - 1e-7 || (Math.abs(d - lBest[g]!) <= 1e-7 && s < 0)) { lBest[g] = d; lSign![g] = s < 0 ? -1 : 1; } }
+      }
+      if (lBest) {
+        // Inside any layer: report the deepest such reading.
+        let deep = -1;
+        for (let g = 0; g < L; g++) if (lSign![g]! < 0 && lBest[g]! <= b.thickness) deep = Math.max(deep, lBest[g]!);
+        if (deep >= 0) return -deep;
+        return Math.min(best, b.reach);
       }
       if (sign < 0 && best <= b.thickness) return -best;
       return Math.min(best, b.reach);

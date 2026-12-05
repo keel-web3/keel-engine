@@ -270,3 +270,15 @@ test("self skins: a point past an open rim (a cuff, a hem, a cut piece's border)
   assert.ok(boundDistance(bound, .025, .90, 0) < -.01, "1.5 cm in from the sleeve wall (arm skins count 3 cm): inside");
   assert.ok(boundDistance(bound, .06, .90, 0) > .015, "beside the sleeve: outside");
 });
+
+test("self skins in layers: a point between a jacket and the shirt under it is inside (each layer decides for itself)", () => {
+  // Shirt r 9.5 cm, jacket r 11.5 cm over it, one skin with groups. 1 cm under the jacket the nearest face is the
+  // shirt's outside (outside); the jacket's own nearest face says inside.
+  const shirt = limb([0, .55, -.20], [0, 1.05, -.20], .095), jacket = limb([0, .55, -.20], [0, 1.05, -.20], .115);
+  const axis: V3[] = [[0, .45, -.20], [0, 1.10, -.20]];
+  const skin = { triangles: [...shirt.tris, ...jacket.tris], axis, groups: [shirt.tris.length / 9, jacket.tris.length / 9] };
+  const q: V3 = [0, .80, -.20 + .102];
+  assert.ok(boundDistance(selfContactBounds({ torso: skin })["self.torso"]!, ...q) < -.005, "between the layers: inside");
+  assert.ok(boundDistance(selfContactBounds({ torso: { ...skin, groups: undefined } })["self.torso"]!, ...q) > 0, "one layer set: the shirt's outside wins (the miss this fixes)");
+  assert.ok(boundDistance(selfContactBounds({ torso: skin })["self.torso"]!, 0, .80, -.20 + .14) > .02, "2.5 cm over the jacket: outside");
+});
