@@ -3,12 +3,14 @@ import test from "node:test";
 import { formatGaitMetric, gaitReview, type GaitSample, type V3 } from "../src/gait-review.ts";
 
 /** A synthetic textbook walk along +Z: 1.1 Hz stride, 62% stance, heel-first, toe-off, 4 cm bob, counter-rotation. */
-function walk({ crossing = 0, sameSideArms = false, skate = 0, width = .10, seconds = 4, fps = 60 } = {}): GaitSample[] {
+function walk({ crossing = 0, sameSideArms = false, skate = 0, width = .10, sway = 0, seconds = 4, fps = 60 } = {}): GaitSample[] {
   const out: GaitSample[] = [];
   const stride = 1 / 1.0, speed = 1.3, stance = .62;
   for (let t = 0; t <= seconds * fps; t++) {
     const s = t / fps, z = speed * s;
-    const pelvis: V3 = [0, .95 + .02 * Math.cos(4 * Math.PI * s / stride), z];
+    // Lateral sway: the pelvis moves over each stance foot once per stride (left foot at phase 0).
+    const sx = sway * Math.cos(2 * Math.PI * s / stride);
+    const pelvis: V3 = [sx, .95 + .02 * Math.cos(4 * Math.PI * s / stride), z];
     const rot = .07 * Math.sin(2 * Math.PI * s / stride);
     const foot = (side: "left" | "right") => {
       const phase = ((s / stride) + (side === "left" ? 0 : .5)) % 1;
@@ -26,7 +28,7 @@ function walk({ crossing = 0, sameSideArms = false, skate = 0, width = .10, seco
       return { heel: [lateral, .06 * Math.sin(Math.PI * u) + .02, zz] as V3, toe: [lateral, .03 + .02 * Math.sin(Math.PI * u), zz + .22] as V3, knee: 10 + 55 * Math.sin(Math.PI * Math.min(1, u * 1.3)) };
     };
     const L = foot("left"), Rt = foot("right");
-    const hips = { left: [.09 * Math.cos(rot), .95, z - .09 * Math.sin(rot)] as V3, right: [-.09 * Math.cos(rot), .95, z + .09 * Math.sin(rot)] as V3 };
+    const hips = { left: [sx + .09 * Math.cos(rot), .95, z - .09 * Math.sin(rot)] as V3, right: [sx - .09 * Math.cos(rot), .95, z + .09 * Math.sin(rot)] as V3 };
     const shoulders = { left: [.18 * Math.cos(-rot), 1.4, z - .18 * Math.sin(-rot)] as V3, right: [-.18 * Math.cos(-rot), 1.4, z + .18 * Math.sin(-rot)] as V3 };
     const armSign = sameSideArms ? 1 : -1;
     const wrist = { left: [.2, .85, z + armSign * (L.heel[2] - z) * .4] as V3, right: [-.2, .85, z + armSign * (Rt.heel[2] - z) * .4] as V3 };
@@ -63,4 +65,12 @@ test("a shuffle with no lift is reported as having no step cycle, not as a pass"
   const g = byId(gaitReview(flat));
   assert.equal(g.cadence!.status, "n/a");
   assert.match(g.cadence!.detail, /no repeating step cycle/);
+});
+
+test("step width does not depend on lateral sway: the same 10 cm feet read 10 cm with 0, 3.2 and 5 cm of sway", () => {
+  for (const sway of [0, .032, .05]) {
+    const g = byId(gaitReview(walk({ sway })));
+    assert.ok(Math.abs(g.stepWidth!.value - 10) < .5, `sway ${sway * 100} cm: ${formatGaitMetric(g.stepWidth!)}`);
+    assert.equal(g.midline!.value, 0, `sway ${sway * 100} cm: ${formatGaitMetric(g.midline!)}`);
+  }
 });

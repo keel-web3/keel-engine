@@ -9,8 +9,12 @@
 //   layers.check({ tick, phases, transforms, body, bounds: selfContactBounds(posedBody) });
 //
 // Presets (rule ids are the preset name, or `name:sub` when a preset expands to several rules):
-//   head-into-seat      head, neck, shoulders, torso NOT_INSIDE seat.back (seat back + headrest), 12 mm foam
+//   head-into-seat      head, hair, neck, shoulders NOT_INSIDE seat.back (seat back + headrest), 12 mm foam, every seat phase
+//   seated-inside-seat  torso, shoulders, head, neck, hair NOT_INSIDE seat.back while seated (and reclined), 12 mm foam
 //   arm-into-body       upper arm, forearm, hand NOT_INSIDE own torso / thighs (posed skin), armpit + shoulder root excused
+//   leg-into-body       thigh, calf, boot NOT_INSIDE own chest (torso garment above the hips): a knee hauled into the chest
+//   hair-into-body      hair NOT_INSIDE own chest and arms (posed skin)
+//   hand-through-prop   hands BELOW every prop / affordance top (`prop.*`: armrest, handle, rail), 6 mm
 //   leg-into-leg        thigh and calf NOT_INSIDE the other leg (gait crossing), crotch excused
 //   thigh-into-bolster  pelvis, thighs, calves BELOW seat.upholstery (cushion and both bolsters, from the mesh), 12 mm
 //   foot-through-seat   soles and boots BELOW seat.upholstery while boarding / seated (boot to the pedal over the bolster)
@@ -24,11 +28,13 @@ import {
   type ContactBound, type ContactObject, type ContactRule, type ShellBound, type V3,
 } from "./contact-layers.ts";
 
-export type ContactPresetName = "head-into-seat" | "arm-into-body" | "leg-into-leg" | "thigh-into-bolster" | "foot-through-seat" | "planted-foot-slide";
-export const CONTACT_PRESET_NAMES: readonly ContactPresetName[] = ["head-into-seat", "arm-into-body", "leg-into-leg", "thigh-into-bolster", "foot-through-seat", "planted-foot-slide"];
+export type ContactPresetName = "head-into-seat" | "seated-inside-seat" | "arm-into-body" | "leg-into-body" | "hair-into-body" | "leg-into-leg" | "thigh-into-bolster"
+  | "foot-through-seat" | "planted-foot-slide" | "hand-through-prop";
+export const CONTACT_PRESET_NAMES: readonly ContactPresetName[] = ["head-into-seat", "seated-inside-seat", "arm-into-body", "leg-into-body", "hair-into-body", "leg-into-leg",
+  "thigh-into-bolster", "foot-through-seat", "planted-foot-slide", "hand-through-prop"];
 
 /** Tolerances (m). Seat foam compresses 12 mm; skin against skin gets 3 mm (two garment layers' depth bias). */
-export const BODY_CONTACT_TOLERANCES = { foam: .012, skin: .003, hand: .003, slide: .012, floorContact: .004, footwellContact: .006 } as const;
+export const BODY_CONTACT_TOLERANCES = { foam: .012, skin: .003, hand: .003, hair: .005, prop: .006, slide: .012, floorContact: .004, footwellContact: .006 } as const;
 
 export interface PresetOptions {
   /** Body part prefix (default "driver"). */
@@ -39,6 +45,10 @@ export interface PresetOptions {
   footPhases?: readonly string[];
   /** Floors for planted-foot-slide: object id -> contact height (default ground 4 mm, footwell 6 mm). */
   floors?: Readonly<Record<string, number>>;
+  /** Phases for seated-inside-seat (default seated, recline, waiting). */
+  seatedPhases?: readonly string[];
+  /** Prop / affordance surfaces for hand-through-prop (object ids, default none). */
+  props?: readonly string[];
   /** Override tolerances (metres) by preset name. */
   tolerance?: Partial<Record<ContactPresetName, number>>;
 }
@@ -52,7 +62,14 @@ export function contactPresetLines(names: readonly ContactPresetName[] | "all" =
   const tol = (n: ContactPresetName, d: number) => `${((o.tolerance?.[n] ?? d) * 1000).toFixed(1)}mm`;
   const out: { id: string; text: string }[] = [];
   for (const n of names === "all" ? CONTACT_PRESET_NAMES : names) {
-    if (n === "head-into-seat") out.push({ id: n, text: `${b}.head,${b}.neck,${b}.shoulder.*,${b}.torso NOT_INSIDE seat.back during ${seat} tol ${tol(n, BODY_CONTACT_TOLERANCES.foam)}` });
+    if (n === "head-into-seat") out.push({ id: n, text: `${b}.head,${b}.hair,${b}.neck,${b}.shoulder.* NOT_INSIDE seat.back during ${seat} tol ${tol(n, BODY_CONTACT_TOLERANCES.foam)}` });
+    if (n === "seated-inside-seat") out.push({ id: n, text: `${b}.torso,${b}.shoulder.*,${b}.head,${b}.hair,${b}.neck NOT_INSIDE seat.back during ${(o.seatedPhases ?? ["seated", "recline", "waiting"]).join("|")} tol ${tol(n, BODY_CONTACT_TOLERANCES.foam)}` });
+    if (n === "leg-into-body") out.push({ id: n, text: `${b}.thigh.*,${b}.calf.*,${b}.foot.* NOT_INSIDE self.chest except self.crotch tol ${tol(n, BODY_CONTACT_TOLERANCES.skin)}` });
+    if (n === "hair-into-body") {
+      out.push({ id: `${n}:chest`, text: `${b}.hair NOT_INSIDE self.chest tol ${tol(n, BODY_CONTACT_TOLERANCES.hair)}` });
+      for (const side of ["left", "right"] as const) out.push({ id: `${n}:arm.${side}`, text: `${b}.hair NOT_INSIDE self.arm.${side} tol ${tol(n, BODY_CONTACT_TOLERANCES.hair)}` });
+    }
+    if (n === "hand-through-prop") for (const prop of o.props ?? []) out.push({ id: `${n}:${prop}`, text: `${prop} BELOW ${b}.hand.* tol ${tol(n, BODY_CONTACT_TOLERANCES.prop)}` });
     if (n === "arm-into-body") for (const side of ["left", "right"] as const) {
       const arm = `${b}.upperarm.${side},${b}.forearm.${side},${b}.hand.${side}`;
       out.push({ id: `${n}:${side}-torso`, text: `${arm} NOT_INSIDE self.torso except self.shoulder.${side} tol ${tol(n, BODY_CONTACT_TOLERANCES.skin)}` });
@@ -81,9 +98,12 @@ export const presetOf = (ruleId: string) => CONTACT_PRESET_NAMES.find(n => ruleI
 /** Dynamic objects for self contact: bounds come per tick from selfContactBounds. */
 export function selfContactObjects(): ContactObject[] {
   return [
-    { id: "self.torso", note: "own torso skin, posed this tick" },
+    { id: "self.torso", note: "own torso skin incl. the hips, posed this tick (for the arms)" },
+    { id: "self.chest", note: "own torso garment above the hips, posed this tick (for legs and hair)" },
     { id: "self.leg.left", note: "own left leg skin (thigh + calf), posed this tick" },
     { id: "self.leg.right", note: "own right leg skin, posed this tick" },
+    { id: "self.arm.left", note: "own left arm skin (sleeve + hand), posed this tick" },
+    { id: "self.arm.right", note: "own right arm skin (sleeve + hand), posed this tick" },
     { id: "self.shoulder.left", note: "shoulder root + armpit (excused for the arm)" },
     { id: "self.shoulder.right", note: "shoulder root + armpit (excused for the arm)" },
     { id: "self.crotch", note: "inner thighs at the crotch (excused)" },
@@ -91,25 +111,34 @@ export function selfContactObjects(): ContactObject[] {
 }
 
 /**
- * Outward per-corner directions for a skin wrapped around a bone axis: away from the closest point on segment a-b.
- * Use it for limbs and the torso, whose rendered winding may be either way.
+ * Outward per-corner directions for a skin wrapped around a bone chain: away from the closest point on the polyline
+ * (hip -> knee -> ankle, pelvis -> neck). Use it for limbs and the torso, whose rendered winding may be either way.
  */
-export function outwardFromAxis(triangles: ArrayLike<number>, a: V3, b: V3): Float32Array {
+export function outwardFromAxis(triangles: ArrayLike<number>, axis: readonly V3[]): Float32Array {
   const out = new Float32Array(triangles.length);
-  const ab: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1;
   for (let i = 0; i + 2 < triangles.length; i += 3) {
     const x = triangles[i]!, y = triangles[i + 1]!, z = triangles[i + 2]!;
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / l2));
-    out[i] = x - (a[0] + ab[0] * t); out[i + 1] = y - (a[1] + ab[1] * t); out[i + 2] = z - (a[2] + ab[2] * t);
+    let best = Infinity;
+    for (let s = 0; s + 1 < Math.max(2, axis.length); s++) {
+      const a = axis[s]!, b = axis[Math.min(s + 1, axis.length - 1)]!;
+      const ab0 = b[0] - a[0], ab1 = b[1] - a[1], ab2 = b[2] - a[2], l2 = ab0 * ab0 + ab1 * ab1 + ab2 * ab2 || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * ab0 + (y - a[1]) * ab1 + (z - a[2]) * ab2) / l2));
+      const dx = x - (a[0] + ab0 * t), dy = y - (a[1] + ab1 * t), dz = z - (a[2] + ab2 * t), d = dx * dx + dy * dy + dz * dz;
+      if (d < best) { best = d; out[i] = dx; out[i + 1] = dy; out[i + 2] = dz; }
+    }
   }
   return out;
 }
 
 export interface PosedSelf {
-  /** World triangles of the posed torso skin (shirt / jacket, no arms) and its axis pelvis -> neck. */
-  torso?: { triangles: ArrayLike<number>; axis: readonly [V3, V3] } | undefined;
-  /** World triangles of each posed leg (denim) and its axis hip -> ankle (through the knee: pass two segments' ends). */
-  legs?: Partial<Record<"left" | "right", { triangles: ArrayLike<number>; axis: readonly [V3, V3] }>> | undefined;
+  /** World triangles of the posed torso skin incl. the hips (shirt / jacket + the denim seat, no arms), axis pelvis -> neck. */
+  torso?: { triangles: ArrayLike<number>; axis: readonly V3[] } | undefined;
+  /** The torso garment alone (no denim): what a knee or the hair must not enter. */
+  chest?: { triangles: ArrayLike<number>; axis: readonly V3[] } | undefined;
+  /** World triangles of each posed leg (denim) and its bone chain hip -> knee -> ankle. */
+  legs?: Partial<Record<"left" | "right", { triangles: ArrayLike<number>; axis: readonly V3[] }>> | undefined;
+  /** World triangles of each posed arm (sleeve and hand) and its chain shoulder -> wrist (-> hand). */
+  arms?: Partial<Record<"left" | "right", { triangles: ArrayLike<number>; axis: readonly V3[] }>> | undefined;
   /** Shoulder joints (the arm's root). The film checker excuses arm skin within 9 cm of it (sleeve head and armpit). */
   shoulders?: Partial<Record<"left" | "right", V3>> | undefined;
   /** Hip joints: the crotch exclusion sits between them, below. */
@@ -123,12 +152,15 @@ export interface PosedSelf {
 /** This tick's bounds for selfContactObjects(), from the posed skin. Missing inputs leave their rules skipped. */
 export function selfContactBounds(p: PosedSelf): Record<string, ContactBound> {
   const thickness = p.thickness ?? .05, out: Record<string, ContactBound> = {};
-  const shell = (s: { triangles: ArrayLike<number>; axis: readonly [V3, V3] }) =>
-    shellFromMesh(s.triangles, { thickness, cell: .04, outward: outwardFromAxis(s.triangles, s.axis[0], s.axis[1]) });
+  const shell = (s: { triangles: ArrayLike<number>; axis: readonly V3[] }) =>
+    shellFromMesh(s.triangles, { thickness, cell: .04, outward: outwardFromAxis(s.triangles, s.axis) });
   if (p.torso && p.torso.triangles.length >= 9) out["self.torso"] = shell(p.torso);
+  if (p.chest && p.chest.triangles.length >= 9) out["self.chest"] = shell(p.chest);
   for (const side of ["left", "right"] as const) {
     const leg = p.legs?.[side];
     if (leg && leg.triangles.length >= 9) out[`self.leg.${side}`] = shell(leg);
+    const arm = p.arms?.[side];
+    if (arm && arm.triangles.length >= 9) out[`self.arm.${side}`] = shellFromMesh(arm.triangles, { thickness: Math.min(thickness, .03), cell: .04, outward: outwardFromAxis(arm.triangles, arm.axis) });
     const sh = p.shoulders?.[side];
     if (sh) out[`self.shoulder.${side}`] = sphereBound(sh, p.shoulderRadius ?? .09);
   }
@@ -168,7 +200,7 @@ export interface SeatSelection {
 export function seatFromTriangles(triangles: ArrayLike<number>, s: SeatSelection) {
   const fwd = s.forward ?? 1;
   const hw = s.halfWidth ?? .27, hd = s.halfDepth ?? .30, y0 = s.bottom ?? .22, y1 = s.top ?? .46, cell = s.cell ?? .01;
-  const bw = s.backHalfWidth ?? .29, bDepth = s.backDepth ?? .55, bFront = s.backFront ?? .12, bY0 = s.backBottom ?? .30, bY1 = s.backTop ?? 1.45;
+  const bw = s.backHalfWidth ?? .29, bDepth = s.backDepth ?? .55, bFront = s.backFront ?? .12, bY0 = s.backBottom ?? y1, bY1 = s.backTop ?? 1.45;
   const up: number[] = [], back: number[] = [];
   for (let t = 0; t + 8 < triangles.length; t += 9) {
     const ax = triangles[t]!, ay = triangles[t + 1]!, az = triangles[t + 2]!, bx = triangles[t + 3]!, by = triangles[t + 4]!, bz = triangles[t + 5]!, cx = triangles[t + 6]!, cy = triangles[t + 7]!, cz = triangles[t + 8]!;
@@ -188,7 +220,7 @@ export function seatFromTriangles(triangles: ArrayLike<number>, s: SeatSelection
     let zMin = Infinity, zMax = -Infinity;
     for (let i = 2; i < back.length; i += 3) { zMin = Math.min(zMin, back[i]!); zMax = Math.max(zMax, back[i]!); }
     const zBehind = fwd > 0 ? zMin - .2 : zMax + .2;
-    backBound = shellFromMesh(back, { thickness: s.backThickness ?? .04, cell: .04, outward: outwardFromAxis(back, [s.seatX, bY0, zBehind], [s.seatX, bY1, zBehind]) });
+    backBound = shellFromMesh(back, { thickness: s.backThickness ?? .04, cell: .04, outward: outwardFromAxis(back, [[s.seatX, bY0, zBehind], [s.seatX, bY1, zBehind]]) });
   }
   return {
     upholstery, back: backBound, triangles: { upholstery: Float32Array.from(up), back: Float32Array.from(back) },

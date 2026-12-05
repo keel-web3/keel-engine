@@ -177,20 +177,30 @@ export function gaitReview(samples: readonly GaitSample[], { contact = .012, smo
       `left ${per[0]!.toFixed(2)}, right ${per[1]!.toFixed(2)} (fore-aft wrist vs same-side ankle; walking is strongly negative)`);
   } else add("armVsLeg", "arm swings opposite its same-side leg", NaN, "no wrist samples");
 
-  // Step width and midline crossing at each strike.
-  const lat: { side: Side; x: number; tick: number }[] = [];
-  for (const e of strikes) {
-    const i = idx(e.tick), s = samples[i]!;
-    const foot: V3 = [(s.heel[e.side][0] + s.toe[e.side][0]) / 2, 0, (s.heel[e.side][2] + s.toe[e.side][2]) / 2];
-    lat.push({ side: e.side, x: across(i, foot), tick: e.tick });
-  }
+  // Step width and midline crossing, against the stride-averaged travel line (not the current pelvis or its swaying
+  // velocity, which tilt with lateral sway): for each strike, the line through the opposite foot's strikes before and
+  // after it (one stride apart) is the travel line; the width is the foot's perpendicular distance from it. The midline
+  // is the pelvis averaged over that stride, carried along the same line.
+  const foot = (e: GaitEvent): V3 => { const s = samples[idx(e.tick)]!; return [(s.heel[e.side][0] + s.toe[e.side][0]) / 2, 0, (s.heel[e.side][2] + s.toe[e.side][2]) / 2]; };
   const widths: number[] = [];
-  for (let i = 1; i < lat.length; i++) if (lat[i]!.side !== lat[i - 1]!.side) widths.push(Math.abs(lat[i]!.x - lat[i - 1]!.x) * 100);
-  add("stepWidth", "step width", median(widths), `per step (cm): ${widths.map(v => v.toFixed(1)).join(", ") || "-"}`);
+  const lat: { side: Side; x: number; tick: number }[] = [];
+  for (let k = 1; k + 1 < strikes.length; k++) {
+    const e = strikes[k]!, a = strikes[k - 1]!, b = strikes[k + 1]!;
+    if (a.side === e.side || b.side === e.side || a.side !== b.side) continue;
+    const pa = foot(a), pb = foot(b), p = foot(e);
+    const d = flatDir([pb[0] - pa[0], 0, pb[2] - pa[2]]), lft = [d[2], 0, -d[0]] as const;
+    widths.push(Math.abs((p[0] - pa[0]) * lft[0] + (p[2] - pa[2]) * lft[2]) * 100);
+    // Stride-averaged pelvis between the two opposite strikes.
+    const i0 = idx(a.tick), i1 = idx(b.tick);
+    let mx = 0, mz = 0; for (let i = i0; i <= i1; i++) { mx += samples[i]!.pelvis[0]; mz += samples[i]!.pelvis[2]; }
+    mx /= i1 - i0 + 1; mz /= i1 - i0 + 1;
+    lat.push({ side: e.side, x: (p[0] - mx) * lft[0] + (p[2] - mz) * lft[2], tick: e.tick });
+  }
+  add("stepWidth", "step width", median(widths), `per step (cm, against the stride travel line): ${widths.map(v => v.toFixed(1)).join(", ") || "-"}`);
   const crossings = lat.filter(l => (l.side === "left" ? l.x : -l.x) < -.01);
   const worstCross = crossings.reduce((w, l) => Math.abs(l.x) > Math.abs(w?.x ?? 0) ? l : w, crossings[0]);
   add("midline", "feet landing across the midline", lat.length ? crossings.length : NaN,
-    crossings.length ? crossings.map(l => `${l.side} ${(Math.abs(l.x) * 100).toFixed(1)}cm over @${l.tick}`).join(", ") : `${lat.length} strikes, all on their own side`, worstCross?.tick);
+    crossings.length ? crossings.map(l => `${l.side} ${(Math.abs(l.x) * 100).toFixed(1)}cm over @${l.tick}`).join(", ") : `${lat.length} strikes, all on their own side of the stride-averaged pelvis line`, worstCross?.tick);
   add("skate", "sole skate in stance (worst)", skate.length ? worstOf(skate).v : NaN, `per flat stance (cm): ${skate.map(x => `${x.v.toFixed(1)}@${x.tick}`).join(", ") || "-"}`, worstOf(skate).tick);
   return { metrics, events, duration };
 }

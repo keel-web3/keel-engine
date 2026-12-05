@@ -160,3 +160,48 @@ test("planted-foot-slide: a planted sole sliding 2.5 cm fails with the slide; pl
   assert.equal(broken[0]!.firstFailTick, 3); // 3 x 5 mm = 15 mm > 12 mm
   assert.deepEqual(run(["planted-foot-slide"], t => ({ body: sole(0, t) }), 6, []), []);
 });
+
+test("seated-inside-seat: torso pushed into the seat back while seated fails on driver.torso; not seated it is not this rule's business", () => {
+  const torsoIn = (t: number) => {
+    const f = driver();
+    if (t !== 1) return f;
+    const P = f.body.positions, torso = f.body.partNames.indexOf("driver.torso");
+    for (let v = 0; v < P.length / 3; v++) if (f.body.parts[v] === torso) P[v * 3 + 2] = P[v * 3 + 2]! - .035; // back of the torso (z -.295) to 3 cm behind the seat face (z -.30)
+    return f;
+  };
+  const broken = only(run(["seated-inside-seat"], torsoIn, 3), "seated-inside-seat");
+  assert.equal(broken[0]?.part, "driver.torso", broken.map(formatContactHit).join("\n"));
+  assert.ok(Math.abs(broken[0]!.depth - .03) < .004, formatContactHit(broken[0]!));
+  assert.equal(broken[0]!.tick, 1);
+  assert.deepEqual(only(run(["seated-inside-seat"], torsoIn, 3, ["transfer"]), "seated-inside-seat"), []);
+  assert.deepEqual(only(run(["seated-inside-seat"], () => driver(), 3), "seated-inside-seat"), []);
+});
+
+test("hair-into-body: a ponytail swung into the far arm fails on driver.hair; hanging behind it passes", () => {
+  const arm = limb([.17, 1.02, -.20], [.18, .76, -.14], .035);
+  const frame = (t: number) => {
+    const tail = t === 2 ? limb([.10, 1.20, -.20], [.18, .95, -.17], .012) : limb([0, 1.20, -.30], [0, 1.00, -.36], .012);
+    const positions = new Float32Array([...arm.verts, ...tail.verts]);
+    const parts = new Uint8Array(positions.length / 3).map((_, v) => v < arm.verts.length / 3 ? 0 : 1);
+    return { body: { positions, parts, partNames: ["driver.upperarm.left", "driver.hair"] }, bounds: selfContactBounds({ arms: { left: { triangles: arm.tris, axis: [[.17, 1.02, -.20], [.18, .76, -.14]] } } }) };
+  };
+  const broken = only(run(["hair-into-body"], frame, 4), "hair-into-body");
+  assert.equal(broken.length, 1, broken.map(formatContactHit).join("\n"));
+  assert.equal(broken[0]!.rule, "hair-into-body:arm.left");
+  assert.equal(broken[0]!.part, "driver.hair");
+  assert.equal(broken[0]!.tick, 2);
+  assert.ok(broken[0]!.depth > .01, formatContactHit(broken[0]!));
+});
+
+test("hand-through-prop: a hand sinking 2 cm into an armrest top fails on the hand for the hold; resting on it passes", () => {
+  const armrest = { id: "prop.armrest", bound: planeBound([.3, .65, 0], [0, 1, 0], { tangent: [1, 0, 0], halfExtent: [.04, .25], depth: .08 }) };
+  const hand = (y: number) => { const pos: number[] = []; for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) pos.push(.28 + i * .01, y, -.05 + j * .02); return { positions: new Float32Array(pos), parts: new Uint8Array(pos.length / 3), partNames: ["driver.hand.right"] }; };
+  const layers = createContactLayers({ objects: [armrest], rules: contactPresetRules(["hand-through-prop"], { props: ["prop.armrest"] }) });
+  const go = (y: (t: number) => number) => { const log = createContactLog(); for (let t = 0; t < 5; t++) log.add(layers.check({ tick: t, body: hand(y(t)) })); return log.failures(); };
+  const broken = go(t => t >= 2 ? .63 : .652);
+  assert.equal(broken.length, 1, broken.map(formatContactHit).join("\n"));
+  assert.equal(broken[0]!.rule, "hand-through-prop:prop.armrest");
+  assert.deepEqual(broken[0]!.spans.map(s => [s[0], s[1]]), [[2, 4]]);
+  assert.ok(Math.abs(broken[0]!.depth - .02) < .002, formatContactHit(broken[0]!));
+  assert.deepEqual(go(() => .652), []);
+});
