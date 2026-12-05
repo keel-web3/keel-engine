@@ -26,7 +26,8 @@
     "./idles": "./src/idles.ts",
     "./locomotion": "./src/locomotion.ts",
     "./locomotion-review": "./src/locomotion-review.ts",
-    "./wardrobe": "./src/wardrobe/index.ts"
+    "./wardrobe": "./src/wardrobe/index.ts",
+    "./footwear": "./src/footwear/index.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",

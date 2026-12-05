@@ -1,0 +1,98 @@
+// Footwear: last-based shoes build byte-identically twice, every program is a closed real shoe standing flat on its
+// floor, the recipe's choices are seeded per field, a colourway never touches geometry, the fit stage caches by
+// geometry | foot | lock and morphs a person's shoe off the canonical build, and the binding flexes the forefoot at
+// the ball crease while the tread stays on the floor.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  bindShoe, buildShoe, FOOT_MEAN, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rotateAbout, scaleFoot, skinShoe, IDENTITY,
+  type ProgramId, type ShoeMesh,
+} from "@keel-engine/entity/footwear";
+import { sha256 } from "../src/wardrobe/sha256.ts";
+
+const hashMesh = (m: ShoeMesh) => {
+  const parts = [m.positions, m.normals, m.index, m.mat, m.slot, m.pat, m.seam, m.psd, m.bend];
+  const bytes = parts.reduce((n, a) => n + a.byteLength, 0), out = new Uint8Array(bytes);
+  let o = 0; for (const a of parts) { out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), o); o += a.byteLength; }
+  return sha256(out);
+};
+const progs = Object.keys(PROGRAMS) as ProgramId[];
+
+test("every program builds byte-identically twice", () => {
+  for (const p of progs) {
+    const a = buildShoe(FOOT_MEAN, PROGRAMS[p]), b = buildShoe(FOOT_MEAN, PROGRAMS[p]);
+    assert.equal(hashMesh(a.mesh), hashMesh(b.mesh), p);
+    assert.ok(a.mesh.positions.length / 3 > 20000, `${p} has a real resolution`);
+    for (let i = 0; i < a.mesh.positions.length; i++) assert.ok(Number.isFinite(a.mesh.positions[i]!), `${p} finite`);
+  }
+});
+
+test("each shoe stands flat on its floor: the lowest points under the heel and the ball are on it (within 2 mm)", () => {
+  for (const p of progs) {
+    const s = buildShoe(FOOT_MEAN, PROGRAMS[p]), m = s.mesh, st = s.stance;
+    const lowest = (z0: number, z1: number) => { let y = Infinity; for (let i = 0; i < m.positions.length / 3; i++) { const z = m.positions[i * 3 + 2]!; if (z >= z0 && z <= z1) y = Math.min(y, m.positions[i * 3 + 1]!); } return y - st.floor; };
+    assert.ok(Math.abs(lowest(st.heelContact, st.heelContact + 0.03)) < 0.002, `${p} heel on the floor`);
+    assert.ok(Math.abs(lowest(st.crease - 0.015, st.crease + 0.015)) < 0.002, `${p} ball on the floor`);
+    assert.ok(lowest(-1, 1) > -0.0005, `${p} nothing below the floor`);
+    // the lift (the footbed under the ankle) lies between the forefoot stack and the heel seat's height
+    assert.ok(st.lift >= PROGRAMS[p].sole - 1e-9 && st.lift <= Math.max(PROGRAMS[p].heel, PROGRAMS[p].sole) + 1e-9, `${p} lift ${st.lift}`);
+  }
+});
+
+test("the recipe draws each field from its own stream; explicit values win; colour is not geometry", () => {
+  const a = footwearOf("seed-a", { family: "SYNTH" }), b = footwearOf("seed-a", { family: "SYNTH" });
+  assert.deepEqual(a, b);
+  const seen = new Set<string>();
+  for (let i = 0; i < 40; i++) seen.add(footwearOf(`s${i}`, { family: "SYNTH" }).geometry.program);
+  assert.equal(seen.size, 3, "SYNTH draws all three programs");
+  assert.equal(footwearOf("x", { program: "chelsea", heel: 0.03 }).geometry.heel, 0.03);
+  const c0 = footwearOf("x", { program: "sneaker", colourway: 0 }), c1 = footwearOf("x", { program: "sneaker", colourway: 1 });
+  assert.notDeepEqual(c0.look.palette, c1.look.palette);
+  assert.equal(geometryKey(c0.geometry), geometryKey(c1.geometry), "a colourway keeps the geometry key");
+});
+
+test("the fit stage: one canonical build per geometry, morphs per foot, cache hits, a colour change is a hit", () => {
+  const stage = new FootwearStage({ lock: "test" });
+  const g = PROGRAMS.sneaker, big = scaleFoot(FOOT_MEAN, 1.06), small = scaleFoot(FOOT_MEAN, 0.95);
+  const a = stage.shoe(g, big), b = stage.shoe(g, small), c = stage.shoe(g, big);
+  assert.equal(a.source, "morph"); assert.equal(b.source, "morph");
+  assert.equal(c, a, "same geometry + foot + lock hits");
+  // the same geometry under another colourway is the same key
+  const look = footwearOf("y", { program: "sneaker", colourway: 2, heel: g.heel });
+  assert.equal(stage.key(look.geometry, big), stage.key(g, big));
+  assert.equal(stage.stats.canonicalBuilds, 1);
+  assert.equal(stage.stats.hits, 1);
+  // the morph lengthens the shoe with the foot
+  const len = (m: ShoeMesh) => { let lo = Infinity, hi = -Infinity; for (let i = 2; i < m.positions.length; i += 3) { lo = Math.min(lo, m.positions[i]!); hi = Math.max(hi, m.positions[i]!); } return hi - lo; };
+  assert.ok(len(a.mesh) > len(b.mesh) * 1.08);
+  assert.notEqual(stage.key(g, big), new FootwearStage({ lock: "other" }).key(g, big), "the lock is in the key");
+});
+
+test("bound to a foot, the forefoot flexes at the ball crease and its tread stays on the floor", () => {
+  // a synthetic anatomy foot: a box of vertices along +z, toes past the ball
+  const fv: number[] = [], toe: number[] = [], lv: number[] = [];
+  const ankle: [number, number, number] = [0.1, 0.075, 0], ball: [number, number, number] = [0.1, 0.02, 0.135];
+  for (let z = -0.055; z <= 0.19; z += 0.005) for (let x = -0.045; x <= 0.045; x += 0.009) for (const y of [0.002, 0.03, 0.055]) {
+    if (y > 0.04 && z > 0.15) continue;
+    fv.push(0.1 + x * (z < 0 ? 0.65 : 1), y, z); toe.push(z > ball[2] ? 1 : 0);
+  }
+  for (let y = 0.07; y < 0.2; y += 0.01) for (let a = 0; a < 6.28; a += 0.4) lv.push(0.1 + 0.032 * Math.cos(a), y, -0.005 + 0.04 * Math.sin(a));
+  const g = PROGRAMS.sneaker;
+  const fit = fitAnatomyFoot({ side: "l", ankle, ball, footVerts: fv, toe, legVerts: lv }, g);
+  assert.ok(fit.pose.pitch > 0.02 && fit.pose.pitch < 0.2, `heel height is a foot pose: pitch ${fit.pose.pitch}`);
+  const shoe = buildShoe(fit.spec, g);
+  const bind = bindShoe(shoe, fit, g, "l", ball, toe);
+  const floor = fit.frame.origin[1] + shoe.stance.floor;
+  // heel up 30 deg about the posed ball joint
+  const b1 = rigidApply(bind.delta.foot, ball);
+  const sk = skinShoe(bind, { foot: rotateAbout(fit.pose.axis, 0.52, b1), ball: IDENTITY, calf: IDENTITY });
+  let fore = Infinity, heel = -Infinity;
+  const m = shoe.mesh, st = shoe.stance;
+  for (let i = 0; i < m.positions.length / 3; i++) {
+    const z = m.positions[i * 3 + 2]!;
+    if (z > st.crease + 0.02 && z < st.toeTip - 0.02) fore = Math.min(fore, sk.positions[i * 3 + 1]!);
+    if (z < st.heelContact + 0.02) heel = Math.max(heel, sk.positions[i * 3 + 1]!);
+  }
+  assert.ok(Math.abs(fore - floor) < 0.002, `forefoot tread on the floor (${((fore - floor) * 1000).toFixed(1)} mm)`);
+  assert.ok(heel - floor > 0.08, "the heel rose");
+});
