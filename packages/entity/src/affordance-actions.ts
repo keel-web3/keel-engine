@@ -188,7 +188,12 @@ export function trigger(action: string, { side = "right", socket, override = {},
 }
 
 /** What the body actually did: the posed body socket, and (hands) the fingertip pads. */
-export interface ActionPosed { readonly palm: ActionFrame | { readonly p: V3 }; readonly tips?: readonly V3[] }
+export interface ActionPosed {
+  readonly palm: ActionFrame | { readonly p: V3 };
+  readonly tips?: readonly V3[];
+  /** Fingertip-to-object distances measured by the host on its own skin (m, - inside), instead of tips + surface. */
+  readonly tipDistances?: readonly number[];
+}
 
 export interface ActionResidual {
   readonly ok: boolean;
@@ -217,8 +222,8 @@ export function actionResidual(action: string, socket: ActionSocket, override: A
   const frameOff = Math.hypot(off[0], off[1], off[2]);
   const angleOff = "y" in posed.palm ? Math.acos(Math.max(-1, Math.min(1, dot(norm(posed.palm.y), target.y)))) : NaN;
   let penetration = 0, gap = 0;
-  if (surface && posed.tips?.length) for (const q of posed.tips) {
-    const d = surface(q);
+  const distances = posed.tipDistances ?? (surface && posed.tips ? posed.tips.map(surface) : []);
+  for (const d of distances) {
     penetration = Math.max(penetration, -d);
     gap = Math.max(gap, d);
   }
@@ -226,7 +231,7 @@ export function actionResidual(action: string, socket: ActionSocket, override: A
   const bad: string[] = [];
   // (palm off its frame AND the tips off the object: the hand never got there -- no override of the object fixes that; the
   // body has to come closer. Palm off its frame with the tips on the object: the declared frame is off -- an offset fixes it.)
-  const unreached = frameOff > tol.frame && surface !== undefined && !!posed.tips?.length && gap > tol.gap;
+  const unreached = frameOff > tol.frame && distances.length > 0 && gap > tol.gap;
   if (unreached) bad.push(`out of reach: ${def.part} ${(frameOff * 100).toFixed(1)} cm short; move the body ${r3(scl(sub(target.p, posed.palm.p), 1))}`);
   else if (frameOff > tol.frame) bad.push(`${def.part} ${(frameOff * 100).toFixed(1)} cm off frame`);
   if (angleOff > tol.angle) bad.push(`turned ${(angleOff * 180 / Math.PI).toFixed(0)} deg`);
