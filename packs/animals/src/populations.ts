@@ -1,18 +1,27 @@
 // packs/animals: proportion bands for the domestic cat (SKYWAY SYSTEM.md §8): a minimal proof row set that the proportion
 // system is not human-only. The size driver is withers height; segments are the limb bones, the body and the tail.
-// Adult rows: Hudson & Hamilton (domestic shorthair skeletal lengths), transcribed and rounded. Kitten rows (12 weeks):
-// the adult rows at ~0.6 linear scale with the head and paws scaled less (kittens are head- and paw-heavy), per the same
-// atlas's growth notes. Both are approximate: check against the atlas before a release pin.
+// Adult rows cite Hudson & Hamilton (domestic shorthair) but are UNVERIFIED (the atlas is not online); the radius:humerus
+// and tibia:femur ratios agree with a published index study (Kartal 2026). Kitten rows (12 weeks) are DERIVED: the adult
+// rows at ~0.6 linear scale, head and paws scaled less. Validate floors every adult-cat finding at amber.
 import type { Pack } from "@keel-engine/entity/character-catalogue";
-import type { Population, SegmentBand } from "@keel-engine/entity";
+import type { Population, Provenance, SegmentBand } from "@keel-engine/entity";
 import { ratioRow, rowAt, segmentRow } from "@keel-engine/entity";
 
 export const CAT_SOURCES = {
   HH: "Hudson LC, Hamilton WP. Atlas of Feline Anatomy for Veterinarians, 2nd ed. Teton NewMedia, 2010 (domestic shorthair skeleton)",
 } as const;
 
-const rowsAt = (W: number) => (id: string, label: string, kind: SegmentBand["kind"], frac: number, sdMm: number, rho: number, group: string | undefined, source: string): SegmentBand =>
-  ({ ...segmentRow(W, id, label, kind, frac, sdMm, rho, group, source), at: rowAt(2) });
+const rowsAt = (W: number, prov: (id: string) => Provenance) => (id: string, label: string, kind: SegmentBand["kind"], frac: number, sdMm: number, rho: number, group: string | undefined, source: string): SegmentBand =>
+  ({ ...segmentRow(W, id, label, kind, frac, sdMm, rho, group, source, prov(id)), at: rowAt(2) });
+const KARTAL = "Kartal et al., Med Weter 82(2):78-83, 2026 (55 adult cats): brachial index 96.65 +- 3.54, crural index 106.55 +- 6.63";
+/** The atlas is not online, so no absolute length is checked; the limb ratios are checked against a published index study. */
+const adultProv = (id: string): Provenance => ({
+  unverified: id === "withersHeight" ? "Hudson & Hamilton not online; 25 cm is the top of the 20-25 cm adult range a pet-care page quotes"
+    : id === "radius" || id === "humerus" ? `absolute length not checked (atlas not online); radius : humerus .95 agrees with ${KARTAL}`
+    : id === "tibia" || id === "femur" ? `absolute length not checked (atlas not online); tibia : femur 1.07 agrees with ${KARTAL}`
+    : "Hudson & Hamilton not online; not checked",
+});
+const kittenProv = (): Provenance => ({ derived: "the adult row (itself unverified) at ~0.6 linear scale, head x0.75 and paws x0.7 of adult proportion; no 12-week linear-size table checked" });
 const GROUPS = { fore: 0.6, hind: 0.6, body: 0.3 };
 const RATIOS = () => [
   ratioRow("tibia-femur", "tibia : femur", { tibia: 1 }, { femur: 1 }),
@@ -23,7 +32,7 @@ const RATIOS = () => [
 ];
 
 const W_A = 0.25, W_K = 0.15;
-const A = rowsAt(W_A), K = rowsAt(W_K);
+const A = rowsAt(W_A, adultProv), K = rowsAt(W_K, kittenProv);
 
 export const CAT_ADULT: Population = {
   id: "cat.any.adult", title: "Domestic cat, adult", species: "cat", sex: "any", age: "adult", size: "withersHeight",

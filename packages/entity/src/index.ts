@@ -65,5 +65,5 @@ export type {
 } from "./joints.ts";
 
 // Proportion bands (SKYWAY SYSTEM.md §8): populations, solve and validate. Also at @keel-engine/entity/proportion.
-export { checkPopulation, linkRow, populationHash, ratioRow, recordIntact, rowAt, segmentRow, solve as solveProportions, validate as validateProportions } from "./proportion.ts";
-export type { Driver, Drivers, Link, Population, ProportionFinding, ProportionRecord, ProportionReport, RatioCheck, SegmentBand } from "./proportion.ts";
+export { checkPopulation, linkRow, percentileRow, populationHash, ratioRow, recordIntact, rowAt, segmentRow, solve as solveProportions, validate as validateProportions } from "./proportion.ts";
+export type { Driver, Drivers, Link, Population, Provenance, ProportionFinding, ProportionRecord, ProportionReport, RatioCheck, SegmentBand } from "./proportion.ts";
