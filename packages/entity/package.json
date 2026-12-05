@@ -36,7 +36,8 @@
     "./character-look": "./src/character-look/index.ts",
     "./footwear": "./src/footwear/index.ts",
     "./character-hair": "./src/character-hair/index.ts",
-    "./character-face": "./src/character-face/index.ts"
+    "./character-face": "./src/character-face/index.ts",
+    "./contact/sit": "./src/contact/sit.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
