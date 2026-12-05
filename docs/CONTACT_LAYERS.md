@@ -155,3 +155,40 @@ foot, knee flexion, ankles, wrists) returns metrics with a nominal band and ok/a
 strikes, toe-offs, knee flexion at loading and in swing, pelvis bob and rotation, shoulder counter-rotation, arm swing
 against the same-side leg, step width and midline crossing (against the stride-averaged travel line, so lateral sway
 does not shrink them), and stance skate. The journey gate reports every walking span with these numbers.
+
+## Enforce the layers at runtime (`@keel-engine/entity/layer-solver`)
+
+Contact layers and the journey gate **detect** overlap after the fact. The layer solver **enforces** the layer graph while
+the scene runs, every frame, and logs what it had to fix.
+
+- **Boundary set, one per object type.** A car type (cushion, back, headrest, bolsters, sill, wheel, floor) or a person.
+  It holds signed-distance primitives in object space (plane, sphere, capsule, oriented rounded box) and anchors
+  (H-point, heel points, grips, handle). Derive it once from the mesh or author it, then `freezeBoundarySet` it.
+  The result is versioned and hashed. Scenes only place it, with `placeBoundarySet(set, object.matrixWorld)`: a scene
+  cannot define or offset a boundary. `sameBoundary(objectSet, sceneSet)` fails with the differing path.
+- **Layer graph.** `DEFAULT_LAYER_RULES` says seat NOT_INSIDE body, with 10 mm foam that counts as touching. It also
+  covers floor/feet, door/sill/wheel, the body's own torso vs its arms and thighs (`self:`), and hair vs torso and
+  seat back.
+- **Body.** Joint positions, capsule proxies per bone, the spine (pelvis to head), and limb chains (root, mid, end,
+  attach, planted). Hair guides and garment hems are point strands.
+- **Resolve.** A spine proxy bends the spine with a ramp; the pelvis moves only when the pelvis itself is in. A limb
+  proxy pushes the knee or elbow and re-solves two-bone IK, keeping a planted foot or a grip where it is. If the limb
+  cannot clear with its end held, the push escalates to the root (pelvis or chest). Strands are pushed point by point.
+  Corrections blend at a bounded speed (default 6 mm/frame), so nothing pops, and relax back when the overlap ends.
+- **Report.** Every correction is logged with frame, part, layer, raw depth, resolved depth, the correction and how it
+  was made. `report()` returns judged spans. RED means the authored pose is more than 2 cm inside, the correction is
+  held 30+ frames, or it is still inside after the solve: an authoring defect for the gate. The solver backs the
+  animation up; it never hides one.
+
+```ts
+const wedge = freezeBoundarySet(deriveOrLoad("wedge"));        // once per car type
+const solver = createLayerSolver();                            // DEFAULT_LAYER_RULES
+// every frame:
+const { joints, strands, corrections } = solver.step(frame, body, placeBoundarySet(wedge, car.cabin.matrixWorld.elements));
+```
+
+Proof: `packages/entity/test/layer-solver.test.ts`. It breaks head into headrest, back into seat back, arm into ribs,
+thigh into bolster (pelvis low) and foot through floor. Each resolves to within the skin, with the correction logged,
+joint speed bounded and the planted end kept. Clean poses are untouched, foam within the allowance is no violation,
+and a scene override is caught. Cost is about 1.7 ms per frame for two bodies that are both in violation plus a car,
+on a loaded M4 Max.
