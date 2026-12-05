@@ -233,8 +233,15 @@ export const EVENT_SIDE = struct({ object: string(), layer: string(), proxy: str
  * no `awaiting-dent` event keep their @1 bytes and hashes. Never edit a layout; add one.
  *   @1  tunnel, penetration, over-compression, missed-contact (collision contract, 6315c7d6)
  *   @2  + awaiting-dent: soft-pair sink within the sit solve's solved sink, before the cushion dent is live (amber)
+ *   @3  + also: the secondary rule of a merged event (one event per cause: an obligation broken past its solved sink
+ *       that also breaks its pair's table / override rule names the obligation as `rule` and the pair's as `also`)
  */
-const eventLayout = (kinds: readonly string[]) => struct({
+const COLLISION_RULE = union("kind", {
+  table: struct({ table: string(), row: string(), at: string() }),
+  override: struct({ id: string(), at: string() }),
+  obligation: struct({ id: string(), at: string() }),
+});
+const eventLayout = (kinds: readonly string[], also = false) => struct({
   kind: enumOf(kinds as string[]),
   tier: COLLISION_TIER,
   pin: optional(string()),
@@ -243,11 +250,8 @@ const eventLayout = (kinds: readonly string[]) => struct({
   worst: struct({ tick: varuint(), value: collisionLength, point: C3 }),
   limit: collisionLength,
   behaviour: enumOf(["solid", "soft", "ignore"]),
-  rule: union("kind", {
-    table: struct({ table: string(), row: string(), at: string() }),
-    override: struct({ id: string(), at: string() }),
-    obligation: struct({ id: string(), at: string() }),
-  }),
+  rule: COLLISION_RULE,
+  ...(also ? { also: optional(COLLISION_RULE) } : {}),
   action: nullable(struct({ id: string(), at: string() })),
   sweep: optional(struct({ from: varuint(), to: varuint(), toi: fixed(0, 1, 0.0001) })),
 });
@@ -256,13 +260,17 @@ const reportLayout = (event: AnyStruct) => named("keel/collision-report", struct
 }), { doc: "A collision checker report: Hc, the take, the tiers run, and the sorted events." });
 const EVENT_KINDS_1 = ["tunnel", "penetration", "over-compression", "missed-contact"] as const;
 export const COLLISION_EVENT_1 = eventLayout(EVENT_KINDS_1);
-export const COLLISION_EVENT = eventLayout([...EVENT_KINDS_1, "awaiting-dent"]);
+export const COLLISION_EVENT_2 = eventLayout([...EVENT_KINDS_1, "awaiting-dent"]);
+export const COLLISION_EVENT = eventLayout([...EVENT_KINDS_1, "awaiting-dent"], true);
 export const COLLISION_REPORT_1 = reportLayout(COLLISION_EVENT_1);
+export const COLLISION_REPORT_2 = reportLayout(COLLISION_EVENT_2);
 /** The checker's report: deterministic bytes (events sorted; hash over everything else). */
 export const COLLISION_REPORT = reportLayout(COLLISION_EVENT);
+/** Oldest first: what each layout added (event kinds, event fields). */
 export const COLLISION_REPORT_LAYOUTS = [
-  { version: 1, schema: COLLISION_REPORT_1, kinds: [] as readonly string[] },
-  { version: 2, schema: COLLISION_REPORT, kinds: ["awaiting-dent"] },
+  { version: 1, schema: COLLISION_REPORT_1, kinds: [] as readonly string[], fields: [] as readonly string[] },
+  { version: 2, schema: COLLISION_REPORT_2, kinds: ["awaiting-dent"], fields: [] },
+  { version: 3, schema: COLLISION_REPORT, kinds: [], fields: ["also"] },
 ] as const;
 export type CollisionEventRecord = Infer<typeof COLLISION_EVENT>;
 export type CollisionReportRecord = Infer<typeof COLLISION_REPORT>;
