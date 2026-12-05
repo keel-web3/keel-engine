@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contactPresetRules, presetOf, seatFromTriangles, selfContactBounds, selfContactObjects, type ContactPresetName } from "../src/body-contact.ts";
-import { createContactLayers, createContactLog, formatContactHit, planeBound, type ContactBound, type V3 } from "../src/contact-layers.ts";
+import { boundDistance, createContactLayers, createContactLog, formatContactHit, planeBound, type ContactBound, type V3 } from "../src/contact-layers.ts";
 
 /* ---------------------------------------------------------------- fixtures */
 
@@ -227,4 +227,46 @@ test("hand-through-prop: a hand sinking 2 cm into an armrest top fails on the ha
   assert.deepEqual(broken[0]!.spans.map(s => [s[0], s[1]]), [[2, 4]]);
   assert.ok(Math.abs(broken[0]!.depth - .02) < .002, formatContactHit(broken[0]!));
   assert.deepEqual(go(() => .652), []);
+});
+
+test("self skins take the inside from the mesh winding: a hand resting over a lap that rises toward the knee is outside; 2 cm into it is inside", () => {
+  // Torso wrap about a vertical pelvis -> neck axis, plus a lap plate in front of it rising 10 cm per metre toward the
+  // knee. Outward-from-the-axis is horizontal there, so the plate's up normal (tilted back) was flipped down and a hand
+  // 4 cm above the lap read as saturated (5 cm) inside: the arm-into-body red on every frame of the terminal take.
+  const torso = limb([0, .55, -.20], [0, 1.05, -.20], .095);
+  const t = torso.tris, o0: V3 = [t[0]!, t[1]!, t[2]!];
+  const n0 = cross([t[3]! - t[0]!, t[4]! - t[1]!, t[5]! - t[2]!], [t[6]! - t[0]!, t[7]! - t[1]!, t[8]! - t[2]!]);
+  const inward = n0[0] * o0[0] + n0[2] * (o0[2] + .20) < 0;
+  const lapY = (z: number) => .55 + .1 * (z + .10);
+  const plate: number[] = [];
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 7; j++) {
+    const x0 = -.16 + i * .04, x1 = x0 + .04, z0 = -.10 + j * .05, z1 = z0 + .05;
+    const a = [x0, lapY(z0), z0], b = [x1, lapY(z0), z0], c = [x1, lapY(z1), z1], d = [x0, lapY(z1), z1];
+    plate.push(...a, ...d, ...c, ...a, ...c, ...b);   // wound up (+y)
+  }
+  const flip = (tris: number[]) => { const out: number[] = []; for (let k = 0; k < tris.length; k += 9) out.push(...tris.slice(k, k + 3), ...tris.slice(k + 6, k + 9), ...tris.slice(k + 3, k + 6)); return out; };
+  // One skin, wound consistently (both pieces the same way as the torso wrap, whichever way that is).
+  const skin = [...torso.tris, ...(inward ? flip(plate) : plate)];
+  const axis: V3[] = [[0, .45, -.20], [0, 1.10, -.20]];
+  const at = (sign: "winding" | "axis", z: number, dy: number) => boundDistance(selfContactBounds({ torso: { triangles: skin, axis }, sign })["self.torso"]!, .02, lapY(z) + dy, z);
+  assert.ok(at("axis", .12, .04) < -.03, "the old axis reading: a hand 4 cm over the lap is 'inside'");
+  assert.ok(at("winding", .12, .04) > .03, "winding: 4 cm over the lap is outside");
+  assert.ok(at("winding", .12, -.02) < -.015, "winding: 2 cm into the lap is inside");
+  // A skin wound inside-out as a whole (mirrored or back-face drawn) is turned round by the vote.
+  assert.ok(boundDistance(selfContactBounds({ torso: { triangles: flip(skin), axis } })["self.torso"]!, .02, lapY(.12) - .02, .12) < -.015, "inverted skin: still inside");
+  // Torso wrap itself: 3 cm inside the wrap is inside, 3 cm outside is outside.
+  const wrap = selfContactBounds({ torso: { triangles: skin, axis } })["self.torso"]!;
+  assert.ok(boundDistance(wrap, 0, .85, -.20 + .095 - .03) < -.02, "3 cm inside the torso wrap is inside");
+  assert.ok(boundDistance(wrap, 0, .85, -.20 + .095 + .03) > .02, "3 cm in front of the torso wrap is outside");
+});
+
+test("self skins: a point past an open rim (a cuff, a hem, a cut piece's border) is outside, whatever the rim face's normal says", () => {
+  // Open sleeve along +y, radius 4 cm. 3 cm past its end on the axis, the nearest feature is the rim ring and the
+  // face normal (radial, outward) points away from the point: without rims that read as 3+ cm inside.
+  const sleeve = limb([0, .80, 0], [0, 1.00, 0], .04);
+  const axis: V3[] = [[0, .80, 0], [0, 1.00, 0]];
+  const bound = selfContactBounds({ arms: { left: { triangles: sleeve.tris, axis } }, thickness: .05 })["self.arm.left"]!;
+  assert.ok(boundDistance(bound, 0, 1.03, 0) > .04, "past the cuff: outside");
+  assert.ok(boundDistance(bound, .025, .90, 0) < -.01, "1.5 cm in from the sleeve wall (arm skins count 3 cm): inside");
+  assert.ok(boundDistance(bound, .06, .90, 0) > .015, "beside the sleeve: outside");
 });

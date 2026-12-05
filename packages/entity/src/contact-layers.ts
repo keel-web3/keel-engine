@@ -69,6 +69,11 @@ export interface ShellBound {
   /** Triangles are indexed this far around themselves: distances beyond it are reported as `reach` (a lower bound). */
   reach: number;
   cell: number; origin: V3; dims: readonly [number, number, number]; cells: Map<number, Uint32Array>; box: Box6;
+  /**
+   * Open-rim flags per triangle (shellFromMesh `openRims: "outside"`): bits 0-2 = edge AB / BC / CA used by no other
+   * triangle, bits 3-5 = corner A / B / C on such a rim. A point whose nearest feature is a rim is outside.
+   */
+  rims?: Uint8Array;
 }
 export type ContactBound = PlaneBound | BoxBound | CapsuleBound | HullBound | HeightfieldBound | ShellBound;
 /** [minX, minY, minZ, maxX, maxY, maxZ] */
@@ -233,7 +238,29 @@ export function bottomSurfaceFromMesh(triangles: ArrayLike<number>, o: { down?: 
  * Outward normals come from the winding; pass `outward` vertex normals (per corner, same layout as triangles) to orient
  * faces whose winding disagrees with the renderer's normals.
  */
-export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number> } = {}): ShellBound {
+/**
+ * Rim flags for an open mesh (see ShellBound.rims). Vertices are welded by position (0.01 mm), so split UV seams
+ * do not count as rims.
+ */
+export function meshRims(triangles: ArrayLike<number>): Uint8Array {
+  const count = Math.floor(triangles.length / 9), ids = new Int32Array(count * 3), weld = new Map<string, number>();
+  for (let v = 0; v < count * 3; v++) {
+    const k = `${Math.round(triangles[v * 3]! * 1e5)},${Math.round(triangles[v * 3 + 1]! * 1e5)},${Math.round(triangles[v * 3 + 2]! * 1e5)}`;
+    let id = weld.get(k); if (id === undefined) weld.set(k, id = weld.size); ids[v] = id;
+  }
+  const edge = (a: number, b: number) => a < b ? a * 4194304 + b : b * 4194304 + a;
+  const uses = new Map<number, number>();
+  for (let t = 0; t < count; t++) for (let e = 0; e < 3; e++) { const k = edge(ids[t * 3 + e]!, ids[t * 3 + (e + 1) % 3]!); uses.set(k, (uses.get(k) ?? 0) + 1); }
+  const rimVertex = new Uint8Array(weld.size), out = new Uint8Array(count);
+  for (let t = 0; t < count; t++) for (let e = 0; e < 3; e++) {
+    const a = ids[t * 3 + e]!, b = ids[t * 3 + (e + 1) % 3]!;
+    if (uses.get(edge(a, b)) === 1) { out[t] |= 1 << e; rimVertex[a] = rimVertex[b] = 1; }
+  }
+  for (let t = 0; t < count; t++) for (let c = 0; c < 3; c++) if (rimVertex[ids[t * 3 + c]!]) out[t] |= 8 << c;
+  return out;
+}
+
+export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside" } = {}): ShellBound {
   // The detector's grid cells are 1 cm by default (diagonal 1.7 cm): index far enough that a skipped cell is provably clear.
   const reach = Math.max(reachIn ?? thickness + .025, thickness);
   const count = Math.floor(triangles.length / 9);
@@ -271,31 +298,34 @@ export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, c
   }
   const cells = new Map<number, Uint32Array>();
   for (const [k, list] of lists) cells.set(k, Uint32Array.from(list));
-  return { kind: "shell", triangles: tri, normals, thickness, reach, cell, origin, dims, cells, box };
+  const shell: ShellBound = { kind: "shell", triangles: tri, normals, thickness, reach, cell, origin, dims, cells, box };
+  if (openRims === "outside") shell.rims = meshRims(tri);
+  return shell;
 }
 
 /** Closest point on triangle abc to p (Ericson). Writes into out. */
-function closestOnTriangle(px: number, py: number, pz: number, t: Float32Array, o: number, out: number[]) {
+/** Closest point on triangle o into out; returns the feature: -1 face, 0-2 edge AB / BC / CA, 3-5 corner A / B / C. */
+function closestOnTriangle(px: number, py: number, pz: number, t: Float32Array, o: number, out: number[]): number {
   const ax = t[o]!, ay = t[o + 1]!, az = t[o + 2]!, bx = t[o + 3]!, by = t[o + 4]!, bz = t[o + 5]!, cx = t[o + 6]!, cy = t[o + 7]!, cz = t[o + 8]!;
   const abx = bx - ax, aby = by - ay, abz = bz - az, acx = cx - ax, acy = cy - ay, acz = cz - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-  const set = (x: number, y: number, z: number) => { out[0] = x; out[1] = y; out[2] = z; };
-  if (d1 <= 0 && d2 <= 0) return set(ax, ay, az);
+  const set = (x: number, y: number, z: number, f: number) => { out[0] = x; out[1] = y; out[2] = z; return f; };
+  if (d1 <= 0 && d2 <= 0) return set(ax, ay, az, 3);
   const bpx = px - bx, bpy = py - by, bpz = pz - bz;
   const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
-  if (d3 >= 0 && d4 <= d3) return set(bx, by, bz);
+  if (d3 >= 0 && d4 <= d3) return set(bx, by, bz, 4);
   const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const w = d1 / (d1 - d3); return set(ax + abx * w, ay + aby * w, az + abz * w); }
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const w = d1 / (d1 - d3); return set(ax + abx * w, ay + aby * w, az + abz * w, 0); }
   const cpx = px - cx, cpy = py - cy, cpz = pz - cz;
   const d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
-  if (d6 >= 0 && d5 <= d6) return set(cx, cy, cz);
+  if (d6 >= 0 && d5 <= d6) return set(cx, cy, cz, 5);
   const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return set(ax + acx * w, ay + acy * w, az + acz * w); }
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return set(ax + acx * w, ay + acy * w, az + acz * w, 2); }
   const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return set(bx + (cx - bx) * w, by + (cy - by) * w, bz + (cz - bz) * w); }
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return set(bx + (cx - bx) * w, by + (cy - by) * w, bz + (cz - bz) * w, 1); }
   const denom = 1 / (va + vb + vc), v = vb * denom, w = vc * denom;
-  return set(ax + abx * v + acx * w, ay + aby * v + acy * w, az + abz * v + acz * w);
+  return set(ax + abx * v + acx * w, ay + aby * v + acy * w, az + abz * v + acz * w, -1);
 }
 
 const scratch = [0, 0, 0];
@@ -331,11 +361,14 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
       let best = Infinity, sign = 1;
       for (let k = 0; k < list.length; k++) {
         const t = list[k]!;
-        closestOnTriangle(x, y, z, b.triangles, t * 9, scratch);
+        const feature = closestOnTriangle(x, y, z, b.triangles, t * 9, scratch);
         const dx = x - scratch[0]!, dy = y - scratch[1]!, dz = z - scratch[2]!;
         const d = Math.hypot(dx, dy, dz);
         // Ties (shared edges): prefer the face that says "inside", so a point under a crease is not missed.
-        const s = dx * b.normals[t * 3]! + dy * b.normals[t * 3 + 1]! + dz * b.normals[t * 3 + 2]!;
+        // Nearest to an open rim (a garment's hem or cuff, a cut-out piece's border): the face normal says nothing
+        // about a point beyond the rim, so it is outside.
+        const onRim = b.rims !== undefined && feature >= 0 && (b.rims[t]! & (1 << feature)) !== 0;
+        const s = onRim ? 1 : dx * b.normals[t * 3]! + dy * b.normals[t * 3 + 1]! + dz * b.normals[t * 3 + 2]!;
         if (d < best - 1e-7 || (Math.abs(d - best) <= 1e-7 && s < 0)) { best = d; sign = s < 0 ? -1 : 1; }
       }
       if (sign < 0 && best <= b.thickness) return -best;

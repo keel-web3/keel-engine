@@ -131,15 +131,46 @@ export function outwardFromAxis(triangles: ArrayLike<number>, axis: readonly V3[
   return out;
 }
 
+/**
+ * Outward per-corner directions from the mesh's own winding, oriented per group by an area-weighted vote against
+ * outwardFromAxis. A straight pelvis -> neck axis says nothing true about a lap, a shirt hem or a hip flare (faces
+ * nearly parallel to the axis direction flip at random), and a hand resting 5 cm above such a face then read as 5 cm
+ * (saturated) inside. The winding is right face by face; the vote only fixes a group that is wound inside-out
+ * (a mirrored or back-face-drawn piece). `groups` = triangle counts of the concatenated source meshes (default: one).
+ */
+export function outwardByWinding(triangles: ArrayLike<number>, axis: readonly V3[], groups?: readonly number[]): Float32Array {
+  const count = Math.floor(triangles.length / 9), out = new Float32Array(count * 9), ax = outwardFromAxis(triangles, axis);
+  const spans = groups?.length ? groups : [count];
+  let t0 = 0;
+  for (const g of spans) {
+    const t1 = Math.min(count, t0 + g);
+    let vote = 0;
+    for (let t = t0; t < t1; t++) {
+      const o = t * 9, T = triangles;
+      const e1: V3 = [T[o + 3]! - T[o]!, T[o + 4]! - T[o + 1]!, T[o + 5]! - T[o + 2]!], e2: V3 = [T[o + 6]! - T[o]!, T[o + 7]! - T[o + 1]!, T[o + 8]! - T[o + 2]!];
+      const n: V3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      for (let k = 0; k < 3; k++) { out[o + k * 3] = n[0]; out[o + k * 3 + 1] = n[1]; out[o + k * 3 + 2] = n[2]; }
+      const a: V3 = [ax[o]! + ax[o + 3]! + ax[o + 6]!, ax[o + 1]! + ax[o + 4]! + ax[o + 7]!, ax[o + 2]! + ax[o + 5]! + ax[o + 8]!], la = Math.hypot(...a) || 1;
+      vote += (n[0] * a[0] + n[1] * a[1] + n[2] * a[2]) / la;
+    }
+    if (vote < 0) for (let i = t0 * 9; i < t1 * 9; i++) out[i] = -out[i]!;
+    t0 = t1;
+  }
+  return out;
+}
+
+/** A posed skin: world triangles, its bone axis, and optionally the triangle counts of its source meshes. */
+export interface SelfSkin { triangles: ArrayLike<number>; axis: readonly V3[]; groups?: readonly number[] }
+
 export interface PosedSelf {
   /** World triangles of the posed torso skin incl. the hips (shirt / jacket + the denim seat, no arms), axis pelvis -> neck. */
-  torso?: { triangles: ArrayLike<number>; axis: readonly V3[] } | undefined;
+  torso?: SelfSkin | undefined;
   /** The torso garment alone (no denim): what a knee or the hair must not enter. */
-  chest?: { triangles: ArrayLike<number>; axis: readonly V3[] } | undefined;
+  chest?: SelfSkin | undefined;
   /** World triangles of each posed leg (denim) and its bone chain hip -> knee -> ankle. */
-  legs?: Partial<Record<"left" | "right", { triangles: ArrayLike<number>; axis: readonly V3[] }>> | undefined;
+  legs?: Partial<Record<"left" | "right", SelfSkin>> | undefined;
   /** World triangles of each posed arm (sleeve and hand) and its chain shoulder -> wrist (-> hand). */
-  arms?: Partial<Record<"left" | "right", { triangles: ArrayLike<number>; axis: readonly V3[] }>> | undefined;
+  arms?: Partial<Record<"left" | "right", SelfSkin>> | undefined;
   /** Shoulder joints (the arm's root). The film checker excuses arm skin within 9 cm of it (sleeve head and armpit). */
   shoulders?: Partial<Record<"left" | "right", V3>> | undefined;
   /** Neck centre: hair lying against the neck and collar within `neckRadius` (default 9 cm) is excused. */
@@ -149,6 +180,11 @@ export interface PosedSelf {
   hips?: Partial<Record<"left" | "right", V3>> | undefined;
   /** Skin thickness counted as "inside" (default 5 cm: deeper reads as >= 5 cm). */
   thickness?: number;
+  /**
+   * Which side of a self skin is inside. "winding" (default): each face's own winding, per group oriented by
+   * outwardByWinding. "axis": outward from the bone axis per face (the old reading: false insides on laps and hems).
+   */
+  sign?: "winding" | "axis";
   shoulderRadius?: number;
   crotchRadius?: number;
 }
@@ -156,15 +192,16 @@ export interface PosedSelf {
 /** This tick's bounds for selfContactObjects(), from the posed skin. Missing inputs leave their rules skipped. */
 export function selfContactBounds(p: PosedSelf): Record<string, ContactBound> {
   const thickness = p.thickness ?? .05, out: Record<string, ContactBound> = {};
-  const shell = (s: { triangles: ArrayLike<number>; axis: readonly V3[] }) =>
-    shellFromMesh(s.triangles, { thickness, cell: .04, outward: outwardFromAxis(s.triangles, s.axis) });
+  const outward = (s: SelfSkin) => p.sign === "axis" ? outwardFromAxis(s.triangles, s.axis) : outwardByWinding(s.triangles, s.axis, s.groups);
+  // Body skins are open (neck, cuffs, hems, and the pelvis piece cut from the jeans): nearest to a rim is outside.
+  const shell = (s: SelfSkin) => shellFromMesh(s.triangles, { thickness, cell: .04, outward: outward(s), openRims: "outside" });
   if (p.torso && p.torso.triangles.length >= 9) out["self.torso"] = shell(p.torso);
   if (p.chest && p.chest.triangles.length >= 9) out["self.chest"] = shell(p.chest);
   for (const side of ["left", "right"] as const) {
     const leg = p.legs?.[side];
     if (leg && leg.triangles.length >= 9) out[`self.leg.${side}`] = shell(leg);
     const arm = p.arms?.[side];
-    if (arm && arm.triangles.length >= 9) out[`self.arm.${side}`] = shellFromMesh(arm.triangles, { thickness: Math.min(thickness, .03), cell: .04, outward: outwardFromAxis(arm.triangles, arm.axis) });
+    if (arm && arm.triangles.length >= 9) out[`self.arm.${side}`] = shellFromMesh(arm.triangles, { thickness: Math.min(thickness, .03), cell: .04, outward: outward(arm), openRims: "outside" });
     const sh = p.shoulders?.[side];
     if (sh) out[`self.shoulder.${side}`] = sphereBound(sh, p.shoulderRadius ?? .09);
   }
