@@ -26,11 +26,14 @@
     "./idles": "./src/idles.ts",
     "./locomotion": "./src/locomotion.ts",
     "./locomotion-review": "./src/locomotion-review.ts",
-    "./body-diagnostics": "./src/body-diagnostics.ts"
+    "./body-diagnostics": "./src/body-diagnostics.ts",
+    "./character-catalogue": "./src/character-catalogue/index.ts",
+    "./proportion": "./src/proportion.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
     "@keel-engine/scene": "workspace:*",
-    "@keel-engine/runtime": "workspace:*"
+    "@keel-engine/runtime": "workspace:*",
+    "@keel-engine/codec": "workspace:*"
   }
 }

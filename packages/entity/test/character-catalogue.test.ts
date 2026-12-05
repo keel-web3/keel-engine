@@ -1,0 +1,144 @@
+// The character catalogue on its own (no generator modules): registry validation, determinism, compatibility,
+// the keel.character@1 codec round trip, decompose -> resolve -> assemble, stage keys, distances, the portrait run on
+// a fixture transport, approval gating. The generator packs are tested in character-catalogue-packs.test.ts.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  CatalogueError, TAXONOMY, approve, characterId, createCatalogue, decodeCharacter, encodeCharacter, fixtureKey, fixtureTransport, manifest, mintable,
+  regionDistances, retentionDue, runPortrait, type CharacterDoc, type Fixture, type Pack,
+} from "@keel-engine/entity/character-catalogue";
+
+const toy = (gen = false): Pack => ({
+  id: "toy", owner: "hair", version: "1.0.0", description: "toy hair",
+  primitives: [
+    { id: "hair.style.cut", node: "hair.cut", owner: "hair", type: { kind: "enum", values: ["long", "bob", "buzz"] }, stage: "hair.groom", description: "cut", vis128: "high", tier: "core" },
+    { id: "hair.style.length.back", node: "hair.length", owner: "hair", type: { kind: "number", lo: 0, hi: 1, unit: "m" }, scale: { kind: "log", jnd: 0.02 }, default: { f: { kind: "uniform", lo: 0.2, hi: 0.6 }, m: { kind: "uniform", lo: 0.003, hi: 0.05 } }, stage: "hair.groom", description: "length at the back", vis128: "high", tier: "core" },
+    { id: "hair.style.tie", node: "hair.tie", owner: "hair", type: { kind: "enum", values: ["none", "ponytail"] }, stage: "hair.groom", description: "tie", vis128: "high", tier: "core" },
+    { id: "hair.style.dye", node: "hair.cut", owner: "hair", type: { kind: "present" }, stage: "look.material", description: "dyed", vis128: "high", tier: "core" },
+    { id: "hair.style.dye.colour", node: "hair.cut", owner: "hair", type: { kind: "rgb" }, stage: "look.material", description: "dye colour", vis128: "high", tier: "core" },
+  ],
+  recipes: [
+    { id: "hair.cut/long", version: 1, node: "hair.cut", owner: "hair", description: "long", tags: ["long"], features: ["past the shoulders"], sets: { "hair.style.cut": "long" }, bias: { "hair.style.length.back": { kind: "uniform", lo: 0.38, hi: 0.62 } }, rarity: { f: 3, m: 1 }, status: "live" },
+    { id: "hair.cut/bob", version: 1, node: "hair.cut", owner: "hair", description: "bob", tags: [], features: [], sets: { "hair.style.cut": "bob", "hair.style.length.back": 0.14 }, rarity: { f: 2, m: 1 }, status: "live" },
+    { id: "hair.cut/buzz", version: 1, node: "hair.cut", owner: "hair", description: "buzz", tags: ["short"], features: [], sets: { "hair.style.cut": "buzz", "hair.style.length.back": 0.005 }, rarity: { f: 1, m: 4 }, status: "live" },
+    { id: "hair.tie/ponytail", version: 1, node: "hair.tie", owner: "hair", description: "ponytail", tags: [], features: [], sets: { "hair.style.tie": "ponytail" }, requires: ["tag:long"], excludes: ["hair.cut/buzz"], rarity: { f: 1, m: 1 }, status: "live" },
+    { id: "hair.tie/none", version: 1, node: "hair.tie", owner: "hair", description: "loose", tags: [], features: [], sets: { "hair.style.tie": "none" }, rarity: { f: 1, m: 1 }, status: "live" },
+    { id: "hair.style/long-ponytail", version: 1, node: "hair.style", owner: "hair", description: "long ponytail", tags: [], features: [], sets: { "hair.style.length.back": 0.5 }, uses: ["hair.cut/long", "hair.tie/ponytail"], rarity: { f: 0, m: 0 }, status: "live" },
+  ],
+  ...(gen ? { generators: [{ section: "hair", seed: (seed: string | number) => ({ style: { cut: "bob", length: { back: 0.1 + (Number(seed) % 7) / 100 }, tie: "none", dye: null } }) }] } : {}),
+});
+const cat = createCatalogue([TAXONOMY, toy()]);
+const doc = (o: Partial<CharacterDoc>): CharacterDoc => ({ schema: "keel.character@1", engine: "lock", catalogue: cat.hash, frame: "f", seed: null, picks: {}, overrides: {}, ...o });
+
+test("registry rejects what it cannot trust, all problems at once", () => {
+  const bad: Pack = { ...toy(), recipes: [...toy().recipes!, { ...toy().recipes![0]!, id: "hair.cut/x", sets: { "hair.style.cut": "mullet", "nope.path": 1 }, uses: ["hair.cut/y"] }, { ...toy().recipes![0]!, id: "hair.cut/y", uses: ["hair.cut/x"] }] };
+  const e = (() => { try { createCatalogue([TAXONOMY, bad, { id: "dup", owner: "look-variety", version: "1.0.0", description: "d", primitives: [{ ...toy().primitives![0]!, owner: "look-variety" }] }]); } catch (x) { return x as CatalogueError; } })()!;
+  assert.ok(e instanceof CatalogueError);
+  const all = e.problems.join("\n");
+  for (const want of ["not one of", "nope.path", "uses cycle", "registered twice"]) assert.match(all, new RegExp(want), want);
+});
+
+test("explicit picks + overrides resolve deterministically, with provenance", () => {
+  const d = doc({ picks: { "hair.style": "hair.style/long-ponytail" }, overrides: { "hair.style.length.back": 0.44 } });
+  const a = cat.resolve(d), b = cat.resolve(d);
+  assert.deepEqual([...a.values], [...b.values]);
+  assert.equal(a.values.get("hair.style.cut"), "long");
+  assert.equal(a.values.get("hair.style.tie"), "ponytail");
+  assert.equal(a.values.get("hair.style.length.back"), 0.44);
+  assert.deepEqual(a.sources.get("hair.style.cut"), { kind: "recipe", recipe: "hair.cut/long@1" });
+  assert.deepEqual(a.sources.get("hair.style.length.back"), { kind: "override" });
+  assert.deepEqual(a.issues.filter((i) => i.level === "error"), []);
+});
+
+test("seeded picks follow rarity and compatibility, and are stable per seed", () => {
+  const counts: Record<string, number> = {};
+  for (let s = 0; s < 400; s++) {
+    const r = cat.resolve(doc({ seed: `x${s}`, frame: "m" }));
+    const cut = r.picks["hair.cut"]!; counts[cut] = (counts[cut] ?? 0) + 1;
+    if (cut.startsWith("hair.cut/buzz")) assert.notEqual(r.picks["hair.tie"], "hair.tie/ponytail@1", "ponytail excludes buzz");
+    if (r.picks["hair.tie"] === "hair.tie/ponytail@1") assert.ok(cut.startsWith("hair.cut/long"), "ponytail requires a long tag");
+    const v = r.values.get("hair.style.length.back") as number;
+    assert.ok(v >= 0 && v <= 1);
+    assert.deepEqual([...cat.resolve(doc({ seed: `x${s}`, frame: "m" })).values], [...r.values]);
+  }
+  assert.ok(counts["hair.cut/buzz@1"]! > counts["hair.cut/long@1"]!, JSON.stringify(counts));   // m: buzz 4, long 1
+});
+
+test("an explicit pick that breaks a rule is an error, not silently fixed", () => {
+  const r = cat.resolve(doc({ picks: { "hair.cut": "hair.cut/buzz", "hair.tie": "hair.tie/ponytail" } }));
+  const msgs = r.issues.filter((i) => i.level === "error").map((i) => i.message).join("\n");
+  assert.match(msgs, /requires tag:long/); assert.match(msgs, /excludes hair.cut\/buzz/);
+});
+
+test("keel.character@1 round-trips through the codec byte for byte; the id is the content address", () => {
+  const d = doc({ seed: "42", picks: { "hair.cut": "hair.cut/bob@1", "hair.tie": null }, overrides: { "hair.style.length.back": 0.1234567890123, "hair.style.dye.colour": [0.1, 0.2, 0.30000000000000004] } });
+  const bytes = encodeCharacter(d);
+  const back = decodeCharacter(bytes);
+  assert.deepEqual(back, d);
+  assert.deepEqual(encodeCharacter(back), bytes);
+  assert.equal(characterId(back), characterId(d));
+  assert.notEqual(characterId({ ...d, seed: "43" }), characterId(d));
+  assert.ok(manifest.contents?.schemas?.some((s) => s.id === "keel/character@1"));
+});
+
+test("decompose -> resolve -> assemble rebuilds a record exactly, with present/null sub-records", () => {
+  for (const rec of [{ style: { cut: "long", length: { back: 0.5 }, tie: "ponytail", dye: null } }, { style: { cut: "buzz", length: { back: 0.005 }, tie: "none", dye: { colour: [0.7, 0.1, 0.3] } } }]) {
+    const d = cat.decompose({ hair: rec }, "f");
+    const out = cat.assemble(cat.resolve(decodeCharacter(encodeCharacter(d))));
+    assert.equal(JSON.stringify(out.hair), JSON.stringify(rec));
+  }
+  const d = cat.decompose({ hair: { style: { cut: "long", length: { back: 0.5 }, tie: "ponytail", dye: null } } }, "f");
+  assert.equal(d.picks["hair.style"], "hair.style/long-ponytail@1", "the named style covers cut, tie and length");
+});
+
+test("a generator-backed section keeps the generator's own record; picks and overrides overlay it", () => {
+  const g = createCatalogue([TAXONOMY, toy(true)]);
+  const base = { schema: "keel.character@1" as const, engine: "lock", catalogue: g.hash, frame: "f" as const, picks: {}, overrides: {} };
+  const r = g.resolve({ ...base, seed: "3" });
+  assert.equal(JSON.stringify(g.assemble(r).hair), JSON.stringify({ style: { cut: "bob", length: { back: 0.13 }, tie: "none", dye: null } }));
+  assert.equal(r.picks["hair.cut"], "hair.cut/bob@1"); assert.equal(r.pickSource["hair.cut"], "inferred");
+  const p = g.resolve({ ...base, seed: "3", overrides: { "hair.style.dye.colour": [0, 0, 1] } });
+  assert.deepEqual((g.assemble(p).hair as any).style.dye, { colour: [0, 0, 1] });   // an override under a null record makes it present
+});
+
+test("stage keys move only for the stage a field feeds (and its children)", () => {
+  const a = cat.resolve(doc({ picks: { "hair.cut": "hair.cut/bob" }, overrides: { "hair.style.dye.colour": [0.5, 0, 0] } }));
+  const b = cat.resolve(doc({ picks: { "hair.cut": "hair.cut/bob" }, overrides: { "hair.style.dye.colour": [0, 0.5, 0] } }));
+  const c = cat.resolve(doc({ picks: { "hair.cut": "hair.cut/buzz" }, overrides: { "hair.style.dye.colour": [0.5, 0, 0] } }));
+  const ka = cat.stageKeys(a), kb = cat.stageKeys(b), kc = cat.stageKeys(c);
+  assert.notEqual(ka["look.material"], kb["look.material"]);
+  for (const s of ["hair.groom", "face.shape", "body.shape", "footwear.last"]) assert.equal(ka[s], kb[s], s);
+  assert.notEqual(ka["hair.groom"], kc["hair.groom"]); assert.notEqual(ka["look.headwear"], kc["look.headwear"]);   // headwear reads the groom
+  assert.equal(ka["look.material"], kc["look.material"]);
+});
+
+test("region distance: zero for the same character, JND-scaled otherwise", () => {
+  const a = cat.resolve(doc({ picks: { "hair.cut": "hair.cut/bob" } })), b = cat.resolve(doc({ picks: { "hair.cut": "hair.cut/bob" }, overrides: { "hair.style.length.back": 0.18 } }));
+  assert.ok(regionDistances(cat, a, a).every((r) => r.mean === 0));
+  const len = regionDistances(cat, a, b).find((r) => r.node === "hair.length")!;
+  assert.ok(Math.abs(len.max - 2) < 1e-9, String(len.max));   // 4 cm / 2 cm JND
+});
+
+test("portrait run on recorded replies: picks, fit, critic round, provenance, never mintable before approval", async () => {
+  const imgs = { images: ["/tmp/p.png"], imageIds: ["photo-1"] }, shot = { images: ["/tmp/r.png"], imageIds: ["render-1"] };
+  const rec = (step: string, ids: string[], text: string): Fixture => ({ key: fixtureKey({ step, imageIds: ids }), step, prompt: "", text, route: "test", recordedBy: "test" });
+  const fx = [
+    rec("classify", ["photo-1"], 'Sure. {"picks": {"hair.cut": {"recipe": "hair.cut/long", "confidence": 0.9, "evidence": "ends at mid-back"}, "hair.tie": {"recipe": "hair.tie/ponytail", "confidence": 0.8, "evidence": "tail behind"}, "hair.style": {"recipe": null, "confidence": 0, "evidence": ""}}}'),
+    rec("fit", ["photo-1"], '{"values": {"hair.style.length.back": {"value": 0.47, "confidence": 0.6}, "hair.style.dye.colour": {"value": [2, 0, 0], "confidence": 0.5}}}'),
+    rec("critic:0", ["photo-1", "render-1"], '{"regions": {"hair.length": {"score": 5, "issues": ["a little long"], "adjust": {"hair.style.length.back": 0.42}}, "hair.cut": {"score": 8}}}'),
+    rec("critic:1", ["photo-1", "render-1"], '{"regions": {"hair.length": {"score": 8}, "hair.cut": {"score": 8}}}'),
+  ];
+  const res = await runPortrait({ ...imgs, frame: "f", seed: null, notes: "" }, { cat, transport: fixtureTransport(fx), render: async () => shot, engine: "lock", retention: { mode: "until-approval" } });
+  assert.equal(res.doc.picks["hair.cut"], "hair.cut/long@1");
+  assert.equal(res.doc.overrides["hair.style.length.back"], 0.42);
+  assert.deepEqual(res.doc.overrides["hair.style.dye.colour"], [1, 0, 0], "clamped into range");
+  assert.equal(res.provenance.rounds, 2);
+  assert.equal(res.provenance.nodes.find((n) => n.node === "hair.tie")!.origin, "default");
+  assert.equal(res.provenance.nodes.find((n) => n.node === "hair.cut")!.origin, "tuned");   // the dye colour sits under hair.cut in this toy
+  assert.equal(res.provenance.nodes.find((n) => n.node === "hair.length")!.origin, "fitted");
+  assert.ok(!JSON.stringify(res).includes("/tmp/p.png") && !JSON.stringify(res.doc).includes("photo-1"), "no photo reference in the result");
+  assert.equal(mintable(res), false);
+  assert.equal(mintable(approve(res, "owner")), true);
+  assert.equal(retentionDue({ mode: "until-approval" }, 0, 1, false), false);
+  assert.equal(retentionDue({ mode: "days", days: 2 }, 0, 3 * 86400000, false), true);
+});

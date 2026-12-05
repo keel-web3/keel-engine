@@ -1,0 +1,20 @@
+// The first-cut registrations, one per generator owner. Each takes its owner's module (passed in, so the catalogue
+// compiles alone); `standardCatalogue` composes whichever are present.
+import { createCatalogue, type Catalogue } from "../registry.ts";
+import { TAXONOMY } from "../taxonomy.ts";
+import type { Pack } from "../types.ts";
+import { lookPack } from "./look.ts";
+import { hairPack } from "./hair.ts";
+import { footwearPack } from "./footwear.ts";
+import { facePack } from "./face.ts";
+import { idlePack } from "./idle.ts";
+import { BODY_PACK } from "./body.ts";
+import { WARDROBE_PACK } from "./wardrobe.ts";
+import type { Mod } from "./util.ts";
+
+export { lookPack, hairPack, footwearPack, facePack, idlePack, BODY_PACK, WARDROBE_PACK };
+export interface GeneratorModules { readonly look?: Mod; readonly hair?: Mod; readonly footwear?: Mod; readonly face?: Mod; readonly idle?: Mod }
+export function standardPacks(m: GeneratorModules): Pack[] {
+  return [TAXONOMY, BODY_PACK, WARDROBE_PACK, ...(m.look ? [lookPack(m.look)] : []), ...(m.hair ? [hairPack(m.hair)] : []), ...(m.footwear ? [footwearPack(m.footwear)] : []), ...(m.face ? [facePack(m.face)] : []), ...(m.idle ? [idlePack(m.idle)] : [])];
+}
+export const standardCatalogue = (m: GeneratorModules): Catalogue => createCatalogue(standardPacks(m));
