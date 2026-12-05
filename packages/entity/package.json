@@ -31,7 +31,8 @@
     "./contact/table": "./src/contact/table.ts",
     "./contact/types": "./src/contact/types.ts",
     "./contact/collision": "./src/contact/collision.ts",
-    "./contact/swept": "./src/contact/swept.ts"
+    "./contact/swept": "./src/contact/swept.ts",
+    "./contact/frame-check": "./src/contact/frame-check.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
