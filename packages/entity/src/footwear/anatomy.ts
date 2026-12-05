@@ -188,6 +188,7 @@ export function fitAnatomyFoot(f: AnatomyFootInput, g: ShoeGeometry): AnatomyFit
     length: L, back, ankle, ballWidth: bh - bl, heelWidth: hh - hl, instep: Math.max(0.04, instep / 0.97 - 0.002), leg,
     centre: { heel: (hl + hh) / 2, ball: (bl + bh) / 2 },
     profile: { ...prof, ...(legS.y.length > 2 ? { leg: legS } : {}) } as FootProfile,
+    hull: P,
   };
   const frame: ShoeFrame = { origin: [o[0], o[1], o[2]], x: X, y: Y, z: ax };
   const toShoe = (p: V3): V3 => { const d: V3 = [p[0] - o[0], p[1] - o[1], p[2] - o[2]]; return [d[0] * X[0] + d[2] * X[2], d[1], d[0] * ax[0] + d[2] * ax[2]]; };

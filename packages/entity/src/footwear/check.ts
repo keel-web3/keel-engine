@@ -96,3 +96,63 @@ export function footPokeThrough(shoe: Pick<BuiltShoe, "mesh" | "stance" | "last"
   }
   return { covered, through, worst, cavity, intoBed, bedWorst };
 }
+
+export interface OpenCheckResult {
+  /** strap vertices tested (the upper's: straps, bands, rings; their ends tucked into the footbed are skipped) */
+  readonly straps: number;
+  /** strap vertices inside the visible foot (deeper than `tol`) and the deepest (m) */
+  readonly inside: number; readonly worst: number;
+  /** plantar foot points over the footbed, those sunk into it deeper than `tol`, the deepest (m) */
+  readonly sole: number; readonly sink: number; readonly sinkWorst: number;
+}
+
+/** The open-shoe check (sandals, slides, mules): the straps against the visible foot, and the foot's sole against the
+ *  footbed, in a pose. The foot is its skin (positions, normals: a strap point behind the median of its six nearest
+ *  skin vertices' tangent planes is inside the foot) and a plantar mask (the points that stand on the bed). The shoe is
+ *  given at rest (to tell the tucked strap ends and the bed's top) and skinned into the same pose as the foot.
+ *  Distances in m; `tol` the contact allowance (a strap presses the skin that much; default 1.5 mm). */
+export function openFootCheck(
+  shoe: Pick<BuiltShoe, "mesh" | "last">, skinned: { positions: ArrayLike<number>; normals: ArrayLike<number> },
+  foot: { positions: ArrayLike<number>; normals: ArrayLike<number>; plantar?: ArrayLike<number> }, tol = 0.0015,
+): OpenCheckResult {
+  const { mesh, last } = shoe, fp = foot.positions, fn = foot.normals, nf = fp.length / 3, cell = 0.004;
+  const grid = new Map<string, number[]>();
+  const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+  for (let i = 0; i < nf; i++) { const k = key(fp[i * 3]!, fp[i * 3 + 1]!, fp[i * 3 + 2]!); (grid.get(k) ?? grid.set(k, []).get(k)!).push(i); }
+  const sdFoot = (x: number, y: number, z: number): number | null => {
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell), near: [number, number][] = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const i of grid.get(`${cx + a},${cy + b},${cz + c}`) ?? []) {
+      const dx = fp[i * 3]! - x, dy = fp[i * 3 + 1]! - y, dz = fp[i * 3 + 2]! - z; near.push([dx * dx + dy * dy + dz * dz, i]);
+    }
+    if (!near.length) return null;
+    near.sort((p, q) => p[0] - q[0]);
+    const ds = near.slice(0, 6).map(([, i]) => (x - fp[i * 3]!) * fn[i * 3]! + (y - fp[i * 3 + 1]!) * fn[i * 3 + 1]! + (z - fp[i * 3 + 2]!) * fn[i * 3 + 2]!).sort((a, b) => a - b);
+    return ds[Math.floor(ds.length / 2)]!;
+  };
+  const sp = skinned.positions, sn = skinned.normals, n = sp.length / 3;
+  let straps = 0, inside = 0, worst = 0;
+  const top = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const rz = mesh.positions[i * 3 + 2]!, hb = mesh.positions[i * 3 + 1]! - (last.floor + last.bed(Math.max(last.z0, Math.min(last.z1, rz))));
+    if (mesh.psd[i * 8]! > -60) {
+      if (hb < 0.0015) continue;
+      straps++;
+      const d = sdFoot(sp[i * 3]!, sp[i * 3 + 1]!, sp[i * 3 + 2]!);
+      if (d !== null && d < -tol) { inside++; worst = Math.max(worst, -d); }
+    } else if (sn[i * 3 + 1]! > 0.9 && (mesh.slot[i] === 6 || mesh.slot[i] === 3) && Math.abs(hb) < 0.004) {
+      // the footbed's top (insole / foam), highest per plan cell
+      const k = `${Math.floor(sp[i * 3]! / cell)},${Math.floor(sp[i * 3 + 2]! / cell)}`;
+      top.set(k, Math.max(top.get(k) ?? -9, sp[i * 3 + 1]!));
+    }
+  }
+  let sole = 0, sink = 0, sinkWorst = 0;
+  for (let i = 0; i < nf; i++) {
+    if (foot.plantar && !(foot.plantar[i]! > 0.5)) continue;
+    const yb = top.get(`${Math.floor(fp[i * 3]! / cell)},${Math.floor(fp[i * 3 + 2]! / cell)}`);
+    if (yb === undefined) continue;
+    sole++;
+    const d = fp[i * 3 + 1]! - yb;
+    if (d < -tol) { sink++; sinkWorst = Math.max(sinkWorst, -d); }
+  }
+  return { straps, inside, worst, sole, sink, sinkWorst };
+}

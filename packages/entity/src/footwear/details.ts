@@ -11,7 +11,7 @@ import type { UpperInfo } from "./upper.ts";
 const PI = Math.PI;
 
 /** A strip swept along a path: a rectangle (w across, th through, the through axis the given normal) or a round cord. */
-function sweep(mb: MeshBuilder, path: readonly V3[], ups: readonly V3[], w: (k: number) => number, th: (k: number) => number, mat: number, slot: number, round: boolean, capped = true): void {
+export function sweep(mb: MeshBuilder, path: readonly V3[], ups: readonly V3[], w: (k: number) => number, th: (k: number) => number, mat: number, slot: number, round: boolean, capped = true, psd?: readonly number[]): void {
   const n = path.length, sides = round ? mb.res.cordSides : 4;
   const rings: number[][] = [];
   let along = 0;
@@ -28,12 +28,12 @@ function sweep(mb: MeshBuilder, path: readonly V3[], ups: readonly V3[], w: (k: 
       for (let s = 0; s < sides; s++) {
         const a = 2 * PI * s / sides, c = dcos(a), si = dsin(a);
         const dir = add(scl(N, c), scl(B, si));
-        ring.push(mb.v(add(p, add(scl(N, c * ht), scl(B, si * hw))), dir, mat, slot, [along, s / sides]));
+        ring.push(mb.v(add(p, add(scl(N, c * ht), scl(B, si * hw))), dir, mat, slot, [along, s / sides], undefined, psd));
       }
     } else {
       // a flat strip with softly rounded edges: 4 corners, each with its own (bevelled) normal
       const corner: [number, number][] = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
-      for (const [cb, cn] of corner) ring.push(mb.v(add(p, add(scl(B, cb * hw), scl(N, cn * ht))), unit(add(scl(B, cb * 0.6), scl(N, cn))), mat, slot, [along, cb]));
+      for (const [cb, cn] of corner) ring.push(mb.v(add(p, add(scl(B, cb * hw), scl(N, cn * ht))), unit(add(scl(B, cb * 0.6), scl(N, cn))), mat, slot, [along, cb], undefined, psd));
     }
     rings.push(ring);
   }
@@ -48,7 +48,7 @@ function sweep(mb: MeshBuilder, path: readonly V3[], ups: readonly V3[], w: (k: 
 }
 
 /** A torus (an eyelet's rolled rim) at c, its axis n. */
-function torus(mb: MeshBuilder, c: V3, n: V3, R: number, r: number, mat: number, slot: number): void {
+export function torus(mb: MeshBuilder, c: V3, n: V3, R: number, r: number, mat: number, slot: number): void {
   const a0 = unit(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), b0 = cross(n, a0);
   const U = mb.res.torusU, Vn = mb.res.torusV, ids: number[][] = [];
   if (U === 0) return;
@@ -68,7 +68,7 @@ function torus(mb: MeshBuilder, c: V3, n: V3, R: number, r: number, mat: number,
 }
 
 /** A small ellipsoid (a knot). */
-function blob(mb: MeshBuilder, c: V3, ax: V3, ay: V3, az: V3, mat: number, slot: number): void {
+export function blob(mb: MeshBuilder, c: V3, ax: V3, ay: V3, az: V3, mat: number, slot: number): void {
   const U = mb.res.lod ? 6 : 10, Vn = mb.res.lod ? 3 : 6, ids: number[][] = [];
   for (let j = 0; j <= Vn; j++) {
     const ph = PI * j / Vn - PI / 2, row: number[] = [];
@@ -94,9 +94,15 @@ function drape(last: Last, pts: readonly V3[], off: (k: number, chordOff: number
 }
 
 export function buildDetails(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
-  if (last.g.program === "sneaker") sneaker(last, d, up, mb);
-  else if (last.g.program === "chelsea") chelsea(last, d, mb);
-  else driver(last, d, up, mb);
+  const prog = last.g.program;
+  if (d.laced) {
+    sneaker(last, d, up, mb);
+    // a webbing pull loop at the back of a high collar
+    if (prog === "hightop" || prog === "combat") pullTab(last, d, mb, 0, 0.013, 0.014, 0.0058, 0.0024);
+  } else if (prog === "chelsea") chelsea(last, d, mb);
+  else if (prog === "blockboot") { pullTab(last, d, mb, 0, 0.011, 0.01); zipPull(last, d, mb); }
+  else if (prog === "driver") driver(last, d, up, mb);
+  // slip-on, loafer: the pattern is the whole shoe
 }
 
 // ------------------------------------------------------------------------------------------------ sneaker
@@ -126,7 +132,9 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
     eyes[0]!.push(eyeAt(0, eL, aL, 0.0095 + u * (aL[aL.length - 1]! - 0.0145)));
     eyes[1]!.push(eyeAt(1, eM, aM, 0.0095 + u * (aM[aM.length - 1]! - 0.0145)));
   }
-  for (const side of eyes) for (const e of side) torus(mb, e.c, e.n, 0.0019, 0.00062, MAT.metal, SLOT.metal);
+  // a runner's lace loops are webbing in the overlay's colour; the rest are metal eyelets
+  const runner = g.program === "runner";
+  for (const side of eyes) for (const e of side) torus(mb, e.c, e.n, runner ? 0.0017 : 0.0019, runner ? 0.0008 : 0.00062, runner ? MAT.textile : MAT.metal, runner ? SLOT.overlay : SLOT.metal);
 
   // --- the tongue: up the centre line from under the vamp past the collar's front, padded, leaning off the shin
   const throat = last.project([0, last.floor + last.bed(d.zThroat) + 0.04, d.zThroat - 0.008]);
@@ -181,7 +189,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   // --- the laces: a bar across the throat pair, then criss-cross to the top pair, a bow on the top
   const LW = 0.0062, LT = 0.0011;
   const laceSeg = (A: { c: V3; n: V3 }, B: { c: V3; n: V3 }, over: number) => {
-    const S = Math.max(4, Math.round(18 * mb.res.along)), pts: V3[] = [];
+    const S = Math.max(mb.res.lod === 2 ? 2 : 4, Math.round(18 * mb.res.along) - (mb.res.lod === 2 ? 2 : 0)), pts: V3[] = [];
     for (let k = 0; k <= S; k++) pts.push(lerp3(A.c, B.c, k / S));
     const { path, ups } = drape(last, pts, (k, chord) => {
       const u = k / S, endW = k === 0 || k === S ? 1 : 0;
@@ -229,7 +237,25 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
 
 // ------------------------------------------------------------------------------------------------ chelsea
 function chelsea(last: Last, d: Design, mb: MeshBuilder): void {
-  // pull tabs: a webbing loop at the back (and a smaller one at the front), stitched down outside, folded over the top
+  // pull tabs: a webbing loop at the back (and a smaller one at the front)
+  pullTab(last, d, mb, 0, 0.014, 0.02);
+  pullTab(last, d, mb, PI, 0.012, 0.012);
+}
+
+/** A zip's pull: a small metal tab hanging from the slider at the top of the inside zip. */
+function zipPull(last: Last, d: Design, mb: MeshBuilder): void {
+  const [cx, cz, rx] = last.leg(0.01);
+  const y = d.collarY(PI / 2) - 0.006;
+  const hit = last.rayHit([cx - rx - 0.06, y, cz + 0.002], [cx, y, cz + 0.002], 0);
+  if (!hit) return;
+  const n = last.normal(hit), c = add(hit, scl(n, 0.0032));
+  blob(mb, c, [0, 0.0016, 0], [0, 0, 0.0022], scl(n, 0.0009), MAT.metal, SLOT.metal);
+  const down = add(c, [0, -0.011, 0]);
+  sweep(mb, [c, down], [n, n], () => 0.0036, () => 0.0007, MAT.metal, SLOT.metal, false);
+}
+
+/** A webbing pull loop at angle th round the collar, stitched down outside, folded over the top. */
+function pullTab(last: Last, d: Design, mb: MeshBuilder, th0: number, w0: number, hUp0: number, shell = 0.0023, inner = 0): void {
   const tab = (th: number, w: number, hUp: number) => {
     const top = d.collarY(th);
     const [cx, cz] = last.leg(top);
@@ -244,13 +270,13 @@ function chelsea(last: Last, d: Design, mb: MeshBuilder): void {
       const y = top - 0.022 + 0.022 * k / 6, p = at(y);
       if (!p) continue;
       const n = last.normal(p);
-      path.push(add(p, scl(n, 0.0023 + 0.0006))); ups.push(n);
+      path.push(add(p, scl(n, shell + 0.0006))); ups.push(n);
     }
     // the loop over the top: up, round, and down inside
     const r = 0.0035;
     for (let k = 1; k <= 10; k++) {
       const a = PI * k / 10;
-      const o = 0.0029 - (0.0029 + 0.0012) * (1 - dcos(a)) / 2;
+      const o = shell + 0.0006 - (shell + 0.0006 + 0.0012 + inner) * (1 - dcos(a)) / 2;
       const yUp = hUp * dsin(a / 2) + r * dsin(a);
       const p = add(add(pTop, scl(nTop, o)), [0, yUp * (k < 10 ? 1 : 1), 0]);
       path.push(p); ups.push(unit(add(scl(nTop, dcos(a)), [0, dsin(a), 0])));
@@ -259,12 +285,11 @@ function chelsea(last: Last, d: Design, mb: MeshBuilder): void {
       const y = top - 0.02 * k / 5, p = at(y);
       if (!p) continue;
       const n = last.normal(p);
-      path.push(add(p, scl(n, -0.0012))); ups.push(scl(n, -1));
+      path.push(add(p, scl(n, -0.0012 - inner))); ups.push(scl(n, -1));
     }
     sweep(mb, path, ups, () => w, () => 0.0012, MAT.textile, SLOT.accent, false);
   };
-  tab(0, 0.014, 0.02);
-  tab(PI, 0.012, 0.012);
+  tab(th0, w0, hUp0);
 }
 
 // ------------------------------------------------------------------------------------------------ driver

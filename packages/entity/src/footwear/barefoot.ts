@@ -1,0 +1,610 @@
+// The visible foot: the body's own foot skin (a region of the parametric body's render mesh: foot, ball and the lower
+// calf), refined for open footwear and bare feet. Nothing is baked: from the region's rest mesh, its landmarks and a
+// seed it builds, deterministically,
+//   - the toes found on the mesh (five, ordered big -> little), each with its axis, web, tip, joints;
+//   - the toes' form (Egyptian / Greek / square: the second to fifth toes' reach), a little splay, as small
+//     displacements of the region's own vertices (stored in each vertex's surface frame, so they ride any pose);
+//   - TOENAILS as real geometry: a closed nail plate per toe (top, underside, walls; thicker at the root, a free edge
+//     past the hyponychium), its bed sunk into the skin, and a skin fold over its root and sides (the eponychium /
+//     cuticle and the lateral folds) that tucks over the plate;
+//   - per-vertex attributes for the shader (barefoot-glsl.ts): the toe joints (signed distances along each toe to its
+//     joints: the dorsal knuckle wrinkles and the plantar creases), the plantar skin (heel, ball pad, toe pads, arch)
+//     and the nail plate's coordinates.
+// Every added vertex is attached to a skin triangle (barycentric + offset in its frame): poseBarefoot() moves the whole
+// foot from the body's posed skin, and the added vertices also carry the skin's bone weights [foot, ball, calf] for an
+// engine that skins them itself.
+import { choiceStream } from "../species.ts";
+import { sha256 } from "../wardrobe/sha256.ts";
+
+type V3 = [number, number, number];
+const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+const add = (a: readonly number[], b: readonly number[]): V3 => [a[0]! + b[0]!, a[1]! + b[1]!, a[2]! + b[2]!];
+const scl = (a: readonly number[], s: number): V3 => [a[0]! * s, a[1]! * s, a[2]! * s];
+const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+const len = (a: readonly number[]) => Math.sqrt(dot(a, a));
+const unit = (a: readonly number[]): V3 => { const l = len(a); return l > 1e-12 ? [a[0]! / l, a[1]! / l, a[2]! / l] : [0, 1, 0]; };
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
+
+// ------------------------------------------------------------------------------------------------ the recipe
+export type ToeForm = "egyptian" | "greek" | "square";
+export type NailShape = "square" | "squoval" | "round";
+export interface BarefootRecipe {
+  readonly toeForm: ToeForm;
+  readonly nailShape: NailShape;
+  /** the nails' free edge past the hyponychium (m) */
+  readonly nailFree: number;
+  /** the toes' fan (rad, total across the five) */
+  readonly splay: number;
+  /** heel / ball callus strength 0..1 (shader) */
+  readonly callus: number;
+}
+export interface BarefootChoices {
+  readonly toeForm?: ToeForm | "seeded"; readonly nailShape?: NailShape | "seeded";
+  readonly nailFree?: number | "seeded"; readonly splay?: number | "seeded"; readonly callus?: number | "seeded";
+}
+/** The foot's own variance from a seed (streams "foot.<field>"); explicit values win. */
+export function barefootOf(seed: unknown, c: BarefootChoices = {}): BarefootRecipe {
+  const toeForm = c.toeForm && c.toeForm !== "seeded" ? c.toeForm
+    : choiceStream(seed, "foot.toeForm").weighted<ToeForm>([["egyptian", 5], ["greek", 3], ["square", 2]]);
+  const nailShape = c.nailShape && c.nailShape !== "seeded" ? c.nailShape
+    : choiceStream(seed, "foot.nailShape").weighted<NailShape>([["squoval", 5], ["square", 3], ["round", 2]]);
+  const r = (n: number) => Math.round(n * 1e6) / 1e6;
+  const nailFree = typeof c.nailFree === "number" ? c.nailFree : r(choiceStream(seed, "foot.nailFree").between(0.0002, 0.0016));
+  const splay = typeof c.splay === "number" ? c.splay : r(choiceStream(seed, "foot.splay").between(0, 0.06));
+  const callus = typeof c.callus === "number" ? c.callus : r(choiceStream(seed, "foot.callus").between(0.1, 0.7));
+  return { toeForm, nailShape, nailFree, splay, callus };
+}
+
+// ------------------------------------------------------------------------------------------------ input / output
+/** A region of the body's skin around the foot, at rest (barefoot standing), in the body's world frame. */
+export interface FootSkinInput {
+  readonly side: "l" | "r";
+  readonly positions: ArrayLike<number>;
+  readonly normals: ArrayLike<number>;
+  readonly index: ArrayLike<number>;
+  /** per vertex [foot, ball, calf] bone weights (the body's own skinning, measured or read) */
+  readonly weights: ArrayLike<number>;
+  readonly ankle: readonly number[]; readonly ball: readonly number[]; readonly toeTip: readonly number[];
+  readonly heelBack: readonly number[]; readonly heelContact: readonly number[];
+}
+export interface ToeInfo {
+  /** 1 big .. 5 little */
+  readonly id: number;
+  readonly tip: V3; readonly axis: V3; readonly up: V3; readonly across: V3;
+  /** along the toe's axis from its tip (m, negative = back): the web, the joints */
+  readonly web: number; readonly joints: readonly [number, number];
+  readonly length: number; readonly width: number;
+  readonly vertices: number;
+}
+export interface BarefootMesh {
+  readonly key: string;
+  /** the first nRegion vertices are the region's, in its order (displaced); the rest are added (nails, folds) */
+  readonly nRegion: number;
+  readonly positions: Float32Array; readonly normals: Float32Array; readonly index: Uint32Array;
+  /** [foot, ball, calf] per vertex */
+  readonly weights: Float32Array;
+  /** 0 skin, 1 nail plate, 3 nail fold skin */
+  readonly mat: Float32Array;
+  /** [along-to-joint 1 (m), along-to-joint 2 (m), dorsal (-1 plantar .. 1 dorsal), toe id (0 none)] */
+  readonly crease: Float32Array;
+  /** [plantar, heel, ball pad, toe pad] */
+  readonly zone: Float32Array;
+  /** nail plate: [u across -1..1, v root 0 .. free edge 1, mm past the bed (+ = free edge), face 0 top 1 under 2 wall] */
+  readonly nail: Float32Array;
+  readonly toes: readonly ToeInfo[];
+  /** the region's displacement per vertex in its surface frame (normal, tangent to ref neighbour, bitangent) */
+  readonly disp: Float32Array; readonly ref: Uint32Array;
+  /** added vertices: the region triangle (3 region ids), barycentrics (2), offset in the triangle's frame (N, T, B) */
+  readonly attachTri: Uint32Array; readonly attachBary: Float32Array; readonly attachOff: Float32Array;
+  /** added vertices whose normal is the skin's (the fold's outer row: no seam where it meets the skin) */
+  readonly skinNormal: Uint8Array;
+  /** the mean share of the toe form applied over the five toes (1 all; less where the body's toes already sit close) */
+  readonly formScale: number;
+  readonly ms: number;
+}
+
+/** The cache key: the region's shape (rounded to 0.1 mm), its landmarks and the recipe. */
+export function barefootKey(f: FootSkinInput, r: BarefootRecipe): string {
+  const P = f.positions, q = (v: number) => Math.round(v * 1e4);
+  let h1 = 0, h2 = 0;
+  for (let i = 0; i < P.length; i++) { const v = q(P[i]!); h1 = (h1 * 31 + v) | 0; h2 = (h2 + v * (i % 97 + 1)) | 0; }
+  const txt = ["barefoot@1", f.side, P.length / 3, f.index.length / 3, h1, h2, ...[f.ankle, f.ball, f.toeTip].flat().map(q), r.toeForm, r.nailShape, r.nailFree, r.splay, r.callus].join("|");
+  return sha256(new TextEncoder().encode(txt));
+}
+
+// ------------------------------------------------------------------------------------------------ helpers
+function rayTri(o: V3, d: V3, a: V3, b: V3, c: V3): [number, number, number] | null {
+  const e1 = sub(b, a), e2 = sub(c, a), p = cross(d, e2), det = dot(e1, p);
+  if (Math.abs(det) < 1e-14) return null;
+  const inv = 1 / det, t0 = sub(o, a), u = dot(t0, p) * inv;
+  if (u < -1e-6 || u > 1 + 1e-6) return null;
+  const q = cross(t0, e1), v = dot(d, q) * inv;
+  if (v < -1e-6 || u + v > 1 + 1e-6) return null;
+  const t = dot(e2, q) * inv;
+  return t > 0 ? [t, u, v] : null;
+}
+
+/** Build the visible foot from the body's foot region at rest. */
+export function buildBarefoot(f: FootSkinInput, r: BarefootRecipe): BarefootMesh {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const n = f.positions.length / 3, I = f.index, nt = I.length / 3;
+  const P0 = (i: number): V3 => [f.positions[i * 3]!, f.positions[i * 3 + 1]!, f.positions[i * 3 + 2]!];
+  const N0 = (i: number): V3 => [f.normals[i * 3]!, f.normals[i * 3 + 1]!, f.normals[i * 3 + 2]!];
+  const up: V3 = [0, 1, 0];
+  const fwd = unit([f.toeTip[0]! - f.heelBack[0]!, 0, f.toeTip[2]! - f.heelBack[2]!]);
+  const lat = unit(cross(up, fwd));                                   // +x of the left foot's frame (its lateral side)
+  const ball = f.ball as V3;
+  const along = new Float64Array(n), across = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const d = sub(P0(i), ball); along[i] = dot(d, fwd); across[i] = dot(d, lat); }
+  const adj: number[][] = Array.from({ length: n }, () => []);
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+    const a = I[t * 3 + k]!, b = I[t * 3 + (k + 1) % 3]!;
+    if (!adj[a]!.includes(b)) adj[a]!.push(b);
+    if (!adj[b]!.includes(a)) adj[b]!.push(a);
+  }
+
+  // ---------------------------------------------------------------- the toes: a sweep from the tips back (union-find)
+  // Vertices in order of reach; a toe is a component that reaches past the others. Five big components exist just before
+  // the first web joins two of them; each toe's web is the reach at which it joins another.
+  const order = [...Array(n).keys()].filter((i) => along[i]! > -0.01).sort((a, b) => along[b]! - along[a]! || a - b);
+  const parent = new Int32Array(n).fill(-1), size = new Int32Array(n);
+  const find = (x: number): number => { while (parent[x] !== x) { parent[x] = parent[parent[x]!]!; x = parent[x]!; } return x; };
+  const BIG = 12;
+  let bigRoots = new Set<number>(), snapshot: Map<number, number> | null = null, snapAlong = 0;
+  const seedOf = new Int32Array(n).fill(-1);
+  const web = new Map<number, number>();                              // snapshot root -> reach of its first merge
+  for (const v of order) {
+    parent[v] = v; size[v] = 1;
+    for (const w of adj[v]!) {
+      if (parent[w] === -1) continue;
+      const a = find(v), b = find(w);
+      if (a === b) continue;
+      const big = size[a]! >= BIG && size[b]! >= BIG;
+      if (big && snapshot) {
+        // two toes meet: their webs (the first time each meets another)
+        for (const root of [a, b]) for (const [sr, rr] of snapshot) if (find(sr) === root && !web.has(rr)) web.set(rr, along[v]!);
+      }
+      if (size[a]! < size[b]!) { parent[a] = b; size[b]! += size[a]!; } else { parent[b] = a; size[a]! += size[b]!; }
+    }
+    // count the big components; keep the last state with five
+    const roots = new Set<number>(); for (const r0 of bigRoots) roots.add(find(r0));
+    const rv = find(v); if (size[rv]! >= BIG) roots.add(rv);
+    bigRoots = roots;
+    if (roots.size === 5 && web.size === 0) {
+      snapshot = new Map(); let k = 0; for (const r0 of roots) snapshot.set(r0, k++); snapAlong = along[v]!;
+    }
+    if (snapshot && web.size >= 5) break;
+  }
+  if (!snapshot) throw new Error("barefoot: five toes not found on the region");
+  // the toe seeds: vertices in each snapshot component (reach above the snapshot level)
+  const comp: number[][] = [[], [], [], [], []];
+  {
+    const rootOf = new Map<number, number>();
+    for (const [r0, k] of snapshot) rootOf.set(r0, k);
+    // re-run the union-find to the snapshot level only
+    parent.fill(-1); size.fill(0);
+    for (const v of order) {
+      if (along[v]! < snapAlong) break;
+      parent[v] = v; size[v] = 1;
+      for (const w of adj[v]!) { if (parent[w] === -1) continue; const a = find(v), b = find(w); if (a !== b) { if (size[a]! < size[b]!) { parent[a] = b; size[b]! += size[a]!; } else { parent[b] = a; size[a]! += size[b]!; } } }
+    }
+    const rootK = new Map<number, number>();
+    for (const v of order) {
+      if (along[v]! < snapAlong) break;
+      const rt = find(v); if (size[rt]! < BIG) continue;
+      if (!rootK.has(rt)) rootK.set(rt, rootK.size);
+      const k = rootK.get(rt)!; if (k < 5) { comp[k]!.push(v); seedOf[v] = k; }
+    }
+  }
+  const webOfComp = [...snapshot.values()].map((k) => web.get(k) ?? snapAlong - 0.01);
+  // order: the big toe is the widest component; the rest by their distance across from it
+  const meanAcross = comp.map((c) => c.reduce((s, i) => s + across[i]!, 0) / Math.max(1, c.length));
+  const widthOf = comp.map((c) => { let lo = 1, hi = -1; for (const i of c) { lo = Math.min(lo, across[i]!); hi = Math.max(hi, across[i]!); } return hi - lo; });
+  let big = 0; for (let k = 1; k < 5; k++) if (widthOf[k]! > widthOf[big]!) big = k;
+  const ordK = [0, 1, 2, 3, 4].sort((a, b) => Math.abs(meanAcross[a]! - meanAcross[big]!) - Math.abs(meanAcross[b]! - meanAcross[big]!));
+  const medialSign = Math.sign(meanAcross[big]! - meanAcross[ordK[4]!]!) || -1;   // across of the big toe's side
+  // grow the toe labels over the forefoot (multi-source, by edge length) up to a little behind the webs
+  const label = new Int8Array(n).fill(0), dist = new Float64Array(n).fill(Infinity);
+  {
+    const q: number[] = [];
+    ordK.forEach((k, rank) => { for (const i of comp[k]!) { label[i] = rank + 1; dist[i] = 0; q.push(i); } });
+    const webMin = Math.min(...webOfComp) - 0.012;
+    // Dijkstra-lite: relax in passes (the region is small)
+    for (let pass = 0; pass < 200 && q.length; pass++) {
+      const next: number[] = [];
+      for (const v of q) for (const w of adj[v]!) {
+        if (along[w]! < webMin) continue;
+        const d = dist[v]! + len(sub(P0(v), P0(w)));
+        if (d < dist[w]!) { dist[w] = d; label[w] = label[v]!; next.push(w); }
+      }
+      q.length = 0; q.push(...new Set(next));
+    }
+  }
+
+  // ---------------------------------------------------------------- per toe: tip, axis, web, joints, width
+  type Toe = { id: number; verts: number[]; tip: V3; tipI: number; axis: V3; up: V3; across: V3; web: number; joints: [number, number]; length: number; width: number };
+  const toes: Toe[] = [];
+  for (let rank = 0; rank < 5; rank++) {
+    const k = ordK[rank]!, verts: number[] = [];
+    for (let i = 0; i < n; i++) if (label[i] === rank + 1) verts.push(i);
+    let tipI = verts[0]!; for (const i of verts) if (along[i]! > along[tipI]!) tipI = i;
+    const webA = webOfComp[k]!;
+    // the axis: from the toe's mid-section centroid at its web to its distal centroid (plan + pitch)
+    const cen = (lo: number, hi: number): V3 => { const c: V3 = [0, 0, 0]; let m = 0; for (const i of verts) { const a = along[i]!; if (a >= lo && a <= hi) { const p = P0(i); c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; m++; } } return m ? scl(c, 1 / m) : P0(tipI); };
+    const tipA = along[tipI]!, L = Math.max(0.008, tipA - webA);
+    const c0 = cen(tipA - 0.75 * L, tipA - 0.45 * L), c1 = cen(tipA - 0.3 * L, tipA - 0.05 * L);
+    let axis = unit(sub(c1, c0)); axis = unit([axis[0], Math.max(-0.35, Math.min(0.15, axis[1])), axis[2]]);
+    // the dorsum's normal over the distal half
+    const nu: V3 = [0, 0, 0];
+    for (const i of verts) if (along[i]! > tipA - 0.5 * L) { const nn = N0(i); if (nn[1] > 0.3) { nu[0] += nn[0]; nu[1] += nn[1]; nu[2] += nn[2]; } }
+    let upT = unit(sub(nu, scl(axis, dot(nu, axis))));
+    if (upT[1] < 0.3) upT = unit(sub(up, scl(axis, dot(up, axis))));
+    const acr = unit(cross(upT, axis));
+    // width at 30-60 % back from the tip, across
+    let lo = 1, hi = -1;
+    for (const i of verts) { const s = dot(sub(P0(i), P0(tipI)), axis); if (s < -0.3 * L && s > -0.6 * L) { const c = dot(sub(P0(i), P0(tipI)), acr); lo = Math.min(lo, c); hi = Math.max(hi, c); } }
+    const width = hi > lo ? hi - lo : 0.6 * L;
+    // the tip: the most distal point on the dorsal/plantar mid-line (not a corner)
+    let best = tipI, bs = -1;
+    for (const i of verts) { const d = sub(P0(i), P0(tipI)); const s = dot(d, axis) - 3 * Math.abs(dot(d, acr)); if (s > bs || best === tipI && bs === -1) { bs = s; best = i; } }
+    const tip = P0(best);
+    // joints from the tip (m along): the big toe has one interphalangeal joint, the lesser toes two
+    const joints: [number, number] = rank === 0 ? [-0.48 * L, -1.0 * L] : [-0.3 * L, -0.62 * L];
+    toes.push({ id: rank + 1, verts, tip, tipI: best, axis, up: upT, across: acr, web: -(dot(sub(tip, ball), fwd) - webA), joints, length: L, width });
+  }
+
+  // ---------------------------------------------------------------- the toes' form: reach and splay (rest displacements)
+  // Each toe's reach moves toward the form's (relative to the big toe, limited by its length) and the toes fan about
+  // their webs. Toes sit close: the form is scaled back until no toe comes closer to its neighbour than the body's own
+  // foot already has it (or 0.2 mm), so a form never pushes one toe into another.
+  let formScale = 1;
+  const disp = new Float64Array(n * 3);
+  {
+    const reach = toes.map((t) => dot(sub(t.tip, ball), fwd));
+    const target: Record<ToeForm, number[]> = { egyptian: [0, -0.0035, -0.008, -0.0135, -0.019], greek: [0, 0.003, -0.0025, -0.009, -0.015], square: [0, -0.0008, -0.0025, -0.009, -0.015] };
+    const want = target[r.toeForm];
+    const moves = toes.map((t, k) => {
+      const lim = 0.0035 * Math.min(1, t.length / 0.03);
+      return { dReach: k === 0 ? 0 : Math.max(-lim, Math.min(lim, (want[k]! - (reach[k]! - reach[0]!)) * 0.8)), fan: r.splay * (k - 2) / 4 * -medialSign, webP: add(t.tip, scl(t.axis, -t.length)) };
+    });
+    const scales = [1, 1, 1, 1, 1];
+    const apply = () => {
+      disp.fill(0);
+      toes.forEach((t, k) => {
+        const scale = scales[k]!, { dReach, fan, webP } = moves[k]!, ca = Math.cos(fan * scale), sa = Math.sin(fan * scale);
+        for (const i of t.verts) {
+          const s0 = dot(sub(P0(i), t.tip), t.axis);                    // -L at the web .. 0 at the tip
+          const w = smooth((s0 + t.length) / (0.7 * t.length));
+          if (w <= 0) continue;
+          const d0 = sub(P0(i), webP), rx = d0[0] * ca + d0[2] * sa, rz = -d0[0] * sa + d0[2] * ca;
+          const dv = add(scl(t.axis, dReach * scale * w), [(rx - d0[0]) * w, 0, (rz - d0[2]) * w]);
+          disp[i * 3]! += dv[0]; disp[i * 3 + 1]! += dv[1]; disp[i * 3 + 2]! += dv[2];
+        }
+      });
+    };
+    // the closest any toe's distal skin comes to (or goes into) a neighbour's: signed, along the neighbour's normal
+    const distal = toes.map((t) => t.verts.filter((i) => dot(sub(P0(i), t.tip), t.axis) > -0.7 * t.length));
+    const clearance = (withDisp: boolean, only = -1) => {
+      const Q = (i: number): V3 => withDisp ? [f.positions[i * 3]! + disp[i * 3]!, f.positions[i * 3 + 1]! + disp[i * 3 + 1]!, f.positions[i * 3 + 2]! + disp[i * 3 + 2]!] : P0(i);
+      let worst = Infinity;
+      for (let a = 0; a < 5; a++) for (const b of [a - 1, a + 1]) {
+        if (b < 0 || b > 4 || only >= 0 && a !== only && b !== only) continue;
+        const B = distal[b]!.map(Q);
+        for (const i of toes[a]!.verts) {
+          const p = Q(i); let best = -1, bd = 0.003 * 0.003;
+          for (let m = 0; m < B.length; m++) { const q = B[m]!, d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2; if (d < bd) { bd = d; best = m; } }
+          if (best >= 0) worst = Math.min(worst, dot(sub(p, B[best]!), N0(distal[b]![best]!)));
+        }
+      }
+      return worst;
+    };
+    const floor = Math.min(clearance(false), 0.0002) - 0.00005;
+    // per toe, from the big toe out: the most of its form that keeps it off its neighbours
+    for (let k = 0; k < 5; k++) for (apply(); scales[k]! > 0 && clearance(true, k) < floor; apply()) scales[k] = Math.max(0, scales[k]! - 0.25);
+    if (clearance(true) < floor) { scales.fill(0); apply(); }
+    // the toes moved: so do their tips and frames
+    toes.forEach((t, k) => {
+      const scale = scales[k]!, { dReach, fan, webP } = moves[k]!, ca = Math.cos(fan * scale), sa = Math.sin(fan * scale);
+      const d0 = sub(t.tip, webP), dt: V3 = [d0[0] * ca + d0[2] * sa - d0[0], 0, -d0[0] * sa + d0[2] * ca - d0[2]];
+      t.tip = add(add(t.tip, scl(t.axis, dReach * scale)), dt);
+      const rot = (v: V3): V3 => [v[0] * ca + v[2] * sa, v[1], -v[0] * sa + v[2] * ca];
+      t.axis = rot(t.axis); t.across = rot(t.across); t.up = rot(t.up);
+    });
+    formScale = scales.reduce((a, b) => a + b, 0) / 5;
+  }
+  const Pd = (i: number): V3 => [f.positions[i * 3]! + disp[i * 3]!, f.positions[i * 3 + 1]! + disp[i * 3 + 1]!, f.positions[i * 3 + 2]! + disp[i * 3 + 2]!];
+
+  // ---------------------------------------------------------------- nails
+  const addP: number[] = [], addN: number[] = [], addIdx: number[] = [], addMat: number[] = [], addNail: number[] = [];
+  const attT: number[] = [], attB: number[] = [], attO: number[] = [], addSkinN: number[] = [], addToe: number[] = [];
+  const triOfToe = toes.map((t) => { const set = new Set(t.verts), out: number[] = []; for (let q = 0; q < nt; q++) if (set.has(I[q * 3]!) || set.has(I[q * 3 + 1]!) || set.has(I[q * 3 + 2]!)) out.push(q); return out; });
+  const hitSkin = (o: V3, d: V3, tris: number[]): { p: V3; n: V3; tri: number; u: number; v: number } | null => {
+    let best: { p: V3; n: V3; tri: number; u: number; v: number } | null = null, bt = Infinity;
+    for (const q of tris) {
+      const a = I[q * 3]!, b = I[q * 3 + 1]!, c = I[q * 3 + 2]!;
+      const h = rayTri(o, d, Pd(a), Pd(b), Pd(c));
+      if (h && h[0] < bt) {
+        bt = h[0]; const w = 1 - h[1] - h[2];
+        const nn = unit(add(add(scl(N0(a), w), scl(N0(b), h[1])), scl(N0(c), h[2])));
+        best = { p: add(o, scl(d, h[0])), n: nn, tri: q, u: h[1], v: h[2] };
+      }
+    }
+    return best;
+  };
+  /** attach an added point to a skin triangle: barycentrics of its foot on the triangle + offset in the frame */
+  // (after the bed has sunk: the region's final rest positions)
+  const Pf = (i: number): V3 => add(Pd(i), scl(N0(i), -bedSink[i]!));
+  const attach = (p: V3, q: number, skinN: boolean) => {
+    const a = Pf(I[q * 3]!), b = Pf(I[q * 3 + 1]!), c = Pf(I[q * 3 + 2]!);
+    const e1 = sub(b, a), e2 = sub(c, a), nq = unit(cross(e1, e2));
+    const w0 = sub(p, a), h = dot(w0, nq), pl = sub(w0, scl(nq, h));
+    const d00 = dot(e1, e1), d01 = dot(e1, e2), d11 = dot(e2, e2), d20 = dot(pl, e1), d21 = dot(pl, e2), den = d00 * d11 - d01 * d01;
+    let u = (d11 * d20 - d01 * d21) / den, v = (d00 * d21 - d01 * d20) / den;
+    // clamp into the triangle, keep the rest as a tangent offset
+    const uc = Math.max(0, Math.min(1, u)), vc = Math.max(0, Math.min(1 - uc, v));
+    const foot = add(a, add(scl(e1, uc), scl(e2, vc)));
+    const off = sub(p, foot);
+    const T = unit(e1), B = cross(nq, T);
+    // in the frame of the interpolated normal (what poseBarefoot rebuilds)
+    const wv = 1 - uc - vc;
+    const ni = unit(add(add(scl(N0(I[q * 3]!), wv), scl(N0(I[q * 3 + 1]!), uc)), scl(N0(I[q * 3 + 2]!), vc)));
+    const Ti = unit(sub(T, scl(ni, dot(T, ni)))), Bi = cross(ni, Ti);
+    attT.push(I[q * 3]!, I[q * 3 + 1]!, I[q * 3 + 2]!); attB.push(uc, vc); attO.push(dot(off, ni), dot(off, Ti), dot(off, Bi));
+    addSkinN.push(skinN ? 1 : 0);
+    void u; void v; void B;
+  };
+  const pushV = (p: V3, n: V3, mat: number, nail: [number, number, number, number], q: number, skinN: boolean, toe: number) => {
+    addP.push(...p); addN.push(...n); addMat.push(mat); addNail.push(...nail); pendQ.push(q); pendS.push(skinN); addToe.push(toe);
+    return n0 + addP.length / 3 - 1;
+  };
+  const pendQ: number[] = [], pendS: boolean[] = [];
+  const n0 = n;
+  const bedSink = new Float64Array(n);                                  // the bed's sink per region vertex (m)
+  for (const t of toes) {
+    const bigT = t.id === 1, W = t.width;
+    const sH = -(bigT ? 0.0022 : 0.0016);                              // the hyponychium, back from the tip
+    // the nail sits on the dorsum: probe across, a third of the way back, for where the skin turns past ~55 deg
+    let dors = 0; const edges: number[] = [];
+    for (const sg of [-1, 1]) {
+      let edge = 0.05 * W;
+      for (let c = 0; c <= 0.6 * W; c += 0.0003) {
+        const o = add(add(add(t.tip, scl(t.axis, sH - 0.3 * W)), scl(t.across, sg * c)), scl(t.up, 0.012));
+        const h = hitSkin(o, scl(t.up, -1), triOfToe[t.id - 1]!);
+        if (!h || dot(h.n, t.up) < 0.6) break;
+        edge = c;
+      }
+      dors += edge; edges.push(edge);
+    }
+    const cOff = (edges[1]! - edges[0]!) / 2;                          // the dorsum's ridge, off the toe's axis
+    const nailW = Math.min((bigT ? 0.68 : 0.66) * W, (bigT ? 0.9 : 0.92) * dors), hw = nailW / 2;
+    const bedL = (bigT ? 0.88 : 0.8) * nailW;                          // root -> hyponychium
+    const sP = sH - bedL, sF = sH + r.nailFree * (bigT ? 1 : 0.7);
+    const thick = bigT ? 0.00055 : 0.0004, sink = thick * 0.75;
+    const S = bigT ? 13 : 9, V = bigT ? 12 : 9;
+    // the outline: the root a convex arc (the cuticle), the sides a gentle taper, the free edge by shape
+    const s0 = (c: number) => sP + 0.22 * bedL * c * c;
+    const s1 = (c: number) => {
+      const a = Math.abs(c);
+      return r.nailShape === "square" ? sF - 0.0006 * Math.pow(a, 8) / 1 - 0.0004 * smooth((a - 0.8) / 0.2)
+        : r.nailShape === "round" ? sF - 0.42 * hw * (1 - Math.sqrt(Math.max(0, 1 - a * a)))
+        : sF - 0.18 * hw * (1 - Math.sqrt(Math.max(0, 1 - a * a))) - 0.0005 * smooth((a - 0.75) / 0.25);
+    };
+    const halfW = (v: number) => hw * (0.86 + 0.14 * smooth(v * 1.6));
+    const base = (c: number, s: number): V3 => add(add(t.tip, scl(t.axis, s)), scl(t.across, c + cOff));
+    // the plate's underside on the (sunk) skin: rays down the toe's up axis; past the hyponychium, carried on straight
+    const grid: { p: V3; n: V3; q: number; s: number; c: number }[][] = [];
+    for (let i = 0; i < S; i++) {
+      const cu = 2 * i / (S - 1) - 1, col: typeof grid[0] = [];
+      for (let j = 0; j < V; j++) {
+        const v = j / (V - 1), s = s0(cu) + (s1(cu) - s0(cu)) * v, c = cu * halfW(v);
+        if (s <= sH - 0.0008 || col.length < 2) {
+          let h = null as ReturnType<typeof hitSkin>, cc = c;
+          for (let k = 0; k < (col.length < 2 ? 6 : 1) && !h; k++, cc *= 0.85) h = hitSkin(add(base(cc, s), scl(t.up, 0.012)), scl(t.up, -1), triOfToe[t.id - 1]!);
+          if (h) { col.push({ p: add(add(h.p, scl(h.n, -sink + 0.00004)), scl(t.across, c - cc)), n: h.n, q: h.tri, s, c }); continue; }
+        }
+        // free edge (or a miss): on from the last two rows, a nail grows near straight (a slight droop, never a claw)
+        const a = col[col.length - 1]!, b = col[col.length - 2] ?? a;
+        const dd = sub(a.p, b.p), da = dot(dd, t.axis);
+        const slope = Math.max(-0.25, Math.min(0.05, da > 1e-6 ? dot(dd, t.up) / da : 0)) - 0.04;
+        const ds = s - a.s;
+        col.push({ p: add(add(a.p, scl(t.axis, ds)), add(scl(t.up, slope * ds), scl(t.across, c - a.c))), n: a.n, q: a.q, s, c });
+      }
+      grid.push(col);
+    }
+    // sink the bed: skin vertices inside the root and the sides, down by the sink; a 0.8 mm ramp outside
+    for (const i of t.verts) {
+      const d = sub(Pd(i), t.tip), s = dot(d, t.axis), c = dot(d, t.across) - cOff;
+      if (dot(N0(i), t.up) < 0.2) continue;
+      const v = clamp01((s - sP) / (sF - sP)), hwv = halfW(v);
+      const inS = Math.min(s - s0(c / hw), sH - s), inC = hwv - Math.abs(c);
+      const k = smooth(1 + Math.min(inS, inC) / 0.0008);
+      bedSink[i] = Math.max(bedSink[i]!, sink * k);
+    }
+    // the plate: top, underside, walls (closed); thicker at the root, thin at the free edge
+    const top: number[][] = [], bot: number[][] = [];
+    for (let i = 0; i < S; i++) {
+      top.push([]); bot.push([]);
+      for (let j = 0; j < V; j++) {
+        const g = grid[i]![j]!, v = j / (V - 1), cu = 2 * i / (S - 1) - 1;
+        const past = (g.s - sH) * 1000;
+        // the plate's own transverse arch on top of the dorsum's (a nail is more curved than the skin under it)
+        const arch = (bigT ? 0.0004 : 0.0002) * (1 - cu * cu);
+        const th = thick * (1 - 0.35 * smooth(v * 1.2 - 0.2)) * (0.75 + 0.25 * Math.sqrt(Math.max(0, 1 - cu * cu)));
+        const tp = add(g.p, scl(g.n, th + arch));
+        top[i]!.push(pushV(tp, g.n, 1, [cu, v, past, 0], g.q, false, t.id));
+        bot[i]!.push(pushV(add(g.p, scl(g.n, 0.00002)), scl(g.n, -1), 1, [cu, v, past, 1], g.q, false, t.id));
+      }
+    }
+    const loc = (gi: number) => gi - n0;
+    for (let i = 0; i < S - 1; i++) for (let j = 0; j < V - 1; j++) {
+      const a = top[i]![j]!, b = top[i + 1]![j]!, c = top[i + 1]![j + 1]!, d = top[i]![j + 1]!;
+      addIdx.push(a, c, b, a, d, c);
+      const e = bot[i]![j]!, fb = bot[i + 1]![j]!, g2 = bot[i + 1]![j + 1]!, h2 = bot[i]![j + 1]!;
+      addIdx.push(e, fb, g2, e, g2, h2);
+    }
+    // the walls: own vertices (a crisp edge), the ring round the outline
+    const ring: [number, number][] = [];
+    for (let i = 0; i < S; i++) ring.push([i, 0]);
+    for (let j = 1; j < V; j++) ring.push([S - 1, j]);
+    for (let i = S - 2; i >= 0; i--) ring.push([i, V - 1]);
+    for (let j = V - 2; j >= 1; j--) ring.push([0, j]);
+    const wt: number[] = [], wb: number[] = [];
+    for (const [i, j] of ring) {
+      const vt = top[i]![j]!, vb = bot[i]![j]!;
+      const pt: V3 = [addP[loc(vt) * 3]!, addP[loc(vt) * 3 + 1]!, addP[loc(vt) * 3 + 2]!], pb: V3 = [addP[loc(vb) * 3]!, addP[loc(vb) * 3 + 1]!, addP[loc(vb) * 3 + 2]!];
+      const g = grid[i]![j]!, cu = 2 * i / (S - 1) - 1, v = j / (V - 1);
+      const out = unit(add(scl(t.across, j === 0 || j === V - 1 ? 0 : Math.sign(cu)), scl(t.axis, j === 0 ? -1 : j === V - 1 ? 1 : 0)));
+      wt.push(pushV(pt, out, 1, [cu, v, (g.s - sH) * 1000, 2], g.q, false, t.id));
+      wb.push(pushV(pb, out, 1, [cu, v, (g.s - sH) * 1000, 2], g.q, false, t.id));
+    }
+    for (let k = 0; k < ring.length; k++) { const k2 = (k + 1) % ring.length; addIdx.push(wt[k]!, wb[k]!, wb[k2]!, wt[k]!, wb[k2]!, wt[k2]!); }
+    // the fold: over the root and up the sides (fading out toward the free edge): skin outside -> crest -> tucked over
+    const vSide = bigT ? 0.62 : 0.55, path: [number, number][] = [];
+    for (let j = Math.round(vSide * (V - 1)); j >= 1; j--) path.push([0, j]);
+    for (let i = 0; i < S; i++) path.push([i, 0]);
+    for (let j = 1; j <= Math.round(vSide * (V - 1)); j++) path.push([S - 1, j]);
+    const rows: number[][] = [];
+    path.forEach(([i, j], k) => {
+      const g = grid[i]![j]!, v = j / (V - 1), cu = 2 * i / (S - 1) - 1;
+      const vt = top[i]![j]!, pt: V3 = [addP[loc(vt) * 3]!, addP[loc(vt) * 3 + 1]!, addP[loc(vt) * 3 + 2]!];
+      const prev = path[Math.max(0, k - 1)]!, nxt = path[Math.min(path.length - 1, k + 1)]!;
+      const tg = unit(sub(grid[nxt[0]]![nxt[1]]!.p, grid[prev[0]]![prev[1]]!.p));
+      let out = unit(cross(tg, g.n)); if (dot(out, sub(g.p, base(0, (sP + sH) / 2))) < 0) out = scl(out, -1);
+      const fade = j === 0 ? 1 : 1 - smooth(v / vSide - 0.15);
+      const crest = (j === 0 ? 0.00032 : 0.00022) * (0.35 + 0.65 * fade) * (bigT ? 1 : 0.8);
+      // the outer row on the skin (1.8 mm out: a gentle rise to the crest), its own normal the skin's
+      const o0 = add(add(g.p, scl(out, 0.0018)), scl(g.n, 0.012));
+      const h0 = hitSkin(o0, scl(g.n, -1), triOfToe[t.id - 1]!);
+      const r0: V3 = h0 ? add(h0.p, scl(h0.n, -0.00006)) : add(g.p, scl(out, 0.0018));   // just under the skin: the fold grows out of it
+      const n0v = h0 ? h0.n : g.n;
+      const r1 = add(add(pt, scl(out, 0.00018)), scl(g.n, crest));
+      const r2 = add(add(pt, scl(out, -0.00032 * (0.4 + 0.6 * fade))), scl(g.n, 0.00005 + crest * 0.25));
+      const r3 = add(add(pt, scl(out, -0.00042 * (0.4 + 0.6 * fade))), scl(g.n, -0.0002));
+      const q0 = h0 ? h0.tri : g.q;
+      const fl: [number, number, number, number] = [cu, v, -1, 3];
+      rows.push([pushV(r0, n0v, 3, fl, q0, true, t.id), pushV(r1, g.n, 3, fl, g.q, false, t.id), pushV(r2, g.n, 3, fl, g.q, false, t.id), pushV(r3, g.n, 3, fl, g.q, false, t.id)]);
+    });
+    // wind the fold outward (its face normal with the skin's at the outer row)
+    const AP = (gi: number): V3 => [addP[loc(gi) * 3]!, addP[loc(gi) * 3 + 1]!, addP[loc(gi) * 3 + 2]!];
+    const mid = Math.floor(rows.length / 2), qa = rows[mid]![0]!, qb = rows[mid]![1]!, qd = rows[mid + 1]![0]!;
+    const fnrm = cross(sub(AP(qd), AP(qa)), sub(AP(qb), AP(qa)));
+    const flip = dot(fnrm, [addN[loc(qa) * 3]!, addN[loc(qa) * 3 + 1]!, addN[loc(qa) * 3 + 2]!]) < 0;
+    for (let k = 0; k < rows.length - 1; k++) for (let m = 0; m < 3; m++) {
+      const a = rows[k]![m]!, b = rows[k]![m + 1]!, c = rows[k + 1]![m + 1]!, d = rows[k + 1]![m]!;
+      if (flip) addIdx.push(a, c, d, a, b, c); else addIdx.push(a, d, c, a, c, b);
+    }
+  }
+
+  for (let k = 0; k < pendQ.length; k++) attach([addP[k * 3]!, addP[k * 3 + 1]!, addP[k * 3 + 2]!], pendQ[k]!, pendS[k]!);
+  // ---------------------------------------------------------------- the region's final displacement (form + bed) in each vertex's frame
+  const ref = new Uint32Array(n), dispL = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const nn = N0(i);
+    const d: V3 = add([disp[i * 3]!, disp[i * 3 + 1]!, disp[i * 3 + 2]!], scl(nn, -bedSink[i]!));
+    const nb = adj[i]![0] ?? i; ref[i] = nb;
+    const T = unit(sub(sub(P0(nb), P0(i)), scl(nn, dot(sub(P0(nb), P0(i)), nn)))), B = cross(nn, T);
+    dispL[i * 3] = dot(d, nn); dispL[i * 3 + 1] = dot(d, T); dispL[i * 3 + 2] = dot(d, B);
+  }
+
+  // ---------------------------------------------------------------- assemble + attributes
+  const na = addP.length / 3, N = n + na;
+  const positions = new Float32Array(N * 3), normals = new Float32Array(N * 3), weights = new Float32Array(N * 3);
+  const mat = new Float32Array(N), crease = new Float32Array(N * 4), zone = new Float32Array(N * 4), nail = new Float32Array(N * 4);
+  for (let i = 0; i < n; i++) {
+    const p = add(P0(i), [disp[i * 3]!, disp[i * 3 + 1]!, disp[i * 3 + 2]!]), nn = N0(i), pp = add(p, scl(nn, -bedSink[i]!));
+    positions.set(pp, i * 3); normals.set(nn, i * 3);
+    for (let k = 0; k < 3; k++) weights[i * 3 + k] = f.weights[i * 3 + k]!;
+  }
+  for (let k = 0; k < na; k++) {
+    positions.set(addP.slice(k * 3, k * 3 + 3), (n + k) * 3); normals.set(addN.slice(k * 3, k * 3 + 3), (n + k) * 3);
+    mat[n + k] = addMat[k]!; nail.set(addNail.slice(k * 4, k * 4 + 4), (n + k) * 4);
+    const [a, b, c] = [attT[k * 3]!, attT[k * 3 + 1]!, attT[k * 3 + 2]!], u = attB[k * 2]!, v = attB[k * 2 + 1]!, w = 1 - u - v;
+    for (let j = 0; j < 3; j++) weights[(n + k) * 3 + j] = f.weights[a * 3 + j]! * w + f.weights[b * 3 + j]! * u + f.weights[c * 3 + j]! * v;
+  }
+  // the skin's zones and the toes' joints, for every vertex (added ones from their attachment's first corner)
+  const floorY = f.heelContact[1]!;
+  const zoneOf = (p: V3, nn: V3, lab: number): [number, number, number, number] => {
+    const pl = smooth((-nn[1] - 0.25) / 0.45) * smooth(1 - (p[1] - floorY - 0.004) / 0.02);
+    const heel = pl * smooth(1 - len(sub([p[0], 0, p[2]], [f.heelContact[0]!, 0, f.heelContact[2]! + 0.02])) / 0.035);
+    const ballPad = pl * smooth(1 - Math.abs(dot(sub(p, ball), fwd) + 0.003) / 0.022) * (lab ? 0.3 : 1);
+    const toePad = lab ? smooth((-nn[1] + 0.1) / 0.5) : 0;
+    return [pl, heel * r.callus * 1.4, ballPad * (0.4 + 0.6 * r.callus), toePad];
+  };
+  const creaseOf = (p: V3, nn: V3, lab: number): [number, number, number, number] => {
+    if (!lab) return [1, 1, nn[1], 0];
+    const t = toes[lab - 1]!, s = dot(sub(p, t.tip), t.axis);
+    return [s - t.joints[0], s - t.joints[1], dot(nn, t.up), lab];
+  };
+  for (let i = 0; i < N; i++) {
+    const src = i < n ? i : attT[(i - n) * 3]!;
+    const lab = i < n ? label[i]! : addToe[i - n]!;
+    const p: V3 = [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!], nn = N0(src);
+    crease.set(creaseOf(p, i < n ? nn : [normals[i * 3]!, normals[i * 3 + 1]!, normals[i * 3 + 2]!], lab), i * 4);
+    zone.set(zoneOf(P0(src), nn, lab), i * 4);
+    if (i >= n && mat[i] === 1) zone.set([0, 0, 0, 0], i * 4);
+  }
+  // the added parts' normals from their own triangles (the fold's outer row keeps the skin's)
+  const idxAll = new Uint32Array(I.length + addIdx.length);
+  idxAll.set(Array.from(I as ArrayLike<number>), 0); idxAll.set(addIdx, I.length);
+  recomputeAddedNormals(positions, normals, idxAll, I.length, n, Uint8Array.from(addSkinN), mat);
+  const ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
+  const toeInfo: ToeInfo[] = toes.map((t) => ({ id: t.id, tip: t.tip, axis: t.axis, up: t.up, across: t.across, web: -t.length, joints: t.joints, length: t.length, width: t.width, vertices: t.verts.length }));
+  return {
+    key: barefootKey(f, r), nRegion: n, positions, normals, index: idxAll, weights, mat, crease, zone, nail, toes: toeInfo,
+    disp: dispL, ref, attachTri: Uint32Array.from(attT), attachBary: Float32Array.from(attB), attachOff: Float32Array.from(attO),
+    skinNormal: Uint8Array.from(addSkinN), formScale, ms,
+  };
+}
+
+/** Normals of the added parts from their own faces (per part: the nail plate's walls crisp, the folds smooth). */
+function recomputeAddedNormals(P: Float32Array, N: Float32Array, idx: Uint32Array, from: number, n: number, skinN: Uint8Array, mat: Float32Array): void {
+  const na = P.length / 3 - n, acc = new Float64Array(na * 3);
+  for (let t = from; t < idx.length; t += 3) {
+    const a = idx[t]!, b = idx[t + 1]!, c = idx[t + 2]!;
+    const e1 = [P[b * 3]! - P[a * 3]!, P[b * 3 + 1]! - P[a * 3 + 1]!, P[b * 3 + 2]! - P[a * 3 + 2]!];
+    const e2 = [P[c * 3]! - P[a * 3]!, P[c * 3 + 1]! - P[a * 3 + 1]!, P[c * 3 + 2]! - P[a * 3 + 2]!];
+    const fn = cross(e1, e2);
+    for (const v of [a, b, c]) if (v >= n) { acc[(v - n) * 3]! += fn[0]; acc[(v - n) * 3 + 1]! += fn[1]; acc[(v - n) * 3 + 2]! += fn[2]; }
+  }
+  for (let k = 0; k < na; k++) {
+    if (skinN[k]) continue;
+    const l = Math.hypot(acc[k * 3]!, acc[k * 3 + 1]!, acc[k * 3 + 2]!);
+    if (l < 1e-20) continue;
+    N[(n + k) * 3] = acc[k * 3]! / l; N[(n + k) * 3 + 1] = acc[k * 3 + 1]! / l; N[(n + k) * 3 + 2] = acc[k * 3 + 2]! / l;
+    void mat;
+  }
+}
+
+/**
+ * The foot in a pose, from the body's posed region (its posed positions and normals, the region's vertex order):
+ * the region's own displacements re-applied in each vertex's posed frame, every added vertex rebuilt on its skin
+ * triangle. Out: positions and normals for buildBarefoot()'s mesh (same order and index).
+ */
+export function poseBarefoot(bf: BarefootMesh, posedP: ArrayLike<number>, posedN: ArrayLike<number>): { positions: Float32Array; normals: Float32Array } {
+  const n = bf.nRegion, N = bf.positions.length / 3;
+  const positions = new Float32Array(N * 3), normals = new Float32Array(N * 3);
+  const Q = (i: number): V3 => [posedP[i * 3]!, posedP[i * 3 + 1]!, posedP[i * 3 + 2]!];
+  const M = (i: number): V3 => [posedN[i * 3]!, posedN[i * 3 + 1]!, posedN[i * 3 + 2]!];
+  for (let i = 0; i < n; i++) {
+    const p = Q(i), nn = M(i), nb = Q(bf.ref[i]!);
+    const T = unit(sub(sub(nb, p), scl(nn, dot(sub(nb, p), nn)))), B = cross(nn, T);
+    const d = add(add(scl(nn, bf.disp[i * 3]!), scl(T, bf.disp[i * 3 + 1]!)), scl(B, bf.disp[i * 3 + 2]!));
+    positions.set(add(p, d), i * 3); normals.set(nn, i * 3);
+  }
+  const R = (i: number): V3 => [positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!];
+  for (let k = 0; k < N - n; k++) {
+    const a = bf.attachTri[k * 3]!, b = bf.attachTri[k * 3 + 1]!, c = bf.attachTri[k * 3 + 2]!, u = bf.attachBary[k * 2]!, v = bf.attachBary[k * 2 + 1]!, w = 1 - u - v;
+    const pa = R(a), pb = R(b), pc = R(c);
+    const foot = add(add(scl(pa, w), scl(pb, u)), scl(pc, v));
+    const ni = unit(add(add(scl(M(a), w), scl(M(b), u)), scl(M(c), v)));
+    const e1 = sub(pb, pa), T = unit(sub(e1, scl(ni, dot(e1, ni)))), B = cross(ni, T);
+    const o = bf.attachOff;
+    positions.set(add(foot, add(add(scl(ni, o[k * 3]!), scl(T, o[k * 3 + 1]!)), scl(B, o[k * 3 + 2]!))), (n + k) * 3);
+    if (bf.skinNormal[k]) normals.set(ni, (n + k) * 3);
+  }
+  recomputeAddedNormals(positions, normals, bf.index, regionTriCount(bf) * 3, n, bf.skinNormal, bf.mat);
+  return { positions, normals };
+}
+const regionTriCount = (bf: BarefootMesh): number => { let t = 0; const I = bf.index; while (t < I.length && I[t]! < bf.nRegion && I[t + 1]! < bf.nRegion && I[t + 2]! < bf.nRegion) t += 3; return t / 3; };

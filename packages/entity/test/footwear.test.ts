@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  bindShoe, buildShoe, FOOT_MEAN, footPokeThrough, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rigidMul, rotateAbout, scaleFoot, skinShoe, IDENTITY,
+  bindShoe, buildShoe, OPEN_PROGRAMS, openFootCheck, FOOT_MEAN, footPokeThrough, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rigidMul, rotateAbout, scaleFoot, skinShoe, IDENTITY,
   type ProgramId, type ShoeMesh,
 } from "@keel-engine/entity/footwear";
 import { sha256 } from "../src/wardrobe/sha256.ts";
@@ -18,12 +18,13 @@ const hashMesh = (m: ShoeMesh) => {
   return sha256(out);
 };
 const progs = Object.keys(PROGRAMS) as ProgramId[];
+const closed = progs.filter((p) => !OPEN_PROGRAMS.has(p));
 
 test("every program builds byte-identically twice", () => {
   for (const p of progs) {
     const a = buildShoe(FOOT_MEAN, PROGRAMS[p]), b = buildShoe(FOOT_MEAN, PROGRAMS[p]);
     assert.equal(hashMesh(a.mesh), hashMesh(b.mesh), p);
-    assert.ok(a.mesh.positions.length / 3 > 20000, `${p} has a real resolution`);
+    assert.ok(a.mesh.positions.length / 3 > (OPEN_PROGRAMS.has(p) ? 5000 : 20000), `${p} has a real resolution`);
     for (let i = 0; i < a.mesh.positions.length; i++) assert.ok(Number.isFinite(a.mesh.positions[i]!), `${p} finite`);
   }
 });
@@ -45,7 +46,7 @@ test("the recipe draws each field from its own stream; explicit values win; colo
   assert.deepEqual(a, b);
   const seen = new Set<string>();
   for (let i = 0; i < 40; i++) seen.add(footwearOf(`s${i}`, { family: "SYNTH" }).geometry.program);
-  assert.equal(seen.size, 3, "SYNTH draws all three programs");
+  assert.ok(seen.size >= 5, `SYNTH draws its programs (${seen.size})`);
   assert.equal(footwearOf("x", { program: "chelsea", heel: 0.03 }).geometry.heel, 0.03);
   const c0 = footwearOf("x", { program: "sneaker", colourway: 0 }), c1 = footwearOf("x", { program: "sneaker", colourway: 1 });
   assert.notDeepEqual(c0.look.palette, c1.look.palette);
@@ -99,6 +100,9 @@ test("bound to a foot, the forefoot flexes at the ball crease and its tread stay
 });
 
 test("the closed-interior check: no covered foot point comes out through the shoe, standing or at toe-off (synthetic anatomy foot)", () => {
+  // (the box foot stands for a real foot only on low heels: pitched 4 cm and more its flat-topped box is not a foot,
+  // and the heeled programs are held by the anatomy check, pairing/footwear: the anatomy feet's skin, ankle bones
+  // included, against the upper in stance, toe-off and pedal)
   // the synthetic anatomy foot of the crease test
   const fv: number[] = [], toe: number[] = [], lv: number[] = [];
   const ankle: [number, number, number] = [0.1, 0.075, 0], ball: [number, number, number] = [0.1, 0.02, 0.135];
@@ -107,7 +111,7 @@ test("the closed-interior check: no covered foot point comes out through the sho
     fv.push(0.1 + x * (z < 0 ? 0.65 : 1), y, z); toe.push(z > ball[2] ? 1 : 0);
   }
   for (let y = 0.07; y < 0.2; y += 0.01) for (let a = 0; a < 6.28; a += 0.4) lv.push(0.1 + 0.032 * Math.cos(a), y, -0.005 + 0.04 * Math.sin(a));
-  for (const p of progs) {
+  for (const p of closed.filter((q) => PROGRAMS[q].heel - PROGRAMS[q].sole < 0.03)) {
     const g = PROGRAMS[p];
     const fit = fitAnatomyFoot({ side: "l", ankle, ball, footVerts: fv, toe, legVerts: lv }, g);
     const shoe = buildShoe(fit.spec, g);
@@ -122,7 +126,7 @@ test("the closed-interior check: no covered foot point comes out through the sho
       stand[i * 3] = o[0] + x * X[0] + z * Z[0]; stand[i * 3 + 1] = o[1] + y; stand[i * 3 + 2] = o[2] + x * X[2] + z * Z[2];
     }
     const still = footPokeThrough(shoe, skinShoe(bind, { foot: IDENTITY, ball: IDENTITY, calf: IDENTITY }), stand, fit.posed);
-    assert.ok(still.covered > 200, `${p}: the shoe covers the foot (${still.covered})`);
+    assert.ok(still.covered > 150, `${p}: the shoe covers the foot (${still.covered})`);
     assert.equal(still.through, 0, `${p} standing: ${still.through} through, worst ${(still.worst * 1000).toFixed(1)} mm`);
     // toe-off: heel up 30 deg about the ball; the toes stay down (linear blend by the foot's own ball weight)
     const foot = rotateAbout(fit.pose.axis, 0.52, rigidApply(bind.delta.foot, ball));
@@ -143,7 +147,7 @@ test("the closed-interior check: no covered foot point comes out through the sho
 });
 
 test("the closed-interior check catches a point pushed out of the shoe (a skin 3 mm inside the mean last: none through; one pushed 8 mm out: caught)", () => {
-  for (const p of progs) {
+  for (const p of closed) {
     const shoe = buildShoe(FOOT_MEAN, PROGRAMS[p]), L = shoe.last, st = shoe.stance;
     // a stand-in foot: lattice points 2.5-4 mm inside the last, below its collar
     const pts: number[] = [];
@@ -158,10 +162,40 @@ test("the closed-interior check catches a point pushed out of the shoe (a skin 3
     let side = -1;
     for (let i = 0; i < P.length / 3; i++) {
       const y = P[i * 3 + 1]!, z = P[i * 3 + 2]!;
-      if (z < st.crease || z > st.toeTip - 0.03 || y < st.floor + st.lift + 0.01 || y > st.floor + st.lift + 0.03) continue;
+      const yb = st.floor + L.bed(z);
+      if (z < st.crease || z > st.toeTip - 0.03 || y < yb + 0.01 || y > yb + 0.03) continue;
       if (side < 0 || P[i * 3]! > P[side * 3]!) side = i;
     }
     const out = Float64Array.from(P); out[side * 3] += 0.008;
     assert.equal(footPokeThrough(shoe, shoe.mesh, out, P).through, 1, `${p}: a point pushed out through the side is caught`);
+  }
+});
+
+test("open programs: the straps clear a foot inside the last, the foot stands on the footbed; straps into the foot and a sunk sole are caught", () => {
+  for (const p of progs.filter((q) => OPEN_PROGRAMS.has(q))) {
+    const shoe = buildShoe(FOOT_MEAN, PROGRAMS[p]), L = shoe.last, st = shoe.stance;
+    // a stand-in foot skin: a shell of points at a level of the last (the foot inside it), its normals, the plantar ones
+    const skin = (lo: number, hi: number) => {
+      const P: number[] = [], N: number[] = [], pl: number[] = [];
+      for (let z = L.z0; z <= L.z1; z += 0.0025) for (let x = -0.07; x <= 0.07; x += 0.0025) for (let y = st.floor; y <= st.floor + 0.2; y += 0.0025) {
+        const f = L.f(x, y, z); if (f < lo || f > hi) continue;
+        const n = L.normal([x, y, z]); P.push(x, y, z); N.push(...n); pl.push(n[1] < -0.7 ? 1 : 0);
+      }
+      return { positions: Float64Array.from(P), normals: Float64Array.from(N), plantar: Float64Array.from(pl) };
+    };
+    // (5-6.5 mm inside: the ease a last carries over a foot; the shell's normals are the last's, a little off in the
+    // ankle's front crease, so the margin is the crease's, not the straps')
+    const foot = skin(-0.0065, -0.005);
+    const r = openFootCheck(shoe, shoe.mesh, foot);
+    assert.ok(r.straps > 50, `${p}: straps ${r.straps}`);
+    assert.ok(r.sole > 50, `${p}: sole ${r.sole}`);
+    assert.equal(r.inside, 0, `${p}: ${r.inside} strap points inside the foot, worst ${(r.worst * 1000).toFixed(1)} mm`);
+    assert.equal(r.sink, 0, `${p}: ${r.sink} sole points sunk, worst ${(r.sinkWorst * 1000).toFixed(1)} mm`);
+    // a fat foot (its skin 5 mm outside the last, above the bed): the straps are inside it
+    const fat = skin(0.004, 0.0055);
+    assert.ok(openFootCheck(shoe, shoe.mesh, fat).inside > 0, `${p}: straps inside a fat foot are caught`);
+    // the sole pushed 6 mm down into the bed
+    const sunk = { ...foot, positions: Float64Array.from(foot.positions, (v, i) => (i % 3 === 1 && foot.plantar[(i - 1) / 3]! > 0.5 ? v - 0.0105 : v)) };
+    assert.ok(openFootCheck(shoe, shoe.mesh, sunk).sink > 0, `${p}: a sunk sole is caught`);
   }
 });

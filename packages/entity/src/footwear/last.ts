@@ -14,7 +14,7 @@
 // Plain float64 arithmetic in a fixed order; trig and powers only through @keel-engine/core/dmath.
 import { dcos, dpow } from "@keel-engine/core/dmath";
 import { profileAt, type FootSpec } from "./foot.ts";
-import type { ShoeGeometry } from "./recipe.ts";
+import { OPEN_PROGRAMS, type ShoeGeometry } from "./recipe.ts";
 
 export type V3 = [number, number, number];
 export const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -228,7 +228,7 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
   };
   // ---------------------------------------------------------------- leg tube (ellipse per height; ease for the collar)
   const zc = foot.leg.z ?? -0.006 * (L / 0.25), xc = foot.leg.x ?? 0, shaftTop = g.shaft + 0.05;
-  const flare = g.program === "chelsea" ? 0.06 : 0;
+  const flare = g.program === "chelsea" || g.program === "blockboot" ? 0.06 : g.program === "combat" ? 0.035 : g.program === "hightop" ? 0.02 : 0;
   const LP = prof?.leg;
   const legAt = (col: readonly number[], y: number) => {
     const Yk = LP!.y, n = Yk.length;
@@ -274,12 +274,13 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
   // (a heel counter's wall), so the quarter runs down from the collar without the pocket.
   let yW = yLow, wMax = -1;
   for (let y = yLow; y <= Math.min(0.02, shaftTop); y += 0.002) { const r = leg(y)[2]; if (r > wMax) { wMax = r; yW = y; } }
-  const lean = 0.2, dropOn = yW > yLow + 0.004;
+  const lean = 0.2, dropOn = yW > yLow + 0.004, openBed = OPEN_PROGRAMS.has(g.program);
   const fDrop = (x: number, y: number, z: number) => {
     if (!dropOn || y >= yW) return 1;
     const [, cz] = leg(yW);
     const d = fLeg(x, yW, z) + (yW - y) * lean;
-    return smax(smax(d, z - cz, 0.006), floor + 0.004 - y, 0.004);
+    // (an open shoe has no sole round the heel to hide it in: there the wall stops at the footbed)
+    return smax(smax(d, z - cz, 0.006), (openBed ? floor + bed(z) : floor + 0.004) - y, 0.004);
   };
   // ---------------------------------------------------------------- the field
   const rb = 0.0045;
@@ -292,6 +293,36 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
   };
   const kU = 0.016;
   const fRaw = (x: number, y: number, z: number) => smin(fFoot(x, y, z), Math.min(fLeg(x, y, z), fDrop(x, y, z)), kU);
+  // ---------------------------------------------------------------- the measured foot's own points
+  // Wherever the measured foot's midfoot stands outside the form above (or within the ease of it), the last swells over
+  // it: the field is lowered by a smooth bump round each such point (Gaussian, 12 mm), by as much as the point needs to
+  // sit HE inside (the field is near a distance there, so the surface moves out by about that much, faired).
+  const HE = 0.0015, HS = 0.012;
+  const hc: number[] = [];
+  // (heeled lasts only: the steep pitch is where the plan and the dome stop describing the foot)
+  if (foot.hull && g.heel - g.sole > 0.025) {
+    const Hp = foot.hull;
+    for (let i = 0; i + 2 < Hp.length; i += 3) {
+      const x = Hp[i]!, y = Hp[i + 1]!, z = Hp[i + 2]!;
+      // the midfoot (the arch and the instep under a steep pitch); the toes have the toe box's own allowance
+      if (y > -0.02 || z > ball - 0.012) continue;
+      const v = fRaw(x, y, z);
+      if (v < -HE) continue;
+      hc.push(x, y, z, v + HE);
+    }
+  }
+  let hb0 = [Infinity, Infinity, Infinity], hb1 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < hc.length; i += 4) for (let a = 0; a < 3; a++) { hb0[a] = Math.min(hb0[a]!, hc[i + a]! - 3 * HS); hb1[a] = Math.max(hb1[a]!, hc[i + a]! + 3 * HS); }
+  const fForm = hc.length === 0 ? fRaw : (x: number, y: number, z: number) => {
+    const v = fRaw(x, y, z);
+    if (x < hb0[0]! || y < hb0[1]! || z < hb0[2]! || x > hb1[0]! || y > hb1[1]! || z > hb1[2]!) return v;
+    let m = 0;
+    for (let i = 0; i < hc.length; i += 4) {
+      const dx = x - hc[i]!, dy = y - hc[i + 1]!, dz = z - hc[i + 2]!, d2 = (dx * dx + dy * dy + dz * dz) / (HS * HS);
+      if (d2 < 9) { const b = hc[i + 3]! * Math.exp(-d2); if (b > m) m = b; }
+    }
+    return v - m;
+  };
   // ---------------------------------------------------------------- the smoothed field
   // The parts above meet in creases (the leg tube and the dome, the heel cup and the wall) and the dome is a height
   // field, not a distance. Sampled on a 1.5 mm grid, clamped to a band round the surface and blurred (two binomial
@@ -304,7 +335,7 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
   const GX = Math.ceil((bx1 + 0.014 - ox) / gc) + 1, GY = Math.ceil((shaftTop + 0.014 - oy) / gc) + 1, GZ = Math.ceil((z1 + 0.016 - oz) / gc) + 1;
   let F = new Float64Array(GX * GY * GZ), T = new Float64Array(GX * GY * GZ);
   for (let k = 0; k < GZ; k++) for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
-    const v = fRaw(ox + i * gc, oy + j * gc, oz + k * gc);
+    const v = fForm(ox + i * gc, oy + j * gc, oz + k * gc);
     F[(k * GY + j) * GX + i] = v < -band ? -band : v > band ? band : v;
   }
   const sx = 1, sy = GX, sz = GX * GY;
@@ -326,7 +357,7 @@ export function buildLast(foot: FootSpec, g: ShoeGeometry): Last {
   for (let pass = 0; pass < 2; pass++) { blur(sx, GX, startsX); blur(sy, GY, startsY); blur(sz, GZ, startsZ); }
   const f = (x: number, y: number, z: number) => {
     let fx = (x - ox) / gc, fy = (y - oy) / gc, fz = (z - oz) / gc;
-    if (fx < 0 || fy < 0 || fz < 0 || fx >= GX - 1 || fy >= GY - 1 || fz >= GZ - 1) return Math.max(fRaw(x, y, z), band * 0.5);
+    if (fx < 0 || fy < 0 || fz < 0 || fx >= GX - 1 || fy >= GY - 1 || fz >= GZ - 1) return Math.max(fForm(x, y, z), band * 0.5);
     const i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz); fx -= i; fy -= j; fz -= k;
     const b0 = (k * GY + j) * GX + i;
     const c00 = F[b0]! + (F[b0 + 1]! - F[b0]!) * fx, c10 = F[b0 + sy]! + (F[b0 + sy + 1]! - F[b0 + sy]!) * fx;
