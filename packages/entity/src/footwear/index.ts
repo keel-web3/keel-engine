@@ -16,3 +16,4 @@ export { footPokeThrough, openFootCheck, type OpenCheckResult, type PokeResult }
 export * from "./barefoot.ts";
 export * from "./polish.ts";
 export * from "./barefoot-glsl.ts";
+export * from "../nail-plate.ts";

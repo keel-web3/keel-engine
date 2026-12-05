@@ -6,7 +6,8 @@
 // a polish (colour) change never touches geometry.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { barefootKey, barefootOf, buildBarefoot, poseBarefoot, type FootSkinInput } from "../src/footwear/barefoot.ts";
+import { barefootKey, barefootOf, buildBarefoot, footToeGap, poseBarefoot, THONG_POST, type FootSkinInput } from "../src/footwear/barefoot.ts";
+import { NAIL_SHARE, nailPlateSize } from "../src/nail-plate.ts";
 import { POLISH_KINDS, polishOf, polishUniformValues } from "../src/footwear/polish.ts";
 import { barefootAttributes, barefootShaders, barefootUniformValues } from "../src/footwear/barefoot-glsl.ts";
 
@@ -178,6 +179,49 @@ test("barefoot: the toes' form (reach, splay) never pushes one toe into another"
     const base = depth(bf, FOOT.positions, FOOT.normals), formed = depth(bf, bf.positions, bf.normals);
     assert.ok(formed > base - 0.0002, `${toeForm}: the form pushes a toe ${((base - formed) * 1000).toFixed(2)} mm further into its neighbour`);
   }
+});
+
+test("nails: one sizing law for toes and fingers (75-85 % of the distal phalanx), the toenails follow it", () => {
+  for (const d of Object.keys(NAIL_SHARE) as (keyof typeof NAIL_SHARE)[]) {
+    const s = nailPlateSize(d, 0.02);
+    assert.ok(s.width >= 0.75 * 0.02 - 1e-12 && s.width <= 0.85 * 0.02 + 1e-12, `${d}: ${s.width}`);
+    assert.ok(nailPlateSize(d, 0.02, 0.01).width <= 0.0095 + 1e-12, `${d}: never past the dorsum`);
+  }
+  const bf = buildBarefoot(FOOT, barefootOf("n"));
+  for (const t of bf.toes) assert.ok(t.nailWidth <= 0.85 * t.distalWidth + 1e-9 && t.nailWidth > 0.3 * t.distalWidth, `toe ${t.id}: nail ${t.nailWidth} on ${t.distalWidth}`);
+});
+
+test("barefoot: the toes lie together (closer than the body's own), and part round a thong's post", () => {
+  const rest = footToeGap(FOOT);
+  const plain = buildBarefoot(FOOT, barefootOf("g", { splay: 0 })), thong = buildBarefoot(FOOT, barefootOf("g", { splay: 0, thong: true }));
+  const at = (bf: ReturnType<typeof buildBarefoot>) => footToeGap({ ...FOOT, positions: bf.positions.slice(0, bf.nRegion * 3) });
+  // the mean over the four pairs of the least distance between neighbours' distal halves (rest vs built)
+  const spread = (bf: ReturnType<typeof buildBarefoot>, P: ArrayLike<number>) => {
+    const by: number[][] = [[], [], [], [], [], []];
+    for (let v = 0; v < bf.nRegion; v++) { const t = bf.crease[v * 4 + 3]!; if (t > 0) by[t]!.push(v); }
+    const distal = (k: number) => { const t = bf.toes[k - 1]!; return by[k]!.filter((v) => (P[v * 3]! - t.tip[0]) * t.axis[0] + (P[v * 3 + 1]! - t.tip[1]) * t.axis[1] + (P[v * 3 + 2]! - t.tip[2]) * t.axis[2] > -0.5 * t.length); };
+    let sum = 0;
+    for (let k = 2; k <= 5; k++) { let m = Infinity; for (const a of distal(k)) for (const b of distal(k - 1)) m = Math.min(m, Math.hypot(P[a * 3]! - P[b * 3]!, P[a * 3 + 1]! - P[b * 3 + 1]!, P[a * 3 + 2]! - P[b * 3 + 2]!)); sum += m; }
+    return sum / 4;
+  };
+  const r0 = spread(plain, FOOT.positions), r1 = spread(plain, plain.positions);
+  assert.ok(r1 <= r0 + 1e-6, `closed: ${(r1 * 1000).toFixed(2)} mm vs rest ${(r0 * 1000).toFixed(2)} mm`);
+  // where the post stands (the cleft of the body's own foot), the thong foot's first two toes keep off its plane: within
+  // the post's footprint (its length along the foot, base to top) the big toe stays medial of it and the second lateral
+  const cleft = (bf: ReturnType<typeof buildBarefoot>) => {
+    const P = bf.positions, ax = rest.across; let m = Infinity;
+    for (let v = 0; v < bf.nRegion; v++) {
+      const t = bf.crease[v * 4 + 3]!; if (t !== 1 && t !== 2) continue;
+      const d = [P[v * 3]! - rest.base[0], P[v * 3 + 1]!, P[v * 3 + 2]! - rest.base[2]], a = d[0]! * ax[0] + d[2]! * ax[2];
+      const along = Math.hypot(d[0]! - a * ax[0], d[2]! - a * ax[2]);
+      if (along > THONG_POST.wide / 2 || d[1]! < rest.base[1] || d[1]! > rest.top[1]) continue;
+      m = Math.min(m, t === 1 ? -a : a);
+    }
+    return m;
+  };
+  void at;
+  assert.ok(cleft(thong) >= THONG_POST.thick / 2 - 0.0002 && cleft(thong) > cleft(plain), `the cleft holds the post: ${(cleft(thong) * 1000).toFixed(2)} mm off its plane (plain ${(cleft(plain) * 1000).toFixed(2)} mm)`);
+  assert.notEqual(barefootKey(FOOT, barefootOf("g", { thong: true })), barefootKey(FOOT, barefootOf("g")));
 });
 
 test("barefoot: posed at rest it is the rest mesh; a moved skin carries the nails along", () => {
