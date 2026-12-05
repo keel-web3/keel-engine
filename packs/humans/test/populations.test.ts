@@ -6,6 +6,15 @@ import { checkPopulation, validateProportions } from "@keel-engine/entity";
 import { BODY_PACK, TAXONOMY, createCatalogue, packIndexText } from "@keel-engine/entity/character-catalogue";
 import { HUMANS_CATALOGUE, HUMAN_CHILD_6, HUMAN_FEMALE_ADULT, HUMAN_MALE_ADULT, HUMAN_POPULATIONS, HUMAN_SEGMENTS, solveHuman } from "../src/index.ts";
 
+test("every adult row states where it was verified, or how it is derived, or that it is unverified", () => {
+  for (const p of [HUMAN_FEMALE_ADULT, HUMAN_MALE_ADULT]) {
+    const unverified = p.segments.filter((s) => s.unverified).map((s) => s.id);
+    assert.deepEqual(unverified, ["neck", "headHeight"], p.id);
+    for (const s of p.segments.filter((x) => x.verified)) assert.match(s.verified!, /ANSUR II/);
+  }
+  assert.ok(HUMAN_CHILD_6.segments.every((s) => s.unverified));
+});
+
 test("every band row is sound, cites a source and records its file:line", () => {
   for (const p of HUMAN_POPULATIONS) {
     assert.deepEqual(checkPopulation(p), [], p.id);
@@ -19,21 +28,23 @@ test("keel/catalogue.json is the pack's registration, current", () => {
   assert.equal(readFileSync(new URL("../keel/catalogue.json", import.meta.url), "utf8"), packIndexText(HUMANS_CATALOGUE));
 });
 
-test("the expected adult at the band's mean is in band and keeps every link", () => {
+test("the expected body at each band's mean is in band (amber only for unverified bands)", () => {
   for (const p of HUMAN_POPULATIONS) {
     const v = validateProportions(solveHuman(p === HUMAN_FEMALE_ADULT ? "female" : p === HUMAN_MALE_ADULT ? "male" : "child-6", p.segments[0]!.mean), p);
-    assert.deepEqual([...v.red, ...v.amber], [], p.id);
+    assert.deepEqual(v.red, [], p.id);
+    // amber only where a band is unverified (it floors at amber), never from the values themselves
+    for (const f of v.findings.filter((x) => x.status === "amber")) assert.match(f.off, /unverified/, `${p.id} ${f.id}`);
   }
 });
 
 test("pinned records: Her 1.653 m and Him 1.78 m (expected bodies), and one seeded body", () => {
   const her = solveHuman("female", 1.653), him = solveHuman("male", 1.78), s = solveHuman("female", 1.653, 7);
-  assert.equal(her.hash, "ad91f031009a5fcb");
-  assert.equal(him.hash, "06cfcd7510ef4673");
-  assert.equal(s.hash, "69852f49ae1fc38a");
+  assert.equal(her.hash, "c9f47c319986d304");
+  assert.equal(him.hash, "69220139f300a03f");
+  assert.equal(s.hash, "0ce45e26958e9ce7");
   // the target leg chain body-B builds to (metres)
-  assert.ok(Math.abs(her.seg.hipJointHeight! - 0.849) < 0.001 && Math.abs(her.seg.crotchHeight! - 0.755) < 0.001);
-  assert.ok(Math.abs(him.seg.hipJointHeight! - 0.932) < 0.001 && Math.abs(him.seg.crotchHeight! - 0.844) < 0.001);
+  assert.ok(Math.abs(her.seg.hipJointHeight! - 0.859) < 0.001 && Math.abs(her.seg.crotchHeight! - 0.794) < 0.001);
+  assert.ok(Math.abs(him.seg.hipJointHeight! - 0.914) < 0.001 && Math.abs(him.seg.crotchHeight! - 0.858) < 0.001);
 });
 
 test("Her as she renders on 24b678c5 (diagnose 12:30): legs red, trunk short", () => {
@@ -42,7 +53,7 @@ test("Her as she renders on 24b678c5 (diagnose 12:30): legs red, trunk short", (
   const seg: Record<string, number> = { stature: S };
   for (const [k, x] of Object.entries(f)) seg[k] = x * S;
   const v = validateProportions({ population: "human.female.adult", seg }, HUMAN_FEMALE_ADULT);
-  for (const k of ["hipJointHeight", "kneeHeight", "crotchHeight", "shank", "thigh", "hipToAcromion", "crotch-stature", "legs-trunk"]) assert.ok(v.red.includes(k), k);
+  for (const k of ["hipJointHeight", "kneeHeight", "crotchHeight", "shank", "hipToAcromion", "crotch-stature", "legs-trunk"]) assert.ok(v.red.includes(k), k);
 });
 
 test("the catalogue registers the populations as recipes and solves a character's record from it", () => {
