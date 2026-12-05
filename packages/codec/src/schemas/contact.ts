@@ -6,8 +6,9 @@
 // Lengths are 0.1 mm on a strict grid (an off-grid value throws: what is hashed is what was written), friction and
 // shares are thousandths. Structural types only: the codec imports no engine package.
 
-import { alt, array, dyn, enumOf, fixed, map, named, nullable, num, optional, ref, string, struct, tuple, uint, union, varuint } from "../schema.ts";
+import { alt, array, dyn, enumOf, extend, fixed, map, named, nullable, num, optional, ref, string, struct, tuple, uint, union, varuint } from "../schema.ts";
 import type { Infer } from "../schema.ts";
+type AnyStruct = ReturnType<typeof struct>;
 
 /** 0..0.5 m to 0.1 mm, strict: allowances, skins, thickness, tolerances. */
 export const contactLength = fixed(0, 0.5, 0.0001, { off: "strict" });
@@ -40,7 +41,9 @@ export const SURFACE_CLASS = struct({
   note: optional(string()),
 }, { open: true });
 
-export const CONTACT_LAW_PATCH = struct({
+/** The law patch as of keel/surface-classes 1.1.0. Later fields are extension groups (extend()), so a table that does
+ *  not use them encodes to exactly its 1.1.0 bytes: old pinned tables keep their hashes (SYSTEM §1). */
+const CONTACT_LAW_PATCH_1_1 = struct({
   allowance: optional(contactLength),
   tolerance: optional(contactLength),
   skin: optional(contactLength),
@@ -52,11 +55,13 @@ export const CONTACT_LAW_PATCH = struct({
   red: optional(struct({ depth: contactLength, sustainFrames: varuint() })),
   /** Held rows: red only when the overlap stays above the allowance longer than this, s (at most 0.5 s). */
   hold: optional(fixed(0, .5, .001, { off: "strict" })),
+}, { open: true });
+export const CONTACT_LAW_PATCH = extend(CONTACT_LAW_PATCH_1_1, {
   /** 1.2.0 (collision contract): solid / soft / ignore. */
   behaviour: optional(enumOf(["solid", "soft", "ignore"])),
   /** 1.2.0: the per-tier tolerance column (hero is the tolerance; a row sets mid / far). */
   tierTolerance: optional(struct({ mid: optional(contactLength), far: optional(contactLength) })),
-}, { open: true });
+});
 
 /** A row of the class-pair table: unordered (a, b), class ids or globs ("fabric.*", "*"). */
 export const PAIR_RULE = struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), note: optional(string()) }, { open: true });
@@ -71,6 +76,33 @@ export const CLASS_TABLE = named("keel/surface-classes", struct({
 }, { open: true }), { doc: "The global surface classes and the class-pair contact law table." });
 
 export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
+
+/*
+ * The table's earlier layouts, frozen exactly as they shipped. A hash is over a document's bytes, and the bytes carry
+ * the schema's short id, so a table is hashed in the OLDEST layout that holds its content: a 1.0.0 or 1.1.0 table
+ * keeps the hash it was pinned with when the codec grows (SYSTEM §1, old recipes keep rendering the same).
+ *   1.0.0 (P1)   laws without hold, rows without during
+ *   1.1.0        + hold, + during (the bolster law)
+ *   1.2.0        + behaviour, + tierTolerance (the collision contract): CLASS_TABLE
+ * Never edit these; add a layout instead.
+ */
+const LAW_1_0 = struct({
+  allowance: optional(contactLength), tolerance: optional(contactLength), skin: optional(contactLength), yieldA: optional(contactShare),
+  friction: optional(Friction), slide: optional(contactLength), touch: optional(contactLength), settle: optional(CLOTH_SETTLE),
+  red: optional(struct({ depth: contactLength, sustainFrames: varuint() })),
+}, { open: true });
+const tableLayout = (pair: AnyStruct) => named("keel/surface-classes", struct({
+  id: string(), version: string(), classes: array(SURFACE_CLASS), pairs: array(pair),
+  byMaterial: map(ref("mats"), ClassId), byRole: map(ref("roles"), ClassId),
+}, { open: true }), { doc: "The global surface classes and the class-pair contact law table." });
+export const CLASS_TABLE_1_0 = tableLayout(struct({ a: string(), b: string(), law: LAW_1_0, note: optional(string()) }, { open: true }));
+export const CLASS_TABLE_1_1 = tableLayout(struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH_1_1, during: optional(array(string())), note: optional(string()) }, { open: true }));
+/** Layouts oldest first, with the law / row fields each one added. */
+export const CLASS_TABLE_LAYOUTS = [
+  { version: "1.0.0", schema: CLASS_TABLE_1_0, law: [] as readonly string[], row: [] as readonly string[] },
+  { version: "1.1.0", schema: CLASS_TABLE_1_1, law: ["hold"], row: ["during"] },
+  { version: "1.2.0", schema: CLASS_TABLE, law: ["behaviour", "tierTolerance"], row: [] },
+] as const;
 
 /* ------------------------------------------------------------------ object types: typed anchors, classed layers (P2) */
 

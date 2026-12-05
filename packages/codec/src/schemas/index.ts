@@ -28,7 +28,7 @@ export { VOXELS, opListSchema, voxelRecordOf } from "./voxel.ts";
 export { JOINT_LIMIT, JOINT_TYPES, RIG_JOINTS } from "./rig.ts";
 export type { JointLimitRecord, RigJointsRecord } from "./rig.ts";
 export { SET_SHELL } from "./set.ts";
-export { ANCHOR_KINDS, CLASSED_LAYER, CLASS_TABLE, CLOTH_SETTLE, COLLISION_EVENT, COLLISION_PROXY, COLLISION_REPORT, COLLISION_TIER, CONTACT_OVERRIDE, CONTACT_WORLD, EVENT_SIDE, PROXY_CHAIN, PROXY_SHAPE, TIER_PIN, collisionLength, CONTACT_INSTANCE, CONTACT_LAW_PATCH, CONTACT_PRIM, CONTACT_TYPE, DERIVE_SPEC, PAIR_RULE, SURFACE_CLASS, TYPED_ANCHOR, contactCoord, contactDir, contactLength, contactMu, contactShare } from "./contact.ts";
+export { ANCHOR_KINDS, CLASSED_LAYER, CLASS_TABLE, CLASS_TABLE_1_0, CLASS_TABLE_1_1, CLASS_TABLE_LAYOUTS, CLOTH_SETTLE, COLLISION_EVENT, COLLISION_PROXY, COLLISION_REPORT, COLLISION_TIER, CONTACT_OVERRIDE, CONTACT_WORLD, EVENT_SIDE, PROXY_CHAIN, PROXY_SHAPE, TIER_PIN, collisionLength, CONTACT_INSTANCE, CONTACT_LAW_PATCH, CONTACT_PRIM, CONTACT_TYPE, DERIVE_SPEC, PAIR_RULE, SURFACE_CLASS, TYPED_ANCHOR, contactCoord, contactDir, contactLength, contactMu, contactShare } from "./contact.ts";
 export type { ClassTableRecord, CollisionEventRecord, CollisionReportRecord, ContactInstanceRecord, ContactTypeRecord } from "./contact.ts";
 export { HYBRID_POPULATION, POPULATION_RECIPE, UNIT_ANIM, UNIT_EXCEPTION, UNIT_PART, UNIT_PINS } from "./hybrid.ts";
 export type { HybridRecord, UnitExceptionRecord, UnitPinsRecord } from "./hybrid.ts";
