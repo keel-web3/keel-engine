@@ -27,10 +27,22 @@ import { defineClassTable, type FrozenClassTable } from "./classes.ts";
 const drape = (stickBelow: number, rest: number) => ({ mode: "drape" as const, stickBelow, rest });
 
 export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
-  id: "keel/surface-classes", version: "1.3.0",
+  id: "keel/surface-classes", version: "1.4.0",
   classes: [
     // a body's own surface
     { id: "skin", kind: "skin", compress: .003, halfPressure: 5000, priority: 50, friction: { static: .8, kinetic: .6 }, note: "bare skin, and a body proxy with no garment over it" },
+    // 1.4.0: seated soft tissue (the sit solve's per-region tissue under the garment; anatomy M2 draws it).
+    // skin.glute, the tissue under the ischial tuberosity. compress .038: 70 % of the 53.9 +/- 9.3 mm unloaded total
+    //   (Slade et al., ISMRM 2023 abstract 2778, MRI, n = 22), between the measured 47-48 % at 30 % body weight (Slade
+    //   2023; Mogale et al., Front. Phys. 11:1209538, 2023) and 64.2 +/- 9.1 % seated (Mogale 2023, ultrasound, n = 26),
+    //   muscle-tendon up to 72-73 %. halfPressure 2400 Pa: the hyperbola through the cited Ogden fit (Mogale 2023:
+    //   mu 1.07 kPa, alpha 6.39) at 47 % and 64 % reductions, read as uniaxial nominal stress = interface pressure; that
+    //   reading is an assumption (the studies report no interface pressure), so it is unverified.
+    { id: "skin.glute", compress: .038, halfPressure: 2400, unverified: ["halfPressure"], note: "seated gluteal tissue under the ischia; sources above" },
+    // skin.thigh, the posterior thigh under the femur. Cited: ~22 % seated thickness change at the proximal thigh
+    //   (Mogale 2023). Not cited: the absolute thickness (taken from the sit body's own thigh, ~63 mm under the femur for
+    //   Her) and the pressure curve (the glute's), so both values are unverified.
+    { id: "skin.thigh", compress: .020, halfPressure: 2400, unverified: ["compress", "halfPressure"], note: "seated posterior-thigh tissue; sources above" },
     // garments (a body proxy under a garment takes the outer garment's class)
     { id: "fabric", kind: "cloth", thickness: .001, compress: .001, halfPressure: 20000, stiffness: .2, priority: 30, friction: { static: .55, kinetic: .4 }, settle: drape(.05, 0) },
     { id: "fabric.denim", thickness: .0012, friction: { static: .6, kinetic: .45 } },

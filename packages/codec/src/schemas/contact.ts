@@ -42,12 +42,16 @@ const SURFACE_CLASS_1_0 = struct({
   note: optional(string()),
 }, { open: true });
 /** 1.3.0 (P4 sit): foam load curves and tissue pressure, so a seat compresses by load. */
-export const SURFACE_CLASS = extend(SURFACE_CLASS_1_0, {
+const SURFACE_CLASS_1_3 = extend(SURFACE_CLASS_1_0, {
   /** Foam: its thickness over the frame (m), IFD at 25 % (N, ASTM D3574 on the 323 cm² indenter), and the sag factor
    *  IFD65 / IFD25. */
   foam: optional(struct({ depth: contactLength, ifd25: fixed(0, 2000, 1, { off: "strict" }), sag: fixed(1, 8, 0.01, { off: "strict" }) })),
   /** Soft tissue / padding: the pressure (Pa) at which half of `compress` is taken up. */
   halfPressure: optional(fixed(0, 500000, 100, { off: "strict" })),
+});
+/** 1.4.0 (seated tissue rows): the fields of a class whose value is not yet verified against a cited source (amber). */
+export const SURFACE_CLASS = extend(SURFACE_CLASS_1_3, {
+  unverified: optional(array(string())),
 });
 
 /** The law patch as of keel/surface-classes 1.1.0. Later fields are extension groups (extend()), so a table that does
@@ -79,14 +83,16 @@ export const CONTACT_LAW_PATCH = extend(CONTACT_LAW_PATCH_1_2, {
 /** A row of the class-pair table: unordered (a, b), class ids or globs ("fabric.*", "*"). */
 export const PAIR_RULE = struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), note: optional(string()) }, { open: true });
 
-export const CLASS_TABLE = named("keel/surface-classes", struct({
+const classTable = (cls: AnyStruct) => named("keel/surface-classes", struct({
   id: string(),
   version: string(),
-  classes: array(SURFACE_CLASS),
+  classes: array(cls),
   pairs: array(PAIR_RULE),
   byMaterial: map(ref("mats"), ClassId),
   byRole: map(ref("roles"), ClassId),
 }, { open: true }), { doc: "The global surface classes and the class-pair contact law table." });
+export const CLASS_TABLE_1_3 = classTable(SURFACE_CLASS_1_3);
+export const CLASS_TABLE = classTable(SURFACE_CLASS);
 
 export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
 
@@ -97,7 +103,8 @@ export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
  *   1.0.0 (P1)   laws without hold, rows without during
  *   1.1.0        + hold, + during (the bolster law)
  *   1.2.0        + behaviour, + tierTolerance (the collision contract)
- *   1.3.0        + class foam / halfPressure, + law ifdScale (P4 sit): CLASS_TABLE
+ *   1.3.0        + class foam / halfPressure, + law ifdScale (P4 sit)
+ *   1.4.0        + class unverified (seated tissue rows skin.glute / skin.thigh): CLASS_TABLE
  * Never edit these; add a layout instead.
  */
 const LAW_1_0 = struct({
@@ -117,7 +124,8 @@ export const CLASS_TABLE_LAYOUTS = [
   { version: "1.0.0", schema: CLASS_TABLE_1_0, law: [] as readonly string[], row: [] as readonly string[], cls: [] as readonly string[] },
   { version: "1.1.0", schema: CLASS_TABLE_1_1, law: ["hold"], row: ["during"], cls: [] },
   { version: "1.2.0", schema: CLASS_TABLE_1_2, law: ["behaviour", "tierTolerance"], row: [], cls: [] },
-  { version: "1.3.0", schema: CLASS_TABLE, law: ["ifdScale"], row: [], cls: ["foam", "halfPressure"] },
+  { version: "1.3.0", schema: CLASS_TABLE_1_3, law: ["ifdScale"], row: [], cls: ["foam", "halfPressure"] },
+  { version: "1.4.0", schema: CLASS_TABLE, law: [], row: [], cls: ["unverified"] },
 ] as const;
 
 /* ------------------------------------------------------------------ object types: typed anchors, classed layers (P2) */
@@ -281,7 +289,7 @@ const sitLen = fixed(0, 3, 0.00001);
 const sitArea = fixed(0, 1, 0.000001);
 /** A sitting body: mass and the segment / patch geometry the sit solve reads (a bucket's or a person's). Hashed for the
  *  sit cache key. Lengths at 10 µm, areas at 1 mm², mass at 10 g. */
-export const SIT_BODY = named("keel/sit-body", struct({
+const sitBody = (tissue: boolean) => named("keel/sit-body", struct({
   id: string(), layer: string(), sex: enumOf(["female", "male"]),
   mass: fixed(0, 400, 0.01), massSource: string(),
   hipHalfWidth: sitLen,
@@ -291,4 +299,9 @@ export const SIT_BODY = named("keel/sit-body", struct({
   sacrum: struct({ above: sitLen, behind: sitLen, area: sitArea, class: string() }),
   trunk: struct({ length: sitLen, comAbove: sitLen, scapulaAt: fixed(0, 1, 0.001), scapulaBehind: sitLen, scapulaHalfWidth: sitLen, area: sitArea, class: string() }),
   segmentsSource: string(),
+  /** @2: the tissue class under each region's garment (skin.glute under the ischia, skin.thigh under the thighs). */
+  ...(tissue ? { tissue: struct({ ischial: string(), thigh: string(), sacrum: string(), trunk: string() }) } : {}),
 }, { open: true }), { doc: "A sitting body for the sit solve: mass, patches and segments." });
+/** keel/sit-body @1 (05aaf55d), frozen: a body with no per-region tissue classes keeps its hash. */
+export const SIT_BODY_1 = sitBody(false);
+export const SIT_BODY = sitBody(true);
