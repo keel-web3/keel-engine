@@ -153,7 +153,7 @@ export function strandColour(p: HairPigment, dye: HairDye | null, s: number, m: 
   const base = absorption(lifted({ eu: p.melanin.eu * j * (1 - 0.7 * sun), pheo: p.melanin.pheo * j * (1 - 0.3 * sun) }, Math.min(1, Math.max(0, dye.lift + 0.06 * (s - 0.5)))));
   // (lifted(): eu x (1 - lift)^2.5, pheo x (1 - lift)^1.2, as the GLSL)
   const sd = absorptionOfColour(dye.colour);
-  const dep = dye.deposit * (1 - dye.fade * (0.6 + 0.4 * s));
+  const dep = dye.deposit * (1 - dye.fade * (0.6 + 0.4 * s)) * (1.35 - 0.7 * s);   // (deep at the roots, washing out to the tips, as the GLSL)
   const dy: RGB = [base[0] + sd[0] * dep, base[1] + sd[1] * dep, base[2] + sd[2] * dep];
   return colourOfAbsorption([nat[0] + (dy[0] - nat[0]) * m, nat[1] + (dy[1] - nat[1]) * m, nat[2] + (dy[2] - nat[2]) * m]);
 }
@@ -311,7 +311,9 @@ vec3 hpStrand(float s, vec3 root, float layer, float seed, float tint, out float
     float hl = fract(seed * 53.71 + 0.29), hd = fract(seed * 29.33 + 0.71);
     float lift = clamp(uDyeP.x + (hl - 0.5) * 0.14 + 0.06 * (s - 0.5), 0.0, 1.0);
     vec3 base = mel.x * pow(1.0 - lift, 2.5) * HP_EU + mel.y * pow(1.0 - lift, 1.2) * HP_PH;
-    float dep = uDyeP.y * (1.0 - uDyeP.z * (0.6 + 0.4 * s)) * (0.72 + 0.56 * hd);
+    // (and the colour runs along the length: deep at the fresh roots, washing out toward the porous tips; a constant
+    // deposit read as a flat tint on full colours)
+    float dep = uDyeP.y * (1.0 - uDyeP.z * (0.6 + 0.4 * s)) * (0.72 + 0.56 * hd) * (1.35 - 0.7 * s);
     vec3 dy = base + uDyeSig * dep;
     // a two-tone's other side / a peekaboo's outer hair: the second colour where the mask is off (when set)
     if (uDye2On > 0.5) sig = base + uDye2Sig * dep;
