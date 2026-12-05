@@ -52,7 +52,7 @@ test("stages: a tone or a mark change keeps face.shape; a shape change keeps ski
 });
 
 test("skin: the scale's ends are the Monk swatches; value falls with melanin (the swatches 2-3 within 0.03); a colour fits back", () => {
-  for (const [m, i] of [[0, 0], [1, 9]] as const) for (let c = 0; c < 3; c++) assert.ok(Math.abs(monkColour(m)[c] - MST[i]![c]!) < 1e-12);
+  for (const [m, i] of [[0, 0], [1, 9]] as const) for (let c = 0; c < 3; c++) assert.ok(Math.abs(monkColour(m)[c]! - MST[i]![c]!) < 1e-12);
   let last = 1;
   for (let i = 0; i <= 20; i++) { const a = skinAlbedo({ melanin: i / 20, undertone: "neutral", undertoneK: 0, blood: 0, carotene: 0 }); const y = 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; assert.ok(y < last + 0.03, `${i}`); last = y; }
   for (const m of [0.1, 0.45, 0.8]) { const c = skinAlbedo({ melanin: m, undertone: "warm", undertoneK: 0.8, blood: 0, carotene: 0 }); const t = toneOfColour(c); assert.ok(Math.abs(t.melanin - m) < 0.06, `${m} -> ${t.melanin}`); }

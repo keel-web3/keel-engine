@@ -38,7 +38,7 @@ test("dye: unlifted blue on black barely shows; lifted it is blue; fade washes i
   assert.ok(Y(faded) > Y(lifted), "faded dye shows more of the bleached base");
   // on a white base a dye gives its own colour
   const w = strandColour(P(0, 0), dye({ colour: DYE_COLOURS.pink, lift: 1 }), 0.5, 1);
-  for (let i = 0; i < 3; i++) assert.ok(Math.abs(w[i]! - DYE_COLOURS.pink[i]) < 0.01, `pink ${w}`);
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(w[i]! - DYE_COLOURS.pink[i]!) < 0.01, `pink ${w}`);
 });
 
 test("sun-lightening: tips lighter and warmer than roots", () => {

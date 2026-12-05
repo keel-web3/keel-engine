@@ -70,7 +70,7 @@ export function commissionFacePins(c: CommissionFace): FacePins {
 }
 
 export function commissionSkinPins(c: CommissionSkin): SkinPins {
-  const pins: { tone?: SkinPins["tone"]; marks?: Partial<SkinMarks> } = {};
+  const pins: { tone?: NonNullable<SkinPins["tone"]>; marks?: Partial<SkinMarks> } = {};
   if (c.tone !== undefined) {
     if (Array.isArray(c.tone)) { const t = toneOfColour(c.tone as RGB); pins.tone = { mode: "model", spec: c.undertone ? { ...t, undertone: c.undertone, undertoneK: 0.8 } : t }; }
     else { const monk = typeof c.tone === "number" ? c.tone : TONE_NAMES[c.tone as string]!; const u = c.undertone ?? (c.tone === "olive-medium" ? "olive" : "neutral"); pins.tone = { mode: "model", spec: { melanin: melaninOfMonk(monk), undertone: u, undertoneK: u === "neutral" ? 0 : 0.8, blood: 0, carotene: 0 } }; }

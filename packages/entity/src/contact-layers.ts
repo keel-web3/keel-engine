@@ -1196,7 +1196,7 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
         for (const [p, pts] of byPart) {
           const real = partOverlap(obj.bound as ShellBound, pts) * f.scale;
           const h0 = worst.get(p);
-          if (h0) { h0.skinDepth = h0.depth; h0.surfaceDepth = Number.isNaN(real) ? undefined : real; }
+          if (h0) { h0.skinDepth = h0.depth; if (Number.isNaN(real)) delete h0.surfaceDepth; else h0.surfaceDepth = real; }
           if (!(real > amberAt) || (h0 && real <= h0.depth)) continue;
           const status = real > rule.tolerance ? "red" : "amber";
           const h = h0 ?? { rule: rule.id, relation: rule.relation, object: rule.object, part: body.partNames[p]!, depth: -Infinity, tolerance: rule.tolerance, status,

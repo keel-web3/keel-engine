@@ -166,7 +166,7 @@ test("the closed-interior check catches a point pushed out of the shoe (a skin 3
       if (z < st.crease || z > st.toeTip - 0.03 || y < yb + 0.01 || y > yb + 0.03) continue;
       if (side < 0 || P[i * 3]! > P[side * 3]!) side = i;
     }
-    const out = Float64Array.from(P); out[side * 3] += 0.008;
+    const out = Float64Array.from(P); out[side * 3]! += 0.008;
     assert.equal(footPokeThrough(shoe, shoe.mesh, out, P).through, 1, `${p}: a point pushed out through the side is caught`);
   }
 });
