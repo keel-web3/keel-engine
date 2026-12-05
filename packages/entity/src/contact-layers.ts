@@ -134,6 +134,26 @@ export function capsuleFromPoints(points: ArrayLike<number>): CapsuleBound {
   return { kind: "capsule", a, b, radius };
 }
 
+/** A ball (a joint's contact zone, e.g. the armpit around the shoulder): a capsule of zero length. */
+export function sphereBound(center: V3, radius: number): CapsuleBound {
+  return { kind: "capsule", a: center, b: center, radius };
+}
+
+/**
+ * Triangles of a posed mesh whose three corners all pass `keepVertex` (a body part of a labelled mesh: the right leg
+ * of the jeans, the torso of a shirt), as a soup for shellFromMesh. Positions are already in the bound's space.
+ */
+export function subsetTriangles(position: ArrayLike<number>, index: ArrayLike<number> | null | undefined, keepVertex: (v: number) => boolean): Float32Array {
+  const count = index ? index.length : position.length / 3;
+  const out: number[] = [];
+  for (let t = 0; t + 2 < count; t += 3) {
+    const a = index ? index[t]! : t, b = index ? index[t + 1]! : t + 1, c = index ? index[t + 2]! : t + 2;
+    if (!keepVertex(a) || !keepVertex(b) || !keepVertex(c)) continue;
+    for (const v of [a, b, c]) out.push(position[v * 3]!, position[v * 3 + 1]!, position[v * 3 + 2]!);
+  }
+  return new Float32Array(out);
+}
+
 /** Triangle soup (xyz per corner) from a position buffer and optional index, optionally carried by a matrix into the bound's space. */
 export function meshTriangles(position: ArrayLike<number>, index?: ArrayLike<number> | null, matrix?: Mat4, keep?: (cx: number, cy: number, cz: number) => boolean): Float32Array {
   const count = index ? index.length : position.length / 3;
@@ -563,7 +583,8 @@ const testSignal = (t: SignalTest, s: Readonly<Record<string, number>>) => {
 
 export interface ContactObject {
   id: string;
-  bound: ContactBound;
+  /** Omit for a dynamic object: its bound comes with each tick (`ContactTick.bounds`), e.g. a posed body part. */
+  bound?: ContactBound | undefined;
   /** Key into the tick's transforms (default "world" = identity). */
   follow?: string;
   /** Extra offset inside the followed space (bound space -> followed node space). */
@@ -589,6 +610,9 @@ export interface ContactTick {
   signals?: Readonly<Record<string, number>>;
   /** World matrix per followed key (column-major). Missing keys: identity. */
   transforms?: Readonly<Record<string, Mat4>>;
+  /** This tick's bounds for dynamic objects (and overrides for static ones). A rule whose object or `except` has no
+   *  bound this tick is inactive (listed in `report.skipped`). */
+  bounds?: Readonly<Record<string, ContactBound>>;
   body: BodySample;
 }
 
@@ -615,6 +639,8 @@ export interface ContactReport {
   cells: ContactCell[];
   /** Rules evaluated this tick (phase/when gates passed). */
   active: string[];
+  /** Rules gated in but without a bound this tick (a dynamic object not supplied). */
+  skipped: string[];
   positions: ArrayLike<number>;
   cell: number;
 }
@@ -659,8 +685,8 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
   for (const r of parsed) {
     for (const id of [r.object, ...(r.except ?? [])]) if (!map.has(id)) throw new RangeError(`Contact rule ${r.id}: no object ${id}`);
     if (!(r.tolerance >= 0)) throw new RangeError(`Contact rule ${r.id}: tolerance must be >= 0`);
-    const b = map.get(r.object)!.bound.kind;
-    if (r.relation !== "not-inside" && b !== "plane" && b !== "heightfield") {
+    const b = map.get(r.object)!.bound?.kind;
+    if (r.relation !== "not-inside" && b && b !== "plane" && b !== "heightfield") {
       throw new RangeError(`Contact rule ${r.id}: ${r.relation} needs a surface (plane or heightfield), ${r.object} is a ${b}`);
     }
   }
@@ -689,12 +715,14 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
     const P = body.positions;
     // Per object this tick: inverse matrix, scale, world box.
     const frames = new Map<string, { inv: Float64Array; scale: number; box: Box6 }>();
+    const boundOf = (id: string) => t.bounds?.[id] ?? map.get(id)!.bound;
+    const skipped: string[] = [];
     const frame = (id: string) => {
       let f = frames.get(id);
       if (!f) {
         const m = matrixOf(id, t.transforms);
         const det = m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
-        f = { inv: invertAffine(m), scale: Math.cbrt(Math.abs(det)), box: worldBox(boundBox(map.get(id)!.bound), m) };
+        f = { inv: invertAffine(m), scale: Math.cbrt(Math.abs(det)), box: worldBox(boundBox(boundOf(id)!), m) };
         frames.set(id, f);
       }
       return f;
@@ -710,13 +738,14 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
     parsed.forEach((rule, ri) => {
       if (rule.during && !rule.during.some(p => phases.includes(p))) return;
       if (rule.when && !(typeof rule.when === "function" ? rule.when(signals) : testSignal(rule.when, signals))) return;
+      if (!boundOf(rule.object) || (rule.except ?? []).some(id => !boundOf(id))) { skipped.push(rule.id); return; }
       active.push(rule.id);
       const partOk = body.partNames.map(name => matchers[ri]!.parts.some(re => re.test(name)) && !matchers[ri]!.except.some(re => re.test(name)));
-      const obj = map.get(rule.object)!;
+      const obj = { ...map.get(rule.object)!, bound: boundOf(rule.object)! };
       const f = frame(rule.object);
       const near = rule.nearMiss ?? Math.max(.002, rule.tolerance / 2);
       const amberAt = rule.tolerance - near;
-      const excepts = (rule.except ?? []).map(id => ({ b: map.get(id)!.bound, f: frame(id) }));
+      const excepts = (rule.except ?? []).map(id => ({ b: boundOf(id)!, f: frame(id) }));
       // depth of one vertex: positive = penetration (or gap for must-touch), -Infinity = not applicable
       const depthOf = (v: number): number => {
         localOf(f.inv, v, q);
@@ -854,7 +883,7 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
       cells.push({ key: `${cx},${cy},${cz}`, center: [(cx + .5) * cell, (cy + .5) * cell, (cz + .5) * cell], size: cell, status, depth, vertices: count });
     }
     return { tick: t.tick, seconds: t.seconds, clip: t.clip, phases, hits, violations: hits.filter(h => h.status === "red"), nearMisses: hits.filter(h => h.status === "amber"),
-      vertexStatus, vertexDepth, cells, active, positions: body.positions, cell };
+      vertexStatus, vertexDepth, cells, active, skipped, positions: body.positions, cell };
   }
 
   return { objects: map, rules: parsed, check, matrixOf };
@@ -888,7 +917,7 @@ export function createFrameEvaluator(layers: ContactLayers, {
   label, context,
 }: {
   label: (mesh: ContactFrameMesh) => string | { parts: ArrayLike<number>; names: readonly string[] } | undefined;
-  context: (frame: ContactFrameInput) => Pick<ContactTick, "phases" | "signals" | "transforms">;
+  context: (frame: ContactFrameInput) => Pick<ContactTick, "phases" | "signals" | "transforms" | "bounds">;
 }): ContactFrameEvaluator {
   return frame => {
     const names: string[] = [];
@@ -987,10 +1016,15 @@ export function contactHeatRaster(report: ContactReport, { right = [1, 0, 0] as 
 
 /* --------------------------------------------------------------------- log */
 
-export interface ContactWorst extends ContactHit { failingTicks: number; amberTicks: number; firstFailTick?: number; lastFailTick?: number; ticks: number }
+export interface ContactWorst extends ContactHit {
+  failingTicks: number; amberTicks: number; firstFailTick?: number; lastFailTick?: number; ticks: number;
+  /** Contiguous red tick ranges with their deepest value: [firstTick, lastTick, maxDepth]. */
+  spans: [number, number, number][];
+}
 
 /** Worst tick per rule x part over a take (add one report per tick). */
-export function createContactLog() {
+export function createContactLog({ gap = 1 }: { gap?: number } = {}) {
+  // Ticks closer than `gap` (the sampling stride) continue a span.
   const worst = new Map<string, ContactWorst>();
   let ticks = 0;
   return {
@@ -999,14 +1033,17 @@ export function createContactLog() {
       for (const h of report.hits) {
         const key = `${h.rule}\u0000${h.part}`;
         let w = worst.get(key);
-        if (!w) worst.set(key, w = { ...h, failingTicks: 0, amberTicks: 0, ticks: 0 });
+        if (!w) worst.set(key, w = { ...h, failingTicks: 0, amberTicks: 0, ticks: 0, spans: [] });
         if (h.status === "red") {
+          const last = w.spans[w.spans.length - 1];
+          if (last && h.tick - last[1] <= gap && h.tick >= last[1]) { last[1] = h.tick; last[2] = Math.max(last[2], h.depth); }
+          else w.spans.push([h.tick, h.tick, h.depth]);
           w.failingTicks++;
           w.firstFailTick ??= h.tick;
           w.lastFailTick = h.tick;
         } else w.amberTicks++;
         const better = (h.status === "red" && w.status !== "red") || ((h.status === w.status) && h.depth > w.depth);
-        if (better) Object.assign(w, { ...h, failingTicks: w.failingTicks, amberTicks: w.amberTicks, firstFailTick: w.firstFailTick, lastFailTick: w.lastFailTick });
+        if (better) Object.assign(w, { ...h, failingTicks: w.failingTicks, amberTicks: w.amberTicks, firstFailTick: w.firstFailTick, lastFailTick: w.lastFailTick, spans: w.spans });
       }
       for (const w of worst.values()) w.ticks = ticks;
     },

@@ -14,7 +14,9 @@
     "./authored-motion": "./src/authored-motion.ts",
     "./motion-inspect": "./src/motion-inspect.ts",
     "./motion-inspect-png": "./src/motion-inspect-png.ts",
-    "./contact-layers": "./src/contact-layers.ts"
+    "./contact-layers": "./src/contact-layers.ts",
+    "./body-contact": "./src/body-contact.ts",
+    "./gait-review": "./src/gait-review.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
