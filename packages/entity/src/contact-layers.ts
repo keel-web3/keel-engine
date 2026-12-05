@@ -365,7 +365,7 @@ function rimDistance(b: ShellBound, list: Uint32Array, p: readonly number[]): nu
       const a = t * 9 + e * 3, c = t * 9 + ((e + 1) % 3) * 3;
       const ex = T[c]! - T[a]!, ey = T[c + 1]! - T[a + 1]!, ez = T[c + 2]! - T[a + 2]!, l2 = ex * ex + ey * ey + ez * ez || 1;
       const u = Math.max(0, Math.min(1, ((p[0]! - T[a]!) * ex + (p[1]! - T[a + 1]!) * ey + (p[2]! - T[a + 2]!) * ez) / l2));
-      const d = Math.hypot(p[0]! - T[a]! - ex * u, p[1]! - T[a + 1]! - ey * u, p[2]! - T[a + 2]! - ez * u);
+      const d = dhypot(p[0]! - T[a]! - ex * u, p[1]! - T[a + 1]! - ey * u, p[2]! - T[a + 2]! - ez * u);
       if (d < best) best = d;
     }
   }

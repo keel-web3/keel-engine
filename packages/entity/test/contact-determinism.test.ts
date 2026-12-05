@@ -49,8 +49,8 @@ const PINS: Record<string, string> = {
   "layer-solver": "263491debc2a551f",
   "seat-fit": "ae246e23193ca265",
   "affordance-actions": "2ee796db61932e5d",
-  "contact-bounds": "877612bf2f484dbd",
-  "body-contact": "0ae681e0cb77e112",
+  "contact-bounds": "8d67b66dcd1e998b",
+  "body-contact": "7eb045338c8c4e93",
   "layers-winding": "c15b15a5c25fb655",
 };
 const printed: Record<string, string> = {};
