@@ -9,7 +9,9 @@
 //   1. SEAMS        declared attachments (data, `SeamDecl`, relation "attached-to"): per frame the largest gap along each
 //                   seam (24 bins round the seam's axis) and whether that gap is VISIBLE: rays from outside, every
 //                   bin x 5 elevations, 1 mm apart across the seam; a run of rays that passes between the two parts and
-//                   lands on something else (another layer, the inside of a cap, nothing) is a visible gap. Red > maxGap.
+//                   lands on something else (another layer, the inside of a cap, nothing) is a visible gap. Red when
+//                   the GEOMETRIC gap (or the visible one) > maxGap: a gap the seat or an arm happens to hide is still
+//                   a gap (Her seated: visible 0, geometric 13.95 mm). The visible gap is reported alongside.
 //   2. SEE-THROUGH  multi-view orthographic id buffers (front, side, back, 3/4, top ...): background regions enclosed by
 //                   ONE body chain (a hole through the body, not the loop of an arm on a hip), and visible pieces not
 //                   connected to the body.
@@ -185,7 +187,7 @@ export interface SeamDecl {
   readonly axis: readonly [string, string];
   /** Parts that may legitimately show in the seam (an under-layer meant to be seen). Default none. */
   readonly fill?: PartSelector;
-  /** Red above this visible gap (m). Default 2 mm. */
+  /** Red above this gap (m): the geometric gap along the axis, or the visible one if larger. Default 2 mm. */
   readonly maxGap?: number;
   /** Red above this side-on step between B's surface and A's where one becomes the other (m, 75th percentile over the
    *  bins). Unset = not checked (a neck into shoulders is a step by nature). */
@@ -210,8 +212,11 @@ export interface SeamResult {
   /** Largest step across the seam seen side-on: the radius of A's first surface minus B's last, where the surface
    *  passes from B to A (m). A hem standing proud of the waistband as a ring, or a sleeve narrower than its armhole. */
   step: number; stepAz?: number; stepPoint?: M3;
-  /** Largest gap a camera outside can see through (m). */
+  /** Largest gap a camera outside can see through (m). Informational: the status is set by `gap`. */
   visibleGap: number;
+  /** The gap the status is judged by (m): max(maxGap, visibleGap). Something in front (a seat, an arm) can hide a
+   *  gap from every ray and it is still open. */
+  gap: number;
   /** Bins (of 24) where one side has no geometry at all near the seam. */
   open: number;
   worst?: { az: number; el: number; point: M3; exposed: string; from: M3; hits: M3[]; edges: M3[] };
@@ -236,7 +241,7 @@ const BINS = 24, ELEVATIONS = [-40, -20, 0, 20, 40];
 export function measureSeam(parts: readonly DiagPart[], landmarks: Readonly<Record<string, V3>>, decl: SeamDecl, grid?: RayGrid): SeamResult {
   const from = landmarks[decl.axis[0]], to = landmarks[decl.axis[1]];
   const base = { id: decl.id, a: decl.a, b: decl.b, bins: [] as SeamBin[], center: [0, 0, 0] as M3, axis: [0, 1, 0] as M3 };
-  if (!from || !to) return { ...base, maxGap: NaN, visibleGap: NaN, step: NaN, open: 0, status: "amber", note: `landmark missing: ${!from ? decl.axis[0] : decl.axis[1]}` };
+  if (!from || !to) return { ...base, maxGap: NaN, visibleGap: NaN, gap: NaN, step: NaN, open: 0, status: "amber", note: `landmark missing: ${!from ? decl.axis[0] : decl.axis[1]}` };
   const u = unit(sub(to, from)), L = len(sub(to, from)), e1 = perp(u), e2 = cross(u, e1);
   const R = decl.radius ?? .22, [s0, s1] = decl.span ?? [-.05, L + .05], W = decl.window ?? .035;
   const mA = selectorMatch(decl.a), mB = selectorMatch(decl.b), mF = decl.fill ? selectorMatch(decl.fill) : () => false;
@@ -262,7 +267,7 @@ export function measureSeam(parts: readonly DiagPart[], landmarks: Readonly<Reco
       else { ptsB.push({ s, r, b }); highB[b] = Math.max(highB[b]!, s); }
     }
   }
-  if (!ptsA.length || !ptsB.length) return { ...base, maxGap: NaN, visibleGap: NaN, step: NaN, open: BINS, status: "red", note: `no ${!ptsA.length ? decl.a : decl.b} geometry near the seam` };
+  if (!ptsA.length || !ptsB.length) return { ...base, maxGap: NaN, visibleGap: NaN, gap: NaN, step: NaN, open: BINS, status: "red", note: `no ${!ptsA.length ? decl.a : decl.b} geometry near the seam` };
   // The seam: where A ends and B ends along the axis (medians over the bins that have both).
   const both = [...Array(BINS).keys()].filter(b => Number.isFinite(lowA[b]!) && Number.isFinite(highB[b]!));
   const med = (xs: number[]) => { const s = [...xs].sort((x, y) => x - y); return s[s.length >> 1] ?? NaN; };
@@ -355,8 +360,10 @@ export function measureSeam(parts: readonly DiagPart[], landmarks: Readonly<Reco
   const pick = withStep[Math.floor(withStep.length * .75)];
   const stepMax = decl.maxStep !== undefined && pick ? pick.s : 0, stepAz = pick ? bins[pick.i]!.az : undefined, stepPoint = pick ? stepAt[pick.i] : undefined;
   const lim = decl.maxGap ?? .002, stepLim = decl.maxStep ?? Infinity;
-  const status = visibleGap > lim || open > BINS / 3 || stepMax > stepLim ? "red" : (stepMax > stepLim * .6 || open > 0) ? "amber" : "ok";
-  return { id: decl.id, a: decl.a, b: decl.b, maxGap: Number.isFinite(maxGap) ? maxGap : NaN, visibleGap, open, worst, status, bins, center, axis: u, step: stepMax, stepAz, stepPoint };
+  // Judged by the geometry: the visible gap only says whether a camera could see it from where nothing is in front.
+  const gap = Math.max(Number.isFinite(maxGap) ? maxGap : -Infinity, visibleGap);
+  const status = gap > lim || open > BINS / 3 || stepMax > stepLim ? "red" : (stepMax > stepLim * .6 || open > 0) ? "amber" : "ok";
+  return { id: decl.id, a: decl.a, b: decl.b, maxGap: Number.isFinite(maxGap) ? maxGap : NaN, visibleGap, gap, open, worst, status, bins, center, axis: u, step: stepMax, stepAz, stepPoint };
 }
 
 /* ------------------------------------------------------------------ 2. see-through (id buffers) */
