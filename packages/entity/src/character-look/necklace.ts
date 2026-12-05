@@ -152,6 +152,9 @@ export interface ChainShell {
   d(x: number, y: number, z: number): number;
   /** the law-table surface class at p (skin, fabric.leather, ...): picks the friction; absent = skin */
   surface?(x: number, y: number, z: number): string;
+  /** the fields d is the min of (skin, a garment, the neck ...): each node freezes a contact per part near it, so a
+   *  crease where two meet holds at runtime too; absent = d alone */
+  readonly parts?: readonly ((x: number, y: number, z: number) => number)[];
 }
 export interface Friction { readonly static: number; readonly kinetic: number }
 /** Where the chain is put on before it settles: the neck's base, from the body's landmarks. */
@@ -180,6 +183,9 @@ export interface ChainSimOptions {
  * with Coulomb friction on the contact (static sticks, kinetic drags), so it rests where it settles and only swings.
  * Positions are in the space the shell is given in (the caller's torso space); accel is that frame's own acceleration.
  */
+/** Frozen contacts per node (a crease between two parts, and a third). */
+const CONTACTS = 3;
+
 export class ChainSim {
   readonly n: number;
   readonly pos: Float64Array;
@@ -194,7 +200,9 @@ export class ChainSim {
   private readonly gravity: V3;
   private readonly iterations: number;
   /** frozen rest (after freeze()): positions, contact planes (surface point + normal), tether reach, friction */
-  private frozen: { rest: Float64Array; sp: Float64Array; sn: Float64Array; sc: Float64Array; sr: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
+  /** frozen rest (after freeze()): positions, up to CONTACTS contacts per node (kind 1 plane: point + normal; 2 sphere:
+   *  centre + radius), tether reach, friction */
+  private frozen: { rest: Float64Array; ck: Uint8Array; cp: Float64Array; cn: Float64Array; cr: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
 
   constructor(readonly spec: NecklaceSpec, readonly shell: ChainShell, readonly neck: NeckLandmarks, readonly opts: ChainSimOptions) {
     this.n = Math.max(32, opts.nodes ?? Math.round(spec.length / 0.007));
@@ -266,18 +274,27 @@ export class ChainSim {
     const F = this.frozen;
     let pen: number, nx: number, ny: number, nz: number, fs: number, fk: number;
     if (F) {
-      const R = F.sr[k]!;
-      if (R > 0) {
-        // (a convex patch: its osculating sphere, so sliding round a curve (the neck's side) never cuts into it)
-        const dx = x - F.sc[i]!, dy = y - F.sc[i + 1]!, dz = z - F.sc[i + 2]!, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-        nx = dx / l; ny = dy / l; nz = dz / l;
-        pen = R + r - l;
-      } else {
-        nx = F.sn[i]!; ny = F.sn[i + 1]!; nz = F.sn[i + 2]!;
-        pen = r - ((x - F.sp[i]!) * nx + (y - F.sp[i + 1]!) * ny + (z - F.sp[i + 2]!) * nz);
+      // (each of the node's contacts in turn; the push and the friction along the deepest)
+      pen = 0; nx = 0; ny = 1; nz = 0;
+      let px0 = x, py0 = y, pz0 = z;
+      for (let c = k * CONTACTS; c < (k + 1) * CONTACTS; c++) {
+        const kind = F.ck[c]!; if (!kind) continue;
+        const j = c * 3;
+        let qx: number, qy: number, qz: number, pc: number;
+        if (kind === 2) {
+          const dx = px0 - F.cp[j]!, dy = py0 - F.cp[j + 1]!, dz = pz0 - F.cp[j + 2]!, l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+          qx = dx / l; qy = dy / l; qz = dz / l; pc = F.cr[c]! + r - l;
+        } else {
+          qx = F.cn[j]!; qy = F.cn[j + 1]!; qz = F.cn[j + 2]!;
+          pc = r - ((px0 - F.cp[j]!) * qx + (py0 - F.cp[j + 1]!) * qy + (pz0 - F.cp[j + 2]!) * qz);
+        }
+        if (pc <= 0) continue;
+        px0 += qx * pc; py0 += qy * pc; pz0 += qz * pc;
+        if (pc > pen) { pen = pc; nx = qx; ny = qy; nz = qz; }
       }
       if (pen <= 0) { this.contact[k] = 0; return; }
       fs = F.fs[k]!; fk = F.fk[k]!;
+      this.pos[i] = px0 - nx * pen; this.pos[i + 1] = py0 - ny * pen; this.pos[i + 2] = pz0 - nz * pen;   // (the deepest's push is added back below)
     } else {
       pen = r - this.shell.d(x, y, z);
       if (pen <= 0) { this.contact[k] = 0; return; }
@@ -285,7 +302,7 @@ export class ChainSim {
       const f = this.opts.friction(this.shell.surface?.(x, y, z) ?? "skin");
       fs = f.static; fk = f.kinetic;
     }
-    const px = x + nx * pen, py = y + ny * pen, pz = z + nz * pen;
+    const px = this.pos[i]! + (F ? nx * pen : nx * pen) * 1, py = this.pos[i + 1]! + ny * pen, pz = this.pos[i + 2]! + nz * pen;
     this.contact[k] = 1;
     if (noFriction) { this.pos[i] = px; this.pos[i + 1] = py; this.pos[i + 2] = pz; return; }
     const vx = px - this.prev[i]!, vy = py - this.prev[i + 1]!, vz = pz - this.prev[i + 2]!;
@@ -374,26 +391,15 @@ export class ChainSim {
    * nodes against planes, the phone's cost.
    */
   freeze(maxReach = 0.01): void {
-    const m = this.count, rest = this.pos.slice(), sp = new Float64Array(m * 3), sn = new Float64Array(m * 3);
-    const sc = new Float64Array(m * 3), sr = new Float64Array(m);
-    const reach = new Float64Array(m), fs = new Float64Array(m), fk = new Float64Array(m), touch = new Uint8Array(m);
+    const m = this.count, rest = this.pos.slice(), reach = new Float64Array(m), fs = new Float64Array(m), fk = new Float64Array(m), touch = new Uint8Array(m);
+    const ck = new Uint8Array(m * CONTACTS), cp = new Float64Array(m * CONTACTS * 3), cn = new Float64Array(m * CONTACTS * 3), cr = new Float64Array(m * CONTACTS);
     for (let k = 0; k < m; k++) {
-      const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!, d = this.shell.d(x, y, z), n = this.normal(x, y, z);
-      sn.set(n, i); sp[i] = x - n[0] * d; sp[i + 1] = y - n[1] * d; sp[i + 2] = z - n[2] * d;
-      // the patch's sharpest convex curvature: normals 4 mm away along two tangents, how fast they turn away from n
-      const t1 = Math.abs(n[1]) < 0.9 ? nrm(crs(n, [0, 1, 0])) : nrm(crs(n, [1, 0, 0])), t2 = crs(n, t1), h = 0.004;
-      let kap = 0;
-      for (const t of [t1, t2]) for (const sg of [1, -1]) {
-        const q: V3 = [sp[i]! + t[0] * h * sg, sp[i + 1]! + t[1] * h * sg, sp[i + 2]! + t[2] * h * sg], nq = this.normal(q[0], q[1], q[2]);
-        // (convex: the normal there leans away along +t; its turn per metre is the curvature)
-        kap = Math.max(kap, (nq[0] * t[0] + nq[1] * t[1] + nq[2] * t[2]) * sg / h);
-      }
-      if (kap > 4 && Math.abs(d) < 0.015) { const R = 1 / kap; sr[k] = R; sc[i] = sp[i]! - n[0] * R; sc[i + 1] = sp[i + 1]! - n[1] * R; sc[i + 2] = sp[i + 2]! - n[2] * R; }
+      const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!, d = this.shell.d(x, y, z);
       const f = this.opts.friction(this.shell.surface?.(x, y, z) ?? "skin");
       fs[k] = f.static; fk[k] = f.kinetic;
       touch[k] = d - this.rad(k) < 0.0006 ? 1 : 0;
     }
-    // arc distance (m) from each loop node to the nearest touching one
+    // arc distance (m) from each loop node to the nearest touching one: its reach
     const n = this.n, gap = new Float64Array(n).fill(Infinity);
     for (let k = 0; k < n; k++) if (touch[k]) gap[k] = 0;
     for (let pass = 0; pass < 2; pass++) for (let s = 0; s < 2 * n; s++) {
@@ -402,7 +408,32 @@ export class ChainSim {
     }
     for (let k = 0; k < n; k++) reach[k] = Math.min(maxReach, 0.0015 + 0.35 * (Number.isFinite(gap[k]!) ? gap[k]! : maxReach));
     if (this.hasPendant) reach[n] = Math.min(maxReach * 1.5, reach[0]! + this.bail * 0.6);
-    this.frozen = { rest, sp, sn, sc, sr, reach, fs, fk };
+    // contacts: each part of the shell the node could reach (its distance within reach + 3 mm), nearest first
+    const parts = this.shell.parts ?? [(x: number, y: number, z: number) => this.shell.d(x, y, z)];
+    const grad = (fn: (x: number, y: number, z: number) => number, x: number, y: number, z: number): V3 => {
+      const h = 2e-4; return nrm([fn(x + h, y, z) - fn(x - h, y, z), fn(x, y + h, z) - fn(x, y - h, z), fn(x, y, z + h) - fn(x, y, z - h)]);
+    };
+    for (let k = 0; k < m; k++) {
+      const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!;
+      const near = parts.map((fn) => ({ fn, d: fn(x, y, z) })).filter((e) => e.d < reach[k]! + this.rad(k) + 0.003).sort((a, b) => a.d - b.d).slice(0, CONTACTS);
+      near.forEach((e, c) => {
+        const ci = k * CONTACTS + c, j = ci * 3, nn = grad(e.fn, x, y, z);
+        if (!(Math.abs(nn[0]) + Math.abs(nn[1]) + Math.abs(nn[2]) > 0.5)) return;   // (a saturated field far off: no contact)
+        const spx = x - nn[0] * e.d, spy = y - nn[1] * e.d, spz = z - nn[2] * e.d;
+        // the patch's sharpest convex curvature: normals 4 mm away along two tangents, how fast they turn away from n
+        const t1 = Math.abs(nn[1]) < 0.9 ? nrm(crs(nn, [0, 1, 0])) : nrm(crs(nn, [1, 0, 0])), t2 = crs(nn, t1), h = 0.004;
+        let kap = Infinity;
+        for (const t of [t1, t2]) for (const sg of [1, -1]) {
+          const q = grad(e.fn, spx + t[0] * h * sg, spy + t[1] * h * sg, spz + t[2] * h * sg);
+          // (convex: the normal there leans away along +t; the least turn of the four bounds the sphere: never fatter
+          // than the surface in any direction)
+          kap = Math.min(kap, (q[0] * t[0] + q[1] * t[1] + q[2] * t[2]) * sg / h);
+        }
+        if (kap > 4) { const R = 1 / kap; ck[ci] = 2; cr[ci] = R; cp[j] = spx - nn[0] * R; cp[j + 1] = spy - nn[1] * R; cp[j + 2] = spz - nn[2] * R; }
+        else { ck[ci] = 1; cp[j] = spx; cp[j + 1] = spy; cp[j + 2] = spz; cn[j] = nn[0]; cn[j + 1] = nn[1]; cn[j + 2] = nn[2]; }
+      });
+    }
+    this.frozen = { rest, ck, cp, cn, cr, reach, fs, fk };
   }
   get isFrozen(): boolean { return this.frozen !== null; }
 
