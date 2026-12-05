@@ -5661,6 +5661,15 @@
         "path": "packs/animals/test/vectors.mjs",
         "sha256": "0xac631622da45acab99ea0109c44a854c59c2fa249ce5b46f7379d2b00e231cf8"
       },
+      "characterCatalogue": {
+        "path": "packs/animals/keel/catalogue.json",
+        "sha256": "0x9c5ab49686b2fd9e052fb33619f8d92c55a9c977f6e4d315f25fab7ab1905f3f",
+        "populations": [
+          "cat.any.adult",
+          "cat.any.kitten-12wk"
+        ],
+        "recipes": []
+      },
       "deployments": [],
       "deployed": false
     },
@@ -6554,6 +6563,16 @@
       "vectors": {
         "path": "packs/humans/test/vectors.mjs",
         "sha256": "0xada26aac56a5c05cc29635286f4398d272fc0a3c390c40f8b54fd3e6f8c28d69"
+      },
+      "characterCatalogue": {
+        "path": "packs/humans/keel/catalogue.json",
+        "sha256": "0x9e35178c6292b38e640b12bb55639da3ddb5d986213da27ee82e88744d341548",
+        "populations": [
+          "human.female.adult",
+          "human.male.adult",
+          "human.any.child-6"
+        ],
+        "recipes": []
       },
       "deployments": [],
       "deployed": false

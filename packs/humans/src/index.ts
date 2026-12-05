@@ -11,3 +11,4 @@ export { default as anthroDog } from "./entities/anthro-dog.ts";
 export { anthro, person } from "./species.ts";
 export type { CharacterOptions } from "./species.ts";
 export { IDLE_STATES_OF_PACK, IDLE_STYLES, idlesFor } from "./idles.ts";
+export { HUMANS_CATALOGUE, HUMAN_CHILD_6, HUMAN_FEMALE_ADULT, HUMAN_MALE_ADULT, HUMAN_POPULATIONS, HUMAN_SEGMENTS, HUMAN_SOURCES, humanPopulation, solveHuman } from "./populations.ts";
