@@ -181,7 +181,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   // --- the laces: a bar across the throat pair, then criss-cross to the top pair, a bow on the top
   const LW = 0.0062, LT = 0.0011;
   const laceSeg = (A: { c: V3; n: V3 }, B: { c: V3; n: V3 }, over: number) => {
-    const S = 18, pts: V3[] = [];
+    const S = Math.max(4, Math.round(18 * mb.res.along)), pts: V3[] = [];
     for (let k = 0; k <= S; k++) pts.push(lerp3(A.c, B.c, k / S));
     const { path, ups } = drape(last, pts, (k, chord) => {
       const u = k / S, endW = k === 0 || k === S ? 1 : 0;
@@ -205,7 +205,8 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   laceSeg(tL, { c: K, n: kn }, 0.0009); laceSeg(tM, { c: K, n: kn }, 0.0009);
   const X = unit(sub(tL.c, tM.c)), upT: V3 = [0, 1, -0.6], Y = unit(sub(upT, add(scl(kn, dot(upT, kn)), scl(X, dot(upT, X)))));
   blob(mb, K, scl(X, 0.0045), scl(Y, 0.0034), scl(kn, 0.0024), MAT.lace, SLOT.lace);
-  for (const sg of [1, -1]) {
+  // far (128 px): the knot alone; the loops and tails are under a pixel
+  if (mb.res.bow) for (const sg of [1, -1]) {
     // loop: out to the side and back, a flattened ellipse in the shoe's surface, draped
     const lp: V3[] = [];
     const R1 = 0.019, R2 = 0.0085, tilt = sg > 0 ? -0.35 : -0.5;
@@ -296,7 +297,7 @@ function driver(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   const K = add(fq, scl(fn, 0.0045));
   const X: V3 = [1, 0, 0], Y = unit(cross(fn, X));
   blob(mb, K, scl(X, 0.0035), scl(Y, 0.0028), scl(fn, 0.0022), MAT.lace, SLOT.lace);
-  for (const sg of [1, -1]) {
+  if (mb.res.bow) for (const sg of [1, -1]) {
     const lp: V3[] = [];
     for (let k = 0; k <= 18; k++) { const t = 2 * PI * k / 18; lp.push(add(K, add(scl(X, sg * 0.011 * (1 - dcos(t))), scl(Y, 0.005 * dsin(t) - 0.003 * (1 - dcos(t)))))); }
     const lo = drape(last, lp, (k) => 0.0045 + 0.002 * dsin(PI * k / 18));
