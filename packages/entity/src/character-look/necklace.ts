@@ -1,0 +1,615 @@
+// The necklace: a generative accessory program (keel.character@1 accessories.necklace).
+//
+// A necklace is its length (the jeweller's named lengths are ranges of one primitive), its chain (type, gauge, metal)
+// and its pendant (kind, size, mass). Where it sits is never authored: a chain of links with length constraints,
+// gravity and the pendant's mass, colliding with the wearer's outer shell (body capsules inflated by the clothing
+// stack: it lies over a jacket collar where it crosses one and on skin where the neck is bare), with friction from the
+// contact law table, settles where a real one would. The settled rest is cached per outfit; at runtime the chain only
+// swings a little about it (walking, the car's motion), a few dozen nodes on a phone.
+//
+// Render: link geometry up close (cable, curb, rope, box, snake, bead, figaro), a thin tube at mid and a fine line far,
+// picked from the screen tier by name (the caller reads SCREEN_TIERS); a contact strip lies under it where it rests.
+import { fnv1a32 } from "@keel-engine/core";
+import type { Stream } from "@keel-engine/core";
+import { choiceStream } from "../species.ts";
+import type { RGB } from "./pigment.ts";
+
+export type V3 = readonly [number, number, number];
+
+// ---------------------------------------------------------------- the primitives
+
+/** The named lengths (metres, the chain's full loop): ranges of the one length primitive. */
+export const NECKLACE_LENGTHS = {
+  collar: [0.3, 0.33],
+  choker: [0.35, 0.38],
+  princess: [0.42, 0.48],
+  matinee: [0.5, 0.6],
+  opera: [0.7, 0.86],
+} as const;
+export type NecklaceLength = keyof typeof NECKLACE_LENGTHS;
+export const NECKLACE_LENGTH_NAMES = Object.keys(NECKLACE_LENGTHS) as NecklaceLength[];
+/** The named length a loop length falls in (the nearest range when between two). */
+export function lengthName(length: number): NecklaceLength {
+  let best: NecklaceLength = "princess", bd = Infinity;
+  for (const k of NECKLACE_LENGTH_NAMES) {
+    const [a, b] = NECKLACE_LENGTHS[k];
+    const d = length < a ? a - length : length > b ? length - b : 0;
+    if (d < bd) { bd = d; best = k; }
+  }
+  return best;
+}
+
+export const CHAIN_TYPES = ["cable", "curb", "rope", "box", "snake", "bead", "figaro"] as const;
+export type ChainType = (typeof CHAIN_TYPES)[number];
+/** Gauge: the chain's overall width (m). */
+export const CHAIN_GAUGES = { fine: 0.0007, light: 0.0011, medium: 0.0016, heavy: 0.0024 } as const;
+export type ChainGauge = keyof typeof CHAIN_GAUGES;
+
+export const NECKLACE_METALS = {
+  gold: [0.98, 0.76, 0.36],
+  "rose-gold": [0.95, 0.62, 0.5],
+  silver: [0.9, 0.9, 0.88],
+  platinum: [0.78, 0.78, 0.8],
+  "gunmetal": [0.32, 0.32, 0.34],
+} as const satisfies Record<string, RGB>;
+export type NecklaceMetal = keyof typeof NECKLACE_METALS;
+
+export const PENDANT_KINDS = ["none", "coin", "drop", "bar", "solitaire", "locket", "cross", "initial"] as const;
+export type PendantKind = (typeof PENDANT_KINDS)[number];
+
+export interface PendantSpec {
+  readonly kind: PendantKind;
+  /** its largest dimension (m) */
+  readonly size: number;
+  /** grams */
+  readonly mass: number;
+}
+
+export interface NecklaceSpec {
+  /** the loop's full length (m); its name is lengthName(length) */
+  readonly length: number;
+  readonly chain: ChainType;
+  /** overall chain width (m) */
+  readonly gauge: number;
+  readonly metal: NecklaceMetal;
+  readonly pendant: PendantSpec;
+}
+
+/** Linear density (kg/m) of a chain: solid-metal share of its envelope by type, times the metal's density. */
+const FILL: Readonly<Record<ChainType, number>> = { cable: 0.22, curb: 0.3, rope: 0.42, box: 0.26, snake: 0.6, bead: 0.18, figaro: 0.24 };
+const DENSITY: Readonly<Record<NecklaceMetal, number>> = { gold: 15600, "rose-gold": 15200, silver: 10400, platinum: 21400, gunmetal: 7900 };   // (14 k gold, 925 silver)
+export function chainLinearMass(s: Pick<NecklaceSpec, "chain" | "gauge" | "metal">): number {
+  return FILL[s.chain] * s.gauge * s.gauge * DENSITY[s.metal];
+}
+
+/**
+ * Her saved necklace (owner item, 2026-12-05): a princess chain resting at or just above the collarbones, following the
+ * base of the neck, the pendant at or just below the suprasternal notch. Not a choker, not into the cleavage.
+ * The same thin gold cable and 15 mm sun coin as the reference.
+ */
+export const HER_NECKLACE: NecklaceSpec = {
+  length: 0.44, chain: "cable", gauge: CHAIN_GAUGES.light, metal: "gold",
+  pendant: { kind: "coin", size: 0.015, mass: 1.6 },
+};
+
+// ---------------------------------------------------------------- seeded draws
+
+const S = (seed: unknown, field: string): Stream => choiceStream(seed, field);
+const LENGTH_W: Readonly<Record<"f" | "m", readonly (readonly [NecklaceLength, number])[]>> = {
+  f: [["collar", 0.04], ["choker", 0.16], ["princess", 0.46], ["matinee", 0.24], ["opera", 0.1]],
+  m: [["choker", 0.06], ["princess", 0.3], ["matinee", 0.46], ["opera", 0.18]],
+};
+const TYPE_W: Readonly<Record<"f" | "m", readonly (readonly [ChainType, number])[]>> = {
+  f: [["cable", 0.34], ["box", 0.14], ["rope", 0.12], ["snake", 0.1], ["curb", 0.1], ["figaro", 0.1], ["bead", 0.1]],
+  m: [["cable", 0.2], ["curb", 0.3], ["rope", 0.16], ["box", 0.14], ["figaro", 0.12], ["bead", 0.08]],
+};
+const PENDANT_W: readonly (readonly [PendantKind, number])[] = [["none", 0.3], ["coin", 0.14], ["drop", 0.14], ["bar", 0.1], ["solitaire", 0.12], ["locket", 0.08], ["cross", 0.06], ["initial", 0.06]];
+const PENDANT_SIZE: Readonly<Record<PendantKind, readonly [number, number, number]>> = {   // [min, max (m), grams per cm^2 of face]
+  none: [0, 0, 0], coin: [0.01, 0.025, 1.6], drop: [0.008, 0.02, 1.2], bar: [0.015, 0.035, 0.9], solitaire: [0.004, 0.008, 2.5],
+  locket: [0.015, 0.025, 2.2], cross: [0.012, 0.03, 0.8], initial: [0.01, 0.018, 0.9],
+};
+const pickW = <T,>(r: Stream, w: readonly (readonly [T, number])[]): T => {
+  const tot = w.reduce((s, e) => s + e[1], 0);
+  let u = r.f() * tot;
+  for (const [v, x] of w) { u -= x; if (u < 0) return v; }
+  return w[w.length - 1]![0];
+};
+
+/** A seeded necklace, or null (none worn). Each primitive draws its own stream: pinning one never moves another. */
+export function seedNecklace(seed: unknown, frame: "f" | "m"): NecklaceSpec | null {
+  if (S(seed, "accessories.necklace").f() >= (frame === "f" ? 0.62 : 0.34)) return null;
+  const lr = S(seed, "accessories.necklace.length");
+  const name = pickW(lr, LENGTH_W[frame]);
+  const [a, b] = NECKLACE_LENGTHS[name];
+  const length = +(a + (b - a) * lr.f()).toFixed(3);
+  const chain = pickW(S(seed, "accessories.necklace.chain"), TYPE_W[frame]);
+  const gr = S(seed, "accessories.necklace.gauge");
+  const gauges: ChainGauge[] = frame === "f" ? ["fine", "light", "light", "medium"] : ["light", "medium", "medium", "heavy"];
+  const gauge = CHAIN_GAUGES[gr.pick(gauges)];
+  const mr = S(seed, "accessories.necklace.metal");
+  const metal: NecklaceMetal = pickW(mr, [["gold", 0.42], ["silver", 0.28], ["rose-gold", 0.12], ["platinum", 0.1], ["gunmetal", 0.08]]);
+  const pr = S(seed, "accessories.necklace.pendant");
+  const kind = chain === "snake" && pr.f() < 0.5 ? "none" : pickW(pr, PENDANT_W);
+  const [lo, hi, gpc] = PENDANT_SIZE[kind];
+  const size = kind === "none" ? 0 : +(lo + (hi - lo) * pr.f()).toFixed(4);
+  return { length, chain, gauge, metal, pendant: pendantOf(kind, size, gpc) };
+}
+function pendantOf(kind: PendantKind, size: number, gpc = PENDANT_SIZE[kind][2]): PendantSpec {
+  return { kind, size, mass: kind === "none" ? 0 : +Math.max(0.2, gpc * (size * 100) ** 2 * 0.6).toFixed(2) };
+}
+
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(7) : x));
+/** The necklace's stage key: what the chain sim and its geometry read (a metal colour is material only). */
+export function necklaceKey(s: NecklaceSpec | null): string {
+  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass] : null)).toString(16).padStart(8, "0");
+}
+
+// ---------------------------------------------------------------- the chain sim
+
+/** The wearer's outer shell (body capsules inflated by the clothing stack), in the chain's space. */
+export interface ChainShell {
+  /** signed distance (m) to the outermost surface at p: positive outside */
+  d(x: number, y: number, z: number): number;
+  /** the law-table surface class at p (skin, fabric.leather, ...): picks the friction; absent = skin */
+  surface?(x: number, y: number, z: number): string;
+}
+export interface Friction { readonly static: number; readonly kinetic: number }
+/** Where the chain is put on before it settles: the neck's base, from the body's landmarks. */
+export interface NeckLandmarks {
+  /** the suprasternal notch (front of the neck's base, on the skin) */
+  readonly notch: V3;
+  /** C7, the back of the neck's base (on the skin) */
+  readonly c7: V3;
+  /** the neck's half width at its base (m) */
+  readonly halfWidth: number;
+}
+export interface ChainSimOptions {
+  /** nodes along the loop (default: one per ~7 mm, at least 32) */
+  readonly nodes?: number;
+  /** friction for a surface class: the contact law table's pair law (chain metal on that surface) */
+  readonly friction: (surface: string) => Friction;
+  /** gravity in the chain's space (default 0, -9.81, 0) */
+  readonly gravity?: V3;
+  /** constraint iterations per runtime substep (default 6) */
+  readonly iterations?: number;
+}
+
+/**
+ * The chain: a closed loop of nodes with inextensible links (stretch is corrected, slack bunches as real links do), the
+ * pendant a weighted node hung from the front by its bail; every node held outside the shell by the chain's radius,
+ * with Coulomb friction on the contact (static sticks, kinetic drags), so it rests where it settles and only swings.
+ * Positions are in the space the shell is given in (the caller's torso space); accel is that frame's own acceleration.
+ */
+export class ChainSim {
+  readonly n: number;
+  readonly pos: Float64Array;
+  readonly prev: Float64Array;
+  /** pendant node (index n), hung from the front node (0) by its bail */
+  readonly hasPendant: boolean;
+  readonly rest: number;
+  readonly radius: number;
+  readonly bail: number;
+  private readonly inv: Float64Array;
+  private readonly contact: Uint8Array;
+  private readonly gravity: V3;
+  private readonly iterations: number;
+  /** frozen rest (after freeze()): positions, contact planes (surface point + normal), tether reach, friction */
+  private frozen: { rest: Float64Array; sp: Float64Array; sn: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
+
+  constructor(readonly spec: NecklaceSpec, readonly shell: ChainShell, readonly neck: NeckLandmarks, readonly opts: ChainSimOptions) {
+    this.n = Math.max(32, opts.nodes ?? Math.round(spec.length / 0.007));
+    this.rest = spec.length / this.n;
+    this.radius = spec.gauge / 2;
+    this.hasPendant = spec.pendant.kind !== "none";
+    this.bail = this.hasPendant ? Math.max(0.0025, spec.pendant.size * 0.18) : 0;
+    const m = this.n + (this.hasPendant ? 1 : 0);
+    this.pos = new Float64Array(m * 3);
+    this.prev = new Float64Array(m * 3);
+    this.contact = new Uint8Array(m);
+    // inverse masses: links share the chain's mass; the pendant is heavy against them
+    const link = Math.max(1e-6, chainLinearMass(spec) * this.rest);
+    this.inv = new Float64Array(m).fill(1 / link);
+    // (the pendant's weight pulls the front into its V; in the constraints it counts at most 8 links, past which a
+    // position solver stops converging and the links stretch: 8 already holds the front where the full mass would)
+    if (this.hasPendant) this.inv[this.n] = 1 / Math.min(8 * link, Math.max(link, spec.pendant.mass / 1000));
+    this.gravity = opts.gravity ?? [0, -9.81, 0];
+    this.iterations = opts.iterations ?? 6;
+    this.putOn();
+  }
+
+  /**
+   * Put on: the loop dropped over the head onto the neck's base: a ring through C7 at the back and round the sides of
+   * the neck, its front toward the notch, in a plane tilted as the neck's base is. Any slack is left forward, so
+   * gravity and the shell, not the author, decide where it rests.
+   */
+  private putOn(): void {
+    const { notch, c7, halfWidth } = this.neck;
+    const depth = Math.hypot(notch[1] - c7[1], notch[2] - c7[2]) / 2;
+    const fz = (notch[2] - c7[2]) / (2 * depth), fy = (notch[1] - c7[1]) / (2 * depth);
+    let a = halfWidth + 0.012 + this.radius, b = depth + 0.01;
+    const per = (aa: number, bb: number) => Math.PI * (3 * (aa + bb) - Math.sqrt((3 * aa + bb) * (aa + 3 * bb)));
+    for (let it = 0; it < 60 && per(a, b) < this.spec.length; it++) b *= 1.03;
+    // (shorter than the ring round the neck's base: a choker, put on smaller; the shell pushes it out and up the neck)
+    const k0 = Math.min(1, this.spec.length / per(a, b)); a *= k0; b *= k0;
+    const cz = c7[2] + fz * b, cy = c7[1] + fy * b + 0.01, cx = (notch[0] + c7[0]) / 2;
+    for (let i = 0; i < this.n; i++) {
+      const th = (i / this.n) * Math.PI * 2, f = Math.cos(th);   // f 1: the front
+      const drop = Math.max(0, f) ** 2 * Math.max(0, b - depth) * 0.8;
+      this.set(i, [cx + Math.sin(th) * a, cy + fy * f * b - drop, cz + fz * f * b]);
+    }
+    if (this.hasPendant) { const p = this.at(0); this.set(this.n, [p[0], p[1] - this.bail, p[2] + 0.002]); }
+    this.prev.set(this.pos);
+    for (let k = 0; k < this.count; k++) this.collide(k, true);
+  }
+
+  at(i: number): V3 { return [this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!]; }
+  private set(i: number, p: V3): void { this.pos[i * 3] = p[0]; this.pos[i * 3 + 1] = p[1]; this.pos[i * 3 + 2] = p[2]; }
+  get count(): number { return this.n + (this.hasPendant ? 1 : 0); }
+  private rad(k: number): number { return k === this.n ? Math.max(this.radius, 0.0006) : this.radius; }
+
+  /** The shell's outward normal at p. */
+  normal(x: number, y: number, z: number): V3 {
+    const h = 2e-4, s = this.shell;
+    const g: [number, number, number] = [s.d(x + h, y, z) - s.d(x - h, y, z), s.d(x, y + h, z) - s.d(x, y - h, z), s.d(x, y, z + h) - s.d(x, y, z - h)];
+    const l = Math.hypot(g[0], g[1], g[2]) || 1;
+    return [g[0] / l, g[1] / l, g[2] / l];
+  }
+
+  /**
+   * Hold node k outside the shell by its radius (frozen: outside its contact plane). With friction: Coulomb on the
+   * substep's motion along the surface, the push as the normal load (static sticks, kinetic drags).
+   */
+  private collide(k: number, noFriction = false): void {
+    const i = k * 3, x = this.pos[i]!, y = this.pos[i + 1]!, z = this.pos[i + 2]!, r = this.rad(k) + 0.00005;
+    const F = this.frozen;
+    let pen: number, nx: number, ny: number, nz: number, fs: number, fk: number;
+    if (F) {
+      nx = F.sn[i]!; ny = F.sn[i + 1]!; nz = F.sn[i + 2]!;
+      pen = r - ((x - F.sp[i]!) * nx + (y - F.sp[i + 1]!) * ny + (z - F.sp[i + 2]!) * nz);
+      if (pen <= 0) { this.contact[k] = 0; return; }
+      fs = F.fs[k]!; fk = F.fk[k]!;
+    } else {
+      pen = r - this.shell.d(x, y, z);
+      if (pen <= 0) { this.contact[k] = 0; return; }
+      const n = this.normal(x, y, z); nx = n[0]; ny = n[1]; nz = n[2];
+      const f = this.opts.friction(this.shell.surface?.(x, y, z) ?? "skin");
+      fs = f.static; fk = f.kinetic;
+    }
+    const px = x + nx * pen, py = y + ny * pen, pz = z + nz * pen;
+    this.contact[k] = 1;
+    if (noFriction) { this.pos[i] = px; this.pos[i + 1] = py; this.pos[i + 2] = pz; return; }
+    const vx = px - this.prev[i]!, vy = py - this.prev[i + 1]!, vz = pz - this.prev[i + 2]!;
+    const vn = vx * nx + vy * ny + vz * nz;
+    const tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    const k2 = tl < 1e-12 ? 0 : tl <= fs * pen ? 1 : Math.min(1, (fk * pen) / tl);
+    this.pos[i] = px - tx * k2; this.pos[i + 1] = py - ty * k2; this.pos[i + 2] = pz - tz * k2;
+  }
+
+  private link(a: number, b: number, len: number): void {
+    const ia = a * 3, ib = b * 3;
+    const dx = this.pos[ib]! - this.pos[ia]!, dy = this.pos[ib + 1]! - this.pos[ia + 1]!, dz = this.pos[ib + 2]! - this.pos[ia + 2]!;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 <= len * len || d2 < 1e-24) return;
+    const d = Math.sqrt(d2);   // (a chain: never stretches, bunches freely)
+    const wa = this.inv[a]!, wb = this.inv[b]!, c = (d - len) / d / (wa + wb);
+    this.pos[ia] = this.pos[ia]! + dx * c * wa; this.pos[ia + 1] = this.pos[ia + 1]! + dy * c * wa; this.pos[ia + 2] = this.pos[ia + 2]! + dz * c * wa;
+    this.pos[ib] = this.pos[ib]! - dx * c * wb; this.pos[ib + 1] = this.pos[ib + 1]! - dy * c * wb; this.pos[ib + 2] = this.pos[ib + 2]! - dz * c * wb;
+  }
+
+  /** Frozen: each node within its reach of its rest (friction holds what rests on her; what hangs free swings). */
+  private tether(k: number): void {
+    const F = this.frozen!; const i = k * 3, R = F.reach[k]!;
+    const dx = this.pos[i]! - F.rest[i]!, dy = this.pos[i + 1]! - F.rest[i + 1]!, dz = this.pos[i + 2]! - F.rest[i + 2]!, d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 <= R * R) return;
+    const d = Math.sqrt(d2);
+    const c = R / d;
+    this.pos[i] = F.rest[i]! + dx * c; this.pos[i + 1] = F.rest[i + 1]! + dy * c; this.pos[i + 2] = F.rest[i + 2]! + dz * c;
+  }
+
+  private solve(iterations: number, friction: boolean): void {
+    const m = this.count;
+    for (let it = 0; it < iterations; it++) {
+      // (alternate sweeps so the correction doesn't drift round the loop)
+      if (it & 1) for (let k = this.n - 1; k >= 0; k--) this.link(k, (k + 1) % this.n, this.rest);
+      else for (let k = 0; k < this.n; k++) this.link(k, (k + 1) % this.n, this.rest);
+      if (this.hasPendant) this.link(0, this.n, this.bail);
+      if (this.frozen) for (let k = 0; k < m; k++) this.tether(k);
+      // (friction once, mid-solve; the passes after it give the links the last word)
+      for (let k = 0; k < m; k++) this.collide(k, !friction || it !== iterations >> 1);
+    }
+  }
+
+  private substep(dt: number, accel: V3, damping: number, iterations: number, friction = true): void {
+    const m3 = this.count * 3, g = this.gravity, P = this.pos, Q = this.prev;
+    const ax = (g[0] - accel[0]) * dt * dt, ay = (g[1] - accel[1]) * dt * dt, az = (g[2] - accel[2]) * dt * dt;
+    for (let i = 0; i < m3; i += 3) {
+      const x = P[i]!, y = P[i + 1]!, z = P[i + 2]!;
+      P[i] = x + (x - Q[i]!) * damping + ax; P[i + 1] = y + (y - Q[i + 1]!) * damping + ay; P[i + 2] = z + (z - Q[i + 2]!) * damping + az;
+      Q[i] = x; Q[i + 1] = y; Q[i + 2] = z;
+    }
+    this.solve(iterations, friction);
+  }
+
+  /**
+   * One step of dt seconds. accel: the chain's frame's own acceleration in the frame's axes (the torso's, from walking
+   * or the car): the chain feels gravity minus it. damping: velocity kept per 1/120 s (air and the links' friction).
+   * Substeps of 1/120 s (frozen: the tethers and planes hold the rest, so the solver's sag never accumulates).
+   */
+  step(dt: number, accel: V3 = [0, 0, 0], damping = 0.97, iterations = this.iterations): void {
+    const sub = Math.max(1, Math.ceil(dt * (this.frozen ? 120 : 240) - 1e-9));
+    for (let k = 0; k < sub; k++) this.substep(dt / sub, accel, damping ** (120 * dt / sub), iterations);
+  }
+
+  /**
+   * Settle from put-on to rest against the full shell, then relax: gravity-free passes that take the solver's residual
+   * sag out of the links (the chain rests at its true length). Returns the steps taken.
+   */
+  settle(maxSteps = 1600, tol = 1e-6): number {
+    let s = 0;
+    for (; s < maxSteps; s++) {
+      this.substep(1 / 240, [0, 0, 0], 0.93, 30);
+      let mv = 0;
+      for (let i = 0; i < this.pos.length; i++) mv = Math.max(mv, Math.abs(this.pos[i]! - this.prev[i]!));
+      if (s > 120 && mv < tol) break;
+    }
+    for (let r = 0; r < 40 && this.stretch() > 0.003; r++) { this.prev.set(this.pos); this.solve(20, false); }
+    this.prev.set(this.pos);
+    return s + 1;
+  }
+
+  /**
+   * Freeze the rest for runtime: each node's contact plane (the shell's surface point and normal under it), its
+   * friction, and its reach: a node friction holds on her moves a millimetre or two; one hanging free swings, more
+   * the farther it hangs from where the chain last touches. The runtime never reads the shell again: a few dozen
+   * nodes against planes, the phone's cost.
+   */
+  freeze(maxReach = 0.01): void {
+    const m = this.count, rest = this.pos.slice(), sp = new Float64Array(m * 3), sn = new Float64Array(m * 3);
+    const reach = new Float64Array(m), fs = new Float64Array(m), fk = new Float64Array(m), touch = new Uint8Array(m);
+    for (let k = 0; k < m; k++) {
+      const i = k * 3, x = rest[i]!, y = rest[i + 1]!, z = rest[i + 2]!, d = this.shell.d(x, y, z), n = this.normal(x, y, z);
+      sn.set(n, i); sp[i] = x - n[0] * d; sp[i + 1] = y - n[1] * d; sp[i + 2] = z - n[2] * d;
+      const f = this.opts.friction(this.shell.surface?.(x, y, z) ?? "skin");
+      fs[k] = f.static; fk[k] = f.kinetic;
+      touch[k] = d - this.rad(k) < 0.0006 ? 1 : 0;
+    }
+    // arc distance (m) from each loop node to the nearest touching one
+    const n = this.n, gap = new Float64Array(n).fill(Infinity);
+    for (let k = 0; k < n; k++) if (touch[k]) gap[k] = 0;
+    for (let pass = 0; pass < 2; pass++) for (let s = 0; s < 2 * n; s++) {
+      const k = pass ? (2 * n - s) % n : s % n, j = pass ? (k + 1) % n : (k - 1 + n) % n;
+      gap[k] = Math.min(gap[k]!, gap[j]! + this.rest);
+    }
+    for (let k = 0; k < n; k++) reach[k] = Math.min(maxReach, 0.0015 + 0.35 * (Number.isFinite(gap[k]!) ? gap[k]! : maxReach));
+    if (this.hasPendant) reach[n] = Math.min(maxReach * 1.5, reach[0]! + this.bail * 0.6);
+    this.frozen = { rest, sp, sn, reach, fs, fk };
+  }
+  get isFrozen(): boolean { return this.frozen !== null; }
+
+  /** The worst link stretch now (fraction of a link's length): the solver's convergence. */
+  stretch(): number {
+    let w = 0;
+    for (let k = 0; k < this.n; k++) { const a = this.at(k), b = this.at((k + 1) % this.n); w = Math.max(w, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / this.rest - 1); }
+    return w;
+  }
+
+  /** The rest state, for the per-outfit cache. */
+  snapshot(): Float64Array { return this.pos.slice(); }
+  restore(s: Float64Array): void { this.pos.set(s); this.prev.set(s); }
+
+  /** The chain's deepest point against the full shell: min over nodes of (shell distance - radius); >= 0 is outside. */
+  clearance(): { min: number; at: number } {
+    let min = Infinity, at = -1;
+    for (let k = 0; k < this.count; k++) {
+      const [x, y, z] = this.at(k), d = this.shell.d(x, y, z) - this.rad(k);
+      if (d < min) { min = d; at = k; }
+    }
+    return { min, at };
+  }
+
+  /** The loop's points (closed; the pendant node excluded). */
+  curve(): V3[] { return Array.from({ length: this.n }, (_, k) => this.at(k)); }
+  /** The pendant's hang: its bail point, centre and the direction it hangs. */
+  pendant(): { bail: V3; centre: V3; down: V3 } | null {
+    if (!this.hasPendant) return null;
+    const b = this.at(0), c = this.at(this.n), d: V3 = [c[0] - b[0], c[1] - b[1], c[2] - b[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+    return { bail: b, centre: c, down: [d[0] / l, d[1] / l, d[2] / l] };
+  }
+  /** Whether node k touched the shell in the last pass (for the contact strip). */
+  touching(k: number): boolean { return this.contact[k] === 1; }
+}
+
+// ---------------------------------------------------------------- geometry
+
+export type NecklaceTier = "hero" | "mid" | "far";
+export interface MeshArrays { pos: number[]; nor: number[]; ix: number[] }
+
+/** A closed centripetal Catmull-Rom resample of the loop at `step` metres. */
+export function resampleLoop(pts: readonly V3[], step: number): V3[] {
+  const n = pts.length;
+  const P = (i: number) => pts[((i % n) + n) % n]!;
+  const segLen = (i: number) => { const a = P(i), b = P(i + 1); return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); };
+  let L = 0; for (let i = 0; i < n; i++) L += segLen(i);
+  const out: V3[] = [];
+  const m = Math.max(8, Math.round(L / step));
+  let seg = 0, acc = 0;
+  for (let k = 0; k < m; k++) {
+    const s = (k / m) * L;
+    while (acc + segLen(seg) < s && seg < n - 1) { acc += segLen(seg); seg++; }
+    const t = Math.min(1, (s - acc) / (segLen(seg) || 1));
+    const p0 = P(seg - 1), p1 = P(seg), p2 = P(seg + 1), p3 = P(seg + 2);
+    const t2 = t * t, t3 = t2 * t;
+    const c = (a: number, b: number, cc: number, d: number) => 0.5 * (2 * b + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3);
+    out.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1]), c(p0[2], p1[2], p2[2], p3[2])]);
+  }
+  return out;
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const addv = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scl = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const crs = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const nrm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** Frames along the closed loop: tangent, and a normal kept off the body (outward from the loop's centre), binormal. */
+function frames(pts: readonly V3[]): { t: V3; n: V3; b: V3 }[] {
+  const n = pts.length;
+  const c = scl(pts.reduce((s, p) => addv(s, p), [0, 0, 0] as V3), 1 / n);
+  return pts.map((p, i) => {
+    const t = nrm(sub(pts[(i + 1) % n]!, pts[(i - 1 + n) % n]!));
+    let o = sub(p, c); o = sub(o, scl(t, dot(o, t)));
+    const nn = nrm(dot(o, o) > 1e-12 ? o : crs(t, [0, 1, 0]));
+    return { t, n: nn, b: crs(t, nn) };
+  });
+}
+
+function tube(out: MeshArrays, pts: readonly V3[], r: number, sides: number, closed: boolean): void {
+  const F = frames(pts), base = out.pos.length / 3, m = pts.length;
+  for (let i = 0; i < m; i++) for (let s = 0; s < sides; s++) {
+    const a = (s / sides) * Math.PI * 2, d = addv(scl(F[i]!.n, Math.cos(a)), scl(F[i]!.b, Math.sin(a)));
+    out.pos.push(...addv(pts[i]!, scl(d, r))); out.nor.push(...d);
+  }
+  const segs = closed ? m : m - 1;
+  for (let i = 0; i < segs; i++) for (let s = 0; s < sides; s++) {
+    const a = base + i * sides + s, b = base + i * sides + ((s + 1) % sides), c = base + ((i + 1) % m) * sides + s, d = base + ((i + 1) % m) * sides + ((s + 1) % sides);
+    out.ix.push(a, c, b, b, c, d);
+  }
+}
+
+/** One torus link: centre, its long axis (along the chain) and its plane's normal; outer length L, wire radius w, width W. */
+function torusLink(out: MeshArrays, c: V3, ax: V3, pn: V3, L: number, W: number, w: number, seg = 8, ring = 4, flat = 1): void {
+  const side = crs(pn, ax), base = out.pos.length / 3;
+  const ra = L / 2 - w, rb = W / 2 - w;
+  for (let i = 0; i < seg; i++) {
+    const u = (i / seg) * Math.PI * 2, cu = Math.cos(u), su = Math.sin(u);
+    const ctr = addv(c, addv(scl(ax, cu * ra), scl(side, su * rb)));
+    const radial = nrm(addv(scl(ax, cu * rb), scl(side, su * ra)));
+    for (let j = 0; j < ring; j++) {
+      const v = (j / ring) * Math.PI * 2;
+      // (flat < 1: the wire's section squashed across the link's plane, as a curb's filed links are)
+      out.pos.push(...addv(ctr, addv(scl(radial, Math.cos(v) * w), scl(pn, Math.sin(v) * w * flat))));
+      out.nor.push(...nrm(addv(scl(radial, Math.cos(v) * flat), scl(pn, Math.sin(v)))));
+    }
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < ring; j++) {
+    const a = base + i * ring + j, b = base + i * ring + ((j + 1) % ring), cc = base + ((i + 1) % seg) * ring + j, d = base + ((i + 1) % seg) * ring + ((j + 1) % ring);
+    out.ix.push(a, cc, b, b, cc, d);
+  }
+}
+
+function sphere(out: MeshArrays, c: V3, r: number, seg = 6): void {
+  const base = out.pos.length / 3;
+  for (let i = 0; i <= seg; i++) for (let j = 0; j < seg; j++) {
+    const th = (i / seg) * Math.PI, ph = (j / seg) * Math.PI * 2;
+    const d: V3 = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+    out.pos.push(...addv(c, scl(d, r))); out.nor.push(...d);
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < seg; j++) {
+    const a = base + i * seg + j, b = base + i * seg + ((j + 1) % seg), cc = base + (i + 1) * seg + j, d = base + (i + 1) * seg + ((j + 1) % seg);
+    out.ix.push(a, cc, b, b, cc, d);
+  }
+}
+
+/** Link pitch (m along the chain) and shape per type, from the gauge. */
+export function linkPitch(chain: ChainType, gauge: number): number {
+  return gauge * ({ cable: 1.05, curb: 0.9, rope: 0.9, box: 0.95, snake: 0.5, bead: 1.6, figaro: 1.0 } as const)[chain];
+}
+
+/**
+ * The chain's mesh for a tier. hero: its links (cable / curb / rope / box / snake / bead / figaro); mid: a smooth tube of
+ * the gauge; far: a fine line (3 sides, at least `minFar` thick so it never breaks up below a pixel).
+ */
+export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: NecklaceTier, minFar = 0): MeshArrays {
+  const out: MeshArrays = { pos: [], nor: [], ix: [] };
+  const g = spec.gauge;
+  if (tier === "far") { tube(out, resampleLoop(curve, 0.008), Math.max(g * 0.4, minFar), 3, true); return out; }
+  if (tier === "mid") { tube(out, resampleLoop(curve, 0.004), g * 0.42, 5, true); return out; }
+  const pitch = linkPitch(spec.chain, g);
+  const pts = resampleLoop(curve, pitch);
+  const F = frames(pts);
+  const w = g * ({ cable: 0.16, curb: 0.17, rope: 0.2, box: 0.14, snake: 0.5, bead: 0.12, figaro: 0.16 } as const)[spec.chain];
+  for (let i = 0; i < pts.length; i++) {
+    const f = F[i]!, p = pts[i]!;
+    switch (spec.chain) {
+      case "cable": {   // round links, each turned 90 degrees to the last
+        const pn = i & 1 ? f.n : f.b;
+        torusLink(out, p, f.t, pn, pitch * 1.55, g, w);
+        break;
+      }
+      case "curb": {   // twisted links that lie flat: each turned ~25 degrees off the face, alternating
+        const a = (i & 1 ? 1 : -1) * 0.45, pn = nrm(addv(scl(f.n, Math.cos(a)), scl(f.b, Math.sin(a))));
+        torusLink(out, p, f.t, pn, pitch * 1.7, g, w, 8, 4, 0.7);
+        break;
+      }
+      case "rope": {   // a helix of short links: two strands read as a twisted rope
+        const a = i * 1.1, pn = nrm(addv(scl(f.n, Math.cos(a)), scl(f.b, Math.sin(a))));
+        torusLink(out, p, nrm(addv(f.t, scl(pn, 0.5))), crs(f.t, pn), pitch * 1.6, g * 0.7, w);
+        break;
+      }
+      case "box": {   // square links: a four-sided ring
+        torusLink(out, p, f.t, i & 1 ? f.n : f.b, pitch * 1.4, g, w, 4, 4);
+        break;
+      }
+      case "figaro": {   // three short round links and one long
+        const long = i % 4 === 3, pn = i & 1 ? f.n : f.b;
+        torusLink(out, p, f.t, pn, pitch * (long ? 2.6 : 1.5), g, w);
+        break;
+      }
+      case "bead": {   // beads on a fine wire
+        if (i % 2 === 0) sphere(out, p, g * 0.5);
+        break;
+      }
+      case "snake":
+        break;
+    }
+  }
+  if (spec.chain === "snake") tube(out, pts, g * 0.5, 8, true);
+  if (spec.chain === "bead") tube(out, resampleLoop(curve, 0.003), g * 0.12, 4, true);
+  return out;
+}
+
+/**
+ * The contact strip under the chain where it rests on the shell: a ribbon on the surface, `width` wide, its alpha
+ * (in the `a` array) 1 at the chain and 0 at the ribbon's edges and wherever the chain stands off the surface.
+ * Lift: how far off the surface the ribbon is drawn (above the skin, below the chain).
+ */
+export function contactStrip(curve: readonly V3[], shell: ChainShell, width: number, lift = 0.00015, reach = 0.0025): MeshArrays & { a: number[] } {
+  const pts = resampleLoop(curve, 0.002), n = pts.length;
+  const out = { pos: [] as number[], nor: [] as number[], ix: [] as number[], a: [] as number[] };
+  const grad = (p: V3): V3 => { const h = 2e-4; return nrm([shell.d(p[0] + h, p[1], p[2]) - shell.d(p[0] - h, p[1], p[2]), shell.d(p[0], p[1] + h, p[2]) - shell.d(p[0], p[1] - h, p[2]), shell.d(p[0], p[1], p[2] + h) - shell.d(p[0], p[1], p[2] - h)]); };
+  const C = [-1, -0.5, 0, 0.5, 1];
+  for (let i = 0; i < n; i++) {
+    const p = pts[i]!, t = nrm(sub(pts[(i + 1) % n]!, pts[(i - 1 + n) % n]!));
+    const d0 = shell.d(p[0], p[1], p[2]);
+    const on = Math.max(0, 1 - d0 / reach);
+    for (const c of C) {
+      let q = p;
+      const nn = grad(q), side = nrm(crs(nn, t));
+      q = addv(q, scl(side, c * width / 2));
+      for (let it = 0; it < 4; it++) { const d = shell.d(q[0], q[1], q[2]), g = grad(q); q = sub(q, scl(g, d - lift)); }
+      const g = grad(q);
+      out.pos.push(...q); out.nor.push(...g); out.a.push(on * (1 - c * c) ** 1.5);
+    }
+  }
+  const k = C.length;
+  for (let i = 0; i < n; i++) for (let j = 0; j < k - 1; j++) {
+    const a = i * k + j, b = i * k + j + 1, c = ((i + 1) % n) * k + j, d = ((i + 1) % n) * k + j + 1;
+    out.ix.push(a, c, b, b, c, d);
+  }
+  return out;
+}
+
+/** The pendant's rest frame from the sim: centre, its face normal (off the body), and its up (toward the bail). */
+export function pendantFrame(sim: ChainSim): { centre: V3; face: V3; up: V3 } | null {
+  const p = sim.pendant();
+  if (!p) return null;
+  const sh = sim.shell, c = p.centre, h = 2e-4;
+  const g = nrm([sh.d(c[0] + h, c[1], c[2]) - sh.d(c[0] - h, c[1], c[2]), sh.d(c[0], c[1] + h, c[2]) - sh.d(c[0], c[1] - h, c[2]), sh.d(c[0], c[1], c[2] + h) - sh.d(c[0], c[1], c[2] - h)]);
+  const up = scl(p.down, -1);
+  const face = nrm(sub(g, scl(up, dot(g, up))));
+  return { centre: c, face, up };
+}
+
+/** Field paths for the catalogue (accessories.necklace.*). */
+export const NECKLACE_FIELDS = ["accessories.necklace", "accessories.necklace.length", "accessories.necklace.chain", "accessories.necklace.gauge", "accessories.necklace.metal", "accessories.necklace.pendant"] as const;

@@ -1,0 +1,95 @@
+// The necklace program: seeded primitives, and the chain sim resting where a real chain would on a plain upper body
+// (a rounded torso with a shoulder line at 0.47 m and a neck filleted into it), never inside it, and swinging only a
+// little about its rest under walking and car motion.
+import { test } from "bun:test";
+import assert from "node:assert/strict";
+import {
+  CHAIN_TYPES, ChainSim, HER_LOOK, HER_NECKLACE, HIM_LOOK, NECKLACE_LENGTHS, chainMesh, contactStrip, lengthName, lookOf, lookStages,
+  necklaceKey, seedNecklace, type ChainShell, type NecklaceSpec,
+} from "../src/character-look/index.ts";
+
+const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - (h * h * k) / 4; };
+const rbox = (x: number, y: number, z: number, hx: number, hy: number, hz: number, r: number) => {
+  const qx = Math.abs(x) - hx + r, qy = Math.abs(y - 0.27) - hy + r, qz = Math.abs(z) - hz + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r;
+};
+const cap = (x: number, y: number, z: number) => Math.hypot(x, y - Math.max(0.4, Math.min(0.65, y)), z + 0.012) - 0.054;
+const shell: ChainShell = { d: (x, y, z) => smin(rbox(x, y, z, 0.17, 0.2, 0.09, 0.07), cap(x, y, z), 0.05) };
+let nz = 0; while (shell.d(0, 0.47, nz) < 0) nz += 0.0005;
+let cz = 0; while (shell.d(0, 0.5, cz) < 0) cz -= 0.0005;
+const NECK = { notch: [0, 0.47, nz] as const, c7: [0, 0.5, cz] as const, halfWidth: 0.054 };
+const friction = () => ({ static: 0.6, kinetic: 0.45 });
+const sim = (spec: NecklaceSpec) => { const s = new ChainSim(spec, shell, NECK, { friction }); s.settle(); return s; };
+
+test("necklace: saved recipes, named lengths, seeded primitives", () => {
+  assert.equal(HER_LOOK.necklace, HER_NECKLACE);
+  assert.equal(HIM_LOOK.necklace, null);
+  assert.equal(lengthName(HER_NECKLACE.length), "princess");
+  for (const [k, [a, b]] of Object.entries(NECKLACE_LENGTHS)) assert.equal(lengthName((a + b) / 2), k);
+  let worn = 0;
+  for (let id = 0; id < 400; id++) {
+    const n = seedNecklace(id, "f");
+    assert.deepEqual(n, seedNecklace(id, "f"));
+    assert.deepEqual(lookOf(id, { frame: "f" }).necklace, n);
+    if (!n) continue;
+    worn++;
+    assert.ok(CHAIN_TYPES.includes(n.chain));
+    assert.ok(n.length >= NECKLACE_LENGTHS.collar[0] && n.length <= NECKLACE_LENGTHS.opera[1]);
+  }
+  assert.ok(worn > 150 && worn < 350, `worn ${worn}`);
+  // a pinned necklace moves no other field, and only the necklace stage
+  const a = lookOf(7, { frame: "f" }), b = lookOf(7, { frame: "f" }, { necklace: HER_NECKLACE });
+  assert.deepEqual({ ...a, necklace: null }, { ...b, necklace: null });
+  const ka = lookStages(a), kb = lookStages(b);
+  assert.equal(ka.material, kb.material); assert.equal(ka.nails, kb.nails); assert.equal(ka.eyewear, kb.eyewear);
+  if (necklaceKey(a.necklace ?? null) !== necklaceKey(HER_NECKLACE)) assert.notEqual(ka.necklace, kb.necklace);
+});
+
+test("chain sim: princess rests at the notch, a choker higher on the neck, a matinee on the chest; never inside", () => {
+  const front = (len: number) => { const s = sim({ ...HER_NECKLACE, length: len }); assert.ok(s.clearance().min >= -1e-5, `clearance ${s.clearance().min}`); assert.ok(s.stretch() < 0.01, `stretch ${s.stretch()}`); return s.curve()[0]!; };
+  const ch = front(0.38), pr = front(0.44), ma = front(0.55);
+  // princess: the front at or within ~2.5 cm below the notch, on the skin of the upper chest (not into the cleavage)
+  assert.ok(pr[1] <= NECK.notch[1] + 0.005 && pr[1] >= NECK.notch[1] - 0.025, `princess front y ${pr[1]}`);
+  assert.ok(ch[1] > pr[1] && pr[1] > ma[1], `order ${ch[1]} ${pr[1]} ${ma[1]}`);
+  // the back rests at the base of the neck (where it meets the shoulders), above the front, never down the back
+  const s = sim(HER_NECKLACE), back = s.curve()[s.n >> 1]!;
+  assert.ok(back[1] > pr[1] && back[1] > NECK.c7[1] - 0.04, `back y ${back[1]}`);
+});
+
+test("chain sim runtime: frozen rest, small swing under walk and car motion, never below the shell, cheap", () => {
+  const s = sim(HER_NECKLACE);
+  s.freeze();
+  const p0 = s.pendant()!.centre;
+  let swing = 0, minClear = Infinity, maxStretch = 0;
+  const t0 = performance.now();
+  for (let i = 0; i < 1200; i++) {
+    const t = i / 60;
+    s.step(1 / 60, [Math.sin(t * 2 * Math.PI * 0.9) * 0.6 + (t > 5 && t < 7 ? 3 : 0), Math.sin(t * 2 * Math.PI * 1.8) * 2, t > 12 && t < 13 ? -4 : 0]);
+    const c = s.pendant()!.centre;
+    swing = Math.max(swing, Math.hypot(c[0] - p0[0], c[1] - p0[1], c[2] - p0[2]));
+    if (i % 4 === 0) minClear = Math.min(minClear, s.clearance().min);
+    maxStretch = Math.max(maxStretch, s.stretch());
+  }
+  const perFrame = (performance.now() - t0) / 1200;
+  assert.ok(minClear >= -1e-4, `below the shell by ${minClear}`);
+  assert.ok(swing > 0.0003 && swing < 0.012, `pendant swing ${swing}`);
+  assert.ok(maxStretch < 0.06, `stretch ${maxStretch}`);
+  assert.ok(perFrame < 5, `per frame ${perFrame} ms`);
+  // the cache: a snapshot restores the same rest
+  const r = s.snapshot(), t = new ChainSim(HER_NECKLACE, shell, NECK, { friction });
+  t.restore(r);
+  assert.deepEqual(t.curve(), s.curve());
+});
+
+test("chain mesh: links up close, a tube at mid, a fine line far; a contact strip on the shell", () => {
+  const s = sim(HER_NECKLACE), c = s.curve();
+  const hero = chainMesh(c, HER_NECKLACE, "hero"), mid = chainMesh(c, HER_NECKLACE, "mid"), far = chainMesh(c, HER_NECKLACE, "far");
+  assert.ok(hero.ix.length > mid.ix.length * 5 && mid.ix.length > far.ix.length, `${hero.ix.length} ${mid.ix.length} ${far.ix.length}`);
+  for (const m of [hero, mid, far]) { assert.equal(m.pos.length, m.nor.length); assert.ok(m.ix.every((i) => i < m.pos.length / 3)); }
+  for (const t of CHAIN_TYPES) assert.ok(chainMesh(c, { ...HER_NECKLACE, chain: t }, "hero").ix.length > 0, t);
+  const st = contactStrip(c, shell, 0.004);
+  assert.equal(st.a.length, st.pos.length / 3);
+  // the strip lies on the shell, above it by its lift
+  for (let i = 0; i < st.pos.length; i += 3) assert.ok(Math.abs(shell.d(st.pos[i]!, st.pos[i + 1]!, st.pos[i + 2]!) - 0.00015) < 0.0004);
+  assert.ok(Math.max(...st.a) > 0.5);
+});
