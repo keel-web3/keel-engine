@@ -140,10 +140,19 @@ test("lod: the work queue runs coarse stages first, nearest first, by work units
 });
 
 // Screen tiers: the one policy collision tiers, hair density and the shadow LOD chain switch on.
-import { SCREEN_TIERS, coarserTier, screenTierOf, tierMinPx } from "../src/index.ts";
+import { SCREEN_TIERS, SCREEN_TIER_CONSUMERS, SCREEN_TIER_ERROR_BASED, coarserTier, nearPx, screenTierOf, screenTierPolicy, tierMinPx } from "../src/index.ts";
 
 test("screen tiers: hero from 540 px, mid from 160 px, far below (the 128 px LOD); a coarser mesh LOD wins", () => {
+  // Ruling (c), 2026-12-05: one table, named rows owned by their consumers, mid / far shared.
+  assert.deepEqual([SCREEN_TIERS.contactHero, SCREEN_TIERS.renderNear, SCREEN_TIERS.mid, SCREEN_TIERS.far], [540, 300, 160, 128]);
+  assert.deepEqual(SCREEN_TIER_CONSUMERS, { collision: "contactHero", hair: "contactHero", shadow: "renderNear" });
+  assert.deepEqual(Object.keys(SCREEN_TIER_ERROR_BASED), ["bakeShadowLod"], "error-based LOD is listed here too (no row)");
+  assert.deepEqual([nearPx("collision"), nearPx("hair"), nearPx("shadow")], [540, 540, 300]);
+  assert.deepEqual([299, 300, 160, 159].map(px => screenTierOf(px, undefined, SCREEN_TIERS, "shadow")), ["mid", "hero", "mid", "far"]);
+  assert.equal(tierMinPx("hero", SCREEN_TIERS, "shadow"), 300);
+  // The 3e984f5c names stay as derived aliases (never set on their own).
   assert.deepEqual([SCREEN_TIERS.heroPx, SCREEN_TIERS.midPx, SCREEN_TIERS.farPx], [540, 160, 128]);
+  assert.throws(() => screenTierPolicy({ contactHero: 540, renderNear: 150, mid: 160, far: 128, lodToTier: [] }), /near row > mid/);
   assert.ok(Object.isFrozen(SCREEN_TIERS) && Object.isFrozen(SCREEN_TIERS.lodToTier));
   assert.deepEqual([1080, 540, 539.9, 160, 159.9, 128, 1].map(px => screenTierOf(px)), ["hero", "hero", "mid", "mid", "far", "far", "far"]);
   assert.deepEqual([0, 1, 2, 3, 4].map(l => screenTierOf(2000, l)), ["hero", "hero", "mid", "far", "far"]);

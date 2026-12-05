@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COLLISION_REPORT, COLLISION_REPORT_1, COLLISION_REPORT_2, decode } from "@keel-engine/codec";
-import { SCREEN_TIERS, screenTierOf, tierMinPx } from "@keel-engine/lod";
+import { SCREEN_TIERS, nearPx, screenTierOf, screenTierPolicy, tierMinPx } from "@keel-engine/lod";
 import { ContactFreezeError, PX_FLOOR, REFERENCE_HEIGHT, deriveBehaviour, defineClassTable, pixelFloor } from "../src/contact/classes.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
 import {
   TIERS, TIER_POLICY, applyOverride, collisionReport, collisionReportJson, compileContactWorld, contactWorldHash, createObligationTracker, defineAction,
-  encodeCollisionReport, obligationGap, obligationTiers, objectTier, proxyChainFromSpecs, proxyChainHash, resolveTier, tiersToRun, validatePins, validateProxyChain,
+  encodeCollisionReport, obligationGap, obligationTiers, objectTier, parseTuck, proxyChainFromSpecs, proxyChainHash, proxyChainLayout, resolveTier, tiersToRun, validatePins, validateProxyChain,
   type CollisionEvent, type CollisionProxy, type ContactOverride, type ProxyChain, type TierPin, type WorldObject,
 } from "../src/contact/collision.ts";
 import { bodyContactType, contactTypeHash, resolveContactType } from "../src/contact/types.ts";
@@ -19,7 +19,10 @@ import { bodyContactType, contactTypeHash, resolveContactType } from "../src/con
 test("one screen-tier policy: the collision tiers ARE @keel-engine/lod SCREEN_TIERS (no collision-local default)", () => {
   assert.equal(TIER_POLICY, SCREEN_TIERS, "the collision policy is the renderer's object");
   assert.deepEqual([...TIERS], ["hero", "mid", "far"]);
-  assert.deepEqual([SCREEN_TIERS.heroPx, SCREEN_TIERS.midPx, SCREEN_TIERS.farPx], [540, 160, 128]);
+  // Ruling (c): collision owns contactHero and shares mid / far; it reads them from the table, never a literal.
+  assert.deepEqual([SCREEN_TIERS.contactHero, SCREEN_TIERS.mid, SCREEN_TIERS.far], [540, 160, 128]);
+  assert.equal(nearPx("collision"), SCREEN_TIERS.contactHero);
+  assert.deepEqual(TIERS.map(t => tierMinPx(t)), [SCREEN_TIERS.contactHero, SCREEN_TIERS.mid, SCREEN_TIERS.far]);
   assert.deepEqual([600, 540, 539, 160, 159, 128, 40].map(px => screenTierOf(px)), ["hero", "hero", "mid", "mid", "far", "far", "far"]);
   assert.equal(screenTierOf(900, 2), "mid", "a coarser mesh LOD wins");
   assert.equal(screenTierOf(200, 0), "mid", "a finer mesh LOD never refines past the size");
@@ -277,7 +280,8 @@ test("Hc: one hash for table + instances + chains + overrides + pins + policy; o
   assert.equal(compileContactWorld({ table: SURFACE_CLASSES, objects: OBJECTS, pins: [{ ...pin, at: "b:2" }] }).contactHash, hp, "file:line is not hashed");
   assert.notEqual(compileContactWorld({ table: SURFACE_CLASSES, objects: [{ ...OBJECTS[0]!, hash: "00000000000000ab" }, OBJECTS[1]!] }).contactHash, h, "an instance hash");
   assert.notEqual(compileContactWorld({ table: SURFACE_CLASSES, objects: [OBJECTS[0]!, { ...OBJECTS[1]!, collision: { ...HER, dropped: { ...HER.dropped, "hair.tail": "x" } } }] }).contactHash, h, "a proxy chain");
-  assert.notEqual(contactWorldHash({ table: SURFACE_CLASSES, objects: OBJECTS, overrides: [], pins: [], policy: { ...SCREEN_TIERS, midPx: 161 } }), h, "the tier policy");
+  assert.notEqual(contactWorldHash({ table: SURFACE_CLASSES, objects: OBJECTS, overrides: [], pins: [], policy: screenTierPolicy({ ...SCREEN_TIERS, mid: 161 }) }), h, "the tier policy");
+  assert.equal(contactWorldHash({ table: SURFACE_CLASSES, objects: OBJECTS, overrides: [], pins: [], policy: screenTierPolicy({ ...SCREEN_TIERS, renderNear: 310 }) }), h, "a render-only row is not the collision's");
   assert.throws(() => compileContactWorld({ table: SURFACE_CLASSES, objects: [OBJECTS[0]!, OBJECTS[0]!] }), /listed twice/);
 });
 
@@ -292,6 +296,87 @@ const FLOATING_HER: CollisionEvent = {
   behaviour: "soft", rule: { kind: "obligation", id: "sit.ischia", at: "skyway/src/lobby/driver-performance.ts:812" },
   action: { id: "sit:redline-driver", at: "skyway/src/lobby/driver-performance.ts:790" },
 };
+
+/* ------------------------------------------------------------------ strands on layered clothing (SYSTEM.md §9) */
+
+const worn = (id: string, layer: string, cls: string, g: string, regions: string[]) => cap(id, layer, cls, { garment: { layer: g, regions } });
+const DRESSED: ProxyChain = (() => {
+  const t = [
+    worn("neck", "her/body", "skin", "skin", ["collar"]), worn("chest.skin", "her/body", "skin", "skin", ["chest", "shoulder.l"]),
+    worn("tee.chest", "her/garment.tee", "fabric.cotton", "base", ["chest", "shoulder.l"]), worn("tee.collar", "her/garment.tee", "fabric.cotton", "base", ["collar"]),
+    worn("jacket.chest", "her/garment.jacket", "fabric.leather", "outer", ["chest"]), worn("jacket.shoulder.l", "her/garment.jacket", "fabric.leather", "outer", ["shoulder.l"]),
+    cap("hair.tail", "her/hair", "strand.hair"), cap("hair.fringe", "her/hair", "strand.hair"),
+  ];
+  return { hero: t, mid: t, far: t };
+})();
+const DRESSED_HER: WorldObject = { object: "her", type: "her", hash: "00000000000000bb", collision: DRESSED };
+/** The worn proxies each strand pairs with, sorted ("hair.tail>jacket.chest"). */
+const strandPairs = (W: ReturnType<typeof compileContactWorld>, tucks?: Parameters<typeof W.pairs>[2]) => W.pairs(["her"], "hero", tucks).flatMap(p => {
+  const a = W.side("her", "hero", p.a.proxy), b = W.side("her", "hero", p.b.proxy);
+  const [s, g] = a.class.startsWith("strand") ? [a, b] : [b, a];
+  return s.class.startsWith("strand") && !g.class.startsWith("strand") ? [`${s.proxy}>${g.proxy}`] : [];
+}).sort();
+
+test("strands on layered clothing: a strand pairs only with the outermost layer at each region, solid, friction per fabric", () => {
+  const W = compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER] });
+  // Chest and shoulder: the jacket is outermost (the tee and the skin beneath are compiled out). Collar: the tee is.
+  assert.deepEqual(strandPairs(W), ["hair.fringe>jacket.chest", "hair.fringe>jacket.shoulder.l", "hair.fringe>tee.collar", "hair.tail>jacket.chest", "hair.tail>jacket.shoulder.l", "hair.tail>tee.collar"]);
+  const P = W.pairs(["her"], "hero"), jc = P.find(p => [p.a, p.b].some(s => W.side("her", "hero", s.proxy).proxy === "jacket.chest") && [p.a, p.b].some(s => W.side("her", "hero", s.proxy).proxy === "hair.tail"))!;
+  assert.deepEqual([jc.behaviour, jc.allowance, jc.tolerance], ["solid", 0, .002]);
+  assert.equal((jc.rule as { row: string }).row, "strand×fabric");
+  assert.deepEqual(W.law({ object: "her", proxy: "hair.tail" }, { object: "her", proxy: "jacket.chest" }, "hero").law.friction, { static: .387, kinetic: .265 }, "leather");
+  // Worn layers still meet each other and the body as before (only strand pairs are filtered).
+  const names = P.map(p => [W.side("her", "hero", p.a.proxy).proxy, W.side("her", "hero", p.b.proxy).proxy].sort().join("×"));
+  assert.ok(names.includes("jacket.chest×tee.chest") && names.includes("chest.skin×tee.chest"), names.join(", "));
+  // An undressed chain is unaffected: no garment, no filter (HER's hair still meets her denim torso).
+  const U = compileContactWorld({ table: SURFACE_CLASSES, objects: OBJECTS });
+  assert.ok(U.pairs(["her"], "hero").some(p => ["hair.tail", "torso"].every(id => [p.a, p.b].some(s => U.side("her", "hero", s.proxy).proxy === id))));
+});
+
+test("strands on layered clothing: hair.tuck under:<layer> swaps the paired layer, per region, only while active", () => {
+  assert.deepEqual(parseTuck("none", { strands: "her/hair:*" }), []);
+  assert.deepEqual(parseTuck("under:outer", { strands: "her/hair:*" }), [{ id: "hair.tuck", strands: "her/hair:*", under: "outer" }]);
+  assert.deepEqual(parseTuck("under:outer@shoulder.l+upper-arm.l,under:base@collar", { strands: "her/hair:*" }).map(t => [t.id, t.under, t.regions]),
+    [["hair.tuck#1", "outer", ["shoulder.l", "upper-arm.l"]], ["hair.tuck#2", "base", ["collar"]]]);
+  for (const bad of ["under:", "over:outer", "under:Outer", "under:outer@", "under:outer@Collar", "under:skin"]) assert.throws(() => parseTuck(bad, { strands: "her/hair:*" }), ContactFreezeError, bad);
+  // Inside the open jacket: the strands lie on the tee everywhere (the skin stays compiled out).
+  const open = compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER], tucks: parseTuck("under:outer", { strands: "her/hair:*" }) });
+  assert.deepEqual(strandPairs(open), ["hair.fringe>tee.chest", "hair.fringe>tee.collar", "hair.tail>tee.chest", "hair.tail>tee.collar"]);
+  // One side, one strand set: only the tail goes inside the jacket, at the left shoulder.
+  const side = compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER], tucks: parseTuck("under:outer@shoulder.l", { strands: "her/hair:hair.tail" }) });
+  assert.deepEqual(strandPairs(side), ["hair.fringe>jacket.chest", "hair.fringe>jacket.shoulder.l", "hair.fringe>tee.collar", "hair.tail>jacket.chest", "hair.tail>tee.chest", "hair.tail>tee.collar"]);
+  // Tucked into the collar of the tee: against the neck.
+  const collar = compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER], tucks: parseTuck("under:base@collar", { strands: "her/hair:*" }) });
+  assert.ok(strandPairs(collar).includes("hair.tail>neck") && !strandPairs(collar).includes("hair.tail>tee.collar"));
+  // A tuck the outfit doesn't allow is an error at compile.
+  assert.throws(() => compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER], tucks: parseTuck("under:mid", { strands: "her/hair:*" }) }), /no object wears a "mid" layer/);
+  assert.throws(() => compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER], tucks: parseTuck("under:outer@collar", { strands: "her/hair:*" }) }), /at collar/);
+  // An action's tuck binds only while the action is active: the tracker hands it to pairs(), cached per tuck set.
+  const W = compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER] });
+  const TUCK = defineAction({ id: "hair.tuck-into-jacket", obligations: [], tucks: parseTuck("under:outer", { strands: "her/hair:*", id: "tuck.inside" }) });
+  const tr = createObligationTracker();
+  tr.begin(TUCK, 100); tr.end(TUCK.id, 200);
+  assert.deepEqual(tr.tucks(99), []);
+  assert.deepEqual(strandPairs(W, tr.tucks(150)), strandPairs(open));
+  assert.equal(W.pairs(["her"], "hero", tr.tucks(150)), W.pairs(["her"], "hero", tr.tucks(160)), "cached per tuck set");
+  assert.notEqual(W.pairs(["her"], "hero", tr.tucks(150)), W.pairs(["her"], "hero"));
+  assert.deepEqual(strandPairs(W, tr.tucks(201)), strandPairs(W));
+  assert.equal(W.contactHash, compileContactWorld({ table: SURFACE_CLASSES, objects: [DRESSED_HER] }).contactHash, "action tucks are not world identity");
+  assert.notEqual(open.contactHash, W.contactHash, "a world tuck (the recipe's hair.tuck) is");
+});
+
+test("strands on layered clothing: garment fields are validated, and old chains / worlds keep their bytes (frozen layouts)", () => {
+  assert.equal(proxyChainLayout(HER).version, 1);
+  assert.equal(proxyChainLayout(DRESSED).version, 2);
+  assert.equal(proxyChainLayout({ ...HER, stack: ["skin", "base", "outer"] }).version, 2);
+  assert.notEqual(proxyChainHash(DRESSED), proxyChainHash({ ...DRESSED, hero: DRESSED.hero.map(({ garment: _g, ...p }) => p), mid: DRESSED.mid.map(({ garment: _g, ...p }) => p), far: DRESSED.far.map(({ garment: _g, ...p }) => p) }));
+  const one = (p: CollisionProxy): ProxyChain => ({ hero: [p], mid: [p], far: [p] });
+  assert.throws(() => validateProxyChain(one(worn("x", "her/body", "fabric", "coat", ["chest"])), SURFACE_CLASSES), /garment layer "coat" is not in its stack/);
+  validateProxyChain({ ...one(worn("x", "her/body", "fabric", "coat", ["chest"])), stack: ["skin", "base", "coat"] }, SURFACE_CLASSES);
+  assert.throws(() => validateProxyChain(one(worn("x", "her/body", "fabric", "outer", [])), SURFACE_CLASSES), /must list distinct region names/);
+  assert.throws(() => validateProxyChain(one(worn("x", "her/body", "fabric", "outer", ["Chest"])), SURFACE_CLASSES), /must list distinct region names/);
+  assert.throws(() => validateProxyChain(one(worn("x", "her/hair", "strand.hair", "outer", ["chest"])), SURFACE_CLASSES), /strands are not worn layers/);
+});
 
 test("events: canonical sides, grids and key order; the report sorts, hashes and serialises byte-identically", () => {
   const pen: CollisionEvent = { ...FLOATING_HER, kind: "penetration", pin: undefined as never, rule: { kind: "table", table: "keel/surface-classes@1.2.0", row: "fabric×seat", at: "packages/entity/src/contact/table.ts:63#pairs[1]" }, ticks: [1440, 1450], worst: { tick: 1444, value: .0151, point: [0, 0, 0] } };

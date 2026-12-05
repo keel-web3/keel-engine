@@ -42,12 +42,16 @@ const SURFACE_CLASS_1_0 = struct({
   note: optional(string()),
 }, { open: true });
 /** 1.3.0 (P4 sit): foam load curves and tissue pressure, so a seat compresses by load. */
-export const SURFACE_CLASS = extend(SURFACE_CLASS_1_0, {
+const SURFACE_CLASS_1_3 = extend(SURFACE_CLASS_1_0, {
   /** Foam: its thickness over the frame (m), IFD at 25 % (N, ASTM D3574 on the 323 cm² indenter), and the sag factor
    *  IFD65 / IFD25. */
   foam: optional(struct({ depth: contactLength, ifd25: fixed(0, 2000, 1, { off: "strict" }), sag: fixed(1, 8, 0.01, { off: "strict" }) })),
   /** Soft tissue / padding: the pressure (Pa) at which half of `compress` is taken up. */
   halfPressure: optional(fixed(0, 500000, 100, { off: "strict" })),
+});
+/** 1.4.0 (seated tissue rows): the fields of a class whose value is not yet verified against a cited source (amber). */
+export const SURFACE_CLASS = extend(SURFACE_CLASS_1_3, {
+  unverified: optional(array(string())),
 });
 
 /** The law patch as of keel/surface-classes 1.1.0. Later fields are extension groups (extend()), so a table that does
@@ -77,16 +81,21 @@ export const CONTACT_LAW_PATCH = extend(CONTACT_LAW_PATCH_1_2, {
 });
 
 /** A row of the class-pair table: unordered (a, b), class ids or globs ("fabric.*", "*"). */
-export const PAIR_RULE = struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), note: optional(string()) }, { open: true });
+const PAIR_RULE_1_1 = struct({ a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), note: optional(string()) }, { open: true });
+/** 1.5.0 (strands on layered clothing): a row's law fields whose value is not yet verified against a cited source. */
+export const PAIR_RULE = extend(PAIR_RULE_1_1, { unverified: optional(array(string())) });
 
-export const CLASS_TABLE = named("keel/surface-classes", struct({
+const classTable = (cls: AnyStruct, pair: AnyStruct = PAIR_RULE) => named("keel/surface-classes", struct({
   id: string(),
   version: string(),
-  classes: array(SURFACE_CLASS),
-  pairs: array(PAIR_RULE),
+  classes: array(cls),
+  pairs: array(pair),
   byMaterial: map(ref("mats"), ClassId),
   byRole: map(ref("roles"), ClassId),
 }, { open: true }), { doc: "The global surface classes and the class-pair contact law table." });
+export const CLASS_TABLE_1_3 = classTable(SURFACE_CLASS_1_3, PAIR_RULE_1_1);
+export const CLASS_TABLE_1_4 = classTable(SURFACE_CLASS, PAIR_RULE_1_1);
+export const CLASS_TABLE = classTable(SURFACE_CLASS);
 
 export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
 
@@ -97,7 +106,9 @@ export type ClassTableRecord = Infer<typeof CLASS_TABLE>;
  *   1.0.0 (P1)   laws without hold, rows without during
  *   1.1.0        + hold, + during (the bolster law)
  *   1.2.0        + behaviour, + tierTolerance (the collision contract)
- *   1.3.0        + class foam / halfPressure, + law ifdScale (P4 sit): CLASS_TABLE
+ *   1.3.0        + class foam / halfPressure, + law ifdScale (P4 sit)
+ *   1.4.0        + class unverified (seated tissue rows skin.glute / skin.thigh)
+ *   1.5.0        + row unverified (strands on layered clothing: the strand x fabric friction rows): CLASS_TABLE
  * Never edit these; add a layout instead.
  */
 const LAW_1_0 = struct({
@@ -117,7 +128,9 @@ export const CLASS_TABLE_LAYOUTS = [
   { version: "1.0.0", schema: CLASS_TABLE_1_0, law: [] as readonly string[], row: [] as readonly string[], cls: [] as readonly string[] },
   { version: "1.1.0", schema: CLASS_TABLE_1_1, law: ["hold"], row: ["during"], cls: [] },
   { version: "1.2.0", schema: CLASS_TABLE_1_2, law: ["behaviour", "tierTolerance"], row: [], cls: [] },
-  { version: "1.3.0", schema: CLASS_TABLE, law: ["ifdScale"], row: [], cls: ["foam", "halfPressure"] },
+  { version: "1.3.0", schema: CLASS_TABLE_1_3, law: ["ifdScale"], row: [], cls: ["foam", "halfPressure"] },
+  { version: "1.4.0", schema: CLASS_TABLE_1_4, law: [], row: [], cls: ["unverified"] },
+  { version: "1.5.0", schema: CLASS_TABLE, law: [], row: ["unverified"], cls: [] },
 ] as const;
 
 /* ------------------------------------------------------------------ object types: typed anchors, classed layers (P2) */
@@ -190,15 +203,34 @@ export const PROXY_SHAPE = union("kind", {
   footprint: struct({ bone: string(), polygon: array(tuple([contactCoord, contactCoord])) }),
   layer: struct({ layer: string() }),
 }, { capacity: 8 });
-export const COLLISION_PROXY = struct({
+const COLLISION_PROXY_1 = struct({
   id: string(), layer: string(), class: string(), shape: PROXY_SHAPE,
   covers: optional(array(string())), rigidGroup: optional(string()),
 });
-/** One object type's proxy chain (ContactType.collision): a proxy set per tier, and the hero proxies dropped coarser. */
-export const PROXY_CHAIN = named("keel/collision-proxies", struct({
-  hero: array(COLLISION_PROXY), mid: array(COLLISION_PROXY), far: array(COLLISION_PROXY),
+/** @2 (strands on layered clothing): a worn proxy's garment stack layer and the body regions it covers. */
+export const COLLISION_PROXY = struct({
+  id: string(), layer: string(), class: string(), shape: PROXY_SHAPE,
+  covers: optional(array(string())), rigidGroup: optional(string()),
+  garment: optional(struct({ layer: string(), regions: array(string()) })),
+});
+const proxyChain = (proxy: AnyStruct, stack: boolean) => named("keel/collision-proxies", struct({
+  hero: array(proxy), mid: array(proxy), far: array(proxy),
   dropped: optional(map(string(), string())),
+  ...(stack ? { stack: optional(array(string())) } : {}),
 }), { doc: "A type's collision proxies per tier (hero / mid / far) and the hero proxies dropped at coarser tiers." });
+/**
+ * One object type's proxy chain (ContactType.collision): a proxy set per tier, and the hero proxies dropped coarser.
+ * Layouts oldest first; a chain encodes in the oldest that holds it, so chains with no garment keep their @1 bytes
+ * (and every Hs / Hc built on them). Never edit a layout; add one.
+ *   @1  proxies (collision contract)
+ *   @2  + proxy garment { layer, regions }, + chain stack (the garment stack, lowest first; default GARMENT_LAYERS)
+ */
+export const PROXY_CHAIN_1 = proxyChain(COLLISION_PROXY_1, false);
+export const PROXY_CHAIN = proxyChain(COLLISION_PROXY, true);
+export const PROXY_CHAIN_LAYOUTS = [
+  { version: 1, schema: PROXY_CHAIN_1, fields: [] as readonly string[] },
+  { version: 2, schema: PROXY_CHAIN, fields: ["garment", "stack"] },
+] as const;
 
 /** A tier pin: named recipe data forcing, flooring or capping a tier. */
 export const TIER_PIN = struct({
@@ -217,13 +249,27 @@ export const CONTACT_OVERRIDE = struct({
   scope: union("kind", { type: struct({ type: string() }), combo: struct({ types: tuple([string(), string()]) }) }),
   a: string(), b: string(), law: CONTACT_LAW_PATCH, during: optional(array(string())), reason: string(),
 });
-/** What Hc hashes: the table, every object's instance hash, the overrides and the pins (file:line never). */
-export const CONTACT_WORLD = named("keel/contact-world", struct({
+/** A tuck (strands on layered clothing): strands that lie under a garment stack layer, at some or all regions. */
+export const CONTACT_TUCK = struct({ id: string(), strands: string(), under: string(), regions: optional(array(string())) });
+const contactWorld = (tucks: boolean) => named("keel/contact-world", struct({
   table: string(), tableHash: string(),
   objects: array(struct({ object: string(), hash: string(), proxies: optional(string()) })),
   overrides: array(CONTACT_OVERRIDE), pins: array(TIER_PIN),
   policy: struct({ heroPx: varuint(), midPx: varuint(), farPx: varuint(), lodToTier: array(COLLISION_TIER) }),
+  ...(tucks ? { tucks: optional(array(CONTACT_TUCK)) } : {}),
 }), { doc: "The compiled contact world's identity (Hc): table + instances + overrides + pins + tier policy." });
+/**
+ * What Hc hashes: the table, every object's instance hash, the overrides and the pins (file:line never). Layouts
+ * oldest first (a world with no tucks keeps its @1 Hc):
+ *   @1  table, objects, overrides, pins, policy
+ *   @2  + tucks (the recipe's hair.tuck, always active)
+ */
+export const CONTACT_WORLD_1 = contactWorld(false);
+export const CONTACT_WORLD = contactWorld(true);
+export const CONTACT_WORLD_LAYOUTS = [
+  { version: 1, schema: CONTACT_WORLD_1, fields: [] as readonly string[] },
+  { version: 2, schema: CONTACT_WORLD, fields: ["tucks"] },
+] as const;
 
 /** A signed length on the 0.1 mm grid (depths, gaps, limits), ±10 m. */
 export const collisionLength = fixed(-10, 10, 0.0001);
@@ -281,7 +327,7 @@ const sitLen = fixed(0, 3, 0.00001);
 const sitArea = fixed(0, 1, 0.000001);
 /** A sitting body: mass and the segment / patch geometry the sit solve reads (a bucket's or a person's). Hashed for the
  *  sit cache key. Lengths at 10 µm, areas at 1 mm², mass at 10 g. */
-export const SIT_BODY = named("keel/sit-body", struct({
+const sitBody = (tissue: boolean) => named("keel/sit-body", struct({
   id: string(), layer: string(), sex: enumOf(["female", "male"]),
   mass: fixed(0, 400, 0.01), massSource: string(),
   hipHalfWidth: sitLen,
@@ -291,4 +337,9 @@ export const SIT_BODY = named("keel/sit-body", struct({
   sacrum: struct({ above: sitLen, behind: sitLen, area: sitArea, class: string() }),
   trunk: struct({ length: sitLen, comAbove: sitLen, scapulaAt: fixed(0, 1, 0.001), scapulaBehind: sitLen, scapulaHalfWidth: sitLen, area: sitArea, class: string() }),
   segmentsSource: string(),
+  /** @2: the tissue class under each region's garment (skin.glute under the ischia, skin.thigh under the thighs). */
+  ...(tissue ? { tissue: struct({ ischial: string(), thigh: string(), sacrum: string(), trunk: string() }) } : {}),
 }, { open: true }), { doc: "A sitting body for the sit solve: mass, patches and segments." });
+/** keel/sit-body @1 (05aaf55d), frozen: a body with no per-region tissue classes keeps its hash. */
+export const SIT_BODY_1 = sitBody(false);
+export const SIT_BODY = sitBody(true);
