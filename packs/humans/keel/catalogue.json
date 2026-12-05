@@ -1,0 +1,68 @@
+{
+  "schema": "keel.character-catalogue-pack@1",
+  "pack": "packs/humans",
+  "owner": "packs/humans",
+  "version": "1.0.0",
+  "populations": [
+    {
+      "id": "human.female.adult",
+      "title": "Adult woman (ANSUR II female)",
+      "species": "human",
+      "sex": "female",
+      "age": "adult",
+      "size": "stature",
+      "segments": 22,
+      "hash": "389544306bbaf845",
+      "sources": [
+        "AN",
+        "DC",
+        "WHO",
+        "CDC",
+        "SN",
+        "FR"
+      ],
+      "recipe": "population/human-female-adult@1"
+    },
+    {
+      "id": "human.male.adult",
+      "title": "Adult man (ANSUR II male)",
+      "species": "human",
+      "sex": "male",
+      "age": "adult",
+      "size": "stature",
+      "segments": 22,
+      "hash": "faeb4a60cce5637a",
+      "sources": [
+        "AN",
+        "DC",
+        "WHO",
+        "CDC",
+        "SN",
+        "FR"
+      ],
+      "recipe": "population/human-male-adult@1"
+    },
+    {
+      "id": "human.any.child-6",
+      "title": "Child, 6 years (WHO 2007 / CDC 2000)",
+      "species": "human",
+      "sex": "any",
+      "age": "child-6",
+      "size": "stature",
+      "segments": 20,
+      "hash": "4aa1340730423cd2",
+      "sources": [
+        "AN",
+        "DC",
+        "WHO",
+        "CDC",
+        "SN",
+        "FR"
+      ],
+      "recipe": "population/human-any-child-6@1"
+    }
+  ],
+  "recipes": [],
+  "nodes": [],
+  "primitives": []
+}

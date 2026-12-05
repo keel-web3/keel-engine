@@ -12,3 +12,4 @@ export { default as collar } from "./attributes/collar.ts";
 export { default as saddlebag } from "./attributes/saddlebag.ts";
 export { animal } from "./species.ts";
 export type { AnimalOptions } from "./species.ts";
+export { ANIMALS_CATALOGUE, CAT_ADULT, CAT_KITTEN_12WK, CAT_POPULATIONS, CAT_SOURCES } from "./populations.ts";

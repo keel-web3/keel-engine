@@ -1,0 +1,39 @@
+{
+  "schema": "keel.character-catalogue-pack@1",
+  "pack": "packs/animals",
+  "owner": "packs/animals",
+  "version": "1.0.0",
+  "populations": [
+    {
+      "id": "cat.any.adult",
+      "title": "Domestic cat, adult",
+      "species": "cat",
+      "sex": "any",
+      "age": "adult",
+      "size": "withersHeight",
+      "segments": 12,
+      "hash": "fa6cba3082c9f31f",
+      "sources": [
+        "HH"
+      ],
+      "recipe": "population/cat-any-adult@1"
+    },
+    {
+      "id": "cat.any.kitten-12wk",
+      "title": "Domestic cat, kitten (12 weeks)",
+      "species": "cat",
+      "sex": "any",
+      "age": "kitten-12wk",
+      "size": "withersHeight",
+      "segments": 12,
+      "hash": "e5a4c346578be6e0",
+      "sources": [
+        "HH"
+      ],
+      "recipe": "population/cat-any-kitten-12wk@1"
+    }
+  ],
+  "recipes": [],
+  "nodes": [],
+  "primitives": []
+}
