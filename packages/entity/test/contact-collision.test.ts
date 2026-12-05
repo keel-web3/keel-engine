@@ -464,6 +464,8 @@ test("events: unverified class fields behind an obligation's bound (gapSource) t
   assert.deepEqual(r.events[0]!.unverifiedClass, [{ class: "skin.glute", field: "halfPressure" }, { class: "skin.thigh", field: "compress" }, { class: "skin.thigh", field: "halfPressure" }]);
   const back = decode(COLLISION_REPORT, encodeCollisionReport(r)) as unknown as { events: { unverifiedClass: unknown }[] };
   assert.deepEqual(back.events[0]!.unverifiedClass, r.events[0]!.unverifiedClass);
+  // Pinned: @5 bytes as shipped in 9407f15c.
+  assert.equal(r.hash, "72fcdee4c7c8eb77");
   assert.throws(() => collisionReport({ contactHash: "0123456789abcdef", take: "t", tiersRun: ["hero"], events: [{ ...sink, unverifiedClass: [] }] }), /distinct \{ class, field \}/);
   assert.throws(() => defineAction({ id: "a", obligations: [{ id: "o", a: "her/body:x", b: "s@sit.support", span: { during: ["seated"] }, gapSource: [{ class: "c", field: "f" }, { class: "c", field: "f" }] }] }), /gapSource/);
 });
