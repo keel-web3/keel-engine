@@ -348,3 +348,33 @@ test("an open panel's skin ends at its rim: just under the top edge and inboard,
   // Mid-panel, 2 cm behind the face: the full 2 cm.
   assert.ok(Math.abs(boundDistance(shell, .88, .25, 0) + .02) < 1e-3);
 });
+
+test("measured skins: a lone body panel has a 5 mm skin, a double wall its real gap, a closed slab its depth (capped)", () => {
+  // The outer sill skin at x .9 facing +x (Her x Wedge tick 340: calf 2 cm inboard, no inner wall within 25 cm).
+  const wall = (x: number, n: 1 | -1) => {
+    const t: number[] = [];
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) {
+      const z0 = -.5 + i * .1, z1 = z0 + .1, y0 = .10 + j * .05, y1 = y0 + .05;
+      t.push(x, y0, z0, x, y1, z0, x, y1, z1, x, y0, z0, x, y1, z1, x, y0, z1);
+    }
+    const o = new Array(t.length).fill(0); for (let i = 0; i < o.length; i += 3) o[i] = n;
+    return { t, o };
+  };
+  const outer = wall(.9, 1);
+  const lone = shellFromMesh(outer.t, { thickness: .03, outward: outer.o, measured: { floor: .005 } });
+  assert.ok(lone.faceThickness!.every(v => Math.abs(v - .005) < 1e-6));
+  assert.ok(boundDistance(lone, .88, .25, 0) > 0, "2 cm behind a lone skin is not inside it");
+  assert.ok(Math.abs(boundDistance(lone, .897, .25, 0) + .003) < 1e-3, "3 mm behind it is 3 mm in");
+  // Unmeasured, the same point reads the assumed 3 cm slab (the old reading).
+  assert.ok(Math.abs(boundDistance(shellFromMesh(outer.t, { thickness: .03, outward: outer.o }), .88, .25, 0) + .02) < 1e-3);
+  // A double wall: an inner face 1.5 cm inboard facing the cabin. Between the walls is inside, past the inner one is not.
+  const inner = wall(.885, -1);
+  const dbl = shellFromMesh([...outer.t, ...inner.t], { thickness: .03, outward: [...outer.o, ...inner.o], measured: { floor: .005 } });
+  assert.ok(dbl.faceThickness!.subarray(0, 120).every(v => Math.abs(v - .015) < 1e-4), `outer skin ${dbl.faceThickness![0]}`);
+  assert.ok(boundDistance(dbl, .894, .25, 0) < -.004, "inside the double wall");
+  assert.ok(boundDistance(dbl, .875, .25, 0) > 0, "inboard of the inner wall");
+  // A closed 10 cm slab keeps the 3 cm cap.
+  const slab = shellFromMesh([...outer.t, ...wall(.8, -1).t], { thickness: .03, outward: [...outer.o, ...wall(.8, -1).o], measured: {} });
+  assert.ok(slab.faceThickness!.subarray(0, 120).every(v => Math.abs(v - .03) < 1e-6));
+  assert.ok(Math.abs(boundDistance(slab, .88, .25, 0) + .02) < 1e-3);
+});

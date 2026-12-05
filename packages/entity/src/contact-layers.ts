@@ -75,6 +75,13 @@ export interface ShellBound {
    */
   rims?: Uint8Array;
   /**
+   * Per-triangle skin thickness (shellFromMesh `measured`): the distance behind the face to the first surface facing
+   * the other way (the panel's own back wall), at most `thickness`, at least the floor for a lone skin. Without it every
+   * face has `thickness` of solid behind it, which a single-sided body panel does not (a calf 2 cm inboard of a sill's
+   * outer skin, with no inner wall, read 2 cm "in").
+   */
+  faceThickness?: Float32Array;
+  /**
    * Layer id per triangle (shellFromMesh `groups`): each layer (a garment, the skin under it) decides inside from its
    * own nearest face, and the point is inside if any layer says so. One nearest face over all layers misses a point
    * between a jacket and the shirt under it (nearest = the shirt's outside).
@@ -280,7 +287,7 @@ export function meshRims(triangles: ArrayLike<number>): Uint8Array {
   return out;
 }
 
-export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims = "outside", groups, confirm }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside" | "face-sign"; groups?: readonly number[]; confirm?: { axis: readonly V3[] } } = {}): ShellBound {
+export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, cell = .04, reach: reachIn, outward, openRims = "outside", groups, confirm, measured }: { thickness?: number; cell?: number; reach?: number; outward?: ArrayLike<number>; openRims?: "outside" | "face-sign"; groups?: readonly number[]; confirm?: { axis: readonly V3[] }; measured?: { floor?: number; search?: number } } = {}): ShellBound {
   // The detector's grid cells are 1 cm by default (diagonal 1.7 cm): index far enough that a skipped cell is provably clear.
   const reach = Math.max(reachIn ?? thickness + .025, thickness);
   const count = Math.floor(triangles.length / 9);
@@ -327,7 +334,56 @@ export function shellFromMesh(triangles: ArrayLike<number>, { thickness = .03, c
     shell.layer = layer; shell.layers = groups.length;
   }
   if (confirm && confirm.axis.length) shell.confirm = { axis: confirm.axis, stamp: new Uint32Array(count), mark: 0 };
+  if (measured) shell.faceThickness = measureFaceThickness(shell, Math.min(measured.floor ?? .005, thickness), Math.max(thickness, measured.search ?? .25));
   return shell;
+}
+
+/**
+ * Each face's skin: from its centroid straight back (against its outward normal) to the first face that points the other
+ * way (a double wall's inner face, a closed part's far side), within `search`, clamped to [floor, thickness]; nothing
+ * behind it within `search`: a lone skin, `floor`. Several samples per face
+ * (centroid and the three corner-centroid midpoints): the thinnest wins, so a back wall under part of a large face counts.
+ */
+function measureFaceThickness(b: ShellBound, floor: number, search: number): Float32Array {
+  const T = b.triangles, N = b.normals, count = T.length / 9, out = new Float32Array(count);
+  const seen = new Uint32Array(count); let mark = 0;
+  const step = b.cell / 2;
+  for (let t = 0; t < count; t++) {
+    const o = t * 9, nx = N[t * 3]!, ny = N[t * 3 + 1]!, nz = N[t * 3 + 2]!;
+    const gx = (T[o]! + T[o + 3]! + T[o + 6]!) / 3, gy = (T[o + 1]! + T[o + 4]! + T[o + 7]!) / 3, gz = (T[o + 2]! + T[o + 5]! + T[o + 8]!) / 3;
+    let thin = search, hit = false;
+    for (let s = 0; s < 4; s++) {
+      const ox = s ? (gx + T[o + (s - 1) * 3]!) / 2 : gx, oy = s ? (gy + T[o + (s - 1) * 3 + 1]!) / 2 : gy, oz = s ? (gz + T[o + (s - 1) * 3 + 2]!) / 2 : gz;
+      mark++;
+      for (let d = 0; d <= thin + step; d += step) {
+        const px = ox - nx * d, py = oy - ny * d, pz = oz - nz * d;
+        const cx = Math.floor((px - b.origin[0]) / b.cell), cy = Math.floor((py - b.origin[1]) / b.cell), cz = Math.floor((pz - b.origin[2]) / b.cell);
+        if (cx < 0 || cy < 0 || cz < 0 || cx >= b.dims[0] || cy >= b.dims[1] || cz >= b.dims[2]) continue;
+        const list = b.cells.get(cx + b.dims[0] * (cy + b.dims[1] * cz)); if (!list) continue;
+        for (let k = 0; k < list.length; k++) {
+          const u = list[k]!; if (u === t || seen[u] === mark) continue; seen[u] = mark;
+          if (N[u * 3]! * nx + N[u * 3 + 1]! * ny + N[u * 3 + 2]! * nz >= 0) continue;   // not facing back toward this face
+          const h = rayTriangle(ox, oy, oz, -nx, -ny, -nz, T, u * 9);
+          if (h > 1e-6 && h <= thin) { thin = h; hit = true; }
+        }
+      }
+    }
+    // (a back wall within `search` (25 cm): the gap, capped at `thickness`; none: a lone skin, the floor)
+    out[t] = hit ? Math.min(b.thickness, Math.max(floor, thin)) : floor;
+  }
+  return out;
+}
+/** Möller–Trumbore: distance along the ray to triangle o, or Infinity. */
+function rayTriangle(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, T: Float32Array, o: number): number {
+  const ax = T[o]!, ay = T[o + 1]!, az = T[o + 2]!;
+  const e1x = T[o + 3]! - ax, e1y = T[o + 4]! - ay, e1z = T[o + 5]! - az, e2x = T[o + 6]! - ax, e2y = T[o + 7]! - ay, e2z = T[o + 8]! - az;
+  const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+  if (Math.abs(det) < 1e-12) return Infinity;
+  const inv = 1 / det, sx = ox - ax, sy = oy - ay, sz = oz - az, u = (sx * px + sy * py + sz * pz) * inv;
+  if (u < 0 || u > 1) return Infinity;
+  const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) * inv;
+  if (v < 0 || u + v > 1) return Infinity;
+  return (e2x * qx + e2y * qy + e2z * qz) * inv;
 }
 
 /** Closest point on triangle abc to p (Ericson). Writes into out. */
@@ -401,7 +457,7 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
       if (cx < 0 || cy < 0 || cz < 0 || cx >= b.dims[0] || cy >= b.dims[1] || cz >= b.dims[2]) return b.reach;
       const list = b.cells.get(cx + b.dims[0] * (cy + b.dims[1] * cz));
       if (!list) return b.reach;
-      let best = Infinity, sign = 1;
+      let best = Infinity, sign = 1, bestT = -1;
       const L = b.layer && b.layers ? b.layers : 0;
       const lBest = L ? (layerBest.length >= L ? layerBest : (layerBest = new Float64Array(L * 2))) : undefined;
       const lSign = L ? (layerSign.length >= L ? layerSign : (layerSign = new Int8Array(L * 2))) : undefined;
@@ -416,7 +472,7 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         // about a point beyond the rim, so it is outside.
         const onRim = b.rims !== undefined && feature >= 0 && (b.rims[t]! & (1 << feature)) !== 0;
         const s = onRim ? 1 : dx * b.normals[t * 3]! + dy * b.normals[t * 3 + 1]! + dz * b.normals[t * 3 + 2]!;
-        if (d < best - 1e-7 || (Math.abs(d - best) <= 1e-7 && s < 0)) { best = d; sign = s < 0 ? -1 : 1; foot[0] = scratch[0]!; foot[1] = scratch[1]!; foot[2] = scratch[2]!; }
+        if (d < best - 1e-7 || (Math.abs(d - best) <= 1e-7 && s < 0)) { best = d; sign = s < 0 ? -1 : 1; bestT = t; foot[0] = scratch[0]!; foot[1] = scratch[1]!; foot[2] = scratch[2]!; }
         if (lBest) { const g = b.layer![t]!; if (d < lBest[g]! - 1e-7 || (Math.abs(d - lBest[g]!) <= 1e-7 && s < 0)) { lBest[g] = d; lSign![g] = s < 0 ? -1 : 1; } }
       }
       if (lBest) {
@@ -426,7 +482,7 @@ export function boundDistance(b: ContactBound, x: number, y: number, z: number):
         if (deep >= 0) return -deep;
         return Math.min(best, b.reach);
       }
-      if (sign < 0 && best <= b.thickness && (!b.confirm || parityInside(b, x, y, z, -1))) {
+      if (sign < 0 && best <= (b.faceThickness && bestT >= 0 ? b.faceThickness[bestT]! : b.thickness) && (!b.confirm || parityInside(b, x, y, z, -1))) {
         // An open panel's skin is a slab behind the face that ends at the panel's rim: the way out may be sideways past
         // the rim (a sole 4 mm under a sill's top edge, 3 cm inboard of the outer panel, is 4 mm in, not 3 cm).
         if (b.rims) { const r = rimDistance(b, list, foot); if (r < best) return -Math.max(r, 1e-4); }
