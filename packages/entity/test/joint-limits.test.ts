@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POLE_FIELD, anatomicalPole, bodyCores, carriedPole, clearPoint, inflateCapsules, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
+  boneLengthFinding, checkBoneLengths, POLE_FIELD, anatomicalPole, bodyCores, carriedPole, clearPoint, inflateCapsules, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
   romFor, shoulderMaxElevation, solveLimb, spansOf,
 } from "../src/joint-limits.ts";
 import type { BodyAxes, PoseIn, V3 } from "../src/joint-limits.ts";
@@ -222,4 +222,16 @@ test("planLimbPath endsTouch: a hand that ends on the hip isn't routed round it 
   assert.ok(touch.clearance > strict.clearance, `${touch.clearance} vs ${strict.clearance}`);
   assert.ok(touch.keys.length <= strict.keys.length, "no extra via for a contact end");
   near(Math.hypot(...touch.at(1).map((x, k) => x - hip[k]!)), 0, 0.02, "ends at the hip");
+});
+
+test("bone lengths: held to the record within 0.5 mm absolute (a 6 mm stretch is red; the fraction rule let it through)", () => {
+  assert.equal(boneLengthFinding("leg.left.thigh", 0.4204, 0.42), undefined);
+  const f = boneLengthFinding("leg.left.thigh", 0.426, 0.42)!;
+  assert.ok(f && f.kind === "stretch" && f.severity === "red" && Math.abs(f.value - 6) < 1e-6, JSON.stringify(f));
+  const hip: V3 = [0.09, 0.9, 0], knee: V3 = [0.09, 0.9 - 0.426, 0], ankle: V3 = [0.09, 0.9 - 0.426 - 0.4, 0];
+  const pose: PoseIn = { pelvis: AX, legs: { left: { hip, knee, ankle } } };
+  const rec = { "leg.left.thigh": 0.42, "leg.left.shin": 0.4 };
+  assert.deepEqual(checkBoneLengths(pose, rec).map((x) => x.joint), ["leg.left.thigh"]);
+  const mon = createLimbMonitor({ rom: romFor({}), fps: 60, boneLengths: rec });
+  assert.ok(mon.push(0, pose).some((e) => e.kind === "stretch" && e.joint === "leg.left.thigh"));
 });
