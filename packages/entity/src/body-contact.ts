@@ -23,6 +23,7 @@
 // Body part names (labels you give the posed vertices): `<body>.head|neck|torso|pelvis`, `<body>.shoulder.<side>`,
 // `<body>.upperarm.<side>`, `<body>.forearm.<side>`, `<body>.hand.<side>`, `<body>.thigh.<side>`, `<body>.calf.<side>`,
 // `<body>.foot.<side>`, `<body>.sole.<side>`; side = left|right. Default body prefix "driver".
+import { dhypot } from "@keel-engine/core";
 import {
   meshTriangles, parseContactRule, shellFromMesh, sphereBound, surfaceHeight, topSurfaceFromMesh,
   type ContactBound, type ContactObject, type ContactRule, type ShellBound, type V3,
@@ -150,7 +151,7 @@ export function outwardByWinding(triangles: ArrayLike<number>, axis: readonly V3
       const e1: V3 = [T[o + 3]! - T[o]!, T[o + 4]! - T[o + 1]!, T[o + 5]! - T[o + 2]!], e2: V3 = [T[o + 6]! - T[o]!, T[o + 7]! - T[o + 1]!, T[o + 8]! - T[o + 2]!];
       const n: V3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
       for (let k = 0; k < 3; k++) { out[o + k * 3] = n[0]; out[o + k * 3 + 1] = n[1]; out[o + k * 3 + 2] = n[2]; }
-      const a: V3 = [ax[o]! + ax[o + 3]! + ax[o + 6]!, ax[o + 1]! + ax[o + 4]! + ax[o + 7]!, ax[o + 2]! + ax[o + 5]! + ax[o + 8]!], la = Math.hypot(...a) || 1;
+      const a: V3 = [ax[o]! + ax[o + 3]! + ax[o + 6]!, ax[o + 1]! + ax[o + 4]! + ax[o + 7]!, ax[o + 2]! + ax[o + 5]! + ax[o + 8]!], la = dhypot(...a) || 1;
       vote += (n[0] * a[0] + n[1] * a[1] + n[2] * a[2]) / la;
     }
     if (vote < 0) for (let i = t0 * 9; i < t1 * 9; i++) out[i] = -out[i]!;
@@ -209,7 +210,7 @@ export function selfContactBounds(p: PosedSelf): Record<string, ContactBound> {
   if (p.neck) out["self.neck"] = sphereBound(p.neck, p.neckRadius ?? .09);
   const L = p.hips?.left, R = p.hips?.right;
   if (L && R) {
-    const w = Math.hypot(L[0] - R[0], L[1] - R[1], L[2] - R[2]);
+    const w = dhypot(L[0] - R[0], L[1] - R[1], L[2] - R[2]);
     out["self.crotch"] = sphereBound([(L[0] + R[0]) / 2, (L[1] + R[1]) / 2 - .05, (L[2] + R[2]) / 2], p.crotchRadius ?? Math.max(.06, w * .5));
   }
   return out;
@@ -250,7 +251,7 @@ export function seatFromTriangles(triangles: ArrayLike<number>, s: SeatSelection
     const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, mz = (az + bz + cz) / 3;
     const ux = bx - ax, uy = by - ay, uz = bz - az, wx = cx - ax, wy = cy - ay, wz = cz - az;
     const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
-    const topFacing = Math.abs(ny) >= .5 * Math.hypot(nx, ny, nz);
+    const topFacing = Math.abs(ny) >= .5 * dhypot(nx, ny, nz);
     const inUpholstery = Math.abs(mx - s.seatX) < hw && Math.abs(mz - s.cushionZ) < hd && my > y0 && my < y1;
     if (inUpholstery && topFacing) { for (let k = 0; k < 9; k++) up.push(triangles[t + k]!); continue; }
     const behind = (s.cushionZ - mz) * fwd;

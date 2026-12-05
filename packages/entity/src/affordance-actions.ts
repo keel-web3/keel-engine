@@ -28,6 +28,8 @@
 //   const r = actionResidual("grip", socket, override, { palm, tips }, surface);  // after posing
 //   if (!r.ok) console.log(r.line);
 
+import { dacos, dcos, dexp, dhypot, dsin } from "@keel-engine/core";
+
 export type V3 = readonly [number, number, number];
 /** A socket frame: origin and its axes (columns x, y, z) in the same space as the posed body. */
 export interface ActionFrame { readonly p: V3; readonly x: V3; readonly y: V3; readonly z: V3 }
@@ -114,9 +116,9 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const scl = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const norm = (a: V3): V3 => { const l = dhypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const rot = (v: V3, k: V3, a: number): V3 => {
-  const c = Math.cos(a), s = Math.sin(a), d = dot(k, v);
+  const c = dcos(a), s = dsin(a), d = dot(k, v);
   return add(add(scl(v, c), scl(cross(k, v), s)), scl(k, d * (1 - c)));
 };
 const r3 = (v: V3) => `[${v.map(n => n.toFixed(3)).join(", ")}]`;
@@ -215,9 +217,9 @@ export function trigger(action: string, { side = "right", socket, override = {},
       const held = phase === "hold" ? (u - timing.contact) / Math.max(1e-6, timing.release - timing.contact) : -1;
       const tapAt = (h: number, offset = 0) => {
         if (h < 0) return 0;
-        if (!def.cadence) return Math.exp(-(((h - .5) / .16) ** 2));
+        if (!def.cadence) { const q = (h - .5) / .16; return dexp(-(q * q)); }
         const x = (h * (timing.release - timing.contact) * timing.duration * def.cadence + offset) % 1;
-        return x < .5 ? Math.sin(x * 2 * Math.PI) : 0;
+        return x < .5 ? dsin(x * 2 * Math.PI) : 0;
       };
       const dip = (f: ActionFrame, tap: number, along = 0): ActionFrame => ({ ...f, p: add(add(f.p, scl(f.x, along)), scl(f.y, -tap * def.travel!)) });
       if (side === "both") {
@@ -263,8 +265,8 @@ export function actionResidual(action: string, socket: ActionSocket, override: A
   const def = actionDef(action);
   const target = actionTarget(action, socket, override);
   const off = toFrame(target, posed.palm.p);
-  const frameOff = Math.hypot(off[0], off[1], off[2]);
-  const angleOff = "y" in posed.palm ? Math.acos(Math.max(-1, Math.min(1, dot(norm(posed.palm.y), target.y)))) : NaN;
+  const frameOff = dhypot(off[0], off[1], off[2]);
+  const angleOff = "y" in posed.palm ? dacos(Math.max(-1, Math.min(1, dot(norm(posed.palm.y), target.y)))) : NaN;
   let penetration = 0, gap = 0;
   const distances = posed.tipDistances ?? (surface && posed.tips ? posed.tips.map(surface) : []);
   for (const d of distances) {

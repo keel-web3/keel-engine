@@ -22,6 +22,8 @@
 //   seatMesh.position.set(...seatOffset(WEDGE_SEAT, fit.setting));   // the seat visibly moves to the setting
 //   driver.seatAt(fit.hpoint, fit.setting.recline);                    // the body sits on the solved H-point
 
+import { dcos, dhypot, dsin } from "@keel-engine/core";
+
 export type V3 = readonly [number, number, number];
 
 /** One adjustment's travel. step: the search grid (defaults per adjustment). preferred: where to rest when free. */
@@ -169,14 +171,15 @@ const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const scl = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const sq = (x: number) => x * x;
+const len = (a: V3) => dhypot(a[0], a[1], a[2]);
 const norm = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
 const deg = (r: number) => `${(r * 180 / Math.PI).toFixed(0)} deg`;
 /** Rotate v about unit axis k by a (Rodrigues). */
 function rot(v: V3, k: V3, a: number): V3 {
-  const c = Math.cos(a), s = Math.sin(a), kv = cross(k, v), kd = dot(k, v) * (1 - c);
+  const c = dcos(a), s = dsin(a), kv = cross(k, v), kd = dot(k, v) * (1 - c);
   return [v[0] * c + kv[0] * s + k[0] * kd, v[1] * c + kv[1] * s + k[1] * kd, v[2] * c + kv[2] * s + k[2] * kd];
 }
 function steps(r: SeatRange | undefined, step: number): number[] {
@@ -197,8 +200,8 @@ export function kneeOf(hip: V3, ankle: V3, a: number, b: number, pole: V3): V3 {
 /** Distance from p to the rim circle (centre c, unit axes x, y, radius r). */
 function rimDistance(p: V3, w: SeatWheel): number {
   const d = sub(p, w.centre), px = dot(d, w.axisX), py = dot(d, w.axisY), pn = dot(d, w.normal);
-  const rr = Math.hypot(px, py);
-  return Math.hypot(rr - w.radius, pn);
+  const rr = dhypot(px, py);
+  return dhypot(rr - w.radius, pn);
 }
 
 /** The wheel at a tilt and reach. */
@@ -224,7 +227,7 @@ interface Eval { setting: SeatSetting; residuals: FitResidual[]; parts: Omit<Sea
 
 function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: SeatSetting): Eval {
   const hp = add(seat.hpoint, seatOffset(seat, s));
-  const spine: V3 = [0, Math.cos(s.recline), -Math.sin(s.recline)];
+  const spine: V3 = [0, dcos(s.recline), -dsin(s.recline)];
   const wheel = wheelAt(seat.wheel, s.wheelTilt, s.wheelReach);
   const L = body.thigh + body.shin;
   // which side is the pedal leg: the heel point's side of the seat's centre
@@ -240,13 +243,13 @@ function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: Sea
   const shoulders: [V3, V3] = [1, -1].map(k => add(add(hp, scl(spine, body.shoulder)), [k * body.shoulderHalfWidth, 0, 0])) as [V3, V3];
   // ten and two: 60 deg either side of 12 o'clock (the left hand on the +x side: the driver's left is +x here only if
   // the seat's x grows to the left; the reach is symmetric so the pairing is by side, nearest shoulder)
-  const g = (k: number) => add(wheel.centre, add(scl(wheel.axisY, wheel.radius * Math.cos(Math.PI / 3)), scl(wheel.axisX, k * wheel.radius * Math.sin(Math.PI / 3))));
+  const g = (k: number) => add(wheel.centre, add(scl(wheel.axisY, wheel.radius * dcos(Math.PI / 3)), scl(wheel.axisX, k * wheel.radius * dsin(Math.PI / 3))));
   const grips: [V3, V3] = [g(1), g(-1)];
   const arm = body.upperArm + body.forearm;
   const armReach = [len(sub(grips[0], shoulders[0])) / arm, len(sub(grips[1], shoulders[1])) / arm];
   // the neck and head stay nearer upright than the back (the eyes on the road): above the shoulders they lean back by
   // headLean of the recline
-  const neckBase = add(hp, scl(spine, body.shoulder)), hr = s.recline * (seat.headLean ?? 0.35), head: V3 = [0, Math.cos(hr), -Math.sin(hr)];
+  const neckBase = add(hp, scl(spine, body.shoulder)), hr = s.recline * (seat.headLean ?? 0.35), head: V3 = [0, dcos(hr), -dsin(hr)];
   const eye = add(neckBase, scl(head, body.eye - body.shoulder)), crown = add(neckBase, scl(head, body.crown - body.shoulder));
   const rimTop = add(wheel.centre, scl(wheel.axisY, wheel.radius));
   const kneeGap = Math.min(rimDistance(pedal.knee, wheel), rimDistance(rest.knee, wheel)) - body.kneeRadius;
@@ -267,12 +270,13 @@ function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: Sea
   put("sightline", eye[1] - rimTop[1] - lim.sightline, eye[1] - rimTop[1] < lim.sightline ? `eyes ${cm(lim.sightline - (eye[1] - rimTop[1]))} short of seeing over the rim` : `eyes ${cm(eye[1] - rimTop[1])} over the rim`);
   put("headroom", roof - crown[1] - lim.headroom, roof - crown[1] < lim.headroom ? `crown ${cm(lim.headroom - (roof - crown[1]))} into the ${cm(lim.headroom)} clearance under the roof` : `crown ${cm(roof - crown[1])} under the roof`);
 
-  const fail = R.reduce((f, r) => f + Math.max(0, -r.margin) ** 2, 0);
+  // (x * x, not x ** 2: one exact multiply on every engine; ** is a pow call.)
+  const fail = R.reduce((f, r) => f + sq(Math.max(0, -r.margin)), 0);
   // preferences when free: legs and arms at their comfortable middle, the recline where the seat likes it, near neutral
-  const pref = (r: SeatRange | undefined, v: number) => r?.preferred === undefined ? 0 : (v - r.preferred) ** 2;
+  const pref = (r: SeatRange | undefined, v: number) => r?.preferred === undefined ? 0 : sq(v - r.preferred);
   const legMid = 0.88, armMid = 0.76;
-  const cost = (pedal.reach - legMid) ** 2 + 0.3 * (rest.reach - legMid) ** 2 + ((armReach[0]! + armReach[1]!) / 2 - armMid) ** 2
-    + 0.5 * pref(seat.recline, s.recline) + 0.02 * (s.fore ** 2 + s.height ** 2) + 0.01 * (s.wheelTilt ** 2 + s.wheelReach ** 2);
+  const cost = sq(pedal.reach - legMid) + 0.3 * sq(rest.reach - legMid) + sq((armReach[0]! + armReach[1]!) / 2 - armMid)
+    + 0.5 * pref(seat.recline, s.recline) + 0.02 * (sq(s.fore) + sq(s.height)) + 0.01 * (sq(s.wheelTilt) + sq(s.wheelReach));
   return { setting: s, residuals: R, fail, cost, parts: { hpoint: hp, spine, legs: { pedal, rest }, shoulders, grips, eye, crown, wheel } };
 }
 

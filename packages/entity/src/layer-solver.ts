@@ -21,6 +21,8 @@
 //   each frame: const out = solver.step(frame, body, [placeBoundarySet(car, car.cabin.matrixWorld)]);
 //               apply out.joints to the skeleton; out.corrections -> the log; solver.report() -> red spans.
 
+import { dhypot } from "@keel-engine/core";
+
 export type V3 = readonly [number, number, number];
 type M3 = [number, number, number];
 
@@ -37,7 +39,7 @@ const sub = (a: V3, b: V3): M3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): M3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a: V3, s: number): M3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const len = (a: V3) => dhypot(a[0], a[1], a[2]);
 const norm = (a: V3): M3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const lerp = (a: V3, b: V3, t: number): M3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const cross = (a: V3, b: V3): M3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -54,7 +56,7 @@ export function sdf(p: Prim, q: V3): number {
     case "box": {
       const d = sub(q, p.center), r = p.round ?? 0;
       const lx = Math.abs(dot(d, p.axes[0])) - (p.half[0] - r), ly = Math.abs(dot(d, p.axes[1])) - (p.half[1] - r), lz = Math.abs(dot(d, p.axes[2])) - (p.half[2] - r);
-      const out = Math.hypot(Math.max(lx, 0), Math.max(ly, 0), Math.max(lz, 0));
+      const out = dhypot(Math.max(lx, 0), Math.max(ly, 0), Math.max(lz, 0));
       return out + Math.min(Math.max(lx, ly, lz), 0) - r;
     }
   }
@@ -271,17 +273,31 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
   const closed: CorrectionSpan[] = [];
   const log: Correction[] = [];
 
-  function pairsFor(body: Body, layers: readonly PlacedLayer[]) {
-    const out: { proxy: string; layer: string; prim?: Prim; selfProxy?: string; allowance: number; skin: number }[] = [];
+  // The pair list depends only on the body's proxy/strand ids and the placed layers' ids and allowances, not on the
+  // pose or the placement: it is built once per such key and reused (no glob matching per frame). Each frame only
+  // re-attaches the layers' placed primitives by index.
+  type PairSpec = { proxy: string; layer: string; layerIndex: number; selfProxy?: string; allowance: number; skin: number };
+  let pairKey = "", pairSpecs: PairSpec[] = [];
+  function pairSpecsFor(body: Body, layers: readonly PlacedLayer[]): PairSpec[] {
     const proxyIds = [...body.proxies.map(p => p.id), ...Object.keys(body.strands ?? {}).map(id => id)];
+    const key = proxyIds.join(",") + "\n" + body.proxies.map(p => p.id).join(",") + "\n" + layers.map(l => `${l.id}@${l.allowance}`).join(",");
+    if (key === pairKey) return pairSpecs;
+    const out: PairSpec[] = [];
     for (const r of rules) for (const id of proxyIds) {
       if (!r.proxyRe.some(re => re.test(id))) continue;
-      if (r.selfLayer) { for (const p of body.proxies) if (p.id !== id && r.selfLayer.test(p.id)) out.push({ proxy: id, layer: `self:${p.id}`, selfProxy: p.id, allowance: r.allowance ?? 0, skin: r.skin ?? skin }); continue; }
-      for (const l of layers) if (r.layerRe.test(l.id)) out.push({ proxy: id, layer: l.id, prim: l.prim, allowance: r.allowance ?? l.allowance, skin: r.skin ?? skin });
+      if (r.selfLayer) { for (const p of body.proxies) if (p.id !== id && r.selfLayer.test(p.id)) out.push({ proxy: id, layer: `self:${p.id}`, layerIndex: -1, selfProxy: p.id, allowance: r.allowance ?? 0, skin: r.skin ?? skin }); continue; }
+      layers.forEach((l, i) => { if (r.layerRe.test(l.id)) out.push({ proxy: id, layer: l.id, layerIndex: i, allowance: r.allowance ?? l.allowance, skin: r.skin ?? skin }); });
     }
     // One entry per (proxy, layer): the first rule wins.
     const seen = new Set<string>();
-    return out.filter(p => { const k = p.proxy + "|" + p.layer; if (seen.has(k)) return false; seen.add(k); return true; });
+    pairSpecs = out.filter(p => { const k = p.proxy + "|" + p.layer; if (seen.has(k)) return false; seen.add(k); return true; });
+    pairKey = key;
+    return pairSpecs;
+  }
+  function pairsFor(body: Body, layers: readonly PlacedLayer[]) {
+    return pairSpecsFor(body, layers).map(p => p.layerIndex < 0
+      ? { proxy: p.proxy, layer: p.layer, selfProxy: p.selfProxy, allowance: p.allowance, skin: p.skin } as { proxy: string; layer: string; prim?: Prim; selfProxy?: string; allowance: number; skin: number }
+      : { proxy: p.proxy, layer: p.layer, prim: layers[p.layerIndex]!.prim, allowance: p.allowance, skin: p.skin });
   }
 
   /** Overlaps of every pair on a pose (joints + strand points). */
@@ -441,6 +457,6 @@ export function createLayerSolver(o: LayerSolverOptions = {}) {
     log,
     /** Closed and open correction spans, judged: red = an authoring defect the gate reports. */
     report(): CorrectionSpan[] { return [...closed, ...[...spans.values()].map(judge)].sort((a, b) => b.maxRaw - a.maxRaw); },
-    reset() { applied = new Map(); spans.clear(); closed.length = 0; log.length = 0; },
+    reset() { applied = new Map(); spans.clear(); closed.length = 0; log.length = 0; pairKey = ""; pairSpecs = []; },
   };
 }
