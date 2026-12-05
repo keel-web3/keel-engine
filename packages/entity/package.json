@@ -30,7 +30,8 @@
     "./contact/classes": "./src/contact/classes.ts",
     "./contact/table": "./src/contact/table.ts",
     "./contact/types": "./src/contact/types.ts",
-    "./contact/collision": "./src/contact/collision.ts"
+    "./contact/collision": "./src/contact/collision.ts",
+    "./contact/sit": "./src/contact/sit.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
