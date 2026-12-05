@@ -11,8 +11,8 @@
       "sex": "female",
       "age": "adult",
       "size": "stature",
-      "segments": 29,
-      "hash": "145afc3df20c8b03",
+      "segments": 30,
+      "hash": "1eb54046f6c7cb68",
       "sources": [
         "AN",
         "DC",
@@ -30,8 +30,8 @@
       "sex": "male",
       "age": "adult",
       "size": "stature",
-      "segments": 29,
-      "hash": "fa9f979696458610",
+      "segments": 30,
+      "hash": "4851c033aca8629a",
       "sources": [
         "AN",
         "DC",
@@ -49,8 +49,8 @@
       "sex": "any",
       "age": "child-6",
       "size": "stature",
-      "segments": 20,
-      "hash": "35a5972b6b344a15",
+      "segments": 21,
+      "hash": "757e51dc80025c27",
       "sources": [
         "AN",
         "DC",
