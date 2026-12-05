@@ -110,7 +110,8 @@ test("mass sweep 45-130 kg on a cushion: sink monotone; past the allowance amber
     assert.equal(oc.kind, "over-compression");
     assert.ok(Math.abs(oc.value - c) < 1e-5, "the residual reads the solved sink (not clamped to the allowance)");
     if (c <= oc.limit + 1e-9) assert.equal(oc.severity, "green");
-    else { assert.equal(oc.severity, "amber"); assert.equal(oc.event, "awaiting-dent"); assert.equal(oc.ok, true); sawAmber = true; }
+    else { assert.equal(oc.severity, "amber"); assert.equal(oc.event, "awaiting-dent"); assert.equal(oc.target, "cushion"); assert.equal(oc.ok, true); sawAmber = true; }
+    for (const p of r.patches.filter(q => q.compression > 0)) assert.ok(Math.abs(p.foam + p.tissue - p.compression) < 1e-12 && p.foam > 0 && p.tissue > 0, p.id);
     assert.equal(res(r, "sit.ischia").ok, true, "rests, never floats");
   }
   assert.ok(sawAmber, "realistic foam sink passes the 10 mm allowance: amber until the dent is live");
@@ -125,11 +126,21 @@ test("a firm bench at her knee height: rests, thighs flat and squared, heels on 
   assert.ok(r.balance < 1e-9);
   for (const id of ["sit.ischia", "sit.thigh-underside", "thigh.cushion.l", "thigh.pelvis.l", "heel-reach.l", "heel-reach.r", "stable"]) assert.equal(res(r, id).ok, true, `${id}: ${res(r, id).note}`);
   assert.ok(Math.abs(r.loads.seat + r.loads.feet - r.loads.weight) / r.loads.weight < 1e-6);
-  // A rigid support has no dent: the body's own tissue sink (2.5 mm) past the derived 1 mm allowance stays red.
+  // A rigid support has no dent; the flesh flattens (ruling 2026-12-05): the body's own tissue sink (2.5 mm) past the
+  // derived 1 mm allowance is awaiting-dent with target body, until the anatomy corrective reads patches[].tissue.
   const c = res(r, "sit.ischia.compression");
-  assert.equal(c.ok, false);
-  assert.equal(c.severity, "red");
+  assert.equal(c.severity, "amber");
+  assert.equal(c.event, "awaiting-dent");
+  assert.equal(c.target, "body");
+  for (const p of r.patches.filter(q => q.on === "support" && q.compression > 0)) {
+    assert.equal(p.foam, 0, `${p.id}: no foam on a rigid support`);
+    assert.ok(Math.abs(p.tissue - p.compression) < 1e-12, `${p.id}: all of it is tissue`);
+  }
   assert.equal(sitDent(r, her()).patches.length, 0, "no dent on a rigid support");
+  assert.equal(res(sitSolve(flat("surface", .40), her(), { bodyFlatten: "live" }), "sit.ischia.compression").severity, "green");
+  // The checker's band: the solved tissue compression as the obligation's lower bound.
+  const isch = r.contract.obligations.find(o => o.id === "sit.ischia")!;
+  assert.ok(isch.gap && -isch.gap[0]! >= c.value - 1e-9);
   assert.ok(c.value > .002 && c.value < .003, `${c.value}`);
 });
 
@@ -209,6 +220,9 @@ test("S4-pre cushion dent: under each soft patch the dented support meets the bo
   // A vertex far below the surface (the seat pan) is untouched.
   assert.equal(dent.depthAt([isch.centre[0], isch.centre[1] - .2, isch.centre[2]]), 0);
   assert.equal(dent.hash, sitDent(sitSolve(car, body), body).hash);
+  // Once the body's flattening corrective draws patches[].tissue, the dent draws only the foam's share.
+  const split = sitDent(r, body, { bodyFlatten: "live" });
+  for (const p of soft) assert.ok(Math.abs(split.patches.find(q => q.id === p.id)!.depth - p.foam) < 1e-12, p.id);
   void side;
 });
 
