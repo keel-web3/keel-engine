@@ -1,0 +1,97 @@
+// Watches: seeded by sex and age, fitted to the wrist's section (case on the dorsal surface, strap an offset curve of the
+// section with the wrist's perimeter plus an ease), over or under the sleeve, and the diagnose rules.
+import { test } from "bun:test";
+import assert from "node:assert/strict";
+import {
+  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, watchParts, wristFromCircumference, wristPerimeter,
+  type WatchSpec,
+} from "../src/character-look/jewellery/index.ts";
+
+const herWrist = (sleeve?: { thick: number; cuffS: number }) => wristFromCircumference(0.152, { sleeve: sleeve ?? null });
+const himWrist = (sleeve?: { thick: number; cuffS: number }) => wristFromCircumference(0.172, { sleeve: sleeve ?? null });
+const base: WatchSpec = {
+  kind: "analogue", side: "L", shape: "round", metal: "steel", diameter: 0.038, thickness: 0.009, lugWidth: 0.02, bezel: "thin", dial: "baton", dialColour: "black",
+  strap: "leather", strapColour: "brown", strapThick: 0.003, ease: 0.4, cuff: "over", offset: 0.008, crown: "plain", date: true,
+};
+
+test("wrist: the perimeter of the section is the circumference it was made from", () => {
+  const w = herWrist();
+  assert.ok(Math.abs(wristPerimeter(w, 0) - 0.152) < 0.0005, `${wristPerimeter(w, 0)}`);
+  assert.ok(wristPerimeter(w, 0.05) > wristPerimeter(w, 0));
+  assert.ok(Math.abs(ellipsePerimeter(0.03, 0.03) - 2 * Math.PI * 0.03) < 1e-9);
+});
+
+test("seeded watches: deterministic, by sex and age, kinds and straps all drawn, sizes in the band", () => {
+  const rate = (frame: "f" | "m", age: number) => { let n = 0; for (let i = 0; i < 800; i++) { const w = seedWatch(i, { frame, age }); assert.deepEqual(w, seedWatch(i, { frame, age })); if (w) n++; } return n / 800; };
+  const f = rate("f", 25), m = rate("m", 55);
+  assert.ok(f > 0.2 && f < 0.5 && m > 0.4 && m < 0.7, `${f} ${m}`);
+  const kinds = new Set<string>(), straps = new Set<string>(), shapes = new Set<string>();
+  let smartYoung = 0, nYoung = 0, smartOld = 0, nOld = 0;
+  for (let i = 0; i < 1500; i++) {
+    const w = seedWatch(i, { frame: i & 1 ? "f" : "m", age: 22 }), o = seedWatch(i, { frame: i & 1 ? "f" : "m", age: 72 });
+    if (w) { kinds.add(w.kind); straps.add(w.strap); shapes.add(w.shape); nYoung++; if (w.kind === "smart") smartYoung++; assert.ok(w.diameter >= 0.026 && w.diameter <= 0.048, `${w.diameter}`); assert.ok(w.lugWidth >= 0.012 && w.lugWidth <= 0.024); }
+    if (o) { nOld++; if (o.kind === "smart") smartOld++; }
+  }
+  for (const k of WATCH_KINDS) assert.ok(kinds.has(k), k);
+  for (const k of STRAP_KINDS) assert.ok(straps.has(k), k);
+  for (const k of CASE_SHAPES) assert.ok(shapes.has(k), k);
+  assert.ok(smartYoung / nYoung > smartOld / nOld, "smart is commoner when young");
+});
+
+test("fit: every strap and case builds, sits on the wrist, the strap fits its perimeter, either wrist", () => {
+  for (const wrist of [herWrist(), himWrist()]) for (const side of ["L", "R"] as const) for (const strap of STRAP_KINDS) for (const shape of CASE_SHAPES) {
+    const spec: WatchSpec = { ...base, side, strap, shape, strapThick: strap === "mesh" || strap === "nato" ? 0.0016 : 0.003, diameter: wrist.skin(0).a > 0.03 ? 0.042 : 0.034 };
+    const fit = fitWatch(spec, wrist), built = watchParts(spec, fit);
+    assert.deepEqual(failed(diagnoseWatch(fit, wrist)), [], `${side} ${strap} ${shape} ${JSON.stringify(failed(diagnoseWatch(fit, wrist)))}`);
+    assert.ok(built.parts.length > 5);
+    for (const p of built.parts) assert.ok(p.pos.length === p.nor.length && p.ix.every((i) => i < p.pos.length / 3) && p.pos.every(Number.isFinite), `${strap} ${shape} ${p.cls}`);
+    assert.ok(fit.worn === "skin");
+    assert.ok(Math.abs(fit.frame.x[1]) > 0.9, "the crown's axis runs along the forearm");
+    // a standard watch: the crown toward the hand on the left wrist, toward the elbow on the right
+    assert.ok(side === "L" ? fit.frame.x[1] < 0 : fit.frame.x[1] > 0);
+  }
+});
+
+test("seeded watches fit and pass on every body in a sheet", () => {
+  let n = 0;
+  for (let i = 0; i < 400; i++) for (const [frame, wrist] of [["f", herWrist()], ["m", himWrist()]] as const) {
+    const w = seedWatch(i, { frame, age: 40 });
+    if (!w) continue;
+    const fit = fitWatch(w, wrist);
+    assert.deepEqual(failed(diagnoseWatch(fit, wrist)).map((x) => x.rule), [], `${i} ${frame} ${JSON.stringify(w)} ${JSON.stringify(failed(diagnoseWatch(fit, wrist)))}`);
+    n++;
+  }
+  assert.ok(n > 150);
+});
+
+test("the clothing stack: bare wrist, a sleeve covering it worn over, or under the cuff and hidden", () => {
+  const bare = fitWatch(base, herWrist());
+  assert.equal(bare.worn, "skin");
+  const sleeve = { thick: 0.0018, cuffS: 0.0 };
+  const over = fitWatch({ ...base, cuff: "over" }, herWrist(sleeve));
+  assert.equal(over.worn, "over-cuff");
+  // worn over the sleeve: the strap rides the sleeve's surface (a larger section), the case higher by the cuff's thickness
+  assert.ok(over.frame.o[2] > bare.frame.o[2] + 0.0012, `${over.frame.o[2]} ${bare.frame.o[2]}`);
+  assert.ok(over.innerPerimeter > bare.innerPerimeter);
+  const under = fitWatch({ ...base, cuff: "under" }, herWrist(sleeve));
+  assert.equal(under.worn, "under-cuff");
+  assert.ok(under.hidden > 0.9);
+  assert.ok(failed(diagnoseWatch(under, herWrist(sleeve))).some((f) => f.rule === "watch.sleeve-hides-case"));
+  // a sleeve that ends above the case leaves it bare
+  const short = fitWatch(base, herWrist({ thick: 0.002, cuffS: 0.2 }));
+  assert.equal(short.worn, "skin");
+});
+
+test("diagnose names the failures: a case too big for the wrist, a strap too loose, a lug too wide", () => {
+  const w = herWrist();
+  const big = diagnoseWatch(fitWatch({ ...base, diameter: 0.058 }, w), w);
+  assert.ok(failed(big).some((f) => f.rule === "watch.diameter-vs-wrist-max"));
+  assert.ok(failed(big)[0]!.owner.includes("watch.ts"));
+  const wide = diagnoseWatch(fitWatch({ ...base, lugWidth: 0.03 }, w), w);
+  assert.ok(failed(wide).some((f) => f.rule === "watch.lug-width-vs-case-max"));
+  const tiny = herWrist(), fitT = fitWatch({ ...base, diameter: 0.03, offset: 0 }, tiny);
+  const sunk = { ...fitT, minBackGap: -0.001 };
+  assert.ok(failed(diagnoseWatch(sunk, tiny)).some((f) => f.rule === "watch.case-not-sunk"));
+  const loose = { ...fitT, innerPerimeter: fitT.wristPerimeter * 1.3 };
+  assert.ok(failed(diagnoseWatch(loose, tiny)).some((f) => f.rule === "watch.strap-fit-max"));
+});
