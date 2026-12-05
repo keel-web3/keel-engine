@@ -31,3 +31,21 @@ The output gives excess and missing pixels, the bounding boxes and intersection 
 Import `measureSpanRatios` and `jointFlexionDegrees` from `@keel-engine/entity/motion-review` in pose tests. Pass rest and posed XYZ buffers for the **rendered clothing or object** in the same units, with corresponding vertex pairs across width, depth and length. Evaluate every authored timestep, both sides and the poses between keys. Track the worst frame, body part and view. Calibrate ranges against the original sculpt and intended movement. For seating, additionally evaluate contact against the finite surface of the real cushion, the sill and the floor during entry, hold and exit. A passing joint solve alone says nothing about the surrounding skin or how the shot reads.
 
 Run the tool regressions with `python3 tools/test/test_visual_review.py` and the entity package's `test/motion-review.test.ts`.
+
+## Fixed-step inspection on the shipped meshes
+
+`@keel-engine/entity/motion-inspect` is the generic half of an anchor/contact inspector.
+The host keeps its own sequencer, sampler and rig and hands over posed world-space
+vertices per tick; the module never plays a clip, so the inspector cannot drift from
+what ships. It provides tick addressing (`fixedTicks`, `firstTick`, `tickWindow`,
+`segmentClock` for `stage@fraction`), a CPU copy of 4-bone linear-blend GPU skinning
+(`skinLinearBlend`) so stills show the skin the shader draws, a deterministic
+depth-tested flat rasterizer with anchor axes, markers and labels (`rasterize`,
+`drawAxes`, `drawText`, `composeSheet`; PNG via `motion-inspect-png`), and rendered-surface
+measurements: caliper widths of a sculpt-selected ring across many bearings
+(`selectRing`, `ringWidths`), knee direction along a forward (`kneeLead`), vertical
+surface height from the real triangles (`surfaceHeight`), planted-contact drift
+(`plantTracker`), and a check log that keeps the worst tick per check and body part
+(`createCheckLog`, `formatCheck`). Keep chassis- or scene-specific anchors, beats and
+cameras in the project. Prove each check by breaking a fixture and watching it fail at
+the broken tick before trusting a pass.

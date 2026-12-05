@@ -11,7 +11,9 @@
     "./head-fit": "./src/head-fit.ts",
     "./motion-review": "./src/motion-review.ts",
     "./joints": "./src/joints.ts",
-    "./authored-motion": "./src/authored-motion.ts"
+    "./authored-motion": "./src/authored-motion.ts",
+    "./motion-inspect": "./src/motion-inspect.ts",
+    "./motion-inspect-png": "./src/motion-inspect-png.ts"
   },
   "dependencies": {
     "@keel-engine/core": "workspace:*",
