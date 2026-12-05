@@ -83,14 +83,14 @@ export function designFor(last: Last): Design {
       { name: "collar", layer: 1, mat: MAT.leather, slot: S.accent, rows: 1, stitchSide: 1,
         sd: (h) => h.seg === 0 ? collarBand - h.sTop : -1, along: (h) => h.su },
       { name: "heeltab", layer: 2, mat: MAT.leather, slot: S.accent, rows: 1, stitchSide: 1,
-        sd: (h) => h.seg === 0 && h.p[2] < zc - 0.6 * rz ? Math.min(0.011 - Math.abs(h.p[0]), 0.034 - h.sTop) : -1, along: (h) => h.p[1] },
+        sd: (h) => h.seg === 0 && h.p[2] < zc - 0.6 * rz ? Math.min(0.011 - Math.abs(h.p[0]), 0.034 - h.sTop, h.sTop - 0.006) : -1, along: (h) => h.p[1] },
     ];
     const pad = (h: Here) => (h.seg === 0 ? smooth(1 - h.sTop / 0.02) * smooth(h.sTop / 0.003 + 0.25) : 0);
     // the tongue lies under the eyestays: the upper is lifted by its thickness there
     const overTongue = (h: Here) => (h.seg === 1 || (h.seg === 0 && h.p[2] > legFront - 0.012) ? 0.0035 * smooth(1 - h.sTop / 0.02) : 0);
     return {
       laced: true, gap, zThroat, panels, rows: 38, maxBend: 0.7, upperMat: MAT.leather,
-      collarY: (th) => spline(collarK, th) + 0.0045 * smooth(1 - th / 0.45),
+      collarY: (th) => spline(collarK, th) + 0.003 * smooth(1 - th / 0.8),
       thickness: (h) => 0.0021 + 0.0042 * pad(h) + overTongue(h),
       lining: (h) => -0.0026 * pad(h) + overTongue(h),
     };

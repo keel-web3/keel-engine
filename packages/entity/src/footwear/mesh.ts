@@ -33,7 +33,28 @@ export interface ShoeMesh {
 export const PANELS = 8;
 
 type V3 = [number, number, number];
+
+/** A level of detail: the same program, sampled coarser (runtime, not decimated). 0 hero/close-up, 1 in-game near
+ *  (~6-10k vertices), 2 far / 128 px (~1-2k). Fine geometry dropped at a level is left to the shader (eyelets,
+ *  nubs and the bow at 2). */
+export interface ShoeRes {
+  readonly lod: 0 | 1 | 2;
+  /** upper: column spacing (m), meridian rows as a fraction of the design's, rolled-edge segments */
+  readonly col: number; readonly rows: number; readonly roll: number;
+  /** sole: rings along, rows across, rows per profile segment; heel block columns; nubs (dome segments / rings, 0 off) */
+  readonly soleH: number; readonly soleM: number; readonly soleSub: number; readonly heelN: number; readonly nubS: number; readonly nubR: number;
+  /** details: eyelet torus (0 off), cord sides (8 round, 4 flat), samples along cords/tongue as a fraction, the bow */
+  readonly torusU: number; readonly torusV: number; readonly cordSides: number; readonly along: number; readonly bow: boolean;
+}
+export const RES: readonly [ShoeRes, ShoeRes, ShoeRes] = [
+  { lod: 0, col: 0.0017, rows: 1, roll: 5, soleH: 150, soleM: 18, soleSub: 2, heelN: 40, nubS: 12, nubR: 4, torusU: 14, torusV: 6, cordSides: 8, along: 1, bow: true },
+  { lod: 1, col: 0.0052, rows: 0.4, roll: 2, soleH: 48, soleM: 6, soleSub: 0, heelN: 16, nubS: 5, nubR: 1, torusU: 6, torusV: 3, cordSides: 4, along: 0.45, bow: true },
+  { lod: 2, col: 0.013, rows: 0.17, roll: 1, soleH: 20, soleM: 2, soleSub: 0, heelN: 8, nubS: 0, nubR: 0, torusU: 0, torusV: 0, cordSides: 3, along: 0.25, bow: false },
+];
+
 export class MeshBuilder {
+  readonly res: ShoeRes;
+  constructor(res: ShoeRes = RES[0]) { this.res = res; }
   P: number[] = []; N: number[] = []; M: number[] = []; S: number[] = []; T: number[] = []; E: number[] = []; Q: number[] = []; I: number[] = [];
   get count() { return this.P.length / 3; }
   panels: [number, number, number][] = []; base: [number, number] = [0, 0];
