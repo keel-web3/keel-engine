@@ -341,6 +341,9 @@ importers:
 
   packages/entity:
     dependencies:
+      '@keel-engine/codec':
+        specifier: workspace:*
+        version: link:../codec
       '@keel-engine/core':
         specifier: workspace:*
         version: link:../core
