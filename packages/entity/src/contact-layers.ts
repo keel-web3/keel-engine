@@ -832,6 +832,11 @@ export interface ContactHit {
   depth: number; tolerance: number; status: "red" | "amber";
   vertex: number; point: V3; vertices: number; redVertices: number;
   tick: number; seconds?: number | undefined; clip?: string | undefined; phases: readonly string[];
+  /** not-inside a shell: how far the object's REAL surface lies inside the part (partOverlap), m. The skin only finds
+   *  the candidates; `depth` is the larger of this and the deepest vertex in the skin. */
+  surfaceDepth?: number;
+  /** The deepest part vertex inside the shell's skin (the broad phase), m. */
+  skinDepth?: number;
 }
 export interface ContactCell { key: string; center: V3; size: number; status: ContactStatus; depth: number; vertices: number }
 export interface ContactReport {
@@ -882,6 +887,109 @@ export function hashVertices(positions: ArrayLike<number>, cell: number) {
     return [x - O, y - O, z - O];
   };
   return { head, next, cell, unpack };
+}
+
+/**
+ * How far a shell's REAL surface lies inside one body part, in the shell's space (metres). The skin a shell carries
+ * (`thickness`, or the measured faceThickness) can only read a vertex as deep as the panel is thick: a shin through a
+ * 1.3 cm wheel rim reads 1.3 cm at most, however far the rim passes into the shin. So, for a part the skin flagged:
+ * - the part is modelled as a star around its own principal axis: 1 cm slices along the axis, 12 angular bins per
+ *   slice, the bin's radius = the farthest part vertex in it (the part's outer surface in that direction);
+ * - the shell's triangles near the part are sampled at about 1 cm (corners, edges and interior);
+ * - a sample inside the star (in a slice the part spans, closer to the axis than that bin's surface) is inside the
+ *   part, as deep as its distance to the nearest part vertex (capped by the radial depth); the deepest wins.
+ * `positions` are the part's vertices already in the shell's space. Returns 0 when nothing of the surface is inside,
+ * and NaN when the part has too few vertices to model (< 24).
+ */
+export function partOverlap(b: ShellBound, positions: ArrayLike<number>, { slice = .01, bins = 12, sample = .01 } = {}): number {
+  const n = Math.floor(positions.length / 3);
+  if (n < 24) return NaN;
+  // principal axis (power iteration on the covariance)
+  let mx = 0, my = 0, mz = 0;
+  for (let i = 0; i < n; i++) { mx += positions[i * 3]!; my += positions[i * 3 + 1]!; mz += positions[i * 3 + 2]!; }
+  mx /= n; my /= n; mz /= n;
+  let cxx = 0, cxy = 0, cxz = 0, cyy = 0, cyz = 0, czz = 0;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) {
+    const x = positions[i * 3]! - mx, y = positions[i * 3 + 1]! - my, z = positions[i * 3 + 2]! - mz;
+    cxx += x * x; cxy += x * y; cxz += x * z; cyy += y * y; cyz += y * z; czz += z * z;
+    for (let k = 0; k < 3; k++) { const v = positions[i * 3 + k]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
+  }
+  let ax: V3 = cxx >= cyy && cxx >= czz ? [1, 0, 0] : cyy >= czz ? [0, 1, 0] : [0, 0, 1];
+  for (let it = 0; it < 32; it++) ax = normalize([cxx * ax[0] + cxy * ax[1] + cxz * ax[2], cxy * ax[0] + cyy * ax[1] + cyz * ax[2], cxz * ax[0] + cyz * ax[1] + czz * ax[2]]);
+  const [u, w] = tangentFrame(ax);
+  let t0 = Infinity, t1 = -Infinity;
+  for (let i = 0; i < n; i++) { const t = (positions[i * 3]! - mx) * ax[0] + (positions[i * 3 + 1]! - my) * ax[1] + (positions[i * 3 + 2]! - mz) * ax[2]; if (t < t0) t0 = t; if (t > t1) t1 = t; }
+  const S = Math.max(1, Math.ceil((t1 - t0) / slice));
+  const R = new Float32Array(S * bins);   // 0 = no vertex in that bin
+  const polar = (x: number, y: number, z: number, out: number[]) => {
+    const dx = x - mx, dy = y - my, dz = z - mz;
+    const t = dx * ax[0] + dy * ax[1] + dz * ax[2];
+    const a = dx * u[0] + dy * u[1] + dz * u[2], c = dx * w[0] + dy * w[1] + dz * w[2];
+    out[0] = t; out[1] = Math.hypot(a, c); out[2] = (Math.atan2(c, a) + Math.PI) / (2 * Math.PI) * bins;
+  };
+  const pq = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    polar(positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!, pq);
+    const s = Math.min(S - 1, Math.floor((pq[0]! - t0) / slice)), g = Math.min(bins - 1, Math.floor(pq[2]!));
+    if (pq[1]! > R[s * bins + g]!) R[s * bins + g] = pq[1]!;
+  }
+  // The shell's triangles near the part (its cells overlapping the part's box).
+  const ci = (v: number, a: number) => Math.floor((v - b.origin[a]!) / b.cell);
+  const seen = new Set<number>();
+  for (let z = Math.max(0, ci(lo[2]!, 2)); z <= Math.min(b.dims[2] - 1, ci(hi[2]!, 2)); z++)
+    for (let y = Math.max(0, ci(lo[1]!, 1)); y <= Math.min(b.dims[1] - 1, ci(hi[1]!, 1)); y++)
+      for (let x = Math.max(0, ci(lo[0]!, 0)); x <= Math.min(b.dims[0] - 1, ci(hi[0]!, 0)); x++) {
+        const list = b.cells.get(x + b.dims[0] * (y + b.dims[1] * z));
+        if (list) for (const t of list) seen.add(t);
+      }
+  // Depth of an inside sample = its distance to the part's nearest surface vertex (a plate 3 cm into a head is 3 cm in,
+  // not the head's radius), found on a 1.5 cm vertex grid in growing rings.
+  const G = .015, grid = new Map<string, number[]>();
+  const gk = (i: number, j: number, k: number) => `${i},${j},${k}`;
+  for (let i = 0; i < n; i++) {
+    const key = gk(Math.floor(positions[i * 3]! / G), Math.floor(positions[i * 3 + 1]! / G), Math.floor(positions[i * 3 + 2]! / G));
+    const l = grid.get(key); if (l) l.push(i); else grid.set(key, [i]);
+  }
+  const maxRing = Math.ceil(Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / G) + 1;
+  const nearest = (x: number, y: number, z: number) => {
+    const ci0 = Math.floor(x / G), cj0 = Math.floor(y / G), ck0 = Math.floor(z / G);
+    let best = Infinity;
+    for (let ring = 0; ring <= maxRing; ring++) {
+      for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) for (let k = -ring; k <= ring; k++) {
+        if (Math.max(Math.abs(i), Math.abs(j), Math.abs(k)) !== ring) continue;
+        const l = grid.get(gk(ci0 + i, cj0 + j, ck0 + k));
+        if (l) for (const v of l) { const d = Math.hypot(positions[v * 3]! - x, positions[v * 3 + 1]! - y, positions[v * 3 + 2]! - z); if (d < best) best = d; }
+      }
+      if (best <= ring * G) break;
+    }
+    return best;
+  };
+  let deepest = 0;
+  const T = b.triangles;
+  const test = (x: number, y: number, z: number) => {
+    if (x < lo[0]! || y < lo[1]! || z < lo[2]! || x > hi[0]! || y > hi[1]! || z > hi[2]!) return;
+    polar(x, y, z, pq);
+    if (pq[0]! < t0 || pq[0]! > t1) return;
+    const s = Math.min(S - 1, Math.floor((pq[0]! - t0) / slice)), g = Math.min(bins - 1, Math.floor(pq[2]!));
+    const r = R[s * bins + g]!;
+    // Inside the star, and a cheap upper bound (r - radial) can still beat the deepest so far.
+    if (!(r > 0 && r - pq[1]! > 0) || r - pq[1]! <= deepest) return;
+    const d = nearest(x, y, z);
+    if (d > deepest) deepest = Math.min(d, r - pq[1]!);
+  };
+  for (const t of seen) {
+    const o = t * 9;
+    const tlo = [0, 1, 2].map(k => Math.min(T[o + k]!, T[o + 3 + k]!, T[o + 6 + k]!)), thi = [0, 1, 2].map(k => Math.max(T[o + k]!, T[o + 3 + k]!, T[o + 6 + k]!));
+    if (thi[0]! < lo[0]! || thi[1]! < lo[1]! || thi[2]! < lo[2]! || tlo[0]! > hi[0]! || tlo[1]! > hi[1]! || tlo[2]! > hi[2]!) continue;
+    const edge = Math.max(Math.hypot(T[o + 3]! - T[o]!, T[o + 4]! - T[o + 1]!, T[o + 5]! - T[o + 2]!), Math.hypot(T[o + 6]! - T[o]!, T[o + 7]! - T[o + 1]!, T[o + 8]! - T[o + 2]!), Math.hypot(T[o + 6]! - T[o + 3]!, T[o + 7]! - T[o + 4]!, T[o + 8]! - T[o + 5]!));
+    const k = Math.min(400, Math.max(1, Math.ceil(edge / sample)));
+    for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) {
+      const a = i / k, c = j / k, e = 1 - a - c;
+      test(e * T[o]! + a * T[o + 3]! + c * T[o + 6]!, e * T[o + 1]! + a * T[o + 4]! + c * T[o + 7]!, e * T[o + 2]! + a * T[o + 5]! + c * T[o + 8]!);
+    }
+  }
+  return deepest;
 }
 
 export function createContactLayers({ objects, rules, cell = .01 }: { objects: readonly ContactObject[]; rules: readonly (ContactRule | string)[]; cell?: number }): ContactLayers {
@@ -1051,6 +1159,9 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
         return;
       }
 
+      // Shells: parts with any vertex inside the skin (the broad phase) get the real-surface overlap below.
+      const shellRule = rule.relation === "not-inside" && obj.bound.kind === "shell";
+      const candidates = new Set<number>();
       for (const [k, first] of grid.head) {
         const [cx, cy, cz] = grid.unpack(k);
         if ((cx + 1) * cell < box[0] || cx * cell > box[3] || (cy + 1) * cell < box[1] || cy * cell > box[4] || (cz + 1) * cell < box[2] || cz * cell > box[5]) continue;
@@ -1070,9 +1181,29 @@ export function createContactLayers({ objects, rules, cell = .01 }: { objects: r
         for (let v = first; v >= 0; v = grid.next[v]!) {
           if (!partOk[body.parts[v]!]) continue;
           const dv = v === rep && !Number.isNaN(d) ? d : depthOf(v);
+          if (shellRule && dv > 0 && !candidates.has(body.parts[v]!) && !(excepts.length && excused(v))) candidates.add(body.parts[v]!);
           if (!(dv > amberAt)) continue;
           if (excepts.length && excused(v)) continue;
           mark(v, dv);
+        }
+      }
+      // Narrow phase (shells): depth against the real surface. A skin reads a vertex at most as deep as the panel is
+      // thick, so a shin through a 1.3 cm rim read 1.3 cm wherever the rim passed through it.
+      if (shellRule && candidates.size) {
+        const byPart = new Map<number, number[]>(), firstOf = new Map<number, number>();
+        for (const p of candidates) byPart.set(p, []);
+        for (let v = 0; v < n; v++) { const l = byPart.get(body.parts[v]!); if (l) { if (!l.length) firstOf.set(body.parts[v]!, v); localOf(f.inv, v, q); l.push(q[0]!, q[1]!, q[2]!); } }
+        for (const [p, pts] of byPart) {
+          const real = partOverlap(obj.bound as ShellBound, pts) * f.scale;
+          const h0 = worst.get(p);
+          if (h0) { h0.skinDepth = h0.depth; h0.surfaceDepth = Number.isNaN(real) ? undefined : real; }
+          if (!(real > amberAt) || (h0 && real <= h0.depth)) continue;
+          const status = real > rule.tolerance ? "red" : "amber";
+          const h = h0 ?? { rule: rule.id, relation: rule.relation, object: rule.object, part: body.partNames[p]!, depth: -Infinity, tolerance: rule.tolerance, status,
+            vertex: firstOf.get(p)!, point: [P[firstOf.get(p)! * 3]!, P[firstOf.get(p)! * 3 + 1]!, P[firstOf.get(p)! * 3 + 2]!] as V3, vertices: 0, redVertices: 0, tick: t.tick, seconds: t.seconds, clip: t.clip, phases, skinDepth: 0, surfaceDepth: real };
+          if (!h0) worst.set(p, h);
+          h.depth = real;
+          if (status === "red") h.status = "red";
         }
       }
       hits.push(...worst.values());
@@ -1229,6 +1360,8 @@ export interface ContactWorst extends ContactHit {
   failingTicks: number; amberTicks: number; firstFailTick?: number; lastFailTick?: number; ticks: number;
   /** Contiguous red tick ranges with their deepest value: [firstTick, lastTick, maxDepth]. */
   spans: [number, number, number][];
+  /** not-inside a shell: the deepest skin (broad-phase) reading over the take, for comparing with the real-surface depth. */
+  skinMax?: number;
 }
 
 /** Worst tick per rule x part over a take (add one report per tick). */
@@ -1251,8 +1384,9 @@ export function createContactLog({ gap = 1 }: { gap?: number } = {}) {
           w.firstFailTick ??= h.tick;
           w.lastFailTick = h.tick;
         } else w.amberTicks++;
+        if (h.skinDepth !== undefined) w.skinMax = Math.max(w.skinMax ?? -Infinity, h.skinDepth);
         const better = (h.status === "red" && w.status !== "red") || ((h.status === w.status) && h.depth > w.depth);
-        if (better) Object.assign(w, { ...h, failingTicks: w.failingTicks, amberTicks: w.amberTicks, firstFailTick: w.firstFailTick, lastFailTick: w.lastFailTick, spans: w.spans });
+        if (better) Object.assign(w, { ...h, failingTicks: w.failingTicks, amberTicks: w.amberTicks, firstFailTick: w.firstFailTick, lastFailTick: w.lastFailTick, spans: w.spans, skinMax: w.skinMax });
       }
       for (const w of worst.values()) w.ticks = ticks;
     },
