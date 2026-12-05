@@ -3,7 +3,7 @@
 // world and its hash, and the event / report bytes.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COLLISION_REPORT, COLLISION_REPORT_1, COLLISION_REPORT_2, decode } from "@keel-engine/codec";
+import { COLLISION_REPORT, COLLISION_REPORT_1, COLLISION_REPORT_2, COLLISION_REPORT_3, decode } from "@keel-engine/codec";
 import { SCREEN_TIERS, nearPx, screenTierOf, screenTierPolicy, tierMinPx } from "@keel-engine/lod";
 import { ContactFreezeError, PX_FLOOR, REFERENCE_HEIGHT, deriveBehaviour, defineClassTable, pixelFloor } from "../src/contact/classes.ts";
 import { SURFACE_CLASSES } from "../src/contact/table.ts";
@@ -432,9 +432,27 @@ test("events: one event per cause; the secondary rule (also) takes layout @3", (
   const e = r.events[0]!;
   assert.deepEqual([e.rule.kind, e.also?.kind], ["obligation", "table"]);
   assert.deepEqual(Object.keys(e), ["kind", "tier", "pin", "a", "b", "ticks", "worst", "limit", "behaviour", "rule", "also", "action"], "also right after rule");
-  const back = decode(COLLISION_REPORT, encodeCollisionReport(r)) as unknown as { events: { also: { kind: string; row: string } }[] };
+  const back = decode(COLLISION_REPORT_3, encodeCollisionReport(r)) as unknown as { events: { also: { kind: string; row: string } }[] };
+  // Pinned: @3 bytes as shipped in de86f24d (checked against that commit's schema; the @4 change leaves them alone).
+  assert.equal(r.hash, "8262c4386b80fca4");
   assert.deepEqual([back.events[0]!.also.kind, back.events[0]!.also.row], ["table", "skin×seat"]);
   assert.notEqual(r.hash, collisionReport({ contactHash: "0123456789abcdef", take: "her-redline/seated", tiersRun: ["hero"], events: [(({ also: _also, ...rest }) => rest)(deep)] }).hash);
+});
+
+test("events: an unverified law field the verdict reads makes the event amber; the list (layout @4) is the source note", () => {
+  const pen = { ...FLOATING_HER, kind: "penetration" as const, worst: { ...FLOATING_HER.worst, value: .0031 }, limit: .002, behaviour: "solid" as const,
+    rule: { kind: "table" as const, table: "keel/surface-classes@1.5.0", row: "strand×fabric", at: "packages/entity/src/contact/table.ts:131#pairs[11]" },
+    unverified: ["tolerance", "allowance"] as const };
+  const r = collisionReport({ contactHash: "0123456789abcdef", take: "her-walk/jacket", tiersRun: ["hero"], events: [pen] });
+  assert.equal(r.schema, "keel/collision-report@4");
+  const e = r.events[0]!;
+  assert.deepEqual(e.unverified, ["allowance", "tolerance"], "sorted in LAW_FIELDS order");
+  assert.deepEqual(Object.keys(e), ["kind", "tier", "pin", "a", "b", "ticks", "worst", "limit", "behaviour", "rule", "unverified", "action"], "after also (absent here)");
+  const back = decode(COLLISION_REPORT, encodeCollisionReport(r)) as unknown as { events: { unverified: string[] }[] };
+  assert.deepEqual(back.events[0]!.unverified, ["allowance", "tolerance"]);
+  const { unverified: _u, ...plain } = pen;
+  assert.equal(collisionReport({ contactHash: "0123456789abcdef", take: "her-walk/jacket", tiersRun: ["hero"], events: [plain] }).schema, "keel/collision-report@1", "without it: @1 bytes");
+  for (const u of [[], ["tolerance", "tolerance"], ["colour"]]) assert.throws(() => collisionReport({ contactHash: "0123456789abcdef", take: "t", tiersRun: ["hero"], events: [{ ...pen, unverified: u as never }] }), /must list distinct law fields/);
 });
 
 test("events: the floating-Her acceptance example reads as the design says", () => {
