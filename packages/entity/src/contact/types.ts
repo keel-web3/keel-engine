@@ -17,10 +17,11 @@
 //
 // Derive ops are plain arithmetic over the type's own triangles (no transcendental Math): deterministic everywhere.
 
-import { CONTACT_INSTANCE, CONTACT_TYPE, encode, sha256, toHex } from "@keel-engine/codec";
+import { CONTACT_INSTANCE, CONTACT_TYPE, PROXY_CHAIN, encode, sha256, toHex } from "@keel-engine/codec";
 import { freezeBoundarySet, placeBoundarySet, type BoundaryLayer, type Mat4, type PlacedLayer, type BoundarySet, type FrozenBoundarySet, type Prim, type ProxySpec, type V3 } from "../layer-solver.ts";
 import { ContactFreezeError, callerLine, type ClassId, type FrozenClassTable } from "./classes.ts";
 import { SURFACE_CLASSES } from "./table.ts";
+import { proxyChainRecord, validateProxyChain, type ProxyChain } from "./collision.ts";
 
 /* ------------------------------------------------------------------ types */
 
@@ -73,6 +74,9 @@ export interface ContactType {
   readonly recipes: readonly string[];
   /** Body types: proxies (classed by "proxy:" labels, skin when none matches). */
   readonly proxies?: readonly ProxySpec[];
+  /** Collision contract (1.2.0): the type's proxy chain per tier (hero / mid / far). Today's flat `proxies` are the
+   *  mid tier of a chain the type has not authored yet (collision.ts proxyChainFromSpecs). Part of Ht when present. */
+  readonly collision?: ProxyChain;
   readonly source: string;
 }
 export interface ClassedLayer extends BoundaryLayer { readonly class: ClassId }
@@ -85,6 +89,8 @@ export interface ResolvedType {
   readonly layers: readonly ClassedLayer[];
   readonly anchors: Readonly<Record<string, TypedAnchor>>;
   readonly proxies: readonly ClassedProxy[];
+  /** The type's proxy chain, validated against the table (the shipping rule), when it declares one. */
+  readonly collision: ProxyChain | undefined;
   /** Class of each geometry part (labels, then the table's material / role defaults). */
   readonly parts: Readonly<Record<string, ClassId>>;
   readonly seed: string | undefined;
@@ -231,7 +237,12 @@ export function contactTypeHash(def: ContactType): string {
     ...(def.proxies ? { proxies: def.proxies.map(p => ({ id: p.id, from: p.from, to: p.to, radius: p.radius, class: labelOf(def.labels, { kind: "proxy", name: p.id }) ?? "skin" })) } : {}),
     source: "",
   };
-  return hashOf(encode(CONTACT_TYPE, rec as never));
+  const bytes = encode(CONTACT_TYPE, rec as never);
+  if (!def.collision) return hashOf(bytes);
+  // A declared proxy chain joins Ht (a type without one hashes exactly as before 1.2.0).
+  const chain = encode(PROXY_CHAIN, proxyChainRecord(def.collision) as never), both = new Uint8Array(bytes.length + chain.length);
+  both.set(bytes); both.set(chain, bytes.length);
+  return hashOf(both);
 }
 
 /* ------------------------------------------------------------------ resolve */
@@ -275,6 +286,7 @@ export function resolveContactType(def: ContactType, o: ResolveOptions = {}): Re
     return { ...l, class: c };
   });
   const proxies: ClassedProxy[] = (def.proxies ?? []).map(p => ({ ...p, class: labelOf(def.labels, { kind: "proxy", name: p.id }) ?? "skin" }));
+  if (def.collision) validateProxyChain(def.collision, table, where);
   // Anchors: points stay points; typed ones resolve their derive op.
   const anchors: Record<string, TypedAnchor> = {};
   for (const [name, a] of Object.entries(def.anchors)) {
@@ -297,7 +309,7 @@ export function resolveContactType(def: ContactType, o: ResolveOptions = {}): Re
     anchors: Object.fromEntries(Object.keys(anchors).sort().map(k => [k, anchorRecord(anchors[k]!)])),
   };
   const hash = hashOf(encode(CONTACT_INSTANCE, instance as never));
-  return freezeDeep({ type: def.type, version: def.version, set, layers, anchors, proxies, parts, seed: o.seed, typeHash, hash, table: table.hash });
+  return freezeDeep({ type: def.type, version: def.version, set, layers, anchors, proxies, collision: def.collision, parts, seed: o.seed, typeHash, hash, table: table.hash });
 }
 
 /* ------------------------------------------------------------------ one definition per type (and seed) */
@@ -334,8 +346,8 @@ export function placeContactType(r: ResolvedType, matrix?: Mat4): PlacedLayer[] 
 /* ------------------------------------------------------------------ body types */
 
 /** A body's contact type: its proxies classed by "proxy:" labels (skin unless labelled), no boundary layers of its own. */
-export function bodyContactType(o: { readonly type: string; readonly version: number; readonly proxies: readonly ProxySpec[]; readonly labels?: readonly LabelRule[]; readonly anchors?: Readonly<Record<string, AnchorDecl>>; readonly recipes?: readonly string[]; readonly source: string }): ContactType {
-  return { type: o.type, version: o.version, labels: o.labels ?? [{ select: "proxy:hair.*", class: "strand.hair" }], boundary: { kind: "authored", layers: [] }, anchors: o.anchors ?? {}, recipes: o.recipes ?? [], proxies: o.proxies, source: o.source };
+export function bodyContactType(o: { readonly type: string; readonly version: number; readonly proxies: readonly ProxySpec[]; readonly labels?: readonly LabelRule[]; readonly anchors?: Readonly<Record<string, AnchorDecl>>; readonly recipes?: readonly string[]; readonly collision?: ProxyChain; readonly source: string }): ContactType {
+  return { type: o.type, version: o.version, labels: o.labels ?? [{ select: "proxy:hair.*", class: "strand.hair" }], boundary: { kind: "authored", layers: [] }, anchors: o.anchors ?? {}, recipes: o.recipes ?? [], proxies: o.proxies, ...(o.collision ? { collision: o.collision } : {}), source: o.source };
 }
 
 /** Box triangles (12, outward winding) for a box from min to max: tests and authored types that only know a box. */

@@ -35,6 +35,7 @@
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
     "@keel-engine/core": "workspace:*",
+    "@keel-engine/lod": "workspace:*",
     "@keel-engine/scene": "workspace:*",
     "@keel-engine/runtime": "workspace:*"
   }
