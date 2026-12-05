@@ -85,10 +85,11 @@ export function chainLinearMass(s: Pick<NecklaceSpec, "chain" | "gauge" | "metal
 /**
  * Her saved necklace (owner item, 2026-12-05): a princess chain resting at or just above the collarbones, following the
  * base of the neck, the pendant at or just below the suprasternal notch. Not a choker, not into the cleavage.
- * The same thin gold cable and 15 mm sun coin as the reference.
+ * The same thin gold cable and 15 mm sun coin as the reference. 43 cm: the short end of the owner's 43-45 cm, on her
+ * neck the coin rests ~4 cm below the notch (44 cm put it at the top of the cleavage before the neck's base flare).
  */
 export const HER_NECKLACE: NecklaceSpec = {
-  length: 0.44, chain: "cable", gauge: CHAIN_GAUGES.light, metal: "gold",
+  length: 0.43, chain: "cable", gauge: CHAIN_GAUGES.light, metal: "gold",
   pendant: { kind: "coin", size: 0.015, mass: 1.6 },
 };
 
