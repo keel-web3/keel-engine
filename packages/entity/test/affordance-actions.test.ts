@@ -111,3 +111,57 @@ test("every action's contact rules parse for the gate, filled in per body part a
   }
   assert.throws(() => trigger("grip", { socket: { ...ROD, kind: "seat" } }), /grip takes sockets of kind grab/);
 });
+
+// PANELS: press / type on a socket of kind "panel" (a terminal's screen, a kiosk, a wall keypad).
+const SCREEN: ActionSocket = { name: "terminal.screen panel", kind: "panel", pos: [0, 1.25, 0], normal: [0, .2, 1], axis: [1, 0, 0], extent: [.5, .3] };
+const vlen = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+test("press: the fingertip reaches the glass (standoff), taps once inside the hold, lets go", () => {
+  const play = trigger("press", { side: "right", socket: SCREEN });
+  const target = actionTarget("press", SCREEN);
+  assert.ok(Math.abs(vlen(target.p, SCREEN.pos) - ACTIONS.press!.standoff) < 1e-9);
+  assert.equal(play.at(0).phase, "reach");
+  assert.equal(play.at(0).weight, 0);
+  const dur = ACTIONS.press!.timing.duration, { contact, release } = ACTIONS.press!.timing;
+  const mid = play.at(dur * (contact + release) / 2);
+  assert.equal(mid.phase, "hold");
+  assert.ok(mid.tap! > .99, `deepest tap ${mid.tap}`);
+  // the tap dips along -normal by `travel`, no more
+  assert.ok(Math.abs(vlen(mid.frame.p, target.p) - ACTIONS.press!.travel!) < 1e-4);
+  assert.ok(play.at(dur * contact + 1e-3).tap! < .05, "the tap starts from rest");
+  assert.equal(play.at(dur * 2).phase, "done");
+  assert.equal(play.at(dur * 2).weight, 0, "released: the hand is let go");
+});
+
+test("type with both hands: two frames a spread apart, alternating taps at the cadence, never both at depth", () => {
+  const play = trigger("type", { side: "both", socket: SCREEN });
+  const { contact, release, duration } = ACTIONS.type!.timing;
+  let L = 0, R = 0, both = 0, taps = 0, last = 0;
+  for (let t = duration * contact + .01; t < duration * release; t += 1 / 120) {
+    const s = play.at(t);
+    assert.ok(s.hands, "both hands present");
+    assert.ok(Math.abs(vlen(s.hands.left.frame.p, s.hands.right.frame.p) - ACTIONS.type!.spread!) < ACTIONS.type!.travel! * 2 + 1e-6);
+    L = Math.max(L, s.hands.left.tap); R = Math.max(R, s.hands.right.tap);
+    if (s.hands.left.tap > .5 && s.hands.right.tap > .5) both++;
+    if (s.hands.left.tap > .9 && last <= .9) taps++;
+    last = s.hands.left.tap;
+  }
+  assert.ok(L > .99 && R > .99, "each hand taps");
+  assert.equal(both, 0, "the hands alternate");
+  // 5.5 taps/s over (.9 - .3) * 2.4 s = 1.44 s: about eight taps per hand
+  assert.ok(taps >= 7 && taps <= 9, `${taps} taps by the left hand`);
+  // the hands sit either side of the panel's centre, along its axis
+  const mid = play.at(duration * contact + .01).hands!;
+  assert.ok(mid.left.frame.p[0] < SCREEN.pos[0] && mid.right.frame.p[0] > SCREEN.pos[0]);
+});
+
+test("panel actions take panel sockets only; the residual says a palm 5 cm off the glass is out of tolerance", () => {
+  assert.throws(() => trigger("press", { socket: { ...ROD } }), /press takes sockets of kind panel\/anchor/);
+  assert.throws(() => trigger("type", { socket: { ...SCREEN, kind: "anchor" } }), /type takes sockets of kind panel/);
+  const target = actionTarget("press", SCREEN);
+  const good = actionResidual("press", SCREEN, {}, { palm: { ...target, p: [target.p[0] + .004, target.p[1], target.p[2]] }, tipDistances: [.002] });
+  assert.ok(good.ok, good.line);
+  const bad = actionResidual("press", SCREEN, {}, { palm: { ...target, p: [target.p[0] + .05, target.p[1], target.p[2]] }, tipDistances: [.05] });
+  assert.ok(!bad.ok);
+  assert.match(bad.line, /^NEEDS (POSITION|OVERRIDE) terminal\.screen panel press/);
+});

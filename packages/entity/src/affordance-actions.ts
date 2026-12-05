@@ -11,6 +11,12 @@
 // in the socket's frame, a roll about its axis, a finger curl, an approach, the timing. Overrides layer over the default
 // (`layer`), and are stored with the object's declaration (a car's in the project that makes the car).
 //
+// PANELS (press, type): a screen, keypad or touch panel is a socket of kind "panel": `pos` its centre, `normal` out of the
+// glass toward the user, `axis` the panel's horizontal (screen right), `extent` its half width and height. `press` puts
+// one fingertip on it (reach, a tap, hold, lift away); `type` puts both hands over it and taps alternately at a
+// cadence, the way a person works a console. Both read the same socket, so a terminal, a kiosk or a wall panel needs
+// only the socket declared on its OBJECT (never on the scene).
+//
 // After the body is posed, `actionResidual` measures what was actually achieved against the socket: how far the palm
 // (or sole) is from the frame, how far it is turned, how deep any fingertip is in the object, how far the tips are off
 // it. Out of tolerance it says so in one line, with the override that would close the gap:
@@ -30,13 +36,13 @@ export interface ActionFrame { readonly p: V3; readonly x: V3; readonly y: V3; r
 export interface ActionSocket {
   /** "<object>.<socket>" for reports ("wedge.wheel grip.right"). */
   readonly name: string;
-  readonly kind: "grab" | "seat" | "top" | "anchor" | (string & {});
+  readonly kind: "grab" | "seat" | "top" | "anchor" | "panel" | (string & {});
   readonly pos: V3;
   /** Out of the object's surface, toward where the palm / sole / hips go (unit). */
   readonly normal: V3;
   /** grab: the bar's direction, which the hand's x lies along (unit). Others: the facing (+z). */
   readonly axis: V3;
-  /** grab: [half length, radius of the bar]; seat/top: half extents [x, z]. */
+  /** grab: [half length, radius of the bar]; seat/top: half extents [x, z]; panel: half [width, height]. */
   readonly extent?: readonly [number, number];
 }
 
@@ -70,6 +76,11 @@ export interface ActionDef {
   readonly tolerance: ActionTolerance;
   /** contact-layers rules (parseContactRule grammar), `{part}` and `{object}` filled in at bind. */
   readonly rules: readonly string[];
+  /** Panel verbs: how far the fingertip dips into the tap (m), and how many taps a second (0: one tap in the hold). */
+  readonly travel?: number;
+  readonly cadence?: number;
+  /** Panel verb with both hands: their distance apart along the panel's axis (m). */
+  readonly spread?: number;
 }
 
 const T = (duration: number, contact: number, release: number): ActionTiming => ({ duration, contact, release });
@@ -89,6 +100,12 @@ export const ACTIONS: Readonly<Record<string, ActionDef>> = {
     rules: ["{object} BELOW {part}.* tol 12mm", "{object} MUST_TOUCH {part}.pelvis tol 12mm"] },
   "step-on": { name: "step-on", part: "foot", accepts: ["top", "anchor"], standoff: 0, curl: 0, timing: T(.5, .7, 1), tolerance: { ...TOL, frame: .03 },
     rules: ["{object} BELOW {part}.sole tol 6mm", "{object} NO_SLIDE {part}.sole tol 12mm contact 4mm"] },
+  // PANELS. One fingertip: the pad meets the glass (standoff 4 mm), one tap in the middle of the hold.
+  press: { name: "press", part: "hand", accepts: ["panel", "anchor"], standoff: .004, curl: .6, timing: T(1, .45, .8), tolerance: { ...TOL, frame: .02, penetration: .006 },
+    travel: .008, cadence: 0, rules: ["{part}.* NOT_INSIDE {object} tol 6mm", "{object} MUST_TOUCH {part}.palm tol 60mm"] },
+  // Both hands over the keys, a hand's width apart, alternating taps; the palms float 2 cm above the surface.
+  type: { name: "type", part: "hand", accepts: ["panel"], standoff: .02, curl: .55, timing: T(2.4, .3, .9), tolerance: { ...TOL, frame: .03, penetration: .008, gap: .03 },
+    travel: .012, cadence: 5.5, spread: .2, rules: ["{part}.* NOT_INSIDE {object} tol 6mm", "{object} MUST_TOUCH {part}.palm tol 60mm"] },
   "look-at": { name: "look-at", part: "head", accepts: ["anchor", "grab", "seat", "top", "view"], standoff: 0, curl: 0, timing: T(.4, .5, 1), tolerance: { ...TOL, frame: Infinity }, rules: [] },
 };
 
@@ -149,7 +166,16 @@ export function actionTarget(action: string, socket: ActionSocket, override: Act
   return { ...f, p: fromFrame(f, [o[0], radius + def.standoff + o[1], o[2]]) };
 }
 
-export interface ActionSample { readonly phase: "reach" | "hold" | "release" | "done"; readonly weight: number; readonly frame: ActionFrame; readonly curl: number }
+export interface ActionSample {
+  readonly phase: "reach" | "hold" | "release" | "done";
+  readonly weight: number;
+  readonly frame: ActionFrame;
+  readonly curl: number;
+  /** Panel verbs: how far into the tap the fingertip is (0 away .. 1 deepest). The frame already carries it. */
+  readonly tap?: number;
+  /** `type` with side "both": each hand's own frame and tap (the frame above is the right hand's). */
+  readonly hands?: { readonly left: { readonly frame: ActionFrame; readonly tap: number }; readonly right: { readonly frame: ActionFrame; readonly tap: number } };
+}
 export interface ActionPlay {
   readonly action: ActionDef;
   readonly side: "left" | "right" | "both";
@@ -177,12 +203,30 @@ export function trigger(action: string, { side = "right", socket, override = {},
     rules: def.rules.map(r => r.replaceAll("{part}", part).replaceAll("{object}", object)),
     at(seconds, now = socket) {
       const u = seconds / timing.duration;
-      const frame = actionTarget(action, now, override);
+      const base = actionTarget(action, now, override);
       const curl = def.curl + (override.curl ?? 0);
-      if (u >= 1) return { phase: "done", weight: timing.release >= 1 ? 1 : 0, frame, curl };
-      if (u < timing.contact) return { phase: "reach", weight: smooth(u / Math.max(1e-6, timing.contact)), frame, curl: curl * smooth(u / Math.max(1e-6, timing.contact)) };
-      if (u < timing.release) return { phase: "hold", weight: 1, frame, curl };
-      return { phase: "release", weight: 1 - smooth((u - timing.release) / Math.max(1e-6, 1 - timing.release)), frame, curl };
+      const phase: ActionSample["phase"] = u >= 1 ? "done" : u < timing.contact ? "reach" : u < timing.release ? "hold" : "release";
+      const weight = u >= 1 ? (timing.release >= 1 ? 1 : 0)
+        : phase === "reach" ? smooth(u / Math.max(1e-6, timing.contact))
+        : phase === "hold" ? 1 : 1 - smooth((u - timing.release) / Math.max(1e-6, 1 - timing.release));
+      const shown = phase === "reach" ? curl * weight : curl;
+      if (!def.travel) return { phase, weight, frame: base, curl: shown };
+      // Panel verbs: the tap is a dip of the fingertip into the panel along its normal, inside the hold.
+      const held = phase === "hold" ? (u - timing.contact) / Math.max(1e-6, timing.release - timing.contact) : -1;
+      const tapAt = (h: number, offset = 0) => {
+        if (h < 0) return 0;
+        if (!def.cadence) return Math.exp(-(((h - .5) / .16) ** 2));
+        const x = (h * (timing.release - timing.contact) * timing.duration * def.cadence + offset) % 1;
+        return x < .5 ? Math.sin(x * 2 * Math.PI) : 0;
+      };
+      const dip = (f: ActionFrame, tap: number, along = 0): ActionFrame => ({ ...f, p: add(add(f.p, scl(f.x, along)), scl(f.y, -tap * def.travel!)) });
+      if (side === "both") {
+        const half = (def.spread ?? .2) / 2, lt = tapAt(held, 0), rt = tapAt(held, .5);
+        const left = dip(base, lt, -half), right = dip(base, rt, half);
+        return { phase, weight, frame: right, curl: shown, tap: Math.max(lt, rt), hands: { left: { frame: left, tap: lt }, right: { frame: right, tap: rt } } };
+      }
+      const tap = tapAt(held);
+      return { phase, weight, frame: dip(base, tap), curl: shown, tap };
     },
   };
 }
