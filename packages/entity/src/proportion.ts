@@ -21,8 +21,8 @@ import { choiceStream } from "./species.ts";
 export interface SegmentBand {
   readonly id: string;
   readonly label: string;
-  readonly kind: "size" | "height" | "length" | "breadth" | "depth";
-  /** metres, at the population's mean size */
+  readonly kind: "size" | "height" | "length" | "breadth" | "depth" | "mass";
+  /** metres (kilograms for kind "mass"), at the population's mean size */
   readonly mean: number;
   /** metres */
   readonly sd: number;
@@ -80,7 +80,7 @@ export interface ProportionRecord {
   readonly seed: string | null;
   /** the size driver's value (m) */
   readonly size: number;
-  /** every segment, metres (rounded to the micrometre) */
+  /** every segment, metres (rounded to the micrometre); a "mass" segment (mass) in kilograms */
   readonly seg: Readonly<Record<string, number>>;
   /** each segment's z given size (rounded to 1e-4) */
   readonly z: Readonly<Record<string, number>>;
@@ -332,7 +332,7 @@ export function validate(record: { readonly population: string; readonly seg: Re
     if (typeof v !== "number" || i === m.s) return;
     const e = givenSize(m, i, size), z = (v - e.mean) / e.sd;
     findings.push({ rule: `segment:${b.id}`, id: b.id, label: b.label, value: v, expected: e.mean, lo: e.mean - 2 * e.sd, hi: e.mean + 2 * e.sd, z: round(z, 1e3), status: status(z, !!b.unverified),
-      off: `${v - e.mean >= 0 ? "+" : ""}${((v - e.mean) * 100).toFixed(1)} cm vs expected ${(e.mean * 100).toFixed(1)} cm at ${population.size} ${(size * 100).toFixed(1)} cm${b.unverified ? " (band unverified)" : ""}`, source: `${src(b.source)} [${provenance(b)}]`, at: b.at ?? "" });
+      off: `${v - e.mean >= 0 ? "+" : ""}${b.kind === "mass" ? `${(v - e.mean).toFixed(1)} kg vs expected ${e.mean.toFixed(1)} kg` : `${((v - e.mean) * 100).toFixed(1)} cm vs expected ${(e.mean * 100).toFixed(1)} cm`} at ${population.size} ${(size * 100).toFixed(1)} cm${b.unverified ? " (band unverified)" : ""}`, source: `${src(b.source)} [${provenance(b)}]`, at: b.at ?? "" });
   });
   for (const r of population.ratios ?? []) {
     if (![...Object.keys(r.num), ...Object.keys(r.den)].every((k) => typeof seg[k] === "number")) continue;
