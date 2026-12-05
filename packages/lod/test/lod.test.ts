@@ -138,3 +138,16 @@ test("lod: the work queue runs coarse stages first, nearest first, by work units
   assert.equal(q.pending, 0);
   assert.equal(q.stage, -1);
 });
+
+// Screen tiers: the one policy collision tiers, hair density and the shadow LOD chain switch on.
+import { SCREEN_TIERS, coarserTier, screenTierOf, tierMinPx } from "../src/index.ts";
+
+test("screen tiers: hero from 540 px, mid from 160 px, far below (the 128 px LOD); a coarser mesh LOD wins", () => {
+  assert.deepEqual([SCREEN_TIERS.heroPx, SCREEN_TIERS.midPx, SCREEN_TIERS.farPx], [540, 160, 128]);
+  assert.ok(Object.isFrozen(SCREEN_TIERS) && Object.isFrozen(SCREEN_TIERS.lodToTier));
+  assert.deepEqual([1080, 540, 539.9, 160, 159.9, 128, 1].map(px => screenTierOf(px)), ["hero", "hero", "mid", "mid", "far", "far", "far"]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(l => screenTierOf(2000, l)), ["hero", "hero", "mid", "far", "far"]);
+  assert.equal(screenTierOf(100, 0), "far");
+  assert.equal(coarserTier("hero", "mid"), "mid");
+  assert.deepEqual((["hero", "mid", "far"] as const).map(t => tierMinPx(t)), [540, 160, 128]);
+});
