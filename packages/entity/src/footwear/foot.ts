@@ -28,6 +28,10 @@ export interface FootSpec {
   /** optional: the measured foot, in the shoe's stance (the foot posed for this heel height): stations along z with
    *  the lateral and medial extents (x) and the top over the footbed. The last never cuts inside it (+ ease). */
   readonly profile?: FootProfile;
+  /** optional: the measured foot's own points in the stance (x, y, z flat): where one would stand outside the last's
+   *  form (the medial arch of a foot pitched on a high heel, which the plan and dome profile do not describe), the
+   *  last swells over it by the ease */
+  readonly hull?: ArrayLike<number>;
 }
 
 export interface FootProfile {
@@ -62,7 +66,10 @@ export function footKey(f: FootSpec): string {
   const base = [f.length, f.back, f.ankle, f.ballWidth, f.heelWidth, f.instep, f.leg.rx, f.leg.rz, f.leg.x ?? 0, f.leg.z ?? 0, f.centre?.heel ?? 0, f.centre?.ball ?? 0].map(n).join(",");
   const P = f.profile, Lg = P?.leg;
   const prof = P ? "|" + [P.z, P.lat, P.med, P.top, ...(Lg ? [Lg.y, Lg.x0, Lg.x1, Lg.z0, Lg.z1, ...(Lg.bx0 && Lg.bx1 ? [Lg.bx0, Lg.bx1] : [])] : [])].map((c) => c.map(n).join(",")).join(";") : "";
-  return base + prof;
+  // the measured points: their count and a fixed-order checksum (0.1 mm), not the whole cloud
+  let hk = "";
+  if (f.hull && f.hull.length) { let h = 0; for (let i = 0; i < f.hull.length; i++) h = (Math.imul(h, 31) + Math.round(f.hull[i]! * 1e4)) | 0; hk = `|h${f.hull.length}:${h >>> 0}`; }
+  return base + prof + hk;
 }
 
 /** The same foot scaled (e.g. real metres -> a host's body space). */

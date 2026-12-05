@@ -12,6 +12,8 @@
 import type { ShoeMesh } from "./mesh.ts";
 import type { ShoeLook } from "./recipe.ts";
 import { SLOTS } from "./recipe.ts";
+import { MAT } from "./mesh.ts";
+const SLOT_UPPER = SLOTS.indexOf("upper"), SLOT_OVERLAY = SLOTS.indexOf("overlay"), SLOT_ACCENT = SLOTS.indexOf("accent");
 
 export const FOOTWEAR_VERT = /* glsl */ `
 attribute float mat;
@@ -137,6 +139,8 @@ void main() {
     cav += smoothstep(0.25, 0.0, c) * 0.06 * fd;
     alb *= 0.95 + 0.1 * fn2(p * 60.0);
     rough = mix(0.58, 0.3, uGloss); spec = 0.045;
+    // patent (gloss past .85): a lacquered skin, the grain filled, a near-mirror coat
+    if (uGloss > 0.85 && upper) { float pt = smoothstep(0.85, 0.95, uGloss); rough = mix(rough, 0.08, pt); spec = mix(spec, 0.06, pt); H *= 1.0 - pt; cav *= 1.0 - pt; }
     if (matId > 9.5 && matId < 10.5) { rough = 0.35; }                          // the dressed sole edge
     if (matId > 10.5) {
       // perforations: a 3.6 mm grid of 0.7 mm holes, staggered
@@ -259,8 +263,17 @@ export const FOOTWEAR_GLSL = { vert: FOOTWEAR_VERT, head: FOOTWEAR_FRAG_HEAD, bo
 export function footwearUniformValues(mesh: ShoeMesh, look: ShoeLook): Record<string, number | number[]> {
   const u: Record<string, number | number[]> = {};
   SLOTS.forEach((s, i) => { u[`uS${i}`] = [...look.palette[s]]; });
-  for (let k = 0; k < 8; k++) { const P = mesh.panels[k]; u[`uP${k}`] = P ? [P[0], P[1], P[2]] : [-1, 0, 0]; }
-  u.uBase = [mesh.base[0], mesh.base[1]];
+  // the upper's material (a look field): the base and the main-colour panels' leather / textile become it (canvas a
+  // woven textile, rubber the cup's moulded rubber; suede and patent are leather with the suede / gloss uniforms)
+  const swap = (slot: number, mat: number): number => {
+    const m = look.material;
+    if (!m || m === "leather" || m === "patent" || m === "suede") return mat;
+    const upperish = slot === SLOT_UPPER || slot === SLOT_OVERLAY || slot === SLOT_ACCENT;
+    if (!upperish || !(mat === MAT.leather || mat === MAT.suede || mat === MAT.perforated || mat === MAT.textile)) return mat;
+    return m === "canvas" ? MAT.textile : MAT.cupRubber;
+  };
+  for (let k = 0; k < 8; k++) { const P = mesh.panels[k]; u[`uP${k}`] = P ? [P[0], P[1], swap(P[1], P[2])] : [-1, 0, 0]; }
+  u.uBase = [mesh.base[0], swap(mesh.base[0], mesh.base[1])];
   u.uSuede = look.suede; u.uGloss = look.gloss; u.uDetail = 1;
   return u;
 }

@@ -8,7 +8,8 @@ import { buildSole, type SoleInfo } from "./sole.ts";
 import { buildDetails } from "./details.ts";
 import { MeshBuilder, RES, type ShoeMesh, type ShoeRes } from "./mesh.ts";
 import type { FootSpec } from "./foot.ts";
-import type { ShoeGeometry } from "./recipe.ts";
+import { OPEN_PROGRAMS, type ShoeGeometry } from "./recipe.ts";
+import { buildOpen } from "./open.ts";
 
 /** How the foot stands in the shoe (ankle frame: the ankle at the origin, the floor at `floor`). */
 export interface ShoeStance {
@@ -42,6 +43,23 @@ export function buildShoe(foot: FootSpec, g: ShoeGeometry, res: ShoeRes = RES[0]
   const t0 = now();
   const last = prebuilt ?? buildLast(foot, g);
   const t1 = now();
+  const L = foot.length;
+  const footPitch = datan2(Math.max(g.heel, g.sole) - g.sole, 0.72 * L - 0.035);
+  const bend = (p: V3) => smooth((p[2] - (last.crease - last.creaseSlope * p[0]) + 0.022) / 0.024);
+  if (OPEN_PROGRAMS.has(g.program)) {
+    // open: a footbed and straps (the visible foot is the body's, see barefoot.ts)
+    const mb = new MeshBuilder(res);
+    const o = buildOpen(last, mb);
+    const t2 = now();
+    return {
+      mesh: mb.finish(bend), last,
+      stance: {
+        floor: last.floor, lift: last.lift, footPitch, crease: last.crease, creaseSlope: last.creaseSlope, maxBend: o.maxBend,
+        heelContact: o.heelContact, toeTip: o.toeTip, rocker: 0.004, collarBack: o.collarBack, collar: o.collar,
+      },
+      ms: { last: t1 - t0, upper: t2 - t1, sole: 0, details: 0 },
+    };
+  }
   const d: Design = designFor(last);
   const mb = new MeshBuilder(res);
   const up: UpperInfo = buildUpper(last, d, mb);
@@ -53,11 +71,8 @@ export function buildShoe(foot: FootSpec, g: ShoeGeometry, res: ShoeRes = RES[0]
   // the ball crease bend weights: forefoot past an oblique line (1st metatarsal head ahead of the 5th). The blend
   // lies BEHIND the crease (full weight at it): anything ahead of the ball joint that kept some foot weight would dip
   // through the floor when the heel rises about the ball at toe-off
-  const bend = (p: V3) => smooth((p[2] - (last.crease - last.creaseSlope * p[0]) + 0.022) / 0.024);
   const mesh = mb.finish(bend);
   const top = up.grid[0]!.map((col) => col[col.length - 1]!);
-  const L = foot.length;
-  const footPitch = datan2(Math.max(g.heel, g.sole) - g.sole, 0.72 * L - 0.035);
   return {
     mesh, last,
     stance: {

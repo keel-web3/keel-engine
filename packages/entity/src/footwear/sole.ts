@@ -10,6 +10,7 @@ import { dcos, dsin } from "@keel-engine/core/dmath";
 import { add, len, lerp3, resample, scl, smooth, sub, unit, type Last, type V3 } from "./last.ts";
 import { MAT, type MeshBuilder } from "./mesh.ts";
 import { SLOT } from "./design.ts";
+import { SOLE_OF } from "./recipe.ts";
 
 export interface SoleInfo {
   /** heel contact (z of the rearmost floor contact standing) and the sole's toe tip (z) */
@@ -19,11 +20,14 @@ export interface SoleInfo {
   bottom(z: number): number;
 }
 
+/** a lugged sole's lug depth (m) */
+const LUG = 0.0045;
+
 type Prof = { d: number; y: number; mat: number; slot: number; seam?: [number, number, number, number] | undefined };
 
 export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: MeshBuilder): SoleInfo {
-  const g = last.g, F = last.foot, L = F.length, prog = g.program;
-  const H = mb.res.soleH, Mc = Math.max(2, Math.round(mb.res.soleM * (prog === "driver" ? 22 / 18 : 1)));
+  const g = last.g, F = last.foot, L = F.length, kind = SOLE_OF[g.program];
+  const H = mb.res.soleH, Mc = Math.max(2, Math.round(mb.res.soleM * (kind === "nub" ? 22 / 18 : 1)));
   const lat = resample(featherLat, H + 1), med = resample(featherMed, H + 1);
   med[0] = lat[0]!; med[H] = lat[H]!;
   const z0 = lat[0]![2], z1 = lat[H]![2];
@@ -32,9 +36,13 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
   // the bottom's height standing (y)
   const bottom = (z: number): number => {
     let y = last.floor + spring(z);
-    if (prog === "sneaker") y += 0.0055 * smooth((z0 + 0.024 - z) / 0.026);
+    if (kind === "cup") y += 0.0055 * smooth((z0 + 0.024 - z) / 0.026);
     // the driver's plate rides its nubs' height (2.6 mm) so the nub tips, not the plate, stand on the floor
-    else if (prog === "driver") y += 0.0026 + 0.0075 * smooth((z0 + 0.034 - z) / 0.036);
+    else if (kind === "nub") y += 0.0026 + 0.0075 * smooth((z0 + 0.034 - z) / 0.036);
+    // a running midsole: the heel bevelled up off the floor (the heel strike rolls in)
+    else if (kind === "foam") y += 0.0075 * smooth((z0 + 0.03 - z) / 0.034);
+    // a lugged sole: the plate rides on its lugs; ahead of the heel's breast the waist is raised (a real heel)
+    else if (kind === "lug") y += LUG + (z > zBreast ? (1 - smooth((z - zBreast - 0.004) / (crease - 0.022 - zBreast))) * Math.min(0.0075, Math.max(0, last.bed(z) - g.sole)) : 0);
     else {
       // the shank: raised off the floor from the heel's breast to the ball (the waist of a heeled shoe)
       const w = 1 - smooth((z - zBreast) / (crease - 0.018 - zBreast));
@@ -64,7 +72,41 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
   const prof = (z: number, side: 1 | -1, k: number): Prof[] => {
     const yb = bottom(z), bed = last.floor + last.bed(z);
     const along = k * 0.0013 * 1000;
-    if (prog === "sneaker") {
+    if (kind === "foam") {
+      const heelF = smooth((z0 + 0.055 - z) / 0.055), toe = smooth((z - (z1 - 0.04)) / 0.04);
+      const ext = 0.0032 + 0.0045 * heelF + 0.0008 * toe;
+      const top = bed + 0.0055 + 0.0055 * heelF + 0.002 * toe;
+      const mid = yb + 0.0034;
+      return [
+        { d: ext - 0.0022, y: yb, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext - 0.0006, y: yb + 0.0012, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext - 0.0004, y: mid - 0.0002, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext - 0.0006, y: mid, mat: MAT.cupRubber, slot: SLOT.cup },
+        { d: ext + 0.0006, y: mid + (top - mid) * 0.35, mat: MAT.cupRubber, slot: SLOT.cup },
+        // a sculpted line along the midsole's side
+        { d: ext - 0.0002, y: mid + (top - mid) * 0.55, mat: MAT.cupRubber, slot: SLOT.cup },
+        { d: ext + 0.0003, y: mid + (top - mid) * 0.72, mat: MAT.cupRubber, slot: SLOT.cup },
+        { d: ext, y: top - 0.0022, mat: MAT.cupRubber, slot: SLOT.cup },
+        { d: ext - 0.0012, y: top - 0.0004, mat: MAT.cupRubber, slot: SLOT.cup },
+        { d: ext - 0.0028, y: top, mat: MAT.cupRubber, slot: SLOT.cup },
+      ];
+    }
+    if (kind === "lug") {
+      const fore = smooth((z - (zBreast + 0.01)) / 0.03);
+      const ext = 0.0042 + 0.0012 * fore;
+      const top = bed + 0.0022;
+      return [
+        { d: ext - 0.0018, y: yb, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext, y: yb + 0.0016, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext + 0.0002, y: (yb + top - 0.0045) / 2, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext, y: top - 0.0045, mat: MAT.outsole, slot: SLOT.outsole },
+        { d: ext - 0.0004, y: top - 0.0042, mat: MAT.soleEdge, slot: SLOT.edge },
+        { d: ext - 0.0003, y: top - 0.0004, mat: MAT.soleEdge, slot: SLOT.edge, seam: [99, along, 0, 3] },
+        { d: ext - 0.0009, y: top, mat: MAT.soleEdge, slot: SLOT.edge, seam: [0.4, along, 1, 0] },
+        { d: 0.0005, y: top, mat: MAT.soleEdge, slot: SLOT.edge, seam: [(ext - 0.0009) * 1000, along, 1, 0] },
+      ];
+    }
+    if (kind === "cup") {
       const toe = smooth((z - (z1 - 0.045)) / 0.04), heel = smooth((z0 + 0.03 - z) / 0.03);
       const ext = 0.0043 + 0.0012 * toe + 0.0004 * heel;
       const top = bed + 0.0085 + 0.0055 * toe + 0.0025 * heel;
@@ -84,7 +126,7 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
       out.push({ d: ext - 0.0024, y: top, mat: MAT.cupRubber, slot: SLOT.cup });
       return out;
     }
-    if (prog === "chelsea") {
+    if (kind === "leather") {
       const fore = smooth((z - (zBreast + 0.01)) / 0.03);
       const ext = 0.0019 + 0.0038 * fore;
       const top = bed + 0.0018;
@@ -178,7 +220,7 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
       if (k === 0 || k === H) { row.push(ringsL[k]![0]!); continue; }
       const p = lerp3(a, b, m / Mc);
       p[1] = bottom(p[2]);
-      row.push(mb.v(p, [0, -1, 0], prog === "chelsea" ? MAT.leatherSole : MAT.outsole, SLOT.outsole, [p[0], p[2]], [99, 0, 0, 0]));
+      row.push(mb.v(p, [0, -1, 0], kind === "leather" ? MAT.leatherSole : MAT.outsole, SLOT.outsole, [p[0], p[2]], [99, 0, 0, 0]));
     }
     rowIds.push(row);
   }
@@ -196,15 +238,16 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
   }
   // ---------------------------------------------------------------- program extras
   let heelContact = z0 + 0.02;
-  if (prog === "chelsea") heelContact = buildHeelBlock(last, lat, med, zBreast, bottom, mb);
-  if (prog === "driver") { heelContact = z0 + 0.03; if (mb.res.nubS > 0) buildNubs(last, lat, med, bottom, mb); }
+  if (kind === "leather") heelContact = buildHeelBlock(last, lat, med, zBreast, bottom, mb, g.heel > 0.045 ? 0.0035 : 0);
+  if (kind === "lug") { heelContact = z0 + 0.012; if (mb.res.nubS > 0) buildLugs(lat, med, bottom, zBreast, crease, mb); }
+  if (kind === "nub") { heelContact = z0 + 0.03; if (mb.res.nubS > 0) buildNubs(last, lat, med, bottom, mb); }
   const outline = [...lat, ...med.slice(1, -1).reverse()];
   return { heelContact, toeTip: z1, heelBack: z0, outline, bottom };
 }
 
 /** A stacked-leather block heel: leather lifts (the shader rings them by height) on a rubber top lift; its sides
  *  taper a little toward the floor; a straight breast. Returns the heel's floor contact (z, its back edge). */
-function buildHeelBlock(last: Last, lat: V3[], med: V3[], zBreast: number, bottom: (z: number) => number, mb: MeshBuilder): number {
+export function buildHeelBlock(last: Last, lat: V3[], med: V3[], zBreast: number, bottom: (z: number) => number, mb: MeshBuilder, slim = 0, sideMat: number = MAT.stacked): number {
   const pick = (pts: V3[]) => { const out: V3[] = []; for (const p of pts) { if (p[2] > zBreast) break; out.push(p); } return out; };
   const hl = pick(lat), hm = pick(med);
   const n = Math.min(hl.length, hm.length);
@@ -217,16 +260,16 @@ function buildHeelBlock(last: Last, lat: V3[], med: V3[], zBreast: number, botto
   const cx = (L2[0]![0] + M2[0]![0]) / 2, cz = (L2[0]![2] + zBreast) / 2;
   const inset = (p: V3, s: number): V3 => { const d = unit([p[0] - cx, 0, (p[2] - cz) * 0.6]); return [p[0] - d[0] * s, p[1], p[2] - d[2] * s]; };
   const levels = [
-    { y: (z: number) => bottom(z) + 0.0003, s: 0.0007, mat: MAT.stacked, slot: SLOT.edge },
-    { y: () => floor + 0.0062, s: 0.0026, mat: MAT.stacked, slot: SLOT.edge },
-    { y: () => floor + 0.0058, s: 0.0031, mat: MAT.outsole, slot: SLOT.outsole },
-    { y: () => floor + 0.0007, s: 0.0031, mat: MAT.outsole, slot: SLOT.outsole },
-    { y: () => floor, s: 0.0038, mat: MAT.outsole, slot: SLOT.outsole },
+    { y: (z: number) => bottom(z) + 0.0003, s: 0.0007, mat: sideMat, slot: SLOT.edge },
+    { y: () => floor + 0.0062, s: 0.0026 + slim, mat: sideMat, slot: SLOT.edge },
+    { y: () => floor + 0.0058, s: 0.0031 + slim, mat: MAT.outsole, slot: SLOT.outsole },
+    { y: () => floor + 0.0007, s: 0.0031 + slim, mat: MAT.outsole, slot: SLOT.outsole },
+    { y: () => floor, s: 0.0038 + slim, mat: MAT.outsole, slot: SLOT.outsole },
   ];
   const ids = loop.map((p0) => levels.map((lv) => {
     const p = inset([p0[0], 0, p0[2]], lv.s); p[1] = lv.y(p0[2]);
     const out = unit([p0[0] - cx, 0, (p0[2] - cz) * 0.6]);
-    return mb.v(p, out, lv.mat, lv.slot, [p[0], p[1] - floor], [99, 0, 0, 3]);
+    return mb.v(p, out, lv.mat, lv.slot, [p[0], p[1] - floor], [99, 0, 0, sideMat === MAT.stacked ? 3 : 1]);
   }));
   // the sides (breast excluded: loop index N -> N+1 is across the breast)
   const facingOut = (i: number) => {
@@ -244,8 +287,8 @@ function buildHeelBlock(last: Last, lat: V3[], med: V3[], zBreast: number, botto
   // the breast: a flat face between the lateral and medial breast columns (own vertices, facing +z)
   {
     const a = ids[N]!, b = ids[N + 1]!;
-    const brA = a.map((i) => mb.v(mb.pos(i), [0, 0, 1], MAT.stacked, SLOT.edge, [mb.pos(i)[0], mb.pos(i)[1] - floor], [99, 0, 0, 3]));
-    const brB = b.map((i) => mb.v(mb.pos(i), [0, 0, 1], MAT.stacked, SLOT.edge, [mb.pos(i)[0], mb.pos(i)[1] - floor], [99, 0, 0, 3]));
+    const brA = a.map((i) => mb.v(mb.pos(i), [0, 0, 1], sideMat, SLOT.edge, [mb.pos(i)[0], mb.pos(i)[1] - floor], [99, 0, 0, 3]));
+    const brB = b.map((i) => mb.v(mb.pos(i), [0, 0, 1], sideMat, SLOT.edge, [mb.pos(i)[0], mb.pos(i)[1] - floor], [99, 0, 0, 3]));
     for (let k = 0; k < levels.length - 1; k++) { mb.quad(brA[k]!, brA[k + 1]!, brB[k + 1]!, brB[k]!); mb.quad(brA[k]!, brB[k]!, brB[k + 1]!, brA[k + 1]!); }
   }
   // the top lift's tread face: a fan to the centre (facing down)
@@ -311,4 +354,46 @@ function buildNubs(last: Last, lat: V3[], med: V3[], bottom: (z: number) => numb
     if (hit) dome(last.offset(hit, 0.0031), dir);
   }
   void len;
+}
+
+/** A lugged sole's tread: chunky rubber blocks under the heel and the forefoot (chevrons across, a block round the
+ *  edge), standing LUG below the plate. */
+function buildLugs(lat: V3[], med: V3[], bottom: (z: number) => number, zBreast: number, crease: number, mb: MeshBuilder): void {
+  const halfAt = (z: number): [number, number] => {
+    const find = (pts: V3[]) => { for (let i = 1; i < pts.length; i++) if (pts[i]![2] >= z) { const a = pts[i - 1]!, b = pts[i]!; const t = (z - a[2]) / (b[2] - a[2] || 1); return a[0] + (b[0] - a[0]) * t; } return pts[pts.length - 1]![0]; };
+    return [find(lat), find(med)];
+  };
+  const box = (c: V3, ax: V3, az: V3, hx: number, hz: number) => {
+    // a block hanging from the plate at c (its top face hidden in the plate), its tread face on the floor
+    const yTop = c[1] + 0.0004, yBot = c[1] - LUG;
+    const corner = (sx: number, sz: number, y: number): V3 => [c[0] + ax[0] * sx * hx + az[0] * sz * hz, y, c[2] + ax[2] * sx * hx + az[2] * sz * hz];
+    const C: [number, number][] = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+    const bot = C.map(([sx, sz]) => mb.v(corner(sx * 0.9, sz * 0.88, yBot), [0, -1, 0], MAT.outsole, SLOT.outsole, [c[0] + sx * hx, c[2] + sz * hz]));
+    mb.quad(bot[0]!, bot[3]!, bot[2]!, bot[1]!);
+    for (let k = 0; k < 4; k++) {
+      const [ax0, az0] = C[k]!, [ax1, az1] = C[(k + 1) % 4]!;
+      const mx = (ax0 + ax1) / 2, mz = (az0 + az1) / 2;
+      const n = unit([ax[0] * mx + az[0] * mz, -0.15, ax[2] * mx + az[2] * mz]);
+      const a = mb.v(corner(ax0, az0, yTop), n, MAT.outsole, SLOT.outsole), b = mb.v(corner(ax1, az1, yTop), n, MAT.outsole, SLOT.outsole);
+      const e = mb.v(corner(ax1 * 0.9, az1 * 0.88, yBot), n, MAT.outsole, SLOT.outsole), f = mb.v(corner(ax0 * 0.9, az0 * 0.88, yBot), n, MAT.outsole, SLOT.outsole);
+      mb.quad(a, f, e, b);
+    }
+  };
+  const zA = lat[0]![2] + 0.007, zB = lat[lat.length - 1]![2] - 0.006;
+  const pitch = 0.0125;
+  for (let z = zA; z <= zB; z += pitch) {
+    if (z > zBreast - 0.004 && z < crease - 0.016) continue;
+    const [xl, xm] = halfAt(z);
+    const w = xl - xm;
+    if (w < 0.03) continue;
+    const y = bottom(z);
+    // two chevron bars meeting near the centre, and an edge block each side
+    const ang = 0.42;
+    for (const sg of [1, -1]) {
+      const ax: V3 = [Math.cos(ang) * sg, 0, -Math.sin(ang)], az: V3 = [Math.sin(ang) * sg, 0, Math.cos(ang)];
+      const cx = (xl + xm) / 2 + sg * w * 0.17;
+      box([cx, y, z], unit(ax), unit(az), w * 0.13, 0.0032);
+      box([sg > 0 ? xl - 0.0058 : xm + 0.0058, y, z + 0.004], [1, 0, 0], [0, 0, 1], 0.0042, 0.0042);
+    }
+  }
 }
