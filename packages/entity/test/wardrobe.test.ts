@@ -17,3 +17,20 @@ test("tee + bomber dress byte-identically twice", () => {
     assert.ok(ga.drapeMs < 9000, `${ga.name} drape ${ga.drapeMs} ms`);
   }
 });
+
+test("walking cloth motion is deterministic on the fixed clock", async () => {
+  const W = await import("@keel-engine/entity/wardrobe");
+  const m = W.herMeasurements(), body = W.buildBody(m), out = W.dressOutfit(m, { frames: 30, settleFrames: 8 });
+  const run = () => {
+    const shell = out.garments[1]!.stand, s = W.secondaryFor(shell), stand = W.standingPose(body);
+    let moved = 0;
+    for (let i = 0; i < 264; i++) {
+      W.secondaryStep(s, shell, W.skinMatrices(stand, W.walkPose(body, (i / 132) % 1)), 1 / 120, { wind: [0, 0, -0.8] });
+    }
+    for (let k = 0; k < s.o.length; k++) moved = Math.max(moved, Math.abs(s.o[k]!));
+    return { h: W.hashF64(W.secondaryState(s)), moved };
+  };
+  const a = run(), b = run();
+  assert.equal(a.h, b.h);
+  assert.ok(a.moved > 0.002, `hem swings (${a.moved} m)`);
+});

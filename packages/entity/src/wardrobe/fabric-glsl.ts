@@ -183,16 +183,16 @@ void main() {
     vec3 T = vG - N * dot(vG, N);
     T = length(T) > 1e-5 ? normalize(T) : normalize(cross(N, vec3(0.0, 0.0, 1.0)));
     vec3 Bt = cross(N, T);
-    float at = clamp(0.5 + nvar, 0.0, 1.0), ab = clamp(0.14 + nvar, 0.0, 1.0);
+    float at = clamp(0.6 + nvar, 0.0, 1.0), ab = clamp(0.2 + nvar, 0.0, 1.0);
     float diff = clamp((NoL + 0.2) / 1.2, 0.0, 1.0);
     float D = D_ggxAniso(NoH, dot(T, Hh), dot(Bt, Hh), at, ab);
     float spec = D * clamp(NoL, 0.0, 1.0) * 0.25 / max(NoV, 0.2);
     // the environment along the same lobe: average a few reflections fanned along the warp
     vec3 R = reflect(-V, N);
-    vec3 envS = (fabricEnv(normalize(R + T * 0.35), 0.35) + fabricEnv(R, 0.3) + fabricEnv(normalize(R - T * 0.35), 0.35)) / 3.0;
+    vec3 envS = (fabricEnv(normalize(R + T * 0.45), 0.55) + fabricEnv(R, 0.5) + fabricEnv(normalize(R - T * 0.45), 0.55)) / 3.0;
     float F = 0.04 + 0.96 * pow(1.0 - NoV, 5.0);
     col = alb * (uKeyColor * diff * 0.62 + amb) * ao;
-    col += (uKeyColor * spec * 0.4 + envS * (0.05 + F * 0.38)) * mix(vec3(1.0), alb * 1.2 + 0.25, 0.55) * ao;
+    col += (uKeyColor * spec * 0.26 + envS * (0.025 + F * 0.22)) * mix(vec3(1.0), alb * 1.2 + 0.25, 0.55) * ao;
     col += uRim * fres * 0.9 * ao;
   } else {
     // knits: wrapped diffuse, a Charlie sheen lobe for the fibre fuzz, a fainter rim
@@ -204,7 +204,7 @@ void main() {
     col = alb * (uKeyColor * diff * 0.62 + amb) * ao;
     col += sheenC * uKeyColor * Ds * ao;
     col += sheenC * fabricEnv(N, 0.8) * pow(1.0 - NoV, 3.0) * 0.38 * ao;
-    col += uRim * fres * 0.3 * ao;
+    col += uRim * fres * 0.12 * ao;
   }
   float fog = exp(-length(cameraPosition - vWorld) * uFogDensity);
   col = mix(uFogColor, col, fog);

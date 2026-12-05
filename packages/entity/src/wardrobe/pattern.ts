@@ -63,7 +63,11 @@ export interface PanelSpec {
   readonly hemDepth?: number;
   /** Squish weight (0..1): how far an outer layer may compress this panel (stiff bands ~0.3). */
   readonly squish: number;
+  /** Darts (cm): a wedge from the apex to its mouth on an edge, width at the mouth. Sewing it closed is taken into
+   *  the rest metric (the intake folds to the inside), and its stitch line joins the seam distances. */
+  readonly darts?: readonly Dart[];
 }
+export interface Dart { readonly apex: P2; readonly mouth: P2; readonly width: number }
 export interface SegRef { readonly panel: string; readonly side: Side; readonly seg: string; readonly reverse?: boolean }
 export interface SeamSpec {
   readonly a: SegRef; readonly b: SegRef;
@@ -183,11 +187,11 @@ function neckCurve(d: BodiceDraft, depth: number, fromX: number, toX: number): P
   return [at(fromX), ...inner, at(toX)];
 }
 
-export interface TeeParams { ease: number; waistEase: number; lengthBelowHip: number; sleeveLen: number; capH: number; neckBand: number; spacing: number }
-export const TEE_DEFAULT: TeeParams = { ease: 3, waistEase: 7, lengthBelowHip: 9, sleeveLen: 13, capH: 10.5, neckBand: 1.8, spacing: 1.25 };
+export interface TeeParams { ease: number; waistEase: number; hipEase: number; lengthBelowHip: number; sleeveLen: number; capH: number; neckBand: number; spacing: number; dart: number }
+export const TEE_DEFAULT: TeeParams = { ease: 5, waistEase: 5, hipEase: 3, lengthBelowHip: 7, sleeveLen: 13, capH: 10.5, neckBand: 1.8, spacing: 1.25, dart: 3.0 };
 
 export interface BomberParams { ease: number; bodyLen: number; band: number; cuff: number; collar: number; sleeveEase: number; zipClosed: number; spacing: number; quilt: number }
-export const BOMBER_DEFAULT: BomberParams = { ease: 15, bodyLen: 5.5, band: 6, cuff: 6.5, collar: 6.5, sleeveEase: 11, zipClosed: 0.5, spacing: 1.35, quilt: 4.4 };
+export const BOMBER_DEFAULT: BomberParams = { ease: 15, bodyLen: 5.5, band: 6, cuff: 6.5, collar: 4.2, sleeveEase: 11, zipClosed: 0.5, spacing: 1.35, quilt: 4.4 };
 
 type V3 = [number, number, number];
 /** An arm's two-bone axis: the upper arm from the shoulder along d for ua metres, then the forearm along f. */
@@ -210,6 +214,8 @@ export interface FitFrame {
   arm: { L: ArmAxis; R: ArmAxis };
   neck: { y: number; a: number; b: number; zc: number };
   waistY: number; hipY: number;
+  /** Bust point height (m) and its distance from the centre front (m). */
+  bustY: number; bustX: number;
 }
 
 /** A sleeve cap whose seam length matches the armhole plus its ease: the cap height is solved (bisection), the way a
@@ -297,9 +303,9 @@ export function teeProgram(m: BodyMeasurements, fit: FitFrame, p: TeeParams = TE
   const h = p.spacing;
   const L = (fit.hpsY - fit.hipY) * 100 + p.lengthBelowHip;
   const d: BodiceDraft = {
-    qUA: (m.bust + p.ease) / 4, qW: (m.waist + p.waistEase) / 4, qH: (m.hip + 6) / 4,
+    qUA: (m.bust + p.ease) / 4, qW: (m.waist + p.waistEase) / 4, qH: (m.hip + p.hipEase) / 4,
     L, yUA: L - (m.bust / 4.6), yW: L - (fit.hpsY - fit.waistY) * 100,
-    shX: m.shoulderWidth / 2 - 0.4, shDrop: 4.2, neckX: m.neck / 6 + 1.4, neckDepth: 8.5,
+    shX: m.shoulderWidth / 2 - 0.4, shDrop: 5.2, neckX: m.neck / 6 + 1.4, neckDepth: 8.5,
   };
   const ahF = armhole(d, 1, true), ahB = armhole(d, 1, false);
   const nAh = countFor(ahF, h);
@@ -308,7 +314,15 @@ export function teeProgram(m: BodyMeasurements, fit: FitFrame, p: TeeParams = TE
   const nNeck = countFor(nfront, h);
   const nSide = countFor(sideSeam(d, 1), h);
   const counts = { side: nSide, ah: nAh, sh: nSh, neck: nNeck };
-  const front = bodicePanel("front", "jersey", d, true, ahF, nfront, (s) => sideSeam(d, s), counts, torsoPlace(true, d.L, fit.hpsY, fit.chest, d.yUA), { hemDepth: 2.2 });
+  // full-bust adjustment: the front is drafted `dw` longer below the bust and a side bust dart takes it out again at
+  // the side seam, so the front gains length over the bust only (the dart stops 2.5 cm short of the bust point)
+  const dw = p.dart;
+  const sideF = (s: 1 | -1): P2[] => { const c = smooth([[d.qH, -dw], [d.qW + (d.qH - d.qW) * 0.35, d.yW * 0.55], [d.qW, d.yW], [d.qUA, d.yUA]], 8); return s === 1 ? c : mirrorX(c); };
+  const apexY = d.L - (fit.hpsY - fit.bustY) * 100 - 1.0, mouthY = d.yUA - 5.0;
+  const mouthX = d.qW + (d.qUA - d.qW) * (mouthY - d.yW) / (d.yUA - d.yW);
+  const darts = dw > 0 ? [1, -1].map((s) => ({ apex: [s * (fit.bustX * 100 + 2.5), apexY] as P2, mouth: [s * (mouthX + 0.6), mouthY] as P2, width: dw })) : [];
+  const front = bodicePanel("front", "jersey", d, true, ahF, nfront, sideF, counts, torsoPlace(true, d.L, fit.hpsY, fit.chest, d.yUA), { hemDepth: 2.2, darts },
+    line([-d.qH, -dw], [d.qH, -dw]));
   const back = bodicePanel("back", "jersey", d, false, ahB, nback, (s) => sideSeam(d, s), counts, torsoPlace(false, d.L, fit.hpsY, fit.chest, d.yUA), { hemDepth: 2.2 });
   const wB = m.bicep + 4.5;
   const ahLen = (arcLength(ahF) + arcLength(ahB)) / 2;
@@ -352,7 +366,7 @@ export function bomberProgram(m: BodyMeasurements, fit: FitFrame, p: BomberParam
   const q = (m.bust + p.ease) / 4;
   const d: BodiceDraft = {
     qUA: q, qW: q, qH: q - 0.8, L, yUA: L - (m.bust / 4.0 + 1.5), yW: L * 0.5,
-    shX: m.shoulderWidth / 2 + 1.0, shDrop: 3.4, neckX: m.neck / 6 + 2.6, neckDepth: 9.5,
+    shX: m.shoulderWidth / 2 + 2.2, shDrop: 5.4, neckX: m.neck / 6 + 2.6, neckDepth: 9.5,
   };
   const ahF = armhole(d, 1, true), ahB = armhole(d, 1, false);
   const nAh = countFor(ahF, h);
@@ -405,7 +419,7 @@ export function bomberProgram(m: BodyMeasurements, fit: FitFrame, p: BomberParam
   const armLen = (m.upperArm + m.forearm) * 100;
   const sleeveLen = armLen + 0.5 - p.cuff;
   const wB = m.bicep + p.sleeveEase, wH = m.wrist + 12;
-  const capH = solveCap(wB / 2, (arcLength(ahF) + arcLength(ahB)) / 2, 1.2);
+  const capH = solveCap(wB / 2, (arcLength(ahF) + arcLength(ahB)) / 2, 0.8);
   const ls = sleeveLen - capH;
   const nLen = countFor(line([0, 0], [0, ls]), h);
   const sl = (s: "L" | "R") => sleeveSpec(`sleeve${s}`, s, fit, "satin", {
@@ -436,9 +450,10 @@ export function bomberProgram(m: BodyMeasurements, fit: FitFrame, p: BomberParam
       const lR = arcLength(nfR), lB = arcLength(nbk), lT = lR + lB + arcLength(nfL);
       const a = lR / lT, b = (lR + lB) / lT, P = 3.141592653589793, e = 0.12;
       const phi = u < a ? -(e + (P / 2 - e) * u / a) : u < b ? -(P / 2 + P * (u - a) / (b - a)) : -(1.5 * P + (P / 2 - e) * (u - b) / (1 - b));
-      const R = 1.4;
+      // a stand that rolls: it leaves the neckline close round the neck base and leans out as it rises
+      const R = 1.2 + 0.2 * v;
       const front = dcos(phi);
-      return [nk.a * R * dsin(phi), nk.y + 0.004 - (front > 0 ? 0.06 * front * front : 0.006) + v * p.collar / 100 * 0.9, nk.zc + nk.b * R * 1.1 * dcos(phi)];
+      return [nk.a * R * dsin(phi), nk.y + 0.002 - (front > 0 ? 0.055 * front * front : 0.004) + v * p.collar / 100 * 0.7, nk.zc + nk.b * R * 1.08 * dcos(phi)];
     }, "fold", "zip");
   const seams: SeamSpec[] = [
     { a: { panel: "frontR", side: "left", seg: "side" }, b: { panel: "back", side: "left", seg: "side" } },

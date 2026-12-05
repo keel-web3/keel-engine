@@ -8,6 +8,7 @@
 // Deterministic: Float64Array state, fixed constraint order, + - * / sqrt only (the body's SDF is the same), no Map
 // iteration over runtime keys. Same inputs, same bytes, on every engine.
 import { FABRICS, resample, type FabricId, type GarmentSpec, type PanelSpec, type Side, type EdgeFinish } from "./pattern.ts";
+import { dexp } from "@keel-engine/core/dmath";
 
 export const FAB_INDEX: Record<FabricId, number> = { jersey: 0, rib: 1, satin: 2 };
 
@@ -108,7 +109,35 @@ export function buildCloth(g: GarmentSpec): Cloth {
     }
     const fabSpec = FABRICS[spec.fabric];
     const F = (a: number) => [flat[a * 2]!, flat[a * 2 + 1]!];
-    const dist = (a: number, b: number) => { const p = F(a), q = F(b); const dx = p[0]! - q[0]!, dy = p[1]! - q[1]!; return Math.sqrt(dx * dx + dy * dy); };
+    // a dart closed: across the wedge the intake collapses smoothly (t' = t - hw tanh(t / hw)), so the rest metric is
+    // the sewn one; beyond the wedge it is a plain shift, inside it the folded intake
+    const darts = (spec.darts ?? []).map((d) => {
+      const ax = d.apex[0] / 100, ay = d.apex[1] / 100, mx = d.mouth[0] / 100 - ax, my = d.mouth[1] / 100 - ay;
+      const L = Math.sqrt(mx * mx + my * my);
+      return { ax, ay, ux: mx / L, uy: my / L, L, hw: d.width / 200 };
+    });
+    const M = (a: number): number[] => {
+      let x = flat[a * 2]!, y = flat[a * 2 + 1]!;
+      for (const d of darts) {
+        const rx = x - d.ax, ry = y - d.ay;
+        const s = rx * d.ux + ry * d.uy, t = -rx * d.uy + ry * d.ux;
+        if (s <= 0) continue;
+        const hw = d.hw * (s < d.L ? s / d.L : 1);
+        if (hw < 1e-7) continue;
+        const at = t < 0 ? -t : t, e2 = at / hw > 30 ? 0 : dexp(-2 * at / hw), th = (t < 0 ? -1 : 1) * (1 - e2) / (1 + e2);
+        const t2 = t - hw * th;
+        x = d.ax + s * d.ux - t2 * d.uy; y = d.ay + s * d.uy + t2 * d.ux;
+      }
+      return [x, y];
+    };
+    const dist = (a: number, b: number) => {
+      const p = darts.length ? M(a) : F(a), q = darts.length ? M(b) : F(b);
+      const dx = p[0]! - q[0]!, dy = p[1]! - q[1]!;
+      const l = Math.sqrt(dx * dx + dy * dy);
+      if (!darts.length) return l;
+      const p0 = F(a), q0 = F(b), l0 = Math.sqrt((p0[0]! - q0[0]!) ** 2 + (p0[1]! - q0[1]!) ** 2);
+      return l > l0 * 0.2 ? l : l0 * 0.2;
+    };
     const id = (i: number, j: number) => base + j * (nu + 1) + i;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
       const a = id(i, j), b = id(i + 1, j), c = id(i + 1, j + 1), d = id(i, j + 1);
@@ -176,6 +205,9 @@ export function buildCloth(g: GarmentSpec): Cloth {
       for (const v of b.verts) (b.sewn ? sewnPts : freePts).push(flat[v * 2]!, flat[v * 2 + 1]!);
     }
     for (const f of freeChains) if (f.panel === pi && f.finish === "zip") for (const v of f.verts) freePts.push(flat[v * 2]!, flat[v * 2 + 1]!);
+    for (const d of P.spec.darts ?? []) for (let k = 0; k <= 24; k++) {
+      const t = k / 24; sewnPts.push((d.apex[0] + (d.mouth[0] - d.apex[0]) * t) / 100, (d.apex[1] + (d.mouth[1] - d.apex[1]) * t) / 100);
+    }
     const end = P.base + (P.nu + 1) * (P.nv + 1);
     for (let v = P.base; v < end; v++) {
       const px = flat[v * 2]!, py = flat[v * 2 + 1]!;
@@ -348,12 +380,25 @@ export function projectOut(c: Cloth, sdf: SDF3, margin: number, iters = 4): void
 }
 
 /** Close the seams exactly (both sides to the midpoint), so the shell has no cracks. */
-export function weldSeams(c: Cloth, X: Float64Array = c.x): void {
+/** Union-find over the closed seam pairs: corners where three or four panels meet (shoulder, armhole and sleeve cap;
+ *  the underarm) become one cluster, so welding and normals treat them as one point. */
+export function seamRoots(c: Cloth): Int32Array {
+  const P = new Int32Array(c.n);
+  for (let i = 0; i < c.n; i++) P[i] = i;
+  const find = (i: number): number => { while (P[i] !== i) { P[i] = P[P[i]!]!; i = P[i]!; } return i; };
   for (let q = 0; q < c.sI.length; q++) {
     if (c.sGap[q]! > 0) continue;
-    const a = c.sI[q]! * 3, b = c.sJ[q]! * 3;
-    for (let r = 0; r < 3; r++) { const m = (X[a + r]! + X[b + r]!) / 2; X[a + r] = m; X[b + r] = m; }
+    const a = find(c.sI[q]!), b = find(c.sJ[q]!);
+    if (a !== b) { if (a < b) P[b] = a; else P[a] = b; }
   }
+  for (let i = 0; i < c.n; i++) P[i] = find(i);
+  return P;
+}
+export function weldSeams(c: Cloth, X: Float64Array = c.x): void {
+  const R = seamRoots(c);
+  const S = new Float64Array(c.n * 3), K = new Int32Array(c.n);
+  for (let i = 0; i < c.n; i++) { const r = R[i]!; K[r] = K[r]! + 1; for (let d = 0; d < 3; d++) S[r * 3 + d] = S[r * 3 + d]! + X[i * 3 + d]!; }
+  for (let i = 0; i < c.n; i++) { const r = R[i]!; if (K[r]! > 1) for (let d = 0; d < 3; d++) X[i * 3 + d] = S[r * 3 + d]! / K[r]!; }
 }
 
 export function vertexNormals(c: Cloth, X: Float64Array = c.x): Float64Array {
@@ -365,11 +410,10 @@ export function vertexNormals(c: Cloth, X: Float64Array = c.x): Float64Array {
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     for (const k of [a, b, d]) { Nn[k] = Nn[k]! + nx; Nn[k + 1] = Nn[k + 1]! + ny; Nn[k + 2] = Nn[k + 2]! + nz; }
   }
-  // share across seams
-  for (let q = 0; q < c.sI.length; q++) {
-    const a = c.sI[q]! * 3, b = c.sJ[q]! * 3;
-    for (let r = 0; r < 3; r++) { const m = Nn[a + r]! + Nn[b + r]!; Nn[a + r] = m; Nn[b + r] = m; }
-  }
+  // share across seams: one normal per welded cluster, so the shell's offset surfaces stay closed at seam corners
+  const R = seamRoots(c), S = new Float64Array(c.n * 3);
+  for (let i = 0; i < c.n; i++) { const r = R[i]!; for (let d = 0; d < 3; d++) S[r * 3 + d] = S[r * 3 + d]! + Nn[i * 3 + d]!; }
+  for (let i = 0; i < c.n; i++) { const r = R[i]!; for (let d = 0; d < 3; d++) Nn[i * 3 + d] = S[r * 3 + d]!; }
   for (let i = 0; i < c.n; i++) {
     const k = i * 3, l = Math.sqrt(Nn[k]! * Nn[k]! + Nn[k + 1]! * Nn[k + 1]! + Nn[k + 2]! * Nn[k + 2]!);
     if (l > 0) { Nn[k] = Nn[k]! / l; Nn[k + 1] = Nn[k + 1]! / l; Nn[k + 2] = Nn[k + 2]! / l; }
