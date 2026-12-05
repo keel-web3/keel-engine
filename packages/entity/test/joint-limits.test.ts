@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POLE_FIELD, anatomicalPole, bodyCores, carriedPole, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
+  POLE_FIELD, anatomicalPole, bodyCores, carriedPole, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
   romFor, shoulderMaxElevation, solveLimb, spansOf,
 } from "../src/joint-limits.ts";
 import type { BodyAxes, PoseIn, V3 } from "../src/joint-limits.ts";
@@ -186,4 +186,16 @@ test("reachWeight: a hand holds in front and at the side, lets go of a grip behi
   let prev = 0;
   const f: V3 = [0, -0.2, 1], pf = dot(f, inside), perp = n([f[0] - inside[0] * pf, f[1] - inside[1] * pf, f[2] - inside[2] * pf]);
   for (let k = 0; k <= 180; k++) { const a = k * Math.PI / 180, d = n(inside.map((x, i) => x * Math.cos(a) + perp[i]! * Math.sin(a))); const w = reachWeight("arm", "left", AX, d); assert.ok(Math.abs(w - prev) < 0.04, `step at ${k}`); prev = w; }
+});
+
+test("limitSwivel: a rig's pole passes near the anatomical side, eases back past 60 deg, continuous through the reverse", () => {
+  // (the stand-in's knee: a forward step whose projected forward pole points back down the leg)
+  const reach = n([0.1, -0.9, 0.45]), f = anatomicalPole("leg", "left", AX, reach);
+  const pp = (deg: number) => { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), k = reach; const x = [k[1] * f[2] - k[2] * f[1], k[2] * f[0] - k[0] * f[2], k[0] * f[1] - k[1] * f[0]]; return n(f.map((v, i) => v * c + x[i]! * s)); };
+  const sw = (p: V3) => { const x = [reach[1] * f[2] - reach[2] * f[1], reach[2] * f[0] - reach[0] * f[2], reach[0] * f[1] - reach[1] * f[0]] as V3; return Math.atan2(dot(p, x), dot(p, f)) * 180 / Math.PI; };
+  near(sw(limitSwivel("leg", "left", AX, reach, pp(40))), 40, 1e-6, "kept within 60");
+  near(sw(limitSwivel("leg", "left", AX, reach, pp(-55))), -55, 1e-6, "kept within 60");
+  assert.ok(Math.abs(sw(limitSwivel("leg", "left", AX, reach, pp(170)))) < 6, "a reversed knee pole comes back to the anatomical side");
+  let prev = sw(limitSwivel("leg", "left", AX, reach, pp(-180)));
+  for (let k = -179; k <= 180; k++) { const q = sw(limitSwivel("leg", "left", AX, reach, pp(k))); assert.ok(Math.abs(q - prev) < 1.2, `jump at ${k}`); prev = q; }
 });

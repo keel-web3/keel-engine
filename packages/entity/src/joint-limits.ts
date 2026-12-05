@@ -190,6 +190,11 @@ export interface ArmIn {
   readonly hand?: { readonly fwd: V3; readonly dorsal: V3 };
   /** A rig's own exact decomposition (degrees), used instead of the hand-frame estimate. */
   readonly pron?: number; readonly wristFlex?: number; readonly wristDev?: number; readonly twistPerBone?: number;
+  /** A rig's own humeral rotation (degrees, + internal) in the clinical convention (the forearm against the torso's
+   *  forward made perpendicular to the humerus: 0 with the forearm forward at the side and at 90 abduction), NaN where it
+   *  has none. The range check reads it instead of the swing-twist, which overstates rotation between the flexion and
+   *  abduction planes (Codman: a forward-and-out arm with the forearm down reads ~130 swing-twist, ~90 clinically). */
+  readonly rotation?: number;
   /** Finger joint angles (degrees) per chain [MCP/CMC, PIP/MCP, DIP/IP, spread]; the fifth is the thumb. */
   readonly fingers?: readonly (readonly number[])[];
 }
@@ -211,6 +216,8 @@ export interface PoseIn {
 }
 export interface ArmAngles {
   elevation: number; plane: number; twist: number; elbow: number;
+  /** the rig's clinical humeral rotation, when it gave one (ArmIn.rotation) */
+  rotation?: number;
   pron?: number; wristFlex?: number; wristDev?: number; twistPerBone?: number;
   /** the bend plane's normal (outward coordinates of the torso), when the elbow is bent enough to have one */
   normal?: M3;
@@ -262,6 +269,7 @@ export function measureArm(side: Side, torso: BodyAxes, a: ArmIn): ArmAngles {
   if (elbow > BEND_DEFINED) out.normal = unit(cross(u, f));
   if (a.fingers) out.fingers = a.fingers;
   if (a.pron !== undefined) out.pron = a.pron;
+  if (a.rotation !== undefined && Number.isFinite(a.rotation)) out.rotation = a.rotation;
   if (a.wristFlex !== undefined) out.wristFlex = a.wristFlex;
   if (a.wristDev !== undefined) out.wristDev = a.wristDev;
   if (a.twistPerBone !== undefined) out.twistPerBone = a.twistPerBone;
@@ -366,7 +374,7 @@ export function checkPose(a: PoseAngles, rom: LimbRom, { amber = false }: { ambe
       if (A.elevation > 20 || emax < 20) range(`${j}.shoulder`, "cone", A.elevation, [0, emax], `plane ${A.plane.toFixed(0)}`);
       if (A.elbow > BEND_DEFINED && Math.abs(A.twist) > 135) {
         out.push({ joint: `${j}.elbow`, kind: "reverse-bend", severity: "red", value: A.twist, limit: rom.shoulder.twist, excess: Math.abs(A.twist) - 135, note: "the forearm folds toward the back of the upper arm" });
-      } else range(`${j}.shoulder`, "twist", A.twist, rom.shoulder.twist);
+      } else range(`${j}.shoulder`, "twist", A.rotation ?? A.twist, rom.shoulder.twist);
       range(`${j}.elbow`, "flex", A.elbow, [0, rom.elbow.flex[1]]);
       range(`${j}.forearm`, "pronation", A.pron, rom.elbow.pron);
       range(`${j}.forearm`, "twist-per-bone", A.twistPerBone, [0, rom.elbow.twistPerBone]);
@@ -654,6 +662,20 @@ export function carriedPole(kind: LimbKind, side: Side, axes: BodyAxes, rest: V3
 export function reachWeight(kind: LimbKind, side: Side, axes: BodyAxes, reach: V3, drop = 45, hold = 85): number {
   const a = poleSingularity(kind, side, axes, reach), u = Math.max(0, Math.min(1, (a - drop) / (hold - drop)));
   return u * u * (3 - 2 * u);
+}
+/**
+ * A rig's own pole, kept where it is anatomical and pulled back where it isn't: its swivel about the reach, measured from
+ * the anatomical field's pole, passes unchanged within `keep` degrees, then eases back to the field's (0) as it turns
+ * toward the reverse side (180: a knee bending backwards, an elbow forwards). Continuous everywhere, the wrap at 180
+ * included, so a pole that crosses behind the limb can't turn the bend plane over. Unit, world space.
+ */
+export function limitSwivel(kind: LimbKind, side: Side, axes: BodyAxes, reach: V3, pole: V3, keep = 60): M3 {
+  const d = unit(reach), f = anatomicalPole(kind, side, axes, d);
+  const q = sub(pole, scl(d, dot(pole, d)));
+  if (len(q) < 1e-9) return f;
+  const th = datan2(dot(cross(f, unit(q)), d), dot(f, unit(q))) * R2D, a = Math.abs(th);
+  const lim = a <= keep ? th : Math.sign(th) * keep * (180 - a) / (180 - keep);
+  return unit(rot(f, d, lim / R2D));
 }
 /** How close a reach is to the field's singular direction (deg from -a0): a target there is inside the body. */
 export function poleSingularity(kind: LimbKind, side: Side, axes: BodyAxes, reach: V3): number {
