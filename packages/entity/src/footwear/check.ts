@@ -1,0 +1,98 @@
+// The closed-interior poke-through check: does any covered foot point come out through the shoe, in a pose?
+// The shoe's closed interior is the upper's outer face and, under the foot, the bottom it is lasted onto (the footbed).
+// A point is flagged when the median signed distance to its six nearest surface vertices says it is on the outside
+// (through the outer face = on its normal side; through the footbed = under it). A flagged point gets a second opinion
+// against the closed shoe: on the cavity side of its nearest lining = in the toe box (the six nearest saw outer faces
+// across the air); on the nearest footbed face, or inside the shoe's solids by ray parity (the sole, the leather) = into
+// the footbed, hidden in the sole; otherwise it is THROUGH.
+import type { BuiltShoe } from "./build.ts";
+import { MAT } from "./mesh.ts";
+
+export interface PokeResult {
+  /** foot points the shoe covers (inside the last standing, 5 mm under the topline above them) */
+  readonly covered: number;
+  /** points through the shoe, and the worst of them (m; 0 when none) */
+  readonly through: number; readonly worst: number;
+  /** flagged by the nearest-face test but in the toe box's air (lining side) */
+  readonly cavity: number;
+  /** pressed into the footbed / inside the sole, and how far (m) */
+  readonly intoBed: number; readonly bedWorst: number;
+}
+
+const RAYS = [[0, -1, 0], [0.97, 0.1, 0.2], [-0.95, 0.15, -0.25], [0.1, -0.3, 0.95], [-0.2, 0.2, -0.96]].map((d) => {
+  const l = Math.hypot(d[0]!, d[1]!, d[2]!); return [d[0]! / l, d[1]! / l, d[2]! / l] as const;
+});
+
+/** Ray parity against the whole shoe (its shells are closed): odd on most of five rays = inside a solid of the shoe. */
+function insideSolid(P: ArrayLike<number>, I: ArrayLike<number>, o: readonly number[]): boolean {
+  let votes = 0;
+  for (const d of RAYS) {
+    let hits = 0;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t]! * 3, b = I[t + 1]! * 3, c = I[t + 2]! * 3;
+      const e1x = P[b]! - P[a]!, e1y = P[b + 1]! - P[a + 1]!, e1z = P[b + 2]! - P[a + 2]!;
+      const e2x = P[c]! - P[a]!, e2y = P[c + 1]! - P[a + 1]!, e2z = P[c + 2]! - P[a + 2]!;
+      const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x, det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-14) continue;
+      const inv = 1 / det, tx = o[0]! - P[a]!, ty = o[1]! - P[a + 1]!, tz = o[2]! - P[a + 2]!, u = (tx * px + ty * py + tz * pz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      if ((e2x * qx + e2y * qy + e2z * qz) * inv > 0) hits++;
+    }
+    if (hits & 1) votes++;
+  }
+  return votes >= 3;
+}
+
+/**
+ * Check a posed foot against the posed shoe.
+ * @param shoe     the built shoe (its mesh and last in the standing shoe frame)
+ * @param skinned  the shoe in the pose (skinShoe), same vertex order as shoe.mesh
+ * @param footPose the foot's points in the pose (world, xyz triples)
+ * @param footStand the same points standing in the shoe frame (AnatomyFit.posed), to decide which the shoe covers
+ */
+export function footPokeThrough(shoe: Pick<BuiltShoe, "mesh" | "stance" | "last">, skinned: { readonly positions: ArrayLike<number>; readonly normals: ArrayLike<number> },
+  footPose: ArrayLike<number>, footStand: ArrayLike<number>): PokeResult {
+  const sm = shoe.mesh, st = shoe.stance, nv = sm.positions.length / 3, P = skinned.positions, N = skinned.normals;
+  // the footbed: upper vertices under the foot (below the bare-foot stance height) facing up into the shoe
+  const bed = new Uint8Array(nv);
+  for (let i = 0; i < nv; i++) if (sm.psd[i * 8]! > -90 && sm.normals[i * 3 + 1]! > 0.5 && sm.positions[i * 3 + 1]! < st.floor + st.lift + 0.002) bed[i] = 1;
+  // the surface the six-nearest test reads: the upper (its outer face and the footbed), not its lining
+  const cell = 0.006, grid = new Map<string, number[]>();
+  for (let i = 0; i < nv; i++) {
+    if (sm.mat[i] === MAT.lining || sm.psd[i * 8]! < -90) continue;
+    const k = `${Math.floor(P[i * 3]! / cell)},${Math.floor(P[i * 3 + 1]! / cell)},${Math.floor(P[i * 3 + 2]! / cell)}`;
+    (grid.get(k) ?? grid.set(k, []).get(k)!).push(i);
+  }
+  // below the collar: under the topline point nearest in plan (the throat dips low, the heel stands high)
+  const collarAt = (x: number, z: number) => { let best = Infinity, y = 0; for (const c of st.collar) { const d = (c[0] - x) ** 2 + (c[2] - z) ** 2; if (d < best) { best = d; y = c[1]; } } return y; };
+  let covered = 0, through = 0, worst = 0, cavity = 0, intoBed = 0, bedWorst = 0;
+  for (let f = 0; f < footStand.length / 3; f++) {
+    const sx = footStand[f * 3]!, sy = footStand[f * 3 + 1]!, sz = footStand[f * 3 + 2]!;
+    if (shoe.last.f(sx, sy, sz) > -0.0005 || sy > collarAt(sx, sz) - 0.005) continue;
+    covered++;
+    const p = [footPose[f * 3]!, footPose[f * 3 + 1]!, footPose[f * 3 + 2]!];
+    const c = p.map((v) => Math.floor(v / cell));
+    const cand: [number, number][] = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) for (const i of grid.get(`${c[0]! + a},${c[1]! + b},${c[2]! + e}`) ?? []) {
+      cand.push([(P[i * 3]! - p[0]!) ** 2 + (P[i * 3 + 1]! - p[1]!) ** 2 + (P[i * 3 + 2]! - p[2]!) ** 2, i]);
+    }
+    if (cand.length < 6) continue;
+    cand.sort((u, v) => u[0] - v[0]);
+    const sds = cand.slice(0, 6).map(([, i]) => {
+      const d = (p[0]! - P[i * 3]!) * N[i * 3]! + (p[1]! - P[i * 3 + 1]!) * N[i * 3 + 1]! + (p[2]! - P[i * 3 + 2]!) * N[i * 3 + 2]!;
+      return bed[i] ? -d : d;
+    }).sort((u, v) => u - v);
+    const sd = (sds[2]! + sds[3]!) / 2;
+    if (sd <= 0.0005) continue;
+    // the second opinion, against the closed shoe
+    let nd = Infinity, nm = -1;
+    for (let i = 0; i < nv; i++) { const dd = (P[i * 3]! - p[0]!) ** 2 + (P[i * 3 + 1]! - p[1]!) ** 2 + (P[i * 3 + 2]! - p[2]!) ** 2; if (dd < nd) { nd = dd; nm = i; } }
+    const side = (p[0]! - P[nm * 3]!) * N[nm * 3]! + (p[1]! - P[nm * 3 + 1]!) * N[nm * 3 + 1]! + (p[2]! - P[nm * 3 + 2]!) * N[nm * 3 + 2]!;
+    if (sm.mat[nm] === MAT.lining && side > 0) { cavity++; continue; }
+    if (bed[nm] || insideSolid(P, sm.index, p)) { intoBed++; bedWorst = Math.max(bedWorst, sd); continue; }
+    through++; worst = Math.max(worst, sd);
+  }
+  return { covered, through, worst, cavity, intoBed, bedWorst };
+}

@@ -1,11 +1,12 @@
 // Footwear: last-based shoes build byte-identically twice, every program is a closed real shoe standing flat on its
 // floor, the recipe's choices are seeded per field, a colourway never touches geometry, the fit stage caches by
 // geometry | foot | lock and morphs a person's shoe off the canonical build, and the binding flexes the forefoot at
-// the ball crease while the tread stays on the floor.
+// the ball crease while the tread stays on the floor, and no covered foot point comes out through the closed shoe
+// (upper + footbed) standing or at toe-off.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  bindShoe, buildShoe, FOOT_MEAN, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rotateAbout, scaleFoot, skinShoe, IDENTITY,
+  bindShoe, buildShoe, FOOT_MEAN, footPokeThrough, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rigidMul, rotateAbout, scaleFoot, skinShoe, IDENTITY,
   type ProgramId, type ShoeMesh,
 } from "@keel-engine/entity/footwear";
 import { sha256 } from "../src/wardrobe/sha256.ts";
@@ -95,4 +96,72 @@ test("bound to a foot, the forefoot flexes at the ball crease and its tread stay
   }
   assert.ok(Math.abs(fore - floor) < 0.002, `forefoot tread on the floor (${((fore - floor) * 1000).toFixed(1)} mm)`);
   assert.ok(heel - floor > 0.08, "the heel rose");
+});
+
+test("the closed-interior check: no covered foot point comes out through the shoe, standing or at toe-off (synthetic anatomy foot)", () => {
+  // the synthetic anatomy foot of the crease test
+  const fv: number[] = [], toe: number[] = [], lv: number[] = [];
+  const ankle: [number, number, number] = [0.1, 0.075, 0], ball: [number, number, number] = [0.1, 0.02, 0.135];
+  for (let z = -0.055; z <= 0.19; z += 0.005) for (let x = -0.045; x <= 0.045; x += 0.009) for (const y of [0.002, 0.03, 0.055]) {
+    if (y > 0.04 && z > 0.15) continue;
+    fv.push(0.1 + x * (z < 0 ? 0.65 : 1), y, z); toe.push(z > ball[2] ? 1 : 0);
+  }
+  for (let y = 0.07; y < 0.2; y += 0.01) for (let a = 0; a < 6.28; a += 0.4) lv.push(0.1 + 0.032 * Math.cos(a), y, -0.005 + 0.04 * Math.sin(a));
+  for (const p of progs) {
+    const g = PROGRAMS[p];
+    const fit = fitAnatomyFoot({ side: "l", ankle, ball, footVerts: fv, toe, legVerts: lv }, g);
+    const shoe = buildShoe(fit.spec, g);
+    // the foot skinned as a body is: the ball bone's weight blends in over 24 mm round the ball joint (rest z)
+    const wBall = toe.map((_, k) => { const u = (fv[k * 3 + 2]! - (ball[2] - 0.012)) / 0.024, c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); });
+    const bind = bindShoe(shoe, fit, g, "l", ball, wBall);
+    // the foot standing in the shoe, in the world (the shoe frame: origin at the ankle, y up)
+    const o = fit.frame.origin, X = fit.frame.x, Z = fit.frame.z, n = fit.posed.length / 3;
+    const stand = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const x = fit.posed[i * 3]!, y = fit.posed[i * 3 + 1]!, z = fit.posed[i * 3 + 2]!;
+      stand[i * 3] = o[0] + x * X[0] + z * Z[0]; stand[i * 3 + 1] = o[1] + y; stand[i * 3 + 2] = o[2] + x * X[2] + z * Z[2];
+    }
+    const still = footPokeThrough(shoe, skinShoe(bind, { foot: IDENTITY, ball: IDENTITY, calf: IDENTITY }), stand, fit.posed);
+    assert.ok(still.covered > 200, `${p}: the shoe covers the foot (${still.covered})`);
+    assert.equal(still.through, 0, `${p} standing: ${still.through} through, worst ${(still.worst * 1000).toFixed(1)} mm`);
+    // toe-off: heel up 30 deg about the ball; the toes stay down (linear blend by the foot's own ball weight)
+    const foot = rotateAbout(fit.pose.axis, 0.52, rigidApply(bind.delta.foot, ball));
+    const off = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const s0: [number, number, number] = [stand[i * 3]!, stand[i * 3 + 1]!, stand[i * 3 + 2]!], r = rigidApply(foot, s0), w = wBall[i]!;
+      off.set([r[0] + (s0[0] - r[0]) * w, r[1] + (s0[1] - r[1]) * w, r[2] + (s0[2] - r[2]) * w], i * 3);
+    }
+    // the shin follows the heel up, less 16 deg at the ankle (a real toe-off, not a frozen leg)
+    const calf = rigidMul(rotateAbout(fit.pose.axis, -0.28, rigidApply(foot, [o[0], o[1], o[2]])), foot);
+    // (the box foot has no ankle blend into the shin, as a body's skin has: its points within 25 mm of the ankle are
+    // left to the anatomy check, the foot proper below them is held here)
+    const keep: number[] = []; for (let i = 0; i < n; i++) if (fit.posed[i * 3 + 1]! < -0.025) keep.push(i);
+    const pick = (A: ArrayLike<number>) => Float64Array.from(keep.flatMap((i) => [A[i * 3]!, A[i * 3 + 1]!, A[i * 3 + 2]!]));
+    const lifted = footPokeThrough(shoe, skinShoe(bind, { foot, ball: IDENTITY, calf }), pick(off), pick(fit.posed));
+    assert.equal(lifted.through, 0, `${p} toe-off: ${lifted.through} through, worst ${(lifted.worst * 1000).toFixed(1)} mm`);
+  }
+});
+
+test("the closed-interior check catches a point pushed out of the shoe (a skin 3 mm inside the mean last: none through; one pushed 8 mm out: caught)", () => {
+  for (const p of progs) {
+    const shoe = buildShoe(FOOT_MEAN, PROGRAMS[p]), L = shoe.last, st = shoe.stance;
+    // a stand-in foot: lattice points 2.5-4 mm inside the last, below its collar
+    const pts: number[] = [];
+    for (let z = L.z0; z <= L.z1; z += 0.003) for (let x = -0.07; x <= 0.07; x += 0.003) for (let y = st.floor; y <= st.floor + 0.12; y += 0.003) {
+      const f = L.f(x, y, z); if (f < -0.0025 && f > -0.004) pts.push(x, y, z);
+    }
+    const P = Float64Array.from(pts);
+    const r = footPokeThrough(shoe, shoe.mesh, P, P);
+    assert.ok(r.covered > 300, `${p}: covered ${r.covered}`);
+    assert.equal(r.through, 0, `${p}: ${r.through} through, worst ${(r.worst * 1000).toFixed(1)} mm`);
+    // the outermost lateral covered point on the forefoot above the sole's wall, pushed 8 mm out sideways
+    let side = -1;
+    for (let i = 0; i < P.length / 3; i++) {
+      const y = P[i * 3 + 1]!, z = P[i * 3 + 2]!;
+      if (z < st.crease || z > st.toeTip - 0.03 || y < st.floor + st.lift + 0.01 || y > st.floor + st.lift + 0.03) continue;
+      if (side < 0 || P[i * 3]! > P[side * 3]!) side = i;
+    }
+    const out = Float64Array.from(P); out[side * 3] += 0.008;
+    assert.equal(footPokeThrough(shoe, shoe.mesh, out, P).through, 1, `${p}: a point pushed out through the side is caught`);
+  }
 });
