@@ -69,3 +69,5 @@ surface height from the real triangles (`surfaceHeight`), planted-contact drift
 (`createCheckLog`, `formatCheck`). Keep chassis- or scene-specific anchors, beats and
 cameras in the project. Prove each check by breaking a fixture and watching it fail at
 the broken tick before trusting a pass.
+
+In `frames.json`, `capture_cadence` locates the longest gap between recorded frames and summarizes the median and 95th percentile. `identical_thumbnail_runs` lists consecutive frame ranges whose decoded review-sized pixels match exactly. Inspect those times in the take. An intentional hold can yield identical frames, and a recorder can drop frames independently of the renderer. For performance findings, retain the browser frame timings alongside the clip.

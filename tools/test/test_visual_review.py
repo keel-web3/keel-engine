@@ -9,10 +9,19 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from compare_silhouettes import compare, read_mask
-from review_frames import build
+from review_frames import build, capture_cadence
 
 
 class VisualReviewTest(unittest.TestCase):
+    def test_points_to_the_gap_even_when_the_median_is_smooth(self):
+        result = capture_cadence([0, .016, .032, .348, .364, .380])
+        self.assertEqual(result["median_ms"], 16)
+        self.assertEqual(result["longest_ms"], 316)
+        self.assertEqual(result["longest_between_frames"], [2, 3])
+        self.assertIsNone(capture_cadence([0]))
+        with self.assertRaises(ValueError):
+            capture_cadence([0, .1, .08])
+
     def test_collapse_at_side_view_preserves_height_but_loses_authored_volume(self):
         def limb(width):
             mask = Image.new("L", (40,100))
@@ -45,6 +54,8 @@ class VisualReviewTest(unittest.TestCase):
                             "-frames:v","9","-c:v","ffv1",str(clip)],check=True)
             result = build(clip, ref, root/"review", "test-source")
             self.assertEqual(result["timestamps"], [i/10 for i in range(9)])
+            self.assertEqual(result["identical_thumbnail_runs"], [[0, 8]])
+            self.assertEqual(result["capture_cadence"]["median_ms"], 100)
             self.assertEqual(result["sheets"], ["frames-00000-00007.jpg","frames-00008-00008.jpg"])
             with self.assertRaises(ValueError):
                 build(clip, ref, root/"review", "another-source")

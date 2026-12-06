@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import math
+import statistics
 import subprocess
 import tempfile
 from pathlib import Path
@@ -22,6 +24,23 @@ def frame_times(clip):
     return [float(frame["best_effort_timestamp_time"]) for frame in json.loads(output)["frames"]]
 
 
+def capture_cadence(times):
+    """Locate capture gaps in presentation order so reviewers can revisit the exact cut."""
+    if len(times) < 2:
+        return None
+    gaps = [(end - start) * 1000 for start, end in zip(times, times[1:])]
+    if any(gap < 0 or not math.isfinite(gap) for gap in gaps):
+        raise ValueError("Frame timestamps must be finite and nondecreasing")
+    longest = max(range(len(gaps)), key=gaps.__getitem__)
+    ordered = sorted(gaps)
+    return {
+        "median_ms": round(statistics.median(gaps), 3),
+        "p95_ms": round(ordered[math.ceil(len(ordered) * .95) - 1], 3),
+        "longest_ms": round(gaps[longest], 3),
+        "longest_between_frames": [longest, longest + 1],
+    }
+
+
 def paste_frame(page, frame, x, y, size):
     image = ImageOps.contain(frame.convert("RGB"), size)
     page.paste(image, (x + (size[0] - image.width) // 2, y))
@@ -39,6 +58,9 @@ def build(clip, reference, output, pin):
     width, height = 420, 280
     per_page = 8
     pages = []
+    identical_runs = []
+    previous = None
+    run_start = 0
     # Decode in presentation order with no FPS resampling. Read one thumbnail at a time.
     cmd = ["ffmpeg", "-v", "error", "-threads", "1", "-i", str(clip), "-map", "0:v:0",
            "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
@@ -56,6 +78,11 @@ def build(clip, reference, output, pin):
                 pixels = proc.stdout.read(width*height*3)
                 if len(pixels) != width*height*3:
                     raise ValueError(f"Missing decoded frame {i}")
+                if pixels != previous:
+                    if i - run_start > 1:
+                        identical_runs.append([run_start, i - 1])
+                    run_start = i
+                previous = pixels
                 frame = Image.frombytes("RGB", (width,height), pixels)
                 x, y = width*(1+slot%2), (height+28)*(slot//2)
                 page.paste(frame, (x,y+24))
@@ -69,7 +96,10 @@ def build(clip, reference, output, pin):
         finally:
             if proc.poll() is None:
                 proc.kill()
-        result = dict(revision=pin, clip=clip.name, reference=reference.name, video_sha256=digest(clip),
+        if len(times) - run_start > 1:
+            identical_runs.append([run_start, len(times) - 1])
+        result = dict(capture_cadence=capture_cadence(times), identical_thumbnail_runs=identical_runs,
+                      revision=pin, clip=clip.name, reference=reference.name, video_sha256=digest(clip),
                       reference_sha256=digest(reference), frames=len(times), timestamps=times, sheets=pages)
         for p in staging.iterdir():
             p.replace(output/p.name)
