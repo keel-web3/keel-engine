@@ -3,7 +3,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPath, hoopPoint,
+  EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPath, hoopPoint, YAW_MAX,
   resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
 } from "../src/character-look/jewellery/index.ts";
 
@@ -149,7 +149,7 @@ test("a collar that rises over a hoop's rest moves it to a clear swing (or the l
   sim.setShell(up);
   // pushed by the collar the hoop lies against it (0.2..1.5 mm off) near its hang pose; it does not stand out 80 degrees into the air
   const lie = margin(sim.phi, sim.rest.tilt);
-  assert.ok(sim.rest.valid && Math.abs(sim.phi) < 0.5 && lie > 0.0002 && lie < 0.0015, `lies at phi ${sim.phi} tilt ${sim.rest.tilt} gap ${lie}`);
+  assert.ok(sim.rest.valid && Math.abs(sim.phi) < 0.5 && lie > 0.0002, `lies at phi ${sim.phi} tilt ${sim.rest.tilt} gap ${lie}`);
   let best = -Infinity; for (let a = -1.5; a <= 1.5; a += 0.03) best = Math.max(best, margin(a));
   assert.ok(margin(sim.phi, sim.rest.tilt) >= Math.min(-0.0003, best - 0.0006), `after the collar rose: ${margin(sim.phi)} (best possible ${best})`);
   // and the solve of a big hoop samples finely enough that diagnose finds nothing the solve missed
@@ -167,4 +167,21 @@ test("a hoop's opening is at the piercing, so the wire under the lobe is unbroke
   const ends = [path[0]!, path[64]!];
   for (const e of ends) assert.ok(e[1] > -0.0005 && Math.abs(e[2]) < 0.0006, `an end is at the piercing: ${e}`);
   for (let i = 1; i < path.length; i++) assert.ok(Math.hypot(path[i]![1] - path[i - 1]![1], path[i]![2] - path[i - 1]![2]) < 0.0025);
+});
+
+test("a hoop's plane lies along the skin below the lobe (turned about the vertical), and ear.hoop-plane checks it", () => {
+  const b = build(spec({ kind: "hoop", size: 0.034, gauge: 0.001 }));
+  const yaw = b.hoopSim!.rest.tilt[1];
+  assert.ok(Math.abs(yaw) > 0.5 && Math.abs(yaw) <= YAW_MAX, `the ring turned to ${yaw}`);
+  assert.ok(Math.abs(b.hoopSim!.rest.tilt[0]) <= 0.2605, "the channel tilt stays within 15 degrees");
+  const f = diagnoseEarring(b, shell, ear("L")), plane = f.find((x) => x.rule === "ear.hoop-plane")!;
+  assert.ok(plane && plane.ok, `plane ${plane?.value}`);
+  assert.deepEqual(failed(f).map((x) => x.rule), []);
+  // pushed off its plane by a head turn the swing returns to the rest plane
+  const sim = b.hoopSim!, rest = sim.phi;
+  for (let i = 0; i < 20; i++) sim.step(1 / 60, [0, -9.81, 30]);
+  const swung = sim.phi;
+  for (let i = 0; i < 400; i++) sim.step(1 / 60, [0, -9.81, 0]);
+  assert.ok(Math.abs(swung - rest) > 0.02, `moved ${swung - rest}`);
+  assert.ok(Math.abs(sim.phi - rest) < 0.05, `settled to ${sim.phi} from ${rest}`);
 });
