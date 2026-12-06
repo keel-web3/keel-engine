@@ -257,9 +257,9 @@ const roofAt = (seat: SeatAffordance, x: number, z: number) => typeof seat.roof 
 
 /* ------------------------------------------------------------------ solve */
 
-interface Eval { setting: SeatSetting; residuals: FitResidual[]; parts: Omit<SeatFit, "ok" | "seat" | "stature" | "setting" | "residuals" | "line">; fail: number; cost: number }
+interface Eval { setting: SeatSetting; residuals: FitResidual[]; parts: Omit<SeatFit, "ok" | "seat" | "stature" | "setting" | "residuals" | "line">; fail: number; cost: number; roof: number }
 
-function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: SeatSetting): Eval {
+function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: SeatSetting, selectedRoof?: number): Eval {
   const hp = add(seat.hpoint, seatOffset(seat, s));
   const spine: V3 = [0, dcos(s.recline), -dsin(s.recline)];
   const wheel = wheelAt(seat.wheel, s.wheelTilt, s.wheelReach);
@@ -287,36 +287,57 @@ function evaluate(seat: SeatAffordance, body: SeatedBody, lim: FitLimits, s: Sea
   const eye = add(neckBase, scl(head, body.eye - body.shoulder)), crown = add(neckBase, scl(head, body.crown - body.shoulder));
   const rimTop = add(wheel.centre, scl(wheel.axisY, wheel.radius));
   const kneeGap = Math.min(rimDistance(pedal.knee, wheel), rimDistance(rest.knee, wheel)) - body.kneeRadius;
-  const roof = roofAt(seat, crown[0], crown[2]);
+  const roof = selectedRoof ?? roofAt(seat, crown[0], crown[2]);
+
+  const cramp = Math.min(pedal.reach, rest.reach);
+  const aMax = Math.max(...armReach), aMin = Math.min(...armReach);
+  const margins = [
+    (lim.legReach[1] - pedal.reach) * L,
+    (lim.legReach[1] - rest.reach) * L,
+    (cramp - lim.legReach[0]) * L,
+    (lim.armReach[1] - aMax) * arm,
+    (aMin - lim.armReach[0]) * arm,
+    kneeGap - lim.kneeClear,
+    eye[1] - rimTop[1] - lim.sightline,
+    roof - crown[1] - lim.headroom,
+  ];
+  const fail = margins.reduce((f, margin) => f + sq(Math.max(0, -margin)), 0);
 
   const R: FitResidual[] = [];
-  const put = (check: FitCheck, margin: number, line: string) => R.push({ check, margin, ok: margin >= -1e-4, line: `${check}: ${line}` });
-  put("heel-reach", (lim.legReach[1] - pedal.reach) * L, pedal.reach > lim.legReach[1]
-    ? `pedal heel ${cm((pedal.reach - lim.legReach[1]) * L)} out of reach (hip to ankle ${(pedal.reach * 100).toFixed(0)}% of the leg; ${(lim.legReach[1] * 100).toFixed(0)}% is straight)`
-    : `pedal leg ${(pedal.reach * 100).toFixed(0)}% extended`);
-  put("rest-heel-reach", (lim.legReach[1] - rest.reach) * L, rest.reach > lim.legReach[1] ? `rest heel ${cm((rest.reach - lim.legReach[1]) * L)} out of reach` : `rest leg ${(rest.reach * 100).toFixed(0)}% extended`);
-  const cramp = Math.min(pedal.reach, rest.reach);
-  put("leg-cramp", (cramp - lim.legReach[0]) * L, cramp < lim.legReach[0] ? `knees folded ${cm((lim.legReach[0] - cramp) * L)} past ${(lim.legReach[0] * 100).toFixed(0)}% (seat too close to the pedals)` : `legs ${(cramp * 100).toFixed(0)}% at the least`);
-  const aMax = Math.max(...armReach), aMin = Math.min(...armReach);
-  put("wheel-reach", (lim.armReach[1] - aMax) * arm, aMax > lim.armReach[1] ? `ten-and-two ${cm((aMax - lim.armReach[1]) * arm)} beyond bent elbows (arms ${(aMax * 100).toFixed(0)}% straight)` : `arms ${(aMax * 100).toFixed(0)}% extended`);
-  put("wheel-crowd", (aMin - lim.armReach[0]) * arm, aMin < lim.armReach[0] ? `rim ${cm((lim.armReach[0] - aMin) * arm)} too close to the shoulders` : `arms ${(aMin * 100).toFixed(0)}% at the least`);
-  put("knee-wheel", kneeGap - lim.kneeClear, kneeGap < lim.kneeClear ? `knee ${cm(lim.kneeClear - kneeGap)} inside the ${cm(lim.kneeClear)} rim clearance` : `knees ${cm(kneeGap)} off the rim`);
-  put("sightline", eye[1] - rimTop[1] - lim.sightline, eye[1] - rimTop[1] < lim.sightline ? `eyes ${cm(lim.sightline - (eye[1] - rimTop[1]))} short of seeing over the rim` : `eyes ${cm(eye[1] - rimTop[1])} over the rim`);
-  put("headroom", roof - crown[1] - lim.headroom, roof - crown[1] < lim.headroom ? `crown ${cm(lim.headroom - (roof - crown[1]))} into the ${cm(lim.headroom)} clearance under the roof` : `crown ${cm(roof - crown[1])} under the roof`);
+  if (selectedRoof !== undefined) {
+    const put = (check: FitCheck, margin: number, line: string) => R.push({ check, margin, ok: margin >= -1e-4, line: `${check}: ${line}` });
+    put("heel-reach", margins[0]!, pedal.reach > lim.legReach[1]
+      ? `pedal heel ${cm((pedal.reach - lim.legReach[1]) * L)} out of reach (hip to ankle ${(pedal.reach * 100).toFixed(0)}% of the leg; ${(lim.legReach[1] * 100).toFixed(0)}% is straight)`
+      : `pedal leg ${(pedal.reach * 100).toFixed(0)}% extended`);
+    put("rest-heel-reach", margins[1]!, rest.reach > lim.legReach[1] ? `rest heel ${cm((rest.reach - lim.legReach[1]) * L)} out of reach` : `rest leg ${(rest.reach * 100).toFixed(0)}% extended`);
+    put("leg-cramp", margins[2]!, cramp < lim.legReach[0] ? `knees folded ${cm((lim.legReach[0] - cramp) * L)} past ${(lim.legReach[0] * 100).toFixed(0)}% (seat too close to the pedals)` : `legs ${(cramp * 100).toFixed(0)}% at the least`);
+    put("wheel-reach", margins[3]!, aMax > lim.armReach[1] ? `ten-and-two ${cm((aMax - lim.armReach[1]) * arm)} beyond bent elbows (arms ${(aMax * 100).toFixed(0)}% straight)` : `arms ${(aMax * 100).toFixed(0)}% extended`);
+    put("wheel-crowd", margins[4]!, aMin < lim.armReach[0] ? `rim ${cm((lim.armReach[0] - aMin) * arm)} too close to the shoulders` : `arms ${(aMin * 100).toFixed(0)}% at the least`);
+    put("knee-wheel", margins[5]!, kneeGap < lim.kneeClear ? `knee ${cm(lim.kneeClear - kneeGap)} inside the ${cm(lim.kneeClear)} rim clearance` : `knees ${cm(kneeGap)} off the rim`);
+    put("sightline", margins[6]!, eye[1] - rimTop[1] < lim.sightline ? `eyes ${cm(lim.sightline - (eye[1] - rimTop[1]))} short of seeing over the rim` : `eyes ${cm(eye[1] - rimTop[1])} over the rim`);
+    put("headroom", margins[7]!, roof - crown[1] < lim.headroom ? `crown ${cm(lim.headroom - (roof - crown[1]))} into the ${cm(lim.headroom)} clearance under the roof` : `crown ${cm(roof - crown[1])} under the roof`);
+  }
 
-  // (x * x, not x ** 2: one exact multiply on every engine; ** is a pow call.)
-  const fail = R.reduce((f, r) => f + sq(Math.max(0, -r.margin)), 0);
   // preferences when free: legs and arms at their comfortable middle, the recline where the seat likes it, near neutral
   const pref = (r: SeatRange | undefined, v: number) => r?.preferred === undefined ? 0 : sq(v - r.preferred);
   const legMid = 0.88, armMid = 0.76;
   const cost = sq(pedal.reach - legMid) + 0.3 * sq(rest.reach - legMid) + sq((armReach[0]! + armReach[1]!) / 2 - armMid)
     + 0.5 * pref(seat.recline, s.recline) + 0.02 * (sq(s.fore) + sq(s.height)) + 0.01 * (sq(s.wheelTilt) + sq(s.wheelReach));
-  return { setting: s, residuals: R, fail, cost, parts: { hpoint: hp, spine, legs: { pedal, rest }, shoulders, grips, eye, crown, wheel } };
+  return { setting: s, residuals: R, fail, cost, roof, parts: { hpoint: hp, spine, legs: { pedal, rest }, shoulders, grips, eye, crown, wheel } };
 }
 
 /** Choose the seat setting for this body: the whole adjustment grid at twice its step, then the full step around the
  *  best of those (a few thousand cheap evaluations). */
 export function fitSeat(seat: SeatAffordance, body: SeatedBody, limits: Partial<FitLimits> = {}): SeatFit {
+  const search = fitSeatSteps(seat, body, limits);
+  for (;;) {
+    const step = search.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same deterministic search with checkpoints for work scheduled alongside rendering. */
+export function* fitSeatSteps(seat: SeatAffordance, body: SeatedBody, limits: Partial<FitLimits> = {}): Generator<string, SeatFit, void> {
   const lim: FitLimits = { ...DEFAULT_FIT_LIMITS, ...seat.limits, ...limits };
   const axes: [SeatRange | undefined, number][] = [[seat.fore, 0.01], [seat.height, 0.005], [seat.recline, 0.025], [seat.wheel.tilt, 0.025], [seat.wheel.reach, 0.01]];
   let best: Eval | undefined;
@@ -324,19 +345,26 @@ export function fitSeat(seat: SeatAffordance, body: SeatedBody, limits: Partial<
     const e = evaluate(seat, body, lim, { fore: v[0]!, height: v[1]!, recline: v[2]!, wheelTilt: v[3]!, wheelReach: v[4]! });
     if (!best || e.fail < best.fail - 1e-12 || (Math.abs(e.fail - best.fail) <= 1e-12 && e.cost < best.cost)) best = e;
   };
-  const sweep = (lists: number[][], at: number[] = []) => {
-    if (at.length === lists.length) return consider(at);
-    for (const v of lists[at.length]!) sweep(lists, [...at, v]);
-  };
+  let samples = 0;
+  function* sweep(lists: number[][], at: number[] = []): Generator<string, void, void> {
+    if (at.length === lists.length) {
+      consider(at);
+      if (++samples % 256 === 0) yield "seat fit";
+      return;
+    }
+    for (const v of lists[at.length]!) yield* sweep(lists, [...at, v]);
+  }
   const stepOf = ([r, st]: [SeatRange | undefined, number]) => r?.step ?? st;
-  sweep(axes.map(([r, st]) => steps(r, 2 * (r?.step ?? st))));
+  yield* sweep(axes.map(([r, st]) => steps(r, 2 * (r?.step ?? st))));
   const c = best!.setting, centre = [c.fore, c.height, c.recline, c.wheelTilt, c.wheelReach];
-  sweep(axes.map((a, i) => {
+  yield* sweep(axes.map((a, i) => {
     const [r] = a, st = stepOf(a);
     if (!r) return [0];
     return [-2, -1, 0, 1, 2].map(k => centre[i]! + k * st).filter(v => v >= r.min - 1e-9 && v <= r.max + 1e-9);
   }));
-  const e = best!;
+  // Format diagnostics for the selected fit only. The solver compares numeric margins for the whole sweep.
+  const winner = best!;
+  const e = evaluate(seat, body, lim, winner.setting, winner.roof);
   const residuals = [...e.residuals].sort((a, b) => a.margin - b.margin);
   const ok = residuals.every(r => r.ok);
   const s = e.setting;
