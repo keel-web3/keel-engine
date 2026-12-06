@@ -160,7 +160,12 @@ const ringLen = (s: RingSpec): number => Math.max(ringWidth(s), s.face ? Math.mi
  */
 /** The skin's cross-section where a ring will sit, if the body can measure it: radius and axis offset (segment space). */
 export type SkinSection = (side: "L" | "R", finger: FingerName, seg: 0 | 1, s: number, width: number, capsuleR: number) => { r: number; cy: number; cz: number } | null;
-export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" | "R", HandData>>, skin?: SkinSection): RingFit[] {
+/** The widest a band is worn (m), absolute: women's plain and stack bands 2-4 mm, a heavy single band to 6, a signet's shank to 5; men about 1.3 times. */
+export const maxBandWidth = (s: Pick<RingSpec, "kind" | "bands">, frame: "f" | "m"): number => {
+  const w = s.kind === "signet" ? 0.005 : s.kind === "band" ? (s.bands > 1 ? 0.004 : 0.006) : 0.004;
+  return frame === "m" ? w * 1.3 : w;
+};
+export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" | "R", HandData>>, skin?: SkinSection, frame: "f" | "m" = "f"): RingFit[] {
   const out: RingFit[] = [], groups = new Map<string, RingSpec[]>();
   for (const sp of specs) { const k = `${sp.side}.${sp.finger}.${sp.station}`; (groups.get(k) ?? groups.set(k, []).get(k)!).push(sp); }
   const clamped = new Map<RingSpec, RingSpec>();
@@ -169,7 +174,7 @@ export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" 
     const capW = MAX_BAND_OF_BONE * segLen, capFace = (r: number) => ({ across: 1.8 * r, along: capW });
     // bands never wider than 60% of the bone (a stack's whole row too), a signet's face no wider than the finger
     const gs = g.map((sp) => {
-      const w = Math.min(sp.width, capW / sp.bands - (sp.bands - 1) * GAP / sp.bands);
+      const w = Math.min(sp.width, maxBandWidth(sp, frame), capW / sp.bands - (sp.bands - 1) * GAP / sp.bands);
       const f = sp.face ? { ...sp.face, across: Math.min(sp.face.across, capFace(radiusAt(fd, sp0.finger, sp0.station)).across), along: Math.min(sp.face.along, capFace(0).along) } : null;
       const c = { ...sp, width: +w.toFixed(5), face: f };
       clamped.set(sp, c);
@@ -224,7 +229,7 @@ function ringPartsAt(fit: RingFit): Part[] {
   if (sp.kind === "signet" && sp.face) {
     const f = sp.face, along_ = Math.min(f.along, Math.max(sp.width * 1.2, 0.009)), m = sp.face.oval ? ellipseSlab(f.across, along_, f.raised) : slab(f.across, along_, f.raised, Math.min(f.across, along_) * 0.28, 3);
     // (the shoulders: the band swells under the face, so it does not float)
-    const sh = empty(); append(sh, along(lathe([[fit.rIn, -along_ * 0.45], [fit.rOut + 0.0004, -along_ * 0.45 + 0.0008], [fit.rOut + 0.0006, along_ * 0.45 - 0.0008], [fit.rIn, along_ * 0.45]], 24), fit.s));
+    const sh = empty(), hw = Math.min(along_ * 0.45, sp.width / 2 + 0.0015); append(sh, along(lathe([[fit.rIn, -hw], [fit.rOut + 0.0004, -hw + 0.0008], [fit.rOut + 0.0006, hw - 0.0008], [fit.rIn, hw]], 24), fit.s));
     parts.push(part("metal", sh));
     parts.push(part("metal", placeMesh(m, { o: [fit.s, top + f.raised / 2 - 0.0003, 0], x: [0, 0, 1], y: [1, 0, 0], z: [0, 1, 0] })));
   } else if (sp.kind === "stone" && sp.stone) {
