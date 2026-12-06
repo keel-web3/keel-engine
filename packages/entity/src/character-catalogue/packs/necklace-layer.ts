@@ -27,14 +27,17 @@ export const LAYER_OVER_BY_DESIGN: Readonly<Record<string, number>> = { statemen
 export const LAYER_CLUSTER_TILT: Readonly<Record<string, number>> = { none: 1, minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
 /** The states an outfit allows (the gate the resolve check and the necklace seeding share): with no outer layer only the
  *  top states; an open jacket has no front, so the chain lies on or inside the top (under:outer would be the same rest as
- *  over:top, so it is folded into it); a zipped or half-closed jacket allows all four. Never empty while a top is worn. */
-export function legalNecklaceLayers(outfit: { readonly outer?: boolean; readonly closure?: "zipped" | "half" | "open" }): readonly (typeof NECKLACE_LAYER_STATES)[number][] {
+ *  over:top, so it is folded into it), except that a stand collar keeps over:outer (on the collar's outer face at the
+ *  back, falling through the open front onto the top: Her's jacket, look variety b0b7e8a1); a zipped or half-closed
+ *  jacket allows all four. Never empty while a top is worn. */
+export function legalNecklaceLayers(outfit: { readonly outer?: boolean; readonly closure?: "zipped" | "half" | "open"; readonly collar?: "none" | "stand" }): readonly (typeof NECKLACE_LAYER_STATES)[number][] {
   if (!outfit.outer) return ["under:top", "over:top"];
-  return outfit.closure === "open" ? ["under:top", "over:top"] : [...NECKLACE_LAYER_STATES];
+  if (outfit.closure !== "open") return [...NECKLACE_LAYER_STATES];
+  return outfit.collar === "stand" ? ["under:top", "over:top", "over:outer"] : ["under:top", "over:top"];
 }
 const PRIOR = { unverified: "design and cluster priors (LAYER_OVER_BY_DESIGN, LAYER_CLUSTER_TILT) and the choker bound are the recipe architect's planning estimates for SYSTEM.md §10.3, not a measured population" } as const;
 const CHECK = "look variety's necklace physics (SYSTEM.md §10.3): diagnose necklace.layer-violation, necklace.through-cloth, necklace.air-span against the clothing shell interface (pending)";
-const RULE = `a chain whose front drop sits above the neckline depth (always so at loop length <= ${CHOKER_MAX_LENGTH} m) is on the skin: under:<innermost layer>, never over; below the neckline, under = skin, chain, then the layer (entering at the collar edge, hidden below it, never through the cloth; a small chain bump only at hero tier) and over = resting on that layer's outer shell; over:outer needs a front the outer layer closes (zipped or half)`;
+const RULE = `a chain whose front drop sits above the neckline depth (always so at loop length <= ${CHOKER_MAX_LENGTH} m) is on the skin: under:<innermost layer>, never over; below the neckline, under = skin, chain, then the layer (entering at the collar edge, hidden below it, never through the cloth; a small chain bump only at hero tier) and over = resting on that layer's outer shell; over:outer needs a front the outer layer closes (zipped or half) or a stand collar to ride at the back`;
 
 const layer: Primitive = {
   id: PATH, node: NODE, owner: O, stage: "jewellery.fit", status: "draft", prior: PRIOR, vis128: "medium", tier: "core",
@@ -43,7 +46,9 @@ const layer: Primitive = {
   default: { any: { kind: "weighted", values: [["under:top", 0.5], ["over:top", 0.5]] } },
   allowed: [
     // an open jacket has no front for the chain to rest on: the chain lies on or inside the top (legalNecklaceLayers)
-    { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open" }) },
+    { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open" }), unless: { path: "wardrobe.outer.collar", in: ["stand"] } },
+    // with a stand collar the chain can ride the collar's back and fall through the open front (over:outer)
+    { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open", collar: "stand" }) },
   ],
   valid: { rule: RULE, checker: CHECK },
 };
