@@ -249,10 +249,14 @@ test("necklace layer (SYSTEM.md §10.3): over/under a layer, draft, gated by nec
   const seeded = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: 9, picks: {}, overrides: {} });
   assert.ok(!seeded.values.has("jewellery.necklace.layer"));   // never seeded while draft
   const iss = (o: Record<string, string>) => c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: null, picks: {}, overrides: o }).issues.filter((i) => i.where === "jewellery.necklace.layer" && i.level === "error");
-  assert.equal(iss({ "jewellery.necklace.layer": "over:top", "wardrobe.top.neckline": "open-collar" }).length, 1);   // an open collar shows the chain on the skin
-  assert.equal(iss({ "jewellery.necklace.layer": "under:top", "wardrobe.top.neckline": "open-collar" }).length, 0);
+  assert.deepEqual(c.primitive("wardrobe.top.neckline")!.type, { kind: "enum", values: ["crew", "v-neck", "scoop"] });   // the clothing engineer's NecklineRecipe.kind
   assert.equal(iss({ "jewellery.necklace.layer": "over:outer", "wardrobe.outer.closure": "open" }).length, 1);      // an open jacket has no front to rest on
-  assert.equal(iss({ "jewellery.necklace.layer": "over:top", "wardrobe.top.neckline": "crew" }).length, 0);
+  // the seeding signal for an open jacket: still a draw, on or inside the top
+  assert.deepEqual(m.legalNecklaceLayers({ outer: true, closure: "open" }), ["under:top", "over:top"]);
+  for (const v of ["under:top", "over:top"]) assert.equal(iss({ "jewellery.necklace.layer": v, "wardrobe.outer.closure": "open" }).length, 0);
+  assert.deepEqual(m.legalNecklaceLayers({}), ["under:top", "over:top"]);
+  assert.equal(m.legalNecklaceLayers({ outer: true, closure: "zipped" }).length, 4);
+  assert.equal(iss({ "jewellery.necklace.layer": "over:top", "wardrobe.top.neckline": "v-neck" }).length, 0);   // a V alone is the physics' depth rule, not a resolve gate
   assert.ok(Object.values(m.LAYER_CLUSTER_TILT).every((x) => x > 0));   // soft: every state open to every cluster
   assert.ok(m.LAYER_OVER_BY_DESIGN.pendant > 0.5 && m.LAYER_OVER_BY_DESIGN["fine-chain"] < 0.5 && m.LAYER_OVER_BY_DESIGN.locket === 0.5);
 });
