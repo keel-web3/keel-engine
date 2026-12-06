@@ -1,10 +1,10 @@
 # Reviewing animated art in KEEL
 
-## Agents: troubleshoot motion from text first (timeline -> at -> explain)
+## Start from the player view
 
-Agents read numbers, not video. Each game wires one CLI over the KEEL pieces (contact layers and the named body rules in
-`@keel-engine/entity/body-contact`, gait review in `.../gait-review`, the event log and cause classifier in
-`.../motion-trace`). In SKYWAY:
+Watch the full take beside its authored reference. Mark the first frame where the silhouette, surface contact or lighting departs from the intended motion. Then trace that frame to a recipe, anchor, solver or mesh. Keep the normal camera and receiver controls in the verification loop, including the reverse journey.
+
+Each game can wire a CLI over KEEL's contact layers, named body rules in `@keel-engine/entity/body-contact`, gait review in `.../gait-review`, and event log in `.../motion-trace`. The following commands apply to SKYWAY checkouts containing `skyway/tools/inspect/motion.ts`. On release checkouts with `skyway/docs/character-motion-handoff.md`, use its pose tests and normal player capture workflow.
 
 ```sh
 bun skyway/tools/inspect/motion.ts timeline --rev <commit> --actor her --car wedge --take board   # beats, supports on/off, slides, violation spans
@@ -51,6 +51,14 @@ The output gives excess and missing pixels, the bounding boxes and intersection 
 Import `measureSpanRatios` and `jointFlexionDegrees` from `@keel-engine/entity/motion-review` in pose tests. Pass rest and posed XYZ buffers for the **rendered clothing or object** in the same units, with corresponding vertex pairs across width, depth and length. Evaluate every authored timestep, both sides and the poses between keys. Track the worst frame, body part and view. Calibrate ranges against the original sculpt and intended movement. For seating, additionally evaluate contact against the finite surface of the real cushion, the sill and the floor during entry, hold and exit. A passing joint solve alone says nothing about the surrounding skin or how the shot reads.
 
 Run the tool regressions with `python3 tools/test/test_visual_review.py` and the entity package's `test/motion-review.test.ts`.
+
+## Inspect the surface drawn at a handoff
+
+Games often retain both standing and seated meshes for one character. A name lookup can return a hidden copy. At the last frame before the cut, record the model, parent, visibility of its ancestor chain, transform and pose used by the renderer. At the first frame after the cut, resolve those values again. For a shared rig, parent changes can affect world position even when the bone channels match.
+
+Measure the actual drawn crown, groom, soles and fabric against the cabin in a common coordinate space. When the renderer deforms a surface on the GPU, use its posed vertices or uploaded guides. A camera focus point plus a fixed radius can hide a clearance failure or report one for an actor the viewer cannot see. Keep the full player take so reviewers can distinguish physical penetration from temporary occlusion by the door.
+
+For a contact solver, keep a positive control as well as the ordinary fitted case. For example, a fitted seat may clear the uncorrected jeans throughout the test. A raised-cushion fixture can exercise the correction. Record its displacement explicitly and use the ordinary car for visual acceptance.
 
 ## Fixed-step inspection on the shipped meshes
 
