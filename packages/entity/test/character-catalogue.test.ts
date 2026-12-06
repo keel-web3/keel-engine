@@ -201,3 +201,21 @@ test("Her's shoe pool (SYSTEM.md 9.y): families + variance primitives, draft (ne
   const r = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: null, picks: { "footwear.family": "footwear.family/platform-sandal" }, overrides: { "wardrobe.bottom.fit": "skinny", "wardrobe.bottom.hem": "tucked" } });
   assert.equal(r.issues.filter((i) => i.where === "footwear.family" && i.level === "error").length, 1);
 });
+
+test("piercings and jewellery pieces (SYSTEM.md §10.1-10.2): draft, rarity 0, no frame gates, cluster links, toe rings need a sandal", async () => {
+  const m = await import("@keel-engine/entity/character-catalogue");
+  const c = createCatalogue([TAXONOMY, WARDROBE_PACK, m.FOOTWEAR_POOL_PACK, m.PIERCINGS_PACK]);
+  const prims = c.primitives.filter((p) => p.id.startsWith("jewellery."));
+  assert.equal(prims.length, Object.values(m.PIERCING_SITES).flat().length + 2 + 7);
+  assert.ok(prims.every((p) => p.status === "draft" && !p.default));   // never seeded until sourced rates
+  assert.ok(!prims.some((p) => /orientation|gay|sexual/i.test(p.id + p.description)));
+  const rs = c.recipesOf("accessories.jewellery.piercings");
+  assert.deepEqual(rs.map((r) => r.id.split("/")[1]), ["minimal", "traditional", "alt-punk", "maximalist"]);
+  assert.ok(rs.every((r) => r.status === "draft" && r.rarity.f === 0 && r.rarity.m === 0 && !(r.requires ?? []).length));
+  assert.ok(rs.find((r) => r.id.endsWith("/alt-punk"))!.tags.includes("tattoo:blackwork"));
+  assert.deepEqual((rs.find((r) => r.id.endsWith("/alt-punk"))!.bias!["jewellery.material"] as { values: [string, number][] }).values.map((v) => v[0]), ["steel", "titanium", "black", "acrylic", "silicone"]);
+  const toe = (fam: string) => c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "m", seed: null, picks: { "footwear.family": `footwear.family/${fam}` }, overrides: { "jewellery.toeRings.count": 2 } }).issues.filter((i) => i.where === "jewellery.toeRings.count");
+  assert.equal(toe("pink-platform").length, 1);
+  assert.deepEqual(toe("platform-sandal"), []);
+  assert.ok(c.priors().filter((p) => p.id.startsWith("jewellery.") || p.node === "accessories.jewellery.piercings").every((p) => p.status === "amber"));
+});
