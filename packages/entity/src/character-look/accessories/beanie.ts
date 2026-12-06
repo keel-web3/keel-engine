@@ -93,8 +93,8 @@ export type BeanieBuild = AccessoryBuild<BeanieSpec> & { readonly info: BeanieIn
  *  above the ear tops at the sides, and only slightly lower at the nape (S: product photos, knit pattern sizing pages). */
 function edgeY(s: BeanieSpec, h: HeadModel, az: number): number {
   const L = h.lm, fish = s.kind === "fisherman", cov = s.ears === "covered";
-  const front = L.brow + (fish ? 0.03 : 0.021) + s.lift;
-  const side = fish ? L.earTop + 0.014 + s.lift : cov ? Math.min(front, L.earTop - 0.006) + s.lift : Math.max(front, L.earTop + 0.004) + s.lift;
+  const front = L.brow + (fish ? 0.015 : 0.009) + s.lift;   // seated: the lower edge just above the eyebrows (the owner: pull them down)
+  const side = fish ? L.earTop - 0.004 + s.lift : cov ? Math.min(front, L.earTop - 0.022) + s.lift : Math.min(front, L.earTop - 0.004) + s.lift;   // over the top of the ears
   const back = front - (fish ? 0.012 : cov ? 0.02 : 0.012);
   const t = Math.abs(((az + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) / Math.PI;
   return t < 0.5 ? mix(front, side, smooth(0.0, 0.5, t)) : mix(side, back, smooth(0.5, 1.0, t));
@@ -178,7 +178,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
-    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.95 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
+    const RR = 0.0046, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 1.1 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
     const tuck = hasCuff ? 0.55 + 0.45 * smooth(0, 0.016, s) : 1;   // the hem tucks toward the head (the lowest 14 mm of the cuff thins), so the cuff does not flare into a pillbox
     const thick = K + (T0 - K) * step * tuck + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0018) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
@@ -371,7 +371,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
       }
       const n = nrm(Nn), up: V3 = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
       const t1 = nrm([n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]]), t2: V3 = [n[1] * t1[2] - n[2] * t1[1], n[2] * t1[0] - n[0] * t1[2], n[0] * t1[1] - n[1] * t1[0]];
-      const ang = rnd(i, 5) * Math.PI * 2, lean = 0.5 + 0.9 * rnd(i, 6), L = 0.0022 + 0.0014 * rnd(i, 7), w = 0.0003 * (0.7 + 0.6 * rnd(i, 8));
+      const ang = rnd(i, 5) * Math.PI * 2, lean = 0.5 + 0.9 * rnd(i, 6), L = (0.0022 + 0.0014 * rnd(i, 7)) * (0.55 + 0.95 * rnd(1000 + Math.floor(cc / 14), 9 + Math.floor(rr / 6) * 17)), w = 0.0003 * (0.7 + 0.6 * rnd(i, 8));
       const dir: V3 = [t1[0] * Math.cos(ang) + t2[0] * Math.sin(ang), t1[1] * Math.cos(ang) + t2[1] * Math.sin(ang), t1[2] * Math.cos(ang) + t2[2] * Math.sin(ang)];
       const tip: V3 = [P[0] + n[0] * L + dir[0] * L * lean * 0.6, P[1] + n[1] * L + dir[1] * L * lean * 0.6, P[2] + n[2] * L + dir[2] * L * lean * 0.6];
       const side: V3 = [dir[1] * n[2] - dir[2] * n[1], dir[2] * n[0] - dir[0] * n[2], dir[0] * n[1] - dir[1] * n[0]];

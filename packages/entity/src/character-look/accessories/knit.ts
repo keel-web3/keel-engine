@@ -62,7 +62,8 @@ float kCol(float x, float s) {
     float ridge = smoothstep(0.30 + 0.10 * wj, 0.78 + 0.06 * wj, c);                    // purl groove wide and flat-bottomed
     float q = s + 2.2 * abs(fx - 0.5);   // the V: two slanted half-loops per stitch, meeting at the column centre
     float v = 0.5 + 0.5 * cos(6.2831853 * q);
-    return mix(0.62, ridge * mix(1.0, 0.55 + 0.45 * pow(max(v, 0.0), 1.6), gVF) * (0.9 + 0.1 * c), gRF);       // column relief ~5x the course relief
+    float ply = 0.5 + 0.5 * cos(6.2831853 * (s * 3.0 + 4.0 * (fx - 0.5)));        // the yarn's plies: fine slanted twist lines along the column
+    return mix(0.62, ridge * mix(1.0, 0.55 + 0.45 * pow(max(v, 0.0), 1.6), gVF) * mix(1.0, 0.82 + 0.18 * ply, gVF * gVF) * (0.9 + 0.1 * c), gRF);       // column relief ~5x the course relief
   } else if (kind < 1.5) {     // stockinette: every column a row of Vs, courses still faint
     float q = s + 1.1 * abs(fx - 0.5);
     float tri = abs(fract(q) - 0.5) * 2.0;
@@ -72,7 +73,8 @@ float kCol(float x, float s) {
   float stag = 0.5 * mod(floor(x), 2.0);
   float q = (s * 0.6) + stag + 1.8 * abs(fx - 0.5);
   float ridge = pow(smoothstep(0.10, 0.80, c), 1.3);
-  return mix(0.6, ridge * (0.68 + 0.32 * (0.5 + 0.5 * cos(6.2831853 * q))), gRF);
+  float ply = 0.5 + 0.5 * cos(6.2831853 * (s * 2.2 + 3.0 * (fx - 0.5)));
+  return mix(0.6, ridge * (0.68 + 0.32 * (0.5 + 0.5 * cos(6.2831853 * q))) * mix(1.0, 0.84 + 0.16 * ply, gVF * gVF), gRF);
 }
 // the column coordinate. Columns are meridians (constant az), so the count round the item must be an integer; it falls toward the crown in a FEW
 // geometric steps (x0.85 each), and across each step the old and new column sets cross-fade over a short band. (Many single decreases made a ring
