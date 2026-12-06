@@ -55,7 +55,7 @@ export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; c
     kind, knit, colour: pickW(r, COLOUR_W), circ: +(ctx.headCirc * (1 - stretch)).toFixed(4),
     cuff: kind === "cuffed" || kind === "pom" ? +(0.06 + 0.02 * r.f()).toFixed(4) : kind === "fisherman" ? +(0.04 + 0.015 * r.f()).toFixed(4) : kind === "slouch" && r.f() < 0.4 ? 0.04 : 0,
     pitch: knit === "chunky-rib" ? +(0.008 + 0.003 * r.f()).toFixed(4) : knit === "jersey" ? 0.0022 : +(0.0045 + 0.0025 * r.f()).toFixed(4),
-    knitT: knit === "chunky-rib" ? +(0.0028 + 0.0008 * r.f()).toFixed(4) : +(0.0014 + 0.0006 * r.f()).toFixed(4),
+    knitT: knit === "chunky-rib" ? +(0.0042 + 0.0008 * r.f()).toFixed(4) : knit === "jersey" ? 0.002 : +(0.0027 + 0.0007 * r.f()).toFixed(4),
     slouch: kind === "slouch" ? +(0.07 + 0.06 * r.f()).toFixed(4) : 0, pom: kind === "pom" ? +(0.03 + 0.014 * r.f()).toFixed(4) : 0,
     ears: kind === "fisherman" ? "above" : kind === "watch" || kind === "cuffed" ? (r.f() < 0.45 ? "covered" : "above") : r.f() < 0.5 ? "covered" : "above",
     lift: +((r.f() - 0.5) * 0.02).toFixed(4),
@@ -64,7 +64,7 @@ export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; c
 
 export type BeanieLod = "hero" | "near" | "mid";
 export const beanieKey = (s: BeanieSpec, h: HeadModel, lod: BeanieLod = "hero"): string =>
-  fingerprint("beanie@1", [s.kind, s.knit, s.circ, s.cuff, s.pitch, s.knitT, s.slouch, s.pom, s.ears, s.lift], { head: h.bands.head, hl: h.bands.headLength, hb: h.bands.headBreadth, lm: h.lm, hair: hairSig(h) }, lod);
+  fingerprint("beanie@2", [s.kind, s.knit, s.circ, s.cuff, s.pitch, s.knitT, s.slouch, s.pom, s.ears, s.lift], { head: h.bands.head, hl: h.bands.headLength, hb: h.bands.headBreadth, lm: h.lm, hair: hairSig(h) }, lod);
 export const beanieMaterialKey = (s: BeanieSpec): string => fingerprint("beanie.material@1", s.colour, s.knit);
 const hairSig = (h: HeadModel) => [h.hair(0, 1), h.hair(1.57, 0.4), h.hair(3.1, -0.1), h.hair(3.1, 0.9)].map((x) => +x.toFixed(4));
 
@@ -80,14 +80,15 @@ export interface BeanieInfo {
 }
 export type BeanieBuild = AccessoryBuild<BeanieSpec> & { readonly info: BeanieInfo };
 
-/** Edge height above the head origin (m) at azimuth az (front 0). Front at the brow, sides over or above the ears, back above the nape. */
+/** Edge height above the head origin (m) at azimuth az (front 0): a nearly level brim, 1-3 cm above the brows in front, over or just
+ *  above the ear tops at the sides, and only slightly lower at the nape (S: product photos, knit pattern sizing pages). */
 function edgeY(s: BeanieSpec, h: HeadModel, az: number): number {
-  const L = h.lm, cuffed = s.cuff > 0.02;
-  const front = L.brow + (s.kind === "fisherman" ? 0.03 : cuffed ? 0.004 : 0.008) + s.lift;
-  const side = (s.ears === "covered" ? L.earBot + 0.002 : L.earTop + (s.kind === "fisherman" ? 0.012 : 0.006)) + s.lift;
-  const back = L.nape + (s.kind === "fisherman" ? 0.06 : s.ears === "covered" ? 0.012 : 0.028) + s.lift;
+  const L = h.lm, fish = s.kind === "fisherman", cov = s.ears === "covered";
+  const front = L.brow + (fish ? 0.022 : 0.013) + s.lift;
+  const side = fish ? L.earTop + 0.014 + s.lift : cov ? Math.min(front, L.earTop - 0.006) + s.lift : Math.max(front, L.earTop + 0.004) + s.lift;
+  const back = front - (fish ? 0.012 : cov ? 0.02 : 0.012);
   const t = Math.abs(((az + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) / Math.PI;
-  return t < 0.5 ? mix(front, side, smooth(0.05, 0.45, t)) : mix(side, back, smooth(0.5, 0.95, t));
+  return t < 0.5 ? mix(front, side, smooth(0.0, 0.5, t)) : mix(side, back, smooth(0.5, 1.0, t));
 }
 /** Elevation at which the shell (radius R(az, el)) is at height y above the origin. */
 function elAtHeight(h: HeadModel, az: number, y: number): number {
@@ -95,132 +96,174 @@ function elAtHeight(h: HeadModel, az: number, y: number): number {
   for (let i = 0; i < 8; i++) el = Math.asin(clamp(y / h.skin(az, el), -1, 1));
   return el;
 }
-/** The ear tenting the knit over a covered ear: radius of the ear's outer surface at (az, el), or 0 away from the ear. */
+/** The ear tenting the knit over a covered ear: a gentle, wide flattening (capped at 3.5 mm), radius of the ear's outer surface at (az, el). */
 function earBump(h: HeadModel, az: number, el: number): number {
   let best = 0;
   for (const [E, s] of [[h.L, 1], [h.R, -1]] as const) {
     const aze = s * 1.72, ele = -0.04, r0 = h.skin(aze, ele);
-    const dx = ((az - aze) * r0 * Math.cos(el)) / (E.w / 2 + 0.004), dy = ((el - ele) * r0) / (E.h / 2 + 0.004);
+    const dx = ((az - aze) * r0 * Math.cos(el)) / (E.w / 2 + 0.014), dy = ((el - ele) * r0) / (E.h / 2 + 0.012);
     const q = dx * dx + dy * dy;
-    if (q < 1) best = Math.max(best, (1 - q) ** 0.6 * (E.stand * 0.62 + 0.0015));
+    if (q < 1) best = Math.max(best, (1 - q) ** 0.9 * Math.min(0.0035, E.stand * 0.42 + 0.001));
   }
   return best;
 }
+const hash2 = (a: number, b: number): number => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+/** A Part carrying a per-vertex ambient-occlusion term (the cotton shader's `ao` attribute): ribs read as ribs, valleys darker. */
+export type KnitPart = Part & { ao?: number[] };
 
 export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLod } = {}): BeanieBuild {
-  const lod = o.lod ?? "hero", hasCuff = spec.cuff > 0.02, K = spec.knitT;
-  const NA0 = Math.min(480, Math.max(48, Math.round((head.bands.head / spec.pitch) * (lod === "hero" ? 4 : lod === "near" ? 2 : 0.5))));
-  const NA = lod === "mid" ? 72 : NA0;
-  const crownEl = spec.slouch > 0 ? 0.9 : Math.PI / 2 - 0.0005;
+  const lod = o.lod ?? "hero", hasCuff = spec.cuff > 0.02, K = spec.knitT, jersey = spec.knit === "jersey";
+  const wales0 = Math.max(12, Math.round(head.bands.head / spec.pitch));
+  const NA = lod === "hero" ? Math.min(560, wales0 * 5) : lod === "near" ? Math.min(240, wales0 * 2) : 72;
+  const crownEl = spec.slouch > 0 ? 1.18 : Math.PI / 2 - 0.0005;
   // two passes: the stretch sets the hair compression, the compression sets the shell, the shell sets the stretch
   let cf = 0.55, stretch = 0.1;
   const shellInner = (az: number, el: number, c: number) => Math.max(head.skin(az, el) + head.hair(az, el) * (1 - c), head.skin(az, el) + earBump(head, az, el) * (spec.ears === "covered" ? 1 : 0));
-  const rowRing = (el0: (az: number) => number, y: number) => {
-    // perimeter (m) of the horizontal loop of the inner shell at height y above the origin
+  const rowRing = (y: number) => {
     let p = 0, q: V3 | null = null;
-    for (let i = 0; i <= 120; i++) { const az = (i / 120) * Math.PI * 2, el = elAtHeight(head, az, y), r = shellInner(az, el, cf), d = dirOf(az, el); const c: V3 = [d[0] * r, d[1] * r, d[2] * r]; if (q) p += Math.hypot(c[0] - q[0], c[2] - q[2]); q = c; void el0; }
+    for (let i = 0; i <= 120; i++) { const az = (i / 120) * Math.PI * 2, el = elAtHeight(head, az, y), r = shellInner(az, el, cf), d = dirOf(az, el); const c: V3 = [d[0] * r, d[1] * r, d[2] * r]; if (q) p += Math.hypot(c[0] - q[0], c[2] - q[2]); q = c; }
     return p;
   };
   for (let it = 0; it < 3; it++) {
     const yRow = mix(head.lm.brow, head.lm.earTop, 0.35) + spec.lift;
-    stretch = rowRing(() => 0, yRow) / spec.circ - 1;
+    stretch = rowRing(yRow) / spec.circ - 1;
     cf = clamp(0.3 + 2.2 * stretch, 0.3, 0.8);
   }
   const edgeMemo = new Map<number, number>();
   const edgeEl = (az: number) => { const k = Math.round(az * 1e6); let v = edgeMemo.get(k); if (v === undefined) { v = elAtHeight(head, az, edgeY(spec, head, az)); edgeMemo.set(k, v); } return v; };
   const inner = (az: number, el: number) => shellInner(az, el, cf);
-  const wales = Math.max(8, Math.round((head.bands.head) / spec.pitch));
-  const ribAmp = spec.knit === "jersey" ? 0.00012 : spec.knit === "chunky-rib" ? 0.0011 : 0.00045;
-  // outer thickness along the cuff (v 0..1 from the edge up) and the body
-  const cuffT = (v: number) => {
-    const roll = 0.5 + 0.5 * Math.sqrt(clamp(v / 0.08)), fold = 1 + 0.35 * Math.exp(-(((v - 1) / 0.06) ** 2)) + 0.0 * v;
-    return K * 2 * roll * fold * (1 - 0.0 * v);
+  const T0 = hasCuff ? 2 * K : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
+  // ---- knit relief: ribs (knit columns / purl grooves) decreasing toward the crown, the stitch V inside each knit column
+  const stitchH = spec.pitch * (jersey ? 0.85 : 0.62);
+  const amp = jersey ? 0.00055 : spec.knit === "chunky-rib" ? 0.0019 : 0.0011;
+  const column = (az: number, W: number, s: number): number => {
+    const x = ((az + Math.PI) / (Math.PI * 2)) * W, fx = x - Math.floor(x);
+    const c = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (fx - 0.5));
+    const ridge = jersey ? 0.62 + 0.38 * c : smooth(0.12, 0.85, c) ** 0.8;
+    const q = s / stitchH + 0.95 * Math.abs(fx - 0.5);
+    const v = 0.5 + 0.5 * Math.cos(Math.PI * 2 * q);
+    return ridge * (jersey ? 0.45 + 0.55 * v : 0.62 + 0.38 * v);
   };
-  const outer = (az: number, el: number) => inner(az, el) + (hasCuff ? K * 2 : K);
-  // rows: cuff rows then body rows, by elevation fraction between the edge and the crown
-  const NC = hasCuff ? (lod === "hero" ? 12 : 6) : 0, NB = lod === "hero" ? 26 : lod === "near" ? 14 : 8;
+  const relief = (az: number, el: number, s: number): number => {
+    const Wt = Math.max(10, wales0 * Math.cos(Math.min(el, Math.PI / 2 - 0.05)) ** 0.85), W1 = Math.floor(Wt), t = Wt - W1;
+    return mix(column(az, W1, s), column(az, W1 + 1, s), t);
+  };
+  const slub = (az: number, s: number) => 0.9 + 0.2 * hash2(Math.floor(((az + Math.PI) / (Math.PI * 2)) * wales0 * 2), Math.floor(s / stitchH));
+  const rowsC = lod === "hero" ? 46 : lod === "near" ? 14 : 5, rowsB = lod === "hero" ? 110 : lod === "near" ? 34 : 10;
+  const NC = hasCuff ? rowsC : 0, NB = rowsB;
   const wcMemo = new Map<number, number>();
-  const wCuff0 = (az: number) => hasCuff ? clamp(spec.cuff / Math.max(0.03, (crownEl - edgeEl(az)) * head.skin(az, (edgeEl(az) + crownEl) / 2)), 0.02, 0.6) : 0;
-  const wCuff = (az: number) => { const k = Math.round(az * 1e6); let v = wcMemo.get(k); if (v === undefined) { v = wCuff0(az); wcMemo.set(k, v); } return v; };
+  const Rm = (az: number) => inner(az, (edgeEl(az) + crownEl) / 2);
+  const wCuff = (az: number) => { const k = Math.round(az * 1e6); let v = wcMemo.get(k); if (v === undefined) { v = hasCuff ? clamp(spec.cuff / Math.max(0.03, (crownEl - edgeEl(az)) * Rm(az)), 0.02, 0.6) : 0; wcMemo.set(k, v); } return v; };
   const rows = NC + NB;
+  const aoBody: number[] = [];
   const f = (u: number, v: number): V3 => {
-    // u: 0 (edge) .. 1 (crown); v: azimuth fraction
-    const az = v * Math.PI * 2 - Math.PI, k = u * rows;
-    const wc = wCuff(az);
-    let w: number, thick: number;
-    if (hasCuff && k <= NC) { const vv = k / NC; w = wc * vv; thick = cuffT(vv); }
-    else { const vv = (k - NC) / NB; w = mix(wc, 1, vv ** 1.15); thick = hasCuff ? mix(K * 2 * 1.0, K, smooth(0, 0.12, vv)) : K; }
-    const e0 = edgeEl(az), el = mix(e0, crownEl, w), taper = (1 - w) ** 0.6;
-    const rib = spec.knit === "jersey" ? Math.sin(az * wales * 0.5) * ribAmp * 0.5 : Math.cos((az + Math.PI) * wales) * ribAmp * (0.5 + 0.5 * Math.cos((az + Math.PI) * wales * 0.5 * 0)) ;
-    const r = inner(az, el) + thick + rib * taper * (lod === "mid" ? 0 : 1);
+    const az = v * Math.PI * 2 - Math.PI, k = u * rows, wc = wCuff(az), e0 = edgeEl(az);
+    let w: number;
+    if (hasCuff && k <= NC) w = wc * (k / NC); else { const vv = (k - NC) / NB; w = mix(wc, 1, vv ** 1.15); }
+    const el = mix(e0, crownEl, w), s = (el - e0) * Rm(az);
+    // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
+    const step = hasCuff ? 1 - smooth(spec.cuff - 0.0016, spec.cuff + 0.0016, s) : 0;
+    const lip = hasCuff ? 0.4 * K * Math.exp(-(((s - spec.cuff - 0.0004) / 0.0012) ** 2)) : 0;
+    const thick = K + (T0 - K) * step + lip;
+    const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
+    const rel = lod === "mid" ? 0 : relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
+    // crown gather: a small dimple and six faint decrease lines radiating from the crown point
+    const arcC = (crownEl - el) * Rm(az);
+    const gather = -0.0022 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2));
+    const seam = jersey ? -0.0006 * Math.exp(-(((az - Math.PI + (az < 0 ? Math.PI * 2 : 0)) * Rm(az) / 0.0016) ** 2)) : 0;
+    const r = inner(az, el) + thick + ease + amp * rel * fade + gather * (jersey ? 1.6 : 1) + seam;
+    aoBody.push(clamp((0.5 + 0.5 * rel) * slub(az, s) * (0.9 + 0.1 * step), 0.3, 1));
     const d = dirOf(az, el);
     return [d[0] * r, d[1] * r, d[2] * r];
   };
   const body = surfaceGrid(rows, NA, f, { wrapV: true });
-  // inner skin, so the edge reads as a hem and not a hollow: the inside of the same shell
+  // the fold: a half-round roll at the brim from the outer face under to the inside, so the edge is a fold and not a cut
+  const aoRoll: number[] = [];
+  const rollN = lod === "hero" ? 10 : 5;
+  const roll = surfaceGrid(rollN, NA, (u, v) => {
+    const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), R0 = inner(az, e0), th = u * Math.PI;
+    const off = T0 / 2 + (T0 / 2) * Math.cos(th), down = (T0 / 2) * Math.sin(th) * 0.9;
+    const el = e0 - down / R0, r = R0 + off, d = dirOf(az, el);
+    aoRoll.push(0.8 - 0.25 * Math.sin(th) * (u > 0.5 ? 1 : 0));
+    return [d[0] * r, d[1] * r, d[2] * r];
+  }, { wrapV: true });
+  const aoLin: number[] = [];
   const lining = surfaceGrid(Math.max(4, Math.round(rows / 3)), Math.max(24, Math.round(NA / 3)), (u, v) => {
     const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), el = mix(e0, crownEl, u * 0.4), r = inner(az, el) + 0.0003, d = dirOf(az, el);
+    aoLin.push(0.55);
     return [d[0] * r, d[1] * r, d[2] * r];
   }, { wrapV: true, side: "in" });
   const colour = BEANIE_COLOURS[spec.colour] ?? BEANIE_COLOURS.black!;
-  const meshes: MeshArrays[] = [body, lining];
-  // sack beyond the crown
+  const outer = (az: number, el: number) => inner(az, el) + (hasCuff ? K * 2 : K) + 0.0035 * smooth(0.12, 0.55, 0) ;
+  const meshes: MeshArrays[] = [body, roll, lining];
+  const aos: number[][] = [aoBody, aoRoll, aoLin];
+  // ---- the slouch: extra knit continuing the dome's last ring, falling back and down from the crown under its own weight
   let tip: V3 = [0, head.skin(0, Math.PI / 2) + K, 0], tipDir: V3 = [0, 1, 0];
   if (spec.slouch > 0) {
-    // the bag: a sleeve continuing the dome's last ring (same ring, same ribs), ease-out bent back and down by its own weight,
-    // a little flattened side to side, rounded off at the tip; pushed outward until it clears the head and its hair
-    const sides = lod === "mid" ? 20 : lod === "near" ? Math.round(NA / 2) : NA;
-    const ring0: V3[] = [];
-    for (let i = 0; i < sides; i++) { const az = (i / sides) * Math.PI * 2 - Math.PI, d = dirOf(az, crownEl), r = outer(az, crownEl) + (hasCuff ? 0 : 0); ring0.push([d[0] * r, d[1] * r, d[2] * r]); }
+    const sides = NA;
+    const ring0: V3[] = [], s0: number[] = [];
+    for (let i = 0; i < sides; i++) { const az = (i / sides) * Math.PI * 2 - Math.PI, d = dirOf(az, crownEl), r = inner(az, crownEl) + K + 0.0015; ring0.push([d[0] * r, d[1] * r, d[2] * r]); s0.push((crownEl - edgeEl(az)) * Rm(az)); }
     const c0: V3 = [0, ring0.reduce((a2, p) => a2 + p[1], 0) / sides, ring0.reduce((a2, p) => a2 + p[2], 0) / sides];
     const rel = ring0.map((p) => [p[0] - c0[0], p[2] - c0[2]] as const);
-    const m = 20, E = spec.slouch, path: V3[] = [c0], sc: number[] = [1], thinK: number[] = [1], phis: number[] = [0];
-    let pos = c0;
-    const tipK = (t: number) => (t < 0.72 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.72) / 0.28) ** 2)) * 0.96 + 0.04 * (1 - t));
-    // a tube cannot bend tighter than its own radius: the bag flattens (front to back) as it turns, like real knit does
-    const thinOf = (t: number) => 1 - 0.74 * smooth(0, 0.35, t);
+    const m = lod === "hero" ? 56 : lod === "near" ? 28 : 14, E = spec.slouch, path: V3[] = [c0], sc: number[] = [1], thinK: number[] = [1], phis: number[] = [0];
+    const tipK = (t: number) => (t < 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.7) / 0.3) ** 2)) * 0.97 + 0.03 * (1 - t));
+    const thinOf = (t: number) => 1 - 0.42 * smooth(0, 0.5, t);
+    // the bag: the excess bunches wider than the ring (the body is looser than the dome), then the weight pulls it back and down
+    const bagK = (t: number) => (1 + 0.3 * smooth(0, 0.45, t) * (1 - 0.2 * smooth(0.55, 1, t))) * tipK(t) * (spec.pom > 0 ? 0.92 : 1) * (1 + 0.05 * Math.sin(Math.PI * 2 * 2.3 * t + 0.8) * smooth(0.1, 0.5, t));
+    const base: V3[] = [c0], ph: number[] = [0];
+    let bp = c0;
+    for (let i = 1; i <= m; i++) { const t = i / m, phi = 2.9 * t ** 1.15; bp = add(bp, scl([0, Math.cos(phi), -Math.sin(phi)] as V3, E / m)); base.push(bp); ph.push(phi); }
+    // clearance of each station from the head shell (a lift along the up/back direction), monotone and then smoothed so nothing steps
+    const lift: number[] = [0];
     for (let i = 1; i <= m; i++) {
-      const t = i / m, phi = 2.6 * t ** 0.9;
-      pos = add(pos, scl([0, Math.cos(phi), -Math.sin(phi)] as V3, E / m));
-      const k = (1 + 0.14 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * tipK(t) * (spec.pom > 0 ? 0.9 : 1), th = thinOf(t);
-      const ringAt = (p: V3, q: readonly [number, number]): V3 => [p[0] + q[0] * k * 1.05, p[1] + Math.sin(phi) * q[1] * k * th, p[2] + Math.cos(phi) * q[1] * k * th];
-      const clear = (p: V3) => {
-        let worst = Infinity;
-        for (const q of rel) { const w = ringAt(p, q), r = Math.hypot(w[0], w[1], w[2]), az = Math.atan2(w[0], w[2]), el = Math.asin(clamp(w[1] / (r || 1), -1, 1)); worst = Math.min(worst, r - (outer(az, el) + 0.0006)); }
-        return worst;
-      };
-      for (let g = 0; g < 80 && clear(pos) < 0; g++) pos = add(pos, scl(nrm([pos[0] * 0.1, pos[1], pos[2]]), 0.0015));
-      path.push(pos); sc.push(k); thinK.push(th); phis.push(phi);
+      const t = i / m, phi = ph[i]!, k = bagK(t), th = thinOf(t);
+      const ringAt = (p: V3, q: readonly [number, number]): V3 => [p[0] + q[0] * k, p[1] + Math.sin(phi) * q[1] * k * th, p[2] + Math.cos(phi) * q[1] * k * th];
+      let need = 0;
+      for (let g = 0; g < 160; g++) {
+        const p = add(base[i]!, scl(nrm([0, 1, -0.6]), need)); let worst = Infinity;
+        for (const q of rel) { const w = ringAt(p, q), r = Math.hypot(w[0], w[1], w[2]), az = Math.atan2(w[0], w[2]), el = Math.asin(clamp(w[1] / (r || 1), -1, 1)); worst = Math.min(worst, r - (outer(az, el) + 0.0008)); }
+        if (worst >= 0) break; need += 0.0012;
+      }
+      lift.push(Math.max(lift[i - 1]!, need));
     }
-    const sack: MeshArrays = { pos: [], nor: [], ix: [] };
+    for (let pass = 0; pass < 6; pass++) for (let i = 1; i < lift.length; i++) lift[i] = ((lift[i - 1] ?? 0) + lift[i]! * 2 + (lift[i + 1] ?? lift[i]!)) / 4;
+    for (let i = 1; i <= m; i++) { const t = i / m; path.push(add(base[i]!, scl(nrm([0, 1, -0.6]), lift[i]!))); sc.push(bagK(t)); thinK.push(thinOf(t)); phis.push(ph[i]!); }
+    const sack: MeshArrays = { pos: [], nor: [], ix: [] }, aoS: number[] = [];
     for (let i = 0; i <= m; i++) for (let sd = 0; sd < sides; sd++) {
-      const az = (sd / sides) * Math.PI * 2 - Math.PI, phi = phis[i]!, th = thinK[i]!, k = sc[i]!;
-      const rib = lod === "mid" ? 0 : Math.cos((az + Math.PI) * wales) * ribAmp * (1 - i / m) ** 0.6;
+      const az = (sd / sides) * Math.PI * 2 - Math.PI, phi = phis[i]!, th = thinK[i]!, t = i / m;
+      const wr = 1 + 0.045 * Math.sin(5 * az + 5 * t) * smooth(0.05, 0.4, t);   // longitudinal folds, twisting as they fall
+      const k = sc[i]! * wr;
+      const sl = s0[sd]! + t * E, el = Math.min(Math.PI / 2 - 0.05, crownEl + 0.7 * t), rl = lod === "mid" ? 0 : relief(az, el, sl);
       const ux = rel[sd]![0], uz = rel[sd]![1], l = Math.hypot(ux, uz) || 1;
       const fwd: V3 = [0, Math.sin(phi), Math.cos(phi)];
-      const off = add(scl([1, 0, 0] as V3, ux * k * 1.05), scl(fwd, uz * k * th)), dirn = nrm(add(scl([1, 0, 0] as V3, ux / l), scl(fwd, (uz / l))));
-      sack.pos.push(...add(path[i]!, add(off, scl(dirn, rib)))); sack.nor.push(...dirn);
+      const off = add(scl([1, 0, 0] as V3, ux * k), scl(fwd, uz * k * th)), dirn = nrm(add(scl([1, 0, 0] as V3, ux / l), scl(fwd, (uz / l))));
+      sack.pos.push(...add(path[i]!, add(off, scl(dirn, amp * rl * (1 - 0.4 * t))))); sack.nor.push(...dirn);
+      aoS.push(clamp((0.5 + 0.5 * rl) * slub(az, sl), 0.3, 1));
     }
     for (let i = 0; i < m; i++) for (let sd = 0; sd < sides; sd++) { const a2 = i * sides + sd, b2 = i * sides + ((sd + 1) % sides), c2 = (i + 1) * sides + sd, d2 = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a2, b2, c2, b2, d2, c2); }
     { const b0 = sack.pos.length / 3, last = m * sides, tn = nrm(sub(path[m]!, path[m - 1]!));
-      sack.pos.push(...path[m]!); sack.nor.push(...tn);
+      sack.pos.push(...path[m]!); sack.nor.push(...tn); aoS.push(0.6);
       for (let sd = 0; sd < sides; sd++) sack.ix.push(b0, last + ((sd + 1) % sides), last + sd); }
-    // smooth normals from the grid (the radial normals above are only a seed)
     fixWinding(sack);
     recomputeNormals(sack);
-    meshes.push(sack);
+    meshes.push(sack); aos.push(aoS);
     tip = path[m]!; tipDir = nrm(sub(path[m]!, path[m - 1]!));
   }
-  const parts: Part[] = [part("fabric", weld(meshes), colour)];
+  const knit: KnitPart = Object.assign(part("fabric", weld(meshes), colour), { ao: aos.flat() });
+  const parts: Part[] = [knit];
   if (spec.pom > 0) {
-    const fuzz = sphere([0, 0, 0], spec.pom, 14, 1);
+    // a fluffy pom: a sphere with fibre-scale displacement, darker toward its core, sitting on the crown
+    const seg = lod === "hero" ? 36 : 16, fuzz = sphere([0, 0, 0], spec.pom, seg, 1), aoP: number[] = [];
     for (let i = 0; i < fuzz.pos.length; i += 3) {
-      const h = Math.sin(i * 12.9898) * 43758.5453, n = h - Math.floor(h), k = 1 + (n - 0.5) * 0.14;
-      fuzz.pos[i] *= k; fuzz.pos[i + 1] *= k; fuzz.pos[i + 2] *= k;
+      const x = fuzz.pos[i]!, y = fuzz.pos[i + 1]!, z = fuzz.pos[i + 2]!, n1 = hash2(Math.round(x * 2200), Math.round(y * 1900) + Math.round(z * 2100)), n2 = hash2(Math.round(x * 420), Math.round(z * 420) + Math.round(y * 380)), n3 = hash2(Math.round(x * 110), Math.round(y * 110) + Math.round(z * 90));
+      const k = 1 + (n1 - 0.5) * 0.09 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1;
+      fuzz.pos[i] = x * k; fuzz.pos[i + 1] = y * k; fuzz.pos[i + 2] = z * k; aoP.push(clamp(0.5 + 1.1 * (k - 0.88), 0.35, 1));
     }
-    const c = add(tip, scl(tipDir, spec.pom * 0.7));
+    recomputeNormals(fuzz);
+    const c = add(tip, scl(tipDir, spec.pom * 0.62));
     for (let i = 0; i < fuzz.pos.length; i += 3) { fuzz.pos[i]! += c[0]; fuzz.pos[i + 1]! += c[1]; fuzz.pos[i + 2]! += c[2]; }
-    parts.push(part("fabric", fuzz, colour));
+    parts.push(Object.assign(part("fabric", fuzz, colour), { ao: aoP }) as KnitPart);
   }
   // ---- diagnose
   const fs: Finding[] = [];
@@ -231,19 +274,22 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     maxAir = Math.max(maxAir, r - head.skin(az, el) - head.hair(az, el) * (1 - cf) - earBump(head, az, el));
     earDepth = Math.max(earDepth, earBump(head, az, el) - (r - head.skin(az, el)));
   }
+  let yLo = Infinity, yHi = -Infinity;
+  for (let i = 0; i < 72; i++) { const y = edgeY(spec, head, (i / 72) * Math.PI * 2 - Math.PI); yLo = Math.min(yLo, y); yHi = Math.max(yHi, y); }
   fs.push(finding("beanie.through-skin", spec.kind, minSkin * 1000, 0, "mm", OWNER_AC.beanie, { note: "the knit's inner surface against the skin: never below 0" }));
   fs.push(finding("beanie.air-gap", spec.kind, maxAir * 1000, 4, "mm", OWNER_AC.beanie, { max: true, note: "gap between the knit and the compressed hair above the edge" }));
   fs.push(finding("beanie.ear-through", spec.kind, earDepth * 1000, 0.5, "mm", OWNER_AC.beanie, { max: true, note: "a covered ear pressing past the knit" }));
   fs.push(finding("beanie.size-band", spec.kind, spec.circ / head.bands.head, 0.85, "count", OWNER_AC.beanie, { note: "relaxed circumference over the head's: 0.85 to 0.98" }));
   fs.push(finding("beanie.size-band.max", spec.kind, spec.circ / head.bands.head, 0.98, "count", OWNER_AC.beanie, { max: true }));
   fs.push(finding("beanie.stretch", spec.kind, stretch, 0.25, "count", OWNER_AC.beanie, { max: true, note: "stretch over the head with its hair, at most 25 % (U: rib knits take far more, comfort and fit limit it)" }));
+  fs.push(finding("beanie.brim-level", spec.kind, (yHi - yLo) * 1000, 36, "mm", OWNER_AC.beanie, { max: true, note: "front-to-nape rise of the brim: nearly level, at most 36 mm (S: product photos)" }));
+  if (hasCuff) fs.push(finding("beanie.cuff-thickness", spec.kind, 2 * K * 1000, 4, "mm", OWNER_AC.beanie, { note: "a doubled cuff is 4 mm or more (S: knit pattern pages; 6-10 mm typical)" }));
   const exit: V3[] = [];
   for (let i = 0; i < 96; i++) { const az = (i / 96) * Math.PI * 2 - Math.PI, el = edgeEl(az), d = dirOf(az, el), r = outer(az, el); exit.push([d[0] * r, d[1] * r, d[2] * r]); }
-  const build: BeanieBuild = {
+  return {
     spec, parts, layer: ACCESSORY_LAYER.beanie, key: beanieKey(spec, head, lod), findings: fs, triangles: parts.reduce((s, p) => s + p.ix.length / 3, 0),
     info: { stretch, hairCompress: cf, edgeEl, inner, outer, exit, crownEl },
   };
-  return build;
 }
 
 /** Hair against the knit (SYSTEM section 9): strands above the edge must stay inside the knit's inner surface; below it they leave freely.
