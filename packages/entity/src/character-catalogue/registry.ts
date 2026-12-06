@@ -174,7 +174,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
   }
   for (const n of nodes) {
     if (n.parent !== null && !nodeBy.has(n.parent)) problems.push(`node ${n.id}: parent ${n.parent} is not registered`);
-    owners.set(n.id, new Set([n.owner]));
+    owners.set(n.id, new Set([n.owner, ...(n.coOwners ?? [])]));
   }
   for (const pack of packs) {
     for (const p of pack.primitives ?? []) {

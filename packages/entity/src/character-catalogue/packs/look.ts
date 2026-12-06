@@ -1,6 +1,6 @@
 // [look-variety] First-cut registration of @keel-engine/entity/character-look (skyway/bay07-look). The look engineer
 // replaces this with lookCatalogue() emitting these types (agreed in NOTES 13:35); the generator stays lookOf.
-import type { Pack, Primitive, Recipe } from "../types.ts";
+import type { Pack, Primitive, Recipe, Value } from "../types.ts";
 import { derivePrimitives, type PrimitiveMeta } from "../derive.ts";
 import { leavesOf, recipe, slug, type Mod } from "./util.ts";
 
@@ -8,9 +8,10 @@ const O = "look-variety";
 const nodeOf = (p: string): string =>
   p.startsWith("look.hair.dye") ? "hair.dye" : p.startsWith("look.hair.facial") ? "facial-hair.colour" : p.startsWith("look.hair") ? "hair.colour"
   : p.startsWith("look.eyes") ? "look.eyes" : p.startsWith("look.hands.nails") ? "look.nails" : p.startsWith("look.hands.polish") || p.startsWith("look.toePolish") ? "look.polish"
-  : p.startsWith("look.eyewear") ? "accessories.eyewear" : p.startsWith("look.headwear") ? "accessories.headwear" : p.startsWith("look.makeup") ? "look.makeup" : "look";
-const stageOf = (p: string): string => p.startsWith("look.hands.nails") ? "look.nails" : p.startsWith("look.eyewear") && !/\.(frame|metal|lens)/.test(p) ? "look.eyewear" : p === "look.headwear.kind" ? "look.headwear" : "look.material";
+  : p.startsWith("look.necklace") ? "accessories.jewellery.necklace" : p.startsWith("look.eyewear") ? "accessories.eyewear" : p.startsWith("look.headwear") ? "accessories.headwear" : p.startsWith("look.makeup") ? "look.makeup" : "look";
+const stageOf = (p: string): string => p === "look.necklace.metal" ? "jewellery.material" : p.startsWith("look.necklace") ? "jewellery.fit" : p.startsWith("look.hands.nails") ? "look.nails" : p.startsWith("look.eyewear") && !/\.(frame|metal|lens)/.test(p) ? "look.eyewear" : p === "look.headwear.kind" ? "look.headwear" : "look.material";
 
+const NECK_PRIOR = { unverified: "seed weights in character-look/necklace.ts (wear rate f 0.62 / m 0.34, length, chain, metal and pendant weights): a studio estimate, not a measured population" } as const;
 const META: Record<string, PrimitiveMeta> = {
   "look.version": { type: { kind: "enum", values: ["keel.character.look@1"] }, description: "look record version", vis128: "none" },
   "look.hair.colour.mode": { type: { kind: "enum", values: ["rgb", "pigment"] }, description: "how the hair colour is given: rgb (a hand-tuned root/mid/tip ramp, the saved characters) or pigment (melanin model, everyone else)", vis128: "none" },
@@ -51,6 +52,14 @@ const META: Record<string, PrimitiveMeta> = {
   "look.makeup.lipGloss": { type: { kind: "number", lo: 0, hi: 5, unit: "" }, description: "lip gloss 0.5 matte .. 4 wet", vis128: "low" },
   "look.makeup.liner": { type: { kind: "number", lo: 0, hi: 1, unit: "" }, description: "eyeliner strength", vis128: "medium", tier: "core" },
   "look.makeup.shadow": { type: { kind: "number", lo: 0, hi: 1, unit: "" }, description: "lid shadow strength", vis128: "medium", tier: "core" },
+  // the necklace (character-look/necklace.ts, look variety's P0 under the jewellery engineer's node; SYSTEM.md §10).
+  // Its seed weights are a studio estimate, not a measured population, so every prior here is unverified (amber).
+  "look.necklace": { type: { kind: "present" }, description: "wears a necklace (false: none)", vis128: "high", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.length": { type: { kind: "number", lo: 0.3, hi: 0.86, unit: "m" }, scale: { kind: "linear", jnd: 0.01 }, description: "the chain's full loop length (m): collar 0.30-0.33, choker 0.35-0.38, princess 0.42-0.48 (rests at the collarbones), matinee 0.50-0.60 (top of the chest), opera 0.70-0.86", vis128: "medium", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.chain": { type: { kind: "enum", values: ["cable", "curb", "rope", "box", "snake", "bead", "figaro"] }, description: "chain type: cable (round links), curb (flat twisted links), rope (twisted strands), box (square links), snake (smooth tube), bead, figaro (long-short pattern)", vis128: "low", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.gauge": { type: { kind: "number", lo: 0.0007, hi: 0.0024, unit: "m" }, scale: { kind: "log", jnd: 0.0002 }, description: "chain width (m): fine 0.7 mm, light 1.1, medium 1.6, heavy 2.4", vis128: "low", tier: "detail", prior: NECK_PRIOR },
+  "look.necklace.metal": { type: { kind: "enum", values: ["gold", "rose-gold", "silver", "platinum", "gunmetal"] }, description: "metal of chain and pendant", vis128: "medium", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.pendant": { type: { kind: "json", shape: "PendantSpec {kind: none|coin|drop|bar|solitaire|locket|cross|initial, size m (largest dimension, 0-0.035), mass g (0-12)}" }, description: "the pendant hanging at the front, or kind none", vis128: "medium", tier: "core", prior: NECK_PRIOR },
   "look.headwear.kind": { type: { kind: "enum", values: ["none", "cap", "beanie"] }, description: "headwear over the hair", vis128: "high", tier: "core" },
   "look.headwear.colour": { type: { kind: "rgb" }, description: "cap crown / knit colour (linear)", vis128: "high", tier: "core" },
 };
@@ -58,7 +67,7 @@ const META: Record<string, PrimitiveMeta> = {
 export function lookPack(L: Mod, samples = 60): Pack {
   const recs = [L.HER_LOOK, L.HIM_LOOK];
   for (let i = 0; i < samples; i++) recs.push(L.lookOf(i, { frame: i % 2 ? "m" : "f" }));
-  const primitives: Primitive[] = derivePrimitives({ section: "look", owner: O, samples: recs, meta: META, node: nodeOf, stage: stageOf, leaves: [/^look\.eyes\.(iris|iris2|contacts)$/, /^look\.toePolish$/, /^look\.eyewear\.(outline|centre|hinge|frame|metal|lens)$/, /^look\.makeup\.lip$/] });
+  const primitives: Primitive[] = derivePrimitives({ section: "look", owner: O, samples: recs, meta: META, node: nodeOf, stage: stageOf, leaves: [/^look\.eyes\.(iris|iris2|contacts)$/, /^look\.toePolish$/, /^look\.eyewear\.(outline|centre|hinge|frame|metal|lens)$/, /^look\.makeup\.lip$/, /^look\.necklace\.pendant$/] });
   const R: Recipe[] = [];
   for (const [name, m] of Object.entries(L.NATURAL_SHADES as Record<string, { eu: number; pheo: number }>))
     R.push(recipe("hair.colour", slug(name), O, `natural ${name.replace(/-/g, " ")} hair`, { "look.hair.colour.mode": "pigment", "look.hair.colour.pigment.melanin.eu": m.eu, "look.hair.colour.pigment.melanin.pheo": m.pheo }, { features: [`${name.replace(/-/g, " ")} hair in neutral light`], tags: ["natural"], rarity: { f: 1, m: 1 }, open: ["look.hair.colour.pigment.grey", "look.hair.colour.pigment.sun"] }));
@@ -90,6 +99,25 @@ export function lookPack(L: Mod, samples = 60): Pack {
   R.push(recipe("accessories.headwear", "none", O, "bare head", { "look.headwear.kind": "none", "look.headwear.colour": [0, 0, 0] }, { features: ["no hat"] }));
   R.push(recipe("accessories.headwear", "cap", O, "baseball cap", { "look.headwear.kind": "cap" }, { features: ["a peaked cap"], open: ["look.headwear.colour"] }));
   R.push(recipe("accessories.headwear", "beanie", O, "knit beanie", { "look.headwear.kind": "beanie" }, { features: ["a knit beanie"], open: ["look.headwear.colour"] }));
+  // necklace recipes, when the look module has the necklace (skyway/bay07-look f876a091 on); rarity = the seed's own
+  // weights (wear rate x band share), cited as an unverified prior
+  if (L.NECKLACE_LENGTHS && L.HER_NECKLACE) {
+    const N = "accessories.jewellery.necklace", wear = { f: 0.62, m: 0.34 };
+    const BAND: Record<string, { f: number; m: number }> = { collar: { f: 0.04, m: 0 }, choker: { f: 0.16, m: 0.06 }, princess: { f: 0.46, m: 0.3 }, matinee: { f: 0.24, m: 0.46 }, opera: { f: 0.1, m: 0.18 } };
+    const BAND_TXT: Record<string, string> = { collar: "tight round the neck", choker: "at the base of the neck", princess: "at the collarbones", matinee: "on the upper chest", opera: "long, to the sternum or below" };
+    const open = ["look.necklace.chain", "look.necklace.gauge", "look.necklace.metal", "look.necklace.pendant"];
+    // a pick is a complete necklace (keel.character@1 has no partial sub-record: a seed that drew none has nothing to
+    // overlay), so every recipe starts from a plain one: princess-length light gold cable, no pendant
+    const base: Record<string, Value> = { "look.necklace": true, ...leavesOf("look.necklace", { length: 0.45, chain: "cable", gauge: 0.0011, metal: "gold", pendant: { kind: "none", size: 0, mass: 0 } }, (p) => p === "look.necklace.pendant") };
+    R.push(recipe(N, "none", O, "no necklace", { "look.necklace": false }, { features: ["bare neck, no chain"], rarity: { f: 1 - wear.f, m: 1 - wear.m }, prior: NECK_PRIOR }));
+    for (const [band, [a, b]] of Object.entries(L.NECKLACE_LENGTHS as Record<string, [number, number]>)) {
+      const w = BAND[band] ?? { f: 0, m: 0 };
+      R.push(recipe(N, band, O, `${band} necklace, ${BAND_TXT[band] ?? band} (${Math.round(a * 100)}-${Math.round(b * 100)} cm loop)`, { ...base, "look.necklace.length": +((a + b) / 2).toFixed(3) }, { features: [`a chain ${BAND_TXT[band] ?? band}`], open, rarity: { f: +(w.f * wear.f).toFixed(4), m: +(w.m * wear.m).toFixed(4) }, prior: NECK_PRIOR }));
+    }
+    for (const c of L.CHAIN_TYPES as string[]) R.push(recipe(N, c, O, `${c} chain`, { ...base, "look.necklace.chain": c }, { features: [`a ${c} chain`], open: ["look.necklace.length", "look.necklace.gauge", "look.necklace.metal", "look.necklace.pendant"] }));
+    for (const k of (L.PENDANT_KINDS as string[]).filter((k) => k !== "none")) R.push(recipe(N, `pendant-${k}`, O, `necklace with a ${k} pendant`, { ...base, "look.necklace.pendant": { kind: k, size: k === "solitaire" ? 0.006 : 0.015, mass: k === "solitaire" ? 0.5 : 1.5 } }, { features: [`a ${k} pendant at the front`], open: ["look.necklace.length", "look.necklace.chain", "look.necklace.metal"] }));
+    R.push(recipe(N, "her-saved", O, "Her's saved necklace: thin gold cable, 43 cm, 15 mm sun coin", { "look.necklace": true, ...leavesOf("look.necklace", L.HER_NECKLACE, (p) => p === "look.necklace.pendant") }, { features: ["thin gold chain", "small gold coin pendant below the notch"], tags: ["saved"] }));
+  }
   R.push(recipe("look.makeup", "bare", O, "no make-up", { "look.makeup.lip": null, "look.makeup.liner": 0, "look.makeup.shadow": 0 }, { features: ["natural lips, no liner"] }));
   R.push(recipe("look.makeup", "red-lip-liner", O, "red lip with liner and lid shadow", { "look.makeup.lip": [0.42, 0.03, 0.065], "look.makeup.lipGloss": 2.6, "look.makeup.liner": 1, "look.makeup.shadow": 1 }, { features: ["red lips", "dark eyeliner"] }));
   R.push(recipe("look.makeup", "smoky", O, "smoky eye, nude lip", { "look.makeup.lip": [0.33, 0.15, 0.13], "look.makeup.liner": 0.9, "look.makeup.shadow": 0.9, "look.makeup.shadowColour": [0.06, 0.05, 0.055] }, { features: ["dark smoky lids"] }));
