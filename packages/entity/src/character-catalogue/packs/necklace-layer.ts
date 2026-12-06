@@ -2,8 +2,8 @@
 // is `over:<layer>` or `under:<layer>` in the same grammar as hair.tuck (§9 strands on layered clothing), given by a
 // recipe or seeded. Layer order: under = skin -> chain -> <layer> (the chain on the skin, the cloth over it, entering at the
 // collar edge); over = skin -> <layer> -> chain (resting on that layer's outer shell, clothing thickness map).
-// Gated like hair.tuck: legal states come from the outfit (the neckline and the outer layer's closure, checked in resolve)
-// and from length against neckline depth (a choker is always on the skin above the neckline: the validity rule, checked
+// Gated like hair.tuck: legal states come from the outfit (the outer layer's closure, checked in resolve: an open jacket is
+// the open V) and from length against the top's neckline depth (a choker is always on the skin above the neckline: the validity rule, checked
 // by the look engineer's necklace physics). Inside the legal states the seed is tilted by the design and the style
 // cluster: soft priors, unverified. Everything is draft at rarity 0 until the necklace is integrated and its look gate
 // (layer state x garment x length, back and side views) reaches 7.
@@ -25,6 +25,13 @@ export const CHOKER_MAX_LENGTH = 0.38;
 export const LAYER_OVER_BY_DESIGN: Readonly<Record<string, number>> = { statement: 0.85, pendant: 0.7, locket: 0.5, "fine-chain": 0.35, tag: 0.3 };
 /** the style cluster's multiplier on the odds of over (then renormalised): soft, every state open to every cluster */
 export const LAYER_CLUSTER_TILT: Readonly<Record<string, number>> = { none: 1, minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
+/** The states an outfit allows (the gate the resolve check and the necklace seeding share): with no outer layer only the
+ *  top states; an open jacket has no front, so the chain lies on or inside the top (under:outer would be the same rest as
+ *  over:top, so it is folded into it); a zipped or half-closed jacket allows all four. Never empty while a top is worn. */
+export function legalNecklaceLayers(outfit: { readonly outer?: boolean; readonly closure?: "zipped" | "half" | "open" }): readonly (typeof NECKLACE_LAYER_STATES)[number][] {
+  if (!outfit.outer) return ["under:top", "over:top"];
+  return outfit.closure === "open" ? ["under:top", "over:top"] : [...NECKLACE_LAYER_STATES];
+}
 const PRIOR = { unverified: "design and cluster priors (LAYER_OVER_BY_DESIGN, LAYER_CLUSTER_TILT) and the choker bound are the recipe architect's planning estimates for SYSTEM.md §10.3, not a measured population" } as const;
 const CHECK = "look variety's necklace physics (SYSTEM.md §10.3): diagnose necklace.layer-violation, necklace.through-cloth, necklace.air-span against the clothing shell interface (pending)";
 const RULE = `a chain whose front drop sits above the neckline depth (always so at loop length <= ${CHOKER_MAX_LENGTH} m) is on the skin: under:<innermost layer>, never over; below the neckline, under = skin, chain, then the layer (entering at the collar edge, hidden below it, never through the cloth; a small chain bump only at hero tier) and over = resting on that layer's outer shell; over:outer needs a front the outer layer closes (zipped or half)`;
@@ -35,10 +42,8 @@ const layer: Primitive = {
   description: "DRAFT: where the necklace lies in the clothing stack: under:top (on the skin inside the top), over:top (on the top's outer shell), under:outer (over the top, inside the jacket), over:outer (on the jacket). Given by a recipe or seeded; the seed draws only states the outfit allows, tilted by the design and the style cluster",
   default: { any: { kind: "weighted", values: [["under:top", 0.5], ["over:top", 0.5]] } },
   allowed: [
-    // an open collar or a deep V shows the chain on the skin: the top is not under it at the front
-    { path: "wardrobe.top.neckline", in: ["open-collar", "deep-v"], values: ["under:top", "under:outer", "over:outer"] },
-    // an open jacket has no front for the chain to rest on
-    { path: "wardrobe.outer.closure", in: ["open"], values: ["under:top", "over:top", "under:outer"] },
+    // an open jacket has no front for the chain to rest on: the chain lies on or inside the top (legalNecklaceLayers)
+    { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open" }) },
   ],
   valid: { rule: RULE, checker: CHECK },
 };
