@@ -69,6 +69,11 @@ export interface Primitive {
   /** a standing known problem with this field, listed by cat.flags(); a value that fails validation carries it into
    *  the issue (red: the field or its generator is wrong until its owner fixes it; amber: suspect) */
   readonly flag?: { readonly level: "red" | "amber"; readonly issue: string; readonly owner: string };
+  /** legal values given another field (checked by resolve: an illegal value is an error): when `path` holds one of
+   *  `in`, this field must be one of `values` */
+  readonly allowed?: readonly { readonly path: string; readonly in: readonly Value[]; readonly values: readonly Value[] }[];
+  /** the part of its legality the catalogue cannot see (shoe shaft geometry), in words, and the function that checks it */
+  readonly valid?: { readonly rule: string; readonly checker: string };
   /** the source of `default` when it is a population prior (who has it, how often); required in a `priors` node */
   readonly prior?: Prior;
 }

@@ -174,3 +174,14 @@ test("standing flags are listed and carried into the issue; draft fields are nev
   assert.ok(!fitTargets(c, r.values).some((p) => p.id === "wardrobe.outer.closure"));
   assert.ok(!r.values.has("wardrobe.outer.closure"));
 });
+
+test("hem legality (SYSTEM.md 9.x): straight/relaxed/baggy only over-break or stack; draft fields", () => {
+  const c = createCatalogue([TAXONOMY, WARDROBE_PACK]);
+  const r = (fit: string, hem: string) => c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: null, picks: {}, overrides: { "wardrobe.bottom.fit": fit, "wardrobe.bottom.hem": hem } }).issues.filter((i) => i.where === "wardrobe.bottom.hem");
+  assert.equal(r("baggy", "tucked").length, 1);
+  assert.match(r("straight", "cropped")[0]!.message, /not legal when wardrobe.bottom.fit is "straight"/);
+  assert.deepEqual(r("baggy", "stack"), []);
+  assert.deepEqual(r("skinny", "tucked"), []);
+  assert.ok(c.primitive("wardrobe.bottom.hem")!.valid!.checker.includes("Driver.pants()"));
+  assert.equal(c.primitive("wardrobe.bottom.fit")!.status, "draft");
+});
