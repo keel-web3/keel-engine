@@ -102,6 +102,22 @@ test("heel strike, foot flat, heel off, toe off", () => {
   }
 });
 
+test("a foot's pitch is continuous as it lifts: the first swing leaves from the heel-up its stance reached", () => {
+  for (const distance of [1.5, 3.3, 6]) {
+    const plan = planWalk({ distance, speed: 1.22, body, rest });
+    const samples = run(plan, 6000);
+    let lifts = 0;
+    for (let i = 1; i < samples.length; i++) for (const side of SIDES) {
+      const a = samples[i - 1]!.feet[side], b = samples[i]!.feet[side];
+      if (!a.planted || b.planted) continue;
+      lifts++;
+      // (samples under a millisecond apart; a real toe off rolls about 1 rad in 0.1 s)
+      assert.ok(Math.abs(b.pitch - a.pitch) < .03, `${distance} m ${side} lifts at phase ${samples[i]!.phase.toFixed(3)}: pitch ${a.pitch.toFixed(3)} -> ${b.pitch.toFixed(3)}`);
+    }
+    assert.ok(lifts >= plan.steps.length - 1, `${distance} m: ${lifts} lifts`);
+  }
+});
+
 test("arms swing opposite the same-side leg, the hand passes outside the hips", () => {
   const plan = planWalk({ distance: 6, speed: 1.25, body, rest });
   const mid = run(plan, 1500).filter(g => g.phase > 2 && g.phase < plan.steps.length - 2);
