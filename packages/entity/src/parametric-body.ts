@@ -64,7 +64,7 @@ export interface BodyOptions {
 export interface ContactPlane { n: Vec3; d: number; /** only vertices this close to `near` (m) are affected */ near?: Vec3; radius?: number; /** sink allowed into the surface (m, the foam's give) */ sink?: number }
 
 function b64(s: string): Uint8Array {
-  const bin = typeof atob === "function" ? atob(s) : Buffer.from(s, "base64").toString("binary");
+  const bin = typeof atob === "function" ? atob(s) : (globalThis as any).Buffer.from(s, "base64").toString("binary");
   const a = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
   return a;

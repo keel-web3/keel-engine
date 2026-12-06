@@ -315,7 +315,7 @@ export function measureSeam(parts: readonly DiagPart[], landmarks: Readonly<Reco
         }
         cls.push(c);
       }
-      if (process.env.DIAG_DEBUG_SEAM === decl.id && el === 0) console.error(`[seam ${decl.id}] bin ${b} az ${((b + .5) * 360 / BINS).toFixed(0)} lowA ${(lowA[b]! - sStar).toFixed(3)} highB ${(highB[b]! - sStar).toFixed(3)} env ${env.toFixed(3)} | ` +
+      if ((globalThis as any).process?.env?.DIAG_DEBUG_SEAM === decl.id && el === 0) console.error(`[seam ${decl.id}] bin ${b} az ${((b + .5) * 360 / BINS).toFixed(0)} lowA ${(lowA[b]! - sStar).toFixed(3)} highB ${(highB[b]! - sStar).toFixed(3)} env ${env.toFixed(3)} | ` +
         cls.map((c, i) => i % 2 ? "" : (c === 1 ? "A" : c === 2 ? "B" : c === 3 ? "f" : c === -1 ? "x" : hits[i] ? "o" : ".")).join(""));
       // The step where the surface passes from B to A (side-on only).
       if (el === 0) {
@@ -838,9 +838,9 @@ export function checkProfileFlow(i: { hips: { left: V3; right: V3 }; forward: V3
       if (Number.isFinite(s[k - 1]!) && Number.isFinite(s[k + 1]!)) { const c = Math.abs(s[k + 1]! - 2 * s[k]! + s[k - 1]!); if (c > kink.v) kink = { v: c, k }; }
     }
     const at = (k: number): M3 => { const y = y0 + k * .01, z = side === "front" ? s[k]! : -s[k]!; return [m[0] + up[0] * y + f[0] * z, m[1] + up[1] * y + f[1] * z, m[2] + up[2] * y + f[2] * z]; };
-    out.push({ rule: `profile:${side}-notch`, side, status: notch.v > .008 ? "red" : notch.v > .004 ? "amber" : "ok", value: notch.v, y: notch.k < 0 ? NaN : y0 + notch.k * .01, point: notch.k < 0 ? m : at(notch.k),
+    out.push({ rule: `profile:${side}-notch`, side, status: notch.v > .008 ? "red" : notch.v > .004 ? "amber" : "ok", value: notch.v, y: notch.k < 0 ? NaN : y0 + notch.k * .01, point: notch.k < 0 ? [m[0], m[1], m[2]] as M3 : at(notch.k),
       detail: `${side} silhouette ${(notch.v * 1000).toFixed(1)} mm in from above and below${notch.k < 0 ? "" : ` at ${((y0 + notch.k * .01) * 100).toFixed(0)} cm from the hip joints`}` });
-    out.push({ rule: `profile:${side}-kink`, side, status: kink.v > .012 ? "red" : kink.v > .006 ? "amber" : "ok", value: kink.v, y: kink.k < 0 ? NaN : y0 + kink.k * .01, point: kink.k < 0 ? m : at(kink.k),
+    out.push({ rule: `profile:${side}-kink`, side, status: kink.v > .012 ? "red" : kink.v > .006 ? "amber" : "ok", value: kink.v, y: kink.k < 0 ? NaN : y0 + kink.k * .01, point: kink.k < 0 ? [m[0], m[1], m[2]] as M3 : at(kink.k),
       detail: `${side} silhouette turns ${(kink.v * 1000).toFixed(1)} mm per cm per cm${kink.k < 0 ? "" : ` at ${((y0 + kink.k * .01) * 100).toFixed(0)} cm from the hip joints`}` });
   };
   read("front", front); read("back", back);
