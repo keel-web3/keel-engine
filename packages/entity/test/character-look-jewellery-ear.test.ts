@@ -194,6 +194,7 @@ test("HoopSim.reset puts the hoop back at the recipe's rest whatever came before
   const a = new HoopSim(spec, f, rest, shell), b = new HoopSim(spec, f, rest, shell);
   for (let i = 0; i < 40; i++) b.step(1 / 60, [3, -9, 1]);
   assert.notEqual(a.phi, b.phi);
-  b.reset(shell);
-  assert.equal(a.phi, b.phi); assert.equal(b.vel, 0);
+  b.reset(shell, [0, -1, 0]);
+  a.reset(shell, [0, -1, 0]);
+  assert.equal(a.phi, b.phi); assert.equal(b.vel, 0); assert.equal(a.rest.phi, b.rest.phi);
 });
