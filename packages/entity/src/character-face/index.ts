@@ -7,3 +7,4 @@ export * from "./commission.ts";
 export * from "./validate.ts";
 export * from "./catalogue.ts";
 export * from "./neck.ts";
+export * from "./neck-chain.ts";
