@@ -24,6 +24,8 @@ export interface KnitParams {
   /** yarn heathering, 0 solid .. 1 strongly flecked */
   readonly heather: number;
   readonly seed: number;
+  /** rib periods round the item at the brim (the decreases then converge toward the crown) */
+  readonly columns: number;
 }
 export const KNIT_KIND_CODE: Readonly<Record<KnitKind, number>> = { rib: 0, jersey: 1, brioche: 2, fur: 3 };
 export const YARNS = ["wool", "acrylic", "mohair"] as const;
@@ -37,7 +39,7 @@ export function seedYarn(seed: unknown): Yarn {
   const f = choiceStream(seed, "accessories.knit.yarn").f();
   return f < 0.5 ? "wool" : f < 0.85 ? "acrylic" : "mohair";
 }
-export function knitParams(kind: KnitKind, amp: number, yarn: Yarn, seed: number): KnitParams { return { kind, amp, ...YARN_LOOK[yarn], seed }; }
+export function knitParams(kind: KnitKind, amp: number, yarn: Yarn, seed: number, columns = 100): KnitParams { return { kind, amp, ...YARN_LOOK[yarn], seed, columns }; }
 
 export const KNIT_GLSL = {
   vertDecl: `attribute vec4 knit;\nvarying vec4 vKnit;\n`,
@@ -48,39 +50,53 @@ uniform vec4 uKnitA;   // kind, amplitude (m), sheen, fuzz
 uniform vec4 uKnitB;   // heather, seed, groove darkening, fur strands per metre
 float kHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uKnitB.y) * 43758.5453); }
 // relief 0..1 of one column set: W rib periods round, s stitch rows
-float kCol(float az, float W, float s) {
-  float x = (az * 0.15915494 + 0.5) * W;
+float kCol(float x, float s) {
   float fx = x - floor(x);
   float c = 0.5 + 0.5 * cos(6.2831853 * (fx - 0.5));
   float kind = uKnitA.x;
-  if (kind < 0.5) {            // 1x1 rib: knit column (V stitches) beside a purl groove
-    float ridge = pow(smoothstep(0.12, 0.85, c), 0.8);
-    float q = s + 0.95 * abs(fx - 0.5);
-    return ridge * (0.6 + 0.4 * (0.5 + 0.5 * cos(6.2831853 * q)));
-  } else if (kind < 1.5) {     // stockinette: every column a row of Vs
-    float q = s + 0.95 * abs(fx - 0.5);
-    return (0.7 + 0.3 * c) * (0.4 + 0.6 * (0.5 + 0.5 * cos(6.2831853 * q)));
+  if (kind < 0.5) {            // 1x1 rib: knit columns stand proud as stacked V chevrons, purl columns sit recessed in shadow
+    float ridge = smoothstep(0.30, 0.78, c);                    // purl groove wide and flat-bottomed
+    float q = s + 0.5 * abs(fx - 0.5);   // the V: two slanted half-loops per stitch
+    float v = 0.5 + 0.5 * cos(6.2831853 * q);
+    return ridge * (0.62 + 0.38 * v) * (0.9 + 0.1 * c);       // column relief ~5x the course relief
+  } else if (kind < 1.5) {     // stockinette: every column a row of Vs, courses still faint
+    float q = s + 1.1 * abs(fx - 0.5);
+    float tri = abs(fract(q) - 0.5) * 2.0;
+    return (0.7 + 0.3 * c) * (0.78 + 0.22 * smoothstep(0.0, 1.0, tri));
   }
-  // brioche / fisherman's rib: fat rounded columns, long stitches, every other column half a stitch down
+  // brioche / fisherman's rib: plump vertical ribs of stacked loops, deep soft grooves, every other column half a stitch down
   float stag = 0.5 * mod(floor(x), 2.0);
-  float q = (s * 0.7) + stag + 0.9 * abs(fx - 0.5);
-  float ridge = pow(smoothstep(0.05, 0.9, c), 0.6);
-  return ridge * (0.5 + 0.5 * (0.5 + 0.5 * cos(6.2831853 * q)));
+  float q = (s * 0.6) + stag + 0.5 * abs(fx - 0.5);
+  float ridge = pow(smoothstep(0.10, 0.80, c), 1.3);
+  return ridge * (0.68 + 0.32 * (0.5 + 0.5 * cos(6.2831853 * q)));
 }
+// the column coordinate. Columns are meridians (constant az), so the count round the item must be an integer; it falls toward the crown in a FEW
+// geometric steps (x0.85 each), and across each step the old and new column sets cross-fade over a short band. (Many single decreases made a ring
+// of staggered jumps, a brick wall; a continuous count made the columns spiral.)
 float knitH(vec4 k) {
-  float az = atan(k.y, k.x);
-  float Wt = max(k.w, 6.0), W1 = floor(Wt), t = Wt - W1;
-  return mix(kCol(az, W1, k.z), kCol(az, W1 + 1.0, k.z), t);
+  float W0 = max(uKnitB.w, 8.0), u = atan(k.y, k.x) * 0.15915494 + 0.5;
+  float li = log(W0 / max(k.w, 6.0)) / 0.1625189;           // ln(1/0.85)
+  float i0 = floor(li), f = li - i0;
+  float Wa = floor(W0 * pow(0.85, i0) + 0.5), Wb = floor(W0 * pow(0.85, i0 + 1.0) + 0.5);
+  float m = smoothstep(0.42, 0.58, f);
+  float ha = kCol(u * Wa, k.z);
+  if (m <= 0.0) return ha;
+  float hb = kCol(u * Wb, k.z);
+  return m >= 1.0 ? hb : mix(ha, hb, m);
 }
 `,
   // replaces the cotton albedo line; N may be perturbed (it is a plain local), alb is the cotton's own variable
   fragAlbedo: /* glsl */ `
+#ifdef KNIT
+  vec3 alb = uAlbedo * (1.0 - 0.5 * max(cavity, vMask.x));   // the knit makes its own weave: the cotton's woven checker would fight it
+#else
   vec3 alb = uAlbedo * (0.85 + 0.3 * weave) * (1.0 - 0.5 * max(cavity, vMask.x));
+#endif
   float knitFade = 0.0;
 #ifdef KNIT
   if (uKnitA.x < 2.5) {
     float kh = knitH(vKnit);
-    float az0 = atan(vKnit.y, vKnit.x), Wf = max(vKnit.w, 6.0);
+    float az0 = atan(vKnit.y, vKnit.x), Wf = max(uKnitB.w, 8.0);
     float foot = max(max(fwidth(vKnit.z), fwidth(az0 * 0.15915494 * Wf)), 1e-4);   // stitch rows / rib periods per pixel
     knitFade = 1.0 - smoothstep(0.30, 0.95, foot);
     // screen-space bump from the relief (Mikkelsen), amplitude in metres, faded by the footprint
@@ -94,7 +110,8 @@ float knitH(vec4 k) {
     float sc = floor(vKnit.z), colI = floor((az0 * 0.15915494 + 0.5) * Wf * 2.0);
     float slub = kHash(vec2(colI, sc));
     float heat = kHash(vec2(colI * 0.37 + 11.0, floor(vKnit.z * 0.25)));
-    alb *= g * (1.0 + 0.16 * (slub - 0.5)) * (1.0 + uKnitB.x * 0.5 * (heat - 0.5));
+    float colV = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf), 3.0));
+    alb *= g * (1.0 + 0.10 * (slub - 0.5) + 0.08 * (colV - 0.5)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
   }
 #endif
 `,

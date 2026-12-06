@@ -139,8 +139,8 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const inner = (az: number, el: number) => shellInner(az, el, cf);
   const T0 = hasCuff ? 2.5 * K : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
   // ---- knit relief: ribs (knit columns / purl grooves) decreasing toward the crown, the stitch V inside each knit column
-  const stitchH = spec.pitch * (jersey ? 1.0 : 0.62);
-  const amp = jersey ? 0.0005 : spec.knit === "chunky-rib" || spec.kind === "fisherman" ? 0.0019 : 0.0011;
+  const stitchH = spec.pitch * (jersey ? 1.0 : 0.5);
+  const amp = jersey ? 0.0007 : spec.knit === "chunky-rib" || spec.kind === "fisherman" ? 0.0034 : 0.0020;
   const GEOM_RIB = 0;   // the rib columns are made in the knit shader (knit.ts), not in the mesh
   const column = (az: number, W: number, s: number): number => {
     const x = ((az + Math.PI) / (Math.PI * 2)) * W, fx = x - Math.floor(x);
@@ -169,8 +169,9 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     if (hasCuff && k <= NC) w = wc * (k / NC); else { const vv = (k - NC) / NB; w = mix(wc, 1, vv ** 1.15); }
     const el = mix(e0, crownEl, w), s = (el - e0) * Rm(az);
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
-    const step = hasCuff ? 1 - smooth(spec.cuff - 0.0016, spec.cuff + 0.0016, s) : 0;
-    const lip = hasCuff ? 0.4 * K * Math.exp(-(((s - spec.cuff - 0.0004) / 0.0012) ** 2)) : 0;
+    const step = hasCuff ? 1 - smooth(spec.cuff - 0.0035, spec.cuff + 0.0035, s) : 0;
+    // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
+    const RR = 0.0026, ds = (s - spec.cuff) / (RR * 1.7), lip = hasCuff ? RR * 0.62 * Math.sqrt(Math.max(0, 1 - ds * ds)) : 0;
     const thick = K + (T0 - K) * step + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
@@ -256,7 +257,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     meshes.push(sack); aos.push(aoS); kns.push(knS);
     tip = path[m]!; tipDir = nrm(sub(path[m]!, path[m - 1]!));
   }
-  const knitKind = jersey ? "jersey" : spec.kind === "fisherman" ? "brioche" : "rib", ksp = knitParams(knitKind, amp, spec.yarn ?? "wool", 17);
+  const knitKind = jersey ? "jersey" : spec.kind === "fisherman" ? "brioche" : "rib", ksp = knitParams(knitKind, amp, spec.yarn ?? "wool", 17, wales0);
   const knit: KnitPart = Object.assign(part("fabric", weld(meshes), colour), { ao: aos.flat(), knit: kns.flat(), knitSpec: ksp });
   const parts: Part[] = [knit];
   if (spec.pom > 0) {
