@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  boneLengthFinding, checkBoneLengths, POLE_FIELD, anatomicalPole, bodyCores, carriedPole, clearPoint, inflateCapsules, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
+  ROM_BANDS, boneLengthFinding, checkBoneLengths, POLE_FIELD, anatomicalPole, bodyCores, carriedPole, clearPoint, inflateCapsules, limitSwivel, reachWeight, checkPose, createLimbMonitor, measureArm, measureLeg, measurePose, planLimbPath, poleSingularity,
   romFor, shoulderMaxElevation, solveLimb, spansOf,
 } from "../src/joint-limits.ts";
 import type { BodyAxes, PoseIn, V3 } from "../src/joint-limits.ts";
@@ -234,4 +234,14 @@ test("bone lengths: held to the record within 0.5 mm absolute (a 6 mm stretch is
   assert.deepEqual(checkBoneLengths(pose, rec).map((x) => x.joint), ["leg.left.thigh"]);
   const mon = createLimbMonitor({ rom: romFor({}), fps: 60, boneLengths: rec });
   assert.ok(mon.push(0, pose).some((e) => e.kind === "stretch" && e.joint === "leg.left.thigh"));
+});
+
+test("ROM bands: forearm rotation from the CDC table (mean verified, SD derived), amber past mean + 1 SD, red past the clamp", () => {
+  const male = ROM_BANDS.find((b) => b.key === "elbow.pron" && b.side === "hi" && b.sex === "male")!;
+  assert.equal(male.mean, 76.9); assert.equal(male.status.mean, "verified"); assert.equal(male.status.sd, "derived");
+  assert.ok(male.url.startsWith("https://"));
+  const rom = romFor({ sex: "male" });
+  near(rom.elbow.pron[1], male.clamp, 1e-9, "hard pronation = the clamp");
+  assert.ok(male.mean + male.sd > 82.6 && male.clamp > 85, `${male.mean + male.sd} ${male.clamp}`);
+  for (const b of ROM_BANDS) assert.ok(b.source && b.url && b.sd > 0 && b.clamp > b.mean, b.key);
 });

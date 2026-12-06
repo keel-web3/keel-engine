@@ -315,7 +315,7 @@ export function measureSeam(parts: readonly DiagPart[], landmarks: Readonly<Reco
         }
         cls.push(c);
       }
-      if (process.env.DIAG_DEBUG_SEAM === decl.id && el === 0) console.error(`[seam ${decl.id}] bin ${b} az ${((b + .5) * 360 / BINS).toFixed(0)} lowA ${(lowA[b]! - sStar).toFixed(3)} highB ${(highB[b]! - sStar).toFixed(3)} env ${env.toFixed(3)} | ` +
+      if ((globalThis as any).process?.env?.DIAG_DEBUG_SEAM === decl.id && el === 0) console.error(`[seam ${decl.id}] bin ${b} az ${((b + .5) * 360 / BINS).toFixed(0)} lowA ${(lowA[b]! - sStar).toFixed(3)} highB ${(highB[b]! - sStar).toFixed(3)} env ${env.toFixed(3)} | ` +
         cls.map((c, i) => i % 2 ? "" : (c === 1 ? "A" : c === 2 ? "B" : c === 3 ? "f" : c === -1 ? "x" : hits[i] ? "o" : ".")).join(""));
       // The step where the surface passes from B to A (side-on only).
       if (el === 0) {
@@ -555,6 +555,32 @@ export const BUTTOCK_DEPTH: Record<"female" | "male", Band> = {
   male: { id: "buttock-depth", label: "standing buttock surface behind the hip joint / H", lo: .056, hi: .081, unit: "H",
     source: "[AN] buttock depth ~24 cm (19.5-28.5 cm), halved, / 175.6 cm", landmarks: "hip-joint centre, rearmost seat surface" },
 };
+/**
+ * Leg and trunk proportions from [AN] summary means over the survey's mean stature (female 162.9 cm, male 175.6 cm),
+ * +- about 2 SD rounded outward: the owner's "legs too long" check. Landmarks are the standing ones (Landmarks):
+ *  - trochanteric height: the hip joints' height (the trochanterion sits within ~1 cm of the joint centre's level).
+ *  - tibiale height: the knee joints' height (the tibial plateau, the joint line).
+ *  - sitting height: a standing proxy, crown less the hip joints' height plus the hip joint's height over a seat (.054 H;
+ *    Clauser [CL] / the ischia under the joint), so a standing body is checked for the seated trunk it will have.
+ *  - arm span: a standing proxy, the shoulder joints' span plus both arms (shoulder-elbow-wrist) plus two hands (.108 H,
+ *    [DC]), fingertip to fingertip.
+ * Values (cm): trochanterion F 83.6 / M 91.9; tibiale F 42.6 / M 46.6; sitting height F 85.2 / M 91.6; span F 162.8 /
+ * M 180.6 (approximate ANSUR II means as tabulated in Gordon et al. 2014; widen with `tolerance` for stylisation).
+ */
+export const LEG_TRUNK_BANDS: Record<"female" | "male", Band[]> = {
+  female: [
+    { id: "trochanteric-height", label: "trochanteric (hip joint) height / H", lo: .485, hi: .54, unit: "H", source: "[AN] trochanterion height ~83.6 / 162.9 cm = .513", landmarks: "hips, floor" },
+    { id: "tibiale-height", label: "tibiale (knee joint line) height / H", lo: .245, hi: .28, unit: "H", source: "[AN] tibiale height ~42.6 / 162.9 cm = .262", landmarks: "knees, floor" },
+    { id: "sitting-height", label: "sitting height (standing proxy) / H", lo: .50, hi: .545, unit: "H", source: "[AN] sitting height ~85.2 / 162.9 cm = .523", landmarks: "crown, hips (+ .054 H hip joint over the seat)" },
+    { id: "arm-span", label: "arm span (joint proxy) / H", lo: 1.00, hi: 1.08, unit: "H", source: "[AN] span ~162.8 / 162.9 cm = 1.00 fingertip to fingertip; the joint proxy reads ~.04 H over it (the shoulder joints sit inside the acromia, the wrist-to-fingertip is longer than [DC]'s hand)", landmarks: "shoulders, elbows, wrists (+ 2 x .108 H hands)" },
+  ],
+  male: [
+    { id: "trochanteric-height", label: "trochanteric (hip joint) height / H", lo: .495, hi: .55, unit: "H", source: "[AN] trochanterion height ~91.9 / 175.6 cm = .523", landmarks: "hips, floor" },
+    { id: "tibiale-height", label: "tibiale (knee joint line) height / H", lo: .245, hi: .285, unit: "H", source: "[AN] tibiale height ~46.6 / 175.6 cm = .265", landmarks: "knees, floor" },
+    { id: "sitting-height", label: "sitting height (standing proxy) / H", lo: .50, hi: .545, unit: "H", source: "[AN] sitting height ~91.6 / 175.6 cm = .522", landmarks: "crown, hips (+ .054 H hip joint over the seat)" },
+    { id: "arm-span", label: "arm span (joint proxy) / H", lo: 1.03, hi: 1.11, unit: "H", source: "[AN] span ~180.6 / 175.6 cm = 1.03 fingertip to fingertip; the joint proxy reads ~.04 H over it", landmarks: "shoulders, elbows, wrists (+ 2 x .108 H hands)" },
+  ],
+};
 /** A band in metres for a body of stature H (bands in units of H), with the stylisation tolerance's outer limits. */
 export function bandAt(sex: "female" | "male", id: string, H: number, tolerance = .10) {
   const b = ANATOMY_BANDS[sex].find(x => x.id === id);
@@ -583,6 +609,7 @@ export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
     { id: "waist-hip", label: "waist breadth : hip breadth", lo: .68, hi: .88, unit: "ratio", source: "[AN] waist breadth ~28-30 cm / hip ~37 cm; [WHO] WHR (circumference) typical .70-.85", landmarks: "waist breadth, hip breadth" },
     { id: "hip-breadth", label: "hip breadth / H", lo: .19, hi: .25, unit: "H", source: "[DC] .191H (bitrochanteric); [AN] hip breadth ~37/163 cm", landmarks: "hip breadth" },
     BUTTOCK_DEPTH.female,
+    ...LEG_TRUNK_BANDS.female,
   ],
   male: [
     { id: "head-height", label: "head (vertex-menton) / H", lo: .118, hi: .142, unit: "H", source: "[DC] .130H; [AN] head height ~23 cm / 175.6 cm", landmarks: "crown, chin" },
@@ -604,6 +631,7 @@ export const ANATOMY_BANDS: Record<"female" | "male", Band[]> = {
     { id: "waist-hip", label: "waist breadth : hip breadth", lo: .80, hi: .98, unit: "ratio", source: "[AN] waist breadth ~31-33 cm / hip ~35 cm; [WHO] WHR (circumference) typical .85-.95", landmarks: "waist breadth, hip breadth" },
     { id: "hip-breadth", label: "hip breadth / H", lo: .18, hi: .23, unit: "H", source: "[DC] .191H (bitrochanteric); [AN] hip breadth ~35/176 cm", landmarks: "hip breadth" },
     BUTTOCK_DEPTH.male,
+    ...LEG_TRUNK_BANDS.male,
   ],
 };
 
@@ -645,6 +673,10 @@ export function checkProportions(L: Landmarks, sex: "female" | "male", tolerance
     "waist-hip": L.waist.breadth / L.hip.breadth,
     "hip-breadth": L.hip.breadth / H,
     ...(L.buttockBehindHip !== undefined ? { "buttock-depth": L.buttockBehindHip / H } : {}),
+    "trochanteric-height": (avg(L.hips, q => q[1]) - floor) / H,
+    "tibiale-height": (avg(L.knees, q => q[1]) - floor) / H,
+    "sitting-height": (L.crown[1] - avg(L.hips, q => q[1])) / H + .054,
+    "arm-span": (len(sub(L.shoulders.left, L.shoulders.right)) + 2 * (segAvg(L.shoulders, L.elbows) + segAvg(L.elbows, L.wrists))) / H + 2 * .108,
   };
   return ANATOMY_BANDS[sex].filter(b => b.id in values).map(b => {
     const v = values[b.id]!, c = (b.lo + b.hi) / 2, lo = b.lo - c * tolerance, hi = b.hi + c * tolerance;
@@ -757,6 +789,61 @@ export function checkSeatedPelvis(i: SeatedPelvisInput): SeatedFinding[] {
   const lumbar = deg(sag(pelvisAxis) - sag(trunk));
   out.push({ rule: "seated:lumbar", label: "pelvis axis (sit bones -> hips) vs trunk, sagittal", value: lumbar, limit: "-20 .. 50 deg",
     status: lumbar < -30 || lumbar > 60 ? "red" : lumbar < -20 || lumbar > 50 ? "amber" : "ok", point: hipMid, detail: `pelvis ${deg(sag(pelvisAxis)).toFixed(0)} deg, trunk ${deg(sag(trunk)).toFixed(0)} deg from vertical${i.recline !== undefined ? `, recline ${deg(i.recline).toFixed(0)} deg` : ""}` });
+  return out;
+}
+
+/**
+ * Standing profile flow (the owner: "the right fluidness and connectedness, especially the front"): the side silhouette
+ * of the lower trunk and thighs, front and back, from the waist (16 cm over the hip joints) down to mid-thigh (22 cm
+ * under them), in 1 cm rows across the hip breadth (|lateral| < 17 cm of the hips' midpoint). A healthy profile is one
+ * smooth S: in front, a flat to gently convex lower abdomen into the mons and over the front of the hip into the thigh;
+ * behind, the lumbar curve out into the buttock and down into the back of the thigh, the gluteal fold the only crease
+ * (at the bottom, under `foldY`).
+ *  - notch: a row sitting `depth` in from the silhouette both above and below it within 8 cm (a dent or a step back in):
+ *    red > 8 mm, amber > 4 mm (behind, rows under foldY + 2 cm are the fold's and are not read).
+ *  - kink: the silhouette turning by more than 6 mm per cm per cm (second difference over 1 cm rows): a crease where a
+ *    bulge is stuck on (amber; red > 12 mm).
+ */
+export interface ProfileFinding { rule: string; side: "front" | "back"; status: "red" | "amber" | "ok"; value: number; y: number; point: M3; detail: string }
+export function checkProfileFlow(i: { hips: { left: V3; right: V3 }; forward: V3; foldY: number; points: readonly V3[]; up?: V3 }): ProfileFinding[] {
+  const up = i.up ?? [0, 1, 0] as V3, fl = Math.hypot(i.forward[0], i.forward[2]) || 1, f: V3 = [i.forward[0] / fl, 0, i.forward[2] / fl], lat: V3 = [-f[2], 0, f[0]];
+  const m: V3 = [(i.hips.left[0] + i.hips.right[0]) / 2, (i.hips.left[1] + i.hips.right[1]) / 2, (i.hips.left[2] + i.hips.right[2]) / 2];
+  const y0 = -.22, y1 = .16, n = Math.round((y1 - y0) / .01) + 1;
+  const front = new Float64Array(n).fill(-Infinity), back = new Float64Array(n).fill(-Infinity), cf = new Int32Array(n), cb = new Int32Array(n);
+  for (const p of i.points) {
+    const d: V3 = [p[0] - m[0], p[1] - m[1], p[2] - m[2]], y = dot(d, up), k = Math.round((y - y0) / .01);
+    if (k < 0 || k >= n || Math.abs(dot(d, lat)) > .17) continue;
+    const z = dot(d, f);
+    if (z > front[k]!) front[k] = z;
+    if (-z > back[k]!) back[k] = -z;
+    if (z > 0) cf[k]++; else cb[k]++;
+  }
+  // (the rows the part really covers: up to 2 cm under its top edge on that side -- a waistband's edge is not a crease)
+  const clip = (a: Float64Array, c: Int32Array) => { let top = -1; for (let k = 0; k < n; k++) if (c[k]! >= 12) top = k; for (let k = Math.max(0, top - 1); k < n; k++) a[k] = -Infinity; };
+  clip(front, cf); clip(back, cb);
+  const out: ProfileFinding[] = [];
+  const read = (side: "front" | "back", a: Float64Array) => {
+    // (a light 3-row smoothing: the mesh's own facets are not kinks)
+    const s = Array.from(a, (_, k) => { let t = 0, c = 0; for (let j = k - 1; j <= k + 1; j++) if (j >= 0 && j < n && Number.isFinite(a[j]!)) { t += a[j]!; c++; } return c ? t / c : NaN; });
+    let notch = { v: 0, k: -1 }, kink = { v: 0, k: -1 };
+    for (let k = 1; k < n - 1; k++) {
+      const y = y0 + k * .01;
+      if (!Number.isFinite(s[k]!)) continue;
+      if (side === "back" && m[1] + y < i.foldY + .02) continue;
+      let hiA = -Infinity, hiB = -Infinity;
+      for (let j = k + 1; j <= Math.min(n - 1, k + 8); j++) if (Number.isFinite(s[j]!)) hiA = Math.max(hiA, s[j]!);
+      for (let j = Math.max(0, k - 8); j < k; j++) if (Number.isFinite(s[j]!)) hiB = Math.max(hiB, s[j]!);
+      const dip = Math.min(hiA, hiB) - s[k]!;
+      if (dip > notch.v) notch = { v: dip, k };
+      if (Number.isFinite(s[k - 1]!) && Number.isFinite(s[k + 1]!)) { const c = Math.abs(s[k + 1]! - 2 * s[k]! + s[k - 1]!); if (c > kink.v) kink = { v: c, k }; }
+    }
+    const at = (k: number): M3 => { const y = y0 + k * .01, z = side === "front" ? s[k]! : -s[k]!; return [m[0] + up[0] * y + f[0] * z, m[1] + up[1] * y + f[1] * z, m[2] + up[2] * y + f[2] * z]; };
+    out.push({ rule: `profile:${side}-notch`, side, status: notch.v > .008 ? "red" : notch.v > .004 ? "amber" : "ok", value: notch.v, y: notch.k < 0 ? NaN : y0 + notch.k * .01, point: notch.k < 0 ? [m[0], m[1], m[2]] as M3 : at(notch.k),
+      detail: `${side} silhouette ${(notch.v * 1000).toFixed(1)} mm in from above and below${notch.k < 0 ? "" : ` at ${((y0 + notch.k * .01) * 100).toFixed(0)} cm from the hip joints`}` });
+    out.push({ rule: `profile:${side}-kink`, side, status: kink.v > .012 ? "red" : kink.v > .006 ? "amber" : "ok", value: kink.v, y: kink.k < 0 ? NaN : y0 + kink.k * .01, point: kink.k < 0 ? [m[0], m[1], m[2]] as M3 : at(kink.k),
+      detail: `${side} silhouette turns ${(kink.v * 1000).toFixed(1)} mm per cm per cm${kink.k < 0 ? "" : ` at ${((y0 + kink.k * .01) * 100).toFixed(0)} cm from the hip joints`}` });
+  };
+  read("front", front); read("back", back);
   return out;
 }
 

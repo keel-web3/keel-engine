@@ -1,0 +1,16 @@
+{
+  "name": "@keel-engine/optimize",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The post-generation optimisation pass: covered-layer culling, exact static merges, screen-size view tiers with hysteresis and fades, shading/lighting budgets per view and a per-scene cache. Runs live on what a seed generated; never bakes offline.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lit": "./src/lit.ts"
+  },
+  "dependencies": {
+    "@keel-engine/runtime": "workspace:*",
+    "@keel-engine/lod": "workspace:*",
+    "@keel-engine/lit": "workspace:*"
+  }
+}
