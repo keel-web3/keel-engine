@@ -63,3 +63,11 @@ test("a base ring sits at 60% of its bone from the joint, bands and faces are ca
   const sg = fits[1]!.spec;
   assert.ok(sg.face!.across <= 1.8 * hands.L.fingers.index.r + 1e-9 && sg.face!.along <= 0.6 * fits[1]!.segLen + 1e-9);
 });
+
+test("absolute widths: women's bands 2-4 mm (stack), a heavy band to 6, a signet shank to 5; men 1.3x", () => {
+  const w = (o: Partial<RingSpec>, frame: "f" | "m") => fitRings([band(o)], hands, undefined, frame)[0]!.spec.width;
+  assert.ok(Math.abs(w({ width: 0.02, bands: 3 }, "f") - 0.004) < 1e-9);
+  assert.ok(Math.abs(w({ width: 0.02 }, "f") - 0.006) < 1e-9);
+  assert.ok(Math.abs(w({ kind: "signet", width: 0.02, face: { along: 0.012, across: 0.01, raised: 0.0015, oval: true } }, "f") - 0.005) < 1e-9);
+  assert.ok(Math.abs(w({ kind: "signet", width: 0.02, face: { along: 0.012, across: 0.01, raised: 0.0015, oval: true } }, "m") - 0.0065) < 1e-9);
+});
