@@ -4,7 +4,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   CHAIN_GAUGES, ChainSim, HER_NECKLACE, backArc, backArcSupport, diagnoseNecklace, necklaceDesign, necklaceLayerOptions, parseNecklaceLayer,
-  seedNecklaceLayer, type ChainShell, type NeckGarment, type NecklaceSpec,
+  seedNecklaceLayer, defaultNecklaceLayer, type ChainShell, type NeckGarment, type NecklaceSpec,
 } from "../src/character-look/index.ts";
 
 const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - (h * h * k) / 4; };
@@ -22,6 +22,8 @@ const friction = () => ({ static: 0.6, kinetic: 0.45 });
 const sim = (spec: NecklaceSpec, sh = shell) => { const s = new ChainSim(spec, sh, NECK, { friction }); s.settle(); return s; };
 const CREW: NeckGarment = { name: "top", neckline: "crew", depth: 0.012 };
 const OPEN_JACKET: NeckGarment = { name: "outer", neckline: "v-neck", open: true, depth: 0.12 };
+// (an open neck the seed draws on: a scoop top the front hangs below, no closed layer over it)
+const SCOOP: NeckGarment = { name: "top", neckline: "scoop", depth: 0.02 };
 
 test("necklace layer: the field's grammar and the design classes", () => {
   assert.deepEqual(parseNecklaceLayer("under:top"), { side: "under", layer: "top" });
@@ -51,23 +53,38 @@ test("necklace layer: the outfit gates the states; the seed draws only valid one
   // an open jacket with a stand collar (hers): the collar is a back to rest on, so over it is legal (on the collar at
   // the back, into the open front); the catalogue's gate for it adds over:outer, under:outer still folded into over:top
   const STAND = { ...OPEN_JACKET, collar: "stand" as const };
+  // (the owner's call: over it only for a statement chain a recipe picks explicitly; hers, a pendant, stays under)
   const sc = necklaceLayerOptions(HER_NECKLACE, [CREW, STAND], { legal: ["under:top", "over:top", "over:outer"] });
-  assert.deepEqual(sc.filter((o) => o.valid).map((o) => o.layer).sort(), ["over:outer", "over:top", "under:top"]);
-  assert.match(sc.find((o) => o.layer === "over:outer")!.why, /stand collar/);
+  assert.deepEqual(sc.filter((o) => o.valid).map((o) => o.layer).sort(), ["over:top", "under:top"]);
+  assert.match(sc.find((o) => o.layer === "over:outer")!.why, /statement chain only/);
+  const big = { ...HER_NECKLACE, pendant: { kind: "coin" as const, size: 0.025, mass: 4 } };
+  assert.equal(necklaceLayerOptions(big, [CREW, STAND]).find((o) => o.layer === "over:outer")!.valid, false);
+  const sx = necklaceLayerOptions(big, [CREW, STAND], { explicit: true, legal: ["under:top", "over:top", "over:outer"] });
+  assert.deepEqual(sx.filter((o) => o.valid).map((o) => o.layer).sort(), ["over:outer", "over:top", "under:top"]);
+  assert.match(sx.find((o) => o.layer === "over:outer")!.why, /stand collar/);
+  // the fixed default: a stand collar or a closed neck is under the innermost, every seed; an open neck is seeded
+  assert.equal(defaultNecklaceLayer([CREW, STAND]), "under:top");
+  assert.equal(defaultNecklaceLayer([SCOOP, STAND]), "under:top");
+  assert.equal(defaultNecklaceLayer([CREW]), "under:top");
+  assert.equal(defaultNecklaceLayer([SCOOP, { ...OPEN_JACKET, open: false }]), "under:top");
+  assert.equal(defaultNecklaceLayer([SCOOP, OPEN_JACKET]), null);
+  assert.equal(defaultNecklaceLayer([SCOOP]), null);
+  for (let k = 0; k < 50; k++) assert.equal(seedNecklaceLayer(k, big, [SCOOP, STAND]), "under:top");
   assert.equal(necklaceLayerOptions({ ...HER_NECKLACE, length: 0.36 }, [CREW, STAND]).find((o) => o.layer === "over:outer")!.valid, false);
   // a deep scoop the front stays above: not over it either (the chain is on the skin in the opening)
   assert.equal(necklaceLayerOptions(HER_NECKLACE, [{ name: "top", neckline: "scoop", depth: 0.07 }], { drop: 0.025 }).find((o) => o.layer === "over:top")!.valid, false);
   // the seed: deterministic, always valid, both states drawn across seeds; design and cluster tilt the odds
-  const valid = new Set(op.filter((o) => o.valid).map((o) => o.layer));
+  const ops = necklaceLayerOptions(HER_NECKLACE, [SCOOP, OPEN_JACKET]);
+  const valid = new Set(ops.filter((o) => o.valid).map((o) => o.layer));
   const seen = new Map<string, number>();
   for (let s = 0; s < 400; s++) {
-    const l = seedNecklaceLayer(s, HER_NECKLACE, [CREW, OPEN_JACKET])!;
-    assert.equal(l, seedNecklaceLayer(s, HER_NECKLACE, [CREW, OPEN_JACKET]));
+    const l = seedNecklaceLayer(s, HER_NECKLACE, [SCOOP, OPEN_JACKET])!;
+    assert.equal(l, seedNecklaceLayer(s, HER_NECKLACE, [SCOOP, OPEN_JACKET]));
     assert.ok(valid.has(l), l);
     seen.set(l, (seen.get(l) ?? 0) + 1);
   }
   assert.ok(seen.size >= 2, JSON.stringify([...seen]));
-  const over = (spec: NecklaceSpec, cluster: string) => { let k = 0; for (let s = 0; s < 600; s++) if (seedNecklaceLayer(s, spec, [CREW], { cluster })!.startsWith("over")) k++; return k / 600; };
+  const over = (spec: NecklaceSpec, cluster: string) => { let k = 0; for (let s = 0; s < 600; s++) if (seedNecklaceLayer(s, spec, [SCOOP], { cluster, drop: 0.05 })!.startsWith("over")) k++; return k / 600; };
   const fine = { ...HER_NECKLACE, pendant: { kind: "none" as const, size: 0, mass: 0 } };
   assert.ok(over(HER_NECKLACE, "traditional") > over(fine, "traditional") + 0.15);
   assert.ok(over(HER_NECKLACE, "maximalist") > over(HER_NECKLACE, "minimal"));

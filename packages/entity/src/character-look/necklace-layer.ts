@@ -63,7 +63,7 @@ export interface LayerOption { readonly layer: NecklaceLayer; readonly valid: bo
  * (@keel-engine/entity/character-catalogue, packs/necklace-layer.ts), which resolve checks too: states outside it are
  * invalid here, so the seed and resolve never drift apart. Garment names are the wardrobe layers (top, outer).
  */
-export interface NecklaceLayerOpts { readonly cluster?: string; readonly drop?: number; readonly legal?: readonly string[] }
+export interface NecklaceLayerOpts { readonly cluster?: string; readonly drop?: number; readonly legal?: readonly string[]; readonly explicit?: boolean }
 export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly NeckGarment[], o: NecklaceLayerOpts = {}): LayerOption[] {
   if (!garments.length) return [];
   const design = necklaceDesign(spec);
@@ -74,11 +74,14 @@ export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly Neck
   const out: LayerOption[] = [];
   const outerClosed = (g: NeckGarment) => !g.open;
   const standOpen = (g: NeckGarment) => !!g.open && g.collar === "stand";
+  // (the owner's call: over an open stand collar only for a statement chain a recipe picks explicitly; a seed never draws it)
+  const standWhy = (g: NeckGarment) => design !== "statement" ? `over ${g.name}'s stand collar is for a statement chain only (this is ${design}): the chain is hidden under the collar`
+    : !o.explicit ? `over ${g.name}'s stand collar only when a recipe picks it explicitly (never seeded)` : "";
   garments.forEach((g, i) => {
     // over: resting on this layer needs it under the chain all round: a closed front whose neckline the chain's front
     // hangs below (or the chain lies on skin in the opening, which is under, not over)
     const overWhy = choker ? `a choker (${spec.length} m <= ${CHOKER_MAX_LENGTH}) is on the skin`
-      : standOpen(g) ? ""
+      : standOpen(g) ? standWhy(g)
       : !outerClosed(g) ? `${g.name} is open: the chain shows on the skin`
       : drop <= g.depth ? `the front (${(drop * 1000).toFixed(0)} mm) stays above ${g.name}'s neckline (${(g.depth * 1000).toFixed(0)} mm)` : "";
     out.push({ layer: `over:${g.name}`, valid: !overWhy, why: overWhy || (standOpen(g) ? `on ${g.name}'s stand collar at the back, into its open front (${design})` : `rests on ${g.name}'s shell (${design})`), weight: overWhy ? 0 : pOver * (i === garments.length - 1 ? 1 : 0.5) });
@@ -90,8 +93,21 @@ export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly Neck
   const legal = new Set(o.legal);
   return out.map((x) => (!x.valid || legal.has(x.layer) ? x : { layer: x.layer, valid: false, why: `not a state this outfit allows (legalNecklaceLayers: ${o.legal!.join(", ")})`, weight: 0 }));
 }
-/** A seeded layer among the valid options (deterministic in seed), or null when the outfit has no layer at the neck. */
+/**
+ * The fixed default (the recipe architect's defaultNecklaceLayer(outfit), the owner's call): a stand collar or a closed
+ * neck (a crew top, a zipped or half-closed jacket) puts the chain under:<innermost>, on the skin, hidden behind the
+ * shirt at the back; not a draw. null where the outfit leaves it to the seed. A recipe's pick or an override still wins.
+ */
+export function defaultNecklaceLayer(garments: readonly NeckGarment[]): NecklaceLayer | null {
+  if (!garments.length) return null;
+  const closedNeck = garments.some((g) => g.collar === "stand" || (g.name !== garments[0]!.name ? !g.open : g.neckline === "crew"));
+  return closedNeck ? `under:${garments[0]!.name}` as NecklaceLayer : null;
+}
+/** A seeded layer among the valid options (deterministic in seed), or null when the outfit has no layer at the neck.
+ *  The fixed default (defaultNecklaceLayer) comes first: the seed draws only where the outfit leaves the layer open. */
 export function seedNecklaceLayer(seed: unknown, spec: NecklaceSpec, garments: readonly NeckGarment[], o: NecklaceLayerOpts = {}): NecklaceLayer | null {
+  const fixed = defaultNecklaceLayer(garments);
+  if (fixed) return fixed;
   const opts = necklaceLayerOptions(spec, garments, o).filter((x) => x.valid && x.weight > 0);
   if (!opts.length) return null;
   const tot = opts.reduce((s, x) => s + x.weight, 0);
