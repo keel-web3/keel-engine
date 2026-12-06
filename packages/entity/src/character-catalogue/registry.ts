@@ -7,7 +7,7 @@ import { fnv1a32 } from "@keel-engine/core";
 import { sha256, toHex } from "@keel-engine/codec";
 import { choiceStream } from "../species.ts";
 import { checkPopulation, populationHash, solve, type Driver, type Population, type ProportionRecord } from "../proportion.ts";
-import type { CharacterDoc, Condition, Dist, Frame, Generator, Issue, Pack, Primitive, Prior, PriorRow, Recipe, Resolved, Source, TaxonomyNode, Value } from "./types.ts";
+import type { CharacterDoc, Condition, Dist, Frame, Generator, Issue, Pack, Primitive, Prior, PriorRow, FlagRow, Recipe, Resolved, Source, TaxonomyNode, Value } from "./types.ts";
 
 // ---------------------------------------------------------------- canonical JSON, equality, paths
 
@@ -119,6 +119,8 @@ export interface Catalogue {
   proportionOf(r: Resolved): { record: ProportionRecord; population: Population; skipped: string[] };
   /** every seed prior and its source; amber = unverified, or missing in a node that declares `priors` */
   priors(): readonly PriorRow[];
+  /** standing known problems (Primitive.flag): red until the owner fixes them */
+  flags(): readonly FlagRow[];
 }
 
 export interface Explanation {
@@ -385,7 +387,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
         for (const p of prims) {
           if (sectionOf(p.id) !== section || values.has(p.id)) continue;
           const d = bias.get(p.id) ?? p.default?.[doc.frame] ?? p.default?.any;
-          if (!d || !condOk(p.when, values)) continue;
+          if (!d || p.status === "draft" || !condOk(p.when, values)) continue;
           values.set(p.id, clampValue(p, draw(d, seed, p.id))); sources.set(p.id, { kind: "seed" });
         }
       }
@@ -407,7 +409,8 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       const p = primBy.get(path);
       if (!p) { if (sources.get(path)?.kind === "generator") issues.push({ level: "warn", where: path, message: "a generator leaf no primitive describes" }); continue; }
       const bad = validateValue(p, v);
-      if (bad) issues.push({ level: sources.get(path)?.kind === "generator" && p.tier === "detail" ? "warn" : "error", where: path, message: bad });
+      if (bad && p.flag) issues.push({ level: p.flag.level === "red" ? "error" : "amber", where: path, message: `${bad} [${p.flag.level} flag, ${p.flag.owner}: ${p.flag.issue}]` });
+      else if (bad) issues.push({ level: sources.get(path)?.kind === "generator" && p.tier === "detail" ? "warn" : "error", where: path, message: bad });
     }
     for (const [node, ref] of Object.entries(picks)) {
       if (!ref) continue; const r = recipe(ref)!;
@@ -500,7 +503,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
     node: (id) => nodeBy.get(id), primitive: (id) => primBy.get(id), recipe, recipesOf, primitivesOf,
     children: (id) => nodes.filter((n) => n.parent === id), search, expand: (ref) => expand(ref),
     resolve, assemble, flatten, decompose, explain, stageKeys,
-    populations: pops, population: (id) => popBy.get(id), proportionOf, priors,
+    populations: pops, population: (id) => popBy.get(id), proportionOf, priors, flags: () => prims.filter((p) => p.flag).map((p) => ({ id: p.id, node: p.node, level: p.flag!.level, issue: p.flag!.issue, owner: p.flag!.owner })),
   };
 
   function priorRow(kind: PriorRow["kind"], x: Primitive | Recipe, seeded: boolean): PriorRow | undefined {

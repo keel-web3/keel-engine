@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CatalogueError, TAXONOMY, approve, characterId, createCatalogue, decodeCharacter, encodeCharacter, fixtureKey, fixtureTransport, manifest, mintable,
-  regionDistances, retentionDue, runPortrait, type CharacterDoc, type Fixture, type Pack,
+  WARDROBE_PACK, fitTargets, regionDistances, retentionDue, runPortrait, type CharacterDoc, type Fixture, type Pack,
 } from "@keel-engine/entity/character-catalogue";
 
 const toy = (gen = false): Pack => ({
@@ -160,4 +160,17 @@ test("seed priors (SYSTEM.md §10): a source per prior, amber when unverified or
   assert.match(missing.priors().find((x) => x.kind === "recipe")!.provenance, /MISSING/);
   const e = (() => { try { createCatalogue([TAXONOMY, tat({ verified: "a", unverified: "b" })]); } catch (x) { return x as CatalogueError; } })()!;
   assert.match(e.problems.join("\n"), /prior must name exactly one/);
+});
+
+test("standing flags are listed and carried into the issue; draft fields are never seeded or fitted", () => {
+  const flagged: Pack = { id: "toy-flag", owner: "hair", version: "1.0.0", description: "toy flag", primitives: [
+    { id: "hair.style.gloss", node: "hair.cut", owner: "hair", type: { kind: "number", lo: 0, hi: 9, unit: "" }, default: { any: { kind: "const", value: 9.26 } }, stage: "hair.groom", description: "gloss", vis128: "high", tier: "core", flag: { level: "red", owner: "hair", issue: "seeds above hi" } }] };
+  const c = createCatalogue([TAXONOMY, WARDROBE_PACK, toy(), flagged]);
+  assert.deepEqual(c.flags(), [{ id: "hair.style.gloss", node: "hair.cut", level: "red", issue: "seeds above hi", owner: "hair" }]);
+  const r = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: 1, picks: {}, overrides: { "hair.style.gloss": 9.26 } });
+  const e = r.issues.find((i) => i.where === "hair.style.gloss")!;
+  assert.equal(e.level, "error"); assert.match(e.message, /red flag, hair: seeds above hi/);
+  assert.equal(c.primitive("wardrobe.outer.closure")!.status, "draft");
+  assert.ok(!fitTargets(c, r.values).some((p) => p.id === "wardrobe.outer.closure"));
+  assert.ok(!r.values.has("wardrobe.outer.closure"));
 });

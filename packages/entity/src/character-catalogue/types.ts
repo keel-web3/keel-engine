@@ -64,6 +64,11 @@ export interface Primitive {
   readonly vis128: Visibility;
   /** core: a portrait reader should set it; detail: left to recipes and seeds */
   readonly tier: "core" | "detail";
+  /** draft: registered so recipes can reference it, but no generator reads it yet; never seeded, never fitted */
+  readonly status?: "draft";
+  /** a standing known problem with this field, listed by cat.flags(); a value that fails validation carries it into
+   *  the issue (red: the field or its generator is wrong until its owner fixes it; amber: suspect) */
+  readonly flag?: { readonly level: "red" | "amber"; readonly issue: string; readonly owner: string };
   /** the source of `default` when it is a population prior (who has it, how often); required in a `priors` node */
   readonly prior?: Prior;
 }
@@ -185,4 +190,5 @@ export interface Resolved {
 /** error: the document is wrong; warn: incomplete or stale; amber: it rests on an unverified prior (ship only knowingly) */
 export interface Issue { readonly level: "error" | "warn" | "amber"; readonly where: string; readonly message: string }
 /** One row of cat.priors(): a seed prior and its source. */
+export interface FlagRow { readonly id: string; readonly node: string; readonly level: "red" | "amber"; readonly issue: string; readonly owner: string }
 export interface PriorRow { readonly kind: "recipe" | "primitive"; readonly id: string; readonly node: string; readonly owner: string; readonly status: "ok" | "amber"; readonly provenance: string }

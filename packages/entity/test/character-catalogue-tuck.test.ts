@@ -2,13 +2,13 @@
 // checker; Her and Him decompose to over and rebuild exactly; seeds keep their look. Skipped where hair has no tuck.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TAXONOMY, createCatalogue, hairPack } from "@keel-engine/entity/character-catalogue";
+import { TAXONOMY, WARDROBE_PACK, createCatalogue, hairPack } from "@keel-engine/entity/character-catalogue";
 
 const H = await (async () => { try { return await import("@keel-engine/entity/character-hair"); } catch { return undefined; } })();
 const skip = H && (H.HER_HAIR as { style?: { tuck?: string } }).style?.tuck !== undefined ? false : "character-hair without style.tuck in this tree";
 
 test("hair.tuck: draft options with validity rules, saved grooms unchanged, seeds unchanged", { skip }, () => {
-  const c = createCatalogue([TAXONOMY, hairPack(H!)]);
+  const c = createCatalogue([TAXONOMY, WARDROBE_PACK, hairPack(H!)]);
   const t = c.recipesOf("hair.tuck");
   assert.deepEqual(t.map((r) => [r.id, r.sets["hair.style.tuck"]]), [
     ["hair.tuck/over", "none"], ["hair.tuck/collar", "under:outer@collar+upper-back"], ["hair.tuck/inside", "under:outer"],
