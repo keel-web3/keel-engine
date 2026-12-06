@@ -44,3 +44,34 @@ export function jointFlexionDegrees(proximal: Vec3Like, joint: Vec3Like, distal:
   }
   return Math.atan2(sine, cosine) * 180 / Math.PI;
 }
+
+/** Sample one authored contact interval in the support's local frame. Keep the same
+ * mesh landmark for the interval (sole, seat contact or shoulder). The normal points
+ * out of the surface. Distances use the units of the supplied geometry. */
+export function measureContactTrack(
+  frames: readonly {time: number; landmark: Vec3Like}[],
+  surfacePoint: Vec3Like,
+  normal: Vec3Like,
+) {
+  const magnitude=len(normal);
+  if (!frames.length || !Number.isFinite(magnitude) || !magnitude || !surfacePoint.every(Number.isFinite)) {
+    throw new RangeError("Contact review requires samples and a finite support plane");
+  }
+  const axis:Vec3Like=[normal[0]/magnitude,normal[1]/magnitude,normal[2]/magnitude];
+  const start=frames[0]!.landmark;
+  let previous=-Infinity;
+  const gap={distance:0,frame:0}, penetration={distance:0,frame:0}, slide={distance:0,frame:0};
+  for (const [frame,{time,landmark}] of frames.entries()) {
+    if (!Number.isFinite(time) || time<=previous || !landmark.every(Number.isFinite)) {
+      throw new RangeError("Contact samples require increasing time and finite coordinates");
+    }
+    previous=time;
+    const separation=dot(sub(landmark,surfacePoint),axis);
+    // The cross product discards motion into/out of the surface for the slip measurement.
+    const slip=len(cross(sub(landmark,start),axis));
+    if (separation>gap.distance) {gap.distance=separation;gap.frame=frame;}
+    if (-separation>penetration.distance) {penetration.distance=-separation;penetration.frame=frame;}
+    if (slip>slide.distance) {slide.distance=slip;slide.frame=frame;}
+  }
+  return {gap,penetration,slide};
+}
