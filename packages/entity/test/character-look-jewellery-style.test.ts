@@ -6,10 +6,10 @@ const N = 8000;
 const draw = (frame: "f" | "m", includeDraft: boolean) => Array.from({ length: N }, (_, i) => seedStyle(`s${frame}${i}`, { frame, includeDraft }));
 const isLobe = (s: string) => s.startsWith("lobe");
 
-test("style: deterministic, and the cluster is on the look", () => {
+test("style: deterministic, and the cluster is on the look at piercings.cluster (the catalogue's path)", () => {
   assert.deepEqual(seedStyle("abc", { frame: "f" }), seedStyle("abc", { frame: "f" }));
   const j = seedJewellery("abc", { frame: "m" });
-  assert.ok(CLUSTERS.includes(j.cluster!));
+  assert.ok(CLUSTERS.includes(j.piercings!.cluster));
 });
 
 test("cluster weights: every cluster has real mass for every presentation (cross-over, no gating)", () => {
@@ -38,7 +38,7 @@ test("cross-over: men draw alt-punk and maximalist, women draw none and minimal;
   const f = draw("f", true), m = draw("m", true);
   const share = (d: ReturnType<typeof draw>, c: string) => d.filter((x) => x.cluster === c).length / d.length;
   assert.ok(share(m, "alt-punk") > 0.01 && share(m, "maximalist") > 0.008, `${share(m, "alt-punk")} ${share(m, "maximalist")}`);
-  assert.ok(share(f, "none") > 0.08 && share(f, "minimal") > 0.2);
+  assert.ok(share(f, "none") > 0.04 && share(f, "minimal") > 0.2);
   assert.ok(m.some((x) => x.picks.length >= 6), "a man with six or more sites");
   assert.ok(f.some((x) => x.picks.length <= 1) && f.some((x) => x.picks.length === 0), "a woman with none");
   // the cluster, not the frame, sets the sites: given the cluster, the site count distribution does not depend on frame
@@ -67,7 +67,7 @@ test("a midline site is single, a sided one may be a pair, and ear holes are a m
 });
 
 test("face specs: kinds and gauges fit their site, live looks carry none by default, drawn ones when asked", () => {
-  assert.deepEqual(seedJewellery("zz1", { frame: "f" }).face, []);
+  assert.deepEqual(seedJewellery("zz1", { frame: "f" }).piercings!.face, []);
   let any = false;
   for (let i = 0; i < 400; i++) {
     const s = seedStyle(`face${i}`, { frame: i % 2 ? "m" : "f", includeDraft: true });

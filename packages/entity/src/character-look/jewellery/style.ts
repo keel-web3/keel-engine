@@ -55,11 +55,11 @@ export interface SitePick { readonly site: PiercingSiteId; readonly side: "L" | 
 const U = (why: string): Basis => ({ unverified: why });
 /** P(cluster | presentation), before cross-over. Planning numbers calibrated so the population marginals land in the sourced bands. */
 export const CLUSTER_BY_PRESENTATION: Readonly<Record<Sex, Readonly<Record<Cluster, number>>>> = {
-  f: { none: 0.05, minimal: 0.3, traditional: 0.53, "alt-punk": 0.05, maximalist: 0.07 },
+  f: { none: 0.02, minimal: 0.3, traditional: 0.56, "alt-punk": 0.05, maximalist: 0.07 },
   m: { none: 0.86, minimal: 0.05, traditional: 0.05, "alt-punk": 0.025, maximalist: 0.015 },
 };
 /** What anyone can draw, the cross-over distribution: every cluster has real mass whatever the presentation. */
-export const CLUSTER_ANY: Readonly<Record<Cluster, number>> = { none: 0.4, minimal: 0.2, traditional: 0.22, "alt-punk": 0.1, maximalist: 0.08 };
+export const CLUSTER_ANY: Readonly<Record<Cluster, number>> = { none: 0.34, minimal: 0.22, traditional: 0.28, "alt-punk": 0.08, maximalist: 0.08 };
 /** Cross-over: the share of draws that ignore presentation and draw from CLUSTER_ANY. */
 export const CROSSOVER = 0.15;
 export const CLUSTER_BASIS: Basis = U("planning split of styles, calibrated to BMJ England non-lobe prevalence 14.6% women / 5.1% men and the French survey's sex pattern; clusters are a design device, not a surveyed taxonomy");

@@ -11,10 +11,10 @@ export interface JewelleryLook {
   readonly version: "keel.character.jewellery@1";
   readonly ears: EarJewellery;
   readonly watch: WatchSpec | null;
-  /** the style cluster the piercings were drawn from (a tattoo style can read the same field) */
-  readonly cluster?: Cluster;
-  /** face piercings (specs: the geometry waits on the face anchors, so none are drawn unless asked) */
-  readonly face?: readonly FacePiercing[];
+  /** the piercings' style (catalogue paths jewellery.piercings.*: one source of truth for the field names): the cluster they
+   *  were drawn from (a tattoo style reads the same field, jewellery.piercings.cluster) and the face specs (the geometry
+   *  waits on the face anchors, so none are drawn unless asked). Ear piercings stay in `ears`. */
+  readonly piercings?: { readonly cluster: Cluster; readonly face: readonly FacePiercing[] };
 }
 /** Her saved hoops: the fine gold ones (26 mm inside, 1.4 mm wire) the film shows, in the lobes. */
 export const HER_HOOP: EarringSpec = { kind: "hoop", metal: "gold", size: 0.026, gauge: 0.0014, stone: null, ornament: "none", pave: false };
@@ -28,8 +28,7 @@ export function seedJewellery(seed: unknown, ctx: { frame: Sex; age?: number; in
     version: "keel.character.jewellery@1",
     ears: earFromPicks(seed, style.picks, style.cluster, { frame: ctx.frame, age }),
     watch: seedWatch(seed, { frame: ctx.frame, age }),
-    cluster: style.cluster,
-    face: faceFromPicks(seed, style.picks, style.cluster),
+    piercings: { cluster: style.cluster, face: faceFromPicks(seed, style.picks, style.cluster) },
   };
 }
 export { ageBandOf };
