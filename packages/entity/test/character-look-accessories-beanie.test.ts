@@ -48,12 +48,26 @@ test("seeds: deterministic, sized to the head, kinds vary with presentation but 
   const a = Array.from({ length: 600 }, (_, i) => seedBeanie(i, { frame: "f", headCirc: 0.55 })), c = Array.from({ length: 600 }, (_, i) => seedBeanie(i, { frame: "f", headCirc: 0.55 }));
   assert.deepEqual(a, c);
   const some = a.filter(Boolean) as BeanieSpec[];
-  assert.ok(some.length > 15 && some.length < 140, `${some.length}`);
+  assert.ok(BEANIE_SHIPPED.length === 0 ? some.length === 0 : some.length > 15 && some.length < 140, `${some.length}`);
   for (const s of some) { const r = s.circ / 0.55; assert.ok(r >= 0.84 && r <= 0.93, `${r}`); }
   const m = Array.from({ length: 900 }, (_, i) => seedBeanie(i, { frame: "m", headCirc: 0.575 })).filter(Boolean) as BeanieSpec[];
-  assert.ok(some.length > 0 && m.length > 0 && [...some, ...m].every((s) => BEANIE_SHIPPED.includes(s.kind)), "the pool ships only kinds that passed the critic round (fisherman)");
+  assert.ok([...some, ...m].every((s) => BEANIE_SHIPPED.includes(s.kind)), "the pool ships only kinds that passed the critic round");
   const h = head("f"), s0 = spec();
   assert.equal(beanieKey(s0, h), beanieKey({ ...s0, colour: "navy" }, h));
   assert.notEqual(beanieMaterialKey(s0), beanieMaterialKey({ ...s0, colour: "navy" }));
   assert.notEqual(beanieKey(s0, h), beanieKey(s0, head("f", "long")), "the hair volume is an input of the fit");
+});
+
+test("an empty pool rolls no beanie, and does not move any other labelled draw", async () => {
+  const { choiceStream } = await import("../src/species.ts");
+  for (let i = 0; i < 400; i++) {
+    const other = choiceStream(i, "accessories.glasses").f();
+    assert.equal(seedBeanie(i, { frame: "f", headCirc: 0.55, pool: [] }), null);
+    assert.equal(seedBeanie(i, { frame: "m", headCirc: 0.575, pool: [] }), null);
+    assert.equal(choiceStream(i, "accessories.glasses").f(), other);
+  }
+  assert.equal(BEANIE_SHIPPED.length, 0, "no kind has passed the critic round yet");
+  // a pool that names a kind rolls only that kind (with the wear odds raised so some seeds draw one)
+  const fish = Array.from({ length: 900 }, (_, i) => seedBeanie(i, { frame: "m", headCirc: 0.575, cold: 6, pool: ["fisherman"] })).filter(Boolean) as BeanieSpec[];
+  assert.ok(fish.length > 0 && fish.every((s) => s.kind === "fisherman"));
 });
