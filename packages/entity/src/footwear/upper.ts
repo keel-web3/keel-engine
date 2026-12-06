@@ -39,6 +39,10 @@ function collarG(last: Last, d: Design) {
   };
 }
 
+/** How far under the footbed the upper's lasted edge runs (m): into the sole, under its lowest top (the leather welt's
+ *  ledge at 1.8 mm over the footbed), so the upper overlaps every sole's top by > 1 mm (footwear.test.ts) */
+export const LASTING_DROP = 0.0005;
+
 export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
   const step = 0.0012;
   // ---------------------------------------------------------------- the feather loop
@@ -233,6 +237,21 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
       outer[h]!.push(oc); outerN[h]!.push(on); idxO[h]!.push(io); idxI[h]!.push(ii);
     }
   }
+  // the lasting margin's bottom row (the feather row dropped to LASTING_DROP under the footbed, straight down; the
+  // heel-back and toe-tip columns welded across the halves like the feather row they hang from)
+  const skirt: { o: number[]; i: number[] }[] = [];
+  for (let h = 0; h < 2; h++) {
+    const so: number[] = [], si: number[] = [];
+    for (let i = 0; i < grid[h]!.length; i++) {
+      if (h === 1 && (i === 0 || i === nM)) { const li = i === 0 ? 0 : nL; so.push(skirt[0]!.o[li]!); si.push(skirt[0]!.i[li]!); continue; }
+      const H = here[h]![i]![0]!, info = panelsOf(H), po = outer[h]![i]![0]!, n = outerN[h]![i]![0]!, k = idxI[h]![i]![0]!;
+      const pin: V3 = [mb.P[k * 3]!, mb.P[k * 3 + 1]!, mb.P[k * 3 + 2]!];
+      const down = (q: V3): V3 => [q[0], Math.min(q[1], last.floor + last.bed(q[2]) - LASTING_DROP), q[2]];
+      so.push(mb.v(down(po), n, info.mat, info.slot, [H.su, H.sBot], [99, 0, 0, 0], info.panel));
+      si.push(mb.v(down(pin), scl(n, -1), MAT.lining, SLOT.lining, [H.su, H.sBot], [99, 0, 0, 0]));
+    }
+    skirt.push({ o: so, i: si });
+  }
   // faces: outer counter-clockwise from outside. Lateral columns run heel -> toe; check the orientation once
   const orient = (h: number) => {
     const i = Math.floor(grid[h]!.length / 2), j = Math.floor(V / 2);
@@ -247,8 +266,18 @@ export function buildUpper(last: Last, d: Design, mb: MeshBuilder): UpperInfo {
       const a2 = I[i]![j]!, b2 = I[i + 1]![j]!, c2 = I[i + 1]![j + 1]!, e2 = I[i]![j + 1]!;
       if (ccw) mb.quad(a2, e2, c2, b2); else mb.quad(a2, b2, c2, e2);
     }
-    // the bottom (hidden in the sole): close outer to lining along the feather
-    for (let i = 0; i < O.length - 1; i++) { const a = O[i]![0]!, b = O[i + 1]![0]!, c = I[i + 1]![0]!, e = I[i]![0]!; if (ccw) mb.quad(a, e, c, b); else mb.quad(a, b, c, e); }
+    // the lasting margin: the upper runs on from the feather down into the sole, its edge LASTING_DROP under the
+    // footbed, so it laps every sole's top (a welt's ledge 1.8 mm over the footbed, a cupsole's or a moccasin's wrap
+    // higher) and no line of daylight runs between the upper and the sole round the shoe; closed there to the lining
+    const SO = skirt[h]!.o, SI = skirt[h]!.i;
+    for (let i = 0; i < O.length - 1; i++) {
+      const a = SO[i]!, b = SO[i + 1]!, c = O[i + 1]![0]!, e = O[i]![0]!;
+      if (ccw) mb.quad(a, b, c, e); else mb.quad(a, e, c, b);
+      const a2 = SI[i]!, b2 = SI[i + 1]!, c2 = I[i + 1]![0]!, e2 = I[i]![0]!;
+      if (ccw) mb.quad(a2, e2, c2, b2); else mb.quad(a2, b2, c2, e2);
+      const a3 = SO[i]!, b3 = SO[i + 1]!, c3 = SI[i + 1]!, e3 = SI[i]!;
+      if (ccw) mb.quad(a3, e3, c3, b3); else mb.quad(a3, b3, c3, e3);
+    }
   }
   // the rolled edge round the cut (collar + lacing opening): columns before the front segment, both halves (one strip
   // through the heel's back column)
