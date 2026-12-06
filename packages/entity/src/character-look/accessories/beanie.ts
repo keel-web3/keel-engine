@@ -178,7 +178,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
-    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.72 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
+    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.95 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
     const tuck = hasCuff ? 0.55 + 0.45 * smooth(0, 0.016, s) : 1;   // the hem tucks toward the head (the lowest 14 mm of the cuff thins), so the cuff does not flare into a pillbox
     const thick = K + (T0 - K) * step * tuck + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0018) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
@@ -357,8 +357,8 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   if (lod !== "mid") {
     // the fibre halo: loose fibres standing off the knit, each one a thin tapered triangle (base 0.3 mm, 2-3.5 mm long, leaning along the
     // surface, curved), scattered over the dome from the body's own mesh by a hash of the spec. Two triangles each (both faces). Cost:
-    // 3000 fibres near / 4200 hero = 6k / 8.4k triangles. It is the silhouette fuzz: the edge stops reading as vinyl.
-    const nF = lod === "hero" ? 4200 : 3000, fib: MeshArrays = { pos: [], nor: [], ix: [] }, aoF: number[] = [], seedF = Math.round(spec.circ * 1e4 + spec.pitch * 1e6 + spec.knitT * 1e6);
+    // 3600 fibres near / 6000 hero = 7.2k / 12k triangles. It is the silhouette fuzz: the edge stops reading as vinyl.
+    const nF = lod === "hero" ? 6000 : 3600, fib: MeshArrays = { pos: [], nor: [], ix: [] }, aoF: number[] = [], seedF = Math.round(spec.circ * 1e4 + spec.pitch * 1e6 + spec.knitT * 1e6);
     const rnd = (i: number, k: number) => hash2(i * 7 + k, seedF + k * 131);
     const colsB = NA, rowsB2 = rows;
     for (let i = 0; i < nF; i++) {
@@ -381,7 +381,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
       aoF.push(0.7, 0.7, 1);
       fib.ix.push(base, base + 1, base + 2, base + 1, base, base + 2);
     }
-    parts.push(Object.assign(part("fabric", fib, [Math.min(1, colour[0] * 1.15 + 0.008), Math.min(1, colour[1] * 1.15 + 0.008), Math.min(1, colour[2] * 1.15 + 0.008)] as V3), { ao: aoF }) as KnitPart);
+    parts.push(Object.assign(part("fabric", fib, [Math.min(1, colour[0] * 1.03 + 0.004), Math.min(1, colour[1] * 1.03 + 0.004), Math.min(1, colour[2] * 1.03 + 0.004)] as V3), { ao: aoF }) as KnitPart);
   }
   if (spec.pom > 0) {
     // a fluffy pom as shell fur: the same low-frequency silhouette repeated as shells, the shader (knit.ts, kind fur) discards each shell
