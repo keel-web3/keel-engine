@@ -22,6 +22,9 @@ export const OWNER = {
   seed: "entity/character-look/jewellery/ear.ts: seedEarJewellery",
   watch: "entity/character-look/jewellery/watch.ts: fitWatch",
   strap: "entity/character-look/jewellery/watch.ts: strapPath",
+  ring: "entity/character-look/jewellery/ring.ts: fitRings",
+  ringBuild: "entity/character-look/jewellery/ring.ts: ringParts",
+  ringSeed: "entity/character-look/jewellery/ring.ts: seedRings",
   layer: "entity/character-look/jewellery/layers.ts: JEWELLERY_LAYERS",
 } as const;
 export function finding(rule: string, item: string, value: number, limit: number, unit: JewelleryFinding["unit"], owner: string, o: { max?: boolean; note?: string } = {}): JewelleryFinding {
