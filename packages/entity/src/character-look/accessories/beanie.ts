@@ -7,7 +7,7 @@
 import { choiceStream } from "../../species.ts";
 import { pickW } from "../jewellery/priors.ts";
 import {
-  ACCESSORY_LAYER, OWNER_AC, add, clamp, dirOf, finding, fingerprint, mix, nrm, part, rmf, scl, smooth, sphere, surfaceGrid, sub, weld,
+  ACCESSORY_LAYER, OWNER_AC, add, clamp, dirOf, finding, fingerprint, fixWinding, recomputeNormals, mix, nrm, part, rmf, scl, smooth, sphere, surfaceGrid, sub, weld,
   type AccessoryBuild, type Finding, type HeadModel, type MeshArrays, type Part, type V3,
 } from "./common.ts";
 import { pWear, type Cluster, type Sex } from "./priors.ts";
@@ -84,7 +84,7 @@ export type BeanieBuild = AccessoryBuild<BeanieSpec> & { readonly info: BeanieIn
 function edgeY(s: BeanieSpec, h: HeadModel, az: number): number {
   const L = h.lm, cuffed = s.cuff > 0.02;
   const front = L.brow + (s.kind === "fisherman" ? 0.03 : cuffed ? 0.004 : 0.008) + s.lift;
-  const side = (s.ears === "covered" ? L.earBot + 0.014 : L.earTop + (s.kind === "fisherman" ? 0.012 : 0.006)) + s.lift;
+  const side = (s.ears === "covered" ? L.earBot + 0.002 : L.earTop + (s.kind === "fisherman" ? 0.012 : 0.006)) + s.lift;
   const back = L.nape + (s.kind === "fisherman" ? 0.06 : s.ears === "covered" ? 0.012 : 0.028) + s.lift;
   const t = Math.abs(((az + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) / Math.PI;
   return t < 0.5 ? mix(front, side, smooth(0.05, 0.45, t)) : mix(side, back, smooth(0.5, 0.95, t));
@@ -102,7 +102,7 @@ function earBump(h: HeadModel, az: number, el: number): number {
     const aze = s * 1.72, ele = -0.04, r0 = h.skin(aze, ele);
     const dx = ((az - aze) * r0 * Math.cos(el)) / (E.w / 2 + 0.004), dy = ((el - ele) * r0) / (E.h / 2 + 0.004);
     const q = dx * dx + dy * dy;
-    if (q < 1) best = Math.max(best, (1 - q) ** 0.6 * E.stand * 0.55);
+    if (q < 1) best = Math.max(best, (1 - q) ** 0.6 * (E.stand * 0.62 + 0.0015));
   }
   return best;
 }
@@ -111,7 +111,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const lod = o.lod ?? "hero", hasCuff = spec.cuff > 0.02, K = spec.knitT;
   const NA0 = Math.min(480, Math.max(48, Math.round((head.bands.head / spec.pitch) * (lod === "hero" ? 4 : lod === "near" ? 2 : 0.5))));
   const NA = lod === "mid" ? 72 : NA0;
-  const crownEl = spec.slouch > 0 ? 1.18 : Math.PI / 2 - 0.0005;
+  const crownEl = spec.slouch > 0 ? 0.9 : Math.PI / 2 - 0.0005;
   // two passes: the stretch sets the hair compression, the compression sets the shell, the shell sets the stretch
   let cf = 0.55, stretch = 0.1;
   const shellInner = (az: number, el: number, c: number) => Math.max(head.skin(az, el) + head.hair(az, el) * (1 - c), head.skin(az, el) + earBump(head, az, el) * (spec.ears === "covered" ? 1 : 0));
@@ -156,44 +156,60 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     const d = dirOf(az, el);
     return [d[0] * r, d[1] * r, d[2] * r];
   };
-  const body = surfaceGrid(rows, NA, f, { wrapV: true, flip: true });
+  const body = surfaceGrid(rows, NA, f, { wrapV: true });
   // inner skin, so the edge reads as a hem and not a hollow: the inside of the same shell
   const lining = surfaceGrid(Math.max(4, Math.round(rows / 3)), Math.max(24, Math.round(NA / 3)), (u, v) => {
     const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), el = mix(e0, crownEl, u * 0.4), r = inner(az, el) + 0.0003, d = dirOf(az, el);
     return [d[0] * r, d[1] * r, d[2] * r];
-  }, { wrapV: true, flip: false });
+  }, { wrapV: true, side: "in" });
   const colour = BEANIE_COLOURS[spec.colour] ?? BEANIE_COLOURS.black!;
   const meshes: MeshArrays[] = [body, lining];
   // sack beyond the crown
   let tip: V3 = [0, head.skin(0, Math.PI / 2) + K, 0], tipDir: V3 = [0, 1, 0];
   if (spec.slouch > 0) {
-    const crownRing: V3[] = [];
-    for (let i = 0; i < 24; i++) { const az = (i / 24) * Math.PI * 2, d = dirOf(az, crownEl), r = outer(az, crownEl); crownRing.push([d[0] * r, d[1] * r, d[2] * r]); }
-    const c0: V3 = [0, crownRing.reduce((a, p) => a + p[1], 0) / 24, crownRing.reduce((a, p) => a + p[2], 0) / 24 * 0];
-    let rho0 = 0; for (const p of crownRing) rho0 += Math.hypot(p[0] - c0[0], p[2] - c0[2]) / 24;
-    const m = 18, E = spec.slouch, path: V3[] = [c0], rad: number[] = [rho0];
-    let dir: V3 = [0, 1, 0], pos = c0;
+    // the bag: a sleeve continuing the dome's last ring (same ring, same ribs), ease-out bent back and down by its own weight,
+    // a little flattened side to side, rounded off at the tip; pushed outward until it clears the head and its hair
+    const sides = lod === "mid" ? 20 : lod === "near" ? Math.round(NA / 2) : NA;
+    const ring0: V3[] = [];
+    for (let i = 0; i < sides; i++) { const az = (i / sides) * Math.PI * 2 - Math.PI, d = dirOf(az, crownEl), r = outer(az, crownEl) + (hasCuff ? 0 : 0); ring0.push([d[0] * r, d[1] * r, d[2] * r]); }
+    const c0: V3 = [0, ring0.reduce((a2, p) => a2 + p[1], 0) / sides, ring0.reduce((a2, p) => a2 + p[2], 0) / sides];
+    const rel = ring0.map((p) => [p[0] - c0[0], p[2] - c0[2]] as const);
+    const m = 20, E = spec.slouch, path: V3[] = [c0], sc: number[] = [1], thinK: number[] = [1], phis: number[] = [0];
+    let pos = c0;
+    const tipK = (t: number) => (t < 0.72 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.72) / 0.28) ** 2)) * 0.96 + 0.04 * (1 - t));
+    // a tube cannot bend tighter than its own radius: the bag flattens (front to back) as it turns, like real knit does
+    const thinOf = (t: number) => 1 - 0.74 * smooth(0, 0.35, t);
     for (let i = 1; i <= m; i++) {
-      const t = i / m, phi = 1.9 * t ** 1.3;   // bends back and down under gravity
-      dir = nrm([0, Math.cos(phi), -Math.sin(phi)]);
-      pos = add(pos, scl(dir, E / m));
-      const rho = rho0 * (1 + 0.16 * Math.sin(Math.PI * t)) * (1 - 0.72 * smooth(0.7, 1, t) * (spec.pom > 0 ? 0.5 : 1));
-      // keep the sack off the head: push the centre line out along the radial direction until it clears the shell
-      const clear = (p: V3) => { const r = Math.hypot(p[0], p[1], p[2]), az = Math.atan2(p[0], p[2]), el = Math.asin(clamp(p[1] / (r || 1), -1, 1)); return r - (outer(az, Math.min(el, crownEl)) + rho); };
-      for (let g = 0; g < 40 && clear(pos) < 0.0006; g++) pos = add(pos, scl(nrm(pos), 0.0015));
-      path.push(pos); rad.push(rho);
+      const t = i / m, phi = 2.6 * t ** 0.9;
+      pos = add(pos, scl([0, Math.cos(phi), -Math.sin(phi)] as V3, E / m));
+      const k = (1 + 0.14 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * tipK(t) * (spec.pom > 0 ? 0.9 : 1), th = thinOf(t);
+      const ringAt = (p: V3, q: readonly [number, number]): V3 => [p[0] + q[0] * k * 1.05, p[1] + Math.sin(phi) * q[1] * k * th, p[2] + Math.cos(phi) * q[1] * k * th];
+      const clear = (p: V3) => {
+        let worst = Infinity;
+        for (const q of rel) { const w = ringAt(p, q), r = Math.hypot(w[0], w[1], w[2]), az = Math.atan2(w[0], w[2]), el = Math.asin(clamp(w[1] / (r || 1), -1, 1)); worst = Math.min(worst, r - (outer(az, el) + 0.0006)); }
+        return worst;
+      };
+      for (let g = 0; g < 80 && clear(pos) < 0; g++) pos = add(pos, scl(nrm([pos[0] * 0.1, pos[1], pos[2]]), 0.0015));
+      path.push(pos); sc.push(k); thinK.push(th); phis.push(phi);
     }
-    const F = rmf(path, false, [1, 0, 0]);
-    const sides = lod === "mid" ? 16 : 40, sack: MeshArrays = { pos: [], nor: [], ix: [] };
+    const sack: MeshArrays = { pos: [], nor: [], ix: [] };
     for (let i = 0; i <= m; i++) for (let sd = 0; sd < sides; sd++) {
-      const a = (sd / sides) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-      const rib = lod === "mid" ? 0 : Math.cos(a * wales) * ribAmp * (1 - i / m) ** 0.6;
-      const R = rad[i]! + rib, n = nrm(add(scl(F[i]!.n, ca), scl(F[i]!.b, sa)));
-      sack.pos.push(...add(path[i]!, scl(n, R))); sack.nor.push(...n);
+      const az = (sd / sides) * Math.PI * 2 - Math.PI, phi = phis[i]!, th = thinK[i]!, k = sc[i]!;
+      const rib = lod === "mid" ? 0 : Math.cos((az + Math.PI) * wales) * ribAmp * (1 - i / m) ** 0.6;
+      const ux = rel[sd]![0], uz = rel[sd]![1], l = Math.hypot(ux, uz) || 1;
+      const fwd: V3 = [0, Math.sin(phi), Math.cos(phi)];
+      const off = add(scl([1, 0, 0] as V3, ux * k * 1.05), scl(fwd, uz * k * th)), dirn = nrm(add(scl([1, 0, 0] as V3, ux / l), scl(fwd, (uz / l))));
+      sack.pos.push(...add(path[i]!, add(off, scl(dirn, rib)))); sack.nor.push(...dirn);
     }
-    for (let i = 0; i < m; i++) for (let sd = 0; sd < sides; sd++) { const a = i * sides + sd, b = i * sides + ((sd + 1) % sides), c = (i + 1) * sides + sd, d = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a, b, c, b, d, c); }
+    for (let i = 0; i < m; i++) for (let sd = 0; sd < sides; sd++) { const a2 = i * sides + sd, b2 = i * sides + ((sd + 1) % sides), c2 = (i + 1) * sides + sd, d2 = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a2, b2, c2, b2, d2, c2); }
+    { const b0 = sack.pos.length / 3, last = m * sides, tn = nrm(sub(path[m]!, path[m - 1]!));
+      sack.pos.push(...path[m]!); sack.nor.push(...tn);
+      for (let sd = 0; sd < sides; sd++) sack.ix.push(b0, last + ((sd + 1) % sides), last + sd); }
+    // smooth normals from the grid (the radial normals above are only a seed)
+    fixWinding(sack);
+    recomputeNormals(sack);
     meshes.push(sack);
-    tip = path[m]!; tipDir = dir;
+    tip = path[m]!; tipDir = nrm(sub(path[m]!, path[m - 1]!));
   }
   const parts: Part[] = [part("fabric", weld(meshes), colour)];
   if (spec.pom > 0) {
@@ -244,3 +260,16 @@ export function beanieHairThrough(b: BeanieBuild, head: HeadModel, points: reado
   return finding("beanie.hair-through", `${b.spec.kind}`, n, 0, "count", OWNER_AC.beanie, { max: true, note: `worst ${(worst * 1000).toFixed(1)} mm into the knit (hair engineer's strand clearance against the beanie shell)` });
 }
 export { sub };
+
+/** The head with its hair as it lies under this beanie (SYSTEM section 9, hair.tuck under a hat): above the edge the groom is
+ *  compressed flat to the knit's inner surface; below it the hair is free and flares out at the edge and nape. A stand-in for
+ *  the hair engineer's shell compression, so a studio stand shows what the knit sits on. */
+export function underBeanie(head: HeadModel, b: BeanieBuild): HeadModel {
+  const hair = (az: number, el: number): number => {
+    const e0 = b.info.edgeEl(az), free = head.hair(az, el);
+    if (el >= e0) return Math.max(0, Math.min(free, b.info.inner(az, Math.min(el, b.info.crownEl)) - head.skin(az, el) - 0.0004));
+    const k = smooth(0, 0.18, e0 - el);   // 0 right at the edge (compressed), 1 below it (free)
+    return mix(Math.max(0, Math.min(free, b.info.inner(az, e0) - head.skin(az, e0) - 0.0004)), free, k);
+  };
+  return { ...head, hair, earPress: b.spec.ears === "covered" ? 0.62 : 1 };
+}

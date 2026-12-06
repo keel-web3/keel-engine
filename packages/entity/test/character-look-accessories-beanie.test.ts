@@ -13,7 +13,7 @@ test("every kind fits a head: 0 through skin, no air gap, ears do not pierce the
   }
 });
 test("hair compresses more under a tighter beanie, and a buzz cut compresses nothing", () => {
-  const h = head("f", "voluminous");
+  const h = head("f", "short");
   const loose = fitBeanie(spec({ circ: h.bands.head * 0.97 }), h), tight = fitBeanie(spec({ circ: h.bands.head * 0.86 }), h);
   assert.ok(tight.info.hairCompress > loose.info.hairCompress + 0.05);
   assert.ok(tight.info.stretch > loose.info.stretch);
@@ -41,7 +41,7 @@ test("a slouch's sack clears the head and the pom sits at its tip", () => {
   assert.equal(b.parts.length, 1); assert.equal(p.parts.length, 2);
   let min = Infinity;
   const m = b.parts[0]!;
-  for (let i = 0; i < m.pos.length; i += 3) { const x = m.pos[i]!, y = m.pos[i + 1]!, z = m.pos[i + 2]!, r = Math.hypot(x, y, z), az = Math.atan2(x, z), el = Math.asin(y / r); if (el > b.info.crownEl + 0.02) min = Math.min(min, r - (h.skin(az, el) + h.hair(az, el) * 0.5)); }
+  for (let i = 0; i < m.pos.length; i += 3) { const x = m.pos[i]!, y = m.pos[i + 1]!, z = m.pos[i + 2]!, r = Math.hypot(x, y, z), az = Math.atan2(x, z), el = Math.asin(y / r); if (el > b.info.crownEl + 0.02) min = Math.min(min, r - (h.skin(az, el) + h.hair(az, el) * (1 - b.info.hairCompress))); }
   assert.ok(min > 0, `sack inside the head by ${min}`);
 });
 test("seeds: deterministic, sized to the head, kinds vary with presentation but cross over, keys split geometry from colour", () => {
