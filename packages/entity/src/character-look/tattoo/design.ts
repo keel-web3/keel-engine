@@ -29,7 +29,7 @@ export type Motif = (typeof MOTIFS)[TattooStyle][number];
 
 /** Each style's physical size band (mm, the design's larger side), default line weight (mm) and palettes. */
 export const STYLE_BANDS: Readonly<Record<TattooStyle, { readonly size: readonly [number, number]; readonly line: readonly [number, number]; readonly palettes: readonly PaletteName[]; readonly wrapMotifs?: readonly string[] }>> = {
-  traditional: { size: [45, 170], line: [1.5, 2.0], palettes: ["traditional", "traditional-blue", "traditional-warm", "black-grey"] },
+  traditional: { size: [45, 170], line: [1.0, 1.3], palettes: ["traditional", "traditional-blue", "traditional-warm", "black-grey"] },
   fineline: { size: [20, 110], line: [0.3, 0.45], palettes: ["fine-black", "fine-black", "fine-red"] },
   script: { size: [35, 170], line: [0.35, 0.6], palettes: ["fine-black"] },
   blackwork: { size: [35, 220], line: [0.6, 1.0], palettes: ["black-only"], wrapMotifs: ["band"] },
@@ -57,6 +57,74 @@ export interface Design {
   readonly prims: readonly Prim[];
   /** a band that closes round the limb (its width is the circumference at its centre) */
   readonly wrap: boolean;
+  /** the style's heavy outer outline (mm added round the whole inked silhouette by the raster; 0 none) */
+  readonly rim?: number;
+}
+
+/**
+ * How each style is *tattooed*, as against what it depicts: the line-weight hierarchy and the shading technique.
+ *  - rim: a bold outer outline round the whole silhouette, heavier than the inner lines (traditional; japanese keeps
+ *    its ground open to the wind bars, so no rim there)
+ *  - pepper: black shading packed as needle dots (whip / pepper), never a smooth airbrush ramp
+ *  - solidColour: colour laid in solid (traditional's limited palette), the shading done in black only
+ *  - wobble: the hand: a smooth displacement field (mm) over the whole design, so lines never read as vector
+ *  - taperEnds: open single-needle strokes thin out where the hand lifts (fine line, minimal, floral)
+ */
+export const STYLE_RENDER: Readonly<Record<TattooStyle, { rim: number; pepper: number; solidColour: boolean; wobble: number; taperEnds: boolean }>> = {
+  traditional: { rim: 1.1, pepper: 0.85, solidColour: true, wobble: 0.07, taperEnds: false },
+  japanese: { rim: 0, pepper: 0, solidColour: false, wobble: 0.08, taperEnds: false },
+  tribal: { rim: 0, pepper: 0, solidColour: false, wobble: 0.05, taperEnds: false },
+  blackwork: { rim: 0, pepper: 0, solidColour: false, wobble: 0.04, taperEnds: false },
+  fineline: { rim: 0, pepper: 0, solidColour: false, wobble: 0.06, taperEnds: true },
+  script: { rim: 0, pepper: 0, solidColour: false, wobble: 0.04, taperEnds: false },
+  geometric: { rim: 0, pepper: 0, solidColour: false, wobble: 0.015, taperEnds: false },
+  floral: { rim: 0, pepper: 0, solidColour: false, wobble: 0.07, taperEnds: true },
+  minimal: { rim: 0, pepper: 0, solidColour: false, wobble: 0.06, taperEnds: true },
+};
+const BLACKS: ReadonlySet<InkName> = new Set(["black", "grey"]);
+function hh(x: number, y: number, s: number): number {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vn(x: number, y: number, s: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hh(xi, yi, s), b = hh(xi + 1, yi, s), c = hh(xi, yi + 1, s), d = hh(xi + 1, yi + 1, s);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+/** Subdivide segments longer than `step` mm (the vertices stay, so corners stay sharp). */
+function densify(pts: readonly V2[], step: number, closed: boolean): V2[] {
+  const out: V2[] = [], n = pts.length, m = closed ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % n]!, k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+    for (let j = 0; j < k; j++) out.push(lerp2(a, b, j / k));
+  }
+  if (!closed && n) out.push(pts[n - 1]!);
+  return out;
+}
+/** The style's hand and technique over a fitted design (mm space): one displacement field for every primitive, so a
+ *  fill and its outline move together. */
+function finish(prims: readonly Prim[], style: TattooStyle, seed: number): Prim[] {
+  const R = STYLE_RENDER[style], s0 = (seed ^ 0x5bd1e995) | 0;
+  const wob = (q: V2): V2 => R.wobble <= 0 ? q : [q[0] + R.wobble * 2 * (vn(q[0] / 7, q[1] / 7, s0) - 0.5) + R.wobble * (vn(q[0] / 2.2, q[1] / 2.2, s0 + 5) - 0.5), q[1] + R.wobble * 2 * (vn(q[0] / 7, q[1] / 7, s0 + 1) - 0.5) + R.wobble * (vn(q[0] / 2.2, q[1] / 2.2, s0 + 6) - 0.5)];
+  return prims.map((p): Prim => {
+    if (p.k === "stroke") {
+      const pts = R.wobble > 0 ? densify(p.pts, 1, !!p.closed).map(wob) : p.pts.slice();
+      let w = p.w;
+      if (typeof w !== "number" && w.length !== pts.length) { const src = w; w = pts.map((_, i) => src[Math.min(src.length - 1, Math.round((i / Math.max(1, pts.length - 1)) * (src.length - 1)))]!); }
+      if (R.taperEnds && !p.closed && typeof w === "number" && pts.length > 3) w = taper(pts.length, w, 0.4, Math.min(0.3, 2.5 / pts.length), Math.min(0.3, 2.5 / pts.length));
+      return { ...p, pts, w };
+    }
+    if (p.k === "fill") {
+      const polys = R.wobble > 0 ? p.polys.map((q) => densify(q, 1, true).map(wob)) : p.polys;
+      let sh = p.shade;
+      if (sh && R.solidColour && !BLACKS.has(p.ink) && p.ink !== "skin") sh = undefined;                  // colour goes in solid
+      else if (sh && R.pepper > 0 && BLACKS.has(p.ink) && !(sh.stipple && sh.stipple > 0) && Math.abs(sh.d1 - sh.d0) > 3 && Math.min(sh.a0, sh.a1) < 0.35) sh = { ...sh, stipple: R.pepper }; // (only a fade to skin is peppered; a near-solid black stays packed solid) // black shade packed as pepper
+      return sh === p.shade ? { ...p, polys } : { ...p, polys, shade: sh };
+    }
+    if (p.k === "dots") return { ...p, pts: R.wobble > 0 ? p.pts.map(wob) : p.pts };
+    return p;
+  });
 }
 
 type Ctx = { r: Stream; lw: number; inks: readonly InkName[]; w: number; h: number; spec: DesignSpec };
@@ -815,14 +883,15 @@ export function designOf(spec: DesignSpec, w: number, h: number): Design {
   const wrap = isWrap(spec.style, spec.motif);
   const ctx: Ctx = { r, lw: spec.line, inks, w, h, spec };
   const raw = GRAMMAR[spec.style](ctx);
-  if (wrap && spec.style !== "japanese") return { spec, w, h, prims: raw, wrap };
+  const rim = STYLE_RENDER[spec.style].rim, fin = (ps: readonly Prim[]) => finish(ps, spec.style, spec.seed);
+  if (wrap && spec.style !== "japanese") return { spec, w, h, prims: fin(raw), wrap, rim: 0 };
   if (spec.style === "japanese") {
     // (a large piece fills its box: drawn at the box's aspect in a 100-wide space; scale to the box exactly, then crop)
     const k = w / 100;
-    return { spec, w, h, prims: xf(raw, { s: k }), wrap };
+    return { spec, w, h, prims: fin(xf(raw, { s: k })), wrap, rim: wrap ? 0 : rim };
   }
   const { prims } = fitBox(raw, w, h);
-  return { spec, w, h, prims, wrap };
+  return { spec, w, h, prims: fin(prims), wrap, rim };
 }
 
 /** The bounds of what the design actually inks (mm), for diagnostics. */

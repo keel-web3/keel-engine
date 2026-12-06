@@ -132,12 +132,14 @@ function blur(px: Float32Array, W: number, H: number, sigma: number) {
   }
 }
 
+const BLACKISH: ReadonlySet<string> = new Set(["black", "grey"]);
 export function inkTile(d: Design, o: TileOpts): InkTile {
   const age: InkAge = inkAge(o.age);
   const ppm = o.ppm;
   const sigmaMm = 0.06 + age.spread;                                         // (fresh ink already spreads a little as it heals)
   const blowout = hash2(o.key, 7, 3) < 0.22 ? 0.35 + hash2(o.key, 9, 5) * 0.5 : 0;   // (unverified: about one in five pieces has visible blowout)
-  const pad = d.wrap ? 0 : Math.ceil((sigmaMm * 3 + (blowout ? 1.2 : 0) + 1) * ppm) + 1;
+  const rim = d.wrap ? 0 : d.rim ?? 0;
+  const pad = d.wrap ? 0 : Math.ceil((sigmaMm * 3 + (blowout ? 1.2 : 0) + rim * 1.6 + 1) * ppm) + 1;
   const W = Math.max(2, Math.ceil(d.w * ppm) + pad * 2), H = Math.max(2, Math.ceil(d.h * ppm) + pad * 2);
   const px = new Float32Array(W * H * 4), cov = new Float32Array(W * H);
   const toPx = (q: V2): V2 => [(q[0] + d.w / 2) * ppm + pad, (d.h / 2 - q[1]) * ppm + pad];
@@ -171,18 +173,51 @@ export function inkTile(d: Design, o: TileOpts): InkTile {
             const dd = Math.hypot(mx - qx, my - qy) * ppm, rr = 0.17 * ppm;
             dot = Math.max(dot, Math.max(0, Math.min(1, rr - dd + 0.5)) * (rr < 0.5 ? rr * 2 : 1));
           }
-          f = f * (1 - sh.stipple) + dot * sh.stipple;
+          // (packed toward solid where the shade is full: a needle's dots merge as the hand goes over the same skin again)
+          f = f * (1 - sh.stipple) + (dot + (1 - dot) * f * f * f) * sh.stipple;
         }
         a *= f;
       }
       // the dermis takes ink unevenly: a low-frequency patchiness (~2 mm) and needle-scale grain
-      const patch = 0.93 + 0.07 * vnoise(mx * 0.5, my * 0.5, seed) + 0.04 * (vnoise(mx * 4, my * 4, seed + 1) - 0.5);
+      let patch = BLACKISH.has(p.ink) ? 0.97 + 0.03 * vnoise(mx * 0.5, my * 0.5, seed) + 0.03 * (vnoise(mx * 4, my * 4, seed + 1) - 0.5) : 0.93 + 0.07 * vnoise(mx * 0.5, my * 0.5, seed) + 0.04 * (vnoise(mx * 4, my * 4, seed + 1) - 0.5);   // (carbon black packs more evenly than the colours)
+      // with the years the ink drops out unevenly (soft ~3 mm patches), the light colours twice as much as black
+      if (age.patchy > 0) patch *= 1 - age.patchy * (BLACKISH.has(p.ink) ? 0.5 : 1) * Math.max(0, vnoise(mx * 0.33, my * 0.33, seed + 9) * 1.5 - 0.35);
       a = Math.min(1, a * ink.density * patch);
       const keep = 1 - a;
       px[i4] = px[i4]! * keep + ink.colour[0] * a;
       px[i4 + 1] = px[i4 + 1]! * keep + ink.colour[1] * a;
       px[i4 + 2] = px[i4 + 2]! * keep + ink.colour[2] * a;
       px[i4 + 3] = px[i4 + 3]! * keep + a;
+    }
+  }
+  if (rim > 0) {
+    // the bold outer line: the inked silhouette grown by `rim` mm (a Gaussian of the coverage, thresholded), laid in
+    // black under the ink but only on skin connected to the outside, so open-skin highlights inside stay open
+    const A = new Float32Array(W * H);
+    for (let k = 0; k < W * H; k++) A[k] = px[k * 4 + 3]!;
+    const outside = new Uint8Array(W * H), stack: number[] = [];
+    const seedPx = (k: number) => { if (!outside[k] && A[k]! < 0.5) { outside[k] = 1; stack.push(k); } };
+    for (let x = 0; x < W; x++) { seedPx(x); seedPx((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { seedPx(y * W); seedPx(y * W + W - 1); }
+    while (stack.length) {
+      const k = stack.pop()!, x = k % W;
+      if (x > 0) seedPx(k - 1); if (x < W - 1) seedPx(k + 1); if (k >= W) seedPx(k - W); if (k < W * (H - 1)) seedPx(k + W);
+    }
+    // (grow the outside two pixels into the line's own soft edge, so the rim meets the outline with no light seam)
+    for (let pass = 0; pass < 2; pass++) {
+      const g = outside.slice();
+      for (let k = 0; k < W * H; k++) if (!g[k]) { const x = k % W; if ((x > 0 && g[k - 1]) || (x < W - 1 && g[k + 1]) || (k >= W && g[k - W]) || (k < W * (H - 1) && g[k + W])) outside[k] = 1; }
+    }
+    const m = new Float32Array(W * H * 4);
+    for (let k = 0; k < W * H; k++) m[k * 4 + 3] = A[k]! > 0.5 ? 1 : A[k]!;
+    blur(m, W, H, (rim / 1.4) * ppm);
+    const bk = agedInk("black", age);
+    for (let k = 0; k < W * H; k++) {
+      if (!outside[k]) continue;
+      const v = m[k * 4 + 3]!, t = Math.max(0, Math.min(1, (v - 0.05) / 0.06)), ra = t * t * (3 - 2 * t) * bk.density;
+      const i4 = k * 4, a0 = px[i4 + 3]!, add = ra * (1 - a0);
+      if (add <= 0) continue;
+      px[i4] = px[i4]! + bk.colour[0] * add; px[i4 + 1] = px[i4 + 1]! + bk.colour[1] * add; px[i4 + 2] = px[i4 + 2]! + bk.colour[2] * add; px[i4 + 3] = a0 + add;
     }
   }
   if (blowout > 0) {
@@ -198,6 +233,11 @@ export function inkTile(d: Design, o: TileOpts): InkTile {
     }
   }
   blur(px, W, H, sigmaMm * ppm);
+  if (age.spread > 0.05) {
+    // migrated ink: the line's soft edge fills back in, so an old line is wider as well as softer, not just blurred
+    const g = 1 + 1.2 * age.spread;
+    for (let k = 0; k < W * H; k++) { const i4 = k * 4, a = px[i4 + 3]!; if (a <= 1e-5) continue; const s2 = a < 0.5 ? Math.min(0.5, a * g) / a : 1; px[i4]! *= s2; px[i4 + 1]! *= s2; px[i4 + 2]! *= s2; px[i4 + 3] = a * s2; }
+  }
   return { w: W, h: H, px, ppm, pad };
 }
 
@@ -261,7 +301,7 @@ export function inkAtlas(set: TattooSet, o: AtlasOpts = ATLAS_DESKTOP): InkAtlas
   let tiles: InkTile[] = [], pos: [number, number][] | null = null;
   for (let attempt = 0; attempt < 24; attempt++) {
     // (sizes first, at this ppm, without rendering)
-    const pad = (d: Design) => (d.wrap ? 0 : Math.ceil((0.06 + inkAge(30).spread) * 3 * ppm + 1.2 * ppm + ppm) + 1);
+    const pad = (d: Design) => (d.wrap ? 0 : Math.ceil(((0.06 + inkAge(30).spread) * 3 + 1.2 + (d.rim ?? 0) * 1.6 + 1) * ppm) + 1);
     const sizes = designs.map((d) => [Math.ceil(d.w * ppm) + 2 * pad(d) + 2, Math.ceil(d.h * ppm) + 2 * pad(d) + 2] as [number, number]);
     pos = shelfPack(sizes, S0);
     if (pos) break;
