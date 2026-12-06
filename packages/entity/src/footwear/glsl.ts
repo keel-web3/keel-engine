@@ -246,7 +246,11 @@ void main() {
     col = alb * (uKeyColor * diff * 0.62 + amb) * ao;
     float F = spec + (1.0 - spec) * fres;
     vec3 R = reflect(-V, N);
-    col += (uKeyColor * D_ggx(NoH, a) * max(NoL, 0.0) * 0.25 * F + footwearEnv(R, rough) * min(F, 0.5) * (1.0 - rough) * 0.75) * ao;
+    float keySpec = D_ggx(NoH, a) * max(NoL, 0.0) * 0.25 * F;
+    // a glossy dark upper (black patent): the key's highlight capped, so it stays a sheen on the leather, not a white
+    // blown blob (the lacquer still reads from the environment reflection)
+    if (upper && uGloss > 0.6) { float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722)); keySpec = min(keySpec, mix(0.35, 1.6, smoothstep(0.02, 0.3, lum))); }
+    col += (uKeyColor * keySpec + footwearEnv(R, rough) * min(F, 0.5) * (1.0 - rough) * 0.75) * ao;
     if (sheen > 0.0) {
       vec3 sc = mix(alb, vec3(1.0), 0.3) * sheen;
       col += sc * uKeyColor * D_charlie(NoH, 0.55) * V_neubelt(NoV, max(NoL, 0.0)) * max(NoL, 0.0) * ao;

@@ -163,7 +163,9 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
     if (kind === "leather") {
       const fore = smooth((z - (zBreast + 0.01)) / 0.03);
       // (a platform's welt stands out less: a 6 mm ledge round a tall slab read from above as a pale shelf at the arch)
-      const ext = 0.0019 + (platform ? 0.0016 : 0.0038) * fore;
+      // (and at the arch a platform's ledge stays 2.6 mm: narrower, the upper's 1.1-1.5 mm skin met it at its very edge
+      // and the junction read side-on as a pale jagged line when seated)
+      const ext = (platform ? 0.0026 : 0.0019) + (platform ? 0.0011 : 0.0038) * fore;
       const top = bed + 0.0018;
       const out: Prof[] = [];
       out.push({ d: ext - 0.0012, y: yb, mat: MAT.leatherSole, slot: SLOT.outsole });
@@ -187,7 +189,8 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
       out.push({ d: ext, y: top - 0.0003, mat: MAT.leather, slot: SLOT.edge, seam: [99, along, 0, 3] });
       // the welt stitch: a row ~2 mm in from the ledge's edge (forefoot; the heel's welt is a narrow, unstitched lip)
       out.push({ d: ext - 0.0006, y: top, mat: MAT.leather, slot: SLOT.edge, seam: [fore > 0.3 ? 0.4 : 99, along, 1, 0] });
-      out.push({ d: 0.0005, y: top, mat: MAT.leather, slot: SLOT.edge, seam: [fore > 0.3 ? (ext - 0.0006) * 1000 : 99, along, 1, 0] });
+      // (a platform's ledge dips into the upper: the junction sits in a shadowed crease, not on a pale shelf's lip)
+      out.push({ d: 0.0005, y: platform ? top - 0.0007 : top, mat: MAT.leather, slot: SLOT.edge, seam: [fore > 0.3 ? (ext - 0.0006) * 1000 : 99, along, 1, 0] });
       return out;
     }
     // driver
