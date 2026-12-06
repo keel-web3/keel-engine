@@ -429,7 +429,8 @@ export const channelAngle = (spec: EarringSpec, thick: number): number => Math.m
 export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0], thick = 0.004): HoopState {
   const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2, th0 = channelAngle(spec, thick);
   const gl: V3 = [dot(gravity, f.x), dot(gravity, f.y), dot(gravity, f.z)];   // gravity in item space
-  const ths = Array.from({ length: 24 }, (_, i) => th0 + (i / 23) * (Math.PI * 2 - 2 * th0));   // along the ring away from the hole
+  const nth = Math.max(24, Math.min(120, Math.ceil((Math.PI * 2 * Rc) / 0.0015)));   // (a sample every 1.5 mm of wire)
+  const ths = Array.from({ length: nth }, (_, i) => th0 + (i / (nth - 1)) * (Math.PI * 2 - 2 * th0));   // along the ring away from the hole
   // (the contract: `outer` is never above `skin`, the outer shell being the skin inflated by the clothing, so the one
   // outer query bounds both; it is also the cost, because each query samples the head, neck and trunk fields)
   const clear = (phi: number, tilt: readonly [number, number], stopBelow = -Infinity): number => {
@@ -474,15 +475,34 @@ export class HoopSim {
   private get Rc() { return this.spec.size / 2 + this.spec.gauge / 2; }
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
   limits(): void {
-    const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, ok = (phi: number) => {
-      const th0 = channelAngle(this.spec, this.thick); for (let k = 0; k < 14; k++) { const th = th0 + (k / 13) * (Math.PI * 2 - 2 * th0); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); if (this.shell.outer(q) - r < -0.0002) return false; }
-      return true;
+    const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, th0 = channelAngle(this.spec, this.thick);
+    const n = Math.max(14, Math.min(80, Math.ceil((Math.PI * 2 * Rc) / 0.002)));   // (a sample every 2 mm of wire: a big hoop is not missed between samples)
+    const margin = (phi: number): number => {
+      let m = Infinity;
+      for (let k = 0; k < n; k++) { const th = th0 + (k / (n - 1)) * (Math.PI * 2 - 2 * th0); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); m = Math.min(m, this.shell.outer(q) - r); }
+      return m;
     };
-    let lo = this.rest.phi, hi = this.rest.phi;
+    const ok = (phi: number) => margin(phi) >= -0.0002;
+    // the shell may have moved onto the rest pose (the head turned and the collar rose): start from the nearest clear swing,
+    // or, with none clear, the least-penetrating one (a long hoop over a stand collar rests on it)
+    let c = this.rest.phi;
+    if (!ok(c)) {
+      let found: number | null = null;
+      for (let d = 0.03; d <= 3.0 && found === null; d += 0.03) { if (c + d <= 1.5 && ok(c + d)) found = c + d; else if (c - d >= -1.5 && ok(c - d)) found = c - d; }
+      if (found === null) {
+        let bm = -Infinity, bp = c;
+        for (let a = -1.5; a <= 1.501; a += 0.03) { const m = margin(a); if (m > bm) { bm = m; bp = a; } }
+        this.lo = this.hi = this.phi = bp;
+        return;
+      }
+      c = found;
+    }
+    let lo = c, hi = c;
     while (lo > -1.5 && ok(lo - 0.03)) lo -= 0.03;
     while (hi < 1.5 && ok(hi + 0.03)) hi += 0.03;
     this.lo = lo; this.hi = hi;
     this.phi = Math.min(this.hi, Math.max(this.lo, this.phi));
+    if (!ok(this.phi)) this.phi = c;
   }
   setShell(s: EarShell): void { this.shell = s; this.limits(); }
   /** gHead: gravity minus the head's acceleration, in head space (m/s^2). */
