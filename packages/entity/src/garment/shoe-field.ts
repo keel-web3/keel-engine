@@ -228,17 +228,35 @@ export interface PlacedShoeSpec {
  *  rigid frame), with its inverse. The bend's inverse is a root of the unbent height (secant: under 1e-9 m
  *  on the seated rakes in a few steps; below the blend, one). */
 export function placedShoe(s: PlacedShoeSpec): ShoePose {
-  const R = s.R ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], t = s.t, side = s.side, X: V3 = [1, 0, 0];
+  const R = s.R ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], t = s.t, side = s.side;
   const pitch = s.pitch ?? 0, H = s.pivot ?? [0, 0, 0], bend = s.bend && s.bend.angle > 0 ? s.bend : undefined;
   const wOf = (y: number) => { if (!bend) return 0; const u = Math.max(0, Math.min(1, (y - bend.y0) / (bend.y1 - bend.y0))); return u * u * (3 - 2 * u); };
+  // (the trig is paid once a placement: the pitch's cos/sin, and the bend's cos/sin over its weight 0..1 tabulated at
+  // BEND_STEPS and read linearly, about 1e-7 rad off over a 1 rad bend; fwd and inv read the same table, so they stay
+  // each other's inverse; dmath underneath, so the table is the same on every machine)
+  const cp = pitch ? dcos(pitch) : 1, sp = pitch ? dsin(pitch) : 0;
+  let tab: Float64Array | undefined;
+  if (bend) { tab = new Float64Array((BEND_STEPS + 1) * 2); for (let i = 0; i <= BEND_STEPS; i++) { const a = bend.angle * i / BEND_STEPS; tab[i * 2] = dcos(a); tab[i * 2 + 1] = dsin(a); } }
+  // rotate v about the bend axis by (sign x the bend's angle at weight w), into out
+  const rotBend = (v: V3, w: number, sign: number, out: V3) => {
+    const f = w * BEND_STEPS, i = Math.min(BEND_STEPS - 1, Math.floor(f)), u = f - i, T = tab!;
+    const c = T[i * 2]! + (T[i * 2 + 2]! - T[i * 2]!) * u, sn = sign * (T[i * 2 + 1]! + (T[i * 2 + 3]! - T[i * 2 + 1]!) * u);
+    rotCS(v, bend!.axis, c, sn, out);
+  };
+  // the pitch about -x (sign -1 forward, +1 inverse), about H
+  const rotPitch = (out: V3, sign: number) => {
+    const y = out[1] - H[1], z = out[2] - H[2], sn = sign * sp;
+    out[1] = y * cp - z * sn + H[1]; out[2] = y * sn + z * cp + H[2];
+  };
+  const rotPitchN = (out: V3, sign: number) => { const y = out[1], z = out[2], sn = sign * sp; out[1] = y * cp - z * sn; out[2] = y * sn + z * cp; };
   const tmp: V3 = [0, 0, 0];
   // (the built point q unbent by the weight at height y, into out; returns its height)
-  const unbend = (qx: number, qy: number, qz: number, y: number, out: V3) => { tmp[0] = qx; tmp[1] = qy; tmp[2] = qz; rotAxis(tmp, bend!.axis, -bend!.angle * wOf(y), out); return out[1]; };
+  const unbend = (qx: number, qy: number, qz: number, y: number, out: V3) => { tmp[0] = qx; tmp[1] = qy; tmp[2] = qz; rotBend(tmp, wOf(y), -1, out); return out[1]; };
   const pose: ShoePose = {
     fwd(p, out) {
       out[0] = side * p[0]; out[1] = p[1]; out[2] = p[2];
-      if (bend) { const w = wOf(out[1]); if (w > 0) rotAxis(out, bend.axis, bend.angle * w, out); }
-      if (pitch) { out[0] -= H[0]; out[1] -= H[1]; out[2] -= H[2]; rotAxis(out, X, -pitch, out); out[0] += H[0]; out[1] += H[1]; out[2] += H[2]; }
+      if (bend) { const w = wOf(out[1]); if (w > 0) rotBend(out, w, 1, out); }
+      if (pitch) rotPitch(out, -1);
       const x = out[0], y = out[1], z = out[2];
       out[0] = R[0]! * x + R[3]! * y + R[6]! * z + t[0]; out[1] = R[1]! * x + R[4]! * y + R[7]! * z + t[1]; out[2] = R[2]! * x + R[5]! * y + R[8]! * z + t[2];
       return out;
@@ -246,11 +264,13 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
     inv(p, out) {
       const x = p[0] - t[0], y = p[1] - t[1], z = p[2] - t[2];
       out[0] = R[0]! * x + R[1]! * y + R[2]! * z; out[1] = R[3]! * x + R[4]! * y + R[5]! * z; out[2] = R[6]! * x + R[7]! * y + R[8]! * z;
-      if (pitch) { out[0] -= H[0]; out[1] -= H[1]; out[2] -= H[2]; rotAxis(out, X, pitch, out); out[0] += H[0]; out[1] += H[1]; out[2] += H[2]; }
+      if (pitch) rotPitch(out, 1);
       if (bend) {
         const qx = out[0], qy = out[1], qz = out[2];
         // (solve y = F(y), F the height after unbending by the weight at y: secant steps from the bent height, then
-        // the unbend at the root; under 1e-9 m in a few steps where the plain fixed point needed dozens)
+        // the unbend at the root; under 1e-9 m in a few steps where the plain fixed point needed dozens; below the
+        // blend the weight is 0 and the first step lands)
+        if (qy <= bend.y0) { out[0] *= side; return out; }
         let y0 = qy, g0 = unbend(qx, qy, qz, y0, out) - y0, y1 = y0 + g0;
         for (let it = 0; it < 16 && Math.abs(y1 - y0) > 1e-10; it++) {
           const g1 = unbend(qx, qy, qz, y1, out) - y1, dg = g1 - g0;
@@ -267,7 +287,7 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
       // near the surface, where the local rotation is what matters, so the caller passes the built point's weight
       // through fwdNAt when it has it)
       out[0] = side * n[0]; out[1] = n[1]; out[2] = n[2];
-      if (pitch) rotAxis(out, X, -pitch, out);
+      if (pitch) rotPitchN(out, -1);
       const x = out[0], y = out[1], z = out[2];
       out[0] = R[0]! * x + R[3]! * y + R[6]! * z; out[1] = R[1]! * x + R[4]! * y + R[7]! * z; out[2] = R[2]! * x + R[5]! * y + R[8]! * z;
       return out;
@@ -277,14 +297,21 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
     // the gradient at a built point q: rotate by that height's bend before the pitch and frame
     (pose as ShoePose & { fwdNAt(n: V3, q: V3, out: V3): V3 }).fwdNAt = (n, q, out) => {
       out[0] = side * n[0]; out[1] = n[1]; out[2] = n[2];
-      const w = wOf(q[1]); if (w > 0) rotAxis(out, bend.axis, bend.angle * w, out);
-      if (pitch) rotAxis(out, X, -pitch, out);
+      const w = wOf(q[1]); if (w > 0) rotBend(out, w, 1, out);
+      if (pitch) rotPitchN(out, -1);
       const x = out[0], y = out[1], z = out[2];
       out[0] = R[0]! * x + R[3]! * y + R[6]! * z; out[1] = R[1]! * x + R[4]! * y + R[7]! * z; out[2] = R[2]! * x + R[5]! * y + R[8]! * z;
       return out;
     };
   }
   return pose;
+}
+const BEND_STEPS = 1024;
+/** Rotate v by the angle whose cos/sin are c/s about the unit axis k (Rodrigues), into out. */
+function rotCS(v: V3, k: V3, c: number, s: number, out: V3): V3 {
+  const d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c);
+  const x = v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * d, y = v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * d, z = v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * d;
+  out[0] = x; out[1] = y; out[2] = z; return out;
 }
 
 /** A field and where it is this frame. */

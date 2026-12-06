@@ -6,12 +6,17 @@
 // §9.x state: a soft break over the vamp at the front, the drape over the heel counter at the back, folds stacking when
 // the pant is long; never a hole at the back, never into the shoe.
 //
-// Solver: position-based dynamics (XPBD for the soft constraints) on a fixed 120 Hz tick, Gauss-Seidel in a fixed order,
+// Solver: position-based dynamics (XPBD for the soft constraints) on a fixed 30 Hz tick, Gauss-Seidel in a fixed order,
 // only + - * / sqrt and KEEL dmath trig: deterministic per seed and pose history, warm-started frame to frame; a cold
 // start (a still, a cut, a tier change up) is the analytic conform plus a settle, so a still and a played take agree.
+// Every frame the ring is first carried rigidly with the leg and the shoe (each particle by its row: the seam's frame at
+// the top, the shoe's at the hem), so the frames between ticks follow the foot without a lag; a ring's `phase` offsets
+// its tick by half (left and right legs alternate frames). The per-frame cost is capped (hemBudget): the farthest hero
+// drops to near when the frame's hems would pass HEM_FRAME_CAP_MS at the phone proxy.
 // Tiers (SCREEN_TIERS): hero full solve, near fewer iterations, mid the analytic conform only, far nothing (the leg keeps
 // its cone hem). Only the ring is computed; nothing is baked.
 import { dcos, dsin } from "@keel-engine/core/dmath";
+import { SCREEN_TIERS } from "@keel-engine/lod";
 import { SURFACE_CLASSES } from "../contact/table.ts";
 import { placedDistance, type PlacedField, type V3 } from "./shoe-field.ts";
 
@@ -23,8 +28,8 @@ export type HemState = "over-break" | "stack" | "tucked" | "cuffed" | "cropped";
 
 /** Per tier: the solver tick (s), constraint iterations per tick, the cold-start settle (ticks). */
 export const HEM_TIER_SOLVE = {
-  hero: { tick: 1 / 60, iterations: 5, settle: 40 },
-  near: { tick: 1 / 60, iterations: 2, settle: 24 },
+  hero: { tick: 1 / 30, iterations: 5, settle: 40 },
+  near: { tick: 1 / 30, iterations: 2, settle: 24 },
 } as const;
 
 /** The denim's laws from the §9 class table: wall thickness, friction on leather (shoe), skin (bare foot) and floor. */
@@ -56,8 +61,10 @@ export interface HemSpec {
   readonly seed?: number;
   /** soft constraints' compliance (XPBD alpha, m/N): bend along the leg, round the ring, shear */
   readonly compliance?: { readonly bend?: number; readonly ring?: number; readonly shear?: number };
-  /** velocity damping per tick (0..1) */
+  /** velocity damping per 60 Hz step (0..1; scaled to the tier's tick) */
   readonly damping?: number;
+  /** 0 or 1: the tick's phase (half a tick apart: a pair of legs alternates frames) */
+  readonly phase?: number;
 }
 
 export interface HemFrame {
@@ -79,9 +86,10 @@ export interface HemFrame {
 export const RIDE_UP = { knee: 0.03, hip: 0.012 } as const;
 /** Clearance past the particle radius (m) beyond which a particle cannot put the render surface between it and its
  *  neighbours into the shoe: a B-spline stays in its control hull, and a convex shoe bulges between two resting
- *  particles by span^2 / 8 r (about 2.5 mm at a 2 cm span over a 2 cm heel radius), so 6 mm leaves margin; the
- *  diagnose's hem.intersect judges the drawn surface regardless. */
-const NEAR = 0.006;
+ *  particles by span^2 / 8 r (about 2.5 mm at a 2 cm span over a 2 cm heel radius); 6 mm still left samples drawn
+ *  1.04 mm in on the rig's takes, 8 mm keeps every drawn frame within 1 mm. The diagnose judges the drawn surface. */
+const NEAR = 0.008;
+const SQRT3 = Math.sqrt(3);
 export const rideUp = (kneeFlex = 0, hipFlex = 0) => RIDE_UP.knee * Math.max(0, kneeFlex) + RIDE_UP.hip * Math.max(0, hipFlex);
 
 const hash01 = (seed: number, i: number) => {
@@ -114,6 +122,8 @@ export class HemDrape {
   readonly axis: V3 = [0, -1, 0]; readonly e1: V3 = [0, 0, 1]; readonly e2: V3 = [1, 0, 0]; readonly seam: V3 = [0, 0, 0];
   seamR = 0; length = 0; seamAbove = 0; private lastSeam: V3 = [0, 0, 0]; private lastPin: Float64Array;
   private ring0: number[] = [];
+  /** the carry: each particle in the shoe's built frame and in the seam's frame (axis, e1, e2) at the last frame */
+  private locS: Float64Array; private locL: Float64Array; private hasLoc = false; private acc = 0; private pinNow: Float64Array;
 
   constructor(spec: HemSpec) {
     const laws = denimLaws();
@@ -121,11 +131,12 @@ export class HemDrape {
     this.spec = {
       fit: spec.fit, rows: spec.rows ?? 8, cols: spec.cols ?? 20, seamAbove: spec.seamAbove ?? 0.12, kneeR: spec.kneeR, hemR: spec.hemR,
       wall: spec.wall ?? laws.wall, breakAllowance: spec.breakAllowance, skinKnee: spec.skinKnee ?? 0.045, skinAnkle: spec.skinAnkle ?? 0.036,
-      standoff: spec.standoff ?? 0.002, margin: spec.margin ?? 0.0015, seed: spec.seed ?? 0, damping: spec.damping ?? 0.06,
+      standoff: spec.standoff ?? 0.002, margin: spec.margin ?? 0.0015, seed: spec.seed ?? 0, damping: spec.damping ?? 0.06, phase: spec.phase ?? 0,
       compliance: { bend: spec.compliance?.bend ?? 4e-6, ring: spec.compliance?.ring ?? 1e-6, shear: spec.compliance?.shear ?? 2e-6 },
     };
     const R = this.R = this.spec.rows, N = this.N = this.spec.cols, P = R * N;
-    this.x = new Float64Array(P * 3); this.xp = new Float64Array(P * 3); this.lastPin = new Float64Array(N * 3);
+    this.x = new Float64Array(P * 3); this.xp = new Float64Array(P * 3); this.lastPin = new Float64Array(N * 3); this.pinNow = new Float64Array(N * 3);
+    this.locS = new Float64Array(P * 3); this.locL = new Float64Array(P * 3);
     this.contact = new Uint8Array(P); this.depth = new Float64Array(P); this.cn = new Float64Array(P * 3);
     this.rad = this.spec.wall / 2 + this.spec.standoff + this.spec.margin;
     this.cosA = new Float64Array(N); this.sinA = new Float64Array(N); this.phase = new Float64Array(N);
@@ -237,10 +248,11 @@ export class HemDrape {
     }
     // the floor before the shoe: a particle the floor lifts into a sole's welt is then pushed out of it sideways
     if (py < f.floorY + rad) { const dd = f.floorY + rad - py; py += dd; if (dd >= depth) { kind = 3; depth = dd; nx = 0; ny = 1; nz = 0; } }
-    // (temporal coherence, §9: the field is 1-Lipschitz, so a particle that has moved less than its last clearance past
-    // the radius since its last lookup cannot touch; the clearance is kept per particle and reset each frame)
+    // (temporal coherence, §9: the sampled field is sqrt3-Lipschitz, so a particle that has moved less than its last
+    // clearance past the radius / sqrt3 since its last lookup cannot touch; the clearance is kept per particle and reset each frame)
     const lp = this.lastP, cl = this.clear[k]!;
-    const mv = cl > 0 ? Math.sqrt((px - lp[o]!) ** 2 + (py - lp[o + 1]!) ** 2 + (pz - lp[o + 2]!) ** 2) : 0;
+    // (sqrt3: the sampled field's Lipschitz constant, as pushSurfaceOut's skip)
+    const mv = cl > 0 ? SQRT3 * Math.sqrt((px - lp[o]!) ** 2 + (py - lp[o + 1]!) ** 2 + (pz - lp[o + 2]!) ** 2) : 0;
     // (near the shoe, by the same bound: the render push-out samples only spans with a near particle)
     this.near[k] = cl > 0 && cl - mv > NEAR ? 0 : 1;
     if (f.shoe && cl - mv <= rad && (px - this.sc[0]) ** 2 + (py - this.sc[1]) ** 2 + (pz - this.sc[2]) ** 2 < this.sr2) {
@@ -421,32 +433,122 @@ export class HemDrape {
     // (the shoe moved with the foot since the last frame: every particle looks again once)
     if (this.clear.length !== this.R * this.N) { this.clear = new Float64Array(this.R * this.N); this.lastP = new Float64Array(this.R * this.N * 3); this.safe = new Float64Array(this.R * this.N * 3); this.safeOk = new Uint8Array(this.R * this.N); this.near = new Uint8Array(this.R * this.N).fill(1); }
     this.clear.fill(0); this.safeOk.fill(0);
-    if (f.tier === "far") { this.tier = "far"; this.warm = false; return "far"; }
-    if (f.tier === "mid") { this.conform(f); this.tier = "mid"; this.warm = false; this.finish(t0); return "mid"; }
+    if (f.tier === "far") { this.tier = "far"; this.warm = false; this.hasLoc = false; return "far"; }
+    if (f.tier === "mid") { this.conform(f); this.tier = "mid"; this.warm = false; this.hasLoc = false; this.finish(t0); return "mid"; }
     const S = HEM_TIER_SOLVE[f.tier];
     const jump = Math.sqrt((prevSeam[0] - this.seam[0]) ** 2 + (prevSeam[1] - this.seam[1]) ** 2 + (prevSeam[2] - this.seam[2]) ** 2);
     const rank = (t: HemTier) => (t === "hero" ? 0 : t === "near" ? 1 : t === "mid" ? 2 : 3);
-    const to = new Float64Array(this.N * 3); this.pin(to);
+    const to = this.pinNow; this.pin(to);
+    // (damping is per 60 Hz step: compounded over the tick)
+    const damp = 1 - Math.pow(1 - this.spec.damping, S.tick * 60);
     if (!this.warm || jump > 0.08 || rank(f.tier) < rank(prevTier) && prevTier !== "near" && prevTier !== "hero") {
       // cold: the conform, then a settle in place (heavier damping, the pins still)
       this.conform(f);
-      for (let t = 0; t < S.settle; t++) this.tick(f, S.tick, S.iterations, to, to, 1, 0.25);
+      // (the settle at 60 Hz: a cold drape falls from the conform, and the finer step keeps it out of the shoe)
+      for (let t = 0; t < S.settle; t++) this.tick(f, 1 / 60, S.iterations, to, to, 1, 0.25);
       this.stats.cold = true;
+      this.acc = this.spec.phase ? S.tick / 2 : 0;
+      this.lastPin.set(to);
     } else {
-      const from = Float64Array.from(this.lastPin);
-      const ticks = Math.max(1, Math.min(4, Math.round(f.dt / S.tick)));
-      for (let t = 0; t < ticks; t++) this.tick(f, S.tick, S.iterations, from, to, (t + 1) / ticks, this.spec.damping);
+      // carried with the leg and the shoe to this frame's pose, then the ticks that fall due
+      this.carry(f, to);
+      this.acc += f.dt;
+      let ticks = Math.floor((this.acc + 1e-9) / S.tick);
+      this.acc -= ticks * S.tick;
+      if (ticks > 2) ticks = 2;
+      if (ticks > 0) {
+        const from = this.lastPin;
+        // (the pins were carried exactly; the ticks run from this frame's start to its end with the pins held)
+        for (let t = 0; t < ticks; t++) this.tick(f, S.tick, S.iterations, to, to, 1, damp);
+        from.set(to);
+        this.store(f);
+      }
+      return this.done(f, t0);
     }
-    this.lastPin.set(to);
-    this.tier = f.tier; this.warm = true;
-    this.finish(t0);
-    return f.tier;
+    this.store(f);
+    return this.done(f, t0);
+  }
+  private done(f: HemFrame, t0: number): HemTier { this.tier = f.tier; this.warm = true; this.finish(t0); return f.tier; }
+
+  /** Each particle where the leg and the shoe have taken it since the last frame: the seam's frame (axis, e1, e2 about
+   *  the seam) for the top row, the shoe's for the hem edge, blended linearly by row, from where the last tick left them;
+   *  the velocity is kept (xp moves too).
+   *  The seam row is this frame's pins. */
+  private carry(f: HemFrame, pins: Float64Array): void {
+    const R = this.R, N = this.N, x = this.x, xp = this.xp, a = this.axis, e1 = this.e1, e2 = this.e2, sm = this.seam;
+    for (let j = 0; j < N; j++) for (let c = 0; c < 3; c++) { const o = j * 3 + c; xp[o] = pins[o]! - (x[o]! - xp[o]!); x[o] = pins[o]!; }
+    if (!this.hasLoc) return;
+    const q = this._p, out = this._n, shoe = f.shoe;
+    for (let i = 1; i < R; i++) {
+      const w = shoe ? i / (R - 1) : 0;
+      for (let j = 0; j < N; j++) {
+        const k = i * N + j, o = k * 3, l0 = this.locL[o]!, l1 = this.locL[o + 1]!, l2 = this.locL[o + 2]!;
+        let nx = sm[0] + a[0] * l0 + e1[0] * l1 + e2[0] * l2, ny = sm[1] + a[1] * l0 + e1[1] * l1 + e2[1] * l2, nz = sm[2] + a[2] * l0 + e1[2] * l1 + e2[2] * l2;
+        if (w > 0) {
+          q[0] = this.locS[o]!; q[1] = this.locS[o + 1]!; q[2] = this.locS[o + 2]!;
+          shoe!.pose.fwd(q, out);
+          nx += (out[0] - nx) * w; ny += (out[1] - ny) * w; nz += (out[2] - nz) * w;
+        }
+        const dx = nx - x[o]!, dy = ny - x[o + 1]!, dz = nz - x[o + 2]!;
+        x[o] = nx; x[o + 1] = ny; x[o + 2] = nz; xp[o] += dx; xp[o + 1] += dy; xp[o + 2] += dz;
+      }
+    }
+  }
+  /** Keep the particles in the seam's and the shoe's frames after a tick: until the next tick they are carried from
+   *  these (the frames between change nothing else). */
+  private store(f: HemFrame): void {
+    const P = this.R * this.N, x = this.x, a = this.axis, e1 = this.e1, e2 = this.e2, sm = this.seam, q = this._p, out = this._n;
+    for (let k = this.N; k < P; k++) {
+      const o = k * 3, dx = x[o]! - sm[0], dy = x[o + 1]! - sm[1], dz = x[o + 2]! - sm[2];
+      this.locL[o] = dx * a[0] + dy * a[1] + dz * a[2]; this.locL[o + 1] = dx * e1[0] + dy * e1[1] + dz * e1[2]; this.locL[o + 2] = dx * e2[0] + dy * e2[1] + dz * e2[2];
+      if (f.shoe) { q[0] = x[o]!; q[1] = x[o + 1]!; q[2] = x[o + 2]!; f.shoe.pose.inv(q, out); this.locS[o] = out[0]; this.locS[o + 1] = out[1]; this.locS[o + 2] = out[2]; }
+    }
+    this.hasLoc = true;
   }
 
   private finish(t0: number) { this.stats.ms = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0; }
 
   /** Forget the warm state (a cut). */
-  reset(): void { this.warm = false; this.tier = "far"; }
+  reset(): void { this.warm = false; this.tier = "far"; this.hasLoc = false; }
+}
+
+// ---- budget ------------------------------------------------------------------------------------------------------------
+/** Per person (both legs) at the phone proxy (desktop x4), ms: the ceilings the tiers are held to (contactHero 1.0, a
+ *  near 0.3 per person); and the frame's cap on every hem together. */
+export const HEM_PHONE_MS = { hero: 1.0, near: 0.3, mid: 0.05, far: 0 } as const;
+export const HEM_FRAME_CAP_MS = 1.5;
+
+/** The hem tier for a person's on-screen height (px, SCREEN_TIERS): contactHero hero, renderNear near, mid, far. */
+export function hemTierForPx(px: number, policy = SCREEN_TIERS): HemTier {
+  return px >= policy.contactHero ? "hero" : px >= policy.renderNear ? "near" : px >= policy.mid ? "mid" : "far";
+}
+
+export interface HemPerson { readonly id: string | number; readonly px: number; readonly distance: number; readonly pin?: HemTier }
+/** Every hem person's tier this frame: by screen size (a shot may pin one), then while the frame's hems would pass the
+ *  cap at the phone proxy, the farthest hero drops to near (a pinned hero last). Deterministic: ties by id. */
+export function assignHemTiers(people: readonly HemPerson[], o: { cap?: number; cost?: Readonly<Record<HemTier, number>> } = {}): Map<string | number, HemTier> {
+  const cap = o.cap ?? HEM_FRAME_CAP_MS, cost = o.cost ?? HEM_PHONE_MS, out = new Map<string | number, HemTier>();
+  let total = 0;
+  for (const p of people) { const t = p.pin ?? hemTierForPx(p.px); out.set(p.id, t); total += cost[t]; }
+  const heroes = people.filter((p) => out.get(p.id) === "hero")
+    .sort((a, b) => (a.pin === "hero" ? 1 : 0) - (b.pin === "hero" ? 1 : 0) || b.distance - a.distance || String(a.id).localeCompare(String(b.id)));
+  for (const p of heroes) {
+    if (total <= cap) break;
+    out.set(p.id, "near"); total += cost.near - cost.hero;
+  }
+  return out;
+}
+
+/** The per-frame cap across separately-updated people: each asks for its tier with the frame number; a new frame
+ *  resolves the last frame's asks (one frame behind: a person's first frame takes its own screen tier, capped alone). */
+export class HemBudget {
+  private frame = Number.NaN; private asks: HemPerson[] = []; private tiers = new Map<string | number, HemTier>();
+  constructor(private readonly o: { cap?: number; cost?: Readonly<Record<HemTier, number>> } = {}) {}
+  tier(frame: number, p: HemPerson): HemTier {
+    if (frame !== this.frame) { if (this.asks.length) this.tiers = assignHemTiers(this.asks, this.o); this.asks = []; this.frame = frame; }
+    this.asks.push(p);
+    return this.tiers.get(p.id) ?? assignHemTiers([p], this.o).get(p.id)!;
+  }
 }
 
 // ---- render surface ----------------------------------------------------------------------------------------------------
@@ -456,7 +558,20 @@ export class HemDrape {
  *  the hem edge exact (the seam stays invisible). positions/normals are the cloth's mid surface; the renderer offsets
  *  the walls by +-wall/2. */
 export interface HemSurface { readonly rows: number; readonly cols: number; readonly p: Float64Array; readonly n: Float64Array }
-let _ring = new Float64Array(0);
+let _ring = new Float64Array(0), _q = new Float64Array(0);
+const _ci = new Map<number, Float64Array>();
+/** The inverse of the cyclic (1, 4, 1) / 6 matrix of size N as its first row: sqrt3 (r^k + r^(N-k)) / (1 - r^N),
+ *  r = sqrt3 - 2 (the B-spline's interpolation weights round a closed ring). */
+function cyclicInverse(N: number): Float64Array {
+  let c = _ci.get(N);
+  if (!c) {
+    const r = Math.sqrt(3) - 2, rN = Math.pow(r, N);
+    c = new Float64Array(N);
+    for (let k = 0; k < N; k++) c[k] = Math.sqrt(3) * (Math.pow(r, k) + Math.pow(r, N - k)) / (1 - rN);
+    _ci.set(N, c);
+  }
+  return c;
+}
 export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface): HemSurface {
   const R = h.R, N = h.N, rows = (R - 1) * along + 1, cols = N * around;
   const p = out?.p ?? new Float64Array(rows * cols * 3), n = out?.n ?? new Float64Array(rows * cols * 3), x = h.x;
@@ -465,8 +580,17 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
   const w = (t: number, out: Float64Array, o: number) => { const t2 = t * t, t3 = t2 * t, u = 1 - t; out[o] = u * u * u / 6; out[o + 1] = (3 * t3 - 6 * t2 + 4) / 6; out[o + 2] = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6; out[o + 3] = t3 / 6; };
   const wv = new Float64Array(around * 4); for (let q = 0; q < around; q++) w(q / around, wv, q * 4);
   const wu = new Float64Array(4), ring = _ring.length >= N * 3 ? _ring : (_ring = new Float64Array(N * 3));
+  // round the ring the spline interpolates the particles: an approximating B-spline shrinks a convex ring toward its
+  // centre (into the shoe it wraps, 7-9 mm at a resting hem); the control ring Q solves (Q[j-1] + 4 Q[j] + Q[j+1]) / 6
+  // = X[j] through the exact circulant inverse. Down the columns it stays approximating (no overshoot at a fold).
+  const ci = cyclicInverse(N), Q = _q.length >= R * N * 3 ? _q : (_q = new Float64Array(R * N * 3));
+  for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
+    let qx = 0, qy = 0, qz = 0;
+    for (let k = 0; k < N; k++) { const o = (i * N + (j + k) % N) * 3, w = ci[k]!; qx += w * x[o]!; qy += w * x[o + 1]!; qz += w * x[o + 2]!; }
+    const o = (i * N + j) * 3; Q[o] = qx; Q[o + 1] = qy; Q[o + 2] = qz;
+  }
   // (rows past the ends mirrored about the end row: P(-1) = 2 P(0) - P(1), so the curve passes through the end rows)
-  const at = (i: number, j: number, c: number) => i < 0 ? 2 * x[j * 3 + c]! - x[(-i * N + j) * 3 + c]! : i > R - 1 ? 2 * x[((R - 1) * N + j) * 3 + c]! - x[((2 * (R - 1) - i) * N + j) * 3 + c]! : x[(i * N + j) * 3 + c]!;
+  const at = (i: number, j: number, c: number) => i < 0 ? 2 * Q[j * 3 + c]! - Q[(-i * N + j) * 3 + c]! : i > R - 1 ? 2 * Q[((R - 1) * N + j) * 3 + c]! - Q[((2 * (R - 1) - i) * N + j) * 3 + c]! : Q[(i * N + j) * 3 + c]!;
   for (let r = 0; r < rows; r++) {
     const i = Math.min(R - 2, Math.floor(r / along)), u = r / along - i;
     w(u, wu, 0);
@@ -497,15 +621,18 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
  *  between two particles on it). Returns how many samples moved and the worst depth found (the report logs it). */
 let _span = new Uint8Array(0);
 export function pushSurfaceOut(h: HemDrape, s: HemSurface, shoe: PlacedField | null | undefined): { count: number; worst: number } {
-  if (!shoe) return { count: 0, worst: 0 };
+  // (every tier that draws: the spans with a particle within NEAR of the shoe, re-checked to 3 passes. Near with only
+  // the resting particles' spans, or 2 passes, still drew 2.6 mm into the shoe walking. A temporal skip across frames
+  // (each sample's last clearance less its motion and the shoe's) still let the rig's heels draw 3-5 mm in: no skip)
+  if (!shoe || h.tier === "far") return { count: 0, worst: 0 };
   const half = h.spec.wall / 2, need = half + 0.0005, p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
-  const R = h.R, N = h.N, along = (s.rows - 1) / (R - 1), around = s.cols / N, near = h.near;
+  const R = h.R, N = h.N, along = (s.rows - 1) / (R - 1), around = s.cols / N, near = h.near, contact = h.contact;
   let moved = 0, worst = 0;
   // (a sample whose 4x4 control particles are all far from the shoe cannot be in it: skip its lookup; per span once)
   const useNear = near.length === R * N, span = useNear ? (_span.length >= R * N ? _span : (_span = new Uint8Array(R * N))) : _span;
   if (useNear) for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
     let any = 0;
-    for (let di = -1; di <= 2 && !any; di++) { const ii = i + di; if (ii < 0 || ii >= R) continue; for (let dj = -1; dj <= 2; dj++) if (near[ii * N + (j + dj + N) % N]) { any = 1; break; } }
+    for (let di = -1; di <= 2 && !any; di++) { const ii = i + di; if (ii < 0 || ii >= R) continue; for (let dj = -1; dj <= 2; dj++) { const k = ii * N + (j + dj + N) % N; if (near[k] || contact[k] === 1 || contact[k] === 2) { any = 1; break; } } }
     span[i * N + j] = any;
   }
   for (let k = 0; k < s.rows * s.cols; k++) {
@@ -571,6 +698,10 @@ export function hemReport(h: HemDrape, f: HemFrame, opts: { surface?: HemSurface
   if (f.shoe) {
     const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0], rProbe = 0.8 * h.spec.skinAnkle, cosA = h["cosA"], sinA = h["sinA"];
     for (let j = 0; j < N; j++) {
+      // (a column whose hem edge rests on the shoe closes onto it: the skin under it is enclosed, not seen; the probe
+      // below would otherwise count the space between the skin and the collar's throat as open)
+      const ce = h.contact[(R - 1) * N + j]!, cp = h.contact[(R - 2) * N + j]!;
+      if (ce === 1 || ce === 2 || cp === 1 || cp === 2) { gapByCol[j] = 0; continue; }
       let low = -Infinity;
       for (let i = R - 2; i < R; i++) { const o = (i * N + j) * 3; const t = (x[o]! - h.seam[0]) * a[0] + (x[o + 1]! - h.seam[1]) * a[1] + (x[o + 2]! - h.seam[2]) * a[2]; if (t > low) low = t; }
       const ox = cosA[j]! * h.e1[0] + sinA[j]! * h.e2[0], oy = cosA[j]! * h.e1[1] + sinA[j]! * h.e2[1], oz = cosA[j]! * h.e1[2] + sinA[j]! * h.e2[2];
