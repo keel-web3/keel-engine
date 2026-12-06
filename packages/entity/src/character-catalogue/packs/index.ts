@@ -15,6 +15,6 @@ import type { Mod } from "./util.ts";
 export { lookPack, hairPack, footwearPack, facePack, idlePack, BODY_PACK, WARDROBE_PACK };
 export interface GeneratorModules { readonly look?: Mod; readonly hair?: Mod; readonly footwear?: Mod; readonly face?: Mod; readonly idle?: Mod }
 export function standardPacks(m: GeneratorModules): Pack[] {
-  return [TAXONOMY, BODY_PACK, WARDROBE_PACK, ...(m.look ? [lookPack(m.look)] : []), ...(m.hair ? [hairPack(m.hair)] : []), ...(m.footwear ? [footwearPack(m.footwear)] : []), ...(m.face ? [facePack(m.face)] : []), ...(m.idle ? [idlePack(m.idle)] : [])];
+  return [TAXONOMY, BODY_PACK, WARDROBE_PACK, ...(m.look ? [lookPack(m.look)] : []), ...(typeof m.look?.tattooPack === "function" ? [m.look.tattooPack() as Pack] : []), ...(m.hair ? [hairPack(m.hair)] : []), ...(m.footwear ? [footwearPack(m.footwear)] : []), ...(m.face ? [facePack(m.face)] : []), ...(m.idle ? [idlePack(m.idle)] : [])];
 }
 export const standardCatalogue = (m: GeneratorModules): Catalogue => createCatalogue(standardPacks(m));
