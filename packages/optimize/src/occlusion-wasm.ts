@@ -16,7 +16,7 @@ function load(): Exports | null {
   if (mod !== undefined) return mod;
   try {
     if (typeof WebAssembly === "undefined") return (mod = null);
-    const bin = typeof atob === "function" ? Uint8Array.from(atob(OCCLUSION_WASM_B64), (c) => c.charCodeAt(0)) : new Uint8Array(Buffer.from(OCCLUSION_WASM_B64, "base64"));
+    const bin = typeof atob === "function" ? Uint8Array.from(atob(OCCLUSION_WASM_B64), (c) => c.charCodeAt(0)) : new Uint8Array((globalThis as unknown as { Buffer: { from(s: string, e: string): Uint8Array } }).Buffer.from(OCCLUSION_WASM_B64, "base64"));
     mod = new WebAssembly.Instance(new WebAssembly.Module(bin), {}).exports as unknown as Exports;
   } catch { mod = null; }
   return mod;
