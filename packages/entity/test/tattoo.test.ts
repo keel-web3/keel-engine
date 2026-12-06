@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ATLAS_PHONE, MOTIFS, PALETTES, STYLES, STYLE_BANDS, designOf, decodeTattoos, diagnoseTattoos, encodeTattoos, footprint, inkAtlas, inkTile,
-  meshStretch, prevalence, proportionCharts, seedTattoos, tattooStages, tattoosOf, triangleStretch, type Chart, type TattooSet,
+  meshStretch, prevalence, proportionCharts, seedTattoos, tattooPack, tattooStages, tattoosOf, triangleStretch, type Chart, type TattooSet,
 } from "../src/character-look/index.ts";
 
 const SEG_F = { stature: 1.6285, upperArm: 0.311, forearm: 0.24, hand: 0.18, neck: 0.0848, thigh: 0.407, shank: 0.374, biacromial: 0.365, hipToAcromion: 0.488 };
@@ -153,4 +153,32 @@ test("charts: a footprint is a rotated rectangle's bound", () => {
   assert.ok(Math.abs(f.v1 - f.v0 - 20) < 1e-9 && Math.abs(f.u1 - f.u0 - 60) < 1e-9, JSON.stringify(f));
   const c: Chart | undefined = CF.find((x) => x.id === "neck");
   assert.ok(c && c.across[0]! > 300 && c.across[0]! < 360, `neck ${c?.across}`);
+});
+
+test("recipe pins: a piece named only by style and region is placed (in band, no red), and moving a seeded piece re-places it", () => {
+  for (const [frame, charts] of [["f", CF], ["m", CM]] as const) for (const style of STYLES) {
+    const set = tattoosOf(`pin/${style}`, { frame, charts }, { version: "keel.tattoo@1", pieces: [{ style, region: style === "japanese" ? "forearm-sleeve" : "forearm-outer" }], dropped: [] } as unknown as TattooSet)!;
+    assert.equal(set.pieces.length + set.dropped.length, 1, `${frame} ${style}: the pinned piece is neither placed nor dropped`);
+    const red = diagnoseTattoos(set, charts).filter((f) => f.status === "red");
+    assert.deepEqual(red.map((f) => f.message), [], `${frame} ${style}: a pinned piece placed with red findings`);
+    if (set.pieces[0]) assert.equal(set.pieces[0].style, style);
+  }
+  let seed = 0, base: TattooSet | null = null;
+  while (!(base = seedTattoos(seed, { frame: "f", age: 25, charts: CF }))) seed++;
+  const moved = tattoosOf(seed, { frame: "f", age: 25, charts: CF }, { pieces: [{ region: "hand" }] })!;
+  if (moved.pieces[0]) assert.equal(moved.pieces[0].chart, "hand", "a region pin left the piece on its old chart");
+});
+
+test("catalogue pack: every defaulted primitive and recipe cites a prior, family recipes are draft at rarity 0, no-ink seeds an empty list", () => {
+  const pk = tattooPack();
+  const one = (p: unknown) => p && Object.keys(p as object).length === 1 && ["verified", "derived", "unverified"].includes(Object.keys(p as object)[0]!);
+  for (const p of pk.primitives) { assert.ok(p.id.startsWith("tattoo."), p.id); if ("default" in p && p.default) assert.ok(one((p as { prior?: unknown }).prior), `${p.id}: no prior`); }
+  for (const r of pk.recipes) {
+    assert.ok(r.id.startsWith("skin.tattoo/"), r.id);
+    if (r.id !== "skin.tattoo/none") { assert.equal(r.status, "draft", r.id); assert.deepEqual(r.rarity, { f: 0, m: 0 }, r.id); assert.ok(one(r.prior), `${r.id}: no prior`); }
+  }
+  const g = pk.generators[0]!;
+  let empty = 0;
+  for (let s = 0; s < 40; s++) { const sec = g.seed(s, "m") as TattooSet; assert.ok(sec && sec.version === "keel.tattoo@1"); if (!sec.pieces.length) empty++; assert.deepEqual(g.validate(sec).filter((m) => m.startsWith("red")), []); }
+  assert.ok(empty > 0 && empty < 40, `no-ink share ${empty}/40`);
 });

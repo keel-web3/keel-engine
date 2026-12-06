@@ -9,3 +9,4 @@ export * from "./priors.ts";
 export { chartSideOf, decodeTattoos, encodeTattoos, footprint, footprintOverlap, placePiece, seedTattoos, tattooStages, tattoosOf, type TattooContext, type TattooPiece, type TattooPins, type TattooSet } from "./place.ts";
 export { ATLAS_DESKTOP, ATLAS_PHONE, atlasKey, cachedAtlas, inkAtlas, inkTile, pieceDesign, type AtlasOpts, type AtlasRect, type InkAtlas, type InkTile } from "./raster.ts";
 export * from "./diagnose.ts";
+export { tattooPack, tattooSectionOf, TATTOO_ENUMS } from "./pack.ts";
