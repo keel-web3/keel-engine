@@ -1,8 +1,8 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { Mesh, Group, Geometry, Attribute, CustomMaterial } from "@keel-engine/lit";
-import { coveredTriangles, createSceneCache, createViewTiers, jsKernel, mergeArrays, planMerges, projectedPx, shadowCasters, lightsFor, wasmKernel, bestKernel, type TriMesh } from "../src/index.ts";
-import { createStaticMerger, cullCoveredLayers } from "../src/lit.ts";
+import { coveredTriangles, createHairWasmSim, createSceneCache, createViewTiers, hairWasmAvailable, jsKernel, mergeArrays, planMerges, projectedPx, shadowCasters, lightsFor, wasmKernel, bestKernel, type TriMesh } from "../src/index.ts";
+import { applyShadowBudget, createStaticMerger, createTierSwitcher, cullCoveredLayers, fuseMeshes, markDynamic } from "../src/lit.ts";
 
 // A cylinder (open ends) of radius r, height h, around y, outward-facing; `gap`: an open front slit of that angle (rad).
 function cylinder(r: number, h: number, seg = 48, rows = 12, gap = 0, y0 = 0): TriMesh {
@@ -132,4 +132,126 @@ test("lit: covered layers culled on a private geometry, cached per key; static m
   assert.equal(M.stats.groups, 1); assert.equal(a.layers.mask, 0); assert.ok(car.children.some((c) => (c.userData as any).keelMerged && c.layers.isEnabled(3)));
   a.position.x = 1; a.updateMatrix(); M.verify();
   assert.equal(M.stats.groups, 0); assert.equal(M.stats.undone, 1); assert.notEqual(a.layers.mask, 0); assert.equal(car.children.length, 5);
+});
+
+test("transform-baked static merges, dynamic skip, shadow budget, tier switcher, and fused meshes", () => {
+  const root = new Group(), sub = new Group(), dynGroup = new Group();
+  markDynamic(dynGroup);
+  const mat = new CustomMaterial({ vertexShader: "", fragmentShader: "" } as any);
+  (mat.userData as any).keelBakeTransforms = true;
+
+  const mkTri = (yOff: number) => {
+    const g = new Geometry();
+    g.setAttribute("position", new Attribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+    g.setAttribute("normal", new Attribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+    g.setIndex(new Attribute(new Uint32Array([0, 1, 2]), 1));
+    const m = new Mesh(g, mat);
+    m.position.y = yOff;
+    return m;
+  };
+  const m1 = mkTri(1), m2 = mkTri(2), mDyn = mkTri(3);
+  m2.rotation.y = Math.PI / 2;
+  sub.position.x = 5;
+  sub.add(m2);
+  dynGroup.add(mDyn);
+  root.add(m1, sub, dynGroup);
+
+  const M = createStaticMerger();
+  const s = M.merge(root);
+  assert.deepEqual(s, { before: 3, after: 2, groups: 1 });
+  assert.equal(m1.layers.mask, 0);
+  assert.equal(m2.layers.mask, 0);
+  assert.notEqual(mDyn.layers.mask, 0, "dynamic subtree untouched");
+
+  const merged = root.children.find((c) => (c.userData as any).keelMerged) as Mesh;
+  assert.ok(merged, "merged mesh added at root");
+  const pos = merged.geometry.getAttribute("position")!.array as Float32Array;
+  const nor = merged.geometry.getAttribute("normal")!.array as Float32Array;
+  // m1 at y=1 -> (0, 1, 0); m2 at sub.x=5, rotY=pi/2 -> vertex (1,0,0) becomes (5, 2, -1) and normal (0,0,1) becomes (1,0,0)
+  assert.ok(Math.abs(pos[1]! - 1) < 1e-5);
+  assert.ok(Math.abs(pos[12]! - 5) < 1e-4 && Math.abs(pos[13]! - 2) < 1e-4 && Math.abs(pos[14]! + 1) < 1e-4);
+  assert.ok(Math.abs(nor[9]! - 1) < 1e-4 && Math.abs(nor[11]!) < 1e-4);
+
+  // Moving the static parent group undoes the baked merge cleanly
+  sub.position.x = 6; sub.updateMatrix();
+  M.verify();
+  assert.equal(M.stats.groups, 0);
+  assert.equal(M.stats.undone, 1);
+  assert.notEqual(m2.layers.mask, 0);
+
+  // Shadow budget skips tiny meshes (< minRadius)
+  const big = mkTri(0), tiny = mkTri(0);
+  big.geometry.setAttribute("position", new Attribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+  tiny.geometry.setAttribute("position", new Attribute(new Float32Array([0, 0, 0, 0.01, 0, 0, 0, 0.01, 0]), 3));
+  const sr = new Group(); sr.add(big, tiny);
+  const sb = applyShadowBudget(sr, 2, { minRadius: 0.1 });
+  assert.deepEqual(sb, { total: 2, casters: 1 });
+  assert.equal(big.layers.isEnabled(2), true);
+  assert.equal(tiny.layers.isEnabled(2), false);
+
+  // Fused meshes + live tier switcher
+  const fused = fuseMeshes([big, tiny], mat, sr);
+  assert.ok(fused && fused.geometry.getIndex()!.count === 6);
+  const sw = createTierSwitcher({ dwell: 0.2, fade: 0.1 });
+  const h = new Group(), md = new Group(), fr = new Group();
+  const ts = sw.update("actor", { hero: h, mid: md, far: fr }, 1000, 1 / 60, "close");
+  assert.equal(ts.tier, "hero"); assert.equal(h.visible, true); assert.equal(md.visible, false); assert.equal(fr.visible, false);
+});
+
+test("HairSim WASM SIMD module loads and produces stable deterministic motion", () => {
+  assert.equal(hairWasmAvailable(), true, "hair WASM SIMD module instantiates under bun");
+  const n = 4, m = 8, TS = 32;
+  const segT = new Float32Array(n).fill(0.03);
+  const windK = new Float32Array(n).fill(1);
+  const phase = new Float32Array(n).fill(0);
+  const gv = new Float32Array(n * 2).fill(0.5);
+  const rootL = new Float32Array([0.05, 0.09, 0, -0.05, 0.09, 0, 0, 0.09, -0.05, 0, 0.08, 0.04]);
+  const p1L = new Float32Array(n * 3), d1L = new Float32Array(n * 3), tailDir = new Float32Array(n * 3);
+  const tiePath = new Float32Array(n * TS * 3), tieLen = new Float32Array(n * TS);
+  const nbr = new Int32Array(n * 6), tieK = new Int32Array(n).fill(3);
+  for (let g = 0; g < n; g++) {
+    p1L[g * 3] = rootL[g * 3]!; p1L[g * 3 + 1] = rootL[g * 3 + 1]! - 0.02; p1L[g * 3 + 2] = rootL[g * 3 + 2]! - 0.02;
+    d1L[g * 3 + 1] = -0.7; d1L[g * 3 + 2] = -0.7;
+    tailDir[g * 3 + 1] = -0.97; tailDir[g * 3 + 2] = -0.23;
+    for (let j = 0; j < 6; j++) nbr[g * 6 + j] = (g + 1 + (j % (n - 1))) % n;
+    for (let i = 0; i < TS; i++) {
+      tieLen[g * TS + i] = i * 0.005;
+      tiePath[(g * TS + i) * 3] = p1L[g * 3]! * (1 - i / (TS - 1));
+      tiePath[(g * TS + i) * 3 + 1] = p1L[g * 3 + 1]!;
+      tiePath[(g * TS + i) * 3 + 2] = p1L[g * 3 + 2]! - i * 0.002;
+    }
+  }
+  const sim = createHairWasmSim({
+    n, m, TS, segT, windK, phase, gv, rootL, p1L, d1L, tailDir, tiePath, tieLen, nbr, tieK,
+    ears: new Float32Array(0), nEars: 0, tseg: new Float32Array(0), nTseg: 0, skullR: new Float32Array(0), skullTh: 0, skullPh: 0,
+  });
+  assert.ok(sim);
+  const pos = new Float32Array(n * m * 3), prev = new Float32Array(n * m * 3);
+  for (let g = 0; g < n; g++) for (let k = 0; k < m; k++) {
+    const o = (g * m + k) * 3;
+    pos[o] = prev[o] = rootL[g * 3]!; pos[o + 1] = prev[o + 1] = 1.5 + rootL[g * 3 + 1]! - k * 0.03; pos[o + 2] = prev[o + 2] = rootL[g * 3 + 2]! - 0.05;
+  }
+  sim!.uploadState(pos, prev);
+  for (let s = 0; s < 5; s++) {
+    sim!.step((f) => {
+      f.fill(0);
+      f[1] = 1.5; f[3] = 1; f[7] = 1; f[11] = 1; // head at (0,1.5,0) identity
+      f[13] = 1.1; f[15] = 1; f[19] = 1; f[23] = 1; // torso at (0,1.1,0) identity
+      f[25] = -9.81; // gravity
+      f[42] = s > 2 ? 1 : 0; // tie after step 2
+      f[45] = 0.2; f[46] = 0.99; f[47] = 0.08; f[48] = 0.45; f[50] = 1; f[51] = s;
+      f[55] = 0.72; f[56] = 0.7; f[57] = 1.3;
+      f[58] = 0.35; f[59] = 0.38; f[60] = 0.35; f[61] = 0.65; f[62] = -0.25; f[63] = 0.06;
+      f[66] = 0.036; f[67] = -0.012; f[68] = 0.081; f[69] = 0.095; f[70] = 0.103;
+      f[75] = 1; f[78] = 0.012; f[79] = -0.124; f[80] = 1.25; f[118] = 0.2; f[119] = 0.012;
+    });
+  }
+  sim!.downloadPos(pos);
+  for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]), "finite hair positions");
+  // Check exact segment length invariant enforced by FTL on free tail segments (k >= tieK + 1)
+  const k = 4, o0 = (k - 1) * 3, o1 = k * 3;
+  const dx = pos[o1]! - pos[o0]!, dy = pos[o1 + 1]! - pos[o0 + 1]!, dz = pos[o1 + 2]! - pos[o0 + 2]!;
+  const len = Math.hypot(dx, dy, dz);
+  assert.ok(Math.abs(len - 0.03) < 1e-4, `exact segment length (${len})`);
+  sim!.dispose();
 });

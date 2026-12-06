@@ -10,6 +10,8 @@
 export { buildGrid, coveredTriangles, compactIndex, dilate, jsKernel, rayOccluded, soupOf, sphereDirections } from "./occlusion.ts";
 export type { ClassifyOptions, CoveredResult, OccluderGrid, RayKernel, TriMesh } from "./occlusion.ts";
 export { bestKernel, wasmKernel } from "./occlusion-wasm.ts";
+export { createHairWasmSim, hairWasmAvailable } from "./hair-wasm.ts";
+export type { HairSimInitData, HairWasmSim } from "./hair-wasm.ts";
 export { mergeArrays, planMerges } from "./merge.ts";
 export type { FlatGeometry, MergePart } from "./merge.ts";
 export { CAMERA_CAPS, createViewTiers, projectedPx } from "./tiers.ts";
