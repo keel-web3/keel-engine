@@ -369,7 +369,10 @@ function footAt(plan: WalkPlan, side: GaitSide, phi: number): GaitFoot {
       const lift = style.clearance * Math.sin(Math.PI * u) ** .35 * (1 - .3 * Math.sin(Math.PI * u) ** 2);
       // Initial swing: the heel keeps rising behind the body (the knee folds toward ~60 deg), then the
       // shank swings through and the foot dorsiflexes so the heel leads into the next strike.
-      const pitch = u < .18 ? mix(style.toeOff, style.toeOff * style.swingHeel, smooth(u / .18))
+      // (a foot's first swing leaves from the heel-up its stance reached: that stance's heel rose by
+      // `weight`, so the swing starts there, not at the full toe off, or the foot snaps on the lift frame)
+      const leave = strike === -Infinity ? style.toeOff * Math.min(1, start / (2 - swing)) : style.toeOff;
+      const pitch = u < .18 ? mix(leave, style.toeOff * style.swingHeel, smooth(u / .18))
         : mix(style.toeOff * style.swingHeel, -style.heelStrike, smooth((u - .18) / .7));
       return { x: mix(x, s.x, along), y: lift, z: mix(z, s.z, along), pitch, planted: false, step: k };
     }
