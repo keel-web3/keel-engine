@@ -58,14 +58,17 @@ export interface InkAge {
   readonly blueShift: number;
   /** extra fade of the light colours (red, yellow, pink, orange) 0..1 */
   readonly colourFade: number;
+  /** uneven loss over the years 0..1: the ink drops out in soft patches (~3 mm), the light colours most */
+  readonly patchy: number;
 }
 export function inkAge(years: number): InkAge {
   const y = Math.max(0, years);
   return {
-    spread: Math.min(0.55, 0.04 * y / (1 + y / 25)),
+    spread: Math.min(0.4, 0.022 * y / (1 + y / 25)),   // (unverified: about 0.2 mm sigma by 12 years; heavy lines stay bold)
     density: Math.max(0.74, 1 - 0.008 * y),
     blueShift: Math.min(0.3, 0.008 * y),
     colourFade: Math.min(0.45, 0.016 * y),
+    patchy: Math.min(0.35, 0.014 * y),
   };
 }
 const FADES: ReadonlySet<InkName> = new Set(["red", "yellow", "pink", "orange", "white"]);
