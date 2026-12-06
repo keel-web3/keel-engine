@@ -515,13 +515,18 @@ export type NecklaceTier = "hero" | "mid" | "far";
 export interface MeshArrays { pos: number[]; nor: number[]; ix: number[] }
 
 /** A closed centripetal Catmull-Rom resample of the loop at `step` metres. */
-export function resampleLoop(pts: readonly V3[], step: number): V3[] {
+/**
+ * Points every `step` along the closed loop (Catmull-Rom through it). length: the loop length the count is taken from
+ * (default the polyline's own): a mesh's topology must be a function of the recipe, not of where the chain settled (a
+ * settled loop's polyline length moves with its slack and the solver's stretch), so the meshes pass the worn length.
+ */
+export function resampleLoop(pts: readonly V3[], step: number, length?: number): V3[] {
   const n = pts.length;
   const P = (i: number) => pts[((i % n) + n) % n]!;
   const segLen = (i: number) => { const a = P(i), b = P(i + 1); return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); };
   let L = 0; for (let i = 0; i < n; i++) L += segLen(i);
   const out: V3[] = [];
-  const m = Math.max(8, Math.round(L / step));
+  const m = Math.max(8, Math.round((length ?? L) / step));
   let seg = 0, acc = 0;
   for (let k = 0; k < m; k++) {
     const s = (k / m) * L;
@@ -610,13 +615,15 @@ export function linkPitch(chain: ChainType, gauge: number): number {
  * The chain's mesh for a tier. hero: its links (cable / curb / rope / box / snake / bead / figaro); mid: a smooth tube of
  * the gauge; far: a fine line (3 sides, at least `minFar` thick so it never breaks up below a pixel).
  */
-export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: NecklaceTier, minFar = 0): MeshArrays {
+/** length: the loop's worn length (ChainSim.worn): the link and ring counts from it, so one recipe on one body is one
+ *  topology wherever the chain settled. */
+export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: NecklaceTier, minFar = 0, length?: number): MeshArrays {
   const out: MeshArrays = { pos: [], nor: [], ix: [] };
   const g = spec.gauge;
-  if (tier === "far") { tube(out, resampleLoop(curve, 0.008), Math.max(g * 0.4, minFar), 3, true); return out; }
-  if (tier === "mid") { tube(out, resampleLoop(curve, 0.004), g * 0.42, 5, true); return out; }
+  if (tier === "far") { tube(out, resampleLoop(curve, 0.008, length), Math.max(g * 0.4, minFar), 3, true); return out; }
+  if (tier === "mid") { tube(out, resampleLoop(curve, 0.004, length), g * 0.42, 5, true); return out; }
   const pitch = linkPitch(spec.chain, g);
-  const pts = resampleLoop(curve, pitch);
+  const pts = resampleLoop(curve, pitch, length);
   const F = frames(pts);
   const w = g * ({ cable: 0.16, curb: 0.17, rope: 0.2, box: 0.14, snake: 0.5, bead: 0.12, figaro: 0.16 } as const)[spec.chain];
   for (let i = 0; i < pts.length; i++) {
@@ -655,7 +662,7 @@ export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: Neckla
     }
   }
   if (spec.chain === "snake") tube(out, pts, g * 0.5, 8, true);
-  if (spec.chain === "bead") tube(out, resampleLoop(curve, 0.003), g * 0.12, 4, true);
+  if (spec.chain === "bead") tube(out, resampleLoop(curve, 0.003, length), g * 0.12, 4, true);
   return out;
 }
 
@@ -664,8 +671,8 @@ export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: Neckla
  * (in the `a` array) 1 at the chain and 0 at the ribbon's edges and wherever the chain stands off the surface.
  * Lift: how far off the surface the ribbon is drawn (above the skin, below the chain).
  */
-export function contactStrip(curve: readonly V3[], shell: ChainShell, width: number, lift = 0.00015, reach = 0.0025): MeshArrays & { a: number[] } {
-  const pts = resampleLoop(curve, 0.002), n = pts.length;
+export function contactStrip(curve: readonly V3[], shell: ChainShell, width: number, lift = 0.00015, reach = 0.0025, length?: number): MeshArrays & { a: number[] } {
+  const pts = resampleLoop(curve, 0.002, length), n = pts.length;
   const out = { pos: [] as number[], nor: [] as number[], ix: [] as number[], a: [] as number[] };
   const grad = (p: V3): V3 => { const h = 2e-4; return nrm([shell.d(p[0] + h, p[1], p[2]) - shell.d(p[0] - h, p[1], p[2]), shell.d(p[0], p[1] + h, p[2]) - shell.d(p[0], p[1] - h, p[2]), shell.d(p[0], p[1], p[2] + h) - shell.d(p[0], p[1], p[2] - h)]); };
   const C = [-1, -0.5, 0, 0.5, 1];

@@ -93,3 +93,15 @@ test("chain mesh: links up close, a tube at mid, a fine line far; a contact stri
   for (let i = 0; i < st.pos.length; i += 3) assert.ok(Math.abs(shell.d(st.pos[i]!, st.pos[i + 1]!, st.pos[i + 2]!) - 0.00015) < 0.0004);
   assert.ok(Math.max(...st.a) > 0.5);
 });
+
+test("chain mesh topology: a function of the recipe and the worn length, not of where the chain settled", () => {
+  const s = sim(HER_NECKLACE), a = s.curve();
+  // (the same loop bunched: its polyline 4% short, as a settle's slack or the solver's stretch leaves it)
+  const cx = a.reduce((m, p) => m + p[0], 0) / a.length, cy = a.reduce((m, p) => m + p[1], 0) / a.length, cz = a.reduce((m, p) => m + p[2], 0) / a.length;
+  const b = a.map((p) => [cx + (p[0] - cx) * 0.96, cy + (p[1] - cy) * 0.96, cz + (p[2] - cz) * 0.96] as [number, number, number]);
+  for (const t of ["hero", "mid", "far"] as const) for (const ch of CHAIN_TYPES) {
+    const x = chainMesh(a, { ...HER_NECKLACE, chain: ch }, t, 0, s.worn), y = chainMesh(b, { ...HER_NECKLACE, chain: ch }, t, 0, s.worn);
+    assert.equal(x.pos.length, y.pos.length, `${t} ${ch}`); assert.deepEqual(x.ix, y.ix, `${t} ${ch}`);
+  }
+  assert.equal(contactStrip(a, shell, 0.004, 0.00015, 0.0025, s.worn).pos.length, contactStrip(b, shell, 0.004, 0.00015, 0.0025, s.worn).pos.length);
+});
