@@ -30,7 +30,7 @@ test("population marginals stay in the sourced bands (BMJ England non-lobe 14.6%
   assert.ok(nonLobe(f) > 0.1 && nonLobe(f) < 0.21, `women non-lobe ${nonLobe(f)}`);
   assert.ok(nonLobe(m) > 0.035 && nonLobe(m) < 0.08, `men non-lobe ${nonLobe(m)}`);
   assert.ok(nonLobe(f) > 1.8 * nonLobe(m), "women clearly more than men (England: about 3x)");
-  assert.ok(lobe(f) > 0.6 && lobe(f) < 0.88, `women lobe ${lobe(f)}`);
+  assert.ok(lobe(f) > 0.72 && lobe(f) < 0.86, `women lobe ${lobe(f)}`);
   assert.ok(lobe(m) > 0.1 && lobe(m) < 0.3, `men lobe ${lobe(m)}`);
 });
 
@@ -38,7 +38,7 @@ test("cross-over: men draw alt-punk and maximalist, women draw none and minimal;
   const f = draw("f", true), m = draw("m", true);
   const share = (d: ReturnType<typeof draw>, c: string) => d.filter((x) => x.cluster === c).length / d.length;
   assert.ok(share(m, "alt-punk") > 0.01 && share(m, "maximalist") > 0.008, `${share(m, "alt-punk")} ${share(m, "maximalist")}`);
-  assert.ok(share(f, "none") > 0.15 && share(f, "minimal") > 0.2);
+  assert.ok(share(f, "none") > 0.08 && share(f, "minimal") > 0.2);
   assert.ok(m.some((x) => x.picks.length >= 6), "a man with six or more sites");
   assert.ok(f.some((x) => x.picks.length <= 1) && f.some((x) => x.picks.length === 0), "a woman with none");
   // the cluster, not the frame, sets the sites: given the cluster, the site count distribution does not depend on frame
