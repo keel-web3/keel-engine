@@ -56,9 +56,9 @@ float kCol(float x, float s) {
   float kind = uKnitA.x;
   if (kind < 0.5) {            // 1x1 rib: knit columns stand proud as stacked V chevrons, purl columns sit recessed in shadow
     float ridge = smoothstep(0.30, 0.78, c);                    // purl groove wide and flat-bottomed
-    float q = s + 0.5 * abs(fx - 0.5);   // the V: two slanted half-loops per stitch
+    float q = s + 2.2 * abs(fx - 0.5);   // the V: two slanted half-loops per stitch, meeting at the column centre
     float v = 0.5 + 0.5 * cos(6.2831853 * q);
-    return ridge * (0.62 + 0.38 * v) * (0.9 + 0.1 * c);       // column relief ~5x the course relief
+    return ridge * (0.55 + 0.45 * pow(max(v, 0.0), 1.6)) * (0.9 + 0.1 * c);       // column relief ~5x the course relief
   } else if (kind < 1.5) {     // stockinette: every column a row of Vs, courses still faint
     float q = s + 1.1 * abs(fx - 0.5);
     float tri = abs(fract(q) - 0.5) * 2.0;
@@ -66,7 +66,7 @@ float kCol(float x, float s) {
   }
   // brioche / fisherman's rib: plump vertical ribs of stacked loops, deep soft grooves, every other column half a stitch down
   float stag = 0.5 * mod(floor(x), 2.0);
-  float q = (s * 0.6) + stag + 0.5 * abs(fx - 0.5);
+  float q = (s * 0.6) + stag + 1.8 * abs(fx - 0.5);
   float ridge = pow(smoothstep(0.10, 0.80, c), 1.3);
   return ridge * (0.68 + 0.32 * (0.5 + 0.5 * cos(6.2831853 * q)));
 }
@@ -104,7 +104,9 @@ float knitH(vec4 k) {
     vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
     float det = dot(dpx, r1);
     float dbx = dFdx(kh) * uKnitA.y * knitFade, dby = dFdy(kh) * uKnitA.y * knitFade;
-    if (abs(det) > 1e-12) N = normalize(abs(det) * N - sign(det) * (dbx * r1 + dby * r2));
+    float lim = 1.6 * max(length(dpx), length(dpy));          // slope cap: no needle normals (fireflies)
+    dbx = clamp(dbx, -lim, lim); dby = clamp(dby, -lim, lim);
+    if (abs(det) > 1e-14) { vec3 Nb = normalize(abs(det) * N - sign(det) * (dbx * r1 + dby * r2)); if (dot(Nb, N) > 0.25) N = Nb; }
     // grooves darker (occlusion), per-stitch slubs, heathering by column and stitch
     float g = mix(1.0, 0.45 + 0.55 * kh, uKnitB.z * (0.35 + 0.65 * knitFade));
     float sc = floor(vKnit.z), colI = floor((az0 * 0.15915494 + 0.5) * Wf * 2.0);

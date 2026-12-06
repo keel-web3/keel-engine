@@ -162,16 +162,18 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const wCuff = (az: number) => { const k = Math.round(az * 1e6); let v = wcMemo.get(k); if (v === undefined) { v = hasCuff ? clamp(spec.cuff / Math.max(0.03, (crownEl - edgeEl(az)) * Rm(az)), 0.02, 0.6) : 0; wcMemo.set(k, v); } return v; };
   const rows = NC + NB;
   const aoBody: number[] = [], knBody: number[] = [];
-  const Wt = (el: number) => Math.max(10, wales0 * Math.cos(Math.min(el, Math.PI / 2 - 0.05)) ** 0.85);
+  // the column count is constant from the brim to the start of the crown shaping (the top ~6.5 cm), and only decreases above it
+  const EL0 = Math.PI / 2 - 0.065 / 0.09;
+  const Wt = (el: number) => el <= EL0 ? wales0 : Math.max(10, wales0 * (Math.cos(Math.min(el, Math.PI / 2 - 0.05)) / Math.cos(EL0)) ** 0.85);
   const f = (u: number, v: number): V3 => {
     const az = v * Math.PI * 2 - Math.PI, k = u * rows, wc = wCuff(az), e0 = edgeEl(az);
     let w: number;
     if (hasCuff && k <= NC) w = wc * (k / NC); else { const vv = (k - NC) / NB; w = mix(wc, 1, vv ** 1.15); }
     const el = mix(e0, crownEl, w), s = (el - e0) * Rm(az);
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
-    const step = hasCuff ? 1 - smooth(spec.cuff - 0.0035, spec.cuff + 0.0035, s) : 0;
+    const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
-    const RR = 0.0026, ds = (s - spec.cuff) / (RR * 1.7), lip = hasCuff ? RR * 0.62 * Math.sqrt(Math.max(0, 1 - ds * ds)) : 0;
+    const RR = 0.0032, ds = (s - spec.cuff) / (RR * 1.5), lip = hasCuff ? RR * 0.85 * Math.sqrt(Math.max(0, 1 - ds * ds)) : 0;
     const thick = K + (T0 - K) * step + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
