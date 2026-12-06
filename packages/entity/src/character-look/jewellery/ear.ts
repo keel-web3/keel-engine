@@ -425,12 +425,10 @@ export const exemptRadius = (spec: EarringSpec, thick: number, yaw = 0): number 
 /** The ring's turn about the vertical through the piercing: wide, because the wire turns freely in the lobe. */
 export const YAW_MAX = 1.45;
 
-/** The turn about the vertical through the piercing (item y) that puts the ring's plane parallel to the skin nearest below the lobe. */
-export function planeYaw(shell: EarShell, f: Frame, Rc: number): number {
-  const q = toWorld(f, [0, -1.6 * Rc, 0]), h = 0.0015, d = (i: number, e: number): number => { const p: V3 = [q[0], q[1], q[2]]; p[i] = p[i]! + e; return shell.skin(p); };
-  const g: V3 = [d(0, h) - d(0, -h), d(1, h) - d(1, -h), d(2, h) - d(2, -h)], l = Math.hypot(g[0], g[1], g[2]);
-  if (l < 1e-9) return 0;
-  const a = dot(g, f.x) / l, c = dot(g, f.z) / l;   // the skin normal in item space: the plane normal after a turn y is (cos y, 0, -sin y)
+/** The turn about the vertical through the piercing (item y) that puts the ring's plane along the side of the head: its normal the head's
+ *  lateral axis (head space x, this ear's side). A real hoop hangs with its plane parallel to the side of the jaw and neck. */
+export function planeYaw(f: Frame): number {
+  const sg = f.z[0] >= 0 ? 1 : -1, a = sg * f.x[0], c = sg * f.z[0];   // the lateral axis in item x and z; the plane normal after a turn y is (cos y, 0, -sin y)
   let y = Math.atan2(-c, a);
   if (y > Math.PI / 2) y -= Math.PI; if (y <= -Math.PI / 2) y += Math.PI;
   return Math.max(-YAW_MAX, Math.min(YAW_MAX, y));
@@ -475,7 +473,7 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
   // piercing. The turn about the vertical that puts the plane parallel to the skin below the lobe is tried first, then its
   // neighbours, then straight; the swing is the lowest clear one at the turn, so the lower arc rests against the skin.
   if (!best) {
-    const yawStar = planeYaw(shell, f, Rc);
+    const yawStar = planeYaw(f);
     const cands = [yawStar]; for (let k = 1; k <= 14; k++) { for (const sg of [-1, 1]) { const y = yawStar + sg * k * 0.1; if (Math.abs(y) <= YAW_MAX) cands.push(y); } }
     cands.push(0);
     for (const y of cands) { for (let a = -1.45; a <= 1.451; a += 0.05) tryAt(a, 0, y); if (best) break; }
@@ -673,14 +671,11 @@ export function diagnoseEarring(b: BuiltEar, shell: EarShell, model: EarModel): 
     const Rc = s.size / 2 + s.gauge / 2, top = hoopRotate(b, [0, -Rc + Rc, 0]);
     out.push(finding("ear.hoop-through-hole", it, Math.hypot(top[0], top[1]) * 1000, 0.5, "mm", OWNER.hoop, { max: true }));
     out.push(finding("ear.hoop-tilt-in-channel", it, Math.abs(b.hoopSim.rest.tilt[0]) * 57.2958, 15.1, "deg", OWNER.hoop, { max: true }));
-    // the ring's plane lies along the skin it hangs against: its angle to the skin's tangent plane below the lobe, where the ring reaches it
+    // the ring's plane lies along the side of the head (the skin it hangs against): its angle to the lateral axis, at rest
     {
-      const f = b.site.frame, w3 = (v: V3): V3 => { const q = hoopRotate(b, v); return [f.x[0] * q[0] + f.y[0] * q[1] + f.z[0] * q[2], f.x[1] * q[0] + f.y[1] * q[1] + f.z[1] * q[2], f.x[2] * q[0] + f.y[2] * q[1] + f.z[2] * q[2]]; };
-      const low = toWorld(f, hoopRotate(b, [0, -2 * Rc, 0])), nr = w3([1, 0, 0]);
-      const h = 0.0015, d = (i: number, e: number): number => { const p: V3 = [low[0], low[1], low[2]]; p[i] = p[i]! + e; return shell.skin(p); };
-      const g: V3 = [d(0, h) - d(0, -h), d(1, h) - d(1, -h), d(2, h) - d(2, -h)], gl = Math.hypot(g[0], g[1], g[2]) || 1;
-      const reach = shell.skin(low) < 0.006, ang = Math.acos(Math.min(1, Math.abs(dot(nr, g) / gl))) * 57.2958;
-      out.push(finding("ear.hoop-plane", it, reach ? ang : 0, 20.0, "deg", OWNER.hoop, { max: true, note: reach ? "ring reaches the skin: plane vs skin tangent plane" : "ring hangs clear of the skin" }));
+      const f = b.site.frame, q = hoopRotate(b, [1, 0, 0]), nr: V3 = [f.x[0] * q[0] + f.y[0] * q[1] + f.z[0] * q[2], f.x[1] * q[0] + f.y[1] * q[1] + f.z[1] * q[2], f.x[2] * q[0] + f.y[2] * q[1] + f.z[2] * q[2]];
+      const ang = Math.acos(Math.min(1, Math.abs(nr[0]))) * 57.2958;   // (head space x is lateral)
+      out.push(finding("ear.hoop-plane", it, ang, 20.0, "deg", OWNER.hoop, { max: true, note: "ring plane vs the side of the head (normal vs lateral axis)" }));
     }
     out.push(finding("ear.hoop-solved", it, b.hoop?.valid ? 1 : 0, 1, "bool", OWNER.hoop, { note: "a pose clear of the shell exists" }));
   }
