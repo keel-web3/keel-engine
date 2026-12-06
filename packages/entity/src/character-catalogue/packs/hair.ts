@@ -9,7 +9,7 @@ const O = "hair";
 const nodeOf = (p: string): string =>
   p.startsWith("hair.beard") ? "facial-hair.style" : p.startsWith("hair.style.length") ? "hair.length" : p.startsWith("hair.style.curl") || p === "hair.style.texture" || p === "hair.style.frizz" ? "hair.texture"
   : p === "hair.style.tie" ? "hair.tie" : p.startsWith("hair.style.bangs") ? "hair.bangs" : p.startsWith("hair.style.part") ? "hair.part"
-  : p === "hair.style.recession" || p === "hair.style.thinning" ? "hair.loss" : "hair.cut";
+  : p === "hair.style.recession" || p === "hair.style.thinning" ? "hair.loss" : p === "hair.style.tuck" ? "hair.tuck" : p.startsWith("hair.style.drape") ? "hair.drape" : "hair.cut";
 const stageOf = (p: string): string => (p.startsWith("hair.beard") ? "hair.beard" : "hair.groom");
 const m = (lo: number, hi: number, d: string, o: PrimitiveMeta = {}): PrimitiveMeta => ({ type: { kind: "number", lo, hi, unit: "m" }, scale: { kind: "log", jnd: Math.max(0.001, lo * 0.15) }, description: d, vis128: "high", tier: "core", ...o });
 const f01 = (d: string, vis: PrimitiveMeta["vis128"] = "medium", tier: "core" | "detail" = "core"): PrimitiveMeta => ({ type: { kind: "number", lo: 0, hi: 1, unit: "" }, scale: { kind: "linear", jnd: 0.08 }, description: d, vis128: vis, tier });
@@ -30,6 +30,7 @@ export function hairPack(H: Mod, samples = 80): Pack {
     "hair.style.layering": f01("0 one length .. 1 heavily layered"),
     "hair.style.bangs.kind": { type: { kind: "enum", values: [...H.BANGS] }, description: "fringe: none, blunt, curtain, side-swept, wispy", vis128: "high", tier: "core" },
     "hair.style.bangs.length": m(0, 0.2, "fringe length (m)", { vis128: "medium" }),
+    "hair.style.tuck": { type: { kind: "json", shape: '"none" | "under:<layer>[@region+region]" (entity/contact parseTuck; the region list is exactly what the checker tucks)' }, description: "where the hair lies in the clothing stack: none = over the outermost layer; under:outer@collar+upper-back = tucked into the back collar; under:outer = inside an open outer layer", vis128: "medium", tier: "detail" },
     "hair.style.tie": { type: { kind: "enum", values: [...H.TIES] }, description: "none, ponytail, high-ponytail, low-ponytail, bun, top-knot, braid", vis128: "high", tier: "core" },
     "hair.style.fade.height": m(0, 0.1, "fade / undercut height above the hairline (m)", { vis128: "medium" }),
     "hair.style.fade.length": m(0, 0.05, "fade / undercut side length (m)", { vis128: "medium", tier: "detail" }),
@@ -83,6 +84,21 @@ export function hairPack(H: Mod, samples = 80): Pack {
   S("skin-fade-crop", "skin fade with a textured top", ["hair.cut/fade", "hair.texture/straight", "hair.part/none", "hair.bangs/none"], {}, ["sides faded to skin", "short top"]);
   S("buzz", "even buzz cut", ["hair.cut/buzz", "hair.texture/straight", "hair.part/none", "hair.bangs/none"], {}, ["a few millimetres all over"]);
   S("slick-back", "slicked back mid-length", ["hair.cut/slick-back", "hair.texture/straight", "hair.part/none"], { "hair.style.sweep": 1 }, ["combed straight back, wet look"]);
+  // tucks (SYSTEM.md §9, hair engineer): every option DRAFT (resolvable by a pick, never drawn by a seed) until its look
+  // gate >= 7; inside and one-side stay draft until the wardrobe has a real open outer layer (coordinator, 2026-12-05)
+  if (recs.some((r) => (r as { style?: { tuck?: unknown } }).style?.tuck !== undefined)) {
+    const CHECK = "SKYWAY driver.ts tuckOptionsOf (Driver.tuckOptions(), a reason per option) until the wardrobe publishes openings";
+    const OPEN = "valid only if the outer layer is open down the front from collar to hem (< 20 % of the front centre line covered)";
+    const T: [string, string, string, string, string[]][] = [
+      ["over", "none", "hair over the outermost layer", "always valid", ["hair lying over the jacket or top"]],
+      ["collar", "under:outer@collar+upper-back", "tucked into the back collar: in at the collar, down the back inside the garment, compressed at the collar", "valid if the outermost garment stands off the skin at the back collar by >= 3 mm (a compressed lock) less its wall", ["hair disappearing into the back of the collar"]],
+      ["inside", "under:outer", "inside an open outer layer, over the layer below, the lengths coming out at the opening", OPEN, ["hair inside an open jacket"]],
+      ["side.l", "under:outer@shoulder.l+upper-arm.l", "left side inside the open outer layer, right side over it", OPEN, ["hair inside the jacket on the left only"]],
+      ["side.r", "under:outer@shoulder.r+upper-arm.r", "right side inside the open outer layer, left side over it", OPEN, ["hair inside the jacket on the right only"]],
+    ];
+    for (const [sl, v, d, rule, feat] of T) R.push(recipe("hair.tuck", sl, O, d, { "hair.style.tuck": v }, { features: feat, status: "draft", valid: { rule, checker: CHECK }, tags: sl === "inside" || sl.startsWith("side") ? ["needs-open-outer"] : ["gating"] }));
+  }
+  // hair.drape/front.l, front.r (approved, own look gate): registered when the groom's drape field lands in the record
   return {
     id: "hair", owner: O, version: "1.0.0", description: "keel.character@1 hair style and beard (first cut by the recipe architect; the hair engineer takes it over)",
     primitives, recipes: R,

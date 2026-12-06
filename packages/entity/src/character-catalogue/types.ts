@@ -95,6 +95,9 @@ export interface Recipe {
   readonly layer?: number;
   /** seed weight per frame; 0 or absent = never seeded (commission only) */
   readonly rarity: { readonly f: number; readonly m: number };
+  /** when this option is physically valid (a tuck needs an opening), in words, and the function that checks it; the
+   *  registry does not evaluate it: the owner's checker does, and a seed draws only options it accepts */
+  readonly valid?: { readonly rule: string; readonly checker: string };
   /** the source of `rarity` and `bias` (a population prior); required for seeded recipes in a `priors` node */
   readonly prior?: Prior;
   readonly status: RecipeStatus;
