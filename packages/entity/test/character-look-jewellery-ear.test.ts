@@ -185,3 +185,15 @@ test("a hoop's plane lies along the skin below the lobe (turned about the vertic
   assert.ok(Math.abs(swung - rest) > 0.02, `moved ${swung - rest}`);
   assert.ok(Math.abs(sim.phi - rest) < 0.05, `settled to ${sim.phi} from ${rest}`);
 });
+
+test("HoopSim.reset puts the hoop back at the recipe's rest whatever came before", () => {
+  const shell = { skin: () => 1, outer: () => 1 } as never;
+  const f = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as never;
+  const spec = { kind: "hoop", metal: "gold", size: 0.026, gauge: 0.0014, stone: null, ornament: "none", pave: false } as never;
+  const rest = { phi: 0.1, tilt: [0, 0], valid: true, margin: 1 } as never;
+  const a = new HoopSim(spec, f, rest, shell), b = new HoopSim(spec, f, rest, shell);
+  for (let i = 0; i < 40; i++) b.step(1 / 60, [3, -9, 1]);
+  assert.notEqual(a.phi, b.phi);
+  b.reset(shell);
+  assert.equal(a.phi, b.phi); assert.equal(b.vel, 0);
+});
