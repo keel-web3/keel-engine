@@ -6,7 +6,7 @@
 // (dorsal), +z across. A ring's axis is +x.
 import { choiceStream } from "../../species.ts";
 import { fnv1a32 } from "@keel-engine/core";
-import { add, append, empty, extrude, frameOf, lathe, len, nrm, part, placeMesh, scl, slab, sub, toWorld, tube, type Frame, type MeshArrays, type Part, type V3 } from "./geom.ts";
+import { add, append, empty, extrude, frameOf, lathe, len, nrm, part, placeMesh, placePart, scl, slab, sub, toWorld, tube, type Frame, type MeshArrays, type Part, type V3 } from "./geom.ts";
 import { JEWELLERY_METALS, STONES, type JewelleryMetal, type StoneName } from "./materials.ts";
 import { OWNER, finding, type JewelleryFinding } from "./diagnose.ts";
 import { METAL_W, P_MARRIED, P_OTHER_RING, P_WEDDING_RING_GIVEN_MARRIED, ageBandOf, pickW, seedAge, type Sex } from "./priors.ts";
@@ -137,6 +137,9 @@ export interface RingFit {
   readonly rIn: number;
   readonly rOut: number;
   readonly fingerR: number;
+  /** the finger's axis offset from the bone line in segment space (m), measured from the skin where known */
+  readonly cy: number;
+  readonly cz: number;
   /** the total width along the finger (the stack) */
   readonly total: number;
   /** the segment length and whether the ring fits between the knuckles (clear of both joints by 1.5 mm) */
@@ -153,7 +156,9 @@ const ringLen = (s: RingSpec): number => Math.max(ringWidth(s), s.face ? Math.mi
  * Lay the rings out on the hands: per (hand, finger, station) side by side along the bone, centred in the room between its
  * knuckles, the inner circle the finger's radius at the station times 1.012 + 0.06 ease. A signet's face is on the back of the finger.
  */
-export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" | "R", HandData>>): RingFit[] {
+/** The skin's cross-section where a ring will sit, if the body can measure it: radius and axis offset (segment space). */
+export type SkinSection = (side: "L" | "R", finger: FingerName, seg: 0 | 1, s: number, width: number, capsuleR: number) => { r: number; cy: number; cz: number } | null;
+export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" | "R", HandData>>, skin?: SkinSection): RingFit[] {
   const out: RingFit[] = [], groups = new Map<string, RingSpec[]>();
   for (const sp of specs) { const k = `${sp.side}.${sp.finger}.${sp.station}`; (groups.get(k) ?? groups.set(k, []).get(k)!).push(sp); }
   for (const g of groups.values()) {
@@ -163,8 +168,8 @@ export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" 
     // centred, or against the knuckle's near side if the row is wider than the room
     let x = Math.max(KNUCKLE, segLen / 2 - total / 2);
     g.forEach((sp, i) => {
-      const w = widths[i]!, fr = radiusAt(fd, sp0.finger, sp0.station), rIn = fr * (1.012 + 0.06 * sp.ease);
-      out.push({ spec: sp, seg, s: x + w / 2, rIn, rOut: rIn + sp.thick, fingerR: fr, total: w, segLen, fits: total <= room + 1e-9 });
+      const w = widths[i]!, cap = radiusAt(fd, sp0.finger, sp0.station), m = skin?.(sp.side, sp.finger, seg, x + w / 2, w, fd.r) ?? null, fr = m ? Math.min(Math.max(m.r, cap * 0.7), cap * 1.5) : cap, rIn = fr * (1.012 + 0.06 * sp.ease);
+      out.push({ spec: sp, seg, s: x + w / 2, rIn, rOut: rIn + sp.thick, fingerR: fr, cy: m?.cy ?? 0, cz: m?.cz ?? 0, total: w, segLen, fits: total <= room + 1e-9 });
       x += w + GAP;
     });
   }
@@ -189,6 +194,12 @@ const along = (m: MeshArrays, s: number, dy = 0, dz = 0): MeshArrays => placeMes
 
 /** The ring's parts in segment space (the band round the +x axis through (s, 0, 0); a face or stone on +y). */
 export function ringParts(fit: RingFit): Part[] {
+  const ps = ringPartsAt(fit);
+  if (!fit.cy && !fit.cz) return ps;
+  const f: Frame = { o: [0, fit.cy, fit.cz], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+  return ps.map((p) => placePart(p, f));
+}
+function ringPartsAt(fit: RingFit): Part[] {
   const sp = fit.spec, parts: Part[] = [];
   const bandMesh = empty();
   const total = ringWidth(sp);
