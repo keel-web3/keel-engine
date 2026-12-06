@@ -19,10 +19,11 @@ export const PIERCING_SITES = {
 /** what sits in a site: none, or a kind of jewellery (the jewellery generator owns size, gauge, metal and side) */
 export const PIERCING_KINDS = ["none", "stud", "ring", "barbell", "plug"] as const;
 export const STYLE_CLUSTERS = ["none", "minimal", "traditional", "alt-punk", "maximalist"] as const;
-/** cluster -> the tattoo families (character-look/tattoo STYLES) it leans to: one person-level trait read by both programs */
+/** cluster -> the tattoo families (character-look/tattoo STYLES) it leans to, strongest first (the tattoo engineer's order:
+ *  tribal last for alt-punk, a weak 90s-revival fit): one person-level trait read by both programs */
 export const CLUSTER_TATTOO_AFFINITY: Readonly<Record<(typeof STYLE_CLUSTERS)[number], readonly string[]>> = {
   none: [], minimal: ["fineline", "minimal", "script"], traditional: ["traditional", "script"],
-  "alt-punk": ["blackwork", "traditional", "tribal", "geometric"], maximalist: ["japanese", "floral", "traditional", "geometric", "blackwork"],
+  "alt-punk": ["blackwork", "geometric", "traditional", "tribal"], maximalist: ["japanese", "floral", "traditional", "geometric", "blackwork"],
 };
 const PENDING: Prior = { unverified: "awaiting the jewellery engineer's sourced per-site rates (SYSTEM.md §10.1)" };
 const SEEN: Record<string, string> = { tongue: "visible only with the mouth open; anatomy anchor pending", navel: "shows only when the outfit exposes it; anatomy anchor pending", nipple: "under clothing", surface: "under clothing unless exposed" };
