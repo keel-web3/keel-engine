@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bindShoe, buildShoe, OPEN_PROGRAMS, openFootCheck, FOOT_MEAN, footPokeThrough, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rigidMul, rotateAbout, scaleFoot, skinShoe, IDENTITY,
-  type ProgramId, type ShoeMesh,
+  RES, type ProgramId, type ShoeMesh,
 } from "@keel-engine/entity/footwear";
 import { sha256 } from "../src/wardrobe/sha256.ts";
 
@@ -210,5 +210,37 @@ test("open programs: the straps clear a foot inside the last, the foot stands on
     // the sole pushed 6 mm down into the bed
     const sunk = { ...foot, positions: Float64Array.from(foot.positions, (v, i) => (i % 3 === 1 && foot.plantar[(i - 1) / 3]! > 0.5 ? v - 0.0105 : v)) };
     assert.ok(openFootCheck(shoe, shoe.mesh, sunk).sink > 0, `${p}: a sunk sole is caught`);
+  }
+});
+
+test("the upper laps the sole all the way round: the upper starts >= 1 mm under the sole's top, every closed last (pool soles 4-8 cm too)", () => {
+  // Per 1 cm station along the shoe and per side: where the upper (any upper panel: not the sole's slots, the lining or
+  // the small parts) begins, against the top of the sole there (outsole, edge / welt, cup). A gap between them is a
+  // line of daylight through the shoe in a side view (the film's Chelsea, b6.5 diagnose: the upper began 1.2 mm over
+  // the welt's ledge).
+  const SOLE = new Set([3, 4, 9]), UPPER = new Set([0, 1, 2]);   // design.ts SLOT: cup, outsole, edge; upper, overlay, accent
+  const lasts: [string, ProgramId, Partial<import("@keel-engine/entity/footwear").ShoeGeometry>, number][] = [];
+  for (const p of closed) lasts.push([p, p, {}, 1]);
+  // the seeded pool's platform fronts (footwear-pool.ts soleFront 4-8 cm) on the pool's closed programs, and a long foot
+  for (const sole of [0.04, 0.08]) for (const p of ["sneaker", "blockboot"] as ProgramId[]) lasts.push([`${p} sole ${sole}`, p, { sole, heel: sole + 0.03 }, 1]);
+  lasts.push(["chelsea long foot", "chelsea", {}, 1.08]);
+  for (const [name, p, over, k] of lasts) {
+    const s = buildShoe(scaleFoot(FOOT_MEAN, k), { ...PROGRAMS[p], ...over }, RES[1]), m = s.mesh, n = m.positions.length / 3;
+    let z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) { z0 = Math.min(z0, m.positions[i * 3 + 2]!); z1 = Math.max(z1, m.positions[i * 3 + 2]!); }
+    let worst = -Infinity, at = "";
+    for (let z = z0 + 0.015; z < z1 - 0.015; z += 0.01) for (const side of [1, -1]) {
+      let up = Infinity, top = -Infinity, cx = 0, cn = 0;
+      for (let i = 0; i < n; i++) if (Math.abs(m.positions[i * 3 + 2]! - z) < 0.004) { cx += m.positions[i * 3]!; cn++; }
+      cx /= cn || 1;
+      for (let i = 0; i < n; i++) {
+        const x = m.positions[i * 3]!, y = m.positions[i * 3 + 1]!;
+        if (Math.abs(m.positions[i * 3 + 2]! - z) >= 0.004 || (x - cx) * side <= 0.005) continue;
+        if (UPPER.has(m.slot[i]!)) up = Math.min(up, y); else if (SOLE.has(m.slot[i]!)) top = Math.max(top, y);
+      }
+      if (up === Infinity || top === -Infinity) continue;
+      if (up - (top - 0.001) > worst) { worst = up - (top - 0.001); at = `z ${(z * 100).toFixed(0)} cm side ${side}: upper from ${((up - s.stance.floor) * 1000).toFixed(1)} mm, sole top ${((top - s.stance.floor) * 1000).toFixed(1)} mm`; }
+    }
+    assert.ok(worst <= 1e-9, `${name}: ${at}`);
   }
 });
