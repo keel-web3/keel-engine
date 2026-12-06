@@ -236,3 +236,23 @@ test("piercings and jewellery pieces (SYSTEM.md §10.1-10.2): draft, rarity 0, n
   assert.deepEqual(toe("platform-sandal"), []);
   assert.ok(c.priors().filter((p) => p.id.startsWith("jewellery.") || p.node === "accessories.jewellery.piercings").every((p) => p.status === "amber"));
 });
+
+test("necklace layer (SYSTEM.md §10.3): over/under a layer, draft, gated by neckline and closure, choker rule, soft unverified priors", async () => {
+  const m = await import("@keel-engine/entity/character-catalogue");
+  const c = createCatalogue([TAXONOMY, WARDROBE_PACK, m.NECKLACE_LAYER_PACK]);
+  const p = c.primitive("jewellery.necklace.layer")!;
+  assert.equal(p.status, "draft"); assert.ok(p.prior && "unverified" in p.prior); assert.match(p.valid!.rule, /choker|on the skin/);
+  for (const n of ["wardrobe.top.neckline", "wardrobe.top.necklineDepth"]) assert.equal(c.primitive(n)!.status, "draft");
+  const rs = c.recipesOf("accessories.jewellery.necklace.layer");
+  assert.deepEqual(rs.map((r) => r.sets["jewellery.necklace.layer"]), [...m.NECKLACE_LAYER_STATES]);
+  assert.ok(rs.every((r) => r.status === "draft" && r.rarity.f === 0 && r.rarity.m === 0 && r.valid));
+  const seeded = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: 9, picks: {}, overrides: {} });
+  assert.ok(!seeded.values.has("jewellery.necklace.layer"));   // never seeded while draft
+  const iss = (o: Record<string, string>) => c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: null, picks: {}, overrides: o }).issues.filter((i) => i.where === "jewellery.necklace.layer" && i.level === "error");
+  assert.equal(iss({ "jewellery.necklace.layer": "over:top", "wardrobe.top.neckline": "open-collar" }).length, 1);   // an open collar shows the chain on the skin
+  assert.equal(iss({ "jewellery.necklace.layer": "under:top", "wardrobe.top.neckline": "open-collar" }).length, 0);
+  assert.equal(iss({ "jewellery.necklace.layer": "over:outer", "wardrobe.outer.closure": "open" }).length, 1);      // an open jacket has no front to rest on
+  assert.equal(iss({ "jewellery.necklace.layer": "over:top", "wardrobe.top.neckline": "crew" }).length, 0);
+  assert.ok(Object.values(m.LAYER_CLUSTER_TILT).every((x) => x > 0));   // soft: every state open to every cluster
+  assert.ok(m.LAYER_OVER_BY_DESIGN.pendant > 0.5 && m.LAYER_OVER_BY_DESIGN["fine-chain"] < 0.5 && m.LAYER_OVER_BY_DESIGN.locket === 0.5);
+});
