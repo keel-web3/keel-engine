@@ -137,7 +137,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const edgeMemo = new Map<number, number>();
   const edgeEl = (az: number) => { const k = Math.round(az * 1e6); let v = edgeMemo.get(k); if (v === undefined) { v = elAtHeight(head, az, edgeY(spec, head, az)); edgeMemo.set(k, v); } return v; };
   const inner = (az: number, el: number) => shellInner(az, el, cf);
-  const T0 = hasCuff ? 2.5 * K : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
+  const T0 = hasCuff ? 2.5 * K : jersey ? K * 2.4 : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
   // ---- knit relief: ribs (knit columns / purl grooves) decreasing toward the crown, the stitch V inside each knit column
   const stitchH = spec.pitch * (jersey ? 1.0 : 0.5);
   const amp = jersey ? 0.0007 : spec.knit === "chunky-rib" || spec.kind === "fisherman" ? 0.0034 : 0.0020;
@@ -173,13 +173,13 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
-    const RR = 0.0032, ds = (s - spec.cuff) / (RR * 1.5), lip = hasCuff ? RR * 0.85 * Math.sqrt(Math.max(0, 1 - ds * ds)) : 0;
+    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 1.5), lip = hasCuff ? RR * 0.85 * Math.sqrt(Math.max(0, 1 - ds * ds)) : 0;
     const thick = K + (T0 - K) * step + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
     // crown gather: a small dimple and six faint decrease lines radiating from the crown point
     const arcC = (crownEl - el) * Rm(az);
-    const gather = -0.0022 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2)) - (jersey ? 0.0016 * Math.cos(8 * az + 1.1) * Math.exp(-((arcC / 0.05) ** 2)) : 0);
+    const gather = -0.0022 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2)) ;
     const seam = jersey ? -0.0006 * Math.exp(-(((az - Math.PI + (az < 0 ? Math.PI * 2 : 0)) * Rm(az) / 0.0016) ** 2)) : 0;
     const r = inner(az, el) + thick + ease + GEOM_RIB * amp * rel * fade + (spec.slouch > 0 ? 0 : gather * (jersey ? 1.6 : 1)) + seam;
     aoBody.push(clamp(0.92 + 0.08 * rel, 0.3, 1)); knBody.push(Math.cos(az), Math.sin(az), s / stitchH, Wt(el));
@@ -209,58 +209,115 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const aos: number[][] = [aoBody, aoRoll, aoLin], kns: number[][] = [knBody, knRoll, knLin];
   // ---- the slouch: extra knit continuing the dome's last ring, falling back and down from the crown under its own weight
   let tip: V3 = [0, head.skin(0, Math.PI / 2) + K, 0], tipDir: V3 = [0, 1, 0];
+  let settleMs = 0;
   if (spec.slouch > 0) {
-    const sides = NA;
+    // the slouch is one surface with the dome: a short position-based cloth settle (build time, from the recipe and the seed, nothing baked).
+    // A tube leaves the dome's last ring, rises, and falls under gravity against the head and the knit body; stretch is stiff, bending
+    // stiffness follows the knit gauge (chunky knit holds its shape), the tip ring is tapered shut.
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+    const sides = NA, E = spec.slouch;
     const ring0: V3[] = [], s0: number[] = [];
-    for (let i = 0; i < sides; i++) { const az = (i / sides) * Math.PI * 2 - Math.PI, d = dirOf(az, crownEl), r = inner(az, crownEl) + K + amp * 0.35; ring0.push([d[0] * r, d[1] * r, d[2] * r]); s0.push((crownEl - edgeEl(az)) * Rm(az)); }
-    const c0: V3 = [0, ring0.reduce((a2, p) => a2 + p[1], 0) / sides, ring0.reduce((a2, p) => a2 + p[2], 0) / sides];
-    const rel = ring0.map((p) => [p[0] - c0[0], p[2] - c0[2]] as const);
-    const m = lod === "hero" ? 84 : lod === "near" ? 56 : 28, E = spec.slouch, path: V3[] = [c0], sc: number[] = [1], thinK: number[] = [1], phis: number[] = [0];
-    const tipK = (t: number) => (t < 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.7) / 0.3) ** 2)) * 0.97 + 0.03 * (1 - t));
-    const thinOf = (t: number) => 1 - 0.5 * smooth(0, 0.35, t);
-    // the bag: the excess bunches wider than the ring (the body is looser than the dome), then the weight pulls it back and down
-    const bagK = (t: number) => (1 + 0.24 * smooth(0, 0.4, t) * (1 - 0.35 * smooth(0.5, 1, t))) * tipK(t) * (spec.pom > 0 ? 0.92 : 1) * (1 + 0.05 * Math.sin(Math.PI * 2 * 2.3 * t + 0.8) * smooth(0.1, 0.5, t));
-    const base: V3[] = [c0], ph: number[] = [0];
-    let bp = c0;
-    for (let i = 1; i <= m; i++) { const t = i / m, phi = 3.0 * t ** 1.1; bp = add(bp, scl([0, Math.cos(phi), -Math.sin(phi)] as V3, E / m)); base.push(bp); ph.push(phi); }
-    // clearance of each station from the head shell (a lift along the up/back direction), monotone and then smoothed so nothing steps
-    const lift: number[] = [0];
-    for (let i = 1; i <= m; i++) {
-      const t = i / m, phi = ph[i]!, k = bagK(t), th = thinOf(t);
-      const ringAt = (p: V3, q: readonly [number, number]): V3 => [p[0] + q[0] * k, p[1] + Math.sin(phi) * q[1] * k * th, p[2] + Math.cos(phi) * q[1] * k * th];
-      let need = 0;
-      for (let g = 0; g < 160; g++) {
-        const p = add(base[i]!, scl(nrm([0, 1, -0.6]), need)); let worst = Infinity;
-        for (const q of rel) { const w = ringAt(p, q), r = Math.hypot(w[0], w[1], w[2]), az = Math.atan2(w[0], w[2]), el = Math.asin(clamp(w[1] / (r || 1), -1, 1)); worst = Math.min(worst, r - (outer(az, el) + 0.0008)); }
-        if (worst >= 0) break; need += 0.0012;
+    for (let i = 0; i < sides; i++) { const az = (i / sides) * Math.PI * 2 - Math.PI, d = dirOf(az, crownEl), r = inner(az, crownEl) + K; ring0.push([d[0] * r, d[1] * r, d[2] * r]); s0.push((crownEl - edgeEl(az)) * Rm(az)); }
+    const c0: V3 = [ring0.reduce((a2, p) => a2 + p[0], 0) / sides, ring0.reduce((a2, p) => a2 + p[1], 0) / sides, ring0.reduce((a2, p) => a2 + p[2], 0) / sides];
+    const S = lod === "hero" ? 56 : lod === "near" ? 40 : 24, M = lod === "hero" ? 36 : lod === "near" ? 26 : 14, steps = lod === "hero" ? 100 : lod === "near" ? 80 : 50;
+    const tipK = (t: number) => (t < 0.72 ? 1 : Math.sqrt(Math.max(0, 1 - ((t - 0.72) / 0.28) ** 2)) * 0.97 + 0.03 * (1 - t));
+    const bulge = (t: number) => (1 + 0.2 * smooth(0, 0.35, t)) * tipK(t) * (spec.pom > 0 ? 0.94 : 1);
+    const N = (M + 1) * S, X = new Float64Array(N * 3), P = new Float64Array(N * 3), seg = E / M;
+    const id = (r: number, c: number) => r * S + ((c % S) + S) % S;
+    for (let r = 0; r <= M; r++) for (let c = 0; c < S; c++) {
+      const t = r / M, rp = ring0[Math.round((c / S) * sides) % sides]!, k = bulge(t), j = id(r, c) * 3;
+      // a small deterministic lean backward breaks the symmetry so the tube folds over the back, not over its own front
+      X[j] = c0[0] + (rp[0] - c0[0]) * k; X[j + 1] = rp[1] + t * E; X[j + 2] = c0[2] + (rp[2] - c0[2]) * k - 0.1 * t * t * E;
+      P[j] = X[j]!; P[j + 1] = X[j + 1]!; P[j + 2] = X[j + 2]!;
+    }
+    type Con = [number, number, number, number];   // a, b, rest, stiffness
+    const cons: Con[] = [], rest = (a2: number, b2: number) => Math.hypot(X[a2 * 3]! - X[b2 * 3]!, X[a2 * 3 + 1]! - X[b2 * 3 + 1]!, X[a2 * 3 + 2]! - X[b2 * 3 + 2]!);
+    const kb = clamp(0.08 + 40 * K, 0.1, 0.5);   // bending stiffness from the knit thickness (U: chunky knit stands, fine knit flops)
+    for (let r = 0; r <= M; r++) for (let c = 0; c < S; c++) {
+      const a2 = id(r, c);
+      cons.push([a2, id(r, c + 1), rest(a2, id(r, c + 1)), 1], [a2, id(r, c + 2), rest(a2, id(r, c + 2)), 0.8]);
+      if (r < M) cons.push([a2, id(r + 1, c), seg, 1], [a2, id(r + 1, c + 1), rest(a2, id(r + 1, c + 1)), 0.6], [a2, id(r + 1, c - 1), rest(a2, id(r + 1, c - 1)), 0.6]);
+      if (r < M - 1) cons.push([a2, id(r + 2, c), 2 * seg, clamp(kb * (1.6 - 1.5 * r / M) + (r < 4 ? 0.5 : 0), 0.04, 0.95)]);
+    }
+    const nc = cons.length, CA = new Int32Array(nc), CB = new Int32Array(nc), CR = new Float64Array(nc), CK = new Float64Array(nc);
+    cons.forEach((c, i) => { CA[i] = c[0]; CB[i] = c[1]; CR[i] = c[2]; CK[i] = c[3]; });
+    const pin = (a2: number) => a2 < S;
+    const clr = 0.0012 + K * 0.5, g = 9.8, dt = 1 / 60;
+    // the collider as a table (the head model is costly per call): outer(az, el) on a 144 x 48 grid, bilinear
+    const GA = 144, GE = 48, EL0c = -0.5, EL1c = Math.PI / 2, tab = new Float64Array((GA + 1) * (GE + 1));
+    for (let i = 0; i <= GA; i++) for (let j = 0; j <= GE; j++) tab[i * (GE + 1) + j] = outer((i / GA) * Math.PI * 2 - Math.PI, EL0c + (j / GE) * (EL1c - EL0c));
+    const lookup = (az: number, el: number) => {
+      const u = ((az + Math.PI) / (Math.PI * 2)) * GA, v = clamp((el - EL0c) / (EL1c - EL0c), 0, 1) * GE, i = Math.min(GA - 1, Math.max(0, Math.floor(u))), j = Math.min(GE - 1, Math.floor(v)), fu = u - i, fv = v - j;
+      const a0 = tab[i * (GE + 1) + j]!, a1 = tab[(i + 1) * (GE + 1) + j]!, b0 = tab[i * (GE + 1) + j + 1]!, b1 = tab[(i + 1) * (GE + 1) + j + 1]!;
+      return (a0 * (1 - fu) + a1 * fu) * (1 - fv) + (b0 * (1 - fu) + b1 * fu) * fv;
+    };
+    const project = (a2: number) => { const j = a2 * 3, x = X[j]!, y = X[j + 1]!, z = X[j + 2]!, r = Math.hypot(x, y, z) || 1e-9, lim = lookup(Math.atan2(x, z), Math.asin(clamp(y / r, -1, 1))) + clr; if (r < lim) { const f = lim / r; X[j] = x * f; X[j + 1] = y * f; X[j + 2] = z * f; } };
+    for (let a2 = S; a2 < N; a2++) { project(a2); P[a2 * 3] = X[a2 * 3]!; P[a2 * 3 + 1] = X[a2 * 3 + 1]!; P[a2 * 3 + 2] = X[a2 * 3 + 2]!; }
+    for (let st = 0; st < steps; st++) {
+      const ramp = Math.min(1, (st + 1) / (steps * 0.25));   // gravity eases in, so the fold forms smoothly
+      for (let a2 = 0; a2 < N; a2++) {
+        if (pin(a2)) continue; const j = a2 * 3;
+        const cv = (v: number) => clamp(v * 0.97, -0.004, 0.004), vx = cv(X[j]! - P[j]!), vy = cv(X[j + 1]! - P[j + 1]!), vz = cv(X[j + 2]! - P[j + 2]!);
+        P[j] = X[j]!; P[j + 1] = X[j + 1]!; P[j + 2] = X[j + 2]!;
+        X[j] = X[j]! + vx; X[j + 1] = X[j + 1]! + vy - g * ramp * dt * dt; X[j + 2] = X[j + 2]! + vz - 0.45 * g * ramp * dt * dt;   // the slouch is pulled back (the head tilt, the wearer's habit)
       }
-      lift.push(Math.min(Math.max(lift[i - 1]!, need), lift[i - 1]! + 0.55 * E / m));
+      for (let it = 0; it < 4; it++) {
+        for (let ci = 0; ci < nc; ci++) {
+          const a2 = CA[ci]!, b2 = CB[ci]!, rl = CR[ci]!, kk = CK[ci]!;
+          const ja = a2 * 3, jb = b2 * 3, dx = X[jb]! - X[ja]!, dy = X[jb + 1]! - X[ja + 1]!, dz = X[jb + 2]! - X[ja + 2]!, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+          const w = (d - rl) / d * kk * 0.5, wa = a2 < S ? 0 : b2 < S ? 2 : 1, wb = b2 < S ? 0 : a2 < S ? 2 : 1;
+          X[ja] = X[ja]! + dx * w * wa; X[ja + 1] = X[ja + 1]! + dy * w * wa; X[ja + 2] = X[ja + 2]! + dz * w * wa;
+          X[jb] = X[jb]! - dx * w * wb; X[jb + 1] = X[jb + 1]! - dy * w * wb; X[jb + 2] = X[jb + 2]! - dz * w * wb;
+        }
+        if (it === 0 || it === 3) for (let a2 = S; a2 < N; a2++) {   // the head and the knit body are the collider (radial push-out)
+          const j = a2 * 3, x = X[j]!, y = X[j + 1]!, z = X[j + 2]!, r = Math.hypot(x, y, z) || 1e-9;
+          const az = Math.atan2(x, z), el = Math.asin(clamp(y / r, -1, 1)), lim = lookup(az, el) + clr;
+          if (r < lim) { const f = lim / r; X[j] = x * f; X[j + 1] = y * f; X[j + 2] = z * f; }
+        }
+      }
+      // follow-the-leader: the fabric does not stretch along its length (a long hanging chain would otherwise drift under Gauss-Seidel)
+      for (let r = 1; r <= M; r++) for (let c = 0; c < S; c++) {
+        const a2 = id(r - 1, c) * 3, b2 = id(r, c) * 3, dx = X[b2]! - X[a2]!, dy = X[b2 + 1]! - X[a2 + 1]!, dz = X[b2 + 2]! - X[a2 + 2]!, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+        if (d > seg * 1.02) { const f = seg * 1.02 / d; X[b2] = X[a2]! + dx * f; X[b2 + 1] = X[a2 + 1]! + dy * f; X[b2 + 2] = X[a2 + 2]! + dz * f; }
+      }
     }
-    for (let pass = 0; pass < 6; pass++) for (let i = 1; i < lift.length; i++) lift[i] = ((lift[i - 1] ?? 0) + lift[i]! * 2 + (lift[i + 1] ?? lift[i]!)) / 4;
-    for (let i = 1; i <= m; i++) { const t = i / m; path.push(add(base[i]!, scl(nrm([0, 1, -0.6]), lift[i]!))); sc.push(bagK(t)); thinK.push(thinOf(t)); phis.push(ph[i]!); }
-    const sack: MeshArrays = { pos: [], nor: [], ix: [] }, aoS: number[] = [], knS: number[] = [];
-    for (let i = 0; i <= m; i++) for (let sd = 0; sd < sides; sd++) {
-      const az = (sd / sides) * Math.PI * 2 - Math.PI, phi = phis[i]!, th = thinK[i]!, t = i / m;
-      const wr = 1 + 0.085 * Math.sin(5 * az + 5 * t) * smooth(0.05, 0.4, t) + 0.04 * Math.sin(9 * az - 3 * t) * smooth(0.1, 0.6, t);   // longitudinal folds, twisting as they fall
-      const k = sc[i]! * wr;
-      const sl = s0[sd]! + t * E, el = Math.min(Math.PI / 2 - 0.05, crownEl + 0.7 * t);
-      const ux = rel[sd]![0], uz = rel[sd]![1], l = Math.hypot(ux, uz) || 1;
-      const fwd: V3 = [0, Math.sin(phi), Math.cos(phi)];
-      const off = add(add(scl([1, 0, 0] as V3, ux * k), scl(fwd, uz * k * th)), [0, (ring0[sd]![1] - c0[1]) * (1 - smooth(0, 0.18, t)), 0] as V3), dirn = nrm(add(scl([1, 0, 0] as V3, ux / l), scl(fwd, (uz / l))));
-      sack.pos.push(...add(path[i]!, off)); sack.nor.push(...dirn);
-      aoS.push(0.95); knS.push(Math.cos(az), Math.sin(az), sl / stitchH, Wt(el));
+    // upsample the settled grid to the visual grid (Catmull-Rom round and along)
+    const cr = (p0: number, p1: number, p2: number, p3: number, t: number) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+    const at = (r: number, c: number, k: number) => X[id(clamp(r, 0, M), c) * 3 + k]!;
+    const rowsV = lod === "hero" ? 84 : lod === "near" ? 56 : 28, sack: MeshArrays = { pos: [], nor: [], ix: [] }, aoS: number[] = [], knS: number[] = [];
+    const wC = Wt(crownEl);
+    for (let i = 0; i <= rowsV; i++) for (let sd = 0; sd < sides; sd++) {
+      const rr = (i / rowsV) * M, r1 = Math.min(Math.floor(rr), M - 1), tr = rr - r1, cc = (sd / sides) * S, c1 = Math.floor(cc), tc = cc - c1, t = i / rowsV;
+      const q: number[] = [];
+      for (let k = 0; k < 3; k++) {
+        const row = (r: number) => cr(at(r, c1 - 1, k), at(r, c1, k), at(r, c1 + 1, k), at(r, c1 + 2, k), tc);
+        q.push(cr(row(r1 - 1), row(r1), row(r1 + 1), row(r1 + 2), tr));
+      }
+      sack.pos.push(q[0]!, q[1]!, q[2]!); sack.nor.push(0, 1, 0);
+      aoS.push(0.95); knS.push(Math.cos((sd / sides) * Math.PI * 2 - Math.PI), Math.sin((sd / sides) * Math.PI * 2 - Math.PI), (s0[sd]! + t * E) / stitchH, wC);
     }
-    for (let i = 0; i < m; i++) for (let sd = 0; sd < sides; sd++) { const a2 = i * sides + sd, b2 = i * sides + ((sd + 1) % sides), c2 = (i + 1) * sides + sd, d2 = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a2, b2, c2, b2, d2, c2); }
-    { const b0 = sack.pos.length / 3, last = m * sides, tn = nrm(sub(path[m]!, path[m - 1]!));
-      sack.pos.push(...path[m]!); sack.nor.push(...tn); aoS.push(0.6); knS.push(1, 0, (s0[0]! + E) / stitchH, 10);
+    for (let i = 0; i < rowsV; i++) for (let sd = 0; sd < sides; sd++) { const a2 = i * sides + sd, b2 = i * sides + ((sd + 1) % sides), c2 = (i + 1) * sides + sd, d2 = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a2, b2, c2, b2, d2, c2); }
+    let tipP: V3 = [0, 0, 0];
+    { const b0 = sack.pos.length / 3, last = rowsV * sides;
+      for (let sd = 0; sd < sides; sd++) for (let k = 0; k < 3; k++) tipP[k] = tipP[k]! + sack.pos[(last + sd) * 3 + k]! / sides;
+      sack.pos.push(...tipP); sack.nor.push(0, 1, 0); aoS.push(0.6); knS.push(1, 0, (s0[0]! + E) / stitchH, wC);
       for (let sd = 0; sd < sides; sd++) sack.ix.push(b0, last + ((sd + 1) % sides), last + sd); }
     fixWinding(sack);
     recomputeNormals(sack);
     meshes.push(sack); aos.push(aoS); kns.push(knS);
-    tip = path[m]!; tipDir = nrm(sub(path[m]!, path[m - 1]!));
+    const tipPrev: V3 = [0, 0, 0]; for (let sd = 0; sd < sides; sd++) for (let k = 0; k < 3; k++) tipPrev[k] = tipPrev[k]! + sack.pos[((rowsV - 3) * sides + sd) * 3 + k]! / sides;
+    tip = tipP; tipDir = nrm(sub(tipP, tipPrev));
+    settleMs = (typeof performance !== "undefined" ? performance.now() : 0) - t0;
   }
   const knitKind = jersey ? "jersey" : spec.kind === "fisherman" ? "brioche" : "rib", ksp = knitParams(knitKind, amp, spec.yarn ?? "wool", 17, wales0);
-  const knit: KnitPart = Object.assign(part("fabric", weld(meshes), colour), { ao: aos.flat(), knit: kns.flat(), knitSpec: ksp });
+  const welded = weld(meshes);
+  {   // one surface: where the dome meets the sack the vertices coincide, so their normals are averaged (no shading seam)
+    const acc = new Map<string, number[]>(), key = (i: number) => `${Math.round(welded.pos[i * 3]! * 2e4)},${Math.round(welded.pos[i * 3 + 1]! * 2e4)},${Math.round(welded.pos[i * 3 + 2]! * 2e4)}`;
+    const nv = welded.pos.length / 3;
+    for (let i = 0; i < nv; i++) { const k = key(i), a2 = acc.get(k) ?? [0, 0, 0, 0]; a2[0]! += welded.nor[i * 3]!; a2[1]! += welded.nor[i * 3 + 1]!; a2[2]! += welded.nor[i * 3 + 2]!; a2[3]!++; acc.set(k, a2); }
+    for (let i = 0; i < nv; i++) { const a2 = acc.get(key(i))!; if (a2[3]! < 2) continue; const l = Math.hypot(a2[0]!, a2[1]!, a2[2]!) || 1; welded.nor[i * 3] = a2[0]! / l; welded.nor[i * 3 + 1] = a2[1]! / l; welded.nor[i * 3 + 2] = a2[2]! / l; }
+  }
+  const knit: KnitPart = Object.assign(part("fabric", welded, colour), { ao: aos.flat(), knit: kns.flat(), knitSpec: ksp });
   const parts: Part[] = [knit];
   if (spec.pom > 0) {
     // a fluffy pom as shell fur: the same low-frequency silhouette repeated as shells, the shader (knit.ts, kind fur) discards each shell
@@ -276,7 +333,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
       }
       for (const v of sp.ix) fur.ix.push(v + base);
     }
-    parts.push(Object.assign(part("fabric", fur, colour), { ao: aoP, knit: knP, knitSpec: knitParams("fur", 0, spec.yarn ?? "wool", 29, 900) }) as KnitPart);
+    parts.push(Object.assign(part("fabric", fur, colour), { ao: aoP, knit: knP, knitSpec: knitParams("fur", 0, spec.yarn ?? "wool", 29, 520) }) as KnitPart);
   }
   // ---- diagnose
   const fs: Finding[] = [];
@@ -296,6 +353,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   fs.push(finding("beanie.size-band.max", spec.kind, spec.circ / head.bands.head, 0.98, "count", OWNER_AC.beanie, { max: true }));
   fs.push(finding("beanie.stretch", spec.kind, stretch, 0.25, "count", OWNER_AC.beanie, { max: true, note: "stretch over the head with its hair, at most 25 % (U: rib knits take far more, comfort and fit limit it)" }));
   fs.push(finding("beanie.brim-level", spec.kind, (yHi - yLo) * 1000, 36, "mm", OWNER_AC.beanie, { max: true, note: "front-to-nape rise of the brim: nearly level, at most 36 mm (S: product photos)" }));
+  if (spec.slouch > 0) fs.push(finding("beanie.settle-ms", spec.kind, settleMs, 2000, "ms", OWNER_AC.beanie, { max: true, note: "build-time cloth settle for the slouch (budget 2 s at hero)" }));
   if (hasCuff) fs.push(finding("beanie.cuff-thickness", spec.kind, 2 * K * 1000, 4, "mm", OWNER_AC.beanie, { note: "a doubled cuff is 4 mm or more (S: knit pattern pages; 6-10 mm typical)" }));
   const exit: V3[] = [];
   for (let i = 0; i < 96; i++) { const az = (i / 96) * Math.PI * 2 - Math.PI, el = edgeEl(az), d = dirOf(az, el), r = outer(az, el); exit.push([d[0] * r, d[1] * r, d[2] * r]); }
