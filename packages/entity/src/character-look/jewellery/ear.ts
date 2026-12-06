@@ -245,13 +245,10 @@ function postParts(thick: number, gauge: number, frontZ: number): Part[] {
 
 /** The hoop's centre line in item space (ring in the y-z plane, its top wire along z through the hole). Rc: centre-line radius. */
 export function hoopPath(Rc: number, gap = 0.04, n = 56): V3[] {
-  // from the top (theta 0) round to just short of it again, the clicker's gap at the bottom
+  // the opening is where a real hinged or clicker hoop opens: at the piercing (the top, theta 0), hidden in the lobe's channel,
+  // so the ring below the lobe is unbroken. The wire runs from just past the top round the bottom to just short of it again.
   const out: V3[] = [];
-  const a0 = Math.PI - (Math.PI - gap), a1 = Math.PI * 2 - gap;
-  void a0;
-  // start below-front of the gap, pass over the top: angles measured from the top, going round
-  for (let i = 0; i <= n; i++) { const th = gap + (i / n) * (Math.PI * 2 - 2 * gap) - Math.PI; /* -pi+gap .. pi-gap through 0 at the top */ out.push([0, -Rc + Rc * Math.cos(th), Rc * Math.sin(th)]); }
-  void a1;
+  for (let i = 0; i <= n; i++) { const th = gap + (i / n) * (Math.PI * 2 - 2 * gap); out.push([0, -Rc + Rc * Math.cos(th), Rc * Math.sin(th)]); }
   return out;
 }
 
@@ -306,9 +303,6 @@ export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: read
         }
       } else {
         append(m, tube(hoopPath(Rc, 0.035, 64), g / 2, g > 0.0014 ? 10 : 8, { caps: true, up: [1, 0, 0] }));
-        // the clicker: a short collar over the join, at the bottom
-        const jc: V3 = [0, -2 * Rc + Rc * (1 - Math.cos(0.1)) * 0 + 0.0, 0];
-        void jc;
         parts.push(part("metal", m));
         if (spec.stone) {
           // one bead / stone slid on the wire at the bottom
@@ -426,7 +420,7 @@ const TILT_MAX = 0.26;
 /** Where along the ring (rad from the hole) the wire has left the tissue: the half thickness of the lobe plus the wire and a margin. */
 export const channelAngle = (spec: EarringSpec, thick: number): number => Math.min(1.2, (thick / 2 + spec.gauge + 0.0008) / (spec.size / 2 + spec.gauge / 2));
 
-export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0], thick = 0.004): HoopState {
+export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0], thick = 0.004, o: { gap?: number; near?: HoopState } = {}): HoopState {
   const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2, th0 = channelAngle(spec, thick);
   const gl: V3 = [dot(gravity, f.x), dot(gravity, f.y), dot(gravity, f.z)];   // gravity in item space
   const nth = Math.max(24, Math.min(120, Math.ceil((Math.PI * 2 * Rc) / 0.0015)));   // (a sample every 1.5 mm of wire)
@@ -444,15 +438,24 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
   };
   const energy = (phi: number, tilt: readonly [number, number]) => { const c = hoopPoint(Rc, Math.PI, phi, tilt); return -(c[0] * gl[0] + c[1] * gl[1] + c[2] * gl[2]); };
   let best: HoopState | null = null, bestE = Infinity;
-  const tol = -0.0002;
+  const tol = o.gap ?? -0.0002;   // (gap: the clearance the piece rests at against what pushes it)
   const tryAt = (phi: number, t0: number, t1: number) => {
     const tilt: [number, number] = [t0, t1], m = clear(phi, tilt, tol);
     if (m < tol) return;
     const e = energy(phi, tilt) + 0.0006 * (Math.abs(t0) + Math.abs(t1));   // (a hoop sits straight in its channel unless pushed)
     if (e < bestE - 1e-9) { bestE = e; best = { phi, tilt, valid: true, margin: m }; }
   };
+  if (o.near) {
+    // warm start: the neighbourhood of the pose it is in (a hoop pushed by a collar lies against it, it does not jump)
+    const n0 = o.near;
+    for (let k = -10; k <= 10; k++) for (const d0 of [0, -0.065, 0.065]) for (const d1 of [0, -0.065, 0.065]) {
+      const a = n0.phi + k * 0.05, t0 = Math.max(-TILT_MAX, Math.min(TILT_MAX, n0.tilt[0] + d0)), t1 = Math.max(-TILT_MAX, Math.min(TILT_MAX, n0.tilt[1] + d1));
+      if (a >= -1.45 && a <= 1.45) tryAt(a, t0, t1);
+    }
+    if (!best) return { phi: n0.phi, tilt: n0.tilt, valid: false, margin: -Infinity };
+  }
   // straight in the channel first; only if that has no clear pose do the tilts open up
-  for (let a = -1.45; a <= 1.451; a += 0.05) tryAt(a, 0, 0);
+  if (!best) for (let a = -1.45; a <= 1.451; a += 0.05) tryAt(a, 0, 0);
   if (!best) for (let a = -1.45; a <= 1.451; a += 0.05) for (const t0 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) for (const t1 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) if (t0 !== 0 || t1 !== 0) tryAt(a, t0, t1);
   if (!best) {
     // nothing clear: take the least-penetrating pose and report it invalid (diagnose reports it)
@@ -471,7 +474,10 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
 export class HoopSim {
   phi: number; vel = 0;
   lo = -1.5; hi = 1.5;
-  constructor(readonly spec: EarringSpec, readonly frame: Frame, readonly rest: HoopState, private shell: EarShell, private thick = 0.004) { this.phi = rest.phi; this.limits(); }
+  /** gravity (unit, head space) as last felt: where a hoop pushed off its hang pose goes */
+  gravity: V3 = [0, -1, 0];
+  private stuck = false;
+  constructor(readonly spec: EarringSpec, readonly frame: Frame, public rest: HoopState, private shell: EarShell, private thick = 0.004) { this.phi = rest.phi; this.limits(); }
   private get Rc() { return this.spec.size / 2 + this.spec.gauge / 2; }
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
   /** The wire's clearance of the outer shell at a swing (m), the piece inside its channel excepted. */
@@ -483,7 +489,7 @@ export class HoopSim {
     return m;
   }
   /** Is the current swing clear of the shell as it is now (a coarse 6 mm check: the shell can move between limit solves)? */
-  stillClear(): boolean { return this.marginAt(this.phi, 0.006) >= -0.0004; }
+  stillClear(): boolean { return this.stuck || this.marginAt(this.phi, 0.006) >= -0.0004; }
   limits(): void {
     const margin = (phi: number): number => this.marginAt(phi);
     const ok = (phi: number) => margin(phi) >= -0.0002;
@@ -491,15 +497,20 @@ export class HoopSim {
     // or, with none clear, the least-penetrating one (a long hoop over a stand collar rests on it)
     let c = this.rest.phi;
     if (!ok(c)) {
-      let found: number | null = null;
-      for (let d = 0.03; d <= 3.0 && found === null; d += 0.03) { if (c + d <= 1.5 && ok(c + d)) found = c + d; else if (c - d >= -1.5 && ok(c - d)) found = c - d; }
-      if (found === null) {
+      // the shell moved onto the pose (the head turned and the collar rose): the hoop is pushed off it. It comes to rest against
+      // the collider at the lowest pose that clears it, 0.5 mm off (swing about the hole and the channel's tilts), starting from
+      // where it is; failing that at any clear pose, failing that the least-penetrating swing
+      const solve = (o: { gap?: number; near?: HoopState }) => solveHoop(this.spec, this.frame, this.shell, this.gravity, this.thick, o);
+      let h = solve({ near: this.rest, gap: 0.0005 });
+      if (!h.valid) h = solve({ near: this.rest });
+      if (!h.valid) h = solve({});
+      if (h.valid) { this.rest = h; this.phi = h.phi; this.vel = 0; c = h.phi; }
+      else {
         let bm = -Infinity, bp = c;
         for (let a = -1.5; a <= 1.501; a += 0.03) { const m = margin(a); if (m > bm) { bm = m; bp = a; } }
-        this.lo = this.hi = this.phi = bp;
+        this.lo = this.hi = this.phi = bp; this.stuck = true;
         return;
       }
-      c = found;
     }
     let lo = c, hi = c;
     while (lo > -1.5 && ok(lo - 0.03)) lo -= 0.03;
@@ -508,7 +519,7 @@ export class HoopSim {
     this.phi = Math.min(this.hi, Math.max(this.lo, this.phi));
     if (!ok(this.phi)) this.phi = c;
   }
-  setShell(s: EarShell): void { this.shell = s; this.limits(); }
+  setShell(s: EarShell): void { this.shell = s; this.stuck = false; this.limits(); }
   /** gHead: gravity minus the head's acceleration, in head space (m/s^2). */
   step(dt: number, gHead: V3, damping = 0.9): void {
     const f = this.frame, gl: V3 = [dot(gHead, f.x), dot(gHead, f.y), dot(gHead, f.z)], Rc = this.Rc;
