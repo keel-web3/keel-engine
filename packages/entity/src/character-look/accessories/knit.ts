@@ -49,16 +49,18 @@ varying vec4 vKnit;
 uniform vec4 uKnitA;   // kind, amplitude (m), sheen, fuzz
 uniform vec4 uKnitB;   // heather, seed, groove darkening, fur strands per metre
 float kHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uKnitB.y) * 43758.5453); }
+float gVF = 1.0;   // the V stitch fades out when a stitch row is under ~4 px (it would shimmer)
 // relief 0..1 of one column set: W rib periods round, s stitch rows
 float kCol(float x, float s) {
   float fx = x - floor(x);
   float c = 0.5 + 0.5 * cos(6.2831853 * (fx - 0.5));
   float kind = uKnitA.x;
   if (kind < 0.5) {            // 1x1 rib: knit columns stand proud as stacked V chevrons, purl columns sit recessed in shadow
-    float ridge = smoothstep(0.30, 0.78, c);                    // purl groove wide and flat-bottomed
+    float wj = kHash(vec2(floor(x), 7.0)) - 0.5;                 // each wale its own width
+    float ridge = smoothstep(0.30 + 0.10 * wj, 0.78 + 0.06 * wj, c);                    // purl groove wide and flat-bottomed
     float q = s + 2.2 * abs(fx - 0.5);   // the V: two slanted half-loops per stitch, meeting at the column centre
     float v = 0.5 + 0.5 * cos(6.2831853 * q);
-    return ridge * (0.55 + 0.45 * pow(max(v, 0.0), 1.6)) * (0.9 + 0.1 * c);       // column relief ~5x the course relief
+    return ridge * mix(1.0, 0.55 + 0.45 * pow(max(v, 0.0), 1.6), gVF) * (0.9 + 0.1 * c);       // column relief ~5x the course relief
   } else if (kind < 1.5) {     // stockinette: every column a row of Vs, courses still faint
     float q = s + 1.1 * abs(fx - 0.5);
     float tri = abs(fract(q) - 0.5) * 2.0;
@@ -95,6 +97,7 @@ float knitH(vec4 k) {
   float knitFade = 0.0;
 #ifdef KNIT
   if (uKnitA.x < 2.5) {
+    gVF = 1.0 - smoothstep(0.22, 0.55, fwidth(vKnit.z));
     float kh = knitH(vKnit);
     float az0 = atan(vKnit.y, vKnit.x), Wf = max(uKnitB.w, 8.0);
     float foot = max(max(fwidth(vKnit.z), fwidth(az0 * 0.15915494 * Wf)), 1e-4);   // stitch rows / rib periods per pixel
@@ -113,7 +116,8 @@ float knitH(vec4 k) {
     float slub = kHash(vec2(colI, sc));
     float heat = kHash(vec2(colI * 0.37 + 11.0, floor(vKnit.z * 0.25)));
     float colV = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf), 3.0));
-    alb *= g * (1.0 + 0.10 * (slub - 0.5) + 0.08 * (colV - 0.5)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
+    float fib = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf * 5.0), floor(vKnit.z * 4.0)));   // fibre-scale breakup
+    alb *= g * (1.0 + 0.10 * (slub - 0.5) + 0.12 * (colV - 0.5) + 0.12 * (fib - 0.5) * (0.5 + 0.5 * knitFade)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
   }
 #endif
 `,
@@ -121,11 +125,11 @@ float knitH(vec4 k) {
 #ifdef KNIT
   if (uKnitA.x < 2.5) {
     // a fibre sheen: broad, soft, low specular, strongest where the fibres lie across the light (grazing and half-vector)
-    float sh = pow(clamp(1.0 - NdV, 0.0, 1.0), 2.0) * clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+    float sh = min(pow(clamp(1.0 - NdV, 0.0, 1.0), 2.0), 0.55) * clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
     col += mix(vec3(1.0), alb * 5.0, 0.6) * uKeyColor * sh * uKnitA.z * 0.22;
     col += mix(vec3(1.0), alb * 5.0, 0.5) * uKeyColor * pow(clamp(dot(N, H), 0.0, 1.0), 6.0) * clamp(dot(N, L), 0.0, 1.0) * uKnitA.z * 0.05;
     // fuzz: loose fibres standing off the surface lift the silhouette
-    float fz = pow(clamp(1.0 - NdV, 0.0, 1.0), 2.5) * (0.6 + 0.8 * kHash(vec2(floor(vKnit.z * 3.0), floor(atan(vKnit.y, vKnit.x) * 60.0))));
+    float fz = min(pow(clamp(1.0 - NdV, 0.0, 1.0), 2.5), 0.4) * (0.6 + 0.8 * kHash(vec2(floor(vKnit.z * 3.0), floor(atan(vKnit.y, vKnit.x) * 60.0))));
     col += (alb * 3.0 + vec3(0.02)) * (uKeyColor * 0.4 + ambientAt(N)) * fz * uKnitA.w * 0.5;
   }
 #endif
@@ -138,10 +142,10 @@ float knitH(vec4 k) {
     vec3 cell = vObj * uKnitB.w;
     vec3 ci = floor(cell), cf = fract(cell) - 0.5;
     float rnd = kHash(ci.xy + ci.z * 17.0);
-    float len = 0.35 + 0.65 * rnd;                       // each strand has its own length
+    float len = 0.55 + 0.45 * rnd;                       // each strand has its own length
     float rad = length(cf) * 1.7;
-    if (sf > len || rad > (1.0 - sf / max(len, 0.05)) * 0.95 + 0.12) discard;
-    alb *= mix(0.45, 1.0, sf) * (0.9 + 0.2 * kHash(ci.yz));
+    if (sf > len || rad > (1.0 - 0.6 * sf / max(len, 0.05)) + 0.2) discard;
+    alb *= mix(0.30, 1.05, pow(sf, 0.8)) * (0.85 + 0.3 * kHash(ci.yz));
   }
 #endif
 `,
