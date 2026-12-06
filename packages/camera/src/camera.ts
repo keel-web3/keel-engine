@@ -198,11 +198,17 @@ export function nearPlaneRadius(near: number, fov: number, aspect: number): numb
  * World geometry may change between steps. A reset starts directly at the next safe distance. */
 export function createInspectionArm(recover = 8) {
   const state: Arm = { arm: null, armVel: 0 };
+  let recovering = false;
   return {
-    reset() { state.arm = null; state.armVel = 0; },
+    reset() { state.arm = null; state.armVel = 0; recovering = false; },
     step(world: CameraWorld, pivot: Vec3Like, requested: Vec3Like, radius: number, dt: number) {
       const hit = sphereCast(world, pivot, requested, radius);
-      return along(pivot, requested, armTo(state, hit, clamp(dt, 0, 0.05), recover));
+      const full = len(sub(requested, pivot));
+      if (hit < full - 1e-4) recovering = true;
+      if (!recovering) { state.arm = full; state.armVel = 0; return copy3(requested); }
+      const distance = armTo(state, hit, clamp(dt, 0, 0.05), recover);
+      if (full - distance < 1e-4) recovering = false;
+      return along(pivot, requested, distance);
     },
   };
 }
