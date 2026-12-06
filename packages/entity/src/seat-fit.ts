@@ -141,13 +141,42 @@ export function pelvisFlat(hpoint: V3, k = 1, pelvis: SeatedPelvis = REFERENCE_P
 }
 
 /** The ischial tuberosities' bearing points (left, right) on the seat flat under an H-point, body scale k; `yaw`
- *  turns them about the vertical through the H-point (rad, + toward +x from +z). */
-export function ischia(hpoint: V3, k = 1, pelvis: SeatedPelvis = REFERENCE_PELVIS, yaw = 0): { left: V3; right: V3 } {
-  const y = pelvisFlat(hpoint, k, pelvis), back = k * pelvis.flatBack, half = k * pelvis.ischiumHalfWidth;
+ *  turns them about the vertical through the H-point (rad, + toward +x from +z); `roll` is the pelvis's posterior roll
+ *  (rad, pelvisRoll): the tuberosities turn about the hip axis, so their bearing comes forward under the joints, while
+ *  their height stays the flat (the H-point is invariant to pelvis attitude, as on the J826 manikin: the tuberosity's
+ *  curvature takes up the roll). */
+export function ischia(hpoint: V3, k = 1, pelvis: SeatedPelvis = REFERENCE_PELVIS, yaw = 0, roll = 0): { left: V3; right: V3 } {
+  const y = pelvisFlat(hpoint, k, pelvis), half = k * pelvis.ischiumHalfWidth;
+  const back = k * (pelvis.flatBack * Math.cos(roll) - pelvis.seat * Math.sin(roll));
   const c = Math.cos(yaw), s = Math.sin(yaw);
   // local: x across (+ left), z forward; the tuberosities sit `back` behind the joints
   const at = (x: number): V3 => [hpoint[0] + c * x - s * back, y, hpoint[2] - s * x - c * back];
   return { left: at(half), right: at(-half) };
+}
+
+/** The neutral pelvis axis (sit bones -> hip joints) ahead of vertical (rad): atan2(flatBack, seat), 41.0 deg for the
+ *  reference pelvis. */
+export function pelvisSag0(pelvis: SeatedPelvis = REFERENCE_PELVIS): number {
+  return Math.atan2(pelvis.flatBack, pelvis.seat);
+}
+/** The most the seated pelvis axis may lead the trunk (rad; seated lumbar flexion, body-diagnostics seated:lumbar is
+ *  amber over 50 deg, red over 60). */
+export const SEATED_LUMBAR_MAX = 35 * Math.PI / 180;
+/** [pelvis law] The seated pelvis's posterior roll (rad, >= 0) for a trunk reclined `recline` rad back from vertical
+ *  (+ reclined): a reclined sitter rolls the pelvis back until its axis leads the trunk by at most SEATED_LUMBAR_MAX.
+ *  The H-point and the flat do not move (pelvisFlat ignores it); the pelvis frame (pelvisAxes) and the ischia do. */
+export function pelvisRoll(recline: number, pelvis: SeatedPelvis = REFERENCE_PELVIS): number {
+  return Math.max(0, pelvisSag0(pelvis) + recline - SEATED_LUMBAR_MAX);
+}
+/** [pelvis law] The seated pelvis frame [x, y, z] (unit axes; host space with y up): x across the hips (left -
+ *  right), y the world's up made square to x and rolled back by `roll` about x (forward = x cross up, so a positive
+ *  roll takes the pelvis's top backward), z = x cross y. The roll is pelvisRoll(recline); 0 is the neutral pelvis. */
+export function pelvisAxes(leftHip: V3, rightHip: V3, roll = 0): [V3, V3, V3] {
+  const x = unit3(sub(leftHip, rightHip));
+  const y0 = unit3(sub([0, 1, 0], scl(x, x[1])));
+  const f = cross(x, y0);   // forward (+z for a level, unyawed pelvis)
+  const y = unit3(add(scl(y0, Math.cos(roll)), scl(f, -Math.sin(roll))));
+  return [x, y, cross(x, y)];
 }
 
 /** The H-point (hip-joint centre) from the two femur heads. */
@@ -204,6 +233,7 @@ export interface FitLeg { readonly hip: V3; readonly knee: V3; readonly ankle: V
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const scl = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+const unit3 = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sq = (x: number) => x * x;
 const len = (a: V3) => dhypot(a[0], a[1], a[2]);
