@@ -103,7 +103,7 @@ export function buildDetails(last: Last, d: Design, up: UpperInfo, mb: MeshBuild
     const strapped = cl === "strap" || cl === "buckle";
     const lacing = sneaker(last, d, up, mb, !strapped);
     // a webbing pull loop at the back of a high collar
-    if (prog === "hightop" || prog === "combat") pullTab(last, d, mb, 0, 0.013, 0.014, 0.0058, 0.0024);
+    if (prog === "hightop" || prog === "combat") pullTab(last, d, mb, 0, 0.013, 0.008, 0.0058, 0.0024);
     if (strapped) buildClosure(last, d, mb, lacing.tongueOff, lacing.eyes);
     return;
   } else if (prog === "chelsea") chelsea(last, d, mb);
