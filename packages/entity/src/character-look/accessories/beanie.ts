@@ -142,7 +142,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const edgeMemo = new Map<number, number>();
   const edgeEl = (az: number) => { const k = Math.round(az * 1e6); let v = edgeMemo.get(k); if (v === undefined) { v = elAtHeight(head, az, edgeY(spec, head, az)); edgeMemo.set(k, v); } return v; };
   const inner = (az: number, el: number) => shellInner(az, el, cf);
-  const T0 = hasCuff ? 3.1 * K : jersey ? K * 2.4 : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
+  const T0 = hasCuff ? 2.8 * K : jersey ? K * 2.4 : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
   // ---- knit relief: ribs (knit columns / purl grooves) decreasing toward the crown, the stitch V inside each knit column
   const stitchH = spec.pitch * (jersey ? 1.0 : 0.5);
   const amp = jersey ? 0.0007 : spec.knit === "chunky-rib" || spec.kind === "fisherman" ? 0.0034 : 0.0020;
@@ -179,7 +179,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
     const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.72 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
-    const tuck = hasCuff ? 0.62 + 0.38 * smooth(0, 0.014, s) : 1;   // the hem tucks toward the head (the lowest 14 mm of the cuff thins), so the cuff does not flare into a pillbox
+    const tuck = hasCuff ? 0.55 + 0.45 * smooth(0, 0.016, s) : 1;   // the hem tucks toward the head (the lowest 14 mm of the cuff thins), so the cuff does not flare into a pillbox
     const thick = K + (T0 - K) * step * tuck + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0018) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
@@ -188,7 +188,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     const gather = -0.0003 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2)) ;
     const seam = jersey ? -0.0006 * Math.exp(-(((az - Math.PI + (az < 0 ? Math.PI * 2 : 0)) * Rm(az) / 0.0016) ** 2)) : 0;
     const r = inner(az, el) + thick + ease + GEOM_RIB * amp * rel * fade + (spec.slouch > 0 ? 0 : gather * (jersey ? 1.6 : 1)) + seam;
-    aoBody.push(clamp(0.92 + 0.08 * rel, 0.3, 1)); knBody.push(Math.cos(az), Math.sin(az), s / stitchH, Wt(el));
+    aoBody.push(clamp((0.92 + 0.08 * rel) * (0.7 + 0.3 * smooth(0, 0.014, s)), 0.3, 1)); knBody.push(Math.cos(az), Math.sin(az), s / stitchH, Wt(el));
     const d = dirOf(az, el);
     return [d[0] * r, d[1] * r, d[2] * r];
   };
@@ -206,7 +206,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const rollN = lod === "hero" ? 10 : 5;
   const roll = surfaceGrid(rollN, NA, (u, v) => {
     const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), R0 = inner(az, e0), th = u * Math.PI;
-    const T0e = hasCuff ? K + (T0 - K) * 0.62 : T0, off = T0e / 2 + (T0e / 2) * Math.cos(th), down = (T0e / 2) * Math.sin(th) * 0.9;
+    const T0e = hasCuff ? K + (T0 - K) * 0.55 : T0, off = T0e / 2 + (T0e / 2) * Math.cos(th), down = (T0e / 2) * Math.sin(th) * 0.9;
     const el = e0 - down / R0, r = R0 + off, d = dirOf(az, el);
     if (u === 0) { const j = Math.round(v * NA) % NA; aoRoll.push(aoBody[j]!); knRoll.push(knBody[j * 4]!, knBody[j * 4 + 1]!, knBody[j * 4 + 2]!, knBody[j * 4 + 3]!); return [body.pos[j * 3]!, body.pos[j * 3 + 1]!, body.pos[j * 3 + 2]!]; }   // the roll starts on the body's own first ring: one surface
     aoRoll.push(0.8 - 0.25 * Math.sin(th) * (u > 0.5 ? 1 : 0)); knRoll.push(Math.cos(az), Math.sin(az), (-th * T0 * 0.5) / stitchH, Wt(e0));
