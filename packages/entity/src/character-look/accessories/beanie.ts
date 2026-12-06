@@ -16,8 +16,8 @@ export const BEANIE_KINDS = ["cuffed", "watch", "slouch", "fisherman", "pom"] as
 export type BeanieKind = (typeof BEANIE_KINDS)[number];
 export type BeanieKnit = "rib" | "chunky-rib" | "jersey";
 export const BEANIE_COLOURS: Readonly<Record<string, V3>> = {
-  black: [0.014, 0.014, 0.016], charcoal: [0.05, 0.052, 0.058], "grey-marl": [0.2, 0.2, 0.21], cream: [0.68, 0.62, 0.5], navy: [0.01, 0.022, 0.07],
-  burgundy: [0.13, 0.012, 0.03], forest: [0.012, 0.07, 0.035], mustard: [0.55, 0.32, 0.03], pink: [0.7, 0.22, 0.36], cobalt: [0.02, 0.07, 0.4], rust: [0.3, 0.07, 0.02],
+  black: [0.03, 0.03, 0.034], charcoal: [0.1, 0.104, 0.114], "grey-marl": [0.24, 0.24, 0.25], cream: [0.68, 0.62, 0.5], navy: [0.025, 0.05, 0.14],
+  burgundy: [0.2, 0.02, 0.05], forest: [0.025, 0.14, 0.07], mustard: [0.55, 0.32, 0.03], pink: [0.7, 0.22, 0.36], cobalt: [0.02, 0.07, 0.4], rust: [0.3, 0.07, 0.02],
 };
 export interface BeanieSpec {
   readonly kind: BeanieKind; readonly knit: BeanieKnit; readonly colour: string;
@@ -84,7 +84,7 @@ export type BeanieBuild = AccessoryBuild<BeanieSpec> & { readonly info: BeanieIn
  *  above the ear tops at the sides, and only slightly lower at the nape (S: product photos, knit pattern sizing pages). */
 function edgeY(s: BeanieSpec, h: HeadModel, az: number): number {
   const L = h.lm, fish = s.kind === "fisherman", cov = s.ears === "covered";
-  const front = L.brow + (fish ? 0.022 : 0.013) + s.lift;
+  const front = L.brow + (fish ? 0.03 : 0.021) + s.lift;
   const side = fish ? L.earTop + 0.014 + s.lift : cov ? Math.min(front, L.earTop - 0.006) + s.lift : Math.max(front, L.earTop + 0.004) + s.lift;
   const back = front - (fish ? 0.012 : cov ? 0.02 : 0.012);
   const t = Math.abs(((az + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) / Math.PI;
@@ -133,10 +133,10 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const edgeMemo = new Map<number, number>();
   const edgeEl = (az: number) => { const k = Math.round(az * 1e6); let v = edgeMemo.get(k); if (v === undefined) { v = elAtHeight(head, az, edgeY(spec, head, az)); edgeMemo.set(k, v); } return v; };
   const inner = (az: number, el: number) => shellInner(az, el, cf);
-  const T0 = hasCuff ? 2 * K : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
+  const T0 = hasCuff ? 2.5 * K : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
   // ---- knit relief: ribs (knit columns / purl grooves) decreasing toward the crown, the stitch V inside each knit column
   const stitchH = spec.pitch * (jersey ? 1.0 : 0.62);
-  const amp = jersey ? 0.0009 : spec.knit === "chunky-rib" ? 0.0019 : 0.0011;
+  const amp = jersey ? 0.0013 : spec.knit === "chunky-rib" ? 0.0019 : 0.0011;
   const column = (az: number, W: number, s: number): number => {
     const x = ((az + Math.PI) / (Math.PI * 2)) * W, fx = x - Math.floor(x);
     const c = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (fx - 0.5));
@@ -254,14 +254,14 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const parts: Part[] = [knit];
   if (spec.pom > 0) {
     // a fluffy pom: a sphere with fibre-scale displacement, darker toward its core, sitting on the crown
-    const seg = lod === "hero" ? 36 : 16, fuzz = sphere([0, 0, 0], spec.pom, seg, 1), aoP: number[] = [];
+    const seg = lod === "hero" ? 36 : 16, fuzz = sphere([0, 0, 0], spec.pom * 1.15, seg, 1), aoP: number[] = [];
     for (let i = 0; i < fuzz.pos.length; i += 3) {
       const x = fuzz.pos[i]!, y = fuzz.pos[i + 1]!, z = fuzz.pos[i + 2]!, n1 = hash2(Math.round(x * 2200), Math.round(y * 1900) + Math.round(z * 2100)), n2 = hash2(Math.round(x * 420), Math.round(z * 420) + Math.round(y * 380)), n3 = hash2(Math.round(x * 110), Math.round(y * 110) + Math.round(z * 90));
       const k = 1 + (n1 - 0.5) * 0.09 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1;
       fuzz.pos[i] = x * k; fuzz.pos[i + 1] = y * k; fuzz.pos[i + 2] = z * k; aoP.push(clamp(0.5 + 1.1 * (k - 0.88), 0.35, 1));
     }
     recomputeNormals(fuzz);
-    const c = add(tip, scl(tipDir, spec.pom * 0.62));
+    const c = add(tip, scl(tipDir, spec.pom * 0.9));
     for (let i = 0; i < fuzz.pos.length; i += 3) { fuzz.pos[i]! += c[0]; fuzz.pos[i + 1]! += c[1]; fuzz.pos[i + 2]! += c[2]; }
     parts.push(Object.assign(part("fabric", fuzz, colour), { ao: aoP }) as KnitPart);
   }
