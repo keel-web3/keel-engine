@@ -73,11 +73,12 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
   // chips: worn off at the free edge first, and a few flakes
   // (the edge wears in a ragged band whose depth grows with chip; a flake or two off the body only when badly chipped)
   // (a chip is a few smooth scallops, not a torn sawtooth: low-frequency noise only on the edge line)
-  float chipN = vn3(p * 1400.0) * 0.7 + vn3(p * 4200.0) * 0.3;
-  float edgeN = vn3(p * 600.0);   // (one low octave: smooth scallops, no aliased break points at 128 px)
-  float edge = 1.0 - uNailLook.w * 0.3 + (edgeN - 0.5) * 0.3;   // (patchy wear along the tip: deeper in a scallop or two, intact between)
-  // (a soft worn edge line, not a hard sticker cut: the lacquer thins over ~2% of the plate)
-  float chipped = uNailLook.w > 0.0 ? max(smoothstep(edge - 0.04, edge + 0.04, u), smoothstep(chipN - 0.03, chipN + 0.03, uNailLook.w * 0.22 - 0.06)) : 0.0;
+  float chipN = vn3(p * 1400.0);   // (flakes: one octave; a finer one aliased into dark single-pixel notches)
+  // (two low octaves on the edge line: irregular scallops of different depths, never a regular row)
+  float edgeN = vn3(p * 600.0) * 0.65 + vn3(p * 1700.0 + 3.1) * 0.35;
+  float edge = 1.0 - uNailLook.w * 0.3 + (edgeN - 0.5) * 0.38;   // (patchy wear along the tip: deeper in a scallop or two, intact between)
+  // (a soft worn edge, not a hard sticker cut: the lacquer thins out over ~7% of the plate)
+  float chipped = uNailLook.w > 0.0 ? max(smoothstep(edge - 0.07, edge + 0.07, u), smoothstep(chipN - 0.04, chipN + 0.04, uNailLook.w * 0.22 - 0.06)) : 0.0;
   float lac = kind < 0.5 ? 0.0 : (kind < 1.5 ? 0.15 : 1.0);
   lac *= 1.0 - chipped;
   // (the polish starts just past the cuticle: a hairline of bare plate, the lunula's edge, shows under it)
@@ -90,9 +91,9 @@ vec3 lookPolish(vec3 natural, float u, float free, vec3 p, out vec3 pol) {
   }
   vec3 a = mix(bed, c, lac);
   // (where it chipped, the plate under the lacquer: a dulled, stained ivory, not a bright notch)
-  a = mix(a, bed * vec3(0.78, 0.70, 0.64), chipped * smoothstep(0.35, 0.85, free) * step(1.5, kind));   // (a warm, plate-coloured worn tip)
+  a = mix(a, mix(bed * vec3(0.78, 0.70, 0.64), c, 0.22), chipped * smoothstep(0.35, 0.85, free) * step(1.5, kind));   // (a warm worn tip, lacquer ground into it: no pale strip)
   // (a worn chip keeps a stain of the lacquer in the plate's grain: dark polish leaves a dull, darkened plate, not a bright rim)
-  a = mix(a, mix(a, c, 0.15) * 0.92, chipped * step(1.5, kind) * step(kind, 5.5));
+  a = mix(a, mix(a, c, 0.3) * 0.94, chipped * step(1.5, kind) * step(kind, 5.5));
   // glitter: sparse flakes in their own colour, each catching the light at its own angle
   float gl = 0.0;
   if (uNailLook.z > 0.0) {
