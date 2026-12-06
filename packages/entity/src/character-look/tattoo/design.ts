@@ -29,7 +29,7 @@ export type Motif = (typeof MOTIFS)[TattooStyle][number];
 
 /** Each style's physical size band (mm, the design's larger side), default line weight (mm) and palettes. */
 export const STYLE_BANDS: Readonly<Record<TattooStyle, { readonly size: readonly [number, number]; readonly line: readonly [number, number]; readonly palettes: readonly PaletteName[]; readonly wrapMotifs?: readonly string[] }>> = {
-  traditional: { size: [45, 170], line: [1.3, 1.7], palettes: ["traditional", "traditional-blue", "traditional-warm", "black-grey"] },
+  traditional: { size: [45, 170], line: [1.5, 2.0], palettes: ["traditional", "traditional-blue", "traditional-warm", "black-grey"] },
   fineline: { size: [20, 110], line: [0.3, 0.45], palettes: ["fine-black", "fine-black", "fine-red"] },
   script: { size: [35, 170], line: [0.35, 0.6], palettes: ["fine-black"] },
   blackwork: { size: [35, 220], line: [0.6, 1.0], palettes: ["black-only"], wrapMotifs: ["band"] },
@@ -65,6 +65,7 @@ const has = (c: Ctx, i: InkName) => c.inks.includes(i);
 const outline = (poly: readonly V2[], w: number, i: InkName = "black", closed = true): Prim => ({ k: "stroke", pts: poly, w, ink: i, closed });
 const fill = (polys: readonly (readonly V2[])[], i: InkName, o: Partial<Omit<FillPrim, "k" | "polys" | "ink">> = {}): FillPrim => ({ k: "fill", polys, ink: i, ...o });
 /** A soft shade from an edge: alpha a0 at d0 along dir, fading to a1 at d1. */
+const dot = (a: V2, b: V2): number => a[0] * b[0] + a[1] * b[1];
 const shade = (dir: V2, d0: number, d1: number, a0: number, a1: number, stipple = 0): FillPrim["shade"] => ({ dir: norm(dir), d0, d1, a0, a1, stipple });
 
 // ---------------------------------------------------------------- shared shapes (unit space)
@@ -156,7 +157,7 @@ function tradRose(c: Ctx): Prim[] {
 function tradDagger(c: Ctx): Prim[] {
   const out: Prim[] = [], lw = c.lw;
   const blade: V2[] = [[-6, 18], [6, 18], [5, -58], [0, -78], [-5, -58]];
-  out.push(fill([blade], "skin"), fill([blade], "black", { alpha: 0.6, shade: shade([1, 0], -6, 6, 0.9, 0.05) }));
+  out.push(fill([blade], "skin"), fill([blade], "black", { alpha: 1, shade: shade([1, 0], 0, 1.2, 1, 0) }));
   out.push({ k: "stroke", pts: [[0, 16], [0, -72]], w: lw * 0.5, ink: "black" });
   out.push(outline(blade, lw));
   const guard: V2[] = [...bez([-22, 22], [-26, 30], [-18, 26], [-10, 22], 6), ...bez([10, 22], [18, 26], [26, 30], [22, 22], 6), ...bez([22, 22], [24, 14], [16, 16], [10, 18], 6), ...bez([-10, 18], [-16, 16], [-24, 14], [-22, 22], 6)];
@@ -215,10 +216,11 @@ function tradAnchor(c: Ctx): Prim[] {
   const ring = circle([0, 52], 8, 28), ringIn = circle([0, 52], 4.5, 20);
   const arm = (k: number): V2[] => { const o = bez([0, -40], [k * 22, -46], [k * 34, -34], [k * 38, -14], 12); return ribbon(o, taper(o.length, 7, 0.9, 0, 0)); };
   const fluke = (k: number): V2[] => [[k * 38, -2], [k * 46, -20], [k * 36, -16], [k * 30, -24]];
-  const steel = has(c, "grey") ? "grey" : "black";
+  const steel = "black";
   const parts = [ring, shank, stock, arm(-1), arm(1), fluke(-1), fluke(1)];
   for (const p of parts) out.push(fill([p], "skin"));
-  for (const p of parts) out.push(fill(p === ring ? [ring, ringIn] : [p], steel, { alpha: steel === "black" ? 0.55 : 1, shade: shade([1, 0], -6, 30, 1, 0.25) }));
+  // (solid black on the shadow side, a hard step to open skin on the lit side: traditional's whip-free shading)
+  for (const p of parts) out.push(fill(p === ring ? [ring, ringIn] : [p], steel, { alpha: 1, shade: shade([1, 0], -2, 2.5, 1, 0) }));
   out.push(fill([ringIn], "skin"));
   for (const p of [...parts, ringIn]) out.push(outline(p, lw));
   // a rope wound down the shank (in the palette's second ink)
@@ -235,7 +237,7 @@ function banner(c: Ctx, w: number, y: number, word: string): Prim[] {
   const tail = (k: number): V2[] => [[k * w / 2, y + h / 2 - 3], [k * (w / 2 + 16), y + h / 2 - 6], [k * (w / 2 + 9), y - 2], [k * (w / 2 + 16), y - h / 2 - 4], [k * w / 2, y - h / 2 - 1]];
   for (const k of [-1, 1]) out.push(fill([tail(k)], "skin"), fill([tail(k)], "black", { alpha: 0.5 }), outline(tail(k), lw));
   out.push(fill([body], "skin"), outline(body, lw));
-  const s = scriptWord(word, { xh: h * 0.42, thin: 0.45, swell: Math.max(0.9, lw), slant: 0.18, track: 0.05, ink: "black", jitter: 0 });
+  const s = scriptWord(word, { xh: h * 0.5, thin: 0.6, swell: Math.max(1.4, lw * 1.2), slant: 0.12, track: 0.02, ink: "black", jitter: 0 });
   const k = Math.min(1, (w * 0.8) / Math.max(1, s.width));
   out.push(...xf(s.prims, { s: k, t: [-s.width * k / 2, y - h * 0.22] }));
   return out;
@@ -303,15 +305,13 @@ function fineMoonPhases(c: Ctx): Prim[] {
   return out;
 }
 function fineLineWave(c: Ctx): Prim[] {
-  const r = c.r, out: Prim[] = [];
-  for (let k = 0; k < 3; k++) {
-    const pts: V2[] = [];
-    for (let i = 0; i <= 80; i++) { const x = -45 + i * 1.125; pts.push([x, k * 5 + 6 * Math.sin(x * 0.13 + k * 0.7 + r.f() * 0.05) * (1 - Math.abs(x) / 60)]); }
-    out.push({ k: "stroke", pts, w: c.lw, ink: ink(c, 0) });
-  }
-  const crest = spline([[-6, 8], [4, 22], [16, 24], [20, 16], [14, 12], [10, 16]], 10);
-  out.push({ k: "stroke", pts: crest, w: c.lw, ink: ink(c, 0) });
-  out.push(outline(circle([28, 26], 5, 30), c.lw, ink(c, 0)));
+  // one great wave: a crest that rises and curls over into a spiral, inner lines following its face, a small sun
+  const r = c.r, out: Prim[] = [], lw = c.lw;
+  const crest = spline([[-46, -10], [-26, -8], [-8, 0], [8, 16], [22, 26], [32, 22], [34, 12], [28, 8], [23, 12], [25, 16]], 10);
+  out.push({ k: "stroke", pts: crest, w: lw, ink: ink(c, 0) });
+  for (let k = 1; k <= 3; k++) { const f = spline([[-46 + k * 8, -10 - k * 3.5], [-24 + k * 5, -9 - k * 3], [-6 + k * 4, -2 - k * 3], [8 + k * 2, 10 - k * 4], [18, 18 - k * 5]], 8); out.push({ k: "stroke", pts: f, w: taper(f.length, lw, 0.3, 0, 0.5), ink: ink(c, 0) }); }
+  out.push({ k: "stroke", pts: [[-48, -24], [48, -24]], w: lw, ink: ink(c, 0) });
+  out.push(outline(circle([-24 + r.f() * 8, 22], 6, 32), lw, ink(c, 0)));
   return out;
 }
 function fineLineFlower(c: Ctx): Prim[] {
@@ -388,75 +388,106 @@ function blackBand(c: Ctx): Prim[] {
 }
 function blackMoon(c: Ctx): Prim[] {
   const out: Prim[] = [];
-  const outer = circle([0, 0], 40, 80), inner = circle([14, 8], 34, 80);
-  out.push(fill([outer, inner], "black"));
-  // a negative-space line through the crescent, and a few stars
-  out.push({ k: "stroke", pts: circle([0, 0], 33, 60, 2.0, 4.6), w: c.lw * 0.9, ink: "skin" });
-  for (let i = 0; i < 4; i++) out.push(fill([star([30 + c.r.f() * 16, -30 + i * 18], 4 + c.r.f() * 3, 1.3, 4, 0)], "black"));
+  const outer = circle([0, 0], 40, 96), inner = circle([15, 9], 34, 96);
+  // solid along the outer rim, stippled away toward the inner edge (dotwork fade), a fine negative line inside
+  out.push(fill([outer, inner], "black", { shade: shade([0.86, 0.5], -40, -4, 1, 0.3, 0.6) }));
+  out.push(fill([outer, inner], "black", { alpha: 1, shade: shade([0.86, 0.5], -40, -18, 1, 0.0) }));
+  out.push({ k: "stroke", pts: circle([0, 0], 36.5, 60, 2.15, 4.55), w: c.lw * 0.7, ink: "skin" });
+  for (let i = 0; i < 3; i++) { const p: V2 = [26 + c.r.f() * 14, -26 + i * 22]; out.push(fill([star(p, 4.5 + c.r.f() * 2.5, 1.1, 4, 0)], "black")); }
+  out.push({ k: "dots", pts: Array.from({ length: 7 }, (): V2 => [18 + c.r.f() * 30, -38 + c.r.f() * 76]), r: 0.7, ink: "black" });
   return out;
 }
 function blackMountains(c: Ctx): Prim[] {
+  // three ranges: the far one stippled grey, the middle solid with carved snow, the near one solid; a sun of solid black
+  // with negative rays, all inside a circle frame line
   const r = c.r, out: Prim[] = [];
-  const ridge: V2[] = [[-50, -20]];
-  let x = -50;
-  while (x < 50) { x += 8 + r.f() * 14; ridge.push([Math.min(50, x), -20 + 8 + r.f() * (x > -20 && x < 20 ? 34 : 20)]); }
-  ridge.push([50, -20]);
-  out.push(fill([ridge], "black"));
-  // snow lines in negative space, and a sun disc above
-  for (let i = 1; i < ridge.length - 1; i++) if (ridge[i]![1] > 8) out.push({ k: "stroke", pts: [ridge[i]!, add(ridge[i]!, [3, -8])], w: c.lw * 0.8, ink: "skin" });
-  out.push(outline(circle([r.f() * 30 - 15, 26], 10, 40), c.lw, "black"));
-  out.push(outline([[-55, -24], [55, -24]], c.lw, "black", false));
+  const range = (y0: number, hMax: number, step: number): V2[] => { const p: V2[] = [[-46, y0]]; let x = -46; while (x < 46) { x += step * (0.7 + r.f() * 0.6); const xc = Math.min(46, x), env = Math.cos((xc / 46) * Math.PI / 2); p.push([xc, y0 + hMax * env * (0.45 + r.f() * 0.55)]); } p.push([46, y0]); return p; };
+  out.push(fill([circle([12 - r.f() * 24, 22], 11, 48)], "black"));
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; out.push({ k: "stroke", pts: [polar(13, a), polar(17, a)].map((p): V2 => add(p, [0, 22])), w: c.lw * 0.8, ink: "black" }); }
+  const far = range(-6, 34, 14);
+  out.push(fill([[...far, [46, -30], [-46, -30]]], "black", { alpha: 1, shade: shade([0, 1], -30, 30, 0.9, 0.25, 0.75) }));
+  const mid = range(-16, 36, 18);
+  out.push(fill([[...mid, [46, -30], [-46, -30]]], "black"));
+  // snow caps: a notch of skin under each tall peak, cut from the solid
+  for (let i = 1; i < mid.length - 1; i++) if (mid[i]![1] > 4) { const pk = mid[i]!, l = mid[i - 1]!, rr = mid[i + 1]!, k = 0.28; const a = lerp2(pk, l, k), b = lerp2(pk, rr, k); out.push(fill([[add(pk, [0, -1.2]), add(a, [0, -0.8]), lerp2(a, b, 0.3), add(lerp2(a, b, 0.5), [0, -3]), lerp2(a, b, 0.7), add(b, [0, -0.8])]], "skin")); }
+  const near = range(-26, 14, 10);
+  out.push(fill([[...near, [46, -30], [-46, -30]]], "black"), fill([[[-46, -27], [46, -27], [46, -28.5], [-46, -28.5]]], "skin"));
+  out.push(outline(circle([0, 0], 50, 96), c.lw, "black"));
   return out;
 }
 function blackFiligree(c: Ctx): Prim[] {
+  // mirrored scrolls: each side a tapered C-scroll ending in a spiral, a smaller counter-scroll below, leaves on the
+  // stems; a pointed finial on the axis
   const r = c.r, out: Prim[] = [];
+  const spiral = (o: V2, k: number, R: number, a0: number, turns: number): V2[] => { const p: V2[] = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = a0 + k * t * turns * Math.PI * 2, rr = R * (1 - 0.82 * t); p.push(add(o, polar(rr, a))); } return p; };
+  const A = 0.9 + r.f() * 0.3;
   for (const k of [-1, 1]) {
-    const s = spline([[0, -40], [k * 14, -22], [k * 6, -4], [k * 20, 10], [k * 30, 2], [k * 26, -6], [k * 20, -2]], 10);
-    out.push(fill([ribbon(s, taper(s.length, 5, 0.1, 0.05, 0.7))], "black"));
-    const s2 = spline([[0, 0], [k * 10, 18], [k * 24, 26], [k * 32, 40], [k * 22, 44], [k * 18, 36]], 10);
-    out.push(fill([ribbon(s2, taper(s2.length, 4, 0.1, 0.05, 0.7))], "black"));
-    for (let i = 0; i < 3; i++) out.push(fill([lobe([k * (8 + i * 9), -10 + i * 16], Math.PI / 2 + k * (0.6 + r.f() * 0.4), 8, 2.6, 0.5, 0, 8)], "black"));
+    const s1 = [...bez([0, -44], [k * 6, -30], [k * 30, -26], [k * 32, -4], 18), ...spiral([k * 22, -4], -k, 10, k > 0 ? 0 : Math.PI, A).slice(1)];
+    out.push(fill([ribbon(s1, taper(s1.length, 4.6, 0.12, 0.05, 0.55))], "black"));
+    const s2 = [...bez([0, -8], [k * 4, 8], [k * 20, 16], [k * 24, 30], 14), ...spiral([k * 17, 30], k, 7, k > 0 ? 0 : Math.PI, A * 0.9).slice(1)];
+    out.push(fill([ribbon(s2, taper(s2.length, 3.6, 0.12, 0.05, 0.55))], "black"));
+    for (const [t, sz] of [[0.35, 7], [0.6, 6]] as const) { const p = s1[Math.floor(t * 18)]!; out.push(fill([lobe(p, k > 0 ? -0.2 : Math.PI + 0.2, sz, sz * 0.32, 0.55, -0.1, 8)], "black")); }
+    out.push({ k: "dots", pts: [[k * 34, 14], [k * 30, 20], [k * 8, 40]], r: [1.1, 0.8, 1.0], ink: "black" });
   }
-  out.push(fill([[[0, 48], [5, 30], [0, -46], [-5, 30]]], "black"));
+  out.push(fill([[[0, 52], [4.5, 36], [2, 10], [0, -50], [-2, 10], [-4.5, 36]]], "black"), fill([[[0, 44], [1.6, 36], [0, 22], [-1.6, 36]]], "skin"));
+  out.push(fill([circle([0, -50], 3.2, 20)], "black"));
   return out;
 }
-
 // ---------------------------------------------------------------- TRIBAL (Polynesian-inspired geometry; neo-tribal blades)
 
 function tribalBand(c: Ctx): Prim[] {
+  // a band of solid black (about two thirds black) carved with negative space, as tribal work is: spearhead teeth cut
+  // in from both edges (staggered half a unit), a flowing cut along the middle, and an eye of skin in each unit; the
+  // armband variant carves interlocking crescents instead of teeth
   const r = c.r, out: Prim[] = [], W = c.w, H = c.h;
-  const rows = 3 + Math.floor(r.f() * 2), rh = H / rows;
-  for (let k = 0; k < rows; k++) {
-    const y0 = H / 2 - k * rh, y1 = y0 - rh;
-    out.push(fill([[[-W / 2, y0], [W / 2, y0], [W / 2, y0 - rh * 0.1], [-W / 2, y0 - rh * 0.1]]], "black"));
-    const kind = (k + Math.floor(r.f() * 3)) % 4, n = Math.max(4, Math.round(W / (rh * (kind === 3 ? 1.6 : 0.9)))), u = W / n;
-    for (let i = 0; i < n; i++) {
-      const x = -W / 2 + i * u, ya = y0 - rh * 0.16, yb = y1 + rh * 0.06;
-      if (kind === 0) out.push(fill([[[x, ya], [x + u, ya], [x + u / 2, yb]]], "black"));                                  // teeth
-      else if (kind === 1) out.push(fill([[[x, yb], [x + u / 2, ya], [x + u, yb], [x + u * 0.78, yb], [x + u / 2, ya - (ya - yb) * 0.45], [x + u * 0.22, yb]]], "black"));   // chevrons
-      else if (kind === 2) { const s = bez([x, (ya + yb) / 2], [x + u * 0.3, ya], [x + u * 0.7, yb], [x + u, (ya + yb) / 2], 10); out.push(fill([ribbon(s, s.map(() => rh * 0.22))], "black")); }   // wave
-      else { out.push(fill([[[x + u * 0.1, ya], [x + u * 0.9, ya], [x + u * 0.9, yb], [x + u * 0.1, yb]], [[x + u * 0.3, ya - (ya - yb) * 0.25], [x + u * 0.7, ya - (ya - yb) * 0.25], [x + u * 0.7, yb + (ya - yb) * 0.25], [x + u * 0.3, yb + (ya - yb) * 0.25]]], "black")); }   // lattice
+  const n = Math.max(5, Math.round(W / (H * (0.62 + r.f() * 0.25)))), u = W / n, rim = H * 0.09;
+  out.push(fill([[[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]]], "black"));
+  const arm = c.spec.motif === "armband";
+  for (let i = 0; i < n; i++) {
+    const x = -W / 2 + i * u;
+    if (!arm) {
+      const top: V2[] = [[x + u * 0.12, H / 2 - rim], ...qbez([x + u * 0.12, H / 2 - rim], [x + u * 0.42, H * 0.22], [x + u * 0.5, H * 0.04], 8).slice(1), ...qbez([x + u * 0.5, H * 0.04], [x + u * 0.58, H * 0.22], [x + u * 0.88, H / 2 - rim], 8).slice(1)];
+      out.push(fill([top], "skin"), fill([ellipse([x + u * 0.5, -H * 0.24], u * 0.09, H * 0.07, 14)], "skin"));
+      if (i < n - 1) {
+        // the bottom teeth sit between the top ones (staggered half a unit), so the black between them zigzags
+        const xb = x + u / 2;
+        const bot: V2[] = [[xb + u * 0.12, -H / 2 + rim], ...qbez([xb + u * 0.12, -H / 2 + rim], [xb + u * 0.42, -H * 0.22], [xb + u * 0.5, -H * 0.04], 8).slice(1), ...qbez([xb + u * 0.5, -H * 0.04], [xb + u * 0.58, -H * 0.22], [xb + u * 0.88, -H / 2 + rim], 8).slice(1)];
+        out.push(fill([bot], "skin"), fill([ellipse([xb + u * 0.5, H * 0.24], u * 0.09, H * 0.07, 14)], "skin"));
+      }
+    } else {
+      // a crescent cut sweeping from the top rim down through the middle, its tail curling back up
+      const s0 = bez([x + u * 0.1, H / 2 - rim * 1.2], [x + u * 0.6, H * 0.35], [x + u * 0.95, -H * 0.05], [x + u * 0.55, -H * 0.3], 18);
+      out.push(fill([ribbon(s0, taper(s0.length, H * 0.13, 0.05, 0.1, 0.6))], "skin"));
+      const s1 = bez([x + u * 0.9, -H / 2 + rim * 1.2], [x + u * 0.4, -H * 0.35], [x + u * 0.05, H * 0.05], [x + u * 0.45, H * 0.3], 18);
+      out.push(fill([ribbon(s1, taper(s1.length, H * 0.09, 0.05, 0.1, 0.6))], "skin"));
     }
   }
-  out.push(fill([[[-W / 2, -H / 2 + rh * 0.1], [W / 2, -H / 2 + rh * 0.1], [W / 2, -H / 2], [-W / 2, -H / 2]]], "black"));
+  if (!arm) {
+    // the middle cut: a thin wave of skin the length of the band
+    const mid: V2[] = []; for (let i = 0; i <= n * 12; i++) { const x = -W / 2 + (i / (n * 12)) * W; mid.push([x, H * 0.035 * Math.sin((x / u) * Math.PI * 2)]); }
+    out.push(fill([ribbon(mid, mid.map(() => H * 0.045))], "skin"));
+  }
   return out;
 }
 function tribalBlades(c: Ctx): Prim[] {
+  // neo-tribal: a central spear and pairs of sweeping blades, exactly mirrored, each a crescent mass with a sharp tip
+  // and a thin carved line of skin along its inner curve
   const r = c.r, out: Prim[] = [];
   const n = 3 + Math.floor(r.f() * 2);
-  for (const k of [-1, 1]) for (let i = 0; i < n; i++) {
-    const a = -1.2 + i * (2.2 / n) + (r.f() - 0.5) * 0.15, L = 34 + r.f() * 22;
-    const p0: V2 = [k * 4, -20 + i * 14], p3 = add(p0, [k * L * Math.cos(a) * 0.9, L * Math.sin(a) + 18]);
-    const s = bez(p0, add(p0, [k * L * 0.5, -6]), add(p3, [-k * 6, -18]), p3, 24);
-    const hook = spline([p3, add(p3, [k * 4, 6]), add(p3, [-k * 2, 9])], 4);
-    const all = [...s, ...hook.slice(1)];
-    out.push(fill([ribbon(all, taper(all.length, 7 + r.f() * 4, 0.05, 0.02, 0.75))], "black"));
+  const blades = Array.from({ length: n }, (_, i) => ({ y: 34 - i * (78 / n), L: 50 - i * 7 + r.f() * 8, up: 0.12 + r.f() * 0.25 - i * 0.12, w: 12 - i * 1.6 + r.f() * 2, curl: 0.9 + r.f() * 0.5 }));
+  for (const k of [-1, 1]) for (const b of blades) {
+    const p0: V2 = [k * 3, b.y], dir: V2 = norm([k, b.up]);
+    const p3 = add(p0, add(mul(dir, b.L), [0, b.L * b.curl * 0.5]));
+    const s = bez(p0, add(p0, mul(dir, b.L * 0.45)), add(p3, [-k * b.L * 0.25, -b.L * 0.15]), p3, 28);
+    out.push(fill([ribbon(s, taper(s.length, b.w, 0.0, 0.05, 0.85))], "black"));
+    const cut = s.slice(4, Math.floor(s.length * 0.7)).map((p, j, a) => { const q = a[Math.min(a.length - 1, j + 1)]!, pp = a[Math.max(0, j - 1)]!; return add(p, mul(norm(perp(sub(q, pp))), -k * b.w * 0.12)); });
+    out.push({ k: "stroke", pts: cut, w: taper(cut.length, Math.max(0.5, b.w * 0.1), 0.1, 0.2, 0.6), ink: "skin" });
   }
-  const spine = bez([0, 50], [-6, 20], [6, -20], [0, -56], 30);
-  out.push(fill([ribbon(spine, taper(spine.length, 9, 0.05, 0.25, 0.4))], "black"));
+  const spine = bez([0, 58], [-3, 25], [3, -25], [0, -62], 40);
+  out.push(fill([ribbon(spine, taper(spine.length, 12, 0.0, 0.3, 0.5))], "black"));
+  out.push({ k: "stroke", pts: spine.slice(8, 32), w: taper(24, 1.2, 0.1, 0.3, 0.3), ink: "skin" });
   return out;
 }
-
 // ---------------------------------------------------------------- GEOMETRIC / DOTWORK
 
 function stippleCircle(c: Ctx, R0: number, R1: number, dens0: number, dens1: number, out: Prim[]) {
@@ -541,27 +572,39 @@ function floralRose(c: Ctx): Prim[] {
   out.push(...roseHead(c, [0, 0], 32, col ? "trad" : "shade", col ?? "grey", 2).filter((p) => !(p.k === "fill" && p.ink === "skin" && p.polys[0]!.length < 20)));
   return out;
 }
-function floralPeony(c: Ctx): Prim[] {
+/** A peony: many broad petals with ruffled (scalloped) lips in three tiers, the front tier cupped toward the viewer, so it
+ *  never reads as the rose's spiral. Shaded dark at each petal's base. */
+function peonyHead(c: Ctx, cx: V2, R: number, col: InkName | null): Prim[] {
   const r = c.r, out: Prim[] = [], lw = c.lw;
+  const petal = (b: V2, t: number, Rp: number, half: number, sc: number): V2[] => {
+    const tipL = add(b, polar(Rp * 0.92, t + half)), tipR = add(b, polar(Rp * 0.92, t - half)), poly: V2[] = [b];
+    poly.push(...qbez(b, add(b, polar(Rp * 0.55, t + half * 1.5)), tipL, 8).slice(1));
+    for (let i = 1; i < 24; i++) { const s = i / 24, a = t + half - 2 * half * s; poly.push(add(b, polar(Rp * (0.9 + 0.1 * Math.abs(Math.sin(s * Math.PI * sc)) + (r.f() - 0.5) * 0.012), a))); }
+    poly.push(...qbez(tipR, add(b, polar(Rp * 0.55, t - half * 1.5)), b, 8).slice(0, -1));
+    return poly;
+  };
+  const draw = (poly: V2[], b: V2, t: number, Rp: number) => {
+    out.push(fill([poly], "skin"));
+    if (col) out.push(fill([poly], col, { shade: shade(polar(1, t), dot(b, polar(1, t)), dot(b, polar(1, t)) + Rp, 1, 0.55) }));
+    out.push(fill([poly], "black", { alpha: 1, shade: shade(polar(1, t), dot(b, polar(1, t)), dot(b, polar(1, t)) + Rp * 0.45, 0.85, 0, 0.45) }));
+    out.push(outline(poly, lw));
+    out.push({ k: "stroke", pts: qbez(add(b, polar(Rp * 0.35, t)), add(b, polar(Rp * 0.55, t + 0.08)), add(b, polar(Rp * 0.72, t - 0.04)), 6), w: lw * 0.45, ink: "black", alpha: 0.7 });
+  };
+  const ctr = add(cx, [0, -R * 0.05]);
+  const a0 = r.f() * 0.5;
+  for (let i = 0; i < 8; i++) { const t = a0 + (i / 8) * Math.PI * 2 + (r.f() - 0.5) * 0.15, Rp = R * (0.84 + r.f() * 0.2); draw(petal(ctr, t, Rp, 0.42, 2), ctr, t, Rp); }
+  for (let i = 0; i < 6; i++) { const t = a0 + 0.3 + (i / 6) * Math.PI * 2, Rp = R * (0.64 + r.f() * 0.12); draw(petal(ctr, t, Rp, 0.5, 2), ctr, t, Rp); }
+  // the cupped front: three petals rising from below the centre and folding up and outward
+  const fb = add(cx, [0, -R * 0.32]);
+  for (const t of [Math.PI / 2 - 0.75, Math.PI / 2 + 0.75, Math.PI / 2]) draw(petal(fb, t, R * 0.62, 0.4, 1.5), fb, t, R * 0.62);
+  out.push({ k: "dots", pts: Array.from({ length: 6 }, (_, i): V2 => add(ctr, polar(R * 0.08, (i / 6) * 6.283))), r: lw * 0.6, ink: "black" });
+  return out;
+}
+function floralPeony(c: Ctx): Prim[] {
+  const out: Prim[] = [], lw = c.lw;
   const col = c.inks.find((i) => i === "pink" || i === "deep-red") ?? null;
-  for (const k of [-1, 1]) out.push(...leaf([k * 34, -26], -Math.PI / 2 + k * 1.1, 32, 11, lw, "black", "black", true, has(c, "green") && col ? "green" : null, 0.55));
-  // many ruffled petals in three tiers, back to front
-  for (let tier = 0; tier < 3; tier++) {
-    const n = 7 - tier, R = 40 - tier * 11;
-    for (let i = 0; i < n; i++) {
-      const t = Math.PI / 2 + (i - (n - 1) / 2) * (Math.PI * 1.6 / n) + (tier === 0 ? Math.PI : 0) * 0 + (r.f() - 0.5) * 0.2;
-      const b: V2 = [0, -6 + tier * 4];
-      const l = R * (0.85 + r.f() * 0.2), hw = R * 0.42;
-      const base = lobe(b, t, l, hw, 0.7, 0.25, 12);
-      // a ruffled lip: notches on the outer edge
-      const poly = base.map((p, j) => { const m = Math.abs(j - 12) < 7 ? Math.sin(j * 2.1) * 1.4 : 0; return add(p, mul(polar(1, t), m)); });
-      out.push(fill([poly], "skin"));
-      if (col) out.push(fill([poly], col, { shade: shade(polar(1, t), 0, l, 0.95, 0.6) }));
-      out.push(fill([poly], "grey", { alpha: 1, shade: shade(polar(1, t), 0, l * 0.8, 1, 0, 0.5) }));
-      out.push(outline(poly, lw));
-      for (let v = -1; v <= 1; v += 2) out.push({ k: "stroke", pts: qbez(add(b, mul(polar(1, t), l * 0.25)), add(add(b, mul(polar(1, t), l * 0.5)), mul(perp(polar(1, t)), v * hw * 0.25)), add(add(b, mul(polar(1, t), l * 0.75)), mul(perp(polar(1, t)), v * hw * 0.35))), w: lw * 0.4, ink: "black", alpha: 0.7 });
-    }
-  }
+  for (const k of [-1, 1]) out.push(...leaf([k * 36, -30], -Math.PI / 2 + k * 1.15, 34, 12, lw, "black", "black", true, has(c, "green") && col ? "green" : null, 0.55));
+  out.push(...peonyHead(c, [0, 2], 42, col));
   return out;
 }
 function floralLeaves(c: Ctx): Prim[] {
@@ -576,19 +619,22 @@ function floralLeaves(c: Ctx): Prim[] {
   return out;
 }
 function floralVine(c: Ctx): Prim[] {
-  const r = c.r, out: Prim[] = [];
-  const pts: V2[] = [];
-  for (let i = 0; i <= 8; i++) pts.push([-55 + i * 13.75, (i % 2 ? 1 : -1) * (8 + r.f() * 6)]);
-  const vine = spline(pts, 10);
-  out.push({ k: "stroke", pts: vine, w: c.lw, ink: "black" });
-  const col = c.inks.find((i) => i === "pink" || i === "deep-red") ?? null;
-  for (let i = 1; i < vine.length - 1; i += 7) {
-    const p = vine[i]!, q = vine[i + 1]!, d = Math.atan2(q[1] - p[1], q[0] - p[0]);
-    out.push(...leaf(p, d + ((i / 7) % 2 ? 1 : -1) * 1.0, 10, 3.5, c.lw * 0.8, "black", "black", false, has(c, "green") ? "green" : null, 0.4));
+  // one long S of stem with tendrils, leaves alternating along it, and two blossoms set off the stem on short stalks
+  const r = c.r, out: Prim[] = [], lw = c.lw;
+  const amp = 14 + r.f() * 6;
+  const vine = bez([-58, -amp * 0.4], [-25, amp * 1.6], [25, -amp * 1.6], [58, amp * 0.4], 60);
+  out.push({ k: "stroke", pts: vine, w: taper(vine.length, lw * 1.1, 0.4, 0.1, 0.3), ink: "black" });
+  const col = c.inks.find((i) => i === "pink" || i === "deep-red") ?? null, green = has(c, "green") ? "green" : null;
+  const dirAt = (i: number) => { const p = vine[Math.max(0, i - 1)]!, q = vine[Math.min(vine.length - 1, i + 1)]!; return Math.atan2(q[1] - p[1], q[0] - p[0]); };
+  for (let i = 4, side = 1; i < vine.length - 3; i += 6, side = -side) {
+    if (Math.abs(i - 18) < 4 || Math.abs(i - 42) < 4) continue;
+    out.push(...leaf(vine[i]!, dirAt(i) + side * (0.7 + r.f() * 0.3), 11 + r.f() * 4, 4, lw * 0.8, "black", "black", true, green, 0.4));
   }
-  for (let k = 0; k < 3; k++) {
-    const p = vine[Math.floor((k + 0.5) * vine.length / 3)]!;
-    out.push(...xf(roseHead(c, [0, 0], 30, col ? "trad" : "shade", col ?? "grey", 1), { s: 0.3, t: p }));
+  for (const [i, k] of [[12, 1], [50, -1]] as const) { const p = vine[i]!, a = dirAt(i) + k * 1.3; const t = spline([p, add(p, polar(6, a)), add(p, add(polar(9, a), polar(3, a + k * 1.6))), add(p, add(polar(7, a), polar(4, a + k * 2.4)))], 6); out.push({ k: "stroke", pts: t, w: taper(t.length, lw * 0.6, 0.2, 0, 0.8), ink: "black" }); }
+  for (const [i, k, s] of [[18, 1, 0.42], [42, -1, 0.36]] as const) {
+    const p = vine[i]!, a = dirAt(i) + k * Math.PI / 2, head = add(p, polar(8, a));
+    out.push({ k: "stroke", pts: [p, head], w: lw * 0.9, ink: "black" });
+    out.push(...xf(roseHead(c, [0, 0], 30, col ? "trad" : "shade", col ?? "grey", 2), { s, t: head }));
   }
   return out;
 }
@@ -597,7 +643,14 @@ function floralVine(c: Ctx): Prim[] {
 
 /** The black background with wind bars cut into it as tapered skin-coloured streaks (a large piece's ground). */
 function windGround(c: Ctx, W: number, H: number, out: Prim[]) {
-  out.push(fill([[[-W / 2 - 2, -H / 2 - 2], [W / 2 + 2, -H / 2 - 2], [W / 2 + 2, H / 2 + 2], [-W / 2 - 2, H / 2 + 2]]], "black", { alpha: 0.96 }));
+  // the ground is a soft-cornered blob with a wandering edge, never a box: a superellipse whose radius breathes
+  const ph = c.r.f() * 6.283, ph2 = c.r.f() * 6.283, blob: V2[] = [];
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), e = 2 / 3.2;
+    const k = 1 + 0.06 * Math.sin(3 * a + ph) + 0.035 * Math.sin(7 * a + ph2);
+    blob.push([Math.sign(ca) * Math.abs(ca) ** e * (W / 2 + 2) * k, Math.sign(sa) * Math.abs(sa) ** e * (H / 2 + 2) * k]);
+  }
+  out.push(fill([blob], "black", { alpha: 0.96 }));
   const n = Math.max(4, Math.round(H / 14)), tilt = 0.35 + c.r.f() * 0.3;
   for (let i = 0; i < n; i++) {
     const y = -H / 2 + ((i + 0.3 + c.r.f() * 0.4) / n) * H * 1.2;
@@ -627,7 +680,7 @@ function waveField(c: Ctx, W: number, y0: number, y1: number, R: number, out: Pr
 function koi(c: Ctx, L: number, col: InkName, at: V2, ang: number): Prim[] {
   const r = c.r, out: Prim[] = [], lw = c.lw;
   // the spine in the fish's own frame: head at +y, a seeded S-bend down to the tail
-  const b = (r.f() < 0.5 ? 1 : -1) * (0.14 + r.f() * 0.12);
+  const b = (r.f() < 0.5 ? 1 : -1) * (0.24 + r.f() * 0.1);
   const sp = bez([0, L * 0.5], [L * b, L * 0.2], [-L * b * 1.3, -L * 0.15], [L * b * 0.6, -L * 0.42], 48);
   const N = sp.length - 1;
   const hw = sp.map((_, i) => { const t = i / N; return L * (t < 0.1 ? 0.06 + 0.9 * t : t < 0.45 ? 0.15 : 0.15 * Math.max(0.16, 1 - (t - 0.45) / 0.55 * 1.05)); });
@@ -637,10 +690,10 @@ function koi(c: Ctx, L: number, col: InkName, at: V2, ang: number): Prim[] {
   const body: V2[] = [...left, ...right.slice().reverse(), ...nose.slice(1, -1)];
   // the tail: two flowing lobes
   const e = sp[N]!, ed = norm(sub(sp[N]!, sp[N - 4]!)), en = perp(ed);
-  const lobe2 = (k: number): V2[] => [...bez(e, add(add(e, mul(ed, L * 0.12)), mul(en, k * L * 0.05)), add(add(e, mul(ed, L * 0.26)), mul(en, k * L * 0.22)), add(add(e, mul(ed, L * 0.36)), mul(en, k * L * 0.16)), 12), ...bez(add(add(e, mul(ed, L * 0.36)), mul(en, k * L * 0.16)), add(add(e, mul(ed, L * 0.26)), mul(en, k * L * 0.06)), add(add(e, mul(ed, L * 0.2)), mul(en, k * L * 0.02)), add(e, mul(ed, L * 0.16)), 8).slice(1)];
+  const lobe2 = (k: number): V2[] => [...bez(e, add(add(e, mul(ed, L * 0.14)), mul(en, k * L * 0.08)), add(add(e, mul(ed, L * 0.32)), mul(en, k * L * 0.32)), add(add(e, mul(ed, L * 0.46)), mul(en, k * L * 0.22)), 14), ...bez(add(add(e, mul(ed, L * 0.46)), mul(en, k * L * 0.22)), add(add(e, mul(ed, L * 0.32)), mul(en, k * L * 0.08)), add(add(e, mul(ed, L * 0.22)), mul(en, k * L * 0.02)), add(e, mul(ed, L * 0.16)), 8).slice(1)];
   const fin = (i: number, k: number, l: number): V2[] => { const p = k > 0 ? left[i]! : right[i]!, d = norm(sub(sp[i + 4]!, sp[i]!)), n2 = mul(nrm(i), k); return [p, ...bez(p, add(p, mul(n2, l * 0.7)), add(add(p, mul(n2, l)), mul(d, l * 0.6)), add(p, mul(d, l * 0.9)), 10).slice(1)]; };
   const dorsal: V2[] = [...left.slice(16, 30), ...left.slice(16, 30).reverse().map((p, j) => add(p, mul(nrm(29 - j), L * 0.05 * Math.sin((j / 13) * Math.PI))))];
-  const parts = [lobe2(1), lobe2(-1), fin(9, 1, L * 0.16), fin(9, -1, L * 0.16), fin(30, -1, L * 0.1), dorsal];
+  const parts = [lobe2(1), lobe2(-1), fin(9, 1, L * 0.24), fin(9, -1, L * 0.24), fin(30, -1, L * 0.14), fin(30, 1, L * 0.11), dorsal];
   const P = (q: V2) => add(rot(q, ang), at);
   const T = (poly: readonly V2[]) => poly.map(P);
   for (const p of parts) {
@@ -701,14 +754,15 @@ function japanese(c: Ctx): Prim[] {
   if (m === "koi") {
     const col: InkName = has(c, "orange") && c.r.f() < 0.5 ? "orange" : has(c, "red") ? "red" : ink(c, 1);
     const L = Math.min(W * 1.0, H * 0.78);
-    out.push(...koi(c, L, col, [0, -H * 0.02], (c.r.f() - 0.5) * 0.5));
+    // swimming on a diagonal, never square to the frame
+    out.push(...koi(c, L * 0.82, col, [0, -H * 0.02], (c.r.f() < 0.5 ? 1 : -1) * (0.35 + c.r.f() * 0.25)));
     cloudBand(c, W, H / 2 - Math.min(H * 0.08, 10), Math.min(H * 0.16, 18), out);
   } else {
     const col: InkName = has(c, "pink") ? "pink" : "red";
     const Rf = Math.min(W, H) * 0.3;
     for (const k of [-1, 1]) out.push(...leaf([k * Rf * 0.7, -Rf * 0.5 + H * 0.06], -Math.PI / 2 + k * 0.9, Rf * 1.05, Rf * 0.32, c.lw, "black", "black", true, has(c, "green") ? "green" : has(c, "teal") ? "teal" : null, 0.55));
-    out.push(...roseHead(c, [0, H * 0.08], Rf, "jp", col, 2));
-    if (H > W * 1.4) out.push(...xf(roseHead(c, [0, 0], Rf, "jp", col, 1), { s: 0.55, t: [-W * 0.22, H * 0.36] }));
+    out.push(...peonyHead(c, [0, H * 0.08], Rf, col));
+    if (H > W * 1.4) out.push(...xf(peonyHead(c, [0, 0], Rf, col), { s: 0.55, t: [-W * 0.22, H * 0.36] }));
     cloudBand(c, W, H / 2 - Math.min(H * 0.06, 8), Math.min(H * 0.12, 14), out);
   }
   return out;
@@ -721,9 +775,14 @@ function minimal(c: Ctx): Prim[] {
   switch (c.spec.motif) {
     case "heart": return [outline(heartPoly(24).map((p) => mul(p, 20) as V2), lw, i0)];
     case "star": return [outline(star([0, 0], 10, 4.2, 5), lw, i0)];
-    case "moon": return [outline([...circle([0, 0], 10, 40, 0.6, Math.PI * 2 - 0.6), ...circle([5, 0], 8.2, 30, Math.PI * 2 - 0.95, 0.95).reverse()], lw, i0)];
+    case "moon": {
+      // one clean crescent: the outer arc where it is outside the inner disc, then the inner arc back between the same tips
+      const R = 10, d = 4.5, R2 = 8.6, xi = (R * R - R2 * R2 + d * d) / (2 * d), yi = Math.sqrt(Math.max(0, R * R - xi * xi));
+      const aO = Math.atan2(yi, xi), aI = Math.atan2(yi, xi - d);
+      return [outline([...circle([0, 0], R, 48, aO, Math.PI * 2 - aO), ...circle([d, 0], R2, 40, Math.PI * 2 - aI, aI)], lw, i0)];
+    }
     case "arrow": return [{ k: "stroke", pts: [[-16, 0], [16, 0]], w: lw, ink: i0 }, { k: "stroke", pts: [[11, 4], [16, 0], [11, -4]], w: lw, ink: i0 }, { k: "stroke", pts: [[-16, 3], [-12, 0], [-16, -3]], w: lw, ink: i0 }, { k: "stroke", pts: [[-12, 3], [-8, 0], [-12, -3]], w: lw, ink: i0 }];
-    case "wave": { const p: V2[] = []; for (let i = 0; i <= 40; i++) p.push([-14 + i * 0.7, 3 * Math.sin(i * 0.42)]); return [{ k: "stroke", pts: p, w: lw, ink: i0 }, { k: "stroke", pts: spline([[0, 2], [5, 9], [11, 8], [10, 4], [7, 5]], 8), w: lw, ink: i0 }]; }
+    case "wave": return [{ k: "stroke", pts: spline([[-16, -3], [-9, -2], [-2, 1], [4, 6], [10, 9], [14, 7], [14, 3], [11, 2], [9, 4]], 10), w: lw, ink: i0 }, { k: "stroke", pts: spline([[-16, -6.5], [-6, -5.5], [4, -4], [14, -2]], 8), w: lw, ink: i0 }];
     case "sun": { const out: Prim[] = [outline(circle([0, 0], 5, 32), lw, i0)]; for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; out.push({ k: "stroke", pts: [polar(7.5, a), polar(i % 2 ? 9.5 : 11, a)], w: lw, ink: i0 }); } return out; }
     default: return [outline([[-12, -5], [-3, 7], [1, 2], [5, 8], [13, -5]], lw, i0, false), outline(circle([7, 9], 1.6, 14), lw, i0)];
   }

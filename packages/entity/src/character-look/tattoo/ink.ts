@@ -64,7 +64,7 @@ export function inkAge(years: number): InkAge {
   return {
     spread: Math.min(0.55, 0.04 * y / (1 + y / 25)),
     density: Math.max(0.74, 1 - 0.008 * y),
-    blueShift: Math.min(0.45, 0.015 * y),
+    blueShift: Math.min(0.3, 0.008 * y),
     colourFade: Math.min(0.45, 0.016 * y),
   };
 }
