@@ -3,7 +3,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, watchParts, wristFromCircumference, wristPerimeter,
+  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, watchParts, wristFromCircumference, wristPerimeter,
   type WatchSpec,
 } from "../src/character-look/jewellery/index.ts";
 
@@ -94,4 +94,19 @@ test("diagnose names the failures: a case too big for the wrist, a strap too loo
   assert.ok(failed(diagnoseWatch(sunk, tiny)).some((f) => f.rule === "watch.case-not-sunk"));
   const loose = { ...fitT, innerPerimeter: fitT.wristPerimeter * 1.3 };
   assert.ok(failed(diagnoseWatch(loose, tiny)).some((f) => f.rule === "watch.strap-fit-max"));
+});
+
+test("conformWatch: every seeded watch on every wrist, bare or under a jacket cuff, passes size and strap fit by construction", () => {
+  let n = 0;
+  for (const c of [0.1, 0.125, 0.152, 0.172, 0.2]) for (const sleeve of [null, { thick: 0.004, cuffS: 0.02 }, { thick: 0.008, cuffS: 0 }]) {
+    const wrist = wristFromCircumference(c, { sleeve });
+    for (let i = 0; i < 120; i++) {
+      const w0 = seedWatch(i, { frame: i % 2 ? "m" : "f", age: 20 + (i % 50) });
+      if (!w0) continue;
+      const w = conformWatch(w0, wrist), bad = failed(diagnoseWatch(fitWatch(w, wrist), wrist)).filter((f) => /diameter-vs-wrist|strap-fit|lug-width/.test(f.rule));
+      assert.deepEqual(bad.map((f) => `${f.rule} ${f.value}`), [], `c=${c} seed=${i}`);
+      n++;
+    }
+  }
+  assert.ok(n > 300);
 });
