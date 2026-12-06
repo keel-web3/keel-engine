@@ -1,0 +1,56 @@
+// [jewellery / look-variety] SYSTEM.md §10.3: whether a necklace lies inside or over the clothing. `jewellery.necklace.layer`
+// is `over:<layer>` or `under:<layer>` in the same grammar as hair.tuck (§9 strands on layered clothing), given by a
+// recipe or seeded. Layer order: under = skin -> chain -> <layer> (the chain on the skin, the cloth over it, entering at the
+// collar edge); over = skin -> <layer> -> chain (resting on that layer's outer shell, clothing thickness map).
+// Gated like hair.tuck: legal states come from the outfit (the neckline and the outer layer's closure, checked in resolve)
+// and from length against neckline depth (a choker is always on the skin above the neckline: the validity rule, checked
+// by the look engineer's necklace physics). Inside the legal states the seed is tilted by the design and the style
+// cluster: soft priors, unverified. Everything is draft at rarity 0 until the necklace is integrated and its look gate
+// (layer state x garment x length, back and side views) reaches 7.
+import type { Pack, Primitive } from "../types.ts";
+import { recipe } from "./util.ts";
+
+const O = "jewellery";
+const NODE = "accessories.jewellery.necklace.layer";
+const PATH = "jewellery.necklace.layer";
+/** the states the catalogue registers now; the grammar admits any wardrobe layer as <layer> */
+export const NECKLACE_LAYER_STATES = ["under:top", "over:top", "under:outer", "over:outer"] as const;
+/** a chain at or below this loop length (m) is a choker or collar: its front sits above any neckline, so it is under:top */
+export const CHOKER_MAX_LENGTH = 0.38;
+/** P(over | design) where both are legal: pendant and statement mostly over, fine chain and tag often under, locket either */
+export const LAYER_OVER_BY_DESIGN: Readonly<Record<string, number>> = { statement: 0.85, pendant: 0.7, locket: 0.5, "fine-chain": 0.35, tag: 0.3 };
+/** the style cluster's multiplier on the odds of over (then renormalised): soft, every state open to every cluster */
+export const LAYER_CLUSTER_TILT: Readonly<Record<string, number>> = { none: 1, minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
+const PRIOR = { unverified: "design and cluster priors (LAYER_OVER_BY_DESIGN, LAYER_CLUSTER_TILT) and the choker bound are the recipe architect's planning estimates for SYSTEM.md §10.3, not a measured population" } as const;
+const CHECK = "look variety's necklace physics (SYSTEM.md §10.3): diagnose necklace.layer-violation, necklace.through-cloth, necklace.air-span against the clothing shell interface (pending)";
+const RULE = `a chain whose front drop sits above the neckline depth (always so at loop length <= ${CHOKER_MAX_LENGTH} m) is on the skin: under:<innermost layer>, never over; below the neckline, under = skin, chain, then the layer (entering at the collar edge, hidden below it, never through the cloth; a small chain bump only at hero tier) and over = resting on that layer's outer shell; over:outer needs a front the outer layer closes (zipped or half)`;
+
+const layer: Primitive = {
+  id: PATH, node: NODE, owner: O, stage: "jewellery.fit", status: "draft", prior: PRIOR, vis128: "medium", tier: "core",
+  type: { kind: "json", shape: '"over:<layer>" | "under:<layer>" (layer = a wardrobe layer: top, outer; the hair.tuck grammar without regions)' },
+  description: "DRAFT: where the necklace lies in the clothing stack: under:top (on the skin inside the top), over:top (on the top's outer shell), under:outer (over the top, inside the jacket), over:outer (on the jacket). Given by a recipe or seeded; the seed draws only states the outfit allows, tilted by the design and the style cluster",
+  default: { any: { kind: "weighted", values: [["under:top", 0.5], ["over:top", 0.5]] } },
+  allowed: [
+    // an open collar or a deep V shows the chain on the skin: the top is not under it at the front
+    { path: "wardrobe.top.neckline", in: ["open-collar", "deep-v"], values: ["under:top", "under:outer", "over:outer"] },
+    // an open jacket has no front for the chain to rest on
+    { path: "wardrobe.outer.closure", in: ["open"], values: ["under:top", "over:top", "under:outer"] },
+  ],
+  valid: { rule: RULE, checker: CHECK },
+};
+
+const STATES: readonly [string, string, string, readonly string[]][] = [
+  ["under-top", "under:top", "the chain on the skin inside the top: enters at the collar edge, a soft bump under the cloth at hero tier", ["a chain disappearing under the collar"]],
+  ["over-top", "over:top", "the chain resting on the top's outer shell", ["a chain lying over the shirt"]],
+  ["under-outer", "under:outer", "over the top, inside the jacket", ["a chain on the shirt, inside the jacket"]],
+  ["over-outer", "over:outer", "on the jacket's outer shell (a closed or half-closed front)", ["a chain lying over the jacket"]],
+];
+
+export const NECKLACE_LAYER_PACK: Pack = {
+  id: "jewellery/necklace-layer", owner: O, version: "0.1.0", description: "SYSTEM.md §10.3 necklace layering (draft): jewellery.necklace.layer, its gates and soft priors",
+  primitives: [layer],
+  recipes: STATES.map(([slug, v, d, feat]) => recipe(NODE, slug, O, d, { [PATH]: v }, {
+    features: feat, status: "draft", prior: PRIOR, valid: { rule: RULE, checker: CHECK },
+    tags: [v.endsWith(":outer") ? "needs-outer" : "top", ...(v.startsWith("over") ? ["over"] : ["under"])],
+  })),
+};
