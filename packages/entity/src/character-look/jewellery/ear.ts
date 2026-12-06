@@ -418,18 +418,35 @@ const TILT_MAX = 0.26;
  * gravity: unit vector in head space (down).
  */
 /** Where along the ring (rad from the hole) the wire has left the tissue: the half thickness of the lobe plus the wire and a margin. */
-export const channelAngle = (spec: EarringSpec, thick: number): number => Math.min(1.2, (thick / 2 + spec.gauge + 0.0008) / (spec.size / 2 + spec.gauge / 2));
+export const channelAngle = (spec: EarringSpec, thick: number, yaw = 0): number => Math.min(1.2, exemptRadius(spec, thick, yaw) / (spec.size / 2 + spec.gauge / 2));
+/** How far along the wire from the hole it is still inside the lobe: the channel's half thickness, and, with the ring turned about the
+ *  vertical (its plane along the side of the head), the wire runs along the flap's own plane for about 9 mm before it leaves the lobe. */
+export const exemptRadius = (spec: EarringSpec, thick: number, yaw = 0): number => { const c = thick / 2 + spec.gauge + 0.0008; return c + Math.max(0, 0.009 - c) * Math.abs(Math.sin(yaw)); };
+/** The ring's turn about the vertical through the piercing: wide, because the wire turns freely in the lobe. */
+export const YAW_MAX = 1.45;
+
+/** The turn about the vertical through the piercing (item y) that puts the ring's plane parallel to the skin nearest below the lobe. */
+export function planeYaw(shell: EarShell, f: Frame, Rc: number): number {
+  const q = toWorld(f, [0, -1.6 * Rc, 0]), h = 0.0015, d = (i: number, e: number): number => { const p: V3 = [q[0], q[1], q[2]]; p[i] = p[i]! + e; return shell.skin(p); };
+  const g: V3 = [d(0, h) - d(0, -h), d(1, h) - d(1, -h), d(2, h) - d(2, -h)], l = Math.hypot(g[0], g[1], g[2]);
+  if (l < 1e-9) return 0;
+  const a = dot(g, f.x) / l, c = dot(g, f.z) / l;   // the skin normal in item space: the plane normal after a turn y is (cos y, 0, -sin y)
+  let y = Math.atan2(-c, a);
+  if (y > Math.PI / 2) y -= Math.PI; if (y <= -Math.PI / 2) y += Math.PI;
+  return Math.max(-YAW_MAX, Math.min(YAW_MAX, y));
+}
 
 export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity: V3 = [0, -1, 0], thick = 0.004, o: { gap?: number; near?: HoopState } = {}): HoopState {
-  const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2, th0 = channelAngle(spec, thick);
+  const Rc = spec.size / 2 + spec.gauge / 2, r = spec.gauge / 2;
   const gl: V3 = [dot(gravity, f.x), dot(gravity, f.y), dot(gravity, f.z)];   // gravity in item space
   const nth = Math.max(24, Math.min(120, Math.ceil((Math.PI * 2 * Rc) / 0.0015)));   // (a sample every 1.5 mm of wire)
-  const ths = Array.from({ length: nth }, (_, i) => th0 + (i / (nth - 1)) * (Math.PI * 2 - 2 * th0));   // along the ring away from the hole
+  const thsMemo = new Map<number, number[]>();
+  const thsFor = (yaw: number): number[] => { const key = Math.round(yaw * 200); let a = thsMemo.get(key); if (!a) { const th0 = channelAngle(spec, thick, yaw); a = Array.from({ length: nth }, (_, i) => th0 + (i / (nth - 1)) * (Math.PI * 2 - 2 * th0)); thsMemo.set(key, a); } return a; };   // along the ring away from the lobe
   // (the contract: `outer` is never above `skin`, the outer shell being the skin inflated by the clothing, so the one
   // outer query bounds both; it is also the cost, because each query samples the head, neck and trunk fields)
   const clear = (phi: number, tilt: readonly [number, number], stopBelow = -Infinity): number => {
     let m = Infinity;
-    for (const th of ths) {
+    for (const th of thsFor(tilt[1])) {
       const q = toWorld(f, hoopPoint(Rc, th, phi, tilt));
       m = Math.min(m, shell.outer(q) - r);
       if (m < stopBelow) return m;
@@ -449,13 +466,20 @@ export function solveHoop(spec: EarringSpec, f: Frame, shell: EarShell, gravity:
     // warm start: the neighbourhood of the pose it is in (a hoop pushed by a collar lies against it, it does not jump)
     const n0 = o.near;
     for (let k = -10; k <= 10; k++) for (const d0 of [0, -0.065, 0.065]) for (const d1 of [0, -0.065, 0.065]) {
-      const a = n0.phi + k * 0.05, t0 = Math.max(-TILT_MAX, Math.min(TILT_MAX, n0.tilt[0] + d0)), t1 = Math.max(-TILT_MAX, Math.min(TILT_MAX, n0.tilt[1] + d1));
+      const a = n0.phi + k * 0.05, t0 = Math.max(-TILT_MAX, Math.min(TILT_MAX, n0.tilt[0] + d0)), t1 = Math.max(-YAW_MAX, Math.min(YAW_MAX, n0.tilt[1] + d1));
       if (a >= -1.45 && a <= 1.45) tryAt(a, t0, t1);
     }
     if (!best) return { phi: n0.phi, tilt: n0.tilt, valid: false, margin: -Infinity };
   }
-  // straight in the channel first; only if that has no clear pose do the tilts open up
-  if (!best) for (let a = -1.45; a <= 1.451; a += 0.05) tryAt(a, 0, 0);
+  // the ring's plane: it lies along the surface it hangs against (the side of the jaw and neck), the wire turning freely in the
+  // piercing. The turn about the vertical that puts the plane parallel to the skin below the lobe is tried first, then its
+  // neighbours, then straight; the swing is the lowest clear one at the turn, so the lower arc rests against the skin.
+  if (!best) {
+    const yawStar = planeYaw(shell, f, Rc);
+    const cands = [yawStar]; for (let k = 1; k <= 14; k++) { for (const sg of [-1, 1]) { const y = yawStar + sg * k * 0.1; if (Math.abs(y) <= YAW_MAX) cands.push(y); } }
+    cands.push(0);
+    for (const y of cands) { for (let a = -1.45; a <= 1.451; a += 0.05) tryAt(a, 0, y); if (best) break; }
+  }
   if (!best) for (let a = -1.45; a <= 1.451; a += 0.05) for (const t0 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) for (const t1 of [0, -0.13, 0.13, -TILT_MAX, TILT_MAX]) if (t0 !== 0 || t1 !== 0) tryAt(a, t0, t1);
   if (!best) {
     // nothing clear: take the least-penetrating pose and report it invalid (diagnose reports it)
@@ -482,7 +506,7 @@ export class HoopSim {
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
   /** The wire's clearance of the outer shell at a swing (m), the piece inside its channel excepted. */
   private marginAt(phi: number, step = 0.002): number {
-    const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, th0 = channelAngle(this.spec, this.thick);
+    const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, th0 = channelAngle(this.spec, this.thick, tilt[1]);
     const n = Math.max(14, Math.min(80, Math.ceil((Math.PI * 2 * Rc) / step)));   // (a sample every 2 mm of wire: a big hoop is not missed between samples)
     let m = Infinity;
     for (let k = 0; k < n; k++) { const th = th0 + (k / (n - 1)) * (Math.PI * 2 - 2 * th0); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); m = Math.min(m, this.shell.outer(q) - r); }
@@ -615,7 +639,7 @@ function freeVertices(b: BuiltEar, m: MeshArrays, rotate?: (p: V3) => V3): V3[] 
   for (let i = 0; i < m.pos.length; i += 3) {
     let p: V3 = [m.pos[i]!, m.pos[i + 1]!, m.pos[i + 2]!];
     if (Math.hypot(p[0], p[1]) < 0.0034 && p[2] < t / 2 + 0.0004) continue;   // (post, back and the stud's seat)
-    if (rotate && Math.hypot(p[0], p[1], p[2]) < t / 2 + 2 * (b.piercing.item as EarringSpec).gauge + 0.0008) continue;   // (a hoop's wire inside its channel)
+    if (rotate && Math.hypot(p[0], p[1], p[2]) < exemptRadius(b.piercing.item as EarringSpec, t, b.hoopSim?.rest.tilt[1] ?? 0) + (b.piercing.item as EarringSpec).gauge) continue;   // (a hoop's wire inside its channel)
     if (rotate) p = rotate(p);
     out.push(toWorld(b.site.frame, p));
   }
@@ -648,7 +672,16 @@ export function diagnoseEarring(b: BuiltEar, shell: EarShell, model: EarModel): 
   if (b.hoopSim) {
     const Rc = s.size / 2 + s.gauge / 2, top = hoopRotate(b, [0, -Rc + Rc, 0]);
     out.push(finding("ear.hoop-through-hole", it, Math.hypot(top[0], top[1]) * 1000, 0.5, "mm", OWNER.hoop, { max: true }));
-    out.push(finding("ear.hoop-tilt-in-channel", it, Math.max(Math.abs(b.hoopSim.rest.tilt[0]), Math.abs(b.hoopSim.rest.tilt[1])) * 57.2958, 15.1, "deg", OWNER.hoop, { max: true }));
+    out.push(finding("ear.hoop-tilt-in-channel", it, Math.abs(b.hoopSim.rest.tilt[0]) * 57.2958, 15.1, "deg", OWNER.hoop, { max: true }));
+    // the ring's plane lies along the skin it hangs against: its angle to the skin's tangent plane below the lobe, where the ring reaches it
+    {
+      const f = b.site.frame, w3 = (v: V3): V3 => { const q = hoopRotate(b, v); return [f.x[0] * q[0] + f.y[0] * q[1] + f.z[0] * q[2], f.x[1] * q[0] + f.y[1] * q[1] + f.z[1] * q[2], f.x[2] * q[0] + f.y[2] * q[1] + f.z[2] * q[2]]; };
+      const low = toWorld(f, hoopRotate(b, [0, -2 * Rc, 0])), nr = w3([1, 0, 0]);
+      const h = 0.0015, d = (i: number, e: number): number => { const p: V3 = [low[0], low[1], low[2]]; p[i] = p[i]! + e; return shell.skin(p); };
+      const g: V3 = [d(0, h) - d(0, -h), d(1, h) - d(1, -h), d(2, h) - d(2, -h)], gl = Math.hypot(g[0], g[1], g[2]) || 1;
+      const reach = shell.skin(low) < 0.006, ang = Math.acos(Math.min(1, Math.abs(dot(nr, g) / gl))) * 57.2958;
+      out.push(finding("ear.hoop-plane", it, reach ? ang : 0, 20.0, "deg", OWNER.hoop, { max: true, note: reach ? "ring reaches the skin: plane vs skin tangent plane" : "ring hangs clear of the skin" }));
+    }
     out.push(finding("ear.hoop-solved", it, b.hoop?.valid ? 1 : 0, 1, "bool", OWNER.hoop, { note: "a pose clear of the shell exists" }));
   }
   if (b.drop) {
