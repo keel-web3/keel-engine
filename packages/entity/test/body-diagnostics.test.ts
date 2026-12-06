@@ -30,6 +30,15 @@ describe("seams", () => {
     expect(r.gap).toBe(r.maxGap);
     expect(r.status).toBe("red");
   });
+  test("a raised maxGap does not excuse a visible gap: visibleMax (default 2 mm) judges what a camera sees", () => {
+    const parts = [tube("bottom", 0, .5, .15), tube("top", .51, 1, .15)];
+    const wide = defineSeams([{ id: "waist", relation: "attached-to", a: "top", b: "bottom", axis: ["low", "high"], radius: .3, window: .04, maxGap: .14 }])[0]!;
+    expect(measureSeam(parts, lm, wide).status).toBe("red");   // 1 cm visible band, default visibleMax 2 mm
+    const lax = defineSeams([{ id: "waist", relation: "attached-to", a: "top", b: "bottom", axis: ["low", "high"], radius: .3, window: .04, maxGap: .14, visibleMax: .02 }])[0]!;
+    expect(measureSeam(parts, lm, lax).status).toBe("ok");
+    // a wide axial gap hidden from the camera passes with a raised maxGap
+    expect(measureSeam([...parts, tube("seat", .3, .7, .2, { kind: "prop", chain: "prop" })], lm, wide).status).toBe("ok");
+  });
   test("a missing landmark is not ok", () => {
     expect(measureSeam([tube("bottom", 0, .5, .15), tube("top", .5, 1, .15)], { low: [0, 0, 0] }, SEAM).status).not.toBe("ok");
   });
