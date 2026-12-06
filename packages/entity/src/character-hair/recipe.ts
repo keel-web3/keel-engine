@@ -25,6 +25,10 @@ export const BANGS = ["none", "blunt", "curtain", "side-swept", "wispy", "micro"
 export type Bangs = (typeof BANGS)[number];
 export const BEARDS = ["none", "stubble", "shadow", "moustache", "chevron", "handlebar", "horseshoe", "goatee", "van-dyke", "anchor", "chin-strap", "short-boxed", "full", "long", "mutton-chops"] as const;
 export type BeardKind = (typeof BEARDS)[number];
+/** Where the long lengths rest: "back" behind the shoulders (the default), or one side's lengths forward over that
+ *  shoulder ("front.l": the character's left, +x). A groom option with its own look gate (seeded "back" until it passes). */
+export const DRAPES = ["back", "front.l", "front.r"] as const;
+export type Drape = (typeof DRAPES)[number];
 /** facial hair's own texture (the growth's curl: beard hair is coarser and curlier than the scalp's) */
 export const BEARD_TEXTURES = ["straight", "wavy", "curly", "coily"] as const;
 export type BeardTexture = (typeof BEARD_TEXTURES)[number];
@@ -63,6 +67,10 @@ export interface HairStyle {
    *  (inside an open jacket; tucked into the back collar; one side). Explicit or seeded; an option is seeded only after
    *  its look gate and only where the outfit's openings allow it (the world compile rejects the rest). */
   readonly tuck?: string;
+  /** the rest state of the long lengths: absent or "back" behind the shoulders; "front.l" / "front.r" that side's lengths
+   *  forward over the shoulder, resting on the outer shell (§9). "back" is stored as absent, so every recipe made before
+   *  the field keeps its groom key. Seeded "back" (no stream drawn) until the option passes its look gate. */
+  readonly drape?: Drape;
   /** the saved film grooms (Her's ponytail, His buzz under the cap): rendered by the film's own groom code, unchanged */
   readonly legacy?: "her" | "him";
 }
@@ -198,6 +206,8 @@ function seedStyle(seed: unknown, frame: Frame, pins: Partial<HairStyle>): HairS
     sweep: pins.sweep ?? (cut === "slick-back" ? 1 : cut === "quiff" ? 0.7 : s("sweep").between(-0.2, 0.6)),
     // (seeded variety joins option by option as each passes its look gate: none yet, so no stream is drawn)
     tuck: pins.tuck ?? "none",
+    // (as tuck: seeded "back" until the front drapes pass their look gate; "back" is the absent field)
+    ...(pins.drape !== undefined && pins.drape !== "back" ? { drape: pins.drape } : {}),
   };
 }
 
@@ -267,6 +277,8 @@ export function validateHair(r: HairRecipe): HairIssue[] {
   if (s.tie !== "none" && L.back < 0.18) out.push({ check: "tie", detail: `a ${s.tie} needs >= 18 cm at the back (${L.back.toFixed(3)})` });
   if (s.curl.radius < 0 || s.curl.radius > 0.03) out.push({ check: "curl", detail: `radius ${s.curl.radius}` });
   if (s.curl.radius > 0 && s.curl.pitch < 0.004) out.push({ check: "curl", detail: `pitch ${s.curl.pitch}` });
+  if (s.drape !== undefined && !(DRAPES as readonly string[]).includes(s.drape)) out.push({ check: "drape", detail: `"${s.drape}" is not one of ${DRAPES.join(", ")}` });
+  if (s.drape !== undefined && s.drape !== "back" && Math.max(L.back, L.sides) < 0.2) out.push({ check: "drape", detail: `a ${s.drape} drape needs >= 20 cm to reach over the shoulder (${Math.max(L.back, L.sides).toFixed(3)})` });
   if (r.beard.kind !== "none" && r.beard.length.chin > 0.15) out.push({ check: "beard", detail: `chin ${r.beard.length.chin}` });
   return out;
 }
