@@ -60,7 +60,7 @@ export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; c
   return {
     kind, knit, colour: pickW(r, COLOUR_W), circ: +(ctx.headCirc * (1 - stretch)).toFixed(4),
     cuff: kind === "cuffed" || kind === "pom" ? +(0.06 + 0.02 * r.f()).toFixed(4) : kind === "fisherman" ? +(0.04 + 0.015 * r.f()).toFixed(4) : kind === "slouch" && r.f() < 0.4 ? 0.04 : 0,
-    pitch: knit === "chunky-rib" ? +(0.008 + 0.003 * r.f()).toFixed(4) : knit === "jersey" ? 0.0022 : +(0.0045 + 0.0025 * r.f()).toFixed(4),
+    pitch: knit === "chunky-rib" ? +(0.008 + 0.003 * r.f()).toFixed(4) : knit === "jersey" ? 0.0022 : +(0.0062 + 0.0025 * r.f()).toFixed(4),
     knitT: knit === "chunky-rib" ? +(0.0042 + 0.0008 * r.f()).toFixed(4) : knit === "jersey" ? 0.002 : +(0.0027 + 0.0007 * r.f()).toFixed(4),
     slouch: kind === "slouch" ? +(0.07 + 0.06 * r.f()).toFixed(4) : 0, pom: kind === "pom" ? +(0.03 + 0.014 * r.f()).toFixed(4) : 0,
     ears: kind === "fisherman" ? "above" : kind === "watch" || kind === "cuffed" ? (r.f() < 0.45 ? "covered" : "above") : r.f() < 0.5 ? "covered" : "above",
@@ -176,7 +176,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
-    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.5 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
+    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.72 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
     const thick = K + (T0 - K) * step + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
@@ -357,7 +357,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
       }
       for (const v of sp.ix) fur.ix.push(v + base);
     }
-    parts.push(Object.assign(part("fabric", fur, colour), { ao: aoP, knit: knP, knitSpec: knitParams("fur", 0, spec.yarn ?? "wool", 29, 520) }) as KnitPart);
+    parts.push(Object.assign(part("fabric", fur, colour), { ao: aoP, knit: knP, knitSpec: knitParams("fur", 0, spec.yarn ?? "wool", 29, 700) }) as KnitPart);
   }
   // ---- topology checks on the knit surface: open edges (positions merged) and flipped stitch frames
   const topo = (() => {

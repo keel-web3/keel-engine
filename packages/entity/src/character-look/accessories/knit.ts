@@ -147,7 +147,8 @@ float knitH(vec4 k) {
     float rnd = kHash(ci.xy + ci.z * 17.0);
     float len = 0.55 + 0.45 * rnd;                       // each strand has its own length
     float rad = length(cf) * 1.7;
-    if (sf > len || rad > (1.0 - 0.6 * sf / max(len, 0.05)) + 0.2) discard;
+    float ft = clamp((sf - 0.5) / 0.5, 0.0, 1.0);          // the inner half is a solid body; only the outer shells are sparse fibres
+    if (ft > 0.0 && (ft > len || rad > (1.0 - 0.75 * ft / max(len, 0.05)) + 0.15)) discard;
     alb *= mix(0.30, 1.05, pow(sf, 0.8)) * (0.85 + 0.3 * kHash(ci.yz));
   }
 #endif
