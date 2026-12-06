@@ -241,7 +241,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     const sack: MeshArrays = { pos: [], nor: [], ix: [] }, aoS: number[] = [], knS: number[] = [];
     for (let i = 0; i <= m; i++) for (let sd = 0; sd < sides; sd++) {
       const az = (sd / sides) * Math.PI * 2 - Math.PI, phi = phis[i]!, th = thinK[i]!, t = i / m;
-      const wr = 1 + 0.045 * Math.sin(5 * az + 5 * t) * smooth(0.05, 0.4, t);   // longitudinal folds, twisting as they fall
+      const wr = 1 + 0.085 * Math.sin(5 * az + 5 * t) * smooth(0.05, 0.4, t) + 0.04 * Math.sin(9 * az - 3 * t) * smooth(0.1, 0.6, t);   // longitudinal folds, twisting as they fall
       const k = sc[i]! * wr;
       const sl = s0[sd]! + t * E, el = Math.min(Math.PI / 2 - 0.05, crownEl + 0.7 * t);
       const ux = rel[sd]![0], uz = rel[sd]![1], l = Math.hypot(ux, uz) || 1;
@@ -263,17 +263,20 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const knit: KnitPart = Object.assign(part("fabric", weld(meshes), colour), { ao: aos.flat(), knit: kns.flat(), knitSpec: ksp });
   const parts: Part[] = [knit];
   if (spec.pom > 0) {
-    // a fluffy pom: a sphere with fibre-scale displacement, darker toward its core, sitting on the crown
-    const seg = lod === "hero" ? 36 : 16, fuzz = sphere([0, 0, 0], spec.pom * 1.15, seg, 1), aoP: number[] = [];
-    for (let i = 0; i < fuzz.pos.length; i += 3) {
-      const x = fuzz.pos[i]!, y = fuzz.pos[i + 1]!, z = fuzz.pos[i + 2]!, n1 = hash2(Math.round(x * 2200), Math.round(y * 1900) + Math.round(z * 2100)), n2 = hash2(Math.round(x * 420), Math.round(z * 420) + Math.round(y * 380)), n3 = hash2(Math.round(x * 110), Math.round(y * 110) + Math.round(z * 90));
-      const k = 1 + (n1 - 0.5) * 0.09 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1;
-      fuzz.pos[i] = x * k; fuzz.pos[i + 1] = y * k; fuzz.pos[i + 2] = z * k; aoP.push(clamp(0.5 + 1.1 * (k - 0.88), 0.35, 1));
+    // a fluffy pom as shell fur: the same low-frequency silhouette repeated as shells, the shader (knit.ts, kind fur) discards each shell
+    // against a per-strand hash, so the strands taper and the centre stays dense; no spikes, no hollow
+    const seg = lod === "hero" ? 28 : lod === "near" ? 20 : 12, N = lod === "hero" ? 14 : lod === "near" ? 9 : 4, c = add(tip, scl(tipDir, spec.pom * 0.9));
+    const fur: MeshArrays = { pos: [], nor: [], ix: [] }, aoP: number[] = [], knP: number[] = [];
+    for (let sh = 0; sh < N; sh++) {
+      const sf = sh / (N - 1), sp = sphere([0, 0, 0], spec.pom * (0.78 + 0.36 * sf), seg, 1), base = fur.pos.length / 3;
+      for (let i = 0; i < sp.pos.length; i += 3) {
+        const x = sp.pos[i]!, y = sp.pos[i + 1]!, z = sp.pos[i + 2]!, n3 = hash2(Math.round(x * 110), Math.round(y * 110) + Math.round(z * 90)), k = 1 + (n3 - 0.5) * 0.12;
+        fur.pos.push(c[0] + x * k, c[1] + y * k, c[2] + z * k); fur.nor.push(sp.nor[i]!, sp.nor[i + 1]!, sp.nor[i + 2]!);
+        aoP.push(0.35 + 0.65 * sf); knP.push(0, 0, sf, 0);
+      }
+      for (const v of sp.ix) fur.ix.push(v + base);
     }
-    recomputeNormals(fuzz);
-    const c = add(tip, scl(tipDir, spec.pom * 0.9));
-    for (let i = 0; i < fuzz.pos.length; i += 3) { fuzz.pos[i]! += c[0]; fuzz.pos[i + 1]! += c[1]; fuzz.pos[i + 2]! += c[2]; }
-    parts.push(Object.assign(part("fabric", fuzz, colour), { ao: aoP }) as KnitPart);
+    parts.push(Object.assign(part("fabric", fur, colour), { ao: aoP, knit: knP, knitSpec: knitParams("fur", 0, spec.yarn ?? "wool", 29, 900) }) as KnitPart);
   }
   // ---- diagnose
   const fs: Finding[] = [];
