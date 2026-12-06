@@ -293,7 +293,7 @@ export function diagnoseRings(fits: readonly RingFit[], hands: Readonly<Record<"
     for (const pose of o.poses ?? []) {
       if (pose.side !== sp.side) continue;
       const hand = hands[pose.side], seg = pose.frames[sp.finger][f.seg], w = ringWidth(sp);
-      const a = add(seg.o, scl(seg.x, f.s - w / 2)), b = add(seg.o, scl(seg.x, f.s + w / 2));
+      const off = add(scl(seg.y, f.cy), scl(seg.z, f.cz)), a = add(add(seg.o, off), scl(seg.x, f.s - w / 2)), b = add(add(seg.o, off), scl(seg.x, f.s + w / 2));
       for (const nb of NEIGHBOURS[sp.finger]) {
         const nf = hand.fingers[nb], frs = pose.frames[nb];
         for (let k = 0; k < 3; k++) {
@@ -307,13 +307,13 @@ export function diagnoseRings(fits: readonly RingFit[], hands: Readonly<Record<"
         for (let i = 0; i < 24; i++) {
           const th = (i / 24) * Math.PI * 2, dy = Math.cos(th), dz = Math.sin(th);
           for (const du of [-w / 2, 0, w / 2]) {
-            const local: V3 = [f.s + du, dy * f.rOut, dz * f.rOut], p = toWorld(seg, local);
+            const local: V3 = [f.s + du, f.cy + dy * f.rOut, f.cz + dz * f.rOut], p = toWorld(seg, local);
             const d = sh.sd(p);
             if (d < worstG) { worstG = d; whatG = sh.name; }
           }
         }
-        if (sp.kind === "signet" && sp.face) { const top = toWorld(seg, [f.s, f.rOut + sp.face.raised, 0]), d = sh.sd(top); if (d < worstG) { worstG = d; whatG = `${sh.name} (face)`; } }
-        if (sp.kind === "stone" && sp.stone) { const top = toWorld(seg, [f.s, f.rOut + sp.stone.size * 0.6, 0]), d = sh.sd(top); if (d < worstG) { worstG = d; whatG = `${sh.name} (stone)`; } }
+        if (sp.kind === "signet" && sp.face) { const top = toWorld(seg, [f.s, f.cy + f.rOut + sp.face.raised, f.cz]), d = sh.sd(top); if (d < worstG) { worstG = d; whatG = `${sh.name} (face)`; } }
+        if (sp.kind === "stone" && sp.stone) { const top = toWorld(seg, [f.s, f.cy + f.rOut + sp.stone.size * 0.6, f.cz]), d = sh.sd(top); if (d < worstG) { worstG = d; whatG = `${sh.name} (stone)`; } }
       }
     }
     if (Number.isFinite(worstN)) out.push(finding("ring.clear-of-neighbour-finger", it, worstN * 1000, -1.0, "mm", OWNER.ring, { note: `over ${(o.poses ?? []).length} poses, worst ${whatN} (skin gives about 1 mm)` }));
