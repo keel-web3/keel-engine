@@ -3,7 +3,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPoint,
+  EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPath, hoopPoint,
   resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
 } from "../src/character-look/jewellery/index.ts";
 
@@ -145,14 +145,26 @@ test("a collar that rises over a hoop's rest moves it to a clear swing (or the l
   const outerUp = (p: V3): number => Math.min(skin(p), Math.max(p[1] + 0.105 + 0.35 * Math.max(0, Math.abs(p[0]) - 0.05), Math.abs(p[0]) - 0.205, Math.abs(p[2]) - 0.105));
   const up: EarShell = { skin, outer: outerUp };
   const Rc = s.size / 2 + s.gauge / 2, th0 = channelAngle(s, st.thick);
-  const margin = (phi: number) => { let mm = Infinity; for (let k = 0; k < 80; k++) { const th = th0 + (k / 79) * (Math.PI * 2 - 2 * th0); mm = Math.min(mm, outerUp(toWorld(st.frame, hoopPoint(Rc, th, phi, h.tilt))) - s.gauge / 2); } return mm; };
+  const margin = (phi: number, tilt: readonly [number, number] = h.tilt) => { let mm = Infinity; for (let k = 0; k < 80; k++) { const th = th0 + (k / 79) * (Math.PI * 2 - 2 * th0); mm = Math.min(mm, outerUp(toWorld(st.frame, hoopPoint(Rc, th, phi, tilt))) - s.gauge / 2); } return mm; };
   sim.setShell(up);
+  // pushed by the collar the hoop lies against it (0.2..1.5 mm off) near its hang pose; it does not stand out 80 degrees into the air
+  const lie = margin(sim.phi, sim.rest.tilt);
+  assert.ok(sim.rest.valid && Math.abs(sim.phi) < 0.5 && lie > 0.0002 && lie < 0.0015, `lies at phi ${sim.phi} tilt ${sim.rest.tilt} gap ${lie}`);
   let best = -Infinity; for (let a = -1.5; a <= 1.5; a += 0.03) best = Math.max(best, margin(a));
-  assert.ok(margin(sim.phi) >= Math.min(-0.0003, best - 0.0006), `after the collar rose: ${margin(sim.phi)} (best possible ${best})`);
+  assert.ok(margin(sim.phi, sim.rest.tilt) >= Math.min(-0.0003, best - 0.0006), `after the collar rose: ${margin(sim.phi)} (best possible ${best})`);
   // and the solve of a big hoop samples finely enough that diagnose finds nothing the solve missed
   const big = spec({ kind: "hoop", size: 0.037, gauge: 0.001 }), hb = solveHoop(big, st.frame, shell);
   if (hb.valid) {
     const sb = new HoopSim(big, st.frame, hb, shell), b: BuiltEar = { side: "L", piercing: { site: "lobe1", item: big }, site: st, parts: earringParts(big, st.thick).parts, hoop: hb, hoopSim: sb, layer: "accessory" };
     assert.deepEqual(failed(diagnoseEarring(b, shell, m)).filter((f) => f.rule.startsWith("ear.clear")), []);
   }
+});
+
+test("a hoop's opening is at the piercing, so the wire under the lobe is unbroken", () => {
+  const Rc = 0.0135, path = hoopPath(Rc, 0.035, 64);
+  const bottom = path[32]!;
+  assert.ok(Math.abs(bottom[1] + 2 * Rc) < 1e-9 && Math.abs(bottom[2]) < 1e-9, "the bottom of the ring is a wire point");
+  const ends = [path[0]!, path[64]!];
+  for (const e of ends) assert.ok(e[1] > -0.0005 && Math.abs(e[2]) < 0.0006, `an end is at the piercing: ${e}`);
+  for (let i = 1; i < path.length; i++) assert.ok(Math.hypot(path[i]![1] - path[i - 1]![1], path[i]![2] - path[i - 1]![2]) < 0.0025);
 });
