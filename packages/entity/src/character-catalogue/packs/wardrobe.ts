@@ -14,6 +14,7 @@ export const WARDROBE_PACK: Pack = {
     G("wardrobe.outer.program", "wardrobe.outer", ["bomber"], "outer garment program"), N("wardrobe.outer.ease", "wardrobe.outer", 0, 30, "outer ease (cm)"),
     { id: "wardrobe.outer.colour", node: "wardrobe.outer", owner: O, type: { kind: "rgb" }, stage: "wardrobe.material", description: "outer fabric colour (linear)", vis128: "high", tier: "core" },
     { id: "wardrobe.outer.closure", node: "wardrobe.outer", owner: O, type: { kind: "enum", values: ["zipped", "half", "open"] }, stage: "wardrobe.drape", status: "draft", description: "DRAFT (clothing engineer, queued after neck and thickness): the outer garment's closure state: zipped (closed to the collar), half (open to mid-chest), open (open down the front, collar to hem: < 20 % of the front centre line covered). Hair tucks inside the outer layer require open.", vis128: "high", tier: "core" },
+    { id: "wardrobe.outer.sleeve", node: "wardrobe.outer", owner: O, type: { kind: "enum", values: ["full", "rolled-cuff", "short", "pushed-up"] }, stage: "wardrobe.drape", status: "draft", description: "DRAFT (clothing engineer, queued after closure): the outer garment's sleeve state: full (to the wrist), rolled-cuff (cuff turned up once or twice at the wrist), short (a short-sleeve cut), pushed-up (sleeves shoved up the forearm, bunched below the elbow). Name and values to be confirmed by the clothing engineer.", vis128: "high", tier: "core" },
     G("wardrobe.bottom.program", "wardrobe.bottom", ["jeans"], "bottom garment program"),
   ],
   recipes: [
