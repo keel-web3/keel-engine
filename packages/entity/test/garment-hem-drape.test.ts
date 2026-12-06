@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildShoe, FOOT_MEAN, PROGRAMS, RES, type BuiltShoe, type ProgramId } from "@keel-engine/entity/footwear";
 import { buildShoeField, placedDistance, placedShoe, sampleField, shoeField, type FieldSurface, type PlacedField, type V3 } from "../src/garment/shoe-field.ts";
-import { HEM_TIER_SOLVE, HemDrape, hemReport, hemSurface, pushSurfaceOut, rideUp, RIDE_UP, denimLaws, type HemFit, type HemFrame } from "../src/garment/hem-drape.ts";
+import { assignHemTiers, HEM_FRAME_CAP_MS, HEM_PHONE_MS, HEM_TIER_SOLVE, HemBudget, HemDrape, hemTierForPx, hemReport, hemSurface, pushSurfaceOut, rideUp, RIDE_UP, denimLaws, type HemFit, type HemFrame } from "../src/garment/hem-drape.ts";
 
 // a box as triangles; `hollow`: two nested boxes (a double wall) with the top face of both cut away (a collar opening)
 function box(h: V3, c: V3 = [0, 0, 0], skipTop = false, flip = false): { P: number[]; I: number[] } {
@@ -171,9 +171,12 @@ test("tiers: far does nothing, mid conforms without dynamics or intersection, ne
   assert.equal(h.step({ ...f, tier: "mid" }), "mid"); assert.equal(h.stats.ticks, 0);
   const rep = hemReport(h, { ...f, tier: "mid" });
   assert.equal(rep.findings.filter((x) => x.rule === "hem.intersect").length, 0, JSON.stringify(rep.findings));
-  h.step({ ...f, tier: "near" }); h.step({ ...f, tier: "near" });
-  assert.equal(h.stats.iterations, HEM_TIER_SOLVE.near.iterations);
-  h.step(f); assert.equal(h.stats.iterations, HEM_TIER_SOLVE.hero.iterations);
+  // (warm frames: a 30 Hz tick runs every other 60 Hz frame; the frames between are carried)
+  h.step({ ...f, tier: "near" });
+  const near = [0, 1].map(() => { h.step({ ...f, tier: "near" }); return h.stats.iterations; });
+  assert.deepEqual(near.slice().sort(), [0, HEM_TIER_SOLVE.near.iterations]);
+  const hero = [0, 1].map(() => { h.step(f); return h.stats.iterations; });
+  assert.deepEqual(hero.slice().sort(), [0, HEM_TIER_SOLVE.hero.iterations]);
 });
 
 test("diagnose: hem.state-illegal from the §9.x legality, laws from the class table, render push-out", () => {
@@ -190,7 +193,7 @@ test("diagnose: hem.state-illegal from the §9.x legality, laws from the class t
   for (let k = 0; k < s.rows * s.cols; k++) { p[0] = s.p[k * 3]!; p[1] = s.p[k * 3 + 1]!; p[2] = s.p[k * 3 + 2]!; assert.ok(placedDistance(f.shoe!, p, n) >= h.spec.wall / 2 - 1e-4); }
 });
 
-test("budget: hero warm step per leg (reported; phone target 0.3 ms a person)", () => {
+test("budget: hero warm step per leg, mean over 60 Hz frames (reported; contactHero 1.0 ms a person at the phone proxy)", () => {
   const f = frame("chelsea"), h = settle("baggy", f, 10);
   for (let i = 0; i < 200; i++) h.step({ ...f, knee: [0.01 * Math.sin(i * 0.1), 0.42, 0.01] });
   const n = 1000, c0 = process.cpuUsage();
@@ -198,4 +201,73 @@ test("budget: hero warm step per leg (reported; phone target 0.3 ms a person)", 
   const cu = process.cpuUsage(c0), ms = (cu.user + cu.system) / 1e3 / n;
   console.log(`hem-drape hero warm step: ${ms.toFixed(4)} ms CPU per leg (${h.stats.constraints} projections, ${h.stats.lookups} field lookups)`);
   assert.ok(ms < 1, `${ms} ms`);
+});
+
+test("30 Hz ticks: a pair of legs alternates frames; a carried frame follows the leg and the shoe rigidly", () => {
+  const f = frame("chelsea"), c = CUT.straight;
+  const L = new HemDrape({ fit: "straight", kneeR: c.kneeR, hemR: c.hemR, breakAllowance: c.brk, phase: 0 });
+  const Rr = new HemDrape({ fit: "straight", kneeR: c.kneeR, hemR: c.hemR, breakAllowance: c.brk, phase: 1 });
+  L.step(f); Rr.step(f);
+  for (let i = 0; i < 6; i++) {
+    L.step(f); Rr.step(f);
+    assert.equal((L.stats.iterations > 0 ? 1 : 0) + (Rr.stats.iterations > 0 ? 1 : 0), 1, `frame ${i}: exactly one leg ticks`);
+  }
+  // a frame with no tick due: the whole leg and its shoe moved 1 cm -> every particle moved 1 cm with them
+  const h = settle("straight", f, 21);
+  assert.ok(h.stats.iterations > 0, "(this frame ticked: the next has none due)");
+  const before = Float64Array.from(h.x), d: V3 = [0.004, -0.003, 0.009];
+  const moved: HemFrame = { ...f, knee: [f.knee[0] + d[0], f.knee[1] + d[1], f.knee[2] + d[2]], ankle: [d[0], d[1], d[2]], floorY: f.floorY + d[1],
+    shoe: { field: f.shoe!.field, pose: placedShoe({ side: 1, t: [d[0], d[1], d[2]] }) } };
+  h.step(moved);
+  assert.equal(h.stats.iterations, 0, "a carried frame");
+  let worst = 0; for (let k = 0; k < h.x.length; k++) worst = Math.max(worst, Math.abs(h.x[k]! - before[k]! - d[k % 3]!));
+  assert.ok(worst < 1e-9, `rigid carry (worst ${worst})`);
+});
+
+test("budget: tiers by screen size; past the frame cap the farthest hero drops to near (a pinned hero last)", () => {
+  assert.equal(hemTierForPx(600), "hero"); assert.equal(hemTierForPx(400), "near"); assert.equal(hemTierForPx(200), "mid"); assert.equal(hemTierForPx(100), "far");
+  assert.ok(HEM_PHONE_MS.hero <= 1.0 && HEM_PHONE_MS.near <= 0.3 && HEM_FRAME_CAP_MS === 1.5);
+  const one = assignHemTiers([{ id: "a", px: 700, distance: 2 }, { id: "b", px: 400, distance: 5 }]);
+  assert.deepEqual([...one.values()], ["hero", "near"], "1.3 ms: under the cap");
+  const two = assignHemTiers([{ id: "a", px: 700, distance: 2 }, { id: "b", px: 650, distance: 3 }]);
+  assert.equal(two.get("a"), "hero"); assert.equal(two.get("b"), "near", "2.0 ms: the farther hero drops");
+  const pinned = assignHemTiers([{ id: "a", px: 700, distance: 2 }, { id: "b", px: 650, distance: 3, pin: "hero" }]);
+  assert.equal(pinned.get("b"), "hero"); assert.equal(pinned.get("a"), "near", "the shot's pinned hero keeps hero");
+  const B = new HemBudget();
+  assert.equal(B.tier(1, { id: "a", px: 700, distance: 2 }), "hero"); assert.equal(B.tier(1, { id: "b", px: 650, distance: 3 }), "hero", "first frame: each alone");
+  assert.equal(B.tier(2, { id: "a", px: 700, distance: 2 }), "hero"); assert.equal(B.tier(2, { id: "b", px: 650, distance: 3 }), "near", "then capped together");
+});
+
+test("drawn depth: at every tier that draws cloth the drawn hem stays within 1 mm of the shoe (push-out per tier)", { timeout: 60_000 }, () => {
+  for (const p of ["chelsea", "sneaker"] as ProgramId[]) for (const tier of ["hero", "near", "mid"] as const) {
+    const f = { ...frame(p), tier }, c = CUT.baggy, h = new HemDrape({ fit: "baggy", kneeR: c.kneeR, hemR: c.hemR, breakAllowance: c.brk, seed: 7 });
+    for (let i = 0; i < 30; i++) h.step(f);
+    const s = hemSurface(h); pushSurfaceOut(h, s, f.shoe);
+    const q: V3 = [0, 0, 0], n: V3 = [0, 0, 0]; let worst = 0;
+    for (let k = 0; k < s.rows * s.cols; k++) { q[0] = s.p[k * 3]!; q[1] = s.p[k * 3 + 1]!; q[2] = s.p[k * 3 + 2]!; worst = Math.max(worst, h.spec.wall / 2 - placedDistance(f.shoe!, q, n)); }
+    assert.ok(worst <= 0.001, `${p} ${tier}: drawn ${(worst * 1000).toFixed(2)} mm into the shoe`);
+  }
+});
+
+test("drawn depth while the foot moves: push-out every frame (its temporal skip) keeps the drawn hem within 1 mm", { timeout: 60_000 }, () => {
+  const base = frame("sneaker"), c = CUT.baggy;
+  for (const tier of ["hero", "near"] as const) {
+    const h = new HemDrape({ fit: "baggy", kneeR: c.kneeR, hemR: c.hemR, breakAllowance: c.brk, seed: 7 }), s0 = { s: undefined as ReturnType<typeof hemSurface> | undefined };
+    let worst = 0, looked = 0;
+    // (one placement moved through its translation, as a rig does: the push-out's skip carries across frames)
+    const t: V3 = [0, 0, 0], pose = placedShoe({ side: 1, t });
+    for (let i = 0; i < 90; i++) {
+      // a step cycle: the foot swings 12 cm forward and lifts 4 cm, the knee with it
+      const ph = i / 30 * Math.PI * 2, d: V3 = [0, Math.max(0, Math.sin(ph)) * 0.04, Math.sin(ph) * 0.06];
+      const f: HemFrame = { ...base, tier, knee: [d[0], 0.42 + d[1], d[2] + 0.03 * Math.cos(ph)], ankle: d, floorY: base.floorY,
+        shoe: { field: base.shoe!.field, pose } };
+      t[0] = d[0]; t[1] = d[1]; t[2] = d[2];
+      h.step(f);
+      const s = s0.s = hemSurface(h, 3, 2, s0.s);
+      pushSurfaceOut(h, s, f.shoe);
+      const q: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+      for (let k = 0; k < s.rows * s.cols; k++) { q[0] = s.p[k * 3]!; q[1] = s.p[k * 3 + 1]!; q[2] = s.p[k * 3 + 2]!; worst = Math.max(worst, h.spec.wall / 2 - placedDistance(f.shoe!, q, n)); looked++; }
+    }
+    assert.ok(worst <= 0.001, `${tier}: drawn ${(worst * 1000).toFixed(2)} mm into the shoe while moving`);
+  }
 });
