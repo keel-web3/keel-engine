@@ -256,7 +256,16 @@ test("necklace layer (SYSTEM.md §10.3): over/under a layer, draft, gated by nec
   for (const v of ["under:top", "over:top"]) assert.equal(iss({ "jewellery.necklace.layer": v, "wardrobe.outer.closure": "open" }).length, 0);
   assert.deepEqual(m.legalNecklaceLayers({}), ["under:top", "over:top"]);
   // a stand collar (Her's open jacket) keeps over:outer: riding the collar's back, through the open front
-  assert.deepEqual(m.legalNecklaceLayers({ outer: true, closure: "open", collar: "stand" }), ["under:top", "over:top", "over:outer"]);
+  assert.deepEqual(m.legalNecklaceLayers({ outer: true, closure: "open", collar: "stand" }), ["under:top", "over:top"]);   // owner: not offered by default
+  assert.deepEqual(m.legalNecklaceLayers({ outer: true, closure: "open", collar: "stand", design: "statement" }), ["under:top", "over:top"]);   // nor to a seed
+  assert.deepEqual(m.legalNecklaceLayers({ outer: true, closure: "open", collar: "stand", design: "statement", explicit: true }), ["under:top", "over:top", "over:outer"]);
+  // owner call: a stand collar or a closed neck hides the chain by default
+  assert.equal(m.defaultNecklaceLayer({ outer: true, closure: "open", collar: "stand" }), "under:top");
+  assert.equal(m.defaultNecklaceLayer({ outer: true, closure: "zipped" }), "under:top");
+  assert.equal(m.defaultNecklaceLayer({ neckline: "crew" }), "under:top");
+  assert.equal(m.defaultNecklaceLayer({ outer: true, closure: "open", neckline: "v-neck" }), null);
+  assert.ok(c.recipe("accessories.jewellery.necklace.layer/over-outer")!.tags.includes("explicit-only"));
+  assert.equal(c.primitive("wardrobe.outer.collar")!.status, undefined);   // confirmed by clothing: live, not draft
   assert.equal(iss({ "jewellery.necklace.layer": "over:outer", "wardrobe.outer.closure": "open", "wardrobe.outer.collar": "stand" }).length, 0);
   assert.equal(iss({ "jewellery.necklace.layer": "under:outer", "wardrobe.outer.closure": "open", "wardrobe.outer.collar": "stand" }).length, 1);
   assert.equal(iss({ "jewellery.necklace.layer": "over:outer", "wardrobe.outer.closure": "open", "wardrobe.outer.collar": "none" }).length, 1);

@@ -25,19 +25,29 @@ export const CHOKER_MAX_LENGTH = 0.38;
 export const LAYER_OVER_BY_DESIGN: Readonly<Record<string, number>> = { statement: 0.85, pendant: 0.7, locket: 0.5, "fine-chain": 0.35, tag: 0.3 };
 /** the style cluster's multiplier on the odds of over (then renormalised): soft, every state open to every cluster */
 export const LAYER_CLUSTER_TILT: Readonly<Record<string, number>> = { none: 1, minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
+type Outfit = { readonly outer?: boolean; readonly closure?: "zipped" | "half" | "open"; readonly collar?: "none" | "stand"; readonly neckline?: "crew" | "v-neck" | "scoop" };
+type LayerState = (typeof NECKLACE_LAYER_STATES)[number];
 /** The states an outfit allows (the gate the resolve check and the necklace seeding share): with no outer layer only the
  *  top states; an open jacket has no front, so the chain lies on or inside the top (under:outer would be the same rest as
  *  over:top, so it is folded into it), except that a stand collar keeps over:outer (on the collar's outer face at the
- *  back, falling through the open front onto the top: Her's jacket, look variety b0b7e8a1); a zipped or half-closed
- *  jacket allows all four. Never empty while a top is worn. */
-export function legalNecklaceLayers(outfit: { readonly outer?: boolean; readonly closure?: "zipped" | "half" | "open"; readonly collar?: "none" | "stand" }): readonly (typeof NECKLACE_LAYER_STATES)[number][] {
+ *  back, falling through the open front onto the top; look variety b0b7e8a1) and only for an explicit statement-chain
+ *  pick (owner, 2026-12-05): pass design "statement" with explicit true, otherwise it is not offered. A zipped or
+ *  half-closed jacket allows all four. Never empty while a top is worn. */
+export function legalNecklaceLayers(outfit: Outfit & { readonly design?: string; readonly explicit?: boolean }): readonly LayerState[] {
   if (!outfit.outer) return ["under:top", "over:top"];
   if (outfit.closure !== "open") return [...NECKLACE_LAYER_STATES];
-  return outfit.collar === "stand" ? ["under:top", "over:top", "over:outer"] : ["under:top", "over:top"];
+  return outfit.collar === "stand" && outfit.design === "statement" && outfit.explicit ? ["under:top", "over:top", "over:outer"] : ["under:top", "over:top"];
+}
+/** Owner call (2026-12-05): a stand collar or a closed neck (a zipped or half-closed jacket, or a crew top) hides the
+ *  chain: the resolved default there is under:top, not a draw. Elsewhere null: the seed draws inside legalNecklaceLayers
+ *  with the design and cluster priors. A given value (a recipe pick or an override) still wins over the default. */
+export function defaultNecklaceLayer(outfit: Outfit): LayerState | null {
+  const closedNeck = (outfit.outer && outfit.closure !== "open") || outfit.neckline === "crew";
+  return outfit.collar === "stand" || closedNeck ? "under:top" : null;
 }
 const PRIOR = { unverified: "design and cluster priors (LAYER_OVER_BY_DESIGN, LAYER_CLUSTER_TILT) and the choker bound are the recipe architect's planning estimates for SYSTEM.md §10.3, not a measured population" } as const;
 const CHECK = "look variety's necklace physics (SYSTEM.md §10.3): diagnose necklace.layer-violation, necklace.through-cloth, necklace.air-span against the clothing shell interface (pending)";
-const RULE = `a chain whose front drop sits above the neckline depth (always so at loop length <= ${CHOKER_MAX_LENGTH} m) is on the skin: under:<innermost layer>, never over; below the neckline, under = skin, chain, then the layer (entering at the collar edge, hidden below it, never through the cloth; a small chain bump only at hero tier) and over = resting on that layer's outer shell; over:outer needs a front the outer layer closes (zipped or half) or a stand collar to ride at the back`;
+const RULE = `a chain whose front drop sits above the neckline depth (always so at loop length <= ${CHOKER_MAX_LENGTH} m) is on the skin: under:<innermost layer>, never over; below the neckline, under = skin, chain, then the layer (entering at the collar edge, hidden below it, never through the cloth; a small chain bump only at hero tier) and over = resting on that layer's outer shell; over:outer needs a front the outer layer closes (zipped or half) or a stand collar to ride at the back, and then only as an explicit statement-chain pick, never a default or a seed draw; a stand collar or closed neck defaults to under:top (defaultNecklaceLayer)`;
 
 const layer: Primitive = {
   id: PATH, node: NODE, owner: O, stage: "jewellery.fit", status: "draft", prior: PRIOR, vis128: "medium", tier: "core",
@@ -47,8 +57,9 @@ const layer: Primitive = {
   allowed: [
     // an open jacket has no front for the chain to rest on: the chain lies on or inside the top (legalNecklaceLayers)
     { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open" }), unless: { path: "wardrobe.outer.collar", in: ["stand"] } },
-    // with a stand collar the chain can ride the collar's back and fall through the open front (over:outer)
-    { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open", collar: "stand" }) },
+    // with a stand collar the chain may ride the collar's back through the open front (over:outer), but only as an
+    // explicit statement-chain pick: resolve cannot see the design, so the look checker enforces that part (valid.rule)
+    { path: "wardrobe.outer.closure", in: ["open"], values: legalNecklaceLayers({ outer: true, closure: "open", collar: "stand", design: "statement", explicit: true }) },
   ],
   valid: { rule: RULE, checker: CHECK },
 };
@@ -65,6 +76,6 @@ export const NECKLACE_LAYER_PACK: Pack = {
   primitives: [layer],
   recipes: STATES.map(([slug, v, d, feat]) => recipe(NODE, slug, O, d, { [PATH]: v }, {
     features: feat, status: "draft", prior: PRIOR, valid: { rule: RULE, checker: CHECK },
-    tags: [v.endsWith(":outer") ? "needs-outer" : "top", ...(v.startsWith("over") ? ["over"] : ["under"])],
+    tags: [v.endsWith(":outer") ? "needs-outer" : "top", ...(v.startsWith("over") ? ["over"] : ["under"]), ...(v === "over:outer" ? ["explicit-only", "design:statement"] : [])],
   })),
 };
