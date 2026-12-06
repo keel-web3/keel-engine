@@ -38,6 +38,7 @@
     "./footwear": "./src/footwear/index.ts",
     "./character-hair": "./src/character-hair/index.ts",
     "./character-face": "./src/character-face/index.ts",
+    "./speech": "./src/speech/index.ts",
     "./contact/sit": "./src/contact/sit.ts",
     "./contact/swept": "./src/contact/swept.ts",
     "./contact/frame-check": "./src/contact/frame-check.ts",
