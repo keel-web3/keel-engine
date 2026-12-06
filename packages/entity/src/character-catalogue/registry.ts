@@ -186,6 +186,8 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       else if (!owners.get(p.node)!.has(p.owner)) problems.push(`primitive ${p.id}: owner ${p.owner} does not own node ${p.node} (${n.owner})`);
       if (!/^[a-z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+)+$/.test(p.id)) problems.push(`primitive ${p.id}: id must be a dotted document path`);
       for (const x of priorProblems(p.prior)) problems.push(`primitive ${p.id}: prior ${x}`);
+      for (const a of p.allowed ?? []) for (const v of a.values) { const bad = validateValue(p, v); if (bad) problems.push(`primitive ${p.id}: allowed value ${JSON.stringify(v)} ${bad}`); }
+      if (p.valid && !(p.valid.rule?.trim() && p.valid.checker?.trim())) problems.push(`primitive ${p.id}: valid needs a rule and a checker`);
       if (!(p.stage in STAGE_GRAPH)) problems.push(`primitive ${p.id}: stage ${p.stage} is not in the stage graph`);
       if (!p.description) problems.push(`primitive ${p.id}: no description`);
       if ((p.type.kind === "number" || p.type.kind === "int") && !(p.type.lo <= p.type.hi)) problems.push(`primitive ${p.id}: lo > hi`);
@@ -193,6 +195,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
     }
     for (const g of pack.generators ?? []) gens.push(g);
   }
+  for (const p of prims) for (const al of p.allowed ?? []) if (!primBy.has(al.path)) problems.push(`primitive ${p.id}: allowed names no primitive ${al.path}`);
   const pops: Population[] = [], popBy = new Map<string, Population>();
   for (const pack of packs) for (const pop of pack.populations ?? []) {
     if (popBy.has(pop.id)) { problems.push(`population ${pop.id}: registered twice (${pack.id})`); continue; }
@@ -411,6 +414,10 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       const bad = validateValue(p, v);
       if (bad && p.flag) issues.push({ level: p.flag.level === "red" ? "error" : "amber", where: path, message: `${bad} [${p.flag.level} flag, ${p.flag.owner}: ${p.flag.issue}]` });
       else if (bad) issues.push({ level: sources.get(path)?.kind === "generator" && p.tier === "detail" ? "warn" : "error", where: path, message: bad });
+      for (const a of p.allowed ?? []) {
+        const on = values.get(a.path);
+        if (on !== undefined && a.in.some((x) => same(x, on)) && !a.values.some((x) => same(x, v))) issues.push({ level: "error", where: path, message: `${JSON.stringify(v)} is not legal when ${a.path} is ${JSON.stringify(on)} (allowed: ${a.values.map((x) => JSON.stringify(x)).join(", ")})` });
+      }
     }
     for (const [node, ref] of Object.entries(picks)) {
       if (!ref) continue; const r = recipe(ref)!;
