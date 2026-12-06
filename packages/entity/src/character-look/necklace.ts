@@ -85,12 +85,11 @@ export function chainLinearMass(s: Pick<NecklaceSpec, "chain" | "gauge" | "metal
 /**
  * Her saved necklace (owner item, 2026-12-05): a princess chain resting at or just above the collarbones, following the
  * base of the neck, the pendant at or just below the suprasternal notch. Not a choker, not into the cleavage.
- * The same thin gold cable and 15 mm sun coin as the reference. 42 cm, a centimetre under the owner's "about 43-45":
- * her neck is slimmer than the average the chart lengths assume, and on it 42 cm puts the coin ~3 cm below the notch
- * (44 cm put it at the top of the cleavage).
+ * The same thin gold cable and 15 mm sun coin as the reference. 44 cm, the owner's "about 43-45", a chart length:
+ * worn at her neck's fit (NeckLandmarks.fit) so it sits where a 44 cm princess sits on a woman's neck.
  */
 export const HER_NECKLACE: NecklaceSpec = {
-  length: 0.42, chain: "cable", gauge: CHAIN_GAUGES.light, metal: "gold",
+  length: 0.44, chain: "cable", gauge: CHAIN_GAUGES.light, metal: "gold",
   pendant: { kind: "coin", size: 0.015, mass: 1.6 },
 };
 
@@ -167,6 +166,12 @@ export interface NeckLandmarks {
   readonly c7: V3;
   /** the neck's half width at its base (m) */
   readonly halfWidth: number;
+  /**
+   * The wearer's neck base against the one the chart lengths assume (default 1). A stylised figure's neck can be
+   * slimmer than the average the jeweller's chart was written for (a 45 cm princess "at the collarbone" assumes a base
+   * of ~36 cm); chart lengths are then worn at this scale, so a princess still reads as a princess on her.
+   */
+  readonly fit?: number;
 }
 export interface ChainSimOptions {
   /** nodes along the loop (default: one per ~7 mm, at least 32) */
@@ -209,12 +214,16 @@ export class ChainSim {
   readonly shell: ChainShell;
   readonly neck: NeckLandmarks;
   readonly opts: ChainSimOptions;
+  /** the loop's worn length (m): the spec's chart length at the neck's fit */
+  readonly worn: number;
 
   // (fields declared, not constructor parameter properties: node's strip-types mode runs this file as is)
   constructor(spec: NecklaceSpec, shell: ChainShell, neck: NeckLandmarks, opts: ChainSimOptions) {
     this.spec = spec; this.shell = shell; this.neck = neck; this.opts = opts;
-    this.n = Math.max(32, opts.nodes ?? Math.round(spec.length / 0.007));
-    this.rest = spec.length / this.n;
+    // (never tighter than the neck's base plus a little ease: a choker on a slim neck still closes round it)
+    this.worn = Math.max(spec.length * (neck.fit ?? 1), 2 * Math.PI * neck.halfWidth * 1.08);
+    this.n = Math.max(32, opts.nodes ?? Math.round(this.worn / 0.007));
+    this.rest = this.worn / this.n;
     this.radius = spec.gauge / 2;
     this.hasPendant = spec.pendant.kind !== "none";
     this.bail = this.hasPendant ? Math.max(0.0025, spec.pendant.size * 0.18) : 0;
@@ -244,9 +253,9 @@ export class ChainSim {
     const fz = (notch[2] - c7[2]) / (2 * depth), fy = (notch[1] - c7[1]) / (2 * depth);
     let a = halfWidth + 0.012 + this.radius, b = depth + 0.01;
     const per = (aa: number, bb: number) => Math.PI * (3 * (aa + bb) - Math.sqrt((3 * aa + bb) * (aa + 3 * bb)));
-    for (let it = 0; it < 60 && per(a, b) < this.spec.length; it++) b *= 1.03;
+    for (let it = 0; it < 60 && per(a, b) < this.worn; it++) b *= 1.03;
     // (shorter than the ring round the neck's base: a choker, put on smaller; the shell pushes it out and up the neck)
-    const k0 = Math.min(1, this.spec.length / per(a, b)); a *= k0; b *= k0;
+    const k0 = Math.min(1, this.worn / per(a, b)); a *= k0; b *= k0;
     const cz = c7[2] + fz * b, cy = c7[1] + fy * b + 0.01, cx = (notch[0] + c7[0]) / 2;
     for (let i = 0; i < this.n; i++) {
       const th = (i / this.n) * Math.PI * 2, f = Math.cos(th);   // f 1: the front
