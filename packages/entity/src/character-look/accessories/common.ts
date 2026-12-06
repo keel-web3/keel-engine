@@ -131,6 +131,8 @@ export interface HeadModel {
   readonly L: EarModel; readonly R: EarModel;
   /** landmark heights above O (m): brow ridge, top of the ear, bottom of the lobe, nape (inion level) */
   readonly lm: { readonly brow: number; readonly earTop: number; readonly earBot: number; readonly nape: number; readonly crown: number };
+  /** how much of its stand-off a covered ear keeps (1 free .. ~0.6 pressed flat under knit); absent: 1 */
+  readonly earPress?: number;
 }
 export interface HairVolume { /** mean thickness (m) over the crown, 0 = shaved */ readonly crown: number; readonly sides: number; readonly back: number }
 export const HAIR_PRESETS: Readonly<Record<string, HairVolume>> = {
@@ -150,39 +152,49 @@ export function studioHead(b: AccessoryBands, hair: HairVolume = HAIR_PRESETS.sh
     return 1 / Math.sqrt(q * q + r * r + s * s);
   };
   const lm = { brow: 0.02, earTop: 0.03, earBot: -0.04, nape: -0.04, crown: c };
+  // hair: a smooth cap whose lower edge (the hairline) runs high on the forehead, low over the ears and nape
   const hairAt = (az: number, el: number): number => {
-    if (el < -0.25) return hair.back * smooth(-0.55, -0.25, el) * (Math.abs(az) > 2 ? 1 : 0.2);
-    const side = Math.abs(Math.sin(az)), back = Math.max(0, -Math.cos(az)), top = smooth(0.2, 1.2, el);
-    const front = Math.max(0, Math.cos(az)) * smooth(0.55, 0.9, el);   // the hairline: nothing on the forehead below el ~0.55
-    const base = mix(mix(hair.sides, hair.back, back), hair.crown, top);
-    return Math.max(0, base * (1 - (1 - front) * Math.max(0, Math.cos(az)) * (1 - top)));
+    const aa = Math.abs(((az + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI), hl = aa < 1.35 ? mix(0.66, -0.08, smooth(0.35, 1.35, aa)) : mix(-0.08, -0.5, smooth(1.35, 2.9, aa));
+    const base = mix(mix(hair.sides, hair.back, smooth(1.4, 2.8, aa)), hair.crown, smooth(0.1, 1.2, el));
+    return Math.max(0, base) * smooth(hl - 0.1, hl + 0.12, el);
   };
   const ear = (s: 1 | -1): EarModel => {
     const az = s * 1.72, el = -0.04, r = skin(az, el);
     const d = dirOf(az, el);
-    return { p: [d[0] * (r + 0.006), d[1] * r, d[2] * r + zc], n: nrm([s * 0.96, 0.05, -0.25]), w: b.frame === "m" ? 0.034 : 0.031, h: b.frame === "m" ? 0.063 : 0.058, stand: 0.018 };
+    return { p: [d[0] * (r + 0.001), d[1] * r, d[2] * r + zc], n: nrm([s * 0.96, 0.05, -0.25]), w: b.frame === "m" ? 0.034 : 0.031, h: b.frame === "m" ? 0.063 : 0.058, stand: 0.018 };
   };
   return { bands: b, O: [0, 0, 0], skin, hair: hairAt, L: ear(1), R: ear(-1), lm };
 }
 
 // ---------------------------------------------------------------- meshes
-/** A (nu x nv) grid surface from f(u, v) -> V3, smooth normals from the grid; v wraps when `wrapV`. */
-export function surfaceGrid(nu: number, nv: number, f: (u: number, v: number) => V3, o: { wrapV?: boolean; flip?: boolean } = {}): MeshArrays {
+/** A (nu x nv) grid surface from f(u, v) -> V3, smooth normals from the grid; v wraps when `wrapV`. `side` says which way
+ *  the normals face for a wrapped (tube-like) surface, relative to its own centroid: "out" (default) or "in"; triangle
+ *  winding always follows the normals, so culling is right either way. */
+export function surfaceGrid(nu: number, nv: number, f: (u: number, v: number) => V3, o: { wrapV?: boolean; side?: "out" | "in" } = {}): MeshArrays {
   const out = empty(), cols = o.wrapV ? nv : nv + 1;
   const P: V3[] = [];
   for (let i = 0; i <= nu; i++) for (let j = 0; j < cols; j++) P.push(f(i / nu, j / nv));
   const at = (i: number, j: number) => P[clampI(i, 0, nu) * cols + (o.wrapV ? ((j % cols) + cols) % cols : clampI(j, 0, nv))]!;
-  const sg = o.flip ? -1 : 1;
   for (let i = 0; i <= nu; i++) for (let j = 0; j < cols; j++) {
     const du = sub(at(i + 1, j), at(i - 1, j)), dv = sub(at(i, j + 1), at(i, j - 1));
     const n = nrm(crs(dv, du));
-    out.pos.push(...at(i, j)); out.nor.push(n[0] * sg, n[1] * sg, n[2] * sg);
+    out.pos.push(...at(i, j)); out.nor.push(n[0], n[1], n[2]);
   }
-  for (let i = 0; i < nu; i++) for (let j = 0; j < (o.wrapV ? nv : nv); j++) {
+  if (o.wrapV) {
+    // orient the normals against the surface's own centroid (a tube or a dome faces out unless asked)
+    let cx = 0, cy = 0, cz = 0; const n = P.length;
+    for (const p of P) { cx += p[0]; cy += p[1]; cz += p[2]; }
+    cx /= n; cy /= n; cz /= n;
+    let s = 0;
+    for (let k = 0; k < n; k++) s += out.nor[k * 3]! * (P[k]![0] - cx) + out.nor[k * 3 + 1]! * (P[k]![1] - cy) + out.nor[k * 3 + 2]! * (P[k]![2] - cz);
+    const want = o.side === "in" ? -1 : 1, sg = Math.sign(s || 1) === want ? 1 : -1;
+    if (sg < 0) for (let k = 0; k < out.nor.length; k++) out.nor[k] = -out.nor[k]!;
+  }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const j1 = o.wrapV ? (j + 1) % cols : j + 1, a = i * cols + j, b = i * cols + j1, c = (i + 1) * cols + j, d = (i + 1) * cols + j1;
-    if (o.flip) out.ix.push(a, b, c, b, d, c); else out.ix.push(a, c, b, b, c, d);
+    out.ix.push(a, c, b, b, c, d);
   }
-  return out;
+  return fixWinding(out);
 }
 const clampI = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -260,4 +272,16 @@ export interface AccessoryBuild<S> {
   readonly key: string;
   readonly findings: readonly JewelleryFinding[];
   readonly triangles: number;
+}
+
+/** Area-weighted smooth vertex normals from the triangles (for meshes built ring by ring, where the seed normals are rough). */
+export function recomputeNormals(m: MeshArrays): MeshArrays {
+  const n = new Float64Array(m.pos.length);
+  for (let t = 0; t < m.ix.length; t += 3) {
+    const a = m.ix[t]! * 3, b = m.ix[t + 1]! * 3, c = m.ix[t + 2]! * 3;
+    const g = crs([m.pos[b]! - m.pos[a]!, m.pos[b + 1]! - m.pos[a + 1]!, m.pos[b + 2]! - m.pos[a + 2]!], [m.pos[c]! - m.pos[a]!, m.pos[c + 1]! - m.pos[a + 1]!, m.pos[c + 2]! - m.pos[a + 2]!]);
+    for (const k of [a, b, c]) { n[k]! += g[0]; n[k + 1]! += g[1]; n[k + 2]! += g[2]; }
+  }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1; m.nor[i] = n[i]! / l; m.nor[i + 1] = n[i + 1]! / l; m.nor[i + 2] = n[i + 2]! / l; }
+  return m;
 }
