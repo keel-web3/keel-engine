@@ -234,23 +234,34 @@ export function seedTattoos(seed: unknown, ctx: TattooContext): TattooSet | null
 
 // ---------------------------------------------------------------- the recipe field: pins, round trip, stage keys
 
-/** Explicit values: null (no ink), a whole set, or per-piece field pins over the seeded pieces. */
-export type TattooPins = null | TattooSet | { readonly pieces: readonly (Partial<TattooPiece> | null)[]; readonly add?: readonly TattooPiece[] };
+/** Explicit values: null (no ink), a whole set, or per-piece field pins over the seeded pieces. A piece that is not
+ *  complete (a catalogue recipe's `{ style, region }`, or a pin past the seeded count) is placed from what it names:
+ *  the placer fits the rest (motif, size, centre) on the charts, around the pieces before it. */
+export type TattooPins = null | TattooSet | { readonly pieces: readonly (Partial<TattooPiece> | null)[]; readonly add?: readonly (Partial<TattooPiece> | TattooPiece)[] };
 export function tattoosOf(seed: unknown, ctx: TattooContext, pins?: TattooPins): TattooSet | null {
   if (pins === null) return null;
-  if (pins && "version" in pins) return pins;
-  const seeded = seedTattoos(seed, ctx);
+  if (pins && "version" in pins && pins.pieces.every((p) => isPiece(p))) return pins;
+  const seeded = pins && "version" in pins ? null : seedTattoos(seed, ctx);
   if (!pins) return seeded;
   const base = seeded?.pieces ?? [];
-  const pieces: TattooPiece[] = [];
-  for (let i = 0; i < Math.max(base.length, pins.pieces.length); i++) {
-    const pin = pins.pieces[i];
-    if (pin === null) continue;   // (a pinned null removes that seeded piece)
-    const b = base[i];
-    if (!b) { if (pin && isPiece(pin)) pieces.push(pin); continue; }
-    pieces.push({ ...b, ...(pin ?? {}) });
-  }
-  return { version: "keel.tattoo@1", pieces: [...pieces, ...(pins.add ?? [])], dropped: seeded?.dropped ?? [] };
+  const pieces: TattooPiece[] = [], dropped = [...(seeded?.dropped ?? [])];
+  const asks = [...pins.pieces.map((pin, i) => [pin, base[i]] as const), ...base.slice(pins.pieces.length).map((b) => [undefined, b] as const), ...(("add" in pins && pins.add) || []).map((a) => [a, undefined] as const)];
+  asks.forEach(([pin, b], i) => {
+    if (pin === null) return;   // (a pinned null removes that seeded piece)
+    // (a pin that moves a seeded piece to another region or style without its own placement re-places it)
+    const moved = !!b && !!pin && pin.centre === undefined && ((pin.region !== undefined && pin.region !== b.region) || (pin.style !== undefined && pin.style !== b.style));
+    const want = { ...(b && !moved ? b : {}), ...(pin ?? {}) } as Partial<TattooPiece>;
+    if (isPiece(want)) { pieces.push(want); return; }
+    const r = S(seed, `pin.${i}`);
+    const style = want.style ?? pickW(stylesFor(want.region ?? "forearm-outer", ctx.frame, ctx.age ?? 30), r.f());
+    const region = want.region ?? pickW(REGION_WEIGHTS[ctx.frame], r.f());
+    const side: Side = want.side ?? (r.f() < 0.58 ? "L" : "R");
+    const pc = placePiece(seed, 100 + i, style, region, side, ctx, pieces, want.age ?? r3(Math.max(0, (ctx.age ?? 30) - 16) * r.f() * 0.6));
+    if ("dropped" in pc) { dropped.push({ region, style, why: pc.dropped }); return; }
+    const { style: _s, region: _r, side: _d, age: _a, ...rest } = want;
+    pieces.push({ ...pc, ...rest } as TattooPiece);
+  });
+  return { version: "keel.tattoo@1", pieces, dropped };
 }
 function isPiece(p: Partial<TattooPiece>): p is TattooPiece {
   return ["style", "motif", "designSeed", "palette", "line", "region", "chart", "side", "centre", "size", "rotation", "age", "composition", "wrap"].every((k) => (p as Record<string, unknown>)[k] !== undefined);
