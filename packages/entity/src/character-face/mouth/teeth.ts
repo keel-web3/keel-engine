@@ -214,13 +214,15 @@ function tongueMesh(L: ArchLayout, m: CharacterMouth, sections: number, around: 
 }
 
 /** Build the mouth for a tier. */
-export function buildMouth(m: CharacterMouth, L: ArchLayout, tier: MouthTier, opts: { melanin?: number } = {}): MouthBuild {
+/** `keep`: which teeth to build (the scene's culling: the teeth that can never be seen through the mouth's opening);
+ *  default all. Gums and tongue are always built, so a cull changes the crowns' meshes only. */
+export function buildMouth(m: CharacterMouth, L: ArchLayout, tier: MouthTier, opts: { melanin?: number; keep?: (fdi: number) => boolean } = {}): MouthBuild {
   const meshes: MouthMesh[] = [];
   if (tier === "hero" || tier === "near") {
     for (const jaw of ["upper", "lower"] as const) for (const mat of ["enamel", "gold", "silver"] as const) {
       const pos: number[] = [], ix: number[] = [], fdi: number[] = [];
       for (const t of L.teeth) {
-        if (t.jaw !== jaw || t.material !== mat) continue;
+        if (t.jaw !== jaw || t.material !== mat || (opts.keep && !opts.keep(t.fdi))) continue;
         const d = detail(tier, t); if (!d) continue;
         crownMesh(t, d, pos, ix); fdi.push(t.fdi);
       }

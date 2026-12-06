@@ -392,8 +392,14 @@ export function measureOcclusion(upper: readonly ToothSpec[], lower: readonly To
   return { overjet: u.labialZ - lz, overbite };
 }
 
-/** the incisal opening (m) at a jaw angle: upper edge minus the rotated lower edge (rest: -overbite) */
-export function jawOpening(L: ArchLayout, a: number): number { return L.upperEdge[1] - jawPoint(L.marks, L.lowerEdge, a)[1]; }
+/** the incisal opening (m) at a jaw angle: the distance between the incisal edges as a ruler measures it (clinical
+ *  maximal incisal opening), from -overbite at rest. Measured edge to edge, not vertically: with a pure hinge the lower
+ *  edge also swings back, and the vertical drop alone saturates on a head whose pivot is close to the incisal plane
+ *  (his: 45 mm vertical was out of reach below 0.8 rad, the chord needs 0.53). */
+export function jawOpening(L: ArchLayout, a: number): number {
+  const d = (q: V3) => Math.hypot(L.upperEdge[0] - q[0], L.upperEdge[1] - q[1], L.upperEdge[2] - q[2]);
+  return d(jawPoint(L.marks, L.lowerEdge, a)) - d(L.lowerEdge) - L.overbite;
+}
 /** the jaw angle (rad) that opens the incisors by `opening` (m) */
 export function jawAngleFor(L: ArchLayout, opening: number): number {
   let lo = 0, hi = 0.8;
