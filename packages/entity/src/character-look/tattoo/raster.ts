@@ -209,12 +209,15 @@ export interface AtlasRect {
 }
 export interface InkAtlas {
   readonly key: string;
-  readonly size: number;
+  /** texels: a power of two each way (>= 64), only as large as the packed ink (rects normalise by these) */
+  readonly width: number;
+  readonly height: number;
   /** RGBA8: rgb = ink colour (linear, encoded ^(1/2.2), un-premultiplied), a = density */
   readonly hero: Uint8Array;
-  /** the mid tier: a (size/4)^2 box reduction of the hero atlas */
+  /** the mid tier: a 4x box reduction of the hero atlas, (width/4) x (height/4) */
   readonly mid: Uint8Array;
-  readonly midSize: number;
+  readonly midWidth: number;
+  readonly midHeight: number;
   readonly ppm: number;
   readonly rects: readonly AtlasRect[];
   /** the far tier: each piece's mean ink over its footprint (linear rgb premultiplied, a = mean density) */
@@ -228,7 +231,9 @@ export interface AtlasOpts {
   readonly ppmMax?: number;
 }
 export const ATLAS_DESKTOP: AtlasOpts = { maxSize: 1024, ppmMax: 8 };
-export const ATLAS_PHONE: AtlasOpts = { maxSize: 512, ppmMax: 4 };
+/** (phone: SCREEN_TIERS hero is 540 px tall; the closest phone shot, a forearm filling it (~250 mm), is ~2.2 screen px
+ *  per mm, so 2.5 px/mm already over-samples it; the texture shrinks to its ink) */
+export const ATLAS_PHONE: AtlasOpts = { maxSize: 512, ppmMax: 2.5 };
 
 /** The design of a piece (fitted to its size). */
 export const pieceDesign = (p: TattooPiece): Design => designOf({ style: p.style, motif: p.motif, seed: p.designSeed, palette: p.palette, line: p.line }, p.size[0], p.size[1]);
@@ -249,25 +254,30 @@ const enc = (v: number) => Math.max(0, Math.min(255, Math.round(Math.pow(Math.ma
 
 /** Pack a person's pieces into one atlas: the detail (px/mm) is the most the budget allows, same for every piece. */
 export function inkAtlas(set: TattooSet, o: AtlasOpts = ATLAS_DESKTOP): InkAtlas {
-  const S = o.maxSize, pieces = set.pieces;
+  const S0 = o.maxSize, pieces = set.pieces;
   const designs = pieces.map(pieceDesign);
   const area = designs.reduce((s, d) => s + d.w * d.h, 0);
-  let ppm = Math.min(o.ppmMax ?? 8, area > 0 ? Math.sqrt((S * S * 0.7) / area) : 8);
+  let ppm = Math.min(o.ppmMax ?? 8, area > 0 ? Math.sqrt((S0 * S0 * 0.7) / area) : 8);
   let tiles: InkTile[] = [], pos: [number, number][] | null = null;
   for (let attempt = 0; attempt < 24; attempt++) {
     // (sizes first, at this ppm, without rendering)
     const pad = (d: Design) => (d.wrap ? 0 : Math.ceil((0.06 + inkAge(30).spread) * 3 * ppm + 1.2 * ppm + ppm) + 1);
     const sizes = designs.map((d) => [Math.ceil(d.w * ppm) + 2 * pad(d) + 2, Math.ceil(d.h * ppm) + 2 * pad(d) + 2] as [number, number]);
-    pos = shelfPack(sizes, S);
+    pos = shelfPack(sizes, S0);
     if (pos) break;
     ppm *= 0.9;
   }
   if (!pos) throw new Error("tattoo atlas: cannot pack");
   tiles = designs.map((d, i) => inkTile(d, { ppm, age: pieces[i]!.age, key: pieces[i]!.designSeed }));
   // re-pack with the real tile sizes (pads depend on each piece's age)
-  pos = shelfPack(tiles.map((t) => [t.w + 2, t.h + 2]), S);
-  while (!pos) { ppm *= 0.9; tiles = designs.map((d, i) => inkTile(d, { ppm, age: pieces[i]!.age, key: pieces[i]!.designSeed })); pos = shelfPack(tiles.map((t) => [t.w + 2, t.h + 2]), S); }
-  const hero = new Uint8Array(S * S * 4);
+  pos = shelfPack(tiles.map((t) => [t.w + 2, t.h + 2]), S0);
+  while (!pos) { ppm *= 0.9; tiles = designs.map((d, i) => inkTile(d, { ppm, age: pieces[i]!.age, key: pieces[i]!.designSeed })); pos = shelfPack(tiles.map((t) => [t.w + 2, t.h + 2]), S0); }
+  // the texture only as large as its ink: the smallest power of two (>= 64) each way holding every packed tile (a person
+  // with one small piece uploads a few KiB, not the whole budget)
+  let ex = 1, ey = 1;
+  tiles.forEach((t, i) => { ex = Math.max(ex, pos![i]![0] + t.w + 2); ey = Math.max(ey, pos![i]![1] + t.h + 2); });
+  let S = 64, H = 64; while (S < ex && S < S0) S *= 2; while (H < ey && H < S0) H *= 2;
+  const hero = new Uint8Array(S * H * 4);
   const rects: AtlasRect[] = [], tints: [number, number, number, number][] = [];
   tiles.forEach((t, i) => {
     const [ox, oy] = pos![i]!;
@@ -282,20 +292,20 @@ export function inkAtlas(set: TattooSet, o: AtlasOpts = ATLAS_DESKTOP): InkAtlas
     tints.push([sr / n, sg / n, sb / n, Math.min(1, sa / n)]);
     rects.push({ x: ox + 1 + t.pad, y: oy + 1 + t.pad, w: t.w - 2 * t.pad, h: t.h - 2 * t.pad });
   });
-  const midSize = Math.max(1, S >> 2), mid = new Uint8Array(midSize * midSize * 4);
-  for (let y = 0; y < midSize; y++) for (let x = 0; x < midSize; x++) {
+  const midW = Math.max(1, S >> 2), midH = Math.max(1, H >> 2), mid = new Uint8Array(midW * midH * 4);
+  for (let y = 0; y < midH; y++) for (let x = 0; x < midW; x++) {
     let r = 0, g = 0, b = 0, a = 0;
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
       const o4 = ((y * 4 + j) * S + x * 4 + i) * 4, al = hero[o4 + 3]! / 255;
       const lin = (v: number) => Math.pow(v / 255, 2.2);
       r += lin(hero[o4]!) * al; g += lin(hero[o4 + 1]!) * al; b += lin(hero[o4 + 2]!) * al; a += al;
     }
-    const o4 = (y * midSize + x) * 4;
+    const o4 = (y * midW + x) * 4;
     if (a > 1e-4) { mid[o4] = enc(r / a); mid[o4 + 1] = enc(g / a); mid[o4 + 2] = enc(b / a); }
     mid[o4 + 3] = Math.round((a / 16) * 255);
   }
   const key = atlasKey(set, o);
-  return { key, size: S, hero, mid, midSize, ppm: Math.round(ppm * 1000) / 1000, rects, tints, bytes: hero.length + mid.length };
+  return { key, width: S, height: H, hero, mid, midWidth: midW, midHeight: midH, ppm: Math.round(ppm * 1000) / 1000, rects, tints, bytes: hero.length + mid.length };
 }
 export const atlasKey = (set: TattooSet, o: AtlasOpts): string =>
   (fnv1a32(set.pieces.map((p) => `${p.style}|${p.motif}|${p.designSeed}|${p.palette}|${p.line}|${p.size[0]}x${p.size[1]}|${p.age}`).join(";") + `@${o.maxSize}/${o.ppmMax ?? 8}`) >>> 0).toString(16).padStart(8, "0");
