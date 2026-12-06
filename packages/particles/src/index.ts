@@ -30,3 +30,4 @@ export type { DamageEffects, DamageKind, DamageStageThresholds, DamageMaterial, 
 export { createRuntimeParticlePool } from "./pool-runtime.ts";
 export type { RuntimeParticlePool } from "./pool-types.ts";
 export { withParticlePersistence } from "./persistence.ts";
+export { createParticleShadowField, type ParticleReceiver } from "./soft-shadow.ts";
