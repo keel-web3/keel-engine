@@ -121,6 +121,40 @@ export function bodyFromStature(stature: number, opts: { sole?: number; hair?: n
   };
 }
 
+/** The seated pelvis under the H-point (the law: the H-point IS the hip-joint centre, the midpoint of the femur heads,
+ *  SAE J826): the pelvis's seat flat lies `seat` below it, level, its rear (where the ischial tuberosities bear)
+ *  `flatBack` behind it, the two tuberosities `ischiumHalfWidth` either side of the midline. Reference body (m), scaled
+ *  by k = the body's stature over the reference's. A body's skin, garment bands and seat contact derive from this,
+ *  never from a torso or mesh origin that happens to be called an H-point. */
+export interface SeatedPelvis {
+  readonly seat: number;
+  readonly flatBack: number;
+  readonly ischiumHalfWidth: number;
+}
+/** The reference pelvis (the SKYWAY film body's sculpt: flat 9.2 cm under the joints, its rear 8 cm behind them;
+ *  tuberosities ~11 cm apart, adult bi-ischial breadth). */
+export const REFERENCE_PELVIS: SeatedPelvis = { seat: 0.092, flatBack: 0.08, ischiumHalfWidth: 0.055 };
+
+/** The seat flat's height (cabin y) under an H-point (hip-joint centre), body scale k. */
+export function pelvisFlat(hpoint: V3, k = 1, pelvis: SeatedPelvis = REFERENCE_PELVIS): number {
+  return hpoint[1] - k * pelvis.seat;
+}
+
+/** The ischial tuberosities' bearing points (left, right) on the seat flat under an H-point, body scale k; `yaw`
+ *  turns them about the vertical through the H-point (rad, + toward +x from +z). */
+export function ischia(hpoint: V3, k = 1, pelvis: SeatedPelvis = REFERENCE_PELVIS, yaw = 0): { left: V3; right: V3 } {
+  const y = pelvisFlat(hpoint, k, pelvis), back = k * pelvis.flatBack, half = k * pelvis.ischiumHalfWidth;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  // local: x across (+ left), z forward; the tuberosities sit `back` behind the joints
+  const at = (x: number): V3 => [hpoint[0] + c * x - s * back, y, hpoint[2] - s * x - c * back];
+  return { left: at(half), right: at(-half) };
+}
+
+/** The H-point (hip-joint centre) from the two femur heads. */
+export function hpointOf(leftHip: V3, rightHip: V3): V3 {
+  return [(leftHip[0] + rightHip[0]) / 2, (leftHip[1] + rightHip[1]) / 2, (leftHip[2] + rightHip[2]) / 2];
+}
+
 export interface SeatSetting {
   readonly fore: number;
   readonly height: number;
