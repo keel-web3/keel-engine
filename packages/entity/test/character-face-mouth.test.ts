@@ -106,6 +106,15 @@ test("geometry: each tier's topology is a pure function of the inputs; tiers shr
   for (const q of h1.meshes) for (const v of [...q.pos, ...q.nor]) assert.ok(Number.isFinite(v));
 });
 
+test("geometry: keep builds only the named crowns; gums and tongue keep their topology", () => {
+  const L = M.archLayout(M.HER_MOUTH, MK);
+  const all = M.buildMouth(M.HER_MOUTH, L, "hero"), front = M.buildMouth(M.HER_MOUTH, L, "hero", { keep: (f) => f % 10 <= 3 });
+  assert.deepEqual(front.meshes.flatMap((q) => q.fdi ?? []).sort(), [11, 12, 13, 21, 22, 23, 31, 32, 33, 41, 42, 43]);
+  const soft = (b: M.MouthBuild) => b.meshes.filter((q) => !q.fdi).map((q) => [q.name, q.pos.length, q.ix.length]);
+  assert.deepEqual(soft(front), soft(all));
+  assert.ok(front.tris < all.tris);
+});
+
 test("geometry: crowns face outward (normals point away from the crown's axis)", () => {
   const L = M.archLayout(M.HER_MOUTH, MK);
   const t = L.teeth.find((x) => x.fdi === 11)!;
