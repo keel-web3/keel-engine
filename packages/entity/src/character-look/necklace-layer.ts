@@ -44,11 +44,15 @@ export const CHOKER_MAX_LENGTH = 0.38;
  * One garment layer at the neck, inner to outer. neckline: the wardrobe's NecklineRecipe.kind (wardrobe.top.neckline);
  * open: the front open (wardrobe.outer.closure = open); depth: the neckline's depth below the notch at the front (m),
  * measured by the caller from the garment's own neckline loop on the live neck (never a catalogue number).
+ * collar: "stand": a collar standing up round the back of the neck (her jacket's): an open front still has a back for
+ * the chain to rest on, so over that layer is legal: on the collar's outer face at the back, falling into the open front
+ * onto what lies below (never mid-back on the garment: the chain is under the collar or over it).
  */
 export interface NeckGarment {
   readonly name: string;
   readonly neckline: "crew" | "v-neck" | "scoop" | "none";
   readonly open?: boolean;
+  readonly collar?: "stand" | "none";
   readonly depth: number;
 }
 export interface LayerOption { readonly layer: NecklaceLayer; readonly valid: boolean; readonly why: string; readonly weight: number }
@@ -69,13 +73,15 @@ export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly Neck
   const choker = spec.length <= CHOKER_MAX_LENGTH;
   const out: LayerOption[] = [];
   const outerClosed = (g: NeckGarment) => !g.open;
+  const standOpen = (g: NeckGarment) => !!g.open && g.collar === "stand";
   garments.forEach((g, i) => {
     // over: resting on this layer needs it under the chain all round: a closed front whose neckline the chain's front
     // hangs below (or the chain lies on skin in the opening, which is under, not over)
     const overWhy = choker ? `a choker (${spec.length} m <= ${CHOKER_MAX_LENGTH}) is on the skin`
+      : standOpen(g) ? ""
       : !outerClosed(g) ? `${g.name} is open: the chain shows on the skin`
       : drop <= g.depth ? `the front (${(drop * 1000).toFixed(0)} mm) stays above ${g.name}'s neckline (${(g.depth * 1000).toFixed(0)} mm)` : "";
-    out.push({ layer: `over:${g.name}`, valid: !overWhy, why: overWhy || `rests on ${g.name}'s shell (${design})`, weight: overWhy ? 0 : pOver * (i === garments.length - 1 ? 1 : 0.5) });
+    out.push({ layer: `over:${g.name}`, valid: !overWhy, why: overWhy || (standOpen(g) ? `on ${g.name}'s stand collar at the back, into its open front (${design})` : `rests on ${g.name}'s shell (${design})`), weight: overWhy ? 0 : pOver * (i === garments.length - 1 ? 1 : 0.5) });
     // under: on what lies below; under the innermost it is the skin (a choker's only state)
     const uWhy = choker && i !== 0 ? `a choker lies on the skin: under ${garments[0]!.name}` : "";
     out.push({ layer: `under:${g.name}`, valid: !uWhy, why: uWhy || (i === 0 ? `on the skin under ${g.name}, in at its collar` : `over ${garments[i - 1]!.name}, under ${g.name}`), weight: uWhy ? 0 : (choker ? 1 : (1 - pOver)) * (i === 0 ? 1 : 0.5) });

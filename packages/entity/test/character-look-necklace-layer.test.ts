@@ -48,6 +48,13 @@ test("necklace layer: the outfit gates the states; the seed draws only valid one
   // the catalogue's shared gate (legalNecklaceLayers, open jacket: under:top | over:top): under:outer folded away
   const lg = necklaceLayerOptions(HER_NECKLACE, [CREW, OPEN_JACKET], { legal: ["under:top", "over:top"] });
   assert.deepEqual(lg.filter((o) => o.valid).map((o) => o.layer).sort(), ["over:top", "under:top"]);
+  // an open jacket with a stand collar (hers): the collar is a back to rest on, so over it is legal (on the collar at
+  // the back, into the open front); the catalogue's gate for it adds over:outer, under:outer still folded into over:top
+  const STAND = { ...OPEN_JACKET, collar: "stand" as const };
+  const sc = necklaceLayerOptions(HER_NECKLACE, [CREW, STAND], { legal: ["under:top", "over:top", "over:outer"] });
+  assert.deepEqual(sc.filter((o) => o.valid).map((o) => o.layer).sort(), ["over:outer", "over:top", "under:top"]);
+  assert.match(sc.find((o) => o.layer === "over:outer")!.why, /stand collar/);
+  assert.equal(necklaceLayerOptions({ ...HER_NECKLACE, length: 0.36 }, [CREW, STAND]).find((o) => o.layer === "over:outer")!.valid, false);
   // a deep scoop the front stays above: not over it either (the chain is on the skin in the opening)
   assert.equal(necklaceLayerOptions(HER_NECKLACE, [{ name: "top", neckline: "scoop", depth: 0.07 }], { drop: 0.025 }).find((o) => o.layer === "over:top")!.valid, false);
   // the seed: deterministic, always valid, both states drawn across seeds; design and cluster tilt the odds
