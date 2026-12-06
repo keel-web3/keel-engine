@@ -4,7 +4,7 @@
 // concept's src/camera/camera.js.
 
 export {
-  SKIN, alongPath, armPath, boundsOf, chaseRig, clearance, createCamera, dirOf, fillForTarget, firstRig, fixedRig, fovForTarget, frameRig, frameView, normalAt,
+  SKIN, alongPath, armPath, boundsOf, chaseRig, clearance, createCamera, createInspectionArm, nearPlaneRadius, dirOf, fillForTarget, firstRig, fixedRig, fovForTarget, frameRig, frameView, normalAt,
   orbitRig, railRig, sphereCast, subjectOf,
 } from "./camera.ts";
 export type {

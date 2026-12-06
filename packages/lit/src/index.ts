@@ -101,3 +101,4 @@ export type { RenderTargetOptions } from "./texture/RenderTarget.ts";
 // ---- the renderer
 export { createLitRenderer } from "./gl/renderer.ts";
 export type { CompileProgressiveOptions, CompileProgressiveResult, LitRenderer, LitRendererOptions, ViewCull } from "./gl/renderer.ts";
+export { cameraBlocker, cameraBlockers, type CameraBlockerBox } from "./scene/camera-blockers.ts";
