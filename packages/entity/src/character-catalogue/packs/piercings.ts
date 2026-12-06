@@ -48,8 +48,10 @@ export const CLUSTER_AGE_SCALE = [[18, 1.35], [30, 1], [45, 0.6], [60, 0.3]] as 
 const blended = (fr: "f" | "m"): Dist => ({ kind: "weighted", values: STYLE_CLUSTERS.map((c) => [c, +((1 - CROSSOVER) * CLUSTER_WEIGHTS[fr][c] + CROSSOVER * CLUSTER_WEIGHTS.any[c]).toFixed(5)] as const) });
 /** per-person site rates (model output, frame f / m) and the coarse kinds the generator draws there */
 export const SITE_RATES: Readonly<Record<string, readonly [number, number]>> = {
-  lobe: [0.61, 0.162], helix: [0.1, 0.032], nostril: [0.062, 0.021], conch: [0.041, 0.013], tragus: [0.036, 0.012], eyebrow: [0.017, 0.008], labret: [0.02, 0.009],
-  septum: [0.019, 0.008], daith: [0.016, 0.005], industrial: [0.015, 0.006], "lobe-stretched": [0.013, 0.006], medusa: [0.008, 0.003], bridge: [0.006, 0.002],
+  // jewellery's refreshed table (58a3c554 weights, 20000 seeds per frame, includeDraft): any side; their lobe1 = lobe, lobe2 = lobe-second,
+  // helix = helix; their lobe3 (f 7.9 / m 2.6 %) and upper-helix (f 3.1 / m 1.2 %) have no catalogue site yet
+  lobe: [0.823, 0.179], "lobe-second": [0.329, 0.083], helix: [0.102, 0.035], nostril: [0.059, 0.022], conch: [0.037, 0.014], tragus: [0.032, 0.014], labret: [0.017, 0.009],
+  septum: [0.016, 0.008], eyebrow: [0.016, 0.008], daith: [0.014, 0.006], industrial: [0.013, 0.006], "lobe-stretched": [0.011, 0.006], medusa: [0.007, 0.003], bridge: [0.005, 0.002],
 };
 const SITE_KINDS: Readonly<Record<string, readonly string[]>> = {
   lobe: ["stud", "ring"], "lobe-second": ["stud", "ring"], "lobe-stretched": ["plug"], helix: ["stud", "ring"], tragus: ["stud", "ring"], conch: ["stud", "ring"],
@@ -65,7 +67,7 @@ const siteDefault = (s: string) => {
   const d = (p: number): Dist => ({ kind: "weighted", values: [["none", +(1 - p).toFixed(4)], ...k.map((x) => [x, +(p / k.length).toFixed(5)] as const)] });
   return { default: { f: d(r[0]), m: d(r[1]) } };
 };
-// lobe gap closed (jewellery 58a3c554): women lobe 82.4 % vs sourced 81.5 %; SITE_RATES below are the pre-58a3c554 outputs, refresh pending
+// lobe gap closed (jewellery 58a3c554): women lobe 82.4 % vs sourced 81.5 %; SITE_RATES are the refreshed 58a3c554 outputs
 const site = (s: string, group: string): Primitive => ({
   id: `jewellery.piercings.${s}`, node: N, owner: O, type: { kind: "enum", values: ["none", ...(SITE_KINDS[s] ?? ["stud"])] }, stage: "jewellery.fit", status: "draft", prior: SITE_RATES[s] ? MODEL : PENDING, ...siteDefault(s),
   description: `DRAFT: ${group} piercing at the ${s.replace(/-/g, " ")}: none or ${(SITE_KINDS[s] ?? ["stud"]).join(" / ")} (the generator picks the specific kind)${SITE_RATES[s] ? `; per person ${(SITE_RATES[s]![0] * 100).toFixed(1)} % women, ${(SITE_RATES[s]![1] * 100).toFixed(1)} % men (model output, soft: any person may draw it)` : "; no rate yet"}${(BUILT_SITES as readonly string[]).includes(s) ? "; geometry built" : "; anchor or geometry pending"}${SEEN[s] ? ` (${SEEN[s]})` : ""}`,

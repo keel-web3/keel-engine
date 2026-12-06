@@ -54,12 +54,12 @@ const META: Record<string, PrimitiveMeta> = {
   "look.makeup.shadow": { type: { kind: "number", lo: 0, hi: 1, unit: "" }, description: "lid shadow strength", vis128: "medium", tier: "core" },
   // the necklace (character-look/necklace.ts, look variety's P0 under the jewellery engineer's node; SYSTEM.md §10).
   // Its seed weights are a studio estimate, not a measured population, so every prior here is unverified (amber).
-  "look.necklace": { type: { kind: "present" }, description: "wears a necklace (false: none)", vis128: "high", tier: "core", prior: NECK_PRIOR },
-  "look.necklace.length": { type: { kind: "number", lo: 0.3, hi: 0.86, unit: "m" }, scale: { kind: "linear", jnd: 0.01 }, description: "the chain's full loop length (m): collar 0.30-0.33, choker 0.35-0.38, princess 0.42-0.48 (rests at the collarbones), matinee 0.50-0.60 (top of the chest), opera 0.70-0.86", vis128: "medium", tier: "core", prior: NECK_PRIOR },
-  "look.necklace.chain": { type: { kind: "enum", values: ["cable", "curb", "rope", "box", "snake", "bead", "figaro"] }, description: "chain type: cable (round links), curb (flat twisted links), rope (twisted strands), box (square links), snake (smooth tube), bead, figaro (long-short pattern)", vis128: "low", tier: "core", prior: NECK_PRIOR },
-  "look.necklace.gauge": { type: { kind: "number", lo: 0.0007, hi: 0.0024, unit: "m" }, scale: { kind: "log", jnd: 0.0002 }, description: "chain width (m): fine 0.7 mm, light 1.1, medium 1.6, heavy 2.4", vis128: "low", tier: "detail", prior: NECK_PRIOR },
-  "look.necklace.metal": { type: { kind: "enum", values: ["gold", "rose-gold", "silver", "platinum", "gunmetal"] }, description: "metal of chain and pendant", vis128: "medium", tier: "core", prior: NECK_PRIOR },
-  "look.necklace.pendant": { type: { kind: "json", shape: "PendantSpec {kind: none|coin|drop|bar|solitaire|locket|cross|initial, size m (largest dimension, 0-0.035), mass g (0-12)}" }, description: "the pendant hanging at the front, or kind none", vis128: "medium", tier: "core", prior: NECK_PRIOR },
+  "look.necklace": { status: "draft", type: { kind: "present" }, description: "wears a necklace (false: none)", vis128: "high", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.length": { status: "draft", type: { kind: "number", lo: 0.3, hi: 0.86, unit: "m" }, scale: { kind: "linear", jnd: 0.01 }, description: "the chain's full loop length (m): collar 0.30-0.33, choker 0.35-0.38, princess 0.42-0.48 (rests at the collarbones), matinee 0.50-0.60 (top of the chest), opera 0.70-0.86", vis128: "medium", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.chain": { status: "draft", type: { kind: "enum", values: ["cable", "curb", "rope", "box", "snake", "bead", "figaro"] }, description: "chain type: cable (round links), curb (flat twisted links), rope (twisted strands), box (square links), snake (smooth tube), bead, figaro (long-short pattern)", vis128: "low", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.gauge": { status: "draft", type: { kind: "number", lo: 0.0007, hi: 0.0024, unit: "m" }, scale: { kind: "log", jnd: 0.0002 }, description: "chain width (m): fine 0.7 mm, light 1.1, medium 1.6, heavy 2.4", vis128: "low", tier: "detail", prior: NECK_PRIOR },
+  "look.necklace.metal": { status: "draft", type: { kind: "enum", values: ["gold", "rose-gold", "silver", "platinum", "gunmetal"] }, description: "metal of chain and pendant", vis128: "medium", tier: "core", prior: NECK_PRIOR },
+  "look.necklace.pendant": { status: "draft", type: { kind: "json", shape: "PendantSpec {kind: none|coin|drop|bar|solitaire|locket|cross|initial, size m (largest dimension, 0-0.035), mass g (0-12)}" }, description: "the pendant hanging at the front, or kind none", vis128: "medium", tier: "core", prior: NECK_PRIOR },
   "look.headwear.kind": { type: { kind: "enum", values: ["none", "cap", "beanie"] }, description: "headwear over the hair", vis128: "high", tier: "core" },
   "look.headwear.colour": { type: { kind: "rgb" }, description: "cap crown / knit colour (linear)", vis128: "high", tier: "core" },
 };
@@ -101,6 +101,8 @@ export function lookPack(L: Mod, samples = 60): Pack {
   R.push(recipe("accessories.headwear", "beanie", O, "knit beanie", { "look.headwear.kind": "beanie" }, { features: ["a knit beanie"], open: ["look.headwear.colour"] }));
   // necklace recipes, when the look module has the necklace (skyway/bay07-look f876a091 on); rarity = the seed's own
   // weights (wear rate x band share), cited as an unverified prior
+  // the necklace is not integrated yet (keel-integ-b5): its fields and recipes stay draft and unreferenced
+  const n0 = R.length;
   if (L.NECKLACE_LENGTHS && L.HER_NECKLACE) {
     const N = "accessories.jewellery.necklace", wear = { f: 0.62, m: 0.34 };
     const BAND: Record<string, { f: number; m: number }> = { collar: { f: 0.04, m: 0 }, choker: { f: 0.16, m: 0.06 }, princess: { f: 0.46, m: 0.3 }, matinee: { f: 0.24, m: 0.46 }, opera: { f: 0.1, m: 0.18 } };
@@ -118,6 +120,7 @@ export function lookPack(L: Mod, samples = 60): Pack {
     for (const k of (L.PENDANT_KINDS as string[]).filter((k) => k !== "none")) R.push(recipe(N, `pendant-${k}`, O, `necklace with a ${k} pendant`, { ...base, "look.necklace.pendant": { kind: k, size: k === "solitaire" ? 0.006 : 0.015, mass: k === "solitaire" ? 0.5 : 1.5 } }, { features: [`a ${k} pendant at the front`], open: ["look.necklace.length", "look.necklace.chain", "look.necklace.metal"] }));
     R.push(recipe(N, "her-saved", O, "Her's saved necklace: thin gold cable, 43 cm, 15 mm sun coin", { "look.necklace": true, ...leavesOf("look.necklace", L.HER_NECKLACE, (p) => p === "look.necklace.pendant") }, { features: ["thin gold chain", "small gold coin pendant below the notch"], tags: ["saved"] }));
   }
+  for (let i = n0; i < R.length; i++) R[i] = { ...R[i], status: "draft" };
   R.push(recipe("look.makeup", "bare", O, "no make-up", { "look.makeup.lip": null, "look.makeup.liner": 0, "look.makeup.shadow": 0 }, { features: ["natural lips, no liner"] }));
   R.push(recipe("look.makeup", "red-lip-liner", O, "red lip with liner and lid shadow", { "look.makeup.lip": [0.42, 0.03, 0.065], "look.makeup.lipGloss": 2.6, "look.makeup.liner": 1, "look.makeup.shadow": 1 }, { features: ["red lips", "dark eyeliner"] }));
   R.push(recipe("look.makeup", "smoky", O, "smoky eye, nude lip", { "look.makeup.lip": [0.33, 0.15, 0.13], "look.makeup.liner": 0.9, "look.makeup.shadow": 0.9, "look.makeup.shadowColour": [0.06, 0.05, 0.055] }, { features: ["dark smoky lids"] }));
