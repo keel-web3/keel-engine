@@ -673,9 +673,9 @@ export function diagnoseEarring(b: BuiltEar, shell: EarShell, model: EarModel): 
     out.push(finding("ear.hoop-tilt-in-channel", it, Math.abs(b.hoopSim.rest.tilt[0]) * 57.2958, 15.1, "deg", OWNER.hoop, { max: true }));
     // the ring's plane lies along the side of the head (the skin it hangs against): its angle to the lateral axis, at rest
     {
-      const f = b.site.frame, q = hoopRotate(b, [1, 0, 0]), nr: V3 = [f.x[0] * q[0] + f.y[0] * q[1] + f.z[0] * q[2], f.x[1] * q[0] + f.y[1] * q[1] + f.z[1] * q[2], f.x[2] * q[0] + f.y[2] * q[1] + f.z[2] * q[2]];
+      const f = b.site.frame, hs = b.hoopSim, q = rotY(rotX(rotZ([1, 0, 0], hs.rest.phi), hs.rest.tilt[0]), hs.rest.tilt[1]), nr: V3 = [f.x[0] * q[0] + f.y[0] * q[1] + f.z[0] * q[2], f.x[1] * q[0] + f.y[1] * q[1] + f.z[1] * q[2], f.x[2] * q[0] + f.y[2] * q[1] + f.z[2] * q[2]];
       const ang = Math.acos(Math.min(1, Math.abs(nr[0]))) * 57.2958;   // (head space x is lateral)
-      out.push(finding("ear.hoop-plane", it, ang, 20.0, "deg", OWNER.hoop, { max: true, note: "ring plane vs the side of the head (normal vs lateral axis)" }));
+      out.push(finding("ear.hoop-plane", it, ang, 20.0, "deg", OWNER.hoop, { max: true, note: "ring plane at its rest swing vs the side of the head (normal vs lateral axis)" }));
     }
     out.push(finding("ear.hoop-solved", it, b.hoop?.valid ? 1 : 0, 1, "bool", OWNER.hoop, { note: "a pose clear of the shell exists" }));
   }
