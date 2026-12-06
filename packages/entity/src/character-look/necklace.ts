@@ -73,6 +73,9 @@ export interface NecklaceSpec {
   readonly gauge: number;
   readonly metal: NecklaceMetal;
   readonly pendant: PendantSpec;
+  /** SYSTEM.md §10.3 jewellery.necklace.layer: "over:<layer>" | "under:<layer>" (necklace-layer.ts), or absent / "seeded"
+   *  (drawn from the outfit's allowed states) */
+  readonly layer?: string;
 }
 
 /** Linear density (kg/m) of a chain: solid-metal share of its envelope by type, times the metal's density. */
@@ -142,7 +145,8 @@ function pendantOf(kind: PendantKind, size: number, gpc = PENDANT_SIZE[kind][2])
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(7) : x));
 /** The necklace's stage key: what the chain sim and its geometry read (a metal colour is material only). */
 export function necklaceKey(s: NecklaceSpec | null): string {
-  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass] : null)).toString(16).padStart(8, "0");
+  // (the layer only when given: the keys of recipes without it are unchanged)
+  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass, ...(s.layer && s.layer !== "seeded" ? [s.layer] : [])] : null)).toString(16).padStart(8, "0");
 }
 
 // ---------------------------------------------------------------- the chain sim
@@ -208,6 +212,9 @@ export class ChainSim {
   private readonly iterations: number;
   /** frozen rest (after freeze()): positions, up to CONTACTS contacts per node (kind 1 plane: point + normal; 2 sphere:
    *  centre + radius), tether reach, friction */
+  /** a moving support (the posed neck: it turns and bows under the chain): every node held outside it each pass, after
+   *  the frozen contacts and tethers, so the back arc slides round with the head instead of the neck passing through it */
+  private dyn: ((x: number, y: number, z: number) => number) | null = null;
   private frozen: { rest: Float64Array; ck: Uint8Array; cp: Float64Array; cn: Float64Array; cr: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
 
   readonly spec: NecklaceSpec;
@@ -273,6 +280,18 @@ export class ChainSim {
   private set(i: number, p: V3): void { this.pos[i * 3] = p[0]; this.pos[i * 3 + 1] = p[1]; this.pos[i * 3 + 2] = p[2]; }
   get count(): number { return this.n + (this.hasPendant ? 1 : 0); }
   private rad(k: number): number { return k === this.n ? Math.max(this.radius, 0.0006) : this.radius; }
+
+  /** Set (or clear) the moving support: a signed distance in the chain's space, positive outside. */
+  setDynamic(fn: ((x: number, y: number, z: number) => number) | null): void { this.dyn = fn; }
+  private collideDyn(k: number): void {
+    const f = this.dyn!, i = k * 3, x = this.pos[i]!, y = this.pos[i + 1]!, z = this.pos[i + 2]!, r = this.rad(k) + 0.00005;
+    const d = f(x, y, z);
+    if (d >= r) return;
+    const h = 2e-4, gx = f(x + h, y, z) - f(x - h, y, z), gy = f(x, y + h, z) - f(x, y - h, z), gz = f(x, y, z + h) - f(x, y, z - h), l = Math.hypot(gx, gy, gz) || 1;
+    const pen = r - d;
+    this.pos[i] = x + (gx / l) * pen; this.pos[i + 1] = y + (gy / l) * pen; this.pos[i + 2] = z + (gz / l) * pen;
+    this.contact[k] = 1;
+  }
 
   /** The shell's outward normal at p. */
   normal(x: number, y: number, z: number): V3 {
@@ -361,6 +380,7 @@ export class ChainSim {
       if (this.frozen) for (let k = 0; k < m; k++) this.tether(k);
       // (friction once, mid-solve; the passes after it give the links the last word)
       for (let k = 0; k < m; k++) this.collide(k, !friction || it !== iterations >> 1);
+      if (this.dyn) for (let k = 0; k < m; k++) this.collideDyn(k);
     }
   }
 

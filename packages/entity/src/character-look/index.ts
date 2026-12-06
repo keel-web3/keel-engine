@@ -5,6 +5,7 @@ export * from "./polish.ts";
 export * from "./nails.ts";
 export * from "./eyewear.ts";
 export * from "./necklace.ts";
+export * from "./necklace-layer.ts";
 export * from "./recipe.ts";
 export * from "./validate.ts";
 export * from "./commission.ts";
