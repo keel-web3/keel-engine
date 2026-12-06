@@ -117,6 +117,9 @@ export interface TaxonomyNode {
   /** seeded content here draws from population priors (tattoo prevalence, piercing rates): every seeded recipe
    *  (rarity > 0) and every defaulted primitive must cite a `prior`; a missing or unverified one is amber */
   readonly priors?: boolean;
+  /** other generators that may register primitives and recipes here (look variety keeps the necklace P0 under the
+   *  jewellery engineer's node) */
+  readonly coOwners?: readonly string[];
 }
 
 /** A section a generator owns, and the generator's own seeded function (so today's seeds keep their look). */
