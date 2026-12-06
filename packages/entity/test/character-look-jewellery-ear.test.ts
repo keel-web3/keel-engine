@@ -137,3 +137,22 @@ test("diagnose: a clean lobe stud and hoop pass; a piece inside the neck, a wron
 test("ranges: a hoop is a diameter range", () => {
   assert.ok(EAR_RANGES.hoop.large[0] > EAR_RANGES.hoop.medium[1] - 0.0011);
 });
+
+test("a collar that rises over a hoop's rest moves it to a clear swing (or the least-penetrating one), never leaves it inside", () => {
+  const m = ear("L"), st = resolveSite(m, "lobe1"), s = spec({ kind: "hoop", size: 0.034, gauge: 0.001 });
+  const h = solveHoop(s, st.frame, shell), sim = new HoopSim(s, st.frame, h, shell);
+  // the same body with the collar 4 cm higher
+  const outerUp = (p: V3): number => Math.min(skin(p), Math.max(p[1] + 0.105 + 0.35 * Math.max(0, Math.abs(p[0]) - 0.05), Math.abs(p[0]) - 0.205, Math.abs(p[2]) - 0.105));
+  const up: EarShell = { skin, outer: outerUp };
+  const Rc = s.size / 2 + s.gauge / 2, th0 = channelAngle(s, st.thick);
+  const margin = (phi: number) => { let mm = Infinity; for (let k = 0; k < 80; k++) { const th = th0 + (k / 79) * (Math.PI * 2 - 2 * th0); mm = Math.min(mm, outerUp(toWorld(st.frame, hoopPoint(Rc, th, phi, h.tilt))) - s.gauge / 2); } return mm; };
+  sim.setShell(up);
+  let best = -Infinity; for (let a = -1.5; a <= 1.5; a += 0.03) best = Math.max(best, margin(a));
+  assert.ok(margin(sim.phi) >= Math.min(-0.0003, best - 0.0006), `after the collar rose: ${margin(sim.phi)} (best possible ${best})`);
+  // and the solve of a big hoop samples finely enough that diagnose finds nothing the solve missed
+  const big = spec({ kind: "hoop", size: 0.037, gauge: 0.001 }), hb = solveHoop(big, st.frame, shell);
+  if (hb.valid) {
+    const sb = new HoopSim(big, st.frame, hb, shell), b: BuiltEar = { side: "L", piercing: { site: "lobe1", item: big }, site: st, parts: earringParts(big, st.thick).parts, hoop: hb, hoopSim: sb, layer: "accessory" };
+    assert.deepEqual(failed(diagnoseEarring(b, shell, m)).filter((f) => f.rule.startsWith("ear.clear")), []);
+  }
+});
