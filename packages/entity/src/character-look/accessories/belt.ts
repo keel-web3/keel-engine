@@ -100,7 +100,7 @@ export interface BeltInfo {
 export type BeltBuild = AccessoryBuild<BeltSpec & { readonly sizeIn: number; readonly holeIdx: number }> & { readonly info: BeltInfo };
 
 const RISE: Readonly<Record<Rise, number>> = { low: -0.04, mid: -0.022, high: 0 };   // metres per 1.7 m of stature below the natural waist (U)
-export const beltKey = (s: BeltSpec, b: BeltBody): string => fingerprint("belt@1", s, { ...b.torso.bands, cloth: b.cloth ?? 0.004, drop: b.dropFront ?? 0.012 });
+export const beltKey = (s: BeltSpec, b: BeltBody): string => fingerprint("belt@1", [s.kind, s.width, s.thick, s.buckle, s.buckleW, s.rise, s.tip, s.keepers, s.sizeIn], { ...b.torso.bands, cloth: b.cloth ?? 0.004, drop: b.dropFront ?? 0.012 });
 export const beltMaterialKey = (s: BeltSpec): string => fingerprint("belt.material@1", s.material, s.colour, s.hardware, s.edge);
 
 /** The distance from a point (x, z) to the section's polyline (min over 480 samples), signed: negative inside. */
