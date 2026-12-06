@@ -7,3 +7,4 @@ export * from "./commission.ts";
 export * from "./validate.ts";
 export * from "./catalogue.ts";
 export * from "./neck.ts";
+export * as mouth from "./mouth/index.ts";
