@@ -120,6 +120,7 @@ const defaultHook = Node.prototype.onBeforeRender;
 /** Exact static merges with per-frame verification. */
 export function createStaticMerger() {
   const groups: Group[] = [];
+  const reasons: Record<string, number> = {};
   let undone = 0;
   const layout = (g: Geometry) => Object.entries((g as any).attributes as Record<string, Attribute>).map(([n, a]) => `${n}${a.itemSize}${a.normalized ? "n" : ""}`).sort().join(",") + (g.getIndex() ? ":i" : ":n");
   const ok = (m: AnyMesh) => !m.isInstances && !m.isSkinnedMesh && !m.name && !(m.userData as any).keelMerged && m.visible && m.layers.mask !== 0
@@ -179,15 +180,20 @@ export function createStaticMerger() {
     verify(): void {
       for (let i = groups.length - 1; i >= 0; i--) {
         const g = groups[i]!;
-        let bad = !g.merged.parent;
+        let bad: string | null = g.merged.parent ? null : "detached";
         for (const s of g.sources) {
           if (bad) break;
           const m = s.m;
-          if (!m.visible || m.material !== s.mat || m.parent !== s.parent || m.layers.mask !== 0) { bad = true; break; }
+          bad = !m.visible ? "visible" : m.material !== s.mat ? "material" : m.parent !== s.parent ? "parent" : null;
+          if (bad) break;
+          // (a layer change on a source is its new intended mask, e.g. a shadow system enabling its caster layer: the
+          // merged draw takes it, the source stays out of every view)
+          if (m.layers.mask !== 0) { s.mask = m.layers.mask; m.layers.mask = 0; }
           const e = m.matrix.elements;
-          for (let k = 0; k < 16; k++) if (e[k] !== s.mx[k]) { bad = true; break; }
+          for (let k = 0; k < 16; k++) if (e[k] !== s.mx[k]) { bad = "matrix"; break; }
         }
-        if (bad) { undo(g); groups.splice(i, 1); }
+        if (!bad) { const k = g.sources[0]!.mask; if (g.sources.some((x) => x.mask !== k)) bad = "layers"; else if (g.merged.layers.mask !== k) g.merged.layers.mask = k; }
+        if (bad) { reasons[bad] = (reasons[bad] ?? 0) + 1; undo(g); groups.splice(i, 1); }
       }
     },
     /** Undo every merge under root (it is being disposed or regenerated). */
@@ -199,7 +205,7 @@ export function createStaticMerger() {
         if (inside) { undo(groups[i]!); groups.splice(i, 1); }
       }
     },
-    get stats() { return { groups: groups.length, sources: groups.reduce((s, g) => s + g.sources.length, 0), undone }; },
+    get stats() { return { groups: groups.length, sources: groups.reduce((s, g) => s + g.sources.length, 0), undone, reasons: { ...reasons } }; },
   };
 }
 export type StaticMerger = ReturnType<typeof createStaticMerger>;

@@ -123,6 +123,9 @@ test("lit: covered layers culled on a private geometry, cached per key; static m
   assert.deepEqual(s, { before: 3, after: 2, groups: 1 });
   assert.equal(a.layers.mask, 0); assert.equal(car.children.length, 4);
   M.verify(); assert.equal(M.stats.groups, 1);
+  // a caster layer enabled on the sources (a shadow system's traversal) moves to the merged draw; the sources stay hidden
+  a.layers.enable(3); b.layers.enable(3); M.verify();
+  assert.equal(M.stats.groups, 1); assert.equal(a.layers.mask, 0); assert.ok(car.children.some((c) => (c.userData as any).keelMerged && c.layers.isEnabled(3)));
   a.position.x = 1; a.updateMatrix(); M.verify();
   assert.equal(M.stats.groups, 0); assert.equal(M.stats.undone, 1); assert.notEqual(a.layers.mask, 0); assert.equal(car.children.length, 3);
 });
