@@ -11,6 +11,7 @@ import {
   type AccessoryBuild, type Finding, type HeadModel, type MeshArrays, type Part, type V3,
 } from "./common.ts";
 import { pWear, type Cluster, type Sex } from "./priors.ts";
+import { knitParams, seedYarn, type KnitParams, type Yarn } from "./knit.ts";
 
 export const BEANIE_KINDS = ["cuffed", "watch", "slouch", "fisherman", "pom"] as const;
 export type BeanieKind = (typeof BEANIE_KINDS)[number];
@@ -37,6 +38,8 @@ export interface BeanieSpec {
   readonly ears: "covered" | "above";
   /** wear height: the edge lifted (+) or pulled down (-) (m, +-0.012) */
   readonly lift: number;
+  /** the yarn (sheen, fuzz, heathering in the knit shader); absent: wool */
+  readonly yarn?: Yarn;
 }
 const S = (seed: unknown, f: string) => choiceStream(seed, f);
 const KIND_W: Readonly<Record<Sex, readonly (readonly [BeanieKind, number])[]>> = {
@@ -59,13 +62,14 @@ export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; c
     slouch: kind === "slouch" ? +(0.07 + 0.06 * r.f()).toFixed(4) : 0, pom: kind === "pom" ? +(0.03 + 0.014 * r.f()).toFixed(4) : 0,
     ears: kind === "fisherman" ? "above" : kind === "watch" || kind === "cuffed" ? (r.f() < 0.45 ? "covered" : "above") : r.f() < 0.5 ? "covered" : "above",
     lift: +((r.f() - 0.5) * 0.02).toFixed(4),
+    yarn: seedYarn(seed),
   };
 }
 
 export type BeanieLod = "hero" | "near" | "mid";
 export const beanieKey = (s: BeanieSpec, h: HeadModel, lod: BeanieLod = "hero"): string =>
   fingerprint("beanie@2", [s.kind, s.knit, s.circ, s.cuff, s.pitch, s.knitT, s.slouch, s.pom, s.ears, s.lift], { head: h.bands.head, hl: h.bands.headLength, hb: h.bands.headBreadth, lm: h.lm, hair: hairSig(h) }, lod);
-export const beanieMaterialKey = (s: BeanieSpec): string => fingerprint("beanie.material@1", s.colour, s.knit);
+export const beanieMaterialKey = (s: BeanieSpec): string => fingerprint("beanie.material@2", s.colour, s.knit, s.yarn ?? "wool", s.kind);
 const hairSig = (h: HeadModel) => [h.hair(0, 1), h.hair(1.57, 0.4), h.hair(3.1, -0.1), h.hair(3.1, 0.9)].map((x) => +x.toFixed(4));
 
 export interface BeanieInfo {
@@ -110,12 +114,12 @@ function earBump(h: HeadModel, az: number, el: number): number {
 const hash2 = (a: number, b: number): number => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 /** A Part carrying a per-vertex ambient-occlusion term (the cotton shader's `ao` attribute): ribs read as ribs, valleys darker. */
-export type KnitPart = Part & { ao?: number[] };
+export type KnitPart = Part & { ao?: number[]; knit?: number[]; knitSpec?: KnitParams };
 
 export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLod; compress?: number } = {}): BeanieBuild {
   const lod = o.lod ?? "hero", hasCuff = spec.cuff > 0.02, K = spec.knitT, jersey = spec.knit === "jersey";
   const wales0 = Math.max(12, Math.round(head.bands.head / spec.pitch));
-  const NA = lod === "hero" ? Math.min(560, wales0 * 5) : lod === "near" ? Math.min(240, wales0 * 2) : 72;
+  const NA = lod === "hero" ? 168 : lod === "near" ? 120 : 64;
   const crownEl = spec.slouch > 0 ? 0.85 : Math.PI / 2 - 0.0005;
   // two passes: the stretch sets the hair compression, the compression sets the shell, the shell sets the stretch
   let cf = 0.55, stretch = 0.1;
@@ -136,7 +140,8 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const T0 = hasCuff ? 2.5 * K : K * 1.15;   // thickness at the brim: a doubled knit at a cuff
   // ---- knit relief: ribs (knit columns / purl grooves) decreasing toward the crown, the stitch V inside each knit column
   const stitchH = spec.pitch * (jersey ? 1.0 : 0.62);
-  const amp = jersey ? 0.0013 : spec.knit === "chunky-rib" ? 0.0019 : 0.0011;
+  const amp = jersey ? 0.0005 : spec.knit === "chunky-rib" || spec.kind === "fisherman" ? 0.0019 : 0.0011;
+  const GEOM_RIB = 0;   // the rib columns are made in the knit shader (knit.ts), not in the mesh
   const column = (az: number, W: number, s: number): number => {
     const x = ((az + Math.PI) / (Math.PI * 2)) * W, fx = x - Math.floor(x);
     const c = 0.5 + 0.5 * Math.cos(Math.PI * 2 * (fx - 0.5));
@@ -150,13 +155,14 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     return mix(column(az, W1, s), column(az, W1 + 1, s), t);
   };
   const slub = (az: number, s: number) => 0.9 + 0.2 * hash2(Math.floor(((az + Math.PI) / (Math.PI * 2)) * wales0 * 2), Math.floor(s / stitchH));
-  const rowsC = lod === "hero" ? 46 : lod === "near" ? 14 : 5, rowsB = lod === "hero" ? 110 : lod === "near" ? 34 : 10;
+  const rowsC = lod === "hero" ? 22 : lod === "near" ? 12 : 5, rowsB = lod === "hero" ? 52 : lod === "near" ? 30 : 10;
   const NC = hasCuff ? rowsC : 0, NB = rowsB;
   const wcMemo = new Map<number, number>();
   const Rm = (az: number) => inner(az, (edgeEl(az) + crownEl) / 2);
   const wCuff = (az: number) => { const k = Math.round(az * 1e6); let v = wcMemo.get(k); if (v === undefined) { v = hasCuff ? clamp(spec.cuff / Math.max(0.03, (crownEl - edgeEl(az)) * Rm(az)), 0.02, 0.6) : 0; wcMemo.set(k, v); } return v; };
   const rows = NC + NB;
-  const aoBody: number[] = [];
+  const aoBody: number[] = [], knBody: number[] = [];
+  const Wt = (el: number) => Math.max(10, wales0 * Math.cos(Math.min(el, Math.PI / 2 - 0.05)) ** 0.85);
   const f = (u: number, v: number): V3 => {
     const az = v * Math.PI * 2 - Math.PI, k = u * rows, wc = wCuff(az), e0 = edgeEl(az);
     let w: number;
@@ -167,37 +173,37 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     const lip = hasCuff ? 0.4 * K * Math.exp(-(((s - spec.cuff - 0.0004) / 0.0012) ** 2)) : 0;
     const thick = K + (T0 - K) * step + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
-    const rel = lod === "mid" ? 0 : relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
+    const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
     // crown gather: a small dimple and six faint decrease lines radiating from the crown point
     const arcC = (crownEl - el) * Rm(az);
     const gather = -0.0022 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2)) - (jersey ? 0.0016 * Math.cos(8 * az + 1.1) * Math.exp(-((arcC / 0.05) ** 2)) : 0);
     const seam = jersey ? -0.0006 * Math.exp(-(((az - Math.PI + (az < 0 ? Math.PI * 2 : 0)) * Rm(az) / 0.0016) ** 2)) : 0;
-    const r = inner(az, el) + thick + ease + amp * rel * fade + (spec.slouch > 0 ? 0 : gather * (jersey ? 1.6 : 1)) + seam;
-    aoBody.push(clamp((0.5 + 0.5 * rel) * slub(az, s) * (0.9 + 0.1 * step), 0.3, 1));
+    const r = inner(az, el) + thick + ease + GEOM_RIB * amp * rel * fade + (spec.slouch > 0 ? 0 : gather * (jersey ? 1.6 : 1)) + seam;
+    aoBody.push(clamp(0.92 + 0.08 * rel, 0.3, 1)); knBody.push(Math.cos(az), Math.sin(az), s / stitchH, Wt(el));
     const d = dirOf(az, el);
     return [d[0] * r, d[1] * r, d[2] * r];
   };
   const body = surfaceGrid(rows, NA, f, { wrapV: true });
   // the fold: a half-round roll at the brim from the outer face under to the inside, so the edge is a fold and not a cut
-  const aoRoll: number[] = [];
+  const aoRoll: number[] = [], knRoll: number[] = [];
   const rollN = lod === "hero" ? 10 : 5;
   const roll = surfaceGrid(rollN, NA, (u, v) => {
     const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), R0 = inner(az, e0), th = u * Math.PI;
     const off = T0 / 2 + (T0 / 2) * Math.cos(th), down = (T0 / 2) * Math.sin(th) * 0.9;
     const el = e0 - down / R0, r = R0 + off, d = dirOf(az, el);
-    aoRoll.push(0.8 - 0.25 * Math.sin(th) * (u > 0.5 ? 1 : 0));
+    aoRoll.push(0.8 - 0.25 * Math.sin(th) * (u > 0.5 ? 1 : 0)); knRoll.push(Math.cos(az), Math.sin(az), (-Math.sin(th) * T0 * 0.5) / stitchH, Wt(e0));
     return [d[0] * r, d[1] * r, d[2] * r];
   }, { wrapV: true });
-  const aoLin: number[] = [];
+  const aoLin: number[] = [], knLin: number[] = [];
   const lining = surfaceGrid(Math.max(4, Math.round(rows / 3)), Math.max(24, Math.round(NA / 3)), (u, v) => {
     const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), el = mix(e0, crownEl, u * 0.4), r = inner(az, el) + 0.0003, d = dirOf(az, el);
-    aoLin.push(0.55);
+    aoLin.push(0.55); knLin.push(Math.cos(az), Math.sin(az), (el - e0) * Rm(az) / stitchH, Wt(el));
     return [d[0] * r, d[1] * r, d[2] * r];
   }, { wrapV: true, side: "in" });
   const colour = BEANIE_COLOURS[spec.colour] ?? BEANIE_COLOURS.black!;
   const outer = (az: number, el: number) => inner(az, el) + (hasCuff ? K * 2 : K) + 0.0035 * smooth(0.12, 0.55, 0) ;
   const meshes: MeshArrays[] = [body, roll, lining];
-  const aos: number[][] = [aoBody, aoRoll, aoLin];
+  const aos: number[][] = [aoBody, aoRoll, aoLin], kns: number[][] = [knBody, knRoll, knLin];
   // ---- the slouch: extra knit continuing the dome's last ring, falling back and down from the crown under its own weight
   let tip: V3 = [0, head.skin(0, Math.PI / 2) + K, 0], tipDir: V3 = [0, 1, 0];
   if (spec.slouch > 0) {
@@ -229,28 +235,29 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     }
     for (let pass = 0; pass < 6; pass++) for (let i = 1; i < lift.length; i++) lift[i] = ((lift[i - 1] ?? 0) + lift[i]! * 2 + (lift[i + 1] ?? lift[i]!)) / 4;
     for (let i = 1; i <= m; i++) { const t = i / m; path.push(add(base[i]!, scl(nrm([0, 1, -0.6]), lift[i]!))); sc.push(bagK(t)); thinK.push(thinOf(t)); phis.push(ph[i]!); }
-    const sack: MeshArrays = { pos: [], nor: [], ix: [] }, aoS: number[] = [];
+    const sack: MeshArrays = { pos: [], nor: [], ix: [] }, aoS: number[] = [], knS: number[] = [];
     for (let i = 0; i <= m; i++) for (let sd = 0; sd < sides; sd++) {
       const az = (sd / sides) * Math.PI * 2 - Math.PI, phi = phis[i]!, th = thinK[i]!, t = i / m;
       const wr = 1 + 0.045 * Math.sin(5 * az + 5 * t) * smooth(0.05, 0.4, t);   // longitudinal folds, twisting as they fall
       const k = sc[i]! * wr;
-      const sl = s0[sd]! + t * E, el = Math.min(Math.PI / 2 - 0.05, crownEl + 0.7 * t), rl = lod === "mid" ? 0 : relief(az, el, sl);
+      const sl = s0[sd]! + t * E, el = Math.min(Math.PI / 2 - 0.05, crownEl + 0.7 * t);
       const ux = rel[sd]![0], uz = rel[sd]![1], l = Math.hypot(ux, uz) || 1;
       const fwd: V3 = [0, Math.sin(phi), Math.cos(phi)];
       const off = add(add(scl([1, 0, 0] as V3, ux * k), scl(fwd, uz * k * th)), [0, (ring0[sd]![1] - c0[1]) * (1 - smooth(0, 0.18, t)), 0] as V3), dirn = nrm(add(scl([1, 0, 0] as V3, ux / l), scl(fwd, (uz / l))));
-      sack.pos.push(...add(path[i]!, add(off, scl(dirn, amp * rl * (1 - 0.4 * t))))); sack.nor.push(...dirn);
-      aoS.push(clamp((0.5 + 0.5 * rl) * slub(az, sl), 0.3, 1));
+      sack.pos.push(...add(path[i]!, off)); sack.nor.push(...dirn);
+      aoS.push(0.95); knS.push(Math.cos(az), Math.sin(az), sl / stitchH, Wt(el));
     }
     for (let i = 0; i < m; i++) for (let sd = 0; sd < sides; sd++) { const a2 = i * sides + sd, b2 = i * sides + ((sd + 1) % sides), c2 = (i + 1) * sides + sd, d2 = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a2, b2, c2, b2, d2, c2); }
     { const b0 = sack.pos.length / 3, last = m * sides, tn = nrm(sub(path[m]!, path[m - 1]!));
-      sack.pos.push(...path[m]!); sack.nor.push(...tn); aoS.push(0.6);
+      sack.pos.push(...path[m]!); sack.nor.push(...tn); aoS.push(0.6); knS.push(1, 0, (s0[0]! + E) / stitchH, 10);
       for (let sd = 0; sd < sides; sd++) sack.ix.push(b0, last + ((sd + 1) % sides), last + sd); }
     fixWinding(sack);
     recomputeNormals(sack);
-    meshes.push(sack); aos.push(aoS);
+    meshes.push(sack); aos.push(aoS); kns.push(knS);
     tip = path[m]!; tipDir = nrm(sub(path[m]!, path[m - 1]!));
   }
-  const knit: KnitPart = Object.assign(part("fabric", weld(meshes), colour), { ao: aos.flat() });
+  const knitKind = jersey ? "jersey" : spec.kind === "fisherman" ? "brioche" : "rib", ksp = knitParams(knitKind, amp, spec.yarn ?? "wool", 17);
+  const knit: KnitPart = Object.assign(part("fabric", weld(meshes), colour), { ao: aos.flat(), knit: kns.flat(), knitSpec: ksp });
   const parts: Part[] = [knit];
   if (spec.pom > 0) {
     // a fluffy pom: a sphere with fibre-scale displacement, darker toward its core, sitting on the crown

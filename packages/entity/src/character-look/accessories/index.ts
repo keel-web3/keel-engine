@@ -3,3 +3,4 @@ export * from "./priors.ts";
 export * from "./belt.ts";
 export * from "./beanie.ts";
 export * from "./heads.ts";
+export * from "./knit.ts";
