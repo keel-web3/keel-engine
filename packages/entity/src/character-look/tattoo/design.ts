@@ -79,7 +79,7 @@ export const STYLE_RENDER: Readonly<Record<TattooStyle, { rim: number; pepper: n
   script: { rim: 0, pepper: 0, solidColour: false, wobble: 0.04, taperEnds: false },
   geometric: { rim: 0, pepper: 0, solidColour: false, wobble: 0.015, taperEnds: false },
   floral: { rim: 0, pepper: 0, solidColour: false, wobble: 0.07, taperEnds: true },
-  minimal: { rim: 0, pepper: 0, solidColour: false, wobble: 0.06, taperEnds: true },
+  minimal: { rim: 0, pepper: 0, solidColour: false, wobble: 0.1, taperEnds: true },
 };
 const BLACKS: ReadonlySet<InkName> = new Set(["black", "grey"]);
 function hh(x: number, y: number, s: number): number {
@@ -190,7 +190,11 @@ function roseHead(c: Ctx, cx: V2, R: number, mode: "trad" | "shade" | "jp", peta
       out.push(fill([poly], "skin"));
       if (mode !== "shade") out.push(fill([poly], petalInk, { shade: shade(polar(1, t), rr, rr + l, 1, mode === "jp" ? 0.95 : 0.85) }));
       // the petal's base in shadow (where it tucks under the next ring)
-      out.push(fill([poly], shadeInk, { alpha: mode === "shade" ? 0.95 : 0.92, shade: shade(polar(1, t), rr - R * 0.05, rr + l * (mode === "shade" ? 0.75 : 0.45), 1, 0, mode === "shade" ? 0.55 : 0) }));
+      if (mode === "trad") {
+        // traditional: a solid black wedge where the petal tucks under the next ring (a hard edge), then a pepper fade
+        out.push(fill([poly], "black", { shade: shade(polar(1, t), rr + l * 0.16, rr + l * 0.16 + 1.2, 1, 0) }));
+        out.push(fill([poly], "black", { shade: shade(polar(1, t), rr + l * 0.16, rr + l * 0.5, 0.9, 0, 0.85) }));
+      } else out.push(fill([poly], shadeInk, { alpha: mode === "shade" ? 0.95 : 0.92, shade: shade(polar(1, t), rr - R * 0.05, rr + l * (mode === "shade" ? 0.75 : 0.45), 1, 0, mode === "shade" ? 0.55 : 0) }));
       if (mode === "trad" && r.f() < 0.55) {
         // the open skin of a highlight: a thin crescent along the petal's rolled lip, off to one side
         const tip = add(add(b, mul(polar(1, t), l * 0.74)), mul(perp(polar(1, t)), hw * (r.f() < 0.5 ? 0.35 : -0.35)));
@@ -204,6 +208,7 @@ function roseHead(c: Ctx, cx: V2, R: number, mode: "trad" | "shade" | "jp", peta
   out.push(fill([cup], "skin"));
   if (mode !== "shade") out.push(fill([cup], petalInk, { shade: shade([0, 1], -R * 0.3, R * 0.3, 1, 0.8) }));
   out.push(fill([cup], shadeInk, { alpha: 0.9, shade: shade([0.3, -1], -R * 0.1, R * 0.3, 0, 1, mode === "shade" ? 0.5 : 0) }));
+  if (mode === "trad") out.push(fill([ellipse(add(cx, [R * 0.03, R * 0.02]), R * 0.13, R * 0.11, 20, a0)], "black"));   // the dark core
   const sp: V2[] = [];
   for (let i = 0; i <= 40; i++) { const t = a0 + i * 0.32, rr = R * 0.3 * (1 - i / 46); sp.push(add(cx, [rr * Math.cos(t) * 1.05, rr * Math.sin(t) * 0.92])); }
   out.push({ k: "stroke", pts: sp, w: taper(sp.length, lw * 0.85, 0.35, 0.05, 0.3), ink: "black" });
@@ -264,7 +269,7 @@ function tradSwallow(c: Ctx): Prim[] {
     const w = wing(k);
     out.push(fill([w], "skin"), fill([w], back, { shade: shade([0, k], 0, 60, 0.85, 1) }));
     out.push(fill([w], "black", { alpha: 0.85, shade: shade([1, 0], -30, 4, 0, 0.9) }));
-    for (let f = 1; f < 4; f++) { const a = lerp2([-34, k * 62], [-14, k * 6], f / 4); out.push({ k: "stroke", pts: qbez(a, add(lerp2(a, [4, k * 6], 0.4), [0, k * 6]), lerp2(a, [4, k * 4], 0.7)), w: taper(13, lw * 0.6, 0.2, 0, 0.6), ink: "black" }); }
+    for (let f = 1; f < 4; f++) { const a = lerp2([-34, k * 62], [-14, k * 6], f / 4); out.push({ k: "stroke", pts: qbez(a, add(lerp2(a, [4, k * 6], 0.4), [0, k * 6]), lerp2(a, [4, k * 4], 0.7)), w: taper(13, lw * 0.75, 0.2, 0, 0.6), ink: "skin" }); }   // (a gap of open skin between feather tiers)
     out.push(outline(w, lw));
   }
   out.push(fill([tail], "skin"), fill([tail], back), fill([tail], "black", { alpha: 0.8, shade: shade([1, 0], -70, -30, 0, 0.9) }), outline(tail, lw));
@@ -312,7 +317,7 @@ function banner(c: Ctx, w: number, y: number, word: string): Prim[] {
 }
 function tradHeart(c: Ctx): Prim[] {
   const out: Prim[] = [], lw = c.lw;
-  const h = heartPoly(32).map((p) => mul(p, 70) as V2);
+  const h = heartPoly(80).map((p) => mul(p, 70) as V2);
   const red = has(c, "red") ? "red" : ink(c, 1);
   out.push(fill([h], "skin"), fill([h], red), fill([h], "black", { alpha: 0.8, shade: shade([0.4, -1], -10, 34, 0, 1) }));
   out.push(fill([ellipse([-14, 16], 8, 4.5, 16, 0.5)], "skin"));
@@ -335,13 +340,15 @@ function fineSprig(c: Ctx): Prim[] {
     const t = i / n, p = stem[Math.floor(t * (stem.length - 1))]!, q = stem[Math.min(stem.length - 1, Math.floor(t * (stem.length - 1)) + 1)]!;
     const d = Math.atan2(q[1] - p[1], q[0] - p[0]), side = i % 2 ? 1 : -1;
     const ang = d + side * (0.7 + r.f() * 0.3);
-    const l = 9 + 7 * Math.sin(t * Math.PI) + r.f() * 3;
-    out.push(outline(lobe(p, ang, l, l * 0.3, 0.5, -0.25, 8), lw, ink(c, 0)));
+    const l = 8 + 8 * Math.sin(t * Math.PI) + r.f() * 5, wr = 0.2 + r.f() * 0.2, bulge = 0.35 + r.f() * 0.3;
+    out.push(outline(lobe(p, ang, l, l * wr, bulge, -0.3 + r.f() * 0.25, 12), lw, ink(c, 0)));
     if (r.f() < 0.7) out.push({ k: "stroke", pts: [p, add(p, mul(polar(1, ang), l * 0.7))], w: lw * 0.8, ink: ink(c, 0) });
   }
   // a small bud or flower at the tip
   const tip = stem[stem.length - 1]!;
-  for (let i = 0; i < 5; i++) out.push(outline(lobe(tip, Math.PI / 2 + (i - 2) * 0.5, 7, 2.6, 0.55, 0, 8), lw, ink(c, 0)));
+  const np = 5 + Math.floor(r.f() * 2), a0 = r.f() * 6.283;
+  for (let i = 0; i < np; i++) { const a = a0 + (i / np) * 6.283; out.push(outline(lobe(add(tip, [0, 7]), a, 10 + r.f() * 2, 4.2, 0.6, 0.1, 12), lw, ink(c, 0))); }
+  out.push({ k: "dots", pts: Array.from({ length: 5 }, (_, i): V2 => add(add(tip, [0, 7]), polar(1.6, i * 1.257))), r: lw * 0.9, ink: ink(c, 0) });
   return out;
 }
 function fineConstellation(c: Ctx): Prim[] {
@@ -363,12 +370,13 @@ function fineMoonPhases(c: Ctx): Prim[] {
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * R * 2.8, ph = i / (n - 1);
     const disc = circle([x, 0], R, 40);
-    out.push(outline(disc, c.lw, ink(c, 0)));
-    if (i === 2) { out.push(fill([disc], ink(c, 0), { alpha: 0.9 })); continue; }
+    out.push(outline(disc, c.lw, "black"));
+    // (the dark share in needle dots, the way a fine-line artist shades a moon; black ages better than red here)
+    if (i === 2) { out.push(fill([disc], "black", { shade: shade([1, 1], -R * 1.5 + x, R * 1.5 + x, 0.75, 0.35, 0.95) })); continue; }
     // the lit share as a filled crescent
     const k = Math.cos(ph * Math.PI) * R;
     const cres: V2[] = [...circle([x, 0], R, 20, -Math.PI / 2, Math.PI / 2).map((p): V2 => [i < 2 ? 2 * x - p[0] : p[0], p[1]]), ...circle([x, 0], 1, 20, Math.PI / 2, -Math.PI / 2).map((p): V2 => [x + (p[0] - x) * Math.abs(k) * (i < 2 ? -1 : 1), p[1] * R])];
-    out.push(fill([cres], ink(c, 0), { alpha: 0.9 }));
+    out.push(fill([cres], "black", { shade: shade([i < 2 ? 1 : -1, 0], -R + (i < 2 ? x : -x), R + (i < 2 ? x : -x), 0.85, 0.5, 0.9) }));
   }
   return out;
 }
@@ -512,14 +520,14 @@ function tribalBand(c: Ctx): Prim[] {
   out.push(fill([[[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]]], "black"));
   const arm = c.spec.motif === "armband";
   for (let i = 0; i < n; i++) {
-    const x = -W / 2 + i * u;
+    const x = -W / 2 + i * u, dt = (r.f() - 0.5) * H * 0.14, dw = (r.f() - 0.5) * u * 0.14, db = (r.f() - 0.5) * H * 0.14;
     if (!arm) {
-      const top: V2[] = [[x + u * 0.12, H / 2 - rim], ...qbez([x + u * 0.12, H / 2 - rim], [x + u * 0.42, H * 0.22], [x + u * 0.5, H * 0.04], 8).slice(1), ...qbez([x + u * 0.5, H * 0.04], [x + u * 0.58, H * 0.22], [x + u * 0.88, H / 2 - rim], 8).slice(1)];
-      out.push(fill([top], "skin"), fill([ellipse([x + u * 0.5, -H * 0.24], u * 0.09, H * 0.07, 14)], "skin"));
+      const top: V2[] = [[x + u * 0.12 - dw, H / 2 - rim], ...qbez([x + u * 0.12 - dw, H / 2 - rim], [x + u * 0.42, H * 0.22], [x + u * 0.5, H * 0.04 + dt], 8).slice(1), ...qbez([x + u * 0.5, H * 0.04 + dt], [x + u * 0.58, H * 0.22], [x + u * 0.88 + dw, H / 2 - rim], 8).slice(1)];
+      out.push(fill([top], "skin"), fill([ellipse([x + u * 0.5, -H * 0.24], u * (0.06 + r.f() * 0.05), H * 0.07, 14)], "skin"));
       if (i < n - 1) {
         // the bottom teeth sit between the top ones (staggered half a unit), so the black between them zigzags
         const xb = x + u / 2;
-        const bot: V2[] = [[xb + u * 0.12, -H / 2 + rim], ...qbez([xb + u * 0.12, -H / 2 + rim], [xb + u * 0.42, -H * 0.22], [xb + u * 0.5, -H * 0.04], 8).slice(1), ...qbez([xb + u * 0.5, -H * 0.04], [xb + u * 0.58, -H * 0.22], [xb + u * 0.88, -H / 2 + rim], 8).slice(1)];
+        const bot: V2[] = [[xb + u * 0.12, -H / 2 + rim], ...qbez([xb + u * 0.12, -H / 2 + rim], [xb + u * 0.42, -H * 0.22], [xb + u * 0.5, -H * 0.04 + db], 8).slice(1), ...qbez([xb + u * 0.5, -H * 0.04 + db], [xb + u * 0.58, -H * 0.22], [xb + u * 0.88, -H / 2 + rim], 8).slice(1)];
         out.push(fill([bot], "skin"), fill([ellipse([xb + u * 0.5, H * 0.24], u * 0.09, H * 0.07, 14)], "skin"));
       }
     } else {
@@ -547,9 +555,10 @@ function tribalBlades(c: Ctx): Prim[] {
     const p0: V2 = [k * 3, b.y], dir: V2 = norm([k, b.up]);
     const p3 = add(p0, add(mul(dir, b.L), [0, b.L * b.curl * 0.5]));
     const s = bez(p0, add(p0, mul(dir, b.L * 0.45)), add(p3, [-k * b.L * 0.25, -b.L * 0.15]), p3, 28);
-    out.push(fill([ribbon(s, taper(s.length, b.w, 0.0, 0.05, 0.85))], "black"));
-    const cut = s.slice(4, Math.floor(s.length * 0.7)).map((p, j, a) => { const q = a[Math.min(a.length - 1, j + 1)]!, pp = a[Math.max(0, j - 1)]!; return add(p, mul(norm(perp(sub(q, pp))), -k * b.w * 0.12)); });
-    out.push({ k: "stroke", pts: cut, w: taper(cut.length, Math.max(0.5, b.w * 0.1), 0.1, 0.2, 0.6), ink: "skin" });
+    out.push(fill([ribbon(s, taper(s.length, b.w * 1.25, 0.0, 0.05, 0.6))], "black"));
+    // the negative space: a lens of open skin carved along the blade's inner curve
+    const cut = s.slice(Math.floor(s.length * 0.18), Math.floor(s.length * 0.68)).map((p, j, a) => { const q = a[Math.min(a.length - 1, j + 1)]!, pp = a[Math.max(0, j - 1)]!; return add(p, mul(norm(perp(sub(q, pp))), -k * b.w * 0.08)); });
+    out.push(fill([ribbon(cut, taper(cut.length, b.w * 0.32, 0.0, 0.45, 0.45))], "skin"));
   }
   const spine = bez([0, 58], [-3, 25], [3, -25], [0, -62], 40);
   out.push(fill([ribbon(spine, taper(spine.length, 12, 0.0, 0.3, 0.5))], "black"));
@@ -583,7 +592,8 @@ function geoNested(c: Ctx): Prim[] {
       void p1; void p2;
     }
   }
-  stippleCircle(c, 50, 58, 0.9, 0.05, out);
+  // an even dot ring: two rows, the dots shrinking outward
+  for (const [R2, rr, n] of [[52, 1.1, 72], [56.5, 0.7, 84]] as const) out.push({ k: "dots", pts: Array.from({ length: n }, (_, i): V2 => polar(R2, (i / n) * 6.283 + (R2 > 54 ? Math.PI / n : 0))), r: rr, ink: "black" });
   return out;
 }
 function geoDotMandala(c: Ctx): Prim[] {
@@ -613,7 +623,8 @@ function geoPolyhedron(c: Ctx): Prim[] {
     else { const pts: V2[] = []; for (let t = 0; t <= 1.0001; t += 0.06) pts.push(lerp2(a, b, t)); out.push({ k: "dots", pts, r: lw * 0.55, ink: "black" }); }
   }
   out.push(outline(circle([0, 0], 52, 120), lw * 0.8));
-  stippleCircle(c, 52, 60, 0.7, 0.05, out);
+  // an even dot ring, the dots shrinking outward (never a scatter)
+  for (const [R2, rr, n] of [[52.5, 1.0, 80], [56.5, 0.65, 92], [60, 0.4, 104]] as const) out.push({ k: "dots", pts: Array.from({ length: n }, (_, i): V2 => polar(R2, (i / n) * 6.283)), r: rr, ink: "black" });
   return out;
 }
 function geoLattice(c: Ctx): Prim[] {
@@ -624,7 +635,8 @@ function geoLattice(c: Ctx): Prim[] {
     if (Math.hypot(x, y) > 45) continue;
     const hx = [0, 1, 2, 3, 4, 5].map((i) => add([x, y], polar(R, Math.PI / 6 + (i * Math.PI) / 3)));
     out.push(outline(hx, lw));
-    if ((q + 7 * s) % 3 === 0) out.push(fill([hx], "black", { shade: shade([0, 1], y - R, y + R, 0.9, 0.1, 0.8) }));
+    // one dotwork gradient across the whole lattice (dense at the bottom, open at the top), not per-cell noise
+    out.push(fill([hx.map((p) => add([x, y], mul(sub(p, [x, y]), 0.8)))], "black", { shade: shade([0, 1], -45, 45, 0.95, 0.0, 0.9) }));
   }
   return out;
 }
@@ -718,7 +730,7 @@ function windGround(c: Ctx, W: number, H: number, out: Prim[]) {
     const k = 1 + 0.06 * Math.sin(3 * a + ph) + 0.035 * Math.sin(7 * a + ph2);
     blob.push([Math.sign(ca) * Math.abs(ca) ** e * (W / 2 + 2) * k, Math.sign(sa) * Math.abs(sa) ** e * (H / 2 + 2) * k]);
   }
-  out.push(fill([blob], "black", { alpha: 0.96 }));
+  out.push(fill([blob], "black", { alpha: 0.96, shade: shade([0, 1], H / 2 - H * 0.22, H / 2 + 2, 0.96, 0, 0.7) }));
   const n = Math.max(4, Math.round(H / 14)), tilt = 0.35 + c.r.f() * 0.3;
   for (let i = 0; i < n; i++) {
     const y = -H / 2 + ((i + 0.3 + c.r.f() * 0.4) / n) * H * 1.2;
@@ -823,7 +835,7 @@ function japanese(c: Ctx): Prim[] {
     const col: InkName = has(c, "orange") && c.r.f() < 0.5 ? "orange" : has(c, "red") ? "red" : ink(c, 1);
     const L = Math.min(W * 1.0, H * 0.78);
     // swimming on a diagonal, never square to the frame
-    out.push(...koi(c, L * 0.82, col, [0, -H * 0.02], (c.r.f() < 0.5 ? 1 : -1) * (0.35 + c.r.f() * 0.25)));
+    out.push(...koi(c, L * 0.66, col, [-W * 0.1, -H * 0.02], (c.r.f() < 0.5 ? 1 : -1) * (0.35 + c.r.f() * 0.25)));
     cloudBand(c, W, H / 2 - Math.min(H * 0.08, 10), Math.min(H * 0.16, 18), out);
   } else {
     const col: InkName = has(c, "pink") ? "pink" : "red";
@@ -841,7 +853,7 @@ function japanese(c: Ctx): Prim[] {
 function minimal(c: Ctx): Prim[] {
   const lw = c.lw, i0 = ink(c, 0);
   switch (c.spec.motif) {
-    case "heart": return [outline(heartPoly(24).map((p) => mul(p, 20) as V2), lw, i0)];
+    case "heart": return [outline(heartPoly(80).map((p) => mul(p, 20) as V2), lw, i0)];
     case "star": return [outline(star([0, 0], 10, 4.2, 5), lw, i0)];
     case "moon": {
       // one clean crescent: the outer arc where it is outside the inner disc, then the inner arc back between the same tips
