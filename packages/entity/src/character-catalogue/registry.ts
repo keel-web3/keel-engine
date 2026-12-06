@@ -76,7 +76,7 @@ const seedArg = (s: string): string | number => (/^\d+$/.test(s) && Number.isSaf
 /** Each stage and the stages whose output it reads. A stage's key folds its parents' keys in. */
 export const STAGE_GRAPH: Readonly<Record<string, readonly string[]>> = {
   "body.proportion": [], "body.basis": [], "body.shape": ["body.basis", "body.proportion"], "skeleton": ["body.shape", "body.proportion"], "body.neck": ["body.shape", "body.proportion"],
-  "face.shape": ["skeleton"], "skin.tone": [], "skin.marks": ["face.shape"],
+  "face.shape": ["skeleton"], "skin.tone": [], "skin.marks": ["face.shape"], "face.mouth": ["face.shape", "skin.tone"],
   "hair.groom": ["face.shape"], "hair.beard": ["face.shape"],
   "wardrobe.drape": ["body.shape"], "wardrobe.material": [],
   "footwear.last": ["skeleton"], "footwear.material": [],

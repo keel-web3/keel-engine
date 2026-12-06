@@ -274,3 +274,15 @@ test("necklace layer (SYSTEM.md §10.3): over/under a layer, draft, gated by nec
   assert.ok(Object.values(m.LAYER_CLUSTER_TILT).every((x) => x > 0));   // soft: every state open to every cluster
   assert.ok(m.LAYER_OVER_BY_DESIGN.pendant > 0.5 && m.LAYER_OVER_BY_DESIGN["fine-chain"] < 0.5 && m.LAYER_OVER_BY_DESIGN.locket === 0.5);
 });
+
+test("mouth (speech engineer's MOUTH_PACK): registered in standardPacks, stage face.mouth <- face.shape, skin.tone, all draft, never seeded", async () => {
+  const m = await import("@keel-engine/entity/character-catalogue");
+  assert.deepEqual([...m.STAGE_GRAPH["face.mouth"]], ["face.shape", "skin.tone"]);
+  const c = createCatalogue(m.standardPacks({}));
+  const prims = c.primitives.filter((p) => p.id.startsWith("face.mouth."));
+  assert.equal(prims.length, m.MOUTH_PACK.primitives!.length);
+  assert.ok(prims.every((p) => p.status === "draft" && p.stage === "face.mouth" && p.prior));
+  assert.ok(m.MOUTH_PACK.recipes!.every((r) => r.status === "draft" && r.rarity.f === 0 && r.rarity.m === 0));
+  const seeded = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: 3, picks: {}, overrides: {} });
+  assert.ok(![...seeded.values.keys()].some((k) => k.startsWith("face.mouth.")));
+});
